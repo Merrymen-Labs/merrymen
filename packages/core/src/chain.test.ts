@@ -59,13 +59,23 @@ describe("chainForIdStrict / explorerForStrict", () => {
     assert.throws(() => chainForIdStrict("9".repeat(500)), (e: Error) => e.message === `unknown chain id: ${"9".repeat(80)}`);
   });
 
-  it("agrees with the ids.ts registry on every EVM chain it names", () => {
-    const evm = allChains().filter((c) => c.family === "evm");
+  it("agrees with the ids.ts registry on every SUPPORTED EVM chain it names", () => {
+    const evm = allChains().filter((c) => c.family === "evm" && c.supported);
     assert.deepEqual(evm.map((c) => c.evmChainId), [4663, 46630]);
     for (const c of evm) {
       assert.equal(chainForIdStrict(c.evmChainId).id, c.evmChainId);
       assert.equal(explorerForStrict(c.evmChainId), c.explorer.base);
       assert.equal(chainForIdStrict(c.evmChainId).testnet === true, !c.realMoney);
+    }
+  });
+
+  it("refuses an EVM chain the registry names but does not support (Elysium)", () => {
+    const named = allChains().filter((c) => c.family === "evm" && !c.supported);
+    assert.deepEqual(named.map((c) => c.evmChainId), [99901, 99801]);
+    for (const c of named) {
+      assert.throws(() => chainForIdStrict(c.evmChainId), /^Error: unknown chain id: /, String(c.evmChainId));
+      assert.throws(() => explorerForStrict(c.evmChainId), /^Error: unknown chain id: /, String(c.evmChainId));
+      assert.equal(isRobinhoodChainId(c.evmChainId), false, String(c.evmChainId));
     }
   });
 });
