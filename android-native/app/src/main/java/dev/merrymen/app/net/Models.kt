@@ -419,6 +419,12 @@ data class Feed(
    * empty lists are not facts about anybody's account.
    */
   val source: String? = null,
+  /**
+   * HOSTED ONLY: the authenticated tenant this private feed belongs to, or
+   * null for a signed-out read. Absent on self-hosted. Whose agent the feed
+   * names is decided against the session with it (feedIsOwnOf).
+   */
+  val tenant: String? = null,
   val agent: AgentGlance? = null,
   val events: List<EventRow> = emptyList(),
   val trades: List<TradeRecord> = emptyList(),
@@ -930,6 +936,20 @@ data class GrantView(
    */
   val workerAliveAt: Long? = null,
   val balances: GrantBalances? = null,
+  /**
+   * THE SERVER CALLS THE WORKER SILENT (web worker-stale.ts): true when its
+   * last beat is older than its own pass allows. Null from an older server, or
+   * when the heartbeat was never read — never "running" and never "down".
+   */
+  val workerStale: Boolean? = null,
+  /** The heartbeat source could not be read: [workerAliveAt] is unknown, not "never". */
+  val heartbeatUnread: Boolean? = null,
+  /**
+   * NO LIVE GRANT, BUT A RECORD IS HELD FOR THIS TENANT (grants/route.ts GET):
+   * a permission stopped for a renewal that was never signed. With [exists]
+   * false this is a STOPPED agent, not a newcomer (web owner-state.ts).
+   */
+  val stored: Boolean? = null,
 )
 
 /**

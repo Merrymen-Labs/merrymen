@@ -1,5 +1,6 @@
 package dev.merrymen.app.ui.screens
 
+import dev.merrymen.app.ui.ExploreView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -244,8 +245,8 @@ fun LeaderboardScreen(nav: NavHostController) {
   val retry: () -> Unit = { scope.launch { loop.readNow(System.currentTimeMillis()) } }
 
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-    Header(if (ranking) "Leaderboard" else "Agents", nav)
-    Spacer(Modifier.height(PageGap))
+    // Explore → Leaders: a place in the bar now, not a pushed screen, so no Back.
+    ExploreHeader(nav, ExploreView.Leaders, Modifier.padding(start = PagePadH, end = PagePadH, top = 20.dp))
     Column(Modifier.fillMaxWidth().padding(horizontal = PagePadH)) {
       Text(
         if (ranking) "Back to agents" else "Load performance rankings",

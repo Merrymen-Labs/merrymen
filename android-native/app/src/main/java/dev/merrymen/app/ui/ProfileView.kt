@@ -7,6 +7,7 @@ import dev.merrymen.app.net.GrowthPoint
 import dev.merrymen.app.net.HowItTrades
 import dev.merrymen.app.net.MerrymenApi
 import dev.merrymen.app.net.OwnBook
+import dev.merrymen.app.net.OwnFigures
 import dev.merrymen.app.net.ProfileTrade
 import dev.merrymen.app.net.agentSummary
 import dev.merrymen.app.net.agentActivity
@@ -431,6 +432,27 @@ fun ownBookOf(r: ApiResult<OwnBook>): OwnBook? {
     activityRead = book.activityRead,
     topTrades = book.topTrades?.takeIf { book.topTradesRead == true },
     topTradesRead = book.topTradesRead,
+    figures = if (book.figuresRead == true) ownFiguresOf(book.figures) else null,
+    figuresRead = book.figuresRead,
+  )
+}
+
+/**
+ * terminal/agent-performance.ts ownFiguresFromWire: a book word the web does
+ * not know drops everything; a value without its valuation time is no value;
+ * a return under review, or without its time, is no return.
+ */
+fun ownFiguresOf(f: OwnFigures?): OwnFigures? {
+  f ?: return null
+  if (f.book != null && f.book != "paper" && f.book != "live") return null
+  val equityAt = f.equityAt?.takeIf { it > 0 }
+  val pnlAt = f.pnlAt?.takeIf { it > 0 }
+  return f.copy(
+    equityUsdg = if (equityAt == null) null else f.equityUsdg?.takeIf { it.isFinite() },
+    equityAt = equityAt,
+    pnlUsdg = if (f.underReview || pnlAt == null) null else f.pnlUsdg?.takeIf { it.isFinite() },
+    pnlAt = pnlAt,
+    pnlEstimated = f.pnlEstimated && !f.underReview,
   )
 }
 

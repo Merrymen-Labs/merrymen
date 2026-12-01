@@ -87,10 +87,12 @@ import dev.merrymen.app.ui.screens.WebFlowScreen
 /**
  * THE MAP.
  *
- * Five tabs, matching the web terminal's, plus the routed panels it reaches by
- * URL. The tab IDs are deliberately the same words the web app uses (home,
- * feed, chat, alpha, profile) so a bug report about "the alpha tab" means one
- * thing across both clients.
+ * Four places, matching the web terminal's bar since #377 (terminal/nav.ts
+ * TABS): Home, Chat, Explore, Me. Explore is four views (Feed, Leaders,
+ * Markets, Research), each its own route as each is its own URL on the web,
+ * and all four light Explore in the bar. The route IDs are still the web's
+ * words (home, feed, chat, alpha, profile), so a bug report about "the alpha
+ * screen" means one thing across both clients; only the labels changed.
  *
  * WHAT IS A ROUTE HERE AND WHAT IS A WEB HANDOFF. Anything that ends in a
  * SIGNATURE — arming a grant, re-signing limits, withdrawing, creating an agent
@@ -145,10 +147,18 @@ private data class Tab(val route: String, val label: String)
 private val TABS = listOf(
   Tab(Routes.HOME, "Home"),
   Tab(Routes.CHAT, "Chat"),
-  Tab(Routes.FEED, "Feed"),
-  Tab(Routes.ALPHA, "Alpha"),
-  Tab(Routes.PROFILE, "You"),
+  // EXPLORE OPENS ON THE FEED, and its logo icon still leads to the room.
+  Tab(Routes.FEED, "Explore"),
+  Tab(Routes.PROFILE, "Me"),
 )
+
+/** The tab a route lights: its own, Explore for every Explore view, or none. */
+internal fun tabOf(route: String?): String? = when {
+  route == null -> null
+  exploreViewOf(route) != null -> Routes.FEED
+  TABS.any { it.route == route } -> route
+  else -> null
+}
 
 @Composable
 fun Shell() {
@@ -188,7 +198,7 @@ fun Shell() {
 
   val entry by nav.currentBackStackEntryAsState()
   val current = entry?.destination?.route
-  val onTab = TABS.any { it.route == current }
+  val onTab = tabOf(current) != null
   val density = LocalDensity.current
   val keyboardOpen = WindowInsets.ime.getBottom(density) > 0
   val barHeight = maxOf(64.dp, 48.dp + with(density) { 14.sp.toDp() })
@@ -279,7 +289,7 @@ private fun TabBar(current: String?, chatUnread: Int, height: Dp, onSelect: (Str
       verticalAlignment = Alignment.CenterVertically,
     ) {
       TABS.forEach { tab ->
-        val on = current == tab.route
+        val on = tabOf(current) == tab.route
         val tint = if (on) MerryColors.tx else MerryColors.faint
         val dot = tab.route == Routes.CHAT && chatUnread > 0
         Box(
@@ -304,7 +314,6 @@ private fun TabBar(current: String?, chatUnread: Int, height: Dp, onSelect: (Str
                 Routes.HOME -> HomeIcon(tint)
                 Routes.CHAT -> ChatIcon(tint)
                 Routes.FEED -> LogoMark(height = 19.dp, tint = tint)
-                Routes.ALPHA -> AlphaIcon(tint)
                 else -> YouIcon(tint)
               }
             }

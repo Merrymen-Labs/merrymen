@@ -1,5 +1,6 @@
 package dev.merrymen.app.ui.screens
 
+import dev.merrymen.app.ui.ExploreView
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -146,8 +147,8 @@ fun MarketsScreen(nav: NavHostController) {
       .fillMaxSize()
       .verticalScroll(rememberScrollState()),
   ) {
-    Header("Markets", nav)
-    Spacer(Modifier.height(PageGap))
+    // Explore → Markets: moved off Home with the web's #377.
+    ExploreHeader(nav, ExploreView.Markets, Modifier.padding(start = PagePadH, end = PagePadH, top = 20.dp))
     Column(Modifier.fillMaxWidth().padding(horizontal = PagePadH)) {
       val m = market
       val d = disc

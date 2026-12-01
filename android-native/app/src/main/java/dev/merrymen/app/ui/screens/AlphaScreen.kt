@@ -1,5 +1,6 @@
 package dev.merrymen.app.ui.screens
 
+import dev.merrymen.app.ui.ExploreView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -326,12 +327,9 @@ fun AlphaScreen(nav: NavHostController) {
   ) {
     // `.board-head` — a space-between row: the title, and the tier badge when
     // an open desk names one.
-    Row(
-      Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      PageTitle("Alpha")
+    // Explore → Research (the web's alpha view, renamed in #377). The tier
+    // badge keeps its place at the end of the title row.
+    ExploreHeader(nav, ExploreView.Research) {
       (state as? Loaded.Value)?.value?.let { alphaTierBadge(it.view) }?.let { TierBadge(it) }
     }
 
