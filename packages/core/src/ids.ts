@@ -17,6 +17,10 @@
  * of chain.ts `chainForId`, which maps every id but the testnet to Robinhood
  * mainnet; that helper stays as it is for the EVM paths that use it today.
  *
+ * A CHAIN CAN BE NAMED WITHOUT BEING SUPPORTED (`ChainInfo.supported`). Elysium
+ * is named so its ids are recognised for what they are, never read as Robinhood
+ * Chain's, while no grant, worker, venue or screen accepts it.
+ *
  * Rules lifted from worker/src/fomo/identity.ts, which already keeps Solana
  * mints apart from EVM addresses for research. Pure: no I/O, no clock, and
  * browser-safe (web imports it).
@@ -33,13 +37,24 @@ export const CHAINS = Object.freeze({
   robinhoodTestnet: "eip155:46630",
   solana: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
   solanaDevnet: "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+  /**
+   * Kinetiq's Elysium: an Arbitrum Orbit L2 that settles to HyperEVM and pays
+   * gas in HYPE. NOT Vulcan Forged's older chain of the same name, which is what
+   * viem's built-in `elysiumTestnet` (id 1338) is.
+   */
+  elysium: "eip155:99901",
+  elysiumTestnet: "eip155:99801",
 } as const);
 export type ChainRef = (typeof CHAINS)[keyof typeof CHAINS];
 
-/** The stable a chain's books are kept in: Paxos USDG on both (same issuer, same unit, 6 decimals). */
+/**
+ * The stable a chain's books are kept in, always a 6-decimal dollar: Paxos USDG
+ * on Robinhood Chain and Solana (same issuer, same unit), USDC on Elysium, which
+ * has no USDG.
+ */
 export interface CashAsset {
-  symbol: "USDG";
-  /** The token's address on that chain (an ERC-20 proxy on Robinhood Chain, a Token-2022 mint on Solana); null where none is verified. */
+  symbol: "USDG" | "USDC";
+  /** The token's address on that chain (an ERC-20 proxy on Robinhood Chain and Elysium, a Token-2022 mint on Solana); null where none is verified. */
   address: string | null;
   decimals: 6;
   /** Solana only: the token program that owns the mint. */
@@ -65,6 +80,13 @@ export interface ChainInfo {
   short: string;
   /** False on a test network: never shown as real money. */
   realMoney: boolean;
+  /**
+   * True where Merrymen runs agents, behind each chain's own flags as Solana's
+   * are. FALSE MEANS NAMED ONLY: the chain's ids are recognised, so chain.ts
+   * `chainForId` refuses one instead of reading it as Robinhood mainnet, but
+   * nothing accepts it. Elysium stays named only until it is built.
+   */
+  supported: boolean;
   /** The EVM chain id, for EVM chains only. */
   evmChainId?: number;
   explorer: { name: string; base: string; cluster?: string };
@@ -78,29 +100,49 @@ export const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 /** Robinhood Chain USDG (packages/core/src/tokens.ts CASH.USDG), lowercased. */
 const ROBINHOOD_USDG = "0x5fc5360d0400a0fd4f2af552add042d716f1d168";
 
+/**
+ * Elysium mainnet USDC, lowercased. Bridged from HyperEVM through the canonical
+ * Arbitrum token bridge, so NOT issued by Circle on Elysium (no CCTP), and the
+ * bridge can upgrade its code. Name, symbol, 6 decimals and code probed on
+ * chain 2026-11-27; the testnet's USDC is unverified.
+ */
+const ELYSIUM_USDC = "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65";
+
 const ROBINHOOD_LOOK: ChainLook = { glyph: "R", accent: "#CCFF00", gradient: ["#CCFF00", "#00C805"] };
 const SOLANA_LOOK: ChainLook = { glyph: "◎", accent: "#14F195", gradient: ["#9945FF", "#14F195"] };
+/** Placeholder colours: nothing renders a named-only chain. Choose the real look with the first screen that shows Elysium. */
+const ELYSIUM_LOOK: ChainLook = { glyph: "E", accent: "#9AA4B2", gradient: ["#9AA4B2", "#4B5563"] };
 
 const REGISTRY: ReadonlyMap<string, ChainInfo> = new Map<string, ChainInfo>([
   [CHAINS.robinhood, {
-    ref: CHAINS.robinhood, family: "evm", label: "Robinhood Chain", short: "Robinhood", realMoney: true, evmChainId: 4663,
+    ref: CHAINS.robinhood, family: "evm", label: "Robinhood Chain", short: "Robinhood", realMoney: true, supported: true, evmChainId: 4663,
     explorer: { name: "Blockscout", base: "https://robinhoodchain.blockscout.com" },
     cash: { symbol: "USDG", address: ROBINHOOD_USDG, decimals: 6 }, look: ROBINHOOD_LOOK,
   }],
   [CHAINS.robinhoodTestnet, {
-    ref: CHAINS.robinhoodTestnet, family: "evm", label: "Robinhood Chain Testnet", short: "Robinhood test", realMoney: false, evmChainId: 46630,
+    ref: CHAINS.robinhoodTestnet, family: "evm", label: "Robinhood Chain Testnet", short: "Robinhood test", realMoney: false, supported: true, evmChainId: 46630,
     explorer: { name: "Blockscout", base: "https://explorer.testnet.chain.robinhood.com" },
     cash: { symbol: "USDG", address: null, decimals: 6 }, look: ROBINHOOD_LOOK,
   }],
   [CHAINS.solana, {
-    ref: CHAINS.solana, family: "solana", label: "Solana", short: "Solana", realMoney: true,
+    ref: CHAINS.solana, family: "solana", label: "Solana", short: "Solana", realMoney: true, supported: true,
     explorer: { name: "Solscan", base: "https://solscan.io" },
     cash: { symbol: "USDG", address: SOLANA_USDG_MINT, decimals: 6, program: TOKEN_2022_PROGRAM }, look: SOLANA_LOOK,
   }],
   [CHAINS.solanaDevnet, {
-    ref: CHAINS.solanaDevnet, family: "solana", label: "Solana Devnet", short: "Solana dev", realMoney: false,
+    ref: CHAINS.solanaDevnet, family: "solana", label: "Solana Devnet", short: "Solana dev", realMoney: false, supported: true,
     explorer: { name: "Solscan", base: "https://solscan.io", cluster: "devnet" },
     cash: { symbol: "USDG", address: null, decimals: 6, program: TOKEN_2022_PROGRAM }, look: SOLANA_LOOK,
+  }],
+  [CHAINS.elysium, {
+    ref: CHAINS.elysium, family: "evm", label: "Elysium", short: "Elysium", realMoney: true, supported: false, evmChainId: 99901,
+    explorer: { name: "Elysium Explorer", base: "https://elysium.kinetiq.xyz/explorer" },
+    cash: { symbol: "USDC", address: ELYSIUM_USDC, decimals: 6 }, look: ELYSIUM_LOOK,
+  }],
+  [CHAINS.elysiumTestnet, {
+    ref: CHAINS.elysiumTestnet, family: "evm", label: "Elysium Testnet", short: "Elysium test", realMoney: false, supported: false, evmChainId: 99801,
+    explorer: { name: "Elysium Explorer", base: "https://elysium.kinetiq.xyz/testnet-explorer" },
+    cash: { symbol: "USDC", address: null, decimals: 6 }, look: ELYSIUM_LOOK,
   }],
 ]);
 

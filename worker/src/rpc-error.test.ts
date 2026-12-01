@@ -49,12 +49,28 @@ describe("classifyRpcError", () => {
       "block range is too large",
       "eth_getLogs: too many blocks requested",
       "log response size exceeded",
+      "logs count limit exceeded (10000) consider refine/narrow down your query",
     ]) {
       const v = classifyRpcError(new Error(msg));
       assert.equal(v.kind, "range-too-large", msg);
       // NOT retryable unchanged — the caller must narrow, not wait.
       assert.equal(v.retryable, false, msg);
     }
+  });
+
+  it("recognises the log cap Elysium's public RPC actually sends, as viem delivers it", () => {
+    // Measured 2026-11-27 against rpc.elysium.kinetiq.xyz: a 10,000-block
+    // Transfer query. It says "limit", and must still not read as a rate limit.
+    const details = "logs count limit exceeded (10000) consider refine/narrow down your query";
+    const capped = Object.assign(new Error(`RPC Request failed.\nDetails: ${details}`), {
+      name: "RpcRequestError",
+      details,
+      shortMessage: "RPC Request failed.",
+      code: -32005,
+    });
+    const v = classifyRpcError(capped);
+    assert.equal(v.kind, "range-too-large");
+    assert.equal(v.retryable, false);
   });
 
   it("honours Retry-After, from a Headers object or a plain record", () => {
