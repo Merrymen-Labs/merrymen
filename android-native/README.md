@@ -26,7 +26,7 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 daemons building in parallel worktrees ran it out of memory once. It costs
 about a minute a build.
 
-`minSdk 26`, `targetSdk 36`, `compileSdk 36`, version 0.4.1 (code 5). The
+`minSdk 26`, `targetSdk 36`, `compileSdk 36`, version 0.5.0 (code 7). The
 user-agent derives its version from `BuildConfig.VERSION_NAME`.
 
 **Tests are JVM unit tests** under `app/src/test/`, run by
@@ -379,3 +379,60 @@ current Trades & P&L cards.
 
 Perpetual and Solana trading on separate, unmerged branches are not included.
 This build is based on main at `fc6758fd`, plus the prior Play release preparation.
+
+## December 2026 web parity (0.5.0)
+
+Brings the app level with the web as of main `f59bc512` (Dec 2026).
+
+**Four places, as the web's bar since #377.** Home, Chat, Explore, Me.
+Explore holds Feed, Leaders, Markets and Research (the old Alpha tab) as four
+routes behind one row of pills (`ui/screens/Explore.kt`); every one of them
+lights Explore in the bar and switching between them does not stack.
+
+**Home is the merryman.** His face, one plain status word and one sentence,
+the balance, and Add money (Renew his pass inside the last three days), Talk
+and Dress; owners also get the shortcut row (Withdraw, Limits, Wallet,
+Settings, Stop) and Trades & P&L, and the board teaser of three leads to
+Explore → Leaders. The words are ported as rules, not pictures, in
+`ui/Merryman.kt`: core `autonomyOf` in the order its arms run (expired, a
+blocker about a replaced key, an owner-only blocker, the server's
+`workerStale`, paper, live, idle) and `merryman/mood.ts` (Trading,
+Practising, Waking up, Asleep, Needs you, Resting, Paused). Chat's header
+carries his face and the same word, Thinking and Talking while a reply is out.
+
+**Stopped is not new** (web #403, `owner-state.ts`). With no live grant a
+signed-in hosted owner whose feed names his agent is shown as stopped when
+`/api/grants` says `stored`, or when the record was removed but `/own`
+answers with a book and the Perps wallet holds no grant. The card has the
+owner-only value from `/own`, "Start it again" (`/create`) and his profile.
+Home and Me decide it with the same function.
+
+**Owner dollars on a private profile** (web #398): `/own` now decodes
+`figures`/`figuresRead` with the web's `ownFiguresFromWire` rules, and the
+profile prints the value and P&L with "Only you can see the dollar figures".
+
+**Ledger look** (web #392–#395): the token block from `terminal.css`, page
+titles at regular weight, balances in the sans instead of Geist Pixel, mono
+eyebrow labels, the next action as a cream pill and lime only for a live
+agent's "on" dot.
+
+**Web-only places, opened inside the app.** These are whole workspaces with
+their own signing or WebGL and open the web's own screen in `WebFlowScreen`,
+as signature ceremonies always have: the 3D wardrobe (`/wardrobe`), create
+(`/create`), Add money with Relay (`/deposit`), Withdraw, Limits, Wallet,
+Solana (`/solana`) and Perps (`/perps`). Me shows Solana only when
+`GET /api/solana/status` does not answer 404 (the route's own "off"), and
+Perps only when `GET /api/perps/offered?wallet=perps` answers 200 for this
+caller (`net/PlacesWire.kt`). Both are reads; neither binds or signs.
+
+Not in this build, said rather than discovered:
+
+- The 3D merryman is drawn on the web only; the app shows his face and his
+  readings, and Dress opens the web's dressing room.
+- The fleet recovery hold ("Paused") is not read here: the feed's `recovery`
+  field is not decoded yet, so a held agent shows the word its grant gives.
+- Inside the web screen only `https` pages and Telegram links open. A Relay
+  quote that hands off to a wallet app's own scheme is blocked there; the
+  owner can finish it from the web in a browser.
+- Not yet run against production on a device; see `MerrymanTest` for what the
+  JVM tests hold.

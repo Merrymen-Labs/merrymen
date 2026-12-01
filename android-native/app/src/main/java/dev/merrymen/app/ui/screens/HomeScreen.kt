@@ -492,7 +492,9 @@ private fun OwnHome(
     MerrymanHero(slug = agent?.slug, name = name, mood = mood) {
       HeroBalance(
         name = name,
-        label = if (g?.mode == "paper") "Paper balance" else "Portfolio balance",
+        // The web's label. Paper is said once by the money, in the mode line
+        // under the figure, not again here (Milla, 11-09: say paper once).
+        label = "Portfolio balance",
         value = feed.equityNow,
         // THE RETURN, ONLY WHERE EVERY TERM OF IT IS EVIDENCE — see pnlLineOf.
         change = pnl?.text,

@@ -271,3 +271,20 @@ fun feedIsOwnOf(hosted: Boolean?, signedIn: String?, tenant: String?): Boolean =
   signedIn == null || tenant == null -> false
   else -> tenant.equals(signedIn, ignoreCase = true)
 }
+
+/**
+ * The owner's own figures on their profile, as Profile.tsx prints them for a
+ * private book (agent-performance.ts ownerOnly): the value with its book's
+ * label, the dollar P&L when it may be shown, and who can see them. Null when
+ * there is nothing the owner-only read answered with.
+ */
+fun ownFiguresLines(f: OwnFigures?): List<String>? {
+  f ?: return null
+  if (f.equityUsdg == null && f.pnlUsdg == null) return null
+  val book = if (f.book == "paper") "Paper" else "Portfolio"
+  return buildList {
+    add("$book current value: ${accountUsd(f.equityUsdg)}" + if (f.held) " (pending reconciliation)" else "")
+    f.pnlUsdg?.let { add("P&L: " + (if (f.pnlEstimated) "≈ " else "") + (if (it > 0) "+" else "") + accountUsd(it)) }
+    add("Only you can see the dollar figures.")
+  }
+}

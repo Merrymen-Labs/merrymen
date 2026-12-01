@@ -1,5 +1,9 @@
 package dev.merrymen.app.ui.screens
 
+import dev.merrymen.app.ui.moodOf
+import dev.merrymen.app.ui.autonomyOf
+import dev.merrymen.app.ui.Tone
+import dev.merrymen.app.ui.Mood
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -179,17 +183,34 @@ fun ChatScreen(nav: NavHostController) {
     // `.desk-header h1` — polish.css:159: 20px, weight 600, tracking -0.02em.
     // The agent's NAME when it was read, and "Chat" when it was not — never the
     // house's fallback name presented as the reader's agent.
-    Text(
-      text = if (name == "Your agent") "Chat" else name,
-      modifier = Modifier.padding(bottom = 16.dp),
-      style = TextStyle(
-        fontFamily = sans(20.sp, FontWeight.W600),
-        fontSize = 20.sp,
-        fontWeight = FontWeight.W600,
-        letterSpacing = (-0.02).em,
-      ),
-      color = MerryColors.tx,
-    )
+    //
+    // HIS FACE AND HIS WORD, as the web's Chat header carries them since #377:
+    // "Thinking" while a question is out and "Talking" while the reply streams
+    // (the newest fact on this screen), the trading word otherwise.
+    val chatMood = when {
+      sending && streaming == null -> Mood("Thinking", null, Tone.Calm)
+      streaming != null -> Mood("Talking", null, Tone.Calm)
+      else -> snap?.grants?.takeIf { it.exists }?.let { moodOf(autonomyOf(it, System.currentTimeMillis())) }
+    }
+    Row(
+      Modifier.fillMaxWidth().padding(bottom = 16.dp),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (name != "Your agent") AgentFace(slug = agent?.slug, name = name, size = 36.dp)
+      Text(
+        text = if (name == "Your agent") "Chat" else name,
+        modifier = Modifier.weight(1f),
+        style = TextStyle(
+          fontFamily = sans(22.sp, FontWeight.W400),
+          fontSize = 22.sp,
+          fontWeight = FontWeight.W400,
+          letterSpacing = (-0.03).em,
+        ),
+        color = MerryColors.tx,
+      )
+      chatMood?.let { StatusChip(it.word, it.tone) }
+    }
 
     if (key == null) {
       // NOBODY'S THREAD. Hosted and signed out, the honest offer is to sign in;
@@ -217,10 +238,10 @@ fun ChatScreen(nav: NavHostController) {
       // No agent yet: there is nobody to talk to. The web shows the same empty
       // state in place of the whole conversation.
       Empty(
-        title = "Your agent starts here.",
-        body = "Create your agent and fund it, and this is where you talk to it.",
-        actionLabel = "Set up your agent",
-        onAction = { nav.navigate(Routes.web("/grant", "Your agent")) },
+        title = "Your merryman starts here.",
+        body = "Create your merryman, and this is where you talk to him.",
+        actionLabel = "Create your merryman",
+        onAction = { nav.navigate(Routes.web("/create", "Create your merryman")) },
         kind = EmptyKind.Chat,
       )
       BottomInsetSpacer()
