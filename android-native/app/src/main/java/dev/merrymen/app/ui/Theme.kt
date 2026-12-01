@@ -15,7 +15,14 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
 /**
- * THE WEB TERMINAL'S PALETTE, VERBATIM.
+ * THE WEB TERMINAL'S PALETTE, VERBATIM — LEDGER, since November 2026.
+ *
+ * Ledger (web PRs #392–#395): cream on a warm black, light type, hairlines;
+ * the next thing to do is a cream pill, and lime is kept for where money moves
+ * and small "on" signals. The values below are the token block on
+ * `.terminal-host` in `web/src/terminal/terminal.css`; `ledger.css` says what
+ * the look does with them. The history below is kept because it is why the
+ * values are copied rather than approximated.
  *
  * Every value below is copied from the `.terminal-host` block in
  * `web/src/terminal/terminal.css` (line 607). The previous version of this file
@@ -37,28 +44,28 @@ import androidx.core.view.WindowCompat
  */
 object MerryColors {
   /** `--bg` — the ground. Near-black with a green cast, not neutral grey. */
-  val bg = Color(0xFF070806)
+  val bg = Color(0xFF0A0A09)
   /** `--card` */
-  val card = Color(0xFF12130F)
+  val card = Color(0xFF0F0F0D)
   /** `--raised` */
-  val raised = Color(0xFF1A1B16)
+  val raised = Color(0xFF171714)
   /** `--tx` — primary text. */
-  val tx = Color(0xFFECECE4)
+  val tx = Color(0xFFECEAD9)
   /** `--tx-2` — secondary text. */
-  val tx2 = Color(0xFFABADA1)
+  val tx2 = Color(0xFFA5A396)
   /** `--faint` — the quietest legible text. */
-  val faint = Color(0xFF898C80)
+  val faint = Color(0xFF8A887B)
   /** `--line` — every border. */
-  val line = Color(0xFF24261E)
+  val line = Color(0xFF25251F)
   /** `--ink` — text ON the accent. */
-  val ink = Color(0xFF111111)
+  val ink = Color(0xFF0A0A09)
 
   /**
    * `--lime` — THE accent, and the only one.
    *
    * Not a brand gold. This is what the web highlights with.
    */
-  val lime = Color(0xFFA5CE1F)
+  val lime = Color(0xFFD4F55E)
 
   /**
    * `--up` / `--down`: MONEY MOVED, and nothing else may borrow them.
@@ -69,6 +76,9 @@ object MerryColors {
    */
   val up = Color(0xFF3DD68C)
   val down = Color(0xFFFF5C71)
+
+  /** `var(--warn, #fbbf24)` — a state that needs the owner, never a figure. */
+  val warn = Color(0xFFFBBF24)
 
   /**
    * `#4AD696` — the ONBOARDING mint.
@@ -88,8 +98,8 @@ val Down = MerryColors.down
 /** Neither gain nor loss: a decision that came to nothing. */
 val Neutral = MerryColors.faint
 
-/** `--r: 16px`. Every card corner in the terminal. */
-val CardRadius = 16.dp
+/** `--r: 14px` under Ledger. Every card corner in the terminal. */
+val CardRadius = 14.dp
 
 /**
  * Figures line up in columns, so digits must be the same width — and on the web

@@ -201,16 +201,19 @@ internal fun Prose(
 @Composable
 internal fun PixelBalance(
   value: Double?,
-  size: TextUnit = 56.sp,
-  cents: TextUnit = 22.sp,
-  lineHeight: TextUnit = 61.6.sp,
+  size: TextUnit = 60.sp,
+  cents: TextUnit = 24.sp,
+  lineHeight: TextUnit = 60.sp,
 ) {
+  // LEDGER RETIRED THE PIXEL FACE ON FIGURES (ledger.css §1): balances are the
+  // same sans as everything else, regular and tight, a little larger. The name
+  // stays because every caller reads it; the null rule below is unchanged.
   val body = TextStyle(
-    fontFamily = Pixel,
+    fontFamily = sans(size, FontWeight.W400),
     fontSize = size,
     fontWeight = FontWeight.W400,
     lineHeight = lineHeight,
-    letterSpacing = (-0.02).em,
+    letterSpacing = (-0.05).em,
   )
   if (value == null) {
     Text("—", style = body, color = MerryColors.tx, maxLines = 1, softWrap = false)
