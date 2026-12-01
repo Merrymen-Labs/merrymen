@@ -434,5 +434,9 @@ Not in this build, said rather than discovered:
 - Inside the web screen only `https` pages and Telegram links open. A Relay
   quote that hands off to a wallet app's own scheme is blocked there; the
   owner can finish it from the web in a browser.
-- Not yet run against production on a device; see `MerrymanTest` for what the
-  JVM tests hold.
+- Checked on 2026-12-01 on an API 35 arm64 emulator (`merrymen35`) against
+  production, signed out only: Welcome → Home (invitation, status word, top
+  three), Explore's four views, Me's "More places" (Solana shown, Perps not
+  asked while signed out), and the Solana and wardrobe web screens loading
+  inside the app. Signed-in Home, a real stopped owner, the Chat header and the
+  Perps row are not yet checked on a device; `MerrymanTest` holds their rules.
