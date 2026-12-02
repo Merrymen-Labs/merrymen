@@ -209,7 +209,11 @@ export function classifyRpcError(e: unknown): RpcErrorVerdict {
     lower.includes("too many blocks") ||
     lower.includes("query returned more than") ||
     lower.includes("log response size exceeded") ||
-    lower.includes("exceeds the limit")
+    lower.includes("exceeds the limit") ||
+    // Elysium's public RPC (rpc.elysium.kinetiq.xyz), measured 2026-11-27:
+    // code -32005, "logs count limit exceeded (10000) consider refine/narrow
+    // down your query". Before this it read as "other" and ended the scan.
+    lower.includes("logs count limit exceeded")
   ) {
     return { kind: "range-too-large", retryable: false, detail };
   }

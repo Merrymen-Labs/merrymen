@@ -44,11 +44,26 @@ function keypair(seedByte: number) {
 }
 
 describe("the chain registry", () => {
-  it("names Robinhood Chain and Solana, mainnet and test, and nothing else", () => {
-    assert.deepEqual(allChains().map((c) => c.ref), [CHAINS.robinhood, CHAINS.robinhoodTestnet, CHAINS.solana, CHAINS.solanaDevnet]);
+  it("names Robinhood Chain, Solana and Elysium, mainnet and test, and nothing else", () => {
+    assert.deepEqual(allChains().map((c) => c.ref), [
+      CHAINS.robinhood, CHAINS.robinhoodTestnet, CHAINS.solana, CHAINS.solanaDevnet, CHAINS.elysium, CHAINS.elysiumTestnet,
+    ]);
     assert.equal(chainInfo(CHAINS.solana)?.family, "solana");
     assert.equal(chainInfo(CHAINS.robinhood)?.evmChainId, 4663);
     assert.equal(chainInfo(CHAINS.solanaDevnet)?.realMoney, false);
+  });
+
+  it("names Elysium without supporting it; every other chain it names is supported", () => {
+    assert.deepEqual(allChains().filter((c) => !c.supported).map((c) => c.ref), [CHAINS.elysium, CHAINS.elysiumTestnet]);
+    assert.equal(chainOfEvmId(99901), CHAINS.elysium);
+    assert.equal(chainOfEvmId(99801), CHAINS.elysiumTestnet);
+    assert.equal(chainInfo(CHAINS.elysium)?.realMoney, true);
+    assert.equal(chainInfo(CHAINS.elysiumTestnet)?.realMoney, false);
+  });
+
+  it("is not Vulcan Forged's Elysium, which is what viem's built-in elysiumTestnet names", () => {
+    // 1338 is the chain viem exports as `elysiumTestnet`, 1339 its mainnet: an unrelated chain that shares the name.
+    for (const id of [1338, 1339]) assert.equal(chainOfEvmId(id), null, String(id));
   });
 
   it("is fail-closed: an unknown chain is null, never a default", () => {
@@ -56,12 +71,15 @@ describe("the chain registry", () => {
     assert.throws(() => requireChain("eip155:8453"), /unknown chain/);
     assert.equal(chainOfEvmId(4663), CHAINS.robinhood);
     assert.equal(chainOfEvmId(46630), CHAINS.robinhoodTestnet);
-    for (const id of [1, 8453, 0, -1, 4663.5, "4663"]) assert.equal(chainOfEvmId(id), null, String(id));
+    for (const id of [1, 8453, 0, -1, 4663.5, "4663", "99901"]) assert.equal(chainOfEvmId(id), null, String(id));
   });
 
-  it("keeps the books in USDG on both chains, at 6 decimals", () => {
+  it("keeps the books in a 6-decimal dollar: USDG on Robinhood Chain and Solana, USDC on Elysium", () => {
     assert.equal(chainInfo(CHAINS.robinhood)?.cash.address, CASH.USDG.toLowerCase());
     assert.equal(chainInfo(CHAINS.solana)?.cash.address, SOLANA_USDG_MINT);
+    assert.deepEqual(chainInfo(CHAINS.elysium)?.cash, { symbol: "USDC", address: "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65", decimals: 6 });
+    assert.equal(chainInfo(CHAINS.elysiumTestnet)?.cash.address, null);
+    assert.deepEqual(allChains().map((c) => c.cash.symbol), ["USDG", "USDG", "USDG", "USDG", "USDC", "USDC"]);
     for (const c of allChains()) assert.equal(c.cash.decimals, 6);
     assert.equal(base58Decode(SOLANA_USDG_MINT)?.length, 32);
   });
