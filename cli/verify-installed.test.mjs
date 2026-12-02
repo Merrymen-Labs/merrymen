@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { assertPatched, evaluateAudit, physicalLock } from "./verify-installed.mjs";
 
-const patched = Object.fromEntries(Object.entries({ postcss: "8.5.28", ws: "8.22.0", "bn.js": "4.12.5", uuid: "11.1.1", "@walletconnect/utils": "2.21.9", zod: "4.6.7" }).map(([name, version]) => [`node_modules/${name}`, { name, version }]));
+const patched = Object.fromEntries(Object.entries({ postcss: "8.5.28", ws: "8.23.0", "bn.js": "4.12.5", uuid: "11.1.1", "@walletconnect/utils": "2.21.9", zod: "4.6.7" }).map(([name, version]) => [`node_modules/${name}`, { name, version }]));
 
 test("physical scan includes hidden vulnerable duplicates and ignores a misleading shrinkwrap", (t) => {
   const directory = mkdtempSync(path.join(tmpdir(), "merrymen-verify-test-"));
@@ -28,8 +28,11 @@ test("physical scan includes hidden vulnerable duplicates and ignores a misleadi
 });
 
 test("patched families include valid older ws major and reject missing closure", () => {
-  assert.doesNotThrow(() => assertPatched({ ...patched, legacy: { name: "ws", version: "7.5.13" } }));
+  assert.doesNotThrow(() => assertPatched({ ...patched, legacy: { name: "ws", version: "7.5.14" } }));
   assert.throws(() => assertPatched({ ...patched, vulnerable: { name: "ws", version: "8.18.3" } }), /Unpatched/);
+  // GHSA-37g9-w4hg-h9qr: the last releases before the pong fix in each major.
+  assert.throws(() => assertPatched({ ...patched, vulnerable: { name: "ws", version: "8.22.0" } }), /Unpatched/);
+  assert.throws(() => assertPatched({ ...patched, vulnerable: { name: "ws", version: "7.5.13" } }), /Unpatched/);
   assert.throws(() => assertPatched({ ...patched, vulnerable: { name: "bn.js", version: "4.12.2" } }), /Unpatched/);
   assert.throws(() => assertPatched({}), /missing/);
 });
