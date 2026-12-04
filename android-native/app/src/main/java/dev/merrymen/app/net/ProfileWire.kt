@@ -153,6 +153,32 @@ data class OwnBook(
   val activityRead: Boolean? = null,
   val topTrades: List<ProfileTrade>? = null,
   val topTradesRead: Boolean? = null,
+  /**
+   * THE OWNER'S OWN VALUE AND P&L (#398), read with the money switch on for
+   * this session only. Kept only when [figuresRead] is true; see ownFiguresOf.
+   */
+  val figures: OwnFigures? = null,
+  val figuresRead: Boolean? = null,
+)
+
+/**
+ * lib/read-agent.ts OwnFigures, as the wire sends it. Every figure nullable:
+ * an unread value is a dash, never $0.00. Read through ownFiguresOf, which
+ * applies the web's ownFiguresFromWire rules.
+ */
+@Serializable
+data class OwnFigures(
+  /** "paper" | "live" | null. Any other word drops the figures. */
+  val book: String? = null,
+  val equityUsdg: Double? = null,
+  /** Epoch seconds of the valuation. Without it there is no value. */
+  val equityAt: Long? = null,
+  /** The book is pending reconciliation. */
+  val held: Boolean = false,
+  val pnlUsdg: Double? = null,
+  val pnlAt: Long? = null,
+  val underReview: Boolean = false,
+  val pnlEstimated: Boolean = false,
 )
 
 /** The route's own shape check (api/agents/[slug]/route.ts). Nothing else is sent. */

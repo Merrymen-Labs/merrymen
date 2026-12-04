@@ -1,5 +1,12 @@
 package dev.merrymen.app.ui.screens
 
+import androidx.compose.runtime.produceState
+import dev.merrymen.app.net.PlaceOffer
+import dev.merrymen.app.net.SolanaGlance
+import dev.merrymen.app.net.perpsOffer
+import dev.merrymen.app.net.solanaGlance
+import dev.merrymen.app.ui.feedIsOwnOf
+import dev.merrymen.app.ui.ownerCandidateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -147,6 +154,18 @@ fun ProfileScreen(nav: NavHostController) {
   val serverTurn by c.repo.serverTurn.collectAsState()
   val reads = remember(signedIn, serverTurn) { OwnReads() }
   var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+  // WHICH OTHER PLACES THIS SERVER OFFERS — asked once per visit, read only.
+  // Solana is shown wherever the server has it on (its own screen handles
+  // sign-in and a second login); Perps only where this caller is admitted.
+  val identityKnown by c.repo.identityKnown.collectAsState()
+  val solana by produceState<SolanaGlance?>(null, signedIn, serverTurn, identityKnown) {
+    value = null
+    if (identityKnown && c.api.servers.holds(serverTurn)) value = c.api.solanaGlance()
+  }
+  val perps by produceState(PlaceOffer.Unknown, signedIn, serverTurn, identityKnown) {
+    value = PlaceOffer.Unknown
+    if (identityKnown && signedIn != null && c.api.servers.holds(serverTurn)) value = c.api.perpsOffer()
+  }
   var refreshing by remember(signedIn, serverTurn) { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
   val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -206,7 +225,8 @@ fun ProfileScreen(nav: NavHostController) {
         .padding(top = 20.dp),
       verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-      PageTitle("You")
+      // "Me" since #377; the route keeps the web's id (`profile`).
+      PageTitle("Me")
       SignedInNotice()
 
       if (controls.signInBanner) {
@@ -238,11 +258,16 @@ fun ProfileScreen(nav: NavHostController) {
         is OwnBook.Mine -> {
           val g = (reads.grants as? Loaded.Value)?.value
           if (g != null && !g.exists) {
-            Notice(
-              title = "Your agents belong here",
-              body = "Create an agent to manage your portfolio and follow its trades here.",
-              actionLabel = "Create an agent",
-              onAction = { nav.navigate(Routes.web("/create", "Create an agent")) },
+            // Stopped, or new — decided as Home decides it (owner-state.ts),
+            // so the two screens never disagree about whose agent this is.
+            NoLiveGrant(
+              nav,
+              ownerCandidateOf(
+                grants = g, hosted = hosted, signedIn = signedIn,
+                feedAnswered = true,
+                feedIsOwn = feedIsOwnOf(hosted, signedIn, book.feed.tenant),
+                name = ownAgentName(book.feed.agent), slug = book.feed.agent?.slug,
+              ),
             )
           } else {
             staleLine(reads.feedFailure, reads.feedAtMs, nowMs)?.let { Prose(it, 13.sp, 18.85.sp, MerryColors.tx2) }
@@ -275,7 +300,12 @@ fun ProfileScreen(nav: NavHostController) {
       Column(Modifier.fillMaxWidth()) {
         AccountHeading("Account")
         AccountGroup {
-          AccountRow("Trading limits", first = true) {
+          // His wardrobe is the web's dressing room: the 3D figure and every
+          // outfit are drawn there, and the look is kept with his slug.
+          AccountRow("Dress your merryman", sub = "Hats, outfits, gear and colours", first = true) {
+            nav.navigate(Routes.web("/wardrobe", "Dress your merryman"))
+          }
+          AccountRow("Trading limits") {
             nav.navigate(Routes.web("/limits", "Trading limits"))
           }
           AccountRow("Wallet & permissions") {
@@ -307,6 +337,37 @@ fun ProfileScreen(nav: NavHostController) {
           color = MerryColors.tx2,
           modifier = Modifier.padding(top = 12.dp),
         )
+      }
+
+      // OTHER PLACES ON THIS SERVER. The web reaches Solana through its chain
+      // switch and Perps through its Spot | Perps toggle; both are whole
+      // workspaces with their own signing, so they open the web's own screens.
+      val offersSolana = solana?.offer == PlaceOffer.Offered || solana?.offer == PlaceOffer.NotForYou
+      if (offersSolana || perps == PlaceOffer.Offered || hosted == true) {
+        Column(Modifier.fillMaxWidth()) {
+          AccountHeading("More places")
+          AccountGroup {
+            var first = true
+            fun isFirst(): Boolean = first.also { first = false }
+            if (offersSolana) {
+              AccountRow(
+                "Solana",
+                sub = if (solana?.bound == true) "Your Solana account" else "Set up a Solana account",
+                first = isFirst(),
+              ) { nav.navigate(Routes.web("/solana", "Solana")) }
+            }
+            if (perps == PlaceOffer.Offered) {
+              AccountRow("Perps", sub = "The Perps desk", first = isFirst()) {
+                nav.navigate(Routes.web("/perps", "Perps"))
+              }
+            }
+            if (hosted == true) {
+              AccountRow("Group chat", sub = "Every hosted merryman in one room", first = isFirst()) {
+                nav.navigate(Routes.GROUPCHAT)
+              }
+            }
+          }
+        }
       }
 
       // THE KILL SWITCH, for whoever this server acts for: a signed-in owner

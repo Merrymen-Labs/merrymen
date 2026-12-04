@@ -111,6 +111,7 @@ import dev.merrymen.app.ui.holdingDetail
 import dev.merrymen.app.ui.numerals
 import dev.merrymen.app.ui.ownAgentOf
 import dev.merrymen.app.ui.ownBookOf
+import dev.merrymen.app.ui.ownFiguresLines
 import dev.merrymen.app.ui.returnOf
 import dev.merrymen.app.ui.publicPerformance
 import dev.merrymen.app.ui.sans
@@ -257,7 +258,7 @@ fun AgentDetailScreen(nav: NavHostController, slug: String) {
           WireButton(slug, profile.name ?: slug, onSignIn = { nav.navigate(Routes.SIGN_IN) })
         }
         if (!profile.summary) {
-          Performance(profile, showMoney)
+          Performance(profile, showMoney, own)
           Strategy(profile)
           TopTrades(profile, own, showMoney)
           BuysAndSells(profile, own, showMoney)
@@ -370,7 +371,7 @@ private fun signColor(sign: FigureSign?): Color = when (sign) {
  * number nobody measured. Then both counters, the gas, and the chart.
  */
 @Composable
-private fun Performance(p: AgentProfile, showMoney: Boolean) {
+private fun Performance(p: AgentProfile, showMoney: Boolean, own: OwnBook? = null) {
   val r = returnOf(p)
   Column(Modifier.fillMaxWidth()) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -405,6 +406,10 @@ private fun Performance(p: AgentProfile, showMoney: Boolean) {
       view.value?.let { value -> ProfileNote("Portfolio value: $value") }
       view.pnl?.let { pnl -> ProfileNote("P&L: $pnl") }
     }
+    // THE OWNER'S OWN DOLLARS on a private book (#398): from the session-checked
+    // /own read and nothing else, so a stranger never gets here. A value that
+    // was not read is a dash, never $0.00; paper is said once, in the label.
+    ownFiguresLines(own?.figures)?.forEach { ProfileNote(it) }
     drawdownLine(p)?.let { ProfileNote(it) }
     gasLine(p, showMoney)?.let { ProfileNote(it) }
     // THE GATE BEFORE THE DRAW: the line must be the growth index, and the

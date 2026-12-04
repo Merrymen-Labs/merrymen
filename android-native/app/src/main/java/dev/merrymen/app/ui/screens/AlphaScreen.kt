@@ -1,5 +1,6 @@
 package dev.merrymen.app.ui.screens
 
+import dev.merrymen.app.ui.ExploreView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -170,9 +171,6 @@ private fun compactUsd(n: Double?): String {
   }
 }
 
-/** `polish.css:153` — the locked Alpha CTA's ink. Only ever on that button. */
-private val GateInk = Color(0xFF07150E)
-
 /**
  * `.flow-primary` — `terminal.css:416` as amended by `terminal.css:4351`:
  * full width, min-height 48px, `padding: 14px 18px`, radius 12px, 14px/600,
@@ -193,7 +191,7 @@ private fun FlowPrimary(
   minHeight: Dp = 48.dp,
   size: TextUnit = 14.sp,
 ) {
-  val shape = RoundedCornerShape(12.dp)
+  val shape = RoundedCornerShape(999.dp)
   Box(
     modifier
       .fillMaxWidth()
@@ -326,12 +324,9 @@ fun AlphaScreen(nav: NavHostController) {
   ) {
     // `.board-head` — a space-between row: the title, and the tier badge when
     // an open desk names one.
-    Row(
-      Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      PageTitle("Alpha")
+    // Explore → Research (the web's alpha view, renamed in #377). The tier
+    // badge keeps its place at the end of the title row.
+    ExploreHeader(nav, ExploreView.Research) {
       (state as? Loaded.Value)?.value?.let { alphaTierBadge(it.view) }?.let { TierBadge(it) }
     }
 
@@ -548,8 +543,8 @@ private fun AlphaGate(a: dev.merrymen.app.net.AlphaView, nav: NavHostController)
       onClick = {
         if (a.why == "sign-in") nav.navigate(Routes.SIGN_IN) else nav.navigate(Routes.CIRCLE)
       },
-      ground = TabGreen,
-      ink = GateInk,
+      // LEDGER (#394 retired Research's mint button): the next thing to do is
+      // the cream pill, like every other primary action.
       minHeight = 50.dp,
       size = 15.sp,
     )

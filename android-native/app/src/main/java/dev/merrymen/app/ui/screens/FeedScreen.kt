@@ -1,5 +1,6 @@
 package dev.merrymen.app.ui.screens
 
+import dev.merrymen.app.ui.ExploreView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -228,11 +229,8 @@ fun FeedScreen(nav: NavHostController) {
     modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(start = PagePadH, end = PagePadH, top = 20.dp, bottom = LocalBottomInset.current),
   ) {
-    item(key = "head") {
-      Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(bottom = 16.dp), contentAlignment = Alignment.CenterStart) {
-        PageTitle("Feed")
-      }
-    }
+    // Explore's title and its four views; the feed is the first of them.
+    item(key = "head") { ExploreHeader(nav, ExploreView.Feed) }
     item(key = "tabs") { FeedTabs(selected = pill) { pill = it } }
     item(key = "real") { RealMoneyToggle(realOnly) { realOnly = it } }
     // A CONTROL THAT CANNOT ANSWER IS NOT SHOWN: a self-hosted install has no likes.

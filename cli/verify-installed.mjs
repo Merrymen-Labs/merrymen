@@ -74,7 +74,8 @@ export function assertPatched(packages) {
     let safe = true;
     switch (pkg.name) {
       case "postcss": safe = atLeast([8, 5, 28]); break;
-      case "ws": safe = version[0] === 7 ? atLeast([7, 5, 13]) : atLeast([8, 22, 0]); break;
+      // GHSA-37g9-w4hg-h9qr (2026-12-01): unbounded automatic pongs exhaust memory.
+      case "ws": safe = version[0] === 7 ? atLeast([7, 5, 14]) : atLeast([8, 23, 0]); break;
       case "bn.js": safe = version[0] === 4 ? atLeast([4, 12, 5]) : atLeast([5, 2, 4]); break;
       case "uuid": safe = atLeast([11, 1, 1]); break;
       case "@walletconnect/utils": safe = atLeast([2, 21, 9]); break;

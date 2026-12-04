@@ -132,11 +132,13 @@ fun PageTitle(text: String, modifier: Modifier = Modifier) {
   Text(
     text = text,
     modifier = modifier,
+    // LEDGER: large type is regular weight and set tight — size carries the
+    // emphasis a bold weight used to (ledger.css §1, 40px on a phone).
     style = TextStyle(
-      fontFamily = sans(34.sp, FontWeight.W700),
-      fontSize = 34.sp,
-      fontWeight = FontWeight.W700,
-      lineHeight = 39.1.sp,
+      fontFamily = sans(38.sp, FontWeight.W400),
+      fontSize = 38.sp,
+      fontWeight = FontWeight.W400,
+      lineHeight = 40.sp,
       letterSpacing = (-0.04).em,
       color = MerryColors.tx,
     ),

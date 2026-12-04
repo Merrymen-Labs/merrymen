@@ -1,5 +1,11 @@
 package dev.merrymen.app.ui.screens
 
+import dev.merrymen.app.ui.MoodPhase
+import dev.merrymen.app.ui.autonomyOf
+import dev.merrymen.app.ui.feedIsOwnOf
+import dev.merrymen.app.ui.moodOf
+import dev.merrymen.app.ui.ownerCandidateOf
+import dev.merrymen.app.ui.renewFirst
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -390,7 +396,6 @@ fun HomeScreen(nav: NavHostController) {
         }
       }
 
-      HomeDiscovery(nav)
       SignedInNotice(Modifier.padding(bottom = 20.dp))
       CircleLockBanner(tier, nav)
 
@@ -403,12 +408,7 @@ fun HomeScreen(nav: NavHostController) {
           onSignIn = if (canOfferSignIn) ({ nav.navigate(Routes.SIGN_IN) }) else null,
           onRetry = { scope.launch { load() } },
         ) { _: Unit -> }
-        is OwnBook.SignedOut -> NoBookHero(
-          title = "Your agent",
-          body = "Sign in to create an agent or see its portfolio.",
-          action = if (book.canSignIn) "Sign in" else null,
-          onAction = { nav.navigate(Routes.SIGN_IN) },
-        )
+        is OwnBook.SignedOut -> InvitationHero(nav, MoodPhase.SignedOut, signIn = book.canSignIn)
         OwnBook.Unreadable -> Notice(
           title = "Couldn't read your book just now",
           body = "merrymen answered, but your agent's ledger could not be read — that's our read failing, " +
@@ -419,15 +419,16 @@ fun HomeScreen(nav: NavHostController) {
         is OwnBook.Mine -> {
           val g = (reads.grants as? Loaded.Value)?.value
           if (g != null && !g.exists) {
-            // SIGNED IN, NO AGENT YET. The feed still answers (with the name
-            // and strategy they configured), but there is no book behind it,
-            // and a "$—" hero would describe an account that does not exist.
-            NoBookHero(
-              title = "Your agent starts here",
-              body = "Create an agent to manage your portfolio and follow its trades here.",
-              action = "Create an agent",
-              onAction = { nav.navigate(Routes.web("/create", "Create an agent")) },
+            // NO LIVE GRANT: a newcomer, or an owner whose agent is STOPPED
+            // (owner-state.ts). Never the newcomer's invitation to an owner
+            // whose agent, name, profile and book all still exist.
+            val candidate = ownerCandidateOf(
+              grants = g, hosted = hosted, signedIn = signedIn,
+              feedAnswered = true,
+              feedIsOwn = feedIsOwnOf(hosted, signedIn, book.feed.tenant),
+              name = ownAgentName(book.feed.agent), slug = book.feed.agent?.slug,
             )
+            NoLiveGrant(nav, candidate)
           } else {
             OwnHome(
               book.feed, reads, nowMs, hosted, nav,
@@ -437,20 +438,10 @@ fun HomeScreen(nav: NavHostController) {
           }
         }
       }
+      HomeLeaders(nav, Modifier.padding(top = 32.dp))
       HomeGo(nav)
       BottomInsetSpacer()
     }
-  }
-}
-
-/**
- * `.hero.empty` — Home.tsx:126-128, "This one trades.", and what to do next.
- * Claims nothing about an account: it is the screen for one nobody has read.
- */
-@Composable
-private fun NoBookHero(title: String, body: String, action: String?, onAction: () -> Unit) {
-  Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-    Notice(title = title, body = body, actionLabel = action, onAction = if (action != null) onAction else null)
   }
 }
 
@@ -490,47 +481,46 @@ private fun OwnHome(
     AccountStatusNote(reads, nowMs, onRetry = onChanged, modifier = Modifier.padding(bottom = 16.dp))
     AccountBlockerPanel(reads.grants, onFix = { nav.navigate(fixRoute(it)) }, modifier = Modifier.padding(bottom = 28.dp))
 
-    // `polish.css:90-94` — `.hero-who { gap:12px }`, the face at 40x40, the
-    // name at 18px, and the balance at 56px.
+    // THE MERRYMAN, ABOVE EVERYTHING BUT THE BLOCKER: his word and sentence
+    // are readings of /api/grants (Merryman.kt), the balance is the book's,
+    // and the three actions are the web's: Add money (or Renew his pass when
+    // it runs out), Talk, Dress.
     val name = ownAgentName(agent) ?: "Your agent"
-    Row(
-      Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      // The app's one face: the owner's picture where there is one (at the
-      // version the You tab just uploaded), else the seeded initials.
-      AgentFace(slug = agent?.slug, name = name, size = 40.dp)
-      Column(Modifier.weight(1f)) {
-        Text(
-          text = name,
-          style = TextStyle(
-            fontFamily = sans(18.sp, FontWeight.W600),
-            fontSize = 18.sp,
-            fontWeight = FontWeight.W600,
-            letterSpacing = (-0.02).em,
-          ),
-          color = MerryColors.tx,
-        )
-        AccountModeLine(reads.grants, nowMs, Modifier.padding(top = 6.dp))
-      }
+    val autonomy = g?.takeIf { it.exists }?.let { autonomyOf(it, nowMs) }
+    val mood = autonomy?.let { moodOf(it) } ?: moodOf(MoodPhase.Loading)
+    val pnl = pnlLineOf(feed, g?.mode)
+    MerrymanHero(slug = agent?.slug, name = name, mood = mood) {
+      HeroBalance(
+        name = name,
+        // The web's label. Paper is said once by the money, in the mode line
+        // under the figure, not again here (Milla, 11-09: say paper once).
+        label = "Portfolio balance",
+        value = feed.equityNow,
+        // THE RETURN, ONLY WHERE EVERY TERM OF IT IS EVIDENCE — see pnlLineOf.
+        change = pnl?.text,
+        changeUp = pnl?.let { it.usd >= 0 },
+        onClick = { nav.navigate(Routes.CHAT) },
+      )
+      AccountModeLine(reads.grants, nowMs, Modifier.padding(top = 10.dp))
+      HeroActions(
+        listOf(
+          if (renewFirst(autonomy, recovery = false)) {
+            HeroAction("Renew his pass", primary = true) { nav.navigate(Routes.web("/grant#resign", "Renew his pass")) }
+          } else {
+            HeroAction("Add money", primary = true) { nav.navigate(Routes.web("/deposit", "Add money")) }
+          },
+          HeroAction("Talk") { nav.navigate(Routes.CHAT) { launchSingleTop = true } },
+          HeroAction("Dress") { nav.navigate(Routes.web("/wardrobe", "Dress your merryman")) },
+        ),
+        Modifier.padding(top = 18.dp),
+      )
     }
     AccountNameChip(c.api, agent, reads.readFor, hosted, onNamed = onNamed, modifier = Modifier.padding(top = 12.dp))
-
-    // `.home-balance-label` — polish.css:68: 14px `--tx-2`, 20px above, 8px below.
-    Prose(
-      text = "Portfolio balance",
-      size = 14.sp,
-      lineHeight = 18.9.sp,
-      color = MerryColors.tx2,
-      modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
-    )
-    PixelBalance(feed.equityNow)
-    // THE RETURN, ONLY WHERE EVERY TERM OF IT IS EVIDENCE — see pnlLineOf.
-    // Nothing at all otherwise: "Daily change unavailable" stays the honest
-    // line for the day, and no line is the honest line for all time.
-    pnlLineOf(feed, g?.mode)?.let { p ->
-      Prose(p.text, 14.sp, 21.sp, if (p.usd < 0) MerryColors.down else MerryColors.up, weight = FontWeight.W500, modifier = Modifier.padding(top = 8.dp))
+    if (g?.exists == true) {
+      HomeShortcuts(nav, Modifier.padding(top = 16.dp))
+      PlaceRow("Trades & P&L", modifier = Modifier.padding(top = 8.dp)) {
+        nav.navigate(Routes.web("/agent#trades", "Trades & P&L"))
+      }
     }
 
     // The strategy is a fact about the RAIL — a `.tag`, never a tinted pill.

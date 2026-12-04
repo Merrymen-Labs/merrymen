@@ -82,3 +82,9 @@ val Numerals: FontFamily = numerals()
 
 /** `--pixel`. Static, no axes — the one face here that is not variable. */
 val Pixel: FontFamily = FontFamily(Font(R.font.geist_pixel))
+
+/**
+ * `--mono` (`ui-monospace, Menlo, monospace`): Ledger's eyebrow labels —
+ * small, upper case and faint, naming a figure and then out of its way.
+ */
+val mono: FontFamily = FontFamily.Monospace
