@@ -37,6 +37,7 @@ export function Footer() {
             <Link href="/#telegram">Telegram</Link>
             <Link href="/#install">Install</Link>
             <Link href="/#safety">Safety model</Link>
+            <Link href="/pqc">Post-quantum</Link>
           </div>
 
           <div className="foot-col">
