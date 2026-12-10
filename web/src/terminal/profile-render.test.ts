@@ -309,13 +309,18 @@ it("an owner's read that could not read the fills does not claim to show the own
 // ── the owner's own balance on a private book ───────────────────────────────
 // "Why can't he see his balance": the current value read "Private" to the one
 // person it belongs to. Their session-checked read carries it; nobody else's.
+// ONE VALUATION FOR BOTH READS. The owner's dollars show only beside the public
+// percentage they were measured with (pnlAt equal to the second), so the two
+// fixtures share one timestamp. Each calling nowSec() on its own let a second
+// tick between the render and the owner's answer, and the dollars were withheld.
+const measuredAt = nowSec() - 60;
 const privatePerformance = (book: "live" | "paper" = "live") => ({
-  book, equityUsdg: null, equityAt: nowSec() - 60, pnlUsdg: null, pnlBps: 1_250, pnlAt: nowSec() - 60,
+  book, equityUsdg: null, equityAt: measuredAt, pnlUsdg: null, pnlBps: 1_250, pnlAt: measuredAt,
   publicBook: false, gasComplete: true, held: false, fills: 3, fillsAtMark: 3, valuation: "current" as const,
 });
 const ownAnswer = (figures: Record<string, unknown> = {}, over: Record<string, unknown> = {}) => ({
   recentTrades: [], activityRead: true, topTrades: [], topTradesRead: true, figuresRead: true,
-  figures: { book: "live", equityUsdg: 1_125, equityAt: nowSec() - 60, pnlUsdg: 125, pnlAt: nowSec() - 60, underReview: false, pnlEstimated: false, ...figures },
+  figures: { book: "live", equityUsdg: 1_125, equityAt: measuredAt, pnlUsdg: 125, pnlAt: measuredAt, underReview: false, pnlEstimated: false, ...figures },
   ...over,
 });
 const valueShown = () => ui.container.querySelector(".profile-current-value strong")!.textContent;
