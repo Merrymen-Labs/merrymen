@@ -104,13 +104,6 @@ export default function PqcPage() {
           order, and what is and isn&apos;t done.
         </p>
 
-        <div className="callout warn">
-          <strong>Straight about where this stands:</strong> nothing in merrymen is post-quantum yet. Every
-          key that can move money, your owner key and your agent&apos;s key, is an ECDSA key on secp256k1.
-          No quantum computer known today can break one. This page is the plan, and it will say when each
-          step ships.
-        </div>
-
         <h2>What a quantum computer breaks, and what it doesn&apos;t</h2>
         <ul>
           <li>
