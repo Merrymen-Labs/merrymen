@@ -97,7 +97,7 @@ describe("the lookups answer with names, and truthfully", () => {
   });
 
   for (const [level, expected] of [
-    ["observe", /Service observation hold:.*buys and sells are blocked/],
+    ["observe", /Service observation hold:.*buys and sells are blocked, the pretend ones included/],
     ["exits-only", /Service exit-only hold: new buys are blocked/],
     // Not a hold on trading, and never said as one: it is trading, with pretend money.
     ["paper", /Practice level: this agent trades pretend money at live prices, and Merrymen has not opened real trading for it yet/],
@@ -116,6 +116,40 @@ describe("the lookups answer with names, and truthfully", () => {
       assert.doesNotMatch(settings, /nothing I can see is stopping it/);
     });
   }
+
+  it("at the practice level, says it practises only when it does", async () => {
+    const context = ctx(SHOGUN) as ToolContext;
+    context.status.admission = { level: "paper", draining: false };
+    context.status.paper = false;
+    for (const out of [readStatus(context.status), await toolByName("agent_status")!.run({}, context)]) {
+      assert.match(out, /Practice level: Merrymen has not opened real trading for this agent yet, and practice is switched off, so it places no trades at all\./);
+      assert.doesNotMatch(out, /trades pretend money/);
+    }
+    // No permission signed: that is what stops it, and the line above says so.
+    context.status.grant = null;
+    assert.doesNotMatch(readStatus(context.status), /places no trades at all|trades pretend money/);
+    assert.match(readStatus(context.status), /Practice level: Merrymen has not opened real trading for this agent yet\./);
+  });
+
+  it("says Merrymen's own hold once, from this process, and still names what is the owner's", async () => {
+    const said = async (rule: string, level: "observe" | "exits-only" | "trade") => {
+      const db = new DatabaseSync(homePaths.db());
+      db.prepare("UPDATE agents SET live_blocker = ? WHERE smart_account = ?").run(rule, SHOGUN);
+      db.close();
+      const context = ctx(SHOGUN) as ToolContext;
+      context.status.admission = { level, draining: false };
+      return toolByName("agent_status")!.run({}, context);
+    };
+    const held = await said("rollout-hold", "observe");
+    assert.match(held, /Service observation hold/);
+    assert.doesNotMatch(held, /Not trading for real because|holding this agent's orders back/);
+    const sells = await said("sells-only", "exits-only");
+    assert.match(sells, /Service exit-only hold/);
+    assert.doesNotMatch(sells, /Not trading for real because|may only sell/, "it does trade for real");
+    assert.match(await said("dead-policy", "observe"), /Not trading for real because: .*signed before a fix/);
+    // The row's word can be a tick old; this process already admits everything.
+    assert.doesNotMatch(await said("rollout-hold", "trade"), /holding this agent's orders back|hold/);
+  });
 
   it("reports a current restart and never turns trade admission into a readiness claim", async () => {
     const context = ctx(SHOGUN) as ToolContext;

@@ -62,7 +62,7 @@ export interface AgentStatusView {
 
 const STATUS = new Set(["armed", "active", "killed", "expired", "error"]);
 const MODES = new Set(["paper", "live", "idle"]);
-const KNOWN_RULES = new Set<RefuseRule>(["not-armed", "dead-policy", "grant-too-wide", "no-executor", "live-not-enabled", "real-trading-not-open", "wrong-chain", "no-gas", "no-cash"]);
+const KNOWN_RULES = new Set<RefuseRule>(["not-armed", "dead-policy", "grant-too-wide", "no-executor", "live-not-enabled", "real-trading-not-open", "rollout-hold", "sells-only", "wrong-chain", "no-gas", "no-cash"]);
 
 export function freshWithin(tickSeconds: number | null | undefined): number {
   const tick = typeof tickSeconds === "number" && tickSeconds > 0 ? tickSeconds : 240;

@@ -108,6 +108,8 @@ const RAIL_FAMILY: Record<RefuseRule, RuleFamily> = {
   "live-not-enabled": "consent",
   // Merrymen's own hold, so not the owner's consent: they have given it.
   "real-trading-not-open": "live_rail",
+  "rollout-hold": "live_rail",
+  "sells-only": "live_rail",
   "wrong-chain": "live_rail",
   "no-gas": "funding",
   "no-cash": "funding",

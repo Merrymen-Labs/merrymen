@@ -76,6 +76,11 @@ class MoneyLineTest {
     assertEquals(MONEY_PAPER, moneyLine(held, settings()))
     assertEquals(MONEY_LIVE_ON, moneyLine(held, settings(saved = JsonPrimitive(true))))
     assertEquals("settings unread", MONEY_UNKNOWN, moneyLine(held, null))
+    // Every order held back: the same, and a live book is still said as real money.
+    val all = grants("paper", "rollout-hold")
+    assertEquals(MONEY_PAPER, moneyLine(all, settings()))
+    assertEquals(MONEY_LIVE_ON, moneyLine(all, settings(saved = JsonPrimitive(true))))
+    assertEquals(MONEY_LIVE, moneyLine(grants("live", "rollout-hold"), settings()))
   }
 
   /**

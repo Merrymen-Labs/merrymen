@@ -19,7 +19,7 @@ import { telegramLabel, telegramRow, type AgentDown, type TelegramRow } from "..
 import SetupChecklist from "../SetupChecklist";
 import { SettingsProposal } from "../SettingsProposal";
 import { count, shortDateTime } from "@/lib/format";
-import { liveTradingWords, realTradingHeld } from "@/lib/live-trading-words";
+import { liveHoldOf, liveTradingWords } from "@/lib/live-trading-words";
 import { unreadableSetting } from "@/lib/parse-amount";
 import { providerChange, providerModelChange, providerModelValue } from "@/lib/settings-llm-model";
 import { useT } from "@/lib/i18n";
@@ -787,8 +787,8 @@ export default function SettingsPage({onFund, slug, onSaved, agentDown = null, l
   const scoutEnabledVal = scoutEnabled ?? view.values.scoutEnabled ?? d.scoutEnabled;
   const classSnipeVal = classSnipe ?? view.values.classSnipeEnabled ?? d.classSnipeEnabled;
   const liveTradingVal = liveTrading ?? view.values.liveTradingEnabled ?? d.liveTradingEnabled;
-  const liveHeld = realTradingHeld(liveBlocker);
-  const liveWords = liveTradingWords(liveTradingVal, liveHeld);
+  const liveHold = liveHoldOf(liveBlocker);
+  const liveWords = liveTradingWords(liveTradingVal, liveHold, view.values.paperTradingEnabled ?? d.paperTradingEnabled);
   const assetModeVal = assetMode ?? view.values.assetMode ?? d.assetMode;
   const discoveryEnabledVal = discoveryEnabled ?? view.values.discoveryEnabled ?? d.discoveryEnabled;
   // `?? true` for the same reason as officialCoinsEnabled: reading defaults ON,
@@ -873,7 +873,7 @@ export default function SettingsPage({onFund, slug, onSaved, agentDown = null, l
           owner={view.owner}
           symbols={[...view.knownSymbols, ...(view.values.customTokens ?? []).map((tk) => tk.symbol.toUpperCase())]}
           hosted={view.owner !== null}
-          liveHeld={liveHeld}
+          liveHold={liveHold}
           fomo={fomoOn}
           onApplied={() => setLoadAttempt((x) => x + 1)}
         />

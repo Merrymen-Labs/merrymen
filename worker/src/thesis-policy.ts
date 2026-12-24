@@ -914,6 +914,8 @@ const R: Readonly<Record<string, string>> = Object.freeze({
   // Merrymen's own hold (worker-admission.ts `paper`), named as Merrymen's: said
   // of the account, it would send its owner looking for something to fix.
   "real-trading-not-open": "Merrymen has not opened real trading for it yet",
+  // On the agent's row only; an order refused under it carries `rollout-hold`.
+  "sells-only": "for now it may only sell what it already holds",
   "wrong-chain": "its key was signed for a different network",
   "no-cash": "the account held no USDG to trade with",
   // An owner's order that waited out the change from practice to real money

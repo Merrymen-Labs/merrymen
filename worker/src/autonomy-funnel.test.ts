@@ -17,6 +17,7 @@ import {
   ADMISSION_RULES,
   AUTONOMY_HOLDS_SQL,
   RAIL_CONTRADICTORY,
+  RAIL_HELD,
   RAIL_NO_WORKER,
   RAIL_RESPAWNING,
   autonomyHolds,
@@ -368,6 +369,21 @@ describe("rails: live only if the row says so AND was written by the worker runn
     const rails = fleetRails([row("live", at + 30, "no-cash")], new Map([[row(null, null).smart_account, SPAWN_MS]]));
     assert.equal(rails.live, 0);
     assert.equal(railsLine(rails), "fleet| rails — unknown (live with blocker) 1");
+  });
+
+  it("an agent whose every order is held back is counted as held, not as practising or trading", () => {
+    // Six agents at `observe` read "paper 6": a fleet practising, while each of
+    // them refused every order it was handed.
+    for (const mode of ["live", "paper", "idle"]) assert.equal(railOf(row(mode, at + 30, "rollout-hold"), SPAWN_MS), RAIL_HELD, mode);
+    assert.equal(railOf(row("paper", at - 60, "rollout-hold"), SPAWN_MS), RAIL_RESPAWNING, "its predecessor's row still says nothing about it");
+    assert.equal(railOf(row("live", at + 30, "rollout-hold"), undefined), RAIL_NO_WORKER);
+    const rails = fleetRails([row("live", at + 30, "rollout-hold")], new Map([[row(null, null).smart_account, SPAWN_MS]]));
+    assert.equal(rails.live, 0);
+    assert.equal(railsLine(rails), "fleet| rails — held (observe) 1");
+  });
+
+  it("an agent that may only sell is live, and its row does not contradict itself", () => {
+    assert.equal(railOf(row("live", at + 30, "sells-only"), SPAWN_MS), "live");
   });
 
   it("freshness applies to every mode: a stale paper row is no more current than a stale live one", () => {

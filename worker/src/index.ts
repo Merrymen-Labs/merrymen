@@ -227,7 +227,7 @@ import { tradeFeeUsdg, accrueAboveHwm } from "./fees";
 import { archiveCurrentGrant, grantExpired, grantFilePath, grantKey, loadArmableGrant, loadGrantFile } from "./grant";
 import { hostedKillFromChat } from "./kill-request";
 import { TRADEABLE_CHAIN_ID } from "./preflight";
-import { execModeOf, executionBlockerNotice, liveBlockerText, publishedMode, type ExecMode, type RefuseRule } from "./exec-mode";
+import { SELLS_ONLY_NOTICE, execModeOf, executionBlockerNotice, liveBlockerText, publishedBlocker, publishedMode, type ExecMode, type RefuseRule } from "./exec-mode";
 import { RailAccount } from "./rail-account";
 import { limitsFromGrant } from "./limits";
 import {
@@ -12289,9 +12289,10 @@ async function main() {
     //
     // Computed before the write rather than after, because the sentence and the
     // column are the same fact and a screen can only act on the one it can see.
-    // Null means trading for real — never "we did not check".
+    // Null means trading for real — never "we did not check". The admission level
+    // is asked too: it refuses orders the rail knows nothing about.
     const verdict = execMode();
-    const blocking = verdict.mode === "live" ? null : verdict.rule;
+    const blocking = publishedBlocker(verdict, admission.level);
     // THE PUBLISHED MODE IS THE VERDICT, and it has to be derived from it rather
     // than worked out again beside it.
     //
@@ -12355,17 +12356,23 @@ async function main() {
       console.log(
         blocking === null
           ? `[live] trading for real — every leg available`
-          : `[live] NOT LIVE — blocked by ${blocking}`,
+          : blocking === "sells-only"
+            ? `[live] trading for real — sells only (level ${admission.level})`
+            : `[live] NOT LIVE — blocked by ${blocking}`,
       );
       void addEvent(
         active.agentId,
         // `live-not-enabled` is an "ok", not a "warn". The feed colours these,
         // and a warning stripe against "your agent is practising, as you asked"
-        // is the same false alarm the red banner was. `real-trading-not-open` too:
+        // is the same false alarm the red banner was. Merrymen's own holds too:
         // nothing is wrong with the agent, and nothing is the owner's to fix.
-        blocking === null || blocking === "live-not-enabled" || blocking === "real-trading-not-open" ? "ok" : "warn",
+        blocking === null || blocking === "live-not-enabled" || blocking === "real-trading-not-open" || blocking === "rollout-hold" || blocking === "sells-only"
+          ? "ok"
+          : "warn",
         blocking === null
           ? "trading for real — every leg of the live rail is available"
+          : blocking === "sells-only"
+            ? SELLS_ONLY_NOTICE
           : blocking === "live-not-enabled"
             ? // NOT A WARNING, and the level above is "ok" for it. This is the
               // agent reporting that it is doing what it was told.
@@ -12387,7 +12394,9 @@ async function main() {
               (verdict.mode !== "live" && verdict.wouldBlockLive
                 ? ` One thing to know first: when you do turn it on, ${liveBlockerText(verdict.wouldBlockLive)}.`
                 : "")
-            : executionBlockerNotice(verdict),
+            : blocking === "rollout-hold"
+              ? executionBlockerNotice({ mode: "refuse", rule: blocking, wouldBlockLive: verdict.mode === "live" ? null : verdict.rule })
+              : executionBlockerNotice(verdict),
       );
     }
   }

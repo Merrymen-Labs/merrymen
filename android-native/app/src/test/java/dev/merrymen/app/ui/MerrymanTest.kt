@@ -109,6 +109,29 @@ class MerrymanTest {
     assertTrue(autonomyOf(grant(mode = "paper", blocker = "no-cash", cash = "0"), now).addFunds)
   }
 
+  @Test fun heldBackByMerrymenHeRestsWhicheverBookHeKeeps() {
+    for (mode in listOf("live", "paper", "idle")) {
+      val a = autonomyOf(grant(mode = mode, blocker = "rollout-hold", cash = "0"), now)
+      assertEquals(mode, AutonomyState.Idle, a.state)
+      assertEquals("rollout-hold", a.rule)
+      assertFalse("no money lifts it", a.addFunds)
+      assertEquals("Resting", moodOf(a).word)
+      assertEquals("Merrymen is holding my orders back for now. There's nothing for you to do.", moodOf(a).bubble)
+    }
+    // An expired pass and a worker gone quiet are still said first.
+    assertEquals("Needs you", word(grant(blocker = "rollout-hold", expiresAt = nowSec - 10)))
+    assertEquals("Asleep", word(grant(blocker = "rollout-hold", stale = true, aliveAt = nowSec - 3_600)))
+  }
+
+  @Test fun allowedOnlyToSellHeIsTradingAndSaysWhatHeMayNotDo() {
+    val a = autonomyOf(grant(mode = "live", blocker = "sells-only"), now)
+    assertEquals(AutonomyState.Live, a.state)
+    assertEquals("sells-only", a.rule)
+    assertEquals("For now I may only sell what I hold. There's nothing for you to do.", moodOf(a).bubble)
+    // Any other rule beside live is an older verdict's.
+    assertNull(autonomyOf(grant(mode = "live", blocker = "no-cash"), now).rule)
+  }
+
   @Test fun theLastThreeDaysAskForARenewal() {
     val soon = autonomyOf(grant(expiresAt = nowSec + 2 * 86_400 - 60), now)
     assertEquals(2, soon.expiresSoonDays)

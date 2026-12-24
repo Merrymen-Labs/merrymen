@@ -198,6 +198,7 @@ val REJECT_RULE_LABELS: Map<String, String> = mapOf(
   "no-executor" to "no bundler is configured to submit anything",
   "live-not-enabled" to "its owner has not turned on live trading, so it places no real orders",
   "real-trading-not-open" to "Merrymen has not opened real trading for it yet",
+  "sells-only" to "for now it may only sell what it already holds",
   "wrong-chain" to "its key was signed for a different network",
   "no-cash" to "the account held no USDG to trade with",
   "asked-in-practice" to "it was placed while the agent was practising with pretend money, and the agent trades real money now",

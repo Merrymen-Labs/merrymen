@@ -4,12 +4,14 @@ import { readFileSync } from "node:fs";
 import { TRADEABLE_CHAIN_ID } from "./preflight";
 import {
   PERPS_MODE_RULES,
+  SELLS_ONLY_NOTICE,
   canTradeForReal,
   execModeOf,
   executionBlockerNotice,
   liveBlocker,
   perpsExposureKeepsExitsLive,
   perpsModeOf,
+  publishedBlocker,
   type ExecInputs,
   type ExecMode,
   type PerpsMode,
@@ -605,5 +607,58 @@ test("perpsExposureKeepsExitsLive: exits follow the VENUE, and unknown is never 
   assert.equal(ask({ kind: "unread" }, flatLedger), false);
   for (const patch of [{ openPositions: 1 }, { openOrders: 1 }, { collateralMicro: 5n }, { inTransitMicro: 5n }]) {
     assert.equal(ask({ kind: "unread" }, { ...flatLedger, ...patch }), true);
+  }
+});
+
+// ── what the row says once Merrymen's own level is known ────────────────────
+
+/** Every verdict the fork can give an armed agent, by the leg that fails. */
+const CASES: readonly (readonly [string, Partial<ExecInputs>])[] = [
+  ["ready", {}],
+  ["practising by choice", { liveTradingEnabled: false }],
+  ["no ETH", { gasWei: 0n }],
+  ["no USDG", { cashUsdg: 0n }],
+  ["no bundler", { executor: false }],
+  ["dead policy", { deadPolicy: true }],
+  ["wrong chain", { chainId: 46630 }],
+  ["too wide", { wallTooWide: true }],
+  ["not armed", { armed: false }],
+];
+
+test("at observe the row names the hold itself, whatever else is true, except what only a signature clears", () => {
+  for (const paperTradingEnabled of [true, false]) {
+    for (const [what, over] of CASES) {
+      const v = execModeOf({ ...base, paperTradingEnabled, ...over });
+      const rule = v.mode === "live" ? null : v.rule;
+      const signs = ["dead-policy", "wrong-chain", "grant-too-wide", "not-armed"].includes(String(rule));
+      assert.equal(publishedBlocker(v, "observe"), signs ? rule : "rollout-hold", `${what}, practice ${paperTradingEnabled}`);
+    }
+  }
+});
+
+test("at exits-only an agent that trades for real says it may only sell; every other verdict stands", () => {
+  for (const [what, over] of CASES) {
+    const v = execModeOf({ ...base, ...over });
+    assert.equal(publishedBlocker(v, "exits-only"), v.mode === "live" ? "sells-only" : v.rule, what);
+  }
+});
+
+test("at paper and trade the row says exactly what the rail says", () => {
+  for (const level of ["paper", "trade"] as const) {
+    for (const [what, over] of CASES) {
+      const v = execModeOf({ ...base, ...over, realMoneyHeld: level === "paper" });
+      assert.equal(publishedBlocker(v, level), v.mode === "live" ? null : v.rule, `${level}: ${what}`);
+    }
+  }
+});
+
+test("the feed's line for each: whose move it is, no fills that will not come, and no date", () => {
+  const held = executionBlockerNotice({ mode: "refuse", rule: "rollout-hold" });
+  assert.match(held, /^NOT trading for real yet: Merrymen is holding this agent's orders back for now, the pretend ones included/);
+  assert.doesNotMatch(held, /simulated at live prices|Fills below/, "none are coming");
+  assert.match(SELLS_ONLY_NOTICE, /^trading for real, sells only: /);
+  for (const said of [held, SELLS_ONLY_NOTICE]) {
+    assert.match(said, /nothing for you to sign or send/);
+    assert.doesNotMatch(said, /soon|shortly|Turn on|Settings/i);
   }
 });

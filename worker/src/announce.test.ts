@@ -475,9 +475,9 @@ describe("the personalised line", () => {
   });
 
   it("sends nobody to look for a button that is not there", () => {
-    // Three reasons nothing of the owner's clears: the key arms itself, and the
-    // other two are Merrymen's. Their screens name no button.
-    for (const rule of ["not-armed", "no-executor", "real-trading-not-open"]) {
+    // Reasons nothing of the owner's clears: the key arms itself, and the
+    // others are Merrymen's. Their screens name no button.
+    for (const rule of ["not-armed", "no-executor", "real-trading-not-open", "rollout-hold", "sells-only"]) {
       const line = personalLine(rule);
       assert.match(line, /<b>Your agent, right now:<\/b> \S/, rule);
       assert.doesNotMatch(line, /button|app\.merrymen\.dev/, rule);

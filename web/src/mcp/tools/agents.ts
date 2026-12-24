@@ -96,8 +96,13 @@ const getAgentStatus = defineTool({
     const settings = await settingsReader().settingsFor(ctx.principal.tenant);
     const status = a.account ? await ctx.ledger((db) => readAgentStatus(db, a.account!, settings, now)) : null;
     const mode = status?.mode ?? "unknown";
+    const rule = status?.live_blocker?.rule ?? null;
     const modeExplained = !a.account
       ? "No trading permission has been signed yet, so the agent cannot run."
+      // Merrymen's own hold stands beside whichever book the agent keeps, and under it neither book is traded.
+      : rule === "rollout-hold" && (mode === "live" || mode === "paper")
+        ? `Its book is a ${mode === "live" ? "real-money" : "practice"} one, but every order of it is held back for now, real and simulated (see live_blocker).`
+      : mode === "live" && rule === "sells-only" ? "Trading real funds on chain, but for now it may only sell what it holds (see live_blocker)."
       : mode === "live" ? "Trading real funds on chain within the signed limits."
         : mode === "paper" ? "Practising with simulated money. Paper results are not real funds."
           : mode === "idle" ? "Running but not trading (see live_blocker)."

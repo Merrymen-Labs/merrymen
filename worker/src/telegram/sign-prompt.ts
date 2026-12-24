@@ -16,9 +16,10 @@
  *   - a permission signed before an update changed what permissions carry
  *     (wall-release.ts `WALL_CHANGED_AT`) — asked every three days, because
  *     practice mode hides `dead-policy` behind "live trading is off"
- * `no-gas`, `no-cash`, `no-executor`, `live-not-enabled` and `real-trading-not-open`
- * are NOT here: a signature changes nothing about them, and asking for one would
- * teach the owner the button is a ritual.
+ * `no-gas`, `no-cash`, `no-executor`, `live-not-enabled` and Merrymen's own holds
+ * (`real-trading-not-open`, `rollout-hold`, `sells-only`) are NOT here: a signature
+ * changes nothing about them, and asking for one would teach the owner the button
+ * is a ritual.
  *
  * TWO GUARDS, both learned from the web banner:
  *

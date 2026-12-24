@@ -195,7 +195,7 @@ export function FundingPanel({mode,account,onClose}:{mode:"deposit"|"withdraw";a
  * the reported UTC day (energyView): nothing is said about a limit that limits
  * nothing, and an unread balance is said to be unread — never 0.
  */
-function EnergyFunding({energy,chainId,liveHeld}:{energy:EnergyStatus|null|undefined;chainId:number;/** Merrymen has not opened real trading for this agent: the Live switch would not open the purchase. */liveHeld:boolean}) {
+function EnergyFunding({energy,chainId,liveHeld}:{energy:EnergyStatus|null|undefined;chainId:number;/** Merrymen holds real trading back for this agent: the Live switch would not open the purchase. */liveHeld:boolean}) {
   const view=energyView(energy,Date.now()/1000);
   if(view.kind==="none") return null;
   const remedies=energyRemedies(energy,chainId);

@@ -194,6 +194,8 @@ fun autonomyLabel(grants: GrantView?, nowMs: Long): String? {
   // A verdict about a key the owner has already replaced is not news.
   if (rule in OWNER_ACTION && grantedAt != null && alive != null && alive > 0 && grantedAt > alive) return "CHECKING"
   if (rule in OWNER_ACTION) return "BLOCKED"
+  // Every order held back by Merrymen: neither LIVE nor PAPER, whichever book it keeps.
+  if (rule == "rollout-hold") return "IDLE"
   return when (grants.mode) {
     "paper" -> "PAPER"
     "live" -> "LIVE"
@@ -497,6 +499,9 @@ fun liveConsentOf(settings: SettingsEnvelope?): Boolean? {
   return (default as? JsonPrimitive)?.takeIf { it !is JsonNull && !it.isString }?.booleanOrNull
 }
 
+/** The worker's reasons that no change in the world lifts: they take the owner, or a restart of the service. */
+private val NEVER_REAL = setOf("live-not-enabled", "real-trading-not-open", "rollout-hold")
+
 /**
  * REAL MONEY OR PAPER, said on every card that places an order — and PAPER
  * ONLY WHEN IT CANNOT BECOME REAL MONEY WITHOUT THE OWNER ACTING AGAIN.
@@ -513,8 +518,8 @@ fun liveConsentOf(settings: SettingsEnvelope?): Boolean? {
  * chain switch all come without the owner deciding anything, but
  * liveTradingEnabled does not. So paper is said only when BOTH halves agree it
  * is missing: the worker's own verdict (liveBlocker "live-not-enabled", or
- * "real-trading-not-open", which stands ahead of it and is lifted only by a
- * restart that reads the setting again), and the owner's setting as read for
+ * "real-trading-not-open" or "rollout-hold", which stand ahead of it and are
+ * lifted only by a restart that reads the setting again), and the owner's setting as read for
  * this card ([liveConsentOf] false). Paper with
  * Live trading on is said as real money that may not be spent. Anything unread
  * or anything else is said as unknown and to be treated as real. A card never
@@ -532,7 +537,7 @@ fun moneyLine(grants: GrantView?, settings: SettingsEnvelope?): String {
   val consent = liveConsentOf(settings)
   return when {
     mode == "live" -> MONEY_LIVE
-    mode == "paper" && (blocker == "live-not-enabled" || blocker == "real-trading-not-open") && consent == false -> MONEY_PAPER
+    mode == "paper" && blocker in NEVER_REAL && consent == false -> MONEY_PAPER
     mode == "paper" && consent == true -> MONEY_LIVE_ON
     else -> MONEY_UNKNOWN
   }

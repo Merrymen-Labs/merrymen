@@ -211,6 +211,24 @@ describe("the owner is told on the screen they actually open", () => {
     assert.match(a.say, /no real orders/i);
   });
 
+  it("A HOLD ON EVERY ORDER says the pretend ones too, and offers nothing either", () => {
+    const a = blockerAdvice("rollout-hold");
+    assert.ok(a);
+    assert.deepEqual([a.fault, a.funding, a.resign], [false, false, false]);
+    assert.match(a.say, /Merrymen is holding this agent's orders back for now, the pretend ones included, so it buys and sells nothing/);
+    assert.match(a.say, /nothing for you to sign or send/);
+    assert.doesNotMatch(a.say, /Settings|Turn on|soon|shortly/i, "no switch to try, and no promise about when");
+  });
+
+  it("SELLING ONLY says its sales are real, and offers nothing either", () => {
+    const a = blockerAdvice("sells-only");
+    assert.ok(a);
+    assert.deepEqual([a.fault, a.funding, a.resign], [false, false, false]);
+    assert.match(a.say, /may only sell what it holds\. Its sales are real orders; it buys nothing until Merrymen opens buying for it/);
+    assert.match(a.say, /nothing for you to sign or send/);
+    assert.doesNotMatch(a.say, /Settings|Turn on|soon|shortly/i);
+  });
+
   it("no-executor stops asking the owner for a signature it never needed", () => {
     const a = blockerAdvice("no-executor");
     assert.ok(a);
@@ -337,14 +355,22 @@ describe("the chat is not instructed to deny the switch it now has", () => {
     // trading back, and an agent that says it is trading real money when it is
     // not sends its owner looking for trades that never happened.
     const mode = PROMPT.split("\n").find((l) => /IS THE MODE/.test(l))!;
-    assert.match(mode, /ONE exception: while \\?`liveBlocker\\?` is \\?`real-trading-not-open\\?` you place no real orders, whichever way it is set/);
-    const bullet = PROMPT.split("\n").find((l) => /OURS, NOT THEIRS/.test(l))!;
-    assert.match(bullet, /do NOT propose resign, funding or go-live/);
-    assert.match(bullet, /never say when it will open/);
-    assert.doesNotMatch(bullet, /has turned Live trading on/, "it reaches owners who never did");
-    // And it may only point at a field the chat is actually sent.
+    assert.match(mode, /ONE exception: while \\?`liveBlocker\\?` is \\?`real-trading-not-open\\?` or \\?`rollout-hold\\?` you place no real orders, whichever way it is set/);
+    const bullets = PROMPT.split("\n").filter((l) => /OURS, NOT THEIRS/.test(l));
+    assert.equal(bullets.length, 3, "one for each hold that is Merrymen's own");
     const state = chatStateOf({ mine: CHAT_MINE, settings: null, liveBlocker: "real-trading-not-open", perTrade: null, perDay: null, stopped: false });
-    for (const m of bullet.matchAll(/\\?`([a-zA-Z]+)\\?`/g)) assert.ok(m[1]! in state, `${m[1]} is not in the state`);
+    for (const bullet of bullets) {
+      assert.match(bullet, /do NOT propose resign, funding or go-live/i);
+      assert.match(bullet, /never say when it will (open|be lifted)/i);
+      assert.doesNotMatch(bullet, /has turned Live trading on/, "it reaches owners who never did");
+      // And it may only point at a field the chat is actually sent.
+      for (const m of bullet.matchAll(/\\?`([a-zA-Z]+)\\?`/g)) assert.ok(m[1]! in state, `${m[1]} is not in the state`);
+    }
+    // A trade it cannot place is refused in words, not proposed: a card for one is a button that does nothing.
+    for (const rule of ["rollout-hold", "sells-only"]) {
+      const bullet = bullets.find((l) => l.includes(rule))!;
+      assert.match(bullet, /is refused, so say so instead of proposing it/, rule);
+    }
   });
 
   it("and the STATE actually carries it", () => {

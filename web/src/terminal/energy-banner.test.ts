@@ -470,6 +470,7 @@ describe("the funding screen", () => {
     const held = await funding(report({ buy: "paper" }), 4663, undefined, "real-trading-not-open");
     assert.match(held, /Your agent is in Paper mode, so it won't spend real USDG on it\./);
     assert.doesNotMatch(held, /Live trading/, "a switch that would not open the purchase");
+    assert.doesNotMatch(await funding(report({ buy: "paper" }), 4663, undefined, "rollout-hold"), /Live trading/, "nor while every order is held back");
   });
 
   it("RESIGN says the key cannot buy it yet", async () => {

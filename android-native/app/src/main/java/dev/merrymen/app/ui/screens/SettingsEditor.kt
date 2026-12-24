@@ -74,6 +74,7 @@ import dev.merrymen.app.net.secretStatus
 import dev.merrymen.app.ui.HOUSE_AGENT_NAME
 import dev.merrymen.app.ui.LIVE_OFF_UNIT
 import dev.merrymen.app.ui.LIVE_ON_UNIT
+import dev.merrymen.app.ui.LiveHold
 import dev.merrymen.app.ui.PUBLIC_BOOK_OFF
 import dev.merrymen.app.ui.PUBLIC_BOOK_ON
 import dev.merrymen.app.ui.SETTINGS_INTEGERS
@@ -325,7 +326,7 @@ private fun assetModeHint(mode: String): String = when (mode) {
  * the default) and writes through [onDraft], so the only thing a save can send
  * is what a control put there. [keys] is the masked-key status from the same
  * read, [hosted] the session route's word on whether this is the hosted
- * service, and [realTradingHeld] whether Merrymen holds real trading back for
+ * service, and [liveHold] what Merrymen itself holds back for
  * this agent, which changes what the Live box may say.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -334,7 +335,7 @@ fun SettingsForm(
   env: SettingsEnvelope,
   keys: SettingsKeys?,
   hosted: Boolean?,
-  realTradingHeld: Boolean,
+  liveHold: LiveHold?,
   draft: SettingsDraft,
   onDraft: (SettingsDraft) -> kotlin.Unit,
   circleLocked: Set<String>,
@@ -351,7 +352,7 @@ fun SettingsForm(
     // below it.
     SectionHeading("Trading mode")
     FieldGrid {
-      LiveTradingField(shown, realTradingHeld) { onDraft(draft.setBool(LIVE.key, it)) }
+      LiveTradingField(shown, liveHold) { onDraft(draft.setBool(LIVE.key, it)) }
       CheckField(PAPER, shown.bool(PAPER.key), setBool(PAPER.key))
     }
 
@@ -587,17 +588,17 @@ private fun customTokenSymbols(env: SettingsEnvelope, draft: SettingsDraft): Lis
  * The state read-out and the hint are the web's (live-trading-words.ts), and
  * the warnings are drawn from [liveTradingNote] the moment the box stops
  * matching what is saved — so there is no way to tick it on without being told
- * beneath it that this is real money, now or from the day Merrymen opens real
- * trading, and no way to tick it off without the one about real positions left
+ * beneath it that this is real money, now or from the day Merrymen lifts its own
+ * hold, and no way to tick it off without the one about real positions left
  * unmanaged. Each is said BEFORE the save, the last moment it can still help.
  */
 @Composable
-private fun LiveTradingField(shown: SettingsShown, held: Boolean, onChange: (Boolean) -> kotlin.Unit) {
+private fun LiveTradingField(shown: SettingsShown, hold: LiveHold?, onChange: (Boolean) -> kotlin.Unit) {
   val on = shown.bool(LIVE.key)
-  val readout = liveTradingReadout(on, held)
+  val readout = liveTradingReadout(on, hold, practises = shown.bool(PAPER.key))
   Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
     CheckField(LIVE.copy(on = readout.unit, off = readout.unit, help = readout.hint), on, onChange)
-    liveTradingNote(shown, held)?.let { note ->
+    liveTradingNote(shown, hold)?.let { note ->
       Text(
         text = buildAnnotatedString {
           withStyle(SpanStyle(fontFamily = sans(12.sp, FontWeight.W600), fontWeight = FontWeight.W600, color = MerryColors.tx)) {

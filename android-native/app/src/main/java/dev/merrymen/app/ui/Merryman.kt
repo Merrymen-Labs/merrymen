@@ -47,7 +47,7 @@ private val OWNER_ACTION_RULES = setOf("dead-policy", "grant-too-wide", "wrong-c
 /** core normaliseRule: a rule this build does not know is dropped, never passed on. */
 private val KNOWN_RULES = setOf(
   "not-armed", "dead-policy", "grant-too-wide", "no-executor",
-  "live-not-enabled", "real-trading-not-open", "wrong-chain", "no-gas", "no-cash",
+  "live-not-enabled", "real-trading-not-open", "rollout-hold", "sells-only", "wrong-chain", "no-gas", "no-cash",
 )
 
 /** core autonomy.ts: no "Add funds" while practising by choice, or while Merrymen holds real trading back. */
@@ -83,8 +83,12 @@ fun autonomyOf(g: GrantView, nowMs: Long): Autonomy {
       if (silentSince != null) v(AutonomyState.NotRunning, silent = silentSince) else v(AutonomyState.Checking)
     rule != null && rule in OWNER_ACTION_RULES -> v(AutonomyState.Blocked, owner = true)
     silentSince != null -> v(AutonomyState.NotRunning, silent = silentSince)
+    // Merrymen holds back every order, the pretend ones too: neither trading nor
+    // practising, whichever book it keeps, and no money or signature lifts it.
+    rule == "rollout-hold" -> v(AutonomyState.Idle)
     paper -> v(AutonomyState.Paper, addFunds = rule !in NOT_FUNDING_RULES && cash == 0.0)
-    g.mode == "live" -> v(AutonomyState.Live, r = null)
+    // The one rule that stands beside trading for real; any other is an older verdict's.
+    g.mode == "live" -> v(AutonomyState.Live, r = rule?.takeIf { it == "sells-only" })
     else -> v(AutonomyState.Idle, addFunds = rule != "real-trading-not-open" && cash == 0.0)
   }
   // core expiresSoonOf: expiry is the blocked arm's own; 1..3 whole days otherwise.
@@ -142,7 +146,11 @@ fun moodOf(a: Autonomy, recovery: Boolean = false): Mood {
     AutonomyState.Checking -> Mood(word, "Checking my new trading pass…", Tone.Calm)
     AutonomyState.Idle -> Mood(
       word,
-      if (a.addFunds) "I've got nothing to trade with yet. Add money when you're ready." else "Nothing to trade right now.",
+      when {
+        a.rule == "rollout-hold" -> "Merrymen is holding my orders back for now. There's nothing for you to do."
+        a.addFunds -> "I've got nothing to trade with yet. Add money when you're ready."
+        else -> "Nothing to trade right now."
+      },
       Tone.Calm,
     )
     AutonomyState.Paper, AutonomyState.Live -> {
@@ -150,6 +158,7 @@ fun moodOf(a: Autonomy, recovery: Boolean = false): Mood {
       val bubble = when {
         soon != null -> "My trading pass runs out in $soon day${if (soon == 1) "" else "s"}. Renew it so I keep going."
         a.state == AutonomyState.Paper -> "Practising with pretend money."
+        a.rule == "sells-only" -> "For now I may only sell what I hold. There's nothing for you to do."
         else -> "Watching the market for a good shot."
       }
       Mood(word, bubble, if (soon != null) Tone.Warn else if (a.state == AutonomyState.Live) Tone.Good else Tone.Calm)

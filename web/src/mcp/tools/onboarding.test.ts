@@ -61,6 +61,11 @@ async function setup(o: {
   return { d, principal, read, call, seed };
 }
 
+/** The worker's own report that today's new-entry allowance is used up. */
+const SPENT = { v: 1, gated: true, mode: "enforce", level: "low", agentTokens: 0, holderTokens: null,
+  holderCounted: false, needTokens: 1000, day: new Date(NOW * 1000).toISOString().slice(0, 10), resetsAt: NOW + 3600,
+  reviews: null, entries: { used: 2, allowed: 2 }, spent: true, buy: "ready", estimateUsdg: null, at: NOW - 20 };
+
 test("a new unshared connection receives usable setup links without claiming no account exists", async () => {
   const { read, principal } = await setup({ scopes: ["market:read", "drafts:write"], shared: [] });
   const r = await read();
@@ -255,6 +260,30 @@ test("an owner who never turned Live trading on is not sent to a switch that ope
   assert.deepEqual(r.next_steps.map(s => s.action), ["real_trading_not_open"]);
 });
 
+test("orders Merrymen holds back: blocked, by Merrymen, with nothing for the owner to do, whichever book it keeps", async () => {
+  const { seed, read, d } = await setup({ settings: { liveTradingEnabled: true } });
+  await seed({ blocker: "rollout-hold", energy: SPENT });
+  for (const mode of ["live", "paper", "idle"]) {
+    await d.db.prepare("UPDATE agents SET mode=?").run(mode);
+    // Its new-entry allowance is spent as well: under the hold that changes nothing, so it is not the answer.
+    const r = await read();
+    assert.equal(r.phase, "blocked", mode);
+    assert.match(r.summary, /holding this agent's orders back for now, simulated ones included/);
+    assert.deepEqual(r.next_steps.map(s => s.action), ["orders_held"]);
+    assert.equal(r.next_steps[0]!.owner_action_required, false);
+    assert.match(r.next_steps[0]!.detail, /nothing for you to sign or send/);
+  }
+});
+
+test("an agent that may only sell is live, and is told so beside it", async () => {
+  const { seed, read } = await setup({ settings: { liveTradingEnabled: true } });
+  await seed({ mode: "live", blocker: "sells-only" });
+  const r = await read();
+  assert.equal(r.phase, "live");
+  assert.deepEqual(r.next_steps.map(s => s.action), ["sells_only"]);
+  assert.equal(r.next_steps[0]!.owner_action_required, false);
+});
+
 test("known funding, permission and infrastructure blockers have distinct remedies", async () => {
   const { seed, read, d } = await setup();
   await seed({ mode: "paper", blocker: "no-gas" });
@@ -293,9 +322,7 @@ test("an unreadable recovery report is an error, not a healthy setup", async () 
 
 test("only a current enforced energy report marks the new-entry allowance exhausted", async () => {
   const { seed, read, d } = await setup();
-  const energy = { v: 1, gated: true, mode: "enforce", level: "low", agentTokens: 0, holderTokens: null,
-    holderCounted: false, needTokens: 1000, day: new Date(NOW * 1000).toISOString().slice(0, 10), resetsAt: NOW + 3600,
-    reviews: null, entries: { used: 2, allowed: 2 }, spent: true, buy: "ready", estimateUsdg: null, at: NOW - 20 };
+  const energy = SPENT;
   await seed({ energy });
   assert.equal((await read()).phase, "energy_limited");
   await d.db.prepare("UPDATE agents SET energy=?").run(JSON.stringify({ ...energy, at: NOW - 3600 }));

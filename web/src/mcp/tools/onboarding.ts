@@ -149,7 +149,13 @@ const getMerrymanSetup = defineTool({
         phase = "blocked";
         summary = "The worker's reported status does not establish a running agent. Inspect the existing wallet and status before changing anything.";
         step("inspect_status", "Inspect agent status", "A fresh heartbeat alone is not evidence that trading is active.", link("/agent"), false);
-      } else if (rule !== null && rule !== "live-not-enabled" && rule !== "real-trading-not-open") {
+      } else if (rule === "rollout-hold") {
+        // Ahead of energy and of the modes: every order is refused while it
+        // stands, the pretend ones too, and nothing the owner does lifts it.
+        phase = "blocked";
+        summary = "Merrymen is holding this agent's orders back for now, simulated ones included. A signature, a deposit or a settings change does not lift this.";
+        step("orders_held", "Orders are on hold for now", blockerAdvice(rule)!.say, link("/agent"), false);
+      } else if (rule !== null && rule !== "live-not-enabled" && rule !== "real-trading-not-open" && rule !== "sells-only") {
         phase = "blocked";
         summary = status?.live_blocker?.text ?? "The worker reports a live-trading blocker.";
         if (advice?.resign) step("review_permission", "Review trading permission", advice.say, links.wallet);
@@ -168,6 +174,7 @@ const getMerrymanSetup = defineTool({
         // signature, deposit or setting opens it — the Live switch included, so
         // the step that offers it is not given beside this one.
         if (rule === "real-trading-not-open") step("real_trading_not_open", "Real trading is not open yet", blockerAdvice(rule)!.say, link("/agent"), false);
+        else if (rule === "sells-only") step("sells_only", "Selling only for now", blockerAdvice(rule)!.say, link("/agent"), false);
         else if (phase !== "live" && !settings?.liveTradingEnabled) step("review_live_mode", "Review practice or live mode", "Practice can continue without real funds. Only the owner can enable live trading in Settings, after reviewing the permission and funding.", links.settings);
         if (selected.expiresAt - now <= RENEW_SOON_DAYS * 86_400) step("renew_soon", "Plan permission renewal", `The permission is still valid but expires within ${RENEW_SOON_DAYS} days; renewal remains an owner signature.`, links.wallet);
       }

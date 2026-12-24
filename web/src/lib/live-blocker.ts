@@ -126,6 +126,21 @@ const ADVICE: Readonly<Record<string, BlockerAdvice>> = Object.freeze({
     resign: false,
     fault: false,
   },
+  // OURS TOO. Every order is held back, the pretend ones by name: an owner who
+  // only ever asked to practise would otherwise read this as somebody else's.
+  "rollout-hold": {
+    say: "Merrymen is holding this agent's orders back for now, the pretend ones included, so it buys and sells nothing. That is ours to lift: there is nothing for you to sign or send.",
+    funding: false,
+    resign: false,
+    fault: false,
+  },
+  // THE ONE ENTRY BESIDE A LIVE AGENT: it sells for real and buys nothing yet.
+  "sells-only": {
+    say: "For now this agent may only sell what it holds. Its sales are real orders; it buys nothing until Merrymen opens buying for it. That is ours to do: there is nothing for you to sign or send.",
+    funding: false,
+    resign: false,
+    fault: false,
+  },
   "no-executor": {
     say: "No bundler is configured on this deployment, so nothing can be submitted to the chain. That is ours to fix, not yours.",
     funding: false,

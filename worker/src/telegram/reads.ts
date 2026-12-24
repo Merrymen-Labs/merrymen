@@ -20,7 +20,7 @@ import { rejectRuleLabel, rejectRuleRemedy } from "../thesis-policy";
 // RELATIVE import only — the "@merrymen/core" alias exists solely in dev (see
 // the note in service.ts). isHostedMode decides whether a missing agent id may
 // fall back to the single-tenant guess, or must refuse.
-import { liveBlockerText, priceSourceNote, priceSourceTag, isHostedMode, ENERGY, idFamily, redactSolanaIds } from "../../../packages/core/src/index";
+import { liveBlockerText, ownerHasRemedy, priceSourceNote, priceSourceTag, isHostedMode, ENERGY, idFamily, redactSolanaIds } from "../../../packages/core/src/index";
 import type { EnergyStatus } from "../../../packages/core/src/index";
 import { count as countTokens, STILL_RUNS } from "../energy-copy";
 import type { AdmissionLevel } from "../worker-admission";
@@ -218,11 +218,17 @@ export interface StatusContext {
 }
 
 /** Current service restrictions, even before any trade has been attempted. */
-export function admissionStatusLine(admission: StatusContext["admission"]): string | null {
+export function admissionStatusLine({ admission, paper, grant }: Pick<StatusContext, "admission" | "paper" | "grant">): string | null {
   if (!admission) return null;
   if (admission.draining) return "Service restart: this agent is restarting and sends no new orders.";
-  if (admission.level === "observe") return "Service observation hold: this agent can read and review, but buys and sells are blocked. The service operator controls this hold.";
-  if (admission.level === "paper") return "Practice level: this agent trades pretend money at live prices, and Merrymen has not opened real trading for it yet. The service operator controls this level.";
+  if (admission.level === "observe") return "Service observation hold: this agent can read and review, but buys and sells are blocked, the pretend ones included. The service operator controls this hold.";
+  if (admission.level === "paper") {
+    // The level says what may not happen; whether it practises is the owner's
+    // switch, and with no permission signed it does neither.
+    return paper !== false
+      ? "Practice level: this agent trades pretend money at live prices, and Merrymen has not opened real trading for it yet. The service operator controls this level."
+      : `Practice level: Merrymen has not opened real trading for this agent yet${grant ? ", and practice is switched off, so it places no trades at all" : ""}. The service operator controls this level.`;
+  }
   if (admission.level === "exits-only") return "Service exit-only hold: new buys are blocked; existing positions may be closed through the usual risk checks. The service operator controls this hold.";
   return null;
 }
@@ -288,7 +294,7 @@ export function readStatus(ctx: StatusContext): string {
   const alive = ctx.workerAliveSec !== null && ctx.workerAliveSec < 90;
   lines.push(`• worker: ${alive ? "alive" : "not running"}${ctx.paused ? " · ⏸ paused" : ""}`);
   lines.push(`• strategy: ${esc(ctx.strategy)} · venue: ${esc(ctx.venue)}`);
-  const admission = admissionStatusLine(ctx.admission);
+  const admission = admissionStatusLine(ctx);
   if (admission) lines.push(`• ${admission}`);
   if (ctx.paper) {
     lines.push(`• mode: 📜 <b>paper</b> — fills simulate at live prices, nothing signs`);
@@ -809,7 +815,7 @@ export function readBrag(ctx: StatusContext): string {
  * un-migrated column, or a blocker string we do not recognise. Null means "I
  * have nothing to add", never "nothing is wrong".
  */
-export function readLiveBlocker(agentId?: string | null): string | null {
+export function readLiveBlocker(agentId?: string | null): { rule: string; said: string } | null {
   const db = openRO();
   if (!db) return null;
   try {
@@ -824,7 +830,7 @@ export function readLiveBlocker(agentId?: string | null): string | null {
     // liveBlockerText falls through to a generic string for anything it does
     // not know; an unrecognised rule is better reported as its own name than
     // dressed up in a sentence that does not fit it.
-    return said && said.length > 0 ? said : rule;
+    return { rule, said: said && said.length > 0 ? said : rule };
   } catch {
     // Pre-migration ledger has no live_blocker column. Unknown, not clear.
     return null;
@@ -852,9 +858,9 @@ export function readWhyEvidence(agentId?: string | null): { text: string; hasTra
       text: [
         "🧾 I haven't made a trade yet — but I know why.",
         "",
-        `• ${esc(why)}`,
-        "",
-        `Fix it at <b>${esc(dashboardBase())}</b> — the banner on your agent says which button.`,
+        `• ${esc(why.said)}`,
+        // Where to fix it, only when there is something of theirs to fix.
+        ...(ownerHasRemedy(why.rule) ? ["", `Fix it at <b>${esc(dashboardBase())}</b> — the banner on your agent says which button.`] : []),
       ].join("\n"),
       hasTrade: false,
     };

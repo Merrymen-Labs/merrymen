@@ -67,6 +67,24 @@ export type RefuseRule =
    * hyphens taken out, so it has to be true, and calm, as bare words.
    */
   | "real-trading-not-open"
+  /**
+   * OURS TOO, AND NARROWER: the operator holds back every order of this agent,
+   * the pretend ones included (the worker's `observe` level). An agent coming
+   * back from an outage runs, reads and decides at it, and starts nothing.
+   *
+   * Its refused orders have carried this name all along, while its own row said
+   * it was trading for real, or practising with simulated money. It was doing
+   * neither. The worker publishes it beside whichever book the agent keeps
+   * (exec-mode.ts `publishedBlocker`), so `mode` may still say live or paper:
+   * the verdict below is IDLE either way. ABSENT from `OWNER_ACTION` too.
+   */
+  | "rollout-hold"
+  /**
+   * THE HOLD HALF LIFTED: what the agent holds may be sold for real, and buys
+   * are refused (the worker's `exits-only` level). The one rule in this union
+   * that stands beside a LIVE verdict instead of in its place.
+   */
+  | "sells-only"
   | "wrong-chain"
   | "no-gas"
   | "no-cash";
@@ -114,6 +132,12 @@ export function liveBlockerText(rule: RefuseRule): string {
       // does nothing, so it claims neither; and it reaches an owner whose Live
       // trading is on and one whose is off, so it names no switch.
       return "Merrymen still has to open real trading for this agent — that is ours to do, so there is nothing for you to sign or send";
+    case "rollout-hold":
+      // THE PRETEND ORDERS BY NAME, or an owner who asked only to practise reads
+      // this as somebody else's problem and waits for fills that cannot come.
+      return "Merrymen is holding this agent's orders back for now, the pretend ones included — that is ours to lift, so there is nothing for you to sign or send";
+    case "sells-only":
+      return "for now this agent may only sell what it holds — opening buying for it is Merrymen's to do, so there is nothing for you to sign or send";
     case "wrong-chain":
       return "this key is for a different network than the one trading happens on";
     case "no-gas":
@@ -175,6 +199,24 @@ const OWNER_ACTION: ReadonlySet<RefuseRule> = new Set<RefuseRule>([
 export function isOwnerActionRule(rule: RefuseRule | string | null | undefined): boolean {
   const known = normaliseRule(rule);
   return known !== null && OWNER_ACTION.has(known);
+}
+
+/**
+ * IS THERE ANYTHING AN OWNER CAN PRESS, SIGN OR SEND FOR THIS ONE?
+ *
+ * Not for a key that arms itself on the next pass, and not for what is
+ * Merrymen's own to fix or to lift. A message that ends "the banner on your
+ * agent names the button" sends that owner looking for one that is not there.
+ */
+const NOT_THE_OWNERS: ReadonlySet<string> = new Set<RefuseRule>([
+  "not-armed",
+  "no-executor",
+  "real-trading-not-open",
+  "rollout-hold",
+  "sells-only",
+]);
+export function ownerHasRemedy(rule: string): boolean {
+  return !NOT_THE_OWNERS.has(rule);
 }
 
 /**
@@ -532,6 +574,27 @@ function verdictOf(input: AutonomyInput): Verdict {
    */
   if (silentSince !== null) return notRunning(input, rule, silentSince);
 
+  /**
+   * HELD BACK BY MERRYMEN IS NEITHER LIVE NOR PAPER, whichever book it keeps.
+   *
+   * Every order is refused while this stands, the pretend ones too, so LIVE's
+   * "trading for real" and PAPER's "practising" would both be false. What the
+   * money IS does not change with it: a practice book is still simulated.
+   */
+  if (rule === "rollout-hold") {
+    return {
+      state: "idle",
+      label: "IDLE",
+      reason: liveBlockerText(rule),
+      rule,
+      needsOwnerAction: false,
+      headline: null,
+      action: null,
+      simulated: input.mode === "paper",
+      moneyLabel: input.mode === "paper" ? SIMULATED_LABEL : REAL_LABEL,
+    };
+  }
+
   if (input.mode === "paper") {
     // NO REAL MONEY AND NO OWNER ACTION: the honest reading is "you have not
     // funded this yet", and the remedy is money, not a signature.
@@ -568,11 +631,13 @@ function verdictOf(input: AutonomyInput): Verdict {
   }
 
   if (input.mode === "live") {
+    // Any other rule beside `live` is an older verdict's, and is dropped.
+    const limit = rule === "sells-only" ? rule : null;
     return {
       state: "live",
       label: "LIVE",
-      reason: null,
-      rule: null,
+      reason: limit ? liveBlockerText(limit) : null,
+      rule: limit,
       needsOwnerAction: false,
       headline: null,
       action: null,
@@ -693,6 +758,8 @@ function normaliseRule(v: RefuseRule | string | null | undefined): RefuseRule | 
     // no explanation at all.
     case "live-not-enabled":
     case "real-trading-not-open":
+    case "rollout-hold":
+    case "sells-only":
     case "wrong-chain":
     case "no-gas":
     case "no-cash":

@@ -174,10 +174,34 @@ describe("tell your agent how to work, then approve", () => {
     assert.equal(glanceLine(), "Real money: not open for this agent yet — practising with simulated cash");
     assert.match(page(), /ON — but Merrymen has not opened real trading for this agent yet/);
     assert.doesNotMatch(page(), /ON — real orders, real money/);
+    // Every order held back: it does not practise either.
+    await mount("rollout-hold");
+    assert.equal(glanceLine(), "Real money: on hold — Merrymen is holding its orders back for now");
+    assert.match(page(), /ON — but Merrymen is holding this agent's orders back for now/);
+    assert.doesNotMatch(page(), /ON — real orders, real money/);
+    // Selling only: that much is real.
+    await mount("sells-only");
+    assert.equal(glanceLine(), "Real money: on, selling only for now");
+    assert.match(page(), /ON — but for now your agent may only sell what it holds/);
     // The same settings for an agent it is open for.
     await mount("no-cash");
     assert.equal(glanceLine(), "Real money: on");
     assert.match(page(), /ON — real orders, real money, within your limits/);
+  });
+
+  it("says practising only while the agent does", async () => {
+    const page = () => (ui.container.textContent ?? "").replace(/\s+/g, " ");
+    await mount("rollout-hold");
+    assert.equal(panel().querySelector('[aria-label="At a glance"] li')?.textContent, "Real money: off — Merrymen is holding its orders back for now");
+    assert.match(page(), /OFF — and for now Merrymen is holding this agent's orders back, the pretend ones too/);
+    assert.doesNotMatch(page(), /OFF — Paper mode/);
+  });
+
+  it("nor of an agent whose owner switched practice off as well", async () => {
+    stored = { ...stored, paperTradingEnabled: false };
+    await mount();
+    assert.equal(panel().querySelector('[aria-label="At a glance"] li')?.textContent, "Real money: off");
+    assert.match((ui.container.textContent ?? "").replace(/\s+/g, " "), /OFF — and practice is off too, so your agent places no orders at all/);
   });
 
   it("turns a sentence into before-and-after, and saves exactly those keys for this owner on Approve", async () => {

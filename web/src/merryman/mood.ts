@@ -84,6 +84,11 @@ export function moodOf(input: MoodInput): Mood {
 
   if (!a) return { clip: "idle", bubble: null, tone: "calm", word: "Ready" };
   const word = wordOf(a.state, { expired: a.rule === "expired", needsOwner: a.needsOwnerAction });
+  // MERRYMEN HOLDS HIM BACK, and only while he is well enough to be held: a
+  // worker gone quiet keeps its last rule and is told as quiet, below.
+  if (a.state === "idle" && a.rule === "rollout-hold") {
+    return { clip: "sit", bubble: "Merrymen is holding my orders back for now. There's nothing for you to do.", tone: "calm", word };
+  }
   if (a.rule === "expired") {
     return { clip: "sad", bubble: "My trading pass ran out. Renew it and I'm back on the hunt.", tone: "warn", word };
   }
@@ -111,7 +116,9 @@ export function moodOf(input: MoodInput): Mood {
         ? `My trading pass runs out in ${soon.days} day${soon.days === 1 ? "" : "s"}. Renew it so I keep going.`
         : a.state === "paper"
           ? "Practising with pretend money."
-          : "Watching the market for a good shot.";
+          : a.rule === "sells-only"
+            ? "For now I may only sell what I hold. There's nothing for you to do."
+            : "Watching the market for a good shot.";
       return { clip: a.state === "paper" ? "aim" : "scout", bubble, tone: soon ? "warn" : a.state === "live" ? "good" : "calm", word };
     }
   }

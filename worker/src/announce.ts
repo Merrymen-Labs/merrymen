@@ -30,7 +30,7 @@ import { createHash } from "node:crypto";
 import { getSettingsStore } from "./settings-store";
 import { esc, sendMessage } from "./telegram/api";
 import { botIdOf } from "./telegram/state";
-import { liveBlockerText } from "../../packages/core/src/index";
+import { liveBlockerText, ownerHasRemedy } from "../../packages/core/src/index";
 
 /**
  * The same structural type settings-store.ts uses. `pg` ships no types here and
@@ -358,16 +358,9 @@ export function personalLine(blocker: string | null): string {
   const said = liveBlockerText(blocker as never) || blocker;
   return (
     `\n\n<b>Your agent, right now:</b> ${esc(said)}` +
-    (NO_BUTTON.has(blocker) ? "" : `\nOpen <b>app.merrymen.dev</b> — the banner on your agent names the button.`)
+    (!ownerHasRemedy(blocker) ? "" : `\nOpen <b>app.merrymen.dev</b> — the banner on your agent names the button.`)
   );
 }
-
-/**
- * The reasons an owner's screen offers no button for, because nothing of theirs
- * clears them: a key that arms itself on the next pass, and two that are
- * Merrymen's own. Sent to look for one, they would find none.
- */
-const NO_BUTTON: ReadonlySet<string> = new Set(["not-armed", "no-executor", "real-trading-not-open"]);
 
 export async function runAnnouncement(opts: {
   client: PgClientLike;

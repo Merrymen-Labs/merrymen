@@ -552,6 +552,62 @@ test("inactivity: real trading Merrymen has not opened is beside the cause while
   assert.deepEqual(b.sc.what_owner_can_do, ['Say "go paper" to your agent in the Merrymen app\'s chat to practise.']);
 });
 
+test("inactivity: orders Merrymen holds back are the cause whichever book the agent keeps and whatever its owner chose", async () => {
+  const NOTICE = `NOT trading for real yet: ${liveBlockerText("rollout-hold")}.`;
+  for (const [mode, liveTradingEnabled, paperTradingEnabled] of [["live", true, true], ["paper", true, true], ["paper", false, true], ["idle", false, false]] as const) {
+    const what = `${mode}, live ${liveTradingEnabled}, practice ${paperTradingEnabled}`;
+    const s = await setup({ settingsA: { liveTradingEnabled, paperTradingEnabled } });
+    agentRow(s.d, ACCOUNT_A, OWNER_A, { mode, blocker: "rollout-hold" });
+    mark(s.d, ACCOUNT_A, { mode: mode === "paper" ? "paper" : "live", at: NOW - 60, cash: 0 });
+    event(s.d, ACCOUNT_A, "ok", NOTICE, NOW - 3000);
+    // Refused on it, and an earlier practice fill: neither changes the cause.
+    trade(s.d, ACCOUNT_A, { status: "rejected", rule: "rollout-hold", at: NOW - 200 });
+    trade(s.d, ACCOUNT_A, { status: "paper", at: NOW - 40_000 });
+    const r = await explain(s);
+    assert.equal(r.primary.category, "live_rail", what);
+    assert.equal(r.primary.kind, "live_rail_blocked", what);
+    assert.match(r.primary.summary, /^No orders are placed at all: Merrymen is holding this agent's orders back for now, the pretend ones included/, what);
+    // No switch, deposit or signature lifts it, so none is asked for.
+    assert.deepEqual(r.sc.what_owner_can_do, [], what);
+    for (const c of Object.values(r.checks) as { summary: string }[]) {
+      assert.doesNotMatch(c.summary, /it practises on paper\.|trading on paper, as configured/, "it does not practise while held");
+    }
+    restore?.();
+  }
+});
+
+test("inactivity: a permission that has run out, and a worker gone quiet, still come before a hold on orders", async () => {
+  // The row keeps its last word when a worker stops, so the hold on it is history then.
+  const quiet = await setup();
+  agentRow(quiet.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "rollout-hold", beat: NOW - 7200 });
+  assert.equal((await explain(quiet)).primary.category, "worker_liveness");
+  restore?.();
+  const gone = await setup();
+  agentRow(gone.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "rollout-hold", status: "expired" });
+  assert.equal((await explain(gone)).primary.category, "permission");
+});
+
+test("inactivity: an agent that may only sell is trading for real, and the hold explains the buys it did not make", async () => {
+  const quiet = await setup();
+  agentRow(quiet.d, ACCOUNT_A, OWNER_A, { mode: "live", blocker: "sells-only" });
+  mark(quiet.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
+  event(quiet.d, ACCOUNT_A, "ok", "trading for real, sells only: Merrymen has not opened buying for this agent yet — that is ours to do, so there is nothing for you to sign or send", NOW - 3000);
+  const q = await explain(quiet);
+  assert.equal(q.primary.category, "live_rail");
+  assert.match(q.primary.summary, /^Trading for real, but for now this agent may only sell what it holds/);
+  assert.deepEqual(q.sc.what_owner_can_do, []);
+  restore?.();
+  // It sold: that is the answer, with the hold beside it.
+  const sold = await setup();
+  agentRow(sold.d, ACCOUNT_A, OWNER_A, { mode: "live", blocker: "sells-only" });
+  mark(sold.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
+  trade(sold.d, ACCOUNT_A, { status: "landed", tx: "0xabc", side: "sell", at: NOW - 100 });
+  const s = await explain(sold);
+  assert.equal(s.primary.kind, "trading");
+  assert.equal(s.checks.live_rail.status, "warning");
+  assert.ok(s.sc.other_factors.some((f: any) => f.category === "live_rail"));
+});
+
 test("inactivity: a practising Trencher is not said to be stopped by a switch that only matters to a live one", async () => {
   // The worker empties the Trencher's feed for live trenching being off only
   // when the agent is NOT practising (index.ts trenchCandidates). Under
@@ -1250,6 +1306,7 @@ test("describeRule, classifyEvent and parseRailNotice keep their vocabularies", 
   assert.equal(describeRule("no-gas", "rejected")!.family, "funding");
   assert.equal(describeRule("live-not-enabled", "rejected")!.family, "consent");
   assert.equal(describeRule("real-trading-not-open", "rejected")!.family, "live_rail", "the owner has consented; this one is Merrymen's");
+  assert.equal(describeRule("rollout-hold", "rejected")!.family, "live_rail", "Merrymen's too, so it is never counted as the owner's own limit");
   assert.equal(describeRule("dead-policy", "rejected")!.family, "live_rail");
   assert.equal(describeRule("impact-cap", "rejected")!.family, "quote");
   assert.equal(describeRule("fence-recipient", "rejected")!.family, "execution");
@@ -1285,6 +1342,9 @@ test("describeRule, classifyEvent and parseRailNotice keep their vocabularies", 
   const oldWide = "this key's permission set is too wide to install on-chain — its first operation would cost more gas than we will sign for, so it can never reach the chain. Re-signing with fewer tokens or fewer venues fixes it, and costs nothing";
   assert.deepEqual(parseRailNotice(`NOT trading for real yet: ${oldWide}. Fills below…`, 3), { at: 3, state: "blocked", wouldBlock: "grant-too-wide" });
   assert.deepEqual(parseRailNotice(`NOT trading for real yet: ${liveBlockerText("grant-too-wide")}. Fills below…`, 4), { at: 4, state: "blocked", wouldBlock: "grant-too-wide" });
+  // The worker's two lines for Merrymen's own holds: one blocks, one trades for real.
+  assert.deepEqual(parseRailNotice(`NOT trading for real yet: ${liveBlockerText("rollout-hold")}.`, 5), { at: 5, state: "blocked", wouldBlock: "rollout-hold" });
+  assert.deepEqual(parseRailNotice("trading for real, sells only: Merrymen has not opened buying for this agent yet — that is ours to do, so there is nothing for you to sign or send", 6), { at: 6, state: "live", wouldBlock: null });
   assert.equal(signalsSubsetOf("{not json").state, "unreadable");
   assert.equal(signalsSubsetOf("x".repeat(200_000)).state, "too_large");
 });

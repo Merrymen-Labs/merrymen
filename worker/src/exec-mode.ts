@@ -44,7 +44,8 @@ import { TRADEABLE_CHAIN_ID } from "./preflight";
  */
 export type { RefuseRule } from "../../packages/core/src/autonomy";
 export { liveBlockerText } from "../../packages/core/src/autonomy";
-import { liveBlockerText, type RefuseRule } from "../../packages/core/src/autonomy";
+import { isOwnerActionRule, liveBlockerText, type RefuseRule } from "../../packages/core/src/autonomy";
+import type { AdmissionLevel } from "./worker-admission";
 import type { PerpExposure } from "../../packages/core/src/perps";
 
 export type ExecMode =
@@ -95,10 +96,36 @@ export function publishedMode(v: ExecMode): PublishedMode {
   }
 }
 
+/**
+ * What the row says is in the way, once the tenant's admission level is known.
+ * Null means trading for real, buys and sells — never "we did not check".
+ *
+ * THE RAIL CANNOT SEE THE LEVEL. At `observe` every leg may be ready, or the
+ * owner may only be practising, and still nothing starts: each order is refused
+ * at the gate (worker-admission.ts). The row then said "live", or "practising by
+ * choice" with a button to start live trading, for an agent whose every order,
+ * pretend ones too, was being turned back.
+ *
+ * WHAT ONLY A SIGNATURE CLEARS STAYS AHEAD of the hold: it is still true and
+ * still needed the day the hold is lifted. Money and the Live trading switch do
+ * not. Nothing here can use either while the hold stands, so an owner sent to
+ * add funds or to turn Live trading on would have been misled.
+ */
+export function publishedBlocker(v: ExecMode, level: AdmissionLevel): RefuseRule | null {
+  const rule = v.mode === "live" ? null : v.rule;
+  if (level === "observe" && !isOwnerActionRule(rule)) return "rollout-hold";
+  if (level === "exits-only" && v.mode === "live") return "sells-only";
+  return rule;
+}
+
+/** The feed's line for an agent that trades for real and may only sell (the `exits-only` level). */
+export const SELLS_ONLY_NOTICE =
+  "trading for real, sells only: Merrymen has not opened buying for this agent yet — that is ours to do, so there is nothing for you to sign or send";
+
 /** The refusal's fill claim must come from the same verdict as execution. */
 export function executionBlockerNotice(v: ExecMode): string {
   if (v.mode === "live") return "trading for real — every leg of the live rail is available";
-  const held = v.rule === "real-trading-not-open";
+  const held = v.rule === "real-trading-not-open" || v.rule === "rollout-hold";
   return `NOT trading for real yet: ${liveBlockerText(v.rule)}. ` +
     (v.mode === "paper"
       // "Fixed" is the word for a fault, and the operator's hold is not one. No

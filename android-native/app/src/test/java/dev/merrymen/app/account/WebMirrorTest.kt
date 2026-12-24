@@ -4,18 +4,21 @@ import dev.merrymen.app.net.Fixtures
 import dev.merrymen.app.net.SettingsEnvelope
 import dev.merrymen.app.ui.BLOCKER_ADVICE
 import dev.merrymen.app.ui.LIVE_OFF_HELD_MORE
+import dev.merrymen.app.ui.LIVE_OFF_ORDERS_HELD_MORE
+import dev.merrymen.app.ui.LiveHold
 import dev.merrymen.app.ui.REJECT_LABELS
 import dev.merrymen.app.ui.SettingsDraft
 import dev.merrymen.app.ui.SettingsShown
 import dev.merrymen.app.ui.blockerAdviceOf
+import dev.merrymen.app.ui.liveHoldOf
 import dev.merrymen.app.ui.liveTradingNote
 import dev.merrymen.app.ui.liveTradingReadout
-import dev.merrymen.app.ui.realTradingHeld
 import dev.merrymen.app.ui.rejectRuleLabel
 import java.io.File
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -68,47 +71,65 @@ class WebMirrorTest {
   }
 
   /** The warning this app shows for a box in [ticked] over a saved [saved]: its lead, and the rest. */
-  private fun liveNote(saved: Boolean, ticked: Boolean, held: Boolean): Pair<String, String> {
+  private fun liveNote(saved: Boolean, ticked: Boolean, hold: LiveHold?): Pair<String, String> {
     val env = LENIENT.decodeFromString(SettingsEnvelope.serializer(), Fixtures.text("probe-settings-signedout.json"))
     val shown = SettingsShown(
       env.copy(values = Json.parseToJsonElement("""{"liveTradingEnabled":$saved}""")),
       SettingsDraft().setBool("liveTradingEnabled", ticked),
     )
-    val note = liveTradingNote(shown, held) ?: error("no warning for saved=$saved ticked=$ticked")
+    val note = liveTradingNote(shown, hold) ?: error("no warning for saved=$saved ticked=$ticked")
     return note.lead.trim() to note.body.trim()
   }
 
   /**
    * THE LIVE TRADING SWITCH SAYS WHAT THE WEB'S SAYS — every sentence in
-   * live-trading-words.ts, for an agent real trading is open for and for one
-   * Merrymen still holds back, against what this app's own functions hand the
-   * form. Both ways: a sentence the web gained, or reworded, fails here too.
+   * live-trading-words.ts, for an agent nothing is held back for and for each
+   * way Merrymen itself holds one back, with practice on and off, against what
+   * this app's own functions hand the form. Both ways: a sentence the web gained,
+   * or reworded, fails here too.
    */
   @Test fun liveTradingSentencesMatchLiveTradingWordsTs() {
     val src = sibling("web/src/lib/live-trading-words.ts")
     assumeTrue("web/ is not beside this checkout", src != null)
     val q = "\""
-    // A sentence written over several lines is one once its pieces are joined.
-    val words = src!!.substringAfter("export function liveTradingWords(").replace(Regex("$q\\s*\\+\\s*$q"), "")
-    val web = Regex("$q([^$q]*)$q").findAll(words).map { it.groupValues[1].trim() }.filter { it.isNotEmpty() }.toSet()
+    // A sentence written over several lines is one once its pieces are joined;
+    // the names of the holds are quoted there too, and are one word each; what a
+    // comment quotes is nobody's sentence.
+    val words = src!!.substringAfter("export function liveTradingWords(")
+      .replace(Regex("(?m)^\\s*//.*$"), "").replace(Regex("$q\\s*\\+\\s*$q"), "")
+    val web = Regex("$q([^$q]*)$q").findAll(words).map { it.groupValues[1].trim() }.filter { ' ' in it }.toSet()
+    val holds = LiveHold.entries + null
     val mine = buildSet {
-      for (held in listOf(false, true)) {
-        with(liveTradingReadout(true, held)) { add(unit); add(hint) }
-        with(liveNote(saved = false, ticked = true, held = held)) { add(first); add(second) }
+      for (hold in holds) {
+        for (practises in listOf(true, false)) {
+          with(liveTradingReadout(true, hold, practises)) { add(unit); add(hint) }
+          add(liveTradingReadout(false, hold, practises).unit)
+        }
+        with(liveNote(saved = false, ticked = true, hold = hold)) { add(first); add(second) }
       }
-      add(liveTradingReadout(false).unit)
       add(liveTradingReadout(false).hint)
       add(LIVE_OFF_HELD_MORE.trim())
+      add(LIVE_OFF_ORDERS_HELD_MORE.trim())
     }
     assertEquals(web, mine)
-    // Held and OFF is OFF, with one sentence more.
-    assertEquals(liveTradingReadout(false).unit, liveTradingReadout(false, held = true).unit)
-    assertEquals(liveTradingReadout(false).hint + LIVE_OFF_HELD_MORE, liveTradingReadout(false, held = true).hint)
-    // The rule that means held is the web's.
-    assertTrue(src.contains("return liveBlocker === \"real-trading-not-open\";"))
-    assertTrue(realTradingHeld("real-trading-not-open"))
-    for (other in BLOCKER_ADVICE.keys - "real-trading-not-open") assertFalse(other, realTradingHeld(other))
-    assertFalse(realTradingHeld(null))
+    // OFF under a hold is OFF, with one sentence more.
+    assertEquals(liveTradingReadout(false).unit, liveTradingReadout(false, LiveHold.NotOpen).unit)
+    assertEquals(liveTradingReadout(false).hint + LIVE_OFF_HELD_MORE, liveTradingReadout(false, LiveHold.NotOpen).hint)
+    assertEquals(liveTradingReadout(false).hint + LIVE_OFF_ORDERS_HELD_MORE, liveTradingReadout(false, LiveHold.OrdersHeld).hint)
+    // It practises while OFF only with practice on, and never while every order is held.
+    assertFalse(liveTradingReadout(false, null, practises = false).unit.contains("practising"))
+    for (practises in listOf(true, false)) {
+      assertFalse(liveTradingReadout(false, LiveHold.OrdersHeld, practises).unit.contains("practising"))
+    }
+    // The rules that mean held are the web's.
+    val rules = mapOf("real-trading-not-open" to LiveHold.NotOpen, "rollout-hold" to LiveHold.OrdersHeld, "sells-only" to LiveHold.SellsOnly)
+    val names = mapOf(LiveHold.NotOpen to "not-open", LiveHold.OrdersHeld to "orders-held", LiveHold.SellsOnly to "sells-only")
+    val byRule = Regex("""case "([a-z-]+)":\s*return "([a-z-]+)";""")
+      .findAll(src.substringAfter("export function liveHoldOf(").substringBefore("default:"))
+      .associate { it.groupValues[1] to it.groupValues[2] }
+    assertEquals(byRule, rules.mapValues { names[it.value] })
+    for (rule in BLOCKER_ADVICE.keys) assertEquals(rule, rules[rule], liveHoldOf(rule))
+    assertNull(liveHoldOf(null))
   }
 
   /** The one warning Settings.tsx still words itself: unticked over a saved ON, the positions left unmanaged. */
@@ -118,8 +139,9 @@ class WebMirrorTest {
     val section = src!!.replace(Regex("\\s+"), " ").substringAfter("settings.section.tradingMode").substringBefore("WHAT IT TRADES")
     val m = Regex("""<b>(.*?)</b>(.*?)</p>""").find(section.substringAfter("{!liveTradingVal &&")) ?: error("no warning in Settings.tsx")
     val web = m.groupValues[1].trim() to m.groupValues[2].trim()
-    assertEquals(web, liveNote(saved = true, ticked = false, held = false))
-    assertEquals("the hold changes nothing about it", web, liveNote(saved = true, ticked = false, held = true))
+    for (hold in LiveHold.entries + null) {
+      assertEquals("a hold changes nothing about it", web, liveNote(saved = true, ticked = false, hold = hold))
+    }
   }
 
   @Test fun rejectLabelsMatchThesisPolicyTs() {

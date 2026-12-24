@@ -31,23 +31,27 @@ import { checkPolicy, type AgentLimits, type TradeIntent } from "./policy";
 import { publishableThesis, rejectRuleLabel, type ThesisRow } from "./thesis-policy";
 
 /**
- * EVERY rule the execution fork can write into `reject_rule`, as a record so
- * the compiler refuses this file when the union grows and this list does not.
- * An arming rule missing here is one that would go back to posting every tick.
+ * EVERY rule that says why an agent's orders are refused on its own account, as
+ * a record so the compiler refuses this file when the union grows and this list
+ * does not. A rule missing here is one that would go back to posting every tick.
+ *
+ * `sells-only` is left out by name: it is a word for the agent's row, beside
+ * real trading. The buys refused at that level carry `rollout-hold`.
  */
-const ARMING: Record<RefuseRule, true> = {
+const ARMING: Record<Exclude<RefuseRule, "sells-only">, true> = {
   "not-armed": true,
   "dead-policy": true,
   "grant-too-wide": true,
   "no-executor": true,
   "live-not-enabled": true,
   "real-trading-not-open": true,
+  "rollout-hold": true,
   "wrong-chain": true,
   "no-gas": true,
   "no-cash": true,
 };
 const BUDGET = ["ops-cap", "daily-cap", "deposit-cap"] as const;
-const ACCOUNT_RULES = [...BUDGET, ...(Object.keys(ARMING) as RefuseRule[])];
+const ACCOUNT_RULES = [...BUDGET, ...(Object.keys(ARMING) as (keyof typeof ARMING)[])];
 
 /** A deterministic strategy's buy, refused by the wall on `rule`. */
 const refused = (rule: string, over: Partial<ThesisRow> = {}): ThesisRow => ({

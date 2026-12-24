@@ -148,6 +148,10 @@ const RULE_STAGE: Readonly<Record<string, FunnelStage>> = {
   "grant-too-wide": "PERMISSION_BLOCKED",
   "live-not-enabled": "PERMISSION_BLOCKED",
   "real-trading-not-open": "PERMISSION_BLOCKED",
+  // The service's own hold (worker-admission.ts), and its name on the row of an
+  // agent that may only sell.
+  "rollout-hold": "PERMISSION_BLOCKED",
+  "sells-only": "PERMISSION_BLOCKED",
   "group-nomination-resolved": "PERMISSION_BLOCKED",
   "asked-in-practice": "PERMISSION_BLOCKED",
   // Money and counts: a limit that was reached, not a rule that forbids.

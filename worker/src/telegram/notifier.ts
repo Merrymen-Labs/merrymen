@@ -177,7 +177,7 @@ function decisionFor(db: DatabaseSync, decisionId: string | null | undefined, ag
 
 /**
  * The worker's own verdict on why this agent is not trading for real — the
- * RULE, not the sentence (reads.ts `readLiveBlocker` returns the sentence).
+ * RULE, not the sentence (reads.ts `readLiveBlocker` returns both).
  * Null on any read failure: unknown, never "clear".
  */
 function liveBlockerRule(agentId: string): string | null {
