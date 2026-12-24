@@ -5657,6 +5657,7 @@ async function main() {
         agentTokens: energyReport?.agentTokens ?? null,
         level: energyNow.level,
         buy: energyReport?.buy ?? null,
+        liveHeld: admission.level === "paper",
         estimateUsdg: energyReport?.estimateUsdg ?? null,
       }),
     );
@@ -12139,9 +12140,9 @@ async function main() {
         active.agentId,
         // `live-not-enabled` is an "ok", not a "warn". The feed colours these,
         // and a warning stripe against "your agent is practising, as you asked"
-        // is the same false alarm the red banner was. `real-money-held` too:
+        // is the same false alarm the red banner was. `real-trading-not-open` too:
         // nothing is wrong with the agent, and nothing is the owner's to fix.
-        blocking === null || blocking === "live-not-enabled" || blocking === "real-money-held" ? "ok" : "warn",
+        blocking === null || blocking === "live-not-enabled" || blocking === "real-trading-not-open" ? "ok" : "warn",
         blocking === null
           ? "trading for real — every leg of the live rail is available"
           : blocking === "live-not-enabled"
@@ -16499,6 +16500,7 @@ async function main() {
       energy: active ? energyReport : null,
       energyAccount: active?.grant.smartAccount ?? null,
       energyChainId: active?.grant.chainId ?? null,
+      energyLiveHeld: admission.level === "paper",
       energyHolder: cfg.holderAddress ?? null,
       // ONLY FOR A DAY WHOSE NOTICE CLAIM THIS PROCESS WON — the durable
       // once-a-day rule; telegram.json's keys do not survive a redeploy.

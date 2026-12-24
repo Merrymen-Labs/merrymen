@@ -54,12 +54,19 @@ spending my money"*.
 | mainnet + PAPER + unfunded | false | `paper/live-not-enabled` | PAPER · *Start live trading* |
 | testnet + LIVE + funded | false | `paper/wrong-chain` | BLOCKED · *Re-sign on Robinhood Chain* |
 | testnet + PAPER | false | `paper/live-not-enabled` | PAPER · *Start live trading* |
-| admitted at `paper` + LIVE + funded | false | `paper/real-money-held` | PAPER · no button: *Merrymen has not opened real trading for this agent yet* |
-| admitted at `paper` + PAPER | false | `paper/live-not-enabled` | PAPER · *Start live trading*; the feed says in advance that Merrymen still has to open it |
+| admitted at `paper` + LIVE + funded | false | `paper/real-trading-not-open` | PAPER · no button: *Merrymen has not opened real trading for this agent yet* |
+| admitted at `paper` + PAPER | false | `paper/real-trading-not-open` | PAPER · no button, the same sentence |
 
 The last two are the service's own hold (`MERRYMEN_ADMISSION_LEVEL=paper`, from
 `docs/fleet-resume.md`), and it runs one way only: it takes real trading away
 from an owner who asked for it, and never stands in for an owner who has not.
+Lifting it turns nobody's Live trading on.
+
+It is named ahead of `live-not-enabled`, because every screen hangs a *Start live
+trading* button on that rule, and under the hold the button leads through a
+real-money warning to nothing. The mode is the same either way. In Settings the
+switch keeps working and says what it is while the hold stands: consent, kept,
+and acted on the day real trading opens (`web/src/lib/live-trading-words.ts`).
 
 `live-not-enabled` is a `RefuseRule` but is deliberately **absent from
 `OWNER_ACTION`**, so practising renders PAPER rather than a red BLOCKED pill

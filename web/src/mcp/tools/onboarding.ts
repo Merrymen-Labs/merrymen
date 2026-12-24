@@ -149,7 +149,7 @@ const getMerrymanSetup = defineTool({
         phase = "blocked";
         summary = "The worker's reported status does not establish a running agent. Inspect the existing wallet and status before changing anything.";
         step("inspect_status", "Inspect agent status", "A fresh heartbeat alone is not evidence that trading is active.", link("/agent"), false);
-      } else if (rule !== null && rule !== "live-not-enabled" && rule !== "real-money-held") {
+      } else if (rule !== null && rule !== "live-not-enabled" && rule !== "real-trading-not-open") {
         phase = "blocked";
         summary = status?.live_blocker?.text ?? "The worker reports a live-trading blocker.";
         if (advice?.resign) step("review_permission", "Review trading permission", advice.say, links.wallet);
@@ -165,9 +165,10 @@ const getMerrymanSetup = defineTool({
           : phase === "paper" ? "The worker has a fresh paper-mode report. Its practice balances and trades are simulated."
             : "The worker has a fresh report but is not currently reporting a trading mode.";
         // The service's own hold: said, and given no owner action, because no
-        // signature, deposit or setting opens it.
-        if (rule === "real-money-held") step("real_trading_not_open", "Real trading is not open yet", blockerAdvice(rule)!.say, link("/agent"), false);
-        if (phase !== "live" && !settings?.liveTradingEnabled) step("review_live_mode", "Review practice or live mode", "Practice can continue without real funds. Only the owner can enable live trading in Settings, after reviewing the permission and funding.", links.settings);
+        // signature, deposit or setting opens it — the Live switch included, so
+        // the step that offers it is not given beside this one.
+        if (rule === "real-trading-not-open") step("real_trading_not_open", "Real trading is not open yet", blockerAdvice(rule)!.say, link("/agent"), false);
+        else if (phase !== "live" && !settings?.liveTradingEnabled) step("review_live_mode", "Review practice or live mode", "Practice can continue without real funds. Only the owner can enable live trading in Settings, after reviewing the permission and funding.", links.settings);
         if (selected.expiresAt - now <= RENEW_SOON_DAYS * 86_400) step("renew_soon", "Plan permission renewal", `The permission is still valid but expires within ${RENEW_SOON_DAYS} days; renewal remains an owner signature.`, links.wallet);
       }
       if (canDraft) step("propose_settings", "Prepare a settings change", "Changes take effect only after the owner reviews and approves them in Merrymen. Signed limits and live activation are not changed by this tool.", null, false, "propose_settings_change");

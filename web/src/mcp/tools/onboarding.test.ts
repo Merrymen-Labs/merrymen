@@ -233,7 +233,7 @@ test("paper is simulated and a deliberate live switch off does not demand fundin
 
 test("real trading Merrymen has not opened is said as the service's own, with nothing for the owner to do about it", async () => {
   const { seed, read, d } = await setup({ settings: { liveTradingEnabled: true } });
-  await seed({ mode: "paper", blocker: "real-money-held" });
+  await seed({ mode: "paper", blocker: "real-trading-not-open" });
   let r = await read();
   assert.equal(r.phase, "paper", "it is practising, not blocked");
   assert.match(r.summary, /simulated/);
@@ -244,6 +244,14 @@ test("real trading Merrymen has not opened is said as the service's own, with no
   await d.db.prepare("UPDATE agents SET mode='idle'").run();
   r = await read();
   assert.equal(r.phase, "idle");
+  assert.deepEqual(r.next_steps.map(s => s.action), ["real_trading_not_open"]);
+});
+
+test("an owner who never turned Live trading on is not sent to a switch that opens nothing", async () => {
+  const { seed, read } = await setup({ settings: { liveTradingEnabled: false } });
+  await seed({ mode: "paper", blocker: "real-trading-not-open" });
+  const r = await read();
+  assert.equal(r.phase, "paper");
   assert.deepEqual(r.next_steps.map(s => s.action), ["real_trading_not_open"]);
 });
 

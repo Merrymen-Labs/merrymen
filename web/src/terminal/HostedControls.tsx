@@ -10,6 +10,7 @@ import { PrivySignIn } from "@/terminal/PrivySignIn";
 import { announceSignedIn } from "@/lib/resign-anchor";
 import { privyEnabled } from "@/lib/privy-client";
 import { blockerAdvice } from "@/lib/live-blocker";
+import { realTradingHeld } from "@/lib/live-trading-words";
 import { ENERGY, RISK_LEVELS, RISK_PROFILES, levelOf, type EnergyStatus, type RiskLevel } from "@merrymen/core";
 import { count, usd } from "@/lib/format";
 import { energyRemedies, energyView } from "./energy-view";
@@ -169,7 +170,7 @@ export function FundingPanel({mode,account,onClose}:{mode:"deposit"|"withdraw";a
         <DepositWays agent={grant.smartAccount} chainId={grant.chainId} balances={account.status.balances}
           gasSponsored={account.status.gasSponsored} ownerAddress={account.session.address}/>
         {after}
-        {!held && <EnergyFunding energy={account.status.energy} chainId={grant.chainId}/>}
+        {!held && <EnergyFunding energy={account.status.energy} chainId={grant.chainId} liveHeld={realTradingHeld(account.status.liveBlocker)}/>}
       </>;
     })()}
     <details className="fund-more"><summary>More ways to add money</summary>{!pausedRecovery(account.status.recovery) && <GloamFunding address={grant.smartAccount} chainId={grant.chainId}/>}<a className="flow-secondary" href="/grant">Wallet setup and funding details</a></details>
@@ -194,7 +195,7 @@ export function FundingPanel({mode,account,onClose}:{mode:"deposit"|"withdraw";a
  * the reported UTC day (energyView): nothing is said about a limit that limits
  * nothing, and an unread balance is said to be unread — never 0.
  */
-function EnergyFunding({energy,chainId}:{energy:EnergyStatus|null|undefined;chainId:number}) {
+function EnergyFunding({energy,chainId,liveHeld}:{energy:EnergyStatus|null|undefined;chainId:number;/** Merrymen has not opened real trading for this agent: the Live switch would not open the purchase. */liveHeld:boolean}) {
   const view=energyView(energy,Date.now()/1000);
   if(view.kind==="none") return null;
   const remedies=energyRemedies(energy,chainId);
@@ -216,7 +217,7 @@ function EnergyFunding({energy,chainId}:{energy:EnergyStatus|null|undefined;chai
     : remedies.usdg==="ready"
       ? "Send $MERRYMEN on Robinhood Chain to this same address, or send USDG here and ask your agent in chat to get its $MERRYMEN — you confirm the amount first."
       : remedies.usdg==="paper"
-        ? "Send $MERRYMEN on Robinhood Chain to this same address. Your agent is in Paper mode, so it won't spend real USDG on it — turn on Live trading first if you'd rather it got them itself."
+        ? `Send $MERRYMEN on Robinhood Chain to this same address. Your agent is in Paper mode, so it won't spend real USDG on it${liveHeld ? "" : " — turn on Live trading first if you'd rather it got them itself"}.`
         : remedies.usdg==="resign"
           ? "Send $MERRYMEN on Robinhood Chain to this same address, or send USDG here, renew your agent's permission (revocation requires network fees — its current key can't buy it), then ask it in chat to get its $MERRYMEN."
           : "Send $MERRYMEN on Robinhood Chain to this same address.";

@@ -28,7 +28,7 @@ recorded:
 
 - permission (signed? expired?), worker liveness (heartbeat age vs
   max(180 s, 2 × tick + 90 s)), live rail (e.g. `no-gas`, `live-not-enabled`,
-  `real-money-held`: real trading Merrymen has not opened for the agent yet),
+  `real-trading-not-open`: real trading Merrymen has not opened for the agent yet),
   funding, settings consent (live trading off, paper off, launch buying off),
   pause, market data, provider failures, model holds (a deliberate HOLD is not
   a fault), policy refusals by rule (e.g. `daily-cap`), quote failures (e.g.

@@ -197,10 +197,9 @@ describe("the owner is told on the screen they actually open", () => {
 
   it("AND ONE THAT IS MERRYMEN'S TO CLEAR OFFERS NOTHING AT ALL, and says so", () => {
     // The operator runs this agent on pretend money (the worker's `paper`
-    // admission level). Its owner has already turned Live trading on, so the
-    // three things they would try next are the switch, a signature and a
-    // deposit — and none of them changes it.
-    const a = blockerAdvice("real-money-held");
+    // admission level). The three things its owner would try next are the Live
+    // switch, a signature and a deposit — and none of them changes it.
+    const a = blockerAdvice("real-trading-not-open");
     assert.ok(a);
     assert.equal(a.fault, false, "nothing is broken: no red panel, no attention item");
     assert.equal(a.funding, false);
@@ -331,6 +330,21 @@ describe("the chat is not instructed to deny the switch it now has", () => {
     // Backticks are escaped inside the template literal, so match the words.
     assert.match(PROMPT, /liveTradingEnabled\\?` IS THE MODE/);
     assert.match(PROMPT, /paperTradingEnabled\\?` IS NOT/);
+  });
+
+  it("with one exception, which it names: real trading Merrymen has not opened", () => {
+    // "True means you place real orders" is false while the service holds real
+    // trading back, and an agent that says it is trading real money when it is
+    // not sends its owner looking for trades that never happened.
+    const mode = PROMPT.split("\n").find((l) => /IS THE MODE/.test(l))!;
+    assert.match(mode, /ONE exception: while \\?`liveBlocker\\?` is \\?`real-trading-not-open\\?` you place no real orders, whichever way it is set/);
+    const bullet = PROMPT.split("\n").find((l) => /OURS, NOT THEIRS/.test(l))!;
+    assert.match(bullet, /do NOT propose resign, funding or go-live/);
+    assert.match(bullet, /never say when it will open/);
+    assert.doesNotMatch(bullet, /has turned Live trading on/, "it reaches owners who never did");
+    // And it may only point at a field the chat is actually sent.
+    const state = chatStateOf({ mine: CHAT_MINE, settings: null, liveBlocker: "real-trading-not-open", perTrade: null, perDay: null, stopped: false });
+    for (const m of bullet.matchAll(/\\?`([a-zA-Z]+)\\?`/g)) assert.ok(m[1]! in state, `${m[1]} is not in the state`);
   });
 
   it("and the STATE actually carries it", () => {

@@ -54,15 +54,19 @@ export type RefuseRule =
   /**
    * OURS TO OPEN, AND THE OWNER CAN DO NOTHING ABOUT IT. The operator runs this
    * agent on pretend money only (the worker's `paper` admission level,
-   * worker-admission.ts): the owner has asked for real trading, and the service
-   * has not opened it for them.
+   * worker-admission.ts), whichever way its owner has the Live trading switch —
+   * so no sentence for it may claim that they have asked for real trading, or
+   * that they have not.
    *
-   * Said ahead of every fault below, because while it stands no signature,
-   * deposit or network switch changes anything, and an owner sent to buy ETH
-   * for an account nothing will spend from has been misled. ABSENT from
-   * `OWNER_ACTION` for the same reason.
+   * Said ahead of `live-not-enabled` and of every fault below, because while it
+   * stands no switch, signature, deposit or network change opens anything, and
+   * an owner sent to buy ETH for an account nothing will spend from has been
+   * misled. ABSENT from `OWNER_ACTION` for the same reason.
+   *
+   * THE SLUG IS READ BY PEOPLE. The iOS app prints an unknown rule with its
+   * hyphens taken out, so it has to be true, and calm, as bare words.
    */
-  | "real-money-held"
+  | "real-trading-not-open"
   | "wrong-chain"
   | "no-gas"
   | "no-cash";
@@ -104,12 +108,11 @@ export function liveBlockerText(rule: RefuseRule): string {
       // So this says only what is true either way. Whether anything is being
       // simulated is carried by `mode`, which every caller already has.
       return "live trading is off, so no real orders are placed — turn it on in Settings when you want it to trade for real";
-    case "real-money-held":
+    case "real-trading-not-open":
       // NAMES WHOSE MOVE IT IS, and rules out the two an owner would otherwise
-      // try. It has to finish both sentences it is embedded in — "NOT trading
-      // for real yet: …" and "when you do turn it on, …" (exec-mode.ts) — and,
-      // like the case above, it reaches an agent that simulates and one that
-      // does nothing, so it claims neither.
+      // try. Like the case above it reaches an agent that simulates and one that
+      // does nothing, so it claims neither; and it reaches an owner whose Live
+      // trading is on and one whose is off, so it names no switch.
       return "Merrymen still has to open real trading for this agent — that is ours to do, so there is nothing for you to sign or send";
     case "wrong-chain":
       return "this key is for a different network than the one trading happens on";
@@ -543,9 +546,10 @@ function verdictOf(input: AutonomyInput): Verdict {
      * that changes the choice.
      */
     const byChoice = rule === "live-not-enabled";
-    // AND NOTHING TO FUND EITHER WHILE THE SERVICE HOLDS REAL TRADING BACK: a
-    // deposit would sit in an account nothing may spend from.
-    const held = rule === "real-money-held";
+    // NO BUTTON AT ALL WHILE THE SERVICE HOLDS REAL TRADING BACK: a deposit
+    // would sit in an account nothing may spend from, and the Live switch would
+    // open nothing.
+    const held = rule === "real-trading-not-open";
     return {
       state: "paper",
       label: "PAPER",
@@ -588,7 +592,7 @@ function verdictOf(input: AutonomyInput): Verdict {
     needsOwnerAction: false,
     headline: null,
     // Not while the service holds real trading back — see the paper arm.
-    action: input.realCashUsd === 0 && rule !== "real-money-held" ? { label: "Add funds", kind: "add-funds" } : null,
+    action: input.realCashUsd === 0 && rule !== "real-trading-not-open" ? { label: "Add funds", kind: "add-funds" } : null,
     simulated: false,
     moneyLabel: REAL_LABEL,
   };
@@ -688,7 +692,7 @@ function normaliseRule(v: RefuseRule | string | null | undefined): RefuseRule | 
     // whole purpose is to explain that practising is deliberate would arrive as
     // no explanation at all.
     case "live-not-enabled":
-    case "real-money-held":
+    case "real-trading-not-open":
     case "wrong-chain":
     case "no-gas":
     case "no-cash":

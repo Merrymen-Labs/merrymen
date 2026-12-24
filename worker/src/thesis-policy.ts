@@ -468,7 +468,7 @@ export const ACCOUNT_STATE_RULES = [
   "grant-too-wide",
   "no-executor",
   "live-not-enabled",
-  "real-money-held",
+  "real-trading-not-open",
   "wrong-chain",
   "no-gas",
   "no-cash",
@@ -499,7 +499,7 @@ const IS_ACCOUNT_STATE: ReadonlySet<string> = new Set<string>(ACCOUNT_STATE_RULE
  * AND THE SERVICE'S OWN HOLDS, which are the same thing one step further from
  * the coin (worker-admission.ts). `rollout-hold` refuses every intent of a
  * tenant being brought back at `observe`, and every entry at `exits-only`;
- * `real-money-held` refuses every intent of one kept on pretend money whose
+ * `real-trading-not-open` refuses every intent of one kept on pretend money whose
  * owner has turned pretend trading off;
  * `draining` refuses everything a worker on its way out for a restart was
  * still handed. Neither is the wall, the market or the account — it is the
@@ -512,7 +512,7 @@ const IS_ACCOUNT_STATE: ReadonlySet<string> = new Set<string>(ACCOUNT_STATE_RULE
 export const ACCOUNT_HALT_RULES = [
   "drawdown-breaker",
   "rollout-hold",
-  "real-money-held",
+  "real-trading-not-open",
   "draining",
   // THE BREAKER'S STAND-IN WHILE LIGHTER IS UNREAD (policy.ts, docs/perps.md
   // rule 11): every non-exit intent is refused for the same reason, so a
@@ -909,7 +909,7 @@ const R: Readonly<Record<string, string>> = Object.freeze({
   "live-not-enabled": "its owner has not turned on live trading, so it places no real orders",
   // Merrymen's own hold (worker-admission.ts `paper`), named as Merrymen's: said
   // of the account, it would send its owner looking for something to fix.
-  "real-money-held": "Merrymen has not opened real trading for it yet",
+  "real-trading-not-open": "Merrymen has not opened real trading for it yet",
   "wrong-chain": "its key was signed for a different network",
   "no-cash": "the account held no USDG to trade with",
   // ── THE ENERGY BUY ──────────────────────────────────────────────────────

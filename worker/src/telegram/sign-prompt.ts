@@ -16,7 +16,7 @@
  *   - a permission signed before an update changed what permissions carry
  *     (wall-release.ts `WALL_CHANGED_AT`) — asked every three days, because
  *     practice mode hides `dead-policy` behind "live trading is off"
- * `no-gas`, `no-cash`, `no-executor`, `live-not-enabled` and `real-money-held`
+ * `no-gas`, `no-cash`, `no-executor`, `live-not-enabled` and `real-trading-not-open`
  * are NOT here: a signature changes nothing about them, and asking for one would
  * teach the owner the button is a ritual.
  *
@@ -109,9 +109,10 @@ export function signNeed(i: SignInputs): SignNeed | null {
   }
   // SIGNED BEFORE AN UPDATE CHANGED WHAT A PERMISSION CARRIES. The owner asked
   // for exactly this: "even when there's an update, a prompt to sign should
-  // pop". `dead-policy` only reaches the blocker when live trading is on — a
-  // practising owner's verdict is always "live-not-enabled" — so an update
-  // would otherwise go unmentioned until the day they switched live on. The
+  // pop". `dead-policy` only reaches the blocker when live trading is on and
+  // open — a practising owner's verdict is "live-not-enabled", or Merrymen's own
+  // hold — so an update would otherwise go unmentioned until the day they went
+  // live. The
   // marker is the date the sealed set last changed, bumped by a test whenever
   // it does (wall-release.test.ts); a grant signed before it is out of date.
   const changedAt = i.wallChangedAt ?? WALL_CHANGED_AT;

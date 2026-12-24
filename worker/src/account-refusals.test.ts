@@ -41,7 +41,7 @@ const ARMING: Record<RefuseRule, true> = {
   "grant-too-wide": true,
   "no-executor": true,
   "live-not-enabled": true,
-  "real-money-held": true,
+  "real-trading-not-open": true,
   "wrong-chain": true,
   "no-gas": true,
   "no-cash": true,
@@ -103,7 +103,7 @@ describe("the public feed", () => {
 
   it("DROPS a model's refusal too when it is the service holding real trading back — it says nothing about the coin", () => {
     for (const source of ["strategist", "strategy:steady-basket"]) {
-      const row = refused("real-money-held", { source, reason: "NVDA held its level through the open; adding" });
+      const row = refused("real-trading-not-open", { source, reason: "NVDA held its level through the open; adding" });
       assert.equal(publishableThesis(row), null, source);
     }
   });

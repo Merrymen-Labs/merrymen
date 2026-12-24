@@ -491,11 +491,11 @@ test("inactivity: live trading off and paper trading off means it does nothing",
 });
 
 test("inactivity: real trading Merrymen has not opened is beside the cause while the agent practises, and the cause when it cannot", async () => {
-  const NOTICE = "NOT trading for real yet: Merrymen still has to open real trading for this agent — that is ours to do, so there is nothing for you to sign or send. Fills below are simulated at live prices until then.";
+  const NOTICE = "NOT trading for real yet: Merrymen still has to open real trading for this agent — that is ours to do, so there is nothing for you to sign or send. Fills below are simulated at live prices.";
   // Practising, and quiet: the hold explains why nothing is REAL, not why
   // nothing happens, so it must not hide the actual answer.
   const quiet = await setup({ settingsA: { liveTradingEnabled: true, paperTradingEnabled: true } });
-  agentRow(quiet.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "real-money-held" });
+  agentRow(quiet.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "real-trading-not-open" });
   mark(quiet.d, ACCOUNT_A, { mode: "paper", at: NOW - 60 });
   event(quiet.d, ACCOUNT_A, "ok", NOTICE, NOW - 3000);
   const q = await explain(quiet);
@@ -508,7 +508,7 @@ test("inactivity: real trading Merrymen has not opened is beside the cause while
 
   // Practising, and filling: the answer to "why is none of it real".
   const filling = await setup({ settingsA: { liveTradingEnabled: true, paperTradingEnabled: true } });
-  agentRow(filling.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "real-money-held" });
+  agentRow(filling.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "real-trading-not-open" });
   mark(filling.d, ACCOUNT_A, { mode: "paper", at: NOW - 60 });
   trade(filling.d, ACCOUNT_A, { status: "paper", at: NOW - 100 });
   const f = await explain(filling);
@@ -519,12 +519,52 @@ test("inactivity: real trading Merrymen has not opened is beside the cause while
 
   // Practice switched off as well: now it does nothing at all, and this is why.
   const idle = await setup({ settingsA: { liveTradingEnabled: true, paperTradingEnabled: false } });
-  agentRow(idle.d, ACCOUNT_A, OWNER_A, { mode: "idle", blocker: "real-money-held" });
+  agentRow(idle.d, ACCOUNT_A, OWNER_A, { mode: "idle", blocker: "real-trading-not-open" });
   mark(idle.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
   const i = await explain(idle);
   assert.equal(i.primary.category, "live_rail");
   assert.equal(i.primary.kind, "live_rail_blocked");
   assert.equal(i.checks.live_rail.status, "blocking");
+  restore?.();
+
+  // LIVE TRADING OFF, which is every new owner. Practising as configured, and
+  // the switch that would open nothing is not offered as something to do.
+  const off = await setup({ settingsA: { liveTradingEnabled: false, paperTradingEnabled: true } });
+  agentRow(off.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "real-trading-not-open" });
+  mark(off.d, ACCOUNT_A, { mode: "paper", at: NOW - 60 });
+  trade(off.d, ACCOUNT_A, { status: "paper", at: NOW - 100 });
+  const o = await explain(off);
+  assert.equal(o.primary.kind, "paper_by_choice");
+  assert.match(o.primary.summary, /trading on paper, as configured/);
+  assert.match(o.checks.live_rail.summary, /Merrymen still has to open real trading/);
+  assert.ok(!o.sc.what_owner_can_do.some((x: string) => /Live trading/.test(x)), JSON.stringify(o.sc.what_owner_can_do));
+  restore?.();
+
+  // Both switched off: practice is the one that does something today.
+  const both = await setup({ settingsA: { liveTradingEnabled: false, paperTradingEnabled: false } });
+  agentRow(both.d, ACCOUNT_A, OWNER_A, { mode: "idle", blocker: "real-trading-not-open" });
+  mark(both.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
+  const b = await explain(both);
+  assert.equal(b.primary.kind, "consent_off");
+  assert.deepEqual(b.sc.what_owner_can_do, ["Turn on Paper trading in Settings to practise."]);
+});
+
+test("inactivity: a practising Trencher is not said to be stopped by a switch that only matters to a live one", async () => {
+  // The worker empties the Trencher's feed for live trenching being off only
+  // when the agent is NOT practising (index.ts trenchCandidates). Under
+  // Merrymen's hold it practises with Live trading on, so that switch stops
+  // nothing, and naming it would send the owner to turn on real trenching.
+  for (const trencherLiveEnabled of [false, true]) {
+    const s = await setup({ settingsA: { strategy: "trencher", liveTradingEnabled: true, paperTradingEnabled: true, trencherLiveEnabled } });
+    agentRow(s.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "real-trading-not-open" });
+    mark(s.d, ACCOUNT_A, { mode: "paper", at: NOW - 60 });
+    event(s.d, ACCOUNT_A, "warn", "trencher is running but live trenching is off, so it sees no candidates and will never open a position. Turn on 'let trencher trade for real' in settings.", NOW - 3000);
+    const r = await explain(s);
+    assert.equal(r.checks.settings_consent.status, "ok", String(trencherLiveEnabled));
+    assert.notEqual(r.primary.kind, "consent_off");
+    assert.ok(!r.sc.what_owner_can_do.some((x: string) => /trench/i.test(x)));
+    restore?.();
+  }
 });
 
 test("inactivity: a Trencher agent meant to trade live with live trenching off is blocked by that setting, never 'nothing blocks it'", async () => {
@@ -1135,7 +1175,7 @@ test("every ledger statement the family runs is read-only and translates to Post
 test("describeRule, classifyEvent and parseRailNotice keep their vocabularies", () => {
   assert.equal(describeRule("no-gas", "rejected")!.family, "funding");
   assert.equal(describeRule("live-not-enabled", "rejected")!.family, "consent");
-  assert.equal(describeRule("real-money-held", "rejected")!.family, "live_rail", "the owner has consented; this one is Merrymen's");
+  assert.equal(describeRule("real-trading-not-open", "rejected")!.family, "live_rail", "the owner has consented; this one is Merrymen's");
   assert.equal(describeRule("dead-policy", "rejected")!.family, "live_rail");
   assert.equal(describeRule("impact-cap", "rejected")!.family, "quote");
   assert.equal(describeRule("fence-recipient", "rejected")!.family, "execution");

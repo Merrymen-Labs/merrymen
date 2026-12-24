@@ -98,11 +98,18 @@ export function publishedMode(v: ExecMode): PublishedMode {
 /** The refusal's fill claim must come from the same verdict as execution. */
 export function executionBlockerNotice(v: ExecMode): string {
   if (v.mode === "live") return "trading for real — every leg of the live rail is available";
+  const held = v.rule === "real-trading-not-open";
   return `NOT trading for real yet: ${liveBlockerText(v.rule)}. ` +
     (v.mode === "paper"
-      // "Fixed" is the word for a fault, and the operator's hold is not one.
-      ? `Fills below are simulated at live prices until ${v.rule === "real-money-held" ? "then" : "that is fixed"}.`
-      : "No real orders or simulated fills are being placed while this is blocked.");
+      // "Fixed" is the word for a fault, and the operator's hold is not one. No
+      // "until then" either: opening real trading ends the practising only for
+      // an owner who has turned Live trading on.
+      ? `Fills below are simulated at live prices${held ? "" : " until that is fixed"}.`
+      : "No real orders or simulated fills are being placed while this is blocked.") +
+    // WHAT OPENING IT WILL NOT DO, to an owner whose Live trading is off. Told
+    // only that Merrymen is about to open real trading, they could take it that
+    // their money starts moving that day.
+    (held && v.wouldBlockLive === "live-not-enabled" ? " Live trading itself stays off until you turn it on." : "");
 }
 
 export interface ExecInputs {
@@ -286,13 +293,11 @@ export function canTradeForReal(a: ExecInputs): boolean {
   // observed", and unknown is not unfunded.
   const readAsGasless = !a.gasSponsored && a.gasWei !== null && a.gasWei === 0n;
   return (
-    // CONSENT FIRST, and first for a reason: it is the only term whose absence
-    // is not a defect. Everything below is something we could fix or the owner
-    // could fund; this one we must be given.
+    // CONSENT AND THE OPERATOR'S HOLD, ahead of the rest because neither is a
+    // defect. Everything below is something we could fix or the owner could
+    // fund; consent we must be given, and no deposit, signature or bundler key
+    // opens real trading for an agent the service runs on pretend money.
     consented(a) &&
-    // THE OPERATOR'S HOLD, beside consent because nothing below it can lift it:
-    // no deposit, signature or bundler key opens real trading for an agent the
-    // service runs on pretend money.
     !a.realMoneyHeld &&
     a.armed &&
     a.executor &&
@@ -318,6 +323,30 @@ export function execModeOf(a: ExecInputs): ExecMode {
   if (!a.armed) return { mode: "refuse", rule: "not-armed" };
 
   if (canTradeForReal(a)) return { mode: "live" };
+
+  /**
+   * HELD ON PRETEND MONEY, AND SAID BEFORE THE OWNER'S OWN CHOICE.
+   *
+   * Every surface hangs a remedy on the rule, and the remedy for
+   * `live-not-enabled` is a "Start live trading" button. While the service holds
+   * real trading back that button leads nowhere: an owner who presses it, reads
+   * the real-money warning and saves is then told that Merrymen has not opened
+   * real trading. So the hold is what they are told from the start, whichever
+   * way their switch is.
+   *
+   * It changes the reason and never the mode: a held agent practises when its
+   * owner allows practice and does nothing when they do not, consent or no
+   * consent. What would still be in the way is measured with the hold lifted,
+   * so an owner who never turned Live trading on reads as exactly that.
+   *
+   * It is NOT today's problem, a too-wide wall included: no real operation will
+   * be signed while the hold stands, so these fills imply nothing about one.
+   */
+  if (a.realMoneyHeld) {
+    const probe = { ...a, realMoneyHeld: false };
+    const wouldBlockLive = canTradeForReal(probe) ? null : liveBlocker(probe);
+    return { mode: a.paperTradingEnabled ? "paper" : "refuse", rule: "real-trading-not-open", wouldBlockLive };
+  }
 
   /**
    * PAPER BY CHOICE IS NOT PAPER BY FAILURE, and until now the product could
@@ -352,18 +381,6 @@ export function execModeOf(a: ExecInputs): ExecMode {
   // an unexplained dead end.
   const blocker = liveBlocker(a);
 
-  // HELD ON PRETEND MONEY: what paper is for, and what would still be in the
-  // way is measured behind it exactly as it is for an owner practising by
-  // choice, and for the same reason — asked with the hold lifted, so the answer
-  // is about the machinery alone. It is NOT today's problem, a too-wide wall
-  // included: no real operation will be signed while the hold stands, so these
-  // fills imply nothing about one.
-  if (blocker === "real-money-held") {
-    const probe = { ...a, realMoneyHeld: false };
-    const wouldBlockLive = canTradeForReal(probe) ? null : liveBlocker(probe);
-    return { mode: a.paperTradingEnabled ? "paper" : "refuse", rule: blocker, wouldBlockLive };
-  }
-
   // A WALL THAT CANNOT BE INSTALLED IS NOT SIMULATED EITHER.
   //
   // Every other blocker here is a condition the world might fix — money
@@ -393,18 +410,17 @@ export function execModeOf(a: ExecInputs): ExecMode {
  */
 export function liveBlocker(a: ExecInputs): RefuseRule {
   if (!a.armed) return "not-armed";
-  // NOT A FAULT, AND THAT IS WHY IT IS SECOND. Every other answer here names
+  // THE SERVICE'S OWN HOLD, AHEAD OF CONSENT AND OF EVERY FAULT. While it
+  // stands, turning Live trading on, signing, funding and switching chain all
+  // change nothing, so an owner sent to do any of them has been misled.
+  if (a.realMoneyHeld) return "real-trading-not-open";
+  // NOT A FAULT, AND THAT IS WHY IT COMES NEXT. Every answer below names
   // something broken; this one names something never asked for. Reporting a
   // fault ahead of it would send an owner to repair machinery they had no
   // intention of using — which is precisely the loop that made a practising
   // owner re-sign his key over and over to clear a banner about a network he
   // was not trying to trade on.
   if (!consented(a)) return "live-not-enabled";
-  // BEHIND CONSENT AND AHEAD OF EVERY FAULT. An owner who never asked for real
-  // trading is told that first; one who did is told that the service has not
-  // opened it, before being sent to sign, fund or switch anything for an
-  // account that would still not trade.
-  if (a.realMoneyHeld) return "real-money-held";
   if (a.deadPolicy) return "dead-policy";
   // Beside dead-policy because the remedy is the same shape — only the owner can
   // fix it — but it is NARROWER: re-signing the same wall changes nothing, so

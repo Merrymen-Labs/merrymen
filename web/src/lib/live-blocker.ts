@@ -115,11 +115,12 @@ const ADVICE: Readonly<Record<string, BlockerAdvice>> = Object.freeze({
     fault: false,
   },
   // OURS, AND NOT A FAULT. Merrymen runs this agent on pretend money for now,
-  // and its owner has asked for more. The two things they would try next, a
-  // deposit and a signature, change nothing while that stands, so it rules both
-  // out by name. Neutral about simulation for the reason above: with practice
-  // off, the same rule reaches an agent that does nothing at all.
-  "real-money-held": {
+  // whichever way its owner has the Live trading switch, so this says nothing
+  // about the switch. The two things they would try next, a deposit and a
+  // signature, change nothing while that stands, so it rules both out by name.
+  // Neutral about simulation for the reason above: with practice off, the same
+  // rule reaches an agent that does nothing at all.
+  "real-trading-not-open": {
     say: "Merrymen has not opened real trading for this agent yet, so it places no real orders. That is ours to do: there is nothing for you to sign or send.",
     funding: false,
     resign: false,

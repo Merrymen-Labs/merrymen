@@ -52,6 +52,12 @@ export interface EnergyNoticeFacts {
   level: EnergyLevel;
   /** The worker's reading of whether it can buy its own energy; null when not said. */
   buy: EnergyBuy | null;
+  /**
+   * The service runs this agent on pretend money only (worker-admission.ts
+   * `paper`), so turning Live trading on would not open the purchase and the
+   * notice must not offer it.
+   */
+  liveHeld?: boolean;
   /** USDG the energy buy would ask now, sized as it buys (margin, fees, tax — never slippage); null when unknown. */
   estimateUsdg: number | null;
 }
@@ -158,7 +164,7 @@ export function energyNotice(f: EnergyNoticeFacts, style: EnergyNoticeStyle = {}
         `, or send USDG to my account, renew my permission (revocation requires network fees — my current key can't buy it), then ask me ` +
         `${chat} to get my $MERRYMEN${estimate}.`;
     } else if (f.buy === "paper") {
-      line += ". I'm in Paper mode, so I won't spend real USDG on it — send $MERRYMEN instead, or turn on Live trading first.";
+      line += `. I'm in Paper mode, so I won't spend real USDG on it — send $MERRYMEN instead${f.liveHeld ? "" : ", or turn on Live trading first"}.`;
     } else {
       line += ".";
     }

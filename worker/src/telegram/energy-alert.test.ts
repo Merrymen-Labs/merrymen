@@ -148,6 +148,10 @@ describe("energyAlert — what it says", () => {
     const paper = energyAlert(inputs({ buy: "paper" }), PUBLIC, NOW)!.text;
     assert.match(paper, /Paper mode/);
     assert.doesNotMatch(paper, /send USDG/, "practising, it will not spend real USDG on it");
+    assert.match(paper, /or turn on Live trading first/);
+    const held = energyAlert(inputs({ buy: "paper" }, { energyLiveHeld: true }), PUBLIC, NOW)!.text;
+    assert.match(held, /Paper mode/);
+    assert.doesNotMatch(held, /Live trading/, "a switch that would not open the purchase");
     const resign = energyAlert(inputs({ buy: "resign" }), PUBLIC, NOW)!.text;
     assert.match(resign, /renew my permission/);
     assert.match(resign, /revocation requires network fees/);

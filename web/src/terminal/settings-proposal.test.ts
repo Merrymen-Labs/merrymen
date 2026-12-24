@@ -111,8 +111,8 @@ async function arriveWith(hash: string) {
   assert.ok(announced, "jsdom delivered the hash change before mount");
 }
 
-async function mount() {
-  await ui.render(React.createElement(Settings, { onFund: () => {}, slug: null, onSaved: () => {} }));
+async function mount(liveBlocker: string | null = null) {
+  await ui.render(React.createElement(Settings, { onFund: () => {}, slug: null, onSaved: () => {}, liveBlocker }));
 }
 
 const panel = () => {
@@ -164,6 +164,20 @@ describe("tell your agent how to work, then approve", () => {
     assert.equal(lines[2], "Each buy: $25.00 · stop loss: off · take profit: off");
     assert.match(lines[3] ?? "", /^Launchpad buying: off/);
     assert.match(lines[4] ?? "", /^Telegram trade messages: /);
+  });
+
+  it("never says real money is on while Merrymen has not opened real trading for the agent", async () => {
+    const glanceLine = () => panel().querySelector('[aria-label="At a glance"] li')?.textContent;
+    const page = () => (ui.container.textContent ?? "").replace(/\s+/g, " ");
+    stored = { ...stored, liveTradingEnabled: true };
+    await mount("real-trading-not-open");
+    assert.equal(glanceLine(), "Real money: not open for this agent yet — practising with simulated cash");
+    assert.match(page(), /ON — but Merrymen has not opened real trading for this agent yet/);
+    assert.doesNotMatch(page(), /ON — real orders, real money/);
+    // The same settings for an agent it is open for.
+    await mount("no-cash");
+    assert.equal(glanceLine(), "Real money: on");
+    assert.match(page(), /ON — real orders, real money, within your signed caps/);
   });
 
   it("turns a sentence into before-and-after, and saves exactly those keys for this owner on Approve", async () => {

@@ -19,6 +19,7 @@ import { telegramLabel, telegramRow, type AgentDown, type TelegramRow } from "..
 import SetupChecklist from "../SetupChecklist";
 import { SettingsProposal } from "../SettingsProposal";
 import { count, shortDateTime } from "@/lib/format";
+import { liveTradingWords, realTradingHeld } from "@/lib/live-trading-words";
 import { unreadableSetting } from "@/lib/parse-amount";
 import { providerChange, providerModelChange, providerModelValue } from "@/lib/settings-llm-model";
 import { useT } from "@/lib/i18n";
@@ -98,9 +99,11 @@ function TelegramListeningNote({ row }: { row: TelegramRow }) {
 }
 
 /** `onSaved`: after a save the server accepted — App hands it the chat's re-read, so the chips already on screen offer the ceiling just set. */
-export default function SettingsPage({onFund, slug, onSaved, agentDown = null}:{onFund:()=>void; slug: string | null; onSaved?: () => void;
+export default function SettingsPage({onFund, slug, onSaved, agentDown = null, liveBlocker = null}:{onFund:()=>void; slug: string | null; onSaved?: () => void;
   /** Why nothing will mint a Telegram link code now, from /api/grants (App.tsx, agent-status.ts agentDownOf). */
-  agentDown?: AgentDown | null}) {
+  agentDown?: AgentDown | null;
+  /** The worker's reason for not trading for real, from the same answer: the Live trading switch says what it can and cannot do now. */
+  liveBlocker?: string | null}) {
   const t = useT();
   const [view, setView] = useState<SettingsView | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -784,6 +787,8 @@ export default function SettingsPage({onFund, slug, onSaved, agentDown = null}:{
   const scoutEnabledVal = scoutEnabled ?? view.values.scoutEnabled ?? d.scoutEnabled;
   const classSnipeVal = classSnipe ?? view.values.classSnipeEnabled ?? d.classSnipeEnabled;
   const liveTradingVal = liveTrading ?? view.values.liveTradingEnabled ?? d.liveTradingEnabled;
+  const liveHeld = realTradingHeld(liveBlocker);
+  const liveWords = liveTradingWords(liveTradingVal, liveHeld);
   const assetModeVal = assetMode ?? view.values.assetMode ?? d.assetMode;
   const discoveryEnabledVal = discoveryEnabled ?? view.values.discoveryEnabled ?? d.discoveryEnabled;
   // `?? true` for the same reason as officialCoinsEnabled: reading defaults ON,
@@ -868,6 +873,7 @@ export default function SettingsPage({onFund, slug, onSaved, agentDown = null}:{
           owner={view.owner}
           symbols={[...view.knownSymbols, ...(view.values.customTokens ?? []).map((tk) => tk.symbol.toUpperCase())]}
           hosted={view.owner !== null}
+          liveHeld={liveHeld}
           fomo={fomoOn}
           onApplied={() => setLoadAttempt((x) => x + 1)}
         />
@@ -908,17 +914,9 @@ export default function SettingsPage({onFund, slug, onSaved, agentDown = null}:{
                   onChange={(e) => setLiveTrading(e.target.checked)}
                   style={{ width: "auto" }}
                 />
-                <span className="mm-unit">
-                  {liveTradingVal
-                    ? "ON — real orders, real money, within your signed caps"
-                    : "OFF — Paper mode: practising with simulated money at live prices"}
-                </span>
+                <span className="mm-unit">{liveWords.state}</span>
               </span>
-              <span className="mm-hint">
-                {liveTradingVal
-                  ? "Your agent places real orders on Robinhood Chain with the funds in its account. Turn this off and it goes back to practising immediately — no signature needed either way."
-                  : "Nothing your agent does costs real money while this is off. Funding the account does NOT turn it on, and neither does re-signing your permission: this switch is the only thing that does."}
-              </span>
+              <span className="mm-hint">{liveWords.hint}</span>
             </label>
           </div>
           {!liveTradingVal && (view.values.liveTradingEnabled ?? d.liveTradingEnabled) && (
@@ -943,9 +941,7 @@ export default function SettingsPage({onFund, slug, onSaved, agentDown = null}:{
                but not yet pressed save, which is the last moment this sentence
                can still be useful to them. */
             <p className="mm-hint" style={{ marginTop: 8 }}>
-              <b>This spends real money.</b> Once you save, your agent can open positions with the
-              funds in its account, up to the per-trade and daily caps in the permission you signed.
-              It will not exceed those caps, and you can switch back to Paper at any time.
+              <b>{liveWords.beforeSave.lead}</b> {liveWords.beforeSave.rest}
             </p>
           )}
 

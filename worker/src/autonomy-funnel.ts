@@ -193,11 +193,11 @@ export const RECEIPT_UNRESOLVED = "receipt-unresolved";
  * observation reads as "held, as asked" — never as a fleet whose policy
  * passes nothing, which is exactly what an alert on that funnel would page on.
  *
- * `real-money-held` with them: the rail's own word (exec-mode.ts) for a tenant
+ * `real-trading-not-open` with them: the rail's own word (exec-mode.ts) for a tenant
  * admitted at `paper`, booked only where its owner has turned practice off, so
  * that every proposal is refused. The level refuses it, not the policy.
  */
-export const ADMISSION_RULES: ReadonlySet<string> = new Set(["rollout-hold", "draining", "real-money-held"]);
+export const ADMISSION_RULES: ReadonlySet<string> = new Set(["rollout-hold", "draining", "real-trading-not-open"]);
 
 // ── WHICH RAIL ──────────────────────────────────────────────────────────────
 

@@ -512,8 +512,10 @@ fun liveConsentOf(settings: SettingsEnvelope?): Boolean? {
  * Consent is the one term of that rail no machine supplies: funding, gas and a
  * chain switch all come without the owner deciding anything, but
  * liveTradingEnabled does not. So paper is said only when BOTH halves agree it
- * is missing: the worker's own verdict (liveBlocker "live-not-enabled"), and
- * the owner's setting as read for this card ([liveConsentOf] false). Paper with
+ * is missing: the worker's own verdict (liveBlocker "live-not-enabled", or
+ * "real-trading-not-open", which stands ahead of it and is lifted only by a
+ * restart that reads the setting again), and the owner's setting as read for
+ * this card ([liveConsentOf] false). Paper with
  * Live trading on is said as real money that may not be spent. Anything unread
  * or anything else is said as unknown and to be treated as real. A card never
  * assumes practice.
@@ -526,10 +528,11 @@ fun liveConsentOf(settings: SettingsEnvelope?): Boolean? {
  */
 fun moneyLine(grants: GrantView?, settings: SettingsEnvelope?): String {
   val mode = grants?.mode
+  val blocker = grants?.liveBlocker
   val consent = liveConsentOf(settings)
   return when {
     mode == "live" -> MONEY_LIVE
-    mode == "paper" && grants?.liveBlocker == "live-not-enabled" && consent == false -> MONEY_PAPER
+    mode == "paper" && (blocker == "live-not-enabled" || blocker == "real-trading-not-open") && consent == false -> MONEY_PAPER
     mode == "paper" && consent == true -> MONEY_LIVE_ON
     else -> MONEY_UNKNOWN
   }

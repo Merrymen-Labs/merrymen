@@ -196,7 +196,7 @@ val REJECT_RULE_LABELS: Map<String, String> = mapOf(
   "grant-too-wide" to "its permission set is too wide to install on-chain",
   "no-executor" to "no bundler is configured to submit anything",
   "live-not-enabled" to "its owner has not turned on live trading, so it places no real orders",
-  "real-money-held" to "Merrymen has not opened real trading for it yet",
+  "real-trading-not-open" to "Merrymen has not opened real trading for it yet",
   "wrong-chain" to "its key was signed for a different network",
   "no-cash" to "the account held no USDG to trade with",
   "energy-not-granted" to "its signed key has no route to buy its own energy",

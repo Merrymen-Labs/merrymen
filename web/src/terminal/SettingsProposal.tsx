@@ -44,6 +44,8 @@ export interface SettingsProposalProps {
   /** Tickers a basket may name. */
   symbols: readonly string[];
   hosted: boolean;
+  /** Merrymen has not opened real trading for this agent (live-trading-words.ts), so the first line may not say real money is on. */
+  liveHeld?: boolean;
   /**
    * Whether this deployment runs Fomo research (/api/auth/session `fomo`).
    * False: the Fomo switches are left out of any proposal, as the save would
@@ -74,8 +76,9 @@ const shown = (key: string, v: unknown) => {
  * sell — and had to read a long form to find them. Every value is rendered by
  * the catalog's own formatter, the same words the chat uses.
  */
-export function glanceLines(v: Readonly<Record<string, unknown>>): string[] {
-  const money = v.liveTradingEnabled ? "Real money: on" : v.paperTradingEnabled ? "Real money: off — practising with simulated cash" : "Real money: off";
+export function glanceLines(v: Readonly<Record<string, unknown>>, liveHeld = false): string[] {
+  const practising = v.paperTradingEnabled ? " — practising with simulated cash" : "";
+  const money = !v.liveTradingEnabled ? `Real money: off${practising}` : liveHeld ? `Real money: not open for this agent yet${practising}` : "Real money: on";
   const buys = v.assetMode === "stocks" ? "stocks only" : v.assetMode === "crypto" ? "crypto only" : "stocks and crypto";
   return [
     money,
@@ -185,7 +188,7 @@ export function SettingsProposal(props: SettingsProposalProps) {
         your agent.
       </p>
       <ul className="mm-hint" aria-label="At a glance" style={{ margin: "0 0 10px", paddingLeft: 18 }}>
-        {glanceLines(current).map((line) => (
+        {glanceLines(current, props.liveHeld).map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>

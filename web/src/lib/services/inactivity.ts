@@ -145,7 +145,7 @@ export interface RailNotice {
   wouldBlock: RefuseRule | null;
 }
 
-const RULES: readonly RefuseRule[] = ["not-armed", "dead-policy", "grant-too-wide", "no-executor", "live-not-enabled", "real-money-held", "wrong-chain", "no-gas", "no-cash"];
+const RULES: readonly RefuseRule[] = ["not-armed", "dead-policy", "grant-too-wide", "no-executor", "live-not-enabled", "real-trading-not-open", "wrong-chain", "no-gas", "no-cash"];
 
 export function parseRailNotice(message: string, at: number): RailNotice | null {
   // These notices are persisted across releases. Classify the stable cause,
@@ -526,7 +526,7 @@ export const UNKNOWN_FROM_SHARED = [
 /** Added only when this agent's recovery report could not be read (InactivityInputs.hold is "unavailable"). */
 const HOLD_UNREAD = "Whether the agent is held for recovery right now: its recovery report could not be read, so this diagnosis is made as if it were not held.";
 
-const RAIL_BLOCKERS: ReadonlySet<string> = new Set(["not-armed", "dead-policy", "grant-too-wide", "no-executor", "real-money-held", "wrong-chain"]);
+const RAIL_BLOCKERS: ReadonlySet<string> = new Set(["not-armed", "dead-policy", "grant-too-wide", "no-executor", "real-trading-not-open", "wrong-chain"]);
 
 function railRemedy(rule: string): string[] {
   const r = rejectRuleRemedy(rule);
@@ -554,6 +554,10 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
   const pendingGrant = i.permission.grantedAt !== null && beat !== null && i.permission.grantedAt > beat && !expired;
   const liveIntended = s ? s.liveTradingEnabled : row?.mode === "live";
   const blocker = row?.live_blocker ?? null;
+  // MERRYMEN'S OWN HOLD ON REAL TRADING. While it stands the owner's Live
+  // trading switch opens nothing, so no check below offers it as a remedy, and
+  // none judges the agent by what would stop it if it were trading live.
+  const realTradingHeld = blocker === "real-trading-not-open";
   // An unreadable recovery report judges as no hold; it is said, not hidden (below).
   const hold = i.hold === "unavailable" ? null : i.hold;
   const holdUnread = i.hold === "unavailable";
@@ -656,7 +660,7 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
       // orders and changes nothing about pretend ones, so while the agent
       // practises it stands beside the cause; named as the cause, it would hide
       // a strategy that has nothing to trade. With practice off it is the cause.
-      const practisesUnderHold = blocker === "real-money-held" && row.mode === "paper";
+      const practisesUnderHold = realTradingHeld && row.mode === "paper";
       add({ category: "live_rail", status: liveIntended && !practisesUnderHold ? "blocking" : "warning", kind: "live_rail_blocked", summary: `${liveIntended ? "Not trading for real" : "Live trading is off; when turned on it would not trade for real"}: ${view?.text ?? blocker}.`, observed, recorded_at: beat, remedy: railRemedy(blocker), evidence: view?.is_fault && !view.owner_can_fix ? ["This is on Merrymen's side to fix, not yours."] : [] });
     } else if (blocker) {
       add({ category: "live_rail", status: liveIntended ? "blocking" : "warning", kind: "live_rail_blocked", summary: `The worker reports a live-rail blocker this server does not recognise (${blocker.slice(0, 40)}).`, observed, recorded_at: beat });
@@ -719,22 +723,22 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
       else if (s.scoutEnabled && s.scoutBudgetUsdg === null) evidence.push("No scout budget is set; the default is 0, so coins it discovers are not bought unless the agent's own machine sets one.");
       if (s.assetMode) evidence.push(`Asset mode: ${s.assetMode}.`);
       if (trencherNotice.count) evidence.push(`The worker reported at ${iso(trencherNotice.last_at)} that the Trencher's candidate feed is empty because of a setting.`);
-      const turnOn = "Turn on Live trading in Settings when you want it to trade your real funds.";
+      const turnOn = realTradingHeld ? [] : ["Turn on Live trading in Settings when you want it to trade your real funds."];
       const trencherLiveRemedy = "Turn on “let trencher trade for real” in Settings so it can open real positions.";
       const liveTrenchingState = s.trencherLiveEnabled === false ? "is off" : "is not set, and it is off by default";
       if (!s.liveTradingEnabled && !s.paperTradingEnabled) {
-        add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: "Live trading and paper trading are both off, so the agent does nothing at all: no real orders and no simulated ones.", observed, evidence, remedy: ["Turn on Live trading in Settings to trade real funds, or Paper trading to practise."] });
+        add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: "Live trading and paper trading are both off, so the agent does nothing at all: no real orders and no simulated ones.", observed, evidence, remedy: [realTradingHeld ? "Turn on Paper trading in Settings to practise." : "Turn on Live trading in Settings to trade real funds, or Paper trading to practise."] });
       } else if (trencherStocks) {
         add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: "The strategy is Trencher, but the asset mode is Stocks only. Every Trencher candidate is a coin, so its candidate feed is empty and it never opens a position, on paper or live.", observed, evidence, remedy: ["Switch Asset mode to All assets or Crypto only in Settings, or pick a strategy that trades stock tokens."] });
-      } else if (s.liveTradingEnabled && trencherLiveOff) {
+      } else if (s.liveTradingEnabled && !realTradingHeld && trencherLiveOff) {
         add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: `Live trading is on and the strategy is Trencher, but live trenching (“let trencher trade for real”) ${liveTrenchingState}. While it trades live the worker gives the Trencher no candidates, so it never opens a position.`, observed, evidence, recorded_at: trencherNotice.last_at, since: trencherNotice.first_at, remedy: [trencherLiveRemedy] });
-      } else if (s.liveTradingEnabled && trencher && trencherNotice.count) {
+      } else if (s.liveTradingEnabled && !realTradingHeld && trencher && trencherNotice.count) {
         // Settings say on, yet the worker said off inside the window: the change
         // may postdate that notice, or the agent's own machine may override it.
         add({ category: "settings_consent", status: "warning", kind: "consent_off", summary: `Your settings have live trenching on, but at ${iso(trencherNotice.last_at)} the worker reported the Trencher's candidate feed empty because of a setting (live trenching off, or a Stocks-only asset mode). It picks up a change on its next settings reload, unless a setting on the agent's own machine overrides it.`, observed, evidence, recorded_at: trencherNotice.last_at, remedy: [trencherLiveRemedy] });
       } else if (!s.liveTradingEnabled) {
         if (trencherLiveOff) evidence.push(`Live trenching ${liveTrenchingState}: once Live trading is on, the Trencher opens no real position until “let trencher trade for real” is on too.`);
-        add({ category: "settings_consent", status: "warning", kind: "paper_by_choice", summary: "Live trading is off, so it places no real orders; it practises on paper.", observed, evidence, remedy: [turnOn] });
+        add({ category: "settings_consent", status: "warning", kind: "paper_by_choice", summary: "Live trading is off, so it places no real orders; it practises on paper.", observed, evidence, remedy: turnOn });
       } else {
         add({ category: "settings_consent", status: "ok", kind: null, summary: "Live trading is on.", observed, evidence });
       }

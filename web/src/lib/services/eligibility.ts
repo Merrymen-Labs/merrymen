@@ -475,7 +475,9 @@ export function judgeEligibility(o: {
   if (o.mode === "paper") notes.push("The agent is on paper: a buy would be a simulated fill at the oracle price, not real funds.");
   else if (o.mode === "idle") notes.push("The agent is running but not trading right now (see get_agent_status for why).");
   else if (o.mode === "unknown") notes.push("The agent's current book (paper or live) could not be read.");
-  if (o.settings && !o.settings.liveTradingEnabled) notes.push("Live trading is off in the owner's settings, so no real order is placed until the owner turns it on.");
+  // Never "until the owner turns it on": while Merrymen holds real trading back
+  // for an agent (`real-trading-not-open`) that switch alone opens nothing.
+  if (o.settings && !o.settings.liveTradingEnabled) notes.push("Live trading is off in the owner's settings, so no real order is placed while it stays off.");
   notes.push("Price floors are Merrymen's defaults: the owner may have changed them, and that setting is not visible to this server.");
   if (flags.includes("impersonates_trusted_ticker")) notes.push("This token's label copies a trusted ticker at a different address. It is not that asset.");
 

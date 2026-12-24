@@ -97,12 +97,12 @@ class MerrymanTest {
 
   @Test fun addMoneyIsNeverOfferedWhileMerrymenHoldsRealTradingBack() {
     // Its real account is empty, and money would change nothing: the hold is ours.
-    val practising = autonomyOf(grant(mode = "paper", blocker = "real-money-held", cash = "0"), now)
+    val practising = autonomyOf(grant(mode = "paper", blocker = "real-trading-not-open", cash = "0"), now)
     assertEquals(AutonomyState.Paper, practising.state)
-    assertEquals("real-money-held", practising.rule)
+    assertEquals("real-trading-not-open", practising.rule)
     assertFalse(practising.addFunds)
     assertEquals("Practising", moodOf(practising).word)
-    val idle = autonomyOf(grant(mode = "idle", blocker = "real-money-held", cash = "0"), now)
+    val idle = autonomyOf(grant(mode = "idle", blocker = "real-trading-not-open", cash = "0"), now)
     assertEquals(AutonomyState.Idle, idle.state)
     assertFalse(idle.addFunds)
     // Short of money for real, it still is.

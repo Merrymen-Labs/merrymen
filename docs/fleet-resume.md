@@ -1035,9 +1035,14 @@ key install and the agent's own energy buy.
   tenant with a real history at `:paper`; use `:exits-only`.
 - **The owner's practice setting still counts.** One who switched "Paper
   trading" off gets no pretend trades, and at this level no real ones.
-- **What the owner reads**, once they have turned Live trading on: that
+- **What the owner reads**, whichever way their Live trading switch is: that
   Merrymen has not opened real trading for the agent yet, that this is ours to
-  do, and that there is nothing to sign or send.
+  do, and that there is nothing to sign or send. No screen offers them the
+  switch as a next step. The create wizard still offers "Go live with real
+  money", because the web does not know the level: say so in
+  `MERRYMEN_SERVICE_NOTICE` on the web service while new agents are at `paper`.
+- **An owner who turned Live trading on has consented.** The day their level is
+  raised to `trade`, their agent trades real money with no second question.
 - **To turn it on**: deploy the build that knows the word first, and only then
   set the variable and deploy again. An older build refuses to start on a
   word it does not know. **Before a rollback**, set it back to `observe`.

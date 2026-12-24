@@ -525,6 +525,8 @@ test("eligibility: a basket stock token the permission can sell is executable, o
   assert.equal(check(r, "trading_not_paused").result, "pass");
   assert.equal(r.book, "paper");
   assert.ok(r.notes.some((n: string) => /simulated fill/.test(n)));
+  // Live is off: said, and not as the one thing in the way. It may not be.
+  assert.ok(r.notes.includes("Live trading is off in the owner's settings, so no real order is placed while it stays off."), JSON.stringify(r.notes));
   assert.ok(!JSON.stringify(r).includes("SECRET"), "settings secrets never appear");
 });
 

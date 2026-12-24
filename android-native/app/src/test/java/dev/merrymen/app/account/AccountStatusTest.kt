@@ -232,9 +232,9 @@ class AccountStatusTest {
     assertFalse(blockerAdviceOf("live-not-enabled")!!.fault)
     assertEquals(BlockerFix.StartLive, blockerFixOf("live-not-enabled"))
     // Merrymen's to open: not a fault, and nothing to press that would open it.
-    assertFalse(blockerAdviceOf("real-money-held")!!.fault)
-    assertTrue(blockerAdviceOf("real-money-held")!!.say.contains("nothing for you to sign or send"))
-    assertNull(blockerFixOf("real-money-held"))
+    assertFalse(blockerAdviceOf("real-trading-not-open")!!.fault)
+    assertTrue(blockerAdviceOf("real-trading-not-open")!!.say.contains("nothing for you to sign or send"))
+    assertNull(blockerFixOf("real-trading-not-open"))
   }
 
   @Test fun noBlockerAndAnUnknownBlockerSayNothing() {

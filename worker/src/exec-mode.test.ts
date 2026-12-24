@@ -7,6 +7,7 @@ import {
   canTradeForReal,
   execModeOf,
   executionBlockerNotice,
+  liveBlocker,
   perpsExposureKeepsExitsLive,
   perpsModeOf,
   type ExecInputs,
@@ -258,6 +259,12 @@ test("every input lands in exactly one mode — there is no fourth state", () =>
                 // is the same mode with it, except that a wall too wide to
                 // install no longer stops the practising (below).
                 if (execModeOf({ ...a, realMoneyHeld: false }).mode === "paper") assert.equal(m.mode, "paper");
+                // IT CHANGES THE REASON, NEVER WHAT THE AGENT DOES. Armed, the
+                // hold is what every owner is told; and whether it practises
+                // is their practice setting's to say, not their Live switch's.
+                assert.equal(m.mode === "live" ? null : m.rule, armed ? "real-trading-not-open" : "not-armed");
+                if (armed) assert.equal(m.mode, paperTradingEnabled ? "paper" : "refuse");
+                assert.equal(m.mode, execModeOf({ ...a, liveTradingEnabled: !liveTradingEnabled }).mode, "the Live switch moves nothing while held");
               } else {
                 assert.deepEqual(m, execModeOf({ ...a, realMoneyHeld: undefined }), "false and absent are one answer");
               }
@@ -282,13 +289,13 @@ test("every input lands in exactly one mode — there is no fourth state", () =>
  */
 test("HELD: a funded agent whose owner has asked for real trading practises instead", () => {
   assert.deepEqual(execModeOf(base), { mode: "live" });
-  assert.deepEqual(execModeOf({ ...base, realMoneyHeld: true }), { mode: "paper", rule: "real-money-held", wouldBlockLive: null });
+  assert.deepEqual(execModeOf({ ...base, realMoneyHeld: true }), { mode: "paper", rule: "real-trading-not-open", wouldBlockLive: null });
   assert.equal(canTradeForReal({ ...base, realMoneyHeld: true }), false);
 });
 
 test("HELD, with practice turned off: it does nothing at all, and says whose hold it is", () => {
   assert.deepEqual(execModeOf({ ...base, realMoneyHeld: true, paperTradingEnabled: false }),
-    { mode: "refuse", rule: "real-money-held", wouldBlockLive: null });
+    { mode: "refuse", rule: "real-trading-not-open", wouldBlockLive: null });
 });
 
 test("HELD is said before every fault, and what would still be in the way is measured behind it", () => {
@@ -302,14 +309,23 @@ test("HELD is said before every fault, and what would still be in the way is mea
     [{ deadPolicy: true }, "dead-policy"],
     [{ wallTooWide: true }, "grant-too-wide"],
   ] as const) {
-    assert.deepEqual(execModeOf({ ...base, ...broken, realMoneyHeld: true }), { mode: "paper", rule: "real-money-held", wouldBlockLive: rule }, rule);
+    assert.deepEqual(execModeOf({ ...base, ...broken, realMoneyHeld: true }), { mode: "paper", rule: "real-trading-not-open", wouldBlockLive: rule }, rule);
   }
 });
 
-test("HELD, and never asked for real trading: the owner's own choice is still what they are told, with the hold behind it", () => {
+/**
+ * AHEAD OF THE OWNER'S OWN SWITCH, unlike every fault. `live-not-enabled` puts a
+ * "Start live trading" button on their screen, and while the service holds real
+ * trading back that button leads them through a real-money warning to nothing.
+ */
+test("HELD, and never asked for real trading: the hold is what they are told, with their own switch behind it", () => {
   const a = { ...base, liveTradingEnabled: false, realMoneyHeld: true };
-  assert.deepEqual(execModeOf(a), { mode: "paper", rule: "live-not-enabled", wouldBlockLive: "real-money-held" });
-  assert.deepEqual(execModeOf({ ...a, paperTradingEnabled: false }), { mode: "refuse", rule: "live-not-enabled", wouldBlockLive: "real-money-held" });
+  assert.deepEqual(execModeOf(a), { mode: "paper", rule: "real-trading-not-open", wouldBlockLive: "live-not-enabled" });
+  assert.deepEqual(execModeOf({ ...a, paperTradingEnabled: false }), { mode: "refuse", rule: "real-trading-not-open", wouldBlockLive: "live-not-enabled" });
+  assert.equal(liveBlocker(a), "real-trading-not-open");
+  // The day it is lifted, their own choice is what stands, exactly as before.
+  assert.equal(execModeOf({ ...a, realMoneyHeld: false }).mode, "paper");
+  assert.equal(liveBlocker({ ...a, realMoneyHeld: false }), "live-not-enabled");
 });
 
 test("HELD and not armed is still not armed: there is nobody there to practise", () => {
@@ -321,10 +337,18 @@ test("HELD and not armed is still not armed: there is nobody there to practise",
 test("the held notice names whose move it is, and calls nothing broken", () => {
   const practising = executionBlockerNotice(execModeOf({ ...base, realMoneyHeld: true }));
   assert.match(practising, /^NOT trading for real yet: Merrymen still has to open real trading for this agent/);
-  assert.match(practising, /nothing for you to sign or send\. Fills below are simulated at live prices until then\.$/);
-  assert.doesNotMatch(practising, /fixed/);
+  assert.match(practising, /nothing for you to sign or send\. Fills below are simulated at live prices\.$/);
+  assert.doesNotMatch(practising, /fixed|until then/);
   const idle = executionBlockerNotice(execModeOf({ ...base, realMoneyHeld: true, paperTradingEnabled: false }));
-  assert.match(idle, /No real orders or simulated fills are being placed/);
+  assert.match(idle, /No real orders or simulated fills are being placed while this is blocked\.$/);
+  // AN OWNER WHOSE LIVE TRADING IS OFF is told that opening it spends nothing of
+  // theirs; one who turned it on is not told it is off.
+  for (const paperTradingEnabled of [true, false]) {
+    const off = executionBlockerNotice(execModeOf({ ...base, liveTradingEnabled: false, paperTradingEnabled, realMoneyHeld: true }));
+    assert.match(off, /^NOT trading for real yet: Merrymen still has to open real trading for this agent/);
+    assert.match(off, / Live trading itself stays off until you turn it on\.$/);
+  }
+  assert.doesNotMatch(practising + idle, /stays off/);
   // The faults keep their own ending.
   assert.match(executionBlockerNotice(execModeOf({ ...base, cashUsdg: 0n })), /until that is fixed\.$/);
 });

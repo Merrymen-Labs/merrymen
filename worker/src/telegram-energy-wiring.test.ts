@@ -37,6 +37,11 @@ describe("index.ts hands the Telegram surfaces the tick's energy report", () => 
     assert.match(inputs, /energyAccount: active\?\.grant\.smartAccount \?\? null,/);
     assert.match(inputs, /energyChainId: active\?\.grant\.chainId \?\? null,/);
     assert.match(inputs, /energyHolder: cfg\.holderAddress \?\? null,/);
+    assert.match(inputs, /energyLiveHeld: admission\.level === "paper",/);
+  });
+
+  it("and the owner's own notice is told the same about Merrymen's hold", () => {
+    assert.match(literal("async function tellEnergySpent(", "\n  }\n"), /liveHeld: admission\.level === "paper",/);
   });
 
   it("THE ALERT RIDES THE NOTICE'S DURABLE CLAIM — set only after this process wins it, for the armed agent", () => {
