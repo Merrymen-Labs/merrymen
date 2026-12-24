@@ -323,7 +323,7 @@ describe("pre-funding restart receipt eligibility", () => {
     assert.equal(await store.getNetContributionsUsdg(ACCOUNT), 200, "counted by every reader of the period now open");
     assert.deepEqual(verifyChain(await store.readJournal(ACCOUNT, 3)), []);
     assert.equal(reconstruct(await store.readJournal(ACCOUNT, 3)).netContributionsUsdg, 200);
-    const proofs = (epoch: number) => (raw.prepare("SELECT COUNT(*) AS n FROM journal WHERE epoch = ? AND payload LIKE '%\"initialCapital\"%'").get(epoch) as { n: number }).n;
+    const proofs = (epoch: number) => (raw.prepare("SELECT COUNT(*) AS n FROM journal WHERE epoch = ? AND payload_json LIKE '%\"initialCapital\"%'").get(epoch) as { n: number }).n;
     assert.deepEqual([proofs(1), proofs(2), proofs(3)], [0, 0, 1], "the receipts it rests on are written beside it");
     assert.equal(await peak(), 200);
   });
