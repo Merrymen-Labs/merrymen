@@ -26,7 +26,7 @@ test("paper attention uses actual expiry, stop and read evidence without inventi
 test("claims durably before owner DM, suppresses restart replay, and rejects save/recipient races",async()=>{
  const home=mkdtempSync(join(tmpdir(),"perps-notice-"));const realFetch=globalThis.fetch;
  let owner=42, reads=0,sends=0;
- const cfg={telegramEnabled:true,telegramNotifyEnabled:true,telegramBotToken:"111:secret"};
+ const cfg={telegramEnabled:true,telegramNotifyEnabled:true,telegramBotToken:"111:secret",telegramAllowlist:[42,43]};
  const stateRef:StateRef={get:()=>({ownerId:owner} as TelegramState),set:()=>{throw Error("not used");}};
  const port:TelegramPerpsPort={read:async()=>{reads++;return ready;},exit:async()=>"never"};
  const notices:Array<{stop():void}>=[];
@@ -42,7 +42,11 @@ test("claims durably before owner DM, suppresses restart replay, and rejects sav
    rmSync(join(home,"telegram-perps-notices.json"));mkdirSync(join(home,"telegram-perps-notices.json"));
    const bad=start();await settle();bad.stop();assert.equal(sends,1,"unreadable claim file fails closed");
    rmSync(join(home,"telegram-perps-notices.json"),{recursive:true});
-   let finish!:(s:TelegramPerpsSnapshot)=>void;port.read=()=>new Promise(resolve=>{finish=resolve;});
+   let finish!:(s:TelegramPerpsSnapshot)=>void,asked=0;port.read=()=>{asked++;return new Promise(resolve=>{finish=resolve;});};
+   const removed=start();cfg.telegramAllowlist=[43];finish(ready);await settle();removed.stop();assert.equal(sends,1,"a chat removed while the read waited is not written to");
+   const never=start();await settle();never.stop();assert.equal(sends,1,"nor is one removed before it");
+   assert.equal(asked,1,"for which nothing is even read");
+   cfg.telegramAllowlist=[42,43];
    const raced=start();owner=43;finish(ready);await settle();raced.stop();assert.equal(sends,1,"old owner's awaited read cannot notify a new owner");
    assert.ok(reads>=3);
  } finally {notices.forEach(n=>n.stop());globalThis.fetch=realFetch;rmSync(home,{recursive:true,force:true});}

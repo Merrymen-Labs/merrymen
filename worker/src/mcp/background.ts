@@ -17,9 +17,9 @@
  * WHOM IT WORKS FOR. Backtests and retention, everybody: a backtest reads the
  * owner's own question and public prices, and retention deletes this module's
  * own expired rows, so neither touches what a tenant the operator holds is held
- * to protect. Alerts, only the tenants `alertTenants` names: they read an
- * agent's trades and events and speak through its owner's bot, and a held
- * tenant has no agent running to speak about.
+ * to protect. Alerts, only the tenants `alertTenants` names, less the ones
+ * `alertsHeld` does: they read an agent's trades and events and speak through
+ * its owner's bot, and a held tenant has no agent running to speak about.
  *
  * AND NEVER WEDGES IT. A slot is a lease, not a flag: a pass still running
  * PASS_LEASE_MS after it started is presumed hung (a database call that never
@@ -48,9 +48,9 @@ import { runMcpMaintenancePass } from "./maintenance";
 /**
  * How long a pass may hold its slot before the next tick may start another.
  * Longer than any pass runs when it is healthy (a jobs pass's own lease is its
- * 20 s budget plus 60 s, a notify pass stops at its 8 s budget plus one send's
- * 10 s timeout), so a live pass is never doubled; short enough that a hung one
- * costs minutes, not the rest of the process's life.
+ * 20 s budget plus 60 s, a notify pass stops at 8 s of looking and 8 s of
+ * sending plus one send's 10 s timeout), so a live pass is never doubled; short
+ * enough that a hung one costs minutes, not the rest of the process's life.
  */
 export const PASS_LEASE_MS = Math.max(120_000, (JOB_LIMITS.passBudgetMs + JOB_LIMITS.leaseSlackSec * 1000) + 10_000);
 /** Postgres cancels one statement of a background transaction after this (SET LOCAL statement_timeout). */
@@ -79,6 +79,13 @@ export interface McpBackgroundOptions {
    * everybody.
    */
   alertTenants?: () => ReadonlySet<string> | null;
+  /**
+   * The owners whose alerts may not be checked now whatever `alertTenants`
+   * says, lowercase: those whose agent this service itself keeps from running.
+   * `alertTenants` answers "everybody" as null, which has no room for them.
+   * Asked on every tick too. Absent, nobody.
+   */
+  alertsHeld?: () => ReadonlySet<string>;
   env?: NodeJS.ProcessEnv;
   /** Test seams. Milliseconds, monotonic by default. */
   clockMs?: () => number;
@@ -272,8 +279,10 @@ export function makeMcpBackground(o: McpBackgroundOptions): () => void {
     });
     // Asked here, in the caller's loop, so it must not be able to throw into it.
     let tenants: ReadonlySet<string> | null;
+    let except: ReadonlySet<string> = new Set();
     try {
       tenants = o.alertTenants ? o.alertTenants() : null;
+      if (o.alertsHeld) except = o.alertsHeld();
     } catch (error) {
       o.log(`mcp: could not tell whose alerts to check (${reason(error)}); none this pass`);
       tenants = new Set();
@@ -286,7 +295,7 @@ export function makeMcpBackground(o: McpBackgroundOptions): () => void {
           price: chainlinkPriceReader(createPublicClient({ chain: robinhoodChain, transport: chainRead(o.rpcUrl, "mcp") }) as never),
           log: o.log,
         });
-        await runNotifyPass(db, notifyDeps, { tenants });
+        await runNotifyPass(db, notifyDeps, { tenants, except });
       });
     }
     start("maintenance", async (db) => {

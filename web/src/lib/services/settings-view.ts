@@ -10,6 +10,7 @@
 import { STOCK_TOKENS, TELEGRAM_GROUPS_CHATTINESS, isValidCustomToken, type TelegramGroupsChattiness } from "@merrymen/core";
 import { getSettingsStore } from "@merrymen/settings-store";
 import { withoutEnergyReserve, withoutReserveBasket } from "../energy-reserve";
+import { ownerChatAllowed } from "../../../../worker/src/owner-chat";
 import { CHAT_SETTING_KEYS } from "../../../../worker/src/telegram/setting-spec";
 
 export interface SettingsView {
@@ -69,6 +70,11 @@ export interface SettingsReader {
   settingsFor(tenant: `0x${string}`): Promise<SettingsView | null>;
   /** Values for the conversation-settable keys only. Optional for fixtures that don't need it. */
   specValuesFor?(tenant: `0x${string}`): Promise<Record<string, unknown>>;
+  /**
+   * May this chat still be written to (worker owner-chat.ts)? Asked with the
+   * id, so the list of chats stays in here. Optional, as above.
+   */
+  ownerChatAllowed?(tenant: `0x${string}`, chatId: number): Promise<boolean>;
 }
 
 const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -160,6 +166,10 @@ export const storeSettingsReader: SettingsReader = {
   async specValuesFor(tenant) {
     const raw = await getSettingsStore("spot").get(tenant.toLowerCase() as `0x${string}`);
     return projectSpecValues(raw as unknown as Record<string, unknown> | null);
+  },
+  async ownerChatAllowed(tenant, chatId) {
+    const raw = await getSettingsStore("spot").get(tenant.toLowerCase() as `0x${string}`);
+    return ownerChatAllowed(raw?.telegramAllowlist, chatId);
   },
 };
 

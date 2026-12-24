@@ -21,6 +21,7 @@ import { DatabaseSync } from "node:sqlite";
 import { explorerFor, type PriceQuote } from "../../../packages/core/src/index";
 import { isGasRefusal, isMarketRefusal, rejectRuleLabel, rejectRuleRemedy } from "../thesis-policy";
 import { homePaths, merrymenHome } from "../home";
+import { ownerChatAllowed } from "../owner-chat";
 import type { ResolvedConfig } from "../settings";
 import { appendJournal, getName, relationship } from "../soul";
 import { cpuPercent, procRunning } from "../pc/platform";
@@ -679,13 +680,19 @@ export function startNotifier(deps: NotifierDeps): NotifierHandle {
   let energyRetry: { key: string; at: number } | null = null;
   const conditionRetry = new Map<string, number>();
 
+  /** The one chat a pass writes to, or null: nobody has /link-ed yet, or the owner has since removed that chat (owner-chat.ts). */
+  const recipientOf = (cfg: ReturnType<NotifierDeps["getCfg"]>): number | null => {
+    const { ownerId } = deps.stateRef.get();
+    return ownerId !== null && ownerChatAllowed(cfg.telegramAllowlist, ownerId) ? ownerId : null;
+  };
+
   const pass = async (): Promise<void> => {
     const cfg = deps.getCfg();
     const state = deps.stateRef.get();
     if (!cfg.telegramEnabled || !cfg.telegramBotToken || !cfg.telegramNotifyEnabled) return;
-    if (state.ownerId === null) return; // nobody has /link-ed yet — no recipient
+    const chatId = recipientOf(cfg);
+    if (chatId === null) return;
     const token = cfg.telegramBotToken;
-    const chatId = state.ownerId;
 
     // ── trade pings ─────────────────────────────────────────────────────────
     const chainId = deps.getChainId();
@@ -851,7 +858,7 @@ export function startNotifier(deps: NotifierDeps): NotifierHandle {
     const inputs = deps.getAlertInputs();
     const conditionRecipientCurrent = () => {
       const currentCfg = deps.getCfg();
-      return !stopped && deps.stateRef.get().ownerId === chatId
+      return !stopped && recipientOf(currentCfg) === chatId
         && currentCfg.telegramEnabled && currentCfg.telegramNotifyEnabled
         && currentCfg.telegramBotToken === token;
     };
@@ -1180,7 +1187,7 @@ export function startNotifier(deps: NotifierDeps): NotifierHandle {
         const due = await deps.tailNotices();
         for (const n of due) {
           const cur = deps.getCfg();
-          const recipient = !stopped && deps.stateRef.get().ownerId === chatId && cur.telegramEnabled && cur.telegramNotifyEnabled && cur.telegramBotToken === token;
+          const recipient = !stopped && recipientOf(cur) === chatId && cur.telegramEnabled && cur.telegramNotifyEnabled && cur.telegramBotToken === token;
           if (!recipient) break;
           if (!(await n.claim())) break;
           const sent = await sendMessage({ token }, chatId, n.html, { disablePreview: true, ...(n.keyboard && n.keyboard.length > 0 ? { keyboard: n.keyboard } : {}) });

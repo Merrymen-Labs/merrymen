@@ -42,7 +42,7 @@ async function setup(o: { settingsA?: Record<string, unknown>; linkB?: boolean; 
   restore = installFixtures(d, {
     directory: o.directory,
     settings: {
-      [OWNER_A]: { telegramEnabled: true, telegramBotToken: BOT_TOKEN, ...o.settingsA },
+      [OWNER_A]: { telegramEnabled: true, telegramBotToken: BOT_TOKEN, telegramAllowlist: [CHAT_A], ...o.settingsA },
       [OWNER_B]: { telegramEnabled: true, telegramBotToken: "111:B-TOKEN" },
     },
   });
@@ -96,6 +96,21 @@ test("list_notification_channels: an owner who switched alerts off is reported a
   const tg = data(await run("list_notification_channels", {})).channels[0];
   assert.deepEqual([tg.linked, tg.telegram_enabled, tg.alerts_enabled, tg.ready], [true, true, false, false]);
   assert.match(tg.how_to_fix, /Only you can switch them on/);
+});
+
+test("list_notification_channels: an owner whose first linked chat was removed is told so, and what to do, without the chat being named", async () => {
+  const { run } = await setup({ settingsA: { telegramAllowlist: [CHAT_A + 1] } });
+  const r = await run("list_notification_channels", {});
+  const tg = data(r).channels[0];
+  assert.deepEqual([tg.linked, tg.telegram_enabled, tg.alerts_enabled, tg.ready], [true, true, true, false]);
+  assert.match(tg.how_to_fix, /that chat has been removed in Merrymen Settings/);
+  assert.match(tg.how_to_fix, /from that same chat/);
+  assert.ok(!JSON.stringify(r).includes(String(CHAT_A)) && !JSON.stringify(r).includes(String(CHAT_A + 1)));
+
+  // Linked from inside a group, as a bot could be once: only the group was ever listed.
+  restore?.();
+  const grouped = await setup({ settingsA: { telegramAllowlist: [-1001234] } });
+  assert.equal(data(await grouped.run("list_notification_channels", {})).channels[0].ready, true);
 });
 
 test("without notifications:manage the tools refuse", async () => {
@@ -252,6 +267,29 @@ test("an alert nobody has looked at for over 15 minutes says so, and that it is 
   l = data(await run("list_subscriptions", {}));
   assert.deepEqual(l.subscriptions.map((s: { being_checked: boolean }) => s.being_checked), [true, true]);
   assert.deepEqual(l.warnings, []);
+});
+
+test("a price alert whose price cannot be read says so after the same 15 minutes, and says nothing about the others", async () => {
+  const { d, run, tick } = await setup();
+  const price = "nsub_" + "7".repeat(32), other = "nsub_" + "8".repeat(32);
+  insertSub(d, price, { slug: null, kind: "watchlist_price", params: { token: "0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec", above: 250 } });
+  insertSub(d, other);
+  // Both are looked at every minute; the price has been missing since NOW.
+  d.raw.prepare("UPDATE notify_subscriptions SET cursor_json = ? WHERE id = ?").run(JSON.stringify({ za: "out", u: NOW }), price);
+  const at = async (sec: number) => {
+    tick(sec);
+    d.raw.prepare("UPDATE notify_subscriptions SET last_evaluated_at = ?").run(NOW + (sec === 900 ? 900 : 901));
+    const l = data(await run("list_subscriptions", {}));
+    return { l, by: Object.fromEntries(l.subscriptions.map((s: { subscription_id: string; being_checked: boolean }) => [s.subscription_id, s.being_checked])) };
+  };
+  const before = await at(900);
+  assert.deepEqual([before.by[price], before.by[other], before.l.warnings], [true, true, []]);
+  const after = await at(1);
+  assert.deepEqual([after.by[price], after.by[other]], [false, true]);
+  assert.equal(after.l.warnings.length, 1);
+  assert.match(after.l.warnings[0], /price behind at least one of your price alerts cannot be read/);
+  assert.match(after.l.warnings[0], /on Merrymen's side/);
+  assert.ok(!JSON.stringify(after.l).includes("cursor"), "the pass's own bookkeeping is never shown");
 });
 
 test("time with no connected app to manage alerts is rest, not neglect: the clock starts when one connects", async () => {

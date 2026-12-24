@@ -323,6 +323,23 @@ describe("membership", () => {
     assert.ok(!notes.some((n) => n.includes("frens")), "the feed never carries a group's title");
   });
 
+  it("an owner whose own chat was removed in Settings is DM'd nothing, and is DM'd again once it is allowed", async () => {
+    privacy = false;
+    cfg.telegramAllowlist = [BOB];
+    make();
+    groups.onMember(member());
+    await groups.drain();
+    assert.equal(tg.sends(CHAT).length, 1, "the room still gets its hello");
+    assert.equal(tg.sends(OWNER).length, 0);
+    assert.notEqual(store.room(CHAT)?.privacyHintSent, true, "and it is not put down as told");
+
+    cfg.telegramAllowlist = [OWNER];
+    groups.onMember(member({ oldStatus: "member", newStatus: "left" }));
+    groups.onMember(member());
+    await groups.drain();
+    assert.equal(tg.sends(OWNER).length, 1, "the steps it was owed");
+  });
+
   it("a LATE add by the owner (the service's backlog rule): approved all the same, no hello in the room, the privacy steps still DM'd", async () => {
     privacy = false;
     make();

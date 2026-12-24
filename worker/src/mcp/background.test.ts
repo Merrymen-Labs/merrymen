@@ -137,6 +137,37 @@ test("not being able to tell whose alerts to check is logged and checks nobody's
   assert.ok(lines.includes("mcp: could not tell whose alerts to check (the hold list cannot be read); none this pass"), lines.join("\n"));
 });
 
+test("owners we hold ourselves are left out of every pass, a pass for everybody included; an unreadable hold checks nobody's alerts", async () => {
+  let admitted: ReadonlySet<string> | null = null;
+  let held: () => ReadonlySet<string> = () => new Set(["0xcc"]);
+  const { db, seen } = recordingDb((sql) => (/to_regclass/.test(sql) ? { n: 0 } : undefined));
+  const lines: string[] = [];
+  const tick = makeMcpBackground({
+    shared: async () => db,
+    log: (l) => lines.push(l),
+    env: { DATABASE_URL: "postgres://x" },
+    alertTenants: () => admitted,
+    alertsHeld: () => held(),
+  });
+  const run = async () => { seen.length = 0; tick(); await settle(30); return seen.filter((s) => /notify_subscriptions s/.test(s)); };
+  resetMaintenanceForTest();
+
+  let looks = await run();
+  // Both halves of a pass: the looking (s) and the sending (d).
+  assert.ok(looks.length >= 2 && looks.every((s) => /[sd]\.tenant NOT IN \(\?\)/.test(s) && !/\.tenant IN \(/.test(s)), looks.join("\n"));
+  admitted = new Set(["0xaa", "0xbb"]);
+  looks = await run();
+  assert.ok(looks.length >= 2 && looks.every((s) => /[sd]\.tenant IN \(\?, \?\) AND [sd]\.tenant NOT IN \(\?\)/.test(s)), looks.join("\n"));
+  held = () => new Set();
+  looks = await run();
+  assert.ok(looks.length >= 2 && looks.every((s) => !/NOT IN/.test(s)));
+  assert.equal(lines.length, 0, lines.join("\n"));
+
+  held = () => { throw new Error("the hold list cannot be read"); };
+  assert.deepEqual(await run(), []);
+  assert.ok(lines.includes("mcp: could not tell whose alerts to check (the hold list cannot be read); none this pass"), lines.join("\n"));
+});
+
 test("a hung pass holds its slot only for its lease; then the next tick starts another, and the late one cannot free the newer slot", async () => {
   const lines: string[] = [];
   let clock = 0;

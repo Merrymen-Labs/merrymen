@@ -87,6 +87,7 @@ import {
 } from "./poll-rules";
 import { patchSettingsFile, type ResolvedConfig } from "../settings";
 import { homePaths, merrymenHome } from "../home";
+import { ownerChatAllowed } from "../owner-chat";
 import { loadGrantFile } from "../grant";
 import { hostedKillFromChat } from "../kill-request";
 import { startPerpsNotifier } from "./perps-notifier";
@@ -347,7 +348,7 @@ export function startHoldTelegram(deps: HoldDeps): { stop: () => void } {
       stateRef.set(rotateLinkCode(state));
       note("warn", `Telegram: a link code was typed in group ${redactChat(msg.chatId)} while trading is held; it was replaced`);
       const owner = state.ownerId;
-      if (owner !== null) await sendMessage({ token: cfg.telegramBotToken! }, owner, CODE_SHOWN_TEXT);
+      if (owner !== null && ownerChatAllowed(cfg.telegramAllowlist, owner)) await sendMessage({ token: cfg.telegramBotToken! }, owner, CODE_SHOWN_TEXT);
     }
     await forgetAsked(msg, cfg);
   };

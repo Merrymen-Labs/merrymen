@@ -368,6 +368,8 @@ describe("tg-groups reaches nothing that trades", () => {
     // Public board metadata/floors only; no owner records, reads or execution.
     { target: /^worker\/src\/desk\/market-scenarios$/, names: ["marketFallbackScenario", "marketObservationBrief"] },
     { target: /^worker\/src\/(?:llm|llm-failure|settings)$/ },
+    // Whether the owner still allows their own chat: a pure question of the list.
+    { target: /^worker\/src\/owner-chat$/, names: ["ownerChatAllowed"] },
     { target: /^worker\/src\/memory\/tokens$/ },
     { target: /^packages\/core\/src\/[^/]+$/ },
   ];

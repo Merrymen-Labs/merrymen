@@ -653,9 +653,14 @@ describe("the fleet-wide writers", () => {
     const src = readFileSync(new URL("./orchestrator.ts", import.meta.url), "utf8");
     const at = src.indexOf("(mcpBackground ??= makeMcpBackground(");
     const line = src.slice(src.lastIndexOf("\n", at) + 1, src.indexOf("\n", at));
-    assert.match(line, /^ *if \(rolloutRunsAnyone\(\)\) \(mcpBackground \?\?= makeMcpBackground\(\{.*alertTenants: mcpAlertTenants \}\)\)\(\);$/);
+    assert.match(line, /^ *if \(rolloutRunsAnyone\(\)\) \(mcpBackground \?\?= makeMcpBackground\(\{.*alertsHeld: mcpAlertsHeld, alertTenants: mcpAlertTenants \}\)\)\(\);$/);
     const who = src.slice(src.indexOf("function mcpAlertTenants("), src.indexOf("\n}\n", src.indexOf("function mcpAlertTenants(")));
     assert.match(who, /rolloutAdmitted\(process\.env, newTenantAdmissions\)/, "read as it stands now, not once");
     assert.match(who, /operatorHold\(tenant\) === null/);
+    // `all` is said as null, which cannot leave anyone out: the holds are asked beside it, each time.
+    const held = src.slice(src.indexOf("function mcpAlertsHeld("), src.indexOf("\n}\n", src.indexOf("function mcpAlertsHeld(")));
+    assert.match(held, /accountingHoldTenants\(process\.env\)/);
+    assert.match(held, /holders\.keys\(\)/, "a recovery hold keeps no worker either");
+    assert.match(held, /!children\.has\(key\)/, "and only while none is running");
   });
 });

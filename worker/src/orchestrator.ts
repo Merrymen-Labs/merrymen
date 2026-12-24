@@ -6585,21 +6585,30 @@ let confirmKillDone = async (tenant: `0x${string}`, done: { perps: boolean; perp
   const url = process.env.DATABASE_URL;
   if (!url) return;
   try {
-    const to = await hostedRecipient(await makePgDb(url))(tenant);
-    if (!to) {
-      log(`${tenant}: Telegram kill done, but there is no linked owner chat to confirm it to`);
-      return;
-    }
-    // The Perps line only when this kill revoked a Perps grant: an owner with
-    // no Perps wallet is told nothing about one.
-    // A Perps-only kill names only that wallet; the owner bot remains the recipient.
-    const text = done.perpsHome ? KILL_DONE_PERPS_HOME_TEXT : done.perps ? `${KILL_DONE_TEXT}\n${KILL_DONE_PERPS_TEXT}` : KILL_DONE_TEXT;
-    const sent = await telegramSend()(to.botToken, to.chatId, text);
-    if (!sent.ok) log(`${tenant}: Telegram kill done, but the confirmation did not send — ${sent.reason ?? "unknown"}`);
+    const why = await answerKill(await hostedRecipient(await makePgDb(url))(tenant), done, telegramSend());
+    if (why) log(`${tenant}: Telegram kill done, but ${why}`);
   } catch (e) {
     log(`${tenant}: Telegram kill done, but the confirmation did not send — ${e instanceof Error ? e.message : String(e)}`);
   }
 };
+
+/**
+ * That answer, given who it goes to. Nobody, when no chat is linked or its owner
+ * has since removed it (owner-chat.ts). Resolves to why it was not sent, or null.
+ */
+export async function answerKill(
+  to: Awaited<ReturnType<ReturnType<typeof hostedRecipient>>>,
+  done: { perps: boolean; perpsHome?: boolean },
+  send: ReturnType<typeof telegramSend>,
+): Promise<string | null> {
+  if (!to || to.chatRemoved) return "there is no linked owner chat to confirm it to";
+  // The Perps line only when this kill revoked a Perps grant: an owner with
+  // no Perps wallet is told nothing about one.
+  // A Perps-only kill names only that wallet; the owner bot remains the recipient.
+  const text = done.perpsHome ? KILL_DONE_PERPS_HOME_TEXT : done.perps ? `${KILL_DONE_TEXT}\n${KILL_DONE_PERPS_TEXT}` : KILL_DONE_TEXT;
+  const sent = await send(to.botToken, to.chatId, text);
+  return sent.ok ? null : `the confirmation did not send — ${sent.reason ?? "unknown"}`;
+}
 
 /** Test seam: capture the confirmation instead of sending it. */
 export function setKillConfirmForTest(fn: (tenant: `0x${string}`, done?: { perps: boolean; perpsHome?: boolean }) => Promise<void>): void {
@@ -12756,6 +12765,16 @@ function mcpAlertTenants(): ReadonlySet<string> | null {
   return admitted === null ? null : new Set([...admitted].filter((tenant) => operatorHold(tenant) === null));
 }
 
+/**
+ * AND WHOSE IT MAY NOT, WHATEVER THE ROLLOUT SAYS: the owners whose agent we
+ * ourselves keep from running, by the accounting hold (which `all` above cannot
+ * express) or by a recovery hold (`holders`, which no rollout knows of). Their
+ * heartbeat stands still by our doing, and their book is the one being mended.
+ */
+function mcpAlertsHeld(): ReadonlySet<string> {
+  return new Set([...accountingHoldTenants(process.env), ...[...holders.keys()].map((key) => key.toLowerCase()).filter((key) => !children.has(key))]);
+}
+
 function startGroupChatPass(): void {
   if (groupChatInFlight || stopping) return;
   if (!groupChatKnobs) {
@@ -14235,7 +14254,7 @@ export async function runOrchestrator(): Promise<void> {
       // agent's records and speak through its owner's bot, and are checked only
       // for the tenants the rollout admits. With nobody admitted at all (`none`,
       // or a value that cannot be read) nothing here runs either.
-      if (rolloutRunsAnyone()) (mcpBackground ??= makeMcpBackground({ shared: () => makePgDb(process.env.DATABASE_URL!), log, rpcUrl: process.env.MERRYMEN_RPC_MAINNET, alertTenants: mcpAlertTenants }))();
+      if (rolloutRunsAnyone()) (mcpBackground ??= makeMcpBackground({ shared: () => makePgDb(process.env.DATABASE_URL!), log, rpcUrl: process.env.MERRYMEN_RPC_MAINNET, alertsHeld: mcpAlertsHeld, alertTenants: mcpAlertTenants }))();
       // AFTER THE MIRROR HAS SETTLED, NOT AT STARTUP, and once.
       //
       // The mirror REPLACES positions per agent, so between a child restarting

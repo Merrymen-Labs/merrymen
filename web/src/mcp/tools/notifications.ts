@@ -23,7 +23,7 @@ import { settingsReader, type SettingsView } from "@/lib/services/settings-view"
 import { readTenantTelegram, type TenantTelegram } from "../../../../worker/src/telegram-store";
 import {
   AGENT_KINDS, DELIVERY_ERROR_TEXT, MAX_ACTIVE_SUBSCRIPTIONS, NOTIFY_KINDS, alertUnchecked, alertsManagedSince, canonicalParams, describeSubscription,
-  isNotifyKind, normalizeNotifyParams, type NotifyKind, type NotifyParams,
+  isNotifyKind, normalizeNotifyParams, priceUnread, type NotifyKind, type NotifyParams,
 } from "../../../../worker/src/mcp/notify";
 import { McpError } from "../errors";
 import { defineTool, type ToolContext } from "../tool";
@@ -45,6 +45,8 @@ interface ChannelState {
   link: TenantTelegram | null;
   settings: SettingsView | null;
   settingsRead: boolean;
+  /** False when the owner has taken the linked chat off the ones they allow; null when it is not known. */
+  chatAllowed: boolean | null;
 }
 
 async function channelState(ctx: ToolContext): Promise<ChannelState> {
@@ -59,9 +61,13 @@ async function channelState(ctx: ToolContext): Promise<ChannelState> {
     }
   });
   try {
-    return { link, settings: await settingsReader().settingsFor(tenant), settingsRead: true };
+    const reader = settingsReader();
+    const settings = await reader.settingsFor(tenant);
+    const chatId = link?.ownerId ?? null;
+    const chatAllowed = settings && chatId !== null && reader.ownerChatAllowed ? await reader.ownerChatAllowed(tenant, chatId) : null;
+    return { link, settings, settingsRead: true, chatAllowed };
   } catch {
-    return { link, settings: null, settingsRead: false };
+    return { link, settings: null, settingsRead: false, chatAllowed: null };
   }
 }
 
@@ -71,7 +77,7 @@ function telegramView(s: ChannelState) {
   const linked = isLinked(s);
   const enabled = s.settings ? s.settings.telegram.enabled : null;
   const alerts = s.settings ? s.settings.telegram.notifyEnabled : null;
-  const ready = !linked ? false : enabled === null || alerts === null ? null : enabled && alerts;
+  const ready = !linked ? false : enabled === null || alerts === null ? null : enabled && alerts && s.chatAllowed !== false;
   let fix: string | null = null;
   if (!linked) {
     fix = s.link
@@ -81,6 +87,8 @@ function telegramView(s: ChannelState) {
     fix = "Telegram is switched off in Merrymen Settings. Only you can switch it on there; alerts are recorded as skipped until then.";
   } else if (alerts === false) {
     fix = "Telegram alerts (notifications) are switched off in Merrymen Settings. Only you can switch them on there; alerts are recorded as skipped until then.";
+  } else if (s.chatAllowed === false) {
+    fix = "Alerts go to the first Telegram chat you linked, and that chat has been removed in Merrymen Settings. To get alerts again, send your bot the /link code shown in Settings → Telegram from that same chat; they are recorded as skipped until then.";
   }
   return {
     channel: "telegram" as const,
@@ -106,6 +114,8 @@ function settingsWarnings(s: ChannelState): string[] {
  * say when: this server cannot know.
  */
 const UNCHECKED_TEXT = "Merrymen is not checking your alerts at the moment, so none of them will be sent. That is on Merrymen's side: they stay saved, and there is nothing for you to change.";
+/** The same for a price alert whose price cannot be read: the others are fine. */
+const PRICE_UNREAD_TEXT = "The price behind at least one of your price alerts cannot be read at the moment, so that alert will not be sent. That is on Merrymen's side: it stays saved, and there is nothing for you to change.";
 
 // ── shapes ──────────────────────────────────────────────────────────────────
 
@@ -121,7 +131,7 @@ const SUB_OUT = z.object({
   channel: z.literal("telegram"),
   created_at: z.string(),
   last_evaluated_at: z.string().nullable(),
-  being_checked: z.boolean().describe("False when Merrymen has not looked at it for over 15 minutes, so what it watches for is not being sent. Merrymen's to put right, not the owner's"),
+  being_checked: z.boolean().describe("False when Merrymen has not looked at it, or could not read the price it watches, for over 15 minutes, so what it watches for is not being sent. Merrymen's to put right, not the owner's"),
 });
 
 const LAST_DELIVERY = z.object({
@@ -137,7 +147,7 @@ const TELEGRAM_VIEW = z.object({
   linked_at: z.string().nullable(),
   telegram_enabled: z.boolean().nullable().describe("The owner's Telegram switch in Settings; null when it could not be read"),
   alerts_enabled: z.boolean().nullable().describe("The owner's Telegram alerts (notifications) switch in Settings; null when it could not be read"),
-  ready: z.boolean().nullable().describe("Linked and both switches on. Null when a switch could not be read. Whether the bot token is still saved cannot be seen here; if it was removed, messages are recorded as skipped (no_linked_telegram) in the alert delivery log."),
+  ready: z.boolean().nullable().describe("Linked, the linked chat still allowed, and both switches on. Null when a switch could not be read. Whether the bot token is still saved cannot be seen here; if it was removed, messages are recorded as skipped (no_linked_telegram) in the alert delivery log."),
   how_to_fix: z.string().nullable(),
 });
 
@@ -149,6 +159,8 @@ interface SubRow {
   status: string;
   created_at: number;
   last_evaluated_at: number | null;
+  /** The pass's own bookkeeping; read only to tell an unread price (priceUnread), never returned. */
+  cursor_json: string | null;
 }
 
 function paramsOf(row: SubRow): NotifyParams {
@@ -182,7 +194,13 @@ function subOut(row: SubRow, unchecked: boolean) {
   };
 }
 
-const SUB_COLS = "id, agent_slug, kind, params_json, status, created_at, last_evaluated_at";
+/** Why alerts are going unwatched: nobody looks at any of them, or only a price is missing. */
+function unwatchedWarnings(rows: SubRow[], managedSince: number | null, now: number): string[] {
+  if (rows.some((r) => alertUnchecked(r, managedSince, now))) return [UNCHECKED_TEXT];
+  return rows.some((r) => priceUnread(r, now)) ? [PRICE_UNREAD_TEXT] : [];
+}
+
+const SUB_COLS = "id, agent_slug, kind, params_json, status, created_at, last_evaluated_at, cursor_json";
 
 /** A subscription about an agent this connection was not given is not this connection's to see. */
 function visible(row: { agent_slug: string | null }, reachable: ReadonlySet<string>): boolean {
@@ -333,9 +351,9 @@ const subscribe = defineTool({
     });
     // One just made has had no time to be looked at; the owner's others have.
     const managedSince = await alertsManagedSince(d.db, tenant);
-    const others = (await d.db.prepare("SELECT created_at, last_evaluated_at FROM notify_subscriptions WHERE tenant = ? AND status = 'active'").all(tenant)) as SubRow[];
-    if (others.some((r) => alertUnchecked(r, managedSince, now))) warnings.push(UNCHECKED_TEXT);
-    const sub = subOut(result.row, alertUnchecked(result.row, managedSince, now));
+    const others = (await d.db.prepare("SELECT kind, created_at, last_evaluated_at, cursor_json FROM notify_subscriptions WHERE tenant = ? AND status = 'active'").all(tenant)) as SubRow[];
+    warnings.push(...unwatchedWarnings(others, managedSince, now));
+    const sub = subOut(result.row, alertUnchecked(result.row, managedSince, now) || priceUnread(result.row, now));
     return {
       data: {
         subscription: sub,
@@ -383,7 +401,7 @@ const listSubscriptions = defineTool({
         | { status: string; created_at: number; sent_at: number | null; last_error_code: string | null }
         | undefined;
       out.push({
-        ...subOut(r, alertUnchecked(r, managedSince, now)),
+        ...subOut(r, alertUnchecked(r, managedSince, now) || priceUnread(r, now)),
         last_delivery: last ? {
           status: last.status,
           created_at: iso(Number(last.created_at)),
@@ -392,7 +410,7 @@ const listSubscriptions = defineTool({
         } : null,
       });
     }
-    const warnings = out.some((s) => !s.being_checked) ? [UNCHECKED_TEXT] : [];
+    const warnings = unwatchedWarnings(shown, managedSince, now);
     return {
       data: {
         subscriptions: out,

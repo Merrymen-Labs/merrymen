@@ -128,7 +128,7 @@ const alertsSent = async (tick: Awaited<ReturnType<typeof tickOn>>): Promise<num
     signWatch: null, lastDigestDate: "", lastJournalDate: "", priceAlerts: [], reminders: [], watchers: [], nextId: 1,
   };
   const cfg = {
-    telegramEnabled: true, telegramBotToken: "123:TEST", telegramNotifyEnabled: true, telegramNotifyEveryMin: 0,
+    telegramEnabled: true, telegramBotToken: "123:TEST", telegramNotifyEnabled: true, telegramAllowlist: [4242], telegramNotifyEveryMin: 0,
     telegramDigestHour: 99, tickSeconds: 60, customTokens: [], telegramPcControlEnabled: false, telegramCapabilities: [],
   };
   const settle = async () => {

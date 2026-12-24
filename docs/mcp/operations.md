@@ -20,7 +20,7 @@ worker children and never depend on an MCP connection.
 
 | Rollout | Backtests | Alerts | Retention |
 |---|---|---|---|
-| `all` | everyone | everyone | everyone |
+| `all` | everyone | everyone no operator hold keeps back | everyone |
 | a list | everyone | only owners the rollout admits (named, or admitted as new tenants) and no operator hold keeps back | everyone |
 | `none`, an unreadable value, unset on Railway, or the fleet halted | off | off | off |
 
@@ -32,7 +32,14 @@ owner admitted now is looked at within about a minute, with no restart.
 An owner whose alerts are not being looked at is told so by their own tools:
 after 15 minutes `list_subscriptions` returns `being_checked: false` with a
 warning, `subscribe` gives the same warning, and `get_attention` lists Telegram
-alerts under `not_checked`.
+alerts under `not_checked`. A price alert whose price cannot be read is told the
+same way after the same time, for that alert alone; the pass logs
+`watchlist_price_unread:<SYMBOL>`.
+
+Alerts go to the first Telegram chat that ever proved the owner's /link code. If
+the owner has since removed that chat in Settings, nothing more is sent there:
+the delivery is recorded as skipped (`chat_removed`), and
+`list_notification_channels` says how to get alerts again.
 
 Oracle backtests and price alerts read the chain through the same governed
 path as the agents: when `MERRYMEN_RPC_MAINNET` refuses (its quota is spent, for
@@ -352,12 +359,22 @@ switch, the rollout, or the orchestrator being down). On the first look back:
 
 - **trades**: only those confirmed in the last day are announced. An older one
   is never sent, because the message carries no date.
-- **kill switch**: each one in the last day is told.
-- **breaker and provider failures**: at most one message, about the newest in
-  the last day.
+- **kill switch**: told when the trading permission was there at the last look
+  and is gone at this one, if that look was less than a day ago. After longer,
+  nobody can say when it went.
+- **breaker**: at most one message, about the newest report of the last day, and
+  none once the agent has reported the reset. A report older than 15 minutes is
+  told with its time, and that it may be over.
+- **provider failures**: the same, and none once the failure has not been
+  reported for an hour.
 - **no heartbeat**: nothing at once, because whatever brought the alerts back
   may be starting the agent in the same minute. If the silence then lasts the
   usual time, it is told with its true length.
+
+Even with no pause, that usual time is never counted from before the agent could
+beat: it runs from the last beat, from the start of the orchestrator or from the
+signing of the permission, whichever came last. A permission stopped for a
+renewal and left unsigned is told after 30 minutes, as exactly that.
 
 ## Rollback
 

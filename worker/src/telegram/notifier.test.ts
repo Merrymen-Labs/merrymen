@@ -46,7 +46,7 @@ async function withNotifier(
     bodies: Array<Record<string, unknown>>;
     prompts: string[];
   }) => Promise<void>,
-  options: { agentId?: string | null; immediate?: boolean; narrate?: boolean; tailNotices?: NotifierDeps["tailNotices"]; notify?: boolean; ownerId?: number | null } = {},
+  options: { agentId?: string | null; immediate?: boolean; narrate?: boolean; tailNotices?: NotifierDeps["tailNotices"]; notify?: boolean; ownerId?: number | null; allowlist?: number[] } = {},
 ): Promise<void> {
   const home = mkdtempSync(path.join(tmpdir(), "merrymen-notifier-digest-"));
   const priorHome = process.env.MERRYMEN_HOME;
@@ -80,6 +80,7 @@ async function withNotifier(
   }) as typeof fetch;
   const cfg = {
     telegramEnabled: true, telegramBotToken: "123:TEST", telegramNotifyEnabled: options.notify ?? true,
+    telegramAllowlist: options.allowlist ?? [NOTIFY_OWNER],
     telegramNotifyEveryMin: options.immediate ? 0 : NOTIFY_PERIOD_MIN, telegramDigestHour: 99, tickSeconds: 60,
     customTokens: [], telegramPcControlEnabled: false, telegramCapabilities: [],
     ...(options.narrate ? { llmProvider: "custom", llmApiKey: "TEST-KEY", llmBaseUrl: "https://model.test/v1", llmProviderModel: "test" } : {}),
@@ -792,8 +793,8 @@ test("a tail notice whose claim fails is not sent, and stops the rest", async ()
   assert.equal(asked, 1);
 });
 
-test("with notifications off, or no linked owner, tail notices are never even asked for", async () => {
-  for (const options of [{ notify: false }, { ownerId: null }]) {
+test("with notifications off, no linked owner, or the owner's chat removed in Settings, nothing is sent and tail notices are never even asked for", async () => {
+  for (const options of [{ notify: false }, { ownerId: null }, { allowlist: [NOTIFY_OWNER + 1] }, { allowlist: [] }]) {
     let asked = 0;
     await withNotifier(async (h) => {
       await h.start();

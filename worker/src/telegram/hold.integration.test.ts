@@ -560,6 +560,19 @@ describe("Telegram groups are not answered while trading is held", () => {
     });
   });
 
+  it("an owner's chat removed in Settings is not told of it, and the code is replaced all the same", async () => {
+    writeSettings({ telegramAllowlist: [OWNER + 1] });
+    writeFileSync(path.join(HOME, "telegram.json"), JSON.stringify({ ownerId: OWNER }));
+    await withHold(async (h) => {
+      await h.advance(600);
+      const code = h.code();
+      h.queue.push(inGroup(1, STRANGER, `/link ${code}`));
+      await h.advance(1_000);
+      assert.notEqual(h.code(), code);
+      assert.equal(h.calls.filter((c) => c.method === "sendMessage").length, 0);
+    });
+  });
+
   it("a press in a group gets the plain expiry, never the hold text", async () => {
     await withHold(async (h) => {
       h.queue.push({

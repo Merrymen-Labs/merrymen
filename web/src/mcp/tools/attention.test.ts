@@ -487,6 +487,21 @@ test("alerts nobody is looking at are named as not checked, never as an item, an
   assert.match(said!.why, /none of them will be sent/);
   assert.match(said!.why, /nothing for the owner to change/);
 
+  // Looked at, but with no price to judge one of them by: that one alone, in its own words.
+  const prices = (x: Answer) => x.not_checked.filter((n) => n.part === "price alerts");
+  d.raw.prepare("UPDATE notify_subscriptions SET last_evaluated_at = ?").run(later);
+  d.raw.prepare(`INSERT INTO notify_subscriptions (id, tenant, agent_slug, channel, kind, params_json, status, connection_id, cursor_json, created_at, updated_at, last_evaluated_at)
+    VALUES ('sub_unread', ?, NULL, 'telegram', 'watchlist_price', '{}', 'active', 'c', ?, ?, ?, ?)`).run(OWNER_A, JSON.stringify({ u: later - 900 }), NOW, NOW, later);
+  assert.deepEqual(prices(await ask({}, undefined, later)), [], "15 minutes is what any alert is given");
+  const unread = await ask({}, undefined, later + 1);
+  assert.deepEqual(unwatched(unread), []);
+  assert.equal(prices(unread).length, 1);
+  assert.match(prices(unread)[0]!.why, /cannot be read at the moment, so that alert will not be sent/);
+  assert.equal(prices(unread)[0]!.scope, null);
+  assert.ok(!JSON.stringify(unread).includes("cursor"));
+  assert.deepEqual(prices(await ask({ agent: SLUG_A }, undefined, later + 1)), [], "a read limited to one agent does not speak for it");
+  d.raw.prepare("DELETE FROM notify_subscriptions WHERE id = 'sub_unread'").run();
+
   // A price alert is about no agent, so a read limited to one agent does not speak for it.
   d.raw.prepare("UPDATE notify_subscriptions SET last_evaluated_at = ? WHERE id = 'sub_1'").run(later);
   sub("sub_price", null, null);
@@ -517,6 +532,12 @@ test("alerts skipped because no Telegram is linked count; a skip the owner chose
   assert.equal(item.owner_can_fix, true);
   assert.match(item.detail, /^1 alert message.*No Telegram chat is linked/);
   assert.equal(item.link, "https://app.test/settings");
+
+  // The same for a chat that was linked and has since been removed: also theirs to put right.
+  d.raw.prepare("UPDATE notify_deliveries SET last_error_code = 'chat_removed' WHERE id = 'dl_nolink'").run();
+  const removed = only(await ask(), "alerts-failing");
+  assert.equal(removed.owner_can_fix, true);
+  assert.match(removed.detail, /^1 alert message.*that chat has been removed in Settings/);
 });
 
 test("a read limited to one agent keys undelivered alerts by that agent, resolves them there, and a wider read still failing does not", async () => {

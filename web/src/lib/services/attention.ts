@@ -119,7 +119,7 @@ const EXPIRY_TIERS: ReadonlyArray<{ within: number; severity: Severity; tag: str
 ];
 
 /** Delivery failures the owner can clear (their chat, their bot, their switches); the rest are Telegram's or Merrymen's. */
-const OWNER_DELIVERY_CODES: ReadonlySet<string> = new Set(["no_linked_telegram", "owner_disabled", "bot_blocked", "chat_not_found", "bot_token_rejected"]);
+const OWNER_DELIVERY_CODES: ReadonlySet<string> = new Set(["no_linked_telegram", "owner_disabled", "chat_removed", "bot_blocked", "chat_not_found", "bot_token_rejected"]);
 
 const RENEW = "Re-sign the trading permission in Merrymen (Wallet & permissions). Renewal revokes the old permission on chain and costs network fees.";
 

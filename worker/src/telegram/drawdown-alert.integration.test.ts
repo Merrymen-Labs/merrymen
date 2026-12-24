@@ -33,7 +33,7 @@ const GRANT = JSON.stringify({
   caps: { perTradeUsdg: 25, dailyUsdg: 100, expiryDays: 14, maxDrawdownPct: 5, maxOpsPerDay: 20 },
 });
 type Send = { at: number; url: string; body: { chat_id: number; text: string; reply_markup?: unknown } };
-type DeliveryChange = "owner" | "unlink" | "notifications" | "token";
+type DeliveryChange = "owner" | "unlink" | "removed" | "notifications" | "token";
 
 async function withNotifier(
   drawdownBps: number,
@@ -65,7 +65,7 @@ async function withNotifier(
     watchers: [], nextId: 1, poll: null,
   };
   const initialCfg = {
-    telegramEnabled: true, telegramBotToken: "123:TEST", telegramNotifyEnabled: true,
+    telegramEnabled: true, telegramBotToken: "123:TEST", telegramNotifyEnabled: true, telegramAllowlist: [OWNER, OWNER + 1],
     telegramNotifyEveryMin: 0, telegramDigestHour: 99, tickSeconds: 60,
     customTokens: [], telegramPcControlEnabled: false, telegramCapabilities: [],
     llmMaxActionUsdg: maxActionUsdg, telegramMaxActionUsdg: 25,
@@ -82,6 +82,7 @@ async function withNotifier(
       if (deliveryChange === "owner") state = { ...state, ownerId: OWNER + 1 };
       if (deliveryChange === "unlink") state = { ...state, ownerId: null };
       if (deliveryChange === "notifications") cfg = Object.freeze({ ...cfg, telegramNotifyEnabled: false });
+      if (deliveryChange === "removed") cfg = Object.freeze({ ...cfg, telegramAllowlist: [OWNER + 1] });
       if (deliveryChange === "token") cfg = Object.freeze({ ...cfg, telegramBotToken: "456:TEST" });
     }
     return new Response(JSON.stringify(accepted
@@ -212,7 +213,7 @@ describe("drawdown alerts through the real notifier", () => {
     });
   });
 
-  for (const change of ["owner", "unlink", "notifications", "token"] as const) {
+  for (const change of ["owner", "unlink", "removed", "notifications", "token"] as const) {
     it(`does not send or stamp later conditions after ${change} changes during delivery`, async () => {
       await withNotifier(1561, true, async (h) => {
         assert.equal(h.sends.length, 1, "only the earlier condition was already in flight");
