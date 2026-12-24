@@ -1472,7 +1472,10 @@ export function createPerpLane(deps: PerpLaneDeps): PerpLane {
       lastIdleKey = idleKey;
       if (idle !== null && idle.code !== "perp-no-signal") {
         try {
-          await deps.events("ok", `perps: no new position — ${renderWhy(idle, "owner")}`);
+          // These two tell the main wallet's owner to sign at /grant, which
+          // refuses a Perps wallet, so this lane says them without the advice.
+          const audience = idle.code === "breaker-tripped" || idle.code === "ops-spent" ? "public" : "owner";
+          await deps.events("ok", `perps: no new position — ${renderWhy(idle, audience)}`);
         } catch {
           // said next change
         }

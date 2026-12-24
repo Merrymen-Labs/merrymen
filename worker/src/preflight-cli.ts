@@ -180,6 +180,8 @@ async function main(): Promise<void> {
     preflight({
       settings,
       sponsored,
+      // The same two values the execution rail reads (exec-mode.ts `consented`).
+      liveOn: rcfg.liveTradingEnabled || !rcfg.enforceLiveIntent,
       grant,
       nowSec: Math.floor(Date.now() / 1000),
       usdg,

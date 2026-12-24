@@ -1127,11 +1127,11 @@ export function perpsBlockerText(b: PerpBlocker): { what: string; remedy: string
     case "perps-not-granted":
       return {
         what: "The permission you signed does not include perpetuals.",
-        remedy: "Re-sign the permission on the dashboard with perpetuals included.",
+        remedy: "There is nothing to sign for this today: the wallet page has no perpetuals option.",
       };
     case "perps-cap-below-min":
       return {
-        what: "Your signed per-trade limit is below the smallest order Lighter accepts on the markets you picked.",
+        what: "Your per-trade limit is below the smallest order Lighter accepts on the markets you picked.",
         remedy: "Choose markets whose minimum fits your existing limits, or use paper trading. You can review your settings and signed permission on the dashboard.",
       };
     case "perps-awaiting-deposit":
@@ -1141,7 +1141,7 @@ export function perpsBlockerText(b: PerpBlocker): { what: string; remedy: string
     case "perps-key-mismatch":
       return {
         what: "Lighter holds a different trading key for this agent than the one you signed.",
-        remedy: "If you did not change it yourself, treat the key as compromised and use `merrymen recover` with your owner key. Once Lighter is flat, use Wallet → Re-enable perpetuals to verify the recovery receipt and sign a fresh permission.",
+        remedy: "If you did not change it yourself, treat the key as compromised and use `merrymen recover` with your owner key.",
       };
     case "perps-venue-unreachable":
       // No remedy: it retries by itself, and resting stops at the venue keep
@@ -1157,17 +1157,18 @@ export function perpsBlockerText(b: PerpBlocker): { what: string; remedy: string
     case "perps-unknown-activity":
       return {
         what: "Lighter shows activity on the agent's account that the agent did not do. New positions are stopped and open ones are being closed.",
-        remedy: "Use `merrymen recover` with your owner key to replace the trading key and recover available funds. Once Lighter is flat, use Wallet → Re-enable perpetuals to verify the recovery receipt and sign a fresh permission.",
+        remedy: "Use `merrymen recover` with your owner key to replace the trading key and recover available funds.",
       };
     case "perps-entries-halted":
       return {
         what: "New perpetual positions are paused. Closes and stops still run.",
-        remedy: "Resume them on the dashboard when you are ready.",
+        remedy: "If you used Close all, Reset practice book on the Perps desk lifts the pause and starts a new practice book. " +
+          "If you did not, whoever runs the server paused them, and nothing in your Settings changes that.",
       };
     case "breaker-tripped":
       return {
         what: "The loss breaker has tripped, so no new positions are opened. Closes and stops still run.",
-        remedy: "Review the losses, then reset the breaker on the dashboard.",
+        remedy: "Review the losses. It clears by itself once the account is back inside your loss limit.",
       };
   }
 }

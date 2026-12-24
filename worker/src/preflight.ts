@@ -86,6 +86,14 @@ export interface PreflightInput {
    * opted in.
    */
   sponsored?: boolean;
+  /**
+   * Is Live trading on, as the worker itself resolves it?
+   *
+   * Required, not optional: everything else on this list can be right and the
+   * agent still places no real order while this is off (exec-mode.ts), and this
+   * command answered READY to exactly that install.
+   */
+  liveOn: boolean;
   grant: StoredGrant | null;
   nowSec: number;
   /** Read from the grant's chain. null = could not be read, which is not zero. */
@@ -156,6 +164,18 @@ export function preflight(input: PreflightInput): Check[] {
   } else {
     out.push(ok("bundler", input.bundlerReachable ? "bundler reachable" : "bundler key configured"));
   }
+
+  // ── the owner's own switch ────────────────────────────────────────────
+  out.push(
+    input.liveOn
+      ? ok("live-switch", "Live trading is on")
+      : {
+          id: "live-switch",
+          level: "blocker",
+          title: "Live trading is off — no real orders are placed",
+          detail: "Turn on Live trading in Settings when you want the agent to trade with real money.",
+        },
+  );
 
   // ── the grant ─────────────────────────────────────────────────────────
   if (!g) {
@@ -262,7 +282,8 @@ export function preflight(input: PreflightInput): Check[] {
       id: "expiry",
       level: "blocker",
       title: "grant EXPIRED",
-      detail: "Re-sign at /grant. Same wallet, same funds — a session key is meant to run out.",
+      detail:
+        "Re-sign at /grant, which costs a small network fee in ETH. Same wallet, same funds — a session key is meant to run out.",
     });
   } else if (secsLeft < RENEW_SOON_DAYS * 86_400) {
     // The shared renew-soon window (three days), the same one the wallet and
@@ -317,7 +338,8 @@ export function preflight(input: PreflightInput): Check[] {
       title: `this key cannot sell ${uncovered.join(", ")}`,
       detail:
         "Buys of those are refused outright (the `no-exit` rule) — entering a position the key " +
-        "cannot exit is the one outcome no cap protects you from. Re-sign at /grant to cover them.",
+        "cannot exit is the one outcome no cap protects you from. Re-sign at /grant to cover them, " +
+        "which costs a small network fee in ETH.",
     });
   } else if (basket.length) {
     out.push(ok("sellable", `all ${basket.length} basket symbol(s) are sellable by this key`));
@@ -332,7 +354,9 @@ export function preflight(input: PreflightInput): Check[] {
       id: "grant-features",
       level: "warn",
       title: `legacy grant — limited to ${LEGACY_TRADEABLE_SYMBOLS.join("/")}`,
-      detail: `Re-signing widens it to ${TRADEABLE_SYMBOLS.length} names, adding ${gained.join(", ")}. Free, same wallet.`,
+      detail:
+        `Re-signing widens it to ${TRADEABLE_SYMBOLS.length} names, adding ${gained.join(", ")}. ` +
+        "It takes a new signature and a small network fee in ETH; same wallet.",
     });
   }
 
@@ -481,8 +505,8 @@ export function preflight(input: PreflightInput): Check[] {
           `${perTick} USDG every ${tickSeconds}s against a ${dailyCap} USDG daily cap spends the ` +
           `whole allowance in roughly ${Math.max(1, Math.round(minutesOfBudget))} minute(s), after which every buy is ` +
           `refused at daily-cap until the 24h window rolls. Selling is never blocked by it. ` +
-          `Two remedies and they cost differently: lower buyPerTickUsdg (a setting, takes effect ` +
-          `next tick) or raise the daily cap (sealed in the signature, needs a re-sign at /grant).`,
+          `Lower buyPerTickUsdg to spread it across the day (a setting, takes effect next tick). ` +
+          `The daily cap is part of the permission, so changing it needs a re-sign at /grant and a small network fee in ETH.`,
       });
     }
   }

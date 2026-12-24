@@ -830,11 +830,11 @@ export function classifyDrop(dropped: string): string {
  */
 const R: Readonly<Record<string, string>> = Object.freeze({
   "per-trade-cap": "past the per-trade cap",
-  // The same ceiling, met by a DEPOSIT into the vault rather than by a trade —
-  // `policy.ts` picks between the two names on one line. It was missing here,
+  // The DAY's ceiling, met by one DEPOSIT into the vault rather than by a
+  // trade: `policy.ts` picks between the two on one line. It was missing here,
   // found by the drift test written for `no-exit`, which is the point of having
   // one: the same omission had already happened twice before anybody looked.
-  "deposit-cap": "past the per-trade cap, which a vault deposit is measured against too",
+  "deposit-cap": "past the daily limit, which is also the most one vault deposit may be",
   "daily-cap": "past today's spending cap",
   "ops-cap": "past today's number of trades",
   "drawdown-breaker": "the drawdown breaker was tripped",
@@ -1085,7 +1085,7 @@ export const WITHHELD_REJECT_RULES: Readonly<Record<string, { why: string; owner
     "perp-not-granted": {
       why: PERP_WHY,
       owner: "the permission you signed does not include perpetuals",
-      remedy: "Re-sign your trading permission at /grant with perpetuals included — it is free.",
+      remedy: "There is nothing to sign for this today: the wallet page has no perpetuals option.",
     },
     "perp-venue-unready": {
       why: PERP_WHY,
@@ -1126,18 +1126,18 @@ export const WITHHELD_REJECT_RULES: Readonly<Record<string, { why: string; owner
         "Lighter shows activity on the agent's account that the agent did not sign, so every open is refused and open " +
         "positions are being closed",
       remedy:
-        "Treat the trading key as compromised: replace it with your owner key using `merrymen recover`, then clear the " +
-        "alert on the dashboard.",
+        "Treat the trading key as compromised: replace it with your owner key using `merrymen recover`.",
     },
     "perp-entries-halted": {
       why: PERP_WHY,
       owner: "new perpetual positions are paused — closes and stops still run",
-      remedy: "Resume them on the dashboard, under Perpetuals, when you are ready.",
+      remedy: "If you used Close all, Reset practice book on the Perps desk lifts the pause and starts a new practice book. " +
+        "If you did not, whoever runs the server paused them, and nothing in your Settings changes that.",
     },
     "perp-grant-expiring": {
       why: PERP_WHY,
       owner: "your signed permission expires within a day, so no new perpetual positions are opened — closes and stops still run",
-      remedy: "Re-sign your trading permission at /grant.",
+      remedy: "Renew the Perps permission on the Perps desk.",
     },
     // ── what is already there ────────────────────────────────────────────────
     "perp-add-to-position": {
@@ -1199,30 +1199,30 @@ export const WITHHELD_REJECT_RULES: Readonly<Record<string, { why: string; owner
         "that is smaller than Lighter's smallest order on the market (or its 1 USDG minimum deposit), and no cap is " +
         "stretched to reach it",
       remedy:
-        "Raise the per-trade cap at /grant or the perpetuals per-trade limit in Settings, or pick a market with a " +
-        "smaller minimum.",
+        "Pick a market with a smaller minimum. The per-trade limit in your Perps permission changes only with a new " +
+        "signature on the Perps desk.",
     },
     "perp-per-trade-cap": {
       why: PERP_WHY,
       owner: "that position is bigger than the most one perpetual open may be, measured on its full size rather than its margin",
       remedy:
-        "Raise the perpetuals per-trade limit in Settings, or the signed per-trade cap at /grant (that one needs a " +
-        "re-sign), if you want bigger positions.",
+        "Nothing to do if the limit is where you want it. The smaller of your two limits applies: the perpetuals per-trade limit " +
+        "in Settings, or the per-trade limit in your Perps permission, which takes a new signature on the Perps desk to change.",
     },
     "perp-open-notional-cap": {
       why: PERP_WHY,
       owner: "that would take the total open across your perpetuals past your limit",
-      remedy: "Raise the open-positions limit in Settings, under Perpetuals, or wait for a position to close.",
+      remedy: "Nothing to do if the limit is where you want it: it frees up when a position closes. The limit is in Settings, under Perpetuals.",
     },
     "perp-collateral-cap": {
       why: PERP_WHY,
       owner: "that would put more USDG at Lighter than the most you allowed there",
-      remedy: "Raise the most-at-Lighter limit in Settings, under Perpetuals, if you mean to.",
+      remedy: "Nothing to do if the limit is where you want it. It is the most-at-Lighter limit in Settings, under Perpetuals.",
     },
     "perp-max-opens": {
       why: PERP_WHY,
       owner: "the agent has opened as many perpetual positions in the last 24 hours as you allow",
-      remedy: "Nothing to do — it frees up as the oldest opens age out. Raise the daily opens limit in Settings to allow more.",
+      remedy: "Nothing to do — it frees up as the oldest opens age out. The daily opens limit is in Settings, under Perpetuals.",
     },
   });
 
@@ -1283,12 +1283,12 @@ export function rejectRuleRemedy(rule: string | null | undefined): string | null
     case "no-exit":
       return "Re-sign your trading permission at /grant so it covers that token — renewal revokes old permissions on-chain and requires network fees.";
     case "asset-allowlist":
-      return "Add the token at /settings, then re-sign your trading permission at /grant to cover it.";
+      return "Add the token at /settings, then re-sign your trading permission at /grant to cover it. That costs a small network fee in ETH.";
     case "dead-policy":
     case "not-armed":
       return "Re-sign your trading permission at /grant — renewal revokes old permissions on-chain and requires network fees.";
     case "grant-too-wide":
-      return "Re-sign at /grant on the web — a new signature there seals a narrower permission set that usually fits; if it is still too large, drop a custom token or a venue.";
+      return "Re-sign at /grant on the web — a new signature there seals a narrower permission set that usually fits; if it is still too large, drop a custom token or a venue. Each re-sign costs a small network fee in ETH.";
     // The first operation of a key carries its whole wall plus a trade; this
     // one's wall leaves no room for the trade under what we will sign. The
     // worker now installs the key on its own (index.ts installKeyAlone), so
@@ -1302,7 +1302,7 @@ export function rejectRuleRemedy(rule: string | null | undefined): string | null
     // does not carry the v4 adapter. Conditional, because a coin with no pool
     // anywhere gets the same slug and no setting fixes that.
     case "no-route":
-      return "If it trades only on Uniswap v4 and your key doesn't carry the v4 adapter yet, save the V4SelfSwap adapter in /settings and re-sign at /grant so your agent can reach it.";
+      return "If it trades only on Uniswap v4 and your key doesn't carry the v4 adapter yet, save the V4SelfSwap adapter in /settings and re-sign at /grant so your agent can reach it. That costs a small network fee in ETH.";
     case "no-gas":
       return "Send a little ETH to the agent's account — every operation pays a fee before it reaches the chain.";
     // The network holds the whole fee limit up front and returns what is not
@@ -1310,7 +1310,7 @@ export function rejectRuleRemedy(rule: string | null | undefined): string | null
     case "prefund-short":
       return "Send a little ETH to the agent's account — the network holds the fee up front and returns the unused part.";
     case "wrong-chain":
-      return "Re-sign at /grant on Robinhood Chain; the current key is for a different network.";
+      return "Re-sign at /grant on Robinhood Chain; the current key is for a different network. The new signature needs a little ETH on both networks.";
     case "live-not-enabled":
       return "Turn on Live trading in Settings when you want it to trade real funds.";
     // THE ENERGY BUY'S TWO OWNER ACTIONS, and both of them name the way round
@@ -1492,14 +1492,21 @@ const LEGACY_FIGURES: readonly (readonly [RegExp, string])[] = [
   // dip, trench-enter and gap-enter, after the vault sentence above has
   // taken the one "N USDG in the vault" that is not a buy.
   [new RegExp(`${AMT} USDG in(?= at the close print$| — |$)`), "buying in"],
+  // WORDS, NOT FIGURES: the day's total, the trade count and the loss stop are
+  // the worker's own counting (policy.ts), and these said the signature holds them.
+  [/\. That is the daily cap in your signature doing its job, not a fault/, ". That is the daily limit doing its job, not a fault"],
+  [/^nothing bought — the number of trades the signed key allows in 24 hours is used up/, "nothing bought — the number of trades allowed in 24 hours is used up"],
+  [/% below its peak, the drawdown limit in the signed key, so the breaker refuses buys/, "% below its peak (the loss limit its owner set), so the breaker refuses buys"],
+  [/ — cut to what the signed key allows$/, " — cut to fit my limits"],
 ];
 
 /** The reason as a private book may publish it, or null when a figure could not be taken out. */
 export function withoutBookFigures(reason: string): string | null {
-  if (!BOOK_FIGURE.test(reason)) return reason;
   let s = reason;
   for (const [was, now] of LEGACY_FIGURES) s = s.replace(was, now);
-  return ANY_FIGURE.test(s) ? null : s;
+  // Only a sentence that came with a figure of the book can still carry one: a
+  // market's own price ("the $342.79 high") is not the book's.
+  return BOOK_FIGURE.test(reason) && ANY_FIGURE.test(s) ? null : s;
 }
 
 /** Known operational templates, not a classifier of market sentiment. */

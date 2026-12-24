@@ -16,6 +16,7 @@ function ready(over: Partial<PreflightInput> = {}): PreflightInput {
       expiresAt: NOW + 10 * 86_400,
       grantFeatures: ["transfer", "tradeable-v2", "multihop"],
     } as never,
+    liveOn: true,
     nowSec: NOW,
     usdg: 500,
     ethWei: 10n ** 16n, // 0.01 ETH
@@ -46,6 +47,14 @@ describe("preflight — the things that stop a trade", () => {
     // answer to a different question.
     const input = ready({ settings: { basketSymbols: ["QQQ"], buyPerTickUsdg: 50 }, bundlerReachable: null });
     assert.ok(idsAt(input, "blocker").includes("bundler"));
+  });
+
+  it("Live trading off is a BLOCKER: everything else can be right and no real order goes out", () => {
+    const off = preflight(ready({ liveOn: false }));
+    assert.equal(verdict(off).ready, false);
+    assert.deepEqual(off.filter((c) => c.level === "blocker").map((c) => c.id), ["live-switch"]);
+    // It is said before a missing permission is, because that check returns early.
+    assert.ok(idsAt(ready({ liveOn: false, grant: null }), "blocker").includes("live-switch"));
   });
 
   it("a bundler that doesn't answer is a blocker even though the key is present", () => {
@@ -158,6 +167,7 @@ describe("preflight — the things that make a trade pointless", () => {
     assert.equal(f.level, "warn");
     // AAPL is in the current set and not the legacy three.
     assert.match(f.detail!, /AAPL/);
+    assert.match(f.detail!, /It takes a new signature and a small network fee in ETH; same wallet\./);
   });
 
   it("warns that single-hop-only puts most memecoins out of reach", () => {
@@ -272,7 +282,7 @@ describe("the tick rate is checked against the daily cap", () => {
     // that is telling them to do the expensive one.
     const c = run({ buyPerTickUsdg: 25, tickSeconds: 60 }, 50)!;
     assert.match(c.detail ?? "", /buyPerTickUsdg/);
-    assert.match(c.detail ?? "", /re-sign/);
+    assert.match(c.detail ?? "", /re-sign at \/grant and a small network fee in ETH/);
   });
 
   it("says exits are never blocked, because that is the question it prompts", () => {

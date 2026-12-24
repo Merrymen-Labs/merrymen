@@ -201,6 +201,8 @@ export interface StatusContext {
   chainId: number | null;
   /** Paper mode: fills simulate at the live oracle price, nothing signs. */
   paper?: boolean;
+  /** Real orders go out. False beside `paper: false` is the third state: nothing is placed at all. */
+  live?: boolean;
   telegramMaxActionUsdg: number;
   /** Simulated starting cash for the paper book — quoted in the testnet explainer. */
   paperStartUsdg?: number;
@@ -300,11 +302,11 @@ export function readStatus(ctx: StatusContext): string {
       lines.push(
         `• ℹ️ testnet funds you send are <b>not used and not shown</b> — merrymen only knows mainnet ` +
           `token addresses, so a funded balance reads 0 here. It paper-trades a simulated ` +
-          `${ctx.paperStartUsdg ?? 1000} USDG book at live prices. Real trades → switch to mainnet, ` +
-          `add a bundler key, fund the smart account.`,
+          `${ctx.paperStartUsdg ?? 1000} USDG book at live prices. For real trades, switch to mainnet; ` +
+          `they also need a bundler key, money in the account and Live trading turned on in Settings.`,
       );
     } else {
-      lines.push(`• chain: <b>mainnet ${ctx.chainId} · REAL FUNDS</b>`);
+      lines.push(`• chain: <b>mainnet ${ctx.chainId}${ctx.paper || ctx.live === false ? "" : " · REAL FUNDS"}</b>`);
     }
   }
   if (ctx.grant) {
@@ -1055,7 +1057,7 @@ const WALLET_TEXT_LINES = [
   "",
   "Open <b>http://localhost:3100/grant</b> on the machine running merrymen:",
   "• <b>new wallet</b> — create an agent wallet, then fund it. on <b>mainnet</b>: ETH (gas) + USDG (trading capital). on <b>testnet</b>: gas only — USDG sent to a testnet account is never shown and never traded",
-  "• <b>restore a funded wallet</b> — paste your owner key to bring an already-funded wallet back: same address, same funds, no gas (on testnet the USDG figure still reads 0 — merrymen only knows mainnet token addresses; the ETH figure is real)",
+  "• <b>restore a funded wallet</b> — paste your owner key to bring an already-funded wallet back: same address, same funds; cancelling the old permission first needs a little ETH in the account for the network fee (on testnet the USDG figure still reads 0 — merrymen only knows mainnet token addresses; the ETH figure is real)",
   "• if it says <i>“this wallet isn’t active”</i> → hit <b>re-arm this wallet</b> (one click, no key needed)",
   "",
   "To move funds <b>out</b>: the dashboard’s <b>recover funds</b> panel, or run <code>merrymen recover</code> in your terminal.",

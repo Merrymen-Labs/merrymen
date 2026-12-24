@@ -69,6 +69,7 @@ describe("preflight: no blocker for a basket entry nothing could clear", () => {
       grantFeatures: ["transfer", "tradeable-v2", "multihop"],
       grantTokens: [],
     } as never,
+    liveOn: true,
     nowSec: NOW,
     usdg: 500,
     ethWei: 10n ** 16n,

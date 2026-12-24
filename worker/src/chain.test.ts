@@ -19,6 +19,11 @@ describe("/status chain line — you always know which mode the band rides", () 
   it("mainnet reads as REAL FUNDS", () => {
     assert.match(readStatus(statusCtx(4663)), /mainnet 4663 · REAL FUNDS/);
   });
+  it("mainnet on pretend money names the network, not real funds", () => {
+    const out = readStatus({ ...statusCtx(4663), paper: true });
+    assert.match(out, /chain: <b>mainnet 4663<\/b>/);
+    assert.doesNotMatch(out, /REAL FUNDS/);
+  });
   it("testnet reads as simulated only", () => {
     // "practice only" retired: the product used "practice" for this NETWORK and
     // for simulated trading alike, and an owner who wanted the second picked the

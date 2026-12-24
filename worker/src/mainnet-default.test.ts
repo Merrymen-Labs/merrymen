@@ -17,7 +17,7 @@ import { SETTINGS_DEFAULTS } from "../../packages/core/src/index";
 const NOW = 1_800_000_000;
 const ACCOUNT = "0x00000000000000000000000000000000000000a1";
 
-/** A fresh install that has done nothing but sign and fund. */
+/** A fresh install that has signed, funded and turned Live trading on, and nothing else. */
 function freshInstall(over: Partial<PreflightInput> = {}): PreflightInput {
   return {
     settings: {
@@ -37,6 +37,7 @@ function freshInstall(over: Partial<PreflightInput> = {}): PreflightInput {
       chainId: 4663,
       grantFeatures: ["tradeable-v2"],
     } as never,
+    liveOn: true,
     nowSec: NOW,
     usdg: 100,
     ethWei: 10n ** 16n,
@@ -61,9 +62,14 @@ test("the shipped chain default is one preflight calls tradeable", () => {
   );
 });
 
-test("a fresh mainnet install has NO blockers", () => {
+test("a fresh mainnet install has NO blockers once Live trading is on", () => {
   const v = verdict(preflight(freshInstall()));
   assert.equal(v.ready, true, `blockers: ${ids(freshInstall(), "blocker").join(", ")}`);
+});
+
+test("with every default accepted, the owner's own Live switch is the only thing in the way", () => {
+  assert.equal(SETTINGS_DEFAULTS.liveTradingEnabled, false, "real money is the owner's to turn on");
+  assert.deepEqual(ids(freshInstall({ liveOn: SETTINGS_DEFAULTS.liveTradingEnabled }), "blocker"), ["live-switch"]);
 });
 
 test("the same install on the OLD default is blocked — which is the point", () => {

@@ -91,8 +91,8 @@ describe("steady-basket reads the trade count, not just the money", () => {
     assert.equal(t.idle?.code, "ops-spent");
     const owner = renderWhy(t.idle!);
     assert.match(owner, /nothing bought/);
-    assert.match(owner, /re-sign/, "the owner is the one person who can raise it");
-    assert.doesNotMatch(renderWhy(t.idle!, "public"), /re-sign|\/grant/, "a stranger cannot act on it");
+    assert.match(owner, /A new limit at \/grant takes a new signature and a network fee in ETH/, "the owner is the one person who can change it");
+    assert.doesNotMatch(renderWhy(t.idle!, "public"), /re-sign|new signature|\/grant/, "a stranger cannot act on it");
   });
 
   it("a spent MONEY budget keeps its own sentence when both are spent", () => {

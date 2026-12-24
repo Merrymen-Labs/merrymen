@@ -251,14 +251,16 @@ export function signMessage(
 ): { text: string; keyboard?: InlineKeyboard } {
   const url = signUrl(base, reason);
   const body = signPromptText(reason, i, name);
+  // The words on the wallet page's own button (web/src/terminal/screens/Wallet.tsx).
+  const press = escHtml(reason === "wrong-chain" ? "move to Robinhood Chain & re-sign" : "revoke earlier permissions & re-sign");
   if (isPublicHttpsUrl(url)) {
     return {
-      text: `${body}\n<i>If it asks, sign in with the login you set your agent up with, then press “Re-sign this key”.</i>`,
+      text: `${body}\n<i>If it asks, sign in with the login you set your agent up with, then press “${press}”.</i>`,
       keyboard: signKeyboard(url),
     };
   }
   return {
-    text: `${body}\nOpen <b>${escHtml(url)}</b> on the computer that runs merrymen and press “Re-sign this key”.`,
+    text: `${body}\nOpen <b>${escHtml(url)}</b> on the computer that runs merrymen and press “${press}”.`,
   };
 }
 

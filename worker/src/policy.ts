@@ -8,6 +8,8 @@
  * this code and the on-chain policy ever disagree, the on-chain policy wins
  * and that divergence is a bug to alert on. A mirror must never be stricter
  * than the chain — a stricter mirror rejects trades the wall would allow.
+ * Three checks have no twin on chain: the daily total, the number of trades and
+ * the drawdown breaker are counted here alone.
  *
  * ON THE BROKER RAIL (equity-order) there is NO on-chain policy to mirror.
  * Robinhood's Agentic account is custodial, its OAuth scope cannot be
@@ -229,7 +231,7 @@ export interface AgentLimits {
   maxDrawdownBps: number;
   /** Unix seconds after which the session key is dead regardless of anything. */
   expiresAt: number;
-  /** Ops ceiling per rolling 24h — mirrors the on-chain rate-limit policy. */
+  /** Ops ceiling per rolling 24h — counted by the worker alone; wall.ts installs no rate-limit policy. */
   maxOpsPerDay: number;
 }
 
@@ -492,7 +494,7 @@ export type Verdict =
 
 export interface AgentState {
   spentTodayUsdg: bigint;
-  /** Executed operations in the trailing 24h — mirrors the on-chain rate limit. */
+  /** Executed operations in the trailing 24h — counted by the worker alone. */
   opsToday: number;
   highWaterMarkUsdg: bigint;
   equityUsdg: bigint;
@@ -888,7 +890,7 @@ function perpRailRefusal(p: PerpPolicyState, limits: AgentLimits): Verdict | nul
         rule: "perp-not-granted",
         detail:
           "the signed permission does not include perpetuals, so nothing can be opened on Lighter for real. " +
-          "Re-sign at /grant with perpetuals included.",
+          "There is nothing to sign for this today: the wallet page has no perpetuals option.",
       };
     }
     return null;
@@ -909,7 +911,7 @@ function perpRailRefusal(p: PerpPolicyState, limits: AgentLimits): Verdict | nul
           rule: "perp-not-granted",
           detail:
             "the signed permission does not include perpetuals, so nothing can be opened on Lighter for real. " +
-            "Re-sign at /grant with perpetuals included.",
+            "There is nothing to sign for this today: the wallet page has no perpetuals option.",
         };
       case "perp-venue-unready":
         return {
@@ -1085,7 +1087,7 @@ function checkPerpDeposit(intent: PerpMarginIntent, limits: AgentLimits, state: 
     return {
       ok: false,
       rule: "perp-not-granted",
-      detail: "the signed permission has no deposit to Lighter. Re-sign at /grant with perpetuals included.",
+      detail: "the signed permission has no deposit to Lighter. There is nothing to sign for this today: the wallet page has no perpetuals option.",
     };
   }
   const target = (intent as { target?: unknown }).target;
@@ -1196,7 +1198,7 @@ function checkPerpOpen(intent: PerpOrderIntent, limits: AgentLimits, state: Agen
       rule: "perp-venue-incident",
       detail:
         "Lighter shows activity on the agent's account that the agent did not do. Nothing new is opened, and open " +
-        "positions are being closed, until the key is replaced and the alert is cleared on the dashboard.",
+        "positions are being closed, until the key is replaced.",
     };
   }
   if (p.entriesHalted) {

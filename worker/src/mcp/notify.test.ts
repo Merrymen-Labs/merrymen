@@ -14,12 +14,14 @@ import { DatabaseSync } from "node:sqlite";
 import { getAddress, type PublicClient } from "viem";
 import { wrapSqlite, type Db } from "../db";
 import { applyLedgerSchema } from "../store";
+import { breakerResetLine } from "../idle-notice";
+import { renderWhy } from "../strategies/reasons";
 import { TELEGRAM_STATE_DDL } from "../telegram-store";
 import { STOCK_TOKENS } from "../../../packages/core/src/tokens";
 import { ensureMcpSchema } from "./schema";
 import { TG_CALL_TIMEOUT_MS, type FetchLike } from "../telegram/api";
 import {
-  ALERT_WINDOW_SEC, MAX_ATTEMPTS, PNL_NOT_STATED, QUEUE_MAX_AGE_SEC, RETRY_BACKOFF_SEC, UNCHECKED_AFTER_SEC, alertUnchecked, alertsManagedSince, canonicalParams, chainlinkPriceReader, estimatedCostSells, hostedRecipient,
+  ALERT_WINDOW_SEC, MAX_ATTEMPTS, PNL_NOT_STATED, QUEUE_MAX_AGE_SEC, RETRY_BACKOFF_SEC, UNCHECKED_AFTER_SEC, alertUnchecked, alertsManagedSince, canonicalParams, chainlinkPriceReader, classifyAlertEvent, estimatedCostSells, hostedRecipient,
   normalizeNotifyParams, plain, runNotifyPass, sendErrorCode, staleAfterSec, summaryPeriod, telegramSend, vouchedSells, type FeedClient, type NotifyDeps, type NotifyParams,
   type NotifyRecipient, type PriceReading, type SendResult,
 } from "./notify";
@@ -400,10 +402,10 @@ test("risk_halt and provider_failure: a kill per event, a breaker or provider fa
   f.sub("risk_halt", {}, { createdAt: windowStart - 100 });
   f.sub("provider_failure", {}, { createdAt: windowStart - 100 });
   event(f, "warn", "KILL SWITCH — grant discarded, session key destroyed; trading halted", windowStart + 10);
-  for (const dt of [20, 260, 500]) event(f, "err", "on-chain drawdown breaker TRIPPED — trading halted at the wall", windowStart + dt);
+  for (const dt of [20, 260, 500]) event(f, "err", "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped", windowStart + dt);
   event(f, "warn", "the market could not be read this tick (3 read(s) failed) — nothing was traded.", windowStart + 30);
   event(f, "err", "brain unreachable: fetch https://brain.internal/?key=hunter2 failed", windowStart + 40);
-  event(f, "err", "on-chain drawdown breaker TRIPPED — trading halted at the wall", windowStart + 50, ACCOUNT_B);
+  event(f, "err", "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped", windowStart + 50, ACCOUNT_B);
   event(f, "warn", "a warn that is neither", windowStart + 60);
   await f.pass();
   const t = texts(f);
@@ -417,7 +419,7 @@ test("risk_halt and provider_failure: a kill per event, a breaker or provider fa
   // Still tripped just past the clock window's edge, but under 6 h since the
   // last alert: quiet. A fixed window alone would have alerted again here.
   f.clock.t = windowStart + ALERT_WINDOW_SEC + 15;
-  event(f, "err", "on-chain drawdown breaker TRIPPED — trading halted at the wall", windowStart + ALERT_WINDOW_SEC + 5);
+  event(f, "err", "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped", windowStart + ALERT_WINDOW_SEC + 5);
   event(f, "warn", "the market could not be read this tick (1 read(s) failed) — nothing was traded.", windowStart + ALERT_WINDOW_SEC + 6);
   await f.pass();
   assert.equal(texts(f).filter((x) => /Drawdown breaker tripped/.test(x)).length, 1, "at most one breaker alert in 6 h");
@@ -425,12 +427,33 @@ test("risk_halt and provider_failure: a kill per event, a breaker or provider fa
 
   // Six hours after the last one: one more message, not one per tick.
   f.clock.t = windowStart + ALERT_WINDOW_SEC + 90;
-  event(f, "err", "on-chain drawdown breaker TRIPPED — trading halted at the wall", windowStart + ALERT_WINDOW_SEC + 30);
-  event(f, "err", "on-chain drawdown breaker TRIPPED — trading halted at the wall", windowStart + ALERT_WINDOW_SEC + 40);
+  event(f, "err", "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped", windowStart + ALERT_WINDOW_SEC + 30);
+  event(f, "err", "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped", windowStart + ALERT_WINDOW_SEC + 40);
   event(f, "warn", "the market could not be read this tick (1 read(s) failed) — nothing was traded.", windowStart + ALERT_WINDOW_SEC + 50);
   await f.pass();
   assert.equal(texts(f).filter((x) => /Drawdown breaker tripped/.test(x)).length, 2);
   assert.equal(texts(f).filter((x) => /could not be read/.test(x)).length, 2);
+});
+
+test("risk_halt: a tripped breaker raises its alert in every wording it has been stored in; its reset raises none", async () => {
+  const lines = [
+    "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped",
+    renderWhy({ code: "breaker-tripped", limitBps: 1_000 }),
+    // As older builds wrote them: rows still in the table when a newer build reads it.
+    "on-chain drawdown breaker TRIPPED — trading halted at the wall",
+    "nothing bought — the book is at least 10% below its peak, the drawdown limit in the signed key, so the breaker refuses buys until it recovers. A wider limit needs a re-sign at /grant. Selling is never blocked by this",
+  ];
+  for (const line of lines) {
+    assert.equal(classifyAlertEvent(line), "breaker", line);
+    const f = await setup();
+    f.sub("risk_halt");
+    event(f, "warn", line, NOW - 5);
+    await f.pass();
+    assert.equal(texts(f).length, 1, line);
+    assert.match(texts(f)[0]!, /Drawdown breaker tripped: the account is down from its best value by at least the loss limit you set, so Merrymen's software refuses buys until it recovers\. Selling is never blocked\./);
+    assert.doesNotMatch(texts(f)[0]!, /signed|permission/, "the loss stop is the worker's own count, never the signature's");
+  }
+  for (const reset of [breakerResetLine(null), breakerResetLine("another reason")]) assert.equal(classifyAlertEvent(reset), null, reset);
 });
 
 test("stale_data: a running agent with an old heartbeat alerts once per 6 h; killed or expired agents never do", async () => {
@@ -742,7 +765,7 @@ test("a breaker that stayed tripped through a pause is one message, not one per 
   for (const s of [id, provider]) pausedFor(f, s, 20 * 86_400);
   // Every minute for two days: more rows than one page holds, over eight windows.
   for (let at = NOW - 2 * 86_400; at < NOW; at += 60) {
-    event(f, "err", "on-chain drawdown breaker TRIPPED — trading halted at the wall", at);
+    event(f, "err", "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped", at);
     event(f, "warn", "the market could not be read this tick (1 read(s) failed) — nothing was traded.", at);
   }
   await f.pass();

@@ -254,7 +254,7 @@ export function settingsListText(current: Record<string, unknown>, opts: { inclu
     "",
     "You can ask for several at once, or just describe how I should work (“be more careful”, “only trade stocks”, “message me less”) — I'll show you the changes to approve. Anything only the dashboard changes comes with a button that opens it ready to approve.",
     "",
-    "Your per-trade and daily limits are part of the permission you signed — ask me and I'll send you the button to change them.",
+    "Your per-trade and daily limits are part of the permission you signed — ask me and I'll send you the button to change them. Changing them takes a new signature and a small network fee in ETH.",
   ].join("\n");
 }
 

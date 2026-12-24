@@ -191,10 +191,27 @@ export function withEarlier(head: string, earlier: string | null): string {
  */
 export function breakerResetLine(next: string | null): string {
   return (
-    `the drawdown breaker has reset — the book is back inside the drawdown limit in the signed key, ` +
+    `the drawdown breaker has reset — the book is back inside the loss limit, ` +
     (next === null ? `and buying resumes` : `so it no longer stops buying`)
   );
 }
+
+/**
+ * THE SAME TWO LINES IN AN OLDER WORDING, exactly as an older build wrote them,
+ * and only ever read back. A table that survives a restart may still show one,
+ * and a line of ours that is not known as ours rides after the new one as if it
+ * were somebody else's warning: the owner is told the breaker twice.
+ */
+const OLD_BREAKER_WORDS = {
+  head: "nothing bought — the book is at least ",
+  tail:
+    "% below its peak, the drawdown limit in the signed key, so the breaker refuses buys until it recovers. " +
+    "A wider limit needs a re-sign at /grant. Selling is never blocked by this",
+};
+const OLD_RESET_LINES = [
+  "the drawdown breaker has reset — the book is back inside the drawdown limit in the signed key, and buying resumes",
+  "the drawdown breaker has reset — the book is back inside the drawdown limit in the signed key, so it no longer stops buying",
+];
 
 /**
  * The breaker's owner sentence either side of its figure, read off renderWhy
@@ -214,12 +231,14 @@ function breakerWords(): { head: string; tail: string } {
   return (breakerWordsRead = { head: a.slice(0, head), tail: a.slice(a.length - tail) });
 }
 
-/** How long the breaker's sentence is at the start of `line`, or -1 when it does not lead with one. */
+/** How long the breaker's sentence, in either wording, is at the start of `line`, or -1 when it does not lead with one. */
 function breakerLead(line: string): number {
-  const { head, tail } = breakerWords();
-  if (!line.startsWith(head)) return -1;
-  const at = line.indexOf(tail, head.length);
-  return at > 0 && /^[0-9.]{1,8}$/.test(line.slice(head.length, at)) ? at + tail.length : -1;
+  for (const { head, tail } of [breakerWords(), OLD_BREAKER_WORDS]) {
+    if (!line.startsWith(head)) continue;
+    const at = line.indexOf(tail, head.length);
+    if (at > 0 && /^[0-9.]{1,8}$/.test(line.slice(head.length, at))) return at + tail.length;
+  }
+  return -1;
 }
 
 /**
@@ -234,7 +253,9 @@ function breakerLead(line: string): number {
  */
 function ownLine(line: string): { head: string; earlier: string | null } | null {
   let lead = breakerLead(line);
-  for (const reset of [breakerResetLine(null), breakerResetLine("")]) if (lead < 0 && line.startsWith(reset)) lead = reset.length;
+  for (const reset of [breakerResetLine(null), breakerResetLine(""), ...OLD_RESET_LINES]) {
+    if (lead < 0 && line.startsWith(reset)) lead = reset.length;
+  }
   if (lead < 0) return null;
   const head = line.slice(0, lead);
   const rest = line.slice(lead);

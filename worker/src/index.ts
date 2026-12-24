@@ -7928,8 +7928,8 @@ async function main() {
     } else {
       console.log(
         cfg.paperTradingEnabled
-          ? "[worker] PAPER MODE — fills simulate at live oracle prices, nothing signs. Add a Pimlico key in /settings to trade live."
-          : "[worker] no bundler key (add a Pimlico key in /settings to trade live). Policy + simulation still run.",
+          ? "[worker] PAPER MODE — fills simulate at live oracle prices, nothing signs. Real trades need a Pimlico key and Live trading turned on, both in /settings."
+          : "[worker] no bundler key. Real trades need a Pimlico key and Live trading turned on, both in /settings. Policy + simulation still run.",
       );
       // SAY IT WHERE THE OWNER WILL LOOK, not only on a console nobody is
       // tailing. Without a bundler NOTHING can ever be signed, so every intent
@@ -7944,7 +7944,7 @@ async function main() {
         "warn",
         `no bundler key — this agent CANNOT trade live, and nothing it does will reach the chain. ` +
           `${cfg.paperTradingEnabled ? "Fills below are simulated at live prices." : "Policy and simulation still run."} ` +
-          `Add a Pimlico key in /settings to trade for real.`,
+          `Real trades need a Pimlico key and Live trading turned on, both in /settings.`,
       );
     }
 
@@ -14832,7 +14832,7 @@ async function main() {
         .catch(() => false);
       if (tripped) {
         console.log("[breaker] ON-CHAIN BREAKER TRIPPED — no intents this tick");
-        await addEvent(agentId, "err", "on-chain drawdown breaker TRIPPED — trading halted at the wall");
+        await addEvent(agentId, "err", "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped");
         return;
       }
     }
@@ -16202,6 +16202,7 @@ async function main() {
     venue: cfg.swapVenue,
     chainId: active ? active.grant.chainId : null,
     paper: paperActive(),
+    live: execMode().mode === "live",
     paused: isPaused(),
     workerAliveSec: 0, // the worker itself is answering, so it's alive
     admission: { level: admission.level, draining },

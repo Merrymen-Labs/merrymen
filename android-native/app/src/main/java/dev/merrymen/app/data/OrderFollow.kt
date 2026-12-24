@@ -171,7 +171,7 @@ private val STATUS_WORD = mapOf("filled" to "Filled", "refused" to "Refused", "f
  */
 val REJECT_RULE_LABELS: Map<String, String> = mapOf(
   "per-trade-cap" to "past the per-trade cap",
-  "deposit-cap" to "past the per-trade cap, which a vault deposit is measured against too",
+  "deposit-cap" to "past the daily limit, which is also the most one vault deposit may be",
   "daily-cap" to "past today's spending cap",
   "ops-cap" to "past today's number of trades",
   "drawdown-breaker" to "the drawdown breaker was tripped",

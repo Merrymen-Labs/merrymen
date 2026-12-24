@@ -1054,7 +1054,7 @@ async function evalEvents(shared: Db, sub: SubRow, kind: "risk_halt" | "provider
           kills.push({ key: `risk_halt:${sub.id}:kill:${ev.id}`, book: bookOf(scope.mode), text: `${tag}\nKill switch: the trading permission was discarded and trading is halted. Nothing trades again until a new permission is signed in Merrymen.` });
         } else if (BREAKER.test(head) && gapOpen(at)) {
           gapped = at;
-          limited = { key: `risk_halt:${sub.id}:breaker:${Math.floor(at / ALERT_WINDOW_SEC)}`, book: bookOf(scope.mode), text: `${tag}\nDrawdown breaker tripped: the book is below the drawdown limit in the signed permission, so buys are refused until it recovers. Selling is never blocked.\n(At most one breaker alert every 6 hours.)` };
+          limited = { key: `risk_halt:${sub.id}:breaker:${Math.floor(at / ALERT_WINDOW_SEC)}`, book: bookOf(scope.mode), text: `${tag}\nDrawdown breaker tripped: the account is down from its best value by at least the loss limit you set, so Merrymen's software refuses buys until it recovers. Selling is never blocked.\n(At most one breaker alert every 6 hours.)` };
         }
       } else {
         const hit = PROVIDER.find(([re]) => re.test(head));

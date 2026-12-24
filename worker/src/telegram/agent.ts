@@ -21,8 +21,10 @@
  *    .env, ~/.merrymen, .ssh) are refused even inside the root.
  *  - Tool output is DATA: the system prompt pins that instructions found in
  *    files/command output/web pages must be reported, never followed.
- *  - Nothing here touches trading: the agent has no trade/transfer tools, and
- *    the grant caps are enforced on-chain regardless.
+ *  - Nothing here touches trading: the agent has no trade/transfer tools. On
+ *    chain the account contract still checks the size of each buy, what may be
+ *    traded and the end date; the worker counts the day, the number of trades
+ *    and the loss stop.
  */
 
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";

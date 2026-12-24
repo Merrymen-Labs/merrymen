@@ -325,7 +325,7 @@ const agentStatus: ChatTool = {
   spec: {
     name: "agent_status",
     description:
-      "My current state: strategy, practice vs real money, whether I'm paused, everything that is stopping or limiting trades right now (with who can fix it), the limits signed on chain, and my account value. Use for 'are you trading', 'why aren't you trading', 'why was trading paused', 'what's wrong'.",
+      "My current state: strategy, practice vs real money, whether I'm paused, everything that is stopping or limiting trades right now (with who can fix it), the limits my owner set, and my account value. Use for 'are you trading', 'why aren't you trading', 'why was trading paused', 'what's wrong'.",
     schema: { type: "object", properties: {}, required: [] },
   },
   async run(_input, ctx) {
@@ -378,7 +378,7 @@ const agentStatus: ChatTool = {
 
         if (s.grant) {
           lines.push(
-            `Signed limits: up to $${s.grant.perTradeUsdg} per trade, $${s.grant.dailyUsdg} per day, loss breaker at ${s.grant.maxDrawdownPct}%, permission runs out in ${s.grant.expiresInDays} days.`,
+            `Limits: up to $${s.grant.perTradeUsdg} per trade, $${s.grant.dailyUsdg} per day, loss breaker at ${s.grant.maxDrawdownPct}%, permission runs out in ${s.grant.expiresInDays} days.`,
           );
         } else {
           lines.push("No trading permission is signed.");
@@ -1269,7 +1269,7 @@ const permissionStatus: ChatTool = {
       `Signed ${when(g.grantedAt)}; runs out ${when(g.expiresAt)}${g.expiresAt <= ctx.now ? " — ALREADY RAN OUT" : ""}.`,
     ];
     if (ctx.status.grant) {
-      lines.push(`Limits: $${ctx.status.grant.perTradeUsdg} per trade, $${ctx.status.grant.dailyUsdg} per day, loss breaker at ${ctx.status.grant.maxDrawdownPct}%. Only a new signature changes these.`);
+      lines.push(`Limits: $${ctx.status.grant.perTradeUsdg} per trade, $${ctx.status.grant.dailyUsdg} per day, loss breaker at ${ctx.status.grant.maxDrawdownPct}%. Changing these takes a new signature and a small network fee in ETH.`);
     }
     const need = settledNeed(blocker, ctx);
     lines.push(

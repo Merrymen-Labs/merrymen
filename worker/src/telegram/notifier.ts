@@ -87,8 +87,10 @@ export interface AlertInputs extends EnergyAlertInputs {
    * Is a sponsor paying this agent's TRADING gas?
    *
    * Changes what a zero balance MEANS. Unsponsored it stops everything;
-   * sponsored it stops only the way out, because the recovery path pays its own
-   * fee from the balance it is sweeping and is never sponsored.
+   * sponsored it stops only what the account still pays for itself, which is
+   * never sponsored: the way out, because the recovery path pays its own fee
+   * from the balance it is sweeping, and renewing or changing the permission,
+   * because the old one is cancelled on chain first.
    */
   gasSponsored?: boolean;
   /**
@@ -944,7 +946,7 @@ export function startNotifier(deps: NotifierDeps): NotifierHandle {
         `action-ceiling:${inputs.maxActionUsdg}`,
         `🪙 your per-trade limit is <b>$${inputs.maxActionUsdg.toFixed(2)}</b> against $${inputs.cashUsdg.toFixed(2)} of cash, ` +
           `so I keep deciding there is nothing worth buying at that size — a trade that small cannot move your book. ` +
-          `Nothing is broken: I am funded and live and the limit is doing exactly what it says. ` +
+          `Nothing is broken: I have funds, and the limit is doing exactly what it says. ` +
           `Review it at the dashboard <b>/grant</b> (renewal revokes old permissions and requires network fees), ` +
           `and check <b>LLM max per action</b> in /settings — whichever is lower is the one that binds.`,
       );
@@ -998,7 +1000,8 @@ export function startNotifier(deps: NotifierDeps): NotifierHandle {
     const lowGas = inputs.gasWei !== null && inputs.gasWei > 0n && inputs.gasWei < LOW_GAS_WEI;
     if (sponsored) {
       // SPONSORED: zero and low mean the same thing, so they share one alert.
-      // Trading is unaffected either way; what thins out is the way OUT.
+      // Trading is unaffected either way; what thins out is the way OUT, and
+      // the next renewal or change of the permission.
       //
       // Skipped on paper entirely: the paper tick fabricates `ethWei: 0n`, so
       // firing here would tell an owner they cannot withdraw from an account
@@ -1008,8 +1011,8 @@ export function startNotifier(deps: NotifierDeps): NotifierHandle {
         await fire(
           "withdrawal-gas",
           `⛽ the account is low on <b>ETH</b>. The network fee on every trade is sponsored, so this does ` +
-            `not stop it trading. Moving money back <b>out</b> to your own wallet is the one thing that ` +
-            `still pays its own way, and it needs a little ETH sitting in the account — a dollar or two ` +
+            `not stop it trading. Renewing or changing its permission, and moving money back <b>out</b> to ` +
+            `your own wallet, still pay their own way and need a little ETH in the account — a dollar or two ` +
             `is plenty.`,
         );
       }

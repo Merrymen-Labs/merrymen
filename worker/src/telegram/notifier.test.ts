@@ -536,6 +536,17 @@ test("the message names BOTH places the cap can live, and says nothing is broken
   assert.match(body, /[Nn]othing is broken/, "an agent behaving correctly must not read as a fault");
   assert.match(body, /renewal revokes old permissions and requires network fees/, "the owner must know renewal includes a paid on-chain revocation");
   assert.doesNotMatch(body, /\bfree\b|nothing moves/i);
+  assert.doesNotMatch(body, /\blive\b/, "not on paper does not prove it is live");
+});
+
+test("a sponsored account low on ETH is told both things it still pays for: a renewal and the way out", () => {
+  const msg = NOTIFIER.slice(NOTIFIER.indexOf('"withdrawal-gas"'));
+  const body = msg.slice(0, msg.indexOf("`,\n        );")).replace(/` \+\s+`/g, "");
+  assert.match(body, /The network fee on every trade is sponsored, so this does not stop it trading\./);
+  assert.match(
+    body,
+    /Renewing or changing its permission, and moving money back <b>out<\/b> to your own wallet, still pay their own way and need a little ETH in the account/,
+  );
 });
 
 test("the ceiling reported is the one that BINDS, not whichever is handier", () => {

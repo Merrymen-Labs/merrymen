@@ -288,7 +288,7 @@ export type Why =
   | { code: "gap-exit"; symbol: string }
   /** Laying down an equal-weight book for the first time. */
   /**
-   * THE SIGNED KEY WOULD NOT ALLOW THE SIZE THIS STRATEGY WANTED.
+   * A LIMIT WOULD NOT ALLOW THE SIZE THIS STRATEGY WANTED.
    *
    * Set only where the buy was cut by `perTradeCapUsdg`/`spendHeadroomUsdg`,
    * never where cash or the owner's own per-tick bound was the binding
@@ -470,7 +470,7 @@ export type Why =
   | { code: "perp-market-not-covered"; market: PerpKey }
   /** The stop the market's volatility needs is wider than the owner's most. */
   | { code: "perp-too-volatile"; market: PerpKey; stopPct: number; maxStopPct: number }
-  /** The venue's smallest order is above what the signed caps allow. */
+  /** The venue's smallest order is above what the limits and the balance allow. */
   | { code: "perp-below-min"; market: PerpKey; minRaw: bigint; capRaw: bigint }
   /** Waiting out the pause after an exit. `hours` is the rule's length, not a countdown. */
   | { code: "perp-cooldown"; market: PerpKey; hours: number; after: "strategy" | "stop" | "risk" | "forced" }
@@ -526,7 +526,7 @@ export type Why =
 export type WhyAudience = "owner" | "public";
 
 const capClause = (capped: boolean | undefined, audience: WhyAudience) =>
-  !capped ? "" : audience === "owner" ? " — cut to what your signed key allows; re-sign to raise it" : " — cut to what the signed key allows";
+  !capped ? "" : audience === "owner" ? " — cut to fit your per-trade or daily limit" : " — cut to fit my limits";
 export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
   // The owner's sentence names the book's figures; the public one never does.
   const own = audience === "owner";
@@ -571,12 +571,11 @@ export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
         (w.waits
           ? `nothing bought — too little of today's buying budget is left for an order worth its gas`
           : `nothing bought — today's buying budget is spent`) +
-        `. That is the daily cap in your ` +
-        `signature doing its job, not a fault` +
-        (own ? `: I buy ${usdg(w.capRaw)} USDG a tick, so a small cap is gone quickly. ` : `. `) +
+        `. That is the daily limit doing its job, not a fault` +
+        (own ? `: I buy ${usdg(w.capRaw)} USDG a tick, so a small limit is gone quickly. ` : `. `) +
         (audience === "owner"
-          ? `Lower the size per tick in settings to spread it across the day, ` +
-            `or raise the cap at /grant — that one needs a re-sign. `
+          ? `Lower the size per tick in settings to spread it across the day. ` +
+            `A new limit at /grant takes a new signature and a small network fee in ETH. `
           : ``) +
         `Selling is never blocked by this`
       );
@@ -585,16 +584,16 @@ export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
       // frees up as the oldest trades age out rather than at midnight, and an
       // owner told "today" would wait for a rollover that is not coming.
       return (
-        `nothing bought — the number of trades the signed key allows in ` +
+        `nothing bought — the number of trades allowed in ` +
         `24 hours is used up, and it frees up as the oldest ones age out. ` +
-        (audience === "owner" ? `Raise it at /grant — that one needs a re-sign. ` : ``) +
+        (audience === "owner" ? `A new limit at /grant takes a new signature and a network fee in ETH. ` : ``) +
         `Selling is never blocked by this`
       );
     case "breaker-tripped":
       return (
-        `nothing bought — the book is at least ${pct(w.limitBps)}% below its peak, the drawdown limit ` +
-        `in the signed key, so the breaker refuses buys until it recovers. ` +
-        (audience === "owner" ? `A wider limit needs a re-sign at /grant. ` : ``) +
+        `nothing bought — the book is at least ${pct(w.limitBps)}% below its peak ` +
+        `(${own ? "your loss limit" : "the loss limit its owner set"}), so the breaker refuses buys until it recovers. ` +
+        (audience === "owner" ? `A new limit takes a new signature and a network fee at /grant. ` : ``) +
         `Selling is never blocked by this`
       );
     case "holding-unread":
@@ -835,9 +834,9 @@ export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
       );
     case "perp-below-min":
       return own
-        ? `no ${w.market} perp opened — Lighter's smallest order there is ${usdg(w.minRaw)} USDG and the signed caps allow ` +
-            `${usdg(w.capRaw)}. Raise the per-trade cap at /grant, or pick another market`
-        : `no ${w.market} perp opened — the venue's smallest order there is above what the signed caps allow`;
+        ? `no ${w.market} perp opened — Lighter's smallest order there is ${usdg(w.minRaw)} USDG and your limits and balance allow ` +
+            `${usdg(w.capRaw)}. Pick a market with a smaller minimum`
+        : `no ${w.market} perp opened — the venue's smallest order there is above what the limits allow`;
     case "perp-cooldown": {
       const after =
         w.after === "stop" ? "a stop" : w.after === "risk" ? "a risk exit" : w.after === "forced" ? "a forced close at the venue" : "an exit";
@@ -854,7 +853,7 @@ export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
     case "perp-grant-expiring":
       return (
         `no perp opened — the signed permission has under ${w.withinHours} hours left, less than a position needs` +
-        (own ? `. Re-sign at /grant to keep going` : ``)
+        (own ? `. Renew the Perps permission on the Perps desk to keep going` : ``)
       );
     default: {
       const exhaustive: never = w;
