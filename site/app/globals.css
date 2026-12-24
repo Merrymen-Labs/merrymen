@@ -318,7 +318,7 @@ footer.foot { border-top: 1px solid var(--border-soft); padding: 64px 0 44px; ma
 .doc-side h6 { font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-faint); margin: 20px 0 10px; font-weight: 500; }
 .doc-side a { display: block; color: var(--text-dim); font-size: 14px; padding: 5px 0 5px 14px; border-left: 1px solid var(--border); margin-left: -1px; transition: color .15s, border-color .15s; }
 .doc-side a:hover { color: var(--text); border-color: var(--lime); }
-.doc-body { max-width: 760px; }
+.doc-body { max-width: 760px; min-width: 0; }
 .doc-body h1 { font-size: 46px; margin: 0 0 10px; }
 .doc-lead { color: var(--text-dim); font-size: 18px; margin: 0 0 32px; }
 .doc-body h2 { font-size: 26px; margin: 54px 0 6px; scroll-margin-top: 90px; }
@@ -379,8 +379,7 @@ footer.foot { border-top: 1px solid var(--border-soft); padding: 64px 0 44px; ma
   .steps { grid-template-columns: 1fr; }
   .foot-grid { grid-template-columns: 1fr 1fr; gap: 30px; }
   .doc-shell { grid-template-columns: 1fr; gap: 24px; }
-  .doc-side { position: static; }
-  .doc-side .doc-toc { display: none; }
+  .doc-side { display: none; }
   .nav-links { display: none; }
   .wordmark { font-size: 24vw; }
 }
