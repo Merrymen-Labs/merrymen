@@ -4434,8 +4434,9 @@ async function main() {
     // hold this account's own assets — without it a class buy pairs with
     // nothing and books as a withdrawal. See ClassifyInput.custodyAddresses.
     // `head` reads the chain head uncached, for a receipt's window
-    // (flow-inference.ts RULE 4).
-    scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint> },
+    // (flow-inference.ts RULE 4). `writesAtRead` is `ledgerWrites` as it stood
+    // before this look's cash was read.
+    scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint>; writesAtRead?: number },
     /**
      * This is the real account's cash, seen from a PRACTICE tick (keepRealBooks).
      * Such a look books nothing. It closes an interval the agent's own trade
@@ -4444,6 +4445,13 @@ async function main() {
      */
     practising = false,
   ): Promise<"held" | "settled"> => {
+    // AN ORDER LANDED SINCE THE CASH WAS READ. The owner's own orders do not
+    // wait for a check to end, so a transfer home could be booked after this
+    // check had read the money it took. The look then kept the old cash as its
+    // baseline, and the next one booked the same money a second time. Nothing is
+    // judged against a reading that is already out of date: the next check reads
+    // both sides again.
+    if (scan?.writesAtRead !== undefined && scan.writesAtRead !== ledgerWrites) return "held";
     const record = async (
       deltaUsdg: bigint,
       why: string,
@@ -4940,9 +4948,9 @@ async function main() {
           await addEvent(
             agentId,
             "warn",
-            `cash moved ${plan.driftUsdg > 0n ? "+" : ""}${fmt(plan.driftUsdg)} USDG while the worker was stopped and ` +
-              `no chain scan covered the window — this is NOT booked as a contribution, because a balance change ` +
-              `across downtime cannot distinguish a deposit from a withdrawal from a trade that landed. ` +
+            `cash moved ${plan.driftUsdg > 0n ? "+" : ""}${fmt(plan.driftUsdg)} USDG since the last reading on record and ` +
+              `no chain scan covered the time between — this is NOT booked as a contribution, because a balance change ` +
+              `nobody watched cannot distinguish a deposit from a withdrawal from a trade that landed. ` +
               `Contributions and P&L are marked unknown until a deposit scan can price it.`,
           );
         } else if (plan.action === "stand-down") {
@@ -5076,7 +5084,7 @@ async function main() {
     // `grant` rides along so the flow classifier can be told which contracts
     // hold this account's own assets — without it a class buy pairs with
     // nothing and books as a withdrawal. See ClassifyInput.custodyAddresses.
-    scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint> },
+    scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint>; writesAtRead?: number },
     practising = false,
   ): Promise<"held" | "settled"> => {
     try {
@@ -6051,6 +6059,7 @@ async function main() {
     lastRealBooksAt = Date.now();
     const { agentId, client, grant } = active;
     const account = grant.smartAccount as `0x${string}`;
+    const writesAtRead = ledgerWrites;
     let cashUsdg: bigint;
     try {
       cashUsdg = await client.readContract({
@@ -6063,7 +6072,7 @@ async function main() {
       agentId,
       cashUsdg,
       cashUsdg,
-      { chain: makeReconcileChain(client), head: () => client.getBlockNumber({ cacheTime: 0 }), smartAccount: account, grant },
+      { chain: makeReconcileChain(client), head: () => client.getBlockNumber({ cacheTime: 0 }), smartAccount: account, grant, writesAtRead },
       true,
     );
   };
@@ -11868,6 +11877,11 @@ async function main() {
           // The next tick's cash reading already reflects this, and it now has
           // an explanation, so inference must not double-count it.
           if (lastCashUsdg !== null) lastCashUsdg -= intent.amountUsdg;
+          // THE LAST OF IT: one more check of the real account before the agent
+          // practises. Without it no reading of the zero was ever kept, so after
+          // the next restart the money that comes in was compared with the money
+          // that had left, and was not booked.
+          if (lastCashUsdg === 0n) railAccount.sawBook(true, 0n);
         } else {
           // Durable, not just stderr: the transfer LANDED on chain and the
           // ledger does not know. That is a discrepancy an owner may notice
@@ -12607,6 +12621,8 @@ async function main() {
       markBook = "live";
     }
     if (paper) autoTrenchBalances.clear();
+    // Before the money is read: an order that lands after it is not in this check's figures (reconcileFlows).
+    const writesAtRead = ledgerWrites;
     let balances: { ethWei: bigint; cashUsdg: bigint; vaultUsdg: bigint };
     let positions: Position[];
     // Symbols the account HOLDS but couldn't be valued this tick (feed/multiplier
@@ -13723,6 +13739,7 @@ async function main() {
           smartAccount: grant.smartAccount as `0x${string}`,
           // So the flow classifier can tell a class trade from a withdrawal.
           grant,
+          writesAtRead,
         },
       );
       // AND NO NEW TRADE BEFORE THE FIRST DEPOSIT IS PROVED, for half an hour at

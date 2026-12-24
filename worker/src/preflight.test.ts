@@ -334,6 +334,17 @@ describe("the tick rate is checked against the daily cap", () => {
     assert.equal(c!.level, "warn");
   });
 
+  it("counts what a round really spends: every leg is one trade under the per-trade limit", () => {
+    // Three shares at 10 a trade spend 30 a check, not the 100 of the setting,
+    // so 500 a day lasts 17 minutes. It said 5.
+    const c = run({ buyPerTickUsdg: 100, tickSeconds: 60, basketSymbols: ["NVDA", "TSLA", "QQQ"] }, 500)!;
+    assert.match(c.title, /lasts about 17 minute\(s\)/);
+    assert.match(c.detail ?? "", /^30 USDG of buys every 60s against a 500 USDG daily cap/);
+    // Nothing is refused afterwards by the default strategy: it holds back. True of every strategy: nothing more is bought.
+    assert.match(c.detail ?? "", /after which nothing more is bought until the 24h window rolls/);
+    assert.doesNotMatch(c.detail ?? "", /refused/);
+  });
+
   it("names both remedies, and that they cost differently", () => {
     // One is a setting that takes effect next tick; the other is sealed in the
     // signature and needs a re-sign. Telling an owner to "raise the cap" without

@@ -29,7 +29,7 @@ describe("the Trencher review's hold backoff, memory, evidence rule and research
     assert.match(CODE, /trenchBrain\.holdBackoff = new HoldBackoff\(\(token\) => \{/);
     // Not gated on `!trenchCandidate`: an early coin's review must not clear an outage notice.
     assert.match(CODE, /const backoff = fastTrencher \? trenchBrain\.backedOffBreakdown\(\) : \{ holds: 0, blind: 0, noTape: 0 \};/);
-    assert.match(CODE, /if \(fastTrencher\) trenchNotice\(agentId, trenchDeskNotice\(\{ picked: trenchSymbols\.size > 0, braked: entriesBraked, backoff \}\)\);/);
+    assert.match(CODE, /if \(fastTrencher\) trenchNotice\(agentId, trenchDeskNotice\(\{ picked: trenchSymbols\.size > 0, braked: entriesBraked, backoff, feedDown: trenchFeedDown \}\)\);/);
     const notice = CODE.slice(CODE.indexOf("function trenchNotice("), CODE.indexOf("function refreshTrenchTape("));
     assert.match(notice, /if \(!trenchNoticeGate\.say\(message\)\) return;/, "one event per change, never per flicker");
     const idle = CODE.slice(CODE.indexOf("const backoff = fastTrencher"), CODE.indexOf("const focusPositions"));

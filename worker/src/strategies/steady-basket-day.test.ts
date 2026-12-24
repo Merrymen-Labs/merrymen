@@ -393,6 +393,10 @@ describe("parking leaves the buys what they need", () => {
     const t = (vaultUsdg: bigint) => steadyBasketTick(cfg(3), snap({ cashUsdg: U(5), vaultUsdg })).intents.filter((i) => i.kind === "vault-withdraw");
     assert.deepEqual(t(9_999n), []);
     assert.equal(t(10_000n).length, 1);
+    // And it is not promised either: that speck was going to "clear itself" for good.
+    const said = (vaultUsdg: bigint) => renderWhy(steadyBasketTick(cfg(3), snap({ cashUsdg: U(0.4), vaultUsdg })).idle!);
+    assert.equal(said(9_999n), said(0n));
+    assert.doesNotMatch(said(9_999n), /pull back|clear itself/);
   });
 
   it("and settles: money pulled back is not parked again while nothing can be bought", () => {

@@ -121,8 +121,10 @@ ${cut("  function openBooksFor(account: string): void {", "\n  }\n")}
     events, accounting, execMode, paperActive, observeRailAccount, keepRealBooks, reconcileFlowsOrRetry, openBooksFor,
     sawBook: (held, cash) => railAccount.sawBook(held, cash),
     arm: (a) => { active = a; }, peak: () => highWaterMarkUsdg, setPeak: (v) => { highWaterMarkUsdg = v; },
-    wrote: () => { ledgerWrites += 1; }, sent: (amount) => { if (lastCashUsdg !== null) lastCashUsdg -= amount; },
-    settled: (s) => { settlementQueue.push(s); }, lastCash: () => lastCashUsdg, SMALLEST_HOLDING_USDG,
+    wrote: () => { ledgerWrites += 1; },
+    sent: (amount) => { const intent = { amountUsdg: amount };
+${cut("          if (lastCashUsdg !== null) lastCashUsdg -= intent.amountUsdg;", "railAccount.sawBook(true, 0n);\n")}    },
+    settled: (s) => { settlementQueue.push(s); }, lastCash: () => lastCashUsdg, writes: () => ledgerWrites, SMALLEST_HOLDING_USDG,
   };
 }
 `;
@@ -161,6 +163,8 @@ function account() {
   const id = `0x${(++made).toString(16).padStart(40, "a")}`;
   const it = {
     id, cash: 0n, vault: 0n, shares: 0n, cashReads: 0, headReads: 0,
+    /** What happens right after the next time its cash is read. */
+    afterCashRead: null as (() => Promise<void>) | null,
     /** The chain answers nothing at all, or everything but the balance of its shares. */
     down: false, sharesUnread: false,
     grant: {
@@ -209,7 +213,13 @@ function clientOf(at: () => Account) {
     chain,
     async getBalance() { up(); return 10n ** 18n; },
     async getBlockNumber() { up(); at().headReads += 1; return CHAIN.head; },
-    async readContract(c: { address: string; functionName: string }) { up(); return read(c.address, c.functionName); },
+    async readContract(c: { address: string; functionName: string }) {
+      up();
+      const answer = read(c.address, c.functionName);
+      const then = eq(c.address, CASH.USDG as string) ? at().afterCashRead : null;
+      if (then) { at().afterCashRead = null; await then(); }
+      return answer;
+    },
     async multicall(m: { contracts: { address: string; functionName: string }[] }) {
       up();
       return m.contracts.map((c) => at().sharesUnread && eq(c.address, NVDA.address) && c.functionName === "balanceOf"
@@ -246,8 +256,12 @@ async function agent(o: { hosted?: boolean; on?: Account } = {}) {
   const holds = () => on.shares > 0n || on.vault >= p.SMALLEST_HOLDING_USDG;
   const equity = () => on.cash + on.vault + usd((Number(on.shares) / 1e18) * price);
 
-  /** One check, in tick()'s order. `inside` runs after the flow look, where the strategies trade. */
-  async function tick(o: { inside?: () => Promise<void> | void; between?: () => void; duringLook?: () => void } = {}): Promise<string> {
+  /**
+   * One check, in tick()'s order. `inside` runs after the flow look, where the
+   * strategies trade; `meanwhile` between the reading of the money and that
+   * look, where an owner's own order can land.
+   */
+  async function tick(o: { inside?: () => Promise<void> | void; between?: () => void; meanwhile?: () => Promise<void>; duringLook?: () => void } = {}): Promise<string> {
     clock += MIN;
     CHAIN.head += 600n;
     await p.observeRailAccount();
@@ -263,12 +277,14 @@ async function agent(o: { hosted?: boolean; on?: Account } = {}) {
       pretendPeak = false;
     }
     o.between?.();
+    const writesAtRead = p.writes();
     const cash = on.cash;
     const worth = equity();
     p.sawBook(holds(), cash);
+    await o.meanwhile?.();
     const reads = { ...clientOf(() => on) };
     const flows = await p.reconcileFlowsOrRetry(on.id, cash, worth, {
-      chain, smartAccount: on.id, grant: on.grant, head: async () => { o.duringLook?.(); return reads.getBlockNumber(); },
+      chain, smartAccount: on.id, grant: on.grant, writesAtRead, head: async () => { o.duringLook?.(); return reads.getBlockNumber(); },
     });
     if (flows !== "held") {
       const a = accrueAboveHwm(worth, p.peak(), p.accounting.contributionsKnown ? 1_000 : 0);
@@ -292,7 +308,7 @@ async function agent(o: { hosted?: boolean; on?: Account } = {}) {
   };
   const money = async () => ({ put: await store.getNetContributionsUsdg(on.id), peak: (await store.getAgentFinancials(on.id)).hwmUsdg, fees: [...fees] });
   return {
-    get on() { return on; }, get p() { return p; }, cfg, log, modes, tick, money, price: (v: number) => { price = v; },
+    get on() { return on; }, get p() { return p; }, cfg, log, modes, tick, money, landed, price: (v: number) => { price = v; },
     async ticks(n: number) { let m = ""; for (let i = 0; i < n; i++) m = await tick(); return m; },
     /** `minutes` pass on the chain and on the clock with one check at the end of each quarter of an hour. */
     async days(n: number) { for (let i = 0; i < n * 96; i++) { clock += 14 * MIN; CHAIN.head += 8_400n; await tick(); } },
@@ -382,20 +398,24 @@ describe("a deposit's receipt is still found", () => {
     assert.deepEqual(a.warned(), [], "nothing says contributions will read as unknown");
   });
 
-  it("after a deploy that found the account as empty as it was left", async () => {
-    const a = await agent({ hosted: true });
-    a.on.owner(100);
-    await a.ticks(2);
-    a.on.owner(-100);
-    await a.ticks(3);
-    await a.restart(); // and this one resumes from a live reading of zero
-    assert.equal(await a.ticks(30), "paper");
-    a.on.owner(500);
-    await a.ticks(8);
-    assert.equal(a.modes.at(-1), "live");
-    assert.equal(a.p.accounting.contributionsKnown, true);
-    assert.deepEqual(a.warned(), []);
-    assert.equal(a.unreceipted(), 0);
+  it("after a deploy that found the account as empty as it was left, however it was emptied", async () => {
+    for (const how of ["their own key", "/transfer"] as const) {
+      const a = await agent({ hosted: true });
+      a.on.owner(100);
+      await a.ticks(2);
+      if (how === "/transfer") await a.sendHome(100);
+      else a.on.owner(-100);
+      assert.equal(await a.tick(), "live", `${how}: one more check of the real account, which puts the zero on record`);
+      assert.equal(await a.ticks(2), "paper", how);
+      await a.restart(); // and this one resumes from a live reading of zero
+      assert.equal(await a.ticks(30), "paper");
+      a.on.owner(500);
+      await a.ticks(8);
+      assert.equal(a.modes.at(-1), "live");
+      assert.equal(a.p.accounting.contributionsKnown, true, how);
+      assert.deepEqual(a.warned(), [], how);
+      assert.equal(a.unreceipted(), 0, how);
+    }
   });
 
   it("two days after it came, if the agent was practising by its owner's choice", async () => {
@@ -574,6 +594,56 @@ describe("a check that started on the real account ends on it", () => {
     a.cfg.liveTradingEnabled = true;
     await a.ticks(2);
     assert.deepEqual(await a.money(), { put: 600, peak: 600, fees: [] });
+  });
+});
+
+// ── an order of the owner's lands while a check is running ───────────────────
+
+describe("an order that lands after a check has read the money", () => {
+  it("is counted once: neither a second withdrawal, nor a deposit, nor a fee", async () => {
+    for (const [what, order, put] of [
+      ["a transfer home", (a: Awaited<ReturnType<typeof agent>>) => a.sendHome(100), 900],
+      ["a buy", (a: Awaited<ReturnType<typeof agent>>) => a.buy(25), 1_000],
+      ["a sale", async (a: Awaited<ReturnType<typeof agent>>) => { a.on.cash += usd(25); a.on.shares = 0n; a.p.wrote(); await a.landed("swap", 25); }, 1_000],
+    ] as const) {
+      const a = await agent();
+      a.on.owner(1_000);
+      await a.ticks(2);
+      if (what === "a sale") {
+        await a.tick({ inside: () => a.buy(25) });
+        await a.ticks(2);
+      }
+      await a.tick({ meanwhile: () => order(a) });
+      await a.ticks(4);
+      assert.deepEqual(await a.money(), { put, peak: put, fees: [] }, what);
+      // And what the owner sends next is seen as it always is.
+      a.on.owner(200);
+      await a.ticks(3);
+      assert.deepEqual(await a.money(), { put: put + 200, peak: put + 200, fees: [] }, `${what}, then a deposit`);
+    }
+  });
+
+  it("nor while the agent practises", async () => {
+    const a = await agent();
+    a.on.owner(1_000);
+    await a.ticks(2);
+    a.cfg.liveTradingEnabled = false;
+    await a.ticks(2);
+    a.on.afterCashRead = () => a.sendHome(100);
+    await a.ticks(40);
+    assert.equal(a.on.afterCashRead, null, "the fixture sent it while the look was under way");
+    a.cfg.liveTradingEnabled = true;
+    await a.ticks(3);
+    assert.deepEqual(await a.money(), { put: 900, peak: 900, fees: [] });
+  });
+
+  it("index.ts counts its writes before it reads the money, in both places that look", () => {
+    const tick = SRC.slice(SRC.indexOf("  async function tick("));
+    const at = tick.indexOf("    const writesAtRead = ledgerWrites;\n    let balances: {");
+    assert.ok(at > 0);
+    assert.ok(tick.indexOf("readAccountBalances(client, grant.smartAccount)") > at);
+    const look = tick.slice(tick.indexOf("const flows = await reconcileFlowsOrRetry("));
+    assert.match(look.slice(0, look.indexOf(");\n")), /\n {10}writesAtRead,\n/);
   });
 });
 

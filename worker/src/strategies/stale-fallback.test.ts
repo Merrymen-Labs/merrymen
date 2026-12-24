@@ -217,6 +217,43 @@ describe("a weekend of it, one check a minute, put to the real wall", () => {
     assert.ok(r.refused["scout-budget"]! <= 24, JSON.stringify(r.refused));
   });
 
+  it("THE SAME DOLLARS ARE NOT PARKED AND FETCHED BACK for it, a network fee each way", () => {
+    // A week with every share asleep and nobody moving money. The parking left
+    // one round in the account, the coin took that, and the next check fetched
+    // it back out of the vault: 39 deposits for 40 coins.
+    const share = (n: number) => ({ symbol: `S${n}`, token: `0x${(500 + n).toString(16).padStart(40, "0")}` as `0x${string}`, weightBps: 0 });
+    for (const [shares, buy, floor, perTrade, daily, cash] of [[5, 10, 10, 10, 60, 400], [3, 25, 50, 25, 500, 1_000], [3, 25, 50, 10, 50, 900], [2, 100, 0, 1_000, 1_000, 5_000]] as const) {
+      const legs = Array.from({ length: shares }, (_, n) => ({ ...share(n), weightBps: Math.floor(10_000 / shares) }));
+      const c = cfg({ curve: deep, legs, buyPerTickUsdg: U(buy), idleFloorUsdg: U(floor) });
+      let inHand = U(cash), vault = 0n, coins = 0, fetched = 0, parkedAgain = 0;
+      const day: { at: number; usdg: bigint }[] = [];
+      for (let at = SATURDAY; at < SATURDAY + 7 * 86_400; at += 60) {
+        while (day.length && day[0]!.at <= at - 86_400) day.shift();
+        const spent = day.reduce((sum, d) => sum + d.usdg, 0n);
+        const t = steadyBasketTick(c, snap({
+          cashUsdg: inHand, vaultUsdg: vault, staleFeeds: new Set(legs.map((l) => l.symbol)), perTradeCapUsdg: U(perTrade),
+          dailyCapUsdg: U(daily), spendHeadroomUsdg: U(daily) - spent, opsHeadroom: 200 - day.length, nowSec: at,
+        }));
+        for (const i of t.intents) {
+          if (i.kind === "vault-withdraw") (inHand += i.amountUsdg), (vault -= i.amountUsdg), (fetched += 1);
+          if (i.kind === "vault-deposit") (inHand -= i.amountUsdg), (vault += i.amountUsdg), (parkedAgain += fetched ? 1 : 0), day.push({ at, usdg: i.amountUsdg });
+          if (i.kind === "curve-trade") (inHand -= i.notionalUsdg), (coins += 1), day.push({ at, usdg: i.notionalUsdg });
+        }
+        assert.ok(inHand >= 0n, "never more than there is");
+      }
+      const name = `${shares} shares, ${buy} a buy, cushion ${floor}, ${perTrade} a trade, ${daily} a day`;
+      assert.ok(coins >= 7, `${name}: ${coins} coins, the fixture buys all week`);
+      assert.equal(parkedAgain, 0, `${name}: ${fetched} fetched for ${coins} coins, ${parkedAgain} times money was parked again`);
+    }
+  });
+
+  it("the coin keeps its trade when the parking would take the last ones", () => {
+    const kinds = (opsHeadroom: number) =>
+      steadyBasketTick(cfg({ curve: deep, idleFloorUsdg: U(50) }), snap({ cashUsdg: U(900), opsHeadroom })).intents.map((i) => i.kind);
+    assert.deepEqual(kinds(4), ["vault-deposit", "curve-trade"], "two shares: a round of trades is left after both");
+    assert.deepEqual(kinds(3), ["curve-trade"]);
+  });
+
   it("a piece of the day too small for a whole one waits for the next, as a stock's does", () => {
     const at = (room: number) =>
       curveTrades(steadyBasketTick(cfg({ curve: deep, buyPerTickUsdg: U(20) }), snap({ dailyCapUsdg: U(100), spendHeadroomUsdg: U(room), opsHeadroom: 24 }))).map((t) => t.amountInRaw);

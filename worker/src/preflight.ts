@@ -506,16 +506,17 @@ export function preflight(input: PreflightInput): Check[] {
   // the vault deposit eats the same allowance — and this is its sibling.
   const tickSeconds = s.tickSeconds ?? 60;
   if (dailyCap !== null && dailyCap > 0 && perTick > 0 && tickSeconds > 0) {
-    const minutesOfBudget = (dailyCap / perTick) * (tickSeconds / 60);
+    // By what a round really spends: each leg is its own trade under the per-trade limit.
+    const minutesOfBudget = (dailyCap / round) * (tickSeconds / 60);
     if (minutesOfBudget < 60) {
       out.push({
         id: "daily-budget-rate",
         level: "warn",
         title: `today's budget lasts about ${Math.max(1, Math.round(minutesOfBudget))} minute(s) at this tick rate`,
         detail:
-          `${perTick} USDG every ${tickSeconds}s against a ${dailyCap} USDG daily cap spends the ` +
-          `whole allowance in roughly ${Math.max(1, Math.round(minutesOfBudget))} minute(s), after which every buy is ` +
-          `refused at daily-cap until the 24h window rolls. Selling is never blocked by it. ` +
+          `${round} USDG of buys every ${tickSeconds}s against a ${dailyCap} USDG daily cap spends the ` +
+          `whole allowance in roughly ${Math.max(1, Math.round(minutesOfBudget))} minute(s), after which nothing more is ` +
+          `bought until the 24h window rolls. Selling is never blocked by it. ` +
           `Lower buyPerTickUsdg to spread it across the day (a setting, takes effect next tick). ` +
           `The daily cap is part of the permission, so changing it needs a re-sign at /grant and a small network fee in ETH.`,
       });

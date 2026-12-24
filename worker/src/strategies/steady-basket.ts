@@ -389,11 +389,55 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
     });
   }
 
+  // NOTHING BOUGHT, AND THE FEEDS ARE WHY.
+  //
+  // Only reported when the schedule genuinely wanted to buy — cash was
+  // sufficient and there were legs — and every one of them was skipped. A tick
+  // that bought nothing because it had no cash is a different silence with a
+  // different remedy, and saying "the feeds are stale" about it would be
+  // wrong. A sweep to the vault is not a buy, so this still fires beside one:
+  // over a weekend that sweep is the only thing an agent does, and its owner is
+  // still owed the sentence about why.
+  const bought = intents.some((i) => i.kind === "swap" && i.sellToken === cfg.usdg);
+  const shut =
+    !bought && buyBudget > 0n && skippedStale + skippedPaused === cfg.legs.length && cfg.legs.length > 0;
+
+  // ── THE 24/7 FALLBACK ────────────────────────────────────────────────
+  //
+  // ONLY WHEN NOTHING ELSE COULD HAVE TRADED. `shut` is the same condition
+  // `all-legs-stale` reports: the schedule genuinely wanted to buy, there was
+  // cash for it, and every single leg was skipped. So this can never displace
+  // an equity buy, never fire on a short-cash tick, and never fire on a Monday.
+  //
+  // Stocks stay the default. This is the owner's own decision — "keep the
+  // basket, add a 24/7 fallback" — and its whole safety argument is that
+  // everything it can reach was already chosen twice: the symbol is in their
+  // basket ("trade it") and the address is in their signature ("you may").
+  // registry.ts calls that pairing deliberately not automatic, and it stays
+  // that way: a coin the owner merely WATCHES is not reachable from here.
+  //
+  // SIZED LIKE A LEG: what the wall takes in one trade, and what is left of the
+  // day. It asked for the whole buy size whatever the limits were, so on a first
+  // permission's 10 USDG a trade it was refused on every check of a weekend. The
+  // cash has to cover all of it, because being short of money is no reason to
+  // buy a coin.
+  //
+  // CHOSEN BEFORE ANYTHING IS PARKED, and sent after. Chosen after, the parking
+  // had left one round in the account, the coin took it, and the next check
+  // fetched the same dollars back out of the vault, for a network fee each way,
+  // all weekend.
+  const whole = wholePart(10_000, cfg.buyPerTickUsdg, snap);
+  const coinRoom = budgetToday - asked();
+  const coinSize = whole < coinRoom ? whole : coinRoom;
+  const coin = shut && snap.cashUsdg >= whole && tradesLeft() > 0 && coinSize >= leastPart(whole, snap.dailyCapUsdg)
+    ? pickCurveBuy(cfg, snap, coinSize)
+    : null;
+
   // A sell consumes turnover headroom but does not spend existing cash. Do not
   // count its proceeds until they settle, or reserve a full ticket for skipped legs.
   const cashSpent = intents.reduce((sum, i) => sum +
     (i.kind === "swap" && i.sellToken === cfg.usdg ? i.sellAmountRaw : 0n), 0n);
-  const idleAfterBuys = snap.cashUsdg - cashSpent;
+  const idleAfterBuys = snap.cashUsdg - cashSpent - (coin ? oneRound : 0n);
   // NEVER PARKED BELOW WHAT PULLS IT BACK OUT, at the top of this tick.
   const keep = cfg.idleFloorUsdg > oneRound ? cfg.idleFloorUsdg : oneRound;
   // NOR WHAT A ROUND LEAVES OVER. The legs' parts round down, so money taken out
@@ -404,7 +448,7 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
   // goes out only while the day has a round's worth of trades left after the
   // buys: they keep first claim on the count, as they do on the money below. It
   // used to take the last ones, and the next buys were refused `ops-cap`.
-  if (tradesLeft() > Math.max(1, buyable.length) && !braked && idleAfterBuys > keep + leftOver) {
+  if (tradesLeft() - (coin ? 1 : 0) > Math.max(1, buyable.length) && !braked && idleAfterBuys > keep + leftOver) {
     const excess = idleAfterBuys - keep;
     // Size the sweep to what the wall will actually take. A deposit is capped at
     // the DAILY limit (policy.ts), and this tick's buys have already eaten into
@@ -454,48 +498,9 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
     }
   }
 
-  // NOTHING BOUGHT, AND THE FEEDS ARE WHY.
-  //
-  // Only reported when the schedule genuinely wanted to buy — cash was
-  // sufficient and there were legs — and every one of them was skipped. A tick
-  // that bought nothing because it had no cash is a different silence with a
-  // different remedy, and saying "the feeds are stale" about it would be
-  // wrong. A sweep to the vault is not a buy, so this still fires beside one:
-  // over a weekend that sweep is the only thing an agent does, and its owner is
-  // still owed the sentence about why.
-  const bought = intents.some((i) => i.kind === "swap" && i.sellToken === cfg.usdg);
-  const shut =
-    !bought && buyBudget > 0n && skippedStale + skippedPaused === cfg.legs.length && cfg.legs.length > 0;
-
-  // ── THE 24/7 FALLBACK ────────────────────────────────────────────────
-  //
-  // ONLY WHEN NOTHING ELSE COULD HAVE TRADED. `shut` is the same condition
-  // `all-legs-stale` reports: the schedule genuinely wanted to buy, there was
-  // cash for it, and every single leg was skipped. So this can never displace
-  // an equity buy, never fire on a short-cash tick, and never fire on a Monday.
-  //
-  // Stocks stay the default. This is the owner's own decision — "keep the
-  // basket, add a 24/7 fallback" — and its whole safety argument is that
-  // everything it can reach was already chosen twice: the symbol is in their
-  // basket ("trade it") and the address is in their signature ("you may").
-  // registry.ts calls that pairing deliberately not automatic, and it stays
-  // that way: a coin the owner merely WATCHES is not reachable from here.
-  //
-  // SIZED LIKE A LEG: what the wall takes in one trade, and what is left of the
-  // day. It asked for the whole buy size whatever the limits were, so on a first
-  // permission's 10 USDG a trade it was refused on every check of a weekend. The
-  // cash has to cover all of it, because being short of money is no reason to
-  // buy a coin. Whatever was parked above kept one of these back, in the
-  // account and in the day.
-  const whole = wholePart(10_000, cfg.buyPerTickUsdg, snap);
-  if (shut && cfg.curve && snap.cashUsdg >= whole && tradesLeft() > 0) {
-    const room = budgetToday - asked();
-    const size = whole < room ? whole : room;
-    const pick = size >= leastPart(whole, snap.dailyCapUsdg) ? pickCurveBuy(cfg, snap, size) : null;
-    if (pick) {
-      intents.push(pick.intent);
-      why.push(pick.why);
-    }
+  if (coin) {
+    intents.push(coin.intent);
+    why.push(coin.why);
   }
 
   const boughtCurve = intents.some((i) => i.kind === "curve-trade");
@@ -565,7 +570,8 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
             needRaw: cfg.buyPerTickUsdg,
             // Named because it changes the remedy: with cash in the vault this
             // clears itself on the unpark, and without it the owner has to act.
-            vaultRaw: snap.vaultUsdg,
+            // What is fetched, that is: a speck in it is not (the top of this tick).
+            vaultRaw: snap.vaultUsdg >= MIN_PARK_RAW ? snap.vaultUsdg : 0n,
           }
         : undefined);
 
