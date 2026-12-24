@@ -50,7 +50,7 @@ function agent(chain: { cash: bigint | "fails"; holds?: boolean | "fails" }) {
       await rail.observe(A, reconciled, look, now);
       const m = mode();
       if (m === "live" && chain.cash !== "fails" && chain.holds !== "fails") {
-        rail.sawBook(chain.holds === true);
+        rail.sawBook(chain.holds === true, chain.cash, now);
         reconciled = chain.cash;
         during?.();
       }
@@ -89,7 +89,7 @@ describe("an agent that has put its last USDG to work", () => {
     const rail = new RailAccount(EVERY);
     await rail.observe(A, null, { cashUsdg: async () => 0n, holdsAssets: async () => true }, 1);
     assert.equal(rail.holdsAssets(), true);
-    rail.sawBook(false);
+    rail.sawBook(false, 0n, 1);
     assert.equal(rail.holdsAssets(), false);
     await rail.observe(A, 0n, { cashUsdg: async () => 0n, holdsAssets: async () => true }, 2);
     assert.equal(rail.holdsAssets(), false, "the chain has answered; the record is not asked again");
@@ -122,12 +122,26 @@ describe("an account with nothing in it", () => {
     const rail = new RailAccount(EVERY);
     let cash = usdc(80);
     const look: RailLook = { cashUsdg: async () => cash, holdsAssets: async () => false };
-    rail.sawBook(false);
+    rail.sawBook(false, 0n, -EVERY);
     await rail.observe(A, 0n, look, 0);
     assert.equal(rail.cashUsdg(0n), usdc(80));
     cash = 0n;
     await rail.observe(A, 0n, look, MIN);
     assert.equal(rail.cashUsdg(0n), 0n);
+  });
+});
+
+describe("a live tick's own reading", () => {
+  it("stands for five minutes like any other", async () => {
+    const rail = new RailAccount(EVERY);
+    let asked = 0;
+    const look: RailLook = { cashUsdg: async () => { asked += 1; return 0n; }, holdsAssets: async () => false };
+    await rail.observe(A, null, look, 0);
+    rail.sawBook(false, 0n, 4 * MIN);
+    await rail.observe(A, 0n, look, 8 * MIN);
+    assert.equal(asked, 1);
+    await rail.observe(A, 0n, look, 9 * MIN);
+    assert.equal(asked, 2);
   });
 });
 
@@ -206,17 +220,18 @@ describe("index.ts", () => {
   it("looks before anything asks for the rail, and tells it what the book holds before a zero can be written", () => {
     const order = [
       "await observeRailAccount();",
+      "await keepRealBooks();",
       "const paper = paperActive();",
       "readAccountBalances(client, grant.smartAccount)",
       "railAccount.sawBook(",
       "reconcileFlowsOrRetry(",
     ].map((s) => TICK.indexOf(s));
     assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!)), `out of order: ${order.join(" < ")}`);
-    const saw = TICK.slice(TICK.lastIndexOf("if (!paper) {", order[3]!), TICK.indexOf("\n    }\n", order[3]!));
-    for (const part of ["balances.vaultUsdg > 0n", "classCashUsdg > 0n", "positions.length", "missingPrice.length", "unpricedByDesign.length", "unreadHeld.length"]) {
+    const saw = TICK.slice(TICK.lastIndexOf("if (!paper) {", order[4]!), TICK.indexOf("\n    }\n", order[4]!));
+    for (const part of ["balances.vaultUsdg >= SMALLEST_HOLDING_USDG", "classCashUsdg >= SMALLEST_HOLDING_USDG", "positions.length", "missingPrice.length", "unpricedByDesign.length", "unreadHeld.length", "balances.cashUsdg"]) {
       assert.ok(saw.includes(part), `${part} counts as held`);
     }
-    assert.ok(TICK.lastIndexOf("if (unreadBook.length) {", order[3]!) > 0, "a book that did not read has returned by then");
+    assert.ok(TICK.lastIndexOf("if (unreadBook.length) {", order[4]!) > 0, "a book that did not read has returned by then");
   });
 
   it("the rail reads both answers from it, and no one writes the reconciler's figure for it", () => {
@@ -226,8 +241,8 @@ describe("index.ts", () => {
     assert.doesNotMatch(look, /lastCashUsdg\s*[-+]?=[^=]/);
     assert.match(look, /hasOpenBasis\(agentId, "live"\)/, "a lookup that throws, never basisSymbols, which answers a failed query with an empty list");
     assert.match(look, /if \(rows === null\) throw/);
-    assert.match(look, /MORPHO\.steakhouseUsdgVault/);
-    assert.match(look, /for \(const vault of custodyAddressesOf\(grant\)\) \{\s*if \(\(await balanceOf\(CASH\.USDG, vault\)\) > 0n\) return true;/, "change in a coin vault is cash too");
+    assert.match(look, /if \(unread\.includes\("vault"\)\) throw/);
+    assert.match(look, /for \(const vault of custodyAddressesOf\(grant\)\) \{\s*if \(\(await balanceOf\(CASH\.USDG, vault\)\) >= SMALLEST_HOLDING_USDG\) return true;/, "change in a coin vault is cash too");
     assert.match(look, /railAccount\.observe\(grant\.smartAccount, lastCashUsdg,/);
   });
 

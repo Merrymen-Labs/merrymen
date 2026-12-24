@@ -359,8 +359,11 @@ describe("THE BOOKING (review-accounting's nine pins)", () => {
     assert.match(steady, /baselineUsdg: lastCashUsdg,\s*since: baselineSince,\s*unattributed: baselineUnattributed,\s*settled: takeSettlements\(\),\s*cashUsdg,\s*opsInFlight,\s*writesInInterval: ledgerWrites !== ledgerWritesAtSnapshot,/);
     const fold = steady.indexOf("lastCashUsdg = l.baselineUsdg;");
     const hold = steady.indexOf('if (l.verdict.action === "hold") {');
-    const infer = steady.indexOf('if (l.verdict.action === "infer") await bookInferredChange(l.verdict.deltaUsdg, receiptHead, scan);');
+    const infer = steady.indexOf("await bookInferredChange(l.verdict.deltaUsdg, receiptHead, scan, seenChange?.cashUsdg === cashUsdg ? seenChange.head : receiptHead);");
     assert.ok(fold > 0 && hold > fold && infer > hold);
+    // A look from a practice tick is put off before anything is booked.
+    const putOff = steady.indexOf("if (practising && l.verdict.deltaUsdg !== 0n) {");
+    assert.ok(putOff > hold && steady.indexOf('return "held";', putOff) < infer);
     assert.match(steady.slice(hold, infer), /return "held";/);
     assert.match(f, /lastCashUsdg = cashUsdg;\s*baselineSince = listedAt;\s*baselineUnattributed = false;\s*ledgerWritesAtSnapshot = ledgerWrites;\s*baselineHead = receiptHead \?\? baselineHead;\s*receiptsInInterval = 0n;/);
     // The resolver never moves the write count; it queues, once per op, BEFORE the row is written.
@@ -447,16 +450,16 @@ describe("THE BOOKING (review-accounting's nine pins)", () => {
     const f = arrow("reconcileFlows");
     // The head is read after the scan's branch and before the ledger read, only
     // where a receipt could be looked for; the first look places the floor.
-    const head = f.indexOf("const receiptHead = !covered && scan?.head && !paperActive() ? await scan.head().catch(() => null) : null;");
+    const head = f.indexOf("const receiptHead = !covered && scan?.head && (practising || !paperActive()) ? await scan.head().catch(() => null) : null;");
     assert.ok(head > f.indexOf("covered = await scanChainFlows(scan);") && head < f.indexOf("const listedAt = Math.floor(Date.now() / 1000);"));
-    assert.match(f.slice(head), /^const receiptHead = [^\n]*\n\s*if \(receiptFloor === null\) receiptFloor = receiptFloorAfter\(null, receiptHead\);/);
+    assert.match(f.slice(head), /^const receiptHead = [^\n]*\n\s*if \(receiptFloor === null && !practising\) receiptFloor = receiptFloorAfter\(null, receiptHead\);/);
     // The booking: the residual after what this interval's receipts explain;
     // paper only through record(); the window from the baseline's head and the floor.
     const at = f.indexOf("const bookInferredChange = async (");
     const g = f.slice(at, f.indexOf("\n    };\n", at));
     assert.match(g, /const residual = deltaUsdg - receiptsInInterval;\s*if \(residual === 0n\) return;/);
     assert.match(g, /if \(paperActive\(\)\) return record\(residual, "no trade explains this"\);/);
-    assert.match(g, /const window = receiptWindow\(\{ baselineHead, floor: receiptFloor, head \}\);/);
+    assert.match(g, /const window = receiptWindow\(\{ baselineHead, floor: receiptFloor, head: upTo \}\);/);
     assert.match(g, /await bookInferredReceipt\(read, \{\s*agentId,\s*mode: "live",\s*deltaUsdg6: residual,\s*flowBookedForTx: \(txHash\) => hasFlowForTx\(agentId, txHash\),/);
     // A booked receipt counts BEFORE anything after it can throw, and a failed
     // refresh leaves the next tick to re-read both peaks.

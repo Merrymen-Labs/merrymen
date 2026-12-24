@@ -695,6 +695,8 @@ const usdgNum = (v: bigint) => Number(formatUnits(v, USDG_DECIMALS));
  * does not know what.
  */
 const MATERIAL_DRIFT_USDG = 10_000n;
+/** One cent. Less than that left in a vault is what rounding leaves behind, not something the account holds. */
+const SMALLEST_HOLDING_USDG = 10_000n;
 const fmt = (v: bigint) => formatUnits(v, USDG_DECIMALS);
 
 function swapRouterFor(cfg: ResolvedConfig): `0x${string}` {
@@ -4431,6 +4433,13 @@ async function main() {
     // `head` reads the chain head uncached, for a receipt's window
     // (flow-inference.ts RULE 4).
     scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint> },
+    /**
+     * This is the real account's cash, seen from a PRACTICE tick (keepRealBooks).
+     * Such a look books nothing. It closes an interval the agent's own trade
+     * explains, or moves an unchanged baseline to now; a change nothing explains
+     * is put off to the next live look, which reads the whole book.
+     */
+    practising = false,
   ): Promise<"held" | "settled"> => {
     const record = async (
       deltaUsdg: bigint,
@@ -4450,11 +4459,14 @@ async function main() {
         // never moved by a simulated balance either: the flow and the peak are
         // one decision, and letting the peak move on a refused flow would leave
         // the pair in exactly the split state the anchor work existed to fix.
-        console.log(
-          `[flows] paper agent — not booking ${inbound ? "+" : "-"}${fmt(amount)} USDG as capital (${why}); ` +
-            `a simulated balance change is not a deposit`,
+        //
+        // AND THE LOOK FAILS WITH IT. Only a live tick gets here, so this one
+        // read real cash and the rail changed under it (its owner turned Live
+        // trading off, say). Returning as if the flow were booked moved the
+        // baseline past the money: never booked, and charged a fee as profit.
+        throw new Error(
+          `the agent went over to practice during this look, so ${inbound ? "+" : "-"}${fmt(amount)} USDG is not booked yet (${why})`,
         );
-        return;
       }
       const landed = await addFlow({
         agentId,
@@ -4543,13 +4555,15 @@ async function main() {
       deltaUsdg: bigint,
       head: bigint | null,
       s?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant },
+      /** The last block the change can be in: `head`, or where a practice look first saw it. */
+      upTo: bigint | null = head,
     ): Promise<void> => {
       const residual = deltaUsdg - receiptsInInterval;
       if (residual === 0n) return;
       // Paper books no capital at all (record() says so), and has no receipt.
       if (paperActive()) return record(residual, "no trade explains this");
       let why = "no chain reader was handed to this look";
-      const window = receiptWindow({ baselineHead, floor: receiptFloor, head });
+      const window = receiptWindow({ baselineHead, floor: receiptFloor, head: upTo });
       if ("none" in window) why = window.none;
       else if (s) {
         let read: Parameters<typeof scanAndBookDepositWindow>[0] | null = null;
@@ -4769,9 +4783,11 @@ async function main() {
     // where a receipt could be looked for — live, with the chain seam, the scan
     // not covering — and never fatal: a head that will not read only means a
     // change this look finds is booked by inference, as before. The first look
-    // of a process places the floor, above anything an earlier one inferred.
-    const receiptHead = !covered && scan?.head && !paperActive() ? await scan.head().catch(() => null) : null;
-    if (receiptFloor === null) receiptFloor = receiptFloorAfter(null, receiptHead);
+    // of a process places the floor, above anything an earlier one inferred —
+    // a practice look only once it has settled (at the end): one that is put off
+    // has judged nothing, and the live look after it may still infer.
+    const receiptHead = !covered && scan?.head && (practising || !paperActive()) ? await scan.head().catch(() => null) : null;
+    if (receiptFloor === null && !practising) receiptFloor = receiptFloorAfter(null, receiptHead);
 
     // THE LEDGER, READ ONCE AND AFTER THE BALANCE — and the settlement queue
     // only after the ledger. The resolver queues a settlement BEFORE it writes
@@ -4866,6 +4882,15 @@ async function main() {
           materialDriftUsdg: MATERIAL_DRIFT_USDG,
           why: accounting.why,
         });
+        // FROM A PRACTICE TICK, only what needs no judgement: a hosted account
+        // that has what the anchor said it had, or a self-hosted one whose books
+        // are open. An opening balance, a change across the downtime and a
+        // missing anchor are the live look's, as they always were.
+        if (practising && !(plan.action === "resume-clean" ||
+          (plan.action === "legacy-local" && (await getAgentFinancials(agentId)).hwmUsdg > 0))) {
+          settlementQueue = [...settled, ...settlementQueue];
+          return "held";
+        }
         if (plan.action === "resume-clean" || plan.action === "resume-with-drift") {
           await doubtUnreadSettlements(agentId, anchorShift.unread);
         }
@@ -4896,6 +4921,10 @@ async function main() {
               opsInFlight: false,
               writesInInterval: ledgerWrites > 0 || wroteSince(earlierLanded, settlementsQueued),
             });
+            if (practising && l.verdict.action === "infer" && l.verdict.deltaUsdg !== 0n) {
+              settlementQueue = [...settled, ...settlementQueue];
+              return "held";
+            }
             await doubtUnreadSettlements(agentId, l.unread);
             if (l.verdict.action === "infer") await record(l.verdict.deltaUsdg, "changed while the worker was stopped");
           }
@@ -4953,9 +4982,20 @@ async function main() {
         console.log(`[flows] an op is still in flight — not inferring a flow from this cash change; baseline kept`);
         return "held";
       }
-      if (l.verdict.action === "infer") await bookInferredChange(l.verdict.deltaUsdg, receiptHead, scan);
+      if (l.verdict.action === "infer") {
+        if (practising && l.verdict.deltaUsdg !== 0n) {
+          // MONEY CAME OR WENT WHILE THE AGENT PRACTISED. The live look books it,
+          // however much later that is; where it was first seen is kept, so its
+          // receipt is still looked for among a few minutes of blocks.
+          if (receiptHead !== null && seenChange?.cashUsdg !== cashUsdg) seenChange = { cashUsdg, head: receiptHead };
+          return "held";
+        }
+        await bookInferredChange(l.verdict.deltaUsdg, receiptHead, scan, seenChange?.cashUsdg === cashUsdg ? seenChange.head : receiptHead);
+      }
     }
 
+    if (receiptFloor === null) receiptFloor = receiptFloorAfter(null, receiptHead);
+    seenChange = null;
     lastCashUsdg = cashUsdg;
     baselineSince = listedAt;
     baselineUnattributed = false;
@@ -5034,9 +5074,10 @@ async function main() {
     // hold this account's own assets — without it a class buy pairs with
     // nothing and books as a withdrawal. See ClassifyInput.custodyAddresses.
     scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint> },
+    practising = false,
   ): Promise<"held" | "settled"> => {
     try {
-      return await reconcileFlows(agentId, cashUsdg, equityUsdg, scan);
+      return await reconcileFlows(agentId, cashUsdg, equityUsdg, scan, practising);
     } catch (e) {
       console.log(
         `[flows] reconcile aborted (${e instanceof Error ? e.message : String(e)}) — the scan cursor and the ` +
@@ -5215,6 +5256,8 @@ async function main() {
   let receiptFloor: bigint | null = null;
   /** What receipts booked for the open interval explain, signed raw 6dp — a retried look books only the rest. */
   let receiptsInInterval = 0n;
+  /** A change a practice look saw and left for the live one: the cash it found, and the first head it found it at. */
+  let seenChange: { cashUsdg: bigint; head: bigint } | null = null;
   /** What the stranded resolver settled since the last look (flow-inference.ts rule 2). */
   let settlementQueue: Settlement[] = [];
   /** Every op this process queued a settlement for — a retried row write never shifts twice. */
@@ -5487,6 +5530,42 @@ async function main() {
     accounting.contributionsDoubted = t.doubted;
     accounting.why = t.why;
   }
+
+  /** Whose books these are: the account the cash baseline, its counters and any doubt belong to. */
+  let booksAccount: string | null = null;
+  /**
+   * ANOTHER ACCOUNT, ANOTHER SET OF BOOKS.
+   *
+   * An owner who runs their own install can sign for a different account without
+   * restarting it. Its cash was then compared with the last cash of the one
+   * before, so the difference between two accounts was booked as money its owner
+   * had put in or taken out, and the peak its loss limit is measured from moved
+   * with it.
+   *
+   * Called as the new account is armed, before anything of its own is read, and
+   * does nothing for a permission renewed on the same account.
+   */
+  function openBooksFor(account: string): void {
+    const id = account.toLowerCase();
+    if (booksAccount !== null && booksAccount !== id) {
+      lastCashUsdg = null;
+      baselineSince = null;
+      baselineUnattributed = false;
+      baselineHead = null;
+      receiptFloor = null;
+      receiptsInInterval = 0n;
+      seenChange = null;
+      settlementQueue = [];
+      ledgerWrites = ledgerWritesAtSnapshot = 0;
+      chainScanCursor = null;
+      lastRealBooksAt = 0;
+      initialCapitalComplete = false;
+      firstFunding = { sinceMs: null, waits: false };
+      anchorVerdict = null;
+      setTruth(INITIAL_CONTRIBUTION_TRUTH);
+    }
+    booksAccount = id;
+  }
   /**
    * The block the deposit scan has read up to, for this process.
    *
@@ -5527,6 +5606,8 @@ async function main() {
    * agent per five minutes across the fleet is noise beside a tick.
    */
   const REAL_GAS_READ_EVERY_MS = 5 * 60_000;
+  /** How often its real cash is compared with its books (keepRealBooks): several times in the hour a receipt can be looked for. */
+  const REAL_BOOKS_READ_EVERY_MS = 15 * 60_000;
   const browserCfg = () =>
     cfg.browserUrl && cfg.browserToken
       ? { baseUrl: cfg.browserUrl, token: cfg.browserToken }
@@ -5921,14 +6002,67 @@ async function main() {
           if (rows === null) throw new Error("class positions unread");
           if (activeClassPositions(rows).length > 0) return true;
         }
-        if ((await balanceOf(MORPHO.steakhouseUsdgVault)) > 0n) return true;
+        const { vaultUsdg, unread } = await readAccountBalances(client, grant.smartAccount);
+        if (unread.includes("vault")) throw new Error("savings vault unread");
+        if (vaultUsdg >= SMALLEST_HOLDING_USDG) return true;
         // Change left in a coin vault is the owner's cash too: the tick counts it.
         for (const vault of custodyAddressesOf(grant)) {
-          if ((await balanceOf(CASH.USDG, vault)) > 0n) return true;
+          if ((await balanceOf(CASH.USDG, vault)) >= SMALLEST_HOLDING_USDG) return true;
         }
+        // AND WHAT THE LEDGER DOES NOT NAME: shares sent in, or bought before a
+        // cost was kept. The live tick counts them from the chain, so asking the
+        // ledger alone forgot them at a restart, and the agent then practised for
+        // good beside real shares nobody was looking after.
+        const held = await readPositions(client, grant.smartAccount, watchTokens, new Map());
+        if (held.balances.size > 0) return true;
+        if (held.readFailed || held.unreadBalances.length > 0) throw new Error("holdings unread");
         return false;
       },
     });
+  };
+  /** When a practice tick last looked at the real account's cash (keepRealBooks). */
+  let lastRealBooksAt = 0;
+  /**
+   * THE REAL ACCOUNT'S BOOKS, WHILE THE AGENT PRACTISES.
+   *
+   * Cash is compared from one live tick to the next. An agent that went over to
+   * practice right after a real trade, or after sending its last USDG home, kept
+   * that comparison open for as long as it practised: the next deposit, days
+   * later, was put down to the trade, never booked, and charged a fee as profit.
+   * A withdrawal made meanwhile read as a loss, and the loss limit refused every
+   * buy. And a comparison left standing for over an hour starts too far back to
+   * find a deposit's receipt, so contributions read as unknown from then on.
+   *
+   * So a practice tick looks as well, at the account and never at the pretend
+   * book: at once while such a trade is open, then every quarter of an hour. It
+   * books nothing (reconcileFlows `practising`).
+   *
+   * NOT where another reader keeps these books: the receipt scan, which picks up
+   * where it left off; the first deposits, proved from their own receipts; and
+   * the Perps wallet, whose cash also moves to and from the venue.
+   */
+  const keepRealBooks = async (): Promise<void> => {
+    if (!active || !paperActive() || firstFundingOpen() || cfg.depositScanEnabled || cfg.workerWallet === "perps") return;
+    const open = lastCashUsdg !== null && (ledgerWrites !== ledgerWritesAtSnapshot || settlementQueue.length > 0);
+    if (!open && Date.now() - lastRealBooksAt < REAL_BOOKS_READ_EVERY_MS) return;
+    lastRealBooksAt = Date.now();
+    const { agentId, client, grant } = active;
+    const account = grant.smartAccount as `0x${string}`;
+    let cashUsdg: bigint;
+    try {
+      cashUsdg = await client.readContract({
+        address: CASH.USDG as `0x${string}`, abi: erc20Abi, functionName: "balanceOf", args: [account],
+      });
+    } catch {
+      return; // A read that did not happen is not a change.
+    }
+    await reconcileFlowsOrRetry(
+      agentId,
+      cashUsdg,
+      cashUsdg,
+      { chain: makeReconcileChain(client), head: () => client.getBlockNumber({ cacheTime: 0 }), smartAccount: account, grant },
+      true,
+    );
   };
   /**
    * THIS TICK'S CURVE RESERVES, from the pricing pass that already read them.
@@ -7812,6 +7946,7 @@ async function main() {
     // would then carry the local zero up to the shared database as the new
     // durable truth. (The mirror's own upsert is monotonic now, so that second
     // half is closed too; this is the first half.)
+    openBooksFor(grant.smartAccount);
     await restoreAnchoredHighWaterMark(agentId);
 
     // The soul's name is the source of truth — mirror it onto the roster. The
@@ -12311,6 +12446,7 @@ async function main() {
     await refreshConfig();
     const armed = await syncGrant();
     await observeRailAccount();
+    await keepRealBooks();
 
     // Settings can change while this research wake was waiting for a trade.
     // It must never become an extra review/execution tick for another rail.
@@ -12989,8 +13125,9 @@ async function main() {
     // a withdrawal from the vault included, would be sent to the practice book.
     if (!paper) {
       railAccount.sawBook(
-        balances.vaultUsdg > 0n || classCashUsdg > 0n ||
+        balances.vaultUsdg >= SMALLEST_HOLDING_USDG || classCashUsdg >= SMALLEST_HOLDING_USDG ||
           positions.length + missingPrice.length + unpricedByDesign.length + unreadHeld.length > 0,
+        balances.cashUsdg,
       );
     }
 

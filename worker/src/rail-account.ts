@@ -40,9 +40,18 @@ export class RailAccount {
   /** `everyMs`: how long a reading stands while nothing else reads the account. */
   constructor(private readonly everyMs: number) {}
 
-  /** A live tick read the whole book off the chain, which outranks any record. */
-  sawBook(holdsAssets: boolean): void {
+  /**
+   * A live tick read the whole book off the chain, which outranks any record.
+   *
+   * ITS CASH AS WELL. The reconciler still says zero while the tick that found
+   * the money is running. An agent whose last holding was gone by then was moved
+   * to practice halfway through that tick: the deposit was not booked, a fee was
+   * charged on it as profit, and the buys that followed were pretend ones.
+   */
+  sawBook(holdsAssets: boolean, cashUsdg: bigint, now = Date.now()): void {
     this.held = holdsAssets;
+    this.cash = cashUsdg;
+    this.readAt = now;
   }
 
   /**
