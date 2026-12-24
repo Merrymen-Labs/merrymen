@@ -110,14 +110,15 @@ merrymen update     # upgrade later (stops the band, installs, restarts)`}
           it and the funds are gone — there is no recovery service.
         </div>
         <p>
-          The caps you set — per-trade, daily, ops/day, drawdown breaker, key expiry — are enforced{" "}
-          <strong>by the account contract on every operation</strong>. The worker can tighten within
-          them but never widen them without a new signed grant.
+          The size of each buy, what the agent may trade and the day its key expires are checked{" "}
+          <strong>by the account contract on every operation</strong>. The daily total, the trades per
+          day and the drawdown breaker are counted by merrymen&apos;s own software, the worker, before it
+          signs. The worker can tighten any of them but never widen them without a new signed grant.
         </p>
         <div className="callout">
-          <strong>Going live is one key.</strong> To sign real trades, paste a free{" "}
+          <strong>Going live takes a key and a switch.</strong> To sign real trades, paste a free{" "}
           <a href="https://dashboard.pimlico.io" target="_blank" rel="noreferrer">Pimlico</a> API key in
-          settings — merrymen builds the bundler URL for your wallet&apos;s chain automatically, so it can
+          settings and turn on Live trading — merrymen builds the bundler URL for your wallet&apos;s chain automatically, so it can
           never point at the wrong one. No key? The band runs in <strong>practice mode</strong>: real
           market, full policy + simulation, no signing. Advanced users can still paste a full bundler
           URL (Alchemy or self-hosted) instead.
@@ -126,7 +127,7 @@ merrymen update     # upgrade later (stops the band, installs, restarts)`}
         {/* ── run ── */}
         <h2 id="run">Run it</h2>
         <pre className="code">
-{`merrymen start      # dashboard (localhost:3100) + the 24/7 worker
+{`merrymen start      # dashboard (localhost:3100) + the worker
 merrymen doctor     # node / keys / RPC / bundler / grant / db checks
 merrymen status     # heartbeat, grant, trades, equity
 merrymen selftest   # one policy-legal no-op through the full pipeline
@@ -205,7 +206,8 @@ merrymen kill       # kill switch — destroys the grant`}
           </tbody>
         </table>
         <p>
-          <strong>It speaks first too</strong> (toggle in settings): a ping the moment a trade lands
+          <strong>It speaks first too</strong> (toggle in settings, while your bot is linked and the
+          agent is running): a ping the moment a trade lands
           or the wall turns one back, warnings for grant expiry / drawdown / low gas, your price
           alerts, and a daily campfire report at the hour you pick.
         </p>
@@ -305,7 +307,7 @@ merrymen kill       # kill switch — destroys the grant`}
 
         {/* ── custom ── */}
         <h2 id="custom">Write your own bot</h2>
-        <p>Your strategies live in <code className="inline">~/.merrymen/strategies/</code> — hot-reloaded, crash-isolated, and unable to exceed the caps you signed.</p>
+        <p>Your strategies live in <code className="inline">~/.merrymen/strategies/</code> — hot-reloaded, crash-isolated, and held to the limits you set.</p>
         <pre className="code">
 {`merrymen strategy new my-bot   # commented template
 # edit it, select "my-bot" in settings — done`}
@@ -349,10 +351,10 @@ merrymen kill       # kill switch — destroys the grant`}
         <p>
           One rule: <strong>the model proposes, deterministic code disposes.</strong> No strategist,
           Telegram message, or voice note ever constructs calldata, moves funds, or touches your PC
-          without passing a closed, typed command set and — for money — the on-chain policy wall.
+          without passing a closed, typed command set and — for money — the policy wall.
         </p>
         <ul>
-          <li><strong>Trades</strong> pass caps enforced by the account contract; every swap is simulated first.</li>
+          <li><strong>Trades</strong> pass the per-trade limit your account contract enforces and the daily, trade-count and loss limits the worker enforces; every swap is simulated first.</li>
           <li><strong>Transfers</strong> out through chat are refused: no wallet signed at or after 00:35:24 UTC on 2 August 2026 carries a transfer permission. Money leaves with your owner key.</li>
           <li><strong>PC actions</strong> are off by default, per-capability, allowlisted, and the sharp ones are confirmed.</li>
           <li><strong>Secrets</strong> live only in <code className="inline">~/.merrymen</code> and are masked before they ever reach the browser.</li>
@@ -366,14 +368,13 @@ merrymen kill       # kill switch — destroys the grant`}
         <p>
           A first-party agent is custodial by construction — their servers, their keys, their
           discretion; the safety story is a terms-of-service. merrymen inverts the trust: the agent
-          runs on <em>your</em> machine, the keys never leave it, and the caps live in your account
-          contract on-chain — so a compromised agent can trade inside the wall, but cannot sign on
-          your behalf, cannot send funds to an address you never registered, and cannot touch your
-          ETH. And you
-          can check, not believe: the dashboard links the account contract, session key, and every
-          cap to the block explorer, and its <strong>prove the wall</strong> button fires malicious
-          intents — an oversized trade, a &ldquo;send everything to 0xevil&rdquo; transfer, an
-          expired key — through the live policy so you can watch each one bounce.
+          runs on <em>your</em> machine, the keys never leave it, and the per-trade size, the allowed
+          tokens and the end date live in your account contract on-chain — so a compromised agent can
+          trade inside those, but cannot sign on your behalf, cannot send funds to an address you never
+          registered, and can spend your ETH only on network fees. The daily total, the trade count and
+          the loss stop are the worker&apos;s own count, and they hold as long as the worker does. And you
+          can check, not believe: the dashboard links the account contract and the session key to the
+          block explorer.
         </p>
 
         {/* ── config ── */}
@@ -404,7 +405,7 @@ merrymen kill       # kill switch — destroys the grant`}
         <h3>The dashboard won&apos;t open</h3>
         <p>Run <code className="inline">merrymen doctor</code>. The prebuilt dashboard ships with the package, so a missing build usually means an interrupted install — reinstall with <code className="inline">npm i -g merrymen@latest</code>.</p>
         <h3>Trades never land</h3>
-        <p>Live trading needs three things together: the wallet on <strong>mainnet · 4663</strong>, a <strong>Pimlico API key</strong> in settings (or a full bundler URL), and the smart account funded with <strong>ETH for gas and USDG for capital</strong>. Without a bundler key the agent stays in practice mode — it simulates but never signs. On testnet no trade can land by design: the stock-token venues aren&apos;t deployed, so swaps no-route, and any USDG you sent there reads 0 because merrymen only knows the mainnet token addresses. Switch to mainnet for real fills.</p>
+        <p>Live trading needs four things together: the <strong>Live trading</strong> switch on in settings, the wallet on <strong>mainnet · 4663</strong>, a <strong>Pimlico API key</strong> in settings (or a full bundler URL), and the smart account funded with <strong>ETH for gas and USDG for capital</strong>. Without a bundler key the agent stays in practice mode — it simulates but never signs. On testnet no trade can land by design: the stock-token venues aren&apos;t deployed, so swaps no-route, and any USDG you sent there reads 0 because merrymen only knows the mainnet token addresses. Switch to mainnet for real fills.</p>
         <h3>Telegram says “not authorized”</h3>
         <p>Only allowlisted chats are obeyed. Send <code className="inline">/link &lt;code&gt;</code> with the code from settings to claim ownership.</p>
         <h3>A PC command is refused</h3>
@@ -445,7 +446,7 @@ merrymen kill       # kill switch — destroys the grant`}
           Yes — expiry applies in <strong>every</strong> mode, paper and live. It&apos;s the guarantee
           that a forgotten agent can&apos;t run forever, and it&apos;s enforced twice: the worker retires
           the agent, and on-chain the account contract refuses the dead key regardless. Renewal is
-          the same single signature either way.
+          the same either way: one signature, plus the network fee that cancels the old permission.
         </p>
         <h3>This feels built for devs — is easier onboarding coming? A desktop app?</h3>
         <p>

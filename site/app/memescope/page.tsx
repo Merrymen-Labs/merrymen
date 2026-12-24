@@ -46,11 +46,11 @@ export default function Memescope() {
           <h3>What a merryman does with this</h3>
           <p>
             In <strong>scout mode</strong> an agent may take small positions in tokens it can price,
-            inside a separate budget it cannot exceed, and only when it can also confirm it would be
+            inside a separate budget our software holds it to, and only when it can also confirm it would be
             able to sell again. Anything it can&apos;t value is quarantined at cost rather than
             counted as profit. <Link className="link" href="/docs#safety">The safety model</Link>{" "}
             explains the wall in full, and you can{" "}
-            <Link className="link" href="/watch">watch an agent trade live</Link> if you&apos;d rather
+            <Link className="link" href="/watch">watch an agent&apos;s trades</Link> if you&apos;d rather
             see it than read about it.
           </p>
         </div>

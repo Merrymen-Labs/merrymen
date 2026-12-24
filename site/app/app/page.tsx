@@ -46,8 +46,8 @@ export default function AppPage() {
           </h1>
           <p className="app-lede" data-reveal="up">
             Your agent&apos;s owner key is <strong>born on the phone</strong>, lives in the secure
-            enclave, and never touches a server. The permission wall — the caps the chain itself
-            enforces — gets signed by your thumb.
+            enclave, and never touches a server. The permission wall gets signed by your thumb, and the
+            chain itself checks the size of each buy and the end date.
           </p>
           <div className="app-hero-cta" data-reveal="up">
             <a className="btn btn-primary has-box" href={ANDROID_DOWNLOAD}>
@@ -217,8 +217,7 @@ export default function AppPage() {
           <div className="app-get-card" data-reveal="up">
             <h3>iOS — the waiting list</h3>
             <p>
-              No build yet, and we won&apos;t pretend otherwise. Leave an email and you&apos;ll hear
-              when there is something real to install — that&apos;s the whole promise.
+              No build yet, and we won&apos;t pretend otherwise. You can join the waiting list.
             </p>
             <IosBetaForm />
           </div>

@@ -35,11 +35,11 @@ const INVENTORY = [
     detail: "The session key the agent trades with, minted fresh at every renewal.",
     today: "ECDSA on secp256k1",
     exposure:
-      "Breakable too, but bounded: a forged agent key still can't leave the wall's caps, assets, recipients or expiry.",
+      "Breakable too, but bounded: a forged agent key still can't leave the wall's per-trade size, assets, recipients or expiry.",
   },
   {
     what: "The permission wall",
-    detail: "The caps, assets and recipients the account contract enforces on the agent's key.",
+    detail: "The per-trade size, assets, recipients and expiry the account contract enforces on the agent's key.",
     today: "Rules checked by the contract, not a key",
     exposure: "Unaffected. The wall keeps holding whatever signs behind it.",
   },
@@ -161,8 +161,8 @@ export default function PqcPage() {
             changing its address. Moving off ECDSA should not mean moving your money.
           </li>
           <li>
-            <strong>The wall doesn&apos;t care who signs.</strong> The caps, assets and recipients your agent is
-            held to are a policy the account contract checks, separate from the key. A post-quantum agent key
+            <strong>The wall doesn&apos;t care who signs.</strong> The per-trade size, assets, recipients
+            and expiry your agent is held to are a policy the account contract checks, separate from the key. A post-quantum agent key
             sits behind the same wall.
           </li>
           <li>

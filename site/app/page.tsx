@@ -92,15 +92,17 @@ function Wordmark() {
   bundler key — while the button above them now opens the hosted app, where
   neither step exists. Rewritten for the path the primary CTA actually takes.
 
-  Step 2 deliberately does NOT promise paper trading. It used to say the agent
-  "trades on paper instantly", and hosted cannot do that today: paperActive()
-  requires no executor, and hosted always injects the house bundler key. Put
-  that sentence back when the worker keys paper on capability instead.
+  Step 3 promises only what the owner can do, never that an agent trades: money
+  in the account starts nothing by itself, and on the hosted app merrymen opens
+  real trading agent by agent (worker/src/fleet-rollout.ts). Step 2 names who
+  holds which limit, because the account contract does not hold all of them
+  (packages/core/src/wall.ts). A renewal is never "free": it cancels the old
+  permission on chain first, and the account pays for that.
 */
 const STEPS: [string, string, string][] = [
-  ["1", "Open it and connect a wallet", "No install, nothing to run, no card. Your wallet signs to prove it is you — it never moves anything, and merrymen never sees a private key of yours."],
-  ["2", "Sign the wall", "Choose what your agent may spend and how long its key lives, then sign once. That signature IS the limit: your account contract checks it on every operation, so the agent cannot exceed it even if our software is compromised."],
-  ["3", "Fund it and it trades", "Send it some money and it starts working the market. Change the limits whenever you like — re-signing is free and instant. Steer it from Telegram if you prefer, or take everything back out with your own key."],
+  ["1", "Open it and sign in", "No install, nothing to run, no card. Sign in with X or email, name your agent and pick what it trades. merrymen never sees a private key of yours."],
+  ["2", "Sign the wall", "Choose what your agent may spend and how long its permission lasts, then sign once. Your account contract checks the size of each buy, what it may trade and the end date. merrymen's software counts the day, the number of trades and the loss stop."],
+  ["3", "Practise, then go live", "It can practise with pretend money at live prices. Real trades need money in its account, Live trading turned on, and real trading open for your agent, which merrymen does one agent at a time. Steer it from Telegram if you prefer, or take everything back out with your own key."],
 ];
 
 async function publicAgents(): Promise<PublicAgent[] | null> {
@@ -127,9 +129,9 @@ export default async function Home() {
       <section className="hero home-hero">
           <div className="wrap hero-layout">
           <div className="hero-copy">
-            <p className="hero-eyebrow">Trading agents with on-chain limits</p>
+            <p className="hero-eyebrow">Trading agents with limits you set</p>
             <h1 className="hero-statement">Your agent.<br /><span className="accent">Your rules.</span></h1>
-            <p className="hero-sub">Meet your Merryman. A trading agent you can name, chat with, and put to work — with limits enforced on-chain and an owner key that stays yours.</p>
+            <p className="hero-sub">Meet your Merryman. A trading agent you can name, chat with, and put to work — inside limits you choose, with an owner key that stays yours.</p>
             <div className="hero-cta">
               <div className="path">
                 <span>For traders</span>
@@ -153,14 +155,14 @@ export default async function Home() {
         <div className="wrap">
           <div className="section-head">
             <div className="tag" data-reveal="fade"><span className="n">01</span> — what it is</div>
-            <h2>An agent that works Sherwood while you sleep.</h2>
-            <p>The strategist proposes. Deterministic code disposes. The chain enforces the wall you signed.</p>
+            <h2>An agent that can work Sherwood while you sleep.</h2>
+            <p>The strategist proposes. Deterministic code disposes. Your account contract refuses any call outside the permission you signed.</p>
           </div>
           <div className="steps">
             <div className="step">
               <div className="num">1</div>
               <h4>You set the wall</h4>
-              <p>How much per trade, how often, how long the key lives, and where value may land. That signature is the limit.</p>
+              <p>How much per trade, how much a day, how often, and when the permission ends. You choose, and you sign it once.</p>
             </div>
             <div className="step">
               <div className="num">2</div>
@@ -169,8 +171,8 @@ export default async function Home() {
             </div>
             <div className="step">
               <div className="num">3</div>
-              <h4>The chain decides</h4>
-              <p>Every swap is quoted first. Inside the caps, it lands. Outside them, it is refused, and the refusal is shown with the same weight as a win.</p>
+              <h4>The checks decide</h4>
+              <p>Every swap is quoted first. Inside your limits, the order can go through. Outside them, it is refused, and the refusal is shown with the same weight as a win.</p>
             </div>
           </div>
         </div>
@@ -185,11 +187,11 @@ export default async function Home() {
           <div className="safety">
             <div className="quote">The rule of the house: <b>the model proposes, deterministic code disposes.</b></div>
             <p>
-              Your owner key never leaves you. The agent holds a session key, and the account contract
-              checks the caps on every operation — per trade, per day, how many ops, the drawdown breaker,
-              and when the key expires. A transfer out through chat is refused. Money comes home with your
-              owner key. One command destroys the grant. The dashboard shows the contract, the key, and
-              every cap, and <b>prove the wall</b> fires malicious intents so you can watch each one bounce.
+              Your owner key is never sent to merrymen. The agent holds a session key, and your account
+              contract checks every operation it makes: the size of each buy, which contracts and tokens it
+              may touch, and the end date. merrymen&apos;s software counts the rest before it signs: the
+              day&apos;s total, the number of trades and the loss stop. A transfer out through chat is
+              refused. Money comes home with your owner key. One command destroys the grant.
             </p>
           </div>
         </div>
@@ -205,13 +207,13 @@ export default async function Home() {
           <div className="steps steps-two">
             <div className="step">
               <div className="num">Paper</div>
-              <h4>Self-hosted, nothing at risk</h4>
-              <p>Install it and the band starts on paper: live prices, simulated fills, zero funds. You watch it trade before a coin moves.</p>
+              <h4>Practice, nothing at risk</h4>
+              <p>Live prices, simulated fills, zero funds. You watch it trade before a coin moves. Install it yourself and the band starts here.</p>
             </div>
             <div className="step">
               <div className="num">Live</div>
               <h4>Funded, inside the wall</h4>
-              <p>The hosted app is this path. Open it, sign the wall, send it money. Real fills, still inside the caps. Take it back out with your owner key.</p>
+              <p>Real orders need money in the account and Live trading switched on. On the hosted app, merrymen also opens real trading one agent at a time. Take your money back out with your owner key.</p>
             </div>
           </div>
         </div>
@@ -247,7 +249,7 @@ export default async function Home() {
           <div className="section-head">
             <div className="tag" data-reveal="fade"><span className="n">05</span> — quickstart</div>
             <h2>Begin here.</h2>
-            <p>The hosted path is three signatures. Telegram is optional, and the full guide lives in the docs.</p>
+            <p>The hosted path is three steps. Telegram is optional, and the full guide lives in the docs.</p>
           </div>
           <nav className="app-index">
             <Link href="/docs" className="app-index-link">
@@ -292,7 +294,7 @@ export default async function Home() {
           <div className="download-options">
             <div><span className="path-note">Paper</span><h3>On your desktop</h3><a href={WINDOWS_DOWNLOAD} className="btn btn-ghost">Download for Windows <Icon name="arrow" size={15}/></a><p>Windows {DESKTOP_VERSION} · {DESKTOP_SIZE}<br/>macOS and Linux: the one-line install below.</p></div>
             <div><span className="path-note">On a phone</span><h3>Explore the Android demo</h3><a href={ANDROID_DOWNLOAD} className="btn btn-ghost">Download Android demo <Icon name="arrow" size={15}/></a><p>Android {ANDROID_VERSION} · {ANDROID_SIZE}<br/>The mobile beta doesn&apos;t trade yet — it shows generated data, and it won&apos;t sign a permission wall.</p></div>
-            <div><span className="path-note">On a phone</span><h3>On iPhone?</h3><p>There&apos;s no iOS build yet. Leave your email for one message when there is something to install.</p><IosBetaForm/></div>
+            <div><span className="path-note">On a phone</span><h3>On iPhone?</h3><p>There&apos;s no iOS build yet. You can join the waiting list.</p><IosBetaForm/></div>
             <div>
               <span className="path-note">For developers</span>
               <h3>Claude, Cursor, and the source</h3>
@@ -337,8 +339,8 @@ npm install -g merrymen && merrymen start`}</pre>
           <div className="receipts" data-reveal="up" style={{ ["--d" as string]: "80ms" }}>
             <span>MIT open source — read every line</span>
             <span>200+ tests on the policy wall &amp; pipeline</span>
-            <span>caps enforced by the account contract, verifiable in the explorer</span>
-            <span>your owner key never leaves your device — self-hosted or hosted</span>
+            <span>per-trade size, allowed tokens and end date checked by the account contract</span>
+            <span>your owner key is never sent to merrymen — self-hosted or hosted</span>
           </div>
 
           <p className="words-invite" data-reveal="up" style={{ ["--d" as string]: "140ms" }}>

@@ -71,7 +71,8 @@ export function LiveBandDesk({
   const [changed, setChanged] = useState<Changed>({});
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [secondsSince, setSecondsSince] = useState(0);
-  const [delayed, setDelayed] = useState(false);
+  // A page that arrived without a roster has updated nothing yet.
+  const [delayed, setDelayed] = useState(initialAgents === null);
   const latest = useRef(initialAgents ?? []);
 
   useEffect(() => {
@@ -111,6 +112,9 @@ export function LiveBandDesk({
       }
     };
 
+    // The page gives the roster five seconds and is served without it after that.
+    // Ask again at once, or the visitor reads "could not be read" for a whole poll.
+    if (initialAgents === null) void refresh();
     const poll = window.setInterval(refresh, POLL_MS);
     return () => {
       alive = false;
@@ -128,13 +132,13 @@ export function LiveBandDesk({
       : `updated ${secondsSince}s ago`;
 
   return (
-    <aside className="band-desk" aria-label="Live Merrymen roster">
+    <aside className="band-desk" aria-label="Merrymen roster">
       <div className="band-desk-head">
         <div>
-          <strong>The band, live from Sherwood.</strong>
+          <strong>The band, from the public record.</strong>
           <span>{total !== null ? `${total} agents` : "Roster unavailable"} · {updateLabel}</span>
         </div>
-        <b className={delayed ? "band-live band-live-delayed" : "band-live"}><i aria-hidden /> Live</b>
+        <b className={delayed ? "band-live band-live-delayed" : "band-live"}><i aria-hidden /> {delayed ? "Delayed" : "Auto-refresh"}</b>
       </div>
       {shown.length > 0 ? (
         <div className="band-rows">

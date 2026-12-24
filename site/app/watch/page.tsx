@@ -34,9 +34,9 @@ export default function Watch() {
           <h3>Is it safe to share?</h3>
           <p>
             Yes. An address is public by design — it&apos;s what a block explorer shows, and it only
-            ever lets someone <em>read</em>. It can&apos;t be used to move anything: spending needs a
-            signature from a key that never leaves your machine, inside caps the account contract
-            enforces on-chain. Sharing this link lets people watch, and nothing more.
+            ever lets someone <em>read</em>. It can&apos;t be used to move anything: that takes a
+            signature from your key or your agent&apos;s, and the account contract limits the size of
+            each buy your agent makes. Sharing this link lets people watch, and nothing more.
           </p>
           <h3>Why is the tape empty?</h3>
           <p>

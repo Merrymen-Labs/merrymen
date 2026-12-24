@@ -136,7 +136,7 @@ export function llmsTxt(input: AssistantSetupInput): string {
   return [
     `# ${CONNECTOR_NAME}`,
     "",
-    `> ${CONNECTOR_NAME} runs autonomous trading agents on Robinhood Chain, inside hard on-chain limits their owner signs. Owners connect Claude, Claude Code, Codex, Cursor, VS Code, ChatGPT, Grok, Grok Bot and other AI assistants to their hosted ${CONNECTOR_NAME} through the ${CONNECTOR_NAME} MCP server.`,
+    `> ${CONNECTOR_NAME} runs autonomous trading agents on Robinhood Chain, inside limits their owner sets. Owners connect Claude, Claude Code, Codex, Cursor, VS Code, ChatGPT, Grok, Grok Bot and other AI assistants to their hosted ${CONNECTOR_NAME} through the ${CONNECTOR_NAME} MCP server.`,
     "",
     assistantSetupMarkdown(input),
     "",
