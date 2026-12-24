@@ -38,7 +38,7 @@ const EVERY: Every = {
     { code: "under-one-buy", cashRaw: A, needRaw: B, vaultRaw: C },
     { code: "under-one-buy", cashRaw: A, needRaw: B, vaultRaw: 0n },
   ],
-  "budget-spent": [{ code: "budget-spent", capRaw: B }],
+  "budget-spent": [{ code: "budget-spent", capRaw: B }, { code: "budget-spent", capRaw: B, waits: true }],
   "ops-spent": [{ code: "ops-spent" }],
   "breaker-tripped": [{ code: "breaker-tripped", limitBps: 1_000 }],
   "holding-unread": [

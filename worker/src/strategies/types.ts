@@ -139,6 +139,21 @@ export interface Snapshot {
    */
   opsHeadroom?: number | null;
   /**
+   * THE WHOLE DAY'S SPENDING CAP, 6dp: what `spendHeadroomUsdg` comes back to
+   * once nothing has been spent for 24 hours.
+   *
+   * For a strategy that would rather wait for room than send a sliver. It may
+   * wait only for what the day can give, or it is an agent that never buys for
+   * the life of its grant. Absent means not known, and then it must not wait.
+   */
+  dailyCapUsdg?: bigint;
+  /**
+   * WHEN THIS SNAPSHOT WAS TAKEN, unix seconds: the tick's clock, or the bar's
+   * in a replay. Here and not `Date.now()` in the strategy, so the same
+   * snapshot always gives the same tick. Absent means no clock.
+   */
+  nowSec?: number;
+  /**
    * THE ACCOUNT'S DRAWDOWN, as the wall measures it: how far equity sits below
    * the peak the breaker judges against, in bps, beside the limit sealed into
    * the grant. Built by `drawdownOf` from the same peak, equity and limit

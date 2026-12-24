@@ -154,8 +154,12 @@ export type Why =
    * Carries the per-tick figure rather than the cap: the cap needs a re-sign to
    * change and the tick size does not, so the number here is the one the owner
    * can actually act on.
+   *
+   * `waits`: a little of the day is left, but too little for an order worth its
+   * gas. Never HOW little: the owner is told once per change of sentence, and
+   * that figure moves every time an old trade ages out.
    */
-  | { code: "budget-spent"; capRaw: bigint }
+  | { code: "budget-spent"; capRaw: bigint; waits?: boolean }
   /**
    * TODAY'S TRADE COUNT IS GONE — `budget-spent`'s sibling, for the count
    * rather than the money.
@@ -564,7 +568,10 @@ export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
       );
     case "budget-spent":
       return (
-        `nothing bought — today's buying budget is spent. That is the daily cap in your ` +
+        (w.waits
+          ? `nothing bought — too little of today's buying budget is left for an order worth its gas`
+          : `nothing bought — today's buying budget is spent`) +
+        `. That is the daily cap in your ` +
         `signature doing its job, not a fault` +
         (own ? `: I buy ${usdg(w.capRaw)} USDG a tick, so a small cap is gone quickly. ` : `. `) +
         (audience === "owner"

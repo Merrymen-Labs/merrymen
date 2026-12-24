@@ -157,6 +157,8 @@ export async function runBacktest(cfg: BacktestConfig, bars: readonly Bar[]): Pr
       sequencerUp: true,
       spendHeadroomUsdg:
         cfg.limits.dailyUsdg > spentToday ? cfg.limits.dailyUsdg - spentToday : 0n,
+      dailyCapUsdg: cfg.limits.dailyUsdg,
+      nowSec: bar.tSec,
       perTradeCapUsdg: cfg.limits.perTradeUsdg,
     };
 

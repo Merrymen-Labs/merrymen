@@ -681,10 +681,10 @@ export const CONCEPTS: readonly Concept[] = [
   {
     term: "steady-basket",
     aliases: ["steady basket", "dca", "default strategy", "the boring one"],
-    plain: "This is the default setting, and there's no AI in it — it follows fixed rules. On a regular schedule it spends a set amount of your cash (25 USDG by default) buying the stock tokens you picked, split by the percentages you gave them. Cash you aren't using sits in a savings vault instead of doing nothing: anything above a cushion it keeps on hand (50 USDG by default) gets moved there, and it pulls money back out when it needs it to buy.",
-    because: "`steadyBasketTick` splits `buyPerTickUsdg` across legs by `weightBps`, skips paused and stale-feed legs, then deposits cash above `idleFloorUsdg` into the vault; the withdraw-only branch fires first when cash cannot cover a buy.",
-    confusable: "The vault sweep is sized to what is left of the DAILY budget after this tick's buys, so a small grant can see the sweep arrive in pieces across several ticks rather than all at once.",
-    evidence: "worker/src/strategies/steady-basket.ts:33-106, packages/core/src/settings.ts:548-549",
+    plain: "This is the default setting, and there's no AI in it — it follows fixed rules. On a regular schedule it spends a set amount of your cash (25 USDG by default) buying the stock tokens you picked, in equal parts. When your daily limit is too small to buy all of them, they take turns: a different one goes first each day. A stock whose price is out of date, or whose market is paused, is left out until that clears, so what you end up holding is not always exactly even. Cash you aren't using sits in a savings vault instead of doing nothing: anything above a cushion it keeps on hand (50 USDG by default) gets moved there, and it pulls money back out when it needs it to buy.",
+    because: "`steadyBasketTick` gives each leg its `weightBps` part of `buyPerTickUsdg` (equal parts, `legsForUniverse` in registry.ts), skips paused and stale-feed legs, and starts with a different leg each UTC day. When the day's budget runs short a part is cut to no less than half, or 5 USDG, and otherwise waits. It then deposits cash above `idleFloorUsdg` into the vault, keeping one round's budget and trades back; the withdraw-only branch fires first when cash cannot cover a buy.",
+    confusable: "The vault sweep is sized to what is left of the DAILY budget after this tick's buys and the next round's, so a small grant can see the sweep arrive in pieces across several ticks rather than all at once.",
+    evidence: "worker/src/strategies/steady-basket.ts:130-420, worker/src/strategies/registry.ts:275-279, packages/core/src/settings.ts:1183-1184",
   },
   {
     term: "weekend-gap",

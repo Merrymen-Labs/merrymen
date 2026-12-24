@@ -14879,6 +14879,11 @@ async function main() {
       // moment the wall would start refusing, rather than a tick in either
       // direction. A grant with no finite count is "not read", never zero.
       opsHeadroom: opsHeadroomOf(active.limits.maxOpsPerDay, opsTodayCount()),
+      // What the money comes back to, and the clock: a basket whose day has no
+      // room for every leg takes turns by the day, and never waits for more
+      // room than the grant can give (steady-basket.ts).
+      dailyCapUsdg: active.limits.dailyUsdg,
+      nowSec: Math.floor(Date.now() / 1000),
       // And the drawdown, the same way: a strategy stops proposing buys on the
       // tick the breaker would start refusing them, and says so once.
       drawdown: drawdownNow,

@@ -147,6 +147,23 @@ describe("the fallback fires only when nothing else could have traded", () => {
   });
 });
 
+describe("the parking beside it leaves it a whole buy", () => {
+  it("THREE EQUAL PARTS ROUND DOWN, and the fallback spends all of it in one trade", () => {
+    // 9.999 of every 10 was being kept back, so on a weekend with cash to park
+    // the coin was a tenth of a cent over the day's budget, every tick.
+    const third = (symbol: string, token: `0x${string}`) => ({ symbol, token, weightBps: 3_333 });
+    const legs = [third("TSLA", TSLA), third("NVDA", NVDA), third("QQQ", "0x3333333333333333333333333333333333333333")];
+    const t = steadyBasketTick(
+      cfg({ curve: curveOf(), legs, idleFloorUsdg: 50_000_000n }),
+      snap({ cashUsdg: 900_000_000n, staleFeeds: new Set(["TSLA", "NVDA", "QQQ"]), spendHeadroomUsdg: 50_000_000n, dailyCapUsdg: 50_000_000n }),
+    );
+    const park = t.intents.find((i) => i.kind === "vault-deposit");
+    assert.ok(park && park.kind === "vault-deposit", "the fixture parks and buys in one tick");
+    assert.equal(curveTrades(t).length, 1);
+    assert.equal(park.amountUsdg + curveTrades(t)[0]!.amountInRaw, 50_000_000n, "both fit, to the last unit");
+  });
+});
+
 describe("what it refuses, silently, because the tick already says nothing happened", () => {
   const shut = () => snap();
 

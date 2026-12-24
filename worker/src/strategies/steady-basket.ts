@@ -31,12 +31,37 @@ import type { Why } from "./reasons";
  */
 export const MIN_PARK_RAW = 10_000n;
 
+/**
+ * The smallest round worth starting: one dollar, raw USDG (6dp) — the smallest
+ * amount per buy the settings take. An owner's own smaller size still goes out.
+ *
+ * With the cash all but gone, this went on proposing each leg's part of what
+ * was left, however little that was. A live buy of a cent or less has no
+ * measurable price impact, so it is refused, with a warning and a rejected row
+ * every time — and it came back on the next check. Below this the tick is
+ * `under-one-buy`, said once.
+ */
+export const MIN_ROUND_RAW = 1_000_000n;
+
+/**
+ * The smallest order a leg's part may be CUT to: five dollars, raw USDG.
+ *
+ * A swap on this chain costs 0.38 to 0.78 USDG in gas whatever its size
+ * (measured; BRAIN_MIN_TRADE_USDG in brain-live.ts is the same line, drawn for
+ * the same reason), so a cut order moves less money and costs just as much.
+ */
+export const MIN_CUT_ORDER_RAW = 5_000_000n;
+
 export type { Snapshot };
 
 export interface BasketLeg {
   symbol: string;
   token: `0x${string}`;
-  weightBps: number; // sums to 10_000 across legs
+  /**
+   * This leg's part of a round. Equal parts rounded DOWN (registry.ts), so
+   * three legs come to 9_999 and nothing may assume they add up to 10_000.
+   */
+  weightBps: number;
 }
 
 export interface SteadyBasketConfig {
@@ -99,6 +124,49 @@ export interface SteadyBasketConfig {
    * setting is "know about this", never "do this to me" — the owner turns it on.
    */
   takeProfitBps?: number;
+}
+
+/** A leg's whole part of a round of `buyUsdg`: the most the wall could take for it in one trade. */
+function wholePart(leg: BasketLeg, buyUsdg: bigint, snap: Snapshot): bigint {
+  const wanted = (buyUsdg * BigInt(leg.weightBps)) / 10_000n;
+  const perTrade = wanted < snap.perTradeCapUsdg ? wanted : snap.perTradeCapUsdg;
+  // A day's cap under one part is what the owner signed, not a shortage to wait
+  // out: the part is then the whole day.
+  return snap.dailyCapUsdg !== undefined && snap.dailyCapUsdg < perTrade ? snap.dailyCapUsdg : perTrade;
+}
+
+/**
+ * How far a part may be cut to fit what is left of the day: to half, and not
+ * under MIN_CUT_ORDER_RAW. A part smaller than that is bought whole or not yet.
+ */
+function leastPart(part: bigint): bigint {
+  const half = part / 2n;
+  const least = half > MIN_CUT_ORDER_RAW ? half : MIN_CUT_ORDER_RAW;
+  return least < part ? least : part;
+}
+
+/**
+ * WHO GOES FIRST, by the day.
+ *
+ * When the day has no room for every leg, somebody is last, and it was always
+ * the same somebody. The legs come in the token registry's order, and live the
+ * day is a trailing 24 hours that comes back in pieces, so the first leg took
+ * nearly every piece: replayed over July to December 2026 on a first
+ * permission's limits, an "equal" basket put 77% into NVDA and 5% into QQQ.
+ *
+ * BY THE CLOCK, NEVER BY WHAT IS HELD. "Whichever I hold least of" would send
+ * every buy into a coin on its way to zero, and buy back whatever a take-profit
+ * had just sold.
+ *
+ * One leg further each day, and one more each time round, so a basket of seven
+ * does not give the same leg every Saturday. No clock, no turns: the basket's
+ * own order.
+ */
+function inTurn<T>(legs: readonly T[], nowSec: number | undefined): readonly T[] {
+  if (legs.length < 2 || nowSec === undefined) return legs;
+  const day = Math.floor(nowSec / 86_400);
+  const first = (day + Math.floor(day / legs.length)) % legs.length;
+  return [...legs.slice(first), ...legs.slice(0, first)];
 }
 
 export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick {
@@ -204,8 +272,11 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
   const budgetToday = snap.spendHeadroomUsdg;
   const budgetSpent = budgetToday <= 0n;
   const buyBudget = cfg.buyPerTickUsdg < snap.cashUsdg ? cfg.buyPerTickUsdg : snap.cashUsdg;
+  const worthARound = buyBudget > 0n && (buyBudget >= MIN_ROUND_RAW || buyBudget >= cfg.buyPerTickUsdg);
 
-  if (!budgetSpent && !countSpent && !braked && buyBudget > 0n) {
+  // Every leg that could be bought on this tick, and its whole part.
+  const open: { leg: BasketLeg; part: bigint }[] = [];
+  if (!budgetSpent && !countSpent && !braked && worthARound) {
     for (const leg of cfg.legs) {
       if (snap.pausedTokens.has(leg.token.toLowerCase())) {
         skippedPaused += 1;
@@ -224,37 +295,49 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
         skippedLocked += 1;
         continue;
       }
-      const wanted = (buyBudget * BigInt(leg.weightBps)) / 10_000n;
-      // CLAMP TO WHAT IS LEFT, per leg, as the legs consume it. Gating the loop
-      // on `budgetToday > 0` alone would still propose a full 25 against a
-      // headroom of 3 and be refused — the same dead loop, one tick later.
-      const alreadyProposed = intents.reduce(
-        (sum, i) => sum + (i.kind === "swap" ? i.notionalUsdg : 0n),
-        0n,
-      );
-      const room = budgetToday - alreadyProposed;
-      const available = wanted < room ? wanted : room;
-      const legAmount = available < snap.perTradeCapUsdg ? available : snap.perTradeCapUsdg;
-      // A leg that rounds to nothing is not a trade. This also ends the loop
-      // cleanly once the budget is exhausted mid-basket, rather than pushing
-      // zero-sized intents that `non-positive` would refuse.
-      if (legAmount <= 0n) continue;
-      intents.push({
-        kind: "swap",
-        target: cfg.swapRouter,
-        sellToken: cfg.usdg,
-        buyToken: leg.token,
-        sellAmountRaw: legAmount,
-        notionalUsdg: legAmount,
-      });
-      why.push({
-        code: "dca-leg",
-        symbol: leg.symbol,
-        usdgRaw: legAmount,
-        weightBps: leg.weightBps,
-        legs: cfg.legs.length,
-      });
+      // A leg that rounds to nothing is not a trade; `non-positive` would
+      // refuse it.
+      const part = wholePart(leg, buyBudget, snap);
+      if (part > 0n) open.push({ leg, part });
     }
+  }
+
+  // What this tick has asked for so far, and the trades the day has left after
+  // it. A count nobody read is not a small one.
+  const asked = () => intents.reduce((sum, i) => sum + (i.kind === "swap" ? i.notionalUsdg : 0n), 0n);
+  const count = snap.opsHeadroom;
+  const tradesLeft = () => (typeof count === "number" && Number.isFinite(count) ? count - intents.length : Infinity);
+
+  const sold = asked();
+  for (const { leg, part } of inTurn(open, snap.nowSec)) {
+    // CLAMP TO WHAT IS LEFT, per leg, as the legs consume it. Gating the loop
+    // on `budgetToday > 0` alone would still propose a full 25 against a
+    // headroom of 3 and be refused — the same dead loop, one tick later. The
+    // same for the count: three buys against two trades is one refusal a tick.
+    const room = budgetToday - asked();
+    const legAmount = part < room ? part : room;
+    if (legAmount <= 0n || tradesLeft() <= 0) break;
+    // BUT NOT TO A SLIVER. What comes back of the day comes in pieces, and
+    // buying each one as it came cut the orders finer every day while every
+    // order paid the same gas. The leg whose turn it is waits for a piece worth
+    // sending — and nobody jumps the queue, or a small leg would take them all.
+    // Where the day's cap is not known, nor is whether waiting would ever end.
+    if (snap.dailyCapUsdg !== undefined && legAmount < leastPart(part)) break;
+    intents.push({
+      kind: "swap",
+      target: cfg.swapRouter,
+      sellToken: cfg.usdg,
+      buyToken: leg.token,
+      sellAmountRaw: legAmount,
+      notionalUsdg: legAmount,
+    });
+    why.push({
+      code: "dca-leg",
+      symbol: leg.symbol,
+      usdgRaw: legAmount,
+      weightBps: leg.weightBps,
+      legs: cfg.legs.length,
+    });
   }
 
   // A sell consumes turnover headroom but does not spend existing cash. Do not
@@ -262,8 +345,13 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
   const cashSpent = intents.reduce((sum, i) => sum +
     (i.kind === "swap" && i.sellToken === cfg.usdg ? i.sellAmountRaw : 0n), 0n);
   const idleAfterBuys = snap.cashUsdg - cashSpent;
-  // A deposit is an operation too, and the wall counts it like a buy.
-  if (!countSpent && !braked && idleAfterBuys > cfg.idleFloorUsdg) {
+  // A leg the key cannot sell back is never bought, so nothing is kept for it.
+  const buyable = cfg.legs.filter((leg) => !entryGateFor(snap.entryGates, leg.token));
+  // A DEPOSIT IS AN OPERATION TOO, and the wall counts it like a buy. So one
+  // goes out only while the day has a round's worth of trades left after the
+  // buys: they keep first claim on the count, as they do on the money below. It
+  // used to take the last ones, and the next buys were refused `ops-cap`.
+  if (tradesLeft() > Math.max(1, buyable.length) && !braked && idleAfterBuys > cfg.idleFloorUsdg) {
     const excess = idleAfterBuys - cfg.idleFloorUsdg;
     // Size the sweep to what the wall will actually take. A deposit is capped at
     // the DAILY limit (policy.ts), and this tick's buys have already eaten into
@@ -271,10 +359,7 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
     // deposit was rejected every single tick, forever, while the cash never moved.
     // Sweep what fits now; the rest goes next tick. Nothing here loosens a cap:
     // the proposal only ever shrinks.
-    const spentOnBuys = intents.reduce(
-      (sum, i) => sum + (i.kind === "swap" ? i.notionalUsdg : 0n),
-      0n,
-    );
+    //
     // ── BUYS KEEP FIRST CLAIM ON THE DAY'S BUDGET ─────────────────────────
     //
     // A vault deposit counts toward the daily spend (only withdrawals are
@@ -284,19 +369,23 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
     // vault 483.335 + positions 16.498 against a 500 cap. And because the sweep
     // repeats daily, those agents were capped permanently.
     //
-    // Reserving one tick's buy is enough to keep the sleeve alive, and it
+    // Keeping one round back is enough to keep the sleeve alive, and it
     // LOOSENS NOTHING — the sweep already shrinks itself to what the wall will
     // take, and this shrinks it slightly further. The cap itself is untouched.
-    const roomToday = snap.spendHeadroomUsdg - spentOnBuys;
-    // THE BUY THE WALL WOULD ACTUALLY TAKE, not the one configured. A tick size
-    // above the per-trade cap is refused whatever the budget says, so reserving
-    // the configured number would hold back cash for a trade that cannot happen.
+    const roomToday = budgetToday - asked();
+    // THE ROUND THE WALL WOULD ACTUALLY TAKE, not the one configured: each leg
+    // is its own trade under the per-trade cap. This used to be that cap ONCE,
+    // 10 of a 25 round, so the parking left the buys less than half of one.
+    // Still never less than one such trade: the 24/7 fallback below spends the
+    // whole size in one go, and the legs' parts round down to a little under it.
     const oneBuy = cfg.buyPerTickUsdg < snap.perTradeCapUsdg ? cfg.buyPerTickUsdg : snap.perTradeCapUsdg;
-    // And if even that does not fit in what is left today, the buy is impossible
-    // today too — reserving for it would strand the cash without enabling
-    // anything, which is the opposite of the point.
-    const reserve = oneBuy <= roomToday ? oneBuy : 0n;
-    const headroom = roomToday > reserve ? roomToday - reserve : 0n;
+    const allLegs = buyable.reduce((sum, leg) => sum + wholePart(leg, cfg.buyPerTickUsdg, snap), 0n);
+    const oneRound = allLegs > oneBuy ? allLegs : oneBuy;
+    // AND KEPT WHEN LESS THAN A ROUND IS LEFT, which is when it matters. It was
+    // dropped to nothing there, on the reasoning that the buy was impossible
+    // that day too; but the day comes back in pieces, and each piece was parked
+    // before the next could join it.
+    const headroom = roomToday > oneRound ? roomToday - oneRound : 0n;
     const amountUsdg = excess < headroom ? excess : headroom;
     // NOT DUST. This was `> 0n`, and a sub-cent excess produced a real intent
     // for an amount the sentence beside it renders as "0.00 USDG" — the wall
@@ -375,7 +464,12 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
   // "you have 900 USDG and one buy costs 25" is a baffling thing to read at that
   // moment. Behind `shut`, because a closed market is the more fundamental fact
   // — there would be nothing to buy either way.
-  const spent = !bought && cfg.legs.length > 0 && budgetSpent;
+  //
+  // A LITTLE LEFT, BUT TOO LITTLE TO SEND, is the same silence: legs were open
+  // and none was bought. Unless this tick sold: the room a sale takes is counted
+  // cautiously here, and is there to be read again on the next one.
+  const waits = open.length > 0 && sold === 0n;
+  const spent = !bought && cfg.legs.length > 0 && (budgetSpent || waits);
   // The count's version of the same silence, ranked just behind it: when both
   // are spent both sentences are true, and the money one is the sentence owners
   // already know. Ahead of `short` for the reason `spent` is — cash is not what
@@ -404,7 +498,7 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
       : locked
         ? { code: "legs-locked", legs: cfg.legs.length, locked: lockedLegs(snap.entryGates, cfg.legs) }
       : spent
-        ? { code: "budget-spent", capRaw: cfg.buyPerTickUsdg }
+        ? { code: "budget-spent", capRaw: cfg.buyPerTickUsdg, ...(waits ? { waits } : {}) }
         : counted
         ? { code: "ops-spent" }
         : short
