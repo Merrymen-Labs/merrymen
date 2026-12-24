@@ -526,7 +526,7 @@ export type Why =
 export type WhyAudience = "owner" | "public";
 
 const capClause = (capped: boolean | undefined, audience: WhyAudience) =>
-  !capped ? "" : audience === "owner" ? " — cut to fit your per-trade or daily limit" : " — cut to fit my limits";
+  !capped ? "" : audience === "owner" ? " — cut to fit your per-trade or daily limit, which you set at /grant" : " — cut to fit my limits";
 export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
   // The owner's sentence names the book's figures; the public one never does.
   const own = audience === "owner";
