@@ -165,9 +165,9 @@ function leastPart(part: bigint, day: bigint | undefined): bigint {
  * every buy into a coin on its way to zero, and buy back whatever a take-profit
  * had just sold.
  *
- * One leg further each day, and one more each time round, so a basket of seven
- * does not give the same leg every Saturday. No clock, no turns: the basket's
- * own order.
+ * One leg further each day. A basket of seven moves one more each week, or the
+ * same leg would have every Saturday; with two legs that extra step gave one of
+ * them two days running. No clock, no turns: the basket's own order.
  *
  * AND A LEG REFUSED TODAY GOES TO THE BACK (`Snapshot.refusedToday`), or the one
  * whose turn it is could hold up all the others until midnight with a buy that
@@ -177,7 +177,7 @@ function inTurn<T extends { leg: BasketLeg }>(open: readonly T[], snap: Snapshot
   let order = open;
   if (open.length > 1 && snap.nowSec !== undefined) {
     const day = Math.floor(snap.nowSec / 86_400);
-    const first = (day + Math.floor(day / open.length)) % open.length;
+    const first = (day + (open.length % 7 === 0 ? Math.floor(day / open.length) : 0)) % open.length;
     order = [...open.slice(first), ...open.slice(0, first)];
   }
   const refused = snap.refusedToday;
@@ -392,11 +392,15 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
   const idleAfterBuys = snap.cashUsdg - cashSpent;
   // NEVER PARKED BELOW WHAT PULLS IT BACK OUT, at the top of this tick.
   const keep = cfg.idleFloorUsdg > oneRound ? cfg.idleFloorUsdg : oneRound;
+  // NOR WHAT A ROUND LEAVES OVER. The legs' parts round down, so money taken out
+  // of the vault for a round went back a cent or two at a time, each trip for a
+  // network fee larger than what it carried.
+  const leftOver = oneRound - allLegs;
   // A DEPOSIT IS AN OPERATION TOO, and the wall counts it like a buy. So one
   // goes out only while the day has a round's worth of trades left after the
   // buys: they keep first claim on the count, as they do on the money below. It
   // used to take the last ones, and the next buys were refused `ops-cap`.
-  if (tradesLeft() > Math.max(1, buyable.length) && !braked && idleAfterBuys > keep) {
+  if (tradesLeft() > Math.max(1, buyable.length) && !braked && idleAfterBuys > keep + leftOver) {
     const excess = idleAfterBuys - keep;
     // Size the sweep to what the wall will actually take. A deposit is capped at
     // the DAILY limit (policy.ts), and this tick's buys have already eaten into

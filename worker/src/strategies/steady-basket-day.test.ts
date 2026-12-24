@@ -198,6 +198,12 @@ describe("who goes first", () => {
     }
   });
 
+  it("and never the same one two days running, whatever the size of the basket", () => {
+    for (let n = 2; n <= NAMES.length; n += 1) {
+      for (let day = 0; day < 60; day += 1) assert.notEqual(firstOn(n, day + 1), firstOn(n, day), `${n} legs, day ${day}`);
+    }
+  });
+
   it("and seven legs do not each own a day of the week", () => {
     const saturdays = new Set(Array.from({ length: 7 }, (_, week) => firstOn(7, 5 + 7 * week)));
     assert.equal(saturdays.size, 7);
@@ -401,6 +407,32 @@ describe("parking leaves the buys what they need", () => {
       }
       assert.ok(moves <= 2, `size ${size}, cushion ${floor}, ${perTrade} a trade: ${moves} moves`);
     }
+  });
+
+  it("AND WHAT A ROUND LEAVES OVER IS NOT IDLE CASH: no trip to the vault for a cent, or for a leg that cannot be bought", () => {
+    // Every round paid out of the vault, and the parts add up to a little less
+    // than it: the rest went straight back, an operation for one to four cents.
+    const locked = entryGatesOf({ allowedAssets: [USDG, ...cfg(3).legs.map((l) => l.token)], sellableAssets: [USDG, tokenOf("NVDA"), tokenOf("TSLA")] });
+    for (const [legs, size, floor, entryGates] of [[3, 100, 150, undefined], [3, 100, 50, undefined], [6, 50, 100, undefined], [3, 100, 150, locked]] as const) {
+      const c = cfg(legs, { buyPerTickUsdg: U(size), idleFloorUsdg: U(floor) });
+      let cash = U(floor);
+      let vault = U(5_000);
+      let bought = 0n;
+      const deposits: bigint[] = [];
+      for (let i = 0; i < 40; i++) {
+        const t = steadyBasketTick(c, snap({ cashUsdg: cash, vaultUsdg: vault, spendHeadroomUsdg: U(1e6), dailyCapUsdg: U(1e6), perTradeCapUsdg: U(1e6), opsHeadroom: 1e6, entryGates }));
+        for (const x of t.intents) {
+          if (x.kind === "vault-withdraw") (cash += x.amountUsdg), (vault -= x.amountUsdg);
+          if (x.kind === "vault-deposit") (cash -= x.amountUsdg), (vault += x.amountUsdg), deposits.push(x.amountUsdg);
+          if (x.kind === "swap") (cash -= x.sellAmountRaw), (bought += x.sellAmountRaw);
+        }
+      }
+      assert.deepEqual(deposits, [], `${legs} legs, size ${size}, cushion ${floor}`);
+      assert.ok(bought > U(900), "and it went on buying out of the vault");
+    }
+    // Money that really is idle still goes, cents and all.
+    const t = steadyBasketTick(cfg(3, { buyPerTickUsdg: U(100), idleFloorUsdg: U(150) }), snap({ cashUsdg: U(260), spendHeadroomUsdg: U(1e6), dailyCapUsdg: U(1e6), perTradeCapUsdg: U(1e6) }));
+    assert.equal(parked(t), U(10.01));
   });
 
   it("and a round of the day's TRADES", () => {
