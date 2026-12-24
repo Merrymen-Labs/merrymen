@@ -306,7 +306,7 @@ describe("THE EXECUTOR", () => {
 
   it("NO TRADE FEE: the fee spread exempts an energy purchase beside a transfer", () => {
     const at = CODE.indexOf("trade_fee_usdg: usdgNum(tradeFeeUsdg(");
-    assert.match(CODE.slice(at - 200, at), /intent\.kind === "transfer" \|\| isEnergyIntent\(intent\)\s*\?\s*\{\}/);
+    assert.match(CODE.slice(at - 200, at), /movesOwnMoney\(intent\.kind\) \|\| isEnergyIntent\(intent\)\s*\?\s*\{\}/);
   });
 });
 
@@ -330,7 +330,7 @@ describe("THE BOOKING (review-accounting's nine pins)", () => {
   });
 
   it("(3) the trade_fee ternary includes isEnergyIntent (above) and (4) fills are guarded (above)", () => {
-    assert.ok(CODE.includes('intent.kind === "transfer" || isEnergyIntent(intent)'));
+    assert.ok(CODE.includes("movesOwnMoney(intent.kind) || isEnergyIntent(intent)"));
   });
 
   it("(5) resolveStrandedOps books BEFORE addTrade, and leaves the row 'submitted' (continue) when it cannot", () => {

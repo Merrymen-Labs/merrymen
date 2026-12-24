@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { tradeFeeUsdg } from "./fees";
+import { movesOwnMoney, tradeFeeUsdg } from "./fees";
 
 const codeOf = (src: string) =>
   src
@@ -88,15 +88,17 @@ describe("it is accrued, and nothing is moved", () => {
     assert.equal((INDEX.match(/tradeFeeUsdg\(/g) ?? []).length, 1);
   });
 
-  it("A TRANSFER IS NOT A TRADE", () => {
-    // Moving your own money home is not turnover. The ledger already treats it
-    // as a flow rather than a trade for the same reason.
+  it("MOVING YOUR OWN MONEY IS NOT A TRADE", () => {
+    // Sent home, or put in the savings vault and taken back: not turnover, and
+    // the Terms promise it accrues nothing. Everything that buys or sells owes.
+    for (const kind of ["transfer", "vault-deposit", "vault-withdraw"]) assert.equal(movesOwnMoney(kind), true, kind);
+    for (const kind of ["swap", "curve-trade", "equity-order", "perp-order"]) assert.equal(movesOwnMoney(kind), false, kind);
     const at = INDEX.indexOf("trade_fee_usdg: usdgNum(tradeFeeUsdg(");
     const around = INDEX.slice(at - 200, at + 120);
     // AND AN ENERGY PURCHASE IS NOT ONE EITHER — capital set aside as the
-    // agent's own capacity, booked as a flow (energy-settle.ts). The transfer
-    // exemption is still the first term; the energy one sits beside it.
-    assert.match(around, /intent\.kind === "transfer" \|\| isEnergyIntent\(intent\)\s*\n?\s*\? \{\}/);
+    // agent's own capacity, booked as a flow (energy-settle.ts). The exemption
+    // of money moved is still the first term; the energy one sits beside it.
+    assert.match(around, /\.\.\.\(movesOwnMoney\(intent\.kind\) \|\| isEnergyIntent\(intent\)\s*\n?\s*\? \{\}/);
   });
 
   it("NOTHING TRANSFERS THE FEE ANYWHERE", () => {

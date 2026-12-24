@@ -223,7 +223,7 @@ import { priceGas, wethPriceToken } from "./gas-price";
 import { createPaperOrderExecutor, type OrderExecutor } from "./executor-order";
 import { readHolderStatus, readHolderStatusResult } from "./circle";
 import { CIRCLE_SHORT_CLASS_GATE, circleNote, circleNoteStep, circleStanding, circleStrategyTick, type CircleNoted } from "./circle-gate";
-import { tradeFeeUsdg, accrueAboveHwm } from "./fees";
+import { tradeFeeUsdg, accrueAboveHwm, movesOwnMoney } from "./fees";
 import { archiveCurrentGrant, grantExpired, grantFilePath, grantKey, loadArmableGrant, loadGrantFile } from "./grant";
 import { hostedKillFromChat } from "./kill-request";
 import { TRADEABLE_CHAIN_ID } from "./preflight";
@@ -11844,14 +11844,14 @@ async function main() {
         // that is the number every cap is denominated in and the one the owner
         // already agreed to; a fee off the fill would move with slippage.
         //
-        // A TRANSFER IS NOT A TRADE. Moving your own money home is not turnover
-        // and must not be charged as it — the branch below books it as a flow
-        // for the same reason.
+        // MOVING YOUR OWN MONEY IS NOT A TRADE (fees.ts movesOwnMoney): not a
+        // transfer home, which the branch below books as a flow for the same
+        // reason, and not spare cash put in the savings vault or taken back.
         //
         // AND NEITHER IS AN ENERGY PURCHASE: the owner's USDG set aside as the
         // agent's own capacity, booked as capital leaving the book — not
         // turnover, and never charged as it.
-        ...(intent.kind === "transfer" || isEnergyIntent(intent)
+        ...(movesOwnMoney(intent.kind) || isEnergyIntent(intent)
           ? {}
           : { trade_fee_usdg: usdgNum(tradeFeeUsdg(notional, cfg.tradeFeeBps)) }),
         ...sim,
