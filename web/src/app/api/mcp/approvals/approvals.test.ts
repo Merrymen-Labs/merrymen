@@ -437,6 +437,12 @@ test("after a decision the box follows the outcome and says when it differs from
   const { bookBox } = await approvePage();
   const trade = (book: string, status: string, result: Record<string, unknown> | null = null, current_book: string | null = null) =>
     bookBox({ status, binding: { book }, result, current_book } as never);
+  // Before it runs, a practising agent's order is promised pretend money whichever way the agent goes.
+  for (const status of ["awaiting_approval", "submitted"]) {
+    const waiting = trade("paper", status, null, "paper");
+    assert.equal(waiting.warn, false, status);
+    assert.equal(waiting.text, "Your agent is in practice mode right now, so the trade is simulated and no money moves. If it trades real money by the time it picks this up, it refuses the order.");
+  }
   const wentLive = trade("paper", "confirmed", { tx_hash: `0x${"ab".repeat(32)}` });
   assert.equal(wentLive.warn, true);
   assert.match(wentLive.text, /went on chain with your agent.s real funds\. It was proposed while your agent was in practice mode\./);

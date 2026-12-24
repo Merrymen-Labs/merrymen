@@ -907,7 +907,13 @@ export async function queueApprovedTrade(ledger: Db | null, binding: TradeBindin
   const placed = await placeHostedOrder(ledger, {
     agent: binding.order_agent_id,
     id,
-    args: { side: binding.side, symbol: binding.symbol, usdgAmount: binding.amount_usdg, source: "mcp-proposal", proposal: proposalId },
+    args: {
+      side: binding.side, symbol: binding.symbol, usdgAmount: binding.amount_usdg, source: "mcp-proposal", proposal: proposalId,
+      // The page the owner approved on said practice, and approving checked it
+      // still was: whatever the agent trades with by the time it picks this up,
+      // the order is never filled with real money (order-state.ts OrderAsked.practice).
+      ...(binding.book === "paper" ? { practice: true } : {}),
+    },
     expiresAt,
     now: nowMs,
   });

@@ -287,7 +287,9 @@ describe("the energy marker", () => {
 
   it("IT IS PART OF THE ORDER'S ID, appended only when present so every other id is unchanged", () => {
     assert.match(CODE, /const purpose = o\.purpose \? `\|\$\{o\.purpose\}` : "";/);
-    assert.match(CODE, /\|\$\{bucket\}\$\{purpose\}`\)/);
+    // The practice mark after it, on the same terms (practice-order.test.ts places both).
+    assert.match(CODE, /const practice = o\.practice \? "\|practice" : "";/);
+    assert.match(CODE, /\|\$\{bucket\}\$\{purpose\}\$\{practice\}`\)/);
   });
 
   it("AND IT IS WRITTEN WITH THE ORDER — the shared table's args carry it to the ferry", async () => {

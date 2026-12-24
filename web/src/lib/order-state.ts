@@ -149,7 +149,32 @@ export type OrderAsked = {
    * symbol). Absent on every other order.
    */
   purpose?: "energy";
+  /**
+   * PLACED WHILE THE AGENT WAS PRACTISING. Written by the server as it queues
+   * the order (reportedPractice below), never read from a request, and only
+   * ever `true`. The worker does not fill a marked order with real money
+   * (worker/src/order-gate.ts placedInPractice): the agent can be moved to real
+   * trading while the order waits, and its owner placed it on a screen that
+   * said practice.
+   */
+  practice?: true;
 };
+
+/**
+ * Whether the agent's own last report says it is practising: the mode every
+ * screen shows its owner, read from the row its worker's heartbeat writes.
+ *
+ * False for a live agent, for one with no row or no report yet, and where there
+ * is no ledger at all: none of those was shown to anybody as practice. A read
+ * that fails throws, and the caller queues nothing.
+ */
+export async function reportedPractice(db: OrderDb | null, agent: string): Promise<boolean> {
+  if (!db) return false;
+  const row = (await db.prepare("SELECT mode FROM agents WHERE LOWER(smart_account) = ? LIMIT 1").get(agent.toLowerCase())) as
+    | { mode?: unknown }
+    | undefined;
+  return row?.mode === "paper";
+}
 
 /**
  * The order this request is asking for, or the reason it is not one.

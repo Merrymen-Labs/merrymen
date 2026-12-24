@@ -912,6 +912,9 @@ const R: Readonly<Record<string, string>> = Object.freeze({
   "real-trading-not-open": "Merrymen has not opened real trading for it yet",
   "wrong-chain": "its key was signed for a different network",
   "no-cash": "the account held no USDG to trade with",
+  // An owner's order that waited out the change from practice to real money
+  // (index.ts, where the two rails part). Never a trade the agent chose.
+  "asked-in-practice": "it was placed while the agent was practising with pretend money, and the agent trades real money now",
   // ── THE ENERGY BUY ──────────────────────────────────────────────────────
   //
   // Every rule the owner's energy buy can write into `reject_rule`, so none of
@@ -1313,6 +1316,8 @@ export function rejectRuleRemedy(rule: string | null | undefined): string | null
       return "Re-sign at /grant on Robinhood Chain; the current key is for a different network. The new signature needs a little ETH on both networks.";
     case "live-not-enabled":
       return "Turn on Live trading in Settings when you want it to trade real funds.";
+    case "asked-in-practice":
+      return "Place it again if you want it done with real money.";
     // THE ENERGY BUY'S TWO OWNER ACTIONS, and both of them name the way round
     // it: $MERRYMEN sent straight to the account counts the moment it lands,
     // whatever the key or the mode. The transient three (tax unreadable, no

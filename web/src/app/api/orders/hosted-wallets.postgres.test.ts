@@ -206,6 +206,30 @@ describe("hosted, a login's Spot and Perps orders in the one shared table", { sk
    * route's header and docs/perps.md say, and not the "refuses a Perps exit
    * as it refuses any order" they used to.
    */
+  it("a Spot order says it was placed in practice when the agent's own row says paper, and at no other time", async () => {
+    await admin.query(`DELETE FROM ${schema}.agent_commands`);
+    // The grant store keeps the address as signed; the mirror may write it in another case.
+    await admin.query(
+      `INSERT INTO ${schema}.agents (smart_account, owner_address, session_key_address, chain_id, caps, granted_at, expires_at) VALUES ($1, $2, $2, 4663, '{}', 0, 0)`,
+      [SPOT, TENANT],
+    );
+    try {
+      for (const [mode, practice] of [["paper", true], ["live", undefined], [null, undefined]] as const) {
+        await admin.query(`UPDATE ${schema}.agents SET mode = $1 WHERE smart_account = $2`, [mode, SPOT]);
+        const placed = await post("", BUY);
+        assert.equal(placed.status, 200, JSON.stringify(placed.body));
+        const { expiresAt, ...args } = JSON.parse((await row(placed.body.id!))!.args) as Record<string, unknown>;
+        assert.equal(typeof expiresAt, "number");
+        assert.deepEqual(args, { ...BUY, ...(practice ? { practice } : {}) }, String(mode));
+        await answer(placed.body.id!);
+        await admin.query(`DELETE FROM ${schema}.agent_commands`);
+      }
+    } finally {
+      await admin.query(`DELETE FROM ${schema}.agents WHERE smart_account = $1`, [SPOT]);
+      await admin.query(`DELETE FROM ${schema}.agent_commands`);
+    }
+  });
+
   it("held for its Spot account, the login's Spot order is refused 409 and its Perps exit is queued on the Perps account", async () => {
     await admin.query(`UPDATE ${schema}.agent_commands SET claimed_at = $1, done_at = $2, result = $3 WHERE done_at IS NULL`, [Date.now(), Date.now() + 1, JSON.stringify({ ok: true, line: "done" })]);
     const db = await makePgDb(process.env.DATABASE_URL!);

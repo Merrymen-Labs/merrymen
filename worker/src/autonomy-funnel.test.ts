@@ -137,6 +137,7 @@ describe("stageOf: every refusal its producers write is placed on purpose", () =
     const PLACED: Record<string, RefusalStage> = {
       "transfer-daily-cap": "wall",
       "energy-needs-live": "wall",
+      "asked-in-practice": "wall",
       "energy-not-granted": "wall",
       "no-executor": "exec",
       "no-gas": "exec",

@@ -360,6 +360,25 @@ export function orderAsked(
 }
 
 /**
+ * WAS THIS ORDER PLACED WHILE THE AGENT WAS PRACTISING?
+ *
+ * The web writes `practice: true` on the order as it queues it, when the
+ * agent's own last report said paper (web lib/order-state.ts reportedPractice;
+ * an approved proposal takes it from the book its page showed). The owner's
+ * request cannot say it, and one that says nothing is an order as it always
+ * was: placed on a live agent, on one that had reported no mode yet (the
+ * approval page says then that it may be real money), or by a web tier from
+ * before the mark.
+ *
+ * IT IS CARRIED, NOT JUDGED HERE. An order waits for minutes, and what decides
+ * is the rail it meets at the end of the wait: index.ts refuses it where the
+ * practice book and the chain part, and only on the chain's side.
+ */
+export function placedInPractice(args: Record<string, unknown> | undefined): boolean {
+  return args?.practice === true;
+}
+
+/**
  * Judge an order, and hand it to `submit` only if every gate passes.
  *
  * Returns `submit`'s reply untouched, or a refusal: `ok: false` with the

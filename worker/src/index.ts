@@ -139,6 +139,7 @@ import {
   createTickBook,
   isPerpExitRoute,
   orderAsked,
+  placedInPractice,
   orderReadsOf,
   orderRoute,
   placeOrder,
@@ -7288,6 +7289,8 @@ async function main() {
         const asked = {
           ...orderAsked(cmd.args, side, symbol, size),
           ...(typeof cmd.expiresAt === "number" ? { notAfterMs: cmd.expiresAt } : {}),
+          // AND WHETHER THE OWNER WAS SHOWN PRETEND MONEY when they placed it.
+          ...(placedInPractice(cmd.args) ? { practice: true as const } : {}),
         };
         // $MERRYMEN'S ENERGY BUY IS NOT AN ORDINARY ORDER, and this is the ONLY
         // place it is routed — on the explicit marker, never on the symbol
@@ -9799,6 +9802,32 @@ async function main() {
     // trading off, a wrong-chain or empty account previously fell THROUGH this
     // block to the live rail and built a swap against a dead chain.
     const execRail = execMode();
+    // ── AN ORDER PLACED IN PRACTICE NEVER MOVES REAL MONEY ─────────────────
+    //
+    // An owner's order waits for its worker, up to eight minutes hosted, and the
+    // agent can start trading for real inside that wait: Merrymen opens real
+    // trading for it and its worker starts again, its owner turns Live trading
+    // on, the network fee it was short of arrives. The order was placed on a
+    // screen that said practice, so nobody has agreed to spend money on it.
+    //
+    // HERE, where the two rails part, on the answer that is about to be acted
+    // on: a check any earlier could be true and then not. The owner reads why,
+    // and that asking again makes it a real order. The other way round is not
+    // refused: an order placed on a live agent that has since gone back to
+    // practice is simulated, says so, and moves nothing.
+    if (intent.askedInPractice && execRail.mode === "live") {
+      console.log(`[exec] REFUSED ${intent.kind}: the owner placed it while this agent practised`);
+      await recordTrade({
+        agent_id: agentId,
+        kind: intent.kind,
+        target: tradeTarget,
+        ...tokenLegs(intent),
+        amount_usdg: usdgNum(notional),
+        status: "rejected",
+        reject_rule: "asked-in-practice",
+      });
+      return;
+    }
     // ── THE ENERGY BUY RUNS ONLY ON THE LIVE RAIL ──────────────────────────
     //
     // BEFORE the refuse and paper arms, because neither can hold it. A paper
@@ -15610,7 +15639,7 @@ async function main() {
     // does — memecoins are exactly where a reasoner other than the owner is
     // most likely to be the one asking, and where a pre-trade thesis most
     // needs its id to survive into the fill.
-    asked: { source: string; reason: string; decisionId?: string; provenance?: Provenance; notAfterMs?: number } = {
+    asked: { source: string; reason: string; decisionId?: string; provenance?: Provenance; notAfterMs?: number; practice?: true } = {
       source: "chat",
       reason: `owner asked to ${side} ${usdgAmount} USDG of ${symbol} on its bonding curve`,
     },
@@ -15767,6 +15796,7 @@ async function main() {
     // reuses it rather than minting a second row — and so the trade, the fill
     // and the outcome all land under the id that holds the pre-trade thesis.
     if (asked.decisionId) intent.decisionId = asked.decisionId;
+    if (asked.practice) intent.askedInPractice = true;
     const stamped = await ensureDecision(intent, asked.source, asked.reason, { provenance: asked.provenance });
     // A REFUSAL HERE IS AN AUTHORISATION FAILURE, not a market one: the id named
     // nothing, could not be read, or belongs to another agent. Nothing is sent.
@@ -15931,7 +15961,7 @@ async function main() {
      * intent queue checks it again when it reaches the order — see
      * processIntentReporting — so the order cannot start after it.
      */
-    asked: { source: string; reason: string; decisionId?: string; provenance?: Provenance; notAfterMs?: number } = chatAsked(
+    asked: { source: string; reason: string; decisionId?: string; provenance?: Provenance; notAfterMs?: number; practice?: true } = chatAsked(
       side,
       symbol,
       usdgAmount,
@@ -16018,6 +16048,7 @@ async function main() {
       // reuses it rather than minting a second row — and so the trade, the fill
       // and the outcome all land under the id that holds the pre-trade thesis.
       if (asked.decisionId) intent.decisionId = asked.decisionId;
+      if (asked.practice) intent.askedInPractice = true;
       const stamped = await ensureDecision(intent, asked.source, asked.reason, { provenance: asked.provenance });
       // A REFUSAL HERE IS AN AUTHORISATION FAILURE, not a market one: the id named
       // nothing, could not be read, or belongs to another agent. Nothing is sent.
@@ -16080,7 +16111,7 @@ async function main() {
   async function submitEnergyBuy(
     side: "buy" | "sell",
     maxUsdg: number,
-    asked: { source: string; reason: string; notAfterMs?: number },
+    asked: { source: string; reason: string; notAfterMs?: number; practice?: true },
   ): Promise<OrderReply> {
     const step = () => energyBuyLocked(side, maxUsdg, asked);
     const run = energyLock.then(step, step);
@@ -16093,7 +16124,7 @@ async function main() {
   async function energyBuyLocked(
     side: "buy" | "sell",
     maxUsdg: number,
-    asked: { source: string; reason: string; notAfterMs?: number },
+    asked: { source: string; reason: string; notAfterMs?: number; practice?: true },
   ): Promise<OrderReply> {
     if (!active) return no("no agent armed — sign a grant in the dashboard first.");
     const { agentId, grant, limits, client } = active;
@@ -16212,6 +16243,7 @@ async function main() {
       sellAmountRaw: plan.amountInRaw,
       notionalUsdg: plan.amountInRaw,
     };
+    if (asked.practice) intent.askedInPractice = true;
     // Filed under the ORDER's own source and reason (order-gate.ts orderAsked),
     // never a literal: only the get-energy card's marker reaches this line.
     const stamped = await ensureDecision(intent, asked.source, `${asked.reason}, ${usdgText(plan.amountInRaw)} USDG this ask`);

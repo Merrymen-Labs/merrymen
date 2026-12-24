@@ -244,6 +244,13 @@ export type TradeIntent = {
    * so the policy-purity rule above is preserved.
    */
   decisionId?: string;
+  /**
+   * The owner placed this order while their agent practised (order-gate.ts
+   * placedInPractice). Never set on anything the agent decides for itself.
+   * checkPolicy MUST ignore it, like the link above: it is about which money
+   * may pay for the order, and index.ts asks it where the two rails part.
+   */
+  askedInPractice?: true;
 } & ({
   kind: "swap";
   custody?: "trencher";

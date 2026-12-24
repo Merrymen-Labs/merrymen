@@ -199,6 +199,7 @@ val REJECT_RULE_LABELS: Map<String, String> = mapOf(
   "real-trading-not-open" to "Merrymen has not opened real trading for it yet",
   "wrong-chain" to "its key was signed for a different network",
   "no-cash" to "the account held no USDG to trade with",
+  "asked-in-practice" to "it was placed while the agent was practising with pretend money, and the agent trades real money now",
   "energy-not-granted" to "its signed key has no route to buy its own energy",
   "energy-needs-live" to "it buys its own energy only while trading live",
   "energy-tax" to "the token's own buy tax was above what the energy buy accepts",

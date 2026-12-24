@@ -105,6 +105,7 @@ describe("classifyStage maps the existing vocabularies, keeping the original rea
       ["no-route", "UNSUPPORTED_ROUTE"], ["impact-cap", "UNSUPPORTED_ROUTE"], ["impact-unknown", "UNSUPPORTED_ROUTE"],
       ["sponsor-refused", "SPONSORSHIP_UNAVAILABLE"], ["no-gas", "SUBMISSION_FAILED"], ["not-recorded", "SUBMISSION_FAILED"],
       ["fence-v4-refused", "SUBMISSION_FAILED"], ["entry-energy-withheld", "BUDGET_EXHAUSTED"], ["energy-needs-live", "BUDGET_EXHAUSTED"],
+      ["asked-in-practice", "PERMISSION_BLOCKED"],
       ["group-entry-cap", "BUDGET_EXHAUSTED"],
       // The gas pre-flight's open vocabulary: built, not sent.
       ["gas-ceiling", "SUBMISSION_FAILED"], ["enable-redundant", "SUBMISSION_FAILED"],
