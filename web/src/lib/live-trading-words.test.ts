@@ -16,8 +16,8 @@ const all = (on: boolean, held: boolean) => {
 describe("the Live trading switch", () => {
   it("open, ON: real orders and real money, in as many words, before the save and after", () => {
     const w = liveTradingWords(true, false);
-    assert.equal(w.state, "ON — real orders, real money, within your signed caps");
-    assert.match(w.hint, /places real orders on Robinhood Chain with the funds in its account/);
+    assert.equal(w.state, "ON — real orders, real money, within your limits");
+    assert.match(w.hint, /can place real orders on Robinhood Chain with the funds in its account/);
     assert.equal(w.beforeSave.lead, "This spends real money.");
     assert.match(w.beforeSave.rest, /^Once you save, your agent can open positions with the funds in its account/);
   });
@@ -32,14 +32,14 @@ describe("the Live trading switch", () => {
     const w = liveTradingWords(true, true);
     assert.match(w.state, /Merrymen has not opened real trading for this agent yet/);
     assert.match(w.hint, /places no real orders until it does/);
-    assert.doesNotMatch(all(true, true), /real orders, real money|places real orders on|This spends real money/);
+    assert.doesNotMatch(all(true, true), /real orders, real money|places? real orders on|This spends real money/);
   });
 
   it("HELD, ON: it is still consent, and the owner is told it will be acted on without asking again", () => {
     // The dangerous reading of "does nothing yet" is "harmless", and the day
     // real trading opens there is no second question.
     const w = liveTradingWords(true, true);
-    assert.match(w.hint, /From then on it trades with the funds in its account, within your signed caps, with nothing more for you to do/);
+    assert.match(w.hint, /From then on it trades with the funds in its account, within your limits, with nothing more for you to do/);
     assert.match(w.hint, /Turn this off if you do not want that\.$/);
     assert.equal(w.beforeSave.lead, "This is permission to spend real money.");
     assert.match(w.beforeSave.rest, /From the day it does, your agent can open positions with the funds in its account/);
@@ -48,6 +48,13 @@ describe("the Live trading switch", () => {
   it("HELD, OFF: opening real trading turns nothing on for them", () => {
     assert.match(liveTradingWords(false, true).hint, /opening it will not turn this on\.$/);
     assert.equal(liveTradingWords(false, true).state, liveTradingWords(false, false).state);
+  });
+
+  it("says who holds which limit, and never that a signature holds the day's", () => {
+    assert.match(liveTradingWords(true, false).beforeSave.rest, /Your account contract refuses a bigger single buy; Merrymen's software counts the day\./);
+    for (const on of [true, false]) for (const held of [true, false]) {
+      assert.doesNotMatch(all(on, held), /will not exceed|signed caps|caps in the permission|in your signature/i);
+    }
   });
 
   it("promises no date, anywhere", () => {

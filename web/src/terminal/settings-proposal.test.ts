@@ -177,7 +177,7 @@ describe("tell your agent how to work, then approve", () => {
     // The same settings for an agent it is open for.
     await mount("no-cash");
     assert.equal(glanceLine(), "Real money: on");
-    assert.match(page(), /ON — real orders, real money, within your signed caps/);
+    assert.match(page(), /ON — real orders, real money, within your limits/);
   });
 
   it("turns a sentence into before-and-after, and saves exactly those keys for this owner on Approve", async () => {

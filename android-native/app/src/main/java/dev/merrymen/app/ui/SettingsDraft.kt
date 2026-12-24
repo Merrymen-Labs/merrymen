@@ -1,9 +1,12 @@
 package dev.merrymen.app.ui
 
+import dev.merrymen.app.data.Loaded
 import dev.merrymen.app.net.ApiResult
+import dev.merrymen.app.net.GrantView
 import dev.merrymen.app.net.MerrymenApi
 import dev.merrymen.app.net.NOT_SENT
 import dev.merrymen.app.net.SettingsEnvelope
+import dev.merrymen.app.net.SettingsRead
 import dev.merrymen.app.net.SettingsSaved
 import java.util.Locale
 import kotlinx.serialization.json.JsonArray
@@ -261,34 +264,72 @@ fun plainBound(value: Double): String =
 
 // ── the consent sentences, word for word from the web ─────────────────────
 
-/** Settings.tsx's Live trading read-out, ON. */
-const val LIVE_ON_UNIT = "ON — real orders, real money, within your signed caps"
+/** live-trading-words.ts: the Live trading read-out, ON. */
+const val LIVE_ON_UNIT = "ON — real orders, real money, within your limits"
 
-/** Settings.tsx's Live trading read-out, OFF. */
+/** live-trading-words.ts: ON, while Merrymen holds real trading back for this agent. */
+const val LIVE_HELD_UNIT = "ON — but Merrymen has not opened real trading for this agent yet"
+
+/** live-trading-words.ts: OFF. */
 const val LIVE_OFF_UNIT = "OFF — Paper mode: practising with simulated money at live prices"
 
-const val LIVE_ON_HINT = "Your agent places real orders on Robinhood Chain with the funds in its account. " +
+const val LIVE_ON_HINT = "Your agent can place real orders on Robinhood Chain with the funds in its account. " +
   "Turn this off and it goes back to practising immediately — no signature needed either way."
+
+const val LIVE_HELD_HINT = "Your agent places no real orders until it does. From then on it trades with the funds in " +
+  "its account, within your limits, with nothing more for you to do. Turn this off if you do not want that."
 
 const val LIVE_OFF_HINT = "Nothing your agent does costs real money while this is off. Funding the account does " +
   "NOT turn it on, and neither does re-signing your permission: this switch is the only thing that does."
+
+/** What follows [LIVE_OFF_HINT] while Merrymen holds real trading back. */
+const val LIVE_OFF_HELD_MORE = " Merrymen has not opened real trading for this agent yet either, and opening it will " +
+  "not turn this on."
+
+/**
+ * WHETHER MERRYMEN ITSELF HOLDS REAL TRADING BACK for this agent, from the rule
+ * on its row — live-trading-words.ts `realTradingHeld`. A row that was not read
+ * says nothing, and the switch then says what ON normally means: real money.
+ */
+fun realTradingHeld(liveBlocker: String?): Boolean = liveBlocker == "real-trading-not-open"
+
+/**
+ * THE SAME, FOR THE FORM ON SCREEN. [row] is asked only for a form that is
+ * somebody's: signed out it holds the house defaults and nobody's agent. An
+ * answer that never came is not a hold — the box then says that ON is real
+ * money, the safer of the two to be wrong about.
+ */
+suspend fun realTradingHeldFor(form: Loaded<SettingsRead>, row: suspend () -> ApiResult<GrantView>): Boolean {
+  val read = (form as? Loaded.Value)?.value ?: return false
+  if (read.env.owner == "") return false
+  return realTradingHeld((row() as? ApiResult.Ok)?.value?.liveBlocker)
+}
 
 /** The Live trading box's read-out beside it and the hint under it, for the position it is in. */
 data class LiveTradingReadout(val unit: String, val hint: String)
 
 /**
- * WHAT THE LIVE BOX SAYS IN EACH POSITION — Settings.tsx's two ternaries, and
- * the one place the form reads them, so WebMirrorTest can hold what the owner
- * is shown against the web's own sentences.
+ * WHAT THE LIVE BOX SAYS IN EACH POSITION — live-trading-words.ts, and the one
+ * place the form reads them, so WebMirrorTest can hold what the owner is shown
+ * against the web's own sentences.
+ *
+ * [held] is Merrymen's own hold ([realTradingHeld]). Nothing real happens then
+ * whichever way the box is set, so "real orders, real money" would be false —
+ * and ON is still consent, acted on the day the hold is lifted.
  */
-fun liveTradingReadout(on: Boolean): LiveTradingReadout =
-  if (on) LiveTradingReadout(LIVE_ON_UNIT, LIVE_ON_HINT) else LiveTradingReadout(LIVE_OFF_UNIT, LIVE_OFF_HINT)
+fun liveTradingReadout(on: Boolean, held: Boolean = false): LiveTradingReadout = when {
+  on && held -> LiveTradingReadout(LIVE_HELD_UNIT, LIVE_HELD_HINT)
+  on -> LiveTradingReadout(LIVE_ON_UNIT, LIVE_ON_HINT)
+  held -> LiveTradingReadout(LIVE_OFF_UNIT, LIVE_OFF_HINT + LIVE_OFF_HELD_MORE)
+  else -> LiveTradingReadout(LIVE_OFF_UNIT, LIVE_OFF_HINT)
+}
 
 /**
  * WHICH WARNING THE LIVE SWITCH OWES THE OWNER, before they press Save.
  *
  * Ticked but saved off: the sentence that says this spends real money, shown
- * at the last moment it can still be useful. Unticked but saved on: the one
+ * at the last moment it can still be useful — or, while Merrymen holds real
+ * trading back, that it is permission to. Unticked but saved on: the one
  * that says a paper agent stops managing positions bought with real funds —
  * no stop-loss, no take-profit, no exits. Neither when the box matches what is
  * saved.
@@ -297,8 +338,14 @@ enum class LiveTradingNote(val lead: String, val body: String) {
   SpendsRealMoney(
     "This spends real money.",
     " Once you save, your agent can open positions with the funds in its account, up to the per-trade and " +
-      "daily caps in the permission you signed. It will not exceed those caps, and you can switch back to " +
-      "Paper at any time.",
+      "daily limits you set. Your account contract refuses a bigger single buy; Merrymen's software counts the " +
+      "day. You can switch back to Paper at any time.",
+  ),
+  PermitsRealMoney(
+    "This is permission to spend real money.",
+    " Merrymen has not opened real trading for this agent yet, so nothing real happens when you save. From the " +
+      "day it does, your agent can open positions with the funds in its account, up to the per-trade and daily " +
+      "limits you set. You can switch back to Paper at any time.",
   ),
   LeavesRealPositions(
     "If your agent holds positions bought with real funds, read this first.",
@@ -309,11 +356,11 @@ enum class LiveTradingNote(val lead: String, val body: String) {
   ),
 }
 
-fun liveTradingNote(shown: SettingsShown): LiveTradingNote? {
+fun liveTradingNote(shown: SettingsShown, held: Boolean = false): LiveTradingNote? {
   val on = shown.bool("liveTradingEnabled")
   val saved = shown.savedBool("liveTradingEnabled")
   return when {
-    on && !saved -> LiveTradingNote.SpendsRealMoney
+    on && !saved -> if (held) LiveTradingNote.PermitsRealMoney else LiveTradingNote.SpendsRealMoney
     !on && saved -> LiveTradingNote.LeavesRealPositions
     else -> null
   }

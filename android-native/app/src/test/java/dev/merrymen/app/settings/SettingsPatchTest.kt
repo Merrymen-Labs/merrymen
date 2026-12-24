@@ -1,9 +1,13 @@
 package dev.merrymen.app.settings
 
+import dev.merrymen.app.data.Loaded
 import dev.merrymen.app.net.ApiResult
 import dev.merrymen.app.net.Fixtures
+import dev.merrymen.app.net.GrantView
 import dev.merrymen.app.net.MerrymenApi
 import dev.merrymen.app.net.SettingsEnvelope
+import dev.merrymen.app.net.SettingsKeys
+import dev.merrymen.app.net.SettingsRead
 import dev.merrymen.app.net.answer
 import dev.merrymen.app.net.apiFor
 import dev.merrymen.app.net.providerKey
@@ -20,7 +24,9 @@ import dev.merrymen.app.ui.SettingsSaveOutcome
 import dev.merrymen.app.ui.SettingsShown
 import dev.merrymen.app.ui.SettingsSubmission
 import dev.merrymen.app.ui.liveTradingNote
+import dev.merrymen.app.ui.liveTradingReadout
 import dev.merrymen.app.ui.outOfRange
+import dev.merrymen.app.ui.realTradingHeldFor
 import dev.merrymen.app.ui.saveSettingsDraft
 import dev.merrymen.app.ui.screens.unknownSaveUnread
 import dev.merrymen.app.ui.settingDecimals
@@ -278,8 +284,41 @@ class SettingsPatchTest {
     )
     // Read from the DEFAULTS when nothing is stored: off, and saying so.
     assertFalse(SettingsShown(env(), SettingsDraft()).bool("liveTradingEnabled"))
-    assertEquals("ON — real orders, real money, within your signed caps", LIVE_ON_UNIT)
+    assertEquals("ON — real orders, real money, within your limits", LIVE_ON_UNIT)
     assertEquals("OFF — Paper mode: practising with simulated money at live prices", LIVE_OFF_UNIT)
+  }
+
+  @Test fun whileMerrymenHoldsRealTradingBackTheSwitchNeverClaimsRealOrdersAndIsStillConsent() {
+    val on = liveTradingReadout(true, held = true)
+    assertEquals("ON — but Merrymen has not opened real trading for this agent yet", on.unit)
+    assertTrue(on.hint, on.hint.startsWith("Your agent places no real orders until it does."))
+    assertTrue(on.hint, on.hint.contains("From then on it trades with the funds in its account"))
+    // Ticked and not saved yet: the last moment to say what is being agreed to.
+    val ticked = SettingsShown(env(values = """{"liveTradingEnabled":false}"""), SettingsDraft().setBool("liveTradingEnabled", true))
+    val note = liveTradingNote(ticked, held = true)
+    assertEquals(LiveTradingNote.PermitsRealMoney, note)
+    assertEquals("This is permission to spend real money.", note!!.lead)
+    for (said in listOf(on.unit, on.hint, note.body)) assertFalse(said, said.contains("real orders, real money") || said.contains("Once you save"))
+    // Turning it off over a saved ON still warns about positions, held or not.
+    val off = SettingsShown(env(values = """{"liveTradingEnabled":true}"""), SettingsDraft().setBool("liveTradingEnabled", false))
+    assertEquals(LiveTradingNote.LeavesRealPositions, liveTradingNote(off, held = true))
+  }
+
+  @Test fun theHoldIsReadOnlyForSomebodysFormAndAnAnswerThatNeverCameIsNotOne() {
+    var asked = 0
+    fun held(form: Loaded<SettingsRead>, answer: ApiResult<GrantView>) =
+      runBlocking { realTradingHeldFor(form) { asked++; answer } }
+    val row = GrantView(exists = true, mode = "paper", liveBlocker = "real-trading-not-open")
+    val mine = Loaded.Value(SettingsRead(env(), SettingsKeys()))
+    assertTrue(held(mine, ApiResult.Ok(row)))
+    assertFalse("another reason", held(mine, ApiResult.Ok(row.copy(liveBlocker = "no-cash"))))
+    assertFalse("nothing in the way", held(mine, ApiResult.Ok(row.copy(liveBlocker = null))))
+    assertFalse("refused", held(mine, ApiResult.Refused(503, "not now")))
+    assertFalse("no answer", held(mine, ApiResult.Unreachable("timeout")))
+    assertEquals(5, asked)
+    assertFalse("nobody's form", held(Loaded.Value(SettingsRead(env(owner = ""), SettingsKeys())), ApiResult.Ok(row)))
+    assertFalse("no form yet", held(Loaded.Loading, ApiResult.Ok(row)))
+    assertEquals("neither of those asks", 5, asked)
   }
 
   @Test fun theDefaultOnPlatformCoinsReadAsOn() {
