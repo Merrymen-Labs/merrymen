@@ -434,7 +434,9 @@ export function preflight(input: PreflightInput): Check[] {
       id: "cash",
       level: "warn",
       title: `${input.usdg.toFixed(2)} USDG is below one tick's buy (${perTick})`,
-      detail: "The strategy will hold rather than trade until there is enough for a full round.",
+      detail:
+        "Steady Basket will still buy with it, in smaller parts, down to 1 USDG in all. " +
+        "Other strategies may wait until there is enough for a full buy.",
     });
   } else {
     out.push(ok("cash", `${input.usdg.toFixed(2)} USDG`));
@@ -469,12 +471,14 @@ export function preflight(input: PreflightInput): Check[] {
   // the figure is what steady-basket would send: the cash over the cushion (or
   // over one round of buys, if that is more), and never more than the day has
   // left after this round and the one it keeps back. It used to name the whole
-  // deposit, against a cap of 50.
+  // deposit, against a cap of 50. A deposit is one of the day's trades too, and
+  // goes out only while more than another round's worth of them is left.
   const round = Math.min(perTick, legs * (g.caps?.perTradeUsdg ?? Infinity));
   const idleFloor = Math.max(s.idleFloorUsdg ?? 50, round);
   const overFloor = input.usdg === null ? 0 : input.usdg - idleFloor - round;
   const sweep = Math.min(overFloor, dailyCap === null ? Infinity : dailyCap - 2 * round);
-  if (sweep >= 0.01) {
+  const tradesLeft = (g.caps?.maxOpsPerDay ?? Infinity) - legs;
+  if (sweep >= 0.01 && tradesLeft > legs) {
     out.push({
       id: "idle-sweep",
       level: "warn",

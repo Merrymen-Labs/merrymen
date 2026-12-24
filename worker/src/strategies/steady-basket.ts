@@ -28,6 +28,10 @@ import type { Why } from "./reasons";
  * the public feed with a refusal badge on it. Nothing about WHEN cash above the
  * idle floor is parked changes; only that a park must be an amount somebody
  * could see.
+ *
+ * AND THE SMALLEST AMOUNT WORTH FETCHING BACK. Interest that comes in while the
+ * last of it is on its way out leaves a millionth of a dollar behind, and a real
+ * withdrawal went out for that, for a real network fee.
  */
 export const MIN_PARK_RAW = 10_000n;
 
@@ -126,9 +130,9 @@ export interface SteadyBasketConfig {
   takeProfitBps?: number;
 }
 
-/** A leg's whole part of a round of `buyUsdg`: the most the wall could take for it in one trade. */
-function wholePart(leg: BasketLeg, buyUsdg: bigint, snap: Snapshot): bigint {
-  const wanted = (buyUsdg * BigInt(leg.weightBps)) / 10_000n;
+/** The whole part of a round of `buyUsdg` that has this weight: the most the wall could take for it in one trade. */
+function wholePart(weightBps: number, buyUsdg: bigint, snap: Snapshot): bigint {
+  const wanted = (buyUsdg * BigInt(weightBps)) / 10_000n;
   const perTrade = wanted < snap.perTradeCapUsdg ? wanted : snap.perTradeCapUsdg;
   // A day's cap under one part is what the owner signed, not a shortage to wait
   // out: the part is then the whole day.
@@ -219,13 +223,13 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
   // cushion smaller than the buy size did it all weekend, and a buy size over
   // the per-trade cap did it for good.
   const oneBuy = cfg.buyPerTickUsdg < snap.perTradeCapUsdg ? cfg.buyPerTickUsdg : snap.perTradeCapUsdg;
-  const allLegs = buyable.reduce((sum, leg) => sum + wholePart(leg, cfg.buyPerTickUsdg, snap), 0n);
+  const allLegs = buyable.reduce((sum, leg) => sum + wholePart(leg.weightBps, cfg.buyPerTickUsdg, snap), 0n);
   const oneRound = allLegs > oneBuy ? allLegs : oneBuy;
 
   // Cash can't cover a round but the vault can: pull enough back to fund the
   // next one plus the liquidity floor. Withdraw-only tick — buys resume next
   // tick once the cash has actually landed.
-  if (!countSpent && snap.cashUsdg < oneRound && snap.vaultUsdg > 0n) {
+  if (!countSpent && snap.cashUsdg < oneRound && snap.vaultUsdg >= MIN_PARK_RAW) {
     const need = oneRound + cfg.idleFloorUsdg - snap.cashUsdg;
     const amountUsdg = need > snap.vaultUsdg ? snap.vaultUsdg : need;
     return {
@@ -313,7 +317,7 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
   // are stale" and back each time a price aged past its limit, and every turn
   // is a new post.
   const smallest = buyable
-    .map((leg) => wholePart(leg, buyBudget, snap))
+    .map((leg) => wholePart(leg.weightBps, buyBudget, snap))
     .filter((part) => part > 0n)
     .map((part) => leastPart(part, snap.dailyCapUsdg));
   const tooLittle =
@@ -342,7 +346,7 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
       }
       // A leg that rounds to nothing is not a trade; `non-positive` would
       // refuse it.
-      const part = wholePart(leg, buyBudget, snap);
+      const part = wholePart(leg.weightBps, buyBudget, snap);
       if (part > 0n) open.push({ leg, part });
     }
   }
@@ -476,8 +480,18 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
   // basket ("trade it") and the address is in their signature ("you may").
   // registry.ts calls that pairing deliberately not automatic, and it stays
   // that way: a coin the owner merely WATCHES is not reachable from here.
-  if (shut && cfg.curve && snap.cashUsdg >= cfg.buyPerTickUsdg) {
-    const pick = pickCurveBuy(cfg, snap);
+  //
+  // SIZED LIKE A LEG: what the wall takes in one trade, and what is left of the
+  // day. It asked for the whole buy size whatever the limits were, so on a first
+  // permission's 10 USDG a trade it was refused on every check of a weekend. The
+  // cash has to cover all of it, because being short of money is no reason to
+  // buy a coin. Whatever was parked above kept one of these back, in the
+  // account and in the day.
+  const whole = wholePart(10_000, cfg.buyPerTickUsdg, snap);
+  if (shut && cfg.curve && snap.cashUsdg >= whole && tradesLeft() > 0) {
+    const room = budgetToday - asked();
+    const size = whole < room ? whole : room;
+    const pick = size >= leastPart(whole, snap.dailyCapUsdg) ? pickCurveBuy(cfg, snap, size) : null;
     if (pick) {
       intents.push(pick.intent);
       why.push(pick.why);
@@ -561,9 +575,9 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
 /**
  * ONE curve buy, or nothing.
  *
- * ONE, deliberately. A tick's budget is `buyPerTickUsdg` and the equity path
- * splits it across weighted legs; splitting it across memecoins would be an
- * allocation policy nobody chose. The highest-conviction thing available is the
+ * ONE, deliberately, for `amountInRaw`. The equity path splits a tick's budget
+ * across weighted legs; splitting it across memecoins would be an allocation
+ * policy nobody chose. The highest-conviction thing available is the
  * owner's own basket order, so this takes the first leg that clears every
  * check rather than inventing a ranking.
  *
@@ -575,6 +589,7 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
 function pickCurveBuy(
   cfg: SteadyBasketConfig,
   snap: Snapshot,
+  amountInRaw: bigint,
 ): { intent: TradeIntent; why: Why } | null {
   const curve = cfg.curve;
   if (!curve) return null;
@@ -583,6 +598,8 @@ function pickCurveBuy(
     const token = curve.tokens.get(symbol);
     if (!token) continue;
     if (snap.pausedTokens.has(token.toLowerCase())) continue;
+    // Refused within the last hour, whatever refused it: the next coin instead.
+    if (snap.refusedCoins?.has(token.toLowerCase())) continue;
     // THE CURVE VENUE'S GATE: a non-class curve trade needs both legs in the
     // signed grant, and the wall calls a miss `asset-allowlist`. `curveLegsNow`
     // already filters on the same list, so this is the same answer asked at
@@ -598,7 +615,6 @@ function pickCurveBuy(
     // A graduated curve has a pool now; buying it belongs on the swap path.
     if (curveGraduated(leg.reserves)) continue;
 
-    const amountInRaw = cfg.buyPerTickUsdg;
     // THE IMPACT CEILING, on the producer, because this is where the reserves
     // are. The executor holds only an intent, and reading them again would be a
     // second read of a market that has already moved.

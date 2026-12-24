@@ -25,6 +25,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
+import { checkPolicy, type AgentLimits, type ScoutContext } from "../policy";
+import { refusedBuys } from "../refused-buys";
 import { steadyBasketTick, type SteadyBasketConfig } from "./steady-basket";
 import type { Snapshot } from "./types";
 import type { CurveLeg } from "../strategist/proposals";
@@ -144,6 +146,97 @@ describe("the fallback fires only when nothing else could have traded", () => {
     // nothing bought is still what happened.
     const declined = steadyBasketTick(cfg({ curve: curveOf({ quoteToken: TSLA }) }), snap());
     assert.equal(declined.idle?.code, "all-legs-stale");
+  });
+});
+
+describe("a weekend of it, one check a minute, put to the real wall", () => {
+  const U = (v: number) => BigInt(Math.round(v * 1e6));
+  const SATURDAY = Date.UTC(2026, 6, 11) / 1000;
+  /** Deep enough that no size here moves the price past the owner's limit. */
+  const deep = curveOf({ reserves: { ...leg().reserves, quoteRaw: U(20_000), graduationThresholdRaw: U(40_000) } });
+  /** What was bought, and which rules refused how many. The worker's own memory of refusals runs beside it. */
+  function weekend(o: { buy: number; perTrade: number; daily: number; ops?: number; cash?: number; scout?: ScoutContext["limits"]; hours?: number }) {
+    const c = cfg({ curve: deep, buyPerTickUsdg: U(o.buy), idleFloorUsdg: U(1e6) });
+    const limits: AgentLimits = {
+      perTradeUsdg: U(o.perTrade), dailyUsdg: U(o.daily), maxOpsPerDay: o.ops ?? 24, maxDrawdownBps: 10_000, expiresAt: SATURDAY + 30 * 86_400,
+      allowedTargets: [c.swapRouter, c.vault, ADAPTER], allowedAssets: [USDG, TSLA, NVDA, MEME], sellableAssets: [USDG, TSLA, NVDA, MEME], cashToken: USDG,
+    };
+    const memory = refusedBuys();
+    const bought: bigint[] = [];
+    const refused: Record<string, number> = {};
+    let cash = U(o.cash ?? 200);
+    let held = 0n;
+    for (let i = 0; i < (o.hours ?? 24) * 60; i++) {
+      const at = SATURDAY + i * 60;
+      const spent = bought.reduce((sum, b) => sum + b, 0n);
+      const t = steadyBasketTick(c, snap({
+        cashUsdg: cash, perTradeCapUsdg: limits.perTradeUsdg, dailyCapUsdg: limits.dailyUsdg, spendHeadroomUsdg: limits.dailyUsdg - spent,
+        opsHeadroom: limits.maxOpsPerDay - bought.length, nowSec: at, refusedCoins: memory.coins(at),
+      }));
+      for (const intent of t.intents) {
+        assert.ok(intent.kind === "curve-trade");
+        const scout: ScoutContext | undefined = o.scout && { limits: o.scout, buyUnpriceable: true, existingCostUsdg: held, quarantinedUsdg: held };
+        const v = checkPolicy(intent, limits, { spentTodayUsdg: spent, opsToday: bought.length, highWaterMarkUsdg: 0n, equityUsdg: 0n, nowSec: at }, scout);
+        memory.note(intent, v.ok ? "submitted" : "rejected", at);
+        if (!v.ok) refused[v.rule] = (refused[v.rule] ?? 0) + 1;
+        else (cash -= intent.notionalUsdg), (held += intent.notionalUsdg), bought.push(intent.notionalUsdg);
+      }
+    }
+    return { bought, refused };
+  }
+
+  it("NO BIGGER THAN ONE TRADE MAY BE, and then what the day leaves", () => {
+    // The first permission's 10 a trade under the default buy of 25: a buy of 25
+    // went to the wall and came back refused on every check, 1,440 a day.
+    assert.deepEqual(weekend({ buy: 25, perTrade: 10, daily: 50 }), { bought: Array(5).fill(U(10)), refused: {} });
+    assert.deepEqual(weekend({ buy: 25, perTrade: 25, daily: 60 }), { bought: [U(25), U(25), U(10)], refused: {} });
+    // Eight dollars of the day left beside whole buys of fourteen is worth an order; two is not.
+    assert.deepEqual(weekend({ buy: 14, perTrade: 25, daily: 50 }).bought, [U(14), U(14), U(14), U(8)]);
+    assert.deepEqual(weekend({ buy: 16, perTrade: 25, daily: 50 }).bought, [U(16), U(16), U(16)]);
+  });
+
+  it("a day smaller than one buy is bought whole, however small it is", () => {
+    assert.deepEqual(weekend({ buy: 25, perTrade: 25, daily: 4 }), { bought: [U(4)], refused: {} });
+  });
+
+  it("the day's trades end it too", () => {
+    assert.deepEqual(weekend({ buy: 5, perTrade: 10, daily: 50, ops: 2 }), { bought: [U(5), U(5)], refused: {} });
+  });
+
+  it("the cash has to cover a whole one", () => {
+    // 10 is a whole buy here, not the 25 of the setting; 9.99 is not one.
+    assert.deepEqual(weekend({ buy: 25, perTrade: 10, daily: 50, cash: 19.99 }).bought, [U(10)]);
+  });
+
+  it("WHAT SOMETHING ELSE REFUSES IS ASKED ONCE AN HOUR, and bought within the hour of being allowed", () => {
+    const off = { enabled: false, budgetUsdg: 0n, perTokenUsdg: U(25) };
+    assert.deepEqual(weekend({ buy: 25, perTrade: 10, daily: 50, scout: off }), { bought: [], refused: { "scout-budget": 24 } });
+    const some = { enabled: true, budgetUsdg: U(100), perTokenUsdg: U(25) };
+    const r = weekend({ buy: 25, perTrade: 10, daily: 50, scout: some });
+    assert.deepEqual(r.bought, [U(10), U(10)]);
+    assert.ok(r.refused["scout-budget"]! <= 24, JSON.stringify(r.refused));
+  });
+
+  it("a piece of the day too small for a whole one waits for the next, as a stock's does", () => {
+    const at = (room: number) =>
+      curveTrades(steadyBasketTick(cfg({ curve: deep, buyPerTickUsdg: U(20) }), snap({ dailyCapUsdg: U(100), spendHeadroomUsdg: U(room), opsHeadroom: 24 }))).map((t) => t.amountInRaw);
+    assert.deepEqual(at(7), []);
+    assert.deepEqual(at(10), [U(10)]);
+  });
+
+  it("A SALE IN THE SAME CHECK TAKES ITS TRADE FIRST, so the last one of the day is not asked for twice", () => {
+    const old = { token: "0x4444444444444444444444444444444444444444" as const, rawBalance: 1n, valueUsdg: U(15), costUsdg: U(10), priceStale: false };
+    const kinds = (opsHeadroom: number) =>
+      steadyBasketTick(cfg({ curve: deep, takeProfitBps: 1_000 }), snap({ holdings: new Map([["OLD", old]]) as never, opsHeadroom })).intents.map((i) => i.kind);
+    assert.deepEqual(kinds(2), ["swap", "curve-trade"]);
+    assert.deepEqual(kinds(1), ["swap"]);
+  });
+
+  it("and meanwhile the next coin in the basket has its turn", () => {
+    const WIF = "0x6666666666666666666666666666666666666666" as const;
+    const two = { ...curveOf(), legs: new Map([["PEPE", leg()], ["WIF", leg()]]), tokens: new Map<string, `0x${string}`>([["PEPE", MEME], ["WIF", WIF]]) };
+    const [buy] = curveTrades(steadyBasketTick(cfg({ curve: two }), snap({ refusedCoins: new Set([MEME.toLowerCase()]) })));
+    assert.equal(buy?.assetOut, WIF);
   });
 });
 

@@ -388,6 +388,13 @@ describe("parking leaves the buys what they need", () => {
     assert.deepEqual(t.intents.map((i) => (i.kind === "vault-withdraw" ? i.amountUsdg : i.kind)), [U(60)]);
   });
 
+  it("BUT NOT FOR LESS THAN A CENT, which costs a network fee to fetch and buys nothing", () => {
+    // Interest that came in while the last withdrawal was being sent.
+    const t = (vaultUsdg: bigint) => steadyBasketTick(cfg(3), snap({ cashUsdg: U(5), vaultUsdg })).intents.filter((i) => i.kind === "vault-withdraw");
+    assert.deepEqual(t(9_999n), []);
+    assert.equal(t(10_000n).length, 1);
+  });
+
   it("and settles: money pulled back is not parked again while nothing can be bought", () => {
     // Two days of a shut market, every check, for sizes under, at and over the
     // cushion, and over the per-trade cap: that one looped for good, because
@@ -504,6 +511,7 @@ describe("the clock and the cap reach it", () => {
     assert.match(literal, /\n\s+dailyCapUsdg: active\.limits\.dailyUsdg,/);
     assert.match(literal, /\n\s+nowSec: Math\.floor\(Date\.now\(\) \/ 1000\),/);
     assert.match(literal, /\n\s+refusedToday: refusedToday\.today\(Math\.floor\(Date\.now\(\) \/ 1000\)\),/);
+    assert.match(literal, /\n\s+refusedCoins: refusedToday\.coins\(Math\.floor\(Date\.now\(\) \/ 1000\)\),/);
     // And the list is written where a buy is held, and where one was tried.
     const loop = src.slice(src.indexOf("for (const [proposedAt, intent] of proposed.entries())"));
     assert.match(loop, /liveHold\(intent\)\) \{[^}]*refusedToday\.note\(intent, null, /);

@@ -161,6 +161,12 @@ export interface Snapshot {
    */
   refusedToday?: ReadonlySet<string>;
   /**
+   * CURVE COINS WHOSE BUY WAS REFUSED WITHIN THE LAST HOUR, by lowercased token
+   * address (refused-buys.ts). The basket's weekend buy leaves these out until
+   * the hour is up. Absent: none known.
+   */
+  refusedCoins?: ReadonlySet<string>;
+  /**
    * THE ACCOUNT'S DRAWDOWN, as the wall measures it: how far equity sits below
    * the peak the breaker judges against, in bps, beside the limit sealed into
    * the grant. Built by `drawdownOf` from the same peak, equity and limit

@@ -15116,6 +15116,7 @@ async function main() {
       nowSec: Math.floor(Date.now() / 1000),
       // And the coins it was refused today, which it asks last.
       refusedToday: refusedToday.today(Math.floor(Date.now() / 1000)),
+      refusedCoins: refusedToday.coins(Math.floor(Date.now() / 1000)),
       // And the drawdown, the same way: a strategy stops proposing buys on the
       // tick the breaker would start refusing them, and says so once.
       drawdown: drawdownNow,

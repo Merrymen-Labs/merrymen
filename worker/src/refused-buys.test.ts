@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { TradeIntent } from "./policy";
-import { refusedBuys } from "./refused-buys";
+import { COIN_WAIT_SEC, refusedBuys } from "./refused-buys";
 
 const buy = (token: string): TradeIntent =>
   ({ kind: "swap", target: "0xrouter", sellToken: "0xusdg", buyToken: token, sellAmountRaw: 1n, notionalUsdg: 1n }) as unknown as TradeIntent;
+const coin = (token: string): TradeIntent =>
+  ({ kind: "curve-trade", target: "0xadapter", curve: "0xcurve", assetIn: "0xusdg", assetOut: token, amountInRaw: 1n, minAmountOutRaw: 1n, notionalUsdg: 1n }) as unknown as TradeIntent;
 /** Noon UTC, so an hour either way is the same day. */
 const NOON = Date.UTC(2026, 11, 24, 12) / 1000;
 
@@ -42,6 +44,21 @@ describe("the buys today has already refused", () => {
     const seen = r.today(NOON);
     r.note(buy("0xbbb"), "rejected", NOON);
     assert.equal(seen.size, 1);
+  });
+
+  it("A COIN ON ITS CURVE WAITS AN HOUR, not the day, and never moves a stock to the back", () => {
+    const r = refusedBuys();
+    r.note(coin("0xPEPE"), "rejected", NOON);
+    r.note(buy("0xaaa"), "rejected", NOON);
+    assert.deepEqual([...r.coins(NOON)], ["0xpepe"]);
+    assert.deepEqual([...r.today(NOON)], ["0xaaa"]);
+    assert.equal(r.coins(NOON + COIN_WAIT_SEC - 1).size, 1);
+    assert.equal(r.coins(NOON + COIN_WAIT_SEC).size, 0);
+    // Refused again, the hour starts again; bought, it is over.
+    r.note(coin("0xpepe"), null, NOON + COIN_WAIT_SEC);
+    assert.equal(r.coins(NOON + 2 * COIN_WAIT_SEC - 1).size, 1);
+    r.note(coin("0xpepe"), "submitted", NOON + COIN_WAIT_SEC + 60);
+    assert.equal(r.coins(NOON + COIN_WAIT_SEC + 60).size, 0);
   });
 
   it("parking is not a coin's refusal", () => {
