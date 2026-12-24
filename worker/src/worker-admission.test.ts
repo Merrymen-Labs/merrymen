@@ -39,6 +39,7 @@ import {
   ownerPerpExitRefusal,
   realMoneyAdmitted,
   type AdmissionLevel,
+  type RealPast,
 } from "./worker-admission";
 
 const USDG = "0x00000000000000000000000000000000000000dd" as const;
@@ -88,13 +89,15 @@ describe("the level, from the environment", () => {
 });
 
 /**
- * PAPER IS FOR AN ACCOUNT THAT HAS NEVER TRADED FOR REAL. On the paper rail a
- * tick values the pretend book: a real position would go unvalued, its stop-loss
- * unwatched, and its owner's Sell would sell pretend tokens and say it had sold.
+ * PAPER IS FOR AN ACCOUNT WHOSE BOOKS NEVER HAD REAL MONEY ON THEM. On the paper
+ * rail a tick values the pretend book: a real position would go unvalued, its
+ * stop-loss unwatched, its owner's Sell would sell pretend tokens and say it had
+ * sold, and what its owner puts in or takes out would not be booked.
  */
 describe("the level for the account being armed", () => {
-  const never = async () => false, before = async () => true;
-  const unreadable = async (): Promise<boolean> => { throw new Error("SQLITE_BUSY: 0xsecret"); };
+  const never = async () => "none" as const, before = async () => "traded" as const, funded = async () => "funded" as const;
+  const untold = async () => "unread" as const;
+  const unreadable = async (): Promise<RealPast> => { throw new Error("SQLITE_BUSY: 0xsecret"); };
   const at = (level: AdmissionLevel) => ({ level, why: "from the variable" });
 
   it("an account that has only ever practised, or never traded at all, practises", async () => {
@@ -108,16 +111,24 @@ describe("the level for the account being armed", () => {
     assert.match(a.why, /^from the variable, but this account has traded for real — held at observe/);
   });
 
-  it("a ledger that cannot be read is not a clean one: held, and the error text is not repeated", async () => {
-    const a = await admissionFor(at("paper"), unreadable);
+  it("AND SO IS ONE THAT ONLY EVER HELD SOME: its deposit is on the books, and practising would not book the next one", async () => {
+    const a = await admissionFor(at("paper"), funded);
     assert.equal(a.level, "observe");
-    assert.match(a.why, /could not be read/);
-    assert.doesNotMatch(a.why, /0xsecret|SQLITE/);
+    assert.match(a.why, /^from the variable, but this account has real money on its books — held at observe/);
+  });
+
+  it("a ledger that cannot be read is not a clean one: held, and the error text is not repeated", async () => {
+    for (const asked of [unreadable, untold]) {
+      const a = await admissionFor(at("paper"), asked);
+      assert.equal(a.level, "observe");
+      assert.match(a.why, /could not be read/);
+      assert.doesNotMatch(a.why, /0xsecret|SQLITE/);
+    }
   });
 
   it("NO OTHER LEVEL IS MOVED, either way, and none of them pays for the read", async () => {
     let reads = 0;
-    const counted = async () => { reads += 1; return true; };
+    const counted = async () => { reads += 1; return "traded" as const; };
     for (const level of ADMISSION_LEVELS) {
       if (level === "paper") continue;
       const a = at(level);
@@ -128,7 +139,7 @@ describe("the level for the account being armed", () => {
 
   it("it never raises: whatever the ledger says, the answer is the level given or observe", async () => {
     for (const level of ADMISSION_LEVELS) {
-      for (const asked of [never, before, unreadable]) {
+      for (const asked of [never, before, funded, untold, unreadable]) {
         const got = (await admissionFor(at(level), asked)).level;
         assert.ok(got === level || got === "observe", `${level} became ${got}`);
       }

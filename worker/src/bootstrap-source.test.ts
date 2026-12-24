@@ -7,6 +7,7 @@ import { applyLedgerSchema } from "./store";
 import { deriveBootstrapAccounting, usdgRealToMicro } from "./bootstrap-source";
 import {
   accountingLicence,
+  anchoredRealPast,
   BOOTSTRAP_SCHEMA_VERSION,
   classifyAnchor,
   planFirstObservation,
@@ -520,6 +521,96 @@ describe("B8 — a shared ledger the flows_held/cash_read_at migration has not r
       NOW,
     );
     assert.equal(locked.kind, "unknown", "a column name in some other error is not a missing column");
+  });
+});
+
+/**
+ * MAY THIS ACCOUNT PRACTISE? A hosted ledger that was lost starts again empty,
+ * and reads like that of a new agent. The shared record does not forget, so the
+ * supervisor writes what it knows into the anchor and the child asks it there.
+ */
+describe("the shared record says whether real money was ever on the books", () => {
+  async function ledger(): Promise<Db> {
+    const db = wrapSqlite(new DatabaseSync(":memory:"));
+    await applyLedgerSchema(db);
+    await db.prepare(
+      `INSERT INTO agents (smart_account, owner_address, session_key_address, chain_id, caps, granted_at, expires_at)
+       VALUES (?, ?, ?, 4663, '{}', 1, 2)`,
+    ).run(SMART, OWNER, OWNER);
+    return db;
+  }
+  const mark = (db: Db, cash: number, mode: string, epoch = 1) => db.prepare(
+    `INSERT INTO equity (agent_id, eth_wei, cash_usdg, vault_usdg, positions_usdg, equity_usdg, epoch, mode, at)
+     VALUES (?, '0', ?, 0, 0, ?, ?, ?, ?)`,
+  ).run(SMART, cash, cash, epoch, mode, NOW - 100);
+  /** What the child concludes, through the file, exactly as it reads it. */
+  async function asRead(db: Db) {
+    const accounting = await deriveBootstrapAccounting(db, SMART, NOW);
+    const state = { schemaVersion: BOOTSTRAP_SCHEMA_VERSION, tenantId: SMART, generatedAt: NOW, accounting };
+    return { accounting, past: anchoredRealPast(classifyAnchor(JSON.stringify(state), { tenantId: SMART, nowSec: NOW })) };
+  }
+
+  it("none: not for a new account, not for one that has only practised, nor after it restarted its practice book", async () => {
+    const db = await ledger();
+    assert.equal((await asRead(db)).past, "none");
+    await mark(db, 0, "live");
+    await mark(db, 1000, "paper");
+    await db.prepare("INSERT INTO trades (agent_id, kind, target, amount_usdg, status, basis_source) VALUES (?, 'swap', ?, 5, 'paper', 'paper')").run(SMART, OWNER);
+    const practised = await asRead(db);
+    assert.equal(practised.accounting.kind, "established");
+    assert.equal(practised.past, "none");
+    await db.exec("UPDATE agents SET epoch = 2");
+    await mark(db, 1000, "paper", 2);
+    assert.equal((await asRead(db)).past, "none");
+  });
+
+  it("funded: by a deposit, a peak, real cash seen once, or an operation it signed, in whatever period", async () => {
+    const past: Array<[string, (db: Db) => Promise<unknown>]> = [
+      ["a deposit", (db) => db.prepare("INSERT INTO flows (agent_id, direction, amount_usdg, source, epoch, at) VALUES (?, 'in', 50, 'chain-log', 1, ?)").run(SMART, NOW - 50)],
+      ["a deposit of an earlier period", async (db) => {
+        await db.prepare("INSERT INTO flows (agent_id, direction, amount_usdg, source, epoch, at) VALUES (?, 'in', 50, 'chain-log', 1, ?)").run(SMART, NOW - 50);
+        await db.exec("UPDATE agents SET epoch = 2");
+      }],
+      ["a peak", (db) => db.exec("UPDATE agents SET hwm_usdg = 50")],
+      ["real cash seen once", async (db) => { await mark(db, 50, "live"); await mark(db, 0, "live"); }],
+      ["an operation it signed, and nothing left", (db) => db.prepare("INSERT INTO trades (agent_id, kind, target, amount_usdg, status, user_op_hash) VALUES (?, 'swap', ?, 5, 'landed', '0xab')").run(SMART, OWNER)],
+    ];
+    for (const [what, write] of past) {
+      const db = await ledger();
+      await mark(db, 1000, "paper");
+      await write(db);
+      assert.equal((await asRead(db)).past, "funded", what);
+    }
+  });
+
+  it("A RECORD THAT CANNOT BE READ SAYS SO, and leaves the accounting beside it as it was", async () => {
+    const db = await ledger();
+    await mark(db, 1000, "paper");
+    const before = await deriveBootstrapAccounting(db, SMART, NOW);
+    await db.exec("ALTER TABLE trades RENAME TO trades_away");
+    const { accounting, past } = await asRead(db);
+    assert.equal(past, "unread");
+    assert.equal(accounting.kind, "established", "a deposit is still judged by the figures that could be read");
+    assert.ok(accounting.kind === "established" && before.kind === "established");
+    const { realMoney: said, initialCapitalEligible: proof, ...figures } = before;
+    assert.equal(said, false);
+    assert.equal(proof, true);
+    assert.deepEqual(accounting, figures);
+  });
+
+  it("only a parent that read the record and said none means none", () => {
+    const state = (accounting: unknown) => classifyAnchor(JSON.stringify({ schemaVersion: BOOTSTRAP_SCHEMA_VERSION, tenantId: SMART, generatedAt: NOW, accounting }), { tenantId: SMART, nowSec: NOW });
+    const figures = { kind: "established", highWaterMarkUsdg: "0", netContributionsUsdg: "0", lastObservedCashUsdg: null, accountingEpoch: 1, observedAt: NOW };
+    assert.equal(anchoredRealPast(state({ kind: "no-prior-accounting", observedAt: NOW })), "none");
+    assert.equal(anchoredRealPast(state({ ...figures, realMoney: false })), "none");
+    assert.equal(anchoredRealPast(state({ ...figures, realMoney: true })), "funded");
+    assert.equal(anchoredRealPast(state(figures)), "unread", "a parent that did not say");
+    assert.equal(anchoredRealPast(state({ kind: "unknown", why: "timeout", observedAt: NOW })), "unread");
+    assert.equal(state({ ...figures, realMoney: "no" }).kind, "malformed");
+    assert.equal(anchoredRealPast(state({ ...figures, realMoney: "no" })), "unread");
+    assert.equal(anchoredRealPast(classifyAnchor(null, { tenantId: SMART, nowSec: NOW })), "unread", "no anchor at all");
+    assert.equal(anchoredRealPast(classifyAnchor(JSON.stringify({ schemaVersion: BOOTSTRAP_SCHEMA_VERSION, tenantId: SMART, generatedAt: NOW - 7 * 3600,
+      accounting: { kind: "no-prior-accounting", observedAt: NOW } }), { tenantId: SMART, nowSec: NOW })), "unread", "one from an earlier start");
   });
 });
 

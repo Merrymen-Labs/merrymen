@@ -30,7 +30,7 @@
 import type { Db } from "./db";
 import { bigintToMicro, type BootstrapAccounting } from "./bootstrap-state";
 import { reconcileEpochCarry } from "./accounting-scope";
-import { initialCapitalHistoryEmpty } from "./initial-capital-history";
+import { initialCapitalHistoryEmpty, realMoneyOnRecord } from "./initial-capital-history";
 
 /**
  * USDG REAL (as the ledger stores it) to micro-USDG bigint.
@@ -296,16 +296,28 @@ export async function deriveBootstrapAccounting(
     // Zero or held cash observations remain established history. The additive
     // fact below permits receipt verification after a pre-funding restart or a
     // failed first scan; it never licenses inference or resets a baseline.
-    const initialCapitalEligible = hasEquity && Number(agent?.epoch) === 1
+    // Nor does a restart of the practice book touch it: the history check takes
+    // a later period only when each one was opened by such a restart.
+    const initialCapitalEligible = hasEquity && Number(agent?.epoch) >= 1
       && agent?.hwm_usdg !== null && Number(agent?.hwm_usdg) === 0
       && agent?.hwm_withdrawn_usdg !== null && Number(agent?.hwm_withdrawn_usdg) === 0
       && agent?.accrued_fee_usdg !== null && Number(agent?.accrued_fee_usdg) === 0
       && (!hasCashReading || Number(equity?.cash_usdg) === 0) && flowCount === 0 && accrualCount === 0
       && await initialCapitalHistoryEmpty(shared, agentId, { allowHeldCash: true });
 
+    // May it be given a practice book? Its own read: one that fails says nothing
+    // about the figures here, and a child without the answer does not practise.
+    let realMoney: boolean | undefined;
+    try {
+      realMoney = hwm > 0n || flowCount > 0 || await realMoneyOnRecord(shared, agentId);
+    } catch {
+      realMoney = undefined;
+    }
+
     return {
       kind: "established",
       ...(initialCapitalEligible ? { initialCapitalEligible: true } : {}),
+      ...(realMoney === undefined ? {} : { realMoney }),
       // GROSS, with the withdrawn total beside it rather than folded in. The
       // child needs both halves to keep contributing to a ratchet it did not
       // start; a single pre-netted figure cannot be added to.

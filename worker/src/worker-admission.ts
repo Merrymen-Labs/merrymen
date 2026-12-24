@@ -141,8 +141,16 @@ export function admissionFrom(raw: string | undefined, hosted: boolean): Admissi
 }
 
 /**
- * THE LEVEL FOR THE ACCOUNT BEING ARMED, once its ledger has said whether it
- * ever traded for real (`tradedForReal`: store.ts everTradedForReal).
+ * What an account's books say of real money, told apart only for the boot line:
+ * it has traded some (store.ts everTradedForReal), it has held some
+ * (initial-capital-history.ts realMoneyOnRecord), or nobody could tell.
+ */
+export type RealPast = "none" | "traded" | "funded" | "unread";
+
+/**
+ * THE LEVEL FOR THE ACCOUNT BEING ARMED, once its books have said whether real
+ * money was ever on them (`realPast`: index.ts, its own ledger and the shared
+ * record).
  *
  * ONLY `paper` IS ASKED, AND ONLY EVER LOWERED. At every other level the book is
  * the account's real one, so its history changes nothing here and is not read.
@@ -155,21 +163,27 @@ export function admissionFrom(raw: string | undefined, hosted: boolean): Admissi
  * At `observe` the real account is still read and still shown, and the order is
  * refused in words. A ledger that cannot be read is held the same way: "could
  * not tell" is not "never traded".
+ *
+ * NOR DOES ONE THAT WAS ONLY EVER FUNDED. Its deposit is on the books, and money
+ * moved while it practises is not: after the next restart what its owner put in
+ * would read as unknown, and stay so. An account that is funded for the first
+ * time while it practises has no real book yet, and opens one from the chain's
+ * own receipts when real trading does (first-funding.ts).
  */
-export async function admissionFor(a: Admission, tradedForReal: () => Promise<boolean>): Promise<Admission> {
+export async function admissionFor(a: Admission, realPast: () => Promise<RealPast>): Promise<Admission> {
   if (a.level !== "paper") return a;
-  let traded: boolean | null;
+  let past: RealPast;
   try {
-    traded = await tradedForReal();
+    past = await realPast();
   } catch {
-    traded = null;
+    past = "unread";
   }
-  if (traded === false) return a;
+  if (past === "none") return a;
   return {
     level: "observe",
-    why: traded === null
-      ? `${a.why}, but this account's ledger could not be read to see whether it has traded for real — held at observe`
-      : `${a.why}, but this account has traded for real — held at observe, because a practice book would hide what it holds`,
+    why: past === "unread"
+      ? `${a.why}, but this account's books could not be read to see whether real money was ever on them — held at observe`
+      : `${a.why}, but this account has ${past === "traded" ? "traded for real" : "real money on its books"} — held at observe, because a practice book would hide what it holds`,
   };
 }
 

@@ -281,6 +281,52 @@ describe("pre-funding restart receipt eligibility", () => {
     const liveAnchor = await anchor();
     assert.equal(liveAnchor.kind === "established" && liveAnchor.anchoredContributionsUsdg, "200000000");
   });
+  /** What a practising agent on Steady Basket writes over a quiet weekend: cash put aside, taken back, and once sent out in chat. */
+  const practiceVaultMoves = async () => {
+    for (const kind of ["vault-deposit", "vault-withdraw", "transfer"] as const) {
+      assert.equal(await store.addTrade({ agent_id: ACCOUNT, kind, target: OWNER, status: "paper", amount_usdg: 40 }), true);
+    }
+  };
+  it("a practice move that buys nothing, and so has no basis to name, leaves the real book untouched", async () => {
+    await store.setAgentMode(ACCOUNT, "paper", 1_800_000_000, true);
+    await store.getPaperBook(ACCOUNT, 1000);
+    await practiceVaultMoves();
+    assert.deepEqual(raw.prepare("SELECT kind, status, basis_source AS b, tx_hash AS t FROM trades ORDER BY id").all().map(r => ({ ...r })),
+      ["vault-deposit", "vault-withdraw", "transfer"].map(kind => ({ kind, status: "paper", b: null, t: null })));
+    const a = await anchor();
+    assert.equal(a.kind === "established" && a.initialCapitalEligible, true);
+    await store.setAgentMode(ACCOUNT, "live", 1_800_000_001, true);
+    assert.equal((await store.bookInitialCapital(ACCOUNT, await read(rpcFixture().rpc, "untouched-book"))).kind, "booked");
+    assert.equal(await peak(), 200);
+  });
+  it("a restarted practice book leaves it untouched too, and the deposit is filed in the period now open", async () => {
+    await store.setAgentMode(ACCOUNT, "paper", 1_800_000_000, true);
+    await store.getPaperBook(ACCOUNT, 1000);
+    await practiceVaultMoves();
+    assert.equal(await store.resetPaperLedger(ACCOUNT, 1000), 2);
+    assert.equal(await store.resetPaperLedger(ACCOUNT, 500), 3);
+    const a = await anchor();
+    assert.equal(a.kind === "established" && a.initialCapitalEligible, true);
+    assert.equal(a.kind === "established" && a.accountingEpoch, 3);
+    // The child reads that fact back from the file the supervisor wrote.
+    const v = classifyAnchor(JSON.stringify({ schemaVersion: BOOTSTRAP_SCHEMA_VERSION, tenantId: ACCOUNT,
+      generatedAt: 1_800_000_000, accounting: a }), { tenantId: ACCOUNT, nowSec: 1_800_000_000 });
+    assert.equal(v.kind === "valid" && v.accounting.kind === "established" && v.accounting.initialCapitalEligible, true);
+    await store.setAgentMode(ACCOUNT, "live", 1_800_000_001, true);
+    mark(200, "live", 1); // a first look that could not read the receipts
+    raw.exec("UPDATE equity SET epoch = 3 WHERE mode = 'live'");
+    const evidence = await read(rpcFixture().rpc, "untouched-book");
+    const booked = await store.bookInitialCapital(ACCOUNT, evidence);
+    assert.deepEqual(booked, { kind: "booked", epoch: 3 });
+    assert.equal((await store.bookInitialCapital(ACCOUNT, evidence)).kind, "already");
+    assert.deepEqual(raw.prepare("SELECT DISTINCT epoch FROM flows").all().map(r => ({ ...r })), [{ epoch: 3 }]);
+    assert.equal(await store.getNetContributionsUsdg(ACCOUNT), 200, "counted by every reader of the period now open");
+    assert.deepEqual(verifyChain(await store.readJournal(ACCOUNT, 3)), []);
+    assert.equal(reconstruct(await store.readJournal(ACCOUNT, 3)).netContributionsUsdg, 200);
+    const proofs = (epoch: number) => (raw.prepare("SELECT COUNT(*) AS n FROM journal WHERE epoch = ? AND payload LIKE '%\"initialCapital\"%'").get(epoch) as { n: number }).n;
+    assert.deepEqual([proofs(1), proofs(2), proofs(3)], [0, 0, 1], "the receipts it rests on are written beside it");
+    assert.equal(await peak(), 200);
+  });
   it("keeps zero-only history established and adds a receipt-only eligibility fact", async () => {
     mark();
     const a = await anchor();
@@ -312,14 +358,35 @@ describe("pre-funding restart receipt eligibility", () => {
       tenantId: ACCOUNT, generatedAt: 1_800_000_000, accounting }), { tenantId: ACCOUNT, nowSec: 1_800_000_000 });
     assert.notEqual(verdict({ ...a, initialCapitalEligible: "true" }).kind, "valid");
     assert.notEqual(verdict({ ...a, highWaterMarkUsdg: "1" }).kind, "valid");
-    assert.notEqual(verdict({ ...a, accountingEpoch: 2 }).kind, "valid");
+    assert.notEqual(verdict({ ...a, accountingEpoch: 0 }).kind, "valid");
+    assert.notEqual(verdict({ ...a, netContributionsUsdg: "1" }).kind, "valid");
     assert.equal(verdict({ ...a, initialCapitalEligible: undefined }).kind, "valid");
   });
   for (const [name, setup] of [
     ["historical nonzero then zero", () => { mark(10); mark(); }],
     ["unclassified zero", () => mark(0, null)],
     ["nonzero live HWM alongside practice", () => { mark(1000, "paper"); raw.exec("UPDATE agents SET hwm_usdg = 1"); }],
-    ["prior epoch", () => raw.exec("UPDATE agents SET epoch = 2")],
+    ["a later period nobody recorded the opening of", () => raw.exec("UPDATE agents SET epoch = 2")],
+    ["a later period opened by the accounting boundary, not by a practice restart", async () => {
+      await store.openNextEpoch(ACCOUNT);
+      mark(); // an empty real reading of its own is no practice stake
+      raw.exec("UPDATE equity SET epoch = 2 WHERE id = (SELECT MAX(id) FROM equity)");
+    }],
+    ["one of its later periods not a practice restart", async () => {
+      await store.openNextEpoch(ACCOUNT);
+      await store.setAgentMode(ACCOUNT, "paper", 1_800_000_000, true);
+      await store.resetPaperLedger(ACCOUNT, 1000);
+      await store.setAgentMode(ACCOUNT, "live", 1_800_000_001, true);
+    }],
+    ["real cash seen before the practice book was restarted", async () => {
+      mark(10); mark();
+      await store.setAgentMode(ACCOUNT, "paper", 1_800_000_000, true);
+      await store.resetPaperLedger(ACCOUNT, 1000);
+      await store.setAgentMode(ACCOUNT, "live", 1_800_000_001, true);
+    }],
+    ["a vault move that reached the chain", () => raw.prepare("INSERT INTO trades(agent_id,kind,target,amount_usdg,status,tx_hash) VALUES (?, 'vault-deposit', ?, 1, 'paper', ?)").run(ACCOUNT, OWNER, TX)],
+    ["a vault move with a basis that is not practice", () => raw.prepare("INSERT INTO trades(agent_id,kind,target,amount_usdg,status,basis_source) VALUES (?, 'vault-deposit', ?, 1, 'paper', 'receipt')").run(ACCOUNT, OWNER)],
+    ["a landed vault move", () => raw.prepare("INSERT INTO trades(agent_id,kind,target,amount_usdg,status) VALUES (?, 'vault-deposit', ?, 1, 'landed')").run(ACCOUNT, OWNER)],
     ["withdrawals", () => raw.exec("UPDATE agents SET hwm_withdrawn_usdg = 1")],
     ["old flow", () => raw.prepare("INSERT INTO flows(agent_id,direction,amount_usdg,source,epoch) VALUES (?, 'in', 1, 'inferred', 2)").run(ACCOUNT)],
     ["fee history", () => raw.prepare("INSERT INTO fee_accruals(agent_id,profit_usdg,fee_usdg,hwm_before_usdg,hwm_after_usdg) VALUES (?, 0, 0, 0, 0)").run(ACCOUNT)],
@@ -329,7 +396,7 @@ describe("pre-funding restart receipt eligibility", () => {
     ["paper label on broadcast fill", () => raw.prepare("INSERT INTO trades(agent_id,kind,target,amount_usdg,status,basis_source,tx_hash) VALUES (?, 'swap', ?, 1, 'paper', 'paper', ?)").run(ACCOUNT, OWNER, TX)],
     ["basis history", () => raw.prepare("INSERT INTO cost_basis(agent_id,mode,symbol,qty_raw,cost_usdg) VALUES (?, 'live', 'X', '0', '0')").run(ACCOUNT)],
   ] as const) it(`does not grant or use eligibility with ${name}`, async () => {
-    mark(); setup();
+    mark(); await setup();
     const a = await anchor();
     assert.notEqual(a.kind === "established" && a.initialCapitalEligible, true);
     assert.equal((await store.bookInitialCapital(ACCOUNT, await read(rpcFixture().rpc))).kind, "refused");

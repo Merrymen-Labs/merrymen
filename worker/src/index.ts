@@ -132,7 +132,7 @@ import { expiredResetLine, howLate, isExpired, queuedCommandIds, runTickCommand,
 import { recoveryCommandRefused } from "./recovery-command-barrier";
 import { expiredOrderReceipt, ledgerFactsOf, orderExpiryHooks, orderReceipt, orderSubject, type LedgerFacts, type OrderVerdict } from "./order-receipt";
 import { COMMAND_WAKE_EVERY_MS, createCommandClock, createLiveTrades, createOrderInFlight, drainOnTick, drainOnUnreadTick, livePeaksStale, tickPlan, tickRatchets, writeHeartbeat, type MarkBook } from "./command-wake";
-import { ADMISSION_LEVEL_ENV, DRAIN_INTENT_CHAIN_MS, DrainingRefused, admissionFor, admissionFrom, admissionRefusal, drainIntentChain, ownerPerpExitRefusal, realMoneyAdmitted } from "./worker-admission";
+import { ADMISSION_LEVEL_ENV, DRAIN_INTENT_CHAIN_MS, DrainingRefused, admissionFor, admissionFrom, admissionRefusal, drainIntentChain, ownerPerpExitRefusal, realMoneyAdmitted, type RealPast } from "./worker-admission";
 import { closeStore } from "./store";
 import { CoalescedRefresh } from "./coalesced-refresh";
 import {
@@ -232,6 +232,7 @@ import { RailAccount } from "./rail-account";
 import { limitsFromGrant } from "./limits";
 import {
   accountingLicence,
+  anchoredRealPast,
   anchorLine,
   doubt,
   foldLicence,
@@ -637,6 +638,7 @@ import {
   recordOwnerOperation,
   listSubmittedOps,
   everTradedForReal,
+  realMoneyOnBooks,
   opsSignedWithNonce,
   initStore,
   setPaperBook,
@@ -5463,6 +5465,18 @@ async function main() {
   }
 
   /**
+   * WHAT THIS ACCOUNT'S BOOKS SAY OF REAL MONEY (worker-admission.ts
+   * admissionFor): its own ledger first, then, on a hosted worker, the shared
+   * record its supervisor read before starting it. A hosted ledger can be lost
+   * and started again empty; an install's own is the only one there is.
+   */
+  async function realPast(agentId: string): Promise<RealPast> {
+    if (await everTradedForReal(agentId)) return "traded";
+    if (await realMoneyOnBooks(agentId)) return "funded";
+    return isHostedMode() ? anchoredRealPast(anchorOnce(agentId)) : "none";
+  }
+
+  /**
    * Read the anchor and put the peak back, in that order, as one step.
    *
    * ONE FUNCTION because the two halves are not separable. The anchor is what
@@ -8429,12 +8443,12 @@ async function main() {
       }
     }
 
-    // MAY THIS ACCOUNT PRACTISE? Asked of its own ledger, and only at `paper`
-    // (worker-admission.ts admissionFor): one that has traded for real is held
-    // at `observe` instead. Read here, and taken below with nothing awaited
-    // between it and `active`, so no intent is ever judged with one account's
-    // level and another account's grant.
-    const armedAdmission = await admissionFor(bootAdmission, () => everTradedForReal(agentId));
+    // MAY THIS ACCOUNT PRACTISE? Asked of its books, and only at `paper`
+    // (worker-admission.ts admissionFor): one that has had real money on them
+    // is held at `observe` instead. Read here, and taken below with nothing
+    // awaited between it and `active`, so no intent is ever judged with one
+    // account's level and another account's grant.
+    const armedAdmission = await admissionFor(bootAdmission, () => realPast(agentId));
 
     active = {
       grant,

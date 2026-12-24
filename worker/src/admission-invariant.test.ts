@@ -438,13 +438,22 @@ describe("A LEVEL THAT MOVES NO REAL MONEY IS ASKED WHEREVER REAL MONEY WOULD MO
     const writes = sites(/(?<!let )\badmission = /);
     assert.equal(writes.length, 1, "one assignment");
     assert.ok(inside(arm, writes[0]!));
-    const asked = CODE.indexOf("const armedAdmission = await admissionFor(bootAdmission, () => everTradedForReal(agentId));");
+    const asked = CODE.indexOf("const armedAdmission = await admissionFor(bootAdmission, () => realPast(agentId));");
     assert.ok(asked > 0, "asked from the level this process was started at, never from the last account's");
     assert.ok(writes[0]! > asked && CODE.startsWith("admission = armedAdmission;", writes[0]!));
     const armed = CODE.indexOf("\n    active = {", asked);
     const closed = CODE.indexOf("\n    };\n", armed);
     assert.ok(armed > asked && closed > armed && closed < writes[0]!, "read before the account is armed, taken right after");
     assert.doesNotMatch(CODE.slice(closed, writes[0]!), /\bawait\b/);
+  });
+
+  it("MAY IT PRACTISE is asked of its own books and, hosted, of the shared record: a lost ledger starts again empty", () => {
+    const past = span("  async function realPast(");
+    const body = CODE.slice(...past);
+    const order = ['if (await everTradedForReal(agentId)) return "traded";', 'if (await realMoneyOnBooks(agentId)) return "funded";',
+      'return isHostedMode() ? anchoredRealPast(anchorOnce(agentId)) : "none";'].map((line) => body.indexOf(line));
+    assert.ok(order[0]! > 0 && order[1]! > order[0]! && order[2]! > order[1]!, JSON.stringify(order));
+    assert.equal(body.split("return ").length, 4, "and nothing else answers it");
   });
 });
 

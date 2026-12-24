@@ -1025,24 +1025,37 @@ switched on: `worker/src/exec-mode.ts` (`realMoneyHeld`) takes the live rail
 away, and `worker/src/index.ts` asks the level again before the executor, the
 key install and the agent's own energy buy.
 
-- **Not for an account that has traded for real.** Its tick would value the
-  practice book and its stops would watch practice holdings, so nothing on
-  screen would be what it holds. When the worker's own ledger shows a signed
-  operation, or the cost of a real position, or cannot be read, the worker
-  runs that account at `observe` and says so once
-  (`[admission] level observe for this account — …`). The orchestrator does
-  not know: its counts still file the tenant under `paper`. Do not name a
-  tenant with a real history at `:paper`; use `:exits-only`.
+- **Not for an account that has ever had real money on its books**, traded or
+  only deposited. Its tick would value the practice book and its stops would
+  watch practice holdings, so nothing on screen would be what it holds, and
+  money its owner moved meanwhile would not be booked. The worker asks its own
+  ledger (a signed operation, the cost of a real position, a deposit, a peak, a
+  real reading that saw money) and the shared one, which the orchestrator reads
+  into `bootstrap.json` (`realMoney`): a home that was lost starts again with
+  an empty ledger. When either says yes, or cannot be read, it runs that
+  account at `observe` and says so once
+  (`[admission] level observe for this account — …`). The orchestrator's counts
+  still file the tenant under `paper`. Do not name a tenant with a real history
+  at `:paper`; use `:exits-only`.
+- **Funding an account while it practises is fine.** Nothing real is booked
+  until its level is raised: its first real reading then books the deposits
+  from their receipts, also after its owner restarted the practice book. Money
+  taken out again before that leaves what was put in unknown until an operator
+  repairs it.
 - **The owner's practice setting still counts.** One who switched "Paper
   trading" off gets no pretend trades, and at this level no real ones.
 - **What the owner reads**, whichever way their Live trading switch is: that
   Merrymen has not opened real trading for the agent yet, that this is ours to
-  do, and that there is nothing to sign or send. No screen offers them the
-  switch as a next step. The create wizard still offers "Go live with real
+  do, and that there is nothing to sign or send. At `observe` and `exits-only`
+  they read as plainly that Merrymen is holding every order back, or every buy
+  (`docs/live-trading-consent.md`). No screen offers them the switch as a next
+  step. The create wizard still offers "Go live with real
   money", because the web does not know the level: say so in
   `MERRYMEN_SERVICE_NOTICE` on the web service while new agents are at `paper`.
 - **An owner who turned Live trading on has consented.** The day their level is
-  raised to `trade`, their agent trades real money with no second question.
+  raised to `trade`, their agent trades real money with no second question. An
+  order they placed while it practised is refused then, never filled with real
+  money (`asked-in-practice`).
 - **To turn it on**: deploy the build that knows the word first, and only then
   set the variable and deploy again. An older build refuses to start on a
   word it does not know. **Before a rollback**, set it back to `observe`.
