@@ -52,8 +52,8 @@ const proposal = (over: Record<string, unknown> = {}) => sample("get_proposal", 
   approval_url: `${ISSUER}/connect/approve/${PID}`, created_at: TIME, expires_at: FUTURE, decided_at: null,
   requested_by: "ChatGPT", summary: { action: "Change max slippage", diff: [{ key: "slippageBps", label: "max slippage", current: "0.5%", proposed: "0.8%", help: "Worst accepted price move." }] }, order_id: null, result: null, ...over,
 });
-const subscription = () => ({ subscription_id: SID, agent: SLUG, kind: "summary", params: { period: "week", hour_utc: 0 }, description: "Weekly summary on Mondays at 00:00 UTC", status: "active", channel: "telegram", created_at: TIME, last_evaluated_at: null });
-const subscriptions = (filled = false) => sample("list_subscriptions", { subscriptions: filled ? [{ ...subscription(), last_delivery: null }] : [], active_subscriptions: filled ? 1 : 0, not_shown: 0, max_active_subscriptions: 20, observed_at: TIME });
+const subscription = () => ({ subscription_id: SID, agent: SLUG, kind: "summary", params: { period: "week", hour_utc: 0 }, description: "Weekly summary on Mondays at 00:00 UTC", status: "active", channel: "telegram", created_at: TIME, last_evaluated_at: null, being_checked: true });
+const subscriptions = (filled = false, warnings: string[] = []) => sample("list_subscriptions", { subscriptions: filled ? [{ ...subscription(), being_checked: !warnings.length, last_delivery: null }] : [], active_subscriptions: filled ? 1 : 0, not_shown: 0, max_active_subscriptions: 20, warnings, observed_at: TIME });
 const channel = { channel: "telegram", linked: true, linked_at: TIME, telegram_enabled: true, alerts_enabled: true, ready: true, how_to_fix: null };
 
 interface Message { jsonrpc: string; id?: number | string; method?: string; params?: { name?: string; arguments?: Record<string, unknown> }; result?: unknown }
@@ -161,6 +161,14 @@ test("weekly Telegram summary preserves UTC midnight and refreshes the active su
   await answer(m, call, { subscription: subscription(), created: true, channel, active_subscriptions: 1, max_active_subscriptions: 20, warnings: [] });
   await answer(m, last(m, "list_subscriptions"), subscriptions(true)); assert.match(m.text(), /Alert added/); assert.match(m.text(), /Weekly summary on Mondays at 00:00 UTC/);
   assert.ok(![...m.doc.querySelectorAll<HTMLButtonElement>('[role="tab"]')].some(b => b.disabled));
+});
+
+test("the Alerts tab says when nobody is checking the alerts it lists, and says nothing when they are", async () => {
+  const told = "Merrymen is not checking your alerts at the moment, so none of them will be sent.";
+  const m = await start(); click(m, "Alerts"); await answer(m, last(m, "list_subscriptions"), subscriptions(true, [told]));
+  assert.ok(m.text().includes(told)); assert.match(m.text(), /Weekly summary on Mondays/, "and the alert is still listed");
+  const fine = await start(); click(fine, "Alerts"); await answer(fine, last(fine, "list_subscriptions"), subscriptions(true));
+  assert.ok(!fine.text().includes("not checking"));
 });
 
 test("inactivity and price alerts validate their inputs and price alerts are token-bound, not agent-bound", async () => {

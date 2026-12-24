@@ -406,6 +406,7 @@ function homeAlerts(){
 function homeSubscriptions(d){
  var s=section(homePanel,"Active alerts");var items=arr(d.subscriptions,60);
  put(s,"p","small muted",String(d.active_subscriptions)+" active · maximum "+String(d.max_active_subscriptions));
+ warnings(s,d.warnings);
  if(!items.length)put(s,"p","muted","No active alerts are shared with this connection.");
  items.forEach(function(v){if(!obj(v))return;var r=put(s,"div","home-step");var t=put(r,"div");put(t,"strong",null,clean(v.description,300));put(t,"p","small muted",v.agent===null?"Token price alert":v.agent===setup.agent.id?"For this Merryman":"For shared Merryman "+clean(v.agent,64));put(t,"p",null,v.last_delivery?"Latest delivery: "+human(v.last_delivery.status):"No delivery yet");
   if(canHome("unsubscribe")){

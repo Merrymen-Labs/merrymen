@@ -67,6 +67,8 @@ const result = await runBacktest(
       dailyUsdg: 500_000_000n,
       allowedTargets: [swapRouter, MORPHO.steakhouseUsdgVault as `0x${string}`],
       allowedAssets: [CASH.USDG as `0x${string}`, ...legs.values()],
+      // As every live agent's limits have it, so a sell is judged as a sell (limits.ts).
+      cashToken: CASH.USDG,
       maxOpsPerDay: 500,
       maxDrawdownBps: 2000,
       expiresAt: Math.floor(Date.now() / 1000) + 365 * 86_400,

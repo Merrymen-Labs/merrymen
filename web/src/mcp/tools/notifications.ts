@@ -22,7 +22,7 @@ import * as z from "zod";
 import { settingsReader, type SettingsView } from "@/lib/services/settings-view";
 import { readTenantTelegram, type TenantTelegram } from "../../../../worker/src/telegram-store";
 import {
-  AGENT_KINDS, DELIVERY_ERROR_TEXT, MAX_ACTIVE_SUBSCRIPTIONS, NOTIFY_KINDS, canonicalParams, describeSubscription,
+  AGENT_KINDS, DELIVERY_ERROR_TEXT, MAX_ACTIVE_SUBSCRIPTIONS, NOTIFY_KINDS, alertUnchecked, alertsManagedSince, canonicalParams, describeSubscription,
   isNotifyKind, normalizeNotifyParams, type NotifyKind, type NotifyParams,
 } from "../../../../worker/src/mcp/notify";
 import { McpError } from "../errors";
@@ -99,6 +99,14 @@ function settingsWarnings(s: ChannelState): string[] {
   return [];
 }
 
+/**
+ * What an owner is told when their alerts are not being looked at. It names
+ * whose move it is, because the fix they would reach for (removing the alert
+ * and adding it again, linking Telegram again) changes nothing, and it does not
+ * say when: this server cannot know.
+ */
+const UNCHECKED_TEXT = "Merrymen is not checking your alerts at the moment, so none of them will be sent. That is on Merrymen's side: they stay saved, and there is nothing for you to change.";
+
 // ── shapes ──────────────────────────────────────────────────────────────────
 
 const PARAM_VALUE = z.union([z.string(), z.number()]);
@@ -113,6 +121,7 @@ const SUB_OUT = z.object({
   channel: z.literal("telegram"),
   created_at: z.string(),
   last_evaluated_at: z.string().nullable(),
+  being_checked: z.boolean().describe("False when Merrymen has not looked at it for over 15 minutes, so what it watches for is not being sent. Merrymen's to put right, not the owner's"),
 });
 
 const LAST_DELIVERY = z.object({
@@ -156,7 +165,7 @@ function safeJson(raw: string | null): unknown {
   }
 }
 
-function subOut(row: SubRow) {
+function subOut(row: SubRow, unchecked: boolean) {
   const kind = row.kind as NotifyKind;
   const params = paramsOf(row);
   return {
@@ -169,6 +178,7 @@ function subOut(row: SubRow) {
     channel: "telegram" as const,
     created_at: iso(Number(row.created_at)),
     last_evaluated_at: isoOrNull(row.last_evaluated_at === null ? null : Number(row.last_evaluated_at)),
+    being_checked: !unchecked,
   };
 }
 
@@ -321,7 +331,11 @@ const subscribe = defineTool({
       const row = (await tx.prepare(`SELECT ${SUB_COLS} FROM notify_subscriptions WHERE id = ?`).get(id)) as SubRow;
       return { row, created: true, active: active + 1 };
     });
-    const sub = subOut(result.row);
+    // One just made has had no time to be looked at; the owner's others have.
+    const managedSince = await alertsManagedSince(d.db, tenant);
+    const others = (await d.db.prepare("SELECT created_at, last_evaluated_at FROM notify_subscriptions WHERE tenant = ? AND status = 'active'").all(tenant)) as SubRow[];
+    if (others.some((r) => alertUnchecked(r, managedSince, now))) warnings.push(UNCHECKED_TEXT);
+    const sub = subOut(result.row, alertUnchecked(result.row, managedSince, now));
     return {
       data: {
         subscription: sub,
@@ -339,7 +353,7 @@ const subscribe = defineTool({
 const listSubscriptions = defineTool({
   name: "list_subscriptions",
   title: "My alert subscriptions",
-  description: "Your active alert subscriptions for the agents shared with this connection (plus price alerts): kind, parameters, what each sends, when it was last checked, and the outcome of its latest message.",
+  description: "Your active alert subscriptions for the agents shared with this connection (plus price alerts): kind, parameters, what each sends, when it was last checked, whether it is being checked at all, and the outcome of its latest message.",
   capability: "notifications.manage",
   input: z.object({}).strict(),
   output: z.object({
@@ -347,6 +361,7 @@ const listSubscriptions = defineTool({
     active_subscriptions: z.number().describe("All of your active subscriptions, including ones about agents not shared with this connection"),
     not_shown: z.number().describe("Active subscriptions about agents not shared with this connection"),
     max_active_subscriptions: z.number(),
+    warnings: z.array(z.string()),
     observed_at: z.string(),
   }),
   annotations: { readOnlyHint: true, openWorldHint: false },
@@ -359,6 +374,8 @@ const listSubscriptions = defineTool({
     // A kind this build does not know (a row written by a newer one) is left
     // out rather than failing the whole list on the output schema.
     const shown = rows.filter((r) => visible(r, reachable) && isNotifyKind(r.kind));
+    const now = ctx.now();
+    const managedSince = await alertsManagedSince(d.db, tenant);
     const out = [];
     for (const r of shown) {
       const last = (await d.db.prepare(`SELECT status, created_at, sent_at, last_error_code FROM notify_deliveries
@@ -366,7 +383,7 @@ const listSubscriptions = defineTool({
         | { status: string; created_at: number; sent_at: number | null; last_error_code: string | null }
         | undefined;
       out.push({
-        ...subOut(r),
+        ...subOut(r, alertUnchecked(r, managedSince, now)),
         last_delivery: last ? {
           status: last.status,
           created_at: iso(Number(last.created_at)),
@@ -375,15 +392,17 @@ const listSubscriptions = defineTool({
         } : null,
       });
     }
+    const warnings = out.some((s) => !s.being_checked) ? [UNCHECKED_TEXT] : [];
     return {
       data: {
         subscriptions: out,
         active_subscriptions: rows.length,
         not_shown: rows.length - shown.length,
         max_active_subscriptions: MAX_ACTIVE_SUBSCRIPTIONS,
-        observed_at: iso(ctx.now()),
+        warnings,
+        observed_at: iso(now),
       },
-      summary: out.length ? `${out.length} active alert subscription(s).` : "No active alert subscriptions.",
+      summary: `${out.length ? `${out.length} active alert subscription(s).` : "No active alert subscriptions."}${warnings.length ? ` ${UNCHECKED_TEXT}` : ""}`,
     };
   },
 });

@@ -22,11 +22,13 @@ import {
   newTenantsStartupLine,
   railwayHosted,
   rolloutAdmitsWholeFleet,
+  rolloutAdmitted,
   rolloutCounts,
   rolloutHeld,
   rolloutLevel,
   rolloutLine,
   rolloutNewTenants,
+  rolloutRunsAnyone,
   rolloutStartupLine,
   rolloutSummary,
   WORKER_ENFORCED_LEVELS,
@@ -203,6 +205,38 @@ describe("unset", () => {
     const e = env(`${A}:trade`, { RAILWAY_PROJECT_ID: "p" });
     assert.equal(rolloutLevel(A, e), "trade");
     assert.equal(rolloutLevel(B, e), "held");
+  });
+});
+
+describe("whom the connector's background work may serve", () => {
+  const NEW = { [ROLLOUT_NEW_TENANTS_ENV]: "observe" };
+  const list = env(`${A.toUpperCase().replace("0X", "0x")}:trade,${B}:observe`, NEW);
+
+  it("null is everybody and an empty set is nobody, and a value that cannot be read is nobody", () => {
+    assert.equal(rolloutAdmitted(env("all")), null);
+    assert.equal(rolloutAdmitted(env(undefined)), null, "off Railway, unset is everybody");
+    assert.deepEqual(rolloutAdmitted(env("none")), new Set());
+    assert.deepEqual(rolloutAdmitted(env("halt")), new Set());
+    assert.deepEqual(rolloutAdmitted(env(undefined, { RAILWAY_PROJECT_ID: "p" })), new Set());
+  });
+
+  it("a list is the tenants it names, whatever their level, and the new ones the record admits, all in lower case", () => {
+    assert.deepEqual(rolloutAdmitted(list), new Set([A, B]));
+    assert.deepEqual(rolloutAdmitted(list, new Set([C])), new Set([A, B, C]));
+    assert.deepEqual(rolloutAdmitted(env(`${A}:trade`), new Set([C])), new Set([A]), "with the new-tenant route closed the record admits nobody");
+  });
+
+  it("never disagrees with the gate every process is started through", () => {
+    const admitted = new Set([C]);
+    for (const e of [list, env(`${A}:exits-only`), env("none"), env("halt"), env("")]) {
+      const said = rolloutAdmitted(e, admitted);
+      for (const t of [A, B, C, D]) assert.equal(said === null || said.has(t), !rolloutHeld(t, e, admitted), `${e[FLEET_ROLLOUT_ENV]} ${t}`);
+    }
+  });
+
+  it("work that is nobody's book runs under `all` and under a list, and stops with everything else at `none`", () => {
+    assert.deepEqual([env("all"), list, env("none"), env("halt"), env(undefined, { RAILWAY_PROJECT_ID: "p" })].map((e) => rolloutRunsAnyone(e)), [true, true, false, false, false]);
+    assert.deepEqual([env("all"), list].map((e) => rolloutAdmitsWholeFleet(e)), [true, false], "and a list is still not the whole fleet");
   });
 });
 

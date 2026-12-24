@@ -465,6 +465,40 @@ test("undelivered Telegram alerts are an fyi item under notifications:manage", a
   assert.equal(item.link, null);
 });
 
+test("alerts nobody is looking at are named as not checked, never as an item, and only to a connection that may see alerts", async () => {
+  const { d, ask } = await setup({ scopes: ["agents:read", "notifications:manage", "offline_access"] });
+  agentRow(d, ACCOUNT_A);
+  const sub = (id: string, slug: string | null, looked: number | null, status = "active") => d.raw.prepare(`INSERT INTO notify_subscriptions (id, tenant, agent_slug, channel, kind, params_json, status, connection_id, cursor_json, created_at, updated_at, last_evaluated_at)
+    VALUES (?, ?, ?, 'telegram', 'risk_halt', '{}', ?, 'c', NULL, ?, ?, ?)`).run(id, OWNER_A, slug, status, NOW, NOW, looked);
+  const unwatched = (r: Answer) => r.not_checked.filter((n) => n.part === "Telegram alerts");
+  const later = NOW + 30 * 60;
+  d.raw.prepare("UPDATE agents SET beat_at = ?").run(later - 30);
+
+  sub("sub_gone", SLUG_A, null, "deleted");
+  assert.deepEqual(unwatched(await ask({}, undefined, later)), [], "a removed alert is not waiting for anybody");
+  sub("sub_1", SLUG_A, later - 60);
+  assert.deepEqual(unwatched(await ask({}, undefined, later)), [], "looked at a minute ago");
+
+  d.raw.prepare("UPDATE notify_subscriptions SET last_evaluated_at = ? WHERE id = 'sub_1'").run(later - 901);
+  const r = await ask({}, undefined, later);
+  assert.deepEqual(r.items, [], "not a chore: there is nothing for the owner to do");
+  const [said] = unwatched(r);
+  assert.equal(said!.scope, null, "no scope puts it right");
+  assert.match(said!.why, /none of them will be sent/);
+  assert.match(said!.why, /nothing for the owner to change/);
+
+  // A price alert is about no agent, so a read limited to one agent does not speak for it.
+  d.raw.prepare("UPDATE notify_subscriptions SET last_evaluated_at = ? WHERE id = 'sub_1'").run(later);
+  sub("sub_price", null, null);
+  assert.equal(unwatched(await ask({}, undefined, later)).length, 1);
+  assert.deepEqual(unwatched(await ask({ agent: SLUG_A }, undefined, later)), []);
+
+  reset();
+  const blind = await setup();
+  agentRow(blind.d, ACCOUNT_A);
+  assert.deepEqual(unwatched(await blind.ask()), [], "without the scope, alerts are not spoken of at all");
+});
+
 test("alerts skipped because no Telegram is linked count; a skip the owner chose, or a removed subscription's failures, do not", async () => {
   const { d, ask } = await setup({ scopes: ["agents:read", "notifications:manage", "offline_access"] });
   agentRow(d, ACCOUNT_A);

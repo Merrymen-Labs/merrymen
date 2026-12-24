@@ -564,6 +564,27 @@ describe("runMcpJobsPass", () => {
     assert.ok(res.variants[0]!.swap_fills > 0);
   });
 
+  test("a sell is judged as a sell: past the loss limit and with the day's budget spent, a replay still gets out, as a live agent does", async () => {
+    const { db } = await freshDb();
+    // An hour a round, then a weekend of silence, and the open is 20% lower.
+    const points: FeedPoint[] = [];
+    for (let h = 0; h <= 96; h += 1) points.push({ at: T - 9 * 86_400 + h * H, px: 100 });
+    for (let at = T - 9 * 86_400 + 156 * H; at <= T; at += H) points.push({ at, px: 80 });
+    const p = params({
+      strategy: "weekend-gap", data: "oracle", days: 9, symbols: ["NVDA"],
+      variants: [{ label: "a", gap_enter_budget_usdg: 400, per_trade_usdg: 400, daily_usdg: 400, max_drawdown_pct: 5 }],
+    });
+    const { row: job } = await enqueue(db, { p });
+    await runMcpJobsPass(db, { now: () => T, log: quiet, readFeed: async () => ({ points, read: true }) });
+    const res = resultOf(await row(db, job.id));
+    const v = res.variants[0]!;
+    assert.ok(v.max_drawdown_bps > 500, `the loss limit had tripped (${v.max_drawdown_bps} bps down)`);
+    assert.equal(v.swap_fills, 2, "in at the close, and out at the open");
+    assert.deepEqual(v.rejected_by_rule, [], "nothing it asked for was refused");
+    assert.equal(v.equity_series.at(-1)!.equity_usdg, v.final_equity_usdg);
+    assert.match(res.assumptions.limits, /A sell back into cash is not held up by any of them, as in a live agent\./);
+  });
+
   test("oracle history that cannot be read fails the job as unavailable, never as an empty success", async () => {
     for (const readFeed of [
       undefined,

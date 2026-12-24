@@ -150,6 +150,8 @@ import {
   newTenantRouteOpen,
   newTenantsStartupLine,
   rolloutAdmitsWholeFleet,
+  rolloutAdmitted,
+  rolloutRunsAnyone,
   rolloutCounts,
   rolloutHeld,
   rolloutLine,
@@ -12741,6 +12743,19 @@ let groupChatKnobs: GroupChatEnv | null = null;
 /** The MCP background tick, built on the first reconcile pass (worker/src/mcp/background.ts). */
 let mcpBackground: (() => void) | null = null;
 
+/**
+ * WHOSE ALERTS THE CONNECTOR'S BACKGROUND PASS MAY CHECK, or null for everybody
+ * (the rollout says `all`, as always). Under a list, the tenants it admits less
+ * any the operator holds for another reason: the accounting hold keeps no
+ * worker either, and "no heartbeat for days" would be news of our own doing.
+ *
+ * Asked on every tick, so a tenant admitted this pass is in this pass's answer.
+ */
+function mcpAlertTenants(): ReadonlySet<string> | null {
+  const admitted = rolloutAdmitted(process.env, newTenantAdmissions);
+  return admitted === null ? null : new Set([...admitted].filter((tenant) => operatorHold(tenant) === null));
+}
+
 function startGroupChatPass(): void {
   if (groupChatInFlight || stopping) return;
   if (!groupChatKnobs) {
@@ -14215,11 +14230,12 @@ export async function runOrchestrator(): Promise<void> {
       startFomoPass();
       // THE MCP SERVER'S BACKGROUND WORK (backtest jobs, alerts, retention).
       // Started, never awaited, like the room: nothing here is on the trading
-      // path, and each pass has its own budget and in-flight guard. Its jobs,
-      // alerts and retention run for every owner at once, held ones included,
-      // and send through their bots: only once the rollout admits the whole
-      // fleet (fleet-rollout.ts).
-      if (rolloutAdmitsWholeFleet()) (mcpBackground ??= makeMcpBackground({ shared: () => makePgDb(process.env.DATABASE_URL!), log, rpcUrl: process.env.MERRYMEN_RPC_MAINNET }))();
+      // path, and each pass has its own budget and in-flight guard. Backtests
+      // and retention are nobody's book and run for everyone; alerts read an
+      // agent's records and speak through its owner's bot, and are checked only
+      // for the tenants the rollout admits. With nobody admitted at all (`none`,
+      // or a value that cannot be read) nothing here runs either.
+      if (rolloutRunsAnyone()) (mcpBackground ??= makeMcpBackground({ shared: () => makePgDb(process.env.DATABASE_URL!), log, rpcUrl: process.env.MERRYMEN_RPC_MAINNET, alertTenants: mcpAlertTenants }))();
       // AFTER THE MIRROR HAS SETTLED, NOT AT STARTUP, and once.
       //
       // The mirror REPLACES positions per agent, so between a child restarting

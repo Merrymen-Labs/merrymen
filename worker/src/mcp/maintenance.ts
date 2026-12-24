@@ -74,12 +74,38 @@ export function retentionStatements(now: number): Array<[string, unknown[]]> {
   ];
 }
 
+const DAY = 86_400;
+/** Days of backlog one run may clear; a year is far past any pause, and it is only a bound. */
+const RATE_BACKLOG_DAYS = 366;
+
+/**
+ * THE RATE TABLE'S BACKLOG, A DAY AT A TIME.
+ *
+ * It takes a row per caller and window, and nothing else ever deletes one. After
+ * weeks without a run a single DELETE has all of them to do, inside a statement
+ * that is cut off after seconds and then rolled back whole: the same DELETE
+ * would fail again every hour and the table would never shrink. A day's rows
+ * fit; each day is its own transaction, so what is done stays done.
+ */
+async function clearRateBacklog(shared: Db, cutoff: number): Promise<void> {
+  for (let n = 0; n < RATE_BACKLOG_DAYS; n += 1) {
+    const row = (await shared.prepare("SELECT MIN(window_start) AS at FROM mcp_rate").get()) as { at: unknown } | undefined;
+    if (row?.at === null || row?.at === undefined) return;
+    const upTo = Number(row.at) + DAY;
+    // The last day is the ordinary statement's, which runs next.
+    if (!Number.isFinite(upTo) || upTo >= cutoff) return;
+    await shared.tx((tx) => tx.prepare("DELETE FROM mcp_rate WHERE window_start < ?").run(upTo));
+  }
+}
+
 let lastRun = 0;
 
 export async function runMcpMaintenancePass(shared: Db, now = Math.floor(Date.now() / 1000), force = false): Promise<{ ran: boolean; errors: number }> {
   if (!force && now - lastRun < 3600) return { ran: false, errors: 0 };
   lastRun = now;
   let errors = 0;
+  // Not counted when it fails: the statement below asks for the same rows, and is.
+  await clearRateBacklog(shared, now - MCP_RETENTION.rateSec).catch(() => undefined);
   for (const [sql, params] of retentionStatements(now)) {
     try {
       await shared.tx((tx) => tx.prepare(sql).run(...params));

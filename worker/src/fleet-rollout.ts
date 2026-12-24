@@ -320,10 +320,15 @@ export function childAdmissionLevel(tenant: string, env: Env = process.env, admi
 
 /**
  * MAY A WRITER THAT TOUCHES EVERY TENANT AT ONCE RUN? Only when every tenant
- * is admitted. The history repair, the holder-claims backfill and the MCP
- * background work each write rows for the whole fleet, held tenants included,
- * and a held tenant's shared rows must stay what the incident left until its
- * own admission is reviewed.
+ * is admitted. The history repair and the holder-claims backfill each write
+ * rows for the whole fleet, held tenants included, and a held tenant's shared
+ * rows must stay what the incident left until its own admission is reviewed.
+ *
+ * NOT THE CONNECTOR'S BACKGROUND WORK (mcp/background.ts), which was gated here
+ * too until 2026-12 and so did nothing at all for as long as a list was in
+ * force: no backtest ran, no alert was checked, and expired rows piled up. It
+ * writes no trade, balance, claim or agent row of anybody's. Whom each part of
+ * it may work for is rolloutRunsAnyone's and rolloutAdmitted's to say.
  */
 export function rolloutAdmitsWholeFleet(env: Env = process.env): boolean {
   try {
@@ -331,6 +336,42 @@ export function rolloutAdmitsWholeFleet(env: Env = process.env): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * DOES THE ROLLOUT RUN ANYTHING AT ALL? Yes under `all` and under a list, no
+ * under `none` (the emergency stop) or a value that cannot be read. For work
+ * that belongs to no tenant's book: the connector's backtests, which read
+ * public prices and the owner's own question, and the retention of its tables.
+ */
+export function rolloutRunsAnyone(env: Env = process.env): boolean {
+  try {
+    return fleetRollout(env).scope !== "none";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * EVERY TENANT THE ROLLOUT ADMITS, lowercase, for a reader that has to name
+ * them in its own query rather than ask about one at a time: null when it
+ * admits everybody, so there is nothing to narrow, and empty when it admits
+ * nobody. The two must never be confused, which is why neither is undefined.
+ *
+ * Built on rolloutHeld, tenant by tenant, so it cannot disagree with the gate
+ * every process is started through.
+ */
+export function rolloutAdmitted(env: Env = process.env, admittedNew?: ReadonlySet<string>): ReadonlySet<string> | null {
+  let rollout: FleetRollout;
+  try {
+    rollout = fleetRollout(env);
+  } catch {
+    return new Set();
+  }
+  if (rollout.scope === "all") return null;
+  if (rollout.scope === "none") return new Set();
+  const asked = [...rollout.levels.keys(), ...(admittedNew ?? [])].map((tenant) => tenant.toLowerCase());
+  return new Set(asked.filter((tenant) => !rolloutHeld(tenant, env, admittedNew)));
 }
 
 /**
@@ -469,7 +510,8 @@ export function rolloutStartupLine(rollout: FleetRollout): string {
   return (
     `fleet rollout: ${rollout.levels.size} named tenant(s) — trade ${by.trade} · exits-only ${by["exits-only"]} · ` +
     `${by.paper ? `paper ${by.paper} · ` : ""}observe ${by.observe}; ` +
-    "every other tenant is held, and the fleet-wide writers (history repair, holder-claims backfill, MCP background) stay off"
+    "every other tenant is held, and the fleet-wide writers (history repair, holder-claims backfill) stay off; " +
+    "the connector's backtests and retention run for everyone, its alerts only for the tenants admitted here"
   );
 }
 

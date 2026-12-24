@@ -15,6 +15,29 @@ backtest jobs (`worker/src/mcp/jobs.ts`), notification evaluation and delivery
 Trading, protective exits and the agent's own Telegram keep running in the
 worker children and never depend on an MCP connection.
 
+**Which of them run, and for whom**, follows the fleet rollout
+(`MERRYMEN_FLEET_ROLLOUT`, [fleet-resume.md](../fleet-resume.md)):
+
+| Rollout | Backtests | Alerts | Retention |
+|---|---|---|---|
+| `all` | everyone | everyone | everyone |
+| a list | everyone | only owners the rollout admits (named, or admitted as new tenants) and no operator hold keeps back | everyone |
+| `none`, an unreadable value, unset on Railway, or the fleet halted | off | off | off |
+
+Backtests and retention write no trade, balance or agent row, so a held
+tenant's records are not touched by them. Alerts read an agent's records and
+speak through its owner's bot. Who is admitted is asked on every tick, so an
+owner admitted now is looked at within about a minute, with no restart.
+
+An owner whose alerts are not being looked at is told so by their own tools:
+after 15 minutes `list_subscriptions` returns `being_checked: false` with a
+warning, `subscribe` gives the same warning, and `get_attention` lists Telegram
+alerts under `not_checked`.
+
+Oracle backtests and price alerts read the chain through the same governed
+path as the agents: when `MERRYMEN_RPC_MAINNET` refuses (its quota is spent, for
+one), the read goes to the chain's public endpoint instead.
+
 The passes are started from the reconcile loop and never awaited
 (`worker/src/mcp/background.ts`). Each holds its slot as a lease of 2 minutes:
 a pass still running after that is presumed hung and the next tick starts
@@ -280,7 +303,8 @@ To cut every MCP connection at once without a deploy, either:
     retention pauses. Queued backtests do not run; one past its 1-hour
     deadline when MCP is re-enabled is expired, not run. Queued alerts wait
     and go out when re-enabled, except any more than a day old, which are
-    dropped as expired rather than delivered late.
+    dropped as expired rather than delivered late. What happened while it was
+    off is not told as news either: see [After a pause](#after-a-pause).
 
   Setting it on web alone is **not** an emergency stop: the orchestrator keeps
   sending alerts to owners who hold a `notifications:manage` connection and
@@ -320,6 +344,20 @@ arrives, and the kill reply tells the owner to use the web control in that
 case. A grant the owner signs more than a few seconds after the kill is kept
 and arms. See
 `worker/src/kill-request.ts`.
+
+### After a pause
+
+The same holds however long alerts were off, and whatever turned them off (this
+switch, the rollout, or the orchestrator being down). On the first look back:
+
+- **trades**: only those confirmed in the last day are announced. An older one
+  is never sent, because the message carries no date.
+- **kill switch**: each one in the last day is told.
+- **breaker and provider failures**: at most one message, about the newest in
+  the last day.
+- **no heartbeat**: nothing at once, because whatever brought the alerts back
+  may be starting the agent in the same minute. If the silence then lasts the
+  usual time, it is told with its true length.
 
 ## Rollback
 
@@ -365,4 +403,6 @@ Every one of these DELETEs is an index range scan on its time column (the
 indexes are in `schema.ts`; `maintenance.test.ts` checks each plan), and each
 runs in its own short transaction under the pass's statement and lock
 timeouts. The request path never deletes: rate-limit windows are pruned only
-here.
+here. If retention has not run for a while, those windows are cleared a day at a
+time, each day in its own transaction, so a backlog of weeks cannot outlast the
+statement timeout and be rolled back every hour.

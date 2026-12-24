@@ -74,16 +74,34 @@ const SENDING_LEASE_SEC = 600;
 /** A trade still unresolved after this long is no longer waited for. */
 const PENDING_TRADE_MAX_AGE_SEC = 86_400;
 /**
- * A landed trade older than this when first seen is history, not news. Well
- * inside the 90-day retention of delivery rows (maintenance.ts), so a cursor
- * lost after the dedupe row was pruned cannot re-announce an old trade.
+ * A landed trade older than this when first seen is history, not news: the
+ * message carries no date, so one about Tuesday that arrives on Friday reads as
+ * a trade that just happened. A day, the same as an event and a queued message
+ * below. It was a week, which nobody saw while the pass ran every minute; after
+ * ten weeks switched off it would have sent an owner a week of trades at once.
+ *
+ * Well inside the 90-day retention of delivery rows (maintenance.ts), so a
+ * cursor lost after the dedupe row was pruned cannot re-announce an old trade.
  */
-const TRADE_MAX_AGE_SEC = 7 * 86_400;
+const TRADE_MAX_AGE_SEC = 86_400;
 const MAX_PENDING_TRADES = 20;
 const TRADES_PER_EVAL = 20;
 const EVENTS_PER_SCAN = 200;
+/**
+ * Pages of warnings one look may read. A tripped breaker or a dead feed writes
+ * one every tick, so the day behind a pause is a few thousand rows; read a page
+ * a minute they would be one alert per page, minutes apart, from a kind that
+ * promises at most one in six hours.
+ */
+const EVENT_PAGES_PER_EVAL = 25;
 /** An event this old when first seen (mirror lag, an outage) is history, not an alert. */
 const EVENT_MAX_AGE_SEC = 86_400;
+/**
+ * A subscription not looked at for longer than this was not being watched: this
+ * process was down, the rollout did not admit its owner, or no connected app
+ * was allowed to manage alerts. What it missed is not news on the first look.
+ */
+const RESUMED_AFTER_SEC = 86_400;
 /** A price older than this is a dead feed; stock feeds legitimately pause for a weekend. */
 const PRICE_MAX_AGE_SEC = 7 * 86_400;
 /** Leaving a price zone needs this much room, so a price sitting on the line does not flap. */
@@ -108,6 +126,33 @@ export const QUEUE_MAX_AGE_SEC = 86_400;
  * is queued. Reconnecting one resumes them.
  */
 export const NOTIFY_SCOPE = "notifications:manage";
+/**
+ * An active alert is looked at about once a minute while the pass runs for its
+ * owner. One not looked at for this long is not being watched at all: the pass
+ * is switched off, or does not run for this owner yet. Silence would read as
+ * "nothing happened", so the owner's own tools say it (web/src/mcp/tools
+ * notifications.ts and attention.ts), by the one rule below.
+ */
+export const UNCHECKED_AFTER_SEC = 900;
+
+/**
+ * Since when this owner has had a connected app allowed to manage alerts, or
+ * null when they have none. Alerts rest while there is none (NOTIFY_SCOPE), so
+ * the time before it is not time they should have been looked at. `updated_at`
+ * moves only when the owner consents again, which is when a scope can be added.
+ */
+export async function alertsManagedSince(db: Db, tenant: string): Promise<number | null> {
+  const row = (await db
+    .prepare("SELECT MIN(updated_at) AS at FROM mcp_connections WHERE tenant = ? AND status = 'active' AND (' ' || scopes || ' ') LIKE ?")
+    .get(tenant.toLowerCase(), `% ${NOTIFY_SCOPE} %`)) as { at: number | string | null } | undefined;
+  return row?.at === null || row?.at === undefined ? null : Number(row.at);
+}
+
+/** Is this active alert going unwatched, though its owner has done everything it needs? */
+export function alertUnchecked(sub: { created_at: number; last_evaluated_at: number | null }, managedSince: number | null, now: number): boolean {
+  if (managedSince === null) return false;
+  return now - Math.max(Number(sub.created_at), Number(sub.last_evaluated_at ?? 0), managedSince) > UNCHECKED_AFTER_SEC;
+}
 
 export type NotifyParams = Record<string, string | number>;
 export type ParamsVerdict =
@@ -358,11 +403,24 @@ interface AgentScope {
 interface PassState {
   deps: NotifyDeps;
   out: NotifyPassSummary;
+  /** The owners this pass may work for; null is everybody. Never empty: an empty scope runs no pass. */
+  tenants: readonly string[] | null;
   scopes: Map<string, Promise<AgentScope | null>>;
   ticks: Map<string, Promise<number | null>>;
   /** One Chainlink read per token per pass, however many subscriptions watch it. */
   prices: Map<string, Promise<PriceReading | null>>;
   warned: Set<string>;
+}
+
+/**
+ * "…and only these owners' rows", as a clause for `column` and its parameters.
+ *
+ * IN THE QUERY, NEVER AFTER IT. Every list here is cut to the oldest rows of a
+ * pass, so an owner filtered out afterwards would fill it with rows that are
+ * never looked at and never move, and starve everybody the pass is for.
+ */
+function onlyFor(s: PassState, column: string): { sql: string; params: readonly string[] } {
+  return s.tenants === null ? { sql: "", params: [] } : { sql: ` AND ${column} IN (${placeholders(s.tenants.length)})`, params: s.tenants };
 }
 
 /** Resolves null (never rejects) when `p` has not settled within `ms`. */
@@ -844,6 +902,11 @@ async function operationsOf(shared: Db, scope: AgentScope, rows: readonly TradeR
  * (operationsOf), nor a copy of a trade from before the subscription or past
  * TRADE_MAX_AGE_SEC — the operation's own row decides, never the copy's.
  *
+ * THE SCAN ITSELF STOPS AT THAT AGE, and reads only rows that could be a trade.
+ * An agent records a row for every order its limits refuse, often one a minute,
+ * so a scan that walked the backlog after a pause, a hundred rows at a time,
+ * would still be days behind when the next real trade landed.
+ *
  * Trades are resolved IN PLACE (a 'submitted' row later becomes 'landed' and
  * gains its tx hash), so a plain id cursor would skip every trade that was
  * still in flight when it passed. The cursor keeps a scan watermark plus the
@@ -860,8 +923,8 @@ async function evalTrades(shared: Db, sub: SubRow, scope: AgentScope, cursor: Re
       .all(...pendingIn, ...scope.ids)) as TradeRow[])
     : [];
   const scan = (await shared
-    .prepare(`SELECT ${TRADE_COLS} FROM trades WHERE agent_id IN (${idsIn}) AND id > ? AND created_at >= ? ORDER BY id ASC LIMIT ?`)
-    .all(...scope.ids, after, sub.created_at, 100)) as TradeRow[];
+    .prepare(`SELECT ${TRADE_COLS} FROM trades WHERE agent_id IN (${idsIn}) AND id > ? AND created_at >= ? AND status IN ('submitted', 'landed') ORDER BY id ASC LIMIT ?`)
+    .all(...scope.ids, after, Math.max(sub.created_at, now - TRADE_MAX_AGE_SEC), 100)) as TradeRow[];
 
   const txOf = (t: TradeRow) => (typeof t.tx_hash === "string" && TX.test(t.tx_hash) ? t.tx_hash.toLowerCase() : null);
   const landed: TradeRow[] = [];
@@ -963,6 +1026,8 @@ export function classifyAlertEvent(message: string): "kill" | "breaker" | "marke
  * once every 6 hours": a failure running across a window boundary would alert
  * on both sides of it, minutes apart. The dedupe key is still the window, so a
  * lost cursor or a second replica cannot repeat an alert inside one.
+ * And at most one of them per look, the newest: events six hours apart that
+ * are all read at once, after a pause, are one message and not four.
  * A kill happens once and is keyed by its event.
  */
 async function evalEvents(shared: Db, sub: SubRow, kind: "risk_halt" | "provider_failure", scope: AgentScope, cursor: Record<string, unknown>, now: number): Promise<Evaluation> {
@@ -971,40 +1036,38 @@ async function evalEvents(shared: Db, sub: SubRow, kind: "risk_halt" | "provider
   const lastGapped = num(cursor.g);
   let gapped = lastGapped;
   const gapOpen = (at: number) => gapped === null || at - gapped >= ALERT_WINDOW_SEC;
-  const rows = (await shared
-    .prepare(`SELECT id, level, message, created_at FROM events WHERE agent_id IN (${placeholders(scope.ids.length)}) AND id > ? AND created_at >= ? AND level IN ('warn', 'err') ORDER BY id ASC LIMIT ?`)
-    .all(...scope.ids, after, sub.created_at, EVENTS_PER_SCAN)) as Array<{ id: number; level: string; message: string; created_at: number }>;
-  const candidates: Candidate[] = [];
-  const keys = new Set<string>();
+  const page = shared
+    .prepare(`SELECT id, level, message, created_at FROM events WHERE agent_id IN (${placeholders(scope.ids.length)}) AND id > ? AND created_at >= ? AND level IN ('warn', 'err') ORDER BY id ASC LIMIT ?`);
+  const from = Math.max(sub.created_at, now - EVENT_MAX_AGE_SEC);
+  const kills: Candidate[] = [];
+  let limited: Candidate | null = null;
   let watermark = after;
   const tag = `${scope.name} · ${bookTag(scope.mode)}`;
-  for (const ev of rows) {
-    watermark = Math.max(watermark, Number(ev.id));
-    const at = Number(ev.created_at);
-    if (now - at > EVENT_MAX_AGE_SEC) continue;
-    const head = headOf(String(ev.message ?? ""));
-    let c: Candidate | null = null;
-    if (kind === "risk_halt") {
-      if (KILL.test(head)) {
-        c = { key: `risk_halt:${sub.id}:kill:${ev.id}`, book: bookOf(scope.mode), text: `${tag}\nKill switch: the trading permission was discarded and trading is halted. Nothing trades again until a new permission is signed in Merrymen.` };
-      } else if (BREAKER.test(head) && gapOpen(at)) {
-        gapped = at;
-        c = { key: `risk_halt:${sub.id}:breaker:${Math.floor(at / ALERT_WINDOW_SEC)}`, book: bookOf(scope.mode), text: `${tag}\nDrawdown breaker tripped: the book is below the drawdown limit in the signed permission, so buys are refused until it recovers. Selling is never blocked.\n(At most one breaker alert every 6 hours.)` };
-      }
-    } else {
-      const hit = PROVIDER.find(([re]) => re.test(head));
-      if (hit && gapOpen(at)) {
-        gapped = at;
-        c = { key: `provider_failure:${sub.id}:${Math.floor(at / ALERT_WINDOW_SEC)}`, book: bookOf(scope.mode), text: `${tag}\n${PROVIDER_TEXT[hit[1]]}\n(At most one of these every 6 hours.)` };
+  for (let n = 0; n < EVENT_PAGES_PER_EVAL; n += 1) {
+    const rows = (await page.all(...scope.ids, watermark, from, EVENTS_PER_SCAN)) as Array<{ id: number; level: string; message: string; created_at: number }>;
+    for (const ev of rows) {
+      watermark = Math.max(watermark, Number(ev.id));
+      const at = Number(ev.created_at);
+      const head = headOf(String(ev.message ?? ""));
+      if (kind === "risk_halt") {
+        if (KILL.test(head)) {
+          kills.push({ key: `risk_halt:${sub.id}:kill:${ev.id}`, book: bookOf(scope.mode), text: `${tag}\nKill switch: the trading permission was discarded and trading is halted. Nothing trades again until a new permission is signed in Merrymen.` });
+        } else if (BREAKER.test(head) && gapOpen(at)) {
+          gapped = at;
+          limited = { key: `risk_halt:${sub.id}:breaker:${Math.floor(at / ALERT_WINDOW_SEC)}`, book: bookOf(scope.mode), text: `${tag}\nDrawdown breaker tripped: the book is below the drawdown limit in the signed permission, so buys are refused until it recovers. Selling is never blocked.\n(At most one breaker alert every 6 hours.)` };
+        }
+      } else {
+        const hit = PROVIDER.find(([re]) => re.test(head));
+        if (hit && gapOpen(at)) {
+          gapped = at;
+          limited = { key: `provider_failure:${sub.id}:${Math.floor(at / ALERT_WINDOW_SEC)}`, book: bookOf(scope.mode), text: `${tag}\n${PROVIDER_TEXT[hit[1]]}\n(At most one of these every 6 hours.)` };
+        }
       }
     }
-    if (c && !keys.has(c.key)) {
-      keys.add(c.key);
-      candidates.push(c);
-    }
+    if (rows.length < EVENTS_PER_SCAN) break;
   }
   const changed = watermark !== after || gapped !== lastGapped;
-  return { candidates, cursor: changed ? { ...cursor, e: watermark, ...(gapped !== null ? { g: gapped } : {}) } : null };
+  return { candidates: limited ? [...kills, limited] : kills, cursor: changed ? { ...cursor, e: watermark, ...(gapped !== null ? { g: gapped } : {}) } : null };
 }
 
 /** The heartbeat the orchestrator's watchdog also judges by: two ticks plus grace, never under 180 s. */
@@ -1019,6 +1082,27 @@ export function staleAfterSec(tickSeconds: number): number {
  */
 const RUNNING = new Set(["armed", "active"]);
 
+/** A length of time as an owner would say it: minutes up to two hours, then hours, then days. */
+function spanWords(sec: number): string {
+  const [n, unit] = sec < 7_200 ? [Math.round(sec / 60), "minute"] : sec < 2 * 86_400 ? [Math.floor(sec / 3600), "hour"] : [Math.floor(sec / 86_400), "day"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+}
+
+/**
+ * ONLY A SILENCE THIS PASS WAS THERE FOR.
+ *
+ * Agents and this pass run under one supervisor. When it restarts, both stop:
+ * the agent's last beat and this subscription's last look are minutes old
+ * together, and the first look back would tell every owner their agent "may be
+ * stopped or stuck" in the very minute it is being started. So a look that was
+ * away when the beats stopped, or away for more than a day whatever it last
+ * saw, only marks when it came back (`w`), and the alert goes out if the
+ * silence then lasts as long as any other. A real stop is still told, one
+ * threshold later, with its true length.
+ *
+ * A subscription never looked at and younger than that is simply new: its
+ * owner has just asked, and an agent already silent is the answer.
+ */
 async function evalStale(sub: SubRow, scope: AgentScope, s: PassState, cursor: Record<string, unknown>, now: number): Promise<Evaluation> {
   const none = { candidates: [], cursor: null };
   // At most one every ALERT_WINDOW_SEC, measured from the last one sent (see evalEvents).
@@ -1044,12 +1128,16 @@ async function evalStale(sub: SubRow, scope: AgentScope, s: PassState, cursor: R
   const limit = staleAfterSec(tick);
   const age = now - scope.beatAt;
   if (age <= limit) return none;
-  const mins = Math.round(age / 60);
+  const looked = sub.last_evaluated_at;
+  const absent = now - (looked ?? sub.created_at);
+  const away = absent > RESUMED_AFTER_SEC || (looked !== null && absent > limit && looked - scope.beatAt <= limit);
+  const watchingSince = away ? now : num(cursor.w);
+  if (watchingSince !== null && now - watchingSince <= limit) return { candidates: [], cursor: away ? { ...cursor, w: now } : null };
   return {
     candidates: [{
       key: `stale_data:${sub.id}:${Math.floor(now / ALERT_WINDOW_SEC)}`,
       book: bookOf(scope.mode),
-      text: `${scope.name} · ${bookTag(scope.mode)}\nNo heartbeat for ${mins} minute${mins === 1 ? "" : "s"} (one is expected every ${Math.round(tick)} s). The agent may be stopped or stuck, and nothing trades while it is down.\n(At most one of these every 6 hours.)`,
+      text: `${scope.name} · ${bookTag(scope.mode)}\nNo heartbeat for ${spanWords(age)} (one is expected every ${Math.round(tick)} s). The agent may be stopped or stuck, and nothing trades while it is down.\n(At most one of these every 6 hours.)`,
     }],
     cursor: { ...cursor, g: now },
   };
@@ -1372,14 +1460,17 @@ async function evaluatePhase(shared: Db, s: PassState, overBudget: () => boolean
   const now = s.deps.now();
   // Only owners who still have a connected app that may manage alerts (see
   // NOTIFY_SCOPE). Scopes are stored space-separated, so the padded LIKE
-  // matches the whole scope and never a longer one that contains it.
+  // matches the whole scope and never a longer one that contains it. And only
+  // owners this pass may work for: nothing of another's is read, and their
+  // rows are left as they are, so when they were last looked at stays true.
+  const only = onlyFor(s, "s.tenant");
   const subs = (await shared
     .prepare(`SELECT s.id, s.tenant, s.agent_slug, s.kind, s.params_json, s.cursor_json, s.created_at, s.last_evaluated_at
       FROM notify_subscriptions s
       WHERE s.status = 'active' AND s.channel = 'telegram' AND (s.last_evaluated_at IS NULL OR s.last_evaluated_at <= ?)
-        AND EXISTS (SELECT 1 FROM mcp_connections c WHERE c.tenant = s.tenant AND c.status = 'active' AND (' ' || c.scopes || ' ') LIKE ?)
+        AND EXISTS (SELECT 1 FROM mcp_connections c WHERE c.tenant = s.tenant AND c.status = 'active' AND (' ' || c.scopes || ' ') LIKE ?)${only.sql}
       ORDER BY COALESCE(s.last_evaluated_at, 0) ASC, s.created_at ASC LIMIT ?`)
-    .all(now - MIN_EVAL_GAP_SEC, `% ${NOTIFY_SCOPE} %`, SUBS_PER_PASS)) as SubRow[];
+    .all(now - MIN_EVAL_GAP_SEC, `% ${NOTIFY_SCOPE} %`, ...only.params, SUBS_PER_PASS)) as SubRow[];
   for (const raw of subs) {
     if (overBudget()) {
       warnOnce(s, "time_budget_reached:evaluate");
@@ -1458,19 +1549,23 @@ async function finish(shared: Db, id: string, status: "skipped" | "dead", code: 
  */
 async function deliverPhase(shared: Db, s: PassState, overBudget: () => boolean): Promise<void> {
   const nowAtStart = s.deps.now();
+  // The same owners as the evaluation, in all three: a queue that waited while
+  // its owner was out of scope is written off here, before anything of it is due.
+  const mine = onlyFor(s, "tenant");
   // next_attempt_at doubles as the claim's lease expiry while a row is 'sending'.
   s.out.interrupted += (await shared
-    .prepare("UPDATE notify_deliveries SET status = 'dead', last_error_code = 'interrupted' WHERE status = 'sending' AND next_attempt_at <= ?")
-    .run(nowAtStart)).changes;
+    .prepare(`UPDATE notify_deliveries SET status = 'dead', last_error_code = 'interrupted' WHERE status = 'sending' AND next_attempt_at <= ?${mine.sql}`)
+    .run(nowAtStart, ...mine.params)).changes;
   s.out.expired += (await shared
-    .prepare("UPDATE notify_deliveries SET status = 'dead', last_error_code = 'expired' WHERE status IN ('pending', 'retry') AND created_at <= ?")
-    .run(nowAtStart - QUEUE_MAX_AGE_SEC)).changes;
+    .prepare(`UPDATE notify_deliveries SET status = 'dead', last_error_code = 'expired' WHERE status IN ('pending', 'retry') AND created_at <= ?${mine.sql}`)
+    .run(nowAtStart - QUEUE_MAX_AGE_SEC, ...mine.params)).changes;
+  const dueOf = onlyFor(s, "d.tenant");
   const due = (await shared
     .prepare(`SELECT d.id, d.tenant, d.attempts, d.payload_json, s.status AS sub_status, s.tenant AS sub_tenant
       FROM notify_deliveries d LEFT JOIN notify_subscriptions s ON s.id = d.subscription_id
-      WHERE d.status IN ('pending', 'retry') AND d.next_attempt_at <= ?
+      WHERE d.status IN ('pending', 'retry') AND d.next_attempt_at <= ?${dueOf.sql}
       ORDER BY d.next_attempt_at ASC, d.created_at ASC LIMIT ?`)
-    .all(nowAtStart, DELIVERIES_PER_PASS)) as DueRow[];
+    .all(nowAtStart, ...dueOf.params, DELIVERIES_PER_PASS)) as DueRow[];
   const recipients = new Map<string, Promise<NotifyRecipient | null | "unavailable">>();
   /** Owners whose queue waits out the rest of this pass (throttled, or their chat could not be read). */
   const held = new Set<string>();
@@ -1572,8 +1667,13 @@ async function deliverPhase(shared: Db, s: PassState, overBudget: () => boolean)
 /**
  * One notification pass: evaluate due subscriptions into deliveries, then send
  * what is due. Never throws; bounded in rows and wall-clock time.
+ *
+ * `tenants`: the owners it may work for, as the lowercase login addresses the
+ * rows carry. Null or absent is everybody; an empty set is nobody, and then no
+ * query is sent. Given per pass, not in `deps`: those are built once for the
+ * life of the process, and who is admitted changes under it.
  */
-export async function runNotifyPass(shared: Db, deps: NotifyDeps): Promise<NotifyPassSummary> {
+export async function runNotifyPass(shared: Db, deps: NotifyDeps, o: { tenants?: ReadonlySet<string> | null } = {}): Promise<NotifyPassSummary> {
   const started = Date.now();
   const budget = deps.maxMs ?? DEFAULT_MAX_MS;
   const overBudget = () => Date.now() - started > budget;
@@ -1581,7 +1681,9 @@ export async function runNotifyPass(shared: Db, deps: NotifyDeps): Promise<Notif
     evaluated: 0, queued: 0, unresolved: 0, invalid: 0, sent: 0, retried: 0, dead: 0, skipped: 0,
     interrupted: 0, expired: 0, deferred: 0, failed: 0, warnings: [], error: null, ms: 0,
   };
-  const s: PassState = { deps, out, scopes: new Map(), ticks: new Map(), prices: new Map(), warned: new Set() };
+  const tenants = o.tenants ? [...o.tenants] : null;
+  if (tenants?.length === 0) return out;
+  const s: PassState = { deps, out, tenants, scopes: new Map(), ticks: new Map(), prices: new Map(), warned: new Set() };
   try {
     await evaluatePhase(shared, s, overBudget);
   } catch (e) {

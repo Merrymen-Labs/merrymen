@@ -407,6 +407,13 @@ to `:trade` and deploy. One at a time, or a few, never the whole list blind.
 
 ### Step 8: the whole fleet
 
+The connector does not wait for this step. Under a list its backtests and the
+retention of its tables run for everyone, and its Telegram alerts for the
+tenants the list admits; only the history repair and the holder-claims backfill
+wait for `all` ([mcp/operations.md](mcp/operations.md#where-it-runs)). Admitting
+a tenant therefore also resumes the alerts its owner set up through a connected
+app. They are not told about anything older than a day.
+
 `MERRYMEN_FLEET_ROLLOUT=all` admits **every** tenant at `trade` — including a
 live tenant whose admission had not finished (for example a chain read still
 retrying), which would then skip `exits-only`, and up to 48 processes in roster

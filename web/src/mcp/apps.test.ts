@@ -1151,7 +1151,7 @@ test("home: stale live reports are labelled as last reported mode; settings need
   clickText(m, "Settings"); assert.match(m.text(), /Approval can change your running agent immediately/);
   assert.ok(!m.doc.querySelector('button[data-tool="approve"]'));
   clickText(m, "Alerts"); const list = lastToolCall(m, "list_subscriptions");
-  await answer(m, list, sample("list_subscriptions", { subscriptions: [], active_subscriptions: 0, not_shown: 0, max_active_subscriptions: 20, observed_at: T0 }));
+  await answer(m, list, sample("list_subscriptions", { subscriptions: [], active_subscriptions: 0, not_shown: 0, max_active_subscriptions: 20, warnings: [], observed_at: T0 }));
   clickText(m, "Check alert channel"); const channels = lastToolCall(m, "list_notification_channels");
   await answer(m, channels, sample("list_notification_channels", { channels: [{ channel: "telegram", linked: true, linked_at: T0, telegram_enabled: null, alerts_enabled: null, ready: null, how_to_fix: null }], unavailable_channels: [], note: "", warnings: ["Settings could not be read."], observed_at: T0 }));
   assert.match(m.text(), /Alert readiness is unknown/); assert.match(m.text(), /Settings could not be read/); assert.doesNotMatch(m.text(), /Telegram is linked and alerts are enabled/);

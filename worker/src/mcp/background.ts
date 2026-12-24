@@ -14,6 +14,13 @@
  * next tick instead of stacking up. A failure is logged and the next tick
  * tries again.
  *
+ * WHOM IT WORKS FOR. Backtests and retention, everybody: a backtest reads the
+ * owner's own question and public prices, and retention deletes this module's
+ * own expired rows, so neither touches what a tenant the operator holds is held
+ * to protect. Alerts, only the tenants `alertTenants` names: they read an
+ * agent's trades and events and speak through its owner's bot, and a held
+ * tenant has no agent running to speak about.
+ *
  * AND NEVER WEDGES IT. A slot is a lease, not a flag: a pass still running
  * PASS_LEASE_MS after it started is presumed hung (a database call that never
  * answers), and the next tick starts another beside it. That is safe because
@@ -29,9 +36,10 @@
  * past STATEMENT_TIMEOUT_MS or a lock wait past LOCK_TIMEOUT_MS. What those
  * bounds do not reach is in boundedDb's comment.
  */
-import { createPublicClient, http } from "viem";
+import { createPublicClient } from "viem";
 import { robinhoodChain } from "../../../packages/core/src/index";
 import type { Db } from "../db";
+import { chainRead } from "../rpc-meter";
 import { ensureMcpSchema } from "./schema";
 import { JOB_LIMITS, oracleFeedReader, runMcpJobsPass } from "./jobs";
 import { chainlinkPriceReader, hostedNotifyDeps, runNotifyPass, type NotifyDeps } from "./notify";
@@ -64,6 +72,13 @@ export interface McpBackgroundOptions {
   shared: () => Promise<Db>;
   log: (line: string) => void;
   rpcUrl?: string;
+  /**
+   * The owners whose alerts may be checked now, lowercase; null is everybody,
+   * empty is nobody. A function, asked on every tick: this object is built once
+   * for the life of the process, and who is admitted changes under it. Absent,
+   * everybody.
+   */
+  alertTenants?: () => ReadonlySet<string> | null;
   env?: NodeJS.ProcessEnv;
   /** Test seams. Milliseconds, monotonic by default. */
   clockMs?: () => number;
@@ -255,13 +270,25 @@ export function makeMcpBackground(o: McpBackgroundOptions): () => void {
       if (r.job) o.log(`mcp: backtest ${r.job.id} ${r.job.outcome} (attempt ${r.job.attempt}, ${r.job.ms} ms)`);
       if (r.error) o.log(`mcp: jobs pass error (${r.error})`);
     });
-    start("notify", async (db) => {
-      notifyDeps ??= hostedNotifyDeps(db, {
-        price: chainlinkPriceReader(createPublicClient({ chain: robinhoodChain, transport: http(o.rpcUrl) }) as never),
-        log: o.log,
+    // Asked here, in the caller's loop, so it must not be able to throw into it.
+    let tenants: ReadonlySet<string> | null;
+    try {
+      tenants = o.alertTenants ? o.alertTenants() : null;
+    } catch (error) {
+      o.log(`mcp: could not tell whose alerts to check (${reason(error)}); none this pass`);
+      tenants = new Set();
+    }
+    if (tenants === null || tenants.size > 0) {
+      start("notify", async (db) => {
+        notifyDeps ??= hostedNotifyDeps(db, {
+          // The fleet's own read path, so a price alert still has a price while
+          // the configured endpoint's quota is spent (rpc-failover.ts).
+          price: chainlinkPriceReader(createPublicClient({ chain: robinhoodChain, transport: chainRead(o.rpcUrl, "mcp") }) as never),
+          log: o.log,
+        });
+        await runNotifyPass(db, notifyDeps, { tenants });
       });
-      await runNotifyPass(db, notifyDeps);
-    });
+    }
     start("maintenance", async (db) => {
       const r = await runMcpMaintenancePass(db);
       if (r.ran && r.errors) o.log(`mcp: retention pass finished with ${r.errors} statement error(s)`);

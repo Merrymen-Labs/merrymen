@@ -647,6 +647,15 @@ describe("the fleet-wide writers", () => {
     const backfill = body("async function runHolderClaimsBackfill(");
     const gate = backfill.indexOf("if (!rolloutAdmitsWholeFleet()) return;");
     assert.ok(gate > 0 && gate < backfill.indexOf("acquireTenantLease(HOLDER_BACKFILL_LEASE)"), "before it takes its lease");
-    assert.match(body("export async function runOrchestrator("), /if \(rolloutAdmitsWholeFleet\(\)\) \(mcpBackground \?\?= makeMcpBackground\(/);
+  });
+
+  it("the connector's background work writes nobody's book: it runs under a list too, and its alerts ask who is admitted and who is held", () => {
+    const src = readFileSync(new URL("./orchestrator.ts", import.meta.url), "utf8");
+    const at = src.indexOf("(mcpBackground ??= makeMcpBackground(");
+    const line = src.slice(src.lastIndexOf("\n", at) + 1, src.indexOf("\n", at));
+    assert.match(line, /^ *if \(rolloutRunsAnyone\(\)\) \(mcpBackground \?\?= makeMcpBackground\(\{.*alertTenants: mcpAlertTenants \}\)\)\(\);$/);
+    const who = src.slice(src.indexOf("function mcpAlertTenants("), src.indexOf("\n}\n", src.indexOf("function mcpAlertTenants(")));
+    assert.match(who, /rolloutAdmitted\(process\.env, newTenantAdmissions\)/, "read as it stands now, not once");
+    assert.match(who, /operatorHold\(tenant\) === null/);
   });
 });

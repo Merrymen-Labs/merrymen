@@ -16,6 +16,7 @@ import {
 } from "@/lib/services/attention";
 import { connectionStanding, KIND_CAPABILITY, liveAwaitingRows, MAX_OPEN_PROPOSALS, type ProposalKind } from "@/lib/services/proposals";
 import { settingsReader } from "@/lib/services/settings-view";
+import { alertUnchecked, alertsManagedSince } from "../../../../worker/src/mcp/notify";
 import { mcpConfig } from "../config";
 import { hasCapability } from "../policy";
 import { scopeFor, type Capability } from "../scopes";
@@ -152,11 +153,11 @@ const getAttention = defineTool({
     if (alertsChecked) {
       const d = await ctx.mcp();
       const reach = [...slugs];
+      const reachable = ref !== undefined
+        ? `s.agent_slug IN (${reach.map(() => "?").join(", ")})`
+        : reach.length ? `(s.agent_slug IS NULL OR s.agent_slug IN (${reach.map(() => "?").join(", ")}))` : "s.agent_slug IS NULL";
       const where = ["d.tenant = ?", "s.tenant = d.tenant", "s.status = 'active'",
-        "(d.status = 'dead' OR (d.status = 'skipped' AND d.last_error_code = 'no_linked_telegram'))", "d.created_at >= ?",
-        ref !== undefined
-          ? `s.agent_slug IN (${reach.map(() => "?").join(", ")})`
-          : reach.length ? `(s.agent_slug IS NULL OR s.agent_slug IN (${reach.map(() => "?").join(", ")}))` : "s.agent_slug IS NULL"];
+        "(d.status = 'dead' OR (d.status = 'skipped' AND d.last_error_code = 'no_linked_telegram'))", "d.created_at >= ?", reachable];
       const params = [ctx.principal.tenant.toLowerCase(), now - DAY, ...reach];
       const dead = await d.db.prepare(`SELECT COUNT(*) AS n, MIN(d.created_at) AS first FROM notify_deliveries d JOIN notify_subscriptions s ON s.id = d.subscription_id WHERE ${where.join(" AND ")}`)
         .get(...params) as { n: number | string; first: number | string | null } | undefined;
@@ -165,6 +166,15 @@ const getAttention = defineTool({
         const last = await d.db.prepare(`SELECT d.last_error_code AS code FROM notify_deliveries d JOIN notify_subscriptions s ON s.id = d.subscription_id WHERE ${where.join(" AND ")} ORDER BY d.created_at DESC LIMIT 1`)
           .get(...params) as { code: string | null } | undefined;
         items.push(...deliveryItems({ count, first: Number(dead.first), lastErrorCode: last?.code ?? null }, links, ref !== undefined ? agents[0]!.slug : null));
+      }
+      // Alerts nobody is looking at send nothing, which reads as good news. Said
+      // here and not as an item: it is not the owner's to act on.
+      const tenant = ctx.principal.tenant.toLowerCase();
+      const mine = await d.db.prepare(`SELECT s.created_at, s.last_evaluated_at FROM notify_subscriptions s WHERE s.tenant = ? AND s.status = 'active' AND ${reachable}`)
+        .all(tenant, ...reach) as Array<{ created_at: number; last_evaluated_at: number | null }>;
+      const managedSince = mine.length ? await alertsManagedSince(d.db, tenant) : null;
+      if (mine.some((s) => alertUnchecked(s, managedSince, now))) {
+        notChecked.push({ part: "Telegram alerts", why: "Merrymen is not checking the owner's alerts at the moment, so none of them will be sent. That is on Merrymen's side: they stay saved, and there is nothing for the owner to change.", scope: null });
       }
     } else {
       notChecked.push({ part: "alert deliveries", why: "Seeing whether alerts reached Telegram needs the notifications:manage scope.", scope: "notifications:manage" });

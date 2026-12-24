@@ -703,7 +703,7 @@ function assumptions(): BacktestJobResult["assumptions"] {
     budgets: "The daily spend and operation budgets reset at each calendar day (UTC); a live agent's budget is a rolling 24 hours.",
     vault_apy_bps: 0,
     vault_apy_note: "Cash steady-basket parks in the savings vault earns nothing here: there is no vault rate history to replay.",
-    limits: "Per-trade, daily and drawdown limits come from each variant's settings; at most 500 operations a day; the permission never expires inside the run.",
+    limits: "Per-trade, daily and drawdown limits come from each variant's settings; at most 500 operations a day; the permission never expires inside the run. A sell back into cash is not held up by any of them, as in a live agent.",
     defaults: "Unset settings take `merrymen strategy backtest`'s defaults scaled to initial_usdg: buy per tick 2.5%, idle floor 5%, gap budget 10%, per trade 50%, daily 50%, drawdown 20%, cost 30 bps.",
   };
 }
@@ -817,17 +817,22 @@ export function resetMcpJobsForTest(): void {
  * definition is not decoration — the 400-round walk is a multicall, and a
  * bare-transport client (what the orchestrator builds elsewhere) knows no
  * Multicall3 address, so every read would fail and every oracle job would end
- * as unavailable. Nothing is imported or connected until the first read.
+ * as unavailable. Nor is the transport: `chainRead` moves a read to the chain's
+ * own public endpoint when the configured one will not serve it, and that one's
+ * monthly quota has run out for weeks at a time. Eight feeds, the most one job
+ * may ask for, took ten seconds of the pass's twenty there on 2026-12-24.
+ * Nothing is imported or connected until the first read.
  */
 export function oracleFeedReader(rpcUrl?: string): (feed: `0x${string}`) => Promise<FeedHistory> {
   let reader: Promise<(feed: `0x${string}`) => Promise<FeedHistory>> | null = null;
   const build = async () => {
-    const [{ createPublicClient, http }, { robinhoodChain }, { readFeedHistory }] = await Promise.all([
+    const [{ createPublicClient }, { robinhoodChain }, { readFeedHistory }, { chainRead }] = await Promise.all([
       import(/* webpackIgnore: true */ "viem"),
       import(/* webpackIgnore: true */ "../../../packages/core/src/chain"),
       import(/* webpackIgnore: true */ "../read-feed-history"),
+      import(/* webpackIgnore: true */ "../rpc-meter"),
     ]);
-    const client = createPublicClient({ chain: robinhoodChain, transport: http(rpcUrl) });
+    const client = createPublicClient({ chain: robinhoodChain, transport: chainRead(rpcUrl, "mcp") });
     return (feed: `0x${string}`) => readFeedHistory(feed, client);
   };
   return async (feed) => {
@@ -973,6 +978,11 @@ async function runClaimed(db: Db, job: ClaimedJob, deps: RunDeps, budget: Budget
           dailyUsdg: usdg6(settings.daily_usdg),
           allowedTargets: [SIM_ROUTER, MORPHO.steakhouseUsdgVault as `0x${string}`],
           allowedAssets: [CASH.USDG as `0x${string}`, ...legs.values()],
+          // What a sell comes home to, as every live agent's limits say it
+          // (limits.ts). Without it the policy cannot tell a sell from a buy, and
+          // refused the exits a real agent would have made, once the day's budget
+          // was spent or the loss limit had tripped.
+          cashToken: CASH.USDG,
           maxOpsPerDay: 500,
           maxDrawdownBps: Math.round(settings.max_drawdown_pct * 100),
           expiresAt: lastT + 2 * DAY,
