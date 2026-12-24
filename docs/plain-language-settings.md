@@ -26,8 +26,11 @@ Each catalog entry has a `route`:
   approve" button. The button opens Settings with the change filled in, and
   nothing changes until the owner taps Approve there, signed in. This covers
   real money, safety floors, and Telegram's and X's own switches.
-- **sealed**: per-trade and daily limits, the loss breaker and expiry. Only a
-  new signature changes these, so the reply carries the sign button.
+- **sealed**: per-trade and daily limits, the loss breaker and expiry. It takes
+  a new signature and a small network fee in ETH to change these, so the reply
+  carries the sign button. Of the four, the account contract checks only the
+  size of each buy and the end date; Merrymen's software counts the day and the
+  loss breaker.
 - **secret**: API keys and the bot token. They are never taken from a message
   or carried in a link; the owner is sent to the field.
 

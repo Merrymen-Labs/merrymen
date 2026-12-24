@@ -50,8 +50,9 @@ change and may exclude chain-specific data fees. Independently confirm the
 canonical PoolManager against [Uniswap's deployment table](https://developers.uniswap.org/docs/protocols/v4/deployments).
 
 If there is no existing verified adapter, the **operator** signs one deployment
-with their funded deployment wallet. Deployment spends ETH; a hosted user's
-renewal only signs permission. An owner-operated shell can run:
+with their funded deployment wallet. Deployment spends that wallet's ETH; a
+hosted user's renewal signs a new permission and pays only the small network
+fee, in ETH, that cancels the old one. An owner-operated shell can run:
 
 ```powershell
 $env:MERRYMEN_DEPLOYER_PRIVATE_KEY = "0x…"   # never send this key to another person
@@ -104,13 +105,16 @@ sell-approve permission is sealed into the signature (the no-exit rule).
 - Open the existing agent's **Wallet** panel and check its displayed owner and
   smart-account addresses against **your own existing account records**. Stop
   if either differs. No address in this runbook substitutes for that comparison.
-- For a legacy owner-key account, use **re-sign this key (free)** while the
-  original owner key is available in this browser. If the browser no longer
-  holds it, restore your backed-up key into the **same existing account** and
-  check both addresses before proceeding.
+- For a legacy owner-key account, use **revoke earlier permissions & re-sign**
+  while the original owner key is available in this browser. If the browser no
+  longer holds it, restore your backed-up key into the **same existing account**
+  and check both addresses before proceeding.
 - For a Privy-owned account, stay signed in as its owner and use the same
-  **re-sign this key (free)** control. The embedded wallet signs through the
-  login; there is no owner key to paste or restore.
+  **revoke earlier permissions & re-sign** control. The embedded wallet signs
+  through the login; there is no owner key to paste or restore.
+- Send the account a little ETH before you sign. The old permission is cancelled
+  on-chain first, for a small network fee that the account pays itself, and
+  trading stops until the new permission is in place.
 - Select **mainnet · 4663** and acknowledge the chain before signing. Confirm
   that the Wallet panel still shows the intended existing smart account.
 - Review the proposed token scope, per-trade and daily caps, expiry, and

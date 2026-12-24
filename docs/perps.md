@@ -1666,8 +1666,8 @@ The concrete internal-pilot policy and unresolved deployment evidence live in
 
 - The session-key wall bounds how much USDG can go into Lighter per call; it
   cannot bound what an API key does once it is there (rule 4). A cumulative
-  on-chain deposit cap would need a rate-limit policy, which has no code on
-  4663.
+  on-chain deposit cap would need a contract that adds amounts up. ZeroDev's
+  rate-limit policy, on 4663 since 2026-09-11, only counts operations.
 - Venue fills, funding and positions are attested by Lighter's API, not
   re-derivable from Robinhood Chain receipts; `verify` says so rather than
   passing them.

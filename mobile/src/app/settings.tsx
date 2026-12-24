@@ -324,9 +324,10 @@ export default function Settings() {
 
         Now THIRD, and it shrinks as you answer it. Once you are linked, the
         instructions are answered questions and the button has moved up to the
-        stop section — but the confirm-park guarantee survives as one line,
-        because "can someone in my chat drain me?" is a question that must have
-        an answer on the device, not only in the bot's own /help.
+        stop section — but the answer to "can someone in my chat drain me?"
+        survives as one line (the signed permission has no address to send to),
+        because it must have an answer on the device, not only in the bot's own
+        /help.
       */}
       {!tgError && (
         <>
@@ -352,15 +353,15 @@ export default function Settings() {
               </Text>
             ) : linked ? (
               <Text style={styles.body}>
-                Linked. Moving money out always takes a second, explicit confirmation in the chat and is
-                capped by the wall you signed — one message can never send your funds anywhere.
+                Linked. The permission you signed has no address it may send to, so the chat cannot send your
+                funds anywhere.
               </Text>
             ) : (
               <>
                 <Text style={styles.body}>
                   Ask it what it&apos;s holding, why it made a trade, or tell it to stop — in plain English.
-                  Moving money out always takes a second, explicit confirmation and is capped by the wall you
-                  signed, so one message can never send your funds anywhere.
+                  The permission you signed has no address it may send to, so the chat cannot send your funds
+                  anywhere.
                 </Text>
                 {tg.linkCode && (
                   /* Not one word changed. It moved out of the app's quietest text
@@ -393,11 +394,11 @@ export default function Settings() {
       ) : grant ? (
         <View style={[styles.card, styles.rowCard]}>
           <Row label="smart account" value={short(grant.smartAccount)} onCopy={() => Clipboard.setStringAsync(grant.smartAccount)} />
-          {/* Kept, and now copyable. While the session key can still spend more
-              than the caps suggest (see the open wall-narrowing work), this is
-              the identity of the thing that actually moves your money — hiding
-              it under a heading that promises "verify every cap" would make the
-              card more misleading, not less. */}
+          {/* Kept, and now copyable. The session key can spend more than the caps
+              suggest, because the chain checks only the size of each buy, what
+              may be traded and the end date. This is the identity of the thing
+              that actually moves your money, and hiding it would make the card
+              more misleading, not less. */}
           <Row
             label="session key"
             value={short(grant.sessionKeyAddress)}
@@ -406,16 +407,16 @@ export default function Settings() {
           <Row label="most per trade" value={`${grant.caps.perTradeUsdg} USDG`} />
           <Row label="most per day" value={`${grant.caps.dailyUsdg} USDG`} />
           <Row label="trades per day" value={String(grant.caps.maxOpsPerDay)} />
-          {/* A signed cap, chosen at /grant and shown there as "stops out at
-              −10% drawdown", then never surfaced again. A card headed "verify
-              every cap" that showed four of five was the bigger problem. */}
-          <Row label="stops out at" value={`−${grant.caps.maxDrawdownPct}%`} />
+          {/* A cap the worker counts, chosen at /grant and shown there as "stops
+              buying at −10% drawdown", then never surfaced again. A card that
+              showed four of the five caps was the bigger problem. */}
+          <Row label="stops buying at" value={`−${grant.caps.maxDrawdownPct}%`} />
           <Row label="permission ends" value={countdown(left)} tone={expiryTone} last />
           <Pressable
             style={styles.link}
             onPress={() => Linking.openURL(`${EXPLORER}/address/${grant.smartAccount}`)}
           >
-            <Text style={styles.linkText}>verify every cap on the explorer →</Text>
+            <Text style={styles.linkText}>see the account on the explorer →</Text>
           </Pressable>
           {/* Expiry is the state where re-signing matters most, and it was the
               one state with no button for it — "Sign a wall" existed only when

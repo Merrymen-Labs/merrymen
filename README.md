@@ -27,8 +27,8 @@ layers: a compromised worker can ignore software checks, but cannot expand a
 signed on-chain permission. Bad trades remain possible within those bounds.
 
 **The five promises:** your keys, your permissions · explicit risk limits · every trade
-simulated first · fees only on profit above the high-water mark · an honest
-scoreboard.
+simulated first · fees set out in the [terms](https://merrymen.dev/terms), none
+collected today · an honest scoreboard.
 
 **The one rule of the house:** the model proposes, deterministic code disposes.
 Models produce proposals; trusted code constructs trading calls and checks them
@@ -42,7 +42,8 @@ protects account operations, not your operating system.
   memory and ledger in your own `MERRYMEN_HOME`.
 - **Start on paper, then enable live trading.** Simulated trades are labeled
   separately. Live execution requires explicit enablement, a usable signed
-  grant, an executor, funding and passing market/policy checks.
+  grant, an executor, funding and passing market/policy checks. In the hosted
+  app, Merrymen also has to open real trading for the agent.
 - **Read and follow agents.** Public profiles and the feed expose published
   theses and execution outcomes. Followed-agent research can inform later
   decisions; following is not an instruction to copy a trade.
@@ -81,13 +82,12 @@ below.
   compromised agent cannot reach an asset you did not name or a contract you did
   not approve. It can still make bad trades inside those bounds; no wall fixes
   judgement.
-- **Verifiable, not claimed.** The dashboard links every address and cap to the
-  block explorer, and its **prove the wall** button fires malicious intents (an
-  oversized trade, a "send everything to 0xevil" transfer, an expired key)
-  through the policy so you can watch each one bounce. Note what that does and
-  does not show: it exercises the worker's own copy of the rules, so it proves
-  the software agrees with itself. The chain-side proof is a real refused
-  UserOp — see docs/.
+- **Verifiable, not claimed.** The dashboard links your account contract to the
+  block explorer, so you can check it without us. The test suite fires malicious
+  intents (an oversized trade, a "send everything to 0xevil" transfer, an expired
+  key) through the policy. Note what that does and does not show: it exercises
+  the worker's own copy of the rules, so it proves the software agrees with
+  itself. The chain-side proof is a real refused UserOp.
 - **The numbers are auditable too, not just the wall.** Every fact that moves
   money is mirrored into a hash-chained journal, so an edited record breaks
   every hash after it and a deleted one leaves a visible gap. `merrymen export`
@@ -138,7 +138,7 @@ Two limits, said out loud rather than discovered:
 
 1. **Install** it (one line — installs Node too if you need it).
 2. **`merrymen start`** — opens the dashboard at `localhost:3100` and looses the
-   24/7 worker.
+   worker.
 3. **Create your agent wallet** in the app's creation flow or at `/grant` for
    self-hosted setup. Follow the backup/recovery steps for your ownership model
    and set the limits. Paper trading simulates execution; choosing a testnet is
@@ -158,7 +158,8 @@ recorded as paper fills using observed market prices without spending real
 funds. Paper results do not establish live fill quality. Adding a bundler key
 alone does not enable live trading: enable Live explicitly and satisfy the
 grant, funding and execution checks shown by the app. Upgrade any time with
-`merrymen update` (stops the band, installs, restarts — no Windows file-lock).
+`merrymen update`: it stops the band and installs the newest version, without the
+Windows file-lock. Then run `merrymen start` again.
 
 ---
 
@@ -186,6 +187,11 @@ merrymen setup                     # checks node / npm / PATH, prints exact fixe
 merrymen onboard                   # optional wizard: Pimlico key, strategy, basket (all skippable)
 merrymen start                     # dashboard at localhost:3100 + the worker
 ```
+
+> **npm is behind this page.** npm, and so both one-line installers above, give you
+> 0.20.0, from 2 August 2026. This README describes the newer code in this
+> repository. Use 0.20.0 to practise, and don't put money in a wallet you sign with
+> it: its permission is looser than today's.
 
 Requires Node 22.13+ on the 22.x line, or Node 23.4+. `merrymen setup` diagnoses the two things that trip people
 up — an old Node, and npm's global-bin folder missing from PATH.
@@ -239,23 +245,27 @@ risk until expiry or confirmed on-chain revocation. The worker can tighten withi
 the wall but cannot widen it without a new owner signature.
 
 Trades-per-day was on the on-chain list here until 2026-08-30. It rested on
-ZeroDev's rate-limit policy, and `eth_getCode` shows that contract has no code on
-Robinhood Chain — mainnet or testnet — while the timestamp and call policies both
-do. A policy pointing at an empty address is not a bound, so it was removed and
-this sentence corrected rather than left to flatter the design.
+ZeroDev's rate-limit policy, and on that date `eth_getCode` showed that contract
+had no code on Robinhood Chain — mainnet or testnet — while the timestamp and call
+policies both did. A policy pointing at an empty address is not a bound, so it was
+removed and this sentence corrected rather than left to flatter the design. The
+same contract has been on mainnet since 2026-09-11 (testnet still has none), but
+it counts a key's operations over the key's whole life rather than per day, so
+trades-per-day remains a worker limit.
 
-> **Going live is one key.** To sign real trades, paste a free [Pimlico](https://dashboard.pimlico.io)
-> API key in `/settings` — merrymen builds the bundler URL for your wallet's chain
-> automatically, so it can never point at the wrong one. No key = **practice mode**:
-> real market, full policy + simulation, no signing. Advanced users can still supply
-> a full bundler URL (Alchemy or self-hosted) instead.
+> **Going live takes a key and a switch.** Paste a free [Pimlico](https://dashboard.pimlico.io)
+> API key in `/settings`, then turn on Live trading there. merrymen builds the bundler
+> URL for your wallet's chain automatically, so it can never point at the wrong one.
+> No key, or the switch off = **practice mode**: real market, full policy + simulation,
+> no signing. Advanced users can still supply a full bundler URL (Alchemy or
+> self-hosted) instead.
 
 ---
 
 ## 3 · Run it
 
 ```bash
-merrymen start      # dashboard (localhost:3100) + the 24/7 worker
+merrymen start      # dashboard (localhost:3100) + the worker
 merrymen doctor     # node / keys / RPC / bundler / grant / db diagnostics
 merrymen status     # heartbeat, grant, trades, equity
 merrymen selftest   # one policy-legal no-op through the full pipeline
@@ -287,8 +297,9 @@ before signing the replacement.
 > 2. **Fresh browser / new machine?** `/grant` → **restore a funded wallet** →
 >    paste your owner key → **check this wallet** (it shows the derived address and
 >    its balance so you can confirm it's the right one) → pick caps → restore. It
->    signs a brand-new session key on your existing account. **No funds move, no
->    gas is spent.**
+>    signs a brand-new session key on your existing account. **No funds move.**
+>    Older permissions are cancelled on the chain first, so the account needs a
+>    little ETH for that network fee.
 >
 > merrymen runs **one agent per install**. To run two funded wallets at once, give
 > each its own `MERRYMEN_HOME` (e.g. `MERRYMEN_HOME=~/.merrymen-b merrymen start`).
@@ -373,10 +384,10 @@ doing?", "pause everything", "send 20 USDG to 0x…", "ping me when QQQ hits 600
 | `/kill` | destroy the grant, stand the band down |
 | `/help` | the full list |
 
-**It speaks first, too** (toggle in `/settings`): a ping the moment a trade lands
-or the wall turns one back; warnings when the grant nears expiry, drawdown nears
-the breaker, or gas runs low; your price alerts; and a **daily campfire report**
-at the hour you pick.
+**It speaks first, too**, with your bot linked and the agent running (toggle in
+`/settings`): a ping the moment a trade lands or the wall turns one back;
+warnings when the grant nears expiry, drawdown nears the breaker, or gas runs
+low; your price alerts; and a **daily campfire report** at the hour you pick.
 
 **Transfers are refused outright.** A wallet signed today registers no
 withdrawal address, so its call policy carries no USDG transfer permission at
@@ -501,9 +512,8 @@ is the headless fallback):
 ### Write your own
 
 Your strategies live in **`~/.merrymen/strategies/`** — hot-reloaded on save,
-crash-isolated, and incapable of exceeding the caps you signed (every intent
-passes shape validation → the policy wall → quote simulation → the on-chain
-session key):
+crash-isolated, and held to the limits you set (every intent passes shape
+validation → the policy wall → quote simulation → the on-chain session key):
 
 ```bash
 merrymen strategy new my-bot       # commented template in ~/.merrymen/strategies
@@ -551,8 +561,9 @@ Three explicit steps, and each one means something different:
    prices it, and shows it in your book. It does not trade it.
 2. **Select it in the basket** — "trade this." Same act as picking a stock.
 3. **Re-sign at `/grant`** — the tradable list is baked into the session key you
-   signed, so widening it takes a signature. That's the wall doing its job, not a
-   bug. Free, instant, same wallet, same address, same funds, same caps.
+   signed, so widening it takes a new signature and a small network fee in ETH to
+   cancel the old permission first. That's the wall doing its job, not a bug.
+   Trading stops until it is done. Same wallet, same address, same funds, same caps.
 
 Until step 3, `/settings`, `/grant` and the event feed all say plainly which
 tokens your key can't sell — you never find out from a reverted trade.
@@ -678,7 +689,7 @@ ship — weighted by tier ([governance](https://merrymen.dev/governance)). Thres
 - `contracts` — the on-chain drawdown breaker: `BreakerRegistry` +
   `KernelBreakerPolicy` (Kernel v3 module type 5 — fails every UserOp once
   tripped). `npm test -w @merrymen/contracts`; deployment waits on a funded key.
-  Until deployed, the breaker is worker-enforced.
+  No permission installs it today, so the breaker is worker-enforced.
 
 ### Develop from a clone
 ```bash
@@ -697,6 +708,9 @@ npm run pack:release
 # After reviewing and testing the generated release/merrymen-<version>.tgz:
 npm publish ./release/merrymen-<version>.tgz
 ```
+
+Then change `NPM` in `site/lib/downloads.ts`, which is what merrymen.dev says you
+will get, and the note about npm in section 1 above. A test holds the two together.
 
 The release command builds the SDK and dashboard, then stages a tarball with the
 patched runtime dependency tree. Native optional packages are installed for the

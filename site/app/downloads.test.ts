@@ -87,6 +87,13 @@ test("no page names a release file of its own: the record is the only place", ()
   }
 });
 
+test("the README's note about npm says what the record says, and goes when npm catches up", () => {
+  const readme = readFileSync(new URL("../README.md", SITE), "utf8").replace(/\n> ?/g, " ").replace(/\s+/g, " ");
+  const note = /\*\*npm is behind this page\.\*\*[^*]*/.exec(readme)?.[0];
+  if (npmWarning() === null) return assert.equal(note, undefined, "npm caught up: take the note out of README.md");
+  assert.ok(note?.includes(`give you ${NPM.version}, from ${NPM.released}.`), note ?? "README.md has no note about npm");
+});
+
 test("both pages that offer the phone app read the same record", () => {
   for (const file of ["app/page.tsx", "app/app/page.tsx"]) {
     assert.ok(readFileSync(new URL(file, SITE), "utf8").includes("androidOffer()"), file);
