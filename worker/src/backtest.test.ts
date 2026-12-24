@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { runBacktest, type Bar } from "./backtest";
 import { steadyBasketTick, type SteadyBasketConfig } from "./strategies/steady-basket";
 import { weekendGapTick, type WeekendGapConfig } from "./strategies/weekend-gap";
-import type { AgentLimits } from "./policy";
+import type { AgentLimits, TradeIntent } from "./policy";
 
 const ROUTER = "0x1111111111111111111111111111111111111111" as const;
 const VAULT = "0x2222222222222222222222222222222222222222" as const;
@@ -26,6 +26,45 @@ function limits(over: Partial<AgentLimits> = {}): AgentLimits {
     ...over,
   };
 }
+
+describe("runBacktest — the day's allowance is counted as the ledger counts it", () => {
+  // 50 a trade and 100 a day: room for two buys, and for the sell between them only if it does not count.
+  const QUARTER = 250_000_000_000_000_000n; // of a share at 200, so 50
+  const swap = (side: "buy" | "sell", cash: `0x${string}` = USDG): TradeIntent => ({
+    kind: "swap", target: ROUTER, notionalUsdg: U(50),
+    ...(side === "buy" ? { sellToken: cash, buyToken: AAPL, sellAmountRaw: U(50) } : { sellToken: AAPL, buyToken: cash, sellAmountRaw: QUARTER }),
+  });
+  const curve = (side: "buy" | "sell"): TradeIntent => ({
+    kind: "curve-trade", target: ROUTER, curve: VAULT, notionalUsdg: U(50), minAmountOutRaw: 1n,
+    ...(side === "buy" ? { assetIn: USDG, assetOut: AAPL, amountInRaw: U(50) } : { assetIn: AAPL, assetOut: USDG, amountInRaw: QUARTER }),
+  });
+  const oneDay = (steps: TradeIntent[], over: Partial<AgentLimits> = {}) => {
+    let n = 0;
+    return runBacktest(
+      { strategy: { name: "one day", tick: () => (n < steps.length ? [steps[n++]!] : []) }, limits: limits({ dailyUsdg: U(100), cashToken: USDG, ...over }), legs: LEGS, initialCashUsdg: U(200), executionCostBps: 0 },
+      Array.from({ length: steps.length + 1 }, (_, i): Bar => ({ tSec: 1000 + i * 60, prices: new Map([["AAPL", usd(200)]]) })),
+    );
+  };
+
+  for (const [name, order] of [["swap", swap], ["curve trade", curve]] as const) {
+    it(`a ${name} that sells into cash spends nothing, so the buy after it is not refused`, async () => {
+      const r = await oneDay([order("buy"), order("sell"), order("buy")]);
+      assert.deepEqual([r.executed, r.rejected], [3, []]);
+    });
+    it(`${name} buys still count, and the third of the day is refused`, async () => {
+      const r = await oneDay([order("buy"), order("buy"), order("buy")]);
+      assert.deepEqual([r.executed, r.rejected], [2, [{ rule: "daily-cap", count: 1 }]]);
+    });
+  }
+  it("the cash token is matched however its address is written, and unnamed limits count as they did", async () => {
+    const upper = `0x${USDG.slice(2).toUpperCase()}` as `0x${string}`;
+    const mixed = "0xAbCdEfabcdefABCDEFabcdefabcdefABCDEFabcd" as const;
+    const lower = mixed.toLowerCase() as `0x${string}`;
+    const r = await oneDay([swap("buy", lower), swap("sell", lower), swap("buy", lower)], { cashToken: mixed, allowedAssets: [mixed, AAPL], allowedTargets: [ROUTER, mixed] });
+    assert.deepEqual([r.executed, r.rejected], [3, []]);
+    assert.equal((await oneDay([swap("buy"), swap("sell", upper), swap("buy")], { allowedAssets: [USDG, upper, AAPL] })).executed, 3);
+  });
+});
 
 describe("runBacktest — real strategies, real policy, synthetic prices", () => {
   it("steady basket DCAs in and sweeps idle cash to the vault", async () => {
