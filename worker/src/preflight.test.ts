@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { GAS_FLOOR_USDG, preflight, rank, verdict, type PreflightInput } from "./preflight";
 import { STOCK_TOKENS } from "../../packages/core/src/index";
+import { steadyBasketTick } from "./strategies/steady-basket";
 
 const NOW = 1_800_000_000;
 const ACCOUNT = "0x00000000000000000000000000000000000000a1";
@@ -159,6 +160,42 @@ describe("preflight — the things that make a trade pointless", () => {
 
   it("says nothing about the sweep when the floor is above the deposit", () => {
     assert.equal(preflight(ready()).find((c) => c.id === "idle-sweep"), undefined);
+  });
+
+  it("NAMES WHAT THE FIRST TICK REALLY SENDS, by asking the strategy itself", () => {
+    // A thousand dollars on a cap of 50 a day read "about 925 would move
+    // immediately". The day has no room for any of it once the buys are counted.
+    const U = (n: number) => BigInt(Math.round(n * 1e6));
+    const legs = ["NVDA", "TSLA", "QQQ"];
+    for (const [usdg, perTick, floor, perTrade, daily] of [
+      [1_000, 25, 50, 10, 50],
+      [1_000, 25, 50, 50, 500],
+      [1_000, 100, 50, 50, 500],
+      [120, 25, 50, 50, 500],
+      [70, 25, 50, 50, 500],
+      [300, 100, 0, 200, 2_000],
+    ] as const) {
+      const said = preflight(
+        ready({
+          usdg,
+          settings: { bundlerApiKey: "k", basketSymbols: legs, buyPerTickUsdg: perTick, idleFloorUsdg: floor },
+          grant: { ...ready().grant!, caps: { perTradeUsdg: perTrade, dailyUsdg: daily, expiryDays: 7, maxDrawdownPct: 5, maxOpsPerDay: 48 } } as never,
+        }),
+      ).find((c) => c.id === "idle-sweep");
+      const tick = steadyBasketTick(
+        {
+          legs: legs.map((symbol, i) => ({ symbol, token: `0x${String(i + 1).padStart(40, "0")}` as const, weightBps: 3_333 })),
+          buyPerTickUsdg: U(perTick), idleFloorUsdg: U(floor), swapRouter: ACCOUNT, vault: ACCOUNT, usdg: "0x00000000000000000000000000000000000000ff",
+        },
+        {
+          cashUsdg: U(usdg), vaultUsdg: 0n, holdings: new Map(), prices: new Map(), pausedTokens: new Set(), staleFeeds: new Set(), sequencerUp: true,
+          spendHeadroomUsdg: U(daily), dailyCapUsdg: U(daily), perTradeCapUsdg: U(perTrade), opsHeadroom: 48, nowSec: NOW,
+        },
+      );
+      const sent = tick.intents.reduce((sum, i) => sum + (i.kind === "vault-deposit" ? Number(i.amountUsdg) / 1e6 : 0), 0);
+      const named = said ? Number(/about ([\d.]+) USDG/.exec(said.detail!)![1]) : 0;
+      assert.ok(Math.abs(named - sent) < 0.05, `${usdg} on ${perTrade}/${daily}, ${perTick} a tick: says ${named}, sends ${sent}`);
+    }
   });
 
   it("warns that a legacy grant is narrow, and names what re-signing adds", () => {

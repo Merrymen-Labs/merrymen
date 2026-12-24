@@ -154,6 +154,13 @@ export interface Snapshot {
    */
   nowSec?: number;
   /**
+   * COINS WHOSE BUY WAS REFUSED TODAY, by lowercased token address, since
+   * 00:00 UTC (refused-buys.ts). For ORDER only: a basket asks them last, with
+   * what the others leave. Never a reason not to ask, because what refused a buy
+   * at nine may take it at ten. Absent: none known.
+   */
+  refusedToday?: ReadonlySet<string>;
+  /**
    * THE ACCOUNT'S DRAWDOWN, as the wall measures it: how far equity sits below
    * the peak the breaker judges against, in bps, beside the limit sealed into
    * the grant. Built by `drawdownOf` from the same peak, equity and limit

@@ -221,6 +221,19 @@ describe("who goes first", () => {
     }
   });
 
+  it("A LEG REFUSED TODAY GOES LAST, and is still asked", () => {
+    const order = (refused: string[], over: Partial<Snapshot> = {}) =>
+      buys(steadyBasketTick(cfg(3), snap({ refusedToday: new Set(refused.map((s) => tokenOf(s).toLowerCase())), ...over }))).map(([s]) => s);
+    const plain = order([]);
+    assert.equal(plain.length, 3);
+    for (const [i, name] of plain.entries()) {
+      assert.deepEqual(order([name!]), [...plain.slice(0, i), ...plain.slice(i + 1), name], `${name} refused`);
+    }
+    assert.deepEqual(order(plain as string[]), plain, "all of them refused is the ordinary order");
+    // With room for one, it goes to a leg that can be bought.
+    assert.deepEqual(order([plain[0]!], { spendHeadroomUsdg: U(9) }), [plain[1]]);
+  });
+
   it("without a clock there are no turns, only the basket's own order", () => {
     assert.deepEqual(buys(steadyBasketTick(cfg(3), snap({ nowSec: undefined }))).map(([s]) => s), ["NVDA", "TSLA", "QQQ"]);
   });
@@ -265,6 +278,17 @@ describe("a part is bought whole, or cut by half at most, or not yet", () => {
     assert.deepEqual(small(2), [U(1.9998)]);
   });
 
+  it("AND THE REASON DOES NOT CHANGE WITH THE FEEDS, or each stale hour is a new post", () => {
+    const shut = { staleFeeds: new Set(NAMES) };
+    assert.deepEqual(at(0.005, shut).idle, at(0.005).idle);
+    assert.deepEqual(at(0.005, shut).idle, { code: "budget-spent", capRaw: U(25), waits: true });
+    // With room for an order the feeds are the reason, as before.
+    assert.equal(at(5, shut).idle?.code, "all-legs-stale");
+    // A basket the key can sell nothing of is locked, whatever is left of the day.
+    const none = entryGatesOf({ allowedAssets: [USDG, ...cfg(3).legs.map((l) => l.token)], sellableAssets: [USDG] });
+    assert.equal(at(0.005, { entryGates: none }).idle?.code, "legs-locked");
+  });
+
   it("AND NOBODY JUMPS THE QUEUE, or a small leg would take every piece that came back", () => {
     const uneven = cfg(2, { buyPerTickUsdg: U(10) });
     const legs = [{ ...uneven.legs[0]!, weightBps: 8_000 }, { ...uneven.legs[1]!, weightBps: 2_000 }];
@@ -277,6 +301,16 @@ describe("a part is bought whole, or cut by half at most, or not yet", () => {
   it("NEVER WAITS FOR MORE THAN THE DAY CAN GIVE", () => {
     // Two dollars a day against a part of 8.33: the two dollars are the part.
     assert.deepEqual(amounts(at(2, { dailyCapUsdg: U(2) })), [U(2)]);
+    // A day of 95 is one part of 66.66 and 28.34 beside it. Half a part is
+    // 33.33, which nothing would ever have made of those 28.34.
+    const day95 = (room: number, dailyCapUsdg = U(95)) =>
+      amounts(steadyBasketTick(cfg(3, { buyPerTickUsdg: U(200) }), snap({ spendHeadroomUsdg: U(room), dailyCapUsdg, perTradeCapUsdg: U(100) })));
+    assert.deepEqual(day95(95), [U(66.66), U(28.34)]);
+    assert.deepEqual(day95(28.34), [U(28.34)]);
+    assert.deepEqual(day95(28.33), [], "but not finer than that");
+    // Where the day holds whole parts and only crumbs beside them, half a part stays the line.
+    assert.deepEqual(day95(33.32, U(200)), []);
+    assert.deepEqual(day95(33.33, U(200)), [U(33.33)]);
     // And not at all where the day's cap was never read.
     assert.deepEqual(amounts(at(1, { dailyCapUsdg: undefined })), [U(1)]);
   });
@@ -322,6 +356,41 @@ describe("parking leaves the buys what they need", () => {
     // It gave up keeping anything here, so every piece that came back was
     // parked before the next could join it.
     assert.equal(park(9), 0n);
+  });
+
+  it("NEVER BELOW ONE BUY, or the same dollars go in on one check and out on the next", () => {
+    const wide = { spendHeadroomUsdg: U(500), dailyCapUsdg: U(500), perTradeCapUsdg: U(50), opsHeadroom: 48 };
+    // A shut market, sixty dollars and a size of a hundred over a cushion of fifty:
+    // it parked ten, was short of one buy, pulled it back, and did so again all weekend.
+    const c = cfg(3, { buyPerTickUsdg: U(100) });
+    assert.deepEqual(steadyBasketTick(c, snap({ ...wide, staleFeeds: allShut, cashUsdg: U(60) })).intents, []);
+    const rich = steadyBasketTick(c, snap({ ...wide, staleFeeds: allShut, cashUsdg: U(160) }));
+    assert.equal(parked(rich), U(60));
+    assert.deepEqual(rich.why.at(-1), { code: "park", usdgRaw: U(60), floorRaw: U(100), clamped: false }, "and it says what it kept");
+    // A cushion of nothing, or of cents, with the rest already in shares.
+    for (const idleFloorUsdg of [0n, U(0.1), U(0.99)]) {
+      const last = steadyBasketTick(cfg(3, { idleFloorUsdg }), snap({ ...wide, cashUsdg: U(0.995) }));
+      assert.deepEqual(last.intents, [], `cushion ${idleFloorUsdg}`);
+    }
+  });
+
+  it("and settles: money pulled back is not parked again while nothing can be bought", () => {
+    // Two days of a shut market, every check, for sizes under, at and over the cushion.
+    for (const [size, floor] of [[25, 50], [50, 50], [100, 50], [200, 50], [100, 0]] as const) {
+      const c = cfg(3, { buyPerTickUsdg: U(size), idleFloorUsdg: U(floor) });
+      let cash = U(60);
+      let vault = U(1_000);
+      let moves = 0;
+      for (let i = 0; i < 2_880; i++) {
+        const t = steadyBasketTick(c, snap({ staleFeeds: allShut, cashUsdg: cash, vaultUsdg: vault, spendHeadroomUsdg: U(1e6), dailyCapUsdg: U(1e6), perTradeCapUsdg: U(1e6), opsHeadroom: 1e6 }));
+        for (const x of t.intents) {
+          moves += 1;
+          if (x.kind === "vault-withdraw") (cash += x.amountUsdg), (vault -= x.amountUsdg);
+          if (x.kind === "vault-deposit") (cash -= x.amountUsdg), (vault += x.amountUsdg);
+        }
+      }
+      assert.ok(moves <= 2, `size ${size} over a cushion of ${floor}: ${moves} moves`);
+    }
   });
 
   it("and a round of the day's TRADES", () => {
@@ -392,5 +461,10 @@ describe("the clock and the cap reach it", () => {
     const literal = built.slice(0, built.indexOf("\n    };"));
     assert.match(literal, /\n\s+dailyCapUsdg: active\.limits\.dailyUsdg,/);
     assert.match(literal, /\n\s+nowSec: Math\.floor\(Date\.now\(\) \/ 1000\),/);
+    assert.match(literal, /\n\s+refusedToday: refusedToday\.today\(Math\.floor\(Date\.now\(\) \/ 1000\)\),/);
+    // And the list is written where a buy is held, and where one was tried.
+    const loop = src.slice(src.indexOf("for (const [proposedAt, intent] of proposed.entries())"));
+    assert.match(loop, /liveHold\(intent\)\) \{[^}]*refusedToday\.note\(intent, null, /);
+    assert.match(loop, /const facts = await processIntentReporting\(intent, equityUsdg, !bookIncomplete\);\n\s+refusedToday\.note\(intent, facts\?\.status, /);
   });
 });

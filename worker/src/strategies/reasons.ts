@@ -569,7 +569,7 @@ export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
     case "budget-spent":
       return (
         (w.waits
-          ? `nothing bought — too little of today's buying budget is left for an order worth its gas`
+          ? `nothing bought — too little of today's buying budget is left for another order`
           : `nothing bought — today's buying budget is spent`) +
         `. That is the daily limit doing its job, not a fault` +
         (own ? `: I buy ${usdg(w.capRaw)} USDG a tick, so a small limit is gone quickly. ` : `. `) +

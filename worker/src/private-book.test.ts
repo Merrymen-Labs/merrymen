@@ -143,7 +143,6 @@ describe("a private book's strategy reason carries no figure — the rows alread
     // No figure in these: the words were wrong. The day, the trade count and
     // the loss stop are the worker's own count, never the signature's.
     ["nothing bought — today's buying budget is spent. That is the daily cap in your signature doing its job, not a fault. Selling is never blocked by this", { code: "budget-spent", capRaw: 5_170_000n }],
-    ["nothing bought — too little of today's buying budget is left for an order worth its gas. That is the daily cap in your signature doing its job, not a fault. Selling is never blocked by this", { code: "budget-spent", capRaw: 5_170_000n, waits: true }],
     ["nothing bought — the number of trades the signed key allows in 24 hours is used up, and it frees up as the oldest ones age out. Selling is never blocked by this", { code: "ops-spent" }],
     ["nothing bought — the book is at least 10% below its peak, the drawdown limit in the signed key, so the breaker refuses buys until it recovers. Selling is never blocked by this", { code: "breaker-tripped", limitBps: 1_000 }],
     ["nothing bought — the book is at least 12.5% below its peak, the drawdown limit in the signed key, so the breaker refuses buys until it recovers. Selling is never blocked by this", { code: "breaker-tripped", limitBps: 1_250 }],

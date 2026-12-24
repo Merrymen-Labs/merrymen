@@ -245,6 +245,7 @@ import { llmText, resolveLlm } from "./llm";
 import { applyPaperIntent, paperBookPositions, type PaperPosition } from "./paper";
 import { checkPolicy, perpsWalletRefusal, type AgentLimits, type AgentState, type ScoutContext, type TradeIntent } from "./policy";
 import { entryGateLatch, entryGatesOf } from "./entry-gates";
+import { refusedBuys } from "./refused-buys";
 // ── ENERGY: how much a low-energy agent may still do on its own today ──────
 // The contract is core energy.ts; the pure throttle is energy.ts; the owner's
 // sentence is energy-copy.ts. What is wired here is where the tick asks.
@@ -3694,6 +3695,8 @@ async function main() {
    * go. Cleared at every arm, beside suppressedIntents.
    */
   const entryGateRows = entryGateLatch();
+  // The coins whose buys were refused since midnight UTC (refused-buys.ts).
+  const refusedToday = refusedBuys();
   /** The last arm failure reported, so the same one is not re-logged every tick. */
   let lastArmFailure: string | null = null;
   let inFlightSpentUsdg = 0n;
@@ -14884,6 +14887,8 @@ async function main() {
       // room than the grant can give (steady-basket.ts).
       dailyCapUsdg: active.limits.dailyUsdg,
       nowSec: Math.floor(Date.now() / 1000),
+      // And the coins it was refused today, which it asks last.
+      refusedToday: refusedToday.today(Math.floor(Date.now() / 1000)),
       // And the drawdown, the same way: a strategy stops proposing buys on the
       // tick the breaker would start refusing them, and says so once.
       drawdown: drawdownNow,
@@ -15205,7 +15210,11 @@ async function main() {
       // journaled carries its decision, and goes on to processIntentLocked,
       // which books it `rejected` under the held rule rather than leaving
       // that decision without an outcome.
-      if (entry && !intent.decisionId && liveHold(intent)) continue;
+      if (entry && !intent.decisionId && liveHold(intent)) {
+        // Still refused, so still last in a basket's order (refused-buys.ts).
+        refusedToday.note(intent, null, Math.floor(Date.now() / 1000));
+        continue;
+      }
       // ── TELEGRAM GROUPS: THE EXTRA CAP, FIRST ───────────────────────────
       //
       // An entry into a coin a group nominated must also win a group-entry
@@ -15270,6 +15279,7 @@ async function main() {
         // The tick's own entry, so a hold may refuse it (tickEntries).
         tickEntries.add(intent);
         const facts = await processIntentReporting(intent, equityUsdg, !bookIncomplete);
+        refusedToday.note(intent, facts?.status, Math.floor(Date.now() / 1000));
         if (!tradeConsumesSnapshot(facts?.status)) await refundEntry(energyClaim);
         tgSettleGroupEntry(groupEntry, intent.decisionId, facts?.status);
         // A fill commits the reservation and opens the exploration position;

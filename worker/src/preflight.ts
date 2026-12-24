@@ -457,19 +457,31 @@ export function preflight(input: PreflightInput): Check[] {
     out.push(ok("leg-size", `${legSize.toFixed(2)} USDG per leg`));
   }
 
-  // The vault sweep is a real day-one surprise: it fires on the first tick and
-  // a vault deposit counts against the DAILY spend cap, so it can consume most
-  // of the day's allowance before the agent has traded anything.
-  const idleFloor = s.idleFloorUsdg ?? 50;
-  if (input.usdg !== null && input.usdg > idleFloor + perTick) {
+  // Optional all the way down, and not merely for tidiness: preflight is one
+  // function returning many checks, so a throw here takes every OTHER check
+  // with it — an owner debugging a missing bundler key would get a stack trace
+  // instead of the answer. `caps` is required on the type and absent on real
+  // partial grants that reach this shape.
+  const dailyCap = input.grant?.caps?.dailyUsdg ?? null;
+
+  // The vault sweep is a real day-one surprise: it goes out on the first tick,
+  // right after the first buys, and it counts against the DAILY spend cap. So
+  // the figure is what steady-basket would send: the cash over the cushion (or
+  // over one buy, if that is more), and never more than the day has left after
+  // this round and the one it keeps back. It used to name the whole deposit,
+  // against a cap of 50.
+  const idleFloor = Math.max(s.idleFloorUsdg ?? 50, perTick);
+  const overFloor = input.usdg === null ? 0 : input.usdg - idleFloor - perTick;
+  const sweep = Math.min(overFloor, dailyCap === null ? Infinity : dailyCap - 2 * perTick);
+  if (sweep >= 0.01) {
     out.push({
       id: "idle-sweep",
       level: "warn",
-      title: `idle cash above ${idleFloor} USDG is swept to the vault on the first tick`,
+      title: `idle cash above ${idleFloor} USDG goes to the vault`,
       detail:
-        `About ${(input.usdg - idleFloor - perTick).toFixed(2)} USDG would move to Morpho immediately, ` +
-        "and that deposit counts against the daily spend cap — so it can eat most of the day's " +
-        "allowance before any trading happens. Raise idleFloorUsdg above your deposit to stop it.",
+        `Up to about ${sweep.toFixed(2)} USDG would move to Morpho on the first tick, right after the first buys. ` +
+        "The deposit counts against the daily spend cap, and one more round of buys is kept back for the day. " +
+        "Set idleFloorUsdg above your deposit if you want the cash to stay in the account.",
     });
   }
 
@@ -488,12 +500,6 @@ export function preflight(input: PreflightInput): Check[] {
   // The neighbouring `idle-sweep` check has exactly this shape — it warns that
   // the vault deposit eats the same allowance — and this is its sibling.
   const tickSeconds = s.tickSeconds ?? 60;
-  // Optional all the way down, and not merely for tidiness: preflight is one
-  // function returning many checks, so a throw here takes every OTHER check
-  // with it — an owner debugging a missing bundler key would get a stack trace
-  // instead of the answer. `caps` is required on the type and absent on real
-  // partial grants that reach this shape.
-  const dailyCap = input.grant?.caps?.dailyUsdg ?? null;
   if (dailyCap !== null && dailyCap > 0 && perTick > 0 && tickSeconds > 0) {
     const minutesOfBudget = (dailyCap / perTick) * (tickSeconds / 60);
     if (minutesOfBudget < 60) {
