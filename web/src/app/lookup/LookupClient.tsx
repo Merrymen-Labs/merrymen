@@ -256,7 +256,7 @@ export function LookupClient() {
   }
 
   return (
-    <div className="mm mm-lookup">
+    <div className="terminal-host mm-lookup">
       <div className="mm-lookup-inner">
         <p className="mm-lookup-brand">merrymen</p>
         <h1>What is in this account?</h1>
