@@ -57,6 +57,9 @@ let ui: ReturnType<typeof testDom>;
 let savedWallets: SavedWallet[] = [];
 /** The server's answer to GET /api/grants?wallet=perps, which a restore asks before anything else (restore-perps-owner.ts): no Perps wallet unless a test says otherwise. */
 let perpsAnswer: () => Response;
+/** And to GET /api/recover, on an owner's own install: whether it has a bundler (bundler-ready.ts). */
+let recoverAnswer: () => Response;
+let hosted = false;
 const originalFetch = globalThis.fetch;
 
 before(async () => {
@@ -114,6 +117,8 @@ beforeEach(() => {
   ui = testDom();
   savedWallets = [];
   perpsAnswer = () => json({ exists: false });
+  recoverAnswer = () => json({ hasStoredKey: true, hasBundler: true });
+  hosted = false;
   activeGrant = grant;
   storedGrantAvailable = true;
   privyOwner = null;
@@ -139,9 +144,10 @@ beforeEach(() => {
   localStorage.setItem("merrymen.grant.backedup.v1", "1");
   globalThis.fetch = async (input) => {
     const path = String(input);
-    if (path === "/api/grants") return json({ exists: true, grant: activeGrant, gasSponsored: true });
+    if (path === "/api/grants") return json({ exists: true, ...(hosted && { tenant: activeGrant.owner }), grant: activeGrant, gasSponsored: true });
     if (path === "/api/grants?wallet=perps") return perpsAnswer();
-    if (path === "/api/auth/session") return json({ hosted: false, address: null });
+    if (path === "/api/recover") return recoverAnswer();
+    if (path === "/api/auth/session") return json(hosted ? { hosted: true, address: activeGrant.owner } : { hosted: false, address: null });
     if (path === "/api/settings") return json({ values: { customTokens: [], basketSymbols: [] } });
     throw new Error(`Unexpected request: ${path}`);
   };
@@ -773,6 +779,36 @@ describe("the funded wallet's re-sign control", () => {
     assert.equal(preflightCalls, 0, "no replacement is prepared for a revocation that cannot run");
     assertExistingPermissionKept(before);
     assert.match(ui.container.textContent!, new RegExp(`kept your existing permission unchanged\\. Revoking earlier permissions needs ETH .*${address} has none\\..*Nothing was stopped or signed`));
+  });
+
+  it("an owner's own install with no bundler is told before its agent is stopped, on a renewal and on a restore", async () => {
+    recoverAnswer = () => json({ hasStoredKey: true, hasBundler: false });
+    await ui.render(React.createElement(Wallet));
+    const before = storageSnapshot();
+    await acknowledge("I authorize revoking");
+    await ui.click("revoke earlier permissions & re-sign");
+    assertExistingPermissionKept(before);
+    assert.match(ui.container.textContent!, /kept your existing permission unchanged\. This install has no bundler: add your Pimlico key in Settings, then try again\. Nothing was stopped or signed/);
+    await ui.click("switch to another wallet");
+    await enterRestoreKey();
+    await ui.click("check this wallet");
+    await acknowledge("I understand — real funds");
+    await acknowledge("I understand restore first stops");
+    await ui.click("Restore & arm 0x1111…1111");
+    assertExistingPermissionKept(before);
+    assert.match(ui.container.textContent!, /This install has no bundler/);
+  });
+
+  it("the hosted service is not asked: its bundler is the house's", async () => {
+    hosted = true;
+    useRenewalOwner("Privy");
+    let asked = 0;
+    recoverAnswer = () => { asked++; return json({ hasStoredKey: false, hasBundler: false }); };
+    renew = async () => ({ local: activeGrant, handoff: { ok: true } });
+    await ui.render(React.createElement(Wallet));
+    await acknowledge("I authorize revoking");
+    await ui.click("revoke earlier permissions & re-sign");
+    assert.deepEqual([asked, stopCalls, revokeCalls, mintCalls], [0, 1, 1, 1]);
   });
 
   it("restoring an account with no ETH for revocation stops nothing and signs nothing", async () => {

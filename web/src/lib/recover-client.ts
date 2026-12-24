@@ -104,9 +104,11 @@ export function redact(e: unknown, ownerKey?: string): string {
   // leaving an unreadable smear of zeros — because calldata, hashes, and
   // signatures are all long hex and none of them are secret. The only 32-byte
   // secret in scope is the owner key, and it is replaced by VALUE above.
-  return msg
-    .replace(/apikey=[^&\s"']+/gi, "apikey=<redacted>")
-    .slice(0, 600);
+  msg = msg.replace(/apikey=[^&\s"']+/gi, "apikey=<redacted>");
+  // viem says why LAST, after the whole operation, so a plain cut kept the
+  // calldata and dropped the reason.
+  const why = msg.length > 600 ? /\nDetails: ([\s\S]*?)(?:\nVersion: |$)/.exec(msg)?.[1]?.trim() : undefined;
+  return (why ? `${msg.split("\n", 1)[0]} ${why}` : msg).slice(0, 600);
 }
 
 /**

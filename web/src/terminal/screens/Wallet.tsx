@@ -4,6 +4,7 @@ import Link from "../Link";
 import { TRENCHER_FACTORY } from "@/lib/trencher-permission";
 import { verifiedAdapter } from "@/lib/verified-adapter";
 import { assertRevocationFunded, revokeFromBrowser } from "@/lib/revoke-client";
+import { assertInstallHasBundler } from "@/lib/bundler-ready";
 import { stopAgentForReplacement } from "@/lib/stop-agent";
 import { renewalPerpsRefusal, restorePerpsRefusal } from "@/lib/restore-perps-owner";
 import { markPermissionForReplacement, needsPermissionReplacement } from "@/lib/permission-replacement";
@@ -955,6 +956,7 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
       if (perpsRefusal) throw new Error(perpsRefusal);
       // Every network revoked below must be able to pay its own fee before the
       // service is stopped; an empty account would be stopped for nothing.
+      if (!session?.hosted) await assertInstallHasBundler();
       for (const network of new Set([previousGrant?.chainId ?? selectedChain, selectedChain])) {
         await assertRevocationFunded({ smartAccount: expectedAccount, chainId: network });
       }
@@ -1171,6 +1173,7 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
       if (autonomousTrencher && !TRENCHER_FACTORY) throw new Error("The verified Trencher deployment is unavailable; your existing permission has not been replaced.");
       // Revocation is self-funded on every network it runs on. An account with
       // no ETH is refused here, before the stop below leaves its agent idle.
+      if (!session?.hosted) await assertInstallHasBundler(wallet);
       for (const network of new Set([grant.chainId, chainId])) {
         await assertRevocationFunded({ smartAccount: grant.smartAccount as `0x${string}`, chainId: network });
       }

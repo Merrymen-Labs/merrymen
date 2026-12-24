@@ -20,6 +20,7 @@ import { GET as ticketGet, POST as ticketPost } from "../app/api/recover/ticket/
 import { GET as recoverGet } from "../app/api/recover/route";
 import { POST as relayPost } from "../app/api/bundler/[chainId]/route";
 import { mintSession } from "./auth";
+import { assertInstallHasBundler } from "./bundler-ready";
 import { mintTicket, readTicket } from "./recovery-ticket";
 
 const ENTRY = parseAbi(["function getSenderAddress(bytes initCode)", "error SenderAddressResult(address sender)"]);
@@ -130,6 +131,26 @@ describe("an owner's own install can finish a renewal", () => {
     assert.equal(res.status, 503);
     assert.match(((await res.json()) as { error: string }).error, /add your Pimlico key in Settings/);
     assert.equal(sentTo.length, 0);
+  });
+
+  it("SAYS SO BEFORE ANYTHING IS STOPPED: a renewal asks this install first", async () => {
+    // It was told only at the end: agent stopped, old permission still valid, no way on.
+    const answers = (status = 200) => { globalThis.fetch = async (url) => status === 200 ? recoverGet(new Request(`${HERE}${String(url)}`)) : new Response("", { status }); };
+    answers();
+    for (const wallet of ["spot", "perps"] as const) {
+      await assert.rejects(assertInstallHasBundler(wallet), /This install has no bundler: add your Pimlico key in Settings, then try again\. Nothing was stopped or signed\./);
+    }
+    save({ bundlerApiKey: SAVED });
+    await assertInstallHasBundler();
+    save({});
+    // No answer is not a no, and the hosted service has its own.
+    answers(500);
+    await assertInstallHasBundler();
+    globalThis.fetch = async () => { throw new Error("offline"); };
+    await assertInstallHasBundler();
+    process.env.MERRYMEN_HOSTED = "1";
+    answers();
+    await assertInstallHasBundler();
   });
 
   it("keeps the ticket on a plain http page of the owner's own machine, and Secure over https", async () => {
