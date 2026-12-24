@@ -227,6 +227,7 @@ import { archiveCurrentGrant, grantExpired, grantFilePath, grantKey, loadArmable
 import { hostedKillFromChat } from "./kill-request";
 import { TRADEABLE_CHAIN_ID } from "./preflight";
 import { execModeOf, executionBlockerNotice, liveBlockerText, publishedMode, type ExecMode, type RefuseRule } from "./exec-mode";
+import { RailAccount } from "./rail-account";
 import { limitsFromGrant } from "./limits";
 import {
   accountingLicence,
@@ -594,6 +595,7 @@ import {
   setClassFirstSeen,
   upsertClassPosition,
   getBasis,
+  hasOpenBasis,
   openBasisQty,
   readBasis,
   setBasis,
@@ -877,6 +879,9 @@ async function main() {
    * simulation — an agent that thinks it is trading while writing pretend fills
    * is the single worst outcome available here, far worse than an idle tick. So
    * only a READ zero counts.
+   *
+   * AND INVESTED IS NOT UNFUNDED EITHER: a zero beside real shares or a vault
+   * balance is an agent that has bought (rail-account.ts).
    */
   let lastPrices: Map<string, PriceQuote> = new Map();
   const trenchBrain = new TrenchBrainReview();
@@ -1278,8 +1283,9 @@ async function main() {
       armed: !!active,
       executor: !!active?.executor,
       chainId: active?.grant.chainId ?? 0,
-      // The reconciler's reading once it exists; before that, the rail's own.
-      cashUsdg: lastCashUsdg ?? railCashUsdg,
+      // The reconciler's reading while there is money in it; else the rail's own.
+      cashUsdg: railAccount.cashUsdg(lastCashUsdg),
+      holdsAssets: railAccount.holdsAssets(),
       // Read on BOTH rails now — see the note at the assignment. Live-only made
       // this a latch, and a latch on a leg of the rail predicate is an agent
       // that can never come back.
@@ -4742,7 +4748,7 @@ async function main() {
       chainScanCursor = capital.blockNumber;
       covered = true;
     } else if (initialCapitalLicence !== null && !initialCapitalComplete) {
-      // No funding yet. Keep the initial baseline open so observeRailCash can
+      // No funding yet. Keep the initial baseline open so observeRailAccount can
       // see the first deposit and publish a live rail. Settling zero here would
       // pin execMode to lastCash=0 and prevent the live-only booker from starting.
       return "held";
@@ -5868,8 +5874,9 @@ async function main() {
   /** When the paper rail last looked at the account's REAL ETH. See the note at the assignment. */
   let lastRealGasReadAt = 0;
   /**
-   * The account's USDG as read for the RAIL DECISION only, before the flow
-   * reconciler has made its first observation (`lastCashUsdg`).
+   * The account's USDG, and whether it holds anything beside it, as read for the
+   * RAIL DECISION only (rail-account.ts): before the flow reconciler has made
+   * its first observation (`lastCashUsdg`), and again once that reads zero.
    *
    * Without it, every restart of an agent with live consent and paper enabled
    * ran its first tick LIVE — unknown is not unfunded — valued an empty live
@@ -5883,22 +5890,33 @@ async function main() {
    * Still null when the read fails, which keeps today's behaviour: a funded
    * agent is never pushed to paper by a read that did not happen.
    */
-  let railCashUsdg: bigint | null = null;
-  let railCashReadAt = 0;
-  const observeRailCash = async (): Promise<void> => {
-    if (!active || lastCashUsdg !== null) return;
-    if (railCashUsdg !== null && Date.now() - railCashReadAt < REAL_GAS_READ_EVERY_MS) return;
-    railCashReadAt = Date.now();
-    try {
-      railCashUsdg = (await active.client.readContract({
-        address: CASH.USDG as `0x${string}`,
-        abi: erc20Abi,
-        functionName: "balanceOf",
-        args: [active.grant.smartAccount as `0x${string}`],
-      })) as bigint;
-    } catch {
-      // A refused read is not a zero balance.
-    }
+  const railAccount = new RailAccount(REAL_GAS_READ_EVERY_MS);
+  const observeRailAccount = async (): Promise<void> => {
+    if (!active) return;
+    const { client, grant, agentId } = active;
+    const balanceOf = (token: string, holder: string = grant.smartAccount) =>
+      client.readContract({ address: token as `0x${string}`, abi: erc20Abi, functionName: "balanceOf", args: [holder as `0x${string}`] });
+    await railAccount.observe(grant.smartAccount, lastCashUsdg, {
+      cashUsdg: () => balanceOf(CASH.USDG),
+      // The ledger first: it is here, and it names what the Trencher vault holds
+      // too. No class buy writes a basis, so those are asked for by their own
+      // rows, and a row that turns out empty costs one live tick, which reads
+      // the chain and settles it.
+      holdsAssets: async () => {
+        if (await hasOpenBasis(agentId, "live")) return true;
+        if (grantPonsClassVault(grant)) {
+          const rows = await classPositions(agentId);
+          if (rows === null) throw new Error("class positions unread");
+          if (activeClassPositions(rows).length > 0) return true;
+        }
+        if ((await balanceOf(MORPHO.steakhouseUsdgVault)) > 0n) return true;
+        // Change left in a coin vault is the owner's cash too: the tick counts it.
+        for (const vault of custodyAddressesOf(grant)) {
+          if ((await balanceOf(CASH.USDG, vault)) > 0n) return true;
+        }
+        return false;
+      },
+    });
   };
   /**
    * THIS TICK'S CURVE RESERVES, from the pricing pass that already read them.
@@ -9366,11 +9384,16 @@ async function main() {
       if (wrote) tgNoteTradeRow(intent, decision_id, row.status);
       // A sale out of a follow position feeds its realised loss (fomo-child.ts); never throws.
       if (wrote) fomoChild.noteTradeRow(row);
-      // A landed or simulated row is an internal explanation for a cash change.
-      // Flow inference keys off this: if the count didn't move, nothing the
-      // agent did can account for the money, so it came from outside.
+      // A landed row is an internal explanation for a cash change. Flow
+      // inference keys off this: if the count didn't move, nothing the agent did
+      // can account for the money, so it came from outside.
+      //
+      // A SIMULATED ROW EXPLAINS NOTHING THERE. It moves the practice book, and
+      // the reconciler compares the real account's cash. Counted, one pretend
+      // fill made a deposit that arrived while the agent practised read as money
+      // the agent had earned, on the first live tick after it.
       const moneyMoving = row.status === "landed" || row.status === "paper" || row.status === "submitted";
-      if (moneyMoving) ledgerWrites += 1;
+      if (moneyMoving && row.status !== "paper") ledgerWrites += 1;
       if (!wrote && moneyMoving) {
         // FAIL-CLOSED. The fill happened (on-chain, or a simulated paper fill)
         // but its ledger row did NOT land — a network-backed write can fail
@@ -12244,7 +12267,7 @@ async function main() {
 
     await refreshConfig();
     const armed = await syncGrant();
-    await observeRailCash();
+    await observeRailAccount();
 
     // Settings can change while this research wake was waiting for a trade.
     // It must never become an extra review/execution tick for another rail.
@@ -12917,6 +12940,16 @@ async function main() {
       return;
     }
     unreadBookNoted = "";
+
+    // WHAT THE ACCOUNT HOLDS BESIDE ITS CASH, told to the rail now: before the
+    // flow look below can write a cash of zero, or the rest of this very tick,
+    // a withdrawal from the vault included, would be sent to the practice book.
+    if (!paper) {
+      railAccount.sawBook(
+        balances.vaultUsdg > 0n || classCashUsdg > 0n ||
+          positions.length + missingPrice.length + unpricedByDesign.length + unreadHeld.length > 0,
+      );
+    }
 
     // TRANSIENT gap: a feed exists but didn't read this tick. A held position we
     // can't price is NOT worth zero — recording it as such books a phantom
@@ -14944,11 +14977,11 @@ async function main() {
     // returned this tick if the ETH read failed, so reaching here means
     // `balances.ethWei` is an observation and not a placeholder.
     //
-    // The cash leg has the same latch and is NOT fixed here. `lastCashUsdg` is
-    // written by the flow reconciler, whose null branch is the
+    // The cash leg had the same latch, and its way back is not here.
+    // `lastCashUsdg` is written by the flow reconciler, whose null branch is the
     // first-observation-of-this-process path — the one that booked the canary's
-    // 10 USDG as a new contribution three times. Refreshing it from a second
-    // site means touching flow accounting, which is its own change.
+    // 10 USDG as a new contribution three times — so nothing else may refresh
+    // it. The rail keeps a reading of its own instead (rail-account.ts).
     if (!paper) {
       lastGasWei = balances.ethWei;
     } else if (active && Date.now() - lastRealGasReadAt > REAL_GAS_READ_EVERY_MS) {

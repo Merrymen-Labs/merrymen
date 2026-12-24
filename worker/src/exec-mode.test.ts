@@ -120,6 +120,21 @@ test("an account read as empty is paper, because a swap needs something to sell"
   assert.equal(isPaper({ ...base, cashUsdg: 0n }), true);
 });
 
+test("INVESTED IS NOT UNFUNDED: with real shares or a vault balance behind it, a wallet at zero stays on the live rail", () => {
+  // Moved to practice, it lost its take-profit, its stop and the way back out of
+  // the vault, while pretend fills went on as if nothing had happened.
+  assert.deepEqual(execModeOf({ ...base, cashUsdg: 0n, holdsAssets: true }), { mode: "live" });
+  assert.deepEqual(execModeOf({ ...base, cashUsdg: 0n, holdsAssets: true, paperTradingEnabled: false }), { mode: "live" });
+  // Nothing held, or nobody said: as before.
+  for (const holdsAssets of [false, undefined]) {
+    assert.deepEqual(execModeOf({ ...base, cashUsdg: 0n, holdsAssets }), { mode: "paper", rule: "no-cash" });
+  }
+  // It lifts the empty wallet and nothing else.
+  assert.deepEqual(execModeOf({ ...base, cashUsdg: 0n, holdsAssets: true, gasWei: 0n }), { mode: "paper", rule: "no-gas" });
+  assert.equal(isPaper({ ...base, cashUsdg: 0n, holdsAssets: true, liveTradingEnabled: false }), true);
+  assert.equal(isPaper({ ...base, cashUsdg: 0n, holdsAssets: true, realMoneyHeld: true }), true);
+});
+
 test("UNKNOWN IS NOT UNFUNDED", () => {
   // lastCashUsdg is null until the first balance read of the process. If null
   // counted as broke, every worker would spend its first tick simulating — and
@@ -211,11 +226,13 @@ test("every input lands in exactly one mode — there is no fourth state", () =>
               // value, not a spelling of false: every caller but the hosted
               // worker leaves it out, and it must mean "not held".
               for (const realMoneyHeld of [undefined, false, true]) {
+              for (const holdsAssets of [undefined, true]) {
               const a: ExecInputs = {
                 armed,
                 executor,
                 chainId,
                 cashUsdg,
+                holdsAssets,
                 gasWei,
                 gasSponsored,
                 deadPolicy,
@@ -268,7 +285,12 @@ test("every input lands in exactly one mode — there is no fourth state", () =>
               } else {
                 assert.deepEqual(m, execModeOf({ ...a, realMoneyHeld: undefined }), "false and absent are one answer");
               }
+              // WHAT IT HOLDS DECIDES NOTHING BUT AN EMPTY WALLET, and that only
+              // towards the rail its holdings are on.
+              if (cashUsdg !== 0n) assert.deepEqual(m, execModeOf({ ...a, holdsAssets: !holdsAssets }));
+              else if (holdsAssets) assert.equal(m.mode, execModeOf({ ...a, cashUsdg: 1n }).mode, "an invested account is judged as a funded one");
               modes.add(m.mode);
+              }
               }
               }
              }

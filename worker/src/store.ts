@@ -5074,6 +5074,16 @@ export async function openBasisQty(agentId: string, mode: BasisMode, symbol: str
   return (await readBasis(agentId, mode, symbol)).qtyRaw;
 }
 
+/**
+ * Does the ledger name anything this agent still holds in that book? Asked for
+ * an account with no cash left (rail-account.ts). Throws on a failed query, as
+ * above: `basisSymbols` answers that with an empty list, and "nothing held" is
+ * what would end real trading for an agent that holds real shares.
+ */
+export async function hasOpenBasis(agentId: string, mode: BasisMode): Promise<boolean> {
+  return (await getDb().prepare("SELECT 1 AS held FROM cost_basis WHERE agent_id = ? AND mode = ? LIMIT 1").get(agentId, mode)) !== undefined;
+}
+
 /** Persist a symbol's basis; a fully-closed position drops the row entirely. */
 export async function setBasis(
   agentId: string,

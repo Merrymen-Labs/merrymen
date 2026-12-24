@@ -128,6 +128,19 @@ export interface ExecInputs {
    */
   cashUsdg: bigint | null;
   /**
+   * Does the account hold anything beside that cash: shares, coins, or money in
+   * the savings vault?
+   *
+   * INVESTED IS NOT UNFUNDED. An agent that has just put its last USDG to work
+   * reads zero and is exactly as it should be. Without this it was moved to
+   * practice at that moment, and the take-profit, the stop and the way back out
+   * of the vault went with it, while pretend fills covered for them.
+   *
+   * It lifts the empty wallet and nothing else: no signer, no gas, a dead chain
+   * and a missing consent stop real trading as before. Absent means nothing held.
+   */
+  holdsAssets?: boolean;
+  /**
    * Does the signature seal a policy contract with no bytecode on this chain?
    *
    * A GRANT CAN BE DEAD ON ARRIVAL, AND NOTHING DOWNSTREAM CAN TELL. Every key
@@ -273,7 +286,7 @@ const consented = (a: ExecInputs): boolean =>
 
 /** Could this agent put a real order on-chain right now? */
 export function canTradeForReal(a: ExecInputs): boolean {
-  const readAsBroke = a.cashUsdg !== null && a.cashUsdg === 0n;
+  const readAsBroke = a.cashUsdg !== null && a.cashUsdg === 0n && !a.holdsAssets;
   // GAS IS A LEG, and it was the one missing.
   //
   // An operation that cannot pay its fee never reaches the chain, so an account
