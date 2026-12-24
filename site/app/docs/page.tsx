@@ -72,7 +72,8 @@ merrymen update     # upgrade later (stops the band and installs; start it again
           <div className="callout warn">
             <strong>npm is behind this guide.</strong> {npm} Telegram groups,{" "}
             <code className="inline">merrymen export</code> and{" "}
-            <code className="inline">merrymen verify</code> are not in it.
+            <code className="inline">merrymen verify</code> are not in it. Nor is the Live trading
+            switch: with that version a bundler key alone ends practice mode, so leave the key out.
           </div>
         )}
         <p>
@@ -112,7 +113,7 @@ merrymen update     # upgrade later (stops the band and installs; start it again
             </tr>
             <tr>
               <td><strong>mainnet · 4663</strong></td>
-              <td>Real funds. Real USDG, real Stock Tokens, real execution. Keys are stored in plain text on your machine, so treat the account like a hot wallet — your caps are the seatbelt, start small. No faucet: send ETH (gas) + USDG (capital) from your own wallet or an exchange.</td>
+              <td>Real funds. Real USDG, real Stock Tokens, real execution. Keys are stored in plain text on your machine, so treat the account like a hot wallet — your caps are the seatbelt, start small. No faucet: send ETH (gas) + USDG (capital) from your own wallet or an exchange.{npm && <> Not with the version npm installs today: use it only to practise.</>}</td>
             </tr>
           </tbody>
         </table>
@@ -133,6 +134,7 @@ merrymen update     # upgrade later (stops the band and installs; start it again
           never point at the wrong one. No key? The band runs in <strong>practice mode</strong>: real
           market, full policy + simulation, no signing. Advanced users can still paste a full bundler
           URL (Alchemy or self-hosted) instead.
+          {npm && <> The version npm installs today has no Live trading switch: a key alone ends practice mode.</>}
         </div>
 
         {/* ── run ── */}
@@ -386,9 +388,11 @@ merrymen kill       # kill switch — destroys the grant`}
           tokens and the end date live in your account contract on-chain — so a compromised agent can
           trade inside those, but cannot sign on your behalf, cannot send funds to an address you never
           registered, and can spend your ETH only on network fees. The daily total, the trade count and
-          the loss stop are the worker&apos;s own count, and they hold as long as the worker does. And you
-          can check, not believe: the dashboard links the account contract and the session key to the
-          block explorer.
+          the loss stop are the worker&apos;s own count, and they hold as long as the worker does. If you
+          turn on launchpad (Pons) trading, each launchpad trade pays the contract that trade names, and
+          the chain cannot check that it is a genuine launchpad curve.
+          {npm && <> With the version npm installs today, a stolen agent key could also move the shares and coins out of the account.</>}{" "}
+          And you can check, not believe: the dashboard links your account contract to the block explorer.
         </p>
 
         {/* ── config ── */}
@@ -419,7 +423,7 @@ merrymen kill       # kill switch — destroys the grant`}
         <h3>The dashboard won&apos;t open</h3>
         <p>Run <code className="inline">merrymen doctor</code>. The prebuilt dashboard ships with the package, so a missing build usually means an interrupted install — reinstall with <code className="inline">npm i -g merrymen@latest</code>.</p>
         <h3>Trades never land</h3>
-        <p>Live trading needs four things together: the <strong>Live trading</strong> switch on in settings, the wallet on <strong>mainnet · 4663</strong>, a <strong>Pimlico API key</strong> in settings (or a full bundler URL), and the smart account funded with <strong>ETH for gas and USDG for capital</strong>. Without a bundler key the agent stays in practice mode — it simulates but never signs. On testnet no trade can land by design: the stock-token venues aren&apos;t deployed, so swaps no-route, and any USDG you sent there reads 0 because merrymen only knows the mainnet token addresses. Switch to mainnet for real fills.</p>
+        <p>Live trading needs four things together: the <strong>Live trading</strong> switch on in settings, the wallet on <strong>mainnet · 4663</strong>, a <strong>Pimlico API key</strong> in settings (or a full bundler URL), and the smart account funded with <strong>ETH for gas and USDG for capital</strong>. Without a bundler key the agent stays in practice mode — it simulates but never signs.{npm && <> The version npm installs today has no Live trading switch.</>} On testnet no trade can land by design: the stock-token venues aren&apos;t deployed, so swaps no-route, and any USDG you sent there reads 0 because merrymen only knows the mainnet token addresses. Switch to mainnet for real fills.</p>
         <h3>Telegram says “not authorized”</h3>
         <p>Only allowlisted chats are obeyed. Send <code className="inline">/link &lt;code&gt;</code> with the code from settings to claim ownership.</p>
         <h3>A PC command is refused</h3>

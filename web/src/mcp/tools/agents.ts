@@ -241,7 +241,7 @@ const getAgentControls = defineTool({
 
 /**
  * Where each control lives. Every `where` names a control that exists: the
- * web app's You → Wallet & permissions (/grant) screen, whose red "discard &
+ * web app's Me → Wallet & permissions (/grant) screen, whose red "discard &
  * start over" button deletes the stored grant (POST /api/grants/discard,
  * which removes it as DELETE /api/grants does and queues the paper reset), the
  * Trading limits panel's "Edit signed limits" link, Settings, and the Telegram
@@ -261,15 +261,15 @@ const FIXED_CONTROLS = [
   // orchestrator restored it from the grant store. It now leaves a kill
   // request that the orchestrator carries out against the store, as the web
   // page's DELETE does (worker/src/kill-request.ts).
-  { control: "kill switch", where: "Merrymen → You → Wallet & permissions (/grant) → 'discard & start over', or Telegram /kill, then /confirm (only while Settings → Advanced settings → Telegram controls → 'allow control commands' is on)", effect: "Removes the stored trading key so the agent can no longer sign anything. The Telegram command stops the agent on its next tick; the server deletes the stored key within seconds and confirms it in the owner's Telegram chat. Funds stay in the owner's smart account. Starting over on the web page also restarts a paper book; live positions and trades are never deleted.", available_here: false },
-  { control: "live trading on/off", where: "Merrymen → You → Settings (/settings) → 'live trading'", effect: "Off means no real orders; the agent practises on paper if paper trading is on. Only the owner can turn it on.", available_here: false },
-  { control: "limits (per trade, per day, drawdown, expiry)", where: "Merrymen → You → Trading limits → 'Edit signed limits' (re-sign on Wallet & permissions, /grant)", effect: "Changing a limit requires a new owner signature and a small network fee in ETH.", available_here: false },
+  { control: "kill switch", where: "Merrymen → Me → Wallet & permissions (/grant) → 'discard & start over', or Telegram /kill, then /confirm (only while Settings → Advanced settings → Telegram controls → 'allow control commands' is on)", effect: "Removes the stored trading key so the agent can no longer sign anything. The Telegram command stops the agent on its next tick; the server deletes the stored key within seconds and confirms it in the owner's Telegram chat. Funds stay in the owner's smart account. Starting over on the web page also restarts a paper book; live positions and trades are never deleted.", available_here: false },
+  { control: "live trading on/off", where: "Merrymen → Me → Settings (/settings) → 'live trading'", effect: "Off means no real orders; the agent practises on paper if paper trading is on. Only the owner can turn it on.", available_here: false },
+  { control: "limits (per trade, per day, drawdown, expiry)", where: "Merrymen → Me → Trading limits → 'Edit signed limits' (re-sign on Wallet & permissions, /grant)", effect: "Changing a limit requires a new owner signature and a small network fee in ETH.", available_here: false },
 ];
 
 /** Setting changes, for a connection holding drafts.write: propose_settings_change is registered on it. */
 export const SETTINGS_CONTROL_HERE = { control: "setting changes", where: "propose_settings_change (owner approves in Merrymen)", effect: "Strategy, basket and risk settings can be proposed here and take effect only after the owner approves them.", available_here: true };
 /** Setting changes, for any other connection (always on the directory profile): no tool is named, because none exists there. */
-export const SETTINGS_CONTROL_IN_APP = { control: "setting changes", where: "Merrymen → You → Settings (/settings)", effect: "Strategy, basket and risk settings are changed by the owner in Merrymen's Settings. This connection cannot propose them.", available_here: false };
+export const SETTINGS_CONTROL_IN_APP = { control: "setting changes", where: "Merrymen → Me → Settings (/settings)", effect: "Strategy, basket and risk settings are changed by the owner in Merrymen's Settings. This connection cannot propose them.", available_here: false };
 
 /** Every entry any connection can be shown, for the label checks in agents.test.ts. */
 export const AGENT_CONTROLS = [...FIXED_CONTROLS, SETTINGS_CONTROL_HERE, SETTINGS_CONTROL_IN_APP];

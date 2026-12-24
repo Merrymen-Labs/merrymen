@@ -1076,6 +1076,19 @@ const WALLET_TEXT_LINES = [
 /** The signpost alone, for callers with no ledger to read. */
 export const WALLET_TEXT = WALLET_TEXT_LINES.join("\n");
 
+/** The same for the hosted app: no machine to open, and most owners there have no key to paste. */
+const hostedWalletLines = (base: string): string[] => [
+  "🏹 <b>your wallet lives in the app</b> — not in chat.",
+  "",
+  `Open <b>${base}/grant</b>, or in the app: Me → Wallet &amp; permissions.`,
+  "• to add money: <b>Add money</b> on the Me page shows the address to send it to",
+  "• if it says <i>“this wallet isn’t active”</i> → <b>review and renew permission</b>. That takes a new signature and a small network fee in ETH from the account",
+  "",
+  "To move funds <b>out</b>: <b>Withdraw</b> on the Me page. You sign it yourself, and it needs a little ETH in the account.",
+  "",
+  "Why not here? What signs for your money never touches chat.",
+];
+
 /**
  * `/wallet`, leading with the ONE fact that resolves the confusion: the address.
  *
@@ -1115,7 +1128,7 @@ export function dashboardBase(): string {
 
 export function readWallet(agentId?: string | null, dashboardUrl?: string): string {
   const base = dashboardUrl ?? dashboardBase();
-  const signpost = WALLET_TEXT_LINES.map((l) =>
+  const signpost = isHostedMode() ? hostedWalletLines(base) : WALLET_TEXT_LINES.map((l) =>
     l.split("http://localhost:3100").join(base),
   );
   const db = openRO();
@@ -1156,7 +1169,7 @@ export const HELP_TEXT = [
   "/pause · /resume — stop or start new trades",
   "/strategy &lt;name&gt; · /cap &lt;usdg&gt; — strategy, and the most one chat trade can use",
   "/alert &lt;SYM&gt; &gt; &lt;price&gt; — ping me at a price · /alerts · /unalert &lt;n&gt;",
-  "/transfer &lt;0x…&gt; &lt;usdg&gt; — send USDG out (asks you to confirm; switch on in the dashboard)",
+  "/transfer &lt;0x…&gt; &lt;usdg&gt; — send USDG out: only for older wallets whose permission names where to (asks you to confirm). Everyone else: /wallet",
   "/wallet — where your money is, and how to add or take it out",
   "/name &lt;name&gt; · /soul · /remember &lt;fact&gt; · /forget — who I am and what I know of you",
   "/kill — switch off my trading permission for good (asks you to confirm)",

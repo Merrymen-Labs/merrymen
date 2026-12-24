@@ -1887,7 +1887,7 @@ export function checkPolicy(
           rule: "transfer-not-permitted",
           detail:
             "this wall carries no transfer permission — no withdrawal addresses were registered when it was signed. " +
-            "Re-sign the grant with a destination, or move funds with your owner key (`merrymen recover`).",
+            "Money leaves by the owner's own signature: Withdraw on the Me page, or `merrymen recover` on your own machine.",
         };
       }
       const to = intent.recipient.toLowerCase();

@@ -191,7 +191,8 @@ merrymen start                     # dashboard at localhost:3100 + the worker
 > **npm is behind this page.** npm, and so both one-line installers above, give you
 > 0.20.0, from 2 August 2026. This README describes the newer code in this
 > repository. Use 0.20.0 to practise, and don't put money in a wallet you sign with
-> it: its permission is looser than today's.
+> it: its permission is looser than today's. It also has no Live trading switch: a
+> bundler key alone ends practice mode, so leave the key out.
 
 Requires Node 22.13+ on the 22.x line, or Node 23.4+. `merrymen setup` diagnoses the two things that trip people
 up — an old Node, and npm's global-bin folder missing from PATH.
@@ -368,7 +369,7 @@ your own Telegram groups, not the hosted app's public group chat room.) The
 full rules: [`docs/tg-groups.md`](docs/tg-groups.md).
 
 Commands work bare; with an Anthropic key, plain English does too ("how are we
-doing?", "pause everything", "send 20 USDG to 0x…", "ping me when QQQ hits 600",
+doing?", "pause everything", "buy 20 USDG of NVDA", "ping me when QQQ hits 600",
 "why did you buy that?"). Voice notes work as well.
 
 | command | does |
@@ -376,7 +377,7 @@ doing?", "pause everything", "send 20 USDG to 0x…", "ping me when QQQ hits 600
 | `/status` `/positions` `/pnl` `/trades` | read the live book |
 | `/report` · `/brag` · `/why` | daily campfire report · shareable scorecard · explain the last trade |
 | `/buy <SYM> <usdg>` `/sell <SYM> <usdg>` | trade (passes the policy wall) |
-| `/transfer <0x…> <usdg>` | send USDG out — **always asks you to `/confirm`** |
+| `/transfer <0x…> <usdg>` | only for older wallets whose permission names an address to send to (see below) — **always asks you to `/confirm`** |
 | `/alert <SYM> > <price>` `/alerts` `/unalert <n>` | one-shot price alerts |
 | `/pause` `/resume` · `/strategy <name>` · `/cap <usdg>` | steer the worker (cap only tightens) |
 | `/name <name>` · `/soul` · `/remember <fact>` | name it, see who it is, teach it about you |
@@ -658,9 +659,9 @@ your wallet plus your agent's account — sets your tier:
 | 🏹 **Merry Man** | 100k+ | **full energy** · **25% off** · the bonus strategy pack (`even-keel`, `dip-hunter`) · 3× vote |
 | 👑 **Lord of Sherwood** | 1M+ | **50% off** — the lowest we offer · every bonus strategy · 10× vote |
 
-The fee discount is real: merrymen's performance fee is only ever taken on profit above your
-high-water mark, and your tier lowers it in the **actual accrual** (shown live in the panel), not
-just in the copy. Holders also steer the roadmap — which tokens join the basket, which strategies
+merrymen writes down a performance fee, only ever on profit above your high-water mark; none is
+collected today. Your tier lowers it in the **actual accrual** (shown live in the panel), not just
+in the copy. It does not lower the 0.5% written down for each live trade. Holders also steer the roadmap — which tokens join the basket, which strategies
 ship — weighted by tier ([governance](https://merrymen.dev/governance)). Thresholds live in
 [`packages/core/src/token.ts`](./packages/core/src/token.ts); energy's contract is
 [`packages/core/src/energy.ts`](./packages/core/src/energy.ts).

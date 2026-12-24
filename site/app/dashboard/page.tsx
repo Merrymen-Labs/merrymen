@@ -30,11 +30,12 @@ export default function Dashboard() {
         <div className="watch-notes">
           <h3>Where do I find the address?</h3>
           <p>
-            Your own dashboard shows it at the top, and the phone app has it under{" "}
-            <strong>Settings → the wall</strong>. It&apos;s the <strong>smart account</strong> — the
-            one that holds the money — not the owner address your recovery phrase derives. Those are
-            different addresses, and mixing them up is the single most common way people think their
-            funds have vanished.
+            On app.merrymen.dev it is on your wallet page (<strong>Me → Wallet &amp;
+            permissions</strong>) and under <strong>Add money</strong>; on your own machine it is at{" "}
+            <strong>localhost:3100/grant</strong>. It&apos;s the <strong>smart account</strong> — the
+            one that holds the money — not the wallet you sign in with or your owner key&apos;s
+            address. Those are different addresses, and mixing them up is the single most common way
+            people think their funds have vanished.
           </p>
 
           <h3>Why can&apos;t I see my trades and rejections here?</h3>

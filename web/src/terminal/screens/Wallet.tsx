@@ -2435,7 +2435,7 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
                     : "the legacy three (QQQ, NVDA, TSLA) only. Re-sign below to widen it."}
                 </li>
                 <li>
-                  <b>Withdrawals</b> — use your recovery key in Profile. Renewing removes any older agent transfer permission.
+                  <b>Withdrawals</b> — use Withdraw on the Me page. Renewing removes any older agent transfer permission.
                 </li>
                 <V4PermissionLine grant={grant} configuredAdapter={v4Adapter} />
                 {/*

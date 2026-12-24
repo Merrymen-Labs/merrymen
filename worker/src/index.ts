@@ -224,6 +224,7 @@ import { createPaperOrderExecutor, type OrderExecutor } from "./executor-order";
 import { readHolderStatus, readHolderStatusResult } from "./circle";
 import { CIRCLE_SHORT_CLASS_GATE, circleNote, circleNoteStep, circleStanding, circleStrategyTick, type CircleNoted } from "./circle-gate";
 import { tradeFeeUsdg, accrueAboveHwm, movesOwnMoney } from "./fees";
+import { ownWayOut } from "./own-way-out";
 import { archiveCurrentGrant, grantExpired, grantFilePath, grantKey, loadArmableGrant, loadGrantFile } from "./grant";
 import { hostedKillFromChat } from "./kill-request";
 import { TRADEABLE_CHAIN_ID } from "./preflight";
@@ -2715,7 +2716,7 @@ async function main() {
           `found ${rec.recovered.length} token(s) in your class vault whose purchase I could not find in the ` +
             `last ~7 days of chain history, so I do not know what they cost. They are safe and they are ` +
             `yours — I just cannot tell you the profit on them, and I will not invent a number. ` +
-            `\`merrymen recover\` moves them out with your own key.`,
+            `${ownWayOut()} moves them out, signed by you.`,
         );
       }
     } catch (e) {
@@ -2975,7 +2976,7 @@ async function main() {
           active.agentId,
           "warn",
           `${p.symbol ?? short(p.token)} is in your vault with no curve on record, so I cannot sell it for you. ` +
-            `It is not lost — your own key can move it out with \`merrymen recover\`.`,
+            `It is not lost — ${ownWayOut()} moves it out, signed by you.`,
         );
         continue;
       }
@@ -3014,7 +3015,7 @@ async function main() {
           active.agentId,
           "warn",
           `couldn't read ${p.symbol ?? short(p.token)}'s curve, so I am not selling it blind — a sell with no ` +
-            `floor is how a position leaves for nothing. Retrying each tick; \`merrymen recover\` is the way out if it stays dead.`,
+            `floor is how a position leaves for nothing. Retrying each tick; ${ownWayOut()} is the way out if it stays dead.`,
         );
         continue;
       }
@@ -3054,7 +3055,7 @@ async function main() {
           active.agentId,
           "warn",
           `${p.symbol ?? short(p.token)} is ready to leave but its curve will not quote a sell, so nothing was ` +
-            `sent. Retrying each tick; \`merrymen recover\` is the way out if it stays that way.`,
+            `sent. Retrying each tick; ${ownWayOut()} is the way out if it stays that way.`,
         );
         continue;
       }
@@ -16694,7 +16695,7 @@ async function main() {
             r.revocation === "queued"
               ? "kill switch (Telegram) — this agent's copy of the key is gone; the server is deleting the stored grant. Funds stay in the smart account."
               : `kill switch (Telegram) — this copy of the key is gone, but the kill could not be recorded (${r.reason}), so the server may restore it. ` +
-                  "Revoke it for good on the web: Wallet & permissions → discard & start over.",
+                  "Delete it yourself on the web: Me → Wallet & permissions → discard & start over.",
           );
           return r;
         }

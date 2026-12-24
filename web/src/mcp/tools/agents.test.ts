@@ -52,7 +52,7 @@ test("get_agent_controls returns the controls list, and the kill switch is where
   assert.deepEqual((r.structuredContent as { controls: unknown }).controls, [...AGENT_CONTROLS.filter((c) => c.control !== "setting changes"), SETTINGS_CONTROL_IN_APP]);
 
   const kill = where("kill switch");
-  assert.ok(kill.includes("You → Wallet & permissions (/grant) → 'discard & start over'"), kill);
+  assert.ok(kill.includes("Me → Wallet & permissions (/grant) → 'discard & start over'"), kill);
   // Hosted /kill now removes the stored grant (worker/src/kill-request.ts), so it is named as a kill switch again.
   assert.ok(kill.includes("Telegram /kill, then /confirm"), kill);
   assert.ok(!kill.includes("rather than the Telegram kill command"), kill);
@@ -143,7 +143,7 @@ test("the screens on each path exist and lead where the text says", () => {
   const en = source("web/src/lib/messages/en.ts");
   const hosted = source("web/src/terminal/HostedControls.tsx");
 
-  // You → Wallet & permissions opens /grant, whose red discard button deletes the stored grant.
+  // Me → Wallet & permissions opens /grant, whose red discard button deletes the stored grant.
   assert.ok(shows(you, "<strong>Wallet & permissions</strong>"));
   assert.ok(app.includes(`onStop={() => {window.location.href="/grant";}}`));
   assert.ok(shows(wallet, `<button className="btn-kill" style={{ padding: "10px 16px" }} onClick={() => void discard()} disabled={discarding || renewing || securityBusy}>`));
@@ -154,7 +154,7 @@ test("the screens on each path exist and lead where the text says", () => {
   const startOver = source("web/src/app/api/grants/discard/route.ts");
   assert.ok(startOver.includes('remove: () => getGrantStore("spot").remove(tenant)') && startOver.includes('remove: () => removeSelfHostedGrant("spot")'), "on both deployments");
 
-  // You → Trading limits → Edit signed limits goes to /grant; You → Settings is /settings.
+  // Me → Trading limits → Edit signed limits goes to /grant; Me → Settings is /settings.
   assert.ok(you.includes("<strong>Trading limits</strong>"));
   assert.ok(hosted.includes(`<a className="flow-primary" href="/grant">Edit signed limits</a>`));
   assert.ok(you.includes(`href="/settings"`) && you.includes("<strong>Settings</strong>"));

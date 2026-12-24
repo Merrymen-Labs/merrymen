@@ -136,7 +136,7 @@ function robinhoodKillText(r: KillResult): string {
     return (
       `⚠️ KILL SWITCH — only half done. This agent's copy of the key is gone, but I could not record the kill, ` +
       `so the server may hand the key back on its next pass.\n` +
-      `Revoke it for good in the dashboard: Me → Wallet &amp; permissions → discard &amp; start over.`
+      `Delete it yourself in the dashboard: Me → Wallet &amp; permissions → discard &amp; start over.`
     );
   }
   return (

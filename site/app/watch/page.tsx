@@ -27,8 +27,10 @@ export default function Watch() {
         <div className="watch-notes">
           <h3>Where do I find my merryman&apos;s address?</h3>
           <p>
-            Your dashboard shows it at the top — it&apos;s the <strong>smart account</strong>, not the
-            owner key you signed with. <Link className="link" href="/docs#wallet">The wallet docs</Link>{" "}
+            On your wallet page (<strong>Me → Wallet &amp; permissions</strong>, or{" "}
+            <strong>localhost:3100/grant</strong> on your own machine). It&apos;s the{" "}
+            <strong>smart account</strong>, not the wallet you sign in with or your owner key&apos;s
+            address. <Link className="link" href="/docs#wallet">The wallet docs</Link>{" "}
             walk through the difference.
           </p>
           <h3>Is it safe to share?</h3>

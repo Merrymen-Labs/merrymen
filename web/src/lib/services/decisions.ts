@@ -177,7 +177,7 @@ const OWNER_REMEDIES: Readonly<Record<string, string>> = {
   "per-trade-cap": "Use a smaller amount per trade. The per-trade limit itself is checked by the account contract and changes only with a new signature at /grant and a small network fee in ETH.",
   "deposit-cap": "One vault deposit cannot be bigger than the daily limit; the account contract checks each one. That limit changes only with a new signature at /grant and a small network fee in ETH.",
   expiry: "Re-sign your trading permission at /grant — renewal revokes old permissions on-chain and requires network fees.",
-  "drawdown-breaker": "New buys stay blocked while drawdown is at or above the signed limit. This rule permits sell attempts. Drawdown must fall below that limit; full recovery to the high-water mark is not required. Review the current limit at /grant#resign. Renewing it unchanged does not clear the drawdown. If the balances look wrong, ask support to check the accounting.",
+  "drawdown-breaker": "New buys stay blocked while drawdown is at or above the limit you set. This rule permits sell attempts. Drawdown must fall below that limit; full recovery to the high-water mark is not required. Review the current limit at /grant#resign. Renewing it unchanged does not clear the drawdown. If the balances look wrong, ask support to check the accounting.",
   "scout-budget": "Raise the scout budget in Settings if you want it to buy coins it discovers (it is 0 by default).",
   "impact-cap": "Raise the maximum price impact in Settings, or let it trade a smaller size.",
   prefund: "Send a little ETH to the agent's account — every operation pays a fee before it reaches the chain.",

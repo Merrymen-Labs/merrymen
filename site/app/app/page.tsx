@@ -142,8 +142,8 @@ export default function AppPage() {
           <article className="app-truth" data-reveal="up">
             <h3>You see the limits, then you sign</h3>
             <p>
-              How much per buy, how much a day, how many trades and the day it ends are on the screen
-              before you sign. Your account contract checks the size of each buy, what may be traded
+              How much per buy, how much a day and how many days it lasts are on the screen before you
+              sign. Your account contract checks the size of each buy, what may be traded
               and the end date. Our software counts the rest.
             </p>
           </article>

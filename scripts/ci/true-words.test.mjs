@@ -39,8 +39,10 @@ const SOURCES = [
   "README.md", "cli", "desktop", "site", "packages/core/src", "web/src", "web/public", "worker/src",
   "android-native/app/src/main", "android-native/play", "ios-native/Sources", "ios-native/Resources", "mobile/src",
   "plugins", "docs/plain-language-settings.md", "docs/owner-runbook-v4.md", "docs/announcements",
+  "docs/onboarding-guide.md", "docs/perps.md", "docs/mcp", "package.json", "install.sh", "install.ps1", "gateway/PARTNER-API.md",
+  "sdk/README.md", "strategies/README.md", "mobile/README.md", "mobile/app.json", "android-native/README.md", ".claude-plugin/marketplace.json",
 ];
-const TEXT = /\.(md|mjs|js|ts|tsx|html|txt|json|kt|xml|swift|strings)$/;
+const TEXT = /\.(md|mjs|js|ts|tsx|html|txt|json|kt|xml|swift|strings|sh|ps1|yml)$/;
 
 /** Comments are for us, not for owners, and several explain why a claim was false. */
 function visible(file, text) {
@@ -48,7 +50,9 @@ function visible(file, text) {
     text = text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[\s;{(,])\/\/[^\n]*/g, "$1");
   }
   return text
-    .replace(/&apos;|&rsquo;|’/g, "'").replace(/&nbsp;/g, " ")
+    .replace(/\\'/g, "'").replace(/&apos;|&rsquo;|&#39;|&#x27;|’/gi, "'").replace(/&nbsp;/g, " ")
+    // Words broken by a tag or by a JSX space are still one sentence.
+    .replace(/\{\s*["'`]\s*["'`]\s*\}/g, " ").replace(/<\/?[a-zA-Z][^<>]{0,200}>/g, "")
     // A sentence split over two string literals is still one sentence.
     .replace(/["'`]\s*\+\s*["'`]/g, "")
     .replace(/\s+/g, " ");
@@ -67,15 +71,19 @@ function sources() {
  */
 const CLAIMS = [
   { said: /never have to trust/i, why: "the daily total, the trade count and the loss stop rest on our software" },
-  { said: /hard on-chain (limits|caps)/i, why: "only the size of a buy, what may be traded and the end date are checked on chain" },
-  { said: /\b(every|all) (your )?(caps?|limits?) (is |are )?enforced (by the account contract|on-chain|on chain)/i, why: "the daily total, the trade count and the loss stop are counted by the worker" },
-  { said: /caps?,? (are )?enforced by the account contract/i, why: "say which caps: the worker counts the day, the trades and the loss stop" },
+  { said: /(?<!\b(?:not|never|no) )hard on-chain (limits|caps)/i, why: "only the size of a buy, what may be traded and the end date are checked on chain" },
+  { said: /(?<!\b(?:not |solana\b[^.]{0,60}))\b(every|all|your|the daily|daily|the loss|drawdown)( of)?( your| three)? ?(caps?|limits?) (is |are )?(enforced|checked) (by the (account|smart) contract|on-chain|on chain)/i, why: "the daily total, the trade count and the loss stop are counted by the worker" },
+  { said: /(?<!per-trade )caps?,? (are )?enforced by the account contract/i, why: "say which caps: the worker counts the day, the trades and the loss stop" },
   { said: /incapable of exceeding the caps|cannot exceed it even if our software is compromised/i, why: "a compromised worker could pass the daily total, the trade count and the loss stop" },
-  { said: /the caps the (chain|account contract) (itself )?enforces/i, why: "say which caps" },
-  { said: /(daily cap|drawdown limit|number of trades)[^.]{0,30} (in|allowed by) (your|the) (signature|signed key)/i, why: "the signature does not hold the day, the trade count or the loss stop", except: ["worker/src/idle-notice.ts", "worker/src/thesis-policy.ts"] },
-  { said: /free(,| and) instant|(re-?sign(ing)?|renew(al|ing)?)[^.]{0,40}(is|, it is|\() ?free\b/i, why: "renewing first cancels the old permission on chain, and the agent's account pays that fee", except: ["web/src/lib/services/inactivity.ts", "docs/announcements/beta-why-not-trading.html"] },
+  { said: /the caps the (chain|account contract) (itself )?enforces(?!:)/i, why: "say which caps" },
+  { said: /(daily (cap|limit)|drawdown limit|number of trades)(?![^.]{0,30}\bnot\b)[^.]{0,30} (in|allowed by) (your|the) (signature|signed key)/i, why: "the signature does not hold the day, the trade count or the loss stop", except: ["worker/src/idle-notice.ts", "worker/src/thesis-policy.ts"] },
+  { said: /free(,| and) instant|(re-?sign(ing)?|renew(al|ing)?)(?![^.]{0,60}\b(not|same|practice|paper|perps)\b)[^.]{0,40}(is|, it is|\() ?free\b|\b(re-?sign|renew)\w* (for free|costs nothing)\b/i, why: "renewing first cancels the old permission on chain, and the agent's account pays that fee", except: ["web/src/lib/services/inactivity.ts", "docs/announcements/beta-why-not-trading.html"] },
   { said: /24\/7 (worker|loop)|\bworks Sherwood (24\/7|while you sleep)|never sleeps — tell it/i, why: "it works while its worker runs" },
-  { said: /we'll (e-?mail|let) you (know )?when|we'll email you/i, why: "nothing here sends email" },
+  { said: /(?<!telegram[^.]{0,80})\bwe(?:'ll| will) (?:e-?mail you|let you know when)\b(?![^.]{0,80}telegram)/i, why: "nothing here sends email" },
+  { said: /never controlled the funds|(wallet|it) was never your agent's owner|the key you were told to back up/i, why: "an agent made with X or email is owned by the wallet its owner signs in with, and no key was ever shown" },
+  { said: /only charged on new profit|(merrymen|platform) charges a performance fee/i, why: "0.5% of each live trade is written down too, and neither fee is collected" },
+  { said: /at least \\?\$100,000 in daily volume/i, why: "Trencher also takes a coin with $25,000 traded in the last hour" },
+  { said: /(Merrymen|dashboard:?|web:?) (→ )?You →/i, why: "the tab is called Me" },
   { said: /\bprove the wall\b/i, why: "no screen an owner can open has that button", except: ["web/src/components/WallPanel.tsx"] },
 ];
 

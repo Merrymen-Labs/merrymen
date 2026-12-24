@@ -1318,7 +1318,7 @@ test("describeRule, classifyEvent and parseRailNotice keep their vocabularies", 
   assert.equal(weird.detail_withheld, true);
   assert.equal(describeRule(null, "landed"), null);
   const drawdown = describeRule("drawdown-breaker", "rejected")!.remedy!;
-  assert.match(drawdown, /drawdown is at or above the signed limit/);
+  assert.match(drawdown, /drawdown is at or above the limit you set/);
   assert.match(drawdown, /Drawdown must fall below that limit/);
   assert.match(drawdown, /\/grant#resign/);
   assert.match(drawdown, /Renewing it unchanged does not clear/);

@@ -81,11 +81,12 @@ export default function TokenPage() {
           own account and can never sell or send it; only your owner key moves it out.
         </p>
 
-        <h2>The one that matters: a lower fee</h2>
+        <h2>A lower performance fee</h2>
         <p>
-          merrymen charges a performance fee — and only ever on <em>profit above your high-water
-          mark</em> (never on your deposit, never on a loss, never on merely recovering a past peak).
-          Holding $MERRYMEN lowers that fee by your tier&apos;s discount. It&apos;s applied to the real
+          merrymen writes down a performance fee; none is collected today. It is only ever on{" "}
+          <em>profit above your high-water mark</em> (never on your deposit, never on a loss, never on
+          merely recovering a past peak). Holding $MERRYMEN lowers that fee by your tier&apos;s
+          discount, and leaves the 0.5% written down for each live trade as it is. It&apos;s applied to the real
           accrual in the worker and shown live in your dashboard&apos;s Merry Circle panel — so the perk
           is in the ledger, not just on this page.
         </p>

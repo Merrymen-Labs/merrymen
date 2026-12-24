@@ -978,8 +978,8 @@ export default function SettingsPage({onFund, slug, onSaved, agentDown = null, l
             {botClaimed && <p className="mm-danger" role="alert">{botClaimed} Nothing has been saved. Resolve the bot choice at the bottom of this page, then save again.</p>}
             {telegramCreating ? <p className="mm-hint" role="status">Finish or cancel Telegram setup before saving other settings.</p> : null}
             <details><summary>Customise Trencher settings</summary>
-            <p>While your Merryman is running, it tracks active memecoin pools with at least $100,000 in daily volume, 20 distinct buyers, recent activity and both buys and sells.
-              Brain reviews eligible coins in the background about once a minute; execution and exit checks run every 15 seconds.
+            <p>While your Merryman is running, it tracks active memecoin pools with at least $100,000 traded in a day or $25,000 in the last hour, 20 distinct buyers, recent activity and both buys and sells. Coins your Fomo follow brings in can be smaller.
+              Brain reviews one eligible coin at a time in the background; execution and exit checks run every 15 seconds.
               New buys need a fresh Brain approval. Brain can also sell early. The fast profile attempts exits at −10%, +20%, or after 30 minutes, even while Brain is unavailable. Liquidity loss can trigger an earlier exit.</p>
             <p>Entries are $2.50 with fast exits on and $5 with them off, subject to your budget and signed limits. Only discovered, priced pools that pass the liquidity, age and valuation checks qualify.
               With Autonomous Trencher permission, it finds verified pool tokens itself; no custom-token list is required. Existing positions remain monitored for exits.</p>

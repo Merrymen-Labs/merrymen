@@ -11,6 +11,7 @@
  * the full recipient address echoed back. Nothing here can exceed the grant.
  */
 
+import { isHostedMode } from "../../../packages/core/src/index";
 import { esc } from "./api";
 import { CONTROL_KINDS, PC_CAP_OF, PC_KINDS, type Command } from "./interpreter";
 import { PERPS_ABSENT, PERPS_OWNER_ONLY, PERPS_UNREAD, readPerpsText, requestPerpsExit, type TelegramPerpsPort } from "./perps";
@@ -324,7 +325,9 @@ export async function executeCommand(cmd: Command, deps: CommandDeps): Promise<s
         // advice that costs a session key and delivers nothing. Worded to
         // match what checkPolicy says for the same refusal, so the two read
         // alike wherever the owner meets them.
-        return "🧱 this wall carries no transfer permission — no withdrawal address was registered when it was signed, so the chain would refuse the send. Move funds with your owner key: `merrymen recover`.";
+        return "🧱 this wall carries no transfer permission — no withdrawal address was registered when it was signed, so the chain would refuse the send. " + (isHostedMode()
+          ? "Use Withdraw on the Me page: you sign it yourself."
+          : "Move funds with your owner key: `merrymen recover`.");
       }
       let usdg = cmd.usdg;
       let note = "";
