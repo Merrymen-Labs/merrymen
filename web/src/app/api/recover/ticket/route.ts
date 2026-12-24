@@ -32,6 +32,7 @@ import { consumeChallengeNonce, issueChallengeNonce, requestOrigin } from "@/lib
 import { deriveKernelAccountAddress } from "@/lib/derive-account";
 import { mintTicket, recoveryChallengeMessage, TICKET_TTL_MS } from "@/lib/recovery-ticket";
 import {
+  isHostedMode,
   PONS_CLASS_VAULT_FACTORY,
   PONS_CLASS_VAULT_FACTORY_V2,
   resolveClassVault,
@@ -170,7 +171,9 @@ export async function POST(req: Request) {
   const res = NextResponse.json({ smartAccount, expiresInMs: TICKET_TTL_MS }, { headers: NO_STORE_HEADERS });
   res.cookies.set("merrymen_recovery", mintTicket({ smartAccount, chainId, classVaults, purpose: wallet }), {
     httpOnly: true,
-    secure: true,
+    // An owner's own dashboard is plain http on their own machine, where not
+    // every browser keeps a Secure cookie.
+    secure: isHostedMode() || origin.startsWith("https:"),
     sameSite: "strict",
     path: "/api/bundler",
     maxAge: Math.floor(TICKET_TTL_MS / 1000),

@@ -32,17 +32,10 @@
 
 import { isGrantPurpose, type GrantPurpose } from "@merrymen/core";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { relaySecret } from "./relay-secret";
 
 /** Long enough to plan, read, confirm and submit; short enough to be worthless if leaked. */
 export const TICKET_TTL_MS = 15 * 60 * 1000;
-
-function secretOrThrow(): string {
-  const s = process.env.MERRYMEN_SESSION_SECRET;
-  if (!s || s.length < 32) {
-    throw new Error("MERRYMEN_SESSION_SECRET is not set (hosted mode requires a 32+ char secret)");
-  }
-  return s;
-}
 
 const hmac = (payload: string, secret: string) =>
   createHmac("sha256", secret).update(payload).digest("base64url");
@@ -119,7 +112,7 @@ export function mintTicket(t: Omit<Ticket, "exp">, now = Date.now()): string {
   const vault =
     t.classVaults.length > 0 ? t.classVaults.map((v) => v.toLowerCase()).join(VAULT_SEP) : NO_VAULT;
   const body = `${t.smartAccount.toLowerCase()}.${t.chainId}.${vault}.${exp}${purpose === "perps" ? ".perps" : ""}`;
-  return `${body}.${hmac(body, secretOrThrow())}`;
+  return `${body}.${hmac(body, relaySecret())}`;
 }
 
 /** Verify and parse, or null. Constant-time on the signature compare. */
@@ -139,7 +132,7 @@ export function readTicket(token: string | undefined | null, now = Date.now()): 
   let want: Buffer;
   let got: Buffer;
   try {
-    want = Buffer.from(hmac(body, secretOrThrow()));
+    want = Buffer.from(hmac(body, relaySecret()));
     got = Buffer.from(sig);
   } catch {
     return null;

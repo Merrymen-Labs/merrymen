@@ -21,20 +21,20 @@
 import { readFile } from "node:fs/promises";
 import { NextResponse } from "next/server";
 import path from "node:path";
-import { purposeHome, homePaths } from "@merrymen/home";
+import { purposeHome } from "@merrymen/home";
 import {
   chainForId,
   grantPurpose,
   type GrantPurpose,
   explorerFor,
   isHostedMode,
-  pimlicoBundlerUrl,
   robinhoodChain,
   type MerrymenSettings,
   type StoredGrant,
 } from "@merrymen/core";
 import { ownerFromPrivateKey, planRecovery, recoverFunds } from "@merrymen/recover";
 import { errorText } from "../../../../../worker/src/redact-urls";
+import { installBundlerUrl, readInstallSettings } from "@/lib/install-bundler";
 import { walletUnknown, NO_STORE_HEADERS } from "@/lib/route-guard";
 import { readWalletParam } from "@/lib/wallet-param";
 
@@ -61,23 +61,10 @@ async function readGrant(wallet: GrantPurpose): Promise<StoredGrant | null> {
 }
 
 async function readSettings(wallet: GrantPurpose): Promise<MerrymenSettings> {
-  try {
-    const settings = JSON.parse((await readFile(homePaths.settings(), "utf8")).replace(/^﻿/, "")) as MerrymenSettings;
-    // Infrastructure credentials belong to the install. Trading tokens do not
-    // cross wallets; Perps recovery discovers its builtin cash and native gas.
-    return wallet === "spot" ? settings : { rpcMainnet: settings.rpcMainnet, rpcTestnet: settings.rpcTestnet, bundlerUrl: settings.bundlerUrl, bundlerApiKey: settings.bundlerApiKey };
-  } catch {
-    return {};
-  }
-}
-
-/** The effective bundler URL: explicit URL wins, else build Pimlico's from the key. */
-function bundlerFor(settings: MerrymenSettings, chainId: number): string | undefined {
-  if (settings.bundlerUrl) return settings.bundlerUrl;
-  if (settings.bundlerApiKey) return pimlicoBundlerUrl(chainId, settings.bundlerApiKey);
-  if (process.env.MERRYMEN_BUNDLER_URL) return process.env.MERRYMEN_BUNDLER_URL;
-  if (process.env.MERRYMEN_BUNDLER_API_KEY) return pimlicoBundlerUrl(chainId, process.env.MERRYMEN_BUNDLER_API_KEY);
-  return undefined;
+  const settings = await readInstallSettings();
+  // Infrastructure credentials belong to the install. Trading tokens do not
+  // cross wallets; Perps recovery discovers its builtin cash and native gas.
+  return wallet === "spot" ? settings : { rpcMainnet: settings.rpcMainnet, rpcTestnet: settings.rpcTestnet, bundlerUrl: settings.bundlerUrl, bundlerApiKey: settings.bundlerApiKey };
 }
 
 function rpcFor(settings: MerrymenSettings, chainId: number): string | undefined {
@@ -106,16 +93,16 @@ export async function GET(req: Request) {
   if (isHostedMode()) return json({ hasStoredKey: false, ...HOSTED_RECOVERY });
   let grant: StoredGrant | null;
   const settings = await readSettings(wallet);
-  try { grant = await readGrant(wallet); } catch { return json({ hasStoredKey: false, hasBundler: !!bundlerFor(settings, robinhoodChain.id), error: "The selected wallet grant could not be read. Use a backed-up owner key." }); }
+  try { grant = await readGrant(wallet); } catch { return json({ hasStoredKey: false, hasBundler: !!installBundlerUrl(settings, robinhoodChain.id), error: "The selected wallet grant could not be read. Use a backed-up owner key." }); }
 
   if (!grant || !isKey(grant.demoOwnerPrivateKey)) {
     // Killed/expired (or externally-owned) — no stored key. The UI asks for the
     // backed-up owner key. hasBundler is a best-effort mainnet guess for the hint.
-    return json({ hasStoredKey: false, hasBundler: !!bundlerFor(settings, robinhoodChain.id) });
+    return json({ hasStoredKey: false, hasBundler: !!installBundlerUrl(settings, robinhoodChain.id) });
   }
 
   const chainId = grant.chainId;
-  const hasBundler = !!bundlerFor(settings, chainId);
+  const hasBundler = !!installBundlerUrl(settings, chainId);
   try {
     const plan = await planRecovery({
       purpose: wallet,
@@ -245,7 +232,7 @@ export async function POST(req: Request) {
     if (!isAddr(body.to)) {
       return json({ error: "destination is not a valid address" }, { status: 400 });
     }
-    const bundlerUrl = bundlerFor(settings, chainId);
+    const bundlerUrl = installBundlerUrl(settings, chainId);
     if (!bundlerUrl) {
       return json(
         { error: "recovery needs a bundler — add a free Pimlico key in Settings, then try again" },
