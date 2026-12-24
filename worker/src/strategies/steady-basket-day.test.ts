@@ -365,8 +365,7 @@ describe("parking leaves the buys what they need", () => {
     const c = cfg(3, { buyPerTickUsdg: U(100) });
     assert.deepEqual(steadyBasketTick(c, snap({ ...wide, staleFeeds: allShut, cashUsdg: U(60) })).intents, []);
     const rich = steadyBasketTick(c, snap({ ...wide, staleFeeds: allShut, cashUsdg: U(160) }));
-    assert.equal(parked(rich), U(60));
-    assert.deepEqual(rich.why.at(-1), { code: "park", usdgRaw: U(60), floorRaw: U(100), clamped: false }, "and it says what it kept");
+    assert.deepEqual(rich.why, [{ code: "park", usdgRaw: U(60.01), floorRaw: U(99.99), clamped: false }], "a round is 99.99, and it says what it kept");
     // A cushion of nothing, or of cents, with the rest already in shares.
     for (const idleFloorUsdg of [0n, U(0.1), U(0.99)]) {
       const last = steadyBasketTick(cfg(3, { idleFloorUsdg }), snap({ ...wide, cashUsdg: U(0.995) }));
@@ -374,22 +373,33 @@ describe("parking leaves the buys what they need", () => {
     }
   });
 
+  it("pulls back one round and the cushion, counted as the wall would take it", () => {
+    // 900 a buy on 10 a trade is a round of 30, not of 900.
+    const t = steadyBasketTick(
+      cfg(3, { buyPerTickUsdg: U(900), idleFloorUsdg: U(50) }),
+      snap({ cashUsdg: U(20), vaultUsdg: U(1_000), perTradeCapUsdg: U(10), spendHeadroomUsdg: U(500), dailyCapUsdg: U(500) }),
+    );
+    assert.deepEqual(t.intents.map((i) => (i.kind === "vault-withdraw" ? i.amountUsdg : i.kind)), [U(60)]);
+  });
+
   it("and settles: money pulled back is not parked again while nothing can be bought", () => {
-    // Two days of a shut market, every check, for sizes under, at and over the cushion.
-    for (const [size, floor] of [[25, 50], [50, 50], [100, 50], [200, 50], [100, 0]] as const) {
+    // Two days of a shut market, every check, for sizes under, at and over the
+    // cushion, and over the per-trade cap: that one looped for good, because
+    // cash was "under one buy" for a buy the wall never takes whole.
+    for (const [size, floor, perTrade] of [[25, 50, 1e6], [50, 50, 1e6], [100, 50, 1e6], [200, 50, 1e6], [100, 0, 1e6], [900, 50, 10], [5_000, 0, 50]] as const) {
       const c = cfg(3, { buyPerTickUsdg: U(size), idleFloorUsdg: U(floor) });
       let cash = U(60);
       let vault = U(1_000);
       let moves = 0;
       for (let i = 0; i < 2_880; i++) {
-        const t = steadyBasketTick(c, snap({ staleFeeds: allShut, cashUsdg: cash, vaultUsdg: vault, spendHeadroomUsdg: U(1e6), dailyCapUsdg: U(1e6), perTradeCapUsdg: U(1e6), opsHeadroom: 1e6 }));
+        const t = steadyBasketTick(c, snap({ staleFeeds: allShut, cashUsdg: cash, vaultUsdg: vault, spendHeadroomUsdg: U(1e6), dailyCapUsdg: U(1e6), perTradeCapUsdg: U(perTrade), opsHeadroom: 1e6 }));
         for (const x of t.intents) {
           moves += 1;
           if (x.kind === "vault-withdraw") (cash += x.amountUsdg), (vault -= x.amountUsdg);
           if (x.kind === "vault-deposit") (cash -= x.amountUsdg), (vault += x.amountUsdg);
         }
       }
-      assert.ok(moves <= 2, `size ${size} over a cushion of ${floor}: ${moves} moves`);
+      assert.ok(moves <= 2, `size ${size}, cushion ${floor}, ${perTrade} a trade: ${moves} moves`);
     }
   });
 

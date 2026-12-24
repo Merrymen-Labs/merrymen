@@ -467,12 +467,13 @@ export function preflight(input: PreflightInput): Check[] {
   // The vault sweep is a real day-one surprise: it goes out on the first tick,
   // right after the first buys, and it counts against the DAILY spend cap. So
   // the figure is what steady-basket would send: the cash over the cushion (or
-  // over one buy, if that is more), and never more than the day has left after
-  // this round and the one it keeps back. It used to name the whole deposit,
-  // against a cap of 50.
-  const idleFloor = Math.max(s.idleFloorUsdg ?? 50, perTick);
-  const overFloor = input.usdg === null ? 0 : input.usdg - idleFloor - perTick;
-  const sweep = Math.min(overFloor, dailyCap === null ? Infinity : dailyCap - 2 * perTick);
+  // over one round of buys, if that is more), and never more than the day has
+  // left after this round and the one it keeps back. It used to name the whole
+  // deposit, against a cap of 50.
+  const round = Math.min(perTick, legs * (g.caps?.perTradeUsdg ?? Infinity));
+  const idleFloor = Math.max(s.idleFloorUsdg ?? 50, round);
+  const overFloor = input.usdg === null ? 0 : input.usdg - idleFloor - round;
+  const sweep = Math.min(overFloor, dailyCap === null ? Infinity : dailyCap - 2 * round);
   if (sweep >= 0.01) {
     out.push({
       id: "idle-sweep",

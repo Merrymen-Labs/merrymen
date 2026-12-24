@@ -205,11 +205,28 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
   // policy.ts holding-unread).
   const braked = entryBrake(snap) !== undefined;
 
-  // Cash can't cover a buy but the vault can: pull enough back to fund the next
-  // tick's buy plus the liquidity floor. Withdraw-only tick — buys resume next
+  // A leg the key cannot sell back is never bought: nothing waits for it, and
+  // nothing is kept for it.
+  const buyable = cfg.legs.filter((leg) => !entryGateFor(snap.entryGates, leg.token));
+  // ONE ROUND, AS THE WALL WOULD TAKE IT, not as configured: each leg is its own
+  // trade under the per-trade cap. Never less than one such trade, because the
+  // 24/7 fallback below spends the whole size in one go, and the legs' parts
+  // round down to a little under it.
+  //
+  // THE SAME FIGURE pulls cash out of the vault, keeps it from going in, and
+  // keeps the day's room for the next buys. With two figures the same dollars
+  // went in on one check and out on the next, for a network fee each way: a
+  // cushion smaller than the buy size did it all weekend, and a buy size over
+  // the per-trade cap did it for good.
+  const oneBuy = cfg.buyPerTickUsdg < snap.perTradeCapUsdg ? cfg.buyPerTickUsdg : snap.perTradeCapUsdg;
+  const allLegs = buyable.reduce((sum, leg) => sum + wholePart(leg, cfg.buyPerTickUsdg, snap), 0n);
+  const oneRound = allLegs > oneBuy ? allLegs : oneBuy;
+
+  // Cash can't cover a round but the vault can: pull enough back to fund the
+  // next one plus the liquidity floor. Withdraw-only tick — buys resume next
   // tick once the cash has actually landed.
-  if (!countSpent && snap.cashUsdg < cfg.buyPerTickUsdg && snap.vaultUsdg > 0n) {
-    const need = cfg.buyPerTickUsdg + cfg.idleFloorUsdg - snap.cashUsdg;
+  if (!countSpent && snap.cashUsdg < oneRound && snap.vaultUsdg > 0n) {
+    const need = oneRound + cfg.idleFloorUsdg - snap.cashUsdg;
     const amountUsdg = need > snap.vaultUsdg ? snap.vaultUsdg : need;
     return {
       intents: [{ kind: "vault-withdraw", target: cfg.vault, amountUsdg }],
@@ -290,9 +307,6 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
   const budgetSpent = budgetToday <= 0n;
   const buyBudget = cfg.buyPerTickUsdg < snap.cashUsdg ? cfg.buyPerTickUsdg : snap.cashUsdg;
   const worthARound = buyBudget > 0n && (buyBudget >= MIN_ROUND_RAW || buyBudget >= cfg.buyPerTickUsdg);
-  // A leg the key cannot sell back is never bought: nothing waits for it, and
-  // nothing is kept for it.
-  const buyable = cfg.legs.filter((leg) => !entryGateFor(snap.entryGates, leg.token));
   // LESS LEFT THAN THE SMALLEST ORDER ANY LEG WOULD SEND: the day is over for
   // the buys whatever the feeds do, so they are not asked. Asked, the last half
   // cent of the day turned the reason from "too little is left" to "the feeds
@@ -376,11 +390,8 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
   const cashSpent = intents.reduce((sum, i) => sum +
     (i.kind === "swap" && i.sellToken === cfg.usdg ? i.sellAmountRaw : 0n), 0n);
   const idleAfterBuys = snap.cashUsdg - cashSpent;
-  // NEVER PARKED BELOW WHAT PULLS IT BACK OUT. Cash under one buy brings money
-  // home from the vault at the top of this tick, so with a cushion smaller than
-  // the buy size the same dollars went in on one check and out on the next, for
-  // a network fee each way: all weekend, or for good once the rest was in shares.
-  const keep = cfg.idleFloorUsdg > cfg.buyPerTickUsdg ? cfg.idleFloorUsdg : cfg.buyPerTickUsdg;
+  // NEVER PARKED BELOW WHAT PULLS IT BACK OUT, at the top of this tick.
+  const keep = cfg.idleFloorUsdg > oneRound ? cfg.idleFloorUsdg : oneRound;
   // A DEPOSIT IS AN OPERATION TOO, and the wall counts it like a buy. So one
   // goes out only while the day has a round's worth of trades left after the
   // buys: they keep first claim on the count, as they do on the money below. It
@@ -407,14 +418,8 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
     // LOOSENS NOTHING — the sweep already shrinks itself to what the wall will
     // take, and this shrinks it slightly further. The cap itself is untouched.
     const roomToday = budgetToday - asked();
-    // THE ROUND THE WALL WOULD ACTUALLY TAKE, not the one configured: each leg
-    // is its own trade under the per-trade cap. This used to be that cap ONCE,
-    // 10 of a 25 round, so the parking left the buys less than half of one.
-    // Still never less than one such trade: the 24/7 fallback below spends the
-    // whole size in one go, and the legs' parts round down to a little under it.
-    const oneBuy = cfg.buyPerTickUsdg < snap.perTradeCapUsdg ? cfg.buyPerTickUsdg : snap.perTradeCapUsdg;
-    const allLegs = buyable.reduce((sum, leg) => sum + wholePart(leg, cfg.buyPerTickUsdg, snap), 0n);
-    const oneRound = allLegs > oneBuy ? allLegs : oneBuy;
+    // A whole ROUND of it (`oneRound` above). This used to be the per-trade cap
+    // once, 10 of a 25 round, so the parking left the buys less than half of one.
     // AND KEPT WHEN LESS THAN A ROUND IS LEFT, which is when it matters. It was
     // dropped to nothing there, on the reasoning that the buy was impossible
     // that day too; but the day comes back in pieces, and each piece was parked

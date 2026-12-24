@@ -165,7 +165,7 @@ describe("runBacktest — real strategies, real policy, synthetic prices", () =>
     // Seed vault by starting with a deposit strategy? Simpler: deposit via basket sweep.
     const cfg: SteadyBasketConfig = {
       legs: [],
-      buyPerTickUsdg: U(1_000_000), // never buys
+      buyPerTickUsdg: 0n, // never buys, and keeps nothing back for a buy
       idleFloorUsdg: 0n, // sweep everything
       swapRouter: ROUTER,
       vault: VAULT,
