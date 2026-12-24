@@ -1,5 +1,9 @@
 # Releasing the phone app
 
+> **Not the Android app owners use.** That one is in [`android-native/`](../android-native/RELEASING.md).
+> This Expo project is a demo with made-up numbers under the same package name, and merrymen.dev no longer
+> offers it. What the site offers is one record: [`site/lib/downloads.ts`](../site/lib/downloads.ts).
+
 Android, signed, via EAS Build. Everything below except the two commands marked
 **you** is already wired.
 

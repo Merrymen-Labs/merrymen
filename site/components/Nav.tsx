@@ -54,7 +54,7 @@ export function Nav() {
       <div className="nav-right"><ThemeToggle /><a href="https://app.merrymen.dev" className="btn btn-primary">Open app <Icon name="arrow" size={16} /></a><button ref={toggle} className="nav-menu-toggle" aria-expanded={open} aria-controls="mobile-navigation" aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen(!open)}>{open ? "✕" : <span aria-hidden>☰</span>}</button></div>
     </div>
     <nav className="mobile-navigation" id="mobile-navigation" aria-label="Mobile navigation" hidden={!open}>
-      {[...links, ["/app", "Mobile app"], ["/token", "$MERRYMEN"], ["/#telegram", "Telegram"]].map(([href, title]) => <Link key={href} href={href} onClick={() => setOpen(false)} aria-current={pathname === href ? "page" : undefined}>{title}<span aria-hidden>↗</span></Link>)}
+      {[...links, ["/app", "On your phone"], ["/token", "$MERRYMEN"], ["/#telegram", "Telegram"]].map(([href, title]) => <Link key={href} href={href} onClick={() => setOpen(false)} aria-current={pathname === href ? "page" : undefined}>{title}<span aria-hidden>↗</span></Link>)}
     </nav>
   </header>;
 }

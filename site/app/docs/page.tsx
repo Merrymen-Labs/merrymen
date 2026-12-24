@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { npmWarning, windowsOffer } from "@/lib/downloads";
 
 export const metadata: Metadata = {
   title: "Docs",
@@ -18,6 +19,9 @@ const GITHUB = "https://github.com/millw14/merrymen";
 const TELEGRAM_BETA = "https://t.me/+oL-7xzghFwA4OTc8";
 
 export default function Docs() {
+  // What is really published, which is not always what this guide describes (lib/downloads.ts).
+  const npm = npmWarning();
+  const windows = windowsOffer();
   return (
     <div className="wrap doc-shell">
       <aside className="doc-side">
@@ -47,7 +51,7 @@ export default function Docs() {
         <h2 id="install">Install</h2>
         <p>
           Runs on <strong>Linux, macOS, and Windows</strong> — one Node package, no Docker, no clone.
-          Requires <strong>Node 22.12+</strong> (for the built-in SQLite); no Node yet? The one-line
+          Requires <strong>Node 22.13+</strong> (for the built-in SQLite); no Node yet? The one-line
           installer sets it up and puts merrymen on your PATH.
         </p>
         <pre className="code">
@@ -57,13 +61,20 @@ curl -fsSL https://raw.githubusercontent.com/millw14/merrymen/main/install.sh | 
 # Windows (PowerShell)
 irm https://raw.githubusercontent.com/millw14/merrymen/main/install.ps1 | iex`}
         </pre>
-        <p>Already have Node 22.12+? This works on any OS:</p>
+        <p>Already have Node 22.13+? This works on any OS:</p>
         <pre className="code">
 {`npm install -g merrymen
 merrymen setup      # checks node / npm / PATH, prints exact fixes
 merrymen start      # dashboard at localhost:3100 + the worker
-merrymen update     # upgrade later (stops the band, installs, restarts)`}
+merrymen update     # upgrade later (stops the band and installs; start it again after)`}
         </pre>
+        {npm && (
+          <div className="callout warn">
+            <strong>npm is behind this guide.</strong> {npm} Telegram groups,{" "}
+            <code className="inline">merrymen export</code> and{" "}
+            <code className="inline">merrymen verify</code> are not in it.
+          </div>
+        )}
         <p>
           On a headless Linux box the dashboard won&apos;t auto-open — it prints{" "}
           <code className="inline">localhost:3100</code>; set{" "}
@@ -197,7 +208,7 @@ merrymen kill       # kill switch — destroys the grant`}
             <tr><td><code className="inline">/status /positions /pnl /trades</code></td><td>read the live book</td></tr>
             <tr><td><code className="inline">/report · /brag · /why</code></td><td>daily report · shareable scorecard · explain the last trade</td></tr>
             <tr><td><code className="inline">/buy &lt;SYM&gt; &lt;usdg&gt; · /sell …</code></td><td>trade (passes the policy wall)</td></tr>
-            <tr><td><code className="inline">/transfer &lt;0x…&gt; &lt;usdg&gt;</code></td><td>send USDG out — refused on any wallet signed at or after 2 Aug 2026 00:35:24 UTC (see <a href="#transfers">Transfers</a>)</td></tr>
+            <tr><td><code className="inline">/transfer &lt;0x…&gt; &lt;usdg&gt;</code></td><td>send USDG out — refused on any wallet signed on the hosted app or with merrymen 0.20.0 and later (see <a href="#transfers">Transfers</a>)</td></tr>
             <tr><td><code className="inline">/alert &lt;SYM&gt; &gt; &lt;price&gt;</code></td><td>one-shot price alerts · /alerts · /unalert</td></tr>
             <tr><td><code className="inline">/pause /resume · /strategy · /cap</code></td><td>steer the worker (cap only tightens)</td></tr>
             <tr><td><code className="inline">/name · /soul · /remember</code></td><td>name it, see who it is, teach it about you</td></tr>
@@ -215,8 +226,9 @@ merrymen kill       # kill switch — destroys the grant`}
         {/* ── transfers ── */}
         <h2 id="transfers">Transfers</h2>
         <p>
-          Sending USDG out through chat is <strong>refused</strong> for any wallet signed at or
-          after 00:35:24 UTC on 2 August 2026, when the withdrawal allowlist landed. The wall only
+          Sending USDG out through chat is <strong>refused</strong> for any wallet signed on the
+          hosted app, or with merrymen 0.20.0 and later: that is when the withdrawal allowlist
+          landed. The wall only
           grants a USDG transfer to withdrawal addresses registered when the grant is signed, and no
           signer registers one — so the call policy carries no transfer
           permission at all, and <code className="inline">/transfer</code> is turned back before
@@ -231,9 +243,11 @@ merrymen kill       # kill switch — destroys the grant`}
           <li><strong>Self-hosted</strong> — <code className="inline">merrymen recover</code> sweeps the smart account to a wallet you control.</li>
         </ul>
         <div className="callout">
-          <strong>Wallets signed before 00:35:24 UTC on 2 August 2026</strong>, if their key hasn&apos;t expired,
-          still carry the older transfer permission: any recipient, amount-capped on-chain at the
-          per-trade size. For those,{" "}
+          <strong>Wallets signed with an older version, or with the Windows app 0.1.7 or
+          older</strong>, if their key hasn&apos;t expired, still carry the older transfer
+          permission: any recipient, amount-capped on-chain at the per-trade size. Don&apos;t keep
+          money behind one: <code className="inline">merrymen recover</code> takes it out with your
+          owner key. Keep that key until the block explorer shows the account empty. For those,{" "}
           <code className="inline">/transfer</code> still works behind “allow transfers” (off by
           default), a daily transfer budget, and an explicit <code className="inline">/confirm</code>{" "}
           (90s) after the full recipient address is echoed back — so a prompt-injected “send
@@ -355,7 +369,7 @@ merrymen kill       # kill switch — destroys the grant`}
         </p>
         <ul>
           <li><strong>Trades</strong> pass the per-trade limit your account contract enforces and the daily, trade-count and loss limits the worker enforces; every swap is simulated first.</li>
-          <li><strong>Transfers</strong> out through chat are refused: no wallet signed at or after 00:35:24 UTC on 2 August 2026 carries a transfer permission. Money leaves with your owner key.</li>
+          <li><strong>Transfers</strong> out through chat are refused: no wallet signed on the hosted app or with merrymen 0.20.0 and later carries a transfer permission. Money leaves with your owner key.</li>
           <li><strong>PC actions</strong> are off by default, per-capability, allowlisted, and the sharp ones are confirmed.</li>
           <li><strong>Secrets</strong> live only in <code className="inline">~/.merrymen</code> and are masked before they ever reach the browser.</li>
           <li><strong>The kill switch</strong> destroys the grant; hard on-chain key expiry is the backstop.</li>
@@ -438,8 +452,8 @@ merrymen kill       # kill switch — destroys the grant`}
           to revoke the old permission on-chain before the new one is signed. Your wallet, funds, and
           history stay exactly where they are; nothing is redeployed, and your money never moves when a
           permission ends. From three days before it ends, the <code className="inline">/grant</code>{" "}
-          page and your merryman on Telegram remind you. On the web wallet, the Perps desk and the iPhone
-          app, an agent still on a shorter permission can switch to monthly in one tap when you renew it.
+          page and your merryman on Telegram remind you. On the web wallet and the Perps desk, an
+          agent still on a shorter permission can switch to monthly in one tap when you renew it.
         </p>
         <h3>Does the expiry apply in paper mode too?</h3>
         <p>
@@ -453,9 +467,14 @@ merrymen kill       # kill switch — destroys the grant`}
           Heard, and yes. Today the easiest path is the <a className="link" href="#install">one-line
           installer</a> — it checks Node, installs merrymen, and <code className="inline">merrymen
           start</code> opens the dashboard in your browser; you never need to write code (strategies
-          are optional, presets cover the rest). The <strong>1-click desktop app</strong> (.exe/.dmg
-          — no terminal at all) also ships now, on the{" "}
-          <a className="link" href={`${GITHUB}/releases`} target="_blank" rel="noreferrer">releases page</a>.
+          are optional, presets cover the rest).{" "}
+          {windows ? (
+            <>There is also a <a className="link" href={windows.url}>Windows desktop app</a>, with no
+            terminal at all.</>
+          ) : (
+            <>There is a Windows desktop app too, but its last build signs an older, looser
+            permission, so we don&apos;t offer it.</>
+          )}{" "}
           Either way it&apos;s the same stack — self-host it on your machine, or run it hosted from a
           URL. Your owner key stays with you regardless; a hosted server only ever holds a capped,
           revocable session key.

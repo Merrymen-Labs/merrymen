@@ -35,6 +35,10 @@ npm run dist:mac     # → dist/merrymen-<v>.dmg          (MUST run on macOS)
 npm run dist:linux   # → dist/merrymen-<v>.AppImage
 ```
 
+After publishing a new installer, change `WINDOWS` in
+[`site/lib/downloads.ts`](../site/lib/downloads.ts): the site offers nothing until
+the build carries merrymen 0.21.0 or later.
+
 Cross-OS note: you can build the Windows `.exe` on Windows and the Linux
 `.AppImage` anywhere, but a **`.dmg` must be built on a Mac** (or macOS CI).
 

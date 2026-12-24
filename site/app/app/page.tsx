@@ -2,17 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { IosBetaForm } from "@/components/IosBetaForm";
 import { Icon } from "@/components/Icon";
+import { ANDROID, androidOffer } from "@/lib/downloads";
 
 /**
- * /app — the mobile app's own page. Mobile-first BY DESIGN: most visitors
- * arrive from a Telegram post on a phone, so the layout is composed at 390px
- * and the desktop view is the adaptation, not the other way round.
+ * /app — merrymen on a phone. Mobile-first BY DESIGN: most visitors arrive from
+ * a Telegram post on a phone, so the layout is composed at 390px and the
+ * desktop view is the adaptation, not the other way round.
  *
- * EVERY CLAIM HERE IS BACKED BY SHIPPED CODE, and the demo's limits are said
- * out loud — same rule as the home page's download card. The app's honest
- * seams (seed quiz before anything persists, FLAG_SECURE, the deliberate
- * absence of clipboard-copy for the phrase, demo build refusing to sign) are
- * the STORY, not the fine print: on this product, the paranoia is the pitch.
+ * EVERY CLAIM HERE IS BACKED BY SHIPPED CODE. This page used to describe the
+ * Expo demo in mobile/ (a key born on the phone, a seed quiz, signing by thumb):
+ * a different app from the one owners use, with made-up numbers. What works on
+ * a phone today is the hosted app in the browser, so that is what it says. The
+ * Android app from android-native/ appears by itself once lib/downloads.ts has
+ * one worth offering.
  *
  * The art is generated (Higgsfield, outlaw-noir brief) and lives in
  * public/app/. Decorative only — alt text tells the truth, and the page reads
@@ -20,19 +22,16 @@ import { Icon } from "@/components/Icon";
  */
 
 const GITHUB = "https://github.com/millw14/merrymen";
-// Bump version and size TOGETHER with app/page.tsx — the URL derives from it,
-// and the two pages must never offer different builds.
-const ANDROID_VERSION = "0.1.2";
-const ANDROID_SIZE = "108 MB";
-const ANDROID_DOWNLOAD = `${GITHUB}/releases/download/mobile-v${ANDROID_VERSION}/merrymen-demo-${ANDROID_VERSION}.apk`;
+const HOSTED_APP = "https://app.merrymen.dev";
 
 export const metadata: Metadata = {
-  title: "The band, in your pocket — the merrymen app",
+  title: "The band, in your pocket — merrymen on your phone",
   description:
-    "The merrymen mobile app: your agent's owner key is born on the phone, stored in the secure enclave, and never leaves. Sign the permission wall with your thumb. Android demo out now; iOS waiting list open.",
+    "Open app.merrymen.dev in your phone's browser and sign in with X or email. See what your agent holds, why it traded and which orders were refused, talk to it, stop it, and take your money back out. iOS waiting list open.",
 };
 
 export default function AppPage() {
+  const android = androidOffer();
   return (
     <section className="apppage">
       {/* ── hero: the archer, the phone as the lantern ── */}
@@ -40,49 +39,47 @@ export default function AppPage() {
         <div className="app-hero-art" aria-hidden="true" />
         <div className="app-hero-veil" aria-hidden="true" />
         <div className="wrap app-hero-inner">
-          <div className="tag" data-reveal="fade"><span className="n">—</span> the mobile app</div>
+          <div className="tag" data-reveal="fade"><span className="n">—</span> on your phone</div>
           <h1 data-reveal="mask">
             The band,<br />in your pocket.
           </h1>
           <p className="app-lede" data-reveal="up">
-            Your agent&apos;s owner key is <strong>born on the phone</strong>, lives in the secure
-            enclave, and never touches a server. The permission wall gets signed by your thumb, and the
-            chain itself checks the size of each buy and the end date.
+            Open merrymen in your phone&apos;s browser and sign in with X or email.{" "}
+            <strong>Nothing to install.</strong> Your agent runs on our servers, not on your phone.
           </p>
           <div className="app-hero-cta" data-reveal="up">
-            <a className="btn btn-primary has-box" href={ANDROID_DOWNLOAD}>
-              <Icon name="arrow" size={15} /> Android demo · v{ANDROID_VERSION}
+            <a className="btn btn-primary has-box" href={HOSTED_APP}>
+              <Icon name="arrow" size={15} /> Open the app
             </a>
             <a className="btn btn-ghost" href="#ios">
               iOS waiting list
             </a>
           </div>
           <p className="app-hero-fine" data-reveal="fade">
-            {ANDROID_SIZE} APK · demo build — shows generated numbers and{" "}
-            <em>refuses to sign a real wall</em>, on purpose. More on that below.
+            Add it to your home screen and it opens like any other app.
           </p>
         </div>
       </header>
 
-      {/* ── the phone itself: a faithful mock of the home screen ── */}
+      {/* ── the phone itself: an illustration, and labelled as one ── */}
       <div className="wrap app-phone-section">
         <div className="app-phone-copy">
           <div className="tag" data-reveal="fade"><span className="n">01</span> the camp, at a glance</div>
-          <h2 data-reveal="mask">One screen. The whole camp.</h2>
+          <h2 data-reveal="mask">What it holds. What it did. Why.</h2>
           <p data-reveal="up">
-            Equity and its day&apos;s move, the cash / vault split, every position, and the last
-            fifteen decisions — <strong>including the refused ones</strong>. A trade the wall turned
-            back is part of the record, not something to hide. If the feed drops, the app keeps the
-            last good numbers and says how old they are, instead of pretending.
+            What your agent is worth, what it holds and what it did, with the reason for each —{" "}
+            <strong>including the orders that were refused</strong>. An order your limits turned back
+            is part of the record, not something to hide.
           </p>
+          <p className="app-hero-fine" data-reveal="fade">The phone is an illustration, with made-up numbers.</p>
         </div>
         <div className="app-phone-stage" data-reveal="up">
-          <div className="app-phone" role="img" aria-label="The app's home screen: equity headline, sparkline, positions and recent decisions">
+          <div className="app-phone" role="img" aria-label="An illustration with made-up numbers: an agent's balance, its positions and its recent decisions, two of them refused">
             <div className="app-phone-notch" aria-hidden="true" />
             <div className="app-screen">
               <div className="scr-row scr-top">
                 <span className="scr-name">🏹 Will Scarlet</span>
-                <span className="scr-dot" title="live" />
+                <span className="scr-dot" />
               </div>
               <div className="scr-equity">
                 <span className="scr-big">1,247.82</span>
@@ -135,30 +132,26 @@ export default function AppPage() {
         <h2 data-reveal="mask">Paranoid where it counts.</h2>
         <div className="app-truth-grid">
           <article className="app-truth" data-reveal="up">
-            <h3>Your key is born here</h3>
+            <h3>Your key stays yours</h3>
             <p>
-              A fresh 12-word key is generated <em>on the device</em> and stored in the phone&apos;s
-              secure storage, locked to this device only. It is never uploaded, never synced, never
-              seen by us — there is no server it could even go to.
+              Signing in with X or email gives you a wallet of your own, kept by Privy. We never see
+              its key. We hold only your agent&apos;s key, and that one can trade inside the
+              permission you signed but <strong>cannot withdraw</strong>.
             </p>
           </article>
           <article className="app-truth" data-reveal="up">
-            <h3>Prove it before it saves</h3>
+            <h3>You see the limits, then you sign</h3>
             <p>
-              The app makes you pass a three-question quiz on your own seed phrase — and{" "}
-              <strong>nothing persists until you do</strong>. Screenshots are blocked while the
-              phrase is up, it&apos;s wiped from memory if you background the app, and there is
-              deliberately no copy button: a phrase in your clipboard is a phrase in the cloud.
+              How much per buy, how much a day, how many trades and the day it ends are on the screen
+              before you sign. Your account contract checks the size of each buy, what may be traded
+              and the end date. Our software counts the rest.
             </p>
           </article>
           <article className="app-truth" data-reveal="up">
-            <h3>The same wall, signed by thumb</h3>
+            <h3>Stopping is free</h3>
             <p>
-              The phone builds the <em>identical</em> permission wall as the dashboard — same code,
-              same caps, same expiry — checks the account address didn&apos;t shift under it, and
-              seals it on-device. Caps presets in the app&apos;s own words:{" "}
-              <span className="mono-chip">the scout</span>, <span className="mono-chip">the outlaw</span>,{" "}
-              <span className="mono-chip">the warlord</span>.
+              Stop your agent from your phone whenever you like. There is no network fee, and nothing
+              leaves your account.
             </p>
           </article>
         </div>
@@ -170,12 +163,11 @@ export default function AppPage() {
         <div className="app-camp-veil" aria-hidden="true" />
         <div className="wrap app-camp-inner">
           <div className="tag" data-reveal="fade"><span className="n">03</span> the way home</div>
-          <h2 data-reveal="mask">Sweep it all home. Anytime.</h2>
+          <h2 data-reveal="mask">Take it back out.</h2>
           <p data-reveal="up">
-            Killed the agent? Lost the machine it ran on? The phone can rebuild your smart account
-            from the seed phrase alone and sweep everything — cash, tokens, even the vault position —
-            back to any wallet you control. The escape hatch works <strong>even after the kill
-            switch</strong>, because that is what an escape hatch is for.
+            Withdraw sends your money to a wallet you choose. It takes <strong>your own
+            signature</strong> and a little ETH for the network fee. Your agent cannot do it, and
+            neither can we.
           </p>
         </div>
       </div>
@@ -183,18 +175,11 @@ export default function AppPage() {
       {/* ── the honesty strip ── */}
       <div className="wrap app-honest" data-reveal="up">
         <div className="app-honest-card">
-          <h3>Why the demo won&apos;t sign a real wall</h3>
+          <h3>Still have the Android demo?</h3>
           <p>
-            The current build shows <em>generated</em> numbers — and because a demo that could mint a
-            fundable account would be a demo that lies about real money, the signing path{" "}
-            <strong>refuses to run in demo builds</strong>. Not a greyed-out button: the code throws
-            at the chokepoint, so even a deep link can&apos;t reach it. Recovery stays enabled,
-            because blocking the exit is never a safety feature.
-          </p>
-          <p className="app-honest-sub">
-            The real-data build connects to a merrymen worker — your own self-hosted one, or the
-            hosted service. Your owner key never leaves the phone either way; the most a server ever
-            holds is a capped, revocable session key.
+            Until December 2026 this page offered an Android demo. Every number in it was made up, it
+            never traded, and it has nothing to do with your agent. If you made a recovery phrase in
+            it, write the phrase down before you remove it: the demo keeps no backup.
           </p>
         </div>
       </div>
@@ -205,14 +190,21 @@ export default function AppPage() {
         <h2 data-reveal="mask">Get it on your phone.</h2>
         <div className="app-get-grid">
           <div className="app-get-card" data-reveal="up">
-            <h3>Android — demo out now</h3>
+            <h3>In your browser — now</h3>
             <p>
-              Sideload the APK, meet the band, walk the onboarding with a throwaway key. v
-              {ANDROID_VERSION}, {ANDROID_SIZE}.
+              Android or iPhone: open app.merrymen.dev and sign in. It is the same agent, the same
+              account and the same screens as on a computer.
             </p>
-            <a className="btn btn-primary has-box" href={ANDROID_DOWNLOAD}>
-              <Icon name="arrow" size={15} /> Download the demo
+            <a className="btn btn-primary has-box" href={HOSTED_APP}>
+              <Icon name="arrow" size={15} /> Open the app
             </a>
+            {android && (
+              <p>
+                Prefer an app? <a className="link" href={android.url}>Download for Android</a> ·{" "}
+                {ANDROID.version} · {android.size}, for Android 8 or newer. Remove the old demo first.
+                Anything that needs your signature opens the same web screens inside it.
+              </p>
+            )}
           </div>
           <div className="app-get-card" data-reveal="up">
             <h3>iOS — the waiting list</h3>

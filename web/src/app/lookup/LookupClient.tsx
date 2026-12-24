@@ -112,6 +112,8 @@ function Verdict({ l }: { l: Lookup }) {
         <p>
           To move it you need the private key for <code>{l.input}</code> — the recovery key you saved
           when the agent was created. Run <code>npx merrymen recover</code> and paste it there.
+          Keep the key until the block explorer shows the account empty: versions before 0.21.0 leave
+          ETH and some coins behind, and this page lists only the tokens it knows.
         </p>
       </div>
     );
@@ -349,7 +351,8 @@ export function LookupClient() {
           </dl>
           <p>
             With the recovery key, <code>npx merrymen recover</code> sweeps the account to any wallet
-            you name. It runs on your machine and the key never leaves it. The key is never sent to our
+            you name. It runs on your machine and the key never leaves it. Keep the key until the
+            block explorer shows the account empty. The key is never sent to our
             servers, so if it is lost and the browser profile that created it is gone, nobody can
             recover the account — including us.
           </p>

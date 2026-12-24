@@ -3,6 +3,7 @@ import { Icon } from "@/components/Icon";
 import { IosBetaForm } from "@/components/IosBetaForm";
 import { LiveBandDesk } from "@/components/LiveBandDesk";
 import { HeroSignal } from "@/components/HeroSignal";
+import { androidOffer, npmWarning, windowsOffer } from "@/lib/downloads";
 import { PUBLIC_LEADERBOARD, readPublicAgents, type PublicAgent } from "@/lib/public-leaderboard";
 
 const GITHUB = "https://github.com/millw14/merrymen";
@@ -32,52 +33,6 @@ const MCP_SERVER = "https://mcp.merrymen.dev/mcp";
  * why the caution sits next to the button rather than buried in the docs.
  */
 const TELEGRAM_BETA = "https://t.me/+oL-7xzghFwA4OTc8";
-
-/**
- * The Windows installer, pinned to an exact asset.
- *
- * Deliberately NOT a link to the releases page. A misnamed release — tagged for
- * the merrymen version it was built against but titled like a desktop version —
- * once sat there offering a pre-security-fix binary; it has been deleted, and
- * the remaining releases are all correctly named. Keep pinning the exact file
- * anyway: this link is right or it is broken, and a broken link is the failure
- * mode you want, not a silent download of the wrong build.
- *
- * Bump all three together when a new desktop build ships — a stale version label
- * beside a fresh binary is worse than no label. 0.1.7 is less than half the size
- * of 0.1.6 because that build was packaging the previous installer inside itself;
- * see desktop/stage-bundle.mjs.
- */
-const DESKTOP_VERSION = "0.1.7";
-const DESKTOP_SIZE = "147 MB";
-const WINDOWS_DOWNLOAD = `${GITHUB}/releases/download/desktop-v${DESKTOP_VERSION}/merrymen.Setup.${DESKTOP_VERSION}.exe`;
-
-/**
- * The Android build, and it is NOT the desktop app's equal — do not let the copy
- * imply it is.
- *
- * This is the `demo` EAS profile: it ships with no feed origin, so every balance,
- * position and trade it shows is generated on the phone. It also refuses to sign
- * a permission wall (mobile/src/crypto/signGrant.ts throws when isMock), because
- * signing one would mint a real Robinhood Chain account that real money could be
- * sent to while the app reported fiction about it. So the honest label is "demo",
- * the size line says the numbers are invented, and the button never sits under a
- * heading that promises a working agent.
- *
- * Hosted as a RELEASE ASSET, not in the repo: at 108 MB the APK is over GitHub's
- * 100 MiB per-file limit and a push carrying it is rejected outright.
- *
- * Same rule as the Windows link — bump version and size together, and deep-link
- * the exact artifact rather than the releases page.
- */
-// 0.1.0 and 0.1.1 both aborted on launch on Android 14+ — blocking
-// DETECT_SCREEN_CAPTURE while expo-screen-capture was installed, which registers
-// a callback at module creation with no permission check. Both release pages now
-// say so rather than quietly serving a dead build. Bumping this constant is the
-// whole fix on the site's side, because the URL is derived from it.
-const ANDROID_VERSION = "0.1.2";
-const ANDROID_SIZE = "108 MB";
-const ANDROID_DOWNLOAD = `${GITHUB}/releases/download/mobile-v${ANDROID_VERSION}/merrymen-demo-${ANDROID_VERSION}.apk`;
 
 function Wordmark() {
   return (
@@ -124,6 +79,10 @@ async function publicAgents(): Promise<PublicAgent[] | null> {
 
 export default async function Home() {
   const agents = await publicAgents();
+  // What may be offered to install, and what to say when nothing may (lib/downloads.ts).
+  const windows = windowsOffer();
+  const android = androidOffer();
+  const npm = npmWarning();
   return (
     <div className="home-page">
       <section className="hero home-hero">
@@ -289,11 +248,27 @@ export default async function Home() {
           <div className="section-head">
             <div className="tag" data-reveal="fade"><span className="n">07</span> — on your machine</div>
             <h2>Run it yourself.</h2>
-            <p>Desktop, the Android demo, an iPhone note, and the source. Self-host starts on paper.</p>
+            <p>Your computer, your phone, and the source. Self-host starts on paper.</p>
           </div>
           <div className="download-options">
-            <div><span className="path-note">Paper</span><h3>On your desktop</h3><a href={WINDOWS_DOWNLOAD} className="btn btn-ghost">Download for Windows <Icon name="arrow" size={15}/></a><p>Windows {DESKTOP_VERSION} · {DESKTOP_SIZE}<br/>macOS and Linux: the one-line install below.</p></div>
-            <div><span className="path-note">On a phone</span><h3>Explore the Android demo</h3><a href={ANDROID_DOWNLOAD} className="btn btn-ghost">Download Android demo <Icon name="arrow" size={15}/></a><p>Android {ANDROID_VERSION} · {ANDROID_SIZE}<br/>The mobile beta doesn&apos;t trade yet — it shows generated data, and it won&apos;t sign a permission wall.</p></div>
+            <div>
+              <span className="path-note">Paper</span>
+              <h3>On your computer</h3>
+              {windows && <a href={windows.url} className="btn btn-ghost">Download for Windows <Icon name="arrow" size={15}/></a>}
+              <p>
+                {windows ? <>Windows {windows.version} · {windows.size}<br/>macOS and Linux: the one-line install below.</> : <>Windows, macOS and Linux: the one-line install below.</>}
+                {npm && <><br/>{npm}</>}
+              </p>
+            </div>
+            <div>
+              <span className="path-note">On a phone</span>
+              <h3>In your phone&apos;s browser</h3>
+              <a href={HOSTED_APP} className="btn btn-ghost">Open app <Icon name="arrow" size={15}/></a>
+              <p>
+                Nothing to install: sign in with X or email. <Link className="link" href="/app">Merrymen on a phone</Link>
+                {android && <><br/><a className="link" href={android.url}>Download for Android</a> · {android.version} · {android.size}</>}
+              </p>
+            </div>
             <div><span className="path-note">On a phone</span><h3>On iPhone?</h3><p>There&apos;s no iOS build yet. You can join the waiting list.</p><IosBetaForm/></div>
             <div>
               <span className="path-note">For developers</span>
@@ -316,7 +291,7 @@ curl -fsSL https://raw.githubusercontent.com/millw14/merrymen/main/install.sh | 
 # Windows (PowerShell)
 irm https://raw.githubusercontent.com/millw14/merrymen/main/install.ps1 | iex
 
-# already have Node 22.12+ ? (any OS)
+# already have Node 22.13+ ? (any OS)
 npm install -g merrymen && merrymen start`}</pre>
         </div>
       </section>
