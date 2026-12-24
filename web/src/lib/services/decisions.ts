@@ -106,6 +106,8 @@ const RAIL_FAMILY: Record<RefuseRule, RuleFamily> = {
   "grant-too-wide": "live_rail",
   "no-executor": "live_rail",
   "live-not-enabled": "consent",
+  // Merrymen's own hold, so not the owner's consent: they have given it.
+  "real-money-held": "live_rail",
   "wrong-chain": "live_rail",
   "no-gas": "funding",
   "no-cash": "funding",

@@ -6,6 +6,7 @@ import {
   PERPS_MODE_RULES,
   canTradeForReal,
   execModeOf,
+  executionBlockerNotice,
   perpsExposureKeepsExitsLive,
   perpsModeOf,
   type ExecInputs,
@@ -205,6 +206,10 @@ test("every input lands in exactly one mode — there is no fourth state", () =>
               // new term cannot open a fourth state unnoticed — which it would
               // do here if the enumeration simply pinned it to true.
               for (const liveTradingEnabled of [true, false]) {
+              // AND THE OPERATOR'S HOLD, for the same reason. Absent is a third
+              // value, not a spelling of false: every caller but the hosted
+              // worker leaves it out, and it must mean "not held".
+              for (const realMoneyHeld of [undefined, false, true]) {
               const a: ExecInputs = {
                 armed,
                 executor,
@@ -215,6 +220,7 @@ test("every input lands in exactly one mode — there is no fourth state", () =>
                 deadPolicy,
                 paperTradingEnabled,
                 liveTradingEnabled,
+                realMoneyHeld,
               };
               const m = execModeOf(a);
               assert.ok(
@@ -244,7 +250,19 @@ test("every input lands in exactly one mode — there is no fourth state", () =>
               // term fixes was precisely that some corner of the space reached
               // the live rail without anyone choosing it.
               if (!liveTradingEnabled) assert.notEqual(m.mode, "live", "consent is required");
+              // NOR WHILE THE SERVICE HOLDS REAL TRADING BACK, whatever else is
+              // true: this is the lock the `paper` admission level rests on.
+              if (realMoneyHeld) {
+                assert.notEqual(m.mode, "live", "held on pretend money");
+                // And it only ever restricts. Whatever was not live without it
+                // is the same mode with it, except that a wall too wide to
+                // install no longer stops the practising (below).
+                if (execModeOf({ ...a, realMoneyHeld: false }).mode === "paper") assert.equal(m.mode, "paper");
+              } else {
+                assert.deepEqual(m, execModeOf({ ...a, realMoneyHeld: undefined }), "false and absent are one answer");
+              }
               modes.add(m.mode);
+              }
               }
              }
             }
@@ -255,6 +273,70 @@ test("every input lands in exactly one mode — there is no fourth state", () =>
     }
   }
   assert.deepEqual([...modes].sort(), ["live", "paper", "refuse"], "all three modes are reachable");
+});
+
+/**
+ * HELD ON PRETEND MONEY (worker-admission.ts `paper`). The operator's switch, and
+ * the one term here nobody but the operator can clear, so what it must never do
+ * is move an agent towards real money, or tell its owner to do something about it.
+ */
+test("HELD: a funded agent whose owner has asked for real trading practises instead", () => {
+  assert.deepEqual(execModeOf(base), { mode: "live" });
+  assert.deepEqual(execModeOf({ ...base, realMoneyHeld: true }), { mode: "paper", rule: "real-money-held", wouldBlockLive: null });
+  assert.equal(canTradeForReal({ ...base, realMoneyHeld: true }), false);
+});
+
+test("HELD, with practice turned off: it does nothing at all, and says whose hold it is", () => {
+  assert.deepEqual(execModeOf({ ...base, realMoneyHeld: true, paperTradingEnabled: false }),
+    { mode: "refuse", rule: "real-money-held", wouldBlockLive: null });
+});
+
+test("HELD is said before every fault, and what would still be in the way is measured behind it", () => {
+  // An owner told to buy ETH for an account that would still not trade has been
+  // misled, so the hold comes first; the ETH is there for whoever lifts it.
+  for (const [broken, rule] of [
+    [{ gasWei: 0n }, "no-gas"],
+    [{ cashUsdg: 0n }, "no-cash"],
+    [{ chainId: 46630 }, "wrong-chain"],
+    [{ executor: false }, "no-executor"],
+    [{ deadPolicy: true }, "dead-policy"],
+    [{ wallTooWide: true }, "grant-too-wide"],
+  ] as const) {
+    assert.deepEqual(execModeOf({ ...base, ...broken, realMoneyHeld: true }), { mode: "paper", rule: "real-money-held", wouldBlockLive: rule }, rule);
+  }
+});
+
+test("HELD, and never asked for real trading: the owner's own choice is still what they are told, with the hold behind it", () => {
+  const a = { ...base, liveTradingEnabled: false, realMoneyHeld: true };
+  assert.deepEqual(execModeOf(a), { mode: "paper", rule: "live-not-enabled", wouldBlockLive: "real-money-held" });
+  assert.deepEqual(execModeOf({ ...a, paperTradingEnabled: false }), { mode: "refuse", rule: "live-not-enabled", wouldBlockLive: "real-money-held" });
+});
+
+test("HELD and not armed is still not armed: there is nobody there to practise", () => {
+  for (const paperTradingEnabled of [true, false]) {
+    assert.deepEqual(execModeOf({ ...base, armed: false, paperTradingEnabled, realMoneyHeld: true }), { mode: "refuse", rule: "not-armed" });
+  }
+});
+
+test("the held notice names whose move it is, and calls nothing broken", () => {
+  const practising = executionBlockerNotice(execModeOf({ ...base, realMoneyHeld: true }));
+  assert.match(practising, /^NOT trading for real yet: Merrymen still has to open real trading for this agent/);
+  assert.match(practising, /nothing for you to sign or send\. Fills below are simulated at live prices until then\.$/);
+  assert.doesNotMatch(practising, /fixed/);
+  const idle = executionBlockerNotice(execModeOf({ ...base, realMoneyHeld: true, paperTradingEnabled: false }));
+  assert.match(idle, /No real orders or simulated fills are being placed/);
+  // The faults keep their own ending.
+  assert.match(executionBlockerNotice(execModeOf({ ...base, cashUsdg: 0n })), /until that is fixed\.$/);
+});
+
+test("HELD, a perpetual follows the account's rail like any order: paper, never live, whatever the operator's perps ceiling", () => {
+  // Every other term of a real perp trade given: the hold alone has to stop it.
+  const all = { perpsEnabled: true, liveTradingEnabled: true, perpsLiveEnabled: true, granted: true, venueReady: true, entriesHalted: false };
+  assert.deepEqual(perpsModeOf(execModeOf(base), { ...all, ceiling: "live" }), { mode: "live" });
+  const held = execModeOf({ ...base, realMoneyHeld: true });
+  assert.deepEqual(perpsModeOf(held, { ...all, ceiling: "live" }), { mode: "paper" });
+  assert.deepEqual(perpsModeOf(held, { ...all, ceiling: "paper" }), { mode: "paper" });
+  assert.deepEqual(perpsModeOf(held, { ...all, ceiling: "off" }), { mode: "refuse", rule: "perp-operator-off" });
 });
 
 test("THE FORK AND THE TICK ASK THE SAME FUNCTION", () => {

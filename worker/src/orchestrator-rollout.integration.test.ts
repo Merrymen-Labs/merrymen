@@ -598,23 +598,23 @@ describe("startup", () => {
   };
 
   it("refuses a malformed value before either entry path", async () => {
-    for (const value of ["halt", "", "NONE", `${address(1)}:paper`, `${address(1)}:trade,`]) {
+    for (const value of ["halt", "", "NONE", `${address(1)}:practice`, `${address(1)}:trade,`]) {
       assert.match((await boot(value))!, /MERRYMEN_FLEET_ROLLOUT .*refusing to start rather than guess/, value);
     }
   });
 
-  it("accepts observe and exits-only, now that the worker's admission gate obeys them", async () => {
+  it("accepts observe, paper and exits-only, now that the worker's admission gate obeys them", async () => {
     // Past the rollout, to the next refusal in line: the failure-only reporter
     // starts no tenant, so a value that names some is refused there — which
     // is only reached once the value itself has been read and accepted.
-    for (const level of ["observe", "exits-only"]) {
+    for (const level of ["observe", "paper", "exits-only"]) {
       assert.match((await boot(`${address(1)}:${level}`))!, /names tenants to start, and MERRYMEN_FLEET_RECOVERY_REPORT_ONLY=1 starts none/, level);
     }
   });
 
   it("still refuses a level outside the grammar, whatever its spelling", async () => {
-    for (const level of ["held", "Observe", "exits_only", "paper"]) {
-      assert.match((await boot(`${address(1)}:${level}`))!, /MERRYMEN_FLEET_ROLLOUT entry 1 is not none, all or 0x<40 hex>:observe\|exits-only\|trade/, level);
+    for (const level of ["held", "Observe", "exits_only", "Paper", "practice"]) {
+      assert.match((await boot(`${address(1)}:${level}`))!, /MERRYMEN_FLEET_ROLLOUT entry 1 is not none, all or 0x<40 hex>:observe\|paper\|exits-only\|trade/, level);
     }
   });
 

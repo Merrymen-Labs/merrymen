@@ -4753,6 +4753,44 @@ function parseNonce(v: unknown): bigint | null {
 }
 
 /**
+ * HAS THIS ACCOUNT EVER TRADED FOR REAL, as far as this ledger knows?
+ *
+ * BY WHAT IT SIGNED. Every status only the live rail writes: `submitted` goes
+ * down before the broadcast, and the other three are what becomes of one. A
+ * practice fill is `paper`, and a refusal on either rail is `rejected` with
+ * nothing sent, so an agent that has only ever practised answers no. A row that
+ * carries an operation or a transaction hash is counted whatever its status
+ * says: a hash is only ever written for something that was signed.
+ *
+ * AND BY WHAT IT HOLDS. A tenant admitted again after its book was lost starts
+ * with no trades at all, whatever it did before (ledger-import.ts
+ * registerAttestedGapSource), but the orchestrator puts the cost of what it
+ * still holds back before the first worker starts (seedBasisForChild). A live
+ * cost, a floor under a live position, a live launch position, or anything in
+ * the class vault was bought with real money.
+ *
+ * Every epoch, not the current one: a position bought before the accounting was
+ * restarted is still held. Throws when the ledger cannot be read; the caller
+ * decides what an unread ledger means (worker-admission.ts admissionFor).
+ */
+export async function everTradedForReal(agentId: string): Promise<boolean> {
+  const db = getDb();
+  for (const sql of [
+    `SELECT 1 AS x FROM trades
+     WHERE agent_id = ? AND (status IN ('submitted', 'landed', 'reverted', 'dropped')
+           OR user_op_hash IS NOT NULL OR tx_hash IS NOT NULL)
+     LIMIT 1`,
+    "SELECT 1 AS x FROM cost_basis WHERE agent_id = ? AND mode = 'live' LIMIT 1",
+    "SELECT 1 AS x FROM position_floors WHERE agent_id = ? AND mode = 'live' LIMIT 1",
+    "SELECT 1 AS x FROM trench_positions WHERE agent_id = ? AND mode = 'live' LIMIT 1",
+    "SELECT 1 AS x FROM class_positions WHERE agent_id = ? LIMIT 1",
+  ]) {
+    if (await db.prepare(sql).get(agentId)) return true;
+  }
+  return false;
+}
+
+/**
  * Rows written before broadcast whose outcome never arrived.
  *
  * Two ways to get one: the process died between sendUserOperation and the

@@ -192,8 +192,12 @@ export const RECEIPT_UNRESOLVED = "receipt-unresolved";
  * `draining`. Out of the funnel and counted on their own, so a cohort under
  * observation reads as "held, as asked" — never as a fleet whose policy
  * passes nothing, which is exactly what an alert on that funnel would page on.
+ *
+ * `real-money-held` with them: the rail's own word (exec-mode.ts) for a tenant
+ * admitted at `paper`, booked only where its owner has turned practice off, so
+ * that every proposal is refused. The level refuses it, not the policy.
  */
-export const ADMISSION_RULES: ReadonlySet<string> = new Set(["rollout-hold", "draining"]);
+export const ADMISSION_RULES: ReadonlySet<string> = new Set(["rollout-hold", "draining", "real-money-held"]);
 
 // ── WHICH RAIL ──────────────────────────────────────────────────────────────
 
@@ -248,7 +252,7 @@ export interface RailFunnel {
 export interface AutonomyFunnel {
   live: RailFunnel;
   paper: RailFunnel;
-  /** Refused by the operator's admission gate (rollout-hold, draining). Not proposals. */
+  /** Refused by the operator's admission level (ADMISSION_RULES). Not proposals. */
   admissionHeld: number;
   grantTooWide: number;
   /** Every refusal rule, largest first, with the stage that made it. */

@@ -329,6 +329,10 @@ internal val BLOCKER_ADVICE: Map<String, BlockerAdvice> = mapOf(
     "Live trading is off, so this agent places no real orders. Nothing is wrong and nothing needs sending. Turn on Live trading in Settings when you want it to trade your real funds.",
     funding = false, resign = false, fault = false,
   ),
+  "real-money-held" to BlockerAdvice(
+    "Merrymen has not opened real trading for this agent yet, so it places no real orders. That is ours to do: there is nothing for you to sign or send.",
+    funding = false, resign = false, fault = false,
+  ),
   "no-executor" to BlockerAdvice(
     "No bundler is configured on this deployment, so nothing can be submitted to the chain. That is ours to fix, not yours.",
     funding = false, resign = false, fault = true,
@@ -349,7 +353,7 @@ enum class BlockerFix(val label: String) {
  * ASK THE ADVICE, DO NOT INFER FROM `funding` — Agent.tsx's own correction.
  * `no-executor` is ours to fix and must not offer a signature; `not-armed`
  * arms itself; `live-not-enabled` is a choice, and the only control that
- * changes it is the switch in Settings.
+ * changes it is the switch in Settings; `real-money-held` is Merrymen's to open.
  */
 fun blockerFixOf(rule: String?): BlockerFix? {
   val advice = blockerAdviceOf(rule) ?: return null

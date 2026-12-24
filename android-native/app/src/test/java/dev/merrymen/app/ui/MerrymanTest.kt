@@ -95,6 +95,20 @@ class MerrymanTest {
     assertEquals("Nothing to trade right now.", moodOf(unread).bubble)
   }
 
+  @Test fun addMoneyIsNeverOfferedWhileMerrymenHoldsRealTradingBack() {
+    // Its real account is empty, and money would change nothing: the hold is ours.
+    val practising = autonomyOf(grant(mode = "paper", blocker = "real-money-held", cash = "0"), now)
+    assertEquals(AutonomyState.Paper, practising.state)
+    assertEquals("real-money-held", practising.rule)
+    assertFalse(practising.addFunds)
+    assertEquals("Practising", moodOf(practising).word)
+    val idle = autonomyOf(grant(mode = "idle", blocker = "real-money-held", cash = "0"), now)
+    assertEquals(AutonomyState.Idle, idle.state)
+    assertFalse(idle.addFunds)
+    // Short of money for real, it still is.
+    assertTrue(autonomyOf(grant(mode = "paper", blocker = "no-cash", cash = "0"), now).addFunds)
+  }
+
   @Test fun theLastThreeDaysAskForARenewal() {
     val soon = autonomyOf(grant(expiresAt = nowSec + 2 * 86_400 - 60), now)
     assertEquals(2, soon.expiresSoonDays)

@@ -16,9 +16,9 @@
  *   - a permission signed before an update changed what permissions carry
  *     (wall-release.ts `WALL_CHANGED_AT`) — asked every three days, because
  *     practice mode hides `dead-policy` behind "live trading is off"
- * `no-gas`, `no-cash`, `no-executor` and `live-not-enabled` are NOT here: a
- * signature changes nothing about them, and asking for one would teach the
- * owner the button is a ritual.
+ * `no-gas`, `no-cash`, `no-executor`, `live-not-enabled` and `real-money-held`
+ * are NOT here: a signature changes nothing about them, and asking for one would
+ * teach the owner the button is a ritual.
  *
  * TWO GUARDS, both learned from the web banner:
  *

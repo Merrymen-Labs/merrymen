@@ -490,6 +490,43 @@ test("inactivity: live trading off and paper trading off means it does nothing",
   assert.ok(r.sc.what_owner_can_do.some((x: string) => /Settings/.test(x)));
 });
 
+test("inactivity: real trading Merrymen has not opened is beside the cause while the agent practises, and the cause when it cannot", async () => {
+  const NOTICE = "NOT trading for real yet: Merrymen still has to open real trading for this agent — that is ours to do, so there is nothing for you to sign or send. Fills below are simulated at live prices until then.";
+  // Practising, and quiet: the hold explains why nothing is REAL, not why
+  // nothing happens, so it must not hide the actual answer.
+  const quiet = await setup({ settingsA: { liveTradingEnabled: true, paperTradingEnabled: true } });
+  agentRow(quiet.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "real-money-held" });
+  mark(quiet.d, ACCOUNT_A, { mode: "paper", at: NOW - 60 });
+  event(quiet.d, ACCOUNT_A, "ok", NOTICE, NOW - 3000);
+  const q = await explain(quiet);
+  assert.equal(q.checks.live_rail.status, "warning");
+  assert.match(q.checks.live_rail.summary, /Merrymen still has to open real trading/);
+  assert.notEqual(q.primary.category, "live_rail");
+  assert.ok(q.sc.other_factors.some((f: any) => f.category === "live_rail"), "said beside it all the same");
+  assert.ok(!q.sc.what_owner_can_do.some((x: string) => /sign|deposit|fund|ETH/i.test(x)), "no chore for something that is Merrymen's to do");
+  restore?.();
+
+  // Practising, and filling: the answer to "why is none of it real".
+  const filling = await setup({ settingsA: { liveTradingEnabled: true, paperTradingEnabled: true } });
+  agentRow(filling.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "real-money-held" });
+  mark(filling.d, ACCOUNT_A, { mode: "paper", at: NOW - 60 });
+  trade(filling.d, ACCOUNT_A, { status: "paper", at: NOW - 100 });
+  const f = await explain(filling);
+  assert.equal(f.primary.category, "live_rail");
+  assert.match(f.primary.summary, /on paper although live trading is on/);
+  assert.ok(f.primary.evidence.some((x: string) => /Merrymen still has to open real trading/.test(x)));
+  restore?.();
+
+  // Practice switched off as well: now it does nothing at all, and this is why.
+  const idle = await setup({ settingsA: { liveTradingEnabled: true, paperTradingEnabled: false } });
+  agentRow(idle.d, ACCOUNT_A, OWNER_A, { mode: "idle", blocker: "real-money-held" });
+  mark(idle.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
+  const i = await explain(idle);
+  assert.equal(i.primary.category, "live_rail");
+  assert.equal(i.primary.kind, "live_rail_blocked");
+  assert.equal(i.checks.live_rail.status, "blocking");
+});
+
 test("inactivity: a Trencher agent meant to trade live with live trenching off is blocked by that setting, never 'nothing blocks it'", async () => {
   const TRENCH_OFF_EVENT = "trencher is running but live trenching is off, so it sees no candidates and will never open a position. Turn on 'let trencher trade for real' in settings.";
   const s = await setup({ settingsA: { strategy: "trencher", liveTradingEnabled: true, trencherLiveEnabled: false } });
@@ -1098,6 +1135,7 @@ test("every ledger statement the family runs is read-only and translates to Post
 test("describeRule, classifyEvent and parseRailNotice keep their vocabularies", () => {
   assert.equal(describeRule("no-gas", "rejected")!.family, "funding");
   assert.equal(describeRule("live-not-enabled", "rejected")!.family, "consent");
+  assert.equal(describeRule("real-money-held", "rejected")!.family, "live_rail", "the owner has consented; this one is Merrymen's");
   assert.equal(describeRule("dead-policy", "rejected")!.family, "live_rail");
   assert.equal(describeRule("impact-cap", "rejected")!.family, "quote");
   assert.equal(describeRule("fence-recipient", "rejected")!.family, "execution");

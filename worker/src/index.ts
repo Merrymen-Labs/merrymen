@@ -132,7 +132,7 @@ import { expiredResetLine, howLate, isExpired, queuedCommandIds, runTickCommand,
 import { recoveryCommandRefused } from "./recovery-command-barrier";
 import { expiredOrderReceipt, ledgerFactsOf, orderExpiryHooks, orderReceipt, orderSubject, type LedgerFacts, type OrderVerdict } from "./order-receipt";
 import { COMMAND_WAKE_EVERY_MS, createCommandClock, createLiveTrades, createOrderInFlight, drainOnTick, drainOnUnreadTick, livePeaksStale, tickPlan, tickRatchets, writeHeartbeat, type MarkBook } from "./command-wake";
-import { ADMISSION_LEVEL_ENV, DRAIN_INTENT_CHAIN_MS, DrainingRefused, admissionFrom, admissionRefusal, drainIntentChain, ownerPerpExitRefusal } from "./worker-admission";
+import { ADMISSION_LEVEL_ENV, DRAIN_INTENT_CHAIN_MS, DrainingRefused, admissionFor, admissionFrom, admissionRefusal, drainIntentChain, ownerPerpExitRefusal, realMoneyAdmitted } from "./worker-admission";
 import { closeStore } from "./store";
 import { CoalescedRefresh } from "./coalesced-refresh";
 import {
@@ -287,6 +287,7 @@ import {
   ENERGY_NOT_AN_ORDER,
   ENERGY_NOT_MAINNET,
   ENERGY_NO_SELL,
+  ENERGY_REAL_MONEY_HELD,
   ENERGY_RESIGN,
   energyAskFor,
   energyGrossFor,
@@ -630,6 +631,7 @@ import {
   listOpHashes,
   recordOwnerOperation,
   listSubmittedOps,
+  everTradedForReal,
   opsSignedWithNonce,
   initStore,
   setPaperBook,
@@ -1250,6 +1252,19 @@ async function main() {
     }
   }
   /**
+   * THE LEVEL THIS PROCESS WAS STARTED AT, AND THE ONE IT RUNS AT
+   * (worker-admission.ts). Up here because the rail below is the first thing to
+   * ask it; what it governs is told beside processIntentLocked, where every
+   * intent is judged by it.
+   *
+   * `bootAdmission` is read once and never changes. `admission` is replaced in
+   * one place, where an account is armed (syncGrant), and is never above the
+   * boot level: an account that has traded for real is not practised on.
+   */
+  const bootAdmission = admissionFrom(process.env[ADMISSION_LEVEL_ENV], isHostedMode());
+  let admission = bootAdmission;
+  console.log(`[admission] level ${admission.level} — ${admission.why}`);
+  /**
    * Which rail this agent is on, asked in ONE place.
    *
    * This used to be four local closures, and the execution fork asked a fifth
@@ -1283,6 +1298,9 @@ async function main() {
       liveTradingEnabled: cfg.liveTradingEnabled,
       // False only during the migration that populates the field above.
       enforceLiveIntent: cfg.enforceLiveIntent,
+      // THE SERVICE'S ANSWER, beside the owner's: at `paper` nothing the owner
+      // turns on, signs or sends makes this agent trade real money.
+      realMoneyHeld: admission.level === "paper",
     });
   const paperActive = () => execMode().mode === "paper";
 
@@ -8228,6 +8246,13 @@ async function main() {
       }
     }
 
+    // MAY THIS ACCOUNT PRACTISE? Asked of its own ledger, and only at `paper`
+    // (worker-admission.ts admissionFor): one that has traded for real is held
+    // at `observe` instead. Read here, and taken below with nothing awaited
+    // between it and `active`, so no intent is ever judged with one account's
+    // level and another account's grant.
+    const armedAdmission = await admissionFor(bootAdmission, () => everTradedForReal(agentId));
+
     active = {
       grant,
       agentId,
@@ -8263,6 +8288,10 @@ async function main() {
       v4AdapterLive,
       ponsAdapterLive,
     };
+    if (armedAdmission.level !== admission.level) {
+      console.log(`[admission] level ${armedAdmission.level} for this account — ${armedAdmission.why}`);
+    }
+    admission = armedAdmission;
     // Nothing is in flight at arm time, so clear any stale reservation with it.
     inFlightSpentUsdg = 0n;
     inFlightOps = 0;
@@ -9057,6 +9086,9 @@ async function main() {
     // its own, with gas, and the next process tries again (worker-admission.ts
     // DrainingRefused). Before the half-hour mark is set, so it is not owed one.
     if (draining) return;
+    // Nor does one whose level lets no real money move: the install is a real
+    // operation, paid for with the account's own ETH.
+    if (!realMoneyAdmitted(admission.level)) return;
     const last = keyInstallTriedAt.get(executor);
     if (last !== undefined && Date.now() - last < KEY_INSTALL_RETRY_MS) return;
     keyInstallTriedAt.set(executor, Date.now());
@@ -9080,9 +9112,10 @@ async function main() {
   }
 
   /**
-   * WHAT THIS PROCESS MAY START (worker-admission.ts), read once at boot: the
-   * orchestrator changes a tenant's level by respawning its child, never by
-   * editing a live one. Judged at the top of processIntentLocked, which every
+   * WHAT THIS PROCESS MAY START is `admission`, declared above the rail and read
+   * once at boot: the orchestrator changes a tenant's level by respawning its
+   * child, never by editing a live one, and arming an account may only lower it
+   * (worker-admission.ts admissionFor). Judged at the top of processIntentLocked, which every
    * intent passes on its way to the chain, before a budget is reserved, a quote
    * fetched or anything built — admission-invariant.test.ts pins both halves.
    * And in runOrderCommand for a Perps wallet's Close and Close all, the owner
@@ -9102,8 +9135,6 @@ async function main() {
    * same entry question the tick's own energy filter asks — of an owner's order
    * between ticks too. Empty until a tick has read the book: the strict reading.
    */
-  const admission = admissionFrom(process.env[ADMISSION_LEVEL_ENV], isHostedMode());
-  console.log(`[admission] level ${admission.level} — ${admission.why}`);
   let draining = false;
   let lastHeldLegs: ReadonlyMap<string, HeldCurveLeg> = new Map();
 
@@ -9402,7 +9433,9 @@ async function main() {
     // ── ADMISSION, BEFORE ANYTHING ELSE IS ASKED ────────────────────────────
     //
     // A tenant brought back after a hold may be at `observe` (start nothing)
-    // or `exits-only` (close what it holds), and a worker told to leave starts
+    // or `exits-only` (close what it holds), one at `paper` buys no energy (it
+    // has no pretend form; everything else goes on and is simulated by the rail
+    // below), and a worker told to leave starts
     // nothing new at all (worker-admission.ts). FIRST, because this is the one
     // place every intent passes — the strategy, the class route, the Brain, an
     // owner's typed or queued order, the energy buy and the selftest probe —
@@ -9879,6 +9912,25 @@ async function main() {
       } finally {
         releaseBudget();
       }
+    }
+
+    // THE LEVEL AGAIN, WHERE IT WOULD COST REAL MONEY. At `paper` the rail has
+    // already answered paper or refuse (exec-mode.ts realMoneyHeld), and
+    // `observe` never got past the gate at the top, so nothing reaches this
+    // today. Everything below builds and signs a real operation: a branch added
+    // above that forgets to ask the rail is refused here, not sent.
+    if (!realMoneyAdmitted(admission.level)) {
+      console.error(`[admission] REFUSED ${intent.kind} on the live rail: level ${admission.level} moves no real money`);
+      await recordTrade({
+        agent_id: agentId,
+        kind: intent.kind,
+        target: tradeTarget,
+        ...tokenLegs(intent),
+        amount_usdg: usdgNum(notional),
+        status: "rejected",
+        reject_rule: "rollout-hold",
+      });
+      return;
     }
 
     // A LIVE RAIL NEEDS A SIGNER, and only exec-mode.ts knows that mode "live"
@@ -12087,8 +12139,9 @@ async function main() {
         active.agentId,
         // `live-not-enabled` is an "ok", not a "warn". The feed colours these,
         // and a warning stripe against "your agent is practising, as you asked"
-        // is the same false alarm the red banner was.
-        blocking === null || blocking === "live-not-enabled" ? "ok" : "warn",
+        // is the same false alarm the red banner was. `real-money-held` too:
+        // nothing is wrong with the agent, and nothing is the owner's to fix.
+        blocking === null || blocking === "live-not-enabled" || blocking === "real-money-held" ? "ok" : "warn",
         blocking === null
           ? "trading for real — every leg of the live rail is available"
           : blocking === "live-not-enabled"
@@ -16009,6 +16062,9 @@ async function main() {
     // THE LIVE RAIL ONLY — see processIntentLocked's energy-needs-live, which
     // refuses the same thing again at the fork.
     const rail = execMode();
+    // Before the line that names the Live switch: at `paper` that switch would
+    // not open the purchase, whichever way the owner has it.
+    if (admission.level === "paper") return no(ENERGY_REAL_MONEY_HELD);
     if (rail.mode !== "live") return no(energyNeedsLiveLine(liveBlockerText(rail.rule)));
     // THE PERMISSION the grant sealed, and the mirror built from it.
     const route = grantEnergyRoute(grant);

@@ -28,7 +28,7 @@ type Setup = {
   phase: string; summary: string;
   connection: { id: string; can_read_agents: boolean; can_create_draft: boolean; can_propose_settings: boolean; shared_agent_count: number; available_tools: string[] };
   agent: null | { id: string; account: string | null; mode: string; worker_fresh: boolean | null; energy: null | { fresh: boolean; entry_allowance_exhausted: boolean | null } };
-  next_steps: Array<{ action: string; label: string; detail: string; url: string | null; tool: string | null }>;
+  next_steps: Array<{ action: string; label: string; detail: string; url: string | null; tool: string | null; owner_action_required: boolean }>;
   links: Record<string, string>;
   runtime: { hosted: boolean; keep_chat_open: boolean; explanation: string };
   controls: Array<{ control: string; effect: string; available_here: boolean }>;
@@ -229,6 +229,22 @@ test("paper is simulated and a deliberate live switch off does not demand fundin
   assert.equal(r.phase, "paper");
   assert.match(r.summary, /simulated/);
   assert.deepEqual(r.next_steps.map(s => s.action), ["review_live_mode"]);
+});
+
+test("real trading Merrymen has not opened is said as the service's own, with nothing for the owner to do about it", async () => {
+  const { seed, read, d } = await setup({ settings: { liveTradingEnabled: true } });
+  await seed({ mode: "paper", blocker: "real-money-held" });
+  let r = await read();
+  assert.equal(r.phase, "paper", "it is practising, not blocked");
+  assert.match(r.summary, /simulated/);
+  assert.deepEqual(r.next_steps.map(s => s.action), ["real_trading_not_open"]);
+  assert.equal(r.next_steps[0]!.owner_action_required, false);
+  assert.match(r.next_steps[0]!.detail, /nothing for you to sign or send/);
+  assert.equal(r.next_steps[0]!.url, "https://app.test/agent");
+  await d.db.prepare("UPDATE agents SET mode='idle'").run();
+  r = await read();
+  assert.equal(r.phase, "idle");
+  assert.deepEqual(r.next_steps.map(s => s.action), ["real_trading_not_open"]);
 });
 
 test("known funding, permission and infrastructure blockers have distinct remedies", async () => {

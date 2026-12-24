@@ -81,7 +81,8 @@ describe("the grammar", () => {
     ["All is not all", "All"],
     ["a keyword mixed with names", `none,${A}:trade`],
     ["a bare address", A],
-    ["an unknown level", `${A}:paper`],
+    ["an unknown level", `${A}:practice`],
+    ["case matters for paper too", `${A}:Paper`],
     ["held is never a level an operator writes", `${A}:held`],
     ["a short address", "0x123:trade"],
     ["a 0X prefix", `0X${A.slice(2)}:trade`],
@@ -124,6 +125,25 @@ describe("the grammar", () => {
     assert.match(rolloutStartupLine(fleetRollout(e)), /^fleet rollout: 3 named tenant\(s\) — trade 1 · exits-only 1 · observe 1; every other tenant is held/);
     // Named twice is still named twice, whichever level the second one asks for.
     assert.throws(() => fleetRollout(env(`${A}:trade,${A}:observe`)), /entry 2 names a tenant an earlier entry already named/);
+  });
+
+  it("paper is accepted beside them, and reaches the child as itself", () => {
+    const e = env(`${B}:trade,${A}:paper,${C}:observe`);
+    assert.deepEqual(fleetRollout(e), { scope: "list", levels: new Map([[B, "trade"], [A, "paper"], [C, "observe"]]) });
+    assert.equal(rolloutLevel(A, e), "paper");
+    assert.equal(childAdmissionLevel(A, e), "paper");
+    assert.equal(rolloutHeld(A, e), false, "admitted: its worker runs");
+    assert.equal(rolloutAdmitsWholeFleet(e), false);
+    assert.match(
+      rolloutStartupLine(fleetRollout(e)),
+      /^fleet rollout: 3 named tenant\(s\) — trade 1 · exits-only 0 · paper 1 · observe 1; every other tenant is held/,
+    );
+  });
+
+  it("a refusal says every word an entry may end in, so the operator can see the one they meant", () => {
+    for (const value of [`${A}:practice`, A]) {
+      assert.throws(() => fleetRollout(env(value)), /entry 1 is not none, all or 0x<40 hex>:observe\|paper\|exits-only\|trade; refusing/);
+    }
   });
 
   it("a refusal names the entry's position, never its text", () => {
@@ -242,6 +262,20 @@ describe("what the readers make of it", () => {
     assert.equal(rolloutSummary(null, env("halt")).scope, "REFUSED");
   });
 
+  it("practising tenants are counted in a figure of their own, said only while there are any", () => {
+    const e = env(`${A}:trade,${B}:paper,${C}:paper,${D}:observe`);
+    const counts = rolloutCounts([A, B, C, D], e);
+    assert.deepEqual(counts, { trade: 1, "exits-only": 0, observe: 1, paper: 2, held: 0, expired: 0, absent: 0 });
+    assert.equal(rolloutLine(counts, e),
+      "fleet| rollout 4 named — admitted: trade 1 · exits-only 0 · paper 2 · observe 1; not run: held 0 · expired 0");
+    assert.equal(rolloutSummary(counts, e).levels.paper, 2);
+    // Named at paper but run by nobody: held or expired, exactly as at any
+    // other level, and then there is no such figure at all.
+    const none = rolloutCounts([B, C], e, { accountingHeld: new Set([B]), unexpired: new Set([B]) });
+    assert.deepEqual(none, { trade: 0, "exits-only": 0, observe: 0, held: 1, expired: 1, absent: 2 });
+    assert.doesNotMatch(rolloutLine(none, e), /paper/);
+  });
+
   it("the startup line says the scope that took", () => {
     assert.match(rolloutStartupLine(fleetRollout(env("none"))), /^fleet rollout: none — no tenant is admitted/);
     assert.match(rolloutStartupLine(fleetRollout(env("all"))), /^fleet rollout: all — every tenant is admitted at trade$/);
@@ -302,17 +336,17 @@ describe("MERRYMEN_ROLLOUT_NEW_TENANTS: genuinely new tenants, under an explicit
       assert.equal(rolloutNewTenants(env(list)), null);
     });
 
-    it("is one of the three levels, exactly, whitespace around it ignored", () => {
-      for (const level of ["observe", "exits-only", "trade"] as const) {
+    it("is one of the gate's levels, exactly, whitespace around it ignored", () => {
+      for (const level of ADMISSION_LEVELS) {
         assert.equal(rolloutNewTenants(withNew(list, level)), level);
         assert.equal(rolloutNewTenants(withNew(list, ` ${level}\n`)), level);
       }
     });
 
     it("anything else refuses, naming the variable and never repeating the value", () => {
-      for (const value of ["", " ", "none", "off", "0", "held", "all", "Trade", "TRADE", "exits_only", "paper", "trade,observe", `${A}:trade`]) {
+      for (const value of ["", " ", "none", "off", "0", "held", "all", "Trade", "TRADE", "exits_only", "Paper", "practice", "trade,observe", `${A}:trade`]) {
         assert.throws(() => rolloutNewTenants(withNew(list, value)), (e: Error) => {
-          assert.match(e.message, /^MERRYMEN_ROLLOUT_NEW_TENANTS is not observe, exits-only or trade .*; refusing to start rather than guess/, JSON.stringify(value));
+          assert.match(e.message, /^MERRYMEN_ROLLOUT_NEW_TENANTS is not observe, paper, exits-only or trade .*; refusing to start rather than guess/, JSON.stringify(value));
           assert.doesNotMatch(e.message, /0x[0-9a-f]{40}/i);
           return true;
         });
@@ -361,6 +395,16 @@ describe("MERRYMEN_ROLLOUT_NEW_TENANTS: genuinely new tenants, under an explicit
       assert.equal(rolloutHeld(C, withNew(list, "exits-only"), recorded), false);
     });
 
+    it("AT paper A RECORDED NEW TENANT PRACTISES, and nobody the list names is touched by it", () => {
+      const e = withNew(list, "paper");
+      assert.equal(newTenantLevel(e), "paper");
+      assert.equal(rolloutLevel(C, e, recorded), "paper");
+      assert.equal(childAdmissionLevel(C, e, recorded), "paper");
+      assert.equal(rolloutLevel(A, e, recorded), "trade", "named at trade, and left there");
+      assert.equal(rolloutLevel(B, e, new Set([B])), "observe", "named at observe, and not raised");
+      assert.equal(rolloutLevel(D, e, recorded), "held", "unrecorded: not run at all");
+    });
+
     it("an unrecorded unnamed tenant is held: the record is what admits, never the variable alone", () => {
       assert.equal(rolloutLevel(D, withNew(list, "trade"), recorded), "held");
       assert.equal(rolloutLevel(D, withNew(list, "trade")), "held");
@@ -397,6 +441,14 @@ describe("MERRYMEN_ROLLOUT_NEW_TENANTS: genuinely new tenants, under an explicit
         "fleet| rollout 2 named (new at exits-only) — admitted: trade 1 · exits-only 1 · observe 1 · new 1 of those; not run: held 1 · expired 0");
     });
 
+    it("open at paper: they are counted there, and said to be new", () => {
+      const e = withNew(list, "paper");
+      const counts = rolloutCounts([A, B, C, D], e, { newTenants: new Set([C]) });
+      assert.deepEqual(counts, { trade: 1, "exits-only": 0, observe: 1, paper: 1, held: 1, expired: 0, absent: 0, new: 1 });
+      assert.equal(rolloutLine(counts, e),
+        "fleet| rollout 2 named (new at paper) — admitted: trade 1 · exits-only 0 · paper 1 · observe 1 · new 1 of those; not run: held 1 · expired 0");
+    });
+
     it("a recorded tenant the accounting hold names is held, and one whose key expired is expired: neither is counted new", () => {
       const e = withNew(list, "trade");
       const counts = rolloutCounts([A, B, C, D], e, { newTenants: new Set([C, D]), accountingHeld: new Set([C]), unexpired: new Set([A, B, C]) });
@@ -410,7 +462,7 @@ describe("MERRYMEN_ROLLOUT_NEW_TENANTS: genuinely new tenants, under an explicit
     });
 
     it("the heartbeat's scope says the route, within its vocabulary, and still never a tenant", () => {
-      for (const level of ["observe", "exits-only", "trade"]) {
+      for (const level of ADMISSION_LEVELS) {
         const e = withNew(list, level);
         const summary = rolloutSummary(rolloutCounts([A, C], e, { newTenants: new Set([C]) }), e);
         assert.equal(summary.scope, `2 named (new at ${level})`);

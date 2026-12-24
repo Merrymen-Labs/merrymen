@@ -395,8 +395,14 @@ describe("the fixed sentences — each names what to do instead", async () => {
     assert.match(line, /Turn on Live trading, or send \$MERRYMEN to my account on Robinhood Chain directly/);
     assert.match(m.energyNeedsLiveLine(null), /and I'm not\. Turn on/);
   });
+  it("held on pretend money: whose move it is, and the one way round it — never the Live switch, which would open nothing", () => {
+    assert.match(m.ENERGY_REAL_MONEY_HELD, /only while trading live/);
+    assert.match(m.ENERGY_REAL_MONEY_HELD, /Merrymen hasn't opened real trading for me yet/);
+    assert.match(m.ENERGY_REAL_MONEY_HELD, /send \$MERRYMEN to my account on Robinhood Chain directly/);
+    assert.doesNotMatch(m.ENERGY_REAL_MONEY_HELD, /Turn on/);
+  });
   it("none of them says anything about price, returns or a percentage", () => {
-    for (const l of [m.ENERGY_NOT_AN_ORDER, m.ENERGY_NO_SELL, m.ENERGY_NOT_MAINNET, m.ENERGY_RESIGN, m.energyNeedsLiveLine("x")]) {
+    for (const l of [m.ENERGY_NOT_AN_ORDER, m.ENERGY_NO_SELL, m.ENERGY_NOT_MAINNET, m.ENERGY_RESIGN, m.ENERGY_REAL_MONEY_HELD, m.energyNeedsLiveLine("x")]) {
       assert.doesNotMatch(l, NO_PRICE_WORDS, l);
     }
   });

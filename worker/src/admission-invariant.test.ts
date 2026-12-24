@@ -386,7 +386,7 @@ describe("THE GATE IS THE FIRST THING THE FUNNEL ASKS", () => {
   });
 
   it("the level is read once, failing closed on a hosted worker, and draining is only ever raised", () => {
-    assert.match(CODE, /const admission = admissionFrom\(process\.env\[ADMISSION_LEVEL_ENV\], isHostedMode\(\)\);/);
+    assert.match(CODE, /const bootAdmission = admissionFrom\(process\.env\[ADMISSION_LEVEL_ENV\], isHostedMode\(\)\);\s*let admission = bootAdmission;/);
     assert.equal(sites(/\badmissionFrom\(/).length, 1);
     assert.equal(sites(/\bdraining = true;/).length, 1, "raised in one place — the SIGTERM handler");
     assert.equal(sites(/(?<!let )\bdraining = false;/).length, 0, "and never lowered");
@@ -399,6 +399,52 @@ describe("THE GATE IS THE FIRST THING THE FUNNEL ASKS", () => {
     const loop = CODE.indexOf("for (const [proposedAt, intent] of proposed.entries()) {");
     assert.ok(held > 0 && cached > held && loop > cached);
     assert.equal(sites(/\blastHeldLegs = /).length, 1, "nothing else writes it");
+  });
+});
+
+/**
+ * AT `paper` NOTHING REACHES THE CHAIN, and that is held in three places, each of
+ * which alone would do it: the rail answers paper or refuse whatever the owner
+ * has turned on (exec-mode.ts realMoneyHeld, proved over the whole space in
+ * exec-mode.test.ts), the live branch asks the level again before anything is
+ * built, and the one send that is not an order asks before it installs. These
+ * pins hold the wiring; the answers themselves are worker-admission.test.ts's.
+ */
+describe("A LEVEL THAT MOVES NO REAL MONEY IS ASKED WHEREVER REAL MONEY WOULD MOVE", () => {
+  it("THE RAIL ITSELF CARRIES THE HOLD: every caller of execMode sees it, the tick and the heartbeat included", () => {
+    assert.match(CODE, /const execMode = \(\)(?:: ExecMode)? =>\s*execModeOf\(\{[^{}]*realMoneyHeld: admission\.level === "paper",\s*\}\);/);
+    assert.equal(sites(/\bexecModeOf\(/).length, 1, "one rail in index.ts, so there is no second answer without the hold");
+  });
+
+  it("the live branch refuses it after the pretend one has returned, before a signer is asked for or a call built", () => {
+    const lock = BODY.indexOf("if (!realMoneyAdmitted(admission.level)) {");
+    assert.ok(lock > 0, "processIntentLocked must ask realMoneyAdmitted");
+    const paperArm = BODY.indexOf('if (execRail.mode === "paper") {');
+    assert.ok(paperArm > 0 && lock > paperArm, "after the simulator, which it must not stand in front of");
+    for (const later of ["if (!executor) {", "executor.execute(", "installKeyAlone(", "reserveBudget(countsSpend"]) {
+      assert.ok(BODY.indexOf(later) > lock, `${later} comes after the level is asked`);
+    }
+    const branch = BODY.slice(lock, BODY.indexOf("\n    }\n", lock));
+    assert.match(branch, /await recordTrade\(\{[\s\S]*status: "rejected",[\s\S]*reject_rule: "rollout-hold",[\s\S]*\}\);\s*return;$/);
+    assert.doesNotMatch(branch, /reserveBudget|executor/);
+  });
+
+  it("the broker lane is live only where the rail is, so the hold reaches it too", () => {
+    assert.match(BODY, /\(execMode\(\)\.mode === "live" \? active\.orderExecutor : null\) \?\?/);
+  });
+
+  it("THE LEVEL IS LOWERED IN ONE PLACE, from the boot level, with nothing awaited between it and the account it is for", () => {
+    const arm = span("  async function syncGrant(");
+    const writes = sites(/(?<!let )\badmission = /);
+    assert.equal(writes.length, 1, "one assignment");
+    assert.ok(inside(arm, writes[0]!));
+    const asked = CODE.indexOf("const armedAdmission = await admissionFor(bootAdmission, () => everTradedForReal(agentId));");
+    assert.ok(asked > 0, "asked from the level this process was started at, never from the last account's");
+    assert.ok(writes[0]! > asked && CODE.startsWith("admission = armedAdmission;", writes[0]!));
+    const armed = CODE.indexOf("\n    active = {", asked);
+    const closed = CODE.indexOf("\n    };\n", armed);
+    assert.ok(armed > asked && closed > armed && closed < writes[0]!, "read before the account is armed, taken right after");
+    assert.doesNotMatch(CODE.slice(closed, writes[0]!), /\bawait\b/);
   });
 });
 
@@ -499,7 +545,9 @@ describe("AND DRAINING IS ASKED AGAIN AT EACH BROADCAST — a signal can land mi
     const [from, to] = span("  async function installKeyAlone(");
     const fn = CODE.slice(from, to);
     const first = fn.indexOf("{") + 1;
-    assert.match(fn.slice(first), /^\s*if \(draining\) return;/, "installKeyAlone's first statement");
+    // THEN THE LEVEL: an install is a real operation with its own gas, and at
+    // `paper` or `observe` this agent may not send one.
+    assert.match(fn.slice(first), /^\s*if \(draining\) return;\s*if \(!realMoneyAdmitted\(admission\.level\)\) return;/, "installKeyAlone's first two statements");
     assert.match(fn, /beforeBroadcast: \(\) => \{\s*if \(draining\) throw new DrainingRefused\(\);\s*\}/);
     const booking = codeOf(readFileSync(path.join(HERE, "key-install-accounting.ts"), "utf8"));
     const hook = booking.indexOf("executor.installKey({ onSubmitted: async (hash, op) => {");

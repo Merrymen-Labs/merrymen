@@ -385,7 +385,7 @@ describe("a worker that has stopped reporting is not called live", () => {
   it("is its own state, not CHECKING, so nothing keyed on CHECKING hides a funding problem", () => {
     // The desk once hid its blocker panel on `state === "checking"`. A silent
     // agent short of ETH must not lose "send ETH" to an unrelated fact.
-    for (const rule of ["no-gas", "no-cash", "no-executor", "live-not-enabled"] as RefuseRule[]) {
+    for (const rule of ["no-gas", "no-cash", "no-executor", "live-not-enabled", "real-money-held"] as RefuseRule[]) {
       const a = silent({ mode: "paper", liveBlocker: rule, realCashUsd: 0 });
       assert.equal(a.state, "not-running", rule);
       assert.notEqual(a.state, "checking", rule);
@@ -411,9 +411,46 @@ describe("a worker that has stopped reporting is not called live", () => {
     for (const rule of ["dead-policy", "wrong-chain", "grant-too-wide", "not-armed"]) {
       assert.equal(isOwnerActionRule(rule), true, rule);
     }
-    for (const rule of ["no-gas", "no-cash", "no-executor", "live-not-enabled", "some-future-rule", null, undefined]) {
+    for (const rule of ["no-gas", "no-cash", "no-executor", "live-not-enabled", "real-money-held", "some-future-rule", null, undefined]) {
       assert.equal(isOwnerActionRule(rule), false, String(rule));
     }
+  });
+});
+
+/**
+ * REAL TRADING THE SERVICE HAS NOT OPENED. The worker's `paper` admission level
+ * (worker-admission.ts): the owner has asked for real orders and Merrymen runs
+ * the agent on pretend money. An empty account is not the reason, so "Add funds"
+ * would send them to pay for nothing.
+ */
+describe("held on pretend money by the service", () => {
+  it("practising: PAPER, no banner, and no button, however empty the account", () => {
+    for (const realCashUsd of [0, 250, null]) {
+      const a = autonomyOf({ mode: "paper", liveBlocker: "real-money-held", realCashUsd });
+      assert.equal(a.state, "paper");
+      assert.equal(a.rule, "real-money-held", "carried, so the screen can say why");
+      assert.equal(a.headline, null);
+      assert.equal(a.needsOwnerAction, false);
+      assert.equal(a.action, null, String(realCashUsd));
+      assert.equal(a.simulated, true);
+    }
+    // The same empty account with a real shortage still gets the button.
+    assert.equal(autonomyOf({ mode: "paper", liveBlocker: "no-cash", realCashUsd: 0 }).action?.kind, "add-funds");
+  });
+
+  it("with practice off: IDLE, and still nothing to fund", () => {
+    const a = autonomyOf({ mode: "idle", liveBlocker: "real-money-held", realCashUsd: 0 });
+    assert.equal(a.state, "idle");
+    assert.equal(a.action, null);
+    assert.equal(a.simulated, false);
+    assert.equal(autonomyOf({ mode: "idle", liveBlocker: null, realCashUsd: 0 }).action?.kind, "add-funds");
+  });
+
+  it("says whose move it is, rules out the two an owner would try, and promises no date", () => {
+    const said = liveBlockerText("real-money-held");
+    assert.match(said, /^Merrymen still has to open real trading for this agent/);
+    assert.match(said, /nothing for you to sign or send$/);
+    assert.doesNotMatch(said, /soon|shortly|practis|simulat|paper/i);
   });
 });
 
@@ -465,6 +502,7 @@ describe("a key about to expire is said before it does, without blocking anythin
     const inputs: AutonomyInput[] = [
       { mode: "paper", liveBlocker: "no-gas", realCashUsd: 0 },
       { mode: "paper", liveBlocker: "live-not-enabled" },
+      { mode: "paper", liveBlocker: "real-money-held", realCashUsd: 0 },
       { mode: "idle", liveBlocker: null },
       { mode: "paper", liveBlocker: "wrong-chain", blockerPredatesGrant: true },
       { mode: "live", liveBlocker: null, workerSilentSince: SILENT },

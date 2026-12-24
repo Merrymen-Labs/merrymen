@@ -147,6 +147,7 @@ const RULE_STAGE: Readonly<Record<string, FunnelStage>> = {
   "dead-policy": "PERMISSION_BLOCKED",
   "grant-too-wide": "PERMISSION_BLOCKED",
   "live-not-enabled": "PERMISSION_BLOCKED",
+  "real-money-held": "PERMISSION_BLOCKED",
   "group-nomination-resolved": "PERMISSION_BLOCKED",
   // Money and counts: a limit that was reached, not a rule that forbids.
   "per-trade-cap": "BUDGET_EXHAUSTED",

@@ -79,7 +79,10 @@ import { rootDb, type Db } from "./db";
 import { parseFleetId } from "./fleet-id";
 import { sharedLedgerHistory } from "./ledger-import";
 import { AUTO_PAPER_HEADROOM } from "./ledger-resume";
-import type { AdmissionLevel } from "./worker-admission";
+import { ADMISSION_LEVELS, type AdmissionLevel } from "./worker-admission";
+
+/** The levels a record may carry: the gate's own list, so a level added there is one that can be recorded here. */
+const LEVEL_CHECK = `CHECK (level_at_admission IN (${ADMISSION_LEVELS.map((level) => `'${level}'`).join(", ")}))`;
 
 /**
  * One row per tenant the route has admitted. `level_at_admission` is what the
@@ -90,9 +93,53 @@ import type { AdmissionLevel } from "./worker-admission";
  */
 export const NEW_TENANT_ADMISSIONS_DDL = `CREATE TABLE IF NOT EXISTS fleet_new_tenant_admissions (
   tenant TEXT PRIMARY KEY, smart_account TEXT NOT NULL, chain_id BIGINT NOT NULL,
-  level_at_admission TEXT NOT NULL CHECK (level_at_admission IN ('observe', 'exits-only', 'trade')),
+  level_at_admission TEXT NOT NULL ${LEVEL_CHECK},
   admitted_at_ms BIGINT NOT NULL, evidence_digest TEXT NOT NULL
 )`;
+
+/** What Postgres itself named the column's check when the table was made, and what it is called again after a change. */
+const LEVEL_CHECK_NAME = "fleet_new_tenant_admissions_level_at_admission_check";
+/** Postgres's code for a row a CHECK refuses. sqlite has none, and no sqlite store outlives the build that made it. */
+const CHECK_REFUSED = "23514";
+
+/**
+ * A TABLE MADE BEFORE A LEVEL EXISTED REFUSES ITS NAME. Production's was made in
+ * October 2026, when there were three, and CREATE TABLE IF NOT EXISTS leaves it
+ * as it is: with the variable at `paper` no new tenant could be recorded, and
+ * admitNewTenant holds a tenant it could not record.
+ *
+ * ASKED ONLY ONCE A RECORD HAS BEEN REFUSED, never at the start. Nothing is
+ * altered and no lock is taken until a level needs it, and a table that cannot
+ * be altered (a role that does not own it, a lock that never comes free) stops
+ * the levels its old check refuses and no other.
+ *
+ * FOUND BY WHAT IT SAYS, NOT BY ITS NAME. One left behind under another name
+ * would go on refusing beside the new one. ONLY EVER WIDENED: every word the old
+ * check took is in the new one, so a replica still running the previous build
+ * goes on recording, and two replicas doing this at once end in the same place.
+ *
+ * TWO SECONDS FOR THE LOCK (ledger-migrations.ts says why): an ALTER left
+ * waiting behind a long read makes every later read of the table wait behind it,
+ * and the reconcile pass reads this table each time. Past that it fails, the
+ * tenant is held, and the next pass tries again.
+ */
+async function widenLevelCheck(db: Db): Promise<void> {
+  const checks = (await db.prepare(
+    `SELECT conname AS name, pg_get_constraintdef(oid) AS def FROM pg_constraint
+     WHERE conrelid = to_regclass('fleet_new_tenant_admissions') AND contype = 'c'`,
+  ).all()) as Array<{ name: unknown; def: unknown }>;
+  const narrow = checks.filter(({ def }) => String(def).includes("level_at_admission")
+    && !ADMISSION_LEVELS.every((level) => String(def).includes(`'${level}'`)));
+  if (narrow.length === 0) return;
+  await db.tx(async (tx) => {
+    await tx.exec("SET LOCAL lock_timeout = '2000ms'");
+    // The usual name too, whatever was found: another replica may have put the new one there since.
+    for (const name of new Set([...narrow.map((c) => String(c.name)), LEVEL_CHECK_NAME])) {
+      await tx.exec(`ALTER TABLE fleet_new_tenant_admissions DROP CONSTRAINT IF EXISTS "${name.replaceAll('"', '""')}"`);
+    }
+    await tx.exec(`ALTER TABLE fleet_new_tenant_admissions ADD CONSTRAINT ${LEVEL_CHECK_NAME} ${LEVEL_CHECK}`);
+  });
+}
 
 /**
  * PROCESS SLOTS THE ROUTE LEAVES FREE UNDER THE CAP: the automatic lane's own
@@ -362,12 +409,20 @@ export async function admitNewTenant(db: Db, s: NewTenantScope & { level: Admiss
     if (refused) return { admitted: false, ...refused };
     if (!s.mayWrite()) return { admitted: false, why: lost, fact: false };
     const digest = newTenantEvidenceDigest(s, s.level);
-    const fresh = await db.tx(async (tx) => {
+    const record = () => db.tx(async (tx) => {
       const r = await tx.prepare(`INSERT INTO fleet_new_tenant_admissions (tenant, smart_account, chain_id, level_at_admission, admitted_at_ms, evidence_digest)
         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (tenant) DO NOTHING`).run(s.tenant, s.account, s.chainId, s.level, s.nowMs, digest);
       // Thrown, not returned: the transaction rolls the insert back.
       if (!s.mayWrite()) throw new Error(lost);
       return r.changes === 1;
+    });
+    const fresh = await record().catch(async (e: unknown) => {
+      // Refused by the check of a table older than this level: brought up to
+      // date, then recorded, once. Any other failure is the answer.
+      if ((e as { code?: unknown } | null)?.code !== CHECK_REFUSED) throw e;
+      if (!s.mayWrite()) throw new Error(lost);
+      await widenLevelCheck(db);
+      return record();
     });
     if (fresh) return { admitted: true, digest, fresh: true };
     const now = await recorded();

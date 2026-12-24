@@ -10,9 +10,9 @@
  *   all                                    every tenant is admitted, at trade
  *   0x<40 hex>:<level>,0x<40 hex>:<level>  only these, each at its own level
  *
- * where <level> is `observe`, `exits-only` or `trade`, and is accepted only
- * once a worker in this tree obeys it (WORKER_ENFORCED_LEVELS: all three, now
- * that worker-admission.ts does). The level reaches the child as
+ * where <level> is `observe`, `paper`, `exits-only` or `trade`, and is accepted
+ * only once a worker in this tree obeys it (WORKER_ENFORCED_LEVELS: all four,
+ * now that worker-admission.ts does). The level reaches the child as
  * MERRYMEN_ADMISSION_LEVEL (childEnv)
  * and nothing else of the value does: the list names other tenants, and a
  * child has no business knowing who else is running, the same reason
@@ -38,7 +38,7 @@
  * pending kill, the source fences) still stops it; the list adds one more
  * reason to stop and removes none.
  *
- * The one route: MERRYMEN_ROLLOUT_NEW_TENANTS (observe | exits-only | trade).
+ * The one route: MERRYMEN_ROLLOUT_NEW_TENANTS (observe | paper | exits-only | trade).
  * On 2026-10-09, with the list naming 49 tenants and production live, a tester
  * created a new agent and nothing ever started for it: no worker, no link code
  * for its bot ("starting up" for good), no line saying why. The list exists so
@@ -81,11 +81,11 @@ import { RAILWAY_ONLY_IDENTITY } from "./deploy-guard-checks";
 import { parseFleetId } from "./fleet-id";
 /**
  * What the child reads its own level from (ADMISSION_LEVEL_ENV), and what an
- * admitted child may do (AdmissionLevel: only these three ever reach a child).
+ * admitted child may do (AdmissionLevel: only these four ever reach a child).
  * The worker's admission gate defines both, once; re-exported for the callers
  * and tests that knew them here. The rollout itself never reaches a child.
  */
-import { ADMISSION_LEVEL_ENV, ADMISSION_LEVELS, type AdmissionLevel } from "./worker-admission";
+import { ADMISSION_LEVEL_ENV, ADMISSION_LEVEL_WORDS, ADMISSION_LEVELS, type AdmissionLevel } from "./worker-admission";
 export { ADMISSION_LEVEL_ENV, ADMISSION_LEVELS, type AdmissionLevel };
 
 export const FLEET_ROLLOUT_ENV = "MERRYMEN_FLEET_ROLLOUT";
@@ -97,7 +97,7 @@ export type RolloutLevel = AdmissionLevel | "held";
 
 /**
  * THE LEVELS A WORKER IN THIS TREE OBEYS, and so the only ones the rollout
- * accepts: all three, the worker's admission gate's own list
+ * accepts: all four, the worker's admission gate's own list
  * (worker-admission.ts ADMISSION_LEVELS).
  *
  * Until that gate was in this tree this was `trade` alone. Nothing in the
@@ -108,7 +108,8 @@ export type RolloutLevel = AdmissionLevel | "held";
  * are deployed in fails open the one time they are deployed out of order. Now
  * a child reads its level at boot and refuses, at the top of
  * processIntentLocked and before any budget is reserved, every intent at
- * `observe` and every entry at `exits-only` (a `rollout-hold` row); one with
+ * `observe` and every entry at `exits-only` (a `rollout-hold` row), and at
+ * `paper` its rail simulates whatever it admits; one with
  * no level at all, hosted, reads as `observe`. A child runs the orchestrator's
  * own tree (orchestrator.ts WORKER_ENTRY), so the two halves can no longer be
  * deployed apart.
@@ -156,7 +157,7 @@ export function railwayHosted(env: Env): boolean {
 }
 
 /** `<tenant>:<level>`. The tenant is fleet-id.ts's to read: only a 0x one is admitted. */
-const ENTRY = /^(.*):(observe|exits-only|trade)$/;
+const ENTRY = new RegExp(`^(.*):(${ADMISSION_LEVELS.join("|")})$`);
 const refuse = (why: string) =>
   new Error(`${FLEET_ROLLOUT_ENV} ${why}; refusing to start rather than guess which tenants it admits`);
 
@@ -172,7 +173,7 @@ function parseRollout(raw: string): FleetRollout {
     // that does not parse is not something to repeat into a log as if it were.
     const m = ENTRY.exec(entry);
     const id = m ? parseFleetId(m[1]) : null;
-    if (!m || !id) throw refuse(`entry ${i + 1} is not none, all or 0x<40 hex>:observe|exits-only|trade`);
+    if (!m || !id) throw refuse(`entry ${i + 1} is not none, all or 0x<40 hex>:${ADMISSION_LEVELS.join("|")}`);
     // A Solana id, or any other that is not 0x and 40 hex: this build runs
     // no such tenant, so naming one is a promise it cannot keep.
     if (id.kind !== "evm") throw refuse(`entry ${i + 1} names a tenant that is not a complete Robinhood Chain address (0x and 40 hex), and this build admits no other chain's`);
@@ -181,7 +182,7 @@ function parseRollout(raw: string): FleetRollout {
     // be something else, and nobody can say which.
     if (levels.has(tenant)) throw refuse(`entry ${i + 1} names a tenant an earlier entry already named`);
     // Well-formed, and still not a promise this build can keep. The level is
-    // one of the grammar's three words, so naming it repeats nothing else.
+    // one of the grammar's own words, so naming it repeats nothing else.
     const level = m[2] as AdmissionLevel;
     if (!WORKER_ENFORCED_LEVELS.has(level)) {
       throw refuse(`entry ${i + 1} asks for ${level}, which no worker in this build enforces; name it at a level one does, or leave it out`);
@@ -224,7 +225,7 @@ const refuseNew = (why: string) =>
  * THE LEVEL MERRYMEN_ROLLOUT_NEW_TENANTS ASKS FOR, OR NULL WHEN UNSET. Throws
  * on anything else, by the rollout's own rule: runOrchestrator asks this at
  * boot beside fleetRollout, so a typo is a failed boot, never a guess. One of
- * the grammar's three words, exactly (whitespace around it ignored, as around
+ * the grammar's four words, exactly (whitespace around it ignored, as around
  * a rollout entry), and only one a worker in this build enforces. No `none`,
  * `off` or empty value: removing the variable is the one way to turn it off.
  *
@@ -235,10 +236,9 @@ const refuseNew = (why: string) =>
 export function rolloutNewTenants(env: Env = process.env): AdmissionLevel | null {
   const raw = env[ROLLOUT_NEW_TENANTS_ENV];
   if (raw === undefined) return null;
-  const value = raw.trim();
-  if (value !== "observe" && value !== "exits-only" && value !== "trade") {
-    throw refuseNew("is not observe, exits-only or trade (remove it to admit no tenant the list does not name)");
-  }
+  const asked = raw.trim();
+  const value = ADMISSION_LEVELS.find((level) => level === asked);
+  if (!value) throw refuseNew(`is not ${ADMISSION_LEVEL_WORDS} (remove it to admit no tenant the list does not name)`);
   if (!WORKER_ENFORCED_LEVELS.has(value)) throw refuseNew(`asks for ${value}, which no worker in this build enforces`);
   return value;
 }
@@ -334,7 +334,7 @@ export function rolloutAdmitsWholeFleet(env: Env = process.env): boolean {
 }
 
 /**
- * THE ROSTER, AS THE HEARTBEAT SAYS IT. The three levels count tenants the
+ * THE ROSTER, AS THE HEARTBEAT SAYS IT. The levels count tenants the
  * rollout admits that have a key which has not expired and no accounting hold:
  * admitted, which is not the same as running (a lease another replica holds,
  * the process cap, a book whose restore failed). Everybody else is one of the
@@ -345,6 +345,12 @@ export interface RolloutCounts {
   trade: number;
   "exits-only": number;
   observe: number;
+  /**
+   * Practising on pretend money. Present only when somebody is, so a fleet with
+   * nobody at `paper` publishes exactly the counts it did before the level
+   * existed: an absent figure is nobody, like `new` below.
+   */
+  paper?: number;
   /** Not admitted by the rollout, or named by the accounting hold: the operator holds it. */
   held: number;
   /** Admitted and not held, but its key has expired: it cannot sign, so nothing runs. */
@@ -386,7 +392,7 @@ export function rolloutCounts(
     if (level === "held" || pass.accountingHeld?.has(tenant)) counts.held += 1;
     else if (pass.unexpired && !pass.unexpired.has(tenant)) counts.expired += 1;
     else {
-      counts[level] += 1;
+      counts[level] = (counts[level] ?? 0) + 1;
       if (routeOpen && pass.newTenants?.has(tenant) && newTenantRouteOpen(tenant, env)) counts.new! += 1;
     }
   }
@@ -428,6 +434,8 @@ export function rolloutLine(counts: RolloutCounts | null, env: Env = process.env
   if (!counts) return `fleet| rollout ${scopeName(env)} — the last pass could not read the roster`;
   return (
     `fleet| rollout ${scopeName(env)} — admitted: trade ${counts.trade} · exits-only ${counts["exits-only"]} · ` +
+    // Said only while somebody is at it, for the same reason as "new" below.
+    (counts.paper === undefined ? "" : `paper ${counts.paper} · `) +
     // "new N": of the admitted just counted, how many the new-tenant route
     // admitted. Said only while it is open, so the line is unchanged without it.
     `observe ${counts.observe}${counts.new === undefined ? "" : ` · new ${counts.new} of those`}; not run: held ${counts.held} · expired ${counts.expired}` +
@@ -456,10 +464,11 @@ export function rolloutStartupLine(rollout: FleetRollout): string {
       ? `fleet rollout: ${FLEET_ROLLOUT_ENV} unset off Railway — every tenant is admitted at trade, as before`
       : "fleet rollout: all — every tenant is admitted at trade";
   }
-  const by = { trade: 0, "exits-only": 0, observe: 0 };
+  const by: Record<AdmissionLevel, number> = { trade: 0, "exits-only": 0, paper: 0, observe: 0 };
   for (const level of rollout.levels.values()) by[level] += 1;
   return (
-    `fleet rollout: ${rollout.levels.size} named tenant(s) — trade ${by.trade} · exits-only ${by["exits-only"]} · observe ${by.observe}; ` +
+    `fleet rollout: ${rollout.levels.size} named tenant(s) — trade ${by.trade} · exits-only ${by["exits-only"]} · ` +
+    `${by.paper ? `paper ${by.paper} · ` : ""}observe ${by.observe}; ` +
     "every other tenant is held, and the fleet-wide writers (history repair, holder-claims backfill, MCP background) stay off"
   );
 }

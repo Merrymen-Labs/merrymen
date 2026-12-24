@@ -145,7 +145,7 @@ export interface RailNotice {
   wouldBlock: RefuseRule | null;
 }
 
-const RULES: readonly RefuseRule[] = ["not-armed", "dead-policy", "grant-too-wide", "no-executor", "live-not-enabled", "wrong-chain", "no-gas", "no-cash"];
+const RULES: readonly RefuseRule[] = ["not-armed", "dead-policy", "grant-too-wide", "no-executor", "live-not-enabled", "real-money-held", "wrong-chain", "no-gas", "no-cash"];
 
 export function parseRailNotice(message: string, at: number): RailNotice | null {
   // These notices are persisted across releases. Classify the stable cause,
@@ -526,7 +526,7 @@ export const UNKNOWN_FROM_SHARED = [
 /** Added only when this agent's recovery report could not be read (InactivityInputs.hold is "unavailable"). */
 const HOLD_UNREAD = "Whether the agent is held for recovery right now: its recovery report could not be read, so this diagnosis is made as if it were not held.";
 
-const RAIL_BLOCKERS: ReadonlySet<string> = new Set(["not-armed", "dead-policy", "grant-too-wide", "no-executor", "wrong-chain"]);
+const RAIL_BLOCKERS: ReadonlySet<string> = new Set(["not-armed", "dead-policy", "grant-too-wide", "no-executor", "real-money-held", "wrong-chain"]);
 
 function railRemedy(rule: string): string[] {
   const r = rejectRuleRemedy(rule);
@@ -652,7 +652,12 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
     } else if (blocker === "no-gas" || blocker === "no-cash") {
       add({ category: "live_rail", status: "ok", kind: null, summary: "Every leg of the live rail except funding is available (see funding).", observed, recorded_at: beat });
     } else if (blocker && RAIL_BLOCKERS.has(blocker)) {
-      add({ category: "live_rail", status: liveIntended ? "blocking" : "warning", kind: "live_rail_blocked", summary: `${liveIntended ? "Not trading for real" : "Live trading is off; when turned on it would not trade for real"}: ${view?.text ?? blocker}.`, observed, recorded_at: beat, remedy: railRemedy(blocker), evidence: view?.is_fault && !view.owner_can_fix ? ["This is on Merrymen's side to fix, not yours."] : [] });
+      // MERRYMEN'S HOLD IS NOT WHY A PRACTISING AGENT IS QUIET. It stops real
+      // orders and changes nothing about pretend ones, so while the agent
+      // practises it stands beside the cause; named as the cause, it would hide
+      // a strategy that has nothing to trade. With practice off it is the cause.
+      const practisesUnderHold = blocker === "real-money-held" && row.mode === "paper";
+      add({ category: "live_rail", status: liveIntended && !practisesUnderHold ? "blocking" : "warning", kind: "live_rail_blocked", summary: `${liveIntended ? "Not trading for real" : "Live trading is off; when turned on it would not trade for real"}: ${view?.text ?? blocker}.`, observed, recorded_at: beat, remedy: railRemedy(blocker), evidence: view?.is_fault && !view.owner_can_fix ? ["This is on Merrymen's side to fix, not yours."] : [] });
     } else if (blocker) {
       add({ category: "live_rail", status: liveIntended ? "blocking" : "warning", kind: "live_rail_blocked", summary: `The worker reports a live-rail blocker this server does not recognise (${blocker.slice(0, 40)}).`, observed, recorded_at: beat });
     } else {

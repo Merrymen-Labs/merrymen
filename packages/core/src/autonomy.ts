@@ -51,6 +51,18 @@ export type RefuseRule =
    * blocked nor in need of a signature.
    */
   | "live-not-enabled"
+  /**
+   * OURS TO OPEN, AND THE OWNER CAN DO NOTHING ABOUT IT. The operator runs this
+   * agent on pretend money only (the worker's `paper` admission level,
+   * worker-admission.ts): the owner has asked for real trading, and the service
+   * has not opened it for them.
+   *
+   * Said ahead of every fault below, because while it stands no signature,
+   * deposit or network switch changes anything, and an owner sent to buy ETH
+   * for an account nothing will spend from has been misled. ABSENT from
+   * `OWNER_ACTION` for the same reason.
+   */
+  | "real-money-held"
   | "wrong-chain"
   | "no-gas"
   | "no-cash";
@@ -92,6 +104,13 @@ export function liveBlockerText(rule: RefuseRule): string {
       // So this says only what is true either way. Whether anything is being
       // simulated is carried by `mode`, which every caller already has.
       return "live trading is off, so no real orders are placed — turn it on in Settings when you want it to trade for real";
+    case "real-money-held":
+      // NAMES WHOSE MOVE IT IS, and rules out the two an owner would otherwise
+      // try. It has to finish both sentences it is embedded in — "NOT trading
+      // for real yet: …" and "when you do turn it on, …" (exec-mode.ts) — and,
+      // like the case above, it reaches an agent that simulates and one that
+      // does nothing, so it claims neither.
+      return "Merrymen still has to open real trading for this agent — that is ours to do, so there is nothing for you to sign or send";
     case "wrong-chain":
       return "this key is for a different network than the one trading happens on";
     case "no-gas":
@@ -524,6 +543,9 @@ function verdictOf(input: AutonomyInput): Verdict {
      * that changes the choice.
      */
     const byChoice = rule === "live-not-enabled";
+    // AND NOTHING TO FUND EITHER WHILE THE SERVICE HOLDS REAL TRADING BACK: a
+    // deposit would sit in an account nothing may spend from.
+    const held = rule === "real-money-held";
     return {
       state: "paper",
       label: "PAPER",
@@ -533,7 +555,7 @@ function verdictOf(input: AutonomyInput): Verdict {
       headline: null,
       action: byChoice
         ? { label: "Start live trading", kind: "start-live" }
-        : unfunded
+        : unfunded && !held
           ? { label: "Add funds", kind: "add-funds" }
           : null,
       simulated: true,
@@ -565,7 +587,8 @@ function verdictOf(input: AutonomyInput): Verdict {
     rule,
     needsOwnerAction: false,
     headline: null,
-    action: input.realCashUsd === 0 ? { label: "Add funds", kind: "add-funds" } : null,
+    // Not while the service holds real trading back — see the paper arm.
+    action: input.realCashUsd === 0 && rule !== "real-money-held" ? { label: "Add funds", kind: "add-funds" } : null,
     simulated: false,
     moneyLabel: REAL_LABEL,
   };
@@ -665,6 +688,7 @@ function normaliseRule(v: RefuseRule | string | null | undefined): RefuseRule | 
     // whole purpose is to explain that practising is deliberate would arrive as
     // no explanation at all.
     case "live-not-enabled":
+    case "real-money-held":
     case "wrong-chain":
     case "no-gas":
     case "no-cash":

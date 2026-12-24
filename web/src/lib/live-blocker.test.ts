@@ -195,6 +195,23 @@ describe("the owner is told on the screen they actually open", () => {
     assert.match(agent, /onClick=\{onSettings\}/, "and points at where the switch lives");
   });
 
+  it("AND ONE THAT IS MERRYMEN'S TO CLEAR OFFERS NOTHING AT ALL, and says so", () => {
+    // The operator runs this agent on pretend money (the worker's `paper`
+    // admission level). Its owner has already turned Live trading on, so the
+    // three things they would try next are the switch, a signature and a
+    // deposit — and none of them changes it.
+    const a = blockerAdvice("real-money-held");
+    assert.ok(a);
+    assert.equal(a.fault, false, "nothing is broken: no red panel, no attention item");
+    assert.equal(a.funding, false);
+    assert.equal(a.resign, false);
+    assert.match(a.say, /Merrymen has not opened real trading/);
+    assert.match(a.say, /nothing for you to sign or send/);
+    assert.doesNotMatch(a.say, /Settings|Turn on|soon|shortly/i, "no switch to try, and no promise about when");
+    assert.doesNotMatch(a.say, /practis|simulat/i, "the rule alone cannot know that");
+    assert.match(a.say, /no real orders/i);
+  });
+
   it("no-executor stops asking the owner for a signature it never needed", () => {
     const a = blockerAdvice("no-executor");
     assert.ok(a);

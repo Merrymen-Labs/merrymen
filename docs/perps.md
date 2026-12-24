@@ -408,8 +408,8 @@ nothing reaches a venue, a key or real money.
   same levels before the lane (`worker-admission.ts ownerPerpExitRefusal`,
   the answer `admissionRefusal` gives a reduce-only exit). At `observe` (a
   tenant the rollout holds) the claimed exit is answered and never run:
-  nothing is closed and a Close all pauses nothing; `exits-only` and `trade`
-  let it go; a draining worker starts nothing. The lane closes what the
+  nothing is closed and a Close all pauses nothing; `paper`, `exits-only` and
+  `trade` let it go; a draining worker starts nothing. The lane closes what the
   practice book holds now (`lane.ts close`, `flatten`), under its lock, with
   the protective close's slippage, filed under source `chat` (provenance
   owner-command) before anything is placed, and booked by the paper engine as

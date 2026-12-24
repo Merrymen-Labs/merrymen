@@ -940,7 +940,7 @@ cleanly again, is never approved twice.
 
 ## Genuinely new tenants under an explicit list
 
-`MERRYMEN_ROLLOUT_NEW_TENANTS=observe|exits-only|trade`.
+`MERRYMEN_ROLLOUT_NEW_TENANTS=observe|paper|exits-only|trade`.
 `worker/src/new-tenant-admission.ts` (the proof and the record),
 `worker/src/fleet-rollout.ts` (the level), `worker/src/orchestrator.ts`
 (`refreshNewTenantAdmissions`, `newTenantFreeCheck`, `newTenantLooksNew`,
@@ -1009,6 +1009,37 @@ the next restart. It runs at the variable's level **as it reads now**:
 lowering the variable lowers every new tenant, and removing it holds them all.
 A tenant the list names runs at the list's level, recorded or not.
 
+### `paper`: new agents practise, and nothing real moves
+
+At `observe` a new agent refuses its own pretend trades too, so its owner
+watches an agent that never does anything. At `paper` it trades its practice
+book at live prices, and no real operation is signed, whatever the owner has
+switched on: `worker/src/exec-mode.ts` (`realMoneyHeld`) takes the live rail
+away, and `worker/src/index.ts` asks the level again before the executor, the
+key install and the agent's own energy buy.
+
+- **Not for an account that has traded for real.** Its tick would value the
+  practice book and its stops would watch practice holdings, so nothing on
+  screen would be what it holds. When the worker's own ledger shows a signed
+  operation, or the cost of a real position, or cannot be read, the worker
+  runs that account at `observe` and says so once
+  (`[admission] level observe for this account — …`). The orchestrator does
+  not know: its counts still file the tenant under `paper`. Do not name a
+  tenant with a real history at `:paper`; use `:exits-only`.
+- **The owner's practice setting still counts.** One who switched "Paper
+  trading" off gets no pretend trades, and at this level no real ones.
+- **What the owner reads**, once they have turned Live trading on: that
+  Merrymen has not opened real trading for the agent yet, that this is ours to
+  do, and that there is nothing to sign or send.
+- **To turn it on**: deploy the build that knows the word first, and only then
+  set the variable and deploy again. An older build refuses to start on a
+  word it does not know. **Before a rollback**, set it back to `observe`.
+- `fleet_new_tenant_admissions` was first made with a check that takes three
+  levels. The first record at `paper` widens it, in the same pass. Where the
+  database refuses that (the role does not own the table, or the lock stays
+  taken for two seconds), the tenant is held with an `[alert]` and tried again
+  next pass; the other levels are recorded as before.
+
 ### Restarts and two orchestrators
 
 - **Crash after the record, before the spawn:** the next process reads the
@@ -1035,7 +1066,8 @@ A tenant the list names runs at the list's level, recorded or not.
 - Each pass, when it changes (or every five minutes):
   `new tenants (MERRYMEN_ROLLOUT_NEW_TENANTS=<level>): N admitted this pass · W waiting for a process slot · H not new and held (V with a home or archive on the volume, P with history in Postgres) · U not answered this pass`.
 - The heartbeat's rollout line:
-  `fleet| rollout 49 named (new at <level>) — admitted: trade … · exits-only … · observe … · new N of those; not run: held … · expired …`.
+  `fleet| rollout 49 named (new at <level>) — admitted: trade … · exits-only … · paper … · observe … · new N of those; not run: held … · expired …`
+  (`paper` is there only when somebody is at it, and is never part of `trade`).
   `new N` counts the admitted tenants that came in this way, and they are
   already counted in their level. The heartbeat row carries `new` beside the
   levels.

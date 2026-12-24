@@ -99,13 +99,16 @@ describe("the lookups answer with names, and truthfully", () => {
   for (const [level, expected] of [
     ["observe", /Service observation hold:.*buys and sells are blocked/],
     ["exits-only", /Service exit-only hold: new buys are blocked/],
+    // Not a hold on trading, and never said as one: it is trading, with pretend money.
+    ["paper", /Practice level: this agent trades pretend money at live prices, and Merrymen has not opened real trading for it yet/],
   ] as const) {
-    it(`shows the current ${level} service hold before any rejected order exists`, async () => {
+    it(`shows the current ${level} level before any order has been affected by it`, async () => {
       const context = ctx(SHOGUN) as ToolContext;
       context.status.admission = { level, draining: false };
       for (const out of [readStatus(context.status), await toolByName("agent_status")!.run({}, context)]) {
         assert.match(out, expected);
-        assert.match(out, /service operator controls this hold/);
+        assert.match(out, level === "paper" ? /service operator controls this level/ : /service operator controls this hold/);
+        if (level === "paper") assert.doesNotMatch(out, /blocked|Service .*hold/);
         assert.doesNotMatch(out, /OTHER_SECRET|0x0000000000000000000000000000000000000b0b|MERRYMEN_/);
       }
       const settings = await toolByName("settings")!.run({}, context);

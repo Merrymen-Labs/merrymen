@@ -220,6 +220,7 @@ export function admissionStatusLine(admission: StatusContext["admission"]): stri
   if (!admission) return null;
   if (admission.draining) return "Service restart: this agent is restarting and sends no new orders.";
   if (admission.level === "observe") return "Service observation hold: this agent can read and review, but buys and sells are blocked. The service operator controls this hold.";
+  if (admission.level === "paper") return "Practice level: this agent trades pretend money at live prices, and Merrymen has not opened real trading for it yet. The service operator controls this level.";
   if (admission.level === "exits-only") return "Service exit-only hold: new buys are blocked; existing positions may be closed through the usual risk checks. The service operator controls this hold.";
   return null;
 }

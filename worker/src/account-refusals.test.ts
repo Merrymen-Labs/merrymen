@@ -41,6 +41,7 @@ const ARMING: Record<RefuseRule, true> = {
   "grant-too-wide": true,
   "no-executor": true,
   "live-not-enabled": true,
+  "real-money-held": true,
   "wrong-chain": true,
   "no-gas": true,
   "no-cash": true,
@@ -90,13 +91,21 @@ describe("the public feed", () => {
   it("KEEPS a model's refused thesis on a budget or arming rule", () => {
     // The strategist's reason is its own view; the refusal is its honest
     // outcome. That is a post, and thesis-policy says so at the TRADED_ONLY rule.
-    // (The one exception is a rule that halts every buy from every producer —
-    // the drawdown breaker — pinned in drawdown-halt.test.ts.)
+    // (The exception is a rule that halts every buy from every producer — the
+    // drawdown breaker, and the service's own holds — pinned in
+    // drawdown-halt.test.ts and below.)
     const post = publishableThesis(
       refused("ops-cap", { source: "strategist", reason: "NVDA held its level through the open; adding" }),
     );
     assert.ok(post);
     assert.equal(post!.outcome, "refused");
+  });
+
+  it("DROPS a model's refusal too when it is the service holding real trading back — it says nothing about the coin", () => {
+    for (const source of ["strategist", "strategy:steady-basket"]) {
+      const row = refused("real-money-held", { source, reason: "NVDA held its level through the open; adding" });
+      assert.equal(publishableThesis(row), null, source);
+    }
   });
 
   it("KEEPS the same strategy's trades when they land", () => {

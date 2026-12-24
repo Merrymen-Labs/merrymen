@@ -156,6 +156,9 @@ describe("THE ASK'S OWN REFUSALS, in order, before anything is read", () => {
       "if (isPaused())",
       "if (grant.chainId !== MERRYMEN_TOKEN.chainId) return no(ENERGY_NOT_MAINNET);",
       'const judged = tickBook.judge("buy");',
+      // Ahead of the line that sends the owner to the Live switch: while the
+      // service keeps this agent on pretend money, that switch opens nothing.
+      'if (admission.level === "paper") return no(ENERGY_REAL_MONEY_HELD);',
       'if (rail.mode !== "live") return no(energyNeedsLiveLine(liveBlockerText(rail.rule)));',
       "if (!route || !limits.energy) return no(ENERGY_RESIGN);",
       "energyBuysInFlight(agentId,",

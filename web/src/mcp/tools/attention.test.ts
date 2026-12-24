@@ -167,6 +167,9 @@ test("live blockers: funding and re-signing are act_now with the page that fixes
   d.raw.prepare("UPDATE agents SET live_blocker = 'live-not-enabled'").run();
   assert.deepEqual((await ask()).items, [], "live trading switched off is the owner's choice, not a fault");
 
+  d.raw.prepare("UPDATE agents SET live_blocker = 'real-money-held'").run();
+  assert.deepEqual((await ask()).items, [], "nor is real trading Merrymen has not opened: nothing is broken and nobody can act on it");
+
   d.raw.prepare("UPDATE agents SET live_blocker = 'no-executor'").run();
   item = only(await ask(), "live-blocker");
   assert.equal(item.severity, "today");

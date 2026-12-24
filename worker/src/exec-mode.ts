@@ -100,7 +100,8 @@ export function executionBlockerNotice(v: ExecMode): string {
   if (v.mode === "live") return "trading for real — every leg of the live rail is available";
   return `NOT trading for real yet: ${liveBlockerText(v.rule)}. ` +
     (v.mode === "paper"
-      ? "Fills below are simulated at live prices until that is fixed."
+      // "Fixed" is the word for a fault, and the operator's hold is not one.
+      ? `Fills below are simulated at live prices until ${v.rule === "real-money-held" ? "then" : "that is fixed"}.`
       : "No real orders or simulated fills are being placed while this is blocked.");
 }
 
@@ -237,6 +238,20 @@ export interface ExecInputs {
    * everybody for it to expose.
    */
   enforceLiveIntent?: boolean;
+  /**
+   * HAS THE OPERATOR KEPT THIS AGENT ON PRETEND MONEY? True at the worker's
+   * `paper` admission level and nowhere else (worker-admission.ts, index.ts).
+   *
+   * ONLY EVER RESTRICTS, like every operator switch in this file: true takes
+   * the live rail away, false or absent changes nothing. It is not consent and
+   * cannot stand in for it, so it can move no agent TOWARDS real money.
+   *
+   * A TERM OF THE RAIL, NOT A CHECK BESIDE IT. The tick values its book, reports
+   * its mode and picks its fill from this one answer. A hold asked for only at
+   * the order gate would leave the tick valuing a real account whose every
+   * order is simulated, which is the disagreement this file was written to end.
+   */
+  realMoneyHeld?: boolean;
 }
 
 /**
@@ -275,6 +290,10 @@ export function canTradeForReal(a: ExecInputs): boolean {
     // is not a defect. Everything below is something we could fix or the owner
     // could fund; this one we must be given.
     consented(a) &&
+    // THE OPERATOR'S HOLD, beside consent because nothing below it can lift it:
+    // no deposit, signature or bundler key opens real trading for an agent the
+    // service runs on pretend money.
+    !a.realMoneyHeld &&
     a.armed &&
     a.executor &&
     a.chainId === TRADEABLE_CHAIN_ID &&
@@ -333,6 +352,18 @@ export function execModeOf(a: ExecInputs): ExecMode {
   // an unexplained dead end.
   const blocker = liveBlocker(a);
 
+  // HELD ON PRETEND MONEY: what paper is for, and what would still be in the
+  // way is measured behind it exactly as it is for an owner practising by
+  // choice, and for the same reason — asked with the hold lifted, so the answer
+  // is about the machinery alone. It is NOT today's problem, a too-wide wall
+  // included: no real operation will be signed while the hold stands, so these
+  // fills imply nothing about one.
+  if (blocker === "real-money-held") {
+    const probe = { ...a, realMoneyHeld: false };
+    const wouldBlockLive = canTradeForReal(probe) ? null : liveBlocker(probe);
+    return { mode: a.paperTradingEnabled ? "paper" : "refuse", rule: blocker, wouldBlockLive };
+  }
+
   // A WALL THAT CANNOT BE INSTALLED IS NOT SIMULATED EITHER.
   //
   // Every other blocker here is a condition the world might fix — money
@@ -369,6 +400,11 @@ export function liveBlocker(a: ExecInputs): RefuseRule {
   // owner re-sign his key over and over to clear a banner about a network he
   // was not trying to trade on.
   if (!consented(a)) return "live-not-enabled";
+  // BEHIND CONSENT AND AHEAD OF EVERY FAULT. An owner who never asked for real
+  // trading is told that first; one who did is told that the service has not
+  // opened it, before being sent to sign, fund or switch anything for an
+  // account that would still not trade.
+  if (a.realMoneyHeld) return "real-money-held";
   if (a.deadPolicy) return "dead-policy";
   // Beside dead-policy because the remedy is the same shape — only the owner can
   // fix it — but it is NARROWER: re-signing the same wall changes nothing, so

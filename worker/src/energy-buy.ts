@@ -261,6 +261,15 @@ export const ENERGY_RESIGN =
   "My signed key has no route to buy my own energy yet — re-sign at /grant (revoking the old permissions requires network fees). " +
   `${WAY_ROUND}`;
 
+/**
+ * The service runs this agent on pretend money only (worker-admission.ts
+ * `paper`). Its own sentence, because the one below ends by sending the owner to
+ * a switch that would not open it.
+ */
+export const ENERGY_REAL_MONEY_HELD =
+  "I buy my own energy only while trading live, and Merrymen hasn't opened real trading for me yet. " +
+  "You can send $MERRYMEN to my account on Robinhood Chain directly — it counts the moment it lands.";
+
 /** Not trading live: the energy buy spends real USDG only on the live rail. `blocker` is liveBlockerText's clause. */
 export function energyNeedsLiveLine(blocker: string | null): string {
   return (

@@ -47,8 +47,11 @@ private val OWNER_ACTION_RULES = setOf("dead-policy", "grant-too-wide", "wrong-c
 /** core normaliseRule: a rule this build does not know is dropped, never passed on. */
 private val KNOWN_RULES = setOf(
   "not-armed", "dead-policy", "grant-too-wide", "no-executor",
-  "live-not-enabled", "wrong-chain", "no-gas", "no-cash",
+  "live-not-enabled", "real-money-held", "wrong-chain", "no-gas", "no-cash",
 )
+
+/** core autonomy.ts: no "Add funds" while practising by choice, or while Merrymen holds real trading back. */
+private val NOT_FUNDING_RULES = setOf("live-not-enabled", "real-money-held")
 
 private fun GrantView.grantSeconds(key: String): Double? =
   ((grant as? JsonObject)?.get(key) as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()
@@ -80,9 +83,9 @@ fun autonomyOf(g: GrantView, nowMs: Long): Autonomy {
       if (silentSince != null) v(AutonomyState.NotRunning, silent = silentSince) else v(AutonomyState.Checking)
     rule != null && rule in OWNER_ACTION_RULES -> v(AutonomyState.Blocked, owner = true)
     silentSince != null -> v(AutonomyState.NotRunning, silent = silentSince)
-    paper -> v(AutonomyState.Paper, addFunds = rule != "live-not-enabled" && cash == 0.0)
+    paper -> v(AutonomyState.Paper, addFunds = rule !in NOT_FUNDING_RULES && cash == 0.0)
     g.mode == "live" -> v(AutonomyState.Live, r = null)
-    else -> v(AutonomyState.Idle, addFunds = cash == 0.0)
+    else -> v(AutonomyState.Idle, addFunds = rule != "real-money-held" && cash == 0.0)
   }
   // core expiresSoonOf: expiry is the blocked arm's own; 1..3 whole days otherwise.
   val soon = if (expired || soonDays == null || soonDays < 1 || soonDays > RENEW_SOON_DAYS) null else soonDays

@@ -1218,8 +1218,9 @@ export function childEnv(tenant: string, opts: { tgGroupsOff?: boolean; flowBrok
    * THE ROLLOUT, REDUCED TO THIS TENANT'S OWN LEVEL (fleet-rollout.ts).
    *
    * The level is for the worker's admission gate (worker-admission.ts), which
-   * reads it once at boot: `observe` refuses every intent, `exits-only` every
-   * entry, `trade` nothing, and a hosted child without it reads as `observe`.
+   * reads it once at boot: `observe` refuses every intent, `paper` keeps every
+   * trade on the practice book, `exits-only` refuses every entry, `trade`
+   * nothing, and a hosted child without it reads as `observe`.
    * The rollout accepts exactly the levels that gate obeys
    * (WORKER_ENFORCED_LEVELS). Always set, and always set here,
    * overwriting anything the orchestrator's own env carried under that name:
@@ -14015,9 +14016,10 @@ export async function runOrchestrator(): Promise<void> {
   // Railway, refuses here, before the halt, the volume or a lease is touched.
   const rollout = fleetRollout(process.env);
   // AND THE NEW-TENANT ROUTE'S LEVEL (fleet-rollout.ts rolloutNewTenants), on
-  // the same rule: unset or one of observe, exits-only, trade, and anything
-  // else refuses here. Accepted beside `none` and `all`, where it does
-  // nothing, so the emergency stop never needs it removed to boot.
+  // the same rule: unset or one of the levels the worker's gate obeys
+  // (ADMISSION_LEVELS), and anything else refuses here. Accepted beside `none`
+  // and `all`, where it does nothing, so the emergency stop never needs it
+  // removed to boot.
   rolloutNewTenants(process.env);
   // AND THE RESUME ADMISSION VARIABLES (ledger-resume.ts), on the same rule:
   // malformed refuses boot, never a guess at which tenants were meant.

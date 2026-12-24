@@ -27,13 +27,17 @@ import { parseOrderBookDetails } from "./perps/markets";
 import { perpExitNotAdmittedLine, readPerpExitOrder } from "./perps/owner-order";
 import { ownerRejectRuleLabel } from "./thesis-policy";
 import {
+  ADMISSION_LEVELS,
   ADMISSION_LEVEL_ENV,
+  ADMISSION_LEVEL_WORDS,
   DRAIN_INTENT_CHAIN_MS,
   DrainingRefused,
+  admissionFor,
   admissionFrom,
   admissionRefusal,
   drainIntentChain,
   ownerPerpExitRefusal,
+  realMoneyAdmitted,
   type AdmissionLevel,
 } from "./worker-admission";
 
@@ -47,8 +51,10 @@ const ADAPTER = "0x00000000000000000000000000000000000000ab" as const;
 const CURVE = "0x00000000000000000000000000000000000000ac" as const;
 
 describe("the level, from the environment", () => {
-  it("EACH OF THE THREE WORDS IS ITS OWN LEVEL, hosted or not", () => {
-    for (const level of ["observe", "exits-only", "trade"] as const) {
+  it("EACH OF THE FOUR WORDS IS ITS OWN LEVEL, hosted or not", () => {
+    assert.deepEqual([...ADMISSION_LEVELS], ["observe", "paper", "exits-only", "trade"]);
+    assert.equal(ADMISSION_LEVEL_WORDS, "observe, paper, exits-only or trade");
+    for (const level of ADMISSION_LEVELS) {
       for (const hosted of [true, false]) {
         assert.equal(admissionFrom(level, hosted).level, level, `${level}, hosted=${hosted}`);
         assert.equal(admissionFrom(` ${level}\n`, hosted).level, level, "surrounding whitespace is not a different word");
@@ -71,13 +77,68 @@ describe("the level, from the environment", () => {
   it("A VALUE NOBODY CAN READ IS NOT PERMISSION — observe, hosted or not, and the value is not echoed", () => {
     // `held` and `halt` are words the rollout grammar does not hand a child;
     // a list is the orchestrator's variable, not this one.
-    for (const raw of ["TRADE", "Exits-Only", "exits_only", "held", "halt", "all", "trade,observe", "1", "yes"]) {
+    for (const raw of ["TRADE", "Exits-Only", "exits_only", "Paper", "practice", "held", "halt", "all", "trade,observe", "1", "yes"]) {
       for (const hosted of [true, false]) {
         const a = admissionFrom(raw, hosted);
         assert.equal(a.level, "observe", `${raw}, hosted=${hosted}`);
         assert.ok(!a.why.includes(raw), `the boot line must not echo operator input: ${a.why}`);
       }
     }
+  });
+});
+
+/**
+ * PAPER IS FOR AN ACCOUNT THAT HAS NEVER TRADED FOR REAL. On the paper rail a
+ * tick values the pretend book: a real position would go unvalued, its stop-loss
+ * unwatched, and its owner's Sell would sell pretend tokens and say it had sold.
+ */
+describe("the level for the account being armed", () => {
+  const never = async () => false, before = async () => true;
+  const unreadable = async (): Promise<boolean> => { throw new Error("SQLITE_BUSY: 0xsecret"); };
+  const at = (level: AdmissionLevel) => ({ level, why: "from the variable" });
+
+  it("an account that has only ever practised, or never traded at all, practises", async () => {
+    const a = at("paper");
+    assert.equal(await admissionFor(a, never), a, "unchanged, reason and all");
+  });
+
+  it("ONE THAT HAS TRADED FOR REAL IS HELD AT OBSERVE, and the line says why", async () => {
+    const a = await admissionFor(at("paper"), before);
+    assert.equal(a.level, "observe");
+    assert.match(a.why, /^from the variable, but this account has traded for real — held at observe/);
+  });
+
+  it("a ledger that cannot be read is not a clean one: held, and the error text is not repeated", async () => {
+    const a = await admissionFor(at("paper"), unreadable);
+    assert.equal(a.level, "observe");
+    assert.match(a.why, /could not be read/);
+    assert.doesNotMatch(a.why, /0xsecret|SQLITE/);
+  });
+
+  it("NO OTHER LEVEL IS MOVED, either way, and none of them pays for the read", async () => {
+    let reads = 0;
+    const counted = async () => { reads += 1; return true; };
+    for (const level of ADMISSION_LEVELS) {
+      if (level === "paper") continue;
+      const a = at(level);
+      assert.equal(await admissionFor(a, counted), a, level);
+    }
+    assert.equal(reads, 0);
+  });
+
+  it("it never raises: whatever the ledger says, the answer is the level given or observe", async () => {
+    for (const level of ADMISSION_LEVELS) {
+      for (const asked of [never, before, unreadable]) {
+        const got = (await admissionFor(at(level), asked)).level;
+        assert.ok(got === level || got === "observe", `${level} became ${got}`);
+      }
+    }
+  });
+});
+
+describe("which levels let real money move at all", () => {
+  it("exits-only and trade; never observe, never paper", () => {
+    assert.deepEqual(ADMISSION_LEVELS.filter(realMoneyAdmitted), ["exits-only", "trade"]);
   });
 });
 
@@ -145,12 +206,18 @@ describe("which intents a level refuses", () => {
     });
   }
 
+  it("PAPER LETS EVERY INTENT GO ON TO THE SIMULATOR but the energy buy, which has no pretend form", () => {
+    for (const [name, intent] of EXITS_ONLY) {
+      assert.equal(judge("paper", intent), intent.kind === "energy-buy" ? "rollout-hold" : null, name);
+    }
+  });
+
   it("TRADE REFUSES NOTHING — every other gate is still there for what it lets past", () => {
     for (const [name, intent] of EXITS_ONLY) assert.equal(judge("trade", intent), null, name);
   });
 
   it("A DRAINING WORKER REFUSES EVERYTHING NEW, whatever its level, and says it is draining", () => {
-    for (const level of ["observe", "exits-only", "trade"] as const) {
+    for (const level of ADMISSION_LEVELS) {
       for (const [name, intent] of EXITS_ONLY) assert.equal(judge(level, intent, true), "draining", `${level}: ${name}`);
     }
   });
@@ -201,7 +268,7 @@ describe("an owner's perpetual exit meets the same levels", () => {
   it("THE ANSWER admissionRefusal GIVES THE EXIT THE LANE WOULD BUILD, at every level, draining or not", () => {
     for (const intent of exits) {
       assert.ok(isExitIntent(intent, LIMITS), "the lane's close is an exit by the breaker's own test");
-      for (const level of ["observe", "exits-only", "trade"] as const) {
+      for (const level of ADMISSION_LEVELS) {
         for (const draining of [false, true]) {
           assert.equal(ownerPerpExitRefusal({ level, draining }), admissionRefusal({ level, draining }, intent, LIMITS, new Map()), `${level}, draining=${draining}, ${intent.side}`);
         }
@@ -209,11 +276,12 @@ describe("an owner's perpetual exit meets the same levels", () => {
     }
   });
 
-  it("OBSERVE REFUSES IT as it refuses every owner order; exits-only and trade let it go; draining wins", () => {
+  it("OBSERVE REFUSES IT as it refuses every owner order; paper, exits-only and trade let it go; draining wins", () => {
     assert.equal(ownerPerpExitRefusal({ level: "observe", draining: false }), "rollout-hold");
+    assert.equal(ownerPerpExitRefusal({ level: "paper", draining: false }), null, "the practice perp book is the only one this build trades");
     assert.equal(ownerPerpExitRefusal({ level: "exits-only", draining: false }), null);
     assert.equal(ownerPerpExitRefusal({ level: "trade", draining: false }), null);
-    for (const level of ["observe", "exits-only", "trade"] as const) assert.equal(ownerPerpExitRefusal({ level, draining: true }), "draining", level);
+    for (const level of ADMISSION_LEVELS) assert.equal(ownerPerpExitRefusal({ level, draining: true }), "draining", level);
   });
 
   it("the owner is told in the words a held Spot order gets, and that nothing was sent, closed or paused", () => {

@@ -116,8 +116,17 @@ describe("stageOf: every refusal its producers write is placed on purpose", () =
   // never the wall's, the market's or execution's.
   const notStaged = (rule: string) => SENT_ROW_RULES.has(rule) || ADMISSION_RULES.has(rule);
 
-  it("the admission gate's rules are exactly the ones the funnel counts apart", () => {
-    assert.deepEqual([...ADMISSION_RULES].sort(), unionOf(read("worker-admission.ts"), "AdmissionRule").sort());
+  it("the admission gate's rules are exactly the ones the funnel counts apart, with the word the rail has for the same level", () => {
+    assert.deepEqual([...ADMISSION_RULES].sort(), [...unionOf(read("worker-admission.ts"), "AdmissionRule"), "real-money-held"].sort());
+  });
+
+  it("a tenant held on pretend money with practice off is counted as held, not as a policy that passes nothing", () => {
+    const rows = [{ agent_id: "a", status: "rejected", rule: "real-money-held", n: 40 }, { agent_id: "b", status: "paper", rule: "", n: 2 }];
+    const f = foldFunnel(rows, () => "idle");
+    assert.equal(f.admissionHeld, 40);
+    assert.equal(f.paper.wallRefused, 0);
+    assert.equal(f.paper.proposals, 2);
+    assert.equal(policyPassed(f), 2);
   });
 
   it("index.ts: every literal it books as reject_rule, and every class-vault refusal", () => {
