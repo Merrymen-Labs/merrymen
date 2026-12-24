@@ -21,6 +21,9 @@ import { errorOf,
 import { makeContext, runTool, type ToolDef } from "../tool";
 import { translateQuery, type Db } from "../../../../worker/src/db";
 import { FLEET_RECOVERY_SCHEMA } from "../../../../worker/src/fleet-recovery";
+import { breakerResetLine } from "../../../../worker/src/idle-notice";
+import { renderWhy } from "../../../../worker/src/strategies/reasons";
+import { TRENCH_FEED_DOWN_NOTICE } from "../../../../worker/src/trencher-brain";
 import { encodeCursor } from "./shared";
 import { DECISIONS_RESOURCES, DECISIONS_TOOLS } from "./decisions";
 import { PORTFOLIO_TOOLS } from "./portfolio";
@@ -546,7 +549,7 @@ test("inactivity: real trading Merrymen has not opened is beside the cause while
   mark(both.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
   const b = await explain(both);
   assert.equal(b.primary.kind, "consent_off");
-  assert.deepEqual(b.sc.what_owner_can_do, ["Turn on Paper trading in Settings to practise."]);
+  assert.deepEqual(b.sc.what_owner_can_do, ['Say "go paper" to your agent in the Merrymen app\'s chat to practise.']);
 });
 
 test("inactivity: a practising Trencher is not said to be stopped by a switch that only matters to a live one", async () => {
@@ -724,6 +727,77 @@ test("inactivity: a Telegram /pause with nothing after it; chat ids never leave"
   const later = await explain(s);
   assert.notEqual(later.primary.category, "paused");
   assert.equal(later.checks.paused.status, "warning");
+});
+
+test("inactivity: a loss stop that stands is the cause, though the strategy proposes nothing and so nothing was refused", async () => {
+  const LOSS_STOP = renderWhy({ code: "breaker-tripped", limitBps: 1_000 });
+  const CONTRACT = "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped";
+  const running = async (o: { settingsA?: Record<string, unknown> } = {}) => {
+    const s = await setup(o);
+    agentRow(s.d, ACCOUNT_A, OWNER_A);
+    mark(s.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
+    return s;
+  };
+  // Said once, two days ago: it stands until the line that ends it.
+  const s = await running();
+  const at = NOW - 2 * 86_400;
+  event(s.d, ACCOUNT_A, "warn", LOSS_STOP, at);
+  const r = await explain(s);
+  assert.equal(r.primary.category, "policy_refusals");
+  assert.equal(r.checks.policy_refusals.status, "blocking");
+  assert.ok(r.primary.summary.startsWith(`The agent reported at ${new Date(at * 1000).toISOString()} that it had reached its loss limit, so Merrymen's software refuses new buys until the account is back inside it. Selling is not blocked.`), r.primary.summary);
+  assert.ok(r.sc.what_owner_can_do.some((x: string) => /Renewing it unchanged does not clear the drawdown/.test(x)), JSON.stringify(r.sc.what_owner_can_do));
+  assert.ok(!r.sc.what_owner_can_do.some((x: string) => /raise|widen|higher/i.test(x)), "a looser limit is never offered as the fix");
+
+  // It reset: something else is the answer now.
+  event(s.d, ACCOUNT_A, "warn", breakerResetLine(null), NOW - 3_600);
+  const over = await explain(s);
+  assert.equal(over.checks.policy_refusals.status, "ok");
+  assert.notEqual(over.primary.category, "policy_refusals");
+  restore?.();
+
+  // The owner's own breaker contract, said on every tick while it lasts, stops the sells too.
+  const c = await running();
+  event(c.d, ACCOUNT_A, "err", CONTRACT, NOW - 120);
+  const byContract = await explain(c);
+  assert.match(byContract.primary.summary, /that the breaker contract set in Settings had stopped its strategy, so it places no trades, its automatic sells included, until that contract is reset\.$/);
+  assert.equal(byContract.sc.what_owner_can_do[0], "Reset the breaker contract set in Settings; the agent looks at it on every pass.");
+  restore?.();
+  // Nothing says that it was reset, so its silence does.
+  const quiet = await running();
+  event(quiet.d, ACCOUNT_A, "err", CONTRACT, NOW - 2 * 3_600);
+  assert.equal((await explain(quiet)).checks.policy_refusals.status, "ok");
+});
+
+test("inactivity: a coin feed nobody can read is why a Trencher buys nothing, and says nothing about another strategy", async () => {
+  const line = `Trencher: ${TRENCH_FEED_DOWN_NOTICE}`;
+  const s = await setup({ settingsA: { strategy: "trencher", trencherLiveEnabled: true, assetMode: "both" } });
+  agentRow(s.d, ACCOUNT_A, OWNER_A);
+  mark(s.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
+  event(s.d, ACCOUNT_A, "warn", line, NOW - 25 * 60);
+  event(s.d, ACCOUNT_A, "warn", line, NOW - 5 * 60);
+  const r = await explain(s);
+  assert.equal(r.primary.category, "market_data");
+  assert.equal(r.primary.kind, "missing_data");
+  assert.match(r.primary.summary, /^Market data for coins could not be read \(last at .*\), so the agent does not look for new coins to buy\..*automatic sells still run\.$/);
+  assert.equal(r.sc.events_in_window.coins_unreadable, 2);
+  assert.equal(r.checks.market_data.observed.coins_last_unreadable_at, new Date((NOW - 300) * 1000).toISOString());
+  restore?.();
+
+  // Said every 20 minutes while it lasts, so 40 minutes of quiet is its end.
+  const back = await setup({ settingsA: { strategy: "trencher", trencherLiveEnabled: true, assetMode: "both" } });
+  agentRow(back.d, ACCOUNT_A, OWNER_A);
+  mark(back.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
+  event(back.d, ACCOUNT_A, "warn", line, NOW - 40 * 60);
+  assert.equal((await explain(back)).checks.market_data.status, "ok");
+  restore?.();
+
+  // The strategy was changed since: coins are not what this one waits for.
+  const other = await setup();
+  agentRow(other.d, ACCOUNT_A, OWNER_A);
+  mark(other.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
+  event(other.d, ACCOUNT_A, "warn", line, NOW - 5 * 60);
+  assert.equal((await explain(other)).checks.market_data.status, "ok");
 });
 
 test("inactivity: provider failures are counted by kind, their raw text withheld", async () => {

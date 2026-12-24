@@ -713,6 +713,13 @@ describe("buildPerpsReport", () => {
     assert.equal(r.venueReadAt, NOW_MS - 300_000);
   });
 
+  it("an owner's pause on new positions is said with the prices read or unread: it is the ledger's fact, not the venue's", () => {
+    for (const entriesHalted of [true, false]) {
+      const i = input({ ledger: ledger({ positions: [paperBtc()], entriesHalted }) });
+      for (const v of [mustView(i), null]) assert.equal(buildPerpsReport(i, v, { rail: { mode: "paper" }, protectAtMs: null }).entriesHalted, entriesHalted);
+    }
+  });
+
   it("rail refusals map to their blockers", () => {
     const i = input();
     const v = mustView(i);

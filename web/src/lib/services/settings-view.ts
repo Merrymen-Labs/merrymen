@@ -74,7 +74,7 @@ export interface SettingsReader {
    * May this chat still be written to (worker owner-chat.ts)? Asked with the
    * id, so the list of chats stays in here. Optional, as above.
    */
-  ownerChatAllowed?(tenant: `0x${string}`, chatId: number): Promise<boolean>;
+  ownerChatAllowed?(tenant: `0x${string}`, chatId: number, linkedAt: number | null): Promise<boolean>;
 }
 
 const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -167,9 +167,9 @@ export const storeSettingsReader: SettingsReader = {
     const raw = await getSettingsStore("spot").get(tenant.toLowerCase() as `0x${string}`);
     return projectSpecValues(raw as unknown as Record<string, unknown> | null);
   },
-  async ownerChatAllowed(tenant, chatId) {
+  async ownerChatAllowed(tenant, chatId, linkedAt) {
     const raw = await getSettingsStore("spot").get(tenant.toLowerCase() as `0x${string}`);
-    return ownerChatAllowed(raw?.telegramAllowlist, chatId);
+    return ownerChatAllowed(raw?.telegramAllowlist, chatId, linkedAt);
   },
 };
 

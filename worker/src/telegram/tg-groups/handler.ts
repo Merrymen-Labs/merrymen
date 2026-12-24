@@ -1620,7 +1620,7 @@ export function createTgGroups(d: TgGroupsDeps): TgGroups {
   const dmOwner = async (html: string, keyboard?: InlineKeyboard, byMs?: number): Promise<boolean> => {
     const owner = ownerId();
     const base = optsNow();
-    if (owner === null || !base || stopped || !ownerChatAllowed(cfgNow()?.telegramAllowlist, owner)) return false;
+    if (owner === null || !base || stopped || !ownerChatAllowed(cfgNow()?.telegramAllowlist, owner, d.stateRef.get().linkedAt)) return false;
     const opts = byMs === undefined ? base : { ...base, deadlineAtMs: Date.now() + Math.max(0, byMs - clock()) };
     try {
       const r = await sendMessage(opts, owner, html, keyboard && keyboard.length > 0 ? { keyboard } : {});

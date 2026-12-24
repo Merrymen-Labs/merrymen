@@ -51,7 +51,7 @@
  * created_at) indexes serve them; the agent's row is the only status read.
  */
 import type { Db } from "../../../../worker/src/db";
-import { classifyAlertEvent, DELIVERY_ERROR_TEXT, PROVIDER_TEXT, spellings } from "../../../../worker/src/mcp/notify";
+import { breakerLine, classifyAlertEvent, DELIVERY_ERROR_TEXT, PROVIDER_TEXT, spellings } from "../../../../worker/src/mcp/notify";
 import { blockerAdvice } from "../live-blocker";
 import { blockerView, freshWithin, readAgentRow } from "./agent-status";
 import { classifyEvent } from "./inactivity";
@@ -107,6 +107,14 @@ export const ATTENTION_LOOKBACK_SEC = DAY;
 const EXPIRED_LOUD_SEC = 3 * DAY;
 /** How long a newly armed agent may go without its first heartbeat before it counts as not reporting. */
 const FIRST_BEAT_GRACE_SEC = 15 * MINUTE;
+/**
+ * How many of the newest events hold a standing breaker's line: the window the
+ * owner's own notice is chosen from (store.ts OWNER_NOTICE_WINDOW), and the
+ * worker says the line again when a trip that lasts has left it (idle-notice.ts).
+ */
+const NOTICE_EVENTS = 40;
+/** A line older than this is told with its time (notify.ts TOLD_AS_NOW_SEC): a restarted worker does not say a reset it slept through. */
+const SAID_AS_NOW_SEC = 15 * MINUTE;
 /** A cap refusal newer than this means the cap is holding buys now. */
 const CAP_CURRENT_SEC = 2 * HOUR;
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
@@ -232,7 +240,8 @@ const BLOCKER_TITLE: Readonly<Record<string, string>> = {
 
 const PROVIDER_TITLE: Readonly<Record<keyof typeof PROVIDER_TEXT, string>> = {
   market: "Market data could not be read",
-  brain: "The decision service is unreachable",
+  coins: "Market data for coins could not be read",
+  brain: "The decision service is failing",
   model: "The AI model provider is failing",
 };
 
@@ -374,11 +383,26 @@ export async function readAgentAttention(db: Db, input: AgentAttentionInput): Pr
       ORDER BY created_at DESC LIMIT ${ATTENTION_EVENTS_MAX}`,
   ).all(...ids, floor)) as Array<{ message: string; created_at: number }> : [];
   const truncated = events.length >= ATTENTION_EVENTS_MAX;
-  const seen: Record<"kill" | "breaker" | "market" | "brain" | "model", number[]> = { kill: [], breaker: [], market: [], brain: [], model: [] };
+  const seen: Record<"kill" | "breaker" | "market" | "coins" | "brain" | "model", number[]> = { kill: [], breaker: [], market: [], coins: [], brain: [], model: [] };
   for (const ev of events) {
-    const kind = classifyAlertEvent(String(ev.message ?? ""));
+    const message = String(ev.message ?? "");
+    const kind = classifyAlertEvent(message);
+    // The software's own loss stop is said once a trip, so its age says nothing: it is read below.
+    if (kind === "breaker" && breakerLine(message) !== "contract") continue;
     if (kind) seen[kind].push(Number(ev.created_at));
   }
+  // That line stands until the one that says the loss stop reset. The newest of
+  // the two settles it, however old it is.
+  const recent = live && ids.length ? (await db.prepare(
+    `SELECT message, created_at FROM events WHERE agent_id IN (${inList}) AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT ${NOTICE_EVENTS}`,
+  ).all(...ids, signedAt ?? 0)) as Array<{ message: string | null; created_at: number }> : [];
+  const said = recent
+    .map((ev) => ({ at: Number(ev.created_at), line: breakerLine(String(ev.message ?? "")) }))
+    .filter((l) => l.line === "software" || l.line === "reset");
+  const reset = said.findIndex((l) => l.line === "reset");
+  const told = reset < 0 ? said : said.slice(0, reset);
+  // A full page without a reset: an earlier telling of this trip may lie past it, so its start is not known.
+  const trip = told.length ? { at: told[0]!.at, start: reset < 0 && recent.length >= NOTICE_EVENTS ? null : told[told.length - 1]!.at } : null;
   // 'error' is the current permission's when the worker is past it, or when it
   // failed to arm this permission; otherwise it is a renewal's predecessor and
   // the permission is still pending. The worker writes an unchanged arm
@@ -456,18 +480,24 @@ export async function readAgentAttention(db: Db, input: AgentAttentionInput): Pr
 
   // Breaker, provider and cap items describe what holds back trading under a
   // live permission; once it has expired, the expired item is what does.
-  if (live && seen.breaker.length && now - seen.breaker[0]! <= currentSec) {
-    const start = runStart(seen.breaker, gapSec, floor, truncated);
+  // The owner's breaker contract goes first: it stops the sells as well.
+  const byContract = live && seen.breaker.length > 0 && now - seen.breaker[0]! <= currentSec;
+  if (byContract || trip) {
     items.push({
       key: `breaker:${slug}:on`, severity: "act_now", kind: "breaker", agent: slug,
       title: "Drawdown breaker tripped",
-      detail: "The account is down from its best value by at least the loss limit the owner set, so Merrymen's software refuses buys until it recovers. Selling is never blocked.",
-      owner_can_fix: false, what_to_do: null, link: null, started_at: start, ends_at: null,
+      detail: byContract
+        ? "The breaker contract set in Settings has stopped the agent's strategy, so it places no trades, its stop-losses and other automatic sells included, until it is reset on the contract."
+        : now - trip!.at > SAID_AS_NOW_SEC
+          ? `Last reported at ${iso(trip!.at)}: the account was down from its best value by at least the loss limit the owner set, so Merrymen's software refuses buys until it recovers. It may have recovered since. Selling is never blocked.`
+          : "The account is down from its best value by at least the loss limit the owner set, so Merrymen's software refuses buys until it recovers. Selling is never blocked.",
+      owner_can_fix: false, what_to_do: null, link: null,
+      started_at: byContract ? runStart(seen.breaker, gapSec, floor, truncated) : trip!.start, ends_at: null,
     });
   }
 
   // Each provider failing now is its own open condition, newest first.
-  const providers = (["market", "brain", "model"] as const)
+  const providers = (["market", "coins", "brain", "model"] as const)
     .filter((k) => live && seen[k].length && now - seen[k][0]! <= currentSec)
     .sort((x, y) => seen[y][0]! - seen[x][0]!);
   for (const provider of providers) {

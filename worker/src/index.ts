@@ -1144,6 +1144,8 @@ async function main() {
   let trenchTapeRequestedAt = 0;
   let trenchTapePending = false;
   let lastTrenchFeedHealth = "";
+  /** The last refresh read no page at all and nothing fresh is left from before. */
+  let trenchFeedDown = false;
   // A notice is written on CHANGE, and a notice that cleared and came back
   // within half an hour is the same notice, not a new event (TrenchNoticeGate):
   // an outage flickering the desk notice must not fill the events table.
@@ -1160,6 +1162,7 @@ async function main() {
     trenchTapeRequestedAt = Date.now();
     void trenchTapeReader.refresh().then(result => {
       trenchTapeAt = result.observedAt;
+      trenchFeedDown = result.providers.length === 0 && result.pools.length === 0;
       const feedHealth = `${result.providers.join(",")}|${result.primaryFailures.join(",")}|${result.pools.length > 0}`;
       if (feedHealth !== lastTrenchFeedHealth) {
         lastTrenchFeedHealth = feedHealth;
@@ -14292,7 +14295,7 @@ async function main() {
         // TrenchNoticeGate: said on change, never per flicker.
         const backoff = fastTrencher ? trenchBrain.backedOffBreakdown() : { holds: 0, blind: 0, noTape: 0 };
         const backedOff = trenchCandidate ? 0 : backoff.holds + backoff.blind + backoff.noTape;
-        if (fastTrencher) trenchNotice(agentId, trenchDeskNotice({ picked: trenchSymbols.size > 0, braked: entriesBraked, backoff }));
+        if (fastTrencher) trenchNotice(agentId, trenchDeskNotice({ picked: trenchSymbols.size > 0, braked: entriesBraked, backoff, feedDown: trenchFeedDown }));
         const parts = [
           backoff.holds ? `${backoff.holds} held recently with nothing material moved since` : "",
           backoff.blind ? `${backoff.blind} waiting out failed candle and trade reads` : "",

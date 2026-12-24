@@ -39,6 +39,7 @@ import type { AgentLimits, PerpOrderIntent, TradeIntent } from "../policy";
 import { perpsWalletRefusal } from "../policy";
 import { mergeSettings, perpsWorkerStoodDown } from "../settings";
 import { rejectRuleLabel, ownerRejectRuleLabel, rejectRuleRemedy } from "../thesis-policy";
+import { parsePerpsReport } from "../../../packages/core/src/perps";
 import { buildOpenDraft } from "./drafts";
 import { createPaperPerpExecutor, PerpRefused, type PerpExecutor } from "./executor";
 import { readLighterFeed, specToJson, type LighterFeedFileMarket } from "./feed-reader";
@@ -953,11 +954,14 @@ describe("the owner's exits on a paper book (owner-order.ts close-perp, flatten-
     await r.lane.execute(await openDraft(r), { equityUsdg: u(100), equityKnown: true });
     assert.equal((await store.getPerpPositions(r.id, "paper")).length, 1);
     await r.lane.report();
-    const reported = () => (JSON.parse(String((raw.prepare("SELECT perps FROM agents WHERE smart_account = ?").get(r.id) as { perps: string }).perps)) as { positions: unknown[] }).positions.length;
+    const report = () => parsePerpsReport(JSON.parse(String((raw.prepare("SELECT perps FROM agents WHERE smart_account = ?").get(r.id) as { perps: string }).perps)))!;
+    const reported = () => report().positions.length;
     assert.equal(reported(), 1);
+    assert.equal(report().entriesHalted, false);
     // No book: the desk could not read which book it saw, so every book (D11) — here, the practice one.
     const out = await r.lane.flatten({});
     assert.equal(reported(), 0, "agents.perps says so at once, not at the next pass");
+    assert.equal(report().entriesHalted, true, "and that new positions are paused, for whoever reads only the report");
     assert.equal(out.ok, true, out.sentence);
     assert.match(out.sentence, /Every practice perpetual position was closed/);
     assert.match(out.sentence, /New practice positions are paused until you reset the practice book/);

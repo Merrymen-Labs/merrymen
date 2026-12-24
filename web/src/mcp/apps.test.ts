@@ -136,7 +136,7 @@ const INACTIVITY = () => sample("explain_agent_inactivity", {
   },
   refusals_in_window: [{ rule: "min-cash", family: "funding", status: "rejected", label: "Not enough cash", remedy: "Deposit USDG.", count: 3, last_at: T0 }],
   events_in_window: {
-    market_unreadable: 0, provider_failure: 2, brain_failure: 0, brain_refused: 0, execution_failure: 0, policy_notice: 0, arm_failure: 0, funding_notice: 1,
+    market_unreadable: 0, coins_unreadable: 0, provider_failure: 2, brain_failure: 0, brain_refused: 0, execution_failure: 0, policy_notice: 0, arm_failure: 0, funding_notice: 1,
     consent_notice: 0, other_not_relayed: 0, note: "Counted by kind.",
   },
   fills_in_window: { live_landed: 0, live_confirmed: 0, paper: 0, submitted_unresolved: 0 },

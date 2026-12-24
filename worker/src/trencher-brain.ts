@@ -813,6 +813,10 @@ export const TRENCH_NOTICE_REPEAT_MS = 30 * 60_000;
 
 /** The desk notice while candle and trade reads fail for any candidate. True of some coins or all. */
 export const TRENCH_FEED_OUTAGE_NOTICE = "Candle and trade reads are failing for some candidates, so their entry reviews are paused until the market feed recovers. Automatic exits remain active.";
+/** The desk notice while the market feed for coins answers nothing at all: there is no list to screen, so "nothing passes" would be false. */
+export const TRENCH_FEED_DOWN_NOTICE = "Market data for coins cannot be read, so no new coin is looked at. It is asked for again every minute. Automatic exits remain active.";
+/** How often that notice is said again while it stands: often enough for a reader of recent events to see that it still does. */
+export const TRENCH_FEED_DOWN_REPEAT_MS = 20 * 60_000;
 /** The desk notice when nothing reaches the review at all, for no reason the backoff explains. */
 export const TRENCH_NOTHING_PASSES_NOTICE = "No permitted, freshly priced high-volume pool passes the entry checks. Discovery will retry; automatic exits remain active.";
 
@@ -822,13 +826,16 @@ export const TRENCH_NOTHING_PASSES_NOTICE = "No permitted, freshly priced high-v
  * slot picked, so a review of an early coin, or of the coins outside the
  * outage, never clears it. Otherwise "nothing passes the entry checks" is
  * said only when it is true: no coin picked, entries not braked (the
- * strategy says why then), and no coin held back by a hold or a missing tape
- * row. Pure; TrenchNoticeGate decides whether it is written.
+ * strategy says why then), no coin held back by a hold or a missing tape
+ * row, and a market list to check in the first place (`feedDown`: no page of it
+ * could be read and none is left from before). Pure; TrenchNoticeGate decides
+ * whether it is written.
  */
-export function trenchDeskNotice(t: { picked: boolean; braked: boolean; backoff: BackoffBreakdown }): string {
+export function trenchDeskNotice(t: { picked: boolean; braked: boolean; backoff: BackoffBreakdown; feedDown: boolean }): string {
   if (t.backoff.blind > 0) return TRENCH_FEED_OUTAGE_NOTICE;
   const held = t.backoff.holds + t.backoff.noTape;
-  return t.picked || t.braked || held > 0 ? "" : TRENCH_NOTHING_PASSES_NOTICE;
+  if (t.picked || t.braked || held > 0) return "";
+  return t.feedDown ? TRENCH_FEED_DOWN_NOTICE : TRENCH_NOTHING_PASSES_NOTICE;
 }
 
 /**
@@ -841,6 +848,11 @@ export function trenchDeskNotice(t: { picked: boolean; braked: boolean; backoff:
  * six hours in a simulated outage. This says a message only when it differs
  * from the current one AND has not itself been said within
  * TRENCH_NOTICE_REPEAT_MS; clearing to "" is never said and resets nothing.
+ *
+ * ONE IS SAID AGAIN WHILE IT STANDS: the market feed for coins answering
+ * nothing. It can last for weeks, stops every new buy, and nothing says when it
+ * ends, so an alert and the owner's list of what needs attention can only tell
+ * that it is still so by how recently it was said.
  */
 export class TrenchNoticeGate {
   private current = "";
@@ -849,12 +861,13 @@ export class TrenchNoticeGate {
 
   /** True when `message` should be written now. */
   say(message: string): boolean {
-    if (message === this.current) return false;
+    const stands = message === TRENCH_FEED_DOWN_NOTICE;
+    if (message === this.current && !stands) return false;
     this.current = message;
     if (!message) return false;
     const t = this.now();
     const last = this.said.get(message);
-    if (last !== undefined && t - last < this.repeatMs) return false;
+    if (last !== undefined && t - last < (stands ? TRENCH_FEED_DOWN_REPEAT_MS : this.repeatMs)) return false;
     this.said.delete(message);
     this.said.set(message, t);
     while (this.said.size > 32) this.said.delete(this.said.keys().next().value!);

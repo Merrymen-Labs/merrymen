@@ -682,8 +682,8 @@ export function startNotifier(deps: NotifierDeps): NotifierHandle {
 
   /** The one chat a pass writes to, or null: nobody has /link-ed yet, or the owner has since removed that chat (owner-chat.ts). */
   const recipientOf = (cfg: ReturnType<NotifierDeps["getCfg"]>): number | null => {
-    const { ownerId } = deps.stateRef.get();
-    return ownerId !== null && ownerChatAllowed(cfg.telegramAllowlist, ownerId) ? ownerId : null;
+    const { ownerId, linkedAt } = deps.stateRef.get();
+    return ownerId !== null && ownerChatAllowed(cfg.telegramAllowlist, ownerId, linkedAt) ? ownerId : null;
   };
 
   const pass = async (): Promise<void> => {

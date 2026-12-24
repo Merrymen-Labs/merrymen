@@ -36,7 +36,7 @@ async function read(args: {agent?: string}, ctx: ToolContext) {
   return {data: {...empty, account, permission_expires_at: expiry, state, fresh,
     reported_at_ms: report?.venueReadAt ?? null,
     positions: report ? report.positions.map(p => ({market:p.market, side:p.side, base_amount:p.baseAmount, entry_price:p.entryPrice, mark_price:p.markPrice, stop_trigger:p.stopTrigger, unrealized_micro:p.unrealizedMicro, funding_micro:p.fundingMicro})) : null,
-    collateral_micro: report?.collateralMicro ?? null, open_notional_micro: report?.openNotionalMicro ?? null, entries_halted: report ? report.entriesHalted ?? false : null,
+    collateral_micro: report?.collateralMicro ?? null, open_notional_micro: report?.openNotionalMicro ?? null, entries_halted: report?.entriesHalted ?? null,
     attention: perpsAttention({state:"ready", account, grantExpiresAt:expiry, report}, ctx.now()),
   }};
 }

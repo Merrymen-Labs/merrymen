@@ -138,7 +138,7 @@ export function installFixtures(d: McpDb, o: { directory?: AgentDirectory; setti
   setSettingsReaderForTest({
     async settingsFor(tenant) { return projectSettings(settings[tenant.toLowerCase()] ?? {}); },
     async specValuesFor(tenant) { return projectSpecValues(settings[tenant.toLowerCase()] ?? {}); },
-    async ownerChatAllowed(tenant, chatId) { return ownerChatAllowed(settings[tenant.toLowerCase()]?.telegramAllowlist, chatId); },
+    async ownerChatAllowed(tenant, chatId, linkedAt) { return ownerChatAllowed(settings[tenant.toLowerCase()]?.telegramAllowlist, chatId, linkedAt); },
   });
   return () => {
     setMcpDbForTest(null);

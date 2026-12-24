@@ -135,7 +135,7 @@ import { planReconstruction, reconstructionLines } from "./accounting-reconstruc
 import type { AccountPlan } from "./accounting-reconstruction";
 import { accountPreviewLines, previewRequested, rosterLines, runPreview } from "./accounting-preview";
 import { parseRepairOptions, repairLines, runRepair } from "./accounting-repair";
-import { accountingCommitRefusal, accountingHoldTenants, accountingTenantHeld, runAccountingReconstructionAtStartup } from "./accounting-maintenance";
+import { accountingCommitRefusal, accountingHoldTenants, accountingTenantHeld, alertsHeld, runAccountingReconstructionAtStartup } from "./accounting-maintenance";
 import type { ReceiptAttestationOptions, ReceiptAttestationReport } from "./receipt-attestation";
 import { attestReceipt, type TradedReceiptAttestationReport } from "./receipt-attestation-traded";
 import { assertNoPendingReceiptAttestation, ensureReceiptAttestationSchema } from "./receipt-attestation-state";
@@ -12765,14 +12765,9 @@ function mcpAlertTenants(): ReadonlySet<string> | null {
   return admitted === null ? null : new Set([...admitted].filter((tenant) => operatorHold(tenant) === null));
 }
 
-/**
- * AND WHOSE IT MAY NOT, WHATEVER THE ROLLOUT SAYS: the owners whose agent we
- * ourselves keep from running, by the accounting hold (which `all` above cannot
- * express) or by a recovery hold (`holders`, which no rollout knows of). Their
- * heartbeat stands still by our doing, and their book is the one being mended.
- */
+/** And whose it may not, whatever the rollout says (accounting-maintenance.ts alertsHeld), as it stands now. */
 function mcpAlertsHeld(): ReadonlySet<string> {
-  return new Set([...accountingHoldTenants(process.env), ...[...holders.keys()].map((key) => key.toLowerCase()).filter((key) => !children.has(key))]);
+  return alertsHeld(process.env, holders, (tenant) => children.has(tenant));
 }
 
 function startGroupChatPass(): void {

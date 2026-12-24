@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ACCOUNTING_HOLD_ENV, accountingCommitRefusal, accountingHoldTenants, accountingTenantHeld, runAccountingReconstructionAtStartup } from "./accounting-maintenance";
+import { ACCOUNTING_HOLD_ENV, accountingCommitRefusal, accountingHoldTenants, accountingTenantHeld, alertsHeld, runAccountingReconstructionAtStartup } from "./accounting-maintenance";
 
 const TENANT = "0x1111111111111111111111111111111111111111";
 const OTHER = "0x2222222222222222222222222222222222222222";
@@ -23,6 +23,15 @@ describe("operator accounting maintenance scope", () => {
     assert.equal(accountingTenantHeld(mixed.toLowerCase(), env), true);
     assert.equal(accountingTenantHeld(OTHER, env), false);
     assert.equal(accountingHoldTenants({}).size, 0);
+  });
+  it("alerts leave out the owners we hold back ourselves, and nobody whose holder is only their Perps bot's seat", () => {
+    const held = "0x3333333333333333333333333333333333333333", back = "0x4444444444444444444444444444444444444444", seat = "0x5555555555555555555555555555555555555555";
+    const holders = new Map<string, { perpsSeat?: true }>([[held, {}], [back, {}], [seat, { perpsSeat: true }]]);
+    const out = alertsHeld({ [ACCOUNTING_HOLD_ENV]: TENANT }, holders, (t) => t === back);
+    assert.deepEqual([...out].sort(), [TENANT, held].sort());
+    // The operator's own hold stands whatever runs, and whatever else the owner has.
+    assert.deepEqual([...alertsHeld({ [ACCOUNTING_HOLD_ENV]: seat }, holders, () => true)], [seat]);
+    assert.equal(alertsHeld({}, new Map(), () => false).size, 0);
   });
   for (const invalid of ["*", "0x123", `${TENANT},`, `${TENANT},garbage`, `${TENANT};${OTHER}`]) {
     it(`rejects malformed configuration rather than applying a partial hold (${invalid.slice(-12)})`, () => {

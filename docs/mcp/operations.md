@@ -39,7 +39,9 @@ same way after the same time, for that alert alone; the pass logs
 Alerts go to the first Telegram chat that ever proved the owner's /link code. If
 the owner has since removed that chat in Settings, nothing more is sent there:
 the delivery is recorded as skipped (`chat_removed`), and
-`list_notification_channels` says how to get alerts again.
+`list_notification_channels` says how to get alerts again. One exception: a bot
+first linked before 1 October 2026, when it could still be linked from inside a
+group, whose list holds only groups still writes to the person who linked it.
 
 Oracle backtests and price alerts read the chain through the same governed
 path as the agents: when `MERRYMEN_RPC_MAINNET` refuses (its quota is spent, for

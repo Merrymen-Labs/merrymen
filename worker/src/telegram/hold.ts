@@ -64,7 +64,7 @@ import { GROUP_PRESS_RE, keepHeldGroupUpdate, type HeldGroupEntry } from "./held
 import { appendForget, cleanForget } from "./tg-groups/forget-file";
 import { bindToken, botIdOf, ensureLinkCode, recordPoll, retireLegacyCode, rotateLinkCode, type StateRef } from "./state";
 import { linkReply, tallyFailedLink, tryLink, type LinkFails } from "./link";
-import { CONFIRM_TTL_SEC, killDoneText, killPromptText, type KillResult } from "./kill-confirm";
+import { CONFIRM_TTL_SEC, killDoneText, killPromptText, withoutConfirmation, type KillResult } from "./kill-confirm";
 import {
   BACKOFF_MAX_SEC,
   CONFLICT_RETELL_SEC,
@@ -252,7 +252,7 @@ export function startHoldTelegram(deps: HoldDeps): { stop: () => void } {
     if (!cfg.telegramControlEnabled) return "🔒 control was turned off before you confirmed — the grant is untouched.";
     let r: KillResult;
     try {
-      r = kill();
+      r = withoutConfirmation(kill(), cfg.telegramAllowlist, stateRef.get());
     } catch (e) {
       r = { ok: false, reason: e instanceof Error ? e.message : String(e) };
     }
@@ -348,7 +348,7 @@ export function startHoldTelegram(deps: HoldDeps): { stop: () => void } {
       stateRef.set(rotateLinkCode(state));
       note("warn", `Telegram: a link code was typed in group ${redactChat(msg.chatId)} while trading is held; it was replaced`);
       const owner = state.ownerId;
-      if (owner !== null && ownerChatAllowed(cfg.telegramAllowlist, owner)) await sendMessage({ token: cfg.telegramBotToken! }, owner, CODE_SHOWN_TEXT);
+      if (owner !== null && ownerChatAllowed(cfg.telegramAllowlist, owner, state.linkedAt)) await sendMessage({ token: cfg.telegramBotToken! }, owner, CODE_SHOWN_TEXT);
     }
     await forgetAsked(msg, cfg);
   };

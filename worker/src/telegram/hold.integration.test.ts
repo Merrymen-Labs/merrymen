@@ -297,6 +297,17 @@ describe("the owner can always revoke", () => {
     });
   });
 
+  it("a kill from another chat on the list promises no ✅ once the chat that first linked the bot was taken off it", async () => {
+    writeFileSync(path.join(HOME, "telegram.json"), JSON.stringify({ linkCode: "ABC234", ownerId: 999, linkedAt: Math.floor(T0 / 1000) - 60, linkedChats: [] }));
+    await withHold(async (h) => {
+      h.queue.push(text(1, OWNER, "/kill"), text(2, OWNER, "/confirm"));
+      await h.advance(1_000);
+      assert.equal(killRequested(HOME), true);
+      assert.match(h.sentTo(OWNER)[1]!, /No ✅ will follow/);
+      assert.deepEqual(h.sentTo(999), [], "and nothing goes to the chat that was removed");
+    });
+  });
+
   it("with control switched off, /kill is refused as the child refuses it", async () => {
     writeSettings({ telegramControlEnabled: false });
     await withHold(async (h) => {

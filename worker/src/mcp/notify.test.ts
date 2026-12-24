@@ -16,12 +16,13 @@ import { wrapSqlite, type Db } from "../db";
 import { applyLedgerSchema } from "../store";
 import { breakerResetLine } from "../idle-notice";
 import { renderWhy } from "../strategies/reasons";
+import { TRENCH_FEED_DOWN_NOTICE, TRENCH_NOTHING_PASSES_NOTICE } from "../trencher-brain";
 import { TELEGRAM_STATE_DDL } from "../telegram-store";
 import { STOCK_TOKENS } from "../../../packages/core/src/tokens";
 import { ensureMcpSchema } from "./schema";
 import { TG_CALL_TIMEOUT_MS, type FetchLike } from "../telegram/api";
 import {
-  ALERT_WINDOW_SEC, DELIVERY_ERROR_TEXT, MAX_ATTEMPTS, PNL_NOT_STATED, QUEUE_MAX_AGE_SEC, RETRY_BACKOFF_SEC, UNCHECKED_AFTER_SEC, alertUnchecked, alertsManagedSince, canonicalParams, chainlinkPriceReader, classifyAlertEvent, estimatedCostSells, hostedRecipient,
+  ALERT_WINDOW_SEC, DELIVERY_ERROR_TEXT, MAX_ATTEMPTS, PNL_NOT_STATED, PROVIDER_TEXT, QUEUE_MAX_AGE_SEC, RETRY_BACKOFF_SEC, UNCHECKED_AFTER_SEC, alertUnchecked, alertsManagedSince, canonicalParams, chainlinkPriceReader, classifyAlertEvent, estimatedCostSells, hostedRecipient,
   normalizeNotifyParams, plain, priceUnread, runNotifyPass, sendErrorCode, staleAfterSec, summaryPeriod, telegramSend, vouchedSells, type FeedClient, type NotifyDeps, type NotifyParams,
   type NotifyRecipient, type PriceReading, type SendResult,
 } from "./notify";
@@ -330,19 +331,24 @@ test("hosted recipient: unlinked or switched-off owners are skipped and the pass
   for (const d of f.deliveries()) assert.equal(d.status, "skipped");
 });
 
-test("hosted recipient: a chat its owner has removed in Settings is sent nothing more, and the log says why; a link made from inside a group still counts", async () => {
-  const row = (f: Fixture) => f.raw.prepare("INSERT INTO tenant_telegram (tenant, link_code, owner_id, linked_at, updated_at) VALUES (?, 'code', ?, 1, 1)").run(OWNER_A, CHAT);
-  for (const [name, list, on, want] of [
-    ["still allowed", [CHAT], true, "sent"],
-    ["still allowed, beside others", [CHAT + 9, CHAT], true, "sent"],
-    ["removed, and another chat linked since", [CHAT + 9], true, "chat_removed"],
-    ["removed, and no other", [], true, "chat_removed"],
-    ["the list cannot be read", undefined, true, "chat_removed"],
-    ["linked from inside a group, which is what was listed", [-1001234], true, "sent"],
-    ["removed, with alerts off as well", [CHAT + 9], false, "owner_disabled"],
+test("hosted recipient: a chat its owner has removed in Settings is sent nothing more, and the log says why; only an old link from inside a group still counts", async () => {
+  const OLD = Date.UTC(2026, 8, 29) / 1000, SINCE = Date.UTC(2026, 9, 1) / 1000;
+  for (const [name, list, on, linkedAt, want] of [
+    ["still allowed", [CHAT], true, SINCE, "sent"],
+    ["still allowed, beside others", [CHAT + 9, CHAT], true, SINCE, "sent"],
+    ["still allowed, beside a group", [-1001234, CHAT], true, SINCE, "sent"],
+    ["removed, and another chat linked since", [CHAT + 9], true, OLD, "chat_removed"],
+    ["removed, and no other", [], true, OLD, "chat_removed"],
+    ["the list cannot be read", undefined, true, OLD, "chat_removed"],
+    ["linked from inside a group while that was possible, which is what was listed", [-1001234], true, OLD, "sent"],
+    // A group added beside the owner's own chat does not speak for that chat once it is gone.
+    ["linked in private, then removed with a group left on the list", [-1001234], true, SINCE, "chat_removed"],
+    ["the same, when nobody knows when it was linked", [-1001234], true, null, "chat_removed"],
+    ["an old link, removed, with a private chat and a group left", [CHAT + 9, -1001234], true, OLD, "chat_removed"],
+    ["removed, with alerts off as well", [CHAT + 9], false, OLD, "owner_disabled"],
   ] as const) {
     const f = await setup();
-    row(f);
+    f.raw.prepare("INSERT INTO tenant_telegram (tenant, link_code, owner_id, linked_at, updated_at) VALUES (?, 'code', ?, ?, 1)").run(OWNER_A, CHAT, linkedAt);
     f.sub("trade_confirmed");
     trade(f, { tx: tx(70) });
     const settings = { telegramEnabled: true, telegramNotifyEnabled: on, telegramBotToken: TOKEN, ...(list ? { telegramAllowlist: list } : {}) };
@@ -492,10 +498,46 @@ test("risk_halt: a tripped breaker raises its alert in every wording it has been
     event(f, "warn", line, NOW - 5);
     await f.pass();
     assert.equal(texts(f).length, 1, line);
-    assert.match(texts(f)[0]!, /Drawdown breaker tripped: the account is down from its best value by at least the loss limit you set, so Merrymen's software refuses buys until it recovers\. Selling is never blocked\./);
+    if (/on-chain/.test(line)) {
+      // The tick ends before the strategy and its exits: a sentence that promised sells would be false.
+      assert.match(texts(f)[0]!, /Drawdown breaker tripped: the breaker contract you set has stopped your agent's strategy, so it places no trades, its stop-losses and other automatic sells included, until you reset it on the contract\./);
+      assert.doesNotMatch(texts(f)[0]!, /never blocked|recovers/);
+    } else assert.match(texts(f)[0]!, /Drawdown breaker tripped: the account is down from its best value by at least the loss limit you set, so Merrymen's software refuses buys until it recovers\. Selling is never blocked\./);
     assert.doesNotMatch(texts(f)[0]!, /signed|permission/, "the loss stop is the worker's own count, never the signature's");
   }
   for (const reset of [breakerResetLine(null), breakerResetLine("another reason")]) assert.equal(classifyAlertEvent(reset), null, reset);
+});
+
+test("provider_failure: every way the worker writes that a provider failed is heard, and a decision not to act is not one", async () => {
+  const says = async (line: string) => {
+    const f = await setup();
+    f.sub("provider_failure");
+    event(f, "warn", line, NOW - 5);
+    await f.pass();
+    return texts(f);
+  };
+  for (const [line, kind] of [
+    ["the market could not be read this tick (3 read(s) failed) — nothing was traded.", "market"],
+    [`Trencher: ${TRENCH_FEED_DOWN_NOTICE}`, "coins"],
+    ["brain unreachable: brain returned HTTP 502", "brain"],
+    ["brain malformed: response carried no usable decision", "brain"],
+    // The service answers, and says that the AI provider behind it did not (services/brain graph.py).
+    ["brain refused: provider-unavailable: groq answered HTTP 403: organization restricted", "brain"],
+    ["brain refused: output-invalid: missing action", "brain"],
+    ["strategist driver failed: 429 Too Many Requests", "model"],
+    ["desk: the model could not be reached — fetch failed", "model"],
+  ] as const) {
+    assert.equal(classifyAlertEvent(line), kind, line);
+    const told = await says(line);
+    assert.equal(told.length, 1, line);
+    assert.ok(told[0]!.includes(PROVIDER_TEXT[kind]), line);
+    assert.doesNotMatch(told[0]!, /HTTP|organization|429|fetch failed/, "the raw reason is never forwarded");
+  }
+  for (const line of ["brain refused: budget: today's reviews are used up", "brain refused: hold: nothing changed", "desk: the model stopped without submitting a view", `Trencher: ${TRENCH_NOTHING_PASSES_NOTICE}`]) {
+    assert.equal(classifyAlertEvent(line), null, line);
+    assert.deepEqual(await says(line), [], line);
+  }
+  assert.match(PROVIDER_TEXT.coins, /automatic sells still run/);
 });
 
 // ── the kill switch ────────────────────────────────────────────────────────
@@ -608,7 +650,9 @@ test("risk_halt: a trip that was reset before anyone looked is not told, and one
     const told = breakers(f);
     assert.equal(told.length, want === null ? 0 : 1, name);
     if (want === null) continue;
-    if (want === 0) assert.match(told[0]!, /tripped: the account is down from its best value.*refuses buys until it recovers\. Selling is never blocked\./, name);
+    if (want === 0) assert.match(told[0]!, lines.at(-1)![0] === ON_CHAIN
+      ? /tripped: the breaker contract you set has stopped your agent's strategy.*until you reset it on the contract\./
+      : /tripped: the account is down from its best value.*refuses buys until it recovers\. Selling is never blocked\./, name);
     else {
       assert.ok(told[0]!.includes(`tripped, last reported ${utcOf(NOW - want)}: the account was down`), name);
       assert.match(told[0]!, /It may have recovered since\. Selling is never blocked\./, name);
@@ -828,6 +872,31 @@ test("watchlist_price: a crossing alerts once, a price sitting on the line does 
   assert.equal(f.deliveries().length, 2);
 });
 
+test("watchlist_price: a crossing inside the hour after a message is told once the hour is over, if the price is still past the line", async () => {
+  /** Prices a minute apart from `at`, and what was sent: [minute, text]. */
+  const walk = async (params: NotifyParams, path: ReadonlyArray<readonly [number, number]>, minutes: number) => {
+    let price = 95;
+    const f = await setup({ price: async () => ({ priceUsd: price, updatedAt: f.clock.t }) });
+    f.sub("watchlist_price", { token: NVDA.address.toLowerCase(), ...params }, { slug: null });
+    const told: Array<[number, string]> = [];
+    for (let m = 0; m <= minutes; m += 1) {
+      price = path.filter(([at]) => at <= m).at(-1)?.[1] ?? 95;
+      const before = f.calls.length;
+      await f.pass();
+      for (const c of f.calls.slice(before)) told.push([m, /at or above/.test(c.text) ? "above" : "below"]);
+      f.advance(60);
+    }
+    return told;
+  };
+  // Up, down, and up again while the hour from the first message runs; then it stays up.
+  assert.deepEqual(await walk({ above: 100, below: 90 }, [[1, 101], [2, 89], [3, 102]], 300), [[1, "above"], [2, "below"], [61, "above"]], "the owner's last word is not 'below 90'");
+  assert.deepEqual(await walk({ above: 100 }, [[1, 101], [20, 80], [41, 101], [90, 150]], 600), [[1, "above"], [61, "above"]]);
+  // Back over the line when the hour ends: there is nothing left to tell.
+  assert.deepEqual(await walk({ above: 100 }, [[1, 101], [20, 80], [41, 101], [50, 80]], 300), [[1, "above"]]);
+  // And a price that simply stays past the line is told once, however long.
+  assert.deepEqual(await walk({ above: 100 }, [[1, 101]], 600), [[1, "above"]]);
+});
+
 test("watchlist_price: a price nobody can read is kept account of, so its alert is not called watched", async () => {
   let reading: PriceReading | null = { priceUsd: 90, updatedAt: NOW };
   const f = await setup({ price: async () => reading });
@@ -952,6 +1021,30 @@ test("an evaluation overtaken by an unsubscribe, or by another pass that re-clai
   assert.ok(out2.warnings.includes("evaluation_superseded"));
   const row = f.raw.prepare("SELECT cursor_json FROM notify_subscriptions WHERE id = ?").get(id2) as { cursor_json: string | null };
   assert.equal(row.cursor_json, null, "the overtaken pass did not write its cursor");
+});
+
+test("a message sent long after it was written says when that was; one sent at once does not", async () => {
+  const f = await setup({ send: (n) => (n === 1 ? { ok: false, reason: "HTTP 502" } : { ok: true }) });
+  f.sub("provider_failure");
+  event(f, "warn", "the market could not be read this tick (3 read(s) failed) — nothing was traded.", NOW - 5);
+  await f.pass();
+  assert.equal(f.calls.length, 1);
+  assert.doesNotMatch(f.calls[0]!.text, /delivered late/);
+  // Telegram was down for two hours: the words were fixed when the alert was raised, and read as now.
+  f.advance(2 * 3600);
+  await f.pass();
+  assert.equal(f.calls.length, 2);
+  assert.ok(f.calls[1]!.text.startsWith(f.calls[0]!.text), "the alert itself is unchanged");
+  assert.ok(f.calls[1]!.text.endsWith(`\nWritten ${utcOf(NOW)} and delivered late: this may have changed since.`), f.calls[1]!.text);
+
+  // A trade is done: it says when, and does not cast doubt on itself.
+  const t = await setup({ send: (n) => (n === 1 ? { ok: false, reason: "HTTP 502" } : { ok: true }) });
+  t.sub("trade_confirmed");
+  trade(t, { tx: tx(71) });
+  await t.pass();
+  t.advance(2 * 3600);
+  await t.pass();
+  assert.ok(t.calls[1]!.text.endsWith(`\nWritten ${utcOf(NOW)} and delivered late.`), t.calls[1]!.text);
 });
 
 test("a message that could not be sent within a day is dropped as expired, never delivered late", async () => {

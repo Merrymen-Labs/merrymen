@@ -32,6 +32,7 @@
  * read under the recovery view the grants and chat routes serve), for this
  * tenant's own row only.
  */
+import { breakerLine } from "../../../../worker/src/mcp/notify";
 import { liveBlockerText, RENEW_SOON_DAYS, type RefuseRule } from "@merrymen/core";
 import type { Db } from "../../../../worker/src/db";
 import { readFleetRecoveryHold } from "../../../../worker/src/fleet-recovery";
@@ -41,6 +42,7 @@ import { distinctTrades, OP_COPY_REACH_SEC } from "../distinct-trades";
 import { blockerAdvice } from "../live-blocker";
 import { blockerView, freshWithin, readAgentRow, type AgentLedgerRow } from "./agent-status";
 import {
+  describeRule,
   FILL_KINDS, REVIEW_SOURCES, SHADOW_DECISION_SOURCES, countFills, normAccounts, readWindowTrades, tallyRefusals, txHashOrNull,
   type RefusalBucket, type RuleFamily, type Scalar, type WindowTrade,
 } from "./decisions";
@@ -91,7 +93,7 @@ export const EMPTY_TALLY: DecisionTally = {
  * row is the one that says whether it was a live or a shadow run — so Brain
  * failures are counted from decisions, and the event is only reported.
  */
-export type EventKind = "market_unreadable" | "provider_failure" | "brain_failure" | "brain_refused" | "execution_failure" | "policy_notice" | "arm_failure" | "funding_notice" | "consent_notice" | "other";
+export type EventKind = "market_unreadable" | "coins_unreadable" | "provider_failure" | "brain_failure" | "brain_refused" | "execution_failure" | "policy_notice" | "arm_failure" | "funding_notice" | "consent_notice" | "other";
 
 /**
  * What a warn/err event is about, from the fixed openings the worker writes
@@ -101,6 +103,8 @@ export type EventKind = "market_unreadable" | "provider_failure" | "brain_failur
 export function classifyEvent(message: string): EventKind {
   const m = message.slice(0, 120);
   if (/^the market could not be read this tick/i.test(m)) return "market_unreadable";
+  // trencher-brain.ts TRENCH_FEED_DOWN_NOTICE, said again every 20 minutes while it stands.
+  if (/^Trencher: Market data for coins cannot be read\b/.test(m)) return "coins_unreadable";
   if (/^brain (unreachable|malformed):/i.test(m)) return "brain_failure";
   if (/^(strategist driver failed|desk: the model could not be reached|desk: the model stopped without|desk: ran out of steps|strategist emitted \d+ malformed)/i.test(m)) return "provider_failure";
   if (/^brain refused:/i.test(m)) return "brain_refused";
@@ -119,7 +123,7 @@ export type EventTally = Record<EventKind, EventCount> & { scanned: number; trun
 const emptyCount = (): EventCount => ({ count: 0, first_at: null, last_at: null });
 export function emptyEvents(): EventTally {
   return {
-    market_unreadable: emptyCount(), provider_failure: emptyCount(), brain_failure: emptyCount(), brain_refused: emptyCount(), execution_failure: emptyCount(),
+    market_unreadable: emptyCount(), coins_unreadable: emptyCount(), provider_failure: emptyCount(), brain_failure: emptyCount(), brain_refused: emptyCount(), execution_failure: emptyCount(),
     policy_notice: emptyCount(), arm_failure: emptyCount(), funding_notice: emptyCount(), consent_notice: emptyCount(), other: emptyCount(), scanned: 0, truncated: false,
   };
 }
@@ -191,6 +195,8 @@ export interface InactivityInputs {
   actedAfterPause: number | null;
   events: EventTally;
   railNotice: RailNotice | null;
+  /** A tripped breaker, when that is the newest thing the worker said about one: its own loss stop, or the contract the owner set. */
+  breaker?: { at: number; by: "software" | "contract" } | null;
   pause: { state: "paused" | "resumed"; at: number } | null;
   killAt: number | null;
   expiryNoticeAt: number | null;
@@ -373,6 +379,18 @@ export async function readInactivityInputs(db: Db, a: {
         ORDER BY created_at DESC, id DESC LIMIT 1`).get(current)) as { message: string; created_at: number } | undefined)
     : undefined;
 
+  // A TRIPPED BREAKER IS SAID IN AN EVENT AND NOWHERE ELSE: the strategy stops
+  // proposing, so nothing is refused, and its reason is withheld from decisions
+  // (reasons.ts publishesIdle). The newest 40, as the owner's notice reads them.
+  const said = current
+    ? ((await db.prepare("SELECT message, created_at FROM events WHERE lower(agent_id) = ? AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 40")
+        .all(current, a.grantedAt ?? 0)) as Array<{ message: string | null; created_at: number }>)
+    : [];
+  const newest = said.map((r) => ({ at: Number(r.created_at), by: breakerLine(String(r.message ?? "")) })).find((l) => l.by !== null);
+  // The contract's line comes on every tick while it lasts and has no "reset" after it: an old one is over.
+  const over = newest?.by === "contract" && a.now - newest.at > Math.max(1_800, 2 * freshWithin(a.settings?.tickSeconds));
+  const breaker = newest && !over && newest.by !== "reset" && newest.by !== null ? { at: newest.at, by: newest.by } : null;
+
   // The pause flag lives in the worker's home, which belongs to the OWNER, not
   // to one smart account — so a /pause recorded under an earlier account still counts.
   const control = (await db.prepare(`SELECT message, created_at FROM events WHERE ${inList}
@@ -450,6 +468,7 @@ export async function readInactivityInputs(db: Db, a: {
     actedAfterPause,
     events,
     railNotice: railRow ? parseRailNotice(String(railRow.message), Number(railRow.created_at)) : null,
+    breaker,
     pause,
     killAt,
     expiryNoticeAt,
@@ -727,7 +746,7 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
       const trencherLiveRemedy = "Turn on “let trencher trade for real” in Settings so it can open real positions.";
       const liveTrenchingState = s.trencherLiveEnabled === false ? "is off" : "is not set, and it is off by default";
       if (!s.liveTradingEnabled && !s.paperTradingEnabled) {
-        add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: "Live trading and paper trading are both off, so the agent does nothing at all: no real orders and no simulated ones.", observed, evidence, remedy: [realTradingHeld ? "Turn on Paper trading in Settings to practise." : "Turn on Live trading in Settings to trade real funds, or Paper trading to practise."] });
+        add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: "Live trading and paper trading are both off, so the agent does nothing at all: no real orders and no simulated ones.", observed, evidence, remedy: [realTradingHeld ? 'Say "go paper" to your agent in the Merrymen app\'s chat to practise.' : 'Turn on Live trading in Settings to trade real funds, or say "go paper" to your agent in the Merrymen app\'s chat to practise.'] });
       } else if (trencherStocks) {
         add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: "The strategy is Trencher, but the asset mode is Stocks only. Every Trencher candidate is a coin, so its candidate feed is empty and it never opens a position, on paper or live.", observed, evidence, remedy: ["Switch Asset mode to All assets or Crypto only in Settings, or pick a strategy that trades stock tokens."] });
       } else if (s.liveTradingEnabled && !realTradingHeld && trencherLiveOff) {
@@ -764,7 +783,10 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
     const e = i.events.market_unreadable;
     const v = i.valuation;
     const vAge = v ? Math.max(0, i.now - v.at) : null;
-    const observed = { unreadable_ticks_in_window: e.count, last_unreadable_at: e.last_at === null ? null : iso(e.last_at), last_valuation_at: v ? iso(v.at) : null, last_valuation_age_s: vAge, stale_mark_holds: i.decisions.stale_mark_holds };
+    const coins = i.events.coins_unreadable;
+    // Said by the Trencher alone, which buys nothing else, and again every 20 minutes while it lasts.
+    const noCoins = coins.last_at !== null && i.now - coins.last_at <= Math.max(1_800, 2 * within) && (!s || s.strategy === "trencher");
+    const observed = { unreadable_ticks_in_window: e.count, last_unreadable_at: e.last_at === null ? null : iso(e.last_at), coins_last_unreadable_at: coins.last_at === null ? null : iso(coins.last_at), last_valuation_at: v ? iso(v.at) : null, last_valuation_age_s: vAge, stale_mark_holds: i.decisions.stale_mark_holds };
     const threshold = { last_valuation_within_s: within };
     if (!v) {
       add({ category: "market_data", status: e.count ? "warning" : "unknown", kind: e.count ? "missing_data" : null, summary: `No complete valuation is on record${e.count ? `, and ${e.count} tick(s) in the window could not read the market` : ""}.`, observed, threshold, recorded_at: e.last_at });
@@ -777,6 +799,8 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
       add({ category: "market_data", status: "blocking", kind: "missing_data", summary: `The worker is running, but the last complete valuation was at ${iso(v.at)}: its ticks are ending early because the market could not be read or a price was missing, and nothing trades on such a tick.`, observed, threshold, recorded_at: v.at, since: v.at, evidence: e.count ? [`${e.count} tick(s) in the window reported an unreadable market (last at ${iso(e.last_at)}).`] : [] });
     } else if (heartbeatFresh === false) {
       add({ category: "market_data", status: "unknown", kind: null, summary: `Last complete valuation at ${iso(v.at)}. With no fresh heartbeat this says nothing about the market data itself.`, observed, threshold, recorded_at: v.at });
+    } else if (noCoins) {
+      add({ category: "market_data", status: "blocking", kind: "missing_data", summary: `Market data for coins could not be read (last at ${iso(coins.last_at)}), so the agent does not look for new coins to buy. This is about Merrymen's data sources, not about prices or the owner's settings; automatic sells still run.`, observed, threshold, recorded_at: coins.last_at, since: coins.first_at });
     } else if (e.count) {
       add({ category: "market_data", status: "warning", kind: "missing_data", summary: `${e.count} tick(s) in the window could not read the market (last at ${iso(e.last_at)}); nothing trades on those ticks. It says nothing about prices.`, observed, threshold, recorded_at: e.last_at, since: e.first_at });
     } else if (i.decisions.stale_mark_holds) {
@@ -864,6 +888,19 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
     });
   };
   failureCheck("policy_refusals", ["policy", "preflight"], "policy_refusal", "policy refusal(s)");
+  if (i.breaker) {
+    const c = checks.find((x) => x.category === "policy_refusals")!;
+    const refused = c.status === "ok" ? "" : ` ${c.summary}`;
+    c.status = anyFill ? "warning" : "blocking";
+    c.kind = "policy_refusal";
+    const byContract = i.breaker.by === "contract";
+    c.summary = (byContract
+      ? `The agent reported at ${iso(i.breaker.at)} that the breaker contract set in Settings had stopped its strategy, so it places no trades, its automatic sells included, until that contract is reset.`
+      : `The agent reported at ${iso(i.breaker.at)} that it had reached its loss limit, so Merrymen's software refuses new buys until the account is back inside it. Selling is not blocked.`) + refused;
+    c.recorded_at = i.breaker.at;
+    const remedy = byContract ? "Reset the breaker contract set in Settings; the agent looks at it on every pass." : describeRule("drawdown-breaker", "rejected")?.remedy;
+    if (remedy) c.remedy = [...new Set([remedy, ...c.remedy])].slice(0, 3);
+  }
   failureCheck("quote_failures", ["quote"], "quote_failure", "quote or route failure(s)");
   failureCheck("execution_failures", ["execution"], "execution_failure", "execution failure(s)");
   if (fills.submitted_unresolved) {
@@ -989,6 +1026,8 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
           summary: cat === "unknown" ? `Its attempts in the window were refused by a rule this server does not recognise (${count}×), and none filled live.` : `Its attempts in the window were turned back (${count}×), and none filled live.` };
     }
   }
+  // A tripped breaker: the strategy proposes no buy while it stands, so there is no refusal to count.
+  if (!primary && i.breaker) primary = fromCheck(by.get("policy_refusals")!);
   // 4. Nothing reached the wall: the model's service failed, or it chose not to act.
   if (!primary && by.get("provider")!.status === "blocking") primary = fromCheck(by.get("provider")!);
   if (!primary && d.total > 0) {

@@ -64,7 +64,7 @@ async function channelState(ctx: ToolContext): Promise<ChannelState> {
     const reader = settingsReader();
     const settings = await reader.settingsFor(tenant);
     const chatId = link?.ownerId ?? null;
-    const chatAllowed = settings && chatId !== null && reader.ownerChatAllowed ? await reader.ownerChatAllowed(tenant, chatId) : null;
+    const chatAllowed = settings && chatId !== null && reader.ownerChatAllowed ? await reader.ownerChatAllowed(tenant, chatId, link?.linkedAt ?? null) : null;
     return { link, settings, settingsRead: true, chatAllowed };
   } catch {
     return { link, settings: null, settingsRead: false, chatAllowed: null };
@@ -420,7 +420,7 @@ const listSubscriptions = defineTool({
         warnings,
         observed_at: iso(now),
       },
-      summary: `${out.length ? `${out.length} active alert subscription(s).` : "No active alert subscriptions."}${warnings.length ? ` ${UNCHECKED_TEXT}` : ""}`,
+      summary: `${out.length ? `${out.length} active alert subscription(s).` : "No active alert subscriptions."}${warnings.map((w) => ` ${w}`).join("")}`,
     };
   },
 });

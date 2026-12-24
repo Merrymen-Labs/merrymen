@@ -1021,23 +1021,27 @@ const headOf = (message: string) => {
   return i >= 0 ? message.slice(0, i) : message;
 };
 const KILL = /^KILL SWITCH\b/;
-const BREAKER = /on-chain drawdown breaker TRIPPED|the breaker refuses buys until it recovers/;
-/** The breaker line written on every tick while it lasts. The other one is said once and stands until the reset (idle-notice.ts). */
-const BREAKER_EACH_TICK = /on-chain drawdown breaker TRIPPED/;
+const BREAKER_CONTRACT = /on-chain drawdown breaker TRIPPED/;
+const BREAKER_SOFTWARE = /the breaker refuses buys until it recovers/;
 const BREAKER_RESET = /^the drawdown breaker has reset\b/;
-const PROVIDER: ReadonlyArray<[RegExp, "market" | "brain" | "model"]> = [
-  // The worker writes these three at different levels (market and model at
-  // warn, the decision service at err); each is a provider failing, not the
-  // agent deciding, so the level is not what selects them.
+type Provider = "market" | "coins" | "brain" | "model";
+const PROVIDER: ReadonlyArray<[RegExp, Provider]> = [
+  // The worker writes these at different levels (market and model at warn, the
+  // decision service at err); each is a provider failing, not the agent
+  // deciding, so the level is not what selects them.
   [/^the market could not be read this tick/, "market"],
-  [/^brain (unreachable|malformed):/, "brain"],
-  [/^strategist driver failed:/, "model"],
+  [/^Trencher: Market data for coins cannot be read\b/, "coins"],
+  // A decision service that answers can still say that the AI provider behind it
+  // failed, or that what came back was unusable (services/brain graph.py).
+  [/^brain (unreachable|malformed|refused: (provider-unavailable|output-invalid)):/, "brain"],
+  [/^(strategist driver failed:|desk: the model could not be reached\b)/, "model"],
 ];
-export const PROVIDER_TEXT = {
+export const PROVIDER_TEXT: Readonly<Record<Provider, string>> = {
   market: "Market data could not be read, so nothing was traded. This is about our data sources, not about prices; it is retried every tick.",
+  coins: "Market data for coins could not be read, so your agent does not look for new coins to buy. This is about our data sources, not about prices; it is asked for again every minute, and automatic sells still run.",
   brain: "The decision service could not be reached (or answered with something unusable), so no decision was made.",
   model: "The AI model provider behind the strategy failed, so no trade was proposed.",
-} as const;
+};
 
 /**
  * What an event line reports, by the patterns evalEvents reads, for a reader
@@ -1045,11 +1049,29 @@ export const PROVIDER_TEXT = {
  * the alert the owner got. A "kill" line says when; the alert itself is raised
  * by the permission going (evalKill). Null for every other line.
  */
-export function classifyAlertEvent(message: string): "kill" | "breaker" | "market" | "brain" | "model" | null {
+export function classifyAlertEvent(message: string): "kill" | "breaker" | Provider | null {
   const head = headOf(message);
   if (KILL.test(head)) return "kill";
-  if (BREAKER.test(head)) return "breaker";
+  if (BREAKER_CONTRACT.test(head) || BREAKER_SOFTWARE.test(head)) return "breaker";
   return PROVIDER.find(([re]) => re.test(head))?.[1] ?? null;
+}
+
+/**
+ * WHICH BREAKER A LINE IS ABOUT, because they stop different things and are said
+ * differently.
+ *
+ * - `contract`: the breaker contract an owner set themselves. The whole strategy
+ *   stops, its automatic sells too (index.ts returns before both), and the line
+ *   is written on every tick while that lasts.
+ * - `software`: the loss stop, which refuses buys only. Said once a trip, and it
+ *   stands until the reset (idle-notice.ts), so its age says nothing.
+ * - `reset`: the loss stop is over.
+ */
+export function breakerLine(message: string): "contract" | "software" | "reset" | null {
+  const head = headOf(message);
+  if (BREAKER_RESET.test(head)) return "reset";
+  if (BREAKER_CONTRACT.test(head)) return "contract";
+  return BREAKER_SOFTWARE.test(head) ? "software" : null;
 }
 
 /**
@@ -1115,7 +1137,7 @@ const EACH_TICK_OVER_SEC = 3_600;
  */
 async function evalEvents(shared: Db, sub: SubRow, kind: "risk_halt" | "provider_failure", scope: AgentScope, s: PassState, cursor: Record<string, unknown>, now: number): Promise<Evaluation> {
   if (!scope.ids.length) return { candidates: [], cursor: null };
-  type Seen = { at: number; what: "breaker" | keyof typeof PROVIDER_TEXT };
+  type Seen = { at: number; what: "contract" | "software" | Provider };
   const after = num(cursor.e) ?? 0;
   const told = num(cursor.g);
   const page = shared
@@ -1123,7 +1145,7 @@ async function evalEvents(shared: Db, sub: SubRow, kind: "risk_halt" | "provider
   const from = Math.max(sub.created_at, now - EVENT_MAX_AGE_SEC);
   const kept = num(cursor.p);
   /** Said once, and standing until its reset. */
-  let standing: Seen | null = kept !== null && kept >= from ? { at: kept, what: "breaker" } : null;
+  let standing: Seen | null = kept !== null && kept >= from ? { at: kept, what: "software" } : null;
   /** Written on every tick or run while it lasts. */
   let repeating: Seen | null = null;
   let watermark = after;
@@ -1132,18 +1154,17 @@ async function evalEvents(shared: Db, sub: SubRow, kind: "risk_halt" | "provider
     for (const ev of rows) {
       watermark = Math.max(watermark, Number(ev.id));
       const at = Number(ev.created_at);
-      const head = headOf(String(ev.message ?? ""));
+      const message = String(ev.message ?? "");
       if (kind === "provider_failure") {
+        const head = headOf(message);
         const hit = PROVIDER.find(([re]) => re.test(head));
         if (hit) repeating = { at, what: hit[1] };
-      } else if (BREAKER_RESET.test(head)) {
-        standing = null;
-        repeating = null;
-      } else if (BREAKER_EACH_TICK.test(head)) {
-        repeating = { at, what: "breaker" };
-      } else if (BREAKER.test(head)) {
-        standing = { at, what: "breaker" };
+        continue;
       }
+      const line = breakerLine(message);
+      if (line === "reset") standing = repeating = null;
+      else if (line === "contract") repeating = { at, what: line };
+      else if (line === "software") standing = { at, what: line };
     }
     if (rows.length < EVENTS_PER_SCAN) break;
   }
@@ -1155,14 +1176,21 @@ async function evalEvents(shared: Db, sub: SubRow, kind: "risk_halt" | "provider
   const tell: Seen | null = repeating && standing ? (repeating.at >= standing.at ? repeating : standing) : repeating ?? standing;
   if (!tell) return quiet;
   const late = now - tell.at > TOLD_AS_NOW_SEC;
-  const says = tell.what === "breaker"
-    ? late
-      ? `Drawdown breaker tripped, last reported ${utc(tell.at)}: the account was down from its best value by at least the loss limit you set, so Merrymen's software refuses buys until it recovers. It may have recovered since. Selling is never blocked.\n(At most one breaker alert every 6 hours.)`
-      : "Drawdown breaker tripped: the account is down from its best value by at least the loss limit you set, so Merrymen's software refuses buys until it recovers. Selling is never blocked.\n(At most one breaker alert every 6 hours.)"
-    : `${PROVIDER_TEXT[tell.what]}${late ? ` Last seen ${utc(tell.at)}; it may be over by now.` : ""}\n(At most one of these every 6 hours.)`;
+  const breaker = tell.what === "contract" || tell.what === "software";
+  let says: string;
+  if (tell.what === "contract") {
+    says = late
+      ? `Drawdown breaker tripped, last reported ${utc(tell.at)}: the breaker contract you set had stopped your agent's strategy, so it placed no trades, its stop-losses and other automatic sells included. It may have been reset since.`
+      : "Drawdown breaker tripped: the breaker contract you set has stopped your agent's strategy, so it places no trades, its stop-losses and other automatic sells included, until you reset it on the contract.";
+  } else if (tell.what === "software") {
+    says = late
+      ? `Drawdown breaker tripped, last reported ${utc(tell.at)}: the account was down from its best value by at least the loss limit you set, so Merrymen's software refuses buys until it recovers. It may have recovered since. Selling is never blocked.`
+      : "Drawdown breaker tripped: the account is down from its best value by at least the loss limit you set, so Merrymen's software refuses buys until it recovers. Selling is never blocked.";
+  } else says = `${PROVIDER_TEXT[tell.what]}${late ? ` Last seen ${utc(tell.at)}; it may be over by now.` : ""}`;
+  says += `\n(At most one ${breaker ? "breaker alert" : "of these"} every 6 hours.)`;
   return {
     candidates: [{
-      key: `${kind}:${sub.id}:${tell.what === "breaker" ? "breaker:" : ""}${Math.floor(now / ALERT_WINDOW_SEC)}`,
+      key: `${kind}:${sub.id}:${breaker ? "breaker:" : ""}${Math.floor(now / ALERT_WINDOW_SEC)}`,
       book: bookOf(scope.mode),
       text: `${scope.name} · ${bookTag(scope.mode)}\n${says}`,
     }],
@@ -1365,7 +1393,8 @@ async function evalPrice(sub: SubRow, params: NotifyParams, s: PassState, cursor
     next[zoneKey] = zone;
     if (zone === "in" && prev !== "in") {
       const lastFired = num(next[firedKey]);
-      if (lastFired !== null && now - lastFired < PRICE_ALERT_COOLDOWN_SEC) return;
+      // Too soon to say it again. It stays untold, so it is told once the hour is over if the price is still past the line.
+      if (lastFired !== null && now - lastFired < PRICE_ALERT_COOLDOWN_SEC) { next[zoneKey] = "out"; return; }
       const n = (num(next[countKey]) ?? 0) + 1;
       next[countKey] = n;
       next[firedKey] = now;
@@ -1659,6 +1688,8 @@ interface DueRow {
   tenant: string;
   attempts: number;
   payload_json: string;
+  kind: string;
+  created_at: number;
   sub_status: string | null;
   sub_tenant: string | null;
 }
@@ -1692,7 +1723,7 @@ async function deliverPhase(shared: Db, s: PassState, overBudget: () => boolean)
     .run(nowAtStart - QUEUE_MAX_AGE_SEC, ...mine.params)).changes;
   const dueOf = onlyFor(s, "d.tenant");
   const due = (await shared
-    .prepare(`SELECT d.id, d.tenant, d.attempts, d.payload_json, s.status AS sub_status, s.tenant AS sub_tenant
+    .prepare(`SELECT d.id, d.tenant, d.attempts, d.payload_json, d.kind, d.created_at, s.status AS sub_status, s.tenant AS sub_tenant
       FROM notify_deliveries d LEFT JOIN notify_subscriptions s ON s.id = d.subscription_id
       WHERE d.status IN ('pending', 'retry') AND d.next_attempt_at <= ?${dueOf.sql}
       ORDER BY d.next_attempt_at ASC, d.created_at ASC LIMIT ?`)
@@ -1751,12 +1782,18 @@ async function deliverPhase(shared: Db, s: PassState, overBudget: () => boolean)
       continue;
     }
     const payload = parseJson(d.payload_json);
-    const text = typeof payload.text === "string" && payload.text.trim() ? payload.text : null;
-    if (!text) {
+    const wrote = typeof payload.text === "string" && payload.text.trim() ? payload.text : null;
+    if (!wrote) {
       s.out.dead += await finish(shared, d.id, "dead", "bad_payload", "queued");
       continue;
     }
     const now = s.deps.now();
+    // The words are fixed when the alert is raised and read as now. One that
+    // waited (Telegram down, a pause) says when it was written, and that what it
+    // reports may be over, unless it reports something done: a trade, a summary.
+    const done = d.kind === "trade_confirmed" || d.kind === "summary";
+    const text = now - Number(d.created_at) > TOLD_AS_NOW_SEC
+      ? `${wrote}\nWritten ${utc(Number(d.created_at))} and delivered late${done ? "." : ": this may have changed since."}` : wrote;
     const claimed = await shared
       .prepare("UPDATE notify_deliveries SET status = 'sending', attempts = attempts + 1, next_attempt_at = ? WHERE id = ? AND status IN ('pending', 'retry') AND next_attempt_at <= ?")
       .run(now + SENDING_LEASE_SEC, d.id, now);
@@ -1906,7 +1943,7 @@ export function hostedRecipient(shared: Db, store: SettingsGetter = getSettingsS
       botToken: token,
       chatId: link.ownerId,
       enabled: s?.telegramEnabled === true && s?.telegramNotifyEnabled !== false,
-      ...(ownerChatAllowed(s?.telegramAllowlist, link.ownerId) ? {} : { chatRemoved: true }),
+      ...(ownerChatAllowed(s?.telegramAllowlist, link.ownerId, link.linkedAt) ? {} : { chatRemoved: true }),
     };
   };
 }

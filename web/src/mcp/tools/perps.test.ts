@@ -24,6 +24,13 @@ test("reads only authenticated Perps account and allowlisted paper fields, never
  assert.equal((out.positions as unknown[]).length,1);assert.ok(!JSON.stringify(result).includes("SECRET"));assert.ok(!JSON.stringify(result).includes(ACCOUNT_A));
  assert.equal((await call({agent:SLUG_B})).isError,true);assert.equal((await call({account:ACCOUNT})).isError,true);
 });
+test("a pause on new positions is said as the report says it, and as unknown when an older report does not",async()=>{
+ const {call}=await setup();
+ for(const [said,want] of [[{},null],[{entriesHalted:false},false],[{entriesHalted:true},true]] as const){
+ d.raw.prepare("UPDATE agents SET perps=? WHERE smart_account=?").run(JSON.stringify({...report,...said}),ACCOUNT);
+ assert.equal((await call()).structuredContent!.entries_halted,want);
+ }
+});
 test("no shared agent or portfolio scope refuses before reading a private book",async()=>{
  const {call,principal}=await setup();
  principal.agentSlugs=[];assert.equal((await call()).isError,true);

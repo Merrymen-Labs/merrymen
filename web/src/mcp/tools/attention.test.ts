@@ -11,7 +11,10 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { getAddress } from "viem";
 import { ATTENTION_EVENTS_MAX, conditionOfKey, runStart } from "@/lib/services/attention";
+import { breakerResetLine } from "../../../../worker/src/idle-notice";
 import { settingsArmRefusal } from "../../../../worker/src/settings";
+import { renderWhy } from "../../../../worker/src/strategies/reasons";
+import { TRENCH_FEED_DOWN_NOTICE } from "../../../../worker/src/trencher-brain";
 import { FLEET_RECOVERY_SCHEMA } from "../../../../worker/src/fleet-recovery";
 import { MAX_OPEN_PROPOSALS, proposalRow } from "@/lib/services/proposals";
 import type { AgentDirectory, OwnedAgent } from "../agents";
@@ -35,6 +38,9 @@ const NOW = 1_800_000_000;
 const HOUR = 3600;
 const DAY = 86_400;
 const BREAKER = "on-chain drawdown breaker TRIPPED: equity is below the signed floor";
+/** The worker's own loss stop, said once a trip, and the line that ends it (idle-notice.ts). */
+const LOSS_STOP = renderWhy({ code: "breaker-tripped", limitBps: 1_000 });
+const LOSS_STOP_OVER = breakerResetLine(null);
 
 const attention = ATTENTION_TOOLS.find((t) => t.name === "get_attention") as unknown as ToolDef;
 const draftPost = PROPOSAL_TOOLS.find((t) => t.name === "draft_post") as unknown as ToolDef;
@@ -205,6 +211,74 @@ test("a breaker tripped longer than the lookback keeps its key when its start fa
   assert.equal(after.key, before.key);
   assert.equal(after.new, false);
   assert.deepEqual(later.resolved_keys, []);
+});
+
+test("the worker's own loss stop is said once a trip, so it stays an item until the line that ends it, however old", async () => {
+  const MIN = 60;
+  for (const [name, minutesAgo, late] of [["just now", 4, false], ["half an hour ago", 31, true], ["forty minutes", 40, true], ["five hours", 300, true], ["nine days", 9 * 24 * 60, true]] as const) {
+    const { d, ask } = await setup();
+    agentRow(d, ACCOUNT_A);
+    const at = NOW - minutesAgo * MIN;
+    event(d, ACCOUNT_A, LOSS_STOP, at);
+    // Whatever else the agent wrote since, short of the page the line is looked for in.
+    for (let i = 0; i < 20; i += 1) event(d, ACCOUNT_A, "a warning about something else", NOW - 60 - i, "info");
+    const item = only(await ask(), "breaker");
+    assert.deepEqual([item.severity, item.key, item.started_at], ["act_now", `breaker:${SLUG_A}:on`, new Date(at * 1000).toISOString()], name);
+    if (late) assert.ok(item.detail.startsWith(`Last reported at ${new Date(at * 1000).toISOString()}: `) && /It may have recovered since\. Selling is never blocked\.$/.test(item.detail), `${name}: ${item.detail}`);
+    else assert.match(item.detail, /^The account is down from its best value by at least the loss limit the owner set, .* until it recovers\. Selling is never blocked\.$/, name);
+    // The next line about it says it reset: nothing left to do, however soon after.
+    event(d, ACCOUNT_A, LOSS_STOP_OVER, NOW - 30);
+    assert.deepEqual((await ask()).items.filter((i) => i.kind === "breaker"), [], name);
+    reset();
+  }
+});
+
+test("the loss stop: the newest word on it counts, whatever second it was written in, and a trip under an older permission is history", async () => {
+  const { d, ask } = await setup();
+  agentRow(d, ACCOUNT_A);
+  for (const line of [LOSS_STOP, LOSS_STOP_OVER, LOSS_STOP]) event(d, ACCOUNT_A, line, NOW - 600);
+  assert.equal(only(await ask(), "breaker").started_at, new Date((NOW - 600) * 1000).toISOString());
+  event(d, ACCOUNT_A, LOSS_STOP_OVER, NOW - 600);
+  assert.deepEqual((await ask()).items.filter((i) => i.kind === "breaker"), []);
+  reset();
+
+  // Said, then said again once forty other lines had pushed it out (idle-notice.ts): it stands, and nobody knows since when.
+  const busy = await setup();
+  agentRow(busy.d, ACCOUNT_A);
+  event(busy.d, ACCOUNT_A, LOSS_STOP, NOW - 9 * DAY);
+  for (let i = 0; i < 40; i += 1) event(busy.d, ACCOUNT_A, "a line about something else", NOW - 2 * DAY + i, "info");
+  event(busy.d, ACCOUNT_A, LOSS_STOP, NOW - DAY);
+  const item = only(await busy.ask(), "breaker");
+  assert.equal(item.started_at, null);
+  assert.match(item.detail, /^Last reported at /);
+  reset();
+
+  const renewed = await setup({ agentA: { grantedAt: NOW - HOUR } });
+  agentRow(renewed.d, ACCOUNT_A);
+  event(renewed.d, ACCOUNT_A, LOSS_STOP, NOW - 2 * HOUR);
+  assert.deepEqual((await renewed.ask()).items.filter((i) => i.kind === "breaker"), []);
+});
+
+test("the owner's own breaker contract is told as what it is: it stops the sells too, and only its owner can reset it", async () => {
+  const { d, ask } = await setup();
+  agentRow(d, ACCOUNT_A);
+  // Both stand: the contract's comes on every tick, and it is the one that stops everything.
+  event(d, ACCOUNT_A, LOSS_STOP, NOW - 2 * HOUR);
+  for (let at = NOW - HOUR; at <= NOW - 60; at += 240) event(d, ACCOUNT_A, BREAKER, at);
+  const item = only(await ask(), "breaker");
+  assert.match(item.detail, /^The breaker contract set in Settings has stopped the agent's strategy, so it places no trades, its stop-losses and other automatic sells included, until it is reset on the contract\.$/);
+  assert.equal(item.started_at, new Date((NOW - HOUR) * 1000).toISOString());
+  assert.doesNotMatch(item.detail, /never blocked/);
+});
+
+test("a coin feed that cannot be read is an open item of its own, in plain words", async () => {
+  const { d, ask } = await setup();
+  agentRow(d, ACCOUNT_A);
+  // As the worker writes it: again every 20 minutes while it stands.
+  for (let at = NOW - 50 * 60; at <= NOW - 60; at += 20 * 60) event(d, ACCOUNT_A, `Trencher: ${TRENCH_FEED_DOWN_NOTICE}`, at);
+  const item = only(await ask(), "provider-failure");
+  assert.deepEqual([item.key, item.severity, item.title, item.what_to_do], [`provider-failure:${SLUG_A}:coins`, "fyi", "Market data for coins could not be read", null]);
+  assert.match(item.detail, /does not look for new coins to buy/);
 });
 
 test("an agent stopped on purpose (kill switch, or a discarded permission) is fyi, never 'no permission signed yet' or a stale worker", async () => {

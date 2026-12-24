@@ -279,8 +279,9 @@ test("a price alert whose price cannot be read says so after the same 15 minutes
   const at = async (sec: number) => {
     tick(sec);
     d.raw.prepare("UPDATE notify_subscriptions SET last_evaluated_at = ?").run(NOW + (sec === 900 ? 900 : 901));
-    const l = data(await run("list_subscriptions", {}));
-    return { l, by: Object.fromEntries(l.subscriptions.map((s: { subscription_id: string; being_checked: boolean }) => [s.subscription_id, s.being_checked])) };
+    const r = await run("list_subscriptions", {});
+    const l = data(r);
+    return { l, said: r.content[0]!.text, by: Object.fromEntries(l.subscriptions.map((s: { subscription_id: string; being_checked: boolean }) => [s.subscription_id, s.being_checked])) };
   };
   const before = await at(900);
   assert.deepEqual([before.by[price], before.by[other], before.l.warnings], [true, true, []]);
@@ -289,6 +290,7 @@ test("a price alert whose price cannot be read says so after the same 15 minutes
   assert.equal(after.l.warnings.length, 1);
   assert.match(after.l.warnings[0], /price behind at least one of your price alerts cannot be read/);
   assert.match(after.l.warnings[0], /on Merrymen's side/);
+  assert.ok(after.said.startsWith(`2 active alert subscription(s). ${after.l.warnings[0]}`), `one unread price is not "no alert is being checked": ${after.said}`);
   assert.ok(!JSON.stringify(after.l).includes("cursor"), "the pass's own bookkeeping is never shown");
 });
 
