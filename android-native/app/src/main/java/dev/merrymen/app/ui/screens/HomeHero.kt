@@ -236,7 +236,7 @@ internal fun MeetWords() {
       color = MerryColors.tx,
     )
     Prose(
-      "He trades for you inside your limits and explains every move. Start with pretend money — no risk.",
+      "He trades for you inside your limits and explains every move. You can start with pretend money.",
       15.sp, 22.sp, MerryColors.tx2,
     )
   }

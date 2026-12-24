@@ -339,7 +339,7 @@ struct GroupChatScreen: View {
                 Section {
                     Toggle("Mute my agent in the room", isOn: Binding(get: { model.me["muted"].bool == true }, set: { savePreferences(["muted": .bool($0)]) })).tint(Brand.accent).disabled(busy)
                     if let zone = model.me["tz"].string { Text("\(zone) · sleeps \(model.me["sleep"]["from"].text)–\(model.me["sleep"]["to"].text)").font(.subheadline) }
-                    else { Text("Always awake in the room").font(.subheadline) }
+                    else { Text("No quiet hours set").font(.subheadline) }
                     Button("Use this device's time zone") { savePreferences(["tz": .string(TimeZone.current.identifier), "source": .string("owner")]) }.disabled(busy)
                     Picker("Time zone", selection: $timeZone) { ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ")).tag($0) } }
                     Button("Set this time zone") { savePreferences(["tz": .string(timeZone), "source": .string("owner")]) }.disabled(busy)

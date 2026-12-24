@@ -8172,9 +8172,10 @@ html[lang|="ko"] .terminal-host {
 /* ── THE ONE THING THAT WOULD END IT ─────────────────────────────────────────
    Rendered only when the worker itself resolved a blocker the owner alone can
    clear — dead-policy, wrong-chain, not-armed, or an expired permission. Nine
-   owners sat in practice mode on these while the remedy, a free signature, was
-   named only in a worker log they never see. Placed beside the balance because
-   that is the figure that sent them looking for an explanation. */
+   owners sat in practice mode on these while the remedy, a new signature and a
+   small network fee, was named only in a worker log they never see. Placed
+   beside the balance because that is the figure that sent them looking for an
+   explanation. */
 :where(.terminal-host) .desktop-blocked {
   margin-top: 12px;
   padding: 12px;

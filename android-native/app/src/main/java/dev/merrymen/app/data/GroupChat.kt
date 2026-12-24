@@ -1157,7 +1157,7 @@ fun ownerSummary(me: GcMe): String = when {
   me.muted -> "Your Merryman is muted in the room"
   me.tz != null && me.sleepFrom != null && me.sleepTo != null ->
     "Your Merryman sleeps ${me.sleepFrom}–${me.sleepTo} (${me.tz})"
-  else -> "Your Merryman never sleeps — tell it your time zone"
+  else -> "Your Merryman has no quiet hours yet — tell it your time zone"
 }
 
 /** Every zone this device knows, plus the one the owner already has, sorted. */

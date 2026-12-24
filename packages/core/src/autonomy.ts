@@ -138,7 +138,7 @@ export function liveBlockerText(rule: RefuseRule): string {
  * `blocked` OUTRANKS `paper` on purpose. Both render as "not trading for real",
  * but only one of them has an action attached, and burying a re-sign behind the
  * word "paper" is how nine owners sat in practice mode without being told that a
- * free signature would end it.
+ * new signature would end it.
  *
  * `not-running` IS ITS OWN STATE, NOT A KIND OF `checking`, and the difference
  * is load-bearing rather than cosmetic. `checking` once doubled as "the blocker
@@ -365,7 +365,7 @@ export interface Autonomy {
    * The headline sentence for the blocked banner.
    *
    * HERE RATHER THAN IN THE SURFACE, because the surface printed ONE sentence —
-   * "Your Merryman needs a free permission renewal to trade autonomously" — for
+   * "Your Merryman needs permission renewal to trade autonomously" — for
    * every rule in OWNER_ACTION, and it is false for two of them.
    *
    * A tester hit exactly that: his key was signed for another network, the

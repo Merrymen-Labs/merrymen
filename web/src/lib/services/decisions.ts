@@ -170,10 +170,10 @@ const OWNER_LABELS: Readonly<Record<string, string>> = {
  * what it is); everything else stays null rather than an invented fix.
  */
 const OWNER_REMEDIES: Readonly<Record<string, string>> = {
-  "daily-cap": "Wait for the trailing 24-hour budget to roll over, or re-sign your trading permission at /grant with a higher daily limit. Exits are never blocked by it.",
-  "ops-cap": "Wait for the trailing 24-hour operation count to roll over, or re-sign at /grant with a higher daily operation limit.",
-  "per-trade-cap": "Re-sign at /grant with a higher per-trade limit; the cap is sealed into the signature.",
-  "deposit-cap": "Re-sign at /grant with a higher limit; vault deposits are measured against a signed cap.",
+  "daily-cap": "Wait for the trailing 24-hour budget to roll over. The daily limit itself changes only with a new signature at /grant and a small network fee in ETH. Exits are never blocked by it.",
+  "ops-cap": "Wait for the trailing 24-hour operation count to roll over. The number allowed per day changes only with a new signature at /grant and a small network fee in ETH.",
+  "per-trade-cap": "Use a smaller amount per trade. The per-trade limit itself is checked by the account contract and changes only with a new signature at /grant and a small network fee in ETH.",
+  "deposit-cap": "One vault deposit cannot be bigger than the daily limit; the account contract checks each one. That limit changes only with a new signature at /grant and a small network fee in ETH.",
   expiry: "Re-sign your trading permission at /grant — renewal revokes old permissions on-chain and requires network fees.",
   "drawdown-breaker": "New buys stay blocked while drawdown is at or above the signed limit. This rule permits sell attempts. Drawdown must fall below that limit; full recovery to the high-water mark is not required. Review the current limit at /grant#resign. Renewing it unchanged does not clear the drawdown. If the balances look wrong, ask support to check the accounting.",
   "scout-budget": "Raise the scout budget in Settings if you want it to buy coins it discovers (it is 0 by default).",

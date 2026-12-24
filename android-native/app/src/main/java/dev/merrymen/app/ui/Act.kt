@@ -579,7 +579,7 @@ fun orderLimit(side: String, usdg: Double, perTrade: Double?, ceiling: Double?):
     return LimitCheck.Over(
       if (tightest == sealedCap) {
         "That's more than the ${usdCents(tightest)} per-trade cap sealed into my key, so I won't place it. " +
-          "Ask for ${usdCents(tightest)} or less — a bigger cap needs a new signature."
+          "Ask for ${usdCents(tightest)} or less — a bigger cap needs a new signature and a small network fee in ETH."
       } else {
         "That's over your ${usdCents(tightest)} limit for an order placed from the app, so I won't place it. " +
           "Ask for ${usdCents(tightest)} or less, or raise the limit in Settings."
@@ -1076,7 +1076,7 @@ suspend fun approveProposals(repo: Repository, list: List<Proposal>, shownFor: S
       } else {
         Acted.Ok(
           "Added. Your agent can watch and price it now — but it cannot BUY it until you " +
-            "re-sign, because the permission is sealed into your key.",
+            "re-sign, because the permission is sealed into your key. Re-signing costs a small network fee in ETH.",
         )
       }
     else -> settingsWriteFailed(r)

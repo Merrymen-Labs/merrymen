@@ -214,7 +214,7 @@
 "Live rankings use eligible recorded returns. Paper returns are shown separately and measure change in the paper book since its recorded starting valuation. A dash means the required data is unavailable." = "실전 매매 순위는 집계 조건을 충족한 기록된 수익률로 매깁니다. 모의 매매 수익률은 따로 표시되며, 연습 장부의 기록된 최초 평가액 대비 변동을 나타냅니다. 줄표(—)는 필요한 데이터가 없다는 뜻입니다.";
 "live trading" = "live trading";
 "Live trading" = "실전 매매";
-"Live trading: your agent places real orders with the funds you deposit, within these limits. You can switch back to Paper any time in Settings." = "실전 매매: 입금하신 자금으로 에이전트가 이 한도 안에서 실제 주문을 냅니다. 설정 화면에서 언제든 모의 매매로 되돌릴 수 있습니다.";
+"Live trading: your agent can place real orders with the funds you deposit, within these limits. You can switch back to Paper any time in Settings." = "실전 매매: 입금하신 자금으로 에이전트가 이 한도 안에서 실제 주문을 낼 수 있습니다. 설정 화면에서 언제든 모의 매매로 되돌릴 수 있습니다.";
 "LLM max per action" = "LLM max per action";
 "Loading settings…" = "Loading settings…";
 "Loading…" = "불러오는 중…";
@@ -277,9 +277,9 @@
 "off by default" = "off by default";
 "on — but none are listed on this chain yet" = "on — but none are listed on this chain yet";
 "ON — real orders, real money, within your signed caps" = "ON — real orders, real money, within your signed caps";
+"on, allowed to trade for real when your agent is live" = "on, allowed to trade for real when your agent is live";
 "on, but your asset mode is stocks only — no coins can be considered" = "on, but your asset mode is stocks only — no coins can be considered";
 "on, practice money only" = "on, practice money only";
-"on, trading real money" = "on, trading real money";
 "Once you save, your agent can open positions with the funds in its account, up to the per-trade and daily caps in the permission you signed. It will not exceed those caps, and you can switch back to Paper at any time." = "Once you save, your agent can open positions with the funds in its account, up to the per-trade and daily caps in the permission you signed. It will not exceed those caps, and you can switch back to Paper at any time.";
 "Only coins. Stocks in your basket stay priced and sellable — they just stop being bought." = "Only coins. Stocks in your basket stay priced and sellable — they just stop being bought.";
 "Only in trencher mode. Its Brain decides and every trencher limit still applies." = "Only in trencher mode. Its Brain decides and every trencher limit still applies.";
@@ -340,7 +340,7 @@
 "Return to chat to ask about your strategy, limits or the latest decision. If the agent is waiting, check its explanation, mode, funding and permissions. Replay this walkthrough with Show me around whenever you need it." = "전략이나 한도, 가장 최근 판단이 궁금하면 대화창으로 돌아가 물어보세요. 에이전트가 아무것도 하지 않고 있다면 설명, 모드, 입금 상태, 권한을 확인해 보세요. 이 안내는 '둘러보기'를 눌러 언제든 다시 볼 수 있습니다.";
 "Review changes" = "변경 사항 검토";
 "Review the available cash, destination and amount before confirming a withdrawal. Money held in positions is different from available cash; check the portfolio first." = "출금을 확정하기 전에 사용 가능한 현금, 받는 주소, 금액을 확인하세요. 포지션에 들어가 있는 돈은 사용 가능한 현금과 다르므로, 먼저 포트폴리오를 확인하세요.";
-"Review what the agent may trade and the permissions you are signing. Changes to signed permissions require a new wallet signature. The tutorial never signs or submits one for you." = "에이전트가 무엇을 매매할 수 있는지, 그리고 지금 서명하려는 권한이 무엇인지 확인하세요. 이미 서명한 권한을 바꾸려면 지갑으로 다시 서명해야 합니다. 이 안내가 대신 서명하거나 제출하는 일은 없습니다.";
+"Review what the agent may trade and the permissions you are signing. Changing a signed permission needs a new wallet signature and, on the web, a small network fee in ETH. The tutorial never signs or submits one for you." = "에이전트가 무엇을 매매할 수 있는지, 그리고 지금 서명하려는 권한이 무엇인지 확인하세요. 이미 서명한 권한을 바꾸려면 지갑으로 다시 서명해야 합니다. 웹에서는 소액의 네트워크 수수료(ETH)도 듭니다. 이 안내가 대신 서명하거나 제출하는 일은 없습니다.";
 "Rialto integrator key" = "Rialto integrator key";
 "Rialto key header" = "Rialto key header";
 "Rialto requires an integrator key." = "Rialto requires an integrator key.";
@@ -377,7 +377,7 @@
 "Sign in" = "로그인";
 "Sign out" = "로그아웃";
 "Skip tour" = "건너뛰기";
-"Spending limits, strategy and wallet permissions are yours to change. A change to what your agent may reach only takes effect once you re-sign." = "지출 한도, 전략, 지갑 권한은 언제든 직접 바꿀 수 있습니다. 에이전트가 접근할 수 있는 범위를 바꾼 경우에는, 다시 서명해야 변경이 적용됩니다.";
+"Spending limits, strategy and wallet permissions are yours to change. A change to what your agent may reach only takes effect once you re-sign, which on the web costs a small network fee in ETH." = "지출 한도, 전략, 지갑 권한은 언제든 직접 바꿀 수 있습니다. 에이전트가 접근할 수 있는 범위를 바꾼 경우에는, 다시 서명해야 변경이 적용됩니다. 웹에서는 이때 소액의 네트워크 수수료(ETH)가 듭니다.";
 "Spent on a single class entry. 0 means nothing is bought, whatever the switch says." = "Spent on a single class entry. 0 means nothing is bought, whatever the switch says.";
 "Start with" = "시작 모드";
 "Start with a market you know." = "아는 시장부터 시작하세요.";
@@ -484,7 +484,7 @@
 "Your agent can control this computer without asking for each action — running commands, typing, and opening links. It may damage files or expose private information. The destructive blocklist and the secret redaction are a" = "Your agent can control this computer without asking for each action — running commands, typing, and opening links. It may damage files or expose private information. The destructive blocklist and the secret redaction are a";
 "Your agent hasn't picked up this bot yet. Its link code appears here once it has; check back shortly." = "Your agent hasn't picked up this bot yet. Its link code appears here once it has; check back shortly.";
 "Your agent hasn't picked up this bot yet. Its link code appears here once it has." = "Your agent hasn't picked up this bot yet. Its link code appears here once it has.";
-"Your agent isn't trading right now: its practice book couldn't be restored after a server update ({reason}). Nothing was traded or lost, and the team has been alerted." = "Your agent isn't trading right now: its practice book couldn't be restored after a server update ({reason}). Nothing was traded or lost, and the team has been alerted.";
+"Your agent isn't trading right now: its practice book couldn't be restored after a server update ({reason}). Nothing was traded or lost." = "Your agent isn't trading right now: its practice book couldn't be restored after a server update ({reason}). Nothing was traded or lost.";
 "Your agent mints a link code on its next pass. Check back shortly." = "Your agent mints a link code on its next pass. Check back shortly.";
 "Your agent places real orders on Robinhood Chain with the funds in its account. Turn this off and it goes back to practising immediately — no signature needed either way." = "Your agent places real orders on Robinhood Chain with the funds in its account. Turn this off and it goes back to practising immediately — no signature needed either way.";
 "Your agent, your boundaries." = "내 에이전트, 내가 정한 한도.";
@@ -498,5 +498,4 @@
 "Your bot is saved. Trading is paused for recovery, so {bot} won't answer yet and has no link code; both come once your agent resumes." = "Your bot is saved. Trading is paused for recovery, so {bot} won't answer yet and has no link code; both come once your agent resumes.";
 "Your link code appears here once a token is saved." = "Your link code appears here once a token is saved.";
 "Your Merryman tracks active memecoin pools with at least $100,000 in daily volume, 20 distinct buyers, recent activity and both buys and sells. Brain reviews eligible coins in the background about once a minute; execution and exit checks run every 15 seconds. New buys need a fresh Brain approval. Brain can also sell early. The fast profile attempts exits at −10%, +20%, or after 30 minutes, even while Brain is unavailable. Liquidity loss can trigger an earlier exit." = "Your Merryman tracks active memecoin pools with at least $100,000 in daily volume, 20 distinct buyers, recent activity and both buys and sells. Brain reviews eligible coins in the background about once a minute; execution and exit checks run every 15 seconds. New buys need a fresh Brain approval. Brain can also sell early. The fast profile attempts exits at −10%, +20%, or after 30 minutes, even while Brain is unavailable. Liquidity loss can trigger an earlier exit.";
-"Your practice book couldn't be restored after a server update ({reason}). Nothing was traded or lost, and the team has been alerted." = "Your practice book couldn't be restored after a server update ({reason}). Nothing was traded or lost, and the team has been alerted.";
 "Your practice book couldn't be restored after a server update ({reason}). Nothing was traded or lost." = "Your practice book couldn't be restored after a server update ({reason}). Nothing was traded or lost.";

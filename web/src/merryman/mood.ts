@@ -65,7 +65,7 @@ export function moodOf(input: MoodInput): Mood {
     case "signed-out":
       return { clip: "happy", bubble: "Hi! I'm a merryman. Sign in and I'll trade for you.", tone: "calm", word: "Hello" };
     case "no-agent":
-      return { clip: "happy", bubble: "Dress me up, then I'll start trading for you.", tone: "calm", word: "New" };
+      return { clip: "happy", bubble: "Dress me up, then choose how I start.", tone: "calm", word: "New" };
     case "stopped":
       // The next step, not a fourth "stopped": the chip and the card beside
       // him already say it. No word on his money or his positions, which this
@@ -103,7 +103,7 @@ export function moodOf(input: MoodInput): Mood {
     case "idle":
       // The verdict's own remedy when it has one (no cash → Add funds); idle
       // otherwise covers an agent that has not run yet, which starts by itself.
-      return { clip: "sit", bubble: a.action?.kind === "add-funds" ? "I've got nothing to trade with yet. Add money and I'll get going." : "Nothing to trade right now.", tone: "calm", word };
+      return { clip: "sit", bubble: a.action?.kind === "add-funds" ? "I've got nothing to trade with yet. Add money when you're ready." : "Nothing to trade right now.", tone: "calm", word };
     case "paper":
     case "live": {
       const soon = a.expiresSoon;

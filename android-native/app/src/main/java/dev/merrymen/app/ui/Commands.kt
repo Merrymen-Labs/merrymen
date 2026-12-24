@@ -154,8 +154,9 @@ val COMMANDS: Map<String, CommandSpec> = listOf(
     "go-live", Via.SETTINGS, listOf("liveTradingEnabled"),
     fixed = mapOf("liveTradingEnabled" to JsonPrimitive(true)), weighty = true,
   ) {
-    "Trade for real from now on, within the caps you signed — real money, real orders on " +
-      "Robinhood Chain. Say \"go paper\" to put me back to practising."
+    "Live trading from now on: I can place real orders on Robinhood Chain with real money, within " +
+      "the caps you set. If Merrymen has not opened real trading for me yet, nothing real happens " +
+      "until it does. Say \"go paper\" to put me back to practising."
   },
   CommandSpec("set-slippage", Via.SETTINGS, listOf("slippageBps"), weighty = true) {
     "Refuse a fill worse than ${hundredths(it, "slippageBps")}% off the quote."
@@ -177,7 +178,8 @@ val COMMANDS: Map<String, CommandSpec> = listOf(
     val p = riskProfile(a["level"])
     "Set me to ${p.name.lowercase()}: ${p.blurb.lowercase()} That is my sizing and my two exit " +
       "rules — sell at ${p.stopLossBps / 100}% down or ${p.takeProfitBps / 100}% up. It does NOT " +
-      "touch the per-trade and per-day caps sealed into my key; only a new signature can move those."
+      "touch the per-trade and per-day caps you set; only a new signature can move those, and on " +
+      "the web that costs a small network fee in ETH."
   },
   CommandSpec("rename", Via.SETTINGS, listOf("agentName")) {
     "Call me ${arg(it, "agentName")} from now on."
@@ -242,7 +244,7 @@ val COMMANDS: Map<String, CommandSpec> = listOf(
   CommandSpec("open-settings", Via.NAVIGATE, to = "/settings", title = "Settings") {
     "Open your settings, where every dial I have is listed."
   },
-  CommandSpec("open-limits", Via.NAVIGATE, to = "/limits", title = "Trading limits") { "Show you the spending limits sealed into my key." },
+  CommandSpec("open-limits", Via.NAVIGATE, to = "/limits", title = "Trading limits") { "Show you my spending limits." },
   CommandSpec("show-address", Via.NAVIGATE, to = "/grant", title = "Wallet & permissions") { "Show you my account address." },
   CommandSpec("reveal-key", Via.NAVIGATE, to = "/grant", weighty = true, title = "Wallet & permissions") {
     "Take you to your owner key on the wallet page. I will not print it in chat — it would go " +

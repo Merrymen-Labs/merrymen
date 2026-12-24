@@ -6,8 +6,8 @@
  * a view on how much they mind losing money.
  *
  * The way a control like this goes wrong is not in its numbers — it is in its
- * scope. Two of the seven limits an owner sees are sealed into the signature
- * and enforced on-chain; a settings write cannot touch them. So the tests that
+ * scope. Two of the seven limits an owner sees are part of the permission they
+ * signed; a settings write cannot touch them. So the tests that
  * matter are the ones about the boundary: that the level never claims those,
  * that picking the middle rung changes nothing for somebody on defaults, and
  * that a hand-tuned book reads as CUSTOM rather than being rounded to the
@@ -87,7 +87,8 @@ describe("the ladder is monotonic in the direction it claims", () => {
 
 describe("it never claims the limits it cannot reach", () => {
   it("THE SEALED CAPS ARE NAMED, NOT WRITTEN", () => {
-    // perTradeUsdg and dailyUsdg are in the signature and enforced on-chain. A
+    // perTradeUsdg and dailyUsdg are part of the signed permission: the account
+    // contract checks the first, the worker counts the second. A
     // selector that wrote them would be lying; one that ignored them would let
     // a careful owner believe their size had come down when the wall still
     // permits the old one.

@@ -204,7 +204,7 @@ export function Home({
             <>
               <div className="hero empty">
                 <h2>Meet your merryman.</h2>
-                <p>He trades for you inside your limits and explains every move. Start with pretend money — no risk.</p>
+                <p>He trades for you inside your limits and explains every move. You can start with pretend money.</p>
               </div>
               <div className="mm-actions">
                 <button type="button" className="mm-action primary" onClick={onCreate ?? onDeposit}><Sparkles size={18} aria-hidden="true"/> Create your merryman</button>

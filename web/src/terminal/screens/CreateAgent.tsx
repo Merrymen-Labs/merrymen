@@ -80,8 +80,8 @@ const EXAMPLES:Record<string,string>={
  * permission from the one being signed.
  */
 const INITIAL_CAPS: GrantCaps={perTradeUsdg:10,dailyUsdg:50,expiryDays:DEFAULT_PERMISSION_DAYS,maxDrawdownPct:5,maxOpsPerDay:24};
-/** "Renews every 30 days" — the lifetime as a cadence, which is what it is to the owner. */
-const INITIAL_RENEWAL=`Renews every ${INITIAL_CAPS.expiryDays} days`;
+/** "Lasts 30 days, then you renew it" — how long it runs, and that renewing it is the owner's to do. */
+const INITIAL_RENEWAL=`Lasts ${INITIAL_CAPS.expiryDays} days, then you renew it`;
 const STATUS_PROMPT="Check my Merryman's setup and current worker status, then show me what I can manage here.";
 const RISK_LABELS:Record<string,string>={strategistStopLossBps:"Stop loss",takeProfitBps:"Take profit",buyPerTickUsdg:"Amount per buy",llmMaxActionUsdg:"Maximum AI trade",slippageBps:"Slippage"};
 function AssistantSetupSummary({setup,showSigningGuidance=false}:{setup:McpCreateReview;showSigningGuidance?:boolean}){
@@ -223,7 +223,7 @@ export function CreateAgent({account,accountFailed=false,retrying=false,assistan
   // A visitor can dress their merryman BEFORE signing in: the look is kept in
   // this browser (DRAFT) and becomes the agent's once it exists. Signing in is
   // then the one step between them and a practising merryman, not the first.
-  if(account.session.hosted && !account.session.address)return <section className="create-agent"><h1>{assistantProposalId?"One quick sign-in.":"Meet your merryman."}</h1><p>{assistantProposalId?"Sign in with the same account you connected to your assistant. Your chosen name and strategy will be waiting here.":"Dress him now. Then sign in with email or X — a few seconds — and he starts practising with pretend money."}</p>{!assistantProposalId&&<Wardrobe id={DRAFT} seed={DRAFT} name="your merryman" embedded saveLabel="Keep this look"/>}<SignIn onDone={onSignedIn}/></section>;
+  if(account.session.hosted && !account.session.address)return <section className="create-agent"><h1>{assistantProposalId?"One quick sign-in.":"Meet your merryman."}</h1><p>{assistantProposalId?"Sign in with the same account you connected to your assistant. Your chosen name and strategy will be waiting here.":"Dress him now. Then sign in with email or X and choose how he starts: with pretend money or with real money."}</p>{!assistantProposalId&&<Wardrobe id={DRAFT} seed={DRAFT} name="your merryman" embedded saveLabel="Keep this look"/>}<SignIn onDone={onSignedIn}/></section>;
   if(declined)return <section className="create-agent"><h1>Setup declined.</h1><p>No wallet was created and no settings changed. Return to your chat if you want a different setup.</p><a href="/connect/apps">Connected apps</a></section>;
   if(account.status.exists && !grant)return <section className="create-agent"><h1>Your agent is already set up.</h1><p>{assistantProposalId?"You can return to your chat to check its current status and manage it. No new wallet is needed.":"Open your agent to view its portfolio, or manage its wallet on this device."}</p>{assistantProposalId?<a className="flow-primary" href="/agent">Open your agent</a>:<button className="flow-primary" onClick={onDone}>Open agent</button>}<a href="/grant">Manage existing wallet</a>{blockedReview}</section>;
   const recovery=savedRecovery?.context===savedContext?savedRecovery:null;
@@ -397,16 +397,16 @@ export function CreateAgent({account,accountFailed=false,retrying=false,assistan
           what he will do, and start — practising first. Every number the old
           table showed is still one tap away under "See the exact limits", and
           going live is still its own explicit click with its warning beside it. */}
-      <div className="create-intro create-merryman"><h1>Meet your merryman.</h1><p>Dress him, name him, and he starts trading for you — with pretend money first, so there is nothing to lose while you watch how he works.</p></div>
+      <div className="create-intro create-merryman"><h1>Meet your merryman.</h1><p>Dress him, name him, then choose how he starts: with pretend money, so there is nothing to lose while you watch how he works, or with real money.</p></div>
       <Wardrobe id={DRAFT} seed={DRAFT} name={name.trim()||"your merryman"} embedded saveLabel="Keep this look"/>
       <fieldset disabled={busy} style={{border:0,padding:0,margin:0}}>
         <label className="create-label" htmlFor="agent-name">Name him</label><input className="create-input" id="agent-name" value={name} maxLength={24} onChange={e=>setName(e.target.value)}/>
         <div className="create-plain">
           <p><strong>How he trades.</strong> He hunts verified memecoin pools, has each one checked by an AI review before he buys, and sells on his own exit rules. No token addresses to enter.</p>
-          <p><strong>His limits.</strong> Up to {usd(INITIAL_CAPS.perTradeUsdg)} a trade and {usd(INITIAL_CAPS.dailyUsdg)} a day. He stops himself if he loses {INITIAL_CAPS.maxDrawdownPct}%, and his trading pass renews every {INITIAL_CAPS.expiryDays} days with one signature.</p>
+          <p><strong>His limits.</strong> Up to {usd(INITIAL_CAPS.perTradeUsdg)} a trade and {usd(INITIAL_CAPS.dailyUsdg)} a day. He stops buying if his account falls {INITIAL_CAPS.maxDrawdownPct}% below its best value. His trading pass lasts {INITIAL_CAPS.expiryDays} days; renewing it takes a new signature and a small network fee in ETH.</p>
         </div>
         <details className="create-details"><summary>See the exact limits</summary>
-          <dl className="fund-breakdown"><div><dt>Planned entries</dt><dd>$2.50</dd></div><div><dt>Trencher vault limits</dt><dd>$5 per buy · $25 per 24 hours</dd></div><div><dt>Signed trading limits</dt><dd>${INITIAL_CAPS.perTradeUsdg} per trade · ${INITIAL_CAPS.dailyUsdg} per day</dd></div><div><dt>Permission</dt><dd>{INITIAL_RENEWAL} · {INITIAL_CAPS.maxDrawdownPct}% drawdown · {INITIAL_CAPS.maxOpsPerDay} operations/day</dd></div><div><dt>Network</dt><dd>Robinhood Chain</dd></div></dl>
+          <dl className="fund-breakdown"><div><dt>Planned entries</dt><dd>$2.50</dd></div><div><dt>Trencher vault limits</dt><dd>$5 per buy · $25 per 24 hours</dd></div><div><dt>Trading limits</dt><dd>${INITIAL_CAPS.perTradeUsdg} per trade · ${INITIAL_CAPS.dailyUsdg} per day · {INITIAL_CAPS.maxDrawdownPct}% drawdown · {INITIAL_CAPS.maxOpsPerDay} operations/day</dd></div><div><dt>Permission</dt><dd>{INITIAL_RENEWAL}</dd></div><div><dt>Network</dt><dd>Robinhood Chain</dd></div></dl>
         </details>
         <p className="create-note">Approve the wallet prompts to finish. Your signing wallet keeps ownership; keep access to your sign-in account.</p>
         {!TRENCHER_FACTORY&&<p className="flow-error" role="status">Trencher's verified trading vault is not configured on this installation. You can choose another strategy below.</p>}
@@ -414,7 +414,7 @@ export function CreateAgent({account,accountFailed=false,retrying=false,assistan
           <button className="flow-primary" disabled={!TRENCHER_FACTORY} onClick={()=>void create(true)}>{busy?"Setting up your merryman…":"Start practising"}</button>
           <div className="create-live">
             <button className="copy-btn" disabled={!TRENCHER_FACTORY} onClick={()=>void create(false,true)}>Go live with real money</button>
-            <p className="create-note">Going live authorizes real-money trades once you add money. Every entry needs an AI review and must pass your limits. Memecoins can lose all their value.</p>
+            <p className="create-note">Going live gives him permission to make real-money trades. They also need money in the account and, on the hosted app, Merrymen to have opened real trading for him. Every entry needs an AI review and must pass your limits. Memecoins can lose all their value.</p>
           </div>
           <button className="copy-btn" onClick={()=>{setError("");setStep("agent");}}>Customise strategy and limits</button>
         </div>
@@ -538,7 +538,7 @@ export function CreateAgent({account,accountFailed=false,retrying=false,assistan
       {basket.length===0 && <p className="create-note" role="status">Pick at least one thing to trade, or your agent will have nothing to do.</p>}
       <button className="flow-primary" disabled={basket.length===0} onClick={()=>{setError("");setStep("limits");}}>Continue</button>
     </>}
-    {step==="limits" && <><div className="create-intro"><h1>{assistantProposalId?"Your limits. Your call.":<>A little freedom.<br/>Clear limits.</>}</h1><p>{assistantProposalId?"Start in practice with simulated funds, or choose live trading. Only your wallet can authorize the limits you choose.":"Start small. You can change these limits with a new signature later."}</p></div>
+    {step==="limits" && <><div className="create-intro"><h1>{assistantProposalId?"Your limits. Your call.":<>A little freedom.<br/>Clear limits.</>}</h1><p>{assistantProposalId?"Start in practice with simulated funds, or choose live trading. Only your wallet can authorize the limits you choose.":"Start small. You can change these limits later with a new signature and a small network fee in ETH."}</p></div>
       <div className="create-limits"><label>Per trade, USD<input className="create-input" inputMode="decimal" value={trade} disabled={busy} onChange={e=>setTrade(e.target.value)} maxLength={12}/></label><label>Per day, USD<input className="create-input" inputMode="decimal" value={day} disabled={busy} onChange={e=>setDay(e.target.value)} maxLength={12}/></label></div>
       <dl className="fund-breakdown"><div><dt>Trading permission</dt><dd>{INITIAL_RENEWAL}</dd></div><div><dt>Drawdown limit</dt><dd>{INITIAL_CAPS.maxDrawdownPct}%</dd></div><div><dt>Maximum operations</dt><dd>{INITIAL_CAPS.maxOpsPerDay} per day</dd></div><div><dt>Network</dt><dd>Robinhood Chain</dd></div></dl>
       <fieldset className="create-mode" disabled={busy}><legend>{t("mode.legend")}</legend><label><input type="radio" name="mode" checked={paper} onChange={()=>setPaper(true)}/> {t("mode.paperOption")}</label><label><input type="radio" name="mode" checked={!paper} onChange={()=>setPaper(false)}/> {t("mode.liveOption")}</label></fieldset><p className="create-note">{paper?t("mode.paperNote"):t("mode.liveNote")}</p>

@@ -965,7 +965,7 @@ export default function SettingsPage({onFund, slug, onSaved, agentDown = null, l
           <div className="mm-section">{t("settings.section.whatItTrades")}</div>
           <div id="trencher-setup" className="mm-hint" aria-labelledby="trencher-mode">
             <b id="trencher-mode">Trencher mode · fast memecoin setup</b>
-            <p>Find coins automatically and trade with your existing wallet. Entries are $2.50, within your signed limits. This enables real-money trading, coin discovery and fast exits together.</p>
+            <p>Find coins automatically and trade with your existing wallet. Entries are $2.50, within your signed limits. This turns on Live trading, coin discovery and fast exits together. Real orders also need money in the account and, on the hosted app, Merrymen to have opened real trading for your agent.</p>
             <button type="button" className="mm-btn primary" disabled={status === "saving…" || telegramCreating}
               onClick={() => void save({ startTrencher: true })}>Enable live Trencher</button>
             <p>No new key is created. Saves your changes on this page. If your wallet already has current, unexpired Autonomous Trencher permission, you do not need to sign again.</p>
@@ -978,10 +978,10 @@ export default function SettingsPage({onFund, slug, onSaved, agentDown = null, l
             {botClaimed && <p className="mm-danger" role="alert">{botClaimed} Nothing has been saved. Resolve the bot choice at the bottom of this page, then save again.</p>}
             {telegramCreating ? <p className="mm-hint" role="status">Finish or cancel Telegram setup before saving other settings.</p> : null}
             <details><summary>Customise Trencher settings</summary>
-            <p>Your Merryman tracks active memecoin pools with at least $100,000 in daily volume, 20 distinct buyers, recent activity and both buys and sells.
+            <p>While your Merryman is running, it tracks active memecoin pools with at least $100,000 in daily volume, 20 distinct buyers, recent activity and both buys and sells.
               Brain reviews eligible coins in the background about once a minute; execution and exit checks run every 15 seconds.
               New buys need a fresh Brain approval. Brain can also sell early. The fast profile attempts exits at −10%, +20%, or after 30 minutes, even while Brain is unavailable. Liquidity loss can trigger an earlier exit.</p>
-            <p>Entries are $2.50, subject to your budget and signed limits. Only discovered, priced pools that pass the liquidity, age and valuation checks qualify.
+            <p>Entries are $2.50 with fast exits on and $5 with them off, subject to your budget and signed limits. Only discovered, priced pools that pass the liquidity, age and valuation checks qualify.
               With Autonomous Trencher permission, it finds verified pool tokens itself; no custom-token list is required. Existing positions remain monitored for exits.</p>
             <button type="button" className="mm-btn" disabled={status === "saving…"} onClick={() => {
               setAssetMode("crypto");

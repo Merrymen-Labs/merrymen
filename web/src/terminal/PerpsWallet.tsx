@@ -28,7 +28,7 @@ import "./perps-desk.css";
  * about 23 days of entries per signature.
  */
 const DEFAULT_CAPS: GrantCaps = { perTradeUsdg: 25, dailyUsdg: 100, expiryDays: DEFAULT_PERMISSION_DAYS, maxDrawdownPct: 10, maxOpsPerDay: 48 };
-const CAP_FIELDS: [keyof GrantCaps, string, number, number][] = [["perTradeUsdg", "Per-trade limit (USDG)", 1, 100_000], ["dailyUsdg", "Daily limit (USDG)", 1, 100_000], ["expiryDays", "Renew every (days)", 1, 90], ["maxDrawdownPct", "Maximum drawdown (%)", 1, 50], ["maxOpsPerDay", "Maximum operations per day", 1, 10_000]];
+const CAP_FIELDS: [keyof GrantCaps, string, number, number][] = [["perTradeUsdg", "Per-trade limit (USDG)", 1, 100_000], ["dailyUsdg", "Daily limit (USDG)", 1, 100_000], ["expiryDays", "Permission lasts (days)", 1, 90], ["maxDrawdownPct", "Maximum drawdown (%)", 1, 50], ["maxOpsPerDay", "Maximum operations per day", 1, 10_000]];
 async function requirePaperOffering() {
   const result = await requestJson<{ offered: boolean; mode: string }>(walletUrl("/api/perps/offered", "perps"));
   if (result?.offered !== true || result.mode !== "paper") throw new Error("Paper Perps wallets are not offered here. Nothing was stopped or signed.");

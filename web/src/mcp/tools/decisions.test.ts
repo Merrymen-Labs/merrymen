@@ -421,7 +421,7 @@ test("get_refusals: histogram with labels, remedies, examples; free text classif
   assert.equal(by["daily-cap"].count, 3);
   assert.equal(by["daily-cap"].examples.length, 3);
   assert.equal(by["daily-cap"].examples[0].decision_id, "d-r");
-  assert.match(by["daily-cap"].remedy, /re-sign/i);
+  assert.match(by["daily-cap"].remedy, /only with a new signature at \/grant and a small network fee in ETH/i);
   assert.equal(by["no-route"].family, "quote");
   assert.equal(by["preflight"].family, "preflight");
   assert.match(by["preflight"].latest_detail_untrusted, /under the 5 USDG minimum/);

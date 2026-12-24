@@ -673,15 +673,15 @@ private fun TrencherCard(
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Text("Trencher mode · fast memecoin setup", style = LabelStyle, color = MerryColors.tx)
     Hint(
-      "Your Merryman tracks active memecoin pools with at least \$100,000 in daily volume, 20 distinct buyers, " +
-        "recent activity and both buys and sells. Brain reviews eligible coins in the background about once a " +
-        "minute; execution and exit checks run every 15 seconds. New buys need a fresh Brain approval. Brain can " +
-        "also sell early. The fast profile attempts exits at −10%, +20%, or after 30 minutes, even while Brain is " +
-        "unavailable. Liquidity loss can trigger an earlier exit.",
+      "While your Merryman is running, it tracks active memecoin pools with at least \$100,000 in daily volume, " +
+        "20 distinct buyers, recent activity and both buys and sells. Brain reviews eligible coins in the " +
+        "background about once a minute; execution and exit checks run every 15 seconds. New buys need a fresh " +
+        "Brain approval. Brain can also sell early. The fast profile attempts exits at −10%, +20%, or after 30 " +
+        "minutes, even while Brain is unavailable. Liquidity loss can trigger an earlier exit.",
     )
     Hint(
-      "Entries remain \$5, subject to your budget and signed limits. Only discovered, priced pools that pass the " +
-        "liquidity, age and valuation checks qualify. With Autonomous Trencher permission, it finds verified pool " +
+      "Entries are \$2.50 with fast exits on and \$5 with them off, subject to your budget and signed limits. " +
+        "Only discovered, priced pools that pass the liquidity, age and valuation checks qualify. With Autonomous Trencher permission, it finds verified pool " +
         "tokens itself; no custom-token list is required. Existing positions remain monitored for exits.",
     )
     SmallButton("Prepare Trencher mode") {
@@ -739,8 +739,8 @@ private fun OfficialCoinsField(env: SettingsEnvelope, shown: SettingsShown, onCh
       on = unit,
       off = unit,
       help = "$lead around the clock, so your agent keeps working when the stock market is shut. Your caps, " +
-        "budgets and trading permissions still apply — and a coin listed after you signed needs a free re-sign " +
-        "at /grant before your key can touch it.",
+        "budgets and trading permissions still apply — and a coin listed after you signed needs renewal at /grant " +
+        "before your key can touch it. Revocation requires network fees.",
     ),
     on,
     onChange,

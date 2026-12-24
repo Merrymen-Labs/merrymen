@@ -123,7 +123,7 @@ fun moodOf(phase: MoodPhase): Mood = when (phase) {
   MoodPhase.Loading -> Mood("…", null, Tone.Calm)
   MoodPhase.Failed -> Mood("Offline", "I can't reach camp right now. Trying again…", Tone.Warn)
   MoodPhase.SignedOut -> Mood("Hello", "Hi! I'm a merryman. Sign in and I'll trade for you.", Tone.Calm)
-  MoodPhase.NoAgent -> Mood("New", "Dress me up, then I'll start trading for you.", Tone.Calm)
+  MoodPhase.NoAgent -> Mood("New", "Dress me up, then choose how I start.", Tone.Calm)
   MoodPhase.Stopped -> Mood("Stopped", "Start me again when you're ready.", Tone.Calm)
 }
 
@@ -142,7 +142,7 @@ fun moodOf(a: Autonomy, recovery: Boolean = false): Mood {
     AutonomyState.Checking -> Mood(word, "Checking my new trading pass…", Tone.Calm)
     AutonomyState.Idle -> Mood(
       word,
-      if (a.addFunds) "I've got nothing to trade with yet. Add money and I'll get going." else "Nothing to trade right now.",
+      if (a.addFunds) "I've got nothing to trade with yet. Add money when you're ready." else "Nothing to trade right now.",
       Tone.Calm,
     )
     AutonomyState.Paper, AutonomyState.Live -> {

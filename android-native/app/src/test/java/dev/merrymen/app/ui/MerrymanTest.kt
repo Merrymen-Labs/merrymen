@@ -88,7 +88,7 @@ class MerrymanTest {
     val zero = autonomyOf(grant(mode = "idle", cash = "0"), now)
     assertEquals("Resting", moodOf(zero).word)
     assertTrue(zero.addFunds)
-    assertEquals("I've got nothing to trade with yet. Add money and I'll get going.", moodOf(zero).bubble)
+    assertEquals("I've got nothing to trade with yet. Add money when you're ready.", moodOf(zero).bubble)
     // An unread balance is never "add money".
     val unread = autonomyOf(grant(mode = "idle", cash = null), now)
     assertFalse(unread.addFunds)

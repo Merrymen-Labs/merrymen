@@ -29,7 +29,7 @@ struct GrantScreen: View {
     @State private var review: ReviewValue?
     @State private var loading = true
     @State private var submitting = false
-    private let fields = [("perTradeUsdg", "USDG per trade"), ("dailyUsdg", "USDG per day"), ("expiryDays", "Renew every (days)"), ("maxDrawdownPct", "Maximum drawdown %"), ("maxOpsPerDay", "Operations per day")]
+    private let fields = [("perTradeUsdg", "USDG per trade"), ("dailyUsdg", "USDG per day"), ("expiryDays", "Permission lasts (days)"), ("maxDrawdownPct", "Maximum drawdown %"), ("maxOpsPerDay", "Operations per day")]
     private func words(_ key: String) -> String { Language.text(key, locale: language) }
     var body: some View {
         Page {
@@ -80,7 +80,7 @@ struct GrantScreen: View {
                         // else, and the review sheet still shows every limit before signing.
                         if !creating, let signed = grant?["caps"]["expiryDays"].number, signed < 30 {
                             let monthly = caps["expiryDays"] == "30"
-                            Button(monthly ? "Renews monthly (30 days)" : "Renew monthly (30 days)") { caps["expiryDays"] = "30" }.disabled(monthly)
+                            Button(monthly ? "Set to 30 days" : "Renew monthly (30 days)") { caps["expiryDays"] = "30" }.disabled(monthly)
                             Text(monthly ? "This renewal runs 30 days instead of \(Int(signed)). Nothing else changes." : "Sign once a month instead of every \(Int(signed)) days. Only the lifetime changes, and you review it before signing.").font(.caption).foregroundStyle(.secondary)
                         }
                         ForEach(fields, id: \.0) { key, title in

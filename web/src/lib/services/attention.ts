@@ -461,7 +461,7 @@ export async function readAgentAttention(db: Db, input: AgentAttentionInput): Pr
     items.push({
       key: `breaker:${slug}:on`, severity: "act_now", kind: "breaker", agent: slug,
       title: "Drawdown breaker tripped",
-      detail: "The book is below the drawdown limit in the signed permission, so buys are refused until it recovers. Selling is never blocked.",
+      detail: "The account is down from its best value by at least the loss limit the owner set, so Merrymen's software refuses buys until it recovers. Selling is never blocked.",
       owner_can_fix: false, what_to_do: null, link: null, started_at: start, ends_at: null,
     });
   }
@@ -495,8 +495,8 @@ export async function readAgentAttention(db: Db, input: AgentAttentionInput): Pr
       key: `${daily ? "daily-cap" : "ops-cap"}:${slug}:on`, severity: "fyi", kind: daily ? "daily-cap" : "ops-cap", agent: slug,
       title: daily ? "Daily spending cap reached" : "Daily trade count reached",
       detail: daily
-        ? "Buys past the daily spending cap sealed in the signed permission are refused until the trailing 24-hour window rolls. Selling is never blocked."
-        : "Operations past the daily count sealed in the signed permission are refused until the trailing 24-hour window rolls.",
+        ? "Merrymen's software refuses buys past the daily spending limit until the trailing 24-hour window rolls. Selling is never blocked."
+        : "Merrymen's software refuses operations past the daily count until the trailing 24-hour window rolls. Sales back into USDG are still let through.",
       owner_can_fix: false, what_to_do: null, link: null, started_at: start, ends_at: null,
     });
   }

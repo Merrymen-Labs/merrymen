@@ -21,7 +21,9 @@
  *                filled in. Approval happens there, in the owner's own signed-in
  *                session, with the page's own warnings. Real money, safety
  *                floors, Telegram's and X's own switches all live here.
- *   sealed     — limits signed on chain. Only a new signature changes them.
+ *   sealed     — limits in the permission the owner signed. Only a new signature
+ *                changes them. On chain, only the size of each buy, what may be
+ *                traded and the end date are checked; the worker counts the rest.
  *   secret     — keys and tokens. Never taken from a chat or carried in a
  *                link; the owner is sent to the field.
  *
@@ -178,10 +180,10 @@ export const SETTINGS_CATALOG: readonly CatalogEntry[] = Object.freeze([
   e({ key: "publicBook", label: "public book", words: ["public book", "publish holdings", "show my trades publicly"], where: W.PROFILE, kind: "bool", route: "dashboard", help: "publish holdings, sizes and dollar P&L" }),
   e({ key: "xPosting", label: "posting on X", words: ["post on x", "posting on x", "x posting", "tweets", "tweeting", "twitter"], where: W.X, kind: "special", route: "dashboard", help: "posts to the owner's X account" }),
 
-  // ── sealed in the signature ───────────────────────────────────────────────
-  e({ key: "perTradeCap", label: "per-trade limit", words: ["per trade limit", "per-trade limit", "max per trade", "trade cap"], where: "the trading permission (/grant)", kind: "special", route: "sealed", help: "the most one trade may use, signed on chain" }),
-  e({ key: "dailyCap", label: "daily limit", words: ["daily limit", "daily cap", "max per day", "spend per day"], where: "the trading permission (/grant)", kind: "special", route: "sealed", help: "the most spent in a day, signed on chain" }),
-  e({ key: "drawdownBreaker", label: "loss breaker", words: ["loss breaker", "drawdown", "drawdown breaker", "circuit breaker"], where: "the trading permission (/grant)", kind: "special", route: "sealed", help: "stops trading after this much loss, signed on chain" }),
+  // ── changed only by a new signature ───────────────────────────────────────
+  e({ key: "perTradeCap", label: "per-trade limit", words: ["per trade limit", "per-trade limit", "max per trade", "trade cap"], where: "the trading permission (/grant)", kind: "special", route: "sealed", help: "the most one buy may use; your account contract checks it" }),
+  e({ key: "dailyCap", label: "daily limit", words: ["daily limit", "daily cap", "max per day", "spend per day"], where: "the trading permission (/grant)", kind: "special", route: "sealed", help: "the most spent in a day; merrymen's software counts it" }),
+  e({ key: "drawdownBreaker", label: "loss breaker", words: ["loss breaker", "drawdown", "drawdown breaker", "circuit breaker"], where: "the trading permission (/grant)", kind: "special", route: "sealed", help: "stops new buys after this much loss; merrymen's software does this" }),
   e({ key: "expiry", label: "how long the permission lasts", words: ["expiry", "permission length", "how long the key lasts"], where: "the trading permission (/grant)", kind: "special", route: "sealed", help: "when the signed permission runs out" }),
 
   // ── secrets ────────────────────────────────────────────────────────────────
@@ -404,7 +406,7 @@ export function buildProposal(
     if (seen.has(entry.key)) continue;
     seen.add(entry.key);
     if (entry.route === "sealed") {
-      refused.push({ phrase: entry.label, key: entry.key, route: "sealed", reason: `${entry.label} is part of the permission you signed — only a new signature changes it` });
+      refused.push({ phrase: entry.label, key: entry.key, route: "sealed", reason: `${entry.label} is part of your trading permission — changing it takes a new signature and a small network fee in ETH` });
       continue;
     }
     if (entry.route === "secret") {

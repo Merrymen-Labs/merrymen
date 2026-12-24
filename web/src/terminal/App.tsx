@@ -506,7 +506,8 @@ export function App({ solana = false, perps = false }: { solana?: boolean; perps
    *
    * It never mentioned the BLOCKER, so nine owners whose keys predate a wall fix
    * sat under the word "Paper trading" while the one thing that would end it —
-   * a free re-signature — was named only in a worker log they never see.
+   * a new signature and a small network fee — was named only in a worker log
+   * they never see.
    *
    * And it left the BALANCE alone. An account holding 0.000000 USDG rendered
    * "Available cash $964", because with no real money the agent drops to paper

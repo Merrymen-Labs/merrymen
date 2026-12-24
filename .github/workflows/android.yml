@@ -7,6 +7,7 @@ on:
       - ".github/workflows/android.yml"
       # These are the shared contracts exercised by Android's mirror tests.
       - "web/src/lib/live-blocker.ts"
+      - "web/src/lib/live-trading-words.ts"
       - "web/src/lib/chat-commands.ts"
       - "web/src/terminal/screens/Settings.tsx"
       - "worker/src/thesis-policy.ts"
@@ -17,6 +18,7 @@ on:
       - "android-native/**"
       - ".github/workflows/android.yml"
       - "web/src/lib/live-blocker.ts"
+      - "web/src/lib/live-trading-words.ts"
       - "web/src/lib/chat-commands.ts"
       - "web/src/terminal/screens/Settings.tsx"
       - "worker/src/thesis-policy.ts"
