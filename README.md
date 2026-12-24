@@ -158,8 +158,8 @@ recorded as paper fills using observed market prices without spending real
 funds. Paper results do not establish live fill quality. Adding a bundler key
 alone does not enable live trading: enable Live explicitly and satisfy the
 grant, funding and execution checks shown by the app. Upgrade any time with
-`merrymen update`: it stops the band and installs the newest version, without the
-Windows file-lock. Then run `merrymen start` again.
+`merrymen update`: if npm has a newer version, it stops the band and installs it,
+without the Windows file-lock. Then run `merrymen start` again.
 
 ---
 

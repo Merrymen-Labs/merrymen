@@ -1648,6 +1648,20 @@ function warnIfOldNode() {
  */
 async function update() {
   await banner("fresh arrows from the fletcher");
+  // Before anything is stopped: `latest` on npm can be older than this install
+  // (github:millw14/merrymen, or a checkout), and installing it is a step back.
+  const here = readJson(path.join(ROOT, "package.json"))?.version;
+  const onNpm = sh("npm", ["view", "merrymen", "version"]);
+  const [have, offered] = [here, onNpm].map((v) => /^(\d+)\.(\d+)\.(\d+)$/.exec(v ?? "")?.slice(1).map(Number));
+  if (!have || !offered) {
+    bad("couldn't compare this install with npm, so nothing was stopped or changed. Check your connection and try again.");
+    return;
+  }
+  const newer = (offered[0] - have[0] || offered[1] - have[1] || offered[2] - have[2]) > 0;
+  if (!newer) {
+    ok(`npm has ${onNpm}; you already run ${here}. Nothing was stopped or changed.`);
+    return;
+  }
   if (process.platform === "win32") {
     // -Command text is unaffected by the .ps1 execution policy.
     const ps =
