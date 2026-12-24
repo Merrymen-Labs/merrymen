@@ -196,6 +196,13 @@ export interface Snapshot {
    */
   unreadHeld?: ReadonlySet<string>;
   /**
+   * THE FIRST DEPOSIT IS STILL BEING CHECKED against its receipts
+   * (first-funding.ts), and while it is the wall refuses every non-exit
+   * (policy.ts funding-unproved), so `entryBrake` withholds entries. Half an
+   * hour at most. Absent: nothing waits — fixtures and backtests included.
+   */
+  fundingUnproved?: boolean;
+  /**
    * TODAY'S ENERGY, when it is limiting anything: how many NEW trades this
    * agent may still start on its own before 00:00 UTC (core energy.ts).
    * Present only while the gate is enforcing on a low-energy agent.
@@ -511,7 +518,8 @@ export function breakerIdle(snap: Pick<Snapshot, "drawdown">): Why | undefined {
 
 /**
  * WHAT WITHHOLDS AN ENTRY: the tripped breaker first, else a held coin whose
- * balance did not read — the breaker's stand-in (policy.ts holding-unread).
+ * balance did not read — the breaker's stand-in (policy.ts holding-unread) —
+ * else a first deposit whose receipts are not read yet (funding-unproved).
  *
  * Beside breakerIdle and in its shape, because every entry producer asks the
  * same question for the same reason: the wall will refuse the buy, so a buy
@@ -520,9 +528,12 @@ export function breakerIdle(snap: Pick<Snapshot, "drawdown">): Why | undefined {
  * for the readers that mean the breaker itself (idle-notice.ts, the perps
  * route).
  */
-export function entryBrake(snap: Pick<Snapshot, "drawdown" | "unreadHeld">): Why | undefined {
+export function entryBrake(snap: Pick<Snapshot, "drawdown" | "unreadHeld" | "fundingUnproved">): Why | undefined {
   const held = snap.unreadHeld?.size ?? 0;
-  return breakerIdle(snap) ?? (held > 0 ? { code: "holding-unread", holdings: held } : undefined);
+  return (
+    breakerIdle(snap) ??
+    (held > 0 ? { code: "holding-unread", holdings: held } : snap.fundingUnproved === true ? { code: "funding-unproved" } : undefined)
+  );
 }
 
 /** Normalise either return shape. The one place that knows about both. */

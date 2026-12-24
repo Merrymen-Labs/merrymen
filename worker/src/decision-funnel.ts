@@ -197,6 +197,8 @@ const RULE_STAGE: Readonly<Record<string, FunnelStage>> = {
   // UNREAD IS NOT SPENT, like autonomous-budget-unread: a held coin's balance
   // did not read, so nothing new is opened until it does (policy.ts).
   "holding-unread": "RESEARCH_INCOMPLETE",
+  // The same of a first deposit whose receipts are not read yet.
+  "funding-unproved": "RESEARCH_INCOMPLETE",
   // PERPETUALS (policy.ts's perp branch, exec-mode.ts perpsModeOf, perps/
   // lane.ts). A perp refusal never writes a `trades` row, so the tick's funnel
   // does not hear one today; mapped so the table stays the whole vocabulary.

@@ -557,6 +557,14 @@ export interface AgentState {
    */
   heldUnread?: { symbols: readonly string[]; tokens: ReadonlyMap<string, string> };
   /**
+   * THE FIRST MONEY IN THIS ACCOUNT IS NOT PROVED YET (first-funding.ts): its
+   * receipts are still being read, and any buy before they are ends the one
+   * chance to book them. Every NON-EXIT is refused (`funding-unproved`) for as
+   * long as the wait lasts, which is half an hour at most. Absent or false
+   * refuses nothing.
+   */
+  fundingUnproved?: boolean;
+  /**
    * EVERYTHING THE PERP BRANCH JUDGES AN OPEN BY, supplied by the caller —
    * never by the intent, for the reason ScoutContext gives: a flag on the
    * intent saying "the venue reads isolated at this leverage" would be a flag
@@ -2078,6 +2086,20 @@ export function checkPolicy(
           `reads. Exits still go out.`,
       };
     }
+  }
+
+  // THE FIRST DEPOSIT, UNTIL ITS RECEIPTS ARE READ (AgentState.fundingUnproved;
+  // first-funding.ts). The same place and the same `isExit` as its siblings
+  // above, and before the breaker, whose peak is no booked figure yet.
+  if (!isExit && state.fundingUnproved === true) {
+    return {
+      ok: false,
+      rule: "funding-unproved",
+      detail:
+        "the first deposit is still being checked against the chain's own receipts, and a buy before that would leave " +
+        "no record of what was put in — nothing new is opened until it is done, or for half an hour at most. Exits " +
+        "still go out.",
+    };
   }
 
   if (!isExit && state.highWaterMarkUsdg > 0n && state.equityKnown !== false) {

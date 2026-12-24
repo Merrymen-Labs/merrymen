@@ -45,6 +45,7 @@ const EVERY: Every = {
     { code: "holding-unread", holdings: 1 },
     { code: "holding-unread", holdings: 3 },
   ],
+  "funding-unproved": [{ code: "funding-unproved" }],
   "legs-locked": [
     { code: "legs-locked", legs: 3, locked: 3 },
     { code: "legs-locked", legs: 3, locked: 1 },

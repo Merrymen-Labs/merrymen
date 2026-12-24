@@ -230,6 +230,8 @@ export function describeRule(raw: string | null | undefined, status: string | nu
     return view(rule, family, rejectRuleLabel(rule) ?? liveBlockerText(rule as RefuseRule));
   }
   if (POLICY_RULES.has(rule)) return view(rule, "policy", labelFor(rule));
+  // Asked for while the agent practised, and never asked for with real money: the owner's to say again.
+  if (rule === "asked-in-practice") return view(rule, "consent", labelFor(rule));
   if (QUOTE_RULES.has(rule)) return view(rule, "quote", labelFor(rule));
   if (rule.startsWith("fence-") && SLUG_RULE_RE.test(rule)) {
     return view(rule, "execution", `a final pre-signing safety check refused it (${rule.slice(6)})`);

@@ -210,6 +210,16 @@ export type Why =
    */
   | { code: "holding-unread"; holdings: number }
   /**
+   * NOTHING BOUGHT, BECAUSE THE FIRST DEPOSIT IS STILL BEING CHECKED against
+   * the chain's receipts (first-funding.ts; policy.ts `funding-unproved`). A
+   * buy before that would leave no record of what was put in. Half an hour at
+   * most, and usually one look.
+   *
+   * THE OWNER'S SENTENCE ONLY: that an account has just been funded is its
+   * owner's to say — see `publishesIdle`.
+   */
+  | { code: "funding-unproved" }
+  /**
    * NOTHING BOUGHT, AND IT IS THE SIGNATURE — every leg that was left to buy
    * is a coin the signed key cannot sell back, so the wall refuses the buy.
    *
@@ -606,6 +616,12 @@ export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
         // else, and a rebalancing basket chooses to wait.
         `Other sells are never refused by this; a rebalancing basket waits`
       );
+    case "funding-unproved":
+      return (
+        `nothing bought yet — ${own ? "my" : "its"} first deposit is still being checked against the chain's own receipts, ` +
+        `so that what was put in is on record before anything is bought. ` +
+        `This usually takes a few minutes, and half an hour at most`
+      );
     case "legs-locked":
       // NO "selling is never blocked" CLAUSE, unlike its siblings. Those are
       // caps that exempt an exit; this is the key itself, and a key that cannot
@@ -882,5 +898,6 @@ export function publishesIdle(w: Why): boolean {
   // An unread holding is account state exactly as a tripped breaker is: the
   // refusals it stands in for leave the feed (thesis-policy.ts
   // ACCOUNT_HALT_RULES), so the same fact must not walk back in as a view.
-  return w.code !== "breaker-tripped" && w.code !== "holding-unread";
+  // And a first deposit just made is the owner's news, not the public's.
+  return w.code !== "breaker-tripped" && w.code !== "holding-unread" && w.code !== "funding-unproved";
 }

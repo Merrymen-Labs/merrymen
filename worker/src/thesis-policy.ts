@@ -524,6 +524,9 @@ export const ACCOUNT_HALT_RULES = [
   // refusal on it says nothing about the coin it names — and, left in the
   // feed, a read gap that can last days would be the feed.
   "holding-unread",
+  // AND WHILE A FIRST DEPOSIT'S RECEIPTS ARE READ (policy.ts funding-unproved):
+  // the same refusal for every coin, and it says when the account was funded.
+  "funding-unproved",
 ] as const;
 const IS_ACCOUNT_HALT: ReadonlySet<string> = new Set<string>(ACCOUNT_HALT_RULES);
 
@@ -843,6 +846,7 @@ const R: Readonly<Record<string, string>> = Object.freeze({
   // feed (ACCOUNT_HALT_RULES above); this is the sentence a surface that names
   // the rule reads.
   "holding-unread": "a coin it holds could not be read, so its book could not be totalled and nothing new was opened",
+  "funding-unproved": "its first deposit was still being checked, so nothing new was opened yet",
   "asset-allowlist": "that asset is not in its signed permissions",
   "target-allowlist": "that venue is not in its signed permissions",
   "transfer-recipient-allowlist": "that recipient is not in its signed permissions",
@@ -1337,6 +1341,8 @@ export function rejectRuleRemedy(rule: string | null | undefined): string | null
     // or unwatched; a coin from the Trencher vault's own token list cannot be
     // unwatched, so its owner is not sent looking for a control that is not
     // there. The event that opens the outage names which applies.
+    case "funding-unproved":
+      return "Nothing to do. It is checked again at every look, and buys start by themselves within half an hour at most.";
     case "holding-unread":
       return "Nothing to do if it clears within a few minutes — selling everything else still works. If it lasts, check that coin's token address in /settings, or stop watching it; a coin from your Trencher vault's own token list cannot be unwatched, so contact support.";
     default:

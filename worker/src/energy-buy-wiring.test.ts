@@ -385,7 +385,7 @@ describe("THE BOOKING (review-accounting's nine pins)", () => {
     assert.match(t, /const flows = await reconcileFlowsOrRetry\(/);
     assert.match(
       t,
-      /if \(flows === "held" \|\| transitHeld\) \{\s*ratchet = tickRatchets\(plan, \{\s*incomplete: bookIncomplete,\s*curveMarked: curveMarked\.length,\s*held: flows === "held",\s*transitHeld,\s*breakerObservationUsdg: heldBreakerObservationUsdg\(\{\s*(?:\/\/[^\n]*\n\s*)*equityUsdg: peakBasis,\s*cashUsdg: balances\.cashUsdg,\s*(?:\/\/[^\n]*\n\s*)*expectedCashUsdg: flows === "held" \? await heldCashBaseline\(agentId\) : balances\.cashUsdg,\s*inTransitUsdg: perpRead\?\.inTransitMicro \?\? 0n,\s*\}\),\s*\}\);\s*\}/,
+      /if \(flows === "held" \|\| transitHeld\) \{\s*ratchet = tickRatchets\(plan, \{\s*incomplete: bookIncomplete,\s*curveMarked: curveMarked\.length,\s*held: flows === "held",\s*transitHeld,\s*breakerObservationUsdg: heldBreakerObservationUsdg\(\{\s*(?:\/\/[^\n]*\n\s*)*equityUsdg: peakBasis,\s*cashUsdg: balances\.cashUsdg,\s*(?:\/\/[^\n]*\n\s*)*expectedCashUsdg: flows === "held" && !firstFundingOpen\(\) \? await heldCashBaseline\(agentId\) : balances\.cashUsdg,\s*inTransitUsdg: perpRead\?\.inTransitMicro \?\? 0n,\s*\}\),\s*\}\);\s*\}/,
     );
     assert.ok(t.indexOf('if (flows === "held" || transitHeld) {') > 0);
     assert.ok(t.indexOf('if (flows === "held" || transitHeld) {') < t.indexOf("const riskPeak = await ratchet.riskPeak("));

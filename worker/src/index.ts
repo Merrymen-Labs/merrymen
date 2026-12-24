@@ -303,6 +303,7 @@ import {
   usdgText,
 } from "./energy-buy";
 import { attributeSettlements, expectedCashUsdg, heldBreakerObservationUsdg, lookAtCash, opsHoldInference, receiptFloorAfter, receiptWindow, settlementDelta, STRANDED_RESOLVE_WINDOW_SEC, wroteSince, type Settlement } from "./flow-inference";
+import { firstFundingWait, type FirstFundingWait } from "./first-funding";
 import { durableNetContributionsUsdg6 } from "./net-contributions";
 import { bookEnergyPurchase, energyLandedBlockAtArm, isEnergyIntent, isEnergyRow, settleEnergyLanding, settleTransferLanding, type EnergySettleDeps } from "./energy-settle";
 import { KEY_INSTALL_KIND } from "./telegram/trade-rows";
@@ -4746,6 +4747,12 @@ async function main() {
       if (booked.kind === "refused") throw new Error(booked.why);
       highWaterMarkUsdg = usdg((await getAgentFinancials(agentId)).hwmUsdg);
       initialCapitalComplete = true;
+      // THE MARK HOLDS THIS MONEY NOW. Until here nothing was booked, so the
+      // breaker's peak was all lift, and it was these same deposits (the held
+      // looks observe the cash itself while firstFundingOpen). Left standing on
+      // the booked mark it would count every one of them twice, and refuse
+      // every buy over a loss nobody made.
+      heldBreakerLiftUsdg = 0n;
       chainScanCursor = capital.blockNumber;
       covered = true;
     } else if (initialCapitalLicence !== null && !initialCapitalComplete) {
@@ -5248,6 +5255,10 @@ async function main() {
   let truth: ContributionTruth = INITIAL_CONTRIBUTION_TRUTH;
   let initialCapitalLicence: "new-account" | "untouched-book" | null = null;
   let initialCapitalComplete = false;
+  /** The first deposits may still be proved from their receipts, and have not been: no capital is booked at all. */
+  const firstFundingOpen = () => initialCapitalLicence !== null && !initialCapitalComplete;
+  /** Whether a new trade waits for that proof, from the latest live look (first-funding.ts). */
+  let firstFunding: FirstFundingWait = { sinceMs: null, waits: false };
   /** Cash at the anchor's newest durable observation. The downtime baseline. */
   let anchorCashUsdg: bigint | null = null;
   /**
@@ -9529,6 +9540,9 @@ async function main() {
       // holding-unread), and no sale of that coin on a guessed size. From the
       // latest tick, whoever placed this, like the venue's state above.
       heldUnread: heldUnreadNow,
+      // THE FIRST DEPOSIT STILL UNPROVED, NOTHING NEW (policy.ts
+      // funding-unproved). A practice trade spends none of it.
+      fundingUnproved: firstFunding.waits && !paperActive(),
       // EVERYTHING THE PERP BRANCH JUDGES AN OPEN BY, from the lane's last
       // read (view.ts buildPerpPolicyState) — on every intent, so no perp
       // intent is ever judged against its absence. A perp intent is re-judged
@@ -13571,6 +13585,11 @@ async function main() {
           grant,
         },
       );
+      // AND NO NEW TRADE BEFORE THE FIRST DEPOSIT IS PROVED, for half an hour at
+      // most (first-funding.ts): a buy would end the only chance to book it.
+      firstFunding = firstFundingWait(firstFunding.sinceMs, {
+        open: firstFundingOpen(), held: flows === "held", cashUsdg: balances.cashUsdg, equityUsdg, nowMs: Date.now(),
+      });
       // A HELD LOOK ACCRUES NO FEE AND MOVES NO LIFETIME PEAK. While an op the
       // resolver may still settle is in flight, this equity's cash is not yet
       // split into capital and performance: a deposit made in the hold is in it
@@ -13623,7 +13642,16 @@ async function main() {
             cashUsdg: balances.cashUsdg,
             // A look that was NOT held explained its cash — nothing above what
             // the account holds is unbooked — so only the transit comes out.
-            expectedCashUsdg: flows === "held" ? await heldCashBaseline(agentId) : balances.cashUsdg,
+            //
+            // AND WHILE THE FIRST FUNDING IS UNPROVED, NOTHING IS TAKEN OUT. The
+            // rule guards a peak against counting one deposit twice, and there
+            // is no peak yet: nothing is booked, so the lifetime mark is zero.
+            // Taking the cash out left the breaker nothing to measure from but
+            // the coins, and an account that had bought before its proof
+            // finished could lose a third of its money past a 20% limit and go
+            // on buying. When the proof books the money the lift starts again
+            // from zero (reconcileFlows).
+            expectedCashUsdg: flows === "held" && !firstFundingOpen() ? await heldCashBaseline(agentId) : balances.cashUsdg,
             inTransitUsdg: perpRead?.inTransitMicro ?? 0n,
           }),
         });
@@ -14957,6 +14985,8 @@ async function main() {
       // HELD COINS WHOSE BALANCE DID NOT READ: absent from `holdings` because
       // their size is unknown, NOT sold (strategies/types.ts entryBrake).
       ...(unreadHeld.length > 0 ? { unreadHeld: new Set(unreadHeld) } : {}),
+      // And the first deposit, while a buy still waits for its receipts.
+      ...(firstFunding.waits && !paper ? { fundingUnproved: true } : {}),
       perTradeCapUsdg: active.limits.perTradeUsdg,
       // TODAY'S ENERGY, only while it limits anything: the new trades this
       // agent may still start on its own. A hint the strategist reads so it

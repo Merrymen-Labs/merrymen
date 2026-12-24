@@ -940,7 +940,10 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
       if (thesis) note("ok", `strategist: ${thesis}`);
       if (withheld > 0) {
         // Which brake, said as the one it is: an unread holding is not a tripped breaker.
-        const braking = brake?.code === "holding-unread" ? "a held coin's balance could not be read" : "the drawdown breaker is tripped";
+        const braking =
+          brake?.code === "holding-unread" ? "a held coin's balance could not be read"
+          : brake?.code === "funding-unproved" ? "the first deposit is still being checked"
+          : "the drawdown breaker is tripped";
         note(
           "ok",
           perpWithheld === 0

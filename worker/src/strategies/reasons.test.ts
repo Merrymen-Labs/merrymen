@@ -34,6 +34,7 @@ const ALL: Why[] = [
   { code: "breaker-tripped", limitBps: 1_000 },
   { code: "holding-unread", holdings: 1 },
   { code: "holding-unread", holdings: 2 },
+  { code: "funding-unproved" },
   { code: "legs-locked", legs: 3, locked: 3 },
   { code: "legs-locked", legs: 5, locked: 2 },
   { code: "legs-locked", legs: 1, locked: 1 },
@@ -283,5 +284,7 @@ describe("the perp reasons", () => {
     assert.equal(publishesIdle({ code: "breaker-tripped", limitBps: 1_000 }), false);
     // An unread holding is account state like the breaker: the owner's warning, never a post.
     assert.equal(publishesIdle({ code: "holding-unread", holdings: 1 }), false);
+    // Nor is a first deposit still being checked: when an account was funded is its owner's to say.
+    assert.equal(publishesIdle({ code: "funding-unproved" }), false);
   });
 });
