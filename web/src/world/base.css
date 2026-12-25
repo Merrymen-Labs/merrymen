@@ -1,0 +1,7 @@
+/* THE GROUND UNDER EVERY PAGE, inside the app and outside it: the evening's first blue, so nothing flashes white before
+   the sky is drawn and what shows when a phone pulls a page down is still sky. Everything else is in world.css. */
+html{color-scheme:dark;background:#33347f}
+body{margin:0;background:#33347f;color:#fff6e6}
+
+/* Neither Rakkas nor Shantell Sans can write Thai. The other scripts they lack are read in the reader's own system letters. */
+@font-face{font-family:"Noto Sans Thai";src:url("/fonts/NotoSansThai-thai.woff2") format("woff2");font-weight:400 700;font-style:normal;font-display:swap;unicode-range:U+02D7,U+0303,U+0331,U+0E01-0E5B,U+200C-200D,U+25CC}

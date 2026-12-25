@@ -27,6 +27,8 @@ export type Frame = {
   /** On a wide window: how much of its right side the hill takes, and how much of its foot belongs to the page. Both 0 on a phone. */
   wall: number; ground: number;
   here: Here;
+  /** What this site has at all, as its server says. A door nobody can go through is not drawn. */
+  offered: { solana: boolean; perps: boolean };
   /** Always there, also before the country is drawn and where it cannot be. */
   world: World;
   /** An address of ours opens in place, in one history step; any other is an ordinary link. */
@@ -63,6 +65,7 @@ const useWindow = () => { const s = useSyncExternalStore(grown, () => `${window.
 export function Framed({ solana, perps, children }: { solana: boolean; perps: boolean; children: ReactNode }) {
   const path = usePathname() ?? "/", query = useSearchParams()?.toString() ?? "", hash = useHash(), calm = useCalm(), [w, h] = useWindow(), wide = w >= WIDE;
   const here = useMemo(() => hereOf(path, hash, query, { solana, perps }), [path, hash, query, solana, perps]);
+  const offered = useMemo(() => ({ solana, perps }), [solana, perps]);
   const lay = !wide ? "phone" as const : here.place === "home" && (here.page === "" || here.page === "stop") ? "low" as const : "wall" as const, wall = lay === "wall" ? Math.round(Math.min(520, Math.max(400, w * 0.37))) : 0, ground = lay === "wall" ? 112 : lay === "low" ? Math.round(Math.min(312, Math.max(256, h * 0.316))) : 0;
   const [door] = useState(() => new Door()), [edge] = useState(() => new Edge()), [memory] = useState(() => ({ down: new Map<string, number>(), back: false }));
   const [locked, setLocked] = useState<string | null>(null), locks = useRef(new Map<symbol, string>()), said = useRef<HTMLParagraphElement>(null), ears = useRef<Touched[]>([]);
@@ -81,6 +84,6 @@ export function Framed({ solana, perps, children }: { solana: boolean; perps: bo
   const lock = useCallback((why: string) => { const k = Symbol(); locks.current.set(k, why); setLocked(why); return () => { locks.current.delete(k); setLocked([...locks.current.values()].at(-1) ?? null); }; }, []);
   const onTouch = useCallback((f: Touched) => { ears.current.unshift(f); return () => { ears.current = ears.current.filter((x) => x !== f); }; }, []);
   const touched = useCallback<Touched>((...a) => { for (const f of ears.current) if (f(...a)) return true; return false; }, []);
-  const frame = useMemo<Frame>(() => ({ wide, calm, w, h, lay, wall, ground, here, world: door, go, back, lock, locked, tell, onTouch, touched, edge, memory }), [wide, calm, w, h, lay, wall, ground, here, door, go, back, lock, locked, tell, onTouch, touched, edge, memory]);
+  const frame = useMemo<Frame>(() => ({ wide, calm, w, h, lay, wall, ground, here, offered, world: door, go, back, lock, locked, tell, onTouch, touched, edge, memory }), [wide, calm, w, h, lay, wall, ground, here, offered, door, go, back, lock, locked, tell, onTouch, touched, edge, memory]);
   return <FrameCtx.Provider value={frame}><FollowWith follow={(href) => { if (href.startsWith("#")) return false; go(href); }}>{children}<p ref={said} className="mw-sr" role="status" aria-live="polite" /></FollowWith></FrameCtx.Provider>;
 }

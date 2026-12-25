@@ -1,13 +1,14 @@
 import { cookies } from "next/headers";
 
-import { App } from "@/terminal/App";
 import { Providers } from "@/terminal/Providers";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, normalizeLocale } from "@/lib/locale";
 import { perpsOffered } from "@/lib/perps-enabled";
 import { solanaEnabled } from "@/lib/solana-enabled";
+import { WorldApp } from "@/world/WorldApp";
+import { tongueOf } from "@/world/tongues";
 
-// The whole terminal mounts here and nowhere else, so this is the one place a
-// provider has to sit for every screen to be inside it. Still a SERVER
+// The whole app mounts here and nowhere else, so this is the one place a
+// provider has to sit for every place in it to be inside it. Still a SERVER
 // component — it imports a client module and passes a client element as
 // children, which does not make this file client code.
 
@@ -26,7 +27,8 @@ import { solanaEnabled } from "@/lib/solana-enabled";
  * Spanish would hand React two different sentences for the same node, and React
  * would resolve that by replacing the text the reader is already looking at.
  *
- * This cookie read only supplies the terminal locale. The root layout now
+ * This cookie read supplies the language, and the one book of words that belongs
+ * to it. The root layout now
  * also reads the request's CSP nonce, so all rendered documents are dynamic.
  * The render reaches no database — `mounted.test.ts` proves that by walking
  * the import graph — so the cost is CPU, not a round trip.
@@ -40,7 +42,7 @@ export default async function AppLayout() {
   const locale = normalizeLocale(jar.get(LOCALE_COOKIE)?.value) ?? DEFAULT_LOCALE;
   return (
     <Providers locale={locale} solana={solanaEnabled()}>
-      <App solana={solanaEnabled()} perps={perpsOffered()} />
+      <WorldApp solana={solanaEnabled()} perps={perpsOffered()} tongue={await tongueOf(locale)} />
     </Providers>
   );
 }

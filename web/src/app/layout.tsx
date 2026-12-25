@@ -1,44 +1,21 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import localFont from "next/font/local";
-// All routed screens share the terminal design. Standalone offline and desktop
-// startup documents keep their styles inline so they work without the app.
-import "@/terminal/terminal.css";
-import "@/terminal/forms.css";
-import "@/terminal/polish.css";
-import "@/terminal/root.css";
-import "@/terminal/groupchat.css";
-import "@/terminal/performance-states.css";
-import "@/terminal/desktop.css";
+import { Rakkas, Shantell_Sans } from "next/font/google";
+import "@/world/base.css";
 import { RegisterSW } from "@/components/RegisterSW";
 import { localeBootScript } from "@/lib/locale";
 import { headers } from "next/headers";
 
 /**
- * THE PRODUCT'S FACES.
+ * THE TWO HANDS THIS IS WRITTEN IN, both under the Open Font License.
  *
- * Geist is Vercel's family, OFL-1.1 — sans and mono come through next/font, and
- * GEIST PIXEL is self-hosted from web/src/app/fonts because it is new enough
- * that next/font's manifest does not carry it yet. The woff2 is 17kB; a pixel
- * face has very few outlines.
+ * RAKKAS for what is said out loud: the big number, his sentence, the name of a page. One weight, and never small.
+ * SHANTELL SANS for everything else: a handwriting whose letters sit a little unevenly (its INFM axis), as on paper.
  *
- * Geist Pixel is the DISPLAY face and nothing else. It has no small sizes worth
- * having — the whole point of it is the square grid it is drawn on, which
- * disappears below about 24px and turns into mush.
+ * next/font keeps both files on this site, so no reader's visit is told to a font company. Only the Latin part is asked
+ * for ahead; Cyrillic and Vietnamese come when a page needs them. What stands in for the other scripts is in world.css.
  */
-const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
-const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
-const geistPixel = localFont({
-  src: [
-    { path: "./fonts/GeistPixel-latin.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/GeistPixel-latin-ext.woff2", weight: "400", style: "normal" },
-  ],
-  variable: "--font-geist-pixel",
-  display: "swap",
-  // Arial is a poor stand-in for a pixel face, so hold the fallback tight
-  // rather than letting a wildly different metric flash and reflow the hero.
-  adjustFontFallback: false,
-});
+const rakkas = Rakkas({ weight: "400", subsets: ["latin"], variable: "--font-rakkas", display: "swap" });
+const shantell = Shantell_Sans({ subsets: ["latin"], axes: ["INFM"], variable: "--font-shantell", display: "swap" });
 
 // WHAT A PASTED LINK SAYS THIS IS.
 //
@@ -89,16 +66,14 @@ export const metadata: Metadata = {
     capable: true,
     title: "merrymen",
     // The status bar sits over the app in standalone mode, so it has to match
-    // the dashboard's own background or it reads as a white bar on dark chrome.
+    // the evening's own first blue or it reads as a bar that belongs to nobody.
     statusBarStyle: "black-translucent",
   },
 };
 
 export const viewport: Viewport = {
-  // Matches --mm-bg. The old value was the green-black the design system
-  // retired, and a theme colour that disagrees with the page shows as a seam
-  // above the content in standalone mode.
-  themeColor: "#000000",
+  // The first blue of the evening, the same as in base.css: a bar of another colour would cut the sky off.
+  themeColor: "#33347f",
   // `viewport-fit=cover` lets the layout reach under the notch; the CSS then
   // pays that back with safe-area padding, which is why both halves are needed.
   viewportFit: "cover",
@@ -119,12 +94,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
        * the time hydration compares them. That difference is the feature.
        */
       suppressHydrationWarning
-      className={`${geist.variable} ${geistMono.variable} ${geistPixel.variable}`}
+      className={`${rakkas.variable} ${shantell.variable}`}
     >
       <head>
         {/*
           It has to run before the first paint rather than after hydration
-          because the font stacks in terminal.css are keyed on `html[lang]`. A
+          because the font stacks in world.css are keyed on `html[lang]`. A
           language learned late means a Russian or Thai reader watches the page
           render in the wrong typeface and then reflow.
 
@@ -133,7 +108,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         */}
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: localeBootScript() }} />
       </head>
-      <body style={{margin:0}}>
+      <body>
         {children}
         <RegisterSW />
       </body>
