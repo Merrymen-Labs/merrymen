@@ -12,7 +12,8 @@
  * market is still answering, waited for two seconds at most, and when they do
  * not come no other coin loses its answer.
  *
- * Throws when the permission, the settings or the ledger could not be read.
+ * Throws when the permission, the settings or the ledger could not be read,
+ * and when the ledger says nothing at all: only the market may take its time.
  * Without the settings an owner's own coins are unknown, and "you haven't
  * allowed me" would be said about a coin they allowed.
  */
@@ -21,6 +22,7 @@ import { withReadDb } from "../ledger";
 import type { OwnAgent } from "../own-agent";
 import { perRouteLimiter } from "../route-guard";
 import { identityIsKnown, identityOf, type TokenIdentity } from "../token-identity";
+import { PART_MS, tooLate, whileItAnswers } from "../within";
 import { readAgentRow } from "./agent-status";
 import { judgeEligibility, modeOf } from "./eligibility";
 import { impersonates, localTokenFacts, marketReaders, ownerTokens, readTokenFacts, stockOf, trustedTickers, type TokenFacts } from "./market-intel";
@@ -46,11 +48,11 @@ export async function readCanBuy(agent: OwnAgent, addresses: readonly string[], 
   const market = factsOf(addresses, chainId, ownList);
   // It may fail before anybody waits for it.
   market.catch(() => {});
-  const own = await withReadDb(async (db) => ({
+  const own = await whileItAnswers(PART_MS, withReadDb(async (db) => ({
     // Energy holds back what the agent starts by itself, never an order its owner gives.
     reasons: await reasonsOf(db, agent, { energySpent: false, now }),
     row: db && account ? await readAgentRow(db, account) : null,
-  }), "spot");
+  }), "spot"), tooLate);
   const signed = {
     account, chainId: grant?.chainId ?? null, expiresAt: grant?.expiresAt ?? null,
     features: grant?.grantFeatures ?? [], grantTokens: (grant?.grantTokens ?? []).map((t) => t.toLowerCase()),

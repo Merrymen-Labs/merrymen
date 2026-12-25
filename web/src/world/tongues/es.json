@@ -5056,6 +5056,7 @@
  "said:That was a lot at once. Ask me again in a minute.": "Eso fue mucho de golpe. Pregúntame otra vez en un minuto.",
  "said:That was a lot at once. Nothing was ordered. Ask me again in a minute.": "Eso fue mucho de golpe. No se envió ninguna orden. Pídemelo otra vez en un minuto.",
  "said:That was a lot at once. Try again in a minute.": "Eso fue mucho de golpe. Prueba otra vez en un minuto.",
+ "said:Your settings could not be read just now. Nothing was changed. Try again in a moment.": "No se pudieron leer tus ajustes ahora mismo. No se cambió nada. Prueba otra vez en un momento.",
  "said:{a} I already had that one queued, so I have not placed it twice.": "{a} Esa ya la tenía en cola, así que no la envié dos veces.",
  "said:{a} Placed, not filled — my key's limits still decide, and I will tell you which.": "{a} Enviada, no ejecutada: los límites de mi clave aún deciden, y te diré qué pasa.",
  "said:I could not tell how that went.": "No pude saber cómo fue.",

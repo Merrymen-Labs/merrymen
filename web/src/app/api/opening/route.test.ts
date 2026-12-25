@@ -95,8 +95,8 @@ test("a word this server does not know is unknown too", async () => {
 test("a record that cannot be read is said to be unread, and nobody keeps that answer", async () => {
   it.ledger.exec("CREATE TABLE fleet_heartbeat (something_else TEXT)");
   const { status, body, cache } = await ask();
-  assert.equal(status, 200);
-  assert.deepEqual(body, { level: "unknown", asOf: null, why: "unread" });
+  assert.equal(status, 503);
+  assert.deepEqual(body, { level: "unknown", asOf: null, why: "unread", error: "What a new agent may do today could not be read. Try again in a moment.", code: "opening-unread" });
   assert.equal(cache, "no-store");
 });
 

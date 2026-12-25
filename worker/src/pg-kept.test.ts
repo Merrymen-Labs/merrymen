@@ -11,6 +11,7 @@ import { afterEach, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { PgFollowStore } from "./follow-store";
 import { PgImageStore } from "./image-store";
+import { postgresAnswers } from "./pg-heard";
 import { connectPgClient, keptPgClient, type PgLimits } from "./pg-kept";
 import { PgSettingsStore } from "./settings-store";
 import { silentPostgres, type SilentPostgres } from "./silent-postgres-fixture";
@@ -65,6 +66,17 @@ describe("one connection, kept and replaced", { skip: noDriver }, () => {
     await (await client()).query("SELECT 1");
     assert.equal(pg.greeted(), 2);
     assert.equal(pg.seen.filter((s) => s === "INSERT once").length, 1, "what was lost is never sent a second time");
+  });
+
+  it("what the server answered is heard by whoever waits for the database (pg-heard.ts), and a wait that ran out is not", async () => {
+    const pg = await server();
+    const c = await keptPgClient(() => briefly(pg.url))();
+    const before = postgresAnswers();
+    await c.query("SELECT 1");
+    assert.equal(postgresAnswers(), before + 1);
+    pg.mode = "mute";
+    await assert.rejects(c.query("SELECT 2"), /Query read timeout/);
+    assert.equal(postgresAnswers(), before + 1);
   });
 
   it("a statement the server turned down leaves the connection as it is", async () => {

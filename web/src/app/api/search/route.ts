@@ -20,6 +20,7 @@ import { getIdentityStore } from "@merrymen/identity-store";
 import { sharedMarket } from "@/lib/market";
 import { steadyPace } from "@/lib/pace";
 import { walletNotSupported } from "@/lib/route-guard";
+import { PART_MS, tooLate, whileItAnswers } from "@/lib/within";
 
 /**
  * A DEAD DIRECTIVE IS WORSE THAN NO DIRECTIVE, so it is gone.
@@ -60,66 +61,67 @@ export async function GET(req: Request) {
   const slow = pace(req);
   if (slow) return slow;
 
-  const hits: SearchHit[] = [];
+  const [tokens, agents] = await Promise.all([
+    tokensCalled(q).catch(() => null),
+    whileItAnswers(PART_MS, agentsCalled(q), tooLate).catch(() => null),
+  ]);
+  const hits = [...(tokens ?? []), ...(agents ?? [])].slice(0, LIMIT);
+  // NOBODY OF THAT NAME is only said when everybody was looked at. What was
+  // found is still given while the other half cannot be read, with a word that
+  // says which half it is, and nobody keeps that answer.
+  const unread = tokens ? (agents ? null : "agents") : "tokens";
+  if (unread && hits.length === 0) {
+    return NextResponse.json(
+      { error: "That could not be looked up just now. Try again in a moment.", code: "search-unread" },
+      { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "5" } },
+    );
+  }
+  return NextResponse.json(
+    { hits, ...(unread ? { unread } : {}) },
+    { headers: { "Cache-Control": unread ? "no-store" : "public, s-maxage=30, stale-while-revalidate=60" } },
+  );
+}
 
-  // ── tokens ───────────────────────────────────────────────────────────────
-  // From the market read the whole product already shares, so a search costs
-  // nothing beyond what /tokens was going to fetch anyway.
-  try {
-    const market = (await sharedMarket.get()).value;
-    for (const t of market?.tokens ?? []) {
+/** From the market read the whole product already shares, so a search costs nothing beyond what /tokens was going to fetch anyway. Null: that list could not be read. */
+async function tokensCalled(q: string): Promise<SearchHit[] | null> {
+  const market = (await sharedMarket.get()).value;
+  return market && market.tokens
+    .filter((t) => t.symbol.toLowerCase().includes(q) || (t.name ?? "").toLowerCase().includes(q))
+    .slice(0, LIMIT)
+    .map((t) => ({ kind: "token", href: `/t/${t.address}`, title: t.symbol, sub: t.name || null }));
+}
+
+/**
+ * Name and handle come from the ledger; the slug — the only address a link may
+ * use — comes from the identity store, so an agent without one is simply not
+ * findable rather than being linked somewhere that 404s. Throws when either
+ * cannot be read.
+ */
+async function agentsCalled(q: string): Promise<SearchHit[]> {
+  const slugFor = new Map<string, string>();
+  for (const id of await getIdentityStore().all()) {
+    for (const a of id.accounts) slugFor.set(a.toLowerCase(), id.slug);
+  }
+  return withReadDb(async (db) => {
+    if (!db) return [];
+    const hits: SearchHit[] = [];
+    // Perps wallets are left out before the window, never after it.
+    const rows = await readAgentSearchWindow(db);
+    for (const r of rows) {
       if (hits.length >= LIMIT) break;
-      const sym = t.symbol.toLowerCase();
-      const name = (t.name ?? "").toLowerCase();
-      if (!sym.includes(q) && !name.includes(q)) continue;
+      const name = String(r.name ?? "").toLowerCase();
+      const handle = String(r.x_handle ?? "").toLowerCase();
+      if (!name.includes(q) && !handle.includes(q)) continue;
+      const slug = slugFor.get(String(r.smart_account).toLowerCase());
+      if (!slug) continue;
+      if (hits.some((h) => h.href === `/a/${slug}`)) continue;
       hits.push({
-        kind: "token",
-        href: `/t/${t.address}`,
-        title: t.symbol,
-        sub: t.name || null,
+        kind: "agent",
+        href: `/a/${slug}`,
+        title: String(r.name ?? "Agent"),
+        sub: r.x_handle ? `@${r.x_handle}` : r.mode,
       });
     }
-  } catch {
-    /* the market read is optional to a search */
-  }
-
-  // ── agents ───────────────────────────────────────────────────────────────
-  // Name and handle come from the ledger; the slug — the only address a link
-  // may use — comes from the identity store, so an agent without one is simply
-  // not findable rather than being linked somewhere that 404s.
-  try {
-    const slugFor = new Map<string, string>();
-    for (const id of await getIdentityStore().all()) {
-      for (const a of id.accounts) slugFor.set(a.toLowerCase(), id.slug);
-    }
-
-    await withReadDb(async (db) => {
-      if (!db) return;
-      // Perps wallets are left out before the window, never after it.
-      const rows = await readAgentSearchWindow(db);
-
-      for (const r of rows) {
-        if (hits.length >= LIMIT) break;
-        const name = String(r.name ?? "").toLowerCase();
-        const handle = String(r.x_handle ?? "").toLowerCase();
-        if (!name.includes(q) && !handle.includes(q)) continue;
-        const slug = slugFor.get(String(r.smart_account).toLowerCase());
-        if (!slug) continue;
-        if (hits.some((h) => h.href === `/a/${slug}`)) continue;
-        hits.push({
-          kind: "agent",
-          href: `/a/${slug}`,
-          title: String(r.name ?? "Agent"),
-          sub: r.x_handle ? `@${r.x_handle}` : r.mode,
-        });
-      }
-    }, "spot");
-  } catch {
-    /* an unreadable ledger means no agent hits, never a 500 */
-  }
-
-  return NextResponse.json(
-    { hits },
-    { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" } },
-  );
+    return hits;
+  }, "spot");
 }

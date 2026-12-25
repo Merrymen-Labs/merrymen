@@ -13,12 +13,16 @@ import { tenantOf } from "@/lib/auth";
 import { LOCAL, readOwnAgent, type Asker } from "@/lib/own-agent";
 import { readPastTrades, tradesFile } from "@/lib/past-trades";
 import { NO_STORE_HEADERS, perRouteLimiter, walletNotSupported } from "@/lib/route-guard";
+import { PART_MS, tooLate, whileItAnswers } from "@/lib/within";
 
 export const dynamic = "force-dynamic";
 
 const PAGE = 20;
 const MOST_IN_A_PAGE = 50;
 const MOST_IN_A_FILE = 20_000;
+/** A file is one long question that nobody watches a page for: the database may be silent over it for this long, and take this long in all. */
+const FILE_QUIET_MS = 8_000;
+const FILE_MS = 30_000;
 const pages = perRouteLimiter(30);
 const files = perRouteLimiter(6);
 
@@ -33,9 +37,10 @@ export async function GET(req: Request) {
   if (!turn.ok) return refuse(429, "trades-too-often", "That was asked a lot. Try again in a moment.", turn.retryAfterSec);
 
   try {
-    const { trades, older } = await readPastTrades(await readOwnAgent(asker), {
+    const read = readOwnAgent(asker).then((agent) => readPastTrades(agent, {
       practice: ask.practice, older: ask.older, limit: ask.file ? MOST_IN_A_FILE : ask.limit, reasons: !ask.file,
-    });
+    }));
+    const { trades, older } = await (ask.file ? whileItAnswers(FILE_QUIET_MS, read, tooLate, FILE_MS) : whileItAnswers(PART_MS, read, tooLate));
     const now = Math.floor(Date.now() / 1000);
     if (!ask.file) {
       return NextResponse.json({ asOf: now, practice: ask.practice, trades, older: older && `${older.at}.${older.id}` }, { headers: NO_STORE_HEADERS });
@@ -51,7 +56,7 @@ export async function GET(req: Request) {
     });
   } catch {
     console.warn("[trades] the records could not be read");
-    return refuse(503, "trades-unread", "Your agent's records could not be read. Try again.");
+    return refuse(503, "trades-unread", "Your agent's records could not be read. Try again.", 5);
   }
 }
 

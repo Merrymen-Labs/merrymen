@@ -46,6 +46,17 @@ test("a database that is only busy is waited for, one that says nothing is not, 
   }
 });
 
+test("only an answer of the database is a sign of life: a read of somebody else that ended by saying it could not is none", async () => {
+  const began = performance.now();
+  const others = setInterval(() => void whileItAnswers(60, Promise.resolve("could not be read"), () => "silent"), 5);
+  try {
+    assert.equal(await whileItAnswers(60, never, () => "silent", 5_000), "silent");
+    assert.ok(performance.now() - began < 2_000);
+  } finally {
+    clearInterval(others);
+  }
+});
+
 test("a process that had no time to look has not heard a silence", async () => {
   const work = soon("read", 320);
   const got = whileItAnswers(60, work, () => "silent");

@@ -1,4 +1,4 @@
-import { postgresAnswered, postgresAnswers } from "../../../worker/src/pg-heard";
+import { postgresAnswers } from "../../../worker/src/pg-heard";
 
 /**
  * NOBODY WAITS LONGER THAN THIS.
@@ -35,10 +35,10 @@ interface Limit { over: Promise<typeof LATE>; stop(): void }
  * of one with a lot to do: when many owners open the app in the same moment
  * each of them waits a little longer, and nobody's book is gone. So this waits
  * on while answers come back to anybody here, up to BUSY_MS, and gives up once
- * nothing has come back for `ms`.
+ * nothing has come back for `ms`. An answer is what Postgres said (db.ts and
+ * pg-kept.ts hear it); a read that ended by saying that it could not is none.
  */
 export function whileItAnswers<T, L = T>(ms: number, work: Promise<T>, late: () => L, busyMs = BUSY_MS): Promise<T | L> {
-  work.then(postgresAnswered, () => {}); // some stores have connections of their own, and db.ts does not hear those
   return firstOf(work, silence(ms, busyMs), late);
 }
 /** The longest that a busy database is waited for. The pages themselves give up after twenty seconds. */
@@ -64,6 +64,9 @@ export function silence(ms: number, busyMs = BUSY_MS): Limit {
   });
   return { over, stop: () => clearTimeout(timer) };
 }
+
+/** `late` for what cannot be answered without it: the route's own `catch` says that it could not be read. */
+export const tooLate = (): never => { throw new Error("too late"); };
 
 /** What a page waits for one part of its answer, when that part is in our own database. */
 export const PART_MS = 1_500;

@@ -63,6 +63,7 @@ import {
   NOT_A_BOT_TOKEN_TEXT,
   SAVE_BUSY,
   SETTINGS_BUSY_TEXT,
+  SETTINGS_UNREAD_TEXT,
   withSettingsSaveLock,
   type SaveClaims,
 } from "@/lib/telegram-claims";
@@ -71,6 +72,7 @@ import { NO_STORE_HEADERS, walletUnknown } from "@/lib/route-guard";
 import { readWalletParam } from "@/lib/wallet-param";
 import { perpsSettingsVersion } from "@/lib/perps-settings-version";
 import { perpsPaperAdmission, withPerpsPaperAdmission } from "@/lib/perps-paper-admission";
+import { PART_MS, tooLate, whileItAnswers } from "@/lib/within";
 
 export const dynamic = "force-dynamic";
 
@@ -252,7 +254,17 @@ export async function GET(req: Request) {
   // Hosted: show the signed-in tenant's own settings (a signed-out caller sees
   // defaults — nothing personal, no secrets). Self-hosted: the single file.
   const tenant = isHostedMode() ? tenantOf(req) : null;
-  const stored: MerrymenSettings = isHostedMode() && !tenant ? {} : await readStored(tenant);
+  let stored: MerrymenSettings;
+  try {
+    stored = isHostedMode() && !tenant ? {} : await whileItAnswers(PART_MS, readStored(tenant), tooLate);
+  } catch {
+    // Never the defaults: a form that shows them says that the owner chose nothing.
+    console.warn("[settings] an owner's settings could not be read");
+    return NextResponse.json(
+      { error: SETTINGS_UNREAD_TEXT, code: "settings-unread", ownerFacing: true },
+      { status: 503, headers: { ...NO_STORE_HEADERS, "Retry-After": "5" } },
+    );
+  }
   const { secrets, values } = splitSecrets(stored);
   const servedTokens = withoutEnergyReserve(values.customTokens);
   // These URL fields can embed API keys — redact before they leave the server.
@@ -1185,7 +1197,7 @@ async function perpsSettingsView(req: Request): Promise<NextResponse> {
   let stored: MerrymenSettings = {};
   let version: string | null = null;
   if (!hosted || tenant) {
-    const read = await readPerpsStoredStrict(tenant);
+    const read = await whileItAnswers(PART_MS, readPerpsStoredStrict(tenant), (): PerpsStoredRead => ({ ok: false, why: "your Perps wallet's settings could not be read" }));
     if (!read.ok) {
       return NextResponse.json(
         { error: `${read.why[0]!.toUpperCase()}${read.why.slice(1)}. Nothing was changed; try again in a moment.`, code: "settings-unreadable", ownerFacing: true },

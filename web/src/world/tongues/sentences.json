@@ -124,6 +124,7 @@
  "Telegram didn't confirm that token, so the bot was not moved. Check the token (from @BotFather) and try again.",
  "Couldn't check whether this bot is free just now, so the token was not saved. Please try again in a moment.",
  "Another save for this agent is still going through, so this one was not saved. Please try again in a moment.",
+ "Your settings could not be read just now. Nothing was changed. Try again in a moment.",
  "Some saved history is available. Trading remains paused pending reconciliation.",
  "Saved trading records have not yet been verified. Trading remains paused.",
  "Its saved memories are preserved.",

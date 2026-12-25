@@ -18,6 +18,8 @@
  * `pg` is imported at RUNTIME only (webpackIgnore), so the file backends build
  * with it absent.
  */
+import { postgresAnswered } from "./pg-heard";
+
 export interface PgClientLike {
   query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
 }
@@ -84,7 +86,9 @@ export function watchPgClient(client: PgClientLike, lost: () => void): PgClientL
   return {
     async query(sql, params) {
       try {
-        return await c.query(sql, params);
+        const answer = await c.query(sql, params);
+        postgresAnswered();
+        return answer;
       } catch (e) {
         if (e instanceof Error && UNUSABLE.test(e.message)) drop();
         throw e;
