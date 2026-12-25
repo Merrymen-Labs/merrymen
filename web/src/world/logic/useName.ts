@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { agentNameForSlug, DEFAULT_AGENT_NAME } from "@merrymen/core";
+import { leftOut, ownedBy, useOneOwner } from "./settings-save";
 
 /**
  * "NAME YOUR AGENT", WITHOUT ITS DRAWING.
@@ -21,7 +22,8 @@ import { agentNameForSlug, DEFAULT_AGENT_NAME } from "@merrymen/core";
  * every visit.
  *
  * NEVER A SILENT REFUSAL. The save goes through /api/settings, which applies
- * the same name rule as the soul, and whatever it says back is shown here.
+ * the same name rule as the soul, and whatever it says back is shown here. It
+ * is for the owner this was drawn for and nobody else: see settings-save.ts.
  */
 
 const KEEP_KEY = (slug: string | null) => `merrymen.keep-name.${slug ?? "unlinked"}`;
@@ -42,16 +44,20 @@ export function useName({
   name,
   nameSource,
   slug,
+  owner,
 }: {
   name: string;
   /** Where the feed read the name. See below. */
   nameSource: "settings" | "ledger" | "fallback" | null;
   slug: string | null;
+  /** The login this was drawn for (session.address). Null on somebody's own machine, where nobody signs in. */
+  owner: string | null;
 }) {
   const [state, setState] = useState<{ kind: "offer" } | { kind: "saving" } | { kind: "saved"; name: string } | { kind: "error"; why: string }>({
     kind: "offer",
   });
   const [keep, setKeep] = useState(() => kept(slug));
+  const stillHere = useOneOwner(owner, () => setState({ kind: "offer" }));
 
   const phase = ((): NamePhase => {
     // Only the stock name is offered a new one. Once the feed carries the saved
@@ -74,7 +80,7 @@ export function useName({
       const put = await fetch("/api/settings", {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ agentName }),
+        body: JSON.stringify(ownedBy(owner, { agentName })),
         cache: "no-store",
         signal: AbortSignal.timeout(20_000),
       });
@@ -82,11 +88,13 @@ export function useName({
         const j = (await put.json().catch(() => null)) as { errors?: string[]; error?: string } | null;
         throw new Error(j?.errors?.join(" ") || j?.error || `that was refused (${put.status})`);
       }
-      setState({ kind: "saved", name: agentName });
+      const missed = await leftOut(put, { agentName });
+      if (missed) throw new Error(missed);
+      if (stillHere(owner)) setState({ kind: "saved", name: agentName });
     } catch (e) {
       // A thrown fetch is a network failure, not a refusal, and says so.
       const why = e instanceof TypeError ? "The name could not be saved — check your connection and try again." : e instanceof Error ? e.message : "The name could not be saved.";
-      setState({ kind: "error", why });
+      if (stillHere(owner)) setState({ kind: "error", why });
     }
   };
 

@@ -11,15 +11,18 @@ export function NameChip({
   name,
   nameSource,
   slug,
+  owner,
   onSettings,
 }: {
   name: string;
   /** Where the feed read the name. See useName. */
   nameSource: "settings" | "ledger" | "fallback" | null;
   slug: string | null;
+  /** Whose agent it is: the save names them. See useName. */
+  owner: string | null;
   onSettings: () => void;
 }) {
-  const { phase, state, suggestion, save, keepIt } = useName({ name, nameSource, slug });
+  const { phase, state, suggestion, save, keepIt } = useName({ name, nameSource, slug, owner });
   if (phase === "nothing") return null;
 
   if (state.kind === "saved") {

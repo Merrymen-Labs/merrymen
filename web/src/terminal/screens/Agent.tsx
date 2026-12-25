@@ -57,6 +57,7 @@ export function Agent({
   staleBlocker,
   energy,
   account,
+  owner = null,
   chainId,
   followTradeLinks = false,
   routePath,
@@ -111,6 +112,8 @@ export function Agent({
   energy?: EnergyStatus | null;
   /** The agent's account address in full (grant.smartAccount), for the energy remedy. */
   account?: string | null;
+  /** The login this is drawn for (session.address), which every setting saved here names. Null on somebody's own machine. */
+  owner?: string | null;
   /** The grant's chain: $MERRYMEN sent to the account only counts on Robinhood Chain. */
   chainId?: number | null;
   /** Only the route's Agent follows #trades; the floating chat stays independent. */
@@ -224,7 +227,7 @@ export function Agent({
           <p>{strategyName(mine.glance.id)}</p>
           {/* An unnamed agent is one of many "Robin"s; this is where its owner
               finds out, and names it in one tap. Renders nothing otherwise. */}
-          <NameChip name={mine.name} nameSource={mine.nameSource ?? null} slug={mine.slug} onSettings={onSettings} />
+          <NameChip name={mine.name} nameSource={mine.nameSource ?? null} slug={mine.slug} owner={owner} onSettings={onSettings} />
         </div>
         {/* The dot is green for a running agent, so NOT RUNNING never wears it. */}
         <span className={`desk-status ${notTrading ? "paused" : ""}`} title={recovery ? "RECOVERING" : mine.statusLabel ?? "Offline"}>
@@ -497,7 +500,7 @@ export function Agent({
             <p>{notice.message}</p>
           </section>
         )}
-        {!recovery && <Proposals onResign={onResign} />}
+        {!recovery && <Proposals onResign={onResign} owner={owner} />}
         <div className="chat-divider">
           <span>Conversation</span>
         </div>

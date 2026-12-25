@@ -51,6 +51,7 @@ export function SettingsProposal(props: SettingsProposalProps) {
           ✓ Saved — {applied.join(" · ")}. It takes effect within a minute.
         </p>
       )}
+      {saved && error && <p role="alert" className="mm-danger">{error}</p>}
 
       {nothing && (
         <p role="status" className="mm-note">

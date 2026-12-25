@@ -136,8 +136,8 @@ function EnergyFunding({view,standing,full,route}:EnergyWords) {
  * and the worker counts the second. No settings write can move either, which is
  * exactly why they are the limits worth having.
  */
-function RiskBar({ onDone }: { onDone: () => void }) {
-  const { current, busy, error, saved, choose } = useRiskLevel({ onDone });
+function RiskBar({ onDone, owner }: { onDone: () => void; /** See useRiskLevel. */ owner: string | null }) {
+  const { current, busy, error, saved, choose } = useRiskLevel({ onDone, owner });
 
   return (
     <div className="risk-bar">
@@ -173,7 +173,7 @@ function RiskBar({ onDone }: { onDone: () => void }) {
 
 export function LimitsPanel({account,onClose}:{account:AccountState|null;onClose:()=>void}) {
   const caps=account?.status.grant?.caps;
-  return <section className="hosted-entry money-flow"><header className="flow-top"><h2>Trading limits</h2><button aria-label="Close limits" onClick={onClose}><X size={18}/></button></header><RiskBar onDone={()=>{}}/><dl className="fund-breakdown"><div><dt>Per trade</dt><dd>{caps ? usd(caps.perTradeUsdg) : "—"}</dd></div><div><dt>Per day</dt><dd>{caps ? usd(caps.dailyUsdg) : "—"}</dd></div></dl><p>Changing these limits takes a new signature and a small network fee in ETH, and trading stops until it is done.</p><a className="flow-primary" href="/grant">Edit signed limits</a><a className="flow-secondary" href="/settings">Strategy and account settings</a></section>;
+  return <section className="hosted-entry money-flow"><header className="flow-top"><h2>Trading limits</h2><button aria-label="Close limits" onClick={onClose}><X size={18}/></button></header><RiskBar onDone={()=>{}} owner={account?.session.address ?? null}/><dl className="fund-breakdown"><div><dt>Per trade</dt><dd>{caps ? usd(caps.perTradeUsdg) : "—"}</dd></div><div><dt>Per day</dt><dd>{caps ? usd(caps.dailyUsdg) : "—"}</dd></div></dl><p>Changing these limits takes a new signature and a small network fee in ETH, and trading stops until it is done.</p><a className="flow-primary" href="/grant">Edit signed limits</a><a className="flow-secondary" href="/settings">Strategy and account settings</a></section>;
 }
 
 /** Try again — and, while that retry is running, a button that says so and cannot be pressed twice. */

@@ -17,6 +17,7 @@
  */
 import { useEffect, useState } from "react";
 import { saveBook } from "@/terminal/profile-view";
+import { useOneOwner } from "./settings-save";
 
 /** The full sentence beside the switch, for either way it stands. */
 export const bookWords = (shown: boolean): string =>
@@ -25,10 +26,16 @@ export const bookWords = (shown: boolean): string =>
     : "Its return and the percentage on each trade are public. Turn this on to also publish its trade sizes and dollar P&L, what it holds and how much, and its name as a holder on the token pages of what it holds.";
 export const BOOK_LABEL = "Publish this agent's book: its trade sizes and dollar P&L, what it holds and how much, and its name as a holder on token pages";
 
-export function useBookSwitch({ on, onChanged }: { on: boolean; onChanged?: () => void }) {
+export function useBookSwitch({ on, onChanged, owner }: {
+  on: boolean;
+  onChanged?: () => void;
+  /** The login this was drawn for (session.address): the save is for them and nobody else. Null on somebody's own machine. */
+  owner: string | null;
+}) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState<boolean | null>(null);
+  const stillHere = useOneOwner(owner, () => { setSaving(false); setError(""); setSaved(null); });
   // Once the page's own read agrees with the save, the read is the truth again.
   useEffect(() => { if (saved === on) setSaved(null); }, [on, saved]);
   const shown = saved ?? on;
@@ -36,7 +43,8 @@ export function useBookSwitch({ on, onChanged }: { on: boolean; onChanged?: () =
     if (saving) return;
     setSaving(true);
     setError("");
-    const r = await saveBook(next);
+    const r = await saveBook(next, owner);
+    if (!stillHere(owner)) return;
     setSaving(false);
     if (!r.ok) { setError(r.message); return; }
     setSaved(next);

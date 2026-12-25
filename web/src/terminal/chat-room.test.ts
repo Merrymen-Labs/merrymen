@@ -54,7 +54,7 @@ describe("announcements scroll with the chat", () => {
     const src = read("./screens/Agent.tsx");
     const conv = src.indexOf('className="desk-conversation"');
     const divider = src.indexOf('className="chat-divider"');
-    const proposals = src.indexOf("<Proposals onResign={onResign} />");
+    const proposals = src.indexOf("<Proposals onResign={onResign} owner={owner} />");
     assert.ok(conv > 0 && proposals > conv, "Proposals must render inside the conversation");
     assert.ok(proposals < divider, "and above the conversation's own divider");
   });

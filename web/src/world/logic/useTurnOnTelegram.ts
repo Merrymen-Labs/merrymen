@@ -12,12 +12,14 @@
  * different signed-in wallet), then the row re-reads what the server says.
  */
 import { useState } from "react";
+import { leftOut, useOneOwner } from "./settings-save";
 
 export type TurnOnTelegram = ReturnType<typeof useTurnOnTelegram>;
 
 export function useTurnOnTelegram({ owner, refresh }: { owner: string | null; refresh: () => Promise<boolean> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const stillHere = useOneOwner(owner, () => { setBusy(false); setError(null); });
   async function turnOn() {
     if (busy) return;
     setBusy(true); setError(null);
@@ -32,10 +34,12 @@ export function useTurnOnTelegram({ owner, refresh }: { owner: string | null; re
         const first = Array.isArray(body?.errors) && typeof body.errors[0] === "string" ? body.errors[0] : null;
         throw new Error(first ?? "Couldn't turn Telegram on. Try again.");
       }
+      const missed = await leftOut(r, { telegramEnabled: true });
+      if (missed) throw new Error(missed);
       await refresh();
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : "Couldn't turn Telegram on. Try again.");
-    } finally { setBusy(false); }
+      if (stillHere(owner)) setError(e instanceof Error && e.message ? e.message : "Couldn't turn Telegram on. Try again.");
+    } finally { if (stillHere(owner)) setBusy(false); }
   }
   return { busy, error, turnOn };
 }

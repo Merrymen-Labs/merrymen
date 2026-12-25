@@ -25,6 +25,7 @@ export function Profile({
   isMine = false,
   activityError = "",
   onBookChanged,
+  owner = null,
 }: {
   agent: ProfileAgent;
   theses: Thesis[];
@@ -37,6 +38,8 @@ export function Profile({
    * thirty-second refresh.
    */
   onBookChanged?: () => void;
+  /** The login this is drawn for (session.address): the switch for the public book is saved for them. Null on somebody's own machine. */
+  owner?: string | null;
   /**
    * Is this the viewer's OWN agent?
    *
@@ -106,7 +109,7 @@ export function Profile({
           which way it stands: a switch drawn "off" for a profile that has not
           loaded would be a claim about a setting nobody read. */}
       {isMine && typeof agent.publicBook === "boolean" && (
-        <BookSwitch on={agent.publicBook} onChanged={onBookChanged} />
+        <BookSwitch on={agent.publicBook} onChanged={onBookChanged} owner={owner} />
       )}
       {/* ABOVE THE FIRST NUMBER, and that placement is the argument.
           WireButton.tsx:20-22 says an owner about to hand somebody else's
@@ -406,8 +409,8 @@ function ProfileChart({ agent, displayPnl }: { agent: ProfileAgent; displayPnl: 
 }
 
 /** The owner's switch for the public book: the consent, its words and its rules live in useBookSwitch. */
-function BookSwitch({ on, onChanged }: { on: boolean; onChanged?: () => void }) {
-  const { error, shown, toggle, words, label } = useBookSwitch({ on, onChanged });
+function BookSwitch({ on, onChanged, owner }: { on: boolean; onChanged?: () => void; owner: string | null }) {
+  const { error, shown, toggle, words, label } = useBookSwitch({ on, onChanged, owner });
   return (
     <section className="profile-book" aria-label="Public book">
       <div>

@@ -30,7 +30,7 @@ let perpsGrants: Record<string, unknown> | "down";
 let ownAnswer: () => Response;
 let requests: string[];
 let readAccount: () => Promise<void>;
-const seen: Record<"home" | "you" | "entry" | "profile" | "wallet", Record<string, unknown> | null> = { home: null, you: null, entry: null, profile: null, wallet: null };
+const seen: Record<"home" | "you" | "entry" | "profile" | "wallet" | "agent", Record<string, unknown> | null> = { home: null, you: null, entry: null, profile: null, wallet: null, agent: null };
 
 before(() => {
   const appPath = fileURLToPath(new URL("./App.tsx", import.meta.url));
@@ -69,6 +69,7 @@ before(() => {
     if (id === "./screens/Home") return { Home: capture("home") };
     if (id === "./screens/You") return { You: capture("you") };
     if (id === "./screens/Profile") return { Profile: capture("profile") };
+    if (id === "./screens/Agent") return { Agent: capture("agent") };
     if (id === "./screens/Wallet") return { __esModule: true, default: capture("wallet") };
     return inert;
   });
@@ -368,5 +369,23 @@ describe("the profile's owner, through the shell", () => {
     pathname = "/a/hako-merry";
     await mount();
     assert.equal(seen.profile?.isMine, false);
+  });
+});
+
+describe("a screen that saves a setting is told whose it is", () => {
+  // The save then names them, and the route refuses it for anybody else
+  // (world/logic/settings-save.test.ts).
+  it("the login signed in here, in the talk and on the agent's own page; on somebody's own machine, nobody", async () => {
+    grants = { exists: true, tenant: ME, workerAliveAt: null };
+    for (const [who, named] of [[{ hosted: true, address: ME }, ME], [{ hosted: false, address: null }, null]] as const) {
+      session = { ...who };
+      for (const [page, screen] of [["/chat", "agent"], ["/a/hako-merry", "profile"]] as const) {
+        pathname = page;
+        await ui.remount(React.createElement(App));
+        await settle();
+        assert.ok(seen[screen], `${page} draws the ${screen}`);
+        assert.equal(seen[screen]!.owner, named);
+      }
+    }
   });
 });

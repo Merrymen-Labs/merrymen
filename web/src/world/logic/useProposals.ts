@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { Proposal, ProposalsResponse } from "@/app/api/proposals/route";
+import { OWNER_CHANGED_SETTING, ownerMismatch } from "@/lib/order-owner";
 import { basketNow, withSymbol } from "@/terminal/basket";
+import { leftOut, ownedBy, useOneOwner } from "./settings-save";
 
 // basketNow moved to ./basket — Settings.tsx needed the same reasoning and
 // had been doing it wrong.
@@ -69,12 +71,20 @@ type State =
 export type ProposalsPhase = "nothing" | "folded" | "open";
 export type CoinProposals = ReturnType<typeof useProposals>;
 
-export function useProposals() {
+export function useProposals({ owner }: {
+  /**
+   * The login the coins are for (session.address): they are read for that one
+   * and added to that one's settings. Null shows none. Nobody signs in on
+   * somebody's own machine, and the route has no coins to propose there.
+   */
+  owner: string | null;
+}) {
   const [state, setState] = useState<State>({ kind: "loading" });
   /** Which token is mid-write, so one card can be busy without freezing the rest. */
   const [adding, setAdding] = useState<string | null>(null);
   const [added, setAdded] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState("");
+  const stillHere = useOneOwner(owner, () => { setState({ kind: "loading" }); setAdding(null); setAdded(new Set()); setError(""); });
   /**
    * Which proposal set the owner has folded away, and this view's override.
    *
@@ -94,6 +104,7 @@ export function useProposals() {
   }, []);
 
   useEffect(() => {
+    if (!owner) return;
     let alive = true;
     fetch("/api/proposals", { cache: "no-store" })
       .then((r) => (r.ok ? (r.json() as Promise<ProposalsResponse>) : Promise.reject(new Error(String(r.status)))))
@@ -102,7 +113,7 @@ export function useProposals() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [owner]);
 
   /**
    * Add the coin to settings and to the basket, in ONE authenticated write.
@@ -126,9 +137,12 @@ export function useProposals() {
       const cur = await fetch("/api/settings", { cache: "no-store" });
       if (!cur.ok) throw new Error("could not read your settings");
       const settings = (await cur.json()) as {
+        owner?: string | null;
         values?: { customTokens?: unknown[]; basketSymbols?: unknown[] };
         defaults?: { basketSymbols?: unknown[] };
       };
+      // Another login's list is never written back as this owner's.
+      if (settings.owner && ownerMismatch(owner, settings.owner)) throw new Error(OWNER_CHANGED_SETTING);
       const values = settings.values ?? {};
       const tokens = (values.customTokens ?? []) as { symbol: string; address: string; decimals: number }[];
       const basket = basketNow(settings);
@@ -142,19 +156,22 @@ export function useProposals() {
       const put = await fetch("/api/settings", {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ customTokens: nextTokens, basketSymbols: nextBasket }),
+        body: JSON.stringify(ownedBy(owner, { customTokens: nextTokens, basketSymbols: nextBasket })),
       });
       if (!put.ok) {
         const j = (await put.json().catch(() => null)) as { errors?: string[] } | null;
         throw new Error(j?.errors?.join(" ") ?? `settings refused it (${put.status})`);
       }
+      const missed = await leftOut(put, { customTokens: nextTokens, basketSymbols: nextBasket });
+      if (missed) throw new Error(missed);
+      if (!stillHere(owner)) return;
       setAdded((prev) => new Set(prev).add(p.token));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (stillHere(owner)) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setAdding(null);
+      if (stillHere(owner)) setAdding(null);
     }
-  }, []);
+  }, [owner, stillHere]);
 
   /**
    * ADD EVERY COIN AT ONCE — one click, then one signature.
@@ -182,9 +199,12 @@ export function useProposals() {
       const cur = await fetch("/api/settings", { cache: "no-store" });
       if (!cur.ok) throw new Error("could not read your settings");
       const settings = (await cur.json()) as {
+        owner?: string | null;
         values?: { customTokens?: unknown[]; basketSymbols?: unknown[] };
         defaults?: { basketSymbols?: unknown[] };
       };
+      // Another login's list is never written back as this owner's.
+      if (settings.owner && ownerMismatch(owner, settings.owner)) throw new Error(OWNER_CHANGED_SETTING);
       const values = settings.values ?? {};
       const tokens = (values.customTokens ?? []) as { symbol: string; address: string; decimals: number }[];
       const basket = basketNow(settings);
@@ -201,12 +221,15 @@ export function useProposals() {
       const put = await fetch("/api/settings", {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ customTokens: nextTokens, basketSymbols: nextBasket }),
+        body: JSON.stringify(ownedBy(owner, { customTokens: nextTokens, basketSymbols: nextBasket })),
       });
       if (!put.ok) {
         const j = (await put.json().catch(() => null)) as { errors?: string[] } | null;
         throw new Error(j?.errors?.join(" ") ?? `settings refused it (${put.status})`);
       }
+      const missed = await leftOut(put, { customTokens: nextTokens, basketSymbols: nextBasket });
+      if (missed) throw new Error(missed);
+      if (!stillHere(owner)) return;
       // Marked added only after the write the server accepted — an optimistic
       // tick on a refused PUT tells an owner their coin is covered when the one
       // thing standing between them and a trade is that it is not.
@@ -216,11 +239,11 @@ export function useProposals() {
         return next;
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (stillHere(owner)) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setAdding(null);
+      if (stillHere(owner)) setAdding(null);
     }
-  }, []);
+  }, [owner, stillHere]);
 
   const { phase, proposals, covered, sig } = ((): { phase: ProposalsPhase; proposals: Proposal[]; covered: number; sig: string } => {
     const nothing = { phase: "nothing" as const, proposals: [], covered: 0, sig: "" };

@@ -7,8 +7,8 @@ import { useProposals } from "@/world/logic/useProposals";
  * This is the drawing. Why adding is one tap and the signature another, and why
  * the panel folds but never goes away, are in world/logic/useProposals.ts.
  */
-export function Proposals({ onResign }: { onResign: () => void }) {
-  const { phase, proposals, covered, adding, added, error, approve, left, canAddAll, addAll, unfold, foldAway } = useProposals();
+export function Proposals({ onResign, owner }: { onResign: () => void; /** See useProposals. */ owner: string | null }) {
+  const { phase, proposals, covered, adding, added, error, approve, left, canAddAll, addAll, unfold, foldAway } = useProposals({ owner });
   if (phase === "nothing") return null;
 
   if (phase === "folded") {

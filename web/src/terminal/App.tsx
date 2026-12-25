@@ -231,6 +231,7 @@ export function App({ solana = false, perps = false }: { solana?: boolean; perps
             staleBlocker={blockerPredatesGrant}
             energy={recovery ? null : account?.status.energy}
             account={account?.status.grant?.smartAccount ?? null}
+            owner={account?.session.address ?? null}
             chainId={account?.status.grant?.chainId ?? null}
           />
         )}
@@ -371,6 +372,7 @@ export function App({ solana = false, perps = false }: { solana?: boolean; perps
             // server's to answer (read-agent.ts readOwnBook).
             isMine={ownsProfile(ownerFeedReady, live.mine, agent.slug)}
             onBookChanged={() => profileRefresh.current?.()}
+            owner={account?.session.address ?? null}
           />
         )}
         {/* `account!` USED TO BE SAFE BY ACCIDENT. The only way in was
@@ -489,6 +491,7 @@ export function App({ solana = false, perps = false }: { solana?: boolean; perps
             staleBlocker={blockerPredatesGrant}
             energy={recovery ? null : account?.status.energy}
             account={account?.status.grant?.smartAccount ?? null}
+            owner={account?.session.address ?? null}
             chainId={account?.status.grant?.chainId ?? null}
           />
         </ChatDock>

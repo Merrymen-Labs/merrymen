@@ -81,7 +81,7 @@ describe("each old screen runs on its lifted logic", () => {
   });
 
   it("the offer of a name on useName", () => {
-    runsOn("terminal/NameChip.tsx", "world/logic/useName.ts", "} = useName({ name, nameSource, slug });", [
+    runsOn("terminal/NameChip.tsx", "world/logic/useName.ts", "} = useName({ name, nameSource, slug, owner });", [
       "agentNameForSlug(",
       "KEEP_KEY(",
       '"/api/settings"',
@@ -127,7 +127,7 @@ describe("each old screen runs on its lifted logic", () => {
   });
 
   it("the coins your agent asks for on useProposals", () => {
-    runsOn("terminal/Proposals.tsx", "world/logic/useProposals.ts", "} = useProposals();", [
+    runsOn("terminal/Proposals.tsx", "world/logic/useProposals.ts", "} = useProposals({ owner });", [
       '"/api/proposals"',
       '"/api/settings"',
       "basketNow(",
@@ -198,10 +198,23 @@ describe("each old screen runs on its lifted logic", () => {
   });
 
   it("the risk question on useRiskLevel", () => {
-    runsOn("terminal/HostedControls.tsx", "world/logic/useRiskLevel.ts", "= useRiskLevel({ onDone });", [
+    runsOn("terminal/HostedControls.tsx", "world/logic/useRiskLevel.ts", "= useRiskLevel({ onDone, owner });", [
       "RISK_PROFILES[level].settings",
       "levelOf(",
     ]);
+  });
+
+  it("and the app tells every screen that saves a setting whose it is", () => {
+    const app = code("terminal/App.tsx");
+    const drawn = [...app.matchAll(/<(?:Agent|Profile)\s/g)].map((m) => app.slice(m.index, app.indexOf("/>", m.index)));
+    assert.equal(drawn.length, 3, "the talk twice, and a profile");
+    for (const props of drawn) assert.match(props, /\sowner=\{account\?\.session\.address \?\? null\}\s/);
+    assert.match(code("terminal/HostedControls.tsx"), /<RiskBar [^/]*owner=\{account\?\.session\.address \?\? null\}\/>/);
+    // And each of them passes it on to what saves.
+    const agent = code("terminal/screens/Agent.tsx");
+    assert.match(agent, /<NameChip [^/]*owner=\{owner\} [^/]*\/>/);
+    assert.match(agent, /<Proposals [^/]*owner=\{owner\} \/>/);
+    assert.match(code("terminal/screens/Profile.tsx"), /<BookSwitch [^/]*owner=\{owner\} \/>/);
   });
 
   it("and what an account is, is said once", () => {
