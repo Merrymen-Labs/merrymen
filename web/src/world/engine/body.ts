@@ -1,0 +1,97 @@
+/**
+ * ONE BODY: its points, its bones, its paint, and the notes our tools wrote about it.
+ * Nothing here knows who is wearing it or what they are doing.
+ */
+import { BufferAttribute, BufferGeometry, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, Texture, Vector3 } from "three";
+import { Fitted, type Moves } from "./moves";
+import { open, unpackPoints, unpackTriangles } from "./unpack";
+
+export type BodyName = "robin" | "wren" | "john";
+export type Chain = { b: string; p: string; k: number; d: number; g: number; r: number; tip: [number, number, number] };
+type Notes = {
+  nv: number; nvLite: number; ni: number; niLite: number; ix: 2 | 4; lo: number[]; hi: number[]; s: [number, number][];
+  names: string[]; par: number[]; pos: number[][]; fix: Record<string, number[]>; ends: Record<string, number[]>;
+  face: { eR: [number, number]; eL: [number, number]; m: [number, number]; chin: number; top: number; cx: number };
+  swing: Chain[];
+  /** For each of the eight regions: its middle brightness, then its middle colour. */
+  ref: [number, number, number, number][];
+};
+/** The order of `ref`, and of the colours a look gives. */
+export const REGIONS = ["keep", "hair", "tips", "skin", "cloth", "accent", "legs", "light"] as const;
+
+export class Body {
+  readonly names: string[];
+  readonly par: number[];
+  /** Where every joint rests, three numbers each. */
+  readonly pos: Float32Array;
+  readonly index = new Map<string, number>();
+  readonly face: Notes["face"];
+  readonly swing: Chain[];
+  readonly ref: Notes["ref"];
+  readonly full: BufferGeometry;
+  readonly lite: BufferGeometry;
+  readonly fitted: Fitted;
+  /** The length of a leg: movements are written in legs. */
+  readonly leg: number;
+  /** Which of this body's bones each bone of the library is. */
+  readonly map: number[];
+
+  constructor(readonly name: BodyName, file: ArrayBuffer, readonly paint: Texture, readonly parts: Texture, readonly moves: Moves) {
+    const { notes: n, from, bytes } = open<Notes>(file, "BOD1");
+    this.names = n.names; this.par = n.par; this.face = n.face; this.swing = n.swing; this.ref = n.ref;
+    this.pos = new Float32Array(n.pos.flat());
+    n.names.forEach((x, i) => this.index.set(x, i));
+    const sec = (i: number) => bytes.subarray(from + n.s[i]![0], from + n.s[i]![0] + n.s[i]![1]);
+    const st = 24, pts = unpackPoints(sec(0), n.nv, st), v = new DataView(pts.buffer);
+    const make = (count: number, tris: Uint32Array) => {
+      const p = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) p[i * 3 + k] = n.lo[k]! + (v.getUint16(i * st + k * 2, true) / 65535) * (n.hi[k]! - n.lo[k]!);
+      const g = new BufferGeometry();
+      g.setAttribute("position", new BufferAttribute(p, 3));
+      const nor = new Int8Array(count * 4), uv = new Uint16Array(count * 2), ji = new Uint8Array(count * 4), jw = new Uint8Array(count * 4);
+      for (let i = 0; i < count; i++) {
+        const o = i * st;
+        for (let k = 0; k < 3; k++) nor[i * 4 + k] = v.getInt8(o + 8 + k);
+        uv[i * 2] = v.getUint16(o + 12, true); uv[i * 2 + 1] = v.getUint16(o + 14, true);
+        for (let k = 0; k < 4; k++) { ji[i * 4 + k] = pts[o + 16 + k]!; jw[i * 4 + k] = pts[o + 20 + k]!; }
+      }
+      g.setAttribute("normal", new BufferAttribute(nor, 4, true));
+      g.setAttribute("uv", new BufferAttribute(uv, 2, true));
+      g.setAttribute("skinIndex", new BufferAttribute(ji, 4, false));
+      g.setAttribute("skinWeight", new BufferAttribute(jw, 4, true));
+      g.setIndex(new BufferAttribute(count < 65536 ? new Uint16Array(tris) : tris, 1));
+      g.computeBoundingSphere();
+      return g;
+    };
+    this.full = make(n.nv, unpackTriangles(sec(1), n.ni));
+    this.lite = make(n.nvLite, unpackTriangles(sec(2), n.niLite));
+    const len = (a: string, b: string) => new Vector3(...n.pos[this.index.get(a)!]!).distanceTo(new Vector3(...n.pos[this.index.get(b)!]!));
+    this.leg = len("thighL", "shinL") + len("shinL", "footL");
+    this.map = moves.bones.map((b) => this.index.get(b) ?? -1);
+    const fix = (b: string | undefined) => (b && n.fix[b] ? new Float32Array(n.fix[b]!) : null);
+    this.fitted = new Fitted(moves, moves.bones.map((b) => fix(b)), moves.bones.map((b) => fix(n.names[n.par[this.index.get(b)!]!])), this.leg);
+  }
+  at(bone: string): number { const i = this.index.get(bone); if (i === undefined) throw new Error(`${this.name} has no bone called ${bone}`); return i; }
+}
+
+/** Pictures come through an image element: the content policy lets those load and refuses a fetched blob. */
+export function picture(url: string, colour: boolean): Promise<Texture> {
+  return new Promise((ok, no) => {
+    const im = new Image();
+    im.decoding = "async";
+    im.onload = () => {
+      const t = new Texture(im);
+      t.flipY = false; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = colour ? 4 : 1;
+      if (colour) t.colorSpace = SRGBColorSpace;
+      t.needsUpdate = true;
+      ok(t);
+    };
+    im.onerror = () => no(new Error("a picture did not arrive"));
+    im.src = url;
+  });
+}
+export async function bytes(url: string): Promise<ArrayBuffer> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("a file did not arrive");
+  return r.arrayBuffer();
+}

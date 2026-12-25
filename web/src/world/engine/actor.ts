@@ -1,0 +1,310 @@
+/**
+ * SOMEBODY. A body, the clothes and face they wear, and everything that makes them move like a person:
+ *
+ *   - no movement ever starts from nothing: whatever he was doing carries on into the next thing and dies away
+ *     (each bone keeps its own turning speed across a change, so there is no fade and no pop);
+ *   - arms can do one thing while the legs do another;
+ *   - eyes go first, the head follows, the chest a little;
+ *   - he breathes, harder after running;
+ *   - coat, scarf, hood, cape, braid and hair hang on springs and feel the wind and his own speed;
+ *   - a hand can be sent to a place in the world and close round a thing.
+ *
+ * One call a frame, `step(dt)`. It makes no objects while it runs.
+ */
+import { Bone, Color, Group, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3, type WebGLRenderer } from "three";
+import type { Body } from "./body";
+import { Face, type FaceLook, type Mood } from "./face";
+import { Dye, Light, skinInk, type Dyes } from "./ink";
+import { sample, type Frames, type Move } from "./moves";
+import { between, clamp, fromArc, mix, mul, mulInv, Spring, toArc, turn, unit } from "./turn";
+
+export type Side = "L" | "R";
+export type Look = { body: "robin" | "wren" | "john"; dyes: Dyes; face: FaceLook };
+type Play = { f: Frames; t: number; speed: number; done?: () => void; over: boolean };
+type Part = "arms" | "armL" | "armR" | "head" | "top";
+type Hang = { bone: number; len: number; dir: [number, number, number]; k: number; d: number; g: number; r: number; tail: Float64Array; was: Float64Array; thigh: number; fwd: number; back: number; trunk: boolean; soft: number };
+
+const ID = new Matrix4(), Y = new Vector3(0, 1, 0);
+const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion(), m1 = new Matrix4();
+const a3 = new Float32Array(3), b3 = new Float32Array(3), a4 = new Float32Array(4), b4 = new Float32Array(4), c4 = new Float32Array(4);
+
+/** The bones are posed here and handed to the graphics card as they are, so the library must not pose them again. */
+class OwnBones extends Skeleton { override update() { /* filled in by Actor.step */ } }
+
+export class Actor {
+  readonly root = new Group();
+  /** Things can be put into these: they ride along with the hands, the head and the chest. */
+  readonly grip = { L: new Object3D(), R: new Object3D() };
+  readonly head = new Object3D(); readonly chest = new Object3D(); readonly hips = new Object3D();
+  readonly face: Face;
+  readonly mesh: SkinnedMesh; readonly line: SkinnedMesh;
+  /** How big his head is against the rest of him. */
+  headSize = 1.16;
+  /** 0 calm to 1 out of breath. */
+  puff = 0;
+  readonly wind = new Vector3();
+  /** How much he follows with his head what he looks at. */
+  readonly attend = new Spring(1, 1, 5);
+  private readonly skel: OwnBones; private readonly ink: ReturnType<typeof skinInk>; private readonly dye: Dye;
+  private readonly B: number; private readonly n: number; private readonly map: number[];
+  private readonly tb: Float32Array; private readonly to: Float32Array; private readonly t2: Float32Array;
+  private readonly out: Float32Array; private readonly vel: Float32Array; private readonly offX: Float32Array; private readonly offV: Float32Array;
+  private readonly hb = new Float32Array(3); private readonly ho = new Float32Array(3); private readonly hOut = new Float32Array(3); private readonly hVel = new Float32Array(3); private readonly hOffX = new Float32Array(3); private readonly hOffV = new Float32Array(3);
+  private readonly loc: Float32Array; private readonly wq: Float32Array; private readonly wp: Float32Array; private readonly big: Uint8Array;
+  private base: Play; private top: (Play & { mask: Float32Array }) | null = null; private cut = false; private soft = 0.1;
+  private readonly masks: Record<Part, Float32Array>;
+  private readonly chains: Hang[] = []; private fresh = true;
+  private readonly yaw = new Spring(0, 0, 7.5, 0.9); private readonly pitch = new Spring(0, 0, 7.5, 0.9); private target: Vector3 | null = null;
+  private readonly hold = { L: new Spring(0, 0, 14), R: new Spring(0, 0, 14) };
+  private readonly reach = { L: { at: new Vector3(), w: new Spring(0, 0, 9), pole: new Vector3() }, R: { at: new Vector3(), w: new Spring(0, 0, 9), pole: new Vector3() } };
+  private readonly curl: { bone: number; axis: [number, number, number]; most: number; side: Side }[] = [];
+  private readonly palm = { L: new Vector3(), R: new Vector3() };
+  private clock = Math.random() * 9; private readonly at: Record<string, number>;
+
+  constructor(private readonly gl: WebGLRenderer, readonly body: Body, look: Look, readonly light: Light, o: { lite?: boolean; dye?: number; face?: number; seed?: number; ink?: number } = {}) {
+    const n = (this.n = body.names.length), B = (this.B = body.moves.bones.length);
+    this.map = body.map;
+    this.tb = new Float32Array(B * 4); this.to = new Float32Array(B * 4); this.t2 = new Float32Array(B * 4); this.out = new Float32Array(B * 4); this.vel = new Float32Array(B * 3); this.offX = new Float32Array(B * 3); this.offV = new Float32Array(B * 3);
+    this.loc = new Float32Array(n * 4); this.wq = new Float32Array(n * 4); this.wp = new Float32Array(n * 3); this.big = new Uint8Array(n);
+    for (let i = 0; i < n; i++) this.loc[i * 4 + 3] = 1;
+    const at = (this.at = Object.fromEntries(body.names.map((x, i) => [x, i])));
+    for (let i = 0; i < n; i++) { let p = i; while (p >= 0 && p !== at.head) p = body.par[p]!; this.big[i] = p === at.head ? 1 : 0; }
+
+    this.dye = new Dye(o.dye ?? 1024); this.dye.mix(gl, body, look.dyes);
+    this.face = new Face(body, look.face, o.face ?? 512, o.seed ?? 1); this.face.settle();
+    this.ink = skinInk(body, this.dye, this.face.texture, light, this.face.box); this.ink.line.uniforms.uWide!.value = o.ink ?? 1;
+    this.skel = new OwnBones(body.names.map(() => new Bone()), body.names.map(() => new Matrix4())); this.skel.computeBoneTexture();
+    const g = o.lite ? body.lite : body.full;
+    this.mesh = new SkinnedMesh(g, this.ink.fill); this.line = new SkinnedMesh(g, this.ink.line);
+    for (const m of [this.mesh, this.line]) { m.bindMode = "detached"; m.bind(this.skel, ID); m.frustumCulled = false; }
+    this.root.add(this.mesh, this.line, this.grip.L, this.grip.R, this.head, this.chest, this.hips);
+
+    // which bones an arm, a head or the whole top half takes with it, the spine sharing the difference
+    const mask = (f: (b: string) => number) => new Float32Array(body.moves.bones.map((b) => clamp(f(b))));
+    const arm = (s: Side) => (b: string) => (b.endsWith(s) && !/^(thigh|shin|foot|toe)/.test(b) ? 1 : 0), top = (b: string) => (/^(thigh|shin|foot|toe|hips)/.test(b) ? 0 : b === "spine" ? 0.35 : b === "chest" ? 0.7 : 1);
+    this.masks = { armL: mask(arm("L")), armR: mask(arm("R")), arms: mask((b) => Math.max(arm("L")(b), arm("R")(b))), head: mask((b) => (b === "head" || b === "neck" ? 1 : 0)), top: mask(top) };
+
+    const P = (b: string) => v1.fromArray(body.pos, at[b]! * 3).clone();
+    for (const s of ["L", "R"] as const) {
+      const hand = P(`hand${s}`), f = P(`middle1${s}`).sub(hand).normalize(), th = P(`thumb1${s}`).sub(hand).normalize(), nrm = (s === "L" ? f.clone().cross(th) : th.clone().cross(f)).normalize();
+      this.palm[s].copy(nrm);
+      for (const fin of ["index", "middle", "ring", "pinky"]) for (const i of [1, 2, 3]) { const d = i < 3 ? P(`${fin}${i + 1}${s}`).sub(P(`${fin}${i}${s}`)).normalize() : f, ax = d.clone().cross(nrm).normalize(); this.curl.push({ bone: body.moves.bones.indexOf(`${fin}${i}${s}`), axis: [ax.x, ax.y, ax.z], most: [0.95, 1.35, 0.9][i - 1]!, side: s }); }
+      for (const i of [1, 2, 3]) { const d = i < 3 ? P(`thumb${i + 1}${s}`).sub(P(`thumb${i}${s}`)).normalize() : f, ax = d.clone().cross(nrm.clone().addScaledVector(f, 0.35)).normalize(); this.curl.push({ bone: body.moves.bones.indexOf(`thumb${i}${s}`), axis: [ax.x, ax.y, ax.z], most: [0.35, 0.55, 0.6][i - 1]!, side: s }); }
+      const grip = P(`middle1${s}`).sub(hand).multiplyScalar(0.92).addScaledVector(nrm, 0.024);
+      this.gripAt[s].copy(grip);
+      // A held thing points its own +Y along the thumb side and its +Z out of the palm.
+      const up = th.clone().addScaledVector(nrm, -th.dot(nrm)).normalize(); this.gripQ[s].setFromRotationMatrix(m1.makeBasis(up.clone().cross(nrm), up, nrm));
+    }
+
+    // what hangs
+    for (const c of body.swing) {
+      const bones = body.names.map((x, i) => [x, i] as const).filter(([x]) => x.replace(/\d+$/, "") === c.b).map(([, i]) => i);
+      bones.forEach((b, i) => {
+        const a = v2.fromArray(body.pos, b * 3), e = i + 1 < bones.length ? v3.fromArray(body.pos, bones[i + 1]! * 3) : v3.fromArray(c.tip), d = e.clone().sub(a), s = c.b.includes("L") && !c.b.startsWith("hair") ? "L" : "R", skirt = /^(coat|skirt)/.test(c.b), F = /F[LR]$/.test(c.b), S = /S[LR]$/.test(c.b);
+        this.chains.push({ bone: b, len: d.length(), dir: d.normalize().toArray() as [number, number, number], k: c.k * 0.62, d: c.d, g: c.g * 0.62, r: c.r, tail: new Float64Array(3), was: new Float64Array(3), thigh: skirt && c.b !== "skirtB" ? at[`thigh${s}`]! : -1, fwd: i ? 0 : F ? 0.86 : S ? 0.34 : 0.1, back: i ? 0 : F ? 0.25 : S ? 0.28 : 0.72, trunk: /^(tail|cape|scarf|tip|hood)/.test(c.b), soft: /^hair/.test(c.b) ? 0.35 : 1 });
+      });
+    }
+    this.base = { f: body.fitted.get("idle"), t: this.clock, speed: 1, over: false };
+    this.step(0); this.still();
+  }
+  private readonly gripAt = { L: new Vector3(), R: new Vector3() }; private readonly gripQ = { L: new Quaternion(), R: new Quaternion() };
+
+  // ── what he does ──────────────────────────────────────────────────────
+  get playing(): Move { return this.base.f.name; }
+  get above(): Move | null { return this.top?.f.name ?? null; }
+  /** How far into the present movement he is, in seconds. */
+  get into() { return this.base.t; }
+  /**
+   * Starts a movement with the whole body. `soft` is how long the old one takes to be half gone.
+   * Resolves when the movement has played through, or at once if it is one that repeats.
+   */
+  play(name: Move, o: { soft?: number; speed?: number; from?: number; keepStep?: boolean; again?: boolean } = {}): Promise<void> {
+    const f = this.body.fitted.get(name);
+    if (this.base.f === f && !o.again && f.loop) { this.base.speed = o.speed ?? 1; return Promise.resolve(); }
+    this.base.done?.();
+    const t = o.keepStep ? (this.base.t / this.base.f.secs) * f.secs : (o.from ?? 0);
+    this.cut = true; this.soft = o.soft ?? 0.1;
+    return new Promise((ok) => { this.base = { f, t, speed: o.speed ?? 1, over: false }; if (f.loop) ok(); else this.base.done = ok; });
+  }
+  /** The same with one part of him only, the rest carrying on. */
+  also(name: Move | null, part: Part = "top", o: { soft?: number; speed?: number; from?: number } = {}): Promise<void> {
+    this.top?.done?.();
+    if (!name) { if (this.top) { this.top = null; this.cut = true; this.soft = o.soft ?? 0.12; } return Promise.resolve(); }
+    const f = this.body.fitted.get(name);
+    this.cut = true; this.soft = o.soft ?? 0.1;
+    return new Promise((ok) => { this.top = { f, t: o.from ?? 0, speed: o.speed ?? 1, over: false, mask: this.masks[part] }; if (f.loop) ok(); else this.top.done = ok; });
+  }
+  speed(s: number) { this.base.speed = s; }
+  lookAt(p: Vector3 | null) { this.target = p; }
+  feel(m: Mood) { this.face.feel(m); }
+  /** Closes a hand: 0 as the movement has it, 1 a fist. */
+  close(side: Side, much: number) { this.hold[side].to = much; }
+  /** Sends a hand to a place in the world, as far as the arm goes. `much` 0 lets it go again. */
+  hand(side: Side, to: Vector3 | null, much = 1) { const r = this.reach[side]; if (to) r.at.copy(to); r.w.to = to ? much : 0; }
+  wear(look: Look) { this.dye.mix(this.gl, this.body, look.dyes); this.face.look = look.face; this.face.redraw(); this.face.step(0, true); }
+  /** A white (or any) flash over the whole of him, 0 to 1. */
+  flash(much: number, colour?: string) { this.ink.own.uFlash.value = much; if (colour) (this.ink.own.uFlashCol.value as Color).set(colour); }
+  /** Everything hangs still, as if he had stood here a while. Call after putting him somewhere new. */
+  still() { this.fresh = true; }
+  dispose() { this.dye.dispose(); this.ink.fill.dispose(); this.ink.line.dispose(); this.face.texture.dispose(); this.skel.dispose(); this.root.removeFromParent(); }
+
+  // ── one frame ─────────────────────────────────────────────────────────
+  private play1(p: Play, dt: number, t: Float32Array, h: Float32Array) {
+    p.t += dt * p.speed;
+    if (!p.f.loop && p.t >= p.f.secs && !p.over) { p.over = true; const d = p.done; p.done = undefined; if (d) queueMicrotask(d); }
+    sample(p.f, p.t, t, h, this.B);
+  }
+  private aim(into: Float32Array, hips: Float32Array, ahead: number) {
+    const { B, tb, to } = this;
+    sample(this.base.f, this.base.t + ahead * this.base.speed, tb, hips, B); into.set(tb);
+    if (this.top) { sample(this.top.f, this.top.t + ahead * this.top.speed, to, this.ho, B); const m = this.top.mask; for (let b = 0; b < B; b++) if (m[b]! > 0) { if (m[b]! >= 1) for (let k = 0; k < 4; k++) into[b * 4 + k] = to[b * 4 + k]!; else mix(into, b * 4, tb, b * 4, to, b * 4, m[b]!); } }
+  }
+  step(dt: number) {
+    const { B, out, vel, offX, offV, t2 } = this, tg = this.want;
+    dt = Math.min(dt, 0.1); this.clock += dt;
+    this.play1(this.base, dt, this.tb, this.hb); if (this.top) this.play1(this.top, dt, this.to, this.ho);
+    this.aim(tg, this.hb, 0);
+    if (this.cut || !this.begun) {
+      // Where he is against where the new movement wants him, and how fast each bone is already turning.
+      this.aim(t2, this.ho, 1 / 60);
+      for (let b = 0; b < B; b++) {
+        if (!this.begun) { for (let k = 0; k < 3; k++) offX[b * 3 + k] = offV[b * 3 + k] = 0; continue; }
+        mulInv(a4, 0, out, b * 4, tg, b * 4); toArc(offX, b * 3, a4, 0); mulInv(a4, 0, t2, b * 4, tg, b * 4); toArc(a3, 0, a4, 0);
+        for (let k = 0; k < 3; k++) offV[b * 3 + k] = clamp(vel[b * 3 + k]! - a3[k]! * 60, -14, 14);
+      }
+      for (let k = 0; k < 3; k++) { this.hOffX[k] = this.begun ? this.hOut[k]! - this.hb[k]! : 0; this.hOffV[k] = this.begun ? clamp(this.hVel[k]! - (this.ho[k]! - this.hb[k]!) * 60, -3, 3) : 0; }
+      this.cut = false; this.begun = true;
+    }
+    const y = (4 * Math.LN2) / Math.max(this.soft, 0.01) / 2, e = Math.exp(-y * dt), idt = dt > 1e-5 ? 1 / dt : 0;
+    const fade = (x: Float32Array, v: Float32Array, i: number) => { const j = v[i]! + x[i]! * y; x[i] = e * (x[i]! + j * dt); v[i] = e * (v[i]! - j * y * dt); };
+    for (let b = 0; b < B; b++) {
+      for (let k = 0; k < 3; k++) fade(offX, offV, b * 3 + k);
+      fromArc(a4, 0, offX, b * 3); mul(b4, 0, a4, 0, tg, b * 4); unit(b4, 0);
+      if (idt) { mulInv(c4, 0, b4, 0, out, b * 4); toArc(a3, 0, c4, 0); for (let k = 0; k < 3; k++) vel[b * 3 + k] = a3[k]! * idt; }
+      out[b * 4] = b4[0]!; out[b * 4 + 1] = b4[1]!; out[b * 4 + 2] = b4[2]!; out[b * 4 + 3] = b4[3]!;
+    }
+    for (let k = 0; k < 3; k++) { fade(this.hOffX, this.hOffV, k); const x = this.hb[k]! + this.hOffX[k]!; if (idt) this.hVel[k] = (x - this.hOut[k]!) * idt; this.hOut[k] = x; }
+    this.pose(dt); this.face.step(dt);
+  }
+  private begun = false; private readonly want = new Float32Array(52 * 4);
+
+  private pose(dt: number) {
+    const { body, loc, wq, wp, out, map, at, n } = this, pos = body.pos, par = body.par, hs = this.headSize;
+    for (let b = 0; b < this.B; b++) { const i = map[b]! * 4; for (let k = 0; k < 4; k++) loc[i + k] = out[b * 4 + k]!; }
+    // fingers close round what is held
+    this.hold.L.step(dt); this.hold.R.step(dt);
+    for (const c of this.curl) { const h = this.hold[c.side].x; if (h < 0.01) continue; const i = map[c.bone]! * 4; for (let k = 0; k < 3; k++) a3[k] = c.axis[k]! * c.most * Math.max(h, 0); fromArc(a4, 0, a3, 0); mix(loc, i, loc, i, a4, 0, clamp(h * 1.6)); }
+    // breath: the chest opens, the shoulders ride up on it
+    this.puff = Math.max(0, this.puff - dt * 0.16); const br = Math.sin(this.clock * (1.5 + this.puff * 3.4)) * (0.011 + this.puff * 0.03);
+    const lift = (bone: string, x: number, y: number, z: number) => { a3[0] = x; a3[1] = y; a3[2] = z; fromArc(a4, 0, a3, 0); const i = at[bone]! * 4; mul(b4, 0, loc, i, a4, 0); loc.set(b4, i); };
+    lift("chest", -br, 0, 0); lift("upperChest", -br * 1.3, 0, 0); lift("neck", br * 1.6, 0, 0); lift("shoulderL", 0, 0, br * 1.5); lift("shoulderR", 0, 0, -br * 1.5);
+
+    this.root.updateMatrixWorld(true);
+    const M = this.root.matrixWorld;
+    M.decompose(v1, q1, v2); const size = v2.x || 1; this.inv.copy(M).invert();
+    // Eyes first, then the head, then a little of the chest.
+    const chain: [number, number][] = [[at.upperChest!, 0.14], [at.neck!, 0.34], [at.head!, 0.52]];
+    this.attend.step(dt); this.yaw.step(dt); this.pitch.step(dt);
+    const yaw = this.yaw.x, pit = this.pitch.x;
+    const joint = (i: number) => {
+      const p = par[i]!;
+      if (p < 0) { wq.set(loc.subarray(0, 4), 0); wp[0] = pos[0]! + this.hOut[0]!; wp[1] = pos[1]! + this.hOut[1]!; wp[2] = pos[2]! + this.hOut[2]!; return; }
+      mul(wq, i * 4, wq, p * 4, loc, i * 4);
+      const s = this.big[p] ? hs : 1; for (let k = 0; k < 3; k++) a3[k] = (pos[i * 3 + k]! - pos[p * 3 + k]!) * s;
+      turn(a3, 0, wq, p * 4); for (let k = 0; k < 3; k++) wp[i * 3 + k] = wp[p * 3 + k]! + a3[k]!;
+      for (const [b, w] of chain) if (b === i) {
+        a3[0] = 0; a3[1] = yaw * w; a3[2] = 0; fromArc(a4, 0, a3, 0); mul(b4, 0, a4, 0, wq, i * 4);
+        b3[0] = 1; b3[1] = 0; b3[2] = 0; turn(b3, 0, b4, 0); b3[1] = 0; const l = Math.hypot(b3[0]!, b3[2]!) || 1; b3[0] = (b3[0]! / l) * pit * w; b3[2] = (b3[2]! / l) * pit * w; fromArc(a4, 0, b3, 0); mul(wq, i * 4, a4, 0, b4, 0); unit(wq, i * 4);
+      }
+    };
+    const lib = this.firstHang;
+    for (let i = 0; i < lib; i++) joint(i);
+    this.gaze(dt, yaw, pit);
+    for (const s of ["L", "R"] as const) this.arm(s, dt, joint);
+
+    this.hang(dt, M, size, joint);
+
+    // to the card
+    const bm = this.skel.boneMatrices!;
+    for (let i = 0; i < n; i++) {
+      const o = i * 16, x = wq[i * 4]!, y = wq[i * 4 + 1]!, z = wq[i * 4 + 2]!, w = wq[i * 4 + 3]!, s = this.big[i] ? hs : 1, x2 = x + x, y2 = y + y, z2 = z + z, xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2;
+      const m0 = (1 - yy - zz) * s, m1_ = (xy + wz) * s, m2 = (xz - wy) * s, m4 = (xy - wz) * s, m5 = (1 - xx - zz) * s, m6 = (yz + wx) * s, m8 = (xz + wy) * s, m9 = (yz - wx) * s, m10 = (1 - xx - yy) * s, px = pos[i * 3]!, py = pos[i * 3 + 1]!, pz = pos[i * 3 + 2]!;
+      bm[o] = m0; bm[o + 1] = m1_; bm[o + 2] = m2; bm[o + 3] = 0; bm[o + 4] = m4; bm[o + 5] = m5; bm[o + 6] = m6; bm[o + 7] = 0; bm[o + 8] = m8; bm[o + 9] = m9; bm[o + 10] = m10; bm[o + 11] = 0;
+      bm[o + 12] = wp[i * 3]! - (m0 * px + m4 * py + m8 * pz); bm[o + 13] = wp[i * 3 + 1]! - (m1_ * px + m5 * py + m9 * pz); bm[o + 14] = wp[i * 3 + 2]! - (m2 * px + m6 * py + m10 * pz); bm[o + 15] = 1;
+    }
+    this.skel.boneTexture!.needsUpdate = true;
+    const put = (o: Object3D, b: number, add?: Vector3, q?: Quaternion) => { o.quaternion.set(wq[b * 4]!, wq[b * 4 + 1]!, wq[b * 4 + 2]!, wq[b * 4 + 3]!); o.position.set(wp[b * 3]!, wp[b * 3 + 1]!, wp[b * 3 + 2]!); if (add) o.position.add(v3.copy(add).applyQuaternion(o.quaternion)); if (q) o.quaternion.multiply(q); };
+    put(this.grip.L, at.handL!, this.gripAt.L, this.gripQ.L); put(this.grip.R, at.handR!, this.gripAt.R, this.gripQ.R); put(this.head, at.head!); this.head.scale.setScalar(hs); put(this.chest, at.upperChest!); put(this.hips, at.hips!);
+  }
+  private readonly inv = new Matrix4();
+  private get firstHang() { return this.chains.length ? Math.min(...this.chains.map((c) => c.bone)) : this.n; }
+
+  /** Works out where his eyes and head should be going, for the next frame. */
+  private gaze(dt: number, yaw: number, pit: number) {
+    const { wq, wp, at } = this, h = at.head!, w = clamp(this.attend.x);
+    if (!this.target || w < 0.02) { this.yaw.to = this.pitch.to = 0; if (!this.target) { this.face.gx.to = this.face.gy.to = 0; } return; }
+    v1.copy(this.target).applyMatrix4(this.inv); const dx = v1.x - wp[h * 3]!, dy = v1.y - (wp[h * 3 + 1]! + 0.05 * this.headSize), dz = v1.z - wp[h * 3 + 2]!;
+    b3[0] = 0; b3[1] = 0; b3[2] = 1; turn(b3, 0, wq, h * 4); const hy = Math.atan2(b3[0]!, b3[2]!), hp = -Math.asin(clamp(b3[1]!, -1, 1));
+    a3[0] = 0; a3[1] = 0; a3[2] = 1; turn(a3, 0, wq, at.chest! * 4); const cy = Math.atan2(a3[0]!, a3[2]!), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+    const ty = cy + clamp(wrap(Math.atan2(dx, dz) - cy), -1.25, 1.25), tp = clamp(-Math.atan2(dy, Math.hypot(dx, dz)), -0.75, 0.7);
+    const leftY = wrap(ty - hy), leftP = tp - hp;
+    this.yaw.to = clamp((yaw + leftY) * 0.86, -1.15, 1.15) * w; this.pitch.to = clamp((pit + leftP) * 0.8, -0.62, 0.6) * w;
+    this.face.gx.to = clamp(leftY / 0.5, -1, 1); this.face.gy.to = clamp(-leftP / 0.42, -1, 1);
+  }
+
+  /** A two-part arm bent to put the grip on a point. */
+  private arm(s: Side, dt: number, joint: (i: number) => void) {
+    const r = this.reach[s]; r.w.step(dt); const w = clamp(r.w.x); if (w < 0.01) return;
+    const { wq, wp, at } = this, A = at[`arm${s}`]!, F = at[`fore${s}`]!, H = at[`hand${s}`]!, P = (i: number, v: Vector3) => v.fromArray(wp, i * 3);
+    const a = P(A, new Vector3()), f = P(F, new Vector3()), h = P(H, new Vector3()), to = v1.copy(r.at).applyMatrix4(this.inv);
+    to.sub(v2.copy(this.gripAt[s]).applyQuaternion(q1.set(wq[H * 4]!, wq[H * 4 + 1]!, wq[H * 4 + 2]!, wq[H * 4 + 3]!)));
+    to.lerpVectors(h, to.clone(), w);
+    const la = a.distanceTo(f), lb = f.distanceTo(h), d = clamp(a.distanceTo(to), Math.abs(la - lb) + 1e-3, (la + lb) * 0.998), dir = to.clone().sub(a).normalize(), bend = f.clone().sub(a); bend.addScaledVector(dir, -bend.dot(dir));
+    if (bend.lengthSq() < 1e-6) bend.set(0, -1, -0.4); bend.y -= 0.02 * w; bend.addScaledVector(dir, -bend.dot(dir)).normalize();
+    const c = (la * la + d * d - lb * lb) / (2 * la * d), e = a.clone().addScaledVector(dir, la * c).addScaledVector(bend, la * Math.sqrt(Math.max(0, 1 - c * c))), end = a.clone().addScaledVector(dir, d);
+    between(a4, 0, f.x - a.x, f.y - a.y, f.z - a.z, e.x - a.x, e.y - a.y, e.z - a.z); mul(b4, 0, a4, 0, wq, A * 4); wq.set(b4, A * 4); joint(F);
+    const f2 = P(F, new Vector3()), h2 = (() => { joint(H); return P(H, new Vector3()); })();
+    between(a4, 0, h2.x - f2.x, h2.y - f2.y, h2.z - f2.z, end.x - f2.x, end.y - f2.y, end.z - f2.z); mul(b4, 0, a4, 0, wq, F * 4); wq.set(b4, F * 4); joint(H);
+    for (let i = H + 1; i < this.firstHang; i++) { let p = this.body.par[i]!; while (p > H) p = this.body.par[p]!; if (p === H) joint(i); }
+  }
+
+  /** Cloth and hair: every joint pulled back to where it rests, down by its weight, along by the wind, and slowed by the air. */
+  private hang(dt: number, M: Matrix4, size: number, joint: (i: number) => void) {
+    const { wq, wp, loc, at } = this, fresh = this.fresh || dt <= 0, steps = Math.min(4, Math.max(1, Math.ceil(dt / 0.02))), h = dt / steps, inv = this.inv, wind = v2.copy(this.wind).transformDirection(inv).multiplyScalar(this.wind.length());
+    // Tails are remembered in the world, so moving, turning or jumping drags them behind him by itself.
+    for (const c of this.chains) {
+      const i = c.bone, p = this.body.par[i]!;
+      loc[i * 4] = loc[i * 4 + 1] = loc[i * 4 + 2] = 0; loc[i * 4 + 3] = 1; joint(i);
+      a4.set(wq.subarray(p * 4, p * 4 + 4));
+      if (c.thigh >= 0) { toArc(a3, 0, loc, c.thigh * 4); const w = a3[0]! < 0 ? c.fwd : c.back; for (let k = 0; k < 3; k++) a3[k]! *= w; fromArc(c4, 0, a3, 0); mul(b4, 0, a4, 0, c4, 0); a4.set(b4); }
+      a3[0] = c.dir[0]; a3[1] = c.dir[1]; a3[2] = c.dir[2]; turn(a3, 0, a4, 0); const dx = a3[0]!, dy = a3[1]!, dz = a3[2]!, L = c.len * (this.big[p] ? this.headSize : 1), ox = wp[i * 3]!, oy = wp[i * 3 + 1]!, oz = wp[i * 3 + 2]!;
+      const T = c.tail, W = c.was;
+      if (fresh) { v1.set(ox + dx * L, oy + dy * L, oz + dz * L).applyMatrix4(M); T[0] = W[0] = v1.x; T[1] = W[1] = v1.y; T[2] = W[2] = v1.z; }
+      v1.set(T[0]!, T[1]!, T[2]!).applyMatrix4(inv); let x = v1.x, y = v1.y, z = v1.z; v1.set(W[0]!, W[1]!, W[2]!).applyMatrix4(inv); let px = v1.x, py = v1.y, pz = v1.z;
+      if (!fresh) for (let s = 0; s < steps; s++) {
+        const keep = Math.pow(1 - c.d, h * 60) * Math.min(1.6, h / (this.lastH || h)), gust = 0.6 + 0.4 * Math.sin(this.clock * 2.3 + i * 1.7) + 0.25 * Math.sin(this.clock * 5.1 + i), nx = x + (x - px) * keep + (dx * c.k + wind.x * c.soft * gust) * h, ny = y + (y - py) * keep + (dy * c.k - c.g + wind.y * c.soft * gust) * h, nz = z + (z - pz) * keep + (dz * c.k + wind.z * c.soft * gust) * h;
+        px = x; py = y; pz = z; let ex = nx - ox, ey = ny - oy, ez = nz - oz, l = Math.hypot(ex, ey, ez) || 1; ex /= l; ey /= l; ez /= l;
+        // Never further from its rest than a cloth would fold.
+        const cos = ex * dx + ey * dy + ez * dz; if (cos < 0.18) { ex += dx * (0.18 - cos) * 1.4; ey += dy * (0.18 - cos) * 1.4; ez += dz * (0.18 - cos) * 1.4; l = Math.hypot(ex, ey, ez) || 1; ex /= l; ey /= l; ez /= l; }
+        x = ox + ex * L; y = oy + ey * L; z = oz + ez * L;
+        const push = (A: number, B2: number, r: number) => { const ax = wp[A * 3]!, ay = wp[A * 3 + 1]!, az = wp[A * 3 + 2]!, bx = wp[B2 * 3]! - ax, by = wp[B2 * 3 + 1]! - ay, bz = wp[B2 * 3 + 2]! - az, t = clamp(((x - ax) * bx + (y - ay) * by + (z - az) * bz) / (bx * bx + by * by + bz * bz)), qx = x - ax - bx * t, qy = y - ay - by * t, qz = z - az - bz * t, q = Math.hypot(qx, qy, qz); if (q < r && q > 1e-5) { const k = r / q - 1; x += qx * k; y += qy * k; z += qz * k; ex = x - ox; ey = y - oy; ez = z - oz; l = Math.hypot(ex, ey, ez) || 1; x = ox + (ex / l) * L; y = oy + (ey / l) * L; z = oz + (ez / l) * L; } };
+        if (c.thigh >= 0) push(c.thigh, c.thigh + 1, 0.05 + c.r); else if (c.trunk) push(at.spine!, at.neck!, 0.055 + c.r);
+      }
+      v1.set(x, y, z).applyMatrix4(M); T[0] = v1.x; T[1] = v1.y; T[2] = v1.z; v1.set(px, py, pz).applyMatrix4(M); W[0] = v1.x; W[1] = v1.y; W[2] = v1.z;
+      between(c4, 0, dx, dy, dz, x - ox, y - oy, z - oz); mul(b4, 0, c4, 0, a4, 0); wq.set(b4, i * 4); unit(wq, i * 4);
+    }
+    this.lastH = h || this.lastH; this.fresh = false; void size; void Y;
+  }
+  private lastH = 1 / 60;
+
+  /** How fast this movement carries him if his feet are not to slide, in body heights a second. */
+  pace(name: Move): number {
+    const kept = PACE.get(this.body.name + name); if (kept !== undefined) return kept;
+    const f = this.body.fitted.get(name), t = new Float32Array(this.B * 4), hp = new Float32Array(3), N = 48, z: { L: number[]; R: number[] } = { L: [], R: [] }, low: { L: number[]; R: number[] } = { L: [], R: [] }, bones = this.body.moves.bones;
+    const at = (n: string) => bones.indexOf(n), w = new Float32Array(16), p = new Float32Array(3), pos = this.body.pos, d = (a: string, b: string) => [0, 1, 2].map((k) => pos[this.at[b]! * 3 + k]! - pos[this.at[a]! * 3 + k]!);
+    for (let i = 0; i < N; i++) { sample(f, (i / N) * f.secs, t, hp, this.B); for (const s of ["L", "R"] as const) { w.set(t.subarray(0, 4), 0); mul(w, 4, w, 0, t, at(`thigh${s}`) * 4); mul(w, 8, w, 4, t, at(`shin${s}`) * 4); let y = hp[1]!, x = hp[2]!; for (const [a, b, o] of [["hips", `thigh${s}`, 0], [`thigh${s}`, `shin${s}`, 4], [`shin${s}`, `foot${s}`, 8]] as const) { p.set(d(a, b)); turn(p, 0, w, o); y += p[1]!; x += p[2]!; } z[s].push(x); low[s].push(y); } }
+    let sum = 0, c = 0; for (const s of ["L", "R"] as const) { const min = Math.min(...low[s]); for (let i = 0; i < N; i++) { const j = (i + 1) % N, dz = z[s][i]! - z[s][j]!; if (low[s][i]! < min + 0.022 && dz > 0) { sum += (dz * N) / f.secs; c++; } } }
+    const v = c ? sum / c : 0; PACE.set(this.body.name + name, v); return v;
+  }
+}
+const PACE = new Map<string, number>();
