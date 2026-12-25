@@ -36,8 +36,8 @@ describe("an answer that is said out loud", () => {
     await show("None today. The", two, true); await begins(1); hush(); await show(null, "None today. The pool was thin."); await wait(400); assert.equal(e.heard.length, 2, "something real"); assert.ok(cut(1));
   });
   it("a touch on him makes him stop, a touch on the words does not", async () => {
-    await show(null, "I hold three coins. The biggest is PEPE."); await until(() => e.heard.length > 0); await wait(20); const d = ui.dom.window.document, touch = (tag: string) => { const el = d.body.appendChild(d.createElement(tag)); el.dispatchEvent(new ui.dom.window.Event("pointerdown", { bubbles: true })); el.remove(); };
-    touch("p"); await wait(20); assert.ok(e.heard[0]!.to > e.now() + 0.05, "he goes on"); touch("canvas"); await wait(400); assert.equal(e.heard.length, 1); assert.ok(e.heard[0]!.to - e.heard[0]!.from < 0.24);
+    await show(null, "I hold three coins. The biggest is PEPE."); await until(() => e.heard.length > 0); await wait(20); const d = ui.dom.window.document, touch = (tag: string, name = "") => { const el = d.body.appendChild(d.createElement(tag)); el.className = name; el.dispatchEvent(new ui.dom.window.Event("pointerdown", { bubbles: true })); el.remove(); };
+    touch("p"); await wait(20); assert.ok(e.heard[0]!.to > e.now() + 0.05, "he goes on"); touch("div", "fglass"); await wait(400); assert.equal(e.heard.length, 1); assert.ok(e.heard[0]!.to - e.heard[0]!.from < 0.24);
   });
   it("without a yes it is only the small sound, once, as before", async () => { ui.dom.window.localStorage.removeItem("merrymen.speak"); await show("I hold three coins. The"); await show(null, "I hold three coins. The biggest is PEPE."); await wait(400); assert.deepEqual(asked(), []); assert.equal(e.heard.length, 1); });
 });

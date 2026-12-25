@@ -39,7 +39,7 @@ export function useMouth(streaming: string | null, whole: { id: string; text: st
   }, [slug]);
   // A new question ends what was still being said about the last one, and a touch on him is enough to make him stop.
   useEffect(() => { if (asked) { noise.current?.(); noise.current = null; more.current = { over: false, cut: false, text: null }; } }, [asked]);
-  useEffect(() => { const tap = (e: PointerEvent) => { if ((e.target as Element | null)?.tagName !== "CANVAS" || !noise.current) return; more.current = { over: true, cut: true, text: null }; noise.current(); }; document.addEventListener("pointerdown", tap, true); return () => document.removeEventListener("pointerdown", tap, true); }, []);
+  useEffect(() => { const tap = (e: PointerEvent) => { if (!(e.target as Element | null)?.closest?.(".fglass") || !noise.current) return; more.current = { over: true, cut: true, text: null }; noise.current(); }; document.addEventListener("pointerdown", tap, true); return () => document.removeEventListener("pointerdown", tap, true); }, []);
   useEffect(() => {
     if (streaming === null) return; if (streaming.length < said.current) said.current = 0; if (said.current === 0) noise.current = null; sound(streaming, false);
     const now = Date.now(); if (now - atMs.current < EVERY_MS || streaming.length - said.current < 3) return; atMs.current = now; speak(streaming.slice(said.current)); said.current = streaming.length;
