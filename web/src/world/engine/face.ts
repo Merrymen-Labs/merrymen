@@ -67,9 +67,9 @@ export class Face {
   private blink = 1; private next = 1.4; private twice = false; private sinceDraw = 1; private was = ""; private t = 0; private n: number;
   private readonly g: CanvasRenderingContext2D;
   private readonly k: number; private readonly eye: { l: P; r: P; m: P }; private readonly nose: number;
-  constructor(body: Body, public look: FaceLook, private readonly px = PX, seed = 1) {
+  constructor(body: Body, public look: FaceLook, private readonly px = PX, seed = 1, /** Where there is no page to give a sheet. */ sheet: () => HTMLCanvasElement = () => document.createElement("canvas")) {
     this.n = seed;
-    this.canvas = document.createElement("canvas"); this.canvas.width = this.canvas.height = px;
+    this.canvas = sheet(); this.canvas.width = this.canvas.height = px;
     this.g = this.canvas.getContext("2d")!;
     this.texture = new Texture(this.canvas); this.texture.flipY = false; this.texture.colorSpace = NoColorSpace; this.texture.generateMipmaps = true; this.texture.minFilter = LinearMipmapLinearFilter; this.texture.anisotropy = 8; this.texture.magFilter = LinearFilter; this.texture.premultiplyAlpha = true;
     const f = body.face, top = f.chin + SPAN - 0.004;

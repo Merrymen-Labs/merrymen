@@ -20,7 +20,7 @@ export type Order = {
   who: Actor | null; dyes?: Dyes; things?: readonly Object3D[]; cam: PerspectiveCamera; light: Light;
   /** The whole view, in points of the page, how many real points one of them has, and the piece of it that anybody sees. */
   page: { w: number; h: number; ratio: number }; /** How many real points one point of a pen is wide, if not as many as the view has. */ pen?: number; within?: { x: number; y: number; w: number; h: number };
-  read: Reader; /** Side of the paint to work from. */ paint?: number; /** How high the ground is that their shade falls on. */ floor?: number;
+  read: Reader; /** Side of the paint to work from. */ paint?: number; /** How high the ground is that their shade falls on. */ floor?: number; /** Turns even shorter than on a page: after so many rows of points, and after so many triangles. */ short?: { rows: number; triangles: number };
 };
 /** A picture and where on the view it belongs, in real points. */
 export type Painting = { x: number; y: number; w: number; h: number; d: Uint8ClampedArray<ArrayBuffer>; /** The shade on the ground: multiplied with what is there, first. One of its points is `k` real ones wide. */ under?: Painting & { k: number } };
@@ -109,9 +109,9 @@ function onPage(o: Order, pv: Matrix4, at: Float32Array, nor: Float32Array | nul
 
 // ── the sheet ─────────────────────────────────────────────────────────────
 /** Lays every triangle of a piece on the sheet and remembers which lies on top. `k` is how much finer the sheet is. Neighbours overlap by a hair, so nothing shines through where they meet. */
-function lay(z: Float32Array, on: Int32Array, W: number, H: number, p: { ix: ArrayLike<number>; page: Float32Array; gone: Float32Array | null; side: number }, code: number, k: number, ox: number, oy: number) {
+function lay(z: Float32Array, on: Int32Array, W: number, H: number, p: { ix: ArrayLike<number>; page: Float32Array; gone: Float32Array | null; side: number }, code: number, k: number, ox: number, oy: number, from = 0, to = p.ix.length) {
   const { ix, page, gone, side } = p;
-  for (let t = 0; t < ix.length; t += 3) {
+  for (let t = from; t < to; t += 3) {
     const ia = ix[t]!, ib = ix[t + 1]!, ic = ix[t + 2]!, a = ia * 4, b = ib * 4, c = ic * 4; if (!page[a + 3] || !page[b + 3] || !page[c + 3]) continue;
     const ax = (page[a]! - ox) * k, ay = (page[a + 1]! - oy) * k, bx = (page[b]! - ox) * k, by = (page[b + 1]! - oy) * k, cx = (page[c]! - ox) * k, cy = (page[c + 1]! - oy) * k, area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax); if (!area || (side > 0 && area > 0) || (side < 0 && area < 0)) continue;
     const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5)), x1 = Math.min(W - 1, Math.floor(Math.max(ax, bx, cx) - 0.5)), y0 = Math.max(0, Math.ceil(Math.min(ay, by, cy) - 0.5)), y1 = Math.min(H - 1, Math.floor(Math.max(ay, by, cy) - 0.5)); if (x0 > x1 || y0 > y1) continue;
@@ -124,10 +124,10 @@ function lay(z: Float32Array, on: Int32Array, W: number, H: number, p: { ix: Arr
   }
 }
 /** The sun's own view of them: answers how much of it reaches a point (see `sunlit` in `ink.ts`). */
-function sunView(pieces: { ix: ArrayLike<number>; at: Float32Array }[], sun: Vector3, at: Vector3, size: number, n: number): Sunlit {
+function* sunView(pieces: { ix: ArrayLike<number>; at: Float32Array }[], sun: Vector3, at: Vector3, size: number, n: number, part: number): Generator<void, Sunlit> {
   F.copy(sun).normalize(); R.set(0, 1, 0).cross(F).normalize(); S.copy(F).cross(R); const far = size * 8, k = n / (2 * size), z = new Float32Array(n * n).fill(1), on = new Int32Array(n * n), ox = R.dot(at), oy = S.dot(at), oz = F.dot(at) + size * 4;
   const X = (x: number, y: number, w: number) => (R.x * x + R.y * y + R.z * w - ox) * k + n / 2, Y = (x: number, y: number, w: number) => n / 2 - (S.x * x + S.y * y + S.z * w - oy) * k, Z = (x: number, y: number, w: number) => (oz - (F.x * x + F.y * y + F.z * w) - 0.1) / (far - 0.1);
-  for (const p of pieces) { const m = p.at.length / 3, page = new Float32Array(m * 4); for (let i = 0; i < m; i++) { const x = p.at[i * 3]!, y = p.at[i * 3 + 1]!, w = p.at[i * 3 + 2]!; page[i * 4] = X(x, y, w); page[i * 4 + 1] = Y(x, y, w); page[i * 4 + 2] = Z(x, y, w); page[i * 4 + 3] = 1; } lay(z, on, n, n, { ix: p.ix, page, gone: null, side: 0 }, 0, 1, 0, 0); }
+  for (const p of pieces) { const m = p.at.length / 3, page = new Float32Array(m * 4); for (let i = 0; i < m; i++) { const x = p.at[i * 3]!, y = p.at[i * 3 + 1]!, w = p.at[i * 3 + 2]!; page[i * 4] = X(x, y, w); page[i * 4 + 1] = Y(x, y, w); page[i * 4 + 2] = Z(x, y, w); page[i * 4 + 3] = 1; } for (let t = 0; t < p.ix.length; t += part) { if (part < Infinity) yield; lay(z, on, n, n, { ix: p.ix, page, gone: null, side: 0 }, 0, 1, 0, 0, t, Math.min(p.ix.length, t + part)); } }
   return (x, y, w) => {
     const px = X(x, y, w) - 0.5, py = Y(x, y, w) - 0.5, d = Z(x, y, w) - 0.0016, x0 = Math.floor(px), y0 = Math.floor(py); if (x0 < 0 || y0 < 0 || x0 + 1 >= n || y0 + 1 >= n) return 1; const i = y0 * n + x0, a = z[i]! >= d ? 1 : 0, b = z[i + 1]! >= d ? 1 : 0, c = z[i + n]! >= d ? 1 : 0, e = z[i + n + 1]! >= d ? 1 : 0; if (a + b + c + e === 4) return 1; if (a + b + c + e === 0) return 0;
     const fx = px - x0, fy = py - y0, s = Math.min(1, Math.max(0, ((a + (b - a) * fx) * (1 - fy) + (c + (e - c) * fx) * fy - 0.25) * 2)); return s * s * (3 - 2 * s);
@@ -172,7 +172,7 @@ export function* easel(o: Order): Generator<void, Painting | null> {
   // Everything where it belongs in the world, and on the page. The inks are only mixed once it is known what lies on top.
   const whole: Draft[] = [], clear: Draft[] = [], casts: { ix: ArrayLike<number>; at: Float32Array }[] = [], once = new Map<BufferGeometry, Placed>(); let sunlit: Sunlit = () => 1, mixed: Mix = () => { D.fill(0); }, faces: Pix[] | null = null, fringe: Pix | null = null;
   for (const m of met) {
-    const g = m.geometry, k = matter(m), u = k.uniforms as Uniforms, s = sort(g), back = k.side === BackSide, face = g.hasAttribute("aFace"), mark = g.getAttribute("aMark")?.array, px = ((u.uWide?.value as number | undefined) ?? 1) * (o.pen ?? ratio), e = m.matrixWorld.elements; let w = face ? once.get(g) : undefined; if (!w) { w = carry(m, u); if (face) once.set(g, w); }
+    const g = m.geometry, k = matter(m), u = k.uniforms as Uniforms, s = sort(g), back = k.side === BackSide, face = g.hasAttribute("aFace"), mark = g.getAttribute("aMark")?.array, px = ((u.uWide?.value as number | undefined) ?? 1) * (o.pen ?? ratio), e = m.matrixWorld.elements; let w = face ? once.get(g) : undefined; if (!w) { w = carry(m, u); if (face) once.set(g, w); if (o.short) yield; }
     const { at: spot, nor, gone } = w, add = (to: Draft[], ix: ArrayLike<number>, points: Float32Array, side: 0 | 1 | -1, make: () => Ink) => { if (ix.length) to.push({ ix, at: spot, nor, page: points, gone, side, g, u, make }); };
     if (face && !back) { add(whole, s.all, onPage(o, pv, spot, null, null, 0), 0, () => skinInk({ u, g }, eye, mixed, faces, fringe, sunlit, unit)); casts.push({ ix: s.all, at: spot }); }
     else if (face) { const skin = onSkin(g, parts!); add(whole, s.all, onPage(o, pv, spot, nor, (i) => (skin[i] ? px * 0.72 : px), 0.0006), -1, () => lineInk({ u, g }, mixed)); }
@@ -186,10 +186,11 @@ export function* easel(o: Order): Generator<void, Painting | null> {
   const frame = o.within ?? { x: 0, y: 0, w: page.w, h: page.h }; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of [...whole, ...clear]) for (let i = 0; i < p.ix.length; i++) { const q = p.ix[i]! * 4; if (!p.page[q + 3]) continue; const x = p.page[q]!, y = p.page[q + 1]!; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   x0 = Math.max(Math.floor(frame.x * ratio), Math.floor(x0)); y0 = Math.max(Math.floor(frame.y * ratio), Math.floor(y0)); x1 = Math.min(Math.ceil((frame.x + frame.w) * ratio), Math.ceil(x1) + 1); y1 = Math.min(Math.ceil((frame.y + frame.h) * ratio), Math.ceil(y1) + 1); const w = x1 - x0, h = y1 - y0; if (!(w > 0 && h > 0)) return null;
   // What lies on top.
-  const W = w * FINE, H = h * FINE, z = new Float32Array(W * H).fill(1), on = new Int32Array(W * H).fill(-1); for (let i = 0; i < whole.length; i++) { lay(z, on, W, H, whole[i]!, i << 22, FINE, x0, y0); yield; }
+  const part = o.short ? o.short.triangles * 3 : Infinity, rows = o.short?.rows ?? ROWS; if (o.short) yield;
+  const W = w * FINE, H = h * FINE, z = new Float32Array(W * H).fill(1); if (o.short) yield; const on = new Int32Array(W * H).fill(-1); if (o.short) yield; for (let i = 0; i < whole.length; i++) for (let t = 0, all = whole[i]!.ix.length; t < all; t += part) { lay(z, on, W, H, whole[i]!, i << 22, FINE, x0, y0, t, Math.min(all, t + part)); yield; }
   const under = o.floor === undefined ? null : shadeOn(o, casts, at, unit, pv); yield;
-  sunlit = sunView(casts, light.u.uSun.value, at, 0.85, unit > 260 ? 768 : 384); yield;
-  if (who) { mixed = mixer(who.body, o.dyes ?? {}, o.read(who.body.paint.image, o.paint ?? (unit > 420 ? 1024 : 512)), parts!); const sheet = who.face.texture.image as { width: number }; faces = halves(o.read(sheet, sheet.width), 4); fringe = before(who.mesh.geometry, who.body, who.face.box, onSkin(who.mesh.geometry, parts!)); yield; }
+  sunlit = yield* sunView(casts, light.u.uSun.value, at, 0.85, unit > 260 ? 768 : 384, part); yield;
+  if (who) { mixed = mixer(who.body, o.dyes ?? {}, o.read(who.body.paint.image, o.paint ?? (unit > 420 ? 1024 : 512)), parts!); if (o.short) yield; const sheet = who.face.texture.image as { width: number }; faces = halves(o.read(sheet, sheet.width), 4); if (o.short) yield; fringe = before(who.mesh.geometry, who.body, who.face.box, onSkin(who.mesh.geometry, parts!)); yield; }
   const ready = [...whole, ...clear].map((p): Piece => ({ ...p, ink: p.make() })), d = new Uint8ClampedArray(w * h * 4), four = [0, 0, 0, 0];
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -199,12 +200,13 @@ export function* easel(o: Order): Generator<void, Painting | null> {
       for (let k = 0; k < 4; k++) { const q = four[k]!; if (q < 0) continue; let many = 1; for (let m = k + 1; m < 4; m++) if (four[m]! >= 0 && four[m]! >> 22 === q >> 22) { many++; four[m] = -1; } const p = ready[q >> 22]!; p.ink(p, (q & 0x3fffff) * 3, x0 + x + 0.25 + (k & 1) * 0.5, y0 + y + 0.25 + (k >> 1) * 0.5); r += seen(OUT[0]!) * many; g += seen(OUT[1]!) * many; l += seen(OUT[2]!) * many; n += many; }
       d[o4] = r / n; d[o4 + 1] = g / n; d[o4 + 2] = l / n; d[o4 + 3] = n * 63.75;
     }
-    if (y % ROWS === ROWS - 1) yield;
+    if (y % rows === rows - 1) yield;
   }
   // What can be seen through lies over all of it.
   for (let j = whole.length; j < ready.length; j++) {
-    const p = ready[j]!; on.fill(-1); lay(z, on, W, H, p, 0, FINE, x0, y0); yield;
+    const p = ready[j]!; on.fill(-1); if (o.short) yield; lay(z, on, W, H, p, 0, FINE, x0, y0); yield;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (o.short && !x && y % 64 === 63) yield;
       const i = y * 2 * W + x * 2, a = on[i]!, b = on[i + 1]!, c = on[i + W]!, e = on[i + W + 1]!, n = (a >= 0 ? 1 : 0) + (b >= 0 ? 1 : 0) + (c >= 0 ? 1 : 0) + (e >= 0 ? 1 : 0); if (!n) continue; const q = a >= 0 ? a : b >= 0 ? b : c >= 0 ? c : e, o4 = (y * w + x) * 4;
       p.ink(p, q * 3, x0 + x + 0.5, y0 + y + 0.5); const k = (Math.max(0, Math.min(1, OUT[3]!)) * n) / 4, was = d[o4 + 3]! / 255, all = k + was * (1 - k); if (k < 0.004) continue; for (let m = 0; m < 3; m++) d[o4 + m] = (seen(OUT[m]!) * k + d[o4 + m]! * was * (1 - k)) / all; d[o4 + 3] = all * 255;
     }

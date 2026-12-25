@@ -78,7 +78,7 @@ export class Actor {
   private readonly palm = { L: new Vector3(), R: new Vector3() };
   /** Breath and idling start somewhere of their own for everybody, and at the same place every time for the same one. */ private clock: number; private readonly at: Record<string, number>;
 
-  constructor(private readonly gl: WebGLRenderer, readonly body: Body, look: Look, readonly light: Light, o: { lite?: boolean; /** Not taller than a thumb. */ far?: boolean; dye?: number; face?: number; seed?: number; ink?: number } = {}) {
+  constructor(private readonly gl: WebGLRenderer, readonly body: Body, look: Look, readonly light: Light, o: { lite?: boolean; /** Not taller than a thumb. */ far?: boolean; dye?: number; face?: number; seed?: number; ink?: number; /** What the face is drawn on, where there is no page. */ sheet?: () => HTMLCanvasElement } = {}) {
     const n = (this.n = body.names.length), B = (this.B = body.moves.bones.length);
     this.clock = dice(o.seed ?? 1, 23) * 9;
     this.map = body.map;
@@ -89,7 +89,7 @@ export class Actor {
     for (let i = 0; i < n; i++) { let p = i; while (p >= 0 && p !== at.head) p = body.par[p]!; this.big[i] = p === at.head ? 1 : 0; }
 
     this.dye = new Dye(o.dye ?? 1024); this.dye.mix(gl, body, look.dyes);
-    this.face = new Face(body, look.face, o.face ?? 512, o.seed ?? 1); this.face.settle();
+    this.face = new Face(body, look.face, o.face ?? 512, o.seed ?? 1, o.sheet); this.face.settle();
     this.front = fringe(gl, body, this.dye, this.face.box); this.ink = skinInk(body, this.dye, this.face.texture, light, this.face.box, this.front.texture); this.ink.line.uniforms.uWide!.value = o.ink ?? 1;
     this.wears = look; this.tint(look); this.skel = new OwnBones(body.names.map(() => new Bone()), body.names.map(() => new Matrix4())); this.skel.computeBoneTexture();
     const g = o.far ? body.far : o.lite ? body.lite : body.full;
