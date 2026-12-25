@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Point } from "../engine/api";
 import { cx } from "../kit/touch";
-import { GROUND, useFrame, WALL } from "./frame";
+import { useFrame } from "./frame";
 import { Grass, onBeat } from "./tools";
 
 /** "rest": as low as its words allow, so that he gets the room. "half" and "full" are the same height on every page. A number is page pixels from the top on a phone 844 high. */
@@ -27,32 +27,35 @@ export function OnHill({ children, top = "rest", label, title, className }: {
   title?: string;
   className?: string;
 }) {
-  const f = useFrame(), { wide, calm, h, w, edge, here, memory, world } = f, scroller = useRef<HTMLDivElement>(null), hill = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null);
+  const f = useFrame(), { wide, lay, calm, h, w, wall, ground, edge, here, memory, world } = f, scroller = useRef<HTMLDivElement>(null), hill = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null);
   const [need, setNeed] = useState(0), y = wide ? 0 : edgeFor(top, h, need), key = `${here.place}/${here.page}/${here.id ?? ""}`, was = useRef<string | null>(null), shown = useRef(edge.y || y);
+  const laid = useRef<string | null>(null);
   useIt(() => { const b = body.current; if (!b) return; const read = () => setNeed(b.offsetHeight); read(); const o = new ResizeObserver(read); o.observe(b); return () => o.disconnect(); }, []);
-  const place = useCallback(() => { const s = scroller.current; if (!s) return; edge.set(wide ? 0 : y - Math.max(0, s.scrollTop)); }, [edge, wide, y]);
+  const place = useCallback(() => { const s = scroller.current; if (!s) return; edge.set(lay === "wall" ? 0 : lay === "low" ? h - ground : y - Math.max(0, s.scrollTop)); }, [edge, lay, h, ground, y]);
   // The world gets what the hill leaves free.
   useIt(() => {
-    const rect = (e: number) => wide ? { x: 0, y: 0, w: w - WALL, h: h - GROUND } : { x: 0, y: 0, w, h: Math.max(200, e) };
+    const rect = (e: number) => wide ? { x: 0, y: 0, w: w - wall, h: h - ground } : { x: 0, y: 0, w, h: Math.max(200, e) };
     place(); world.room(rect(edge.y), was.current === null); let rest: (() => void) | null = null;
     return ((off) => () => { off(); rest?.(); })(edge.hear((e) => { if (wide) return; const gone = e < 150; if (gone && !rest) rest = world.pause("covered"); if (!gone && rest) { rest(); rest = null; } if (!gone) world.room(rect(e)); }));
-  }, [wide, w, h, y, edge, world, place]);
+  }, [wide, w, h, wall, ground, y, edge, world, place]);
   // Another page: the hill moves from where it was to where it belongs, the words come up through it.
   useIt(() => {
     const s = scroller.current, el = hill.current, b = body.current; if (!s || !el || !b) return; const from = shown.current, first = was.current !== key; was.current = key;
     if (first) { s.scrollTop = memory.back ? memory.down.get(window.location.href) ?? 0 : 0; place(); }
     const by = wide ? 0 : from - y; shown.current = y; if (calm) { if (first) b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 }); return; }
+    if (wide && (lay !== laid.current || !laid.current)) { if (laid.current) s.animate([{ transform: lay === "wall" ? `translateX(${wall + 30}px)` : `translateY(${ground + 60}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2,.9,.25,1)" }); }
+    laid.current = lay;
     if (Math.abs(by) > 2 && s.scrollTop < 2) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 460, easing: "linear(0,.26 9%,.66 21%,.9 32%,1.02 44%,1.03 55%,1.005 74%,1)" });
     if (first) b.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 230, easing: "cubic-bezier(.2,.8,.3,1)" });
-  }, [key, y, wide]);
+  }, [key, y, lay]);
   // Pulled down from its top, a page that lies open closes: the hill comes along with the finger and goes, or springs back.
   const pull = useRef<{ y: number; by: number } | null>(null), closes = !wide && here.page !== "" && !f.locked;
   const down = { onTouchStart: (e: React.TouchEvent) => { pull.current = closes && e.touches.length === 1 && (scroller.current?.scrollTop ?? 1) <= 0 ? { y: e.touches[0]!.clientY, by: 0 } : null; }, onTouchMove: (e: React.TouchEvent) => { const p = pull.current, el = hill.current; if (!p || !el) return; if ((scroller.current?.scrollTop ?? 0) > 0) { pull.current = null; el.style.transform = ""; return; } p.by = Math.max(0, e.touches[0]!.clientY - p.y); el.style.transform = p.by > 6 ? `translateY(${(p.by * 0.55).toFixed(1)}px)` : ""; }, onTouchEnd: () => { const p = pull.current, el = hill.current; pull.current = null; if (!p || !el) return; const by = p.by * 0.55; el.style.transform = ""; if (p.by > 120) { shown.current = y + by; f.back(); } else if (by > 3) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: calm ? 0 : 240, easing: "cubic-bezier(.2,.8,.3,1)" }); } };
   return (
-    <div className="fhill" ref={scroller} onScroll={() => { place(); const s = scroller.current?.scrollTop ?? 0; shown.current = y - s; memory.down.set(window.location.href, s); }} data-page={key}>
+    <div className="fhill" data-lay={lay} ref={scroller} onScroll={() => { place(); const s = scroller.current?.scrollTop ?? 0; shown.current = y - s; memory.down.set(window.location.href, s); }} data-page={key}>
       <div className="fhill-hole" style={{ height: y }} aria-hidden="true" />
-      <main className="fhill-land" ref={hill} style={{ minHeight: wide ? "100%" : h - y }} aria-label={label} {...down}>
-        {!wide && <Turf />}
+      <main className="fhill-land" ref={hill} style={{ minHeight: lay === "low" ? ground : wide ? "100%" : h - y }} aria-label={label} {...down}>
+        {lay === "wall" ? <Torn /> : <Turf />}
         <div className={cx("fhill-in", className)} ref={body}>{children}</div>
       </main>
       <Band title={title ?? label} up={() => scroller.current?.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" })} />
@@ -62,10 +65,16 @@ export function OnHill({ children, top = "rest", label, title, className }: {
 
 /** The grass along the edge. It bends away from a finger and into the wind. */
 export function Turf({ gust }: { gust?: number }) {
-  const el = useRef<HTMLCanvasElement>(null), { w, wide, calm } = useFrame(), it = useRef<Grass | null>(null);
+  const el = useRef<HTMLCanvasElement>(null), { w, calm } = useFrame(), it = useRef<Grass | null>(null);
   useEffect(() => { const c = el.current; if (!c) return; const g = (it.current = new Grass(c)), quiet = calm, off = onBeat((dt) => g.tick(dt, quiet)), move = (e: PointerEvent) => { const r = c.getBoundingClientRect(); g.px = e.clientX - r.left; g.py = e.clientY - r.top; if (g.py < -40 || g.py > 110) g.px = g.py = -999; }, away = () => { g.px = g.py = -999; }; window.addEventListener("pointermove", move, { passive: true }); window.addEventListener("pointerup", away); window.addEventListener("pointercancel", away); return () => { off(); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", away); window.removeEventListener("pointercancel", away); }; }, [calm]);
-  useEffect(() => { it.current?.size(wide ? w - WALL + 40 : w); }, [w, wide]); useEffect(() => { if (gust) it.current?.gust(gust); }, [gust]);
+  useEffect(() => { it.current?.size(w); }, [w, calm]); useEffect(() => { if (gust) it.current?.gust(gust); }, [gust]);
   return <canvas ref={el} className="fturf" aria-hidden="true" />;
+}
+
+/** The wall's own edge, where the page was torn off: paper, then ink, then the evening. */
+function Torn() {
+  const { h } = useFrame(), H = Math.max(h, 400) + 40, at = (y: number, k: number) => 13 + Math.sin(y * 0.0123 + 0.8) * 5 + Math.sin(y * 0.047 + 2) * 2.4 + (k ? 5 + Math.abs(Math.sin(y * 0.041) + Math.sin(y * 0.113) * 0.6) * 5 : 0), line = (k: number) => { let d = ""; for (let y = 0; y <= H; y += 9) d += `${y ? "L" : "M"}${at(y, k).toFixed(1)} ${y}`; return d; }, ink = line(0);
+  return <svg className="ftorn" width="40" height={H} aria-hidden="true"><path d={`${ink}L40 ${H}V0Z`} fill="#fff6e6" /><path d={`${line(1)}L40 ${H}V0Z`} className="ftorn-in" /><path d={ink} fill="none" stroke="#120f12" strokeWidth="3" /></svg>;
 }
 
 /** When the hill covers everything, a strip of the evening stays, torn along its foot: the lantern and the rope hang in it. */
@@ -84,11 +93,11 @@ export function InSky({ children, className, style }: { children: ReactNode; cla
 
 /** Something that hangs on a thing in the picture: a bubble over a head, a tag on a coin. `else` is where it stands, in parts of the free picture, when nothing is drawn. */
 export function Pin({ at, children, dx = 0, dy = 0, up = 0, className, else: other, keep }: { at: string; children: ReactNode; /** Page pixels beside it. */ dx?: number; dy?: number; /** Body heights above it. */ up?: number; className?: string; else?: { x: number; y: number }; /** Stay inside the free picture by this many pixels. */ keep?: number }) {
-  const el = useRef<HTMLDivElement>(null), { world, w, h, wide, edge } = useFrame();
+  const el = useRef<HTMLDivElement>(null), { world, w, h, wall, ground, wide, edge } = useFrame();
   useIt(() => {
-    const e = el.current; if (!e) return; const p: Point = { x: 0, y: 0, in: false, unit: 0 }, W = wide ? w - WALL : w; let last = "";
-    const put = () => { const a = world.headAt(at, p), H = wide ? h - GROUND : edge.y || h; let x = a ? a.x + dx : other ? other.x * W : NaN, y = a ? a.y + dy - up * a.unit : other ? other.y * H : NaN; const on = Number.isFinite(x) && (!a || a.in); if (on && keep !== undefined) { const r = e.offsetWidth / 2, t = e.offsetHeight; x = Math.max(keep + r, Math.min(W - keep - r, x)); y = Math.max(keep + t, Math.min(H - keep, y)); } const s = on ? `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)` : ""; if (s === last) return; last = s; e.style.transform = s; e.style.visibility = on ? "visible" : "hidden"; };
+    const e = el.current; if (!e) return; const p: Point = { x: 0, y: 0, in: false, unit: 0 }, W = w - wall; let last = "";
+    const put = () => { const a = world.headAt(at, p), H = wide ? h - ground : edge.y || h; let x = a ? a.x + dx : other ? other.x * W : NaN, y = a ? a.y + dy - up * a.unit : other ? other.y * H : NaN; const on = Number.isFinite(x) && (!a || a.in); if (on && keep !== undefined) { const r = e.offsetWidth / 2, t = e.offsetHeight; x = Math.max(keep + r, Math.min(W - keep - r, x)); y = Math.max(keep + t, Math.min(H - keep, y)); } const s = on ? `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)` : ""; if (s === last) return; last = s; e.style.transform = s; e.style.visibility = on ? "visible" : "hidden"; };
     put(); return world.each(put);
-  }, [at, dx, dy, up, world, w, h, wide, edge, keep, other?.x, other?.y]);
+  }, [at, dx, dy, up, world, w, h, wall, ground, wide, edge, keep, other?.x, other?.y]);
   return <div ref={el} className={cx("fpin", className)} style={{ visibility: "hidden" }}>{children}</div>;
 }

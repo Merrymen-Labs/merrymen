@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Art, Face, type ArtName } from "../kit";
 import { cx, Touch } from "../kit/touch";
 import { useFrame } from "./frame";
-import { Feather, Horn, HORN, HORN_BOX, onBeat, QUILL, QUILL_BOX, type HornState } from "./tools";
+import { Feather, Horn, HORN_BOX, HTML, onBeat, QUILL_BOX, type HornState } from "./tools";
 
 function Spot({ href, art, name, here, tour }: { href: string; art: ArtName; name: string; here: boolean; tour: string }) {
   return <span data-tour={tour}><Touch href={href} className={cx("fspot", here && "is-here")} current={here ? "page" : undefined} sound="wood"><Art name={art} size={38} /><span className="fspot-n">{name}</span></Touch></span>;
@@ -38,11 +38,11 @@ export function HornArt({ state, size = 92, horn }: { state: HornState; size?: n
   const svg = useRef<SVGSVGElement>(null), { calm } = useFrame(), it = useRef<Horn | null>(null);
   useEffect(() => { const h = (it.current = new Horn(svg.current!)); if (horn) horn.current = h; const off = onBeat((dt) => h.tick(dt, calm)); return () => { off(); if (horn) horn.current = null; }; }, [calm, horn]);
   useEffect(() => { if (it.current) it.current.state = state; }, [state, calm]);
-  return <svg ref={svg} className="fhorn-art" viewBox={HORN_BOX} width={size} height={Math.round(size * 0.8375)} aria-hidden="true" dangerouslySetInnerHTML={{ __html: HORN }} />;
+  return <svg ref={svg} className="fhorn-art" viewBox={HORN_BOX} width={size} height={Math.round(size * 0.8375)} aria-hidden="true" dangerouslySetInnerHTML={HTML.horn} />;
 }
 export function QuillArt({ size = 60, over }: { size?: number; over?: boolean }) {
   const svg = useRef<SVGSVGElement>(null), { calm } = useFrame(), it = useRef<Feather | null>(null);
   useEffect(() => { const q = (it.current = new Feather(svg.current!)); if (calm) return; return onBeat((dt) => q.tick(dt)); }, [calm]);
   useEffect(() => { const q = it.current; if (!q) return; q.over = !!over; if (over) q.flick(); }, [over]);
-  return <svg ref={svg} className="fquill-art" viewBox={QUILL_BOX} width={Math.round(size * 0.685)} height={size} aria-hidden="true" dangerouslySetInnerHTML={{ __html: QUILL }} />;
+  return <svg ref={svg} className="fquill-art" viewBox={QUILL_BOX} width={Math.round(size * 0.685)} height={size} aria-hidden="true" dangerouslySetInnerHTML={HTML.quill} />;
 }

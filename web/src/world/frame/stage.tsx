@@ -27,7 +27,7 @@ export function Stage({ grey, words, onPaint }: { grey?: boolean; words: { got: 
   const calm = useRef(f.calm); calm.current = f.calm; const tell = useRef(onPaint); tell.current = onPaint;
   useEffect(() => {
     let off = false, quit: (() => void) | null = null; const set = (p: Paint) => { if (off) return; setPaint(p); tell.current?.(p); };
-    const onSky = (s: SkyNow) => { if (sky.current) moveSky(sky.current, s, window.innerHeight); }, onBeat = (b: Beat) => { if (b.kind === "sound") { play(b.name as never, b.loud); return; } beat(b); };
+    const onSky = (s: SkyNow) => { if (sky.current) moveSky(sky.current, s, window.innerHeight); }, onBeat = (b: Beat) => { if (b.kind === "sound") { play(b.name as never); return; } beat(b); };
     const painted = async () => { const m = await import("../engine/still"); if (off || !still.current) return; door.let(new m.Painted(still.current, { calm: () => calm.current, onSky, onBeat })); set("painted"); setReady(true); };
     const drawn = async () => {
       const m = await import("../engine/world"); if (off || !canvas.current) return; let gone = false;

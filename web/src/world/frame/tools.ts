@@ -96,6 +96,7 @@ export class Lamp {
 // ── the rope that stops everything ────────────────────────────────────────
 type Bead = { x: number; y: number; px: number; py: number };
 export const ROPE_BOX = "0 0 120 300";
+const RED = "#e8394a";
 export const ROPE = (paint: string) => `<path fill="none" stroke="${INK}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="#e6c48f" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="#a8703c" stroke-width="6.5" stroke-dasharray="2.2 6.5" stroke-linejoin="round"/><g><path class="fcord-ring" d="M-47 1H47C55 1 55 49 47 49H-47C-55 49 -55 1 -47 1Z" fill="none" stroke="${INK}" stroke-width="10"/><path class="fcord-ring" d="M-47 1H47C55 1 55 49 47 49H-47C-55 49 -55 1 -47 1Z" fill="none" stroke="#fff6e6" stroke-width="4.5"/><path class="fcord-sign" d="M-40 8H40C46 8 46 42 40 42H-40C-46 42 -46 8 -40 8Z" fill="${paint}" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path d="M-34 14.5C-20 13 4 13 20 13.6" fill="none" stroke="#fff" stroke-opacity=".32" stroke-width="3" stroke-linecap="round"/><circle cy="4" r="8" fill="#e6c48f" stroke="${INK}" stroke-width="4"/><text y="32.5" text-anchor="middle"></text></g>`;
 /** Nine beads on a string. It rings as soon as it is touched, and it never swings out of reach. */
 export class Cord {
@@ -139,7 +140,10 @@ export class Grass {
   private draw(dt: number, calm: boolean) {
     const { g, H, W } = this; if (!W) return; this.t += dt; this.now += (this.wind + this.puff - this.now) * Math.min(1, dt * 7); this.puff *= Math.exp(-dt * 2.6);
     g.setTransform(this.r, 0, 0, this.r, 0, 0); g.clearRect(0, 0, W, H); const edge = () => { for (let x = 0; x <= W + 12; x += 12) g.lineTo(x, turfLine(x, H)); };
-    g.fillStyle = this.hill; g.beginPath(); g.moveTo(0, H); edge(); g.lineTo(W + 12, H); g.fill(); g.strokeStyle = INK; g.lineWidth = 2.6; g.beginPath(); edge(); g.stroke();
+    g.fillStyle = this.hill; g.beginPath(); g.moveTo(0, H); edge(); g.lineTo(W + 12, H); g.fill();
+    // The page was torn here: a strip of its paper shows between the grass and the hill.
+    g.fillStyle = "#fff6e6"; g.beginPath(); g.moveTo(0, turfLine(0, H)); edge(); for (let x = W + 12; x >= 0; x -= 9) g.lineTo(x, turfLine(x, H) + 5 + Math.abs(Math.sin(x * 0.043) + Math.sin(x * 0.117) * 0.6) * 5); g.fill();
+    g.strokeStyle = INK; g.lineWidth = 2.6; g.beginPath(); edge(); g.stroke();
     let tone = -1; const steps = Math.max(1, Math.ceil(dt / 0.012)), hdt = dt / steps;
     for (const b of this.b) {
       const roll = Math.sin(this.t * 1.5 - b.x * 0.012 + b.p * 0.25), to = calm ? 0.05 : this.now * (0.62 + 0.38 * roll) + Math.sin(this.t * (7 + this.now * 5) + b.p) * 0.05 * this.now, dx = b.x - this.px, dy = this.py - (turfLine(b.x, H) - b.h * 0.5), near = Math.abs(dx) < 46 && Math.abs(dy) < 40 ? (1 - Math.abs(dx) / 46) * (1 - Math.abs(dy) / 40) : 0, goal = to + (dx < 0 ? -1 : 1) * near * 1.25;
@@ -149,3 +153,6 @@ export class Grass {
     }
   }
 }
+
+/** One object per drawing, made once: React writes the drawing again whenever it is handed a new object, and whoever was moving its parts is left holding the old ones. */
+export const HTML = { horn: { __html: HORN }, quill: { __html: QUILL }, lantern: { __html: LANTERN }, rope: { __html: ROPE(RED) } } as const;

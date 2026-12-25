@@ -22,6 +22,10 @@ export type Touched = (id: string | null, x: number, y: number) => boolean | voi
 export type Frame = {
   /** Two halves beside each other: the world on the left, the hill as a wall on the right. */
   wide: boolean; calm: boolean; w: number; h: number;
+  /** "phone": the hill rises from below. A wide window has two shapes: "low" on Home's front page, the whole evening with the hill along its foot; "wall" everywhere else, the hill beside the world. */
+  lay: "phone" | "low" | "wall";
+  /** On a wide window: how much of its right side the hill takes, and how much of its foot belongs to the page. Both 0 on a phone. */
+  wall: number; ground: number;
   here: Here;
   /** Always there, also before the country is drawn and where it cannot be. */
   world: World;
@@ -49,7 +53,7 @@ export function OwnerIs({ shell, children }: { shell: Shell; children: ReactNode
 /** Taps on the picture while this is on the page. */
 export function useTouched(f: Touched) { const { onTouch } = useFrame(), now = useRef(f); now.current = f; useEffect(() => onTouch((...a) => now.current(...a)), [onTouch]); }
 
-export const WIDE = 900, WALL = 520, GROUND = 112;
+export const WIDE = 900;
 const MOVED = "merrymen:moved", listen = (f: () => void) => { for (const e of ["hashchange", "popstate", MOVED]) window.addEventListener(e, f); return () => { for (const e of ["hashchange", "popstate", MOVED]) window.removeEventListener(e, f); }; };
 const useHash = () => useSyncExternalStore(listen, () => window.location.hash, () => "");
 const grown = (f: () => void) => { window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); };
@@ -59,6 +63,7 @@ const useWindow = () => { const s = useSyncExternalStore(grown, () => `${window.
 export function Framed({ solana, perps, children }: { solana: boolean; perps: boolean; children: ReactNode }) {
   const path = usePathname() ?? "/", query = useSearchParams()?.toString() ?? "", hash = useHash(), calm = useCalm(), [w, h] = useWindow(), wide = w >= WIDE;
   const here = useMemo(() => hereOf(path, hash, query, { solana, perps }), [path, hash, query, solana, perps]);
+  const lay = !wide ? "phone" as const : here.place === "home" && here.page === "" ? "low" as const : "wall" as const, wall = lay === "wall" ? Math.round(Math.min(520, Math.max(400, w * 0.37))) : 0, ground = lay === "wall" ? 112 : lay === "low" ? Math.round(Math.min(330, Math.max(262, h * 0.345))) : 0;
   const [door] = useState(() => new Door()), [edge] = useState(() => new Edge()), [memory] = useState(() => ({ down: new Map<string, number>(), back: false }));
   const [locked, setLocked] = useState<string | null>(null), locks = useRef(new Map<symbol, string>()), said = useRef<HTMLParagraphElement>(null), ears = useRef<Touched[]>([]);
   // Our own steps in this visit. Without one, Back must not leave the app: it goes up instead.
@@ -76,6 +81,6 @@ export function Framed({ solana, perps, children }: { solana: boolean; perps: bo
   const lock = useCallback((why: string) => { const k = Symbol(); locks.current.set(k, why); setLocked(why); return () => { locks.current.delete(k); setLocked([...locks.current.values()].at(-1) ?? null); }; }, []);
   const onTouch = useCallback((f: Touched) => { ears.current.unshift(f); return () => { ears.current = ears.current.filter((x) => x !== f); }; }, []);
   const touched = useCallback<Touched>((...a) => { for (const f of ears.current) if (f(...a)) return true; return false; }, []);
-  const frame = useMemo<Frame>(() => ({ wide, calm, w, h, here, world: door, go, back, lock, locked, tell, onTouch, touched, edge, memory }), [wide, calm, w, h, here, door, go, back, lock, locked, tell, onTouch, touched, edge, memory]);
+  const frame = useMemo<Frame>(() => ({ wide, calm, w, h, lay, wall, ground, here, world: door, go, back, lock, locked, tell, onTouch, touched, edge, memory }), [wide, calm, w, h, lay, wall, ground, here, door, go, back, lock, locked, tell, onTouch, touched, edge, memory]);
   return <FrameCtx.Provider value={frame}><FollowWith follow={(href) => { if (href.startsWith("#")) return false; go(href); }}>{children}<p ref={said} className="mw-sr" role="status" aria-live="polite" /></FollowWith></FrameCtx.Provider>;
 }

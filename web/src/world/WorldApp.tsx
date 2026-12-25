@@ -10,30 +10,37 @@ import { ConnectPlate, Lantern, Mark, Rope } from "./frame/corners";
 import { Framed, OwnerIs, useFrame, useOwner } from "./frame/frame";
 import { Row } from "./frame/row";
 import { Stage } from "./frame/stage";
-import { NotYet } from "./bridge";
 import { useShell } from "./logic/useShell";
 import { useWords, type Tongue, Speak } from "./words";
 import { WORLD } from "./words-world";
 import "./world.css";
 import "./frame/frame.css";
+import "./places/home/home.css";
+import "./places/market/market.css";
+import "./places/agents/agents.css";
+import "./places/money/money.css";
+import "./places/settings/settings.css";
+import "./places/first/first.css";
 
-const Home = dynamic(() => import("./places/home"));
-const PLACES: Record<string, React.ComponentType> = { home: Home, market: NotYet, agents: NotYet, money: NotYet, settings: NotYet };
+// Each place is its own piece of script. The other four are fetched as soon as the first page rests, so that a tap opens them at once.
+const LOAD = { home: () => import("./places/home"), market: () => import("./places/market"), agents: () => import("./places/agents"), money: () => import("./places/money"), settings: () => import("./places/settings"), first: () => import("./places/first") };
+const PLACES: Record<keyof typeof LOAD, React.ComponentType> = { home: dynamic(LOAD.home), market: dynamic(LOAD.market), agents: dynamic(LOAD.agents), money: dynamic(LOAD.money), settings: dynamic(LOAD.settings), first: dynamic(LOAD.first) };
 
 export function WorldApp({ solana = false, perps = false, tongue = null }: { solana?: boolean; perps?: boolean; tongue?: Tongue }) {
   return <Speak tongue={tongue}><Framed solana={solana} perps={perps}><House solana={solana} perps={perps} /></Framed></Speak>;
 }
 
 function House({ solana, perps }: { solana: boolean; perps: boolean }) {
-  const shell = useShell({ solana, perps }), { here, wide, calm, back, go } = useFrame(), say = useWords("world", WORLD);
-  const Place = PLACES[here.place] ?? NotYet;
+  const shell = useShell({ solana, perps }), { here, wide, lay, wall, ground, calm, back, go } = useFrame(), say = useWords("world", WORLD);
+  const Place = PLACES[here.place === "home" && here.page === "create" ? "first" : here.place];
+  useEffect(() => { const t = setTimeout(() => { for (const load of Object.values(LOAD)) void load().catch(() => {}); }, 4000); return () => clearTimeout(t); }, []);
   // The keyboard gets everything: 1 to 5 are the places, Esc goes back. Never while somebody is writing.
   useEffect(() => { const on = (e: KeyboardEvent) => { if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return; const t = e.target as HTMLElement | null; if (t?.closest("input,textarea,select,[contenteditable]")) return; if (e.key === "Escape") { if (here.page) { e.preventDefault(); back(); } return; } const to = ({ 1: "/home", 2: "/markets", 3: "/groupchat", 4: "/money", 5: "/settings", "/": "/search" } as Record<string, string>)[e.key]; if (to && !e.shiftKey) { e.preventDefault(); go(to); } }; window.addEventListener("keydown", on); return () => window.removeEventListener("keydown", on); }, [here.page, back, go]);
   // While somebody writes on a phone, the row is out of the way.
   useEffect(() => { const root = document.documentElement, on = () => { const t = document.activeElement as HTMLElement | null; root.toggleAttribute("data-typing", !!t?.matches("input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable]")); }; document.addEventListener("focusin", on); document.addEventListener("focusout", on); return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", on); root.removeAttribute("data-typing"); }; }, []);
   return (
     <OwnerIs shell={shell}>
-      <div className="mw f" data-place={here.place} data-page={here.page} data-wide={wide || undefined} data-calm={calm || undefined}>
+      <div className="mw f" data-place={here.place} data-page={here.page} data-wide={wide || undefined} data-lay={lay} data-calm={calm || undefined} style={{ "--wall": `${wall}px`, "--ground": `${ground}px` } as React.CSSProperties}>
         <Stage words={{ got: say("got"), sold: say("sold"), sent: say("sent") }} />
         <Place />
         <Foot />
