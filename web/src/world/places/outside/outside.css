@@ -96,6 +96,9 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 .o .o-file{font-size:calc(21px/var(--big-k));overflow-wrap:anywhere}.o-in>section+.o-quiet{margin-top:24px}
 .o-address{display:block;margin:0 0 9px;font-size:21px;font-weight:700;user-select:all;-webkit-user-select:all}
 .o-robots{color:var(--quiet);font-size:16px}.o-robots h2{font-size:calc(20px/var(--big-k))}.o-in li{overflow-wrap:anywhere}
+/* a line to write on, for what must go in letter by letter: no keyboard corrects it */
+.o-write{margin:14px 0 10px}.o-write label{display:block;margin:14px 0 0;font-weight:650}.o .o-write input{display:block;width:100%;max-width:440px}.o-write>.mw-bow-box,.o-write>.o-acts{margin-top:22px}.o-wait{min-height:1.4em}.o-wait:empty{margin:0}
+.o-acts.o-acts-row{justify-content:flex-start;margin-top:10px;gap:10px 22px}.o-asked{margin-top:16px;scroll-margin:24px}.o-asked:focus{outline:none;box-shadow:none}.o-after{margin-top:34px}.o-in .mw-trouble+*{margin-top:26px}.o-first{text-wrap:balance}.o-in .mw-row code{overflow-wrap:anywhere}.o-in .mw-row-t code{font-size:17px}.o-in>.mw-note+*{margin-top:20px}
 /* boxes to tick, each with what it means under its name */
 .o-ticks{margin:14px 0;padding:0;list-style:none}.o-ticks>li{margin:0 0 14px}.o-ticks strong{font-weight:750}.o-ticks .mw-tag{margin-left:3px}
 .o-own{display:block}
