@@ -72,12 +72,12 @@ describe("what a machine of one's own may be made to do is said before it is swi
   it("whole, in as many words, and each switch says how it stands", async () => {
     await own({ strategy: "even-keel" }); await open("/settings#computer", { hosted: false }); assert.match(p.text(), /This lets Telegram touch this computer\./); assert.equal(on("Enable remote control"), "false"); await p.press("Enable remote control"); assert.equal(on("Enable remote control"), "true");
     assert.match(p.text(), /Only enabled groups work; the rest are refused\./); const shell = p.every(/shell/i).find((e) => e.getAttribute("role") === "switch" && !/agent/.test(e.getAttribute("aria-label") ?? e.textContent ?? ""))!; assert.equal(shell.getAttribute("aria-checked"), "false"); assert.doesNotMatch(p.text(), /This is remote control of your computer/);
-    await p.press((shell.getAttribute("aria-label") ?? shell.textContent ?? "").trim()); assert.match(p.text(), /This is remote control of your computer\. .*together they can do essentially anything you can\./); await p.press("Agent mode, /agent"); assert.doesNotMatch(p.text(), /Free-form shell is remote code execution by an AI/);
-    await p.press("Free-form shell for /agent"); assert.match(p.text(), /Free-form shell is remote code execution by an AI\. .*they narrow the damage, they do not prevent it\./); assert.deepEqual(p.puts(), [], "and nothing is on before it is kept");
+    await p.press((shell.getAttribute("aria-label") ?? shell.textContent ?? "").trim()); assert.match(p.text(), /This is remote control of your computer\. .*Together they can do essentially anything you can\./); await p.press("Agent mode, /agent"); assert.doesNotMatch(p.text(), /Free-form shell lets an AI run code/);
+    await p.press("Free-form shell for /agent"); assert.match(p.text(), /Free-form shell lets an AI run code on this computer\. .*they make the damage smaller, they don't prevent it\./); assert.deepEqual(p.puts(), [], "and nothing is on before it is kept");
   });
   it("and at Merrymen there is nothing of it", async () => { await open("/settings#computer"); assert.doesNotMatch(p.text(), /remote control|Free-form shell|touch this computer/); });
 });
-it("the one budget that no loss stop watches says so before it is switched on", async () => { await open("/settings#scout"); assert.match(p.text(), /The drawdown breaker cannot protect this money\./); });
+it("the one budget that no loss stop watches says so before it is switched on", async () => { await open("/settings#scout"); assert.match(p.text(), /My loss stop can't protect this money\./); });
 
 /** docs/tg-groups.md */
 describe("Telegram groups", () => {

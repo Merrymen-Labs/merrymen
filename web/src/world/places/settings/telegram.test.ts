@@ -173,7 +173,7 @@ describe("a saved bot, and the next step is somebody else's", () => {
   beforeEach(saved);
   it("the code comes, the owner presses Start, and there stands the way into the chat: nothing is written for it, and then nobody asks any more", async () => {
     says = () => status({ linkPending: true }); await open(); assert.match(p.text(), /I haven't picked up this bot yet/); assert.deepEqual(chats(), []);
-    says = () => status({ linkCode: "code_123" }); await pass(4000); assert.deepEqual(chats(), [`https://t.me/${BOT}?start=code_123`]); assert.match(p.text(), /\/link code_123/); assert.match(p.text(), /Anyone who has this code can control your agent/);
+    says = () => status({ linkCode: "code_123" }); await pass(4000); assert.deepEqual(chats(), [`https://t.me/${BOT}?start=code_123`]); assert.match(p.text(), /\/link code_123/); assert.match(p.text(), /Anyone who has this code can control me/);
     says = () => status({ ownerId: 42, linkCode: "code_123" }); await pass(4000); assert.deepEqual(chats(), [`https://t.me/${BOT}`]); const n = all(); for (let i = 0; i < 5; i++) await pass(4000); await back(); assert.equal(all(), n);
     assert.deepEqual([...new Set(asked)], [`/api/telegram?owner=${OWNER_A.toLowerCase()}`], "each look names whose bot it is about"); assert.deepEqual(wrote(), []);
   });

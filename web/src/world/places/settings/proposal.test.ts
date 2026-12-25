@@ -54,7 +54,7 @@ describe("a sentence", () => {
 
 describe("the agent's link lands here", () => {
   it("with its warnings, and that anyone could have made it; arriving changes nothing, and once approved it is spent", async () => {
-    await open(link([{ key: "liveTradingEnabled", after: true }, { key: "buyPerTickUsdg", after: 15 }])); assert.match(p.text(), /Somebody asks for this/); assert.match(p.text(), /anyone can make a link like this, and nothing changes until you tap Approve\./); assert.deepEqual(rows(), ["Real money: off → on (This lets the agent spend real money.)", "One buy: $25 → $15"]); assert.equal(p.asked().length, 0);
+    await open(link([{ key: "liveTradingEnabled", after: true }, { key: "buyPerTickUsdg", after: 15 }])); assert.match(p.text(), /Somebody asks for this/); assert.match(p.text(), /Anyone can make a link like this, and nothing changes until you tap Approve\./); assert.deepEqual(rows(), ["Real money: off → on (This lets the agent spend real money.)", "One buy: $25 → $15"]); assert.equal(p.asked().length, 0);
     await p.press("Approve"); assert.deepEqual(p.puts(), [{ liveTradingEnabled: true, buyPerTickUsdg: 15, owner: OWNER_A }]); assert.ok(spent(), "coming back to this address asks nothing again"); assert.equal(paper(), null);
   });
   it("A HAND-MADE LINK CANNOT SLIP IN A SECRET, A BAD VALUE OR AN UNKNOWN KEY", async () => {
