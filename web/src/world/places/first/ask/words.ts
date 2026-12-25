@@ -4,7 +4,7 @@
  * spoken. Each of them is so in the code or in the terms; where nobody has decided yet, it says that nobody has.
  */
 export const ASK = {
-  label: "Ask", head: "What do you want to know?", field: "Ask something else", like: "Can I lose it all?", send: "Ask", all: "All questions", goOn: "Go on", keep: "Keep {name}", back: "Back",
+  label: "Ask", head: "What do you want to know?", field: "Ask something else", write: "Or write it", send: "Ask", all: "All questions", goOn: "Go on", keep: "Keep {name}", back: "Back",
   near: "Or did you mean one of these?", next: "You could ask", asked: "You asked: {words}",
   hear: "Say it", hearEnd: "That's it", hearing: "I'm listening.", hearConsent: "Your browser writes down what you say. For that it may send the sound to its maker, for example Google or Apple. Merrymen gets none of it.", hearYes: "All right", hearNo: "I'd rather write",
   hearRefused: "Your browser doesn't let me listen. Write it instead.", hearNothing: "I heard nothing. Try again, or write it.",
@@ -12,7 +12,7 @@ export const ASK = {
   gMe: "About me", gMoney: "About money", gSafe: "When things go wrong", gHouse: "About Merrymen and you",
 
   aHere: "Ask me anything. I know what I do, what I cost and how you stop me.", bHere: "Pick a question, or write your own.",
-  aNone: "I don't know that one.", bNone: "Ask it another way, or write to Merrymen: support@merrymen.dev.",
+  aNone: "I don't know that one.", bNone: "Ask it another way, or ask a person.",
 
   qWhat: "What are you?",
   aWhat: "I'm a trading agent: a program with a face. I'll trade coins for you, inside limits that you set.",

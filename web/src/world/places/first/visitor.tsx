@@ -6,12 +6,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFrame, useOwner, useTouched } from "../../frame/frame";
 import { InSky, OnHill } from "../../frame/hill";
-import { Aside, Bubble, Face, Fold, Gold, Plate, Say, Why } from "../../kit";
+import { Aside, Bubble, Face, Gold, Plate, Say } from "../../kit";
 import { draftLook, useLooks } from "../../logic/looks";
 import { agentHref, coinHref, HREF } from "../../logic/place";
 import { agoInFull } from "../../logic/when";
 import { lookOf, type Look } from "../../look";
 import { useWords } from "../../words";
+import { AskMe } from "./ask-me";
+import { askHref } from "./ask/address";
+import { Slip } from "./ask/slip";
 import { Beside, Called, Under } from "./beside";
 import { LYING, useFront } from "./front";
 import { loadKept } from "./kept";
@@ -35,7 +38,7 @@ const sameOne = (a: { slug: string | null; name: string }, b: { slug: string | n
 function useMinutes(): number { const [n, set] = useState(() => Date.now()); useEffect(() => { const id = setInterval(() => set(Date.now()), 20_000); return () => clearInterval(id); }, []); return n; }
 
 export default function Visitor() {
-  const say = useWords("first", FIRST), { wide, low: shape, w, h, sent, world } = useFrame(), { account, owner } = useOwner(), signedIn = !!account?.session.address, now = useMinutes();
+  const say = useWords("first", FIRST), { wide, low: shape, w, h, sent, world, go } = useFrame(), { account, owner } = useOwner(), signedIn = !!account?.session.address, now = useMinutes();
   const real = useReal(), fire = useFire(), drawn = useDrawn(), [at, setAt] = useState(0), [poof, clouds] = usePoof(), { ref, top, edge } = useFront(44, QUILL);
   // Whoever is looked at stays as they are: a new read changes those who wait their turn, and brings more behind them.
   const [seen, setSeen] = useState<Real[]>([]), shown = useRef(0); shown.current = at; useEffect(() => { if (real.value.length) setSeen((was) => [...was.map((r, i) => (i === shown.current % was.length ? r : real.value.find((x) => sameOne(x, r)) ?? r)), ...real.value.filter((x) => !was.some((r) => sameOne(x, r)))]); }, [real.value]);
@@ -57,7 +60,6 @@ export default function Visitor() {
   const another = () => { if (!next) return; void poof(faceOf(next).body, () => setAt((n) => n + 1)); };
 
   const [mine, setMine] = useState<string | null>(null); useEffect(() => { const k = loadKept(); setMine(k.name && k.step !== "meet" && draftLook() ? k.name : null); }, []);
-  const [asking, setAsking] = useState(false);
   const coinName = (r: Real) => (r.coin ? short(r.coin, 16) : say("vNoName"));
   const news = one ? <p className="fi-news">{say.with(one.side === "buy" ? "vBought" : "vSold", {
     who: one.slug ? <Gold href={agentHref(one.slug)}>{short(one.name, 24)}</Gold> : <b>{short(one.name, 24)}</b>, coin: one.token ? <Gold href={coinHref(one.token)}>{coinName(one)}</Gold> : <b>{coinName(one)}</b>, when: agoInFull(one.atMs, now),
@@ -69,22 +71,21 @@ export default function Visitor() {
     {who && named ? <InSky className={beside ? "fi-sky fi-sky-left" : "fi-sky"}><Called name={who.name} size={wide ? (flat ? 62 : 138) : beside ? 64 : 84} label={say("vName", { name: who.name })} /><p className="fi-under mw-air">{one ? say("vWho") : line ? say("vFire", { when: agoInFull(line.atMs, now) }) : null}</p>{beside && said ? <Under id={who.name} seed={who.slug ?? who.name}>{said}</Under> : null}</InSky> : null}
     {said && who && !beside ? <Beside id={who.name} seed={who.slug ?? who.name} tight={tight && !shape}>{said}</Beside> : null}
     {clouds}
+    <AskMe onPress={() => go(askHref())} />
     <OnHill label={say("vLabel")} title="" top={top} className={sent ? "fi fi-sent fi-sent-home" : "fi"}>
-      {wide && asking ? <Questions back={() => setAsking(false)} /> : <>
-        <div ref={ref} className="fi-front" data-tour="sentence">
-          <Say size={(wide && w < 1240) || (tight && w < 350) ? "s" : wide ? "l" : "m"}><span className="fi-line">{say("vHead")}</span> <span className="fi-line">{say("vHeadGet")}</span></Say>
-          {news}
-          <p className="fi-terms">{say("vTerms")}</p>
-          {board}
-          {wide && heard ? <p className="fi-heard-line">{say.with("vFireLine", { who: heard.slug ? <Gold small href={agentHref(heard.slug)}>{heard.name}</Gold> : <b>{heard.name}</b>, when: agoInFull(heard.atMs, now), words: short(heard.body, 60) })}</p> : null}
-          {signedIn && owner.kind === "perps-only" ? <p className="fi-small">{say.with("vPerps", { go: <Gold href="/perps">{say("vPerpsGo")}</Gold> })}</p> : null}
-        </div>
-        {!wide ? <>
-          {heard ? <section className="fi-more"><Heard line={heard.body} name={heard.name} slug={heard.slug} look={faceOf(heard)} when={say("vFire", { when: agoInFull(heard.atMs, now) })} /><Aside href={HREF.agents}>{say("vListen")}</Aside></section> : null}
-          <Questions />
-        </> : null}
-        <Foot ask={wide ? () => setAsking(true) : undefined} />
-      </>}
+      <div ref={ref} className="fi-front" data-tour="sentence">
+        <Say size={(wide && w < 1240) || (tight && w < 350) ? "s" : wide ? "l" : "m"}><span className="fi-line">{say("vHead")}</span> <span className="fi-line">{say("vHeadGet")}</span></Say>
+        {news}
+        <p className="fi-terms">{say("vTerms")}</p>
+        {board}
+        {wide && heard ? <p className="fi-heard-line">{say.with("vFireLine", { who: heard.slug ? <Gold small href={agentHref(heard.slug)}>{heard.name}</Gold> : <b>{heard.name}</b>, when: agoInFull(heard.atMs, now), words: short(heard.body, 60) })}</p> : null}
+        {signedIn && owner.kind === "perps-only" ? <p className="fi-small">{say.with("vPerps", { go: <Gold href="/perps">{say("vPerpsGo")}</Gold> })}</p> : null}
+      </div>
+      {!wide ? <>
+        {heard ? <section className="fi-more"><Heard line={heard.body} name={heard.name} slug={heard.slug} look={faceOf(heard)} when={say("vFire", { when: agoInFull(heard.atMs, now) })} /><Aside href={HREF.agents}>{say("vListen")}</Aside></section> : null}
+        <Questions />
+      </> : null}
+      <Foot ask={wide} />
     </OnHill>
   </>;
 }
@@ -95,18 +96,14 @@ function Heard({ line, name, slug, look, when, most = 200 }: { line: string; nam
   return <div className="fi-heard"><p className="fi-when">{when}</p><div className="fi-heard-in"><span className="fi-heard-who">{face}<b>{slug ? <Gold small href={agentHref(slug)}>{name}</Gold> : name}</b></span><Bubble tail="left" at={22} quiet small>{short(line, most)}</Bubble></div></div>;
 }
 
-const ASKED = [["vQWhat", "vAWhat"], ["vQCost", "vACost"], ["vQWhose", "vAWhose"], ["vQStop", "vAStop"], ["vQWrong", "vAWrong"]] as const;
-/** What a friend would ask. On a phone they are folds under the first page; beside it on a wide window, one answer at a time. */
-function Questions({ back }: { back?: () => void }) {
-  const say = useWords("first", FIRST), [q, setQ] = useState(0);
-  if (!back) return <section className="fi-more"><Say as="h2" size="m">{say("vAsk")}</Say>{ASKED.map(([k, a]) => <Fold key={k} label={say(k)}><Why>{say(a)}</Why></Fold>)}</section>;
-  return <section className="fi-ask"><ul>{ASKED.map(([k], i) => <li key={k}><Gold onPress={() => setQ(i)} current={i === q}>{say(k)}</Gold></li>)}</ul><div className="fi-ask-a" role="status"><Say as="h2" size="m">{say(ASKED[q]![0])}</Say><Why>{say(ASKED[q]![1])}</Why><Aside onPress={back}>{say("vBack")}</Aside></div></section>;
-}
+/** What a friend would ask. The answers are not here: whoever is about to be yours gives them. */
+const ASKED = [["vQWhat", "what"], ["vQCost", "cost"], ["vQWhose", "whose"], ["vQStop", "stop"], ["vQWrong", "lose"]] as const;
+function Questions() { const say = useWords("first", FIRST); return <section className="fi-more"><Say as="h2" size="m">{say("vAsk")}</Say><div className="fi-slips">{ASKED.map(([k, id]) => <Slip key={k} href={askHref(id)}>{say(k)}</Slip>)}</div></section>; }
 
-function Foot({ ask }: { ask?: () => void }): ReactNode {
+function Foot({ ask }: { ask: boolean }): ReactNode {
   const say = useWords("first", FIRST);
   return <footer className="fi-foot"><p>
-    {ask ? <Gold small onPress={ask}>{say("vAsk")}</Gold> : null}
+    {ask ? <Gold small href={askHref()}>{say("vAsk")}</Gold> : null}
     <Gold small onPress={showMeAround}>{say("vShow")}</Gold><Tongues />
     <Gold small href={`${SITE}/terms`}>{say("vTerm")}</Gold><Gold small href={`${SITE}/privacy`}>{say("vPrivacy")}</Gold>
   </p></footer>;

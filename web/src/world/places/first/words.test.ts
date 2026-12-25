@@ -1,14 +1,16 @@
 /** What the first visit may never say, and how it says the rest. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { ASK } from "./ask/words";
 import { FIRST } from "./words";
 
-const all = Object.entries(FIRST) as [string, string][], each = (f: (words: string, key: string) => void) => { for (const [k, w] of all) f(w, k); };
+/** What the pages say, and what they answer when they are asked. */
+const all = [...Object.entries(FIRST), ...Object.entries(ASK).map(([k, w]) => [`ask:${k}`, w])] as [string, string][], each = (f: (words: string, key: string) => void) => { for (const [k, w] of all) f(w, k); };
 
 test("nothing is promised, and nothing is dressed up", () => each((w, k) => {
   assert.doesNotMatch(w, /24\/7|never sleeps?|while you sleep|guarantee|risk.?free|\bsmart\b|beats? the market|passive income|on autopilot|you(?:'ll| will) (?:make|earn)|market cap|\bAPY\b|to the moon/i, k);
   assert.doesNotMatch(w, /hard on-chain|trustless|never have to trust|we'll email you|instant(?:ly)? renew|free renew/i, k);
-  if (k !== "kSaved") assert.doesNotMatch(w, /\bsafe(?:ly|ty)?\b|\bsecure(?:ly)?\b/i, `${k}: only a person can say that their key is kept somewhere safe`);
+  if (k !== "kSaved" && !k.startsWith("ask:q")) assert.doesNotMatch(w, /\bsafe(?:ly|ty)?\b|\bsecure(?:ly)?\b/i, `${k}: only a person says that their key is kept somewhere safe, or asks whether it is safe`);
 }));
 test("no practice is offered, on any page", () => each((w, k) => assert.doesNotMatch(w, /practi[cs]e|\bpaper\b|simulat|pretend|demo\b/i, k)));
 test("what others do is theirs: nobody is told to follow or to copy", () => each((w, k) => assert.doesNotMatch(w, /\bfollow (?:their|its|this|them)\b|\bcopy (?:their|its|this|them) (?:trade|buy)|group chat|just like (?:them|this one)/i, k)));
@@ -19,7 +21,8 @@ test("no words of the trade that a friend would have to look up", () => each((w,
 }));
 test("no long dash, and every sentence that asks for money says that it can be lost", () => {
   each((w, k) => assert.doesNotMatch(w, /—|--/, k));
-  for (const k of ["vTerms", "vAWrong", "yReal", "yListReal"] as const) assert.match(FIRST[k], /lose|lost/i, k);
+  for (const k of ["vTerms", "yReal", "yListReal"] as const) assert.match(FIRST[k], /lose|lost/i, k);
+  assert.match(ASK.aLose, /Everything you put in can be gone/); for (const k of ["bLose", "bReal", "bWhose", "bHelp"] as const) assert.match(ASK[k], /lose|lost/i, k);
 });
 test("the consent of the old page stands word for word, only the name is new", () => {
   assert.equal(FIRST.yReal.replaceAll("{name}", "him"), "Going live gives him permission to make real-money trades. They also need money in the account and, on the hosted app, Merrymen to have opened real trading for him. Every entry needs an AI review and must pass your limits. Memecoins can lose all their value.");

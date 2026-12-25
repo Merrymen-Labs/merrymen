@@ -58,7 +58,7 @@ describe("the page", () => {
     await page({ theses: real(trade()), room: room() }, (p) => { assert.equal(p.container.querySelector(".finsky"), null); assert.match(p.text(), /Shogun bought PEPE 4 minutes ago\./); assert.ok(p.container.querySelector(".fi-say-left")); }, {}, { height: 553 });
     await page({ theses: real(), room: room(said()) }, (p) => { assert.match(p.text(), /Tuck said that at the fire 12 minutes ago\. No real trade to show right now\./); }, {}, { height: 553 });
   });
-  it("on a wide window one question is answered at a time, and one can go back", () => page({ theses: real(trade()), room: room(said()) }, async (p) => { assert.match(p.text(), /Tuck at the fire, 12 minutes ago: “I only came for the soup.”/); await p.press("Before you ask"); assert.ok(p.text().includes(FIRST.vAWhat)); await p.press(FIRST.vQWrong); assert.ok(p.text().includes(FIRST.vAWrong)); assert.ok(!p.text().includes(FIRST.vAWhat)); await p.press("Back"); assert.ok(p.find("Get my own")); }, {}, { wide: true }));
+  it("on a wide window the fire stands in one line, and asking anything is one touch away", () => page({ theses: real(trade()), room: room(said()) }, (p) => { assert.match(p.text(), /Tuck at the fire, 12 minutes ago: “I only came for the soup.”/); assert.equal(p.find(FIRST.vAsk)?.getAttribute("href"), "/create#ask"); assert.ok(p.find("Get my own")); }, {}, { wide: true }));
 });
 
 it("the board is above the row on every phone, and a short one gives the picture what is left", () => {

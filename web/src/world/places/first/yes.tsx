@@ -41,6 +41,7 @@ export function Yes({ c, name, number, day, dayIsTheirs, list, ready, opening, n
     <p className="fi-small">{say("yWho", { usd: dollars(number) })}</p>
     {shut ? <p className="fi-text fi-waits"><b>{say(opening === "exits-only" ? "nSells" : opening === "unknown" ? "nUnknown" : "nHeld")}</b></p> : null}
     <p className="fi-text fi-real">{say(list ? "yListReal" : "yReal", { name })}</p>
+    <p className="fi-small">{say("yNext")}</p>
     <div className="fi-yes"><Bow onDraw={c.goLive} disabled={noVault || changing} busy={!noVault && !changing && !ready} why={noVault ? say("yNoVault") : undefined}>{say("yBow", { name })}</Bow><Aside onPress={onNot}>{say("yNot")}</Aside></div>
     <div className="fi-fold"><Fold label={say("yExact")}><dl className="fi-exact">
       {list ? null : <><Pair k={say("yXEntries")} v={say("yXEntriesV")} /><Pair k={say("yXVault")} v={say("yXVaultV")} /><Pair k={say("yXSells")} v={say("yXSellsV", { name })} /></>}

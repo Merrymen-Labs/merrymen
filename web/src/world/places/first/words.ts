@@ -13,18 +13,14 @@ export const FIRST = {
   vGet: "Get my own", vMake: "Make mine", vGoOn: "Go on with {name}", vAnother: "another one",
   vPerps: "You have a Perps wallet. {go}", vPerpsGo: "My Perps",
   vFire: "At the fire, {when}", vFireLine: "{who} at the fire, {when}: “{words}”", vListen: "Listen to them",
-  vAsk: "Before you ask",
-  vQWhat: "What is it?", vAWhat: "An agent: a program with a face. It reads the market on Robinhood Chain, buys and sells coins for you inside the limits you set, and says why each time.",
-  vQCost: "What does it cost?", vACost: "Making one costs nothing. Each trade pays a small network fee in ETH. Merrymen writes down a fee of 10% of new profit, but does not collect it today.",
-  vQWhose: "Whose money is it?", vAWhose: "Yours. It stays in an account of your own, and you can take it out again. Your agent only gets a permission to trade with it, and that ends by itself after 30 days.",
-  vQStop: "How do I stop it?", vAStop: "Press Stop. It hangs on every page. After the next check your agent buys nothing and sells nothing.",
-  vQWrong: "What can go wrong?", vAWrong: "It can buy something that falls to nothing. It can be wrong many times in a row. You can lose all the money you put in, and nobody gets it back for you.",
+  vAsk: "Ask anything",
+  vQWhat: "What is it?", vQCost: "What does it cost?", vQWhose: "Whose money is it?", vQStop: "How do I stop it?", vQWrong: "What can go wrong?",
   vShow: "Show me around", vTerm: "Terms", vPrivacy: "Privacy", vTongue: "Language",
-  vBack: "Back",
+  vBack: "Back", askMe: "Ask me",
 
   // ── meeting yours ──
   mLabel: "Meet yours", mHead: "Here is yours.",
-  mWhy: "A trading agent with its own face.",
+  mWhy: "Yours to keep with an email or X. It's free, and money comes last.",
   mName: "Its name", mTap: "tap the name to change it", mNoName: "A name, please. One letter is enough.",
   mAnother: "Another", mPrevious: "Previous", mLook: "Change the\u00a0look", mKeep: "Keep {name}", mKeepNobody: "Keep this one",
   mHave: "I have one already",
@@ -35,7 +31,7 @@ export const FIRST = {
 
   // ── connecting ──
   cLabel: "Connect", cHead: "Connect, so {name} stays yours.", cHeadBack: "Welcome back. Connect as you did before.",
-  cWhy: "This makes a wallet for you: an account for money that only you can open. Use the same way in next time.",
+  cWhy: "This makes you a wallet: an account for money that only you can open. Always come back the same way. Next you pick one number.",
   cWhyBack: "Take the same way in as the first time. Each of them opens an account of its own.",
   cEmail: "With email", cX: "With X", cWallet: "Connect wallet",
   cWalletWhy: "Your wallet will ask you to sign one sentence. It proves that it is yours. It pays nothing and allows no trading.",
@@ -65,7 +61,7 @@ export const FIRST = {
 
   // ── one number ──
   nLabel: "One number", nHead: "How much may {name} spend at once?", nSky: "at most, on one buy", nSkyLabel: "{usd} at most on one buy", nSkyNone: "No amount chosen yet",
-  nWhy: "You can sign another number later.", nOther: "another amount", nDay: "And {day} at most in one day.",
+  nWhy: "You pay nothing now. You can sign another number later.", nOther: "another amount", nDay: "And {day} at most in one day.",
   nArrow: "The most for one buy", nNext: "Next", nPick: "Choose an amount first.",
   nTiny: "{name} buys new coins for about $2.50 each. With less than that it will hardly ever buy.",
   nHeld: "Merrymen has not opened real trading for new agents yet.", nHeldWhy: "Sign later, and none of its 30 days is wasted.", nLater: "Keep {name}, sign later",
@@ -78,7 +74,7 @@ export const FIRST = {
   yCoins: "{new}, about $2.50 each", yCoinsWord: "New coins", yCoinsWhy: "Never over $5, or $25 a day",
   yEnds: "Ends by itself on {date}", yWho: "The account refuses a buy over {usd}. Our software counts the day and the 5%.",
   yReal: "Going live gives {name} permission to make real-money trades. They also need money in the account and, on the hosted app, Merrymen to have opened real trading for {name}. Every entry needs an AI review and must pass your limits. Memecoins can lose all their value.",
-  yBow: "Let {name} trade real money", yNot: "Not yet",
+  yBow: "Let {name} trade real money", yNot: "Not yet", yNext: "Signing costs nothing. You add money after it.",
   yExact: "The exact limits",
   yXEntries: "Planned entries", yXEntriesV: "$2.50", yXVault: "Trencher vault limits", yXVaultV: "$5 per buy, $25 per 24 hours", yXLimits: "Trading limits", yXLimitsV: "{buy} per trade, {day} per day, stop buying {fall}% under its best, {ops} operations a day", yXSells: "Selling", yXSellsV: "{name} sells by its own exit rules", yXPass: "Permission", yXPassV: "Lasts {days} days, then you renew it. That is a new signature and a small network fee in ETH", yXChain: "Network", yXChainV: "Robinhood Chain",
   yXKey: "Approve the wallet prompts to finish. Your signing wallet keeps ownership; keep access to your sign-in account.",

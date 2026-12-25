@@ -20,7 +20,6 @@
 .fi-foot { margin-top: 22px; } .fi-foot p { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 22px; }
 .fi-tongue { position: relative; } .fi-tongues { display: flex; flex-wrap: wrap; gap: 0 18px; }
 .f[data-lay="low"] .fi-front .mw-say { margin-bottom: 10px; }
-.fi-ask { display: grid; grid-template-columns: 210px 1fr; gap: 26px; } .fi-ask ul { list-style: none; margin: 0; padding: 0; }
 .fi-heard-line { margin: 12px 0 0; font-size: 16px; color: var(--soft); }
 /* the wide window: the name beside the figure, the quiet words under the row */
 .f[data-lay="low"] .fi-sky { right: auto; left: max(5vw, calc(50vw - 660px)); width: min(34vw, 520px); padding-top: 19vh; padding-left: 0; text-align: left; } .f[data-lay="low"] .fi-sky .mw-big { max-width: none; }
@@ -30,11 +29,11 @@
 @media (max-width: 1239px) { .f[data-lay="low"] .fi-heard-line { display: none; } .f[data-lay="low"] .fi-front .mw-say { margin-bottom: 6px; } }
 .f[data-lay="low"] :is(.fi-news, .fi-terms, .fi-small) { max-width: none; }
 /* nobody acts where the name stands on a wide window, so it needn't step back */
-html[data-acting] .f[data-lay="low"] .fi-sky, html[data-acting] .f .finsky.fi-sky-name { z-index: 3; }
+html[data-acting] .f[data-lay="low"] .fi-sky, html[data-acting] .f .finsky:is(.fi-sky-name, .fi-sky-ask) { z-index: 3; } html[data-beat] .finsky.fi-sky-ask { visibility: visible; }
 
 /* ── making yours ── */
 .fi-front:focus { outline: none; }
-html[data-first="connect"] .fconnect { visibility: hidden; }
+html:is([data-first="connect"], [data-first="ask"]) .fconnect { visibility: hidden; }
 /* where the sky is low somebody's head stands beside the house's name: the arrow alone says it */
 html[data-first-low] .fmark b { display: none; }
 /* from the deal to the key the row is away, and comes back with the lantern and the rope */
@@ -195,3 +194,24 @@ html[data-first-bare] .f:not([data-wide]) .fhill-in.fi { padding-bottom: calc(26
 @media (max-width: 899px) { .fi-t-words { width: calc(100vw - 28px); } } @media (min-width: 900px) { .fi-t-words { font-size: 20px; width: 520px; } .fi-t-list { font-size: 22px; gap: 7px 44px; } }
 @media (max-height: 620px) and (max-width: 899px) { .fi-t-words { font-size: 17px; line-height: 1.34; } .fi-t-stars { margin: 6px 0 0; } }
 @media (max-height: 479px) and (max-width: 899px), (max-height: 559px) and (min-width: 900px) { .fi-t-words { width: min(430px, calc(100vw - 28px)); font-size: 17px; line-height: 1.34; } .fi-t-stars { margin: 6px 0 0; } }
+
+/* ── asking them ── */
+.fi-sign-at { position: absolute; left: 0; top: 0; width: 92px; height: 96px; z-index: 4; transform-origin: 50% 100%; pointer-events: none; } .fi-sign { position: relative; display: block; width: 92px; height: 96px; pointer-events: auto; }
+.fi-sign svg { display: block; width: 100%; height: 100%; } .fi-sign span { position: absolute; left: 0; right: 0; top: 15px; text-align: center; font: 800 19px/1 var(--big); color: #fff6e6; text-shadow: 1px 2px 0 #120f12; rotate: -3deg; }
+.fi-sign[data-down] svg, .fi-sign[data-down] span { translate: 0 3px; }
+.fi-asked { margin: 0 auto; max-width: 356px; font: 800 36px/.98 var(--big); font-synthesis: none; color: var(--num); text-shadow: 1px 1px 0 var(--edge), 2px 2px 0 var(--edge), 3px 3px 0 var(--edge); text-wrap: balance; overflow-wrap: anywhere; animation: fi-asked .34s var(--spring) both; } @keyframes fi-asked { from { opacity: 0; transform: translateY(46px) scale(.6); } }
+.fi-sky-ask { padding-top: calc(62px + env(safe-area-inset-top, 0px)); } .fi-answer { display: flex; justify-content: center; margin-top: 10px; padding-bottom: 15px; } .fi-answer .mw-bubble { max-width: 340px; } .fi-answer .mw-bubble-p { text-wrap: balance; }
+.fi-sky-left .fi-asked { margin: 0; max-width: 100%; font-size: 28px; text-align: left; } .fi-sky-left .fi-answer { justify-content: flex-start; margin-top: 9px; padding: 0; } .fi-sky-left .fi-answer .mw-bubble { max-width: 100%; margin-left: auto; }
+.f[data-calm] .fi-asked, .f[data-calm] .fi-slip-box { animation: none; }
+.fi-ask-page .fi-more-of-it { display: grid; align-content: center; margin: 0 auto 8px; max-width: 440px; min-height: 4.1em; color: var(--on); text-wrap: balance; } .fi-said { margin: 0 auto 6px; max-width: 440px; font: 700 18px/1.3 var(--say); color: var(--cream, #fff6e6); text-wrap: balance; } .fi-near { margin: 0 0 6px; color: var(--soft); font-size: 16px; }
+.fi-slips { display: grid; gap: 7px; justify-items: center; margin: 2px auto 8px; } .fi-more .fi-slips { justify-items: start; margin: 6px 0 4px; } .fi-slip-box { display: block; max-width: 100%; animation: fi-slip .36s var(--spring) both; } @keyframes fi-slip { from { opacity: 0; transform: translateY(26px) scale(.94); } }
+.fi-slip { display: block; min-height: 44px; transition: transform .28s var(--spring); } .fi-slip-in { position: relative; display: grid; align-items: center; min-height: 44px; padding: 7px 24px 8px; } .fi-slip-lab { position: relative; font: 700 17.5px/1.2 var(--say); color: #120f12; text-align: center; } .fi-slip[data-down] { transform: translateY(3px) scale(.96); transition-duration: .06s; }
+@media (hover: hover) { .fi-slip:hover { transform: translateY(-3px) rotate(-.6deg); } }
+.fi-slip-box.is-off { position: fixed; z-index: 12; margin: 0; max-width: none; pointer-events: none; animation: none; }
+.fi-ask-line { display: flex; align-items: flex-start; gap: 10px; max-width: 440px; margin: 0 auto; text-align: left; } .fi-ask-line .mw-quill { flex: 1; min-width: 0; } .fi-ear { flex: none; width: 62px; height: 52px; margin-top: -4px; }
+.fi-ear-ask { max-width: 440px; margin: 0 auto; } .fi-ear-ask p { margin: 0 0 2px; color: var(--aside); font-size: 16px; line-height: 1.34; text-wrap: balance; }
+.fi-ask-on { display: flex; align-items: center; justify-content: center; gap: 4px 26px; margin-top: 2px; }
+@media (min-width: 600px) and (max-height: 480px) { .fi-slips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; } }
+.fi-all { padding-top: 14px; text-align: center; scroll-margin-top: 40px; } .fi-all .mw-say { margin: 16px auto 2px; } .fi-all ul { list-style: none; margin: 0; padding: 0; }
+.fi-ask-page[data-flat] .mw-say { margin-bottom: 2px; font-size: 26px; } .fi-ask-page[data-flat] .fi-said { font-size: 17px; line-height: 1.24; margin-bottom: 4px; } .fi-ask-page[data-flat] .fi-more-of-it { min-height: 0; margin-bottom: 5px; font-size: 16px; line-height: 1.3; } .fi-ask-page[data-flat] .fi-slips { gap: 4px; margin-bottom: 4px; } .fi-ask-page[data-flat] .fi-slip-lab { font-size: 16.5px; } .fi-ask-page[data-flat] .fi-ask-on { margin-top: -4px; }
+.f[data-wide] .fi-ask-page .fi-more-of-it, .f[data-wide] .fi-ask-line { max-width: none; } .f[data-wide] .fi-ask-line { width: 100%; }
