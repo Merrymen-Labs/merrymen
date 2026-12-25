@@ -11,7 +11,7 @@ import { createKernelAccount } from "@zerodev/sdk";
 import { getEntryPoint, KERNEL_V3_3 } from "@zerodev/sdk/constants";
 import { robinhoodChain } from "@merrymen/core";
 import { PLAN_TOKEN } from "../../../worker/src/plan/settings";
-import { numberKey, payOnce, paymentCall, refusedOutright, type Past, type Till } from "./plan-pay";
+import { became, numberKey, payOnce, paymentCall, refusedOutright, type Past, type Till } from "./plan-pay";
 import { isRecoveryShape } from "./recovery-shape";
 
 const PRICE = 15_000_000n, PLAN = "0x1111111111111111111111111111111111111111" as Hex;
@@ -25,14 +25,15 @@ class Chain {
   landed = new Map<Hex, { success: boolean; tx: Hex }>();
   at = (key: bigint) => this.seq.get(key) ?? { seq: 0, past: { kind: "free" } as Past };
   age(key: bigint) { this.seq.set(key, { ...this.at(key), past: { kind: "old" } }); }
-  till(nth: number, o: { drop?: "before" | "after"; deaf?: boolean; hold?: boolean; turn?: boolean; no?: Error } = {}): Till {
+  till(nth: number, o: { drop?: "before" | "after"; deaf?: boolean; hold?: boolean; turn?: boolean; no?: Error; /** What happens while its owner is asked to sign. */ meanwhile?: () => Promise<unknown> } = {}): Till {
     const key = numberKey(nth);
     return {
-      past: async () => this.at(key).past, dollars: async () => this.dollars, ether: async () => this.ether,
-      sign: async () => {
+      past: async () => { const { seq, past } = this.at(key); return { at: BigInt(seq), past }; }, dollars: async () => this.dollars, ether: async () => this.ether,
+      sign: async (at) => {
         if (o.no) throw o.no;
+        await o.meanwhile?.();
         this.signed += 1;
-        const seq = this.at(key).seq, hash = `0x${(++this.ops).toString(16).padStart(64, "0")}` as Hex;
+        const seq = Number(at), hash = `0x${(++this.ops).toString(16).padStart(64, "0")}` as Hex;
         const land = () => {
           if (this.at(key).seq !== seq) return; // the chain takes each number once
           const success = !o.turn && this.dollars >= PRICE; if (success) { this.dollars -= PRICE; this.paid += 1; }
@@ -40,6 +41,7 @@ class Chain {
         };
         return { hash, send: async () => {
           if (o.drop === "before") throw wire("HttpRequestError");
+          if (this.at(key).seq !== seq) throw wire("RpcRequestError", -32500, "AA25 invalid account nonce");
           if (this.waiting.some((w) => w.key === key && w.seq === seq)) throw wire("RpcRequestError", -32602, "replacement underpriced");
           this.waiting.push({ key, seq, hash, land }); if (!o.hold) land();
           if (o.drop === "after") throw wire("HttpRequestError");
@@ -66,6 +68,24 @@ describe("paying for an agent", () => {
     c.blocks();
     assert.equal(c.paid, 1);
     assert.ok(all.some((r) => r.kind === "gone"));
+  });
+  it("another window pays while this one waits for a signature: one payment, and this one knows of it", async () => {
+    const c = new Chain(), here = await payOnce(c.till(1, { meanwhile: () => payOnce(c.till(1), PRICE) }), PRICE);
+    assert.deepEqual([here.kind, c.paid, c.dollars], ["gone", 1, 85_000_000n]);
+    // The other one was turned back instead: nothing left, and that is what is said.
+    const d = new Chain(); assert.deepEqual(await payOnce(d.till(1, { meanwhile: () => payOnce(d.till(1, { turn: true }), PRICE) }), PRICE), { kind: "none", why: "turned" }); assert.equal(d.paid, 0);
+  });
+  it("what the record says: it went, it was turned back, or it is not in there yet", () => {
+    const key = numberKey(3) << 64n, tx = `0x${"a".repeat(64)}` as Hex, said = (seq: bigint, success: boolean, of = key) => ({ nonce: of + seq, success, tx });
+    assert.equal(became(key + 1n, []), null); assert.equal(became(key + 1n, [said(0n, true, numberKey(4) << 64n)]), null);
+    assert.deepEqual(became(key + 1n, [said(0n, true)]), { kind: "gone", tx }); assert.deepEqual(became(key + 2n, [said(0n, false), said(1n, false)]), { kind: "turned" });
+    // The count says that two were used and the record knows of the first only: nobody can say how the second ended.
+    assert.deepEqual(became(key + 2n, [said(0n, false)]), { kind: "unknown" });
+    // The record is ahead of the count: what went, went.
+    assert.deepEqual(became(key + 1n, [said(0n, false), said(1n, true)]), { kind: "gone", tx });
+  });
+  it("nobody can say how the last one ended: nothing is signed, and that is told", async () => {
+    const c = new Chain(), t = c.till(1); assert.deepEqual(await payOnce({ ...t, past: async () => ({ at: 1n, past: { kind: "unknown" } }) }, PRICE, true), { kind: "unsure" }); assert.equal(c.signed, 0);
   });
   it("the answer got lost, the page was loaded anew, and somebody presses again: one payment", async () => {
     for (const drop of ["before", "after"] as const) for (const hold of [false, true]) {
