@@ -23,7 +23,7 @@ import { SOLANA, SOLANA_BACK } from "./words";
 export function Permit({ d }: { d: SolanaDesk }) {
   const say = useWords("solana-back", SOLANA_BACK), front = useWords("solana", SOLANA), live = d.live, reg = d.registration, rev = d.review, saved = d.binding!.limits, ready = live?.ready === true;
   const shown = reg?.limits ?? rev?.limits ?? saved, blocked = !reg && !rev && saved ? d.registerBlock() : null, stops = (live?.blockers ?? []).filter((t) => t !== blocked);
-  const top = useRef<HTMLDivElement>(null); useBring(top, rev ? rev.deadline : reg ? "signed" : null);
+  const top = useRef<HTMLDivElement>(null); useBring(top, rev ? rev.deadline : reg ? "signed" : null, top);
   const paper = shown && <Bounds limits={shown} title={say(reg ? "signedLimits" : rev ? "toSignNow" : ready ? "toSignNew" : "toSign")} />;
   const go = <>
     {reg && <p className="hut-line hut-loud">{say("finishWhy")}</p>}
@@ -37,7 +37,7 @@ export function Permit({ d }: { d: SolanaDesk }) {
     <OnDoor real>{front("plankReal")}</OnDoor>
     <OnHill key="permission" label={say("permitTitle")} title={say("permitShort")} className="hut hut-permit">
       {!reg && !rev && <span className="hut-lamp" data-lit={ready ? "" : undefined}><Art name={ready ? "gate" : "lock"} size={84} /></span>}
-      <div ref={top} className="hut-head"><Say>{say(reg ? "permitSigned" : rev ? "permitSee" : ready ? "permitReady" : "permitNot")}</Say>
+      <div ref={top} tabIndex={-1} className="hut-head"><Say>{say(reg ? "permitSigned" : rev ? "permitSee" : ready ? "permitReady" : "permitNot")}</Say>
       {(reg || rev) && <Hoops label={say("steps")} steps={[{ label: say("hPrepared"), state: "done" }, { label: say("hSigned"), state: reg ? "done" : "now" }, { label: say("hSettled"), state: reg ? "now" : "todo" }, { label: say("hReady"), state: "todo" }]} />}</div>
       {!rev && !reg && stops.map((t) => <NoteLine key={t} art="gate">{t}</NoteLine>)}
       {!rev && !reg && (live?.warnings ?? []).map((t) => <NoteLine key={t} art="warning">{t}</NoteLine>)}

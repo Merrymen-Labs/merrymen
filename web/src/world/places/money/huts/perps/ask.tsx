@@ -8,7 +8,6 @@ import type { PerpsDeskState } from "../../../../logic/usePerpsDesk";
 import { Address, Receipt, YesCard } from "../../../../kit";
 import { clock } from "../../../../logic/at";
 import { useWords } from "../../../../words";
-import { useBring } from "../bring";
 import { PERPS } from "../words";
 import { slipOf, type Slip } from "./slip";
 import { coinOf } from "./trade";
@@ -22,7 +21,7 @@ export function useOrder(d: PerpsDeskState): Order {
 }
 
 export function Ask({ order: { d, confirm } }: { order: Order }) {
-  const say = useWords("perps", PERPS), r = d.review; useBring(d.reviewPanel, r); if (!r) return null; const a = r.action, address = r.account.status.grant?.smartAccount ?? null;
+  const say = useWords("perps", PERPS), r = d.review; if (!r) return null; const a = r.action, address = r.account.status.grant?.smartAccount ?? null;
   const [title, lines, yes] = a.kind === "close" ? [say("askOne", { coin: coinOf(a.market) }), [say("askPrice"), say("askNoPromise")], say("yesOne")]
     : a.kind === "close-all" ? [say("askAll"), [say("askPrices"), say("askNoPromise"), say("askHalt")], say("yesAll")]
       : [say("askReset"), [say("askResetNew"), say("askResetLift"), say("askResetKept"), say("askResetElse")], say("yesReset")];

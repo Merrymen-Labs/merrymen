@@ -4,7 +4,7 @@
  * the hook's: prepared, read here, signed, sent, and sent again as it was. Nothing is said to be out before the chain
  * settled it, and taking back a permission is never held up by anything else.
  */
-import { useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { displaySolanaAmount, displaySolanaAmountOrNull } from "@/lib/solana-amounts";
 import { SOLANA_USDG_MINT } from "../../../../../../../packages/core/src/ids";
 import { OnHill } from "../../../../frame/hill";
@@ -13,6 +13,7 @@ import { OWNER_MAX_PRIORITY_FEE_LAMPORTS } from "../../../../logic/solana-permis
 import { WSOL, type SolanaDesk } from "../../../../logic/useSolanaDesk";
 import { ACTION_NAMES, type SolanaOwnerActionsState } from "../../../../logic/useSolanaOwnerActions";
 import { useWords } from "../../../../words";
+import { useBring } from "../bring";
 import { Golds, OnDoor } from "../drawn";
 import { NoteLine } from "../perps/front";
 import { OnItsWay, Review } from "./out-sign";
@@ -39,15 +40,16 @@ const Moth = () => <svg className="hut-moth" viewBox="0 0 48 40" width={48} heig
   <path d="M24 14V30" strokeWidth={6.6} /><path d="M24 15V29" stroke="#f0e2c4" strokeWidth={2.6} /><path d="M23 13C22 8 20 6 17 5M25 13C26 8 28 6 31 5" fill="none" strokeWidth={2.2} /></svg>;
 
 function Real({ d, a }: { d: SolanaDesk; a: SolanaOwnerActionsState }) {
-  const say = useWords("solana-out", SOLANA_OUT), front = useWords("solana", SOLANA), max = displaySolanaAmount(OWNER_MAX_PRIORITY_FEE_LAMPORTS.toString(), 9);
+  const say = useWords("solana-out", SOLANA_OUT), front = useWords("solana", SOLANA), max = displaySolanaAmount(OWNER_MAX_PRIORITY_FEE_LAMPORTS.toString(), 9), card = useRef<HTMLElement>(null), place = useRef<HTMLElement>(null);
+  useBring(card, a.review?.deadline ?? null, place);
   return <>
     <OnDoor real>{front("plankReal")}</OnDoor>
     <OnHill key="out" label={say("title")} title={say("short")} className="hut hut-permit">
-      {a.review ? <Review a={a} /> : <>
+      {a.review ? <Review a={a} card={card} /> : <>
         <Say>{say("say")}</Say><Why>{say("why")}</Why>
         <OnItsWay a={a} d={d} />
         {a.short && <NoteLine art="warning" alert>{say("poor")}</NoteLine>}
-        <TakeOut d={d} a={a} />
+        <TakeOut d={d} a={a} place={place} />
         <section className="hut-part"><h2>{say("revokeSay")}</h2><p className="hut-line">{say("revokeWhy")}</p><div className="hut-boards"><Plate onPress={() => a.run("revoke")} busy={a.busy} disabled={(a.cannotAct || a.revokeHeld) && !a.busy}>{say("revoke")}</Plate></div></section>
         {a.held && a.revokeNeeds && a.withdrawNeeds && <p className="hut-line hut-quiet hut-fine">{say("fees", { held: a.held, revoke: a.revokeNeeds, withdraw: a.withdrawNeeds, max })}</p>}
         <Fold label={say("resumeSay")}><p className="hut-line">{say("resumeWhy")}</p><div className="hut-boards"><Plate small onPress={() => a.run("resume-buys")} busy={a.busy} disabled={(a.cannotAct || a.othersHeld) && !a.busy}>{say("resume")}</Plate></div></Fold>
@@ -60,11 +62,11 @@ function Real({ d, a }: { d: SolanaDesk; a: SolanaOwnerActionsState }) {
 
 type What = "usdg" | "wsol" | "sol";
 /** One of three, how much of it, and then what the wallet would sign. What is in it is said where it could be read. */
-function TakeOut({ d, a }: { d: SolanaDesk; a: SolanaOwnerActionsState }) {
+function TakeOut({ d, a, place }: { d: SolanaDesk; a: SolanaOwnerActionsState; place: RefObject<HTMLElement | null> }) {
   const say = useWords("solana-out", SOLANA_OUT), [what, setWhat] = useState<What>(a.mint === WSOL ? "wsol" : "usdg"), b = d.live?.balances ?? null, native = d.live?.recoverable?.nativeLamports ?? null, off = a.cannotAct || a.othersHeld;
   const raw = what === "usdg" ? b?.cashUsdg : what === "wsol" ? b?.wsolRaw : native, places = what === "usdg" ? 6 : 9, name = say(what), there = full(raw, places), set = what === "sol" ? a.setSolAmount : a.setAmount, value = what === "sol" ? a.solAmount : a.amount;
   const pick = (id: string) => { const next = id as What; setWhat(next); if (next !== "sol") { a.setMint(next === "wsol" ? WSOL : SOLANA_USDG_MINT); a.setAmount(""); } else a.setSolAmount(""); };
-  return <section className="hut-part">
+  return <section ref={place} tabIndex={-1} className="hut-part">
     <Words items={(["usdg", "wsol", "sol"] as const).map((id) => ({ id, label: say(id) }))} value={what} onPick={pick} label={say("what")} />
     <div className="hut-amount"><Quill short inputMode="decimal" value={value} onChange={set} label={say("howMuch", { coin: name })} max={40} disabled={a.busy} hint={there !== null ? say("there", { what: `${there} ${name}` }) : undefined} /></div>
     {there !== null && !/^0*$/.test(String(raw)) && !a.busy && <Golds small><Gold small onPress={() => set(displaySolanaAmountOrNull(raw, places) ?? "")}>{say("all")}</Gold></Golds>}

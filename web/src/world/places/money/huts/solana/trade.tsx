@@ -21,19 +21,19 @@ import { SOLANA } from "./words";
 const NOTCH = QUICK_SHARES.map((_, i) => i + 1);
 
 export function Trade({ d, slug, look }: { d: SolanaDesk; slug: string | null; look?: unknown }) {
-  const say = useWords("solana", SOLANA), buy = d.side === "buy", real = d.binding?.requestedMode === "live", stage = stageOf(d), q = d.preview?.quote ?? null, live = stage === "offer" || stage === "moved", left = useLeft(live ? d.preview!.deadline : null), card = useRef<HTMLElement>(null);
-  useBring(card, stage === "form" ? null : `${stage}${d.preview?.deadline ?? ""}`);
+  const say = useWords("solana", SOLANA), buy = d.side === "buy", real = d.binding?.requestedMode === "live", stage = stageOf(d), q = d.preview?.quote ?? null, live = stage === "offer" || stage === "moved", left = useLeft(live ? d.preview!.deadline : null), card = useRef<HTMLElement>(null), place = useRef<HTMLElement>(null);
+  useBring(card, stage === "form" ? null : `${stage}${d.preview?.deadline ?? ""}`, place);
   const put = typed(d.amount);
   const unit = (mint: string, n: string) => say(nameOfMint(mint) === "USDG" ? "usdg" : "sol", { n }), a = q ? unit(q.inputMint, full(q.inAmount, placesOf(q.inputMint)) ?? "") : put === null ? null : say(buy ? "usdg" : "sol", { n: put });
   const least = q ? unit(q.outputMint, short(q.minOutAmount, placesOf(q.outputMint)) ?? "") : null, r = d.receipt, word = r && stage === "requested" ? lastWord(r, d.live) : null;
   const got = r?.mode === "paper" && r.outputAmountRaw && q ? short(r.outputAmountRaw, placesOf(q.outputMint)) : null, over = stage === "recorded" || (stage === "requested" && settled(word)), seconds = left === null ? 0 : Math.max(1, Math.round(left / 1000));
-  return <section id="solana-trade" className="hut-trade-sol" aria-label={say("which")}>
+  return <section ref={place} tabIndex={-1} id="solana-trade" className="hut-trade-sol" aria-label={say("which")}>
     <Words items={[{ id: "buy", label: say("buy") }, { id: "sell", label: say("sell") }]} value={d.side} onPick={(id) => { if (!d.busy) d.chooseSide(id === "sell" ? "sell" : "buy"); }} label={say("which")} />
     <Ford side={d.side} slug={slug} look={look} at={over ? "far" : stage === "requested" ? "mid" : "near"} near={a === null ? null : { text: a }}
       far={got !== null && q ? { text: unit(q.outputMint, got) } : live && least ? { top: say("atLeast"), text: least, old: stage === "moved" && q ? short(d.preview!.movedFrom, placesOf(q.outputMint)) ?? undefined : undefined } : null}
       burn={live ? (left ?? 0) / Math.max(1, d.preview!.lifetime) : stage === "ended" ? 0 : null} onBank={stage === "form" && !d.busy ? (side) => { if (side !== d.side) d.chooseSide(side); } : undefined} />
     {stage === "form" ? d.limitsExpired ? <Ended d={d} /> : <Form d={d} buy={buy} real={real} />
-      : <section ref={card} className="hut-offer" role="group" aria-label={say("which")}>
+      : <section ref={card} tabIndex={-1} className="hut-offer" role="group" aria-label={say("which")}>
         {stage === "ended" ? <>
           <Say as="p" size="m">{say("ended")}</Say><Why>{say("endedWhy")}</Why>
           <div className="hut-boards"><Plate onPress={d.pressPreview} busy={d.busy} disabled={d.cannotPreview}>{say("askAgain")}</Plate></div><Golds small><Gold small onPress={d.invalidate}>{say("change")}</Gold></Golds>

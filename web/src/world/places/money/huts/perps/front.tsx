@@ -3,7 +3,7 @@
  * THE FRONT OF THE PERPS HUT, for somebody who never heard of leverage: what is open, what it is worth, how it ends, and
  * how to stop it. All of it is the worker's own report. What the report does not say is said to be not known.
  */
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { isPerpBlocker, perpsBlockerText, type PerpsReport } from "@merrymen/core";
 import { usd } from "@/lib/format";
 import { useFrame, useOwner } from "../../../../frame/frame";
@@ -14,6 +14,7 @@ import { amount } from "../../../../logic/amount";
 import { clock, day, isToday } from "../../../../logic/at";
 import { useMyLook } from "../../../../logic/looks";
 import { useWords } from "../../../../words";
+import { useBring } from "../bring";
 import { Golds, OnDoor } from "../drawn";
 import { PERPS } from "../words";
 import { Ask, Asked, type Order } from "./ask";
@@ -27,18 +28,18 @@ import { Slope } from "./slope";
 import type { Trade } from "./trade";
 
 export function Front({ order, offered, more }: { order: Order; offered: boolean; more: boolean }) {
-  const say = useWords("perps", PERPS), { d } = order, r = d.report, opened = r ? openedOf(r) : null, whole = opened?.whole ?? null, busy = d.actionsBlocked, halted = r?.entriesHalted === true, wait = busy ? say("waits") : undefined;
+  const say = useWords("perps", PERPS), { d } = order, r = d.report, opened = r ? openedOf(r) : null, whole = opened?.whole ?? null, busy = d.actionsBlocked, halted = r?.entriesHalted === true, wait = busy ? say("waits") : undefined, stop = useRef<HTMLDivElement>(null); useBring(d.reviewPanel, d.review, stop);
   return <>
     {whole !== null && <InSky className="hut-sky"><Big label={say("worth", { usd: usd(whole) })} roll>{usd(whole)}</Big></InSky>}
     <OnDoor quiet={!r}>{say(r ? "plank" : "plankUnread")}</OnDoor>
-    <OnHill key="front" label={say("title")} top={d.bookPhase === "positions" ? 344 : 430} className="hut hut-front">
+    <OnHill key="front" label={say("title")} top={d.bookPhase === "positions" || d.bookPhase === "loading" ? 344 : 430} className="hut hut-front">
       <Notes d={d} />
       {opened && d.bookPhase === "positions" ? <Trades opened={opened} report={r!} order={order} />
         : d.bookPhase === "empty" ? <><Say>{say("empty")}</Say>{!halted && <Why>{say(r?.blocker === "perps-off" ? "emptyOff" : "emptyWhy")}</Why>}</>
         : d.bookPhase === "loading" ? <Mist>{say("bookLoading")}</Mist>
         : d.bookPhase === "not-said" ? <Trouble onRetry={d.refresh} busy={d.busy} retry={say("refresh")}>{say("bookSilent")}</Trouble>
         : <Trouble onRetry={d.refresh} busy={d.busy} retry={say("refresh")}>{say("bookUnread")}</Trouble>}
-      <div className="hut-stop">
+      <div ref={stop} tabIndex={-1} className="hut-stop">
         {d.review ? <Ask order={order} /> : <>
           <Asked order={order} />
           {d.bookPhase !== "loading" && <Barrier down={halted} onPress={d.askCloseAll} disabled={busy} why={wait}>{say("closeAll")}</Barrier>}

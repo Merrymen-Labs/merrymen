@@ -4,7 +4,7 @@
  * these stands alone, with the one thing to do. Getting money out is under each of them.
  */
 import { usePilotAccess } from "@/pilot/usePilotAccess";
-import { useOwner } from "../../../../frame/frame";
+import { useFrame, useOwner } from "../../../../frame/frame";
 import { OnHill } from "../../../../frame/hill";
 import { Gold, Mist, Plate, Say, Trouble, Why } from "../../../../kit";
 import type { PerpsDeskState } from "../../../../logic/usePerpsDesk";
@@ -14,10 +14,11 @@ import { SignIn } from "../sign-in";
 import { PERPS } from "../words";
 
 export function WayIn({ d }: { d: PerpsDeskState }) {
-  const say = useWords("perps", PERPS), o = useOwner();
+  const say = useWords("perps", PERPS), o = useOwner(), { here } = useFrame(), stranger = o.account?.session.hosted === true && !o.account.session.address;
   return <>
     {d.phase !== "checking" && <OnDoor quiet={d.phase === "unread"}>{say(d.phase === "unread" ? "plankUnread" : "plank")}</OnDoor>}
-    <OnHill label={say("title")} className="hut hut-in">
+    {/* While the wallet is being read the hill already stands where the front will stand, so nothing jumps when the answer comes. */}
+    <OnHill label={say("title")} top={d.phase === "checking" && !stranger && !here.open ? 344 : "rest"} className="hut hut-in">
       {d.phase === "checking" ? <Mist>{say("reading")}</Mist>
         : d.phase === "unread" ? <Trouble onRetry={d.refresh} busy={d.busy} retry={say("refresh")}>{say("accountUnread")} {d.error}</Trouble>
         : d.phase === "signed-out" ? <><Say>{say("outSay")}</Say><Why>{say("what1")} {say("what2")} {say("outWhy")}</Why><SignIn onDone={() => { void o.refreshAccount(); d.refresh(); }} /><Golds><Gold href="/perps/join">{say("haveCode")}</Gold></Golds></>

@@ -1,22 +1,21 @@
 "use client";
 /** WHAT THE WALLET WOULD SIGN, read before it opens; and what is on its way, said as what it is. */
-import { useRef } from "react";
+import type { RefObject } from "react";
 import { displaySolanaAmount } from "@/lib/solana-amounts";
 import { Aside, Bow, Gold, Plate, Say } from "../../../../kit";
 import { OWNER_MAX_PRIORITY_FEE_LAMPORTS, secondsUntil } from "../../../../logic/solana-permission";
 import type { SolanaDesk } from "../../../../logic/useSolanaDesk";
 import { ACTION_NAMES, kindName, OWNER_PENDING_STUCK_MS, reviewedEffect, type SolanaOwnerActionsState } from "../../../../logic/useSolanaOwnerActions";
 import { useWords } from "../../../../words";
-import { useBring } from "../bring";
 import { Golds } from "../drawn";
 import { NoteLine } from "../perps/front";
 import { Told } from "./told";
 import { SOLANA_OUT } from "./words";
 
 const tx = (signature: string) => `https://solscan.io/tx/${encodeURIComponent(signature)}`;
-export function Review({ a }: { a: SolanaOwnerActionsState }) {
-  const say = useWords("solana-out", SOLANA_OUT), r = a.review!, max = displaySolanaAmount(OWNER_MAX_PRIORITY_FEE_LAMPORTS.toString(), 9), card = useRef<HTMLElement>(null); useBring(card, r.deadline);
-  return <section ref={card} className="hut-offer" aria-label={say("review")}>
+export function Review({ a, card }: { a: SolanaOwnerActionsState; card: RefObject<HTMLElement | null> }) {
+  const say = useWords("solana-out", SOLANA_OUT), r = a.review!, max = displaySolanaAmount(OWNER_MAX_PRIORITY_FEE_LAMPORTS.toString(), 9);
+  return <section ref={card} tabIndex={-1} className="hut-offer" aria-label={say("review")}>
     <Say>{say("review")}</Say><p className="hut-line hut-loud">{say("effect", { action: ACTION_NAMES[r.action], effect: reviewedEffect(r.request) })}</p>
     <p className="hut-line">{r.fee ? say("fee", { fee: r.fee, max }) : say("feeNone")}</p>
     {r.required && <p className="hut-line">{r.held ? say("needs", { n: r.required, held: r.held }) : say("needsOnly", { n: r.required })}</p>}
