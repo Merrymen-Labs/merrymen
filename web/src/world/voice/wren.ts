@@ -1,0 +1,35 @@
+// Made by make/make.mjs, together with the files it names. To change it, change what that reads and make it again.
+import type { Voice } from "./types";
+export const voice: Voice = {
+  sounds: {
+    giggle: [[new URL("./files/wren/giggle-1.mp3", import.meta.url).href, 1.308], [new URL("./files/wren/giggle-2.mp3", import.meta.url).href, 1.18], [new URL("./files/wren/giggle-3.mp3", import.meta.url).href, 0.813]],
+    laugh: [[new URL("./files/wren/laugh-1.mp3", import.meta.url).href, 0.896], [new URL("./files/wren/laugh-2.mp3", import.meta.url).href, 1.5], [new URL("./files/wren/laugh-3.mp3", import.meta.url).href, 0.968], [new URL("./files/wren/laugh-4.mp3", import.meta.url).href, 1.647]],
+    gasping: [[new URL("./files/wren/gasping-1.mp3", import.meta.url).href, 3.011], [new URL("./files/wren/gasping-2.mp3", import.meta.url).href, 2.216]],
+    chuckle: [[new URL("./files/wren/chuckle-1.mp3", import.meta.url).href, 0.874], [new URL("./files/wren/chuckle-2.mp3", import.meta.url).href, 0.804]],
+    whoa: [[new URL("./files/wren/whoa-1.mp3", import.meta.url).href, 0.764], [new URL("./files/wren/whoa-2.mp3", import.meta.url).href, 0.766], [new URL("./files/wren/whoa-3.mp3", import.meta.url).href, 0.733]],
+    whoaoa: [[new URL("./files/wren/whoaoa-1.mp3", import.meta.url).href, 1.187], [new URL("./files/wren/whoaoa-2.mp3", import.meta.url).href, 1.39]],
+    yell: [[new URL("./files/wren/yell-1.mp3", import.meta.url).href, 1.393], [new URL("./files/wren/yell-2.mp3", import.meta.url).href, 1.468]],
+    oof: [[new URL("./files/wren/oof-1.mp3", import.meta.url).href, 0.724], [new URL("./files/wren/oof-2.mp3", import.meta.url).href, 0.494], [new URL("./files/wren/oof-3.mp3", import.meta.url).href, 0.516]],
+    hm: [[new URL("./files/wren/hm-1.mp3", import.meta.url).href, 0.46], [new URL("./files/wren/hm-2.mp3", import.meta.url).href, 0.434]],
+    huh: [[new URL("./files/wren/huh-1.mp3", import.meta.url).href, 0.623], [new URL("./files/wren/huh-2.mp3", import.meta.url).href, 0.641]],
+    mmm: [[new URL("./files/wren/mmm-1.mp3", import.meta.url).href, 1.125], [new URL("./files/wren/mmm-2.mp3", import.meta.url).href, 1.094], [new URL("./files/wren/mmm-3.mp3", import.meta.url).href, 0.965]],
+    hmm: [[new URL("./files/wren/hmm-1.mp3", import.meta.url).href, 0.969], [new URL("./files/wren/hmm-2.mp3", import.meta.url).href, 1.008]],
+    oh: [[new URL("./files/wren/oh-1.mp3", import.meta.url).href, 1.078], [new URL("./files/wren/oh-2.mp3", import.meta.url).href, 1.178]],
+    joy: [[new URL("./files/wren/joy-1.mp3", import.meta.url).href, 0.885], [new URL("./files/wren/joy-2.mp3", import.meta.url).href, 0.75]],
+    aha: [[new URL("./files/wren/aha-1.mp3", import.meta.url).href, 0.882], [new URL("./files/wren/aha-2.mp3", import.meta.url).href, 0.859]],
+    sigh: [[new URL("./files/wren/sigh-1.mp3", import.meta.url).href, 0.808], [new URL("./files/wren/sigh-2.mp3", import.meta.url).href, 0.851]],
+    ow: [[new URL("./files/wren/ow-1.mp3", import.meta.url).href, 0.787], [new URL("./files/wren/ow-2.mp3", import.meta.url).href, 0.811]],
+    hup: [[new URL("./files/wren/hup-1.mp3", import.meta.url).href, 0.217], [new URL("./files/wren/hup-2.mp3", import.meta.url).href, 0.449]],
+    yawn: [[new URL("./files/wren/yawn-1.mp3", import.meta.url).href, 3.212], [new URL("./files/wren/yawn-2.mp3", import.meta.url).href, 2.217]],
+    hum: [[new URL("./files/wren/hum-1.mp3", import.meta.url).href, 3.982], [new URL("./files/wren/hum-2.mp3", import.meta.url).href, 4.226]],
+    sneeze: [[new URL("./files/wren/sneeze-1.mp3", import.meta.url).href, 1.331, 0.1], [new URL("./files/wren/sneeze-2.mp3", import.meta.url).href, 1.216, 0.11]],
+    dizzy: [[new URL("./files/wren/dizzy-1.mp3", import.meta.url).href, 1.779], [new URL("./files/wren/dizzy-2.mp3", import.meta.url).href, 1.729]],
+    groan: [[new URL("./files/wren/groan-1.mp3", import.meta.url).href, 0.908]],
+    phew: [[new URL("./files/wren/phew-1.mp3", import.meta.url).href, 0.88], [new URL("./files/wren/phew-2.mp3", import.meta.url).href, 0.856]],
+    pant: [[new URL("./files/wren/pant-1.mp3", import.meta.url).href, 2.869], [new URL("./files/wren/pant-2.mp3", import.meta.url).href, 2.365]],
+    nuh: [[new URL("./files/wren/nuh-1.mp3", import.meta.url).href, 1.009], [new URL("./files/wren/nuh-2.mp3", import.meta.url).href, 0.985]],
+  },
+  lines: {
+  },
+  early: {"sounds":["hm","giggle","laugh","whoa","huh","mmm","yell","oof","ow","gasping","phew","chuckle","aha"],"lines":[]},
+};

@@ -1,0 +1,35 @@
+// Made by make/make.mjs, together with the files it names. To change it, change what that reads and make it again.
+import type { Voice } from "./types";
+export const voice: Voice = {
+  sounds: {
+    giggle: [[new URL("./files/robin/giggle-1.mp3", import.meta.url).href, 0.942], [new URL("./files/robin/giggle-2.mp3", import.meta.url).href, 0.895], [new URL("./files/robin/giggle-3.mp3", import.meta.url).href, 0.749]],
+    laugh: [[new URL("./files/robin/laugh-1.mp3", import.meta.url).href, 1.121], [new URL("./files/robin/laugh-2.mp3", import.meta.url).href, 1.028], [new URL("./files/robin/laugh-3.mp3", import.meta.url).href, 0.817], [new URL("./files/robin/laugh-4.mp3", import.meta.url).href, 0.903]],
+    gasping: [[new URL("./files/robin/gasping-1.mp3", import.meta.url).href, 2.135], [new URL("./files/robin/gasping-2.mp3", import.meta.url).href, 2.908]],
+    chuckle: [[new URL("./files/robin/chuckle-1.mp3", import.meta.url).href, 0.996], [new URL("./files/robin/chuckle-2.mp3", import.meta.url).href, 0.947]],
+    whoa: [[new URL("./files/robin/whoa-1.mp3", import.meta.url).href, 0.744], [new URL("./files/robin/whoa-2.mp3", import.meta.url).href, 0.748], [new URL("./files/robin/whoa-3.mp3", import.meta.url).href, 0.773]],
+    whoaoa: [[new URL("./files/robin/whoaoa-1.mp3", import.meta.url).href, 1.178], [new URL("./files/robin/whoaoa-2.mp3", import.meta.url).href, 1.235]],
+    yell: [[new URL("./files/robin/yell-1.mp3", import.meta.url).href, 1.959], [new URL("./files/robin/yell-2.mp3", import.meta.url).href, 1.701]],
+    oof: [[new URL("./files/robin/oof-1.mp3", import.meta.url).href, 0.505], [new URL("./files/robin/oof-2.mp3", import.meta.url).href, 0.516], [new URL("./files/robin/oof-3.mp3", import.meta.url).href, 0.557]],
+    hm: [[new URL("./files/robin/hm-1.mp3", import.meta.url).href, 0.48], [new URL("./files/robin/hm-2.mp3", import.meta.url).href, 0.498]],
+    huh: [[new URL("./files/robin/huh-1.mp3", import.meta.url).href, 0.652], [new URL("./files/robin/huh-2.mp3", import.meta.url).href, 0.559]],
+    mmm: [[new URL("./files/robin/mmm-1.mp3", import.meta.url).href, 0.946], [new URL("./files/robin/mmm-2.mp3", import.meta.url).href, 1.03], [new URL("./files/robin/mmm-3.mp3", import.meta.url).href, 1.053]],
+    hmm: [[new URL("./files/robin/hmm-1.mp3", import.meta.url).href, 1.014], [new URL("./files/robin/hmm-2.mp3", import.meta.url).href, 1.05]],
+    oh: [[new URL("./files/robin/oh-1.mp3", import.meta.url).href, 1.029], [new URL("./files/robin/oh-2.mp3", import.meta.url).href, 1.091]],
+    joy: [[new URL("./files/robin/joy-1.mp3", import.meta.url).href, 0.985], [new URL("./files/robin/joy-2.mp3", import.meta.url).href, 0.912]],
+    aha: [[new URL("./files/robin/aha-1.mp3", import.meta.url).href, 0.815], [new URL("./files/robin/aha-2.mp3", import.meta.url).href, 0.867]],
+    sigh: [[new URL("./files/robin/sigh-1.mp3", import.meta.url).href, 0.897], [new URL("./files/robin/sigh-2.mp3", import.meta.url).href, 0.868]],
+    ow: [[new URL("./files/robin/ow-1.mp3", import.meta.url).href, 0.824], [new URL("./files/robin/ow-2.mp3", import.meta.url).href, 0.795]],
+    hup: [[new URL("./files/robin/hup-1.mp3", import.meta.url).href, 0.213], [new URL("./files/robin/hup-2.mp3", import.meta.url).href, 0.44]],
+    yawn: [[new URL("./files/robin/yawn-1.mp3", import.meta.url).href, 3.099], [new URL("./files/robin/yawn-2.mp3", import.meta.url).href, 3.258]],
+    hum: [[new URL("./files/robin/hum-1.mp3", import.meta.url).href, 3.378], [new URL("./files/robin/hum-2.mp3", import.meta.url).href, 3.868]],
+    sneeze: [[new URL("./files/robin/sneeze-1.mp3", import.meta.url).href, 1.333, 0.5], [new URL("./files/robin/sneeze-2.mp3", import.meta.url).href, 1.192, 0.02]],
+    dizzy: [[new URL("./files/robin/dizzy-1.mp3", import.meta.url).href, 1.654], [new URL("./files/robin/dizzy-2.mp3", import.meta.url).href, 1.256]],
+    groan: [[new URL("./files/robin/groan-1.mp3", import.meta.url).href, 1.369]],
+    phew: [[new URL("./files/robin/phew-1.mp3", import.meta.url).href, 0.826], [new URL("./files/robin/phew-2.mp3", import.meta.url).href, 0.872]],
+    pant: [[new URL("./files/robin/pant-1.mp3", import.meta.url).href, 2.198], [new URL("./files/robin/pant-2.mp3", import.meta.url).href, 2.729]],
+    nuh: [[new URL("./files/robin/nuh-1.mp3", import.meta.url).href, 0.939], [new URL("./files/robin/nuh-2.mp3", import.meta.url).href, 1.05]],
+  },
+  lines: {
+  },
+  early: {"sounds":["hm","giggle","laugh","whoa","huh","mmm","yell","oof","ow","gasping","phew","chuckle","aha"],"lines":[]},
+};
