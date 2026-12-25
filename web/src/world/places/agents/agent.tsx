@@ -25,8 +25,9 @@ import { HISTORY_WORDS, useAgentProfile } from "../../logic/useAgentProfile";
 import { useBookSwitch } from "../../logic/useBookSwitch";
 import { useFeed } from "../../logic/useFeed";
 import { agoInFull } from "../../logic/when";
+import { comma, stop } from "../../logic/line";
 import type { Look } from "../../look";
-import { useWords, Spoken } from "../../words";
+import { useSpoken, useWords, Spoken } from "../../words";
 import { flat, tagOf } from "./acts";
 import { Best, Holds, Part, Trades } from "./agent-lists";
 import { breathOf, shortOf } from "./air";
@@ -86,10 +87,10 @@ function useDeeds(posts: Thesis[]): Deeds {
 
 function Page({ agent, look, isMine, low, tight, deeds, posts, nowMs, summary, failed, retry }: { agent: ProfileAgent; look: Look; isMine: boolean; /** The name does not fit into the sky. */ low: boolean; tight: boolean; deeds: Deeds; posts: Thesis[]; nowMs: number; /** Only the row of the ranking could be read. */ summary: boolean; failed: boolean; retry: () => void }) {
   const say = useWords("agents", AGENTS), { live, profileActivityError, account } = useOwner(), slug = agent.slug, p = useAgentProfile({ agent, theses: posts, isMine }), { performance: r } = p, send = useSend(agentHref(slug), agent.name), [long, setLong] = useState(4), { rows } = deeds, faceOf = useCallback(() => look, [look]);
-  const how = (agent.thesis && plain(agent.thesis, say)) || (p.g.known === false ? say("noHow", { name: agent.name }) : say("howName", { how: strategyName(p.g.id) })), x = agent.ownerVerified === true ? xProfileUrl(agent.owner) : null, stats = p.stats.map((s) => plain(s, say)).filter((s) => !/^0 /.test(s)), called = useRoomName(slug, agent.name);
+  const how = (agent.thesis && plain(agent.thesis, say)) || (p.g.known === false ? say("noHow", { name: agent.name }) : say("howName", { how: strategyName(p.g.id) })), x = agent.ownerVerified === true ? xProfileUrl(agent.owner) : null, spoken = useSpoken(), counted = p.stats.filter((s) => !/^0 /.test(s)), stats = counted.map((s) => spoken(plain(s, say))), called = useRoomName(slug, agent.name);
   // Practice is said once for one thing: where the number of its trades says it, no second line does.
-  const told = stats.some((s) => /practice/.test(s)), does = agent.mode === "paper" ? (told || r.book === "paper" ? null : say("onPractice")) : agent.mode && agent.mode !== "live" ? say("notNow") : null, unread = summary && failed, reading = summary && !failed;
-  const facts = [p.g.known === false || !agent.thesis ? "" : strategyName(p.g.id), ...stats].filter(Boolean).join(", "), figure = r.state === null && p.displayPnl !== null;
+  const told = counted.some((s) => / paper trades?$/.test(s)), does = agent.mode === "paper" ? (told || r.book === "paper" ? null : say("onPractice")) : agent.mode && agent.mode !== "live" ? say("notNow") : null, unread = summary && failed, reading = summary && !failed;
+  const facts = [p.g.known === false || !agent.thesis ? "" : strategyName(p.g.id), ...stats].filter(Boolean).join(comma()), figure = r.state === null && p.displayPnl !== null;
   // Where there is no return and no word for its state, the reason stands in the place of the figure: a bare dash says nothing.
   const instead = !figure && r.state === null ? p.notes[0] ?? null : null, notes = instead ? p.notes.slice(1) : p.notes;
   // Whoever never traded has that said once, in the big letters. The lists that would only say it again come with the first trade.
@@ -98,7 +99,7 @@ function Page({ agent, look, isMine, low, tight, deeds, posts, nowMs, summary, f
     {low && <h1 className="ag-name"><Name name={agent.name} size={tight ? 60 : 72} /></h1>}
     {failed && <p className="ag-warn" role="status">{say(summary ? "partly" : "older")} <Gold small onPress={retry}>{say("retry")}</Gold></p>}
     <Head as={low ? "h2" : "h1"} size="m">{how}</Head>
-    <p className="ag-small ag-facts">{isMine && <span>{say(p.own ? "othersSeeLess" : "othersSee")}</span>}{facts && <span>{`${facts[0]!.toUpperCase()}${facts.slice(1)}`}.</span>}{called && <span>{say("calledIt", { name: called })}</span>}{does && <span className="ag-wood">{does}</span>}{x && <span>{glue(say.with("ownerIs", { owner: <Gold small href={x}>{agent.owner}</Gold> }))}</span>}</p>
+    <p className="ag-small ag-facts">{isMine && <span>{say(p.own ? "othersSeeLess" : "othersSee")}</span>}{facts && <span>{`${facts[0]!.toUpperCase()}${facts.slice(1)}${stop()}`}</span>}{called && <span>{say("calledIt", { name: called })}</span>}{does && <span className="ag-wood">{does}</span>}{x && <span>{glue(say.with("ownerIs", { owner: <Gold small href={x}>{agent.owner}</Gold> }))}</span>}</p>
     <Hung slug={slug} look={look} />
     {!isMine && <Listen slug={slug} name={agent.name} look={look} />}
 

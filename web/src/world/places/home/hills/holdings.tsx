@@ -18,8 +18,9 @@ import { amount } from "../../../logic/amount";
 import { when } from "../../../logic/at";
 import { coinHref } from "../../../logic/place";
 import { OrderCard, OrderReceipt } from "../../../parts/order";
-import { useWords } from "../../../words";
-import { wordOf } from "@/merryman/mood";
+import { useSpoken, useWords } from "../../../words";
+import { stateKey } from "../talk/lines";
+import { HOMETALK } from "../talk/words";
 import { short } from "../lines";
 import { countedNoMore } from "../worth";
 import { change } from "../../market/figures";
@@ -42,7 +43,7 @@ type Words = ReturnType<typeof useWords<typeof HILLS>>; type Key = keyof typeof 
 const MOST = { phone: 61, wide: 91 }, FLAGS = 8;
 
 function Open() {
-  const o = useOwner(), { s, feed, nowMs, checked, simulated, why } = useNow(), f = useFrame(), top = useTop(), say = useWords("hills", HILLS), standing = useStanding(), { account, chat, mine, autonomy } = o, body = o.sources.feed.body;
+  const o = useOwner(), { s, feed, nowMs, checked, simulated, why } = useNow(), f = useFrame(), top = useTop(), say = useWords("hills", HILLS), talk = useWords("talk", HOMETALK), spoken = useSpoken(), standing = useStanding(), { account, chat, mine, autonomy } = o, body = o.sources.feed.body;
   const stopped = account?.status.exists !== true, past = stopped || checked, /* nobody counts it now: what it was is said with its time */ old = past || countedNoMore(s.kind), rows = body as { equity?: { cash_usdg?: unknown; vault_usdg?: unknown }[] } | null, last = rows?.equity?.at(-1) ?? null;
 
   // The books say when a line belongs where; a line that somebody may be reaching for stays where it is.
@@ -81,7 +82,7 @@ function Open() {
   useEffect(() => { if (openKey) setLast(openKey); }, [openKey]);
   // The question grows while the coin behind it is looked up: its two answers are brought into sight once it has.
   const { calm } = f; useEffect(() => { if (!openKey) return; const t = setTimeout(() => document.querySelector(".hl-ask .t-card")?.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" }), 420); return () => clearTimeout(t); }, [openKey, calm]);
-  const under = lastKey && all?.some((h) => h.key === lastKey) ? lastKey : null, word = stopped ? null : wordOf(autonomy.state, { recovery: o.recovery !== null, expired: autonomy.rule === "expired", needsOwner: autonomy.needsOwnerAction }), name = mine?.name ?? o.stoppedAgent?.name ?? null;
+  const under = lastKey && all?.some((h) => h.key === lastKey) ? lastKey : null, word = stopped ? null : talk(stateKey(autonomy.state, { recovery: o.recovery !== null, expired: autonomy.rule === "expired", needsOwner: autonomy.needsOwnerAction })), name = mine?.name ?? o.stoppedAgent?.name ?? null;
 
   return <>
     {mode === "land" && walk ? <WalkLand w={walk} flags={flags} who={o.mineSlug ?? ""} nowMs={nowMs} /> : <Total usd={stopped ? o.stoppedBook?.figures?.equityUsdg ?? seen.at(-1)?.v ?? null : checked ? feed?.measured?.equityUsdg ?? null : mine?.equity ?? real} paper={paper} past={past} atMs={old ? atMs : null} nowMs={nowMs} say={say} />}
@@ -98,7 +99,7 @@ function Open() {
       </ul>}
       {once && !(once === "off" && standing) && all?.some((h) => h.kind !== "thinking") && <p className="hl-rule">{say(ONCE[once])}</p>}
       <div className="hl-money"><Rows>
-        <Row title={stopped ? say(paper ? "lastPaper" : "lastCash") : autonomy.moneyLabel} right={cash === null ? DASH : usd(cash)} under={cash === null ? say("notRead") : undefined} />
+        <Row title={stopped ? say(paper ? "lastPaper" : "lastCash") : spoken(autonomy.moneyLabel)} right={cash === null ? DASH : usd(cash)} under={cash === null ? say("notRead") : undefined} />
         {vaults !== null && vaults < 0.005 ? null : <Row title={say("vaults")} right={vaults === null ? DASH : usd(vaults)} under={vaults === null ? say("notRead") : undefined} />}
         {simulated && !past && <Row title={say("realHere")} right={real === null ? DASH : usd(real)} under={real === null ? say("notRead") : undefined} />}
       </Rows></div>

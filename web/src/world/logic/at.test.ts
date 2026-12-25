@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { byNight, clock, day, exactly, isToday, shortDay, when } from "./at";
+import { byNight, clock, day, exactly, isToday, shortDay, when, yearBare } from "./at";
+import { comma, gap, stop } from "./line";
+import { agoWords } from "./when";
 
 const at = (y: number, m: number, d: number, h: number, min: number) => new Date(y, m - 1, d, h, min, 5).getTime();
 const now = at(2027, 1, 23, 14, 30);
@@ -27,4 +29,17 @@ test("how long something still lasts is counted by midnights: its last day is to
 test("what is to come says which day", () => {
   assert.equal(when(at(2027, 1, 23, 20, 0), now), "20:00"); assert.equal(when(at(2027, 1, 24, 1, 0), now), "tomorrow, 01:00"); assert.equal(when(at(2027, 1, 26, 9, 5), now), "26 January, 09:05");
   assert.equal(isToday(at(2027, 1, 24, 1, 0), now), false);
+});
+
+test("a Russian year does not bring a second full stop to the end of a sentence", () => {
+  const written = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long", year: "numeric" }).format(at(2027, 1, 6, 12, 0));
+  assert.equal(`до ${yearBare(written)}.`, "до 6 января 2027."); assert.equal(yearBare("6 January 2027"), "6 January 2027"); assert.equal(yearBare("2 г."), "2 г.", "a gram is no year");
+});
+
+test("what is put together here follows the reader's own language: its signs, its spaces, and no capital in the middle of a sentence", () => {
+  const had = (globalThis as { document?: unknown }).document, as = <T,>(lang: string, f: () => T): T => { (globalThis as { document?: unknown }).document = { documentElement: { lang } }; try { return f(); } finally { if (had === undefined) delete (globalThis as { document?: unknown }).document; else (globalThis as { document?: unknown }).document = had; } };
+  const yesterday = at(2027, 1, 22, 16, 33);
+  assert.equal(when(yesterday, now), "yesterday, 16:33"); assert.equal(as("ja", () => when(yesterday, now)), "昨日 16:33"); assert.equal(as("vi", () => when(yesterday, now)), "hôm qua, 16:33");
+  assert.deepEqual([comma(), stop(), gap()], [", ", ".", " "]); assert.deepEqual(as("ja", () => [comma(), stop(), gap()]), ["、", "。", ""]); assert.deepEqual(as("zh-CN", () => [comma(), stop(), gap()]), ["，", "。", ""]);
+  assert.equal(as("zh-CN", () => agoWords(now, now)), "刚刚", "it has just happened, it is not happening"); assert.equal(agoWords(now, now), "just now");
 });

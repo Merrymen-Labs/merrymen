@@ -90,7 +90,7 @@ export const AGENTS = {
   ppractice1: "{n} practice trade",
   ppractice: "{n} practice trades",
   pholds: "holds for about {time}",
-  psince: "here since {day}",
+  psince: "here since {day}", pasOf: "as of {when}", pshare: "{n} of its money", preturn: "{n} so far", pheld: "held",
   pmeasured: "Return measured {when}",
   // What somebody did: with their name, and without it where everybody knows who.
   dBought: "{who} bought {what}", dSold: "{who} sold {what}", dHeld: "{who} held {what}", dBuying: "{who} is buying {what}", dSelling: "{who} is selling {what}", dHolding: "{who} is holding {what}", dTriedBuy: "{who} tried to buy {what}", dTriedSell: "{who} tried to sell {what}", dTriedHold: "{who} meant to hold {what}", dWouldBuy: "{who} would buy {what}", dWouldSell: "{who} would sell {what}", dWouldHold: "{who} would hold {what}", dWaiting: "{who} is waiting on {what}", dStillWaiting: "{who} is still waiting on {what}", dAllWaiting: "{who} are waiting on {what}", dWrote: "{who} wrote about {what}",

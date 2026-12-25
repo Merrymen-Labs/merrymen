@@ -3,6 +3,7 @@
  * coin put side by side: in Japanese the coin comes before the verb, and in Turkish the verb changes what stands before it.
  */
 import type { ReactNode } from "react";
+import { comma } from "../../logic/line";
 import type { NewsRow, PracticeFold } from "../../logic/news-rows";
 import type { Say } from "../../words";
 import type { AGENTS } from "./words";
@@ -35,7 +36,7 @@ export function tagged(say: Words, row: Pick<NewsRow, "verb">, coin: string | nu
 }
 /** "Practice: Tuck, Ash and 2 more, 6 buys" */
 export function foldSaid(say: Words, { names, more, buys, sales, tries }: PracticeFold["told"]): string {
-  const who = more ? say("foldMore", { names: names.join(", "), n: more }) : names.length > 1 ? `${names.slice(0, -1).join(", ")} ${say("and")} ${names.at(-1)}` : names[0]!;
+  const who = more ? say("foldMore", { names: names.join(comma()), n: more }) : names.length > 1 ? `${names.slice(0, -1).join(comma())} ${say("and")} ${names.at(-1)}` : names[0]!;
   const some = (n: number, one: "foldBuy" | "foldSale" | "foldTry", many: "foldBuys" | "foldSales" | "foldTries") => (n > 0 ? [say(n === 1 ? one : many, { n })] : []);
-  return say("fold", { all: [who, ...some(buys, "foldBuy", "foldBuys"), ...some(sales, "foldSale", "foldSales"), ...some(tries, "foldTry", "foldTries")].join(", ") });
+  return say("fold", { all: [who, ...some(buys, "foldBuy", "foldBuys"), ...some(sales, "foldSale", "foldSales"), ...some(tries, "foldTry", "foldTries")].join(comma()) });
 }

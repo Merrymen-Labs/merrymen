@@ -7,6 +7,7 @@
 import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { Art, Gold, Say } from "../../kit";
 import { cx } from "../../kit/touch";
+import { Spoken } from "../../words";
 import { useFrame } from "../../frame/frame";
 import type { Speak } from "./figures";
 import { hasOldName } from "./find";
@@ -52,7 +53,7 @@ export function Under({ id, say, children, bare }: { id: LineId; say: Speak; chi
   }, [id, calm, wide]);
   const way = tent ? wayOf(tent.f.v) : null, waits = l.dial && way !== null && !wayReads(way, l.dial);
   return <div className="s-under" id={`s-${id}`} ref={el}><div className="s-under-in">
-    {waits && <p className="s-waits">{isWay(way) ? WAYS[way].instead : ""} {say("notNow")}</p>}
+    {waits && <p className="s-waits">{isWay(way) ? <Spoken>{WAYS[way].instead}</Spoken> : ""} {say("notNow")}</p>}
     {children}
     {!bare && means && <p className="s-means">{means}</p>}
     {!bare && l.guard && <p className="s-means s-guard">{say("guard")}</p>}

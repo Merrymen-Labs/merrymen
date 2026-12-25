@@ -27,8 +27,10 @@ function units(ms: number): [number, Unit] {
 const SHORT: Record<Unit, string> = { minute: "min", hour: "h", day: "days", month: "months", year: "years" };
 /** Null in English, which has its words here. */
 const other = (): string | null => { const l = displayLocale(); return /^en\b/.test(l) ? null : l; };
+/** Where the word for "now" would say that it is happening, not that it has just happened. */
+const JUST: Record<string, string> = { zh: "刚刚", th: "เมื่อสักครู่", ja: "たった今", ko: "방금" };
 const back = (l: string, style: "short" | "long", atMs: number, nowMs: number): string => {
-  if (nowMs - atMs < MINUTE) return new Intl.RelativeTimeFormat(l, { numeric: "auto" }).format(0, "second");
+  if (nowMs - atMs < MINUTE) return JUST[l.slice(0, 2)] ?? new Intl.RelativeTimeFormat(l, { numeric: "auto" }).format(0, "second");
   const [n, unit] = units(nowMs - atMs); return new Intl.RelativeTimeFormat(l, { numeric: "always", style, numberingSystem: "latn" } as Intl.RelativeTimeFormatOptions).format(-n, unit);
 };
 

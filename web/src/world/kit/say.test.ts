@@ -102,6 +102,6 @@ test("an address is shown whole and copied whole, and a copy that failed is not 
   const d = testDom(); const at = "0x7f3A9c1B22e04D5aF0b81C6632d9E1a4C05b77De"; let got = ""; try {
     assert.deepEqual(inFours(at).slice(0, 3), ["0x", "7f3A", "9c1B"]); assert.equal(inFours(at).join(""), at); await d.render(h(Address, { value: at, label: "My account" })); assert.equal(d.container.querySelector("code")!.textContent, at);
     await d.click("Copy"); await wait(5); assert.match(d.container.textContent!, /Not copied/); assert.doesNotMatch(d.container.textContent!, /Copied/);
-    Object.defineProperty(d.dom.window.navigator, "clipboard", { configurable: true, value: { writeText: async (t: string) => { got = t; } } }); await d.click("Copy"); await wait(5); assert.equal(got, at); assert.match(d.container.textContent!, /Copied/); assert.equal(nameOf(d.container.querySelector("button")!), "Copy My account");
+    Object.defineProperty(d.dom.window.navigator, "clipboard", { configurable: true, value: { writeText: async (t: string) => { got = t; } } }); await d.click("Copy"); await wait(5); assert.equal(got, at); assert.match(d.container.textContent!, /Copied/); assert.equal(nameOf(d.container.querySelector("button")!), "Copy: My account");
   } finally { await d.close(); }
 });

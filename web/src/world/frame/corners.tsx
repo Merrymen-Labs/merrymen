@@ -3,11 +3,13 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Art, Plate, play } from "../kit";
 import { buzz } from "../kit/touch";
+import { useWords } from "../words";
+import { WORLD } from "../words-world";
 import { useFrame } from "./frame";
 import { clamp, Cord, HTML, Lamp, LANTERN_BOX, onBeat, ROPE_BOX } from "./tools";
 
 /** The name of the house, until there is a lantern to hang in its place. */
-export function Mark() { return <a className="fmark mw-touch" href="/home" aria-label="merrymen, home"><Art name="mark" size={21} /><b>merrymen</b></a>; }
+export function Mark() { const say = useWords("world", WORLD); return <a className="fmark mw-touch" href="/home" aria-label={`merrymen, ${say("home").toLocaleLowerCase()}`}><Art name="mark" size={21} /><b>merrymen</b></a>; }
 
 export function Lantern({ left, whole, state, word, until, href }: { /** Days, or null when it was not read. */ left: number | null; whole: number; state: "lit" | "low" | "dark" | "unknown"; /** "12 days" */ word: string; /** "to 23 Jan" */ until?: string; href: string }) {
   const svg = useRef<SVGSVGElement>(null), lamp = useRef<Lamp | null>(null), { calm, go } = useFrame();

@@ -48,3 +48,16 @@ test("a day and an hour are written as everywhere else here", () => {
   assert.equal(plain("Joined Nov 14, 2026"), "here since 14\u00a0Nov 2026"); assert.equal(plain("as of Dec 22, 05:38 AM"), "as of 22\u00a0Dec, 05:38"); assert.equal(plain("P&L measured Dec 25, 2026, 12:05 AM"), "Return measured 25\u00a0Dec 2026, 00:05");
   assert.equal(plain("as of Dec 2, 12:30 PM"), "as of 2\u00a0Dec, 12:30"); assert.equal(plain("as of 22. Dez., 05:38"), "as of 22. Dez., 05:38"); assert.equal(plain("Something new in May."), "Something new in May.");
 });
+
+test("how long it holds is written with the short words of the reader's language, and a Russian year has no full stop of its own", () => {
+  const had = (globalThis as { document?: unknown }).document;
+  try {
+    (globalThis as { document?: unknown }).document = { documentElement: { lang: "ru" } };
+    const said = plain("avg hold 7h 12m"); assert.match(said, /7\s?ч\s12\s?мин/); assert.doesNotMatch(said, /\dh|\dm\b/);
+    assert.equal(plain("Joined 14 нояб. 2026 г."), "here since 14 нояб. 2026");
+  } finally { if (had === undefined) delete (globalThis as { document?: unknown }).document; else (globalThis as { document?: unknown }).document = had; }
+});
+
+test("what stands at the right of a holding is said too, not left in the old words", () => {
+  assert.equal(plain("26% allocation"), "26% of its money"); assert.equal(plain("20.5% allocation"), "20.5% of its money"); assert.equal(plain("+4.1% return"), "+4.1% so far"); assert.equal(plain("Held"), "held");
+});

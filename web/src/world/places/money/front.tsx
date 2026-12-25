@@ -12,7 +12,7 @@ import { useNews } from "../../frame/show";
 import { Big, Gold, Mist, Plate, Say, Trouble, Why } from "../../kit";
 import { moreOrLess, spentToday } from "../../logic/owner-feed";
 import { planNote, planOf, RESTS_SAID } from "../../logic/plan";
-import { useWords } from "../../words";
+import { useSpoken, useWords } from "../../words";
 import { HOME } from "../home/words";
 import { recordedAs, worthOf } from "../home/worth";
 import { Back, Boards, Golds, Line, useAgentName } from "./bits";
@@ -27,7 +27,7 @@ import type { Who } from "./who";
 import { MONEY } from "./words";
 
 export function Front({ who, more }: { who: Who; more: boolean }) {
-  const say = useWords("money", MONEY), home = useWords("home", HOME), f = useFrame(), o = useOwner(), { s, feed, nowMs, simulated, checked } = useNow(), { moved, seen } = useNews();
+  const say = useWords("money", MONEY), home = useWords("home", HOME), spoken = useSpoken(), f = useFrame(), o = useOwner(), { s, feed, nowMs, simulated, checked } = useNow(), { moved, seen } = useNews();
   const status = o.account?.status, name = useAgentName(), had = who === "own" || who === "check" || who === "stopped";
   const { dollars, wei } = pocketsOf(status), belt = beltOf(o.perDay, dayOf(status), spentToday(feed, nowMs)), wall = wallOf(status, nowMs), stand = who === "own" ? standOf(s.kind) : null, quiet = workerSilentSince(status);
   const worth = had ? worthOf({ kind: who === "own" ? s.kind : who === "check" ? "check" : "stopped", equity: o.mine?.equity ?? null, simulated, realCash: realCashOf(o.account), paperLabel: o.autonomy.moneyLabel, feed, moved: moreOrLess(feed, { simulated, moneyCheck: checked }), stopped: o.stoppedBook?.figures ?? null }) : null;
@@ -43,7 +43,7 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
   const worthNow = o.mine?.equity ?? null, empty = who === "own" && dollars === 0 && (worthNow === 0 || (worthNow === null && !!feed && feed.measured === null && feed.landed === 0)), /* practice pays no fee, and is told of none */ noFee = who === "own" && !simulated && !stand?.void && wei === 0n && status?.gasSponsored !== true;
   const energy = who === "own" && status?.energy ? energyView(status.energy, nowMs / 1000) : null, spent = energy && energy.kind !== "none" && energy.spent ? status!.energy!.resetsAt * 1000 : null, price = who === "own" ? planNote(planOf(status), nowMs / 1000) : null;
   const number = worth && <Big label={worth.usd === null ? home("worthNone") : say("worth", { usd: usd(worth.usd), name })} roll onPress={() => f.go("/home#holdings")}>{worth.usd === null ? "–" : usd(worth.usd)}</Big>;
-  const about = worth && (worth.under?.kind === "recorded" ? worth.usd === null || worth.under.atMs === null ? home("neverRecorded") : home(recordedAs(worth.under), { when: when(worth.under.atMs, nowMs) }) : worth.under?.kind === "cash" ? home("realHere") : worth.under?.kind === "practice" ? <><span>{home("realHere")}</span><br /><span>{home("paper", { label: worth.under.label, usd: usd(worth.under.paper) })}</span></> : say("under", { name }));
+  const about = worth && (worth.under?.kind === "recorded" ? worth.usd === null || worth.under.atMs === null ? home("neverRecorded") : home(recordedAs(worth.under), { when: when(worth.under.atMs, nowMs) }) : worth.under?.kind === "cash" ? home("realHere") : worth.under?.kind === "practice" ? <><span>{home("realHere")}</span><br /><span>{home("paper", { label: spoken(worth.under.label), usd: usd(worth.under.paper) })}</span></> : say("under", { name }));
   return <>
     {/* The number stands in the sky where the window is as high as the phone. Where the bars of a browser take their part he and the chest need all of the picture, and the number is the first line of the hill: the stylesheet decides, so that it is right before anything was measured. */}
     {worth && !rest && <InSky className="mny-sky">{number}<p className="mw-air mny-under">{about}</p></InSky>}

@@ -5,6 +5,7 @@ import { Fold } from "../../kit";
 import { ContractLine, Level, Measure, Turn } from "./controls";
 import { list, type Speak } from "./figures";
 import { useTent, type Tent } from "./form";
+import { Spoken } from "../../words";
 import { Line, useOpenLine } from "./line";
 import { isWay, WAYS, onlyGuards, wayReads } from "./reads";
 import { lineOf, type LineId } from "./table";
@@ -50,7 +51,7 @@ export function Monologue({ ids, tent, say }: { ids: readonly LineId[]; tent: Te
   const way = wayOf(tent.f.v), open = useOpenLine(), waits = (x: LineId) => { if (x === "level") return onlyGuards(way); const d = lineOf(x).dial; return d !== undefined && !wayReads(way, d); }, now = ids.filter((x) => !waits(x)), later = ids.filter(waits);
   const line = (x: LineId, quiet: boolean) => { const t = tell(x, tent.f, say); if (!t) return null; const keys = lineOf(x).keys; return <Fragment key={x}><Line id={x} tale={t} say={say} quiet={quiet} href={ELSEWHERE[x]} unkept={x !== "level" && tent.changes.some((c) => keys.includes(c.key))}><Control id={x} say={say} /></Line></Fragment>; };
   if (!ids.length) return null; return <div className="s-lines">{now.map((x) => line(x, false))}
-    {later.length > 0 && <div className="s-later"><Fold label={say("laterN", { n: later.length })} open={open !== null && later.includes(open)}><p className="s-means">{isWay(way) ? WAYS[way].instead : say("d_own")} {say("laterWhy")}</p>{later.map((x) => line(x, true))}</Fold></div>}
+    {later.length > 0 && <div className="s-later"><Fold label={say("laterN", { n: later.length })} open={open !== null && later.includes(open)}><p className="s-means">{isWay(way) ? <Spoken>{WAYS[way].instead}</Spoken> : say("d_own")} {say("laterWhy")}</p>{later.map((x) => line(x, true))}</Fold></div>}
   </div>;
 }
 /** Set on a page of its own: the golden word goes there. */

@@ -3,6 +3,8 @@
  * what may be said at all. Here each of their sentences gets a shorter one that says the same. One that is not known here
  * is shown as it came, so nothing can go missing. Pure.
  */
+import { displayLocale } from "@/lib/format";
+import { yearBare } from "../../logic/at";
 import type { Say } from "../../words";
 import type { AGENTS } from "./words";
 
@@ -54,18 +56,25 @@ const SAID: Record<string, keyof typeof AGENTS> = {
 };
 const OVER: Record<string, keyof typeof AGENTS> = { "the last 24 hours": "over24H", "the last 7 days": "over7D", "the last 30 days": "over30D", "this whole trading period": "overALL" };
 const over = (time: string, say: Speak): string => (OVER[time] ? say(OVER[time]) : time);
+const UNIT = { d: "day", h: "hour", m: "minute", s: "second" } as const;
+/** "7h 12m" with the short words of the reader's language: "7 ч 12 мин". */
+const units = (time: string): string => { const l = displayLocale(); return l === "en" ? time : time.replace(/(\d+)([dhms])\b/g, (_, n: string, u: keyof typeof UNIT) => new Intl.NumberFormat(l, { style: "unit", unit: UNIT[u], unitDisplay: "short", numberingSystem: "latn" }).format(Number(n))); };
 const SHAPES: [RegExp, (m: RegExpMatchArray, say: Speak) => string][] = [
   [/^Recorded gas cost this accounting period: (.+?)\.(?: (\d+) trades had gas we could not price; this is not the full cost\.)?$/, (m, say) => `${say("pfees", { sum: m[1]! })}${m[2] ? ` ${m[2] === "1" ? say("pfeesNot1") : say("pfeesNot", { n: m[2] })}` : ""}`],
   [/^Chart: time-weighted return over (.+?), adjusted for deposits and withdrawals\.( It covers the same period as the net return above; the two are calculated differently\.)?$/, (m, say) => `${say("pland", { time: over(m[1]!, say) })}${m[2] ? ` ${say("plandSame")}` : ""}`],
   [/^This agent's history is shorter than (.+)\.$/, (m, say) => say("pshorter", { time: over(m[1]!, say) })],
   [/^([\d,]+\+?) paper (trades?)$/, (m, say) => say(m[2] === "trade" ? "ppractice1" : "ppractice", { n: m[1]! })],
-  [/^avg hold (.+)$/, (m, say) => say("pholds", { time: m[1]!.replace(/ (?=\d)/g, "\u00a0") })],
+  [/^avg hold (.+)$/, (m, say) => say("pholds", { time: units(m[1]!).replace(/ (?=\d)/g, "\u00a0") })],
   [/^Reads the market and decides each trade with (.+?)(?: via (.+))?\.$/, (m, say) => (m[2] ? say("howModelVia", { model: m[1] === "a language model" ? say("aModel") : m[1]!, provider: m[2] }) : say("howModelBy", { model: m[1]! }))],
   [/^Joined (.+)$/, (m, say) => say("psince", { day: m[1]! })],
+  [/^as of (.+)$/, (m, say) => say("pasOf", { when: m[1]! })],
+  [/^([\d.]+)% allocation$/, (m, say) => say("pshare", { n: new Intl.NumberFormat(displayLocale(), { style: "percent", maximumFractionDigits: 1, numberingSystem: "latn" }).format(Number(m[1]) / 100) })],
+  [/^(.+%) return$/, (m, say) => say("preturn", { n: m[1]! })],
+  [/^Held$/, (_, say) => say("pheld")],
   [/^P&L measured (.+)$/, (m, say) => say("pmeasured", { when: m[1]! })],
 ];
 /** Everywhere in this world a day is written "14 Nov 2026" and an hour "17:38". The old sentences have "Nov 14, 2026, 5:38 PM" in them. */
-const days = (s: string): string => s.replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})(?:, (\d{4}))?(?:, (\d{1,2}):(\d{2})\s?(AM|PM))?(?!\d)/g, (_, month: string, d: string, year?: string, h?: string, min?: string, half?: string) => `${d}\u00a0${month}${year ? ` ${year}` : ""}${h ? `, ${String((Number(h) % 12) + (half === "PM" ? 12 : 0)).padStart(2, "0")}:${min}` : ""}`);
+const days = (s: string): string => yearBare(s.replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})(?:, (\d{4}))?(?:, (\d{1,2}):(\d{2})\s?(AM|PM))?(?!\d)/g, (_, month: string, d: string, year?: string, h?: string, min?: string, half?: string) => `${d}\u00a0${month}${year ? ` ${year}` : ""}${h ? `, ${String((Number(h) % 12) + (half === "PM" ? 12 : 0)).padStart(2, "0")}:${min}` : ""}`));
 /** `say` is the camp's own (`useWords("agents", AGENTS)`): so the profile speaks the reader's language too. */
 export function plain(s: string, say: Speak): string {
   const same = SAID[s]; if (same !== undefined) return say(same); for (const [shape, words] of SHAPES) { const m = s.match(shape); if (m) return days(words(m, say)); } return days(s);

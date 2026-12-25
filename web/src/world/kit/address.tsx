@@ -13,6 +13,6 @@ export function Address({ value, label, copy = true }: { value: string; label: s
   const take = async () => { try { if (!navigator.clipboard?.writeText) throw new Error("no clipboard here"); await navigator.clipboard.writeText(value); setState("copied"); } catch { setState("failed"); } };
   return <div className="mw-address"><span className="mw-address-l">{label}</span>
     <code className="mw-address-v" translate="no">{inFours(value).map((f, i) => <span key={i} className={f === "0x" && i === 0 ? "mw-four mw-four-0" : "mw-four"}>{f}</span>)}</code>
-    {copy && <span className="mw-address-c"><Touch onPress={() => void take()} sound="stamp" label={`${said("copy")} ${label}`} className="mw-gold mw-gold-s"><span className="mw-dots">{said("copy")}</span></Touch><span aria-live="polite" className="mw-stamped">{state === "copied" ? <span className="mw-stamp">{said("copied")}</span> : state === "failed" ? <span className="mw-address-no">{said("notCopied")}</span> : null}</span></span>}
+    {copy && <span className="mw-address-c"><Touch onPress={() => void take()} sound="stamp" label={`${said("copy")}: ${label}`} className="mw-gold mw-gold-s"><span className="mw-dots">{said("copy")}</span></Touch><span aria-live="polite" className="mw-stamped">{state === "copied" ? <span className="mw-stamp">{said("copied")}</span> : state === "failed" ? <span className="mw-address-no">{said("notCopied")}</span> : null}</span></span>}
   </div>;
 }

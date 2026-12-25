@@ -52,7 +52,7 @@ export const CoinLine = memo(function CoinLine({ row, order, span, light, nowMs,
 });
 
 export const LaunchLine = memo(function LaunchLine({ row, light, nowMs, say, current, q }: { row: LaunchRow; light: Light; nowMs: number; say: Words; current?: boolean; q?: string }) {
-  const twin = twinOf(row, say), age = twin ?? ageWords(row.bornAtMs, nowMs), name = row.label ?? say("noName"), way = row.progress === null ? DASH : `${row.progress}%`;
+  const twin = twinOf(row, say), age = twin ?? ageWords(row.bornAtMs, nowMs), name = row.label ?? say("noName"), way = row.progress === null ? DASH : change(row.progress).replace("+", "");
   return <Line id={row.id} href={coinHref(row.id)} current={current} art={<Own picture={row.picture} seed={row.id} light={light} />} name={<Lit text={name} q={q} />} by={age} warn={!!twin} right={way}
     said={say("rowLaunch", { name: row.name && row.name !== row.symbol ? `${name}, ${row.name}` : name, age: age ?? say("ageUnknown"), way, addresses: many(row.addresses), trades: many(row.trades), address: endsSaid(row.id) })}
     under={<><span className="mk-who">{say("freshUnder", { addresses: many(row.addresses), trades: many(row.trades) })}</span><Fig last>{ends(row.id)}</Fig></>} />;
