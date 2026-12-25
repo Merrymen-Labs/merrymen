@@ -28,6 +28,8 @@ async function ranking(agents: ReturnType<typeof row>[], chosen?: Record<string,
   drawWith(async (l) => picture(l));
   // Every row is on the page: nobody has to scroll to be drawn.
   const p = await open("/leaders", server(agents, chosen), { before: () => Object.defineProperty(globalThis, "IntersectionObserver", { configurable: true, writable: true, value: undefined }) });
+  // The looks are asked for together, a moment after the rows are drawn: a page that stands still has not asked yet.
+  for (let i = 0; i < 200 && !p.sent.some((r) => r.url.startsWith("/api/look?slugs=")); i++) await new Promise((r) => setTimeout(r, 10));
   await p.settle();
   return { ...p, faces: () => [...p.container.querySelectorAll(".ag-rank .mw-row")].map((r) => ({ name: agents.find((a) => r.textContent?.includes(a.name))?.name ?? r.textContent, src: r.querySelector("[data-face] img")?.getAttribute("src") ?? null })) };
 }
