@@ -14,19 +14,16 @@
  * import it. See contracts/test/quote-caps.test.ts.
  */
 
-/** ERC-8056 multipliers are 18-decimal fixed point; 1e18 means "no split". */
+/** One whole token of 18 decimals; and as an ERC-8056 multiplier, "no split". */
 export const UI_ONE = 10n ** 18n;
 
 /**
- * usd6 × 10^dec × 1e8 × 1e18 / (price8 × uiMultiplier × 1e6), evaluated as one
- * integer expression so precision is lost exactly once, at the end.
+ * usd6 × 10^dec × 1e8 / (price8 × 1e6), evaluated as one integer expression so
+ * precision is lost exactly once, at the end.
  *
- * WHY THE MULTIPLIER IS IN THE DENOMINATOR. A Stock Token's displayed balance
- * is `raw × uiMultiplier / 1e18`, and Chainlink prices the DISPLAYED share. So
- * one raw unit is worth `price × uiMultiplier / 1e18` dollars, and a fixed
- * dollar budget buys FEWER raw units as the multiplier grows. Inverting this is
- * the mistake that looks right in review: a 10:1 split would silently seal a
- * ceiling a hundred times the allowance.
+ * NO MULTIPLIER BELONGS HERE. The feed's price is of one whole token and counts
+ * every split and dividend already (worker/src/positions.ts): dividing by the
+ * ERC-8056 multiplier as well would seal less than the owner was told.
  *
  * ROUNDS DOWN, by integer division. A cap that rounded up would be a ceiling
  * larger than the allowance the owner approved, which is the one direction that
@@ -34,16 +31,14 @@ export const UI_ONE = 10n ** 18n;
  *
  * @param usd           the owner's allowance in dollars (e.g. 25 for $25)
  * @param decimals      the quote token's own `decimals()`
- * @param price8        Chainlink's answer, 8dp, per displayed share
- * @param uiMultiplier  ERC-8056 share scaling, 18dp (`UI_ONE` for a stable)
+ * @param price8        Chainlink's answer, 8dp, per whole token
  */
-export function rawCapFor(usd: number, decimals: number, price8: bigint, uiMultiplier: bigint): bigint {
+export function rawCapFor(usd: number, decimals: number, price8: bigint): bigint {
   if (!Number.isFinite(usd) || usd <= 0) throw new Error(`allowance ${usd} is not a positive dollar figure`);
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) throw new Error(`decimals ${decimals} is implausible`);
   if (price8 <= 0n) throw new Error(`price ${price8} is not positive`);
-  if (uiMultiplier <= 0n) throw new Error(`uiMultiplier ${uiMultiplier} is not positive`);
   const usd6 = BigInt(Math.round(usd * 1e6));
-  return (usd6 * 10n ** BigInt(decimals) * 100n * UI_ONE) / (price8 * uiMultiplier);
+  return (usd6 * 10n ** BigInt(decimals) * 100n) / price8;
 }
 
 /** The vault packs a cap into a uint96. A cap that does not fit is refused, never truncated. */

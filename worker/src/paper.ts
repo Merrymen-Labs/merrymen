@@ -26,24 +26,23 @@ export interface PaperPosition {
   symbol: string;
   token: `0x${string}`;
   /**
-   * Shares AT MULTIPLIER 1.0, a unit of this book only. The tradeable quantity
-   * today is `shares × multiplier`, and a holding is bought, marked and sold by
-   * the same multiplier.
+   * How much of it, in a unit of this book only: `shares × unit` whole tokens.
    *
-   * The unit was chosen for a reference price that moves against the multiplier,
-   * so that a split would change nothing here. The feeds' price does not move:
-   * it is of one whole token and counts a split already (positions.ts). So this
-   * is not the number of tokens a wallet would hold, and on the day a multiplier
-   * moves the mark moves with it; what a holding gained or lost between two such
-   * days is right. Another unit would mean converting every stored book once.
+   * The feeds' price is of one whole token and counts every split and dividend
+   * already (positions.ts), so a multiplier that moves changes nothing here: a
+   * holding is bought, marked and sold by the `unit` it was booked with. The
+   * older books were kept in shares at multiplier 1.0, bought and marked by the
+   * live multiplier, and on the day of a split showed a gain nobody had made.
    */
   shares: number;
+  /** Tokens per one of `shares`, fixed when bought: 1 since the feeds' unit is known. Absent on an older holding, until first seen. */
+  unit?: number;
 }
 
 /** ERC-8056's 1.0, as a float for the paper book's arithmetic. */
 const MULTIPLIER_ONE = 1;
 
-/** What `shares` is worth in tradeable units at the live multiplier. */
+/** How many whole tokens `shares` are, at the unit they are kept in. */
 export function paperUiShares(shares: number, multiplier: number): number {
   return shares * (multiplier > 0 ? multiplier : MULTIPLIER_ONE);
 }
@@ -191,13 +190,15 @@ export function applyPaperIntent(
     return { ok: false, reason: `no ERC-8056 multiplier for ${symbol} — paper fill refused`, book, positions };
   }
 
+  const unit = held ? held.unit ?? mul : MULTIPLIER_ONE;
+
   if (buyingStock) {
     if (n > next.cashUsdg) return { ok: false, reason: "paper cash short of the buy", book, positions };
     const uiShares = (n * (1 - slip)) / px.priceUsd; // slippage eats into what you get
-    const shares = uiShares / mul; // store split-invariant
+    const shares = uiShares / unit;
     next.cashUsdg = round6(next.cashUsdg - n);
-    if (held) held.shares += shares;
-    else pos.push({ symbol, token: stockToken, shares });
+    if (held) { held.shares += shares; held.unit = unit; }
+    else pos.push({ symbol, token: stockToken, shares, unit });
     return {
       ok: true,
       book: next,
@@ -213,11 +214,12 @@ export function applyPaperIntent(
 
   // selling stock for USDG
   if (!held || held.shares <= 0) return { ok: false, reason: `no paper ${symbol} to sell`, book, positions };
-  const heldUi = paperUiShares(held.shares, mul);
+  const heldUi = paperUiShares(held.shares, unit);
   const wantUi = n / px.priceUsd;
   const soldUi = Math.min(wantUi, heldUi);
   const proceeds = soldUi * px.priceUsd * (1 - slip);
-  held.shares = round6(held.shares - soldUi / mul);
+  held.shares = round6(held.shares - soldUi / unit);
+  held.unit = unit;
   next.cashUsdg = round6(next.cashUsdg + proceeds);
   return {
     ok: true,
@@ -225,7 +227,7 @@ export function applyPaperIntent(
     positions: pos.filter((p) => p.shares > 1e-9),
     receipt: `paper fill: −${soldUi.toFixed(4)} ${symbol} @ $${px.priceUsd.toFixed(2)} (${staleTag})`,
     // Proceeds are net of slippage — the cash that actually landed.
-    fill: { side: "sell", symbol, token: stockToken, shares: soldUi, rawShares: soldUi / mul, priceUsd: px.priceUsd, cashUsdg: round6(proceeds) },
+    fill: { side: "sell", symbol, token: stockToken, shares: soldUi, rawShares: soldUi / unit, priceUsd: px.priceUsd, cashUsdg: round6(proceeds) },
   };
 }
 
@@ -245,7 +247,7 @@ export function paperEquityUsdg(
   const posValue = positions.reduce((sum, p) => {
     const px = priceUsdOf(p.token);
     if (!px) return sum;
-    const mul = multiplierOf ? multiplierOf(p.token) : MULTIPLIER_ONE;
+    const mul = p.unit ?? (multiplierOf ? multiplierOf(p.token) : MULTIPLIER_ONE);
     const m = mul === null || !Number.isFinite(mul) || mul <= 0 ? MULTIPLIER_ONE : mul;
     return sum + paperUiShares(p.shares, m) * px.priceUsd;
   }, 0);

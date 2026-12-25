@@ -5540,7 +5540,7 @@ export interface PaperBookRow {
   vaultUsdg: number;
   hwmUsdg: number;
   /** symbol → { token, shares } */
-  shares: Record<string, { token: `0x${string}`; shares: number }>;
+  shares: Record<string, { token: `0x${string}`; shares: number; unit?: number }>;
 }
 
 type StoredPaperBook = { agent_id: string; cash_usdg: number; vault_usdg: number; hwm_usdg: number; shares: string };

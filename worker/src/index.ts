@@ -1829,8 +1829,8 @@ async function main() {
     const m = lastMultipliers.get(t.symbol);
     return m === undefined ? null : Number(m) / 1e18;
   };
-  const paperPositionsOf = (shares: Record<string, { token: `0x${string}`; shares: number }>): PaperPosition[] =>
-    Object.entries(shares).map(([symbol, v]) => ({ symbol, token: v.token, shares: v.shares }));
+  const paperPositionsOf = (shares: Record<string, { token: `0x${string}`; shares: number; unit?: number }>): PaperPosition[] =>
+    Object.entries(shares).map(([symbol, v]) => ({ symbol, token: v.token, shares: v.shares, unit: v.unit }));
 
   /**
    * WHICH CURVE LEGS THE STRATEGIST MAY BE OFFERED THIS TICK.
@@ -10374,7 +10374,7 @@ async function main() {
             cashUsdg: fill.book.cashUsdg,
             vaultUsdg: fill.book.vaultUsdg,
             hwmUsdg: bookRow.hwmUsdg,
-            shares: Object.fromEntries(fill.positions.map((p) => [p.symbol, { token: p.token, shares: p.shares }])),
+            shares: Object.fromEntries(fill.positions.map((p) => [p.symbol, { token: p.token, shares: p.shares, unit: p.unit }])),
           });
         }
         return { fill };
@@ -13076,6 +13076,16 @@ async function main() {
       // arrangement where the arithmetic is about one world.
       const mults = await readMultipliers(mainnetClient(), watchTokens);
       lastMultipliers = mults.multipliers;
+      // A holding from before `unit` is counted from now on at the multiplier it is first seen with (paper.ts).
+      const unitOf = (s: string) => { const m = mults.multipliers.get(s); return m === undefined ? undefined : Number(m) / 1e18; };
+      if (Object.entries(bookRow.shares).some(([s, v]) => v.unit === undefined && unitOf(s) !== undefined)) {
+        await perpLane.serial(async () => {
+          const kept = await getPaperBook(agentId, cfg.paperStartUsdg);
+          for (const [s, v] of Object.entries(kept.shares)) v.unit ??= unitOf(s);
+          await setPaperBook(agentId, kept);
+        }, "paper unit");
+        for (const [s, v] of Object.entries(bookRow.shares)) v.unit ??= unitOf(s);
+      }
       // paperBookPositions drops empty rows AND the energy reserve: a reserve row
       // is in no watch set, so below it could only ever be a missingPrice — the
       // branch that holds the tick, forever for a price that never comes.
@@ -13106,15 +13116,18 @@ async function main() {
           else unpricedByDesign.push(p.symbol);
           continue;
         }
-        // `shares` counts at multiplier 1.0, a unit of this book's own (paper.ts):
-        // it was bought by price × multiplier, and is valued by the same.
+        // `shares` is kept in a unit of this book's own (paper.ts): it was bought
+        // by price × unit, and is valued by the same, whatever the multiplier
+        // stands at today. It is still read, because one that nobody can read
+        // means a token nobody should mark.
         const rawBalance = BigInt(Math.round(p.shares * 1e18));
+        const unit = BigInt(Math.round((p.unit ?? Number(mul) / 1e18) * 1e18));
         const price8 = BigInt(Math.round(px.priceUsd * 1e8));
         positions.push({
           symbol: p.symbol,
           token: p.token,
           rawBalance,
-          uiMultiplier: mul,
+          uiMultiplier: unit,
           // The paper book normalises to 18dp regardless of the real token's
           // decimals. This labels the number that's actually here, not the
           // on-chain convention.
@@ -13123,7 +13136,7 @@ async function main() {
           priceStale: px.stale,
           priceSource: px.source,
           // Same helper the funded path uses, with this book's own unit (above).
-          valueUsdg: positionValueUsdg({ rawBalance, uiMultiplier: mul, price8, decimals: 18 }),
+          valueUsdg: positionValueUsdg({ rawBalance, uiMultiplier: unit, price8, decimals: 18 }),
         });
       }
     } else {
