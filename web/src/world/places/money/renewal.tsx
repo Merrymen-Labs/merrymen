@@ -12,7 +12,7 @@ import { useOwner } from "../../frame/frame";
 import { useNow } from "../../frame/now";
 import { Address, Bow, Flip, Fold, Gold, Hoops, Paper, Pegs, Plate, Say, Tick, Why } from "../../kit";
 import { PRESETS, sameCaps } from "../../logic/grant-presets";
-import { signedFrom } from "../../logic/signed-from";
+import { backFromSigning, signedFrom } from "../../logic/signed-from";
 import { MAINNET, TESTNET } from "../../logic/useSpotGrant";
 import { useWords } from "../../words";
 import { Boards, Golds, Line } from "./bits";
@@ -57,7 +57,7 @@ export function Renewal({ g, steps, name, picked, onPick, edit, onEdit, onBack }
 function Done({ g }: { g: SpotGrant }) {
   const say = useWords("money", MONEY), [from] = useState(signedFrom);
   return <><div id="renewal-complete" tabIndex={-1} role="status" className="mny-end"><Say>{say("rnDone", { days: capText("expiryDays", g.grant!.caps.expiryDays, say) })}</Say><Why>{say("rnDoneWhy")}</Why></div>
-    <Boards><Plate href={from ?? "/home"}>{say(from ? "takeBack" : "takeHome")}</Plate></Boards><Golds>{from && <Gold href="/home">{say("takeHome")}</Gold>}<Gold onPress={g.editPermissionsAgain}>{say("rnMore")}</Gold></Golds></>;
+    <Boards><Plate href={from ?? "/home"} onPress={backFromSigning}>{say(from ? "takeBack" : "takeHome")}</Plate></Boards><Golds>{from && <Gold href="/home" onPress={backFromSigning}>{say("takeHome")}</Gold>}<Gold onPress={g.editPermissionsAgain}>{say("rnMore")}</Gold></Golds></>;
 }
 const Wrap = ({ children }: { children: ReactNode }) => <div id="resign" tabIndex={-1} className="mny-next">{children}</div>;
 

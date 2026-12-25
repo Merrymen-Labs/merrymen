@@ -377,6 +377,7 @@ html:not([data-calm]) .mw-stone:has([data-down]){transform:translateY(5px) scale
 .mw-ribbon-t{position:relative;flex:1 1 92px;min-width:0;display:flex;flex-direction:column}.mw-ribbon-w{font-family:var(--big);font-weight:800;font-synthesis:none;font-size:calc(22px/var(--big-k));line-height:1.12}.mw-ribbon-n{font-weight:600;font-size:14.5px;line-height:1.28}
 .mw-ribbon-t:has(.mw-ribbon-n){flex-basis:210px}.mw-ribbon-b{position:relative;display:flex;align-items:center;gap:14px;margin-inline-start:auto}.mw-ribbon .mw-gold{font-weight:700}.mw-ribbon .mw-gold .mw-dots{background:radial-gradient(circle at 50% 50%,var(--ink) 0 42%,transparent 46%) 0 var(--dot-say)/.32em .13em repeat-x}
 .mw-ribbon .mw-plate-s .mw-plate-in{min-height:50px;padding:7px 18px 12px}
+@media(max-width:360px){.mw-ribbon{gap:4px 6px;padding-inline:17px 15px}.mw-ribbon-b{gap:9px}.mw-ribbon-t{flex-basis:76px}.mw-ribbon .mw-plate-s .mw-plate-in{padding-inline:13px}}
 
 /* ── the basket ───────────────────────────────────────────────────────── */
 .mw-basket{position:relative;isolation:isolate;width:100%;text-align:center}

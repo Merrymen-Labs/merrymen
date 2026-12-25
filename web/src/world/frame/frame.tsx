@@ -42,7 +42,7 @@ export type Frame = {
   go(href: string, how?: { replace?: boolean; load?: boolean }): void;
   /** One step back: the page before this one, or the front of the place when there is none. */
   back(): void;
-  /** While something is being signed nothing closes and nothing goes anywhere. Returns how to let go. */
+  /** While something is being signed nothing closes and nothing goes anywhere: the window asks before it goes, and the browser's own Back comes back here. Whoever left would never read how it ended. Returns how to let go. */
   lock(why: string): () => void; locked: string | null;
   /** Said once by a screen reader. */
   tell(words: string): void;
@@ -55,6 +55,8 @@ export type Frame = {
 const FrameCtx = createContext<Frame | null>(null), OwnerCtx = createContext<Shell | null>(null);
 export function useFrame(): Frame { const f = useContext(FrameCtx); if (!f) throw new Error("useFrame() outside the frame"); return f; }
 export function useWorld(): World { return useFrame().world; }
+/** The page stays while `on`. */
+export function useStay(on: boolean, why: string): void { const { lock } = useFrame(); useEffect(() => (on ? lock(why) : undefined), [on, why, lock]); }
 /** Who is here and everything that was read about them: the names of `useShell`. */
 export function useOwner(): Shell { const s = useContext(OwnerCtx); if (!s) throw new Error("useOwner() outside the frame"); return s; }
 export function OwnerIs({ shell, children }: { shell: Shell; children: ReactNode }) { return <OwnerCtx.Provider value={shell}>{children}</OwnerCtx.Provider>; }
@@ -93,7 +95,16 @@ export function Framed({ solana, perps, seen = "phone", children }: { solana: bo
     memory.back = false; if (how.replace) window.history.replaceState(null, "", href); else { steps.current++; goTo(href); } window.dispatchEvent(new Event(MOVED));
   }, [memory, tell]);
   const back = useCallback(() => { const why = [...locks.current.values()].at(-1); if (why) { tell(why); return; } if (steps.current > 0) window.history.back(); else go(upFrom(now.current), { replace: true }); }, [go, tell]);
-  const lock = useCallback((why: string) => { const k = Symbol(); locks.current.set(k, why); setLocked(why); return () => { locks.current.delete(k); setLocked([...locks.current.values()].at(-1) ?? null); }; }, []);
+  const held = useRef<(() => void) | null>(null);
+  const lock = useCallback((why: string) => {
+    const k = Symbol(), last = () => [...locks.current.values()].at(-1) ?? null; locks.current.set(k, why); setLocked(why);
+    if (!held.current) {
+      const at = window.location.href, ask = (e: BeforeUnloadEvent) => e.preventDefault(), back = () => { window.history.pushState(null, "", at); const w = last(); if (w) tell(w); };
+      window.addEventListener("beforeunload", ask); window.addEventListener("popstate", back); held.current = () => { window.removeEventListener("beforeunload", ask); window.removeEventListener("popstate", back); };
+    }
+    // Let go at once and not with the next picture: what comes after a signature is often a page that is really loaded.
+    return () => { locks.current.delete(k); if (!locks.current.size) { held.current?.(); held.current = null; } setLocked(last()); };
+  }, [tell]);
   const onTouch = useCallback((f: Touched) => { ears.current.unshift(f); return () => { ears.current = ears.current.filter((x) => x !== f); }; }, []);
   const touched = useCallback<Touched>((...a) => { for (const f of ears.current) if (f(...a)) return true; return false; }, []);
   const frame = useMemo<Frame>(() => ({ wide, calm, w, h, sent, lay, low, wall, ground, dig, here, offered, world: door, go, back, lock, locked, tell, onTouch, touched, edge, memory }), [wide, calm, w, h, sent, lay, low, wall, ground, here, offered, door, go, back, lock, locked, tell, onTouch, touched, edge, memory]);
