@@ -1,0 +1,74 @@
+/**
+ * THE HORN, THE QUILL, HIS FACE AND TWO KEYS. What a finger does with them decides whether somebody is heard at all, so
+ * every way of holding, sliding and letting go is done here with a microphone made of nothing.
+ */
+import "../../../kit/test-window";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { act, createElement as h, type ReactNode } from "react";
+import { json, testDom } from "@/terminal/test-dom";
+import { Framed, OwnerIs } from "../../../frame/frame";
+import { NowIs } from "../../../frame/now";
+import { key, pointer, tap, wait } from "../../../kit/test-hand";
+import { ear, resetEarForTest } from "../../../logic/useVoice";
+import { Speak } from "../../../words";
+import { Middle, useHoldToTalk } from "./Middle";
+
+interface Track { stopped: boolean; stop(): void; onended: null }
+class Recorder {
+  static isTypeSupported(t: string) { return t === "audio/mp4"; } state = "inactive"; mimeType = "audio/mp4"; ondataavailable: ((e: { data: Blob }) => void) | null = null; onstop: (() => void) | null = null; onerror = null;
+  start() { this.state = "recording"; } stop() { this.state = "inactive"; queueMicrotask(() => { this.ondataavailable?.({ data: new Blob(["sound"], { type: "audio/mp4" }) }); this.onstop?.(); }); }
+}
+let ui: ReturnType<typeof testDom>, posted: string[], tracks: Track[], on: boolean, holdFace: () => void; const originalFetch = globalThis.fetch;
+const agent = { name: "Robin", slug: "0123456789abcdef" };
+function Row() { holdFace = useHoldToTalk(); return h("div", {}, h("button", { id: "face" }, "Home"), h("textarea", { id: "field" }), h(Middle)); }
+const page = (mine: unknown = agent): ReactNode => h(Speak, { tongue: null, children: h(Framed, { solana: false, perps: false, children: h(OwnerIs, { shell: { mine, mineSlug: "0123456789abcdef", chat: { proposal: null, sending: false } } as never, children: h(NowIs, { value: { s: { kind: "quiet" } } as never }, h(Row)) }) }) });
+
+beforeEach(async () => {
+  ui = testDom(); posted = []; tracks = []; on = true; localStorage.setItem("merrymen.voice", "Groq"); ui.dom.window.history.replaceState(null, "", "/home");
+  Object.defineProperty(ui.dom.window.navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => { const t: Track = { stopped: false, onended: null, stop() { this.stopped = true; } }; tracks.push(t); return { getTracks: () => [t], getAudioTracks: () => [t] }; } } }); Object.defineProperty(ui.dom.window.navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 (Macintosh) Safari/605" });
+  (globalThis as { MediaRecorder?: unknown }).MediaRecorder = Recorder; ui.dom.window.HTMLElement.prototype.setPointerCapture = () => {};
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => { const url = String(input), method = init?.method ?? "GET"; if (method !== "GET") { posted.push(url); return json({ text: "how are you" }); } return url === "/api/voice" ? json({ on, why: on ? null : "voice-off", service: "Groq", maxSeconds: 30, maxBytes: 1_500_000, types: ["audio/mp4"] }) : json({}, 404); }) as typeof fetch;
+  resetEarForTest();
+});
+afterEach(async () => { resetEarForTest(); await ui.close(); globalThis.fetch = originalFetch; Reflect.deleteProperty(globalThis, "MediaRecorder"); });
+
+const draw = async (mine: unknown = agent) => { await ui.render(page(mine)); await wait(20); }, horn = () => ui.container.querySelector<HTMLButtonElement>(".t-horn"), quill = () => ui.container.querySelector<HTMLButtonElement>(".t-write")!, at = () => ui.dom.window.location.pathname, heard = () => ear.now().kind;
+const quiet = () => { assert.deepEqual(posted, [], "nothing was sent"); assert.ok(tracks.every((t) => t.stopped), "and the microphone is off"); };
+
+describe("the horn", () => {
+  it("held, it listens; let go, the recording goes to the speech service and the talk opens", async () => {
+    await draw(); await pointer(ui.dom, horn()!, "pointerdown", { kind: "touch" }); await wait(580); assert.equal(heard(), "listening"); assert.match(ui.container.textContent!, /I'm listening\..*Let go to send\. Slide away to throw it away\./); assert.deepEqual(posted, []); assert.equal(at(), "/home", "nobody is moved while they speak");
+    await pointer(ui.dom, horn()!, "pointerup", { kind: "touch" }); await wait(20); assert.deepEqual(posted, ["/api/voice"]); assert.equal(at(), "/agent"); assert.equal(heard(), "heard"); assert.ok(tracks[0]!.stopped);
+  });
+  it("tapped, it opens the talk ready to write, and the microphone never opens", async () => { await draw(); await tap(ui.dom, horn()!, "touch"); await wait(30); assert.equal(at(), "/agent"); assert.equal(tracks.length, 0); quiet(); });
+  it("slid away, what was said is thrown away", async () => {
+    await draw(); await pointer(ui.dom, horn()!, "pointerdown", { x: 100, y: 100, kind: "touch" }); await wait(420); await pointer(ui.dom, horn()!, "pointermove", { x: 100, y: 40, kind: "touch" }); assert.match(ui.container.textContent!, /Let go to throw it away\./);
+    await pointer(ui.dom, horn()!, "pointerup", { x: 100, y: 40, kind: "touch" }); await wait(20); assert.equal(at(), "/home"); quiet(); assert.equal(heard(), "ready");
+  });
+  it("slid back before letting go, it is sent after all; slid all the way, it is gone at once", async () => {
+    await draw(); await pointer(ui.dom, horn()!, "pointerdown", { x: 100, y: 100 }); await wait(580); await pointer(ui.dom, horn()!, "pointermove", { x: 100, y: 40 }); await pointer(ui.dom, horn()!, "pointermove", { x: 100, y: 96 }); await pointer(ui.dom, horn()!, "pointerup", { x: 100, y: 96 }); await wait(20); assert.deepEqual(posted, ["/api/voice"]);
+    posted = []; ear.takeWords(); await act(async () => { ui.dom.window.history.replaceState(null, "", "/home"); }); await pointer(ui.dom, horn()!, "pointerdown", { x: 100, y: 100 }); await wait(420); await pointer(ui.dom, horn()!, "pointermove", { x: 100, y: -20 }); quiet(); assert.equal(heard(), "ready"); await pointer(ui.dom, horn()!, "pointerup", { x: 100, y: -20 }); quiet();
+  });
+  it("taken away by the system, it never sends", async () => { await draw(); await pointer(ui.dom, horn()!, "pointerdown", { kind: "touch" }); await wait(420); await pointer(ui.dom, horn()!, "pointercancel", { kind: "touch" }); await wait(20); quiet(); assert.equal(at(), "/home"); });
+  it("Enter and a screen reader begin with one press and end with the next; Escape throws it away", async () => {
+    await draw(); await act(async () => { horn()!.click(); }); await wait(10); assert.equal(heard(), "listening"); assert.equal(horn()!.getAttribute("aria-pressed"), "true"); assert.match(horn()!.getAttribute("aria-label")!, /Press to send/); await wait(360); await act(async () => { horn()!.click(); }); await wait(20); assert.deepEqual(posted, ["/api/voice"]);
+    posted = []; ear.takeWords(); await act(async () => { horn()!.click(); }); await wait(360); await key(ui.dom, ui.dom.window.document.body, "keydown", "Escape"); await wait(10); quiet(); assert.equal(heard(), "ready");
+  });
+  it("the first time, what happens to a voice is read before anything is heard", async () => { localStorage.clear(); resetEarForTest(); await draw(); await pointer(ui.dom, horn()!, "pointerdown", { kind: "touch" }); await wait(420); await pointer(ui.dom, horn()!, "pointerup", { kind: "touch" }); await wait(20); assert.equal(heard(), "consent"); assert.equal(tracks.length, 0); assert.equal(at(), "/agent"); quiet(); });
+  it("is not there where nobody can be heard: then the quill is the big thing", async () => { on = false; await draw(); assert.equal(horn(), null); assert.ok(quill().classList.contains("is-big")); await tap(ui.dom, quill()); assert.equal(at(), "/agent"); });
+  it("without an agent it only leads to the talk, and opens no microphone", async () => { await draw(null); await pointer(ui.dom, horn()!, "pointerdown"); await wait(420); await pointer(ui.dom, horn()!, "pointerup"); await wait(20); assert.equal(at(), "/agent"); assert.equal(tracks.length, 0); quiet(); });
+});
+
+describe("his face, and the keys", () => {
+  const face = () => ui.container.querySelector("#face")!;
+  /** The first finger on the glass, as a phone says it. */
+  const finger = (type: string, x = 50, y = 50) => act(async () => { const e = new ui.dom.window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }); for (const [k, v] of [["pointerId", 7], ["pointerType", "touch"], ["isPrimary", true]] as const) Object.defineProperty(e, k, { value: v }); face().dispatchEvent(e); });
+  it("a face held long enough listens until the finger leaves", async () => { await draw(); await finger("pointerdown"); await act(async () => { holdFace(); }); await wait(30); assert.equal(heard(), "listening"); assert.equal(at(), "/agent"); await wait(420); await finger("pointerup"); await wait(20); assert.deepEqual(posted, ["/api/voice"]); });
+  it("slid away from it, or taken away, nothing is sent", async () => { for (const how of ["slid", "cancelled"]) { await draw(); await finger("pointerdown"); await act(async () => { holdFace(); }); await wait(420); assert.equal(heard(), "listening"); if (how === "slid") { await finger("pointermove", 50, -80); await finger("pointerup", 50, -80); } else await finger("pointercancel"); await wait(20); quiet(); assert.equal(heard(), "ready"); } });
+  it("T held down talks, W writes, and in a field both are letters", async () => {
+    await draw(); const body = ui.dom.window.document.body, field = ui.container.querySelector("#field")!; await key(ui.dom, field, "keydown", "t"); await key(ui.dom, field, "keydown", "w"); await wait(320); await key(ui.dom, field, "keyup", "t"); assert.equal(at(), "/home"); assert.equal(tracks.length, 0);
+    await key(ui.dom, body, "keydown", "t"); await wait(580); assert.equal(heard(), "listening"); await key(ui.dom, body, "keydown", "t", true); assert.equal(heard(), "listening", "a key that repeats is the same press"); await key(ui.dom, body, "keyup", "t"); await wait(20); assert.deepEqual(posted, ["/api/voice"]);
+    posted = []; ear.takeWords(); await act(async () => { ui.dom.window.history.replaceState(null, "", "/home"); }); await key(ui.dom, body, "keydown", "w"); assert.equal(at(), "/agent"); quiet();
+  });
+});
