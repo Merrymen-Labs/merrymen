@@ -76,7 +76,8 @@ export default function Visitor() {
     {who && named ? <InSky className={beside ? "fi-sky fi-sky-left" : "fi-sky"}><Called name={who.name} size={wide ? (flat ? 62 : 138) : beside ? 64 : 84} label={say("vName", { name: who.name })} /><p className="fi-under mw-air">{one ? say("vWho") : line ? say("vFire", { when: agoInFull(line.atMs, now) }) : null}</p>{beside && said ? <Under id={who.name} seed={who.slug ?? who.name}>{said}</Under> : null}</InSky> : null}
     {said && who && !beside ? <Beside id={who.name} seed={who.slug ?? who.name} tight={tight && !shape}>{said}</Beside> : null}
     {clouds}
-    <AskMe onPress={() => go(askHref())} />
+    {/* On a phone that lies on its side the words stand where the sign would be, and the foot of the page asks the same. */}
+    {flat ? null : <AskMe onPress={() => go(askHref())} />}
     <OnHill label={say("vLabel")} title="" top={top} className={sent ? "fi fi-sent fi-sent-home" : "fi"}>
       <div ref={ref} className="fi-front" data-tour="sentence">
         <Say size={(wide && w < 1240) || (tight && w < 350) ? "s" : wide ? "l" : "m"}><span className="fi-line">{say("vHead")}</span> <span className="fi-line">{say("vHeadGet")}</span></Say>
