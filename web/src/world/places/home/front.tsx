@@ -156,7 +156,8 @@ function useSideways(turn: (by: 1 | -1) => boolean) {
   return useMemo(() => (el: HTMLDivElement | null) => {
     off.current?.(); off.current = null; if (!el) return; let a: { x: number; y: number; mine: boolean | null } | null = null, by = 0;
     const put = (x: number) => { by = x; el.style.transform = x ? `translateX(${x.toFixed(1)}px) rotate(${(x * 0.012).toFixed(2)}deg)` : ""; el.style.opacity = x ? String(1 - Math.min(0.75, Math.abs(x) / 260)) : ""; };
-    const start = (e: TouchEvent) => { a = e.touches.length === 1 ? { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY, mine: null } : null; };
+    // A second finger means the page, not the sentence: it goes back where it stood, and the browser makes everything bigger.
+    const start = (e: TouchEvent) => { a = e.touches.length === 1 ? { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY, mine: null } : null; if (by) put(0); };
     const move = (e: TouchEvent) => { if (!a) return; const x = e.touches[0]!.clientX - a.x, y = e.touches[0]!.clientY - a.y; if (a.mine === null && Math.hypot(x, y) > 9) a.mine = Math.abs(x) > Math.abs(y) * 1.4; if (!a.mine) return; e.preventDefault(); put(x * 0.62); };
     const end = () => { const was = by, mine = a?.mine; a = null; if (!mine) return; const went = Math.abs(was) > 46 && now.current(was > 0 ? 1 : -1); put(0); if (!went && !quiet.current) el.animate([{ transform: `translateX(${was}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,1.5,.4,1)" }); };
     el.addEventListener("touchstart", start, { passive: true }); el.addEventListener("touchmove", move, { passive: false }); el.addEventListener("touchend", end); el.addEventListener("touchcancel", end);
