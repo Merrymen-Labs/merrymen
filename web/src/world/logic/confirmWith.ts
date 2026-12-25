@@ -8,8 +8,9 @@
  * the "once only" guard belong to the chat controller.
  */
 import { commandFor, commandPayload } from "@/lib/chat-commands";
+import { SLOW_ORDER } from "@/lib/pace-words";
 import type { ChatController, ConfirmScope } from "@/terminal/chat-controller";
-import { fetchOpenOrder, followWindowMs, routeAnswer, serverPlacedAt, SNIPE_LOOKUP_MS } from "@/terminal/order-follow";
+import { ACT_ANSWER_MS, fetchOpenOrder, followWindowMs, routeAnswer, serverPlacedAt, SNIPE_LOOKUP_MS } from "@/terminal/order-follow";
 import { leadsTo, saysOf } from "./command-words";
 import { leftOutOf } from "./settings-save";
 
@@ -108,7 +109,7 @@ export function confirmWith(chat: ChatController, coin?: string | null) {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(ownedBy(on, payload)),
-    });
+    }, ACT_ANSWER_MS);
     // A 200 is a row that exists, but one whose id could not be read cannot be
     // followed — so it is looked for, exactly like an answer that was lost.
     if (!placed || (placed.ok && typeof placed.body?.id !== "string")) return orderLost(on);
@@ -242,7 +243,7 @@ export function confirmWith(chat: ChatController, coin?: string | null) {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(ownedBy(on, change)),
-      });
+      }, ACT_ANSWER_MS);
       // THE WRITE MAY HAVE LANDED. Said as unknown, and the settings are read
       // again so what the model is told catches up whichever it was. A setting
       // is one value, so asking again is safe, and the card stays for that.
@@ -271,8 +272,11 @@ export function confirmWith(chat: ChatController, coin?: string | null) {
       // NEVER A SILENT REFUSAL, and said in the thread where the owner is
       // looking, with the route's own reason — only a body the route wrote
       // reaches here (routeAnswer). The card stays, so asking again is one
-      // tap — and never automatic, because this may be an order.
-      on.say({ role: "agent", text: `That didn't go through: ${e instanceof Error ? e.message : "I could not tell why."}` });
+      // tap — and never automatic, because this may be an order. One reason is
+      // a whole answer by itself and stands alone: too many orders in a minute
+      // (lib/pace.ts), which also says that nothing was ordered.
+      const why = e instanceof Error ? e.message : "I could not tell why.";
+      on.say({ role: "agent", text: why === SLOW_ORDER ? why : `That didn't go through: ${why}` });
     }
   });
 

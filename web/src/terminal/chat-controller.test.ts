@@ -36,6 +36,7 @@ import { seedSources, type LiveMine, type Thesis } from "./live";
 import { ownerOfChatKey, useChatController, type ChatController } from "./chat-controller";
 import { chatKeyFor } from "./chat-store";
 import { MAX_MESSAGES, tradeKeyOf } from "./chat-thread";
+import { ACT_ANSWER_MS } from "./order-follow";
 import { deferred, json, testDom } from "./test-dom";
 
 const KEY = "merrymen.chat.self";
@@ -998,6 +999,18 @@ describe("an answer that never came back is not a refusal", () => {
     assert.equal(count("POST", "/api/orders"), 1);
   });
 
+  it("AN ANSWER THAT NEVER COMES IS WAITED FOR HALF A MINUTE, and then it is an answer that was lost", async () => {
+    const real = AbortSignal.timeout, waited: number[] = [];
+    AbortSignal.timeout = (ms: number) => { waited.push(ms); return ms === ACT_ANSWER_MS ? real.call(AbortSignal, 5) : real.call(AbortSignal, ms); };
+    try {
+      routes["GET /api/orders"] = () => json({ state: "none" });
+      await confirmBuy((_, init) => new Promise<Response>((_yes, no) => { const s = init!.signal!; s.addEventListener("abort", () => no(s.reason)); }));
+      await until(() => /I don't know if it was placed\./.test(newest()), "the honest line");
+      assert.ok(waited.includes(30_000)); assert.equal(buttons(YES).length, 0, "the question is gone, and with it the yes");
+      assert.equal(count("POST", "/api/orders"), 1, "nothing is sent again"); assert.equal(asksWhatIsOpen(), 1);
+    } finally { AbortSignal.timeout = real; }
+  });
+
   it("AND WHEN AN ORDER IS OPEN ON THE KEY, IT IS FOLLOWED to its answer", async () => {
     routes["GET /api/orders"] = (url) =>
       url.includes("?id=")
@@ -1393,10 +1406,10 @@ describe("a confirm places its order for the owner who tapped it, or not at all"
     assert.equal(ownerOfChatKey("merrymen.chat.0xnot-an-address"), null);
   });
 
-  it("A SNIPE'S LOOKUP HAS A DEADLINE; the order itself is never cut short by one", async () => {
+  it("A SNIPE'S LOOKUP HAS A DEADLINE, and the order it leads to has its own", async () => {
     // Bounding the lookup bounds the time between a tap and its order. The
-    // order's own POST is not bounded here: an order whose answer is lost is
-    // looked for (orderLost), and a deadline would only manufacture that.
+    // order's own is longer (ACT_ANSWER_MS), and one that passes it is looked
+    // for (orderLost), like any order whose answer was lost.
     routes["POST /api/chat"] = () => json({ reply: "Going after it.", command: { id: "snipe", args: { query: "pepe", usdgAmount: 5 } } });
     routes["POST /api/snipe"] = () => json(RESOLVED);
     routes["POST /api/orders"] = () => json({ id: ORDER_ID, queued: true, expiresInMs: 300_000 });
@@ -1409,7 +1422,7 @@ describe("a confirm places its order for the owner who tapped it, or not at all"
     await until(() => /Placed, not bought\./.test(newest()), "placed");
     const sent = (path: string) => calls.find((c) => c.method === "POST" && c.url === path)!;
     assert.equal(sent("/api/snipe").deadline, true, "the lookup carries a deadline");
-    assert.equal(sent("/api/orders").deadline, false);
+    assert.equal(sent("/api/orders").deadline, true, "nobody stands before \"Doing it\" for ever");
     // Self-hosted there is one operator and no sign-in: nobody to name.
     assert.equal("owner" in sent("/api/snipe").body!, false);
     assert.equal("owner" in sent("/api/orders").body!, false);
