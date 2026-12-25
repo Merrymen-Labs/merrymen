@@ -66,12 +66,19 @@ function poolFloor(own: unknown): number {
  * ledger is asked. A Perps account is never one of them: what it did is not
  * this agent's.
  */
-export async function accountsIn(db: Db, agent: OwnAgent): Promise<string[]> {
+export async function accountsIn(db: Db, agent: Pick<OwnAgent, "asker" | "grant" | "accounts">): Promise<string[]> {
   const perps = await readPerpsWallets(db);
   const rows = agent.asker === LOCAL
     ? ((await db.prepare("SELECT smart_account FROM agents ORDER BY granted_at DESC LIMIT 32").all()) as Array<{ smart_account: string }>)
     : [];
   return withCurrent(agent.grant, [...agent.accounts, ...rows.map((r) => String(r.smart_account))]).filter((a) => !perps.has(a.toLowerCase()));
+}
+
+/** The coins the owner added by hand, by address. Throws when their settings cannot be read. */
+export async function ownCoins(asker: Asker): Promise<string[]> {
+  const settings = projectSettings(await rawSettings(asker));
+  if (!settings) throw new Error("the owner's settings could not be read");
+  return settings.customTokens.map((t) => t.address);
 }
 
 function withCurrent(grant: StoredGrant | null, others: readonly string[]): string[] {

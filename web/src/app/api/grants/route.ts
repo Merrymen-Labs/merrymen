@@ -45,6 +45,8 @@ import { privyTokenOf, verifyPrivyToken } from "@/lib/privy";
 import { withReadDb } from "@/lib/ledger";
 import { readAgentEnergy } from "@/lib/agent-energy";
 import { readDaySpending, type DaySpending } from "@/lib/day-spending";
+import { readLastAccount, type LastAccount } from "@/lib/last-account";
+import { LOCAL, type Asker } from "@/lib/own-agent";
 import { readAgentPerps } from "@/lib/agent-perps";
 import { perpsCreationAllowed, perpsWalletRefused } from "@/lib/perps-enabled";
 import { NO_STORE_HEADERS, walletUnknown } from "@/lib/route-guard";
@@ -139,6 +141,12 @@ export interface AgentStatus {
   stored?: true;
   /** Local pending renewal: verified public owner identity, without a signing grant. */
   storedOwner?: `0x${string}`;
+  /**
+   * With `exists` false, Spot only: the account of the agent they stopped, for
+   * taking its money out (lib/last-account.ts). Absent when nobody could name
+   * one, which is never "there is none".
+   */
+  last?: LastAccount;
   grant?: Omit<StoredGrant, "serialized" | "demoSessionPrivateKey" | "demoOwnerPrivateKey">;
   /** Decimal strings as read from the chain; null for any read that failed. */
   balances?: GrantBalances;
@@ -1138,6 +1146,11 @@ export async function GET(req: Request) {
   if (wallet === null) return walletUnknown("Nothing was read.");
   let grant: StoredGrant;
   const hostedTenant = isHostedMode() ? tenantOf(req) : undefined;
+  /** For an owner without a permission in force. Best effort: what cannot be read is not said. */
+  const lastKnown = async (asker: Asker): Promise<Pick<AgentStatus, "last">> => {
+    const last = wallet === "spot" ? await readLastAccount(asker) : null;
+    return last ? { last } : {};
+  };
   const perpsUnread = () => NextResponse.json(
     { error: "Couldn't read your Perps wallet. Please try again.", ownerFacing: true },
     { status: 503, headers: NO_STORE_HEADERS },
@@ -1156,7 +1169,7 @@ export async function GET(req: Request) {
       if (!g) {
         let stopped = false;
         try { stopped = (await getGrantStore("spot").storedGrantOwner(hostedTenant)) !== null; } catch { /* unverified: not said */ }
-        if (stopped) return statusResponse({ exists: false, tenant: hostedTenant, stored: true });
+        if (stopped) return statusResponse({ exists: false, tenant: hostedTenant, stored: true, ...(await lastKnown(hostedTenant)) });
       }
     } else {
       // Keyed on the verified tenant, as Spot's is. A store that cannot answer
@@ -1184,7 +1197,7 @@ export async function GET(req: Request) {
         return perpsUnread();
       }
     }
-    if (!g) return statusResponse({ exists: false, tenant: hostedTenant });
+    if (!g) return statusResponse({ exists: false, tenant: hostedTenant, ...(await lastKnown(hostedTenant)) });
     grant = g;
   } else {
     const readLocal = async (): Promise<{ grant: StoredGrant } | { response: NextResponse }> => {
@@ -1197,7 +1210,7 @@ export async function GET(req: Request) {
           const pending = readLocalPerpsBinding();
           if (pending) return { response: statusResponse({ exists: false, stored: true, storedOwner: pending.owner }) };
         }
-        return { response: statusResponse({ exists: false }) };
+        return { response: statusResponse({ exists: false, ...(await lastKnown(LOCAL)) }) };
       }
     };
     // Grant installation and clearing its retained identity are one writer

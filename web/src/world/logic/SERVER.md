@@ -285,3 +285,20 @@ The state every screen reads already (`account.status`); only what is new in it 
 - Real money only. An agent that practises keeps its limits in practice too, and that is not counted here: these say what was really spent.
 - All four are `null` together when we could not read them: a dash and no belt, never "$0". They are as old as `workerAliveAt`, so beside `workerStale: true` say from when they are.
 - No agent, a stopped one or an older server: the four are not there at all. Read that like `null`.
+
+---
+
+## `GET /api/grants`: after a stop, where the money is
+
+`last` comes with `exists: false`: the account the owner's agent had when it was stopped, for good or for a renewal that never came (`stored: true`). With it the withdrawal finds the money in any browser. Owner only; never for Perps.
+
+```json
+{ "exists": false, "tenant": "0x…",
+  "last": { "smartAccount": "0x…", "chainId": 4663, "owner": "0x…",
+    "grantTokens": ["0x…", "0x…"], "binding": { "version": "privy-did-owner-v1" } } }
+```
+
+- Hand it to the withdrawal as it is: `useRecover({ server: status.grant ?? status.last, … })`. `whoSigns` then picks the right hand. With `binding` the account belongs to their email or X sign-in, and there is no recovery key to ask for.
+- **No `last` is not "you have no account".** Nobody could name it: there never was an agent, it never started, or we could not read it just now. Pass nothing, and the withdrawal works the account out from the sign-in, as it does today.
+- `grantTokens` are coins worth looking for, at most forty: what it held, what it bought, what the owner added. What is really there the withdrawal reads from the chain, so never draw this list as what they own. USDG, shares and savings are not named, because every withdrawal looks for those by itself. Keep "A coin is missing? Paste its address.". When we could not read them, the list is not there.
+- Only the newest account. An earlier one is not mentioned, so never say "that is all there is".
