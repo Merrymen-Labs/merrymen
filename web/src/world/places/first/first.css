@@ -1,1 +1,32 @@
-/* first */
+/* The first visit. */
+.fi-poof { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; }
+.fi-poof > * { position: absolute; left: 0; top: 0; will-change: transform; }
+.fi-poof svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.fi-poof > b { width: 26px; height: 26px; margin: -13px 0 0 -13px; }
+.fi-still { filter: drop-shadow(0 5px 0 #120f12); }
+.fi-under { margin: 2px 0 0; font-size: 15px; line-height: 1.2; color: var(--soft); }
+.fpin > .fi-say { transform: translate(0, -50%); width: max-content; max-width: min(268px, calc((100vw - var(--wall, 0px)) / 2 - 56px)); text-align: left; } .fpin > .fi-say-low { max-width: calc(50vw - 38px); font-size: 15px; } .fi-say-low .mw-bubble { font-size: 15px; line-height: 1.28; }
+.fi-front { display: flow-root; padding-top: 6px; } .fi-line { display: inline-block; }
+.fi-front .mw-say { margin-bottom: 8px; }
+.fi-news, .fi-terms, .fi-small { margin: 0 0 6px; max-width: 420px; color: var(--on); text-wrap: pretty; }
+.fi-news b { font-weight: 700; }
+.fi-terms { color: var(--aside); }
+.f:not([data-wide]) .fi-front { text-align: center; } .f:not([data-wide]) .fi-front :is(.mw-say, .fi-news, .fi-terms, .fi-small) { margin-inline: auto; } .f:not([data-wide]) .fi-board { justify-content: center; }
+.fi-board { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 26px; margin-top: 12px; }
+.fi-board[data-low] { gap: 2px 16px; margin-top: 8px; }
+.fi-more { margin-top: 26px; } .fi-more .mw-say { margin-bottom: 6px; }
+.fi-when { margin: 0 0 6px; font-size: 15px; color: var(--soft); }
+.fi-heard-in { display: flex; align-items: flex-start; gap: 24px; } .fi-heard-who { display: grid; justify-items: center; gap: 2px; flex: none; min-width: 58px; font-size: 14px; } .fi-heard .mw-bubble { max-width: 100%; }
+.fi-foot { margin-top: 22px; } .fi-foot p { margin: 0; display: flex; flex-wrap: wrap; gap: 0 22px; }
+.fi-tongue { position: relative; } .fi-tongues { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.f[data-lay="low"] .fi-front .mw-say { margin-bottom: 10px; }
+.fi-ask { display: grid; grid-template-columns: 210px 1fr; gap: 26px; } .fi-ask ul { list-style: none; margin: 0; padding: 0; }
+.fi-heard-line { margin: 12px 0 0; font-size: 16px; color: var(--soft); }
+/* the wide window: the name beside the figure, the quiet words under the row */
+.f[data-lay="low"] .fi-sky { right: auto; left: max(5vw, calc(50vw - 660px)); width: min(34vw, 520px); padding-top: 19vh; padding-left: 0; text-align: left; } .f[data-lay="low"] .fi-sky .mw-big { max-width: none; }
+.f[data-lay="low"] .fi-sky .fi-under { font-size: 18px; margin-top: 4px; }
+.f[data-lay="low"] .fi-foot { position: absolute; margin: 0; bottom: 16px; right: max(3vw, calc(50vw - 690px)); width: 600px; } .f[data-lay="low"] .fi-foot p { justify-content: center; }
+@media (max-width: 1239px) { .f[data-lay="low"] .fi-heard-line { display: none; } .f[data-lay="low"] .fi-front .mw-say { margin-bottom: 6px; } }
+.f[data-lay="low"] :is(.fi-news, .fi-terms, .fi-small) { max-width: none; }
+/* nobody acts where the name stands on a wide window, so it needn't step back */
+html[data-acting] .f[data-lay="low"] .fi-sky { z-index: 3; }

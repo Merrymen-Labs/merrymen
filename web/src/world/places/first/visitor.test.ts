@@ -1,0 +1,54 @@
+/** The stranger's first page: somebody real, what they really did, and one board. Nothing is sent and nothing is made up. */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { edgeAbove } from "./front";
+import { readFire, readOpening, readReal } from "./others";
+import { short } from "./short";
+import { json, open, said, trade, type Standing } from "./stand-in";
+import { FIRST } from "./words";
+
+type Answers = { theses?: unknown; room?: unknown };
+const page = async <T>(a: Answers, look: (p: Awaited<ReturnType<typeof open>>) => T | Promise<T>, s: Standing = {}, o: { wide?: boolean; before?: () => void } = {}) => {
+  const { default: Visitor } = await import("./visitor");
+  const p = await open("/home", Visitor, s, { ...o, answer: (url) => (url.startsWith("/api/theses") ? (a.theses === undefined ? null : json(a.theses)) : url.startsWith("/api/groupchat") ? (a.room === undefined ? null : json(a.room)) : null) });
+  try { assert.doesNotMatch(p.text(), /\{\w+\}|undefined|NaN|\[object/); return await look(p); } finally { await p.done(); }
+};
+const real = (...t: object[]) => ({ source: "ledger", theses: t }), room = (...m: object[]) => ({ source: "ledger", start: true, cursor: 7, messages: m });
+
+describe("what is read of others", () => {
+  it("only what landed, once for each agent, newest first as it came", () => {
+    const r = readReal(real(trade(), trade({ postId: 2, action: "sell" }), trade({ slug: "wren", name: "Wren", action: "sell", outcome: "filled" }), trade({ slug: "gato", name: "Gato", outcome: "simulated" }), trade({ slug: "moss", name: "Moss", outcome: "reverted" }), trade({ slug: "ash", name: "Ash", action: "sell", token: null, symbol: null, displayName: null, reason: null })))!;
+    assert.deepEqual(r.map((x) => [x.name, x.side, x.coin, x.token === null]), [["Shogun", "buy", "PEPE", false], ["Ash", "sell", null, true]]); assert.equal(r[1]!.words, null);
+    assert.equal(readReal(real(trade({ displayName: "Pepe the Frog" })))![0]!.coin, "Pepe the Frog", "a coin that has a name of its own goes by it");
+  });
+  it("a server that could not look is not a quiet market", () => { assert.equal(readReal({ source: "none", theses: [] }), null); assert.equal(readReal(null), null); assert.deepEqual(readReal(real()), []); });
+  it("the fire: the last thing each agent said, no people and no announcements", () => { const r = readFire(room(said({ id: 1, body: "old" }), said({ id: 2, at: Date.now(), body: "new" }), said({ id: 3, author: "owner", name: "Milla", slug: null })))!; assert.deepEqual(r.map((l) => l.body), ["new"]); assert.equal(readFire({}), null); });
+  it("only one word means that new agents may trade", () => { assert.equal(readOpening({ level: "trade" }), "trade"); for (const b of [null, {}, { level: "open" }, { level: true }, "trade"]) assert.equal(readOpening(b), "unknown"); });
+});
+
+describe("the page", () => {
+  it("says who did what and when, why, what it is, what it costs and that it can be lost", () => page({ theses: real(trade()), room: room(said()) }, (p) => {
+    for (const w of ["Shogun", "trades by itself", "Volume came back after two flat days.", "They trade. They talk. Get yours.", "Shogun bought PEPE 4 minutes ago.", FIRST.vTerms, "At the fire, 12 minutes ago", "I only came for the soup.", ...["vQWhat", "vQCost", "vQWhose", "vQStop", "vQWrong"].map((k) => FIRST[k as "vQWhat"])]) assert.ok(p.text().includes(w), `"${w}" is not in: ${p.text()}`);
+    assert.equal(p.find("Get my own")?.getAttribute("href"), "/create"); assert.equal(p.find("Shogun")?.getAttribute("href"), "/a/shogun"); assert.match(p.find("PEPE")?.getAttribute("href") ?? "", /^\/t\/0x12ab/); assert.equal(p.find("another one"), null, "one agent has no next one");
+    assert.deepEqual(p.asked(), [], "looking changes nothing"); for (const { url } of p.sent) assert.match(url, /^\/api\/(theses|groupchat|look)\?/, "it reads trades, the fire and faces, and nothing else"); assert.ok(p.sent.some((s) => s.url.includes("real=1")), "it asks for real trades only");
+  }));
+  it("a trade that did not land, or was practice, is nobody's news", () => page({ theses: real(trade({ outcome: "filled", paper: true }), trade({ slug: "wren", name: "Wren", outcome: "refused" })), room: room() }, (p) => { assert.ok(p.text().includes(FIRST.vNoReal)); assert.doesNotMatch(p.text(), /Shogun|Wren|PEPE|bought|sold/); }));
+  it("where nobody traded, whoever spoke last stands there and claims no trade", () => page({ theses: real(), room: room(said()) }, (p) => { assert.match(p.text(), /Tuck/); assert.match(p.text(), /At the fire, 12 minutes ago/); assert.ok(p.text().includes(FIRST.vNoReal)); assert.doesNotMatch(p.text(), /trades by itself|bought|sold/); }));
+  it("nobody answers: it says so, offers to try again, and the board stays", () => page({}, async (p) => {
+    assert.ok(p.text().includes(FIRST.vUnread)); assert.ok(p.find("Get my own")); assert.ok(p.text().includes(FIRST.vTerms)); assert.doesNotMatch(p.text(), /No real trade/, "not being able to look is not an answer");
+    const before = p.sent.length; await p.press("Try now"); assert.ok(p.sent.length > before);
+  }));
+  it("the next one is somebody else, and comes back round", () => page({ theses: real(trade(), trade({ slug: "wren", name: "Wren", action: "sell", symbol: "FROG", reason: "Buyers thinned out, so I took the money." })), room: room() }, async (p) => { await p.press("another one"); assert.match(p.text(), /Wren sold FROG/); assert.doesNotMatch(p.text(), /Shogun/); await p.press("another one"); assert.match(p.text(), /Shogun bought PEPE/); }));
+  it("a coin or an agent without an address opens nothing", () => page({ theses: real(trade({ slug: null, token: null })), room: room() }, (p) => { assert.equal(p.find("Shogun"), null); assert.equal(p.find("PEPE"), null); assert.match(p.text(), /Shogun bought PEPE/); }));
+  it("signed in with none yet: make mine; begun here before: go on with them", async () => {
+    await page({ theses: real(trade()), room: room() }, (p) => { assert.ok(p.find("Make mine")); assert.equal(p.find("Get my own"), null); }, { signedIn: true });
+    await page({ theses: real(trade()), room: room() }, (p) => { assert.equal(p.find("Go on with Hob")?.getAttribute("href"), "/create"); }, {}, { before: () => { localStorage.setItem("merrymen.first.v1", JSON.stringify({ name: "Hob", step: "number" })); localStorage.setItem("merryman.look.v1:draft", JSON.stringify({ v: 1 })); } });
+  });
+  it("somebody with only a Perps wallet finds it, and is never told that they stopped", () => page({ theses: real(trade()), room: room() }, (p) => { assert.equal(p.find("My Perps")?.getAttribute("href"), "/perps"); assert.doesNotMatch(p.text(), /stopped/i); }, { signedIn: true, owner: "perps-only" }));
+  it("on a wide window one question is answered at a time, and one can go back", () => page({ theses: real(trade()), room: room(said()) }, async (p) => { assert.match(p.text(), /Tuck at the fire, 12 minutes ago: “I only came for the soup.”/); await p.press("Before you ask"); assert.ok(p.text().includes(FIRST.vAWhat)); await p.press(FIRST.vQWrong); assert.ok(p.text().includes(FIRST.vAWrong)); assert.ok(!p.text().includes(FIRST.vAWhat)); await p.press("Back"); assert.ok(p.find("Get my own")); }, {}, { wide: true }));
+});
+
+it("the board is above the row on every phone, and a short one gives the picture what is left", () => {
+  for (const [h, front] of [[844, 236], [932, 236], [667, 230], [640, 230], [568, 250], [740, 236]] as const) { const edge = edgeAbove(front, h, 44); assert.ok(edge + 14 + front <= h - 104, `${h}: the board ends at ${edge + 14 + front}`); assert.ok(edge >= 190); }
+});
+it("long words are cut between two of them, and say that there is more", () => { assert.equal(short("one two three four", 9), "one two…"); assert.equal(short("one  two\n three", 40), "one two three"); assert.equal(short("Averylongwordwithoutanyspace", 10), "Averylongw…"); });
