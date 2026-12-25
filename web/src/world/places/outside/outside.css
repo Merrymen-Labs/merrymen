@@ -22,8 +22,10 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 .o .fsky-cloud.d0{width:250px;left:-14%;top:38%;fill:#e08f98;opacity:.62;animation-duration:300s}.o .fsky-cloud.d1{width:90px;left:40%;top:4%;fill:#5a4a9c;animation-duration:340s}
 @keyframes o-drift{from{transform:translateX(-24vw)}to{transform:translateX(24vw)}}
 
-/* ── the mark ─────────────────────────────────────────────────────────── */
-.o-mark{position:absolute;z-index:6;left:16px;top:calc(12px + env(safe-area-inset-top,0px));display:inline-flex;align-items:center;gap:7px;min-height:44px;color:var(--num);text-decoration:none;font:700 19px/1 var(--say);-webkit-text-stroke:5px var(--air);paint-order:stroke fill}.o-mark b{font-weight:700}
+/* ── the mark, and what kind of page this is ──────────────────────────── */
+.o-top{position:absolute;z-index:6;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top,0px));display:flex;align-items:center;justify-content:space-between;gap:4px 16px;pointer-events:none}.o-top>*{pointer-events:auto}
+.o-about{font:600 14.5px/1.15 var(--say);color:var(--soft);text-align:right;text-wrap:balance;-webkit-text-stroke:4px var(--air);paint-order:stroke fill}
+.o-mark{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:44px;color:var(--num);text-decoration:none;font:700 19px/1 var(--say);-webkit-text-stroke:5px var(--air);paint-order:stroke fill}.o-mark b{font-weight:700}
 
 /* ── the page's own name, in the sky ──────────────────────────────────── */
 .o-head{position:relative;z-index:1;padding:calc(66px + env(safe-area-inset-top,0px)) 18px 0;text-align:center}
@@ -61,16 +63,27 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 .o-foot{margin-top:34px;color:var(--quiet);font-size:16px;line-height:1.4}.o-foot p{margin:0 0 .5em}.o-foot :where(a){color:var(--aside)}
 
 /* ── what stands on the hill ──────────────────────────────────────────── */
-.o-acts{display:flex;flex-wrap:wrap;align-items:center;gap:14px 26px;margin-top:20px}
+.o-acts{display:flex;flex-wrap:wrap;align-items:center;gap:14px 26px;margin-top:20px}.o-acts+*{margin-top:26px}
+/* a bow stands in the middle, and so does whatever may be done instead */
+.o-acts:has(.mw-bow){justify-content:center}
 .o-form{margin:22px 0 24px}
 .o-quiet{color:var(--quiet)}
+/* somebody else's button that is only a second choice here */
+.o .o-out{padding-inline:2px;text-decoration:underline wavy 1.7px;text-underline-offset:6px}.o .o-out:disabled{color:var(--quiet);cursor:default}
+/* who is signed in, and the way to be somebody else */
+.o-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 20px}.o-line+*{margin-top:12px}
 .o-in code:not([class]){font-weight:700}
 .o-in :is(.mw-paper,.mw-note){max-width:600px;margin-inline:0}.o-in>*+.mw-paper,.o-in>*+.mw-note,.o-part>.mw-note{margin-top:20px}
 /* an amount may have eighteen digits behind the point, and all of them are shown */
 .o-in .mw-row-n{white-space:normal;overflow-wrap:anywhere}
 .o-part{margin-top:34px}.o-part>:last-child{margin-bottom:0}
+/* boxes to tick, each with what it means under its name */
+.o-ticks{margin:14px 0;padding:0;list-style:none}.o-ticks>li{margin:0 0 14px}.o-ticks strong{font-weight:750}.o-ticks .mw-tag{margin-left:3px}
+.o-own{display:block}
+.o-oops{color:var(--rose)}
+.o-may{margin-top:26px}
 /* a thing by its drawing: the drawing on the left, its name and what it is beside it */
-.o-things{margin:0 0 16px;padding:0}
+.o-things{margin:0 0 16px;padding:0;list-style:none}
 .o-thing{position:relative;min-height:54px;margin:0 0 20px;padding-left:64px}.o-thing-art{position:absolute;left:0;top:-3px}
 .o-thing :is(dt,.o-thing-t){display:block;font-family:var(--big);font-weight:800;font-synthesis:none;font-size:calc(23px/var(--big-k));line-height:1.12;margin:0 0 3px;color:var(--num)}.o-thing dd,.o-thing-b p{margin:0}.o-thing dt,.o-thing-t,.o-thing dd,.o-thing-b{overflow-wrap:anywhere}
 .o-thing-w{display:flex;align-items:center}
@@ -94,11 +107,11 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
   .o-hill{margin:0 0 0 auto;width:var(--wall);min-height:100vh}
   .o-turf{display:none}.o-wall{display:block;position:fixed;top:-20px;right:calc(var(--wall) - 19px)}
   .o-in{max-width:none;padding:clamp(40px,11vh,112px) clamp(26px,3.4vw,52px) 50px clamp(30px,3.6vw,56px)}.o[data-short] .o-in{display:flex;flex-direction:column;justify-content:center;padding-block:40px 12vh}
-  .o-mark{position:fixed;left:26px;top:20px;font-size:21px}
+  .o-top{position:fixed;left:26px;top:20px;right:calc(var(--wall) + 34px)}.o-mark{font-size:21px}.o-about{font-size:16px}
   .o-petal{top:-10%}
 }
 /* a phone on its side */
-@media(min-width:640px) and (max-height:500px){.o-head{padding-top:calc(50px + env(safe-area-inset-top,0px));padding-left:calc(26px + env(safe-area-inset-left,0px))}.o-title{font-size:min(calc(var(--g)*(100vw - var(--wall))/100/var(--big-k)),13.5vh)}.o-mark{top:4px;left:calc(20px + env(safe-area-inset-left,0px))}.o-box{width:max(100%,calc(70vh*920/620))}.o-in{padding-block:26px 24px}.o[data-short] .o-in{padding-block:20px}}
+@media(min-width:640px) and (max-height:500px){.o-head{padding-top:calc(50px + env(safe-area-inset-top,0px));padding-left:calc(26px + env(safe-area-inset-left,0px))}.o-title{font-size:min(calc(var(--g)*(100vw - var(--wall))/100/var(--big-k)),13.5vh)}.o-top{top:4px;left:calc(20px + env(safe-area-inset-left,0px))}.o-box{width:max(100%,calc(70vh*920/620))}.o-in{padding-block:26px 24px}.o[data-short] .o-in{padding-block:20px}}
 @media(prefers-reduced-motion:reduce){.o *,.o *::before{animation:none!important}.o-petal,.o-fly{display:none}}
 html[data-calm] .o *{animation:none!important}html[data-calm] :is(.o-petal,.o-fly){display:none}
 @media print{.o-sky,.o-land,.o-turf,.o-wall{display:none}}

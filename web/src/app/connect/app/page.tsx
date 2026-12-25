@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import { Providers } from "@/terminal/Providers";
 import { DEFAULT_LOCALE } from "@/lib/locale";
 import { ConsentClient } from "./ConsentClient";
-import "../connect.css";
-import "../mcp-connect.css";
-import "../mcp-consent.css";
+import "@/world/world.css";
+import "@/world/places/outside/outside.css";
 
 export const metadata: Metadata = {
   title: "Connect an AI assistant · merrymen",

@@ -10,15 +10,23 @@ import { cx, plain } from "../../kit/touch";
 import { Country, Earth, Evening, Turf, Wall } from "./Country";
 import type { Who } from "./pictures";
 
-/** How many lines words take when a line holds `room` letters, or none when one word alone is longer than that. */
-function linesOf(words: string[], room: number): number { let n = 1, at = 0; for (const w of words) { if (w.length > room) return Infinity; if (at && at + 1 + w.length > room) { n++; at = w.length; } else at += (at ? 1 : 0) + w.length; } return n; }
-/** How large the letters may be so that the name stays whole and leaves room for the evening: in hundredths of the window on a phone, and of the evening beside the wall on a wide window. Worked out from the words alone, so the server can send it. */
+/** How wide each letter of the big font is, in hundredths of its height. The server cannot measure, and need not. */
+const SMALL = [43, 50, 43, 52, 45, 31, 48, 51, 27, 23, 52, 25, 78, 52, 49, 51, 51, 39, 39, 34, 52, 47, 74, 46, 48, 40], LARGE = [67, 64, 61, 71, 57, 53, 66, 73, 34, 33, 70, 55, 89, 74, 71, 62, 71, 69, 55, 59, 73, 67, 104, 64, 64, 56], REST: Record<string, number> = { " ": 17, ".": 22, ",": 20, ":": 22, "!": 25, "?": 42, "’": 16, "-": 38 };
+function widthOf(word: string): number { let w = 0; for (const ch of word) { const n = ch.charCodeAt(0); w += (n > 96 && n < 123 ? SMALL[n - 97]! : n > 64 && n < 91 ? LARGE[n - 65]! : REST[ch] ?? (n > 0x2e7f ? 100 : 56)) - 1.2; } return w / 100; }
+/** How many lines words take on a line `room` letters' heights wide, or none when one word alone is wider than that. */
+function linesOf(words: number[], room: number): number { let n = 1, at = 0; for (const w of words) { if (w > room) return Infinity; if (at && at + 0.17 + w > room) { n++; at = w; } else at += (at ? 0.17 : 0) + w; } return n; }
+/** How large the letters may be so that the name stays whole and leaves room for the evening: in hundredths of the window on a phone, and of the evening beside the wall on a wide window. Fewer lines win over slightly larger letters. Worked out from the words alone, so the server can send it. */
 export function lettersFor(name: string): { phone: number; wide: number } {
-  const words = name.trim().split(/\s+/), fit = (most: number, least: number, across: number, high: number) => { for (let s = most; s > least; s -= 0.4) { const n = linesOf(words, across / (s * 0.5)); if (n * s * 0.9 <= high) return +s.toFixed(1); } return least; };
-  return { phone: fit(21, 8.8, 91, 47), wide: fit(16, 4.4, 88, 34) };
+  const words = name.trim().split(/\s+/).map(widthOf);
+  const fit = (most: number, least: number, across: number, high: number) => {
+    let best = least, score = 0;
+    for (let n = 1; n <= 5; n++) for (let s = Math.min(most, high / (n * 0.9)); s >= least; s -= 0.2) if (linesOf(words, across / s) <= n) { if (s * 0.86 ** (n - 1) > score) { score = s * 0.86 ** (n - 1); best = s; } break; }
+    return +best.toFixed(1);
+  };
+  return { phone: fit(21, 8.8, 88.5, 47), wide: fit(16, 4.4, 78, 36) };
 }
 
-export function Outside({ title, who, children, long, short, foot, home = "/", homeLabel = "Merrymen home", first, className }: {
+export function Outside({ title, who, children, long, short, foot, home = "/", homeLabel = "Merrymen home", first, about, className }: {
   /** The page's own name, or what just happened. */
   title: ReactNode;
   who: Who;
@@ -32,6 +40,8 @@ export function Outside({ title, who, children, long, short, foot, home = "/", h
   home?: string; homeLabel?: string;
   /** Small words above the name. */
   first?: ReactNode;
+  /** What kind of page this is, in the corner across from the mark. */
+  about?: ReactNode;
   className?: string;
 }) {
   const size = lettersFor(plain(title));
@@ -44,6 +54,6 @@ export function Outside({ title, who, children, long, short, foot, home = "/", h
       </div>
       <div className="o-hill"><Turf /><Wall /><div className="o-in">{children}{foot ? <footer className="o-foot">{foot}</footer> : null}</div><Earth /></div>
     </main>
-    <a className="o-mark" href={home} aria-label={homeLabel}><Art name="mark" size={21} /><b>merrymen</b></a>
+    <div className="o-top"><a className="o-mark" href={home} aria-label={homeLabel}><Art name="mark" size={21} /><b>merrymen</b></a>{about ? <span className="o-about">{about}</span> : null}</div>
   </div>;
 }
