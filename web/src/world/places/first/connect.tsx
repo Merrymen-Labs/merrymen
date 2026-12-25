@@ -19,7 +19,7 @@ export function Connect({ name, back, signer, onDone, onMeet }: { name: string; 
   const say = useWords("first", FIRST), done = () => { announceSignedIn(); onDone(); };
   return <>
     <Say size="m">{signer ? say("dSigner") : back || !name ? say("cHeadBack") : say("cHead", { name })}</Say>
-    {privyEnabled() ? <WithPrivy onDone={done} back={back || signer} why={signer ? say("dSignerWhy") : say("cWhy")} onMeet={signer ? null : onMeet} /> : <><WithWallet onDone={done} />{onMeet ? <Back onMeet={onMeet} /> : null}</>}
+    {privyEnabled() ? <WithPrivy onDone={done} back={back || signer} why={say(signer ? "dSignerWhy" : back ? "cWhyBack" : "cWhy")} onMeet={signer ? null : onMeet} /> : <><WithWallet onDone={done} />{onMeet ? <Back onMeet={onMeet} /> : null}</>}
     {signer ? <p className="fi-golds"><Gold small href="/grant">{say("dPermission")}</Gold></p> : null}
   </>;
 }

@@ -8,7 +8,7 @@ import { json, open, said, trade, type Standing } from "./stand-in";
 import { FIRST } from "./words";
 
 type Answers = { theses?: unknown; room?: unknown };
-const page = async <T>(a: Answers, look: (p: Awaited<ReturnType<typeof open>>) => T | Promise<T>, s: Standing = {}, o: { wide?: boolean; before?: () => void } = {}) => {
+const page = async <T>(a: Answers, look: (p: Awaited<ReturnType<typeof open>>) => T | Promise<T>, s: Standing = {}, o: { wide?: boolean; height?: number; before?: () => void } = {}) => {
   const { default: Visitor } = await import("./visitor");
   const p = await open("/home", Visitor, s, { ...o, answer: (url) => (url.startsWith("/api/theses") ? (a.theses === undefined ? null : json(a.theses)) : url.startsWith("/api/groupchat") ? (a.room === undefined ? null : json(a.room)) : null) });
   try { assert.doesNotMatch(p.text(), /\{\w+\}|undefined|NaN|\[object/); return await look(p); } finally { await p.done(); }
@@ -45,6 +45,13 @@ describe("the page", () => {
     await page({ theses: real(trade()), room: room() }, (p) => { assert.equal(p.find("Go on with Hob")?.getAttribute("href"), "/create"); }, {}, { before: () => { localStorage.setItem("merrymen.first.v1", JSON.stringify({ name: "Hob", step: "number" })); localStorage.setItem("merryman.look.v1:draft", JSON.stringify({ v: 1 })); } });
   });
   it("somebody with only a Perps wallet finds it, and is never told that they stopped", () => page({ theses: real(trade()), room: room() }, (p) => { assert.equal(p.find("My Perps")?.getAttribute("href"), "/perps"); assert.doesNotMatch(p.text(), /stopped/i); }, { signedIn: true, owner: "perps-only" }));
+  it("in the commonest phone window their name and their words stand on the left of them, in that order", () => page({ theses: real(trade()), room: room() }, (p) => {
+    const sky = p.container.querySelector(".finsky")!; assert.ok(sky.classList.contains("fi-sky-left")); const all = sky.textContent!.replace(/\s+/g, " "); assert.match(all, /^Shogun.*trades by itself.*Volume came back after two flat days\./); assert.equal(p.container.querySelector(".fpin .fi-say"), null, "said once");
+  }, {}, { height: 664 }));
+  it("where there is hardly any sky nobody speaks without a name", async () => {
+    await page({ theses: real(trade()), room: room() }, (p) => { assert.equal(p.container.querySelector(".finsky"), null); assert.match(p.text(), /Shogun bought PEPE 4 minutes ago\./); assert.ok(p.container.querySelector(".fi-say-left")); }, {}, { height: 553 });
+    await page({ theses: real(), room: room(said()) }, (p) => { assert.match(p.text(), /Tuck said that at the fire 12 minutes ago\. No real trade to show right now\./); }, {}, { height: 553 });
+  });
   it("on a wide window one question is answered at a time, and one can go back", () => page({ theses: real(trade()), room: room(said()) }, async (p) => { assert.match(p.text(), /Tuck at the fire, 12 minutes ago: “I only came for the soup.”/); await p.press("Before you ask"); assert.ok(p.text().includes(FIRST.vAWhat)); await p.press(FIRST.vQWrong); assert.ok(p.text().includes(FIRST.vAWrong)); assert.ok(!p.text().includes(FIRST.vAWhat)); await p.press("Back"); assert.ok(p.find("Get my own")); }, {}, { wide: true }));
 });
 

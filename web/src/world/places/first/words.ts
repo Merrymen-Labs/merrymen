@@ -7,7 +7,7 @@ export const FIRST = {
   vBought: "{who} bought {coin} {when}.", vSold: "{who} sold {coin} {when}.", vNoName: "a coin with no name",
   vNoReason: "I wrote down no reason.",
   vWait: "One moment.",
-  vNoReal: "No real trade to show right now.",
+  vNoReal: "No real trade to show right now.", vSaidIt: "{who} said that at the fire {when}.",
   vUnread: "We can't reach Merrymen.", vTry: "Try now",
   vTerms: "Real money. You set the most for one buy. You can lose all of it.",
   vGet: "Get my own", vMake: "Make mine", vGoOn: "Go on with {name}", vAnother: "another one",
@@ -24,11 +24,11 @@ export const FIRST = {
 
   // ── meeting yours ──
   mLabel: "Meet yours", mHead: "Here is yours.",
-  mWhy: "A trading agent with a face of its own. Not the right one? Roll again.",
+  mWhy: "A trading agent with its own face.",
   mName: "Its name", mTap: "tap the name to change it", mNoName: "A name, please. One letter is enough.",
-  mAnother: "Another", mPrevious: "Previous", mLook: "Change the look", mKeep: "Keep {name}", mKeepNobody: "Keep this one",
+  mAnother: "Another", mPrevious: "Previous", mLook: "Change the\u00a0look", mKeep: "Keep {name}", mKeepNobody: "Keep this one",
   mHave: "I have one already",
-  mWait: "New ones wait until we open real trading for them. We can't give a date.",
+  mWait: "New ones wait until we let them trade. We can't give a date.",
   mForget: "This browser won't remember this face. Connect now to keep going.",
   mHello0: "Hello. I'm {name}.", mHello1: "{name}. Pick me.", mHello2: "I'm {name}. Nice hill.", mHello3: "Hi. I brought my own bow.", mHello4: "I'm {name}. Shall we?", mHello5: "Hey. I'm {name}. I talk a lot.",
   mRenamed: "{name}. I like it.",
@@ -36,6 +36,7 @@ export const FIRST = {
   // ── connecting ──
   cLabel: "Connect", cHead: "Connect, so {name} stays yours.", cHeadBack: "Welcome back. Connect as you did before.",
   cWhy: "This makes a wallet for you: an account for money that only you can open. Use the same way in next time.",
+  cWhyBack: "Take the same way in as the first time. Each of them opens an account of its own.",
   cEmail: "With email", cX: "With X", cWallet: "Connect wallet",
   cWalletWhy: "Your wallet will ask you to sign one sentence. It proves that it is yours. It pays nothing and allows no trading.",
   cQHave: "I have a wallet already", cAHave: "You can send money from it later. It can't sign in here.",
@@ -58,6 +59,7 @@ export const FIRST = {
   dNoPrivy: "New agents can't be made here.", dNoPrivyWhy: "Protected wallet sign-in is not enabled on this installation.", dPermission: "Wallet and permission",
   dCheck: "We couldn't check for a saved wallet.", dCheckWhy: "This browser keeps its storage shut. Open it and load this page again, so that nothing is made twice.",
   dInvalid: "This setup link doesn't work.", dInvalidWhy: "Go back to your assistant and ask for a new one.", dInvalidGo: "Make one here",
+  dSetup: "Your assistant prepared one.", dSetupWhy: "Read first what it set up. Then you say yes or no.", dSetupGo: "Read it",
   dDeclined: "Declined. Nothing was made.", dDeclinedWhy: "No wallet was created and no settings changed.", dApps: "Connected apps",
   dWho: "Signed in as {who}. {other}", dOther: "Not you?", dOtherWhy: "Had one before? Try the other way in.", dOut2: "Sign out", dOutBusy: "Signing out",
 
@@ -73,7 +75,7 @@ export const FIRST = {
   // ── one yes ──
   yLabel: "One yes", yHead: "This is the whole deal.",
   yBuy: "One buy: {usd} at most", yDay: "One day: {usd} at most", yFall: "Down 5%: it stops buying",
-  yCoins: "{new}, about $2.50 each", yCoinsWord: "New coins", yCoinsWhy: "$5 at most, $25 in 24 hours",
+  yCoins: "{new}, about $2.50 each", yCoinsWord: "New coins", yCoinsWhy: "Never over $5, or $25 a day",
   yEnds: "Ends by itself on {date}", yWho: "The account refuses a buy over {usd}. Our software counts the day and the 5%.",
   yReal: "Going live gives {name} permission to make real-money trades. They also need money in the account and, on the hosted app, Merrymen to have opened real trading for {name}. Every entry needs an AI review and must pass your limits. Memecoins can lose all their value.",
   yBow: "Let {name} trade real money", yNot: "Not yet",
@@ -100,7 +102,7 @@ export const FIRST = {
   hSaved: "Your answers are saved", hWritten: "The permission is written", hSigned: "You sign it", hHanded: "It is handed to us",
   hSign1: "Your wallet may ask you now. This one allows the trading.", hSign2: "One more signature. It only says that the wallet is yours.", hHand: "Our service takes it in.",
   hStay: "Keep this page open.", hLong: "Still working. Keep this page open.",
-  hFailed: "That didn't work.", hAgain: "Try again", hCoins: "Look at my list of coins",
+  hFailed: "That didn't work.", hSaidNo: "The signing window was closed before you said yes. Draw the bow again when you're ready.", hAgain: "Try again", hCoins: "Look at my list of coins",
   hNotStored: "Signed, but our service didn't take it yet.", hNotStoredWhy: "Your wallet and your limits are kept in this browser and stay as they are. Trying again asks for one new signature.",
   hLock: "Something is being signed. One moment.",
 
@@ -113,7 +115,7 @@ export const FIRST = {
   // ── what is still missing ──
   bWait: "Wait with the money.", bWaitWhy: "Merrymen has not opened real trading for {name} yet.", bAnyway: "Send it anyway", bLater: "I'll do this later",
   sLabel: "Before the first trade", sHead: "{name} is yours.",
-  sPermission: "Permission", sDollars: "Dollars", sEther: "ETH for fees", sOpen: "Merrymen", sLook: "First look", sList: "What {name} needs before a first trade",
+  sPermission: "Permission", sDollars: "Dollars", sEther: "ETH for fees", sOpen: "Opening day", sLook: "First look", sList: "What {name} needs before a first trade",
   sNeedDollars: "{name} has nothing to trade with.", sMaybeDollars: "{name} trades with the money you send.", sNeedEther: "{name} has dollars, but no ETH for the network fee.", sNeedLook: "{name} is being picked up. This takes a few minutes. Don't sign again.",
   sAddMoney: "Add money", sAddEther: "Add a little ETH", sHome: "Go to {name}",
 

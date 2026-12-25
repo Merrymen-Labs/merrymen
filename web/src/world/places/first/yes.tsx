@@ -15,6 +15,7 @@ import { shortDay } from "../../logic/at";
 import { useWords } from "../../words";
 import { dollars } from "./kept";
 import type { Opening } from "./others";
+import { readable } from "./readable";
 import { FIRST } from "./words";
 
 /** What the page reads from the hook that signs, and the one thing it may start. */
@@ -29,7 +30,7 @@ export function Yes({ c, name, number, day, dayIsTheirs, list, ready, opening, n
   const say = useWords("first", FIRST), [changing, setChanging] = useState(false), ends = shortDay(nowMs + INITIAL_CAPS.expiryDays * DAY_MS), shut = opening !== null && opening !== "trade", noVault = !list && !TRENCHER_FACTORY;
   return <>
     <Say size="m">{say(c.error ? "hFailed" : "yHead")}</Say>
-    {c.error ? <p className="fi-text fi-warn" role="alert">{c.error}{isWallTooWide(c.error) ? <> <Gold small href="/settings">{say("hCoins")}</Gold></> : null}</p> : null}
+    {c.error ? <p className="fi-text fi-warn" role="alert">{readable(c.error, say("hSaidNo"))}{isWallTooWide(c.error) ? <> <Gold small href="/settings">{say("hCoins")}</Gold></> : null}</p> : null}
     <div className="fi-deal"><Paper label={say("yLabel")} seed={11}><ul>
       <Item art="arrow">{say("yBuy", { usd: dollars(number) })}</Item>
       <Item art="sun" more={changing ? <DayField number={number} day={day} theirs={dayIsTheirs} onDone={(d) => { setChanging(false); if (d !== undefined) onDay(d); }} /> : null}>{say.with("yDay", { usd: changing ? dollars(day) : <Gold small title={say("yDayAsk")} onPress={() => setChanging(true)}>{dollars(day)}</Gold> })}</Item>

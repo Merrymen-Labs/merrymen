@@ -5,10 +5,10 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFrame } from "../../frame/frame";
-import { Pin } from "../../frame/hill";
-import { Bubble, Gold, Plate, Say } from "../../kit";
+import { Gold, Plate, Say } from "../../kit";
 import { draftLook, keepDraft } from "../../logic/looks";
 import { useWords } from "../../words";
+import { Beside, Under } from "./beside";
 import { again, comer, type Comer } from "./comers";
 import type { Opening } from "./others";
 import { fetchBody, usePoof } from "./poof";
@@ -40,10 +40,10 @@ export function useMeeting({ name, on, keepName }: { name: string | null; on: bo
   return useMemo(() => ({ one, drawn, clouds, words, hasPrevious: at > 0, another, previous, rename, named }), [one, drawn, clouds, words, at, line, renamed]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/** What they say, beside their head. */
-export function Says({ m, wide }: { m: Meeting; wide: boolean }): ReactNode {
-  const { one, words, drawn } = m; if (!one || !words || drawn === "waiting") return null;
-  return <Pin at="me" up={-0.17} dx={(wide ? 74 : 44) + (drawn === "painted" ? (wide ? 70 : -6) : 0)} else={{ x: 0.6, y: 0.45 }}><div className="fi-say" key={`${one.n}:${words}`}><Bubble tail="left" seed={one.look.seed} small={!wide}>{words}</Bubble></div></Pin>;
+/** What they say. `under`: in a low window their name stands on their left, and the paper hangs under it. */
+export function Says({ m, under }: { m: Meeting; under?: boolean }): ReactNode {
+  const { one, words, drawn } = m; if (!one || !words || drawn === "waiting") return null; const id = `${one.n}:${words}`;
+  return under ? <Under id={id} seed={one.look.seed}>{words}</Under> : <Beside id={id} seed={one.look.seed} drawn={drawn}>{words}</Beside>;
 }
 
 /** The hill under them. `waits` is said before anybody is asked for a mail or for money. */
@@ -52,7 +52,8 @@ export function Meet({ m, field, opening, forgets, onKeep, onHave }: { m: Meetin
   return <>
     <Say size={field ? "m" : "l"}>{say("mHead")}</Say>
     {field}
-    <Waits opening={opening} else={field ? "" : say("mWhy")} />
+    {field ? null : <p className="fi-text">{say("mWhy")}</p>}
+    <Waits opening={opening} />
     <div className="fi-meet" data-long={long ? "" : undefined}>
       <Thing art="die" sound="knock" onPress={m.another}>{say("mAnother")}</Thing>
       <div className="fi-meet-keep"><Plate small={long && !wide} onPress={onKeep} busy={!m.one}>{name ? say("mKeep", { name }) : say("mKeepNobody")}</Plate></div>
@@ -62,5 +63,5 @@ export function Meet({ m, field, opening, forgets, onKeep, onHave }: { m: Meetin
     <p className="fi-golds fi-golds-3"><span data-off={m.hasPrevious ? undefined : ""}><Gold small onPress={m.previous}>{say("mPrevious")}</Gold></span>{onHave ? <Gold small onPress={onHave}>{say("mHave")}</Gold> : null}</p>
   </>;
 }
-/** Only a server that says it is open lets the other words stand here: not knowing is not the same as open. Both are as long, so nothing moves when it answers. */
-export function Waits({ opening, else: other }: { opening: Opening | null; else: string }): ReactNode { const say = useWords("first", FIRST), open = opening === "trade" || opening === null; return <p className={open ? "fi-text" : "fi-text fi-waits"} role="status">{open ? other : say("mWait")}</p>; }
+/** Only a server that says it is open leaves this away: not knowing is not the same as open. It comes up under what is being read already, and takes nothing from it. */
+export function Waits({ opening }: { opening: Opening | null }): ReactNode { const say = useWords("first", FIRST), open = opening === "trade" || opening === null; return <div role="status">{open ? null : <p className="fi-text fi-waits fi-comes">{say("mWait")}</p>}</div>; }

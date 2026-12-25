@@ -37,10 +37,13 @@ function asServer<T>(f: () => T): T {
 }
 
 /** Draws `Page` at an address. `answer` is asked for every request; what it does not know fails like a lost line. With `sent` the server draws it first and the browser wakes it up, as on the first page of a visit. */
-export async function open(at: string, Page: ComponentType, standing: Standing = {}, o: { wide?: boolean; answer?: (url: string, init?: RequestInit) => Response | Promise<Response> | null; before?: () => void; sent?: boolean } = {}) {
+export async function open(at: string, Page: ComponentType, standing: Standing = {}, o: { wide?: boolean; /** How high the window is. The commonest phone has 664. */ height?: number; answer?: (url: string, init?: RequestInit) => Response | Promise<Response> | null; before?: () => void; sent?: boolean } = {}) {
   const page = testDom(), w = page.dom.window as unknown as Record<string, unknown>, all = globalThis as unknown as Record<string, unknown>, names = ["fetch", "ResizeObserver", "history", "location", "sessionStorage", "PointerEvent", "KeyboardEvent"], was = new Map(names.map((n) => [n, Object.getOwnPropertyDescriptor(globalThis, n)])), date = Date.now, sent: Sent[] = [];
   page.dom.reconfigure({ url: `https://app.example.test${at}` });
-  w.innerWidth = o.wide ? 1440 : 390; w.innerHeight = o.wide ? 900 : 844; w.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+  w.innerWidth = o.wide ? 1440 : 390; w.innerHeight = o.height ?? (o.wide ? 900 : 844);
+  // It moves nothing, and knows its own size.
+  const holds = (part: string) => { const [, most, side, px] = /\((max|min)-(width|height):\s*(\d+)px\)/.exec(part) ?? []; if (!most) return true; const now = Number(side === "width" ? w.innerWidth : w.innerHeight); return most === "max" ? now <= Number(px) : now >= Number(px); };
+  w.matchMedia = (q: string) => ({ matches: q.split(" and ").every(holds), addEventListener() {}, removeEventListener() {} });
   const put = (n: string, value: unknown) => Object.defineProperty(globalThis, n, { configurable: true, writable: true, value });
   class Watch { observe() {} unobserve() {} disconnect() {} } w.ResizeObserver = Watch; put("ResizeObserver", Watch); put("history", page.dom.window.history); put("sessionStorage", page.dom.window.sessionStorage); put("location", page.dom.window.location); put("KeyboardEvent", page.dom.window.KeyboardEvent); Date.now = () => NOW; deafnessForTest(0);
   const proto = page.dom.window.HTMLElement.prototype as unknown as Record<string, unknown>; proto.animate = () => ({ finished: Promise.resolve(), cancel() {}, finish() {} }); proto.scrollTo = () => {}; proto.scrollIntoView = () => {};

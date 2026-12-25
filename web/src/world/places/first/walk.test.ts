@@ -1,5 +1,5 @@
 /** The whole way, from a stranger to what is still missing: what each press does, what is sent, and that only the bow signs. */
-import { hand, privy, SIGNER } from "./stand-in-wallet";
+import { ACCOUNT, DID, hand, privy, SIGNER } from "./stand-in-wallet";
 import { json, open, settle, type Standing } from "./stand-in";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -33,7 +33,8 @@ describe("a stranger", () => {
     await p.press("With email"); assert.deepEqual(privy.asked, ["login email"]); says(p, w("cAuthEmail")); await act(async () => privy.set({ who: "email" })); await settle(12); assert.deepEqual(wrote(p), ["POST /api/auth/privy"]); assert.deepEqual(privy.asked, ["login email", "personal_sign"]); says(p, w("cDone"));
   }));
   it("another one comes and the one before can be called back", () => visit("/create", {}, async (p) => { const first = kept().name, face = localStorage.getItem(DRAFT); await p.press("Another"); await settle(12); assert.notEqual(kept().name, first); assert.notEqual(localStorage.getItem(DRAFT), face); await p.press("Previous"); await settle(12); assert.equal(kept().name, first); assert.equal(localStorage.getItem(DRAFT), face); assert.deepEqual(wrote(p), []); }));
-  it("where new ones have to wait, it is said before anybody is asked for a mail", () => visit("/create", { server: server({ opening: "held" }) }, async (p) => { says(p, w("mWait")); assert.ok(!p.text().includes(w("cEmail"))); }));
+  it("where new ones have to wait, it is said before anybody is asked for a mail", () => visit("/create", { server: server({ opening: "held" }) }, async (p) => { says(p, w("mWhy"), w("mWait")); assert.ok(p.text().indexOf(w("mWhy")) < p.text().indexOf(w("mWait")), "it comes under what is being read, and takes nothing away"); assert.ok(!p.text().includes(w("cEmail"))); }));
+  it("where they may trade, or nobody could say, nothing is said about waiting", async () => { await visit("/create", { server: server({ opening: "trade" }) }, async (p) => { says(p, w("mWhy")); assert.ok(!p.text().includes(w("mWait"))); }); });
   it("a browser that does not remember says so", () => visit("/create", { before: () => { Object.getPrototypeOf(localStorage).setItem = () => { throw new Error("QuotaExceededError"); }; } }, async (p) => says(p, w("mForget"))));
   it("no address skips the way in", async () => { for (const step of ["number", "yes", "coins"]) await visit(`/create#${step}`, { kept: { name: "Moss", step: "yes", number: 10 } }, async (p) => { says(p, w("cHead")); assert.equal(p.container.querySelector(".mw-bow"), null); assert.deepEqual(wrote(p), []); }); });
 });
@@ -63,10 +64,26 @@ describe("signed in", () => {
   }));
   it("the day they set themselves is what is signed", () => inside("/create#yes", here({ day: 20 }), async (p) => { says(p, "One day: $20 at most"); await p.press("Let Moss trade real money"); await settle(20); assert.equal(signed()[0]!.caps.dailyUsdg, 20); }));
   it("a list they picked is what is saved, and nothing of the new coins", () => inside("/create#yes", here({ list: ["TSLA", "NVDA"] }), async (p) => { says(p, w("yListReal")); await p.press("Let Moss trade real money"); await settle(20); const put = p.asked()[0]!.body as Record<string, unknown>; assert.equal(put.strategy, "steady-basket"); assert.deepEqual([...(put.basketSymbols as string[])].sort(), ["NVDA", "TSLA"]); assert.equal("trencherLiveEnabled" in put, false); }));
-  it("the wallet said no: that stands first on the deal, and the bow is there again", () => inside("/create#yes", here(), async (p) => { hand.refuses = "User rejected the request."; await p.press("Let Moss trade real money"); await settle(20); says(p, w("hFailed"), "User rejected the request."); assert.ok(p.text().indexOf("User rejected") < p.text().indexOf("One buy")); assert.equal(signed().length, 1); hand.refuses = null; await p.press("Let Moss trade real money"); await settle(20); says(p, w("hHeadDone")); assert.equal(signed().length, 2); }));
+  it("the wallet said no: that stands first on the deal, and the bow is there again", () => inside("/create#yes", here(), async (p) => { hand.refuses = "User rejected the request.\n\nRequest Arguments:\n  from: 0x3f5C\n\nVersion: viem@2.0.0"; await p.press("Let Moss trade real money"); await settle(20); says(p, w("hFailed"), w("hSaidNo")); assert.doesNotMatch(p.text(), /viem|Request Arguments|nothing was signed/i); assert.ok(p.text().indexOf(w("hSaidNo")) < p.text().indexOf("One buy")); assert.equal(signed().length, 1); hand.refuses = null; await p.press("Let Moss trade real money"); await settle(20); says(p, w("hHeadDone")); assert.equal(signed().length, 2); }));
   it("signed and not taken in: nothing is signed again by itself, and only the bow asks once more", () => inside("/create#yes", here(), async (p) => {
     hand.handoff = "The service did not answer."; await p.press("Let Moss trade real money"); await settle(20); says(p, w("hNotStored"), w("hNotStoredWhy"), "The service did not answer."); assert.ok(!p.text().includes(w("hHeadDone"))); assert.equal(hand.again, 0); assert.equal(at(), "/create#yes"); await wait(60); assert.equal(signed().length, 1); assert.equal(hand.again, 0);
   }));
   it("Merrymen has not opened: said on the number and on the deal, and signing later keeps them", () => inside("/create#number", { ...here({ step: "number" }), server: server({ opening: "held", session: SIGNER }) }, async (p) => { says(p, w("nHeld"), w("nHeldWhy")); await p.press("Next"); says(p, w("nHeld"), w("yReal")); await p.press("Not yet"); await p.press(w("nLater")); assert.equal(at(), "/home"); assert.equal(kept().name, "Moss"); assert.equal(kept().number, 10); assert.equal(signed().length, 0); }));
   it("whoever has one already is told, whatever this browser remembers", () => inside("/create#yes", { ...here(), standing: { signedIn: true, owner: "live", status: { exists: true } } }, async (p) => { says(p, w("dHaveOne")); assert.equal(p.container.querySelector(".mw-bow"), null); }));
+});
+
+describe("coming back afterwards", () => {
+  const made = ACCOUNT.toLowerCase(), day = 86_400, sec = Math.floor(Date.UTC(2027, 0, 13, 13) / 1000), local = { smartAccount: ACCOUNT, owner: SIGNER, sessionKeyAddress: "0x9f00000000000000000000000000000000000001", caps: { perTradeUsdg: 10, dailyUsdg: 50, expiryDays: 30, maxDrawdownPct: 5, maxOpsPerDay: 24 }, chainId: 4663, grantedAt: sec, expiresAt: sec + 30 * day, grantFeatures: ["trencher-pool"], grantTokens: [], binding: { version: "privy-did-owner-v1", did: DID, nonce: "n", ownerSignature: "0x" } };
+  it("their own agent is called by its name, and not by one that was only met here", async () => { privy.set({ who: "email" }); await visit("/create", { kept: { made }, standing: { signedIn: true, owner: "live", status: { exists: true, grant: local, balances: null }, shell: { mine: { name: "Ketu" } } }, server: server({ opening: "trade", session: SIGNER }), before: () => { localStorage.setItem("merrymen.grant.v1", JSON.stringify(local)); localStorage.setItem(`merrymen.backup.${made}`, "1"); } }, async (p) => {
+    says(p, w("sHead", "Ketu")); assert.doesNotMatch(p.text(), /Rook/, "the name that goes with the face they met"); assert.equal(kept().name, ""); assert.equal(kept().made, made, "their face still finds its way to them"); assert.deepEqual(wrote(p), []); assert.equal(signed().length, 0);
+  }); });
+});
+
+describe("a setup from an assistant", () => {
+  const id = `prp_${"4a".repeat(16)}`;
+  it("is read on a page of its own first: from here nothing leads to a signature", async () => {
+    privy.set({ who: "email" }); for (const standing of [{}, { signedIn: true }] as Standing[]) await visit(`/create?proposal=${id}#yes`, { kept: { name: "Moss", step: "yes", number: 10 }, standing }, async (p) => {
+      says(p, w("dSetup"), w("dSetupWhy")); assert.equal(p.find(w("dSetupGo"))?.getAttribute("href"), `/connect/setup/${id}`); assert.equal(p.container.querySelector(".mw-bow"), null); await wait(30); assert.deepEqual(wrote(p), []); assert.equal(signed().length, 0);
+    });
+  });
 });

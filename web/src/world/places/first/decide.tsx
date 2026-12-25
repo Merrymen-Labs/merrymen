@@ -8,7 +8,7 @@ import { useSignedIn } from "./signed-in";
 import type { View } from "./view";
 import { FIRST } from "./words";
 
-export type Answer = Extract<View, "reading" | "failed" | "exists" | "stopped" | "resume" | "no-signer" | "check-failed" | "invalid" | "declined">;
+export type Answer = Extract<View, "reading" | "failed" | "exists" | "stopped" | "resume" | "no-signer" | "check-failed" | "invalid" | "declined" | "setup">;
 type Key = keyof typeof FIRST;
 /** What is said, why, and what the board does. */
 const SAID: Record<Exclude<Answer, "reading">, { say: Key; why: Key; board: Key; href: string; more?: [Key, string][] }> = {
@@ -19,14 +19,15 @@ const SAID: Record<Exclude<Answer, "reading">, { say: Key; why: Key; board: Key;
   "no-signer": { say: "dNoPrivy", why: "dNoPrivyWhy", board: "dPermission", href: "/grant" },
   "check-failed": { say: "dCheck", why: "dCheckWhy", board: "dPermission", href: "/grant" },
   invalid: { say: "dInvalid", why: "dInvalidWhy", board: "dInvalidGo", href: "" },
+  setup: { say: "dSetup", why: "dSetupWhy", board: "dSetupGo", href: "" },
   declined: { say: "dDeclined", why: "dDeclinedWhy", board: "dApps", href: "/connect/apps" },
 };
-export function Decide({ view, name, busy, onRetry, onFresh, onSignedOut }: { view: Answer; /** What theirs is called, where that is known. */ name: string | null; busy: boolean; onRetry: () => void; /** The same page without the link that does not work. */ onFresh: () => void; onSignedOut: () => void }): ReactNode {
+export function Decide({ view, name, busy, setup, onRetry, onFresh, onSignedOut }: { view: Answer; /** What an assistant made ready, by its number. */ setup?: string | null; /** What theirs is called, where that is known. */ name: string | null; busy: boolean; onRetry: () => void; /** The same page without the link that does not work. */ onFresh: () => void; onSignedOut: () => void }): ReactNode {
   const say = useWords("first", FIRST); if (view === "reading") return <div className="fi-reading"><Mist>{say("dReading")}</Mist></div>;
   const it = SAID[view], press = view === "failed" ? onRetry : view === "invalid" ? onFresh : undefined;
   return <>
     <Say size="m">{say(view === "exists" && !name ? "dHaveOne" : view === "stopped" && !name ? "dStoppedOne" : it.say, { name: name ?? "" })}</Say><p className="fi-text">{say(it.why)}</p>
-    <div className="fi-two">{press ? <Plate busy={busy} onPress={press}>{say(it.board)}</Plate> : <Plate href={it.href}>{say(it.board)}</Plate>}</div>
+    <div className="fi-two">{press ? <Plate busy={busy} onPress={press}>{say(it.board)}</Plate> : <Plate href={view === "setup" ? `/connect/setup/${setup}` : it.href}>{say(it.board)}</Plate>}</div>
     {it.more ? <p className="fi-golds">{it.more.map(([w, href]) => <Gold key={w} small href={href}>{say(w)}</Gold>)}</p> : null}
     {view === "failed" || view === "check-failed" ? null : <Who onDone={onSignedOut} />}
   </>;

@@ -5,7 +5,8 @@
 .fi-poof > b { width: 26px; height: 26px; margin: -13px 0 0 -13px; }
 .fi-still { filter: drop-shadow(0 5px 0 #120f12); }
 .fi-under { margin: 2px 0 0; font-size: 15px; line-height: 1.2; color: var(--soft); }
-.fpin > .fi-say { transform: translate(0, -50%); width: max-content; max-width: min(268px, calc((100vw - var(--wall, 0px)) / 2 - 56px)); text-align: left; } .fpin > .fi-say-low { max-width: calc(50vw - 38px); font-size: 15px; } .fi-say-low .mw-bubble { font-size: 15px; line-height: 1.28; }
+.fpin > .fi-say { transform: translate(0, -50%); width: max-content; max-width: min(268px, calc((100vw - var(--wall, 0px)) / 2 - 56px)); text-align: left; } .fpin > .fi-say-low { max-width: calc(50vw - 38px); font-size: 15px; } .fi-say-low .mw-bubble { font-size: 15px; line-height: 1.28; } .fi-say-left .mw-bubble-p, .fi-say-under .mw-bubble-p { text-wrap: pretty; }
+.fpin > .fi-say-left { transform: translate(-100%, -50%); max-width: calc(70vw - 58px); } .fpin > .fi-say-left.fi-say-low { max-width: calc(56vw - 56px); }
 .fi-front { display: flow-root; padding-top: 6px; } .fi-line { display: inline-block; }
 .fi-front .mw-say { margin-bottom: 8px; }
 .fi-news, .fi-terms, .fi-small { margin: 0 0 6px; max-width: 420px; color: var(--on); text-wrap: pretty; }
@@ -37,17 +38,18 @@ html[data-first="connect"] .fconnect { visibility: hidden; }
 /* where the sky is low somebody's head stands beside the house's name: the arrow alone says it */
 html[data-first-low] .fmark b { display: none; }
 /* from the deal to the key the row is away, and comes back with the lantern and the rope */
-html:is([data-first="yes"], [data-first="hoops"], [data-first="key"]) .f:not([data-wide]) .ffoot { transform: translateY(120%); visibility: hidden; transition: transform .22s cubic-bezier(.3,.8,.4,1), visibility 0s .22s; }
-html:is([data-first="yes"], [data-first="hoops"], [data-first="key"]) .f[data-wide] .frow { visibility: hidden; }
-html:is([data-first="yes"], [data-first="hoops"], [data-first="key"]) .f:not([data-wide]) .fhill-in.fi { padding-bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
+html[data-first-bare] .f:not([data-wide]) .ffoot { transform: translateY(120%); visibility: hidden; transition: transform .22s cubic-bezier(.3,.8,.4,1), visibility 0s .22s; }
+html[data-first-bare] .f[data-wide] .frow { visibility: hidden; }
+html[data-first-bare] .f:not([data-wide]) .fhill-in.fi { padding-bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
 .fi-after { padding-top: 10px; }
+.fi-comes { animation: fi-come .34s .12s cubic-bezier(.2,.8,.3,1) both; } .f[data-calm] .fi-comes { animation: none; }
 .fi-page.is-next { animation: fi-come .3s cubic-bezier(.2,.8,.3,1) both; } @keyframes fi-come { from { opacity: 0; transform: translateY(12px); } }
 .f[data-calm] .fi-page.is-next { animation: none; }
 .fi-mid { text-align: center; } .fi-mid .mw-say { margin-inline: auto; }
 /* on a wide window each page is one picture on its own wall: its words stand in the middle of it, and a long one begins at the top */
 .f[data-lay="wall"] .fi-mid { display: grid; align-content: center; min-height: calc(100vh - 118px - 60px - 9vh); }
 .fi-text { margin: 0 auto 8px; max-width: 440px; color: var(--on); text-wrap: pretty; } .fi-text b { font-weight: 700; }
-.fi-waits { color: var(--aside); } .fi-waits[data-off] { visibility: hidden; } .fi-warn { color: #ffc2b0; text-wrap: balance; }
+.fi-mid .fi-text:not(.fi-real) { text-wrap: balance; } .fi-waits { color: var(--aside); } .fi-waits[data-off] { visibility: hidden; } .fi-warn { color: #ffc2b0; text-wrap: balance; }
 .fi-golds { margin: 2px auto 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 28px; min-height: 0; } .fi-golds [data-off] { visibility: hidden; } .fi-golds-3 { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0 14px; justify-items: center; }
 .fi-two { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 18px; margin: 8px 0 6px; } .fi-one { display: flex; justify-content: center; }
 .fi-now p { margin: 6px auto 8px; max-width: 420px; color: var(--aside); font-weight: 600; text-wrap: balance; }
@@ -70,6 +72,11 @@ html:is([data-first="yes"], [data-first="hoops"], [data-first="key"]) .f:not([da
 .fi-name:focus-within .fi-name-line { background: linear-gradient(var(--gold), var(--gold)) 0 60%/100% 4px no-repeat; } .fi-name[data-bad] .fi-name-line { filter: hue-rotate(-38deg) saturate(1.6); }
 .fi-name .fi-under[role=alert] { color: #ffd9c9; font-weight: 700; }
 
+/* a low window: they stand on the right, their name and what they say on the left */
+.finsky.fi-sky-left { right: auto; width: calc(70vw - 62px); box-sizing: content-box; padding: calc(64px + env(safe-area-inset-top, 0px)) 0 0 18px !important; text-align: left; } .finsky.fi-sky-hangs { padding-top: calc(124px + env(safe-area-inset-top, 0px)) !important; }
+.fi-sky-left .mw-big { margin: 0; max-width: none; } .fi-sky-left .fi-name-in { text-align: left; } .fi-sky-left .fi-name-line { margin: 0 0 2px; } .fi-sky-left .fi-under { max-width: 190px; } .fi-sky-left .fi-under:empty { display: none; }
+.fi-called { margin: 0; font: 800 27px/1 var(--big); font-synthesis: none; color: var(--num); text-shadow: 1px 1px 0 var(--edge), 2px 2px 0 var(--edge); text-wrap: balance; overflow-wrap: anywhere; }
+.fi-say-under { width: max-content; max-width: 100%; margin: 9px 0 0 auto; }
 .fi-sky-under { padding-top: 136px !important; } .fi-sky-low { padding-top: calc(70px + env(safe-area-inset-top, 0px)); } .fi-sky-low .fi-name-line { margin-top: 0; } .fi-sky-low .fi-under:empty { display: none; }
 /* another one, keep, the mirror */
 .fi-meet { display: grid; grid-template-columns: minmax(74px,1fr) auto minmax(74px,1fr); align-items: center; justify-items: center; gap: 4px 8px; margin: 10px auto 4px; max-width: 440px; }
@@ -105,9 +112,23 @@ html:is([data-first="yes"], [data-first="hoops"], [data-first="key"]) .f:not([da
 .f[data-wide] :is(.fi-text, .fi-golds, .fi-fold, .fi-arrow, .fi-deal, .fi-ways, .fi-list, .fi-hoops, .fi-tick, .fi-key, .fi-meet) { max-width: none; }
 /* a small window of a computer: every pixel of the wall for the words */
 @media (max-width: 1239px) { .f[data-lay="wall"] .fhill-in.fi { padding-inline: 34px 26px; } .f[data-lay="wall"] .fi-mid { --say-m: 35px; --say-l: 40px; font-size: 17.5px; } .f[data-lay="wall"] .fi-mid .fi-thing { font-size: 16px; } }
+/* a very low window: they stand between the arrow of the house and the board, and the number has one line under it */
+@media (max-width: 899px) and (max-height: 600px) { .finsky.fi-sky-side { padding: calc(60px + env(safe-area-inset-top, 0px)) 0 0 12px !important; } .fi-sky .fi-sky-side .mw-big, .fi-sky-side .mw-big { max-width: calc(56vw - 58px); } .fi-sky-side .fi-under { max-width: calc(56vw - 40px); font-size: 14px; margin-top: 0; }
+  .fi-front.fi-mid { padding-top: 2px; } .fi-mid .mw-say { margin-bottom: 5px; } .fi-arrow { margin-top: -3px; } .fi-mid .fi-text { line-height: 1.32; margin-bottom: 6px; } .fi-mid .fi-two { margin: 5px 0 2px; } }
+/* where they stand under the board in the corner, the words on the hill say the same: their face is seen */
+@media (max-width: 899px) and (max-height: 800px) { html[data-first="meet"] .fconnect { visibility: hidden; } }
+/* what follows the first page begins behind the row, and not under the quill that leans on it */
+@media (max-width: 899px) { .fi-front + .fi-more:not(:has(.fi-when)) { margin-top: 12px; } .fi-front + .fi-more :is(.fi-when, .mw-say) { margin-bottom: 26px; } }
+@media (max-width: 899px) and (max-height: 800px) { .fi-front + .fi-more, .fi-front + .fi-more:not(:has(.fi-when)) { margin-top: 54px; } }
+/* narrow phones: two boards beside each other, one line on each, and the deal in five lines */
+@media (max-width: 389px) {
+  .fi-board[data-low] { gap: 2px 6px; } .fi-board[data-low] .mw-plate-in { padding-inline: 18px; }
+  .fi-meet { grid-template-columns: 68px auto 68px; gap: 4px 6px; } .fi-thing { min-width: 68px; } .fi-meet-keep .mw-plate-in { min-width: 118px; padding-inline: 20px; } .fi-meet-keep .mw-plate-lab { font-size: calc(23px / var(--big-k)); white-space: nowrap; }
+  .fi-two { gap: 6px 12px; } .fi-two .mw-plate-in { min-width: 0; padding-inline: 25px; } .fi-deal .mw-paper-in { padding-inline: 14px; } .fi-deal li { gap: 8px; } .fi-deal li p { font-size: 16.5px; }
+}
 /* the smallest phones: the name on the hill, two boards beside each other, and everything a little closer together */
 @media (max-width: 339px) {
-  html[data-first="meet"] .fconnect { visibility: hidden; }
+  .fi-sky-side .fi-under { font-size: 12.5px; white-space: nowrap; } .fi-deal .mw-paper-in { padding-inline: 11px; } .fi-deal li { grid-template-columns: 26px 1fr; gap: 6px; } .fi-deal li p { font-size: 15.5px; } .fi-deal li svg { width: 26px; }
   .fi-page .fi-name { margin: 2px 0 8px; } .fi-page .fi-name .mw-big { margin-inline: auto; } .fi-page .fi-waits { font-size: 16px; line-height: 1.32; }
   .fi-meet { grid-template-columns: 62px auto 62px; gap: 4px; } .fi-thing { min-width: 62px; font-size: 15px; } .fi-meet-keep .mw-plate-in { min-width: 118px; padding-inline: 19px; } .fi-meet-keep .mw-plate-lab { font-size: calc(21px / var(--big-k)); }
   .fi-two { gap: 6px 10px; } .fi-two .mw-plate-in { min-width: 0; padding-inline: 20px; } .fi-two .mw-plate-lab { font-size: calc(21px / var(--big-k)); }

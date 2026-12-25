@@ -50,6 +50,10 @@ describe("one yes", () => {
     await on(deal({ opening: null }).body, (p) => never(p, w("nHeld"), w("nUnknown"), w("nSells")));
   });
   it("what went wrong stands first, before the deal", () => on(deal({ error: "Another account is signed in now." }).body, (p) => { assert.ok(p.text().indexOf("Another account is signed in now.") < p.text().indexOf("One buy")); says(p, w("hFailed")); never(p, w("yHead"), /nothing was signed/i); }));
+  it("what a wallet's library writes for us is not read out to anybody, and a no is told in plain words", async () => {
+    await on(deal({ error: "The network took too long.\n\nDetails: timeout\nVersion: viem@2.0.0" }).body, (p) => { says(p, "The network took too long."); never(p, /viem|Details/); });
+    for (const error of ["User rejected the request.", "MetaMask Tx Signature: User denied transaction signature.", "The user rejected the request.\n\nVersion: viem@2.0.0"]) await on(deal({ error }).body, (p) => { says(p, w("hSaidNo")); never(p, /viem|rejected|denied|nothing was signed/i); });
+  });
   it("a list they picked is written out, and its own consent stands there", () => on(deal({ list: ["Apple", "Tesla"] }).body, (p) => { says(p, "Your list, a little at a time", "Apple, Tesla", w("yListReal", { name: "Moss" })); never(p, "New coins", w("yReal", { name: "Moss" })); assert.equal(p.find("Your list")?.getAttribute("href"), "/create#coins"); }));
   it("the exact limits are one touch away, written as they are signed", () => on(deal({ number: 12.5, day: 62.5 }).body, async (p) => { says(p, "One buy: $12.50 at most"); await p.press(w("yExact")); says(p, "$2.50", "$5 per buy, $25 per 24 hours", "$12.50 per trade, $62.50 per day, stop buying 5% under its best, 24 operations a day", "Lasts 30 days, then you renew it", "Robinhood Chain", w("yXKey")); }));
 });

@@ -9,7 +9,7 @@ import { dayOf, fits, type Asked, type Kept } from "./kept";
 export type View =
   | "reading" | "failed"
   | "meet" | "connect"
-  | "exists" | "stopped" | "resume" | "no-signer" | "check-failed" | "invalid" | "declined"
+  | "exists" | "stopped" | "resume" | "no-signer" | "check-failed" | "invalid" | "declined" | "setup"
   | "number" | "yes" | "coins"
   | "hoops" | "key" | "stones";
 

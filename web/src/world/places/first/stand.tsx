@@ -7,6 +7,7 @@ import { Pin } from "../../frame/hill";
 import { useGuest, usePose } from "../../frame/him";
 import { Face } from "../../kit";
 import type { Look } from "../../look";
+import { asideOf } from "./beside";
 
 /** "drawn": a body moves there. "painted": the evening stands still, and a face stands for them. */
 export type Drawn = "waiting" | "drawn" | "painted";
@@ -24,8 +25,8 @@ export function useStands(look: Look | null, pose: Pose | null, spot = "") {
 
 /** Where nothing can be drawn their face hangs where their head would be. */
 export function Still({ look, name, drawn }: { look: Look | null; name: string; drawn: Drawn }): ReactNode {
-  const { wide } = useFrame(); if (drawn !== "painted" || !look) return null;
-  return <Pin at="me:chest" else={{ x: 0.5, y: 0.8 }} dx={wide ? 0 : -62} dy={wide ? 90 : 84}><div className="fi-still"><Face slug={name} look={look} size={wide ? 230 : 156} label={name} /></div></Pin>;
+  const { wide, low, w } = useFrame(); if (drawn !== "painted" || !look) return null;
+  return <Pin at="me:chest" else={{ x: 0.5, y: 0.8 }} dx={wide ? 0 : low ? Math.round(w * asideOf(low)) : -62} dy={wide ? 90 : low ? 62 : 84}><div className="fi-still"><Face slug={name} look={look} size={wide ? 230 : low ? 118 : 156} label={name} /></div></Pin>;
 }
 
 /** Runs once for every new `key`, as soon as somebody stands there who can be seen doing it. */
