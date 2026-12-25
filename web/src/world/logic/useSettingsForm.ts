@@ -17,7 +17,8 @@ import { requestJson } from "@/terminal/request-json";
 import { basketAfterAdd, basketNow } from "@/terminal/basket";
 import type { TierView } from "@/app/api/tier/route";
 import { loadTier } from "@/terminal/tier";
-import { isEnergyReserveToken, isValidCustomToken, uncoveredBasketSymbols, type CustomToken, type StoredGrant, type TelegramGroupsChattiness } from "@merrymen/core";
+import { uncoveredBasketSymbols, type CustomToken, type StoredGrant, type TelegramGroupsChattiness } from "@merrymen/core";
+import { coinFault, type CoinFault } from "./coin-fault";
 import type { SettingsView } from "@/app/api/settings/route";
 import type { TelegramStatus } from "@/app/api/telegram/route";
 import type { AgentDown, TelegramRow } from "@/terminal/agent-status";
@@ -204,7 +205,7 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
    * so the choice is theirs, made visible, made here, and reversible.
    */
   const [tradeNewToken, setTradeNewToken] = useState(true);
-  const [tokenError, setTokenError] = useState<string | null>(null);
+  const [tokenError, setTokenError] = useState<CoinFault | null>(null);
   // The grant the browser holds, so the basket can say which symbols this
   // signature can actually get back out of. null = none stored yet.
   const [storedGrant, setStoredGrant] = useState<StoredGrant | null>(null);
@@ -481,25 +482,11 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
       address: newToken.address.trim(),
       decimals: Number(newToken.decimals),
     };
-    if (!isValidCustomToken(candidate)) {
-      setTokenError("needs a short symbol, a full 0x… address (42 chars) and whole-number decimals");
-      return;
-    }
-    // $MERRYMEN IS ENERGY, NOT A COIN TO TRADE. Every signer drops it from the
-    // sealed tokens and the worker never watches it, so adding it here would
-    // only produce a token that can never be covered, whatever gets re-signed.
-    if (isEnergyReserveToken(candidate.address)) {
-      setTokenError(
-        "that's $MERRYMEN — your agent's energy, not a coin it trades, so it isn't added here. " +
-          "Ask your agent in chat to get its $MERRYMEN, or send it to the agent's account on Robinhood Chain.",
-      );
-      return;
-    }
-    const current = tokens ?? (view?.values.customTokens as CustomToken[] | undefined) ?? [];
-    if (current.some((t) => t.address.toLowerCase() === candidate.address.toLowerCase())) {
-      setTokenError(`${candidate.address.slice(0, 10)}… is already in the list`);
-      return;
-    }
+    // The four reasons are said on the page, in the reader's language. $MERRYMEN is one of them: every signer drops it from
+    // the sealed tokens and the worker never watches it. A name that is taken is another: the list is kept by name, and an
+    // owner's coin called like a stock would have made the agent buy the stock.
+    const current = tokens ?? (view?.values.customTokens as CustomToken[] | undefined) ?? [], fault = coinFault(candidate, current);
+    if (fault) { setTokenError(fault); return; }
     setTokens([...current, candidate]);
     // THE SECOND WRITE, which never happened here. `Proposals.tsx` has always
     // done both in one click; this screen wrote only `customTokens`, so a token

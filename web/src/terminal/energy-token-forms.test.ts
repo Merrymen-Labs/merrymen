@@ -14,6 +14,10 @@ import { describe, it } from "node:test";
  *
  * The one in Settings is also pressed: world/places/settings/coins.test.ts.
  */
+import { MERRYMEN_TOKEN } from "@merrymen/core";
+import { coinFault } from "../world/logic/coin-fault";
+import { SETTINGS } from "../world/places/settings/words";
+
 const read = (p: string) =>
   readFileSync(new URL(p, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
@@ -23,8 +27,9 @@ describe("the token-add forms refuse the energy reserve", () => {
     const at = src.indexOf("function addToken()");
     assert.ok(at > 0);
     const body = src.slice(at, src.indexOf("setTokens([...current, candidate])", at));
-    assert.match(body, /if \(isEnergyReserveToken\(candidate\.address\)\) \{/);
-    assert.match(body, /get its \$MERRYMEN/);
+    assert.match(body, /fault = coinFault\(candidate, current\)/);
+    assert.match(body, /if \(fault\) \{ setTokenError\(fault\); return; \}/);
+    assert.equal(coinFault({ symbol: "MERRY", address: MERRYMEN_TOKEN.address, decimals: 18 }, []), "energy");
   });
 
   it("CREATE REFUSES IT BEFORE THE WIZARD LIST GROWS", () => {
@@ -35,12 +40,9 @@ describe("the token-add forms refuse the energy reserve", () => {
   });
 
   it("neither refusal talks about price", () => {
-    for (const p of ["../world/logic/useSettingsForm.ts", "../world/logic/useCreate.ts"]) {
-      const src = read(p);
-      assert.ok(src.includes("your agent's energy, not a coin it trades"), `${p} holds the refusal`);
-      for (const line of src.split("\n").filter((l) => l.includes("your agent's energy, not a coin it trades"))) {
-        assert.doesNotMatch(line, /\bprice\b|\breturns\b|\bprofit/i, `${p}: ${line.trim()}`);
-      }
-    }
+    const src = read("../world/logic/useCreate.ts");
+    assert.ok(src.includes("your agent's energy, not a coin it trades"), "sign-up holds the refusal");
+    const lines = [SETTINGS.token_fEnergy, ...src.split("\n").filter((l) => l.includes("your agent's energy, not a coin it trades"))];
+    for (const line of lines) assert.doesNotMatch(line, /\bprice\b|\breturns\b|\bprofit/i, line.trim());
   });
 });
