@@ -14,9 +14,9 @@ import {
   amountForUsd,
   formatAmount,
   maxSendable,
-  parseAmount,
   reserveFor,
   reserveLine,
+  typedAmount,
   usdMicrosOf,
   type DepositSource,
   type SourceId,
@@ -24,7 +24,10 @@ import {
 import { ROBINHOOD_CHAIN_ID, relayDeepLink, requestRelayPrice, type DepositQuote } from "@/lib/relay-deposit";
 import { isSourceAddress, readSourceBalance } from "@/lib/source-balance";
 import { usd as formatUsd } from "@/lib/format";
+import { currentLocale } from "@/lib/locale";
 
+/** Does this page write one and a half with a comma? */
+const commas = () => (1.5).toLocaleString(currentLocale()).includes(",");
 type BalanceRead = { key: string; value: bigint | null; done: boolean };
 type QuoteState =
   | { key: string; status: "loading" }
@@ -58,7 +61,7 @@ export function useConvert({ sources, agent, balances, gasSponsored, defaultFrom
   const balanceKey = `${sourceId}:${from}`;
   const liveKey = useRef(balanceKey);
   liveKey.current = balanceKey;
-  const amount = parseAmount(amountText, source.decimals);
+  const amount = typedAmount(amountText, source.decimals, commas());
   const quoteKey = amount !== null && amount > 0n ? `${sourceId}:${amount}:${refresh}` : null;
 
   // The source wallet's balance, for Max only. A stale answer for another

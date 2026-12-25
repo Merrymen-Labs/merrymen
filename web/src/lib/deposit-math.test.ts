@@ -12,6 +12,7 @@ import {
   reserveFor,
   reserveLine,
   truncateTo,
+  typedAmount,
   usdMicrosOf,
 } from "./deposit-math";
 
@@ -22,6 +23,17 @@ const ETH = 10n ** 18n;
 const SOL = 10n ** 9n;
 
 describe("amounts the owner types", () => {
+  it("reads a comma like the point, because many a keyboard has nothing else", () => {
+    for (const commas of [true, false]) {
+      for (const [text, wei] of [["0,5", ETH / 2n], ["0,05", ETH / 20n], ["0,125", ETH / 8n], [",5", ETH / 2n], ["1,25", (ETH * 5n) / 4n], ["2,", ETH * 2n], ["0.5", ETH / 2n], ["1.5", (ETH * 3n) / 2n]] as const) assert.equal(typedAmount(text, 18, commas), wei, `${text} ${commas}`);
+      for (const text of ["", ",", "1,000.5", "1.000,5", "1,2,3", "-1,5", "0,1234567890123456789"]) assert.equal(typedAmount(text, 18, commas), null, `${text} ${commas}`);
+    }
+  });
+  it("and asks again where a comma could stand for thousands on this page", () => {
+    assert.equal(typedAmount("1,500", 9, false), null); assert.equal(typedAmount("12,345", 9, false), null);
+    assert.equal(typedAmount("1,500", 9, true), 1_500_000_000n, "a page that writes one and a half with a comma means one and a half");
+    assert.equal(typedAmount("1,5000", 9, false), 1_500_000_000n, "nobody writes thousands like that");
+  });
   it("parses decimals exactly into base units", () => {
     assert.equal(parseAmount("1", 18), ETH);
     assert.equal(parseAmount("0.02", 18), 20_000_000_000_000_000n);

@@ -94,6 +94,21 @@ export function parseAmount(text: string, decimals: number): bigint | null {
 }
 
 /**
+ * The same for what a hand has typed, whose keyboard may have only a comma: one comma is read like the point.
+ *
+ * "1,500" is fifteen hundred to one reader and one and a half to another, so
+ * three digits behind the comma are read only where the page itself writes
+ * decimals with a comma (`commas`). Elsewhere it is no amount yet, and is asked
+ * about like anything else that cannot be read.
+ */
+export function typedAmount(text: string, decimals: number, commas: boolean): bigint | null {
+  const m = /^(\d*),(\d*)$/.exec(text.trim());
+  if (!m) return parseAmount(text, decimals);
+  if (!commas && m[2]!.length === 3 && /^[1-9]\d{0,2}$/.test(m[1]!)) return null;
+  return parseAmount(`${m[1]}.${m[2]}`, decimals);
+}
+
+/**
  * Base units as a decimal, TRUNCATED to `fractionDigits`, with trailing zeros dropped.
  *
  * Truncated, never rounded: a displayed balance or minimum must never be more
