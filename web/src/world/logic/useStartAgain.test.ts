@@ -7,7 +7,6 @@
 import assert from "node:assert/strict";
 import Module, { createRequire } from "node:module";
 import { after, afterEach, before, beforeEach, describe, it, mock } from "node:test";
-import { fileURLToPath } from "node:url";
 import { act, createElement } from "react";
 import { JSDOM } from "jsdom";
 import type { AccountState } from "@/terminal/account-state";
@@ -38,7 +37,7 @@ before(async () => {
   Object.assign(globalThis, { window: boot.window, document: boot.window.document });
   ({ testDom } = await import("@/terminal/test-dom"));
   Reflect.deleteProperty(globalThis, "window"); Reflect.deleteProperty(globalThis, "document"); boot.window.close();
-  const mine = fileURLToPath(new URL("./useStartAgain.ts", import.meta.url)), create = fileURLToPath(new URL("./useCreate.ts", import.meta.url));
+  const here = createRequire(import.meta.url), create = here.resolve("./useCreate");
   const loader = Module as unknown as { _load: (id: string, parent: { filename?: string }, isMain: boolean) => unknown };
   const load = loader._load;
   const swapped = mock.method(loader, "_load", function (this: typeof loader, id: string, parent: { filename?: string }, isMain: boolean) {
@@ -61,7 +60,7 @@ before(async () => {
     }
     return load.call(this, id, parent, isMain);
   });
-  try { ({ useStartAgain, fullLoad } = createRequire(import.meta.url)(mine)); } finally { swapped.mock.restore(); }
+  try { ({ useStartAgain, fullLoad } = here("./useStartAgain")); } finally { swapped.mock.restore(); }
 });
 beforeEach(() => {
   ui = testDom();

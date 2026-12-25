@@ -4,7 +4,6 @@
  * the network answers from here, and time is ours.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { act, createElement } from "react";
 import type { AccountState } from "@/terminal/account-state";
@@ -13,7 +12,6 @@ import { fill } from "../words";
 import { STOP } from "./stop-words";
 import { STOP_MARK, useStop, type Stop } from "./useStop";
 
-const SOURCE = readFileSync(new URL("./useStop.ts", import.meta.url), "utf8");
 const ME = `0x${"a1".repeat(20)}`, THEM = `0x${"b2".repeat(20)}`;
 const ACCOUNT = `0x${"c3".repeat(20)}`, OTHER_ACCOUNT = `0x${"d4".repeat(20)}`;
 const KEY = `0x${"e5".repeat(20)}`, NEW_KEY = `0x${"f6".repeat(20)}`;
@@ -58,7 +56,11 @@ beforeEach(() => {
     return json(String(input) === "/api/auth/session" ? server.session : server.status);
   }) as typeof fetch;
 });
-afterEach(async () => { await ui.close(); mock.timers.reset(); globalThis.fetch = realFetch; });
+afterEach(async () => {
+  await ui.close(); mock.timers.reset(); globalThis.fetch = realFetch;
+  // Whatever a check below did: the old permission was ended, and nobody asked for the agent to be removed.
+  for (const body of sent) assert.equal(body.purpose, "permission-replacement");
+});
 
 const refreshAccount = () => { refreshed++; };
 function Shell({ account }: { account: AccountState | null }) { rope = useStop({ account, refreshAccount }); return null; }
@@ -141,8 +143,18 @@ describe("one touch, from the count to stopped", () => {
     assert.equal(rope.phase, "stopped");
   });
 
-  it("never asks for the agent to be removed", () => {
-    assert.doesNotMatch(SOURCE, /deleteAgent|delete-agent/);
+  it("never asks for the agent to be removed, whichever way the count ends", async () => {
+    const ways: [string, () => Promise<void>][] = [["the time", () => pass(5_000)], ["Stop now", () => press(rope.now)], ["another tab", () => turn("hidden")], ["the page left", leavePage], ["the shell gone", () => ui.remount(null)]];
+    for (const [way, end] of ways) {
+      await turn("visible");
+      sent = [];
+      await ui.remount(createElement(Shell, { account: live() }));
+      await press(rope.start);
+      await end();
+      await settle();
+      assert.deepEqual(sent, [STOP_ME], way);
+      ui.dom.window.localStorage.clear();
+    }
   });
 });
 
