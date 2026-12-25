@@ -46,6 +46,8 @@ describe("no third-party host is reachable from this origin", () => {
     const files = [
       "bars.ts", "quotes.ts", "live.ts", "App.tsx", "Desktop.tsx",
       "screens/Token.tsx", "screens/Home.tsx", "screens/Board.tsx", "screens/Feed.tsx",
+      // What App and Token know lives beside the new world now, and that is where a fetch would be written.
+      "../world/logic/useShell.ts", "../world/logic/useCoin.ts",
     ];
     for (const f of files) {
       const src = readFileSync(new URL(f, terminal), "utf8");

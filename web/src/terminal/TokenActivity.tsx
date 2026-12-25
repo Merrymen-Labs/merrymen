@@ -3,12 +3,13 @@ import { count, fullDateTime, timeOnly } from "@/lib/format";
 import type { PoolEvidence } from '../../../worker/src/venues/pool-evidence';
 import type { DiscoveryRow } from '@/lib/read-discoveries';
 import { coinPrice, compactUsd, money } from './live';
+import { tokenActivity } from '@/world/logic/token-activity';
 
-export function TokenActivity({ coin, evidence, loading }: { coin: DiscoveryRow | null; evidence: PoolEvidence | null; loading: boolean }) {
-  if (loading) return <section className="token-activity" aria-busy="true"><h3>Market activity</h3><p>Loading pool activity…</p></section>;
-  if (!coin) return <section className="token-activity"><h3>Market activity</h3><p>Pool activity is unavailable for this token.</p></section>;
-  const trades = evidence?.trades;
-  const stale = !trades?.observedAt || Date.now() - trades.observedAt > 120000;
+export function TokenActivity(read: { coin: DiscoveryRow | null; evidence: PoolEvidence | null; loading: boolean }) {
+  const activity = tokenActivity(read);
+  if (activity.phase === 'loading') return <section className="token-activity" aria-busy="true"><h3>Market activity</h3><p>Loading pool activity…</p></section>;
+  if (activity.phase === 'none') return <section className="token-activity"><h3>Market activity</h3><p>Pool activity is unavailable for this token.</p></section>;
+  const { coin, trades, stale } = activity;
   return <section className="token-activity">
     <header><h3>Market activity</h3><span>{coin.venue} · Indexed pool data</span></header>
     <div className="activity-facts">
