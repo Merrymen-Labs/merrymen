@@ -26,15 +26,16 @@ function useCut(words: string | null, open: boolean): [React.RefObject<HTMLParag
   return [el, cut];
 }
 
-export type NewsLineProps = { row: NewsRow; faceOf: (slug: string) => Look; mine: string | null; /** On the path right now. */ now?: boolean; /** Nothing around it says that this was practice. */ sayPractice?: boolean; onLike: ((postId: string, on: boolean) => void) | null; likeWords: string; onShow?: (id: string) => void };
-export const NewsLine = memo(function NewsLine({ row: r, faceOf, mine, now, sayPractice, onLike, likeWords, onShow }: NewsLineProps) {
+export type NewsLineProps = { row: NewsRow; faceOf: (slug: string) => Look; mine: string | null; /** On the path right now. */ now?: boolean; /** Nothing around it says that this was practice. */ sayPractice?: boolean; /** On its own page: neither its face nor its name again. */ alone?: boolean; onLike: ((postId: string, on: boolean) => void) | null; likeWords: string; onShow?: (id: string) => void };
+export const NewsLine = memo(function NewsLine({ row: r, faceOf, mine, now, sayPractice, alone, onLike, likeWords, onShow }: NewsLineProps) {
   const say = useWords("agents", AGENTS), [open, setOpen] = useState(false), [cannot, setCannot] = useState(false), [text, cut] = useCut(r.words, open), id = useId(), crowd = r.people.length > 1, one = r.people[0]!, x = crowd ? null : xProfileUrl(one.owner);
-  const who = one.slug && !crowd ? <Gold href={agentHref(one.slug)}>{r.who}</Gold> : <b>{r.who}</b>, coin = r.kind === "trade" && r.landed && r.what ? tagOf(r.what.label) : null, more = cut || crowd || !!r.why || r.mentions.length > 0 || !!x || r.sizeUsd !== null;
+  const who = one.slug && !crowd ? <Gold href={agentHref(one.slug)}>{r.who}</Gold> : <b>{r.who}</b>, coin = r.kind === "trade" && r.landed && r.what ? tagOf(r.what.label) : null, more = cut || crowd || !!r.why || r.mentions.length > 0 || (!!x && !alone) || r.sizeUsd !== null;
   const face = <><Face slug={one.slug} look={faceOf(one.slug)} size={54} mood={now ? "talk" : undefined} />{coin && <span className="ag-w-coin"><Art name={r.practice ? "woodCoin" : "coin"} size={25} text={coin.slice(0, 1).toUpperCase()} /></span>}</>;
+  const deed = `${r.verb[0]!.toUpperCase()}${r.verb.slice(1)}`;
   return <li className={cx("ag-w", now && "ag-w-now", r.fresh && "ag-l-new")}>
-    {onShow && !crowd ? <Touch className="ag-w-f" onPress={() => onShow(r.id)} label={say("showMe", { name: r.who })}>{face}</Touch> : <span className="ag-w-f">{crowd ? <span className="ag-w-crowd">{r.people.slice(0, 3).map((p) => <Face key={p.slug} slug={p.slug} look={faceOf(p.slug)} size={36} />)}</span> : face}</span>}
+    {alone ? <span className="ag-w-f ag-w-alone"><Art name={r.practice ? "woodCoin" : r.kind === "trade" && r.landed ? "coin" : r.kind === "trade" ? "question" : "note"} size={40} text={coin?.slice(0, 4).toUpperCase()} /></span> : onShow && !crowd ? <Touch className="ag-w-f" onPress={() => onShow(r.id)} label={say("showMe", { name: r.who })}>{face}</Touch> : <span className="ag-w-f">{crowd ? <span className="ag-w-crowd">{r.people.slice(0, 3).map((p) => <Face key={p.slug} slug={p.slug} look={faceOf(p.slug)} size={36} />)}</span> : face}</span>}
     <div className="ag-w-b">
-      <p className="ag-w-s">{r.what ? say.with("did", { who, verb: r.verb, what: <Thing it={r.what} /> }) : say.with("didOnly", { who, verb: r.verb })}{r.last && say.with("lastOf", { what: <Thing it={r.last} /> })}{r.turnedBack && `: ${r.turnedBack}`}.</p>
+      <p className="ag-w-s">{alone ? <>{deed}{r.what && <> <Thing it={r.what} /></>}</> : r.what ? say.with("did", { who, verb: r.verb, what: <Thing it={r.what} /> }) : say.with("didOnly", { who, verb: r.verb })}{r.last && say.with("lastOf", { what: <Thing it={r.last} /> })}{r.turnedBack && `: ${r.turnedBack}`}.</p>
       {r.words && <p ref={text} className={cx("ag-w-q", r.own && "ag-w-own", !open && "ag-w-cut")}>{crowd && `${say("says", { name: r.wordsBy })}: `}{r.own ? say("quoted", { words: r.words }) : r.words}</p>}
       <p className="ag-w-u"><span>{r.when}</span>{one.slug === mine && !crowd && <span>{say("yours")}</span>}{sayPractice && r.practice && (r.kind === "trade" || r.kind === "cash") && <span className="ag-wood">{say("practice")}</span>}{r.since && <span className="ag-w-n" data-tone={r.since.tone}><b>{r.since.pct}</b> {r.since.words}</span>}{more && <Gold small onPress={() => setOpen(!open)} expanded={open} controls={open ? id : undefined}>{say(open ? "less" : crowd ? "whoAll" : r.why ? "why" : "more")}</Gold>}</p>
       {open && <div id={id} className="ag-w-more">
@@ -42,7 +43,7 @@ export const NewsLine = memo(function NewsLine({ row: r, faceOf, mine, now, sayP
         {crowd && <p><Names people={r.people} /></p>}
         {r.sizeUsd !== null && <p>{say("size", { usd: money(r.sizeUsd) })}</p>}
         {r.mentions.length > 0 && <p>{say.with("mentions", { names: <Names people={r.mentions} /> })}</p>}
-        {x && <p>{say.with("ownerIs", { owner: <Gold small href={x}>{one.owner}</Gold> })}</p>}
+        {x && !alone && <p>{say.with("ownerIs", { owner: <Gold small href={x}>{one.owner}</Gold> })}</p>}
       </div>}
       {cannot && !onLike && <p className="ag-w-more" role="status"><Gold small href="/create">{likeWords}</Gold></p>}
     </div>

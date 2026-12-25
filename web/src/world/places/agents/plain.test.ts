@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { performanceOf } from "@/terminal/agent-performance";
+import type { ProfileAgent } from "@/terminal/profile-view";
+import { statsParts } from "@/terminal/profile-view";
+import { HISTORY_WORDS, returnNotes } from "../../logic/useAgentProfile";
+import { plain, plainAll } from "./plain";
+
+const OLD = /\b(paper|gas|gasless|equity|capital|contributed|accounting|epoch|P&L|portfolio|reconcil\w*|Chart:)\b|—/i;
+const agent = (o: Record<string, unknown>, p: Record<string, unknown> | null = {}) => ({ slug: "a", name: "A", mode: "live", landed: 1, ...o, ...(p ? { performance: { book: "live", equityUsdg: 10, equityAt: 1_700_000_000, pnlUsdg: 1, pnlBps: 100, pnlAt: 1_700_000_000, publicBook: true, gasComplete: true, held: false, fills: 3, fillsAtMark: 3, lastFillAt: null, funded: true, valuation: "current", ...p } } : {}) }) as unknown as ProfileAgent;
+const SOME = [agent({}), agent({ mode: "paper" }, { book: "paper" }), agent({ mode: "paper" }, { book: "paper", pnlBps: null }), agent({}, { gasComplete: false, pnlEstimated: true }), agent({}, { gasComplete: false }), agent({ gasless: true, gas: { usdg: 0, unpricedTrades: 0 } }), agent({ publicBook: true, gas: { usdg: 0.21, unpricedTrades: 2 } }), agent({}, { held: true, valuation: "awaiting" }), agent({}, { book: null, equityAt: null, pnlAt: null }), ...["paper", "inactive", "no-deposit", "never-filled", "contributions-unevidenced", "quality-unknown", "gas-pending", "review-pending"].map((unrankedWhy) => agent({ unrankedWhy }, null))];
+
+test("nothing on a profile is said in the old words", () => {
+  for (const a of SOME) { const r = performanceOf(a, 1_700_000_100); for (const n of returnNotes(a, r)) { assert.doesNotMatch(plain(n), OLD); assert.match(plain(n), /^[A-Z].*[.]$/); } assert.doesNotMatch(plainAll(r.title), OLD); assert.match(plainAll(r.title), /^[A-Z][^]*[^.]\.$/); if (r.note) assert.doesNotMatch(plain(r.note), OLD); }
+  for (const w of Object.values(HISTORY_WORDS)) assert.doesNotMatch(plain(w), OLD);
+  for (const w of statsParts({ tradeCount: 9, tradeCountFloor: true, avgHoldSec: 7000, joinedAt: 1_700_000_000, paper: true, gasless: false }).concat(statsParts({ tradeCount: 1, tradeCountFloor: false, avgHoldSec: null, joinedAt: null, paper: false, gasless: true }))) assert.doesNotMatch(plain(w), OLD);
+});
+test("figures and times come through untouched", () => {
+  assert.equal(plain("Recorded gas cost this accounting period: $0.21. 2 trades had gas we could not price; this is not the full cost."), "Network fees on record: $0.21. 2 trades had fees we could not price, so this is not all of it.");
+  assert.equal(plain("Chart: time-weighted return over the last 7 days, adjusted for deposits and withdrawals."), "The land is its return over the last 7 days, with money put in and taken out left aside.");
+  assert.equal(plain("1,204+ paper trades"), "1,204+ practice trades"); assert.equal(plain("avg hold 7h 12m"), "holds for about 7h 12m");
+});
+test("a sentence nobody foresaw is shown as it came", () => { assert.equal(plain("Something new."), "Something new."); });
