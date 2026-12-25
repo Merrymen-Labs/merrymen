@@ -93,8 +93,10 @@ export function Providers({ locale, solana = false, children }: { locale: Locale
         defaultChain: robinhoodChain,
         supportedChains: [robinhoodChain],
         appearance: {
-          theme: "dark",
-          accentColor: "#c8ff00",
+          // The evening's own plum and gold. Given a colour instead of "dark", Privy keeps its light words on it and picks
+          // the dark ones on the gold by itself, whichever can be read.
+          theme: "#2c1a3f",
+          accentColor: "#ffc93c",
           walletChainType: solana ? "ethereum-and-solana" : "ethereum-only",
           // AN ABSOLUTE URL TO A FILE THAT EXISTS, AND ONE THE GATE LETS
           // THROUGH. The modal renders in an auth.privy.io iframe, so a
