@@ -101,7 +101,7 @@
 .f[data-lay="wall"] .hut, .f[data-lay="wall"] .hut :is(.mw-fold, .hut-addr, .hut-mid, .mw-pegs-l, .hut-entries .hut-line, .hut-entries .hut-said, .hut-entries .mw-aside-box, .hut-lot .mw-address) { text-align: start; }
 .f[data-lay="wall"] .hut :is(.mw-say, .mw-why, .hut-here, .hut-line, .hut-bad, .hut-said, .hut-entries, .hut-amount, .hut-bar, .hut-saw, .hut-bill, .hut-moth-box) { margin-inline: 0; }
 .f[data-lay="wall"] .hut :is(.hut-golds, .hut-boards, .hut-all p, .mw-words, .mw-pegs) { justify-content: flex-start; }
-.f[data-lay="wall"] .hut .hut-pull { margin-inline: 0; } .f[data-lay="wall"] .hut .mw-words { margin-inline-start: -22px; max-width: calc(100% + 22px); }
+.f[data-lay="wall"] .hut .hut-pull { margin-inline: 0; } .f[data-lay="wall"] .hut .hut-slope-box .hut-pull { margin-inline: 28px 24px; } .f[data-lay="wall"] .hut .mw-words { margin-inline-start: -22px; max-width: calc(100% + 22px); }
 .f[data-lay="wall"] .hut :is(.hut-lamp, .hut-terms, .hut-stopall, .hut-stopall-ask, .hut-one, .hut-sign, .hut-offer, .hut-reach, .hut-lot .mw-address) { justify-items: start; }
 @media (max-width: 359px) { .hut-tag { font-size: 14px; padding-inline: 7px; } .hut-tag-now b { font-size: 26px; } .hut-golds { gap: 4px 22px; font-size: 22px; } .hut-bar-l { font-size: 21px; } }
 

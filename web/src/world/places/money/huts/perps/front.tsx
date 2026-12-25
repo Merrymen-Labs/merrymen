@@ -35,8 +35,8 @@ export function Front({ order, offered, more }: { order: Order; offered: boolean
     {number && sky && <InSky className="hut-sky">{number}</InSky>}
     <OnDoor quiet={!r}>{say(r ? "plank" : "plankUnread")}</OnDoor>
     <OnHill key="front" label={say("title")} top={standAt(f, trades ? 300 : number ? 345 : 430)} className="hut hut-front">
-      {number && !sky && <div className="hut-here">{number}</div>}
       <Notes d={d} />
+      {number && !sky && <div className="hut-here">{number}</div>}
       {opened && d.bookPhase === "positions" ? <Trades opened={opened} report={r!} order={order} />
         : d.bookPhase === "empty" ? <><Say>{say("empty")}</Say>{!halted && <Why>{say(r?.blocker === "perps-off" ? "emptyOff" : "emptyWhy")}</Why>}</>
         : d.bookPhase === "loading" ? <Mist>{say("bookLoading")}</Mist>
