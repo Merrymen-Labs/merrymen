@@ -82,6 +82,7 @@ describe("being heard", () => {
   it("a hidden page hears nothing", async () => { await ear.find(); ear.start("tap"); await rest(); assert.equal(kind(), "listening"); await rest(360); hidden = true; for (const f of hide) f(); await rest(5); assert.equal(kind(), "ready"); assert.deepEqual(posted, []); assert.ok(tracks[0]!.stopped); });
   it("ends by itself at the server's longest", async () => { horn = { ...HORN, maxSeconds: 0.5 }; await ear.find(); ear.start("tap"); await rest(); assert.equal(kind(), "listening"); await rest(560); assert.equal(kind(), "heard"); assert.ok(tracks[0]!.stopped); });
   it("never listens twice at once", async () => { await ear.find(); ear.start("hold"); ear.start("tap"); await rest(); ear.start("hold"); assert.equal(opened, 1); ear.drop(); });
+  it("words nobody has taken yet are not lost to a new press", async () => { await ear.find(); await heldAndLetGo(); assert.equal(kind(), "heard"); ear.start("hold"); await rest(); assert.equal(kind(), "heard"); assert.equal(ear.takeWords(), "buy five dollars of pepe"); });
   it("a headset pulled out ends it, and what was said still counts", async () => { await ear.find(); ear.start("hold"); await rest(); await rest(360); tracks[0]!.onended!(); await rest(5); assert.equal(kind(), "heard"); });
 });
 

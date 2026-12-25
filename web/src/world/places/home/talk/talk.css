@@ -1,0 +1,22 @@
+/* THE TALK: the horn and the quill in the row, the ground that listens, the hill he answers from, and the one yes card. Loaded by WorldApp only. */
+
+/* ── between the four places ──────────────────────────────────────────── */
+.t-mid { position: relative; display: block; width: 100%; height: 95px; }
+.t-mid-n { display: block; pointer-events: none; }
+.t-horn { display: flex; flex-direction: column; align-items: center; touch-action: none; }
+.t-mid .t-horn { position: absolute; left: 50%; bottom: 0; z-index: 1; min-width: 88px; padding: 0 4px 3px; transform: translateX(calc(-50% + 5px)); animation: t-up .5s var(--spring) both; }
+.t-mid .t-horn .t-mid-n { margin-top: 1px; font-weight: 750; font-size: 15px; color: var(--cream); }
+@keyframes t-up { from { transform: translateX(calc(-50% + 5px)) translateY(34px) scale(.5); opacity: 0; } }
+.t-write { position: absolute; left: 50%; bottom: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 44px; min-height: 44px; padding: 2px 5px; transform: translate(calc(-50% - 53px), -56px); transition: transform .45s var(--spring); }
+.t-write .fquill-art { transform: rotate(-9deg); transform-origin: 50% 90%; } .t-write .t-mid-n { margin-top: -3px; font-size: 13px; }
+.t-write.is-big { transform: translate(-50%, 0); min-width: 92px; padding-bottom: 3px; } .t-write.is-big .fquill-art { transform: none; } .t-write.is-big .t-mid-n { margin-top: 1px; font-size: 15px; font-weight: 750; color: var(--cream); }
+.t-write[data-down] .fquill-art { transform: rotate(9deg) translateY(3px); transition: transform .08s; }
+.t-mid[data-narrow] .t-write:not(.is-big) { transform: translate(calc(-50% - 37px), -60px); } .t-mid[data-narrow] .t-write:not(.is-big) .t-mid-n { display: none; }
+.f[data-wide] .t-write:not(.is-big) { transform: translate(calc(-50% - 78px), -4px); } .f[data-wide] .t-mid .t-horn { transform: translateX(calc(-50% + 10px)); } .f[data-wide] .t-write:not(.is-big) .t-mid-n { font-size: 14px; }
+
+/* While it listens, the ground swells up behind the horn, from below the row, and covers what else is said there. */
+.t-swell { --w: 100vw; position: absolute; left: 50%; bottom: 40px; z-index: -1; width: var(--w); height: 222px; margin-left: calc(var(--w) / -2); display: flex; justify-content: center; text-align: center; animation: t-swell .42s var(--spring) both; transform-origin: 50% 100%; pointer-events: none; } .f[data-wide] .t-swell { --w: 480px; height: 204px; }
+@keyframes t-swell { from { transform: scaleY(.1); } }
+.t-swell > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 100%; transition: transform .07s linear; } .t-swell path { fill: var(--hill2); stroke: var(--ink); stroke-width: 3; vector-effect: non-scaling-stroke; transition: fill .2s; }
+.t-swell[data-going] path { fill: #552344; }
+.t-swell-in { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; max-width: 270px; padding-top: 34px; font-weight: 600; font-size: 16px; line-height: 1.3; color: var(--soft); text-wrap: balance; --ground: var(--hill2); } .t-swell-in b { font: 800 30px/1.1 var(--big); font-synthesis: none; color: var(--cream); } .t-swell-in > * { pointer-events: auto; }

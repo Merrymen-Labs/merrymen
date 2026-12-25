@@ -107,7 +107,8 @@ const open = () => navigator.mediaDevices.getUserMedia({ audio: { channelCount: 
 const agreed = () => { const a = read(AGREED); return a !== null && a === (can?.service ?? ""); };
 
 function start(how: How) {
-  if (take || ending || sending || !can?.on || is("off") || is("unknown")) return;
+  // Words nobody has taken yet are not thrown away for new ones.
+  if (take || ending || sending || !can?.on || is("off") || is("unknown") || is("heard")) return;
   kept = null; if (!agreed()) { set({ kind: "consent" }); return; }
   watch(); const t: Take = (take = { how, rec: null, stream: null, bits: [], thrown: false, sinceMs: 0, end: null, meter: null }); set({ kind: "asking" });
   open().then((stream) => {
