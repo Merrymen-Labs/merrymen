@@ -217,8 +217,14 @@ describe("how the signer names a wallet in a URL", () => {
     readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
 
   it("only through walletUrl: never ?purpose=, never a wallet query built by hand", () => {
-    for (const rel of ["./session.ts", "./stop-agent.ts", "./saved-grant-binding.ts", "../terminal/screens/Wallet.tsx", "../world/logic/useSpotGrant.ts"]) {
+    const hooks = ["useSpotGrant", "usePerpsGrant", "useStop", "useStopAll", "useStartAgain", "useCreate"].map((name) => `../world/logic/${name}.ts`);
+    for (const rel of ["./session.ts", "./stop-agent.ts", "./saved-grant-binding.ts", ...hooks]) {
       assert.doesNotMatch(code(rel), /[?&](?:purpose|wallet)=/, `${rel} builds a wallet query by hand`);
+    }
+    // A page may lead to the Perps wallet's own page (/withdraw?wallet=perps);
+    // it asks for no grant itself, by hand or otherwise.
+    for (const page of ["papers.tsx", "permission.tsx", "renewal.tsx", "end.tsx", "old-wallet.tsx", "brought.ts", "huts/perps/permission.tsx", "huts/perps/stop-all.tsx"]) {
+      assert.doesNotMatch(code(`../world/places/money/${page}`), /\/api\/grants|[?&]purpose=/, `${page} asks for a grant itself`);
     }
     // And every grants request the signer and the stop make goes through it:
     // the bare path appears only as walletUrl's argument.

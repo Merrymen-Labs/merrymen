@@ -39,16 +39,21 @@ describe("reloading after a sign-in, without a loop", () => {
 });
 
 describe("INVARIANT: the grant page wires both", () => {
-  const src = readFileSync(new URL("../terminal/screens/Wallet.tsx", import.meta.url), "utf8");
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
   /** The jump and the reload are the page's hook; the section is its drawing. */
-  const logic = readFileSync(new URL("../world/logic/useSpotGrant.ts", import.meta.url), "utf8");
-  const hosted = readFileSync(new URL("../terminal/HostedControls.tsx", import.meta.url), "utf8");
+  const logic = read("../world/logic/useSpotGrant.ts");
+  const hosted = read("../terminal/HostedControls.tsx");
 
   it("the section keeps its anchor, and the page jumps to it through the rule above", () => {
-    assert.match(src, /<div id="resign"/);
+    assert.match(read("../world/places/money/renewal.tsx"), /<div id="resign"/);
     assert.match(logic, /shouldJumpToResign\(window\.location\.hash, resignJumped\.current, present\)/);
     // wallet-renewal.test.ts executes delayed loading and subsequent renders:
     // the scroll must happen when the section appears, exactly once.
+  });
+
+  it("and the address opens the section itself: the link of Telegram and of every reminder never lands on a page about something else", () => {
+    // What is drawn at it, signed in or out, is held by places/money/permission.test.ts.
+    assert.match(read("../world/places/money/permission.tsx"), /const OPEN = \["resign", "renew", "limits"\];/);
   });
 
   it("the reload goes through the loop guard", () => {

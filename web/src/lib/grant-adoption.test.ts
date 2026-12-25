@@ -25,25 +25,29 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { MONEY } from "../world/places/money/words";
 
-/** The wallet screen's drawing, and the hook that holds what it knows and does. */
-const wallet = () => readFileSync(new URL("../terminal/screens/Wallet.tsx", import.meta.url), "utf8");
+const PLACE = new URL("../world/places/money/", import.meta.url);
+const page = (name: string) => readFileSync(new URL(name, PLACE), "utf8");
+/** All that draws and thinks in the money place, and the hook that holds what the permission knows and does. */
+const money = () => readdirSync(PLACE).filter((name) => /\.tsx?$/.test(name) && !/\.test\.|^stand-in/.test(name)).map(page).join("\n");
 const walletLogic = () => readFileSync(new URL("../world/logic/useSpotGrant.ts", import.meta.url), "utf8");
 const route = () => readFileSync(new URL("../app/api/grants/route.ts", import.meta.url), "utf8");
 
 describe("the server's grant may be adopted, never stored", () => {
-  // wallet-renewal.test.ts mounts Wallet to exercise adoption across binding
-  // cohorts and verifies that the full local recovery record is untouched.
+  // wallet-renewal.test.ts mounts the permission's hook to exercise adoption
+  // across binding cohorts and verifies that the full local recovery record is
+  // untouched.
 
   it("AND NEVER WRITTEN TO merrymen.grant.v1", () => {
     // The whole hazard in one assertion. `setGrant` is React state; the storage
     // slot is written in exactly one place in the app — session.ts, at mint —
-    // and this screen must not become a second writer.
-    for (const src of [walletLogic(), wallet()]) {
+    // and no page about money may become a second writer.
+    for (const src of [walletLogic(), money()]) {
       assert.ok(
         !/localStorage\.setItem\(\s*(STORAGE_KEY|["']merrymen\.grant\.v1["'])/.test(src),
-        "the wallet screen must never write the grant storage slot",
+        "a money page must never write the grant storage slot",
       );
     }
   });
@@ -108,11 +112,13 @@ describe("what the endpoint may hand over", () => {
     // Being unable to re-sign from this browser is a fact about the key; being
     // unable to LOOK was our screen refusing to render what it had.
     assert.match(walletLogic(), /const resignBy: "owner-key" \| "privy" \| null = grant\?\.demoOwnerPrivateKey/);
-    const src = wallet();
-    assert.match(src, /This browser does not hold the owner key for/);
-    assert.match(src, /Re-signing \{short\(grant\.smartAccount\)\} needs the login that owns it/);
-    // And the route out is on the same screen.
-    assert.match(src, /switch to another wallet/);
+    // Both sentences and the way out are drawn, over the whole address, in
+    // places/money/permission.test.ts ("with a recovery key that isn't here",
+    // "while the wallet is still coming into this browser").
+    assert.match(MONEY.hdKey, /made with a recovery key, and that key isn't in this browser/);
+    assert.match(MONEY.hdSignWhy, /Sign in with the same email or X as before/);
+    // And the route out is on the same page.
+    assert.match(page("hand.tsx"), /href="\/you#old-wallet">\{say\("hdKeyGo"\)\}/);
   });
 });
 

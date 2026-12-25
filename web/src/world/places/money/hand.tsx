@@ -17,7 +17,7 @@ export function Signer({ g, need, back, children }: { g: SpotGrant; /** What it 
   const say = useWords("money", MONEY), [late, setLate] = useState(false), grant = g.grant; useEffect(() => { const t = setTimeout(() => setLate(true), SOON_MS); return () => clearTimeout(t); }, []);
   if (!grant) return <Mist>{say("reading")}</Mist>;
   if (!g.resignBy) return isPrivyOwned(grant) ? late ? <><Say>{say(need)}</Say><Why>{say("hdSignWhy")}</Why><SignIn onDone={g.tryAccountAgain} /><Golds>{back}</Golds></> : <><Mist>{say("findHand")}</Mist><Golds>{back}</Golds></>
-    : <><Say>{say("hdKey")}</Say><Address value={grant.smartAccount} label={say("address")} copy={false} /><Boards><Plate href="/you#old-wallet">{say("hdKeyGo")}</Plate></Boards><Golds><Gold href="/withdraw">{say("out")}</Gold>{back}</Golds></>;
+    : <><Say>{say("hdKey")}</Say><Why>{say("hdKeyNone")}</Why><Address value={grant.smartAccount} label={say("address")} copy={false} /><Boards><Plate href="/you#old-wallet">{say("hdKeyGo")}</Plate></Boards><Golds><Gold href="/withdraw">{say("out")}</Gold>{back}</Golds></>;
   // Another email or X is here than the one that made it. Its signature would be refused, so nobody is asked for it.
   const mine = g.resignerAddress(), busy = g.renewing || g.renewed || g.securityBusy;
   if (g.resignBy === "privy" && mine && grant.owner && mine.toLowerCase() !== grant.owner.toLowerCase() && !busy) return <OtherSignIn owner={grant.owner} mine={mine} golds={back} />;

@@ -52,7 +52,7 @@ describe("nothing is signed", () => {
   }, { ...at, grant: { ...GRANT, chainId: 46630 } }));
   it("with another email or X than the one it was made with: both are named", () => paper({}, (p) => { has(p, "This money belongs to another sign-in.", ...OTHER.slice(2).match(/.{4}/g)!); assert.ok(!p.find("Sign it")); nothing(p); }, { ...at, wallet: OTHER }));
   it("while the wallet is still coming into this browser; after four seconds they may sign in", () => paper({}, async (p) => { has(p, "Looking for your wallet in this browser."); assert.ok(!p.find("Sign it")); await wait(4100); has(p, "To renew it I need the wallet it was made with.", "There is no key to paste."); nothing(p); }, { ...at, wallet: null, late: true }));
-  it("with a recovery key that isn't here", () => paper({ status: { grant: { ...GRANT, binding: undefined, owner: OTHER } } }, (p) => { has(p, "that key isn't in this browser"); assert.equal(p.find("Bring it here")?.getAttribute("href"), "/you#old-wallet"); assert.ok(!p.find("Sign it")); nothing(p); }, { ...at, grant: { ...GRANT, binding: undefined, owner: OTHER }, wallet: null }));
+  it("with a recovery key that isn't here", () => paper({ status: { grant: { ...GRANT, binding: undefined, owner: OTHER } } }, (p) => { has(p, "that key isn't in this browser", "If you have it nowhere, don't put money into this account."); assert.equal(p.find("Bring it here")?.getAttribute("href"), "/you#old-wallet"); assert.ok(!p.find("Sign it")); nothing(p); }, { ...at, grant: { ...GRANT, binding: undefined, owner: OTHER }, wallet: null }));
 });
 
 describe("said before the bow", () => {

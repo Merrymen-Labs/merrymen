@@ -36,7 +36,7 @@ export function Keys({ g, who }: { g: SpotGrant; who: Who }) {
   if (ring.kind === "sign-in") return <><Say>{say(signed ? (signed.way === "x" ? "kX" : "kEmail") : "kSign")}</Say><Why>{say("kNoCopy")}</Why>{account}{kept}{back}</>;
   if (ring.kind === "other-sign-in") return <><Say>{say("kOther")}</Say><Why>{say("otherHandWhy")}</Why><div className="mny-to"><Address value={ring.owner} label={say("madeWith")} copy={false} /></div>{account}{kept}{back}</>;
   if (ring.kind === "key-here") return <><Say>{say("kOwn")}</Say>{account}<OwnKey value={ring.key} shown={shown} onShow={setShown} />{kept}{back}</>;
-  return <><Say>{say("hdKey")}</Say>{account}<Boards><Plate href="/you#old-wallet">{say("hdKeyGo")}</Plate></Boards>{kept}<Golds><Gold href="/withdraw">{say("out")}</Gold><Gold href="/you">{say("back")}</Gold></Golds></>;
+  return <><Say>{say("hdKey")}</Say><Why>{say("hdKeyNone")}</Why>{account}<Boards><Plate href="/you#old-wallet">{say("hdKeyGo")}</Plate></Boards>{kept}<Golds><Gold href="/withdraw">{say("out")}</Gold><Gold href="/you">{say("back")}</Gold></Golds></>;
 }
 
 /** Every account whose key lies in this browser. `all`: nothing stands above them that says which one is in use. */
