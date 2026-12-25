@@ -7,6 +7,7 @@ import { drawn, lookOf, type Look } from "../look";
 import { script, tick as during, type Beat, type Set as Scene } from "./acts";
 import { Actor } from "./actor";
 import type { Act, Facts, How, PlaceId, Point, Pose, Seat, World } from "./api";
+import { Keep } from "./keep";
 import type { Corner, Stand, Tools } from "./corner";
 import { theBody } from "./cast";
 import { Film, type Script } from "./film";
@@ -63,9 +64,9 @@ export class Drawn implements World {
     const mine = this.wearing, d = drawn(look ?? lookOf("")); let body; try { body = await theBody(d.body); } catch { if (mine === this.wearing) { this.wearing = "?"; this.o.onLost?.("art"); } return; } if (this.off || mine !== this.wearing) return;
     const wear = { body: d.body, dyes: d.dyes, face: d.face } as ConstructorParameters<typeof Actor>[2];
     if (this.me && this.me.body === body) { this.me.wear(wear); return; }
-    const old = this.me, me = new Actor(this.stage.gl, body, wear, this.stage.light, { dye: this.tools.wide() ? 2048 : 1024, seed: (look?.seed ?? 1) % 97, lite: this.level > 1 });
+    this.keep?.clear(); const old = this.me, me = new Actor(this.stage.gl, body, wear, this.stage.light, { dye: this.tools.wide() ? 2048 : 1024, seed: (look?.seed ?? 1) % 97, lite: this.level > 1 });
     me.headSize = HEAD; me.wind.set(0.7, 0, 0.1); me.root.traverse((q) => q.layers.enable(1)); me.root.position.copy(old ? old.root.position : new Vector3(...this.stand.at)); me.root.rotation.y = old ? old.root.rotation.y : this.stand.yaw;
-    if (old) { this.corners.get(this.place)?.leave?.(old); old.dispose(); } this.me = me; this.stage.scene.add(me.root); this.corners.get(this.place)?.enter?.(me, this.spot); this.settle(true); me.still(); if (!old) this.o.onReady?.();
+    if (old) { this.corners.get(this.place)?.leave?.(old); old.dispose(); } this.me = me; this.keep = new Keep(this.stage, me); this.stage.scene.add(me.root); this.corners.get(this.place)?.enter?.(me, this.spot); this.settle(true); me.still(); if (!old) this.o.onReady?.();
   }
   /** Back to what he does by himself. */
   private settle(now = false) {
@@ -74,8 +75,9 @@ export class Drawn implements World {
     const sit = does === "sit" && me.playing !== "sit" && me.playing !== "sitTalk", up = me.playing === "sit" && does !== "sit";
     if (sit && !now) void me.play("sitDown").then(() => { if (me === this.me && !this.film && me.playing === "sitDown") me.play("sit"); }); else if (up && !now) void me.play("sitUp").then(() => { if (me === this.me && !this.film && me.playing === "sitUp") me.play(does, { soft: 0.2 }); });
     else if (home && p.once && !now) void me.play(p.once).then(() => { if (me === this.me && !this.film && me.playing === p.once) me.play(does, { soft: 0.25 }); }); else me.play(does, { soft: now ? 0.01 : 0.22 });
-    me.feel(mood); this.next = 9 + Math.random() * 8;
+    me.feel(mood); this.next = 9 + Math.random() * 8; if (home) this.keep?.set(this.how.pose); else this.keep?.clear();
   }
+  private keep: Keep | null = null;
   private greyTo = 0; private next = 12;
 
   go(place: PlaceId, spot = "") {
@@ -119,6 +121,7 @@ export class Drawn implements World {
     return new Promise((done) => { this.now = { a, done }; this.begin(); });
   }
   private begin() {
+    this.keep?.clear();
     const me = this.me!, home = new Vector3(...this.stand.at), { a } = this.now!; this.way?.end(); this.way = null; me.root.position.copy(home); me.root.rotation.y = this.stand.yaw; this.see0 = "you"; this.still = 0; this.told2.clear();
     let film: Film | null = null; const calm = this.calm;
     const s: Scene = { me, stage: this.stage, film: () => film!, wide: this.tools.wide(), home, yaw: this.stand.yaw, beat: (b) => { if (!this.held) this.o.onBeat?.(b); }, talk: (w) => this.say("me", w), see: (at) => { this.see0 = at === "you" ? at : at.clone(); }, shot: (x) => this.stage.look(x), homeShot: () => this.corners.get("home")!.shot(""), hold: (t) => { this.still = t; }, alone: (t) => { this.alone = t; }, points: this.told2 as Scene["points"] };
@@ -181,7 +184,7 @@ export class Drawn implements World {
     const { stage, land, me } = this, air = land.air.u; air.uTime.value += dt; air.uGrey.value += (this.greyTo - air.uGrey.value) * Math.min(1, dt * 2.4);
     // In a drawn fight everything stops for a moment when a blow lands. Only the camera still trembles.
     if (this.still > 0) { this.still -= dt; stage.aim(dt); return; }
-    const f = this.film; if (f) { f.step(dt); if (!f.over) during(f); } this.way?.step(dt); for (const w of [...this.walks]) if (!w.f(dt)) { w.over = true; this.walks.delete(w); }
+    const f = this.film; if (f) { f.step(dt); if (!f.over) during(f); } this.way?.step(dt); if (!f && !this.way) this.keep?.step(dt); for (const w of [...this.walks]) if (!w.f(dt)) { w.over = true; this.walks.delete(w); }
     if (me) {
       if (!this.film && !this.way) { this.turnTo(this.stand.yaw, dt); this.idle(dt); }
       if (this.talk) { const k = this.talk; k.left -= dt; k.phase += dt * 11; me.face.say.to = k.left > 0 ? 0.25 + 0.55 * Math.abs(Math.sin(k.phase) * Math.sin(k.phase * 0.37 + 1)) : 0; if (k.left <= 0) this.talk = null; }

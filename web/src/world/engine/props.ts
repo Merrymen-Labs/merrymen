@@ -74,12 +74,12 @@ export function wall(s: Shape, o: { w?: number; h?: number } = {}) {
 export function gate(s: Shape) {
   const wood = "#a5654a", dark = "#7d4a3a"; s.down(-0.78, 0, 0).box(0.1, 1.76, 0.1, dark).up(); s.down(0.8, 0, 0).box(0.1, 1.76, 0.1, dark).up();
   for (const [x, k] of [[-0.78, 1], [0.8, 1]] as const) s.down(x, 0.88 * k, 0, 0, 0.78, 0).stick(0.085, 0.01, 0.08, wood, 4).up(); s.down(0, 0.44, 0);
-  for (let i = 0; i < 4; i++) s.down(0, -0.3 + i * 0.22, 0.045, 0, 0, (i % 2 ? 1 : -1) * 0.012).box(1.5, 0.085, 0.036, i % 2 ? "#b87a58" : wood).up(); s.down(0, 0.03, 0.075, 0, 0, 0.4).box(1.52, 0.075, 0.03, "#8f5640").up(); for (const x of [-0.62, 0, 0.62]) s.down(x, 0.03, 0.02).box(0.075, 0.86, 0.036, dark).up(); s.up();
+  for (let i = 0; i < 4; i++) s.down(0, -0.3 + i * 0.22, 0.045, 0, 0, (i % 2 ? 1 : -1) * 0.012).box(1.5, 0.085, 0.036, i % 2 ? "#b87a58" : wood).up(); s.down(0, 0.03, 0.075, 0, 0, 0.4).box(1.52, 0.075, 0.03, "#8f5640").up(); for (const x of [-0.62, 0.62]) s.down(x, 0.03, 0.02).box(0.075, 0.86, 0.036, dark).up(); s.up();
   s.down(0.62, 0.48, 0.12).box(0.15, 0.13, 0.05, "#c9a24b").down(0, 0.06, 0).rope([[-0.045, 0, 0], [-0.045, 0.075, 0], [0.045, 0.075, 0], [0.045, 0, 0]], 0.013, "#6f6a86", 6, 12).up().up(); return s;
 }
 /** A hand lantern: it hangs from the point where it is held. */
 export function lamp(s: Shape) {
-  const iron = "#4a3f5e", r = s.rough; s.rough = 0; s.rope([[-0.045, -0.045, 0], [-0.034, 0, 0], [0.034, 0, 0], [0.045, -0.045, 0]], 0.0065, iron, 6, 14); s.down(0, -0.075, 0).stick(0.062, 0.018, 0.034, iron, 8).up(); s.down(0, -0.086, 0).stick(0.066, 0.066, 0.012, iron, 8).up(); s.down(0, -0.182, 0).stick(0.052, 0.058, 0.096, "#ffd9a0", 8).up();
+  const iron = "#4a3f5e", r = s.rough; s.rough = 0; s.rope([[-0.045, -0.045, 0], [-0.034, 0, 0], [0.034, 0, 0], [0.045, -0.045, 0]], 0.0065, iron, 6, 14); s.down(0, -0.075, 0).stick(0.062, 0.018, 0.034, iron, 8).up(); s.down(0, -0.086, 0).stick(0.066, 0.066, 0.012, iron, 8).up(); s.down(0, -0.182, 0).stick(0.052, 0.058, 0.096, "#5b4f78", 8).up();
   for (let i = 0; i < 4; i++) { const a = i * 1.5708 + 0.785; s.down(Math.cos(a) * 0.059, -0.184, Math.sin(a) * 0.059).stick(0.0055, 0.0055, 0.1, iron, 5).up(); } s.down(0, -0.2, 0).stick(0.068, 0.064, 0.02, iron, 8).up(); s.rough = r; return s;
 }
 export function leaf(s: Shape) { s.sheet(6, 8, (u, v) => { const w = Math.sin(Math.PI * Math.min(1, v * 1.05)) ** 0.8 * 0.05; return [(u - 0.5) * 2 * w, (v - 0.5) * 0.2, 0.02 * Math.cos((u - 0.5) * 3) + Math.sin(v * 3) * 0.018]; }, (p) => (Math.abs(p.x) < 0.006 ? "#b8622f" : "#e8954a")); s.rope([[0, -0.1, 0.005], [0.01, -0.15, 0]], 0.004, "#8f4a2c", 5, 4); return s; }
@@ -93,4 +93,9 @@ const coinPatch = () => new CylinderGeometry(0.075, 0.075, 0.018, 16).rotateX(Ma
 export function bow(s: Shape, o: { drawn?: number } = {}) {
   const k = o.drawn ?? 0, wood = "#9a5a38", bend = (t: number): Point => { const a = t * 2 - 1; return [0, a * 0.42 * (1 - 0.05 * k), 0.06 - 0.17 * a * a - 0.05 * k * a * a + (Math.abs(a) > 0.86 ? (Math.abs(a) - 0.86) * 0.5 : 0)]; }, pts = Array.from({ length: 13 }, (_, i) => bend(i / 12));
   s.rope(pts, (t) => 0.0135 - 0.009 * Math.abs(t * 2 - 1) ** 1.6, wood, 7, 30); s.rope([bend(0.44), bend(0.5), bend(0.56)], 0.0185, "#5a2f4a", 8, 8); s.rope([pts[0]!, [0, 0, pts[0]![2] - 0.012 - 0.2 * k], pts[12]!], 0.0028, "#fff1d6", 4, k ? 2 : 6); return s;
+}
+/** A stump with rings on its top: something to sit on. */
+export function stump(s: Shape, o: { r?: number; h?: number } = {}) {
+  const r = o.r ?? 0.17, h = o.h ?? 0.3; s.pot([[0, 0], [r * 1.5, -0.01], [r * 1.16, 0.05], [r * 1.02, 0.12], [r, h - 0.02], [r * 0.96, h], [0, h + 0.004]], (p) => (p.y > h - 0.012 ? (Math.hypot(p.x, p.z) > r * 0.84 ? "#8a4a34" : Math.hypot(p.x, p.z) % (r * 0.3) < r * 0.07 ? "#c98a5a" : "#e6b283") : "#8a4a3a"), 18);
+  for (let i = 0; i < 5; i++) { const a = i * 1.3 + 0.4; s.rope([[Math.cos(a) * r * 0.9, 0.07, Math.sin(a) * r * 0.9], [Math.cos(a) * r * 1.5, 0.02, Math.sin(a) * r * 1.5], [Math.cos(a) * r * 2, -0.03, Math.sin(a) * r * 2]], (t) => 0.03 * (1 - 0.7 * t), "#7d4232", 6, 8); } return s;
 }

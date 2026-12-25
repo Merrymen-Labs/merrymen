@@ -66,7 +66,7 @@ export class Coin {
   readonly root = new Group();
   private readonly fill: ShaderMaterial; private readonly line: ShaderMaterial; private key: string;
   constructor(light: Light, air: Air, public look: CoinLook, size = 0.09, px = 256, ink = 1.6) {
-    const pic = picture(look, px), rim = look.wood ? "#8f5b38" : look.kind === "usd" ? "#ffe39a" : coinColours(look.seed || look.tag)[1]; this.key = pic.key;
+    const pic = picture(look, px), rim = look.wood ? "#8f5b38" : look.kind === "usd" ? "#ffc53a" : coinColours(look.seed || look.tag)[1]; this.key = pic.key;
     this.fill = new ShaderMaterial({
       uniforms: { ...light.u, uGrey: air.u.uGrey, tFace: { value: pic.tex }, uEdge: { value: new Color(rim) }, uMetal: { value: look.wood ? 0 : 1 }, uFlash: { value: 0 }, uFade: { value: 1 } }, transparent: false,
       vertexShader: /* glsl */ `attribute float aKind; varying vec2 vU; varying float vK; varying vec3 vN, vE; void main(){ vK = aKind; vU = position.xy / 1.62 * vec2(aKind > 1.5 ? -1.0 : 1.0, 1.0) + 0.5; vec4 w = modelMatrix * vec4(position, 1.0); vN = mat3(modelMatrix) * normal; vE = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
