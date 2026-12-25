@@ -392,7 +392,7 @@ describe("the two commands that spend money", () => {
     // limits still decide whether it goes through. It is with my key now; …".
     // The card's sentence, prefixed with "Placed it —", promised the act it
     // had just reported and said the limits sentence twice.
-    const agent = readFileSync(join(import.meta.dirname, "../terminal/screens/Agent.tsx"), "utf8");
+    const agent = readFileSync(join(import.meta.dirname, "../world/logic/confirmWith.ts"), "utf8");
     assert.match(agent, /`Placed it — \$\{\(cmd\.placed \?\? cmd\.say\)\(proposal\.args\)\}/);
     for (const id of ["buy", "sell", "get-energy"]) {
       const placed = commandFor(id)!.placed;

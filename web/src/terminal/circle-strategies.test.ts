@@ -288,7 +288,7 @@ describe("the Circle gate is satisfiable, and the warning is visible", () => {
     // written once per process behind a latch — so hours later it has aged out
     // of the feed's window and the slot shows something else, or nothing. A
     // permanent condition cannot be reported by a transient log line.
-    const agent = readFileSync(new URL("./screens/Agent.tsx", import.meta.url), "utf8");
+    const agent = read("../world/logic/useTalk.ts") + read("./screens/Agent.tsx");
     assert.match(agent, /\{circleLocked && \(/);
     assert.match(agent, /desk-circle-locked/);
     // Derived from the reader's own standing, so it is true on first paint.
@@ -308,7 +308,7 @@ describe("the Circle gate is satisfiable, and the warning is visible", () => {
     // What is pinned now: the count is the COMBINED one — the owner's wallet
     // and the agent's account, "between them" — the remedies are named, and an
     // unread balance is never defaulted to a zero.
-    const agent = readFileSync(new URL("./screens/Agent.tsx", import.meta.url), "utf8");
+    const agent = read("../world/logic/useTalk.ts") + read("./screens/Agent.tsx");
     assert.doesNotMatch(agent, /Adding funds won't change it/);
     assert.match(agent, /between them/);
     // Inside a template literal, so it is a plain apostrophe rather than the
@@ -398,7 +398,7 @@ const flat = (src: string) => src.replace(/"\s*\+\s*"/g, "").replace(/\s+/g, " "
 
 describe("every surface says what a short Circle agent still does", () => {
   it("THE WEB BANNER: it opens nothing new, leaves its basket as it is, and says nothing about closing what it holds", () => {
-    const agent = read("./screens/Agent.tsx");
+    const agent = read("../world/logic/useTalk.ts") + read("./screens/Agent.tsx");
     assert.match(agent, /is a Merry Circle strategy — it opens nothing new right now\./);
     assert.match(flat(agent), SENTENCE);
     assert.doesNotMatch(agent, /still closes what it holds/, "the strategy's own sells do not run below the tier");

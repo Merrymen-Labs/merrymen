@@ -1,0 +1,78 @@
+/**
+ * THE OLD SCREENS RUN ON THE LIFTED LOGIC, AND THERE IS ONE COPY OF IT.
+ *
+ * What a screen knows was moved out of its drawing, word for word, so a new
+ * drawing can stand on the same code. That only holds while nobody keeps a
+ * second copy: two screens that decide apart will one day disagree, and here
+ * they would disagree about money.
+ *
+ * One check per hook: the old screen calls it, and the sentence that decides
+ * is in the hook and no longer in the screen.
+ */
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, it } from "node:test";
+
+const SRC = fileURLToPath(new URL("../../", import.meta.url));
+const read = (p: string) => readFileSync(SRC + p, "utf8");
+/** Comments out, so a sentence only told about never counts as one that runs. */
+const code = (p: string) => read(p).replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:])\/\/.*$/gm, "$1");
+
+/** `user` calls `hook`, and each of `decides` is written in the hook's file and nowhere in the user's. */
+function runsOn(user: string, hook: string, call: string, decides: string[]) {
+  const name = hook.replace(/^world\/logic\/|\.tsx?$/g, "");
+  const screen = code(user), logic = code(hook);
+  assert.match(screen, new RegExp(`import \\{[^}]*\\} from "(?:@/world/logic|\\.)/${name}";`), `${user} imports ${name}`);
+  assert.ok(screen.includes(call), `${user} calls it: ${call}`);
+  for (const sentence of decides) {
+    assert.ok(logic.includes(sentence), `${hook} decides it: ${sentence}`);
+    assert.ok(!screen.includes(sentence), `${user} keeps no second copy: ${sentence}`);
+  }
+}
+
+describe("each old screen runs on its lifted logic", () => {
+  it("the talk screen on useTalk", () => {
+    runsOn("terminal/screens/Agent.tsx", "world/logic/useTalk.ts", "} = useTalk({ mine, ", [
+      "const context: ChatContext = {",
+      "const notTrading = ",
+      "const circleLocked =",
+      "chatChips({",
+    ]);
+  });
+
+  it("and useTalk on confirmWith, which alone carries out a yes", () => {
+    runsOn("world/logic/useTalk.ts", "world/logic/confirmWith.ts", "} = confirmWith(chat);", [
+      "chat.confirm(async (proposal, on) =>",
+      "commandPayload(",
+      `"/api/orders", {`,
+      `"/api/snipe",`,
+    ]);
+  });
+});
+
+describe("an owner's yes is carried out in one place", () => {
+  const files = (function walk(dir: string): string[] {
+    return readdirSync(dir).flatMap((name) => {
+      const full = dir + name;
+      if (statSync(full).isDirectory()) return walk(full + "/");
+      return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [full.slice(SRC.length)] : [];
+    });
+  })(SRC).filter((f) => !f.startsWith("app/api/"));
+  const having = (what: RegExp) => files.filter((f) => what.test(code(f)));
+
+  it("NO OTHER FILE SENDS AN ORDER, but the Perps book's own paper orders", () => {
+    // `/api/orders` with nothing after it is where an order goes. order-follow
+    // reads the open ones from there and sends nothing.
+    const reach = having(/["'`]\/api\/orders["'`]/).filter((f) => f !== "terminal/order-follow.ts" && !/perps/i.test(f));
+    assert.deepEqual(reach, ["world/logic/confirmWith.ts"]);
+    assert.doesNotMatch(code("terminal/order-follow.ts"), /method:/, "and following an order sends nothing");
+    assert.deepEqual(having(/["'`]\/api\/snipe["'`]/), ["world/logic/confirmWith.ts"]);
+  });
+
+  it("AND NO OTHER FILE RUNS THE CARD", () => {
+    // The controller's `confirm` is handed what to do. A drawing presses the
+    // one below; it never brings its own.
+    assert.deepEqual(having(/\bchat\.confirm\(/), ["world/logic/confirmWith.ts"]);
+  });
+});

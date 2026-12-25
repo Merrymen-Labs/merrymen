@@ -55,7 +55,10 @@ function renderProposal(proposal: ChatController["proposal"], recovery?: FleetRe
   return page;
 }
 
-const AGENT = readFileSync(new URL("./screens/Agent.tsx", import.meta.url), "utf8");
+const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+const AGENT = read("./screens/Agent.tsx");
+/** What the screen knows and what a yes does, moved out of the drawing. */
+const LOGIC = read("../world/logic/useTalk.ts") + read("../world/logic/confirmWith.ts");
 
 /** The `.desk-chat-bottom` block, where the card and the composer both live. */
 const BOTTOM = AGENT.slice(AGENT.indexOf('className="desk-chat-bottom"'));
@@ -65,7 +68,7 @@ describe("nothing happens without a click", () => {
     assert.match(BOTTOM, /onClick=\{confirm\}/);
     // Not a form submit and not an effect: a click, from a person, on a
     // control they can see.
-    assert.ok(!/useEffect\([^)]*confirm/.test(AGENT), "confirm must not fire from an effect");
+    assert.ok(!/useEffect\([^)]*confirm/.test(LOGIC + AGENT), "confirm must not fire from an effect");
   });
 
   it("DECLINING IS ALWAYS ON SCREEN BESIDE IT", () => {

@@ -143,7 +143,7 @@ describe("the owner is told on the screen they actually open", () => {
     // Measured on the fleet: ten agents on the practice chain and six with a
     // dead policy, every one showing an ordinary-looking desk. Their owners are
     // the ones reporting "it doesn't trade".
-    const agent = at("../terminal/screens/Agent.tsx");
+    const agent = at("../world/logic/useTalk.ts") + at("../terminal/screens/Agent.tsx");
     assert.match(agent, /const blocked = blockerAdvice\(liveBlocker\)/);
     // THE RED PANEL IS NOW CONDITIONAL, and that is the fix rather than a
     // regression. It was unconditional, so the one state that means "your agent
@@ -162,7 +162,7 @@ describe("the owner is told on the screen they actually open", () => {
     // many words — and the screen offered its owner a re-sign button for it
     // anyway. `live-not-enabled` is the second counterexample. The remedy is
     // now stated by the advice rather than guessed from its opposite.
-    const agent = at("../terminal/screens/Agent.tsx");
+    const agent = at("../world/logic/useTalk.ts") + at("../terminal/screens/Agent.tsx");
     assert.match(agent, /\{blocked\.resign && \(/);
     assert.match(agent, /onClick=\{onResign\}/);
     assert.doesNotMatch(agent, /\{!blocked\.funding && \(/, "no longer inferred from funding");
@@ -190,7 +190,7 @@ describe("the owner is told on the screen they actually open", () => {
     assert.doesNotMatch(a.say, /practis|simulat/i, "the rule alone cannot know that");
     assert.match(a.say, /no real orders/i, "only what is true in both states");
 
-    const agent = at("../terminal/screens/Agent.tsx");
+    const agent = at("../world/logic/useTalk.ts") + at("../terminal/screens/Agent.tsx");
     assert.match(agent, /liveBlocker === "live-not-enabled"/);
     assert.match(agent, /onClick=\{onSettings\}/, "and points at where the switch lives");
   });

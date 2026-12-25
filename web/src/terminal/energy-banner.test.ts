@@ -46,7 +46,8 @@ const code = (src: string) =>
     .map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1"))
     .join("\n");
 
-const AGENT = raw("./screens/Agent.tsx");
+/** What the screen knows and what it draws: two files, read as one. */
+const AGENT = raw("../world/logic/useTalk.ts") + raw("./screens/Agent.tsx");
 const AGENT_CODE = code(AGENT);
 const NOTE = code(raw("./EnergyNote.tsx"));
 
@@ -224,8 +225,12 @@ describe("what the panel may do", () => {
     const at = AGENT_CODE.indexOf("onAsk={");
     assert.ok(at > 0, "the panel is given an ask handler");
     const handler = AGENT_CODE.slice(at, AGENT_CODE.indexOf("\n", at));
-    assert.match(handler, /onAsk=\{\(\) => setAsk\("Get your \$MERRYMEN"\)\}/);
-    assert.ok(!/setPending|setProposal|send\(|placeOrder|confirm/.test(handler), handler);
+    assert.match(handler, /^onAsk=\{askForEnergy\}$/);
+    const asks = AGENT_CODE.indexOf("const askForEnergy =");
+    assert.ok(asks > 0, "and the screen's logic says what it does");
+    const ask = AGENT_CODE.slice(asks, AGENT_CODE.indexOf("\n", asks));
+    assert.match(ask, /= \(\) => setAsk\("Get your \$MERRYMEN"\);$/);
+    assert.ok(!/setPending|setProposal|send\(|placeOrder|confirm/.test(handler + ask), handler + ask);
     // And setAsk is the draft setter, nothing else.
     assert.match(AGENT_CODE, /const setAsk = chat\.setDraft;/);
     // Inside the panel, the button calls exactly what it was handed.

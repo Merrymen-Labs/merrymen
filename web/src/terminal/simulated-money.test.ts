@@ -50,7 +50,7 @@ const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^
 /** Every terminal surface that prints the owner's own balance. */
 const SURFACES = {
   "Desktop.tsx": strip(read("./Desktop.tsx")),
-  "screens/Agent.tsx": strip(read("./screens/Agent.tsx")),
+  "screens/Agent.tsx": strip(read("../world/logic/useTalk.ts") + read("./screens/Agent.tsx")),
   "App.tsx": strip(read("../world/logic/useShell.ts") + read("./App.tsx")),
 };
 
