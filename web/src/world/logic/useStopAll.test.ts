@@ -1,21 +1,21 @@
 /**
  * STOPPING EVERY AGENT, ON THE HOOK ITSELF.
  *
- * Everything the press does is held by terminal/perps-desk.test.ts, which
- * drives the old pages through this hook. Here is what a new drawing relies on:
- * the pictures and the names, the login it is bound to, one send for one press,
- * and that the whole tab shares one fence, whichever file a screen takes it from.
+ * What the press does to the Perps pages beside it is held by
+ * places/money/huts/perps/signing.test.ts, which presses the drawn board. Here
+ * is what every drawing relies on: the pictures and the names, the login it is
+ * bound to, one send for one press, what becomes of this browser's copies, and
+ * when each board is dead.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { act, createElement } from "react";
-import * as old from "@/terminal/StopAllAgents";
 import { deferred, json, testDom } from "@/terminal/test-dom";
 import * as lifted from "./useStopAll";
 
-const HOOK = readFileSync(new URL("./useStopAll.ts", import.meta.url), "utf8");
-const BOX = readFileSync(new URL("../../terminal/StopAllAgents.tsx", import.meta.url), "utf8");
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\s+/g, " ");
+const HOOK = read("./useStopAll.ts");
 const ME = `0x${"a1".repeat(20)}`, THEM = `0x${"b2".repeat(20)}`;
 const realFetch = globalThis.fetch;
 let page: ReturnType<typeof testDom>;
@@ -117,22 +117,63 @@ describe("the press", () => {
   });
 });
 
-describe("one fence per tab", () => {
-  it("the old file passes on this very fence, it keeps none of its own", async () => {
-    for (const name of ["currentStopFence", "useStopFence", "rememberStopped", "wasStopped", "resetStopFenceForTest"] as const) assert.equal(old[name], lifted[name], name);
-    assert.equal(old.StopAllAgents.length, 1);
-    assert.doesNotMatch(BOX, /useSyncExternalStore|new Set|pending/);
+/**
+ * The stop names no wallet, so it stopped every one. Each browser slot is
+ * archived first (its owner key kept, lib/session.ts clearGrant) and only then
+ * emptied, so no page offers to switch a permission on again that the stop just
+ * removed, and nobody loses the key to their money by stopping.
+ */
+describe("this browser's copies", () => {
+  const SPOT = "merrymen.grant.v1", PERPS = "merrymen.grant.perps.v1";
+  const wallet = (byte: string) => ({ at: `0x${byte.repeat(20)}`, kept: JSON.stringify({ smartAccount: `0x${byte.repeat(20)}`, demoOwnerPrivateKey: `0x${"01".repeat(32)}` }) });
+  const agent = wallet("aa"), perps = wallet("bb");
+  const pressed = async () => { await mount(hosted(ME)); await act(async () => { api.openReview(); }); await act(async () => { await api.stop(); }); };
+  beforeEach(() => { localStorage.setItem(SPOT, agent.kept); localStorage.setItem(PERPS, perps.kept); });
+
+  it("a confirmed stop archives and empties both, the agent's and Perps'", async () => {
+    await pressed();
+    assert.match(api.shown, /^Stop request accepted for Spot, Perps and Solana\. Existing assets remain in their accounts\.$/);
+    assert.deepEqual([localStorage.getItem(SPOT), localStorage.getItem(PERPS)], [null, null]);
+    for (const w of [agent, perps]) assert.equal(localStorage.getItem(`merrymen.grant.archive.${w.at}`), w.kept);
+  });
+
+  for (const [name, reply] of [
+    ["the line drops", () => Promise.reject(new TypeError("offline"))],
+    ["it is refused (400)", () => json({ error: "deletion refused" }, 400)],
+    ["it breaks (500)", () => json({ error: "deletion refused" }, 500)],
+    ["the answer says nothing", () => json({})],
+  ] as [string, () => Response | Promise<Response>][]) it(`where ${name}, both stay as they are and no success is claimed`, async () => {
+    answer = reply;
+    await pressed();
+    assert.equal(sent.length, 1);
+    assert.doesNotMatch(api.shown, /accepted|deleted|stopped/i);
+    assert.notEqual(api.shown, "");
+    assert.deepEqual([localStorage.getItem(SPOT), localStorage.getItem(PERPS)], [agent.kept, perps.kept]);
+  });
+
+  it("nothing is asked for before it is known who is signed in", async () => {
+    login = () => new Promise<Response>(() => {});
+    await mount(null);
+    await act(async () => { await api.stop(); });
+    assert.deepEqual([api.phase, api.reviewBlocked, sent.length], ["checking", true, 0]);
   });
 });
 
-describe("what a new drawing gets by name is what the old box wrote", () => {
-  it("when each button is dead", () => {
-    const flat = (s: string) => s.replace(/\s+/g, " ").trim();
-    for (const [label, name] of [["Stop all agents</button>", "reviewBlocked"], ["Stop all agents now", "stopBlocked"], ["Cancel</button>", "stopBlocked"]] as const) {
-      const button = [...BOX.matchAll(/<button\b[\s\S]*?<\/button>/g)].map((m) => flat(m[0])).find((b) => b.includes(label));
-      assert.ok(button, label);
-      const condition = new RegExp(`\\n  const ${name} = ([^;]*);\\n`).exec(HOOK)?.[1];
-      assert.equal(/disabled=\{([^}]*)\}/.exec(button)?.[1], condition, name);
-    }
+/** Read off the two drawings of it: the Stop hill's second question, and the page in the Perps hut. */
+describe("when each board is dead", () => {
+  it("the hook's two conditions, whole", () => {
+    assert.ok(HOOK.includes("const reviewBlocked = !ready || sending;"));
+    assert.ok(HOOK.includes("const stopBlocked = sending;"));
+  });
+  it("both drawings go by them, and neither adds a server switch or an unread wallet to them", () => {
+    const hill = read("../frame/stop-all.tsx"), hut = read("../places/money/huts/perps/stop-all.tsx");
+    assert.match(hill, /<Plate small onPress=\{all\.openReview\} disabled=\{all\.reviewBlocked\}>/);
+    // While it is being sent this drawing shows nothing but that.
+    assert.match(hill, /if \(all\.sending\) return <Say as="h2">\{say\("sending"\)\}<\/Say>;/);
+    assert.match(hill, /<StopNow onPress=\{\(\) => void all\.stop\(\)\}/);
+    assert.match(hut, /<Plate small onPress=\{s\.openReview\} disabled=\{s\.reviewBlocked\}>/);
+    assert.match(hut, /<Red onPress=\{\(\) => void s\.stop\(\)\} busy=\{s\.stopBlocked\}>/);
+    assert.match(hut, /<Aside onPress=\{s\.closeReview\} disabled=\{s\.stopBlocked\}>/);
+    for (const drawing of [hill, hut]) assert.equal([...drawing.matchAll(/\.stop\(\)/g)].length, 1, "one press sends it");
   });
 });
