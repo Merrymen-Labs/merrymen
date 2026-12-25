@@ -13,7 +13,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, beforeEach, mock, test } from "node:test";
 import { encodeAbiParameters, encodeFunctionResult, multicall3Abi } from "viem";
-import { ACCOUNT_A, insertAgent, openTestInstall, OWNER_A, OWNER_B, type TestInstall } from "@/lib/route-testing";
+import { ACCOUNT_A, grantOf, insertAgent, openTestInstall, OWNER_A, OWNER_B, OWNER_NONE, type TestInstall } from "@/lib/route-testing";
 import { getGrantStore } from "../../../../../worker/src/grant-store";
 
 type Call = { id: number; method: string };
@@ -113,9 +113,10 @@ test("one of three that did not come back is one unknown and two facts, and is n
 });
 
 test("a chain that never answers holds nobody: the rest is there all the same, and its part is not a zero", async () => {
-  await pause(LATER);
+  // An owner nobody has asked for yet, so that no good reading is kept.
+  await getGrantStore("spot").put(OWNER_NONE, grantOf("0x00000000000000000000000000000000000000c3"));
   chain = "hangs";
-  const { status, ms, body } = await ask(OWNER_B);
+  const { status, ms, body } = await ask(OWNER_NONE);
   assert.equal(status, 200);
   assert.ok(ms < SOON, `an owner waited ${Math.round(ms)} ms`);
   assert.equal(body.exists, true);
