@@ -1,0 +1,29 @@
+/**
+ * What stands on the Stop hill, each at its moment (useStop.ts names it in
+ * `phase`). Holes are filled like the rest of the world's words: `fill`, or
+ * `useWords("stop", STOP)`.
+ */
+export const STOP = {
+  /** counting */
+  counting: "Stopping {name} in {left}.",
+  what: "I buy nothing and sell nothing after this. My own stop-loss is off too, and you can't sell through me until you start again. Starting again takes a signature and may cost a small network fee. Nothing is sold.",
+  now: "Stop now",
+  keepGoing: "Keep going",
+  sellFirst: "Sell first",
+  vault: "{coins} coins are in the launch vault. From here, only {name} can sell them.",
+  vaultOne: "1 coin is in the launch vault. From here, only {name} can sell it.",
+  /** The same hill, opened by the word: nothing counts, the button decides. */
+  ask: "Stop {name}?",
+  sending: "Sending your stop.",
+  accepted: "Stop accepted at {time}.",
+  acceptedMore: "It takes hold at the next check. A trade already sent may still go through.",
+  stopped: "Stopped. I buy nothing and sell nothing.",
+  stoppedMore: "My own stop-loss is off too. What I hold can rise or fall.",
+  oldKey: "My old key is not cancelled on the chain yet.",
+  oldKeyEnd: "End it on the chain",
+  unknown: "I don't know if your stop reached the server.",
+  again: "Try again",
+  /** With Perps or Solana beside it. */
+  onlyThis: "This stops {name} only.",
+  stopAll: "Stop all of mine",
+} as const;
