@@ -32,6 +32,8 @@ let rope: Stop;
 /** What the service would answer now, and everything it was asked, in order. */
 let server: AccountState | null;
 let calls: string[], sent: Record<string, unknown>[];
+/** While this stands, an account read gets no answer. What it says then is what was true when it was asked. */
+let held: Promise<void> | null;
 let answer: () => Response | Promise<Response>;
 let refreshed: number;
 /** Keys this browser refuses to keep. */
@@ -41,7 +43,7 @@ const realFetch = globalThis.fetch;
 beforeEach(() => {
   ui = testDom();
   mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: START });
-  server = live(); calls = []; sent = []; refreshed = 0; full = () => false; answer = () => json({ ok: true, replacement: true, state: "stopped" });
+  server = live(); calls = []; sent = []; held = null; refreshed = 0; full = () => false; answer = () => json({ ok: true, replacement: true, state: "stopped" });
   const kept = ui.dom.window.localStorage;
   Object.defineProperty(globalThis, "localStorage", { configurable: true, writable: true, value: {
     get length() { return kept.length; }, key: (i: number) => kept.key(i), getItem: (k: string) => kept.getItem(k), removeItem: (k: string) => kept.removeItem(k),
@@ -49,12 +51,15 @@ beforeEach(() => {
   } });
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (init?.method === "DELETE") {
+      assert.equal(init.keepalive, true, "it outlives the page it was sent from");
       calls.push(`stop ${String(input)}`); sent.push(JSON.parse(String(init.body)) as Record<string, unknown>);
       return answer();
     }
     calls.push(String(input));
-    if (!server) return json({ error: "down" }, 503);
-    return json(String(input) === "/api/auth/session" ? server.session : server.status);
+    const now = server;
+    await held;
+    if (!now) return json({ error: "down" }, 503);
+    return json(String(input) === "/api/auth/session" ? now.session : now.status);
   }) as typeof fetch;
 });
 afterEach(async () => {
@@ -70,6 +75,8 @@ const read = (account: AccountState | null) => ui.render(createElement(Shell, { 
 const settle = () => act(async () => { for (let i = 0; i < 40; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); });
 const press = async (what: () => void) => { await act(async () => { what(); }); await settle(); };
 const pass = async (ms: number) => { await act(async () => { mock.timers.tick(ms); }); await settle(); };
+/** The five seconds as they pass, with time for the last look before they are over. */
+const count = async () => { await pass(3_500); await pass(1_500); };
 const turn = async (state: "hidden" | "visible") => {
   Object.defineProperty(ui.dom.window.document, "visibilityState", { configurable: true, get: () => state });
   await press(() => ui.dom.window.document.dispatchEvent(new ui.dom.window.Event("visibilitychange")));
@@ -91,12 +98,12 @@ describe("one touch, from the count to stopped", () => {
     await press(rope.start);
     assert.deepEqual([rope.phase, rope.left, rope.askedAt], ["counting", 5, START]);
     assert.deepEqual(markNow(), { account: ACCOUNT, session: KEY, chainId: 4663, at: START, login: ME });
-    assert.deepEqual(calls, ["mark"], "nothing leaves before the count ends");
+    assert.deepEqual(calls, ["mark", ...ACCOUNT_READ], "while it counts it only asks");
     const seen: number[] = [];
     for (let i = 0; i < 4; i++) { await pass(1_000); seen.push(rope.left); }
     assert.deepEqual([seen, sent.length], [[4, 3, 2, 1], 0]);
     await pass(1_000);
-    assert.deepEqual(calls, ["mark", "keep the copy", "mark the permission", ...ACCOUNT_READ, "stop /api/grants"]);
+    assert.deepEqual(calls, ["mark", ...ACCOUNT_READ, ...ACCOUNT_READ, "keep the copy", "mark the permission", "stop /api/grants"]);
     assert.deepEqual(sent, [STOP_ME]);
     assert.deepEqual([rope.phase, rope.acceptedAt, rope.error, rope.note, refreshed], ["accepted", START + 5_000, null, null, 1]);
     assert.ok(stored(RECOVERY)?.includes(ACCOUNT));
@@ -111,8 +118,8 @@ describe("one touch, from the count to stopped", () => {
   it("without one the first two steps fall away, and account and session are the server's", async () => {
     await read(live());
     await press(rope.start);
-    await pass(5_000);
-    assert.deepEqual(calls, ["mark", ...ACCOUNT_READ, "stop /api/grants"]);
+    await count();
+    assert.deepEqual(calls, ["mark", ...ACCOUNT_READ, ...ACCOUNT_READ, "stop /api/grants"]);
     assert.deepEqual(sent, [STOP_ME]);
     assert.equal(rope.phase, "accepted");
   });
@@ -145,7 +152,7 @@ describe("one touch, from the count to stopped", () => {
   });
 
   it("never asks for the agent to be removed, whichever way the count ends", async () => {
-    const ways: [string, () => Promise<void>][] = [["the time", () => pass(5_000)], ["Stop now", () => press(rope.now)], ["another tab", () => turn("hidden")], ["the page left", leavePage], ["the shell gone", () => ui.remount(null)]];
+    const ways: [string, () => Promise<void>][] = [["the time", count], ["Stop now", () => press(rope.now)], ["another tab", () => turn("hidden")], ["the page left", leavePage], ["the shell gone", () => ui.remount(null)]];
     for (const [way, end] of ways) {
       await turn("visible");
       sent = [];
@@ -167,10 +174,12 @@ describe("sent once, whatever ends the count", () => {
     await counting();
     await press(rope.keepGoing);
     assert.deepEqual([rope.phase, rope.askedAt, markNow()], ["idle", null, null]);
+    const asked = calls.length;
     await pass(60_000);
     await turn("hidden");
     await leavePage();
     assert.deepEqual([sent.length, stored(REPLACED), stored(RECOVERY)], [0, null, null]);
+    assert.equal(calls.length, asked, "and nothing more is asked");
     await press(rope.start);
     assert.deepEqual([rope.phase, rope.left], ["counting", 5]);
     // Taken back and touched again at once: the new count has its own five seconds.
@@ -253,6 +262,134 @@ describe("sent once, whatever ends the count", () => {
   });
 });
 
+describe("asked while it counts, so that a closing page has nothing left to ask", () => {
+  const never = new Promise<void>(() => {});
+  const show = () => ui.remount(createElement(Shell, { account: live() }));
+  /** What happens in the event itself: a page that goes away runs nothing after it. */
+  const inThatMoment = async (go: () => void) => { let then: string[] = []; await act(async () => { calls = []; go(); then = [...calls]; }); return then; };
+  const event = (name: string) => () => { (name === "pagehide" ? ui.dom.window : ui.dom.window.document).dispatchEvent(new ui.dom.window.Event(name)); };
+
+  it("the page is hidden or closed: the one request leaves in that very moment, and nothing is asked any more", async () => {
+    for (const way of ["visibilitychange", "pagehide"]) {
+      await turn("visible");
+      ui.dom.window.localStorage.clear(); sent = [];
+      keepHere();
+      await show();
+      await press(rope.start);
+      await pass(1_000);
+      Object.defineProperty(ui.dom.window.document, "visibilityState", { configurable: true, get: () => "hidden" });
+      assert.deepEqual(await inThatMoment(event(way)), ["keep the copy", "mark the permission", "stop /api/grants"], way);
+      await pass(60_000);
+      assert.deepEqual([calls.length, sent], [3, [STOP_ME]]);
+    }
+  });
+
+  it("closed before anybody has answered: what the touch knew has to do, and the service holds it to those names", async () => {
+    held = never;
+    for (const [account, body] of [
+      [live(), STOP_ME],
+      [live({}, null, false), { purpose: "permission-replacement", expectedAccount: ACCOUNT, expectedSession: KEY }],
+      // Touched before the first read, so nobody knows whose it is: no login is named, and nothing is written for a stranger.
+      [null, { purpose: "permission-replacement", expectedAccount: ACCOUNT, expectedSession: KEY }],
+    ] as const) {
+      ui.dom.window.localStorage.clear(); sent = [];
+      keepHere();
+      await ui.remount(createElement(Shell, { account: account && structuredClone(account) }));
+      await press(rope.start);
+      assert.deepEqual((await inThatMoment(event("pagehide"))).at(-1), "stop /api/grants");
+      assert.deepEqual(sent, [body]);
+      assert.equal(stored(REPLACED), account ? "1" : null);
+    }
+  });
+
+  it("Stop now is still waiting for its answer when the page goes: at once, and the late answer sends nothing more", async () => {
+    let yes = () => {};
+    held = new Promise((r) => { yes = r; });
+    await read(live());
+    await press(rope.now);
+    assert.deepEqual([rope.phase, sent.length], ["sending", 0]);
+    await inThatMoment(event("pagehide"));
+    assert.deepEqual(sent, [STOP_ME]);
+    await press(() => { held = null; yes(); });
+    await pass(60_000);
+    assert.equal(sent.length, 1);
+    // The same with an answer that never comes: what has left is not called back by it.
+    sent = []; server = null;
+    held = new Promise((r) => { yes = r; });
+    await show();
+    await press(rope.now);
+    await inThatMoment(event("pagehide"));
+    await press(() => { held = null; yes(); });
+    assert.deepEqual([sent, rope.phase, rope.error], [[STOP_ME], "accepted", null]);
+  });
+
+  it("somebody has answered that it is not this one any more: a closing page sends nothing, and says so", async () => {
+    for (const [now, words] of [[live({}, THEM), /^The sign-in here changed/], [live({ sessionKeyAddress: NEW_KEY }), /^My permission changed/], [live({ smartAccount: OTHER_ACCOUNT }), /^My permission changed/]] as const) {
+      await show();
+      server = now;
+      await press(rope.start);
+      await pass(1_000);
+      await inThatMoment(event("pagehide"));
+      assert.deepEqual([sent.length, rope.phase], [0, "failed"]);
+      assert.match(rope.error ?? "", words);
+      server = live();
+    }
+  });
+
+  it("the last look is slow or lost: the answer from the touch has to do", async () => {
+    for (const late of [() => { held = never; }, () => { server = null; }]) {
+      held = null; server = live(); sent = [];
+      await show();
+      await press(rope.start);
+      late();
+      await count();
+      assert.deepEqual([sent, rope.phase], [[STOP_ME], "accepted"]);
+    }
+  });
+
+  it("nobody has answered when the count ends: it waits for the look that is out, or looks once more", async () => {
+    let yes = () => {};
+    held = new Promise((r) => { yes = r; });
+    await read(live());
+    await press(rope.start);
+    await count();
+    assert.deepEqual([rope.phase, sent.length], ["sending", 0]);
+    await press(() => { held = null; yes(); });
+    assert.deepEqual([sent, rope.phase], [[STOP_ME], "accepted"]);
+    sent = []; server = null;
+    await show();
+    await press(rope.start);
+    await pass(3_500);
+    server = live();
+    await pass(1_500);
+    assert.deepEqual([sent, rope.phase], [[STOP_ME], "accepted"]);
+  });
+
+  it("taken back and touched again: what the first count had asked says nothing about the second", async () => {
+    let yes = () => {};
+    held = new Promise((r) => { yes = r; });
+    await read(live());
+    server = live({ sessionKeyAddress: NEW_KEY });
+    await press(rope.start);
+    await press(rope.keepGoing);
+    held = null; server = live();
+    await press(rope.start);
+    await press(() => yes());
+    await press(rope.now);
+    assert.deepEqual([sent, rope.phase], [[STOP_ME], "accepted"]);
+    // One that had answered in time is forgotten with its count as well.
+    sent = []; server = live({ sessionKeyAddress: NEW_KEY });
+    await show();
+    await press(rope.start);
+    await press(rope.keepGoing);
+    held = never;
+    await press(rope.start);
+    await inThatMoment(event("pagehide"));
+    await settle();
+    assert.deepEqual([sent, rope.phase], [[STOP_ME], "accepted"]);
+  });
+});
+
 describe("a stop and a new permission do not cross", () => {
   it("while the permission page is at work no press begins a stop, and it says so; after it the rope works", async () => {
     await read(live());
@@ -324,8 +461,8 @@ describe("nobody else is ever stopped", () => {
       await ui.remount(createElement(Shell, { account: live() }));
       await press(rope.start);
       server = now;
-      await pass(5_000);
-      assert.deepEqual([sent.length, rope.phase], [0, "failed"]);
+      await count();
+      assert.deepEqual([sent.length, rope.phase, stored(RECOVERY), stored(REPLACED)], [0, "failed", null, null]);
       assert.match(rope.error ?? "", words);
       assert.match(rope.error ?? "", /nothing was stopped/);
       server = live();
@@ -366,7 +503,7 @@ describe("nobody else is ever stopped", () => {
     await read(live());
     await press(rope.start);
     server = live({ sessionKeyAddress: NEW_KEY });
-    await pass(5_000);
+    await count();
     assert.equal(rope.phase, "failed");
     await read(server);
     assert.equal(rope.phase, "failed", "its reason stays until somebody answers it");
@@ -482,7 +619,7 @@ describe("what may be said", () => {
       full = cannot;
       await ui.remount(createElement(Shell, { account: live() }));
       await press(rope.start);
-      await pass(5_000);
+      await count();
       assert.deepEqual([sent, rope.phase, rope.note], [[STOP_ME], "accepted", note]);
       await read(live()); await read(live());
       assert.deepEqual([rope.phase, rope.note], ["unknown", note]);
@@ -562,8 +699,8 @@ describe("touched before the first account read has answered", () => {
     assert.deepEqual([rope.phase, rope.offered], ["idle", true]);
     await press(rope.start);
     assert.equal(rope.phase, "counting");
-    await pass(5_000);
-    assert.deepEqual(calls, ["mark", ...ACCOUNT_READ, "keep the copy", "mark the permission", ...ACCOUNT_READ, "stop /api/grants"]);
+    await count();
+    assert.deepEqual(calls, ["mark", ...ACCOUNT_READ, ...ACCOUNT_READ, "keep the copy", "mark the permission", "stop /api/grants"]);
     assert.deepEqual([sent, rope.phase], [[STOP_ME], "accepted"]);
   });
 
@@ -572,8 +709,8 @@ describe("touched before the first account read has answered", () => {
     await press(rope.start);
     await read(live());
     assert.deepEqual([rope.phase, markNow()?.login], ["counting", ME]);
-    await pass(5_000);
-    assert.deepEqual(calls.slice(2), ["keep the copy", "mark the permission", ...ACCOUNT_READ, "stop /api/grants"]);
+    await count();
+    assert.deepEqual(calls.slice(4), ["mark", ...ACCOUNT_READ, "keep the copy", "mark the permission", "stop /api/grants"]);
     assert.deepEqual(sent, [STOP_ME]);
   });
 
@@ -585,7 +722,7 @@ describe("touched before the first account read has answered", () => {
       calls = []; sent = []; server = now;
       await ui.remount(createElement(Shell, { account: null }));
       await press(rope.start);
-      await pass(5_000);
+      await count();
       assert.equal(rope.phase, phase);
       if (words) assert.match(rope.error ?? "", words); else assert.equal(rope.error, null);
       assert.deepEqual([sent.length, stored(REPLACED), stored(RECOVERY)], [0, null, null]);
@@ -598,7 +735,7 @@ describe("touched before the first account read has answered", () => {
     await press(rope.start);
     await read(none(null));
     assert.equal(rope.phase, "counting");
-    await pass(5_000);
+    await count();
     assert.deepEqual([rope.phase, sent.length], ["failed", 0]);
     assert.match(rope.error ?? "", /^You're signed out here/);
   });

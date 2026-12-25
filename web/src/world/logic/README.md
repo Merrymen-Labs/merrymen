@@ -2233,6 +2233,7 @@ The two pockets of the Money page are not in here: they are `account.status.bala
 - "Stopped" is said in `"stopped"` and nowhere else. An account read that did not answer changes nothing here, so change nothing on the page either.
 - An agent that was stopped on an earlier visit is not in here: `phase` is `"idle"` and `offered` false. Take it from `stoppedAgent` of `useShell`.
 - The count sends by itself when the page is hidden, left or closed. Nothing on the page may hold it back: no pause, no movement it waits for. The big digits are `aria-hidden`; say the question once.
+- Who is signed in and what is live is asked while it counts, at the touch and again before the end. So a closing page has one request left to send, sends it in that moment, and it outlives the page.
 - The rope is dead in `"sending"`, `"accepted"` and `"stopped"`, and while `renewing`: the permission page stops the agent itself then, or switches it on again with a new permission. The hook refuses by itself; `useRenewing()` in `renewal-on.ts` says the same where `useStop` is not at hand. A count that is running goes on, and *Stop all of mine* works all the while.
 - What was asked is written down at the first touch. After a closed page the hook comes back in `"unknown"` by itself, as long as that very permission is live.
 - It stops the agent and removes nothing: name, memory and money stay.

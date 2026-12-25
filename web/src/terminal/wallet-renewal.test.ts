@@ -1453,7 +1453,13 @@ describe("a stop and a new permission do not cross", () => {
       return fetch(input, init);
     };
   });
-  afterEach(() => { all.resetStopFenceForTest(); assert.deepEqual([gates.renewalOn(), gates.stopOn()], [false, false], "no gate stays shut behind a test"); });
+  afterEach(async () => {
+    all.resetStopFenceForTest();
+    const shut = [gates.renewalOn(), gates.stopOn()];
+    // Taken down first: a page left standing reads its balances for ever, and a red check would hang instead of failing.
+    await ui.render(null);
+    assert.deepEqual(shut, [false, false], "no gate stays shut behind a test");
+  });
 
   /** Every way into a running permission, made ready up to its last press. */
   const presses = {

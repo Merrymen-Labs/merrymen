@@ -4,11 +4,14 @@
  * THE ROPE. The first touch is the stop, and it is sent once.
  *
  * Five seconds to take it back; untouched, hidden or left, it goes out. It
- * stops exactly the permission that was live at that touch, in the order of the
- * old Stop button (useSpotGrant.ts stopOrRevoke): keep a recovery copy, mark the
- * permission so this browser does not switch it on again, ask who is signed in
- * and what is live, then stop that account and that session. The agent, its name
- * and its memory stay: this never removes one.
+ * stops exactly the permission that was live at that touch: who is signed in and
+ * what is live is asked while the count runs, and what goes out at its end is
+ * one request that names the login, the account and the session, for the
+ * service to refuse when one of them is another by then. So a page that closes
+ * has nothing left to ask, and its one request outlives it (keepalive). Before
+ * that, as the old Stop button did (useSpotGrant.ts stopOrRevoke): keep a
+ * recovery copy, and mark the permission so this browser does not switch it on
+ * again. The agent, its name and its memory stay: this never removes one.
  *
  * ACCEPTED IS NOT STOPPED. A yes from the service is "accepted". Only an account
  * read that finds no active permission is "stopped"; one that failed says
@@ -42,6 +45,9 @@ const SIGNED_OUT = "You're signed out here, so nothing was stopped. Connect, the
 const OTHER_LOGIN = "The sign-in here changed a moment ago, so nothing was stopped. Check the account, then try again.";
 const CHANGED = "My permission changed a moment ago, so nothing was stopped. Try again.";
 const NOT_KEPT = "Browser recovery details could not be saved. Keep this page open to manage this wallet after stopping.";
+
+/** The last look at the account before a count ends is no older than this. */
+const FRESH_MS = 1_500;
 
 type Session = AccountState["session"];
 type Permission = { smartAccount?: string; chainId?: number; sessionKeyAddress?: string };
@@ -83,12 +89,17 @@ export function useStop({ account, refreshAccount }: {
   const asked = useRef<Asked | null>(null);
   /** Who was signed in at the touch. */
   const signedIn = useRef<Session | null>(null);
+  /** What the looks of this stop have said: the newest answer, or that somebody else is signed in by now. A lost one says nothing. */
+  const said = useRef<AccountState | Error | null>(null);
+  const looking = useRef<Promise<void> | null>(null);
+  /** The one request of this stop has left. */
+  const gone = useRef(false);
   const heard = useRef<string | null | undefined>(undefined);
   /** Account reads since the service said yes. */
   const reads = useRef(0);
   /** A stop that was taken back, or belongs to somebody who left, must not finish. */
   const run = useRef(0);
-  const timers = useRef<{ send?: ReturnType<typeof setTimeout>; tick?: ReturnType<typeof setInterval> }>({});
+  const timers = useRef<{ send?: ReturnType<typeof setTimeout>; look?: ReturnType<typeof setTimeout>; tick?: ReturnType<typeof setInterval> }>({});
   const latest = useRef({ account, refreshAccount });
   latest.current = { account, refreshAccount };
   const renewing = useRenewing();
@@ -98,7 +109,7 @@ export function useStop({ account, refreshAccount }: {
   const show = (next: Partial<Shown> & { phase: StopPhase }) => { phase.current = next.phase; setShown({ ...QUIET, askedAt: asked.current?.at ?? null, ...next }); };
   /** The same stop, one step on: when it was accepted and what could not be kept stay said. */
   const turn = (next: "stopped" | "unknown") => { phase.current = next; setShown((s) => ({ ...s, phase: next, left: 0, askedAt: asked.current?.at ?? null, error: null })); };
-  const stopCounting = () => { clearTimeout(timers.current.send); clearInterval(timers.current.tick); timers.current = {}; };
+  const stopCounting = () => { clearTimeout(timers.current.send); clearTimeout(timers.current.look); clearInterval(timers.current.tick); timers.current = {}; };
   const forget = () => { run.current++; stopCounting(); asked.current = null; signedIn.current = null; if (phase.current !== "idle") show(QUIET); };
 
   function ask(counting: boolean) {
@@ -110,14 +121,19 @@ export function useStop({ account, refreshAccount }: {
     const p: Permission | null = seen ? seen.status.grant ?? null : loadGrant("spot");
     const login = seen ? loginOf(seen.session) : null;
     if (!p?.smartAccount || !p.chainId) { if (seen) show({ phase: "failed", error: NOT_READ }); return; }
+    run.current++;
     asked.current = { account: p.smartAccount, session: p.sessionKeyAddress ?? null, chainId: p.chainId, at: Date.now(), ...(login ? { login } : {}) };
     signedIn.current = seen?.session ?? null;
+    said.current = null;
+    gone.current = false;
     writeMark(asked.current);
+    void look();
     if (!counting) return void send();
     const ends = Date.now() + COUNT_MS;
     show({ phase: "counting", left: COUNT_MS / 1000 });
     timers.current = {
-      send: setTimeout(leave, COUNT_MS),
+      send: setTimeout(() => void send(), COUNT_MS),
+      look: setTimeout(() => void look(), COUNT_MS - FRESH_MS),
       tick: setInterval(() => setShown((s) => {
         const left = Math.max(1, Math.ceil((ends - Date.now()) / 1000));
         return s.phase === "counting" && s.left > left ? { ...s, left } : s;
@@ -125,51 +141,61 @@ export function useStop({ account, refreshAccount }: {
     };
   }
 
-  /** The count is over, however it ended: this sends, once. */
-  function leave() { if (phase.current === "counting") void send(); }
+  /** Who is signed in, and what is live? Asking stops nobody and writes nothing. */
+  function look(): Promise<void> {
+    const mine = run.current;
+    const keep = (answer: AccountState | Error) => { if (run.current === mine) said.current = answer; };
+    const asking = accountFor(signedIn.current).then(keep, (e: Error) => { if (e.message !== NOT_READ) keep(e); })
+      .finally(() => { if (looking.current === asking) looking.current = null; });
+    return (looking.current = asking);
+  }
 
+  /** The count is over and the page is here: the newest answer decides, and it waits for one only while there is none. */
   async function send() {
-    const what = asked.current;
-    if (!what) return;
-    const mine = ++run.current;
-    const over = () => run.current !== mine;
+    const mine = run.current;
     stopCounting();
     show({ phase: "sending" });
+    if (!said.current) await (looking.current ?? look());
+    if (run.current !== mine || gone.current) return;
+    if (said.current) go(); else refuse(NOT_READ);
+  }
+
+  /** The page is hidden, left or closed: what is known by now has to do. The service holds it to the same names. */
+  function leave() { if (phase.current === "counting" || (phase.current === "sending" && !gone.current)) go(); }
+
+  function refuse(error: string, note: string | null = null) { show({ phase: "failed", error, note }); latest.current.refreshAccount(); }
+
+  /** The one request. Nothing in here waits before it has left. */
+  function go() {
+    const what = asked.current, now = said.current, mine = run.current;
+    if (!what || gone.current) return;
+    stopCounting();
+    if (now instanceof Error) return refuse(now.message);
+    if (now && loginOf(now.session) === null) return refuse(SIGNED_OUT);
+    if (now && !now.status.exists && !signedIn.current) return hear(now);
+    if (now?.status.exists && !isIt(now.status.grant, what)) return refuse(CHANGED);
+    const session = now?.session ?? signedIn.current;
+    // The order of the old Stop button. Neither of these two may hold up the stop, and nothing is written for a stranger.
+    const kept = loadGrant("spot");
+    const saved = isIt(kept, what) ? kept : null;
     let note: string | null = null;
-    let sent = false;
-    try {
-      let session = signedIn.current;
-      if (!session) {
-        // Touched before anybody had said who is signed in: that comes first, and nothing is written for a stranger.
-        const first = await accountFor(null);
-        if (over()) return;
-        if (loginOf(first.session) === null) throw new Error(SIGNED_OUT);
-        if (!first.status.exists) return hear(first);
-        if (!isIt(first.status.grant, what)) throw new Error(CHANGED);
-        session = first.session;
-      }
-      // The order of the old Stop button. Neither of the first two may hold up the stop.
-      const kept = loadGrant("spot");
-      const saved = isIt(kept, what) ? kept : null;
-      if (saved) {
-        try { saveRecoveryGrant(saved); } catch { note = NOT_KEPT; }
-        try { markPermissionForReplacement(saved); } catch { note = NOT_KEPT; }
-      }
-      const now = await accountFor(session);
-      if (over()) return;
-      if (now.status.exists && !isIt(now.status.grant, what)) throw new Error(CHANGED);
-      sent = true;
-      await answered(stopAgentForReplacement("spot", now.session.hosted ? now.session.address : undefined, what.account, what.session ?? saved?.sessionKeyAddress ?? undefined));
-      if (over()) return;
+    if (saved && session) {
+      try { saveRecoveryGrant(saved); } catch { note = NOT_KEPT; }
+      try { markPermissionForReplacement(saved); } catch { note = NOT_KEPT; }
+    }
+    gone.current = true;
+    show({ phase: "sending", note });
+    answered(stopAgentForReplacement("spot", session?.hosted ? session.address : undefined, what.account, what.session ?? saved?.sessionKeyAddress ?? undefined, { keepalive: true })).then(() => {
+      if (run.current !== mine) return;
       reads.current = 0;
       show({ phase: "accepted", acceptedAt: Date.now(), note });
-    } catch (e) {
-      if (over()) return;
-      const said = e instanceof Error ? e.message : "";
-      if (sent && (e instanceof Unanswered || !said || LOST.test(said))) show({ phase: "unknown", note });
-      else show({ phase: "failed", error: said || NOT_READ, note });
-    }
-    latest.current.refreshAccount();
+      latest.current.refreshAccount();
+    }, (e: unknown) => {
+      if (run.current !== mine) return;
+      const words = e instanceof Error ? e.message : "";
+      if (e instanceof Unanswered || !words || LOST.test(words)) { show({ phase: "unknown", note }); latest.current.refreshAccount(); }
+      else refuse(words, note);
+    });
   }
 
   /** What an account read that ANSWERED means for a stop. A failed one never comes here. */
@@ -226,7 +252,7 @@ export function useStop({ account, refreshAccount }: {
     /** The first touch on the rope: counts to nought, then sends. */
     start: () => ask(true),
     /** Stop now, and Try again: sends at once. */
-    now: () => { if (phase.current === "counting") leave(); else ask(false); },
+    now: () => { if (phase.current === "counting") void send(); else ask(false); },
     /** Keep going, and Sell first: nothing is sent. */
     keepGoing: () => { if (phase.current === "counting" || phase.current === "unknown" || phase.current === "failed") { clearMark(); forget(); } },
   };
