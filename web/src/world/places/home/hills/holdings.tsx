@@ -26,7 +26,7 @@ import { Shut, useAtHome, useBook, useTop } from "./book";
 import { listed, share, signed } from "./figures";
 import { countOf, figure, holdingsOf, inOrder, type Holding } from "./holding";
 import { useInPicture } from "./in-picture";
-import { covers, listedIn, noSale, setting, type NoSale, type Reach } from "./may-sell";
+import { covers, listedIn, listHref, noSale, setting, type NoSale, type Reach } from "./may-sell";
 import { ruleOf, ruleOnce, type CoinRule, type RuleFacts } from "./rules";
 import { useStanding } from "./standing";
 import { WalkLand, WalkPaper, useWalking, type Flags } from "./walk";
@@ -120,8 +120,6 @@ const NO: Record<NoSale, readonly [why: Key, help?: readonly [Key, string]]> = {
   worthless: ["noWorth"], unweighed: ["noWeight"], thinking: ["noThinking"], shared: ["sharedName"], oddName: ["noOddName"], hunted: ["noHunted"], unlisted: ["noUnlisted", ["addCoin", "/settings#token"]],
   uncovered: ["noUncovered", ["signNew", "/grant#resign"]], curveUnsigned: ["noUncovered", ["signNew", "/grant#resign"]], curvePractice: ["noCurvePractice"],
 };
-/** A stock is put on the list by its name, a coin by its address. */
-const STOCKS = "/settings#trading-basket";
 /** Whatever is worth something can leave with the owner's own key. */
 const LEAVES = new Set<NoSale>(["unweighed", "shared", "oddName", "hunted", "unlisted", "uncovered", "curveUnsigned"]);
 
@@ -142,7 +140,7 @@ function Coin({ h, token, say, nowMs, rule, no, wood, open, under }: { h: Holdin
         <p>{h.costUsd === null ? say("costUnknown") : say(h.costSure ? "costOf" : "costAbout", { usd: usd(h.costUsd) })}</p></>}
     </div>
     {no === null && <span className="hl-sell" ref={sell}><Gold onPress={ask} expanded={open} label={say("sellOf", { coin: name })}>{say("sell")}</Gold></span>}
-    {(why || rule) && <p className="hl-why">{why ? <>{say(why[0])} {help ? <><Gold small href={no === "unlisted" && h.kind === "stock" ? STOCKS : help[1]}>{say(help[0])}</Gold> </> : null}{no !== "still" && no && LEAVES.has(no) ? <Gold small href="/withdraw">{say("takeOut")}</Gold> : null}{rule && !SAID.has(rule.key) && no !== "worthless" && no !== "thinking" ? <> {ruleSaid(rule, say)}</> : null}</> : rule ? ruleSaid(rule, say) : null}</p>}
+    {(why || rule) && <p className="hl-why">{why ? <>{say(why[0])} {help ? <><Gold small href={no === "unlisted" ? listHref(h.token) : help[1]}>{say(help[0])}</Gold> </> : null}{no !== "still" && no && LEAVES.has(no) ? <Gold small href="/withdraw">{say("takeOut")}</Gold> : null}{rule && !SAID.has(rule.key) && no !== "worthless" && no !== "thinking" ? <> {ruleSaid(rule, say)}</> : null}</> : rule ? ruleSaid(rule, say) : null}</p>}
     {(open || under) && <div className="hl-ask">{open ? <OrderCard /> : null}<OrderReceipt /></div>}
     <Ruled seed={seedOf(h.key)} />
   </li>;

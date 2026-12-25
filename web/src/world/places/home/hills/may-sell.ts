@@ -62,3 +62,9 @@ export function listedIn(s: Settings): ReadonlySet<string> | null {
   if (Array.isArray(own)) for (const c of own) add(c);
   return out;
 }
+
+const STOCKS = new Set(STOCK_TOKENS.map((t) => t.address.toLowerCase()));
+/** Where something is put on the list: a stock by its name, anything else by its address. */
+export const listHref = (token: string | null): string => (token && STOCKS.has(token.toLowerCase()) ? "/settings#trading-basket" : "/settings#token");
+/** What helps where the signed permission does not cover something: to put it on the list, or, where it stands there already, only a new permission. */
+export const uncoveredHelp = (token: string | null, listed: ReadonlySet<string> | null): readonly ["signNew" | "addCoin", string] => (token && listed?.has(token.toLowerCase()) ? ["signNew", "/grant#resign"] : ["addCoin", listHref(token)]);

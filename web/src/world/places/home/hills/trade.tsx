@@ -23,6 +23,7 @@ import { short, whenWords } from "../lines";
 import { amountOf, told } from "../said";
 import { HOME } from "../words";
 import { Shut, useAtHome, useBook, useTop } from "./book";
+import { listedIn, uncoveredHelp } from "./may-sell";
 import { pictureName, stacksOf } from "./one";
 import { Picture } from "./picture";
 import { Stacks } from "./stacks";
@@ -40,7 +41,14 @@ function Open({ id }: { id: string | null | undefined }) {
   return t ? <Told t={t} /> : <OnHill label={say("tradeLabel")} top={top} className="hl"><Say>{say("gone")}</Say><Why>{say("goneWhy")}</Why><div className="hl-do"><Gold href="/home#trades">{say("tradesLabel")}</Gold></div></OnHill>;
 }
 
-const REMEDY: Record<NonNullable<ReturnType<typeof remedyFor>>, readonly [keyof typeof HOME, string]> = { permission: ["signNew", "/grant"], ether: ["addEther", "/deposit#ether"], money: ["addMoney", "/deposit"], "turn-on": ["turnOn", "/settings#real-money"], coins: ["addCoin", "/settings#trading-basket"] };
+type Help = readonly [keyof typeof HOME, string];
+const REMEDY: Record<Exclude<NonNullable<ReturnType<typeof remedyFor>>, "coins">, Help> = { permission: ["signNew", "/grant"], ether: ["addEther", "/deposit#ether"], money: ["addMoney", "/deposit"], "turn-on": ["turnOn", "/settings#real-money"] };
+/** The permission did not cover it. Whether it is missing on the list too, only the owner's settings know: they are read for this alone, and until then no word stands there that could change under a finger. */
+function useUncovered(on: boolean, token: string | null): Help | null {
+  const { settings, refreshSettings } = useOwner().chat, asked = useRef(false), [over, setOver] = useState(false);
+  useEffect(() => { if (!on || settings !== null) return; if (!asked.current) { asked.current = true; refreshSettings(); } const w = setTimeout(() => setOver(true), 4000); return () => clearTimeout(w); }, [on, settings, refreshSettings]);
+  return on && (settings !== null || over) ? uncoveredHelp(token, listedIn(settings)) : null;
+}
 /** A transaction as the chain counts it. Anything else is not something a chain page can show. */
 const HASH = /^0x[0-9a-f]{64}$/i;
 const poseOf = (t: OwnerTrade): Pose | null => (t.outcome === "refused" ? poseAfter(t.rule) : t.outcome === "reverted" || t.outcome === "dropped" ? "shrug" : t.outcome === "pending" || t.outcome === "unknown" ? "wait" : null);
@@ -55,7 +63,7 @@ function Told({ t }: { t: OwnerTrade }) {
   const why = trade ? t.reason : null, [telling, setTelling] = useState(came && !!why); useEffect(() => { if (!telling) return; const s = setTimeout(() => setTelling(false), Math.min(7000, 1400 + (why?.length ?? 0) * 42)); return () => clearTimeout(s); }, [telling, why]);
   usePose(telling ? "talk" : poseOf(t));
 
-  const stacks = useMemo(() => stacksOf(t), [t]), rule = d.refused ? refusedKey(d.rule) : null, remedy = d.refused && trade ? remedyFor(d.rule) : null, help = remedy ? REMEDY[remedy] : null, picked = pictureName(t);
+  const stacks = useMemo(() => stacksOf(t), [t]), rule = d.refused ? refusedKey(d.rule) : null, remedy = d.refused && trade ? remedyFor(d.rule) : null, uncovered = useUncovered(remedy === "coins", t.token), help = remedy === "coins" ? uncovered : remedy ? REMEDY[remedy] : null, picked = pictureName(t);
   const again = trade && t.key !== null && t.outcome !== "pending" && t.outcome !== "unknown";
   // What became of it, where it did not simply go through.
   const fate = !trade ? null : d.refused ? (rule ? no(rule) : home("noRule")) : t.outcome !== "unknown" && d.why && d.why !== "noReason" ? home(d.why) : null;

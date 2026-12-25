@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { GRANT_PONS_ADAPTER, STOCK_TOKENS, officialCoinsFor, robinhoodChain } from "@merrymen/core";
 import { watchTokensFor } from "../../../../../../worker/src/strategies/registry";
 import type { Holding } from "./holding";
-import { listedIn, noSale, type Reach, type Signed } from "./may-sell";
+import { listedIn, listHref, noSale, uncoveredHelp, type Reach, type Signed } from "./may-sell";
 
 const A = "0x00000000000000000000000000000000000000a1", B = "0x00000000000000000000000000000000000000b2", C = "0x00000000000000000000000000000000000000c3", NVDA = STOCK_TOKENS.find((t) => t.symbol === "NVDA")!;
 const held = (o: Partial<Holding> = {}): Holding => ({ key: A, token: A, symbol: "PEPE", name: "PEPE", kind: "coin", worthUsd: 5.6, costUsd: 5, costSure: true, made: null, old: false, curve: false, floorBps: null, shared: null, ...o });
@@ -33,6 +33,11 @@ describe("may this one be sold by a word", () => {
     }
     assert.equal(listedIn(null), null); assert.equal(listedIn({ values: {}, defaults: {} }), null, "settings without a list were not read");
     assert.ok(listedIn({ values: { basketSymbols: ["NVDA"] }, defaults: {} })!.has(NVDA.address.toLowerCase()));
+  });
+  it("what is missing is put on the list where it can be, and what stands there already needs only a signature", () => {
+    assert.equal(listHref(NVDA.address), "/settings#trading-basket"); assert.equal(listHref(NVDA.address.toUpperCase().replace("0X", "0x")), "/settings#trading-basket"); assert.equal(listHref(A), "/settings#token"); assert.equal(listHref(null), "/settings#token");
+    assert.deepEqual(uncoveredHelp(A, new Set([A])), ["signNew", "/grant#resign"]); assert.deepEqual(uncoveredHelp(B, new Set([A])), ["addCoin", "/settings#token"]); assert.deepEqual(uncoveredHelp(NVDA.address, new Set([A])), ["addCoin", "/settings#trading-basket"]);
+    assert.deepEqual(uncoveredHelp(A, null), ["addCoin", "/settings#token"], "nobody is sent to sign on a guess");
   });
   it("the three walls it speaks for are in the worker, word for word", () => {
     const worker = readFileSync(new URL("../../../../../../worker/src/index.ts", import.meta.url), "utf8");
