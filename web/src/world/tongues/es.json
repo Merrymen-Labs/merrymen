@@ -2611,6 +2611,7 @@
  "money.typo": "Hay una letra mal. Cópiala otra vez.",
  "money.isHere": "Ahí es donde ya está el dinero.",
  "money.isCoin": "Esa es la dirección de una moneda, no de una billetera.",
+ "money.isNobodys": "Esa dirección no es de ninguna billetera. Lo que llega ahí ya no se puede sacar.",
  "money.isFull": "Es una dirección completa.",
  "money.readBack": "Léemela",
  "money.thisGoes": "Sale esto",

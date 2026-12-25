@@ -79,7 +79,7 @@ export const MONEY = {
   // where to
   whereSay: "Where is it going?", ownWallet: "My own wallet", exchange: "An exchange app", toOwn: "An address on Robinhood Chain that you control", toExchange: "The address they gave you, on Robinhood Chain",
   askFirst: "Ask them first: do you take USDG and these coins on Robinhood Chain? If not, this money can be lost.", toldYes: "They told me yes", askThem: "Ask them first, then tick the box.",
-  needAddress: "Paste the address first.", notFull: "That isn't a full address yet.", typo: "One letter in it is wrong. Copy it once more.", isHere: "That is where the money already is.", isCoin: "That is the address of a coin, not of a wallet.", isFull: "That is a full address.", readBack: "Read it back to me",
+  needAddress: "Paste the address first.", notFull: "That isn't a full address yet.", typo: "One letter in it is wrong. Copy it once more.", isHere: "That is where the money already is.", isCoin: "That is the address of a coin, not of a wallet.", isNobodys: "That address belongs to no wallet. What goes there can't be taken out again.", isFull: "That is a full address.", readBack: "Read it back to me",
   // said back, and the bow
   thisGoes: "This goes", fromVault: "From the separate vault", fromAccount: "From the account", toThis: "To this address", real: "This is real. It can't be undone.", sendAll2: "Send it all", sendThese: "Send these", notYetNo: "Not yet",
   // and afterwards
