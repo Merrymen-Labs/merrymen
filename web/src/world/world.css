@@ -51,6 +51,8 @@ html[lang|=ko] .mw{word-break:keep-all}html[lang|=ja] .mw :is(.mw-say,.mw-plate-
 /* words over the sky: a dark breath around each letter, so they read on any hour of it */
 .mw-air{-webkit-text-stroke:5px var(--air,#1c1240);paint-order:stroke fill;font-weight:650}
 .mw-air .mw-gold{-webkit-text-stroke:inherit;paint-order:inherit}
+/* Where the device sets the colours, the rim of a letter gets the colour of the letter and fills it: then there is no rim. */
+@media(forced-colors:active){.mw,.mw *{-webkit-text-stroke-width:0!important}}
 
 /* ── gold words ───────────────────────────────────────────────────────── */
 .mw-gold{position:relative;display:inline-block;color:var(--word);transform-origin:50% 90%;transition:transform .25s var(--quick);--dot-y:var(--dot-say)}

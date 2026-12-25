@@ -75,6 +75,7 @@
  "world.paused": "Operaciones en pausa",
  "world.broke": "Esta página no se abrió.",
  "world.brokeWhy": "Tu dinero está donde estaba.",
+ "world.noScripts": "Esta página necesita scripts, y este navegador los tiene desactivados.",
  "world.got": "¡Conseguido!",
  "world.sold": "¡Vendido!",
  "world.sent": "Enviado",
