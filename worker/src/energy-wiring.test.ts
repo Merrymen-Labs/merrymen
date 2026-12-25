@@ -57,7 +57,7 @@ describe("the forks that start NEW autonomous work ask", () => {
   });
 
   it("the strategist's paid window is claimed the same way", () => {
-    const llm = CODE.slice(CODE.indexOf("llm: {\n        creds: resolveLlm(c),"));
+    const llm = CODE.slice(CODE.indexOf("llm: {\n        creds: forTrading(resolveLlm(c)),"));
     assert.match(llm.slice(0, 400), /claimWindow: claimReview,/);
   });
 

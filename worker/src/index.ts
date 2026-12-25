@@ -111,6 +111,7 @@ import {
 import { createSponsor } from "./paymaster";
 import { FeeSponsor, bringsHome, nobodyPays, paidItself, sponsorSaidNo } from "./fee-payer";
 import { outside } from "./fleet-wrong";
+import { CostMeter, meterPosition, spends } from "./cost-meter";
 import { Aside } from "./model-wait";
 import { fillFromDeltas, netTokenDeltas, slippageBpsAgainst, type ReceiptLog } from "./fills";
 import { belowFloorBps, checkDelivery, describeDelivery } from "./delivery";
@@ -178,7 +179,7 @@ import { ONCHAIN_FLOW_LENS, flowLensRefused, readFlowEvidence, reviewFlowClient 
 import { HoldBackoff, TrenchBrainReview, TrenchNoticeGate, TrenchTapeReader, entryEvidenceBlind, entryMayGoBlind, trenchDeskNotice, highVolumePools, trenchBrainPersona, trenchBrainSignals, trenchHeat, trenchMaterial, HELD_REVIEW_MAX_GAP_MS, TRENCH_REVIEW_INTERVAL_MS } from "./trencher-brain";
 import { withAgentBrief } from "./agent-brief";
 import { ProjectPurposeReader } from "./research/project-purpose";
-import { getPaperBrainCapital } from "./store";
+import { costBook, getPaperBrainCapital } from "./store";
 import { nextTickDelayMs, tickIntervalMs } from "./decision-cadence";
 import { scheduledInterval, DEFAULT_TRIGGERS } from "./brain-trigger";
 import { boundedRead } from "./optional-read-deadline";
@@ -252,7 +253,7 @@ import {
 } from "./bootstrap-state";
 import { ensureHome, homePaths, liftKillPause, merrymenHome, pauseForKeptGrant } from "./home";
 import { startupSlotMs } from "./stagger";
-import { llmText, resolveLlm } from "./llm";
+import { forTrading, llmText, resolveLlm } from "./llm";
 import { applyPaperIntent, paperBookPositions, type PaperPosition } from "./paper";
 import { checkPolicy, perpsWalletRefusal, type AgentLimits, type AgentState, type ScoutContext, type TradeIntent } from "./policy";
 import { entryGateLatch, entryGatesOf } from "./entry-gates";
@@ -819,6 +820,10 @@ async function main() {
   const selftest = process.argv.includes("--selftest");
 
   let active: ActiveAgent | null = null;
+
+  /** What this agent costs us, day by day (cost-meter.ts). Nothing waits for it, and it decides nothing. */
+  const costs = new CostMeter({ position: meterPosition(), book: costBook, agent: () => active?.agentId ?? null, log: (line) => console.log(line) });
+  spends.listener = (s) => costs.add(s);
 
   /** Rebindable sink so the strategist can log into the armed agent's event feed. */
   const strategyNote = (level: "ok" | "warn", message: string) => {
@@ -3494,7 +3499,7 @@ async function main() {
       idleFloorUsdg: c.idleFloorUsdg,
       gapEnterBudgetUsdg: c.gapEnterBudgetUsdg,
       llm: {
-        creds: resolveLlm(c),
+        creds: forTrading(resolveLlm(c)),
         intervalMin: c.llmIntervalMin,
         maxActionUsdg: c.llmMaxActionUsdg,
         // Each paid model window is claimed against today's energy (the
@@ -7718,7 +7723,7 @@ async function main() {
       // Discovery itself still runs: candidates are found, screened and
       // recorded. Only the paid narrowing step waits until the owner has said
       // they want to trade these at all.
-      const creds = cfg.scoutEnabled ? resolveLlm(cfg) : null;
+      const creds = cfg.scoutEnabled ? forTrading(resolveLlm(cfg)) : null;
       const res = await discoverTrending({
         client: mainnetClient(),
         seen: await seenPools(),
@@ -17140,6 +17145,7 @@ async function main() {
   const afterTick = async (startedAt: number): Promise<number> => {
     try { await quietReview?.(); } catch (e) { console.error("[market-review]", e); }
     reportRpc();
+    void costs.countFees(async () => (await ethPrice8()).price8);
     const deadlines = [nextBrainReviewAt, nextMarketReviewAt].filter((v): v is number => v !== null);
     const nextReview = deadlines.length ? Math.min(...deadlines) : null;
     return nextTickDelayMs({ startedAt, now: Date.now(), tickSeconds: cfg.tickSeconds,

@@ -25,6 +25,7 @@
  * shadow-mode guarantee rather than a flag someone could flip.
  */
 import { onchainIdIn, onchainIdsIn, type PortfolioSnapshot } from "../../packages/core/src/index";
+import { sayBrain } from "./cost-meter";
 import { outside, WRONG_WHY } from "./fleet-wrong";
 import { strategyTermsWire, type StrategyTerms } from "./strategy-terms";
 
@@ -483,6 +484,8 @@ export async function decide(cfg: BrainConfig, args: DecideArgs, deps: DecideDep
   }
 
   hearModelHost(payload.model_host);
+  // Before anything is asked of the decision: one that we refuse below was paid for too.
+  sayBrain("looks", ((payload.refusal ?? payload.decision) as { cost?: unknown } | undefined)?.cost);
   if (payload.ok === false && payload.refusal) {
     const r = payload.refusal as { reason?: string; detail?: string; cost?: BrainCost };
     return {

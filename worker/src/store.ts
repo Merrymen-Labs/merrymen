@@ -79,6 +79,8 @@ import { wrapSqlite, makePgDb, type Db } from "./db";
 import { applyLedgerMigrations } from "./ledger-migrations";
 import { paperBrainCapital } from "./paper-brain-capital";
 export const getPaperBrainCapital = (agentId: string, epoch: number) => paperBrainCapital(getDb(), agentId, epoch);
+/** For the meter of what an agent costs us (cost-meter.ts), which writes its own table and reads the fees of trades. */
+export const costBook = (): Pick<Db, "prepare"> => getDb();
 import { readDecisionLifecycle, type DecisionLifecycle } from "./decision-lifecycle";
 export type { DecisionLifecycle } from "./decision-lifecycle";
 // The one definition of a flow's identity. Imported rather than restated so
@@ -369,6 +371,28 @@ const SQLITE_SCHEMA = `
       epoch INTEGER NOT NULL,
       cash_usdg6 TEXT NOT NULL,
       read_at INTEGER NOT NULL
+    );
+    -- WHAT AN AGENT COSTS US, one row a day (UTC) and place that writes it:
+    -- 'worker', or 'web' for what is answered there (cost-meter.ts). How often
+    -- each was paid for, and dollars times a million: the Brain's looks, other
+    -- questions about trading, messages, network fees. "unpriced" answers were
+    -- paid for at a price nobody has told us. Copied up by the supervisor, and
+    -- never carried into another book: no money of an owner's is in it.
+    CREATE TABLE IF NOT EXISTS cost_days (
+      agent_id TEXT NOT NULL,
+      day TEXT NOT NULL,
+      place TEXT NOT NULL,
+      looks INTEGER NOT NULL DEFAULT 0,
+      looks_usd6 INTEGER NOT NULL DEFAULT 0,
+      asks INTEGER NOT NULL DEFAULT 0,
+      asks_usd6 INTEGER NOT NULL DEFAULT 0,
+      talks INTEGER NOT NULL DEFAULT 0,
+      talks_usd6 INTEGER NOT NULL DEFAULT 0,
+      unpriced INTEGER NOT NULL DEFAULT 0,
+      fees INTEGER NOT NULL DEFAULT 0,
+      fees_usd6 INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (agent_id, day, place)
     );
     -- Pairs discovery has already told the owner about. Persisted so a restart
     -- doesn't re-announce every launch of the last hour as if it were new —
