@@ -23,12 +23,13 @@ export function Lantern({ left, whole, state, word, until, href }: { /** Days, o
 
 /** One touch rings it. Not when it is let go: a second finger on the glass, or a slip, must never swallow a stop. */
 export function Rope({ word, label, dead, deafMs = 1500, onRing }: { word: string; label: string; /** It hangs there and says how it is, and does nothing. */ dead?: boolean; deafMs?: number; onRing: () => void }) {
-  const svg = useRef<SVGSVGElement>(null), cord = useRef<Cord | null>(null), { calm, wide } = useFrame(), born = useRef(0), grab = useRef<{ x: number; y: number } | null>(null), rang = useRef(0);
+  const svg = useRef<SVGSVGElement>(null), cord = useRef<Cord | null>(null), { calm, wide } = useFrame(), born = useRef(-1e9), grab = useRef<{ x: number; y: number } | null>(null), rang = useRef(-1e9);
   useEffect(() => { const c = (cord.current = new Cord(svg.current!, wide ? 12.5 : 7.6, calm)); return onBeat((dt) => c.tick(dt, calm)); }, [calm, wide]);
   useEffect(() => { const t = svg.current?.querySelector("text"); if (t) { t.textContent = word; t.setAttribute("font-size", String(Math.min(25, Math.round(150 / Math.max(4, word.length))))); } svg.current?.querySelector(".fcord-sign")?.setAttribute("fill", dead ? "#6a5f7c" : "#e8394a"); }, [word, dead, calm, wide]);
   // What changes its meaning takes no touch that was meant for what it said before.
-  useEffect(() => { born.current = performance.now(); }, [dead, word]);
-  const ring = () => { if (dead || performance.now() - born.current < deafMs || performance.now() - rang.current < 700) return; rang.current = performance.now(); cord.current?.ring(); play("bell", 0.4); buzz(40); onRing(); };
+  // The first touch of all is always heard: somebody may open the app for nothing but this.
+  const said = useRef(word + dead); useEffect(() => { if (said.current === word + dead) return; said.current = word + dead; born.current = performance.now(); }, [dead, word]);
+  const ring = () => { if (dead || performance.now() - born.current < deafMs || performance.now() - rang.current < 700) return; rang.current = performance.now(); cord.current?.ring(); play("creak"); buzz(40); onRing(); };
   return (
     <button type="button" className="fcord mw-rope" data-tour="stop" aria-label={label} aria-disabled={dead || undefined}
       onPointerDown={(e) => { if (e.button) return; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* gone already */ } grab.current = { x: e.clientX, y: e.clientY }; ring(); }}
