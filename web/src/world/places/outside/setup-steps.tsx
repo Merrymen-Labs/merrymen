@@ -20,10 +20,10 @@ import { Again, Dress, Dressed, Facts } from "./setup-parts";
 
 type Step = { c: Create; assistant: boolean; /** A bow was drawn: what follows is shown as hoops. */ made: (go: () => void) => () => void };
 
-/** Everything on one page: a face, a name, what it does, and two ways to begin. */
+/** Everything on one page: a face, a name, what it does, and how it begins. */
 export function Quick({ c, made }: Step) {
   return <>
-    <p>Dress it, name it, then choose how it starts: with pretend money, so there is nothing to lose while you watch how it works, or with real money.</p>
+    <p>Dress it, name it, and let it begin. It trades real money, and only what you put in.</p>
     <Dress name={c.name.trim() || "your merryman"} busy={c.busy} />
     <Quill id="agent-name" label="Name it" value={c.name} max={24} disabled={c.busy} onChange={c.setName} />
     <div className="o-part">
@@ -36,12 +36,9 @@ export function Quick({ c, made }: Step) {
       <p className="o-quiet">Approve the wallet prompts to finish. Your signing wallet keeps ownership; keep access to your sign-in account.</p>
       {!TRENCHER_FACTORY && <p role="status" className="o-oops">Trencher&apos;s verified trading vault is not configured on this installation. You can choose another strategy below.</p>}
     </div>
-    <div className="o-acts"><Bow busy={c.busy} disabled={!TRENCHER_FACTORY} onDraw={made(c.startPractising)}>{c.busy ? "Setting up your merryman…" : "Start practising"}</Bow></div>
-    <Paper className="o-live">
-      <p>Going live gives it permission to make real-money trades. They also need money in the account and, on the hosted app, Merrymen to have opened real trading for it. Every entry needs an AI review and must pass your limits. Memecoins can lose all their value.</p>
-      <Bow small tone="paper" busy={c.busy} disabled={!TRENCHER_FACTORY} onDraw={made(c.goLive)}>Go live with real money</Bow>
-    </Paper>
-    <div className="o-acts"><Aside disabled={c.busy} onPress={c.customise}>Customise strategy and limits</Aside></div>
+    <Paper className="o-live"><p>Going live gives it permission to make real-money trades. They also need money in the account and, on the hosted app, Merrymen to have opened real trading for it. Every entry needs an AI review and must pass your limits. Memecoins can lose all their value.</p></Paper>
+    <div className="o-acts"><Bow busy={c.busy} disabled={!TRENCHER_FACTORY} onDraw={made(c.goLive)}>{c.busy ? "Setting up your merryman…" : "Go live with real money"}</Bow></div>
+    <div className="o-acts"><Aside disabled={c.busy} onPress={c.customise}>Customise strategy and limits</Aside><Aside disabled={c.busy || !TRENCHER_FACTORY} onPress={made(c.startPractising)}>Start practising</Aside></div>
   </>;
 }
 
@@ -93,11 +90,11 @@ export function Market({ c }: Step) {
 export function Limits({ c, assistant, made, retrying, onRefresh, onSignedIn }: Step & { retrying: boolean; onRefresh: () => void; onSignedIn: () => void }) {
   const { t, paper, busy } = c, waits = c.reviewedSetup?.setup?.status === "awaiting_approval";
   return <>
-    <p>{assistant ? "Start in practice with simulated funds, or choose live trading. Only your wallet can authorize the limits you choose." : "Start small. You can change these limits later with a new signature and a small network fee in ETH."}</p>
+    <p>{assistant ? "It trades real money, and only what you put in. Only your wallet can authorize the limits you choose." : "Start small. You can change these limits later with a new signature and a small network fee in ETH."}</p>
     <div className="o-sums"><Quill short label="Per trade, USD" inputMode="decimal" value={c.trade} max={12} disabled={busy} onChange={c.setTrade} /><Quill short label="Per day, USD" inputMode="decimal" value={c.day} max={12} disabled={busy} onChange={c.setDay} /></div>
     <Facts rows={[["Trading permission", INITIAL_RENEWAL], ["Drawdown limit", `${INITIAL_CAPS.maxDrawdownPct}%`], ["Maximum operations", `${INITIAL_CAPS.maxOpsPerDay} per day`], ["Network", "Robinhood Chain"]]} />
-    <div className="o-part"><Pegs label={t("mode.legend")} shown disabled={busy} value={paper ? "paper" : "live"} onPick={(id) => c.setPaper(id === "paper")} options={[{ id: "paper", label: t("mode.paperOption") }, { id: "live", label: t("mode.liveOption") }]} />
-      <p className="o-quiet">{paper ? t("mode.paperNote") : t("mode.liveNote")}</p>
+    <div className="o-part"><Pegs label={t("mode.legend")} shown disabled={busy} value={paper ? "paper" : "live"} onPick={(id) => c.setPaper(id === "paper")} options={[{ id: "live", label: "Real money" }, { id: "paper", label: "Practice first" }]} />
+      <p className="o-quiet">{paper ? "Pretend money at live market prices, and no real orders. You can switch to real money any time in Settings, without a new signature." : "It can place real orders with the money you put in, within these limits. You can switch it to practice any time in Settings."}</p>
       {!paper && <Tick checked={c.ack} disabled={busy} onChange={c.setAck}>{t("mode.ack")}</Tick>}</div>
     {!c.privyOwner && <div className="o-part"><Beside art="key"><p>Your protected signing wallet is not ready. {waits ? "You can review or decline this setup now. " : ""}Creating the agent requires that wallet. {PRIVY_BETA ? "Sign in with the same account you connected to your assistant, then wait for its wallet to become ready." : "Protected wallet sign-in is not enabled on this installation."}</p></Beside>
       {PRIVY_BETA && <SignIn onDone={onSignedIn} />}<div className="o-acts"><Again retrying={retrying} onRetry={onRefresh} /><Aside href="/grant">Wallet &amp; permissions</Aside></div></div>}

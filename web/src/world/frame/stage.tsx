@@ -32,7 +32,7 @@ export function Stage({ grey, words, onPaint }: { grey?: boolean; words: { got: 
   useEffect(() => {
     let off = false, quit: (() => void) | null = null; const set = (p: Paint) => { if (off) return; setPaint(p); tell.current?.(p); };
     const onSky = (s: SkyNow) => { if (sky.current) moveSky(sky.current, s, window.innerHeight); }, onBeat = (b: Beat) => { if (b.kind === "sound") { play(b.name as never); return; } beat(b); };
-    const painted = async () => { const m = await import("../engine/still"); if (off || !still.current) return; door.let(new m.Painted(still.current, { calm: () => calm.current, onSky, onBeat })); set("painted"); setReady(true); };
+    const painted = async () => { const m = await import("../engine/still"); if (off || !still.current) return; door.let(new m.Painted(still.current, { calm: () => calm.current, onSky, onBeat, onReady: () => { if (!off) setReady(true); } })); set("painted"); };
     const drawn = async () => {
       const m = await import("../engine/world"); if (off || !canvas.current) return; let gone = false;
       const lost = (why: string) => { if (gone || off) return; gone = true; console.warn("[merrymen] the drawn world stopped:", why); try { sessionStorage.setItem(LOST, String(Date.now())); } catch { /* as above */ } setReady(false); door.close(); void painted(); };
@@ -67,5 +67,5 @@ function Glass({ door }: { door: Door }) {
     onPointerDown={(e) => { from.current = { x: e.clientX, y: e.clientY, t: e.timeStamp }; door.poke("down", e.clientX, e.clientY); }}
     onPointerMove={(e) => { const id = door.poke("move", e.clientX, e.clientY); if (e.pointerType === "mouse") e.currentTarget.style.cursor = id || inSky(e.clientX, e.clientY) ? "pointer" : ""; }}
     onPointerUp={(e) => { const a = from.current; from.current = null; door.poke("up", e.clientX, e.clientY); if (!a || Math.hypot(e.clientX - a.x, e.clientY - a.y) > 12 || e.timeStamp - a.t > 600) return; const word = inSky(e.clientX, e.clientY); if (word) { word.click(); return; } const id = door.poke("tap", e.clientX, e.clientY); touched(id, e.clientX, e.clientY); }}
-    onPointerCancel={() => { from.current = null; }} />;
+    onPointerCancel={() => { from.current = null; door.poke("off", 0, 0); }} />;
 }

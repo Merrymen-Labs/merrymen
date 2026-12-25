@@ -1,8 +1,9 @@
 /**
  * WHAT THE YES CARD KNOWS ABOUT THE THING IT ASKS FOR, and what became of an order. Pure.
  *
- * An order carries a name and no address, so the card says which coin that name means here: by its address, with the
- * price and the pool that were read, and whether anything else has the same name. What was not read is null, never zero.
+ * An order carries a name, and on Robinhood Chain the address of the coin its owner saw on this card: the worker does not
+ * trade another one of that name. So the card says which coin it is by that address, with the price and the pool that were
+ * read, and whether anything else has the same name. What was not read is null, never zero.
  */
 import { DERIVED_ID } from "@merrymen/thesis";
 import type { CommandArg } from "@/lib/chat-commands";

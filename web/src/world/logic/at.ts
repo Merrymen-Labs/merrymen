@@ -11,17 +11,20 @@ function written(ms: number, o: Intl.DateTimeFormatOptions): string {
 /** Nights between two times, by the reader's own midnight. */
 export function nights(from: number, to: number): number { const day = (ms: number) => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }; return Math.round((day(to) - day(from)) / 86_400_000); }
 
+/** Nights from a time to now. A clock that runs a few minutes slow does not turn what has just happened into something to come. */
+const ago = (ms: number, nowMs: number): number => (ms > nowMs && ms - nowMs < 15 * 60_000 ? 0 : nights(ms, nowMs));
+
 /** "14:10" */
 export const clock = (ms: number): string => written(ms, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 /** "23 January", and the year when it is another one. */
 export const day = (ms: number, nowMs: number): string => written(ms, { day: "numeric", month: "long", ...(new Date(ms).getFullYear() === new Date(nowMs).getFullYear() ? {} : { year: "numeric" }) });
 /** "23 Jan" */
 export const shortDay = (ms: number): string => written(ms, { day: "numeric", month: "short" });
-/** "14:10" today, "yesterday, 14:10", "23 January, 14:10". */
+/** "14:10" today, "yesterday, 14:10", "tomorrow, 01:00", "23 January, 14:10". */
 export function when(ms: number, nowMs: number): string {
-  const n = nights(ms, nowMs); if (n <= 0) return clock(ms); const d = n === 1 ? new Intl.RelativeTimeFormat(displayLocale(), { numeric: "auto" }).format(-1, "day") : day(ms, nowMs); return `${d}, ${clock(ms)}`;
+  const n = ago(ms, nowMs); if (n === 0) return clock(ms); const d = Math.abs(n) === 1 ? new Intl.RelativeTimeFormat(displayLocale(), { numeric: "auto" }).format(-n, "day") : day(ms, nowMs); return `${d}, ${clock(ms)}`;
 }
-/** Was it today, by the reader's own midnight? */
-export const isToday = (ms: number, nowMs: number): boolean => nights(ms, nowMs) <= 0;
+/** Is it today, by the reader's own midnight? */
+export const isToday = (ms: number, nowMs: number): boolean => ago(ms, nowMs) === 0;
 /** With seconds and the year: the time of a trade as its record has it. */
 export const exactly = (ms: number): string => written(ms, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });

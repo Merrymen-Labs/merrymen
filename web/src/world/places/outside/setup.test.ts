@@ -105,6 +105,8 @@ async function type(input: HTMLInputElement, value: string) {
   await act(async () => { setter.call(input, value); input.dispatchEvent(new ui.dom.window.Event("input", { bubbles: true })); });
 }
 const field = (label: string) => ui.dom.window.document.getElementById([...ui.container.querySelectorAll("label")].find(node => node.textContent?.startsWith(label))!.htmlFor) as HTMLInputElement;
+/** "I understand this agent can trade real funds." */
+const understood = () => act(async () => { ui.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
 async function chooseStrategy(strategy: string) {
   await ui.click("Customise strategy and limits");
   await act(async () => { ui.container.querySelector<HTMLInputElement>(`input[value="${strategy}"]`)!.click(); });
@@ -284,9 +286,9 @@ describe("a new agent, made on a page outside the app", () => {
     assert.equal(writes.length, 0); assert.equal(mints.length, 0);
     await chooseStrategy("steady-basket");
     assert.match(text(), /What should it trade/);
-    await ui.click("Continue"); await ui.click("Create agent");
+    await ui.click("Continue"); await understood(); await ui.click("Create agent");
     assert.equal(writes[0]!.strategy, "steady-basket");
-    assert.equal(writes[0]!.liveTradingEnabled, false);
+    assert.equal(writes[0]!.liveTradingEnabled, true);
     assert.equal(mints[0]!.trencherFactory, undefined);
   });
 
@@ -294,7 +296,7 @@ describe("a new agent, made on a page outside the app", () => {
     await mount(); await chooseStrategy("steady-basket");
     const contract = `0x${"d".repeat(40)}`;
     await type(field("Symbol"), "TEST"); await type(field("Contract address"), contract);
-    await ui.click("add coin"); await ui.click("Continue"); await ui.click("Create agent");
+    await ui.click("add coin"); await ui.click("Continue"); await understood(); await ui.click("Create agent");
     assert.equal(writes[0]!.strategy, "steady-basket");
     assert.ok((writes[0]!.basketSymbols as string[]).includes("TEST"));
     assert.deepEqual(mints[0]!.extraTokens, [{ symbol: "TEST", address: contract, decimals: 18 }]);
@@ -308,12 +310,26 @@ describe("a new agent, made on a page outside the app", () => {
     assert.doesNotMatch(text(), /What should it trade|Contract address/);
     const perTrade = field("Per trade, USD"), perDay = field("Per day, USD");
     await type(perTrade, "2"); await type(perDay, "5");
-    await ui.click("Create agent");
+    await understood(); await ui.click("Create agent");
     assert.equal(mints[0]!.caps.perTradeUsdg, 2);
     assert.equal(mints[0]!.caps.dailyUsdg, 5);
     assert.equal(mints[0]!.trencherFactory, FACTORY);
-    assert.equal(writes[0]!.liveTradingEnabled, false);
-    assert.equal(writes[0]!.trencherLiveEnabled, false);
+    assert.equal(writes[0]!.liveTradingEnabled, true);
+    assert.equal(writes[0]!.trencherLiveEnabled, true);
+  });
+
+  it("starts with real money, signs nothing before that is ticked, and keeps practice one tap away", async () => {
+    await mount(); assert.doesNotMatch(text(), /recommended/i);
+    await chooseStrategy("trencher");
+    const slips = () => [...ui.container.querySelectorAll('[role="radio"]')].map((x) => [x.textContent, x.getAttribute("aria-checked")]);
+    assert.deepEqual(slips(), [["Real money", "true"], ["Practice first", "false"]]);
+    await ui.click("Create agent");
+    assert.match(ui.container.querySelector('[role="alert"]')?.textContent ?? "", /./); assert.equal(writes.length, 0); assert.equal(mints.length, 0);
+    // Whoever chose practice and looks at something else in between finds their own choice again.
+    await ui.click("Practice first"); await ui.click("Back"); await ui.click("Set trading limits");
+    assert.deepEqual(slips(), [["Real money", "false"], ["Practice first", "true"]]);
+    await ui.click("Create agent");
+    assert.equal(writes[0]!.liveTradingEnabled, false); assert.equal(writes[0]!.trencherLiveEnabled, false); assert.equal(mints.length, 1);
   });
 });
 
@@ -326,7 +342,7 @@ describe("what this screen asks for, on the real settings route", () => {
   it("is taken whole, hosted and on somebody's own machine, so nothing it leaves out can hold up a new agent", async () => {
     await mount(); await ui.click("Go live with real money");
     stored = null; await ui.remount(screen()); await ui.click("Start practising");
-    stored = null; await ui.remount(screen()); await chooseStrategy("steady-basket"); await ui.click("Continue"); await ui.click("Create agent");
+    stored = null; await ui.remount(screen()); await chooseStrategy("steady-basket"); await ui.click("Continue"); await understood(); await ui.click("Create agent");
     assert.equal(writes.length, 3);
     // An assistant's setup sends these dials along (mcp-create-setup.ts).
     const { maxImpactBps: _kept, ...dials } = RISK_PROFILES.bold.settings;

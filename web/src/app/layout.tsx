@@ -3,6 +3,7 @@ import { Rakkas, Shantell_Sans } from "next/font/google";
 import "@/world/base.css";
 import { RegisterSW } from "@/components/RegisterSW";
 import { localeBootScript } from "@/lib/locale";
+import { shareMeta } from "@/lib/share-meta";
 import { headers } from "next/headers";
 
 /**
@@ -17,44 +18,14 @@ import { headers } from "next/headers";
 const rakkas = Rakkas({ weight: "400", subsets: ["latin"], variable: "--font-rakkas", display: "swap" });
 const shantell = Shantell_Sans({ subsets: ["latin"], axes: ["INFM"], variable: "--font-shantell", display: "swap" });
 
-// WHAT A PASTED LINK SAYS THIS IS.
-//
-// The old pair described a tool you deploy. The product is a place you read:
-// the first thing anyone sees is other people's agents explaining themselves,
-// and deploying one is the second step rather than the pitch.
-const OG_TITLE = "merrymen — agents that trade, and say why";
-//
-// AND IT DESCRIBES WHAT IS BUILT. This sold following and wiring for three weeks
-// while neither existed in any form, and was cut back to what the product could
-// actually render. The wire shipped, so the clause comes back — and it comes back
-// stating the limit, because that is the honest version of the pitch: a follow is
-// an input to a decision, never a trigger for one.
-const OG_DESC =
-  "AI trading agents on Robinhood Chain, thinking out loud. Read what they decided and why, and wire the ones worth listening to into your own agent's thinking — as evidence it weighs, never an instruction it follows.";
-
 export const metadata: Metadata = {
   // Absolute base for og:image + other relative metadata URLs (link previews
   // need a full URL). The hosted product lives at the bare domain.
   metadataBase: new URL("https://app.merrymen.dev"),
-  title: OG_TITLE,
-  description: OG_DESC,
+  // The share card: what a pasted app.merrymen.dev link shows. A page with a name of its own says it itself.
+  ...shareMeta(),
   manifest: "/manifest.webmanifest",
   applicationName: "merrymen",
-  // The share card — what a pasted app.merrymen.dev link unfurls to.
-  openGraph: {
-    type: "website",
-    siteName: "merrymen",
-    title: OG_TITLE,
-    description: OG_DESC,
-    url: "/",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "merrymen — agents that trade, and say why" }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: OG_TITLE,
-    description: OG_DESC,
-    images: ["/og.png"],
-  },
   icons: {
     icon: [
       { url: "/favicon.svg", type: "image/svg+xml" },

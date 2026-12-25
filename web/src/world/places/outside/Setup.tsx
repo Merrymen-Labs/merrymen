@@ -4,7 +4,7 @@
  * agent nobody has yet. All of its thinking is `useCreate`; here it is only drawn. What is being asked right now stands in
  * the sky, so the page around it is told (`onSky`) and nothing is said twice.
  */
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isWallTooWide } from "@merrymen/core";
 import type { Grant } from "@/lib/session";
 import { PRIVY_BETA, type AccountState } from "@/terminal/HostedControls";
@@ -49,6 +49,10 @@ export function Setup({ account, accountFailed = false, retrying = false, assist
   const c = useCreate({ account, accountFailed, assistantProposalId, onRefresh, onBack, onDone }), assistant = !!assistantProposalId, { phase, step, busy, error, status, grant, blockedReview: blocked } = c;
   const sky = skyOf(c, assistant), title = sky?.title ?? null, who = sky?.who ?? null;
   useLayoutEffect(() => { onSky?.(title && who ? { title, who } : null); }, [title, who]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Real money is what an agent is for, so that is what stands there. Practice is one tap away, and nothing is real before
+  // the owner has ticked it, signed it and put money of their own in.
+  const began = useRef<string | null>(null), asked = c.reviewedSetup?.setup ? c.reviewedSetup.id : "own", { setPaper } = c;
+  useEffect(() => { if (step !== "limits" || began.current === asked) return; began.current = asked; setPaper(false); }, [step, asked, setPaper]);
   // Declining and making are both "busy". Only what will be signed goes through the hoops.
   const [makes, setMakes] = useState(false), [born, setBorn] = useState(false), made = (go: () => void) => () => { setMakes(true); setBorn(true); go(); };
   useHandOver(born && c.armed, account?.session.hosted ? account.session.address : null);
@@ -59,7 +63,7 @@ export function Setup({ account, accountFailed = false, retrying = false, assist
 
   if (phase === "failed") return <><p role="status">{retrying ? "Trying to load your account again…" : assistant ? "We couldn't load your account. Try again before signing." : <>We couldn&apos;t load your account. It will retry on its own.</>}</p><div className="o-acts">{again}</div></>;
   if (phase === "loading") return <Mist>Loading your account</Mist>;
-  if (phase === "signed-out") return <><p>{assistant ? "Sign in with the same account you connected to your assistant. Your chosen name and strategy will be waiting here." : "Sign in with email or X and choose how it starts: with pretend money or with real money."}</p><SignIn onDone={onSignedIn} /></>;
+  if (phase === "signed-out") return <><p>{assistant ? "Sign in with the same account you connected to your assistant. Your chosen name and strategy will be waiting here." : "Sign in with email or X. Then you name it, dress it and set its limits."}</p><SignIn onDone={onSignedIn} /></>;
   if (phase === "declined") return <><p>No wallet was created and no settings changed. Return to your chat if you want a different setup.</p><p><a href="/connect/apps">Connected apps</a></p></>;
   if (phase === "exists") return <><p>{assistant ? "You can return to your chat to check its current status and manage it. No new wallet is needed." : "Open your agent to view its portfolio, or manage its wallet on this device."}</p>
     <div className="o-acts">{assistant ? <Plate href="/agent">Open your agent</Plate> : <Plate onPress={onDone}>Open agent</Plate>}<Aside href="/grant">Manage existing wallet</Aside></div>{review}</>;

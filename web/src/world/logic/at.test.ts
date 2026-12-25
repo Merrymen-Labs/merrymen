@@ -15,4 +15,10 @@ test("a time is said the way a person says it", () => {
   assert.equal(isToday(at(2027, 1, 23, 0, 0), now), true); assert.equal(isToday(at(2027, 1, 22, 23, 59), now), false);
   assert.match(exactly(at(2027, 1, 23, 14, 10)), /^23 January 2027.*14:10:05$/);
 });
-test("a clock that runs slow never says a day to come", () => { assert.equal(when(at(2027, 1, 24, 0, 1), now), "00:01"); });
+test("a clock that runs slow does not say that what has just happened is still to come", () => {
+  const late = at(2027, 1, 23, 23, 58); assert.equal(when(at(2027, 1, 24, 0, 1), late), "00:01"); assert.equal(isToday(at(2027, 1, 24, 0, 1), late), true);
+});
+test("what is to come says which day", () => {
+  assert.equal(when(at(2027, 1, 23, 20, 0), now), "20:00"); assert.equal(when(at(2027, 1, 24, 1, 0), now), "tomorrow, 01:00"); assert.equal(when(at(2027, 1, 26, 9, 5), now), "26 January, 09:05");
+  assert.equal(isToday(at(2027, 1, 24, 1, 0), now), false);
+});

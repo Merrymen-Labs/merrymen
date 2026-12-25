@@ -104,8 +104,10 @@ beforeEach(() => {
 afterEach(async () => { await ui.close(); globalThis.fetch = originalFetch; });
 const screen = () => React.createElement(CreateAgent, { account, onRefresh() {}, onSignedIn() {}, onBack() {}, onDone() {}, onFund() {} });
 
-/** Which of the two ways to begin is chosen. */
-const practice = () => { const all=[...ui.container.querySelectorAll('[role="radio"]')]; assert.equal(all.length,2); return all[0]!.getAttribute("aria-checked")==="true"&&all[1]!.getAttribute("aria-checked")==="false"&&/Paper/.test(all[0]!.textContent!); };
+/** Which of the two ways to begin is chosen: real money stands first and is what is chosen until somebody says otherwise. */
+const real = () => { const all=[...ui.container.querySelectorAll('[role="radio"]')]; assert.deepEqual(all.map(x=>x.textContent),["Real money","Practice first"]); return all[0]!.getAttribute("aria-checked")==="true"&&all[1]!.getAttribute("aria-checked")==="false"; };
+/** The way that needs no tick. What is tested with it is what stops a signature, not which money it is about. */
+async function make(label: string) { await ui.click("Practice first"); await ui.click(label); }
 
 async function limits() {
   await ui.render(screen());
@@ -122,7 +124,7 @@ async function limits() {
   await ui.click("Continue");
 }
 async function failedActivation() {
-  await limits(); await ui.click("Create agent");
+  await limits(); await make("Create agent");
   assert.equal(mintCalls, 1);
   assert.match(ui.container.textContent!, /Retry activation/);
   writes = [];
@@ -157,7 +159,7 @@ it("an unreadable recovery journal fails closed", async () => {
 });
 it("a saved wallet appearing after setup opens blocks all mint and settings writes", async () => {
   await limits(); stored = grant;
-  await ui.click("Create agent");
+  await make("Create agent");
   assert.match(ui.container.textContent!, /Resume your saved wallet/);
   assert.equal(mintCalls, 0); assert.deepEqual(writes, []);
 });
@@ -242,7 +244,7 @@ it("a newer permission arriving during the retry signature is not replaced", asy
 it("a stale Privy signer from another hosted login cannot mint or change settings", async () => {
   await limits(); signerAddress = `0x${"d".repeat(40)}`;
   await ui.render(screen());
-  await ui.click("Create agent");
+  await make("Create agent");
   assert.equal(mintCalls, 0); assert.deepEqual(writes, []);
   assert.match(ui.container.textContent!, /Your signing wallet changed/);
 });
@@ -261,9 +263,9 @@ async function assistantSetup() {
 it("assistant setup carries name, strategy, basket and reviewed risk into actual wallet creation",async()=>{
   await assistantSetup();
   assert.match(ui.container.textContent!,/Little Robin/);assert.match(ui.container.textContent!,/Weekend gap/);
-  assert.equal(practice(),true,"chat cannot opt a user into live trading");
+  assert.equal(real(),true,"chat cannot opt a user into live trading");
   assert.equal(mintCalls,0);assert.deepEqual(writes,[]);
-  await ui.click("Create agent");
+  await make("Create agent");
   assert.equal(setupReads,2,"setup standing is re-read before creation");
   assert.equal(mintCalls,1);
   assert.deepEqual({name:settingsWrite?.agentName,strategy:settingsWrite?.strategy,basket:settingsWrite?.basketSymbols,live:settingsWrite?.liveTradingEnabled}, {name:"Little Robin",strategy:"weekend-gap",basket:["TSLA"],live:false});
@@ -275,7 +277,7 @@ it("assistant setup carries name, strategy, basket and reviewed risk into actual
 it("revoking a connection after loading a setup blocks settings and wallet signing",async()=>{
   await assistantSetup();
   setupResponse=Response.json({error:"This assistant connection was revoked."},{status:403});
-  await ui.click("Create agent");
+  await make("Create agent");
   assert.equal(mintCalls,0);assert.deepEqual(writes,[]);
   assert.match(ui.container.textContent!,/no longer available to your signed-in account or assistant connection/);
 });
@@ -308,10 +310,10 @@ it("the compact handoff carries the approved setup straight to explicit signing 
   assert.match(ui.container.textContent!,/Weekend gap/);
   assert.match(ui.container.textContent!,/Your limits. Your call/);
   assert.equal(ui.container.querySelector("#agent-name"),null,"the owner does not repeat chat's name and strategy choices");
-  assert.equal(practice(),true);
+  assert.equal(real(),true);
   assert.equal(mintCalls,0);assert.deepEqual(writes,[]);
   assert.equal(ui.container.querySelector('button[aria-label="Back to approved setup"]'),null,"the review and limits share one screen");
-  await ui.click("Create practice agent");
+  await make("Create practice agent");
   assert.equal(setupReads,2);assert.equal(mintCalls,1);
   assert.equal(settingsWrite?.agentName,"Little Robin");assert.equal(settingsWrite?.strategy,"weekend-gap");
   assert.equal(settingsWrite?.liveTradingEnabled,false);
@@ -326,7 +328,7 @@ it("compact handoff still blocks a revoked setup at the moment of signing",async
   setupResponse=setup();
   await ui.render(React.createElement(CreateAgent,{account,assistantProposalId:proposalId,onRefresh(){},onSignedIn(){},onBack(){},onDone(){},onFund(){}}));
   setupResponse=Response.json({error:"forbidden"},{status:403});
-  await ui.click("Create practice agent");
+  await make("Create practice agent");
   assert.equal(mintCalls,0);assert.deepEqual(writes,[]);
   assert.match(ui.container.textContent!,/no longer available/);
 });
@@ -371,9 +373,9 @@ it("one explicit action approves the displayed draft before saving settings and 
   assert.match(ui.container.textContent!,/Review strategy settings/);
   assert.match(ui.container.textContent!,/Setup expires/);
   assert.match(ui.container.textContent!,/Decline setup/);
-  assert.equal(practice(),true);
+  assert.equal(real(),true);
   assert.equal(mintCalls,0);assert.deepEqual(writes,[]);
-  await ui.click("Approve and create practice agent");
+  await make("Approve and create practice agent");
   assert.deepEqual(approvalBodies,[{decision:"approve",hash:"1".repeat(64)}]);
   assert.deepEqual(writes,[`/api/mcp/approvals/${proposalId}`,"/api/settings"]);
   assert.equal(setupReads,3,"standing is rechecked after the owner decision");
@@ -395,7 +397,7 @@ it("an authenticated owner without a protected signer can review and decline, bu
   await ui.render(combinedScreen());
   assert.match(ui.container.textContent!,/Little Robin/);
   assert.match(ui.container.textContent!,/protected signing wallet is not ready/);
-  const create=Array.from(ui.container.querySelectorAll("button")).find(b=>b.textContent==="Approve and create practice agent")!;
+  const create=Array.from(ui.container.querySelectorAll("button")).find(b=>b.textContent==="Approve and create live agent")!;
   assert.ok(create);assert.equal(create.getAttribute("aria-disabled"),"true");
   await act(async()=>{create.click();});
   assert.deepEqual(writes,[]);assert.deepEqual(approvalBodies,[]);assert.equal(mintCalls,0);
@@ -410,7 +412,7 @@ it("a proposal URL also reaches review and decline without a protected signer",a
   setupResponse=pendingSetup();signerReady=false;
   await ui.render(screen());
   assert.match(ui.container.textContent!,/Little Robin/);
-  const create=Array.from(ui.container.querySelectorAll("button")).find(b=>b.textContent==="Approve and create practice agent")!;
+  const create=Array.from(ui.container.querySelectorAll("button")).find(b=>b.textContent==="Approve and create live agent")!;
   assert.ok(create);assert.equal(create.getAttribute("aria-disabled"),"true");
   await ui.click("Decline setup");
   assert.deepEqual(approvalBodies,[{decision:"reject",hash:"1".repeat(64)}]);
@@ -423,7 +425,7 @@ it("an already-approved setup remains readable but cannot create without a prote
   await ui.render(combinedScreen());
   assert.match(ui.container.textContent!,/Little Robin/);
   assert.doesNotMatch(ui.container.textContent!,/Decline setup/);
-  const create=Array.from(ui.container.querySelectorAll("button")).find(b=>b.textContent==="Create practice agent")!;
+  const create=Array.from(ui.container.querySelectorAll("button")).find(b=>b.textContent==="Create live agent")!;
   assert.ok(create);assert.equal(create.getAttribute("aria-disabled"),"true");
   await act(async()=>{create.click();});
   assert.deepEqual(writes,[]);assert.equal(mintCalls,0);
@@ -473,7 +475,7 @@ it("approval rejection or an unapplied response never reaches settings or signin
   for(const response of [()=>Response.json({error:"refused"},{status:409}),()=>Response.json(pendingSetup())]){
     setupResponse=pendingSetup();approvalResponse=async()=>response();approvalBodies=[];writes=[];
     await ui.remount(combinedScreen());
-    await ui.click("Approve and create practice agent");
+    await make("Approve and create practice agent");
     assert.equal(approvalBodies.length,1);assert.equal(mintCalls,0);assert.equal(settingsWrite,null);
     assert.ok(ui.container.querySelector('[role="alert"]'));
   }
@@ -482,7 +484,7 @@ it("approval rejection or an unapplied response never reaches settings or signin
 it("a different binding hash after review is refused before approval",async()=>{
   setupResponse=pendingSetup();await ui.render(combinedScreen());
   setupResponse={...pendingSetup(),binding_hash:"2".repeat(64)};
-  await ui.click("Approve and create practice agent");
+  await make("Approve and create practice agent");
   assert.deepEqual(writes,[]);assert.equal(mintCalls,0);
   assert.match(ui.container.textContent!,/setup changed/);
 });
@@ -490,7 +492,7 @@ it("a different binding hash after review is refused before approval",async()=>{
 it("a refused approval shows the bounded owner-facing remedy without continuing",async()=>{
   const description="You already have a Merryman. Open your agent instead. "+"x".repeat(700);
   setupResponse=pendingSetup();approvalResponse=async()=>Response.json({error:"refused",error_description:description},{status:409});
-  await ui.render(combinedScreen());await ui.click("Approve and create practice agent");
+  await ui.render(combinedScreen());await make("Approve and create practice agent");
   assert.equal(ui.container.querySelector('[role="alert"]')?.textContent,description.slice(0,600));
   assert.equal(settingsWrite,null);assert.equal(mintCalls,0);
 });
@@ -500,6 +502,7 @@ it("duplicate clicks cannot approve or sign twice while approval is pending",asy
   const pending=new Promise<Response>(r=>{resolve=r;});
   setupResponse=pendingSetup();approvalResponse=()=>pending;handoffOk=true;
   await ui.render(combinedScreen());
+  await ui.click("Practice first");
   const button=Array.from(ui.container.querySelectorAll("button")).find(b=>b.textContent==="Approve and create practice agent")!;
   await act(async()=>{button.click();button.click();});
   assert.equal(approvalBodies.length,1);assert.equal(mintCalls,0);assert.equal(settingsWrite,null);
@@ -515,7 +518,7 @@ it("duplicate clicks cannot approve or sign twice while approval is pending",asy
 it("a revoked connection after approval stops before settings and signing",async()=>{
   setupResponse=pendingSetup();
   approvalResponse=async()=>{setupResponse=Response.json({error:"forbidden"},{status:403});return Response.json(setup());};
-  await ui.render(combinedScreen());await ui.click("Approve and create practice agent");
+  await ui.render(combinedScreen());await make("Approve and create practice agent");
   assert.equal(approvalBodies.length,1);assert.equal(mintCalls,0);assert.equal(settingsWrite,null);
   assert.match(ui.container.textContent!,/no longer available/);
 });
@@ -523,7 +526,7 @@ it("a revoked connection after approval stops before settings and signing",async
 it("a login change during approval stops before settings and signing",async()=>{
   setupResponse=pendingSetup();
   approvalResponse=async()=>{setupResponse=setup();current={kind:"changed"};return Response.json(setupResponse);};
-  await ui.render(combinedScreen());await ui.click("Approve and create practice agent");
+  await ui.render(combinedScreen());await make("Approve and create practice agent");
   assert.equal(mintCalls,0);assert.equal(settingsWrite,null);
   assert.match(ui.container.textContent!,/signed-in account changed/);
 });
@@ -536,7 +539,7 @@ it("an existing or saved wallet appearing during approval is preserved",async()=
       if(existing)current={kind:"ready",account:{...account,status:{...account.status,exists:true}}};else stored=grant;
       return Response.json(setupResponse);
     };
-    await ui.remount(combinedScreen());await ui.click("Approve and create practice agent");
+    await ui.remount(combinedScreen());await make("Approve and create practice agent");
     assert.equal(mintCalls,0);assert.equal(settingsWrite,null);
     assert.match(ui.container.textContent!,existing?/already active/:/Resume your saved wallet/);
   }
@@ -547,17 +550,17 @@ it("an approved setup reload requires a new owner action and does not reapprove"
   await ui.render(combinedScreen());await ui.remount(combinedScreen());
   assert.equal(mintCalls,0);assert.deepEqual(writes,[]);
   assert.doesNotMatch(ui.container.textContent!,/Decline setup/);
-  await ui.click("Create practice agent");
+  await make("Create practice agent");
   assert.deepEqual(approvalBodies,[]);assert.equal(mintCalls,1);
 });
 
 it("a refused wallet signature keeps approval saved and requires an explicit retry",async()=>{
   setupResponse=pendingSetup();mintFailure=new Error("Signature was declined.");
-  await ui.render(combinedScreen());await ui.click("Approve and create practice agent");
+  await ui.render(combinedScreen());await make("Approve and create practice agent");
   assert.equal(approvalBodies.length,1);assert.equal(mintCalls,1);
   assert.match(ui.container.textContent!,/Signature was declined/);
   assert.doesNotMatch(ui.container.textContent!,/Wallet connected/);
   mintFailure=null;handoffOk=true;
-  await ui.click("Create practice agent");
+  await make("Create practice agent");
   assert.equal(approvalBodies.length,1,"the recorded approval is reused after explicit retry");assert.equal(mintCalls,2);
 });

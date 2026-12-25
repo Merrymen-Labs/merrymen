@@ -57,8 +57,8 @@ export function OnHill({ children, top = "rest", label, title, className, posted
     if (Math.abs(by) > 2 && s.scrollTop < 2) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 460, easing: "linear(0,.26 9%,.66 21%,.9 32%,1.02 44%,1.03 55%,1.005 74%,1)" });
     if (come) b.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 230, easing: "cubic-bezier(.2,.8,.3,1)" });
   }, [key, y, lay, sent, ground]);
-  // Pulled down from its top, a page that lies open closes: the hill comes along with the finger and goes, or springs back.
-  const pull = useRef<{ y: number; by: number } | null>(null), closes = !wide && here.page !== "" && !f.locked;
+  // Pulled down from its top, a page that lies open closes: the hill comes along with the finger and goes, or springs back. The long lists by the fire do not: whoever pulls there wants to see what is new.
+  const pull = useRef<{ y: number; by: number } | null>(null), closes = !wide && here.page !== "" && !f.locked && !(here.place === "agents" && here.page !== "agent");
   const down = { onTouchStart: (e: React.TouchEvent) => { pull.current = closes && e.touches.length === 1 && (scroller.current?.scrollTop ?? 1) <= 0 ? { y: e.touches[0]!.clientY, by: 0 } : null; }, onTouchMove: (e: React.TouchEvent) => { const p = pull.current, el = hill.current; if (!p || !el) return; if ((scroller.current?.scrollTop ?? 0) > 0) { pull.current = null; el.style.transform = ""; return; } p.by = Math.max(0, e.touches[0]!.clientY - p.y); el.style.transform = p.by > 6 ? `translateY(${(p.by * 0.55).toFixed(1)}px)` : ""; }, onTouchEnd: () => { const p = pull.current, el = hill.current; pull.current = null; if (!p || !el) return; const by = p.by * 0.55; el.style.transform = ""; if (p.by > 120) { shown.current = y + by; f.back(); } else if (by > 3) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: calm ? 0 : 240, easing: "cubic-bezier(.2,.8,.3,1)" }); } };
   return (
     <div className="fhill" data-lay={lay} ref={scroller} onScroll={() => { place(); const s = scroller.current?.scrollTop ?? 0; shown.current = y - s; memory.down.set(window.location.href, s); }} data-page={key}>
@@ -96,10 +96,10 @@ function Band({ title, up }: { title: string; up: () => void }) {
 
 /** Words in the sky, behind him: the number, a name, a price. It moves away with the world when the hill rises. */
 export function InSky({ children, className, style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
-  const el = useRef<HTMLDivElement>(null), { edge, wide, h, world } = useFrame();
+  const el = useRef<HTMLDivElement>(null), foot = useRef(0), { edge, wide, h, world } = useFrame();
   // The picture hears how far down these words reach, so that nobody stands before them.
-  useIt(() => { const e = el.current; if (!e || wide) return; const read = () => { const last = e.lastElementChild; world.data("words", last ? Math.round(last.getBoundingClientRect().bottom - e.getBoundingClientRect().top) : 0); }; read(); const o = new ResizeObserver(read); o.observe(e); for (const c of e.children) o.observe(c); return () => { o.disconnect(); world.data("words", 0); }; }, [wide, h, world]);
-  useEffect(() => { const e = el.current; if (!e) return; const rest = Math.min(230, h * 0.27), see = (y: number) => { const k = wide ? 0 : Math.max(0, Math.min(1, (rest - y) / 90)); e.style.opacity = String(1 - k); e.style.transform = k ? `translateY(${(-k * 34).toFixed(1)}px)` : ""; e.toggleAttribute("inert", k > 0.9); }; see(edge.y || h); return edge.hear(see); }, [edge, wide, h]);
+  useIt(() => { const e = el.current; if (!e || wide) return; const read = () => { const last = e.lastElementChild; foot.current = last ? Math.round(last.getBoundingClientRect().bottom - e.getBoundingClientRect().top) : 0; world.data("words", foot.current); }; read(); const o = new ResizeObserver(read); o.observe(e); for (const c of e.children) o.observe(c); return () => { o.disconnect(); world.data("words", 0); }; }, [wide, h, world]);
+  useEffect(() => { const e = el.current; if (!e) return; const see = (y: number) => { const rest = Math.max(Math.min(230, h * 0.27), /* tall words go as soon as the grass is at their feet */ Math.min(foot.current - 18, h * 0.5)), k = wide ? 0 : Math.max(0, Math.min(1, (rest - y) / 90)); e.style.opacity = String(1 - k); e.style.transform = k ? `translateY(${(-k * 34).toFixed(1)}px)` : ""; e.toggleAttribute("inert", k > 0.9); }; see(edge.y || h); return edge.hear(see); }, [edge, wide, h]);
   return <div ref={el} className={cx("finsky", className)} style={style}>{children}</div>;
 }
 

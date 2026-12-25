@@ -159,6 +159,6 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 @media(min-width:900px) and (max-height:800px){.o-title{font-size:clamp(34px,min(calc(var(--l)*(100vw - var(--wall))/100/var(--big-k)),17vh),150px)}}
 /* a phone on its side, or a window as low as one: here the name reaches down to the tree, so it gets an edge */
 @media(min-width:640px) and (max-height:500px){.o-head{padding-top:calc(50px + env(safe-area-inset-top,0px));padding-left:calc(26px + env(safe-area-inset-left,0px))}.o-title{font-size:min(calc(var(--l)*(100vw - var(--wall))/100/var(--big-k)),13.5vh);-webkit-text-stroke:6px var(--air);paint-order:stroke fill}.o-first{font-size:15px}.o-who,.o-lamp{--most:46vh}.o-top{top:4px;left:calc(20px + env(safe-area-inset-left,0px))}.o-box{width:max(100%,calc(70vh*920/620))}.o-in{padding-block:26px 24px}.o[data-short] .o-in{padding-block:20px}}
-@media(prefers-reduced-motion:reduce){.o *,.o *::before{animation:none!important}.o-petal,.o-fly{display:none}}
+@media(prefers-reduced-motion:reduce){.o *,.o *::before{animation:none!important}.o-petal,.o-fly{display:none}}html[data-calm] :is(.o-petal,.o-fly){display:none}
 html[data-calm] .o *,html[data-calm] .o *::before{animation:none!important}html[data-calm] :is(.o-petal,.o-fly){display:none}
 @media print{.o-sky,.o-land,.o-turf,.o-wall{display:none}}
