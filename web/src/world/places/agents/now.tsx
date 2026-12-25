@@ -25,6 +25,7 @@ import { NewsLine } from "./newsrow";
 import { Tagged } from "./tagged";
 import { useTied } from "./tied";
 import { useWalkers } from "./useWalkers";
+import { foldSaid, tagged } from "./deed";
 import { AGENTS } from "./words";
 
 const FIRST = 12;
@@ -43,7 +44,7 @@ export function Now() {
   useTouched((who) => { if (who === null || (who !== id && who !== "me")) return; world.touch(id ?? who); walk.next(); return true; });
 
   const tied = useTied(mineSlug), called = useCalled(live.agents), row = (r: NewsRow, sayPractice: boolean) => <NewsLine key={r.id} row={r} roomy={wide} called={r.people[0] ? called(r.people[0].slug, r.people[0].name) : null} faceOf={look} mine={mineSlug ?? null} now={act?.row.id === r.id} sayPractice={sayPractice} onLike={feed.likes?.onLike ?? null} likeWords={news.likeWords} onShow={bring} />;
-  const allPractice = news.rows.length > 0 && news.words.startsWith("These are practice"), deed = act ? (act.row.what ? say("tagDid", { verb: act.row.verb, what: tagOf(act.row.what.label) }) : act.row.verb) : "", target = act?.row.what?.id;
+  const allPractice = news.rows.length > 0 && news.words.startsWith("These are practice"), deed = act ? tagged(say, act.row, act.row.what ? tagOf(act.row.what.label) : null) : "", target = act?.row.what?.id;
   const bits = act && (target || (act.practice && act.coin)) ? <>{target && <Gold small href={coinHref(target)}>{say("seeOne", { name: tagOf(act.row.what!.label) })}</Gold>}{act.practice && act.coin && <i>{say("practice")}</i>}</> : null;
   return <>
     {act && id && arrived && words && <Hang key={act.row.id} id={id} name={act.who.name} when={deed} ink={inkOf(look(act.who.slug))} voice={look(act.who.slug).body} words={words} seed={`${act.row.id}.${walk.part}`} quiet={!act.own} small={w < 350 || (!wide && h <= 800)} onAway={walk.next} coin={bits} again={walk.many > 1 ? { word: say("next"), press: walk.next } : null} />}
@@ -54,7 +55,7 @@ export function Now() {
         <Filter show={show} order={order} orders={feed.likes !== null} onShow={(s) => { setShow(s); setLong(FIRST); walk.clear(); }} onOrder={(o) => { setOrder(o); setLong(FIRST); }} />
         {news.rows.length === 0 ? <div className="ag-none"><Head as="h2" size="m">{news.words}</Head><p>{news.instead ? <Gold onPress={() => setShow(news.instead!.show)}><Spoken>{news.instead.words}</Spoken></Gold> : <Gold href={WORD_HREF.ranking}>{say("toRanking")}</Gold>}</p></div> : <>
           {news.words && <p className="ag-soft"><Spoken>{news.words}</Spoken></p>}
-          <ol className="ag-news" aria-label={say("now")}>{news.rows.slice(0, long).map((r) => (r.kind === "practice" ? <li key={r.id} className="ag-w-fold"><Fold label={<>{r.words}<span className="ag-w-when">{r.when}</span></>}><ol className="ag-news">{r.rows.slice(0, 40).map((x) => row(x, false))}</ol></Fold></li> : row(r, !allPractice)))}</ol>
+          <ol className="ag-news" aria-label={say("now")}>{news.rows.slice(0, long).map((r) => (r.kind === "practice" ? <li key={r.id} className="ag-w-fold"><Fold label={<>{foldSaid(say, r.told)}<span className="ag-w-when">{r.when}</span></>}><ol className="ag-news">{r.rows.slice(0, 40).map((x) => row(x, false))}</ol></Fold></li> : row(r, !allPractice)))}</ol>
           {news.rows.slice(0, long).some((r) => r.kind !== "practice" && r.people.length === 1 && tied.on(r.people[0]!.slug)) && <p className="ag-small">{say("tiedWho")}</p>}
           {news.rows.length > long && <p className="ag-more"><Gold onPress={() => setLong((n) => n + 20)}>{say("showMore")}</Gold></p>}
         </>}

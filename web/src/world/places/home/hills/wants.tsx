@@ -15,7 +15,7 @@ import { useNow } from "../../../frame/now";
 import { Bow, Gold, Mist, Plate, Say } from "../../../kit";
 import { coinHref } from "../../../logic/place";
 import { useProposals } from "../../../logic/useProposals";
-import { useWords } from "../../../words";
+import { Spoken, useWords } from "../../../words";
 import { answerIn } from "../../market/can";
 import { useGlide } from "../../market/glide";
 import { useMarket } from "../../market/useMarket";
@@ -120,7 +120,7 @@ function Open({ owner, again }: { owner: string; again: () => void }) {
     </>}
     {mayNow.length > 0 && <p className="hl-as">{hung.length > 0 && <>{say.with("canTrade", { coins: mine(mayNow) })} </>}{say("canTradeWhy")}</p>}
     {!all.length && !hung.length && !mayNow.length && <p className="hl-as">{say("foundNoneWhy")}</p>}
-    {other.map((id) => <p key={id} className="hl-as"><Gold small href={coinHref(id)}>{short(nameOf(id))}</Gold>: {since.get(id)!.say}</p>)}
+    {other.map((id) => <p key={id} className="hl-as"><Gold small href={coinHref(id)}>{short(nameOf(id))}</Gold>: <Spoken>{since.get(id)!.say}</Spoken></p>)}
     {(hung.length > 0 || asks) && stocks && <p className="hl-as"><b>{say("stocksOnly")}</b> <Gold small href="/settings#assets">{say("change")}</Gold></p>}
     {rest.length > 0 && <>
       {full && <p className="hl-as"><Full say={say} /></p>}

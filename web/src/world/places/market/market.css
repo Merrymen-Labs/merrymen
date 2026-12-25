@@ -42,6 +42,7 @@
 .mk-fig { flex: 0 0 62px; white-space: nowrap; min-width: 0; } .mk-fig[data-last] { flex: 1; text-align: end; color: var(--quiet); } .mk-fig[data-last][data-way="more"] { color: var(--up); } .mk-fig[data-last][data-way="less"] { color: var(--down); }
 .mk-fig[data-why] { color: var(--on); font-weight: 750; } .mk-fig[data-quiet] { color: var(--quiet); }
 .mk-heads { position: relative; margin: 8px 0 -2px; padding-inline-start: 51px; font-size: 13.5px; color: var(--quiet); } .mk-heads .mk-fig[data-why] { color: var(--soft); font-weight: 700; }
+/* "146 тыс. $", "2,3 M $": in other languages a sum is longer than "$146K". */ :root:not([lang^="en"]) :is(.mk-under, .mk-heads) { font-size: 13.5px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:not([data-last]) { flex-basis: 67px; } @media (max-width: 350px) { :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:not([data-last]) { flex-basis: 61px; } }
 .mk-heads-2 { justify-content: space-between; gap: 10px; padding-inline-start: 0; }
 .f[data-lay="wall"] .mk-fig:not([data-last]) { flex-basis: 78px; }
 .mk-row > .mw-ruled { margin-top: -3px; }

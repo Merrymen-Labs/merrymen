@@ -5,7 +5,7 @@ import { actOf, actsOf, tagOf } from "./acts";
 import { after } from "./filter";
 
 const row = (id: string, slug: string, o: Partial<NewsRow> = {}): NewsRow => ({ kind: "trade", id, atMs: 0, when: "4 min ago", who: slug, people: [{ slug, name: slug, owner: null, practice: false }], verb: "bought", what: { label: "PEPE", id: "0xpepe" }, last: null, words: "It held.", own: false, wordsBy: slug, why: null, turnedBack: null, since: null, sizeUsd: null, valueThenUsd: null, landed: true, practice: false, fresh: false, arrives: false, like: null, mentions: [], beat: {} as NewsRow["beat"], ...o });
-const fold = (...rows: NewsRow[]): PracticeFold => ({ kind: "practice", id: "p", atMs: 0, when: "", words: "", rows });
+const fold = (...rows: NewsRow[]): PracticeFold => ({ kind: "practice", id: "p", atMs: 0, when: "", words: "", told: { names: [], more: 0, buys: 0, sales: 0, tries: 0 }, rows });
 
 test("only a trade that happened is held up as a coin", () => {
   assert.deepEqual(actOf(row("a", "wren"), 60)!.coin, { tag: "PEPE", seed: "0xpepe" });

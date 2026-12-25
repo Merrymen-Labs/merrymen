@@ -16,7 +16,7 @@ import type { OwnerFeed } from "../../../logic/owner-feed";
 import { tradeHref } from "../../../logic/place";
 import { useCopied } from "../../../parts/copied";
 import { OrderLine, OrderReceipt } from "../../../parts/order";
-import { useWords } from "../../../words";
+import { Spoken, useSpoken, useWords } from "../../../words";
 import { answerOf, dayOf, inkOf, plainAnswer, type Piece, type Turn } from "./lines";
 import { wasSpoken } from "./way";
 import { HOMETALK } from "./words";
@@ -70,7 +70,7 @@ function didOf(m: ChatMessage, feed: OwnerFeed | null): { side: "buy" | "sell"; 
   const k = /^t:\d+:(buy|sell):([^:]+):([\d.]*):([lp])$/.exec(m.tradeKey ?? ""); return k ? { side: k[1] as "buy" | "sell", coin: k[2]!, usd: k[3] ? Number(k[3]) : null, paper: k[4] === "p", id: null } : null;
 }
 function Did({ m }: { m: ChatMessage }) {
-  const say = useWords("talk", HOMETALK), { feed } = useNow(), d = didOf(m, feed); if (!d) return <p className="t-line">{m.text}</p>;
+  const say = useWords("talk", HOMETALK), { feed } = useNow(), d = didOf(m, feed); if (!d) return <p className="t-line"><Spoken>{m.text}</Spoken></p>;
   const coin = d.coin || say("aCoin"), known = d.usd !== null && Number.isFinite(d.usd), what = say(d.side === "buy" ? (known ? "didBuy" : "didBuySome") : known ? "didSell" : "didSellSome", { amount: amount(d.usd), coin });
   return <p className="t-line t-did">{m.at !== null ? <span className="t-when">{clock(m.at)} </span> : null}<Gold small label={`${what} ${say("openIt")}`} href={d.id === null ? "/home#trades" : tradeHref(String(d.id))}>{d.paper ? say("inPractice", { what }) : what}</Gold></p>;
 }
@@ -97,7 +97,7 @@ function Past({ t }: { t: Turn }) {
 const More = ({ n }: { n: number }) => { const say = useWords("talk", HOMETALK); return <p className="t-line"><Gold small href="/home#trades">{say("moreTrades", { n })}</Gold></p>; };
 /** One line of long ago. Touched, it says when, and can be taken along. */
 function Line({ m, mine }: { m: ChatMessage; mine?: boolean }) {
-  const say = useWords("talk", HOMETALK), [open, setOpen] = useState(false), lines = plainAnswer(m.text).split("\n").filter(Boolean);
+  const say = useWords("talk", HOMETALK), [open, setOpen] = useState(false), spoken = useSpoken(), lines = plainAnswer(mine ? m.text : spoken(m.text)).split("\n").filter(Boolean);
   return <div className={cx("t-line", mine ? "t-yours" : "t-his")} data-open={open || undefined} onClick={(e) => { if (isPlainTouch(e)) setOpen(!open); }}>
     {mine ? <span className="mw-sr">{say("asked", { words: "" })}</span> : null}{lines.map((l, i) => <p key={i} dir="auto">{l}</p>)}<Small m={m} />
   </div>;

@@ -14,7 +14,7 @@ import { clock, day, when } from "../../../logic/at";
 import { REFUSED, refusedKey } from "../../../logic/refusals";
 import type { Kind, Touch } from "../../../logic/sentence";
 import type { Talk } from "../../../logic/useTalk";
-import { useWords } from "../../../words";
+import { Spoken, useWords } from "../../../words";
 import { HOME } from "../words";
 import { lackOf, noFeeKey, unreachedKey } from "../worth";
 import { HOMETALK } from "./words";
@@ -42,7 +42,7 @@ export function InTheWay({ t }: { t: Talk }) {
   // The talk's own verdicts, for the moment in which Home has not caught up with them.
   else if (t.renewal) add("ended", home("endedSome"), <Gold small onPress={sign}>{home("renew")}</Gold>);
   else if (t.recovery) add("check", home("check"), home("checkWhy"));
-  else if (t.blocked && !t.blockerIsStale) { const rule = refusedKey(o.account?.status.liveBlocker); add("blocked", rule ? no(rule) : t.blocked.say, t.blocked.resign ? <Gold small onPress={sign}>{say("signAgain")}</Gold> : null); }
+  else if (t.blocked && !t.blockerIsStale) { const rule = refusedKey(o.account?.status.liveBlocker); add("blocked", rule ? no(rule) : <Spoken>{t.blocked.say}</Spoken>, t.blocked.resign ? <Gold small onPress={sign}>{say("signAgain")}</Gold> : null); }
   else if (t.silence) add("silent", home("silentSome"), home("silentWhy"));
 
   // ── what comes on top of it ──

@@ -80,7 +80,9 @@ describe("what the logic says in whole sentences", () => {
   });
   it("every sentence of the list stands in the code, so a changed one is noticed here and not by a reader", () => {
     const files = readdirSync(import.meta.dirname, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && !/\.test\.|stand-in|tongues/.test(f));
-    const code = files.map((f) => readFileSync(path.join(import.meta.dirname, f), "utf8")).join("\n").replace(/\\(["'`])/g, "$1").replace(/\s+/g, " ");
+    // The logic says some of it with sentences it shares with the server, and the reasons behind a colon are the publisher's.
+    const shared = [..."can-buy why-quiet live-trading-words order-state relay-deposit revoke-client stop-agent telegram-claims".split(" ").map((f) => `../lib/${f}.ts`), ..."recovery-view groupchat order-follow".split(" ").map((f) => `../terminal/${f}.ts`), "../../../worker/src/thesis-policy.ts", "../../../packages/core/src/autonomy.ts"];
+    const code = [...files, ...shared].map((f) => readFileSync(path.join(import.meta.dirname, f), "utf8")).join("\n").replace(/\\(["'`])/g, "$1").replace(/\s+/g, " ");
     const list = JSON.parse(readFileSync(path.join(import.meta.dirname, "tongues", "sentences.json"), "utf8")) as string[];
     assert.ok(list.length > 200); assert.equal(new Set(list).size, list.length);
     const gone = list.filter((s) => !s.split(/\{\w\}/).every((p) => p.trim().length < 3 || code.includes(p.trim())));

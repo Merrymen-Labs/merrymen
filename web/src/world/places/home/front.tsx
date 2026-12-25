@@ -19,7 +19,7 @@ import { moreOrLess, type OwnerTrade } from "../../logic/owner-feed";
 import { agentHref, coinHref, tradeHref } from "../../logic/place";
 import { REFUSED, refusedKey, remedyFor } from "../../logic/refusals";
 import { isWell, tradesOf } from "../../logic/sentence";
-import { useWords } from "../../words";
+import { Spoken, useSpoken, useWords } from "../../words";
 import { SHOW } from "../../words-show";
 import { short, useLines, whenWords } from "./lines";
 import { useMayPlay } from "./play/may";
@@ -71,7 +71,7 @@ export default function Front() {
       default: return say(HEADS[s.kind] ?? "reading");
     }
   };
-  const quietWhy = why && (s.kind === "quiet" || s.kind === "no-trades") ? <>{why.say}{why.code !== "nothing-recorded" && (why.since !== null || why.at !== null) ? <> <span className="home-dim">{say(why.since !== null ? "whySince" : "whyAt", { when: when((why.since ?? why.at)! * 1000, nowMs) })}</span></> : null}</> : null;
+  const quietWhy = why && (s.kind === "quiet" || s.kind === "no-trades") ? <><Spoken>{why.say}</Spoken>{why.code !== "nothing-recorded" && (why.since !== null || why.at !== null) ? <> <span className="home-dim">{say(why.since !== null ? "whySince" : "whyAt", { when: when((why.since ?? why.at)! * 1000, nowMs) })}</span></> : null}</> : null;
   const sellsOnly = o.autonomy.rule === "sells-only" && !past;
   const under: ReactNode = answer && visitor === "none" ? <>“{answer.line}”{answer.practice ? ` ${acts("saidPractice")}` : null}</> : own ? own.under : sellsOnly ? say("sellsOnly") : line ? line.under : s.kind === "reading" ? (late ? say("readingLong") : null) : quietWhy ?? (WHYS[s.kind] ? say(WHYS[s.kind]!) : null);
 
@@ -129,7 +129,7 @@ const WHYS: Partial<Record<string, Key>> = { unreached: "unreachedWhy", check: "
 
 /** The number in the sky, and what kind of number it is. */
 function Sky({ worth, say, nowMs }: { worth: ReturnType<typeof worthOf>; say: Words; nowMs: number }) {
-  const { go } = useFrame(); if (!worth) return null; const { usd: n, under: u } = worth, text = n === null ? "–" : usd(n), open = () => go("/home#holdings");
+  const { go } = useFrame(), spoken = useSpoken(); if (!worth) return null; const { usd: n, under: u } = worth, text = n === null ? "–" : usd(n), open = () => go("/home#holdings");
   const label = n === null ? say("worthNone") : say(u?.kind === "practice" ? "worthReal" : u?.kind === "recorded" ? "worthOld" : "worth", { usd: text });
   return <InSky className="home-sky">
     <Big label={label} onPress={open} roll>{text}</Big>
@@ -138,7 +138,7 @@ function Sky({ worth, say, nowMs }: { worth: ReturnType<typeof worthOf>; say: Wo
       : u.kind === "moved" ? <><span>{u.way === "even" ? say.with("even", { same: <Gold small onPress={open}>{say("same")}</Gold> }) : say.with("moreThan", { more: <Gold small onPress={open}>{say(u.way, { usd: amount(u.usd) })}</Gold> })}</span> <span>{say("feesApart")}</span></>
       : u.kind === "recorded" ? (n === null || u.atMs === null ? say("neverRecorded") : say(recordedAs(u), { when: when(u.atMs, nowMs) }))
       : u.kind === "cash" ? say("realHere")
-      : <><span>{say("realHere")}</span><br /><Gold small onPress={open}>{say("paper", { label: u.label, usd: usd(u.paper) })}</Gold></>
+      : <><span>{say("realHere")}</span><br /><Gold small onPress={open}>{say("paper", { label: spoken(u.label), usd: usd(u.paper) })}</Gold></>
     }</p>}
   </InSky>;
 }

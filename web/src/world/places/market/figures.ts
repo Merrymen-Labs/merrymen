@@ -12,10 +12,10 @@ function nf(o: Intl.NumberFormatOptions): Intl.NumberFormat {
   const where = displayLocale(), key = where + JSON.stringify(o); let f = made.get(key); if (!f) made.set(key, (f = new Intl.NumberFormat(where, { numberingSystem: "latn", ...o }))); return f;
 }
 
-/** "$1.2M", "$146K", "$912", "$7.50": one place after the point below ten, none above; cents where it is a few dollars. */
+/** "$1.2M", "$146K", "$912", "$7.50": one place after the point below ten, none above; cents where it is a few dollars. Every sum here is in dollars and three of them stand side by side, so it is "$" in every language, never "US$". */
 export function short(n: number | null | undefined): string {
   if (!known(n)) return DASH; const size = Math.abs(n), few = size > 0 && size < 9.995, lead = size < 1 ? size : size / 1000 ** Math.floor(Math.log10(size) / 3);
-  return nf({ style: "currency", currency: "USD", notation: "compact", minimumFractionDigits: few ? 2 : 0, maximumFractionDigits: few ? 2 : lead < 9.95 && size >= 1000 ? 1 : 0 }).format(n);
+  return nf({ style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", notation: "compact", minimumFractionDigits: few ? 2 : 0, maximumFractionDigits: few ? 2 : lead < 9.95 && size >= 1000 ? 1 : 0 }).format(n);
 }
 /** "312", "12K". Addresses, trades: things that are counted. */
 export const many = (n: number | null | undefined) => (known(n) ? nf({ notation: n >= 10_000 ? "compact" : "standard", maximumFractionDigits: n >= 10_000 ? 1 : 0 }).format(n) : DASH);

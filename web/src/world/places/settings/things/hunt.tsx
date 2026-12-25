@@ -4,6 +4,7 @@
  * the same words that stand at the gate, because it opens the gate too. Setting it up without real money goes through
  * the ribbon like everything else.
  */
+import { Spoken } from "../../../words";
 import { useState } from "react";
 import { liveTradingWords } from "@/lib/live-trading-words";
 import { Bow, Fold, Gold } from "../../../kit";
@@ -18,8 +19,8 @@ export function Hunt() {
   // What keeps the agent from trading at all is said before the bow and after it: a hunt that was just switched on doesn't lift it.
   const down = agentDown ? <p className="s-means s-guard">{say(agentDown === "recovery" ? "hunt_recovery" : "hunt_down")}</p> : null;
   return <div className="s-step">
-    {at ? <>{f.hold ? <><p className="s-gate-s">{w.state}</p><p className="s-means">{w.hint}</p></> : f.theirs && !agentDown && !stoppedAgent ? <p className="s-means">{say("hunt_on")}</p> : null}{down}</> : <><ul className="s-list">{(["hunt_1", "hunt_2", "hunt_3", "hunt_4"] as const).map((k) => <li key={k}>{say(k)}</li>)}</ul>
-      {!gate && <p className="s-oath"><strong>{w.beforeSave.lead}</strong> {w.beforeSave.rest}</p>}
+    {at ? <>{f.hold ? <><p className="s-gate-s"><Spoken>{w.state}</Spoken></p><p className="s-means"><Spoken>{w.hint}</Spoken></p></> : f.theirs && !agentDown && !stoppedAgent ? <p className="s-means">{say("hunt_on")}</p> : null}{down}</> : <><ul className="s-list">{(["hunt_1", "hunt_2", "hunt_3", "hunt_4"] as const).map((k) => <li key={k}>{say(k)}</li>)}</ul>
+      {!gate && <p className="s-oath"><strong><Spoken>{w.beforeSave.lead}</Spoken></strong> <Spoken>{w.beforeSave.rest}</Spoken></p>}
       {down}
       <Bow busy={works} disabled={busy || !!waits} why={waits ?? undefined} onDraw={() => void go()}>{works ? say("hunt_working") : say("hunt_bow")}</Bow>
       {f.v.strategy === "trencher" ? (s.strategy === "trencher" ? null : <p className="s-means" role="status">{say("hunt_setup")}</p>) : <p className="s-more"><Gold small busy={busy} onPress={form.prepareTrencher}>{say("hunt_try")}</Gold></p>}</>}

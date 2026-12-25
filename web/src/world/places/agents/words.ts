@@ -19,8 +19,8 @@ export const AGENTS = {
   zoneNote: "It goes quiet in the room overnight in this zone, and keeps trading. Nobody else sees your zone, though its gm, gn and awake or asleep status show roughly when your night falls.",
   mute: "Mute", muteHint: "It stops posting here. Trading is unaffected.",
   // just now
-  filter: "Show {what}, {order}.", filterOnly: "Show {what}.", filterAll: "What to show", turn: "{now}. Press for {next}.", did: "{who} {verb} {what}", didOnly: "{who} {verb}", lastOf: ", the last {what}", and: "and",
-  quoted: "“{words}”", why: "Why", more: "more", less: "less", whoAll: "Who", onRecord: "The reason on record: {why}", size: "{usd} in this trade.", gain: "{usd} on this sale.", valueThen: "The whole coin, fully diluted, was worth {usd} then.", ownerIs: "Its owner is {owner} on X.", mentions: "It names {names}.", showMe: "Show {name} on the path", tagDid: "{verb} {what}", next: "Next", showMore: "Show more", toRanking: "See the ranking",
+  filter: "Show {what}, {order}.", filterOnly: "Show {what}.", filterAll: "What to show", turn: "{now}. Press for {next}.", lastOf: ", the last {what}", and: "and",
+  quoted: "“{words}”", why: "Why", more: "more", less: "less", whoAll: "Who", onRecord: "The reason on record: {why}", size: "{usd} in this trade.", gain: "{usd} on this sale.", valueThen: "The whole coin, fully diluted, was worth {usd} then.", ownerIs: "Its owner is {owner} on X.", mentions: "It names {names}.", showMe: "Show {name} on the path", next: "Next", showMore: "Show more", toRanking: "See the ranking",
   // the ranking
   flagOf: "{place}: {name}, open the page", you: "you", iAm: "Mine is {place} of {of}", nowPractice: "now on practice", notRunning: "not running now", howMeasured: "How returns are measured", retiredOnlyCount: "We only have their number, not their names.", toNow: "See what they just did", makeYours: "Make yours",
   // one agent's page
@@ -84,4 +84,10 @@ export const AGENTS = {
   pholds: "holds for about {time}",
   psince: "here since {day}",
   pmeasured: "Return measured {when}",
+  // What somebody did: with their name, and without it where everybody knows who.
+  dBought: "{who} bought {what}", dSold: "{who} sold {what}", dHeld: "{who} held {what}", dBuying: "{who} is buying {what}", dSelling: "{who} is selling {what}", dHolding: "{who} is holding {what}", dTriedBuy: "{who} tried to buy {what}", dTriedSell: "{who} tried to sell {what}", dTriedHold: "{who} meant to hold {what}", dWouldBuy: "{who} would buy {what}", dWouldSell: "{who} would sell {what}", dWouldHold: "{who} would hold {what}", dWaiting: "{who} is waiting on {what}", dStillWaiting: "{who} is still waiting on {what}", dAllWaiting: "{who} are waiting on {what}", dWrote: "{who} wrote about {what}",
+  dWaits: "{who} is waiting", dWrites: "{who} wrote", dPut: "{who} put spare cash away", dTook: "{who} took spare cash back",
+  oBought: "Bought {what}", oSold: "Sold {what}", oHeld: "Held {what}", oBuying: "Buying {what}", oSelling: "Selling {what}", oHolding: "Holding {what}", oTriedBuy: "Tried to buy {what}", oTriedSell: "Tried to sell {what}", oTriedHold: "Meant to hold {what}", oWouldBuy: "Would buy {what}", oWouldSell: "Would sell {what}", oWouldHold: "Would hold {what}", oWaiting: "Waiting on {what}", oStillWaiting: "Still waiting on {what}", oWrote: "Wrote about {what}",
+  oWaits: "Waiting", oWrites: "Wrote", oPut: "Put spare cash away", oTook: "Took spare cash back",
+  fold: "Practice: {all}", foldMore: "{names} and {n} more", foldBuy: "{n} buy", foldBuys: "{n} buys", foldSale: "{n} sale", foldSales: "{n} sales", foldTry: "{n} try", foldTries: "{n} tries",
 } as const;
