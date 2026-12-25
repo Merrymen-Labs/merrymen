@@ -356,7 +356,7 @@ describe("where the money is during recovery", () => {
   it("App derives the funds from the account that carried the hold, and only while it holds", () => {
     // Pin the shared account source here; app-telegram-state.test.ts mounts
     // App to verify the Settings behavior before its portfolio feed is ready.
-    const app = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
+    const app = readFileSync(new URL("../world/logic/useShell.ts", import.meta.url), "utf8") + readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
     assert.match(app, /const recovery = pausedRecovery\(account\?\.status\.recovery\);/);
     assert.match(app, /\.\.\.\(recovery \? \{ chg24: null, recoveryFunds: recoveryFunds\(account\.status\) \} : \{\}\)/);
     assert.equal(app.match(/recoveryFunds\(/g)?.length, 1, "computed once, never re-derived");

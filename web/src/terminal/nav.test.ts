@@ -63,7 +63,7 @@ describe("the four tabs", () => {
   });
 
   it("shows every tab name instead of asking readers to decode icons", () => {
-    const app = at("./App.tsx");
+    const app = at("../world/logic/useShell.ts") + at("./App.tsx");
     const bar = app.slice(app.indexOf('<nav className="tabbar"'), app.indexOf("</nav>", app.indexOf('<nav className="tabbar"')));
     assert.match(bar, /className="tab-label"/);
     assert.match(bar, /\{t\.label\}/);
@@ -168,7 +168,7 @@ describe("money is a place, not a mode", () => {
   it("THE STATE IS GONE, not merely bypassed", () => {
     // Leaving `moneyMode` in place beside the route gives two sources of truth
     // for one panel, and the stale one wins whenever a link is followed.
-    const app = codeOf(at("./App.tsx"));
+    const app = codeOf(at("../world/logic/useShell.ts") + at("./App.tsx"));
     assert.ok(!/moneyMode|setMoneyMode/.test(app), "deposit and withdraw are routes now");
     assert.match(app, /const money =\s*!isolatedWallet && \(requestedScreen\.kind === "deposit"/, "derived from the Spot URL, not stored; Perps recovery has its own screen");
   });
@@ -212,7 +212,7 @@ describe("closing Add money goes back to the page it was opened over", () => {
   });
 
   it("App closes BOTH funding panels this way, and nothing else does", () => {
-    const app = codeOf(at("./App.tsx"));
+    const app = codeOf(at("../world/logic/useShell.ts") + at("./App.tsx"));
     const panels = app.match(/<FundingPanel\b[^>]*>/g) ?? [];
     assert.equal(panels.length, 2, "the phone panel and the desktop side panel");
     for (const panel of panels) assert.match(panel, /onClose=\{closeMoney\}/);
@@ -246,9 +246,9 @@ describe("the group chat is a place, not a tab", () => {
     // `self`, which only a browser has.
     assert.match(codeOf(at("./screens/Home.tsx")), /onClick=\{onGroupChat\}/, "the phone's way in");
     assert.doesNotMatch(codeOf(at("./screens/Home.tsx")), /from "next\/link"/, "Home stays link-free");
-    assert.match(codeOf(at("./App.tsx")), /onGroupChat=\{\(\) => openScreen\(\{ kind: "groupchat" \}\)\}/, "and App wires it");
+    assert.match(codeOf(at("../world/logic/useShell.ts") + at("./App.tsx")), /onGroupChat=\{\(\) => openScreen\(\{ kind: "groupchat" \}\)\}/, "and App wires it");
     assert.match(codeOf(at("./Desktop.tsx")), /href="\/groupchat"/, "the desktop's way in");
-    assert.match(codeOf(at("./App.tsx")), /screen\.kind === "groupchat" && <GroupChat /);
+    assert.match(codeOf(at("../world/logic/useShell.ts") + at("./App.tsx")), /screen\.kind === "groupchat" && <GroupChat /);
   });
 });
 
@@ -269,14 +269,14 @@ describe("what the nav rewrite could have broken quietly", () => {
   it("the desktop no longer rewrites /feed to Home", () => {
     // It did, above 1100px — survivable while the feed was a side panel, and
     // actively wrong once the feed is the centre tab.
-    const app = codeOf(at("./App.tsx"));
+    const app = codeOf(at("../world/logic/useShell.ts") + at("./App.tsx"));
     assert.ok(!/\?\s*HOME_SCREEN/.test(app), "the URL and the body must agree");
   });
 
   it("the active tab comes from the URL, not from click history", () => {
     // `tab` is only written by goTab, so a cold load of /alpha highlighted Home
     // until something was clicked.
-    assert.match(at("./App.tsx"), /const activeTab = screen\.kind === "tab" \? screen\.tab : requestedScreen\.kind === "tab"/);
+    assert.match(at("../world/logic/useShell.ts") + at("./App.tsx"), /const activeTab = screen\.kind === "tab" \? screen\.tab : requestedScreen\.kind === "tab"/);
   });
 
   it("A PHONE DOES NOT MOUNT THE DESKTOP SHELL", () => {
@@ -284,7 +284,7 @@ describe("what the nav rewrite could have broken quietly", () => {
     // the rail and the portfolio aside were rendered on every device and hidden
     // by a media query, so a phone mounted a SECOND `AccountEntry` — polling,
     // fetching and holding its own state — behind the visible one.
-    const app = codeOf(at("./App.tsx"));
+    const app = codeOf(at("../world/logic/useShell.ts") + at("./App.tsx"));
     for (const c of ["DesktopHeader", "DesktopSidebar", "DesktopPortfolio"]) {
       const at_ = app.indexOf(`<${c}`);
       assert.ok(at_ > 0, `${c} is not mounted at all`);

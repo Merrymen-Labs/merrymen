@@ -122,7 +122,7 @@ describe("the desktop chat floats instead of replacing the app", () => {
     // Whenever there is an agent to talk to: the dock needs `mine`, and with
     // none a click used to do nothing and pop the dock open later, so a
     // visitor is sent to create one instead.
-    const app = read("./App.tsx");
+    const app = read("../world/logic/useShell.ts") + read("./App.tsx");
     assert.match(app, /if \(desktop && next === "agent"\) \{[\s\S]{0,400}?if \(mine\) \{\s*setChatDocked\(true\);\s*return;/);
     assert.match(app, /if \(account && !account\.status\.exists\) \{\s*goTo\("\/create"\);/);
   });
@@ -131,7 +131,7 @@ describe("the desktop chat floats instead of replacing the app", () => {
     // One conversation, one draft, one thread however it was opened — the one
     // App-level controller, handed to both mounts. A second implementation is
     // a second place for the agent's words to drift from what it actually did.
-    const app = read("./App.tsx");
+    const app = read("../world/logic/useShell.ts") + read("./App.tsx");
     const dock = app.slice(app.indexOf("<ChatDock"), app.indexOf("</ChatDock>"));
     for (const prop of ["chat={chat}", "mine={mine}"]) {
       assert.ok(dock.includes(prop), `the docked chat must share ${prop}`);

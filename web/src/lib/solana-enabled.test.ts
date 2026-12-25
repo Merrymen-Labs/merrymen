@@ -114,7 +114,7 @@ describe("the Solana switch", () => {
   it("the terminal shows the network switch only when the server says so", () => {
     const layout = readFileSync(join(WEB, "app/(app)/layout.tsx"), "utf8");
     assert.match(layout, /<App\s+solana=\{solanaEnabled\(\)\}\s+perps=\{perpsOffered\(\)\}\s*\/>/);
-    const app = readFileSync(join(WEB, "terminal/App.tsx"), "utf8");
+    const app = ["world/logic/useShell.ts", "terminal/App.tsx"].map((file) => readFileSync(join(WEB, file), "utf8")).join("\n");
     assert.match(app, /export function App\(\{ solana = false, perps = false \}/);
     assert.match(app, /screenForPath\(pathname, solana, perps\)/);
     assert.match(app, /\{solana && <nav aria-label="Trading networks"/);

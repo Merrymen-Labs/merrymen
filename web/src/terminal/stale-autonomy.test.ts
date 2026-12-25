@@ -40,7 +40,7 @@ const code = (src: string) =>
     .join("\n");
 
 const ROUTE = code(raw("../app/api/grants/route.ts"));
-const APP = code(raw("./App.tsx"));
+const APP = code(raw("../world/logic/useShell.ts") + raw("./App.tsx"));
 const AGENT = code(raw("./screens/Agent.tsx"));
 const NOW = Date.parse("2026-10-05T12:00:00Z") / 1000;
 /** The beat a silent worker went quiet at, as the page reads it back. */

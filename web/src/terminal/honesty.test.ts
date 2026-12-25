@@ -336,7 +336,7 @@ describe("a growth curve is not raw equity", () => {
   it("INVARIANT: the leaderboard row is labelled as equity, so the chart refuses it", () => {
     const src = code(at("./live.ts"));
     assert.match(src, /curveKind: "equity"/, "the board mapper must say what its curve is");
-    const app = code(at("./App.tsx"));
+    const app = code(at("../world/logic/useShell.ts") + at("./App.tsx"));
     assert.match(app, /curveKind:"growth"/, "and the profile mapper must say what its curve is");
     assert.match(app, /contributionsEvidenced/, "and must carry the gate");
   });

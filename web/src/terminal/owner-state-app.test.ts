@@ -34,6 +34,8 @@ const seen: Record<"home" | "you" | "entry" | "profile" | "wallet", Record<strin
 
 before(() => {
   const appPath = fileURLToPath(new URL("./App.tsx", import.meta.url));
+  // The shell's logic lives beside the new world and names this folder from the root; both files are App here.
+  const shellPath = fileURLToPath(new URL("../world/logic/useShell.ts", import.meta.url));
   const loader = Module as unknown as { _load: (id: string, parent: { filename?: string }, isMain: boolean) => unknown };
   const load = loader._load;
   const inert = new Proxy({ __esModule: true }, { get: (_target, name) => name === "__esModule" ? true : noop });
@@ -44,8 +46,9 @@ before(() => {
     return null;
   };
   const keep = new Set(["react", "@merrymen/core", "./agent-status", "./account-read", "./account-session", "./recovery-view", "./worker-stale", "./chat-store", "./chat-payload", "./chat-thread", "./nav", "./perps-navigation", "./use-trading-mode-transition", "./owner-state", "./owner-reads", "./navigate", "./ticker"]);
-  const intercepted = mock.method(loader, "_load", function (this: typeof loader, id: string, parent: { filename?: string }, isMain: boolean) {
-    if (parent?.filename !== appPath || keep.has(id)) return load.call(this, id, parent, isMain);
+  const intercepted = mock.method(loader, "_load", function (this: typeof loader, asked: string, parent: { filename?: string }, isMain: boolean) {
+    const id = asked.replace(/^@\/terminal\//, "./");
+    if ((parent?.filename !== appPath && parent?.filename !== shellPath) || id === "@/world/logic/useShell" || keep.has(id)) return load.call(this, asked, parent, isMain);
     if (id === "next/navigation") return { usePathname: () => pathname, useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: noop }) };
     if (id === "next/dynamic") return { __esModule: true, default: () => noop };
     if (id === "./HostedControls") return { AccountEntry: capture("entry"), FundingPanel: noop, LimitsPanel: noop, SignIn: noop, requestJson };

@@ -51,7 +51,7 @@ const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^
 const SURFACES = {
   "Desktop.tsx": strip(read("./Desktop.tsx")),
   "screens/Agent.tsx": strip(read("./screens/Agent.tsx")),
-  "App.tsx": strip(read("./App.tsx")),
+  "App.tsx": strip(read("../world/logic/useShell.ts") + read("./App.tsx")),
 };
 
 describe("practice money can never wear the label real money wears", () => {

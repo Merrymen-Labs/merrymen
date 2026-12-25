@@ -286,7 +286,7 @@ test("a late old completion cannot cancel a newer animation", async () => {
 });
 
 test("App places the offered switch in the desktop search row and visible mobile header, outside Solana", () => {
-  const app = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../world/logic/useShell.ts", import.meta.url), "utf8") + readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
   const header = readFileSync(new URL("./Desktop.tsx", import.meta.url), "utf8");
   assert.match(app, /modeOffered = perps && screen\.kind !== "solana" && selectedWallet !== "invalid"/);
   assert.match(app, /DesktopHeader tradingMode=\{tradingMode\}/);
