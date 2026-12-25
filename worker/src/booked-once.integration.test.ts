@@ -174,6 +174,25 @@ describe("the reading a look leaves for the next one", () => {
     assert.equal(await store.lastKnownCashReading(id), null, "a closed period's cash is not this one's");
   });
 
+  it("says where the receipt of what moves after it can lie, and only for that very reading of this period", async () => {
+    const id = await agent();
+    const mine = { cashUsdg: 125_000_000n, at: T };
+    await store.keepCashLook(id, look(125, T));
+    assert.equal(await store.receiptsFromOf(id, mine), null, "a look that left no block");
+    await store.keepCashLook(id, { ...look(125, T), receiptsFrom: 9_000_000n });
+    assert.equal(await store.receiptsFromOf(id, mine), 9_000_000n);
+    assert.equal(await store.receiptsFromOf(id, { ...mine, at: T - 60 }), null, "an older reading");
+    assert.equal(await store.receiptsFromOf(id, { ...mine, cashUsdg: 124_000_000n }), null, "another sum");
+    const receipt = { agentId: id, direction: "in" as const, amountUsdg: 25, source: "chain-log" as const, txHash: tx(701), blockNumber: 9_000_500, logIndex: 1, mode: "live" as const, chainId: 4663 };
+    assert.equal((await store.bookCapitalFlow(receipt, { ...look(150, T + 60), receiptsFrom: 9_001_000n })).kind, "booked");
+    assert.equal(await store.receiptsFromOf(id, { cashUsdg: 150_000_000n, at: T + 60 }), 9_001_000n, "written with the money it was found in");
+    await store.keepCashLook(id, look(150, T + 120));
+    assert.equal(await store.receiptsFromOf(id, { cashUsdg: 150_000_000n, at: T + 120 }), null, "never an older look's block");
+    await store.setAgentEpoch(id, 2);
+    assert.equal(await store.receiptsFromOf(id, mine), null);
+    assert.equal(await store.receiptsFromOf("0xnobody", mine), null);
+  });
+
   it("keeps a sum no float holds, to the last micro-dollar", async () => {
     const id = await agent();
     await store.keepCashLook(id, { cashUsdg6: 123_456_789_012_345n, readAt: T });
@@ -408,10 +427,13 @@ describe("index.ts, in the order that lets a process end anywhere", () => {
   it("every look hands over when its cash was read, and leaves it for the next worker once nothing is in flight", () => {
     const flows = cut("  const reconcileFlows = async (", "\n  };\n");
     assert.match(flows, /const look = scan\?\.cashReadAt === undefined \? undefined : \{ cashUsdg6: cashUsdg, readAt: scan\.cashReadAt \};/);
-    assert.match(flows, /await bookUnloggedFlow\(\{[\s\S]{0,600}?\}, look\);/);
-    assert.match(flows, /flowBookedForTx: \(txHash\) => hasFlowForTx\(agentId, txHash\),\s*\.\.\.\(look \? \{ look \} : \{\}\),/);
+    // And with it, where the receipt of whatever moves after it can lie: above
+    // every block an inferred booking may stand for, this look's own included.
+    assert.match(flows, /const lookFrom = \(head: bigint \| null\) => look && \{ \.\.\.look, receiptsFrom: receiptsFrom\(\{ baselineHead: head, floor: receiptFloor \}\) \};/);
+    assert.match(flows, /await bookUnloggedFlow\(\{[\s\S]{0,600}?\}, lookFrom\(receiptHead\)\);/);
+    assert.equal(flows.match(/flowBookedForTx: \(txHash\) => hasFlowForTx\(agentId, txHash\),\s*look: lookFrom\(head\),/g)?.length, 2);
     assert.match(flows, /await bookInitialCapital\(agentId, capital, look\);/);
-    assert.match(flows, /if \(look && !opsInFlight\) await keepCashLook\(agentId, look\);\s*return opsInFlight \? "held" : "settled";/);
+    assert.match(flows, /const kept = lookFrom\(baselineHead\);\s*if \(kept && !opsInFlight\) await keepCashLook\(agentId, kept\);\s*return opsInFlight \? "held" : "settled";/);
     // Read before the balance, by both callers.
     assert.match(code, /const cashReadAt = Math\.floor\(Date\.now\(\) \/ 1000\);\s*let cashUsdg: bigint;/);
     assert.match(code, /writesAtRead,\s*cashReadAt: cashReadAtSec,/);
@@ -423,6 +445,7 @@ describe("index.ts, in the order that lets a process end anywhere", () => {
     const period = arm.indexOf("await setAgentEpoch(agentId, anchorEpoch);");
     const own = arm.indexOf("await ownReadingFor(agentId, {");
     assert.ok(period > 0 && own > period);
+    assert.match(arm.slice(own), /anchorCashUsdg = own\.cashUsdg;\s*anchorObservedAtSec = own\.at;\s*stoppedFrom = await receiptsFromOf\(agentId, own\);/, "and where to look for what moved after it");
     assert.ok(code.indexOf("await restoreAnchoredHighWaterMark(") < code.indexOf("await reconcileInFlightAtArm("), "the arm's resolver books after it");
   });
 

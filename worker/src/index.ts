@@ -124,7 +124,7 @@ import { DROP_PROOF_CONFIRMATIONS, findDroppedOps, findOrphanOps, resolveSubmitt
 import { ownerOperationRow, ownerOperationsNotice, type OwnerOperationReading } from "./owner-operations";
 import { holdAtCaps } from "./budget-seed";
 import { resumeFrom } from "./deposit-log";
-import { bookInferredReceipt, scanAndBookDepositWindow } from "./deposit-scan";
+import { askingAtMost, bookInferredReceipt, bookReceiptsTogether, scanAndBookDepositWindow, type InferredReceipt } from "./deposit-scan";
 import { renderWhy } from "./strategies/reasons";
 import { idleChannelOnStore, modeEmptiedFact } from "./idle-notice";
 import { classRouteLooks, idleAndClassGate } from "./class-entry-gate";
@@ -317,7 +317,7 @@ import {
   sayEnergyPlan,
   usdgText,
 } from "./energy-buy";
-import { attributeSettlements, expectedCashUsdg, heldBreakerObservationUsdg, lookAtCash, opsHoldInference, receiptFloorAfter, receiptWindow, settlementDelta, STRANDED_RESOLVE_WINDOW_SEC, wroteSince, type Settlement } from "./flow-inference";
+import { attributeSettlements, expectedCashUsdg, heldBreakerObservationUsdg, lookAtCash, opsHoldInference, RECEIPT_STOP_ASKS, RECEIPT_STOP_MAX_BLOCKS, RECEIPT_STOP_SPAN, receiptFloorAfter, receiptsFrom, receiptWindow, settlementDelta, STRANDED_RESOLVE_WINDOW_SEC, wroteSince, type Settlement } from "./flow-inference";
 import { firstFundingWait, type FirstFundingWait } from "./first-funding";
 import { durableNetContributionsUsdg6 } from "./net-contributions";
 import { bookEnergyPurchase, energyLandedBlockAtArm, isEnergyIntent, isEnergyRow, settleEnergyLanding, settleTransferLanding, type EnergySettleDeps } from "./energy-settle";
@@ -645,6 +645,7 @@ import {
   keepCashLook,
   ownCashMovedSince,
   ownReadingFor,
+  receiptsFromOf,
   openNextEpoch,
   poolKeysFor,
   budgetDayUnrestored,
@@ -4022,6 +4023,13 @@ async function main() {
     },
   });
   /**
+   * TRANSFERS AS THE CHAIN'S OWN NODE HAS THEM, whatever address the house
+   * reads from: it takes ten million blocks of one account's at once, where a
+   * provider may take a few thousand (flow-inference.ts RECEIPT_STOP_SPAN).
+   */
+  const logsAtOwnNode = (client: ReturnType<typeof createPublicClient>): ReconcileChain["getLogs"] => (a) =>
+    makeReconcileChain(createPublicClient({ chain: client.chain, transport: chainRead(undefined) })).getLogs(a);
+  /**
    * A COST SETTLED AFTER THE FACT, PRICED AT THE MOMENT IT WAS BURNED.
    *
    * The resolver and the orphan sweep both write gas they learn about late,
@@ -4549,6 +4557,8 @@ async function main() {
    * boundary movement, which is what it is for.
    */
   const DEPOSIT_LOOKBACK_BLOCKS = 200_000n;
+  /** How many looks of a start may find the chain silent about what moved while no worker ran, before it goes on without knowing. */
+  const STOP_UNREAD_LOOKS = 3;
 
   const reconcileFlows = async (
     agentId: string,
@@ -4561,7 +4571,8 @@ async function main() {
     // `head` reads the chain head uncached, for a receipt's window
     // (flow-inference.ts RULE 4). `writesAtRead` is `ledgerWrites` as it stood
     // before this look's cash was read, and `cashReadAt` the second it was.
-    scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint>; writesAtRead?: number; cashReadAt?: number },
+    // `wideLogs` is asked for what moved while no worker ran (logsAtOwnNode).
+    scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint>; writesAtRead?: number; cashReadAt?: number; wideLogs?: ReconcileChain["getLogs"] },
     /**
      * This is the real account's cash, seen from a PRACTICE tick (keepRealBooks).
      * Such a look books nothing. It closes an interval the agent's own trade
@@ -4581,6 +4592,8 @@ async function main() {
     // CashLook): written with the money it books, or at its end when it books
     // none. Only ever a reading whose whole change is explained.
     const look = scan?.cashReadAt === undefined ? undefined : { cashUsdg6: cashUsdg, readAt: scan.cashReadAt };
+    /** The same, with where the receipt of whatever moves after it can lie. */
+    const lookFrom = (head: bigint | null) => look && { ...look, receiptsFrom: receiptsFrom({ baselineHead: head, floor: receiptFloor }) };
     const record = async (
       deltaUsdg: bigint,
       why: string,
@@ -4624,7 +4637,7 @@ async function main() {
         // authorises, so it is the chain any transaction touching this account
         // is on — and reading it there means every writer gets it, not just
         // the ones that remembered to pass it.
-      }, look);
+      }, lookFrom(receiptHead));
       if (booking.kind !== "booked") {
         throw new Error(
           `flow not recorded for ${agentId} (${booking.kind === "refused" ? booking.why : booking.kind}) — ` +
@@ -4680,6 +4693,31 @@ async function main() {
     });
 
     /**
+     * A RECEIPT STOOD FOR A CHANGE, and is on the books with both peaks. It
+     * counts for this open interval before anything after it can throw: a look
+     * that is asked again books only what is left.
+     */
+    const receiptStood = async (found: Exclude<InferredReceipt, { kind: "unmatched" }>, change: bigint): Promise<void> => {
+      receiptsInInterval += change;
+      try {
+        highWaterMarkUsdg = usdg((await getAgentFinancials(agentId)).hwmUsdg);
+      } catch (e) {
+        // The peaks moved in the ledger with the receipt. The next tick
+        // re-reads both before its book read; this one holds.
+        capitalPeakDirty = true;
+        throw e;
+      }
+      if (found.kind !== "booked") return;
+      const fl = found.flow;
+      await addEvent(
+        agentId,
+        "ok",
+        `${fl.direction === "in" ? "📥 funded" : "📤 withdrawn"} ${fmt(fl.amountUsdg6)} USDG ` +
+          `(${fl.txHash.slice(0, 10)}…) — capital, not performance: the high-water mark moved with it`,
+      );
+    };
+
+    /**
      * BOOK A CHANGE NO TRADE EXPLAINS: as its receipt when the chain holds
      * exactly one transfer that is it, by inference when it does not
      * (flow-inference.ts RULE 4). Inference alone left a top-up with no
@@ -4718,29 +4756,9 @@ async function main() {
           mode: "live",
           deltaUsdg6: residual,
           flowBookedForTx: (txHash) => hasFlowForTx(agentId, txHash),
-          ...(look ? { look } : {}),
+          look: lookFrom(head),
         });
-        if (found && found.kind !== "unmatched") {
-          receiptsInInterval += residual;
-          try {
-            highWaterMarkUsdg = usdg((await getAgentFinancials(agentId)).hwmUsdg);
-          } catch (e) {
-            // The peaks moved in the ledger with the receipt. The next tick
-            // re-reads both before its book read; this one holds.
-            capitalPeakDirty = true;
-            throw e;
-          }
-          if (found.kind === "booked") {
-            const fl = found.flow;
-            await addEvent(
-              agentId,
-              "ok",
-              `${fl.direction === "in" ? "📥 funded" : "📤 withdrawn"} ${fmt(fl.amountUsdg6)} USDG ` +
-                `(${fl.txHash.slice(0, 10)}…) — capital, not performance: the high-water mark moved with it`,
-            );
-          }
-          return;
-        }
+        if (found && found.kind !== "unmatched") return receiptStood(found, residual);
         if (found) why = found.why;
       }
       receiptFloor = receiptFloorAfter(receiptFloor, head);
@@ -4761,6 +4779,33 @@ async function main() {
             `repairs the flow.`,
         );
       }
+    };
+
+    /**
+     * MONEY THAT CAME OR WENT WHILE NO WORKER RAN, by its receipts or not at
+     * all (flow-inference.ts RULE 4, ACROSS A STOP): "booked", "again" when the
+     * chain did not say and may the next time, or why no receipts stand for it.
+     * Nothing is inferred here: without them this start doubts.
+     */
+    const bookWhileStopped = async (drift: bigint, head: bigint | null): Promise<"booked" | "again" | { why: string }> => {
+      // A Perps wallet's cash also goes to its venue and comes back, and the
+      // reader below knows no venue (deposit-log.ts scannerClassifyContext).
+      if (cfg.workerWallet === "perps") return { why: "a Perps wallet's cash also moves between it and its venue" };
+      if (stoppedFrom === null) return { why: "the reading it is measured from names no block" };
+      if (head === null || !scan) return { why: "the chain head could not be read" };
+      if (head - stoppedFrom >= RECEIPT_STOP_MAX_BLOCKS) return { why: `blocks ${stoppedFrom}..${head} are a longer stop than a start looks back over` };
+      const chain = scan.wideLogs ? { ...scan.chain, getLogs: scan.wideLogs } : scan.chain;
+      const read = await transferScan({ ...scan, chain: askingAtMost(chain, RECEIPT_STOP_ASKS) }, stoppedFrom, head);
+      const found = await bookReceiptsTogether({ ...read, maxSpan: RECEIPT_STOP_SPAN }, {
+        agentId,
+        deltaUsdg6: drift,
+        flowBookedForTx: (txHash) => hasFlowForTx(agentId, txHash),
+        look: lookFrom(head),
+        afterEach: receiptStood,
+      });
+      if (found.kind === "booked") return "booked";
+      stopUnread += found.unread ? 1 : 0;
+      return found.unread && stopUnread < STOP_UNREAD_LOOKS ? "again" : { why: found.why };
     };
 
     /**
@@ -5025,7 +5070,7 @@ async function main() {
           licence: accounting.openingBalanceLicence,
           equityUsdg,
           cashUsdg,
-          anchorCashUsdg: anchorCashUsdg === null ? null : anchorCashUsdg + anchorShift.shiftUsdg6 + ownMoved,
+          anchorCashUsdg: anchorCashUsdg === null ? null : anchorCashUsdg + anchorShift.shiftUsdg6 + ownMoved + receiptsInInterval,
           materialDriftUsdg: MATERIAL_DRIFT_USDG,
           why: accounting.why,
         });
@@ -5035,6 +5080,13 @@ async function main() {
         // missing anchor are the live look's, as they always were.
         if (practising && !(plan.action === "resume-clean" ||
           (plan.action === "legacy-local" && (await getAgentFinancials(agentId)).hwmUsdg > 0))) {
+          settlementQueue = [...settled, ...settlementQueue];
+          return "held";
+        }
+        // WHAT MOVED WHILE NO WORKER RAN, by its receipts first. Asked before
+        // anything of this look is said or doubted, for it may be asked again.
+        const moved = plan.action === "resume-with-drift" ? await bookWhileStopped(plan.driftUsdg, receiptHead) : null;
+        if (moved === "again") {
           settlementQueue = [...settled, ...settlementQueue];
           return "held";
         }
@@ -5079,13 +5131,14 @@ async function main() {
           // A funded hosted opening must have been covered by the receipt path
           // above. Keep this guard even if a future caller omits its RPC seam.
           if (plan.amountUsdg > 0n) throw new Error("Hosted initial funding requires verified receipts");
-        } else if (plan.action === "resume-with-drift") {
+        } else if (plan.action === "resume-with-drift" && moved !== null && moved !== "booked") {
+          console.log(`[flows] ${fmt(plan.driftUsdg)} USDG moved while no worker ran, and no receipts stand for it: ${moved.why}`);
           doubtContributions(`cash moved across the downtime window and nothing could price it`);
           await addEvent(
             agentId,
             "warn",
             `cash moved ${plan.driftUsdg > 0n ? "+" : ""}${fmt(plan.driftUsdg)} USDG since the last reading on record and ` +
-              `no chain scan covered the time between — this is NOT booked as a contribution, because a balance change ` +
+              `no receipts were found that add up to it — this is NOT booked as a contribution, because a balance change ` +
               `nobody watched cannot distinguish a deposit from a withdrawal from a trade that landed. ` +
               `Contributions and P&L are marked unknown until a deposit scan can price it.`,
           );
@@ -5095,7 +5148,8 @@ async function main() {
           doubtContributions(plan.why);
         }
         // `resume-clean` is the remaining arm and it does nothing on purpose: a
-        // funded account came back with the cash the anchor said it had.
+        // funded account came back with the cash the anchor said it had — or
+        // with what the receipts booked above say came or went meanwhile.
       } catch (e) {
         settlementQueue = [...settled, ...settlementQueue];
         throw e;
@@ -5152,7 +5206,8 @@ async function main() {
     // the window, and the floor still bounds it.
     baselineHead = receiptHead ?? baselineHead;
     receiptsInInterval = 0n;
-    if (look && !opsInFlight) await keepCashLook(agentId, look);
+    const kept = lookFrom(baselineHead);
+    if (kept && !opsInFlight) await keepCashLook(agentId, kept);
     return opsInFlight ? "held" : "settled";
   };
 
@@ -5221,7 +5276,7 @@ async function main() {
     // `grant` rides along so the flow classifier can be told which contracts
     // hold this account's own assets — without it a class buy pairs with
     // nothing and books as a withdrawal. See ClassifyInput.custodyAddresses.
-    scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint>; writesAtRead?: number; cashReadAt?: number },
+    scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint>; writesAtRead?: number; cashReadAt?: number; wideLogs?: ReconcileChain["getLogs"] },
     practising = false,
   ): Promise<"held" | "settled"> => {
     try {
@@ -5472,6 +5527,10 @@ async function main() {
    * books.
    */
   let anchorObservedAtSec: number | null = null;
+  /** Where to look for what moved since: the first block its receipt can lie in, as the look that took that observation left it. */
+  let stoppedFrom: bigint | null = null;
+  /** How often this start has asked for that receipt and the chain has not said. */
+  let stopUnread = 0;
   /** The peak the anchor says was already reached, restored into the local store. */
   let anchorHwmUsdg: bigint | null = null;
   /** Σ withdrawals the shared row already counts. Null means the anchor read none. */
@@ -5504,6 +5563,8 @@ async function main() {
     anchorHwmWithdrawnUsdg = l.highWaterWithdrawnUsdg;
     anchorCashUsdg = l.lastObservedCashUsdg;
     anchorObservedAtSec = verdict.kind === "valid" ? verdict.accounting.observedAt : null;
+    stoppedFrom = null;
+    stopUnread = 0;
     anchorEpoch = l.accountingEpoch;
     // THE DURABLE CONTRIBUTION FIGURE, kept for anything that has to describe
     // this book to something outside the process.
@@ -5671,6 +5732,7 @@ async function main() {
       if (own !== null) {
         anchorCashUsdg = own.cashUsdg;
         anchorObservedAtSec = own.at;
+        stoppedFrom = await receiptsFromOf(agentId, own);
       }
     }
 
@@ -14020,6 +14082,7 @@ async function main() {
           grant,
           writesAtRead,
           cashReadAt: cashReadAtSec,
+          wideLogs: logsAtOwnNode(client),
         },
       );
       // AND NO NEW TRADE BEFORE THE FIRST DEPOSIT IS PROVED, for half an hour at

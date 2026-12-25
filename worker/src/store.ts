@@ -370,7 +370,8 @@ const SQLITE_SCHEMA = `
       agent_id TEXT PRIMARY KEY,
       epoch INTEGER NOT NULL,
       cash_usdg6 TEXT NOT NULL,
-      read_at INTEGER NOT NULL
+      read_at INTEGER NOT NULL,
+      receipts_from INTEGER
     );
     -- WHAT AN AGENT COSTS US, one row a day (UTC) and place that writes it:
     -- 'worker', or 'web' for what is answered there (cost-meter.ts). How often
@@ -987,6 +988,7 @@ const SQLITE_ALTERS: string[] = [
     // time as money "changed while the worker was stopped". NULL on every row
     // written before this; readers fall back to `at`, exactly as before.
     "ALTER TABLE equity ADD COLUMN cash_read_at INTEGER",
+    "ALTER TABLE cash_looks ADD COLUMN receipts_from INTEGER",
     "ALTER TABLE flows ADD COLUMN epoch INTEGER NOT NULL DEFAULT 1",
     "ALTER TABLE fee_accruals ADD COLUMN epoch INTEGER NOT NULL DEFAULT 1",
     // The epoch this agent is currently writing into.
@@ -2700,15 +2702,18 @@ export async function addFlow(flow: FlowRow): Promise<boolean> {
 export interface CashLook {
   cashUsdg6: bigint;
   readAt: number;
+  /** The first block the receipt of anything that moves after it can lie in (flow-inference.ts receiptsFrom). Null: not known. */
+  receiptsFrom?: bigint | null;
 }
 
 async function writeCashLook(db: Db, agentId: string, epoch: number, look: CashLook): Promise<void> {
   await db
     .prepare(
-      `INSERT INTO cash_looks (agent_id, epoch, cash_usdg6, read_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT (agent_id) DO UPDATE SET epoch = excluded.epoch, cash_usdg6 = excluded.cash_usdg6, read_at = excluded.read_at`,
+      `INSERT INTO cash_looks (agent_id, epoch, cash_usdg6, read_at, receipts_from) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (agent_id) DO UPDATE SET epoch = excluded.epoch, cash_usdg6 = excluded.cash_usdg6, read_at = excluded.read_at,
+         receipts_from = excluded.receipts_from`,
     )
-    .run(agentId, epoch, look.cashUsdg6.toString(), look.readAt);
+    .run(agentId, epoch, look.cashUsdg6.toString(), look.readAt, look.receiptsFrom === undefined || look.receiptsFrom === null ? null : Number(look.receiptsFrom));
 }
 
 /**
@@ -3538,6 +3543,24 @@ export async function ownReadingFor(
       shared, own: { at: own.at, netContributionsUsdg: net === null ? null : raw(net) }, materialDriftUsdg,
     });
     return stands ? { cashUsdg: raw(own.cashUsdg), at: own.at } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * WHERE TO LOOK FOR WHAT MOVED AFTER A READING: the first block its receipt can
+ * lie in, as the look that took it left it. Null when the last look kept is not
+ * that very reading, left no block, or cannot be read: nothing is looked for
+ * then, and nothing else may be guessed from it.
+ */
+export async function receiptsFromOf(agentId: string, reading: { cashUsdg: bigint; at: number }): Promise<bigint | null> {
+  try {
+    const look = (await getDb()
+      .prepare("SELECT cash_usdg6, read_at, receipts_from FROM cash_looks WHERE agent_id = ? AND epoch = ?")
+      .get(agentId, await epochOf(agentId))) as { cash_usdg6: string; read_at: number; receipts_from: number | null } | undefined;
+    if (!look || look.receipts_from === null || Number(look.read_at) !== reading.at || BigInt(look.cash_usdg6) !== reading.cashUsdg) return null;
+    return BigInt(look.receipts_from);
   } catch {
     return null;
   }

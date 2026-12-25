@@ -434,7 +434,16 @@ describe("THE BOOKING (review-accounting's nine pins)", () => {
     assert.match(first, /catch \(e\) \{\s*settlementQueue = \[\.\.\.settled, \.\.\.settlementQueue\];\s*throw e;/);
     // Hosted: the anchor is shifted by what settled after it.
     assert.match(first, /const anchorShift = attributeSettlements\(settled, anchorObservedAtSec\);/);
-    assert.match(first, /anchorCashUsdg: anchorCashUsdg === null \? null : anchorCashUsdg \+ anchorShift\.shiftUsdg6 \+ ownMoved,/);
+    assert.match(first, /anchorCashUsdg: anchorCashUsdg === null \? null : anchorCashUsdg \+ anchorShift\.shiftUsdg6 \+ ownMoved \+ receiptsInInterval,/);
+    // What moved while no worker ran is looked for by its receipt before the
+    // look says or doubts anything, and never from a practice tick; a chain
+    // that does not say puts the look off with its settlements still queued.
+    const plan = first.indexOf("const plan = planFirstObservation({");
+    const practice = first.indexOf("if (practising && !(plan.action === ");
+    const receipt = first.indexOf('const moved = plan.action === "resume-with-drift" ? await bookWhileStopped(plan.driftUsdg, receiptHead) : null;');
+    assert.ok(plan > 0 && practice > plan && receipt > practice && receipt < first.indexOf("await doubtUnreadSettlements(agentId, anchorShift.unread);"));
+    assert.match(first.slice(receipt), /^[^\n]*\n\s*if \(moved === "again"\) \{\s*settlementQueue = \[\.\.\.settled, \.\.\.settlementQueue\];\s*return "held";\s*\}/);
+    assert.match(first, /\} else if \(plan\.action === "resume-with-drift" && moved !== null && moved !== "booked"\) \{[\s\S]{0,300}doubtContributions\(/);
     // Self-hosted: the steady look against the durable reading; the old bare delta is gone.
     assert.match(first, /baselineUsdg: usdg\(prior\.cashUsdg\),\s*since: prior\.at,\s*unattributed: false,\s*settled,\s*cashUsdg,\s*opsInFlight: false,\s*writesInInterval: ledgerWrites > 0 \|\| wroteSince\(earlierLanded, settlementsQueued\),/);
     assert.match(first, /if \(l\.verdict\.action === "infer"\) await record\(l\.verdict\.deltaUsdg, "changed while the worker was stopped"\);/);
@@ -468,9 +477,17 @@ describe("THE BOOKING (review-accounting's nine pins)", () => {
     assert.match(g, /await bookInferredReceipt\(read, \{\s*agentId,\s*mode: "live",\s*deltaUsdg6: residual,\s*flowBookedForTx: \(txHash\) => hasFlowForTx\(agentId, txHash\),/);
     // A booked receipt counts BEFORE anything after it can throw, and a failed
     // refresh leaves the next tick to re-read both peaks.
-    const counted = g.indexOf("receiptsInInterval += residual;");
-    assert.ok(counted > g.indexOf('if (found && found.kind !== "unmatched") {') && counted < g.indexOf("highWaterMarkUsdg = usdg((await getAgentFinancials(agentId)).hwmUsdg);"));
-    assert.match(g, /\} catch \(e\) \{\s*capitalPeakDirty = true;\s*throw e;\s*\}/);
+    const counted = g.indexOf('if (found && found.kind !== "unmatched") return receiptStood(found, residual);');
+    assert.ok(counted > g.indexOf("await bookInferredReceipt(read, {"));
+    const stood = f.slice(f.indexOf("const receiptStood = async ("), at);
+    assert.match(stood, /=> \{\s*receiptsInInterval \+= change;\s*try \{\s*highWaterMarkUsdg = usdg\(\(await getAgentFinancials\(agentId\)\)\.hwmUsdg\);/);
+    assert.match(stood, /\} catch \(e\) \{\s*capitalPeakDirty = true;\s*throw e;\s*\}/);
+    // The same rule, reader and booking for what moved while no worker ran, over
+    // a chain that is asked so much and no more, and never by inference.
+    const stopped = f.slice(f.indexOf("const bookWhileStopped = async ("), f.indexOf("const scanChainFlows = async"));
+    assert.match(stopped, /const chain = scan\.wideLogs \? \{ \.\.\.scan\.chain, getLogs: scan\.wideLogs \} : scan\.chain;\s*const read = await transferScan\(\{ \.\.\.scan, chain: askingAtMost\(chain, RECEIPT_STOP_ASKS\) \}, stoppedFrom, head\);/);
+    assert.match(stopped, /await bookReceiptsTogether\(\{ \.\.\.read, maxSpan: RECEIPT_STOP_SPAN \}, \{\s*agentId,\s*deltaUsdg6: drift,\s*flowBookedForTx: \(txHash\) => hasFlowForTx\(agentId, txHash\),\s*look: lookFrom\(head\),\s*afterEach: receiptStood,\s*\}\);/);
+    assert.doesNotMatch(stopped, /record\(|addFlow\(|adjustAgentHwm\(/);
     // No receipt: the floor rises BEFORE the inferred booking, which is the old one.
     const floor = g.indexOf("receiptFloor = receiptFloorAfter(receiptFloor, head);");
     assert.ok(floor > counted && floor < g.indexOf('await record(residual, "no trade explains this");'));

@@ -15,7 +15,7 @@ const store = await import("./store");
 const { homePaths } = await import("./home");
 const { CASH } = await import("../../packages/core/src/index");
 const { TRANSFER_TOPIC } = await import("./deposit-log");
-const { bookInferredReceipt, scanAndBookDepositWindow } = await import("./deposit-scan");
+const { askingAtMost, bookInferredReceipt, bookReceiptsTogether, scanAndBookDepositWindow } = await import("./deposit-scan");
 const { deriveBootstrapAccounting } = await import("./bootstrap-source");
 const { accountingLicence } = await import("./bootstrap-state");
 const { wrapSqlite } = await import("./db");
@@ -96,7 +96,7 @@ const window = (client: ReconcileChain) => ({
 before(async () => { await store.initStore(); });
 beforeEach(async () => {
   exec("DROP TRIGGER IF EXISTS fail_deposit_peak");
-  for (const table of ["agents", "flows", "journal", "risk_periods"]) exec(`DELETE FROM ${table}`);
+  for (const table of ["agents", "flows", "journal", "risk_periods", "cash_looks"]) exec(`DELETE FROM ${table}`);
   await store.ensureAgent(GRANT);
   await store.adjustAgentHwm(ACCOUNT, 100);
   exec(`UPDATE agents SET mode = 'live' WHERE smart_account = '${ACCOUNT}'`);
@@ -363,6 +363,87 @@ describe("a change inference would book, booked as its receipt instead (flow-inf
     assert.equal(await peak(), 100);
     exec("DROP TRIGGER fail_deposit_peak");
     assert.equal((await infer(chain([transfer("in", TOP_UP, 1)]), TOP_UP)).kind, "booked");
+  });
+});
+
+describe("what moved while no worker ran, by all its receipts together", () => {
+  const stood: [string, bigint][] = [];
+  const LOOK = { cashUsdg6: 130_000_000n, readAt: 1_790_000_000, receiptsFrom: 500n };
+  const together = (client: ReconcileChain, deltaUsdg6: bigint) => {
+    stood.length = 0;
+    return bookReceiptsTogether(window(client), {
+      agentId: ACCOUNT, deltaUsdg6, flowBookedForTx: (tx) => store.hasFlowForTx(ACCOUNT, tx), look: LOOK,
+      afterEach: async (s, moved) => { stood.push([s.kind, moved]); },
+    });
+  };
+  const came = transfer("in", 50_000_000n, 1, hash(61));
+  const went = transfer("out", 20_000_000n, 2, hash(62));
+
+  it("books every one of them when they are the change, and none when they are not", async () => {
+    for (const [logs, delta] of [[[came, went], 50_000_000n], [[came], 30_000_000n], [[], 30_000_000n]] as const) {
+      const r = await together(chain([...logs]), delta);
+      assert.ok(r.kind === "unmatched" && r.unread === undefined, "the chain has said, and will say the same again");
+      assert.equal(flowCount(), 0);
+      assert.equal(await peak(), 100);
+    }
+    assert.equal((await together(chain([went, came]), 30_000_000n)).kind, "booked");
+    assert.deepEqual(stood, [["booked", 50_000_000n], ["booked", -20_000_000n]], "in the order they happened");
+    assert.equal(flowsBySource("chain-log"), 2);
+    assert.equal(await peak(), 130);
+    assert.equal(await store.receiptsFromOf(ACCOUNT, { cashUsdg: LOOK.cashUsdg6, at: LOOK.readAt }), 500n);
+    assert.equal((await together(chain([came, went]), 30_000_000n)).kind, "unmatched", "what is on the books is no part of it");
+    assert.equal(flowCount(), 2);
+  });
+
+  it("one that cannot be written leaves the first standing, and the rest is asked for alone", async () => {
+    exec(`CREATE TRIGGER fail_second BEFORE INSERT ON flows WHEN NEW.direction = 'out'
+      BEGIN SELECT RAISE(ABORT, 'no room for the second'); END`);
+    await assert.rejects(together(chain([came, went]), 30_000_000n), /no room for the second/);
+    exec("DROP TRIGGER fail_second");
+    assert.deepEqual(stood, [["booked", 50_000_000n]]);
+    assert.equal(await store.lastKnownCashReading(ACCOUNT), null, "the reading goes with the last of them");
+    assert.equal(await peak(), 150);
+    assert.equal((await together(chain([came, went]), -20_000_000n)).kind, "booked");
+    assert.deepEqual(stood, [["booked", -20_000_000n]]);
+    assert.equal(flowCount(), 2);
+    assert.equal(await peak(), 130);
+  });
+});
+
+describe("a search that may ask the chain so much and no more", () => {
+  const booked = (tx: string) => store.hasFlowForTx(ACCOUNT, tx);
+
+  it("asks what it may, then fails at once, and books nothing from a window it did not read whole", async () => {
+    let asked = 0;
+    const logs = [transfer("in", 50_000_000n, 1)];
+    const counted = () => chain(logs, { getLogs: async () => { asked += 1; throw new Error("block range too large"); } });
+    const r = await bookInferredReceipt({ ...window(askingAtMost(counted(), { calls: 5, ms: 5_000 })), fromBlock: 1n, toBlock: 5_000_000n, maxSpan: 10_000_000n }, {
+      agentId: ACCOUNT, mode: "live", deltaUsdg6: 50_000_000n, flowBookedForTx: booked,
+    });
+    assert.ok(r.kind === "unmatched" && r.unread === true, "it may be asked again another time");
+    assert.equal(asked, 5);
+    assert.equal(flowCount(), 0);
+    // With enough of them, the same money is found.
+    const enough = await bookInferredReceipt(window(askingAtMost(chain(logs), { calls: 3, ms: 5_000 })), {
+      agentId: ACCOUNT, mode: "live", deltaUsdg6: 50_000_000n, flowBookedForTx: booked,
+    });
+    assert.equal(enough.kind, "booked");
+  });
+
+  it("a chain that never answers is waited for once, and what it says too late books nothing", async () => {
+    let asked = 0;
+    let answer: (logs: RawLog[]) => void = () => {};
+    const late = chain([], { getLogs: () => { asked += 1; return new Promise<RawLog[]>((yes) => { answer = yes; }); } });
+    const began = performance.now();
+    const r = await bookInferredReceipt(window(askingAtMost(late, { calls: 40, ms: 60 })), {
+      agentId: ACCOUNT, mode: "live", deltaUsdg6: 50_000_000n, flowBookedForTx: booked,
+    });
+    assert.ok(r.kind === "unmatched" && r.unread === true);
+    assert.ok(performance.now() - began < 2_000);
+    answer([transfer("in", 50_000_000n, 1)]);
+    await new Promise((yes) => setTimeout(yes, 20));
+    assert.equal(asked, 1, "not asked again");
+    assert.equal(flowCount(), 0);
   });
 });
 

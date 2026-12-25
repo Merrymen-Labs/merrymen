@@ -720,10 +720,12 @@ export function ownReadingStands(args: {
  * inflight-reconcile, so inferring it here would double-count it with the wrong
  * sign. An inferred delta is not an actual capital-flow event.
  *
- * The mechanism that DOES book a real deposit made during downtime is the chain
- * scan, which reads USDG Transfer logs and gives every flow a transaction hash.
- * When it is off or did not cover the window, a material delta means
- * contributions are no longer fully known — recorded as a gap, not papered over.
+ * What DOES book a real deposit made during downtime is its own receipt: the
+ * chain scan where it is on, and else the first look's reading of the account's
+ * USDG transfers since the anchor's cash was read, when together they are the
+ * delta to the micro-USDG (flow-inference.ts RULE 4, ACROSS A STOP). Without
+ * either, a material delta means contributions are no longer fully known —
+ * recorded as a gap, not papered over.
  */
 export function planFirstObservation(args: {
   licence: OpeningBalanceLicence;

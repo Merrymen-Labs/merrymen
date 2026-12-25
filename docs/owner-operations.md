@@ -444,8 +444,9 @@ deploy how its peak is kept from moving twice.
   tenant. With no record at all (an operation no arm read, or a receipt with
   an amount that cannot be read) it holds the tenant too. In the
   `acknowledged` case nothing holds the tenant for that leg, even when no
-  flow books it. The live scanner books it now (above). One that landed while no worker scanned
-  is booked by nothing, and admission does not name it. (A root operation
+  flow books it. The live scanner books it now (above). One that landed while no worker ran
+  is booked by the next start, when the account's USDG transfers since the last look add up
+  to the change in its cash, and otherwise by nothing; admission does not name it. (A root operation
   already held as a misbooked `'swap'` row left its leg unheld the same way
   before this change; the audit below finds those.) Tightening that is a
   change to admission for every trade, left to a reviewed decision.
