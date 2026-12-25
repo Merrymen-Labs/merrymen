@@ -774,7 +774,9 @@ describe("where it appears", () => {
 
 // ── the words ───────────────────────────────────────────────────────────────
 
-const SRC = readFileSync(new URL("./XPosting.tsx", import.meta.url), "utf8");
+// What it says and when it writes are the lifted hook's; the warning's own drawing is the old section's.
+const SRC = readFileSync(new URL("../world/logic/useXPosting.ts", import.meta.url), "utf8")
+  + readFileSync(new URL("./XPosting.tsx", import.meta.url), "utf8");
 const SETTINGS = readFileSync(new URL("./screens/Settings.tsx", import.meta.url), "utf8");
 
 describe("the warning keeps its words", () => {

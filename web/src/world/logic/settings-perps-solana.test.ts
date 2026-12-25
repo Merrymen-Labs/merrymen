@@ -47,4 +47,14 @@ describe("each old drawing runs on its lifted logic", () => {
       "const RETRY_MAX_MS = 30_000;",
     ]);
   });
+
+  it("the X section on useXPosting", () => {
+    runsOn("terminal/XPosting.tsx", "world/logic/useXPosting.ts", "= useXPosting(props);", [
+      `action: "enable"`,
+      `"/api/x/connect"`,
+      `"/api/x/account"`,
+      "const AUTHORIZE = ",
+      "Post on X as ${handle}?",
+    ]);
+  });
 });
