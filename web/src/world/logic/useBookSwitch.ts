@@ -24,7 +24,6 @@ export const bookWords = (shown: boolean): string =>
   shown
     ? "Anyone can see this agent's trade sizes and dollar P&L, what it holds and how much, and its name as a holder on the token pages of what it holds. Its return and the percentage on each trade are public either way."
     : "Its return and the percentage on each trade are public. Turn this on to also publish its trade sizes and dollar P&L, what it holds and how much, and its name as a holder on the token pages of what it holds.";
-export const BOOK_LABEL = "Publish this agent's book: its trade sizes and dollar P&L, what it holds and how much, and its name as a holder on token pages";
 
 export function useBookSwitch({ on, onChanged, owner }: {
   on: boolean;
@@ -53,5 +52,5 @@ export function useBookSwitch({ on, onChanged, owner }: {
   // From inside the drawing: while a save is out, a touch does nothing.
   const toggle = saving ? () => {} : (next: boolean) => void change(next);
 
-  return { saving, error, saved, shown, change, toggle, words: bookWords(shown), label: BOOK_LABEL };
+  return { saving, error, saved, shown, change, toggle, words: bookWords(shown) };
 }

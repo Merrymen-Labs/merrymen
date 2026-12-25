@@ -5,7 +5,11 @@ import type { ProfileAgent } from "@/terminal/profile-view";
 import { statsParts } from "@/terminal/profile-view";
 import { HISTORY_WORDS, returnNotes } from "../../logic/useAgentProfile";
 import { bookWords } from "../../logic/useBookSwitch";
-import { plain, plainAll } from "./plain";
+import { sayOf } from "../../words";
+import * as profile from "./plain";
+import { AGENTS } from "./words";
+
+const say = sayOf(AGENTS), plain = (s: string) => profile.plain(s, say), plainAll = (s: string) => profile.plainAll(s, say);
 
 const OLD = /\b(paper|gas|gasless|equity|capital|contributed|accounting|epoch|P&L|portfolio|reconcil\w*|Chart:)\b|—/i;
 const agent = (o: Record<string, unknown>, p: Record<string, unknown> | null = {}) => ({ slug: "a", name: "A", mode: "live", landed: 1, ...o, ...(p ? { performance: { book: "live", equityUsdg: 10, equityAt: 1_700_000_000, pnlUsdg: 1, pnlBps: 100, pnlAt: 1_700_000_000, publicBook: true, gasComplete: true, held: false, fills: 3, fillsAtMark: 3, lastFillAt: null, funded: true, valuation: "current", ...p } } : {}) }) as unknown as ProfileAgent;

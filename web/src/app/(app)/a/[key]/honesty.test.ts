@@ -11,7 +11,11 @@ import { readLeaderboard } from "@/lib/read-leaderboard";
 import type { ProfileAgent } from "@/terminal/profile-view";
 import { performanceOf } from "@/terminal/agent-performance";
 import { returnNotes } from "@/world/logic/useAgentProfile";
-import { plain } from "@/world/places/agents/plain";
+import * as profile from "@/world/places/agents/plain";
+import { AGENTS } from "@/world/places/agents/words";
+import { sayOf } from "@/world/words";
+
+const plain = (s: string) => profile.plain(s, sayOf(AGENTS));
 
 /**
  * WHAT AN AGENT'S PROFILE IS ALLOWED TO SAY ABOUT IT.

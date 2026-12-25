@@ -3,7 +3,11 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { HOW_RETURNS_ARE_MEASURED } from "../../world/logic/board-rows";
-import { plain } from "../../world/places/agents/plain";
+import * as profile from "../../world/places/agents/plain";
+import { AGENTS } from "../../world/places/agents/words";
+import { sayOf } from "../../world/words";
+
+const plain = (s: string) => profile.plain(s, sayOf(AGENTS));
 import { AGENTS } from "../../world/places/agents/words";
 import { COIN } from "../../world/places/market/words-coin";
 
@@ -104,7 +108,7 @@ describe("the agent profile says what its return is net of", () => {
   it("prints every note, and prints them under the figure", () => {
     const page = at("../../world/places/agents/agent.tsx");
     const figure = page.indexOf("p.returnWords}</p>");
-    const said = page.search(/\{notes\.map\(\(words\) => <p key=\{words\}[^>]*>\{plain\(words\)\}<\/p>\)\}/);
+    const said = page.search(/\{notes\.map\(\(words\) => <p key=\{words\}[^>]*>\{plain\(words, say\)\}<\/p>\)\}/);
     assert.ok(figure > 0 && said > figure);
     assert.ok(page.indexOf("<Best ") > said, "before the next section begins");
     // Where there is no figure the first of them stands in its place, and only then is it left out below.

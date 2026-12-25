@@ -46,16 +46,16 @@ export function Trades({ p, tokens, nowMs }: { p: Profile; tokens: readonly Live
     return <Row key={r.id} title={`${did(r)[0]!.toUpperCase()}${did(r).slice(1)} ${name ?? say("noNameCoin")}`} under={<>{r.at !== null ? <time dateTime={new Date(r.at * 1000).toISOString()} title={exactly(r.at * 1000)}>{agoWords(r.at * 1000, nowMs)}</time> : say("noTime")}{r.paper && <>, <span className="ag-wood">{say("practice")}</span></>}{size && `, ${size}`}</>} href={linkOf(tokens, r.symbol)} art={<Coin name={name} wood={r.paper} />} right={won ? (r.paper ? <span className="ag-wood">{pctBps(r.realizedBps!)}</span> : pctBps(r.realizedBps!)) : undefined} rightUnder={won ? money ?? undefined : undefined} tone={won && !r.paper ? (r.realizedBps! < 0 ? "less" : r.realizedBps! > 0 ? "more" : undefined) : undefined} />;
   };
   return <Part title={say("trades")}>{p.tradesPhase === "unread" ? <p className="ag-long" role="status">{say("tradesUnread")}</p> : p.tradesPhase === "loading" ? <p className="ag-long">{say("lookingUp")}</p> : !rows.length ? <p className="ag-long">{say("tradesNone")}</p> : <>
-    {privacy && <p className="ag-small">{plain(privacy)}</p>}
+    {privacy && <p className="ag-small">{plain(privacy, say)}</p>}
     {both && <div className="ag-filter"><p>{glue(say.with("filterOnly", { what: <Touch key="what" className="mw-gold" sound="tick" label={say("turn", { now: say(now), next: say(next) })} onPress={() => { setSide(next); setLong(FIRST); }}><span className="mw-dots" key={now}>{say(now)}</span></Touch> }))}</p></div>}
     <Rows label={say("trades")}>{rows.slice(0, long).map(line)}</Rows>
     {rows.length > long && <p className="ag-more"><Gold onPress={() => setLong((n) => n + 20)}>{say("showMore")}</Gold></p>}
-    {notes.length > 0 && <Fold label={say("howCounted")}>{notes.map((x) => <p key={x} className="ag-long">{plain(x)}</p>)}</Fold>}</>}</Part>;
+    {notes.length > 0 && <Fold label={say("howCounted")}>{notes.map((x) => <p key={x} className="ag-long">{plain(x, say)}</p>)}</Fold>}</>}</Part>;
 }
 
 export function Holds({ p, tokens, instead }: { p: Profile; tokens: readonly LiveToken[]; /** Nobody has read yet what it holds. */ instead: string | null }) {
   const say = useWords("agents", AGENTS), spoke = p.mentioned.flatMap((s) => { const name = calledWhat(s, null); return name ? [{ s, name, href: linkOf(tokens, s) }] : []; }).slice(0, 8);
   return <Part title={say("holds")}>{p.positions.length ? <Rows label={say("holds")}>{p.positions.map((x) => { const t = tokenFor(tokens, x.symbol), name = calledWhat(x.symbol, t?.name ?? null); return <Row key={x.symbol} title={name ?? say("noNameCoin")} href={linkOf(tokens, x.symbol)} art={<Coin name={name} wood={false} />} right={x.detail} />; })}</Rows>
-    : <><p className="ag-long">{instead ?? plain(p.noPositions)}</p>{spoke.length > 0 && <p className="ag-long">{glue(say.with("spoke", { coins: <>{listed(spoke.map((c) => (c.href ? <Gold small href={c.href}>{c.name}</Gold> : c.name)), say("and"))}</> }))}</p>}</>}</Part>;
+    : <><p className="ag-long">{instead ?? plain(p.noPositions, say)}</p>{spoke.length > 0 && <p className="ag-long">{glue(say.with("spoke", { coins: <>{listed(spoke.map((c) => (c.href ? <Gold small href={c.href}>{c.name}</Gold> : c.name)), say("and"))}</> }))}</p>}</>}</Part>;
 }
 export { Part };
