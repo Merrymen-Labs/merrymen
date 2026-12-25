@@ -91,6 +91,8 @@ async function agent(multiplier = 1.0007751591646306) {
     sell: (amount: number) => swap(NVDA.address, USDG, amount),
     held: async () => (await store.getPaperBook(id, 1_000)).shares.NVDA,
     basis: () => store.getBasis(id, "paper", "NVDA"),
+    /** As a write of it that never arrived leaves it. */
+    basisIs: (b: { qtyRaw: bigint; costUsdg: bigint }) => store.setBasis(id, "paper", "NVDA", b),
     cash: async () => (await store.getPaperBook(id, 1_000)).cashUsdg,
     async store(shares: Record<string, unknown>) {
       await store.getPaperBook(id, 1_000); // opens it
@@ -118,6 +120,22 @@ describe("part sales, and the last one", () => {
       assert.ok(Math.abs(made - ((await a.cash()) - 1_000)) < 1e-5, `${made} is what the cash moved by, ${n}`);
       assert.deepEqual(a.p.events, []);
     }
+  });
+
+  it("A BASIS THAT LACKS A PURCHASE OR A SALE is not made whole by the last sale: no gain or loss comes from the gap", async () => {
+    const a = await agent();
+    await a.buy(100);
+    const one = await a.basis();
+    await a.buy(100);
+    await a.basisIs(one);
+    assert.equal((await a.sell(500)).realized_pnl_usdg, undefined, "half of it was bought at a price nobody wrote down");
+    const b = await agent();
+    await b.buy(200);
+    const whole = await b.basis();
+    await b.sell(100);
+    await b.basisIs(whole);
+    const lost = (await b.sell(500)).realized_pnl_usdg;
+    assert.ok(typeof lost === "number" && lost < 0 && lost > -2, `what this sale lost, and not what the one before it brought: ${lost}`);
   });
 
   it("a sale of what no purchase is on record for still says that its result is unknown", async () => {

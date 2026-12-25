@@ -1011,13 +1011,39 @@ describe("money its owner moves beside the agent's own trade", () => {
     assert.deepEqual(await a.money(), { put: 150, peak: 150, fees: [] });
   });
 
-  it("and not where nothing proves it: a trade that cannot say what it cost, or a chain that does not answer", async () => {
+  it("and all of it when it moved more than once", async () => {
+    for (const hosted of [false, true]) for (const moves of [[50, 20], [50, -30], [-20, -30]]) {
+      const a = await running(hosted), put = 100 + moves[0]! + moves[1]!;
+      await a.tick({ inside: () => a.buy(25, true, receipt("buy", 25)) });
+      for (const m of moves) a.on.owner(m);
+      await a.ticks(2);
+      assert.deepEqual([(await a.money()).put, (await a.money()).fees], [put, []], `${hosted ? "hosted" : "self-hosted"}, ${moves}`);
+    }
+  });
+
+  it("when the chain answers a look or two later, and until then no fee is taken of it", async () => {
+    for (const unheard of [1, 2]) {
+      const a = await running(false);
+      await a.tick({ inside: () => a.buy(25, true, receipt("buy", 25)) });
+      a.on.owner(50);
+      for (let n = 0; n < unheard; n++) {
+        CHAIN.silent = 9;
+        await a.tick();
+        assert.deepEqual(await a.money(), { put: 100, peak: 100, fees: [] }, "nothing is said about it yet");
+      }
+      CHAIN.silent = 0;
+      await a.ticks(2);
+      assert.deepEqual(await a.money(), { put: 150, peak: 150, fees: [] }, `${unheard} unheard`);
+    }
+  });
+
+  it("and not where nothing proves it: a trade that cannot say what it cost, or a chain that never answers", async () => {
     for (const how of ["no receipt", "silent"]) {
       const a = await running(false);
       await a.tick({ inside: () => a.buy(25, true, how === "silent" ? receipt("buy", 25) : {}) });
       a.on.owner(-50);
-      if (how === "silent") CHAIN.silent = 9;
-      assert.equal(await a.tick(), "live", "the check ends as it always did");
+      if (how === "silent") CHAIN.silent = 99;
+      assert.equal(await a.ticks(3), "live", "the check ends as it always did, and is not kept waiting for ever");
       CHAIN.silent = 0;
       await a.ticks(2);
       assert.equal((await a.money()).put, 100, how);
@@ -1025,7 +1051,7 @@ describe("money its owner moves beside the agent's own trade", () => {
   });
 
   it("index.ts writes no baseline while it doubts and a curve price keeps the peak where it was", () => {
-    assert.match(SRC, /await ratchet\.equityRow\(\(\{ flowsHeld \}\) =>\s*addEquity\(agentId, \{[\s\S]{0,700}?\n {8}flowsHeld: flowsHeld \|\| \(accounting\.contributionsDoubted && curveMarked\.length > 0\),\n/);
+    assert.match(SRC, /await ratchet\.equityRow\(\(\{ flowsHeld \}\) =>\s*addEquity\(agentId, \{[\s\S]{0,700}?\n {8}flowsHeld: flowsHeld \|\| \(!paper && accounting\.contributionsDoubted && curveMarked\.length > 0\),\n/);
   });
 });
 

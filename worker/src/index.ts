@@ -5222,20 +5222,21 @@ async function main() {
         const moved = cashUsdg - l.baselineUsdg - receiptsInInterval;
         // The whole change as well: a row is written after its money moved, so one
         // from around a look stands here with money the last reading held already,
-        // or this one does not hold yet. Either way only the one transfer of the
-        // window that no flow row names is booked, and only if it is that amount.
+        // or this one does not hold yet. Either way only the transfers of the
+        // window that no flow row names are booked, all of them, and only when
+        // together they are that amount.
         for (const rest of own === null ? [] : [moved - own, moved]) {
           if (rest === 0n || "none" in window) break;
-          const found = await bookInferredReceipt(await transferScan(scan, window.fromBlock, window.toBlock), {
+          const found = await bookReceiptsTogether(await transferScan(scan, window.fromBlock, window.toBlock), {
             agentId,
-            mode: "live",
             deltaUsdg6: rest,
             flowBookedForTx: (txHash) => hasFlowForTx(agentId, txHash),
             look: lookFrom(receiptHead),
+            afterEach: receiptStood,
           });
-          if (found.kind === "unmatched") continue;
-          await receiptStood(found, rest);
-          break;
+          if (found.kind === "booked") break;
+          // Not said is not "there was none": this change is kept open and asked for again, a few times.
+          if (found.unread && (stopUnread += 1) < STOP_UNREAD_LOOKS) return "held";
         }
       }
     }
@@ -5251,6 +5252,7 @@ async function main() {
     // the window, and the floor still bounds it.
     baselineHead = receiptHead ?? baselineHead;
     receiptsInInterval = 0n;
+    stopUnread = 0;
     const kept = lookFrom(baselineHead);
     if (kept && !opsInFlight) await keepCashLook(agentId, kept);
     return opsInFlight ? "held" : "settled";
@@ -5574,7 +5576,7 @@ async function main() {
   let anchorObservedAtSec: number | null = null;
   /** Where to look for what moved since: the first block its receipt can lie in, as the look that took that observation left it. */
   let stoppedFrom: bigint | null = null;
-  /** How often this start has asked for that receipt and the chain has not said. */
+  /** How often in a row a receipt was asked for and the chain has not said. */
   let stopUnread = 0;
   /** The peak the anchor says was already reached, restored into the local store. */
   let anchorHwmUsdg: bigint | null = null;
@@ -10432,9 +10434,11 @@ async function main() {
         // know the shares and the cash), so realized P&L here is the real thing.
         // The sale that empties a holding sells what its basis holds: the book
         // rounds its shares and the basis does not, and a hair more than the
-        // basis would leave the sale without its result.
+        // basis would leave the sale without its result. Only a hair: a basis
+        // that lacks a purchase or a sale is not made whole by this one.
         const emptied = fill.fill?.side === "sell" && !fill.positions.some((p) => p.symbol === fill.fill!.symbol)
           ? (await getBasis(agentId, "paper", fill.fill.symbol)).qtyRaw : 0n;
+        const rounded = fill.fill && emptied > 0n && Math.abs(Number(emptied) / 1e18 - fill.fill.rawShares) <= 1e-5 + fill.fill.rawShares * 1e-9;
         const booked = fill.fill
           ? await bookFill(
               agentId,
@@ -10443,7 +10447,7 @@ async function main() {
                 side: fill.fill.side,
                 symbol: fill.fill.symbol,
                 // Basis and checkpoints use the same split-invariant inventory units.
-                qtyRaw: emptied > 0n ? emptied : BigInt(Math.round(fill.fill.rawShares * 1e18)),
+                qtyRaw: rounded ? emptied : BigInt(Math.round(fill.fill.rawShares * 1e18)),
                 cashUsdg: usdg(fill.fill.cashUsdg),
                 priceUsd: fill.fill.priceUsd,
               },
@@ -14430,7 +14434,7 @@ async function main() {
         // hosted anchor skip it, the curve does not. So is one in doubt whose
         // peak a curve price kept where it was: the next start would believe it,
         // and charge a fee on money that nobody has booked.
-        flowsHeld: flowsHeld || (accounting.contributionsDoubted && curveMarked.length > 0),
+        flowsHeld: flowsHeld || (!paper && accounting.contributionsDoubted && curveMarked.length > 0),
         // WHEN ITS CASH WAS READ, which is what a restart's `since` must be.
         cashReadAt: cashReadAtSec,
         // WHICH BOOK THIS MARK IS OF. `balances` is the paper ledger above and
