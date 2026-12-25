@@ -161,11 +161,11 @@ export function useStop({ account, refreshAccount }: {
   }
 
   /** The page is hidden, left or closed: what is known by now has to do. The service holds it to the same names. */
-  function leave() { if (phase.current === "counting" || (phase.current === "sending" && !gone.current)) go(); }
+  function leave() { if (phase.current === "counting" || phase.current === "sending") go(); }
 
   function refuse(error: string, note: string | null = null) { show({ phase: "failed", error, note }); latest.current.refreshAccount(); }
 
-  /** The one request. Nothing in here waits before it has left. */
+  /** The one request, once. Nothing in here waits before it has left. */
   function go() {
     const what = asked.current, now = said.current, mine = run.current;
     if (!what || gone.current) return;

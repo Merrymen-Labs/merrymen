@@ -214,6 +214,29 @@ describe("sent once, whatever ends the count", () => {
     assert.equal(sent.length, 1);
   });
 
+  it("hidden again, left and closed while the request is still out: it went once", async () => {
+    let yes: (r: Response) => void = () => {};
+    answer = () => new Promise((r) => { yes = r; });
+    await counting();
+    await turn("hidden");
+    assert.deepEqual([sent, rope.phase], [[STOP_ME], "sending"]);
+    await leavePage();
+    await turn("visible");
+    await turn("hidden");
+    await press(rope.now);
+    assert.deepEqual([sent.length, rope.phase], [1, "sending"]);
+    await press(() => yes(json({ ok: true, replacement: true, state: "stopped" })));
+    assert.deepEqual([sent.length, rope.phase], [1, "accepted"]);
+    // And when the whole app goes away under it.
+    answer = () => new Promise(() => {});
+    await ui.remount(createElement(Shell, { account: live() }));
+    sent = [];
+    await press(rope.now);
+    await ui.render(null);
+    await settle();
+    assert.equal(sent.length, 1);
+  });
+
   it("the page is left, or the app itself goes away", async () => {
     await counting();
     await leavePage();
@@ -323,6 +346,18 @@ describe("asked while it counts, so that a closing page has nothing left to ask"
     assert.deepEqual([sent, rope.phase, rope.error], [[STOP_ME], "accepted", null]);
   });
 
+  it("Stop now is still waiting for its answer when the app reads that nothing is live any more: stopped, and it stays said", async () => {
+    let yes = () => {};
+    held = new Promise((r) => { yes = r; });
+    await read(live());
+    await press(rope.now);
+    await read(none());
+    assert.equal(rope.phase, "stopped");
+    server = null;
+    await press(() => { held = null; yes(); });
+    assert.deepEqual([sent, rope.phase, rope.error], [[], "stopped", null]);
+  });
+
   it("somebody has answered that it is not this one any more: a closing page sends nothing, and says so", async () => {
     for (const [now, words] of [[live({}, THEM), /^The sign-in here changed/], [live({ sessionKeyAddress: NEW_KEY }), /^My permission changed/], [live({ smartAccount: OTHER_ACCOUNT }), /^My permission changed/]] as const) {
       await show();
@@ -369,11 +404,12 @@ describe("asked while it counts, so that a closing page has nothing left to ask"
     let yes = () => {};
     held = new Promise((r) => { yes = r; });
     await read(live());
-    server = live({ sessionKeyAddress: NEW_KEY });
     await press(rope.start);
     await press(rope.keepGoing);
-    held = null; server = live();
+    held = null;
     await press(rope.start);
+    // The first one's answer comes now, and it says something else than the second's.
+    server = live({ sessionKeyAddress: NEW_KEY });
     await press(() => yes());
     await press(rope.now);
     assert.deepEqual([sent, rope.phase], [[STOP_ME], "accepted"]);
