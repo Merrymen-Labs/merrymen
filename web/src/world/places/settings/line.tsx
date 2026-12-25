@@ -41,7 +41,14 @@ export function Line({ id, tale, say, quiet, children, href, unkept }: { id: Lin
 /** What unfolds under a sentence: the thing that changes it, what it does, and what the old page called it. */
 export function Under({ id, say, children, bare }: { id: LineId; say: Speak; children: ReactNode; bare?: boolean }) {
   const el = useRef<HTMLDivElement>(null), { calm, wide } = useFrame(), tent = useMaybeTent(), l = lineOf(id), means = MEANS.has(id) ? say(`${id}_m` as Word) : "";
-  useEffect(() => { const e = el.current; if (!e) return; const t = setTimeout(() => { const r = e.getBoundingClientRect(), floor = window.innerHeight - (wide ? 40 : 190); if (r.bottom > floor || r.top < 130) { const s = e.closest(".fhill"), by = Math.min(r.bottom - floor, r.top - 150); if (s && by) s.scrollBy({ top: r.top < 130 ? r.top - 190 : by, behavior: calm ? "auto" : "smooth" }); } }, calm ? 0 : 340); return () => clearTimeout(t); }, [id, calm, wide]);
+  // What unfolds comes into view, and never so far that its own sentence, or the title over it, slides away under the strip.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const e = el.current, s = e?.closest(".fhill"); if (!e || !s) return; const line = e.closest(".s-line") ?? e.closest(".s-room")?.querySelector("h1"), title = line && !line.previousElementSibling ? line.closest(".s-part")?.querySelector(".s-part-h") : null;
+      const top = (title ?? line ?? e).getBoundingClientRect().top, bottom = e.getBoundingClientRect().bottom, sky = wide ? 26 : 134, floor = window.innerHeight - (wide ? 40 : 190); if (top >= sky && bottom <= floor) return;
+      const by = top < sky ? top - sky : Math.min(bottom - floor, top - sky); if (by) s.scrollBy({ top: by, behavior: calm ? "auto" : "smooth" });
+    }, calm ? 0 : 340); return () => clearTimeout(t);
+  }, [id, calm, wide]);
   const way = tent ? wayOf(tent.f.v) : null, waits = l.dial && way !== null && !wayReads(way, l.dial);
   return <div className="s-under" id={`s-${id}`} ref={el}><div className="s-under-in">
     {waits && <p className="s-waits">{isWay(way) ? WAYS[way].instead : ""} {say("notNow")}</p>}

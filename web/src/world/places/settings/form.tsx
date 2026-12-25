@@ -44,6 +44,8 @@ export interface Tent {
   waits: string | null;
   /** What became of the last such bow, when it was not kept. Whole sentences. */
   bad: string[];
+  /** What he says to such a change, once it was kept. */
+  nods(changes: readonly Change[]): string;
   say: Speak;
 }
 const Ctx = createContext<Tent | null>(null);
@@ -91,8 +93,11 @@ function useKeeping(form: Form | null, { theirs, blocker, look, later }: { their
     look, offsetMin: new Date().getTimezoneOffset(),
   } : null), [form, theirs, blocker, look]);
 
-  /** What he nods to: the one sentence that changed, or how many. */
-  const lineOfChange = (cs: Change[]) => { const ids = [...new Set(cs.map((c) => lineFor(c.key)).filter((x): x is LineId => !!x))], to = f && { ...f, v: { ...f.v, ...Object.fromEntries(cs.map((c) => [c.key, c.to])) } }, one = to && ids.length === 1 ? tell(ids[0]!, to, say) : null; return one ? say(later ? "keptLaterLine" : "keptLine", { line: plainly(one, say) }) : say(later ? "keptLaterMany" : "keptMany", { n: Math.max(ids.length, cs.length) }); };
+  /** What he nods to: the one or two sentences that changed, as they are now, or how many. */
+  const lineOfChange = (cs: readonly Change[]) => {
+    const ids = [...new Set(cs.map((c) => lineFor(c.key)).filter((x): x is LineId => !!x))], news = Object.fromEntries(cs.map((c) => [c.key, c.to])), to = f && { ...f, v: { ...f.v, ...news }, saved: { ...f.saved, ...news } };
+    const said = to && ids.length <= 2 ? ids.map((id) => tell(id, to, say)) : []; return said.length && said.every((t) => t) ? say(later ? "keptLaterLine" : "keptLine", { line: said.map((t) => plainly(t!, say)).join(" ") }) : say(later ? "keptLaterMany" : "keptMany", { n: Math.max(ids.length, cs.length) });
+  };
 
   // A save is over when the form says so, and it was kept when it was read back for the same owner. When the server left a part of it out, the form names that part and the rest was kept.
   useEffect(() => {
@@ -120,10 +125,10 @@ function useKeeping(form: Form | null, { theirs, blocker, look, later }: { their
   /** The value goes into the form and the form is saved in the same breath, so that the owner, the read-back and the refusals are the form's. */
   const atOnce = async (cs: Change[], line: string, how: (form: Form) => Promise<void>): Promise<boolean> => { begin(cs, line, true); await how(now.current!); for (let i = 0; i < 40; i++) { await new Promise((ok) => setTimeout(ok, 30)); if (now.current?.status !== "saving…") break; } return !!now.current?.settingsVerified && !missed(cs, now.current.view).length; };
   // What such a bow could not keep does not stay behind in the ribbon, where an ordinary Keep would do it without the bow.
-  const alone = async (key: string, value: unknown) => { if (waits || busy) return false; const from = savedOf(form, key); flushSync(() => putInto(now.current!, key, value)); const kept = await atOnce([{ key, from, to: value }], say("keptLine", { line: `${nameOf(key, say)}, ${say(value ? "on" : "off")}.` }), (x) => x.save()); if (!kept && now.current) putInto(now.current, key, undefined); return kept; };
-  const hunt = async () => { if (waits || busy) return false; const to: Record<string, unknown> = { strategy: "trencher", assetMode: "crypto", tickSeconds: 15, officialCoinsEnabled: true, discoveryEnabled: true, trencherFastEnabled: true, liveTradingEnabled: true, trencherLiveEnabled: true }; return atOnce(Object.entries(to).map(([key, v]) => ({ key, from: savedOf(form, key), to: v })), say("keptLine", { line: say("hunt_s1", { v: say("hunt_v1") }) }), (x) => x.save({ startTrencher: true })); };
+  const alone = async (key: string, value: unknown) => { if (waits || busy) return false; const from = savedOf(form, key); flushSync(() => putInto(now.current!, key, value)); const kept = await atOnce([{ key, from, to: value }], lineOfChange([{ key, from, to: value }]), (x) => x.save()); if (!kept && now.current) putInto(now.current, key, undefined); return kept; };
+  const hunt = async () => { if (waits || busy) return false; const to: Record<string, unknown> = { strategy: "trencher", assetMode: "crypto", tickSeconds: 15, officialCoinsEnabled: true, discoveryEnabled: true, trencherFastEnabled: true, liveTradingEnabled: true, trencherLiveEnabled: true }; const told = tell("hunt", { ...f, v: { ...f.v, ...to }, saved: { ...f.saved, ...to } }, say)!; return atOnce(Object.entries(to).map(([key, v]) => ({ key, from: savedOf(form, key), to: v })), say(later ? "keptLaterLine" : "keptLine", { line: plainly(told, say) }), (x) => x.save({ startTrencher: true })); };
   const putBack = old && !changes.length && !busy ? () => { const back = old.map((c) => ({ key: c.key, from: c.to, to: c.from })); flushSync(() => { for (const c of back) putInto(now.current!, c.key, c.to ?? ""); }); const cs = changesOf(now.current!); begin(cs, lineOfChange(cs)); void now.current!.save(); } : null;
 
   const state: KeepState = saving ? "saving" : after?.kind === "failed" ? (lone.current ? "none" : "failed") : changes.length || Object.keys(form.numError).length ? "open" : after?.kind === "kept" ? "kept" : "none";
-  return { form, f, changes, busy, state, found: found === changes.length ? found : 0, notes: after?.notes ?? [], bad: after?.kind === "failed" && lone.current ? after.notes : [], put, keep, undo, putBack, alone, hunt, move, maker, waits, say };
+  return { form, f, changes, busy, state, found: found === changes.length ? found : 0, notes: after?.notes ?? [], bad: after?.kind === "failed" && lone.current ? after.notes : [], put, keep, undo, putBack, alone, hunt, move, maker, waits, nods: lineOfChange, say };
 }

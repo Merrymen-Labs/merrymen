@@ -32,11 +32,11 @@ export const PARTS: Partial<Record<ThingId, readonly { title: Word; ids: readonl
   box: [{ title: "p_trade", ids: ["lookevery", "slip", "venue", "desk", "desksteps", "fee"] }, { title: "p_checks", ids: ["impact", "pool", "jump", "raised", "smallest"] }, { title: "p_contracts", ids: ["vault", "breaker", "v4", "pons"] }, { title: "p_test", ids: ["selftest"] }, { title: "own_title", ids: ["streams", "chainkeys", "minekeys", "computer", "voicenotes"] }, { title: "p_off", ids: ["practice", "practicemoney"] }],
 };
 
-export function Thing({ id, tent, one, why, perps, solana }: { id: ThingId; tent: Tent | null; one: First | null; why: ReactNode; perps: boolean; solana: boolean }) {
+export function Thing({ id, tent, one, why, next, perps, solana }: { id: ThingId; tent: Tent | null; one: First | null; why: ReactNode; next?: ReactNode; perps: boolean; solana: boolean }) {
   const say = useWords("settings", SETTINGS), open = useOpenLine(), said = saidIn(one);
   const rest = linesOf(id).filter((x) => !said.includes(x) && hasLine(x, { hosted: tent?.f.hosted ?? true, fomo: tent?.form.fomoOn === true, fleetOnly: tent?.form.fomoFleetOnly === true, perps, solana, phase: tent ? "ready" : "out" })), parts = PARTS[id];
   return <>
-    {one && <Head {...one} say={say} />}{why && <p className="s-why">{why}</p>}
+    {one && <Head {...one} say={say} />}{why && <p className="s-why">{why}</p>}{next}
     {open && said.includes(open) && !OPEN_BODY.has(open) && <Under key={open} id={open} say={say}><Control id={open} say={say} /></Under>}
     {tent ? <Body id={id} say={say} perps={perps} /> : null}
     {id === "account" ? <Account say={say} /> : id === "bell" ? <Bell say={say} /> : tent && !parts ? <Monologue ids={rest.filter((x) => !OPEN_BODY.has(x))} tent={tent} say={say} /> : null}

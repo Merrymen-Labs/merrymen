@@ -18,12 +18,12 @@ const originalFetch = globalThis.fetch;
 let install: TestInstall, route: { GET: (r: Request) => Promise<Response>; PUT: (r: Request) => Promise<Response> }, ui: ReturnType<typeof testDom>;
 /** Who this browser is signed in as; another tab may change it. */
 let signedIn: `0x${string}` | null, sent: Stored[], nods: string[], /** Settings a server from before them does not know: it takes the rest and lists these. */ unknown: string[], /** The next answers to a read, and to a save, instead of the real ones. */ read: (() => Response) | null, write: (() => Response) | null;
-let tent: Tent | null, phase: Phase;
+let tent: Tent | null, phase: Phase, /** What Merrymen itself holds back for this agent. */ blocker: string | null;
 
 before(async () => { install = await openTestInstall(); route = await import("@/app/api/settings/route"); });
 after(() => install.close());
 beforeEach(async () => {
-  ui = testDom(); signedIn = OWNER_A; sent = []; nods = []; unknown = []; read = write = null; tent = null; forgetLeft(); install.hosted(true);
+  ui = testDom(); signedIn = OWNER_A; sent = []; nods = []; unknown = []; read = write = null; blocker = null; tent = null; forgetLeft(); install.hosted(true);
   for (const owner of [OWNER_A, OWNER_B]) await getSettingsStore("spot").put(owner, { strategy: "even-keel", buyPerTickUsdg: 25 });
   globalThis.fetch = async (input, init) => {
     const url = String(input), method = init?.method ?? "GET"; if (url !== "/api/settings") return json({}, 404); const as = signedIn;
@@ -35,7 +35,7 @@ beforeEach(async () => {
 afterEach(async () => { await ui.close(); globalThis.fetch = originalFetch; });
 
 const show: Show = { again() {}, glance() {}, kept: (line) => { nods.push(line); }, came() {}, ordered() {}, quiet: () => () => {} };
-const shell = () => ({ account: { session: { hosted: true, address: signedIn }, status: { exists: true, grant: null, liveBlocker: null } }, mineSlug: "7y2kq0m4c1x9h001", stoppedAgent: null, chat: { refreshSettings() {} }, agentDown: null }) as never;
+const shell = () => ({ account: { session: { hosted: true, address: signedIn }, status: { exists: true, grant: null, liveBlocker: blocker } }, mineSlug: "7y2kq0m4c1x9h001", stoppedAgent: null, chat: { refreshSettings() {} }, agentDown: null }) as never;
 function Peek({ now }: { now: Phase }) { tent = useMaybeTent(); phase = now; return null; }
 const page = () => h(Speak, { tongue: null, children: h(ShowIs, { value: show }, h(Framed, { solana: false, perps: false, children: h(OwnerIs, { shell: shell(), children: h(Tented, { children: (p: Phase) => h(Peek, { now: p }) }) }) })) });
 const settle = async (ms = 60) => { for (let gone = 0; gone < ms; gone += 6) await act(async () => { await new Promise((ok) => setTimeout(ok, 6)); }); };
@@ -82,6 +82,10 @@ describe("real money and the hunt have a bow of their own", () => {
   it("the lock is sent alone, at once, for its owner, and there is no quick way back", async () => {
     await open(); const kept = await drawn(() => tent!.alone("liveTradingEnabled", true));
     assert.equal(kept, true); assert.deepEqual(sent, [{ liveTradingEnabled: true, owner: OWNER_A }]); assert.equal((await stored(OWNER_A)).liveTradingEnabled, true); assert.equal(tent!.putBack, null, "what a bow opened, only that bow shuts");
+  });
+  it("he nods to what holds then: never that he keeps his hands off when the lock was just opened, and never that he trades while Merrymen's is shut", async () => {
+    await open(); await drawn(() => tent!.alone("liveTradingEnabled", true)); assert.match(nods[0]!, /I trade with real money/); await settle(); await drawn(() => tent!.alone("liveTradingEnabled", false)); assert.match(nods[1]!, /don.t touch real money/);
+    blocker = "real-trading-not-open"; await ui.render(page()); await settle(); await drawn(() => tent!.alone("liveTradingEnabled", true)); assert.match(nods[2]!, /Merrymen.s is still shut/); assert.ok(!/I trade with/.test(nods[2]!)); await drawn(() => tent!.hunt()); assert.match(nods[3]!, /once Merrymen.s lock is open/); assert.ok(!/with real money/.test(nods[3]!));
   });
   it("neither is drawn while something else waits: no other change ever travels with real money", async () => {
     await open(); await put("buyPerTickUsdg", 10); assert.ok(tent!.waits); assert.equal(await drawn(() => tent!.alone("liveTradingEnabled", true)), false); assert.equal(await drawn(() => tent!.hunt()), false); assert.equal(sent.length, 0); assert.equal(tent!.changes.length, 1);

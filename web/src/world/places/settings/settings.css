@@ -3,9 +3,9 @@
 
 /* ── the word in the sky ──────────────────────────────────────────────── */
 /* The word stands behind him and behind the trees: the picture is clear where there is only sky. */
-.finsky.s-insky { z-index: 2; }
+.finsky.s-insky { z-index: 2; } .finsky.s-insky.s-before { z-index: 3; } /* where the whole tent is seen its trees stand high: there the word hangs before them */
 /* In a wide window the lantern hangs to its left and the rope to its right. */
-.f[data-wide] .finsky.s-insky { padding-left: 208px; padding-right: 156px; }
+.f[data-wide] .finsky.s-insky { padding-left: 220px; padding-right: 172px; }
 .s-sky { display: grid; overflow: visible; } .s-skyw { grid-area: 1/1; min-width: 0; will-change: transform; } .s-skyw:not([data-near]) { height: 0; visibility: hidden; }
 .s-word { max-width: 1100px; margin: 0 auto; } .s-word .mw-big-tap { display: block; line-height: .84; } .s-word .mw-big-in { display: inline-block; }
 .s-ltr { display: inline-block; white-space: pre; transform-origin: 50% 88%; }
@@ -22,7 +22,7 @@
 .s-rope-ask { padding: 0 14px 0 20px; } .f[data-wide] .s-rope-ask { padding: 0 6px; }
 .s-ask { position: relative; display: flex; align-items: flex-end; height: 44px; }
 .s-ask-in { appearance: none; -webkit-appearance: none; flex: 1; min-width: 0; height: 44px; margin: 0; padding: 8px 36px 0 0; border: 0; border-radius: 0; background: none; color: var(--cream); font: 650 19px/1.2 var(--say); caret-color: var(--gold); outline: none; user-select: text; -webkit-user-select: text; }
-.s-ask-in::placeholder { color: var(--lilac); opacity: 1; font-size: clamp(13.5px, 4.3vw, 18.5px); } .mw .s-ask-in:focus-visible { outline: none; box-shadow: none; }
+.s-ask-in::placeholder { color: var(--lilac); opacity: 1; font-size: clamp(13.5px, 4.3vw, 18.5px); } .mw .s-ask .s-ask-in:is(:focus, :focus-visible) { outline: none; box-shadow: none; background-image: none; }
 .s-ask-f { position: absolute; right: 0; bottom: -7px; width: 40px; height: 62px; overflow: visible; transform-origin: 30% 100%; transform: rotate(10deg); transition: transform .5s var(--spring); pointer-events: none; } .s-ask:focus-within .s-ask-f { transform: rotate(-14deg) translate(-4px, -3px); }
 .s-ask-x { position: absolute; right: -8px; bottom: -4px; width: 44px; height: 48px; display: grid; place-items: center; } .s-ask-x path { fill: none; stroke: var(--gold); stroke-width: 3.6; stroke-linecap: round; } .s-ask-x[data-down] { transform: scale(.86) rotate(12deg); }
 .s-hang { position: relative; height: 104px; touch-action: pan-y; cursor: grab; overflow: hidden; margin-top: -6px; padding-top: 0; } .s-hang:active { cursor: grabbing; }
@@ -63,7 +63,7 @@
 @keyframes s-unfold { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; } }
 .s-line .s-under-in { margin-left: -48px; } .s-under-in > * { max-width: 100%; }
 .s-means, .s-old, .s-waits { margin: 0; color: var(--soft); max-width: 32em; text-wrap: pretty; } .s-old { color: var(--quiet); font-size: 15px; } .s-waits { color: var(--aside); } .s-guard { color: var(--aside); }
-.s-measure { width: 100%; display: flex; flex-direction: column; align-items: center; } .s-zero { margin: 2px 0 0; font: 600 19px/1.3 var(--say); }
+.s-measure { width: 100%; display: flex; flex-direction: column; align-items: center; } .s-measure .mw-notch { font-size: clamp(13px, calc((100cqi - 108px)/((var(--n)*var(--big-k) + var(--m, 0))*1.24)), 28px); } /* so that the chosen one, which is bigger, does not touch the next */ .s-zero { margin: 2px 0 0; font: 600 19px/1.3 var(--say); }
 
 /* ── what was found, and a change on paper ────────────────────────────── */
 .s-found { text-align: left; padding-top: 6px; } .s-try { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font: 600 20px/1.3 var(--say); } .s-try-t { margin: 0 0 2px; color: var(--soft); font-size: 17px; }
@@ -86,7 +86,7 @@
 
 /* ── a thing that needs no unfolding ──────────────────────────────────── */
 .s-body { width: 100%; margin-top: 10px; } .s-step { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; } .f[data-wide] .s-step { align-items: flex-start; text-align: left; } .f[data-wide] .s-under-in { align-items: flex-start; text-align: left; }
-.s-step > *, .s-under-in > * { max-width: 100%; } .s-more { margin: 0; font: 600 19px/1.4 var(--say); } .s-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; color: var(--soft); text-align: left; max-width: 32em; } .s-list li { position: relative; padding-left: 26px; } .s-list li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 15px; height: 5px; border-radius: 3px 5px 2px 4px; background: var(--gold); transform: rotate(-7deg); }
+.s-step > *, .s-under-in > * { max-width: 100%; } .s-more { margin: 0; font: 600 19px/1.4 var(--say); display: flex; flex-wrap: wrap; justify-content: center; gap: 0 26px; } .f[data-wide] .s-more { justify-content: flex-start; } .s-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; color: var(--soft); text-align: left; max-width: 32em; } .s-list li { position: relative; padding-left: 26px; } .s-list li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 15px; height: 5px; border-radius: 3px 5px 2px 4px; background: var(--gold); transform: rotate(-7deg); }
 .s-part { width: 100%; margin-top: 22px; text-align: left; } .s-part .s-lines { margin-top: 8px; } .s-part-h { position: relative; display: inline-block; margin: 0; font: 400 31px/1.15 var(--big); letter-spacing: var(--big-k); color: var(--gold); } .s-part-h svg { position: absolute; left: 0; right: 0; bottom: -7px; width: 100%; height: 8px; overflow: visible; } .s-part-h path { fill: none; stroke: var(--plum); stroke-width: 4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .s-part-t { margin: 8px 0 4px; font: 700 18px/1.3 var(--say); color: var(--cream); } .s-under .s-part { margin-top: 8px; }
 

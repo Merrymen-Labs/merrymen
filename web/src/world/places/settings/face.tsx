@@ -98,7 +98,7 @@ export function Mirror({ phase, mine }: { phase: Phase; mine: MyLook }) {
         <div className="s-mirror-more"><p className="s-trick"><Gold small onPress={trick}>{say("mir_move")}</Gold> <span className="s-trick-m">{say("mir_fun")}</span></p>{phase.kind !== "out" && <PictureLine say={say} />}</div>
       </>}
     </OnHill>
-    {!reading && spot !== "face" && <Pin at="me" up={-0.965}><Ring say={say} x={deg} seen={seen} onTurn={turnBy} /></Pin>}
+    {!reading && spot !== "face" && <Pin at="me" up={-0.9}><Ring say={say} x={deg} seen={seen} onTurn={turnBy} /></Pin>}
     {line && <Pin at="me" dx={wide ? 190 : 116} dy={wide ? -30 : -6} keep={10} else={{ x: 0.66, y: 0.4 }}><Bubble key={line.n} small tail="left" seed={who ?? ""} leaving={line.going}>{line.text}</Bubble></Pin>}
     {tent && <Keeper />}
   </>;

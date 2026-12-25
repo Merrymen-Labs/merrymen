@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useCalm, Gold, Mist, Say, Trouble, Why } from "../../kit";
+import { cx } from "../../kit/touch";
 import { useFrame, useOwner, useTouched } from "../../frame/frame";
 import { InSky, OnHill } from "../../frame/hill";
 import { useNow } from "../../frame/now";
@@ -49,7 +50,7 @@ export function Front({ phase, look, mine }: { phase: Phase; look: Look | null; 
 
   // ── looking for something ─────────────────────────────────────────────────
   const has = useCallback((id: LineId) => hasLine(id, { hosted: tent?.f.hosted ?? true, fomo: tent?.form.fomoOn === true, fleetOnly: tent?.form.fomoFleetOnly === true, perps, solana, phase: phase.kind }), [tent?.f.hosted, tent?.form.fomoOn, tent?.form.fomoFleetOnly, perps, solana, phase.kind]);
-  const hits = useFound(text, say, has), asks = text.trim() !== "" || paper.on, found = useMemo(() => (text.trim() ? new Set<string>(hits.flatMap((e) => (e.thing ? [e.thing] : []))) : null), [hits, text]);
+  const { hits, so } = useFound(text, say, has, tent), asks = text.trim() !== "" || paper.on, found = useMemo(() => (text.trim() ? new Set<string>(hits.flatMap((e) => (e.thing ? [e.thing] : []))) : null), [hits, text]);
   const away = () => { setText(""); input.current?.blur(); }, open1 = () => { const e = hits[0]; if (paper.on) { document.querySelector<HTMLElement>(".s-paper button")?.focus(); return; } if (e) { away(); go(e.href); } };
   useEffect(() => { if (at.ask) input.current?.focus(); }, [at.ask]); useEffect(() => { if (at.line) setText(""); }, [at.line]);
   const [left, setLeft] = useState<{ say: string; by: ThingId } | null>(null), took = (keys: string[], out: string | null) => { setText(""); input.current?.blur(); const id = keys.map(lineForKey).find((x): x is LineId => !!x), to = id ? LINES[id].thing : things[index]!; setLeft(out ? { say: out, by: to } : null); if (id) go(thingHref(to), { replace: true }); };
@@ -70,30 +71,30 @@ export function Front({ phase, look, mine }: { phase: Phase; look: Look | null; 
   const head = at.line !== null && (saidIn(one).includes(at.line) || OPEN_BODY.has(at.line) || at.line === "sound" || at.line === "language"), top = asks || writes ? ("full" as const) : head ? 404 : 480;
   const pull = Math.max(180, (w - wall) * 0.58), who = useWho(phase);
   return <OpenLine value={at.line}>
-    <InSky className="s-insky"><SkyWords reel={reel} names={names} /></InSky>
+    <InSky className={cx("s-insky", spot === "" && "s-before")}><SkyWords reel={reel} names={names} /></InSky>
     {f.locked ? null : <Pull onGrab={() => reel.grab()} onDrag={(dx, t) => reel.drag(dx / pull, t)} onDrop={() => reel.drop(1)} onTap={(p) => { if (p < 0.16) reel.step(-1); else if (p > 0.84) reel.step(1); }} />}
     <OnHill label={say("title")} title={say(thing === "birds" ? "birdsTop" : (`${thing}Short` as Word))} top={top} className="s">
       <Rope reel={reel} tools={tools} width={width} tight={writes || !!text} dim={found} label={say("bar")}><AskLine text={text} setText={setText} say={say} onOpen={open1} onFocus={setWrites} inputRef={input} /></Rope>
       {tent && <Teller text={text} onPaper={(on, only) => setPaper((p) => (p.on === on && p.only === only ? p : { on, only }))} took={took} away={away} />}
-      {asks || writes ? <div className="s-found">{text.trim() ? paper.on ? null : hits.length ? <Found hits={hits} say={say} now={(id) => nowSaid(id, tent)} /> : <><Say as="p" size="s">{say("nothing")}</Say><Gold href="/chat">{say("nothingAsk")}</Gold><Examples say={say} pick={setText} /></> : paper.on ? null : <Examples say={say} pick={(t) => { setText(t); input.current?.focus(); }} />}</div>
-        : <Room key={thing} thing={thing} phase={phase} tent={tent} one={one} perps={perps} solana={solana} left={left?.by === thing ? left.say : null} below={thing === "me" ? <StillThere who={who} mine={mine} say={say} /> : null} />}
+      {asks || writes ? <div className="s-found">{text.trim() ? paper.on ? null : hits.length ? <Found hits={hits} so={so} say={say} now={(id) => nowSaid(id, tent)} /> : <><Say as="p" size="s">{say("nothing")}</Say><Gold href="/chat">{say("nothingAsk")}</Gold><Examples say={say} pick={setText} /></> : paper.on ? null : <Examples say={say} pick={(t) => { setText(t); input.current?.focus(); }} />}</div>
+        : <Room key={thing} thing={thing} phase={phase} tent={tent} one={one} perps={perps} solana={solana} left={left?.by === thing ? left.say : null} next={thing === "me" ? <StillThere who={who} mine={mine} say={say} /> : null} />}
     </OnHill>
     {tent && <Keeper />}
   </OpenLine>;
 }
 
 /** What he says about the thing in front of him, and what follows below it. */
-function Room({ thing, phase, tent, one, perps, solana, left, below }: { thing: ThingId; phase: Phase; tent: Tent | null; one: First | null; perps: boolean; solana: boolean; /** What the server did not take of the last change, in its own words. */ left: string | null; below: ReactNode }) {
+function Room({ thing, phase, tent, one, perps, solana, left, next: first1 }: { thing: ThingId; phase: Phase; tent: Tent | null; one: First | null; perps: boolean; solana: boolean; /** What the server did not take of the last change, in its own words. */ left: string | null; /** A question that waits for an answer: it comes right after his first sentence. */ next: ReactNode }) {
   const say = useWords("settings", SETTINGS), door = useDoor(), { s } = useNow(), { stoppedAgent, account } = useOwner(), free = thing === "me" || thing === "bell" || thing === "account";
   const shut = useRef(door.shut); shut.current = door.shut; useEffect(() => { const on = () => shut.current(); document.addEventListener("s-shut", on); return () => document.removeEventListener("s-shut", on); }, []);
   let body: ReactNode;
   if (phase.kind === "reading" && (!free || (thing === "me" && !one))) body = <Mist>{say("reading")}</Mist>;
-  else if (phase.kind === "out" && thing === "me") body = <><Say as="h1" size="l">{say.with("me_out", { v: <Gold href="/wardrobe">{say("me_outV")}</Gold>, connect: <Gold href="/create">{say("outConnect")}</Gold> })}</Say></>;
+  else if (phase.kind === "out" && thing === "me") body = <><Say as="h1" size="l">{say.with("me_out", { v: <Gold href="/wardrobe">{say("me_outV")}</Gold>, connect: <Gold href="/create">{say("outConnect")}</Gold> })}</Say>{first1}</>;
   else if (phase.kind === "unread" && !free) body = <Trouble onRetry={phase.retry} retry={say("again")}>{say("unread")}</Trouble>;
   else if (phase.kind === "out" && !free) body = <><Say as="h1" size="l">{say.with("outH", { v: <Gold href="/create">{say("outConnect")}</Gold> })}</Say><Why>{say("outWhy")}</Why></>;
   else {
     const why = !tent ? null : stoppedAgent ? say("stoppedWhy") : s.kind === "silent" ? say("silentWhy") : account && account.status.exists === false && thing !== "me" && thing !== "bell" ? say.with("noneWhy", { v: <Gold small href="/create">{say("noneMeet")}</Gold> }) : null;
-    body = <Thing id={thing} tent={tent} one={one} why={why} perps={perps} solana={solana} />;
+    body = <Thing id={thing} tent={tent} one={one} why={why} next={first1} perps={perps} solana={solana} />;
   }
-  return <div className="s-room">{body}{below}{left && <p className="s-means s-guard" role="alert">{left}</p>}</div>;
+  return <div className="s-room">{body}{left && <p className="s-means s-guard" role="alert">{left}</p>}</div>;
 }

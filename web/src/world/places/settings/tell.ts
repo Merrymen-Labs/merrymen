@@ -79,7 +79,7 @@ export function tell(line: LineId, f: Facts, say: Speak): Tale | null {
     case "xvoice": return { word: "xvoice_s", gold: say(f.v.xVoice === "dry" ? "xvoice_dry" : "xvoice_default") };
     case "telegram": return telegram(f, say);
     case "orders": { const t = String(f.v.agentBrief ?? "").trim(); return t ? { word: "orders_s1", gold: `“${opening(t)}”` } : { word: "orders_s0", gold: say("orders_v0") }; }
-    case "hunt": { if (wayOf(f.v) !== "trencher") return { word: "hunt_s0", gold: say("hunt_v0") }; return yes(f, "liveTradingEnabled") && yes(f, "trencherLiveEnabled") ? { word: "hunt_s1", gold: say("hunt_v1") } : { word: "hunt_sP", gold: say("hunt_vP") }; }
+    case "hunt": { if (wayOf(f.v) !== "trencher") return { word: "hunt_s0", gold: say("hunt_v0") }; if (!yes(f, "liveTradingEnabled") || !yes(f, "trencherLiveEnabled")) return { word: "hunt_sP", gold: say("hunt_vP") }; return { word: f.hold === "sells-only" ? "hunt_sS" : f.theirs === null ? "hunt_sU" : f.theirs ? "hunt_s1" : "hunt_sH", gold: say("hunt_v1") }; }
     case "focus": return f.v.discoveryFocus === "new-projects" ? { word: "focus_s1", gold: say("focus_v1") } : { word: "focus_s0", gold: say("focus_v0") };
     case "ai": return { word: "ai_s", gold: f.mind.name };
     case "aikey": { const s = f.secrets[f.mind.keyField]; return !f.mind.needsKey ? { word: "aikey_s0", gold: say("aikey_vNone") } : s?.set ? { word: "aikey_s1", gold: say("aikey_v1", { hint: s.hint ?? "" }) } : { word: "aikey_s0", gold: say(f.hosted ? "aikey_v0" : "aikey_vMine") }; }

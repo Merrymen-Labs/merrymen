@@ -31,6 +31,11 @@ it("real money: his own lock, theirs, one that was not read, and the hold on buy
   // A key that was turned and not kept yet changes nothing about what holds now.
   assert.equal(words(real({ ...facts({ liveTradingEnabled: true }), saved: { liveTradingEnabled: false } }, say)), shut);
 });
+it("the hunt is said to use real money only when both his switches and Merrymen's lock let it", () => {
+  const on = { strategy: "trencher", liveTradingEnabled: true, trencherLiveEnabled: true }, said = (over: Record<string, unknown>, rest: Partial<Facts> = {}) => words(tell("hunt", facts(over, rest), say)), real1 = said(on);
+  assert.match(real1, /with real money/); for (const other of [said({ ...on, trencherLiveEnabled: false }), said({ ...on, liveTradingEnabled: false }), said(on, { theirs: false, hold: "not-open" }), said(on, { theirs: false, hold: "orders-held" }), said(on, { hold: "sells-only" }), said({ ...on, strategy: "dip-hunter" })]) assert.ok(!/with real money/.test(other), other);
+  assert.match(said(on, { theirs: null }), /if Merrymen.s lock is open/);
+});
 it("Telegram that could not be read is never told as off or as missing", () => {
   const at = (kind: string) => words(telegram({ ...facts(), telegram: { kind } as Facts["telegram"] }, say)), unread = at("unread"); for (const other of ["no-token", "off", "elsewhere", "linked", "held"]) assert.notEqual(unread, at(other)); assert.ok(!/\boff\b|no bot|not connected/i.test(unread), unread);
 });

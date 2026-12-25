@@ -6,15 +6,15 @@
  */
 import { useEffect, useMemo, useRef } from "react";
 import { riskWarning } from "@merrymen/core";
-import { Art, Bow, Gold, Paper, play, Row, Rows } from "../../kit";
+import { Art, Bow, Gold, Paper, play, Row, Rows, Say } from "../../kit";
 import { Feather } from "../../kit/quill";
 import { Touch } from "../../kit/touch";
 import { useFrame } from "../../frame/frame";
 import { useShow } from "../../frame/show";
 import { useTellHim } from "../../logic/useTellHim";
 import { figureText, type Speak } from "./figures";
-import { find, indexOf, lineForKey, type Entry } from "./find";
-import { nameOf, useTent } from "./form";
+import { already, find, indexOf, lineForKey, type Entry } from "./find";
+import { nameOf, useTent, type Tent } from "./form";
 import { lineOf, type LineId } from "./table";
 import { plainly, tell } from "./tell";
 
@@ -28,9 +28,12 @@ export function AskLine({ text, setText, say, onOpen, onFocus, inputRef }: { tex
 }
 
 /** What was found, first the best. Each one says how it is set now. */
-export function useFound(text: string, say: Speak, has: (id: LineId) => boolean): readonly Entry[] { const index = useMemo(() => indexOf(say, has), [say, has]); return useMemo(() => find(index, text), [index, text]); }
-export function Found({ hits, say, now }: { hits: readonly Entry[]; say: Speak; now: (id: LineId) => string | null }) {
-  return <Rows label={hits.length === 1 ? say("foundOne") : say("found", { n: hits.length })}>{hits.map((e: Entry) => <Row key={e.id} href={e.href} art={<Art name={e.art} size={38} />} title={e.name} under={e.line ? now(e.line) ?? undefined : say("goThere")} />)}</Rows>;
+export function useFound(text: string, say: Speak, has: (id: LineId) => boolean, tent: Tent | null): { hits: readonly Entry[]; /** What was asked for is so already. */ so: boolean } {
+  const index = useMemo(() => indexOf(say, has), [say, has]), form = tent?.form, now = useMemo(() => (form ? { ...form.view.defaults, ...form.view.values } as Record<string, unknown> : null), [form?.view.defaults, form?.view.values]);
+  return useMemo(() => { const so = now && form ? already(text, now, { symbols: form.proposalSymbols, hosted: form.view.owner !== null }).flatMap((id) => index.find((e) => e.id === id) ?? []) : []; return so.length ? { hits: so, so: true } : { hits: find(index, text), so: false }; }, [index, text, now]);
+}
+export function Found({ hits, so, say, now }: { hits: readonly Entry[]; so: boolean; say: Speak; now: (id: LineId) => string | null }) {
+  return <>{so && <Say as="p" size="s">{say("soAlready")}</Say>}<Rows label={hits.length === 1 ? say("foundOne") : say("found", { n: hits.length })}>{hits.map((e: Entry) => <Row key={e.id} href={e.href} art={<Art name={e.art} size={38} />} title={e.name} under={e.line ? now(e.line) ?? undefined : say("goThere")} />)}</Rows></>;
 }
 
 export function Examples({ say, pick }: { say: Speak; pick(t: string): void }) {
@@ -60,7 +63,7 @@ export function Teller({ text, onPaper, took, away }: { text: string; onPaper(on
   const rows = t.rows, asked = useRef<typeof rows>([]); if (rows.length) asked.current = rows;
   // A word that is found and also means nothing to change is no reason for a paper: only a change, a link, or something it had to leave out of a change.
   const shown = t.proposed && (rows.length > 0 || fromLink || t.refused.some((r) => /\d|\bon\b|\boff\b/i.test(r.phrase))); useEffect(() => { onPaper(shown, shown && !text); }, [shown, !text]);
-  useEffect(() => { if (t.saved) { const keys = asked.current.filter((r) => t.applied.includes(`${r.label}: ${r.afterText}`)).map((r) => r.key), line = say("asked", { list: t.applied.join(", ") }); hear(line); show.kept(line); took(keys, t.error); } }, [t.saved]);
+  useEffect(() => { if (t.saved) { const kept = asked.current.filter((r) => t.applied.includes(`${r.label}: ${r.afterText}`)), keys = kept.map((r) => r.key), line = tent.nods(kept.map((r) => ({ key: r.key, from: t.current[r.key], to: r.after }))); hear(line); show.kept(line); took(keys, t.error); } }, [t.saved]);
   if (!shown) return null; const value = (key: string, v: unknown, plain: string) => { const id = lineForKey(key), fig = id ? lineOf(id).figure : undefined; return fig && typeof v === "number" ? figureText(fig, v, say) : plain; };
   return <div className="s-paper"><Paper title={fromLink ? say("linkTitle") : say("askTitle")} live="polite" seed={9}>
     {fromLink && <p className="s-paper-p">{say("linkWhy")}</p>}
@@ -69,7 +72,7 @@ export function Teller({ text, onPaper, took, away }: { text: string; onPaper(on
     {!rows.length && <p className="s-paper-p">{say("askOnlyLeftOut")}</p>}
     {t.error && <p className="s-paper-p s-bad" role="alert">{t.error}</p>}
     <div className="s-paper-do">{rows.length > 0 && <Bow tone="paper" key={rows.map((r) => `${r.key}${String(r.after)}`).join()} busy={t.status === "applying"} disabled={tent.busy} onDraw={t.approve}>{t.status === "applying" ? say("approving") : say("approve")}</Bow>}
-      <Gold small onPress={() => { dismiss(); away(); }}>{say("dontChange")}</Gold></div>
+      {t.status === "applying" ? null : <Gold small onPress={() => { dismiss(); away(); }}>{say("dontChange")}</Gold>}</div>
   </Paper></div>;
 }
 export const nowSaid = (id: LineId, tent: { f: Parameters<typeof tell>[1]; say: Speak } | null): string | null => { if (!tent) return null; const t = tell(id, tent.f, tent.say); return t ? plainly(t, tent.say) : null; };
