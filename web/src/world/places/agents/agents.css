@@ -168,4 +168,6 @@ html[data-calm] .mw :is(.ag-y-fly,.ag-y-fall,.ag-y-lean,.ag-y-lit .ag-y-willow){
 /* What is pressed has a finger's room of its own, also where the next thing lies close by: the words reach up into the empty edge over them, a line of the talk into the gaps over and under it, and one that answers another down past its time. Nothing moves by it. */
 .ag .mw-words{padding-top:20px;margin-top:-14px}.ag .mw-word{min-height:58px;padding-top:23px;margin-top:-14px}
 .ag-l-say{position:relative;padding-block:11px;margin-block:-11px}.ag-play>:first-child .ag-l-say{padding-top:10px;margin-top:-10px}.ag-q+.ag-l-say{padding-block:0 26px;margin-block:0 -26px}
+/* In what somebody just did, two gold words can stand one under the other. The first reaches up into the gap over the sentence, the next ones down, and the small word that ends it up again. */
+.ag-w-s .mw-gold::after{top:0;transform:translate(-50%,0)}.ag-w-s>.mw-gold:first-child::after,.ag-w-s>:first-child .mw-gold::after{top:auto;bottom:0}.ag-w-b .mw-gold-s::after{top:auto;bottom:-2px;height:48px;transform:translate(-50%,0)}
 .ag-when .mw-touch::after{top:calc(50% - 8px)}@media (max-height:639px){.ag-when .mw-touch::after{top:calc(50% - 4px)}}
