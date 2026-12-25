@@ -109,6 +109,23 @@ describe("each old screen runs on its lifted logic", () => {
     ]);
   });
 
+  it("telling your agent how to work on useTellHim", () => {
+    runsOn("terminal/SettingsProposal.tsx", "world/logic/useTellHim.ts", "} = useTellHim(props);", [
+      "understandSettingsText(",
+      "decodeProposalLink(",
+      "buildProposal(",
+      "body.owner = props.owner",
+      '"/api/settings"',
+      "props.onApplied()",
+    ]);
+    // What a change risks is drawn beside it, before the button that approves it.
+    const drawn = code("terminal/SettingsProposal.tsx");
+    const warns = drawn.indexOf("riskWarning(r.risk, r.after)"), approves = drawn.indexOf("onClick={approve}");
+    assert.ok(warns > 0 && approves > warns);
+    // And what was left out is said even when nothing else is on offer.
+    assert.match(code("world/logic/useTellHim.ts"), /const proposed = proposal !== null && \(rows\.length > 0 \|\| refused\.length > 0\);/);
+  });
+
   it("the wallet sign-in on useWalletSignIn", () => {
     runsOn("terminal/HostedControls.tsx", "world/logic/useWalletSignIn.ts", "=useWalletSignIn({onDone});", [
       `method:"personal_sign"`,
