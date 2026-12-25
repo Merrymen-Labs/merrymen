@@ -2427,7 +2427,7 @@ test("off the live list a paper account has only its limits and no mode switch; 
   assert.equal(ui.container.querySelectorAll("input[type=radio]").length, 0, "no mode switch at all");
   assert.doesNotMatch(ui.container.textContent!, /saved mode: /);
   // Saved limits fold to one line, and the form opens only when asked for.
-  assert.match(ui.container.textContent!, /limits: 10 USDG a trade · 50 USDG a day · 20 trades a day · 20% maximum drawdown · until \d{4}-\d\d-\d\d \d\d:\d\d UTC/);
+  assert.match(ui.container.textContent!, /limits: 10 USDG a trade · 50 USDG a day · 20 trades a day · 20% maximum drawdown · until \d{4}-\d\d-\d\dT\d\d:\d\d/);
   assert.equal(button("Save limits"), undefined);
   await press("Change limits");
   assert.ok(button("Save limits"));
@@ -2609,21 +2609,6 @@ test("on the list, while the server says the registered permission allows more t
   await ui.click("Save Solana mode and limits");
   assert.equal(saved.length, 1, "nothing sent");
   assert.ok(ui.container.textContent!.includes(solanaLiveCapRefusal(state.binding.limits!, SOLANA_LIVE_CAP_DEFAULTS, "save")!), ui.container.textContent!);
-});
-
-test("a paper trade reads as what went in, what came out and when; open positions read as words", () => {
-  const WRAPPED = "So11111111111111111111111111111111111111112", token = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
-  const at = Date.UTC(2026, 10, 9, 11, 50);
-  const buy = { side: "buy", createdAtMs: at, inputAmountRaw: "10000000", outputAmountRaw: "111234567", intent: { inputMint: SOLANA_USDG_MINT, outputMint: WRAPPED } };
-  assert.equal(desk.paperTradeLine(buy, []), "Buy · 10 USDG → 0.111234567 wrapped SOL · 2026-11-09 11:50 UTC");
-  // Another token's amount needs its decimals: from a lot still held, otherwise the row names the token alone.
-  const sell = { side: "sell", createdAtMs: at, inputAmountRaw: "250000", outputAmountRaw: "1500000", intent: { inputMint: token, outputMint: SOLANA_USDG_MINT } };
-  assert.equal(desk.paperTradeLine(sell, [{ mint: token, decimals: 5 }]), "Sell · 2.5 DezX…B263 → 1.5 USDG · 2026-11-09 11:50 UTC");
-  assert.equal(desk.paperTradeLine(sell, []), "Sell · DezX…B263 → 1.5 USDG · 2026-11-09 11:50 UTC");
-  // A malformed record still reads as its side; it never throws and blanks the list.
-  assert.equal(desk.paperTradeLine({ side: "buy", createdAtMs: Number.NaN, inputAmountRaw: "x", intent: null }, []), "Buy");
-  assert.equal(desk.paperTradeLine({ side: "buy", createdAtMs: 1e20 }, []), "Buy");
-  assert.deepEqual([0, 1, 2].map((count) => desk.openPositions(count)), ["No open positions.", "1 open position.", "2 open positions."]);
 });
 
 test("owner controls show only where they act on something: none for a paper account that never went live", async () => {

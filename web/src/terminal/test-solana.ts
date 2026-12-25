@@ -9,11 +9,12 @@
  */
 import { createElement as h, type ReactNode } from "react";
 import { SOLANA_USDG_MINT } from "../../../packages/core/src/ids";
+import type { SolanaPaperLimits } from "../../../packages/core/src/solana";
 import { displaySolanaAmount as display } from "@/lib/solana-amounts";
 import { SOLANA_OTHER_SIGN_IN, solanaAccountLoginText } from "@/lib/solana-sign-in";
 import { secondsUntil } from "@/world/logic/solana-permission";
 import { useSolanaAutomation } from "@/world/logic/useSolanaAutomation";
-import { limitsSummary, LOGIN_NAMES, paperTradeLine, QUICK_SHARES, SETUP_LABELS, useSolanaDesk, WSOL, type SolanaDesk } from "@/world/logic/useSolanaDesk";
+import { LOGIN_NAMES, QUICK_SHARES, SETUP_LABELS, useSolanaDesk, WSOL, type SolanaDesk } from "@/world/logic/useSolanaDesk";
 import { ACTION_NAMES, reviewedEffect, useSolanaOwnerActions } from "@/world/logic/useSolanaOwnerActions";
 import { useSolanaRecovery } from "@/world/logic/useSolanaRecovery";
 
@@ -25,6 +26,9 @@ const told = (d: { error: string; notice: string }) => [d.error ? h("p", { key: 
 /** What a hook holds: its name, a colon, and the thing itself. */
 const holds = (name: string, value: ReactNode) => (value === null || value === undefined || value === false ? null : h("p", { key: name, "data-holds": name }, `${name}: `, value));
 const coin = (mint: string) => (mint === SOLANA_USDG_MINT ? "USDG" : "wrapped SOL"), of = (raw: string, mint: string) => `${display(raw, mint === SOLANA_USDG_MINT ? 6 : 9)} ${coin(mint)}`;
+
+/** The limits a hook holds, one figure after the other. */
+const bounds = (l: SolanaPaperLimits) => `${display(l.perTradeUsdg)} USDG a trade · ${display(l.dailyUsdg)} USDG a day · ${l.maxOpsPerDay} trades a day · ${l.maxDrawdownBps / 100}% maximum drawdown · until ${new Date(l.expiresAtMs).toISOString()}`;
 
 export default function TestSolana({ onSignedIn }: { onSignedIn?: () => void }) {
   const d = useSolanaDesk({ onSignedIn }), r = d.signInRefusal;
@@ -50,13 +54,13 @@ function Paper({ d }: { d: SolanaDesk }) {
     const offer = d.dustOffer(p);
     return h("div", { key: p.mint }, holds("lot", `${display(p.amountRaw, p.decimals)} of ${p.mint}`), !offer && p.mint !== WSOL ? press("Check for write-off", () => d.pressCheckDust(p), d.busy) : null, !offer && p.mint === WSOL ? press("Sell all", () => d.sellAll(p.amountRaw), d.busy) : null,
       !offer ? null : offer.confirming ? [holds("to write off", "asked"), press("Write off at zero", d.pressWriteOff, d.busy), press("Keep it", d.keepLot, d.busy)] : [holds("nobody buys", "all of it"), press("Write off…", () => d.askWriteOff(offer), d.busy)]);
-  }), d.bookStats.map((line) => h("span", { key: line, className: "stat" }, line)), h("ul", null, book.trades?.map((t) => h("li", { key: t.requestId }, paperTradeLine(t, d.paperLots)))));
+  }), d.bookStats.map((line) => h("span", { key: line, className: "stat" }, line)), h("ul", null, book.trades?.map((t) => h("li", { key: t.requestId }, `${t.side} ${t.requestId}`))));
 }
 
 function Permission({ d }: { d: SolanaDesk }) {
   const held = d.registration?.limits ?? d.review?.limits;
   return h("section", null, holds("ready", d.live?.ready === true && "yes"), (d.live?.blockers ?? []).map((t) => h("p", { key: t }, t)), holds("deposit to", d.depositAddress), holds("deposit", d.depositPaused && "paused"), holds("program trusted", d.programTrusted ? "yes" : "no"),
-    holds(d.registration ? "signed" : "to sign", held && limitsSummary(held)), d.review && [holds("fee", d.review.terms.priorityFeeLamports), holds("needs", d.review.requiredLamports), holds("left", secondsUntil(d.review.deadline))], holds("permission", !d.registration && !d.review && d.reviewLapsed && "ran out"),
+    holds(d.registration ? "signed" : "to sign", held && bounds(held)), d.review && [holds("fee", d.review.terms.priorityFeeLamports), holds("needs", d.review.requiredLamports), holds("left", secondsUntil(d.review.deadline))], holds("permission", !d.registration && !d.review && d.reviewLapsed && "ran out"),
     h("p", null, !d.registration && d.binding!.limits ? d.registerBlock() : null),
     d.review && !d.registration ? [press("Sign permission with my wallet", d.pressSign, d.cannotSign()), press("Discard prepared permission", d.discardReview, d.busy)]
       : press(d.registration ? "Finish permission registration" : "Register bounded trading permission", d.pressRegister, d.cannotRegister()));
@@ -73,7 +77,7 @@ function Trade({ d }: { d: SolanaDesk }) {
 function Limits({ d }: { d: SolanaDesk }) {
   const lim = d.binding!.limits, live = d.mode === "live";
   return h("section", null, holds("live closed", d.liveClosed), d.usage && holds("used", `${display(d.usage.usedRaw)} of ${display(lim!.dailyUsdg)} USDG, ${d.usage.trades} of ${lim!.maxOpsPerDay} trades, ${d.usedShare}%`),
-    d.limitsFolded ? [holds("limits", limitsSummary(lim!)), press("Change limits", d.changeLimits, d.busy)] : [d.limitsExpired ? press("Renew for 7 days", d.pressRenew, d.busy) : null,
+    d.limitsFolded ? [holds("limits", bounds(lim!)), press("Change limits", d.changeLimits, d.busy)] : [d.limitsExpired ? press("Renew for 7 days", d.pressRenew, d.busy) : null,
       d.offersLive ? [tick("Paper · simulated funds", !live, () => d.chooseMode("paper"), "radio", d.busy), tick("Live · real funds", live, () => d.chooseMode("live"), "radio", d.busy)] : null, holds("caps", live && d.liveCaps ? "in force" : null),
       input("USDG per trade", d.perTrade, d.setPerTrade), input("USDG per 24 hours", d.daily, d.setDaily), input("Trades per 24 hours", d.ops, d.setOps), input("Maximum drawdown (%)", d.drawdown, d.setDrawdown), input("Permission duration (hours)", d.duration, d.setDuration),
       live ? [input("SOL sold per trade", d.perTradeSol, d.setPerTradeSol), input("SOL sold per 24 hours", d.dailySol, d.setDailySol), tick("I authorize real Solana trades", d.consent, d.setConsent)] : null,

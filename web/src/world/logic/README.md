@@ -1142,9 +1142,9 @@ Another wallet, on another chain, for SOL against USDG. It opens only where the 
 | Name | Type | What it is |
 |---|---|---|
 | `.cashRaw` | USDG | What is there in dollars. The hook has no worth of the whole: do not add SOL to it |
-| `.positions` | `{ mint, amountRaw, decimals }[]` | What is held. `mint === WSOL` is wrapped SOL. `openPositions(n)` says the count |
+| `.positions` | `{ mint, amountRaw, decimals }[]` | What is held. `mint === WSOL` is wrapped SOL |
 | `bookStats` | `string[]` | "Started with …", "Realized P&L …", ready to draw. Below them: "Results exclude network fees and account rent." |
-| `.trades` | newest first | A line each: `paperTradeLine(trade, paperLots)` |
+| `.trades` | newest first | What went in, what came out and when, each only where it is known: `toldOf(trade, paperLots)` in `places/money/huts/solana/said.ts` |
 | `sellAll(position.amountRaw)` | function | "Sell all", only at wrapped SOL. It fills the form and brings `#solana-trade` into view. It sends nothing |
 
 **Buying and selling**
@@ -1172,9 +1172,9 @@ Another wallet, on another chain, for SOL against USDG. It opens only where the 
 
 | Name | Type | What it is |
 |---|---|---|
-| `limitsFolded`, `limitsSummary(binding.limits)`, `changeLimits()` | `boolean`, `string`, function | True: one line and "Change limits". False: the form |
+| `limitsFolded`, `changeLimits()` | `boolean`, function | True: the saved limits (`binding.limits`) in one sentence and "Change limits". False: the form |
 | `usage`, `dailyRaw`, `usedShare` | `{ usedRaw, trades } \| null`, `bigint`, 0 to 100 | "Last 24 hours: … of … USDG traded · … of … trades." `usage` null: not readable, draw neither line nor bar |
-| `limitsExpired`, `pressRenew` | `boolean`, function | "Your limits expired at {`utcMinute(binding.limits.expiresAtMs)`}. Trading resumes once they are renewed.", "Renew for 7 days". Practice only |
+| `limitsExpired`, `pressRenew` | `boolean`, function | "Your limits expired at {`binding.limits.expiresAtMs`}. Trading resumes once they are renewed.", "Renew for 7 days". Practice only |
 | `perTrade`, `daily`, `ops`, `drawdown`, `duration`, each with its `set…` | text | "USDG per trade" 10, "USDG per 24 hours" 50, "Trades per 24 hours" 20 (1 to 96), "Maximum drawdown (%)" 20 (0.01 to 100), "Permission duration (hours)" 168 (up to 168; real money starts at 24) |
 | `perTradeSol`, `dailySol`, each with its `set…` | text | Only while `mode === "live"`: "SOL sold per trade" 0.1, "SOL sold per 24 hours" 0.5 |
 | `offersLive` | `boolean` | Whether there is a choice at all. False: no switch, and no word about real money |
@@ -1472,7 +1472,7 @@ The rules under "For all of them" at the top hold here too. And these:
 | Just now | [`useFeed`](#usefeed-the-posts), [`readNews`](#readnews-just-now-as-sentences) |
 | Ranking | [`useBoard`](#useboard-the-ranking), [`readRanking`](#readranking-its-groups-flags-and-words) |
 | somebody's page | [`useAgentProfile`](#useagentprofile-an-agents-page), [`useGrowthChart`](#usegrowthchart-its-growth), [`useBookSwitch`](#usebookswitch-show-everybody-my-book) |
-| a list of trades | [`useSwaps`](#useswaps-a-list-of-trades) |
+| a list of trades | mine: `feed.trades` in [`owner-feed`](#owner-feed-my-own-numbers); somebody else's: `recentTrades` in [`useAgentProfile`](#useagentprofile-an-agents-page) |
 | "$3.10 more than you put in", the belt | [`owner-feed`](#owner-feed-my-own-numbers) |
 | my home, my page | [`useHome`](#usehome-my-home), [`useYou`](#useyou-my-page) |
 | a Perps chart | [`usePerpsChart`](#useperpschart-a-perps-chart) |
@@ -1968,7 +1968,7 @@ There is an `agent` **and** a `profileError`: say it above the page. With a `pro
 
 | Name | Type | What it is |
 |---|---|---|
-| `tradesPhase`, `recentTrades` | `"unread" \| "loading" \| "ready"` | With `"ready"` give `swapRowsOfProfile(recentTrades)` to [`useSwaps`](#useswaps-a-list-of-trades) |
+| `tradesPhase`, `recentTrades` | `"unread" \| "loading" \| "ready"` | `recentTrades` is only there to be drawn with `"ready"` |
 | `tradeNotes` | `string[]` | The sentences under the list |
 | `topTradesPhase`, `topTrades` | `"absent" \| "unread" \| "none" \| "ready"` | Its best sales. `topTradeFigures(trade, showMoney)` from `@/terminal/profile-view` gives `{ pct, usd, tone }`. `"absent"`: say nothing |
 | `showMoney` | `boolean` | May dollars be shown on this page at all. One rule for the whole page |
@@ -2007,40 +2007,6 @@ It is growth without deposits and withdrawals. It is not the same figure as the 
 
 ---
 
-### `useSwaps`: a list of trades
-
-`useSwaps({ rows, showMoney, emptyTitle, tapeFull?, limit?, allowPnlCards? })`
-
-| | Somebody's page | The owner's own |
-|---|---|---|
-| `rows` | `swapRowsOfProfile(recentTrades)` | `swapRowsOfDesk(mine.moves)` |
-| `showMoney` | `showMoney` of the page | `true` |
-| `emptyTitle` | "No completed buys or sells recorded in this trading period." | `ownerTradeEmptyTitle(recovery)` from `@/terminal/recovery-view` |
-| `tapeFull` | | `mine.moves.length >= DESK_TAPE_ROWS` |
-| `allowPnlCards` | never | `true` |
-
-`swapRowsOf…` and `DESK_TAPE_ROWS` are in `@/terminal/swaps`. Give the owner's list a `key` of the account.
-
-| Returns | Type | What it is |
-|---|---|---|
-| `shown`, `items` | `SwapItem[]` | 8 (`limit`), or all: `{ kind: "row", row }`, or `{ kind: "tried", key, … }`, where refusals of one reason are folded into one line: `triedWords(item)` |
-| `tab`, `pickTab(id)`, `setTab` | one of `TABS` | All, Buys, Sells |
-| `expanded`, `toggleExpanded`, `setExpanded` | | Show all |
-| `empty` | `string` | What stands there without rows |
-| `onPnlCard`, `card`, `cardAvailable`, `closeCard`, `setCard` | | The picture of a sale: `line.card && onPnlCard` → a button that calls `onPnlCard(line.card)`; while `card && cardAvailable`, draw it with [`usePnlCard`](#usepnlcard-the-picture-of-a-sale) |
-| `nowMs` | `number` | For `swapAge(row.at, nowMs)` → `{ text, title, iso } \| null` |
-
-`swapLineOf({ row, tokens: live.tokens, showMoney })` is one line:
-
-- `{ phase: "swap", size, token, name, chip, card }`. `chip` is `{ text, tone }`: what a **sale** made. `size` is null where dollars are not shown. **`token` was found by its ticker, which another coin may wear:** do not open a page or show a picture from it for a coin. The owner's own list has the address: `trade.token` in [`owner-feed`](#owner-feed-my-own-numbers).
-- `{ phase: "move", size, words: { pill, line } }`: money that moved and no trade. Never draw it as one.
-
-`row.status` is `"filled" | "pending" | "refused" | "reverted"`, `row.paper` is practice, `row.why` the agent's reason (owner only), `row.reason` why it was refused.
-
-The owner's own trades can also be drawn from `feed.trades` below: each with its address, its proof and what the owner can do. What only `useSwaps` has is the folded refusals and the picture of a sale.
-
----
-
 ### `owner-feed`: my own numbers
 
 ```ts
@@ -2059,7 +2025,7 @@ const spent = spentToday(feed, nowMs);
 | `"deposits-withheld"`, `"deposits-unknown"` | What was put in is not certain yet |
 | `"not-measured"` | Nothing was measured yet |
 
-**For the belt take `account.status.spentUsdg`** (the last part of `SERVER.md`): it is exact, and the very sum the day's limit is judged by. `spentToday` → `{ usdg, atLeast } | null` is what the list of trades alone can say, for a server that does not send that yet: real buys that landed in the last 24 hours, and nothing else. With `atLeast` say "at least $12.00". Null: a dash. Never the `spent` of `useYou`: it counts sales and practice too.
+**For the belt take `account.status.spentUsdg`** (the last part of `SERVER.md`): it is exact, and the very sum the day's limit is judged by. `spentToday` → `{ usdg, atLeast } | null` is what the list of trades alone can say, for a server that does not send that yet: real buys that landed in the last 24 hours, and nothing else. With `atLeast` say "at least $12.00". Null: a dash.
 
 **`feed`** is null while nothing was read, or when there are no books yet.
 
@@ -2174,7 +2140,7 @@ The rules under "For all of them" hold here too. These hooks sign, send and stop
 | "Watching for it." and "is in" | [`useArrivalWatch`, `useArrival`](#usearrivalwatch-and-usearrival-is-it-in) |
 | an address to copy, a wallet kept here | [`useCopyAddress`, `useCopy`, `useSavedWalletRow`](#usecopyaddress-usecopy-usesavedwalletrow) |
 | $MERRYMEN in another wallet | [`useHolderLink`](#useholderlink-merrymen-in-another-wallet) |
-| "Your permission is from before the last change" | [`useResignPrompt`](#useresignprompt-the-permission-is-too-old) |
+| "Your permission is from before the last change" | `resignPromptApplies` from `@/terminal/resign-prompt-state`; Home's note asks it (`places/home/notes.tsx`) |
 | Gloam, in and out | [`useGloamFunding`, `useGloamWithdrawal`](#usegloamfunding-and-usegloamwithdrawal-gloam) |
 | the bowl | [`useEnergyNote`](#useenergynote-the-bowl) |
 
@@ -2561,23 +2527,9 @@ Before the signature: "It moves no funds.", and that a wallet counts for one acc
 
 ---
 
-### `useResignPrompt`: the permission is too old
-
-`useResignPrompt({ exists, grantedAt, tenant, href })`, mounted by the shell: `exists={account ? account.status.exists : null}`, `grantedAt={account?.status.grant?.grantedAt ?? null}`, `tenant` the signed-in address or null, `href={resignHref}`. Null means not read. Not on Solana, not on a Perps page, not during a money check.
-
-| `phase` | What to draw |
-|---|---|
-| `"hidden"` | Nothing |
-| `"dialog"` | The question, once for each change of the rules: it was signed before the last update, so some trades may be refused; renewing ends the old permission first and costs network fees; anything changed since then counts from the new signature on. `go`, or `dismiss` |
-| `"strip"` | One quiet line with `go`. It has no way to be closed and stays until the permission is new |
-
-`dialog` is a ref for a real `<dialog>`; without one, draw your own and leave it. `go` is a whole page load and signs nothing.
-
----
-
 ### `useGloamFunding` and `useGloamWithdrawal`: Gloam
 
-`useGloamFunding({ address, chainId })` → `href` (null: draw nothing), `copyAddress`, `status` (`"copying" | "copied" | "failed" | null`), `copyBlocked`. The words are `fund.gloam.*` in the messages. When copying did not work, the whole address stands there.
+`useGloamFunding({ address, chainId })` → `href` (null: draw nothing), `copyAddress`, `status` (`"copying" | "copied" | "failed" | null`), `copyBlocked`. The words are `GLOAM` in `world/words-gloam.ts`. When copying did not work, the whole address stands there.
 
 `useGloamWithdrawal({ wallet: gloamWallet({ account, chainId, ownerKey, privyOwner }) })`, only when `gloamWithdrawalOffered(chainId)`, with `key={chainId + account}`. One that was saved always lies on top of "Take money out": mount it when the place opens, not when somebody unfolds it.
 

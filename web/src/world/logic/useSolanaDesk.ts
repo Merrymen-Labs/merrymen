@@ -37,15 +37,6 @@ const LIVE_DEFAULT_HOURS = "24";
 /** The steps of the one-press setup (startSetup), and what its button says while each runs. */
 type SetupStep = "wallet" | "verify" | "limits" | "portfolio";
 export const SETUP_LABELS: Record<SetupStep, string> = { wallet: "Creating your wallet…", verify: "Approve the signature in your wallet…", limits: "Saving your limits…", portfolio: "Opening your portfolio…" };
-/** A time as this page shows trades and limits: to the minute, in UTC. Null for anything that is not a real instant. */
-export function utcMinute(ms: unknown): string | null {
-  return typeof ms === "number" && Number.isFinite(new Date(ms).getTime()) ? `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC` : null;
-}
-/** Saved limits in one line, for an account whose limits need no attention. */
-export function limitsSummary(limits: SolanaPaperLimits): string {
-  return [`${display(limits.perTradeUsdg)} USDG a trade`, `${display(limits.dailyUsdg)} USDG a day`, `${limits.maxOpsPerDay} trades a day`,
-    `${limits.maxDrawdownBps / 100}% maximum drawdown`, `until ${utcMinute(limits.expiresAtMs) ?? "an unknown time"}`].join(" · ");
-}
 type RuntimeStatus = {
   owner: string; requestedMode: "paper" | "live"; paper: SolanaPaperSnapshot | null;
   live: { ready: boolean; canExit?: boolean; cashTokenAccount?: string | null; blockers: string[]; programId: string | null; vault: string | null; session: string | null; pending: Receipt[];
@@ -193,26 +184,6 @@ export const QUICK_SHARES = [["25%", 4n], ["50%", 2n], ["Max", 1n]] as const;
 function signedUsdg(raw: unknown): string | null {
   if (typeof raw !== "string" || !/^-?(0|[1-9][0-9]*)$/.test(raw) || raw.length > 41) return null;
   return (raw.startsWith("-") || raw === "0" ? "" : "+") + display(raw);
-}
-/** The portfolio's position count, in words. */
-export const openPositions = (count: number) => count === 0 ? "No open positions." : `${count} open position${count === 1 ? "" : "s"}.`;
-/**
- * One recorded paper trade as its owner reads it: what went in, what came out, and when, in UTC like every time on this
- * page. An amount is shown only where its decimals are known (USDG, wrapped SOL, or a lot still held). A malformed record
- * still reads as its side and time; it never blanks the list.
- */
-export function paperTradeLine(trade: { side?: unknown; createdAtMs?: unknown; inputAmountRaw?: unknown; outputAmountRaw?: unknown; intent?: { inputMint?: unknown; outputMint?: unknown } | null },
-  positions: readonly { mint: string; decimals: number }[]): string {
-  const leg = (mint: unknown, raw: unknown) => {
-    if (typeof mint !== "string" || !mint) return null;
-    const label = mint === SOLANA_USDG_MINT ? "USDG" : mint === WSOL ? "wrapped SOL" : `${mint.slice(0, 4)}…${mint.slice(-4)}`;
-    const decimals = mint === SOLANA_USDG_MINT ? 6 : mint === WSOL ? 9 : positions.find((lot) => lot.mint === mint)?.decimals;
-    const amount = typeof decimals === "number" && Number.isInteger(decimals) && decimals >= 0 && decimals <= 18 ? displaySolanaAmountOrNull(raw, decimals) : null;
-    return amount === null ? label : `${amount} ${label}`;
-  };
-  const from = leg(trade.intent?.inputMint, trade.inputAmountRaw), to = leg(trade.intent?.outputMint, trade.outputAmountRaw);
-  const at = utcMinute(trade.createdAtMs);
-  return [trade.side === "sell" ? "Sell" : trade.side === "buy" ? "Buy" : "Trade", from && to ? `${from} → ${to}` : null, at].filter(Boolean).join(" · ");
 }
 type WrittenOffBook = Partial<SolanaPaperSnapshot> & Pick<SolanaPaperSnapshot, "cashRaw" | "positions">;
 /**
