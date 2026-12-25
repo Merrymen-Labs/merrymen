@@ -44,6 +44,7 @@ import { checkCanonicalWall, type WallVerdict } from "@/lib/canonical-wall";
 import { privyTokenOf, verifyPrivyToken } from "@/lib/privy";
 import { withReadDb } from "@/lib/ledger";
 import { readAgentEnergy } from "@/lib/agent-energy";
+import { readDaySpending, type DaySpending } from "@/lib/day-spending";
 import { readAgentPerps } from "@/lib/agent-perps";
 import { perpsCreationAllowed, perpsWalletRefused } from "@/lib/perps-enabled";
 import { NO_STORE_HEADERS, walletUnknown } from "@/lib/route-guard";
@@ -210,6 +211,16 @@ export interface AgentStatus {
    * never as a balance of 0 that sends somebody to buy what they already hold.
    */
   energy?: EnergyStatus | null;
+  /**
+   * THE LAST 24 HOURS AS THE DAY'S LIMITS COUNT THEM (lib/day-spending.ts):
+   * real money only, landed and still on its way told apart. Spot only.
+   *
+   * NULL IS "NOT READ", never "nothing spent". Absent on an older server.
+   */
+  spentUsdg?: DaySpending["spentUsdg"];
+  opsToday?: DaySpending["opsToday"];
+  pendingUsdg?: DaySpending["pendingUsdg"];
+  dayEasesAt?: DaySpending["dayEasesAt"];
 }
 
 /**
@@ -1296,6 +1307,11 @@ export async function GET(req: Request) {
   // A Perps wallet has no energy to report: its wall carries no energy buy (D5).
   const energy = wallet === "spot" ? await readAgentEnergy(grant.smartAccount) : null;
 
+  // THE DAY, of this account and no other. Best effort like energy: unread is
+  // null and the status still answers. A Perps day has its own rules and its
+  // own report, so a Perps answer says none of this.
+  const day = wallet === "spot" ? await readDaySpending(grant.smartAccount, Math.floor(Date.now() / 1000)) : null;
+
   // AFTER BOTH HEARTBEAT SOURCES, so it judges whichever one answered: the
   // file self-hosted, the mirrored row hosted. See terminal/worker-stale.ts.
   // Never heard from is null whatever the tick, so that costs no settings read.
@@ -1332,6 +1348,7 @@ export async function GET(req: Request) {
     gasSponsored,
     liveBlocker,
     energy,
+    ...(day ?? {}),
     ...(hostedTenant ? { recovery } : {}),
   };
   if (wallet === "spot") return statusResponse(status);
