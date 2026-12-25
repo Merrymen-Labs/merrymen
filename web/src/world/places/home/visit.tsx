@@ -8,7 +8,7 @@ import type { Point } from "../../engine/api";
 import { useFrame } from "../../frame/frame";
 import { Pin } from "../../frame/hill";
 import { Bubble } from "../../kit";
-import type { Answer } from "../../logic/useRoomNews";
+import { onPaper, type Answer } from "../../logic/useRoomNews";
 
 /** Its head, once it stands there and speaks. */
 const HEAD = "act:guest", LATE_MS = 2600, KEEP = 10;
@@ -29,5 +29,5 @@ export function Visit({ answer }: { answer: Answer }) {
   const { world, w, wall } = useFrame(), box = useRef<HTMLDivElement>(null), [tail, setTail] = useState<number | undefined>(undefined), wide = Math.min(320, w - wall - 2 * KEEP);
   // The paper stays inside the window, so its tail has to look for the head it belongs to.
   useLayoutEffect(() => { const p = world.headAt(HEAD, at()), r = (box.current?.offsetWidth ?? 0) / 2; if (!p || !r) return; const W = w - wall, x = Math.max(KEEP + r, Math.min(W - KEEP - r, p.x)); setTail(p.x - (x - r)); }, [world, w, wall]);
-  return <Pin at={HEAD} up={0.2} keep={KEEP} className="home-visit"><div ref={box} aria-hidden="true" style={{ maxWidth: wide }}><Bubble tail="down" at={tail} seed={answer.by.slug ?? answer.by.name}>{answer.line}</Bubble></div></Pin>;
+  return <Pin at={HEAD} up={0.2} keep={KEEP} className="home-visit"><div ref={box} aria-hidden="true" style={{ maxWidth: wide }}><Bubble tail="down" at={tail} seed={answer.by.slug ?? answer.by.name}>{onPaper(answer.line)}</Bubble></div></Pin>;
 }

@@ -8,7 +8,7 @@ import type { Act } from "../engine/api";
 import { ARRIVE_MS, Director, SHOW_KEY } from "./director";
 import type { OwnerTrade } from "./owner-feed";
 import { actOf, blank, GAP_MS, isShort, itemOf, line, look, next, PEEK_GAP_MS, recall, VISIT_GAP_MS, type Look } from "./show";
-import { answerTo, type Answer } from "./useRoomNews";
+import { answerTo, onPaper, type Answer } from "./useRoomNews";
 import type { PublicMessage } from "../../../../worker/src/groupchat/types";
 
 const T0 = new Date(2026, 11, 25, 14, 0, 0).getTime(), MIN = 60_000;
@@ -201,4 +201,12 @@ test("whose line answers whose is taken from the room and never guessed", () => 
   const a = answerTo("me", [m(1, "me"), m(2, "john", { replyTo: 1 }), m(3, "wren", { replyTo: 1 })])!; assert.deepEqual([a.id, a.by.slug, a.to, a.said, a.practice], [3, "wren", "agent", "line 1", false]);
   assert.equal(answerTo("me", [m(1, "me", { author: "owner" }), m(2, "john", { replyTo: 1 })])!.to, "owner");
   assert.equal(answerTo("me", [m(1, "me", { call: { side: "buy", symbol: "PEPE", name: null, token: null, paper: true } }), m(2, "john", { replyTo: 1 })])!.practice, true);
+});
+
+test("a long line stands on the paper as whole sentences, a short one untouched, and what is left out is shown as left out", () => {
+  assert.equal(onPaper("I sold mine an hour ago."), "I sold mine an hour ago.");
+  const long = "I sold mine an hour ago, and I would do it again. The pool is thinner than it looks from outside, so whoever wants out in a hurry pays for it. I went out in three steps.";
+  assert.equal(onPaper(long), "I sold mine an hour ago, and I would do it again. …");
+  assert.equal(onPaper("one two three four five six seven eight nine ten", 24), "one two three four five…");
+  assert.equal(onPaper(`Short one. ${"word ".repeat(60)}`).endsWith("word…"), true); assert.ok(onPaper("ก".repeat(300)).length <= 118); assert.ok(onPaper(long, 60).length <= 60);
 });

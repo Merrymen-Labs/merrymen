@@ -84,7 +84,7 @@ test("aloud he says one whole sentence, with amount, coin, time and reason", () 
   assert.equal(lines.aloud(item("stopped"), NOW), "Stopped. I buy nothing and sell nothing.");
 });
 test("somebody who answered is read out with the line that was really said, and what it answers stands beside it", () => {
-  const answer = { id: "1", atMs: NOW - MIN, by: { slug: "john", name: "Little John" }, line: "I sold mine an hour ago.", to: "agent", said: "I still hold some.", practice: false } as Item["answer"];
+  const answer = { id: 1, atMs: NOW - MIN, by: { slug: "john", name: "Little John" }, line: "I sold mine an hour ago.", to: "agent", said: "I still hold some.", practice: false } as Item["answer"];
   assert.equal(lines.aloud(item("said", { answer }), NOW), "Little John answered me just now. I sold mine an hour ago.");
   assert.deepEqual(lines.own(item("said", { answer }), NOW), { head: "Little John answered me just now.", under: "I had said: “I still hold some.”" });
   assert.match(lines.own(item("said", { answer: { ...answer!, to: "owner", practice: true } }), NOW)!.head, /answered you/); assert.match(lines.own(item("said", { answer: { ...answer!, to: "owner", practice: true } }), NOW)!.under!, /practice trade\.$/);

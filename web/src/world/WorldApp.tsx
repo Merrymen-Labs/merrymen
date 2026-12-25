@@ -8,6 +8,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo } from "react";
 import { WiredProvider } from "@/components/WiredProvider";
 import { ConnectPlate, Lantern, Mark, Rope } from "./frame/corners";
+import { Broken, Fence } from "./frame/fence";
 import { Framed, OwnerIs, useFrame, useOwner } from "./frame/frame";
 import { Him } from "./frame/him";
 import { NowIs, useNow, useNowOf } from "./frame/now";
@@ -32,6 +33,8 @@ import "./places/money/money.css";
 import "./places/settings/settings.css";
 import "./places/first/first.css";
 import "./places/home/talk/talk.css";
+import "./places/home/hills/hills.css";
+import "./places/money/huts/huts.css";
 
 // Each place is its own piece of script. The other four are fetched as soon as the first page rests, so that a tap opens them at once.
 const LOAD = { home: () => import("./places/home"), market: () => import("./places/market"), agents: () => import("./places/agents"), money: () => import("./places/money"), settings: () => import("./places/settings"), first: () => import("./places/first") };
@@ -44,7 +47,7 @@ export function WorldApp({ solana = false, perps = false, tongue = null }: { sol
 
 function House({ solana, perps }: { solana: boolean; perps: boolean }) {
   const shell = useShell({ solana, perps }), { here, wide, lay, wall, ground, calm, back, go } = useFrame(), say = useWords("world", WORLD), agents = useAgentsHref(), now = useNowOf(shell, here.place === "home" && here.page === "");
-  const Place = PLACES[here.place === "home" && here.page === "create" ? "first" : here.place];
+  const Place = PLACES[here.place === "home" && here.page === "create" ? "first" : here.place], at = `${here.place}/${here.page}`;
   useEffect(() => { const t = setTimeout(() => { for (const load of Object.values(LOAD)) void load().catch(() => {}); }, 4000); return () => clearTimeout(t); }, []);
   // The keyboard gets everything: 1 to 5 are the places, Esc goes back. Never while somebody is writing.
   useEffect(() => { const on = (e: KeyboardEvent) => { if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return; const t = e.target as HTMLElement | null; if (t?.closest("input,textarea,select,[contenteditable]")) return; if (e.key === "Escape") { if (here.page) { e.preventDefault(); back(); } return; } const to = ({ 1: "/home", 2: "/markets", 3: agents, 4: "/money", 5: "/settings", "/": "/search" } as Record<string, string>)[e.key]; if (to && !e.shiftKey) { e.preventDefault(); go(to); } }; window.addEventListener("keydown", on); return () => window.removeEventListener("keydown", on); }, [here.page, back, go, agents]);
@@ -53,12 +56,12 @@ function House({ solana, perps }: { solana: boolean; perps: boolean }) {
   return (
     <OwnerIs shell={shell}><WiredProvider tenant={shell.account?.session.hosted ? shell.account.session.address : null}><NowIs value={now}><Player>
       <div className="mw f" data-place={here.place} data-page={here.page} data-wide={wide || undefined} data-lay={lay} data-calm={calm || undefined} style={{ "--wall": `${wall}px`, "--floor": `${ground}px` } as React.CSSProperties}>
-        <Him />
-        <Stage grey={now.s.how.grey && here.place === "home"} words={{ got: say("got"), sold: say("sold"), sent: say("sent") }} />
-        <Place />
-        <Foot />
-        <Corners />
-        <StopHill />
+        <Fence name="him" at={at}><Him /></Fence>
+        <Fence name="stage" at={at}><Stage grey={now.s.how.grey && here.place === "home"} words={{ got: say("got"), sold: say("sold"), sent: say("sent") }} /></Fence>
+        <Fence name={here.place} at={at} broken={(again) => <Broken again={again} />}><Place /></Fence>
+        <Fence name="row" at={at}><Foot /></Fence>
+        <Fence name="corners" at={at}><Corners /></Fence>
+        <Fence name="stop" at={at} broken={(again) => <Broken again={again} />}><StopHill /></Fence>
       </div>
     </Player></NowIs></WiredProvider></OwnerIs>
   );

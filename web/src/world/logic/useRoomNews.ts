@@ -29,6 +29,13 @@ export interface RoomNews { read: boolean; answer: Answer | null }
 
 const EVERY_MS = 90_000, LINES = 40;
 
+/** As much of a line as fits on the paper over a head: whole sentences where they fit, else whole words, and "…" wherever something is left out. */
+export function onPaper(line: string, max = 118): string {
+  const t = line.replace(/\s+/g, " ").trim(); if (t.length <= max) return t;
+  let end = 0; for (const m of t.matchAll(/[.!?。！？]+(?=\s|$)|[。！？]+/g)) { const e = m.index + m[0].length; if (e > max - 2) break; end = e; }
+  if (end >= max * 0.4) return `${t.slice(0, end)} …`;
+  const space = t.lastIndexOf(" ", max - 1); return `${t.slice(0, space > max * 0.6 ? space : max - 1).replace(/[\s,;:.]+$/, "")}…`;
+}
 /** The newest answer to `slug` or its owner among these lines. A line that is not among them answers nothing here. */
 export function answerTo(slug: string, messages: readonly PublicMessage[]): Answer | null {
   const byId = new Map(messages.map((m) => [m.id, m]));

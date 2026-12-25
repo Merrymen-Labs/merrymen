@@ -7,7 +7,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { How, Pose } from "../engine/api";
 import { draftLook, useMyLook } from "../logic/looks";
-import { howElsewhere } from "../logic/sentence";
+import { howElsewhere, isWell } from "../logic/sentence";
 import { lookOf, type Look } from "../look";
 import { useFrame, useOwner } from "./frame";
 import { useNow } from "./now";
@@ -36,7 +36,7 @@ export function Him() {
   const visitor = !!account && account.session.hosted && !account.session.address, found = mineSlug ?? stoppedAgent?.slug ?? (account && !account.session.hosted ? account.status.grant?.smartAccount ?? null : null);
   useEffect(() => { try { if (found) localStorage.setItem(LAST, found); else if (visitor) localStorage.removeItem(LAST); } catch { /* then he is found anew each time */ } }, [found, visitor]);
   const none = !!account && !found && (whose.kind === "none" || whose.kind === "perps-only"), [draft] = useState(() => draftLook() ?? lookOf(""));
-  const { look: own } = useMyLook(found ?? (visitor || none ? null : before), owner), nobody = s.kind === "unreached", { pose, grey } = howOf(here.place === "home" ? s.how : howElsewhere(s), want);
+  const { look: own } = useMyLook(found ?? (visitor || none ? null : before), owner), nobody = s.kind === "unreached", { pose, grey } = howOf(want && isWell(s) ? null : here.place === "home" ? s.how : howElsewhere(s), want);
   useEffect(() => { const look = guest ?? own ?? (none ? draft : nobody ? lookOf("") : null); if (look) world.him(look, grey ? { pose, grey } : { pose }); }, [world, guest, own, none, draft, nobody, pose, grey]);
   return null;
 }

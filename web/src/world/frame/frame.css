@@ -104,3 +104,4 @@ html[data-typing] .f:not([data-wide]) .ffoot { transform: translateY(120%); }
 .f[data-wide] .fstop-in { padding-bottom: 34px; }
 @media (prefers-reduced-motion: reduce) { .fstop, .fstop-n { animation: none; } }
 @media (max-height: 520px) { .fstop { max-height: calc(100% - 60px); } .mw-stopnow { min-height: 64px; font-size: 28px; } }
+.f:not([data-wide]) .fbroken, .f:not([data-wide]) .fbroken .mw-say { text-align: center; }

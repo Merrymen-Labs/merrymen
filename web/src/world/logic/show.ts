@@ -16,7 +16,7 @@ import { movedBetween, type Put } from "./note";
 import type { OwnerTrade } from "./owner-feed";
 import type { Kind } from "./sentence";
 import { stopperOf } from "./stoppers";
-import type { Answer, RoomNews } from "./useRoomNews";
+import { onPaper, type Answer, type RoomNews } from "./useRoomNews";
 import type { Look as Face } from "../look";
 
 /** Ordinary life between two acts. */
@@ -179,7 +179,7 @@ export const amountOf = (t: OwnerTrade): number | null => (t.side === "sell" ? t
 export function actOf(it: Item, o: { line: string; short?: boolean; replay?: boolean; nowMs: number; /** Who comes over. */ face?: Face | null }): Act {
   const t = it.trade, back = t?.side === "sell" && t.outcome === "landed" ? t.cashUsdg : null, proven = !!t && t.realizedVouched && t.realizedUsdg !== null && back !== null;
   return {
-    key: `${it.key}${o.replay ? `:again:${o.nowMs}` : ""}`, kind: it.kind, line: it.answer ? it.answer.line : o.line, at: it.atMs ?? o.nowMs, ...(it.practice ? { practice: true } : {}), ...(o.replay ? { replay: true } : {}), ...(o.short ? { short: true } : {}), ...(it.first && !o.replay ? { first: true } : {}),
+    key: `${it.key}${o.replay ? `:again:${o.nowMs}` : ""}`, kind: it.kind, line: it.answer ? onPaper(it.answer.line) : o.line, at: it.atMs ?? o.nowMs, ...(it.practice ? { practice: true } : {}), ...(o.replay ? { replay: true } : {}), ...(o.short ? { short: true } : {}), ...(it.first && !o.replay ? { first: true } : {}),
     ...(t ? { coin: { tag: (t.symbol ?? t.name ?? "?").slice(0, 9), seed: t.token ?? t.symbol ?? it.key }, usd: amountOf(t), cost: proven ? back! - t.realizedUsdg! : null, back: proven ? back : null } : it.usd !== undefined ? { usd: it.usd } : {}),
     ...(it.kind === "refused" ? { by: stopperOf(t?.rule) } : {}), ...(it.answer && o.face ? { from: { id: it.answer.by.slug ?? it.answer.by.name, look: o.face } } : {}),
   };
