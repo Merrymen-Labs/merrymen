@@ -4,7 +4,7 @@ import { privyEnabled } from "@/lib/privy-client";
 import type { GrantPurpose } from "@merrymen/core";
 import { isAddr } from "@/lib/address";
 import { usePrivyOwner } from "@/terminal/usePrivyOwner";
-import { MAINNET, TESTNET, useRecover } from "@/world/logic/useRecover";
+import { MAINNET, TESTNET, useRecover, type RecoverOptions } from "@/world/logic/useRecover";
 
 /**
  * "Get my money out" — the one-click counterpart to `merrymen recover`.
@@ -30,21 +30,21 @@ const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
  * did: that page is reachable while signed out and on a machine that never had
  * the wallet, which is the case the paste field exists for.
  */
-export function RecoverPanel({ initialOwnerKey = "", wallet = "spot" }: { initialOwnerKey?: string; wallet?: GrantPurpose } = {}) {
-  return privyEnabled() ? <PrivyRecoverPanel key={wallet} initialOwnerKey={initialOwnerKey} wallet={wallet} /> :
-    <RecoverPanelView key={wallet} initialOwnerKey={initialOwnerKey} wallet={wallet} privyOwner={null} />;
+export function RecoverPanel({ initialOwnerKey = "", wallet = "spot", server }: { initialOwnerKey?: string; wallet?: GrantPurpose; /** The permission the server holds for this login (useRecover). */ server?: RecoverOptions["server"] } = {}) {
+  return privyEnabled() ? <PrivyRecoverPanel key={wallet} initialOwnerKey={initialOwnerKey} wallet={wallet} server={server} /> :
+    <RecoverPanelView key={wallet} initialOwnerKey={initialOwnerKey} wallet={wallet} server={server} privyOwner={null} />;
 }
-function PrivyRecoverPanel({ initialOwnerKey, wallet }: { initialOwnerKey: string; wallet: GrantPurpose }) {
-  return <RecoverPanelView initialOwnerKey={initialOwnerKey} wallet={wallet} privyOwner={usePrivyOwner()} />;
+function PrivyRecoverPanel(props: Omit<RecoverOptions, "privyOwner">) {
+  return <RecoverPanelView {...props} privyOwner={usePrivyOwner()} />;
 }
 
 /** The drawing alone: everything it knows and does is world/logic/useRecover.ts. */
-export function RecoverPanelView(props: Parameters<typeof useRecover>[0]) {
-  const { privyOwner } = props;
+export function RecoverPanelView(props: RecoverOptions) {
   const {
     open, ctx, loadingCtx, ownerKey, setOwnerKey, chainId, setChainId, plan, to, setTo, busy, result, error,
     expand, checkInBrowser, sweepInBrowser, checkPasted, sweep, clientSide, balances, classHoldings, classVault,
     smartAccount, explorer, activeChain, canSubmit, known, unreadable, ethLeg, empty, blind,
+    privyOwner, fromSignIn,
   } = useRecover(props);
 
   return (
@@ -166,8 +166,14 @@ export function RecoverPanelView(props: Parameters<typeof useRecover>[0]) {
                 </p>
               )}
 
+              {fromSignIn && (
+                <p className="recover-sub">
+                  This account was worked out from your sign-in. A coin you added yourself may be missing here.
+                </p>
+              )}
+
               {empty ? (
-                <p className="recover-sub">This account is empty — nothing to recover.</p>
+                <p className="recover-sub">{fromSignIn ? "Nothing at the account this sign-in owns." : "This account is empty — nothing to recover."}</p>
               ) : blind ? (
                 /* NOT "empty". Every balance read failed, which is a different
                    fact — and telling someone their account is empty because an

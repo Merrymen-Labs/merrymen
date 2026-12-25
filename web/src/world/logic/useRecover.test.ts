@@ -40,7 +40,7 @@ describe("what a new drawing gets by name is what the old panel wrote", () => {
   });
 
   it("the four pictures, in the old order: closed, reading, the result, the form", () => {
-    assert.match(flat(HOOK), /!open \? "closed" : loadingCtx \? "reading" : result \? "result" : "form";/);
+    assert.match(flat(HOOK), /!open \? "closed" : loadingCtx \|\| !savedKnown \? "reading" : result \? "result" : "form";/);
     assert.match(flat(PANEL), /\{!open \? \( .* \) : loadingCtx \? \( .* \) : result \? \( .* \) : \( /);
   });
 });

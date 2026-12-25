@@ -79,7 +79,11 @@ describe("the confirmation names everything that will move", () => {
   const dialog = (() => {
     const c = code(PANEL);
     const start = c.indexOf("const lines: string[] = []");
-    return c.slice(start, c.indexOf("window.confirm", start));
+    // `answered` puts the words to the owner: the browser's own box, or the
+    // screen's question (`ask`). Not found would read the rest of the file.
+    const end = c.indexOf("await answered(", start);
+    assert.ok(start > 0 && end > start, "the lines are built, and then asked");
+    return c.slice(start, end);
   })();
 
   it("class vault, smart account, native ETH, and destination — all four", () => {

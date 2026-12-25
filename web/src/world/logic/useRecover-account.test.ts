@@ -1,0 +1,372 @@
+/**
+ * THE WAY OUT IS OPEN FROM ANY BROWSER.
+ *
+ * The old panel knew an account only when this browser had saved it, so an
+ * owner who signed in with email somewhere new was told "this browser doesn't
+ * hold that wallet" about their own money. These drive the real hook in a real
+ * DOM: which account is looked at, who signs, which coins are asked about, what
+ * the question says, and what may be claimed when a send goes wrong. Nothing
+ * here reaches a chain; the engine's plan is injected and the withdrawal stops
+ * at the site's challenge, which is asked for before anything is sent.
+ */
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { act, createElement } from "react";
+import { privateKeyToAccount } from "viem/accounts";
+import { explorerFor } from "@merrymen/core";
+import { derivingChain } from "@/lib/canonical-wall-fixture";
+import type { BrowserPlan, BrowserWallet } from "@/lib/recover-client";
+import { json, testDom } from "@/terminal/test-dom";
+import { RecoverPanelView } from "@/components/RecoverPanel";
+import { accountOfSigner } from "./account-of-signer";
+import { useRecover, type RecoverOptions } from "./useRecover";
+
+const KEY = `0x${"42".repeat(32)}` as const, LEGACY_KEY = `0x${"51".repeat(32)}` as const;
+const me = privateKeyToAccount(KEY), legacy = privateKeyToAccount(LEGACY_KEY);
+const ACCOUNT = `0x${"a1".repeat(20)}`, ELSEWHERE = `0x${"b2".repeat(20)}`, DEST = `0x${"77".repeat(20)}`;
+const HANK = `0x${"c3".repeat(20)}`, PEPE = `0x${"d4".repeat(20)}`, WIF = `0x${"e5".repeat(20)}`;
+const SLOT = "merrymen.grant.v1";
+const byEmail = { version: "privy-did-owner-v1" };
+const signedIn = { account: me, did: "did:privy:me" };
+const server = { smartAccount: ACCOUNT, chainId: 4663, owner: me.address, grantTokens: [HANK], binding: byEmail };
+
+const chain = derivingChain();
+let page: ReturnType<typeof testDom>;
+let api: ReturnType<typeof useRecover>;
+let looked: BrowserWallet[], tickets: { chainId?: number }[], asked: string[];
+/** What the site answers when a withdrawal asks for its challenge. */
+let challenge: () => Response | Promise<Response>;
+/** What `/api/recover` says of itself: a hosted site leaves the work to the browser. */
+let context: Record<string, unknown>;
+/** What a self-hosted site answers to a withdrawal it makes itself, and what it was sent. */
+let selfHosted: () => Response | Promise<Response>;
+let posted: Record<string, unknown>[];
+let holds: Partial<BrowserPlan>;
+const realFetch = globalThis.fetch;
+
+beforeEach(() => {
+  page = testDom();
+  looked = []; tickets = []; asked = []; holds = {}; posted = [];
+  context = { hasStoredKey: false, hasBundler: false, clientSide: true };
+  selfHosted = () => json({}, 500);
+  challenge = () => json({}, 503);
+  chain.state.down = false;
+  chain.install();
+  const rpc = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url === "/api/recover") {
+      if (init?.method !== "POST") return json(context);
+      posted.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+      return selfHosted();
+    }
+    if (url === "/api/recover/ticket") {
+      if (init?.method !== "POST") return challenge();
+      tickets.push(JSON.parse(String(init.body)) as { chainId?: number });
+      return json({ error: "the site would not issue a recovery ticket" }, 401);
+    }
+    return rpc(input, init);
+  }) as typeof fetch;
+});
+afterEach(async () => {
+  await page.close();
+  chain.restore();
+  globalThis.fetch = realFetch;
+});
+
+const planFn = (async (w: BrowserWallet) => {
+  looked.push(w);
+  return {
+    smartAccount: w.smartAccount, ownerAddress: me.address, balances: [{ symbol: "USDG", amount: "20.000000" }], gasWei: 1n,
+    nativeRecoverableWei: 0n, nativeReserveWei: 1n, unreadable: [], classVault: null, classHoldings: [], classNote: null,
+    classVaults: [], needsGas: false, ...holds,
+  } as unknown as BrowserPlan;
+}) as RecoverOptions["planFn"];
+const ask = (words: string) => { asked.push(words); return true; };
+
+function Probe(props: RecoverOptions) { api = useRecover(props); return null; }
+/** Open the door, and wait until it knows whose money this is. */
+async function open(props: Partial<RecoverOptions> = {}) {
+  await page.render(createElement(Probe, { privyOwner: signedIn, planFn, ask, ...props }));
+  await act(async () => { await api.expand(); });
+  await act(async () => {});
+}
+const look = () => act(async () => { api.check(); });
+const send = async () => {
+  await act(async () => { api.setTo(DEST); });
+  await act(async () => { api.recover(); });
+};
+const save = (grant: Record<string, unknown>) => localStorage.setItem(SLOT, JSON.stringify(grant));
+
+describe("an email or X owner in a new browser", () => {
+  it("looks at the account the server names, signs with the sign-in, and saves nothing here", async () => {
+    await open({ server });
+    assert.equal(api.hand?.hand, "sign-in");
+    await look();
+    assert.equal(api.error, null);
+    assert.deepEqual(looked.map((w) => [w.smartAccount, w.chainId, w.grantTokens, w.ownerAccount?.address, w.ownerKey]), [[ACCOUNT, 4663, [HANK], me.address, undefined]]);
+    assert.equal(api.smartAccount, ACCOUNT);
+    assert.equal(api.fromSignIn, false);
+    assert.equal(localStorage.length, 0, "a server copy never becomes this browser's permission");
+  });
+
+  it("is not stopped by a permission somebody else saved here", async () => {
+    save({ smartAccount: ELSEWHERE, owner: legacy.address, chainId: 4663, grantTokens: [WIF], caps: {} });
+    await open({ server });
+    await look();
+    assert.deepEqual(looked.map((w) => [w.smartAccount, w.grantTokens]), [[ACCOUNT, [HANK]]]);
+  });
+
+  it("asks about every coin either list names, once, and about the ones pasted", async () => {
+    save({ smartAccount: ACCOUNT.toUpperCase().replace("0X", "0x"), owner: me.address, chainId: 4663, grantTokens: [WIF, HANK], caps: {} });
+    await open({ server: { ...server, grantTokens: [HANK.toUpperCase().replace("0X", "0x"), PEPE] }, alsoLook: [DEST, WIF] });
+    await look();
+    assert.deepEqual(looked[0]!.grantTokens, [WIF, HANK, PEPE, DEST]);
+  });
+
+  it("a coin list saved for another network is not this account's", async () => {
+    save({ smartAccount: ACCOUNT, owner: me.address, chainId: 46630, grantTokens: [WIF], caps: {} });
+    await open({ server });
+    await look();
+    assert.deepEqual([looked[0]!.chainId, looked[0]!.grantTokens], [4663, [HANK]]);
+  });
+});
+
+describe("stopped, and nothing saved in this browser", () => {
+  it("works the account out from the sign-in, on the network chosen, and says so", async () => {
+    await open({ server: null });
+    assert.deepEqual(api.hand, { hand: "sign-in", account: null });
+    await look();
+    assert.equal(looked[0]!.smartAccount, (await accountOfSigner(me, 4663, "spot")).smartAccount);
+    assert.equal(looked[0]!.ownerAccount?.address, me.address);
+    assert.equal(api.fromSignIn, true);
+    assert.equal(localStorage.length, 0);
+    // Looking again on the test network looks there, not at the first answer.
+    await act(async () => { api.setChainId(46630); });
+    await look();
+    assert.equal(looked[1]!.chainId, 46630);
+    // What was looked at last is what is sent, whatever the network box says since.
+    await act(async () => { api.setChainId(4663); });
+    challenge = () => json({ nonce: "n", message: "m" });
+    await send();
+    assert.deepEqual(tickets.map((t) => t.chainId), [46630]);
+  });
+
+  it("a chain that will not answer is an error, not an empty account", async () => {
+    chain.state.down = true;
+    await open({ server: null });
+    await look();
+    for (let i = 0; i < 100 && api.busy; i++) await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    assert.ok(api.error);
+    assert.equal(api.known, false);
+    assert.equal(looked.length, 0);
+    assert.equal(api.busy, null);
+  });
+});
+
+describe("an account made with a recovery key", () => {
+  const theirs = { smartAccount: ACCOUNT, chainId: 4663, owner: legacy.address, grantTokens: [HANK], binding: { version: "legacy-wallet-owner-v1" } };
+
+  it("is opened by that key, typed, although an email sign-in is connected", async () => {
+    await open({ server: theirs });
+    assert.equal(api.hand?.hand, "key");
+    assert.equal(api.privyOwner, null);
+    await act(async () => { api.setOwnerKey(LEGACY_KEY); });
+    await look();
+    assert.deepEqual(looked.map((w) => [w.smartAccount, w.ownerKey, w.ownerAccount, w.chainId, w.grantTokens]), [[ACCOUNT, LEGACY_KEY, undefined, 4663, [HANK]]]);
+  });
+
+  it("by the key saved here, once it is known to be theirs: nobody types it", async () => {
+    save({ ...theirs, demoOwnerPrivateKey: LEGACY_KEY, caps: {} });
+    // Self-hosted: this browser is the owner's. (Hosted asks who signed it: saved-grant-binding.test.ts.)
+    await open({ privyOwner: null, server: null, session: { hosted: false, address: null } });
+    assert.deepEqual([api.hand?.hand, api.keySavedHere], ["key", true]);
+    await look();
+    assert.deepEqual(looked.map((w) => [w.smartAccount, w.ownerKey]), [[ACCOUNT, LEGACY_KEY]]);
+  });
+
+  it("a key saved here by somebody else is not offered to whoever is signed in", async () => {
+    save({ ...theirs, demoOwnerPrivateKey: LEGACY_KEY, caps: {} });
+    await open({ privyOwner: null, server: null, session: { hosted: true, address: ELSEWHERE } });
+    assert.equal(api.keySavedHere, false);
+    assert.notEqual(api.hand?.account?.smartAccount, ACCOUNT);
+    await look();
+    assert.equal(looked.length, 0, "and it opens nothing");
+  });
+});
+
+describe("the old panel, on the same logic", () => {
+  const draw = async (props: Partial<RecoverOptions>) => {
+    await page.render(createElement(RecoverPanelView, { privyOwner: signedIn, planFn, ...props }));
+    await page.click("🏹 recover my funds");
+  };
+  const text = () => page.container.textContent ?? "";
+
+  it("says where the account came from, and what an empty one means", async () => {
+    holds = { balances: [] };
+    await draw({});
+    await page.click("check what's in it");
+    assert.match(text(), /worked out from your sign-in\. A coin you added yourself may be missing here\./);
+    assert.match(text(), /Nothing at the account this sign-in owns\./);
+    assert.doesNotMatch(text(), /This account is empty/);
+  });
+
+  it("claims neither about an account the server names", async () => {
+    holds = { balances: [] };
+    await draw({ server });
+    await page.click("check what's in it");
+    assert.doesNotMatch(text(), /worked out from|this sign-in owns/);
+    assert.match(text(), /This account is empty/);
+  });
+
+  it("asks for the recovery key when the account was made with one, although an email sign-in is connected", async () => {
+    await draw({ server: { ...server, owner: legacy.address, binding: { version: "legacy-wallet-owner-v1" } } });
+    assert.ok(page.container.querySelector('input[placeholder^="owner key"]'));
+    assert.doesNotMatch(text(), /authorised by your signed-in wallet/);
+  });
+});
+
+describe("until it is known whose the saved permission is", () => {
+  it("the picture stays reading, and nobody is asked for anything", async () => {
+    save({ smartAccount: ACCOUNT, owner: me.address, chainId: 4663, caps: {} });
+    const seen: [string, unknown][] = [];
+    function Watch(props: RecoverOptions) { api = useRecover(props); seen.push([api.phase, api.hand]); return null; }
+    await page.render(createElement(Watch, { privyOwner: signedIn, planFn, ask, session: { hosted: true, address: me.address } }));
+    await act(async () => { await api.expand(); });
+    assert.equal(api.phase, "form");
+    for (const [phase, hand] of seen) assert.equal(phase === "form", hand !== null, "a hand is named exactly when the form is drawn");
+    // Not signed by them, so it does not count: the account is worked out instead.
+    assert.deepEqual(api.hand, { hand: "sign-in", account: null });
+  });
+});
+
+describe("the question before the press", () => {
+  it("carries every line, and a no sends nothing", async () => {
+    holds = { classVault: DEST as `0x${string}`, classHoldings: [{ token: HANK, symbol: "HANK", amount: "5" }] as never,
+      classVaults: [{ vault: ELSEWHERE, version: 1, note: null, holdings: [{ token: PEPE, symbol: "PEPE", amount: "9" }] }] as never };
+    const words: string[] = [];
+    await open({ server, ask: async (w) => { words.push(w); return false; } });
+    await look();
+    await send();
+    assert.equal(words.length, 1);
+    for (const line of ["5 HANK", "20.000000 USDG", DEST, "irreversible", "NOT in this sweep: 9 PEPE"]) assert.ok(words[0]!.includes(line), line);
+    assert.equal(api.busy, null);
+    assert.equal(api.unsure, false);
+  });
+
+  it("is asked once at a time: a second press while it is open neither asks nor sends", async () => {
+    let answer!: (yes: boolean) => void;
+    let times = 0;
+    let challenges = 0;
+    challenge = () => { challenges++; return json({}, 503); };
+    await open({ server, ask: () => { times++; return new Promise<boolean>((r) => { answer = r; }); } });
+    await look();
+    await send();
+    await act(async () => { api.recover(); });
+    assert.equal(times, 1);
+    assert.equal(challenges, 0, "nothing starts before the yes");
+    await act(async () => { answer(true); });
+    assert.equal(challenges, 1);
+  });
+
+  it("nor while the money is on its way; after a no, or a send that failed, the way is open again", async () => {
+    let times = 0, yes = false;
+    let lose!: (e: Error) => void;
+    challenge = () => new Promise<Response>((_, reject) => { lose = reject; });
+    await open({ server, ask: () => { times++; return yes; } });
+    await look();
+    await send();
+    assert.deepEqual([times, api.busy], [1, null], "a no");
+    yes = true;
+    const press = api.recover;
+    await send();
+    assert.deepEqual([times, api.busy], [2, "sweeping"]);
+    // The very press that was drawn before the button went dead.
+    await act(async () => { press(); api.recover(); });
+    assert.equal(times, 2, "asks nothing while one is on its way");
+    await act(async () => { lose(new TypeError("Failed to fetch")); });
+    assert.equal(api.busy, null);
+    await send();
+    assert.equal(times, 3);
+  });
+
+  it("nor after it went: the site's own withdrawal is sent once", async () => {
+    context = { hasStoredKey: true, hasBundler: true, smartAccount: ACCOUNT, chainId: 4663, balances: [{ symbol: "USDG", amount: "20" }] };
+    selfHosted = () => json({ txHash: "0xabc", to: DEST, smartAccount: ACCOUNT, explorer: "https://e", balances: [] });
+    await open({ privyOwner: null, server: null });
+    const press = api.recover;
+    await send();
+    assert.equal(api.phase, "result");
+    await act(async () => { press(); api.recover(); });
+    assert.deepEqual([asked.length, posted.map((b) => [b.mode, b.to])], [1, [["sweep", DEST]]]);
+  });
+
+  it("what was looked at is what is sent, whatever the server or this browser says meanwhile", async () => {
+    await open({ server });
+    await look();
+    save({ smartAccount: ACCOUNT, owner: me.address, chainId: 46630, grantTokens: [WIF], caps: {} });
+    await page.render(createElement(Probe, { privyOwner: signedIn, planFn, ask, server: { ...server, chainId: 46630 } }));
+    challenge = () => json({ nonce: "n", message: "m" });
+    await send();
+    assert.deepEqual(tickets.map((t) => t.chainId), [4663]);
+  });
+});
+
+describe("what a look finds out besides the money", () => {
+  it("no ETH: nothing can leave yet, and the next look asks again", async () => {
+    holds = { needsGas: true };
+    await open({ server });
+    await look();
+    assert.equal(api.needsGas, true);
+    assert.ok(api.error?.includes(ACCOUNT), "with the address to send a little to");
+    holds = {};
+    await look();
+    assert.deepEqual([api.needsGas, api.error], [false, null]);
+  });
+
+  it("where to look the account up, on the network it was found on", async () => {
+    await open({ server: { ...server, chainId: 46630 } });
+    await look();
+    assert.deepEqual([api.activeChain, api.chainExplorer], [46630, explorerFor(46630)]);
+    // A network this build does not know has no link, and does not take the page down with it.
+    await open({ server: { ...server, chainId: 99901 } });
+    await look();
+    assert.equal(api.chainExplorer, null);
+    assert.equal(api.smartAccount, ACCOUNT);
+  });
+});
+
+describe("after a press that failed", () => {
+  it("a refusal that comes before the send is not a doubt", async () => {
+    await open({ server });
+    await look();
+    await send();
+    assert.match(api.error ?? "", /could not start recovery/);
+    assert.equal(api.unsure, false);
+  });
+
+  it("a lost answer is one, and stays one until somebody has looked again", async () => {
+    await open({ server });
+    await look();
+    challenge = () => Promise.reject(new TypeError("Failed to fetch"));
+    await send();
+    assert.equal(api.unsure, true);
+    challenge = () => json({}, 503);
+    await send();
+    assert.equal(api.unsure, true, "a later refusal says nothing about the first press");
+    await look();
+    assert.equal(api.unsure, false);
+  });
+
+  it("the site's own withdrawal: its words decide, and an answer that never came is a doubt", async () => {
+    context = { hasStoredKey: true, hasBundler: true, smartAccount: ACCOUNT, chainId: 4663, balances: [{ symbol: "USDG", amount: "20" }] };
+    await open({ privyOwner: null, server: null });
+    selfHosted = () => json({ error: "refusing to recover: the class sweep you approved has nothing it can move. Nothing has been signed." }, 500);
+    await send();
+    assert.deepEqual([api.unsure, api.busy], [false, null]);
+    selfHosted = () => Promise.reject(new TypeError("Failed to fetch"));
+    await send();
+    assert.equal(api.unsure, true);
+    assert.equal(posted.length, 2);
+  });
+});

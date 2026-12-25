@@ -7,12 +7,17 @@
  * draws from this hook. See README.md, "Money, permission, stop".
  */
 import { walletUrl } from "@/lib/wallet-param";
-import type { GrantPurpose } from "@merrymen/core";
-import { useState } from "react";
+import { explorerFor, type GrantPurpose } from "@merrymen/core";
+import { useEffect, useRef, useState } from "react";
 import { listSavedWallets, loadGrant } from "@/lib/session";
 import { isAddr, normalizeAddr } from "@/lib/address";
 import { planFromBrowser, sweepFromBrowser, redact, type BrowserWallet } from "@/lib/recover-client";
 import type { PrivyOwner } from "@/terminal/usePrivyOwner";
+import { privyEnabled } from "@/lib/privy-client";
+import { trustedSavedGrant } from "@/lib/saved-grant-binding";
+import { accountOfSigner } from "./account-of-signer";
+import { mayHaveGone } from "./may-have-gone";
+import { whoSigns, type KnownAccount } from "./who-signs";
 
 export interface Balance {
   symbol: string;
@@ -107,16 +112,23 @@ export interface SweepRes {
 const isKey = (v: string) => /^0x[0-9a-fA-F]{64}$/.test(v.trim());
 export const MAINNET = 4663;
 export const TESTNET = 46630;
+const NONE: readonly string[] = [];
+
+export type RecoverOptions = Parameters<typeof useRecover>[0];
 
 export function useRecover({
   wallet = "spot",
   initialOwnerKey = "",
-  privyOwner,
+  privyOwner: signedIn,
   /**
    * Injected ONLY so the flow test does not need a chain. Defaults to the real
    * engine, so every production render is unchanged.
    */
   planFn = planFromBrowser,
+  server = null,
+  session = null,
+  alsoLook = NONE,
+  ask = (words) => window.confirm(words),
 }: {
   initialOwnerKey?: string;
   wallet?: GrantPurpose;
@@ -129,6 +141,24 @@ export function useRecover({
    */
   privyOwner: PrivyOwner | null;
   planFn?: typeof planFromBrowser;
+  /**
+   * The permission the server holds for this login, `account.status.grant`.
+   * An email or X owner in a browser that saved nothing has no other way to
+   * name their account. It is read here and never written into this browser.
+   */
+  server?: KnownAccount | null;
+  /**
+   * Who is signed in with us, `account.session`. With it, a permission saved
+   * in this browser counts only when it is theirs (trustedSavedGrant).
+   */
+  session?: { hosted: boolean; address: string | null } | null;
+  /** Coins to look for besides the known ones, by contract address. */
+  alsoLook?: readonly string[];
+  /**
+   * The question before the press. It gets every line the owner has to read,
+   * and only a yes sends. The browser's own box unless a drawing brings one.
+   */
+  ask?: (words: string) => boolean | Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
   const [ctx, setCtx] = useState<Ctx | null>(null);
@@ -142,6 +172,73 @@ export function useRecover({
   const [busy, setBusy] = useState<null | "checking" | "sweeping">(null);
   const [result, setResult] = useState<SweepRes | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // ── WHOSE HAND SIGNS, AND FOR WHICH ACCOUNT ──────────────────────────────
+  // The order is who-signs.ts's. The panel used to look only at what this
+  // browser had saved, and told an owner in a new browser that it does not
+  // hold their wallet, although the server names it.
+  const login = session ? `${session.hosted} ${session.address ?? ""}` : null;
+  /** Whether the permission saved in this browser is this login's own. Checked once per login; unknown until answered. */
+  const [trust, setTrust] = useState<{ login: string; theirs: boolean } | null>(null);
+  const savedKnown = login === null || trust?.login === login;
+  useEffect(() => {
+    if (!open || !session || login === null) return;
+    let live = true;
+    void trustedSavedGrant(loadGrant(wallet), session, window.location.origin).then((theirs) => {
+      if (live) setTrust({ login, theirs });
+    });
+    return () => {
+      live = false;
+    };
+    // `session` is a new object on every account read; `login` is what it says.
+  }, [open, login, wallet]); // eslint-disable-line react-hooks/exhaustive-deps
+  const savedHere = () => (login === null || (savedKnown && trust?.theirs) ? loadGrant(wallet) : null);
+  const whose = () =>
+    whoSigns({
+      server, saved: savedHere(), signIn: signedIn?.account.address ?? null,
+      session: privyEnabled() && !!session?.address,
+    });
+  const hand = open && savedKnown ? whose() : null;
+  /** The sign-in, unless this account was made with a recovery key: then only that key can sign. */
+  const privyOwner = hand?.hand === "key" ? null : signedIn;
+  /** The recovery key this browser saved for that very account, once it is known to be theirs: nobody types it again. */
+  const keyHere = (() => {
+    const here = login !== null && hand?.hand === "key" ? savedHere() : null;
+    return here?.smartAccount?.toLowerCase() === hand?.account?.smartAccount?.toLowerCase() ? here?.demoOwnerPrivateKey ?? "" : "";
+  })();
+  /** The wallet that was looked at. What was shown is what is sent. */
+  const [looked, setLooked] = useState<BrowserWallet | null>(null);
+  /** Nothing named this account: it was worked out from the sign-in, so coins the owner added by hand may be missing. */
+  const [fromSignIn, setFromSignIn] = useState(false);
+  /** A press failed, and the money may have gone all the same. Stays until somebody has looked again. */
+  const [unsure, setUnsure] = useState(false);
+  /** The account has no ETH, and sending costs a little: nothing can leave until some arrives. */
+  const [needsGas, setNeedsGas] = useState(false);
+  /** Every coin worth asking about: this account's own list, what the server names for it, and what was asked for here. */
+  const coins = (account: string, chain: number, own?: readonly string[]) => {
+    const same = server?.smartAccount?.toLowerCase() === account.toLowerCase() && (server.chainId ?? chain) === chain;
+    const all = [...(own ?? []), ...((same && server.grantTokens) || []), ...alsoLook];
+    const once = all.filter((a, i) => all.findIndex((b) => b.toLowerCase() === a.toLowerCase()) === i);
+    return once.length ? once : own;
+  };
+  /**
+   * ONE WITHDRAWAL AT A TIME, from the question until it is known how it ended.
+   * The browser's own box stopped the page while it was open; a question drawn
+   * on the page does not, so a second press asks nothing and sends nothing. A
+   * no, or a send that failed, opens the way again. A send that went does not.
+   */
+  const going = useRef(false);
+  async function answered(words: string): Promise<boolean> {
+    if (going.current) return false;
+    going.current = true;
+    let yes = false;
+    try {
+      yes = await ask(words);
+    } finally {
+      if (!yes) going.current = false;
+    }
+    return yes;
+  }
 
   async function expand() {
     setOpen(true);
@@ -182,24 +279,23 @@ export function useRecover({
       // the panel told a signed-in owner "this browser doesn't hold that
       // wallet" about their own agent. `loadGrant()` is where the hosted mint
       // actually put it.
-      const saved = (() => {
-        try {
-          return loadGrant(wallet);
-        } catch {
-          return null;
-        }
-      })();
+      // AND FROM THE SERVER WHEN IT NAMES ONE FOR THIS SIGN-IN: a browser that
+      // saved nothing, or saved another account, is not a reason to refuse.
+      const saved = whose().account;
       const account = (smartAccount ?? saved?.smartAccount) as `0x${string}` | undefined;
       if (!account) return null;
+      const chain = saved?.chainId ?? chainId;
+      const here = savedHere();
+      const own = here?.smartAccount?.toLowerCase() === account.toLowerCase() && (here.chainId ?? chain) === chain ? here.grantTokens : undefined;
       return {
         purpose: wallet,
         smartAccount: account,
         ownerAccount: privyOwner.account,
-        chainId: saved?.chainId ?? chainId,
-        grantTokens: (saved as { grantTokens?: string[] } | null)?.grantTokens,
+        chainId: chain,
+        grantTokens: coins(account, chain, own),
       };
     }
-    const key = ownerKey.trim();
+    const key = ownerKey.trim() || keyHere;
     if (!isKey(key)) return null;
     // Prefer the stored wallet, so grantTokens (and therefore the sweep list)
     // comes from what the wall actually covers rather than the builtin floor.
@@ -212,19 +308,43 @@ export function useRecover({
         return undefined;
       }
     })();
-    if (!saved) return null;
+    if (!saved) {
+      // Not saved here, but the server names the account it should open. The
+      // engine refuses any key that opens another one.
+      const named = server?.smartAccount as `0x${string}` | undefined;
+      if (!named) return null;
+      const chain = server?.chainId ?? chainId;
+      return { purpose: wallet, smartAccount: named, ownerKey: key as `0x${string}`, chainId: chain, grantTokens: coins(named, chain) };
+    }
     return {
       purpose: wallet,
       smartAccount: saved.smartAccount,
       ownerKey: key as `0x${string}`,
       chainId: saved.chainId ?? chainId,
-      grantTokens: (saved as { grantTokens?: string[] }).grantTokens,
+      grantTokens: coins(saved.smartAccount, saved.chainId ?? chainId, (saved as { grantTokens?: string[] }).grantTokens),
     };
+  }
+
+  /** Nothing names the account, so it is the one this sign-in's wallet owns. */
+  async function workedOut(owner: PrivyOwner): Promise<BrowserWallet> {
+    const { smartAccount: account } = await accountOfSigner(owner.account, chainId, wallet);
+    return { purpose: wallet, smartAccount: account, ownerAccount: owner.account, chainId, grantTokens: coins(account, chainId) };
   }
 
   async function checkInBrowser() {
     setError(null);
-    const w = browserWallet();
+    let w = null as BrowserWallet | null;
+    const unnamed = privyOwner && !whose().account && !ctx?.smartAccount;
+    if (unnamed) {
+      setBusy("checking");
+      try {
+        w = await workedOut(privyOwner);
+      } catch (e) {
+        setError(redact(e));
+        setBusy(null);
+        return;
+      }
+    } else w = browserWallet();
     if (!w) {
       setError(
         "this browser doesn't hold that wallet, so it can't withdraw here. Use `merrymen recover` on the machine with your key.",
@@ -267,6 +387,10 @@ export function useRecover({
         // different facts, and the panel cannot tell them apart without this.
         unreadable: b.unreadable,
       } as unknown as PlanRes);
+      setLooked(w);
+      setFromSignIn(!!unnamed);
+      setNeedsGas(b.needsGas);
+      setUnsure(false);
       // The one thing that stops a sweep dead, said BEFORE they press it.
       if (b.needsGas) {
         setError(
@@ -285,7 +409,10 @@ export function useRecover({
       setError("enter a valid destination address (0x + 40 hex).");
       return;
     }
-    const w = browserWallet();
+    // The wallet that was looked at, signed for by whoever is signed in now.
+    const w = looked && (looked.ownerKey || privyOwner)
+      ? { ...looked, ...(looked.ownerKey ? {} : { ownerAccount: privyOwner!.account }) }
+      : browserWallet();
     if (!w) {
       setError("this browser doesn't hold that wallet.");
       return;
@@ -320,12 +447,12 @@ export function useRecover({
       .flatMap((v) => v.holdings.map((h) => `${h.amount} ${h.symbol}`))
       .join(", ");
     if (
-      !window.confirm(
+      !(await answered(
         `Sweep ${list} to ${normalizeAddr(to)}?\n\nThis is real and irreversible. The account keeps a little ETH to pay for gas.` +
           (alsoHeld
             ? `\n\nNOT in this sweep: ${alsoHeld}, held in another of your class vaults. Run this again afterwards to move it.`
             : ""),
-      )
+      ))
     ) {
       return;
     }
@@ -348,6 +475,8 @@ export function useRecover({
       setResult(r as unknown as SweepRes);
     } catch (e) {
       setError(redact(e, w.ownerKey));
+      if (mayHaveGone(e)) setUnsure(true);
+      going.current = false;
     }
     setBusy(null);
   }
@@ -367,7 +496,10 @@ export function useRecover({
       });
       const j = (await r.json()) as PlanRes;
       if (!r.ok || j.error) setError(j.error ?? "couldn't read that wallet.");
-      else setPlan(j);
+      else {
+        setPlan(j);
+        setUnsure(false);
+      }
     } catch {
       setError("couldn't reach the recovery service.");
     }
@@ -480,9 +612,9 @@ export function useRecover({
         ", ",
       ) || "the balance";
     if (
-      !window.confirm(
+      !(await answered(
         `Sweep:\n\n${lines.join("\n")}\n\nThis is real and irreversible. The account keeps a little ETH to pay for gas.`,
-      )
+      ))
     ) {
       return;
     }
@@ -499,17 +631,31 @@ export function useRecover({
         body: JSON.stringify(body),
       });
       const j = (await r.json()) as SweepRes;
-      if (!r.ok || j.error) setError(j.error ?? "recovery failed.");
-      else setResult(j);
+      if (!r.ok || j.error) {
+        setError(j.error ?? "recovery failed.");
+        if (mayHaveGone(j.error)) setUnsure(true);
+        going.current = false;
+      } else setResult(j);
     } catch {
       setError("couldn't reach the recovery service.");
+      setUnsure(true);
+      going.current = false;
     }
     setBusy(null);
   }
 
+  /** Where this chain can be looked at. What the browser itself plans and sends carries no `explorer`. */
+  const chainExplorer = (() => {
+    try {
+      return explorer ?? explorerFor(activeChain);
+    } catch {
+      return null; // a chain this build does not know: no link, and the way out stays open
+    }
+  })();
+
   /** What a screen draws, in the order the old one asked. */
   const phase: "closed" | "reading" | "result" | "form" =
-    !open ? "closed" : loadingCtx ? "reading" : result ? "result" : "form";
+    !open ? "closed" : loadingCtx || !savedKnown ? "reading" : result ? "result" : "form";
 
   // ── The presses the old drawing wrote inline, and when each button is dead ─
   // The same conditions the old drawing writes on its buttons;
@@ -525,6 +671,7 @@ export function useRecover({
     phase, open, ctx, loadingCtx, ownerKey, setOwnerKey, chainId, setChainId, plan, to, setTo, busy, result, error,
     expand, checkInBrowser, sweepInBrowser, checkPasted, sweep, clientSide, balances, classHoldings, classVault,
     classVaults, otherVaults, smartAccount, explorer, activeChain, canSubmit, known, unreadable, ethLeg, empty, blind,
-    check, recover, checkBlocked, recoverBlocked, addressUnfinished,
+    check, recover, checkBlocked, recoverBlocked, addressUnfinished, hand, privyOwner,
+    keySavedHere: keyHere !== "", fromSignIn, unsure, needsGas, chainExplorer,
   };
 }
