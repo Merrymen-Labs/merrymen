@@ -64,7 +64,7 @@ describe("nothing is left behind after a save", () => {
     // bot claim (lib/telegram-claims.ts), and the guards are the same either way.
     const save = code.slice(code.indexOf("async function save("));
     const saved = save.indexOf('setStatus("Changes saved")');
-    const refetch = save.indexOf('const fresh = await fetch("/api/settings")');
+    const refetch = save.indexOf("const savedView = await readBack()");
     const resetEnd = save.indexOf("void loadTelegram();", saved);
     assert.ok(refetch > 0 && saved > refetch && resetEnd > saved, "saved values must be read back before clearing the draft");
     const reset = save.slice(saved, resetEnd);

@@ -751,7 +751,7 @@ export function useSpotGrant({ onAccountChanged, ask }: {
       const { local: g, handoff: said } = chainId === MAINNET
         ? await createPrivyOwnedWallet(privyOwner!.account, privyOwner!.did, options)
         : await createAgentWallet(options);
-      const handoff = await handedOver(g, said);
+      const handoff = crossing.heldBack() ? said : await handedOver(g, said);
       setGrant(g);
       // Take the ARMED state from what the server actually said. This used to be
       // left at whatever the mount-time fetch found — which is `false` on a first
@@ -862,7 +862,7 @@ export function useSpotGrant({ onAccountChanged, ask }: {
       const revocation = await revokeFromBrowser({ ownerKey, smartAccount: expectedAccount, chainId: selectedChain }, setStatus);
       crossing.assertCurrent();
       const { local: g, handoff: said } = await restoreAgentWallet(ownerKey, { ...options, minimumValidationNonce: revocation.validNonceFrom });
-      const handoff = await handedOver(g, said);
+      const handoff = crossing.heldBack() ? said : await handedOver(g, said);
       // They just pasted the owner key, so it's demonstrably backed up — skip the
       // backup gate and drop them straight into the funded/manage view.
       localStorage.setItem(BACKUP_KEY, "1");
@@ -948,6 +948,8 @@ export function useSpotGrant({ onAccountChanged, ask }: {
     return {
       /** Handed to the signer too, which asks before it saves the new permission and again before it sends it. */
       assertCurrent: () => { if (asked()) { held = true; throw new Error(first); } },
+      /** Kept back here for the stop, so it was never sent: there is nothing to ask the server for. */
+      heldBack: () => held,
       /** Once the server has answered: whether it was kept back here, or a stop crossed it on the way. */
       say: (handedOver: boolean) => {
         if (held) setError(first);
@@ -1217,7 +1219,7 @@ export function useSpotGrant({ onAccountChanged, ask }: {
         resignBy === "privy"
           ? await createPrivyOwnedWallet(privyOwner!.account, privyOwner!.did, { ...options, minimumValidationNonce: revocation.validNonceFrom })
           : await restoreAgentWallet(grant.demoOwnerPrivateKey as `0x${string}`, { ...options, minimumValidationNonce: revocation.validNonceFrom });
-      const handoff = await handedOver(g, said);
+      const handoff = crossing.heldBack() ? said : await handedOver(g, said);
       setGrant(g);
       // Same correction as create/restore: report what the server said, so a
       // renewed key that the server refused doesn't read as a renewed agent.
