@@ -1439,7 +1439,7 @@ There from the first moment: `phase`, `read`, `busy`, `note` (`{ text, alert }` 
 3. Switching **off** is one press and asks nothing, also when `account.available` is false.
 4. If another account is connected meanwhile the server refuses the yes and says so in `note`; the hook reads again and shows the new name.
 5. `root` goes on the outermost element, in every phase. Inside a `<details>` the hook opens it for `#x-posting` and reads again whenever it is opened; without one it counts as open. While it is open and posting it reads every 45 seconds, so that "Coming up" is true: that list is the promise of the warning. Do not keep an old copy of it on screen, for a movement or anything else.
-6. The words live in this file, and `terminal/x-posting.test.ts` and the iPhone app hold them to the same sentences. Draw them as they are.
+6. The words live in this file, and `places/settings/x-posting.test.ts` and the iPhone app hold them to the same sentences. Draw them as they are.
 
 ---
 

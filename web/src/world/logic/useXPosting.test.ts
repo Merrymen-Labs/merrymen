@@ -1,9 +1,9 @@
 /**
  * WHICH PICTURE THE X SECTION IS DUE, said by useXPosting as one word.
  *
- * terminal/x-posting.test.ts holds everything it does and says, through the old
- * section. This holds the phases a new drawing goes by, in the order they are
- * checked: an account nobody is signed in for, or that cannot be named, never
+ * places/settings/x-posting.test.ts holds everything it does and says, on the
+ * page an owner sees. This holds the phases a drawing goes by, in the order they
+ * are checked: an account nobody is signed in for, or that cannot be named, never
  * reads "ready", because "ready" is where the switch is.
  */
 import assert from "node:assert/strict";
