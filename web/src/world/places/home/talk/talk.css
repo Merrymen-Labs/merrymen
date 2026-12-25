@@ -15,7 +15,7 @@
 .f[data-wide] .t-write:not(.is-big) { transform: translate(calc(-50% - 78px), -4px); } .f[data-wide] .t-mid .t-horn { transform: translateX(calc(-50% + 10px)); } .f[data-wide] .t-write:not(.is-big) .t-mid-n { font-size: 14px; }
 
 /* While it listens, the ground swells up behind the horn, from below the row, and covers what else is said there. */
-.t-swell { --w: 100vw; position: absolute; left: 50%; bottom: 40px; z-index: -1; width: var(--w); height: 222px; margin-left: calc(var(--w) / -2); display: flex; justify-content: center; text-align: center; animation: t-swell .42s var(--spring) both; transform-origin: 50% 100%; pointer-events: none; } .f[data-wide] .t-swell { --w: 480px; height: 204px; }
+.t-swell { --w: 100vw; position: absolute; left: 50%; bottom: 40px; z-index: -1; width: var(--w); height: 222px; margin-left: calc(var(--w) / -2); display: flex; justify-content: center; text-align: center; animation: t-swell .42s var(--spring) both; transform-origin: 50% 100%; pointer-events: none; } .f[data-wide] .t-swell { --w: 480px; }
 @keyframes t-swell { from { transform: scaleY(.1); } }
 .t-swell > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 100%; transition: transform .07s linear; } .t-swell path { fill: var(--hill2); stroke: var(--ink); stroke-width: 3; vector-effect: non-scaling-stroke; transition: fill .2s; }
 .t-swell[data-going] path { fill: #552344; }
@@ -83,7 +83,7 @@
 .t-dock-line { flex: 1; min-width: 0; transition: opacity .15s; } .t-dock-line .mw-ink-text { -webkit-mask-image: linear-gradient(transparent 1px, #000 13px, #000 calc(100% - 13px), transparent calc(100% - 4px)); mask-image: linear-gradient(transparent 1px, #000 13px, #000 calc(100% - 13px), transparent calc(100% - 4px)); } .t-dock[data-open] .t-dock-line { opacity: 0; }
 .t-dock-hears { position: absolute; left: calc(22px + var(--aside)); right: calc(100px + var(--aside)); bottom: 7px; } .t-dock-hears p { margin: 0 0 -6px; font: 650 16px/1.25 var(--say); color: var(--soft); text-wrap: balance; } .t-dock-hears svg { display: block; width: 100%; height: 58px; overflow: visible; } .t-dock-hears path { fill: none; stroke: var(--gold); stroke-width: 3.8; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .f[data-wide] .t-dock-hears { left: 44px; right: 142px; bottom: 28px; }
-.t-dock .t-dock-horn { flex: none; min-width: 72px; min-height: 60px; margin: 0 0 6px; animation: t-horn-in .34s var(--spring) both; } /* The pen stands where the first letter will. */ .t-dock-line .mw-ink-text:focus::placeholder { text-indent: 34px; }
+.t-dock .t-dock-horn { flex: none; min-width: 72px; min-height: 60px; margin: 0 0 6px; animation: t-horn-in .34s var(--spring) both; } /* The pen stands where the first letter will. */ .t-dock-line .mw-ink-text:focus::placeholder { text-indent: 34px; } .t-dock-line .mw-ink-text:placeholder-shown { white-space: nowrap; }
 @keyframes t-horn-in { from { transform: scale(.4) rotate(14deg); opacity: 0; } }
 .f[data-wide] .t-dock { left: auto; bottom: 0; width: var(--wall); padding: 0 36px 26px 44px; } .f[data-wide] .t-dock::before { left: 26px; }
 html[data-typing] .f:not([data-wide]) .t-dock { padding-bottom: 8px; }
