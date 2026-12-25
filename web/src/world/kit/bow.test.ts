@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { createElement as h } from "react";
 import { testDom } from "@/terminal/test-dom";
 import { Bow } from "./bow";
-import { key, nameOf, pointer, still, tap, toldBy, wait } from "./test-hand";
+import { key, nameOf, pointer, still, tap, touch, toldBy, wait } from "./test-hand";
 
 const one = (c: HTMLElement) => c.querySelector("button")!;
 
@@ -55,6 +55,16 @@ test("a long pull on a phone sends no click, and fires all the same, once", asyn
   const d = testDom(); let n = 0; try {
     await d.render(h(Bow, { onDraw: () => { n++; }, deafMs: 0, children: "Yes" })); const b = one(d.container);
     await pointer(d.dom, b, "pointerdown", { kind: "touch" }); await pointer(d.dom, b, "pointermove", { y: 44, kind: "touch" }); await pointer(d.dom, b, "pointerup", { y: 44, kind: "touch" }); assert.equal(n, 1); await wait(180); assert.equal(n, 1);
+  } finally { await d.close(); }
+});
+
+test("a pull is the string's where nothing else would move, and where something would only after the finger lay still", async () => {
+  const d = testDom(); try {
+    await d.render(h("div", { className: "page" }, h(Bow, { onDraw: () => {}, deafMs: 0, children: "Yes" }))); const b = one(d.container), page = d.container.querySelector<HTMLElement>(".page")!;
+    const pull = async (rest: number, x = 4, y = 30) => { await pointer(d.dom, b, "pointerdown", { kind: "touch" }); await touch(d.dom, b, "touchstart", 4, 4); if (rest) await wait(rest); const kept = await touch(d.dom, b, "touchmove", x, y); await pointer(d.dom, b, "pointercancel", { kind: "touch" }); return kept; };
+    assert.equal(await pull(0), true, "nothing here can move"); assert.equal(await pull(0, 40, 6), false, "sideways is no pull"); assert.equal(await pull(200, 4, -30), false, "nor is upwards");
+    page.scrollTop = 80; assert.equal(await pull(0), false, "the page is on its way"); assert.equal(await pull(200), true, "it lay still first");
+    page.scrollTop = 0; page.setAttribute("data-pulls", ""); assert.equal(await pull(0), false, "this page closes when it is pulled"); assert.equal(await pull(200), true);
   } finally { await d.close(); }
 });
 

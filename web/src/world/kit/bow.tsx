@@ -15,6 +15,10 @@ import { buzz, cx, plain, useReason } from "./touch";
 const INKED = { fill: "none", strokeLinecap: "round", strokeLinejoin: "round" } as const;
 /** Everything the hand moves, set as transforms only. */
 type Parts = Record<"limbL" | "limbR" | "nockL" | "nockR" | "halfL" | "halfR" | "arc" | "arrow", SVGGElement | null>;
+/** How long a finger lies on it before a pull can only be meant for the string. */
+const RESTED_MS = 160;
+/** Would a finger that goes down move something else: a page that lies further up, or the hill itself (`data-pulls`)? */
+const moves = (el: HTMLElement) => { for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollTop > 0 || p.hasAttribute("data-pulls")) return true; return false; };
 
 export function Bow({ children, onDraw, busy, disabled, why, deafMs = 1000, tone = "hill", small }: { children: ReactNode; onDraw: () => void | Promise<void>; busy?: boolean; disabled?: boolean; why?: ReactNode; deafMs?: number; tone?: "hill" | "paper"; small?: boolean }) {
   const calm = useCalm(), text = plain(children), words = `${text}|${!!disabled}|${!!busy}`, deaf = useDeaf(deafMs, words), [ref, { w: w0, h: h0 }] = useSize<HTMLButtonElement>(), { id, reason } = useReason(disabled, why);
@@ -60,6 +64,16 @@ export function Bow({ children, onDraw, busy, disabled, why, deafMs = 1000, tone
     if (back && typeof back.then === "function") void back.then(open, (e: unknown) => { open(); throw e; }); else open();
   };
 
+  // On a phone a pull down is also how a page is moved. A finger that lay still for a moment first, or one under which nothing else would move, draws the string; one that was already on its way goes on moving the page, and fires nothing.
+  useEffect(() => {
+    const b = ref.current; if (!b) return; let x0 = 0, y0 = 0, at = 0, mine: boolean | null = null;
+    const down = (e: TouchEvent) => { const t = e.touches[0]; if (!t) return; x0 = t.clientX; y0 = t.clientY; at = e.timeStamp; mine = e.touches.length === 1 ? null : false; };
+    const go = (e: TouchEvent) => {
+      const t = e.touches[0]; if (!t) return; const dx = Math.abs(t.clientX - x0), dy = t.clientY - y0;
+      if (mine === null && Math.hypot(dx, dy) > 3) mine = it.current.from === 1 && dy > dx && (e.timeStamp - at > RESTED_MS || !moves(b)); if (!mine) return; e.stopPropagation(); if (e.cancelable) e.preventDefault();
+    };
+    b.addEventListener("touchstart", down, { passive: true }); b.addEventListener("touchmove", go, { passive: false }); return () => { b.removeEventListener("touchstart", down); b.removeEventListener("touchmove", go); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button) return; const s = it.current; clearTimeout(s.owed); s.owed = 0; if (!ready()) { s.from = 0; play("dull"); return; }
     s.from = 1; s.x0 = e.clientX; s.y0 = e.clientY; s.far = false; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* gone already */ }

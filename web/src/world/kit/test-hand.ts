@@ -9,6 +9,10 @@ export async function pointer(dom: JSDOM, el: Element, type: string, at: { x?: n
   for (const [k, v] of [["pointerType", at.kind ?? "mouse"], ["pointerId", 1]] as const) Object.defineProperty(e, k, { value: v });
   await act(async () => { el.dispatchEvent(e); });
 }
+/** One finger as the older events tell of it. Answers whether the page kept the move for itself. */
+export async function touch(dom: JSDOM, el: Element, type: "touchstart" | "touchmove", x: number, y: number): Promise<boolean> {
+  const e = new dom.window.Event(type, { bubbles: true, cancelable: true }); Object.defineProperty(e, "touches", { value: [{ clientX: x, clientY: y }] }); await act(async () => { el.dispatchEvent(e); }); return e.defaultPrevented;
+}
 /** Down, up and the click a browser sends after them. */
 export async function tap(dom: JSDOM, el: Element, kind = "mouse") { await pointer(dom, el, "pointerdown", { kind }); await pointer(dom, el, "pointerup", { kind }); await pointer(dom, el, "click", { kind }); }
 export async function key(dom: JSDOM, el: Element, type: "keydown" | "keyup", k: string, repeat = false) {
