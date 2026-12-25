@@ -58,7 +58,7 @@
 .mw :is(.s-tool-n, .s-slip-n, .s-one-n, .s-air-w, .s-measure .mw-notch, .s-insky) { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 /* ── the finger on the picture ────────────────────────────────────────── */
-.s-pull { position: absolute; left: 0; top: 0; right: var(--wall); bottom: 0; z-index: 4; touch-action: pan-y; } .s-pull[data-pulls] { cursor: grabbing; }
+.s-pull { position: absolute; left: 0; top: 0; right: var(--wall); bottom: 0; z-index: 4; touch-action: pan-y pinch-zoom; } .s-pull[data-pulls] { cursor: grabbing; }
 
 /* ── the rope: one writes on it, and his things hang from it ──────────── */
 .s-rope { position: relative; margin: -4px -22px 6px; user-select: none; -webkit-user-select: none; }
@@ -69,7 +69,7 @@
 .s-ask-in:placeholder-shown { text-overflow: ellipsis; } .s-ask-in::placeholder { color: var(--lilac); opacity: 1; font-size: clamp(13.5px, 4.3vw, 18.5px); } .mw .s-ask .s-ask-in:is(:focus, :focus-visible) { outline: none; box-shadow: none; background-image: none; }
 .s-ask-f { position: absolute; right: 0; bottom: -7px; width: 40px; height: 62px; overflow: visible; transform-origin: 30% 100%; transform: rotate(10deg); transition: transform .5s var(--spring); pointer-events: none; } .s-ask:focus-within .s-ask-f { transform: rotate(-14deg) translate(-4px, -3px); }
 .s-ask-x { position: absolute; right: -8px; bottom: -4px; width: 44px; height: 48px; display: grid; place-items: center; } .s-ask-x path { fill: none; stroke: var(--gold); stroke-width: 3.6; stroke-linecap: round; } .s-ask-x[data-down] { transform: scale(.86) rotate(12deg); }
-.s-hang { position: relative; height: 104px; touch-action: pan-y; cursor: grab; overflow: hidden; overflow: clip; /* what is reached by keyboard must not shove the rope aside */ margin-top: -6px; padding-top: 0; } .s-hang:active { cursor: grabbing; }
+.s-hang { position: relative; height: 104px; touch-action: pan-y pinch-zoom; cursor: grab; overflow: hidden; overflow: clip; /* what is reached by keyboard must not shove the rope aside */ margin-top: -6px; padding-top: 0; } .s-hang:active { cursor: grabbing; }
 .s-rope-line { position: absolute; left: 50%; top: 0; pointer-events: none; overflow: visible; } .s-rope-line path { fill: none; stroke-linecap: round; } .s-rope-ink { stroke: var(--ink); stroke-width: 7; } .s-rope-in { stroke: #e6c48f; stroke-width: 3.4; } .s-rope-tw { stroke: #a8814e; stroke-width: 3.4; stroke-dasharray: 2 6; }
 /* Towards the ends of the rope the things sink into the dusk. */
 .s-tools { list-style: none; margin: 0; padding: 0; position: absolute; inset: 0; -webkit-mask: linear-gradient(90deg, #0000 1%, #000 46px, #000 calc(100% - 46px), #0000 99%); mask: linear-gradient(90deg, #0000 1%, #000 46px, #000 calc(100% - 46px), #0000 99%); } .s-tool { position: absolute; left: 50%; top: 7px; width: 0; height: 90px; will-change: transform; }
@@ -153,7 +153,7 @@
 
 /* the hour of his report */
 .s-hour { width: 100%; text-align: center; } .s-hour-big { margin: 0; font: 400 74px/.9 var(--big); letter-spacing: var(--big-k); color: var(--cream); font-variant-numeric: tabular-nums; } .s-hour[data-night] .s-hour-big { color: #cfc4ff; }
-.s-hour-sky { position: relative; width: 100%; height: 128px; touch-action: pan-y; cursor: grab; } .s-hour-sky:active { cursor: grabbing; } .s-hour-sky svg { position: absolute; left: 0; top: 0; overflow: visible; } .s-hour-way { fill: none; stroke: var(--plum); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 2 11; } .s-hour-n { stroke: var(--lilac); stroke-width: 3; stroke-linecap: round; } .s-hour text { fill: var(--soft); font: 600 15px var(--say); } .s-hour-sun { position: absolute; left: 0; top: 0; width: 52px; height: 52px; will-change: transform; } .s-hour-sun svg { position: static; }
+.s-hour-sky { position: relative; width: 100%; height: 128px; touch-action: pan-y pinch-zoom; cursor: grab; } .s-hour-sky:active { cursor: grabbing; } .s-hour-sky svg { position: absolute; left: 0; top: 0; overflow: visible; } .s-hour-way { fill: none; stroke: var(--plum); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 2 11; } .s-hour-n { stroke: var(--lilac); stroke-width: 3; stroke-linecap: round; } .s-hour text { fill: var(--soft); font: 600 15px var(--say); } .s-hour-sun { position: absolute; left: 0; top: 0; width: 52px; height: 52px; will-change: transform; } .s-hour-sun svg { position: static; }
 
 /* codes and words to send */
 .s-code { margin: 0 0 6px; font: 400 44px/1 var(--big); letter-spacing: .04em; text-align: center; overflow-wrap: anywhere; } .mw .s-cmd .mw-four:nth-child(n) { display: inline; margin: 0; color: inherit; } /* one command to send, not an address to compare */ .s-proof { margin: 0; font: 700 20px/1.35 var(--say); color: var(--cream); overflow-wrap: anywhere; }

@@ -6,7 +6,7 @@
 .hl-stand { margin: 13px 0 4px; } .hl-stand p { margin: 0; font: 500 17px/1.4 var(--say); color: var(--soft); text-wrap: pretty; } .hl-stand b { color: var(--on); font-weight: 700; } .hl-stand .mw-gold, .hl-stand .mw-bow-box { margin-top: 9px; }
 
 /* ── the way my worth went ────────────────────────────────────────────── */
-.hl-rail { position: absolute; inset: 0; right: var(--wall); z-index: 4; touch-action: none; outline: none; -webkit-user-select: none; user-select: none; }
+.hl-rail { position: absolute; inset: 0; right: var(--wall); z-index: 4; touch-action: pinch-zoom; outline: none; -webkit-user-select: none; user-select: none; }
 .f .hl-sky { left: 139px; right: 101px; padding: calc(15px + env(safe-area-inset-top, 0px)) 0 0; } .hl-fig { position: relative; } .hl-sky .mw-big { --big-max: 44px; }
 .hl-when { margin: 3px 0 0; font: 650 15px/1.2 var(--say); color: var(--num); white-space: nowrap; } .f:not([data-wide]) .hl-when { white-space: normal; }
 .hl-rail:focus-visible ~ .hl-sky .hl-fig { outline: 3px solid var(--gold); outline-offset: 5px; border-radius: 14px; }
@@ -14,7 +14,7 @@
 .f:not([data-wide]) .hl-past { left: 20px; right: 20px; padding-top: calc(87px + env(safe-area-inset-top, 0px)); } @media (max-width: 359px) { .f:not([data-wide]) .hl-sky { left: 128px; right: 107px; padding-top: calc(20px + env(safe-area-inset-top, 0px)); } .f:not([data-wide]) .hl-when, .f:not([data-wide]) .hl-past { display: none; } }
 .f[data-wide] .hl-sky { left: 0; right: var(--wall); padding: 46px 20px 0; } .f[data-wide] .hl-sky .mw-big { --big-max: 104px; } .f[data-wide] .hl-fig { max-width: 400px; margin: 0 auto; } .f[data-wide] .hl-when { font-size: 19px; }
 
-.hl-paper { position: relative; margin: 15px -4px 6px; height: 150px; touch-action: pan-y; cursor: ew-resize; outline: none; border-radius: 12px; -webkit-user-select: none; user-select: none; } .hl-paper:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.hl-paper { position: relative; margin: 15px -4px 6px; height: 150px; touch-action: pan-y pinch-zoom; cursor: ew-resize; outline: none; border-radius: 12px; -webkit-user-select: none; user-select: none; } .hl-paper:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .hl-paper svg { position: absolute; inset: 0; overflow: visible; } .hl-paper-me, .hl-paper-tag { position: absolute; left: 0; top: 0; pointer-events: none; } .hl-paper-tag { white-space: nowrap; } .hl-paper-tag b { font-weight: 750; }
 
 /* ── one coin, one line ───────────────────────────────────────────────── */

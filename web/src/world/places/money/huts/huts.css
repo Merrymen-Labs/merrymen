@@ -32,7 +32,7 @@
 /* one trade as land: a strip torn out of the evening, from one side of the page to the other */
 /* as broad as the window, also where the words are not: a phone on its side */
 .hut-slope-box { margin: 12px calc(50% - 50vw) 0; }
-.hut-slope { position: relative; overflow: hidden; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; } .hut-slope:active { cursor: grabbing; }
+.hut-slope { position: relative; overflow: hidden; touch-action: pan-y pinch-zoom; cursor: grab; user-select: none; -webkit-user-select: none; } .hut-slope:active { cursor: grabbing; }
 .hut-marks, .hut-tag { position: absolute; left: 0; top: 0; } .hut-marks { inset: 0; pointer-events: none; } .hut-pup, .hut-tag-now { z-index: 1; }
 .hut-pup { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; outline: 0; }
 .hut-pup-in { position: absolute; left: -25px; bottom: -4px; width: 50px; height: 72px; display: block; }

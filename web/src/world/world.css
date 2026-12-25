@@ -237,7 +237,7 @@ html .mw .mw-word:not([aria-selected=true]) .mw-dots{background:none;text-decora
 
 /* ── the arrow you measure with ───────────────────────────────────────── */
 .mw-arrow-box{container-type:inline-size;width:100%}
-.mw-arrow{position:relative;display:grid;height:86px;padding:0 36px 0 56px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.mw-arrow{position:relative;display:grid;height:86px;padding:0 36px 0 56px;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
 .mw-notch{position:relative;height:86px;display:flex;justify-content:center;align-items:flex-start;padding-top:11px;font-family:var(--big);font-weight:800;font-synthesis:none;font-size:clamp(14px,calc((100cqi - 108px)/((var(--n)*var(--big-k) + var(--m,0))*1.12)),28px);line-height:1;color:var(--on);white-space:nowrap}
 .mw-notch>span{display:inline-block;transform-origin:50% 90%;transition:transform .4s var(--spring)}
 .mw-notch[aria-checked=true]{color:var(--word);z-index:1}.mw-notch[aria-checked=true]>span{transform:scale(1.26)}

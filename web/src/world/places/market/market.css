@@ -99,7 +99,7 @@
 
 /* ── the land under a finger ── */
 .mk-land { position: absolute; left: 0; right: 0; bottom: 100%; } .mk-land[data-wide] { z-index: 4; bottom: auto; }
-.mk-finger { position: absolute; inset: 0; touch-action: pan-y; cursor: ew-resize; -webkit-tap-highlight-color: transparent; outline: none; user-select: none; -webkit-user-select: none; } .mw .mk-finger:focus-visible { outline: none; box-shadow: none; } .mk-finger:focus-visible::after { content: ""; position: absolute; inset: 54px 9px 32px; border: 3px dashed var(--gold); border-radius: 18px 26px 16px 24px; pointer-events: none; } .mk-land[data-wide] .mk-finger:focus-visible::after { inset: 8px 22px 16px; }
+.mk-finger { position: absolute; inset: 0; touch-action: pan-y pinch-zoom; cursor: ew-resize; -webkit-tap-highlight-color: transparent; outline: none; user-select: none; -webkit-user-select: none; } .mw .mk-finger:focus-visible { outline: none; box-shadow: none; } .mk-finger:focus-visible::after { content: ""; position: absolute; inset: 54px 9px 32px; border: 3px dashed var(--gold); border-radius: 18px 26px 16px 24px; pointer-events: none; } .mk-land[data-wide] .mk-finger:focus-visible::after { inset: 8px 22px 16px; }
 /* Under the grass of the hill, which grows over its foot. */
 .mk-ridge { position: absolute; left: 0; top: 0; z-index: -1; overflow: hidden; pointer-events: none; } .mk-stands { position: absolute; left: 0; top: 0; transition: transform .16s linear; }
 .mk-marks { position: absolute; inset: 0; pointer-events: none; } .mk-marks > * { position: absolute; left: 0; top: 0; visibility: hidden; will-change: transform; white-space: nowrap; }
