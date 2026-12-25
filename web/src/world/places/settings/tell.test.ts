@@ -25,6 +25,12 @@ it("every thing has a first sentence in every way of trading, except those that 
   for (const way of [...Object.keys(WAYS), "a-file-of-mine"]) for (const id of THING_IDS) { const one = first(id, facts({ strategy: way }), say); if (["bell", "apps", "perps", "account"].includes(id)) { assert.equal(one, null, id); continue; } assert.ok(one, `${way}: ${id}`); assert.ok(!/undefined|NaN|\{/.test(plainly({ word: one.word, golds: one.golds, vars: one.vars }, say))); }
 });
 
+// Telegram's switch once wrote the bot's token: its line knows both, and a line's control writes its first setting.
+it("whatever is drawn as a switch writes a setting that is yes or no", () => {
+  const notAsked = ["xPublicWalletIntro", "xTokenAddresses", "xTradeResults"]; // They have no value of their own: whoever was not asked yet has not said yes.
+  for (const id of LINE_IDS) { const key = lineOf(id).keys[0]; if (key && `${id}_l` in SETTINGS) assert.ok(typeof (SETTINGS_DEFAULTS as unknown as Record<string, unknown>)[key] === "boolean" || notAsked.includes(key), `${id} writes ${key}`); }
+});
+
 it("real money: his own lock, theirs, one that was not read, and the hold on buying are four different sentences", () => {
   const said = (saved: boolean, theirs: boolean | null, hold: Facts["hold"] = null) => words(real({ ...facts(), saved: { liveTradingEnabled: saved }, theirs, hold }, say)), shut = said(false, true), open = said(true, true), held = said(true, false), unread = said(true, null), sells = said(true, true, "sells-only");
   assert.equal(new Set([shut, open, held, unread, sells]).size, 5, [shut, open, held, unread, sells].join(" / ")); assert.ok(!/\boff\b|\bshut\b|\bclosed\b/i.test(unread), unread);

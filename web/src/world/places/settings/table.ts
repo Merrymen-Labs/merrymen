@@ -60,7 +60,7 @@ export const LINES = {
   idle: { thing: "much", keys: ["idleFloorUsdg"], art: "chest", dial: "idleFloorUsdg", figure: usd(0, 1_000_000, [0, 25, 50, 100, 250, 500]) },
   chatsize: { thing: "much", keys: ["telegramMaxActionUsdg"], art: "horn", figure: usd(1, 100_000, [5, 10, 25, 50, 100]) },
   // Telegram and X
-  telegram: { thing: "birds", keys: ["telegramBotToken", "telegramEnabled"], art: "bird" },
+  telegram: { thing: "birds", keys: ["telegramEnabled", "telegramBotToken"], art: "bird" }, // The switch comes first: a line's control writes its first key.
   chatmay: { thing: "birds", keys: ["telegramControlEnabled"], art: "horn" },
   chatsend: { thing: "birds", keys: ["telegramTransferEnabled"], art: "sack" },
   chatday: { thing: "birds", keys: ["telegramTransferDailyUsdg"], art: "dollar", figure: usd(1, 1_000_000, [10, 25, 50, 100, 250]) },

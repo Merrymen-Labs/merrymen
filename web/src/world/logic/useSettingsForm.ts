@@ -296,7 +296,8 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
     // up and mints its link code, and a brand-new agent may not be running
     // yet; a minute of waiting here proves nothing about the bot either way.
     setTelegramLaunchNote({ owner, text: "Your bot is saved. Waiting for your agent to pick it up and make its link…" });
-    const expiry = setTimeout(() => stop("Your bot is saved. Its link appears here once your agent is running and has picked it up. Refresh Settings to check again."), 60_000);
+    // The minute over, this note goes: the Telegram page says itself what is missing, and looks on at its own pace.
+    const expiry = setTimeout(() => stop(null), 60_000);
     const poll = async () => {
       try {
         const status = await requestJson<TelegramStatus>(`/api/telegram?owner=${encodeURIComponent(owner)}`, { signal: ctl.signal });
@@ -305,7 +306,8 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
         setTg(status.botUsername === botUsername && !status.botElsewhere ? status : { ...status, linkCode: null });
         if (status.botElsewhere || ready(status)) { stop(null); return; }
         timer = setTimeout(poll, 3000);
-      } catch { stop("Couldn't check the Telegram launch link. Refresh Settings to check again."); }
+      // A look that failed proves nothing: a phone drops it when its owner goes over to Telegram, which is just what this step asks for.
+      } catch { if (!ctl.signal.aborted) timer = setTimeout(poll, 3000); }
     };
     timer = setTimeout(poll, 3000);
     return () => { ctl.abort(); clearTimeout(timer); clearTimeout(expiry); };

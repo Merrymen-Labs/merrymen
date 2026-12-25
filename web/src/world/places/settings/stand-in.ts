@@ -27,7 +27,7 @@ export interface Standing {
   /** What this deployment offers beside the ordinary wallet. */
   fomo?: boolean; perps?: boolean; solana?: boolean;
   /** The agent's own answer, and why nothing runs it. */
-  status?: Record<string, unknown>; down?: "expired" | "stopped" | "recovery" | "not-running" | null; stopped?: { name: string; slug: string } | null;
+  status?: Record<string, unknown>; down?: "expired" | "stopped" | "recovery" | "not-started" | null; stopped?: { name: string; slug: string } | null;
   /** Merrymen has no agent for this login. */
   none?: boolean;
   /** What this browser kept from an earlier visit. */
