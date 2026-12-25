@@ -224,5 +224,6 @@ export function drawn(look: Look) {
     body: look.body,
     dyes: look.dyes,
     face: { iris, brow, line, ...SHAPES[shape], thick: BROWS[brows], mark: mark === "none" || mark === "beard" ? ("" as const) : mark, paint: look.dyes.accent, beard: mark === "beard" ? brow : undefined },
+    worn: look.worn,
   };
 }

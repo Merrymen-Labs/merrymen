@@ -17,12 +17,14 @@ import { Face, type FaceLook, type Mood } from "./face";
 import { Dye, fringe, Light, skinInk, type Dyes } from "./ink";
 import { sample, type Frames, type Move } from "./moves";
 import { between, clamp, fromArc, mix, mul, mulInv, Spring, toArc, turn, unit } from "./turn";
+import { holds, Worn, type Bear, type Host } from "./worn";
+import type { WornWord } from "../look";
 
 export type Side = "L" | "R";
-export type Look = { body: "robin" | "wren" | "john"; dyes: Dyes; face: FaceLook };
+export type Look = { body: "robin" | "wren" | "john"; dyes: Dyes; face: FaceLook; worn?: readonly WornWord[] };
 type Play = { f: Frames; t: number; speed: number; done?: () => void; over: boolean };
 type Part = "arms" | "armL" | "armR" | "head" | "top";
-type Hang = { bone: number; len: number; dir: [number, number, number]; k: number; d: number; g: number; r: number; tail: Float64Array; was: Float64Array; thigh: number; fwd: number; back: number; trunk: boolean; soft: number };
+type Hang = { bone: number; len: number; dir: [number, number, number]; k: number; d: number; g: number; r: number; tail: Float64Array; was: Float64Array; thigh: number; fwd: number; back: number; trunk: boolean; soft: number; /** Hangs down the whole back. */ long: boolean };
 
 const ID = new Matrix4(), Y = new Vector3(0, 1, 0);
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion(), q2 = new Quaternion(), m1 = new Matrix4();
@@ -37,6 +39,8 @@ export class Actor {
   readonly grip = { L: new Object3D(), R: new Object3D() };
   readonly head = new Object3D(); readonly chest = new Object3D(); readonly hips = new Object3D();
   readonly face: Face;
+  /** Hat, bow, fox: whatever the look puts on them. */
+  readonly worn: Worn;
   readonly mesh: SkinnedMesh; readonly line: SkinnedMesh;
   /** How big his head is against the rest of him. */
   headSize = 1.16;
@@ -57,6 +61,9 @@ export class Actor {
   private readonly yaw = new Spring(0, 0, 7.5, 0.9); private readonly pitch = new Spring(0, 0, 7.5, 0.9); private target: Vector3 | null = null;
   private readonly hold = { L: new Spring(0, 0, 14), R: new Spring(0, 0, 14) };
   private readonly reach = { L: { at: new Vector3(), w: new Spring(0, 0, 9), pole: new Vector3() }, R: { at: new Vector3(), w: new Spring(0, 0, 9), pole: new Vector3() } };
+  /** What a hand would like to do for the thing it carries, if nobody asks anything else of it. */
+  private readonly bear: Record<Side, Bear> = { L: { at: new Vector3(), up: new Vector3(0, 1, 0), free: 0, w: new Spring(0, 0, 9), fist: 0 }, R: { at: new Vector3(), up: new Vector3(0, 1, 0), free: 0, w: new Spring(0, 0, 9), fist: 0 } };
+  private readonly handQ = { L: new Quaternion(), R: new Quaternion() }; private readonly mean = { L: new Vector3(), R: new Vector3() }; private readonly host: Host;
   private readonly curl: { bone: number; axis: [number, number, number]; most: number; side: Side }[] = [];
   private readonly palm = { L: new Vector3(), R: new Vector3() };
   private clock = Math.random() * 9; private readonly at: Record<string, number>;
@@ -103,10 +110,11 @@ export class Actor {
       const bones = body.names.map((x, i) => [x, i] as const).filter(([x]) => x.replace(/\d+$/, "") === c.b).map(([, i]) => i);
       bones.forEach((b, i) => {
         const a = v2.fromArray(body.pos, b * 3), e = i + 1 < bones.length ? v3.fromArray(body.pos, bones[i + 1]! * 3) : v3.fromArray(c.tip), d = e.clone().sub(a), s = c.b.includes("L") && !c.b.startsWith("hair") ? "L" : "R", skirt = /^(coat|skirt)/.test(c.b), F = /F[LR]$/.test(c.b), S = /S[LR]$/.test(c.b);
-        this.chains.push({ bone: b, len: d.length(), dir: d.normalize().toArray() as [number, number, number], k: c.k * 0.62, d: c.d, g: c.g * 0.62, r: c.r, tail: new Float64Array(3), was: new Float64Array(3), thigh: skirt && c.b !== "skirtB" ? at[`thigh${s}`]! : -1, fwd: i ? 0 : F ? 0.86 : S ? 0.34 : 0.1, back: i ? 0 : F ? 0.25 : S ? 0.28 : 0.72, trunk: /^(tail|cape|scarf|tip|hood)/.test(c.b), soft: /^hair/.test(c.b) ? 0.35 : 1 });
+        this.chains.push({ bone: b, len: d.length(), dir: d.normalize().toArray() as [number, number, number], k: c.k * 0.62, d: c.d, g: c.g * 0.62, r: c.r, tail: new Float64Array(3), was: new Float64Array(3), thigh: skirt && c.b !== "skirtB" ? at[`thigh${s}`]! : -1, fwd: i ? 0 : F ? 0.86 : S ? 0.34 : 0.1, back: i ? 0 : F ? 0.25 : S ? 0.28 : 0.72, trunk: /^(tail|cape|scarf|tip|hood)/.test(c.b), soft: /^hair/.test(c.b) ? 0.35 : 1, long: c.b === "tail" && bones.length > 2 });
       });
     }
     this.base = { f: body.fitted.get("idle"), t: this.clock, speed: 1, over: false };
+    const me = this; this.host = { body, root: this.root, light, skel: this.skel, own: this.ink.own, wind: this.wind, grip: this.grip, bear: this.bear, bulk: 0, busy: (s) => this.wanted(s), get playing() { return me.base.f.name; }, get into() { return me.base.t; } }; this.worn = new Worn(this.host); if (look.worn?.length) this.worn.wear(look.worn, look.dyes);
     this.step(0); this.still();
   }
   private readonly gripAt = { L: new Vector3(), R: new Vector3() }; private readonly gripQ = { L: new Quaternion(), R: new Quaternion() };
@@ -146,12 +154,15 @@ export class Actor {
   wear(look: Look) {
     this.dye.mix(this.gl, this.body, look.dyes);
     const t = this.body.ref[2]!, tips = this.ink.own.uTips.value as Color; if (look.dyes.tips) tips.set(look.dyes.tips); else tips.setRGB(t[1] / 255, t[2] / 255, t[3] / 255, SRGBColorSpace);
-    this.face.look = look.face; this.face.redraw(); this.face.step(0, true); }
+    this.face.look = look.face; this.face.redraw(); this.face.step(0, true); this.worn.wear(look.worn ?? [], look.dyes); }
   /** A white (or any) flash over the whole of him, 0 to 1. */
   flash(much: number, colour?: string) { this.ink.own.uFlash.value = much; if (colour) (this.ink.own.uFlashCol.value as Color).set(colour); }
   /** Everything hangs still, as if he had stood here a while. Call after putting him somewhere new. */
-  still() { this.fresh = true; }
-  dispose() { this.dye.dispose(); this.front.dispose(); this.ink.fill.dispose(); this.ink.line.dispose(); this.face.texture.dispose(); this.skel.dispose(); this.root.removeFromParent(); }
+  still() { this.fresh = true; this.worn.loose(); }
+  dispose() { this.worn.dispose(); this.dye.dispose(); this.front.dispose(); this.ink.fill.dispose(); this.ink.line.dispose(); this.face.texture.dispose(); this.skel.dispose(); this.root.removeFromParent(); }
+
+  /** A hand is asked for: sent somewhere, closed round something, given a thing, or moved by what they are doing. */
+  private wanted(s: Side) { const t = this.top, i = t ? t.mask[this.body.moves.bones.indexOf(`fore${s}`)]! : 0; return this.reach[s].w.to > 0 || this.hold[s].to > 0.02 || this.grip[s].children.length > 0 || i > 0.5 || !holds(s, this.base.f.name); }
 
   // ── one frame ─────────────────────────────────────────────────────────
   private play1(p: Play, dt: number, t: Float32Array, h: Float32Array) {
@@ -189,7 +200,7 @@ export class Actor {
       out[b * 4] = b4[0]!; out[b * 4 + 1] = b4[1]!; out[b * 4 + 2] = b4[2]!; out[b * 4 + 3] = b4[3]!;
     }
     for (let k = 0; k < 3; k++) { fade(this.hOffX, this.hOffV, k); const x = this.hb[k]! + this.hOffX[k]!; if (idt) this.hVel[k] = (x - this.hOut[k]!) * idt; this.hOut[k] = x; }
-    this.pose(dt); this.face.step(dt);
+    this.pose(dt); this.face.step(dt); this.worn.step(dt);
   }
   private begun = false; private readonly want = new Float32Array(52 * 4);
 
@@ -198,7 +209,7 @@ export class Actor {
     for (let b = 0; b < this.B; b++) { const i = map[b]! * 4; for (let k = 0; k < 4; k++) loc[i + k] = out[b * 4 + k]!; }
     // fingers close round what is held
     this.hold.L.step(dt); this.hold.R.step(dt);
-    for (const c of this.curl) { const h = this.hold[c.side].x; if (h < 0.01) continue; const i = map[c.bone]! * 4; for (let k = 0; k < 3; k++) a3[k] = c.axis[k]! * c.most * Math.max(h, 0); fromArc(a4, 0, a3, 0); mix(loc, i, loc, i, a4, 0, clamp(h * 1.6)); }
+    for (const c of this.curl) { const g = this.bear[c.side], h = Math.max(this.hold[c.side].x, clamp(g.w.x) * g.fist); if (h < 0.01) continue; const i = map[c.bone]! * 4; for (let k = 0; k < 3; k++) a3[k] = c.axis[k]! * c.most * Math.max(h, 0); fromArc(a4, 0, a3, 0); mix(loc, i, loc, i, a4, 0, clamp(h * 1.6)); }
     // breath: the chest opens, the shoulders ride up on it
     this.puff = Math.max(0, this.puff - dt * 0.16); const br = Math.sin(this.clock * (1.5 + this.puff * 3.4)) * (0.011 + this.puff * 0.03);
     const lift = (bone: string, x: number, y: number, z: number) => { a3[0] = x; a3[1] = y; a3[2] = z; fromArc(a4, 0, a3, 0); const i = at[bone]! * 4; mul(b4, 0, loc, i, a4, 0); loc.set(b4, i); };
@@ -259,25 +270,38 @@ export class Actor {
     this.face.gx.to = clamp(leftY / 0.5, -1, 1); this.face.gy.to = clamp(-leftP / 0.42, -1, 1);
   }
 
-  /** A two-part arm bent to put the grip on a point. */
+  /** A two-part arm bent to put the grip on a point; for something carried, also turned so that it stands as it should. */
   private arm(s: Side, dt: number, joint: (i: number) => void) {
-    const r = this.reach[s]; r.w.step(dt); const w = clamp(r.w.x); if (w < 0.01) return;
+    const r = this.reach[s], g = this.bear[s]; r.w.step(dt); g.w.step(dt); const wr = clamp(r.w.x), wg = clamp(g.w.x) * (1 - wr), w = Math.min(1, wr + wg); if (w < 0.01) { this.mean[s].set(0, -9, 0); return; }
     const { wq, wp, at } = this, A = at[`arm${s}`]!, F = at[`fore${s}`]!, H = at[`hand${s}`]!, P = (i: number, v: Vector3) => v.fromArray(wp, i * 3);
-    const a = P(A, new Vector3()), f = P(F, new Vector3()), h = P(H, new Vector3()), to = v1.copy(r.at).applyMatrix4(this.inv);
-    to.sub(v2.copy(this.gripAt[s]).applyQuaternion(q1.set(wq[H * 4]!, wq[H * 4 + 1]!, wq[H * 4 + 2]!, wq[H * 4 + 3]!)));
+    const a = P(A, new Vector3()), f = P(F, new Vector3()), h = P(H, new Vector3()), to = v1.copy(r.at).applyMatrix4(this.inv), hq = q1.set(wq[H * 4]!, wq[H * 4 + 1]!, wq[H * 4 + 2]!, wq[H * 4 + 3]!);
+    if (wg > 0.01) {
+      // Some of the arm's own swing is left in it, or they would walk like somebody with a tray.
+      const m = this.mean[s]; if (m.y < -5) m.copy(h); m.lerp(h, 1 - Math.exp(-dt * 1.4)); v3.copy(h).sub(m).multiplyScalar(g.free).add(g.at); if (wr < 0.01) to.copy(v3); else to.lerp(v3, wg / w); hq.slerp(this.handQ[s], wg);
+    }
+    to.sub(v2.copy(this.gripAt[s]).applyQuaternion(hq));
     to.lerpVectors(h, to.clone(), w);
     const la = a.distanceTo(f), lb = f.distanceTo(h), d = clamp(a.distanceTo(to), Math.abs(la - lb) + 1e-3, (la + lb) * 0.998), dir = to.clone().sub(a).normalize(), bend = f.clone().sub(a); bend.addScaledVector(dir, -bend.dot(dir));
-    if (bend.lengthSq() < 1e-6) bend.set(0, -1, -0.4); bend.y -= 0.02 * w; bend.addScaledVector(dir, -bend.dot(dir)).normalize();
+    if (bend.lengthSq() < 1e-6) bend.set(0, -1, -0.4); bend.y -= 0.02 * w; if (wg > 0.01) bend.add(v3.set(s === "L" ? 0.35 : -0.35, -0.55, -0.75).multiplyScalar(0.1 * wg)); bend.addScaledVector(dir, -bend.dot(dir)).normalize();
     const c = (la * la + d * d - lb * lb) / (2 * la * d), e = a.clone().addScaledVector(dir, la * c).addScaledVector(bend, la * Math.sqrt(Math.max(0, 1 - c * c))), end = a.clone().addScaledVector(dir, d);
     between(a4, 0, f.x - a.x, f.y - a.y, f.z - a.z, e.x - a.x, e.y - a.y, e.z - a.z); mul(b4, 0, a4, 0, wq, A * 4); wq.set(b4, A * 4); joint(F);
     const f2 = P(F, new Vector3()), h2 = (() => { joint(H); return P(H, new Vector3()); })();
     between(a4, 0, h2.x - f2.x, h2.y - f2.y, h2.z - f2.z, end.x - f2.x, end.y - f2.y, end.z - f2.z); mul(b4, 0, a4, 0, wq, F * 4); wq.set(b4, F * 4); joint(H);
+    if (wg > 0.01) this.turnHand(s, wg, F, H, joint);
     for (let i = H + 1; i < this.firstHang; i++) { let p = this.body.par[i]!; while (p > H) p = this.body.par[p]!; if (p === H) joint(i); }
+  }
+  /** Turns a fist so that what it holds points up as it should: the forearm rolls for half of it, the wrist does the rest, as far as a wrist goes. */
+  private turnHand(s: Side, w: number, F: number, H: number, joint: (i: number) => void) {
+    const { wq, wp } = this, want = this.bear[s].up, axis = v2.set(wp[H * 3]! - wp[F * 3]!, wp[H * 3 + 1]! - wp[F * 3 + 1]!, wp[H * 3 + 2]! - wp[F * 3 + 2]!).normalize(), now = () => v3.set(0, 1, 0).applyQuaternion(this.gripQ[s]).applyQuaternion(q1.set(wq[H * 4]!, wq[H * 4 + 1]!, wq[H * 4 + 2]!, wq[H * 4 + 3]!));
+    // how far round the forearm the thumb has to go
+    const u = now(), t = v1.copy(want).addScaledVector(axis, -want.dot(axis)), n = u.addScaledVector(axis, -u.dot(axis)); if (t.lengthSq() > 1e-4 && n.lengthSq() > 1e-4) { t.normalize(); n.normalize(); const c = clamp(n.dot(t), -1, 1), si = axis.x * (n.y * t.z - n.z * t.y) + axis.y * (n.z * t.x - n.x * t.z) + axis.z * (n.x * t.y - n.y * t.x), roll = clamp(Math.atan2(si, c), -2.2, 2.2) * w, put = (i: number, k: number) => { a3[0] = axis.x * k; a3[1] = axis.y * k; a3[2] = axis.z * k; fromArc(a4, 0, a3, 0); mul(b4, 0, a4, 0, wq, i * 4); wq.set(b4, i * 4); }; put(F, roll * 0.55); joint(H); put(H, roll * 0.45); }
+    const e = now(), l = clamp(e.dot(want), -1, 1), far = Math.acos(l); if (far > 1e-3) { between(a4, 0, e.x, e.y, e.z, want.x, want.y, want.z); toArc(a3, 0, a4, 0); const k = (Math.min(far, 0.95) / far) * w; a3[0]! *= k; a3[1]! *= k; a3[2]! *= k; fromArc(a4, 0, a3, 0); mul(b4, 0, a4, 0, wq, H * 4); wq.set(b4, H * 4); }
+    this.handQ[s].set(wq[H * 4]!, wq[H * 4 + 1]!, wq[H * 4 + 2]!, wq[H * 4 + 3]!);
   }
 
   /** Cloth and hair: every joint pulled back to where it rests, down by its weight, along by the wind, and slowed by the air. */
   private hang(dt: number, M: Matrix4, size: number, joint: (i: number) => void) {
-    const { wq, wp, loc, at } = this, fresh = this.fresh || dt <= 0, steps = Math.min(4, Math.max(1, Math.ceil(dt / 0.02))), h = dt / steps, inv = this.inv, wind = v2.copy(this.wind).transformDirection(inv).multiplyScalar(this.wind.length());
+    const { wq, wp, loc, at } = this, bulk = this.host?.bulk ?? 0, fresh = this.fresh || dt <= 0, steps = Math.min(4, Math.max(1, Math.ceil(dt / 0.02))), h = dt / steps, inv = this.inv, wind = v2.copy(this.wind).transformDirection(inv).multiplyScalar(this.wind.length());
     // Tails are remembered in the world, so moving, turning or jumping drags them behind him by itself.
     for (const c of this.chains) {
       const i = c.bone, p = this.body.par[i]!;
@@ -289,13 +313,13 @@ export class Actor {
       if (fresh) { v1.set(ox + dx * L, oy + dy * L, oz + dz * L).applyMatrix4(M); T[0] = W[0] = v1.x; T[1] = W[1] = v1.y; T[2] = W[2] = v1.z; }
       v1.set(T[0]!, T[1]!, T[2]!).applyMatrix4(inv); let x = v1.x, y = v1.y, z = v1.z; v1.set(W[0]!, W[1]!, W[2]!).applyMatrix4(inv); let px = v1.x, py = v1.y, pz = v1.z;
       if (!fresh) for (let s = 0; s < steps; s++) {
-        const keep = Math.pow(1 - c.d, h * 60) * Math.min(1.6, h / (this.lastH || h)), gust = 0.6 + 0.4 * Math.sin(this.clock * 2.3 + i * 1.7) + 0.25 * Math.sin(this.clock * 5.1 + i), nx = x + (x - px) * keep + (dx * c.k + wind.x * c.soft * gust) * h, ny = y + (y - py) * keep + (dy * c.k - c.g + wind.y * c.soft * gust) * h, nz = z + (z - pz) * keep + (dz * c.k + wind.z * c.soft * gust) * h;
+        const keep = Math.pow(1 - c.d, h * 60) * Math.min(1.6, h / (this.lastH || h)), pinned = bulk > 0 && c.trunk && !c.long, K = pinned ? c.k * 3 : c.k, gust = (0.6 + 0.4 * Math.sin(this.clock * 2.3 + i * 1.7) + 0.25 * Math.sin(this.clock * 5.1 + i)) * (pinned ? 0.3 : 1), nx = x + (x - px) * keep + (dx * K + wind.x * c.soft * gust) * h, ny = y + (y - py) * keep + (dy * K - c.g + wind.y * c.soft * gust) * h, nz = z + (z - pz) * keep + (dz * K + wind.z * c.soft * gust) * h;
         px = x; py = y; pz = z; let ex = nx - ox, ey = ny - oy, ez = nz - oz, l = Math.hypot(ex, ey, ez) || 1; ex /= l; ey /= l; ez /= l;
         // Never further from its rest than a cloth would fold.
         const cos = ex * dx + ey * dy + ez * dz; if (cos < 0.18) { ex += dx * (0.18 - cos) * 1.4; ey += dy * (0.18 - cos) * 1.4; ez += dz * (0.18 - cos) * 1.4; l = Math.hypot(ex, ey, ez) || 1; ex /= l; ey /= l; ez /= l; }
         x = ox + ex * L; y = oy + ey * L; z = oz + ez * L;
         const push = (A: number, B2: number, r: number) => { const ax = wp[A * 3]!, ay = wp[A * 3 + 1]!, az = wp[A * 3 + 2]!, bx = wp[B2 * 3]! - ax, by = wp[B2 * 3 + 1]! - ay, bz = wp[B2 * 3 + 2]! - az, t = clamp(((x - ax) * bx + (y - ay) * by + (z - az) * bz) / (bx * bx + by * by + bz * bz)), qx = x - ax - bx * t, qy = y - ay - by * t, qz = z - az - bz * t, q = Math.hypot(qx, qy, qz); if (q < r && q > 1e-5) { const k = r / q - 1; x += qx * k; y += qy * k; z += qz * k; ex = x - ox; ey = y - oy; ez = z - oz; l = Math.hypot(ex, ey, ez) || 1; x = ox + (ex / l) * L; y = oy + (ey / l) * L; z = oz + (ez / l) * L; } };
-        if (c.thigh >= 0) push(c.thigh, c.thigh + 1, 0.05 + c.r); else if (c.trunk) push(at.spine!, at.neck!, 0.055 + c.r);
+        if (c.thigh >= 0) push(c.thigh, c.thigh + 1, 0.05 + c.r); else if (c.trunk) push(at.spine!, at.neck!, 0.055 + c.r + (c.long ? bulk : 0));
       }
       v1.set(x, y, z).applyMatrix4(M); T[0] = v1.x; T[1] = v1.y; T[2] = v1.z; v1.set(px, py, pz).applyMatrix4(M); W[0] = v1.x; W[1] = v1.y; W[2] = v1.z;
       between(c4, 0, dx, dy, dz, x - ox, y - oy, z - oz); mul(b4, 0, c4, 0, a4, 0); wq.set(b4, i * 4); unit(wq, i * 4);

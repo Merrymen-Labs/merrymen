@@ -116,6 +116,22 @@ const SKIN = /* glsl */ `
   #include <begin_vertex>
   #include <skinning_vertex>
 `;
+/**
+ * What a hat does to what is under it. Hair and hood are pressed to the width of the brim where it sits, spring out
+ * again below it, and are gone above it, so nothing ever pokes through and nobody goes bald at the edge.
+ */
+const HAT = /* glsl */ `
+  uniform vec4 uHatAt, uHatUp, uHatR, uHatTail; uniform vec2 uHatBones; varying float vH;
+  vec3 pressed(vec3 p, float face) {
+    vH = -1.0; if (uHatAt.w < 0.5) return p; if (face > 0.5) { vH = min(dot(p - uHatAt.xyz, uHatUp.xyz) - uHatUp.w, -1e-4); return p; }
+    vec4 b = step(uHatBones.x - 0.5, skinIndex) * step(skinIndex, vec4(uHatBones.y + 0.5)); float tail = dot(b, skinWeight); p += uHatTail.xyz * tail;
+    vec3 v = p - uHatAt.xyz, back = vec3(0.0, -uHatUp.z, uHatUp.y); float h = dot(v, uHatUp.xyz), s = dot(v, back); vec2 q = vec2(v.x, s) / uHatR.xy;
+    float l = length(q), most = 1.0 + max(abs(h) - uHatR.w, 0.0) * uHatR.z + (uHatAt.w > 1.5 ? 0.0 : tail * 9.0), at = (uHatAt.w > 1.5 ? 0.78 : 0.94) * most; vH = uHatAt.w > 1.5 ? h - uHatUp.w : h > 0.0 ? -h * 12.0 : h - 1e-4;
+    if (l > at) { q *= (at + (most - at) * (1.0 - exp((at - l) / (most - at)))) / l; p = uHatAt.xyz + uHatUp.xyz * h + vec3(q.x * uHatR.x, 0.0, 0.0) + back * q.y * uHatR.y; }
+    return p;
+  }
+`;
+const WORN = SKIN.replace("#include <begin_vertex>", "vec3 transformed = pressed(position, aFace);");
 /** Four taps of the sun's own view of him, softened only enough to be a clean line. */
 export const SHADOW = /* glsl */ `
   uniform highp sampler2D tShadow; uniform float uShadowOn;
@@ -132,24 +148,28 @@ export function skinInk(body: Body, dye: Dye, face: Texture | null, light: Light
   const f = body.face, own = { tFringe: { value: front }, uFringe: { value: front ? 1 : 0 },
     /** The sun and the eye of whoever looks, as his own head sees them. */
     uFaceSun: { value: new Vector3(0, 0.5, 0.8) }, uFaceEye: { value: new Vector3(0, f.eye, 3) }, uFaceZ: { value: f.z - 0.002 }, uSee: { value: 0.5 }, uBall: { value: new Vector3(f.cx, f.eye + 0.03, f.z0 + 0.022) },
-    uTips: { value: new Color("#8fe3c4") }, tDye: { value: dye.target.texture }, tFace: { value: face }, uFace: { value: box }, uFaceOn: { value: face ? 1 : 0 }, uFlash: { value: 0 }, uFlashCol: { value: new Color("#fff6e6") }, uGlow: { value: 0 }, uFade: { value: 1 } };
+    uTips: { value: new Color("#8fe3c4") }, tDye: { value: dye.target.texture }, tFace: { value: face }, uFace: { value: box }, uFaceOn: { value: face ? 1 : 0 }, uFlash: { value: 0 }, uFlashCol: { value: new Color("#fff6e6") }, uGlow: { value: 0 }, uFade: { value: 1 },
+    /** A hat: where it sits (and 1 if it presses, 2 if it also hides), its up and how far above it hair is gone, its half widths, how fast hair springs out below, how wide a band presses; how far a ponytail is let down (and how deep the shade under the brim is), and which bones it has. */
+    uHatAt: { value: new Vector4() }, uHatUp: { value: new Vector4(0, 1, 0, 0) }, uHatR: { value: new Vector4(1, 1, 0, 0) }, uHatTail: { value: new Vector4() }, uHatBones: { value: new Vector2(-2, -2) } };
   const fill = new ShaderMaterial({
     uniforms: { ...light.u, ...own }, side: DoubleSide,
     vertexShader: /* glsl */ `${HEAD}
       attribute float aFace; uniform mat4 uShadowM; varying vec2 vU; varying vec3 vN, vB, vE, vW; varying float vK; varying vec4 vS;
+      ${HAT}
       void main(){
         vU = uv; vB = position; vK = aFace;
-        ${SKIN}
+        ${WORN}
         vec4 w = modelMatrix * vec4(transformed, 1.0); vW = w.xyz; vN = mat3(modelMatrix) * objectNormal; vE = cameraPosition - w.xyz;
         vS = uShadowM * vec4(w.xyz + normalize(vN) * 0.012, 1.0);
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
       ${SHADOW}
-      uniform sampler2D tDye, tFace, tFringe; uniform vec3 uSun, uLit, uShade, uRimTo, uRim, uFlashCol, uFaceSun, uFaceEye, uBall, uTips; uniform vec4 uFace, uAir; uniform float uFaceOn, uFlash, uGlow, uFringe, uFaceZ, uSee;
-      varying vec2 vU; varying vec3 vN, vB, vE, vW; varying float vK; varying vec4 vS;
+      uniform sampler2D tDye, tFace, tFringe; uniform vec3 uSun, uLit, uShade, uRimTo, uRim, uFlashCol, uFaceSun, uFaceEye, uBall, uTips; uniform vec4 uFace, uAir; uniform float uFaceOn, uFlash, uGlow, uFringe, uFaceZ, uSee; uniform vec4 uHatTail;
+      varying vec2 vU; varying vec3 vN, vB, vE, vW; varying float vK, vH; varying vec4 vS;
       bool inside(vec2 q) { return q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0; }
       void main(){
+        if (vH > 0.0) discard;
         vec4 d = texture2D(tDye, vU); vec3 c = d.rgb * d.rgb; vec3 n = normalize(vN), e = normalize(vE); if (!gl_FrontFacing) n = -n;
         // Paint made for a grey room is a little dull out here.
         float skin = smoothstep(0.3, 0.42, d.a) * (1.0 - smoothstep(0.58, 0.7, d.a)), hair = smoothstep(0.75, 0.9, d.a);
@@ -163,6 +183,8 @@ export function skinInk(body: Body, dye: Dye, face: Texture | null, light: Light
           lit = smoothstep(0.0, 0.05, l - 0.2); sun = 1.0;
           if (uFringe > 0.5) { vec2 by = clamp(vec2(uFaceSun.x, -uFaceSun.y) / max(uFaceSun.z, 0.3) * 0.0062, vec2(-0.0075), vec2(0.0075)) / uFace.zw, h = q + by; if (inside(h)) sun = 1.0 - smoothstep(0.35, 0.65, texture2D(tFringe, vec2(h.x, 1.0 - h.y)).r); }
         }
+        // The brim of a hat keeps the sun off the hair and the brow right under it.
+        if (uHatTail.w > 0.0) sun *= 1.0 - smoothstep(-0.0011, 0.0011, vH + uHatTail.w - 0.0035 * sin(vB.x * 95.0 + 0.8) * (on ? 0.4 : 1.0));
         lit *= sun * (1.0 - step(vK, -0.5));
         c = mix(c, c * 0.5 + uTips * 0.5, ball * 0.3 * smoothstep(0.1, -0.45, from.y));
         float under = smoothstep(0.35, 0.95, -n.y) * 0.35 * (on ? 0.4 : 1.0);
@@ -204,16 +226,17 @@ export function skinInk(body: Body, dye: Dye, face: Texture | null, light: Light
   const line = new ShaderMaterial({
     uniforms: { ...light.u, ...own, uWide: { value: 1 } }, side: BackSide,
     vertexShader: /* glsl */ `${HEAD}
-      uniform vec2 uPx; uniform float uWide; uniform sampler2D tDye; varying vec3 vC;
+      attribute float aFace; uniform vec2 uPx; uniform float uWide; uniform sampler2D tDye; varying vec3 vC;
+      ${HAT}
       void main(){
-        ${SKIN}
+        ${WORN}
         vec4 d = texture2D(tDye, uv); vC = d.rgb * d.rgb; float skin = smoothstep(0.3, 0.42, d.a) * (1.0 - smoothstep(0.58, 0.7, d.a));
         vec4 p = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0); vec3 n = mat3(projectionMatrix) * normalize(normalMatrix * objectNormal);
         float px = uWide * mix(1.0, 0.72, skin); vec2 k = normalize(n.xy + 1e-5) * px / uPx * 2.0;
         p.xy += k * p.w; p.z += 0.0006 * p.w; gl_Position = p;
       }`,
-    fragmentShader: /* glsl */ `uniform vec3 uInk; uniform vec4 uAir; uniform vec3 uFlashCol; uniform float uFlash; varying vec3 vC;
-      void main(){ vec3 o = mix(uInk, vC * 0.16, 0.45); o = mix(o, uAir.rgb, uAir.a); o = mix(o, uFlashCol * 0.4, uFlash * 0.6); gl_FragColor = vec4(o, 1.0);
+    fragmentShader: /* glsl */ `uniform vec3 uInk; uniform vec4 uAir; uniform vec3 uFlashCol; uniform float uFlash; varying vec3 vC; varying float vH;
+      void main(){ if (vH > 0.0) discard; vec3 o = mix(uInk, vC * 0.16, 0.45); o = mix(o, uAir.rgb, uAir.a); o = mix(o, uFlashCol * 0.4, uFlash * 0.6); gl_FragColor = vec4(o, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
