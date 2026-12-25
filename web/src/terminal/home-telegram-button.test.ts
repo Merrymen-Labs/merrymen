@@ -182,6 +182,19 @@ describe("AgentStrip: the Telegram row carries the next step", () => {
       assert.equal(ui.container.querySelector('a[href^="https://t.me/"]'), null);
       assert.ok(ui.container.querySelector('a[href="/settings#telegram"]'));
     });
+
+    it(`not linked yet, with invalid username ${JSON.stringify(botUsername)}: the code goes into no link, and can still be typed`, async () => {
+      respond = async call => {
+        if (path(call) === "/api/telegram") return json(tgStatus({ botUsername, linkCode: "code_456" }));
+        if (path(call) === "/api/settings") return settingsFor(OWNER);
+        return json({});
+      };
+      await ui.render(React.createElement(AgentStrip, { hasAgent: true, recovery: null }));
+      await drain();
+      assert.match(ui.container.textContent ?? "", /\/link code_456/);
+      assert.equal(ui.container.querySelector('a[href*="code_456"]'), null);
+      assert.equal(ui.container.querySelector('a[href^="https://t.me/"]'), null);
+    });
   }
 
   for (const [state, over] of [

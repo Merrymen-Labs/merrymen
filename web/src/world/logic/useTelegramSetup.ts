@@ -51,10 +51,13 @@ export const openBotHref = (botUsername: string | null): string | null =>
 
 /**
  * Carries the code into the chat instead of asking somebody
- * to retype it, the way the mobile client already does.
+ * to retype it, the way the mobile client already does. Only to a name that
+ * can be a bot's, by the rule above: whoever gets this code controls the agent.
  */
-export const linkHref = (botUsername: string | null, code: string): string | null =>
-  botUsername ? `https://t.me/${botUsername}?start=${code}` : null;
+export const linkHref = (botUsername: string | null, code: string): string | null => {
+  const bot = openBotHref(botUsername);
+  return bot ? `${bot}?start=${code}` : null;
+};
 
 /** Why a saved bot gets no code: the catalogue's sentence for each way an agent can be down. */
 export const downWhy = (agentDown: AgentDown) =>
