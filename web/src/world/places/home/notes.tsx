@@ -9,6 +9,7 @@ import { loadTier } from "@/terminal/tier";
 import { energyView, workerSaysFull } from "@/terminal/energy-view";
 import { resignPromptApplies } from "@/terminal/resign-prompt-state";
 import { isCircleStrategyId } from "@/terminal/strategy";
+import { count } from "@/lib/format";
 import { useFrame, useOwner } from "../../frame/frame";
 import { Posted, useNotice } from "../../frame/notice";
 import { useNow } from "../../frame/now";
@@ -71,7 +72,7 @@ export default function Notes() {
       case "ending": return say.with(n.n === 0 ? "nEnding0" : n.n === 1 ? "nEnding1" : "nEnding", { n: n.n!, renew });
       case "old-rules": return say.with("nOldRules", { renew });
       case "wanted": return say.with("nWanted", { coins: <Gold small href="/home#wants">{say(n.n === 1 ? "nWanted1" : "nWantedN", { n: n.n! })}</Gold> });
-      case "lock": return <>{say("nLock", { need: n.need!.toLocaleString("en-US"), have: Math.floor(n.have!).toLocaleString("en-US") })} <Gold small href="/money#merrymen">{say("nLockHow")}</Gold> <Gold small href="/settings#agent-settings">{say("nLockOther")}</Gold></>;
+      case "lock": return <>{say("nLock", { need: count(n.need!), have: count(Math.floor(n.have!)) })} <Gold small href="/money#merrymen">{say("nLockHow")}</Gold> <Gold small href="/settings#agent-settings">{say("nLockOther")}</Gold></>;
       case "energy": return <>{say("nEnergy", { time: when(n.atMs!, nowMs) })} <Gold small href="/money#energy">{say("nEnergyMore")}</Gold></>;
       case "warning": return <>{n.text}{n.atMs ? <span className="home-dim"> {when(n.atMs, nowMs)}</span> : null}</>;
       case "missed": return say.with("nMissed", { n: n.n!, show: <Gold small onPress={() => { seen("missed"); go("/home#trades"); }}>{say("nMissedShow")}</Gold> });

@@ -6,6 +6,7 @@
  * the last thing his worker warned of.
  */
 import { useState, type ReactNode } from "react";
+import { count } from "@/lib/format";
 import { useFrame, useOwner } from "../../../frame/frame";
 import { useNow } from "../../../frame/now";
 import { Gold } from "../../../kit";
@@ -50,8 +51,8 @@ export function InTheWay({ t }: { t: Talk }) {
   const ends = t.recovery ? null : t.displayedAutonomy.expiresSoon?.days ?? null, renew = <Gold small onPress={sign}>{home("renew")}</Gold>;
   if (ends !== null && !t.renewal) add("ending", home.with(ends === 0 ? "nEnding0" : ends === 1 ? "nEnding1" : "nEnding", { n: ends, renew }));
   if (t.circleLocked && t.tier) {
-    const need = t.tier.needTokens.toLocaleString("en-US"), how = <Gold small href="/money#merrymen">{home("nLockHow")}</Gold>;
-    add("lock", t.tier.why === "unreadable" ? say("lockUnread") : t.tier.tokens === null ? say("lockHaveUnread", { need }) : home("nLock", { need, have: Math.floor(t.tier.tokens).toLocaleString("en-US") }), <>{how} <Gold small href="/settings#agent-settings">{home("nLockOther")}</Gold></>);
+    const need = count(t.tier.needTokens), how = <Gold small href="/money#merrymen">{home("nLockHow")}</Gold>;
+    add("lock", t.tier.why === "unreadable" ? say("lockUnread") : t.tier.tokens === null ? say("lockHaveUnread", { need }) : home("nLock", { need, have: count(Math.floor(t.tier.tokens)) }), <>{how} <Gold small href="/settings#agent-settings">{home("nLockOther")}</Gold></>);
   } else if (t.energyNow.kind !== "none" && !t.recovery) {
     const e = t.energyNow, back = o.account?.status.energy?.resetsAt, more = <Gold small href="/money#energy">{home("nEnergyMore")}</Gold>;
     add("energy", e.spent && back ? home("nEnergy", { time: when(back * 1000, nowMs) }) : say(e.kind === "unread" ? "energyUnread" : "energyLow"), more);

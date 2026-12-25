@@ -1,6 +1,7 @@
 "use client";
 /** WHAT IT IS, RIGHT UNDER ITS PRICE: what all of it is worth, what is in the pool, what was traded, how old it is; who pulls harder; and its address, whole. */
 import type { CSSProperties, ReactNode } from "react";
+import { decimalAmount } from "@/lib/format";
 import { Address, Fold, Gold, Note } from "../../kit";
 import { SPANS, type AnyRow, type Span, type StockRow } from "../../logic/market-rows";
 import type { SharedWith } from "../../logic/shared-name";
@@ -29,7 +30,7 @@ function Token({ row, say }: { row: StockRow; say: CoinWords }) {
   const n = row.shares === null ? 1 : Number(row.shares.toFixed(4)), on = row.holders;
   const more = [on === null ? null : on === 1 ? say("thinOne") : say(on < THIN ? "thin" : "onChain", { n: many(on) }), row.tradedUsd === null ? null : say("tradedDay", { usd: short(row.tradedUsd) })].filter(Boolean).join(" ");
   // A split multiplies what a token stands for. Dividends only add a little to it.
-  return <>{n === 1 ? null : <p className="mk-plainly mk-token">{say(n >= 1.25 || n <= 0.8 ? "split" : "dividends", { n: n.toLocaleString("en-US", { maximumFractionDigits: 4 }) })}</p>}{more ? <p className="mk-small mk-token">{more}</p> : null}</>;
+  return <>{n === 1 ? null : <p className="mk-plainly mk-token">{say(n >= 1.25 || n <= 0.8 ? "split" : "dividends", { n: decimalAmount(Number(n.toFixed(4))) })}</p>}{more ? <p className="mk-small mk-token">{more}</p> : null}</>;
 }
 
 export function Facts({ row, holders, nowMs, stood, say }: { row: AnyRow | null; /** How many agents hold it, or null. */ holders: number | null; nowMs: number; stood: Stood | null; say: CoinWords }) {

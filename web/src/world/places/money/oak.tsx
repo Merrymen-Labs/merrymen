@@ -5,6 +5,7 @@
  */
 import { CIRCLE_TIERS, ENERGY } from "@merrymen/core";
 import type { ReactNode } from "react";
+import { count } from "@/lib/format";
 import { Face, Gold } from "../../kit";
 import { dice, INK, useSize } from "../../kit/hand";
 import { useWords } from "../../words";
@@ -44,5 +45,5 @@ export function Oak({ at, thinks, face }: { at: number | null; thinks: boolean; 
   const gives = (i: number): ReactNode => { switch (givesAt(i, thinks)) { case "all": return say("tkAll"); case "both": return say.with("tkBoth", links); case "ways": return say.with("tkWays", links); case "think": return say("tkThink"); default: return say("tkNothing"); } };
   return <ol className="mny-oak" reversed style={{ "--crown": `${CROWN}px` } as object}>{LEVELS.map((l, i) => ({ l, i })).reverse().map(({ l, i }) => <li key={l.id} aria-current={at === i ? "true" : undefined}><Wood i={i} green={at !== null && at >= i} />
     <span className="mny-perch">{at === i ? <Face slug={face.slug} look={face.look} size={58} drawn /> : null}</span>
-    <span className="mny-level"><b>{l.minTokens.toLocaleString("en-US")}</b><i>{at === i ? say("tkHere") : l.name}</i><span>{gives(i)}</span></span></li>)}</ol>;
+    <span className="mny-level"><b>{count(l.minTokens)}</b><i>{at === i ? say("tkHere") : l.name}</i><span>{gives(i)}</span></span></li>)}</ol>;
 }

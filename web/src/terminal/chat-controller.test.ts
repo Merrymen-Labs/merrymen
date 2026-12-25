@@ -861,7 +861,7 @@ describe("an order's answer reaches the owner wherever they are", () => {
     await until(() => /Turned back\./.test(newest()), "the snipe's answer");
     assert.ok(calls.some((c) => c.method === "GET" && c.url === `/api/orders?id=${ORDER_ID}`), "it asked about THAT order");
     assert.doesNotMatch(text(), /lands on your trades/);
-    assert.match(newest(), /You asked me to buy \$5\.00 of PEPE\./);
+    assert.match(newest(), /You asked me to buy \$5 of PEPE\./);
     assert.match(newest(), /Nothing was bought\./);
     assert.match(kept(), /refused: over your daily cap/, "the worker's own words are in the thread");
   });

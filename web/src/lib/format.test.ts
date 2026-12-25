@@ -225,7 +225,7 @@ describe("the seam is the only way through", () => {
     const out = execFileSync("git", ["ls-files", "src"], { cwd: SRC, encoding: "utf8" });
     return out
       .split("\n")
-      .filter((f) => /\.tsx?$/.test(f) && !f.includes(".test."));
+      .filter((f) => /\.tsx?$/.test(f) && !f.includes(".test.") && !/(^|\/)(test-|stand-in)/.test(f)); // nor what only tests load
   }
 
   it("NO CALL SITE NAMES A LOCALE OF ITS OWN", () => {

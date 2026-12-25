@@ -1,6 +1,7 @@
 "use client";
 /** WHAT THE SCOUT READ. A machine looks at young coins and says which it likes and why. Whoever may not see that sees how many there are, and what is missing: signing in, holding more, or our own reading. */
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { count } from "@/lib/format";
 import { useFrame, useOwner, useWorld } from "../../frame/frame";
 import { OnHill } from "../../frame/hill";
 import { Big, Fold, Gold, Mist, Plate, Say, Trouble } from "../../kit";
@@ -63,7 +64,7 @@ function End({ say }: { say: Words }) { const { back } = useFrame(); return <p c
 
 /** Three different reasons, each with its own way on. Only one of them is about what they hold, and ours is never said as theirs. */
 function Gate({ wire, say, refresh, busy, twice }: { wire: Shut; say: Words; refresh: () => void; busy: boolean; twice: boolean }) {
-  const { mine } = useOwner(), exact = wire.need.tokens.toLocaleString("en-US");
+  const { mine } = useOwner(), exact = count(wire.need.tokens);
   return <>
     <section className="mk-gate" aria-label={say("forWho")}>
       <p>{say("forWho")}</p>

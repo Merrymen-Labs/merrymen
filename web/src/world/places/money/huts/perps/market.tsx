@@ -16,7 +16,7 @@ import { useWords } from "../../../../words";
 import { bring } from "../bring";
 import { Golds } from "../drawn";
 import { standAt } from "../stands";
-import { exact, price } from "../figures";
+import { exact, inDollars, price } from "../figures";
 import { PERPS_BACK } from "../words";
 import { FogLand, RidgeLand } from "./ridge-land";
 import { askable, saidOf } from "./price-said";
@@ -56,6 +56,6 @@ function Told({ c, say }: { c: NonNullable<PerpsDeskState["chart"]>; say: Return
   const kinds = { open: say("kindOpen"), add: say("kindAdd"), reverse: say("kindReverse") } as const;
   return <>
     <div className="hut-told">{lines.map((l) => <p key={l} className="hut-line">{l}</p>)}</div>
-    {entries.length > 0 && <Fold label={say("entries", { n: entries.length })}><p className="hut-line">{say("entriesWhy")}</p><Rows label={say("entries", { n: entries.length })}>{[...entries].reverse().map((e) => <Row key={e.id} title={say(e.side === "long" ? "entryUp" : "entryDown")} under={`${kinds[e.kind]}, ${exactly(e.timeMs)}`} right={`$${exact(e.priceExact)}`} rightUnder={`${exact(String(e.size))} ${coin}`} />)}</Rows></Fold>}
+    {entries.length > 0 && <Fold label={say("entries", { n: entries.length })}><p className="hut-line">{say("entriesWhy")}</p><Rows label={say("entries", { n: entries.length })}>{[...entries].reverse().map((e) => <Row key={e.id} title={say(e.side === "long" ? "entryUp" : "entryDown")} under={`${kinds[e.kind]}, ${exactly(e.timeMs)}`} right={inDollars(exact(e.priceExact))} rightUnder={`${exact(String(e.size))} ${coin}`} />)}</Rows></Fold>}
   </>;
 }
