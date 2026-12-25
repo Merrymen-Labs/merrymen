@@ -11,7 +11,7 @@ import { Face } from "../../kit";
 import { useLooks } from "../../logic/looks";
 import { useDrawn } from "./drawn";
 import { nearest, placeOf, stepped, FLAG, type Land as Prices } from "./land";
-import { ridgeOf } from "./ridge";
+import { groundOf, ridgeOf } from "./ridge";
 
 export type Flag = { t: number; id: string; practice: boolean; slug: string; name: string };
 /** Where somebody was taken to: a bar of this window, or null for the newest price. */
@@ -42,7 +42,7 @@ export function LandLayer({ id, land, flags, walk, words, label, value, mark, em
   sheet: ReactNode;
 }) {
   // What is said first keeps its place; the rest gives way to it.
-  const { world, w, h, wide, wall, ground, edge, touched } = useFrame(), W = w - wall, box = useRef<HTMLDivElement>(null), over = useRef<HTMLDivElement>(null);
+  const { world, w, h, wide, wall, ground, edge, touched } = useFrame(), W = w - wall, box = useRef<HTMLDivElement>(null), why = useRef<HTMLDivElement>(null), over = useRef<HTMLDivElement>(null);
   const drawn = useDrawn("foot", 2600), paper = drawn === "paper", looks = useLooks([...flags.map((f) => f.slug), slug]), [rest, setRest] = useState(0);
   useEffect(() => { world.go("market", "coin"); }, [world]);
   useEffect(() => { world.data("land", land ? { id, line: land.line, flags: flags.map(({ t, id: f, practice }) => ({ t, id: f, practice })), at: walk.at === null ? null : placeOf(land, walk.at) } : null); }, [world, id, land, flags, walk.at]);
@@ -51,6 +51,7 @@ export function LandLayer({ id, land, flags, walk, words, label, value, mark, em
   const size = useMemo(() => (wide ? { top: 214, H: h - ground - 214 } : { top: 0, H: Math.max(120, rest - 168) }), [wide, h, ground, rest]);
   useEffect(() => { if (wide) return; const e = box.current?.closest<HTMLElement>(".fhill")?.querySelector<HTMLElement>(".fhill-hole"); if (e) setRest(e.offsetHeight); }, [wide, h]);
   const ridge = useMemo(() => (paper && land ? ridgeOf(land, { left: wide ? 58 : 24, right: W - (wide ? 58 : 34), high: wide ? 130 : 52, low: size.H - (wide ? 110 : 44), foot: size.H + 30 }) : null), [paper, land, wide, W, size.H]);
+  const plain = useMemo(() => (paper && !land ? groundOf({ right: W, low: size.H - (wide ? 170 : 50), foot: size.H + 30 }) : null), [paper, land, W, wide, size.H]);
   const a = useRef<Point>({ x: 0, y: 0, in: false, unit: 0 }), spot = useCallback((what: string): { x: number; y: number } | null => {
     if (ridge && land) { const i = what === "from" ? land.first : what === "to" ? land.line.length - 1 : what === "hi" ? land.hi : what === "lo" ? land.lo : what === "foot" ? walk.at ?? land.last : nearestTo(land, flags.find((f) => f.id === what)?.t), p = i === null ? null : ridge.points[i]; if (what === "to" && !p) return { x: W - (wide ? 58 : 34), y: 0 }; const y0 = wide ? size.top : edge.y - size.H; return p ? { x: p.x, y: p.y + y0 - (what.startsWith(FLAG) ? 31 : 0) } : null; }
     const p = world.headAt(what, a.current); return p ? { x: p.x, y: p.y } : null;
@@ -104,15 +105,16 @@ export function LandLayer({ id, land, flags, walk, words, label, value, mark, em
     look(); const off = world.each(look), hear = edge.hear(look); return () => { off(); hear(); };
   }, [world, edge, spot, W, h, wide, ground, rest, size, walk.at, words, value, flags, who, !!sheet, paper]);
 
-  const standing = ridge && land ? ridge.points[walk.at ?? land.last] : null;
+  useEffect(() => { if (wide || land) return; const see = (y: number) => { if (why.current) why.current.style.visibility = rest > 0 && y < rest - 56 ? "hidden" : ""; }; see(edge.y); return edge.hear(see); }, [wide, land, rest, edge]);
+  const standing = ridge && land ? ridge.points[walk.at ?? land.last] : plain?.stand ?? null, cut = ridge ?? plain;
   return <div ref={box} className="mk-land" data-wide={wide || undefined} data-paper={paper || undefined} style={wide ? { top: size.top, right: wall, bottom: ground } : { height: size.H }}
     // The hill closes when it is pulled down from its top. A finger on the land pulls nothing.
     onTouchStart={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
-    {ridge && <svg className="mk-ridge" viewBox={`0 0 ${W} ${size.H}`} width={W} height={size.H} aria-hidden="true"><path d={ridge.skin} fill="#873e7e" /><path d={ridge.skin} fill="#5e2d6f" transform="translate(0 26)" /><path d={ridge.skin} fill="#3b1c56" transform="translate(0 56)" /><path d={ridge.edge} fill="none" stroke="#120f12" strokeWidth={11} strokeLinejoin="round" strokeLinecap="round" /><path d={ridge.edge} fill="none" stroke="#fff1de" strokeWidth={5.5} strokeLinejoin="round" strokeLinecap="round" />
-      {flags.map((x) => { const i = land ? nearestTo(land, x.t) : null, p = i === null ? null : ridge.points[i]; return p ? <path key={x.id} d={`M${p.x} ${p.y}V${p.y - 30}${x.practice ? "h19l-1 12h-18" : "l18 6l-18 7"}`} fill={x.practice ? "#b98566" : "#ffb838"} stroke="#120f12" strokeWidth={2.6} strokeLinejoin="round" /> : null; })}</svg>}
+    {cut && <svg className="mk-ridge" viewBox={`0 0 ${W} ${size.H}`} width={W} height={size.H} aria-hidden="true"><path d={cut.skin} fill="#873e7e" /><path d={cut.skin} fill="#5e2d6f" transform="translate(0 26)" /><path d={cut.skin} fill="#3b1c56" transform="translate(0 56)" /><path d={cut.edge} fill="none" stroke="#120f12" strokeWidth={11} strokeLinejoin="round" strokeLinecap="round" /><path d={cut.edge} fill="none" stroke="#fff1de" strokeWidth={5.5} strokeLinejoin="round" strokeLinecap="round" />
+      {ridge && flags.map((x) => { const i = land ? nearestTo(land, x.t) : null, p = i === null ? null : ridge.points[i]; return p ? <path key={x.id} d={`M${p.x} ${p.y}V${p.y - 30}${x.practice ? "h19l-1 12h-18" : "l18 6l-18 7"}`} fill={x.practice ? "#b98566" : "#ffb838"} stroke="#120f12" strokeWidth={2.6} strokeLinejoin="round" /> : null; })}</svg>}
     {standing && <span className="mk-stands" style={{ transform: `translate(${standing.x - 26}px,${standing.y - 50}px)` }}><Face slug={slug} look={slug ? looks(slug) : undefined} size={52} /></span>}
     {land ? <div className="mk-finger" role="slider" tabIndex={0} aria-label={label} aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={land.line.length - 1} aria-valuenow={walk.at ?? land.last} aria-valuetext={value} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { f.current = null; held.current = false; walk.to(null); }} onPointerLeave={gone} onKeyDown={key} onBlur={() => { if (!held.current) walk.to(null); }} />
-      : <div className="mk-no-land mw-air" role="status">{empty}</div>}
+      : <div ref={why} className="mk-no-land mw-air" data-paper={paper || undefined} role="status">{empty}</div>}
     <div ref={over} className="mk-marks">
       <span data-mark="foot" className="mk-tag-foot" aria-hidden="true">{mark}</span><span data-mark="who" className="mk-tag-foot mk-tag-who">{told}</span>
       {flags.slice(-6).reverse().map((x) => <span key={x.id} data-mark={x.id} aria-hidden="true" className="mk-flag-face" data-practice={x.practice || undefined}><Face slug={x.slug} look={looks(x.slug)} size={wide ? 34 : 26} /></span>)}

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Address, Gold, Note } from "../../kit";
 import { SPANS, type AnyRow, type Span } from "../../logic/market-rows";
 import type { SharedWith } from "../../logic/shared-name";
-import { agoWords, lasted } from "../../logic/when";
+import { lasted } from "../../logic/when";
 import type { Say } from "../../words";
 import { change, DASH, many, short, tone } from "./figures";
 import type { COIN } from "./words-coin";
@@ -20,8 +20,8 @@ export function Facts({ row, holders, nowMs, say }: { row: AnyRow | null; /** Ho
   const age = row.bornAtMs === null ? null : Math.max(0, nowMs - row.bornAtMs), old = <Fact n={age === null ? DASH : lasted(Math.max(60_000, age))} what={say(age === null ? "oldUnread" : "old")} quiet={age === null} />;
   if (row.kind === "stock") return <dl className="mk-facts">
     <Fact n={row.today === null ? DASH : change(row.today)} way={tone(row.today)} what={say("today")} quiet={row.today === null} />
-    <Fact n={row.priceAtMs === null ? DASH : agoWords(row.priceAtMs, nowMs)} what={say("priceOf")} quiet={row.priceAtMs === null} />
-    <Fact n={holders === null ? DASH : many(holders)} what={say("agentsHold")} quiet={!holders} />
+    <Fact n={say(row.fund ? "kindFund" : "kindStock")} what={say("kindOf")} />
+    <Fact n={holders === null ? DASH : many(holders)} what={say(holders === 1 ? "agentHolds" : "agentsHold")} quiet={!holders} />
   </dl>;
   if (row.kind === "launch") return <><Way row={row} say={say} /><dl className="mk-facts">{old}<Fact n={many(row.addresses)} what={say("wallets")} /><Fact n={many(row.trades)} what={say("tradesMade")} /></dl></>;
   const over = row.spans.h24.traded !== null ? "h24" : "h1";

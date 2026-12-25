@@ -18,7 +18,7 @@ import { WINDOWS, useCoin } from "../../logic/useCoin";
 import { ageWords, agoWords } from "../../logic/when";
 import { useWords } from "../../words";
 import { Ask } from "./ask";
-import { askFor, coinAt, ownCoins, readAt, rowOfOne, tickerOf } from "./coin-read";
+import { askFor, coinAt, listsRead, ownCoins, readAt, rowOfOne, tickerOf } from "./coin-read";
 import { caveat, Holders } from "./holders";
 import { Facts, Whose, type CoinWords } from "./facts";
 import { change, changeSaid, price, tone } from "./figures";
@@ -67,9 +67,10 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
   const ears = { up: say("up"), down: say("down"), same: say("same"), unread: say("unread") }, close = land?.bars[land.last] ?? null;
   const live = row?.priceUsd ?? null, known = rowOf(id), since = known ? readAt(market, known, sources.discoveries.body) : { atMs: live === null ? null : openedMs, old: false }, atMs = since.atMs, shown = stood ? stood.close : live ?? close?.close ?? null;
   const old = since.old || (!!stock && (atMs === null || nowMs - atMs > OLD_STOCK_MS));
-  const moved = !coin.loading && land ? land.change : stock ? stock.today : row && row.kind === "coin" ? row.spans.h24.change : null, over = !coin.loading && land ? say("changeIn", { change: changeSaid(moved, ears), span }) : stock ? say("changeToday", { change: changeSaid(moved, ears) }) : say("changeIn", { change: changeSaid(moved, ears), span: say("s24") });
+  // How far it went is what the land shows. Only when there is no land does the index say it, and nobody says it while the land is on its way.
+  const moved = coin.loading ? null : land ? land.change : stock ? stock.today : row?.kind === "coin" ? row.spans.h24.change : null, over = coin.loading || (moved === null && !land) ? null : land ? say("changeIn", { change: changeSaid(moved, ears), span }) : stock ? say("changeToday", { change: changeSaid(moved, ears) }) : say("changeIn", { change: changeSaid(moved, ears), span: say("s24") });
   const age = live === null ? (close ? say("closeOf", { when: when(close.time * 1000, nowMs) }) : null) : atMs === null ? say("priceNoTime") : (old ? say("oldPrice", { ago: agoWords(atMs, nowMs) }) : stock ? say("priceAge", { age: ageWords(atMs, nowMs) ?? "" }) : say("readAgo", { ago: agoWords(atMs, nowMs) }));
-  const caption = stood ? say("between", { high: price(stood.high), low: price(stood.low) }) : [moved === null && land === null ? null : over, age].filter(Boolean).join(" · ");
+  const caption = stood ? say("between", { high: price(stood.high), low: price(stood.low) }) : [over, age].filter(Boolean).join(" · ");
   const timeOf = (b: Bar) => { const ms = b.time * 1000, days = coin.span === "1M" || coin.span === "ALL"; return days ? shortDay(ms) : isToday(ms, nowMs) ? clock(ms) : `${shortDay(ms)}, ${clock(ms)}`; };
   const barSaid = (b: Bar | null | undefined) => (b ? `${say("barSaid", { when: when(b.time * 1000, nowMs), open: price(b.open), high: price(b.high), low: price(b.low), close: price(b.close) })}${b === close ? ` ${say("moving")}.` : ""}` : "");
 
@@ -98,7 +99,7 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
         <p className="mw-sr">{land && !coin.loading ? `${say("landSaid", { span, first: price(land.bars[land.first]!.open), last: price(land.bars[land.last]!.close), change: changeSaid(land.change, ears), high: price(land.line[land.hi]!.v), low: price(land.line[land.lo]!.v) })} ${land.holes ? (land.holes === 1 ? say("gap") : say("gaps", { n: land.holes })) : ""}` : why}</p>
         {coin.chart.stale && !coin.loading ? <p className="mk-plainly">{say("staleChart")}</p> : null}
         <Facts row={row} holders={stock ? coin.holderCoverage?.total ?? null : null} nowMs={nowMs} say={say} />
-        <Whose id={id} coin={called} long={!stock && long && long !== name ? long : null} shared={may.shared ?? row?.sharedName ?? null} ticker={ticker} listed={at.listed || !!rowOf(id)} unread={sources.discoveries.read !== "ok"} onShare={coin.share} told={coin.actionMessage} say={say} />
+        <Whose id={id} coin={called} long={!stock && long && long !== name ? long : null} shared={may.shared ?? row?.sharedName ?? null} ticker={ticker} listed={at.listed || !!rowOf(id)} unread={!listsRead(market)} onShare={coin.share} told={coin.actionMessage} say={say} />
         {held ? <Mine h={held} say={say} /> : null}
         <Ask id={id} coin={name} may={may} stock={stock?.symbol ?? null} halted={stock?.halted === true} slug={slug} say={say} />
       </div>

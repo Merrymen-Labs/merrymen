@@ -19,3 +19,8 @@ export function ridgeOf(land: Land, box: { left: number; right: number; high: nu
   }
   return { points, skin, edge };
 }
+
+/** Nothing is known about the price: a quiet piece of ground to stand on, which is no price at all. `stand` is where they wait. */
+export function groundOf(box: { right: number; low: number; foot: number }): { skin: string; edge: string; stand: At } {
+  const w = box.right, y = box.low, line = `M-20 ${f(y + 6)}C${f(w * 0.2)} ${f(y - 7)} ${f(w * 0.34)} ${f(y + 9)} ${f(w * 0.52)} ${f(y + 3)}S${f(w * 0.84)} ${f(y - 8)} ${f(w + 20)} ${f(y + 2)}`; return { edge: line, skin: `${line}V${f(box.foot)}H-20Z`, stand: { x: Math.min(56, w * 0.16), y: y + 1 } };
+}

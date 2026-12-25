@@ -17,7 +17,7 @@ import { remedyOf, useCanBuy, usePutOn } from "./can";
 import { sizesUpTo, type NoAsk } from "./coin-read";
 import type { CoinWords } from "./facts";
 
-const LOCAL: Record<Exclude<NoAsk, "shared">, Parameters<CoinWords>[0]> = { energy: "whyEnergy", dollars: "whyDollars", unlisted: "whyUnlisted", old: "whyOld", price: "whyPrice", ticker: "whyTicker", watch: "whyWatch" };
+const LOCAL: Record<Exclude<NoAsk, "shared">, Parameters<CoinWords>[0]> = { energy: "whyEnergy", dollars: "whyDollars", unlisted: "whyUnlisted", unread: "whyLists", old: "whyOld", price: "whyPrice", ticker: "whyTicker", watch: "whyWatch" };
 /** What no server has to be asked for. */
 const CERTAIN = new Set<NoAsk>(["energy", "dollars", "shared"]);
 /** When each coin was last asked for in this visit, so that the receipt of another one of the same name never stands here. */
@@ -32,12 +32,13 @@ export function Ask({ id, coin, may, stock, halted, slug, say }: { id: string; /
   if (who === "unread") return <section className="mk-can"><div className="mk-can-say">{head}<p>{say("looking")}</p></div></section>;
   if (who !== "agent") return <section className="mk-can"><div className="mk-can-say">{head}<p>{say(who === "out" ? "out" : "noAgent")} <Gold href="/create">{say("connect")}</Gold></p></div></section>;
 
-  const said = can.is === "said" ? can.can : null, certain = may.why !== null && CERTAIN.has(may.why), open = may.symbol !== null && !halted && (can.is === "unread" || (said !== null && said.can !== "no"));
+  // The server speaks first when it says no. What we see from here only matters for an order on somebody's word.
+  const runs = account?.status.exists === true, said = can.is === "said" ? can.can : null, no = said?.can === "no", certain = may.why !== null && CERTAIN.has(may.why), open = may.symbol !== null && runs && !halted && !no && (can.is === "unread" || said !== null);
   const local = may.why === null ? null : may.why === "shared" ? SHARED_NAME : say(LOCAL[may.why]);
-  const words: ReactNode = certain ? local : halted ? say("whyHalted") : can.is === "wait" || can.is === "out" ? say("looking") : can.is === "unread" ? <>{say("notChecked")} {open ? `${say("onAsk")} ` : ""}<Gold small onPress={again}>{say("again")}</Gold></> : <>{said!.say}{said!.can !== "no" && local ? ` ${local}` : ""}</>;
+  const words: ReactNode = certain ? local : halted ? say("whyHalted") : no ? said!.say : can.is === "wait" || can.is === "out" ? say("looking") : !runs ? say("whyStopped") : local ?? (can.is === "unread" ? <>{say("notChecked")} {say("onAsk")} <Gold small onPress={again}>{say("again")}</Gold></> : said!.say);
   return <section className="mk-can" aria-label={say("can", { name })}>
     <div className="mk-can-say" data-face="">{slug ? <Face slug={slug} look={look(slug)} size={58} /> : null}<div>{head}<p role="status">{words}</p></div></div>
-    {said && said.can === "no" && !certain && !halted ? <Remedy can={said} id={id} owner={owner === "here" ? null : owner} stock={stock} href={o.resignHref} again={again} say={say} /> : null}
+    {no && !certain && !halted ? <Remedy can={said!} id={id} owner={owner === "here" ? null : owner} stock={stock} href={o.resignHref} again={again} say={say} /> : null}
     {open && may.symbol ? <HowMuch id={id} symbol={may.symbol} coin={coin} name={name} say={say} /> : null}
     <Receipts id={id} symbol={may.symbol} />
     {about}

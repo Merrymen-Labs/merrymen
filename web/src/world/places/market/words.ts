@@ -16,7 +16,7 @@ export const MARKET = {
 
   // over the rows, once
   colValue: "value", colPool: "pool", colTraded: "traded", colBuyers: "buyers", colAddress: "address",
-  valueInFull: "Fully diluted value: what all of it would cost at this price",
+  
   curve: "curve",
   noName: "no name",
   sharedStock: "not the stock", sharedOfficial: "a look-alike", sharedMine: "not yours", sharedCoin: "shared name",
@@ -61,5 +61,5 @@ export const MARKET = {
   cutShort: "The list was cut short: there are more coins than these.",
   meanwhile: "Stocks still have their prices.", meanwhileQuiet: "Stocks, meanwhile", allStocks: "All stocks",
   lookAt: "Or look at {fresh} or {stocks}.",
-  unlit: "Unlit until we can see prices again",
+  
 } as const;

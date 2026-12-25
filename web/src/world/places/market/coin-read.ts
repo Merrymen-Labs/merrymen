@@ -25,6 +25,9 @@ export function rowOfOne(coin: DiscoveryRow | null, nowMs: number): AnyRow | nul
   return readMarket({ sources: { ...empty, discoveries: { ...empty.discoveries, body: body as unknown as typeof empty.discoveries.body, read: "ok" } }, nowMs }).trending.rows[0] ?? null;
 }
 
+/** Can we say today what is in our lists of coins? Not while the index refuses, nobody looked, or all we have is an older answer. */
+export function listsRead(market: Market): boolean { return [market.trending, market.fresh].every((l) => l.state.kind === "ready" || l.state.kind === "empty" || l.state.kind === "quiet"); }
+
 /** When a price in our lists was read: the answer its row came from, which is an older one while the index refuses. `old`: that is too long ago to buy by. */
 export function readAt(market: Market, row: AnyRow, body: unknown): { atMs: number | null; old: boolean } {
   if (row.kind === "stock") return { atMs: row.priceAtMs, old: false };
@@ -51,14 +54,14 @@ export function tickerOf({ id, row, held, own }: { id: string; row: AnyRow | nul
 }
 
 /** What stands in the way of asking, seen from here. The server and the worker look again. */
-export type NoAsk = "energy" | "dollars" | "shared" | "unlisted" | "old" | "price" | "ticker" | "watch";
+export type NoAsk = "energy" | "dollars" | "shared" | "unlisted" | "unread" | "old" | "price" | "ticker" | "watch";
 export function askFor({ market, row, id, ticker, names }: { market: Market; row: AnyRow | null | undefined; id: string; ticker: string | null; names: readonly unknown[] }): { symbol: string; why: null; shared: null } | { symbol: null; why: NoAsk; shared: SharedWith | null } {
   const no = (why: NoAsk, shared: SharedWith | null = null) => ({ symbol: null, why, shared });
   if (isEnergyReserveToken(id)) return no("energy"); if ([CASH.USDG, CASH.WETH].some((a) => a.toLowerCase() === id)) return no("dollars");
   const shared = row?.sharedName ?? sharedWith(market.names, id, [ticker, ...names].filter((n) => n)); if (shared) return no("shared", shared);
-  if (!row) return no("unlisted");
+  const nowhere = (): NoAsk => (listsRead(market) ? "unlisted" : "unread"); if (!row) return no(nowhere());
   const list = row.kind === "stock" ? market.stocks : row.kind === "coin" ? market.trending : market.fresh;
-  if (!list.rows.some((r) => r.id === id)) return no("unlisted"); if (row.priceUsd === null) return no("price"); if (list.state.kind !== "ready") return no("old");
+  if (!list.rows.some((r) => r.id === id)) return no(row.kind === "stock" ? "unlisted" : nowhere()); if (row.priceUsd === null) return no("price"); if (list.state.kind !== "ready") return no("old");
   if (!mayAsk(market, row)) return no("watch"); if (!ticker) return no("ticker"); return { symbol: ticker, why: null, shared: null };
 }
 
