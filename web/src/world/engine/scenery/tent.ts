@@ -3,7 +3,7 @@
  * to the next, he runs there and uses what stands there with his hands, and the thing answers. What is not in front rests:
  * a little smaller, and calm. The page writes the words; here there is only the picture.
  */
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, DoubleSide, Group, Mesh, Quaternion, ShaderMaterial, Vector3, type Object3D } from "three";
+import { AdditiveBlending, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, Matrix4, Mesh, Quaternion, Shape as Outline, ShaderMaterial, Vector3, type Object3D } from "three";
 import type { Actor } from "../actor";
 import type { Facts } from "../api";
 import type { Corner, Stand, Tools } from "../corner";
@@ -16,7 +16,7 @@ import type { Shot } from "../stage";
 import { clamp, smooth, Spring } from "../turn";
 import { blend, EDGE, ground, SUNK, trodden, turf } from "./land";
 import {
-  arrow, barrel, basket, hay, Bench, birdBody, birdWing, BOW, bowLimb, card, cord, disc, easel, gatePost, gateWing, GLASS, HOOKS, horn, ironLantern, kettle, key, keyBoard, keyRing, lockBody, lockBow, loft, mirrorFrame, mixed, much, onCord, overCloth, plank, pole, shadeOf, slab, sleepingCat, stall, stone, straw, tripod, trunk, trunkLid, washing, WOOD, type P3,
+  arrow, barrel, basket, hay, Bench, birdBody, birdWing, BOW, bowLimb, card, cord, disc, easel, gatePost, gateWing, GLASS, HOOKS, horn, ironLantern, kettle, key, keyBoard, keyRing, lockBody, lockBow, loft, mirrorFrame, mixed, much, onCord, overCloth, plank, pole, shadeOf, Swing, Lent, slab, sleepingCat, stall, stone, straw, tripod, trunk, trunkLid, washing, WOOD, type P3,
 } from "./things-soil-tent";
 
 /** The stations, from left to right. */
@@ -38,18 +38,6 @@ type Stop = {
   /** Takes back what he was given. */
   away?: (me: Actor | null) => void;
 };
-
-/** Something that hangs and swings: it lags behind whatever carries it. */
-class Swing {
-  a = 0; b = 0; private va = 0; private vb = 0; private readonly was = V(); private readonly v = V(); private fresh = true;
-  constructor(private readonly long = 0.3, private readonly damp = 2.2) {}
-  step(at: Vector3, dt: number) {
-    if (this.fresh || dt <= 0) { this.was.copy(at); this.v.set(0, 0, 0); this.fresh = false; return; } const h = Math.min(dt, 0.04), vx = clamp((at.x - this.was.x) / h, -4, 4), vz = clamp((at.z - this.was.z) / h, -4, 4), ax = clamp((vx - this.v.x) / h, -14, 14), az = clamp((vz - this.v.z) / h, -14, 14); this.was.copy(at); this.v.set(vx, 0, vz);
-    const w = 5.2 / this.long; this.va += (-w * Math.sin(this.a) - (ax / this.long) * 0.32 - this.damp * this.va) * h; this.vb += (-w * Math.sin(this.b) + (az / this.long) * 0.32 - this.damp * this.vb) * h; this.a = clamp(this.a + this.va * h, -1.1, 1.1); this.b = clamp(this.b + this.vb * h, -1.1, 1.1);
-  }
-  push(a: number, b = 0) { this.va += a; this.vb += b; }
-  loose() { this.fresh = true; }
-}
 
 /** The glass of the mirror: what stands before it, as soft fields of plum and rose. It never shows a face. */
 function mirrorGlass(uTime: { value: number }): Mesh {
@@ -82,11 +70,12 @@ export class Tent implements Corner {
   readonly stops = new Map<Id, Stop>(); private readonly todo: Id[] = [...ROW]; private readonly posts: { g: Group; x: number; swing: Swing; light: Mesh }[] = []; private readonly grass: { g: Group; m: Mesh; n: number; x: number }[] = []; private readonly far: { g: Group; x0: number; x1: number }[] = [];
   private readonly bench: Bench; private readonly dust: Puffs; private front: Id | "" = ""; private spot = ""; private facts: Facts["tent"] = { front: "", locks: [null, null] };
   private me: Actor | null = null; private here = false; private film: Film | null = null; private owned: (() => void)[] = []; private t = 0; private slim = false;
-  /** The one lamp all paint shares: whose it is while the camera is here, and what it was before. */
-  private readonly lamp0 = { v: [0, 0, 0, 0] as [number, number, number, number], c: new Color(), kept: false };
+  /** The one lamp all paint shares, as long as the camera is on the row. */
+  private readonly lent: Lent;
 
   constructor(private readonly tools: Tools) {
     const { light, air } = tools.stage; this.bench = new Bench(light, air); this.dust = new Puffs(air, 48); this.group.add(this.dust.mesh); this.slim = !tools.wide();
+    this.lent = new Lent(tools.stage, ["lamp"], (c) => smooth(4.4, 6.8, c.x) * smooth(-2.6, -1, c.y)); this.lent.mine.lamp.set(X0 - 0.35, 0.5, -0.8, 1.6);
     this.country(); this.lamps(); this.build("mirror"); this.build("gate");
   }
 
@@ -333,7 +322,7 @@ export class Tent implements Corner {
   private wake(spot: string) { const id = (ROW.includes(spot as Id) ? spot : spot ? "mirror" : "") as Id | ""; if (id) this.build(id); this.front = id; for (const s of this.stops.values()) s.k.to = s.id === id ? 1 : 0; }
   /** Makes a station live without him: when only the page's list moves. */
   alive(spot: string) { this.wake(spot); }
-  enter(me: Actor, spot: string) { this.quiet(); this.me = me; this.spot = spot; this.here = false; this.keepLamp(true); }
+  enter(me: Actor, spot: string) { this.quiet(); this.me = me; this.spot = spot; this.here = false; }
   leave(me: Actor) { this.quiet(); if (this.me === me) this.me = null; this.here = false; this.spot = ""; }
   /** Ends what he was doing at the last station and puts its things back. */
   private quiet() { this.film?.end(); this.film = null; for (const s of this.stops.values()) s.away?.(this.me); const me = this.me; if (me) { me.hand("L", null); me.hand("R", null); me.close("L", 0); me.close("R", 0); void me.also(null); } for (const f of this.owned.splice(0)) f(); }
@@ -341,7 +330,6 @@ export class Tent implements Corner {
   /** He stands at this station and has arrived. */
   private at(s: Stop) { return this.here && this.front === s.id && this.spot === s.id; }
   tell<K extends keyof Facts>(what: K, facts: Facts[K]) { if (what !== "tent") return; const t = facts as Facts["tent"], moved = t.front !== this.facts.front; this.facts = t; if (moved && t.front && this.stops.has(t.front as Id) && t.front !== this.spot) this.wake(t.front); }
-  private keepLamp(on: boolean) { const u = this.tools.stage.air.u, o = this.lamp0; if (on && !o.kept) { const v = u.uLamp.value; o.v = [v.x, v.y, v.z, v.w]; o.c.copy(u.uLampCol.value); o.kept = true; } }
 
   step(dt: number, t: number) {
     this.t = t; const { stage } = this.tools, cam = stage.cam.position.x, half = stage.half(2) + 0.9, me = this.me, slim = !this.tools.wide(); if (this.todo.length) this.build(this.todo[0]!);
@@ -351,11 +339,10 @@ export class Tent implements Corner {
     for (const p of this.posts) { const on = Math.abs(p.x - cam) < see + 0.6; p.g.visible = on; if (!on) continue; const h = p.g.userData.hang as Group; h.rotation.z = 0.05 * Math.sin(t * 1.1 + p.x) + 0.025 * Math.sin(t * 2.3 + p.x * 2); h.rotation.x = 0.03 * Math.sin(t * 0.9 + p.x * 3); }
     for (const p of this.grass) { p.g.visible = Math.abs(p.x - cam) < see + 2.3; (p.m.geometry as unknown as { instanceCount: number }).instanceCount = Math.round(p.n * (slim ? 0.62 : 1)); } for (const p of this.far) p.g.visible = p.x1 > cam - half && p.x0 < cam + see + 6;
     // The lamp of whoever is in front lights the grass, the things and him.
-    const u = stage.air.u, s = this.stops.get(this.front as Id), l = s?.lamp ?? [-0.35, 0.5, -0.8, 1.8], X = s ? s.x : X0, v = u.uLamp.value, w = Math.min(1, dt * 3.4); if (Math.abs(v.x - X - l[0]) > 1.2) { v.w += (0.001 - v.w) * Math.min(1, dt * 9); if (v.w < 0.06) v.set(X + l[0], l[1], l[2], 0.03); } else { v.x += (X + l[0] - v.x) * w; v.y += (l[1] - v.y) * w; v.z += (l[2] - v.z) * w; v.w += (l[3] * (0.97 + 0.03 * Math.sin(t * 7)) - v.w) * w; }
+    const s = this.stops.get(this.front as Id), l = s?.lamp ?? [-0.35, 0.5, -0.8, 1.8], X = s ? s.x : X0, v = this.lent.mine.lamp, w = Math.min(1, dt * 3.4); if (Math.abs(v.x - X - l[0]) > 1.2) { v.w += (0.001 - v.w) * Math.min(1, dt * 9); if (v.w < 0.06) v.set(X + l[0], l[1], l[2], 0.03); } else { v.x += (X + l[0] - v.x) * w; v.y += (l[1] - v.y) * w; v.z += (l[2] - v.z) * w; v.w += (l[3] * (0.97 + 0.03 * Math.sin(t * 7)) - v.w) * w; }
   }
 }
 const UP = V(0, 1, 0), FWD = V(0, 0, 1), Q0 = new Quaternion();
-import { Matrix4, ExtrudeGeometry, Shape as Outline, CylinderGeometry } from "three";
 const M4 = new Matrix4();
 /** The angle nearest to `from` that means the same as `to`. */
 const near = (from: number, to: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));

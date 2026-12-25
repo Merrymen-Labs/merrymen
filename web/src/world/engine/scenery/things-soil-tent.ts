@@ -3,11 +3,12 @@
  * y = 0 and looks along +z, so a place only says where it goes. One unit is as tall as a person.
  */
 import {
-  BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, FrontSide, Group, Mesh, OneFactor, ShaderMaterial, SrcColorFactor, Vector3, ZeroFactor, type Object3D,
+  BufferAttribute, BufferGeometry, Color, ConeGeometry, CustomBlending, DoubleSide, ExtrudeGeometry, FrontSide, Group, Mesh, OneFactor, Shape as Outline, ShaderMaterial, SrcColorFactor, Vector3, type Vector4, ZeroFactor, type Object3D,
 } from "three";
-import type { Light } from "../ink";
-import { inkLine, paint, type Air } from "../paper";
+import { SHADOW, type Light } from "../ink";
+import { BUMPS, inkLine, paint, type Air } from "../paper";
 import { noise, seeded, Shape, type Paint } from "../shape";
+import { clamp } from "../turn";
 
 export type P3 = [number, number, number];
 /** Once round. An ellipse drawn a hair further than this is no ellipse at all. */
@@ -21,8 +22,8 @@ export const WOOD = { dark: "#6b4059", mid: "#8d5546", warm: "#a5654a", light: "
 /** Paints shapes with the light of this evening. Things near the eye get ink, small far ones do not. */
 export class Bench {
   constructor(readonly light: Light, readonly air: Air) {}
-  put(s: Shape, into: Object3D, o: { ink?: number; glow?: number; shadow?: boolean; fog?: number; casts?: boolean } = {}): Mesh {
-    const g = s.geometry(), m = new Mesh(g, paint(this.light, this.air, { shadow: o.shadow, fog: o.fog, glow: o.glow })); into.add(m);
+  put(s: Shape, into: Object3D, o: { ink?: number; glow?: number; shadow?: boolean; fog?: number; casts?: boolean; own?: ShaderMaterial } = {}): Mesh {
+    const g = s.geometry(), m = new Mesh(g, o.own ?? paint(this.light, this.air, { shadow: o.shadow, fog: o.fog, glow: o.glow })); into.add(m);
     if (o.ink !== 0) { const l = new Mesh(g, inkLine(this.light, this.air, o.ink ?? 1.25)); into.add(l); if (o.casts) l.layers.enable(1); }
     return m;
   }
@@ -120,7 +121,6 @@ export function washing(s: Shape, what: "shirt" | "socks" | "hood" | "scarf" | "
   if (what === "socks") for (const q of [-0.055, 0.05]) { s.down(q, 0, 0); cut([[-0.028, 0], [-0.032, -0.13], [-0.03, -0.18], [0.05, -0.185], [0.056, -0.145], [0.03, -0.125], [0.028, 0]], a); cut2(s, [[-0.029, -0.0], [0.029, 0], [0.029, -0.034], [-0.03, -0.034]], thin + 0.004, b, low); s.up(); }
   s.rough = 0; for (const q of what === "scarf" ? [0] : what === "socks" ? [-0.055, 0.05] : [-0.085, 0.085]) s.down(q, 0.008, 0.008).box(0.013, 0.042, 0.016, "#f3cfa3").up(); s.up(); s.sway = was; s.rough = r; return s;
 }
-import { ExtrudeGeometry, Shape as Outline } from "three";
 const plateOf = (pts: [number, number][], thick: number) => { const o = new Outline(); pts.forEach(([x, y], i) => (i ? o.lineTo(x, y) : o.moveTo(x, y))); o.closePath(); return new ExtrudeGeometry(o, { depth: thick, bevelEnabled: false, steps: 1 }).translate(0, 0, -thick / 2); };
 const cut2 = (s: Shape, pts: [number, number][], thick: number, c: string, sway: (p: Vector3) => number) => s.add(plateOf(pts, thick), c, { sway });
 
@@ -145,7 +145,6 @@ export function sleepingCat(s: Shape, fur = "#e58f52", belly = "#fbe0bd", dark =
   for (const q of [-1, 1]) s.down(q * 0.032, 0.036, 0.004, -0.15, 0, q * -0.28).add(new Cone(0.021, 0.042), (p) => (p.y > 0.005 ? dark : fur)).up();
   const r = s.rough; s.rough = 0; for (const q of [-1, 1]) s.rope([[q * 0.012, 0.004, 0.0505], [q * 0.021, -0.003, 0.0495], [q * 0.03, 0.005, 0.045]], 0.0026, "#3a1c26", 4, 6); s.down(0, -0.008, 0.052).ball(0.0052, "#c65a66", 6, 4).up(); s.rough = r; return s.up();
 }
-import { ConeGeometry } from "three";
 class Cone extends ConeGeometry { constructor(r: number, h: number) { super(r, h, 5); } }
 
 /** Three sticks, embers and a kettle that hangs over them from a hook. The kettle is a part of its own. */
@@ -322,5 +321,240 @@ export function hay(s: Shape, r = 0.2, l = 0.3): Shape {
   s.down(0, r * 0.96, 0, Math.PI / 2, 0, 0); s.pot([[0, -l / 2], [r * 0.9, -l / 2], [r, -l / 2 + 0.02], [r * 1.01, 0], [r, l / 2 - 0.02], [r * 0.9, l / 2], [0, l / 2]], (p) => { const q = Math.hypot(p.x, p.z), a = Math.atan2(p.z, p.x); return Math.abs(p.y) > l * 0.46 ? "#e4b268" : Math.sin(a * 9 + p.y * 30) > 0.3 ? "#d29c55" : q > 0 ? "#dda85f" : "#dda85f"; }, 30);
   const was = s.rough; s.rough = 0.002; s.rope(Array.from({ length: 30 }, (_, i) => { const a = i * 0.62, q = r * 0.86 * (1 - i / 31); return [Math.cos(a) * q, l / 2 + 0.002, Math.sin(a) * q] as P3; }), 0.0075, "#b9803f", 5, 90); for (const y of [-0.28, 0.28]) s.down(0, l * y, 0).pot([[r * 1.012, -0.007], [r * 1.018, 0], [r * 1.012, 0.007]], "#8d5546", 30).up(); s.up();
   const q = seeded(4); for (let i = 0; i < 16; i++) { const a = q() * 6.283; s.down(Math.cos(a) * r, r * 0.96 + Math.sin(a) * r, (q() - 0.5) * l * 0.8, 0, 0, a - 1.57 + (q() - 0.5)).stick(0.0042, 0.001, 0.03 + q() * 0.035, "#f0c680", 4).up(); } s.rough = was; return s;
+}
+
+// ── the burrow: earth and light ──────────────────────────────────────────
+
+/** Packed earth in the light of a few lamps: three browns with clean edges, and light that falls off in steps, as if laid on with a broad brush. */
+export function soilPaint(light: Light, air: Air, lamps: { at: Vector4; colour: Color }[], o: { tones?: [string, string, string]; floor?: number; mid?: number; hole?: { x: number; z: number; r: number } } = {}): ShaderMaterial {
+  const [a, b, c] = o.tones ?? ["#33213c", "#4b3049", "#664651"], n = lamps.length;
+  return new ShaderMaterial({
+    uniforms: { ...light.u, uGrey: air.u.uGrey, uA: { value: new Color(a) }, uB: { value: new Color(b) }, uC: { value: new Color(c) }, uL: { value: lamps.map((l) => l.at) }, uLC: { value: lamps.map((l) => l.colour) }, uFloor: { value: o.floor ?? 0 }, uMid: { value: o.mid ?? 1 }, uHole: { value: new Vector3(o.hole?.x ?? 0, o.hole?.z ?? 0, o.hole?.r ?? 0) }, uAmb: { value: new Color("#c9b2d6") } }, side: DoubleSide,
+    vertexShader: /* glsl */ `uniform mat4 uShadowM; varying vec3 vN, vW; varying float vFar; varying vec4 vS; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = mat3(modelMatrix) * normal; vec4 v = viewMatrix * w; vFar = -v.z; vS = uShadowM * w; gl_Position = projectionMatrix * v; }`,
+    fragmentShader: /* glsl */ `${BUMPS} ${SHADOW}
+      uniform vec3 uA, uB, uC, uAmb; uniform vec4 uL[${n}]; uniform vec3 uLC[${n}]; uniform float uFloor, uGrey, uMid; uniform vec3 uHole; varying vec3 vN, vW; varying float vFar; varying vec4 vS;
+      void main(){ if (uHole.z > 0.0 && vW.y > uFloor + 1.0) { vec2 h = vW.xz - uHole.xy; float a = atan(h.y, h.x); if (length(h) < uHole.z * (1.0 + 0.05 * sin(a * 3.0 + 1.0) + 0.04 * sin(a * 7.0))) discard; } vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; vec3 p = vW; float lie = smoothstep(0.62, 0.8, abs(n.y)); bool ground_ = lie > 0.5 && p.y < uFloor + 0.5; vec2 q = ground_ ? p.xz : vec2(p.x, p.y - p.z * 0.8); float soft = 0.006 + vFar * 0.0014;
+        // Big flat patches first, a little torn at their edges; only then a few strokes.
+        float torn = (bumps(q * vec2(5.0, 9.0)) - 0.5) * 0.13, k = bumps(q * (ground_ ? vec2(1.1, 3.4) : vec2(0.75, 1.7)) + 3.0) + torn; vec3 c = mix(uA, uB, smoothstep(0.40 - soft, 0.40 + soft, k)); c = mix(c, uC, smoothstep(0.66 - soft, 0.66 + soft, k));
+        float band = p.y * 1.15 + 0.5 * bumps(vec2(q.x * 0.6, 2.0)) + 0.06 * bumps(vec2(q.x * 4.0, 5.0)), thick = 0.012 + 0.03 * bumps(vec2(q.x * 1.3, floor(band) + 4.0)); if (!ground_) c = mix(c, uA * 0.66, (1.0 - smoothstep(thick, thick + soft, abs(fract(band) - 0.5))) * 0.85);
+        float grit = bumps(q * vec2(11.0, 15.0) + 5.0); c = mix(c, uC * 1.28, smoothstep(0.90, 0.92, grit) * 0.55); c = mix(c, uA * 0.72, smoothstep(0.085, 0.07, grit) * 0.6);
+        vec3 add = vec3(0.0); float rough = 0.5 + (bumps(q * vec2(2.6, 3.4) + 7.0) - 0.5) * 0.85 + (bumps(q * vec2(9.0, 12.0)) - 0.5) * 0.4;
+        for (int i = 0; i < ${n}; i++) { vec3 d = uL[i].xyz - p; float l = length(d), a = clamp(1.0 - l / max(uL[i].w, 0.001), 0.0, 1.0); a = pow(a, 1.6) * (0.45 + 0.55 * max(dot(n, d / max(l, 0.001)), 0.0)); float s = floor(a * 6.0 + rough) / 6.0; add += uLC[i] * max(0.0, mix(a, s, 0.82)); }
+        float up = p.y - uFloor, deep = ground_ ? 1.0 : mix(0.74, 1.0, smoothstep(0.0, 0.42, up)) * mix(1.0, 0.62, smoothstep(1.0, 1.7, up)); float him = mix(0.5, 1.0, sunlit(vS)); vec3 o = c * (uAmb * deep * uMid + add * 2.6) * (ground_ ? him : 1.0); float g = dot(o, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor = vec4(mix(o, vec3(g), uGrey), 1.0);
+        #include <colorspace_fragment>
+      }` });
+}
+/** Colours exactly as they are named: for what gives light, and for paper cut-outs that stand before the picture. */
+export function plain(air: Air, k = 1): ShaderMaterial {
+  return new ShaderMaterial({ uniforms: { uGrey: air.u.uGrey, uTime: air.u.uTime, uK: { value: k } }, vertexColors: true, side: DoubleSide, vertexShader: `attribute float aSway; uniform float uTime; varying vec3 vC; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); w.x += aSway * 0.07 * sin(uTime * 0.9 + w.x * 3.0); vC = color; gl_Position = projectionMatrix * viewMatrix * w; }`, fragmentShader: `uniform float uGrey, uK; varying vec3 vC; void main(){ float g = dot(vC, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor = vec4(mix(vC, vec3(g), uGrey) * uK, 1.0);\n#include <colorspace_fragment>\n}` });
+}
+/** Gold. Its shadow is burnt orange, never green, and no lamp may bleach it: that is what makes it look heavy. */
+export function gilt(light: Light, air: Air, shade = "#c0673a"): ShaderMaterial {
+  return new ShaderMaterial({ uniforms: { uSun: light.u.uSun, uGrey: air.u.uGrey, uShade: { value: new Color(shade) } }, vertexColors: true, side: DoubleSide, vertexShader: `varying vec3 vN, vC, vE; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vN = mat3(modelMatrix) * normal; vE = cameraPosition - w.xyz; vC = color; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform vec3 uSun, uShade; uniform float uGrey; varying vec3 vN, vC, vE; void main(){ vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; float l = dot(n, uSun), a = smoothstep(0.02, 0.12, l), b = smoothstep(0.80, 0.86, l); vec3 o = vC * mix(uShade, vec3(1.0), a) + vC * b * 0.08 + vec3(1.0, 0.62, 0.22) * pow(1.0 - abs(dot(n, normalize(vE))), 3.0) * 0.14; float g = dot(o, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor = vec4(mix(o, vec3(g), uGrey), 1.0);\n#include <colorspace_fragment>\n}` });
+}
+/** Light that falls through a hole: a leaning pillar of air, brightest at the top, with slow streaks in it. */
+export function sunbeam(air: Air, top: P3, foot: P3, r0: number, r1: number, colour: string): Mesh {
+  const pos: number[] = [], k: number[] = [], ix: number[] = [], N = 10, M = 6; for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) { const v = j / M, x = i / N - 0.5, r = r0 + (r1 - r0) * v; pos.push(top[0] + (foot[0] - top[0]) * v + x * 2 * r, top[1] + (foot[1] - top[1]) * v, top[2] + (foot[2] - top[2]) * v); k.push(x * 2, v); }
+  for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1; ix.push(a, b, c, b, c + 1, c); }
+  const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("uv", new BufferAttribute(new Float32Array(k), 2)); g.setIndex(ix);
+  const m = new Mesh(g, new ShaderMaterial({ uniforms: { uTime: air.u.uTime, uGrey: air.u.uGrey, uCol: { value: new Color(colour) }, uMuch: { value: 1 } }, transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
+    vertexShader: `varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `${BUMPS} uniform float uTime, uMuch, uGrey; uniform vec3 uCol; varying vec2 vU; void main(){ float x = vU.x, e = smoothstep(1.0, 0.55, abs(x)) * 0.7 + smoothstep(0.6, 0.5, abs(x + 0.06)) * 0.3, s = 0.72 + 0.28 * step(0.45, bumps(vec2(x * 4.0 + 7.0 + uTime * 0.02, 1.0))) + 0.18 * step(0.6, bumps(vec2(x * 9.0 - uTime * 0.03, 4.0))); float a = e * s * mix(1.0, 0.34, vU.y) * smoothstep(1.0, 0.86, vU.y) * uMuch; vec3 c = mix(uCol, vec3(dot(uCol, vec3(0.3, 0.6, 0.1))), uGrey); gl_FragColor = vec4(c * a, 0.0); }` }));
+  m.renderOrder = 2; return m;
+}
+/** A rope whose ends may move: its points are written again, never made again. */
+export class Rope {
+  readonly mesh: Mesh; readonly line: Mesh; private readonly p: Float32Array; private readonly n: Float32Array; private readonly S: Float32Array;
+  constructor(bench: Bench, colour: string, private readonly r = 0.012, private readonly seg = 16, private readonly sides = 5) {
+    const N = (seg + 1) * sides, ix: number[] = [], col = new Float32Array(N * 3), c = new Color(), d = new Color(colour).multiplyScalar(0.72), l = new Color(colour); this.p = new Float32Array(N * 3); this.n = new Float32Array(N * 3); this.S = new Float32Array(N * 3);
+    for (let i = 0; i <= seg; i++) for (let j = 0; j < sides; j++) { c.copy((i + j) % 2 ? l : d).toArray(col, (i * sides + j) * 3); if (i < seg) { const a = i * sides + j, b = i * sides + ((j + 1) % sides); ix.push(a, b, a + sides, b, b + sides, a + sides); } }
+    const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(this.p, 3)); g.setAttribute("normal", new BufferAttribute(this.n, 3)); g.setAttribute("aSoft", new BufferAttribute(this.S, 3)); g.setAttribute("color", new BufferAttribute(col, 3)); g.setAttribute("aSway", new BufferAttribute(new Float32Array(N), 1)); g.setIndex(ix);
+    this.mesh = new Mesh(g, paint(bench.light, bench.air)); this.line = new Mesh(g, inkLine(bench.light, bench.air, 1.1)); this.mesh.frustumCulled = this.line.frustumCulled = false;
+  }
+  /** From `a` to `b`, hanging down by `sag`. */
+  lay(a: Vector3, b: Vector3, sag: number, wave = 0) {
+    const { seg, sides, r, p, n } = this; for (let i = 0; i <= seg; i++) {
+      const t = i / seg, h = sag * 4 * t * (1 - t), x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t - h + wave * Math.sin(t * 12), z = a.z + (b.z - a.z) * t; const dx = b.x - a.x, dy = b.y - a.y - sag * 4 * (1 - 2 * t), dz = b.z - a.z, l = Math.hypot(dx, dy, dz) || 1; let ux = -dy / l, uy = dx / l, uz = 0; const ul = Math.hypot(ux, uy) || 1; if (ul < 1e-3) { ux = 1; uy = 0; } else { ux /= ul; uy /= ul; } const vx = (dy * uz - dz * uy) / l, vy = (dz * ux - dx * uz) / l, vz = (dx * uy - dy * ux) / l;
+      for (let j = 0; j < sides; j++) { const q = (j / sides) * TURN, c = Math.cos(q), s = Math.sin(q), k = (i * sides + j) * 3; n[k] = ux * c + vx * s; n[k + 1] = uy * c + vy * s; n[k + 2] = uz * c + vz * s; p[k] = x + n[k]! * r; p[k + 1] = y + n[k + 1]! * r; p[k + 2] = z + n[k + 2]! * r; }
+    }
+    this.S.set(n); for (const key of ["position", "normal", "aSoft"]) (this.mesh.geometry.getAttribute(key) as BufferAttribute).needsUpdate = true;
+  }
+}
+
+// ── the chest and what is in it ──────────────────────────────────────────
+
+/** Its size: half as wide as somebody lying down. The lid turns on the back edge, at `y = h`, `z = -d / 2`. */
+export const CHEST = { w: 0.98, d: 0.56, h: 0.45, arch: 0.17 };
+const iron = (_p: Vector3, f: Vector3) => (f.y > 0.6 ? IRON.light : Math.abs(f.x) > 0.8 ? IRON.dark : IRON.mid);
+export function chestBody(s: Shape): Shape {
+  const { w, d, h } = CHEST, t = 0.03, tones = ["#8a4f3f", "#a5654a", "#965a45"];
+  for (const q of [1, -1]) for (let i = 0; i < 3; i++) { s.down(0, 0.04 + (h - 0.06) * ((i + 0.5) / 3), q * (d / 2 - t / 2), 0, q > 0 ? 0 : Math.PI, 0); plank(s, w - 0.02, (h - 0.06) / 3 - 0.006, t, tones[i]!, { seed: i + (q > 0 ? 3 : 9), grain: 3, long: "x" }); s.up(); }
+  for (const q of [1, -1]) for (let i = 0; i < 3; i++) s.down(q * (w / 2 - t / 2 - 0.008), 0.04 + (h - 0.06) * ((i + 0.5) / 3), 0).box(t, (h - 0.06) / 3 - 0.006, d - 0.04, tones[(i + 1) % 3]!).up(); s.down(0, 0.05, 0).box(w - 0.06, 0.03, d - 0.06, "#3a2036").up();
+  for (const x of [-0.31, 0.31]) { s.down(x, h / 2, 0).box(0.075, h - 0.01, d + 0.016, iron).up(); for (const y of [0.1, 0.225, 0.35]) rivet(s, x, y, d / 2 + 0.01, 0.0135); }
+  for (const x of [-1, 1]) for (const z of [-1, 1]) { s.down(x * (w / 2 - 0.028), h / 2, z * (d / 2 - 0.028)).box(0.078, h + 0.004, 0.078, iron).up(); if (z > 0) for (const y of [0.075, h - 0.07]) rivet(s, x * (w / 2 - 0.028), y, d / 2 + 0.012, 0.0125); s.down(x * (w / 2 - 0.05), 0.012, z * (d / 2 - 0.05)).box(0.13, 0.05, 0.13, IRON.dark).up(); }
+  for (const z of [-1, 1]) s.down(0, h - 0.004, z * (d / 2 - 0.012)).box(w, 0.034, 0.042, iron).up(); for (const x of [-1, 1]) s.down(x * (w / 2 - 0.012), h - 0.004, 0).box(0.042, 0.034, d, iron).up();
+  for (const q of [-1, 1]) { s.down(q * (w / 2 + 0.01), h * 0.6, 0).box(0.012, 0.06, 0.2, IRON.dark).up(); s.rope([[q * (w / 2 + 0.012), h * 0.6, -0.075], [q * (w / 2 + 0.05), h * 0.5, -0.06], [q * (w / 2 + 0.056), h * 0.46, 0], [q * (w / 2 + 0.05), h * 0.5, 0.06], [q * (w / 2 + 0.012), h * 0.6, 0.075]], 0.0125, IRON.mid, 6, 14); }
+  s.down(0, h - 0.1, d / 2 + 0.006).plate((o) => { o.moveTo(-0.075, 0.075); o.lineTo(0.075, 0.075); o.quadraticCurveTo(0.085, -0.03, 0, -0.092); o.quadraticCurveTo(-0.085, -0.03, -0.075, 0.075); }, 0.016, BRASS.mid, 0.004, 8).up(); s.down(0, h - 0.092, d / 2 + 0.018).ball(0.0145, "#2a1830", 9, 7).up(); s.down(0, h - 0.12, d / 2 + 0.0175).box(0.0125, 0.042, 0.006, "#2a1830").up(); for (const x of [-0.052, 0.052]) rivet(s, x, h - 0.048, d / 2 + 0.016, 0.0095, BRASS.light); return s;
+}
+/** What the money lies on: a cloth that rises towards the back, so one can see into it. */
+export const lining = (x: number, z: number) => CHEST.h - 0.03 + 0.13 * Math.max(0, Math.min(1, (0.23 - z) / 0.46)) - 0.03 * Math.cos(x * 6.5) + 0.012 * Math.sin(x * 23 + z * 9);
+export function chestCloth(s: Shape): Shape { const { w, d } = CHEST; return s.sheet(22, 10, (u, v) => { const x = (u - 0.5) * (w - 0.07), z = -(v - 0.5) * (d - 0.07); return [x, lining(x, z), z]; }, (p) => (Math.sin(p.x * 23 + p.z * 9) > 0.35 ? "#7a55a8" : "#5f3f8c")); }
+export function chestLid(s: Shape, lined: Shape): Shape {
+  const { w, d, arch } = CHEST, R = d / 2, at = (u: number, k = 0): [number, number] => { const a = Math.PI * u; return [R - Math.cos(a) * (R + k), 0.055 + Math.sin(a) * (arch + k)]; }, n = 6;
+  for (let i = 0; i < n; i++) slab(s, 1, 2, (u, v) => { const [z, y] = at((i + v * 0.965) / n); return [(u - 0.5) * (w - 0.02), y, z]; }, 0.03, ["#a5654a", "#8a4f3f", "#965a45"][i % 3]!); for (const x of [-1, 1]) { s.down(x * (w / 2 - 0.016), 0.055, R, 0, Math.PI / 2, 0).plate((o) => { o.absellipse(0, 0, R - 0.008, arch - 0.006, 0, Math.PI, false, 0); o.lineTo(R - 0.008, 0); }, 0.03, "#8a4f3f", 0, 14).up(); }
+  for (const z of [0.018, d - 0.018]) s.down(0, 0.03, z).box(w, 0.056, 0.04, iron).up(); for (const x of [-1, 1]) s.down(x * (w / 2 - 0.02), 0.03, R).box(0.04, 0.056, d, iron).up();
+  for (const x of [-0.31, 0.31, -w / 2 + 0.035, w / 2 - 0.035]) { const W = Math.abs(x) < 0.4 ? 0.075 : 0.07; slab(s, 1, 14, (u, v) => { const [z, y] = at(v, 0.017); return [x + (u - 0.5) * W, y, z]; }, 0.018, IRON.mid); for (const q of [0.2, 0.5, 0.8]) { const [z, y] = at(q, 0.027); s.down(x, y, z).ball(0.0125, IRON.light, 7, 5).up(); } }
+  s.down(0, 0.0, d + 0.016).box(0.075, 0.12, 0.018, BRASS.mid).up(); s.down(0, -0.045, d + 0.03).rope([[-0.018, 0.012, 0], [-0.014, -0.014, 0.004], [0.014, -0.014, 0.004], [0.018, 0.012, 0]], 0.0065, BRASS.light, 5, 8).up();
+  lined.sheet(18, 9, (u, v) => { const [z, y] = at(0.04 + v * 0.92, -0.03); return [(0.5 - u) * (w - 0.08), y - 0.008 - 0.006 * Math.cos(u * 40), z]; }, (p) => (Math.cos((0.5 - p.x / (w - 0.08)) * 40) > 0.2 ? "#6f4a9c" : "#57397f")); return s;
+}
+/** A cloth over the shut chest, down to the ground nearly: nobody has counted yet. */
+export function overChest(s: Shape, a = "#8d6bb8", b = "#f3cfa3"): Shape {
+  const { w, d, h, arch } = CHEST, X = w / 2 + 0.03, Z = d / 2 + 0.03, L = 0.36, N = 44, M = 30; return s.sheet(N, M, (u, v) => {
+    const x = (u - 0.5) * 2 * (X + L), t = (0.5 - v) * 2 * (Z + 0.1 + L), ox = Math.max(0, Math.abs(x) - X), oz = Math.max(0, Math.abs(t) - Z - 0.1), over = Math.min(1, Math.abs(t) / (Z + 0.1)), drop = Math.max(ox, oz) + 0.35 * Math.min(ox, oz), y = h + 0.075 + arch * Math.sqrt(Math.max(0, 1 - over * over)) * (ox > 0 ? 1 : 1), fold = 0.022 * Math.sin(x * 21 + (t > 0 ? 0 : 2)) * Math.min(1, oz * 6) + 0.02 * Math.sin(t * 24) * Math.min(1, ox * 6), z = Math.sign(t) * (Math.min(Math.abs(t), Z + 0.1) / (Z + 0.1)) * (Z + Math.min(0.05, oz * 0.3));
+    return [Math.sign(x) * (Math.min(Math.abs(x), X) + Math.min(0.06, ox * 0.35)) + (ox > 0 ? Math.sign(x) * fold : 0), Math.max(0.03, y - drop * (ox > oz ? 1 + arch * 0.4 : 1)), z + (oz > 0 ? Math.sign(t) * fold : 0)];
+  }, (p) => (p.y < 0.2 && p.y > 0.155 ? b : p.y < 0.125 && p.y > 0.105 ? b : Math.sin(p.x * 21) * Math.sin(p.z * 24) > 0.9 ? "#7a5aa8" : a), { sway: 0 });
+}
+/** The heap: `k` 0 to 1. Coins lie on each other as they fell, and a few stand. */
+export function heap(s: Shape, k: number, seed = 3): Shape {
+  const r = seeded(seed), H = 0.02 + 0.25 * k ** 1.1, RX = 0.13 + 0.27 * k ** 0.6, RZ = 0.1 + 0.1 * k ** 0.6, zc = 0.015, hill = (x: number, z: number) => { const q = Math.min(1, Math.hypot(x / RX, (z - zc) / RZ)); return H * (1 - q * q) ** 0.8; }, at = (x: number, z: number) => Math.max(lining(x, z), CHEST.h - 0.02) + hill(x, z); const n = Math.round(4 + 46 * k ** 0.8);
+  if (k > 0.04) s.sheet(14, 8, (u, v) => { const a = u * TURN, q = v * 0.96, x = Math.cos(a) * RX * q, z = zc - Math.sin(a) * RZ * q; return [x, at(x, z) - 0.004, z]; }, "#a8551c");
+  const gold = ["#ffb52e", "#ffc044", "#f7a326", "#ffba38"], one = (R: number, c: string, mark: boolean) => { const t = 0.017, line = mixed(c, "#b8501c", 0.62), lo = mixed(c, "#a8401c", 0.6), hi = mixed(c, "#ffdf7a", 0.45); s.pot([[0, t * 0.32], [R * 0.66, t * 0.32], [R * 0.71, t * 0.3], [R * 0.76, t * 0.5], [R * 0.94, t * 0.5], [R, 0], [R * 0.95, -t * 0.5]], (p) => { const q = Math.hypot(p.x, p.z); return p.y < t * 0.2 ? lo : q > R * 0.74 ? hi : q > R * 0.69 ? line : c; }, 14); if (mark) s.down(0, t * 0.35, 0, 0, 0.6, 0).pot([[0, 0.0012], [R * 0.3, 0.0012], [R * 0.32, 0]], line, 4).up(); };
+  for (let i = 0; i < n; i++) { const a = i * 2.39996, q = Math.sqrt((i + 0.3) / n), x = Math.cos(a) * RX * q * 1.02, z = zc + Math.sin(a) * RZ * q * 1.05, e = 0.012, nx = -(at(x + e, z) - at(x - e, z)) / (2 * e), nz = -(at(x, z + e) - at(x, z - e)) / (2 * e); s.down(x, at(x, z) + 0.006 + r() * 0.008, z, Math.atan(-nz) * -0.8 + (r() - 0.5) * 0.5 + 0.22, r() * 6, Math.atan(nx) * -0.8 + (r() - 0.5) * 0.45); one(0.05 + r() * 0.007, gold[Math.floor(r() * 4)]!, i % 2 === 0); s.up(); }
+  for (let i = 0; i < Math.round(1 + 4 * k); i++) { const x = (r() - 0.5) * RX * 1.1, z = zc + 0.03 + r() * RZ * 0.35; s.down(x, at(x, z) + 0.04, z, Math.PI / 2 - 0.3 + (r() - 0.5) * 0.2, 0, 0); one(0.056, "#ffc044", true); s.up(); } return s;
+}
+/** A small bag tied with a cord: ether on its way into the jar. */
+export function pouch(s: Shape): Shape {
+  const a = "#5b6bb0", b = "#7f8fd4", fold = (p: Vector3) => (Math.sin(Math.atan2(p.z, p.x) * 7) > 0.25 ? b : a);
+  s.pot([[0, 0], [0.09, 0.002], [0.13, 0.04], [0.13, 0.095], [0.09, 0.15], [0.034, 0.182], [0.03, 0.195], [0.052, 0.225], [0.066, 0.252], [0.05, 0.25], [0.02, 0.236], [0, 0.236]], fold, 20); for (const y of [0.183, 0.193]) s.rope(Array.from({ length: 11 }, (_, i) => [Math.cos(i * 0.6283) * 0.039, y, Math.sin(i * 0.6283) * 0.039] as P3), 0.0062, "#ffd57c", 5, 18); s.rope([[0.03, 0.188, 0.028], [0.06, 0.16, 0.075], [0.05, 0.105, 0.115]], 0.0055, "#ffd57c", 5, 7); s.rope([[0.02, 0.188, 0.034], [0.0, 0.15, 0.092], [-0.02, 0.1, 0.128]], 0.0055, "#ffd57c", 5, 7); return s;
+}
+/**
+ * The jar for the network's fees, of thick glass. Only its back, its foot and its lip are drawn: what lies in it is
+ * seen through the front, and the front itself is two strokes of light.
+ */
+export const JAR = { r: 0.125, h: 0.25 };
+export function jar(s: Shape): Shape {
+  const { r, h } = JAR, line: [number, number][] = [[0, 0.012], [r * 0.82, 0.012], [r * 0.97, 0.04], [r, 0.08], [r, h * 0.64], [r * 0.93, h * 0.77], [r * 0.76, h * 0.86], [r * 0.74, h]], n = line.length - 1, was = s.rough; s.rough = 0;
+  s.sheet(16, n, (u, v) => { const a = Math.PI * (1 + u), [q, y] = line[Math.round(v * n)]!; return [Math.cos(a) * q, y, Math.sin(a) * q]; }, (p) => (p.y > h * 0.7 ? "#8094dc" : p.y > h * 0.3 ? "#4e5fb8" : "#3c4a9e")); s.pot([[0, 0], [r * 0.84, 0], [r * 1.0, 0.018], [r * 0.95, 0.032], [0, 0.03]], (p) => (p.y < 0.01 ? "#5f7ac8" : "#9fc0f2"), 20); s.rope(Array.from({ length: 17 }, (_, i) => [Math.cos(i * 0.3927) * r * 0.79, h + 0.004, Math.sin(i * 0.3927) * r * 0.79] as P3), 0.0135, "#d5e9ff", 7, 34);
+  for (const q of [-1, 1]) s.rope(line.slice(2).map(([x, y]) => [q * x, y, 0.004] as P3), 0.0068, "#b4d1f7", 5, 14); const stroke = (a0: number, a1: number, y0: number, y1: number) => s.sheet(2, 8, (u, v) => { const y = y0 + (y1 - y0) * v, k = Math.sin(Math.PI * Math.min(1, Math.max(0, v))) ** 0.4, a = (a0 + a1) / 2 + (a1 - a0) * (u - 0.5) * k, q = r * 1.015 * (y > h * 0.64 ? 1 - ((y - h * 0.64) / h) * 0.7 : y < 0.07 ? 0.96 : 1); return [Math.cos(a) * q, y, Math.sin(a) * q]; }, "#f4fbff"); stroke(2.5, 2.22, 0.055, h * 0.7); stroke(2.08, 1.98, 0.075, h * 0.46); stroke(0.72, 0.6, 0.06, h * 0.32); s.rough = was; return s;
+}
+/** A cloth over the jar, tied at its neck: not looked into yet. */
+export function overJar(s: Shape): Shape { const { r, h } = JAR, fold = (p: Vector3) => { const q = Math.sin(Math.atan2(p.z, p.x) * 8) > 0.2; return p.y < 0.04 ? "#f3cfa3" : q ? "#a98ad0" : "#8d6bb8"; }; s.sheet(48, 9, (u, v) => { const a = u * TURN, y = h + 0.05 - v * (h + 0.03), w = 0.5 + 0.5 * Math.sin(a * 8), q = v < 0.12 ? r * 0.75 * (v / 0.12) : v < 0.26 ? r * (0.84 - 0.03 * w) : r * (1.06 + 0.22 * (v - 0.26) + 0.1 * w * (v - 0.2)); return [Math.cos(a) * q, y - (v < 0.12 ? 0 : 0.004) + (v < 0.12 ? -0.02 * (v / 0.12) ** 2 : 0), -Math.sin(a) * q]; }, fold); for (const y of [h - 0.012, h + 0.002]) s.rope(Array.from({ length: 17 }, (_, i) => [Math.cos(i * 0.3927) * r * 0.87, y, Math.sin(i * 0.3927) * r * 0.87] as P3), 0.0075, "#ffd57c", 6, 30); s.rope([[0.03, h - 0.005, r * 0.86], [0.06, h - 0.05, r * 1.12], [0.05, h - 0.11, r * 1.2]], 0.0062, "#ffd57c", 5, 8); s.rope([[0.02, h - 0.005, r * 0.86], [-0.01, h - 0.045, r * 1.12], [-0.03, h - 0.085, r * 1.2]], 0.0062, "#ffd57c", 5, 8); return s; }
+/** Drops of light, for the fees. `k` 0 to 1. */
+export function drops(s: Shape, k: number): Shape { const r = seeded(9), n = Math.round(5 + 15 * k), R = JAR.r * 0.78; for (let i = 0; i < n; i++) { const row = Math.floor(i / 7), a = i * 2.39996 + row, q = R * (row % 2 ? 0.66 : 0.9) * Math.sqrt(((i % 7) + 0.4) / 7), x = Math.cos(a) * q, z = Math.sin(a) * q; s.down(x, 0.062 + row * 0.045 + r() * 0.012, z, (r() - 0.5) * 0.5, 0, (r() - 0.5) * 0.7).pot([[0, -0.027], [0.019, -0.022], [0.029, -0.004], [0.025, 0.013], [0.011, 0.033], [0, 0.047]], (p) => (p.y > 0.018 ? "#e2f6ff" : p.y < -0.014 ? "#4a8ae8" : i % 3 ? "#6cbcff" : "#98d6ff"), 9).up(); } return s; }
+
+// ── what else is down there ──────────────────────────────────────────────
+
+/** A soft travelling bag, open at the top, with two handles. */
+export function travelBag(s: Shape): Shape {
+  const W = 0.3, D = 0.135, H = 0.25, a = "#c98a4b", b = "#a8643f", trim = "#6b3f3c", N = 40, ring = (u: number, k: number, y: number, e = 0.5): P3 => { const t = u * TURN, c = Math.cos(t), q = Math.sin(t); return [Math.sign(c) * Math.abs(c) ** e * W * k, y, Math.sign(q) * Math.abs(q) ** e * D * k]; }, belly = (v: number) => 1.06 + 0.13 * Math.sin(Math.PI * Math.min(1, (1 - v) * 1.1)) - 0.1 * (1 - v);
+  // The body: thick canvas that bulges, a dark band of leather below, and an open mouth lined with plum.
+  const wall = (v0: number, v1: number, rows: number, k: number, c: Paint) => slab(s, N, rows, (u, v) => ring(1 - u, belly(v0 + (v1 - v0) * v) * k, 0.016 + (1 - (v0 + (v1 - v0) * v)) * H), 0.014, c, { back: "#4a2a4a" }); wall(0, 0.66, 5, 1, a); wall(0.64, 1, 3, 1.018, b); s.sheet(N, 1, (u, v) => ring(u, 1.0 * (1 - v), 0.07), "#33203c");
+  for (const q of [1, -1]) for (const x of [-0.165, 0.165]) slab(s, 1, 8, (u, v) => { const k = belly(v) * 1.03, p = ring(q > 0 ? 0.25 : 0.75, k, 0.016 + (1 - v) * H); return [x + (u - 0.5) * 0.042 * q, p[1], p[2] + q * 0.006]; }, 0.012, trim);
+  s.rope(Array.from({ length: 41 }, (_, i) => ring(i / 40, belly(0) * 0.995, H + 0.018)), 0.0125, trim, 6, 60); for (const x of [-1, 1]) for (const z of [-1, 1]) s.down(x * W * 0.9, 0.028, z * D * 0.82, 0, 0, 0, 1.1, 0.8, 1).ball(0.034, trim, 9, 7).up();
+  // One handle has fallen to the front, the other stands behind what lies in the bag.
+  s.rope([[-0.165, H * 0.86, D * 1.13], [-0.158, H * 0.98, D * 1.3], [-0.1, H * 0.62, D * 1.5], [0, H * 0.5, D * 1.54], [0.1, H * 0.62, D * 1.5], [0.158, H * 0.98, D * 1.3], [0.165, H * 0.86, D * 1.13]], 0.0145, trim, 7, 30); s.rope([[-0.165, H, -D * 1.02], [-0.16, H + 0.09, -D * 1.1], [-0.09, H + 0.155, -D * 1.2], [0.09, H + 0.155, -D * 1.2], [0.16, H + 0.09, -D * 1.1], [0.165, H, -D * 1.02]], 0.0145, trim, 7, 30);
+  for (const x of [-0.165, 0.165]) s.down(x, H * 0.8, D * 1.16).box(0.052, 0.03, 0.014, BRASS.mid).up(); s.down(0, H * 0.33, D * 1.19).plate((o) => { o.moveTo(-0.05, 0.03); o.lineTo(0.05, 0.03); o.lineTo(0.043, -0.03); o.lineTo(-0.043, -0.03); }, 0.01, BRASS.light, 0.003).up(); return s;
+}
+/** What stays at home: a low box with a cloth over it, and a small rail the discs lean on. */
+export function restingCloth(s: Shape): Shape {
+  s.down(0, 0.1, 0).box(0.5, 0.2, 0.26, (p, f) => (Math.abs(f.y) > 0.6 ? WOOD.light : Math.abs(p.y) < 0.012 ? "#5a3350" : WOOD.warm), 3).up(); for (const x of [-1, 1]) for (const z of [-1, 1]) s.down(x * 0.235, 0.1, z * 0.12).box(0.04, 0.204, 0.034, WOOD.mid).up();
+  s.sheet(20, 14, (u, v) => { const x = (u - 0.5) * 0.4, t = (0.5 - v) * 0.52, over = Math.max(0, Math.abs(t) - 0.138); return [x * (1 + over * 0.12), 0.21 - Math.max(0, over - 0.004) + 0.003 * Math.sin(x * 40), Math.sign(t) * (Math.min(Math.abs(t), 0.138) + Math.min(0.016, over)) + (over > 0 ? Math.sign(t) * 0.008 * Math.sin(x * 34) * Math.min(1, over * 12) : 0)]; }, (p) => (p.y < 0.115 ? "#fbe3c0" : p.y < 0.133 && p.y > 0.122 ? "#fbe3c0" : "#4aa39a")); s.down(-0.2, 0.235, -0.07, 0, 0, -Math.PI / 2).stick(0.021, 0.021, 0.4, "#8d6bb8", 9).up(); return s;
+}
+/** Fieldstones on each other, as thick as an arm is long. A hole for a door is left where `door` says. */
+export function stoneWall(s: Shape, w: number, h: number, o: { door?: { x: number; w: number; h: number }; deep?: number; seed?: number } = {}): Shape {
+  const r = seeded(o.seed ?? 12), tones = ["#836e92", "#968199", "#705d85", "#a38da6", "#87728c", "#7a6483"], g = o.door, D = o.deep ?? 0.24, was = s.rough; s.rough = 0.0035; const R = g ? g.w / 2 + 0.1 : 0, spring = g ? g.h - g.w * 0.3 : 0;
+  const core = (a: number, b: number, y0: number, y1: number) => s.down((a + b) / 2, (y0 + y1) / 2, -0.03).box(b - a, y1 - y0, D * 0.7, "#3a2648").up(); if (g) { core(-w / 2 + 0.03, g.x - g.w / 2 - 0.02, 0, h - 0.04); core(g.x + g.w / 2 + 0.02, w / 2 - 0.03, 0, h - 0.04); core(g.x - g.w / 2 - 0.05, g.x + g.w / 2 + 0.05, g.h + 0.02, h - 0.04); } else core(-w / 2 + 0.03, w / 2 - 0.03, 0, h - 0.04);
+  // A hewn stone: four crooked corners, each a little broken off, a lighter upper edge.
+  const block = (x0: number, x1: number, y0: number, y1: number, c: string, out = 0) => {
+    const j = () => (r() - 0.5) * 0.022, q = 0.022, pts: [number, number][] = [[x0 + 0.006 + j() * 0.5, y0 + 0.005], [x1 - 0.006 + j() * 0.5, y0 + 0.005 + j() * 0.4], [x1 - 0.006 + j(), y1 - 0.005 + j() * 0.5], [x0 + 0.006 + j(), y1 - 0.005 + j() * 0.5]];
+    s.down(0, 0, out + (r() - 0.5) * 0.03).plate((p) => { pts.forEach(([x, y], i) => { const [ax, ay] = pts[(i + 3) % 4]!, [bx, by] = pts[(i + 1) % 4]!, la = Math.hypot(ax - x, ay - y), lb = Math.hypot(bx - x, by - y), A: [number, number] = [x + ((ax - x) / la) * q, y + ((ay - y) / la) * q], B: [number, number] = [x + ((bx - x) / lb) * q, y + ((by - y) / lb) * q]; if (i) p.lineTo(...A); else p.moveTo(...A); p.lineTo(...B); }); p.closePath(); }, D, (p, f) => (f.y > 0.5 ? mixed(c, "#fff0e0", 0.3) : f.y < -0.5 ? mixed(c, "#3a2350", 0.45) : Math.abs(f.x) > 0.6 ? mixed(c, "#3a2350", 0.25) : p.y > y1 - 0.03 ? mixed(c, "#fff0e0", 0.08) : c), 0.011, 1).up();
+    if (r() < 0.3) s.down(x0 + (x1 - x0) * (0.3 + r() * 0.4), y0 + (y1 - y0) * (0.35 + r() * 0.3), out + D / 2 + 0.014, 0, 0, (r() - 0.5) * 1.2).box(0.035 + r() * 0.03, 0.005, 0.004, mixed(c, "#3a2350", 0.5)).up();
+  };
+  const rows = Math.max(3, Math.round((h - 0.08) / 0.165)), tall = (h - 0.08) / rows; for (let i = 0; i < rows; i++) {
+    const y0 = i * tall, y1 = y0 + tall, ym = (y0 + y1) / 2; let parts: [number, number][] = [[-w / 2, w / 2]]; if (g) { const half = ym < spring ? R : Math.sqrt(Math.max(0, 1 - ((ym - spring) / (g.h - spring + 0.1)) ** 2)) * R; if (half > 0.05) parts = [[-w / 2, g.x - half + 0.012], [g.x + half - 0.012, w / 2]]; }
+    for (const [a, b] of parts) { const L = b - a; if (L < 0.05) continue; const n = Math.max(1, Math.round(L / (0.2 + r() * 0.07))), cuts = Array.from({ length: n + 1 }, (_, k) => a + (L * k) / n + (k && k < n ? (r() - 0.5) * 0.07 + (i % 2 ? 0.035 : -0.035) : 0)); for (let k = 0; k < n; k++) block(cuts[k]!, cuts[k + 1]!, y0, y1, tones[Math.floor(r() * 6)]!); }
+  }
+  for (let x = -w / 2 - 0.03; x < w / 2 - 0.05; ) { const l = Math.min(w / 2 + 0.03 - x, 0.26 + r() * 0.12); block(x, x + l, h - 0.08, h + 0.012, ["#ab96ad", "#9a85a2"][Math.floor(r() * 2)]!, 0.022); x += l; }
+  if (g) {
+    const n = 7, ry = g.h - spring; for (let i = 0; i < n; i++) { const a0 = Math.PI * (i / n) + 0.02, a1 = Math.PI * ((i + 1) / n) - 0.02, c = ["#b09ab0", "#937d9e"][i % 2]!, at = (a: number, k: number): [number, number] => [g.x + Math.cos(a) * (g.w / 2 + k), spring + Math.sin(a) * (ry + k)]; s.down(0, 0, 0.028).plate((p) => { p.moveTo(...at(a0, 0.004)); p.lineTo(...at(a0, 0.112)); p.lineTo(...at((a0 + a1) / 2, 0.118)); p.lineTo(...at(a1, 0.112)); p.lineTo(...at(a1, 0.004)); p.lineTo(...at((a0 + a1) / 2, 0.004)); }, D, (_p, f) => (f.y > 0.5 ? mixed(c, "#fff0e0", 0.3) : f.y < -0.4 ? mixed(c, "#3a2350", 0.4) : c), 0.009).up(); }
+    for (const q of [-1, 1]) for (let i = 0; i < 3; i++) { const k = spring / 3, W = i % 2 ? 0.13 : 0.1, x0 = q > 0 ? g.x + g.w / 2 + 0.002 : g.x - g.w / 2 - W; block(x0, x0 + W, i * k, (i + 1) * k, i % 2 ? "#937d9e" : "#b09ab0", 0.026); }
+  }
+  s.rough = 0.006; for (let i = 0; i < 9; i++) { const x = (r() - 0.5) * w * 0.94; for (let k = 0; k < 3; k++) s.down(x + (k - 1) * 0.034, h + 0.012, D * 0.44 + 0.01 * (k % 2), 0, 0, 0, 0.026 + r() * 0.012, 0.019 + 0.008 * (k % 2), 0.034).ball(1, k % 2 ? "#8a9a4e" : "#6f7f45", 7, 5).up(); if (i % 2) s.down(x + 0.02, h - 0.025, D * 0.5 + 0.03, 0, 0, 0, 0.022, 0.05, 0.012).ball(1, "#7f8f49", 7, 5).up(); } s.rough = was; return s;
+}
+/** A small arched door of planks with a barred window. Hinged at x = 0, it reaches to x = `w`. */
+export function smallDoor(s: Shape, w: number, h: number, colour = WOOD.warm, lit: string | null = "#ffb35e"): Shape {
+  const n = 4, top = (x: number) => h - 0.03 + Math.sqrt(Math.max(0, 1 - ((x - w / 2) / (w / 2 + 0.02)) ** 2)) * w * 0.34; for (let i = 0; i < n; i++) { const b = w / n, x0 = b * i + 0.003, x1 = b * (i + 1) - 0.003; s.add(plateOf([[x0, 0.02], [x1, 0.02], [x1, top(x1)], [(x0 + x1) / 2, top((x0 + x1) / 2)], [x0, top(x0)]], 0.045), (_p, f) => (Math.abs(f.z) > 0.5 ? mixed(colour, i % 2 ? "#ffd0a0" : "#5a3350", 0.12) : mixed(colour, "#3a2036", 0.4))); }
+  for (const y of [0.14, h * 0.86]) { s.down(w * 0.46, y, 0.028).box(w * 0.86, 0.045, 0.014, IRON.mid).up(); for (const x of [0.16, 0.46, 0.76]) rivet(s, w * x, y, 0.036, 0.01); } if (lit) { s.down(w / 2, h * 0.62, 0.0245).box(w * 0.34, w * 0.3, 0.004, lit).up(); for (const x of [-0.055, 0, 0.055]) s.down(w / 2 + x * (w / 0.42), h * 0.62, 0.032).box(0.011, w * 0.32, 0.01, IRON.dark).up(); for (const y of [-1, 1]) s.down(w / 2, h * 0.62 + y * w * 0.16, 0.032).box(w * 0.4, 0.016, 0.014, IRON.mid).up(); }
+  s.down(w * 0.84, h * 0.42, 0.034).rope(Array.from({ length: 9 }, (_, i) => [Math.sin(i * 0.785) * 0.026, -0.026 + Math.cos(i * 0.785) * 0.026, 0.006] as P3), 0.0062, IRON.light, 5, 16).up(); return s;
+}
+/** A round door in the earth, in a ring of stones, with a step. It looks along +z and stands on y = 0. */
+export function roundDoor(s: Shape, R = 0.42): Shape {
+  const y0 = R + 0.02; for (let i = 0; i < 17; i++) { const a = (i / 17) * TURN + 0.1, q = 0.075 + 0.014 * Math.sin(i * 5); s.down(Math.cos(a) * (R + 0.055), y0 + Math.sin(a) * (R + 0.055), 0, 0, 0, a, 0.07, q, 0.11).ball(1, ["#9c8bb0", "#b8a6c8", "#85749c"][i % 3]!, 9, 7).up(); }
+  for (let i = 0; i < 6; i++) { const b = (2 * R) / 6, x0 = -R + b * i + 0.003, x1 = x0 + b - 0.006, e = (x: number) => Math.sqrt(Math.max(0, R * R - x * x)), xs = [0, 0.25, 0.5, 0.75, 1].map((t) => x0 + (x1 - x0) * t); s.add(plateOf([...xs.map((x) => [x, y0 - e(x)] as [number, number]), ...xs.reverse().map((x) => [x, y0 + e(x)] as [number, number])], 0.05), i % 2 ? "#3f8f8a" : "#4aa39a"); }
+  s.down(0, y0, 0.03).plate((o) => { o.absellipse(0, 0, 0.115, 0.115, 0, TURN, false, 0); }, 0.02, "#7a4a3c", 0.003, 20).up(); s.down(0, y0, 0.043).plate((o) => { o.absellipse(0, 0, 0.088, 0.088, 0, TURN, false, 0); }, 0.006, "#ffb75e", 0, 20).up(); for (const a of [0, Math.PI / 2]) s.down(0, y0, 0.05, 0, 0, a).box(0.018, 0.19, 0.012, "#7a4a3c").up(); s.down(R * 0.66, y0 - 0.03, 0.045).ball(0.026, BRASS.light, 10, 8).up();
+  for (const y of [-0.42, 0.42]) { s.down(-R * 0.42, y0 + y * R * 1.25, 0.034).box(R * 0.92, 0.04, 0.012, IRON.mid).up(); rivet(s, -R * 0.62, y0 + y * R * 1.25, 0.042); rivet(s, -R * 0.2, y0 + y * R * 1.25, 0.042); } stone(s, 0, 0.0, 0.17, 0.62, 0.075, 0.24, "#a08fbb"); return s;
+}
+/** Old things in the walls: a snail of stone, ribs, a small skull. Each looks along +z. */
+export function fossil(s: Shape, kind: 0 | 1 | 2, k = 1): Shape {
+  const a = "#e6cdbd", b = "#bd9aa0"; s.down(0, 0, 0, 0, 0, 0, k); if (kind === 0) { s.rope(Array.from({ length: 26 }, (_, i) => { const t = i / 25, q = 0.115 * (1 - t * 0.86), an = t * 15; return [Math.cos(an) * q, Math.sin(an) * q, 0.02 + t * 0.02] as P3; }), (t) => 0.03 * (1 - t * 0.78), (p) => (Math.sin(Math.atan2(p.y, p.x) * 22) > 0.1 ? a : b), 7, 90); }
+  if (kind === 1) { s.rope([[-0.26, 0.02, 0.01], [-0.08, 0.05, 0.025], [0.12, 0.03, 0.025], [0.3, -0.03, 0.01]], (t) => 0.018 - 0.008 * t, a, 6, 16); for (let i = 0; i < 7; i++) { const x = -0.2 + i * 0.062, l = 0.15 * Math.sin((i + 1.4) * 0.4); s.rope([[x, 0.045, 0.02], [x + 0.022, 0.045 - l * 0.5, 0.045], [x + 0.008, 0.04 - l, 0.02]], (t) => 0.0105 * (1 - t * 0.6), i % 2 ? a : "#d8b9ae", 5, 7); } }
+  if (kind === 2) { s.down(0, 0.02, 0, 0, 0, 0, 1.1, 0.92, 0.7).ball(0.085, a, 14, 10).up(); s.down(0.03, -0.045, 0.02, 0, 0, 0.1, 1, 0.62, 0.7).ball(0.062, a, 12, 8).up(); for (const x of [-0.033, 0.036]) s.down(x, 0.018, 0.055, 0, 0, 0, 1, 1.15, 0.4).ball(0.0215, "#5a3040", 10, 8).up(); for (let i = 0; i < 4; i++) s.down(-0.02 + i * 0.027, -0.083, 0.045).box(0.014, 0.022, 0.012, "#f3e0d2").up(); } return s.up();
+}
+/** A small place dug into the wall, with a candle in it: light in three flat rings, as one would paint it. `flame` says where the wick is. */
+export const NICHE = { w: 0.34, h: 0.42, flame: [-0.055, 0.112, 0.05] as P3 };
+export function niche(s: Shape, lit: Shape): Shape {
+  const { w, h, flame } = NICHE; lit.plate((o) => { const W = w / 2, top = h - W; o.moveTo(-W, 0); o.lineTo(W, 0); o.lineTo(W, top); o.absellipse(0, top, W, W * 0.92, 0, Math.PI, false, 0); }, 0.004, "#7a3b3a", 0, 14);
+  const ring = (r: number, c: string, z: number) => { lit.down(flame[0], flame[1] + 0.035, z).plate((o) => { for (let i = 0; i <= 26; i++) { const a = (i / 26) * TURN, k = r * (1 + 0.05 * Math.sin(a * 5 + r * 30)), x = Math.max(-w / 2 - flame[0] + 0.004, Math.min(w / 2 - flame[0] - 0.004, Math.cos(a) * k)), y = Math.max(-flame[1] - 0.033, Math.sin(a) * k * 1.1); if (i) o.lineTo(x, y); else o.moveTo(x, y); } }, 0.002, c).up(); }; ring(0.17, "#a8503a", 0.004); ring(0.115, "#d9743f", 0.007); ring(0.068, "#ffae57", 0.01);
+  const edge: P3[] = []; for (let i = 0; i <= 16; i++) { const a = Math.PI * (1 - i / 16), W = w / 2 + 0.012; edge.push([Math.cos(a) * W, h - w / 2 + Math.sin(a) * W * 0.92, 0.02]); } s.rope([[-w / 2 - 0.012, -0.01, 0.02], ...edge, [w / 2 + 0.012, -0.01, 0.02]], (t) => 0.021 + 0.005 * Math.sin(t * 40), (p) => (Math.sin(p.x * 60 + p.y * 40) > 0.2 ? "#8a5048" : "#73413f"), 7, 40); s.down(0, -0.012, 0.045, 0, 0, 0.01).box(w + 0.09, 0.03, 0.12, WOOD.light).up();
+  s.down(flame[0], 0, flame[2]).stick(0.05, 0.053, 0.011, BRASS.mid, 14).stick(0.0235, 0.022, 0.085, "#fff0d8", 10).up(); s.rope([[flame[0] - 0.016, 0.086, flame[2] + 0.014], [flame[0] - 0.023, 0.06, flame[2] + 0.018], [flame[0] - 0.024, 0.035, flame[2] + 0.018]], (t) => 0.0065 + 0.003 * t, "#fff8e8", 5, 6); s.down(0.068, 0.0, 0.052).pot([[0, 0], [0.034, 0], [0.041, 0.02], [0.038, 0.056], [0.026, 0.07], [0.029, 0.08], [0, 0.08]], "#6f9fb8", 12).up(); s.down(0.068, 0.092, 0.052).stick(0.021, 0.019, 0.024, "#c4855a", 9).up(); return s;
+}
+/** A mushroom family. */
+export function mushrooms(s: Shape, n: number, seed: number, cap = "#ff8f7b", glowing = false): Shape { const r = seeded(seed); for (let i = 0; i < n; i++) { const x = (r() - 0.5) * 0.2, z = (r() - 0.5) * 0.09, h = 0.05 + r() * 0.075, q = 0.026 + r() * 0.024; s.rope([[x, 0, z], [x + (r() - 0.5) * 0.02, h * 0.6, z], [x + (r() - 0.5) * 0.03, h, z]], 0.0085, "#f6e3cf", 6, 5); s.down(x, h, z, (r() - 0.5) * 0.3, 0, (r() - 0.5) * 0.3).pot([[0, -0.004], [q * 0.9, -0.006], [q, 0.004], [q * 0.8, q * 0.5], [q * 0.4, q * 0.8], [0, q * 0.86]], (p) => (p.y < 0.001 ? "#ffe6cf" : glowing ? "#a8f0e0" : cap), 12).up(); if (!glowing) for (let j = 0; j < 3; j++) s.down(x + Math.cos(j * 2.1) * q * 0.5, h + q * 0.62, z + Math.sin(j * 2.1) * q * 0.5).ball(0.0055, "#fff0dc", 5, 4).up(); } return s; }
+/** A ladder of two poles, from y = 0 up. */
+export function ladder(s: Shape, h: number, w = 0.34): Shape { for (const q of [-1, 1]) s.rope([[q * w * 0.54, 0, 0], [q * w * 0.51, h * 0.5, 0.008], [q * w * 0.47, h, 0]], 0.0235, WOOD.warm, 8, 8); const n = Math.round(h / 0.215); for (let i = 0; i < n; i++) { const y = 0.14 + i * 0.215; s.down(-w * 0.58, y, 0.004, 0, 0, -Math.PI / 2 + 0.02 * Math.sin(i * 5)).stick(0.0165, 0.0155, w * 1.16, i % 2 ? WOOD.light : "#b97a54", 7).up(); for (const q of [-1, 1]) s.down(q * w * 0.52, y, 0.004, 0, 0, 0.5).box(0.052, 0.018, 0.058, "#e6c79c").up(); } return s; }
+/** A crate of slats. */
+export function crate(s: Shape, w: number, h: number, d: number, colour = WOOD.warm): Shape { s.down(0, h / 2, 0).box(w - 0.03, h - 0.02, d - 0.03, "#4a2a40").up(); const n = 3; for (let i = 0; i < n; i++) { const y = h * ((i + 0.5) / n), c = mixed(colour, i % 2 ? "#ffd0a0" : "#5a3350", 0.12); for (const q of [1, -1]) { s.down(0, y, q * (d / 2 - 0.008), 0, q > 0 ? 0 : Math.PI, 0); plank(s, w, h / n - 0.018, 0.018, c, { seed: i + 2, grain: 2, long: "x" }); s.up(); s.down(q * (w / 2 - 0.008), y, 0).box(0.018, h / n - 0.018, d - 0.01, c).up(); } } for (const x of [-1, 1]) for (const z of [-1, 1]) s.down(x * (w / 2 - 0.02), h / 2, z * (d / 2 - 0.004)).box(0.04, h, 0.03, mixed(colour, "#5a3350", 0.35)).up(); for (let i = 0; i < 3; i++) s.down(0, h + 0.006, d * ((i - 1) / 3)).box(w + 0.02, 0.022, d / 3 - 0.012, i % 2 ? WOOD.light : "#b97a54").up(); return s; }
+/** A round carpet of rings. */
+export function rug(s: Shape, r: number): Shape { const c = ["#7a4a9c", "#e2707c", "#fbe3c0", "#5f3f8c", "#eda43f", "#7a4a9c", "#fbe3c0", "#d4607a"]; const was = s.rough; s.rough = 0; c.forEach((q, i) => { const k = 1 - i * 0.115; s.pot([[r * k, 0.004 + i * 0.0014], [r * (k - 0.115), 0.0052 + i * 0.0014], [r * (k - 0.116), 0.004 + i * 0.0014]], (p) => (i === 1 || i === 4 ? (Math.sin(Math.atan2(p.z, p.x) * 30) > 0 ? q : mixed(q, "#fff0d8", 0.35)) : q), 60); }); for (let i = 0; i < 60; i++) { const a = (i / 60) * TURN; s.down(Math.cos(a) * r * 1.02, 0.004, Math.sin(a) * r * 1.02, 0, -a, 0).box(0.05, 0.005, 0.012, "#fbe3c0").up(); } s.rough = was; return s; }
+
+// ── light and weight, shared by both places ──────────────────────────────
+
+type Lit = { lamp: Vector4; lampCol: Color; sun: Vector3; lit: Color; shade: Color; rimTo: Vector3; rim: Color; back: Vector3; backCol: Color };
+const LIT = ["lamp", "lampCol", "sun", "lit", "shade", "rimTo", "rim", "back", "backCol"] as const;
+type Lender = { all: { [K in keyof Lit]: { value: Lit[K] } }; was: Lit; on: Set<Lent>; list: Lent[]; eye: Vector3 };
+const LENDERS = new WeakMap<Air, Lender>();
+/**
+ * The whole country shares one evening and one lamp. A place may have its own for as long as the camera is there: how
+ * much of it is asked before every picture, so whatever way the camera leaves, Home gets back exactly what it had.
+ */
+export class Lent {
+  readonly mine: Lit;
+  constructor(stage: { light: Light; air: Air; scene: Object3D }, readonly what: readonly (keyof Lit)[], readonly much: (camera: Vector3) => number) {
+    const l = stage.light.u, a = stage.air.u, all: Lender["all"] = { lamp: a.uLamp, lampCol: a.uLampCol, sun: l.uSun, lit: l.uLit, shade: l.uShade, rimTo: l.uRimTo, rim: l.uRim, back: a.uBack, backCol: a.uBackCol }, copy = (): Lit => ({ lamp: all.lamp.value.clone(), lampCol: all.lampCol.value.clone(), sun: all.sun.value.clone(), lit: all.lit.value.clone(), shade: all.shade.value.clone(), rimTo: all.rimTo.value.clone(), rim: all.rim.value.clone(), back: all.back.value.clone(), backCol: all.backCol.value.clone() });
+    this.mine = copy(); let k = LENDERS.get(stage.air);
+    if (!k) {
+      const keeper = (k = { all, was: copy(), on: new Set(), list: [], eye: new Vector3() }), g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(9), 3)); const m = new Mesh(g, new ShaderMaterial({ colorWrite: false, depthWrite: false, depthTest: false, vertexShader: "void main(){ gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }", fragmentShader: "void main(){ gl_FragColor = vec4(0.0); }" }));
+      m.frustumCulled = false; m.renderOrder = -99; m.onBeforeRender = (_r, _s, camera) => Lent.turn(keeper, camera.getWorldPosition(keeper.eye)); stage.scene.add(m); LENDERS.set(stage.air, k);
+    }
+    k.list.push(this);
+  }
+  private static turn(k: Lender, eye: Vector3) {
+    const put = (to: Lit) => { for (const w of LIT) (k.all[w].value as Color).copy(to[w] as Color); }, take = (to: Lit) => { for (const w of LIT) (to[w] as Color).copy(k.all[w].value as Color); };
+    const had = k.on.size > 0; if (!had) { let any = false; for (const l of k.list) any ||= l.much(eye) > 0; if (!any) return; take(k.was); }
+    put(k.was); k.on.clear(); for (const l of k.list) { const q = Math.min(1, l.much(eye)); if (q <= 0) continue; k.on.add(l); for (const w of l.what) (k.all[w].value as Color).lerp(l.mine[w] as Color, q); }
+  }
+}
+
+/** Something that hangs and swings: it lags behind whatever carries it. */
+export class Swing {
+  a = 0; b = 0; private va = 0; private vb = 0; private readonly was = new Vector3(); private readonly v = new Vector3(); private fresh = true;
+  constructor(private readonly long = 0.3, private readonly damp = 2.2) {}
+  step(at: Vector3, dt: number) {
+    if (this.fresh || dt <= 0) { this.was.copy(at); this.v.set(0, 0, 0); this.fresh = false; return; } const h = Math.min(dt, 0.04), vx = clamp((at.x - this.was.x) / h, -4, 4), vz = clamp((at.z - this.was.z) / h, -4, 4), ax = clamp((vx - this.v.x) / h, -14, 14), az = clamp((vz - this.v.z) / h, -14, 14); this.was.copy(at); this.v.set(vx, 0, vz);
+    const w = 5.2 / this.long; this.va += (-w * Math.sin(this.a) - (ax / this.long) * 0.32 - this.damp * this.va) * h; this.vb += (-w * Math.sin(this.b) + (az / this.long) * 0.32 - this.damp * this.vb) * h; this.a = clamp(this.a + this.va * h, -1.1, 1.1); this.b = clamp(this.b + this.vb * h, -1.1, 1.1);
+  }
+  push(a: number, b = 0) { this.va += a; this.vb += b; }
+  loose() { this.fresh = true; }
 }
 void noise;

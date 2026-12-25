@@ -100,15 +100,23 @@ export class Land {
 
   /** What is under the grass: darker and older the deeper it goes, with stones, roots and a bone or two. */
   private earth() {
-    const s = new Shape(0), r = seeded(5), X = 14, D = -11; const g = new Group(); this.group.add(g);
-    const hole = (x: number, y: number) => { const a = (x + 0.0) / 2.05, b = (y + 5.75) / 1.32; return Math.hypot(a, b) + 0.05 * noise(x * 3, y * 3) < 1; };
+    const s = new Shape(0), r = seeded(5), X = 14, D = -11, COLS = 170, ROWS = 120; const g = new Group(); this.group.add(g);
     const layer = (x: number, y: number) => { const d = -y + 0.35 * noise(x * 0.5, 2) + 0.1 * noise(x * 2, 5); return d < 0.34 ? "#4a2a55" : d < 1.5 ? "#8a4a34" : d < 3.4 ? "#74392c" : d < 6.8 ? "#5a2c2c" : "#40203a"; };
-    s.sheet(170, 120, (u, v) => { const x = (u - 0.5) * 2 * X, y0 = ground(x, EDGE); return [x, y0 + (D - y0) * v, EDGE + 0.03 * noise(x * 4, v * 40)]; }, (p) => layer(p.x, p.y));
-    // The burrow is cut out of the front by moving its points back into the hill, which makes its walls at the same time.
-    void hole;
-    for (let i = 0; i < 120; i++) { const x = (r() - 0.5) * 2 * X, y = -0.5 - r() * 9.6, q = 0.05 + r() ** 2 * 0.2; if (Math.hypot(x / 2.5, (y + 5.75) / 1.75) < 1) continue; s.down(x, y, EDGE + 0.012, 0, 0, r() * 3, 1, 0.72, 0.35).ball(q, blend(layer(x, y), ["#d59a76", "#b98a94", "#8c6b8f"][i % 3]!, 0.55), 9, 6).up(); }
+    type P = [number, number, number]; const paper = (p: Vector3) => layer(p.x, p.y), face = (x: number, y: number) => EDGE + 0.03 * noise(x * 4, y * 3.64), node = (c: number, w: number): P => { const x = (c / COLS - 0.5) * 2 * X, y0 = ground(x, EDGE), y = y0 + (D - y0) * (w / ROWS); return [x, y, face(x, y)]; };
+    // The burrow is cut out of the front. Round its mouth (as wide as the room behind it, see soil.ts) the squares of the
+    // sheet are left out and a ring takes their place, from their straight edge to the torn one.
+    const C0 = 62, C1 = 108, R0 = 48, R1 = 86, piece = (c0: number, c1: number, r0: number, r1: number) => s.sheet(c1 - c0, r1 - r0, (u, v) => node(c0 + (c1 - c0) * u, r0 + (r1 - r0) * v), paper); piece(0, COLS, 0, R0); piece(0, COLS, R1, ROWS); piece(0, C0, R0, R1); piece(C1, COLS, R0, R1);
+    const rim: P[] = []; for (let c = C0; c < C1; c++) rim.push(node(c, R0)); for (let w = R0; w < R1; w++) rim.push(node(C1, w)); for (let c = C1; c > C0; c--) rim.push(node(c, R1)); for (let w = R1; w >= R0; w--) rim.push(node(C0, w));
+    const N = rim.length - 1, MY = -6.13, torn = rim.map(([x, y]) => { const a = Math.atan2((y - MY) / 1.18, x / 3.3), c = Math.cos(a), q = Math.sin(a), e = 2 / 3, k = 1 + 0.022 * noise(a * 7, 3) + 0.014 * noise(a * 19, 8); return [Math.sign(c) * Math.abs(c) ** e * 3.3 * k, MY + Math.sign(q) * Math.abs(q) ** e * 1.18 * k] as const; });
+    s.sheet(N, 5, (u, v) => { const i = Math.round(u * N), a = rim[i]!, b = torn[i]!, x = a[0] + (b[0] - a[0]) * v, y = a[1] + (b[1] - a[1]) * v; return [x, y, face(x, y)]; }, paper);
+    // The edge is as thick as an arm: it bulges, turns inwards and goes back to the walls of the room.
+    const turn: [number, number][] = [[0, 0], [0.012, 0.05], [-0.03, 0.055], [-0.062, 0], [-0.05, -0.1], [0.01, -0.24]]; s.sheet(N, 5, (u, v) => { const i = Math.round(u * N), [x, y] = torn[i]!, [o, z] = turn[Math.round(v * 5)]!, l = Math.hypot(x, y - MY) || 1, k = o * (1 + 0.5 * noise(i * 0.7, 4)); return [x + (x / l) * k, y + ((y - MY) / l) * k, face(x, y) + z]; }, (p) => blend(layer(p.x, p.y), p.z > EDGE + 0.02 ? "#a8644a" : "#3a1c2c", p.z > EDGE + 0.02 ? 0.5 : 0.35));
+    for (let i = 0; i < 46; i++) { const [x, y] = torn[Math.floor(r() * N)]!, q = 0.03 + r() ** 2 * 0.075, l = Math.hypot(x, y - MY) || 1, o = (r() - 0.35) * 0.09; s.down(x + (x / l) * o, y + ((y - MY) / l) * o, EDGE + 0.02 + r() * 0.03, r(), r(), r() * 3, 1, 0.74, 0.7).ball(q, blend(layer(x, y), ["#d59a76", "#b98a94", "#7a4638"][i % 3]!, 0.5), 8, 6).up(); }
+    for (let i = 0; i < 120; i++) { const x = (r() - 0.5) * 2 * X, y = -0.5 - r() * 9.6, q = 0.05 + r() ** 2 * 0.2, t = r() * 3; if (Math.abs(x) < 3.7 && Math.abs(y - MY) < 1.45) continue; s.down(x, y, EDGE + 0.012, 0, 0, t, 1, 0.72, 0.35).ball(q, blend(layer(x, y), ["#d59a76", "#b98a94", "#8c6b8f"][i % 3]!, 0.55), 9, 6).up(); }
     s.rough = 0.004;
     for (let i = 0; i < 26; i++) { const x = (r() - 0.5) * 2 * X, L = 0.5 + r() * 1.4, d = r() < 0.5 ? -1 : 1; if (Math.abs(x) < 0.5) continue; s.rope([[x, ground(x, EDGE) - 0.06, EDGE + 0.01], [x + d * 0.08, -L * 0.4, EDGE + 0.05], [x + d * 0.3 * r(), -L * 0.75, EDGE + 0.04], [x + d * 0.42, -L, EDGE + 0.01]], (t) => 0.024 * (1 - t * 0.8), "#a86f58", 5, 9); }
+    // Dark earth far behind, for the moment before the room itself is there.
+    s.sheet(1, 1, (u, v) => [-3.8 + 7.6 * u, -4.4 - 3.5 * v, -1.75], "#2a1424");
     this.solid(s, g, { fog: 0 }); this.parts.push({ g, x0: -14, x1: 14, y0: 0 });
   }
 
