@@ -20,6 +20,11 @@ it("promises nothing that nobody can keep", () => {
   assert.match(SETTINGS.hunt_h3, /not guaranteed/);
 });
 it("nobody is he or she", () => { for (const [key, words] of Object.entries(SETTINGS)) assert.ok(!/\b(he|she|his|him|her|hers)\b/i.test(words), `${key}: ${words}`); });
+it("speaks of its own lines by the names they have here: whoever is told of an older name looks for a line that isn't there", () => {
+  // The older names live on in `_o`, where one can still look for them; a class vault is named where launches are spoken of as such.
+  for (const [key, words] of Object.entries(SETTINGS)) if (!/_o$/.test(key) && key !== "circleHeld") assert.ok(!/scout (mode|budget|token|position)|class (route|vault)|\bConnections\b|live.trading|trading mode|per.token limit|max per token/i.test(words), `${key}: ${words}`);
+  assert.ok(SETTINGS.launches_m.includes(`“${SETTINGS.scout_n}”`)); assert.ok(SETTINGS.launches_m.includes(`“${SETTINGS.vault_n}” under ${SETTINGS.box}`)); assert.equal(lineOf("vault").thing, "box"); assert.ok(LINE_IDS.indexOf("scout") < LINE_IDS.indexOf("launches"), "above it"); assert.equal(lineOf("scout").thing, lineOf("launches").thing);
+});
 it("every hole has a name a sentence can be filled with", () => { for (const [key, words] of Object.entries(SETTINGS)) assert.ok(!/\{(?!\w+\})/.test(words), key); });
 it("what other agents do is theirs: nobody is copied or followed", () => { for (const [key, words] of Object.entries(SETTINGS)) assert.ok(!/\b(cop(y|ies|ied|ying)|follow(s|ed|ing)?)\b(?! it\b)[^.]*\b(trades?|trader|agents?|wallets?)\b/i.test(words) || /not copy trading/i.test(words), `${key}: ${words}`); });
 it("practice is named only where experts look", () => { for (const [key, words] of Object.entries(SETTINGS)) if (/\b(practi[cs]e|pretend|paper trad)/i.test(words)) assert.ok(/^(practice|practicemoney|p_off|box|hunt|real|way|o_|find|also)/.test(key), `${key}: ${words}`); });
