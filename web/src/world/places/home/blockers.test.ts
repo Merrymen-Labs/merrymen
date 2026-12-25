@@ -65,7 +65,7 @@ describe("what the words may not say", () => {
   }));
   it("a missing service is Merrymen's to fix, and says so", () => at("/home", held("no-executor"), (p) => { assert.match(p.hill(), /Merrymen's to fix/); }));
   it("a rule this page has never heard of is no guess: nothing is said to be wrong, and nothing is offered", () => at("/home", { status: { mode: "live", liveBlocker: "something-added-next-year" } }, (p) => {
-    assert.ok(!signs(p)); assert.deepEqual(doors(p).filter((h) => /^\/(deposit|grant|settings)/.test(h)), []);
+    assert.ok(!signs(p)); assert.deepEqual(doors(p).filter((h) => /^\/(deposit|grant|settings)/.test(h) && h !== "/settings#name"), [], "asking for a name mends nothing and says so of nothing");
   }));
   it("nothing in the way says nothing of the kind", () => at("/home", {}, (p) => { for (const k of new Set(Object.values(SAYS))) assert.ok(!p.hill().includes(home(k)), k); }));
 });
