@@ -1,13 +1,22 @@
-# Guided first session
+# The first visit and the short tour
 
-The main terminal includes a seven-stop guide: welcome, markets, agent setup, conversation, portfolio, controls, and community. New visitors see it automatically after account state loads. Existing users can choose “Show me around.” The guide can collapse, skip, resume, and replay. Non-sensitive progress is saved in this browser, separated by signed-in address for hosted accounts. It does not save recovery keys or chat content.
+What somebody meets in the web app before their first trade. The code is `web/src/world/places/first`; its words are in `words.ts` and `ask/words.ts` there.
 
-The market stop waits for a token page. Agent setup remains inside the existing creation flow, including recovery backup. The conversation action prepares a question and leaves Send to the user. A successful reply enables the next stop; “Try chat later” lets users continue when a provider is unavailable. Completing the tour means finishing the introduction, not proving that trading is active.
+**The walk.** A stranger's Home shows a real agent of somebody else and what it last did with real money. "Get my own" opens `/create`, one question to a page: `/create#meet` (a random face and its name), `/create#connect` (email, X or a wallet), `/create#number` (the most for one buy; the day is five times that until somebody changes it) and `/create#yes` (the whole deal on one sheet). `/create#coins` is the way to a list of one's own instead of new coins. An address opens a page and starts nothing: real money begins with the bow on the last sheet. Then four rings show the signing as it happens, the owner confirms that their sign-in is the only key, and stepping stones show what is missing before a first trade.
 
-New agents open with Trencher selected. “Start live Trencher” enables the complete live preset and includes Autonomous Trencher in the first wallet permission; “Practise first” keeps both live switches off. The screen shows the planned $2.50 entry, the vault's $5 buy / $25 daily ceiling, and the unchanged signed limits before either action. Wallet approval and funding are still required. Other strategies and custom limits remain under “Customise strategy and limits”. Existing agents keep their saved strategy and wallet.
+**Questions.** `/create#ask` answers them from every step. What is typed there stays on the page: it is not sent and not kept.
 
-Protected Privy wallets proceed directly to funding after successful activation, with a reminder to retain access to their sign-in account. Legacy wallet recovery backup stays in place. A failed activation retries the same saved permission with fresh authentication; it does not create another wallet or ask for another signature. Live onboarding funding opens through the desktop sidebar.
+**What is open today.** `GET /api/opening` says whether new agents may trade, may only sell, or have to wait. The page says it before the bow and before it asks for money.
 
-Existing agents can use “Enable live Trencher” in Settings to save the strategy, discovery, fast exits and both live switches in one action. This changes no wallet or signed limit. Missing, expired or outdated permissions still need their owner's approval. A saved setting is not proof that the worker is trading: service admission, receipt-backed accounting, funding, eligible pools and Brain approval must also pass.
+**The short tour** has eight stops: the number, the last sentence, the talk, the stop rope, the permission's lantern, the market, the agents and the money. It never begins by itself, only with "Show me around". What is not on the page is left out, so somebody without an agent sees fewer.
 
-Manually reviewed the tour through token search, token details, existing-agent entry, prepared chat question, portfolio, limits, and Feed. Verified skip/resume and completed-tour replay across reloads, and checked desktop and mobile composer placement. No settings saved, wallet created, message sent, or financial action submitted. Fresh-wallet activation and a successful provider reply remain unverified in this local account.
+| Remembered in this browser | Until |
+|---|---|
+| Name, step, number and list of the visit (`merrymen.first.v1`) and the face (`merryman.look.v1:draft`) | The agent has its face. There is no date |
+| The signed permission (`merrymen.grant.v1`) | It is replaced or ended. A copy stays, because an older one may hold the only key |
+| That the owner knows what holds the key (`merrymen.backup.` and the account) | The browser's data is cleared |
+| The stop of the tour (`merrymen.tour.v4`, one for each login) | The tour is finished or skipped |
+
+**What a finished sign-up proves:** the permission is signed and our service has stored it. If it was signed and not taken, the same permission is handed over again, with one new signature and no second wallet.
+
+**What it does not prove:** that money has arrived, that real trading is open for new agents, that the worker has picked this one up, or that it will buy. A buy needs all of that, ETH for the network fee, something that passes the checks, and room in the limits. New coins also need a yes from the AI review.
