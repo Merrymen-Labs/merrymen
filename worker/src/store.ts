@@ -73,6 +73,7 @@ import {
   type PerpTransferInitiator,
   type PerpTransferState,
 } from "./perp-ledger-rules";
+import { ownReadingStands } from "./bootstrap-state";
 import { ensureHome, homePaths, merrymenHome } from "./home";
 import { wrapSqlite, makePgDb, type Db } from "./db";
 import { applyLedgerMigrations } from "./ledger-migrations";
@@ -356,6 +357,18 @@ const SQLITE_SCHEMA = `
       cost_usdg TEXT NOT NULL,
       updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
       PRIMARY KEY (agent_id, mode, symbol)
+    );
+    -- THE LAST CASH EVERYTHING UP TO IT IS EXPLAINED FOR (keepCashLook). One row
+    -- an agent: raw 6dp USDG as text, and the unix second it was READ. A look
+    -- that books money leaves the reading it found it in, in the same write, so
+    -- a worker that ends right after it starts from there. An equity row says
+    -- the same, but only a regular check writes one, and at its very end. The
+    -- worker's own book only: neither mirrored nor carried into another one.
+    CREATE TABLE IF NOT EXISTS cash_looks (
+      agent_id TEXT PRIMARY KEY,
+      epoch INTEGER NOT NULL,
+      cash_usdg6 TEXT NOT NULL,
+      read_at INTEGER NOT NULL
     );
     -- Pairs discovery has already told the owner about. Persisted so a restart
     -- doesn't re-announce every launch of the last hour as if it were new —
@@ -2655,6 +2668,41 @@ export async function addFlow(flow: FlowRow): Promise<boolean> {
   }
 }
 
+/**
+ * A CASH READING WITH EVERY MOVEMENT UP TO IT EXPLAINED: the account's USDG
+ * (raw, 6dp) and when it was read (unix seconds). What the next look, in this
+ * process or in the next one, is measured from.
+ */
+export interface CashLook {
+  cashUsdg6: bigint;
+  readAt: number;
+}
+
+async function writeCashLook(db: Db, agentId: string, epoch: number, look: CashLook): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO cash_looks (agent_id, epoch, cash_usdg6, read_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (agent_id) DO UPDATE SET epoch = excluded.epoch, cash_usdg6 = excluded.cash_usdg6, read_at = excluded.read_at`,
+    )
+    .run(agentId, epoch, look.cashUsdg6.toString(), look.readAt);
+}
+
+/**
+ * Keep the reading a look settled on. False when it could not be written, which
+ * costs nothing: the older one still stands, and what has landed since is in
+ * the ledger beside it. (A look that BOOKS money hands its reading to the
+ * booking instead, and the two are one write.)
+ */
+export async function keepCashLook(agentId: string, look: CashLook): Promise<boolean> {
+  try {
+    await writeCashLook(getDb(), agentId, await epochOf(agentId), look);
+    return true;
+  } catch (e) {
+    console.error("[store] cash look not kept:", e);
+    return false;
+  }
+}
+
 /** What `bookCapitalFlow` did. Every arm is a decision; a database error throws instead. */
 export type CapitalBooking =
   /** The row was inserted and both peaks moved with it, in one transaction. */
@@ -2694,6 +2742,8 @@ export type CapitalBooking =
  */
 export async function bookCapitalFlow(
   flow: FlowRow & { txHash: string; blockNumber: number; logIndex: number },
+  /** The cash reading this receipt explains, when a look found it there (CashLook). */
+  look?: CashLook,
 ): Promise<CapitalBooking> {
   const amount = flow.amountUsdg;
   if (!(typeof amount === "number" && Number.isFinite(amount) && amount > 0)) {
@@ -2736,6 +2786,7 @@ export async function bookCapitalFlow(
     const inserted = await insertFlowWithJournal(db, flow, account.epoch, chainId);
     // THE WHOLE POINT: a duplicate moves nothing.
     if (!inserted) return { kind: "already" };
+    if (look) await writeCashLook(db, flow.agentId, account.epoch, look);
     await applyHwmDelta(db, flow.agentId, flow.direction === "in" ? amount : -amount);
     return { kind: "booked", epoch: account.epoch };
   });
@@ -2763,6 +2814,10 @@ export type UnloggedBooking =
  * row without one is distinct from every other. A change nobody can name has
  * only the caller's own baseline to keep it single.
  *
+ * WITH THE READING IT WAS FOUND IN (`look`), when a look found it: the flow and
+ * the cash it explains are one write, so whoever starts after this process
+ * measures from that cash, and never finds the same money a second time.
+ *
  * THE PEAK COMES BACK WITH THE ANSWER, read in the same transaction: once this
  * has committed there is nothing left to read that could fail, and send a look
  * round again over money that is already on the books.
@@ -2771,6 +2826,7 @@ export type UnloggedBooking =
  */
 export async function bookUnloggedFlow(
   flow: FlowRow & { source: "inferred" | "transfer-intent" },
+  look?: CashLook,
 ): Promise<UnloggedBooking> {
   const amount = flow.amountUsdg;
   if (!(typeof amount === "number" && Number.isFinite(amount) && amount > 0)) {
@@ -2801,6 +2857,7 @@ export async function bookUnloggedFlow(
     if (!await insertFlowWithJournal(db, flow, account.epoch, flow.chainId ?? account.chain_id ?? null)) {
       return { kind: "already" };
     }
+    if (look) await writeCashLook(db, flow.agentId, account.epoch, look);
     await applyHwmDelta(db, flow.agentId, flow.direction === "in" ? amount : -amount);
     const peak = (await db
       .prepare("SELECT hwm_usdg, hwm_withdrawn_usdg FROM agents WHERE smart_account = ?")
@@ -2819,6 +2876,8 @@ export async function bookUnloggedFlow(
 export async function bookInitialCapital(
   agentId: string,
   capital: import("./initial-capital").InitialCapital,
+  /** The cash reading these receipts add up to (CashLook). */
+  look?: CashLook,
 ): Promise<CapitalBooking> {
   const refuse = (): CapitalBooking => ({ kind: "refused", why: "initial capital requires an untouched live book and complete matching receipts" });
   if (capital.account !== agentId.toLowerCase() || !Number.isSafeInteger(capital.chainId) || capital.chainId <= 0
@@ -2865,6 +2924,7 @@ export async function bookInitialCapital(
         mode: "live", chainId: capital.chainId }, account.epoch, capital.chainId);
       if (!inserted) throw new Error("Initial capital receipt identity changed during booking");
     }
+    if (look) await writeCashLook(db, agentId, account.epoch, look);
     await applyHwmDelta(db, agentId, Number(capital.cashUsdg6) / 1e6);
     await appendJournalRow(db, agentId, account.epoch, "mark", { initialCapital: {
       chainId: capital.chainId, blockNumber: capital.blockNumber.toString(), blockHash: capital.blockHash,
@@ -3342,6 +3402,11 @@ export async function lastKnownCashUsdg(agentId: string): Promise<number | null>
  * its cash may already carry a stranded op's movement, which the op's
  * settlement would then shift a second time. So this is always a reading taken
  * with no op in flight.
+ *
+ * AND THE LAST LOOK'S OWN, WHERE THAT IS NEWER (cash_looks). A check that
+ * answers an owner's order looks at the cash and books what it finds, and
+ * writes no equity row; a regular one writes its row only at its end. Measured
+ * from the last row alone, money such a look had booked was still to be found.
  */
 export async function lastKnownCashReading(agentId: string): Promise<{ cashUsdg: number; at: number } | null> {
   try {
@@ -3355,6 +3420,12 @@ export async function lastKnownCashReading(agentId: string): Promise<{ cashUsdg:
           ORDER BY at DESC, id DESC LIMIT 1`,
       )
       .get(agentId, epoch) as { cash_usdg: number; read_at: number } | undefined;
+    const look = await getDb()
+      .prepare("SELECT cash_usdg6, read_at FROM cash_looks WHERE agent_id = ? AND epoch = ?")
+      .get(agentId, epoch) as { cash_usdg6: string; read_at: number } | undefined;
+    if (look && (!row || Number(look.read_at) >= Number(row.read_at))) {
+      return { cashUsdg: Number(look.cash_usdg6) / 1e6, at: Number(look.read_at) };
+    }
     return row ? { cashUsdg: Number(row.cash_usdg), at: Number(row.read_at) } : null;
   } catch {
     return null;
@@ -3364,9 +3435,10 @@ export async function lastKnownCashReading(agentId: string): Promise<{ cashUsdg:
 /**
  * THE BLOCK THAT SAME READING'S CASH WAS READ AT — the payout cursor's start
  * (docs/perps.md rule 12: payouts are folded against block-pinned reads). The
- * very row lastKnownCashReading returns, so the cash and its block are one
- * observation. A separate function rather than a third field on that one,
- * whose shape a dozen restart tests pin.
+ * newest row lastKnownCashReading may return, so the cash and its block are one
+ * observation; where a later look has replaced that reading, this is null (a
+ * look keeps no block). A separate function rather than a third field on that
+ * one, whose shape a dozen restart tests pin.
  *
  * NULL is "not known", for three different reasons a caller must treat alike:
  * no reading, a reading from before the column existed, or a failed read. A
@@ -3377,11 +3449,15 @@ export async function lastKnownCashReadBlock(agentId: string): Promise<number | 
     const epoch = await epochOf(agentId);
     const row = (await getDb()
       .prepare(
-        `SELECT cash_read_block FROM equity
+        `SELECT cash_read_block, COALESCE(cash_read_at, at) AS read_at FROM equity
           WHERE agent_id = ? AND epoch = ? AND COALESCE(flows_held, 0) = 0
           ORDER BY at DESC, id DESC LIMIT 1`,
       )
-      .get(agentId, epoch)) as { cash_read_block: number | null } | undefined;
+      .get(agentId, epoch)) as { cash_read_block: number | null; read_at: number } | undefined;
+    const look = (await getDb()
+      .prepare("SELECT read_at FROM cash_looks WHERE agent_id = ? AND epoch = ?")
+      .get(agentId, epoch)) as { read_at: number } | undefined;
+    if (row && look && Number(look.read_at) > Number(row.read_at)) return null;
     return row && row.cash_read_block !== null && row.cash_read_block !== undefined ? Number(row.cash_read_block) : null;
   } catch {
     return null;
@@ -3416,6 +3492,79 @@ export async function landedOpsBetween(agentId: string, fromSec: number, beforeS
     )
     .all(agentId, epoch, fromSec, beforeSec)) as { user_op_hash: string | null }[];
   return rows.map((r) => (r.user_op_hash ? r.user_op_hash.toLowerCase() : null));
+}
+
+/**
+ * THE READING A HOSTED START MEASURES FROM, when this file's own last one is
+ * the better of the two (bootstrap-state.ts ownReadingStands says when, and
+ * why); null leaves the shared ledger's. Any failure is null as well: the
+ * shared reading is what every start used before.
+ */
+export async function ownReadingFor(
+  agentId: string,
+  shared: { cashUsdg: bigint | null; readAt: number | null; netContributionsUsdg: bigint | null },
+  materialDriftUsdg: bigint,
+): Promise<{ cashUsdg: bigint; at: number } | null> {
+  const raw = (v: number) => BigInt(Math.round(v * 1e6));
+  try {
+    const own = await lastKnownCashReading(agentId);
+    if (own === null) return null;
+    const net = await getNetContributionsUsdg(agentId);
+    const stands = ownReadingStands({
+      shared, own: { at: own.at, netContributionsUsdg: net === null ? null : raw(net) }, materialDriftUsdg,
+    });
+    return stands ? { cashUsdg: raw(own.cashUsdg), at: own.at } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * WHAT THE AGENT'S OWN OPERATIONS MOVED SINCE A READING, in raw 6dp USDG and
+ * signed — or null when one of them cannot say.
+ *
+ * Every landed row of the current epoch created at or after `fromSec`, but
+ * those in `except` (the ones the resolver settled here hand the look their
+ * movement themselves). A trade says it by its receipt's own cash leg, a
+ * transfer home and an energy purchase by the flow booked for the same
+ * transaction, and a key installed moved none. Anything else — a row settled
+ * without its fill, a cash leg that was a quote — leaves the sum unknown, and
+ * unknown is not nothing.
+ *
+ * Throws when the ledger does not answer, like landedOpsBetween.
+ */
+export async function ownCashMovedSince(agentId: string, fromSec: number, except: ReadonlySet<string>): Promise<bigint | null> {
+  const db = getDb();
+  const epoch = await epochOf(agentId);
+  const rows = (await db
+    .prepare(
+      `SELECT kind, user_op_hash, tx_hash, fill_side, fill_cash_usdg, basis_source FROM trades
+        WHERE agent_id = ? AND epoch = ? AND status = 'landed' AND created_at >= ?`,
+    )
+    .all(agentId, epoch, fromSec)) as {
+    kind: string; user_op_hash: string | null; tx_hash: string | null;
+    fill_side: string | null; fill_cash_usdg: number | null; basis_source: string | null;
+  }[];
+  let moved = 0n;
+  for (const r of rows) {
+    if (r.user_op_hash && except.has(r.user_op_hash.toLowerCase())) continue;
+    if (r.kind === "key-install") continue;
+    if (r.basis_source === "receipt" && r.fill_cash_usdg !== null && (r.fill_side === "buy" || r.fill_side === "sell")) {
+      const cash = BigInt(Math.round(Number(r.fill_cash_usdg) * 1e6));
+      moved += r.fill_side === "buy" ? -cash : cash;
+      continue;
+    }
+    const flows = r.tx_hash === null ? [] : (await db
+      .prepare(
+        `SELECT direction, amount_usdg FROM flows
+          WHERE agent_id = ? AND epoch = ? AND tx_hash = ? AND source IN ('transfer-intent', 'energy-buy')`,
+      )
+      .all(agentId, epoch, ledgerTxHash(r.tx_hash))) as { direction: string; amount_usdg: number }[];
+    if (flows.length !== 1) return null;
+    const cash = BigInt(Math.round(Number(flows[0]!.amount_usdg) * 1e6));
+    moved += flows[0]!.direction === "in" ? cash : -cash;
+  }
+  return moved;
 }
 
 /**

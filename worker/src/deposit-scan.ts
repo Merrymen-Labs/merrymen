@@ -2,7 +2,7 @@
 import { findTransferFlows, type TransferFlow } from "./deposit-log";
 import { matchInferredDelta } from "./flow-inference";
 import { errorText } from "./redact-urls";
-import { bookCapitalFlow } from "./store";
+import { bookCapitalFlow, type CashLook } from "./store";
 
 /**
  * Reads before writing, then books each receipt and both peaks in one transaction.
@@ -80,6 +80,8 @@ export async function bookInferredReceipt(
     deltaUsdg6: bigint;
     /** Does any flow row name this transaction? Null when the ledger did not answer. */
     flowBookedForTx: (txHash: string) => Promise<boolean | null>;
+    /** The cash reading the change was found in, kept in the same write (store.ts CashLook). */
+    look?: CashLook;
   },
 ): Promise<InferredReceipt> {
   if (accounting.agentId.toLowerCase() !== scan.smartAccount.toLowerCase()) {
@@ -114,7 +116,7 @@ export async function bookInferredReceipt(
     logIndex: flow.logIndex,
     mode: accounting.mode,
     chainId: scan.chainId,
-  });
+  }, accounting.look);
   if (booked.kind === "refused") return { kind: "unmatched", why: `its receipt ${flow.txHash} could not be booked: ${booked.why}` };
   return { kind: booked.kind, flow };
 }

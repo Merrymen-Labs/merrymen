@@ -637,6 +637,9 @@ import {
   lastKnownEquityUsdg,
   lastKnownCashReading,
   landedOpsBetween,
+  keepCashLook,
+  ownCashMovedSince,
+  ownReadingFor,
   openNextEpoch,
   poolKeysFor,
   budgetDayUnrestored,
@@ -4498,8 +4501,8 @@ async function main() {
     // nothing and books as a withdrawal. See ClassifyInput.custodyAddresses.
     // `head` reads the chain head uncached, for a receipt's window
     // (flow-inference.ts RULE 4). `writesAtRead` is `ledgerWrites` as it stood
-    // before this look's cash was read.
-    scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint>; writesAtRead?: number },
+    // before this look's cash was read, and `cashReadAt` the second it was.
+    scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint>; writesAtRead?: number; cashReadAt?: number },
     /**
      * This is the real account's cash, seen from a PRACTICE tick (keepRealBooks).
      * Such a look books nothing. It closes an interval the agent's own trade
@@ -4515,6 +4518,10 @@ async function main() {
     // judged against a reading that is already out of date: the next check reads
     // both sides again.
     if (scan?.writesAtRead !== undefined && scan.writesAtRead !== ledgerWrites) return "held";
+    // WHAT THIS LOOK LEAVES FOR THE NEXT ONE, whoever takes it (store.ts
+    // CashLook): written with the money it books, or at its end when it books
+    // none. Only ever a reading whose whole change is explained.
+    const look = scan?.cashReadAt === undefined ? undefined : { cashUsdg6: cashUsdg, readAt: scan.cashReadAt };
     const record = async (
       deltaUsdg: bigint,
       why: string,
@@ -4558,7 +4565,7 @@ async function main() {
         // authorises, so it is the chain any transaction touching this account
         // is on — and reading it there means every writer gets it, not just
         // the ones that remembered to pass it.
-      });
+      }, look);
       if (booking.kind !== "booked") {
         throw new Error(
           `flow not recorded for ${agentId} (${booking.kind === "refused" ? booking.why : booking.kind}) — ` +
@@ -4652,6 +4659,7 @@ async function main() {
           mode: "live",
           deltaUsdg6: residual,
           flowBookedForTx: (txHash) => hasFlowForTx(agentId, txHash),
+          ...(look ? { look } : {}),
         });
         if (found && found.kind !== "unmatched") {
           receiptsInInterval += residual;
@@ -4832,7 +4840,7 @@ async function main() {
         account: scan.smartAccount, chainId: scan.grant.chainId, licence: initialCapitalLicence,
       });
       if (capital.cashUsdg6 !== cashUsdg) throw new Error("Initial funding balance changed while receipts were read");
-      const booked = await bookInitialCapital(agentId, capital);
+      const booked = await bookInitialCapital(agentId, capital, look);
       if (booked.kind === "refused") throw new Error(booked.why);
       highWaterMarkUsdg = usdg((await getAgentFinancials(agentId)).hwmUsdg);
       initialCapitalComplete = true;
@@ -4941,6 +4949,11 @@ async function main() {
       const hostedLook = accounting.openingBalanceLicence !== "self-hosted-local";
       const prior = hostedLook ? null : await lastKnownCashReading(agentId);
       const earlierLanded = prior === null ? [] : await landedOpsBetween(agentId, prior.at, processStartedSec + 1);
+      // HOSTED, WHAT ITS OWN TRADES MOVED SINCE THAT READING, by their receipts:
+      // one that landed after the last check, as a deploy lets it, is no cash
+      // nobody can explain. One that cannot say leaves the drift as it is.
+      const ownMoved = hostedLook && anchorObservedAtSec !== null
+        ? (await ownCashMovedSince(agentId, anchorObservedAtSec, settlementsQueued)) ?? 0n : 0n;
       const settled = takeSettlements();
       // A FIRST LOOK THAT THROWS (a flow row that did not land) is asked again
       // next tick, from the same durable reading — so it must find the same
@@ -4953,7 +4966,7 @@ async function main() {
           licence: accounting.openingBalanceLicence,
           equityUsdg,
           cashUsdg,
-          anchorCashUsdg: anchorCashUsdg === null ? null : anchorCashUsdg + anchorShift.shiftUsdg6,
+          anchorCashUsdg: anchorCashUsdg === null ? null : anchorCashUsdg + anchorShift.shiftUsdg6 + ownMoved,
           materialDriftUsdg: MATERIAL_DRIFT_USDG,
           why: accounting.why,
         });
@@ -5080,6 +5093,7 @@ async function main() {
     // the window, and the floor still bounds it.
     baselineHead = receiptHead ?? baselineHead;
     receiptsInInterval = 0n;
+    if (look && !opsInFlight) await keepCashLook(agentId, look);
     return opsInFlight ? "held" : "settled";
   };
 
@@ -5148,7 +5162,7 @@ async function main() {
     // `grant` rides along so the flow classifier can be told which contracts
     // hold this account's own assets — without it a class buy pairs with
     // nothing and books as a withdrawal. See ClassifyInput.custodyAddresses.
-    scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint>; writesAtRead?: number },
+    scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint>; writesAtRead?: number; cashReadAt?: number },
     practising = false,
   ): Promise<"held" | "settled"> => {
     try {
@@ -5584,6 +5598,22 @@ async function main() {
     // anchor derivation, which would read zero contributions and harden the fee
     // gate on a healthy account.
     if (anchorEpoch !== null) await setAgentEpoch(agentId, anchorEpoch);
+
+    // THE LATER OF THE TWO LAST READINGS, once this book files under the same
+    // epoch and before anything of this start is booked into it
+    // (bootstrap-state.ts ownReadingStands). It only moves the point the first
+    // look measures from; whether the cash still matches is that look's to say.
+    if (accounting.openingBalanceLicence === "resume" && anchor.kind === "valid" && anchor.accounting.kind === "established") {
+      const own = await ownReadingFor(agentId, {
+        cashUsdg: anchorCashUsdg,
+        readAt: anchor.accounting.cashReadAt ?? anchor.accounting.observedAt,
+        netContributionsUsdg: anchorNetContributionsUsdg,
+      }, MATERIAL_DRIFT_USDG);
+      if (own !== null) {
+        anchorCashUsdg = own.cashUsdg;
+        anchorObservedAtSec = own.at;
+      }
+    }
 
     // BOTH HALVES OF THE PEAK, and the withdrawn half matters most here.
     //
@@ -6155,6 +6185,7 @@ async function main() {
     const { agentId, client, grant } = active;
     const account = grant.smartAccount as `0x${string}`;
     const writesAtRead = ledgerWrites;
+    const cashReadAt = Math.floor(Date.now() / 1000);
     let cashUsdg: bigint;
     try {
       cashUsdg = await client.readContract({
@@ -6167,7 +6198,7 @@ async function main() {
       agentId,
       cashUsdg,
       cashUsdg,
-      { chain: makeReconcileChain(client), head: () => client.getBlockNumber({ cacheTime: 0 }), smartAccount: account, grant, writesAtRead },
+      { chain: makeReconcileChain(client), head: () => client.getBlockNumber({ cacheTime: 0 }), smartAccount: account, grant, writesAtRead, cashReadAt },
       true,
     );
   };
@@ -13908,6 +13939,7 @@ async function main() {
           // So the flow classifier can tell a class trade from a withdrawal.
           grant,
           writesAtRead,
+          cashReadAt: cashReadAtSec,
         },
       );
       // AND NO NEW TRADE BEFORE THE FIRST DEPOSIT IS PROVED, for half an hour at

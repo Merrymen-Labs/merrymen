@@ -333,6 +333,7 @@ export async function deriveBootstrapAccounting(
       // record" and "the account held nothing" are different claims, and the
       // child branches on which one it got.
       lastObservedCashUsdg: hasCashReading ? bigintToMicro(usdgRealToMicro(num(equity?.cash_usdg))) : null,
+      cashReadAt: hasCashReading ? num(equity?.read_at) : null,
       accountingEpoch: epoch,
       observedAt,
       ...(carryNote === null ? {} : { carryNote }),

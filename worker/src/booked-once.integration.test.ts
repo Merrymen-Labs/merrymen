@@ -127,6 +127,103 @@ describe("a flow no log names, and the peak it moves", () => {
   });
 });
 
+describe("the reading a look leaves for the next one", () => {
+  const look = (cash: number, readAt: number) => ({ cashUsdg6: BigInt(Math.round(cash * 1e6)), readAt });
+  const T = 1_790_000_000;
+  const mark = async (id: string, cash: number, at: number, over: Record<string, unknown> = {}) => {
+    await store.addEquity(id, { mode: "live", ethWei: 0n, cashUsdg: cash, vaultUsdg: 0, positionsUsdg: 0, equityUsdg: cash, cashReadAt: at, ...over } as never);
+    raw.prepare("UPDATE equity SET at = ? WHERE id = (SELECT MAX(id) FROM equity WHERE agent_id = ?)").run(at + 2, id);
+  };
+
+  it("is written with the money it was found in: neither stands without the other", async () => {
+    const id = await agent();
+    await store.keepCashLook(id, look(100, T));
+    const deposit = { agentId: id, direction: "in" as const, amountUsdg: 25, source: "inferred" as const, mode: "live" as const };
+    for (const refused of ["UPDATE ON cash_looks", "UPDATE OF hwm_usdg ON agents"]) {
+      await refusing(refused, async () => {
+        await assert.rejects(store.bookUnloggedFlow(deposit, look(125, T + 60)), /refused here/);
+      });
+      assert.equal(count("flows", id), 1, refused);
+      assert.equal(await peak(id), 100, refused);
+      assert.deepEqual(await store.lastKnownCashReading(id), { cashUsdg: 100, at: T }, `${refused}: the older one still stands`);
+    }
+    assert.equal((await store.bookUnloggedFlow(deposit, look(125, T + 60))).kind, "booked");
+    assert.deepEqual(await store.lastKnownCashReading(id), { cashUsdg: 125, at: T + 60 });
+  });
+
+  it("goes with a receipt's booking as well, and a receipt already on the books leaves it alone", async () => {
+    const id = await agent();
+    const receipt = { agentId: id, direction: "in" as const, amountUsdg: 25, source: "chain-log" as const, txHash: tx(700), blockNumber: 9_000_000, logIndex: 1, mode: "live" as const, chainId: 4663 };
+    assert.equal((await store.bookCapitalFlow(receipt, look(125, T))).kind, "booked");
+    assert.deepEqual(await store.lastKnownCashReading(id), { cashUsdg: 125, at: T });
+    assert.equal((await store.bookCapitalFlow(receipt, look(999, T + 60))).kind, "already");
+    assert.deepEqual(await store.lastKnownCashReading(id), { cashUsdg: 125, at: T });
+  });
+
+  it("is the later of the two last readings, mark or look, and of this accounting period only", async () => {
+    const id = await agent();
+    await mark(id, 100, T);
+    assert.deepEqual(await store.lastKnownCashReading(id), { cashUsdg: 100, at: T });
+    await store.keepCashLook(id, look(90, T - 60));
+    assert.deepEqual(await store.lastKnownCashReading(id), { cashUsdg: 100, at: T }, "an older look");
+    await store.keepCashLook(id, look(125, T));
+    assert.deepEqual(await store.lastKnownCashReading(id), { cashUsdg: 125, at: T }, "of the same second, what the look booked");
+    await mark(id, 130, T + 60, { flowsHeld: true });
+    assert.deepEqual(await store.lastKnownCashReading(id), { cashUsdg: 125, at: T }, "a held mark is no reading");
+    await store.setAgentEpoch(id, 2);
+    assert.equal(await store.lastKnownCashReading(id), null, "a closed period's cash is not this one's");
+  });
+
+  it("keeps a sum no float holds, to the last micro-dollar", async () => {
+    const id = await agent();
+    await store.keepCashLook(id, { cashUsdg6: 123_456_789_012_345n, readAt: T });
+    assert.equal((raw.prepare("SELECT cash_usdg6 AS c FROM cash_looks WHERE agent_id = ?").get(id) as { c: string }).c, "123456789012345");
+    assert.equal(BigInt(Math.round((await store.lastKnownCashReading(id))!.cashUsdg * 1e6)), 123_456_789_012_345n);
+  });
+
+  it("stands for a hosted start only where both books tell one story, and it is no older", async () => {
+    const id = await agent(); // 100 put in
+    await store.keepCashLook(id, look(75, T));
+    const shared = (over: Record<string, unknown> = {}) => ({ cashUsdg: 100_000_000n, readAt: T - 60, netContributionsUsdg: 100_000_000n, ...over });
+    const mine = { cashUsdg: 75_000_000n, at: T };
+    assert.deepEqual(await store.ownReadingFor(id, shared(), 10_000n), mine);
+    assert.deepEqual(await store.ownReadingFor(id, shared({ readAt: T }), 10_000n), mine, "of the same second");
+    assert.deepEqual(await store.ownReadingFor(id, shared({ cashUsdg: null, readAt: null }), 10_000n), mine, "no shared reading at all");
+    assert.equal(await store.ownReadingFor(id, shared({ readAt: T + 1 }), 10_000n), null, "a newer shared one");
+    assert.equal(await store.ownReadingFor(id, shared({ netContributionsUsdg: 150_000_000n }), 10_000n), null, "a flow only one of them has");
+    assert.equal(await store.ownReadingFor(id, shared({ netContributionsUsdg: null }), 10_000n), null, "capital nobody can name");
+    assert.equal(await store.ownReadingFor("0xnobody", shared(), 10_000n), null);
+  });
+
+  it("what its own trades moved since is a sum only when every one of them can say", async () => {
+    const id = await agent();
+    let n = 0;
+    const trade = async (over: Record<string, unknown>, at = T + 5) => {
+      const op = tx(8_000 + ++n);
+      await store.addTrade({ agent_id: id, kind: "swap", target: "0xrouter", amount_usdg: 10, user_op_hash: op, tx_hash: tx(9_000 + n), status: "landed", ...over } as never);
+      raw.prepare("UPDATE trades SET created_at = ? WHERE id = (SELECT MAX(id) FROM trades WHERE agent_id = ?)").run(at, id);
+      return op;
+    };
+    const moved = (except: string[] = []) => store.ownCashMovedSince(id, T, new Set(except));
+    assert.equal(await moved(), 0n);
+    await trade({ fill_side: "buy", fill_cash_usdg: 25.5, basis_source: "receipt" });
+    await trade({ fill_side: "sell", fill_cash_usdg: 10.25, basis_source: "receipt" });
+    await trade({ fill_side: "buy", fill_cash_usdg: 99, basis_source: "receipt" }, T - 1);
+    await trade({ status: "reverted", gas_wei: "7" });
+    await trade({ kind: "key-install", amount_usdg: 0 });
+    assert.equal(await moved(), -15_250_000n, "a buy, a sale; not one before the reading, nor one the chain turned back");
+    const home = tx(9_900);
+    assert.equal((await store.bookUnloggedFlow({ agentId: id, direction: "out", amountUsdg: 5, source: "transfer-intent", txHash: home, mode: "live" })).kind, "booked");
+    await trade({ kind: "transfer", tx_hash: home });
+    assert.equal(await moved(), -20_250_000n, "a payment home by its flow");
+    const quoted = await trade({ fill_side: "buy", fill_cash_usdg: 3, basis_source: "quote" });
+    assert.equal(await moved(), null, "a price that was only quoted");
+    assert.equal(await moved([quoted]), -20_250_000n, "unless its receipt is handed over by whoever settled it");
+    await trade({});
+    assert.equal(await moved([quoted]), null, "a landing nobody read");
+  });
+});
+
 describe("a transfer home, whoever books it first", () => {
   const home = (id: string, hash: string, amountUsdg = 40) =>
     store.bookUnloggedFlow({ agentId: id, direction: "out", amountUsdg, source: "transfer-intent", txHash: hash, mode: "live" });
@@ -306,6 +403,27 @@ describe("index.ts, in the order that lets a process end anywhere", () => {
     assert.ok(hook > 0 && inHand > hook && submitted > inHand, "named before its row can be read");
     assert.match(locked.slice(locked.lastIndexOf("} finally {")), /^\} finally \{\s*releaseBudget\(\);\s*opsInHand\.clear\(\);\s*\}/);
     assert.equal(code.split("opsInHand.add(").length - 1, 1);
+  });
+
+  it("every look hands over when its cash was read, and leaves it for the next worker once nothing is in flight", () => {
+    const flows = cut("  const reconcileFlows = async (", "\n  };\n");
+    assert.match(flows, /const look = scan\?\.cashReadAt === undefined \? undefined : \{ cashUsdg6: cashUsdg, readAt: scan\.cashReadAt \};/);
+    assert.match(flows, /await bookUnloggedFlow\(\{[\s\S]{0,600}?\}, look\);/);
+    assert.match(flows, /flowBookedForTx: \(txHash\) => hasFlowForTx\(agentId, txHash\),\s*\.\.\.\(look \? \{ look \} : \{\}\),/);
+    assert.match(flows, /await bookInitialCapital\(agentId, capital, look\);/);
+    assert.match(flows, /if \(look && !opsInFlight\) await keepCashLook\(agentId, look\);\s*return opsInFlight \? "held" : "settled";/);
+    // Read before the balance, by both callers.
+    assert.match(code, /const cashReadAt = Math\.floor\(Date\.now\(\) \/ 1000\);\s*let cashUsdg: bigint;/);
+    assert.match(code, /writesAtRead,\s*cashReadAt: cashReadAtSec,/);
+    assert.equal(code.split("await reconcileFlowsOrRetry(").length - 1, 2);
+  });
+
+  it("a hosted start looks for its own later reading after it has its period, and before anything of this start is booked", () => {
+    const arm = cut("  async function restoreAnchoredHighWaterMark(", "\n  }\n");
+    const period = arm.indexOf("await setAgentEpoch(agentId, anchorEpoch);");
+    const own = arm.indexOf("await ownReadingFor(agentId, {");
+    assert.ok(period > 0 && own > period);
+    assert.ok(code.indexOf("await restoreAnchoredHighWaterMark(") < code.indexOf("await reconcileInFlightAtArm("), "the arm's resolver books after it");
   });
 
   it("the fee's peak is the booking's own: the lifetime mark is written beside it only when the fee could not be", () => {

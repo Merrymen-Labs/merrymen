@@ -386,7 +386,7 @@ describe("index.ts passes the mode it knows", () => {
     assert.ok(from > 0, "reconcileFlows still has a `record` closure");
     const record = src.slice(from, src.indexOf("highWaterMarkUsdg = usdg(booking.hwmUsdg);", from));
     assert.match(record, /paperActive\(\)/, "the mode is decided from paperActive(), synchronously");
-    assert.match(record, /await bookUnloggedFlow\(\{[\s\S]*\bmode,[\s\S]*\}\);/, "and passed into the booking");
+    assert.match(record, /await bookUnloggedFlow\(\{[\s\S]*\bmode,[\s\S]*\}, look\);/, "and passed into the booking");
     assert.match(record, /if \(mode === "paper"\)/, "and the high-water mark is not moved either");
   });
 });

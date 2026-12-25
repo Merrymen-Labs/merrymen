@@ -63,7 +63,7 @@ import { readAccountBalances } from ${from("./snapshot.ts")};
 import { readPositions } from ${from("./positions.ts")};
 import {
   bookUnloggedFlow, classPositions, getAgentEpoch, getAgentFinancials, hasFlowForTx, hasOpenBasis, inferredFlowSinceChainLog,
-  knownFlowKeys, landedOpsBetween, lastChainLogBlock, lastKnownCashReading, listSubmittedOps, recentTradeTxHashes, tradeOpsInTx,
+  knownFlowKeys, landedOpsBetween, lastChainLogBlock, keepCashLook, lastKnownCashReading, listSubmittedOps, ownCashMovedSince, ownReadingFor, recentTradeTxHashes, tradeOpsInTx,
 } from ${from("./store.ts")};
 const usdg = (n) => BigInt(Math.round(n * 1e6));
 const usdgNum = (n) => Number(n) / 1e6;
@@ -94,6 +94,7 @@ export function worker(o) {
   let anchorVerdict = null;
   let anchorCashUsdg = o.anchor?.cashUsdg ?? null;
   let anchorObservedAtSec = o.anchor?.at ?? null;
+  const anchorNetContributionsUsdg = o.anchor?.put ?? null;
   const processStartedSec = Math.floor(Date.now() / 1000);
   let ledgerWrites = 0;
   let ledgerWritesAtSnapshot = 0;
@@ -120,6 +121,9 @@ ${cut("  function openBooksFor(account: string): void {", "\n  }\n")}
   return {
     events, accounting, execMode, paperActive, observeRailAccount, keepRealBooks, reconcileFlowsOrRetry, openBooksFor,
     sawBook: (held, cash) => railAccount.sawBook(held, cash),
+    // The arm's own step, over the anchor its parent wrote (restoreAnchoredHighWaterMark).
+    laterReading: async (agentId, anchor) => {
+${cut('    if (accounting.openingBalanceLicence === "resume" && anchor.kind === "valid"', "\n    }\n")}    },
     arm: (a) => { active = a; }, peak: () => highWaterMarkUsdg, setPeak: (v) => { highWaterMarkUsdg = v; },
     wrote: () => { ledgerWrites += 1; },
     sent: (amount) => { const intent = { amountUsdg: amount }; if (lastCashUsdg === null) return;
@@ -237,6 +241,7 @@ async function agent(o: { hosted?: boolean; on?: Account } = {}) {
   const log: string[] = [];
   const modes: string[] = [];
   const fees: number[] = [];
+  /** The newest check in the shared ledger: what the parent hands the next worker, with the capital booked by then. */
   let anchor: { cashUsdg: bigint; at: number } | null = null;
   let p: any;
   let pretendPeak = false;
@@ -247,7 +252,10 @@ async function agent(o: { hosted?: boolean; on?: Account } = {}) {
     pretendPeak = false;
   };
   const start = async () => {
-    p = worker({ hosted, cfg, log, anchor, watchTokens: [NVDA] });
+    const put = await store.getNetContributionsUsdg(on.id);
+    p = worker({ hosted, cfg, log, anchor: { cashUsdg: null, at: null, ...anchor, put: put === null ? 0n : usd(put) }, watchTokens: [NVDA] });
+    const at = anchor?.at ?? Math.floor(clock / 1000);
+    if (hosted) await p.laterReading(on.id, { kind: "valid", accounting: { kind: "established", cashReadAt: anchor?.at ?? null, observedAt: at } });
     await arm();
   };
   await start();
@@ -259,9 +267,10 @@ async function agent(o: { hosted?: boolean; on?: Account } = {}) {
   /**
    * One check, in tick()'s order. `inside` runs after the flow look, where the
    * strategies trade; `meanwhile` between the reading of the money and that
-   * look, where an owner's own order can land.
+   * look, where an owner's own order can land. An `order` check is one that
+   * answers its owner: it looks at the money, and writes no mark of its own.
    */
-  async function tick(o: { inside?: () => Promise<void> | void; between?: () => void; meanwhile?: () => Promise<void>; duringLook?: () => void } = {}): Promise<string> {
+  async function tick(o: { inside?: () => Promise<void> | void; between?: () => void; meanwhile?: () => Promise<void>; duringLook?: () => void; order?: boolean } = {}): Promise<string> {
     clock += MIN;
     CHAIN.head += 600n;
     await p.observeRailAccount();
@@ -284,9 +293,9 @@ async function agent(o: { hosted?: boolean; on?: Account } = {}) {
     await o.meanwhile?.();
     const reads = { ...clientOf(() => on) };
     const flows = await p.reconcileFlowsOrRetry(on.id, cash, worth, {
-      chain, smartAccount: on.id, grant: on.grant, writesAtRead, head: async () => { o.duringLook?.(); return reads.getBlockNumber(); },
+      chain, smartAccount: on.id, grant: on.grant, writesAtRead, cashReadAt: Math.floor(clock / 1000), head: async () => { o.duringLook?.(); return reads.getBlockNumber(); },
     });
-    if (flows !== "held") {
+    if (flows !== "held" && !o.order) {
       const a = accrueAboveHwm(worth, p.peak(), p.accounting.contributionsKnown ? 1_000 : 0);
       if (a.feeUsdg > 0n) fees.push(num(a.feeUsdg));
       if (a.newHwmUsdg !== p.peak()) {
@@ -301,9 +310,9 @@ async function agent(o: { hosted?: boolean; on?: Account } = {}) {
     await o.inside?.();
     return "live";
   }
-  const landed = async (kind: string, amount: number) => {
+  const landed = async (kind: string, amount: number, fill: Record<string, unknown> = {}) => {
     p.wrote(); // recordTrade
-    await store.addTrade({ agent_id: on.id, kind, target: "0x0000000000000000000000000000000000000001", amount_usdg: amount, status: "landed", tx_hash: tx(), user_op_hash: tx() } as never);
+    await store.addTrade({ agent_id: on.id, kind, target: "0x0000000000000000000000000000000000000001", amount_usdg: amount, status: "landed", tx_hash: tx(), user_op_hash: tx(), ...fill } as never);
     stamp("trades", "created_at", on.id);
   };
   const money = async () => ({ put: await store.getNetContributionsUsdg(on.id), peak: (await store.getAgentFinancials(on.id)).hwmUsdg, fees: [...fees] });
@@ -312,11 +321,11 @@ async function agent(o: { hosted?: boolean; on?: Account } = {}) {
     async ticks(n: number) { let m = ""; for (let i = 0; i < n; i++) m = await tick(); return m; },
     /** `minutes` pass on the chain and on the clock with one check at the end of each quarter of an hour. */
     async days(n: number) { for (let i = 0; i < n * 96; i++) { clock += 14 * MIN; CHAIN.head += 8_400n; await tick(); } },
-    async buy(amount: number, basis = true) {
+    async buy(amount: number, basis = true, fill: Record<string, unknown> = {}) {
       on.cash -= usd(amount);
       on.shares += BigInt(Math.round((amount / price) * 1e9)) * 10n ** 9n;
       if (basis) await store.setBasis(on.id, "live", "NVDA", { qtyRaw: on.shares, costUsdg: usd(amount) });
-      await landed("swap", amount);
+      await landed("swap", amount, fill);
     },
     /** `/transfer`: the agent's own payment home, booked with its hash. */
     async sendHome(amount: number) {
@@ -379,6 +388,85 @@ describe("money that comes while the agent practises", () => {
     a.cfg.liveTradingEnabled = true;
     await a.ticks(3);
     assert.deepEqual(await a.money(), { put: 400, peak: 400, fees: [] });
+  });
+});
+
+// ── a worker that ends between a look and the next mark ──────────────────────
+
+describe("what the last look settled is where the next worker starts", () => {
+  /** One that has been running: 100 USDG on its books, and a check on record. */
+  async function running(hosted: boolean) {
+    const on = account();
+    on.owner(100);
+    await store.ensureAgent(on.grant as never);
+    assert.equal((await store.bookUnloggedFlow({ agentId: on.id, direction: "in", amountUsdg: 100, source: "inferred", mode: "live" })).kind, "booked");
+    const a = await agent({ hosted, on });
+    await a.ticks(2);
+    await a.restart(); // hosted, its first process had no reading to resume from
+    await a.ticks(2);
+    a.p.events.length = 0;
+    assert.equal((await a.money()).put, 100);
+    return a;
+  }
+  const known = (a: Awaited<ReturnType<typeof agent>>, why: string) => {
+    assert.equal(a.p.accounting.contributionsKnown, true, why);
+    assert.deepEqual(a.warned(), [], why);
+  };
+
+  it("money booked on the way to an owner's order, or in a check that wrote no mark, is not found a second time", async () => {
+    for (const hosted of [false, true]) for (const moves of [[50], [-30], [20, 30]]) {
+      const why = `${hosted ? "hosted" : "self-hosted"}, ${moves.join(" and ")}`;
+      const a = await running(hosted);
+      for (const amount of moves) a.on.owner(amount);
+      const put = 100 + moves.reduce((x, y) => x + y, 0);
+      await a.tick({ order: true });
+      assert.equal((await a.money()).put, put, why);
+      await a.restart();
+      await a.ticks(2);
+      assert.deepEqual(await a.money(), { put, peak: put, fees: [] }, why);
+      assert.equal(a.p.accounting.contributionsKnown, true, why);
+      assert.equal(a.p.events.length, 0, `${why}: nothing left to say about it`);
+    }
+  });
+
+  it("hosted, a trade that landed after the last mark is known by its receipt, and one that cannot say is still a change nobody can explain", async () => {
+    const bought = { fill_side: "buy", fill_qty_raw: "250000000000000000", fill_cash_usdg: 25, basis_source: "receipt" };
+    for (const [fill, clean] of [[bought, true], [{}, false], [{ ...bought, basis_source: "quote" }, false]] as const) {
+      const a = await running(true);
+      await a.tick({ inside: () => a.buy(25, true, fill) });
+      await a.restart();
+      await a.ticks(2);
+      if (clean) known(a, "its receipt says what it cost");
+      else {
+        assert.equal(a.p.accounting.contributionsKnown, false);
+        assert.equal(a.warned().length, 1);
+      }
+      assert.deepEqual(await a.money(), { put: 100, peak: 100, fees: [] });
+    }
+  });
+
+  it("hosted, money that came while no worker was running is not taken for anything it knows", async () => {
+    const a = await running(true);
+    await a.tick({ order: true });
+    a.on.owner(50);
+    await a.restart();
+    await a.ticks(2);
+    assert.equal(a.p.accounting.contributionsKnown, false);
+    assert.equal(a.warned().length, 1);
+    assert.equal((await a.money()).put, 100);
+  });
+
+  it("hosted, a practising agent's last look at the real account counts as well", async () => {
+    const a = await running(true);
+    await a.tick({ inside: () => a.buy(25) }); // no receipt: only a look can close it
+    a.cfg.liveTradingEnabled = false;
+    await a.ticks(3);
+    assert.equal(a.modes.at(-1), "paper");
+    await a.restart();
+    a.cfg.liveTradingEnabled = true;
+    await a.ticks(2);
+    assert.equal(a.modes.at(-1), "live");
+    known(a, "the look the agent took while it practised");
   });
 });
 

@@ -429,10 +429,12 @@ describe("THE BOOKING (review-accounting's nine pins)", () => {
     // Durable reads BEFORE the queue is taken, and the queue put back if the look throws.
     const take = first.indexOf("const settled = takeSettlements();");
     assert.ok(first.indexOf("await lastKnownCashReading(agentId)") < take && first.indexOf("await landedOpsBetween(agentId, prior.at, processStartedSec + 1)") < take);
+    const moved = first.indexOf("await ownCashMovedSince(agentId, anchorObservedAtSec, settlementsQueued)");
+    assert.ok(moved > 0 && moved < take);
     assert.match(first, /catch \(e\) \{\s*settlementQueue = \[\.\.\.settled, \.\.\.settlementQueue\];\s*throw e;/);
     // Hosted: the anchor is shifted by what settled after it.
     assert.match(first, /const anchorShift = attributeSettlements\(settled, anchorObservedAtSec\);/);
-    assert.match(first, /anchorCashUsdg: anchorCashUsdg === null \? null : anchorCashUsdg \+ anchorShift\.shiftUsdg6,/);
+    assert.match(first, /anchorCashUsdg: anchorCashUsdg === null \? null : anchorCashUsdg \+ anchorShift\.shiftUsdg6 \+ ownMoved,/);
     // Self-hosted: the steady look against the durable reading; the old bare delta is gone.
     assert.match(first, /baselineUsdg: usdg\(prior\.cashUsdg\),\s*since: prior\.at,\s*unattributed: false,\s*settled,\s*cashUsdg,\s*opsInFlight: false,\s*writesInInterval: ledgerWrites > 0 \|\| wroteSince\(earlierLanded, settlementsQueued\),/);
     assert.match(first, /if \(l\.verdict\.action === "infer"\) await record\(l\.verdict\.deltaUsdg, "changed while the worker was stopped"\);/);

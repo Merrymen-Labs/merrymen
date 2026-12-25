@@ -203,6 +203,12 @@ export type BootstrapAccounting =
       carryNote?: string;
       /** Cash at the newest durable observation — the baseline for a downtime delta. */
       lastObservedCashUsdg: MicroUsdgString | null;
+      /**
+       * When THAT cash was read (unix seconds), or null with none on record.
+       * `observedAt` below is the newest row of any kind, so a flow booked
+       * after the reading dates it too late. Absent from an older parent.
+       */
+      cashReadAt?: number | null;
       accountingEpoch: number;
       /** Unix seconds of the newest durable row this was derived from. */
       observedAt: number;
@@ -316,6 +322,7 @@ function validAccounting(a: unknown): BootstrapAccounting | null {
   if (o.carryNote !== undefined && typeof o.carryNote !== "string") return null;
   if (o.initialCapitalEligible !== undefined && typeof o.initialCapitalEligible !== "boolean") return null;
   if (o.realMoney !== undefined && typeof o.realMoney !== "boolean") return null;
+  if (o.cashReadAt !== undefined && o.cashReadAt !== null && !(typeof o.cashReadAt === "number" && Number.isFinite(o.cashReadAt))) return null;
   if (o.initialCapitalEligible === true && (o.accountingEpoch < 1 || BigInt(o.highWaterMarkUsdg) !== 0n
     || o.highWaterWithdrawnUsdg !== "0" || BigInt(o.netContributionsUsdg) !== 0n
     || o.anchoredContributionsUsdg !== "0" || o.unanchoredFlowCount !== 0
@@ -336,6 +343,7 @@ function validAccounting(a: unknown): BootstrapAccounting | null {
     ...(o.realMoney === undefined ? {} : { realMoney: o.realMoney as boolean }),
     ...(o.carryNote === undefined ? {} : { carryNote: o.carryNote as string }),
     lastObservedCashUsdg: (o.lastObservedCashUsdg as MicroUsdgString | null) ?? null,
+    ...(o.cashReadAt === undefined ? {} : { cashReadAt: o.cashReadAt as number | null }),
     accountingEpoch: o.accountingEpoch,
     observedAt,
   };
@@ -667,6 +675,39 @@ export type FirstObservationPlan =
   | { action: "resume-with-drift"; driftUsdg: bigint }
   /** No usable durable state. Book nothing, claim nothing. */
   | { action: "stand-down"; why: string };
+
+/**
+ * MAY A RESUME BE MEASURED FROM THIS WORKER'S OWN LAST READING, instead of the
+ * one the shared ledger holds?
+ *
+ * The shared reading is the newest equity row that was copied there, and a
+ * worker writes one a check. Money its last look booked after that row, on
+ * the way to answering an order or in the moment before it stopped, is on the
+ * books and not in that cash: measured from it, a deposit already accounted
+ * for comes back as cash nobody can explain, and contributions read as unknown
+ * for as long as the worker runs.
+ *
+ * Its own book has the later reading (store.ts lastKnownCashReading), and it
+ * is taken only when BOTH hold:
+ *
+ *   - it is no older than the shared one, or there is no shared one;
+ *   - the two books name the same capital, to the cent. A book of its own that
+ *     was replaced, or has a flow the shared one lacks, is not the same story,
+ *     and its cash proves nothing about the other's figures.
+ *
+ * It licenses nothing: what the account holds now must still match it.
+ */
+export function ownReadingStands(args: {
+  shared: { cashUsdg: bigint | null; readAt: number | null; netContributionsUsdg: bigint | null };
+  own: { at: number; netContributionsUsdg: bigint | null };
+  materialDriftUsdg: bigint;
+}): boolean {
+  const { shared, own } = args;
+  if (shared.netContributionsUsdg === null || own.netContributionsUsdg === null) return false;
+  const apart = shared.netContributionsUsdg - own.netContributionsUsdg;
+  if (apart > args.materialDriftUsdg || apart < -args.materialDriftUsdg) return false;
+  return shared.cashUsdg === null || (shared.readAt !== null && own.at >= shared.readAt);
+}
 
 /**
  * WHY A DOWNTIME DELTA IS NEVER BOOKED.
