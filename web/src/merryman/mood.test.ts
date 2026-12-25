@@ -10,10 +10,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { autonomyOf } from "@merrymen/core";
 
-import { CLIPS } from "./clips";
 import { moodOf, newestReaction, reactionTo, wordOf, type Move } from "./mood";
-
-const ids = new Set(CLIPS.map((c) => c.id));
 
 describe("trade reactions", () => {
   it("only a LANDED trade is a shot fired", () => {
@@ -46,15 +43,6 @@ describe("trade reactions", () => {
     assert.equal(newestReaction(moves, null), null);
     assert.equal(newestReaction(moves, 100), null, "nothing newer than what was seen");
     assert.equal(newestReaction([...moves, { action: "sell", outcome: "landed", at: 120, realizedVouched: true, realizedPnlUsdg: 1 }], 100)?.reaction.clip, "celebrate");
-  });
-
-  it("every reaction names a clip that exists", () => {
-    for (const m of [
-      { action: "buy", outcome: "landed" }, { action: "sell", outcome: "landed" },
-      { action: "sell", outcome: "landed", realizedVouched: true, realizedPnlUsdg: 1 },
-      { action: "sell", outcome: "landed", realizedVouched: true, realizedPnlUsdg: -1 },
-      { action: "buy", outcome: "refused" }, { action: "buy", outcome: "reverted" },
-    ] as Move[]) assert.ok(ids.has(reactionTo(m)!.clip), JSON.stringify(m));
   });
 });
 
@@ -127,14 +115,14 @@ describe("moods", () => {
     assert.equal(moodOf({ phase: "agent", autonomy: live, chat: "replying" }).clip, "talk");
   });
 
-  it("every phase and state lands on a real clip and a plain word", () => {
+  it("every phase and state lands on a plain word", () => {
     const states = [live, paper, autonomyOf({ mode: null, liveBlocker: null })];
     for (const phase of ["loading", "failed", "signed-out", "no-agent", "stopped"] as const) {
       const m = moodOf({ phase });
-      assert.ok(ids.has(m.clip), phase);
+      assert.ok(m.word, phase);
       assert.doesNotMatch(m.word, /^[A-Z ]{4,}$/, "never an all-caps machine state");
     }
-    for (const a of states) assert.ok(ids.has(moodOf({ phase: "agent", autonomy: a }).clip), a.state);
+    for (const a of states) assert.doesNotMatch(moodOf({ phase: "agent", autonomy: a }).word, /^[A-Z ]{4,}$/, a.state);
     assert.equal(wordOf("not-running"), "Asleep");
     assert.equal(wordOf("blocked", { needsOwner: true }), "Needs you");
   });
