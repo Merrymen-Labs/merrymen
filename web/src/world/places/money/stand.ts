@@ -21,6 +21,7 @@ const STANDS: Partial<Record<Kind, Stand>> = {
   wide: { say: "wide", why: "wideWhy", act: "fewer", void: true },
   picked: { say: "picked", why: "pickedWhy", act: null, void: false },
   "picked-late": { say: "late", why: "lateWhy", act: null, void: false },
+  held: { say: "held", why: "heldWhy", act: null, void: false },
   "no-executor": { say: "noExecutor", why: "noExecutorWhy", act: null, void: false },
 };
 export const standOf = (kind: Kind): Stand | null => STANDS[kind] ?? null;

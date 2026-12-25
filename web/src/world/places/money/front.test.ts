@@ -43,6 +43,10 @@ describe("a permission that no longer holds", () => {
   for (const [rule, words, act] of [["dead-policy", "I need a new permission.", "Renew it"], ["wrong-chain", "My permission is for another network.", "Sign on Robinhood Chain"], ["grant-too-wide", "My permission covers too much.", "Take some coins off"]] as const)
     it(rule, () => front({ rule }, (p) => { has(p, words); assert.ok(p.find(act)); hasNot(p, "at most on one buy"); }));
   it("what only Merrymen can mend has no button", () => front({ rule: "no-executor" }, (p) => { has(p, "I can't send orders.", "That is Merrymen's to fix."); assert.equal(p.find("Renew it"), null); }));
+  it("held back by Merrymen, and only selling: the sentence Home has, and nothing to press for it", async () => {
+    await front({ rule: "rollout-hold" }, (p) => { has(p, "Merrymen is holding my orders back.", "Nothing for you to sign or send.", "$10 at most on one buy", "Take money out"); assert.equal(p.find("Renew it"), null); });
+    await front({ rule: "sells-only" }, (p) => { has(p, "For now I may only sell.", "Opening buying is Merrymen's to do.", "Take money out"); assert.equal(p.find("Renew it"), null); });
+  });
   it("one that was just signed is never asked for again", () => front({ rule: "not-armed" }, (p) => { has(p, "Don't sign again."); assert.equal(p.find("Renew it"), null); }));
 });
 
