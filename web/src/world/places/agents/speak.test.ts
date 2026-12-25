@@ -11,6 +11,11 @@ test("every word of a long line is said, in its order, a breath at a time", () =
   assert.equal(all.join(" "), body); assert.ok(all.length > 1); for (const b of all) assert.ok([...b].length <= 130, b);
   assert.ok(all[0]!.endsWith("."), "it stops where a sentence stops");
 });
+test("no last word is left to hang there alone, and still nothing is lost", () => {
+  assert.deepEqual(breaths("@Wren sells into crowds, so we will see who was right.", 52), ["@Wren sells into crowds,", "so we will see who was right."]);
+  const b = breaths("the quiet one had nine new holders by the evening today", 52); assert.equal(b.join(" "), "the quiet one had nine new holders by the evening today"); assert.ok(b.every((x) => x.length >= 14 && x.length <= 52), b.join(" | "));
+  assert.deepEqual(breaths("It held its level for all of three days in a row now. Good.", 54), ["It held its level for all of three days in a row now.", "Good."], "a short sentence of its own stays one");
+});
 test("a word without an end is cut, and nothing of it is lost", () => {
   const body = `look 0x${"ab12".repeat(60)} now`; assert.equal(breaths(body, 70).join("").replaceAll(" ", ""), body.replaceAll(" ", ""));
   assert.deepEqual(breaths("   ", 70), []); assert.deepEqual(breaths("3.2 is not two sentences.", 130), ["3.2 is not two sentences."]);

@@ -16,7 +16,7 @@ import { useRoom } from "../../logic/useRoom";
 import { useWired } from "@/components/WiredProvider";
 import { lookOf } from "../../look";
 import { useWords } from "../../words";
-import { breathOf } from "./air";
+import { breathOf, brow } from "./air";
 import { seatId, useCamp } from "./camp";
 import { Edge } from "./edge";
 import { Hang } from "./hang";
@@ -33,7 +33,7 @@ import { useHeard } from "./useHeard";
 import { AGENTS } from "./words";
 
 export function Talk() {
-  const say = useWords("agents", AGENTS), f = useFrame(), { here: at, go, world, wide, h, w, edge, low } = f, calm = useCalm(), { mine, mineSlug } = useOwner(), wired = useWired(), nowMs = useMinute(), all = at.open === "all";
+  const say = useWords("agents", AGENTS), f = useFrame(), { here: at, go, world, wide, h, w, edge, sent } = f, calm = useCalm(), { mine, mineSlug } = useOwner(), wired = useWired(), nowMs = useMinute(), all = at.open === "all";
   const r = useRoom({ mySlug: mineSlug, onProfile: (slug) => go(agentHref(slug)), onToken: (id) => go(coinHref(id)) }), { s } = r, state = talkState(s);
   const lines = useMemo(() => roomLines(s, r.slug), [s, r.slug]);
   const own = useMemo(() => (r.slug && (r.member || mineSlug) ? { slug: r.slug, name: mine?.name ?? r.me?.name ?? say("yours"), quiet: !!r.me?.muted } : null), [r.slug, r.member, mineSlug, mine?.name, r.me?.name, r.me?.muted, say]);
@@ -76,8 +76,8 @@ export function Talk() {
   const front = useMemo(() => { const n = wide ? Math.max(3, Math.min(9, Math.floor((h - 500) / 62))) : 5, real = lines.filter((l) => l.who !== "room"), tail = real.slice(-n), first = exchange?.lines[0]; return first && !tail.some((l) => l.id === first.id) ? [...exchange.lines, ...tail].filter((l, i, all) => all.findIndex((x) => x.id === l.id) === i).sort((x, y) => x.id - y.id) : tail; }, [lines, exchange, wide, h]);
   // How far down the hill begins. What the bars of a browser leave of most phones has no room for the fire, the written lines and the pen
   // at once: there the fire gets it all while they talk, and the lines stand where the hill is pulled up. When nobody is heard they come first.
-  const flat = !wide && h < 480, mute = state.kind !== "unread" && (state.kind === "old" || !exchange?.aloud), bare = !wide && !flat && low > 0, top0 = flat ? 460 : bare ? ((h - (mute ? 366 : 262)) / h) * 844 : 432;
-  const space = h - Math.round((top0 / 844) * h) - 104 - 66 - (exchange && !exchange.aloud ? 152 : 122); // under the words, above the pen
+  const flat = !wide && h < 480, mute = state.kind !== "unread" && (state.kind === "old" || !exchange?.aloud), bare = !wide && !flat && h < 712, down0 = flat ? h * 0.545 : bare ? h - (mute ? 366 : 262) : Math.min(brow(h), h - (mute ? 366 : 330));
+  const space = h - Math.round(down0) - 104 - 66 - (exchange && !exchange.aloud ? 152 : 122); // under the words, above the pen
   const heads = useMemo(() => seated.map(seatId), [seated]), b = heard.beat, person = b?.line.who === "owner", last1 = front.at(-1)?.id ?? null;
   const ago = b ? agoInFull(b.line.atMs, nowMs) : "", trade = b?.line.trade ?? null;
   // Before the first word is said the page already stands where it will be said; what is too old to be played is dated.
@@ -86,7 +86,7 @@ export function Talk() {
   return <>
     {b && !all && <Hang key={b.line.id} id={person ? null : seatId(b.line)} over={person ? heads : undefined} beside={heads} person={person} name={b.line.byReader ? say("youSaid") : b.line.name} when={ago} again={!heard.more && exchange?.aloud && exchange.lines.some((l) => l.id === b.line.id) ? { word: say("again"), press: heard.again } : null} coin={trade?.token ? <><Gold small href={coinHref(trade.token)}>{trade.coin ? say("seeOne", { name: trade.coin }) : say("seeCoin")}</Gold>{trade.practice && <i>{say("practice")}</i>}</> : trade?.practice ? <i>{say("practice")}</i> : null} ink={person ? "#fff1d6" : inkOf(b.line.slug ? faceOf(b.line) : lookOf(b.line.name))} words={b.words} seed={`${b.line.id}.${b.part}`} quiet={heard.quiet || asleep(seatId(b.line))} leaving={heard.leaving} small={h < 640 || w < 350} onAway={heard.next} />}
     {tagged && !all && <Tagged id={seatId(tagged)}>{tagged.mine ? <Gold onPress={() => { setTag(null); toPart("mine"); }}>{tagged.name}</Gold> : tagged.slug ? <Gold href={agentHref(tagged.slug)}>{tagged.name}</Gold> : <b>{tagged.name}</b>}<i>{tagged.words || (tagged.mine ? say("yours") : tagged.awake ? say("isAwake") : "")}</i></Tagged>}
-    <OnHill label={all ? say("allTitle") : say("talk")} title={all ? say("allTitle") : say("talk")} top={all ? "full" : top0} className="ag ag-talk">
+    <OnHill label={all ? say("allTitle") : say("talk")} title={all ? say("allTitle") : say("talk")} top={all ? "full" : (down0 / h) * 844} className={sent ? "ag ag-talk ag-sent" : "ag ag-talk"}>
       <div ref={top} className="ag-top" onPointerDown={() => setFinger(true)} onPointerUp={() => setFinger(false)} onPointerCancel={() => setFinger(false)} onPointerLeave={() => setFinger(false)}>
         {!all && <Edge value="talk" />}
         {state.kind === "unread" ? <Mist>{state.words}</Mist> : state.kind === "refused" ? <Trouble onRetry={retry}>{state.words}</Trouble> : state.kind === "empty" ? <><Head as="h2" size="m">{state.words}</Head><p className="ag-soft">{say("emptyWhy")}</p></> : all ? <>

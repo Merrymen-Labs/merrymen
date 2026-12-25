@@ -73,7 +73,7 @@
 html[data-calm] .mw :is(.ag-l-new,.ag-do,.ag-tag,.ag-hang-in,.ag-tail g){animation:mw-fade .2s linear both}html[data-calm] .ag-l-now .ag-l-face{transform:none}
 html[data-typing] .f:not([data-wide]) .ag-foot{bottom:6px}
 @media (max-width:349px){.ag .mw-words{gap:0;padding-inline:4px;margin-inline:-8px}.ag .mw-words>*{padding-inline:7px;font-size:calc(25px/var(--big-k))}}
-@media (max-width:899px) and (max-height:800px){.ag-foot::before{top:-6px;background:linear-gradient(transparent,var(--hill) 12px)}}
+@media (max-width:899px) and (max-height:800px){.ag .mw-mist{margin-top:-24px}.ag-foot::before{top:-6px;background:linear-gradient(transparent,var(--hill) 12px)}}
 @media (max-height:639px){.ag-foot{margin-top:4px;padding-top:4px}.ag-foot::before{top:-6px;background:linear-gradient(transparent,var(--hill) 12px)}.ag-talk .ag-when{margin-top:-4px}}
 
 /* ── just now: one sentence each ─────────────────────────────────────── */
@@ -129,3 +129,13 @@ html[data-calm] .mw :is(.ag-w-more,.ag-filter-all,.ag-filter .mw-dots){animation
 .ag-w-alone{width:44px;height:44px;margin:0}.ag-sky .mw-big{text-align:center}/* On the wall the name stands between the lantern's words and the rope. */.f[data-wide] .ag-sky .ag-lines{max-width:max(210px,calc(100% - 350px));margin-inline:auto}.ag-glue{white-space:nowrap}.ag-glue>*{white-space:normal}
 html[data-calm] .mw :is(.ag-land-tag,.ag-land-flag,.ag-cup-l,.ag-cup-r){transition:none}html[data-calm] .mw .ag-listen-l{animation:mw-fade .2s linear both}
 .ag-tied{position:relative;display:inline-block}.ag-tied>svg{position:absolute;left:0;top:0;width:100%;height:auto;overflow:visible;pointer-events:none}
+
+/* ── before the first script has run ──────────────────────────────────────
+   The server sends the page for no window in particular. These are the heights the pages give themselves as soon as they know
+   theirs (air.ts, agent.tsx), so on a phone nothing moves when the page wakes up. The painted picture ends where the hill begins. */
+@media (max-width:899px){.f:has(.ag-sent){--ag-brow:max(402px,51.2svh)}.f:has(.ag-sent.ag-talk){--ag-brow:min(max(402px,51.2svh),calc(100svh - 330px))}.f:has(.ag-sent.ag-page){--ag-brow:63.5svh}
+.f:has(.ag-sent) .fhill-hole{height:var(--ag-brow)!important}.f:has(.ag-sent) .fhill-land{min-height:calc(100svh - var(--ag-brow))!important}.f:has(.ag-sent) .fbefore{height:var(--ag-brow)}}
+@media (max-width:899px) and (max-height:719px){.f:has(.ag-sent.ag-page){--ag-brow:55.69svh}}
+@media (max-width:899px) and (max-height:711px){.f:has(.ag-sent.ag-talk){--ag-brow:calc(100svh - 262px)}}
+@media (max-width:899px) and (max-height:639px){.f:has(.ag-sent.ag-now){--ag-brow:51.2svh}}
+@media (max-width:899px) and (max-height:479px){.f:has(.ag-sent.ag-talk){--ag-brow:54.5svh}}

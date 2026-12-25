@@ -13,7 +13,7 @@ import { agentHref, coinHref } from "../../logic/place";
 import { useFeed } from "../../logic/useFeed";
 import { useWords } from "../../words";
 import { flat, tagOf } from "./acts";
-import { breathOf } from "./air";
+import { breathOf, brow } from "./air";
 import { Edge } from "./edge";
 import { Filter } from "./filter";
 import { Hang } from "./hang";
@@ -28,7 +28,7 @@ import { AGENTS } from "./words";
 const FIRST = 12;
 
 export function Now() {
-  const say = useWords("agents", AGENTS), { world, wide, h, w, edge } = useFrame(), calm = useCalm(), { live, sources, mineSlug, clockShell } = useOwner(), nowMs = useMinute();
+  const say = useWords("agents", AGENTS), { world, wide, h, w, edge, sent } = useFrame(), calm = useCalm(), { live, sources, mineSlug, clockShell } = useOwner(), nowMs = useMinute();
   const [show, setShow] = useState<Show>("everything"), [order, setOrder] = useState<NewsOrder>("newest"), [long, setLong] = useState(FIRST), feed = useFeed({ theses: live.theses, agents: live.agents });
   const body = sources.theses.body as { theses?: unknown; tradesComplete?: boolean } | null, asked = { beats: feed.beats, replies: feed.replies, likes: feed.likes, fresh: feed.fresh, tokens: live.tokens, posts: body?.theses, read: live.reads.theses, tradesComplete: body?.tradesComplete, nowMs };
   const news = useMemo(() => readNews({ ...asked, show, order }), [feed.beats, feed.replies, feed.likes, feed.fresh, live.tokens, body, live.reads.theses, show, order, nowMs]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -44,9 +44,9 @@ export function Now() {
   const allPractice = news.rows.length > 0 && news.words.startsWith("These are practice"), deed = act ? (act.row.what ? say("tagDid", { verb: act.row.verb, what: tagOf(act.row.what.label) }) : act.row.verb) : "", target = act?.row.what?.id;
   const bits = act && (target || act.practice) ? <>{target && <Gold small href={coinHref(target)}>{say("seeOne", { name: tagOf(act.row.what!.label) })}</Gold>}{act.practice && act.coin && <i>{say("practice")}</i>}</> : null;
   return <>
-    {act && id && arrived && words && <Hang key={act.row.id} id={id} name={act.who.name} when={deed} ink={inkOf(look(act.who.slug))} words={words} seed={`${act.row.id}.${walk.part}`} quiet={!act.own} small={w < 350} onAway={walk.next} coin={bits} again={walk.many > 1 ? { word: say("next"), press: walk.next } : null} />}
+    {act && id && arrived && words && <Hang key={act.row.id} id={id} name={act.who.name} when={deed} ink={inkOf(look(act.who.slug))} words={words} seed={`${act.row.id}.${walk.part}`} quiet={!act.own} small={w < 350 || (!wide && h <= 800)} onAway={walk.next} coin={bits} again={walk.many > 1 ? { word: say("next"), press: walk.next } : null} />}
     {act && id && arrived && !words && <Tagged id={id}><Gold href={agentHref(act.who.slug)}>{act.who.name}</Gold><i>{deed}</i>{act.practice && <i className="ag-wood">{say("practice")}</i>}</Tagged>}
-    <OnHill label={say("now")} title={say("now")} top={h < 640 && !wide ? 430 : 456} className="ag ag-now">
+    <OnHill label={say("now")} title={say("now")} top={wide ? 456 : (brow(h) / h) * 844} className={sent ? "ag ag-now ag-sent" : "ag ag-now"}>
       <Edge value="now" />
       {news.state === "unread" ? <Mist>{news.words}</Mist> : news.state === "refused" && !news.instead ? <Trouble onRetry={() => clockShell.refreshReads("theses")}>{news.words}</Trouble> : <>
         <Filter show={show} order={order} orders={feed.likes !== null} onShow={(s) => { setShow(s); setLong(FIRST); walk.clear(); }} onOrder={(o) => { setOrder(o); setLong(FIRST); }} />

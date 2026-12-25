@@ -14,13 +14,19 @@ const LETTER = 45, BREATH = 1400, LONGEST = 8000, TOO_MANY = 4;
 const letters = (s: string) => [...s].length;
 export const beatMs = (words: string): number => Math.min(LONGEST, BREATH + LETTER * letters(words));
 
-/** Cut where a sentence ends, else after a comma, else between two words, so that no piece is longer than `most` letters. */
+const STOP = /[.!?…]["'”’)\]]*$/, PAUSE = /[,;:]$/, ALONE = 14;
+/** Cut where a sentence ends, else after a comma, else between two words, so that no piece is longer than `most` letters. No last word is left to hang there alone. */
 export function breaths(body: string, most: number): string[] {
   const words = body.split(/\s+/).filter(Boolean).flatMap((w) => { const all = [...w], out: string[] = []; for (let i = 0; i < all.length; i += most) out.push(all.slice(i, i + most).join("")); return out; });
   const out: string[] = []; let cur: string[] = []; const size = (ws: readonly string[]) => letters(ws.join(" "));
-  const cut = () => { for (const [ends, share] of [[/[.!?…]["'”’)\]]*$/, 0.35], [/[,;:]$/, 0.5]] as const) for (let i = cur.length - 1; i >= 0 && size(cur.slice(0, i + 1)) >= most * share; i--) if (ends.test(cur[i]!)) return i + 1; return cur.length; };
+  const cut = () => { for (const [ends, share] of [[STOP, 0.35], [PAUSE, 0.5]] as const) for (let i = cur.length - 1; i >= 0 && size(cur.slice(0, i + 1)) >= most * share; i--) if (ends.test(cur[i]!)) return i + 1; return cur.length; };
   for (const w of words) { if (cur.length && size([...cur, w]) > most) { const k = cut(); out.push(cur.slice(0, k).join(" ")); cur = cur.slice(k); } cur.push(w); }
-  if (cur.length) out.push(cur.join(" ")); return out;
+  if (cur.length) out.push(cur.join(" "));
+  const last = out.at(-1), before = out.at(-2); if (!last || !before || letters(last) >= ALONE || STOP.test(before)) return out;
+  // The two of them are shared out anew: after a comma if there is one, else as near to the middle as it goes.
+  const ws = `${before} ${last}`.split(" "), half = size(ws) / 2, off = (i: number) => Math.abs(size(ws.slice(0, i)) - half) - (PAUSE.test(ws[i - 1]!) || STOP.test(ws[i - 1]!) ? most * 0.4 : 0);
+  const at = ws.map((_, i) => i).filter((i) => i > 0 && size(ws.slice(0, i)) <= most && size(ws.slice(i)) <= most).sort((a, b) => off(a) - off(b))[0];
+  return at === undefined ? out : [...out.slice(0, -2), ws.slice(0, at).join(" "), ws.slice(at).join(" ")];
 }
 export function beatsOf(line: RoomLine, most: number): Beat[] {
   const all = breaths(line.body, most); return all.map((words, part) => ({ line, words, part, last: part === all.length - 1, ms: beatMs(words) }));

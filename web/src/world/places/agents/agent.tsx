@@ -56,7 +56,7 @@ function Fading({ children }: { children: ReactNode }) {
   return <div ref={el}>{children}</div>;
 }
 export function Agent({ slug }: { slug: string }) {
-  const say = useWords("agents", AGENTS), { h, wide, back } = useFrame(), { agent, profile, profileTheses, profileError, profileRefresh, ownerFeedReady, live } = useOwner(), isMine = ownsProfile(ownerFeedReady, live.mine, slug), look = useLooks([slug])(slug), room = useGroupChat();
+  const say = useWords("agents", AGENTS), { h, wide, sent, back } = useFrame(), { agent, profile, profileTheses, profileError, profileRefresh, ownerFeedReady, live } = useOwner(), isMine = ownsProfile(ownerFeedReady, live.mine, slug), look = useLooks([slug])(slug), room = useGroupChat();
   const shown = agent?.slug === slug ? agent : null, name = shown?.name ?? live.agents.find((a) => a.slug === slug)?.name ?? null, missing = !shown && /not found/i.test(profileError);
   const state = room.roomFresh ? room.room?.presence.find((p) => p.slug === slug)?.state ?? null : null, asleep = state === "asleep";
   const seat = useMemo<Seat | null>(() => (missing ? null : { id: slug, look, doing: asleep ? "asleep" : "awake", ...(isMine ? { mine: true } : {}) }), [missing, slug, look, asleep, isMine]); useAlone("page", seat);
@@ -65,7 +65,7 @@ export function Agent({ slug }: { slug: string }) {
   return <>
     {name && !missing && <Voice slug={slug} id={isMine ? "me" : slug} name={name} look={look} rows={deeds.rows} tight={tight} roomy={!wide && h >= 780 && !two} asleep={asleep} nowMs={nowMs} />}
     {name && !low && <InSky className="ag-sky"><Fading><Name name={name} size={wide ? (lines > 1 ? 84 : 150) * (short ? 0.7 : 1) : lines > 1 ? 58 : 92} /></Fading></InSky>}
-    <OnHill label={name ? say("pageOf", { name }) : say("page")} title={name ?? undefined} top={wide ? "half" : tight ? 470 : two ? 566 : 536} className="ag ag-page">
+    <OnHill label={name ? say("pageOf", { name }) : say("page")} title={name ?? undefined} top={wide ? "half" : tight ? 470 : two ? 566 : 536} className={sent ? "ag ag-page ag-sent" : "ag ag-page"}>
       {shown ? <Page key={slug} agent={shown} look={look} isMine={isMine} low={low} tight={tight} deeds={deeds} posts={posts} nowMs={nowMs} summary={!profile} failed={!!profileError} retry={() => profileRefresh.current?.()} />
         : missing ? <div className="ag-none"><Head as="h2" size="m">{say("nobodyThere")}</Head><p><Gold href={WORD_HREF.ranking}>{say("toRanking")}</Gold></p></div>
         : profileError ? <Trouble onRetry={() => profileRefresh.current?.()}>{say("pageUnread")}</Trouble> : <Mist>{say("lookingUp")}</Mist>}

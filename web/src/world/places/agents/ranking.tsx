@@ -6,7 +6,7 @@
 import { useCallback, useMemo, useState, type SyntheticEvent } from "react";
 import { useWired } from "@/components/WiredProvider";
 import type { Seat } from "../../engine/api";
-import { useFrame, useOwner } from "../../frame/frame";
+import { useOwner } from "../../frame/frame";
 import { OnHill } from "../../frame/hill";
 import { Face, Fold, Gold, Mist, Row, Rows, Say as Head, Trouble } from "../../kit";
 import { HOW_RETURNS_ARE_MEASURED, readRanking, type RankingRow, type RetiredRow } from "../../logic/board-rows";
@@ -34,7 +34,7 @@ function Retired({ r }: { r: RetiredRow }) {
 }
 
 export function Ranking() {
-  const say = useWords("agents", AGENTS), { h, wide } = useFrame(), { live, mine, mineSlug, clockShell } = useOwner(), { wired } = useWired(), board = useBoard({ agents: live.agents, mine: mine ?? null, retired: live.retired }), [long, setLong] = useState(FIRST), [old, setOld] = useState(FIRST);
+  const say = useWords("agents", AGENTS), { live, mine, mineSlug, clockShell } = useOwner(), { wired } = useWired(), board = useBoard({ agents: live.agents, mine: mine ?? null, retired: live.retired }), [long, setLong] = useState(FIRST), [old, setOld] = useState(FIRST);
   const ranking = useMemo(() => readRanking({ rows: board.rows, folded: board.folded, mineSlug: mineSlug ?? null, nowSec: board.nowSec, read: live.reads.board, retiredAgents: live.retiredAgents }), [board.rows, board.folded, mineSlug, board.nowSec, live.reads.board, live.retiredAgents]);
   const slugs = useMemo(() => ranking.groups.flatMap((g) => g.rows.map((r) => r.a.slug)), [ranking.groups]), look = useLooks(slugs), flags = ranking.strip?.flags ?? NONE, own = flags.find((f) => f.mine) ?? null;
   const seat = useMemo<Seat | null>(() => (mineSlug && slugs.includes(mineSlug) ? { id: mineSlug, look: look(mineSlug), doing: "awake", mine: true } : null), [mineSlug, slugs, look]); useAlone("field", seat);
@@ -43,7 +43,7 @@ export function Ranking() {
   const toMine = useCallback(() => { setLong((n) => Math.max(n, (own?.place ?? 0) + 3)); setTimeout(() => document.querySelector(".ag-rank [data-current]")?.scrollIntoView({ block: "center", behavior: "smooth" }), 60); }, [own]);
   return <>
     <Field flags={flags} look={look} near={near} />
-    <OnHill label={say("ranking")} title={say("ranking")} top={h < 640 && !wide ? 300 : 306} className="ag ag-rank">
+    <OnHill label={say("ranking")} title={say("ranking")} top={306} className="ag ag-rank">
       <Edge value="ranking" />
       {ranking.state === "unread" ? <Mist>{ranking.words}</Mist> : ranking.state === "refused" ? <Trouble onRetry={() => clockShell.refreshReads("board")}>{ranking.words}</Trouble> : <>
         {ranking.words && <Head as="h2" size="m">{ranking.words}</Head>}
