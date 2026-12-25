@@ -6,6 +6,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { goTo, isScreenPath } from "@/terminal/navigate";
+import { signingFrom } from "../logic/signed-from";
 import { lowOf, WIDE, type Low, type World } from "../engine/api";
 import { FollowWith, useCalm } from "../kit";
 import { hereOf, upFrom, type Here } from "../logic/place";
@@ -86,7 +87,8 @@ export function Framed({ solana, perps, seen = "phone", children }: { solana: bo
   const go = useCallback((href: string, how: { replace?: boolean; load?: boolean } = {}) => {
     const why = [...locks.current.values()].at(-1); if (why) { tell(why); return; }
     // A renewal always starts from a page that was really loaded: nothing of an earlier signature is left in it.
-    if (how.load || /^\/grant(\?[^#]*)?#resign$/.test(href) || !isScreenPath(href)) { window.location.assign(href); return; }
+    const renews = /^\/grant(\?[^#]*)?#resign$/.test(href); if (renews) signingFrom(window.location.pathname + window.location.hash);
+    if (how.load || renews || !isScreenPath(href)) { window.location.assign(href); return; }
     if (new URL(href, window.location.href).href === window.location.href) { window.dispatchEvent(new Event(MOVED)); return; }
     memory.back = false; if (how.replace) window.history.replaceState(null, "", href); else { steps.current++; goTo(href); } window.dispatchEvent(new Event(MOVED));
   }, [memory, tell]);
