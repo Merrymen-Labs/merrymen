@@ -314,7 +314,8 @@ describe("what the nav rewrite could have broken quietly", () => {
 
 describe("what the room came for is at the top", () => {
   // The market table moved from Home to Explore → Markets, ranking and all.
-  const home = codeOf(at("./screens/Markets.tsx"));
+  // The ranking is the hook's, the rows are the screen's; both must keep it.
+  const home = codeOf(at("../world/logic/useMarkets.ts") + at("./screens/Markets.tsx"));
 
   it("COINS RANK ABOVE STOCKS, in every list this screen sorts", () => {
     // An admin's words: "can we show memecoins first instead of stocks? nobody
