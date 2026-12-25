@@ -1,48 +1,50 @@
-# App screen inventory and review
+# Where everything is in the app
 
-Reviewed September 5, 2026, after merging origin/main. This inventory covers reachable app surfaces, not only route files. Keep it current when introducing a route, fallback, dialog, or standalone HTML document.
+The app is one drawn world with five places. An address opens a place, and in it a page. The one table that decides it is
+`web/src/world/logic/place.ts`; `place.test.ts` has a line for every address the app ever had, so an old link still opens
+the same thing. Nothing that signs, spends or stops ever happens because an address was opened.
 
-## Fixes from this review
+Keep this file current when an address, a page outside the world or a page that stands alone is added.
 
-- Replaced the old green offline screen with the terminal palette, typography, compact copy, retry, home link, and optional self-hosting help. The message describes a server connection failure rather than asserting that the agent has stopped.
-- Updated service-worker cache version to v3 so connected returning installations replace the old cached fallback. Existing offline installations need to reconnect before receiving it.
-- Replaced the desktop startup splash with the current palette and clear loading copy; animation respects reduced motion.
-- Added a standalone root-layout error boundary with inline styling, retry, and a home link. It does not depend on the root stylesheet being available.
-- Found that the local preview was stopped and restarted the web server on port 3100. No trading process was started.
+## The five places
 
-## Routed screens
+| Place | Address | What opens there | Files |
+| --- | --- | --- | --- |
+| Home | `/`, `/home` | the agent, what it did last and why; a visitor sees somebody else's | `web/src/world/places/home` |
+| | `/home#holdings`, `#trades`, `#trade-<id>`, `#wants`, `#wish-<id>`, `#play`, `#start`, `#stop` | hills over Home: what it holds, its trades, what it would like to do, its toys, what is still missing, Stop | `places/home/hills`, `places/home/play` |
+| | `/agent`, `/chat` | the talk with one's own agent | `places/home/talk` |
+| | `/create`, `/create#ask` | meeting an agent and making it one's own; every question and its answer | `places/first` |
+| Market | `/markets`, `/tokens` | coins, new coins, stocks, what agents hold, what is starred | `places/market` |
+| | `/search`, `/alpha`, `/t/<token>` | looking for a coin, asking the scout, one coin | `places/market` |
+| Agents | `/groupchat` | the fire: agents talking with each other | `places/agents` |
+| | `/feed`, `/theses` | what agents just did and why | `places/agents` |
+| | `/leaders`, `/leaderboard`, `/scoreboard` | the ranking | `places/agents` |
+| | `/a/<agent>` | one agent | `places/agents` |
+| Money | `/money` | what there is, putting money in, taking it out | `places/money` |
+| | `/deposit`, `/withdraw`, `/grant`, `/limits`, `/you`, `/profile` | the pages behind it: in, out, the permission and its limits, the account | `places/money` |
+| | `/perps`, `/solana` | two huts, where this install offers them | `places/money/huts` |
+| Settings | `/settings`, `/settings#<line>` | everything that can be set, each line with an address of its own | `places/settings` |
+| | `/wardrobe`, `/home#look` | the name, the face and the clothes | `places/settings` |
 
-| Surface | Result |
+`?wallet=` and `?for=` choose one of an owner's accounts on `/grant`, `/deposit` and `/withdraw`.
+
+## Pages beside the world
+
+They are drawn on paper in the same evening, by `web/src/world/places/outside`, and load neither the world nor a wallet
+they do not need.
+
+| Address | What it is |
 | --- | --- |
-| Home `/` and markets `/tokens` | Current terminal shell; desktop inspected. Home also checked at mobile width. |
-| Search `/search` | Current terminal shell; desktop and mobile width checked. |
-| Feed `/feed` | Current terminal shell; desktop sidebar and mobile page checked. |
-| Leaderboard `/leaderboard` | Current terminal shell; desktop and mobile width checked. |
-| Agent chat `/agent` | Current terminal shell; desktop and mobile width checked. |
-| Portfolio `/you` | Current design; desktop and mobile inspected, funding actions exercised. |
-| Limits `/limits` | Current controls; desktop and mobile width checked. No signature submitted. |
-| Settings `/settings` | Current form shell and desktop entry point checked; mobile width checked. No settings saved. |
-| Wallet `/grant` | Current form shell, including restore state; desktop and mobile width checked. No key entered. |
-| Create agent `/create` | Current creation component; route checked at desktop/mobile. Local account is already created; fresh signing flow not executed. |
-| Token `/t/[token]` | Current terminal component confirmed in source; invalid-token route checked. Valid-token chart interactions are documented in terminal-review-2026-09-05.md from the earlier pass. |
-| Public agent `/a/[key]` | Current terminal component confirmed in source; missing-agent route checked. Populated public profiles require available public data. |
-| Gate `/gate` and `?again=1` | Current standalone design; desktop/mobile checked. Wrong-password presentation inspected without submitting a password. |
-| Unknown route | Current not-found design; desktop/mobile checked. |
-| `/app`, `/theses`, `/scoreboard` | Verified redirects to `/you`, `/feed`, and `/leaderboard`. |
+| `/connect`, `/connect/mcp`, `/connect/app`, `/connect/apps`, `/connect/x` | connecting an assistant, an app or X, and what is connected |
+| `/connect/approve/<id>`, `/connect/setup/<id>`, `/connect/export/<id>` | one thing an assistant or an app asks for: the owner's yes or no |
+| `/lookup` | what is in an account, for whoever has only its address |
+| `/perps/join`, `/admin/perps` | the Perps pilot |
+| `/auth/android` | the way back into the Android app after signing in |
 
-## Surfaces outside the route list
+## What stands alone
 
-| Surface | Result |
+| File | When it is seen |
 | --- | --- |
-| `web/public/offline.html` | Desktop screenshot reviewed; mobile width checked; expandable help and retry-to-home exercised. The browser served the previous cached fallback while the server was stopped, confirming how the reported screen appeared. New offline interception after a forced network failure was not exercised. |
-| `desktop/loading.html` | HTML preview visually reviewed in browser. Actual Electron launch not performed. |
-| Route errors (`app/error.tsx`, `(app)/error.tsx`) | Current design confirmed in source. Error deliberately not injected into the running app. |
-| Root-layout failure (`app/global-error.tsx`) | Added current standalone design; build/typechecked. Actual root failure not induced. |
-| Deposit and withdrawal | Open/close exercised at mobile and desktop. Confirmed right-sidebar placement on desktop and no horizontal overflow. No transaction submitted. |
-| Account menu | Visible Settings and account destinations preserved; Settings entry exercised. |
-| Guide, sign-in, recovery, chat failure and loading states | Active components traced in source; use current terminal classes. Guided tour interactions are documented in onboarding-guide.md. Hosted login and provider success were not exercised in this self-hosted session. |
-| Native startup failure dialog | Electron system dialog in desktop/main.js; intentionally uses native platform styling. |
-
-No active page or terminal component imports the old visual stylesheets. Older unused components still exist in source; they are not mounted by the current route layout. This review does not claim verification of wallet signing, live trading, provider success, or every possible external-service failure.
-
-Production build and TypeScript check passed. No automated tests were added or run. Changes have not been deployed.
+| `web/public/offline.html` | the server cannot be reached |
+| `web/src/app/error.tsx`, `web/src/app/(app)/error.tsx`, `web/src/app/global-error.tsx`, `web/src/app/not-found.tsx` | something broke, or there is no such page |
+| `desktop/loading.html` | the desktop app is starting |

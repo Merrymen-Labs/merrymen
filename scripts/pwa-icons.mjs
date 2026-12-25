@@ -1,5 +1,5 @@
 /**
- * Draws every icon of the web app from one drawing: the mark, its nineteen bars lying across the evening sun like thin
+ * Draws every icon of the web app and of the desktop app from one drawing: the mark, its nineteen bars lying across the evening sun like thin
  * clouds, a dark hill under it.
  *
  * Run: node scripts/pwa-icons.mjs
@@ -48,4 +48,6 @@ put("favicon.svg", small);
 put("logo.svg", own);
 put("mcp-icon.svg", own);
 for (const [name, svg, size] of [["icon-192.png", own, 192], ["icon-512.png", own, 512], ["mcp-icon-512.png", own, 512], ["merrymenlogo.png", own, 1024], ["icon-maskable-192.png", full, 192], ["icon-maskable-512.png", full, 512], ["apple-touch-icon.png", full, 180]]) put(name, await png(svg, size));
+// The desktop app (window, Dock, installer). A Mac's own icons stand on a tile with air around it: 824 of 1024.
+writeFileSync(path.join(ROOT, "desktop", "build", "icon.png"), await sharp({ create: { width: 1024, height: 1024, channels: 4, background: "#0000" } }).composite([{ input: await png(own, 824), left: 100, top: 100 }]).png({ compressionLevel: 9 }).toBuffer());
 put("favicon.ico", ico(await Promise.all([16, 32, 48].map(async (size) => ({ size, data: await png(small, size) })))));
