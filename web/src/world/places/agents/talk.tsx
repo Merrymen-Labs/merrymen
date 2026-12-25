@@ -16,6 +16,7 @@ import { useRoom } from "../../logic/useRoom";
 import { useWired } from "@/components/WiredProvider";
 import { lookOf } from "../../look";
 import { useWords } from "../../words";
+import { breathOf } from "./air";
 import { seatId, useCamp } from "./camp";
 import { Edge } from "./edge";
 import { Hang } from "./hang";
@@ -32,7 +33,7 @@ import { useHeard } from "./useHeard";
 import { AGENTS } from "./words";
 
 export function Talk() {
-  const say = useWords("agents", AGENTS), f = useFrame(), { here: at, go, world, wide, h, w, edge } = f, calm = useCalm(), { mine, mineSlug } = useOwner(), wired = useWired(), nowMs = useMinute(), all = at.open === "all";
+  const say = useWords("agents", AGENTS), f = useFrame(), { here: at, go, world, wide, h, w, edge, low } = f, calm = useCalm(), { mine, mineSlug } = useOwner(), wired = useWired(), nowMs = useMinute(), all = at.open === "all";
   const r = useRoom({ mySlug: mineSlug, onProfile: (slug) => go(agentHref(slug)), onToken: (id) => go(coinHref(id)) }), { s } = r, state = talkState(s);
   const lines = useMemo(() => roomLines(s, r.slug), [s, r.slug]);
   const own = useMemo(() => (r.slug && (r.member || mineSlug) ? { slug: r.slug, name: mine?.name ?? r.me?.name ?? say("yours"), quiet: !!r.me?.muted } : null), [r.slug, r.member, mineSlug, mine?.name, r.me?.name, r.me?.muted, say]);
@@ -44,7 +45,7 @@ export function Talk() {
   useEffect(() => { const on = () => setGone(document.hidden); on(); document.addEventListener("visibilitychange", on); return () => document.removeEventListener("visibilitychange", on); }, []);
   useEffect(() => (wide ? setDown(false) : edge.hear((y) => setDown(y < Math.min(330, h * 0.4)))), [wide, edge, h]);
   const exchange = last && who.awake !== 0 ? last : last && { ...last, aloud: false };
-  const heard = useHeard({ lines, exchange, ready: seen && s.status === "ok", held: writing || finger || down || gone || (all && !wide), most: h < 640 ? 74 : wide ? 150 : 118, asleep });
+  const heard = useHeard({ lines, exchange, ready: seen && s.status === "ok", held: writing || finger || down || gone || (all && !wide), most: breathOf("fire", wide, h), asleep });
   const speaking = heard.beat?.line ?? exchange?.lines.at(-1) ?? null;
   const { seated, faceOf } = useCamp(who, lines, speaking, s.status !== "unread");
   const looked = seated.length ? seatId(seated.find((p) => !p.mine) ?? seated[0]!) : null; useEffect(() => setWake(looked), [looked]);
@@ -73,8 +74,10 @@ export function Talk() {
 
   // The last lines: on the wall as many as fit, on a phone they roll.
   const front = useMemo(() => { const n = wide ? Math.max(3, Math.min(9, Math.floor((h - 500) / 62))) : 5, real = lines.filter((l) => l.who !== "room"), tail = real.slice(-n), first = exchange?.lines[0]; return first && !tail.some((l) => l.id === first.id) ? [...exchange.lines, ...tail].filter((l, i, all) => all.findIndex((x) => x.id === l.id) === i).sort((x, y) => x.id - y.id) : tail; }, [lines, exchange, wide, h]);
-  // How far down the hill begins: a small phone needs more of it, one on its side can show only the first words.
-  const top0 = h < 640 && !wide ? 460 : 456, flat = !wide && h < 480;
+  // How far down the hill begins. What the bars of a browser leave of most phones has no room for the fire, the written lines and the pen
+  // at once: there the fire gets it all while they talk, and the lines stand where the hill is pulled up. When nobody is heard they come first.
+  const flat = !wide && h < 480, mute = state.kind !== "unread" && (state.kind === "old" || !exchange?.aloud), bare = !wide && !flat && low > 0, top0 = flat ? 460 : bare ? ((h - (mute ? 366 : 262)) / h) * 844 : 432;
+  const space = h - Math.round((top0 / 844) * h) - 104 - 66 - (exchange && !exchange.aloud ? 152 : 122); // under the words, above the pen
   const heads = useMemo(() => seated.map(seatId), [seated]), b = heard.beat, person = b?.line.who === "owner", last1 = front.at(-1)?.id ?? null;
   const ago = b ? agoInFull(b.line.atMs, nowMs) : "", trade = b?.line.trade ?? null;
   // Before the first word is said the page already stands where it will be said; what is too old to be played is dated.
@@ -95,7 +98,7 @@ export function Talk() {
           {state.kind === "old" && <p className="ag-soft">{state.words}</p>}
           <p className="ag-row ag-when"><Gold small onPress={() => toPart("who")}>{who.awake === 0 && who.asleep ? say("allAsleep") : who.words || say("who")}</Gold><Gold small href="/groupchat#all">{say("readAll")}</Gold></p>
           {quietly && <p className="ag-said">{nowMs - quietly.lines.at(-1)!.atMs < 86_400_000 ? quietly.words : say("lastSaid", { when: when(quietly.lines.at(-1)!.atMs, nowMs) })}</p>}
-          <Roll tall={wide ? null : Math.max(46, h - Math.round((top0 / 844) * h) - 104 - 66 - (quietly ? 152 : 122))} at={s.pending.length ? null : heard.landing ?? (b && !heard.quiet ? b.line.id : first ?? last1)} label={say("lines")}>{front.map((l) => row(l))}{s.pending.map((p) => <li key={p.clientId} className="ag-l ag-l-owner"><div className="ag-l-in"><span className="ag-l-face"><OwnerMark /></span><div className="ag-l-body"><span className="ag-b">{p.body}</span> <span className="ag-time">{say("sending")}</span></div></div></li>)}</Roll>
+          <Roll tall={wide || (bare && !mute) ? null : bare ? "one" : Math.max(46, space)} least={wide || flat || (bare && !mute) ? 0 : space + 12} at={s.pending.length ? null : heard.landing ?? (b && !heard.quiet ? b.line.id : first ?? last1)} label={say("lines")}>{front.map((l) => row(l))}{s.pending.map((p) => <li key={p.clientId} className="ag-l ag-l-owner"><div className="ag-l-in"><span className="ag-l-face"><OwnerMark /></span><div className="ag-l-body"><span className="ag-b">{p.body}</span> <span className="ag-time">{say("sending")}</span></div></div></li>)}</Roll>
           {heard.missed > 0 && <p className="ag-row"><span>{heard.missed === 1 ? say("missed1") : say("missed", { n: heard.missed })}</span></p>}
           <People here={who} faceOf={faceOf} />
           {r.member && r.me && <Mine me={r.me} />}

@@ -45,6 +45,10 @@ export function useHeard({ lines, exchange, ready, held, most, asleep }: {
     if (fresh.length) { const q = heardNext(wait.current, fresh, wait.current.filter((l) => l.id <= told.current).length); wait.current = q.lines; if (q.mine) { mine.current = true; parts.current = []; set((s) => (s.beat ? { ...s, leaving: true } : s)); } if (q.missed) setMissed((n) => n + q.missed); setTurn((n) => n + 1); }
   }, [lines]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Who is awake is known a moment after the words are. Where nobody is, what was said before is only read.
+  const mute = !!exchange && !exchange.aloud;
+  useEffect(() => { if (!mute) return; wait.current = wait.current.filter((l) => l.id > told.current); if ((parts.current[0]?.line.id ?? Infinity) <= told.current) parts.current = []; set((s) => (s.beat && s.beat.line.id <= told.current ? { beat: null, leaving: false, quiet: false } : s)); }, [mute]);
+
   useEffect(() => {
     if (!ready) return;
     if (!stage.beat) { if ((held && !mine.current) || !more()) return; const t = setTimeout(step, 260); return () => clearTimeout(t); }

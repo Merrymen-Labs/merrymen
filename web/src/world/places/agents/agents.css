@@ -50,8 +50,9 @@
 .ag-zone{position:relative;display:inline-block}.ag-zone select{position:absolute;inset:-9px 0;width:100%;height:calc(100% + 18px);opacity:0;cursor:pointer;font-size:16px}.ag-zone:focus-within{outline:3px solid var(--cream);outline-offset:3px;border-radius:12px 15px 11px 16px}
 
 /* ── the last lines, rolling ──────────────────────────────────────────── */
-.ag-roll{position:relative;overflow:hidden;margin:9px -8px 0;padding:0 8px;transition:height .4s var(--spring)}.ag-roll .ag-play{position:relative;margin:0;padding:4px 0 9px;transition:transform .6s var(--spring)}
-.ag-roll:is([data-more],[data-under]){--a:0px;--b:0px;-webkit-mask-image:linear-gradient(transparent,#000 var(--a),#000 calc(100% - var(--b)),transparent);mask-image:linear-gradient(transparent,#000 var(--a),#000 calc(100% - var(--b)),transparent)}.ag-roll[data-more]{--a:22px}.ag-roll[data-under]{--b:var(--ag-under)}
+@property --ag-under{syntax:"<length>";inherits:false;initial-value:0px}
+.ag-roll{position:relative;overflow:hidden;margin:9px -8px 0;padding:0 8px;transition:height .4s var(--spring),--ag-under .5s ease}.ag-roll .ag-play{position:relative;margin:0;padding:4px 0 9px;transition:transform .6s var(--spring)}
+.ag-roll{-webkit-mask-image:linear-gradient(#000 calc(100% - var(--ag-under,0px)),transparent calc(100% - var(--ag-under,0px)));mask-image:linear-gradient(#000 calc(100% - var(--ag-under,0px)),transparent calc(100% - var(--ag-under,0px)))}
 .ag-said{margin:8px 0 0;color:var(--soft)}
 
 /* ── what hangs at the fire ───────────────────────────────────────────── */
@@ -64,12 +65,15 @@
 .ag-tail{position:absolute;left:0;top:100%;overflow:visible;pointer-events:none}.ag-tail g{transform-origin:var(--ag-at) 40px;animation:ag-tail .3s .04s var(--spring) both}.ag-tail[data-bye]{opacity:0;transition:opacity .12s}@keyframes ag-tail{from{opacity:0;transform:scale(.2)}}.ag-hang[data-long] .mw-bubble{transform-origin:var(--ag-at) calc(100% + 40px)!important}
 .ag-hang-in{transition:opacity .18s}.ag-hang[data-tight] .ag-hang-in{opacity:0;pointer-events:none}
 .ag-bit{display:inline-flex;align-items:baseline;gap:7px;flex:none;white-space:nowrap;padding:3px 12px 5px;font-weight:700;font-size:16px;line-height:1.2;color:var(--on);background:#1c1240;clip-path:polygon(3% 8%,97% 0,100% 90%,0 100%);transform:rotate(1.6deg);animation:ag-tag .5s var(--spring) both}.ag-bit:last-child:not(:only-child){transform:rotate(-1.6deg)}.ag-bit i{font-style:normal;font-weight:600;font-size:15px;color:#e9b27a}.ag-bit .mw-dots{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.f[data-wide] .ag-hang{--most:380px}.f[data-wide] .ag-hang .mw-bubble-p{font-size:22px;padding:13px 21px 15px 22px}.f[data-wide] .ag-tag b{font-size:calc(23px/var(--big-k))}.f[data-wide] .ag-tag i{font-size:15px}
+.f[data-wide] .ag-hang{--most:380px}.f[data-wide] .ag-hang[data-broad]{--most:470px}.f[data-wide] .ag-hang .mw-bubble-p{font-size:22px;padding:13px 21px 15px 22px}.f[data-wide] .ag-tag b{font-size:calc(23px/var(--big-k))}.f[data-wide] .ag-tag i{font-size:15px}
+@media (min-width:900px) and (max-height:859px){.f[data-wide] .ag-hang .mw-bubble-p{font-size:19px;padding:11px 18px 12px 19px}.f[data-wide] .ag-tag b{font-size:calc(20px/var(--big-k))}.f[data-wide] .ag-tag i{font-size:14px}}
+@media (min-width:900px) and (max-height:699px){.f[data-wide] .ag-hang{--most:340px}.f[data-wide] .ag-hang .mw-bubble-p{font-size:17px;padding:8px 15px 10px 16px}}
 .ag-hang[data-person] .ag-hang-in{transform:rotate(-1.6deg);animation:ag-land .6s var(--spring) both}@keyframes ag-land{from{opacity:0;transform:rotate(9deg) translateY(-70px)}}
 .ag-tie-in{display:flex;flex-direction:column;align-items:center;gap:0;padding:6px 18px 9px;text-align:center;line-height:1.15;color:var(--on);background:#1c1240;clip-path:polygon(2% 8%,97% 0,100% 92%,1% 100%);white-space:nowrap;rotate:-1.4deg;animation:mw-fade .2s linear both}.ag-tie-in :is(b,.mw-gold){font-family:var(--big);font-weight:800;font-synthesis:none;font-size:calc(23px/var(--big-k));line-height:1.1}.ag-tie-in i{margin-top:3px;font-style:normal;font-weight:600;font-size:14px;color:var(--soft)}.ag-tie-in .mw-dots{display:inline-block;max-width:230px;overflow:hidden;text-overflow:ellipsis}
 html[data-calm] .mw :is(.ag-l-new,.ag-do,.ag-tag,.ag-hang-in,.ag-tail g){animation:mw-fade .2s linear both}html[data-calm] .ag-l-now .ag-l-face{transform:none}
 html[data-typing] .f:not([data-wide]) .ag-foot{bottom:6px}
 @media (max-width:349px){.ag .mw-words{gap:0;padding-inline:4px;margin-inline:-8px}.ag .mw-words>*{padding-inline:7px;font-size:calc(25px/var(--big-k))}}
+@media (max-width:899px) and (max-height:800px){.ag-foot::before{top:-6px;background:linear-gradient(transparent,var(--hill) 12px)}}
 @media (max-height:639px){.ag-foot{margin-top:4px;padding-top:4px}.ag-foot::before{top:-6px;background:linear-gradient(transparent,var(--hill) 12px)}.ag-talk .ag-when{margin-top:-4px}}
 
 /* ── just now: one sentence each ─────────────────────────────────────── */

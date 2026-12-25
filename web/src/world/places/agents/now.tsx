@@ -13,6 +13,7 @@ import { agentHref, coinHref } from "../../logic/place";
 import { useFeed } from "../../logic/useFeed";
 import { useWords } from "../../words";
 import { flat, tagOf } from "./acts";
+import { breathOf } from "./air";
 import { Edge } from "./edge";
 import { Filter } from "./filter";
 import { Hang } from "./hang";
@@ -34,7 +35,7 @@ export function Now() {
   const look = useLooks(useMemo(() => [...new Set(flat(news.rows).flatMap((r) => r.people.map((p) => p.slug)))], [news.rows]));
 
   // ── who walks in on the path ──
-  const [away, setAway] = useState(false), tight = h < 640 && !wide, walk = useWalkers({ rows: news.rows, look, mine: mineSlug ?? null, most: wide ? 150 : 62, mute: tight, held: away }), { act, id, arrived, words } = walk;
+  const [away, setAway] = useState(false), tight = h < 640 && !wide, walk = useWalkers({ rows: news.rows, look, mine: mineSlug ?? null, most: breathOf("path", wide, h), mute: tight, held: away }), { act, id, arrived, words } = walk;
   useEffect(() => (wide ? undefined : edge.hear((y) => setAway(y < Math.min(300, h * 0.36)))), [wide, edge, h]);
   const bring = useCallback((rowId: string) => { walk.bring(rowId); document.querySelector<HTMLElement>(".fhill")?.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); }, [calm, walk.bring]);
   useTouched((who) => { if (who === null || (who !== id && who !== "me")) return; world.touch(id ?? who); walk.next(); return true; });
