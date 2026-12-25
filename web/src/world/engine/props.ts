@@ -2,7 +2,7 @@
  * THINGS THAT STAND IN THE COUNTRY AND THINGS HE HOLDS. Each one is drawn into a `Shape`, so whoever builds a place
  * can put many of them into one draw. One unit is as tall as a person.
  */
-import { Vector3 } from "three";
+import { CylinderGeometry, Vector3 } from "three";
 import { seeded, type Shape } from "./shape";
 
 type Point = [number, number, number];
@@ -61,4 +61,36 @@ export function flowers(s: Shape, x: number, z: number, y: (x: number, z: number
     s.down(0, q * 0.12, 0, 0, 0, 0, 1, 0.55, 1).bud(q * 0.42, o.heart ?? "#ffb13c", h * 0.5).up(); s.up();
   }
   s.rough = rough; return s;
+}
+
+/** A dry stone wall, a person wide and chest high. */
+export function wall(s: Shape, o: { w?: number; h?: number } = {}) {
+  const w = o.w ?? 1.5, h = o.h ?? 0.62, r = seeded(12), tones = ["#8f7fae", "#a08fbb", "#7d6da0", "#b3a2c6", "#8a7596"]; let y = 0;
+  for (let row = 0; y < h; row++) { const tall = 0.13 + r() * 0.05; let x = -w / 2 + (row % 2 ? -0.04 : 0.02) + r() * 0.03; while (x < w / 2) { const l = 0.14 + r() * 0.16, sag = Math.abs(x + l / 2) > w * 0.42 ? 0.86 : 1; s.down(x + l / 2, y + tall / 2, (r() - 0.5) * 0.03, (r() - 0.5) * 0.12, (r() - 0.5) * 0.16, (r() - 0.5) * 0.1, l * 0.52, tall * 0.54 * sag, 0.13).ball(1, tones[Math.floor(r() * 5)]!, 9, 6).up(); x += l * 0.96; } y += tall * 0.9; }
+  // Moss, and a few tufts where the wall leans on the ground.
+  for (let i = 0; i < 7; i++) s.down((r() - 0.5) * w * 0.9, h * (0.86 + r() * 0.16), 0.02, 0, 0, 0, 0.07 + r() * 0.05, 0.022, 0.08).ball(1, i % 2 ? "#6f7f45" : "#87964f", 7, 5).up(); return s;
+}
+/** A field gate on its post. The post is at x = -0.75, so turning the whole thing swings it. */
+export function gate(s: Shape) {
+  const wood = "#a5654a", dark = "#7d4a3a"; s.down(-0.78, 0, 0).box(0.1, 1.76, 0.1, dark).up(); s.down(0.8, 0, 0).box(0.1, 1.76, 0.1, dark).up();
+  for (const [x, k] of [[-0.78, 1], [0.8, 1]] as const) s.down(x, 0.88 * k, 0, 0, 0.78, 0).stick(0.085, 0.01, 0.08, wood, 4).up(); s.down(0, 0.44, 0);
+  for (let i = 0; i < 4; i++) s.down(0, -0.3 + i * 0.22, 0.045, 0, 0, (i % 2 ? 1 : -1) * 0.012).box(1.5, 0.085, 0.036, i % 2 ? "#b87a58" : wood).up(); s.down(0, 0.03, 0.075, 0, 0, 0.4).box(1.52, 0.075, 0.03, "#8f5640").up(); for (const x of [-0.62, 0, 0.62]) s.down(x, 0.03, 0.02).box(0.075, 0.86, 0.036, dark).up(); s.up();
+  s.down(0.62, 0.48, 0.12).box(0.15, 0.13, 0.05, "#c9a24b").down(0, 0.06, 0).rope([[-0.045, 0, 0], [-0.045, 0.075, 0], [0.045, 0.075, 0], [0.045, 0, 0]], 0.013, "#6f6a86", 6, 12).up().up(); return s;
+}
+/** A hand lantern: it hangs from the point where it is held. */
+export function lamp(s: Shape) {
+  const iron = "#4a3f5e", r = s.rough; s.rough = 0; s.rope([[-0.045, -0.045, 0], [-0.034, 0, 0], [0.034, 0, 0], [0.045, -0.045, 0]], 0.0065, iron, 6, 14); s.down(0, -0.075, 0).stick(0.062, 0.018, 0.034, iron, 8).up(); s.down(0, -0.086, 0).stick(0.066, 0.066, 0.012, iron, 8).up(); s.down(0, -0.182, 0).stick(0.052, 0.058, 0.096, "#ffd9a0", 8).up();
+  for (let i = 0; i < 4; i++) { const a = i * 1.5708 + 0.785; s.down(Math.cos(a) * 0.059, -0.184, Math.sin(a) * 0.059).stick(0.0055, 0.0055, 0.1, iron, 5).up(); } s.down(0, -0.2, 0).stick(0.068, 0.064, 0.02, iron, 8).up(); s.rough = r; return s;
+}
+export function leaf(s: Shape) { s.sheet(6, 8, (u, v) => { const w = Math.sin(Math.PI * Math.min(1, v * 1.05)) ** 0.8 * 0.05; return [(u - 0.5) * 2 * w, (v - 0.5) * 0.2, 0.02 * Math.cos((u - 0.5) * 3) + Math.sin(v * 3) * 0.018]; }, (p) => (Math.abs(p.x) < 0.006 ? "#b8622f" : "#e8954a")); s.rope([[0, -0.1, 0.005], [0.01, -0.15, 0]], 0.004, "#8f4a2c", 5, 4); return s; }
+/** A full sack, tied with cord. */
+export function sack(s: Shape) {
+  s.pot([[0, 0], [0.17, 0.004], [0.225, 0.05], [0.235, 0.13], [0.205, 0.22], [0.135, 0.3], [0.066, 0.338], [0.058, 0.352], [0.08, 0.38], [0.112, 0.425], [0.095, 0.43], [0.05, 0.4], [0, 0.39]], (p) => (p.y > 0.345 ? "#e6c79a" : p.y < 0.05 ? "#b98a62" : "#d6ae7e"), 16);
+  s.rope(Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * 6.2832; return [Math.cos(a) * 0.066, 0.348, Math.sin(a) * 0.066] as Point; }), 0.012, "#8a4a34", 6, 20); s.down(0, 0.15, 0.222, -0.12, 0, 0).add(coinPatch(), "#ffc93c", { rough: 0 }).up(); return s;
+}
+const coinPatch = () => new CylinderGeometry(0.075, 0.075, 0.018, 16).rotateX(Math.PI / 2);
+/** A bow as tall as his chest and head, held at its middle, belly towards +z. */
+export function bow(s: Shape, o: { drawn?: number } = {}) {
+  const k = o.drawn ?? 0, wood = "#9a5a38", bend = (t: number): Point => { const a = t * 2 - 1; return [0, a * 0.42 * (1 - 0.05 * k), 0.06 - 0.17 * a * a - 0.05 * k * a * a + (Math.abs(a) > 0.86 ? (Math.abs(a) - 0.86) * 0.5 : 0)]; }, pts = Array.from({ length: 13 }, (_, i) => bend(i / 12));
+  s.rope(pts, (t) => 0.0135 - 0.009 * Math.abs(t * 2 - 1) ** 1.6, wood, 7, 30); s.rope([bend(0.44), bend(0.5), bend(0.56)], 0.0185, "#5a2f4a", 8, 8); s.rope([pts[0]!, [0, 0, pts[0]![2] - 0.012 - 0.2 * k], pts[12]!], 0.0028, "#fff1d6", 4, k ? 2 : 6); return s;
 }

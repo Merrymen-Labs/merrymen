@@ -32,6 +32,12 @@ export class Stage {
     const s = this.s; s.x.to = shot.at[0]; s.y.to = shot.at[1]; s.z.to = shot.at[2]; s.tall.to = shot.tall; s.yaw.to = shot.yaw ?? 0; s.pitch.to = shot.pitch ?? 0.13; s.low.to = shot.low ?? 0.5; s.side.to = shot.side ?? 0.5; s.roll.to = shot.roll ?? 0;
     for (const k of Object.values(s)) { k.w = shot.eager ?? 5; if (now) k.jump(); }
   }
+  /** The shot in which the heights `y0` to `y1` of the world lie between two lines of the page. */
+  fit(y0: number, y1: number, top: number, bottom: number, o: { x?: number; z?: number; yaw?: number; pitch?: number; roll?: number; side?: number; eager?: number } = {}): Shot {
+    const g = this.goal, u = (bottom - top) / (y1 - y0); return { at: [o.x ?? 0, (y0 + y1) / 2, o.z ?? 0], tall: g.h / u, low: ((top + bottom) / 2 - g.y) / g.h, yaw: o.yaw, pitch: o.pitch, roll: o.roll, side: o.side, eager: o.eager };
+  }
+  /** A second look at him in a band across the picture: his eyes, for the moment before he jumps. */
+  strip: { top: number; tall: number; cam: PerspectiveCamera; colour: Color } | null = null;
   /** Lets the camera arrive sooner this time. */
   hurry(w: number) { for (const k of Object.values(this.s)) k.w = w; }
   /** The room it is about to have, not the one it has while the hill still moves. */
@@ -54,7 +60,9 @@ export class Stage {
     this.light.u.uPx.value.set(r.w.x, r.h.x);
     this.shadow.render(gl, this.scene, this.light, this.under, 0.85, 1);
     gl.setScissorTest(false); gl.clear(true, true, false); gl.setViewport(r.x.x, this.H - r.y.x - r.h.x, r.w.x, r.h.x); gl.setScissor(r.x.x, this.H - r.y.x - r.h.x, r.w.x, r.h.x); gl.setScissorTest(true);
-    gl.render(this.scene, this.cam); gl.setScissorTest(false); void k;
+    gl.render(this.scene, this.cam);
+    const b = this.strip; if (b) { const y = this.H - b.top - b.tall; gl.setViewport(r.x.x, y, r.w.x, b.tall); gl.setScissor(r.x.x, y, r.w.x, b.tall); gl.setClearColor(b.colour, 1); gl.clear(true, true, false); gl.setClearColor(NONE, 0); b.cam.aspect = r.w.x / b.tall; b.cam.updateProjectionMatrix(); b.cam.updateMatrixWorld(true); b.cam.layers.set(1); gl.render(this.scene, b.cam); }
+    gl.setScissorTest(false); void k;
   }
   /** Where a point of the world is on the page, in pixels; `in` false when it is behind the camera. */
   onPage(p: Vector3, out = { x: 0, y: 0, in: true }) { const v = V.copy(p).project(this.cam), r = this.r; out.x = r.x.x + ((v.x + 1) / 2) * r.w.x; out.y = r.y.x + ((1 - v.y) / 2) * r.h.x; out.in = v.z < 1; return out; }
@@ -63,4 +71,4 @@ export class Stage {
   get rect(): Rect { return { x: this.r.x.x, y: this.r.y.x, w: this.r.w.x, h: this.r.h.x }; }
   dispose() { this.shadow.target.dispose(); this.gl.dispose(); }
 }
-const V = new Vector3(); void clamp;
+const V = new Vector3(), NONE = new Color(0); void clamp;
