@@ -4,6 +4,7 @@ import { performanceOf } from "@/terminal/agent-performance";
 import type { ProfileAgent } from "@/terminal/profile-view";
 import { statsParts } from "@/terminal/profile-view";
 import { HISTORY_WORDS, returnNotes } from "../../logic/useAgentProfile";
+import { bookWords } from "../../logic/useBookSwitch";
 import { plain, plainAll } from "./plain";
 
 const OLD = /\b(paper|gas|gasless|equity|capital|contributed|accounting|epoch|P&L|portfolio|reconcil\w*|Chart:)\b|—/i;
@@ -21,3 +22,10 @@ test("figures and times come through untouched", () => {
   assert.equal(plain("1,204+ paper trades"), "1,204+ practice trades"); assert.equal(plain("avg hold 7h 12m"), "holds for about 7h 12m");
 });
 test("a sentence nobody foresaw is shown as it came", () => { assert.equal(plain("Something new."), "Something new."); });
+test("what an open book shows is said whole in the words of this place, whichever way it stands", () => {
+  for (const on of [true, false]) { const w = plain(bookWords(on)); assert.notEqual(w, bookWords(on)); assert.doesNotMatch(w, OLD); assert.doesNotMatch(w, /token page/); for (const what of [/trade sizes/, /in dollars/, /what it holds and how much/, /its name among the holders/, /return and the percentage of each trade are public/]) assert.match(w, what); }
+});
+test("a day and an hour are written as everywhere else here", () => {
+  assert.equal(plain("Joined Nov 14, 2026"), "here since 14\u00a0Nov 2026"); assert.equal(plain("as of Dec 22, 05:38 AM"), "as of 22\u00a0Dec, 05:38"); assert.equal(plain("P&L measured Dec 25, 2026, 12:05 AM"), "Return measured 25\u00a0Dec 2026, 00:05");
+  assert.equal(plain("as of Dec 2, 12:30 PM"), "as of 2\u00a0Dec, 12:30"); assert.equal(plain("as of 22. Dez., 05:38"), "as of 22. Dez., 05:38"); assert.equal(plain("Something new in May."), "Something new in May.");
+});

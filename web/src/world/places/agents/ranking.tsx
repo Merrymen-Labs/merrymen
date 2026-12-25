@@ -34,7 +34,7 @@ function Retired({ r }: { r: RetiredRow }) {
 }
 
 export function Ranking() {
-  const say = useWords("agents", AGENTS), { h, wide } = useFrame(), { live, mine, mineSlug, clockShell } = useOwner(), board = useBoard({ agents: live.agents, mine: mine ?? null, retired: live.retired }), [long, setLong] = useState(FIRST), [old, setOld] = useState(FIRST);
+  const say = useWords("agents", AGENTS), { h, wide } = useFrame(), { live, mine, mineSlug, clockShell } = useOwner(), { wired } = useWired(), board = useBoard({ agents: live.agents, mine: mine ?? null, retired: live.retired }), [long, setLong] = useState(FIRST), [old, setOld] = useState(FIRST);
   const ranking = useMemo(() => readRanking({ rows: board.rows, folded: board.folded, mineSlug: mineSlug ?? null, nowSec: board.nowSec, read: live.reads.board, retiredAgents: live.retiredAgents }), [board.rows, board.folded, mineSlug, board.nowSec, live.reads.board, live.retiredAgents]);
   const slugs = useMemo(() => ranking.groups.flatMap((g) => g.rows.map((r) => r.a.slug)), [ranking.groups]), look = useLooks(slugs), flags = ranking.strip?.flags ?? NONE, own = flags.find((f) => f.mine) ?? null;
   const seat = useMemo<Seat | null>(() => (mineSlug && slugs.includes(mineSlug) ? { id: mineSlug, look: look(mineSlug), doing: "awake", mine: true } : null), [mineSlug, slugs, look]); useAlone("field", seat);
@@ -54,6 +54,7 @@ export function Ranking() {
           {g.rows.length > long && <p className="ag-more"><Gold onPress={() => setLong((n) => n + 40)}>{say("showMore")}</Gold></p>}
         </section>)}
         <div className="ag-rank-foot">
+          {slugs.some((x) => x !== mineSlug && wired.includes(x)) && <p className="ag-small">{say("tiedWho")}</p>}
           <Fold label={say("howMeasured")}><p className="ag-long">{HOW_RETURNS_ARE_MEASURED}</p></Fold>
           {ranking.retired && <Fold label={ranking.retired.caption}>{ranking.retired.rows.length ? <><Rows label={ranking.retired.caption}>{ranking.retired.rows.slice(0, old).map((r, i) => <Retired key={`${r.slug ?? r.name}.${i}`} r={r} />)}</Rows>{ranking.retired.rows.length > old && <p className="ag-more"><Gold onPress={() => setOld((n) => n + 40)}>{say("showMore")}</Gold></p>}</> : <p className="ag-long">{say("retiredOnlyCount")}</p>}</Fold>}
           {ranking.foot && <p className="ag-small">{ranking.foot}</p>}

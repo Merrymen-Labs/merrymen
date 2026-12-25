@@ -14,7 +14,7 @@ import { beatsOf, heardNext, stillThere, type Beat } from "./speak";
 let heardTo: number | null = null;
 export const forgetHeard = () => { heardTo = null; };
 
-export type Heard = { beat: Beat | null; /** It goes back into its tail. */ leaving: boolean; /** All of it at once: it was heard before. */ quiet: boolean; missed: number; playing: boolean; /** Somebody else speaks after this one. */ more: boolean; /** The exchange is about to be heard, and not a word of it was said yet. */ fresh: boolean; again: () => void; next: () => void };
+export type Heard = { beat: Beat | null; /** It goes back into its tail. */ leaving: boolean; /** All of it at once: it was heard before. */ quiet: boolean; missed: number; playing: boolean; /** Somebody else speaks after this one. */ more: boolean; /** The exchange is about to be heard, and not a word of it was said yet. */ fresh: boolean; /** What the reader just said, on its way to the fire. */ landing: number | null; again: () => void; next: () => void };
 
 export function useHeard({ lines, exchange, ready, held, most, asleep }: {
   lines: readonly RoomLine[]; exchange: Exchange | null; ready: boolean; held: boolean; /** Letters in one breath. */ most: number;
@@ -56,6 +56,8 @@ export function useHeard({ lines, exchange, ready, held, most, asleep }: {
   // ── the picture follows ──
   const { beat } = stage;
   useEffect(() => { if (!beat || stage.quiet || beat.line.who !== "agent") return; const id = seatId(beat.line); if (asleep(id)) return; world.say(id, beat.words); return () => world.say(id, null); }, [beat, world]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A person has no mouth here. Their words land in the fire: it throws sparks, and whoever is awake looks there.
+  useEffect(() => { if (beat && !stage.quiet && beat.part === 0 && beat.line.who === "owner") world.touch("fire"); }, [beat, world]); // eslint-disable-line react-hooks/exhaustive-deps
   // A trade told here: they stand up and hold up the coin, and put it away when somebody else speaks.
   useEffect(() => {
     if (!beat || beat.line.who !== "agent") return; const id = seatId(beat.line), t = asleep(id) ? null : beat.line.trade;
@@ -66,7 +68,7 @@ export function useHeard({ lines, exchange, ready, held, most, asleep }: {
 
   const replay = () => { if (!exchange) return; parts.current = []; wait.current = [...exchange.lines]; setMissed(0); set({ beat: null, leaving: false, quiet: false }); setTurn((n) => n + 1); };
   return useMemo(() => ({ // eslint-disable-line react-hooks/exhaustive-deps
-    ...stage, missed, playing: !!stage.beat && !stage.quiet, more: more(), fresh: !stage.beat && !!exchange?.aloud && (heardTo ?? 0) < (exchange.lines.at(-1)?.id ?? 0),
+    ...stage, missed, playing: !!stage.beat && !stage.quiet, more: more(), landing: wait.current[0]?.byReader ? wait.current[0].id : null, fresh: !stage.beat && !!exchange?.aloud && (heardTo ?? 0) < (exchange.lines.at(-1)?.id ?? 0),
     again: () => replay(),
     // A touch on the last one says it all again: what was said last never goes away by itself.
     next: () => { if (more()) set((s) => (s.beat ? { ...s, leaving: true } : s)); else if (exchange?.aloud) replay(); },

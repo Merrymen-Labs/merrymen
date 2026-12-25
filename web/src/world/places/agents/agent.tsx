@@ -37,6 +37,7 @@ import { WORD_HREF } from "./last-word";
 import { lastWordsOf } from "./last-words";
 import { Listen } from "./listen";
 import { useMinute } from "./minute";
+import { nameLines } from "./name-lines";
 import { NewsLine } from "./newsrow";
 import { plain, plainAll } from "./plain";
 import { useSend } from "./send";
@@ -44,8 +45,8 @@ import { beatMs, breaths } from "./speak";
 import { useStill } from "./still";
 import { AGENTS } from "./words";
 
-/** Between the lantern's words and the rope there is room for about nine letters, on a small phone for six. */
-const short = (name: string, most: number) => { const all = [...name]; return all.length > most ? `${all.slice(0, most - 1).join("").trimEnd()}…` : name; };
+/** The name in the big letters, a long one in lines. It is read out once and whole. */
+function Name({ name, size }: { name: string; size: number }) { return <><span className="mw-sr">{name}</span><span className="ag-lines" aria-hidden="true">{nameLines(name).map((l, i) => <Big key={i} tone="name" size={size} label="">{l}</Big>)}</span></>; }
 /** The name goes before the hill reaches it: a face is never read through letters. */
 function Fading({ children }: { children: ReactNode }) {
   const el = useRef<HTMLDivElement>(null), { edge, wide, h } = useFrame();
@@ -53,16 +54,16 @@ function Fading({ children }: { children: ReactNode }) {
   return <div ref={el}>{children}</div>;
 }
 export function Agent({ slug }: { slug: string }) {
-  const say = useWords("agents", AGENTS), { h, w, wide, back } = useFrame(), { agent, profile, profileTheses, profileError, profileRefresh, ownerFeedReady, live } = useOwner(), isMine = ownsProfile(ownerFeedReady, live.mine, slug), look = useLooks([slug])(slug), room = useGroupChat();
+  const say = useWords("agents", AGENTS), { h, wide, back } = useFrame(), { agent, profile, profileTheses, profileError, profileRefresh, ownerFeedReady, live } = useOwner(), isMine = ownsProfile(ownerFeedReady, live.mine, slug), look = useLooks([slug])(slug), room = useGroupChat();
   const shown = agent?.slug === slug ? agent : null, name = shown?.name ?? live.agents.find((a) => a.slug === slug)?.name ?? null, missing = !shown && /not found/i.test(profileError);
   const state = room.roomFresh ? room.room?.presence.find((p) => p.slug === slug)?.state ?? null : null, asleep = state === "asleep";
   const seat = useMemo<Seat | null>(() => (missing ? null : { id: slug, look, doing: asleep ? "asleep" : "awake", ...(isMine ? { mine: true } : {}) }), [missing, slug, look, asleep, isMine]); useAlone("page", seat);
   const posts = useMemo(() => (profile || !shown ? profileTheses : live.theses).filter((t) => t.slug === slug), [profile, shown, profileTheses, live.theses, slug]), deeds = useDeeds(posts), nowMs = useMinute();
-  const tight = !wide && h < 720, low = tight || !name || [...name].length > 16;
+  const tight = !wide && h < 720, lines = name ? nameLines(name).length : 0, two = lines === 2 && !wide && h >= 800, low = tight || !lines || lines > (wide || two ? 2 : 1);
   return <>
     {name && !missing && <Voice slug={slug} id={isMine ? "me" : slug} name={name} look={look} rows={deeds.rows} tight={tight} asleep={asleep} nowMs={nowMs} />}
-    {name && !low && <InSky className="ag-sky"><Fading><Big tone="name" size={wide ? 150 : 92} label={name}>{name}</Big></Fading></InSky>}
-    <OnHill label={name ? say("pageOf", { name }) : say("page")} title={name ? short(name, w < 350 ? 6 : wide ? 16 : 9) : undefined} top={wide ? "half" : tight ? 470 : 536} className="ag ag-page">
+    {name && !low && <InSky className="ag-sky"><Fading><Name name={name} size={wide ? (lines > 1 ? 84 : 150) : lines > 1 ? 58 : 92} /></Fading></InSky>}
+    <OnHill label={name ? say("pageOf", { name }) : say("page")} title={name ?? undefined} top={wide ? "half" : tight ? 470 : two ? 566 : 536} className="ag ag-page">
       {shown ? <Page key={slug} agent={shown} look={look} isMine={isMine} low={low} tight={tight} deeds={deeds} posts={posts} nowMs={nowMs} summary={!profile} failed={!!profileError} retry={() => profileRefresh.current?.()} />
         : missing ? <div className="ag-none"><Head as="h2" size="m">{say("nobodyThere")}</Head><p><Gold href={WORD_HREF.ranking}>{say("toRanking")}</Gold></p></div>
         : profileError ? <Trouble onRetry={() => profileRefresh.current?.()}>{say("pageUnread")}</Trouble> : <Mist>{say("lookingUp")}</Mist>}
@@ -84,17 +85,19 @@ function Page({ agent, look, isMine, low, tight, deeds, posts, nowMs, summary, f
   // Practice is said once for one thing: where the number of its trades says it, no second line does.
   const told = stats.some((s) => /practice/.test(s)), does = agent.mode === "paper" ? (told ? null : say("onPractice")) : agent.mode && agent.mode !== "live" ? say("notNow") : null, unread = summary && failed, reading = summary && !failed;
   const facts = [p.g.known === false || !agent.thesis ? "" : strategyName(p.g.id), ...stats].filter(Boolean).join(", "), figure = r.state === null && p.displayPnl !== null;
+  // Where there is no return and no word for its state, the reason stands in the place of the figure: a bare dash says nothing.
+  const instead = !figure && r.state === null ? p.notes[0] ?? null : null, notes = instead ? p.notes.slice(1) : p.notes;
   return <>
-    {low && <h1 className="ag-name"><Big tone="name" size={tight ? 60 : 72} label={agent.name}>{agent.name}</Big></h1>}
+    {low && <h1 className="ag-name"><Name name={agent.name} size={tight ? 60 : 72} /></h1>}
     {failed && <p className="ag-warn" role="status">{say(summary ? "partly" : "older")} <Gold small onPress={retry}>{say("retry")}</Gold></p>}
     <Head as={low ? "h2" : "h1"} size="m">{how}</Head>
     <p className="ag-small ag-facts">{isMine && <span>{say("othersSee")}</span>}{facts && <span>{facts}.</span>}{does && <span className="ag-wood">{does}</span>}{x && <span>{say.with("ownerIs", { owner: <Gold small href={x}>{agent.owner}</Gold> })}</span>}</p>
     {!isMine && <Listen slug={slug} name={agent.name} look={look} />}
 
     <section className="ag-part ag-return" aria-label={plain(p.returnLabel)}>
-      <p className={figure ? "ag-fig" : "ag-fig ag-fig-words"} data-tone={figure ? (p.displayPnl! > 0 ? "more" : p.displayPnl! < 0 ? "less" : undefined) : undefined} data-wood={r.book === "paper" || undefined}>{p.returnWords}</p>
-      <p className="ag-under-fig">{plain(p.returnLabel)}{r.note && `, ${plain(r.note)}`}{r.asOf && `, ${r.asOf}`}{r.pnl !== null && `. ${say("thatIs", { usd: r.pnl })}`}</p>
-      {p.notes.map((words) => <p key={words} className="ag-small">{plain(words)}</p>)}
+      <p className={figure ? "ag-fig" : "ag-fig ag-fig-words"} data-tone={figure ? (p.displayPnl! > 0 ? "more" : p.displayPnl! < 0 ? "less" : undefined) : undefined} data-wood={r.book === "paper" || undefined}>{instead ? plain(instead) : p.returnWords}</p>
+      {!instead && <p className="ag-under-fig">{plain(p.returnLabel)}{r.note && `, ${plain(r.note)}`}{r.asOf && `, ${plain(r.asOf)}`}{r.pnl !== null && `. ${say("thatIs", { usd: r.pnl })}`}</p>}
+      {notes.map((words) => <p key={words} className="ag-small">{plain(words)}</p>)}
       {p.history === "paper" ? null : p.history === "ready" ? <Growth agent={agent} look={look} nowMs={nowMs} /> : <p className="ag-small">{plain(HISTORY_WORDS[p.history])}</p>}
       <dl className="ag-counts">
         {agent.performance && <div><dt>{r.book === "paper" ? say("worthPractice") : say("worth")}</dt><dd>{r.value === "Private" ? say("private") : r.value === "—" ? say("unread") : r.value}</dd>{r.held && <dd className="ag-counts-u">{say("pending")}</dd>}</div>}
@@ -120,7 +123,7 @@ function Page({ agent, look, isMine, low, tight, deeds, posts, nowMs, summary, f
 /** The open book. The whole sentence of what it shows stands here before it can be turned, and it turns only when the server kept it. */
 function Book({ on, onChanged, owner }: { on: boolean; onChanged: () => void; owner: string | null }) {
   const say = useWords("agents", AGENTS), b = useBookSwitch({ on, onChanged, owner });
-  return <div className="ag-book"><Flip on={b.shown} busy={b.saving} onFlip={b.toggle} label={<><span className="mw-sr">{b.label}</span><span aria-hidden="true">{say("openBook")}</span></>} hint={b.words} />{b.error && <p role="alert" className="ag-warn">{b.error}</p>}</div>;
+  return <div className="ag-book"><Flip on={b.shown} busy={b.saving} onFlip={b.toggle} label={<><span className="mw-sr">{b.label}</span><span aria-hidden="true">{say("openBook")}</span></>} hint={<span className="mw-sr">{plain(b.words)}</span>} /><p className="ag-small" aria-hidden="true">{plain(b.words)}</p>{b.error && <p role="alert" className="ag-warn">{b.error}</p>}</div>;
 }
 
 /** What it said last, said again over its head, one breath after the other. A touch on it brings what it said before that. */
