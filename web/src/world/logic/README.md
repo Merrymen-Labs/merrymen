@@ -1328,6 +1328,121 @@ The words stay as they are in `terminal/SolanaRecovery.tsx`, all of them: this i
 
 ---
 
+### `useTelegramCreate`: making a Telegram bot
+
+Telegram makes the bot, the owner says yes twice: in Telegram, and here. No token is ever seen or typed. Hosted only.
+
+```ts
+useTelegramCreate({ owner, hasBot, disabled?, onActiveChange?, onAvailableChange?, onConnected, onIntentMissing })
+```
+
+On Home it gets what [`useTelegramSetup`](#usetelegramsetup-and-useturnontelegram-telegrams-next-step) says, in the pack what "Telegram in the pack" under [`useSettingsForm`](#usesettingsform-every-setting-keep-and-undo) says. The two callbacks belong to the hook that owns the place; never write your own.
+
+| Name | Type | What it is |
+|---|---|---|
+| `phase` | see below | Which picture |
+| `intent` | `{ status, botUsername, … } \| null` | The setup that is running |
+| `current` | `{ available, loading, busy, error, telegramUrl, refreshed, … }` | What was read |
+| `begin()`, `confirm()`, `cancel()` | functions | The three presses. All off while `disabled \|\| current.busy` |
+| `tryAgain()`, `checkSetup()` | functions | Read once more |
+| `until(intent)` | `number` | When this setup ends, in ms: at most 30 minutes, on this device's clock |
+| `ended` | truthy when it ended | `intent.status` is `"expired"`, `"cancelled"` or `"error"` |
+
+Everything else it returns is its own.
+
+| `phase` | Draw |
+|---|---|
+| `"signed-out"` | "Sign in to create a Telegram bot." |
+| `"has-bot"` | nothing |
+| `"checking"` | "Checking Telegram…" |
+| `"failed"` | `current.error`, `role="alert"`, and "Try again" (`tryAgain`). With `intent?.status === "connected"` the bot is there and only the settings did not read: "Refresh Settings", the same press |
+| `"unsure"` | "Checking whether your bot was saved.", with "Check setup" (`checkSetup`) and "Cancel" |
+| `"waiting"` | `"waiting_telegram"`: "Approve the new bot in Telegram, then come back here." `"waiting_bot"`: "Pick a name for your bot in Telegram. This updates by itself." The link "Open Telegram" is `current.telegramUrl`; without one "Continue in the Telegram chat you opened, or cancel this setup and start again." And "Cancel" |
+| `"confirm"` | "Telegram created @{`intent.botUsername`}. Check that this is the bot you just created." and "Connect @{`intent.botUsername`}" (`confirm`), off also when `until(intent) <= Date.now() \|\| hasBot`; busy "Connecting…". And "Cancel" |
+| `"connected"` | "Bot saved. Refreshing Settings…", then with `current.refreshed` "Bot saved as @{`intent.botUsername`}. It answers once your agent is running; its link to open it appears below then." |
+| `"ready"` | "Create your bot in Telegram, then confirm its username here. No bot token to copy." and "Set up Telegram" (`begin`); busy "Opening Telegram…". After one that ended: "That setup expired. Start again when you're ready." or "That setup didn't finish. You can start again." |
+| `"unavailable"` | "Bot creation isn't available right now. You can connect an existing bot below." On Home a link to `/settings#telegram` |
+
+**Keep to this**
+
+1. `begin()` straight from the press, never after a movement, a wait or a question: it opens Telegram's tab, and a browser only lets a press do that. If the tab is blocked there is still the link, with `target="_blank" rel="noopener noreferrer"`.
+2. The name of the bot stands beside the yes, always: it is the only thing that tells their bot from another one.
+3. It reads by itself every 3 seconds while someone is in Telegram, and when the page is looked at again. Coming back needs no press.
+4. **Saved is not listening.** The bot answers only when the agent's worker runs. Never say it is live here, never draw it talking.
+5. One box at a time, mounted as long as it is active (`onActiveChange`). While it is active the pack cannot be kept; `useSettingsForm` sees to that when it gets the callbacks.
+
+---
+
+### `useXPosting`: posting on X
+
+```ts
+useXPosting({ owner: view.owner, hosted })
+```
+
+The other two props are for tests. Nothing here belongs to Keep and Undo: every press is its own save, and **no switch moves before the server said it did**.
+
+There from the first moment: `phase`, `read`, `busy`, `note` (`{ text, alert }` or null: `role="alert"` or `"status"`), `load()`, and three refs, `root`, `dialog`, `lead`. In the last five phases of the table also `account`, `handle` and all the presses: ask `phase` first, TypeScript wants it too.
+
+| `phase` | Draw |
+|---|---|
+| `"off"` | nothing: not hosted, or not known yet |
+| `"checking"` | "Checking your X connection…" |
+| `"signed-out"` | `COPY.signedOut` |
+| `"failed"` | `COPY.unread` and "Try again" (`load()`). **Never "Connect"**: it may be posting right now |
+| `"unavailable"` | `COPY.unavailable` |
+| `"not-connected"` | `COPY.blurb`, or `COPY.blurbActive` when `account.repliesActive`; `COPY.connect` (`connect`); `COPY.caption`, which has to be read before that press |
+| `"unnamed"` | "An X account is connected, but merrymen can't show which one. Disconnect it and connect again." and "Disconnect" (`disconnect`) |
+| `"revoked"` | who is connected, `COPY.revoked`, and `COPY.reconnect` (`connect`) only if `account.available`, else `COPY.unavailable` |
+| `"ready"` | everything below |
+
+**Ready, from top to bottom**
+
+| Piece | How |
+|---|---|
+| who | `connectedAs(handle)` and "Disconnect" (`askDisconnect`). With `confirmingDisconnect`: `disconnectAsk(handle)`, "Yes, disconnect" (`disconnect`), "Keep it" (`keepConnected`) |
+| posting | `COPY.toggle`, stands at `account.postingEnabled`, press `onSwitch(next)`. Under it `postingFrom(handle)` or "Off. Nothing is posted until you turn this on." |
+| answers | Only if `account.repliesAvailable \|\| account.replyEnabled`: `COPY.replyToggle`, `account.replyEnabled`, `onReplySwitch(next)`. Under it `replyHint(handle, account.repliesActive)`, or "Turn posting on to allow selected comment replies." Not available: `COPY.repliesUnavailable` |
+| what it posts | Only if `account.prefs`: `COPY.helloAlways`; `COPY.buys` (`chooseBuys`) with `COPY.buysHint` and the link to `/settings#trencher-mode`; `COPY.casual` (`chooseCasual`) with `COPY.casualHint`, or `casualHintActive` when `account.repliesActive`; `COPY.perDay` with "Usual" and 1 to `account.perDayMax` (`choosePerDay(n)`, null is "Usual") and `COPY.perDayHint` |
+| coming up | Only while `account.postingEnabled`: `account.upcoming`, each with its whole `body`, `KIND_LABEL[kind]`, "going out soon" once `dueAt` is past, else "goes out around …", the link `commentUrl(post)` if there is one, and `COPY.skip` (`skip(post.id)`, `aria-label={skipLabel(post)}`). None: `COPY.nothingWaiting` |
+| posted | `account.recent`, with the time and "View on X" only if `STATUS_URL.test(post.url)` |
+
+**The warning.** Switching on, posting or answers, writes nothing. It sets `asking`, and the warning names the account:
+
+| | posting | answers (`asking.replies`) |
+|---|---|---|
+| title | `warningTitle(asking.handle)` | `replyWarningTitle(asking.handle)` |
+| the sentence, first and strongest | `warningLead(asking.handle)` | `replyWarningLead(asking.handle, asking.active === true)` |
+| then every line of | `asking.active ? ACTIVE_WARNING_BODY : WARNING_BODY` | `asking.active ? ANSWER_WARNING_BODY : REPLY_WARNING_BODY` |
+| yes, `confirmWarning()` | `warningYes(asking.handle)` | `replyWarningYes(asking.handle)` |
+| no, `closeWarning()` | `COPY.notNow` | `COPY.notNow` |
+
+1. All lines, unfolded, before the yes. Draw them from `asking`, never from `account`: `asking` was fixed when the switch was pressed, so the text cannot change under the eyes of the one who reads it.
+2. The focus goes to the sentence, never to the yes, so that a held Enter does not agree to something unread. With `dialog` on a native `<dialog>` and `lead` on the sentence (`tabIndex={-1}`) the hook does it, and Escape is yours: `onCancel` with `preventDefault()` and `closeWarning()`. Drawn some other way the hook sets no focus: put it on the sentence yourself.
+3. Switching **off** is one press and asks nothing, also when `account.available` is false.
+4. If another account is connected meanwhile the server refuses the yes and says so in `note`; the hook reads again and shows the new name.
+5. `root` goes on the outermost element, in every phase. Inside a `<details>` the hook opens it for `#x-posting` and reads again whenever it is opened; without one it counts as open. While it is open and posting it reads every 45 seconds, so that "Coming up" is true: that list is the promise of the warning. Do not keep an old copy of it on screen, for a movement or anything else.
+6. The words live in this file, and `terminal/x-posting.test.ts` and the iPhone app hold them to the same sentences. Draw them as they are.
+
+---
+
+### `useLanguagePicker`: the language and the sound
+
+| Name | Type | What it is |
+|---|---|---|
+| `open`, `toggle()`, `setOpen` | `boolean`, functions | A press outside and Escape close it |
+| `box` | ref | On the outermost element: what is "outside" is measured from it |
+| `current` | `{ tag, label, endonym }` | The language now: draw `endonym` |
+| `tag`, `choose(tag)` | `LocaleTag`, function | One of the eleven of `SUPPORTED` (`@/lib/locale`) |
+| `t` | | For `t("lang.choose")`, the name of the button |
+
+1. **Every language in its own name** (`endonym`), each row with its own `lang={l.tag}`, and a sign that needs no reading in front. Who needs this cannot read the rest.
+2. `choose` keeps it in a cookie of this browser and then **loads the whole page anew**. The pack's unkept changes would be gone: while `hasUnsavedChanges`, let them keep or undo first. The same language again does nothing.
+3. It has to be reachable signed out and before anything else is understood.
+
+**The sound** needs no hook of its own: `soundOn` and `toggleSound` of `useShell`. "Sound on" and "Sound off", and what it is for: "A short tone plays when an agent's real-money trade lands." Off until somebody switches it on, kept in this browser. The first press that switches it on must be a real press; the browser lets nothing else make a sound.
+
+---
+
 ## Market, agents, trades
 
 The rules under "For all of them" at the top hold here too. And these:
