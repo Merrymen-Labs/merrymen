@@ -1,14 +1,21 @@
 /** THE RECORDINGS: every one that is named is there, every one that is there is named, none is too big, too long or begins late, and what is spoken is what stands on the page. */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { ASK } from "../places/first/ask/words";
+import { FIRST } from "../places/first/words";
+import { PLAY } from "../places/home/play/words";
+import { HOME } from "../places/home/words";
+import { SHOW } from "../words-show";
+import { WORLD } from "../words-world";
 import { voice as john } from "./john";
 import { voice as robin } from "./robin";
 import { voice as wren } from "./wren";
 import type { Body, Utter, Voice } from "./types";
 
-type Row = { file: string; figure: Body; kind: "sound" | "line"; key: string; says: string; asked: string; model: string; voice: string; generation: string; date: string; secs: number; lufs: number; peak: number; lead: number; bytes: number; hit?: number; words?: number[] };
+type Row = { file: string; figure: Body; kind: "sound" | "line"; key: string; says: string; asked: string; model: string; voice: string; generation: string; date: string; secs: number; lufs: number; peak: number; lead: number; bytes: number; hit?: number; words?: number[]; hash?: string };
 const HERE = fileURLToPath(new URL(".", import.meta.url)), ALL: Record<Body, Voice> = { robin, john, wren }, WHO = Object.keys(ALL) as Body[], rows = (JSON.parse(readFileSync(`${HERE}manifest.json`, "utf8")) as { files: Row[] }).files, path = (url: string) => fileURLToPath(url).slice(HERE.length);
 const inside = (v: Voice) => [...Object.entries(v.sounds).flatMap(([k, l]) => l.map((c) => ({ kind: "sound", key: k, file: path(c[0]), secs: c[1] }))), ...Object.entries(v.lines).map(([text, l]) => ({ kind: "line", key: text, file: path(l[0]), secs: l[1] }))];
 /** The frames of a file: how long it is, how fine, and in how many channels. */
@@ -45,4 +52,14 @@ test("each of the three can make every sound, or has one that stands in for it, 
 
 test("a sentence has one beginning for each of its words, in order, and none after its end", () => {
   for (const who of WHO) for (const [text, [file, secs, words]] of Object.entries(ALL[who].lines)) { assert.equal(words.length, text.match(/\S+/g)?.length, `${who}: "${text}"`); assert.ok(words.every((w, i) => w >= (words[i - 1] ?? 0) && w < secs), `${who}: "${text}" ${words.join(" ")}`); assert.ok(words[0]! < 0.25, `${path(file)}: the first word comes after ${words[0]} s`); }
+});
+
+test("what was recorded is what stands on the page today, word for word: a voice that says something else than the page is worse than none", () => {
+  const PAGES: Record<string, Record<string, unknown>> = { play: PLAY, world: WORLD, show: SHOW, home: HOME, first: FIRST, ask: ASK }, old = new Map<string, string>();
+  for (const r of rows.filter((q) => q.kind === "line")) {
+    assert.equal(r.hash, createHash("sha256").update(r.says).digest("hex").slice(0, 12), `${r.file}: the list was changed by hand`);
+    // "show.lossStop+lossStopWhy" are two sentences of one page, said in one breath.
+    for (const key of r.key.split(" ")) { const [page = "", names = ""] = key.split("."), now = names.split("+").map((n) => PAGES[page]?.[n]).join(" "); if (now !== r.says) old.set(key, `${key}: the page says "${now}", the recording "${r.says}"`); }
+  }
+  assert.deepEqual([...old.values()], [], "Nobody hears the old words, a small sound is played instead. Change them in make/lines.mjs too, and record them again: node web/src/world/voice/make/make.mjs --help");
 });
