@@ -15,7 +15,7 @@
  * Server only: it opens the store of permissions. Which mode the server runs in
  * is the route's to know (client-env.test.ts), so the caller says it.
  */
-import { createPublicClient, type Address } from "viem";
+import { BaseError, ContractFunctionZeroDataError, createPublicClient, type Address } from "viem";
 import { grantTrencher, robinhoodChain, TRENCHER_VAULT_ABI, type StoredGrant } from "@merrymen/core";
 import { getGrantStore } from "@merrymen/grant-store";
 import { webChainRead } from "./chain-read";
@@ -37,7 +37,7 @@ export async function newCoinVaultOf(
   const client = createPublicClient({ chain: robinhoodChain, transport: webChainRead() }), left = budget(WAIT_MS);
   const named = await within(left(ONE_MS), namedVault(account, hosted), () => null).catch(() => null);
   if (named) {
-    const owner = await within(left(ONE_MS), client.readContract({ address: named, abi: TRENCHER_VAULT_ABI, functionName: "owner" }), () => null).catch(() => null);
+    const owner = await within(left(ONE_MS), client.readContract({ address: named, abi: TRENCHER_VAULT_ABI, functionName: "owner" }), () => null).catch((e) => (hasNone(e) ? "nobody" : null));
     // No answer is not "it is somebody else's": the permission stands until the chain says otherwise.
     if (owner === null || owner.toLowerCase() === account.toLowerCase()) return named;
   }
@@ -46,6 +46,9 @@ export async function newCoinVaultOf(
     .then((found) => (found ? (found.trencherVaultAddress as Address) : null))
     .catch(() => null);
 }
+
+/** The chain did answer: what stands there names no owner, so it is no vault of anybody's. A busy node says something else. */
+const hasNone = (e: unknown) => e instanceof BaseError && e.walk((x) => x instanceof ContractFunctionZeroDataError || (x as { code?: unknown }).code === 3) !== null;
 
 async function namedVault(account: Address, hosted: boolean): Promise<Address | null> {
   const grant = hosted ? await permissionOf(account) : (await readOwnAgent(LOCAL)).grant;
