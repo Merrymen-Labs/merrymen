@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { held, KEY, KEY_OWNER, signing } from "./stand-in-signing";
 import { act } from "react";
-import { BOX, GRANT, ME, NOW, settle, shellOf, type Standing } from "./stand-in";
+import { BOX, GRANT, ME, NOW, settle, type Standing } from "./stand-in";
 import { has, hasNot, nothing, OTHER, paper, sec, when, writes, type Page, type Server } from "./stand-in-papers";
 import { key, toldBy, wait } from "../../kit/test-hand";
 import { GRANT_V4_ADAPTER, WALL_TOO_WIDE } from "@merrymen/core";
@@ -46,11 +46,10 @@ describe("what stands there", () => {
   // Two windows side by side: this one never sleeps, so nothing but the frame notices that somebody else signed in.
   it("whoever signs in next in the same browser never reads the former one's permission, account or end", async () => {
     const theirs = { ...GRANT, smartAccount: `0x${"4d".repeat(20)}`, owner: OTHER, caps: { ...GRANT.caps, perTradeUsdg: 25, dailyUsdg: 200 } }, o: Server & { at?: string } = {}, mine = BOX.slice(2).match(/.{4}/g)!;
-    const shell = () => { const a = shellOf({ status: { grant: theirs } }).account!; return { epoch: 1, account: { ...a, session: { ...a.session, address: OTHER } } }; };
     for (const at of ["/grant", "/grant#renew", "/you#keys", "/grant#permission-security"]) {
       o.at = at; o.as = undefined; o.grant = GRANT;
       await paper({}, async (p) => {
-        const before = p.text(); o.as = OTHER; o.grant = theirs; await p.become({ reading: true, shell: { epoch: 1 } }); await p.become({ shell: shell() }); await settle(8);
+        const before = p.text(); o.as = OTHER; o.grant = theirs; await p.become({ reading: true }); await p.become({ as: OTHER, status: { grant: theirs } }); await settle(8);
         const after = p.text(); if (at === "/grant") { assert.match(before, /\$10 on one buy and \$50 in a day/); has(p, "I may spend $25 on one buy and $200 in a day"); }
         assert.ok(!mine.every((four) => after.includes(four)), `${at} still names the former account: ${after}`); hasNot(p, "$10 on one buy"); nothing(p);
       }, o);

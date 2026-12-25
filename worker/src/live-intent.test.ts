@@ -316,14 +316,19 @@ describe("switching INTO paper cannot be taken silently", () => {
   });
 
   it("and so does the settings control", () => {
-    const settings = readFileSync(
-      path.join(__dirname, "..", "..", "web", "src", "terminal", "screens", "Settings.tsx"),
-      "utf8",
-    );
-    // Rendered only on the way OUT of live — an owner who was never live has no
-    // real position to strand, and a warning they cannot act on is noise.
-    assert.match(settings, /!liveTradingVal && \(view\.values\.liveTradingEnabled/);
-    assert.match(settings, /stops managing them/i);
+    const settings = (file: string) =>
+      readFileSync(path.join(__dirname, "..", "..", "web", "src", "world", "places", "settings", file), "utf8");
+    // Asked only on the way OUT of live — an owner who was never live has no
+    // real position to strand, and a warning they cannot act on is noise. It
+    // stands in the question itself, and nothing else there switches it off.
+    // The page, drawn and read: web/src/world/places/settings/honesty.test.ts.
+    const gate = settings("things/gate.tsx");
+    assert.match(gate, /\{!on \? <>[\s\S]*?: asks \? <YesCard [^\n]*lines=\{\[say\("real_leave"\)\]\}[^\n]*onYes=\{\(\) => void turn\(false\)\}/);
+    assert.equal(gate.split("turn(false)").length, 2, "one way to switch it off, and it is that question");
+    const says = settings("words.ts").match(/real_leave: "([^"]*)"/)?.[1] ?? "";
+    assert.match(says, /bought with real money/);
+    assert.match(says, /I stop looking after them: no stop loss, no take profit, no sales/);
+    assert.match(says, /nothing is sold/);
   });
 });
 
