@@ -108,7 +108,7 @@ export class Cord {
   constructor(svg: SVGSVGElement, private readonly len = 7.6, now = false) { this.b = Array.from({ length: 9 }, (_, i) => ({ x: 62, y: i * len, px: 62, py: i * len })); this.paths = [...svg.querySelectorAll(":scope > path")].map((p) => new Pen(p, "d")); this.handle = new Pen(svg.querySelector("g")!, "transform"); if (now) this.hang.jump(0); this.tick(0.016, true); }
   ring() { this.yank = 0.22; }
   tick(dt: number, calm: boolean) {
-    if (calm) this.hang.jump(0); const top = this.hang.step(dt), b = this.b, n = b.length - 1, k = dt * dt * 1500; b[0]!.x = 62; b[0]!.y = top - 6; b[4]!.x += (Math.random() - 0.5) * 0.02; this.yank = Math.max(0, this.yank - dt);
+    if (calm) this.hang.jump(0); const top = this.hang.step(dt), b = this.b, n = b.length - 1, k = dt * dt * 1500; b[0]!.x = 62; b[0]!.y = top - 6; if (this.pull || this.yank > 0 || !this.hang.still) b[4]!.x += (Math.random() - 0.5) * 0.02; /* beads in a perfect line never bend */ this.yank = Math.max(0, this.yank - dt);
     for (let i = 1; i <= n; i++) { const p = b[i]!, vx = (p.x - p.px) * 0.985, vy = (p.y - p.py) * 0.985; p.px = p.x; p.py = p.y; p.x += vx; p.y += (this.pull || this.yank > 0 ? vy : clamp(vy * 0.93, -3.2, 9)) + k; }
     const rest = top - 6 + this.len * n, end = b[n]!;
     for (let it = 0; it < 14; it++) {

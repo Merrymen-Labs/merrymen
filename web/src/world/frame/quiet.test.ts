@@ -44,7 +44,7 @@ test("the lantern burns at thirty pictures a second, and one that hangs still wr
   const again = new Lamp(d.svg); again.out = true; again.tick(1 / 60, true); assert.equal(d.p[6]!.at.get("d"), "", "also when somebody else takes the lantern over");
 });
 
-test("a rope nobody touches comes to rest", () => {
-  const d = drawing(3), c = new Cord(d.svg); for (let i = 0; i < 360; i++) c.tick(1 / 60, false); const hung = d.all(); for (let i = 0; i < 120; i++) c.tick(1 / 60, false); assert.ok(d.all() - hung < 60, `${d.all() - hung} lines in two seconds, before it was 480`);
-  c.ring(); c.tick(1 / 60, false); c.tick(1 / 60, false); assert.ok(d.p[0]!.n > 0 && d.all() > hung + 2);
+test("a rope nobody touches comes to rest, and one that was rung swings", () => {
+  const d = drawing(3), c = new Cord(d.svg); for (let i = 0; i < 600; i++) c.tick(1 / 60, false); const hung = d.all(); for (let i = 0; i < 120; i++) c.tick(1 / 60, false); assert.ok(d.all() - hung <= 8, `${d.all() - hung} lines in two seconds, before it was 480`);
+  c.ring(); for (let i = 0; i < 30; i++) c.tick(1 / 60, false); assert.ok(d.all() > hung + 40, "it answers");
 });
