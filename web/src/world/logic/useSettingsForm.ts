@@ -481,7 +481,7 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
       symbol: newToken.symbol.trim(),
       address: newToken.address.trim(),
       decimals: Number(newToken.decimals),
-    };
+    } as CustomToken; // what it claims to be; the next lines ask whether it is
     // The four reasons are said on the page, in the reader's language. $MERRYMEN is one of them: every signer drops it from
     // the sealed tokens and the worker never watches it. A name that is taken is another: the list is kept by name, and an
     // owner's coin called like a stock would have made the agent buy the stock.
