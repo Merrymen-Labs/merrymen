@@ -14,11 +14,12 @@ import type { Grant } from "@/lib/session";
 import { fill } from "../words";
 import { START } from "./stop-words";
 import type { StartAgain } from "./useStartAgain";
+import type { KnownAccount } from "./who-signs";
 
 const ME = `0x${"a1".repeat(20)}`, THEM = `0x${"b2".repeat(20)}`;
 const OLD = { smartAccount: `0x${"c3".repeat(20)}`, owner: ME, sessionKeyAddress: `0x${"e5".repeat(20)}`, chainId: 4663, grantedAt: 1, expiresAt: 9e9, caps: { perTradeUsdg: 25, dailyUsdg: 125, expiryDays: 30, maxDrawdownPct: 5, maxOpsPerDay: 24 } } as unknown as Grant;
 const NEW = { ...OLD, sessionKeyAddress: `0x${"f6".repeat(20)}`, grantedAt: 2 } as Grant;
-const stopped = (address: string | null = ME): AccountState => ({ session: { hosted: true, address }, status: { exists: false, tenant: address, stored: true } });
+const stopped = (address: string | null = ME, last?: KnownAccount): AccountState => ({ session: { hosted: true, address }, status: { exists: false, tenant: address, stored: true, ...(last ? { last } : {}) } });
 const live = (): AccountState => ({ session: { hosted: true, address: ME }, status: { exists: true, tenant: ME, grant: NEW as never } });
 
 let useStartAgain: typeof import("./useStartAgain").useStartAgain, fullLoad: typeof import("./useStartAgain").fullLoad;
@@ -229,6 +230,52 @@ describe("nothing is saved here", () => {
     await press(bow.retry);
     assert.deepEqual([bow.phase, minted.length, handedOver], ["signed", 1, 1]);
     assert.ok(refreshed > 0);
+  });
+});
+
+describe("the account the agent had", () => {
+  /** Made with a recovery key: this sign-in does not open it. */
+  const KEYED: KnownAccount = { smartAccount: `0x${"c4".repeat(20)}`, chainId: 4663, owner: `0x${"d7".repeat(20)}` };
+
+  it("another one than this sign-in opens is named before the bow, and until the agent is back", async () => {
+    await show(stopped(ME, KEYED));
+    assert.deepEqual([bow.phase, bow.oldAccount], ["number", KEYED]);
+    await press(bow.startAgain);
+    assert.deepEqual([bow.phase, bow.oldAccount], ["signed", KEYED]);
+    await show(live());
+    assert.equal(bow.oldAccount, null);
+  });
+
+  it("also while the wallet that signs is not here yet, and on an install of one's own", async () => {
+    signer = null;
+    await show(stopped(ME, KEYED));
+    assert.deepEqual([bow.phase, bow.oldAccount], ["connect", KEYED]);
+    const own = (last: KnownAccount): AccountState => ({ session: { hosted: false, address: null }, status: { exists: false, ...{ last } } });
+    // Nobody has said yet who will sign there, so nobody knows whether it is another one.
+    await ui.remount(createElement(Hill, { account: own(KEYED) })); await settle();
+    assert.deepEqual([bow.phase, bow.oldAccount], ["connect", null]);
+    signer = ME;
+    await ui.remount(createElement(Hill, { account: own(KEYED) })); await settle();
+    assert.deepEqual([bow.phase, bow.oldAccount], ["number", KEYED]);
+    await ui.remount(createElement(Hill, { account: own({ ...KEYED, owner: ME }) })); await settle();
+    assert.equal(bow.oldAccount, null);
+  });
+
+  it("nothing is said where it is the same account, or where nobody could name one or its owner", async () => {
+    for (const last of [{ ...KEYED, owner: `0x${"A1".repeat(20)}` }, undefined, { ...KEYED, owner: undefined }]) {
+      await ui.remount(createElement(Hill, { account: stopped(ME, last) })); await settle();
+      assert.deepEqual([bow.phase, bow.oldAccount], ["number", null]);
+    }
+  });
+
+  it("nothing is said where the old permission is renewed, or where the agent is live: the account stays", async () => {
+    copies = [OLD];
+    await show(stopped(ME, KEYED));
+    assert.deepEqual([bow.phase, bow.oldAccount], ["renew", null]);
+    copies = [];
+    const keyed: AccountState = { session: { hosted: true, address: ME }, status: { exists: true, tenant: ME, grant: { ...NEW, ...KEYED } as never } };
+    await ui.remount(createElement(Hill, { account: keyed })); await settle();
+    assert.deepEqual([bow.phase, bow.oldAccount], ["none", null]);
   });
 });
 

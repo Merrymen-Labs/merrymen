@@ -23,6 +23,7 @@ import type { Grant } from "@/lib/session";
 import type { AccountState } from "@/terminal/account-state";
 import { requestJson } from "@/terminal/request-json";
 import { useCreate } from "./useCreate";
+import { knownAccount } from "./who-signs";
 
 export type StartAgainPhase = "none" | "checking" | "unread" | "renew" | "connect" | "number" | "signing" | "not-stored" | "signed";
 export type StartAgain = ReturnType<typeof useStartAgain>;
@@ -97,6 +98,10 @@ export function useStartAgain({ account, accountFailed = false, refreshAccount, 
   const phase = again?.phase ?? found, saved = again ? again.saved : make.recovery?.grant?.caps;
   if (login && (found === "renew" || found === "number" || found === "connect")) stood.current = { of: login, phase: found, saved };
 
+  // What is signed anew is for the account this sign-in owns. Where the agent had another one, its money does not come along.
+  const last = account && !account.status.exists && phase !== "renew" ? knownAccount(account) : null;
+  const signer = (session?.hosted ? session.address : make.privyOwner?.account.address)?.toLowerCase();
+
   // Signed and stored: ask now, so nobody waits for the next look at the account.
   useEffect(() => { if (make.armed && pressed.current) refreshAccount(); }, [make.armed]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -111,6 +116,8 @@ export function useStartAgain({ account, accountFailed = false, refreshAccount, 
       if (phase === "renew") open(RENEW);
       else if (phase === "number") { pressed.current = true; make.goLive(); }
     },
+    /** The account the agent had, where this sign-in does not open it: say so before the bow. Null too when nobody could name one. */
+    oldAccount: last?.owner && signer && last.owner.toLowerCase() !== signer ? last : null,
     readAgain: () => { refreshAccount(); setTries((n) => n + 1); },
     /** Signed, but the service did not take it: hands the same permission over again. */
     retry: make.retryActivation,

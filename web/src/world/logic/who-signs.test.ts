@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { whoSigns, type KnownAccount } from "./who-signs";
+import type { AccountState } from "@/terminal/account-state";
+import { knownAccount, whoSigns, type KnownAccount } from "./who-signs";
 
 const MINE = `0x${"aB".repeat(20)}`, OTHER = `0x${"cd".repeat(20)}`, KEYED = `0x${"ef".repeat(20)}`;
 const made = (owner: string | undefined, version?: string, smartAccount = `0x${"11".repeat(20)}`): KnownAccount =>
@@ -8,6 +9,29 @@ const made = (owner: string | undefined, version?: string, smartAccount = `0x${"
 const signedIn = (owner: string) => made(owner, "privy-did-owner-v1");
 const byKey = made(KEYED, "legacy-wallet-owner-v1");
 const older = made(MINE, "privy-did-owner-v1", `0x${"22".repeat(20)}`);
+
+describe("which account the server names", () => {
+  const says = (status: object): AccountState => ({ session: { hosted: true, address: MINE }, status: status as AccountState["status"] });
+
+  it("the permission in force; after a stop the account that had the last one", () => {
+    const grant = signedIn(MINE);
+    assert.equal(knownAccount(says({ exists: true, grant })), grant);
+    assert.equal(knownAccount(says({ exists: false, stored: true, last: older })), older);
+    // One that is in force is the one to ask, whatever was there before it.
+    assert.equal(knownAccount(says({ exists: true, grant, last: byKey })), grant);
+  });
+
+  it("nobody could name one: null, also before the account was read", () => {
+    for (const account of [null, undefined, says({ exists: false }), says({ exists: false, stored: true })]) assert.equal(knownAccount(account), null);
+  });
+
+  it("stopped, in a new browser: the sign-in signs for the account it had, or its recovery key is asked for", () => {
+    const hand = (last: KnownAccount, signIn: string | null = MINE) => whoSigns({ server: knownAccount(says({ exists: false, last })), saved: null, signIn, session: true });
+    assert.deepEqual(hand(older), { hand: "sign-in", account: older });
+    assert.deepEqual(hand(made(KEYED)), { hand: "key", account: made(KEYED) });
+    assert.deepEqual(hand(older, null), { hand: "connect", account: older });
+  });
+});
 
 describe("whose hand signs a withdrawal, row by row", () => {
   it("1: the server's permission, made with this sign-in, whatever else this browser saved", () => {

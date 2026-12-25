@@ -16,6 +16,7 @@
  * answer for a permission made with one: a key box would ask for a thing that
  * does not exist.
  */
+import type { AccountState } from "@/terminal/account-state";
 
 /** What is known of an account: `account.status.grant`, or a permission saved in this browser. */
 export interface KnownAccount {
@@ -24,6 +25,16 @@ export interface KnownAccount {
   owner?: string;
   grantTokens?: readonly string[];
   binding?: { version?: string } | null;
+}
+
+/**
+ * What the server names for this login: the permission in force or, after a
+ * stop, the account that had the last one (SERVER.md, "after a stop"). Null is
+ * "nobody could name one", never "there is none".
+ */
+export function knownAccount(account: AccountState | null | undefined): KnownAccount | null {
+  const status = account?.status as (AccountState["status"] & { last?: KnownAccount }) | undefined;
+  return status?.grant ?? status?.last ?? null;
 }
 
 export type Hand =

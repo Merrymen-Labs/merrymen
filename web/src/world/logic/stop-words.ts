@@ -39,6 +39,8 @@ export const START = {
   renew: "This ends my old permission first and costs a small network fee.",
   /** number */
   number: "This does not cancel my older permission on the chain.",
+  /** number, with an `oldAccount` */
+  elsewhere: "This sign-in doesn't open my old account. Starting again gives me a new one. What is in the old one stays there, and its recovery key takes it out.",
   /** connect */
   connect: "Connect once more, so I can sign.",
   other: "Other numbers",
