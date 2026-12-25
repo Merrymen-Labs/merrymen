@@ -12,10 +12,13 @@
  * Hosted, over the file settings store and no DATABASE_URL, as
  * owner.test.ts runs; the bot claims are kept in node:sqlite through the
  * route's own seam, and getMe is a stubbed fetch.
+ *
+ * What the owner reads then, and the two answers they may give, are pressed in
+ * world/places/settings/telegram.test.ts.
  */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -346,23 +349,3 @@ describe("saves for one account take turns", () => {
 function botOf(token: string): string {
   return token.slice(0, token.indexOf(":"));
 }
-
-describe("the Settings screen's answer to bot_claimed", () => {
-  it("KEEP IT THERE TAKES THE TOKEN OUT OF THE FORM, so the next Save saves everything else", () => {
-    // Left in the draft, the token rode along with every later save, each was
-    // refused the same way, and the owner's other changes were never saved.
-    const src = readFileSync(new URL("../../../terminal/screens/Settings.tsx", import.meta.url), "utf8");
-    const at = src.indexOf("{botClaimed && (");
-    assert.ok(at > 0);
-    const keep = src.slice(at, src.indexOf("Keep it there", at));
-    assert.match(keep, /onClick=\{keepBotThere\}/);
-    assert.match(keep, /Nothing has been saved yet\./, "and the owner is told the save did not land");
-    // What the button does is with the rest of the form's logic.
-    const form = readFileSync(new URL("../../../world/logic/useSettingsForm.ts", import.meta.url), "utf8");
-    const does = form.slice(form.indexOf("function keepBotThere()"));
-    assert.ok(does.startsWith("function keepBotThere()"));
-    const body = does.slice(0, does.indexOf("\n  }"));
-    assert.match(body, /setDraft\(\(\{ telegramBotToken: _kept, \.\.\.rest \}\) => rest\);/);
-    assert.match(body, /setBotClaimed\(null\);/);
-  });
-});

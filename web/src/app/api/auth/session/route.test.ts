@@ -2,9 +2,9 @@
  * GET /api/auth/session says whether this deployment runs Fomo research, so
  * the Settings page shows the Fomo switches only where they do something:
  * always self-hosted, hosted only with MERRYMEN_FOMO_ENABLED=1 (fomo-switch.ts).
+ * What the page makes of the answer is tried in world/places/settings/fomo.test.ts.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { after, it } from "node:test";
 import { GET } from "./route";
 
@@ -36,25 +36,4 @@ it("self-hosted: unless the install switched it off", async () => {
   assert.deepEqual(await session(), { hosted: false, address: null, fomo: true });
   process.env.MERRYMEN_FOMO_ENABLED = "0";
   assert.equal((await session()).fomo, false);
-});
-
-it("the Settings page shows the Fomo section only once the answer is yes", () => {
-  const form = readFileSync(new URL("../../../../world/logic/useSettingsForm.ts", import.meta.url), "utf8");
-  assert.match(form, /setFomoOn\(d\?\.fomo === true\)/);
-  const src = readFileSync(new URL("../../../../terminal/screens/Settings.tsx", import.meta.url), "utf8");
-  const open = src.indexOf("{fomoOn === true && (<>");
-  const heading = src.indexOf("fomo research · traders, coins and theses");
-  const close = src.indexOf("</>)}", heading);
-  assert.ok(open > 0 && heading > open && close > heading, "the section, heading to its last hint, is inside the guard");
-  assert.ok(src.slice(heading, close).includes("settings.hint.fomoHostedOnly"));
-});
-
-it("the Settings proposal box reads an agent's link only once it knows whether Fomo runs, and leaves Fomo out where it does not", () => {
-  const src = readFileSync(new URL("../../../../world/logic/useTellHim.ts", import.meta.url), "utf8");
-  assert.match(src, /if \(linkRead\.current \|\| props\.fomo === null\) return;/, "not before the answer is known");
-  assert.match(src, /\}, \[props\.fomo\]\);/);
-  assert.match(src, /withoutFomoWhereOff\(decodeProposalLink\(param\), props\.fomo\)/);
-  assert.match(src, /withoutFomoWhereOff\(understandSettingsText\(text\), props\.fomo\)/);
-  const page = readFileSync(new URL("../../../../terminal/screens/Settings.tsx", import.meta.url), "utf8");
-  assert.match(page, /fomo=\{fomoOn\}/);
 });
