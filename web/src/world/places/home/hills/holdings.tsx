@@ -41,7 +41,7 @@ type Words = ReturnType<typeof useWords<typeof HILLS>>; type Key = keyof typeof 
 const MOST = { phone: 61, wide: 91 }, FLAGS = 8;
 
 function Open() {
-  const o = useOwner(), { feed, nowMs, checked, simulated, why } = useNow(), f = useFrame(), top = useTop(), say = useWords("hills", HILLS), standing = useStanding(), { account, chat, mine, autonomy } = o, body = o.sources.feed.body;
+  const o = useOwner(), { s, feed, nowMs, checked, simulated, why } = useNow(), f = useFrame(), top = useTop(), say = useWords("hills", HILLS), standing = useStanding(), { account, chat, mine, autonomy } = o, body = o.sources.feed.body;
   const stopped = account?.status.exists !== true, past = stopped || checked, rows = body as { equity?: { cash_usdg?: unknown; vault_usdg?: unknown }[] } | null, last = rows?.equity?.at(-1) ?? null;
 
   // The books say when a line belongs where; a line that somebody may be reaching for stays where it is.
@@ -68,6 +68,7 @@ function Open() {
   const moved = !past && !simulated && mine?.chg24 !== null && mine?.chg24 !== undefined && feed?.contributionsKnown === true ? mine.chg24 : null;
 
   // ── what sells, and what may be sold ──
+  // Quiet is not stopped: an order may still be picked up, and its card says that it runs out if it is not.
   const { settings, refreshSettings } = chat, asked = useRef(false); useEffect(() => { if (settings === null && !stopped && !asked.current) { asked.current = true; refreshSettings(); } }, [settings, stopped, refreshSettings]);
   const wayOf = mine?.mode ?? (typeof setting(settings, "strategy") === "string" ? (setting(settings, "strategy") as string) : null), basket = setting(settings, "basketSymbols"), fast = setting(settings, "trencherFastEnabled");
   const rules: RuleFacts = { state: autonomy.state, still: past || why?.code === "paused" || why?.code === "own-breaker", way: wayOf, stopBps: figure(setting(settings, "strategistStopLossBps")), takeBps: figure(setting(settings, "takeProfitBps")), fast: typeof fast === "boolean" ? fast : null, basket: Array.isArray(basket) ? new Set(basket.map(String)) : null };
@@ -91,7 +92,7 @@ function Open() {
       {/* Level ground tells nothing that the big number does not. */ mode === "paper" && walk && !walk.way.flat && <WalkPaper w={walk} />}
       {!under && <OrderReceipt />}
       {all && all.length > 0 && <ul className="hl-coins" role="list" aria-label={say("held")}>
-        {all.map((h) => <Coin key={h.key} h={h} token={h.token ? known.get(h.token) : undefined} say={say} nowMs={nowMs} rule={once || past ? null : ruleOf(h, rules, covers(signedNow, h.token))} no={past || standing ? "still" : noSale(h, reach)} wood={paper} open={openKey === h.key} under={under === h.key} />)}
+        {all.map((h) => <Coin key={h.key} h={h} token={h.token ? known.get(h.token) : undefined} say={say} nowMs={nowMs} rule={once || past ? null : ruleOf(h, rules, covers(signedNow, h.token))} no={past || (standing && s.kind !== "silent") ? "still" : noSale(h, reach)} wood={paper} open={openKey === h.key} under={under === h.key} />)}
       </ul>}
       {once && !(once === "off" && standing) && all?.some((h) => h.kind !== "thinking") && <p className="hl-rule">{say(ONCE[once])}</p>}
       <div className="hl-money"><Rows>
@@ -116,9 +117,11 @@ function ruleSaid(r: CoinRule, say: Words): string {
 }
 /** Why one cannot be sold on a word, and what helps besides taking it out. */
 const NO: Record<NoSale, readonly [why: Key, help?: readonly [Key, string]]> = {
-  worthless: ["noWorth"], unweighed: ["noWeight"], thinking: ["noThinking"], shared: ["sharedName"], oddName: ["noOddName"], hunted: ["noHunted"], unlisted: ["noUnlisted", ["addCoin", "/settings#trading-basket"]],
+  worthless: ["noWorth"], unweighed: ["noWeight"], thinking: ["noThinking"], shared: ["sharedName"], oddName: ["noOddName"], hunted: ["noHunted"], unlisted: ["noUnlisted", ["addCoin", "/settings#token"]],
   uncovered: ["noUncovered", ["signNew", "/grant#resign"]], curveUnsigned: ["noUncovered", ["signNew", "/grant#resign"]], curvePractice: ["noCurvePractice"],
 };
+/** A stock is put on the list by its name, a coin by its address. */
+const STOCKS = "/settings#trading-basket";
 /** Whatever is worth something can leave with the owner's own key. */
 const LEAVES = new Set<NoSale>(["unweighed", "shared", "oddName", "hunted", "unlisted", "uncovered", "curveUnsigned"]);
 
@@ -128,7 +131,7 @@ function Coin({ h, token, say, nowMs, rule, no, wood, open, under }: { h: Holdin
   // The question is gone and nothing else took the keyboard: it goes back to the word that asked.
   useEffect(() => { if (was.current && !open && (!document.activeElement || document.activeElement === document.body)) sell.current?.querySelector("button")?.focus({ preventScroll: true }); was.current = open; }, [open]);
   const ask = () => { if (open) { chat.setProposal(null); return; } chat.setProposal({ id: "sell", args: { symbol: h.symbol, ...(h.token ? { address: h.token } : {}), ...(h.name ? { name: h.name } : {}) } }); };
-  const oldAt = h.kind === "stock" && token?.feedUpdatedAt ? token.feedUpdatedAt * 1000 : null, why = no && no !== "still" ? NO[no] : null;
+  const oldAt = h.kind === "stock" && token?.feedUpdatedAt ? token.feedUpdatedAt * 1000 : null, why = no && no !== "still" ? NO[no] : null, help = why?.[1];
   return <li className="hl-coin" data-key={h.key} data-open={open || undefined}>
     <span className="hl-art"><Art name={wood ? "woodCoin" : "coin"} size={48} text={(h.name ?? "?").replace(/^\$/, "").slice(0, 5)} /></span>
     <p className="hl-name" data-long={name.length > 11 ? "2" : name.length > 8 ? "1" : undefined}>{token ? <Gold href={coinHref(h.token!)}>{name}</Gold> : name}</p>
@@ -139,7 +142,7 @@ function Coin({ h, token, say, nowMs, rule, no, wood, open, under }: { h: Holdin
         <p>{h.costUsd === null ? say("costUnknown") : say(h.costSure ? "costOf" : "costAbout", { usd: usd(h.costUsd) })}</p></>}
     </div>
     {no === null && <span className="hl-sell" ref={sell}><Gold onPress={ask} expanded={open} label={say("sellOf", { coin: name })}>{say("sell")}</Gold></span>}
-    {(why || rule) && <p className="hl-why">{why ? <>{say(why[0])} {why[1] ? <><Gold small href={why[1][1]}>{say(why[1][0])}</Gold> </> : null}{no !== "still" && no && LEAVES.has(no) ? <Gold small href="/withdraw">{say("takeOut")}</Gold> : null}{rule && !SAID.has(rule.key) && no !== "worthless" && no !== "thinking" ? <> {ruleSaid(rule, say)}</> : null}</> : rule ? ruleSaid(rule, say) : null}</p>}
+    {(why || rule) && <p className="hl-why">{why ? <>{say(why[0])} {help ? <><Gold small href={no === "unlisted" && h.kind === "stock" ? STOCKS : help[1]}>{say(help[0])}</Gold> </> : null}{no !== "still" && no && LEAVES.has(no) ? <Gold small href="/withdraw">{say("takeOut")}</Gold> : null}{rule && !SAID.has(rule.key) && no !== "worthless" && no !== "thinking" ? <> {ruleSaid(rule, say)}</> : null}</> : rule ? ruleSaid(rule, say) : null}</p>}
     {(open || under) && <div className="hl-ask">{open ? <OrderCard /> : null}<OrderReceipt /></div>}
     <Ruled seed={seedOf(h.key)} />
   </li>;

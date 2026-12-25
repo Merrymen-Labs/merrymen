@@ -53,15 +53,17 @@ const brief = (t: number, nowMs: number) => (isToday(t, nowMs) ? clock(t) : shor
 
 /** The land in the picture. */
 export function WalkLand({ w: k, flags, who, nowMs }: { w: Walking; flags: Flags; who: string; nowMs: number }) {
-  const say = useWords("hills", HILLS), { world, go, wide, w, wall } = useFrame(), { way, at, put, rest } = k, n = way.line.length, W = w - wall, side = wide ? 58 : 21, from = useRef<{ x: number; y: number; t: number } | null>(null), [hint, setHint] = useState(false);
+  const say = useWords("hills", HILLS), { world, go, wide, w, wall } = useFrame(), { way, at, put, rest } = k, n = way.line.length, W = w - wall, side = wide ? 58 : 21, from = useRef<{ x: number; y: number; t: number } | null>(null), [hint, setHint] = useState(false), [there, setThere] = useState(false);
   useEffect(() => { setHint(!walked()); }, []);
+  // They ask for it once they have come to the end of the way, not while they are still on it.
+  useEffect(() => { if (!hint || there) return; const look = () => { const p = world.headAt("foot"); if (p && p.x > W * 0.7) setThere(true); }; look(); return world.each(look); }, [hint, there, world, W]);
   useEffect(() => { world.go("market", "coin"); return () => world.data("land", null); }, [world]);
   // A few cents up and down are not mountains: then the land lies flat, and only the figures move.
   const line = useMemo(() => way.line.map((p) => p && { t: p.t, v: way.flat ? 1 : p.v }), [way]);
   useEffect(() => { world.data("land", { id: `worth:${who}`, line, flags, at: at === null ? null : at / (n - 1) }); }, [world, who, line, flags, at, n]);
   const to = (e: PointerEvent) => put(stepAt(way.line, (e.clientX - side) / Math.max(1, W - 2 * side))), known = () => { if (!hint) return; setHint(false); try { localStorage.setItem(HINTED, "1"); } catch { /* then it is said again next time */ } };
   const lowAt = way.line.indexOf(way.low), highAt = way.line.indexOf(way.high), stands = at ?? n - 1, far = (i: number) => Math.abs(i - stands) > n * (wide ? 0.09 : 0.2);
-  const hinting = hint && !wide && at === null;
+  const hinting = hint && there && !wide && at === null;
   return <>
     <div className="hl-rail" {...k.slider}
       onPointerDown={(e) => { from.current = { x: e.clientX, y: e.clientY, t: e.timeStamp }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* it still follows while it is over the picture */ } world.poke("down", e.clientX, e.clientY); if (e.pointerType !== "mouse") to(e); }}

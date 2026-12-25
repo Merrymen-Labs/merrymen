@@ -20,6 +20,13 @@ export function wishesOf(list: readonly Proposal[], o: { names: readonly KnownNa
   });
 }
 
+/** As they stand on the page: what waits for an answer, then what was put aside. One that is `looked` at again opens where its short line stood, so that nothing goes away from under a finger. */
+export function inLine(all: readonly Wish[], looked: readonly string[]): Wish[] {
+  const place = (w: Wish) => (w.is === "aside" ? looked.length + 1 : looked.indexOf(w.id) + 1); return all.filter((w) => w.is !== "waits").sort((a, b) => place(a) - place(b));
+}
+/** Which one the keyboard goes on to when this one's words are gone: the next to answer, else the one before it, else its own short line. */
+export function onFrom(line: readonly Wish[], w: Wish): string { const open = line.filter((x) => x.is !== "aside"), i = open.findIndex((x) => x.id === w.id); return (open[i + 1] ?? open[i - 1] ?? w).id; }
+
 /** The settings take no longer list than this to buy from (app/api/settings). */
 export const LIST_HOLDS = 10;
 /** How many more names fit on it. Null: it was not read, and then nobody is turned away. */

@@ -35,8 +35,10 @@ export function OneWish({ x, picture, say, busy, off, meant, error, onYes, onAsi
 export const Full = ({ say }: { say: Words }) => <>{say("listFull", { n: LIST_HOLDS })} <Gold small href="/settings#trading-basket">{say("openList")}</Gold></>;
 /** The settings did not take it. It stands under the word that was pressed, and comes into sight. */
 export function NotTaken({ error, say }: { error: string; say: Words }) {
-  const why = turnedDown(error), { calm } = useFrame(), box = useRef<HTMLDivElement>(null); useEffect(() => box.current?.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" }), [error, calm]);
-  return <div ref={box} className="hl-not"><Trouble>{say("notAdded")} {why === "full" ? <Full say={say} /> : why.said}</Trouble></div>;
+  const why = turnedDown(error), { calm } = useFrame(), box = useRef<HTMLDivElement>(null);
+  // In braces: a scroll gives something back in new browsers, and what an effect gives back is called when it ends.
+  useEffect(() => { box.current?.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" }); }, [error, calm]);
+  return <div ref={box} className="hl-not"><Trouble>{why === "full" ? <Full say={say} /> : <>{say("notAdded")} {why.said}</>}</Trouble></div>;
 }
 
 /** What was not read is not said to be nothing. */

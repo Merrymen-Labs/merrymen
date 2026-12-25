@@ -28,7 +28,7 @@ import { useStanding } from "./standing";
 import { spotOf, Strung, type Hung, type Spots } from "./strung";
 import { Token } from "./token";
 import { Full, NotTaken, OneWish } from "./wish";
-import { allAtOnce, changeKept, NOTHING_KEPT, readKept, roomIn, stocksOnly, wishesOf, without, type Kept, type Wish } from "./wishes";
+import { allAtOnce, changeKept, inLine, NOTHING_KEPT, onFrom, readKept, roomIn, stocksOnly, wishesOf, without, type Kept, type Wish } from "./wishes";
 import { HILLS } from "./words";
 
 type Words = ReturnType<typeof useWords<typeof HILLS>>;
@@ -44,7 +44,7 @@ export default function Wants() {
 }
 
 /** On somebody's own machine nobody is asked: the list there is theirs to write. */
-function Alone({ say }: { say: Words }) { useAtHome(); return <OnHill label={say("wantsLabel")} top={useTop()} className="hl"><Say>{say("ownMachine")}</Say><div className="hl-do"><Gold href="/settings#trading-basket">{say("addOne")}</Gold></div></OnHill>; }
+function Alone({ say }: { say: Words }) { useAtHome(); return <OnHill label={say("wantsLabel")} top={useTop()} className="hl"><Say>{say("ownMachine")}</Say><div className="hl-do"><Gold href="/settings#token">{say("addOne")}</Gold></div></OnHill>; }
 
 const store = () => { try { return window.localStorage; } catch { return null; } };
 function useKept(owner: string): [Kept, (change: (k: Kept) => Kept) => void] {
@@ -67,7 +67,7 @@ function Open({ owner, again }: { owner: string; again: () => void }) {
   const asked = useRef(false); useEffect(() => { if (settings === null && !asked.current) { asked.current = true; refreshSettings(); } }, [settings, refreshSettings]);
 
   const aside = useMemo(() => new Set(Object.keys(kept.aside)), [kept]), all = useMemo(() => wishesOf(w.proposals, { names: market.names, added: w.added, settings, aside, open: here.id ?? null }), [w.proposals, w.added, market.names, settings, aside, here.id]);
-  const waits = all.filter((x) => x.is === "waits"), rest = [...all.filter((x) => x.is === "asked" || x.is === "shared"), ...all.filter((x) => x.is === "aside")], open = rest.filter((x) => x.is !== "aside");
+  const [looked, setLooked] = useState<readonly string[]>([]), waits = all.filter((x) => x.is === "waits"), rest = inLine(all, looked), open = rest.filter((x) => x.is !== "aside");
 
   // A yes is remembered here until it was signed for and picked up, so that it can be said then.
   const said = waits.filter((x) => !kept.yes[x.id]).map((x) => x.id).join(); useEffect(() => { if (said) keep((k) => ({ ...k, yes: { ...k.yes, ...Object.fromEntries(waits.filter((x) => said.includes(x.id)).map((x) => [x.id, { symbol: x.p.symbol, atMs: Date.now() }])) } })); }, [said]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -87,6 +87,13 @@ function Open({ owner, again }: { owner: string; again: () => void }) {
     if (n <= had.current) { had.current = n; return; } had.current = n; refreshSettings(); const el = head.current; if (!el) return; el.closest(".fhill")?.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" });
     if (!document.activeElement || document.activeElement === document.body) el.focus({ preventScroll: true }); else tell(el.textContent ?? "");
   }, [n, calm, refreshSettings, tell]);
+
+  // ── not now, and looked at again ──
+  // The word that was pressed is gone with its line. The keyboard goes on to the name of the next coin, where a second press does no harm.
+  const onTo = useRef<string | null>(null);
+  useEffect(() => { const id = onTo.current; onTo.current = null; if (!id || (document.activeElement && document.activeElement !== document.body)) return; list.current?.querySelector<HTMLElement>(`[data-id="${id}"] a, [data-id="${id}"] button`)?.focus({ preventScroll: true }); }, [kept, list]);
+  const putAside = (x: Wish) => { onTo.current = onFrom(rest, x); setLooked((l) => l.filter((id) => id !== x.id)); keep((k) => ({ ...k, aside: { ...k.aside, [x.id]: Date.now() } })); };
+  const lookAgain = (x: Wish) => { onTo.current = x.id; setLooked((l) => [...l.filter((id) => id !== x.id), x.id]); keep((k) => ({ ...k, aside: without(k.aside, [x.id]) })); };
 
   // They ask while there is something to ask, and are glad of a yes.
   const [talks, setTalks] = useState(true), asks = open.some((x) => x.is === "asked"); useEffect(() => { if (!asks) return; const t = setTimeout(() => setTalks(false), 5200); return () => clearTimeout(t); }, [asks]);
@@ -124,8 +131,8 @@ function Open({ owner, again }: { owner: string; again: () => void }) {
       </div>
       {w.error && last === "all" && <NotTaken error={w.error} say={say} />}
       <ul ref={list} className="hl-wishes" role="list">{rest.map((x) => (x.is === "aside"
-        ? <li key={x.id} data-id={x.id} className="hl-wish-off"><Token text={x.p.symbol} picture={picture(x.id)} size={32} /><span>{short(x.p.symbol)}</span><Gold small label={say("lookAt", { coin: short(x.p.symbol) })} onPress={() => keep((k) => ({ ...k, aside: without(k.aside, [x.id]) }))}>{say("lookAgain")}</Gold></li>
-        : <OneWish key={x.id} x={x} picture={picture(x.id)} say={say} busy={w.adding === x.p.token || w.adding === "all"} off={busy} meant={here.id?.toLowerCase() === x.id} error={last === x.id ? w.error : ""} onYes={full ? null : () => yes(x)} onAside={() => keep((k) => ({ ...k, aside: { ...k.aside, [x.id]: Date.now() } }))} />))}</ul>
+        ? <li key={x.id} data-id={x.id} className="hl-wish-off"><Token text={x.p.symbol} picture={picture(x.id)} size={32} /><span>{short(x.p.symbol)}</span><Gold small label={say("lookAt", { coin: short(x.p.symbol) })} onPress={() => lookAgain(x)}>{say("lookAgain")}</Gold></li>
+        : <OneWish key={x.id} x={x} picture={picture(x.id)} say={say} busy={w.adding === x.p.token || w.adding === "all"} off={busy} meant={here.id?.toLowerCase() === x.id} error={last === x.id ? w.error : ""} onYes={full ? null : () => yes(x)} onAside={() => putAside(x)} />))}</ul>
     </>}
     <div className="hl-do"><Gold href="/home">{say("back")}</Gold></div>
   </>);

@@ -4,7 +4,7 @@ import test from "node:test";
 import type { Proposal } from "@/app/api/proposals/route";
 import { TAKEN, knownAs } from "../../../logic/shared-name";
 import { readFileSync } from "node:fs";
-import { LIST_HOLDS, allAtOnce, changeKept, readKept, roomIn, stocksOnly, turnedDown, wishesOf, without } from "./wishes";
+import { LIST_HOLDS, allAtOnce, changeKept, inLine, onFrom, readKept, roomIn, stocksOnly, turnedDown, wishesOf, without } from "./wishes";
 
 const at = (n: number) => `0x${n.toString(16).padStart(40, "a")}` as `0x${string}`, NOW = 1_800_000_000_000, DAY = 86_400_000;
 const coin = (n: number, symbol: string, o: Partial<Proposal> = {}): Proposal => ({ token: at(n), symbol, decimals: 18, indexLabel: "whatever its maker wrote", conviction: 3, reason: "It moved.", onCurve: false, priceUsd: 1, fdvUsd: 1, volume24hUsd: 1, buyers24h: 1, watched: false, ...o });
@@ -30,6 +30,13 @@ test("put off means folded away, except for the one an address is about", () => 
   const list = [coin(1, "ACORN"), coin(2, "OWL")], aside = new Set([at(1)]);
   assert.deepEqual(is(list, { aside }), ["aside", "asked"]); assert.deepEqual(is(list, { aside, open: at(1).toUpperCase().replace("0X", "0x") }), ["asked", "asked"]);
   assert.deepEqual(is(list, { aside, added: new Set([at(1)]) }), ["waits", "asked"], "a yes is said louder than a not now");
+});
+
+test("what was put aside lies at the end, and what is looked at again opens right there", () => {
+  const list = [coin(1, "ACORN"), coin(2, "OWL"), coin(3, "BRIAR"), coin(4, "WREN")], line = (aside: number[], looked: number[] = []) => inLine(wishesOf(list, { ...none, aside: new Set(aside.map(at)) }), looked.map(at)), names = (l: ReturnType<typeof line>) => l.map((w) => w.p.symbol).join(" ");
+  assert.equal(names(line([])), "ACORN OWL BRIAR WREN"); assert.equal(names(line([1])), "OWL BRIAR WREN ACORN"); assert.equal(names(line([], [1])), "OWL BRIAR WREN ACORN", "it stays where it was touched"); assert.equal(names(line([2], [1])), "BRIAR WREN ACORN OWL"); assert.equal(names(line([], [2, 1])), "BRIAR WREN OWL ACORN");
+  assert.equal(names(inLine(wishesOf(list, { ...none, added: new Set([at(2)]) }), [])), "ACORN BRIAR WREN", "what was said yes to hangs on the string and stands in no line");
+  const all = line([]), last = line([1, 2, 3]); assert.equal(onFrom(all, all[0]!), at(2)); assert.equal(onFrom(all, all[3]!), at(3), "after the last one it is the one before"); assert.equal(onFrom(last, last[0]!), at(4), "nothing is left to answer: its own line");
 });
 
 test("one yes for all is offered only while it means nothing that was refused, put off or shares a name", () => {

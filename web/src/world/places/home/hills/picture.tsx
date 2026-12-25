@@ -9,7 +9,7 @@ import { HILLS } from "./words";
 export function Picture({ tradeId, name, coin, onClose }: { tradeId: number; name: string; coin: string; onClose: () => void }) {
   const say = useWords("hills", HILLS), p = usePnlCard({ tradeId, symbol: name, onClose }), { state } = p; useQuiet(true, "picture");
   const save = () => { if (state.kind !== "image") return; const a = document.createElement("a"); a.href = state.url; a.download = p.filename; document.body.append(a); a.click(); a.remove(); };
-  return <dialog ref={p.dialog} className="hl-pic" aria-labelledby={p.titleId} aria-describedby={p.noteId} onCancel={p.onCancel} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+  return <dialog ref={p.dialog} className="hl-pic" aria-labelledby={p.titleId} aria-describedby={p.noteId} onCancel={p.onCancel} onKeyDown={(e) => { if (e.key === "Escape") e.stopPropagation(); /* it puts this window away, not the page under it */ }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
     <Paper seed={11}>
       <h2 id={p.titleId} className="mw-paper-title">{say("pictureOf", { coin })}</h2>
       {state.kind === "loading" ? <Mist>{say("making")}</Mist> : state.kind === "error" ? <Trouble onRetry={p.tryAgain} retry={say("pictureAgain")}>{state.message}</Trouble>

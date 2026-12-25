@@ -67,7 +67,7 @@ function Told({ t }: { t: OwnerTrade }) {
     {fate && <p className="hl-as">{fate}{help ? <> <Gold small href={help[1]}>{home(help[0])}</Gold></> : null}</p>}
     {trade && d.made && <p className="hl-as">{d.made.key === "cost" ? home.with("cost", { more: <b key="m" className="hl-way" data-way={d.made.way}>{home(d.made.way, { usd: amount(d.made.usd) })}</b> }) : home(d.made.key)}</p>}
     {stacks && <Stacks s={stacks} />}
-    {trade && (why ? <div className="hl-why-b"><Why>“{why}”</Why><p className="hl-as">{say(came ? "before" : "beforeOrder")}</p></div> : came ? <p className="hl-as">{home("noReason")}</p> : null)}
+    {trade && (why ? <div className="hl-why-b"><Why lines={9}>“{why}”</Why><p className="hl-as">{say(came ? "before" : "beforeOrder")}</p></div> : came ? <p className="hl-as">{home("noReason")}</p> : null)}
     {trade && <div className="hl-do hl-do-1">{again && <Plate small onPress={() => show.again(t)}>{home("again")}</Plate>}<Gold onPress={ask}>{say("ask")}</Gold>{picked !== null && t.id !== null && <Gold onPress={() => setPicture(true)}>{say("picture")}</Gold>}</div>}
     <div className="hl-proof">
       {sums && <p>{sums}</p>}

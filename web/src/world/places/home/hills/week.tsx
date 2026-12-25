@@ -21,9 +21,11 @@ export function Week({ all, nowMs, show }: { all: readonly OwnerTrade[]; nowMs: 
   const say = useWords("hills", HILLS), [box, { w }] = useSize<HTMLDivElement>(), today = say("today");
   const cols = useMemo(() => {
     const names = new Intl.DateTimeFormat(displayLocale() === "en" ? "en-GB" : displayLocale(), { weekday: "short" }), wide = w / DAYS; let n = 0;
+    // From noon to noon, so that the night the clocks change does not name a day twice.
+    const noon = (ago: number) => { const d = new Date(nowMs); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ago); return d; };
     return Array.from({ length: DAYS }, (_, i): Column => {
       const ago = DAYS - 1 - i, mine = all.filter((t) => t.atMs !== null && nights(t.atMs, nowMs) === ago), up = mine.filter(wentThrough).reverse(), down = mine.filter(didNot), x = wide * (i + 0.5), seen = up.slice(-STAND), r = (k: number) => dice(i + 3, k), room = Math.min(9.5, (wide - 12) / Math.max(1, seen.length));
-      return { x, name: ago ? names.format(new Date(nowMs - ago * 86_400_000)) : today, today: ago === 0, more: up.length - seen.length,
+      return { x, name: ago ? names.format(noon(ago)) : today, today: ago === 0, more: up.length - seen.length,
         stand: seen.map((t, j) => ({ x: x + (j - (seen.length - 1) / 2) * room, lean: (r(j + 1) - 0.5) * 34, wood: t.outcome === "paper", at: n++ })), lie: down.slice(0, LIE).map((t, j) => ({ x: x + (i < 4 ? -1 : 1) * (6 + r(j + 21) * 6), lean: (i < 4 ? 1 : -1) * (77 + j * 8 + r(j + 31) * 6), wood: t.outcome === "paper", at: n++ })) };
     });
   }, [all, nowMs, w, today]);
