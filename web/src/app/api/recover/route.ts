@@ -262,6 +262,8 @@ export async function POST(req: Request) {
       // "Recovered ✓" for it, with a link to /tx/null. On the escape hatch.
       skipped: res.skipped,
       unreadable: res.unreadable,
+      // The ETH that went along. A bigint does not travel in JSON, so it goes as its digits.
+      nativeSweptWei: res.nativeSweptWei.toString(),
     });
   } catch (e) {
     return json({ error: msg(e) }, { status: 500 });

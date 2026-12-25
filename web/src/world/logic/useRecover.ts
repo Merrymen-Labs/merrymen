@@ -110,6 +110,8 @@ export interface SweepRes {
   /** Held, but refused to transfer. Non-empty means nothing was swept. */
   skipped?: { symbol: string; reason: string }[];
   unreadable?: string[];
+  /** The ETH that went along: a number from the browser's own engine, its digits from a server. */
+  nativeSweptWei?: bigint | string;
   error?: string;
 }
 
