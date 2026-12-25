@@ -432,7 +432,7 @@ describe("the consent gate stands down while its migration is still running", ()
     // the first cohort starts with the flag still absent.
     const orch = readFileSync(path.join(__dirname, "orchestrator.ts"), "utf8");
     const backfillAt = orch.indexOf("await runLiveIntentBackfillIfAsked();");
-    const reconcileAt = orch.indexOf("await reconcile();", backfillAt - 2000);
+    const reconcileAt = orch.indexOf('await reconcile(repaired === "done");', backfillAt - 2000);
     assert.ok(backfillAt > 0 && reconcileAt > backfillAt, "the grants must land first");
   });
 });

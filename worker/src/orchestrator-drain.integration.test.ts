@@ -759,5 +759,5 @@ it("A MAIN-LOOP PASS UNDER WAY WHEN THE SIGNAL COMES STARTS NOTHING AFTER ITS MI
   // without a database. The mirror returns at once once `stopping` is set, so
   // without this every step after it would start during the drain.
   const source = readFileSync(new URL("./orchestrator.ts", import.meta.url), "utf8");
-  assert.match(source, /\n {6}await mirrorLedgers\(\);\n(?: {6}\/\/.*\n)* {6}if \(stopping\) return;\n {6}startHistoryRepair\(\);\n/);
+  assert.match(source, /\n {6}await steps\.run\("the ledger copies", async \(\) => \{ await mirrorLedgers\(\); \}\);\n(?: {6}\/\/.*\n)* {6}if \(stopping\) return;\n {6}startHistoryRepair\(\);\n/);
 });

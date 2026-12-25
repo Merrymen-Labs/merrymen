@@ -1601,7 +1601,7 @@ describe("the orchestrator ferries it where the contract says", () => {
     // And a tenant whose TRADING is held (the hold process runs, no child):
     // nothing of its groups is published, and a request a child left in the
     // home reaches the row all the same, under that loop's own lease gate.
-    const holders = mirror.indexOf("for (const [tenant, held] of [...holders]) {");
+    const holders = mirror.indexOf("for (const [tenant, held] of [...holders]) try {");
     const holdersGate = mirror.indexOf("if (!lease || !lease.healthy()) continue;", holders);
     const patchHolder = mirror.indexOf("await forgetStoredTgGroups({", holdersGate);
     assert.ok(holders > patchHeld && holdersGate > holders && patchHolder > holdersGate, "a held tenant's requests reach the row");
@@ -1681,9 +1681,9 @@ describe("the orchestrator ferries it where the contract says", () => {
     const loop = body("export async function runOrchestrator(");
     const halt = loop.indexOf("if (haltRequested()) {");
     const orElse = loop.indexOf("} else {", halt);
-    const rec = loop.indexOf("await reconcile();");
+    const rec = loop.indexOf("await reconcile(");
     assert.ok(halt > 0 && orElse > halt && rec > orElse, "inside the not-halted branch");
-    assert.equal(loop.split("await reconcile();").length - 1, 1);
+    assert.equal(loop.split("await reconcile(").length - 1, 1);
   });
 
   test("delete: the kill switch forgets group memory while preserving the original accounting home", () => {

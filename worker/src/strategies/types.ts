@@ -446,6 +446,14 @@ export interface Strategy {
    * tenant's own strategy file returns, and why one can never publish prose.
    */
   tick(snap: Snapshot): TradeIntent[] | Tick | Promise<TradeIntent[] | Tick>;
+  /**
+   * WHAT BECAME OF A SALE this strategy proposed: the status its row was
+   * written with, or null when nothing was sent and no row says so. Told by the
+   * loop before the next tick, with the very intent the tick returned.
+   *
+   * Optional: a strategy that keeps nothing between ticks has no use for it.
+   */
+  carriedOut?(sale: TradeIntent, status: string | null): void;
 }
 
 /**

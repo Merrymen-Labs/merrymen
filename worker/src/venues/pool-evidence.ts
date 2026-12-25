@@ -94,6 +94,7 @@ async function read<T>(key: string, route: string, parse: (body: unknown) => T[]
       return data === null ? unavailable('invalid-body') : { failed: false, observedAt, data };
     } catch { return unavailable('unavailable'); }
   }, unavailable, { lane: 'evidence', route: path, budgetMs }).then(value => {
+    legsFrom = value.provider;
     if (memo.size >= 256) memo.delete(memo.keys().next().value!);
     memo.set(cacheKey, { until: value.failed ? Date.now() + 5000 : (value.observedAt ?? 0) + 60000, value });
     return value;
@@ -145,6 +146,18 @@ async function read<T>(key: string, route: string, parse: (body: unknown) => T[]
  * downstream can mistake it for a reading of no activity.
  */
 export const EVIDENCE_BUDGET_MS = 5000;
+/**
+ * AND ON THE PUBLIC INDEX, whose requests are 6.5 s apart for the whole fleet:
+ * a turn for each of the two legs, one for a page of the tape between them,
+ * and the time to answer. With five seconds the second leg could never come,
+ * and the first only by luck. A review thinks beside the tick, so nobody waits
+ * for this; it stays well inside the minute that a review's answer is good for
+ * (trencher-brain.ts take).
+ */
+export const EVIDENCE_BUDGET_PUBLIC_MS = 20_000;
+/** Who answered the last leg, or did not. */
+let legsFrom: FeedResult["provider"];
+export const evidenceBudgetMs = (): number => ((legsFrom ?? geckoSource().id) === "geckoterminal-public" ? EVIDENCE_BUDGET_PUBLIC_MS : EVIDENCE_BUDGET_MS);
 
 /**
  * The two reads, injectable.

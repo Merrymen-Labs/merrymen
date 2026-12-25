@@ -86,6 +86,11 @@ export interface AgentLimits {
   /** Allowed token addresses the agent may hold or trade. */
   allowedAssets: readonly `0x${string}`[];
   /**
+   * Of those, what is still held although the owner's list no longer names it
+   * (held-off-list.ts). It can be sold and never bought.
+   */
+  exitOnly?: readonly string[];
+  /**
    * Token addresses the SIGNED KEY can actually approve for a sell — i.e. what
    * it can get back OUT of. Distinct from allowedAssets, which is only what the
    * owner pointed the agent at.
@@ -1748,6 +1753,18 @@ export function checkPolicy(
           `a class trade cannot be judged without the launch feed: its output leg is not in the ` +
           `grant by design, so the curve's provenance is the only thing vouching for it. ` +
           `knownCurves is unreadable, which is not the same as this curve being known.`,
+      };
+    }
+  }
+
+  // WHAT IS ONLY HELD IS ONLY SOLD, at either venue and whoever asks.
+  if ((intent.kind === "swap" || intent.kind === "curve-trade") && limits.exitOnly?.length) {
+    const into = intent.kind === "swap" ? intent.buyToken : intent.assetOut;
+    if (limits.exitOnly.map(lc).includes(lc(into))) {
+      return {
+        ok: false,
+        rule: "asset-allowlist",
+        detail: `${into} is no longer on your list. It is held until it is sold, and no more of it is bought`,
       };
     }
   }

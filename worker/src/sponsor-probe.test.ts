@@ -15,8 +15,9 @@
  * breaks are precisely the ones that currently WORK, because they are the ones
  * holding ETH. Flipped blind, the switch is strictly worse than leaving it off.
  *
- * The arm-time probe inverts that: no quote, no sponsorship, and the agent runs
- * exactly as it does today. That is what makes it operable.
+ * The arm-time probe inverts that: while there is no quote there is no
+ * sponsorship, and the agent runs exactly as it does without one. That is what
+ * makes it operable. (A sale has not waited for a sponsor since: fee-payer.ts.)
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -98,17 +99,20 @@ describe("the probe answers the one question that decides the switch", () => {
 });
 
 describe("what the worker does with the answer", () => {
-  it("NO QUOTE MEANS NO SPONSOR, for the whole session", () => {
-    // `sponsor` had to stop being a const for this. The alternative — leaving
-    // it set and letting every trade discover the refusal — is the behaviour
-    // this exists to prevent, once per tick, forever.
-    assert.match(INDEX, /let sponsor: Sponsor \| undefined =/);
-    assert.match(INDEX, /if \(!quote\.ok\) \{\s*\n\s*sponsor = undefined;/);
+  it("NO QUOTE MEANS THAT THE ACCOUNT PAYS ITSELF, until the sponsor quotes", () => {
+    // It used to hold for the whole session: the sponsor was dropped at the arm,
+    // and an account without ETH that was armed in a bad minute could neither buy
+    // nor sell until the next restart. The executor now asks at every operation
+    // (fee-payer.test.ts runs it), and the worker asks the sponsor again.
+    assert.match(INDEX, /sponsor: payer\.sponsor, sponsorQuotes: \(\) => payer\.quotes/);
+    assert.match(INDEX, /feeSponsor = payer;/);
+    const tick = INDEX.indexOf("async function tick()");
+    assert.ok(INDEX.indexOf("askSponsorAgain();", tick) > tick, "a tick asks again");
   });
 
   it("and it is probed BEFORE the executor is built", () => {
-    const probe = INDEX.indexOf("sponsorWillQuote(sponsor");
     const created = INDEX.indexOf("createSponsor({");
+    const probe = INDEX.indexOf("await payer.ask()");
     assert.ok(created > 0 && probe > created, "probe the sponsor we actually built");
     // Nothing may trade between building the sponsor and knowing whether it
     // will pay.
@@ -120,8 +124,24 @@ describe("what the worker does with the answer", () => {
     // The owner's agent silently paying its own gas when the house said it
     // would cover it is exactly the kind of quiet divergence this codebase
     // refuses. And it is ours, so the sentence says so.
-    assert.match(INDEX, /gas sponsor will not quote — self-paying this session/);
+    assert.match(INDEX, /gas sponsor will not quote — self-paying until it does/);
     assert.match(INDEX, /That is ours to fix, not yours/);
+  });
+
+  it("ONLY WHAT BRINGS MONEY HOME may be paid by the account when a sponsor refuses", () => {
+    // A sale, a stop, a way out. A buy waits: nobody spends an owner's ETH on a
+    // buy that was to be paid by the house.
+    assert.match(INDEX, /const home = bringsHome\(intent, limits, lastHeldLegs\);/);
+    assert.equal(INDEX.match(/\bownGas:/g)?.length, 2, "the trade's own hook, and the key a sale waits for");
+    assert.match(INDEX, /\.\.\.\(home \? \{ ownGas:/);
+    assert.match(INDEX, /\.\.\.\(forASale \? \{ ownGas:/);
+    assert.match(INDEX, /installKeyAlone\(agentId, executor, home\)/);
+  });
+
+  it("A LANDED TRADE'S FEE IS BOOKED TO WHO PAID IT, as the operation says, and not as the setting says", () => {
+    const landed = INDEX.slice(INDEX.indexOf("user_op_hash: exec.userOpHash"));
+    const row = landed.slice(0, landed.indexOf('status: "landed"'));
+    assert.match(row, /exec\.gasPayer \?\?[^\n]*=== "sponsor"\s*\n\s*\? \{ sponsored_gas_wei/);
   });
 
   it("the switch itself still defaults OFF", () => {

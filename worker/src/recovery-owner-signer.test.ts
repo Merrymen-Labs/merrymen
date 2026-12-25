@@ -166,10 +166,10 @@ describe("what the refactor must not have loosened", () => {
   it("the two-operation shape survives: sweep the vault, re-read, then transfer", () => {
     const fn = RECOVER_CODE.slice(RECOVER_CODE.indexOf("export async function recoverFunds"));
     const sweepAt = fn.indexOf('functionName: "sweep"');
-        // AFTER the sweep, deliberately. There is now also a balanceOf BEFORE it —
-    // the fresh vault read that revalidates an approved class leg — so the
-    // first occurrence is no longer the post-sweep re-read.
-    const rereadAt = fn.indexOf('functionName: "balanceOf"', sweepAt);
+    // Read by `takeIn`, once the vault has shown that it no longer holds them
+    // (recover-vaults.test.ts carries the whole of it out on a small chain).
+    const rereadAt = fn.indexOf("await takeIn({ address: h.token", sweepAt);
+    assert.match(fn, /const takeIn = async [\s\S]{0,160}const raw = await heldBy\(coin\.address, account\.address\)/, "read from the account");
     const transferAt = fn.indexOf('functionName: "transfer"');
     assert.ok(sweepAt >= 0, "UserOp #1 empties the class vault");
     assert.ok(rereadAt > sweepAt, "then the ACTUAL landed balance is re-read");

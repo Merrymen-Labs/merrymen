@@ -27,7 +27,33 @@ const BOOK_ID_SCHEMA = `CREATE TABLE IF NOT EXISTS ledger_source_identity (
   id INTEGER PRIMARY KEY CHECK (id = 1), book_id TEXT NOT NULL, tenant TEXT NOT NULL,
   smart_account TEXT NOT NULL, chain_id INTEGER NOT NULL
 )`;
-const refuse = () => new Error("Original ledger import refused; retain the original home and review source, authority, volume, generation or accounting continuity.");
+/**
+ * WHICH CHECK REFUSED, in one word beside the one sentence every refusal has.
+ * An agent held for its book stays held for as long as nobody knows why, and
+ * nobody could: one sentence stood for forty checks. The words are a closed
+ * list, and they say nothing of whose book it is: the log explains each
+ * (orchestrator.ts BOOK_DOUBT_SAID), and the heartbeat carries it.
+ */
+export type LedgerRefusal =
+  | "other-volume" // the receipt names another disk, or the home is not where it was
+  | "other-file" // another file stands where the receipt's book stood
+  | "other-account" // the receipt, the book and the permission do not name one wallet
+  | "no-identity" // the book does not carry the mark that the receipt names
+  | "strange-rows" // rows that no worker of this account can have written
+  | "not-armed" // rows from before a first start, which nobody vouches for
+  | "no-receipt" // the shared record knows this account, and this disk has no receipt for a book of it
+  | "book-lost" // there is a receipt and no book
+  | "no-permission" // the owner's permission is not stored, or cannot be read
+  | "repair-open" // an operator's repair of its receipts is not finished (receipt-attestation-state.ts)
+  | "lease" // not held at this moment: asked again, and no doubt of the book
+  | "unproven";
+const refuse = (why: LedgerRefusal = "unproven") => Object.assign(
+  new Error("Original ledger import refused; retain the original home and review source, authority, volume, generation or accounting continuity."), { why });
+/** The word of a refusal; null for an error that is none, such as a database that does not answer. */
+export const refusedWhy = (e: unknown): LedgerRefusal | null => {
+  const why = e instanceof Error ? (e as Error & { why?: unknown }).why : undefined;
+  return typeof why === "string" ? (why as LedgerRefusal) : null;
+};
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 function canonical(value: unknown): string {
   const sort = (v: unknown): unknown => Array.isArray(v) ? v.map(sort) : v !== null && typeof v === "object"
@@ -258,7 +284,7 @@ interface Artifact {
 export interface CapturedLedgerImport { tenant: string; generation: string; sealed: string; bytes: number; sha256: string }
 export interface LedgerImportVolume { id: string; mountPath: string; homeRoot: string; device: string; inode: string }
 function leaseOkay(lease: TenantLease, tenant: string): void {
-  if (lease.tenant.toLowerCase() !== tenant || lease.backend !== "postgres" || !lease.healthy()) throw refuse();
+  if (lease.tenant.toLowerCase() !== tenant || lease.backend !== "postgres" || !lease.healthy()) throw refuse("lease");
 }
 /**
  * Is this table in the shared database? Asked of the catalogue, never learned
@@ -288,12 +314,12 @@ async function grantBinding(db: Db, tenant: string, dialect: Dialect, lock = fal
   const worker = parseWorkerKey(tenant);
   if (!worker) throw refuse();
   const table = worker.purpose === "perps" ? "perps_grants" : "grants";
-  if (table === "perps_grants" && !(await sharedTable(db, table, dialect))) throw refuse();
+  if (table === "perps_grants" && !(await sharedTable(db, table, dialect))) throw refuse("no-permission");
   const row = await db.prepare(`SELECT tenant, lower(grant_json->>'smartAccount') AS account, lower(grant_json->>'owner') AS owner,
     grant_json->>'chainId' AS chain, ${dialect === "postgres" ? "updated_at::text AS updated, xmin::text AS incarnation" : "CAST(updated_at AS TEXT) AS updated, CAST(row_version AS TEXT) AS incarnation"}
     FROM ${table} WHERE tenant = ?${lock && dialect === "postgres" ? " FOR SHARE" : ""}`).get(worker.owner) as Record<string, unknown> | undefined;
   if (!row || row.tenant !== worker.owner || typeof row.updated !== "string" || !/^\d+$/.test(row.updated) || typeof row.incarnation !== "string" || !/^\d+$/.test(row.incarnation)
-      || !Number.isSafeInteger(Number(row.chain)) || Number(row.chain) <= 0) throw refuse();
+      || !Number.isSafeInteger(Number(row.chain)) || Number(row.chain) <= 0) throw refuse("no-permission");
   return { tenant, smartAccount: address(row.account), owner: address(row.owner), chainId: Number(row.chain), updatedAt: row.updated, rowVersion: row.incarnation };
 }
 async function bindings(db: Db, tenant: string, account: string, dialect: Dialect, lock = false): Promise<Bindings> {
@@ -370,17 +396,17 @@ function workerHome(homeRoot: string, tenant: string): string {
 }
 function volumeOkay(volume: LedgerImportVolume, home: string, tenant: string): void {
   if (!volume || typeof volume.id !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(volume.id) || !path.isAbsolute(volume.mountPath) || !path.isAbsolute(volume.homeRoot)
-      || path.resolve(home) !== workerHome(volume.homeRoot, tenant)) throw refuse();
+      || path.resolve(home) !== workerHome(volume.homeRoot, tenant)) throw refuse("other-volume");
   const relative = path.relative(path.resolve(volume.mountPath), path.resolve(volume.homeRoot));
-  if (relative.startsWith("..") || path.isAbsolute(relative)) throw refuse();
+  if (relative.startsWith("..") || path.isAbsolute(relative)) throw refuse("other-volume");
   parentDirectories(volume.mountPath); parentDirectories(volume.homeRoot);
   const s = lstatSync(volume.mountPath, { bigint: true });
-  if (String(s.dev) !== volume.device || String(s.ino) !== volume.inode) throw refuse();
+  if (String(s.dev) !== volume.device || String(s.ino) !== volume.inode) throw refuse("other-volume");
   if (!present(path.dirname(home))) { mkdirSync(path.dirname(home), { mode: 0o700 }); fsyncDirSync(volume.homeRoot); }
   parentDirectories(path.dirname(home));
   if (!present(home)) { mkdirSync(home, { mode: 0o700 }); fsyncDirSync(path.dirname(home)); }
   parentDirectories(home);
-  if (String(lstatSync(home, { bigint: true }).dev) !== volume.device) throw refuse();
+  if (String(lstatSync(home, { bigint: true }).dev) !== volume.device) throw refuse("other-volume");
 }
 /**
  * WHAT THE SPAWN PATH ITSELF PUTS INTO A BOOK BEFORE ITS FIRST WORKER ARMS:
@@ -407,13 +433,13 @@ const SEEDED_BEFORE_ARM: readonly Table[] = ["paper_book", "cost_basis", "positi
  */
 function existingBookIdentity(file: string, account: string, chainId: number, volume: LedgerImportVolume): "armed" | "empty" | "seeded" {
   privateBook(file);
-  if (String(lstatSync(file, { bigint: true }).dev) !== volume.device) throw refuse();
+  if (String(lstatSync(file, { bigint: true }).dev) !== volume.device) throw refuse("other-volume");
   const raw = new DatabaseSync(file, { readOnly: true });
   try {
     // Existing persistent books may grow beyond portable export limits. Prove
     // their ownership with bounded-result queries, without exporting/truncating them.
     const agents = raw.prepare("SELECT smart_account,chain_id FROM agents LIMIT 2").all() as Array<{ smart_account: string; chain_id: number }>;
-    if (agents.length > 1 || agents.some(a => a.smart_account.toLowerCase() !== account || a.chain_id !== chainId)) throw refuse();
+    if (agents.length > 1 || agents.some(a => a.smart_account.toLowerCase() !== account || a.chain_id !== chainId)) throw refuse("other-account");
     let seeded = false;
     // RUN ON EVERY PERSISTENT SPAWN, before the worker opens the book and
     // runs its schema: a Spot book last opened by a build from before the
@@ -423,9 +449,9 @@ function existingBookIdentity(file: string, account: string, chainId: number, vo
     for (const table of tablesIn(raw)) {
       if (table === "discovered_pools") continue;
       const key = table === "agents" ? "smart_account" : "agent_id";
-      if (raw.prepare(`SELECT 1 FROM ${table} WHERE LOWER(${key}) <> ? OR ${key} IS NULL LIMIT 1`).get(account)) throw refuse();
+      if (raw.prepare(`SELECT 1 FROM ${table} WHERE LOWER(${key}) <> ? OR ${key} IS NULL LIMIT 1`).get(account)) throw refuse("strange-rows");
       if (agents.length === 0 && raw.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get()) {
-        if (!SEEDED_BEFORE_ARM.includes(table)) throw refuse();
+        if (!SEEDED_BEFORE_ARM.includes(table)) throw refuse("strange-rows");
         seeded = true;
       }
     }
@@ -487,14 +513,14 @@ function readSourceIdentity(raw: DatabaseSync, tenant: string, account: string, 
     const rows = raw.prepare("SELECT book_id,tenant,smart_account,chain_id FROM ledger_source_identity LIMIT 2").all();
     const row = rows[0];
     if (rows.length !== 1 || !row || typeof row.book_id !== "string" || !UUID.test(row.book_id)
-        || row.tenant !== tenant || row.smart_account !== account || row.chain_id !== chainId) throw refuse();
+        || row.tenant !== tenant || row.smart_account !== account || row.chain_id !== chainId) throw refuse("no-identity");
     return row.book_id;
-  } catch { throw refuse(); }
+  } catch { throw refuse("no-identity"); }
 }
 function verifySourceIdentity(file: string, tenant: string, account: string, chainId: number, expected: unknown): void {
-  if (typeof expected !== "string" || !UUID.test(expected)) throw refuse();
+  if (typeof expected !== "string" || !UUID.test(expected)) throw refuse("no-identity");
   privateBook(file); const raw = new DatabaseSync(file, { readOnly: true });
-  try { if (readSourceIdentity(raw, tenant, account, chainId) !== expected) throw refuse(); }
+  try { if (readSourceIdentity(raw, tenant, account, chainId) !== expected) throw refuse("no-identity"); }
   finally { raw.close(); }
 }
 function createSourceIdentity(raw: DatabaseSync, tenant: string, account: string, chainId: number, bookId: string): void {
@@ -636,19 +662,19 @@ export async function restoreLedgerImport(o: {
     leaseOkay(o.lease, tenant);
     // Match explicit deletion's grant -> import lock order, never the inverse.
     const currentGrant = await grantBinding(db, tenant, dialect, true);
-    if (currentGrant.smartAccount !== account || currentGrant.chainId !== o.chainId) throw refuse();
+    if (currentGrant.smartAccount !== account || currentGrant.chainId !== o.chainId) throw refuse("other-account");
     const row = await db.prepare(`SELECT * FROM tenant_ledger_import WHERE tenant = ?${dialect === "postgres" ? " FOR UPDATE" : ""}`).get(tenant) as Record<string, unknown> | undefined;
     const pending = readPending(o.home);
-    if (!row || row.state === "deleted") { if (pending) throw refuse(); return "none"; }
-    if (row.target_volume_id !== o.volume.id) throw refuse();
+    if (!row || row.state === "deleted") { if (pending) throw refuse("no-receipt"); return "none"; }
+    if (row.target_volume_id !== o.volume.id) throw refuse("other-volume");
     if (row.state === "consumed") {
       const original = JSON.parse(String(row.bindings_json)) as Bindings;
-      if (original.grant.smartAccount !== account || original.grant.chainId !== o.chainId) throw refuse();
-      if (!present(file)) throw refuse();
-      if (row.source_inode !== String(lstatSync(file, { bigint: true }).ino)) throw refuse();
+      if (original.grant.smartAccount !== account || original.grant.chainId !== o.chainId) throw refuse("other-account");
+      if (!present(file)) throw refuse("book-lost");
+      if (row.source_inode !== String(lstatSync(file, { bigint: true }).ino)) throw refuse("other-file");
       verifySourceIdentity(file, tenant, account, o.chainId, row.source_identity);
       if (!pending) {
-        if (existingBookIdentity(file, account, o.chainId, o.volume) === "seeded" && !(await attestedBeforeArm(db, tenant, account, o.chainId, row, dialect))) throw refuse();
+        if (existingBookIdentity(file, account, o.chainId, o.volume) === "seeded" && !(await attestedBeforeArm(db, tenant, account, o.chainId, row, dialect))) throw refuse("not-armed");
         leaseOkay(o.lease, tenant); return "present";
       }
       if (pending.generation !== row.generation || pending.sourceDigest !== row.source_digest || pending.volumeId !== o.volume.id) throw refuse();
@@ -785,22 +811,26 @@ export async function registerLedgerSource(o: {
     leaseOkay(o.lease, tenant);
     const current = await grantBinding(db, tenant, dialect, true);
     const prior = await db.prepare(`SELECT generation,state,target_volume_id,bindings_json,source_inode,source_identity FROM tenant_ledger_import WHERE tenant = ?${dialect === "postgres" ? " FOR UPDATE" : ""}`).get(tenant) as Record<string, unknown> | undefined;
-    if (current.smartAccount !== account || current.chainId !== o.chainId) throw refuse();
+    if (current.smartAccount !== account || current.chainId !== o.chainId) throw refuse("other-account");
     if (prior && prior.state !== "deleted") {
       const original = JSON.parse(String(prior.bindings_json)) as Bindings;
-      if (prior.state !== "consumed" || prior.target_volume_id !== o.volume.id || original.grant.smartAccount !== account || original.grant.chainId !== o.chainId) throw refuse();
+      if (prior.state !== "consumed") throw refuse();
+      if (prior.target_volume_id !== o.volume.id) throw refuse("other-volume");
+      if (original.grant.smartAccount !== account || original.grant.chainId !== o.chainId) throw refuse("other-account");
       const book = existingBookIdentity(file, account, o.chainId, o.volume);
-      if (prior.source_inode !== String(lstatSync(file, { bigint: true }).ino)) throw refuse();
+      if (prior.source_inode !== String(lstatSync(file, { bigint: true }).ino)) throw refuse("other-file");
       verifySourceIdentity(file, tenant, account, o.chainId, prior.source_identity);
-      if (book === "seeded" && !(await attestedBeforeArm(db, tenant, account, o.chainId, prior, dialect))) throw refuse();
+      if (book === "seeded" && !(await attestedBeforeArm(db, tenant, account, o.chainId, prior, dialect))) throw refuse("not-armed");
       return;
     }
     if (prior?.state === "deleted") {
       const original = JSON.parse(String(prior.bindings_json)) as Bindings;
-      if (!present(file) || prior.target_volume_id !== o.volume.id || original.grant.smartAccount !== account || original.grant.chainId !== o.chainId
-          || original.grant.owner !== current.owner || prior.source_inode !== String(lstatSync(file, { bigint: true }).ino)) throw refuse();
+      if (!present(file)) throw refuse("book-lost");
+      if (prior.target_volume_id !== o.volume.id) throw refuse("other-volume");
+      if (original.grant.smartAccount !== account || original.grant.chainId !== o.chainId || original.grant.owner !== current.owner) throw refuse("other-account");
+      if (prior.source_inode !== String(lstatSync(file, { bigint: true }).ino)) throw refuse("other-file");
       // A deleted receipt reattaches only a book its worker armed, or an empty one.
-      if (existingBookIdentity(file, account, o.chainId, o.volume) === "seeded") throw refuse();
+      if (existingBookIdentity(file, account, o.chainId, o.volume) === "seeded") throw refuse("not-armed");
       verifySourceIdentity(file, tenant, account, o.chainId, prior.source_identity);
       const raw = new DatabaseSync(file, { readOnly: true });
       try { assertSettled(raw); await assertLedgerSourceContinuity(wrapSqlite(raw), db, tenant); }
@@ -813,7 +843,7 @@ export async function registerLedgerSource(o: {
       await db.prepare("INSERT INTO tenant_ledger_import_generations(generation,tenant,state) VALUES(?,?,'consumed')").run(generation, tenant);
       leaseOkay(o.lease, tenant); return;
     }
-    if (await sharedLedgerHistory(db, tenant, account) !== null) throw refuse();
+    if (await sharedLedgerHistory(db, tenant, account) !== null) throw refuse("no-receipt");
     if (!present(file)) {
       const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600); fchmodSync(fd, 0o600); closeSync(fd);
       const created = new DatabaseSync(file);
@@ -822,9 +852,9 @@ export async function registerLedgerSource(o: {
     }
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
-      for (const table of tablesIn(raw)) if ((raw.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n !== 0) throw refuse();
+      for (const table of tablesIn(raw)) if ((raw.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n !== 0) throw refuse("no-receipt");
       const stmt = raw.prepare("SELECT name,seq FROM sqlite_sequence"); stmt.setReadBigInts(true);
-      if (stmt.all().some(row => typeof row.name === "string" && autoincrement.includes(row.name) && row.seq !== 0n)) throw refuse();
+      if (stmt.all().some(row => typeof row.name === "string" && autoincrement.includes(row.name) && row.seq !== 0n)) throw refuse("no-receipt");
     } finally { raw.close(); }
     // No prior receipt exists and the complete local/shared book was proved empty.
     // Persist one nonsecret incarnation inside SQLite before its external receipt.

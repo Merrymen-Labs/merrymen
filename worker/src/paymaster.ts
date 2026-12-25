@@ -49,6 +49,7 @@ import {
   type GetPaymasterStubDataParameters,
   type GetPaymasterStubDataReturnType,
 } from "viem/account-abstraction";
+import { serviceTrouble } from "./rpc-error";
 
 /**
  * The sponsor said no, BEFORE anything was broadcast.
@@ -110,9 +111,21 @@ export interface Sponsor {
   };
 }
 
+/**
+ * HOW LONG A SPONSOR IS WAITED FOR: twice this, and then it did not answer. A
+ * sale that may pay for itself (executor.ts ExecuteHooks.ownGas) begins its
+ * second try only when this one is over, and the market does not wait.
+ */
+export const SPONSOR_WAIT_MS = 8_000;
+
 /** Build the sponsor. `url` is Pimlico's — the same endpoint as the bundler. */
-export function createSponsor(opts: { url: string; policyId?: string }): Sponsor {
-  const pm = createPaymasterClient({ transport: http(opts.url) });
+export function createSponsor(opts: { url: string; policyId?: string; waitMs?: number }): Sponsor {
+  const pm = createPaymasterClient({ transport: http(opts.url, { timeout: opts.waitMs ?? SPONSOR_WAIT_MS, retryCount: 1 }) });
+  // A NO IS NOT A SILENCE. Who answered and declined will decline the same
+  // operation again, and a buy is held for a while; who did not answer may pay
+  // for the next one (exec-backoff.ts NOT_BACKED_OFF). The heartbeat's list of
+  // what is wrong says the one or the other, too.
+  const ruleOf = (e: unknown) => (serviceTrouble(e) === "unreachable" ? "sponsor-unreachable" : "sponsor-refused");
 
   const clamp = (label: string, v: bigint): bigint => {
     if (v > PAYMASTER_GAS_MAX) {
@@ -132,9 +145,10 @@ export function createSponsor(opts: { url: string; policyId?: string }): Sponsor
     try {
       r = (await pm.getPaymasterStubData(p)) as unknown as Record<string, unknown>;
     } catch (e) {
+      const rule = ruleOf(e);
       throw new SponsorRefused(
-        "sponsor-unreachable",
-        `the gas sponsor did not answer (pm_getPaymasterStubData): ${
+        rule,
+        `the gas sponsor ${rule === "sponsor-refused" ? "declined" : "did not answer"} (pm_getPaymasterStubData): ${
           e instanceof Error ? e.message : String(e)
         }. That is a refusal to quote, not a quote of zero.`,
       );
@@ -157,11 +171,12 @@ export function createSponsor(opts: { url: string; policyId?: string }): Sponsor
     try {
       r = (await pm.getPaymasterData(p)) as unknown as Record<string, unknown>;
     } catch (e) {
-      // The likeliest real-world refusal: a drained deposit, an exhausted
-      // policy, a rate limit. All of them are "no" rather than "not now".
+      // The likeliest real-world refusal: a drained deposit or an exhausted
+      // policy. Those are "no"; a rate limit and a timeout are "not now".
+      const rule = ruleOf(e);
       throw new SponsorRefused(
-        "sponsor-refused",
-        `the gas sponsor declined this operation (pm_getPaymasterData): ${
+        rule,
+        `the gas sponsor ${rule === "sponsor-refused" ? "declined this operation" : "did not answer"} (pm_getPaymasterData): ${
           e instanceof Error ? e.message : String(e)
         }. Nothing was signed and nothing was sent.`,
       );
@@ -188,18 +203,19 @@ export function createSponsor(opts: { url: string; policyId?: string }): Sponsor
 }
 
 /**
- * WILL THIS SPONSOR ACTUALLY PAY? Asked ONCE, at arm time, before any trade.
+ * WILL THIS SPONSOR ACTUALLY PAY? Asked at arm time, before any trade, and
+ * again from time to time while the answer is no (index.ts askSponsorAgain).
  *
- * WHY THIS IS NOT PARANOIA. A sponsor refusal is not a fallback — index.ts
- * books the trade `rejected` with `reject_rule: sponsor-refused` and nothing is
- * sent. So an unfunded deposit or an exhausted policy does not degrade an agent
+ * WHY THIS IS NOT PARANOIA. A sponsor refusal is not a fallback for a buy —
+ * index.ts books it `rejected` with `reject_rule: sponsor-refused` and nothing
+ * is sent (a sale goes out on the account's own ETH, ExecuteHooks.ownGas). So an unfunded deposit or an exhausted policy does not degrade an agent
  * to self-paying; it stops it trading entirely, once per tick, silently as far
  * as the owner can tell. Turning sponsorship on for a fleet without knowing the
  * answer to this question is therefore strictly more dangerous than leaving it
  * off, because the agents it would break are the ones that currently WORK.
  *
- * Asking once at arm converts that into the opposite: if the sponsor will not
- * quote, the agent runs exactly as it does today — self-paying, with `no-gas`
+ * Asking first converts that into the opposite: while the sponsor will not
+ * quote, the agent runs exactly as it does without one — self-paying, with `no-gas`
  * refusing the ones that hold no ETH. Enabling the switch can then only ever
  * help, which is what makes it a safe thing for an operator to turn on.
  *
@@ -217,7 +233,7 @@ export function createSponsor(opts: { url: string; policyId?: string }): Sponsor
 export async function sponsorWillQuote(
   sponsor: Sponsor,
   args: { sender: `0x${string}`; entryPoint: `0x${string}`; chainId: number },
-): Promise<{ ok: boolean; why?: string }> {
+): Promise<{ ok: boolean; why?: string; rule?: SponsorRefused["rule"] }> {
   try {
     await sponsor.paymaster.getPaymasterStubData({
       sender: args.sender,
@@ -237,7 +253,7 @@ export async function sponsorWillQuote(
     // SponsorRefused is what our own wrapper throws; anything else is a
     // transport problem. Both mean the same thing to the caller — do not rely
     // on this sponsor — and the message is what tells an operator which.
-    return { ok: false, why: e instanceof Error ? e.message : String(e) };
+    return { ok: false, why: e instanceof Error ? e.message : String(e), rule: e instanceof SponsorRefused ? e.rule : "sponsor-unreachable" };
   }
 }
 

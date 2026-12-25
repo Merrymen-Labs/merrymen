@@ -13,7 +13,7 @@
  *   - it spends its one wake while it could not act, and then never wakes.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
@@ -1149,6 +1149,24 @@ describe("a child is alive while a trade it sent is out", () => {
     assert.equal(heartbeatAtIn(path.dirname(file)), 1_002, "and the watchdog reads its time");
     land();
     await out;
+  });
+
+  it("A BEAT IS WRITTEN OVER THE LAST ONE: the same bytes in the same place, never an empty file, whatever it says", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "beat-")), file = path.join(home, "new", "heartbeat.json");
+    try {
+      const seen: { size: number; ino: number }[] = [];
+      for (const [mode, at] of [["live", 1000], ["idle", 2000], ["x".repeat(1500), 3000], ["paper", 4000]] as const) {
+        writeHeartbeat(file, { mode, sponsorGas: true }, at * 1000);
+        const { size, ino } = statSync(file);
+        seen.push({ size, ino });
+        assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { at, mode, sponsorGas: true });
+        assert.equal(heartbeatAtIn(path.dirname(file)), at, "as the supervisor reads it");
+      }
+      assert.equal(new Set(seen.map((s) => s.ino)).size, 1);
+      assert.deepEqual([seen[0]!.size, seen[1]!.size], [1024, 1024]);
+      assert.ok(seen[2]!.size > 1500 && seen[3]!.size === seen[2]!.size, "it grows for a long one and is never cut");
+      assert.deepEqual(readdirSync(path.dirname(file)), ["heartbeat.json"]);
+    } finally { rmSync(home, { recursive: true, force: true }); }
   });
 
   it("writeHeartbeat is the one shape: `at` in seconds, and a block only when one was read", () => {

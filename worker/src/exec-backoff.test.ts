@@ -500,7 +500,7 @@ describe("WHERE THE WORKER ASKS", () => {
     const gas = fn.slice(fn.indexOf("if (e instanceof GasRefused) {"), fn.indexOf("if (e instanceof SponsorRefused) {"));
     const noted = gas.indexOf("execBackoff.note(intent, limits, e.rule, Date.now());");
     assert.ok(noted > gas.indexOf("await recordTrade("), "after the refusal's own row");
-    assert.ok(noted < gas.indexOf("await installKeyAlone(agentId, executor)"), "before the install");
+    assert.ok(noted < gas.indexOf("await installKeyAlone(agentId, executor, home)"), "before the install");
     const sponsor = fn.slice(fn.indexOf("if (e instanceof SponsorRefused) {"), fn.indexOf("if (e instanceof UserOpUnresolved) {"));
     assert.match(sponsor, /execBackoff\.note\(intent, limits, e\.rule, Date\.now\(\)\);\s*return;/);
   });

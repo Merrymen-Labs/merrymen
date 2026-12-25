@@ -17,8 +17,10 @@
  */
 
 import { classSweepCandidates, findClassVaults, planClassSweep, readClassHoldings } from "./class-recovery";
+import { readNewCoinVault, type NewCoinVaultAt } from "./new-coin-vault-recovery";
 import { readClassLog } from "./venues/class-log";
 import {
+  BaseError,
   createPublicClient,
   encodeFunctionData,
   erc20Abi,
@@ -27,6 +29,7 @@ import {
   parseAbi,
   type Address,
   type Chain,
+  type Hex,
 } from "viem";
 import { privateKeyToAccount, toAccount } from "viem/accounts";
 import type { LocalAccount } from "viem";
@@ -39,6 +42,7 @@ import {
   MERRYMEN_TOKEN,
   MORPHO,
   STOCK_TOKENS,
+  TRENCHER_VAULT_ABI,
   USDG_DECIMALS,
   energyReserveTokens,
   isValidCustomToken,
@@ -71,6 +75,12 @@ const CLASS_VAULT_OWNER = parseAbi(["function owner() view returns (address)"]);
  * complete.
  */
 const CLASS_RECOVERY_LOOKBACK = 6_000_000n;
+
+/** How many tokens one operation moves. A longer one runs out of gas and moves nothing at all. */
+const MOST_LEGS = 60;
+/** And how many a vault gives back at once: each is a call into the vault and one into the token. */
+const MOST_BACK = 20;
+const NO_DECIMALS = "held, but the token would not state its decimals, so this is its raw count. It sweeps regardless.";
 
 export interface TokenBalance {
   symbol: string;
@@ -159,6 +169,14 @@ export interface RecoverPlan {
     holdings: { token: Address; symbol: string; raw: bigint; amount: string; decimals: number }[];
     note: string | null;
   }[];
+  /**
+   * WHAT LIES IN THE VAULT FOR NEW COINS, when the caller said where to look
+   * (`newCoinVault` of planRecovery); absent when nobody asked. It is a third
+   * place, neither the account nor the class vault, and `recoverFunds` brings
+   * it into the account first. `vault` is null when it could not be found out,
+   * and `note` says what the list may be missing.
+   */
+  newCoinVault?: { vault: Address | null; holdings: TokenBalance[]; note: string | null } | null;
 }
 
 export interface RecoverResult extends RecoverPlan {
@@ -305,10 +323,9 @@ export function sweepList(chainId: number, extra: readonly unknown[] = []): Swee
         ? { symbol, address: t.address as Address, decimals: t.decimals }
         : { symbol, address: t.address, decimals: 18, decimalsUnknown: true },
     );
-    // The same ceiling settings.ts puts on customTokens. A recovery is one
-    // atomic UserOp, and an unbounded call list is one that runs out of gas
-    // and moves nothing at all.
-    if (out.length >= floor + 50) break;
+    // Every row costs a read. How many of them ONE operation carries is
+    // another question, answered where it is built (MOST_LEGS).
+    if (out.length >= floor + 200) break;
   }
   return out;
 }
@@ -499,6 +516,8 @@ export async function planRecovery(opts: {
   expectedSmartAccount?: Address;
   /** Owner-added tokens from settings. Optional — the builtin set is the floor. */
   extraTokens?: readonly unknown[];
+  /** Where to look for the vault for new coins: the one the permission names, or the factory to ask. */
+  newCoinVault?: NewCoinVaultAt;
 }): Promise<RecoverPlan> {
   const publicClient = createPublicClient({ chain: opts.chain, transport: http(opts.rpcUrl) });
   const ownerAccount = ownerAccountOf(opts.owner);
@@ -594,7 +613,7 @@ export async function planRecovery(opts: {
           raw,
           decimals: t.decimals,
           amount: `${raw} raw units`,
-          note: "held, but the token would not state its decimals, so this is its raw count. It sweeps regardless.",
+          note: NO_DECIMALS,
         };
       }
       if (t.address.toLowerCase() !== (MORPHO.steakhouseUsdgVault as string).toLowerCase()) {
@@ -762,6 +781,31 @@ export async function planRecovery(opts: {
     unreadable.push("class vault");
   }
 
+  // ── AND WHAT LIES IN THE VAULT FOR NEW COINS ─────────────────────────────
+  let newCoinVault: RecoverPlan["newCoinVault"];
+  if (opts.newCoinVault) {
+    const found = await readNewCoinVault(publicClient, account.address, opts.newCoinVault);
+    if (found.kind === "none") newCoinVault = null;
+    else if (found.kind === "unread") {
+      newCoinVault = { vault: null, holdings: [], note: found.why };
+      unreadable.push("the vault for new coins");
+    } else {
+      for (const symbol of found.unread) unreadable.push(`${symbol} in the vault for new coins`);
+      newCoinVault = {
+        vault: found.vault,
+        note: found.unread.length > 0 ? `could not read ${found.unread.join(", ")} there, so this list may be short` : null,
+        holdings: found.coins.map((c) => ({
+          symbol: c.symbol,
+          address: c.token,
+          raw: c.raw,
+          decimals: c.decimals ?? 18,
+          amount: c.decimals === null ? `${c.raw} raw units` : formatUnits(c.raw, c.decimals),
+          ...(c.decimals === null ? { note: NO_DECIMALS } : {}),
+        })),
+      };
+    }
+  }
+
   // ── HOW MUCH NATIVE ETH WOULD ACTUALLY LEAVE ────────────────────────────
   //
   // Forecast here so the CONFIRMATION can state it. The ETH leg moves on every
@@ -781,7 +825,7 @@ export async function planRecovery(opts: {
   let nativeRecoverableWei = 0n;
   let nativeReserveWei = gas ?? 0n;
   try {
-    const split = nativeSweep(gas ?? 0n, await publicClient.getGasPrice());
+    const split = nativeSweep(gas ?? 0n, await publicClient.getGasPrice(), balances.length);
     nativeRecoverableWei = split.sweep;
     nativeReserveWei = split.reserve;
   } catch {
@@ -800,6 +844,7 @@ export async function planRecovery(opts: {
     classHoldings,
     classNote,
     classVaults,
+    ...(newCoinVault === undefined ? {} : { newCoinVault }),
   };
 }
 
@@ -836,12 +881,18 @@ export async function planRecovery(opts: {
  * Returns a zero sweep when the balance does not clear the reserve, which is the
  * ordinary case for an account holding only gas money.
  */
-export function nativeSweep(heldWei: bigint, gasPriceWei: bigint): { sweep: bigint; reserve: bigint } {
-  const GAS_LIMIT_GUESS = 900_000n;
+export function nativeSweep(heldWei: bigint, gasPriceWei: bigint, tokens = 0): { sweep: bigint; reserve: bigint } {
+  // The guess holds a handful of transfers. A longer list costs more to move.
+  const GAS_LIMIT_GUESS = 900_000n + 70_000n * BigInt(Math.max(0, tokens - 8));
   const reserve = gasPriceWei * GAS_LIMIT_GUESS * 2n;
   if (heldWei <= reserve) return { sweep: 0n, reserve: heldWei };
   return { sweep: heldWei - reserve, reserve };
 }
+
+/** The chain carried a step out as a refusal: nothing moved. */
+class TurnedBack extends Error {}
+/** A step was sent and nobody has said what became of it. The next one would only take its place in the line, so none follows. */
+class Unheard extends Error {}
 
 export async function recoverFunds(opts: {
   purpose?: GrantPurpose;
@@ -885,6 +936,14 @@ export async function recoverFunds(opts: {
    * omitting the largest holding in it.
    */
   requireApprovedClassSweep?: boolean;
+  /**
+   * Where to look for the vault for new coins (as in planRecovery). What lies
+   * there is brought into the account before the transfers. A coin that cannot
+   * be is left where it is and named in `skipped`; it stops nothing else.
+   */
+  newCoinVault?: NewCoinVaultAt;
+  /** How long a step that was sent is waited for, milliseconds. */
+  waitMs?: number;
 }): Promise<RecoverResult> {
   // REFUSED BEFORE ANYTHING ELSE. An address-only owner can reconstruct the
   // account but cannot authorise a transfer, and finding that out at signing
@@ -903,6 +962,7 @@ export async function recoverFunds(opts: {
     rpcUrl: opts.rpcUrl,
     expectedSmartAccount: opts.expectedSmartAccount,
     extraTokens: opts.extraTokens,
+    newCoinVault: opts.newCoinVault,
   });
 
   const publicClient = createPublicClient({ chain: opts.chain, transport: http(opts.rpcUrl) });
@@ -919,6 +979,7 @@ export async function recoverFunds(opts: {
     ({ sweep: nativeSweptWei, reserve: nativeReservedWei } = nativeSweep(
       plan.gasWei,
       await publicClient.getGasPrice(),
+      plan.balances.length,
     ));
   } catch {
     // Couldn't price gas — take nothing rather than risk making the op
@@ -932,7 +993,8 @@ export async function recoverFunds(opts: {
   // tokens the ACCOUNT does not. So an owner whose entire book was class
   // positions was told their account was empty by the one command that exists
   // to get money out.
-  if (plan.balances.length === 0 && nativeSweptWei === 0n && plan.classHoldings.length === 0) {
+  const newCoins = plan.newCoinVault?.vault ? plan.newCoinVault : null;
+  if (plan.balances.length === 0 && nativeSweptWei === 0n && plan.classHoldings.length === 0 && !newCoins?.holdings.length) {
     return { ...plan, txHash: null, to: opts.to, skipped: [], nativeSweptWei: 0n, nativeReservedWei };
   }
   const ownerAccount = ownerAccountOf(opts.owner);
@@ -980,6 +1042,78 @@ export async function recoverFunds(opts: {
   // because a network call flaked.
   const TRANSFER_ANY_RETURN = parseAbi(["function transfer(address,uint256)"]);
   const skipped: { symbol: string; reason: string }[] = [];
+
+  const heldBy = (token: Address, who: Address): Promise<bigint | null> =>
+    publicClient.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [who] }).then((v) => v as bigint, () => null);
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /** Something is left that another try can bring, and that try is paid with this ETH: it stays. */
+  let keepGas = false;
+
+  /**
+   * What became of an operation that was sent, null when nobody could say in
+   * time. A question that went wrong says nothing about the operation, so it is
+   * asked again.
+   */
+  const heardOf = async (hash: Hex) => {
+    for (const until = Date.now() + (opts.waitMs ?? 120_000); Date.now() < until; await pause(1_000)) {
+      const receipt = await client.waitForUserOperationReceipt({ hash, timeout: Math.max(1, until - Date.now()) }).catch(() => null);
+      if (receipt) return receipt;
+    }
+    return null;
+  };
+
+  /**
+   * WHICH OF THEM TURN A WHOLE OPERATION BACK. A coin can let itself be moved
+   * when it is asked alone and refuse in company, and then nothing here would
+   * ever leave with it. The bundler is asked, and the list is halved until it is
+   * found: nothing is sent and nothing paid. A question that fails for any other
+   * reason names none.
+   */
+  const refusing = async (rows: readonly TokenBalance[], leg: (row: TokenBalance) => { to: Address; value: bigint; data: Hex }): Promise<TokenBalance[]> => {
+    if (rows.length === 0) return [];
+    const turned = await client.estimateUserOperationGas({ callData: await account.encodeCalls(rows.map(leg)) }).then(
+      () => false,
+      (e: unknown) => e instanceof BaseError && e.walk((x) => (x as Error).name === "ExecutionRevertedError") !== null,
+    );
+    if (!turned) return [];
+    if (rows.length === 1) return [...rows];
+    const half = rows.length >> 1;
+    return [...(await refusing(rows.slice(0, half), leg)), ...(await refusing(rows.slice(half), leg))];
+  };
+
+  /**
+   * A VAULT GIVES BACK TO THE ACCOUNT, in one operation. Throws when it did not
+   * happen, with why.
+   *
+   * SENT IS NOT DONE, AND NOT HEARD OF IS NEITHER. The receipt says whether the
+   * chain carried it out. When none comes, the vault is asked instead: what it
+   * no longer holds has arrived. It is asked a few times either way, because the
+   * address that answers can be some blocks behind the one that carried it out.
+   */
+  const giveBack = async (vault: Address, coins: readonly { token: Address }[], data: (token: Address) => Hex): Promise<void> => {
+    const sent = await client.sendUserOperation({ calls: coins.map((c) => ({ to: vault, value: 0n, data: data(c.token) })) });
+    const receipt = await heardOf(sent);
+    if (receipt && !receipt.success) throw new TurnedBack(`the chain turned it back, operation ${sent}`);
+    for (let asked = 0; asked < 8; asked++) {
+      if ((await Promise.all(coins.map((c) => heldBy(c.token, vault)))).every((raw) => raw === 0n)) return;
+      await pause(500);
+    }
+    if (!receipt) throw new Unheard(`a first step was sent, operation ${sent}, and no answer has come yet. Nothing has left your account and nothing else was sent. Open recovery again in a few minutes.`);
+  };
+  /** ONE ROW PER TOKEN, with all of it the account holds now: two would ask for more than there is, and the batch is atomic. */
+  const takeIn = async (coin: { address: Address; symbol: string; decimals: number; note?: string }, note: string): Promise<void> => {
+    const raw = await heldBy(coin.address, account.address);
+    if (!raw) {
+      keepGas = true;
+      skipped.push({ symbol: coin.symbol, reason: "it has left the vault, but your account does not show it yet. Take money out once more for it." });
+      return;
+    }
+    const at = plan.balances.findIndex((b) => b.address.toLowerCase() === coin.address.toLowerCase());
+    const { symbol, decimals, note: said } = plan.balances[at] ?? coin, unsure = said === NO_DECIMALS;
+    const row: TokenBalance = { symbol, address: coin.address, raw, decimals, amount: unsure ? `${raw} raw units` : formatUnits(raw, decimals), note: unsure ? NO_DECIMALS : note };
+    if (at < 0) plan.balances.push(row);
+    else plan.balances[at] = row;
+  };
 
   // ── OP 1: EMPTY THE CLASS VAULT INTO THE ACCOUNT ─────────────────────────
   //
@@ -1120,39 +1254,14 @@ export async function recoverFunds(opts: {
     }
     if (sweepable.length > 0) {
       try {
-        const sent = await client.sendUserOperation({
-          calls: sweepable.map((h) => ({
-            to: classVault,
-            value: 0n,
-            data: encodeFunctionData({
-              abi: CLASS_VAULT_SWEEP,
-              functionName: "sweep",
-              args: [h.token],
-            }),
-          })),
-        });
-        await client.waitForUserOperationReceipt({ hash: sent });
+        for (let i = 0; i < sweepable.length; i += MOST_LEGS) {
+          await giveBack(classVault, sweepable.slice(i, i + MOST_LEGS), (token) => encodeFunctionData({ abi: CLASS_VAULT_SWEEP, functionName: "sweep", args: [token] }));
+        }
         // The account now holds them. Re-read so op 2 moves the REAL amount
         // rather than the one predicted before the sweep ran.
         for (const h of sweepable) {
-          const raw = (await publicClient
-            .readContract({
-              address: h.token,
-              abi: erc20Abi,
-              functionName: "balanceOf",
-              args: [account.address],
-            })
-            .catch(() => 0n)) as bigint;
-          if (raw > 0n) {
-            plan.balances.push({
-              symbol: h.symbol,
-              address: h.token,
-              raw,
-              decimals: 18,
-              amount: formatUnits(raw, 18),
-              note: "swept out of your class vault by this recovery",
-            });
-          }
+          const decimals = vaultHoldings.find((v) => v.token.toLowerCase() === h.token.toLowerCase())?.decimals ?? 18;
+          await takeIn({ address: h.token, symbol: h.symbol, decimals }, "swept out of your class vault by this recovery");
         }
       } catch (e) {
         const why = errorText(e);
@@ -1163,9 +1272,12 @@ export async function recoverFunds(opts: {
         if (requireClass) {
           throw new Error(
             `refusing to continue: the class vault sweep you approved failed (${why}). ` +
-              "The account sweep has NOT been attempted, so nothing has moved. Your tokens are still in the vault.",
+              "The account sweep has NOT been attempted, so nothing has left your account. " +
+              "Your tokens are still in the vault, or in your account if the sweep arrives after all: open recovery again to see.",
           );
         }
+        if (e instanceof Unheard) throw e;
+        keepGas = true;
         // NAMES THE VAULT. With one vault "the class vault sweep failed" was a
         // complete sentence; with two it is a question the owner cannot answer,
         // and they would not know which address still holds their tokens.
@@ -1174,6 +1286,42 @@ export async function recoverFunds(opts: {
           reason: `the vault sweep did not go through: ${why}. Your tokens are still in that vault — rerun this command.`,
         });
       }
+    }
+  }
+
+  // ── AND THE VAULT FOR NEW COINS, the same way: into the account first ────
+  //
+  // ONE COIN THAT WILL NOT MOVE takes its whole operation down with it, and such
+  // coins are found here more than anywhere. They are looked for before it is
+  // sent; one that only shows itself on the chain is found by halves, and paid for.
+  if (newCoins) {
+    const vault = newCoins.vault!, data = (token: Address) => encodeFunctionData({ abi: TRENCHER_VAULT_ABI, functionName: "recover", args: [token] });
+    const stays = (coins: readonly TokenBalance[], why: string) => {
+      for (const h of coins) skipped.push({ symbol: h.symbol, reason: `${why} It is still in the vault ${vault}.` });
+    };
+    const fetchBack = async (coins: readonly TokenBalance[]): Promise<void> => {
+      if (coins.length === 0) return;
+      try {
+        await giveBack(vault, coins.map((h) => ({ token: h.address })), data);
+      } catch (e) {
+        if (e instanceof Unheard) throw e;
+        if (!(e instanceof TurnedBack)) {
+          keepGas = true;
+          // What was answered, without the operation itself quoted back.
+          const why = errorText(e instanceof BaseError ? e.details || e.shortMessage : e).replace(/\s+/g, " ").slice(0, 200);
+          return stays(coins, `the vault for new coins did not give it back (${why}). Take money out once more for it.`);
+        }
+        if (coins.length === 1) return stays(coins, `this coin does not let itself be moved: ${e.message}.`);
+        const half = coins.length >> 1;
+        await fetchBack(coins.slice(0, half));
+        return fetchBack(coins.slice(half));
+      }
+      for (const h of coins) await takeIn(h, "brought out of the vault for new coins by this recovery");
+    };
+    for (let i = 0; i < newCoins.holdings.length; i += MOST_BACK) {
+      const some = newCoins.holdings.slice(i, i + MOST_BACK), stuck = await refusing(some, (h) => ({ to: vault, value: 0n, data: data(h.address) }));
+      stays(stuck, "this coin does not let itself be moved out of the vault.");
+      await fetchBack(some.filter((h) => !stuck.includes(h)));
     }
   }
 
@@ -1226,6 +1374,21 @@ export async function recoverFunds(opts: {
     }
   }
 
+  // SO MANY IN ONE OPERATION and no more; the rest is named and waits for the next.
+  for (const b of movable.splice(MOST_LEGS)) {
+    keepGas = true;
+    skipped.push({ symbol: b.symbol, reason: `one operation moves ${MOST_LEGS} tokens at most. It is still in your account: take money out once more for it.` });
+  }
+  const leg = (b: TokenBalance) => ({ to: b.address, value: 0n, data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [opts.to, b.raw] }) });
+  for (const b of await refusing(movable, leg)) {
+    movable.splice(movable.indexOf(b), 1);
+    skipped.push({ symbol: b.symbol, reason: "it turns back every operation it is part of, so the rest goes without it. It is still in your account." });
+  }
+  // THE ETH AGAIN: the steps above were paid out of it, and what is still to be
+  // fetched will be. Not known is not taken.
+  const now = await Promise.all([publicClient.getBalance({ address: account.address }), publicClient.getGasPrice()]).catch(() => null);
+  ({ sweep: nativeSweptWei, reserve: nativeReservedWei } = !now || keepGas ? { sweep: 0n, reserve: now?.[0] ?? plan.gasWei } : nativeSweep(...now, movable.length));
+
   if (movable.length === 0 && nativeSweptWei === 0n) {
     // NOT "the account is empty". Everything here is held; none of it would
     // move. Callers must be able to tell those apart — `skipped` is non-empty
@@ -1233,22 +1396,21 @@ export async function recoverFunds(opts: {
     return { ...plan, txHash: null, to: opts.to, skipped, nativeSweptWei: 0n, nativeReservedWei };
   }
 
-  const calls = movable.map((b) => ({
-    to: b.address,
-    value: 0n,
-    data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [opts.to, b.raw] }),
-  }));
+  const calls = movable.map(leg);
 
   // The ETH leg goes LAST: a plain value transfer with no calldata. Ordering it
   // after the token moves means a token that reverts unexpectedly takes the ETH
   // down with it rather than the reverse — the account keeps its gas money and
   // the sweep can simply be retried.
   if (nativeSweptWei > 0n) {
-    calls.push({ to: opts.to, value: nativeSweptWei, data: "0x" as `0x${string}` });
+    calls.push({ to: opts.to, value: nativeSweptWei, data: "0x" });
   }
 
   const userOpHash = await client.sendUserOperation({ callData: await account.encodeCalls(calls) });
-  const receipt = await client.waitForUserOperationReceipt({ hash: userOpHash });
+  const receipt = await heardOf(userOpHash);
+  if (!receipt) {
+    throw new Error(`the recovery was sent, operation ${userOpHash}, and no answer has come yet. Look at the destination before you try again.`);
+  }
   if (!receipt.success) {
     throw new Error(`recovery UserOp reverted on-chain: ${userOpHash}`);
   }
