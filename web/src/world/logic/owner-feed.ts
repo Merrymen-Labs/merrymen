@@ -9,13 +9,14 @@
  *
  * This reads the same answer beside it and changes nothing there. Null stays
  * null: a figure nobody read is never a zero, and a word nobody knows is
- * "unknown". Pure: no clock, no request, no React.
+ * "unknown". Every time is in milliseconds. Pure: no clock, no request, no React.
  */
 import { CASH, STOCK_TOKENS, isEnergyReserveToken } from "@merrymen/core";
 import { ownerRejectRuleLabel, rejectRuleRemedy } from "@merrymen/thesis";
 import { DESK_TAPE_LIMIT } from "@/lib/desk-trades";
 import { ledgerSeconds } from "@/terminal/live";
 import { opOfKind, type SwapOp } from "@/terminal/swaps";
+import { msOf } from "./when";
 
 /**
  * HOW ONE ORDER ENDED, each on its own.
@@ -70,8 +71,8 @@ export interface OwnerTrade {
   realizedUsdg: number | null;
   realizedVouched: boolean;
   hash: string | null;
-  /** Seconds. Null when the time cannot be read. */
-  at: number | null;
+  /** Null when the time cannot be read. */
+  atMs: number | null;
   /** Written with the decision, before the trade. */
   reason: string | null;
 }
@@ -79,14 +80,14 @@ export interface OwnerTrade {
 export interface OwnerWarning {
   level: "warn" | "err";
   text: string;
-  at: number | null;
+  atMs: number | null;
 }
 
 export interface OwnerFeed {
   /** Whose feed this is, as the server says. Check it against the login before showing any of it. */
   tenant: string | null;
   /** What a return is measured at: a worth and the deposits booked by then. Null when nothing was measured yet. */
-  measured: { equityUsdg: number; netContributionsUsdg: number | null; at: number | null } | null;
+  measured: { equityUsdg: number; netContributionsUsdg: number | null; atMs: number | null } | null;
   /** All that was put in, less all that was taken out. Null when that is not on record. */
   netContributionsUsdg: number | null;
   /** Are the deposits known? Null: never assessed. */
@@ -107,7 +108,7 @@ type Raw = Record<string, unknown>;
 const isRaw = (x: unknown): x is Raw => !!x && typeof x === "object" && !Array.isArray(x);
 const rowsOf = (x: unknown): Raw[] => (Array.isArray(x) ? x.filter(isRaw) : []);
 const words = (x: unknown): string | null => (typeof x === "string" && x.trim() ? x.trim() : null);
-const secondsOf = (x: unknown): number | null => (typeof x === "string" && ledgerSeconds(x)) || null;
+const timeOf = (x: unknown): number | null => msOf((typeof x === "string" && ledgerSeconds(x)) || null);
 
 /** A number, or the text of one, which is how a database driver may return it. An empty cell is not a zero. */
 function figure(x: unknown): number | null {
@@ -160,7 +161,7 @@ function tradeOf(row: Raw): OwnerTrade {
     realizedUsdg: figure(row.realized_pnl_usdg),
     realizedVouched: row.realized_vouched === true,
     hash: words(row.tx_hash),
-    at: secondsOf(row.created_at),
+    atMs: timeOf(row.created_at),
     reason: words(row.reason),
   };
 }
@@ -168,7 +169,7 @@ function tradeOf(row: Raw): OwnerTrade {
 function measuredOf(x: unknown): OwnerFeed["measured"] {
   if (!isRaw(x)) return null;
   const equityUsdg = figure(x.equityUsdg);
-  return equityUsdg === null ? null : { equityUsdg, netContributionsUsdg: figure(x.netContributionsUsdg), at: secondsOf(x.at) };
+  return equityUsdg === null ? null : { equityUsdg, netContributionsUsdg: figure(x.netContributionsUsdg), atMs: timeOf(x.at) };
 }
 
 /**
@@ -195,18 +196,18 @@ export function readOwnerFeed(body: unknown): OwnerFeed | null {
     warnings: rowsOf(body.events).flatMap((e): OwnerWarning[] => {
       const text = words(e.message);
       const level = e.level === "warn" ? "warn" : e.level === "err" || e.level === "error" ? "err" : null;
-      return text && level ? [{ level, text, at: secondsOf(e.created_at) }] : [];
+      return text && level ? [{ level, text, atMs: timeOf(e.created_at) }] : [];
     }),
   };
 }
 
 export type MoreOrLess =
   /** Before network fees. "even" is less than half a cent either way. */
-  | { usdg: number; way: "more" | "less" | "even"; at: number | null; why: null }
+  | { usdg: number; way: "more" | "less" | "even"; atMs: number | null; why: null }
   | {
       usdg: null;
       way: null;
-      at: null;
+      atMs: null;
       why: "unread" | "money-check" | "practice" | "deposits-withheld" | "deposits-unknown" | "not-measured";
     };
 
@@ -220,7 +221,7 @@ export type MoreOrLess =
  * books: the feed alone knows neither, so both have to be handed in.
  */
 export function moreOrLess(feed: OwnerFeed | null, state: { simulated: boolean; moneyCheck: boolean }): MoreOrLess {
-  const hidden = (why: Exclude<MoreOrLess["why"], null>): MoreOrLess => ({ usdg: null, way: null, at: null, why });
+  const hidden = (why: Exclude<MoreOrLess["why"], null>): MoreOrLess => ({ usdg: null, way: null, atMs: null, why });
   if (!feed) return hidden("unread");
   if (state.moneyCheck) return hidden("money-check");
   if (state.simulated) return hidden("practice");
@@ -228,7 +229,7 @@ export function moreOrLess(feed: OwnerFeed | null, state: { simulated: boolean; 
   if (feed.contributionsKnown !== true) return hidden("deposits-unknown");
   if (feed.measured === null || feed.measured.netContributionsUsdg === null) return hidden("not-measured");
   const usdg = feed.measured.equityUsdg - feed.measured.netContributionsUsdg;
-  return { usdg, way: Math.abs(usdg) < 0.005 ? "even" : usdg > 0 ? "more" : "less", at: feed.measured.at, why: null };
+  return { usdg, way: Math.abs(usdg) < 0.005 ? "even" : usdg > 0 ? "more" : "less", atMs: feed.measured.atMs, why: null };
 }
 
 /**
@@ -242,7 +243,7 @@ export function moreOrLess(feed: OwnerFeed | null, state: { simulated: boolean; 
  */
 export function spentToday(feed: OwnerFeed | null, nowMs: number): { usdg: number; atLeast: boolean } | null {
   if (!feed) return null;
-  const from = nowMs / 1000 - 86_400;
+  const from = nowMs - 86_400_000;
   let usdg = 0;
   let atLeast = feed.full;
   for (const t of feed.trades) {
@@ -250,8 +251,8 @@ export function spentToday(feed: OwnerFeed | null, nowMs: number): { usdg: numbe
     // Money coming back is not spending.
     if (t.side === "sell" || t.op === "vault-out") continue;
     // An order on its way counts against the day however old it is.
-    if (t.outcome === "landed" && t.at !== null && t.at <= from) continue;
-    if (t.outcome === "landed" && t.op === "trade" && t.side === "buy" && t.sizeUsdg !== null && t.at !== null) usdg += t.sizeUsdg;
+    if (t.outcome === "landed" && t.atMs !== null && t.atMs <= from) continue;
+    if (t.outcome === "landed" && t.op === "trade" && t.side === "buy" && t.sizeUsdg !== null && t.atMs !== null) usdg += t.sizeUsdg;
     else atLeast = true;
   }
   return { usdg, atLeast };

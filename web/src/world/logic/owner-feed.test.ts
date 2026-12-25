@@ -47,7 +47,7 @@ describe("an answer nobody gave is not an empty book", () => {
     });
     assert.equal(read({ measured: { equityUsdg: 90, at: ago(5), netContributionsUsdg: null } }).measured!.netContributionsUsdg, null);
     const odd = one({ amount_usdg: "", realized_pnl_usdg: "", fill_cash_usdg: null, created_at: "yesterday", tx_hash: null, reason: "  ", symbol: PEPE });
-    assert.deepEqual([odd.sizeUsdg, odd.realizedUsdg, odd.cashUsdg, odd.at, odd.hash, odd.reason, odd.symbol], [null, null, null, null, null, null, null]);
+    assert.deepEqual([odd.sizeUsdg, odd.realizedUsdg, odd.cashUsdg, odd.atMs, odd.hash, odd.reason, odd.symbol], [null, null, null, null, null, null, null]);
     assert.equal(one({ amount_usdg: 0 }).sizeUsdg, null, "nobody trades nothing: a 0 is a size nobody wrote down");
     assert.equal(one({ amount_usdg: "5.25" }).sizeUsdg, 5.25, "a driver may hand a figure back as text");
   });
@@ -105,7 +105,7 @@ describe("every order keeps the ledger's own word", () => {
     });
     const old = mineOf(feed as never, [])!.moves;
     const now = readOwnerFeed(feed)!.trades;
-    assert.deepEqual(now.map((t) => [t.side, t.symbol, t.at ?? 0, t.name, t.hash, t.id, t.kind]), old.map((m) => [m.action, m.symbol, m.at, m.displayName, m.txHash, m.tradeId, m.head]));
+    assert.deepEqual(now.map((t) => [t.side, t.symbol, (t.atMs ?? 0) / 1000, t.name, t.hash, t.id, t.kind]), old.map((m) => [m.action, m.symbol, m.at, m.displayName, m.txHash, m.tradeId, m.head]));
   });
 
   it("does not call a transfer, a vault move or energy a trade", () => {
@@ -130,7 +130,7 @@ describe("the worker's warnings", () => {
       ],
     }).warnings;
     assert.deepEqual(warnings, [
-      { level: "warn", text: "A price feed is stale.", at: NOW / 1000 - 20 }, { level: "err", text: "The buy failed.", at: NOW / 1000 - 30 }, { level: "err", text: "Old word.", at: null },
+      { level: "warn", text: "A price feed is stale.", atMs: NOW - 20_000 }, { level: "err", text: "The buy failed.", atMs: NOW - 30_000 }, { level: "err", text: "Old word.", atMs: null },
     ]);
   });
 });
@@ -141,7 +141,7 @@ describe("more, or less, than was put in", () => {
   it("is the measured worth less the measured deposits, and never the live number", () => {
     const m = moreOrLess(read(), real);
     assert.equal(m.usdg!.toFixed(2), "3.10", "103.10 measured over 100 booked by then; the live 160 and the 150 booked since are not in it");
-    assert.deepEqual([m.way, m.at, m.why], ["more", NOW / 1000 - 900, null]);
+    assert.deepEqual([m.way, m.atMs, m.why], ["more", NOW - 900_000, null]);
     assert.equal(moreOrLess(read({ measured: { equityUsdg: 91.5, at: ago(9), netContributionsUsdg: 100 } }), real).way, "less");
     assert.equal(moreOrLess(read({ measured: { equityUsdg: 100.004, at: ago(9), netContributionsUsdg: 100 } }), real).way, "even");
   });
