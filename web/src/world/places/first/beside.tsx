@@ -27,4 +27,4 @@ export function Called({ name, size, label = name }: { name: string; size: numbe
 export const Under = ({ id, seed, children }: { id: string; seed: string | number; children: string }): ReactNode => <div className="fi-say fi-say-under" key={id}><Bubble tail="right" at={20} seed={seed} small>{children}</Bubble></div>;
 
 /** How far right of the middle they stand in a low window, as a part of its width. Where nothing can be drawn, a head is looked for in the middle. */
-export const asideOf = (low: 0 | 1 | 2): number => (low === 1 ? 0.2 : low === 2 ? 0.06 : 0);
+export const asideOf = (low: 0 | 1 | 2): number => (low === 1 ? 0.2 : low === 2 ? 0.14 : 0);

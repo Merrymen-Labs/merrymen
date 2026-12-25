@@ -29,7 +29,7 @@ import { NumberSky, One } from "./number";
 import { useOpening } from "./others";
 import { useSignedIn, useWalletComing } from "./signed-in";
 import { Sign, useMoment } from "./signing";
-import { Still, useStands } from "./stand";
+import { Still, StillTheirs, useStands } from "./stand";
 import { viewOf, type View } from "./view";
 import { FIRST } from "./words";
 import { Yes } from "./yes";
@@ -134,7 +134,7 @@ export default function First(): ReactNode {
   return <>
     {sky}
     {meet && !(beside && !tiny) ? <Says m={m} /> : null}
-    {THEIRS.has(view) ? null : <Still look={m.one?.look ?? null} name={shown} drawn={m.drawn} />}
+    {THEIRS.has(view) ? (m.drawn === "painted" ? <StillTheirs name={theirs ?? ""} drawn={m.drawn} /> : null) : <Still look={m.one?.look ?? null} name={shown} drawn={m.drawn} />}
     {m.clouds}
     <OnHill label={say(LABEL[view] ?? "mLabel")} title="" top={top} className="fi"><div ref={ref} tabIndex={-1} className="fi-front fi-mid" data-view={view}><div className={follows.current ? "fi-page is-next" : "fi-page"} key={view}>{page()}{view === "number" && wide ? whoLine : null}</div></div>{view === "number" && !wide ? <div className="fi-mid fi-after">{whoLine}</div> : null}</OnHill>
   </>;
