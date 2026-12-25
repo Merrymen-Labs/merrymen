@@ -4,15 +4,16 @@
  * corners over each other, and everything that is true everywhere lives here and only here (who is signed in, the clocks,
  * the chat, his face, the stop).
  */
-import dynamic from "next/dynamic";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { WiredContext, WiredProvider } from "@/components/WiredProvider";
 import { ConnectPlate, Lantern, Mark, Rope } from "./frame/corners";
+import { early } from "./frame/early";
 import { Broken, Fence } from "./frame/fence";
 import { Framed, OwnerIs, useFrame, useOwner, type Seen } from "./frame/frame";
 import { Him } from "./frame/him";
 import { NoticeIs } from "./frame/notice";
 import { NowIs, useNow, useNowOf } from "./frame/now";
+import { fetchPlaces, placeOf } from "./frame/places";
 import { Peek, Player, usePeeking } from "./frame/player";
 import { Portrait } from "./frame/Portrait";
 import { Row } from "./frame/row";
@@ -41,18 +42,14 @@ import "./places/home/talk/talk.css";
 import "./places/home/hills/hills.css";
 import "./places/money/huts/huts.css";
 
-// Each place is its own piece of script. The other four are fetched as soon as the first page rests, so that a tap opens them at once.
-const LOAD = { home: () => import("./places/home"), market: () => import("./places/market"), agents: () => import("./places/agents"), money: () => import("./places/money"), settings: () => import("./places/settings"), first: () => import("./places/first") };
-const PLACES: Record<keyof typeof LOAD, React.ComponentType> = { home: dynamic(LOAD.home), market: dynamic(LOAD.market), agents: dynamic(LOAD.agents), money: dynamic(LOAD.money), settings: dynamic(LOAD.settings), first: dynamic(LOAD.first) };
-
 export function WorldApp({ solana = false, perps = false, tongue = null, seen, stranger = false }: { solana?: boolean; perps?: boolean; tongue?: Tongue; /** What kind of machine asked: the first picture is laid out for it. */ seen?: Seen; /** The server saw no login at all, so nobody has to wait to be told that they are not signed in. */ stranger?: boolean }) {
-  const own = useMemo(() => wholly(tongue, "kit", SAID), [tongue]);
+  useState(() => early(stranger)); const own = useMemo(() => wholly(tongue, "kit", SAID), [tongue]);
   return <Speak tongue={tongue}><Said words={own}><FaceWith draw={Portrait}><Framed solana={solana} perps={perps} seen={seen}><House solana={solana} perps={perps} stranger={stranger} /></Framed></FaceWith></Said></Speak>;
 }
 
 function House({ solana, perps, stranger }: { solana: boolean; perps: boolean; stranger: boolean }) {
   const { here, wide, lay, wall, ground, calm, sent, back, go, memory } = useFrame(), shell = useShell({ solana, perps, stranger, stocks: showsStocks(here) }), say = useWords("world", WORLD), agents = useAgentsHref(), now = useNowOf(shell, here.place === "home");
-  const Place = PLACES[here.place === "home" && here.page === "create" ? "first" : here.place], at = `${here.place}/${here.page}`;
+  const place = here.place === "home" && here.page === "create" ? "first" : here.place, Place = useMemo(() => placeOf(place), [place]), at = `${here.place}/${here.page}`;
   useEffect(() => { knownSince(); }, []);
   // The page came with a title of its own. Whoever goes on inside the app finds the place in the tab and in the list behind the browser's Back.
   const came = useRef<string | null>(at); useEffect(() => { if (came.current === at) return; came.current = null; document.title = here.place === "home" ? "Merrymen" : `${say(here.place)} · Merrymen`;
@@ -61,7 +58,7 @@ function House({ solana, perps, stranger }: { solana: boolean; perps: boolean; s
     const link = memory.back ? memory.from.get(window.location.pathname) : undefined;
     const t = setTimeout(() => { const on = document.activeElement; if (on && on !== document.body) return; const line = link && [...document.querySelectorAll<HTMLElement>(".fhill a[href]")].find((a) => a.getAttribute("href") === link); (line || document.querySelector<HTMLElement>(".fhill-land"))?.focus({ preventScroll: true }); }, 420); return () => clearTimeout(t);
   }, [at, here.place, say, memory]);
-  useEffect(() => { const t = setTimeout(() => { for (const load of Object.values(LOAD)) void load().catch(() => {}); }, 4000); return () => clearTimeout(t); }, []);
+  useEffect(() => { let off = false; void fetchPlaces(stranger ? "first" : null, () => off); return () => { off = true; }; }, [stranger]);
   // The keyboard gets everything: 1 to 5 are the places, Esc goes back. Never while somebody is writing.
   useEffect(() => { const on = (e: KeyboardEvent) => { if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return; const t = e.target as HTMLElement | null; if (t?.closest("input,textarea,select,[contenteditable]")) return; /* a window on top of the page is what Esc puts away */ if (document.querySelector("dialog[open]")) return; if (e.key === "Escape") { if (here.page) { e.preventDefault(); back(); } return; } const to = ({ 1: "/home", 2: "/markets", 3: agents, 4: "/money", 5: "/settings", "/": "/search" } as Record<string, string>)[e.key]; if (to && !e.shiftKey) { e.preventDefault(); go(to); } }; window.addEventListener("keydown", on); return () => window.removeEventListener("keydown", on); }, [here.page, back, go, agents]);
   // While somebody writes on a phone, the row is out of the way.

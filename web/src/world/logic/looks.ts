@@ -40,6 +40,8 @@ export function useLooks(slugs: readonly (string | null | undefined)[]): (slug: 
 
 const LOCAL = "merryman.look.v1:", DRAFT = "draft";
 const read = (slug: string): Look | null => { try { const s = localStorage.getItem(LOCAL + slug); return s ? keptLook(JSON.parse(s), slug) : null; } catch { return null; } };
+/** What this browser remembers of somebody it has dressed. */
+export const keptHere = read;
 /** What each agent of the owner wears, as this browser knows it: one answer for the figure, his face in the row and the mirror. */
 const own = new Map<string, Look>(); let putting = 0, changed = 0;
 const write = (slug: string, look: Look) => { try { localStorage.setItem(LOCAL + slug, JSON.stringify(look)); } catch { /* it is worn until the page closes */ } };
