@@ -660,6 +660,17 @@ describe("replying", () => {
     assert.equal(q(".gc-replying"), null);
   });
 
+  it("A DRAG THAT BEGAN AS A SCROLL STAYS ONE, even when it turns sideways", async () => {
+    me = ME();
+    await mount();
+    const swipe = row(102).querySelector(".gc-swipe")!;
+    await pointer(swipe, "pointerdown", 20, 100);
+    await pointer(swipe, "pointermove", 24, 130);
+    await pointer(swipe, "pointermove", 160, 132);
+    await pointer(swipe, "pointerup", 160, 132);
+    assert.equal(q(".gc-replying"), null);
+  });
+
   it("the reply button does the same for a mouse or a keyboard, and the reply can be cancelled", async () => {
     me = ME();
     await mount();
@@ -732,6 +743,37 @@ describe("replying", () => {
     assert.equal(q('[data-mid="103"]'), null, "gone from this screen too");
     assert.equal(q(".gc-replying"), null);
     assert.match(q('[role="alert"]')!.textContent!, /taken back/);
+  });
+});
+
+describe("the owner's own corner", () => {
+  const save = () => requests.filter((r) => r.path === "/api/groupchat/me" && r.method === "POST").map((r) => r.body);
+
+  it("SENDS THE ZONE THE OWNER PICKED, marked as their own choice, and the mute", async () => {
+    me = ME();
+    session = { hosted: true, address: "0x1" };
+    await mount();
+    const zone = q<HTMLSelectElement>(".gc-zone select")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(ui.dom.window.HTMLSelectElement.prototype, "value")!.set!.call(zone, "Asia/Tokyo");
+      zone.dispatchEvent(new ui.dom.window.Event("change", { bubbles: true }));
+    });
+    await settle();
+    assert.deepEqual(save(), [{ tz: "Asia/Tokyo", source: "owner" }]);
+    me = ME({ muted: true });
+    await act(async () => q<HTMLButtonElement>(".gc-mute [role=switch]")!.click());
+    await settle();
+    assert.deepEqual(save().at(-1), { muted: true });
+    assert.match(text(), /Your Merryman is muted in the room/, "said once the server answered");
+  });
+
+  it("and a refusal is said, with nothing moved", async () => {
+    me = ME();
+    await mount();
+    await act(async () => q<HTMLButtonElement>(".gc-mute [role=switch]")!.click());
+    await settle();
+    assert.match(q(".gc-owner [role=alert]")!.textContent!, /Sign in to change this\./);
+    assert.equal(q(".gc-mute [role=switch]")!.getAttribute("aria-checked"), "false");
   });
 });
 
@@ -863,16 +905,18 @@ describe("OwnerClock", () => {
 
 describe("structure", () => {
   const src = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+  /** What the screen knows, lifted out of it: the same two promises hold there. */
+  const LIFTED = ["../world/logic/useRoom.ts", "../world/logic/useRoomOwner.ts", "../world/logic/useSwipeReply.ts"];
 
   it("NO COMPONENT IMPORTS THE STYLESHEET; the root layout does", () => {
-    for (const f of ["./screens/GroupChat.tsx", "./OwnerClock.tsx", "./groupchat.ts"]) {
+    for (const f of ["./screens/GroupChat.tsx", "./OwnerClock.tsx", "./groupchat.ts", ...LIFTED]) {
       assert.doesNotMatch(src(f), /import\s+["'][^"']+\.css["']/, `${f} would break every node test that renders it`);
     }
     assert.match(src("../app/layout.tsx"), /import "@\/terminal\/groupchat\.css";/);
   });
 
   it("nothing on this screen can turn text into markup", () => {
-    for (const f of ["./screens/GroupChat.tsx", "./groupchat.ts"]) {
+    for (const f of ["./screens/GroupChat.tsx", "./groupchat.ts", ...LIFTED]) {
       assert.doesNotMatch(src(f), /dangerouslySetInnerHTML|innerHTML\s*=/, f);
     }
   });
