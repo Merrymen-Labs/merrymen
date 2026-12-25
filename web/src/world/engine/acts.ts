@@ -26,7 +26,9 @@ export type Beat =
   | { kind: "flash"; colours: [string, string]; secs: number } | { kind: "lines"; colour: string; secs: number } | { kind: "slam"; text: string; colour: string; secs: number } | { kind: "shout"; text: "got" | "sold" | "sent"; secs: number }
   | { kind: "eyes"; top: number; tall: number; secs: number } | { kind: "sound"; name: string } | { kind: "clear" }
   /** He lets something out, without a word. Null: what he did by himself is over, and so is what was heard of it. `hit`: in so many seconds it bursts. `idle`: nobody asked him for it. */
-  | { kind: "voice"; name: Utter | null; hit?: number; idle?: boolean };
+  | { kind: "voice"; name: Utter | null; hit?: number; idle?: boolean }
+  /** He opens his mouth for the sentence that stands on the page. */
+  | { kind: "line"; text: string };
 export type Set = {
   me: Actor; /** Who comes over from the fire for this act. */ guest: Actor | null; stage: Stage; film: () => Film; wide: boolean; /** Where he lives at Home. */ home: Vector3; yaw: number;
   beat(b: Beat): void; /** His mouth over finished words. */ talk(words: string | null): void; /** You, or a point, or a thing. */ see(at: Vector3 | "you"): void;

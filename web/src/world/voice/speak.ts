@@ -99,4 +99,6 @@ export function babble(text: string, o: {
   }
   return stop;
 }
+/** When what is being said now is over, or has gone on for longer than a sentence does. */
+export const spoken = (): Promise<void> => new Promise((ok) => { const it = talking, till = performance.now() + 9000, look = () => { if (!it || talking !== it || performance.now() > till) ok(); else setTimeout(look, 90); }; look(); });
 export function forgetVoiceForTest() { talking?.stop(); clearInterval(watch); player?.forgetVoicesForTest(); talking = null; player = null; coming = null; who = null; holds.clear(); heardAt = touchedAt = -Infinity; }

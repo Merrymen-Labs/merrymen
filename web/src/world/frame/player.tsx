@@ -6,7 +6,7 @@
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { workerSilentSince } from "@/terminal/worker-stale";
-import { hush as quieten, silence } from "../kit/sound";
+import { hush as quieten, silence, spoken } from "../kit/sound";
 import { cx, Touch } from "../kit/touch";
 import { Director } from "../logic/director";
 import { tradesOf } from "../logic/sentence";
@@ -25,7 +25,7 @@ const busy = () => document.hidden || document.documentElement.hasAttribute("dat
 
 export function Player({ children }: { children: ReactNode }) {
   const { account, autonomy, mineSlug } = useOwner(), { s, feed, why, stop, owner, nowMs } = useNow(), { here, go, world, locked, tell } = useFrame(), lines = useLines(), front = here.place === "home" && here.page === "";
-  const [d] = useState(() => new Director({ act: (a) => { quieten(); /* what is real goes before whatever was being said */ return world.act(a); }, skip: () => world.skip(), here: () => world.headAt("me") !== null }, drawer, () => Date.now()));
+  const [d] = useState(() => new Director({ act: (a) => { quieten(); /* what is real goes before whatever was being said, and it is over when its sentence is */ return world.act(a).then(spoken); }, skip: () => { quieten(); world.skip(); }, here: () => world.headAt("me") !== null }, drawer, () => Date.now()));
   const snap = useSyncExternalStore(d.hearIt, () => d.snap, () => d.snap), status = account?.status, now = useRef({ lines, front, go, nowMs }); now.current = { lines, front, go, nowMs };
   d.words = (it) => now.current.lines.aloud(it, Math.max(now.current.nowMs, it.atMs ?? 0));
 

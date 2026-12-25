@@ -14,3 +14,5 @@ export function relief(a: Pick<Act, "cost" | "back">, coins = 13): "joy" | "sigh
 const NEWS: Partial<Record<Act["kind"], Utter>> = { buy: "aha", failed: "oh", dropped: "oh", refused: "hmm", looked: "hmm", moneyIn: "whoa", lossStop: "sigh", expiring: "hmm", expired: "oh", renewed: "aha", started: "hup", woke: "yawn" };
 /** News that is shown as one picture. What is only practice, or the third of its kind today, is said without a sound, as in the drawn country. */
 export function breathOf(a: Act): Utter | null { return a.practice || a.short ? null : a.kind === "sell" ? relief(a) : NEWS[a.kind] ?? null; }
+/** Words of his own, and worth a voice: not what somebody else answered, and not what is only shown in passing. */
+export const ownLine = (a: Act) => !a.from && a.kind !== "said" && !a.practice && !a.short;

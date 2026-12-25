@@ -74,14 +74,14 @@ function begin(g: Got, o: { line: boolean; key: Utter | ""; idle?: boolean; rank
   // An engine that falls asleep never says that a sound is over, so the clock says it too.
   const clock = setTimeout(() => { if (!over) gone(); }, (at - c.currentTime + o.secs - skip) * 1000 + 600); src.onended = () => { try { v.disconnect(); } catch { /* gone already */ } if (!over) gone(); }; if (!now.length) tell(true); now.push(me); return me;
 }
-let lines = 0, utters = 0, idly = -1, soon: Promise<unknown> | null = null;
+let lines = 0, utters = 0, idly = -1, coming = -1, soon: Promise<unknown> | null = null;
 /** Whoever is heard now stops, within a breath, and what was about to begin does not. */
 export function quiet(fade = 0.07) { lines++; utters++; for (const n of [...now]) n.off(fade); }
 /** Only what nobody had asked for. */
 export function rest() { if (idly === utters) utters++; for (const n of [...now]) if (n.idle) n.off(0.15); }
 export const sounding = () => now.length > 0;
-/** How far open a mouth is for what is heard now, 0 to 1. -1: nothing is heard, or it is made with the mouth shut. */
-export function mouth(): number { let m = -1; for (const n of now) { const t = c.currentTime - n.at; if (t >= 0 && !SHUT.has(n.key)) m = Math.max(m, n.got.loud[Math.floor((t + n.got.from) / STEP)] ?? 0); } return m; }
+/** How far open a mouth is for what is heard now, 0 to 1. -1: nothing is heard, or it is made with the mouth shut. Whoever is about to say something keeps it shut until they do. */
+export function mouth(): number { let m = coming === lines ? 0 : -1; for (const n of now) { const t = c.currentTime - n.at; if (t >= 0 && !SHUT.has(n.key)) m = Math.max(m, n.got.loud[Math.floor((t + n.got.from) / STEP)] ?? 0); } return m; }
 
 const last = new Map<string, number>();
 /** A take that was not the one before; if one of the others is here already, that one. */
@@ -109,16 +109,16 @@ export function say(who: Body, text: string, o: Told, patience = PATIENCE): () =
 }
 /** The same with a recording from anywhere. */
 export function speak(get: () => Promise<{ got: Got; secs: number; words: number[] } | null>, o: Told, patience: number): () => void {
-  const mine = ++lines; let over = false, me: Now | null = null, timer: ReturnType<typeof setTimeout> | undefined; const none = () => { if (over || me) return; over = true; clearTimeout(give); o.none(); }, give = setTimeout(none, patience * 1000);
+  const mine = ++lines; let over = false, me: Now | null = null, timer: ReturnType<typeof setTimeout> | undefined; coming = mine; const none = () => { if (over || me) return; over = true; coming = -1; clearTimeout(give); o.none(); }, give = setTimeout(none, patience * 1000);
   void (async () => {
     const r = await get().catch(() => null); if (soon) await Promise.race([soon, new Promise((f) => setTimeout(f, 150))]); if (r && c.state !== "running") await Promise.race([Promise.resolve(c.resume()).catch(() => undefined), new Promise((f) => setTimeout(f, 200))]); if (over) return; if (!r || mine !== lines || c.state !== "running") return none(); clearTimeout(give);
     // What the body did just now is heard first. A remark that has only just begun gives way, because the sentence says it better.
     const n = top(), rest = n ? left(n) : 0, waits = !!n && !n.line && rest > 0 && (n.rank > 1 || (n.rank === 1 && c.currentTime - n.at > 0.3)), wait = waits ? Math.min(rest + 0.04, BREATH) : 0;
     for (const q of [...now]) if (!waits) q.off(0.06); else if (left(q) > wait) setTimeout(() => q.off(0.12), Math.max(0, wait - 0.12) * 1000);
-    let i = 0; me = begin(r.got, { line: true, key: "", rank: 4, secs: r.secs, wait, end: () => { if (over) return; over = true; clearTimeout(timer); o.end(); } });
+    let i = 0; me = begin(r.got, { line: true, key: "", rank: 4, secs: r.secs, wait, end: () => { if (coming === mine) coming = -1; if (over) return; over = true; clearTimeout(timer); o.end(); } });
     // Headphones without a cord are a little behind, and the letters wait for them.
     const at = me.at + (Math.min(0.35, (c as { outputLatency?: number }).outputLatency || c.baseLatency || 0) || 0), next = () => { if (over) return; const t = c.currentTime - at; while (i < r.words.length && r.words[i]! <= t + 0.02) o.word(i++); if (i < r.words.length) timer = setTimeout(next, Math.min(500, Math.max(8, (r.words[i]! - t) * 1000))); }; next();
-  })(); return () => { if (over) return; over = true; clearTimeout(give); clearTimeout(timer); me?.off(0.08); };
+  })(); return () => { if (over) return; over = true; if (coming === mine) coming = -1; clearTimeout(give); clearTimeout(timer); me?.off(0.08); };
 }
 
 export function forgetVoicesForTest() { for (const n of [...now]) n.off(0); now.length = 0; lines = utters = 0; soon = null; tables.clear(); asked.clear(); bytes.clear(); got.clear(); opening.clear(); last.clear(); c = undefined as unknown as AudioContext; }

@@ -11,7 +11,7 @@ import { forgetVoiceForTest, hush, wake } from "../voice/speak";
 import { engine, forgetEngineForTest, isSoundOn, keepSound, made } from "./ears";
 
 export { isSoundOn, useSound } from "./ears";
-export { babble, giggle, hush, mouth, ready, rest, shout, silence, speaker, syllables, utter } from "../voice/speak";
+export { babble, giggle, hush, mouth, ready, rest, shout, silence, speaker, spoken, syllables, utter } from "../voice/speak";
 export type { Body, Utter } from "../voice/types";
 
 /** Call it from the touch itself: that is the one moment a browser lets sound begin. False when the choice could not be kept. */

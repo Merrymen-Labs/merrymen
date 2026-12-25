@@ -4,6 +4,7 @@
  */
 import { Object3D, Vector3 } from "three";
 import { drawn, lookOf, type Look } from "../look";
+import { breathOf, ownLine } from "../voice/small";
 import { script, tick as during, type Beat, type Set as Scene } from "./acts";
 import { Actor } from "./actor";
 import { lowOf, wideOf, type Act, type Facts, type How, type PlaceId, type Point, type Pose, type Seat, type ToyName, type ToyNews, type World } from "./api";
@@ -200,9 +201,9 @@ export class Drawn implements World {
   private begin() {
     const me = this.me!, home = new Vector3(...this.stand.at), { a } = this.now!; this.way?.end(); this.way = null; this.walks.clear(); this.job?.end(); this.keep?.clear(); void me.also(null); /* a hand that still waves */ me.root.position.copy(home); me.root.rotation.y = this.stand.yaw; this.see0 = "you"; this.still = 0; this.told2.clear();
     let film: Film | null = null; const calm = this.calm;
-    const s: Scene = { me, guest: this.guest, stage: this.stage, film: () => film!, wide: this.tools.wide(), home, yaw: this.stand.yaw, beat: (b) => { if (!this.held) this.o.onBeat?.(b); }, talk: (w) => this.say("me", w), see: (at) => { this.see0 = at === "you" ? at : at.clone(); }, shot: (x) => this.stage.look(x), homeShot: () => this.corners.get("home")!.shot(""), hold: (t) => { this.still = t; }, alone: (t) => { this.alone = t; }, points: this.told2 as Scene["points"] };
+    const s: Scene = { me, guest: this.guest, stage: this.stage, film: () => film!, wide: this.tools.wide(), home, yaw: this.stand.yaw, beat: (b) => { if (!this.held) this.o.onBeat?.(b); }, talk: (w) => { this.say("me", w); if (w && ownLine(a)) s.beat({ kind: "line", text: w }); }, see: (at) => { this.see0 = at === "you" ? at : at.clone(); }, shot: (x) => this.stage.look(x), homeShot: () => this.corners.get("home")!.shot(""), hold: (t) => { this.still = t; }, alone: (t) => { this.alone = t; }, points: this.told2 as Scene["points"] };
     // Somebody who asked for less movement gets the last pose and the words.
-    const quiet = function* (): Script { yield 1e-3; if (!a.from) s.talk(a.line); me.feel("glad"); yield 1.6; };
+    const quiet = function* (): Script { yield 1e-3; const out = breathOf(a); if (out) s.beat({ kind: "voice", name: out }); if (!a.from) s.talk(a.line); me.feel("glad"); yield 1.6; };
     const lines = calm ? quiet() : (function* (): Script { yield 1e-3; yield* script(a, s); })();
     film = new Film((function* (): Script { yield* lines; })(), 13); this.film = film;
     film.later(() => { if (this.film === film) this.film = null; this.o.onBeat?.({ kind: "clear" }); this.told2.clear(); this.still = 0; this.see0 = "you"; if (!this.held) this.close(me); });

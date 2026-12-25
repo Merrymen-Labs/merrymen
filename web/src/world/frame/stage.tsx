@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Beat } from "../engine/acts";
 import type { SkyNow } from "../engine/world";
-import { mouth, play, rest, shout, utter } from "../kit";
+import { babble, isSoundOn, mouth, play, rest, shout, utter } from "../kit";
 import { BeatsBehind, BeatsFront, useBeats, type Shown } from "./Beats";
 import { Before } from "./before";
 import type { Door } from "./door";
@@ -27,6 +27,7 @@ export function Stage({ grey, words, onPaint }: { grey?: boolean; words: { got: 
     let off = false, quit: (() => void) | null = null; const set = (p: Paint) => { if (off) return; setPaint(p); tell.current?.(p); };
     const onSky = (s: SkyNow) => { if (sky.current) moveSky(sky.current, s, tall.current); }, onBeat = (b: Beat) => {
       if (b.kind === "sound") { play(b.name as never); return; } if (b.kind === "voice") { if (b.name) utter(b.name, b); else rest(); return; }
+      /* The words stand there already, so the voice may take a moment, and his mouth waits for it. */ if (b.kind === "line") { if (isSoundOn()) babble(b.text, { patience: 1.2, onEnd: () => door.say("me", null) }); return; }
       if (b.kind === "shout") shout(loud.current[b.text], b.text === "got" ? "aha" : undefined); beat(b);
     };
     const painted = async () => { const m = await import("../engine/still"); if (off || !still.current) return; door.let(new m.Painted(still.current, { calm: () => calm.current, onSky, onBeat, onReady: () => { if (!off) setReady(true); nowStands(); } })); set("painted"); };

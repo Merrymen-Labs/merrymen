@@ -7,7 +7,7 @@ import { Bubble, play, setSound } from "../kit";
 import { forgetSoundForTest } from "../kit/sound";
 import { wait } from "../kit/test-hand";
 import { forgetVoicesForTest, tableForTest } from "./player";
-import { babble, giggle, hush, mouth, rest, shout, silence, speaker, utter } from "./speak";
+import { babble, giggle, hush, mouth, rest, shout, silence, speaker, spoken, utter } from "./speak";
 import { testEngine, testVoice, type TestEngine } from "./test-engine";
 import type { Utter, Voice } from "./types";
 
@@ -40,6 +40,11 @@ test("a sentence that was recorded is spoken, and its words come when they are h
   babble(HEY, { onSyllable: (from, len) => at.push([HEY.slice(from, from + len), e.now() - t0]), onEnd: () => { ended++; } }); await wait(400); assert.equal(ended, 0); assert.ok(mouth() > 0.3, "the mouth goes with what is heard"); await wait(600);
   assert.deepEqual(at.map((x) => x[0]), ["Hey", "there,", "stop", "that", "now."]); assert.equal(ended, 1); assert.equal(e.heard.length, 1); assert.equal(mouth(), -1);
   const from = e.heard[0]!.from - t0; WORDS[HEY]!.words.forEach((w, i) => assert.ok(Math.abs(at[i]![1] - from - w) < 0.09, `"${at[i]![0]}" at ${at[i]![1].toFixed(2)}, spoken at ${(from + w).toFixed(2)}`));
+});
+
+test("whoever is about to say something keeps their mouth shut until they do, and the next one waits until it is said", async () => {
+  const { e } = await start({ more: (q) => { q.slow = 0.25; } }); await ready(); let done = 0; babble(HEY, { patience: 1.2 }); void spoken().then(() => { done = e.now(); }); await wait(120); assert.equal(e.heard.length, 0); assert.equal(mouth(), 0, "no silent chatter before the voice");
+  await wait(1200); assert.equal(e.heard.length, 1); assert.equal(mouth(), -1); assert.ok(done >= e.heard[0]!.to - 0.05, "it was over when it was said"); const t = e.now(); await spoken(); assert.ok(e.now() - t < 0.05, "where nobody speaks nobody waits");
 });
 
 test("what stands in the bubble is what is said, word for word, in the tempo of the voice", async () => {

@@ -19,7 +19,7 @@ class Param {
 }
 
 export function testEngine(o: { state?: "running" | "suspended"; /** Milliseconds until it wakes. */ wakes?: number } = {}) {
-  const made = { engines: 0, heard: [] as Heard[], opened: [] as string[], fetched: [] as string[], /** The clock of the engine, in seconds. */ now: () => 0, state: o.state ?? "running" as string };
+  const made = { engines: 0, heard: [] as Heard[], opened: [] as string[], fetched: [] as string[], /** So many seconds every file is on its way. */ slow: 0, /** The clock of the engine, in seconds. */ now: () => 0, state: o.state ?? "running" as string };
   const born = performance.now(), clock = () => (performance.now() - born) / 1000 + 1; made.now = clock;
   const node = () => { const n = { outs: [] as unknown[], connect(to: unknown) { n.outs.push(to); return to; }, disconnect() {}, gain: new Param(), frequency: new Param(), Q: new Param(), delayTime: new Param(), type: "" }; return n; };
   const source = () => {
@@ -36,7 +36,7 @@ export function testEngine(o: { state?: "running" | "suspended"; /** Millisecond
   }
   Object.defineProperty(globalThis, "AudioContext", { configurable: true, writable: true, value: Fake });
   const was = globalThis.fetch, files = new Map<string, Sheet>();
-  globalThis.fetch = (async (url: string) => { made.fetched.push(String(url)); const s = files.get(String(url)); return s ? new Response(JSON.stringify(s)) : new Response("", { status: 404 }); }) as typeof fetch;
+  globalThis.fetch = (async (url: string) => { made.fetched.push(String(url)); if (made.slow) await new Promise((r) => setTimeout(r, made.slow * 1000)); const s = files.get(String(url)); return s ? new Response(JSON.stringify(s)) : new Response("", { status: 404 }); }) as typeof fetch;
   return Object.assign(made, {
     /** From now on this file is there, and lasts so long. A decoder may put a little silence before it. */
     file(file: string, secs: number, lead = 0.02) { files.set(file, { file, secs, lead }); },
