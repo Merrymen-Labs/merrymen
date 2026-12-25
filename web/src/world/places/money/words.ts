@@ -58,6 +58,8 @@ export const MONEY = {
   siWallet: "Sign in with my wallet", siWalletWhy: "Your wallet asks you to sign one sentence. It pays nothing and allows no trading.",
 
   // ── take money out ──
+  rawKey: "That isn't a recovery key. It starts with 0x, and 64 letters and digits follow.", rawNoKey: "Put in the recovery key first.", rawNotHere: "This browser doesn't have the key of that account. Use the browser you signed in, or your recovery key.",
+  rawAway: "I can't reach Merrymen just now.", rawUnread: "I couldn't read that account just now.", rawTo: "That isn't a whole address.", rawLook: "Nothing was sent. Look at what is in it once more first.", rawBundler: "This install needs a Pimlico key before it can send. Add one in Settings.", rawNo: "It didn't go through.", rawOther: "That key belongs to another account. Nothing was sent.", rawShut: "Merrymen didn't open the way out just now. Nothing was sent.",
   cantOpen: "I can't look into the account just now. Nothing was sent.", findHand: "Looking for your wallet in this browser.", looking: "Looking into the chest.",
   whose: "First show me that it is yours.", whoseWhy: "The way in that made your agent opens its money too.", signIn: "Sign in", signInSame: "Use the same email or X as before.",
   onceMore: "Connect once more, so I can sign.", onceMoreWhy: "You are signed in, but the wallet that signs is not in this browser. The same email or X brings it.",

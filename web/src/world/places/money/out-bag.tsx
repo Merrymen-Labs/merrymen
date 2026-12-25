@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Address, Art, Gold, Plate, Quill, Row, Rows, Say, Why } from "../../kit";
 import { useWords } from "../../words";
 import { AddressSheet } from "./address-sheet";
-import { noteWord, unreadName, type Bag, type Thing } from "./bag";
+import { noteWord, saidOf, unreadName, type Bag, type Thing } from "./bag";
 import { Back, Boards, Golds, Line } from "./bits";
 import { CoinFace } from "./coins";
 import { amount } from "./figures";
@@ -41,7 +41,7 @@ export function InIt({ r, bag, name, nameOf, dust, whole, onWhere, onAsk, onAgai
   const say = useWords("money", MONEY), noted = useNote(), row = (t: Thing) => <Row key={t.key} art={<Face coin={t.coin} />} title={<span translate="no">{t.coin}</span>} right={<Amount n={t.n} />} under={t.own && t.address ? say("ownName", { address: short(t.address) }) : undefined} note={t.note && noted(t.note)} />, two = bag.vault.length > 0;
   // ETH alone is something too. What is only enough for the fee cannot leave, and the page says so.
   const nothing = r.empty && !bag.eth, gasUnread = r.needsGas && bag.unread.some((u) => /^eth$/i.test(u)), mine = whole && r.smartAccount && <><p className="mny-side">{say(r.fromKey ? "fromKey" : r.fromSignIn ? "fromSignIn" : "fromHere")}</p><Address value={r.smartAccount} label={say("address")} copy={false} /></>;
-  const missing = onLook && <Missing onLook={onLook} looked={looked} busy={r.checkBlocked} />, oops = r.error && !r.needsGas ? <Line art="warning">{say("noLook")} {r.error}</Line> : null;
+  const missing = onLook && <Missing onLook={onLook} looked={looked} busy={r.checkBlocked} />, oops = r.error && !r.needsGas ? <Line art="warning">{say("noLook")} {saidOf(r.error, say)}</Line> : null;
   if (nothing) return <>{on}
     <Say>{say(r.fromSignIn ? "nothingSignIn" : r.fromKey ? "nothingKey" : dust ? "onlyDust" : "accountEmpty")}</Say>{dust && <Why>{say("onlyDustWhy")}</Why>}{mine}<Stays bag={bag} name={name} nameOf={nameOf} onAsk={onAsk} onAgain={onAgain} />{(r.fromSignIn || r.fromKey) && <Why quiet>{say("mayMiss")}</Why>}{missing}
     <Golds>{!byKey && <Gold onPress={onKey}>{say("haveKey")}</Gold>}<Gold href="/lookup">{say("lookup")}</Gold><Back /></Golds></>;

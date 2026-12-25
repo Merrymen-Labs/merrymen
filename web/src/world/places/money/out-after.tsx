@@ -5,7 +5,7 @@ import { formatEther } from "viem";
 import { Address, Art, Fold, Gold, Plate, Receipt, Say, Why } from "../../kit";
 import type { SweepRes } from "../../logic/useRecover";
 import { useWords } from "../../words";
-import { endedWord, exact, unreadName, whyStuck } from "./bag";
+import { endedWord, exact, saidOf, unreadName, whyStuck } from "./bag";
 import { Boards, Golds, Line } from "./bits";
 import { clock } from "./figures";
 import type { NameOf } from "./names";
@@ -57,5 +57,5 @@ export function Unsure({ chain, busy, error, onLook }: { chain: string | null; b
 export function NotSent({ error, busy, onTry, onLook, onBack }: { error: string; busy: boolean; onTry: () => void; onLook: () => void; onBack: () => void }) {
   const say = useWords("money", MONEY), w = endedWord(error);
   // The coins of the separate vault may lie in the account by now: then the next step is a look, not the same press again.
-  return <Page say={say(w?.say ?? "notSent")} why={w ? say(w.why) : error}><Boards>{w ? <Plate busy={busy} onPress={onLook}>{say("lookAgain")}</Plate> : <Plate busy={busy} onPress={onTry}>{say("retry")}</Plate>}</Boards><Golds>{!w && <Gold busy={busy} onPress={onLook}>{say("lookAgain")}</Gold>}<Gold onPress={onBack}>{say("back")}</Gold></Golds>{w && <Exactly words={[error]} />}</Page>;
+  return <Page say={say(w?.say ?? "notSent")} why={w ? say(w.why) : saidOf(error, say)}><Boards>{w ? <Plate busy={busy} onPress={onLook}>{say("lookAgain")}</Plate> : <Plate busy={busy} onPress={onTry}>{say("retry")}</Plate>}</Boards><Golds>{!w && <Gold busy={busy} onPress={onLook}>{say("lookAgain")}</Gold>}<Gold onPress={onBack}>{say("back")}</Gold></Golds>{w && <Exactly words={[error]} />}</Page>;
 }

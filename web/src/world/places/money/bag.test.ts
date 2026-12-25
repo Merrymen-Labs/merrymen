@@ -1,7 +1,8 @@
 /** WHAT LEAVES, WHERE TO, AND UNDER WHICH NAME: the parts of a withdrawal that can be worked out without a page. */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { bagOf, endedWord, exact, noteWord, pictureOf, unreadName, whyStuck } from "./bag";
+import { bagOf, endedWord, exact, noteWord, pictureOf, saidOf, unreadName, whyStuck } from "./bag";
 import { NOTHING_LEFT } from "../../logic/may-have-gone";
 import { ownName, short } from "./names";
 import { cleaned, whereOf } from "./pay";
@@ -67,4 +68,12 @@ describe("a coin's name", () => {
   it("one that calls itself like the dollar coin is only a coin called so", () => { assert.equal(ownName("USDG", "0x9900000000000000000000000000000000000099"), "a coin called USDG"); assert.equal(ownName("USDG", USDG), "USDG"); });
   it("an address, nothing at all, or signs nobody sees are no name", () => { for (const said of ["0x7a1f2b9c4d", "", null, 12, "​"]) assert.equal(ownName(said, "0x99"), null); });
   it("beside a name the ends of its address are enough", () => assert.equal(short("0x7A1F2B9C4D5E6F708192A3B4C5D6E7F8091A2B3C"), "0x7a1f…2b3c"));
+});
+
+it("no sentence that the way out writes for engineers is read out as it was written", () => {
+  // "that isn't a 32-byte owner key (0x + 64 hex chars)." stood on the page of somebody who had come to take their money out.
+  const src = readFileSync(new URL("../../logic/useRecover.ts", import.meta.url), "utf8"), route = readFileSync(new URL("../../../app/api/recover/route.ts", import.meta.url), "utf8"), say = (k: keyof typeof MONEY) => `*${MONEY[k]}`;
+  const own = [...src.matchAll(/setError\((?:j\.error \?\? )?\s*"([^"]+)"/g)].map((m) => m[1]!), theirs = [...route.matchAll(/error: "((?:recovery needs|no owner key|destination is|The selected)[^"]*)"/g)].map((m) => m[1]!);
+  assert.ok(own.length >= 9 && theirs.length >= 4, `${own.length} and ${theirs.length} found`); for (const e of [...own, ...theirs]) assert.ok(saidOf(e, say).startsWith("*"), e);
+  assert.equal(saidOf("the pool is asleep.", say), "The pool is asleep.", "one that nobody foresaw is said as it came");
 });

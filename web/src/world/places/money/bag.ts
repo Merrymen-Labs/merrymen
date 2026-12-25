@@ -62,3 +62,10 @@ export function endedWord(error: string): { say: keyof typeof MONEY; why: keyof 
   if (error.startsWith("recovery UserOp reverted on-chain: ")) return { say: "chainNo", why: "chainNoWhy" };
   if (error.startsWith("refusing to continue: the class vault sweep you approved failed")) return { say: "vaultNo", why: "vaultNoWhy" }; return null;
 }
+
+const RAW: [RegExp, keyof typeof MONEY][] = [[/^that isn't a 32-byte owner key/, "rawKey"], [/^no owner key/, "rawNoKey"], [/^this browser doesn't hold that wallet|^(this wallet has )?no owner signer|^recovery needs an owner that can sign/, "rawNotHere"], [/^this key does not control the account shown|^this owner controls /, "rawOther"], [/^could not start recovery|^the site would not issue a recovery ticket/, "rawShut"], [/^couldn't reach the recovery service/, "rawAway"], [/^couldn't read that wallet|wallet grant could not be read/, "rawUnread"], [/^enter a valid destination|^destination is not a valid/, "rawTo"], [/^check what's in it first|^nothing was sent\. Check what's in it/, "rawLook"], [/^recovery needs a bundler/, "rawBundler"], [/^recovery failed\.$/, "rawNo"]];
+/** What the way out answers, in our words. A sentence that nobody foresaw stays as it came: it is about somebody's money. */
+export function saidOf(error: string, say: (key: keyof typeof MONEY) => string): string {
+  const known = RAW.find(([r]) => r.test(error)); if (known) return say(known[1]);
+  const left = error.replace(/^refusing to (recover|sweep): /, ""); return left.charAt(0).toUpperCase() + left.slice(1);
+}

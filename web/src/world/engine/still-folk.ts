@@ -37,7 +37,7 @@ const CORNERS: Record<string, Moment> = {
 type Place = readonly [number, number, number];
 /** Seats round the fire, from its middle: x, z, how far they turn. The first is yours. */
 const NARROW: readonly Place[] = [[-1.05, 0.36, 46], [-0.8, -0.46, 40], [-0.34, -0.92, 18], [0.34, -0.92, -18], [0.8, -0.46, -40], [1.05, 0.36, -46]], BROAD: readonly Place[] = [[-1.74, 0.46, 46], [-1.52, -0.24, 48], [-1.14, -0.76, 36], [-0.72, -1.06, 24], [-0.29, -1.18, 9], [0.33, -1.18, -10], [0.78, -1.03, -25], [1.22, -0.68, -38], [1.66, 0.1, -50]];
-const FILL_NARROW = [3, 2, 4, 1, 5], FILL_BROAD = [5, 4, 3, 6, 2, 7, 8, 1], UP = 0.5 + FIRE.ground;
+const FILL_NARROW = [3, 2, 4, 5, 1], FILL_BROAD = [5, 4, 3, 6, 2, 7, 8, 1], UP = 0.5 + FIRE.ground;
 /** Yours first, then whoever is awake, then the sleepers; nearest to the fire first. */
 function seated(seats: readonly Seat[], wide: boolean): { seat: Seat | null; place: Place }[] {
   const P = wide ? BROAD : NARROW, fill = wide ? FILL_BROAD : FILL_NARROW, mine = seats.find((s) => s.mine), others = seats.filter((s) => !s.mine).slice(0, P.length - 1).sort((a, b) => Number(a.doing === "asleep") - Number(b.doing === "asleep"));

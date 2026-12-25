@@ -6,7 +6,7 @@ import { normalizeAddr } from "@/lib/address";
 import { useOwner } from "../../frame/frame";
 import { Address, Bow, Gold, Paper, Pegs, Plate, Quill, Say, Tick, Why } from "../../kit";
 import { useWords } from "../../words";
-import type { Bag, Thing } from "./bag";
+import { saidOf, type Bag, type Thing } from "./bag";
 import { Boards, Golds } from "./bits";
 import type { NameOf } from "./names";
 import { Amount, Stays, useNote } from "./out-bag";
@@ -29,7 +29,7 @@ export function Whither({ r, whose, onWhose, onBack }: { r: Recover; whose: Whos
       {kind === "exchange" && <><Why>{say("askFirst")}</Why><Tick checked={told} onChange={(on) => onWhose({ kind, told: on })}>{say("toldYes")}</Tick></>}
       <Quill value={r.to} onChange={(v) => r.setTo(cleaned(v))} label={say(kind === "own" ? "toOwn" : "toExchange")} placeholder={say("likeWallet")} lines={2} autoComplete="off" error={r.to.trim() && w !== "ok" && w !== "none" ? say(WHY[w]) : undefined} hint={w === "ok" ? say("isFull") : undefined} />
       <Boards><Plate disabled={why !== null || r.recoverBlocked} why={why ?? undefined} onPress={r.recover}>{say("readBack")}</Plate></Boards>
-      {r.error && <p className="mny-told mny-told-no" role="alert">{r.error}</p>}
+      {r.error && <p className="mny-told mny-told-no" role="alert">{saidOf(r.error, say)}</p>}
     </div>}
     <Golds><Gold onPress={onBack}>{say("back")}</Gold></Golds>
   </>;

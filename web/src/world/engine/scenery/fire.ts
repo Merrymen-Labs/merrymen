@@ -52,7 +52,7 @@ const BROAD: Place[] = [[-1.74, 0.46, 46], [-1.52, -0.24, 48], [-1.14, -0.76, 36
 /** Which places fill first, so that few people sit together. */
 /** From where to where the picture goes while nobody is named. This is the ring in the picture that stands there before the engine (frame.css, `agents`): one is changed with the other. */
 const RING_NARROW = [-1.05, 1.05], RING_BROAD = [-1.546, 1.334];
-const FILL_NARROW = [3, 2, 4, 1, 5], FILL_BROAD = [5, 4, 3, 6, 2, 7, 8, 1];
+const FILL_NARROW = [3, 2, 4, 5, 1], FILL_BROAD = [5, 4, 3, 6, 2, 7, 8, 1];
 /** Logs: where, which way somebody on it looks, how long. */
 const LOGS_NARROW: [number, number, number, number][] = [[-1.13, 0.27, 46, 0.6], [-0.65, -0.78, 32, 1.04], [0.65, -0.78, -32, 1.04], [1.13, 0.27, -46, 0.6]];
 const LOGS_BROAD: [number, number, number, number][] = [[-1.82, 0.38, 46, 0.64], [-1.44, -0.6, 44, 1.02], [-0.56, -1.24, 16, 1.14], [0.63, -1.22, -17, 1.16], [1.53, -0.38, -46, 1.3]];
