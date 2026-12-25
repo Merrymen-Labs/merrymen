@@ -24,8 +24,8 @@ export class Film {
   }
   /** Something that moves from now on for so many seconds: `f` hears 0 to 1. */
   tween(secs: number, f: (k: number) => void, curve: (k: number) => number = ease.out) { this.tweens.push({ from: this.t, secs: Math.max(secs, 1e-3), f: (k) => f(curve(k)), over: false }); f(curve(0)); }
-  /** Runs when the act is over, however it ended. The last asked is the first done. */
-  later(f: () => void) { this.after.push(f); }
+  /** Runs when the act is over, however it ended: at once when it was over before anybody asked. The last asked is the first done. */
+  later(f: () => void) { if (this.over) f(); else this.after.push(f); }
   /** Cuts it short: what moves arrives at once, and whatever was borrowed is put back. */
   end() { if (this.over) return; for (const w of this.tweens.splice(0)) if (!w.over) w.f(1); try { this.script.return(); } finally { this.finish(); } }
   private finish() { if (this.over) return; this.over = true; for (const w of this.tweens.splice(0)) if (!w.over) w.f(1); for (const f of this.after.reverse()) f(); this.after.length = 0; }

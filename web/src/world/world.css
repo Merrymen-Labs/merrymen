@@ -125,7 +125,7 @@ button.mw-big-tap[data-down]{transform:translateY(.05em) scale(1.02,.95);transit
 .mw-plate[data-down]{transform:translateY(5px) rotate(-1.3deg) scale(.985);transition-duration:.06s}
 .mw-plate[aria-disabled=true] .mw-art{filter:saturate(.4) brightness(.74)}.mw-plate[aria-busy=true]{cursor:progress}.mw-plate[aria-busy=true] .mw-art{filter:none}.mw-plate[aria-busy=true] .mw-plate-lab{animation:mw-wait 1.1s ease-in-out infinite alternate}
 @keyframes mw-wait{from{opacity:.42}}
-.mw-undrawn .mw-plate-in{background:var(--cream)}
+.mw-undrawn .mw-plate-in{background:linear-gradient(var(--ink),var(--ink)) 0 calc(100% - 4.3px)/100% 3.4px no-repeat,linear-gradient(#fff1d6,#fff1d6) 0 0/100% calc(100% - 6px) no-repeat,#c98f55;border-radius:7px 8px 6px 7px;box-shadow:0 0 0 1.7px var(--ink),inset 0 0 0 1.7px var(--ink)}
 .mw-aside{position:relative;display:inline-block;padding:10px 12px 15px;min-height:44px;min-width:44px;font-weight:600;font-size:17px;line-height:1.2;color:var(--aside);text-align:center}
 .mw-curl{position:absolute;left:12px;bottom:1px;width:calc(100% - 24px);height:16px;overflow:hidden;pointer-events:none}
 .mw-curl path{transform-origin:0 8px;transform:scaleY(.36);transition:transform .5s var(--spring)}

@@ -87,7 +87,7 @@ html[data-acting] .f:not([data-wide]) .finsky { z-index: 2; } html[data-beat] .f
 .fhill-hole { flex: none; }
 .fhill-land { position: relative; background: var(--hill); pointer-events: auto; will-change: transform; } .fhill-land:focus { outline: none; }
 .fhill-in { padding: 14px 22px calc(var(--row) + 26px); max-width: 640px; margin: 0 auto; }
-.fturf { position: absolute; left: 0; top: -48px; width: 100%; height: 74px; pointer-events: none; }
+.fturf { position: absolute; left: 0; top: -48px; width: 100%; height: 74px; pointer-events: none; } .fturf-in { fill: var(--hill); }
 .fhill[data-lay="wall"] { left: auto; width: var(--wall); overflow-y: scroll; pointer-events: auto; background: var(--hill); }
 .ftorn { position: fixed; top: -20px; right: calc(var(--wall) - 26px); pointer-events: none; } .ftorn-in { fill: var(--hill); }
 .fhill[data-lay="wall"] .fhill-in { padding: 118px 40px 60px 44px; }

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import type { Point } from "../engine/api";
 import { cx } from "../kit/touch";
 import { useFrame } from "./frame";
-import { Grass, onBeat } from "./tools";
+import { Grass, onBeat, turfStill } from "./tools";
 
 /** "rest": as low as its words allow, so that he gets the room. "half" and "full" are the same height on every page. A number is page pixels from the top on a phone 844 high. */
 export type Top = "rest" | "half" | "full" | number;
@@ -66,12 +66,13 @@ export function OnHill({ children, top = "rest", label, title, className }: {
   );
 }
 
-/** The grass along the edge. It bends away from a finger and into the wind. */
+const STILL: Record<string, ReturnType<typeof turfStill>> = {};
+/** The grass along the edge. It bends away from a finger and into the wind. Until it can be drawn it stands there as the page brought it. */
 export function Turf({ gust }: { gust?: number }) {
-  const el = useRef<HTMLCanvasElement>(null), { w, calm } = useFrame(), it = useRef<Grass | null>(null);
+  const el = useRef<HTMLCanvasElement>(null), { w, calm, sent, wide } = useFrame(), it = useRef<Grass | null>(null), [still, setStill] = useState(sent), s = still ? (STILL[String(wide)] ??= turfStill(wide ? 2000 : 460)) : null;
   useEffect(() => { const c = el.current; if (!c) return; const g = (it.current = new Grass(c)), quiet = calm, off = onBeat((dt) => g.tick(dt, quiet)), move = (e: PointerEvent) => { const r = c.getBoundingClientRect(); g.px = e.clientX - r.left; g.py = e.clientY - r.top; if (g.py < -40 || g.py > 110) g.px = g.py = -999; }, away = () => { g.px = g.py = -999; }; window.addEventListener("pointermove", move, { passive: true }); window.addEventListener("pointerup", away); window.addEventListener("pointercancel", away); return () => { off(); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", away); window.removeEventListener("pointercancel", away); }; }, [calm]);
-  useEffect(() => { it.current?.size(w); }, [w, calm]); useEffect(() => { if (gust) it.current?.gust(gust); }, [gust]);
-  return <canvas ref={el} className="fturf" aria-hidden="true" />;
+  useEffect(() => { if (sent) return; it.current?.size(w); setStill(false); }, [w, calm, sent]); useEffect(() => { if (gust) it.current?.gust(gust); }, [gust]);
+  return <>{s && <svg className="fturf" aria-hidden="true" focusable="false"><path d={s.hill} className="fturf-in" /><path d={s.paper} fill="#fff6e6" /><path d={s.ink} fill="none" stroke="#120f12" strokeWidth="2.6" />{s.rows.map((r) => <path key={r.tone} d={r.d} fill={r.tone} />)}</svg>}<canvas ref={el} className="fturf" aria-hidden="true" /></>;
 }
 
 /** The wall's own edge, where the page was torn off: paper, then ink, then the evening. */

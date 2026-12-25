@@ -122,16 +122,25 @@ export class Cord {
 type Blade = { x: number; h: number; w: number; a: number; v: number; p: number; row: number };
 /** The line the turf follows, measured from the top of a strip `H` high. */
 export const turfLine = (x: number, H = 74) => H - 26 + Math.sin(x * 0.0112 + 0.6) * 9 + Math.sin(x * 0.031 + 2) * 3.4;
+const some = (i: number, k: number) => { const s = Math.sin(i * 12.9 + k * 78.2) * 43758.5; return s - Math.floor(s); };
+const TONES = (hill: string, blade: string) => [mixHex(hill, blade, 0.42), mixHex(hill, blade, 0.24), mixHex(hill, blade, 0.1)];
+/** The same strip as lines for a page that is sent before anything can be drawn: the hill, its torn paper, the ink, and three rows of grass standing still. Right from the left edge on, so it serves every window up to `w`. */
+export function turfStill(w: number, H = 74): { hill: string; paper: string; ink: string; rows: { d: string; tone: string }[] } {
+  const n = (v: number) => String(Math.round(v)), f = (v: number) => String(Math.round(v * 10) / 10); let ink = "", back = ""; for (let x = 0; x <= w + 12; x += 12) ink += `${x ? "L" : "M"}${x} ${f(turfLine(x, H))}`;
+  for (let x = w + 12; x >= 0; x -= 18) back += `L${x} ${f(turfLine(x, H) + 5 + Math.abs(Math.sin(x * 0.043) + Math.sin(x * 0.117) * 0.6) * 5)}`;
+  const rows = TONES("#3a2450", "#c4568a").map((tone) => ({ d: "", tone })), many = Math.round(w / 3.4); for (let i = 0; i < many; i++) { const row = i % 3, x = ((i + some(i, 1)) / many) * w, y = turfLine(x, H) + 3, h = [34, 27, 19][row]! * (0.6 + some(i, 2) * 0.6), b = 2.6 + some(i, 3) * 2.6; rows[row]!.d += `M${f(x - b / 2)} ${n(y)}l${f(b / 2 + h * 0.1)}-${n(h)} ${f(b / 2 - h * 0.1)} ${n(h)}z`; }
+  return { hill: `${ink}V${H}H0Z`, paper: `${ink}${back}Z`, ink, rows };
+}
 /** A strip of grass that leans away from a finger and into whatever wind there is. When you talk, that wind is you. */
 export class Grass {
   wind = 0.12; private now = 0.12; private puff = 0; px = -999; py = -999;
   private readonly g: CanvasRenderingContext2D; private b: Blade[] = []; private W = 0; private r = 1; private t = 0; private rest = 0; private hill = "#3a2450"; private tone = ["", "", ""];
   constructor(private readonly el: HTMLCanvasElement, readonly H = 74) { this.g = el.getContext("2d")!; this.paint("#3a2450", "#c4568a"); }
-  paint(hill: string, blade: string) { this.hill = hill; this.tone = [mixHex(hill, blade, 0.42), mixHex(hill, blade, 0.24), mixHex(hill, blade, 0.1)]; this.rest = 0; }
+  paint(hill: string, blade: string) { this.hill = hill; this.tone = TONES(hill, blade); this.rest = 0; }
   gust(k = 1) { this.puff = Math.min(1.5, Math.max(this.puff, k)); this.rest = 0; }
   size(w: number) {
     w = Math.round(w); if (w === this.W || w < 1) return; this.W = w; this.r = Math.min(2, window.devicePixelRatio || 1); this.el.width = Math.round(w * this.r); this.el.height = Math.round(this.H * this.r); this.rest = 0;
-    const n = Math.round(w / 3.4), R = (i: number, k: number) => { const s = Math.sin(i * 12.9 + k * 78.2) * 43758.5; return s - Math.floor(s); };
+    const n = Math.round(w / 3.4), R = some;
     this.b = Array.from({ length: n }, (_, i) => { const row = i % 3; return { x: ((i + R(i, 1)) / n) * w, h: [34, 27, 19][row]! * (0.6 + R(i, 2) * 0.6), w: 2.6 + R(i, 3) * 2.6, a: 0, v: 0, p: R(i, 4) * 6.3, row }; }).sort((a, b) => a.row - b.row); this.draw(0, false);
   }
   /** Thirty pictures a second are enough for grass that nobody touches. */
