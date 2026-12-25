@@ -61,5 +61,5 @@ test("what was recorded is what stands on the page today, word for word: a voice
     // "show.lossStop+lossStopWhy" are two sentences of one page, said in one breath.
     for (const key of r.key.split(" ")) { const [page = "", names = ""] = key.split("."), now = names.split("+").map((n) => PAGES[page]?.[n]).join(" "); if (now !== r.says) old.set(key, `${key}: the page says "${now}", the recording "${r.says}"`); }
   }
-  assert.deepEqual([...old.values()], [], "Nobody hears the old words, a small sound is played instead. Change them in make/lines.mjs too, and record them again: node web/src/world/voice/make/make.mjs --help");
+  assert.deepEqual([...old.values()], [], "Nobody hears the old words: a small sound is played instead. Take the recording out with one command, node web/src/world/voice/make/make.mjs --drop <the key at the beginning of the line>, or change make/lines.mjs too and have it recorded again with --lines");
 });
