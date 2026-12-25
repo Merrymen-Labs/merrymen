@@ -38,7 +38,7 @@ export const useOffered = () => useFrame().offered;
 const RESTS = [480, 444, 415] as const, restOf = (h: number, low: 0 | 1 | 2) => (low === 1 ? /* two lines of what he says are seen over the row of places */ Math.min(RESTS[1], ((h - 316) * 844) / h) : RESTS[low]);
 
 export function Front({ phase, look, mine }: { phase: Phase; look: Look | null; mine: MyLook }) {
-  const say = useWords("settings", SETTINGS), f = useFrame(), { here, world, go, wide, w, h, wall } = f, tent = useMaybeTent(), calm = useCalm(), offered = useOffered(), perps = offered.perps, solana = !!offered.solana;
+  const say = useWords("settings", SETTINGS), f = useFrame(), { here, world, go, wide, w, h, wall } = f, { setChatDraft } = useOwner(), tent = useMaybeTent(), calm = useCalm(), offered = useOffered(), perps = offered.perps, solana = !!offered.solana;
   const things = useMemo(() => THING_IDS.filter((id) => (id === "perps" ? perps : id === "solana" ? solana : true)), [perps, solana]), at = openOf(here.open), index = Math.max(0, things.indexOf(at.thing)), names = useMemo(() => things.map((id) => say(`${id}_sky` as Word)), [things, say]);
   const [reel] = useState(() => new Reel(things.length, index)); reel.calm = calm;
   const [text, setText] = useState(""), [writes, setWrites] = useState(false), [paper, setPaper] = useState({ on: false, only: false }), input = useRef<HTMLInputElement>(null);
@@ -89,7 +89,7 @@ export function Front({ phase, look, mine }: { phase: Phase; look: Look | null; 
     <OnHill label={say("title")} title={say(`${thing}Short` as Word)} top={top} className="s">
       <Rope reel={reel} tools={tools} width={width} tight={writes || !!text} dim={found} label={say("bar")}><AskLine text={text} setText={setText} say={say} onOpen={open1} onFocus={setWrites} inputRef={input} /></Rope>
       {tent && <Teller text={text} onPaper={(on, only) => setPaper((p) => (p.on === on && p.only === only ? p : { on, only }))} took={took} away={away} />}
-      {asks || writes ? <div className="s-found">{text.trim() ? paper.on ? null : hits.length ? <Found hits={hits} so={so} say={say} now={(id) => nowSaid(id, tent)} /> : <><Say as="p" size="s">{say("nothing")}</Say><p className="s-none"><Gold href="/chat">{say("nothingAsk")}</Gold></p><Examples say={say} pick={setText} /></> : paper.on ? null : <Examples say={say} pick={(t) => { setText(t); input.current?.focus(); }} />}</div>
+      {asks || writes ? <div className="s-found">{text.trim() ? paper.on ? null : hits.length ? <Found hits={hits} so={so} say={say} now={(id) => nowSaid(id, tent)} /> : <><Say as="p" size="s">{say("nothing")}</Say><p className="s-none"><Gold href="/chat" onPress={() => setChatDraft(text.trim())}>{say("nothingAsk")}</Gold></p><Examples say={say} pick={setText} /></> : paper.on ? null : <Examples say={say} pick={(t) => { setText(t); input.current?.focus(); }} />}</div>
         : <Room key={thing} hold={room} thing={thing} phase={phase} tent={tent} one={one} perps={perps} solana={solana} left={left?.by === thing ? left.say : null} next={thing === "me" ? <StillThere who={who} mine={mine} say={say} /> : null} />}
     </OnHill>
     {tent && <Keeper />}

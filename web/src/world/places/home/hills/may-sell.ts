@@ -1,8 +1,8 @@
 /**
  * MAY THIS ONE BE SOLD BY A WORD FROM HERE? Pure.
  *
- * A sale is an order, and an order carries a name and no address. The worker looks that name up among the coins on the
- * owner's list, and the signed permission has to cover the coin. Where one of the two is missing, or the name could mean
+ * A sale is an order: it says the coin's name and its address. The worker looks for it among the coins on the owner's
+ * list, and the signed permission has to cover the coin. Where one of the two is missing, or the name could mean
  * something else, the word Sell would be a promise nobody keeps. Then the line says what is missing, and offers the way
  * out that needs neither: Take money out.
  */

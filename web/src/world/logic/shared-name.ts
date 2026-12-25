@@ -1,11 +1,12 @@
 /**
  * WHO ELSE HAS THIS NAME.
  *
- * Anybody can launch a coin and call it NVDA. An order to an agent carries a
- * name and no address, so a name that two things have could buy the wrong one.
- * This says whether a name is somebody else's too: one of our stocks, by ticker
- * or by company, an official coin, a coin the owner already has, or another
- * coin in our lists. Everything is told apart by its address. Pure.
+ * Anybody can launch a coin and call it NVDA. An order says by its address which
+ * coin is meant, but a person reads the name, so a name that two things have is
+ * worth a word before anybody says yes. This says whether a name is somebody
+ * else's too: one of our stocks, by ticker or by company, an official coin, a
+ * coin the owner already has, or another coin in our lists. Everything is told
+ * apart by its address. Pure.
  */
 import { CASH, MERRYMEN_TOKEN, OFFICIAL_COINS, STOCK_TOKENS } from "@merrymen/core";
 import { DERIVED_ID } from "@merrymen/thesis";

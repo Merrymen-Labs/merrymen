@@ -45,3 +45,8 @@ describe("walking through it", () => {
     await arrive("/settings#birds"); const from = steps(); for (const id of ["notify", "groups", "chatty"]) { await gold(id); assert.deepEqual(lies(), [id]); } assert.equal(steps(), from + 1); await walk("back"); assert.equal(p.at(), "/settings#birds"); assert.deepEqual(lies(), []);
   });
 });
+
+it("what was typed and is no setting goes along into the talk, so that nobody writes it twice", async () => {
+  const asked = "why did you sell so early yesterday"; await arrive("/settings"); await p.write(/Find a setting|Find it/, asked); assert.ok(p.find("Ask me in words"), p.hill()); await p.tap("Ask me in words");
+  assert.equal(p.at(), "/chat"); assert.ok([...p.container.querySelectorAll("textarea,input")].some((e) => (e as HTMLInputElement).value === asked), "the line of the talk holds it");
+});
