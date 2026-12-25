@@ -49,6 +49,35 @@ describe("each old screen runs on its lifted logic", () => {
       `"/api/snipe",`,
     ]);
   });
+
+  it("the wallet sign-in on useWalletSignIn", () => {
+    runsOn("terminal/HostedControls.tsx", "world/logic/useWalletSignIn.ts", "=useWalletSignIn({onDone});", [
+      `method:"personal_sign"`,
+      `"/api/auth/verify"`,
+    ]);
+  });
+
+  it("the funding panel on fundingNotices", () => {
+    runsOn("terminal/HostedControls.tsx", "world/logic/fundingNotices.ts", "=fundingNotices(account);", [
+      "blockerAdvice(",
+      "!advice.funding",
+      "energyRemedies(",
+      "demoOwnerPrivateKey",
+    ]);
+  });
+
+  it("the risk question on useRiskLevel", () => {
+    runsOn("terminal/HostedControls.tsx", "world/logic/useRiskLevel.ts", "= useRiskLevel({ onDone });", [
+      "RISK_PROFILES[level].settings",
+      "levelOf(",
+    ]);
+  });
+
+  it("and what an account is, is said once", () => {
+    assert.match(code("terminal/account-state.ts"), /export interface AccountState \{/);
+    assert.match(code("terminal/HostedControls.tsx"), /export type \{ AccountState \} from "\.\/account-state";/, "the old place passes the name on");
+    assert.doesNotMatch(code("terminal/HostedControls.tsx"), /interface AccountState/);
+  });
 });
 
 describe("an owner's yes is carried out in one place", () => {

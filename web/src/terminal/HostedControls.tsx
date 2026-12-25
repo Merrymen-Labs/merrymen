@@ -1,24 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { toHex } from "viem";
-import { findInjectedProvider, requestAccount } from "@/lib/wallet";
+import { useState } from "react";
 import { RecoverPanel } from "@/components/RecoverPanel";
-import { loadGrant, type GrantPermissionView } from "@/lib/session";
 import { X } from "lucide-react";
 import { PrivySignIn } from "@/terminal/PrivySignIn";
 import { announceSignedIn } from "@/lib/resign-anchor";
 import { privyEnabled } from "@/lib/privy-client";
-import { blockerAdvice } from "@/lib/live-blocker";
-import { realTradingHeld } from "@/lib/live-trading-words";
-import { ENERGY, RISK_LEVELS, RISK_PROFILES, levelOf, type EnergyStatus, type RiskLevel } from "@merrymen/core";
-import { count, usd } from "@/lib/format";
-import { energyRemedies, energyView } from "./energy-view";
-import type { GrantBalances } from "@/lib/grant-balances";
-import { requestJson } from "./request-json";
+import { RISK_LEVELS, RISK_PROFILES } from "@merrymen/core";
+import { usd } from "@/lib/format";
+import type { AccountState } from "./account-state";
 import { SkeletonRows } from "./Skeleton";
 import type { ReadState } from "./live";
-import type { FleetRecoveryView } from "../../../worker/src/fleet-recovery";
 import { RecoveryNotice } from "./RecoveryNotice";
 import { pausedRecovery, recoveryFunds } from "./recovery-view";
 import { GloamFunding } from "./GloamFunding";
@@ -26,37 +18,11 @@ import { GloamWithdrawal } from "./GloamWithdrawal";
 import { DepositWays } from "./DepositWays";
 import type { OwnBookRead, StoppedOwner } from "./owner-state";
 import { StoppedAgentCard } from "./StoppedAgent";
+import { fundingNotices, ownerKeyHere, type EnergyWords } from "@/world/logic/fundingNotices";
+import { useRiskLevel } from "@/world/logic/useRiskLevel";
+import { useWalletSignIn } from "@/world/logic/useWalletSignIn";
 
-export interface AccountState {
-  session: {hosted: boolean; address: string | null};
-  /**
-   * `mode` is the published rail, and it is the THREE the worker publishes —
-   * not `string`. It was widened here and the widening reached `autonomyOf`,
-   * which switches on it: a fourth value would have fallen out of every arm as
-   * "idle" and rendered a blocked agent as merely quiet.
-   *
-   * `balances` is the CHAIN's answer (a multicall in /api/grants), and it is
-   * the only figure that may decide whether real money exists. The book's cash
-   * is the simulated balance in paper mode, which is the whole confusion. Each
-   * field is null when that read failed — never "0", which is an empty account.
-   */
-  /**
-   * `workerAliveAt` and `grant.grantedAt` travel together for ONE comparison:
-   * whether the blocker on this row was resolved against a key the owner has
-   * since replaced. Both were already on the wire from /api/grants and were
-   * simply not declared here, so the shell could not see them.
-   *
-   * They come from the same response but not the same source — `grantedAt` from
-   * the grant store the POST writes synchronously, `workerAliveAt` from the
-   * mirrored `agents` row that also carries `liveBlocker`. That pairing is what
-   * makes the comparison sound: the blocker and the beat are the same row.
-   *
-   * `energy` is the worker's own report of what the agent may start on its own
-   * today (AgentStatus.energy). Null or absent is "not said yet", never an
-   * empty allowance and never a zero balance.
-   */
-  status: {exists: boolean; /** Authenticated tenant bound to hosted /api/grants responses. */ tenant?: string | null; /** Hosted, with `exists` false: the record is held, stopped for a renewal (grants/route.ts AgentStatus). */ stored?: true; recovery?: FleetRecoveryView | null; mode?: "paper" | "live" | "idle" | null; liveBlocker?: string | null; workerAliveAt?: number | null; workerStale?: boolean | null; heartbeatUnread?: true; gasSponsored?: boolean | null; balances?: GrantBalances; energy?: EnergyStatus | null; grant?: GrantPermissionView & {smartAccount: string; chainId:number; caps:{perTradeUsdg:number; dailyUsdg:number}}};
-}
+export type { AccountState } from "./account-state";
 // Moved to its own module so it can be executed in a test; re-exported so no import moves.
 export { requestJson } from "./request-json";
 /**
@@ -81,21 +47,7 @@ export function SignIn({onDone}:{onDone:()=>void}) {
 
 /** The original injected-wallet login. Still the ONLY way an existing owner proves their tenant. */
 export function WalletSignIn({onDone}:{onDone:()=>void}) {
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState("");
-  async function signIn() {
-    setBusy(true);setError("");
-    try {
-      const provider=findInjectedProvider();
-      if (!provider) throw new Error("Open this page in your wallet’s browser, or enable your browser wallet.");
-      const address=await requestAccount(provider);
-      const challenge=await requestJson<{nonce:string;message:string}>("/api/auth/challenge");
-      const signature=await provider.request({method:"personal_sign",params:[toHex(challenge.message),address]});
-      await requestJson("/api/auth/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({nonce:challenge.nonce,signature})});
-      onDone();
-    } catch(e) {setError(e instanceof Error ? e.message : "Sign-in failed. Try again.");}
-    finally {setBusy(false);}
-  }
+  const {busy,error,signIn}=useWalletSignIn({onDone});
   return <div className="hosted-auth"><button className="flow-primary" disabled={busy} onClick={()=>void signIn()}>{busy ? "Waiting for wallet…" : "Sign in with wallet"}</button>{error && <p role="alert" className="flow-error">{error}</p>}</div>;
 }
 /**
@@ -134,7 +86,7 @@ export function AccountEntry({account,accountFailed=false,portfolio="ok",retryin
   return <section className="hosted-entry"><h2>Your agent starts here</h2><p>Create an agent to manage your portfolio and follow its trades here.</p>{account.session.hosted && !account.session.address ? <SignIn onDone={onSignedIn}/> : <a className="flow-primary" href="/create">Create an agent</a>}</section>;
 }
 export function FundingPanel({mode,account,onClose}:{mode:"deposit"|"withdraw";account:AccountState;onClose:()=>void}) {
-  const [ownerKey]=useState(()=>{const grant=loadGrant("spot");return grant?.smartAccount.toLowerCase()===account.status.grant?.smartAccount.toLowerCase() ? grant?.demoOwnerPrivateKey ?? "" : "";});
+  const [ownerKey]=useState(()=>ownerKeyHere(account));
   const grant=account.status.grant;
   return <section className="hosted-funding"><header className="flow-top"><span>{mode==="deposit" ? "Add money" : "Withdraw"}</span><button aria-label="Close funding" onClick={onClose}><X size={18}/></button></header>{mode==="withdraw" ? <>{grant && <GloamWithdrawal account={grant.smartAccount as `0x${string}`} chainId={grant.chainId} ownerKey={ownerKey ? ownerKey as `0x${string}` : undefined}/>}<RecoverPanel initialOwnerKey={ownerKey}/></> : grant ? <>
     {/* THE ADDRESS FIRST. This panel used to open with a paragraph about
@@ -145,82 +97,27 @@ export function FundingPanel({mode,account,onClose}:{mode:"deposit"|"withdraw";a
         other ways in folded away. Nothing was removed. */}
     <h2>Add money</h2>
     {(() => {
-      // WHEN MONEY IS NOT THE FIX, THAT COMES FIRST. A recovery hold, or a
-      // blocker that USDG cannot clear (a dead policy, the wrong network, real
-      // trading switched off), is said above the address and its copy button,
-      // because of what was measured after the fleet stopped being killed
-      // mid-tick: no-gas 12, wrong-chain 9, dead-policy 6, no-cash 2. Twelve
-      // owners sent USDG exactly as told and got no trades, because the thing
-      // missing was ETH for fees. The verdict is the child's
-      // (`AgentStatus.liveBlocker`, resolved every tick); this only says what
-      // to do about it. Where money IS the fix (no ETH, no USDG) the advice
-      // sits just under the address it refers to.
-      const held = pausedRecovery(account.status.recovery);
-      const advice = blockerAdvice(account?.status.liveBlocker);
-      const first = held
-        ? <RecoveryNotice recovery={account.status.recovery} funds={recoveryFunds(account.status)}/>
-        : advice && !advice.funding ? <p className="fund-blocker not-money" role="status">{advice.say}</p> : null;
-      const after = !held && advice?.funding ? <p className="fund-blocker" role="status">{advice.say}</p> : null;
+      const {first,after,energy}=fundingNotices(account);
       return <>
-        {first}
+        {first && (first.kind==="recovery"
+          ? <RecoveryNotice recovery={first.recovery} funds={first.funds}/>
+          : <p className="fund-blocker not-money" role="status">{first.say}</p>)}
         <p className="fund-lead">Add dollars (USDG) to your merryman&apos;s account: send USDG, or convert ETH or SOL on the way in. You can withdraw any time; that needs a little ETH in the account for the network fee.</p>
         {/* The address, its QR code and copy button, and the network warning
             are the Send USDG way, which is what shows first. ETH and SOL
             price through Relay and are signed on relay.link (DepositWays). */}
         <DepositWays agent={grant.smartAccount} chainId={grant.chainId} balances={account.status.balances}
           gasSponsored={account.status.gasSponsored} ownerAddress={account.session.address}/>
-        {after}
-        {!held && <EnergyFunding energy={account.status.energy} chainId={grant.chainId} liveHeld={realTradingHeld(account.status.liveBlocker)}/>}
+        {after && <p className="fund-blocker" role="status">{after.say}</p>}
+        {energy && <EnergyFunding {...energy}/>}
       </>;
     })()}
     <details className="fund-more"><summary>More ways to add money</summary>{!pausedRecovery(account.status.recovery) && <GloamFunding address={grant.smartAccount} chainId={grant.chainId}/>}<a className="flow-secondary" href="/grant">Wallet setup and funding details</a></details>
   </> : <a href="/grant">Set up an agent wallet</a>}</section>;
 }
 
-/**
- * ENERGY, ON THE SCREEN WITH THE ADDRESS IT IS ABOUT.
- *
- * This is where an owner arrives from "How to top up" on the desk, from the
- * chat's open-deposit, and — through its /deposit WebView — from Android. So
- * it says the same thing the desk says, from the same worker report, in the
- * owner's voice rather than the agent's: where the account stands, what full
- * strength needs, and the two routes to it, each only where it would work.
- *
- * WHAT IT LEAVES OUT. Nothing about the token's price or returns — $MERRYMEN
- * here is capacity. No fee or tax percentage, which the token's owner can
- * change without a line of our code changing. And on another network, not
- * "send it here": tokens sent to this account there would not count.
- *
- * Shown only while the deployment is gating and the agent is below full, for
- * the reported UTC day (energyView): nothing is said about a limit that limits
- * nothing, and an unread balance is said to be unread — never 0.
- */
-function EnergyFunding({energy,chainId,liveHeld}:{energy:EnergyStatus|null|undefined;chainId:number;/** Merrymen holds real trading back for this agent: the Live switch would not open the purchase. */liveHeld:boolean}) {
-  const view=energyView(energy,Date.now()/1000);
-  if(view.kind==="none") return null;
-  const remedies=energyRemedies(energy,chainId);
-  const full=count(ENERGY.fullTokens);
-  // "Couldn't read" ONLY for a read that failed. No wallet that counts (none
-  // linked, or it already powers another account) is a knowable nothing, and
-  // pointing the owner at an outage that does not exist sends them the wrong way.
-  const standing=view.kind==="unread"
-    ? "we couldn't read the $MERRYMEN balances — that's our read failing, not your wallet"
-    : view.total!==null
-      ? view.noWallet
-        ? `this account holds ${count(view.total)} $MERRYMEN, ${count(view.short)} short — no wallet of yours counts toward it`
-        : `your wallet and this account hold ${count(view.total)} $MERRYMEN between them, ${count(view.short)} short`
-      : view.readFailed
-        ? "we couldn't read every $MERRYMEN balance just now, so we can't say how far short"
-        : "no wallet of yours counts toward it yet";
-  const route=!remedies.sendToAgent
-    ? `This account is on another network, so $MERRYMEN sent to it would not count — keep ${full} on Robinhood Chain in your own wallet.`
-    : remedies.usdg==="ready"
-      ? "Send $MERRYMEN on Robinhood Chain to this same address, or send USDG here and ask your agent in chat to get its $MERRYMEN — you confirm the amount first."
-      : remedies.usdg==="paper"
-        ? `Send $MERRYMEN on Robinhood Chain to this same address. Your agent is in Paper mode, so it won't spend real USDG on it${liveHeld ? "" : " — turn on Live trading first if you'd rather it got them itself"}.`
-        : remedies.usdg==="resign"
-          ? "Send $MERRYMEN on Robinhood Chain to this same address, or send USDG here, renew your agent's permission (revocation requires network fees — its current key can't buy it), then ask it in chat to get its $MERRYMEN."
-          : "Send $MERRYMEN on Robinhood Chain to this same address.";
+/** The words are fundingNotices.ts's; this is where they stand. */
+function EnergyFunding({view,standing,full,route}:EnergyWords) {
   return <><p className="fund-energy" role="status">Energy{view.spent ? " — spent for today, back at 00:00 UTC" : ""}: {standing}. Full strength needs {full} $MERRYMEN between your wallet and this account; below that your agent gets about a tenth of a standard day's AI reviews and new trades. Stop-losses, take-profits and your own orders are never limited; its own AI reviews — including of its open positions — are paced along with the rest.</p><p>{route} Or change nothing — it carries on at this pace.</p></>;
 }
 
@@ -240,44 +137,7 @@ function EnergyFunding({energy,chainId,liveHeld}:{energy:EnergyStatus|null|undef
  * exactly why they are the limits worth having.
  */
 function RiskBar({ onDone }: { onDone: () => void }) {
-  const [current, setCurrent] = useState<RiskLevel | null>(null);
-  const [busy, setBusy] = useState<RiskLevel | null>(null);
-  const [error, setError] = useState("");
-  const [saved, setSaved] = useState<RiskLevel | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    fetch("/api/settings", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((s: { values?: Record<string, unknown> } | null) => {
-        // `levelOf` returns null for a hand-tuned book, and null is rendered as
-        // nothing selected — never rounded to the nearest level, or opening this
-        // screen and touching nothing would move five dials on the next save.
-        if (alive) setCurrent(levelOf((s?.values ?? {}) as never));
-      })
-      .catch(() => {});
-    return () => { alive = false; };
-  }, []);
-
-  const choose = async (level: RiskLevel) => {
-    setBusy(level); setError(""); setSaved(null);
-    try {
-      const put = await fetch("/api/settings", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(RISK_PROFILES[level].settings),
-      });
-      if (!put.ok) {
-        const j = (await put.json().catch(() => null)) as { errors?: string[] } | null;
-        throw new Error(j?.errors?.join(" ") ?? `that was refused (${put.status})`);
-      }
-      setCurrent(level); setSaved(level); onDone();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const { current, busy, error, saved, choose } = useRiskLevel({ onDone });
 
   return (
     <div className="risk-bar">
