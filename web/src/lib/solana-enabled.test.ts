@@ -116,7 +116,7 @@ describe("the Solana switch", () => {
     const read = (file: string) => readFileSync(join(WEB, file), "utf8");
     assert.match(read("app/(app)/layout.tsx"), /<WorldApp\s+solana=\{solanaEnabled\(\)\}\s+perps=\{perpsOffered\(\)\}\s/);
     assert.match(read("world/WorldApp.tsx"), /export function WorldApp\(\{ solana = false, perps = false,/);
-    assert.match(read("world/WorldApp.tsx"), /<Framed solana=\{solana\} perps=\{perps\}>/);
+    assert.match(read("world/WorldApp.tsx"), /<Framed solana=\{solana\} perps=\{perps\}[ >]/);
     // The address opens nothing of Solana by itself, and every line that leads to it asks what the server said.
     assert.match(read("world/logic/useShell.ts"), /screenForPath\(pathname, solana, perps\)/);
     assert.equal(hereOf("/solana").place, "home");
