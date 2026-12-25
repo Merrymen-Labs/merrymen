@@ -110,8 +110,9 @@ async function register() {
   if ([...ui.container.querySelectorAll("button")].some((item) => item.textContent === "Sign permission with my wallet")) await press("Sign permission with my wallet");
 }
 const field = (label: string) => [...ui.container.querySelectorAll("label")].find((item) => item.textContent?.startsWith(label))!.querySelector("input")!.value;
-let SolanaScreen: typeof import("./SolanaScreen").SolanaScreen, screen: typeof import("./SolanaScreen");
+let SolanaScreen: typeof import("./SolanaScreen").SolanaScreen, desk: typeof import("../world/logic/useSolanaDesk");
 const recoveryPath = fileURLToPath(new URL("../world/logic/useSolanaRecovery.ts", import.meta.url));
+const deskPath = fileURLToPath(new URL("../world/logic/useSolanaDesk.ts", import.meta.url));
 let testDom: typeof import("./test-dom").testDom, json: typeof import("./test-dom").json, deferred: typeof import("./test-dom").deferred;
 let ui: ReturnType<typeof testDom>;
 let state: ReturnType<typeof initial>;
@@ -162,17 +163,19 @@ before(async () => {
       if (id === "@/lib/privy-client") return { privyEnabled: () => true };
       // A sign-in that finishes when pressed, as PrivySignIn does once its proof lands.
       if (id === "./HostedControls") return { SignIn: ({ onDone }: { onDone: () => void }) => React.createElement("button", { type: "button", onClick: onDone }, "Sign in") };
-      if (id === "./useSolanaOwner") return { useSolanaOwner: () => ({
-        ready: true, authenticated: signerAuthenticated, did: signerAuthenticated ? signerDid : null, address: signerAddress, ambiguous: false,
-        login: signerAuthenticated ? signerLogin : null, signOutWallet: async () => { walletSignOuts++; signerAuthenticated = false; },
-        getAccessToken: async () => "fixture-token", create: async () => { createCount++; signerAddress = OWNER; }, signBinding: async () => "fixture-signature",
-        signSetup: async () => { signCount++; walletOpen++; try { return await signedBytes(); } finally { walletOpen--; } },
-        exportKey: async () => { exportCount++; },
-      }) };
     }
+    // The wallet sign-in, where the desk's logic asks for it.
+    if (parent?.filename === deskPath && id === "@/terminal/useSolanaOwner") return { useSolanaOwner: () => ({
+      ready: true, authenticated: signerAuthenticated, did: signerAuthenticated ? signerDid : null, address: signerAddress, ambiguous: false,
+      login: signerAuthenticated ? signerLogin : null, signOutWallet: async () => { walletSignOuts++; signerAuthenticated = false; },
+      getAccessToken: async () => "fixture-token", create: async () => { createCount++; signerAddress = OWNER; }, signBinding: async () => "fixture-signature",
+      signSetup: async () => { signCount++; walletOpen++; try { return await signedBytes(); } finally { walletOpen--; } },
+      exportKey: async () => { exportCount++; },
+    }) };
     return original.call(this, id, parent, isMain);
   });
-  try { screen = createRequire(import.meta.url)(path); SolanaScreen = screen.SolanaScreen; }
+  const load = createRequire(import.meta.url);
+  try { ({ SolanaScreen } = load(path)); desk = load(deskPath); }
   finally { intercept.mock.restore(); }
 });
 beforeEach(() => {
@@ -1463,7 +1466,7 @@ test("a trade carries the minimum of its own preview, and nothing is sent withou
 test("the Solana fetch keeps a refusal's validated notSaved and freshMinOutAmount, and otherwise answers as requestJson does", async () => {
   const { SolanaRequestError, refusedByServer } = await import("../world/logic/useSolanaOwnerActions");
   const { RequestError, UNREACHABLE } = await import("./request-json");
-  const answer = (response: () => Response) => { globalThis.fetch = async () => response(); return screen.solanaRequestJson<unknown>("/api/solana/intent", { method: "POST", body: "{}" }).then(() => null, (e: unknown) => e); };
+  const answer = (response: () => Response) => { globalThis.fetch = async () => response(); return desk.solanaRequestJson<unknown>("/api/solana/intent", { method: "POST", body: "{}" }).then(() => null, (e: unknown) => e); };
   const moved = await answer(() => json({ error: "The price moved. Preview again; nothing was sent.", ownerFacing: true, freshMinOutAmount: "9000000" }, 409)) as InstanceType<typeof SolanaRequestError>;
   assert.ok(moved instanceof SolanaRequestError); assert.ok(moved instanceof RequestError); assert.ok(refusedByServer(moved));
   assert.equal(moved.status, 409); assert.equal(moved.message, "The price moved. Preview again; nothing was sent."); assert.equal(moved.freshMinOutAmount, "9000000"); assert.equal(moved.notSaved, false);
@@ -1489,11 +1492,11 @@ test("the Solana fetch keeps a refusal's validated notSaved and freshMinOutAmoun
   const text = await answer(() => new Response("ok", { status: 200 })) as Error & { status: number };
   assert.equal(text.message, "merrymen sent back something that isn't data. Try again in a moment.");
   globalThis.fetch = async () => json({ preview: 1 });
-  assert.deepEqual(await screen.solanaRequestJson("/api/solana/intent"), { preview: 1 });
+  assert.deepEqual(await desk.solanaRequestJson("/api/solana/intent"), { preview: 1 });
   // A caller's cancellation reaches the request.
   const abort = new AbortController(); let seen: AbortSignal | undefined;
   globalThis.fetch = async (_url, init) => { seen = init?.signal ?? undefined; abort.abort(); throw new DOMException("aborted", "AbortError"); };
-  const cancelled = await screen.solanaRequestJson("/api/solana/status", { signal: abort.signal }).then(() => null, (e: unknown) => e as Error & { status: number });
+  const cancelled = await desk.solanaRequestJson("/api/solana/status", { signal: abort.signal }).then(() => null, (e: unknown) => e as Error & { status: number });
   assert.equal(seen?.aborted, true); assert.equal(cancelled!.status, 0);
 });
 test("a paced preview or trade (429) is a wait, not a failure: nothing more is sent and the preview stays", async () => {
@@ -1534,11 +1537,11 @@ test("a paced preview or trade (429) is a wait, not a failure: nothing more is s
 const PRICE_MOVED = "The price moved. Preview again; nothing was sent.";
 test("the page's price-moved and too-small sentences, and its write-off slippage, are the server's own", async () => {
   const api = readFileSync(fileURLToPath(new URL("../lib/solana-api.ts", import.meta.url)), "utf8");
-  assert.equal(screen.SOLANA_PRICE_MOVED, PRICE_MOVED);
-  assert.ok(api.includes(`const PRICE_MOVED = "${screen.SOLANA_PRICE_MOVED}";`), "solana-api.ts's PRICE_MOVED");
-  assert.ok(api.includes(`const TOO_SMALL = "${screen.SOLANA_TOO_SMALL}";`), "solana-api.ts's TOO_SMALL");
+  assert.equal(desk.SOLANA_PRICE_MOVED, PRICE_MOVED);
+  assert.ok(api.includes(`const PRICE_MOVED = "${desk.SOLANA_PRICE_MOVED}";`), "solana-api.ts's PRICE_MOVED");
+  assert.ok(api.includes(`const TOO_SMALL = "${desk.SOLANA_TOO_SMALL}";`), "solana-api.ts's TOO_SMALL");
   const { SOLANA_PAPER_WRITE_OFF_SLIPPAGE_BPS } = await import("../../../worker/src/solana-paper-store");
-  assert.equal(screen.SOLANA_WRITE_OFF_SLIPPAGE_BPS, SOLANA_PAPER_WRITE_OFF_SLIPPAGE_BPS);
+  assert.equal(desk.SOLANA_WRITE_OFF_SLIPPAGE_BPS, SOLANA_PAPER_WRITE_OFF_SLIPPAGE_BPS);
 });
 test("a price-moved refusal drops the stale preview and offers the fresh minimum only for the owner's own click, as the same request", async () => {
   state.runtime.paper = paper;
@@ -2773,15 +2776,15 @@ test("a paper trade reads as what went in, what came out and when; open position
   const WRAPPED = "So11111111111111111111111111111111111111112", token = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
   const at = Date.UTC(2026, 10, 9, 11, 50);
   const buy = { side: "buy", createdAtMs: at, inputAmountRaw: "10000000", outputAmountRaw: "111234567", intent: { inputMint: SOLANA_USDG_MINT, outputMint: WRAPPED } };
-  assert.equal(screen.paperTradeLine(buy, []), "Buy · 10 USDG → 0.111234567 wrapped SOL · 2026-11-09 11:50 UTC");
+  assert.equal(desk.paperTradeLine(buy, []), "Buy · 10 USDG → 0.111234567 wrapped SOL · 2026-11-09 11:50 UTC");
   // Another token's amount needs its decimals: from a lot still held, otherwise the row names the token alone.
   const sell = { side: "sell", createdAtMs: at, inputAmountRaw: "250000", outputAmountRaw: "1500000", intent: { inputMint: token, outputMint: SOLANA_USDG_MINT } };
-  assert.equal(screen.paperTradeLine(sell, [{ mint: token, decimals: 5 }]), "Sell · 2.5 DezX…B263 → 1.5 USDG · 2026-11-09 11:50 UTC");
-  assert.equal(screen.paperTradeLine(sell, []), "Sell · DezX…B263 → 1.5 USDG · 2026-11-09 11:50 UTC");
+  assert.equal(desk.paperTradeLine(sell, [{ mint: token, decimals: 5 }]), "Sell · 2.5 DezX…B263 → 1.5 USDG · 2026-11-09 11:50 UTC");
+  assert.equal(desk.paperTradeLine(sell, []), "Sell · DezX…B263 → 1.5 USDG · 2026-11-09 11:50 UTC");
   // A malformed record still reads as its side; it never throws and blanks the list.
-  assert.equal(screen.paperTradeLine({ side: "buy", createdAtMs: Number.NaN, inputAmountRaw: "x", intent: null }, []), "Buy");
-  assert.equal(screen.paperTradeLine({ side: "buy", createdAtMs: 1e20 }, []), "Buy");
-  assert.deepEqual([0, 1, 2].map((count) => screen.openPositions(count)), ["No open positions.", "1 open position.", "2 open positions."]);
+  assert.equal(desk.paperTradeLine({ side: "buy", createdAtMs: Number.NaN, inputAmountRaw: "x", intent: null }, []), "Buy");
+  assert.equal(desk.paperTradeLine({ side: "buy", createdAtMs: 1e20 }, []), "Buy");
+  assert.deepEqual([0, 1, 2].map((count) => desk.openPositions(count)), ["No open positions.", "1 open position.", "2 open positions."]);
 });
 
 test("owner controls show only where they act on something: none for a paper account that never went live", async () => {
@@ -2888,12 +2891,12 @@ test("quick amounts never exceed what one trade may be or what the account holds
   const now = Date.UTC(2026, 10, 10, 12), WRAPPED = "So11111111111111111111111111111111111111112";
   const trades = [{ createdAtMs: now - 3_600_000, notionalUsdgRaw: "10000000" }, { createdAtMs: now - 23 * 3_600_000, notionalUsdgRaw: "2500000" },
     { createdAtMs: now - 25 * 3_600_000, notionalUsdgRaw: "40000000" }, null, { createdAtMs: "yesterday" }];
-  assert.deepEqual(screen.paperUsage({ trades }, now), { usedRaw: "12500000", trades: 2 });
-  assert.equal(screen.paperUsage({}, now), null); assert.equal(screen.paperUsage(null, now), null);
+  assert.deepEqual(desk.paperUsage({ trades }, now), { usedRaw: "12500000", trades: 2 });
+  assert.equal(desk.paperUsage({}, now), null); assert.equal(desk.paperUsage(null, now), null);
   const book = { cashRaw: "1000000000", positions: [{ mint: WRAPPED, amountRaw: "667234567" }], trades };
-  type Input = Parameters<typeof screen.quickMax>[0];
+  type Input = Parameters<typeof desk.quickMax>[0];
   const max = (input: Partial<Input> & Pick<Input, "side">) => {
-    const answer = screen.quickMax({ mode: "paper", limits, paper: book, tradable: null, nowMs: now, ...input });
+    const answer = desk.quickMax({ mode: "paper", limits, paper: book, tradable: null, nowMs: now, ...input });
     return answer && [answer.raw.toString(), answer.held.toString(), answer.decimals];
   };
   // A buy: the per-trade limit (10), below the cash (1000) and what is left of the day (50 - 12.5).
