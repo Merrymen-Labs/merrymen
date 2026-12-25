@@ -19,6 +19,7 @@ import { useAlone } from "./alone";
 import { useCalled } from "./called";
 import { Edge } from "./edge";
 import { Field } from "./field";
+import { knownNone } from "./heed";
 import { WORD_HREF } from "./last-word";
 import { Tied } from "./tied";
 import { AGENTS } from "./words";
@@ -35,8 +36,9 @@ function Retired({ r }: { r: RetiredRow }) {
 }
 
 export function Ranking() {
-  const say = useWords("agents", AGENTS), { live, mine, mineSlug, clockShell } = useOwner(), { wired } = useWired(), board = useBoard({ agents: live.agents, mine: mine ?? null, retired: live.retired }), [long, setLong] = useState(FIRST), [old, setOld] = useState(FIRST);
+  const say = useWords("agents", AGENTS), { live, mine, mineSlug, clockShell, account, owner } = useOwner(), { wired } = useWired(), board = useBoard({ agents: live.agents, mine: mine ?? null, retired: live.retired }), [long, setLong] = useState(FIRST), [old, setOld] = useState(FIRST);
   const ranking = useMemo(() => readRanking({ rows: board.rows, folded: board.folded, mineSlug: mineSlug ?? null, nowSec: board.nowSec, read: live.reads.board, retiredAgents: live.retiredAgents }), [board.rows, board.folded, mineSlug, board.nowSec, live.reads.board, live.retiredAgents]);
+  const none = knownNone(account, owner.kind);
   const slugs = useMemo(() => ranking.groups.flatMap((g) => g.rows.map((r) => r.a.slug)), [ranking.groups]), look = useLooks(slugs), called = useCalled(live.agents), flags = ranking.strip?.flags ?? NONE, own = flags.find((f) => f.mine) ?? null;
   const seat = useMemo<Seat | null>(() => (mineSlug && slugs.includes(mineSlug) ? { id: mineSlug, look: look(mineSlug), doing: "awake", mine: true } : null), [mineSlug, slugs, look]); useAlone("field", seat);
   // The table and the field point at each other: the flag of the row under the finger says whose it is.
@@ -48,7 +50,7 @@ export function Ranking() {
       <Edge value="ranking" />
       {ranking.state === "unread" ? <Mist>{ranking.words}</Mist> : ranking.state === "refused" ? <Trouble onRetry={() => clockShell.refreshReads("board")}>{ranking.words}</Trouble> : <>
         {ranking.words && <Head as="h2" size="m">{ranking.words}</Head>}
-        {ranking.state === "empty" && <p className="ag-none"><Gold href={mineSlug ? WORD_HREF.now : "/create"}>{say(mineSlug ? "toNow" : "makeYours")}</Gold></p>}
+        {ranking.state === "empty" && <p className="ag-none"><Gold href={none ? "/create" : WORD_HREF.now}>{say(none ? "makeYours" : "toNow")}</Gold></p>}
         {ranking.groups.map((g) => <section key={g.id} className="ag-rank-g" aria-label={g.caption} onPointerOver={point} onPointerLeave={leave} onFocus={point} onBlur={leave}>
           <p className="ag-cap"><b>{g.caption}</b>{g.id === "ranked" && own && own.place > 3 && <Gold small onPress={toMine}>{say("iAm", { place: own.place, of: g.rows.length })}</Gold>}</p>
           <Rows label={g.caption}>{g.rows.slice(0, long).map((r, i) => <Ranked key={r.a.slug} r={r} look={look} place={g.id === "ranked" ? i + 1 : null} called={called(r.a.slug, r.a.name)} />)}</Rows>

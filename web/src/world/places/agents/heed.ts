@@ -11,5 +11,7 @@ export function heed(slug: string, o: Heeds): Heed {
   const state = o.hosted === false ? "nowhere" : o.signedIn === null ? "unread" : !o.signedIn ? "visitor" : !o.mine && o.nobody ? "none" : o.known && o.mine && o.mine !== slug ? "can" : "unread";
   const on = state === "can" && o.wired.includes(slug); return { state, on, full: state === "can" && !on && o.wired.length >= o.max };
 }
+/** Is it known that whoever looks has no agent? An account that was not read is no answer: its owner may well have one, with money in it, and nobody is invited to make what they already have. */
+export const knownNone = (account: unknown, owner: string): boolean => !!account && (owner === "none" || owner === "perps-only");
 /** The server said yes, and still it is not so. */
 export const notTaken = (asked: boolean | null, on: boolean): boolean => asked !== null && asked !== on;

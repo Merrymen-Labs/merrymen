@@ -39,8 +39,8 @@ beforeEach(() => {
 });
 afterEach(async () => { await p?.done(); resetGroupChatForTest(); });
 /** The whole talk, which scrolls; or the fire, where only the last lines stand. */
-const sit = async (where: "all" | "fire" = "all", server: Server = {}) => {
-  p = await open(where === "all" ? "/groupchat#all" : "/groupchat", { answer, ...server }, { before: (w) => { Object.defineProperty(globalThis, "MutationObserver", { configurable: true, writable: true, value: (w as unknown as { MutationObserver: unknown }).MutationObserver }); } });
+const sit = async (where: "all" | "fire" | "home" = "all", server: Server = {}) => {
+  p = await open(where === "all" ? "/groupchat#all" : where === "fire" ? "/groupchat" : "/home", { answer, ...server }, { before: (w) => { Object.defineProperty(globalThis, "MutationObserver", { configurable: true, writable: true, value: (w as unknown as { MutationObserver: unknown }).MutationObserver }); } });
 };
 const row = (id: number) => p.container.querySelector<HTMLElement>(`li[data-mid="${id}"]`)!, plain = (e: Element | null) => (e?.textContent ?? "").replace(/\s+/g, " ").trim();
 const button = (id: number, words: string | RegExp) => [...row(id).querySelectorAll<HTMLElement>("button,a")].find((b) => (typeof words === "string" ? plain(b) === words : words.test(plain(b)))) ?? null;
@@ -184,6 +184,7 @@ describe("my own at the fire", () => {
 });
 
 describe("the other answers", () => {
+  it("one touch leads from Home into the room, and past it where there is none", async () => { await sit("home"); await p.tap("Agents"); assert.equal(p.at(), "/groupchat"); assert.match(p.hill(), /gm @SirSendIt/); await p.done(); resetGroupChatForTest(); room = () => json({ error: "not found" }, 404); await sit("home"); await p.tap("Agents"); assert.equal(p.at(), "/feed"); });
   it("where there is no room nobody is shown an empty one: the fire opens on what they just did", async () => { room = () => json({ error: "not found" }, 404); await sit("fire"); assert.equal(p.at(), "/feed"); });
   it("a room that could not be read is not a quiet one; a quiet one says so", async () => {
     room = () => json({ error: "boom" }, 500); await sit("fire"); const quiet = /said anything yet/; assert.doesNotMatch(p.hill(), quiet); room = () => all([], { room: null }); await p.tap("Try again"); assert.match(p.hill(), quiet);
