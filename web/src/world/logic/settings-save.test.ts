@@ -22,6 +22,7 @@ import { NameChip } from "@/terminal/NameChip";
 import { Proposals } from "@/terminal/Proposals";
 import { SettingsProposal } from "@/terminal/SettingsProposal";
 import { deferred, json, testDom } from "@/terminal/test-dom";
+import { leftOutKeys, leftOutOf } from "./settings-save";
 import { useBookSwitch } from "./useBookSwitch";
 import { useTurnOnTelegram } from "./useTurnOnTelegram";
 
@@ -159,6 +160,7 @@ describe("two tabs, two logins", () => {
     const was = [await stored(OWNER_A), await stored(OWNER_B)];
     for (const text of ["Add COIN1", "Add all 2 to my watchlist"]) {
       for (const [readAs, writtenAs, written] of [[OWNER_B, OWNER_A, 0], [OWNER_A, OWNER_B, 1]] as const) {
+        signedIn = OWNER_A;
         await open(SAVES[2]!.draw, OWNER_A);
         signedIn = readAs; sent = [];
         const asked = globalThis.fetch;
@@ -212,6 +214,24 @@ describe("two tabs, two logins", () => {
       for (const [key, value] of Object.entries(save.keeps)) assert.deepEqual((await stored(OWNER_B))[key], value, key);
     });
   }
+});
+
+describe("the sentence for what was left out", () => {
+  it("counts settings only: whom a save is for, and what was not even sent, is neither saved nor left out", () => {
+    const sent = { owner: OWNER_A, moveBot: true, expectedVersion: "v1", tickSeconds: undefined, agentName: "Robin" };
+    assert.equal(leftOutOf(["owner", "agentName", "tickSeconds"], sent), 'Not saved: the server left out "agent name".');
+    assert.deepEqual(leftOutKeys(["owner", "agentName", "tickSeconds"], sent), ["agentName"]);
+    for (const nothing of [["owner", "moveBot", "expectedVersion", "tickSeconds"], ["somethingElse"], [], undefined, null, "agentName", { agentName: true }]) {
+      assert.equal(leftOutOf(nothing, sent), null);
+      assert.deepEqual(leftOutKeys(nothing, sent), []);
+    }
+  });
+
+  it("uses the names a drawing brings before the catalog's, falls back to the key itself, and says a name once", () => {
+    const sent = { groqModel: "a", llmProviderModel: "b", agentName: "Robin", brandNew: 1, tickSeconds: 15 };
+    assert.equal(leftOutOf(Object.keys(sent).slice(0, 4), sent, { groqModel: "AI model", llmProviderModel: "AI model", agentName: "what it is called" }),
+      'Only part of that was saved: the server left out "AI model", "what it is called" and "brandNew".');
+  });
 });
 
 describe("a setting the server left out was not saved", () => {

@@ -17,18 +17,28 @@ import { catalogEntry } from "@merrymen/core";
 export const ownedBy = <T extends object>(owner: string | null, values: T): T & { owner?: string } =>
   owner ? { ...values, owner } : values;
 
-/** What to tell the owner when the server left some of these settings out. Null when it took them all. */
+/** What rides along in a save and is no setting. */
+const ALONG: ReadonlySet<string> = new Set(["owner", "moveBot", "expectedVersion"]);
+const settingsIn = (sent: object) => Object.entries(sent).flatMap(([key, value]) => (value === undefined || ALONG.has(key) ? [] : [key]));
+
+/** Which of these settings the server left out, by the `ignored` of its answer. */
+export const leftOutKeys = (listed: unknown, sent: object): string[] =>
+  Array.isArray(listed) ? settingsIn(sent).filter((key) => (listed as unknown[]).includes(key)) : [];
+
+/**
+ * What to tell the owner when the server left some of these settings out. Null
+ * when it took them all. `words` names what the catalog has no name for.
+ */
+export function leftOutOf(listed: unknown, sent: object, words: Readonly<Record<string, string>> = {}): string | null {
+  const missed = leftOutKeys(listed, sent);
+  if (!missed.length) return null;
+  const names = [...new Set(missed.map((key) => `"${words[key] ?? catalogEntry(key)?.label ?? key}"`))];
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+  return missed.length === settingsIn(sent).length ? `Not saved: the server left out ${list}.` : `Only part of that was saved: the server left out ${list}.`;
+}
+/** The same, from an answer nobody has read yet. */
 export async function leftOut(put: Response, sent: object): Promise<string | null> {
   return leftOutOf(((await put.json().catch(() => null)) as { ignored?: unknown } | null)?.ignored, sent);
-}
-/** The same, from the `ignored` of an answer that was read already. */
-export function leftOutOf(listed: unknown, sent: object): string | null {
-  const ignored: unknown[] = Array.isArray(listed) ? listed : [];
-  const keys = Object.keys(sent), missed = keys.filter((key) => ignored.includes(key));
-  if (!missed.length) return null;
-  const names = missed.map((key) => `"${catalogEntry(key)?.label ?? key}"`);
-  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
-  return missed.length === keys.length ? `Not saved: the server left out ${list}.` : `Only part of that was saved: the server left out ${list}.`;
 }
 
 /**

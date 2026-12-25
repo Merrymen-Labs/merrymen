@@ -26,8 +26,18 @@ import type { useT } from "@/lib/i18n";
 import { liveHoldOf, liveTradingWords } from "@/lib/live-trading-words";
 import { unreadableSetting } from "@/lib/parse-amount";
 import { providerChange, providerModelChange, providerModelValue } from "@/lib/settings-llm-model";
+import { leftOutKeys, leftOutOf } from "./settings-save";
 
 type Draft = Record<string, string>;
+
+/** What a setting is called when the server left it out, where the catalog has no name for it. */
+const NAMES: Readonly<Record<string, string>> = {
+  agentBrief: "research and conversation brief", discoveryFocus: "discovery focus",
+  llmProvider: "AI provider", llmProviderModel: "AI model", groqModel: "AI model", llmModel: "Claude / vision model",
+  xVoice: "X writing style", xPublicWalletIntro: "public wallet in the X introduction",
+  xTokenAddresses: "token contract in X posts", xTradeResults: "X posts about completed sales",
+  breakerAddress: "breaker contract", ponsAdapterAddress: "Pons curve adapter contract", ponsClassVaultFactory: "class vault factory contract",
+};
 
 /** What each Telegram groups level is called on the page, in core's order. */
 export const CHATTINESS_LABEL = {
@@ -87,6 +97,8 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
   settingsOwner.current = view?.owner;
   const [trencherPrepared, setTrencherPrepared] = useState(false);
   const [settingsVerified, setSettingsVerified] = useState(false);
+  /** What the server did not take of the last save, once the rest was read back. Then that save is not `settingsVerified`. */
+  const [leftOut, setLeftOut] = useState<string[]>([]);
   // The "saved" note clears itself after a few seconds; the timer is dropped
   // when the screen goes away, so it never fires into an unmounted form.
   const statusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -517,6 +529,7 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
     setSettingsVerified(false);
     setStatus("saving…");
     setErrors([]);
+    setLeftOut([]);
     setBotClaimed(null);
     setBotMoved(false);
     // An unreadable field would be sent as typed and rejected, or — worse, if
@@ -576,6 +589,8 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
     // Secrets: only send when the user typed something or hit clear ("").
     saveInFlight.current = true;
     let accepted = false;
+    /** What the server left out of a save it took, by name. */
+    let missed: string | null = null;
     try {
       const res = await fetch("/api/settings", {
         method: "PUT",
@@ -586,7 +601,7 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
         // a form read signed out, which no session is.
         body: JSON.stringify(view && view.owner !== null ? { ...body, owner: view.owner } : body),
       });
-      const json = (await res.json()) as { ok?: boolean; errors?: string[]; error?: string; botMoved?: boolean };
+      const json = (await res.json()) as { ok?: boolean; errors?: string[]; error?: string; botMoved?: boolean; ignored?: unknown };
       // ANOTHER AGENT HOLDS THIS BOT. Not an error in the form: a question for
       // the owner, asked beside the button they pressed. Nothing was saved.
       if (res.status === 409 && json.error === "bot_claimed") {
@@ -600,6 +615,7 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
         return;
       }
       accepted = true;
+      missed = leftOutOf(json.ignored, body, NAMES);
       // Keep the draft until the server's values can replace it. Otherwise a
       // failed read shows the old settings immediately after claiming a save.
       const fresh = await fetch("/api/settings");
@@ -612,8 +628,16 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
         || savedView.values.trencherFastEnabled !== true || savedView.values.liveTradingEnabled !== true
         || savedView.values.trencherLiveEnabled !== true)) throw new Error("Trencher settings were not confirmed");
       setView(savedView);
-      setStatus("Changes saved");
-      setSettingsVerified(true);
+      // SAVED MEANS ALL OF IT. What the server left out (settings-save.ts) is
+      // named instead. The server's values are what is shown either way.
+      if (missed) {
+        setErrors([missed]);
+        setLeftOut(leftOutKeys(json.ignored, body));
+        setStatus(null);
+      } else {
+        setStatus("Changes saved");
+        setSettingsVerified(true);
+      }
       // A moved bot answers here now, but nobody is linked to it here yet.
       setBotMoved(json.botMoved === true);
       onSaved?.();
@@ -668,7 +692,7 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
       if (statusTimer.current) clearTimeout(statusTimer.current);
       statusTimer.current = setTimeout(() => setStatus(null), 4000);
     } catch {
-      setErrors([accepted
+      setErrors([...(missed ? [missed] : []), accepted
         ? opts.startTrencher
           ? "Your save was accepted, but the saved settings could not be checked. Live Trencher may already be enabled. Reload Settings to confirm; the switches shown here may be out of date."
           : "Your save was accepted, but the saved settings could not be checked. Your edits are still shown. Reload Settings to confirm before renewing permission."
@@ -687,7 +711,7 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
   const d = view.defaults;
   const hasUnsavedChanges = Object.keys(draft).length > 0 || [
     symbols, tokens, tgEnabled, tgControl, tgTransfer, tgNotify, tgGroups,
-    tgGroupCoins, tgChattiness, virtualsEnabled, deskEnabled, scoutEnabled,
+    tgGroupCoins, tgChattiness, virtualsEnabled, deskEnabled, xPublicWalletIntro, xTokenAddresses, xTradeResults, scoutEnabled,
     classSnipe, liveTrading, assetMode, discoveryEnabled, fomoData, fomoMonitoring, fomoFollow, trencherLive,
     trencherFast, officialCoins, allowlist, pcEnabled, caps, shellList,
     appList, agentEnabled, agentAutoShell,
@@ -829,6 +853,7 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
     setSettingsVerified(false);
     setStatus(null);
     setErrors([]);
+    setLeftOut([]);
   }
 
   /** The bot maker says whether it is at work. While it is, nothing else is saved. */
@@ -892,7 +917,7 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
     ready: true as const, slug, view, setView, loadError, setLoadError, loadAttempt, setLoadAttempt, draft, setDraft,
     symbols, setSymbols, status, setStatus, saveInFlight, telegramCreateActive, telegramCreating, setTelegramCreating,
     telegramCreateAvailable, setTelegramCreateAvailable, settingsOwner, trencherPrepared, setTrencherPrepared,
-    settingsVerified, setSettingsVerified, statusTimer, errors, setErrors, botClaimed, setBotClaimed, botMoved,
+    settingsVerified, setSettingsVerified, statusTimer, errors, setErrors, leftOut, botClaimed, setBotClaimed, botMoved,
     setBotMoved, hosted, setHosted, fomoOn, setFomoOn, tg, setTg, tgEnabled, setTgEnabled, tgControl, setTgControl,
     tgTransfer, setTgTransfer, tgNotify, setTgNotify, tgGroups, setTgGroups, tgGroupCoins, setTgGroupCoins,
     tgChattiness, setTgChattiness, virtualsEnabled, setVirtualsEnabled, deskEnabled, setDeskEnabled,

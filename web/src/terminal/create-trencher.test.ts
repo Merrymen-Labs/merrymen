@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import Module, { createRequire } from "node:module";
-import { afterEach, before, beforeEach, describe, it, mock } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import React, { act } from "react";
+import { RISK_PROFILES } from "@merrymen/core";
+import { openTestInstall, OWNER_A, type TestInstall } from "@/lib/route-testing";
 import { sameGrantPermission, type Grant, type MintOptions } from "@/lib/session";
 import type { AccountState } from "./HostedControls";
 
@@ -213,6 +215,23 @@ describe("new Trencher setup through the actual CreateAgent screen", () => {
     assert.equal(mints.length, 1);
   });
 
+  it("signs nothing for an agent that would not run as chosen: what the server left out is named, and the press can be repeated", async () => {
+    for (const [press, ignored, said] of [
+      ["Start practising", ["liveTradingEnabled", "trencherLiveEnabled"], /Only part of that was saved: the server left out "live trading \(real money\)" and "let trencher trade for real"\. Nothing was signed\. Reload the page and try again\./],
+      ["Go live with real money", ["tickSeconds"], /Only part of that was saved: the server left out "how often it checks the market \(seconds\)"\. Nothing was signed\./],
+    ] as const) {
+      saveResponse = () => Response.json({ ok: true, ignored });
+      await ui.remount(screen()); await ui.click(press);
+      assert.equal(mints.length, 0);
+      assert.match(text(), said);
+      assert.doesNotMatch(text(), /Your wallet is connected/);
+    }
+    saveResponse = undefined;
+    await ui.click("Go live with real money");
+    assert.equal(mints.length, 1);
+    assert.match(text(), /Your wallet is connected/);
+  });
+
   it("keeps incomplete signing explicit and does not advertise a connected wallet", async () => {
     signError = new Error("Wallet approval was declined.");
     await mount(); await ui.click("Go live with real money");
@@ -290,5 +309,30 @@ describe("new Trencher setup through the actual CreateAgent screen", () => {
     assert.equal(mints[0]!.trencherFactory, FACTORY);
     assert.equal(writes[0]!.liveTradingEnabled, false);
     assert.equal(writes[0]!.trencherLiveEnabled, false);
+  });
+});
+
+describe("what this screen asks for, on the real settings route", () => {
+  let install: TestInstall;
+  let route: { PUT: (req: Request) => Promise<Response> };
+  before(async () => { install = await openTestInstall(); route = await import("@/app/api/settings/route"); });
+  after(() => install.close());
+
+  it("is taken whole, hosted and on somebody's own machine, so nothing it leaves out can hold up a new agent", async () => {
+    await mount(); await ui.click("Go live with real money");
+    stored = null; await ui.remount(screen()); await ui.click("Start practising");
+    stored = null; await ui.remount(screen()); await chooseStrategy("steady-basket"); await ui.click("Continue"); await ui.click("Create agent");
+    assert.equal(writes.length, 3);
+    // An assistant's setup sends these dials along (mcp-create-setup.ts).
+    const { maxImpactBps: _kept, ...dials } = RISK_PROFILES.bold.settings;
+    for (const hosted of [true, false]) {
+      install.hosted(hosted);
+      for (const { owner, ...choices } of writes) {
+        const body = JSON.stringify({ ...dials, ...choices, ...(hosted ? { owner } : {}) });
+        const answer = await route.PUT(install.request("/api/settings", hosted ? OWNER_A : null, { method: "PUT", headers: { "content-type": "application/json" }, body }));
+        const said = await answer.json() as { ok?: boolean; ignored?: string[] };
+        assert.deepEqual([answer.status, said.ok, said.ignored], [200, true, undefined], JSON.stringify(said));
+      }
+    }
   });
 });

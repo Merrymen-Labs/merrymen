@@ -36,6 +36,7 @@ import { loadTier, newAgentQualifies } from "@/terminal/tier";
 import { decimalSeparator, usd } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import { approveMcpCreateSetup, declineMcpCreateSetup, loadMcpCreateReview, mcpSetupRequest, type McpCreateReview } from "@/terminal/mcp-create-setup";
+import { leftOutOf } from "./settings-save";
 
 /**
  * `circle` MARKS A STRATEGY THE WORKER WILL NOT ACTUALLY RUN FOR A NON-HOLDER.
@@ -327,7 +328,12 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
       const pons=await verifiedAdapter(address(settings.values.ponsAdapterAddress),4663,setStatus);
       // The market answers ride the settings write that was already happening —
       // one round trip, not four.
-      await requestJson("/api/settings",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({...setup?.riskSettings,owner:account.session.hosted?account.session.address:undefined,agentName:name.trim(),strategy,paperTradingEnabled:true,liveTradingEnabled:!practice,assetMode:strategy==="trencher"?"crypto":assetMode,basketSymbols:strategy==="trencher"?[]:basket,customTokens:[...((settings.values.customTokens??[]) as CustomToken[]),...wizardTokens],...(strategy==="trencher"?{discoveryEnabled:true,officialCoinsEnabled:true,trencherFastEnabled:true,trencherLiveEnabled:!practice,tickSeconds:15}:{})})});
+      let choices={};
+      const kept:{ignored?:unknown}|null=await requestJson("/api/settings",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(choices={...setup?.riskSettings,owner:account.session.hosted?account.session.address:undefined,agentName:name.trim(),strategy,paperTradingEnabled:true,liveTradingEnabled:!practice,assetMode:strategy==="trencher"?"crypto":assetMode,basketSymbols:strategy==="trencher"?[]:basket,customTokens:[...((settings.values.customTokens??[]) as CustomToken[]),...wizardTokens],...(strategy==="trencher"?{discoveryEnabled:true,officialCoinsEnabled:true,trencherFastEnabled:true,trencherLiveEnabled:!practice,tickSeconds:15}:{})})});
+      // NOTHING IS SIGNED FOR AN AGENT THAT WOULD NOT RUN AS CHOSEN. What the
+      // server left out was not saved, and practice or real money is among it.
+      const missed=leftOutOf(kept?.ignored,choices);
+      if(missed)throw new Error(`${missed} Nothing was signed. Reload the page and try again.`);
       /**
        * MERGED LOCALLY, NOT RE-READ — and getting this wrong would silently
        * undo the whole point of the step.

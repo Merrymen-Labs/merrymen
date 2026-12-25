@@ -865,6 +865,29 @@ describe("an order's answer reaches the owner wherever they are", () => {
     await until(() => /Done — Put \$25\.00 to work each time I trade\./.test(text()), "done");
     await until(() => count("GET", "/api/settings") > before, "re-read");
   });
+
+  it("WHAT THE SERVER LEFT OUT IS NAMED, NEVER CALLED DONE, and the same yes is not offered again", async () => {
+    // The route answers ok and lists beside it, under `ignored`, what it does
+    // not know. That part was not saved, however well the rest went.
+    const askFor = async (level: string, ignored: string[], said: RegExp) => {
+      routes["POST /api/chat"] = () => json({ reply: "As you like.", command: { id: "set-risk", args: { level } } });
+      routes["PUT /api/settings"] = () => json({ ok: true, ignored });
+      const reads = count("GET", "/api/settings"), writes = count("PUT", "/api/settings");
+      await typeAndSend(`be ${level}`);
+      await until(() => buttons("Yes, do it").length === 1, "the card");
+      await ui.click("Yes, do it");
+      await until(() => said.test(text()), "what was left out");
+      assert.doesNotMatch(text(), /Done —|didn't go through/);
+      assert.equal(buttons("Yes, do it").length, 0, "the card is gone: the same yes would meet the same answer");
+      await until(() => count("GET", "/api/settings") > reads, "the settings read again: some of them may have changed");
+      assert.equal(count("PUT", "/api/settings"), writes + 1, "asked for once");
+    };
+    await ui.render(h());
+    await settle();
+    await askFor("careful", ["takeProfitBps", "maxImpactBps"], /Only part of that was saved: the server left out "take profit at" and "max price impact"\./);
+    await askFor("bold", ["strategistStopLossBps", "takeProfitBps", "buyPerTickUsdg", "llmMaxActionUsdg", "slippageBps", "maxImpactBps"],
+      /Not saved: the server left out "stop loss at", "take profit at", "amount per buy", "max per AI trade", "max slippage" and "max price impact"\./);
+  });
 });
 
 describe("an answer that never came back is not a refusal", () => {

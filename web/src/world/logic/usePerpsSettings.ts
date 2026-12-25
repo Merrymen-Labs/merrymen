@@ -12,6 +12,7 @@ import { walletUrl } from "@/lib/wallet-param";
 import { fetchAccountForSession } from "@/terminal/account-session";
 import { requestJson } from "@/terminal/request-json";
 import { usePerpsAccount } from "@/terminal/usePerpsAccount";
+import { leftOutOf } from "./settings-save";
 
 export const FIELDS = [
   ["perpsMaxLeverage", "Maximum leverage"], ["perpsPerTradeUsdg", "Maximum opening notional (USDG)"],
@@ -21,6 +22,8 @@ export const FIELDS = [
   ["perpsMaxSlippageBps", "Maximum slippage (basis points)"], ["perpsStopSlipBps", "Stop slippage (basis points)"],
 ] as const;
 export type NumericKey = typeof FIELDS[number][0];
+/** What each of them is called when the server left it out. */
+const NAMES: Readonly<Record<string, string>> = { ...Object.fromEntries(FIELDS), perpsEnabled: "New entries", perpsDriver: "Strategy", perpsMarkets: "Markets the worker may open" };
 type Values = Partial<Record<NumericKey, number>> & { perpsEnabled?: boolean; perpsMarkets?: string[]; perpsDriver?: string };
 interface SettingsRead { values: Values; version: string; owner: string | null }
 
@@ -33,6 +36,8 @@ export function usePerpsSettings({ offered }: { offered: boolean }) {
   const [markets, setMarkets] = useState<string[]>([]);
   const [driver, setDriver] = useState("perp-trend");
   const [message, setMessage] = useState("");
+  /** What the server left out of the last save, and whose that was. Reading the settings again empties `message`; this is said again after it, until the next save or Reload. */
+  const missed = useRef<{ of: string | null; said: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const flight = useRef(false);
   const [revision, setRevision] = useState(0);
@@ -45,19 +50,20 @@ export function usePerpsSettings({ offered }: { offered: boolean }) {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
     let active = true;
-    setSettings(null); setText({}); setMessage("");
+    const still = () => missed.current?.of === owner ? missed.current.said : "";
+    setSettings(null); setText({}); setMessage(still());
     if (!account || account.session.hosted && !owner) return;
     void requestJson<SettingsRead>(walletUrl("/api/settings", "perps")).then(async value => {
       const verified = await fetchAccountForSession(account.session, "perps");
       if (!active) return;
       if (verified.kind !== "ready" || !value || typeof value.values !== "object" || value.values === null || typeof value.version !== "string" || (value.owner?.toLowerCase() !== owner?.toLowerCase())) throw new Error("Settings could not be verified for this account.");
       setSettings(value); setMarkets(value.values.perpsMarkets ?? SETTINGS_DEFAULTS.perpsMarkets); setDriver(value.values.perpsDriver ?? SETTINGS_DEFAULTS.perpsDriver);
-    }).catch(error => { if (active) setMessage(error instanceof Error ? error.message : "Could not read Perps settings."); });
+    }).catch(error => { if (active) setMessage([still(), error instanceof Error ? error.message : "Could not read Perps settings."].filter(Boolean).join(" ")); });
     return () => { active = false; };
   }, [owner, account?.session.hosted, !!account, revision]);
   async function save(enabled?: boolean) {
     if (!account || (!settings && enabled !== false) || flight.current) return;
-    flight.current = true; setBusy(true); setMessage("");
+    flight.current = true; setBusy(true); setMessage(""); missed.current = null;
     const started = authority;
     const startedGeneration = authorityGeneration.current;
     const assertCurrent = () => { if (!mounted.current || currentAuthority.current !== started || authorityGeneration.current !== startedGeneration) throw new Error("Your account changed. Reload before saving settings."); };
@@ -84,9 +90,11 @@ export function usePerpsSettings({ offered }: { offered: boolean }) {
           body[key] = value;
         }
       }
-      await requestJson(walletUrl("/api/settings", "perps"), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const kept = await requestJson<{ ignored?: unknown } | null>(walletUrl("/api/settings", "perps"), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       assertCurrent();
-      setMessage(enabled === false ? "New Perps entries switched off. Held positions keep their protective rules." : enabled === true ? "Entries enabled. The worker still applies its risk and signal checks." : "Risk settings saved.");
+      const left = leftOutOf(kept?.ignored, body, NAMES);
+      if (left) missed.current = { of: owner, said: left };
+      setMessage(left ?? (enabled === false ? "New Perps entries switched off. Held positions keep their protective rules." : enabled === true ? "Entries enabled. The worker still applies its risk and signal checks." : "Risk settings saved."));
       setRevision(value => value + 1); refresh();
     } catch (error) { if (mounted.current && currentAuthority.current === started && authorityGeneration.current === startedGeneration) setMessage(error instanceof Error ? error.message : "The settings save was not confirmed. Reload before trying again."); }
     finally { flight.current = false; if (mounted.current) setBusy(false); }
@@ -100,7 +108,7 @@ export function usePerpsSettings({ offered }: { offered: boolean }) {
   const ours = account && settings && settings.owner?.toLowerCase() === owner?.toLowerCase() ? settings : null;
   const typeField = (key: NumericKey, typed: string) => setText(value => ({ ...value, [key]: typed }));
   const toggleMarket = (key: string, on: boolean) => setMarkets(value => on ? [...value, key] : value.filter(held => held !== key));
-  const reload = () => { refresh(); setRevision(value => value + 1); };
+  const reload = () => { missed.current = null; refresh(); setRevision(value => value + 1); };
 
   return {
     account, accountError, refresh, settings, setSettings, text, setText, markets, setMarkets, driver, setDriver,

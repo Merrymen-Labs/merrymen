@@ -135,6 +135,14 @@ async function type(input: HTMLInputElement, value: string) {
   });
 }
 
+/** A server that takes a save, but not these of it. It names them beside its ok. */
+const leavingOut = (...left: string[]) => () => {
+  const { owner: _owner, ...values } = writes.at(-1)!;
+  const taken = Object.fromEntries(Object.entries(values).filter(([key]) => !left.includes(key)));
+  server = { ...server, values: { ...server.values, ...taken } } as SettingsView;
+  return json({ ok: true, ignored: left });
+};
+
 async function prepare() {
   const options = region().querySelector("details")!;
   if (!options.open) await act(async () => { options.querySelector("summary")!.click(); });
@@ -334,6 +342,69 @@ describe("Trencher setup through the actual Settings screen", () => {
     assert.equal(permissionLink(), null);
     assert.doesNotMatch(regionText(), /Settings saved/);
     assert.equal(field(/^Market check interval$/i).value, "15");
+  });
+
+  it("names what the server left out of a save, shows what it does hold, and says saved of none of it", async () => {
+    writeResponse = leavingOut("tickSeconds");
+    await mount();
+    await prepare();
+    await ui.click("Save settings");
+    assert.match(regionText(), /Only part of that was saved: the server left out "how often it checks the market \(seconds\)"\./);
+    assert.doesNotMatch(regionText(), /Settings saved/);
+    assert.equal(permissionLink(), null, "a save with a hole in it offers no permission review");
+    assert.equal(field(/^Market check interval$/i).value, "60", "the page shows what the server holds, not what was asked for");
+    assert.equal(server.values.strategy, "trencher", "the rest was kept");
+    assert.equal(savedCalls, 1, "the server did take a save, so the chat reads the settings again");
+
+    writeResponse = undefined;
+    await type(field(/^Market check interval$/i), "15");
+    await ui.click("Save settings");
+    assert.deepEqual(writes[1], { owner: OWNER, tickSeconds: "15" }, "what was kept is not sent a second time");
+    assert.doesNotMatch(regionText(), /left out/);
+    assert.match(regionText(), /Settings saved/);
+  });
+
+  it("says that nothing was saved when the server left all of it out", async () => {
+    writeResponse = leavingOut("agentBrief");
+    await mount();
+    const brief = ui.container.querySelector<HTMLTextAreaElement>("textarea")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(ui.dom.window.HTMLTextAreaElement.prototype, "value")!.set!.call(brief, "Dry, please");
+      brief.dispatchEvent(new ui.dom.window.Event("input", { bubbles: true }));
+    });
+    await ui.click("Save settings");
+    assert.deepEqual(writes, [{ owner: OWNER, agentBrief: "Dry, please" }]);
+    const page = ui.container.textContent ?? "";
+    assert.match(page, /Not saved: the server left out "research and conversation brief"\./);
+    assert.doesNotMatch(page, /Settings saved|Changes saved/);
+  });
+
+  it("names it beside a read-back that failed as well", async () => {
+    writeResponse = leavingOut("trencherFastEnabled");
+    readback = () => json({ error: "temporarily unavailable" }, 503);
+    await mount();
+    await prepare();
+    await ui.click("Save settings");
+    assert.match(regionText(), /Only part of that was saved: the server left out "fast trencher review"\./);
+    assert.match(regionText(), /Your save was accepted, but the saved settings could not be checked/);
+    assert.equal(field(/^Market check interval$/i).value, "15", "the edits stay, as they do without it");
+    assert.equal(savedCalls, 0);
+  });
+
+  it("counts the three switches for posts on X as changes that wait", async () => {
+    await mount();
+    await prepare();
+    await ui.click("Save settings");
+    for (const label of [/public wallet and network in its X introduction/, /verified token contract and network/, /completed sales and verified results/]) {
+      assert.ok(permissionLink(), "all of it is saved");
+      const box = [...ui.container.querySelectorAll<HTMLLabelElement>("#x-posting label.mm-check")].find(el => label.test(el.textContent ?? ""))?.querySelector("input");
+      assert.ok(box, `switch ${label}`);
+      await act(async () => { box.click(); });
+      assert.equal(permissionLink(), null, `${label} waits to be saved`);
+      await ui.click("Save settings");
+    }
+    assert.ok(permissionLink(), "and each is saved like any other change");
+    assert.deepEqual(writes.slice(1), [{ owner: OWNER, xPublicWalletIntro: true }, { owner: OWNER, xTokenAddresses: true }, { owner: OWNER, xTradeResults: true }]);
   });
 
   it("repairs the replaced invalid interval so preparation can be saved", async () => {

@@ -10,6 +10,7 @@
 import { commandFor, commandPayload } from "@/lib/chat-commands";
 import type { ChatController, ConfirmScope } from "@/terminal/chat-controller";
 import { fetchOpenOrder, followWindowMs, routeAnswer, serverPlacedAt, SNIPE_LOOKUP_MS } from "@/terminal/order-follow";
+import { leftOutOf } from "./settings-save";
 
 /** A request that acts, naming the owner it acts for, so the route can refuse anyone else's session (ConfirmScope.owner). */
 const ownedBy = (on: ConfirmScope, payload: Record<string, unknown>) => (on.owner ? { ...payload, owner: on.owner } : payload);
@@ -227,10 +228,11 @@ export function confirmWith(chat: ChatController) {
       // independent gates, neither relying on the other. And naming the owner
       // who tapped, like an order: another tab can sign a different wallet in
       // without this one knowing, and the route refuses that session.
-      const put = await routeAnswer<{ errors?: string[] }>("/api/settings", {
+      const change = commandPayload(cmd, proposal.args);
+      const put = await routeAnswer<{ errors?: string[]; ignored?: unknown }>("/api/settings", {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(ownedBy(on, commandPayload(cmd, proposal.args))),
+        body: JSON.stringify(ownedBy(on, change)),
       });
       // THE WRITE MAY HAVE LANDED. Said as unknown, and the settings are read
       // again so what the model is told catches up whichever it was. A setting
@@ -246,8 +248,13 @@ export function confirmWith(chat: ChatController) {
       if (!put.ok) throw new Error(put.body?.errors?.join(" ") ?? `that was refused (${put.status})`);
       // SAID BACK IN THE CONVERSATION, not as a toast that vanishes. What an
       // agent did on your instruction belongs in the record of what you asked.
+      //
+      // AND "DONE" ONLY OF ALL OF IT. What the server left out was not saved
+      // (settings-save.ts), so it is named instead. The card goes all the same:
+      // this server would answer the same yes the same way again.
+      const missed = leftOutOf(put.body?.ignored, change);
       on.say({ role: "owner", text: "✓ Confirmed" });
-      on.say({ role: "agent", text: `Done — ${cmd.say(proposal.args)}` });
+      on.say({ role: "agent", text: missed ?? `Done — ${cmd.say(proposal.args)}` });
       on.setProposal(null);
       // What the model is told about the settings has just changed.
       on.refreshSettings();
