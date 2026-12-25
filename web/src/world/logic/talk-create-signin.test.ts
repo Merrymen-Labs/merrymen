@@ -240,7 +240,10 @@ describe("an owner's yes is carried out in one place", () => {
     const reach = having(/["'`]\/api\/orders["'`]/).filter((f) => f !== "terminal/order-follow.ts" && !/perps/i.test(f));
     assert.deepEqual(reach, ["world/logic/confirmWith.ts"]);
     assert.doesNotMatch(code("terminal/order-follow.ts"), /method:/, "and following an order sends nothing");
-    assert.deepEqual(having(/["'`]\/api\/snipe["'`]/), ["world/logic/confirmWith.ts"]);
+    // `/api/snipe` finds out which coin a name means and places nothing. The card asks it too, before there is a yes to give.
+    assert.deepEqual(having(/["'`]\/api\/snipe["'`]/), ["world/logic/confirmWith.ts", "world/parts/order-seek.tsx"]);
+    assert.doesNotMatch(code("world/parts/order-seek.tsx"), /api\/orders|confirmWith|\.confirm\(/, "looking a name up sends no order");
+    assert.doesNotMatch(code("app/api/snipe/route.ts"), /api\/orders|getOrderStore|\bfetch\(|order-store/, "and neither does the address it asks");
   });
 
   it("AND NO OTHER FILE RUNS THE CARD", () => {

@@ -39,6 +39,7 @@ before(() => {
     if (id === "next/dynamic") return { __esModule: true, default: () => noop };
     if (id === "./HostedControls") return { AccountEntry: noop, FundingPanel: noop, LimitsPanel: noop, requestJson };
     if (id === "./live") return { seedSources, liveOf: () => live };
+    if (id === "./stock-reads") return { stockReads: () => ({ look: () => false, quotes: async () => new Map(), changes: async () => new Map() }) };
     if (id === "./live-clocks") return { useShellClocks: (epoch: number, make: (alive: () => boolean) => LiveClockDeps) => {
       useEffect(() => { let alive = true; void make(() => alive).readAccount(); return () => { alive = false; }; }, [epoch]);
       return { shell: { banner: null, accountBusy: false }, refreshAccount: noop, invalidate: noop };
