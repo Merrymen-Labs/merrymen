@@ -31,7 +31,12 @@ export default function Papers({ who, spot }: { who: Who; /** Where in the burro
   const through = stop.phase === "stopped"; useEffect(() => { if (through) g.tryAccountAgain(); }, [through]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!signing) return; world.go("money", "sign"); return () => world.go("money", spot); }, [world, signing, spot]);
   const askAll = () => { setTaken(false); if (!all.reviewBlocked) all.openReview(); };
-  if (here.page === "end") return <End g={g} who={who} all={all} taken={taken} onAll={askAll} ending={ending} asked={asked} thrown={thrown} />;
-  if (here.page === "account") return <Account g={g} who={who} open={here.open} brought={brought} />;
-  return <Permission g={g} steps={steps} who={who} wallets={<Kept wallets={g.savedWallets} all />} />;
+  // Somebody else signed in, in another window of this browser, and only the frame noticed: what was read here is the former
+  // one's. It is read again, and until it is, none of it stands here. What is being signed goes on; the hook asks whose it is itself.
+  const at = o.account?.session.address?.toLowerCase(), read = g.session?.address?.toLowerCase(), former = !g.working && !all.sending && g.phase === "ready" && !!at && !!read && at !== read;
+  useEffect(() => { if (former) g.tryAccountAgain(); }, [former]); // eslint-disable-line react-hooks/exhaustive-deps
+  const whose: Who = former ? "reading" : who;
+  if (here.page === "end") return <End g={g} who={whose} all={all} taken={taken} onAll={askAll} ending={ending} asked={asked} thrown={thrown} />;
+  if (here.page === "account") return <Account g={g} who={whose} open={here.open} brought={brought} />;
+  return <Permission g={g} steps={steps} who={whose} wallets={<Kept wallets={g.savedWallets} all />} />;
 }
