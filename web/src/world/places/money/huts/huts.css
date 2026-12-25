@@ -81,6 +81,8 @@
 
 /* close all: a barrier that comes down when the worker says so */
 .hut-stop { margin-top: 62px; } .hut-stop:has(.hut-bar-in[data-down], .hut-ask, .hut-asked) { margin-top: 24px; } .hut-asked + .hut-bar-box { padding-top: 40px; }
+/* where there is room for the whole barrier, its pole stands higher */
+@media (min-width: 450px) { .hut-stop:not(:has(.hut-bar-in[data-down], .hut-ask, .hut-asked)) { margin-top: 98px; } }
 .hut-bar-box { display: block; } .hut-bar { display: block; width: 100%; max-width: 430px; margin: 0 auto; color: var(--ink); }
 .hut-bar-in { position: relative; display: block; width: 100%; }
 .hut-bar-in > svg { overflow: visible; }
