@@ -44,7 +44,8 @@ walkthrough including sell / vault intents.
 
 - **Hot reload** — save the file, it applies on the next tick. No restarts.
 - **Crash isolation** — a thrown tick or malformed intent skips the tick with
-  the reason in the dashboard activity feed. The worker never dies on your bug.
+  the reason in the worker's log and in a note on Home. The worker never dies on
+  your bug.
 - **You cannot exceed the wall** — every intent is shape-validated, then passes
   the policy layer (per-trade/daily/ops caps, drawdown breaker, allowlists),
   quote simulation, and the on-chain session-key policies the user signed.

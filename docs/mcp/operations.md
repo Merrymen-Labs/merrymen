@@ -113,7 +113,7 @@ that name at boot and finds it (a new name would make it recreate the old
 index). MCP never writes ledger
 tables, with one deliberate exception: an owner-approved trade is written to
 the existing owner-order queue (`agent_commands`) through the same helper the
-dashboard's chat orders use.
+app's chat orders use.
 
 ## Configuration
 
@@ -122,7 +122,7 @@ dashboard's chat orders use.
 | `MERRYMEN_HOSTED` | web | — | Must be `1`. MCP answers 404 on self-hosted installs. |
 | `DATABASE_URL` | web, orchestrator | — | Shared Postgres. Required. |
 | `MERRYMEN_PUBLIC_ORIGIN` | web | — | e.g. `https://app.merrymen.dev`. The OAuth issuer and (by default) the resource origin. Required. |
-| `MERRYMEN_SESSION_SECRET` | web | — | Owner sign-in (already required by the dashboard). |
+| `MERRYMEN_SESSION_SECRET` | web | — | Owner sign-in (already required by the web app). |
 | `MERRYMEN_MCP_ENABLED` | web, orchestrator (one shared Railway variable) | on | `0` switches MCP off. On **web**: every MCP route answers 404 (tokens unused). On the **orchestrator**: no backtest runs and no Telegram alert is evaluated or sent. Each service reads only its own environment, so set it on both — see [Emergency](#emergency-revoke-everything). |
 | `MERRYMEN_OAUTH_ISSUER` | web | public origin | Only if the issuer must differ from the public origin. |
 | `MERRYMEN_MCP_RESOURCE_URL` | web | `<origin>/mcp` | The canonical resource URL tokens are bound to, e.g. `https://mcp.merrymen.dev/mcp`. **Only the origin may change; the path must be `/mcp`** (a trailing slash is fine), because that is the only path the endpoint is served at (see [below](#the-endpoint-path-is-always-mcp)). Any other path, the root included, switches MCP off with a reason naming this variable, exactly as an invalid URL does. Changing it invalidates every existing token (audience changes); clients simply reconnect. |

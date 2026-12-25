@@ -88,7 +88,7 @@ results. Local package tests alone do not complete this procedure.
 |---|---|
 | Local package | Five package integrity tests passed, covering logo bytes/dimensions, production endpoint, current tools, the setup template's actual tool schema and the monitoring allowlist. All 17 targeted Grok prompt/package/HTTP onboarding tests passed. |
 | Native Grok chat | Authenticated `get_merryman_setup` succeeded and an interactive Merrymen MCP App rendered. |
-| Native setup handoff | Fresh-account consent and Grok Scout drafting through the MCP App completed; the approved secure wallet page preserved the chosen configuration on the owner's device. |
+| Native setup handoff | Fresh-account consent and Grok Scout drafting through the MCP App completed; the approved secure signing page preserved the chosen configuration on the owner's device. |
 | Wallet signing and activation | The owner signed paper limits, returned to Grok and selected Check activation. Grok reported paper mode with a fresh worker report. The native practice flow passed; live trading was not tested. |
 | Grok Bot | Package installation, OAuth, tool execution and setup/monitoring skill behavior remain unverified in the native Bot client. Grok chat success does not verify Grok Bot. |
 | Branding and distribution | Public connector icon rendering, a marketplace listing and a catalog install link are not verified. The package logo is a local asset, not evidence of catalog approval. |

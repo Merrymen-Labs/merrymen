@@ -679,7 +679,7 @@ ship — weighted by tier ([governance](https://merrymen.dev/governance)). Thres
 ### Layout
 - `packages/core` — chain constants, token registry, shared types. Every address
   is probed on-chain before it lands here.
-- `web` — Next.js dashboard: onboarding, the create-wallet/grant flow, live
+- `web` — the Next.js app: onboarding, the create-wallet/grant flow, live
   positions, trade record (simulation receipts), kill switch, scoreboard,
   settings + all APIs.
 - `worker` — Node runtime: grant sync → scheduler → strategy tick → policy check
@@ -698,7 +698,7 @@ ship — weighted by tier ([governance](https://merrymen.dev/governance)). Thres
 ### Develop from a clone
 ```bash
 git clone https://github.com/millw14/merrymen && cd merrymen
-npm install          # prepare hook builds the dashboard
+npm install          # prepare hook builds the web app
 npm run onboard && npm start
 # or run halves separately: npm run dev:web · npm run dev:worker
 npm run typecheck && npm test
@@ -716,7 +716,7 @@ npm publish ./release/merrymen-<version>.tgz
 Then change `NPM` in `site/lib/downloads.ts`, which is what merrymen.dev says you
 will get, and the note about npm in section 1 above. A test holds the two together.
 
-The release command builds the SDK and dashboard, then stages a tarball with the
+The release command builds the SDK and the web app, then stages a tarball with the
 patched runtime dependency tree. Native optional packages are installed for the
 consumer's platform. Publish that tarball: direct directory `npm pack` and
 `npm publish` are blocked because consumers do not inherit this repository's npm
@@ -733,7 +733,7 @@ to their last 4 and never echo back to the browser. Precedence:
 
 | var | default | meaning |
 |---|---|---|
-| `MERRYMEN_HOST` | `127.0.0.1` | dashboard bind host; set `0.0.0.0` for trusted-LAN access |
+| `MERRYMEN_HOST` | `127.0.0.1` | the web app's bind host; set `0.0.0.0` for trusted-LAN access |
 | `MERRYMEN_BUNDLER_API_KEY` | — | Pimlico API key; the bundler URL is built for your grant's chain automatically |
 | `MERRYMEN_BUNDLER_URL` | — | advanced: full 4337 bundler RPC (overrides the key); without either, execution is stubbed |
 | `MERRYMEN_SWAP_VENUE` | `uniswap` | `uniswap` = full quote→swap via SwapRouter02; `rialto` = approval-only until API onboarding |

@@ -4,10 +4,10 @@
  * An owner was told launchpad buying was "on the dashboard" and answered "I
  * don't see launchpad setting anywhere?": the message and the page each had
  * their own name for it. The page has been drawn anew since, and the bot, the
- * command line and the notices name its places in many files. So every
- * "Settings → New coins → “Brand new launches”" in them is held against the
- * page itself: the first name is one of the things there, the second is a line
- * under that very thing.
+ * command line, the notices, the web's own refusals and the documents name its
+ * places in many files. So every "Settings → New coins → “Brand new launches”"
+ * in them is held against the page itself: the first name is one of the things
+ * there, the second is a line under that very thing.
  *
  * A name that fails here is not the page's any more. Say it as the page does
  * (web/src/world/places/settings/words.ts), don't add it to this file.
@@ -31,7 +31,7 @@ const PRESSED: Readonly<Record<string, readonly string[]>> = { hunt: ["hunt_bow"
 const namesOf = (line: string) => [`${line}_n`, `${line}_l`, `${line}_on`, ...(PRESSED[line] ?? [])].map((k) => SETTINGS[k]).filter((n): n is string => !!n);
 const under = (thing: string) => Object.keys(LINES).filter((line) => LINES[line]!.thing === thing).flatMap(namesOf);
 
-const WHERE = ["worker/src", "cli", "packages/core/src"];
+const WHERE = ["worker/src", "cli", "packages/core/src", "web/src/lib", "web/src/mcp", "web/src/app", "web/src/terminal", "web/src/world", "README.md", "strategies/README.md", "docs/mcp", "plugins"];
 /**
  * The catalogue is part of what the phones' apps carry, so its places stay as
  * those apps call them (ios-native/Signing/sources.json holds the file). What
@@ -42,8 +42,10 @@ const ROOT = new URL("../../", import.meta.url);
 /** Without comments: those are for us, and some tell what a place used to be called. */
 const visible = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[\s;{(,])\/\/[^\n]*/g, "$1").replace(/["'`]\s*\+\s*["'`]/g, "").replace(/\\u2192/g, "→").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const SAID = execFileSync("git", ["ls-files", "-z", "-co", "--exclude-standard", "--", ...WHERE], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 26 })
-  .split("\0").filter((f) => /\.(ts|mjs|js)$/.test(f) && !/\.test\./.test(f) && !THEIRS.has(f))
-  .flatMap((file) => [...visible(readFileSync(new URL(file, ROOT), "utf8")).matchAll(/Settings → /g)].map((m) => ({ file, rest: m.input!.slice(m.index + m[0].length, m.index + m[0].length + 120), before: m.input!.slice(Math.max(0, m.index - 120), m.index) })));
+  .split("\0").filter((f) => /\.(tsx?|mjs|js|md)$/.test(f) && !/\.test\.|^web\/.*\.md$|^web\/src\/lib\/messages\//.test(f) && !THEIRS.has(f))
+  .flatMap((file) => [...visible(readFileSync(new URL(file, ROOT), "utf8")).matchAll(/Settings → /g)].map((m) => ({ file, rest: m.input!.slice(m.index + m[0].length, m.index + m[0].length + 120), before: m.input!.slice(Math.max(0, m.index - 120), m.index) })))
+  // ChatGPT has Settings of its own.
+  .filter(({ before }) => !/ChatGPT[^.]{0,40}$/.test(before));
 
 /** What is wrong with a place as it is named, or null. The line stands after the thing, or before it: “Leave fast” in Settings → New coins. */
 export function wrong(rest: string, before = ""): string | null {

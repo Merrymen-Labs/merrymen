@@ -182,7 +182,7 @@ export function entryCeiling(i: EntryCeilingInput): EntryCeiling {
     reason,
   });
 
-  if (i.scout.enabled !== true) return zero("exploration-not-authorized", "scout mode is off, so exploration has no authorised budget");
+  if (i.scout.enabled !== true) return zero("exploration-not-authorized", "“Coins nobody can price” is off, so exploration has no authorised budget");
   if (invalid.length > 0) return zero(`invalid:${invalid[0]}`, `${invalid[0]} was not a valid non-negative amount`);
   for (const part of CEILING_PARTS) {
     if (part in parts && parts[part] === null) return zero(`unknown:${part}`, `${part} is unknown, and unknown is not permission`);
