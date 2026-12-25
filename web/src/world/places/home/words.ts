@@ -40,7 +40,7 @@ export const HOME = {
   again: "Show me again", askWhy: "Ask why", askWhyText: "Why haven't you traded?", retry: "Try now", renew: "Renew it", signChain: "Sign on Robinhood Chain", fewer: "Take some coins off", start: "Start again", takeOut: "Take money out",
   turnOn: "Turn it on", addMoney: "Add money", addEther: "Add a little ETH", where: "Where is my money?", signNew: "Sign a new permission", addCoin: "Add it to my list", firstBuy: "Ask me to buy something", firstBuyText: "Buy $5 of ",
   last: "Last: {what}", lastP: "Last, in practice: {what}", lastBought: "bought {coin}, {when}", lastSold: "sold {coin}, {when}", lastTraded: "traded {coin}, {when}",
-  allTrades: "all trades", sentence: "What I did last", older: "Older", newer: "Newer", backToNow: "back to now",
+  allTrades: "all trades", sentence: "What I did last", older: "Older", newer: "Newer", backToNow: "back to now", nameMe: "Give me a name of my own",
   look: "Change my look", play: "Play",
 
   stones: "What I need before my first trade", stonePermission: "Permission", stoneDollars: "Dollars", stoneEther: "ETH for fees", stoneOpen: "Merrymen", stoneLook: "First look",

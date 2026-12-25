@@ -25,6 +25,7 @@ import { useMayPlay } from "./play/may";
 import { amountOf, told } from "./said";
 import { stepsOf, stoodOn } from "./steps";
 import { useVisitor, Visit } from "./visit";
+import { useNameless } from "./nameless";
 import { Wind } from "./wind";
 import { useHelp } from "../../parts/what-helps";
 import { HOME } from "./words";
@@ -78,7 +79,7 @@ export default function Front() {
   const worth = worthOf({ kind: s.kind, equity: o.mine?.equity ?? null, simulated, realCash: realCashOf(o.account), paperLabel: o.autonomy.moneyLabel, feed, moved: moreOrLess(feed, { simulated, moneyCheck: checked }), stopped: o.stoppedBook?.figures ?? null });
   const steps = stepsOf({ kind: s.kind, status: o.account?.status ?? null, autonomy: o.autonomy, tradedBefore: feed === null || feed.landed !== 0 || tradesOf(feed).length > 0 });
 
-  const sideways = useSideways(leaf); useKeys(leaf);
+  const sideways = useSideways(leaf), nameless = useNameless(o.mine); useKeys(leaf);
   const isNow = !told_ || told_.key === s.trade?.key, last = isNow && s.last ? s.last : null, key = own ? `act:${act!.key}` : told_?.key ?? `${s.kind}:${s.atMs ?? ""}`;
   return <>
     <Sky worth={worth} say={say} nowMs={nowMs} />
@@ -97,6 +98,7 @@ export default function Front() {
         {last && <Gold small href={last.id === null ? "/home#trades" : tradeHref(String(last.id))}>{say(last.outcome === "paper" ? "lastP" : "last", { what: say(last.side === "sell" ? "lastSold" : last.side === "buy" ? "lastBought" : "lastTraded", { coin: last.symbol ?? last.name ?? say("aCoin"), when: last.atMs === null ? say("someTime") : when(last.atMs, nowMs) }) })}</Gold>}
         {past && !isNow && <Gold small onPress={toNow}>{say("backToNow")}</Gold>}
         {(told_ || s.kind === "quiet" || s.kind === "no-trades") && !last && !answer && <Gold small href="/home#trades">{say("allTrades")}</Gold>}
+        {nameless.ask && well && isNow && !playing && <Gold small href="/settings#name" onPress={nameless.went}>{say("nameMe")}</Gold>}
       </div>
     </OnHill>
   </>;
