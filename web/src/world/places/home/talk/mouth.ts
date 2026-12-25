@@ -1,5 +1,5 @@
 "use client";
-/** HIS MOUTH FOLLOWS HIS WORDS: a piece at a time while an answer is on its way, whole where it came at once. */
+/** WHEN HIS WORDS ARE SAID, and his mouth that follows them: a piece at a time while an answer is on its way, whole where it came at once. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { babble } from "../../../kit";
 import { useFrame } from "../../../frame/frame";
@@ -8,6 +8,19 @@ import { answerOf, plainAnswer } from "./lines";
 /** How long it takes to say so many letters: the picture's own measure (engine/api.ts `say`). */
 const lasts = (letters: number) => Math.min(9000, 500 + letters * 45);
 const EVERY_MS = 650;
+
+/** Somebody whose mind is slower than this for one sentence is not kept waiting for its end. */
+const WHOLE_MS = 1800;
+/**
+ * What is shown of an answer on its way. Its first sentence stands in big letters, and how big they are and where the
+ * lines break depends on its last word: so he thinks it to its end before he says it, and nothing that is being read
+ * moves. What comes after it is shown as it comes.
+ */
+export function useWhole(streaming: string | null): string | null {
+  const [late, setLate] = useState(false), coming = streaming !== null;
+  useEffect(() => { if (!coming) return; const t = setTimeout(() => setLate(true), WHOLE_MS); return () => { clearTimeout(t); setLate(false); }; }, [coming]);
+  return streaming !== null && !late && !answerOf(streaming).rest.length ? null : streaming;
+}
 
 /** `streaming`: what has come of the answer so far. `whole`: the last answer that came while this page is open. True while he speaks. */
 export function useMouth(streaming: string | null, whole: { id: string; text: string } | null, slug: string | null): boolean {

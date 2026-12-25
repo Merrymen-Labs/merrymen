@@ -22,6 +22,8 @@
 .t-swell-in { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; max-width: 270px; padding-top: 34px; font-weight: 600; font-size: 16px; line-height: 1.3; color: var(--soft); text-wrap: balance; --ground: var(--hill2); } .t-swell-in b { font: 800 30px/1.1 var(--big); font-synthesis: none; color: var(--cream); } .t-swell-in > * { pointer-events: auto; }
 
 /* ── the talk hill ────────────────────────────────────────────────────── */
+/* A hill that sinks is for a moment too short for where it stands: the same earth goes on under it. */
+.fhill:not([data-lay="wall"]) .t-hill { box-shadow: 0 48vh 0 140px var(--hill); }
 .fhill-in.t-hill { padding-block: 0; } .fhill[data-lay="wall"] .fhill-in.t-hill { padding: 0 40px 0 44px; }
 .t-col { display: flex; flex-direction: column; min-height: 236px; box-sizing: content-box; }
 .t-head { flex: none; text-align: center; padding: 13px 0 8px; } .f[data-wide] .t-head { padding-top: 0; }
@@ -45,9 +47,11 @@
 
 /* the answer: its first sentence comes up out of the hill, the rest is read */
 .t-answer { position: relative; } .t-answer + .t-answer, .t-answer + .t-line, .t-line + .t-answer { margin-top: 14px; }
-.t-answer .mw-say { margin-inline: auto; overflow-wrap: anywhere; } .t-answer[data-came] .mw-w { animation-delay: 0s; animation-duration: .42s; }
+.t-answer .mw-say { margin-inline: auto; overflow-wrap: anywhere; } .t-answer[data-slow] .mw-w { animation-delay: 0s; animation-duration: .42s; } .t-answer[data-slow] .mw-say { text-wrap: wrap; }
+/* what is to be read comes when the big sentence has been said */
+.t-answer[data-came]:not([data-slow]) .t-rest { animation: t-rest .34s ease-out calc(var(--n, 0) * 38ms + 160ms) both; } @keyframes t-rest { from { opacity: 0; transform: translateY(8px); } }
 .t-rest { margin: 9px auto 0; max-width: 33em; font-size: 17px; line-height: 1.42; color: var(--soft); text-wrap: pretty; overflow-wrap: anywhere; } .t-rest p { margin: 0; } .t-rest p + p { margin-top: .55em; } .t-rest b { font-weight: 750; color: var(--on); }
-.t-rest[data-short] { text-wrap: balance; } .t-answer[data-coming] .mw-say { text-wrap: wrap; } .t-answer[data-read] .t-rest { font-size: 18.5px; color: var(--on); }
+.t-rest[data-short] { text-wrap: balance; } .t-answer[data-read] .t-rest { font-size: 18.5px; color: var(--on); }
 .t-rest [data-item] { position: relative; padding-inline-start: 1.25em; text-align: start; } .t-rest [data-item]::before { content: ""; position: absolute; inset-inline-start: .2em; top: .56em; width: .42em; height: .42em; border-radius: 56% 44% 60% 40%; background: var(--gold); box-shadow: 0 0 0 1.6px var(--ink); }
 .t-small { display: none; gap: 14px; align-items: baseline; justify-content: center; margin-top: 4px; font: 600 14.5px/1.4 var(--say); color: var(--quiet); } .t-small .mw-gold { font-size: 14.5px; }
 [data-open] > .t-small, :is(.t-answer, .t-line):focus-within > .t-small { display: flex; }
@@ -113,5 +117,5 @@ html[data-typing] .f:not([data-wide]) .t-dock { padding-bottom: 8px; }
 .t-told-why { margin: 4px 0 0; font-weight: 550; font-size: 16.5px; line-height: 1.36; color: var(--soft); }
 .t-receipt-foot { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 10px 0 0; font-size: 15.5px; color: var(--quiet); }
 
-.f[data-calm] :is(.t-ask, .t-dock, .t-horn, .t-swell) { animation: none; } html[data-calm] :is(.t-thinks path, .t-ask, .t-dock, .t-dock-horn, .t-swell, .t-mid .t-horn) { animation: none; }
-@media (prefers-reduced-motion: reduce) { .t-thinks path, .t-ask, .t-dock, .t-dock .t-dock-horn, .t-swell, .t-mid .t-horn { animation: none; } }
+.f[data-calm] :is(.t-ask, .t-dock, .t-horn, .t-swell) { animation: none; } html[data-calm] :is(.t-thinks path, .t-ask, .t-dock, .t-dock-horn, .t-swell, .t-mid .t-horn), html[data-calm] .t-answer[data-came] .t-rest { animation: none; }
+@media (prefers-reduced-motion: reduce) { .t-thinks path, .t-ask, .t-dock, .t-dock .t-dock-horn, .t-swell, .t-mid .t-horn, .t-answer[data-came] .t-rest { animation: none !important; } }

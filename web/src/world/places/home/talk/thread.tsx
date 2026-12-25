@@ -4,11 +4,11 @@
  * small letters above, day by day. His words are a mind's, so they are only ever letters: nothing in them is a link, a
  * button or an order. Either side may write in any language, whatever the page is in: `dir="auto"` keeps their order.
  */
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { ChatMessage } from "@/terminal/account";
 import { useOwner } from "../../../frame/frame";
 import { useNow } from "../../../frame/now";
-import { Gold, Say, useCalm, Why } from "../../../kit";
+import { Gold, Say, Why } from "../../../kit";
 import { cx } from "../../../kit/touch";
 import { amount } from "../../../logic/amount";
 import { clock, day } from "../../../logic/at";
@@ -22,27 +22,16 @@ import { wasSpoken } from "./way";
 import { HOMETALK } from "./words";
 
 type Key = keyof typeof HOMETALK;
-const useIt = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 // ── his words ────────────────────────────────────────────────────────────────
 const Inked = ({ line }: { line: string }) => { const { item, words } = inkOf(line); return <p dir="auto" data-item={item || undefined}>{words.map((w, i) => (w.heavy ? <b key={i}>{w.text}</b> : <Fragment key={i}>{w.text}</Fragment>))}</p>; };
 
-/** Big words that have to stand elsewhere, or smaller, because more came slide there instead of jumping. */
-function useSlide(words: string, still: boolean) {
-  const box = useRef<HTMLDivElement>(null), was = useRef<{ x: number; y: number; h: number }[]>([]);
-  useIt(() => {
-    const all = [...(box.current?.querySelectorAll<HTMLElement>(".t-head-in .mw-w") ?? [])], is = all.map((w) => ({ x: w.offsetLeft, y: w.offsetTop, h: w.offsetHeight })), old = was.current; was.current = is; if (still) return;
-    is.forEach((n, i) => { const o = old[i]; if (!o || !n.h || (Math.abs(o.x - n.x) < 2 && Math.abs(o.y - n.y) < 2 && o.h === n.h)) return; all[i]!.animate?.([{ transformOrigin: "0 0", transform: `translate(${o.x - n.x}px,${o.y - n.y}px) scale(${(o.h / n.h).toFixed(3)})` }, { transformOrigin: "0 0", transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.3,1)" }); });
-  }, [words, still]);
-  return box;
-}
-
 /** The newest answer: its first sentence big, the rest to be read. While it is still coming it is the same drawing, so that nothing starts anew when it is whole. */
-export function Answer({ text, coming, m }: { text: string; coming?: boolean; m?: ChatMessage }) {
-  const { head, rest } = answerOf(text), calm = useCalm(), [came] = useState(!!coming), [open, setOpen] = useState(false), ended = !coming || rest.length > 0, box = useSlide(`${head} ${ended}`, calm || !came);
-  return <div ref={box} className="t-answer" data-came={came || undefined} data-coming={(coming && !ended) || undefined} data-read={!head || undefined} data-open={open || undefined} aria-busy={coming || undefined} onClick={(e) => { if (m && isPlainTouch(e)) setOpen(!open); }}>
+export function Answer({ text, coming, fresh, m }: { text: string; coming?: boolean; /** It came just now: what is to be read follows when the big sentence has been said. */ fresh?: boolean; m?: ChatMessage }) {
+  const { head, rest } = answerOf(text), [open, setOpen] = useState(false), [came] = useState(!!fresh), [grew] = useState(!!coming), /* the whole sentence took too long (mouth.ts): its words come one by one, and stay where they stand */ [slow] = useState(!!coming && !rest.length), n = head ? head.split(/\s+/).length : 0;
+  return <div className="t-answer" data-came={came || undefined} data-slow={slow || undefined} data-read={!head || undefined} data-open={open || undefined} aria-busy={coming || undefined} style={{ "--n": n } as CSSProperties} onClick={(e) => { if (m && isPlainTouch(e)) setOpen(!open); }}>
     {head ? <div className="t-head-in" dir="auto"><Say as="p" size="l">{head}</Say></div> : null}
-    {rest.length ? <div className="t-rest" data-short={(!came && rest.length === 1 && rest[0]!.length <= 170) || undefined}>{rest.map((l, i) => <Inked key={i} line={l} />)}</div> : null}
+    {rest.length ? <div className="t-rest" data-short={(!grew && rest.length === 1 && rest[0]!.length <= 170) || undefined}>{rest.map((l, i) => <Inked key={i} line={l} />)}</div> : null}
     {m && !coming ? <Small m={m} /> : null}
   </div>;
 }
@@ -115,12 +104,12 @@ function Line({ m, mine }: { m: ChatMessage; mine?: boolean }) {
 }
 
 /** The newest exchange. `streaming` is an answer on its way; `thinking` is one that has not begun. */
-export function Newest({ t, streaming, thinking, name, onAgain, onFix }: { t: Turn | null; streaming: string | null; thinking: boolean; name: string; onAgain: (id: string) => (() => void) | undefined; onFix: (words: string) => void }) {
+export function Newest({ t, streaming, thinking, fresh, name, onAgain, onFix }: { t: Turn | null; streaming: string | null; thinking: boolean; /** The answer that came while this page is open. */ fresh: string | null; name: string; onAgain: (id: string) => (() => void) | undefined; onFix: (words: string) => void }) {
   const say = useWords("talk", HOMETALK), spoken = useMemo(() => wasSpoken(t?.ask ?? null), [t?.ask]), pieces = t?.pieces ?? [];
   const lastSaid = pieces.map((p) => p.kind).lastIndexOf("said");
-  const all = drawn(pieces, (p, i) => (p.kind === "said" ? (i === lastSaid && streaming === null ? <Answer key={i} text={p.m.text} m={p.m} /> : <Line key={i} m={p.m} />) : p.kind === "lost" ? <Lost key={i} m={p.m} onAgain={onAgain(p.m.id)} /> : p.kind === "order" ? <OrderReceipt key={i} id={p.id} /> : <Did key={i} m={p.m} />), (n) => <More key="more" n={n} />);
+  const all = drawn(pieces, (p, i) => (p.kind === "said" ? (i === lastSaid && streaming === null ? <Answer key={i} text={p.m.text} fresh={p.m.id === fresh} m={p.m} /> : <Line key={i} m={p.m} />) : p.kind === "lost" ? <Lost key={i} m={p.m} onAgain={onAgain(p.m.id)} /> : p.kind === "order" ? <OrderReceipt key={i} id={p.id} /> : <Did key={i} m={p.m} />), (n) => <More key="more" n={n} />);
   // An answer keeps its place in this row from its first word until it is the last thing said, so nothing of it starts anew.
-  if (streaming !== null) all.push(<Answer key={pieces.length} text={streaming} coming />); else if (thinking) all.push(<Thinking key="thinks" name={name} />);
+  if (streaming !== null) all.push(<Answer key={pieces.length} text={streaming} coming fresh />); else if (thinking) all.push(<Thinking key="thinks" name={name} />);
   return <>
     {t?.ask ? <p className="t-ask"><span className="mw-sr">{say("asked", { words: "" })}</span><span dir="auto">{t.ask.text}</span>{spoken ? <> <Gold small label={say("fixLabel")} onPress={() => onFix(t.ask!.text)}>{say("fix")}</Gold></> : null}</p> : null}
     {all}

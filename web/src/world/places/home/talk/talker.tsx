@@ -26,7 +26,7 @@ import { Dock } from "./dock";
 import { isOpen, type Ended } from "./horn";
 import { Ideas } from "./ideas";
 import { isCold, stateKey, turnsOf } from "./lines";
-import { useMouth } from "./mouth";
+import { useMouth, useWhole } from "./mouth";
 import { InTheWay } from "./notes";
 import { stopFor, topOf, useField, useKeyboard } from "./room";
 import { isStage, Stage } from "./stage";
@@ -48,7 +48,7 @@ export function Talker({ mine }: { mine: LiveMine }) {
   // ── what was said ──
   const [since] = useState(() => Date.now()), turns = useMemo(() => turnsOf(chat.messages), [chat.messages]), waits = useMemo(() => storiesIn(chat.messages).some((s) => !s.end), [chat.messages]);
   const clean = !chat.sending && !chat.proposal && isCold(turns, since, waits), last = clean ? null : turns.at(-1) ?? null, before = useMemo(() => (clean ? turns : turns.slice(0, -1)), [turns, clean]);
-  const stage = isStage(heard, agreed), card = !!chat.proposal, thinking = chat.sending && chat.streaming === null;
+  const stage = isStage(heard, agreed), card = !!chat.proposal, streaming = useWhole(chat.streaming), thinking = chat.sending && streaming === null;
   // Whatever is said next begins without the ideas.
   useEffect(() => { setIdeas(false); }, [chat.messages.length, chat.sending]);
 
@@ -72,7 +72,7 @@ export function Talker({ mine }: { mine: LiveMine }) {
 
   // ── him ──
   const came = useMemo(() => { const m = chat.messages.findLast((x) => x.role === "agent" && !x.order); return m && !m.failed && (m.at ?? 0) >= since ? { id: m.id, text: m.text } : null; }, [chat.messages, since]);
-  const talks = useMouth(chat.streaming, came, o.mineSlug), open = isOpen(heard), getting = heard.kind === "getting" || heard.kind === "heard";
+  const talks = useMouth(streaming, came, o.mineSlug), open = isOpen(heard), getting = heard.kind === "getting" || heard.kind === "heard";
   usePose(open ? "listen" : getting ? "up" : talks ? "talk" : thinking ? "think" : null);
   useQuiet(open || getting || writing || chat.sending, "talk");
 
@@ -132,7 +132,7 @@ export function Talker({ mine }: { mine: LiveMine }) {
             <Before turns={before} nowMs={since} />
             <div ref={now} className="t-now"><div ref={words} className="t-now-in">
               <div key={key}>{clean ? ideas ? <Ideas t={t} onFill={fill} /> : <Say as="p" size="l">{say(t.notTrading ? "openNot" : "open")}</Say>
-                : <Newest t={last} streaming={chat.streaming} thinking={thinking} name={mine.name} onAgain={(id) => t.retryOf(id)} onFix={fill} />}</div>
+                : <Newest t={last} streaming={streaming} thinking={thinking} fresh={came?.id ?? null} name={mine.name} onAgain={(id) => t.retryOf(id)} onFix={fill} />}</div>
               <OrderCard quiet />
               {phrases.length || more ? <Phrases all={phrases} asked={last?.ask?.text ?? null} more={more} onSay={(text) => { if (way(text, false) !== "waits") sent(); }} /> : null}
             </div></div>
