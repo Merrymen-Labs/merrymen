@@ -26,7 +26,7 @@ const STARS = Array.from({ length: 84 }, (_, i) => ({ l: (2 + DICE(i, 1) * 96).t
 const SPARE = 0.4;
 /** The sky follows the picture, and the sun stands where the country says it stands. `h` is the window's height. */
 export function moveSky(el: HTMLElement, s: SkyNow, h: number) {
-  const by = ((s.up * 34 - s.down * 40) * h) / 100, sun = el.querySelector<HTMLElement>(".fsky-sun"); el.style.transform = by ? `translate3d(0,${by.toFixed(1)}px,0)` : "";
+  const by = ((s.up * 34 - s.down * 40) * h) / 100, sun = el.querySelector<HTMLElement>(".fsky-sun"); el.style.transform = `translate3d(0,${by.toFixed(1)}px,0)`;
   if (sun) sun.style.transform = `translate(-50%,-50%) translate3d(${s.sunX.toFixed(1)}px,${(s.sunY + SPARE * h - by).toFixed(1)}px,0)`;
 }
 

@@ -10,7 +10,8 @@ export type FaceProps = { slug: string | null; look?: unknown; size: number; moo
 const Draws = createContext<ComponentType<FaceProps> | null>(null);
 export function FaceWith({ draw, children }: { draw: ComponentType<FaceProps>; children: ReactNode }) { return <Draws.Provider value={draw}>{children}</Draws.Provider>; }
 
-const HATS = ["#2f7d4a", "#e8394a", "#3157b8", "#c98a4b", "#c4568a", "#f58268", "#3f8f8a", "#8a5cc0"], PLUMES = ["#ffc93c", "#ff7a59", "#fff1d6", "#9fc0ff"];
+// Every colour but Stop's own red.
+const HATS = ["#2f7d4a", "#a8492f", "#3157b8", "#c98a4b", "#c4568a", "#f58268", "#3f8f8a", "#8a5cc0"], PLUMES = ["#ffc93c", "#ff7a59", "#fff1d6", "#9fc0ff"];
 /** Nobody read yet, or nobody there: the same shape in fog. */
 export function Shape({ slug }: { slug: string | null }) {
   const n = slug === null ? 0 : seedOf(slug), hat = slug === null ? "#8f7bb0" : HATS[n % HATS.length]!, plume = slug === null ? "#b9a3d8" : PLUMES[Math.floor(dice(n, 2) * PLUMES.length)]!, skin = slug === null ? "#6b5690" : "#4a3166", coat = slug === null ? "#5b4680" : "#6b4296", kind = slug === null ? 0 : Math.floor(dice(n, 5) * 3);

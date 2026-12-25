@@ -9,7 +9,7 @@ import { useEffect, useMemo } from "react";
 import { WiredProvider } from "@/components/WiredProvider";
 import { ConnectPlate, Lantern, Mark, Rope } from "./frame/corners";
 import { Broken, Fence } from "./frame/fence";
-import { Framed, OwnerIs, useFrame, useOwner } from "./frame/frame";
+import { Framed, OwnerIs, useFrame, useOwner, type Seen } from "./frame/frame";
 import { Him } from "./frame/him";
 import { NowIs, useNow, useNowOf } from "./frame/now";
 import { Peek, Player, usePeeking } from "./frame/player";
@@ -40,13 +40,13 @@ import "./places/money/huts/huts.css";
 const LOAD = { home: () => import("./places/home"), market: () => import("./places/market"), agents: () => import("./places/agents"), money: () => import("./places/money"), settings: () => import("./places/settings"), first: () => import("./places/first") };
 const PLACES: Record<keyof typeof LOAD, React.ComponentType> = { home: dynamic(LOAD.home), market: dynamic(LOAD.market), agents: dynamic(LOAD.agents), money: dynamic(LOAD.money), settings: dynamic(LOAD.settings), first: dynamic(LOAD.first) };
 
-export function WorldApp({ solana = false, perps = false, tongue = null }: { solana?: boolean; perps?: boolean; tongue?: Tongue }) {
+export function WorldApp({ solana = false, perps = false, tongue = null, seen, stranger = false }: { solana?: boolean; perps?: boolean; tongue?: Tongue; /** What kind of machine asked: the first picture is laid out for it. */ seen?: Seen; /** The server saw no login at all, so nobody has to wait to be told that they are not signed in. */ stranger?: boolean }) {
   const own = useMemo(() => wholly(tongue, "kit", SAID), [tongue]);
-  return <Speak tongue={tongue}><Said words={own}><FaceWith draw={Portrait}><Framed solana={solana} perps={perps}><House solana={solana} perps={perps} /></Framed></FaceWith></Said></Speak>;
+  return <Speak tongue={tongue}><Said words={own}><FaceWith draw={Portrait}><Framed solana={solana} perps={perps} seen={seen}><House solana={solana} perps={perps} stranger={stranger} /></Framed></FaceWith></Said></Speak>;
 }
 
-function House({ solana, perps }: { solana: boolean; perps: boolean }) {
-  const shell = useShell({ solana, perps }), { here, wide, lay, wall, ground, calm, back, go } = useFrame(), say = useWords("world", WORLD), agents = useAgentsHref(), now = useNowOf(shell, here.place === "home" && here.page === "");
+function House({ solana, perps, stranger }: { solana: boolean; perps: boolean; stranger: boolean }) {
+  const shell = useShell({ solana, perps, stranger }), { here, wide, lay, wall, ground, calm, sent, back, go } = useFrame(), say = useWords("world", WORLD), agents = useAgentsHref(), now = useNowOf(shell, here.place === "home" && here.page === "");
   const Place = PLACES[here.place === "home" && here.page === "create" ? "first" : here.place], at = `${here.place}/${here.page}`;
   useEffect(() => { const t = setTimeout(() => { for (const load of Object.values(LOAD)) void load().catch(() => {}); }, 4000); return () => clearTimeout(t); }, []);
   // The keyboard gets everything: 1 to 5 are the places, Esc goes back. Never while somebody is writing.
@@ -55,7 +55,7 @@ function House({ solana, perps }: { solana: boolean; perps: boolean }) {
   useEffect(() => { const root = document.documentElement, on = () => { const t = document.activeElement as HTMLElement | null; root.toggleAttribute("data-typing", !!t?.matches("input:not([type=checkbox],[type=radio],[type=range]),textarea,[contenteditable]")); }; document.addEventListener("focusin", on); document.addEventListener("focusout", on); return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", on); root.removeAttribute("data-typing"); }; }, []);
   return (
     <OwnerIs shell={shell}><WiredProvider tenant={shell.account?.session.hosted ? shell.account.session.address : null}><NowIs value={now}><Player>
-      <div className="mw f" data-place={here.place} data-page={here.page} data-wide={wide || undefined} data-lay={lay} data-calm={calm || undefined} style={{ "--wall": `${wall}px`, "--floor": `${ground}px` } as React.CSSProperties}>
+      <div className="mw f" data-place={here.place} data-page={here.page} data-wide={wide || undefined} data-lay={lay} data-calm={calm || undefined} style={(sent && wide ? { "--wall": lay === "wall" ? "clamp(400px,37vw,520px)" : "0px", "--floor": lay === "wall" ? "112px" : "clamp(256px,31.6svh,312px)" } : { "--wall": `${wall}px`, "--floor": `${ground}px` }) as React.CSSProperties}>
         <Fence name="him" at={at}><Him /></Fence>
         <Fence name="stage" at={at}><Stage grey={now.s.how.grey && here.place === "home"} words={{ got: say("got"), sold: say("sold"), sent: say("sent") }} /></Fence>
         <Fence name={here.place} at={at} broken={(again) => <Broken again={again} />}><Place /></Fence>

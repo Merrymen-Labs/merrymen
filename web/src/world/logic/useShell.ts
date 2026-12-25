@@ -48,7 +48,10 @@ function subscribeDesktop(onChange: () => void) {
 
 export type Shell = ReturnType<typeof useShell>;
 
-export function useShell({ solana = false, perps = false }: { solana?: boolean; perps?: boolean }) {
+/** What the account read answers where nobody is signed in on a server for many. */
+const SIGNED_OUT: AccountState = { session: { hosted: true, address: null }, status: { exists: false, tenant: null } };
+
+export function useShell({ solana = false, perps = false, stranger = false }: { solana?: boolean; perps?: boolean; /** The request for this page carried no login: that is the first answer, and the first read confirms it. */ stranger?: boolean }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const modeSceneRef = useRef<HTMLDivElement>(null);
   /**
@@ -68,7 +71,7 @@ export function useShell({ solana = false, perps = false }: { solana?: boolean; 
   const requestedScreen = useMemo(()=>screenForPath(pathname, solana, perps),[pathname, solana, perps]);
   // In place, never a round trip — see navigate.ts.
   const setScreen = (next: Screen) => goTo(pathForScreen(next));
-  const [account, setAccount] = useState<AccountState|null>(null);
+  const [account, setAccount] = useState<AccountState|null>(stranger ? SIGNED_OUT : null);
   /** Last complete account read, used to spot a cookie changed in another tab. */
   const confirmedSession = useRef<AccountState["session"] | null>(null);
   /**

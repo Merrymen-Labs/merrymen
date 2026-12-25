@@ -22,6 +22,8 @@ export type Touched = (id: string | null, x: number, y: number) => boolean | voi
 export type Frame = {
   /** Two halves beside each other: the world on the left, the hill as a wall on the right. */
   wide: boolean; calm: boolean; w: number; h: number;
+  /** The page as the server sent it, and as it is until the first script has run: `w` and `h` are a guess then, so heights belong into the stylesheet's own units. */
+  sent: boolean;
   /** "phone": the hill rises from below. A wide window has two shapes: "low" on Home's front page, the whole evening with the hill along its foot; "wall" everywhere else, the hill beside the world. */
   lay: "phone" | "low" | "wall";
   /** On a wide window: how much of its right side the hill takes, and how much of its foot belongs to the page. Both 0 on a phone. */
@@ -59,11 +61,12 @@ export const WIDE = 900;
 const MOVED = "merrymen:moved", listen = (f: () => void) => { for (const e of ["hashchange", "popstate", MOVED]) window.addEventListener(e, f); return () => { for (const e of ["hashchange", "popstate", MOVED]) window.removeEventListener(e, f); }; };
 const useHash = () => useSyncExternalStore(listen, () => window.location.hash, () => "");
 const grown = (f: () => void) => { window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); };
-/** The window, as "390x844": one string, so that nobody is redrawn for nothing. */
-const useWindow = () => { const s = useSyncExternalStore(grown, () => `${window.innerWidth}x${window.innerHeight}`, () => "390x844"); return s.split("x").map(Number) as [number, number]; };
+/** The window, as "390x844": one string, so that nobody is redrawn for nothing. The server can only guess, by the kind of machine that asks. */
+export type Seen = "phone" | "wide";
+const useWindow = (seen: Seen) => { const s = useSyncExternalStore(grown, () => `${window.innerWidth}x${window.innerHeight}`, () => (seen === "wide" ? "1440x900x" : "390x844x")).split("x"); return [Number(s[0]), Number(s[1]), s.length > 2] as const; };
 
-export function Framed({ solana, perps, children }: { solana: boolean; perps: boolean; children: ReactNode }) {
-  const path = usePathname() ?? "/", query = useSearchParams()?.toString() ?? "", hash = useHash(), calm = useCalm(), [w, h] = useWindow(), wide = w >= WIDE;
+export function Framed({ solana, perps, seen = "phone", children }: { solana: boolean; perps: boolean; seen?: Seen; children: ReactNode }) {
+  const path = usePathname() ?? "/", query = useSearchParams()?.toString() ?? "", hash = useHash(), calm = useCalm(), [w, h, sent] = useWindow(seen), wide = w >= WIDE;
   const here = useMemo(() => hereOf(path, hash, query, { solana, perps }), [path, hash, query, solana, perps]);
   const offered = useMemo(() => ({ solana, perps }), [solana, perps]);
   const lay = !wide ? "phone" as const : here.place === "home" && (here.page === "" || here.page === "stop") ? "low" as const : "wall" as const, wall = lay === "wall" ? Math.round(Math.min(520, Math.max(400, w * 0.37))) : 0, ground = lay === "wall" ? 112 : lay === "low" ? Math.round(Math.min(312, Math.max(256, h * 0.316))) : 0;
@@ -84,6 +87,6 @@ export function Framed({ solana, perps, children }: { solana: boolean; perps: bo
   const lock = useCallback((why: string) => { const k = Symbol(); locks.current.set(k, why); setLocked(why); return () => { locks.current.delete(k); setLocked([...locks.current.values()].at(-1) ?? null); }; }, []);
   const onTouch = useCallback((f: Touched) => { ears.current.unshift(f); return () => { ears.current = ears.current.filter((x) => x !== f); }; }, []);
   const touched = useCallback<Touched>((...a) => { for (const f of ears.current) if (f(...a)) return true; return false; }, []);
-  const frame = useMemo<Frame>(() => ({ wide, calm, w, h, lay, wall, ground, here, offered, world: door, go, back, lock, locked, tell, onTouch, touched, edge, memory }), [wide, calm, w, h, lay, wall, ground, here, offered, door, go, back, lock, locked, tell, onTouch, touched, edge, memory]);
+  const frame = useMemo<Frame>(() => ({ wide, calm, w, h, sent, lay, wall, ground, here, offered, world: door, go, back, lock, locked, tell, onTouch, touched, edge, memory }), [wide, calm, w, h, sent, lay, wall, ground, here, offered, door, go, back, lock, locked, tell, onTouch, touched, edge, memory]);
   return <FrameCtx.Provider value={frame}><FollowWith follow={(href) => { if (href.startsWith("#")) return false; go(href); }}>{children}<p ref={said} className="mw-sr" role="status" aria-live="polite" /></FollowWith></FrameCtx.Provider>;
 }

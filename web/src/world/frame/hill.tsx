@@ -14,10 +14,13 @@ import { Grass, onBeat } from "./tools";
 export type Top = "rest" | "half" | "full" | number;
 export const FULL = 112, LOWEST = 0.597;
 const useIt = typeof window === "undefined" ? useEffect : useLayoutEffect;
-export function edgeFor(top: Top, h: number, need: number): number {
-  if (top === "full") return FULL; if (top === "half") return Math.round(h * 0.38); const low = Math.round((typeof top === "number" ? top / 844 : LOWEST) * h);
+export function edgeFor(top: Top, h: number, need: number, sent = false): number {
+  if (top === "full") return FULL; if (top === "half") return Math.round(h * 0.38); const low = Math.round((typeof top === "number" ? top / 844 : /* where most pages end up once their words are measured */ sent ? 0.56 : LOWEST) * h);
   return typeof top === "number" ? Math.max(FULL, low) : Math.max(Math.min(low, h - need), Math.min(low, 218));
 }
+
+/** A part of the window, in the stylesheet's own words: right on every phone, also before anybody measured this one. */
+const part = (k: number) => `${(k * 100).toFixed(2)}svh`;
 
 export function OnHill({ children, top = "rest", label, title, className }: {
   children: ReactNode; top?: Top;
@@ -27,8 +30,8 @@ export function OnHill({ children, top = "rest", label, title, className }: {
   title?: string;
   className?: string;
 }) {
-  const f = useFrame(), { wide, lay, calm, h, w, wall, ground, edge, here, memory, world } = f, scroller = useRef<HTMLDivElement>(null), hill = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null);
-  const [need, setNeed] = useState(0), y = wide ? 0 : edgeFor(top, h, need), key = `${here.place}/${here.page}/${here.id ?? ""}`, was = useRef<string | null>(null), shown = useRef(edge.y || y);
+  const f = useFrame(), { wide, lay, calm, h, w, sent, wall, ground, edge, here, memory, world } = f, scroller = useRef<HTMLDivElement>(null), hill = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null);
+  const [need, setNeed] = useState(0), y = wide ? 0 : edgeFor(top, h, need, sent), key = `${here.place}/${here.page}/${here.id ?? ""}`, was = useRef<string | null>(null), shown = useRef(edge.y || y);
   const laid = useRef<string | null>(null);
   useIt(() => { const b = body.current; if (!b) return; const read = () => setNeed(b.offsetHeight); read(); const o = new ResizeObserver(read); o.observe(b); return () => o.disconnect(); }, []);
   const place = useCallback(() => { const s = scroller.current; if (!s) return; edge.set(lay === "wall" ? 0 : lay === "low" ? h - ground : y - Math.max(0, s.scrollTop)); }, [edge, lay, h, ground, y]);
@@ -53,8 +56,8 @@ export function OnHill({ children, top = "rest", label, title, className }: {
   const down = { onTouchStart: (e: React.TouchEvent) => { pull.current = closes && e.touches.length === 1 && (scroller.current?.scrollTop ?? 1) <= 0 ? { y: e.touches[0]!.clientY, by: 0 } : null; }, onTouchMove: (e: React.TouchEvent) => { const p = pull.current, el = hill.current; if (!p || !el) return; if ((scroller.current?.scrollTop ?? 0) > 0) { pull.current = null; el.style.transform = ""; return; } p.by = Math.max(0, e.touches[0]!.clientY - p.y); el.style.transform = p.by > 6 ? `translateY(${(p.by * 0.55).toFixed(1)}px)` : ""; }, onTouchEnd: () => { const p = pull.current, el = hill.current; pull.current = null; if (!p || !el) return; const by = p.by * 0.55; el.style.transform = ""; if (p.by > 120) { shown.current = y + by; f.back(); } else if (by > 3) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: calm ? 0 : 240, easing: "cubic-bezier(.2,.8,.3,1)" }); } };
   return (
     <div className="fhill" data-lay={lay} ref={scroller} onScroll={() => { place(); const s = scroller.current?.scrollTop ?? 0; shown.current = y - s; memory.down.set(window.location.href, s); }} data-page={key}>
-      <div className="fhill-hole" style={{ height: y }} aria-hidden="true" />
-      <main className="fhill-land" ref={hill} style={{ minHeight: lay === "low" ? ground : wide ? "100%" : h - y }} aria-label={label} {...down}>
+      <div className="fhill-hole" style={{ height: sent ? part(y / h) : y }} aria-hidden="true" />
+      <main className="fhill-land" ref={hill} style={{ minHeight: lay === "low" ? "var(--floor)" : wide ? "100%" : sent ? part(1 - y / h) : h - y }} aria-label={label} {...down}>
         {lay === "wall" ? <Torn /> : <Turf />}
         <div className={cx("fhill-in", className)} ref={body}>{children}</div>
       </main>
@@ -73,7 +76,7 @@ export function Turf({ gust }: { gust?: number }) {
 
 /** The wall's own edge, where the page was torn off: paper, then ink, then the evening. */
 function Torn() {
-  const { h } = useFrame(), H = Math.max(h, 400) + 40, at = (y: number, k: number) => 13 + Math.sin(y * 0.0123 + 0.8) * 5 + Math.sin(y * 0.047 + 2) * 2.4 + (k ? 5 + Math.abs(Math.sin(y * 0.041) + Math.sin(y * 0.113) * 0.6) * 5 : 0), line = (k: number) => { let d = ""; for (let y = 0; y <= H; y += 9) d += `${y ? "L" : "M"}${at(y, k).toFixed(1)} ${y}`; return d; }, ink = line(0);
+  const { h, sent } = useFrame(), H = (sent ? 1500 : Math.max(h, 400)) + 40, at = (y: number, k: number) => 13 + Math.sin(y * 0.0123 + 0.8) * 5 + Math.sin(y * 0.047 + 2) * 2.4 + (k ? 5 + Math.abs(Math.sin(y * 0.041) + Math.sin(y * 0.113) * 0.6) * 5 : 0), line = (k: number) => { let d = ""; for (let y = 0; y <= H; y += 9) d += `${y ? "L" : "M"}${at(y, k).toFixed(1)} ${y}`; return d; }, ink = line(0);
   return <svg className="ftorn" width="40" height={H} aria-hidden="true"><path d={`${ink}L40 ${H}V0Z`} fill="#fff6e6" /><path d={`${line(1)}L40 ${H}V0Z`} className="ftorn-in" /><path d={ink} fill="none" stroke="#120f12" strokeWidth="3" /></svg>;
 }
 

@@ -2,13 +2,15 @@
 /**
  * WHERE THE COUNTRY IS DRAWN. The sky is ordinary page; the country arrives after the first words are read, and until
  * then, or for ever where nothing can be drawn, the painted one stands there. Touches fall through the empty part of the
- * page onto this layer, which asks the world what lies under the finger and tells the page.
+ * page onto this layer, which asks the world what lies under the finger and tells the page. What stands there in the very
+ * first moments is a picture of the same place that came with the page (before.tsx).
  */
 import { useEffect, useRef, useState } from "react";
 import type { Beat } from "../engine/acts";
 import type { SkyNow } from "../engine/world";
 import { play } from "../kit";
 import { BeatsBehind, BeatsFront, useBeats, type Shown } from "./Beats";
+import { Before } from "./before";
 import type { Door } from "./door";
 import { useFrame } from "./frame";
 import { moveSky, Sky } from "./Sky";
@@ -23,7 +25,9 @@ function canDraw(): boolean {
 }
 
 export function Stage({ grey, words, onPaint }: { grey?: boolean; words: { got: string; sold: string; sent: string }; onPaint?: (p: Paint) => void }) {
-  const f = useFrame(), door = f.world as Door, canvas = useRef<HTMLCanvasElement>(null), still = useRef<HTMLCanvasElement>(null), sky = useRef<HTMLDivElement>(null), [paint, setPaint] = useState<Paint>("waiting"), [shown, beat] = useBeats(words), [ready, setReady] = useState(false);
+  const f = useFrame(), door = f.world as Door, canvas = useRef<HTMLCanvasElement>(null), still = useRef<HTMLCanvasElement>(null), sky = useRef<HTMLDivElement>(null), [paint, setPaint] = useState<Paint>("waiting"), [shown, beat] = useBeats(words), [ready, setReady] = useState(false), [settled, setSettled] = useState(false);
+  // Until the country is there the stylesheet says where the sun stands. The engine knows better: it may slide there, once.
+  useEffect(() => { if (!ready) return; const t = setTimeout(() => setSettled(true), 900); return () => clearTimeout(t); }, [ready]);
   const calm = useRef(f.calm); calm.current = f.calm; const tell = useRef(onPaint); tell.current = onPaint;
   useEffect(() => {
     let off = false, quit: (() => void) | null = null; const set = (p: Paint) => { if (off) return; setPaint(p); tell.current?.(p); };
@@ -39,9 +43,10 @@ export function Stage({ grey, words, onPaint }: { grey?: boolean; words: { got: 
     return () => { off = true; quit?.(); door.close(); };
   }, [door, beat]);
   return <>
-    <div className="fsky-hold"><Sky box={sky} grey={grey} /></div>
+    <div className="fsky-hold" data-first={!settled || undefined}><Sky box={sky} grey={grey} /></div>
     <BeatsBehind up={shown} />
     <Hush up={shown} />
+    <Before there={ready} />
     <canvas ref={canvas} className="fworld" hidden={paint === "painted"} data-ready={(ready && paint === "drawn") || undefined} aria-hidden="true" />
     <canvas ref={still} className="fworld" hidden={paint !== "painted"} data-ready={(ready && paint === "painted") || undefined} aria-hidden="true" />
     <Glass door={door} />

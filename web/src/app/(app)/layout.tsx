@@ -1,8 +1,10 @@
-import { cookies } from "next/headers";
+import { isHostedMode } from "@merrymen/core";
+import { cookies, headers } from "next/headers";
 
 import { Providers } from "@/terminal/Providers";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, normalizeLocale } from "@/lib/locale";
 import { perpsOffered } from "@/lib/perps-enabled";
+import { SESSION_COOKIE } from "@/lib/session-cookie";
 import { solanaEnabled } from "@/lib/solana-enabled";
 import { WorldApp } from "@/world/WorldApp";
 import { tongueOf } from "@/world/tongues";
@@ -36,13 +38,21 @@ import { tongueOf } from "@/world/tongues";
  * The `<html lang>` attribute is NOT set from here. It is still written by the
  * inline script in the root layout, before the first paint, so the font stacks
  * resolve without this route group having to be involved.
+ *
+ * THE FIRST PICTURE IS FINISHED HERE. Two more things of the request are read, because without them the first seconds
+ * would be a picture that is thrown away. What kind of machine asks (`seen`) decides whether the page is laid out for a
+ * phone or a wide window; the first script measures and corrects it. And where many people have an agent, a request
+ * without a login cookie comes from nobody (`stranger`): the page says at once what this is, instead of "one moment".
+ * It is only a first answer: the same read as before asks who is signed in, and what it says is what counts.
  */
 export default async function AppLayout() {
   const jar = await cookies();
   const locale = normalizeLocale(jar.get(LOCALE_COOKIE)?.value) ?? DEFAULT_LOCALE;
+  const from = await headers(), phone = from.get("sec-ch-ua-mobile") === "?1" || /Android|iPhone|iPod|Mobile/i.test(from.get("user-agent") ?? "");
+  const seen = phone ? "phone" : "wide", stranger = isHostedMode() && !jar.has(SESSION_COOKIE);
   return (
     <Providers locale={locale} solana={solanaEnabled()}>
-      <WorldApp solana={solanaEnabled()} perps={perpsOffered()} tongue={await tongueOf(locale)} />
+      <WorldApp solana={solanaEnabled()} perps={perpsOffered()} tongue={await tongueOf(locale)} seen={seen} stranger={stranger} />
     </Providers>
   );
 }
