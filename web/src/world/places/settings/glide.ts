@@ -12,6 +12,13 @@ export function glide(by: number, calm: boolean, s: Pick<HTMLElement, "scrollTop
   const end = () => { rest(step); stop = null; for (const n of HOLDS) window.removeEventListener(n, end, true); };
   stop = end; for (const n of HOLDS) window.addEventListener(n, end, { capture: true, passive: true }); move(step);
 }
+/** Some things are read from the server only after the page stands, and push the rest down then. What lies open is brought into sight again, until somebody moves the page. */
+export function whileItGrows(e: HTMLElement | null, again: () => void): () => void {
+  if (!e || typeof ResizeObserver === "undefined") return () => {}; let tall = e.offsetHeight, soon: ReturnType<typeof setTimeout> | undefined;
+  const o = new ResizeObserver(() => { const now = e.offsetHeight; if (now === tall) return; tall = now; clearTimeout(soon); soon = setTimeout(again, 60); });
+  const end = () => { o.disconnect(); clearTimeout(soon); clearTimeout(late); for (const n of HOLDS) window.removeEventListener(n, end, true); }, late = setTimeout(end, 6000);
+  for (const n of HOLDS) window.addEventListener(n, end, { capture: true, passive: true }); o.observe(e); return end;
+}
 /** After a bow the picture is what counts: a page that was read down goes back up, so that the gate is seen opening. */
 export const lookUp = (calm: boolean): void => glide(-(hill()?.scrollTop ?? 0), calm);
 /** So much of the picture is out of sight that it has to come back first. It takes this many milliseconds. */

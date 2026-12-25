@@ -22,7 +22,7 @@ import type { Word } from "./words";
 
 /** The line itself. The text belongs to whoever draws it. */
 export function AskLine({ text, setText, say, onOpen, onFocus, inputRef }: { text: string; setText(t: string): void; say: Speak; onOpen(): void; onFocus(on: boolean): void; inputRef: React.RefObject<HTMLInputElement | null> }) {
-  const { w, h, wide, wall } = useFrame(), hint = wide ? (wall < 480 ? "askTiny" : "ask") : h < 480 ? "askTiny" : w < 460 ? "askShort" : "ask";
+  const { w, h, wide, wall } = useFrame(), hint = wide ? (wall < 440 ? "askTiny" : wall < 518 ? "askShort" : "ask") : h < 480 ? "askTiny" : w < 460 ? "askShort" : "ask";
   return <form className="s-ask" role="search" onSubmit={(e) => { e.preventDefault(); onOpen(); }}>
     <input ref={inputRef} className="s-ask-in" type="text" enterKeyHint="search" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={300} value={text} placeholder={say(hint)} aria-label={say("askLabel")} onChange={(e) => { play("scratch"); setText(e.target.value); }} onFocus={() => onFocus(true)} onBlur={() => onFocus(false)} />
     {text ? <Touch className="s-ask-x" label={say("askClear")} onPress={() => { setText(""); inputRef.current?.focus(); }}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 5C9 9 14 14 20 20M20 4C15 9 9 14 4 20" /></svg></Touch> : <svg className="s-ask-f" viewBox="28 -36 78 124" aria-hidden="true"><Feather /></svg>}

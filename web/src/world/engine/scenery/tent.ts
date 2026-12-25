@@ -5,7 +5,7 @@
  */
 import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, Matrix4, Mesh, Quaternion, Shape as Outline, ShaderMaterial, Vector3, type Object3D, type Texture } from "three";
 import type { Actor } from "../actor";
-import type { Facts } from "../api";
+import { wideOf, type Facts } from "../api";
 import type { Corner, Stand, Tools } from "../corner";
 import { ease, Film, type Script } from "../film";
 import type { Move } from "../moves";
@@ -26,6 +26,8 @@ const GLASSWARD = 0.66;
 const USWARD = 0.52;
 /** Two nearer looks at the mirror: the whole of him with half the glass beside him, and his face, turned to whoever looks. */
 const NEARER: Record<string, Id> = { dress: "mirror", face: "mirror" };
+/** So many body lengths wide is the still picture that stands before the mirror until the living one comes. In a wide window he is never smaller than it needs to fill the piece, so nothing jumps. */
+const STILL = 2.79;
 /** Where he stands for each of the three, from the middle of the station: a small step apart, so he moves when the picture does. */
 const BEFORE: Record<string, [number, number]> = { mirror: [-0.2, 0.06], dress: [-0.24, 0.115], face: [-0.165, 0.125] };
 /** The stations, from left to right. */
@@ -529,9 +531,11 @@ export class Tent implements Corner {
     if (spot === "dress") { const big = g.h * (wide ? 0.7 : 0.75), half = g.w / big / 2, under = wide ? 60 : 15; return { at: [clamp(s.x + (wide ? 0.95 : 0.56) - half, him, him + half - 0.34), 0.5, 0], tall: g.h / big, yaw: v.yaw, pitch: wide ? 0.08 : 0.07, low: (g.h - under - big * 0.5) / g.h, eager: 4.6 }; }
     // A phone that lies on its side has no height for the whole of him: he comes close, at the right, and his word has the left.
     if (g.w > g.h * 2.4) { const unit = Math.min(g.h * 0.9, g.w / 3.2); return { at: [s.x + v.c, 0.5, 0], tall: g.h / unit, yaw: v.yaw, pitch: 0.085, low: (12 + unit * 0.6) / g.h, side: 0.66, eager: 4.4 }; }
+    // Beside a wall he and his things are as large as the word in the sky over them allows; only the bell and the tree over the letter reach higher. The picture that stands there first has the same sums, in places/settings/settings.css.
+    if (wideOf()) { const foot = Math.min(84, g.h * 0.16), word = g.h < 449 ? 62 : clamp(g.h * 0.2 - 8, 98, 154), fits = Math.min(Math.max(g.w / 2.5, Math.min(g.w / 2.08, 290)), (g.h - foot - word) / (id === "bell" ? 1.52 : id === "letter" ? 1.46 : 1.3)), unit = id === "mirror" ? Math.max(fits, g.w / STILL) : fits; return { at: [s.x + v.c, 0.5, 0], tall: g.h / unit, yaw: v.yaw, pitch: 0.09, low: (g.h - foot - unit * (0.5 + (v.up ?? 0))) / g.h, eager: 4.4 }; }
     // In a low window he and his things keep below the lantern and the rope, but never smaller than the still picture that stands there first is wide.
-    const low = this.tools.low(), need = v.need ?? (wide ? 2.5 : 2.08), unit = Math.min(wide ? g.h * 0.46 : low ? Math.max(g.h * (low === 1 ? 0.52 : 0.48), Math.min(g.w / 2.58, g.h * 0.56)) : g.h * 0.56, g.w / need), foot = wide ? 84 : 15;
-    return { at: [s.x + v.c, 0.5, 0], tall: g.h / unit, yaw: v.yaw, pitch: wide ? 0.09 : 0.085, low: (g.h - foot - unit * (0.5 + (v.up ?? 0))) / g.h, eager: 4.4 };
+    const low = this.tools.low(), unit = Math.min(low ? Math.max(g.h * (low === 1 ? 0.52 : 0.48), Math.min(g.w / 2.58, g.h * 0.56)) : g.h * 0.56, g.w / (v.need ?? 2.08));
+    return { at: [s.x + v.c, 0.5, 0], tall: g.h / unit, yaw: v.yaw, pitch: 0.085, low: (g.h - 15 - unit * (0.5 + (v.up ?? 0))) / g.h, eager: 4.4 };
   }
   stand(spot: string): Stand {
     this.wake(spot); if (!spot) { const o = this.over; o.yaw = OVER.yaw; o.sees = null; return o; } const s = this.stops.get(this.front as Id)!; if (s.id === "mirror") { const close = spot === "face"; this.twist.base = close ? USWARD : GLASSWARD; s.stand.does = close ? "idle" : "think"; s.stand.mood = close ? "bright" : "calm"; s.stand.yaw = this.twist.base + this.twist.x.x; const [dx, dz] = BEFORE[spot] ?? BEFORE.mirror!; s.stand.at[0] = s.x + dx; s.stand.at[2] = dz; } return s.stand;

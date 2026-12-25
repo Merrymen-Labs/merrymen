@@ -10,7 +10,7 @@ import { cx } from "../../kit/touch";
 import { useFrame } from "../../frame/frame";
 import type { Speak } from "./figures";
 import { hasOldName } from "./find";
-import { glide } from "./glide";
+import { glide, whileItGrows } from "./glide";
 import { useMaybeTent } from "./form";
 import { isWay, WAYS, wayReads } from "./reads";
 import { lineHref, lineOf, thingHref, type LineId } from "./table";
@@ -45,8 +45,10 @@ export function Under({ id, say, children, bare }: { id: LineId; say: Speak; chi
   // What unfolds comes into view while it unfolds, and never so far that its own sentence, or the title over it, slides away under the strip.
   useEffect(() => {
     const e = el.current, s = e?.closest<HTMLElement>(".fhill"); if (!e || !s) return; const line = e.closest(".s-line") ?? e.closest(".s-room")?.querySelector("h1"), title = line && !line.previousElementSibling ? line.closest(".s-part")?.querySelector(".s-part-h") : null;
-    const top = (title ?? line ?? e).getBoundingClientRect().top, bottom = e.getBoundingClientRect().top + (e.firstElementChild?.scrollHeight ?? 0), tall = window.innerHeight, sky = wide ? 26 : Math.max(112, Math.min(134, tall * 0.2)), /* the ribbon will want its room as soon as something is changed */ floor = tall - (wide ? 40 : tall < 700 ? 168 : 190); if (top >= sky && bottom <= floor) return;
-    glide(top < sky ? top - sky : Math.min(bottom - floor, top - sky), calm, s);
+    const bring = () => {
+      const top = (title ?? line ?? e).getBoundingClientRect().top, bottom = e.getBoundingClientRect().top + (e.firstElementChild?.scrollHeight ?? 0), tall = window.innerHeight, sky = wide ? 26 : Math.max(112, Math.min(134, tall * 0.2)), /* the ribbon will want its room as soon as something is changed */ floor = tall - (wide ? 40 : tall < 700 ? 168 : 190); if (top >= sky && bottom <= floor) return;
+      glide(top < sky ? top - sky : Math.min(bottom - floor, top - sky), calm, s);
+    }; bring(); return whileItGrows(e.closest<HTMLElement>(".s"), bring);
   }, [id, calm, wide]);
   const way = tent ? wayOf(tent.f.v) : null, waits = l.dial && way !== null && !wayReads(way, l.dial);
   return <div className="s-under" id={`s-${id}`} ref={el}><div className="s-under-in">

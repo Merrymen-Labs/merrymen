@@ -59,7 +59,7 @@ export function TelegramBody() {
 function CodeSlip({ code, bot }: { code: string; bot: string | null }) {
   const { say } = useTent(), href = linkHref(bot, code);
   return <Paper title={say("tg_codeTitle")} seed={5}><p className="s-code" translate="no">{code}</p>{href ? <div className="s-paper-do"><Plate href={href}>{say("tg_openBot")}</Plate></div> : null}
-    <Address value={`/link ${code}`} label={say("tg_codeSend")} /><p className="s-bad">{say("tg_codeWarn")}</p></Paper>;
+    <div className="s-cmd"><Address value={`/link ${code}`} label={say("tg_codeSend")} /></div><p className="s-bad">{say("tg_codeWarn")}</p></Paper>;
 }
 
 /** He makes the bot at Telegram, without anybody copying a token. */

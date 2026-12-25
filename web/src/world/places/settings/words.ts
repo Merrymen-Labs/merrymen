@@ -7,7 +7,7 @@ export const SETTINGS = {
   // The things, as they hang from the rope and as they stand in the sky behind him
   me: "Face and name", real: "Real money", buys: "What I buy", much: "How much", birds: "Telegram and X", apps: "Claude and apps", orders: "Standing orders", coins: "New coins",
   mind: "My AI", bell: "Sound and language", perps: "Perps", solana: "Solana", box: "For experts", account: "Account",
-  meShort: "Face", realShort: "Real money", buysShort: "I buy", muchShort: "How much", birdsShort: "Telegram, X", birdsTop: "Telegram", appsShort: "Claude", ordersShort: "Orders", coinsShort: "New coins",
+  meShort: "Face", realShort: "Real money", buysShort: "I buy", muchShort: "How much", birdsShort: "Telegram", appsShort: "Claude", ordersShort: "Orders", coinsShort: "New coins",
   mindShort: "My AI", bellShort: "Sound", perpsShort: "Perps", solanaShort: "Solana", boxShort: "Experts", accountShort: "Account",
   me_sky: "Face and name", real_sky: "Real money", buys_sky: "What I buy", much_sky: "How much", birds_sky: "Telegram and X", apps_sky: "Claude and apps", orders_sky: "Standing orders", coins_sky: "New coins", mind_sky: "My AI", bell_sky: "Sound, language", perps_sky: "Perps", solana_sky: "Solana", box_sky: "For experts", account_sky: "Account",
   title: "Settings", bar: "My things", thing: "{name}, {n} of {all}",

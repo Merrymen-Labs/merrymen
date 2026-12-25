@@ -5,7 +5,14 @@
 /* The word stands behind him and behind the trees: the picture is clear where there is only sky. */
 .finsky.s-insky { z-index: 2; } .finsky.s-insky.s-before { z-index: 3; } /* where the whole tent is seen its trees stand high: there the word hangs before them */
 /* In a wide window the lantern hangs to its left and the rope to its right. */
-.f[data-wide] .finsky.s-insky { padding-left: 220px; padding-right: 172px; }
+.f[data-wide] .finsky.s-insky { padding: clamp(18px, 20vh - 112px, 60px) 172px 0 220px; --big-max: clamp(84px, 14vh, 112px); }
+/* In a window that is very wide for its height the mirror reaches up into the word, so there the word hangs before it. */
+@media (min-width: 900px) and (min-aspect-ratio: 19/10) { .f[data-wide] .finsky.s-insky { z-index: 3; } }
+/* He and his things are as large as the word over them allows: the same sums as in the camera, engine/scenery/tent.ts. */
+@media (min-width: 900px) {
+  .f .fbefore[data-view="settings"] img { --f: min(84px, 16cqh); --u: max(min(max(100cqw / 2.5, min(100cqw / 2.08, 290px)), (100cqh - var(--f) - clamp(98px, 20cqh - 8px, 154px)) / 1.3), 100cqw / (var(--lw) - .007)); --b: calc(var(--f) + var(--u) * .5); }
+}
+@media (min-width: 900px) and (max-height: 560px) { .f .fbefore[data-view="settings"] img { --u: max(min(max(100cqw / 2.5, min(100cqw / 2.08, 290px)), (100cqh - var(--f) - 62px) / 1.3), 100cqw / (var(--lw) - .007)); } }
 .s-sky { display: grid; overflow: visible; transition: opacity .2s; } .s-hush .s-sky { opacity: 0; } /* while one writes only a strip of the evening is left */ .s-skyw { grid-area: 1/1; min-width: 0; will-change: transform; } .s-skyw:not([data-near]) { height: 0; visibility: hidden; }
 .s-word { max-width: 1100px; margin: 0 auto; } .s-word .mw-big-tap { display: block; line-height: .84; } .s-word .mw-big-in { display: inline-block; }
 .s-ltr { display: inline-block; white-space: pre; transform-origin: 50% 88%; }
@@ -29,18 +36,18 @@
 }
 
 /* A phone on its side: he stands close at the right, his word left of him, and the field lies beside the rope. The page
-   that a server sent, and the still picture in it, stand like that before there is any script. */
+   that a server sent stands like that before there is any script. */
 @media (max-width: 899px) and (max-height: 479px) {
   .finsky.s-insky, .f:has(.fmark) .finsky.s-insky { z-index: 3; padding: calc(12px + env(safe-area-inset-top, 0px)) 52% 0 138px; } .f:has(.fmark) .finsky.s-insky { padding-top: 64px; padding-left: 20px; }
   .s:not(.s-mirror) { max-width: 900px; } .s:not(.s-mirror) .s-rope { display: grid; grid-template-columns: 270px minmax(0, 1fr); align-items: start; } .s:not(.s-mirror) .s-rope-ask { padding: 6px 4px 0 20px; } .s:not(.s-mirror) :is(.s-room, .s-found, .s-paper) { max-width: 596px; margin-inline: auto; }
   .f:not([data-wide]) .s-post { right: 132px; } .s-room { --say-l: 27px; } .f:not([data-wide]) .s-hang { height: 78px; } .s:not(.s-mirror) .s-room { margin-top: -9px; }
   .f[data-place="settings"][data-page] .fhill-hole[style*="svh"] { height: 158px !important; } .f[data-place="settings"][data-page] .fhill-land[style*="svh"] { min-height: calc(100svh - 158px) !important; }
-  .f[data-place="settings"][data-page] .fbefore[data-view="settings"] { height: 158px; } .f[data-place="settings"][data-page] .fbefore[data-view="settings"] img { --u: calc(100cqw / 2.58); --b: 84px; }
+  .f[data-place="settings"][data-page="face"] .fhill-hole[style*="svh"] { height: max(46.45svh, 158px) !important; } .f[data-place="settings"][data-page="face"] .fhill-land[style*="svh"] { min-height: min(53.55svh, 100svh - 158px) !important; }
 }
 
 /* A wide window that is low, such as a large phone on its side, has no evening to give away over the first line. */
+@media (min-width: 900px) and (max-height: 760px) { .f[data-wide] .fhill[data-lay="wall"] .s.fhill-in { padding-top: clamp(30px, 40vh - 186px, 118px); } }
 @media (min-width: 900px) and (max-height: 560px) {
-  .f[data-wide] .fhill[data-lay="wall"] .s.fhill-in { padding-top: 30px; }
   .f[data-wide] .finsky.s-insky { padding: 12px 118px 0 140px; --big-max: 60px; } .f[data-wide]:has(.fmark) .finsky.s-insky { padding: 16px 156px 0 158px; }
   .f[data-wide] .s-name-m { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
@@ -59,7 +66,7 @@
 .s-rope-ask { padding: 0 14px 0 20px; } .f[data-wide] .s-rope-ask { padding: 0 6px; }
 .s-ask { position: relative; display: flex; align-items: flex-end; height: 44px; }
 .s-ask-in { appearance: none; -webkit-appearance: none; flex: 1; min-width: 0; height: 44px; margin: 0; padding: 8px 36px 0 0; border: 0; border-radius: 0; background: none; color: var(--cream); font: 650 19px/1.2 var(--say); caret-color: var(--gold); outline: none; user-select: text; -webkit-user-select: text; }
-.s-ask-in::placeholder { color: var(--lilac); opacity: 1; font-size: clamp(13.5px, 4.3vw, 18.5px); } .mw .s-ask .s-ask-in:is(:focus, :focus-visible) { outline: none; box-shadow: none; background-image: none; }
+.s-ask-in:placeholder-shown { text-overflow: ellipsis; } .s-ask-in::placeholder { color: var(--lilac); opacity: 1; font-size: clamp(13.5px, 4.3vw, 18.5px); } .mw .s-ask .s-ask-in:is(:focus, :focus-visible) { outline: none; box-shadow: none; background-image: none; }
 .s-ask-f { position: absolute; right: 0; bottom: -7px; width: 40px; height: 62px; overflow: visible; transform-origin: 30% 100%; transform: rotate(10deg); transition: transform .5s var(--spring); pointer-events: none; } .s-ask:focus-within .s-ask-f { transform: rotate(-14deg) translate(-4px, -3px); }
 .s-ask-x { position: absolute; right: -8px; bottom: -4px; width: 44px; height: 48px; display: grid; place-items: center; } .s-ask-x path { fill: none; stroke: var(--gold); stroke-width: 3.6; stroke-linecap: round; } .s-ask-x[data-down] { transform: scale(.86) rotate(12deg); }
 .s-hang { position: relative; height: 104px; touch-action: pan-y; cursor: grab; overflow: hidden; overflow: clip; /* what is reached by keyboard must not shove the rope aside */ margin-top: -6px; padding-top: 0; } .s-hang:active { cursor: grabbing; }
@@ -149,7 +156,7 @@
 .s-hour-sky { position: relative; width: 100%; height: 128px; touch-action: pan-y; cursor: grab; } .s-hour-sky:active { cursor: grabbing; } .s-hour-sky svg { position: absolute; left: 0; top: 0; overflow: visible; } .s-hour-way { fill: none; stroke: var(--plum); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 2 11; } .s-hour-n { stroke: var(--lilac); stroke-width: 3; stroke-linecap: round; } .s-hour text { fill: var(--soft); font: 600 15px var(--say); } .s-hour-sun { position: absolute; left: 0; top: 0; width: 52px; height: 52px; will-change: transform; } .s-hour-sun svg { position: static; }
 
 /* codes and words to send */
-.s-code { margin: 0 0 6px; font: 400 44px/1 var(--big); letter-spacing: .04em; text-align: center; overflow-wrap: anywhere; } .s-proof { margin: 0; font: 700 20px/1.35 var(--say); color: var(--cream); overflow-wrap: anywhere; }
+.s-code { margin: 0 0 6px; font: 400 44px/1 var(--big); letter-spacing: .04em; text-align: center; overflow-wrap: anywhere; } .mw .s-cmd .mw-four:nth-child(n) { display: inline; margin: 0; color: inherit; } /* one command to send, not an address to compare */ .s-proof { margin: 0; font: 700 20px/1.35 var(--say); color: var(--cream); overflow-wrap: anywhere; }
 .s-dialog { width: min(520px, calc(100vw - 20px)); max-height: calc(100dvh - 24px); padding: 0; margin: auto; border: 0; background: none; color: inherit; overflow: auto; overscroll-behavior: contain; } .s-dialog::backdrop { background: rgb(18 11 26 / .72); } .s-dialog[open] { animation: s-drop .42s var(--spring); } @keyframes s-drop { from { transform: translateY(-34px) rotate(-1.5deg); opacity: 0; } } .s-dialog [tabindex="-1"]:focus { outline: none; }
 
 /* a picture on a nail */

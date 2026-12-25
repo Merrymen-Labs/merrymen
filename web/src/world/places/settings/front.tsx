@@ -86,7 +86,7 @@ export function Front({ phase, look, mine }: { phase: Phase; look: Look | null; 
   return <OpenLine value={at.line}>
     <InSky className={cx("s-insky", spot === "" && "s-before", !wide && (asks || writes) && "s-hush")}><SkyWords reel={reel} names={names} /></InSky>
     {f.locked ? null : <Pull onGrab={() => reel.grab()} onDrag={(dx, t) => reel.drag(dx / pull, t)} onDrop={() => reel.drop(1)} onTap={(p) => { if (p < 0.16) reel.step(-1); else if (p > 0.84) reel.step(1); }} />}
-    <OnHill label={say("title")} title={say(thing === "birds" ? "birdsTop" : (`${thing}Short` as Word))} top={top} className="s">
+    <OnHill label={say("title")} title={say(`${thing}Short` as Word)} top={top} className="s">
       <Rope reel={reel} tools={tools} width={width} tight={writes || !!text} dim={found} label={say("bar")}><AskLine text={text} setText={setText} say={say} onOpen={open1} onFocus={setWrites} inputRef={input} /></Rope>
       {tent && <Teller text={text} onPaper={(on, only) => setPaper((p) => (p.on === on && p.only === only ? p : { on, only }))} took={took} away={away} />}
       {asks || writes ? <div className="s-found">{text.trim() ? paper.on ? null : hits.length ? <Found hits={hits} so={so} say={say} now={(id) => nowSaid(id, tent)} /> : <><Say as="p" size="s">{say("nothing")}</Say><p className="s-none"><Gold href="/chat">{say("nothingAsk")}</Gold></p><Examples say={say} pick={setText} /></> : paper.on ? null : <Examples say={say} pick={(t) => { setText(t); input.current?.focus(); }} />}</div>
