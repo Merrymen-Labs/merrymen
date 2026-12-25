@@ -1,5 +1,4 @@
 import { PerformanceChart } from "../DitherChart";
-import { dailyChange, spentToday } from "../account";
 import { money, pctPts, type LiveMine } from "../live";
 import { strategyName } from "../strategy";
 import { Empty } from "../ui";
@@ -8,13 +7,11 @@ import Link from "../Link";
 import { ChartNoAxesCombined, SlidersHorizontal, Wallet, Settings, ChevronRight, OctagonX, Plug, Shirt } from "lucide-react";
 import { CopyButton } from "../CopyButton";
 import { MerrymanPortrait } from "@/merryman/Merryman";
-import { wordOf } from "@/merryman/mood";
-import { useOutfit } from "@/merryman/wardrobe-store";
-import { CONNECT_ASSISTANT_HREF, useConnectAssistantOffered } from "../assistant-connect";
+import { CONNECT_ASSISTANT_HREF } from "../assistant-connect";
 import { RecoveryNotice } from "../RecoveryNotice";
-import { pausedRecovery } from "../recovery-view";
 import type { OwnBookRead, StoppedOwner } from "../owner-state";
 import { StoppedAgentCard } from "../StoppedAgent";
+import { useYou } from "@/world/logic/useYou";
 
 export function You({
   onLimits,
@@ -25,7 +22,7 @@ export function You({
   stopped,
   perTrade,
   perDay,
-  mine,
+  mine: read,
   history,
   hasAgent = false,
   onCreate,
@@ -53,29 +50,20 @@ export function You({
   /** A read that tells a stopped agent from none has not answered: invite nobody yet. */
   checking?: boolean;
 }) {
-  // Before the early return: a hook may not be skipped on some renders.
-  const assistants = useConnectAssistantOffered();
-  const { outfit } = useOutfit(mine?.slug ?? null, mine?.slug ?? mine?.name ?? "draft");
-  // A STOPPED AGENT IS NOT "YOUR MERRYMAN LIVES HERE". His name, record and
-  // profile are all still his; the page says he is stopped and how to start him.
-  if (!mine && stoppedAgent)
+  const page = useYou({ mine: read, stoppedAgent, hasAgent, checking });
+  if (page.phase === "stopped")
     return (
       <div className="account-page">
         <header className="account-header">
           <h1>Me</h1>
         </header>
-        <StoppedAgentCard stopped={stoppedAgent} book={stoppedBook} />
+        <StoppedAgentCard stopped={page.stoppedAgent} book={stoppedBook} />
       </div>
     );
-  // With no agent, the shell sends a "deposit" to /create (App openScreen),
-  // so this button now leads somewhere instead of back to this same page.
-  // An owner whose book has not loaded is not offered creation: the account
-  // card above says what is loading or failed. Only with no agent at all does
-  // this become the invitation — and it goes to /create, not to Add money.
-  if (!mine)
-    return hasAgent ? (
+  if (page.phase !== "ready")
+    return page.phase === "fetching" ? (
       <Empty kind="profile" title="Fetching your merryman…" />
-    ) : checking ? (
+    ) : page.phase === "checking" ? (
       <Empty kind="profile" title="One moment…" />
     ) : (
       <Empty
@@ -84,15 +72,7 @@ export function You({
         action={{ label: "Create your merryman", onClick: onCreate ?? onDeposit }}
       />
     );
-  const word = wordOf(mine.autonomy?.state, { recovery: pausedRecovery(mine.recovery) !== null, expired: mine.autonomy?.rule === "expired", needsOwner: mine.autonomy?.needsOwnerAction });
-  const owner = mine.owner ?? "You";
-  const ownerLabel =
-    owner.startsWith("0x") && owner.length > 16
-      ? `${owner.slice(0, 6)}…${owner.slice(-4)}`
-      : owner;
-  const spent = spentToday(mine, Date.now());
-  const change = dailyChange(mine);
-  const recovery = pausedRecovery(mine.recovery);
+  const { mine, assistants, outfit, word, owner, ownerLabel, spent, change, recovery } = page;
   return (
     <div className="account-page">
       <header className="account-header">

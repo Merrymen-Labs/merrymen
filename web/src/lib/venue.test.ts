@@ -49,6 +49,7 @@ describe("no third-party host is reachable from this origin", () => {
       // What these screens know lives beside the new world now, and that is where a fetch would be written.
       "../world/logic/useShell.ts", "../world/logic/useCoin.ts", "../world/logic/useFeed.ts",
       "../world/logic/useBoard.ts", "../world/logic/board-rows.ts", "../world/logic/useAgentProfile.ts",
+      "../world/logic/useHome.ts",
     ];
     for (const f of files) {
       const src = readFileSync(new URL(f, terminal), "utf8");

@@ -1,18 +1,16 @@
 import type { ReactNode } from "react";
 import { PerformanceChart } from "../DitherChart";
 import { ArrowUpFromLine, ArrowUpRight, ChartNoAxesCombined, MessageCircle, MessagesSquare, OctagonX, Plus, Settings, Shirt, SlidersHorizontal, Sparkles, Trophy, Wallet } from "lucide-react";
-import { useGroupChatSupported } from "../groupchat";
 import type { LiveAgent, LiveMine, LiveToken, Thesis, TokenTab } from "../live";
 import { AgentStrip } from "../AgentStrip";
 import Link from "../Link";
-import { usd, usdParts } from "@/lib/format";
-import { pausedRecovery } from "../recovery-view";
+import { usd } from "@/lib/format";
 import { Board } from "./Board";
 import { MerrymanHero } from "@/merryman/MerrymanHero";
-import { moodOf, type MoodInput } from "@/merryman/mood";
-import { DRAFT, useOutfit } from "@/merryman/wardrobe-store";
+import type { MoodInput } from "@/merryman/mood";
 import type { OwnBookRead, StoppedOwner } from "../owner-state";
 import { StoppedFigure, StoppedWords } from "../StoppedAgent";
+import { useHome } from "@/world/logic/useHome";
 
 /**
  * HOME IS YOUR MERRYMAN.
@@ -110,34 +108,8 @@ export function Home({
   retired?: number | null;
   retiredAgents?: import("../live").RetiredAgent[];
 }) {
-  // The phone's way into the group chat. Hidden only on an install that said
-  // it has no room (self-hosted answers 404), never merely while unknown.
-  const room = useGroupChatSupported();
-  const eq = mine?.equity ?? null;
-  const recovery = pausedRecovery(mine?.recovery);
-  const chg = recovery ? null : mine?.chg24 ?? null;
-  // WAS `money(eq).replace("$", "").split(".")`, and both halves of that were
-  // English-shaped. The symbol is a SUFFIX in Spanish, Vietnamese, Russian and
-  // Indonesian so the replace missed it, and the decimal mark is a COMMA in
-  // most of the shipped languages so the split returned the whole figure as
-  // `whole` and nothing as `frac` — a balance with its cents silently dropped
-  // and a stray symbol left in front of it.
-  const { lead, fraction, trail } = usdParts(eq);
-  const mood = moodOf(
-    mine
-      ? { phase: "agent", autonomy: mine.autonomy, recovery: recovery !== null }
-      : stopped ? { phase: "stopped" }
-      : { phase: checking ? "loading" : phase ?? (hasAgent ? "loading" : "no-agent") },
-  );
-  // HIS LOOK: the owner's own choice for their agent, or the one being dressed
-  // before an agent exists. Seeded on the slug otherwise, like every other
-  // merryman on the board.
-  // A stopped agent keeps his own look: the slug is still his.
-  const ownSlug = mine?.slug ?? stopped?.slug ?? null;
-  const outfitId = ownSlug ?? DRAFT;
-  const { outfit } = useOutfit(outfitId, ownSlug ?? mine?.name ?? DRAFT);
-  const name = mine?.name ?? stopped?.name ?? "Your merryman";
-  const renew = mine && (mine.autonomy.rule === "expired" || mine.autonomy.expiresSoon) && !recovery && onResign;
+  const { room, recovery, chg, lead, fraction, trail, mood, outfit, name, renew } =
+    useHome({ mine, stopped, hasAgent, phase, checking, onResign });
 
   return (
     <div className="home-page">
