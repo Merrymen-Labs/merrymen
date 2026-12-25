@@ -4,7 +4,6 @@ import { describe, it } from "node:test";
 
 import { HOW_RETURNS_ARE_MEASURED } from "../../world/logic/board-rows";
 import * as profile from "../../world/places/agents/plain";
-import { AGENTS } from "../../world/places/agents/words";
 import { sayOf } from "../../world/words";
 
 const plain = (s: string) => profile.plain(s, sayOf(AGENTS));
