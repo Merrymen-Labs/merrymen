@@ -25,7 +25,9 @@ import { change, changeSaid, price, tone } from "./figures";
 import { endsEarlier, FLAG, flagsOf, landOf } from "./land";
 import { LandLayer, useWalk, type Flag } from "./slope";
 import { Lantern } from "./lantern";
+import { Maker } from "./maker";
 import { Mine, useMine } from "./mine";
+import { Own } from "./rows";
 import { Scout, Trades } from "./trades";
 import { around } from "./trail";
 import { useMarket } from "./useMarket";
@@ -46,7 +48,7 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
   const say = useWords("coin", COIN), o = useOwner(), { wide, w, h, tell } = useFrame(), { market, nowMs, rowOf } = useMarket(), { sources } = o, id = at.id;
   const coin = useCoin({ token: at.token, theses: sources.theses.body?.theses ?? NONE }), found = useMemo(() => rowOfOne(coin.activity.coin, Date.now()), [coin.activity.coin]), row = rowOf(id) ?? found, [openedMs] = useState(() => Date.now());
   const held = useMine(id), own = useMemo(() => ownCoins(o.chat.settings), [o.chat.settings]), ticker = tickerOf({ id, row, held, own });
-  const stock = row?.kind === "stock" ? row : null, name = row ? (row.kind === "stock" ? row.symbol : row.label) : held?.name ?? null, long = row?.name ?? null, called = name ?? say("noName"), names = [row?.label, row?.name, held?.symbol, held?.name];
+  const stock = row?.kind === "stock" ? row : null, name = row ? (row.kind === "stock" ? row.symbol : row.label) : held?.name ?? null, long = row?.name ?? null, called = name ?? say("noName"), it = name ?? say("thisCoin"), names = [row?.label, row?.name, held?.symbol, held?.name];
   const may = useMemo(() => askFor({ market, row: rowOf(id) ?? null, id, ticker, names }), [market, rowOf, id, ticker, names.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const others = useMemo(() => (stock ? market.stocks : row?.kind === "launch" ? market.fresh : market.trending).rows.map((r) => r.id), [market, row?.kind]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -76,23 +78,25 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
   const barSaid = (b: Bar | null | undefined) => (b ? `${say("barSaid", { when: when(b.time * 1000, nowMs), open: price(b.open), high: price(b.high), low: price(b.low), close: price(b.close) })}${b === close ? ` ${say("movingSaid")}` : ""}` : "");
 
   const seat = coin.seats.find((s) => s.slug === who) ?? null, stories = stock ? { bought: stock.bought, practice: stock.practice } : market.bought.coins.find((c) => c.id === id) ?? { bought: [], practice: [] };
-  const slug = o.mineSlug ?? o.stoppedAgent?.slug ?? null, star = () => { coin.toggleWatch(); tell(coin.starred ? say("starOff") : say("starOn", { coin: called })); };
-  const why = coin.loading ? say("landReading") : coin.chart.state === "refused" ? say(coin.chart.reason === "rate-limited" ? "landLimited" : coin.chart.reason === "unreadable" ? "landUnreadable" : "landUnreached") : coin.chart.state === "mismatch" ? say("landMismatch", { coin: called }) : coin.span === "1H" || coin.span === "4H" ? say("landQuiet") : say("landNone");
-  const country = <LandLayer id={id} land={land} flags={flags} walk={walk} slug={slug} label={say("walk", { coin: called, span })} value={barSaid(stood ?? close)} over={`${called} ${caption}`}
+  const slug = o.mineSlug ?? o.stoppedAgent?.slug ?? null, star = () => { coin.toggleWatch(); tell(coin.starred ? say("starOff") : say("starOn", { coin: it })); };
+  // On its launch curve it has no pool the index could know, so there is nothing we failed to reach.
+  const onCurve = row?.kind === "launch" ? row.progress !== 100 : row?.kind === "coin" && row.onCurve, noPool = row?.kind === "launch" && onCurve;
+  const why = coin.loading ? say("landReading") : noPool ? say("landNoPool") : coin.chart.state === "refused" ? say(coin.chart.reason === "rate-limited" ? "landLimited" : coin.chart.reason === "unreadable" ? "landUnreadable" : "landUnreached") : coin.chart.state === "mismatch" ? say("landMismatch", { coin: it }) : coin.span === "1H" || coin.span === "4H" ? say("landQuiet") : say("landNone");
+  const country = <LandLayer id={id} land={land} flags={flags} walk={walk} slug={slug} label={say("walk", { coin: it, span })} value={barSaid(stood ?? close)} over={`${called} ${caption}`}
         words={land && !coin.loading && !candles ? { hi: <><i>{say("highest")}</i><b>{price(land.line[land.hi]!.v)}</b></>, lo: <><i>{say("lowest")}</i><b>{price(land.line[land.lo]!.v)}</b></> } : null}
         mark={stood ? <><b>{timeOf(stood)}</b>{newest ? <i>{say("moving")}</i> : null}</> : null}
-        empty={<><span>{why}</span>{coin.loading || coin.chart.state !== "refused" ? null : <> <Gold small onPress={again}>{say("again")}</Gold></>}</>} onFlag={(x) => { walk.to(null); setWho(x === who ? null : x); }} who={seat?.slug ?? null}
+        empty={<><span>{why}</span>{coin.loading || noPool || coin.chart.state !== "refused" ? null : <> <Gold small onPress={again}>{say("again")}</Gold></>}</>} onFlag={(x) => { walk.to(null); setWho(x === who ? null : x); }} who={seat?.slug ?? null}
     told={seat ? <Touch href={agentHref(seat.slug)} className="mk-tag-in" label={`${say("gotIn", { name: seat.name, price: price(seat.price) })}, ${when(seat.time * 1000, nowMs)}${caveat(seat, say) ? `, ${caveat(seat, say)}` : ""}. ${say("visit", { name: seat.name })}`}><b>{seat.name}</b><i>{say("gotInAt", { price: price(seat.price) })}</i><i>{when(seat.time * 1000, nowMs)}{caveat(seat, say) ? `, ${caveat(seat, say)}` : ""}</i></Touch> : null}
         sheet={candles && land ? <Suspense fallback={null}><Candles coin={coin} onBar={onBar} /></Suspense> : null} />;
   return <>
     <InSky className="mk-sky">
-      <div className="mk-title" data-takes=""><Lantern seed={id} kind={stock ? "stock" : "coin"} size={stock ? 27 : 28} light={2} /><h1 title={long ?? undefined}>{called}</h1>{stock ? <Tick label={say("ours")} /> : null}{stock?.name && stock.name.toUpperCase() !== stock.symbol ? <span className="mk-title-n mw-air">{stock.name}</span> : null}
-        <Touch onPress={star} label={say(coin.starred ? "unstar" : "star", { coin: called })} pressed={coin.starred} className="mk-star"><Star on={coin.starred} /></Touch></div>
+      <div className="mk-title" data-takes="">{row?.kind === "launch" && row.picture ? <Own picture={row.picture} seed={id} light={2} /> : <Lantern seed={id} kind={stock ? "stock" : "coin"} size={stock ? 27 : 28} light={2} />}<h1 title={long ?? undefined}>{called}</h1>{stock ? <Tick label={say("ours")} /> : null}{stock?.name && stock.name.toUpperCase() !== stock.symbol ? <span className="mk-title-n mw-air">{stock.name}</span> : null}
+        <Touch onPress={star} label={say(coin.starred ? "unstar" : "star", { coin: it })} pressed={coin.starred} className="mk-star"><Star on={coin.starred} /></Touch></div>
       <div className="mk-price" data-none={shown === null || undefined}>{shown === null ? <p className="mk-price-no">{say(row?.kind === "launch" ? "noPriceYet" : coin.loading || coin.activity.loading ? "reading" : "priceNotRead")}</p> : <Big size={wide ? 76 : h < 640 ? 46 : 56} roll={walk.at === null} label={say("priceSaid", { price: price(shown), caption: stood ? timeOf(stood) : caption })}>{price(shown)}</Big>}</div>
       <p className="mk-cap mw-air" data-takes="" aria-hidden={shown !== null || undefined} data-way={stood ? undefined : tone(moved)}>{stock?.halted === true && !stood ? <b className="mk-halt">{say("halted")}</b> : null}{caption}</p>
     </InSky>
     {wide ? country : null}
-    <OnHill label={say("label", { name: called })} title={called} top={edge} className="mk mk-coin">
+    <OnHill label={say("label", { name: it })} title={called} top={edge} className="mk mk-coin">
       {wide ? <Neighbours id={id} others={others} rowOf={rowOf} say={say} /> : country}
       <div className="mk-edge mk-windows"><EdgeWords items={WINDOWS.map((w) => ({ id: w, label: say(WORD[w]) }))} value={coin.span} onPick={(w) => { walk.to(null); coin.setSpan(w as WindowId); }} label={say("windows")} controls="mk-coin" />
         <Touch onPress={flip} pressed={candles} label={say("candles")} title={say("candles")} className="mk-candle-sign"><CandleSign on={candles} /></Touch></div>
@@ -100,9 +104,10 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
         <p className="mw-sr">{land && !coin.loading ? `${say("landSaid", { span, first: price(land.bars[land.first]!.open), last: price(land.bars[land.last]!.close), change: changeSaid(land.change, ears), high: price(land.line[land.hi]!.v), low: price(land.line[land.lo]!.v) })} ${land.holes ? (land.holes === 1 ? say("gap") : say("gaps", { n: land.holes })) : ""}` : why}</p>
         {coin.chart.stale && !coin.loading ? <p className="mk-plainly">{say("staleChart")}</p> : null}
         <Facts row={row} holders={stock ? coin.holderCoverage?.total ?? null : null} nowMs={nowMs} stood={stood} say={say} />
-        <Whose id={id} coin={called} long={!stock && long && long !== name ? long : null} shared={may.shared ?? row?.sharedName ?? null} ticker={ticker} listed={at.listed || !!rowOf(id)} unread={!listsRead(market)} onShare={coin.share} told={coin.actionMessage} say={say} />
+        <Whose id={id} coin={it} long={!stock && long && long !== name ? long : null} shared={may.shared ?? row?.sharedName ?? null} ticker={ticker} listed={at.listed || !!rowOf(id)} unread={!listsRead(market)} onShare={coin.share} told={coin.actionMessage} say={say} />
+        {row?.kind === "launch" ? <Maker own={row.own} say={say} /> : null}
         {held ? <Mine h={held} say={say} /> : <Receipts id={id} side="sell" />}
-        <Ask id={id} coin={name} may={may} stock={stock?.symbol ?? null} halted={stock?.halted === true} slug={slug} say={say} />
+        <Ask id={id} coin={name} may={may} stock={stock?.symbol ?? null} halted={stock?.halted === true} curve={onCurve} slug={slug} say={say} />
       </div>
       <div className="mk-pair">
         <Holders coin={coin} bought={stories.bought} practice={stories.practice} nowMs={nowMs} say={say} />

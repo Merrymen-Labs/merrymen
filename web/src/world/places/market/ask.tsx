@@ -5,6 +5,7 @@
  * price, or for what is in none of our lists.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { grantPonsAdapter } from "@merrymen/core";
 import { useFrame, useOwner } from "../../frame/frame";
 import { Arrow, Bow, Face, Gold, Plate, Quill, Say } from "../../kit";
 import { amount } from "../../logic/amount";
@@ -29,7 +30,9 @@ export function useSizes(): { most: number | null; sizes: number[]; start: numbe
   return useMemo(() => ({ most, ...sizesUpTo(most, Number.isFinite(usual) ? usual : null) }), [most, usual]);
 }
 
-export function Ask({ id, coin, may, stock, halted, slug, say }: { id: string; /** What a person calls it, or null. */ coin: string | null; may: { symbol: string | null; why: NoAsk | null }; /** Its ticker on our own list of stocks. */ stock: string | null; halted: boolean; slug: string | null; say: CoinWords }) {
+/** The answers whose remedy is the owner's own list, or a signature for it. */
+const LISTED = new Set<string>(["not-allowed", "not-signed-yet", "not-on-list"]);
+export function Ask({ id, coin, may, stock, halted, curve, slug, say }: { id: string; /** What a person calls it, or null. */ coin: string | null; /** It has no pool yet: it still trades on its launch curve. */ curve: boolean; may: { symbol: string | null; why: NoAsk | null }; /** Its ticker on our own list of stocks. */ stock: string | null; halted: boolean; slug: string | null; say: CoinWords }) {
   const o = useOwner(), { go } = useFrame(), { account, chat } = o, session = account?.session ?? null, exists = account?.status.exists === true || !!o.mine, owner = !account ? null : session?.hosted ? session.address : "here";
   const name = o.mine?.name ?? o.stoppedAgent?.name ?? say("yourAgent"), had = exists || !!o.stoppedAgent, { can, again } = useCanBuy(id, had ? owner : null), look = useLooks([slug]);
   const who = !account ? "unread" : owner === null ? "out" : !had ? "none" : "agent";
@@ -40,12 +43,14 @@ export function Ask({ id, coin, may, stock, halted, slug, say }: { id: string; /
 
   // The server speaks first when it says no. What we see from here only matters for an order on somebody's word.
   const runs = account?.status.exists === true, said = can.is === "said" ? can.can : null, no = said?.can === "no", certain = may.why !== null && CERTAIN.has(may.why), open = may.symbol !== null && runs && !halted && !no && (can.is === "unread" || said !== null);
+  // While it is on its curve, a permission that reaches no curve could not buy it. A list and a new signature, which costs a fee, would not change that, so neither is offered.
+  const grant = account?.status.grant ?? null, bent = curve && grant !== null && grantPonsAdapter(grant) === null && (said ? said.can !== "no" || LISTED.has(said.code) : can.is === "unread");
   const local = may.why === null ? null : may.why === "shared" ? SHARED_NAME : say(LOCAL[may.why]);
-  const words: ReactNode = certain ? local : halted ? say("whyHalted") : no ? said!.say : can.is === "wait" || can.is === "out" ? say("looking") : !runs ? say("whyStopped") : local ?? (can.is === "unread" ? <>{say("notChecked")} {say("onAsk")} <Gold small onPress={again}>{say("again")}</Gold></> : said!.say);
+  const words: ReactNode = certain ? local : halted ? say("whyHalted") : bent ? say("whyCurve") : no ? said!.say : can.is === "wait" || can.is === "out" ? say("looking") : !runs ? say("whyStopped") : local ?? (can.is === "unread" ? <>{say("notChecked")} {say("onAsk")} <Gold small onPress={again}>{say("again")}</Gold></> : said!.say);
   return <section className="mk-can" aria-label={say("can", { name })}>
     <div className="mk-can-say" data-face="">{slug ? <Face slug={slug} look={look(slug)} size={58} /> : null}<div>{head}<p role="status">{words}</p></div></div>
-    {no && !certain && !halted ? <Remedy can={said!} id={id} owner={owner === "here" ? null : owner} stock={stock} href={o.resignHref} again={again} say={say} /> : null}
-    {open && may.symbol ? <HowMuch id={id} symbol={may.symbol} coin={coin} name={name} say={say} /> : null}
+    {no && !certain && !halted && !bent ? <Remedy can={said!} id={id} owner={owner === "here" ? null : owner} stock={stock} href={o.resignHref} again={again} say={say} /> : null}
+    {open && !bent && may.symbol ? <HowMuch id={id} symbol={may.symbol} coin={coin} name={name} say={say} /> : null}
     <Receipts id={id} />
     {about}
   </section>;

@@ -76,6 +76,6 @@ export function BoughtLine({ row, buys, nowMs, say }: { row: StockRow | null; bu
 }
 
 /** The picture its makers gave it, in a cut-out of our own; its lantern until that is here, and when it never comes. */
-function Own({ picture, seed, light }: { picture: string | null; seed: string; light: Light }) {
+export function Own({ picture, seed, light }: { picture: string | null; seed: string; light: Light }) {
   return <span className="mk-own"><Lantern seed={seed} size={34} light={light} />{picture ? <img src={picture} alt="" loading="lazy" decoding="async" width={40} height={40} onError={(e) => { e.currentTarget.style.display = "none"; }} /> : null}</span>;
 }

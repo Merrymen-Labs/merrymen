@@ -29,7 +29,7 @@ export function Sky({ things, lit, above, top = 290 }: { things: Thing[] | null;
     void Promise.race([world.catch(id).catch(() => {}), new Promise<void>((ok) => setTimeout(ok, LEAP_MS))]).then(() => { going.current = false; const to = pageOf(id); if (to) go(to); }); return true;
   });
   const is = useDrawn(shown[0]?.id ?? null), real = shown.some((t) => t.up !== null) && lit;
-  if (is === "paper") return <Paper things={shown} lit={lit} above={real ? above : null} />;
+  if (is === "paper") return <Paper things={shown} lit={lit} above={real ? above : null} top={top} />;
   return <Over things={lit ? shown : NOBODY} above={real ? above : null} top={top} />;
 }
 const NOBODY: Thing[] = [];
@@ -59,6 +59,8 @@ function Over({ things, above, top }: { things: Thing[]; above: Above | null; to
       if (t - since < STILL_MS) { clearTimeout(wake); wake = setTimeout(look, STILL_MS + 30); return; } tried = was;
       const find = (e: HTMLElement, dy: number, back: boolean, near: number) => { const bw = e.offsetWidth + 6, bh = e.offsetHeight, from = Math.max(wide ? 150 : 44, line.x + 6), to = W - bw - 10; for (let i = 0; from + i * 4 <= to; i++) { const x = back ? to - i * 4 : from + i * 4; if (free(x, line.y + dy, bw, bh, foot, near)) return { e, x, dy, bw, bh }; } return null; };
       for (const near of [0, 7]) { const one = find(long, -long.offsetHeight - 5, false, near) ?? find(long, 7, false, near); said = one ? [one] : [find(up, -up.offsetHeight - 4, true, near), find(down, 6, true, near)].flatMap((r) => r ?? []); if (said.length === 2 || one) break; }
+      // "Up" without its "down" is a word that got lost.
+      if (said.length === 1 && said[0]!.e !== long) said = [];
       for (const r of said) put(r.e, r.x, line.y + r.dy);
     };
     const half = wide ? 54 : 34, low = wide ? 82 : 54, way = new Map<HTMLElement, { x: number; y: number; t: number; since: number }>();
@@ -67,11 +69,11 @@ function Over({ things, above, top }: { things: Thing[]; above: Above | null; to
     function look() {
       // Under a hill that comes up the evening draws together, and there is no room for names any more.
       const rest = Math.max(FULL, Math.round((h * top) / 844)), part = rest / 290, clear = wide ? "1" : Math.max(0, Math.min(1, ((edge.y || rest) - rest + 78 * part) / (44 * part))).toFixed(2); if (clear !== seen) { seen = clear; el!.style.opacity = clear; } if (clear === "0.00") return;
-      const foot = wide ? h - ground - 8 : (edge.y || h) - 27, t0 = performance.now(), names: number[][] = []; let late = false; shut = [];
+      const foot = wide ? h - ground - 8 : (edge.y || h) - 27, t0 = performance.now(), corners = [[0, 0, wide ? 210 : 144, wide ? 160 : 106], [W - (wide ? 140 : 114), 0, W, wide ? 150 : 106]], names = [...corners]; let late = false; shut = [];
       for (const e of tags) { const id = e.dataset.tag!, n = at(`name:${id}`), t = at(id), bw = e.offsetWidth, bh = e.offsetHeight; if (t) shut.push([t.x - half, t.y - half, t.x + half, t.y + low]); if (!n) { away(e); way.delete(e); continue; } if (flies(e, n, t0, foot)) { late = true; away(e); continue; } const x = Math.max(4, Math.min(W - bw - 4, n.x - bw / 2)), y = Math.min(foot - bh, n.y + 3), near = e.dataset.on === undefined ? 5 : -2;
-        // In a low window the grass pushes them all up to one height. A name that would run into another one stays away.
+        // In a low window the grass pushes them all up to one height. A name that would run into another one, into the lamp or into the sign stays away.
         if (names.some((o) => x < o[2]! + near && x + bw > o[0]! - near && y < o[3]! && y + bh > o[1]!)) { away(e); continue; } names.push([x, y, x + bw, y + bh]); put(e, x, y); shut.push([x - 3, y - 2, x + bw + 3, y + bh + 2]); }
-      const line = at("line"), me = at("me"); shut.push([0, 0, wide ? 210 : 144, wide ? 160 : 106], [W - (wide ? 140 : 114), 0, W, wide ? 150 : 106]); if (me) shut.push([me.x - me.unit * 0.24, me.y - me.unit * 0.26, me.x + me.unit * 0.24, h]);
+      const line = at("line"), me = at("me"); shut.push(...corners); if (me) shut.push([me.x - me.unit * 0.24, me.y - me.unit * 0.26, me.x + me.unit * 0.24, h]);
       if (late) { clearTimeout(wake); wake = setTimeout(look, 240); } rope(line, foot);
     }
     look(); const off = world.each(look); return () => { off(); clearTimeout(wake); };
@@ -80,12 +82,13 @@ function Over({ things, above, top }: { things: Thing[]; above: Above | null; to
 }
 
 /** The same sky, cut out by the page. */
-function Paper({ things, lit, above }: { things: Thing[]; lit: boolean; above: Above | null }) {
-  const { w, h, wall, ground, wide, edge } = useFrame(), W = w - wall - (wide ? 60 : 40), H = (wide ? h - ground : Math.max(220, edge.y || 290)) - 22, size = wide ? 62 : W < 320 ? 34 : 42;
-  const { line, at } = useMemo(() => hang(things, { w: W, h: H, top: wide ? 150 : 104, name: !things.some((t) => t.name) ? 56 : wide ? 122 : 114, size }), [things, W, H, wide, size]), of = new Map(at.map((a) => [a.id, a]));
+function Paper({ things, lit, above, top }: { things: Thing[]; lit: boolean; above: Above | null; top: number }) {
+  // On a phone that lies on its side the hill leaves a strip of sky. There they hang between the lamp and the sign, and not under them.
+  const { w, h, wall, ground, wide } = useFrame(), rest = Math.max(FULL, Math.round((h * top) / 844)), low = !wide && rest < 170, off = low ? 150 : wide ? 30 : 20, W = w - wall - (low ? off + 118 : off * 2), H = (wide ? h - ground : rest) - (low ? 18 : 22), size = wide ? 62 : low || W < 320 ? 34 : 42;
+  const { line, at } = useMemo(() => hang(things, { w: W, h: H, top: wide ? 150 : low ? 4 : 104, name: !things.some((t) => t.name) ? 56 : wide ? 122 : low || W < 320 ? 92 : 114, size }), [things, W, H, wide, low, size]), of = new Map(at.map((a) => [a.id, a]));
   return <InSky className="mk-paper">
     {line === null ? null : <svg className="mk-rope" style={{ top: line - 8 }} viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6C60 11 130 4 200 8S340 11 400 6" fill="none" stroke="#fff2dc" strokeWidth={2.4} strokeLinecap="round" vectorEffect="non-scaling-stroke" /></svg>}
-    {things.map((t) => { const p = of.get(t.id), to = pageOf(t.id), it = <><Lantern seed={t.seed} kind={t.kind} size={size * [0.78, 0.9, 1.05][t.size - 1]!} light={lit ? t.light : 0} ink={2.6} /><span className="mk-tag mw-air">{t.name}</span></>, as = { className: "mk-hung", style: { left: p?.x, top: p?.y }, "aria-hidden": true } as const; return !p ? null : to ? <a key={t.id} href={to} tabIndex={-1} {...as}>{it}</a> : <span key={t.id} {...as}>{it}</span>; })}
+    {things.map((t) => { const p = of.get(t.id), to = pageOf(t.id), it = <><Lantern seed={t.seed} kind={t.kind} size={size * [0.78, 0.9, 1.05][t.size - 1]!} light={lit ? t.light : 0} ink={2.6} /><span className="mk-tag mw-air">{t.name}</span></>, as = { className: "mk-hung", style: { left: off + (p?.x ?? 0), top: p?.y }, "aria-hidden": true } as const; return !p ? null : to ? <a key={t.id} href={to} tabIndex={-1} {...as}>{it}</a> : <span key={t.id} {...as}>{it}</span>; })}
     {above && line !== null ? <><span className="mk-line mw-air" style={{ top: line - 21 }} aria-hidden="true">{above.short}</span><span className="mk-line mw-air" style={{ top: line + 5 }} aria-hidden="true">{above.down}</span></> : null}
   </InSky>;
 }

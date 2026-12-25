@@ -19,6 +19,7 @@ import { CASH, STOCK_TOKENS, TRADEABLE_SYMBOLS, builtinGrantTargets, isEnergyRes
 import { DERIVED_ID } from "@merrymen/thesis";
 import { clockTime } from "@/terminal/groupchat";
 import type { LiveSources } from "@/terminal/live";
+import { ownWords, type OwnWords } from "./own-words";
 import { wasPractice } from "./practice";
 import { TAKEN, addressOf, knownAs, nameKey, plainName, sharedWith, type KnownName, type SharedWith } from "./shared-name";
 import { msOf } from "./when";
@@ -42,7 +43,7 @@ export interface Figures {
 export interface MarketRow {
   /** The address in small letters: the key of the row, and `/t/<id>`. */
   id: string;
-  /** 14 letters at most, for the row. Show it with the address, always. Null when nobody named it. */
+  /** 14 letters at most, for the row. Show it with the address, always. Null: we do not know its name, which is not to say that it has none. */
   label: string | null;
   /** The whole name. */
   name: string | null;
@@ -78,6 +79,8 @@ export interface LaunchRow extends MarketRow {
   addresses: number | null;
   /** Through our own server, so that a stranger's address never reaches the reader's browser. */
   picture: string | null;
+  /** What its maker wrote about it: their claim. Null: not read. */
+  own: OwnWords | null;
 }
 
 export interface Buyer {
@@ -104,6 +107,11 @@ export interface StockRow extends MarketRow, Buys {
   today: number | null;
   /** Null: not read, which is neither halted nor trading as usual. */
   halted: boolean | null;
+  /** How many shares one token stands for: 1 until a split or a dividend is counted in, 8 after a split into eight. Null: not read. */
+  shares: number | null;
+  /** Addresses that hold it on the chain, and dollars that changed hands there in a day. Null: not counted. */
+  holders: number | null;
+  tradedUsd: number | null;
   /** It can be sold again, so it can be bought. */
   canBuy: boolean;
 }
@@ -189,6 +197,7 @@ const rawOf = (x: unknown): Raw | null => (isRaw(x) ? x : null);
 const rowsOf = (x: unknown): Raw[] => (Array.isArray(x) ? x.filter(isRaw) : []);
 const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
 const count = (x: unknown): number | null => (typeof x === "number" && Number.isInteger(x) && x >= 0 ? x : null);
+const above0 = (x: unknown): number | null => { const n = num(x); return n !== null && n > 0 ? n : null; };
 
 // ── rows ───────────────────────────────────────────────────────────────────
 
@@ -245,6 +254,7 @@ function launchesOf(body: Raw): LaunchRow[] {
       progress: way === null ? null : Math.floor(Math.min(10_000, Math.max(0, way)) / 100),
       trades: count(r.trades), addresses: count(r.traders),
       picture: typeof r.logo === "string" && r.logo ? `/api/coin-image?uri=${encodeURIComponent(r.logo)}` : null,
+      own: ownWords(r),
     }];
   });
 }
@@ -266,6 +276,7 @@ function stocksOf(s: MarketSources, canBuy: ReadonlySet<string>, buys: ReadonlyM
       priceUsd, priceAtMs: priceUsd === null ? null : msOf(quote ? quote.priceUpdatedAt : row?.priceUpdatedAt),
       fdvUsd: null, poolUsd: null, onCurve: false, bornAtMs: null, spans: spansOf(null), sharedName: null,
       today: num(s.changes.get(id)), halted: typeof row?.paused === "boolean" ? row.paused : null,
+      shares: above0(row?.uiMultiplier) ?? above0(quote?.uiMultiplier), holders: count(row?.holders), tradedUsd: num(row?.volume24hUsd),
       canBuy: canBuy.has(t.symbol), bought: by?.bought ?? [], practice: by?.practice ?? [],
     };
   });

@@ -2,7 +2,7 @@
 /** WHAT IT IS, RIGHT UNDER ITS PRICE: what all of it is worth, what is in the pool, what was traded, how old it is; who pulls harder; and its address, whole. */
 import type { CSSProperties, ReactNode } from "react";
 import { Address, Gold, Note } from "../../kit";
-import { SPANS, type AnyRow, type Span } from "../../logic/market-rows";
+import { SPANS, type AnyRow, type Span, type StockRow } from "../../logic/market-rows";
 import type { SharedWith } from "../../logic/shared-name";
 import { lasted } from "../../logic/when";
 import type { Say } from "../../words";
@@ -22,14 +22,24 @@ function Few({ stood, say, children }: { stood: Stood | null; say: CoinWords; ch
 }
 export type Stood = { open: number; high: number; low: number };
 
+/** Fewer than this, and one order is most of what is going on. */
+const THIN = 50;
+/** What else is known about a stock's token: how many shares it stands for, who holds it on the chain, what was traded there. Each only where it was read. */
+function Token({ row, say }: { row: StockRow; say: CoinWords }) {
+  const n = row.shares === null ? 1 : Number(row.shares.toFixed(4)), on = row.holders;
+  const more = [on === null ? null : on === 1 ? say("thinOne") : say(on < THIN ? "thin" : "onChain", { n: many(on) }), row.tradedUsd === null ? null : say("tradedDay", { usd: short(row.tradedUsd) })].filter(Boolean).join(" ");
+  // A split multiplies what a token stands for. Dividends only add a little to it.
+  return <>{n === 1 ? null : <p className="mk-plainly mk-token">{say(n >= 1.25 || n <= 0.8 ? "split" : "dividends", { n: n.toLocaleString("en-US", { maximumFractionDigits: 4 }) })}</p>}{more ? <p className="mk-small mk-token">{more}</p> : null}</>;
+}
+
 export function Facts({ row, holders, nowMs, stood, say }: { row: AnyRow | null; /** How many agents hold it, or null. */ holders: number | null; nowMs: number; stood: Stood | null; say: CoinWords }) {
   if (!row) return stood ? <Few stood={stood} say={say}>{null}</Few> : null;
   const age = row.bornAtMs === null ? null : Math.max(0, nowMs - row.bornAtMs), old = <Fact n={age === null ? DASH : lasted(Math.max(60_000, age))} what={say(age === null ? "oldUnread" : "old")} quiet={age === null} />;
-  if (row.kind === "stock") return <Few stood={stood} say={say}>
+  if (row.kind === "stock") return <><Few stood={stood} say={say}>
     <Fact n={row.today === null ? DASH : change(row.today)} way={tone(row.today)} what={say("today")} quiet={row.today === null} />
     <Fact n={say(row.fund ? "kindFund" : "kindStock")} what={say("kindOf")} />
     <Fact n={holders === null ? DASH : many(holders)} what={say(holders === 1 ? "agentHolds" : "agentsHold")} quiet={!holders} />
-  </Few>;
+  </Few><Token row={row} say={say} /></>;
   if (row.kind === "launch") return <><Way row={row} say={say} /><Few stood={stood} say={say}>{old}<Fact n={many(row.addresses)} what={say("wallets")} /><Fact n={many(row.trades)} what={say("tradesMade")} /></Few></>;
   const over = row.spans.h24.traded !== null ? "h24" : "h1";
   return <><Few stood={stood} say={say}>

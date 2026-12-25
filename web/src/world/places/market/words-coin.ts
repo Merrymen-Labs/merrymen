@@ -1,8 +1,8 @@
 /** EVERY WORD OF ONE COIN'S PAGE. `{holes}` are filled by the page. "I" is the owner's agent; everybody else has a name. */
 export const COIN = {
-  label: "{name}, up close", lost: "A coin", noName: "No name", yourAgent: "your agent",
+  label: "{name}, up close", lost: "A coin", noName: "Name not known", thisCoin: "this coin", yourAgent: "your agent",
   ours: "a stock on our own list",
-  star: "Star {coin}", unstar: "Take the star off {coin}", starOn: "{coin} has your star.", starOff: "The star is off.", starFailed: "This device would not keep that.",
+  star: "Star {coin}", unstar: "Take the star off {coin}", starOn: "Your star is on {coin}.", starOff: "The star is off.", starFailed: "This device would not keep that.",
 
   // the price and its age
   up: "up {by}", down: "down {by}", same: "no change", unread: "change not read",
@@ -18,7 +18,7 @@ export const COIN = {
   barSaid: "{when}. Opened {open}, highest {high}, lowest {low}, closed {close}.",
   landSaid: "Over {span} it went from {first} to {last}, {change}. Highest {high}, lowest {low}.", gap: "Once nobody traded, and there is a hole in the land.", gaps: "{n} times nobody traded, and there are holes in the land.",
   highest: "highest close", lowest: "lowest close", opened: "opened", high: "high", low: "low",
-  landReading: "I'm looking how it went.", landLimited: "The price index asks us to wait. That is our trouble, not this coin's. Give it a minute.", landUnreadable: "The price index said something we could not read. That is ours to fix.", landUnreached: "We could not reach the price index just now. That is our trouble, not this coin's.", landMismatch: "This pool counts its price for the other side of the pair, so there is no picture of it as {coin}.", landQuiet: "Nobody traded in this time. Look further back.", landNone: "No prices have been written down for this one yet.",
+  landReading: "I'm looking how it went.", landNoPool: "It has no real pool yet, so there are no prices to walk along.", landLimited: "The price index asks us to wait. That is our trouble, not this coin's. Give it a minute.", landUnreadable: "The price index said something we could not read. That is ours to fix.", landUnreached: "We could not reach the price index just now. That is our trouble, not this coin's.", landMismatch: "This pool counts its price for the other side of the pair, so there is no picture of it as {coin}.", landQuiet: "Nobody traded in this time. Look further back.", landNone: "No prices have been written down for this one yet.",
   staleChart: "These are the last prices we could read. The index is not answering right now.",
   gotIn: "{name} got in at {price}", gotInAt: "got in at {price}", practice: "practice", estimate: "an estimate", visit: "Visit {name}",
 
@@ -28,7 +28,13 @@ export const COIN = {
   buyersNote: "Buyers are addresses. One person can have many.",
   launchWay: "{way} of the way to a real pool", launchUnread: "How far it is to a real pool was not read.", wallets: "wallets traded it", tradesMade: "trades so far",
   today: "today", kindFund: "Fund", kindStock: "Stock", kindOf: "on our own list", agentsHold: "agents hold it", agentHolds: "agent holds it", session: "Changes since the last session closed.",
-  address: "Its address", whole: "Its maker calls it “{name}”.", share: "Share", shareCoin: "Share {coin}",
+  // A token of a stock need not be one share. Without this a split reads as a leap of the price.
+  split: "Since a split, or something like it, one token stands for {n} shares. The price here is for one token, so that can be why it jumped.", dividends: "One token stands for {n} shares: dividends, or something like them, are counted in.",
+  onChain: "{n} addresses hold it on the chain.", thin: "Only {n} addresses hold it on the chain, so even a small order can move its price.", thinOne: "Only one address holds it on the chain, so even a small order can move its price.", tradedDay: "{usd} of it traded in 24 hours.",
+  address: "Its address", whole: "Its maker calls it “{name}”.",
+  // what whoever launched it wrote into it
+  makerSays: "In its maker's words", makerNote: "Whoever launched it wrote this. Nobody here has checked it.", makerLinks: "It leads to", makerOut: "Its maker chose where these lead. They open outside of the app, so give nobody there a key or a password.", x: "X", telegram: "Telegram", site: "a site", linkSaid: "{kind}: {address}. Opens outside of the app.",
+  makerSilent: "Its maker wrote nothing about it.", makerUnread: "What its maker wrote about it was not read just now.", share: "Share", shareCoin: "Share {coin}",
   notStock: "This is not the {symbol} stock. It only uses its name.", notStockAny: "A stock has this name. This is not it.", notOfficial: "One of the official coins has this name. This is not it.", notMine: "You hold another coin of this name. This is not that one.", notOnly: "Another coin has this name too. The address tells them apart.",
   listsUnread: "Our lists could not be read just now. It may well be in them.",
   unlisted: "This one is in none of our lists. We can't say what it is, or if anybody could sell it again.",
@@ -43,7 +49,7 @@ export const COIN = {
   out: "An agent of your own could tell you, and buy it when you ask.", connect: "Make one", noAgent: "You have no agent yet. One of your own could buy it when you ask.",
   // Why there is no ask, said by the agent.
   whyEnergy: "That is my energy, not a coin to trade.", whyDollars: "Those are the dollars I buy with.", whyStopped: "I'm stopped, so I buy nothing.",
-  whyUnlisted: "Not on your word: it is in none of our lists.", whyLists: "Not right now: we can't read the market, and I don't ask blind.", whyOld: "Not right now: our prices are old, and I don't ask with an old price.", whyPrice: "Not on your word: it has no price yet.", whyTicker: "Not on your word: an order needs a ticker, and this name is none.", whyWatch: "No. This one is only to watch.", whyHalted: "Not now: trading in it is halted.",
+  whyUnlisted: "Not on your word: it is in none of our lists.", whyLists: "Not right now: we can't read the market, and I don't ask blind.", whyOld: "Not right now: our prices are old, and I don't ask with an old price.", whyPrice: "Not on your word: it has no price yet.", whyTicker: "Not on your word: an order needs a ticker, and this name is none.", whyWatch: "No. This one is only to watch.", whyHalted: "Not now: trading in it is halted.", whyCurve: "Not yet: it is still on its launch curve, and my permission only reaches real pools. Putting it on my list would not change that.",
   fixSign: "Sign a new permission", fixMoney: "Add money", fixEther: "Add a little ether for fees", fixAssets: "Change what I trade", fixReal: "Turn on real trading", fixTelegram: "Look at Telegram", fixBreaker: "Look at my breaker", fixOwnList: "Put it on my list",
   allow: "Put it on my list", allowBasket: "Put it in my basket", allowing: "One moment",
   allowNote: "Signing covers every coin on your list and costs a small network fee.", allowed: "It's on my list now. Sign, and my permission covers it.", allowedList: "It's on my list now.", allowedBasket: "It's in my basket now.", notAllowed: "That was not saved. Nothing has changed.",
