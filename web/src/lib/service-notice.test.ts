@@ -292,7 +292,12 @@ describe("tradingPaused is wording", () => {
       "web/src/lib/service-notice.ts",
       "web/src/terminal/App.tsx",
       "web/src/terminal/ServiceNotice.tsx",
+      // The new app: one hook reads it, and Home's note says it.
+      "web/src/world/logic/note.ts",
+      "web/src/world/logic/useServiceNotice.ts",
     ]);
+    // The note may only say the notice: its title, its date, its revision. Whether trading is paused stays wording.
+    assert.doesNotMatch(readFileSync(path.join(root, "web/src/world/logic/note.ts"), "utf8"), /tradingPaused/);
     // App.tsx may only mount the banner and load its stylesheet — no prop,
     // so nothing in the shell can hand the notice to anything else.
     const app = readFileSync(path.join(root, "web/src/terminal/App.tsx"), "utf8");

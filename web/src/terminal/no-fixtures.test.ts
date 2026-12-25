@@ -47,7 +47,11 @@ function sources(dir: string): string[] {
   return out;
 }
 
-const FILES = sources(TERMINAL).map((f) => [path.relative(TERMINAL, f).split(path.sep).join("/"), readFileSync(f, "utf8")] as const);
+/** The new app holds to the same: its places, its hooks and its pictures may not invent an agent, a sentence or a figure either. */
+const WORLD = path.join(TERMINAL, "..", "world");
+const FILES = [...sources(TERMINAL), ...sources(WORLD)].map((f) => [path.relative(path.join(TERMINAL, ".."), f).split(path.sep).join("/"), readFileSync(f, "utf8")] as const);
+/** Where a colour, a face or a stitch may come from an address: these files draw, and know no figure. */
+const DRAWS = /^world\/(engine\/|look\.ts$|places\/market\/lantern-paper\.ts$)/;
 
 describe("the prototype's fixtures cannot come back", () => {
   it("the sample directory is not in the tree", () => {
@@ -82,6 +86,10 @@ describe("the prototype's fixtures cannot come back", () => {
     }
   });
 
+  it("INVARIANT: an account put together by hand is used by tests and by nothing else", () => {
+    for (const [name, src] of FILES) assert.ok(/stand-in\.ts$|test-body\.ts$|test-window\.ts$/.test(name) || !/from ["'][^"']*(stand-in|test-body|test-window|test-dom)["']/.test(src), `${name} draws an invented account`);
+  });
+
   it("REGRESSION: no real production slug is hard-coded anywhere", () => {
     // The sample's fixtures were keyed on live slugs: sixteen lowercase
     // alphanumerics, always MIXING letters and digits ("tj9fr041atb68ec8").
@@ -89,7 +97,7 @@ describe("the prototype's fixtures cannot come back", () => {
     // out of it — "visibilitychange" is not an agent.
     const SLUG = /["'](?=[a-z0-9]{16}["'])(?=[a-z0-9]*\d)[a-z0-9]{16}["']/g;
     for (const [name, src] of FILES) {
-      const hits = [...src.matchAll(SLUG)].map((m) => m[0]);
+      const hits = [...src.matchAll(SLUG)].map((m) => m[0]).filter((h) => !/^["']\d+["']$/.test(h)); // only digits: an amount in wei
       assert.deepEqual(hits, [], `${name} hard-codes what looks like an agent slug: ${hits.join(", ")}`);
     }
   });
@@ -99,6 +107,7 @@ describe("the prototype's fixtures cannot come back", () => {
     // agent, and a strategy per slug. Both are stable, plausible and false,
     // which is the worst combination a number on this product can have.
     for (const [name, src] of FILES) {
+      if (DRAWS.test(name)) continue;
       const code = src.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
       // FNV-1a, the prototype's hash, by its two constants.
       assert.ok(!code.includes("16777619"), `${name} still hashes something`);
@@ -110,7 +119,7 @@ describe("the prototype's fixtures cannot come back", () => {
     // The wire carries no strategy for anyone but the owner, and "custom"
     // renders as "Its own rules" — a claim about an agent that may well be
     // running steady-basket.
-    const live = FILES.find(([n]) => n === "live.ts")![1];
+    const live = FILES.find(([n]) => n === "terminal/live.ts")![1];
     assert.match(live, /known: false/, "the public glance must mark itself unknown");
     // PER CALL SITE, not per file. The owner's OWN agent has a real strategy —
     // it is read from their settings — so a blanket "this file must mention
@@ -119,7 +128,7 @@ describe("the prototype's fixtures cannot come back", () => {
     // hold is narrower: every strategyName() applied to a PUBLIC row is
     // guarded, and a screen that simply stops naming one is safer still.
     for (const screen of ["screens/Board.tsx", "screens/Profile.tsx", "Desktop.tsx"]) {
-      const src = FILES.find(([n]) => n === screen)![1];
+      const src = FILES.find(([n]) => n === `terminal/${screen}`)![1];
       for (const line of src.split(/\r?\n/)) {
         // A public row is `a`/`agent`; the owner's is `mine`.
         if (!/strategyName\(\s*(a|agent)\.glance/.test(line)) continue;

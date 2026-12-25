@@ -6,6 +6,7 @@
  */
 import dynamic from "next/dynamic";
 import { useEffect, useMemo } from "react";
+import { WiredProvider } from "@/components/WiredProvider";
 import { ConnectPlate, Lantern, Mark, Rope } from "./frame/corners";
 import { Framed, OwnerIs, useFrame, useOwner } from "./frame/frame";
 import { Him } from "./frame/him";
@@ -47,7 +48,7 @@ function House({ solana, perps }: { solana: boolean; perps: boolean }) {
   // While somebody writes on a phone, the row is out of the way.
   useEffect(() => { const root = document.documentElement, on = () => { const t = document.activeElement as HTMLElement | null; root.toggleAttribute("data-typing", !!t?.matches("input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable]")); }; document.addEventListener("focusin", on); document.addEventListener("focusout", on); return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", on); root.removeAttribute("data-typing"); }; }, []);
   return (
-    <OwnerIs shell={shell}><NowIs value={now}><Player>
+    <OwnerIs shell={shell}><WiredProvider tenant={shell.account?.session.hosted ? shell.account.session.address : null}><NowIs value={now}><Player>
       <div className="mw f" data-place={here.place} data-page={here.page} data-wide={wide || undefined} data-lay={lay} data-calm={calm || undefined} style={{ "--wall": `${wall}px`, "--floor": `${ground}px` } as React.CSSProperties}>
         <Him />
         <Stage grey={now.s.how.grey && here.place === "home"} words={{ got: say("got"), sold: say("sold"), sent: say("sent") }} />
@@ -56,7 +57,7 @@ function House({ solana, perps }: { solana: boolean; perps: boolean }) {
         <Corners />
         <StopHill />
       </div>
-    </Player></NowIs></OwnerIs>
+    </Player></NowIs></WiredProvider></OwnerIs>
   );
 }
 
