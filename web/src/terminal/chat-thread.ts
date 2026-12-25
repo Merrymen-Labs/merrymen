@@ -503,6 +503,12 @@ export function chatChips(c: {
   liveBlocker: string | null | undefined;
   stopped: boolean;
   latestSymbol: string | null;
+  /**
+   * What people call that coin, where the books know it only by the end of its
+   * address ("T3139F043B88"). Null is a coin with no name to ask by, and then
+   * nothing asks about it. Left out, the symbol is its name.
+   */
+  latestCalled?: string | null;
   holding: string[];
   lastAgent: string | null;
   perTrade: number | null;
@@ -518,7 +524,8 @@ export function chatChips(c: {
   if (c.liveBlocker || c.stopped || !c.latestSymbol) {
     context.push({ label: "Why can't you trade?", message: "Why can't you trade right now?" });
   }
-  if (c.latestSymbol) context.push({ label: `Why ${c.latestSymbol}?`, message: `Why did you trade ${c.latestSymbol}?` });
+  const called = c.latestCalled === undefined ? c.latestSymbol : c.latestCalled;
+  if (called) context.push({ label: `Why ${called}?`, message: `Why did you trade ${called}?` });
   context.push(
     c.holding.length
       ? { label: "What do you hold?", message: "What do you hold, and how is it doing?" }

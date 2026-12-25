@@ -480,6 +480,14 @@ describe("chips", () => {
     assert.ok(chatChips(base).length >= 2);
   });
 
+  it("a coin with no name to ask by is not asked about, and that is no reason to ask why it can't trade", () => {
+    // The books know a launched coin by the end of its address, and "Why T3139F043B88?" stood there as a question.
+    const label = (latestCalled: string | null) => chatChips({ ...base, latestSymbol: "T3139F043B88", latestCalled }).map((x) => x.label);
+    assert.deepEqual(label("PEPE"), ["Why PEPE?", "My strategy", "Trading limits"]);
+    assert.deepEqual(label(null), ["My strategy", "Trading limits"]);
+    assert.equal(chatChips({ ...base, latestSymbol: "T3139F043B88", latestCalled: "PEPE" })[0]!.message, "Why did you trade PEPE?");
+  });
+
   it("an agent that is trading is not asked why it can't", () => {
     const c = chatChips({ ...base, latestSymbol: "TSLA" });
     assert.ok(!c.some((x) => x.label === "Why can't you trade?"));

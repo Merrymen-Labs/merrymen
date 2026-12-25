@@ -64,6 +64,16 @@ export function calledWhat(symbol: string | null, name: string | null): string |
   return TAKEN.some((k) => k.key === key && !k.id.endsWith(end)) ? `a coin called ${plain}` : plain;
 }
 
+/**
+ * The one word somebody may ask about it by, or null. The words go out as the
+ * owner's own, and whoever launched a coin wrote its name: so it is one word of
+ * letters and digits, and never a sentence.
+ */
+export function oneName(symbol: string | null, name: string | null): string | null {
+  const called = symbol && !DERIVED_ID.test(symbol.toUpperCase()) ? plainName(symbol) : calledWhat(symbol, name);
+  return called && /^[\p{L}\p{N}$._-]{1,20}$/u.test(called) ? called : null;
+}
+
 /** What to call one whose name we do not have. Whoever launched it gave it a name: it is we who lack it, so nothing is said about the coin. */
 export const UNNAMED = "a coin we can't name";
 

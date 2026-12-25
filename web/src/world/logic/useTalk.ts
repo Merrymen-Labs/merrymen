@@ -26,6 +26,7 @@ import { isCircleStrategyId } from "@/terminal/strategy";
 import { loadTier } from "@/terminal/tier";
 import { notRunningNote } from "@/terminal/worker-stale";
 import { confirmWith } from "./confirmWith";
+import { oneName } from "./shared-name";
 
 /** What a line of the thread shows beside its words: the order's receipt, and the trade on its card. */
 export function lineFacts(m: ChatMessage) {
@@ -356,6 +357,7 @@ export function useTalk({
     liveBlocker: recovery ? null : liveBlocker,
     stopped: notTrading,
     latestSymbol: latest?.symbol ?? null,
+    latestCalled: latest ? oneName(latest.symbol, latest.displayName ?? null) : null,
     holding: positions.map((p) => p.symbol),
     lastAgent: [...chat.messages].reverse().find((m) => m.role === "agent" && !m.failed)?.text ?? null,
     perTrade,

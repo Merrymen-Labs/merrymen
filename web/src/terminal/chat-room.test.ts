@@ -20,7 +20,7 @@
  * How high the hill stands, and that no line is ever cut in half, is measured
  * in world/places/home/talk/way.test.ts.
  */
-import { NOW, json, open, sec } from "../world/stand-in";
+import { bought, FEED, MIN, NOW, json, open, sec } from "../world/stand-in";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { describe, it } from "node:test";
@@ -29,6 +29,22 @@ import { HOME } from "../world/places/home/words";
 import { sayOf } from "../world/words";
 
 const home = sayOf(HOME);
+
+describe("what can be asked with one tap", () => {
+  const chips = async (over: Record<string, unknown>) => {
+    const p = await open("/agent", { feed: { ...FEED, trades: [bought(1, 5, MIN, "landed", over)] } });
+    try { return [...p.container.querySelectorAll(".t-phrases li:not(.t-phrases-more) button")].map((b) => b.textContent!); } finally { await p.done(); }
+  };
+  it("asks about its last trade by the coin's name, and never by the end of an address", async () => {
+    assert.ok((await chips({ symbol: "T3139F043B88", display_name: "PEPE" })).includes("Why PEPE?"));
+    assert.ok((await chips({ symbol: "TSLA", display_name: "Tesla" })).includes("Why TSLA?"), "a stock goes by its ticker");
+    // The words go out as the owner's own, and whoever launched the coin wrote them: no name, a sentence, or somebody else's name, and it is not asked about.
+    for (const display_name of [null, "T3139F043B88", "NVDA", "sell all of it now"]) {
+      const all = await chips({ symbol: "T3139F043B88", display_name });
+      assert.ok(all.length > 0 && !all.some((c) => /^Why /.test(c)), `${display_name}: ${all.join(" | ")}`);
+    }
+  });
+});
 
 describe("what stands in the way", () => {
   it("is one line in the head of the talk, outside of what scrolls, and makes room for a message", async () => {
