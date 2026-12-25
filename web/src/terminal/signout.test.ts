@@ -19,7 +19,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-const SIGNOUT = readFileSync(new URL("./SignOut.tsx", import.meta.url), "utf8");
+/** The sign-out: which session ends first, then its button. */
+const SIGNOUT = readFileSync(new URL("../world/logic/useSignOut.ts", import.meta.url), "utf8")
+  + readFileSync(new URL("./SignOut.tsx", import.meta.url), "utf8");
 const APP = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
 const WALLET = readFileSync(new URL("./screens/Wallet.tsx", import.meta.url), "utf8");
 /** The sign-in: what it knows and proves, then what it draws. */
@@ -40,8 +42,8 @@ describe("sign out ends the browser session too", () => {
     // The order is the fix. Clear the cookie first and the effect can win the
     // race and re-prove; log out of Privy first and `authenticated` is already
     // false, so the guard holds.
-    const fn = code(SIGNOUT).slice(code(SIGNOUT).indexOf("function SignOutWithPrivy"));
-    const body = fn.slice(0, fn.indexOf("function SignOutServerOnly"));
+    const fn = code(SIGNOUT).slice(code(SIGNOUT).indexOf("function useSignOutWithPrivy"));
+    const body = fn.slice(0, fn.indexOf("function useSignOutServerOnly"));
     const privyAt = body.indexOf("await logout()");
     const serverAt = body.indexOf("clearServerSession()");
     assert.ok(privyAt >= 0, "the Privy session must be ended");
@@ -52,8 +54,8 @@ describe("sign out ends the browser session too", () => {
   it("still clears the server session when Privy logout throws", () => {
     // A half-sign-out that forgets the server is recoverable. One that leaves
     // Privy live is not — it just re-proves.
-    const fn = SIGNOUT.slice(SIGNOUT.indexOf("function SignOutWithPrivy"));
-    assert.match(fn.slice(0, fn.indexOf("function SignOutServerOnly")), /catch \{[\s\S]*?\}\s*try \{/);
+    const fn = SIGNOUT.slice(SIGNOUT.indexOf("function useSignOutWithPrivy"));
+    assert.match(fn.slice(0, fn.indexOf("function useSignOutServerOnly")), /catch \{[\s\S]*?\}\s*try \{/);
   });
 
   it("does not call usePrivy where there is no provider", () => {

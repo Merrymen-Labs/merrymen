@@ -175,6 +175,12 @@ describe("each old screen runs on its lifted logic", () => {
     assert.match(code("terminal/FirstVisit.tsx"), /<AccountTour key=\{owner \?\? "anonymous"\} tenant=\{owner\}/);
   });
 
+  it("signing out on useSignOut, in both kinds of build", () => {
+    const decides = ['"/api/auth/logout"', "usePrivy()", "await logout()", "Sign-out did not finish."];
+    runsOn("terminal/SignOut.tsx", "world/logic/useSignOut.ts", "} = useSignOutWithPrivy({ after, onStart, onError });", decides);
+    runsOn("terminal/SignOut.tsx", "world/logic/useSignOut.ts", "} = useSignOutServerOnly({ after, onStart, onError });", decides);
+  });
+
   it("the wallet sign-in on useWalletSignIn", () => {
     runsOn("terminal/HostedControls.tsx", "world/logic/useWalletSignIn.ts", "=useWalletSignIn({onDone});", [
       `method:"personal_sign"`,

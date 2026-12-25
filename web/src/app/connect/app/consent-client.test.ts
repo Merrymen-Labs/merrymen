@@ -22,7 +22,8 @@ const handle = "tab-local-connection-request";
 
 before(() => {
   const file = fileURLToPath(new URL("./ConsentClient.tsx", import.meta.url));
-  const signOut = fileURLToPath(new URL("../../../terminal/SignOut.tsx", import.meta.url));
+  /** The sign-out: its button, and what it does (world/logic/useSignOut.ts). */
+  const signOut = [new URL("../../../terminal/SignOut.tsx", import.meta.url), new URL("../../../world/logic/useSignOut.ts", import.meta.url)].map((url) => fileURLToPath(url));
   const require = createRequire(import.meta.url);
   const loader = Module as unknown as { _load: (id: string, parent: { filename?: string }, isMain: boolean) => unknown };
   const load = loader._load;
@@ -30,10 +31,9 @@ before(() => {
     if (parent?.filename === file && id === "@/terminal/HostedControls") return {
       SignIn: ({ onDone }: { onDone: () => void }) => React.createElement("button", { onClick: () => { signedIn = true; onDone(); } }, "Finish test sign-in"),
     };
-    if (parent?.filename === signOut) {
+    if (parent?.filename && signOut.includes(parent.filename)) {
       if (id === "@privy-io/react-auth") return { usePrivy: () => ({ logout: async () => { events.push("privy"); await logoutPrivy.promise; if (failPrivyLogout) throw new Error("Privy unavailable"); } }) };
       if (id === "@/lib/privy-client") return { privyEnabled: () => true };
-      if (id === "./HostedControls") return require(fileURLToPath(new URL("../../../terminal/request-json.ts", import.meta.url)));
     }
     return load.call(this, id, parent, isMain);
   });
