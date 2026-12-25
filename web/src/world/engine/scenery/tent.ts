@@ -20,8 +20,6 @@ import {
   arrow, barrel, basket, bell, BELL, bellFrame, Bench, birdBody, birdWing, blossom, BOUGH, BOW, bowLimb, BOX, boxDoor, CANDLE, candle, candleFoot, card, clapper, cord, DESK, desk, disc, easel, gatePost, gateWing, gear, gilt, GLASS, hay, HOOKS, horn, inkpot, IRON, ironBox, ironLantern, kettle, key, keyBoard, keyRing, LAMP, Lent, letterSheet, lockBody, lockBow, loft, mirrorFrame, moonflower, Moths, much, NET, netBag, netPole, oilCan, oilLamp, onCord, overCloth, plain, pole, quill, RACK, rack, Rope, shadeOf, slab, sleepingCat, soundRings, chip, stall, stone, straw, stub, Swing, tripod, trunk, trunkLid, washing, wish, WOOD, type P3, Twin,
 } from "./things-soil-tent";
 
-/** What the page says about the tent. */
-type Told = Facts["tent"] & { move?: { n: number; name: Move } };
 /** The way he faces when he looks into the glass. */
 const GLASSWARD = 0.66;
 /** And when only his face is looked at: his back to the tent, so his hair stands before its bright cloth. */
@@ -558,15 +556,15 @@ export class Tent implements Corner {
     const w = this.twist; if (f.turn !== w.heard) { w.heard = f.turn; w.to = f.turn ?? 0; if (!w.to) w.x.x = Math.atan2(Math.sin(w.x.x), Math.cos(w.x.x)); /* back the short way, however often he went round */ }
     this.draw(f.draw ?? null);
     // These are counted by the page. What the first word about the tent says is where they begin; only a higher number is news.
-    const said = f as Told, now = { shot: f.shot ?? 0, ring: f.ring ?? 0, move: said.move?.n ?? 0 }, was = this.heard ?? now; this.heard = now;
-    if (now.shot > was.shot) this.shoot(); if (now.ring > was.ring) this.ring(); if (said.move && now.move > was.move) this.show(said.move.name);
+    const now = { shot: f.shot ?? 0, ring: f.ring ?? 0, move: f.move?.n ?? 0 }, was = this.heard ?? now; this.heard = now;
+    if (now.shot > was.shot) this.shoot(); if (now.ring > was.ring) this.ring(); if (f.move && now.move > was.move) this.show(f.move.name);
   }
   private heard: { shot: number; ring: number; move: number } | null = null;
   /** A movement somebody asked for, until he can do it. */
   private asked: { name: Move; at: number } | null = null;
   /** He turns to whoever is looking and does it once, before the mirror. */
   show(name: Move) {
-    const s = this.stops.get("mirror"), me = this.me; if (!s || this.of(this.spot) !== "mirror") return; this.asked = { name, at: this.t }; if (!me || !this.at(s) || !me.body.moves.has(name)) return;
+    const s = this.stops.get("mirror"), me = this.me; if (!s || this.of(this.spot) !== "mirror" || (me && !me.body.moves.has(name))) return; this.asked = { name, at: this.t }; if (!me || !this.at(s)) return;
     this.asked = null; this.run(this.once(me, s, name));
   }
   private *once(me: Actor, s: Stop, name: Move): Script {
