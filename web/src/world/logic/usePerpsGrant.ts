@@ -22,7 +22,7 @@ import { guardPerpsSigner } from "@/terminal/perps-client";
 import { requestJson } from "@/terminal/request-json";
 import { usePerpsAccount } from "@/terminal/usePerpsAccount";
 import type { PrivyOwner } from "@/terminal/usePrivyOwner";
-import { currentStopFence, rememberStopped, useStopFence, wasStopped } from "@/terminal/StopAllAgents";
+import { currentStopFence, rememberStopped, useStopFence, wasStopped } from "./useStopAll";
 
 /**
  * A new Perps wallet's limits. The lifetime is the shared monthly default, and

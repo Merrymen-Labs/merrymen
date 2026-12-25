@@ -33,8 +33,7 @@ export interface KnownAccount {
  * "nobody could name one", never "there is none".
  */
 export function knownAccount(account: AccountState | null | undefined): KnownAccount | null {
-  const status = account?.status as (AccountState["status"] & { last?: KnownAccount }) | undefined;
-  return status?.grant ?? status?.last ?? null;
+  return account?.status.grant ?? account?.status.last ?? null;
 }
 
 export type Hand =

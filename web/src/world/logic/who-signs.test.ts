@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import Module, { createRequire } from "node:module";
 import { describe, it } from "node:test";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { AccountState } from "@/terminal/account-state";
 import { knownAccount, whoSigns, type KnownAccount } from "./who-signs";
 
@@ -83,5 +86,19 @@ describe("whose hand signs a withdrawal, row by row", () => {
     for (const owner of [MINE, OTHER]) for (const signIn of [null, MINE, OTHER]) for (const session of [true, false]) for (const slot of ["server", "saved"] as const) {
       assert.notEqual(whoSigns({ [slot]: signedIn(owner), signIn, session }).hand, "key");
     }
+  });
+});
+
+describe("the old page for taking money out", () => {
+  it("is handed the account the server names, also the one a stopped agent had", () => {
+    const seen: (KnownAccount | null | undefined)[] = [], loader = Module as unknown as { _load: (id: string, ...rest: unknown[]) => unknown }, load = loader._load, all = globalThis as unknown as { React?: typeof React }, was = all.React;
+    all.React = React;
+    loader._load = function (this: unknown, id: string, ...rest: unknown[]) { return id === "@/components/RecoverPanel" ? { RecoverPanel: ({ server }: { server?: KnownAccount | null }) => { seen.push(server); return null; } } : load.call(this, id, ...rest); };
+    try {
+      const { FundingPanel } = createRequire(import.meta.url)("../../terminal/HostedControls") as typeof import("../../terminal/HostedControls");
+      const grant = { ...signedIn(MINE), caps: { perTradeUsdg: 10, dailyUsdg: 50 } };
+      for (const status of [{ exists: false, stored: true, last: older }, { exists: true, grant }, { exists: false }]) renderToStaticMarkup(React.createElement(FundingPanel, { mode: "withdraw", account: { session: { hosted: true, address: MINE }, status: status as AccountState["status"] }, onClose() {} }));
+      assert.deepEqual(seen, [older, grant, null]);
+    } finally { loader._load = load; all.React = was; }
   });
 });

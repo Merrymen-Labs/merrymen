@@ -21,6 +21,7 @@ import { StoppedAgentCard } from "./StoppedAgent";
 import { fundingNotices, ownerKeyHere, type EnergyWords } from "@/world/logic/fundingNotices";
 import { useRiskLevel } from "@/world/logic/useRiskLevel";
 import { useWalletSignIn } from "@/world/logic/useWalletSignIn";
+import { knownAccount } from "@/world/logic/who-signs";
 
 export type { AccountState } from "./account-state";
 // Moved to its own module so it can be executed in a test; re-exported so no import moves.
@@ -88,7 +89,7 @@ export function AccountEntry({account,accountFailed=false,portfolio="ok",retryin
 export function FundingPanel({mode,account,onClose}:{mode:"deposit"|"withdraw";account:AccountState;onClose:()=>void}) {
   const [ownerKey]=useState(()=>ownerKeyHere(account));
   const grant=account.status.grant;
-  return <section className="hosted-funding"><header className="flow-top"><span>{mode==="deposit" ? "Add money" : "Withdraw"}</span><button aria-label="Close funding" onClick={onClose}><X size={18}/></button></header>{mode==="withdraw" ? <>{grant && <GloamWithdrawal account={grant.smartAccount as `0x${string}`} chainId={grant.chainId} ownerKey={ownerKey ? ownerKey as `0x${string}` : undefined}/>}<RecoverPanel initialOwnerKey={ownerKey}/></> : grant ? <>
+  return <section className="hosted-funding"><header className="flow-top"><span>{mode==="deposit" ? "Add money" : "Withdraw"}</span><button aria-label="Close funding" onClick={onClose}><X size={18}/></button></header>{mode==="withdraw" ? <>{grant && <GloamWithdrawal account={grant.smartAccount as `0x${string}`} chainId={grant.chainId} ownerKey={ownerKey ? ownerKey as `0x${string}` : undefined}/>}<RecoverPanel initialOwnerKey={ownerKey} server={knownAccount(account)}/></> : grant ? <>
     {/* THE ADDRESS FIRST. This panel used to open with a paragraph about
         stuck funds, then blocker advice, then a long $MERRYMEN energy note,
         and only then the one thing a person came here to do. Now it is the

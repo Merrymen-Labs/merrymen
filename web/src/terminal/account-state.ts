@@ -6,6 +6,7 @@
  */
 import type { EnergyStatus } from "@merrymen/core";
 import type { GrantBalances } from "@/lib/grant-balances";
+import type { LastAccount } from "@/lib/last-account";
 import type { GrantPermissionView } from "@/lib/session";
 import type { FleetRecoveryView } from "../../../worker/src/fleet-recovery";
 
@@ -37,5 +38,5 @@ export interface AccountState {
    * today (AgentStatus.energy). Null or absent is "not said yet", never an
    * empty allowance and never a zero balance.
    */
-  status: {exists: boolean; /** Authenticated tenant bound to hosted /api/grants responses. */ tenant?: string | null; /** Hosted, with `exists` false: the record is held, stopped for a renewal (grants/route.ts AgentStatus). */ stored?: true; recovery?: FleetRecoveryView | null; mode?: "paper" | "live" | "idle" | null; liveBlocker?: string | null; workerAliveAt?: number | null; workerStale?: boolean | null; heartbeatUnread?: true; gasSponsored?: boolean | null; balances?: GrantBalances; energy?: EnergyStatus | null; grant?: GrantPermissionView & {smartAccount: string; chainId:number; caps:{perTradeUsdg:number; dailyUsdg:number}}};
+  status: {exists: boolean; /** Authenticated tenant bound to hosted /api/grants responses. */ tenant?: string | null; /** Hosted, with `exists` false: the record is held, stopped for a renewal (grants/route.ts AgentStatus). */ stored?: true; /** With `exists` false: the account of the agent that was stopped (last-account.ts). Absent when nobody could name one, which is not "there is none". */ last?: LastAccount; recovery?: FleetRecoveryView | null; mode?: "paper" | "live" | "idle" | null; liveBlocker?: string | null; workerAliveAt?: number | null; workerStale?: boolean | null; heartbeatUnread?: true; gasSponsored?: boolean | null; balances?: GrantBalances; energy?: EnergyStatus | null; grant?: GrantPermissionView & {smartAccount: string; chainId:number; caps:{perTradeUsdg:number; dailyUsdg:number}}};
 }
