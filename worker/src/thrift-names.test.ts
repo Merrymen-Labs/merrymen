@@ -79,9 +79,22 @@ test("a question that is never answered holds nobody up, and is given up after a
 test("the reading: symbol and name of each, and null where one of them is missing", async () => {
   const calls: { address: string; functionName: string }[] = [];
   const ok = (result: unknown) => ({ status: "success", result }), no = { status: "failure", error: new Error("reverted") };
-  const client = { multicall: async (o: { contracts: { address: string; functionName: string }[] }) => { calls.push(...o.contracts); return [ok("CHUMP"), ok("Chump"), ok("X"), no, no, ok("Y"), ok("L".repeat(5_000)), ok("")]; } };
+  const client = { multicall: async (o: { contracts: { address: string; functionName: string }[] }) => { if (o.contracts.length === 2) return [no, no]; calls.push(...o.contracts); return [ok("CHUMP"), ok("Chump"), ok("X"), no, no, ok("Y"), ok("L".repeat(5_000)), ok("")]; } };
   const said = await readNames(() => client as never)([at(1), at(2), at(3), at(4)]);
   assert.deepEqual(calls.map((c) => `${Number(c.address)}.${c.functionName}`), ["1.symbol", "1.name", "2.symbol", "2.name", "3.symbol", "3.name", "4.symbol", "4.name"]);
   assert.deepEqual(said.slice(0, 3), [{ symbol: "CHUMP", name: "Chump" }, null, null]);
   assert.deepEqual([said[3]!.symbol.length, said[3]!.name], [160, ""]);
+});
+
+test("a contract that burns the gas of the question costs only itself its name", async () => {
+  const BAD = at(0xbad), asked: number[] = [];
+  const ok = (result: string) => ({ status: "success", result }), no = { status: "failure", error: new Error("out of gas") };
+  const client = { multicall: async ({ contracts }: { contracts: { address: string }[] }) => { asked.push(contracts.length / 2); return contracts.map((c) => (contracts.some((x) => x.address === BAD) ? no : ok(`C${Number(c.address)}`))); } };
+  assert.deepEqual(await readNames(() => client as never)([at(1), BAD, at(2)]), [{ symbol: "C1", name: "C1" }, null, { symbol: "C2", name: "C2" }]);
+  assert.deepEqual(asked, [3, 1, 1, 1], "all at once, and then each that said nothing, once");
+  // A question nobody answers at all is still nobody's name, and no more than one question a coin.
+  asked.length = 0;
+  const dead = { multicall: async ({ contracts }: { contracts: unknown[] }) => { asked.push(contracts.length / 2); if (contracts.length === 2) throw new Error("429"); return contracts.map(() => no); } };
+  assert.deepEqual(await readNames(() => dead as never)([at(1), at(2)]), [null, null]);
+  assert.deepEqual(asked, [2, 1, 1]);
 });

@@ -474,6 +474,8 @@ export interface TrencherDeps {
   /** When required, no rule-based entry may bypass a fresh Brain approval. */
   brainRequired?: boolean;
   brainOrder?: (symbol: string, token: string, price8: bigint, held: boolean) => TrenchBrainOrder | null;
+  /** An order that was taken and is left alone after all: whoever waits for it hears that none is coming, and why. */
+  brainUnused?: (symbol: string, token: string, decisionId: string, reason: string) => void;
   cfg: TrencherConfig;
   swapRouter: `0x${string}`;
   usdgToken: `0x${string}`;
@@ -696,8 +698,14 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
           if (approved < size) size = approved;
           if (size <= 0n || size > snap.spendHeadroomUsdg || size > snap.perTradeCapUsdg) continue;
           // The network keeps the same of a smaller purchase, so the size the
-          // Brain settled on is asked again.
-          if (saving?.coin(c, size)) continue;
+          // Brain settled on is asked again. Its review was paid, so a no is
+          // said: the decision is not left standing as a purchase to come.
+          const small = saving?.coin(c, size) ?? null;
+          if (small) {
+            deps.onNote?.("ok", `trencher: passing on ${c.symbol} — ${THRIFT_WHY[small]}`);
+            deps.brainUnused?.(c.symbol, c.token, brain.decisionId, THRIFT_WHY[small]);
+            continue;
+          }
         }
         deps.onNote?.(
           "ok",
@@ -731,7 +739,9 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
       // Every coin that was good enough was too dear or too new: a reason, and
       // the owner's to hear. Not while one fitted a moment ago.
       if (deps.thrift && intents.length === 0 && leftAlone > 0 && nowSec - fittedSec > NETWORK_WAIT_SEC) {
-        return { intents, why, idle: { code: "trench-saving", no: "coins", max: deps.thrift.rules.maxBuys } };
+        // The slow way takes only coins younger than the savings let through.
+        const never = deps.cfg.maxAgeSec < deps.thrift.rules.minAgeSec;
+        return { intents, why, idle: { code: "trench-saving", no: "coins", max: deps.thrift.rules.maxBuys, ...(never ? { never: true as const } : {}) } };
       }
       return { intents, why };
     },

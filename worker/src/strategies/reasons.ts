@@ -229,7 +229,7 @@ export type Why =
    * once per change of sentence. `max` is the house's number of purchases in
    * 24 hours, which does not move.
    */
-  | { code: "trench-saving"; no: ThriftRefusal | "coins"; max: number }
+  | { code: "trench-saving"; no: ThriftRefusal | "coins"; max: number; /** The way that is chosen looks only at coins the savings leave alone. */ never?: true }
   /**
    * NOTHING BOUGHT, AND IT IS THE SIGNATURE — every leg that was left to buy
    * is a coin the signed key cannot sell back, so the wall refuses the buy.
@@ -644,7 +644,7 @@ export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
         case "network-unread":
           return `nothing bought — I can't read what the network charges, so I don't know what a trade would cost. I can still sell`;
         default:
-          return `nothing bought — the coins that passed my other checks are too new or cost too much to trade, so I leave them alone and keep looking`;
+          return `nothing bought — the coins that passed my other checks are too new or cost too much to trade, so I leave them alone${w.never ? ". With fast exits off I look only at coins of a day and younger, so I buy nothing until they are turned on" : " and keep looking"}`;
       }
     case "legs-locked":
       // NO "selling is never blocked" CLAUSE, unlike its siblings. Those are

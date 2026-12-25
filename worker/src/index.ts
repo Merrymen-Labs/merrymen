@@ -3513,6 +3513,8 @@ async function main() {
           const one = await oneTradeGasUsdg();
           return one === null ? null : Number(one);
         },
+        // What the Brain's order is cut to below (brainOrder).
+        most: () => (active && fast ? BigInt(Math.floor(Math.min(cfg.llmMaxActionUsdg * 1e6, Number(active.limits.perTradeUsdg)))) : null),
       });
       thriftDesks.set(size, desk);
     }
@@ -3544,6 +3546,7 @@ async function main() {
         // an ENTRY's bound, never raise it — and never touches a held coin's
         // SELL: an entry ceiling must not shrink an exit.
         brainOrder: (symbol, token, price8, held) => trenchBrain.take(symbol, token, price8, earlyEntryBound(Math.min(c.llmMaxActionUsdg, active ? Number(active.limits.perTradeUsdg) / 1e6 : 0), earlyBook.maxUsdgFor(token), held), held),
+        brainUnused: (symbol, token, decisionId, reason) => trenchBrain.onDrop?.(`Brain BUY ${symbol} not used: ${reason}`, decisionId, { symbol, token, action: "buy", reason, decisionId }),
         usdgToken: CASH.USDG as `0x${string}`,
         candidates: trenchCandidates,
         open: trenchOpen,

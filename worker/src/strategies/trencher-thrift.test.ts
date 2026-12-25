@@ -1,9 +1,9 @@
 /** The savings (thrift.ts) inside the Trencher's own tick: what is bought, in which order, and that a sale never asks them. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NETWORK_WAIT_SEC, THRIFT, ThriftDesk } from "../thrift";
+import { NETWORK_WAIT_SEC, THRIFT, ThriftDesk, thriftRules } from "../thrift";
 import { publishesIdle, renderWhy } from "./reasons";
-import { fastPurchase, makeTrencher, TRENCHER_FAST, type Candidate, type OpenPosition, type TrencherDeps } from "./trencher";
+import { fastPurchase, makeTrencher, TRENCHER_DEFAULTS, TRENCHER_FAST, type Candidate, type OpenPosition, type TrencherDeps } from "./trencher";
 import { takeTick, type Snapshot } from "./types";
 
 const DAY = 86_400;
@@ -114,6 +114,41 @@ test("while a coin fitted a moment ago, none fitting is not said", async () => {
 test("a purchase the Brain made smaller is asked again: the network keeps the same of it", async () => {
   assert.equal((await trencher([coin(1)], { approves: 2 }).tick()).intents.length, 1, "four cents of two dollars");
   assert.equal((await trencher([coin(1)], { approves: 1.9 }).tick()).intents.length, 0, "four cents of 1.90 is over 2 %");
+});
+
+test("an owner's limit too small for the network's fee is told before a review is paid, and a higher one is asked afresh", async () => {
+  let most = 1_000_000n;
+  const thrift = new ThriftDesk(THRIFT, TRENCHER_FAST.perEntryUsdg, { bought: () => 0, network: () => 16_100, most: () => most });
+  const t = trencher([coin(1)], { approves: 1, thrift });
+  const { intents, idle } = await t.tick();
+  assert.equal(intents.length, 0);
+  assert.deepEqual(idle, { code: "trench-saving", no: "network-dear", max: 2 });
+  assert.deepEqual(t.asked, [], "nobody was paid to look");
+  // The half hour the desk waits is for a purchase of that size and smaller ones.
+  most = 900_000n;
+  assert.equal((await thrift.day()).no, "network-dear");
+  most = 50_000_000n;
+  assert.equal((await thrift.day()).no, null);
+  assert.equal((await trencher([coin(1)], { thrift }).tick()).intents.length, 1);
+});
+
+test("a size the Brain itself made too small is said, and its decision is reported as not used", async () => {
+  const unused: string[] = [];
+  const t = trencher([coin(1)], { approves: 1, network: 16_100, brainUnused: (_s, _t, id) => { unused.push(id); } });
+  assert.equal((await t.tick()).intents.length, 0);
+  assert.deepEqual(unused, ["d-C1"]);
+  assert.match(t.notes.join("\n"), /passing on C1 — the network takes too much/);
+});
+
+test("the slow way can buy nothing while the savings are on, and does not say that it keeps looking", async () => {
+  const size = TRENCHER_DEFAULTS.perEntryUsdg;
+  for (const ageSec of [DAY / 4, DAY - 60]) {
+    const { intents, idle } = await trencher([coin(1, { ageSec })], { cfg: TRENCHER_DEFAULTS, brainRequired: false, thrift: new ThriftDesk(thriftRules({}, size)!, size, { bought: () => 0, network: () => 16_000 }) }).tick();
+    assert.equal(intents.length, 0);
+    assert.match(renderWhy(idle!), /until they are turned on$/);
+    assert.doesNotMatch(renderWhy(idle!), /keep looking/);
+  }
+  assert.match(renderWhy((await trencher([coin(1, { ageSec: DAY })]).tick()).idle!), /keep looking$/);
 });
 
 test("the size of a purchase: $2.50, what the house wrote, never over the vault's $5", () => {

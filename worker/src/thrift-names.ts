@@ -21,8 +21,21 @@ const KEPT_MS = 3_600_000, MISSED_MS = 300_000, GIVEN_UP_MS = 60_000;
 /** A contract may call itself anything of any length. */
 const LONGEST = 160;
 
-/** The reading itself: one multicall. A token that does not say both is null. */
+/**
+ * The reading itself: one multicall. A token that does not say both is null.
+ *
+ * WHOEVER SAID NOTHING IS ASKED AGAIN ALONE. Anybody can write a contract whose
+ * name() uses up the gas of the whole question, and then nobody in it has said
+ * anything: one such coin on the list left every coin without a name, and
+ * nothing was bought for as long as it stood there.
+ */
 export const readNames = (client: () => Pick<PublicClient, "multicall">): ReadNames => async (tokens) => {
+  const said = await ask(client, tokens);
+  if (tokens.length < 2) return said;
+  return Promise.all(said.map((one, i) => one ?? ask(client, [tokens[i]!]).then(([alone]) => alone ?? null, () => null)));
+};
+
+async function ask(client: () => Pick<PublicClient, "multicall">, tokens: readonly Token[]): Promise<(Called | null)[]> {
   const said = await client().multicall({
     contracts: tokens.flatMap((address) => [{ address, abi: erc20Abi, functionName: "symbol" }, { address, abi: erc20Abi, functionName: "name" }] as const),
     allowFailure: true,
@@ -36,7 +49,7 @@ export const readNames = (client: () => Pick<PublicClient, "multicall">): ReadNa
     const symbol = text(2 * i), name = text(2 * i + 1);
     return symbol === null || name === null ? null : { symbol, name };
   });
-};
+}
 
 export class ThriftNames {
   private readonly known = new Map<string, { at: number; called: Called | null }>();

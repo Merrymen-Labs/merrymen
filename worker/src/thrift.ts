@@ -198,6 +198,8 @@ export interface ThriftReads {
   bought(): number | null | Promise<number | null>;
   /** What the network keeps of one trade now, micro-USDG, or null. */
   network(): number | null | Promise<number | null>;
+  /** The most one purchase may be now by the owner's own limits, micro-USDG. */
+  most?(): bigint | null;
 }
 
 /** The day as it was read for one look, and what it says. */
@@ -218,7 +220,8 @@ export interface ThriftDay {
  * reading that fails is answered by the last one while that is no older.
  */
 export class ThriftDesk {
-  private dearUntil = 0;
+  /** Until when the network counts as dear, and for a purchase of what size it was found so. */
+  private dear = { until: 0, size: 0n };
   private lastFee: { usdg: number; at: number } | null = null;
 
   constructor(
@@ -241,13 +244,17 @@ export class ThriftDesk {
     const now = this.nowSec();
     if (fee !== null && fee > 0) this.lastFee = { usdg: fee, at: now };
     const networkUsdg = this.lastFee && now - this.lastFee.at <= NETWORK_WAIT_SEC ? this.lastFee.usdg : null;
-    const day = { bought, networkUsdg, purchaseUsdg: Number(this.purchaseUsdg) };
+    // AN OWNER'S LIMIT BELOW THE SIZE OF A PURCHASE makes it smaller, and the
+    // network keeps the same of it. Judged here, before a review is paid for a
+    // purchase that would then be left alone every time.
+    const most = this.reads.most?.() ?? null, size = most !== null && most > 0n && most < this.purchaseUsdg ? most : this.purchaseUsdg;
+    const day = { bought, networkUsdg, purchaseUsdg: Number(size) };
     let no = thriftRefusal(day, this.rules);
-    if (no === "network-dear") this.dearUntil = now + NETWORK_WAIT_SEC;
-    else if (no === null && now < this.dearUntil) no = "network-dear";
+    if (no === "network-dear") this.dear = { until: now + NETWORK_WAIT_SEC, size };
+    else if (no === null && now < this.dear.until && size <= this.dear.size) no = "network-dear";
     return {
       no,
-      coin: (coin, purchaseUsdg = this.purchaseUsdg) =>
+      coin: (coin, purchaseUsdg = size) =>
         no ?? thriftRefusal({ ...day, purchaseUsdg: Number(purchaseUsdg), coin: { poolFee: coin.poolFee ?? null, ageSec: coin.ageSec, called: coin.called ?? null } }, this.rules),
     };
   }
