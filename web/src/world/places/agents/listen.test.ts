@@ -38,6 +38,8 @@ describe("whom mine listens to", () => {
   it("wears the cord in the ranking and round the fire, and nobody else does; it is said in words as well", async () => {
     // A slug of the same length and letters is somebody else. One without an address of its own is nobody the list could mean.
     for (const at of ["/leaders", "/groupchat"]) { await go(at, [SHOGUN, "", "robin"]); assert.deepEqual(corded(), ["Shogun"], at); assert.match(plain(p.container.querySelector(".ag-tied .mw-sr")), /mine listens to this one/); assert.match(p.hill(), /Mine listens to those who wear a cord\./); }
+    // The cord goes round the face and never in its place: beside the others it stands as large as they do.
+    const wide = (e: Element) => e.querySelector<HTMLElement>(".mw-face-box")!.style.width, rows = [...p.container.querySelectorAll(".ag-tied")].map((e) => e.closest("li")!); assert.ok(rows.length > 0); for (const r of rows) for (const other of r.parentElement!.children) if (other.querySelector(".mw-face-box")) assert.equal(wide(other), wide(r));
     await go("/leaders", []); assert.deepEqual(corded(), []); assert.doesNotMatch(p.hill(), /wear a cord/);
   });
   it("nobody who is not signed in is asked about, and nobody wears one", async () => {
