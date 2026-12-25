@@ -6,11 +6,18 @@
  * a Disconnect button that takes effect on the assistant's next request.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { KeyRound, Plug, ShieldCheck, Unplug } from "lucide-react";
 import { fullDateTime } from "@/lib/format";
-import { SignIn } from "@/terminal/HostedControls";
 import { installLinks } from "@/mcp/install-links";
-import { BrandLockup } from "../BrandLockup";
+import { Outside } from "@/world/places/outside/Outside";
+import { SignIn } from "@/world/places/outside/SignIn";
+import { Beside } from "@/world/places/outside/parts";
+import { Bow } from "@/world/kit/bow";
+import { Mist, Paper, Tag, Trouble } from "@/world/kit/paper";
+import { Pegs } from "@/world/kit/pegs";
+import { Aside, Plate } from "@/world/kit/plate";
+import { Quill } from "@/world/kit/quill";
+import { Tick } from "@/world/kit/tick";
+import { YesCard } from "@/world/kit/yes-card";
 
 interface ScopeTag { id: string; title: string; level: string }
 interface Connection {
@@ -162,73 +169,71 @@ export function AppsClient() {
     else await createToken(fresh);
   }
 
+  const none = listing?.connections.length === 0;
   return (
-    <div className="terminal-host partner-connect mcp-connect">
-      <header className="connect-header">
-        <BrandLockup />
-        <span className="connect-header-label"><ShieldCheck size={14} aria-hidden /> Connected apps</span>
-      </header>
-      <main className="connect-main">
-        <div className="connect-context">
-          <span className="connect-eyebrow">WHO CAN REACH YOUR AGENT</span>
-          <h1>Connected<br />apps.</h1>
-          <p>AI assistants you connected (Claude, Codex and others) and personal access tokens. Disconnecting takes effect on the app’s next request. Your agent keeps running either way.</p>
-          {listing && <p className="mcp-note">Server address: <code>{listing.endpoint}</code> · <a href="/connect/mcp">How to connect</a></p>}
-        </div>
-        <section className="connect-panel" aria-busy={loading}>
-          {loading && <div className="connect-wait" role="status"><span className="connect-spinner" aria-hidden />Loading…</div>}
-          {!loading && signedOut && <>
-            <h2>{pending ? `Your session ended; sign in to finish ${pending.kind === "revoke" ? `disconnecting ${pending.name}` : "creating the token"}.` : "Sign in to see your connected apps."}</h2>
-            {pending && <p className="mcp-note">Nothing was {pending.kind === "revoke" ? "disconnected" : "created"} yet. Once you are signed in, it is finished as you pressed it.</p>}
-            <SignIn onDone={() => void afterSignIn()} />
+    <Outside
+      first="Who can reach your agent"
+      title="Connected apps."
+      who={error ? "johnPalms" : issued ? "johnThumb" : none ? "call" : "fold"}
+      long
+      foot={<p>Merrymen never shares your keys or moves funds for a connected app.</p>}
+    >
+      <p>AI assistants you connected (Claude, Codex and others) and personal access tokens. Disconnecting takes effect on the app’s next request. Your agent keeps running either way.</p>
+      {listing && <p className="o-quiet">Server address: <code>{listing.endpoint}</code> · <a href="/connect/mcp">How to connect</a></p>}
+      <section className="o-part" aria-busy={loading}>
+        {loading && <Mist>Loading…</Mist>}
+        {!loading && signedOut && <>
+          <h2>{pending ? `Your session ended; sign in to finish ${pending.kind === "revoke" ? `disconnecting ${pending.name}` : "creating the token"}.` : "Sign in to see your connected apps."}</h2>
+          {pending && <p>Nothing was {pending.kind === "revoke" ? "disconnected" : "created"} yet. Once you are signed in, it is finished as you pressed it.</p>}
+          <SignIn onDone={() => void afterSignIn()} />
+        </>}
+        {/* The controls are hidden while signed out: nothing pressed there could be sent. */}
+        {!loading && listing && !signedOut && <>
+          {/* Nothing connected: offer the same one-click install as the connect hub, not a bare address. */}
+          {none && <>
+            <p>Nothing is connected. Add Merrymen to Claude in one click, or pick another assistant.</p>
+            <div className="o-acts"><Plate href={installLinks(listing.endpoint).claude}>Add Merrymen to Claude<span className="mw-sr"> (opens in a new tab)</span></Plate><Aside href="/connect/mcp">Other assistants</Aside></div>
           </>}
-          {/* The controls are hidden while signed out: nothing pressed there could be sent. */}
-          {!loading && listing && !signedOut && <>
-            {/* Nothing connected: offer the same one-click install as the connect hub, not a bare address. */}
-            {listing.connections.length === 0 && <div className="mcp-hub-empty">
-              <p className="mcp-note">Nothing is connected. Add Merrymen to Claude in one click, or pick another assistant.</p>
-              <a className="flow-primary" href={installLinks(listing.endpoint).claude} target="_blank" rel="noopener noreferrer">Add Merrymen to Claude<span className="sr-only"> (opens in a new tab)</span></a>
-              <a className="connect-cancel" href="/connect/mcp">Other assistants</a>
-            </div>}
-            <ul className="mcp-apps">{listing.connections.map((c) => (
-              <li key={c.id} className="mcp-app">
-                <header>
-                  <div>
-                    <h3>{c.kind === "personal" ? <><KeyRound size={14} aria-hidden /> {c.clientName ?? "Personal token"}</> : <><Plug size={14} aria-hidden /> {c.clientName ?? c.clientHost ?? "AI assistant"}</>}</h3>
-                    <div className="mcp-meta">{c.kind === "personal" ? "Personal access token" : `via ${c.clientHost ?? c.clientId}`} · connected {when(c.createdAt)} · last used {when(c.lastUsedAt)}</div>
-                    {/* The same app can be connected twice, once per address: say which this one is. */}
-                    {c.profile === "directory" && <div className="mcp-meta">Via the Claude directory listing, which can never suggest trades, setting changes or posts</div>}
-                    <div className="mcp-meta">Agents: {c.agentSlugs.length ? c.agentSlugs.join(", ") : "none (research only)"}</div>
-                  </div>
-                </header>
-                <ul className="mcp-tags">{c.scopes.filter((s) => s.id !== "offline_access").map((s) => <li key={s.id} className={s.level === "sensitive" ? "sensitive" : ""}>{s.title}</li>)}</ul>
-                {c.recent.length > 0 && <details><summary>Recent activity</summary><ul className="mcp-activity">{c.recent.map((r, i) => <li key={i}>{when(r.at)} · {r.action.replace(/^tool:/, "")} · {r.outcome}</li>)}</ul></details>}
-                {confirm === c.id
-                  ? <div className="connect-disconnect"><p>Disconnect {c.clientName ?? "this app"}? It will stop working immediately, and anything it prepared that you have not approved yet is cancelled.</p><div><button className="connect-danger" disabled={busy === c.id} onClick={() => void revoke(c.id, c.clientName ?? c.clientHost ?? "this app")}>{busy === c.id ? "Disconnecting…" : "Disconnect"}</button><button className="connect-cancel" onClick={() => setConfirm(null)}>Keep</button></div></div>
-                  : <button className="connect-cancel" onClick={() => setConfirm(c.id)}><Unplug size={15} aria-hidden /> Disconnect</button>}
-              </li>
-            ))}</ul>
+          {!none && <ul className="o-strung">{listing.connections.map((c) => (
+            <li key={c.id}>
+              <Beside as="h2" art={c.kind === "personal" ? "key" : "cups"} name={c.kind === "personal" ? c.clientName ?? "Personal token" : c.clientName ?? c.clientHost ?? "AI assistant"}>
+                <p>{c.kind === "personal" ? "Personal access token" : `via ${c.clientHost ?? c.clientId}`} · connected {when(c.createdAt)} · last used {when(c.lastUsedAt)}</p>
+                {/* The same app can be connected twice, once per address: say which this one is. */}
+                {c.profile === "directory" && <p>Via the Claude directory listing, which can never suggest trades, setting changes or posts</p>}
+                <p>Agents: {c.agentSlugs.length ? c.agentSlugs.join(", ") : "none (research only)"}</p>
+                <ul className="o-tags">{c.scopes.filter((s) => s.id !== "offline_access").map((s) => <li key={s.id}><Tag tone={s.level === "sensitive" ? "warn" : "plain"}>{s.title}</Tag></li>)}</ul>
+                {c.recent.length > 0 && <details><summary>Recent activity</summary><ul className="o-lately">{c.recent.map((r, i) => <li key={i}>{when(r.at)} · {r.action.replace(/^tool:/, "")} · {r.outcome}</li>)}</ul></details>}
+                {confirm !== c.id && <Aside onPress={() => setConfirm(c.id)}>Disconnect</Aside>}
+              </Beside>
+              {confirm === c.id && <YesCard
+                title={`Disconnect ${c.clientName ?? "this app"}?`}
+                lines={["It will stop working immediately, and anything it prepared that you have not approved yet is cancelled."]}
+                yes={busy === c.id ? "Disconnecting…" : "Disconnect"} no="Keep" busy={busy === c.id}
+                onYes={() => void revoke(c.id, c.clientName ?? c.clientHost ?? "this app")} onNo={() => setConfirm(null)}
+              />}
+            </li>
+          ))}</ul>}
 
-            {issued && <div className="connect-boundary"><KeyRound size={18} aria-hidden /><div><p>Copy this token now; it won’t be shown again. It expires {when(issued.expires_at)}.</p><p className="mcp-token">{issued.token}</p></div></div>}
+          {issued && <Paper live="polite"><Beside art="key"><p>Copy this token now; it won’t be shown again. It expires {when(issued.expires_at)}.</p></Beside><code className="o-token" translate="no">{issued.token}</code></Paper>}
 
-            {creating
-              ? <div className="mcp-app">
-                <h3>New personal access token</h3>
-                <p className="mcp-note">For assistants that can’t sign in through a browser. It can only do what you tick, only for your own agent, and expires on its own.</p>
-                <label className="mcp-field">Name<input value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} /></label>
-                <label className="mcp-field">Expires after<select value={days} onChange={(e) => setDays(Number(e.target.value))}>{[7, 30, 90].map((d) => <option key={d} value={d}>{d} days</option>)}</select></label>
-                <ul className="mcp-checks">{listing.available_scopes.map((s) => (
-                  <li key={s.id}><label><input type="checkbox" checked={tokenScopes.has(s.id)} onChange={() => { const n = new Set(tokenScopes); if (n.has(s.id)) n.delete(s.id); else n.add(s.id); setTokenScopes(n); }} /><span><strong>{s.title}</strong><span>{s.detail}</span></span></label></li>
-                ))}</ul>
-                <button className="flow-primary" disabled={busy === "create" || !tokenScopes.size} onClick={() => void createToken()}>{busy === "create" ? "Creating…" : "Create token"}</button>
-                <button className="connect-cancel" onClick={() => setCreating(false)}>Cancel</button>
+          {creating
+            ? <Paper>
+              <h2 className="mw-paper-title">New personal access token</h2>
+              <p>For assistants that can’t sign in through a browser. It can only do what you tick, only for your own agent, and expires on its own.</p>
+              <div className="o-form"><Quill label="Name" value={label} max={60} onChange={setLabel} /></div>
+              <Pegs shown label="Expires after" options={[7, 30, 90].map((d) => ({ id: String(d), label: `${d} days` }))} value={String(days)} onPick={(d) => setDays(Number(d))} />
+              <ul className="o-ticks">{listing.available_scopes.map((s) => (
+                <li key={s.id}><Tick checked={tokenScopes.has(s.id)} onChange={() => { const n = new Set(tokenScopes); if (n.has(s.id)) n.delete(s.id); else n.add(s.id); setTokenScopes(n); }}><strong>{s.title}</strong><span className="o-own">{s.detail}</span></Tick></li>
+              ))}</ul>
+              <div className="mw-yes-two">
+                <Bow small tone="paper" busy={busy === "create"} disabled={!tokenScopes.size} onDraw={() => void createToken()}>{busy === "create" ? "Creating…" : "Create token"}</Bow>
+                <Plate small onPress={() => setCreating(false)}>Cancel</Plate>
               </div>
-              : <button className="connect-cancel" onClick={() => { setCreating(true); setIssued(null); }}><KeyRound size={15} aria-hidden /> Create a personal access token</button>}
-          </>}
-          {error && <div className="connect-error" role="alert"><p>{error}</p><button onClick={() => void load()}>Try again</button></div>}
-        </section>
-      </main>
-      <footer className="connect-footer">Merrymen never shares your keys or moves funds for a connected app.</footer>
-    </div>
+            </Paper>
+            : <div className="o-acts"><Aside onPress={() => { setCreating(true); setIssued(null); }}>Create a personal access token</Aside></div>}
+        </>}
+        {error && <Trouble onRetry={() => void load()}>{error}</Trouble>}
+      </section>
+    </Outside>
   );
 }

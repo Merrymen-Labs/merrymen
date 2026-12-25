@@ -10,6 +10,6 @@ export function Thing({ art, name, children }: { art: ArtName; name: ReactNode; 
 }
 
 /** Words beside a drawing: who asks, or something to know before one says yes. */
-export function Beside({ art, name, children, className }: { art: ArtName; name?: ReactNode; children?: ReactNode; className?: string }) {
-  return <div className={cx("o-thing", !name && "o-thing-w", className)}><Art name={art} size={46} className="o-thing-art" />{name ? <strong className="o-thing-t">{name}</strong> : null}{children ? <div className="o-thing-b">{children}</div> : null}</div>;
+export function Beside({ art, name, as: Name = "strong", children, className }: { art: ArtName; name?: ReactNode; /** A name that is also a heading of the page. */ as?: "strong" | "h2" | "h3"; children?: ReactNode; className?: string }) {
+  return <div className={cx("o-thing", !name && "o-thing-w", className)}><Art name={art} size={46} className="o-thing-art" />{name ? <Name className="o-thing-t">{name}</Name> : null}{children ? <div className="o-thing-b">{children}</div> : null}</div>;
 }
