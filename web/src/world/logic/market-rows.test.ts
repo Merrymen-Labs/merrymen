@@ -306,7 +306,7 @@ describe("Agents bought", () => {
       post({ symbol: tid(C), displayName: "Moss", token: C }), post({ symbol: "MOSS", token: D, name: "Tuck", slug: "tuck000000000000" }), post({ symbol: tid(D), token: D.toUpperCase().replace("0X", "0x"), name: "Ash", slug: "ash0000000000000" }),
       post({ symbol: tid(A), displayName: "A frog with a very long name", token: A }), post({ symbol: tid(B), token: B }),
     ]);
-    assert.deepEqual(named.map((c) => [c.id, c.label, c.bought.length]), [[D, "MOSS", 2], [C, "Moss", 1], [A, "A frog with a…", 1], [B, "a coin with no name", 1]]);
+    assert.deepEqual(named.map((c) => [c.id, c.label, c.bought.length]), [[D, "MOSS", 2], [C, "Moss", 1], [A, "A frog with a…", 1], [B, "a coin we can't name", 1]]);
     assert.deepEqual(named.map((c) => c.name), ["MOSS", "Moss", "A frog with a very long name", null]);
     assert.deepEqual(named.map((c) => c.sharedName), ["coin", "coin", null, null], "the two of one name are both marked");
   });

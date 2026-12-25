@@ -21,7 +21,7 @@ import { clockTime } from "@/terminal/groupchat";
 import type { LiveSources } from "@/terminal/live";
 import { ownWords, type OwnWords } from "./own-words";
 import { wasPractice } from "./practice";
-import { TAKEN, addressOf, knownAs, nameKey, plainName, sharedWith, type KnownName, type SharedWith } from "./shared-name";
+import { TAKEN, UNNAMED, addressOf, knownAs, nameKey, plainName, sharedWith, type KnownName, type SharedWith } from "./shared-name";
 import { msOf } from "./when";
 
 /** 5 minutes, 1, 6 and 24 hours: the windows the index gives. There is no 4. */
@@ -406,7 +406,7 @@ export function readMarket({ sources: s, kept = null, starred = [], mine = [], g
     rows: stockRows.filter((r) => r.bought.length || r.practice.length).sort(moreBought),
     coins: boughtCoins.map((b): NamedBuys => {
       const [name = null] = b.names;
-      return { id: b.id, label: inRow(name) ?? "a coin with no name", name, sharedName: sharedWith(theirNames, b.id, [...b.names]), row: (b.id && now.get(b.id)) || null, bought: b.bought, practice: b.practice };
+      return { id: b.id, label: inRow(name) ?? UNNAMED, name, sharedName: sharedWith(theirNames, b.id, [...b.names]), row: (b.id && now.get(b.id)) || null, bought: b.bought, practice: b.practice };
     }),
   };
 
