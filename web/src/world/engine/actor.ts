@@ -16,7 +16,7 @@ import type { Body } from "./body";
 import { Face, type FaceLook, type Mood } from "./face";
 import { Dye, fringe, Light, skinInk, type Dyes } from "./ink";
 import { sample, type Frames, type Move } from "./moves";
-import { between, clamp, fromArc, mix, mul, mulInv, Spring, toArc, turn, unit } from "./turn";
+import { between, clamp, dice, fromArc, mix, mul, mulInv, Spring, toArc, turn, unit } from "./turn";
 import { holds, Worn, type Bear, type Host } from "./worn";
 import type { WornWord } from "../look";
 
@@ -75,10 +75,11 @@ export class Actor {
   private readonly handQ = { L: new Quaternion(), R: new Quaternion() }; private readonly mean = { L: new Vector3(), R: new Vector3() }; private readonly host: Host;
   private readonly curl: { bone: number; axis: [number, number, number]; most: number; side: Side }[] = [];
   private readonly palm = { L: new Vector3(), R: new Vector3() };
-  private clock = Math.random() * 9; private readonly at: Record<string, number>;
+  /** Breath and idling start somewhere of their own for everybody, and at the same place every time for the same one. */ private clock: number; private readonly at: Record<string, number>;
 
   constructor(private readonly gl: WebGLRenderer, readonly body: Body, look: Look, readonly light: Light, o: { lite?: boolean; dye?: number; face?: number; seed?: number; ink?: number } = {}) {
     const n = (this.n = body.names.length), B = (this.B = body.moves.bones.length);
+    this.clock = dice(o.seed ?? 1, 23) * 9;
     this.map = body.map;
     this.tb = new Float32Array(B * 4); this.to = new Float32Array(B * 4); this.t2 = new Float32Array(B * 4); this.out = new Float32Array(B * 4); this.vel = new Float32Array(B * 3); this.offX = new Float32Array(B * 3); this.offV = new Float32Array(B * 3);
     this.loc = new Float32Array(n * 4); this.wq = new Float32Array(n * 4); this.wp = new Float32Array(n * 3); this.big = new Uint8Array(n);

@@ -103,7 +103,9 @@ export class Painted implements World {
       const unit = spotOn(v, ...f.at).unit, fine = v.k * dots * Math.min(1, MOST / (unit * dots)) / this.rough, big = unit > window.innerHeight * 0.9, grey = place === "home" && !!this.how.grey, key = JSON.stringify([v.name, f, grey, place === "home" ? this.how.pose : 0, act?.key ?? 0, act ? act.kind : 0, big ? [Math.round(v.x / 8), Math.round(v.y / 8)] : 0]); let l = this.done.get(key);
       if (!l || l.fine < fine * 0.8) {
         const from = performance.now(), wish: Wish = { name: v.name, folk: f, fine, pen: dots / this.rough, wide, grey, ...(place === "home" ? { pose: this.how.pose } : {}), ...(act ? { act } : {}), ...(big ? { within: { x: -v.x / v.k - 20, y: -v.y / v.k - 20, w: window.innerWidth / v.k + 40, h: window.innerHeight / v.k + 40 } } : {}) };
-        try { paint ??= await import("./still-paint"); const g = await paint.paintOne(wish); if (!on()) return; const got = await inTurns(g, on); if (!got) return; l = got; } catch { l = undefined; } if (!l) continue; // A body that did not arrive: the land stands there without them, and the next change asks again.
+        try { paint ??= await import("./still-paint"); const g = await paint.paintOne(wish); if (!on()) return; const got = await inTurns(g, on); if (!got) return; l = got; } catch { l = undefined; }
+        // A body that did not arrive: whoever stood there stays as they were, and the next change asks again.
+        if (!l) { const was = old.find((q) => q.f.id === f.id); if (was) all.push(was); continue; }
         this.done.delete(key); this.done.set(key, l); const took = performance.now() - from; if (took > 2600 && this.rough < 2) this.rough = Math.min(2, this.rough * 1.4);
       } else { this.done.delete(key); this.done.set(key, l); }
       const had = old.find((q) => q.f.id === f.id), moves = !this.o.calm?.(); all.push(had?.l === l ? { ...had, f } : { f, l, came: moves ? performance.now() : 0, was: moves && had ? { f: had.f, l: had.l } : null }); if (this.folk.length > 1) seat(true);
