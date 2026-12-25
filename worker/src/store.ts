@@ -5227,6 +5227,30 @@ async function writePaperOpening(db: Db, agentId: string, epoch: number, startUs
   });
 }
 
+/**
+ * WHAT THE BOOK OF ONE MODE HOLDS, and the address each was bought at. The
+ * practice book names it. For real money it is every cost still open, down to a
+ * cent, at the address of the position's own row, or of the last buy under that
+ * name when the row is gone. Throws on a failed query: "nothing held" is an
+ * answer, and a database error is not it.
+ */
+export async function heldTokens(agentId: string, mode: BasisMode): Promise<{ symbol: string; token: string | null }[]> {
+  if (mode === "paper") {
+    const row = await paperBookIn(getDb(), agentId);
+    return Object.entries(row ? paperBookOf(row).shares : {}).filter(([, v]) => v.shares > 0).map(([symbol, v]) => ({ symbol, token: v.token }));
+  }
+  const open = (await getDb()
+    .prepare(
+      `SELECT b.symbol AS symbol, b.cost_usdg AS cost, COALESCE(
+         (SELECT p.token FROM positions p WHERE p.agent_id = b.agent_id AND p.symbol = b.symbol),
+         (SELECT t.buy_token FROM trades t WHERE t.agent_id = b.agent_id AND t.fill_symbol = b.symbol
+             AND t.fill_side = 'buy' AND t.status = 'landed' ORDER BY t.id DESC LIMIT 1)) AS token
+         FROM cost_basis b WHERE b.agent_id = ? AND b.mode = ?`,
+    )
+    .all(agentId, mode)) as { symbol: string; cost: string; token: string | null }[];
+  return open.filter((r) => BigInt(r.cost) >= 10_000n).map(({ symbol, token }) => ({ symbol, token }));
+}
+
 /** Load the paper book. A fresh book records its real stake before any fill. */
 export async function getPaperBook(agentId: string, startUsdg: number): Promise<PaperBookRow> {
   return getDb().tx(async (db) => {

@@ -86,6 +86,7 @@ import {
   type CircleTier,
   type GrantPurpose,
   type PriceQuote,
+  type StockToken,
   type StoredGrant,
 } from "../../packages/core/src/index";
 import { fetchRialtoQuote, resolveRialtoRouter } from "./venues/rialto";
@@ -255,6 +256,7 @@ import { llmText, resolveLlm } from "./llm";
 import { applyPaperIntent, paperBookPositions, type PaperPosition } from "./paper";
 import { checkPolicy, perpsWalletRefusal, type AgentLimits, type AgentState, type ScoutContext, type TradeIntent } from "./policy";
 import { entryGateLatch, entryGatesOf } from "./entry-gates";
+import { HeldOffList } from "./held-off-list";
 import { refusedBuys } from "./refused-buys";
 // ── ENERGY: how much a low-energy agent may still do on its own today ──────
 // The contract is core energy.ts; the pure throttle is energy.ts; the owner's
@@ -675,6 +677,7 @@ import {
   setTrenchEntry,
   upgradeTrenchEntry,
   setPositions,
+  heldTokens,
   type TradeRow,  knownCurves,
 } from "./store";
 import { quoteDecimalsOf, readCurveReserves, readCurveThreshold } from "./venues/pons";
@@ -852,6 +855,36 @@ async function main() {
     c.officialCoinsEnabled ? officialCoinsFor(robinhoodChain.id) : [];
   const officialCoins = () => officialCoinsIn(cfg);
   let watchTokens = watchTokensFor(cfg.basketSymbols, cfg.customTokens, officialCoins());
+  /** What the book holds and the list no longer names: watched beside it, and only ever sold. */
+  const beside = new HeldOffList(watchTokensFor(STOCK_TOKENS.map((t) => t.symbol), [], officialCoinsFor(robinhoodChain.id)), (address) =>
+    readFirst(() => mainnetClient().readContract({ address, abi: erc20Abi, functionName: "decimals" })).then(Number),
+  );
+  const onlySold = () => (beside.tokens.length > 0 ? { exitOnly: beside.tokens.map((t) => t.address).sort() } : {});
+  /** `list` is what the settings name now, `found` what the route for new coins trades beside it. */
+  async function watchList(list: StockToken[], found: StockToken[] = []): Promise<void> {
+    const a = active, paper = paperActive();
+    if (!a) return;
+    const held = await heldTokens(a.agentId, paper ? "paper" : "live").catch((e) => {
+      console.error(`[watch] the book did not say what it holds: ${errorText(e)}`);
+      return null;
+    });
+    // With real money the vault for new coins says itself what lies in it
+    // (`found`). The account would answer zero for those, and close their cost.
+    const { left, letGo } = await beside.look([...list, ...found], paper || !held ? held : held.filter((h) => h.symbol !== trencherSymbol(h.token ?? "")));
+    if (active !== a) return;
+    watchTokens = [...list, ...found, ...beside.tokens];
+    const only = onlySold();
+    if (only.exitOnly?.join() !== a.limits.exitOnly?.join()) {
+      const limits = limitsFromGrant(a.grant, [...list, ...beside.tokens], provenanceCurves(await knownCurves(), await classPositionCurves(a.agentId)));
+      a.limits = { ...limits, ...(a.limits.knownTrencherAssets ? { knownTrencherAssets: a.limits.knownTrencherAssets } : {}), ...only };
+      console.log(`[watch] held and not on the list: ${beside.tokens.map((t) => t.symbol).join(", ") || "nothing any more"}`);
+    }
+    // Said for what the owner had on their list, not for what the route for new
+    // coins has stopped looking at.
+    const names = (tokens: StockToken[]) => tokens.filter((t) => t.symbol !== trencherSymbol(t.address)).map((t) => t.symbol).join(", ");
+    if (names(left)) await addEvent(a.agentId, "ok", `No longer on your list and still held: ${names(left)}. I keep watching it until it is sold, and I buy no more of it.`);
+    if (names(letGo)) await addEvent(a.agentId, "warn", `${names(letGo)} has not answered for a whole day, so I can no longer say how much of it you hold. It is off your list, and I no longer count it or wait for it.`);
+  }
 
   // ── paper trading plumbing ────────────────────────────────────────────
   /**
@@ -3652,6 +3685,7 @@ async function main() {
           watchTokens,
           provenanceCurves(await knownCurves(), await classPositionCurves(active.agentId)),
         );
+        await watchList(watchTokens);
         await addEvent(active.agentId, "ok", `settings applied — strategy ${strategy.name}, venue ${next.swapVenue}`);
       }
       stratKey = nextStrat;
@@ -8513,11 +8547,14 @@ async function main() {
       // curve can age out from under a position the agent is still holding —
       // and for a class position that means the mirror refusing its own exit.
       // See provenanceCurves, including why a partial list is worse than none.
-      limits: limitsFromGrant(
-        grant,
-        watchTokens,
-        provenanceCurves(await knownCurves(), await classPositionCurves(agentId)),
-      ),
+      limits: {
+        ...limitsFromGrant(
+          grant,
+          watchTokens,
+          provenanceCurves(await knownCurves(), await classPositionCurves(agentId)),
+        ),
+        ...onlySold(),
+      },
       // Read once here, with every other grant-derived bound, because deciding
       // it per-tick would re-parse a serialized signature that cannot change.
       deadPolicy,
@@ -12581,21 +12618,15 @@ async function main() {
       const discovered = autoTrench.tokens.filter(t=>!addresses.has(t.address.toLowerCase())&&!symbols.has(t.symbol)&&!isEnergyReserveToken(t.address));
       // A PAPER POSITION OUTLIVES THE TAPE THAT FOUND IT. Live keeps a held coin
       // in the universe through the vault's own `tokens()`; paper holds nothing
-      // in the vault, so a coin that left the qualified tape vanished from
-      // watchTokens and its position was orphaned — never valued, never exited.
-      // Carried only while the paper book still holds it. Entry-neutral: buys
-      // still need tape qualification, and a held symbol is never re-entered.
-      if (paperActive()) {
-        const seen = new Set(discovered.map(t=>t.address.toLowerCase()));
-        for (const t of watchTokens) {
-          const a = t.address.toLowerCase();
-          if (addresses.has(a) || symbols.has(t.symbol) || seen.has(a) || t.kind !== "memecoin") continue;
-          if ((await getBasis(active.agentId, "paper", t.symbol)).qtyRaw > 0n) { discovered.push(t); seen.add(a); }
-        }
-      }
-      watchTokens=[...base,...discovered];
-      active.limits.knownTrencherAssets=[...new Set([...autoTrench.tokens.map(t=>t.address), ...discovered.map(t=>t.address)])];
-    } else { autoTrench=null; autoTrenchBalances.clear(); }
+      // in the vault, and there the coin is kept by the practice book.
+      const route = autoTrench.tokens;
+      await watchList(base, discovered);
+      if (paperActive()) discovered.push(...beside.tokens.filter(t=>t.kind==="memecoin"));
+      if (active) active.limits.knownTrencherAssets=[...new Set([...route.map(t=>t.address), ...discovered.map(t=>t.address)])];
+    } else {
+      autoTrench=null; autoTrenchBalances.clear();
+      await watchList(watchTokensFor(cfg.basketSymbols,cfg.customTokens,officialCoins()));
+    }
 
     const market = await readMarketSafety();
     const marketObservedAt = Math.floor(Date.now() / 1000);
@@ -12834,9 +12865,11 @@ async function main() {
           // that would have SOLD it, all waiting on a price that is never
           // coming. Practice mode is where an owner is meant to find out how
           // this behaves, so it is the worst place to hang.
-          const known = watchTokens.find((t) => t.symbol === p.symbol);
-          if (known && known.chainlinkFeed === null) unpricedByDesign.push(p.symbol);
-          else missingPrice.push(p.symbol);
+          //
+          // And one that is watched only because it is held waits for no price
+          // either: it is carried at what was paid (held-off-list.ts).
+          if (beside.waitsForPrice(p.token, watchTokens)) missingPrice.push(p.symbol);
+          else unpricedByDesign.push(p.symbol);
           continue;
         }
         // `shares` is split-invariant, so it IS the raw balance in 18dp terms and
@@ -12999,7 +13032,13 @@ async function main() {
         posRead.readFailed ||= custodyRead.readFailed;
         posRead.unreadBalances.push(...custodyRead.unreadBalances);
       }
+      // What is watched only because it is held waits for no price: without one
+      // it is carried at what was paid (held-off-list.ts).
+      const waits = (symbol: string) => !beside.tokens.some((t) => t.symbol === symbol);
+      unpricedByDesign.push(...missingPrice.filter((s) => !waits(s)));
+      missingPrice = missingPrice.filter(waits);
       unreadPositions = [...new Set(posRead.unreadBalances)];
+      if (!posRead.readFailed) beside.heard(watchTokens, unreadPositions);
       // WHICH OF THOSE THE BOOKS SAY WE HOLD, and each leaves the book WHOLE —
       // before `lastUnpricedSymbols` and the quarantine see it. Never a partial
       // balance (the vault half of a coin whose account row failed would be
@@ -13574,7 +13613,9 @@ async function main() {
         // WATCHING a token reads as the token being GONE, and the sweep deletes
         // the basis — and the floor — of a position the owner still holds. See
         // strandedBasisSymbols.
-        watched: watchTokens.map((t) => t.symbol),
+        // Nor is what is watched only because its cost is open (held-off-list.ts):
+        // the address it was bought at is the best on record, not a certainty.
+        watched: watchTokens.map((t) => t.symbol).filter((s) => !beside.tokens.some((t) => t.symbol === s)),
         // AND WHAT IT ASKED ABOUT BUT DID NOT HEAR BACK. A failed balance row is
         // not a zero; only a zero may close a basis. See strandedBasisSymbols.
         unread: unreadPositions,
@@ -16747,7 +16788,7 @@ async function main() {
   const tgFomoPort = createTgFomoPort(() => fomoBroker, {
     // The owner's moves offer /buy only where /buy would resolve: the same
     // ticker shape /buy parses and the same watch-set resolution it uses.
-    buyable: (symbol) => /^[A-Za-z]{1,6}$/.test(symbol) && resolveOrderToken(symbol, watchTokens).kind === "token",
+    buyable: (symbol) => /^[A-Za-z]{1,6}$/.test(symbol) && resolveOrderToken(symbol, watchTokens.filter((t) => !beside.tokens.includes(t))).kind === "token",
     tailsAvailable: () => !fomoOff && fomoTailsState() === "on",
     // A coin's measured facts for a room that asks what happened to it
     // (docs/tg-groups.md "A coin's facts, on request"): GeckoTerminal's public
