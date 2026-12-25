@@ -1219,7 +1219,7 @@ export async function discoverTokens(o: { list: DiscoverList; readers: MarketRea
         rows.sort((a, b) => (b.volume24hUsd ?? -1) - (a.volume24hUsd ?? -1));
         ranking = "Pools clearing the display screen, by 24h volume.";
       } else {
-        ranking = "Pools clearing the display screen, in the coins panel's order: graduated first, then by 24h price change.";
+        ranking = "Pools clearing the display screen: graduated first, then by 24h price change.";
       }
       items = rows.map(poolItem);
       if (truncated) caveats.push("The index cut its walk short, so this is a prefix of the market rather than all of it.");

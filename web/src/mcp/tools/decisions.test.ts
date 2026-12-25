@@ -662,7 +662,7 @@ test("inactivity: a Trencher agent meant to trade live with live trenching off i
   assert.equal(st.primary.category, "settings_consent");
   assert.equal(st.primary.kind, "consent_off");
   assert.match(st.primary.summary, /Stocks only/);
-  assert.ok(st.sc.what_owner_can_do.some((x: string) => /Crypto only/.test(x)));
+  assert.ok(st.sc.what_owner_can_do.some((x: string) => /Set “Stocks or coins” to Both or Coins in Settings → What I buy/.test(x)));
   restore?.();
 
   // Live trenching on: the setting no longer blocks. A notice from inside the
@@ -817,7 +817,7 @@ test("inactivity: a loss stop that stands is the cause, though the strategy prop
   event(c.d, ACCOUNT_A, "err", CONTRACT, NOW - 120);
   const byContract = await explain(c);
   assert.match(byContract.primary.summary, /that the breaker contract set in Settings → For experts had stopped its strategy, so it places no trades, its automatic sells included, until that contract is reset\.$/);
-  assert.equal(byContract.sc.what_owner_can_do[0], "Reset the breaker contract set in Settings; the agent looks at it on every pass.");
+  assert.equal(byContract.sc.what_owner_can_do[0], "Reset the breaker contract set in Settings → For experts; the agent looks at it on every pass.");
   restore?.();
   // Nothing says that it was reset, so its silence does.
   const quiet = await running();

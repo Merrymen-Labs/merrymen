@@ -568,7 +568,7 @@ test("eligibility: once sealed, a coin the agent cannot price needs the budget f
   install(d, { directory: dirWith({ grantTokens: [MEME] }), settingsA: { ...SETTINGS_A, scoutEnabled: true, scoutBudgetUsdg: 50 } });
   const on = await ok(a, "check_token_eligibility", { address: MEME });
   assert.equal(on.executable.state, "yes");
-  assert.match(on.executable.reasons[0], /scout/);
+  assert.match(on.executable.reasons[0], /inside the budget for coins nobody can price/);
 });
 
 test("eligibility: a legacy permission cannot sell AAPL, and a stocks-only asset mode refuses coins", async () => {
@@ -612,7 +612,7 @@ test("eligibility: the class route's prerequisites for a launchpad coin", async 
   const noScout = await ok(a, "check_token_eligibility", { address: CURVE });
   assert.equal(noScout.book, "live");
   assert.equal(check(noScout, "class_route").result, "fail");
-  assert.match(check(noScout, "class_route").detail, /scout/);
+  assert.match(check(noScout, "class_route").detail, /“Coins nobody can price” \(Settings → New coins\) is off or its budget is 0/);
   assert.equal(noScout.executable.state, "no");
   install(d, { directory: dirWith({ features: ["pons-class"] }), settingsA: { ...classSettings, scoutEnabled: true, scoutBudgetUsdg: 20 } });
   const live = await ok(a, "check_token_eligibility", { address: CURVE });
