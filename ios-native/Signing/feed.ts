@@ -11,7 +11,7 @@ import { setupStep } from '../../web/src/lib/can-start';
 import { approvable, bookBox, headline, TERMINAL } from '../../web/src/app/connect/approve/[id]/approve-view';
 
 /** Dollars traded since this phone's midnight. Only what landed counts: an unconfirmed trade is not spent yet. */
-function spentToday(moves: { action: string; outcome?: string | null; at?: number | null; sizeUsdg?: number | null }[], now: number): number {
+function spentToday(moves: { action?: string | null; outcome?: string | null; at?: number | null; sizeUsdg?: number | null }[], now: number): number {
   const start = new Date(now).setHours(0, 0, 0, 0);
   return moves.reduce((sum, m) => ((m.action === 'buy' || m.action === 'sell') && m.outcome === 'landed' && m.at != null && m.at * 1000 >= start && m.at * 1000 <= now ? sum + Math.max(0, m.sizeUsdg ?? 0) : sum), 0);
 }
