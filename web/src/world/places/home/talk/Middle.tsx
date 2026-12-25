@@ -17,6 +17,7 @@ import { useWords } from "../../../words";
 import { noteQuestion } from "../../../parts/order";
 import { readyToWrite } from "./arrive";
 import { Hold, HornButton, isOpen, noTap, type Ended } from "./horn";
+import { useNet } from "./way";
 import { HOMETALK } from "./words";
 
 export const TALK = "/agent";
@@ -69,7 +70,7 @@ export function useHoldToTalk(): () => void {
   const { here, go } = useFrame(), { mine, chat } = useOwner(), front = here.place === "home" && here.page === "", now = useRef({ front, go, mine }); now.current = { front, go, mine };
   const finger = useRef<{ id: number; x: number; y: number } | null>(null), hold = useRef<{ by: number | "key"; it: Hold } | null>(null);
   // How old a question is counts from when it was put, also while the page with its card is not open.
-  useEffect(() => { noteQuestion(chat.proposal); }, [chat.proposal]);
+  useNet(chat); useEffect(() => { noteQuestion(chat.proposal); }, [chat.proposal]);
 
   const end = useCallback((how: Ended) => { if (typeof hold.current?.by === "number") noTap(finger.current === null); hold.current = null; const { front, go } = now.current; if (how === "tap") { readyToWrite(); go(TALK); } else if ((how === "sent" || how === "ask") && front) go(TALK); }, []);
   const begin = useCallback((by: number | "key", at?: { x: number; y: number }) => { const it = new Hold({ kind: by === "key" ? "new" : "held", ...at, onEnd: end }); hold.current = it.over ? null : { by, it }; }, [end]);

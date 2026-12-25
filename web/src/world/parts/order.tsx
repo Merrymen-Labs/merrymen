@@ -177,6 +177,12 @@ export function OrderReceipt({ id }: { id?: string }) {
   return <Told key={story.id} story={story} onAway={id || !story.end ? undefined : () => { putAway.add(story.id); again((n) => n + 1); }} />;
 }
 
+/** An order of a while ago, in one line. */
+export function OrderLine({ id }: { id: string }) {
+  const say = useWords("talk", HOMETALK), { chat } = useOwner(), story = useMemo(() => storiesIn(chat.messages).find((s) => s.id === id) ?? null, [chat.messages, id]); if (!story) return null;
+  return <p className="t-line t-did">{story.end?.text ?? say("queued")}</p>;
+}
+
 function Told({ story, onAway }: { story: Story; onAway?: () => void }) {
   const say = useWords("talk", HOMETALK), { account } = useOwner(), { asked, placed, end } = story, r = end?.receipt ?? null, [running, setRunning] = useState(false), copy = useCopy(r?.txHash ?? "");
   // The conversation is told how it ended, not that somebody is at it. So that one thing is asked for here, until it is known.

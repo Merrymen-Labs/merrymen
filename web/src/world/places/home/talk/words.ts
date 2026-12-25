@@ -15,30 +15,30 @@ export const HOMETALK = {
   tapOpens: "On Home, a tap on the horn {does}.", tapWrites: "opens this page", tapListens: "starts to listen",
 
   // ── the talk ──────────────────────────────────────────────────────────────
-  title: "Talk to {name}", you: "You:", earlier: "earlier", latest: "Latest", hint: "Say it, or write it", sendIt: "Send",
+  title: "Talk to {name}", asked: "You: {words}", earlier: "earlier", latest: "Latest", hint: "Say it, or write it", hintWrite: "Write to me", sendIt: "Send",
   stTrading: "Trading", stPractising: "Practising", stWaking: "Waking up", stAsleep: "Asleep", stNeeds: "Needs you", stWaiting: "Waiting", stResting: "Resting", stReady: "Ready", stPaused: "Paused",
   open: "Tell me what to do, or ask me anything.", openNot: "I'm not trading right now. Ask me why.", thinking: "{name} is thinking", stillThinking: "Still thinking.",
-  copyLine: "Copy this answer", fix: "fix", fixLabel: "Put these words back on the line", askedAgain: "Ask again", lost: "I lost my thread.", signIn: "Sign in", mind: "Choose my mind", allTrades: "all my trades", moreTrades: "and {n} more", didBuy: "Bought {amount} of {coin}.", didSell: "Sold {amount} of {coin}.", didBuySome: "Bought {coin}.", didSellSome: "Sold {coin}.", inPractice: "In practice", open1: "Open this trade",
+  copyLine: "Copy this answer", fix: "fix", fixLabel: "Put these words back on the line", askedAgain: "Ask again", signIn: "Sign in", mind: "Choose my mind", saidYes: "You said yes.",
+  lost: "I lost my thread.", lostSlow: "I took too long to answer.", lostCut: "My answer broke off, and half an answer is none.", lostNet: "The connection dropped before my answer came.", lostServer: "My answer didn't get through.", lostUnread: "An answer came that I can't read.",
+  noMind: "I have no mind to think with yet.", noMindWhy: "Choose one in Settings, then ask me again.", lapsed: "I can't hear you.", lapsedWhy: "Your sign-in has run out. Sign in, then ask me once more.",
+  didBuy: "Bought {amount} of {coin}.", didSell: "Sold {amount} of {coin}.", didBuySome: "Bought {coin}.", didSellSome: "Sold {coin}.", inPractice: "In practice: {what}", openIt: "Open this trade", moreTrades: "and {n} more",
   spokenYes: "Touch the bow. I don't take a spoken yes.", writtenYes: "Touch the bow. I don't take a written yes.", leftIt: "All right. I left it.",
   waitBuy: "I can't wait for a price yet. I can buy now, or not at all.", waitSell: "I can't wait for a price yet. I can sell now, or not at all. My sell rules, for all I hold, are in Settings.",
   laterBuy: "I can't wait for another day yet. I can buy now, or not at all.", laterSell: "I can't wait for another day yet. I can sell now, or not at all.",
-  askNow: "Ask me to do it now",
-  reading: "Finding {name}…", unread: "I couldn't read who I am.", unreadWhy: "Trying again by itself.", tryNow: "Try now",
+  reading: "Finding your agent…", unread: "I couldn't read who I am.", unreadWhy: "Trying again by itself.", tryNow: "Try now",
   signedOut: "Make yours, then talk to me.", signedOutWhy: "Every agent talks only to its owner.", makeYours: "Make yours", none: "There is nobody here to talk to yet.", stopped: "I'm stopped.", stoppedWhy: "Start me again and we can talk.", startAgain: "Start again",
 
   // ── what to ask ───────────────────────────────────────────────────────────
-  askWhat: "What can I ask?", askLess: "That's enough", askNote: "Touch one and it stands on the line. You send it.",
+  askWhat: "What can I ask?", askMore: "What else can I ask?", askLess: "That's enough", askNote: "Touch one and it stands on the line. You send it.",
   gAsk: "Ask", gTrade: "Trade", gChange: "Change", gGo: "Go",
   eDoing: "How is my money doing?", eWhy: "Why did you buy {coin}?", eLimits: "What are your limits?", eBuy: "Buy $5 of {coin}", eSell: "Sell half of {coin}", eSize: "Spend at most $10 on one buy", eName: "Call yourself Hob", ePaper: "Switch to practice", eAdd: "Show me where to add money", eOut: "I want to take money out",
   cWhyNot: "Why can't you trade?", cWhy: "Why {coin}?", cHold: "What do you hold?", cHow: "How do you trade?", cLimits: "What are your limits?", cMax: "{amount}, the most",
 
   // ── what stands in the way ────────────────────────────────────────────────
-  more: "+{n}", moreLabel: "{n} more things to know", fewer: "less",
-  bEnded: "My permission has ended. {fix}", bRenew: "Renew it", bSign: "Sign again", bTurnOn: "Turn it on", bEther: "Add a little ETH", bMoney: "Add money",
-  bEnding: "My permission ends in {n} days. {fix}", bEnding1: "My permission ends tomorrow. {fix}", bEnding0: "My permission ends today. {fix}",
-  bPaused: "Trading is paused while my books are checked. {fix}", bPausedMore: "What that means",
-  bLock: "This way of trading needs {need} $MERRYMEN between us. {have} {fix}", bLockHave: "We hold {n}.", bLockHaveUnread: "I couldn't read how many we hold.", bLockUnread: "I couldn't read our $MERRYMEN just now, so I open nothing new. That's our reading, not your wallet. {fix}", bLockHow: "See how",
-  bEnergySpent: "I've done my thinking for today. I pick up at {time}. My sell rules and your orders still run. {fix}", bEnergyLow: "I think less than I could today. {fix}", bEnergyHelp: "What helps",
+  // How he is himself is said with Home's own sentences; these are only the ones the talk alone has.
+  signAgain: "Sign again", more: "+{n}", moreLabel: "{n} more things to know", fewer: "less",
+  lockHaveUnread: "This way of trading needs {need} $MERRYMEN. I couldn't read how many you hold, so I open nothing new.", lockUnread: "I couldn't read our $MERRYMEN just now, so I open nothing new. That is our reading, not your wallet.",
+  energyLow: "I think less than I could today.", energyUnread: "I couldn't read our $MERRYMEN, so I think less for now. That is our reading, not your wallet.",
 
   // ── the yes card ──────────────────────────────────────────────────────────
   yes: "Yes, do it", doing: "Doing it…", go: "Take me there", no: "Not now",
