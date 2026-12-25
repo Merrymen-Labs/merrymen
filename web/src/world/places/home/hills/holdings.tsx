@@ -24,7 +24,7 @@ import { short } from "../lines";
 import { change } from "../../market/figures";
 import { Shut, useAtHome, useBook, useTop } from "./book";
 import { listed, share, signed } from "./figures";
-import { countOf, figure, holdingsOf, inOrder, type Holding } from "./holding";
+import { countOf, endsOf, figure, holdingsOf, inOrder, type Holding } from "./holding";
 import { useInPicture } from "./in-picture";
 import { covers, listedIn, listHref, noSale, setting, type NoSale, type Reach } from "./may-sell";
 import { ruleOf, ruleOnce, type CoinRule, type RuleFacts } from "./rules";
@@ -125,7 +125,7 @@ const LEAVES = new Set<NoSale>(["unweighed", "shared", "oddName", "hunted", "unl
 
 /** One coin. `no` is "still" while something holds everything back: that is said once, over all of them. */
 function Coin({ h, token, say, nowMs, rule, no, wood, open, under }: { h: Holding; token: LiveToken | undefined; say: Words; nowMs: number; rule: CoinRule | null; no: NoSale | "still" | null; wood: boolean; open: boolean; under: boolean }) {
-  const { chat } = useOwner(), name = h.name ? short(h.name) : say("noName"), sell = useRef<HTMLSpanElement>(null), was = useRef(open);
+  const { chat } = useOwner(), name = h.name ? short(h.name) : say("noName"), ends = endsOf(h), sell = useRef<HTMLSpanElement>(null), was = useRef(open);
   // The question is gone and nothing else took the keyboard: it goes back to the word that asked.
   useEffect(() => { if (was.current && !open && (!document.activeElement || document.activeElement === document.body)) sell.current?.querySelector("button")?.focus({ preventScroll: true }); was.current = open; }, [open]);
   const ask = () => { if (open) { chat.setProposal(null); return; } chat.setProposal({ id: "sell", args: { symbol: h.symbol, ...(h.token ? { address: h.token } : {}), ...(h.name ? { name: h.name } : {}) } }); };
@@ -135,11 +135,12 @@ function Coin({ h, token, say, nowMs, rule, no, wood, open, under }: { h: Holdin
     <p className="hl-name" data-long={name.length > 11 ? "2" : name.length > 8 ? "1" : undefined}>{token ? <Gold href={coinHref(h.token!)}>{name}</Gold> : name}</p>
     <p className="hl-worth">{h.worthUsd === null ? DASH : usd(h.worthUsd)}</p>
     <div className="hl-was">
+      {ends && <p><span className="mw-num" translate="no">{ends}</span></p>}
       {h.kind === "thinking" ? <p>{say("kept")}</p> : <>
         {h.made ? <p className="hl-made" data-way={h.made.way}>{signed(h.made.usd, h.made.way)} ({change(h.made.pct)})</p> : h.worthUsd === null ? <p>{say("worthUnread")}</p> : h.old ? <p>{oldAt ? say("priceFrom", { when: when(oldAt, nowMs) }) : say("oldPrice")}</p> : null}
         <p>{h.costUsd === null ? say("costUnknown") : say(h.costSure ? "costOf" : "costAbout", { usd: usd(h.costUsd) })}</p></>}
     </div>
-    {no === null && <span className="hl-sell" ref={sell}><Gold onPress={ask} expanded={open} label={say("sellOf", { coin: name })}>{say("sell")}</Gold></span>}
+    {no === null && <span className="hl-sell" ref={sell}><Gold onPress={ask} expanded={open} label={say("sellOf", { coin: ends ? `${name}, ${ends}` : name })}>{say("sell")}</Gold></span>}
     {(why || rule) && <p className="hl-why">{why ? <>{say(why[0])} {help ? <><Gold small href={no === "unlisted" ? listHref(h.token) : help[1]}>{say(help[0])}</Gold> </> : null}{no !== "still" && no && LEAVES.has(no) ? <Gold small href="/withdraw">{say("takeOut")}</Gold> : null}{rule && !SAID.has(rule.key) && no !== "worthless" && no !== "thinking" ? <> {ruleSaid(rule, say)}</> : null}</> : rule ? ruleSaid(rule, say) : null}</p>}
     {(open || under) && <div className="hl-ask">{open ? <OrderCard /> : null}<OrderReceipt /></div>}
     <Ruled seed={seedOf(h.key)} />

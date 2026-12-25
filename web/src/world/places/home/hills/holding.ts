@@ -70,6 +70,14 @@ export function holdingsOf(body: unknown): Holding[] | null {
   });
 }
 
+/** A ticker anybody can read for what it is. */
+const PLAIN = /^\$?[a-z0-9._-]{1,32}$/i;
+/**
+ * The ends of its address, where the name alone does not say which coin it is: nobody named it, or its name has letters
+ * that can pass for others. Two of those would be the same line twice. Null where the name is enough, or there is no address.
+ */
+export const endsOf = (h: Pick<Holding, "name" | "token">): string | null => (h.token && !(h.name && PLAIN.test(h.name)) ? `${h.token.slice(0, 6)}…${h.token.slice(-4)}` : null);
+
 /** The dearest first, what is worth nothing last. Whoever stood somewhere stays there: a line does not move away under a finger. */
 export function inOrder(all: readonly Holding[], before: readonly string[]): Holding[] {
   const at = new Map(before.map((k, i) => [k, i])), worth = (h: Holding) => h.worthUsd ?? -1;
