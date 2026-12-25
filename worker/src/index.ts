@@ -618,8 +618,8 @@ import {
   ensureAgent,
   type BasisMode,
   type BudgetRail,
-  addFlow,
-  adjustAgentHwm,
+  bookUnloggedFlow,
+  type UnloggedBooking,
   knownFlowKeys,
   inferredFlowSinceChainLog,
   lastChainLogBlock,
@@ -4005,7 +4005,11 @@ async function main() {
     // not read (UserOpUnresolved). It keeps charging the live rail, which is
     // the safe direction for the cap and useless for everything else: no
     // journal entry, no cost basis, absent from realized P&L.
-    const stranded = await listSubmittedOps(agentId);
+    //
+    // NOT AN OP THE LANE STILL HOLDS (`opsInHand`). Its receipt is being waited
+    // for, or is being booked: it is not lost, and the lane knows what it paid
+    // and what it got. Two who settle one landing write it down twice.
+    const stranded = (await listSubmittedOps(agentId)).filter((r) => !opsInHand.has(r.userOpHash));
     if (stranded.length > 0) {
       const currentEpoch = await getAgentEpoch(agentId);
       // Rows from a PRIOR epoch are skipped. addTrade journals with the
@@ -4520,7 +4524,7 @@ async function main() {
       const amount = inbound ? deltaUsdg : -deltaUsdg;
       // PAPER NEVER WRITES REAL CAPITAL. `paperActive()` is synchronous and
       // always known here, which is why the authoritative answer is passed in
-      // rather than left to addFlow's fallback read of `agents.mode` — that
+      // rather than left to the store's fallback read of `agents.mode` — that
       // column is written by the heartbeat and may not exist on the first tick,
       // which is precisely the tick that books an opening balance.
       const mode = paperActive() ? ("paper" as const) : ("live" as const);
@@ -4538,32 +4542,33 @@ async function main() {
           `the agent went over to practice during this look, so ${inbound ? "+" : "-"}${fmt(amount)} USDG is not booked yet (${why})`,
         );
       }
-      const landed = await addFlow({
+      // THE PEAK AND THE CONTRIBUTION MOVE TOGETHER OR NOT AT ALL: one
+      // transaction, so neither a failed write nor a process that ends between
+      // the two can leave a deposit without its peak. A booking that did not
+      // stand throws, and the look is asked again with its cursor and its
+      // baseline where they were, as after a chain read that failed.
+      const booking = await bookUnloggedFlow({
         agentId,
         direction: inbound ? "in" : "out",
         amountUsdg: usdgNum(amount),
         source: "inferred",
         mode,
-        // The chain is left to addFlow's own read of `agents.chain_id`, which
+        // The chain is left to the store's own read of `agents.chain_id`, which
         // ensureAgent writes from the signed grant. That is the chain the grant
         // authorises, so it is the chain any transaction touching this account
         // is on — and reading it there means every writer gets it, not just
         // the ones that remembered to pass it.
       });
-      if (!landed) {
-        // THE PEAK AND THE CONTRIBUTION MOVE TOGETHER OR NOT AT ALL.
-        //
-        // This used to run unconditionally against an addFlow that returned void
-        // and swallowed its own failures, so a transient insert error shifted the
-        // high-water mark by the full deposit with no row to explain it and no
-        // way to retry — the exact split the anchor design exists to prevent,
-        // reached silently. The caller now throws so the scan treats it as a
-        // failed pass and leaves its cursor where it is, which is what the
-        // RPC-failure path already does.
-        throw new Error(`flow not recorded for ${agentId} — refusing to move the high-water mark without it`);
+      if (booking.kind !== "booked") {
+        throw new Error(
+          `flow not recorded for ${agentId} (${booking.kind === "refused" ? booking.why : booking.kind}) — ` +
+            `refusing to move the high-water mark without it`,
+        );
       }
-      await adjustAgentHwm(agentId, usdgNum(deltaUsdg));
-      highWaterMarkUsdg = usdg((await getAgentFinancials(agentId)).hwmUsdg);
+      // The peak the booking itself left. Nothing is read after the commit:
+      // a read that failed here would send this look round again over money
+      // that is on the books.
+      highWaterMarkUsdg = usdg(booking.hwmUsdg);
       await addEvent(
         agentId,
         "ok",
@@ -5238,17 +5243,19 @@ async function main() {
   /** What the tick book shows as equity between ticks, and whether it is a sum short of an unread holding. */
   let shownEquity: ShownEquity = NOTHING_SHOWN;
   /**
-   * AN ENERGY PURCHASE MOVED THE PERSISTED PEAKS, and the in-memory ones have
-   * not caught up — on purpose.
+   * AN ENERGY PURCHASE OR A TRANSFER HOME MOVED THE PERSISTED PEAKS, and the
+   * in-memory ones have not caught up — on purpose.
    *
-   * The booking (energy-settle.ts, through store.bookCapitalFlow) lowers both
+   * The booking (energy-settle.ts, through store.bookCapitalFlow; a transfer's
+   * own, through store.bookUnloggedFlow) lowers both
    * peaks in the ledger in the same transaction as the flow. It deliberately
    * does NOT assign highWaterMarkUsdg: a booking that lowered the peak under a
    * tick that had already read equity would accrue a performance fee on
    * principal against a pre-purchase equity, and setAgentHwm would then
    * re-ratchet the peak straight back over the withdrawal. So the booking only
    * raises this flag, and the NEXT tick re-reads the persisted peaks before its
-   * book read (tick(), at livePeaksStale, before the balances are read).
+   * book read (tick(), at livePeaksStale, before the balances are read). A tick
+   * it is raised UNDER charges nothing and raises nothing (at `transitHeld`).
    */
   let capitalPeakDirty = false;
   /**
@@ -5332,6 +5339,14 @@ async function main() {
   let settlementQueue: Settlement[] = [];
   /** Every op this process queued a settlement for — a retried row write never shifts twice. */
   const settlementsQueued = new Set<string>();
+  /**
+   * THE OPERATION THE LANE STILL HOLDS, by its hash: written down, sent, and its
+   * receipt awaited or being booked (processIntentLocked, which takes one intent
+   * at a time and empties this whatever happens). The resolver asks the chain
+   * about the ops NOBODY waits for any more, every few minutes and beside a
+   * running trade; this is how it knows which those are.
+   */
+  const opsInHand = new Set<string>();
   /**
    * WHAT THIS PROCESS IS ENTITLED TO CLAIM ABOUT THE OWNER'S CAPITAL.
    *
@@ -10377,6 +10392,8 @@ async function main() {
           // written and not yet out. A throw here refuses it with nothing spent
           // (the catch books it `draining`, beside NotRecorded).
           if (draining) throw new DrainingRefused();
+          // Before the row, so that no resolver ever reads the one without the other.
+          opsInHand.add(userOpHash);
           const wrote = await addTrade({
             agent_id: agentId,
             kind: intent.kind,
@@ -11902,7 +11919,42 @@ async function main() {
         );
         if (energyBooked === "booked") capitalPeakDirty = true;
       }
-      await recordTrade({
+      // ── AND SO IS A TRANSFER HOME ───────────────────────────────────────
+      //
+      // A transfer is the one intent that moves money OUT of the account, so it
+      // is a flow, not a trade — the only outbound flow we know exactly, with a
+      // tx hash, because we signed it ourselves. Without this the owner taking
+      // profit home reads as a loss of precisely that size, and the drawdown
+      // breaker eventually fires on it.
+      //
+      // BOOKED BEFORE ITS LANDED ROW, for the reason a purchase is: the
+      // resolver only ever asks about rows that are still 'submitted'. Booked
+      // after, a process that ended between the two left a landed transfer no
+      // sweep would ever book. A booking that THROWS leaves the row as it is,
+      // and the resolver books it from the receipt; one that stood is found by
+      // its transaction, whoever asks again (bookUnloggedFlow). The row, its
+      // journal fact and both peaks are one transaction.
+      //
+      // THE PEAK IN MEMORY IS LEFT FOR THE NEXT CHECK, like a purchase's: a
+      // check that is under way has read this account with the money still in it.
+      let sentHome: UnloggedBooking | null = null;
+      if (intent.kind === "transfer") {
+        sentHome = await bookUnloggedFlow({
+          agentId,
+          direction: "out",
+          amountUsdg: usdgNum(intent.amountUsdg),
+          source: "transfer-intent",
+          txHash,
+          // EXPLICIT, because this site is reached only on the live rail — an
+          // executed on-chain transfer. Left to the store's fallback read of
+          // `agents.mode` it would be judged by whatever the heartbeat last
+          // wrote, which on an agent that has just been switched to paper is
+          // the wrong answer about a transaction that really happened.
+          mode: "live",
+        });
+        if (sentHome.kind === "booked") capitalPeakDirty = true;
+      }
+      const written = await recordTrade({
         agent_id: agentId,
         kind: intent.kind,
         target: intent.target,
@@ -11954,46 +12006,8 @@ async function main() {
         ...sim,
         ...(booked ?? {}),
       });
-      // A transfer is the one intent that moves money OUT of the account, so it
-      // is a flow, not a trade — the only outbound flow we know exactly, with a
-      // tx hash, because we signed it ourselves. Without this the owner taking
-      // profit home reads as a loss of precisely that size, and the drawdown
-      // breaker eventually fires on it.
-      if (intent.kind === "transfer") {
-        const landed = await addFlow({
-          agentId,
-          direction: "out",
-          amountUsdg: usdgNum(intent.amountUsdg),
-          source: "transfer-intent",
-          txHash,
-          // EXPLICIT, because this site is reached only on the live rail — an
-          // executed on-chain transfer. Left to the store's fallback read of
-          // `agents.mode` it would be judged by whatever the heartbeat last
-          // wrote, which on an agent that has just been switched to paper is
-          // the wrong answer about a transaction that really happened.
-          mode: "live",
-        });
-        // THE SECOND CALL SITE, and it has the same rule as the first.
-        //
-        // This block used to discard addFlow's answer and adjust the peak
-        // regardless — the exact split that the deposit-side fix above exists
-        // to prevent, in the withdrawal direction. It matters more here than it
-        // looks: lowering the peak for a withdrawal the ledger has no row for
-        // leaves net contributions permanently too high, so every P&L figure
-        // measured against them understates by the amount taken home, with no
-        // retry path.
-        if (landed) {
-          await adjustAgentHwm(agentId, -usdgNum(intent.amountUsdg));
-          highWaterMarkUsdg = usdg((await getAgentFinancials(agentId)).hwmUsdg);
-          // The next tick's cash reading already reflects this, and it now has
-          // an explanation, so inference must not double-count it.
-          if (lastCashUsdg !== null) lastCashUsdg -= intent.amountUsdg;
-          // THE LAST OF IT: one more check of the real account before the agent
-          // practises. Without it no reading of the zero was ever kept, so after
-          // the next restart the money that comes in was compared with the money
-          // that had left, and was not booked.
-          if (lastCashUsdg === 0n) railAccount.sawBook(true, 0n);
-        } else {
+      if (intent.kind === "transfer" && sentHome) {
+        if (sentHome.kind === "refused") {
           // Durable, not just stderr: the transfer LANDED on chain and the
           // ledger does not know. That is a discrepancy an owner may notice
           // before anyone else does, so it belongs on their event log.
@@ -12004,6 +12018,17 @@ async function main() {
               `row could not be written — the high-water mark was left where it was rather than moved for a ` +
               `figure the ledger cannot show. Contributions will read high until this is reconciled.`,
           ).catch(() => {});
+        } else if (written && lastCashUsdg !== null) {
+          // The next tick's cash reading already reflects this, and it now has
+          // an explanation, so inference must not double-count it. Only beside a
+          // row that stands: one still 'submitted' is settled by the resolver,
+          // and it hands the look this same movement (settlementQueue).
+          lastCashUsdg -= intent.amountUsdg;
+          // THE LAST OF IT: one more check of the real account before the agent
+          // practises. Without it no reading of the zero was ever kept, so after
+          // the next restart the money that comes in was compared with the money
+          // that had left, and was not booked.
+          if (lastCashUsdg === 0n) railAccount.sawBook(true, 0n);
         }
       }
     } catch (e) {
@@ -12202,7 +12227,7 @@ async function main() {
       // happens BEFORE the send. So if it is set and this is not a typed
       // on-chain revert, an operation reached the bundler — possibly landed —
       // and something AFTER it threw: the receipt's fill read, the gas pricing,
-      // a ledger write, an addFlow.
+      // a ledger write, the booking of a transfer home.
       //
       // The old code booked that as `reverted`. Two things wrong with it, and
       // the second is worse than the first. It asserts a chain outcome nobody
@@ -12370,6 +12395,9 @@ async function main() {
       // to see the written row before the reservation is dropped, or the op is
       // missed by both halves at once.
       releaseBudget();
+      // Booked, or left 'submitted' for the resolver to ask about: either way
+      // this lane is done with it. One intent at a time, so all of it is ours.
+      opsInHand.clear();
     }
   }
 
@@ -13924,13 +13952,19 @@ async function main() {
         console.log(`[account] perp transfers unreadable (${e instanceof Error ? e.message : String(e)}) — ratchets held this tick`);
         transitHeld = true;
       }
+      // AND CAPITAL THAT LEFT UNDER THIS CHECK HOLDS THEM TOO. A transfer home
+      // or a purchase does not wait for the check to end (capitalPeakDirty):
+      // this equity was read with the money still in it, and the ledger's peaks
+      // are already without it. No fee, no peak raised over what went home; the
+      // next check reads both on the same side of it.
+      if (capitalPeakDirty) transitHeld = true;
       if (flows === "held" || transitHeld) {
         ratchet = tickRatchets(plan, {
           incomplete: bookIncomplete,
           curveMarked: curveMarked.length,
           held: flows === "held",
           transitHeld,
-          breakerObservationUsdg: heldBreakerObservationUsdg({
+          breakerObservationUsdg: capitalPeakDirty ? undefined : heldBreakerObservationUsdg({
             // The same figure every other peak is judged on: sampled holdings
             // at min(mark, cost) and no open perp gain (peakBasis). A held look
             // still observes the breaker, and raw equity here would let a
@@ -13995,7 +14029,12 @@ async function main() {
       // — null asks without observing (risk-period.ts markRiskPeriod), and
       // tickRatchets passes null on a command tick or under a curve mark. On a
       // held tick it passes the held observation, never the raw equity.
-      const riskPeak = await ratchet.riskPeak(usdgNum(peakBasis), (observe) => getRiskPeriodPeak(agentId, observe));
+      //
+      // AND NOTHING IS OBSERVED ONCE CAPITAL HAS LEFT UNDER THIS CHECK. The
+      // owner's transfer home does not wait for it to end: the period's peak is
+      // lower now, and this equity was read with the money still in it. Observed,
+      // it would lift the peak straight back over what went home.
+      const riskPeak = await ratchet.riskPeak(usdgNum(peakBasis), (observe) => getRiskPeriodPeak(agentId, capitalPeakDirty ? null : observe));
       riskHighWaterMarkUsdg = riskPeak === null ? null : usdg(riskPeak);
       const gasCov = await getGasPaidUsdg(agentId, await getAgentEpoch(agentId));
       await setAgentQuality(agentId, {
@@ -14065,22 +14104,34 @@ async function main() {
       // write below only when it may and there is a profit to charge.
       const markBeforeAccrual = highWaterMarkUsdg;
       highWaterMarkUsdg = await ratchet.accrue(accrual, highWaterMarkUsdg, async () => {
-        const feeOk = await addFeeAccrual(agentId, {
+        // THE FEE AND THE PEAK IT WAS CHARGED UP TO, IN ONE PIECE (store.ts).
+        const fee = await addFeeAccrual(agentId, {
           profitUsdg: usdgNum(accrual.profitUsdg),
           feeUsdg: usdgNum(accrual.feeUsdg),
           hwmBeforeUsdg: usdgNum(highWaterMarkUsdg),
           hwmAfterUsdg: usdgNum(accrual.newHwmUsdg),
         });
-        const hwmOk = await setAgentHwm(agentId, usdgNum(accrual.newHwmUsdg));
-        // Fail-closed surfacing: a swallowed fee or HWM write lets the persisted
-        // peak lag the true one, so a restart reseeds a low mark and the breaker
-        // under-measures drawdown. Loud + durable rather than a console.error.
-        if (!feeOk || !hwmOk) {
+        if (fee === "already") {
+          // The ledger's own peak stands higher than the one in memory: this
+          // profit has been charged. The next check reads it and measures again.
+          capitalPeakDirty = true;
+          return;
+        }
+        // Fail-closed surfacing: with neither written the persisted peak lags
+        // the true one, so a restart reseeds a low mark and the breaker
+        // under-measures drawdown. The peak is tried alone — a fee not charged
+        // costs the owner nothing — and where that fails too, the next check
+        // starts again from what the ledger holds. Loud + durable rather than
+        // a console.error.
+        if (fee === "failed") {
+          const hwmOk = await setAgentHwm(agentId, usdgNum(accrual.newHwmUsdg));
+          if (!hwmOk) capitalPeakDirty = true;
           void addEvent(
             agentId,
             "err",
-            `fee/HWM persist failed (fee=${feeOk} hwm=${hwmOk}) — drawdown/fee accounting may lag until it succeeds`,
+            `fee/HWM persist failed (fee=false hwm=${hwmOk}) — drawdown/fee accounting may lag until it succeeds`,
           );
+          return;
         }
         if (accrual.feeUsdg > 0n) {
           const circle =

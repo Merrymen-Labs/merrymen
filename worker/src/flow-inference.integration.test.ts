@@ -226,13 +226,13 @@ const take = () => {
   return out;
 };
 
-/** index.ts record(): the inferred flow, then both peaks with it. */
+/** index.ts record(): the inferred flow, and both peaks with it. */
 async function record(deltaUsdg: bigint): Promise<void> {
   if (deltaUsdg === 0n) return;
   const out = deltaUsdg < 0n;
   const amount = out ? -deltaUsdg : deltaUsdg;
-  assert.equal(await store.addFlow({ agentId: ACCOUNT, direction: out ? "out" : "in", amountUsdg: Number(amount) / 1e6, source: "inferred", mode: "live" }), true);
-  await store.adjustAgentHwm(ACCOUNT, Number(deltaUsdg) / 1e6);
+  const booking = await store.bookUnloggedFlow({ agentId: ACCOUNT, direction: out ? "out" : "in", amountUsdg: Number(amount) / 1e6, source: "inferred", mode: "live" });
+  assert.equal(booking.kind, "booked");
 }
 
 /**
@@ -348,7 +348,10 @@ async function ratchet(cash: bigint, equity: bigint, held: boolean, readAt: numb
   const accrual = accrueAboveHwm(equity, mark, proc.doubted ? 0 : FEE_BPS);
   const after = await ratchet.accrue(accrual, mark, async () => {
     proc.fees.push(accrual.feeUsdg);
-    await store.setAgentHwm(ACCOUNT, Number(accrual.newHwmUsdg) / 1e6);
+    assert.equal(await store.addFeeAccrual(ACCOUNT, {
+      profitUsdg: Number(accrual.profitUsdg) / 1e6, feeUsdg: Number(accrual.feeUsdg) / 1e6,
+      hwmBeforeUsdg: Number(mark) / 1e6, hwmAfterUsdg: Number(accrual.newHwmUsdg) / 1e6,
+    }), "booked");
   });
   proc.lift = ratchet.breakerLift(proc.lift, mark, after);
   await ratchet.equityRow(({ flowsHeld }) =>
@@ -1011,10 +1014,9 @@ describe("a restart's reading is dated by when its cash was read", () => {
   it("THE SAME WINDOW, EXECUTOR'S PATH: a transfer it booked mid-tick is a write after the reading, so the downtime is explained, not inferred", async () => {
     const op = await midTickTransfer();
     const tx = `0x${"ab".repeat(32)}`;
-    // recordTrade(landed) + addFlow('transfer-intent') + adjustAgentHwm(−10), as index.ts's transfer arm does.
+    // The flow and both peaks, then recordTrade(landed), as index.ts's transfer arm does.
+    assert.equal((await store.bookUnloggedFlow({ agentId: ACCOUNT, direction: "out", amountUsdg: 10, source: "transfer-intent", txHash: tx, mode: "live" })).kind, "booked");
     exec("UPDATE trades SET status = 'landed', tx_hash = ? WHERE user_op_hash = ?", tx, op);
-    assert.equal(await store.addFlow({ agentId: ACCOUNT, direction: "out", amountUsdg: 10, source: "transfer-intent", txHash: tx, mode: "live" }), true);
-    await store.adjustAgentHwm(ACCOUNT, -10);
     restart(T0 + 20); // stopped before the next tick's row
     assert.equal(await tick(90n * U), "explained", "landedOpsBetween from the read finds the row");
     assert.equal(flowsBy("transfer-intent", "out"), 1);

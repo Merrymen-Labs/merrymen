@@ -2668,8 +2668,8 @@ export type CapitalBooking =
  * Book one tx-evidenced capital flow AND move both peaks with it — atomically,
  * and at most once.
  *
- * WHY THIS EXISTS BESIDE `addFlow` + `adjustAgentHwm`. The transfer path calls
- * those two in sequence: two transactions, so a throw between them splits the
+ * WHY THIS EXISTS BESIDE `addFlow` + `adjustAgentHwm`. Those two in sequence
+ * are two transactions, so a throw between them splits the
  * flow from the peak, and `addFlow`'s `true` also means "duplicate" (see
  * `hasChainFlow`), so a caller that moves the peak on it re-lowers the peak on
  * every retry — Shogun's 5.000000 taken off twice. Here the row, its journal
@@ -2723,11 +2723,89 @@ export async function bookCapitalFlow(
       txHash: flow.txHash,
     });
     if (!verdict.admit) return { kind: "refused", why: verdict.why };
+    // A TRANSFER HOME THE LANE BOOKED ITSELF HAS NO LOG INDEX, so the identity
+    // index cannot see that this log is that same money (bookUnloggedFlow).
+    const sentHome = await db
+      .prepare(
+        `SELECT 1 AS n FROM flows
+          WHERE agent_id = ? AND tx_hash = ? AND log_index IS NULL AND direction = ?
+            AND amount_usdg > ? AND amount_usdg < ? LIMIT 1`,
+      )
+      .get(flow.agentId, ledgerTxHash(flow.txHash), flow.direction, amount - 0.0000005, amount + 0.0000005);
+    if (sentHome) return { kind: "already" };
     const inserted = await insertFlowWithJournal(db, flow, account.epoch, chainId);
     // THE WHOLE POINT: a duplicate moves nothing.
     if (!inserted) return { kind: "already" };
     await applyHwmDelta(db, flow.agentId, flow.direction === "in" ? amount : -amount);
     return { kind: "booked", epoch: account.epoch };
+  });
+}
+
+/** What `bookUnloggedFlow` did: `bookCapitalFlow`'s answers, and the peak as the booking left it. */
+export type UnloggedBooking =
+  | { kind: "booked"; epoch: number; hwmUsdg: number }
+  | Exclude<CapitalBooking, { kind: "booked" }>;
+
+/**
+ * Book a flow NO CHAIN LOG NAMES — one inferred from a change in the balance,
+ * or a transfer home the agent signed itself — and move both peaks with it.
+ *
+ * THE SAME PAIR, AND THE SAME ONE TRANSACTION, as `bookCapitalFlow` keeps for a
+ * receipt. A flow and the peak it moves are one fact about the owner's capital:
+ * a deposit's row without its peak reads as profit, a withdrawal's as a loss. A
+ * process that ends half way leaves neither, and the next look finds the same
+ * money still to be explained.
+ *
+ * AT MOST ONCE, WHERE A TRANSACTION NAMES IT. A transfer home carries its hash,
+ * and any row of this agent that names the same one — the resolver's, the
+ * deposit scan's, an earlier try of this very call — answers `already` with
+ * nothing moved. The identity index cannot say so: it needs a log index, and a
+ * row without one is distinct from every other. A change nobody can name has
+ * only the caller's own baseline to keep it single.
+ *
+ * THE PEAK COMES BACK WITH THE ANSWER, read in the same transaction: once this
+ * has committed there is nothing left to read that could fail, and send a look
+ * round again over money that is already on the books.
+ *
+ * Database errors THROW, and roll everything back.
+ */
+export async function bookUnloggedFlow(
+  flow: FlowRow & { source: "inferred" | "transfer-intent" },
+): Promise<UnloggedBooking> {
+  const amount = flow.amountUsdg;
+  if (!(typeof amount === "number" && Number.isFinite(amount) && amount > 0)) {
+    return { kind: "refused", why: `the amount ${String(amount)} is not a positive number of USDG` };
+  }
+  return getDb().tx(async (db): Promise<UnloggedBooking> => {
+    // Locked first, like every other booking: it cannot race an epoch rollover.
+    const account = (await db
+      .prepare(
+        `UPDATE agents SET epoch = epoch WHERE smart_account = ?
+         RETURNING epoch, chain_id, mode`,
+      )
+      .get(flow.agentId)) as FlowAccount | undefined;
+    if (!account) return { kind: "refused", why: `no agent row for ${flow.agentId}` };
+    const verdict = admitCapitalFlow({
+      mode: flow.mode ?? tradingModeOf(account.mode),
+      source: flow.source,
+      txHash: flow.txHash,
+    });
+    if (!verdict.admit) return { kind: "refused", why: verdict.why };
+    if (flow.txHash) {
+      const known = await db
+        .prepare("SELECT 1 AS n FROM flows WHERE agent_id = ? AND tx_hash = ? LIMIT 1")
+        // The spelling insertFlowWithJournal writes (hasFlowForTx).
+        .get(flow.agentId, ledgerTxHash(flow.txHash));
+      if (known) return { kind: "already" };
+    }
+    if (!await insertFlowWithJournal(db, flow, account.epoch, flow.chainId ?? account.chain_id ?? null)) {
+      return { kind: "already" };
+    }
+    await applyHwmDelta(db, flow.agentId, flow.direction === "in" ? amount : -amount);
+    const peak = (await db
+      .prepare("SELECT hwm_usdg, hwm_withdrawn_usdg FROM agents WHERE smart_account = ?")
+      .get(flow.agentId)) as { hwm_usdg: number; hwm_withdrawn_usdg: number | null };
+    return { kind: "booked", epoch: account.epoch, hwmUsdg: Math.max(0, peak.hwm_usdg - (peak.hwm_withdrawn_usdg ?? 0)) };
   });
 }
 
@@ -3620,28 +3698,69 @@ export async function lastEnergyRead(agentId: string, sinceSec: number): Promise
   }
 }
 
-/** Record one accrual event and roll it into the agent's running total. */
+/** What `addFeeAccrual` did. */
+export type FeeBooking =
+  /** The fee is on the books, and the peak rose by the profit it was charged on. */
+  | "booked"
+  /** The stored peak already stands above the one this profit was measured from. NOTHING moved. */
+  | "already"
+  /** Not written; nothing moved. */
+  | "failed";
+
+/** Floats against six decimals: closer than this two peaks are one. */
+const SAME_PEAK_USDG = 0.000002;
+
+/**
+ * Charge one performance fee AND raise the peak it was charged up to, together.
+ *
+ * The fee is taken on what the account made above its peak, so the two are one
+ * fact. A fee on the books beside the old peak is the same profit still waiting
+ * above it, for the next process to charge; a raised peak without its fee is
+ * profit nobody was charged for. One transaction: both, or neither.
+ *
+ * MEASURED FROM A PEAK, AND CHARGED FROM THAT PEAK ONLY. `hwmBeforeUsdg` is what
+ * the caller measured the profit against. Where the ledger's own peak stands
+ * higher, that profit — or part of it — has been charged already, and the
+ * answer is `already`: the caller reads the peak again and measures afresh.
+ *
+ * AND IT RISES BY THE PROFIT, not to a figure. Money that left the account
+ * after the caller read it has lowered the peak meanwhile; raised to the old
+ * total it would stand above everything the account still holds, and what went
+ * home would read as a loss of the same size.
+ */
 export async function addFeeAccrual(
   agentId: string,
   a: { profitUsdg: number; feeUsdg: number; hwmBeforeUsdg: number; hwmAfterUsdg: number },
-): Promise<boolean> {
+): Promise<FeeBooking> {
   try {
     const epoch = await epochOf(agentId);
+    let booked = false;
     await journaled(agentId, epoch, "fee", { ...a, epoch }, async (db: Db) => {
+      const raised = await db
+        .prepare(
+          `UPDATE agents SET accrued_fee_usdg = accrued_fee_usdg + ?, hwm_usdg = hwm_usdg + ?
+            WHERE smart_account = ? AND hwm_usdg - hwm_withdrawn_usdg <= ?`,
+        )
+        .run(a.feeUsdg, a.profitUsdg, agentId, a.hwmBeforeUsdg + SAME_PEAK_USDG);
+      if (Number(raised.changes) === 0) {
+        // Charged already — or there is no agent to charge, which is a write
+        // that failed and must not read as one that was done.
+        const agent = await db.prepare("SELECT 1 AS n FROM agents WHERE smart_account = ?").get(agentId);
+        if (!agent) throw new Error(`no agent row for ${agentId}`);
+        return false;
+      }
       await db
         .prepare(
           `INSERT INTO fee_accruals (agent_id, profit_usdg, fee_usdg, hwm_before_usdg, hwm_after_usdg, epoch)
            VALUES (?, ?, ?, ?, ?, ?)`,
         )
         .run(agentId, a.profitUsdg, a.feeUsdg, a.hwmBeforeUsdg, a.hwmAfterUsdg, epoch);
-      await db
-        .prepare("UPDATE agents SET accrued_fee_usdg = accrued_fee_usdg + ? WHERE smart_account = ?")
-        .run(a.feeUsdg, agentId);
+      booked = true;
     });
-    return true;
+    return booked ? "booked" : "already";
   } catch (e) {
     console.error("[store] fee accrual failed:", e);
-    return false;
+    return "failed";
   }
 }
 

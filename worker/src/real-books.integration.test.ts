@@ -62,7 +62,7 @@ import { custodyAddressesOf } from ${from("./custody.ts")};
 import { readAccountBalances } from ${from("./snapshot.ts")};
 import { readPositions } from ${from("./positions.ts")};
 import {
-  addFlow, adjustAgentHwm, classPositions, getAgentEpoch, getAgentFinancials, hasFlowForTx, hasOpenBasis, inferredFlowSinceChainLog,
+  bookUnloggedFlow, classPositions, getAgentEpoch, getAgentFinancials, hasFlowForTx, hasOpenBasis, inferredFlowSinceChainLog,
   knownFlowKeys, landedOpsBetween, lastChainLogBlock, lastKnownCashReading, listSubmittedOps, recentTradeTxHashes, tradeOpsInTx,
 } from ${from("./store.ts")};
 const usdg = (n) => BigInt(Math.round(n * 1e6));
@@ -122,8 +122,8 @@ ${cut("  function openBooksFor(account: string): void {", "\n  }\n")}
     sawBook: (held, cash) => railAccount.sawBook(held, cash),
     arm: (a) => { active = a; }, peak: () => highWaterMarkUsdg, setPeak: (v) => { highWaterMarkUsdg = v; },
     wrote: () => { ledgerWrites += 1; },
-    sent: (amount) => { const intent = { amountUsdg: amount };
-${cut("          if (lastCashUsdg !== null) lastCashUsdg -= intent.amountUsdg;", "railAccount.sawBook(true, 0n);\n")}    },
+    sent: (amount) => { const intent = { amountUsdg: amount }; if (lastCashUsdg === null) return;
+${cut("          lastCashUsdg -= intent.amountUsdg;", "railAccount.sawBook(true, 0n);\n")}    },
     settled: (s) => { settlementQueue.push(s); }, lastCash: () => lastCashUsdg, writes: () => ledgerWrites, SMALLEST_HOLDING_USDG,
   };
 }

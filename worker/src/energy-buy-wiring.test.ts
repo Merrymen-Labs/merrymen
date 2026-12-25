@@ -279,7 +279,7 @@ describe("THE EXECUTOR", () => {
     const legs = body("tokenLegs", "function");
     assert.match(legs, /if \(intent\.kind === "energy-buy"\) return \{ sell_token: intent\.sellToken, buy_token: intent\.buyToken \};/);
     const hooks = CODE.slice(CODE.indexOf("onSubmitted: async (userOpHash, op) => {"));
-    assert.match(hooks.slice(0, 400), /\.\.\.tokenLegs\(intent\),/);
+    assert.match(hooks.slice(0, 460), /\.\.\.tokenLegs\(intent\),/);
   });
 
   it("its decision is filed under its OWN action word, never 'buy' — so it is never narrated as a position", () => {
@@ -388,8 +388,11 @@ describe("THE BOOKING (review-accounting's nine pins)", () => {
     assert.match(t, /const flows = await reconcileFlowsOrRetry\(/);
     assert.match(
       t,
-      /if \(flows === "held" \|\| transitHeld\) \{\s*ratchet = tickRatchets\(plan, \{\s*incomplete: bookIncomplete,\s*curveMarked: curveMarked\.length,\s*held: flows === "held",\s*transitHeld,\s*breakerObservationUsdg: heldBreakerObservationUsdg\(\{\s*(?:\/\/[^\n]*\n\s*)*equityUsdg: peakBasis,\s*cashUsdg: balances\.cashUsdg,\s*(?:\/\/[^\n]*\n\s*)*expectedCashUsdg: flows === "held" && !firstFundingOpen\(\) \? await heldCashBaseline\(agentId\) : balances\.cashUsdg,\s*inTransitUsdg: perpRead\?\.inTransitMicro \?\? 0n,\s*\}\),\s*\}\);\s*\}/,
+      /if \(flows === "held" \|\| transitHeld\) \{\s*ratchet = tickRatchets\(plan, \{\s*incomplete: bookIncomplete,\s*curveMarked: curveMarked\.length,\s*held: flows === "held",\s*transitHeld,\s*breakerObservationUsdg: capitalPeakDirty \? undefined : heldBreakerObservationUsdg\(\{\s*(?:\/\/[^\n]*\n\s*)*equityUsdg: peakBasis,\s*cashUsdg: balances\.cashUsdg,\s*(?:\/\/[^\n]*\n\s*)*expectedCashUsdg: flows === "held" && !firstFundingOpen\(\) \? await heldCashBaseline\(agentId\) : balances\.cashUsdg,\s*inTransitUsdg: perpRead\?\.inTransitMicro \?\? 0n,\s*\}\),\s*\}\);\s*\}/,
     );
+    // Capital that left under the check holds them as perp margin in motion does.
+    assert.match(t, /if \(capitalPeakDirty\) transitHeld = true;\s*if \(flows === "held" \|\| transitHeld\) \{/);
+    assert.match(t, /getRiskPeriodPeak\(agentId, capitalPeakDirty \? null : observe\)/, "and nothing is observed over it");
     assert.ok(t.indexOf('if (flows === "held" || transitHeld) {') > 0);
     assert.ok(t.indexOf('if (flows === "held" || transitHeld) {') < t.indexOf("const riskPeak = await ratchet.riskPeak("));
     // The breaker's lift moves after the mark, from the mark on either side of the accrual.
