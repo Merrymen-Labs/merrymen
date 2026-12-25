@@ -1,8 +1,8 @@
 /**
  * THE WAYS IN, ON THE PAGE THAT SHOWS THE DEPOSIT ADDRESS TO SOMEBODY WHO CAME FROM ANOTHER APP, drawn whole: the address, and
- * ETH and SOL that turn into dollars on the way. No request leaves the test: Relay and the public RPCs are answered by
- * `stubFetch`, in the shapes they returned live on 2026-11-19. Money's own page asks the same things one at a time and stands
- * on the same logic (places/money/add.test.ts, logic/useConvert.test.ts).
+ * ETH and SOL that turn into dollars on the way. No request leaves the test: Relay and the public RPCs are answered in the
+ * shapes they returned live on 2026-11-19 (places/money/stand-in-relay.ts). Money's own page asks the same things one at a
+ * time: places/money/convert.test.ts.
  */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -16,12 +16,12 @@ import { QR_QUIET_ZONE, qrModules, qrPath } from "@/terminal/QrCode";
 import { testDom } from "@/terminal/test-dom";
 import { deafnessForTest } from "../../kit/calm";
 import { nameOf } from "../../kit/test-hand";
+import { ETH, relayAnswer, type Answers, type Balance } from "../money/stand-in-relay";
 import { Fund } from "./Fund";
 
 const AGENT = "0x12aB000000000000000000000000000000c0DEF0";
 const OWNER = "0x00000000000000000000000000000000000000aa";
 const SOL_WALLET = "9mAdjznSUjrVFJKuacoFg8tkA6UfTqTboeuqN3eGr842";
-const ETH = 10n ** 18n;
 
 type Call = { url: string; body: Record<string, unknown> };
 let ui: ReturnType<typeof testDom>;
@@ -29,56 +29,12 @@ let calls: Call[];
 let opened: string[];
 const real = { fetch: globalThis.fetch, now: Date.now };
 
-/** Relay's /price answer for exactly the request it was sent. */
-function priceFor(body: Record<string, unknown>, over: { recipient?: string } = {}) {
-  const sol = body.originChainId === 792703809;
-  const currency = { chainId: body.originChainId, address: body.originCurrency, symbol: sol ? "SOL" : "ETH", decimals: sol ? 9 : 18 };
-  const amount = BigInt(String(body.amount));
-  // $1,796 per ETH and $74.56 per SOL, as on the day; USDG out is 99.8% of that.
-  const usdMicros = sol ? (amount * 74_560_000n) / 10n ** 9n : (amount * 1_796_000_000n) / ETH;
-  const out = (usdMicros * 998n) / 1000n;
-  const bps = BigInt(String(body.slippageTolerance));
-  return {
-    fees: {
-      gas: { currency, amount: sol ? "8975" : "211615385242", amountUsd: "0.000398" },
-      relayer: { currency, amount: sol ? "851245" : "26897566254439", amountUsd: "0.048310" },
-      app: { currency, amount: "0", amountUsd: "0" },
-    },
-    details: {
-      recipient: over.recipient ?? body.recipient,
-      currencyIn: { currency, amount: String(body.amount), amountUsd: `${usdMicros / 1_000_000n}.${String(usdMicros % 1_000_000n).padStart(6, "0")}` },
-      currencyOut: {
-        currency: { chainId: 4663, address: CASH.USDG.toLowerCase(), symbol: "USDG", decimals: 6 },
-        amount: String(out),
-        minimumAmount: String((out * (10_000n - bps)) / 10_000n),
-      },
-      totalImpact: { percent: "-0.25" },
-      slippageTolerance: { total: String(body.slippageTolerance) },
-      timeEstimate: 1,
-    },
-  };
-}
-
-type Balance = bigint | "fail";
-function stubFetch(options: { balance?: Balance | (() => Balance); relay?: "ok" | "refuse" | "wrong-recipient" } = {}): typeof fetch {
+function stubFetch(options: Answers = {}): typeof fetch {
+  const known = relayAnswer(options);
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
-    calls.push({ url, body });
-    const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
-    if (url === "https://api.relay.link/price") {
-      if (options.relay === "refuse") return json({ message: "Amount too low", errorCode: "AMOUNT_TOO_LOW" }, 400);
-      return json(priceFor(body, options.relay === "wrong-recipient" ? { recipient: "0x2222222222222222222222222222222222222222" } : {}));
-    }
-    if (Object.values(SOURCE_RPC).includes(url)) {
-      const balance = typeof options.balance === "function" ? options.balance() : options.balance;
-      if (balance === "fail") return json({ error: { code: 403, message: "Access forbidden" } }, 403);
-      const value = balance ?? ETH;
-      return body.method === "getBalance"
-        ? json({ jsonrpc: "2.0", id: 1, result: { context: { slot: 1 }, value: Number(value) } })
-        : json({ jsonrpc: "2.0", id: 1, result: `0x${value.toString(16)}` });
-    }
-    throw new Error(`unexpected request ${url}`);
+    calls.push({ url, body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
+    const answered = known(url, init); if (!answered) throw new Error(`unexpected request ${url}`); return answered;
   }) as typeof fetch;
 }
 
@@ -109,7 +65,7 @@ type Holds = { ethWei: string | null; cashUsdg: string | null; vaultUsdg: string
 const view = ({ chainId = 4663, balances = { ethWei: "1000000000000000", cashUsdg: "5000000", vaultUsdg: "0" }, gasSponsored = false }: { chainId?: number; balances?: Holds; gasSponsored?: boolean } = {}) =>
   React.createElement(Fund, { account: { session: { hosted: true, address: OWNER }, status: { exists: true, balances, gasSponsored, grant: { smartAccount: AGENT, chainId, caps: { perTradeUsdg: 10, dailyUsdg: 50 } } } } as unknown as AccountState });
 /** What Relay and the chains answer from here on. */
-function answer(options: Parameters<typeof stubFetch>[0] = {}) { globalThis.fetch = stubFetch(options); }
+function answer(options: Answers = {}) { globalThis.fetch = stubFetch(options); }
 const text = () => ui.container.textContent ?? "";
 const settle = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 
