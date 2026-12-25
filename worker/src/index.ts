@@ -112,6 +112,7 @@ import { createSponsor } from "./paymaster";
 import { FeeSponsor, bringsHome, nobodyPays, paidItself, sponsorSaidNo } from "./fee-payer";
 import { outside } from "./fleet-wrong";
 import { CostMeter, meterPosition, spends } from "./cost-meter";
+import { FeeCap, feeCapPosition, feeCapUsd6 } from "./fee-cap";
 import { Aside } from "./model-wait";
 import { fillFromDeltas, netTokenDeltas, slippageBpsAgainst, type ReceiptLog } from "./fills";
 import { belowFloorBps, checkDelivery, describeDelivery } from "./delivery";
@@ -236,7 +237,7 @@ import { ownWayOut } from "./own-way-out";
 import { archiveCurrentGrant, grantExpired, grantFilePath, grantKey, loadArmableGrant, loadGrantFile } from "./grant";
 import { hostedKillFromChat } from "./kill-request";
 import { TRADEABLE_CHAIN_ID } from "./preflight";
-import { SELLS_ONLY_FOR_ROOM_NOTICE, SELLS_ONLY_NOTICE, execModeOf, executionBlockerNotice, liveBlockerText, publishedBlocker, publishedMode, type ExecMode, type RefuseRule } from "./exec-mode";
+import { SELLS_ONLY_FOR_ROOM_NOTICE, SELLS_ONLY_NOTICE, execModeOf, executionBlockerNotice, liveBlockerText, publishedBlocker, publishedMode, sellsOnlyForFeesNotice, type ExecMode, type RefuseRule } from "./exec-mode";
 import { RailAccount } from "./rail-account";
 import { limitsFromGrant } from "./limits";
 import {
@@ -1330,8 +1331,28 @@ async function main() {
   const bootAdmission = admissionFrom(process.env[ADMISSION_LEVEL_ENV], isHostedMode());
   let admission = bootAdmission;
   console.log(`[admission] level ${admission.level} — ${admission.why}`);
-  /** What it may start right now: with the disk short of room, an agent that trades only sells. */
-  const levelNow = (): AdmissionLevel => levelWhile(admission.level, buysWaitForRoom(merrymenHome(), !!process.env.MERRYMEN_FLEET_HOME));
+  /** How much of its network fees we pay in 30 days (fee-cap.ts). Off unless switched on. */
+  const feeCap = new FeeCap({
+    position: feeCapPosition(), capUsd6: feeCapUsd6(), book: costBook, log: (line) => console.log(line),
+    price8: () => boundedRead(async () => (await ethPrice8()).price8, 5_000),
+  });
+  /**
+   * WHY NEW BUYS WAIT FOR A REASON OF OURS; null when they do not. `room`: the
+   * disk is short of it. `fees`: as much is paid of this agent's network fees as
+   * we pay. That one only where a buy would cost us a fee: on the live rail, while
+   * we are the payer, and not of a perp position, which costs none.
+   */
+  const buysWait = (perp = false): "room" | "fees" | null =>
+    buysWaitForRoom(merrymenHome(), !!process.env.MERRYMEN_FLEET_HOME) ? "room"
+      : feeCap.holds && !perp && execMode().mode === "live" && gasSponsored() && feeSponsor?.quotes !== false ? "fees"
+        : null;
+  /** What it may start right now: while its buys wait, an agent that trades only sells. */
+  const levelNow = (perp = false): AdmissionLevel => levelWhile(admission.level, buysWait(perp) !== null);
+  /** Why it only sells, in the owner's words. */
+  const sellsOnlyNotice = (): string => {
+    const why = admission.level === "trade" ? buysWait() : null, { paid, opens } = feeCap.words();
+    return why === "fees" ? sellsOnlyForFeesNotice(paid, opens) : why === "room" ? SELLS_ONLY_FOR_ROOM_NOTICE : SELLS_ONLY_NOTICE;
+  };
   /**
    * Which rail this agent is on, asked in ONE place.
    *
@@ -5852,6 +5873,12 @@ async function main() {
   async function claimEntry(): Promise<EnergyClaim> {
     return claimEnergyFor("entries");
   }
+  /** The same for a buy, which may have to wait for a reason of ours: then nothing is claimed, and nothing about it is written down. */
+  async function claimBuy(): Promise<EnergyClaim> {
+    return buysWait() ? { ok: false, day: null, agentId: null } : claimEntry();
+  }
+  /** No new buy of its own right now: a reason of ours, or today's new trades are used up. */
+  const buysClosed = (): boolean => buysWait() !== null || (energyNow.enforce && !energyNow.entries.open);
   /** Give back an entry claim that produced no trade. A claim that wrote nothing gives back nothing. */
   async function refundEntry(claim: EnergyClaim | null | undefined): Promise<void> {
     if (!claim?.ok || claim.day === null || claim.agentId === null) return;
@@ -5901,6 +5928,7 @@ async function main() {
    * not gone — the moment the limit cost them a trade, not a paced review.
    */
   async function withholdEntry(agentId: string): Promise<void> {
+    if (buysWait()) return; // Not energy's doing; the owner was told when it began (heartbeat).
     energyWithheld = true;
     if (!active || !shouldTellOwner(energyNow, energyWithheld)) return;
     await tellEnergySpent(agentId);
@@ -9787,10 +9815,10 @@ async function main() {
     // Before checkPolicy on purpose. A tenant that is not admitted is not
     // trading, and that is the fact the tape and the owner need — not which
     // cap the trade would also have met.
-    const admissionRule = admissionRefusal({ level: levelNow(), draining }, intent, limits, lastHeldLegs);
+    const admissionRule = admissionRefusal({ level: levelNow(perpIntent), draining }, intent, limits, lastHeldLegs);
     if (admissionRule) {
       // Counted, not read — one line per refusal, as the policy's own.
-      console.log(`[admission] REFUSED ${intent.kind}: ${admissionRule} (level ${levelNow()}${draining ? ", draining" : ""})`);
+      console.log(`[admission] REFUSED ${intent.kind}: ${admissionRule} (level ${levelNow(perpIntent)}${draining ? ", draining" : ""})`);
       // A PERP INTENT IS REFUSED WITHOUT A `trades` ROW: that table is the
       // public tape, and nothing perp reaches it (docs/perps.md "the trades
       // boundary", rule 17). The answer still reaches an owner's order through
@@ -12547,7 +12575,7 @@ async function main() {
         blocking === null
           ? `[live] trading for real — every leg available`
           : blocking === "sells-only"
-            ? `[live] trading for real — sells only (${level === admission.level ? `level ${level}` : "the disk is short of room"})`
+            ? `[live] trading for real — sells only (${level === admission.level ? `level ${level}` : buysWait() === "fees" ? "as much is paid of its network fees as we pay in 30 days" : "the disk is short of room"})`
             : `[live] NOT LIVE — blocked by ${blocking}`,
       );
       void addEvent(
@@ -12562,7 +12590,7 @@ async function main() {
         blocking === null
           ? "trading for real — every leg of the live rail is available"
           : blocking === "sells-only"
-            ? level === admission.level ? SELLS_ONLY_NOTICE : SELLS_ONLY_FOR_ROOM_NOTICE
+            ? sellsOnlyNotice()
           : blocking === "live-not-enabled"
             ? // NOT A WARNING, and the level above is "ok" for it. This is the
               // agent reporting that it is doing what it was told.
@@ -12664,6 +12692,8 @@ async function main() {
     const armed = await syncGrant();
     await observeRailAccount();
     await keepRealBooks();
+    // Whether its buys wait for what we pay (fee-cap.ts): before the owner is told what it may do, and before anything of this tick could be one.
+    if (active) await feeCap.look(active.agentId);
 
     // Settings can change while this research wake was waiting for a trade.
     // It must never become an extra review/execution tick for another rail.
@@ -14517,11 +14547,12 @@ async function main() {
         //
         // AND NONE WHILE TODAY'S ENERGY FOR NEW TRADES IS USED UP: every entry
         // would be withheld below, so a review of a coin not held is a paid
-        // call that cannot act. Held positions are still reviewed.
-        const energyEntriesClosed = energyNow.enforce && !energyNow.entries.open;
-        const entriesBraked = breakerTripped({ drawdown: drawdownNow }) || (energyNow.enforce && !energyNow.entries.open);
+        // call that cannot act. Held positions are still reviewed. The same
+        // while its buys wait for a reason of ours.
+        const energyEntriesClosed = buysClosed();
+        const entriesBraked = breakerTripped({ drawdown: drawdownNow }) || buysClosed();
         const trenchEligible = fastTrencher && !entriesBraked ? await trenchCandidates() : [];
-        if (fastTrencher && entriesBraked) funnel.block(breakerTripped({ drawdown: drawdownNow }) ? "drawdown-breaker" : "entries-energy-spent");
+        if (fastTrencher && entriesBraked) funnel.block(breakerTripped({ drawdown: drawdownNow }) ? "drawdown-breaker" : buysWait() ? "sells-only" : "entries-energy-spent");
         const trenchHeld = fastTrencher ? new Set((await trenchOpen()).map(p => p.token.toLowerCase())) : new Set<string>();
         // THE SAME FILTER, NOW SAYING WHAT IT REFUSED. Paused by ADDRESS:
         // `pausedTokens` holds lowercased addresses (snapshot.ts) and was asked
@@ -15256,7 +15287,7 @@ async function main() {
               // must not know energy exists. A sell is never claimed. Withheld:
               // console only and no refusal row — a withheld buy is account
               // state, and a `rejected` row would put it on the public tape.
-              const energyClaim = want.ok && want.order.side === "buy" ? await claimEntry() : null;
+              const energyClaim = want.ok && want.order.side === "buy" ? await claimBuy() : null;
               if (!want.ok) {
                 // A hold has no execution outcome. A proposed order refused by
                 // sizing or a gate still belongs in its original decision's history.
@@ -15274,7 +15305,7 @@ async function main() {
                 // held position, or a claim that lost to the plan read at the top
                 // of the tick. The owner hears it through today's energy notice
                 // (withholdEntry); the console line names the order.
-                console.log(`[${short(agentId)}] [brain] not acting — energy: today's new trades are used up (${want.order.side} ${want.order.symbol})`);
+                console.log(`[${short(agentId)}] [brain] not acting — ${buysWait() ? "its buys wait" : "energy: today's new trades are used up"} (${want.order.side} ${want.order.symbol})`);
                 await withholdEntry(agentId);
               } else {
                 const o = want.order;
@@ -15408,7 +15439,8 @@ async function main() {
       // agent may still start on its own. A hint the strategist reads so it
       // does not pay for a window that could only buy; the rule is the hard
       // filter below. Null — not limited — whenever the gate is not enforcing.
-      energy: energyNow.enforce ? { entriesLeft: energyNow.entries.left ?? 0 } : null,
+      // None while its buys wait for a reason of ours.
+      energy: buysWait() ? { entriesLeft: 0 } : energyNow.enforce ? { entriesLeft: energyNow.entries.left ?? 0 } : null,
       // And what it will refuse to BUY at all (`asset-allowlist`, `no-exit`),
       // from the very limits checkPolicy judges — so a leg the key cannot sell
       // back is skipped, not proposed and refused every tick (entry-gates.ts).
@@ -15663,9 +15695,9 @@ async function main() {
       }),
       idle,
       modeEmptied,
-      // No class entries once today's energy for new trades is used up. The
-      // class EXITS below never pass this gate.
-      entriesOpen: !energyNow.enforce || energyNow.entries.open,
+      // No class entries once today's energy for new trades is used up, or
+      // while buys wait. The class EXITS below never pass this gate.
+      entriesOpen: !buysClosed(),
     });
 
     // WHAT THE BOOK HOLDS ON A CURVE, and the curve and quote each leg sells
@@ -15755,10 +15787,10 @@ async function main() {
         tgSettleGroupEntry(groupEntry, intent.decisionId, null);
         continue;
       }
-      const energyClaim = entry ? await claimEntry() : null;
+      const energyClaim = entry ? await claimBuy() : null;
       if (energyClaim && !energyClaim.ok) {
         fomoChild.settleEntry(followGate, null, intent.decisionId);
-        noteEntryFunnel(intent, classifyStage({ kind: "execution", rule: "entry-energy-withheld" }));
+        noteEntryFunnel(intent, classifyStage({ kind: "execution", rule: buysWait() ? "sells-only" : "entry-energy-withheld" }));
         tgSettleGroupEntry(groupEntry, intent.decisionId, null);
         await withholdEntry(agentId);
         continue;
@@ -15878,7 +15910,7 @@ async function main() {
       // The same hold as the strategy loop above. A class entry never has a
       // decision yet, and `gas-absurd` on the sealed vault holds the route.
       if (entry && !intent.decisionId && liveHold(intent)) continue;
-      const energyClaim = entry ? await claimEntry() : null;
+      const energyClaim = entry ? await claimBuy() : null;
       if (energyClaim && !energyClaim.ok) {
         await withholdEntry(agentId);
         continue;
@@ -16361,7 +16393,8 @@ async function main() {
         // THE OWNER's register, so a rule withheld from the public (the perp
         // rules, thesis-policy.ts WITHHELD_REJECT_RULES) still reaches the one
         // person who can act on it as words and not a slug.
-        const label = rejectRuleLabel(outcome.rejectRule) ?? ownerRejectRuleLabel(outcome.rejectRule);
+        const label = outcome.rejectRule === "rollout-hold" && side === "buy" && buysWait() ? sellsOnlyNotice()
+          : (rejectRuleLabel(outcome.rejectRule) ?? ownerRejectRuleLabel(outcome.rejectRule));
         const remedy = rejectRuleRemedy(outcome.rejectRule);
         const slug = outcome.rejectRule ?? outcome.status;
         if (!label) {

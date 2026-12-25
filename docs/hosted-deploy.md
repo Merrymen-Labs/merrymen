@@ -793,6 +793,8 @@ script itself: no npm and no `sh -c` on the start path.
   | `MERRYMEN_COST_METER` | orchestrator | `watch` (what it does unset); `off` counts nothing; `on` counts the same and says that an owner may be shown their own agent's days |
   | `MERRYMEN_MODEL_PRICES` | orchestrator | another price than the ones in `worker/src/model-prices.ts`: a list with commas of `model=in/out`, dollars for a million tokens, or `second:model=in/out` for the second host |
   | `BRAIN_MODEL_PRICES` | Brain | the same list, for the Brain's own calls |
+  | `MERRYMEN_FEE_CAP` | orchestrator | `off` (what it does unset); `watch` says in the log when an agent's buys would wait; `on` lets them wait, and the owner reads why and about until when |
+  | `MERRYMEN_FEE_CAP_USD` | orchestrator | the dollars of network fees you pay for one agent in 30 days before its buys wait, `3` when unset. Sales, stops and ways out go on and are paid for |
 
 1. **web** — new service from this repo. Leave `MERRYMEN_START` unset → runs the Next dashboard. Set the web env above, then add the custom domain (`app.merrymen.dev`) and follow its DNS record.
 2. **orchestrator** — a second service from the same repo. Set `MERRYMEN_START=start:orchestrator`. Set the orchestrator env above. It needs **no public domain**.

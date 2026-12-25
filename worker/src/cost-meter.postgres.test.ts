@@ -58,7 +58,7 @@ test("Postgres: the days, added to, carried up and said", { skip: !url, timeout:
     // Fees out of the ledger's own trades, each operation once.
     for (const [op, wei] of [["0xAA", "10000000000000"], ["0xaa", "10000000000000"], ["0xbb", "5000000000000"], ["0xcc", null]] as const)
       await db.prepare("INSERT INTO trades (agent_id, kind, target, amount_usdg, user_op_hash, status, sponsored_gas_wei, created_at) VALUES (?, 'swap', 'X', 1, ?, 'landed', ?, ?)").run("0xb", op, wei, NOON);
-    assert.deepEqual(await feesPaidFor(db, "0xb", NOON - 60, NOON + 60), { operations: 2, wei: 15_000_000_000_000n });
+    assert.deepEqual((await feesPaidFor(db, "0xb", NOON - 60, NOON + 60)).map((f) => f.wei).sort((a, b) => Number(a - b)), [5_000_000_000_000n, 10_000_000_000_000n]);
     await new CostMeter({ position: "watch", book: () => db, agent: () => "0xb", nowSec: () => NOON }).countFees(async () => 4000n * 10n ** 8n);
 
     assert.deepEqual((await costLines(db, "2026-12-24"))[0],

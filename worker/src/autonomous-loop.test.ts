@@ -156,7 +156,7 @@ describe("and it never buys what it can never sell", () => {
     const backstop = at("if (entry && entryGateRows.withhold(intent, active.limits)) continue;");
     assert.ok(entry < backstop, "an exit is never asked — `entry` decides first");
     assert.ok(backstop < at("tgClaimGroupEntry(intent)"), "before a group claim is spent");
-    assert.ok(backstop < at("await claimEntry()"), "before energy is claimed");
+    assert.ok(backstop < at("await claimBuy()"), "before energy is claimed");
     assert.ok(backstop < at("await ensureDecision("), "before a decision row is written");
   });
 

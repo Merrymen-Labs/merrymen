@@ -94,21 +94,35 @@ function plus(sum: CostSum, s: Spend): CostSum {
   return { ...sum, [s.what]: sum[s.what] + 1, [`${s.what}_usd6`]: sum[`${s.what}_usd6`] + (s.usd6 ?? 0), unpriced: sum.unpriced + (s.usd6 === null ? 1 : 0) };
 }
 
+/** What one operation cost us, and when it was sent. */
+export interface Fee {
+  at: number;
+  wei: bigint;
+}
+
+/** A second row of an operation, written down later by another hand, is looked for this far behind the first. */
+const COPY_SEC = 7 * DAY_SEC;
+
 /**
  * The network fees paid FOR this account from `fromSec` until `untilSec`, each
- * operation once. Both columns say who paid; only what we did is here. The run
- * (epoch) is not asked: starting over does not give a fee back.
+ * operation once and at its first row, the oldest first. Both columns say who
+ * paid; only what we did is here. The run (epoch) is not asked: starting over
+ * does not give a fee back.
  */
-export async function feesPaidFor(db: Book, agentId: string, fromSec: number, untilSec: number): Promise<{ operations: number; wei: bigint }> {
+export async function feesPaidFor(db: Book, agentId: string, fromSec: number, untilSec: number): Promise<Fee[]> {
   const rows = (await db
     .prepare(
-      `SELECT id, LOWER(user_op_hash) AS op, sponsored_gas_wei AS wei FROM trades
-        WHERE agent_id = ? AND created_at >= ? AND created_at < ? AND sponsored_gas_wei IS NOT NULL AND sponsored_gas_wei <> ''`,
+      `SELECT id, LOWER(user_op_hash) AS op, sponsored_gas_wei AS wei, created_at AS at FROM trades
+        WHERE agent_id = ? AND created_at >= ? AND created_at < ? AND sponsored_gas_wei IS NOT NULL AND sponsored_gas_wei <> ''
+        ORDER BY created_at, id`,
     )
-    .all(agentId, fromSec, untilSec)) as { id: number; op: string | null; wei: string }[];
-  const paid = new Map<string, bigint>();
-  for (const r of rows) if (/^\d+$/.test(r.wei)) paid.set(r.op || `row:${r.id}`, BigInt(r.wei));
-  return { operations: paid.size, wei: [...paid.values()].reduce((a, b) => a + b, 0n) };
+    .all(agentId, fromSec - COPY_SEC, untilSec)) as { id: number; op: string | null; wei: string; at: number }[];
+  const paid = new Map<string, Fee>();
+  for (const r of rows) {
+    const op = r.op || `row:${r.id}`;
+    if (/^\d+$/.test(r.wei) && !paid.has(op)) paid.set(op, { at: Number(r.at), wei: BigInt(r.wei) });
+  }
+  return [...paid.values()].filter((f) => f.at >= fromSec);
 }
 
 /** How often a worker counts the fees of its day anew. */
@@ -167,8 +181,8 @@ export class CostMeter {
     try {
       const db = this.o.book();
       for (const day of days) {
-        const { operations, wei } = await feesPaidFor(db, agent, startOf(day), startOf(day) + DAY_SEC);
-        if (operations === 0) continue;
+        const fees = await feesPaidFor(db, agent, startOf(day), startOf(day) + DAY_SEC);
+        if (!fees.length) continue;
         const eth = await price8();
         if (eth === null) return; // Without a price nothing is written; the next count has one.
         await db
@@ -176,7 +190,7 @@ export class CostMeter {
             `INSERT INTO cost_days (agent_id, day, place, fees, fees_usd6, updated_at) VALUES (?, ?, 'worker', ?, ?, ?)
              ON CONFLICT (agent_id, day, place) DO UPDATE SET fees = excluded.fees, fees_usd6 = excluded.fees_usd6, updated_at = excluded.updated_at`,
           )
-          .run(agent, day, operations, Number(gasCostUsdg(wei, eth)), now);
+          .run(agent, day, fees.length, Number(gasCostUsdg(fees.reduce((a, f) => a + f.wei, 0n), eth)), now);
       }
       this.countedDay = today;
     } catch (e) {

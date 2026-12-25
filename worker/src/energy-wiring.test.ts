@@ -62,7 +62,7 @@ describe("the forks that start NEW autonomous work ask", () => {
   });
 
   it("A BRAIN BUY IS CLAIMED BEFORE '[brain] acting', and handed back if no trade came of it", () => {
-    const claim = CODE.indexOf('const energyClaim = want.ok && want.order.side === "buy" ? await claimEntry() : null;');
+    const claim = CODE.indexOf('const energyClaim = want.ok && want.order.side === "buy" ? await claimBuy() : null;');
     const acting = CODE.indexOf("[brain] acting");
     const submit = CODE.indexOf("await submitChatTrade(o.side, o.symbol, o.usdgAmount, {", acting);
     const refund = CODE.indexOf("if (!brainOrderAccepted) await refundEntry(energyClaim);", submit);
@@ -90,7 +90,7 @@ describe("the forks that start NEW autonomous work ask", () => {
     const loop = CODE.slice(at, CODE.indexOf("\n    }\n", at));
     assert.match(loop, /countsAsEntry\(intent\.kind, isExitIntent\(intent, active\.limits\), sellsHeldLeg\(intent, heldLegs\)\)/);
     assert.ok(loop.indexOf("await withholdEntry(agentId);") < loop.indexOf("await ensureDecision("));
-    assert.match(CODE, /entriesOpen: !energyNow\.enforce \|\| energyNow\.entries\.open,/);
+    assert.match(CODE, /entriesOpen: !buysClosed\(\),/);
   });
 
   it("A CURVE SALE OUT OF A HELD LEG is read from this tick's book, before either filter asks", () => {
@@ -109,11 +109,11 @@ describe("the forks that start NEW autonomous work ask", () => {
   });
 
   it("the Snapshot carries the hint only while enforcing", () => {
-    assert.match(CODE, /energy: energyNow\.enforce \? \{ entriesLeft: energyNow\.entries\.left \?\? 0 \} : null,/);
+    assert.match(CODE, /energy: buysWait\(\) \? \{ entriesLeft: 0 \} : energyNow\.enforce \? \{ entriesLeft: energyNow\.entries\.left \?\? 0 \} : null,/);
   });
 
   it("and the Brain's own entry review is braked by the same fact", () => {
-    assert.match(CODE, /const entriesBraked = breakerTripped\(\{ drawdown: drawdownNow \}\) \|\| \(energyNow\.enforce && !energyNow\.entries\.open\);/);
+    assert.match(CODE, /const entriesBraked = breakerTripped\(\{ drawdown: drawdownNow \}\) \|\| buysClosed\(\);/);
   });
 });
 

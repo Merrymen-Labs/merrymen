@@ -85,7 +85,9 @@ export type TickBlock =
   | "book-incomplete"
   | "review-energy-spent"
   | "drawdown-breaker"
-  | "entries-energy-spent";
+  | "entries-energy-spent"
+  /** Buys wait for a reason of ours: no room on the disk, or its network fees are at the cap. */
+  | "sells-only";
 
 export type FunnelInput =
   | {
@@ -322,6 +324,7 @@ const BLOCK_STAGE: Readonly<Record<TickBlock, FunnelStage>> = {
   "review-energy-spent": "BUDGET_EXHAUSTED",
   "drawdown-breaker": "BUDGET_EXHAUSTED",
   "entries-energy-spent": "BUDGET_EXHAUSTED",
+  "sells-only": "PERMISSION_BLOCKED",
 };
 
 /** Micro-USDG as a decimal string. bigint throughout: a size is never a float here. */

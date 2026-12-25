@@ -1256,7 +1256,7 @@ describe("index.ts wires the seams in the order that makes them safe", () => {
   it("the group-entry claim comes before the energy claim and before any decision row", () => {
     const group = LOOP.indexOf("const groupEntry = entry ? tgClaimGroupEntry(intent) : null;");
     const skip = LOOP.indexOf("if (groupEntry?.group && !groupEntry.ok) continue;");
-    const energy = LOOP.indexOf("const energyClaim = entry ? await claimEntry() : null;");
+    const energy = LOOP.indexOf("const energyClaim = entry ? await claimBuy() : null;");
     const decided = LOOP.indexOf("await ensureDecision(");
     assert.ok(loopAt > 0 && group > 0 && skip > group && energy > skip && decided > energy);
   });
