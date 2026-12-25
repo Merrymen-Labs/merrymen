@@ -36,7 +36,7 @@ export default function Ask({ opening, step, drawn, seed, onGoOn }: { opening: O
   useEffect(() => { if (id) asked.current.add(id); }, [id]);
 
   // ── what one could ask next ── While somebody writes, what they seem to mean lies there already.
-  const most = wide ? 4 : low ? 2 : 3, after = useMemo(() => { const close = own ? own.close.filter((x) => x !== id) : []; return [...new Set([...close, ...nextOf(id, step, asked.current, most)])].slice(0, most); }, [id, own, step, most]);
+  const most = wide ? (h < 560 ? 3 : 4) : low ? 2 : 3, after = useMemo(() => { const close = own ? own.close.filter((x) => x !== id) : []; return [...new Set([...close, ...nextOf(id, step, asked.current, most)])].slice(0, most); }, [id, own, step, most]);
   const meant = useMemo(() => leaning(text, most), [text, most]), slips = meant.length ? meant : after;
   // Whoever came by the quill in the row has the caret here at once; nobody else gets a keyboard.
   useEffect(() => onWriting(), []);
