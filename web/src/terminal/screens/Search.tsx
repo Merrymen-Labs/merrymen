@@ -1,8 +1,6 @@
-import { useMemo, useState } from "react";
 import { coinPrice, lastLine, pctBps, type LiveAgent, type LiveToken } from "../live";
 import { Coin, Face, Empty, NameBlock } from "../ui";
-import { performanceOf } from "../agent-performance";
-import { useNow } from "../clock";
+import { useSearch } from "@/world/logic/useSearch";
 
 export function Search({
   tokens,
@@ -17,26 +15,7 @@ export function Search({
   onToken: (id: string) => void;
   onProfile: (slug: string) => void;
 }) {
-  const [q, setQ] = useState("");
-  const nowSec = Math.floor(useNow(60_000) / 1000);
-  const query = q.trim().toLowerCase();
-  const toks = useMemo(
-    () =>
-      (query
-        ? tokens.filter((t) => t.symbol.toLowerCase().includes(query) || t.name.toLowerCase().includes(query))
-        : tokens
-      ).slice(0, query ? 20 : 8),
-    [query, tokens],
-  );
-  const ags = useMemo(
-    () =>
-      query
-        ? agents.filter(
-            (a) => a.name.toLowerCase().includes(query) || (a.handle ?? "").toLowerCase().includes(query),
-          )
-        : [],
-    [query, agents],
-  );
+  const { q, setQ, query, toks, ags, standingOf } = useSearch({ tokens, agents });
 
   return (
     <div className="find">
@@ -54,9 +33,7 @@ export function Search({
         />
       </div>
       {ags.map((a) => {
-        const performance = performanceOf(a, nowSec);
-        // The board's words, not a bare "0.0%" for a book that never traded.
-        const figure = performance.state === null ? performance.bps : null;
+        const { performance, figure } = standingOf(a);
         return (
         <button key={a.slug} type="button" className="tok" onClick={() => onProfile(a.slug)}>
           <Face name={a.name} slug={a.slug} />
