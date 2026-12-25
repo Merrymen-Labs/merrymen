@@ -20,6 +20,8 @@ const GAP_MS = 1_000;
 export class Refused extends Error {}
 /** No answer was to be had. Ask again later. */
 export class Unanswered extends Error {}
+/** The question used up all the work one may cost, so there is no answer to any part of it. */
+export class TooMuch extends Unanswered {}
 
 export interface LineDeps { fetch: typeof fetch; now: () => number; sleep: (ms: number) => Promise<void> }
 
@@ -30,7 +32,7 @@ export class Line {
   constructor(private readonly url: string, private readonly d: LineDeps, private readonly aDay = QUESTIONS_A_DAY) {}
 
   async ask(method: string, params: unknown[]): Promise<unknown> {
-    let why = "", no = 0;
+    let why = "", no = 0, much = 0;
     for (const pause of [0, 2_000, 6_000, 20_000]) {
       if (pause) await this.d.sleep(pause);
       await this.turn();
@@ -43,6 +45,7 @@ export class Line {
       why = String(said.error?.message ?? "an empty answer").slice(0, 120);
       // Said twice before it is believed: a node that is behind says the same of a pool it has not met yet.
       if (/revert/i.test(why) && ++no >= 2) throw new Refused(why);
+      if (/out of gas/i.test(why) && ++much >= 2) throw new TooMuch(why);
     }
     throw new Unanswered(why);
   }
@@ -71,6 +74,25 @@ export async function together(line: Line, calls: readonly Call[], block: number
   const data = encodeFunctionData({ abi: multicall3Abi, functionName: "aggregate3", args: [calls.map(([to, callData]) => ({ target: to as `0x${string}`, allowFailure: true, callData: callData as `0x${string}` }))] });
   const said = await line.ask("eth_call", [{ to: MULTICALL3, data }, block === "latest" ? block : hex(block)]);
   return decodeFunctionResult({ abi: multicall3Abi, functionName: "aggregate3", data: said as `0x${string}` }).map((r) => (r.success && r.returnData.length >= 66 ? r.returnData : null));
+}
+
+/**
+ * The same questions to many strangers at once, a row of answers each. ANY OF THEM MAY BE MADE TO USE UP THE WORK OF THE
+ * WHOLE QUESTION: then there is no answer at all, or those behind it seem to have said nothing. So one that was too much
+ * is asked again in halves, and whoever left something unsaid behind another who did is asked again without that one.
+ */
+async function each(line: Line, strangers: readonly (readonly Call[])[], block: number): Promise<(string | null)[][]> {
+  let said: (string | null)[], at = 0;
+  try { said = await together(line, strangers.flat(), block); } catch (e) {
+    if (!(e instanceof TooMuch)) throw e;
+    if (strangers.length === 1) return [strangers[0]!.map(() => null)];
+    const half = strangers.length >> 1;
+    return [...(await each(line, strangers.slice(0, half), block)), ...(await each(line, strangers.slice(half), block))];
+  }
+  const rows = strangers.map((s) => said.slice(at, (at += s.length))), first = rows.findIndex((r) => r.includes(null));
+  const again = rows.flatMap((r, i) => (first >= 0 && i > first && r.includes(null) ? [i] : []));
+  if (again.length) (await each(line, again.map((i) => strangers[i]!), block)).forEach((r, k) => { rows[again[k]!] = r; });
+  return rows;
 }
 
 const SLOT0 = "0x3850c7bd", LIQUIDITY = "0x1a686502", EARNED0 = "0xf3058399", EARNED1 = "0x46141319", TOKEN0 = "0x0dfe1681", TOKEN1 = "0xd21220a7", FEE = "0xddca3f43";
@@ -119,9 +141,9 @@ const PAPERS = [TOKEN0, TOKEN1, FEE, SLOT0, LIQUIDITY, EARNED0, EARNED1];
 export async function papersOf(line: Line, addresses: readonly string[], about: Pick<Look, "block" | "ether">, minDepth: number): Promise<Papers> {
   const good: Paper[] = [], never: string[] = [];
   for (let from = 0; from < addresses.length; from += 100) {
-    const some = addresses.slice(from, from + 100), said = await together(line, some.flatMap((a) => PAPERS.map((d): Call => [a, d])), about.block);
+    const some = addresses.slice(from, from + 100), said = await each(line, some.map((a) => PAPERS.map((d): Call => [a, d])), about.block);
     some.forEach((pool, i) => {
-      const at = (k: number) => said[PAPERS.length * i + k]!, t0 = addressIn(at(0)), t1 = addressIn(at(1)), fee = Number(word(at(2)));
+      const at = (k: number) => said[i]![k]!, t0 = addressIn(at(0)), t1 = addressIn(at(1)), fee = Number(word(at(2)));
       const cashFirst = t0 === WETH || t0 === USDG, token = cashFirst ? t1 : t0, cash = cashFirst ? t0 : t1;
       if (!at(0) || !at(1) || !(fee > 0) || (cash !== WETH && cash !== USDG) || token === WETH || token === USDG || instrumentClassOf(token) !== "memecoin" || token === MERRYMEN_TOKEN.address.toLowerCase()) return void never.push(pool);
       const seen = seenIn(at(3), at(4), at(5), at(6)), keeps = Number((word(at(3), 5) >> (cashFirst ? 0n : 4n)) & 15n);
@@ -133,16 +155,16 @@ export async function papersOf(line: Line, addresses: readonly string[], about: 
   return { good, never };
 }
 
-const textIn = (data: string | null): string => { try { return data ? String(decodeAbiParameters([{ type: "string" }], data as `0x${string}`)[0]) : ""; } catch { return ""; } };
-/** Is it the exchange's own pool, and is it a coin by its name? With how much of the coin there is. */
+const textIn = (data: string | null): string | null => { try { return data ? String(decodeAbiParameters([{ type: "string" }], data as `0x${string}`)[0]) : null; } catch { return null; } };
+/** Is it the exchange's own pool, and is it a coin by its name? One that does not say both its names is left alone, as the agents leave it. With how much of the coin there is. */
 export async function provenOf(line: Line, papers: readonly Paper[], block: number): Promise<{ good: (Paper & { supply: number | null })[]; never: string[] }> {
   const good: (Paper & { supply: number | null })[] = [], never: string[] = [];
   for (let from = 0; from < papers.length; from += 100) {
     const some = papers.slice(from, from + 100);
-    const said = await together(line, some.flatMap((p): Call[] => [[UNISWAP.v3Factory, `0x1698ee82${arg(p.token)}${arg(p.weth ? WETH : USDG)}${arg(p.fee)}`], [p.token, "0x18160ddd"], [p.token, "0x95d89b41"], [p.token, "0x06fdde03"]]), block);
+    const said = await each(line, some.map((p): Call[] => [[UNISWAP.v3Factory, `0x1698ee82${arg(p.token)}${arg(p.weth ? WETH : USDG)}${arg(p.fee)}`], [p.token, "0x18160ddd"], [p.token, "0x95d89b41"], [p.token, "0x06fdde03"]]), block);
     some.forEach((p, i) => {
-      const at = (k: number) => said[4 * i + k]!, supply = Number(word(at(1)));
-      if (addressIn(at(0)) !== p.pool || !namedLikeACoin({ symbol: textIn(at(2)), name: textIn(at(3)) })) never.push(p.pool);
+      const at = (k: number) => said[i]![k]!, supply = Number(word(at(1))), symbol = textIn(at(2)), name = textIn(at(3));
+      if (addressIn(at(0)) !== p.pool || symbol === null || name === null || !namedLikeACoin({ symbol, name })) never.push(p.pool);
       else good.push({ ...p, supply: supply > 0 ? supply : null });
     });
   }

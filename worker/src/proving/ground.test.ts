@@ -135,6 +135,27 @@ test("a pool is never taken for older than it is, and an age costs few questions
   for (const p of POOLS.slice(0, 10)) assert.ok(born.get(p.pool)! >= p.born);
   assert.ok(chain.asked.length <= 60, `${chain.asked.length} for ten pools`);
 });
+test("a stranger's contract that uses up the work of a question costs only itself its place", async () => {
+  const pools = POOLS.map((p) => p.pool), now = { block: HEAD, at: START, ether: 1_600 }, burner = `0x${"b".repeat(40)}`;
+  const met = async (set: (c: Chain) => void) => {
+    const clock = { ms: START * 1_000 }, chain = new Chain(clock), line = lineOf(chain, clock); set(chain);
+    const { good, never } = await papersOf(line, [...pools.slice(0, 5), burner, ...pools.slice(5)], now, 15_000), proven = await provenOf(line, good, HEAD);
+    return { good: proven.good.map((p) => p.pool), never: [...never, ...proven.never], asked: chain.asked.length };
+  };
+  const calm = await met(() => {}), others = calm.never.filter((p) => p !== burner);
+  assert.deepEqual([calm.good.length, others.length, calm.never.includes(burner)], [10, 3, true]);
+  const burnt = await met((c) => { c.burns.add(burner); });
+  assert.deepEqual([burnt.good, burnt.never.sort()], [calm.good, calm.never.sort()], "everybody else is met as if it were not there");
+  assert.ok(burnt.asked <= 20, `${burnt.asked} questions`);
+  // A coin whose own name() does it, and one that leaves too little for those behind it.
+  const evil = POOLS[3]!;
+  for (const how of [(c: Chain) => { c.burns.add(evil.token); }, (c: Chain) => { c.starves = evil.token; }]) {
+    const one = await met(how);
+    assert.deepEqual([one.good, one.never.includes(evil.pool)], [calm.good.filter((p) => p !== evil.pool), true]);
+  }
+  // And when the node has no answer at all, nobody is struck off the list for good.
+  await assert.rejects(met((c) => { c.down = 9; }), Unanswered);
+});
 test("the block of a time lies between the blocks that are known, or as far beyond them as the last ones say", () => {
   const known = [{ block: 1_000, at: timeOf(10) }, { block: 3_400, at: timeOf(11) }, { block: 5_320, at: timeOf(12) }];
   assert.deepEqual([9, 10, 11, 12, 13].map((n) => blockNear(n, known)), [-1_400, 1_000, 3_400, 5_320, 7_240]);

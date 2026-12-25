@@ -34,6 +34,9 @@ export class Chain {
   /** So many questions from now on are refused; and the node that says what is newest is so many seconds behind. */
   down = 0;
   behind = 0;
+  /** Contracts that use up all the work of a question they are asked in; and one that leaves nothing for those behind it. */
+  burns = new Set<string>();
+  starves = "";
   constructor(readonly clock: { ms: number }) {}
   timeOf = (block: number) => START + Math.floor((block - HEAD) / PACE);
   /** Square root of the price, liquidity, and the earnings of both sides, as the contract keeps them. */
@@ -79,7 +82,10 @@ export class Chain {
       return say({ result: `0x${word(from === p.cash ? bought(l, c, (amount * unit) / leg) : sold(l, c, amount) / unit / leg)}${word(0)}` });
     }
     const [calls] = decodeFunctionData({ abi: multicall3Abi, data }).args as unknown as [{ target: string; callData: string }[]];
-    return say({ result: encodeFunctionResult({ abi: multicall3Abi, functionName: "aggregate3", result: calls.map((c) => { const x = this.one(c.target.toLowerCase(), c.callData, block); return { success: x !== null, returnData: `0x${x ?? ""}` as `0x${string}` }; }) }) });
+    // As the chain's own nodes say it: a contract that never stops, asked three times or more, leaves no answer to anybody.
+    if (calls.filter((c) => this.burns.has(c.target.toLowerCase())).length > 2) return say({ error: { code: -32_000, message: "out of gas" } });
+    const spent = calls.findIndex((c) => c.target.toLowerCase() === this.starves);
+    return say({ result: encodeFunctionResult({ abi: multicall3Abi, functionName: "aggregate3", result: calls.map((c, i) => { const x = spent >= 0 && i >= spent ? null : this.one(c.target.toLowerCase(), c.callData, block); return { success: x !== null, returnData: `0x${x ?? ""}` as `0x${string}` }; }) }) });
   }) as unknown as typeof fetch;
 }
 export const lineOf = (chain: Chain, clock: { ms: number }, aDay?: number) => new Line("https://chain.test", { fetch: chain.fetch, now: () => clock.ms, sleep: async (ms) => { clock.ms += ms; } }, aDay);
