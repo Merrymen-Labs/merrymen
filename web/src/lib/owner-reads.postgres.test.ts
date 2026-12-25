@@ -27,13 +27,17 @@ import { getIdentityStore } from "../../../worker/src/identity-store";
 import { getSettingsStore } from "../../../worker/src/settings-store";
 import { applyLedgerSchema } from "../../../worker/src/store";
 import { emptyGeckoBuckets } from "../../../worker/src/venues/geckoterminal";
+import { healthOf, readHealth } from "./health";
 import { readTheses } from "./read-theses";
 import { grantOf, openTestInstall, type TestInstall } from "./route-testing";
 import { setMarketReadersForTest, type MarketReaders } from "./services/market-intel";
+import { dollarsChanged } from "./shown-dollars";
 import { SharedTable } from "./small-table";
 import { takeVoiceTurn, type VoiceTurn } from "./voice-count-store";
 
 type Address = `0x${string}`;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
 type Row = Record<string, string | number | null>;
 type Handler = (req: Request) => Promise<Response>;
 
@@ -53,19 +57,30 @@ const ACCOUNT: Address = `0x${"E1".repeat(20)}`;
 const KEY = `0x${"4".repeat(40)}`;
 const PEPE = `0x${"9e".repeat(20)}`;
 const WOOF = `0x${"9f".repeat(20)}`;
+const MEOW = `0x${"a0".repeat(20)}`;
 
 let it: TestInstall;
-let GET: Record<"eligible" | "grants" | "look" | "opening" | "trades" | "quiet", Handler>;
+let GET: Record<"eligible" | "feed" | "grants" | "look" | "opening" | "theses" | "board" | "trades" | "quiet", Handler>;
 let dress: Handler;
+let page: { agent(slug: string): Handler; coin(address: string): Handler };
 before(async () => {
   mock.method(globalThis, "fetch", async () => { throw new Error("no network in this test"); });
   it = await openTestInstall();
   // Only now: the permission's route settles where its files are when it is loaded.
-  const [eligible, grants, look, opening, trades, quiet] = await Promise.all([
+  const [eligible, grants, look, opening, trades, quiet, feed, theses, board, agent, coin] = await Promise.all([
     import("../app/api/eligible/route"), import("../app/api/grants/route"), import("../app/api/look/route"),
     import("../app/api/opening/route"), import("../app/api/trades/route"), import("../app/api/why-quiet/route"),
+    import("../app/api/feed/route"), import("../app/api/theses/route"), import("../app/api/leaderboard/route"),
+    import("../app/api/agents/[slug]/route"), import("../app/api/tokens/[address]/route"),
   ]);
-  GET = { eligible: eligible.GET, grants: grants.GET, look: look.GET, opening: opening.GET, trades: trades.GET, quiet: quiet.GET };
+  GET = {
+    eligible: eligible.GET, grants: grants.GET, look: look.GET, opening: opening.GET, trades: trades.GET, quiet: quiet.GET,
+    feed: feed.GET, theses: theses.GET, board: board.GET,
+  };
+  page = {
+    agent: (slug) => (req) => agent.GET(req, { params: Promise.resolve({ slug }) }),
+    coin: (address) => (req) => coin.GET(req, { params: Promise.resolve({ address }) }),
+  };
   dress = look.PUT;
 });
 after(() => {
@@ -221,6 +236,34 @@ async function everyRead(t: TestContext, db: Db): Promise<void> {
       { create: true },
     );
     assert.deepEqual(await ask(GET.opening, "/api/opening", null), { level: "paper", asOf: now - 20, why: null });
+  });
+
+  await put("positions", { agent_id: ACCOUNT, symbol: "MEOW", token: MEOW, raw_balance: "1", ui_multiplier: "1", price_usd: 1, value_usdg: 7 });
+  await t.test("the owner's own book, whole", async () => {
+    const mine = await ask<Any>(GET.feed, "/api/feed");
+    assert.deepEqual([mine.source, mine.agent.name, mine.equity.length, mine.positions.map((one: Any) => one.symbol), mine.readAgoS], ["sqlite", "Robin", 1, ["MEOW"], undefined]);
+    assert.ok(mine.landed >= 3, `counted: ${mine.landed}`);
+  });
+
+  await t.test("what everybody sees: the feed, the board, the agent's page and the coin's", async () => {
+    dollarsChanged(); // nothing of what the other database said is left
+    const feed = await ask<Any>(GET.theses, "/api/theses", null);
+    assert.deepEqual([feed.source, feed.theses.map((post: Any) => [post.slug, post.reason, post.sizeUsdg])], ["sqlite", [[slug, "Volume came back.", null]]]);
+    const board = await ask<Any>(GET.board, "/api/leaderboard", null);
+    assert.deepEqual([board.source === "none", board.agents.map((one: Any) => [one.name, one.slug])], [false, [["Robin", slug]]]);
+    const robin = await ask<Any>(page.agent(slug), `/api/agents/${slug}`, null);
+    assert.deepEqual([robin.name, robin.landed, robin.equityRead, robin.tradesRead, robin.flowsRead, robin.thesesRead, robin.theses.length], ["Robin", 4, true, true, true, true, 1]);
+    const coin = await ask<Any>(page.coin(MEOW), `/api/tokens/${MEOW}`, null);
+    assert.deepEqual(coin.ledger, { symbol: "MEOW", holders: [], privateHolders: 1, fillsRead: true });
+    await getSettingsStore("spot").put(OWNER, { publicBook: true });
+    dollarsChanged();
+    assert.equal((await ask<Any>(GET.theses, "/api/theses", null)).theses[0].sizeUsdg, 5);
+    assert.deepEqual((await ask<Any>(page.coin(MEOW), `/api/tokens/${MEOW}`, null)).ledger.holders.map((h: Any) => [h.name, h.valueUsdg]), [["Robin", 7]]);
+  });
+  await db.prepare("DELETE FROM positions WHERE token = ?").run(MEOW);
+
+  await t.test("is anybody looking", async () => {
+    assert.deepEqual(healthOf(await readHealth(db), now), { ok: true, web: true, database: true, agents: "looking", lastLookAgoS: 30 });
   });
 
   await t.test("after a stop: which account, whose key, and which coins to look for", async () => {
