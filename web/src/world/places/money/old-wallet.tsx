@@ -7,6 +7,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { FAUCET_URL } from "@/lib/session";
+import { isWallTooWide } from "@merrymen/core";
 import { Address, Bow, Fold, Gold, Hoops, Mist, Paper, Pegs, Plate, Quill, Say, Tick, Why } from "../../kit";
 import { useFrame, useOwner } from "../../frame/frame";
 import { PRESETS, sameCaps } from "../../logic/grant-presets";
@@ -45,7 +46,7 @@ function Steps({ at, broken, name }: { at: number; broken?: boolean; name: strin
 function Coming({ brought, status, name }: { brought: Brought; status: string | null; name: string }) { const say = useWords("money", MONEY), word = hoopWord(status, brought.at); return <><Say>{say("owBusy")}</Say><Why>{word ? say(word) : status ?? say("reading")}</Why><Steps at={brought.at} name={name} /><Why quiet>{say("rnStay")}</Why></>; }
 /** Which step broke is shown only where it is known, and what still holds stands under it. */
 function Fell({ ended, name }: { ended: Extract<Brought["ended"], { how: "broke" }>; name: string }) {
-  const say = useWords("money", MONEY); return <div className="mny-fell" role="alert"><Say>{say(ended.at === null ? "owNot" : ended.at >= 3 ? "fa3" : "fa2")}</Say>{ended.at !== null && <Steps at={ended.at} broken name={name} />}<p className="mny-told mny-told-no">{ended.error}</p>{ended.at === null && <Why>{say("owNew")}{ended.error.startsWith(CHANGED) && <> {say.with("owMay", { drop: <Drop /> })}</>}</Why>}</div>;
+  const say = useWords("money", MONEY); return <div className="mny-fell" role="alert"><Say>{say(ended.at === null ? "owNot" : ended.at >= 3 ? "fa3" : "fa2")}</Say>{ended.at !== null && <Steps at={ended.at} broken name={name} />}<p className="mny-told mny-told-no">{ended.error}</p>{isWallTooWide(ended.error) && <Why>{say("faWide")} <Gold small href="/settings#token">{say("faCoins")}</Gold></Why>}{ended.at === null && <Why>{say("owNew")}{ended.error.startsWith(CHANGED) && <> {say.with("owMay", { drop: <Drop /> })}</>}</Why>}</div>;
 }
 
 /** How our service says no to a stop that names another account than the one it keeps. */

@@ -41,7 +41,7 @@ export function Deal({ it, onNot }: { it: StartAgain; onNot: () => void }) {
     {it.energyShort ? <p className="fi-small">{start("energy", { n: count(ENERGY.fullTokens) })}</p> : null}
     <p className="fi-small">{limits ? `${start("who", { usd: amount(limits.perTradeUsdg), n: fall })} ` : null}{start("number")}</p>
     <p className="fi-text fi-real">{start(hunts ? "real" : "realList")}</p>
-    {error && <p className="fi-text fi-warn" role="alert">{readable(error, first("hSaidNo"))}{isWallTooWide(error) ? <> <Gold small href="/settings#trading-basket">{first("hCoins")}</Gold></> : null}</p>}
+    {error && <p className="fi-text fi-warn" role="alert">{readable(error, first("hSaidNo"))}{isWallTooWide(error) ? <> <Gold small href="/settings#token">{say("fewer")}</Gold></> : null}</p>}
     <div className="fi-yes"><Bow onDraw={it.startAgain} busy={waits && !noVault && !!limits} disabled={noVault || !limits} why={noVault ? start("noVault") : limits ? undefined : start("numbers")}>{start("yes")}</Bow></div>
     {noVault && <Gold small href="/settings#way">{say("nLockOther")}</Gold>}
     <div className="fi-fold"><Fold label={first("yExact")}><dl className="fi-exact">

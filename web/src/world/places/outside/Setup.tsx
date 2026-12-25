@@ -57,7 +57,7 @@ export function Setup({ account, accountFailed = false, retrying = false, assist
   const [makes, setMakes] = useState(false), [born, setBorn] = useState(false), made = (go: () => void) => () => { setMakes(true); setBorn(true); go(); };
   useHandOver(born && c.armed, account?.session.hosted ? account.session.address : null);
 
-  const failed = error ? <Note tone="warn">{error}{isWallTooWide(error) && <> <a href="/settings">Review custom tokens</a></>}</Note> : null, again = <Again retrying={retrying} onRetry={onRefresh} />;
+  const failed = error ? <Note tone="warn">{error}{isWallTooWide(error) && <> <a href="/settings#token">Review custom tokens</a></>}</Note> : null, again = <Again retrying={retrying} onRetry={onRefresh} />;
   const review = blocked?.kind === "review" ? <><Prepared setup={blocked.setup} /><div className="o-acts"><Plate small busy={busy} onPress={() => void c.declineSetup()}>{busy ? "Declining setup…" : "Decline setup"}</Plate></div>{failed}</>
     : blocked?.kind === "error" ? <Note tone="warn">{blocked.message}</Note> : blocked ? <Mist>Loading your assistant&apos;s setup…</Mist> : null;
 

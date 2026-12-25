@@ -57,7 +57,7 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
         : who === "check" ? <Checked />
         : <>
           {moved?.way === "out" && !mineOut && <Line art="warning">{say.with("left", { time: clock(moved.atMs), usd: <b>{amount(moved.usd)}</b>, stop: <Gold small onPress={() => { seen("left"); f.go("/home#stop"); }}>{say("leftStop")}</Gold> })}</Line>}
-          {stand ? <div className="mny-stand"><Say size="m">{stand.say === "ended" && s.atMs !== null ? home("ended", { day: day(s.atMs, nowMs) }) : home(stand.say === "ended" ? "endedSome" : stand.say)}</Say><Why lines={2}>{home(stand.why)}</Why>{stand.act && <Boards><Plate onPress={() => f.go(o.resignHref)}>{home(stand.act === "chain" ? "signChain" : "renew")}</Plate>{stand.act === "fewer" && <Gold small href="/settings#trading-basket">{home("fewer")}</Gold>}</Boards>}</div> : null}
+          {stand ? <div className="mny-stand"><Say size="m">{stand.say === "ended" && s.atMs !== null ? home("ended", { day: day(s.atMs, nowMs) }) : home(stand.say === "ended" ? "endedSome" : stand.say)}</Say><Why lines={2}>{home(stand.why)}</Why>{stand.act && <Boards><Plate onPress={() => f.go(o.resignHref)}>{home(stand.act === "chain" ? "signChain" : "renew")}</Plate>{stand.act === "fewer" && <Gold small href="/settings#token">{home("fewer")}</Gold>}</Boards>}</div> : null}
           {!stand && empty && <Say size="m">{say("empty")}</Say>}
           <Boards><Plate small href="/deposit">{say("add")}</Plate><Plate small href="/withdraw">{say("out")}</Plate></Boards>
           {moved?.way === "in" && <Line art="coin">{home.with("nCame", { usd: <b>{amount(moved.usd)}</b> })}</Line>}

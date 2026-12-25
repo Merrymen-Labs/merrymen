@@ -108,10 +108,11 @@ export default function Front() {
     if (told_) return <>{help ? <Gold small href={help[1]}>{say(help[0])}</Gold> : null}{told_.key && told_.outcome !== "pending" && told_.outcome !== "unknown" ? <Gold small onPress={() => show.again(told_)}>{say("again")}</Gold> : null}</>;
     switch (s.touch) {
       case "ask": return <Gold small onPress={() => { o.setChatDraft(say("askWhyText")); go("/agent"); }}>{say("askWhy")}</Gold>;
-      case "retry": return <Plate small busy={o.accountBusy || o.banner?.inFlight} onPress={o.clockShell.retryFailing}>{say("retry")}</Plate>;
+      // The owner's own books are on no outage line, so they are asked for by name: the line's own retry would ask for nothing.
+      case "retry": return <Plate small busy={o.accountBusy || o.banner?.inFlight} onPress={s.kind === "unread" ? o.refreshAccount : o.clockShell.retryFailing}>{say("retry")}</Plate>;
       case "renew": return <Bow small onDraw={() => go(o.resignHref)}>{say("renew")}</Bow>;
       case "chain": return <Bow small onDraw={() => go(o.resignHref)}>{say("signChain")}</Bow>;
-      case "smaller": return <><Bow small onDraw={() => go(o.resignHref)}>{say("renew")}</Bow><Gold small href="/settings#trading-basket">{say("fewer")}</Gold></>;
+      case "smaller": return <><Bow small onDraw={() => go(o.resignHref)}>{say("renew")}</Bow><Gold small href="/settings#token">{say("fewer")}</Gold></>;
       case "turn-on": return <Plate small href="/settings#real-money">{say("turnOn")}</Plate>;
       case "add-money": return <Plate small href="/deposit">{say("addMoney")}</Plate>;
       case "add-ether": return <Plate small href="/deposit#ether">{say("addEther")}</Plate>;

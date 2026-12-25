@@ -126,7 +126,7 @@ export const MONEY = {
   rnSigning: "Renewing.", rnStay: "This can take a few minutes. Leave this page open.",
   hpCheck: "Checked", hpStop: "Stopped", hpEnd: "The old one is ended", hpSign: "The new one is signed", hpGive: "With {name}",
   hoChecking: "Looking whether everything fits. Nothing has changed yet.", hoPreparing: "Your wallet ends the old one now.", hoFee: "The network fee has moved. Your wallet asks once more.", hoSending: "Sending it.", hoChain: "Waiting for the chain.", hoSure: "Making sure that it is ended.", hoMaking: "Making the new one.", hoTying: "Tying it to your account.", hoHanding: "Handing it over.",
-  fa0: "Nothing was changed.", fa1: "That didn't go through.", fa2: "I'm stopped, and nothing new was signed.", fa3: "The old one is ended. There is no new one yet.", fa4: "Signed, but our service didn't take it.", faWide: "Smaller amounts don't make it shorter. Fewer coins do.", faCoins: "Take some coins out",
+  fa0: "Nothing was changed.", fa1: "That didn't go through.", fa2: "I'm stopped, and nothing new was signed.", fa3: "The old one is ended. There is no new one yet.", fa4: "Signed, but our service didn't take it.", faWide: "Smaller amounts don't make it shorter. Fewer of the coins you added do.", faCoins: "Take some coins out",
   rnDone: "Renewed. It runs for {days}.", rnDoneWhy: "I'm picking it up; that takes a few minutes. Don't sign again.", rnMore: "Edit permissions again",
 
   // ── ending it ──

@@ -24,7 +24,7 @@ const IS: Partial<Record<Kind, [head: Key, why?: Key]>> = {
   unreached: ["unreached"], check: ["check", "checkWhy"], stopped: ["stopped"], picked: ["picked"], "picked-late": ["late", "lateWhy"], old: ["old"], chain: ["chain"], wide: ["wide"], held: ["held", "heldWhy"],
   "not-open": ["notOpen", "notOpenWhy"], "no-executor": ["noExecutor", "noExecutorWhy"], "switched-off": ["switchedOff"], "no-money": ["noMoney"], "no-fee": ["noFee"], unread: ["unread"],
 };
-const DOES: Partial<Record<Touch, [Key, string | null]>> = { renew: ["renew", null], chain: ["signChain", null], smaller: ["fewer", "/settings#trading-basket"], "turn-on": ["turnOn", "/settings#real-money"], "add-money": ["addMoney", "/deposit"], "add-ether": ["addEther", "/deposit#ether"] };
+const DOES: Partial<Record<Touch, [Key, string | null]>> = { renew: ["renew", null], chain: ["signChain", null], smaller: ["fewer", "/settings#token"], "turn-on": ["turnOn", "/settings#real-money"], "add-money": ["addMoney", "/deposit"], "add-ether": ["addEther", "/deposit#ether"] };
 
 export function InTheWay({ t }: { t: Talk }) {
   const o = useOwner(), { s, nowMs } = useNow(), { go } = useFrame(), home = useWords("home", HOME), say = useWords("talk", HOMETALK), no = useWords("refused", REFUSED), [open, setOpen] = useState(false);

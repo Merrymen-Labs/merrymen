@@ -7,14 +7,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { act } from "react";
+import { tap, wait } from "../../kit/test-hand";
 import { open, type Server } from "../../stand-in";
 import { sayOf } from "../../words";
+import { FIRST } from "../first/words";
 import { HOME } from "./words";
 
 type Page = Awaited<ReturnType<typeof open>>; const say = sayOf(HOME);
 const at = async (server: Server, look: (p: Page) => void | Promise<void>, where = "/home") => { const p = await open(where, server); try { await look(p); } finally { await p.done(); } };
 const has = (p: Page, words: string) => assert.ok(p.hill().includes(words), `${words} is missing in: ${p.hill()}`), not = (p: Page, words: string) => assert.ok(!p.hill().includes(words), `${words} stands in: ${p.hill()}`);
 const lost = async () => { throw new TypeError("fetch failed"); };
+/** An answer that has begun and does not end: the page waits for it, and the test does not. */
+const waits = (url: string): Server["answer"] => (u) => (u === url ? new Response(new ReadableStream(), { headers: { "content-type": "application/json" } }) : null);
 const asked = (p: Page, from: number) => [...new Set(p.sent.slice(from).map((x) => x.url.split("?")[0]))].sort();
 
 describe("what could not be read", () => {
@@ -31,4 +35,31 @@ describe("what could not be read", () => {
     await act(async () => { p.dom.window.document.dispatchEvent(new p.dom.window.Event("visibilitychange")); }); await p.settle();
     assert.ok(p.text().includes("$21.40"), "nothing is taken away because a read failed"); has(p, say("nUnreadMine")); not(p, say("nUnreached")); assert.match(p.hill(), /What you see was read at \d/);
   }));
+});
+
+/**
+ * LOADING, FAILED AND READ ARE THREE ANSWERS. An account that has not answered yet and one that failed both read as
+ * "nothing there", so a failed read once said "Loading" for ever, with nothing to press; and an owner whose book was still
+ * on its way was told that there was none, a verdict about a request nobody had answered.
+ */
+describe("still on its way, failed, and read", () => {
+  const nothingSaid = (p: Page) => { has(p, say("reading")); for (const w of [say("unreadMine"), say("unread"), say("unreached"), say("never"), "Get yours", "$0"]) assert.ok(!p.text().includes(w), `${w} is said before anybody answered: ${p.text()}`); assert.equal(p.container.querySelector('a[href^="/create"]'), null); assert.equal(p.find(say("retry")), null); };
+  it("an account that has not answered yet: nothing is claimed, and nobody is asked to make one", () => at({ answer: waits("/api/grants") }, nothingSaid));
+  it("books that have not answered yet are not missing", () => at({ answer: waits("/api/feed") }, nothingSaid));
+  it("books that could not be read are called that, and trying again asks for them: once, however often it is pressed", () => at({ feed: null }, async (p) => {
+    has(p, say("unread")); has(p, say("unreadWhy")); not(p, say("reading")); not(p, say("never"));
+    const from = p.sent.length; p.now({ answer: waits("/api/feed") }); await tap(p.dom, p.find(say("retry"))!); await wait(30); assert.deepEqual(asked(p, from).filter((u) => u === "/api/feed"), ["/api/feed"], "the board did nothing");
+    const board = p.find(say("retry"))!; assert.equal(board.getAttribute("aria-busy"), "true"); assert.equal(board.getAttribute("aria-disabled"), "true"); await tap(p.dom, board); await wait(30); assert.equal(p.sent.slice(from).filter((x) => x.url === "/api/feed").length, 1);
+  }));
+  it("an account that could not be read, the same", () => at({ status: null }, async (p) => {
+    const from = p.sent.length; p.now({ answer: waits("/api/grants") }); await tap(p.dom, p.find(say("retry"))!); await wait(30); assert.equal(p.find(say("retry"))!.getAttribute("aria-busy"), "true"); await tap(p.dom, p.find(say("retry"))!); await wait(30); assert.equal(p.sent.slice(from).filter((x) => x.url === "/api/grants").length, 1);
+  }));
+  it("once it answers, what stands there is what was read", () => at({ feed: null }, async (p) => { p.now({}); await p.tap(say("retry")); await p.settle(); not(p, say("unread")); assert.ok(p.text().includes("$21.40"), p.text()); }));
+  it("books that were read and are empty are not a failure: it has not traded yet", () => at({ feed: { equity: [], trades: [], measured: null, netContributionsUsdg: null, landed: 0, contributionsKnown: null } }, (p) => { has(p, say("never")); not(p, say("unread")); assert.equal(p.find(say("retry")), null); }));
+  it("nobody makes a second one from an answer that is no longer sure: none was found, and the next read failed", async () => {
+    const first = sayOf(FIRST); await at({ status: { exists: false } }, async (p) => {
+      p.now({ status: null }); p.later(5 * 60_000); await act(async () => { p.dom.window.document.dispatchEvent(new p.dom.window.Event("visibilitychange")); }); await p.settle();
+      has(p, first("dFailed")); has(p, first("dFailedWhy")); assert.ok(p.find(first("dTry"))); assert.equal(p.container.querySelector(".mw-bow"), null); not(p, first("dReading")); not(p, first("nHead")); assert.deepEqual(p.asked(), []);
+    }, "/create");
+  });
 });

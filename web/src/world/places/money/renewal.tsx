@@ -49,7 +49,7 @@ export function Renewal({ g, steps, name, picked, onPick, edit, onEdit, onBack }
   if (g.renewing) return <Wrap><Say>{say("rnSigning")}</Say><Why>{word ? say(word) : g.status ?? say("reading")}</Why>{hoops(at, false)}<Why quiet>{say("rnStay")}</Why></Wrap>;
   if (g.renewed && !g.error) return <Wrap><Done g={g} /></Wrap>;
   return <Wrap>
-    {g.error && <div className="mny-fell">{fell ? <><Say>{say(FELL[fell.at]!)}</Say>{hoops(fell.at, true)}</> : null}<p className="mny-told mny-told-no" role="alert">{g.error}</p>{isWallTooWide(g.error) && <Why>{say("faWide")} <Gold small href="/settings#trading-basket">{say("faCoins")}</Gold></Why>}</div>}
+    {g.error && <div className="mny-fell">{fell ? <><Say>{say(FELL[fell.at]!)}</Say>{hoops(fell.at, true)}</> : null}<p className="mny-told mny-told-no" role="alert">{g.error}</p>{isWallTooWide(g.error) && <Why>{say("faWide")} <Gold small href="/settings#token">{say("faCoins")}</Gold></Why>}</div>}
     <Form g={g} name={name} picked={picked} onPick={onPick} edit={edit} onEdit={onEdit} onBack={onBack} />
   </Wrap>;
 }

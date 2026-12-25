@@ -69,7 +69,7 @@ function Facts({ g, who, onNext }: { g: SpotGrant; who: Who; onNext: (at: "renew
     {held ? <><Say>{say("pmHeldHere")}</Say><Why>{say("pmHeldWhy")}</Why></> : check ? <><Say>{home("check")}</Say><Why>{say("pmCheck")}</Why></> : stand ? <><Say>{stand.say === "ended" ? home("ended", { day: end }) : home(stand.say)}</Say><Why>{home(stand.why)}</Why></>
       : <Say>{say.with("pmSay", { each: word("perTradeUsdg"), day: word("dailyUsdg"), until: word("expiryDays", end) })}</Say>}
     {act}{g.error && <p className="mny-told mny-told-no" role="alert">{g.error}</p>}
-    {!check && !fresh && <Golds>{stand?.act === "fewer" && <Gold href="/settings#trading-basket">{home("fewer")}</Gold>}<Gold onPress={() => onNext("limits")}>{say("pmEdit")}</Gold></Golds>}
+    {!check && !fresh && <Golds>{stand?.act === "fewer" && <Gold href="/settings#token">{home("fewer")}</Gold>}<Gold onPress={() => onNext("limits")}>{say("pmEdit")}</Gold></Golds>}
     {(held || stand || check) && <p className="mny-was">{say("pmNow")} {say("pmSay", { each: text("perTradeUsdg"), day: text("dailyUsdg"), until: end })}</p>}
 
     <section className="mny-half"><Stonework /><Say as="h2" size="m">{say("pmWall")}</Say><Why>{say("pmWallWhy", { each: text("perTradeUsdg"), until: end })}</Why>

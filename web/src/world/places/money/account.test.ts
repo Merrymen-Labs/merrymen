@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { held, KEY, KEY_OWNER, signing } from "./stand-in-signing";
 import { act } from "react";
+import { WALL_TOO_WIDE } from "@merrymen/core";
 import { BOX, GRANT, ME, settle, type Standing } from "./stand-in";
 import { has, hasNot, nothing, OTHER, paper, when, writes, type Page } from "./stand-in-papers";
 import { asked, privy } from "./stand-in-privy";
@@ -110,6 +111,9 @@ describe("bringing back an old wallet", () => {
   });
   it("no ETH for the fee: nothing was begun, and no step is accused", async () => {
     when(() => { LOOK(); signing.fee = async () => { throw new Error("Not enough ETH for the revocation."); }; }); await clear(async (p) => { await opened(p); await p.tap(CONSENT.realFunds); await p.tap(restoreConsent([4663])); await p.tap("Bring it back"); await settle(12); has(p, "Not enough ETH for the revocation."); hasNot(p, "It is back."); assert.deepEqual(signing.did.filter((d) => /stop|end|make/.test(d)), []); assert.equal(p.container.querySelector(".mw-hoop"), null); });
+  });
+  it("too long for the account: fewer coins, not smaller amounts, and the way to the ones that were added", async () => {
+    when(() => { LOOK(); signing.make = async () => { throw new Error(`${WALL_TOO_WIDE}: installing it would need about 9,000,000 gas.`); }; }); await clear(async (p) => { await opened(p); await p.tap(CONSENT.realFunds); await p.tap(restoreConsent([4663])); await p.tap("Bring it back"); await settle(12); has(p, "installing it would need about 9,000,000 gas.", "Smaller amounts don't make it shorter. Fewer of the coins you added do."); hasNot(p, "It is back."); assert.equal(p.find("Take some coins out")?.getAttribute("href"), "/settings#token"); });
   });
   it("whoever goes away takes the typed key along: it doesn't wait on the page", async () => { when(LOOK); await clear(async (p) => { await opened(p); await p.tap("Back"); await settle(); await p.tap(/^Bring back an old wallet/); await settle(); noKey(p); assert.equal(p.container.querySelector<HTMLInputElement>("input")?.value ?? "", ""); hasNot(p, ...fours(OTHER).slice(0, 1).map((x) => x + " " + x)); }); });
   it("nobody signed in: sign in first, or only take its money out", () => old({ signedIn: false }, (p) => { assert.equal(p.find("Take money out")?.getAttribute("href"), "/withdraw"); assert.ok(!p.find("Take a look")); has(p, "Sign in first."); nothing(p); }, { wallet: null }));
