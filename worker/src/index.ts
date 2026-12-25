@@ -136,9 +136,11 @@ import { ADMISSION_LEVEL_ENV, DRAIN_INTENT_CHAIN_MS, DrainingRefused, admissionF
 import { closeStore } from "./store";
 import { CoalescedRefresh } from "./coalesced-refresh";
 import {
+  anotherCoin,
   createTickBook,
   isPerpExitRoute,
   orderAsked,
+  orderToken,
   placedInPractice,
   orderReadsOf,
   orderRoute,
@@ -7458,9 +7460,13 @@ async function main() {
         // WHAT IT IS FILED UNDER comes from the order's own args (orderAsked):
         // an approved MCP proposal says so in its reason, a typed order does
         // not claim to be one.
+        const coin = orderToken(cmd.args);
         const asked = {
           ...orderAsked(cmd.args, side, symbol, size),
           ...(typeof cmd.expiresAt === "number" ? { notAfterMs: cmd.expiresAt } : {}),
+          // AND WHICH COIN THEY WERE SHOWN, by its address, where the order names
+          // one. placeOrder has refused an unreadable one already.
+          ...("token" in coin && coin.token ? { token: coin.token } : {}),
           // AND WHETHER THE OWNER WAS SHOWN PRETEND MONEY when they placed it.
           ...(placedInPractice(cmd.args) ? { practice: true as const } : {}),
         };
@@ -16172,8 +16178,11 @@ async function main() {
      * `notAfterMs` is the deadline of an order that arrived as a command. The
      * intent queue checks it again when it reaches the order — see
      * processIntentReporting — so the order cannot start after it.
+     *
+     * `token` is the address of the coin the owner was shown, where the order
+     * names one (order-gate.ts orderToken).
      */
-    asked: { source: string; reason: string; decisionId?: string; provenance?: Provenance; notAfterMs?: number; practice?: true } = chatAsked(
+    asked: { source: string; reason: string; decisionId?: string; provenance?: Provenance; notAfterMs?: number; practice?: true; token?: string } = chatAsked(
       side,
       symbol,
       usdgAmount,
@@ -16221,6 +16230,11 @@ async function main() {
       // AND ITS NAME AS THE WATCH SET SPELLS IT — the book stores the position
       // under that, and an order may arrive upper-cased (resolveOrderToken).
       const named = resolved.symbol;
+      // THE COIN THE OWNER WAS SHOWN, OR NONE. An order that names its coin by
+      // address is carried out with that coin and no other of the same name
+      // (order-gate.ts anotherCoin). Before anything is read or sized.
+      const other = anotherCoin(named, token, asked.token);
+      if (other) return no(other);
       // A SALE OF A COIN WHOSE BALANCE DID NOT READ CANNOT BE SIZED: its kept
       // row is the last good read, not this one (order-gate.ts
       // unreadHoldingOrder). Asked before the row is read or a curve is tried;

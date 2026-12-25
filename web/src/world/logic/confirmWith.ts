@@ -15,7 +15,15 @@ import { leftOutOf } from "./settings-save";
 /** A request that acts, naming the owner it acts for, so the route can refuse anyone else's session (ConfirmScope.owner). */
 const ownedBy = (on: ConfirmScope, payload: Record<string, unknown>) => (on.owner ? { ...payload, owner: on.owner } : payload);
 
-export function confirmWith(chat: ChatController) {
+/** An address, as an order names its coin by one. */
+const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+
+/**
+ * `coin` is the address of the one coin the card showed its owner. An order goes out with it, so the agent does it
+ * with that coin or not at all (worker/src/order-gate.ts anotherCoin). None: the card knew only a name.
+ */
+export function confirmWith(chat: ChatController, coin?: string | null) {
+  const named = coin && ADDRESS.test(coin) ? { token: coin.toLowerCase() } : {};
   /**
    * WAIT FOR THE ANSWER, AND SAY IT IN THE AGENT'S OWN WORDS.
    *
@@ -143,7 +151,7 @@ export function confirmWith(chat: ChatController) {
           outcome?: string;
           say?: string;
           error?: string;
-          target?: { symbol?: string };
+          target?: { symbol?: string; address?: string };
           usdgAmount?: number;
         }>(
           "/api/snipe",
@@ -178,7 +186,7 @@ export function confirmWith(chat: ChatController) {
           // so it gets the same follow, the same receipt, and the same care
           // when its answer is lost.
           const said = out.say;
-          await placeOrder(on, { side: "buy", symbol: out.target.symbol, usdgAmount: out.usdgAmount }, (duplicate) =>
+          await placeOrder(on, { side: "buy", symbol: out.target.symbol, usdgAmount: out.usdgAmount, ...(ADDRESS.test(out.target.address ?? "") ? { token: out.target.address } : {}) }, (duplicate) =>
             duplicate
               ? `${said} I already had that one queued, so I have not placed it twice.`
               : `${said} Placed, not filled — my key's limits still decide, and I will tell you which.`,
@@ -215,7 +223,7 @@ export function confirmWith(chat: ChatController) {
         // What is true the moment the row exists is only that it was placed. So
         // that is what this says, and the outcome is followed and said in its
         // own turn — from the worker's own words, not from a guess here.
-        await placeOrder(on, commandPayload(cmd, proposal.args), (duplicate) =>
+        await placeOrder(on, { ...commandPayload(cmd, proposal.args), ...named }, (duplicate) =>
           duplicate
             ? `That exact order is already queued — I have not placed a second one.`
             : `Placed it — ${(cmd.placed ?? cmd.say)(proposal.args)} It is with my key now; the limits you signed decide whether it goes through, and I will tell you which.`,

@@ -193,6 +193,28 @@ describe("an exit asked again in the same minute, after its answer, is a new att
     assert.equal(again, first);
     assert.match(first, /^[0-9a-f]{32}$/);
   });
+
+  it("AND THE COIN IT NAMES BY ADDRESS IS PART OF WHAT IT IS: queued with it, and another coin of that name is another order", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    const PEPE = `0x12AB${"0".repeat(32)}EF00`, OTHER = `0x99ab${"0".repeat(32)}ef11`;
+    const ask = async (more: Record<string, unknown>) => ((await (await POST(req("orders", { side: "buy", symbol: "PEPE", usdgAmount: 5, ...more }))).json()) as { id: string }).id;
+    const done = (id: string) => { claimCommandFile(home); writeCommandResult(home, { id, ok: true, line: "bought", at: Date.now() }); };
+    const plain = await ask({}); done(plain);
+    const first = await ask({ token: PEPE });
+    const queued = JSON.parse(readFileSync(path.join(commandDir(home), `${first}.json`), "utf8")) as { args: Record<string, unknown> };
+    assert.equal(queued.args.token, PEPE.toLowerCase(), "the worker reads which coin was meant");
+    done(first);
+    assert.equal(await ask({ token: PEPE.toLowerCase() }), first, "the same coin in the same minute is the same order, however it is written"); done(first);
+    const other = await ask({ token: OTHER });
+    assert.equal(new Set([plain, first, other]).size, 3);
+  });
+
+  it("a coin named by something that is no address queues nothing", async () => {
+    for (const token of ["PEPE", "0x12", 7, {}]) {
+      const res = await POST(req("orders", { side: "buy", symbol: "PEPE", usdgAmount: 5, token }));
+      assert.equal(res.status, 400); assert.equal(((await res.json()) as { error: string }).error, "that is not a coin's address");
+    }
+  });
 });
 
 describe("self-hosted, a Perps exit is bound to the account the owner reviewed (command-files.ts FileCommand.account)", () => {

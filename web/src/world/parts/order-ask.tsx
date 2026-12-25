@@ -41,7 +41,7 @@ const NO_SALE: Partial<Record<NoSale, readonly [why: keyof typeof HILLS, help?: 
 };
 
 export function Ask({ p, cmd, quiet }: { p: Proposal; cmd: ChatCommand; quiet: boolean }) {
-  const say = useWords("talk", HOMETALK), hill = useWords("hills", HILLS), o = useOwner(), { account, autonomy, chat, clockShell, sources } = o, { s } = useNow(), now = useClock(1000), { confirm } = confirmWith(chat);
+  const say = useWords("talk", HOMETALK), hill = useWords("hills", HILLS), o = useOwner(), { account, autonomy, chat, clockShell, sources } = o, { s } = useNow(), now = useClock(1000);
   const side: Side | null = p.id === "sell" ? "sell" : p.id === "buy" ? "buy" : null, held = useMemo(() => heldIn(sources.feed.body), [sources.feed.body]), grant = account?.status.grant, own = chat.settings?.values?.customTokens, index = useKeptIndex(sources.discoveries.body);
   // Every name we know, so that a shared one can be told: the lists, what is held, and what the owner put on their own list.
   const thing = useMemo<Thing | null>(() => {
@@ -50,6 +50,8 @@ export function Ask({ p, cmd, quiet }: { p: Proposal; cmd: ChatCommand; quiet: b
     return thingOf({ args: p.args, side, market, held: mine, coinsAtMs: msOf((sources.discoveries.body as { fetchedAt?: unknown } | null)?.fetchedAt) });
   }, [side, held, sources, index, grant, own, p.args]);
 
+  // The order goes out with the coin this card shows, by its address. On the test network a share has another one, and the lists know only the real one.
+  const { confirm } = confirmWith(chat, grant?.chainId === MERRYMEN_TOKEN.chainId ? thing?.id : null);
   const amount = Number(p.args.usdgAmount), real = Number.isFinite(amount) && amount >= 0.01, worth = thing?.held?.worthUsd ?? null, whole = side === "sell" && thing?.curve !== false, ceiling = chat.ceiling;
   const ask = (args: Record<string, string | number | boolean>) => chat.setProposal({ id: p.id, args: { ...p.args, ...args } });
   useEffect(() => {

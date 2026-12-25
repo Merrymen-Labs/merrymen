@@ -243,6 +243,15 @@ describe("what a size is allowed to be", () => {
     }
   });
 
+  it("the coin may be named by its address too, and one that is no address is refused rather than left out", () => {
+    const token = `0x12AB${"0".repeat(32)}EF00`;
+    assert.deepEqual(readOrder({ side: "sell", symbol: "TSLA", usdgAmount: 25, token }), { order: { ...ORDER, side: "sell", token: token.toLowerCase() } });
+    for (const none of [undefined, null]) assert.deepEqual(readOrder({ side: "buy", symbol: "TSLA", usdgAmount: 25, token: none }), { order: { ...ORDER } });
+    for (const bad of ["", "TSLA", "0x12", `${token}0`, 7, {}]) assert.deepEqual(readOrder({ side: "buy", symbol: "TSLA", usdgAmount: 25, token: bad }), { error: "that is not a coin's address" }, String(bad));
+    // The energy buy has one token of its own, and takes no other word for it.
+    assert.deepEqual(readOrder({ side: "buy", symbol: "MERRYMEN", usdgAmount: 25, purpose: "energy", token }), { order: { side: "buy", symbol: "MERRYMEN", usdgAmount: 25, purpose: "energy" } });
+  });
+
   it("a side is buy or sell and nothing else", () => {
     for (const side of ["short", "BUY", "", undefined]) {
       assert.deepEqual(readOrder({ side, symbol: "TSLA", usdgAmount: 25 }), { error: "that is neither a buy nor a sell" }, String(side));
@@ -289,7 +298,7 @@ describe("the energy marker", () => {
     assert.match(CODE, /const purpose = o\.purpose \? `\|\$\{o\.purpose\}` : "";/);
     // The practice mark after it, on the same terms (practice-order.test.ts places both).
     assert.match(CODE, /const practice = o\.practice \? "\|practice" : "";/);
-    assert.match(CODE, /\|\$\{bucket\}\$\{purpose\}\$\{practice\}`\)/);
+    assert.match(CODE, /\|\$\{bucket\}\$\{purpose\}\$\{practice\}\$\{token\}`\)/);
   });
 
   it("AND IT IS WRITTEN WITH THE ORDER — the shared table's args carry it to the ferry", async () => {

@@ -23,12 +23,12 @@ const realNow = Date.now, originalFetch = globalThis.fetch;
 type Sent = { method: string; url: string; body: Record<string, unknown> | null };
 let ui: ReturnType<typeof testDom>, chat: ChatController, sent: Sent[], routes: Record<string, (url: string, body: Record<string, unknown> | null) => Response | Promise<Response>>, reads: string[];
 /** Everything about the owner that a test may want otherwise. */
-type With = { kind?: string; exists?: boolean; rule?: string | null; simulated?: boolean; recovery?: unknown; perTrade?: number | null; mode?: string; positions?: unknown[] | null; rows?: unknown[]; fresh?: unknown[]; tokens?: unknown[]; chatKey?: string; /** The permission reaches coins on a launch curve. */ curves?: boolean };
+type With = { chainId?: number; kind?: string; exists?: boolean; rule?: string | null; simulated?: boolean; recovery?: unknown; perTrade?: number | null; mode?: string; positions?: unknown[] | null; rows?: unknown[]; fresh?: unknown[]; tokens?: unknown[]; chatKey?: string; /** The permission reaches coins on a launch curve. */ curves?: boolean };
 
 const coin = (token: string, name: string, more = {}) => ({ token, name, venue: "uniswap-v3-robinhood", priceUsd: 0.0000123, reserveUsd: 84_000, fdvUsd: 1_200_000, volume24hUsd: 310_000, change24hPct: 4, buyers24h: 210, ageDays: 3, graduated: false, onCurve: false, verdict: null, buckets: {}, poolId: null, dex: "uniswap-v3-robinhood", ...more });
 const held = (symbol: string, token: string, value: number | null, more = {}) => ({ symbol, token, display_symbol: null, display_name: null, qty: "1", value_usdg: value, cost_usdg: 5, price_usd: 0.0000123, price_stale: 0, price_source: "pool", cost_from_quote: false, ...more });
 const ok = (body: unknown) => ({ body, read: "ok" as const, text: "" });
-const account = (w: With) => ({ session: { hosted: true, address: ownerOfChatKey(w.chatKey ?? KEY) }, status: { exists: w.exists ?? true, liveBlocker: null, grant: { grantFeatures: w.curves ? ["pons-adapter"] : [], grantTokens: [PEPE, OTHER, FROG, NVDA], ponsAdapterAddress: w.curves ? `0x${"ad".repeat(20)}` : null, chainId: 4663 } } });
+const account = (w: With) => ({ session: { hosted: true, address: ownerOfChatKey(w.chatKey ?? KEY) }, status: { exists: w.exists ?? true, liveBlocker: null, grant: { chainId: w.chainId ?? 4663, grantFeatures: w.curves ? ["pons-adapter"] : [], grantTokens: [PEPE, OTHER, FROG, NVDA], ponsAdapterAddress: w.curves ? `0x${"ad".repeat(20)}` : null } } });
 /** What the pages share, with one real conversation in it. */
 function Bench({ w }: { w: With }) {
   chat = useChatController({ chatKey: w.chatKey ?? KEY, open: true, moves: null, deps: { sleep: () => new Promise((r) => setTimeout(r, 1)) } });
@@ -69,7 +69,7 @@ describe("a yes", () => {
   it("nothing is sent before it, and it sends exactly what stands on the card, once", async () => {
     await ask(buy()); assert.match(text(), /Spend \$5\.00 buying PEPE\./); assert.match(text(), /0x12ab…ef00/); assert.match(text(), /\$0\.0000123, read 40s ago/); assert.match(text(), /pool \$84/); assert.match(text(), /may slip 1% at most/); assert.match(text(), /limits still decide/);
     assert.deepEqual(sent, [], "a question that is only read places nothing");
-    await press(bow()); assert.deepEqual(orders(), [{ method: "POST", url: "/api/orders", body: { side: "buy", symbol: "PEPE", usdgAmount: 5, owner: OWNER } }], "no address, no name, nothing the server does not ask for");
+    await press(bow()); assert.deepEqual(orders(), [{ method: "POST", url: "/api/orders", body: { side: "buy", symbol: "PEPE", usdgAmount: 5, token: PEPE, owner: OWNER } }], "the coin that stands on the card, by its address, and nothing the server does not ask for");
     assert.equal(card(), null); assert.match(text(), /You asked me to buy \$5\.00 of PEPE\./); assert.match(text(), /Placed, not bought\./); assert.doesNotMatch(text(), /Bought/);
   });
   it("two quick presses are one order", async () => {
@@ -87,7 +87,13 @@ describe("a yes", () => {
     await ask(buy()); await press(words("Not now")); assert.equal(card(), null); await act(async () => { chat.setProposal(buy(6)); }); await wait(400); await key(ui.dom, bow()!, "keydown", "Escape"); await wait(20); assert.equal(card(), null); assert.deepEqual(sent, []);
   });
   it("what a mind wrote beside the question is not sent", async () => {
-    await ask(buy(5, { side: "sell", purpose: "energy", to: OTHER, recipient: OTHER })); await press(bow()); assert.deepEqual(orders()[0]!.body, { side: "buy", symbol: "PEPE", usdgAmount: 5, owner: OWNER });
+    await ask(buy(5, { side: "sell", purpose: "energy", to: OTHER, recipient: OTHER })); await press(bow()); assert.deepEqual(orders()[0]!.body, { side: "buy", symbol: "PEPE", usdgAmount: 5, token: PEPE, owner: OWNER });
+  });
+  it("a name that nobody could look up goes out as a name", async () => {
+    await ask({ id: "buy", args: { symbol: "MOSS", usdgAmount: 5 } }); await press(bow()); assert.deepEqual(orders()[0]!.body, { side: "buy", symbol: "MOSS", usdgAmount: 5, owner: OWNER });
+  });
+  it("on the test network the order carries the name alone", async () => {
+    await ask(buy(), { chainId: 46630 }); await press(bow()); assert.deepEqual(orders()[0]!.body, { side: "buy", symbol: "PEPE", usdgAmount: 5, owner: OWNER });
   });
   it("energy is asked for in the registry's own words, with its mark, and the dollars that stand there", async () => {
     await ask({ id: "get-energy", args: { usdgAmount: 3 } }); assert.match(title(), /Spend up to \$3\.00/); await press(bow()); assert.deepEqual(orders()[0]!.body, { side: "buy", symbol: "MERRYMEN", usdgAmount: 3, purpose: "energy", owner: OWNER });
@@ -123,7 +129,7 @@ describe("no yes is drawn", () => {
 
 describe("a sale", () => {
   it("begins with all of it, asks for a little more than it is worth, and says so", async () => {
-    await ask(sell()); assert.match(title(), /^Sell all of PEPE, \$5\.60 now\./); assert.match(text(), /I ask for \$6\.16, more than it is worth now/); assert.equal(words("All").getAttribute("aria-current") !== null, true); await press(bow()); assert.deepEqual(orders()[0]!.body, { side: "sell", symbol: "PEPE", usdgAmount: 6.16, owner: OWNER });
+    await ask(sell()); assert.match(title(), /^Sell all of PEPE, \$5\.60 now\./); assert.match(text(), /I ask for \$6\.16, more than it is worth now/); assert.equal(words("All").getAttribute("aria-current") !== null, true); await press(bow()); assert.deepEqual(orders()[0]!.body, { side: "sell", symbol: "PEPE", usdgAmount: 6.16, token: PEPE, owner: OWNER });
   });
   it("half is half", async () => { await ask(sell()); await press(words("Half")); await wait(380); assert.match(title(), /Sell \$2\.80 of PEPE/); await press(bow()); assert.equal(orders()[0]!.body!.usdgAmount, 2.8); });
   it("while another amount is written there is no yes, because it would be one to the old amount", async () => {
@@ -171,7 +177,7 @@ describe("a setting, a place, a name nobody looked up", () => {
   it("a place is only gone to", async () => { await ask({ id: "open-deposit", args: {} }); assert.equal(bow(), null); await press(words("Take me there")); assert.deepEqual(sent, []); assert.equal(chat.proposal, null); });
   it("a name is looked up first, places nothing, and becomes a question about one coin", async () => {
     routes["POST /api/snipe"] = () => json({ outcome: "resolved", target: { symbol: "PEPE", address: PEPE }, usdgAmount: 5, say: "Found it." }); await ask({ id: "snipe", args: { query: "pepe", usdgAmount: 5 } }); assert.deepEqual(orders(), []); assert.equal(sent.length, 1); assert.deepEqual(sent[0]!.body, { query: "pepe", usdgAmount: 5, owner: OWNER });
-    assert.match(text(), /Spend \$5\.00 buying PEPE\./); assert.match(text(), /0x12ab…ef00/); await press(bow()); assert.deepEqual(orders()[0]!.body, { side: "buy", symbol: "PEPE", usdgAmount: 5, owner: OWNER });
+    assert.match(text(), /Spend \$5\.00 buying PEPE\./); assert.match(text(), /0x12ab…ef00/); await press(bow()); assert.deepEqual(orders()[0]!.body, { side: "buy", symbol: "PEPE", usdgAmount: 5, token: PEPE, owner: OWNER });
   });
   it("a name that means more than one coin, or none, never gets a yes", async () => {
     for (const outcome of ["ambiguous", "not-found", "needs-signature"]) { routes["POST /api/snipe"] = () => json({ outcome, say: "Hm.", target: { symbol: "PEPE", address: PEPE } }); await ask({ id: "snipe", args: { query: "pepe", usdgAmount: 5 } }); assert.equal(bow(), null, outcome); await act(async () => { chat.setProposal(null); }); }

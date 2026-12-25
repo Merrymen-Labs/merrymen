@@ -181,7 +181,7 @@ const perpsStoodDown = (what: string) =>
  * a second, genuinely-intended order impossible: ask for the same thing again
  * next minute and it is a new id, as it should be.
  */
-function orderId(agent: string, o: { side: string; symbol: string; usdgAmount: number; purpose?: string; practice?: true }, nowMs: number): string {
+function orderId(agent: string, o: { side: string; symbol: string; usdgAmount: number; purpose?: string; practice?: true; token?: string }, nowMs: number): string {
   const bucket = Math.floor(nowMs / 60_000);
   // THE ENERGY MARKER IS PART OF WHAT THE ORDER IS, so it is part of its id: a
   // get-energy card and a plain buy card with the same numbers in the same
@@ -193,8 +193,10 @@ function orderId(agent: string, o: { side: string; symbol: string; usdgAmount: n
   // turned back because the agent now trades for real is told to place it
   // again; the same second must not be answered "already queued" off the first.
   const practice = o.practice ? "|practice" : "";
+  // AND THE COIN IT NAMES: two coins may have one name.
+  const token = o.token ? `|${o.token}` : "";
   return createHash("sha256")
-    .update(`${agent.toLowerCase()}|${o.side}|${o.symbol}|${o.usdgAmount}|${bucket}${purpose}${practice}`)
+    .update(`${agent.toLowerCase()}|${o.side}|${o.symbol}|${o.usdgAmount}|${bucket}${purpose}${practice}${token}`)
     .digest("hex")
     .slice(0, 32);
 }

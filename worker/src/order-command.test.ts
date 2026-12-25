@@ -106,6 +106,18 @@ describe("AN ORDER PLACED IN PRACTICE NEVER MOVES REAL MONEY", () => {
   });
 });
 
+describe("an order that names its coin by address is done with that coin or not at all", () => {
+  it("the address goes from the command to the submitter, which asks before anything is read, sized or handed to a curve", () => {
+    const order = CODE.slice(CODE.indexOf("async function runOrderCommand"), CODE.indexOf("async function runSelftestProbe"));
+    assert.match(order, /const coin = orderToken\(cmd\.args\);\s*const asked = \{[\s\S]*\.\.\.\("token" in coin && coin\.token \? \{ token: coin\.token \} : \{\}\),/);
+    const trade = CODE.slice(CODE.indexOf("async function submitChatTrade"), CODE.indexOf("async function submitChatTransfer"));
+    const asks = trade.indexOf("const other = anotherCoin(named, token, asked.token);");
+    assert.ok(asks > trade.indexOf("resolveOrderToken(symbol, watchTokens)"), "against what the watch set answers the symbol with");
+    assert.match(trade.slice(asks), /^const other = anotherCoin\(named, token, asked\.token\);\s*if \(other\) return no\(other\);/);
+    for (const later of ["unreadHoldingOrder(", "submitChatCurveTrade(side, named, token", 'if (side === "buy") {', "readPositionRaw("]) assert.ok(trade.indexOf(later) > asks, `${later} comes after it`);
+  });
+});
+
 describe("the receipt says what the ledger says", () => {
   it("A REFUSAL IS NOT REPORTED AS A SUBMISSION", () => {
     // It used to return "🏹 submitted" unconditionally while processIntent
