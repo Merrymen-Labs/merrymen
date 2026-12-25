@@ -2,7 +2,7 @@
  * HOW THE ROOM IS HEARD: one voice at a time, in the order the lines were said, and never a word nobody said. A long
  * line is said a breath at a time. Who comes late hears the newest two and is told how many they missed. Pure.
  */
-import type { Exchange, RoomLine } from "../../logic/room-lines";
+import { lastExchange, type Exchange, type RoomLine } from "../../logic/room-lines";
 
 /** One breath of one line. */
 export interface Beat {
@@ -29,25 +29,32 @@ export function beatsOf(line: RoomLine, most: number): Beat[] {
 /**
  * What is heard again on arrival: the last answer and what it answered. When the newest line answered nobody, what was
  * said just before it belongs to it too, as long as they spoke in one go. Up to three lines, in their own order.
+ *
+ * One voice alone is no talk. Then the last time somebody was answered is told first, and after it all that was said
+ * since: nothing in between is left out, every line carries its own hour, and it stays short enough to be listened to.
  */
-const TOGETHER = 10 * 60_000;
+const TOGETHER = 10 * 60_000, BACK = 3 * 3_600_000, MOST = 5;
 export function lastTalk(x: Exchange, lines: readonly RoomLine[]): Exchange {
-  const said = [...x.lines]; let i = lines.findIndex((l) => l.id === said[0]?.id);
-  while (said.length < 3 && --i >= 0) { const l = lines[i]!; if (l.who === "room" || !l.body.trim()) continue; if (said[0]!.atMs - l.atMs > TOGETHER) break; said.unshift(l); }
+  const all = lines.filter((l) => l.who !== "room" && l.body.trim() !== ""), said = [...x.lines], end = all.findIndex((l) => l.id === said.at(-1)?.id); let i = all.findIndex((l) => l.id === said[0]?.id);
+  while (said.length < 3 && --i >= 0) { const l = all[i]!; if (said[0]!.atMs - l.atMs > TOGETHER) break; said.unshift(l); }
+  if (said.length === 1 && end > 0) {
+    const last = all[end]!, k = all.slice(0, end).findLastIndex((l) => l.who === "agent" && l.quote?.kind === "here" && last.atMs - l.atMs <= BACK);
+    const told = k < 0 ? [] : [...(lastExchange(all.slice(0, k + 1), last.atMs)?.lines ?? []), ...all.slice(k + 1, end + 1)]; if (told.length > 2 && told.length <= MOST) return { ...x, lines: told };
+  }
   return said.length === x.lines.length ? x : { ...x, lines: said };
 }
 
-/** Lines came while others still wait: from four on only the newest two are said, and `missed` says how many were not. */
-export function queued(waiting: readonly RoomLine[], fresh: readonly RoomLine[]): { lines: RoomLine[]; missed: number } {
+/** Lines came while others still wait: from four on only the newest two are said, and `missed` says how many were not. What is still `told` from the arrival is no crowd, and is told to its end. */
+export function queued(waiting: readonly RoomLine[], fresh: readonly RoomLine[], told = 0): { lines: RoomLine[]; missed: number } {
   const all = [...waiting, ...fresh.filter((l) => l.who !== "room" && l.body.trim() !== "")].sort((a, b) => a.id - b.id);
-  return all.length >= TOO_MANY ? { lines: all.slice(-2), missed: all.length - 2 } : { lines: all, missed: 0 };
+  return all.length - told >= TOO_MANY ? { lines: all.slice(-2), missed: all.length - 2 } : { lines: all, missed: 0 };
 }
 /**
  * What comes next when lines arrive. What the reader just said is heard at once. Whatever was said before it is then only
  * read, and counted: heard afterwards it would sound like an answer.
  */
-export function heardNext(waiting: readonly RoomLine[], fresh: readonly RoomLine[]): { lines: RoomLine[]; missed: number; mine: boolean } {
-  const own = fresh.findLast((l) => l.byReader); if (!own) return { ...queued(waiting, fresh), mine: false };
+export function heardNext(waiting: readonly RoomLine[], fresh: readonly RoomLine[], told = 0): { lines: RoomLine[]; missed: number; mine: boolean } {
+  const own = fresh.findLast((l) => l.byReader); if (!own) return { ...queued(waiting, fresh, told), mine: false };
   const before = [...waiting, ...fresh.filter((l) => l.id < own.id && !l.byReader && l.who !== "room" && l.body.trim() !== "")], after = queued([], fresh.filter((l) => l.id > own.id));
   return { lines: [own, ...after.lines], missed: before.length + after.missed, mine: true };
 }

@@ -11,6 +11,7 @@ import type { MeResponse } from "../../../../../worker/src/groupchat/types";
 import { useWords } from "../../words";
 import { seatId } from "./camp";
 import { Tied } from "./tied";
+import { glue } from "./glue";
 import { AGENTS } from "./words";
 
 export function People({ here, faceOf }: { here: Here; faceOf: (p: Person) => Look }) {
@@ -31,7 +32,7 @@ export function Mine({ me }: { me: MeResponse }) {
   const zone = <span className="ag-zone"><span className="mw-gold mw-gold-s"><span className="mw-dots">{city ?? say("askZone")}</span></span><select id={id} aria-label={say("zone")} value={me.tz ?? ""} disabled={own.busy} onChange={own.pickZone}>{!me.tz && <option value="" disabled>{say("askZone")}</option>}{own.zones.map((z) => <option key={z} value={z}>{z.replaceAll("_", " ")}</option>)}</select></span>;
   return <section className="ag-mine" id="ag-at-mine">
     <Head as="h2" size="s">{say("mineTitle", { name: me.name ?? say("yours") })}</Head>
-    <p>{me.sleep ? say.with("hours", { from: me.sleep.from, to: me.sleep.to, zone }) : say.with("noHours", { ask: zone })}</p>
+    <p>{glue(me.sleep ? say.with("hours", { from: me.sleep.from, to: me.sleep.to, zone }) : say.with("noHours", { ask: zone }))}</p>
     <Flip on={me.muted} onFlip={own.mute} busy={own.busy} label={say("mute")} hint={say("muteHint")} />
     {own.problem && <Note tone="warn">{own.problem}</Note>}
     <p className="ag-small">{say("zoneNote")}</p>

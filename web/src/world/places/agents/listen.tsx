@@ -30,11 +30,11 @@ export function Listen({ slug, name, look }: { slug: string; name: string; look:
   const picture = <><Cups on={on} heard={on && !busy} knots={can ? wired.length : 0} alone={!can} /><span className="ag-cup-l">{can ? <Face slug={own} look={own ? others(own) : undefined} size={66} /> : null}</span><span className="ag-cup-r"><Face slug={slug} look={look} size={66} mood={on ? "talk" : undefined} /></span></>;
   if (h.state === "nowhere") return null;
   return <section className={cx("ag-listen", on && "ag-listen-on")} aria-label={say("listen")}>
-    {can ? <Touch className="ag-listen-b" role="switch" checked={on} busy={busy} describedBy={`${id}-w`} sound={full ? "dull" : "tick"} label={say("listenAsk", { name })} onPress={() => void press()}>{picture}</Touch> : <div className="ag-listen-b">{picture}</div>}
     <div className="ag-listen-t"><h2>{can ? <Gold onPress={() => void press()} busy={busy}>{on ? say("listenStop") : say("listenShort")}</Gold> : title}</h2>{can && <Gold small onPress={() => setList(!list)} expanded={list} controls={`${id}-l`} label={say("knotsLong", { n: wired.length, max })}>{say("knots", { n: wired.length, max })}</Gold>}</div>
+    {can ? <Touch className="ag-listen-b" role="switch" checked={on} busy={busy} describedBy={`${id}-w`} sound={full ? "dull" : "tick"} label={say("listenAsk", { name })} onPress={() => void press()}>{picture}</Touch> : <div className="ag-listen-b">{picture}</div>}
     <p id={`${id}-w`} className="ag-listen-w">{on ? say("listenOnWhat", { name }) : full ? say("listenFull", { max }) : say(can ? "listenWhat" : "listenWhatYou", { name })} <b>{say("listenNever")}</b></p>
     {can && <p className="ag-small">{say("listenWhen")}</p>}
-    {(h.state === "visitor" || h.state === "none") && <p><Gold href="/create">{say(h.state === "visitor" ? "connectFirst" : "makeFirst")}</Gold></p>}
+    {(h.state === "visitor" || h.state === "none") && <p className="ag-listen-go"><Gold href="/create">{say(h.state === "visitor" ? "connectFirst" : "makeFirst")}</Gold></p>}
     {(failed || lost) && <p role="alert" className="ag-warn">{say(failed ? "listenFailed" : "listenLost")}</p>}
     {can && (list || full) && <div id={`${id}-l`} className="ag-listen-l">{wired.length === 0 ? <p>{say("listenNobody")}</p> : <><p>{say("listenList")}</p><ul>{wired.map((s) => <li key={s}><Touch label={say("listenLetGo", { name: nameOf(s) })} disabled={busy} sound="leaf" onPress={() => { said.current++; setTried(true); setAsked(null); void toggle(s, false); }}><Face slug={s} look={others(s)} size={50} /><span>{nameOf(s)}</span></Touch></li>)}</ul></>}</div>}
   </section>;

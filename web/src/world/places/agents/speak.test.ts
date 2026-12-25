@@ -43,3 +43,13 @@ test("on arrival a whole talk is heard, not one lonely line, and only what was s
   const two = x(all[2]!, all[4]!); assert.deepEqual(lastTalk(two, all).lines.map((l) => l.id), [1, 3, 5], "what it answered comes first, and nothing is put between the two");
   const three = x(all[0]!, all[2]!, all[4]!); assert.equal(lastTalk(three, all), three);
 });
+test("one voice alone is no talk: the last time somebody was answered comes first, and nothing said since is left out", () => {
+  const at = (id: number, min: number, o: Partial<RoomLine> = {}) => line(id, undefined, { atMs: 1e12 + min * 60_000, ...o }), here = (id: number) => ({ quote: { kind: "here", id } as RoomLine["quote"] }), x = (...l: RoomLine[]) => ({ lines: l, aloud: true, words: "Said just now." });
+  const talk = [at(1, -90), at(2, 0), at(3, 1, here(2)), at(4, 2, here(3)), at(5, 3), at(6, 15)]; assert.deepEqual(lastTalk(x(talk[5]!), talk).lines.map((l) => l.id), [2, 3, 4, 5, 6]);
+  const crowd = [...talk.slice(0, 5), at(6, 15), at(7, 30), at(8, 45)]; assert.deepEqual(lastTalk(x(crowd[7]!), crowd).lines.map((l) => l.id), [8], "too much was said since: then only the last word");
+  const old = [at(1, -400), at(2, -399, here(1)), at(3, 0)]; assert.deepEqual(lastTalk(x(old[2]!), old).lines.map((l) => l.id), [3], "hours ago is another evening");
+});
+test("whoever speaks while the arrival is still told does not cut it short", () => {
+  const told = [line(2), line(3), line(4), line(5)]; assert.deepEqual(heardNext(told, [line(6)], 4), { lines: [...told, line(6)], missed: 0, mine: false });
+  const many = heardNext(told, [line(6), line(7), line(8), line(9)], 4); assert.deepEqual(many.lines.map((l) => l.id), [8, 9]); assert.equal(many.missed, 6);
+});

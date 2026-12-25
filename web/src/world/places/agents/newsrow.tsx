@@ -1,6 +1,6 @@
 "use client";
 /** ONE THING SOMEBODY JUST DID, as a sentence: who, what, with which coin, in whose words, how it went since. The agent's face brings them onto the path. */
-import { memo, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { xProfileUrl } from "@/lib/x-handle";
 import { money } from "@/terminal/live";
 import { Art, Face, Gold } from "../../kit";
@@ -11,12 +11,13 @@ import type { Look } from "../../look";
 import { useWords } from "../../words";
 import { tagOf } from "./acts";
 import { Flame } from "./flame";
+import { glue, listed } from "./glue";
 import { AGENTS } from "./words";
 
 const Thing = ({ it }: { it: NewsThing }) => (it.id ? <Gold href={coinHref(it.id)}>{it.label}</Gold> : <b>{it.label}</b>);
 /** "Wren, Ash and Tuck", every one of them a way to their page. */
 export function Names({ people, more = false }: { people: readonly { slug: string; name: string }[]; more?: boolean }): ReactNode {
-  const say = useWords("agents", AGENTS); return people.map((p, i) => <span key={p.slug || i}>{i > 0 && (i === people.length - 1 && !more ? ` ${say("and")} ` : ", ")}{p.slug ? <Gold small href={agentHref(p.slug)}>{p.name}</Gold> : p.name}</span>);
+  const say = useWords("agents", AGENTS); return listed(people.map((p) => (p.slug ? <Gold small href={agentHref(p.slug)}>{p.name}</Gold> : p.name)), say("and"), more);
 }
 
 /** Are there more words than the three lines that are shown? Asked again when the page grows or shrinks. */
@@ -36,14 +37,14 @@ export const NewsLine = memo(function NewsLine({ row: r, faceOf, mine, now, sayP
   return <li className={cx("ag-w", now && "ag-w-now", r.fresh && "ag-l-new")}>
     {alone ? <span className="ag-w-f ag-w-alone"><Art name={sign} size={40} text={coin?.slice(0, 4).toUpperCase()} /></span> : onShow && !crowd ? <Touch className="ag-w-f" onPress={() => onShow(r.id)} label={say("showMe", { name: r.who })}>{face}</Touch> : <span className="ag-w-f">{crowd ? <span className="ag-w-crowd">{r.people.slice(0, 3).map((p) => <Face key={p.slug} slug={p.slug} look={faceOf(p.slug)} size={36} />)}</span> : face}</span>}
     <div className="ag-w-b">
-      {!only && <p className="ag-w-s">{alone ? <>{deed}{r.what && <> <Thing it={r.what} /></>}</> : r.what ? say.with("did", { who, verb: r.verb, what: <Thing it={r.what} /> }) : say.with("didOnly", { who, verb: r.verb })}{r.last && say.with("lastOf", { what: <Thing it={r.last} /> })}{r.turnedBack && `: ${r.turnedBack}`}.</p>}
+      {!only && <p className="ag-w-s">{glue([...(alone ? [deed, ...(r.what ? [" ", <Thing key="w" it={r.what} />] : [])] : r.what ? say.with("did", { who, verb: r.verb, what: <Thing it={r.what} /> }) : say.with("didOnly", { who, verb: r.verb })), ...(r.last ? say.with("lastOf", { what: <Thing it={r.last} /> }).map((x, i) => (typeof x === "string" ? x : <Fragment key={`l${i}`}>{x}</Fragment>)) : []), ...(r.turnedBack ? [`: ${r.turnedBack}.`] : ["."])])}</p>}
       {r.words && <p ref={text} className={cx("ag-w-q", r.own && "ag-w-own", !open && "ag-w-cut")}>{crowd && `${say("says", { name: r.wordsBy })}: `}{r.own ? say("quoted", { words: r.words }) : r.words}</p>}
       <p className="ag-w-u"><span>{r.when}</span>{one.slug === mine && !crowd && <span>{say("yours")}</span>}{sayPractice && r.practice && (r.kind === "trade" || r.kind === "cash") && <span className="ag-wood">{say("practice")}</span>}{r.since && <span className="ag-w-n" data-tone={r.since.tone}><b>{r.since.pct}</b> {r.since.words}</span>}{more && <Gold small onPress={() => setOpen(!open)} expanded={open} controls={open ? id : undefined}>{say(open ? "less" : crowd ? "whoAll" : r.why ? "why" : "more")}</Gold>}</p>
       {open && <div id={id} className="ag-w-more">
         {r.why && <p>{say("onRecord", { why: r.why })}</p>}
         {crowd && <p><Names people={r.people} /></p>}
         {r.sizeUsd !== null && <p>{say("size", { usd: money(r.sizeUsd) })}</p>}
-        {r.mentions.length > 0 && <p>{say.with("mentions", { names: <Names people={r.mentions} /> })}</p>}
+        {r.mentions.length > 0 && <p>{glue(say.with("mentions", { names: <Names people={r.mentions} /> }))}</p>}
         {x && !alone && <p>{say.with("ownerIs", { owner: <Gold small href={x}>{one.owner}</Gold> })}</p>}
       </div>}
       {cannot && !onLike && <p className="ag-w-more" role="status"><Gold small href="/create">{likeWords}</Gold></p>}

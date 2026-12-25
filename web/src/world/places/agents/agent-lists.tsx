@@ -15,6 +15,7 @@ import type { useAgentProfile } from "../../logic/useAgentProfile";
 import { agoWords } from "../../logic/when";
 import { useWords } from "../../words";
 import { tagOf } from "./acts";
+import { glue, listed } from "./glue";
 import { plain } from "./plain";
 import { AGENTS } from "./words";
 
@@ -48,6 +49,6 @@ export function Trades({ p, tokens, nowMs }: { p: Profile; tokens: readonly Live
 export function Holds({ p, tokens, instead }: { p: Profile; tokens: readonly LiveToken[]; /** Nobody has read yet what it holds. */ instead: string | null }) {
   const say = useWords("agents", AGENTS), spoke = p.mentioned.flatMap((s) => { const name = calledWhat(s, null); return name ? [{ s, name, href: linkOf(tokens, s) }] : []; }).slice(0, 8);
   return <Part title={say("holds")}>{p.positions.length ? <Rows label={say("holds")}>{p.positions.map((x) => { const t = tokenFor(tokens, x.symbol), name = calledWhat(x.symbol, t?.name ?? null); return <Row key={x.symbol} title={name ?? say("noNameCoin")} href={linkOf(tokens, x.symbol)} art={<Coin name={name} wood={false} />} right={x.detail} />; })}</Rows>
-    : <><p className="ag-long">{instead ?? plain(p.noPositions)}</p>{spoke.length > 0 && <p className="ag-long">{say.with("spoke", { coins: <>{spoke.map((c, i) => <span key={c.s}>{i > 0 && (i === spoke.length - 1 ? ` ${say("and")} ` : ", ")}{c.href ? <Gold small href={c.href}>{c.name}</Gold> : c.name}</span>)}</> })}</p>}</>}</Part>;
+    : <><p className="ag-long">{instead ?? plain(p.noPositions)}</p>{spoke.length > 0 && <p className="ag-long">{glue(say.with("spoke", { coins: <>{listed(spoke.map((c) => (c.href ? <Gold small href={c.href}>{c.name}</Gold> : c.name)), say("and"))}</> }))}</p>}</>}</Part>;
 }
 export { Part };
