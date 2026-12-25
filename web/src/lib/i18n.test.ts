@@ -239,13 +239,18 @@ describe("a namespace does not ship until its SCREEN is extracted", () => {
   });
 });
 
-describe("the tour's old stops", () => {
+describe("the stops of the iPhone app's tour", () => {
   it("EVERY STOP NAMES A KEY THAT EXISTS", () => {
-    // The stops that `useTour` counts by. What the tour shows now, and that none
-    // of it is English for good, is world/words.test.ts.
-    const src = readFileSync(new URL("../world/logic/useTour.ts", import.meta.url), "utf8");
-    const keys = [...src.matchAll(/(?:titleKey|copyKey): "([^"]+)"/g)].map((m) => m[1]!);
-    assert.ok(keys.length >= 50, `expected both keys on every stop, found ${keys.length}`);
-    for (const k of keys) assert.ok(k in EN, `${k} is used by a stop and missing from en.ts`);
+    // That app is made from this catalogue and builds its keys out of numbers, so
+    // no compiler would miss one. What the web's own tour shows, and that none of
+    // it is English for good, is world/words.test.ts.
+    const src = readFileSync(new URL("../../../ios-native/Sources/TourOverlay.swift", import.meta.url), "utf8");
+    assert.match(src, /"tour\.stop\\\(String\(format: "%02d", index \+ 1\)\)\.\\\(part\)"/, "the app still builds them this way");
+    const stops = [...src.matchAll(/ForEach\(0\.\.<(\d+)/g)].map((m) => Number(m[1]));
+    assert.deepEqual(stops, [26], "one list of all its stops");
+    for (let i = 1; i <= stops[0]!; i++) for (const part of ["title", "copy"]) {
+      const k = `tour.stop${String(i).padStart(2, "0")}.${part}`;
+      assert.ok(k in EN, `${k} is used by a stop and missing from en.ts`);
+    }
   });
 });

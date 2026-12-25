@@ -3,10 +3,9 @@
  * THE SHORT TOUR. A sheet of night is laid over the evening, with a hole torn in it round the thing that is spoken of, and
  * a chalk line leads from the words to it. Eight things at most, each by the name it carries on the page; what is not on
  * the page is left out. It never begins by itself, nothing under the sheet can be touched by accident, and one touch or
- * Escape takes it away. How far somebody came is remembered by `useTour`, on this browser and with their account.
+ * Escape takes it away. How far somebody came is remembered by `useTour`, in this browser.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { visibleTourTarget } from "@/terminal/tour-layout";
 import { useFrame, useOwner } from "../../frame/frame";
 import { useQuiet } from "../../frame/show";
 import { onBeat } from "../../frame/tools";
@@ -15,6 +14,7 @@ import { Bounce, dice, f1 } from "../../kit/hand";
 import { useTour } from "../../logic/useTour";
 import { useWords } from "../../words";
 import { LYING } from "./front";
+import { spotIn } from "./spot";
 import { goOnAfterReload } from "./tour-call";
 import { TongueList, TongueWord } from "./tongues";
 import { FIRST } from "./words";
@@ -32,13 +32,13 @@ export const STOPS: readonly { id: StopId; on: readonly string[]; mine: readonly
   { id: "agents", on: ['[data-tour="agents"]'], mine: ["tAgents", "tAgentsWhy"], any: ["tAnyAgents", "tAgentsWhy"] },
   { id: "money", on: ['[data-tour="money"]'], mine: ["tMoney", "tMoneyWhy"], any: ["tMoney", "tAnyMoneyWhy"] },
 ];
-const numberOf = (id: StopId) => STOPS.findIndex((s) => s.id === id), nothing = () => {};
+const IDS = STOPS.map((s) => s.id), numberOf = (id: StopId) => IDS.indexOf(id);
 const whole = () => ({ top: 0, left: 0, width: window.innerWidth, height: window.innerHeight });
 /** Where a thing is on the page now, with everything that is drawn of it: a rope hangs out of its button, and the quill leans on the horn. */
 function spotOf(id: StopId) {
-  const on = STOPS[numberOf(id)]!.on, r = visibleTourTarget([...on], whole()); if (!r) return null;
+  const on = STOPS[numberOf(id)]!.on, r = spotIn(on, whole()); if (!r) return null;
   // Where a page is so small that its first words fill half of it, the board alone is shown.
-  if (r.height > window.innerHeight * (window.innerHeight < LYING ? 0.24 : 0.42)) { const b = visibleTourTarget(on.map((s) => `${s} .mw-plate`), whole()); if (b) return b; }
+  if (r.height > window.innerHeight * (window.innerHeight < LYING ? 0.24 : 0.42)) { const b = spotIn(on.map((s) => `${s} .mw-plate`), whole()); if (b) return b; }
   let left = r.left, top = r.top, right = r.left + r.width, bottom = r.top + r.height; const it = on.map((s) => document.querySelector(s)).find(Boolean);
   if (id !== "sentence" && id !== "number") for (const e of it?.querySelectorAll("svg, .fcord-sign, .t-mid-w") ?? []) { const b = e.getBoundingClientRect(); if (!b.width || !b.height || b.width > 260 || b.height > 200) continue; left = Math.min(left, b.left); right = Math.max(right, b.right); top = Math.min(top, b.top); bottom = Math.max(bottom, b.bottom); }
   return { left, top, width: right - left, height: bottom - top };
@@ -73,17 +73,16 @@ function chalked(a: number, b: number, m: number, n: number, sideways: boolean):
 }
 
 export default function Tour({ onEnd }: { onEnd: () => void }): ReactNode {
-  const say = useWords("first", FIRST), { calm, wide, h } = useFrame(), { account, stoppedAgent, mine } = useOwner(), tenant = account?.session.address?.toLowerCase() ?? null, own = !!mine || !!stoppedAgent || !!account?.status.exists, lies = h < (wide ? 560 : LYING), tight = lies || (!wide && h < 620);
-  const t = useTour({ tenant, autoStart: false, onScreen: nothing, onQuestion: nothing }), open = t.phase === "open", [there, setThere] = useState<StopId[]>([]), [going, setGoing] = useState(false), [tongues, setTongues] = useState(false), list = t.topicsOpen || tongues;
+  const say = useWords("first", FIRST), { calm, wide, h } = useFrame(), { account, stoppedAgent, mine } = useOwner(), login = account?.session.address?.toLowerCase() ?? null, own = !!mine || !!stoppedAgent || !!account?.status.exists, lies = h < (wide ? 560 : LYING), tight = lies || (!wide && h < 620);
+  const t = useTour({ login, stops: IDS }), { open } = t, [there, setThere] = useState<StopId[]>([]), [going, setGoing] = useState(false), [tongues, setTongues] = useState(false), list = t.topicsOpen || tongues;
   useQuiet(true, "tour");
 
-  // Somebody asked for it. Where they broke off is where it goes on; otherwise it begins at the beginning, at the top of the page.
-  const began = useRef(false);
-  useEffect(() => { if (t.phase === "nothing" || began.current) return; began.current = true; document.querySelector(".fhill")?.scrollTo({ top: 0 }); if (t.phase === "closed" || t.track === "all") t.replay(); }, [t.phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Somebody asked for it, wherever they were on the page: it is shown from the top.
+  useEffect(() => { document.querySelector(".fhill")?.scrollTo({ top: 0 }); }, []);
   const wasOpen = useRef(false); useEffect(() => { if (open) { wasOpen.current = true; return; } if (!wasOpen.current) return; setGoing(true); const id = setTimeout(onEnd, calm ? 160 : 420); return () => clearTimeout(id); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── which of the eight ──
-  const id = STOPS[Math.min(t.position, STOPS.length - 1)]!.id, i = there.indexOf(id), first = i <= 0, last = i === there.length - 1, go = (to: StopId) => t.goto(numberOf(to));
+  const id = t.at, i = there.indexOf(id), first = i <= 0, last = i === there.length - 1, go = t.goto;
   const shut = () => { if (t.topicsOpen) t.toggleTopics(); setTongues(false); }, on = () => { if (list) shut(); else if (last) t.finish(); else if (i >= 0) go(there[i + 1]!); }, back = () => { if (list) shut(); else if (i > 0) go(there[i - 1]!); };
   // What is not on the page is not spoken of.
   useEffect(() => { if (open && there.length && i < 0) go(there.find((x) => numberOf(x) > numberOf(id)) ?? there[0]!); }, [open, there, i]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -117,7 +116,7 @@ export default function Tour({ onEnd }: { onEnd: () => void }): ReactNode {
   }, []);
   useEffect(() => { let since = 1; return onBeat((dt) => { since += dt; if (since > 0.25 && !told.current.going) { since = 0; const now = thereNow(); if (now.join() !== told.current.there.join()) setThere(now); } paint(dt); }); }, [paint]);
 
-  if (t.phase === "nothing" || (!open && !going)) return null;
+  if (!open && !going) return null;
   const [head, why] = id === "stop" && stoppedAgent && !mine ? (["tStopped", "tStoppedWhy"] as const) : STOPS[numberOf(id)]![own ? "mine" : "any"], quill = own && id === "talk" && !document.querySelector(".t-mid[data-horn]");
   return <div ref={t.rootRef} className="fi-t" role="dialog" aria-modal="true" aria-label={say("tLabel")} tabIndex={-1} data-going={going || undefined} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) on(); }}>
     <svg className="fi-t-night" aria-hidden="true" onClick={on}><path ref={night} fillRule="evenodd" className="fi-t-sheet" /><path ref={paper} fillRule="evenodd" fill="#fff6e6" /><path ref={ink} fill="none" stroke="#120f12" strokeWidth={2.6} /><path ref={chalk} className="fi-t-chalk" pathLength={1} /></svg>

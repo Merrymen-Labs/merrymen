@@ -1,405 +1,48 @@
 "use client";
-
 /**
- * THE SHORT TOUR, WITHOUT ITS DRAWING.
+ * HOW FAR SOMEBODY CAME IN THE SHORT TOUR, and the keys of a sheet that lies over the page. What is shown, and how it is
+ * drawn, is places/first/tour.tsx.
  *
- * Moved word for word out of the old FirstVisit: the stops, the place it keeps
- * in this browser and on the account, what each stop points at, and its keys.
- *
- * Guided topics, available before sign-in. Anonymous dismissal can be claimed
- * by one account; explicit replay is separate from permanent dismissal.
+ * It never begins by itself. Whoever asks for it goes on at the thing they had reached, or begins at the first one when
+ * they had ended it. That place is kept in this browser, one for each login, by the name of the thing and not by its
+ * number: a stop that comes or goes moves nobody. No server hears of it, because nothing there would be decided by it.
+ * (The iPhone app has a tour of its own, whose end is kept with the account: app/api/tour.)
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Screen } from "@/terminal/live";
-import { TOUR_VERSION } from "@/lib/tour-version";
-import { tourCardPosition, visibleTourTarget, type TourRect } from "@/terminal/tour-layout";
-import type { MessageKey } from "@/lib/messages/en";
 
-type Stop = {
-  /**
-   * THE STOP'S WORDS LIVE IN THE CATALOGUE, not here.
-   *
-   * Typed as `MessageKey`, so a stop pointing at a key that does not exist is
-   * a compile error rather than a blank card in front of a new reader.
-   */
-  titleKey: MessageKey;
-  copyKey: MessageKey;
-  explore?: "markets" | "agents" | "feed" | "board";
-  /**
-   * What this stop is about, as selectors tried in order — or null for a stop
-   * about the product rather than a control.
-   *
-   * A LIST, BECAUSE THIS APP HAS TWO NAVIGATIONS. The floating tab bar is
-   * `display:none` on desktop, where a sidebar takes over, so a single selector
-   * would spotlight correctly on a phone and point at nothing on a laptop. The
-   * first candidate that resolves to a box WITH SIZE wins, which makes the
-   * choice a fact about what is on screen rather than a guess about viewport
-   * width.
-   *
-   * All of them missing degrades to a centred card with no spotlight, which is
-   * right for the stops that have no single control to point at, and is also
-   * the honest fallback for a layout nobody anticipated.
-   */
-  target: string[] | null;
-  /** Where the app should be while this stop is shown. */
-  screen: Screen | null;
-};
+/** The number belongs to the name: the tour before this one was another, and to have ended that one says nothing here. */
+const KEY = "merrymen.tour.v4";
+/** Storage that is blocked or full throws on every touch. Then the tour begins at the beginning, and nothing else is lost. */
+const reached = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
+const keep = (key: string, at: string | null): void => { try { if (at === null) localStorage.removeItem(key); else localStorage.setItem(key, at); } catch { /* see above */ } };
 
-export const STOPS: Stop[] = [
-  {
-    titleKey: "tour.stop01.title",
-    copyKey: "tour.stop01.copy",
-    target: null,
-    screen: null,
-  },
-  {
-    titleKey: "tour.stop02.title",
-    copyKey: "tour.stop02.copy",
-    target: ['[data-tour="tab-home"]', "#explore-tab-markets"],
-    screen: { kind: "tab", tab: "home" },
-  },
-  {
-    titleKey: "tour.stop03.title",
-    copyKey: "tour.stop03.copy",
-    target: ['[data-tour="tab-agent"]', '[data-tour="your-agent"]', "#explore-tab-agents"],
-    screen: { kind: "tab", tab: "agent" },
-  },
-  {
-    titleKey: "tour.stop04.title",
-    copyKey: "tour.stop04.copy",
-    target: ['[data-tour="chat-input"]', '[data-tour="tab-agent"]', '[data-tour="your-agent"]', "#explore-tab-agents"],
-    screen: { kind: "tab", tab: "agent" },
-  },
-  {
-    titleKey: "tour.stop05.title",
-    copyKey: "tour.stop05.copy",
-    target: ['[data-tour="tab-you"]', ".desktop-portfolio"],
-    screen: { kind: "tab", tab: "you" },
-  },
-  {
-    titleKey: "tour.stop06.title",
-    copyKey: "tour.stop06.copy",
-    target: null,
-    screen: null,
-  },
-  {
-    titleKey: "tour.stop07.title",
-    copyKey: "tour.stop07.copy",
-    target: ['[data-tour="tab-feed"]', ".explore-pills", "#explore-tab-feed"],
-    screen: { kind: "tab", tab: "feed" },
-  },
-{titleKey: "tour.stop08.title", copyKey: "tour.stop08.copy", "target": [".find"], "screen": {"kind": "search"}},
-{titleKey: "tour.stop09.title", copyKey: "tour.stop09.copy", "target": [".create-agent"], "screen": {"kind": "create"}},
-{titleKey: "tour.stop10.title", copyKey: "tour.stop10.copy", "target": [".mm-wrap"], "screen": {"kind": "settings"}},
-{titleKey: "tour.stop11.title", copyKey: "tour.stop11.copy", "target": null, "screen": {"kind": "limits"}},
-{titleKey: "tour.stop12.title", copyKey: "tour.stop12.copy", "target": null, "screen": {"kind": "grant"}},
-{titleKey: "tour.stop13.title", copyKey: "tour.stop13.copy", "target": null, "screen": {"kind": "deposit"}},
-{titleKey: "tour.stop14.title", copyKey: "tour.stop14.copy", "target": null, "screen": {"kind": "withdraw"}},
-{titleKey: "tour.stop15.title", copyKey: "tour.stop15.copy", "target": [".desktop-portfolio"], "screen": {"kind": "tab", "tab": "you"}},
-{titleKey: "tour.stop16.title", copyKey: "tour.stop16.copy", "target": [".board-page", ".explore-pills"], "screen": {"kind": "leaders"}},
-{titleKey: "tour.stop17.title", copyKey: "tour.stop17.copy", "target": [".board-page", ".explore-pills"], "screen": {"kind": "leaders"}},
-{titleKey: "tour.stop18.title", copyKey: "tour.stop18.copy", "target": [".board-page", ".explore-pills"], "screen": {"kind": "leaders"}},
-{titleKey: "tour.stop19.title", copyKey: "tour.stop19.copy", "target": [".board-page", ".explore-pills"], "screen": {"kind": "leaders"}},
-{titleKey: "tour.stop20.title", copyKey: "tour.stop20.copy", "target": [".feed-page", ".explore-pills", "[data-tour=\"tab-feed\"]"], "screen": {"kind": "tab", "tab": "feed"}},
-{titleKey: "tour.stop21.title", copyKey: "tour.stop21.copy", "target": [".feed-page", ".explore-pills", "[data-tour=\"tab-feed\"]"], "screen": {"kind": "tab", "tab": "feed"}},
-{titleKey: "tour.stop22.title", copyKey: "tour.stop22.copy", "target": [".feed-page", ".explore-pills", "[data-tour=\"tab-feed\"]"], "screen": {"kind": "tab", "tab": "feed"}},
-{titleKey: "tour.stop23.title", copyKey: "tour.stop23.copy", "target": [".alpha-page"], "screen": {"kind": "tab", "tab": "alpha"}},
-{titleKey: "tour.stop24.title", copyKey: "tour.stop24.copy", "target": [".mm-wrap"], "screen": {"kind": "settings"}},
-{titleKey: "tour.stop25.title", copyKey: "tour.stop25.copy", "target": [".mm-wrap"], "screen": {"kind": "settings"}},
-{titleKey: "tour.stop26.title", copyKey: "tour.stop26.copy", "target": ["[data-tour=\"chat-input\"]"], "screen": {"kind": "tab", "tab": "agent"}}
-];
+/** Mounted when somebody asks for the tour, and keyed by the login: one account's place never becomes another's. */
+export function useTour<Stop extends string>({ login, stops }: { /** The signed-in address in small letters, or null. */ login: string | null; stops: readonly Stop[] }) {
+  const key = login ? `${KEY}:${login}` : KEY;
+  const [at, setAt] = useState<Stop>(() => stops.find((s) => s === reached(key)) ?? stops[0]!);
+  const [open, setOpen] = useState(true), [topicsOpen, setTopicsOpen] = useState(false), rootRef = useRef<HTMLDivElement>(null);
+  const goto = useCallback((to: Stop) => { keep(key, to); setAt(to); }, [key]);
+  const finish = useCallback(() => { keep(key, null); setOpen(false); }, [key]);
 
-/** The short first-run path. Every stop remains available from Topics. */
-export const ESSENTIAL_STOP_INDICES: number[] = [0, 1, 8, 2, 9, 5, 4, 25];
-const FULL_STOP_INDICES = STOPS.map((_, index) => index);
-
-const KEY = `merrymen.tour.v${TOUR_VERSION}`;
-type TourTrack = "essentials" | "all";
-type Saved = { done: boolean; step: number; track?: TourTrack; pending?: boolean; replay?: boolean; claimed?: string };
-
-function readLocal(key: string): Saved | null {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    const v = JSON.parse(raw) as Partial<Saved>;
-    if (typeof v.done !== "boolean") return null;
-    const step = Number.isInteger(v.step) && v.step! >= 0 && v.step! < STOPS.length ? v.step! : 0;
-    // Records written before tracks existed resume the original full tour.
-    const track = v.track === "essentials" || v.track === "all" ? v.track : "all";
-    return { done: v.done, step, track, pending: v.pending === true, replay: v.replay === true, claimed: typeof v.claimed === "string" ? v.claimed : undefined };
-  } catch {
-    // Storage can be unavailable (private windows, blocked cookies). The tour
-    // still works; it simply cannot remember, which is the safe direction.
-    return null;
-  }
-}
-
-function writeLocal(key: string, v: Saved): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(v));
-  } catch {
-    /* see readLocal */
-  }
-}
-
-/** Where the card sits, in viewport coordinates. */
-type Layout = { step: number; spot: TourRect | null; top: number; left: number; width: number; maxHeight: number };
-
-export interface TourProps {
-  /** The signed-in address in small letters, or null. The component that calls this hook is keyed by it. */
-  tenant: string | null;
-  layoutKey?: string;
-  /**
-   * Does the tour open by itself for somebody who has never seen it? The app
-   * passes false: a newcomer now lands on their merryman, whose bubble and two
-   * buttons are the welcome, with the replay link one tap away above him. An
-   * eight-card modal over that, before anything else could be read, was the
-   * first piece of "work" every visitor was handed. Default true, so the tour
-   * itself behaves as it always has wherever it is mounted that way.
-   */
-  autoStart?: boolean;
-  onScreen: (screen: Screen) => void;
-  onQuestion: () => void;
-  onExplore?: (section: "markets" | "agents" | "feed" | "board") => void;
-}
-
-export type Tour = ReturnType<typeof useTour>;
-
-export function useTour({
-  tenant,
-  layoutKey,
-  autoStart = true,
-  onScreen,
-  onQuestion,
-  onExplore,
-}: TourProps) {
-  const [topicsOpen, setTopicsOpen] = useState(false);
-  const [ready, setReady] = useState(false);
-  const key = tenant ? `${KEY}:${tenant}` : KEY;
-  const [saved, setSaved] = useState<Saved>({ done: true, step: 0, track: "essentials" });
-  const [syncFailed, setSyncFailed] = useState(false);
-  const [layout, setLayout] = useState<Layout | null>(null);
-  const cardRef = useRef<HTMLElement>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const askedRef = useRef(false);
-  const state = useRef(saved);
-  const alive = useRef(true);
-  const posting = useRef(false);
-  const callbacks = useRef({ onScreen, onQuestion, onExplore });
-  callbacks.current = { onScreen, onQuestion, onExplore };
-  const done = saved.done && !saved.replay;
-  const step = saved.step;
-  const track: TourTrack = saved.track === "all" ? "all" : "essentials";
-  const sequence = track === "all" ? FULL_STOP_INDICES : ESSENTIAL_STOP_INDICES;
-  const position = Math.max(0, sequence.indexOf(step));
-  const save = useCallback((next: Saved) => {
-    state.current = next;
-    writeLocal(key, next);
-    setSaved(next);
-  }, [key]);
-
-  // A failed write stays pending across reloads. Retry on mount, reconnect, or
-  // an explicit click, never a timer loop.
-  const sync = useCallback(async () => {
-    if (!tenant || !state.current.pending || posting.current) return;
-    posting.current = true;
-    try {
-      const response = await fetch("/api/tour", {
-        method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ version: TOUR_VERSION, tenant }),
-      });
-      const result = await response.json();
-      if (!response.ok || !result.signedIn || !result.done || result.tenant !== tenant || result.version !== TOUR_VERSION) throw new Error("Tour not saved");
-      if (alive.current) {
-        save({ ...state.current, pending: false });
-        setSyncFailed(false);
-      }
-    } catch {
-      if (alive.current) setSyncFailed(true);
-    } finally {
-      posting.current = false;
-    }
-  }, [tenant, save]);
-
-  // ── WHAT DOES THIS BROWSER ALREADY KNOW ───────────────────────────────────
-  //
-  // Synchronously, before the first paint that could show anything. `done`
-  // starts TRUE so the tour cannot flash for a returning visitor between mount
-  // and this effect — the failure the old panel had, and the one the owner
-  // asked to stop.
+  // Escape closes it, because a sheet that traps somebody is a bug. Tab walks through its buttons and stays inside, and
+  // whoever had the page's focus before gets it back.
   useEffect(() => {
-    alive.current = true;
-    let local = readLocal(key);
-    if (tenant) {
-      const anonymous = readLocal(KEY);
-      // One anonymous dismissal may be claimed by one account, not every
-      // subsequent person signing in on a shared browser.
-      if (anonymous?.done && !anonymous.claimed) {
-        local = { ...(local ?? anonymous), done: true, pending: true, claimed: undefined };
-        writeLocal(KEY, { ...anonymous, claimed: tenant });
-      }
-    }
-    // Without auto-start a first visit RECORDS NOTHING: the tour is simply
-    // closed in this render, so no dismissal is written, claimed on sign-in or
-    // synced to the server for a tour nobody was shown.
-    if (local) save(local);
-    else if (autoStart) save({ done: false, step: ESSENTIAL_STOP_INDICES[0]!, track: "essentials" });
-    else {
-      state.current = { done: true, step: ESSENTIAL_STOP_INDICES[0]!, track: "essentials" };
-      setSaved(state.current);
-    }
-    setReady(true);
-    void sync();
-    const retry = () => { void sync(); };
-    window.addEventListener("online", retry);
-    return () => {
-      alive.current = false;
-      window.removeEventListener("online", retry);
-    };
-  }, [key, tenant, save, sync, autoStart]);
-
-  // ── AND WHAT DOES THE SERVER KNOW ─────────────────────────────────────────
-  //
-  // Only ever used to ADD a dismissal, never to take one away: `signedIn:false`
-  // means "no opinion", and a store that will not answer says the same. Neither
-  // may reopen a tour somebody already closed.
-  useEffect(() => {
-    if (!tenant) return;
-    let current = true;
-    fetch(`/api/tour?version=${TOUR_VERSION}&tenant=${encodeURIComponent(tenant)}`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((s: { done?: boolean; signedIn?: boolean; tenant?: string; version?: number } | null) => {
-        if (!current || !s?.signedIn || !s.done || s.tenant !== tenant || s.version !== TOUR_VERSION) return;
-        // Preserve replay: a late server dismissal must not close a tour the
-        // viewer explicitly reopened.
-        save({ ...state.current, done: true, pending: false });
-        setSyncFailed(false);
-      })
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
-  }, [tenant, save]);
-
-  const finish = useCallback(() => {
-    save({ ...state.current, done: true, replay: false, pending: !!tenant });
-    // Close immediately; acknowledgement is tracked separately for retry.
-    void sync();
-  }, [tenant, save, sync]);
-
-  const goto = (nextPosition: number) => {
-    const bounded = Math.max(0, Math.min(nextPosition, sequence.length - 1));
-    save({ ...state.current, step: sequence[bounded]! });
-  };
-
-  const gotoTopic = (nextStep: number) => {
-    save({ ...state.current, step: nextStep, track: "all" });
-  };
-
-  // Resuming a stop after reload must navigate too. Callback changes from App
-  // renders must not repeatedly navigate or overwrite the reader's draft.
-  useEffect(() => {
-      if (!ready || done) return;
-      const stop = STOPS[step]!;
-      if (stop.screen) callbacks.current.onScreen(stop.screen);
-      if (stop.explore) callbacks.current.onExplore?.(stop.explore);
-      // The chat draft is prepared ONCE, when the conversation stop is first
-      // reached, so stepping back and forth does not overwrite something the
-      // reader has since typed.
-      if (step === 3 && !askedRef.current) {
-        askedRef.current = true;
-        callbacks.current.onQuestion();
-      }
-  }, [ready, done, step, layoutKey]);
-
-  // ── MEASURE THE THING BEING POINTED AT ────────────────────────────────────
-  //
-  // After paint, and again on anything that can move it. A stop whose target is
-  // missing or has no box — the tab bar is hidden on desktop — reports null and
-  // the card centres itself instead.
-  const target = ready && !done ? STOPS[step]?.target ?? null : null;
-  // Serialised so the effect re-runs when the LIST changes, not when a new array
-  // with the same contents is built by a re-render.
-  const targetKey = target ? target.join("|") : "";
-  useEffect(() => {
-    if (!ready || done) return;
-    let raf = 0;
-    let previous = "";
-    const measure = () => {
-      const card = cardRef.current;
-      if (card) {
-        const vv = window.visualViewport;
-        const viewport = { top: vv?.offsetTop ?? 0, left: vv?.offsetLeft ?? 0, width: vv?.width ?? window.innerWidth, height: vv?.height ?? window.innerHeight };
-        const width = Math.min(380, Math.max(0, viewport.width - 24));
-        const maxHeight = Math.max(0, viewport.height - 24);
-        const spot = target ? visibleTourTarget(target, viewport) : null;
-        const position = tourCardPosition(spot, { width, height: Math.min(card.offsetHeight, maxHeight) }, viewport);
-        const next = { step, spot, ...position, width, maxHeight };
-        const signature = JSON.stringify(next);
-        if (signature !== previous) { previous = signature; setLayout(next); }
-      }
-      // Follow late mounts, font/data reflow and CSS animations as well as
-      // scroll/resize. No React update occurs while geometry stays unchanged.
-      raf = requestAnimationFrame(measure);
-    };
-    raf = requestAnimationFrame(measure);
-    return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetKey, step, ready, done]);
-
-  // Escape closes it, because a full-screen overlay that traps you is a bug.
-  useEffect(() => {
-    if (!ready || done) return;
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const root = rootRef.current;
-    const buttons = () => Array.from(root?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
+    if (!open) return;
+    const before = document.activeElement as HTMLElement | null, root = rootRef.current;
+    const buttons = () => Array.from(root?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
     root?.focus({ preventScroll: true });
-    const keepFocus = (e: FocusEvent) => {
-      if (root && !root.contains(e.target as Node)) buttons()[0]?.focus({ preventScroll: true });
-    };
+    const stay = (e: FocusEvent) => { if (root && !root.contains(e.target as Node)) buttons()[0]?.focus({ preventScroll: true }); };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(); }
       if (e.key === "Tab") {
-        const controls = buttons();
-        const index = controls.indexOf(document.activeElement as HTMLButtonElement);
+        const all = buttons(), i = all.indexOf(document.activeElement as HTMLButtonElement);
         e.preventDefault();
-        controls[(index + (e.shiftKey ? -1 : 1) + controls.length) % controls.length]?.focus({ preventScroll: true });
+        all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length]?.focus({ preventScroll: true });
       }
     };
-    window.addEventListener("keydown", onKey, true);
-    document.addEventListener("focusin", keepFocus);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      document.removeEventListener("focusin", keepFocus);
-      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
-    };
-  }, [ready, done, finish]);
+    window.addEventListener("keydown", onKey, true); document.addEventListener("focusin", stay);
+    return () => { window.removeEventListener("keydown", onKey, true); document.removeEventListener("focusin", stay); if (before?.isConnected) before.focus({ preventScroll: true }); };
+  }, [open, finish]);
 
-  const replay = () => {
-    askedRef.current = false;
-    save({ ...state.current, replay: true, step: ESSENTIAL_STOP_INDICES[0]!, track: "essentials" });
-  };
-  const retrySync = () => void sync();
-  const toggleTopics = () => setTopicsOpen(v => !v);
-  const chooseTopic = (i: number) => { gotoTopic(i); setTopicsOpen(false); };
-  const back = () => goto(position - 1);
-  const next = () => (last ? finish() : goto(position + 1));
-
-  /** Read what this browser knows, then closed with its way back in, or open. */
-  const phase = !ready ? "nothing" as const : done ? "closed" as const : "open" as const;
-
-  const stop = STOPS[step]!;
-  const last = position === sequence.length - 1;
-  // Below the target when there is room, above it otherwise; centred with no
-  // target at all. Clamped so the card can never sit off-screen on a phone.
-  const measured = layout?.step === step ? layout : null;
-  const spot = measured?.spot ?? null;
-  const style: React.CSSProperties = measured
-    ? { top: measured.top, left: measured.left, width: measured.width, maxHeight: measured.maxHeight }
-    : { visibility: "hidden" };
-
-  return {
-    phase, step, track, sequence, position, stop, last, spot, style, topicsOpen, syncFailed, rootRef, cardRef,
-    finish, goto, gotoTopic, replay, retrySync, toggleTopics, chooseTopic, back, next,
-  };
+  return { open, at, goto, finish, topicsOpen, toggleTopics: () => setTopicsOpen((v) => !v), rootRef };
 }

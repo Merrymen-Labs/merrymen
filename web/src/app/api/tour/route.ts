@@ -1,6 +1,9 @@
 /**
  * HAS THIS OWNER BEEN SHOWN AROUND, AND SAY THAT THEY HAVE.
  *
+ * Asked by the iPhone app, whose tour begins by itself. The web's tour does not,
+ * and keeps its place in the browser alone (lib/tour-version.ts).
+ *
  * ── NOT SIGNED IN IS AN ANSWER, NOT AN ERROR ────────────────────────────────
  *
  * Every other hosted-only route here answers 401 to a signed-out caller, and

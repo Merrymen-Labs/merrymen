@@ -512,35 +512,25 @@ The picture lives in memory only. Do not store it, do not send it anywhere. Say 
 
 ### `useTour`: the short tour
 
-The component that calls it is keyed by the account and by nothing else: `const owner = tenant?.toLowerCase() ?? null; <Tour key={owner ?? "anonymous"} tenant={owner} … />`. Otherwise one account's place becomes another's.
+How far somebody came, and the keys of a sheet that lies over the page. The stops and their drawing are `places/first/tour.tsx`. The component that calls it is mounted when somebody asks for the tour and is keyed by the login. Otherwise one account's place becomes another's.
 
 | Takes | Type | What it is |
 |---|---|---|
-| `tenant` | `string \| null` | The signed-in address in small letters |
-| `autoStart?` | `boolean` | Always pass `false`: it opens only when somebody asks |
-| `onScreen` | `(screen: Screen) => void` | Go where the stop is |
-| `onQuestion` | `() => void` | Put an example question in the writing line, once, never over what is there |
-| `onExplore?` | `(section) => void` | |
-| `layoutKey?` | `string` | Changes when phone and desktop change places |
+| `login` | `string \| null` | The signed-in address in small letters |
+| `stops` | `readonly Stop[]` | The names of the stops, in their order. What is kept is a name, so one that comes or goes moves nobody |
 
 | Returns | Type | What it is |
 |---|---|---|
-| `phase` | `"nothing" \| "closed" \| "open"` | Closed: draw the way back in (`replay`) |
-| `replay`, `finish` | `() => void` | Open from the first stop; close and remember |
-| `stop` | `{ titleKey, copyKey, target, screen, explore? }` | `t(stop.titleKey)`, `t(stop.copyKey)` |
-| `position`, `sequence`, `step`, `last`, `track` | `number`, `number[]`, `number`, `boolean`, `"essentials" \| "all"` | "3 / 8" is `position + 1` and `sequence.length`; `step` is the place in `STOPS` |
-| `back`, `next` | `() => void` | `back` is off at `position === 0`; `next` closes at `last` |
-| `topicsOpen`, `toggleTopics`, `chooseTopic` | `boolean`, `() => void`, `(i: number) => void` | All stops, to pick from; `i` is the place in `STOPS` |
-| `rootRef`, `cardRef` | refs | The dialog and the card in it |
-| `spot`, `style` | box or null, style | The thing pointed at; where the card goes. `spot` null: no light, the card in the middle |
-| `syncFailed`, `retrySync` | `boolean`, `() => void` | Saved in this browser, not yet on the account: say so, offer to try again |
-| `goto`, `gotoTopic` | functions | Inside `back`, `next` and `chooseTopic` |
+| `open` | `boolean` | True from the start: it is mounted because somebody asked |
+| `at`, `goto` | a stop's name, `(stop) => void` | Where they are: where they broke off, or the first stop |
+| `finish` | `() => void` | Closes it. The next time it begins at the beginning |
+| `topicsOpen`, `toggleTopics` | `boolean`, `() => void` | All stops, to pick from |
+| `rootRef` | ref | The dialog |
 
-- `rootRef` goes on an element with `tabIndex={-1}`, `role="dialog"` and `aria-modal="true"`. The hook keeps the focus inside, walks Tab through real `<button>`s that are not off, and closes on Escape.
-- `cardRef` goes on the card, with `style` as it is. It is hidden until it was measured, so do not animate its `visibility`, and move it only with `transform`.
-- Skip is always there. The language comes first on the card.
-- A stop points at a `data-tour="…"` name. If the thing is not on the screen, the card stands in the middle.
-- **When the new stops come:** change `STOPS` and `ESSENTIAL_STOP_INDICES` here, only after the old drawing is gone, and raise `TOUR_VERSION` in `lib/tour-version.ts`. What is saved is a place in that list, so an old place would point at the wrong stop. The stop that prepares the question is number 3 in the code, counted from 0.
+- `rootRef` goes on an element with `tabIndex={-1}`, `role="dialog"` and `aria-modal="true"`. The hook keeps the focus inside, walks Tab through real `<button>`s that are not off, closes on Escape and gives the focus back.
+- Skip is always there. The language can be chosen on the first stop.
+- A stop points at something by its `data-tour="…"` name (`places/first/spot.ts` finds it). What is not on the page is not spoken of.
+- **For another tour** the number in the hook's key goes up. `TOUR_VERSION` in `lib/tour-version.ts` is the iPhone app's and stays what that app asks for.
 
 ---
 

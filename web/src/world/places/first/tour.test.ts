@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, it } from "node:test";
 import { act, createElement as h, Fragment } from "react";
-import { json, ME, open, settle, type Standing } from "./stand-in";
+import { ME, open, settle, type Standing } from "./stand-in";
 import TourCall, { showMeAround } from "./tour-call";
 import { STOPS, torn, wordsAt, type StopId } from "./tour";
 import { FIRST } from "./words";
@@ -17,9 +17,9 @@ const ALL: StopId[] = ["number", "sentence", "talk", "stop", "lantern", "market"
 const home = (has: readonly StopId[]) => function Home() { return h(Fragment, null, ...has.map((id) => h("button", { key: id, "data-tour": id, type: "button" }, id)), h(TourCall)); };
 let page: Awaited<ReturnType<typeof open>> | null = null, spare: PropertyDescriptor | undefined;
 afterEach(async () => { await page?.done(); page = null; });
-const answer = (url: string, init?: RequestInit) => (!url.includes("/api/tour") ? null : init?.method === "POST" ? json({ signedIn: true, done: true, tenant: ME.toLowerCase(), version: (JSON.parse(String(init.body)) as { version: number }).version }) : json({ signedIn: true, done: false, tenant: ME.toLowerCase(), version: 3 }));
+const PLACE = "merrymen.tour.v4", MINE = `${PLACE}:${ME.toLowerCase()}`;
 const visit = async (has: readonly StopId[] = ALL, who: Standing = {}, at = "/home", before?: () => void) => {
-  page = await open(at, home(has), who, { answer, before: () => {
+  page = await open(at, home(has), who, { before: () => {
     const proto = (globalThis.window as unknown as { Element: { prototype: Element } }).Element.prototype; spare ??= Object.getOwnPropertyDescriptor(proto, "getBoundingClientRect");
     proto.getBoundingClientRect = function (this: Element) { const i = ALL.indexOf(this.getAttribute("data-tour") as StopId), on = i >= 0; return { x: 0, y: 0, left: on ? 20 + i : 0, top: on ? 100 + i * 80 : 0, right: on ? 120 + i : 0, bottom: on ? 150 + i * 80 : 0, width: on ? 100 : 0, height: on ? 50 : 0, toJSON() {} } as DOMRect; };
     before?.();
@@ -31,8 +31,8 @@ const key = async (k: string) => { const W = page!.dom.window; await act(async (
 const agent = { name: "Ember", slug: "ember" }, own: Standing = { signedIn: true, status: { exists: true }, shell: { mine: agent } };
 
 describe("the short tour", () => {
-  it("never begins by itself, and asks the server nothing until somebody wants it", async () => {
-    const p = await visit(); await wait(400); assert.equal(sheet(), null); assert.deepEqual(p.sent, []);
+  it("never begins by itself", async () => {
+    const p = await visit(); await wait(400); assert.equal(sheet(), null); assert.deepEqual([p.sent, localStorage.getItem(PLACE)], [[], null]);
   });
   it("shows the eight things in their order, one star for each", async () => {
     const p = await visit(ALL, own); await ask(); const seen: (string | null)[] = [head()]; assert.equal(stars(), "1 of 8");
@@ -68,9 +68,17 @@ describe("the short tour", () => {
     const p = await visit(ALL, own); await ask(); await p.press("Next"); await p.press("Next"); assert.equal(stars(), "3 of 8"); const saved = Object.entries({ ...localStorage }).filter(([k]) => k.startsWith("merrymen.tour")); await p.done(); page = null;
     const again = await visit(ALL, own, "/home", () => { for (const [k, v] of saved) localStorage.setItem(k, String(v)); }); assert.equal(sheet(), null); await ask(); assert.equal(stars(), "3 of 8"); await again.press("Skip the tour"); await wait(500); await ask(); assert.equal(stars(), "1 of 8");
   });
-  it("tells the server only that it was ended, and nothing of a stranger's", async () => {
-    const p = await visit(ALL, own); await ask(); await p.press("Next"); await p.press("Topics"); assert.deepEqual(p.asked(), []); await key("Escape"); await wait(500); assert.deepEqual(p.asked().map((s) => [s.method, s.url, s.body]), [["POST", "/api/tour", { version: 3, tenant: ME.toLowerCase() }]]); await p.done(); page = null;
-    const q = await visit(["sentence", "market"]); await ask(); await q.press("Next"); await q.press("Done"); await wait(500); assert.deepEqual(q.sent, []);
+  it("keeps the place in this browser by the name of the thing, one for each login, and tells no server", async () => {
+    const p = await visit(ALL, own), before = p.sent.length; await ask(); await p.press("Next"); await p.press("Next"); assert.deepEqual([localStorage.getItem(MINE), localStorage.getItem(PLACE)], ["talk", null]);
+    await key("Escape"); await wait(500); assert.equal(localStorage.getItem(MINE), null); assert.deepEqual(p.sent.slice(before), []); await p.done(); page = null;
+    const q = await visit(["sentence", "market"]); await ask(); await q.press("Next"); assert.deepEqual([localStorage.getItem(PLACE), localStorage.getItem(MINE)], ["market", null]); await q.press("Done"); await wait(500); assert.deepEqual([q.sent, localStorage.getItem(PLACE)], [[], null]);
+  });
+  it("begins at the beginning where the place it kept is no stop of it any more, or another tour's", async () => {
+    await visit(ALL, own, "/home", () => { localStorage.setItem(MINE, "essentials"); localStorage.setItem(`merrymen.tour.v3:${ME.toLowerCase()}`, '{"done":true,"step":9,"track":"all"}'); }); await ask(); assert.equal(stars(), "1 of 8");
+  });
+  it("works where the browser keeps nothing", async () => {
+    const p = await visit(ALL, own, "/home", () => { const shut = () => { throw new Error("shut"); }, S = (globalThis.window as unknown as { Storage: { prototype: Storage } }).Storage.prototype; Object.assign(S, { getItem: shut, setItem: shut, removeItem: shut }); });
+    await ask(); await p.press("Next"); assert.equal(stars(), "2 of 8"); await p.press("Skip the tour"); await wait(500); assert.equal(sheet(), null);
   });
   it("brings whoever asks somewhere else Home first", async () => {
     const p = await visit(ALL, own, "/settings"); await ask(); assert.equal(p.dom.window.location.pathname, "/home");

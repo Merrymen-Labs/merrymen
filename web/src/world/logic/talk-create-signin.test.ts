@@ -130,9 +130,9 @@ describe("each page runs on the one logic", () => {
   });
 
   it("the short tour on useTour", () => {
-    runsOn("world/places/first/tour.tsx", "world/logic/useTour.ts", " = useTour({ tenant, autoStart: false, ", [
-      '"/api/tour"',
+    runsOn("world/places/first/tour.tsx", "world/logic/useTour.ts", " = useTour({ login, stops: ", [
       "localStorage.setItem(",
+      'e.key === "Tab"',
     ]);
     // One account's place is never another's: the tour is built anew when the
     // account changes, and only then.
