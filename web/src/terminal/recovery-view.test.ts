@@ -1,7 +1,8 @@
 /**
  * WHAT IS SAID WHILE AN AGENT'S BOOKS ARE CHECKED, and what never is. The words and the notice are proven here; the pages
  * that carry them are drawn whole in world/places/home/standing.test.ts, money/front.test.ts and, beside the deposit
- * address, outside/fund.test.ts; the order card in world/parts/order.test.ts.
+ * address, outside/fund.test.ts; the order card in world/parts/order.test.ts; what the bot may be said to do in
+ * world/places/settings/telegram.test.ts.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -11,11 +12,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import { autonomyOf } from "@merrymen/core";
 import type { FleetRecoveryView } from "../../../worker/src/fleet-recovery";
-import type { TelegramStatus } from "@/app/api/telegram/route";
-import { telegramListening } from "@/lib/telegram-listening";
-import { runtimeFromRow } from "@/lib/telegram-runtime";
 import type { LiveMine } from "./live";
-import { RECOVERY_CASH_EXCLUDES, RECOVERY_WITHDRAW_VERIFIED, recoveryAutonomy, recoveryFunds, recoveryMemory, recoveryTelegram } from "./recovery-view";
+import { RECOVERY_CASH_EXCLUDES, RECOVERY_WITHDRAW_VERIFIED, recoveryAutonomy, recoveryFunds, recoveryMemory } from "./recovery-view";
 import { RecoveryNotice } from "./RecoveryNotice";
 
 (globalThis as unknown as { React: typeof React }).React = React;
@@ -238,48 +236,5 @@ describe("where the money is during recovery", () => {
     assert.equal(JSON.stringify(held), before);
     assert.match(text, /Trading paused for recovery.*Some saved history is available.*Trading remains paused pending reconciliation/);
     assert.match(text, /Last verified activity/);
-  });
-});
-
-describe("Telegram during recovery", () => {
-  const status = (over: Partial<TelegramStatus> = {}): TelegramStatus => ({ enabled: true, hasToken: true, connected: true,
-    botUsername: "shogunbot", ownerId: 1, allowlist: [], linkCode: null, linkPending: false, botElsewhere: false,
-    listening: { state: "unknown", lastOkAt: null, reason: null }, tradingHeld: null, control: true, ...over });
-  it("a verified token without polling never becomes a replying bot", () => {
-    assert.deepEqual(recoveryTelegram(status()), { label: "Waiting for recovery", detail: "Replies are not confirmed while recovery is in progress." });
-    assert.equal(recoveryTelegram(null).label, "Checking connection…");
-  });
-  it("preserves actual connection errors and qualifies polling without promising replies", () => {
-    assert.equal(recoveryTelegram(status({ listening: { state: "conflict", lastOkAt: null, reason: null } })).label, "Another program has the bot");
-    assert.equal(recoveryTelegram(status({ connected: false, listening: { state: "revoked", lastOkAt: null, reason: null } })).label, "Token refused");
-    const polling = recoveryTelegram(status({ listening: { state: "live", lastOkAt: held.checkedAt, reason: null } }));
-    assert.equal(polling.label, "Waiting for recovery");
-    assert.equal(polling.detail, "Bot polling is confirmed. Trading stays paused.");
-    assert.doesNotMatch(polling.detail!, /replying|ready|connected/i);
-  });
-  it("a held state without a fresh live measurement does not prove polling", () => {
-    for (const lastOkAt of [null, held.checkedAt - 3600]) {
-      const polling = recoveryTelegram(status({ listening: { state: "held", lastOkAt, reason: "saved records unconfirmed" } }));
-      assert.equal(polling.detail, "Replies are not confirmed while recovery is in progress.");
-      assert.doesNotMatch(polling.detail!, /polling is confirmed/);
-    }
-  });
-  it("shows the separate public listener only with a current measured poll and its trading hold", () => {
-    const now = held.checkedAt;
-    const runtime = runtimeFromRow({ bot_id: "801", owner_id: 1, poll_ok_at: now - 10,
-      poll_err: null, poll_err_at: null, child_state: "held:recovery-replies" }, true);
-    const publicStatus = status(telegramListening(runtime, "801:local_fixture", now));
-    assert.deepEqual(recoveryTelegram(publicStatus, now), {
-      label: "Listening for public questions", detail: "Charts and project descriptions only. Trading remains paused." });
-    for (const lastOkAt of [null, 0, now - 181, now + 1]) {
-      const unproved = recoveryTelegram({ ...publicStatus, listening: { ...publicStatus.listening!, lastOkAt } }, now);
-      assert.equal(unproved.label, "Waiting for recovery");
-    }
-    assert.equal(recoveryTelegram({ ...publicStatus, tradingHeld: null }, now).label, "Waiting for recovery");
-    assert.equal(recoveryTelegram({ ...publicStatus, connected: false }, now).label, "Connection unverified");
-    assert.equal(recoveryTelegram({ ...publicStatus, botElsewhere: true }, now).label, "Connected to another agent");
-    const wrongBot = status(telegramListening(runtime, "802:local_fixture", now));
-    assert.equal(wrongBot.linkPending, true);
-    assert.equal(recoveryTelegram(wrongBot, now).label, "Waiting for recovery");
   });
 });

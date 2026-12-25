@@ -11,7 +11,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { capsOf, portfolioReadOf, profileShown, usdgOrNull } from "./account-read";
+import { capsOf, profileShown, settledRead, usdgOrNull } from "./account-read";
 import type { AccountState } from "./HostedControls";
 
 const account = (caps?: { perTradeUsdg: number; dailyUsdg: number }): AccountState => ({
@@ -44,20 +44,20 @@ describe("the chain's cash figure", () => {
   });
 });
 
-describe("the owner's book, as the account entry is told it", () => {
+describe("a read nobody is waiting on any more", () => {
   it("is in flight until the market load has finished", () => {
-    assert.equal(portfolioReadOf("unread", false), "unread");
+    assert.equal(settledRead("unread", false), "unread");
   });
 
   it("is a failure once the load finished without ever reading it", () => {
     // loadLive threw, so `reads` is still the seed's "unread" — but nobody is
     // still asking. Drawing a skeleton here would say "loading" for ever.
-    assert.equal(portfolioReadOf("unread", true), "unreadable");
+    assert.equal(settledRead("unread", true), "unreadable");
   });
 
   it("is whatever the read said once it said something", () => {
-    assert.equal(portfolioReadOf("ok", true), "ok");
-    assert.equal(portfolioReadOf("unreadable", true), "unreadable");
+    assert.equal(settledRead("ok", true), "ok");
+    assert.equal(settledRead("unreadable", true), "unreadable");
   });
 });
 
@@ -94,45 +94,6 @@ describe("the token page's verdict on a token it cannot find", () => {
     assert.equal(tokenPageUnreadable({ failing: false, market: "ok", discoveries: "ok", liveLoaded: true }), false, "read, and not there");
     assert.equal(tokenPageUnreadable({ failing: false, market: "ok", discoveries: "unreadable", liveLoaded: true }), true);
     assert.equal(tokenPageUnreadable({ failing: true, market: "ok", discoveries: "ok", liveLoaded: true }), true);
-  });
-});
-
-describe("whether a refresh pass read what it needed", () => {
-  const ok = { market: "ok", board: "ok", theses: "ok", discoveries: "ok" } as const;
-  it("a market read that half landed is not a healthy one", async () => {
-    const { liveReadsOk } = await import("./account-read");
-    assert.equal(liveReadsOk(ok), true);
-    for (const k of ["market", "board", "theses", "discoveries"] as const) {
-      assert.equal(liveReadsOk({ ...ok, [k]: "unreadable" }), false, `${k} unreadable`);
-    }
-  });
-
-  it("names which half failed, and calls it unreachable only when nothing answered", async () => {
-    const { passOutcome } = await import("./account-read");
-    const { RequestError } = await import("./request-json");
-    const { LiveLoadError } = await import("./live");
-    const fine = { status: "fulfilled", value: true } as const;
-    assert.equal(passOutcome({ status: "fulfilled", value: undefined }, fine), null);
-    assert.deepEqual(passOutcome({ status: "fulfilled", value: undefined }, { status: "fulfilled", value: false }), {
-      account: false,
-      market: true,
-      unreachable: false,
-    });
-    const silentAccount = { status: "rejected", reason: new RequestError("x", 0) } as const;
-    const silentMarket = { status: "rejected", reason: new LiveLoadError(false) } as const;
-    assert.equal(passOutcome(silentAccount, silentMarket)!.unreachable, true);
-    assert.equal(passOutcome(silentAccount, fine)!.unreachable, false, "the market answered, so merrymen was reached");
-    assert.equal(passOutcome({ status: "rejected", reason: new RequestError("x", 500) }, silentMarket)!.unreachable, false);
-    assert.equal(passOutcome(silentAccount, { status: "rejected", reason: new LiveLoadError(true) })!.unreachable, false);
-  });
-
-  it("dates what is on screen by the half that failed, the older when both did", async () => {
-    const { staleSince } = await import("./account-read");
-    const okAt = { account: 2_000, market: 1_000 };
-    assert.equal(staleSince({ account: true, market: false, unreachable: false }, okAt), 2_000);
-    assert.equal(staleSince({ account: false, market: true, unreachable: false }, okAt), 1_000);
-    assert.equal(staleSince({ account: true, market: true, unreachable: true }, okAt), 1_000);
-    assert.equal(staleSince({ account: true, market: false, unreachable: false }, { account: null, market: 5 }), null);
   });
 });
 
