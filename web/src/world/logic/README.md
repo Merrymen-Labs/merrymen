@@ -2244,6 +2244,7 @@ The two pockets of the Money page are not in here: they are `account.status.bala
 | `name`, `setName` | `string`, setter | Their agent's own name, read from the settings. "My Merryman" when there was none |
 | `strategy`, `basket` | | Its old way of trading, read from the settings, and signed anew |
 | `circleShort`, `energyShort`, `tier` | | What it will lack, as in `useCreate`. Say it before the bow |
+| `oldAccount` | `{ smartAccount, chainId, … } \| null` | The account the agent had, when this sign-in does not open it. The bow makes another one, and the money in the old one does not come along |
 | `status`, `error`, `grant` | `string \| null` twice, `Grant \| null` | What it is doing, what went wrong, the new permission |
 
 **The bow in `"number"` is a consent to real money**, the same one as `goLive` of [`useCreate`](#usecreate-a-first-agent). So the words that have to stand before that press (there, "Before which press which words must stand", 1 and 2) stand here too, made from `limits`, `strategy` and `basket`, and `circleShort` and `energyShort` when they are truthy. In `"renew"` the page it opens says them.
@@ -2251,6 +2252,8 @@ The two pockets of the Money page are not in here: they are `account.status.bala
 **Other numbers** are typed right here, with `setTrade` and `setDay`. Never send anybody to `/create` for them: that page is for a first agent and starts with a newcomer's name and way of trading.
 
 The bow is deaf for a second after it appears. Beside it stands *Take money out* with "I have a recovery key": an account that was made with a recovery key does not come back by a sign-in, that makes a new one.
+
+**With an `oldAccount`** that is so for certain. Then `elsewhere` stands above the bow, with `oldAccount.smartAccount` whole, and *Take money out* comes first: `/withdraw` finds that account by itself and asks for its key. Null promises nothing, because nobody may have been able to name one: the small line beside the bow stays.
 
 ---
 
@@ -2368,7 +2371,7 @@ Bringing back, in this order: the network and, for real money, the box `mainnetA
 const { account } = useOwner(), session = account?.session ?? null;
 <TakeOut key={session?.address ?? "visitor"} />   // the only key it may have
 
-const r = useRecover({ wallet: "spot", privyOwner: usePrivyOwner(), session, server: account?.status.grant ?? null, ask });
+const r = useRecover({ wallet: "spot", privyOwner: usePrivyOwner(), session, server: knownAccount(account), ask });
 useEffect(() => { void r.expand(); }, []);        // opening reads, it signs nothing
 ```
 
@@ -2376,7 +2379,7 @@ useEffect(() => { void r.expand(); }, []);        // opening reads, it signs not
 |---|---|---|
 | `privyOwner` | `PrivyOwner \| null` | The email or X wallet connected here |
 | `session` | `{ hosted, address } \| null` | Who is signed in. Always pass it: a permission saved in this browser then counts only when it is theirs |
-| `server` | the permission or null | The one the server holds **for this very wallet**. For Perps it is another account read, see `usePerpsGrant` |
+| `server` | an account or null | What the server names **for this very wallet**: `knownAccount(account)` from `who-signs.ts`. That is the permission in force or, after a stop, the account that had the last one, with coins to look for. Null is "nobody could name one", never "you have none": the account is worked out from the sign-in then. It is only the newest one, so never say that this is all there is. For Perps it is another account read, see `usePerpsGrant` |
 | `wallet` | `"spot" \| "perps"` | `/withdraw?wallet=perps` is the second |
 | `alsoLook` | `string[]` | Coins to look for besides the known ones, by address: "A coin is missing? Paste its address." It counts for the next look |
 | `ask` | `(words) => boolean \| Promise<boolean>` | Your "Say it back", see below. Without it the browser's own box asks |
@@ -2597,7 +2600,7 @@ Never a word about the token's price, nor a fee in percent.
 
 ### Three helpers under the withdrawal
 
-- `whoSigns(…)` (`who-signs.ts`): the table of `hand` above, as one function. `useRecover` calls it.
+- `whoSigns(…)` (`who-signs.ts`): the table of `hand` above, as one function. `useRecover` calls it. `knownAccount(account)`, in the same file, is what goes into it as `server`.
 - `accountOfSigner(signer, chainId, wallet)` (`account-of-signer.ts`): the account a sign-in owns, worked out from its wallet. It reads the chain and signs nothing.
 - `mayHaveGone(error)` (`may-have-gone.ts`): whether "Nothing was sent" may be said. `unsure` is its answer.
 
