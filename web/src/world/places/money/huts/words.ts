@@ -91,7 +91,7 @@ export const PERPS = {
 
 /** The other pages of the Perps hut: prices, what happened, its numbers, stopping everything, its permission. */
 export const PERPS_BACK = {
-  back: "Back", reading: "One moment.", again: "Look again", out: "Get money out of Perps",
+  back: "Back", again: "Look again", out: "Get money out of Perps",
 
   // ── what a price did ──
   prices: "Prices",
@@ -142,7 +142,7 @@ export const PERPS_BACK = {
   stopChecking: "One moment, I'm checking who is signed in.", stopFailed: "I couldn't confirm who is signed in, and a stop belongs to one login.", stopCheck: "Check again", stopOut: "Nobody is signed in here, so there is nothing to stop from here.",
 
   // ── its permission ──
-  permitTitle: "Its permission", permitShort: "Permission", permitNew: "Make a Perps wallet?", permitHeld: "Its permission lasts until {day}.", permitEnded: "Its permission ended on {day}.", permitReading: "One moment, I'm looking for your Perps wallet.", permitUnread: "I couldn't read its permission.", permitOut: "Sign in to see its permission.",
+  permitTitle: "Its permission", permitShort: "Permit", permitNew: "Make a Perps wallet?", permitHeld: "Its permission lasts until {day}.", permitEnded: "Its permission ended on {day}.", permitReading: "One moment, I'm looking for your Perps wallet.", permitUnread: "I couldn't read its permission.", permitOut: "Sign in to see its permission.",
   permitWhat: "It is an account of its own, and it belongs to your sign-in. This permission is for practice: it can't spend anything on the chain, and it needs no deposit.",
   permitInvite: "Somebody at Merrymen has to say yes first. A code only asks for it.", permitCode: "I have an access code",
   permitShut: "Making and renewing a practice wallet is switched off on this server. Getting money out still works.",

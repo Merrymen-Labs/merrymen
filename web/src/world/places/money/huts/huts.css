@@ -124,7 +124,8 @@
 .hut-list { margin: 0; padding: 0 0 0 1.1em; display: grid; gap: 7px; text-align: start; font: 500 17px/1.4 var(--say); }
 .hut-permit .mw-paper { margin: 16px auto 4px; text-align: start; } .hut-permit .mw-pegs, .hut-permit .mw-hoops { margin-inline: auto; margin-top: 14px; }
 .hut-auto .mw-bow, .hut-offer .hut-secs + .mw-bow { margin-top: 18px; } .hut-permit .mw-why + .hut-note { margin-top: 16px; }
-.hut-whence { margin: 17px auto 0; max-width: 30em; font: 500 17px/1.4 var(--say); color: var(--soft); text-wrap: pretty; }
+/* The way out names whole addresses, also inside a sentence of the engine: they break where the page ends. */
+.hut-way-out { overflow-wrap: anywhere; } .hut-way-out > .hut-note:first-child { margin: 16px auto 14px; max-width: 34em; }
 .hut-part { margin-top: 24px; } .hut-part h2 { margin: 0; font: 400 24px/1.15 var(--big); color: var(--on); text-wrap: balance; } .hut-part .mw-words { justify-content: safe center; }
 .hut-code { font: 500 15px/1.5 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; color: var(--num); }
 .hut-moth-box { position: relative; display: block; width: 132px; height: 104px; margin: 34px auto 0; } .hut-moth { position: absolute; left: 44px; top: -12px; animation: hut-moth 5.2s ease-in-out infinite alternate; overflow: visible; } .hut-moth-w { transform-origin: 23.5px 20px; animation: hut-wing .22s ease-in-out infinite alternate; }

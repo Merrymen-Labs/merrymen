@@ -16,7 +16,7 @@ export const SOLANA = {
   otherLogin: "a different login", signInWith: "Sign in with {login}", signInAgain: "Sign in again", signingOut: "Signing out", useThis: "Use this wallet sign-in instead",
   useOpens: "Using the wallet sign-in opens the Merrymen account of {login}, everywhere on the site.",
   useStarts: "Using the wallet sign-in starts a new, empty Merrymen account for {login}. The account you're signed in to now stays as it is.",
-  unread: "I couldn't read your Solana account.", paced: "I looked too often just now. A moment, then again.",
+  unread: "I couldn't read your Solana account.",
 
   // ── the first time ──
   setSay: "A Solana hut of your own?", setWhy: "One press does all of it. The wallet is your own, protected by your sign-in. You approve one signature, to prove that it is yours, and you can change the limits any time.",
@@ -34,15 +34,15 @@ export const SOLANA = {
 
   // ── the ford: buying and selling ──
   buy: "Buy SOL", sell: "Sell SOL", which: "Buy or sell", goesIn: "USDG to spend", goesInSol: "SOL to sell", have: "of {what}", tooMuch: "There is only {what}.", sameAgain: "Saying yes again asks for this same trade, never for a second one.", shares: "How much of it", q: "25%", h: "50%", max: "Max", whole: "All",
-  ask: "What do I get?", asking: "Asking for a price", nothingSent: "Asking costs nothing and sends nothing.",
-  atLeast: "at least", noMore: "no longer",
+  ask: "What do I get?", asking: "Asking for a price",
+  atLeast: "at least",
   offer: "{a} for at least {b}.", offerWhy: "That is the price right now, less 0.5% in case it slips. When you say yes I ask once more, and if it would be less than this, nothing happens.",
   left: "Good for {n} more seconds.", leftOne: "Good for one more second.", exactly: "At least {n}, to the last digit.",
   yesBuy: "Buy SOL", yesSell: "Sell SOL", change: "Change it", real: "This is real money.",
   ended: "That price ran out.", endedWhy: "A price holds for a few seconds only. Ask again to see what you would get now.", askAgain: "Ask again",
   moved: "The price moved, so nothing was sent.", movedNow: "Now it is {a} for at least {b}. Before, it was at least {old}.", movedWhy: "That is less than you saw, so I ask you again.", yesMoved: "Take the new price",
   recorded: "Written down: {a} for {b}.", recordedBare: "It is written down.", reqPending: "It is on its way. Sent is not bought yet.", reqFinal: "The chain has settled it.", reqFailed: "It didn't go through. Nothing was traded.", reqExpired: "It ran out of time. Nothing was traded.", reqOther: "I sent it. The last word on it: {status}.", atSolscan: "Look it up on Solana", another: "Another one",
-  noLimits: "It has no limits yet, so I can't trade.", limitsOver: "Its limits have ended, so I can't trade.", saveFirst: "Save first whether it is practice or real money.", notReady: "I can't buy with real money yet. What is missing stands under its permission.", noExit: "I can't sell with real money yet. What is missing stands under its permission.",
+  noLimits: "It has no limits yet, so I can't trade.", saveFirst: "Save first whether it is practice or real money.", notReady: "I can't buy with real money yet. What is missing stands under its permission.", noExit: "I can't sell with real money yet. What is missing stands under its permission.",
 
   // ── a lot nobody buys ──
   others: "Also in it", lot: "{n} of {mint}", check: "Can it be sold?", nobody: "Nobody buys all of it back: the market offers nothing for it, so it can't be sold.", writeOff: "Write it off",
@@ -55,7 +55,7 @@ export const SOLANA = {
   autoOn: "It trades by itself.", autoOnWhy: "It keeps {n}% in SOL.", autoWaits: "It should trade by itself, but the Solana worker is not there right now.", autoOff: "It does not trade by itself.",
 
   // ── the ways on ──
-  ways: "More of it", trades: "The last trades", tradesUnder: "what went in, and what came back", limits: "Its limits", limitsUnder: "how much, how often, and until when", auto: "By itself", autoUnder: "a share it keeps in SOL",
+  ways: "More of it", trades: "The last trades", limits: "Its limits", auto: "By itself",
   permission: "Its permission", permissionUnder: "what you signed for real money", deposit: "Add money", depositUnder: "USDG, to an address I worked out myself", key: "Back up its key", keyUnder: "to get your money out without this site",
   wallet: "Its wallet", walletWhose: "Your own wallet on Solana. It is protected by your sign-in.", walletOk: "It is connected.", walletNot: "Connect the exact embedded wallet shown above before signing a permission.", lookUp: "Look it up on Solana",
   out: "Get money out of Solana",
@@ -74,7 +74,7 @@ export const SOLANA_BACK = {
   touch: "Touch a gold number to change it.", between: "From {least} to {most}.",
   fallWho: "The {n}% is watched by the Merrymen trading service. The chain itself does not know it.",
   hoursWhy: "Solana permissions last at most 168 hours (7 days): the Solana vault program enforces that limit. Robinhood Chain permissions last 30 days unless you pick another length, and you renew them yourself.",
-  keep: "Keep these limits", keepMode: "Keep this", undo: "Leave them as they were", kept: "These are kept.", over: "They ended on {day}.", overWhy: "It trades again once you renew them.", renew: "Renew for 7 days",
+  keep: "Keep these limits", keepMode: "Keep this", undo: "Leave them as they were", kept: "These are kept.", over: "They ended on {day}.", renew: "Renew for 7 days",
   mode: "Whose money", practice: "Practice money", practiceHint: "nothing real is spent", real: "Real money", realHint: "your own, on Solana",
   caps: "Live limits on this platform are {caps}.",
   sellBack: "Sales back to USDG count against these USDG limits as buys do, and against the SOL sold limits. So a buy is refused once it would leave too little of them to sell your whole SOL position within the same 24 hours: a day's buys stop at about half the USDG limit. Withdrawing is never limited.",
@@ -99,8 +99,7 @@ export const SOLANA_BACK = {
   results: "Results exclude network fees and account rent.",
 
   // ── its permission, for real money ──
-  permitShort: "Permit", permitTitle: "Its permission", permitReady: "It may trade with real money.", permitNot: "It can't trade with real money yet.", permitSee: "Read this before you sign.", permitSigned: "Signed. It waits for the chain.", permitLapsed: "That one was not signed in time.",
-  stops: "What stands in the way", warns: "What to look at",
+  permitShort: "Permit", permitTitle: "Its permission", permitReady: "It may trade with real money.", permitNot: "It can't trade with real money yet.", permitSee: "Read this before you sign.", permitSigned: "Signed. It waits for the chain.",
   tTrade: "At most {trade} USDG in a trade and {day} USDG in 24 hours.", tSell: "At most {trade} SOL sold in a trade and {day} SOL sold in 24 hours.", tOps: "At most {n} trades in 24 hours.", tUntil: "It ends {when}, in about {hours} hours.", tHour: "It ends {when}, in about one hour.", tSoon: "It ends {when}, in less than an hour.", tOver: "It ended {when}.", tFall: "The {n}% maximum drawdown is enforced by the Merrymen trading service, not by the on-chain permission.",
   toSign: "Your wallet will be asked to sign these saved limits.", toSignNow: "What your wallet would sign.", toSignNew: "A new permission would carry these saved limits.", anew: "Sign a new one", prepareNew: "Prepare a new one", signedLimits: "The permission you signed.",
   feeNone: "It carries no priority fee: your owner wallet pays only the network signature fee.", fee: "It carries a priority fee of {fee} SOL (at most {most} SOL), paid by your owner wallet with the signature fee so it lands under congestion.",
@@ -120,12 +119,12 @@ export const SOLANA_BACK = {
 
   // ── adding money ──
   depositShort: "Add money", depositTitle: "Add money to Solana", depositSay: "Send USDG on Solana to this address.", depositWhy: "Only USDG. SOL sent straight here has no recorded cost, so it can't be traded.", depositAddress: "USDG token account",
-  depositPaused: "Buying is paused for this account, so no deposit address is shown: USDG sent now could not be traded. Exits, revoke and withdraw still work.", depositNone: "There is no address to send to yet.", depositNoneWhy: "It stands here once the permission is ready and I could work out the same address myself.", depositPractice: "It needs no money.", depositPracticeWhy: "This account trades practice money.",
+  depositPaused: "Buying is paused for this account, so no deposit address is shown: USDG sent now could not be traded. Exits, revoke and withdraw still work.", depositNone: "There is no address to send to yet.", depositNoneWhy: "It stands here once the permission is ready and I could work out the same address myself.",
 } as const;
 
 /** Taking real money out of it, and taking back what was allowed. Your own wallet signs every one of these. */
 export const SOLANA_OUT = {
-  title: "Get money out of Solana", short: "Take out", back: "Back", again: "Look again", reading: "One moment.",
+  title: "Get money out of Solana", short: "Take out", back: "Back", again: "Look again",
   none: "There is nothing real to take out.", noneWhy: "All of it is practice money. If this account ever trades real money, it comes out here, also when buying is closed.",
 
   say: "Take your money out.", why: "Your wallet signs each of these. USDG and wrapped SOL go to your own token accounts, SOL itself goes to your own wallet.",
@@ -153,9 +152,8 @@ export const SOLANA_OUT = {
   helpSend: "Step 2 of the page about your owner key revokes every session and withdraws your vault with your offline owner key, without this server.", helpPlan: "Step 2 of the page about your owner key shows your vault and its session without this server.",
   helpNone: "Look again later. If it stays this way, Merrymen has to fix how the server reads Solana: nothing on this page can settle it.", key: "Your owner key",
   revokeWaits: "Your revocation is on its way. Until the chain has settled it, or its time runs out (usually within a few minutes), the server prepares no other owner transaction, a revocation included.",
-  check: "Look what became of it", view: "Look it up on Solana", cleared: "Look this {action} up on Solana", result: "Your {what}: {status}.",
+  check: "Look what became of it", view: "Look it up on Solana", cleared: "Look this {action} up on Solana",
   rPending: "It is on its way. Sent is not out yet.", rFinal: "It is through. The chain has settled it.", rFailed: "It didn't go through. Nothing moved.", rOther: "The last word on it: {status}.",
-  hold: "You signed something here, and this page holds it. Leaving now would lose it.",
 } as const;
 
 /** An offline copy of the owner key: only where the server's builder switched it on. What it says about the key is said word for word. */
