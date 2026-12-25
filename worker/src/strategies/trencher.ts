@@ -25,7 +25,7 @@ import type { TradeIntent } from "../policy";
 import { entryBrake, type Snapshot, type Strategy, type Tick } from "./types";
 import type { Why } from "./reasons";
 import type { TrenchBrainOrder } from "../trencher-brain";
-import { cheapestFirst, NETWORK_WAIT_SEC, THRIFT_WHY, type Called, type ThriftDesk } from "../thrift";
+import { byItsName, cheapestFirst, NETWORK_WAIT_SEC, THRIFT_WHY, type Called, type ThriftDesk } from "../thrift";
 
 /**
  * WHY A CANDIDATE COULD NOT BE PRICED WELL ENOUGH TO OPEN A POSITION.
@@ -677,7 +677,7 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
         }
         const dear = saving?.coin(c) ?? null;
         if (dear) {
-          leftAlone += 1;
+          if (!byItsName(dear)) leftAlone += 1;
           const key = `${c.token.toLowerCase()}|${dear}`;
           if (!thriftNoted.has(key)) {
             thriftNoted.add(key);

@@ -98,6 +98,8 @@ test("coins left alone are named once each, and the owner hears it when none fit
 test("nothing listed is not a coin left alone, and neither is one that failed another check", async () => {
   assert.equal((await trencher([]).tick()).idle, undefined);
   assert.equal((await trencher([coin(1, { liquidityUsd: 900, poolFee: 10_000 })]).tick()).idle, undefined);
+  for (const called of [{ symbol: "USDG", name: "Global Dollars" }, null]) assert.equal((await trencher([coin(1, { called })]).tick()).idle, undefined, "nor one that calls itself a dollar, or says nothing");
+  assert.equal((await trencher([coin(1, { called: null }), coin(2, { ageSec: 6 * DAY })]).tick()).idle?.code, "trench-saving");
 });
 
 test("while a coin fitted a moment ago, none fitting is not said", async () => {

@@ -30,7 +30,7 @@ import { guardStdio } from "./redact-stdio";
 import { rmSync, writeFileSync } from "node:fs";
 import { grantTrencher, TRENCHER_VAULT_ABI } from "../../packages/core/src/trencher-vault";
 import { DISCOVERY_SLICE, TrencherPoolCache, discoverTrencherUniverse, regularEntryPools } from "./trencher-discovery";
-import { costToTrade, ThriftDesk, thriftRules } from "./thrift";
+import { byItsName, costToTrade, ThriftDesk, thriftRules } from "./thrift";
 import { readNames, ThriftNames } from "./thrift-names";
 import { buildTrencherCalls, checkTrencherCalls, verifyTrencherCustody } from "./venues/trencher-vault";
 import { chainRead, readFirst, resetRpcMeters, rpcSummaryLines } from "./rpc-meter";
@@ -14513,10 +14513,10 @@ async function main() {
             funnel.note(c.token, c.symbol, classifyStage({ kind: "entry-screen", why: entry.why }));
             return false;
           }
-          goodEnough += 1;
           const dear = saving?.coin(c) ?? null;
+          if (!dear || !byItsName(dear)) goodEnough += 1;
           if (!dear) return true;
-          leftAlone += 1;
+          if (!byItsName(dear)) leftAlone += 1;
           funnel.note(c.token, c.symbol, classifyStage({ kind: "candidate-skip", skip: `thrift-${dear}` }));
           return false;
         };

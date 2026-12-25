@@ -36,7 +36,8 @@ describe("the savings (thrift.ts) are asked everywhere a purchase begins", () =>
   it("no review is paid for a purchase they leave alone, and the cheapest coin is looked at first", () => {
     const review = CODE.slice(CODE.indexOf("const saving = fastTrencher"), CODE.indexOf("const trenchSymbols"));
     assert.match(review, /const trenchEligible = fastTrencher && !entriesBraked \? await trenchCandidates\(\) : \[\];/);
-    assert.match(review, /const dear = saving\?\.coin\(c\) \?\? null;\s+if \(!dear\) return true;/);
+    assert.match(review, /const dear = saving\?\.coin\(c\) \?\? null;\s+if \(!dear \|\| !byItsName\(dear\)\) goodEnough \+= 1;\s+if \(!dear\) return true;/);
+    assert.match(review, /if \(!byItsName\(dear\)\) leftAlone \+= 1;/, "what is no coin is not one that costs too much");
     assert.match(review, /saving \? \(c\) => -costToTrade\(c, Number\(TRENCHER_FAST\.perEntryUsdg\) \/ 1e6\) : undefined\);/);
   });
 

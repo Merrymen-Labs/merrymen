@@ -161,6 +161,9 @@ export const THRIFT_WHY: Readonly<Record<ThriftRefusal, string>> = {
   "no-coin": "by its own name it is a dollar, a share or a wrapped coin, and no memecoin",
 };
 
+/** Left alone by its name: then it was never one of the coins that are too new or cost too much, which is what the owner hears when none is left. */
+export const byItsName = (why: ThriftRefusal): boolean => why === "no-coin" || why === "name-unread";
+
 /**
  * What going into a coin and out again costs, as a share of the purchase: the
  * pool's fee twice, and twice what the purchase itself moves the price. The
