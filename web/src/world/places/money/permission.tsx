@@ -43,7 +43,7 @@ export function Permission({ g, steps, who, wallets }: { g: SpotGrant; steps: Re
       : g.phase === "failed" || who === "unread" ? <>{g.error && <p className="mny-told mny-told-no" role="alert">{g.error}</p>}<Trouble onRetry={g.tryAccountAgain} retry={say("retry")}>{say("pmFailed")}</Trouble>{wallets}<Golds><Gold href="/withdraw">{say("out")}</Gold><Back /></Golds></>
       : who === "reading" || (g.phase === "checking" && (who === "stopped" || view === "next")) ? <Mist>{say("reading")}</Mist>
       : who === "none" || who === "perps" ? <><Say>{say("pmNone")}</Say><Boards><Plate href="/create">{say("meet")}</Plate></Boards><Golds><Gold href="/you#old-wallet">{say("hadOne")}</Gold><Back /></Golds></>
-      : !g.grant && who === "stopped" ? <><Say>{say("pmStopped", { name })}</Say><Boards><Plate href="/home">{say("startAgain")}</Plate></Boards><Golds><Gold href="/withdraw">{say("out")}</Gold><Gold href="/you#old-wallet">{say("oldWallet")}</Gold><Back /></Golds></>
+      : !g.grant && who === "stopped" ? <><Say>{say("pmStopped", { name })}</Say><Boards><Plate href="/home#start">{say("startAgain")}</Plate></Boards><Golds><Gold href="/withdraw">{say("out")}</Gold><Gold href="/you#old-wallet">{say("oldWallet")}</Gold><Back /></Golds></>
       : view === "next" ? <Next g={g} steps={steps} name={name} picked={picked} onPick={setPicked} edit={edit} onEdit={() => setEdit(true)} onBack={back} />
       : <Facts g={g} who={who} onNext={to} />
   }</OnHill>;

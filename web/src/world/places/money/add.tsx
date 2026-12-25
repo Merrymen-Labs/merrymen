@@ -44,7 +44,7 @@ export function Add({ who, open }: { who: Who; open: string | null }) {
     {who === "reading" ? <Mist>{say("reading")}</Mist>
       : who === "unread" ? <Trouble onRetry={o.refreshAccount} busy={o.accountBusy} retry={say("retry")}>{say("unread")}</Trouble>
       : who === "out" ? <><Say>{say("addOut")}</Say><Boards><Plate href="/create">{say("connect")}</Plate></Boards></>
-      : who === "stopped" ? <><Say>{say("addStopped", { name })}</Say><Boards><Plate href="/home">{say("startAgain")}</Plate></Boards></>
+      : who === "stopped" ? <><Say>{say("addStopped", { name })}</Say><Boards><Plate href="/home#start">{say("startAgain")}</Plate></Boards></>
       : who === "check" ? <><Say size="m">{say("wait")}</Say><Why>{say("noAddress")}</Why></>
       : <><Say>{say("nothing")}</Say><Boards><Plate href="/create">{say("meet")}</Plate></Boards></>}
     {who !== "reading" && <Golds>{(who === "stopped" || who === "unread" || who === "check") && <Gold href="/withdraw">{say("out")}</Gold>}{who === "out" && <Gold href="/withdraw">{say("haveKey")}</Gold>}<Back /></Golds>}

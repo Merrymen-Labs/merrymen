@@ -71,8 +71,8 @@ function Over({ things, above, top }: { things: Thing[]; above: Above | null; to
       const rest = Math.max(FULL, Math.round((h * top) / 844)), part = rest / 290, clear = wide ? "1" : Math.max(0, Math.min(1, ((edge.y || rest) - rest + 78 * part) / (44 * part))).toFixed(2); if (clear !== seen) { seen = clear; el!.style.opacity = clear; } if (clear === "0.00") return;
       const foot = wide ? h - ground - 8 : (edge.y || h) - 27, t0 = performance.now(), corners = [[0, 0, wide ? 210 : 144, wide ? 160 : 106], [W - (wide ? 140 : 114), 0, W, wide ? 150 : 106]], names = [...corners]; let late = false; shut = [];
       for (const e of tags) { const id = e.dataset.tag!, n = at(`name:${id}`), t = at(id), bw = e.offsetWidth, bh = e.offsetHeight; if (t) shut.push([t.x - half, t.y - half, t.x + half, t.y + low]); if (!n) { away(e); way.delete(e); continue; } if (flies(e, n, t0, foot)) { late = true; away(e); continue; } const x = Math.max(4, Math.min(W - bw - 4, n.x - bw / 2)), y = Math.min(foot - bh, n.y + 3), near = e.dataset.on === undefined ? 5 : -2;
-        // In a low window the grass pushes them all up to one height. A name that would run into another one, into the lamp or into the sign stays away.
-        if (names.some((o) => x < o[2]! + near && x + bw > o[0]! - near && y < o[3]! && y + bh > o[1]!)) { away(e); continue; } names.push([x, y, x + bw, y + bh]); put(e, x, y); shut.push([x - 3, y - 2, x + bw + 3, y + bh + 2]); }
+        // In a low window the grass pushes them all up to one height. A name that would run into another one, into the lamp or into the sign stays away, and so does one that would lie across its own lantern.
+        if ((t && y < t.y + half * 0.4) || names.some((o) => x < o[2]! + near && x + bw > o[0]! - near && y < o[3]! && y + bh > o[1]!)) { away(e); continue; } names.push([x, y, x + bw, y + bh]); put(e, x, y); shut.push([x - 3, y - 2, x + bw + 3, y + bh + 2]); }
       const line = at("line"), me = at("me"); shut.push(...corners); if (me) shut.push([me.x - me.unit * 0.24, me.y - me.unit * 0.26, me.x + me.unit * 0.24, h]);
       if (late) { clearTimeout(wake); wake = setTimeout(look, 240); } rope(line, foot);
     }

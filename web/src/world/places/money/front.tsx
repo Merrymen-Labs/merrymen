@@ -53,7 +53,7 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
         : who === "unread" ? <><Trouble onRetry={o.refreshAccount} busy={o.accountBusy} retry={say("retry")}>{say("unread")}</Trouble></>
         : who === "out" ? <><Say>{say("signedOut")}</Say><Boards><Plate href="/create">{say("connect")}</Plate></Boards></>
         : who === "none" || who === "perps" ? <><Say>{say("nothing")}</Say><Boards><Plate href="/create">{say("meet")}</Plate></Boards></>
-        : who === "stopped" ? <><Say>{say("stopped", { name })}</Say><Boards><Plate href="/withdraw">{say("out")}</Plate></Boards><Golds><Gold href="/home">{say("startAgain")}</Gold></Golds></>
+        : who === "stopped" ? <><Say>{say("stopped", { name })}</Say><Boards><Plate href="/withdraw">{say("out")}</Plate></Boards><Golds><Gold href="/home#start">{say("startAgain")}</Gold></Golds></>
         : who === "check" ? <Checked />
         : <>
           {moved?.way === "out" && !mineOut && <Line art="warning">{say.with("left", { time: clock(moved.atMs), usd: <b>{amount(moved.usd)}</b>, stop: <Gold small onPress={() => { seen("left"); f.go("/home#stop"); }}>{say("leftStop")}</Gold> })}</Line>}

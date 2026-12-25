@@ -20,7 +20,7 @@ test("bought and sold are said only of what the chain has, or to say that it was
   assert.deepEqual(says, ["bought", "boughtSome", "didBuy", "didBuySome", "didSell", "didSellSome", "notBought", "notDone", "notSold", "nothingBought", "nothingSold", "sold", "soldSome", "soldWhole", "tapEnd", "wholeMaybe", "wholeMaybeUnread", "wholeOnly"].sort());
   for (const key of ["queued", "running", "sentOff", "sentWait", "endRunning", "endWaits", "endSilent", "lostPlaced", "lostEnd"] as const) assert.doesNotMatch(HOMETALK[key], /bought|sold|done|turned back/i, key);
 });
-test("a new sentence has no long dash; the ones that have are the registry's own", () => { assert.deepEqual(said.filter(([, words]) => words.includes("—")).map(([key]) => key), ["fineBuy"]); });
+test("no sentence of ours has a long dash", () => { assert.deepEqual(said.filter(([, words]) => words.includes("—")).map(([key]) => key), []); });
 test("every one of them is said somewhere", () => {
   const files = [here, parts, path.join(here, "..")].flatMap((dir) => readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && !/test|^words/.test(f)).map((f) => path.join(dir, f))), text = files.map((f) => readFileSync(f, "utf8")).join("\n");
   assert.deepEqual(all.filter(([key]) => !text.includes(`"${key}"`)).map(([key]) => key), []);
