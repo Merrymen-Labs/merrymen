@@ -403,7 +403,8 @@ describe("must-have before a public UI", () => {
     // A coin here trades at 2.8e-6. The axis was switched on for desktop with
     // no formatter, so the library's default rendered that as "$0.00" — a real
     // number displayed as nothing.
-    const src = at("./tv.tsx");
+    const src = at("../world/logic/useTvChart.ts");
+    assert.doesNotMatch(at("./tv.tsx"), /createChart|rightPriceScale/, "the drawing makes no second chart of its own");
     const scale = src.indexOf("rightPriceScale");
     const fmt = src.indexOf("priceFormatter");
     assert.ok(fmt > 0, "the axis needs the same formatter the text readout has");

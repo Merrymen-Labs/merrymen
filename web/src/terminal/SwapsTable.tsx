@@ -1,16 +1,8 @@
-import { useEffect, useState } from "react";
 import { PnlCardDialog } from "./PnlCardDialog";
 import { Coin, Empty } from "./ui";
-import { elapsed, useNow } from "./clock";
-import { dayLabel, fullDateTime } from "@/lib/format";
 import type { LiveToken } from "./live";
-import { canOfferPnlCard, OP_WORDS, pnlCardName, pnlChip, sizeText, swapItems, triedLine, type SwapRow, type SwapTab } from "./swaps";
-
-const TABS: { id: SwapTab; label: string; empty: string }[] = [
-  { id: "all", label: "All", empty: "" },
-  { id: "buys", label: "Buys", empty: "No buys in this list." },
-  { id: "sells", label: "Sells", empty: "No sells in this list." },
-];
+import { pnlCardName, type SwapRow } from "./swaps";
+import { swapAge, swapLineOf, TABS, useSwaps } from "@/world/logic/useSwaps";
 
 /**
  * ONE SWAPS TABLE for the public profile and the owner's desk.
@@ -43,25 +35,13 @@ export function SwapsTable({
   /** Authenticated owner's desk only; public dollars do not grant export access. */
   allowPnlCards?: boolean;
 }) {
-  const [tab, setTab] = useState<SwapTab>("all");
-  const [expanded, setExpanded] = useState(false);
-  const [card, setCard] = useState<{ tradeId: number; symbol: string } | null>(null);
-  const cardAvailable = !!card && allowPnlCards && showMoney
-    && rows.some((row) => row.tradeId === card.tradeId && canOfferPnlCard(row));
-  useEffect(() => {
-    if (!cardAvailable) setCard(null);
-  }, [cardAvailable]);
-  // Ages print seconds under a minute ("55s"), so the clock steps at the pace
-  // the feed's rows do (wire.tsx), not once in thirty seconds of a stale "55s".
-  const nowMs = useNow(5_000);
-  const items = swapItems(rows, tab, { tapeFull });
-  const shown = expanded ? items : items.slice(0, limit);
-  const empty = TABS.find((t) => t.id === tab)!.empty || emptyTitle;
+  const { tab, expanded, card, cardAvailable, nowMs, items, shown, empty, pickTab, toggleExpanded, closeCard, onPnlCard, triedWords } =
+    useSwaps({ rows, showMoney, emptyTitle, tapeFull, limit, allowPnlCards });
   return (
     <div className="swaps">
       <div className="swaps-tabs" role="group" aria-label="Which trades">
         {TABS.map((t) => (
-          <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => { setTab(t.id); setExpanded(false); }}>
+          <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => pickTab(t.id)}>
             {t.label}
           </button>
         ))}
@@ -74,22 +54,22 @@ export function SwapsTable({
             item.kind === "tried" ? (
               <li key={item.key} className="swap-row is-tried">
                 <span className="swap-pill tried">Tried</span>
-                <span className="swap-tried">{triedLine(item, nowMs, (ms) => dayLabel(ms))}</span>
+                <span className="swap-tried">{triedWords(item)}</span>
                 <Age at={item.newestAt} nowMs={nowMs} />
               </li>
             ) : (
               <SwapLine key={item.row.id} row={item.row} tokens={tokens} showMoney={showMoney} nowMs={nowMs} onToken={onToken}
-                onPnlCard={allowPnlCards && showMoney ? setCard : undefined} />
+                onPnlCard={onPnlCard} />
             ),
           )}
         </ul>
       )}
       {items.length > limit && (
-        <button type="button" className="public-more" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
+        <button type="button" className="public-more" aria-expanded={expanded} onClick={toggleExpanded}>
           {expanded ? "Show fewer" : `Show all ${items.length}`}
         </button>
       )}
-      {card && cardAvailable && <PnlCardDialog key={card.tradeId} {...card} onClose={() => setCard(null)} />}
+      {card && cardAvailable && <PnlCardDialog key={card.tradeId} {...card} onClose={closeCard} />}
     </div>
   );
 }
@@ -109,12 +89,10 @@ function SwapLine({
   onToken?: (id: string) => void;
   onPnlCard?: (card: { tradeId: number; symbol: string }) => void;
 }) {
-  const size = sizeText(row, showMoney);
-  if (row.op !== "trade") {
-    // A MOVE OF CASH, NOT A SWAP: a vault deposit or withdrawal, or USDG sent
-    // out. It has no coin and no side, and read "Swap · Token label
-    // unavailable" when it was drawn as one. It says what it did instead.
-    const words = OP_WORDS[row.op];
+  const line = swapLineOf({ row, tokens, showMoney });
+  const { size } = line;
+  if (line.phase === "move") {
+    const { words } = line;
     return (
       <li className="swap-row is-move">
         <span className="swap-pill move">{words.pill}</span>
@@ -133,9 +111,7 @@ function SwapLine({
       </li>
     );
   }
-  const token = row.symbol ? tokens.find((t) => t.symbol.toUpperCase() === row.symbol!.toUpperCase()) : undefined;
-  const name = row.displayName ?? token?.name ?? null;
-  const chip = pnlChip(row, showMoney);
+  const { token, name, chip, card } = line;
   const coin = (
     <>
       <Coin symbol={row.symbol ?? "?"} logo={token?.logo ?? ""} />
@@ -157,9 +133,9 @@ function SwapLine({
       <span className="swap-figures">
         {size && <strong>{size}</strong>}
         {chip && <span className={`swap-pnl ${chip.tone}`}>{chip.text}</span>}
-        {onPnlCard && canOfferPnlCard(row) && (
+        {onPnlCard && card && (
           <button type="button" className="swap-pnl-image" aria-label={`P&L image for ${pnlCardName(row)}`}
-            onClick={() => onPnlCard({ tradeId: row.tradeId!, symbol: pnlCardName(row)! })}>P&amp;L image</button>
+            onClick={() => onPnlCard(card)}>P&amp;L image</button>
         )}
       </span>
       <span className="swap-meta">
@@ -173,11 +149,10 @@ function SwapLine({
 
 /** "12s", "4m", "3h", "2d" — the full moment on hover. Nothing when unread. */
 function Age({ at, nowMs }: { at: number | null; nowMs: number }) {
-  if (at === null || !Number.isFinite(at)) return null;
-  const ms = at * 1000;
-  return (
-    <time className="swap-age" dateTime={new Date(ms).toISOString()} title={fullDateTime(ms)}>
-      {elapsed(ms, nowMs).text}
+  const age = swapAge(at, nowMs);
+  return age && (
+    <time className="swap-age" dateTime={age.iso} title={age.title}>
+      {age.text}
     </time>
   );
 }

@@ -1,45 +1,17 @@
-import { useEffect, useId, useRef, useState } from "react";
 import { ChartNoAxesCombined } from "lucide-react";
 import type { ChartResponse } from "../lib/perps-chart-data";
-import { chartDayUtc, chartTimeUtc, fullDateTime, marketPrice } from "../lib/format";
+import { fullDateTime, marketPrice } from "../lib/format";
+import { usePerpsChart } from "@/world/logic/usePerpsChart";
 
 /** Mark candles and execution prices have independent coordinates; missing bars remain gaps. */
 export function PerpsChart({ data }: { data: ChartResponse }) {
-  const clipId = useId();
-  const frame = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(810);
-  const readable = data.state !== "unreadable" && data.candles.state !== "unreadable";
-  useEffect(() => {
-    const node = frame.current;
-    if (!node) return;
-    const measure = () => { const next = Math.floor(node.getBoundingClientRect().width); if (next > 0) setWidth(Math.max(300, next)); };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [readable]);
-  if (data.state === "unreadable" || data.candles.state === "unreadable") return <div className="perps-empty-state" role="status"><ChartNoAxesCombined size={28} aria-hidden="true"/><h3>Market history unavailable</h3><p>No price or trade is inferred.</p></div>;
-  const bars = data.candles.bars;
-  const duration = data.window === "24h" ? 86_400_000 : data.window === "7d" ? 604_800_000 : 2_592_000_000;
-  const start = data.generatedAtMs - duration;
-  const prices = [...bars.flatMap(bar => [bar.low, bar.high]), ...data.entries.map(entry => entry.price)];
-  const hasPrices = prices.length > 0;
-  const low = hasPrices ? Math.min(...prices) : 0, high = hasPrices ? Math.max(...prices) : 1;
-  const padding = (high - low || high * .02 || 1) * .1;
-  const lower = Math.max(0, low - padding), upper = high + padding;
-  const range = upper - lower;
-  const plotRight = width - 94;
-  const x = (time: number) => 18 + (time - start) / duration * (plotRight - 18);
-  const y = (price: number) => 314 - (price - lower) / range * 282;
-  const last = bars[bars.length - 1];
-  const candleCount = data.window === "24h" ? 288 : data.window === "7d" ? 168 : 180;
-  const candleWidth = Math.max(.6, (plotRight - 18) / candleCount * .7);
-  const timeLabel = data.window === "24h" ? chartTimeUtc : chartDayUtc;
+  const chart = usePerpsChart({ data });
+  if (chart.phase === "unreadable") return <div className="perps-empty-state" role="status"><ChartNoAxesCombined size={28} aria-hidden="true"/><h3>Market history unavailable</h3><p>No price or trade is inferred.</p></div>;
+  const { clipId, frame, width, bars, duration, start, hasPrices, lower, range, plotRight, x, y, last, candleWidth, timeLabel, ticks } = chart;
   return <div ref={frame}>
     {!hasPrices ? <div className="perps-empty-state"><ChartNoAxesCombined size={28} aria-hidden="true"/><h3>No market history in this window</h3><p>No candles or recorded entries were reported.</p></div> : <svg className="perps-chart" viewBox={`0 0 ${width} 354`} role="img" aria-label={`${data.market} mark candles and ${data.entries.length} recorded entries; ${data.window}`}>
       <defs><clipPath id={clipId}><rect x="16" y="25" width={plotRight - 14} height="300"/></clipPath></defs>
-      {(width < 500 ? [0, 2, 4] : [0, 1, 2, 3, 4]).map(tick => {
+      {ticks.map(tick => {
         const price = lower + range * tick / 4;
         const time = start + duration * tick / 4;
         return <g key={tick} className="perps-chart-grid"><line x1="18" x2={plotRight} y1={y(price)} y2={y(price)}/><text x={plotRight + 13} y={y(price) + 4}>{marketPrice(price)}</text><line x1={x(time)} x2={x(time)} y1="32" y2="314"/><text x={x(time)} y="342" textAnchor={tick === 0 ? "start" : tick === 4 ? "end" : "middle"}>{timeLabel(time)}</text></g>;
