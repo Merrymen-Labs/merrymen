@@ -13,6 +13,8 @@ For whoever draws the new ones. Each hook is the working half of an old screen, 
 - `error` is a sentence ready to show, in a `role="alert"`. Empty or null means none.
 - Words in quotes are today's. Yours may be shorter, but must say the same thing at the same moment: what stands before a press here stands before that press there. Nobody is "he" on the new screens: use the name, or "I".
 - "Off while `busy`" means a real `disabled`.
+- **Whose setting it is.** A hook that saves a setting takes `owner: string | null` and names it in the save. Hand it `account?.session.address ?? null`: the login the screen is drawn for. Another tab can sign somebody else in; then the server saves nothing and `error` says so. Null is somebody's own machine, where nobody signs in. It is also all you have before `account` is read, so draw nothing that saves before that. When the login changes, the hook starts afresh by itself.
+- "Saved" and "added" are true only when the server took all of it. What it left out was not saved, and `error` names it: "Not saved: the server left out "agent name"."
 - Each file exports the type of what it returns (`Talk`, `Create`, …), so the whole object can be handed down.
 
 | You draw | You need |
@@ -26,6 +28,7 @@ For whoever draws the new ones. Each hook is the working half of an old screen, 
 | how much risk | [`useRiskLevel`](#userisklevel-how-much-risk) |
 | "tell your agent how to work" | [`useTellHim`](#usetellhim-change-settings-in-your-own-words) |
 | coins the agent asks for | [`useProposals`](#useproposals-coins-the-agent-asks-for) |
+| a note that coins wait for an answer | [`useOwnerNews`](#useownernews-how-many-coins-wait-for-an-answer) |
 | Telegram and its next step | [`useTelegramSetup`, `useTurnOnTelegram`](#usetelegramsetup-and-useturnontelegram-telegrams-next-step) |
 | a name, a picture, the picture of a sale | [`useName`](#usename-an-agent-without-a-name-of-its-own), [`useAgentImage`](#useagentimage-a-picture-for-the-agent), [`usePnlCard`](#usepnlcard-the-picture-of-a-sale) |
 | the tour | [`useTour`](#usetour-the-short-tour) |
@@ -266,7 +269,7 @@ There is no `create` to call: a click would hand it the event as its first argum
 4. *Agent.* Under the strategies, when truthy and before the step is left: `circleShort`, this one will not run yet, with `tier.holderTokens` and `tier.needTokens` (`tier.why === "unreadable"`: we could not read it); `tokensStayBehind`, the $MERRYMEN in the current agent's account stays there; `energyShort`, below full energy they run on about a tenth of a day's AI reviews and new trades, and exits and the owner's own orders are never limited.
 5. *Market.* Continue (`toLimits`) is off while `basket` is empty; say why. A coin added here is covered by the first signature; one added later needs a second.
 6. *Limits.* Both amounts, `INITIAL_RENEWAL`, the drawdown limit, the operations per day and the network stand above the button. Practice: `t("mode.paperNote")`. Real money: `t("mode.liveNote")` and a box to tick, `t("mode.ack")`, bound to `ack`. The button (`createAsChosen`, words `createLabel`) is off while `busy` or while `privyOwner` is null. An assistant's setup that still waits also has "Decline setup" here.
-7. *Backup.* The hook goes there by itself only when this browser holds the key. It is shown only after a press (`reveal`); then a box to tick, "I saved my recovery key somewhere safe", then `confirmKeyBackup(grant)`. An account made with email or X (`isPrivyOwned(grant)`, `lib/session`) has no key to show and goes straight to `"fund"`. To ask it first all the same, call `setStep("backup")` there: the box says "if I lose access to my sign-in account, merrymen cannot recover these funds for me", then `confirmPrivyBackup(grant)`, which goes on to `"fund"`. Whether that was ticked before stands in `localStorage` as `merrymen.backup.<account in small letters>`, `"1"`. Both buttons are off until `backupAck`, and the tab asks before it closes on this step. Never write the key into a log, an address or a picture.
+7. *Backup.* The hook goes there by itself only when this browser holds the key. It is shown only after a press (`reveal`); then a box to tick, "I saved my recovery key somewhere safe", then `confirmKeyBackup(grant)`. An account made with email or X (`isPrivyOwned(grant)`, `lib/session`) has no key to show and goes straight to `"fund"`. To ask it first all the same, call `setStep("backup")` there: the box says "if I lose access to my sign-in account, merrymen cannot recover these funds for me", then `confirmPrivyBackup(grant)`, which goes on to `"fund"`. Whether that was ticked before stands in `localStorage` as `merrymen.backup.<account in small letters>`, `"1"`. When the browser's storage is full or blocked the press goes on all the same, and the next visit asks again. Both buttons are off until `backupAck`, and the tab asks before it closes on this step. Never write the key into a log, an address or a picture.
 8. *Fund.* `armed` false: "One last connection." The wallet is saved; `retryActivation` confirms it with a fresh account signature; wallet, permission and limits stay the same. `armed` true: "Your wallet is connected." Never "running" or "trading": only the worker's own report says that. For real money the first button is "Add trading funds" (`onFund(grant)` in `terminal/App.tsx`: it notes that the agent is there and opens the address), then `openAgent`. For Trencher: AI reviews and pools that qualify are needed before it buys.
 
 **The new first visit on this hook, step by step**
@@ -323,11 +326,11 @@ Order, top to bottom: `first`, the address with its copy button and the network 
 
 ### `useRiskLevel`: how much risk
 
-`useRiskLevel({ onDone: () => void })`.
+`useRiskLevel({ onDone: () => void, owner: string | null })`.
 
 | Returns | Type | What it is |
 |---|---|---|
-| `current` | `RiskLevel \| null` | The level the settings match. **Null claims nothing:** set by hand, not read yet, or not readable. Draw no level as chosen, never the nearest one |
+| `current` | `RiskLevel \| null` | The level the settings match. **Null claims nothing:** set by hand, not read yet, not readable, or read for another login. Draw no level as chosen, never the nearest one |
 | `choose` | `(level: RiskLevel) => Promise<void>` | Writes the six settings of `RISK_PROFILES[level]`. The press is the change; there is no Save |
 | `busy` | `RiskLevel \| null` | The one being saved. All of them are off while it is not null |
 | `saved`, `error` | `RiskLevel \| null`, `string` | Say "saved" only from `saved` |
@@ -362,7 +365,7 @@ Mount it only when the saved settings have been read. It takes one object, `Sett
 | `approve`, `dismiss` | `() => Promise<void>`, `() => void` | Yes to all rows, or no |
 | `status` | `"idle" \| "applying" \| "applied"` | Approve is off while "applying" |
 | `saved`, `applied` | `boolean`, `string[]` | Only `saved` may say "Saved", with `applied` |
-| `error` | `string \| null` | Nothing was saved, and why |
+| `error` | `string \| null` | Without `saved`: nothing was saved, and why; the changes stay. Beside `saved`: what the server left out of it. The card is gone by then, so draw it there too |
 | `current`, `proposal` | records | What the rest was made from |
 
 **Before Approve:** every row with old and new value, its warning `riskWarning(row.risk, row.after)` (from `@merrymen/core`) in the same row whenever there is one, and `refused`. If `fromLink`: "Check each one before approving. Anyone can make a link like this, and nothing changes until you tap Approve." Approve is drawn only when `rows.length > 0`; it is one press for all rows, so all of them are on the screen, none folded away.
@@ -373,7 +376,7 @@ The hook reads `?propose=…` once, as it is mounted. So the page that link open
 
 ### `useProposals`: coins the agent asks for
 
-Takes nothing. Mount it once.
+`useProposals({ owner: string | null })`. Mount it once. Without an owner it reads nothing and has nothing: on somebody's own machine no coins are proposed.
 
 | Returns | Type | What it is |
 |---|---|---|
@@ -393,6 +396,20 @@ Takes nothing. Mount it once.
 - `onCurve` coins say so with the coin: there is no pool yet, so holding is allowed but a normal swap has nowhere to go.
 - Folded, one line stays: how many coins, and how many wait for a signature.
 - Not drawn while a recovery hold is on.
+
+---
+
+### `useOwnerNews`: how many coins wait for an answer
+
+`useOwnerNews({ owner: string | null, on: boolean })`, for one note somewhere else than the coins themselves. `owner` as above. `on` while somebody could see the note.
+
+| Returns | Type | What it is |
+|---|---|---|
+| `wanted` | `number \| null` | How many coins the agent asks for: as many as `left` has when `useProposals` first reads its list. **Null is not none:** not read yet, refused, or nobody could look. Say nothing about coins then |
+
+- Call it once, high up, where it stays. It asks when it is first on, then at most once a minute, and never for a tab nobody looks at. Off keeps the last number, and on again asks no sooner.
+- A coin that was added and still waits for a signature counts. For up to a minute after an add it can be more than `left`.
+- Another login starts at null. Without an owner it asks nothing.
 
 ---
 
@@ -428,7 +445,7 @@ Takes nothing. Mount it once.
 | `"not-listening"` | `row.why`: `"revoked"`, `"conflict"` or `"stale"`, with `row.lastOkAt` | a new token when revoked; the code if there is one, with "works when the bot is heard again" |
 | `"linked"` | connected as @bot | `openBotHref(row.botUsername)`, a link without a code; null means no link |
 
-**The code** is a key to this agent's chat. Draw together: the link `linkHref(row.botUsername, row.linkCode)` (null while the bot's name is not known: then only the text), the literal `/link CODE` as text that is never translated, and the warning `strip.tg.codeWarning`. Never the code without its warning, never in a picture to share, never spoken.
+**The code** is a key to this agent's chat. Draw together: the link `linkHref(row.botUsername, row.linkCode)` (null while the bot's name is not known, or cannot be a bot's: then only the text), the literal `/link CODE` as text that is never translated, and the warning `strip.tg.codeWarning`. Never the code without its warning, never in a picture to share, never spoken.
 
 **The box that makes a bot** is `useTelegramCreate` (its own part of this page) with `owner={createFor}`, `hasBot`, `onActiveChange={setCreating}`, `onConnected={reread}`, `onIntentMissing={reread}`. `createFor` stays set until the box says it is done, even when the bot is already there. So: draw the box as long as `createFor` is not null, always the same one, and never let an animation or a change of `row` replace it.
 
@@ -440,7 +457,7 @@ Takes nothing. Mount it once.
 
 ### `useName`: an agent without a name of its own
 
-`useName({ name: string, nameSource: "settings" | "ledger" | "fallback" | null, slug: string | null })`: `mine.name`, `mine.nameSource ?? null`, `mine.slug`.
+`useName({ name: string, nameSource: "settings" | "ledger" | "fallback" | null, slug: string | null, owner: string | null })`: `mine.name`, `mine.nameSource ?? null`, `mine.slug`.
 
 | Returns | Type | What it is |
 |---|---|---|
@@ -2002,7 +2019,7 @@ It is growth without deposits and withdrawals. It is not the same figure as the 
 
 ### `useBookSwitch`: show everybody my book
 
-`useBookSwitch({ on: agent.publicBook, onChanged: () => profileRefresh.current?.() })`, only when `isMine` and `agent.publicBook` is `true` or `false` (not when it is unknown).
+`useBookSwitch({ on: agent.publicBook, onChanged: () => profileRefresh.current?.(), owner: account?.session.address ?? null })`, only when `isMine` and `agent.publicBook` is `true` or `false` (not when it is unknown).
 
 `shown` is how it stands, `toggle(next)` the press, `saving` off meanwhile, `error` a sentence. `words` says what everybody can see as it stands now and what the press would add, so it stands **above** it; `label` is its `aria-label`. It moves only after the server has it. `saved` and `change` are inside `toggle`; `bookWords(shown)` and `BOOK_LABEL` are the two texts.
 
