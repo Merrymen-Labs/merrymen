@@ -85,6 +85,8 @@ html[data-typing] .f:not([data-wide]) .t-dock { padding-bottom: 8px; }
 
 /* ── the one yes card and its receipt ─────────────────────────────────── */
 .t-card { margin: 12px 0 4px; text-align: start; scroll-margin: 100px 0 calc(var(--row) + 14px); } .f[data-wide] .t-card { scroll-margin: 90px 0 30px; } .t-card b { font-weight: 750; }
+/* Both answers side by side, also where the paper is a few pixels too narrow for it. And the upper edge of a paper is not faded: it would look dirty. */
+.t-card .mw-yes-two { margin-inline: -6px; } .t-thread[data-up]:has(.t-card) { --up-fade: 7px; }
 .t-place { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 26px; margin: 14px 0 6px; }
 .t-which, .t-which > span, .t-much, .t-much > span, .t-was, .t-was > span { display: block; } .t-which > span + span { margin-top: 1px; }
 /* Two things with a dot between them, and no dot where the second one begins a line of its own: there it falls outside. */

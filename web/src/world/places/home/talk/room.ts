@@ -17,6 +17,16 @@ export function topOf(o: { h: number; /** What the words would need. */ need: nu
   return wants >= rest ? rest : Math.max(least, rest - Math.ceil((rest - wants) / STEP) * STEP);
 }
 
+/**
+ * How far what was said moves up for a question that does not fit under it: so far that all of the question is seen, and
+ * then on to where something begins, so that no line stands there cut in half. A question higher than the room begins at
+ * its own first line. Null: it is all there already.
+ */
+export function stopFor(o: { at: number; room: number; top: number; foot: number; /** Where the words over it begin, from above. */ starts: readonly number[] }): number | null {
+  if (o.foot - o.at <= o.room) return null; const own = o.top - 8, wants = o.foot - o.room + 6;
+  return wants >= own ? own : o.starts.map((x) => x - 6).find((x) => x >= wants && x < own) ?? own;
+}
+
 /** What a keyboard covers. An iPhone pushes the page up behind it, an Android phone does not: the window says which. */
 export function useKeyboard(on: boolean, h: number): { covers: number; from: number } {
   const [k, set] = useState({ covers: 0, from: 0 });

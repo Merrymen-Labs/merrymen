@@ -27,7 +27,7 @@ import { Ideas } from "./ideas";
 import { isCold, stateKey, turnsOf } from "./lines";
 import { useMouth } from "./mouth";
 import { InTheWay } from "./notes";
-import { topOf, useKeyboard } from "./room";
+import { stopFor, topOf, useKeyboard } from "./room";
 import { isStage, Stage } from "./stage";
 import { Before, Newest } from "./thread";
 import { useWay } from "./way";
@@ -87,7 +87,7 @@ export function Talker({ mine }: { mine: LiveMine }) {
   // The newest exchange stands at the top of what can be seen, and is read from there: it is never pulled away under the
   // eyes. `held` is false from when a hand has moved it (a finger's push goes on for a while after it left).
   const now = useRef<HTMLDivElement>(null), scroller = t.viewport, held = useRef(true), hand = useRef(0), [away, setAway] = useState(false), byHand = (ms: number) => () => { hand.current = Date.now() + ms; };
-  const look = useCallback(() => { const s = scroller.current, n = now.current; if (!s || !n) return; const at = s.scrollTop - n.offsetTop; s.toggleAttribute("data-up", s.scrollTop > 6 && Math.abs(at) > 4); s.toggleAttribute("data-down", s.scrollHeight - s.scrollTop - s.clientHeight > 10); setAway(-at > s.clientHeight - 60); }, [scroller]);
+  const look = useCallback(() => { const s = scroller.current, n = now.current; if (!s || !n) return; const at = s.scrollTop - n.offsetTop; s.toggleAttribute("data-up", s.scrollTop > 6 && Math.abs(at) > 4); s.toggleAttribute("data-down", n.offsetTop + n.offsetHeight - s.scrollTop - s.clientHeight > 10); setAway(-at > s.clientHeight - 60); }, [scroller]);
   const put = useCallback(() => { const s = scroller.current, n = now.current; if (!s || !n) return; if (held.current && Math.abs(s.scrollTop - n.offsetTop) > 1) s.scrollTop = n.offsetTop; look(); }, [scroller, look]);
   const goTo = (top: number) => scroller.current?.scrollTo({ top, behavior: calm ? "auto" : "smooth" });
   const toNow = () => { held.current = true; goTo(now.current?.offsetTop ?? 0); }, toBefore = () => { held.current = false; goTo(Math.max(0, (now.current?.offsetTop ?? 0) - (scroller.current?.clientHeight ?? 0) + 34)); };
@@ -95,7 +95,15 @@ export function Talker({ mine }: { mine: LiveMine }) {
   // Whoever has just said something wants to see what comes of it. (`useTalk` follows the last line; here it does not.)
   const key = last?.key ?? "clean"; useIt(() => { held.current = true; put(); }, [key, put]); useIt(() => { t.follow.current = false; });
   // The card belongs under the eyes, all of it if there is room, and its question first if there is not.
-  useEffect(() => { if (!card) return; const wait = setTimeout(() => { const s = scroller.current, c = s?.querySelector<HTMLElement>(".t-card"); if (!s || !c) return; const top = c.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop, foot = top + c.offsetHeight; if (foot - s.scrollTop <= s.clientHeight) return; held.current = false; goTo(Math.min(top - 8, foot - s.clientHeight + 6)); }, 520); return () => clearTimeout(wait); }, [card, y]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!card) return; const s = scroller.current, wait = setTimeout(() => {
+      const c = s?.querySelector<HTMLElement>(".t-card"), n = now.current; if (!s || !c || !n) return; const from = s.getBoundingClientRect().top - s.scrollTop, topOfIt = (e: Element) => e.getBoundingClientRect().top - from, top = topOfIt(c);
+      const stop = stopFor({ at: s.scrollTop, room: s.clientHeight, top, foot: top + c.offsetHeight, starts: [...n.querySelectorAll(".t-ask, .t-head-in, .t-rest")].map(topOfIt) }); if (stop === null) return;
+      // Where little stands under the card, it could not move up so far by itself.
+      held.current = false; s.style.paddingBottom = `${Math.max(0, stop + s.clientHeight - s.scrollHeight)}px`; goTo(stop);
+    }, 520);
+    return () => { clearTimeout(wait); if (s) s.style.paddingBottom = ""; };
+  }, [card, y]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // While a keyboard is up, a press on anything here must not close it first: the page would move away under the finger. A
   // press on nothing closes it.

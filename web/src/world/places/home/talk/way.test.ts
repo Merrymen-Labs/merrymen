@@ -7,7 +7,7 @@ import type { Proposal } from "@/terminal/chat-controller";
 import { testDom } from "@/terminal/test-dom";
 import { Framed, OwnerIs } from "../../../frame/frame";
 import { Speak } from "../../../words";
-import { topOf } from "./room";
+import { stopFor, topOf } from "./room";
 import { resetWayForTest, useNet, useWay, type Went } from "./way";
 import { HOMETALK } from "./words";
 
@@ -52,5 +52,9 @@ describe("how high the hill stands", () => {
   const h = 844, of = (more: Partial<Parameters<typeof topOf>[0]> = {}) => topOf({ h, need: 200, fixed: 220, tall: false, writing: false, from: 0, ...more });
   it("low while little is said, higher when more is, and never over his face for an answer", () => { const low = of(), more = of({ need: 340 }), most = of({ need: 4000 }); assert.ok(low > more && more > most, `${low} ${more} ${most}`); assert.ok(most >= h * 0.23, "an answer leaves him seen"); assert.ok(of({ need: 4000, tall: true }) < most, "a question with money in it may cover more"); });
   it("a sentence that grows by one line does not move the hill every time", () => { const tops = new Set(Array.from({ length: 60 }, (_, i) => of({ need: 300 + i }))); assert.ok(tops.size <= 2, [...tops].join()); });
+  it("a question that does not fit under the words over it is seen whole, and no line over it is cut in half", () => {
+    const words = { at: 0, top: 130, starts: [0, 40, 90] }; assert.equal(stopFor({ ...words, foot: 400, room: 420 }), null, "all of it is there already");
+    for (const [foot, stop] of [[430, 34], [450, 84], [490, 84], [530, 122], [700, 122]] as const) { const at = stopFor({ ...words, foot, room: 420 }); assert.equal(at, stop, String(foot)); assert.ok(foot - at! <= 420 || at === 122, "its foot is in the room, or it is higher than the room and begins at the top"); }
+  });
   it("while a keyboard is up it begins where the window does", () => { assert.ok(of({ writing: true, from: 310 }) >= 310); assert.ok(of({ writing: true, from: 0 }) < 160); });
 });

@@ -14,7 +14,7 @@ import { amount } from "../../../logic/amount";
 import { clock, day } from "../../../logic/at";
 import type { OwnerFeed } from "../../../logic/owner-feed";
 import { tradeHref } from "../../../logic/place";
-import { useCopy } from "../../../logic/useCopy";
+import { useCopied } from "../../../parts/copied";
 import { OrderLine, OrderReceipt } from "../../../parts/order";
 import { useWords } from "../../../words";
 import { answerOf, dayOf, inkOf, plainAnswer, type Piece, type Turn } from "./lines";
@@ -51,8 +51,8 @@ const isPlainTouch = (e: MouseEvent) => !(e.target as Element).closest("a,button
 
 /** When it was said, and a way to take it along. Shown when a line is touched, reached with the keyboard, or under a pointer. */
 function Small({ m }: { m: ChatMessage }) {
-  const say = useWords("talk", HOMETALK), copy = useCopy(plainAnswer(m.text));
-  return <span className="t-small">{m.at !== null ? <span>{clock(m.at)}</span> : null}<Gold small label={say("copyLine")} onPress={() => void copy.copy()}>{say(copy.done ? "copied" : "copy")}</Gold></span>;
+  const say = useWords("talk", HOMETALK), copy = useCopied(plainAnswer(m.text));
+  return <span className="t-small">{m.at !== null ? <span>{clock(m.at)}</span> : null}<Gold small label={copy.is ? say(copy.is) : say("copyLine")} onPress={copy.copy}>{say(copy.is || "copy")}</Gold></span>;
 }
 
 /** Three stones he turns over while he thinks. After a while the page says that he still does. */
