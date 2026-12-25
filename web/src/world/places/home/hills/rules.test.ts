@@ -60,7 +60,7 @@ describe("what sells a coin by itself", () => {
   it("promises nothing where a rule cannot move: no cost, an old price", async () => {
     for (const way of ["llm-strategist", "steady-basket"]) {
       const f = facts({ way });
-      assert.equal(ruleOf(seen(one({ cost: null })), f).key, "noCost"); assert.equal(ruleOf(seen(one({ old: true })), f).key, "oldPrice");
+      assert.equal(ruleOf(seen(one({ cost: null })), f).key, "noCost"); assert.equal(ruleOf(seen(one({ old: true })), f).key, "oldPrice"); assert.equal(ruleOf({ ...seen(one({})), worthUsd: null }, f, true).key, "oldPrice", "a price nobody read");
       for (const worth of [0.01, 900]) { assert.equal((await sells(f, [one({ cost: null, worth })])).size, 0); assert.equal((await sells(f, [one({ old: true, worth })])).size, 0); }
     }
   });

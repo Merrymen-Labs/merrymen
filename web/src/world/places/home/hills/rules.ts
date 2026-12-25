@@ -61,9 +61,10 @@ export function ruleOf(h: Pick<Holding, "worthUsd" | "costUsd" | "old" | "curve"
   if (!covered) return { key: "uncovered" };
   if (h.curve !== false) return { key: h.curve ? "curve" : "venue" };
   if (h.costUsd === null) return { key: "noCost" };
-  if (h.old) return { key: "oldPrice" };
+  // A price nobody could read moves no rule either.
+  if (h.old || h.worthUsd === null) return { key: "oldPrice" };
   // Beyond the line and still here: about to be tried, or tried and not gone through. Then "if it falls" would be wrong.
-  const by = h.worthUsd === null ? 0 : ((h.worthUsd - h.costUsd) / h.costUsd) * 10_000;
+  const by = ((h.worthUsd - h.costUsd) / h.costUsd) * 10_000;
   if (fall && -by >= fall) return { key: "fallPast", at: fall };
   if (rise && by >= rise) return { key: "risePast", at: rise };
   return fall && rise ? { key: "both", at: fall, rise } : fall ? { key: "fall", at: fall } : { key: "rise", at: rise };

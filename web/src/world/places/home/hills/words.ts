@@ -2,7 +2,7 @@
 export const HILLS = {
   // ── what I hold ──────────────────────────────────────────────────
   label: "What I hold",
-  coin1: "1 coin", coins: "{n} coins", stock1: "1 stock", stocks: "{n} stocks", noCoins: "no coins",
+  coin1: "1 coin", coins: "{n} coins", stock1: "1 stock", stocks: "{n} stocks", noCoins: "no coins", inVaults: "{usd} in vaults",
   holds: "I hold {list}.", holdsNone: "I hold nothing yet.", holdsP: "In practice I hold {list}.", holdsPNone: "In practice I hold nothing yet.",
   was: "Last recorded: {list}.", wasNone: "Last recorded: nothing.", wasP: "Last recorded, in practice: {list}.",
   state: "{name} · {word}", asOf: "That was {when}.", heard: "Last heard from me: {when}.",
@@ -23,14 +23,15 @@ export const HILLS = {
 
   // why there is no Sell, and what helps
   noUnlisted: "It isn't on my list of coins, so I can't sell it on your word.", noHunted: "I can't sell this one on your word. Only the hunt's own rules can.", noUncovered: "My permission doesn't cover it, so I can't sell it.",
-  noCurvePractice: "In practice I can't sell a coin that is still on its launch curve.", noOddName: "Its name has signs an order can't carry, so I can't sell it on your word.", noThinking: "I keep this for thinking and don't sell it.",
+  noWorth: "It is worth less than a cent, so there is nothing to sell.", noWeight: "I can't read its price just now, so I can't sell it on your word.",
+  noCurvePractice: "In practice I can't sell a coin that is still on its launch curve.", noOddName: "An order can't carry its name, so I can't sell it on your word.", noThinking: "I keep this for thinking and don't sell it.",
   signNew: "Sign a new permission", addCoin: "Add it to my list", takeOut: "Take money out",
 
   // the money
   vaults: "In vaults", realHere: "Real money here", notRead: "not read", addMoney: "Add money", lastCash: "Last recorded cash", lastPaper: "Last recorded paper cash",
 
   // the way my worth went
-  walk: "What it was all worth, from {from} to {to}: between {low} and {high}.", walkAt: "{usd}, {when}", now: "now", practice: "practice", walkHint: "Drag me along",
+  walk: "What it was all worth, from {from} to {to}: between {low} and {high}.", walkAt: "{usd}, {when}", now: "now", inPracticeAt: "practice, {when}", walkHint: "Drag me along",
 
   // ── all trades ───────────────────────────────────────────────────
   tradesLabel: "All trades", trade1: "1 trade", trades: "{n} trades", week: "{n} this week.", weekLeast: "At least {n} this week.", weekP: "{n} this week, in practice.", weekLeastP: "At least {n} this week, in practice.", weekNone: "No trades this week.", andP: "And {n} in practice.",

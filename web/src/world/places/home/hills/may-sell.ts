@@ -41,8 +41,10 @@ export function noSale(h: Holding, r: Reach): NoSale | null {
 /** Does the signature reach this coin? What it can approve for a sale was sealed when it was signed. */
 export const covers = (signed: Signed, token: string | null): boolean => !!token && sellableAssets(signed ?? null).has(token);
 
-type Settings = { values?: Record<string, unknown>; defaults?: Record<string, unknown> } | null;
-export const setting = (s: Settings, key: string): unknown => s?.values?.[key] ?? s?.defaults?.[key];
+/** What the settings read gave: what the owner chose, over what holds for everybody. */
+export type Settings = { values?: unknown; defaults?: unknown } | null;
+const cell = (o: unknown, key: string): unknown => (o && typeof o === "object" ? (o as Record<string, unknown>)[key] : undefined);
+export const setting = (s: Settings, key: string): unknown => cell(s?.values, key) ?? cell(s?.defaults, key);
 
 /**
  * The addresses the worker watches for these settings: the stocks in the basket, the official coins unless they are

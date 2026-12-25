@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { seenIn, stepAt, stepBy, walkOf, type Seen } from "./worthline";
+import { seenIn, standsAt, stepAt, stepBy, walkOf, type Seen } from "./worthline";
 
 const M = 60_000, T0 = Date.UTC(2026, 11, 23, 10), rows = (n: number, f: (i: number) => number, every = 4): Seen[] => Array.from({ length: n }, (_, i) => ({ t: T0 + i * every * M, v: f(i) }));
 
@@ -26,5 +26,9 @@ describe("what it was all worth, as a way to walk", () => {
     const p = (v: number) => ({ t: v, v }), line = [p(1), p(2), null, null, null, p(6), p(7)];
     assert.deepEqual([0, 0.4, 0.6, 1, -3, 9].map((at) => stepAt(line, at)), [0, 1, 5, 6, 0, 6]);
     assert.equal(stepBy(line, 1, 1), 5); assert.equal(stepBy(line, 5, -1), 1); assert.equal(stepBy(line, 6, 1), 6); assert.equal(stepBy(line, 0, 10), 6); assert.equal(stepAt([null, null], 0.5), -1);
+  });
+  it("a flag has ground under it, or it is not planted", () => {
+    const a = { t: 10, v: 1 }, b = { t: 20, v: 2 }, c = { t: 50, v: 3 }, d = { t: 60, v: 3 }, line = [a, b, null, null, c, d];
+    assert.ok(standsAt(line, 15)); assert.equal(standsAt(line, 30), false); assert.equal(standsAt(line, 49), false); assert.ok(standsAt(line, 55)); assert.ok(standsAt(line, 61), "a minute newer than the last row"); assert.ok(standsAt(line, 20), "on the last row before the hole");
   });
 });

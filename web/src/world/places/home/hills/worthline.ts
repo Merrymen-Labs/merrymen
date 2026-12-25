@@ -51,3 +51,8 @@ export function stepAt(line: Walk["line"], at: number): number {
 export function stepBy(line: Walk["line"], from: number, by: number): number {
   const way = Math.sign(by); let i = Math.max(0, Math.min(line.length - 1, from + by)); while (i > 0 && i < line.length - 1 && !line[i]) i += way; return line[i] ? i : from;
 }
+
+/** Is there ground at that time? Not where the books wrote nothing: a flag in a hole would stand in the air. */
+export function standsAt(line: Walk["line"], t: number): boolean {
+  let hole = false; for (const p of line) { if (!p) { hole = true; continue; } if (p.t >= t) return !hole; hole = false; } return true;
+}
