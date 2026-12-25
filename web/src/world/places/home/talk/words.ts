@@ -1,5 +1,45 @@
 /** The talk, the horn, the yes card and the receipt. Said by the agent, except where it says otherwise. */
 export const HOMETALK = {
+  // ── the horn and the quill ────────────────────────────────────────────────
+  talk: "Talk", write: "Write",
+  hornLabel: "Talk to {name}. Hold it while you speak, or press it once to start and once to end.", hornEnd: "I'm listening. Press to send what you said.", writeLabel: "Write to {name}", me: "your agent",
+  listening: "I'm listening.", oneMoment: "One moment…", letGo: "Let go to send. Slide away to throw it away.", throwing: "Let go to throw it away.", tapEnd: "Tap the horn when you're done.", throwAway: "Throw it away",
+  secondsLeft: "{n} seconds left", getting: "Getting your words…",
+  consent: "To hear you I need the microphone.", consentWhy: "{service}, a speech service, turns your voice into words. Merrymen keeps no recording.", allRight: "All right", illWrite: "I'll write",
+  holdNow: "Now hold the horn and talk.", refused: "Your browser keeps the microphone from me.", refusedWhy: "Allow it for this page in the browser's settings, then hold the horn again.",
+  tooShort: "Hold the horn while you talk.", tooShortWhy: "Or tap it once to start and once to end.",
+  nothing: "I didn't catch that.", nothingSent: "Nothing was sent.",
+  notHeard: "I couldn't get your words.", again: "Try the same recording", writeIt: "Write it",
+  hOften: "That was a lot at once. Wait a minute, or write.", hDay: "I've heard all I can today. Writing still works.", hEveryone: "The speech service is used up for today. Writing still works.",
+  hLong: "That was too long for me. 30 seconds at most.", hSound: "That recording didn't come through whole.", hBusy: "Something else is using the microphone.", hPass: "The speech service didn't answer. Try once more, or write.", hOff: "I can't hear just now. Writing still works.",
+  tapOpens: "On Home, a tap on the horn {does}.", tapWrites: "opens this page", tapListens: "starts to listen",
+
+  // ── the talk ──────────────────────────────────────────────────────────────
+  title: "Talk to {name}", you: "You:", earlier: "earlier", latest: "Latest", hint: "Say it, or write it", sendIt: "Send",
+  stTrading: "Trading", stPractising: "Practising", stWaking: "Waking up", stAsleep: "Asleep", stNeeds: "Needs you", stWaiting: "Waiting", stResting: "Resting", stReady: "Ready", stPaused: "Paused",
+  open: "Tell me what to do, or ask me anything.", openNot: "I'm not trading right now. Ask me why.", thinking: "{name} is thinking", stillThinking: "Still thinking.",
+  copyLine: "Copy this answer", fix: "fix", fixLabel: "Put these words back on the line", askedAgain: "Ask again", lost: "I lost my thread.", signIn: "Sign in", mind: "Choose my mind", allTrades: "all my trades", moreTrades: "and {n} more", didBuy: "Bought {amount} of {coin}.", didSell: "Sold {amount} of {coin}.", didBuySome: "Bought {coin}.", didSellSome: "Sold {coin}.", inPractice: "In practice", open1: "Open this trade",
+  spokenYes: "Touch the bow. I don't take a spoken yes.", writtenYes: "Touch the bow. I don't take a written yes.", leftIt: "All right. I left it.",
+  waitBuy: "I can't wait for a price yet. I can buy now, or not at all.", waitSell: "I can't wait for a price yet. I can sell now, or not at all. My sell rules, for all I hold, are in Settings.",
+  laterBuy: "I can't wait for another day yet. I can buy now, or not at all.", laterSell: "I can't wait for another day yet. I can sell now, or not at all.",
+  askNow: "Ask me to do it now",
+  reading: "Finding {name}…", unread: "I couldn't read who I am.", unreadWhy: "Trying again by itself.", tryNow: "Try now",
+  signedOut: "Make yours, then talk to me.", signedOutWhy: "Every agent talks only to its owner.", makeYours: "Make yours", none: "There is nobody here to talk to yet.", stopped: "I'm stopped.", stoppedWhy: "Start me again and we can talk.", startAgain: "Start again",
+
+  // ── what to ask ───────────────────────────────────────────────────────────
+  askWhat: "What can I ask?", askLess: "That's enough", askNote: "Touch one and it stands on the line. You send it.",
+  gAsk: "Ask", gTrade: "Trade", gChange: "Change", gGo: "Go",
+  eDoing: "How is my money doing?", eWhy: "Why did you buy {coin}?", eLimits: "What are your limits?", eBuy: "Buy $5 of {coin}", eSell: "Sell half of {coin}", eSize: "Spend at most $10 on one buy", eName: "Call yourself Hob", ePaper: "Switch to practice", eAdd: "Show me where to add money", eOut: "I want to take money out",
+  cWhyNot: "Why can't you trade?", cWhy: "Why {coin}?", cHold: "What do you hold?", cHow: "How do you trade?", cLimits: "What are your limits?", cMax: "{amount}, the most",
+
+  // ── what stands in the way ────────────────────────────────────────────────
+  more: "+{n}", moreLabel: "{n} more things to know", fewer: "less",
+  bEnded: "My permission has ended. {fix}", bRenew: "Renew it", bSign: "Sign again", bTurnOn: "Turn it on", bEther: "Add a little ETH", bMoney: "Add money",
+  bEnding: "My permission ends in {n} days. {fix}", bEnding1: "My permission ends tomorrow. {fix}", bEnding0: "My permission ends today. {fix}",
+  bPaused: "Trading is paused while my books are checked. {fix}", bPausedMore: "What that means",
+  bLock: "This way of trading needs {need} $MERRYMEN between us. {have} {fix}", bLockHave: "We hold {n}.", bLockHaveUnread: "I couldn't read how many we hold.", bLockUnread: "I couldn't read our $MERRYMEN just now, so I open nothing new. That's our reading, not your wallet. {fix}", bLockHow: "See how",
+  bEnergySpent: "I've done my thinking for today. I pick up at {time}. My sell rules and your orders still run. {fix}", bEnergyLow: "I think less than I could today. {fix}", bEnergyHelp: "What helps",
+
   // ── the yes card ──────────────────────────────────────────────────────────
   yes: "Yes, do it", doing: "Doing it…", go: "Take me there", no: "Not now",
   copy: "copy", copied: "copied", notCopied: "not copied", copyAddress: "Copy the address of {coin}",
@@ -36,4 +76,18 @@ export const HOMETALK = {
   expired: "That order expired before I picked it up, so nothing was sent.",
   proof: "{hash}", openProof: "Open the proof of this trade on the chain", copyProof: "Copy the proof of this trade",
   away: "Put it away", yourTrades: "Your trades", aCoin: "a coin",
+
+  // ── what a sentence wants ─────────────────────────────────────────────────
+  // Not sentences but lists, with | between: what people say in your language when they mean this. # is any number.
+  wStop: "stop|stop it|stop trading|stop buying|stop selling|stop buying and selling|stop everything|stop all|stop all trading|stop working|stop yourself|stop the agent|stop right there|halt|halt trading|pause|pause trading|pause yourself|freeze|shut down|shut it down|shut yourself down|turn off|turn it off|turn yourself off|switch off|quit|quit trading|emergency stop|abort",
+  wYes: "yes|yes do it|yes i do|do it|ok|okay|ok do it|okay do it|go|go ahead|go for it|confirm|confirmed|i confirm|approve|approved|i approve|sure|yep|yeah|yup|place it|place the order|buy it|sell it|send it|let's go|let's do it|make it so|agreed",
+  wNo: "no|no thanks|not now|cancel|cancel it|cancel that|never mind|nevermind|forget it|don't|don't do it|nope|no way|leave it|drop it",
+  wBuy: "buy|purchase|snipe|ape into|invest|pick up|grab|get me",
+  wSell: "sell|dump|get out of|get rid of|close",
+  wWhen: "when|whenever|if|once it|once the|once they|as soon as|until|till|unless|after it|after the|every time|each time|in case|below|under|above|drops to|falls to|goes to|gets to|hits|reaches|at a price of",
+  wWhenNot: "if you|if i|if we|if possible|if so|when you|when i",
+  wLater: "tomorrow|tonight|later|later today|next week|next month|next year|this evening|this weekend|every day|everyday|each day|daily|every week|weekly|every month|monthly|every hour|hourly|every morning|every evening|on monday|on tuesday|on wednesday|on thursday|on friday|on saturday|on sunday|every monday|every tuesday|every wednesday|every thursday|every friday|every saturday|every sunday|in an hour|in a minute|in a week|in a month|in # minutes|in # hours|in # days|in # weeks|at noon|at midnight|at the open|at the close",
+  wAsk: "why|what|what's|how|who|whose|which|where|when did|when do|when will|when would|when was|when is|did|do you|does|have you|has|are|is|was|were|should|explain|tell me|show me|remind me|if i|if you|let me know",
+  wCan: "can you|could you|would you|will you|can i|could i|i want you to|i'd like you to",
+  wPolite: "please|hey|hi|hello|ok|okay|now|just|right now|immediately|at once|so|and|then|thanks|thank you",
 } as const;
