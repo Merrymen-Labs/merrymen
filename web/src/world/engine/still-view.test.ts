@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { Vector3 } from "three";
 import type { Low, PlaceId } from "./api";
 import type { Corner, Tools } from "./corner";
+import { atOnce } from "./chores";
 import { make as fire } from "./scenery/fire";
 import { Home } from "./scenery/home";
 import { Land } from "./scenery/land";
@@ -25,7 +26,7 @@ const made = new Map<boolean, Real>();
 /** The real corners, once as they are built for a phone and once for a wide window. */
 function real(wide: boolean): Real {
   const had = made.get(wide); if (had) return had; const stage = bareStage(390, 470), now = { wide, low: 0 as Low }, t = { stage, land: new Land(stage.light, stage.air), wide: () => now.wide, low: () => now.low, calm: () => true } as unknown as Tools;
-  const r: Real = { stage, now, corners: { home: new Home(t), market: market(t), agents: fire(t), money: soil(t), settings: tent(t) } }; made.set(wide, r); return r;
+  const r: Real = { stage, now, corners: { home: new Home(t), market: atOnce(market(t)), agents: atOnce(fire(t)), money: atOnce(soil(t)), settings: atOnce(tent(t)) } }; made.set(wide, r); return r;
 }
 function each(see: (o: { why: string; ask: Ask; corner: Corner; stage: Real["stage"] }) => void) {
   paper(); for (const [w, h, room] of WINDOWS) {

@@ -4,6 +4,7 @@
  */
 import type { Group, Object3D, Vector3 } from "three";
 import type { Actor } from "./actor";
+import type { Work } from "./chores";
 import type { Facts, Low, Seat } from "./api";
 import type { Mood } from "./face";
 import type { Move } from "./moves";
@@ -32,6 +33,8 @@ export interface Corner {
   show?(id: string, coin: { tag: string; seed: string } | null, practice: boolean): void;
   /** He leaps and catches this one. Always ends. */
   catch?(id: string): Promise<void>;
+  /** What may still follow while the picture stands. `warm` gets a piece ready to be seen before it is shown. */
+  rest?(warm: (piece: Object3D) => Work<void>): Work<void>;
   /** Points the page can hang words on, by name. */
   readonly points: Map<string, Object3D | Vector3>;
   /** What a finger may touch: by name, where, how far round. */

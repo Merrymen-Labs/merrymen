@@ -14,6 +14,7 @@ import { drawn } from "../../look";
 import { Actor } from "../actor";
 import type { Facts, Seat } from "../api";
 import { theBody } from "../cast";
+import type { Work } from "../chores";
 import { Coin } from "../coin";
 import type { Corner, Stand, Tools } from "../corner";
 import type { Light } from "../ink";
@@ -76,12 +77,12 @@ class Fire implements Corner {
   readonly group = new Group(); readonly box = { x: -17, y: 0.8, w: 11, h: 3 };
   readonly points = new Map<string, Object3D | Vector3>(); readonly touch = new Map<string, { at: Object3D | Vector3; r: number }>();
   /** Three hours of light: by the fire, by the lanterns on the path, and out in the open. */
-  private readonly h: Hour; private readonly lane: Hour; private readonly open: Hour; private readonly floor: ReturnType<typeof glade>["own"]; private readonly sky: Mesh;
-  private readonly lamps: Lamps; private readonly burst = new Burst(); private readonly bubbles: Bubbles; private readonly flames: Mesh[] = []; private readonly fire = new Vector3(CX, BASE, FZ);
+  private readonly h: Hour; private readonly lane: Hour; private readonly open: Hour; private floor!: ReturnType<typeof glade>["own"]; private sky!: Mesh;
+  private lamps!: Lamps; private readonly burst = new Burst(); private bubbles!: Bubbles; private readonly flames: Mesh[] = []; private readonly fire = new Vector3(CX, BASE, FZ);
   private readonly parts: { g: Object3D; x0: number; x1: number; deep: number }[] = []; private readonly blades: { m: Mesh; n: number }[] = [];
-  private readonly logs: Record<"narrow" | "broad", Group>; private readonly frames: Group[] = []; private readonly hands: Record<"mug" | "stir" | "carve" | "blade" | "muffler", BufferGeometry>; private readonly skin; private readonly line;
+  private logs!: Record<"narrow" | "broad", Group>; private readonly frames: Group[] = []; private hands!: Record<"mug" | "stir" | "carve" | "blade" | "muffler", BufferGeometry>; private readonly skin; private readonly line;
   private readonly guests = new Map<string, Guest>(); private solo: Guest | null = null; private asked: Seat[] = []; private me: Actor | null = null; private mine = "";
-  private spot: Spot = ""; private was: boolean | null = null; private loading = false; private rest = 0; private flare = 0; private t0 = 0;
+  private spot: Spot = ""; private was: boolean | null = null; private loading = false; private pause = 0; private flare = 0; private t0 = 0;
   private speaking: { id: string; words: string; t: number; own: boolean } | null = null; private readonly mySees = new Vector3(CX, BASE + 0.4, FZ); private held: Held | null = null; /** A coin that was asked for before anybody was there to hold it. */ private due: { id: string; coin: { tag: string; seed: string }; practice: boolean } | null = null;
   private flags: Facts["flags"] | null = null; private row: Flag[] = []; private readonly field = new Group(); private cloth: Mesh | null = null; private grown = new Spring(0, 0, 5, 0.75); private step1 = 0.01; private ends = 0.05;
   /** What the country's light was before anybody came here. */
@@ -91,8 +92,11 @@ class Fire implements Corner {
     const evening = (warm: [number, number, number], sun: [number, number, number], lamp: [number, number, number, number], much: number) => { const h = hour(t.stage), { light, air } = h; light.u.uSun.value.set(...sun).normalize(); light.u.uLit.value.setRGB(...warm); light.u.uShade.value.set("#8b7fc4"); light.u.uInk.value.set("#150c1f"); air.u.uHaze.value.set("#86508f"); air.u.uFog.value.set(9.2, 19.5, 0.82); air.u.uBack.value.set(0.42, 0.28, -0.86).normalize(); air.u.uBackCol.value.set("#8f4687"); air.u.uLamp.value.set(...lamp); air.u.uLampCol.value.copy(GLOW).multiplyScalar(much); return h; };
     this.h = evening([0.86, 0.8, 1.02], [-0.3, 0.75, 0.58], [CX, BASE + 0.5, FZ, 5.2], LAMP); this.lane = evening([0.86, 0.8, 1.02], [-0.3, 0.75, 0.58], [PX - 0.86, BASE + 1.05, -0.3, 2.6], 1.7); this.open = evening([0.98, 0.84, 0.96], [-0.5, 0.6, 0.6], [GX + 0.86, BASE + 1.25, -0.4, 2.4], 1.5);
     const own = this.solidOf(this.h); this.skin = own.fill; this.line = own.line;
-    this.floor = this.ground(); this.sky = this.backdrop(); this.strip(); this.lamps = this.lights(); this.clearing(); this.path(); this.rise(); this.mown();
-    this.logs = { narrow: this.seats(LOGS_NARROW), broad: this.seats(LOGS_BROAD) }; const one = (f: (s: Shape) => unknown) => { const s = new Shape(0); f(s); return s.geometry(); };
+  }
+  /** Everything that stands here, one small piece after the other. */
+  *build(): Generator<void> {
+    this.floor = this.ground(); yield; this.sky = this.backdrop(); yield; yield* this.strip(); this.lamps = this.lights(); yield; yield* this.clearing(); yield* this.path(); yield* this.rise(); this.mown(); yield;
+    const narrow = this.seats(LOGS_NARROW); yield; this.logs = { narrow, broad: this.seats(LOGS_BROAD) }; yield; const one = (f: (s: Shape) => unknown) => { const s = new Shape(0); f(s); return s.geometry(); };
     this.hands = { mug: one(mug), stir: one(poker), carve: one(carving), blade: one(blade), muffler: one((s) => muffler(s, "#f1dcc2", "#c98a6e")) }; this.bubbles = new Bubbles(this.h.air, 9); this.group.add(this.bubbles.mesh);
     this.points.set("fire", new Vector3(CX, BASE + 0.8, FZ)); this.touch.set("fire", { at: new Vector3(CX, BASE + 0.3, FZ), r: 0.34 });
   }
@@ -111,68 +115,71 @@ class Fire implements Corner {
   }
   /** Is this spot kept free: the gap where the last light comes through, the way into the wood, the rise, the field? */
   private kept0(x: number, z: number, m: number) { return Math.abs(x - CX - 0.95 - 0.055 * (FZ - z)) < 0.62 + m * 0.16 - 0.035 * (FZ - z) * -1 || Math.abs(x - trail(z)) < 0.3 + m * 0.45 || (z < -7 && Math.abs(x - trail(-8) - 0.1) < 0.7 + m * 0.1) || Math.abs(x - GX) < 1.5 + m * 0.4 || x < -23.4; }
-  private strip() {
+  private *strip(): Generator<void> {
     const D = "#2a1a49", L = "#54346d", leaf = { dark: "#1b0f37", mid: "#291950", light: "#412862", through: 0.1 }, trunks: [x: number, z: number, r: number, lean: number][] = [[CX - 3.3, 2.5, 0.17, 0.1], [CX - 2.02, 3.3, 0.13, -0.12], [CX - 1.08, 4.3, 0.12, 0.08], [CX + 1.72, 3.2, 0.15, 0.14], [CX + 2.75, 2.7, 0.16, -0.08], [CX + 3.6, 3.7, 0.15, 0.05], [PX - 0.78, 5.6, 0.12, 0.06], [PX + 1.22, 2.7, 0.15, -0.1], [PX + 0.98, 5.1, 0.11, 0.08], [PX + 2.1, 3.6, 0.16, 0.1], [PX - 1.7, 2.9, 0.16, 0.08], [PX - 2.5, 4.4, 0.13, -0.05], [GX - 2.5, 2.6, 0.17, 0.12], [GX - 1.95, 4.6, 0.12, -0.06], [GX + 2.4, 3.4, 0.15, 0.08]];
     for (let c = 0; c < 11; c++) {
-      const a = -32.8 + c * 2.8, b = a + 2.8, r = seeded(41 + c), s = new Shape(0.004), g = this.part(a, b, 8), wood = b > -23.4;
-      for (let i = 0; i < 10; i++) { const x = a + ((i * 0.618 + c * 0.37) % 1) * 2.8, z = wood ? FZ - 5.6 - ((i * 0.37 + c * 0.21) % 1) * 4.6 : -10.4 - r() * 0.5, h = x > -23.4 ? 1.5 + r() * 1.4 + (FZ - z - 5.6) * 0.28 : 0.55 + r() * 0.7; if (x > -23.4 && this.kept0(x, z, 1)) continue; pine(s, x, high(x, z) - 0.1, z, h, "#24174a", "#4c2f78", i + c * 9); }
+      const a = -32.8 + c * 2.8, b = a + 2.8, r = seeded(41 + c), s = new Shape(0.004), g = this.part(a, b, 8), wood = b > -23.4; yield;
+      for (let i = 0; i < 10; i++) { const x = a + ((i * 0.618 + c * 0.37) % 1) * 2.8, z = wood ? FZ - 5.6 - ((i * 0.37 + c * 0.21) % 1) * 4.6 : -10.4 - r() * 0.5, h = x > -23.4 ? 1.5 + r() * 1.4 + (FZ - z - 5.6) * 0.28 : 0.55 + r() * 0.7; if (x > -23.4 && this.kept0(x, z, 1)) continue; pine(s, x, high(x, z) - 0.1, z, h, "#24174a", "#4c2f78", i + c * 9); if (i % 4 === 3) yield; }
+      yield;
       for (let i = 0; i < 6 && wood; i++) { const x = a + ((i * 0.618 + 0.3 + c * 0.21) % 1) * 2.8, z = FZ - 4.2 - r() * 3.2; if (this.kept0(x, z, 1.4)) continue; trunk(s, { x, y: high(x, z), z, r: 0.06 + r() * 0.05, h: 5, lean: (r() - 0.5) * 0.25, seed: i + c, sides: 7, rows: 7, dark: D, light: "#47306a" }); }
-      for (const [x, z, q, lean] of trunks) if (x >= a && x < b) trunk(s, { x, y: high(x, FZ - z), z: FZ - z, r: q, h: 5, lean, seed: Math.round(x * 10), sides: 9, rows: 14, dark: D, light: L, roots: 4, limbs: [[2.7, x % 2 < -1 ? 0.3 : 2.8, 0.9, 0.7], [3.2, x % 2 < -1 ? 2.9 : 0.2, 0.7, 0.6]] });
-      if (s.count) this.solid(s, g);
+      yield;
+      for (const [x, z, q, lean] of trunks) if (x >= a && x < b) { yield; trunk(s, { x, y: high(x, FZ - z), z: FZ - z, r: q, h: 5, lean, seed: Math.round(x * 10), sides: 9, rows: 14, dark: D, light: L, roots: 4, limbs: [[2.7, x % 2 < -1 ? 0.3 : 2.8, 0.9, 0.7], [3.2, x % 2 < -1 ? 2.9 : 0.2, 0.7, 0.6]] }); }
+      yield; if (s.count) this.solid(s, g); yield;
       // Leaves overhead, brush below, and grass wherever nobody walks.
       const tufts: Tuft[] = [], bush: Tuft[] = [];
       for (let i = 0; i < 6 && a > -19; i++) { const x = a + ((i * 0.618 + 0.1) % 1) * 2.8, z = -2.6 - r() * 3.2; tufts.push({ x, y: 3.5 + r() * 1.3 + (z + 2.6) * -0.12, z: FZ + z, r: 0.55 + r() * 0.35 }); }
       for (let i = 0; i < 6 && wood; i++) { const x = a + ((i * 0.618 + 0.1) % 1) * 2.8, z = FZ - 2.3 - r() * 2.6, q = 0.16 + r() * 0.2; if (Math.abs(x - trail(z)) < 0.6 || (Math.abs(x - GX) < 1.7 && z > -4)) continue; bush.push({ x, y: high(x, z) + q * 0.4, z, r: q }); }
       if (tufts.length) g.add(foliage(this.h.light, this.h.air, tufts, { seed: 5 + c, per: 20, size: 0.6, sway: 0.05, ...leaf })); if (bush.length) g.add(foliage(this.h.light, this.h.air, bush, { seed: 9 + c, per: 16, size: 0.62, sway: 0.03, ...leaf, light: "#4a2f6c" }));
-      this.grass(this.part(a, b, 3), a, b, c);
+      yield; yield* this.grass(this.part(a, b, 3), a, b, c);
     }
   }
-  private grass(into: Object3D, a: number, b: number, seed: number) {
+  private *grass(into: Object3D, a: number, b: number, seed: number): Generator<void> {
     const r = seeded(33 + seed), out: Blade[] = [], clear = (x: number, z: number) => Math.hypot((x - CX) / 2.35, (z - FZ) / 1.62);
     for (let i = 0; i < 270; i++) {
+      if (i % 90 === 89) yield;
       const x = a + r() * (b - a), z = 1.5 - r() ** 1.35 * 8.4, rise = Math.exp(-(((x - GX) / 1.2) ** 2) - ((z + 0.3) / 1.0) ** 2), way = Math.abs(z - 0.07 * Math.sin(x * 0.9)); if (clear(x, z) < 0.96 || (way < 0.36 && rise < 0.4) || (z < 0.1 && Math.abs(x - trail(z)) < 0.31 + -z * 0.02)) continue; if (noise(x * 0.9 + 4, z * 1.2) < -0.12 && r() < 0.75) continue; if (x < -23.4 && (z > -4.1 || r() < 0.4)) continue;
       const near = ss(z, 0.5, 1.4), low = rise > 0.3 ? 0.62 : 1, base = blend("#35245d", "#452e70", r()), n = 4 + Math.floor(r() * 3), tall = (0.08 + r() * 0.1) * low * (1 + near * 0.9) * (1 + ss(-z, 1.5, 6) * 0.9), w = 0.018 + near * 0.008 + ss(-z, 1.5, 6) * 0.018, tip = blend(blend(base, "#74458a", 0.38), "#1d1139", near * 0.85);
       for (let j = 0; j < n; j++) { const q = (j / (n - 1) - 0.5) * 2, bx = x + q * 0.028 + (r() - 0.5) * 0.012, bz = z + (r() - 0.5) * 0.03; out.push({ x: bx, y: high(bx, bz) - 0.006, z: bz, h: tall * (1 - 0.34 * Math.abs(q)) * (0.82 + r() * 0.3), w: w * (0.8 + r() * 0.4), turn: (q >= 0 ? 0 : Math.PI) + (r() - 0.5) * 1.3, lean: Math.abs(q) * 0.72 + r() * 0.16, root: blend(base, "#2a1a4d", 0.35 + near * 0.4), tip }); }
     }
-    if (!out.length) return; const m = meadow(this.h.light, this.h.air, out); into.add(m); this.blades.push({ m, n: out.length });
+    if (!out.length) return; yield; const m = meadow(this.h.light, this.h.air, out); into.add(m); this.blades.push({ m, n: out.length });
   }
   private lights() {
     const spots: { x: number; y: number; z: number; size: number }[] = []; for (let i = 0; spots.length < 72 && i < 400; i++) { const z = FZ - 2.3 - ((i * 0.7548) % 1) * 5.4, wide = 2.1 + -z * 0.44, x = CX + (((i * 0.5698 + 0.37) % 1) - 0.5) * 2 * wide; spots.push({ x, y: high(x, z) + 0.45 + ((i * 0.3247 + 0.2) % 1) * 1.75, z, size: 0.036 + ((i * 0.41) % 1) * 0.014 }); }
     const l = new Lamps(this.h.air, spots); this.part(CX - 4, CX + 4, 5).add(l.mesh); return l;
   }
   /** An old tree close by, that frames the picture: side -1 stands left and reaches right. */
-  private old(side: -1 | 1, h: Hour) {
-    const f = new Group(), s = new Shape(0.01), hull = new Shape(0.01), m = -side, tree: Trunk = { x: 0, y: 0, z: 0, r: side < 0 ? 0.25 : 0.21, h: 4.6, lean: m * 0.13, seed: side < 0 ? 5 : 8, sides: 13, rows: 20, dark: "#38203f", light: "#5d3a50", marks: ["#2b1734", "#7a4c58", "#2b1734"], roots: 6, limbs: side < 0 ? [[2.25, 0.35, 1.15, 0.5], [2.9, 2.6, 1, 0.7], [3.1, -0.5, 1, 0.6]] : [[2.4, 2.75, 1.1, 0.45], [3, 0.5, 1, 0.7]] }; trunk(s, tree); trunk(hull, { ...tree, marks: undefined }); this.solid(s, f, { ink: 1.5, hour: h, hull });
-    f.add(foliage(h.light, h.air, ([[0.95, 2.98, 0.25, 0.46], [0.3, 3.2, 0.5, 0.56], [-0.5, 3.0, 0.5, 0.6], [1.4, 3.42, 0, 0.5], [0.5, 3.8, 0.2, 0.7], [-0.6, 3.7, 0, 0.7]] as const).map(([x, y, z, r]) => ({ x: m * x, y, z, r })), { seed: 20 + side, per: 30, size: 0.5, sway: 0.05, dark: "#1d1038", mid: "#33204f", light: "#5e3862", through: 0.16 })); return f;
+  private *old(side: -1 | 1, h: Hour): Generator<void, Group> {
+    const f = new Group(), s = new Shape(0.01), hull = new Shape(0.01), m = -side, tree: Trunk = { x: 0, y: 0, z: 0, r: side < 0 ? 0.25 : 0.21, h: 4.6, lean: m * 0.13, seed: side < 0 ? 5 : 8, sides: 13, rows: 20, dark: "#38203f", light: "#5d3a50", marks: ["#2b1734", "#7a4c58", "#2b1734"], roots: 6, limbs: side < 0 ? [[2.25, 0.35, 1.15, 0.5], [2.9, 2.6, 1, 0.7], [3.1, -0.5, 1, 0.6]] : [[2.4, 2.75, 1.1, 0.45], [3, 0.5, 1, 0.7]] }; trunk(s, tree); yield; trunk(hull, { ...tree, marks: undefined }); yield; this.solid(s, f, { ink: 1.5, hour: h, hull }); yield;
+    f.add(foliage(h.light, h.air, ([[0.95, 2.98, 0.25, 0.46], [0.3, 3.2, 0.5, 0.56], [-0.5, 3.0, 0.5, 0.6], [1.4, 3.42, 0, 0.5], [0.5, 3.8, 0.2, 0.7], [-0.6, 3.7, 0, 0.7]] as const).map(([x, y, z, r]) => ({ x: m * x, y, z, r })), { seed: 20 + side, per: 30, size: 0.5, sway: 0.05, dark: "#1d1038", mid: "#33204f", light: "#5e3862", through: 0.16 })); yield; return f;
   }
   private seats(all: [number, number, number, number][]) { const g = new Group(), s = new Shape(0), hull = new Shape(0); all.forEach(([x, z, yaw, long], i) => { for (const plain of [false, true]) log(plain ? hull : s, CX + x, high(CX + x, FZ + z), FZ + z, rad(yaw), long, 0.125, i + 2, undefined, plain); }); this.solid(s, g, { ink: 1.4, hull }); g.visible = false; this.part(CX - 2.5, CX + 2.5).add(g); return g; }
-  private clearing() {
-    const g = this.part(CX - 2.6, CX + 2.6, 1), air = this.h.air, s = new Shape(0.004); firebed(s, CX, BASE, FZ, 0.33); this.solid(s, g, { ink: 1.3 });
-    for (const side of [-1, 1] as const) { const f = this.old(side, this.h); this.frames.push(f); this.part(side < 0 ? CX - 3.4 : CX + 1.4, side < 0 ? CX - 1.4 : CX + 3.4, 1.5).add(f); }
+  private *clearing(): Generator<void> {
+    const g = this.part(CX - 2.6, CX + 2.6, 1), air = this.h.air, s = new Shape(0.004); firebed(s, CX, BASE, FZ, 0.33); this.solid(s, g, { ink: 1.3 }); yield;
+    for (const side of [-1, 1] as const) { const f = yield* this.old(side, this.h); this.frames.push(f); this.part(side < 0 ? CX - 3.4 : CX + 1.4, side < 0 ? CX - 1.4 : CX + 3.4, 1.5).add(f); }
     const f = blaze(air, 0.56); f.position.set(CX, BASE + 0.05, FZ + 0.02); g.add(f); this.flames.push(f);
     const lit: Halo[] = [{ x: CX, y: BASE + 0.4, z: FZ - 0.12, size: 1.5, colour: "#ff7a30", much: 0.28, flick: 0.16 }, { x: CX, y: BASE + 0.2, z: FZ + 0.02, size: 0.62, colour: "#ffb35c", much: 0.34, flick: 0.12 }], warm = halos(air, lit, 2.4); (warm.material as unknown as { depthTest: boolean }).depthTest = false; g.add(warm);
-    g.add(sparks(air, Array.from({ length: 26 }, () => ({ x: CX, y: BASE + 0.3, z: FZ, size: 0.05, colour: "#ff9a3c", kind: "ember" as const })))); g.add(this.burst.mesh);
+    g.add(sparks(air, Array.from({ length: 26 }, () => ({ x: CX, y: BASE + 0.3, z: FZ, size: 0.05, colour: "#ff9a3c", kind: "ember" as const })))); g.add(this.burst.mesh); yield;
     // Two cords with paper lanterns and small flags, from tree to tree.
     const c = new Shape(0.001), p = new Shape(0.001), hung: Halo[] = [], tones: [string, string][] = [["#ffd38a", "#de7a3c"], ["#ffcdb0", "#cf7a72"], ["#ffe9ae", "#d99440"], ["#f3cdf2", "#9d6bbd"]], hang = (x: number, y: number, z: number, i: number, k: number) => { const [paper, edge] = tones[i % 4]!, q = y - 0.2 * k; paperLight(p, x, q, z, k, paper, edge, { long: i % 3 === 1 ? 1.35 : 1, cord: 0.09 }); hung.push({ x, y: q - 0.02, z, size: 0.36 * k, colour: "#ff9a4a", much: 0.5, flick: 0.07 }); };
     cord(c, [CX - 2.3, 3.05, FZ - 1.35], [CX + 2.2, 3.12, FZ - 1.6], 0.5, 13).forEach(([x, y, z], i) => { if (i === 2 || i === 5 || i === 9) hang(x, y, z, i, 1 + (i % 3) * 0.1); else flag(c, x, y, z, 0.13, ["#d99a4e", "#b0568a", "#6f8fb0", "#e6c08a"][i % 4]!); });
     cord(c, [CX - 1.7, 3.1, FZ - 3.1], [CX + 2.7, 3.2, FZ - 3], 0.42, 5).forEach(([x, y, z], i) => { if (i % 2 === 0) hang(x, y, z, i + 2, 0.92); });
-    this.solid(c, g); this.solid(p, g, { ink: 1.1, glow: 0.42 }); g.add(halos(air, hung));
+    yield; this.solid(c, g); yield; this.solid(p, g, { ink: 1.1, glow: 0.42 }); g.add(halos(air, hung)); yield;
   }
   /** A way out of the wood, a signpost, lanterns on crooked poles, and the steps of whoever came along it. */
-  private path() {
+  private *path(): Generator<void> {
     const h = this.lane, g = this.part(PX - 1.6, PX + 2, 2), s = new Shape(0.004), p = new Shape(0.001), lit: Halo[] = [], X = PX - 0.6, y = high(X, -0.42); signpost(s, X, y, -0.42);
     const light = (x: number, q: number, z: number, k: number, i: number) => { paperLight(p, x, q - 0.17 * k, z, k, ["#ffd38a", "#ffe9ae", "#ffcdb0"][i]!, ["#de7a3c", "#d99440", "#cf7a72"][i]!, { cord: 0.06 }); lit.push({ x, y: q - 0.19 * k, z, size: 0.5 * k, colour: "#ff9a4a", much: 0.62, flick: 0.08 }); }; light(X - 0.25, y + 1.2, -0.38, 1.05, 0);
     const poles: [number, number, number][] = [[-2.1, 1, 0.98], [-4.6, -1, 0.92]]; poles.forEach(([z, side, k], i) => { const x = trail(z) + side * 0.5, [a, b, c] = crook(s, x, high(x, z), z, -side); light(a, b, c, k, i + 1); });
-    this.solid(s, g, { ink: 1.3, hour: h }); this.solid(p, g, { ink: 1.1, glow: 0.42, hour: h }); g.add(halos(this.lane.air, lit));
+    yield; this.solid(s, g, { ink: 1.3, hour: h }); yield; this.solid(p, g, { ink: 1.1, glow: 0.42, hour: h }); g.add(halos(this.lane.air, lit)); yield;
     const f = new Shape(0); prints(f, (k) => { const z = -5.4 + k * 5.4; return [trail(z) + 0.2 * k, high(trail(z), z) + 0.012, z]; }, 30, "#20123a"); this.solid(f, g, { hour: h }); const pool = this.floor.uPool.value; pool[0]!.set(X - 0.05, -0.12, 1.35, 1); pool[1]!.set(trail(-2.1) + 0.3, -2.0, 0.95, 0.9); pool[2]!.set(trail(-4.6) - 0.3, -4.5, 0.95, 0.8);
-    const t = this.old(1, h); t.position.set(PX + 2.05, high(PX + 2.05, -1.5), -1.5); this.part(PX + 1, PX + 3, 1.5).add(t); g.add(sparks(this.lane.air, Array.from({ length: 9 }, (_, i) => ({ x: PX + (((i * 0.618) % 1) - 0.4) * 2.6, y: BASE + 0.35 + ((i * 0.37) % 1) * 0.9, z: -0.8 - ((i * 0.71) % 1) * 3.4, size: 0.05, colour: "#ffe28a", kind: "fly" as const }))));
+    yield; const t = yield* this.old(1, h); t.position.set(PX + 2.05, high(PX + 2.05, -1.5), -1.5); this.part(PX + 1, PX + 3, 1.5).add(t); g.add(sparks(this.lane.air, Array.from({ length: 9 }, (_, i) => ({ x: PX + (((i * 0.618) % 1) - 0.4) * 2.6, y: BASE + 0.35 + ((i * 0.37) % 1) * 0.9, z: -0.8 - ((i * 0.71) % 1) * 3.4, size: 0.05, colour: "#ffe28a", kind: "fly" as const })))); yield;
   }
   /** A small rise in the open, a log to sit on, a lantern. Whoever stands here has the sky to themselves. */
-  private rise() {
+  private *rise(): Generator<void> {
     const h = this.open, g = this.part(GX - 1.8, GX + 1.8, 1), s = new Shape(0.004), p = new Shape(0.001), z = -0.62, y = high(GX, z); log(s, GX, y - 0.02, z, 0, 0.74, 0.125, 4); const x = GX + 0.62, [a, b, c] = crook(s, x, high(x, -0.5), -0.5, 1, 1.12); paperLight(p, a, b - 0.18, c, 1.08, "#ffd38a", "#de7a3c", { cord: 0.07 });
-    const r = seeded(17); for (let i = 0; i < 16; i++) { const q = r() * 6.28, d = 0.45 + r() * 1.1, fx = GX + Math.cos(q) * d, fz = -0.2 + Math.sin(q) * d * 0.7; if (Math.abs(fx - GX) < 0.34 && fz > -0.6) continue; flowers(s, fx, fz, high, { n: 2 + Math.floor(r() * 3), colour: ["#e9c3f0", "#ffd9a8", "#b9b4f4"][i % 3]!, heart: "#ffc35a", stem: "#4a3a6e", seed: i + 3, size: 0.8 }); }
-    this.solid(s, g, { ink: 1.2, hour: h }); this.solid(p, g, { ink: 1.1, glow: 0.42, hour: h }); g.add(halos(h.air, [{ x: a, y: b - 0.2, z: c, size: 0.62, colour: "#ff9a4a", much: 0.62, flick: 0.08 }])); this.floor.uPool.value[3]!.set(GX + 0.3, -0.22, 1.5, 0.95);
-    const t = this.old(-1, h); t.position.set(GX - 2.35, high(GX - 2.35, -1.7) - 0.05, -1.7); this.part(GX - 3.4, GX - 1.2, 1.5).add(t); g.add(sparks(h.air, Array.from({ length: 10 }, (_, i) => ({ x: GX + (((i * 0.618) % 1) - 0.5) * 3.4, y: BASE + 0.4 + ((i * 0.37) % 1) * 1.1, z: -0.6 - ((i * 0.71) % 1) * 2.6, size: 0.05, colour: "#ffe28a", kind: "fly" as const }))));
+    yield; const r = seeded(17); for (let i = 0; i < 16; i++) { if (i % 6 === 5) yield; const q = r() * 6.28, d = 0.45 + r() * 1.1, fx = GX + Math.cos(q) * d, fz = -0.2 + Math.sin(q) * d * 0.7; if (Math.abs(fx - GX) < 0.34 && fz > -0.6) continue; flowers(s, fx, fz, high, { n: 2 + Math.floor(r() * 3), colour: ["#e9c3f0", "#ffd9a8", "#b9b4f4"][i % 3]!, heart: "#ffc35a", stem: "#4a3a6e", seed: i + 3, size: 0.8 }); }
+    yield; this.solid(s, g, { ink: 1.2, hour: h }); yield; this.solid(p, g, { ink: 1.1, glow: 0.42, hour: h }); g.add(halos(h.air, [{ x: a, y: b - 0.2, z: c, size: 0.62, colour: "#ff9a4a", much: 0.62, flick: 0.08 }])); this.floor.uPool.value[3]!.set(GX + 0.3, -0.22, 1.5, 0.95);
+    yield; const t = yield* this.old(-1, h); t.position.set(GX - 2.35, high(GX - 2.35, -1.7) - 0.05, -1.7); this.part(GX - 3.4, GX - 1.2, 1.5).add(t); g.add(sparks(h.air, Array.from({ length: 10 }, (_, i) => ({ x: GX + (((i * 0.618) % 1) - 0.5) * 3.4, y: BASE + 0.4 + ((i * 0.37) % 1) * 1.1, z: -0.6 - ((i * 0.71) % 1) * 2.6, size: 0.05, colour: "#ffe28a", kind: "fly" as const }))));
   }
   /** What does not change about the field: a fence at its far end and two bales of hay. The flags come with the numbers. */
   private mown() {
@@ -280,7 +287,7 @@ class Fire implements Corner {
   }
   /** The next one who has no body yet gets one. One at a time, so that nothing stutters. */
   private fetch(dt: number) {
-    this.rest -= dt; if (this.loading || this.rest > 0) return; const s = this.solo, g = s?.state === "asked" ? s : this.spot === "" ? [...this.guests.values()].find((q) => !q.me && q.state === "asked") : undefined; if (!g) return; this.loading = true; const d = drawn(g.seat.look), alone = g.place < 0, first = this.t0 < 4 || !this.seen, wide = this.t.wide();
+    this.pause -= dt; if (this.loading || this.pause > 0) return; const s = this.solo, g = s?.state === "asked" ? s : this.spot === "" ? [...this.guests.values()].find((q) => !q.me && q.state === "asked") : undefined; if (!g) return; this.loading = true; const d = drawn(g.seat.look), alone = g.place < 0, first = this.t0 < 4 || !this.seen, wide = this.t.wide();
     void theBody(d.body, !alone).then((body) => {
       if (g.state !== "asked") return; const big = alone || (wide && Math.abs(this.places[g.place]![1]) < 0.3), a = (g.actor = new Actor(this.t.stage.gl, body, { body: d.body, dyes: d.dyes, face: d.face, worn: d.worn } as ConstructorParameters<typeof Actor>[2], g.light, { lite: !alone, dye: alone ? 1024 : 512, face: big ? 512 : 256, seed: g.seat.look.seed % 97, ink: 1 })); a.headSize = HEAD; a.wind.set(0.45, 0, 0.1); a.face.weight = alone ? 1 : 1.35; this.group.add(a.root);
       if (g.place === -1) { g.way = [-2.6, -1.9, -1.2, -0.5].map((z) => [trail(z) + 0.1, z] as [number, number]); g.way.push([g.at.x, g.at.z]); const p = g.way.shift()!; a.root.position.set(p[0], 0.5 + high(p[0], p[1]), p[1]); a.play("walk", { soft: 0.01 }); g.state = "coming"; }
@@ -288,7 +295,7 @@ class Fire implements Corner {
       else if (first || alone) { a.root.position.copy(g.at); a.root.rotation.y = g.yaw; g.sat = !alone || g.seat.doing === "asleep"; a.play(g.sat ? "sit" : "idle", { soft: 0.01, from: g.r() * 3 }); g.state = "here"; }
       else { g.way = this.route(g.place); const p = g.way.shift()!; a.root.position.set(p[0], 0.5 + high(p[0], p[1]), p[1]); a.play("walk", { soft: 0.01 }); g.state = "coming"; }
       a.still(); this.mood(g);
-    }).catch(() => { g.state = "gone"; }).finally(() => { this.loading = false; this.rest = 0.09; });
+    }).catch(() => { g.state = "gone"; }).finally(() => { this.loading = false; this.pause = 0.09; });
   }
   private mood(g: Guest) {
     const a = g.actor, quiet = g.seat.doing === "quiet"; if (a) a.feel(g.seat.doing === "asleep" ? "sleep" : "calm"); const on = g.me ? this.me : a;
@@ -412,4 +419,5 @@ class Fire implements Corner {
     if (!first) { for (const g of [...this.guests.values()]) this.end(g); this.t0 = 0; } if (this.flags) this.plant(); if (this.asked.length) this.place();
   }
 }
-export const make = (t: Tools): Corner => new Fire(t);
+/** The place, put together in small steps by whoever wants to have it. */
+export function* make(t: Tools): Work<Corner> { const f = new Fire(t); yield* f.build(); return f; }

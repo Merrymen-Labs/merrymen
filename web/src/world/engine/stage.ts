@@ -2,8 +2,9 @@
  * THE STAGE: one canvas behind the page, one camera on springs, one evening of light. It draws only the piece of the
  * window that no words stand on, and it knows how to put anybody, and any place, into that piece whatever its shape.
  */
-import { Color, Group, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from "three";
-import { Light, Shadow } from "./ink";
+import { Color, Group, OrthographicCamera, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Material, type Mesh, type Object3D, type Texture } from "three";
+import type { Work } from "./chores";
+import { forgetInk, learnInk, Light, Shadow } from "./ink";
 import { Air } from "./paper";
 import { Spring, clamp } from "./turn";
 
@@ -20,12 +21,38 @@ export class Stage {
   private W = 0; private H = 0; /** How far down is drawn, from the top of the free piece. */ private deep = 500; ratio = 1; private shakeBy = 0; private clock = 0;
   /** Where the shadow is cast: under him. */
   readonly under = new Vector3();
-  constructor(readonly canvas: HTMLCanvasElement, o: { ratio?: number; sharp?: boolean; shadow?: number } = {}) {
-    const gl = (this.gl = new WebGLRenderer({ canvas, antialias: o.sharp ?? true, alpha: true, premultipliedAlpha: true, powerPreference: "high-performance", stencil: false }));
+  constructor(readonly canvas: HTMLCanvasElement, o: { ratio?: number; sharp?: boolean; shadow?: number; /** Rather none than one that is worked out without a graphics card. */ quick?: boolean } = {}) {
+    const gl = (this.gl = new WebGLRenderer({ canvas, antialias: o.sharp ?? true, alpha: true, premultipliedAlpha: true, powerPreference: "high-performance", stencil: false, failIfMajorPerformanceCaveat: !!o.quick }));
+    // Asking the card after every paint whether it understood it means waiting for the answer each time. The tests of the drawing look at that.
+    if (process.env.NODE_ENV === "production") gl.debug.checkShaderErrors = false;
     gl.outputColorSpace = SRGBColorSpace; gl.setClearColor(new Color(0), 0); gl.autoClear = false; this.ratio = o.ratio ?? Math.min(2, window.devicePixelRatio || 1);
     this.shadow = new Shadow(o.shadow ?? 1024); this.scene.add(this.near);
   }
   size(w: number, h: number, ratio = this.ratio) { if (w === this.W && h === this.H && ratio === this.ratio) return; this.W = w; this.H = h; this.ratio = ratio; this.gl.setPixelRatio(ratio); this.gl.setSize(w, h, false); }
+  private readonly one = new Scene(); private readonly glance = new OrthographicCamera();
+  /**
+   * Makes everything under `root` ready to be seen. The card mixes its paints while the page goes on; then it is handed each
+   * shape and each picture by itself, drawn into a single point that the next picture wipes away.
+   */
+  *warm(root: Object3D): Work<void> {
+    const { gl } = this, all: Mesh[] = [], mixed = new Set<Material>(); root.traverse((q) => { if ((q as Mesh).isMesh) all.push(q as Mesh); });
+    for (const m of all) { const p = m.material as Material; if (mixed.has(p)) continue; gl.compile(m, this.cam, this.one); mixed.add(p); yield; }
+    const skinned = all.find((m) => (m as { isSkinnedMesh?: boolean }).isSkinnedMesh && m.layers.isEnabled(1)); if (skinned) { mixed.add(this.shadow.mix(gl, skinned, this.cam)); yield; }
+    yield this.known(mixed);
+    for (const m of all) { this.once(m); yield; }
+    if (skinned) { this.shadow.render(gl, this.scene, this.light, this.under, 0.85, 1); yield; }
+  }
+  /** Whether the card has learned these paints. Asking does not hold anything up; using one that it has not learned does. */
+  private known(paints: Iterable<Material>) { const left = new Set(paints); return () => { for (const p of left) { const q = (this.gl.properties.get(p) as { currentProgram?: { isReady(): boolean } }).currentProgram; if (q && !q.isReady()) return false; left.delete(p); } return true; }; }
+  /** Gets the card ready to dress somebody: it learns how colours are mixed, and has their paint and what lies where on it. */
+  *dressing(...pictures: Texture[]): Work<void> { const paints = this.learn(); yield; for (const p of pictures) { this.gl.initTexture(p); yield; } yield this.known(paints); }
+  learn() { return learnInk(this.gl); }
+  private once(m: Mesh) {
+    const { gl, one, glance } = this, { visible, frustumCulled } = m; m.updateWorldMatrix(true, false); one.matrixWorldAutoUpdate = false; one.children = [m]; m.visible = true; m.frustumCulled = false; glance.layers.enableAll();
+    gl.setViewport(0, 0, 1, 1); gl.setScissor(0, 0, 1, 1); gl.setScissorTest(true); gl.render(one, glance); gl.setScissorTest(false); m.visible = visible; m.frustumCulled = frustumCulled; one.children = [];
+  }
+  /** Nothing glides any more. */
+  get resting() { for (const g of [this.s, this.r]) for (const k in g) { const q = g[k as keyof typeof g] as Spring; if (Math.abs(q.to - q.x) > 0.004 * Math.max(1, Math.abs(q.to)) || Math.abs(q.v) > 0.01 * Math.max(1, Math.abs(q.to))) return false; } return this.shakeBy < 0.01; }
   /** How far down the page the words in the sky reach. */
   words = 0;
   /** The free piece of the window changed: a hill rose, a keyboard came. */
@@ -77,6 +104,6 @@ export class Stage {
   get rect(): Rect { return { x: this.r.x.x, y: this.r.y.x, w: this.r.w.x, h: this.deep }; }
   /** How high the free piece is, by which everything has its size. */
   get high() { return this.r.h.x; }
-  dispose() { this.shadow.target.dispose(); this.gl.dispose(); }
+  dispose() { this.shadow.target.dispose(); forgetInk(); this.gl.dispose(); }
 }
 const V = new Vector3(), NONE = new Color(0); void clamp;

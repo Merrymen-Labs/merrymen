@@ -8,8 +8,10 @@ import { script, tick as during, type Beat, type Set as Scene } from "./acts";
 import { Actor } from "./actor";
 import { lowOf, wideOf, type Act, type Facts, type How, type PlaceId, type Point, type Pose, type Seat, type ToyName, type ToyNews, type World } from "./api";
 import { Keep } from "./keep";
-import type { Corner, Stand, Tools } from "./corner";
+import type { Body } from "./body";
 import { theBody } from "./cast";
+import { Chores, next, type Chore, type Work } from "./chores";
+import type { Corner, Stand, Tools } from "./corner";
 import { Film, type Script } from "./film";
 import type { Mood } from "./face";
 import { Idle } from "./idle";
@@ -23,15 +25,22 @@ import { clamp } from "./turn";
 export type SkyNow = { sunX: number; sunY: number; /** 0 on the land, 1 high up at the market. */ up: number; /** 1 under the ground. */ down: number; /** How far to the side the picture looks. */ side: number };
 export type Options = { calm?: () => boolean; onSky?: (s: SkyNow) => void; onBeat?: (b: Beat) => void; /** How far open his mouth is for what is heard now, 0 to 1. Below 0: nothing is heard, and it moves as it did before. */ mouth?: () => number; /** He stands there for the first time. */ onReady?: () => void; /** The drawing cannot go on: show the painted one. */ onLost?: (why: string) => void };
 
-const HEAD = 1.34, LATE: Record<Exclude<PlaceId, "home">, () => Promise<{ make: (t: Tools) => Corner }>> = {
+type Late = Exclude<PlaceId, "home">;
+const HEAD = 1.34, LATE: Record<Late, () => Promise<{ make: (t: Tools) => Work<Corner> }>> = {
   agents: () => import("./scenery/fire"), market: () => import("./scenery/market"), money: () => import("./scenery/soil"), settings: () => import("./scenery/tent"),
 };
 /** How he is when he comes running into the first picture. Whoever sleeps, waits or has a worry was there before. */
 const GLAD = new Set<Pose>(["you", "up", "talk"]);
 /** Only who has nothing on his mind does small things of his own. */
 const FREE = new Set<Pose>(["you", "up"]);
+/** Milliseconds of building at a stretch, as long as nothing is shown. */
+const TURN = 12;
 /** So long nobody looked, in milliseconds: then it was a while. */
 const AWAY = 20000;
+/** In this order the other places are built while nothing happens: the ones most people go to first, first. */
+const AHEAD: readonly Late[] = ["market", "agents", "money", "settings"];
+/** So long after the first picture that begins, in milliseconds: he comes running then, and nothing may hold him up. */
+const REST = 2600;
 /** Where the camera waits while a corner is still being fetched. */
 const ROUGH: Record<PlaceId, [number, number, number]> = { home: [0, 0.5, 0], agents: [-9, 0.5, 0], market: [0, 8.6, -1], money: [0, -5.4, 0.4], settings: [9, 0.5, 0] };
 
@@ -48,25 +57,52 @@ export class Drawn implements World {
   /** 0 is best; each step gives something up. */
   private level = 0; private slow = 0; private seen = 0;
 
-  constructor(readonly canvas: HTMLCanvasElement, private readonly o: Options = {}) {
-    this.stage = new Stage(canvas); this.land = new Land(this.stage.light, this.stage.air); this.stage.scene.add(this.land.group);
+  /** The country is built in small steps, so the page answers all the while. */
+  static make(canvas: HTMLCanvasElement, o: Options = {}): Promise<Drawn> {
+    const stage = new Stage(canvas, { quick: true }), c = new Chores(); return new Promise((ok, no) => {
+      c.do((function* (): Work<void> { stage.learn(); yield; const land = yield* Land.make(stage.light, stage.air); ok(new Drawn(canvas, o, stage, land)); })(), true, no);
+      const on = () => { c.turn(TURN); if (!c.idle) next(on); }; on();
+    });
+  }
+  constructor(readonly canvas: HTMLCanvasElement, private readonly o: Options = {}, stage?: Stage, land?: Land) {
+    this.stage = stage ?? new Stage(canvas); this.work(this.stage.dressing(), true); this.land = land ?? new Land(this.stage.light, this.stage.air); this.stage.scene.add(this.land.group); if (land) this.under = land.rest((g) => this.stage.warm(g));
     this.tools = { stage: this.stage, land: this.land, wide: () => this.stage.goal.w > 700 && wideOf(), low: lowOf, calm: () => this.calm, heard: () => this.o.mouth?.() ?? -1 };
     this.add("home", new Home(this.tools)); this.stand = this.corners.get("home")!.stand("");
-    canvas.addEventListener("webglcontextlost", this.lost); document.addEventListener("visibilitychange", this.wake); this.wake();
+    canvas.addEventListener("webglcontextlost", this.lost); document.addEventListener("visibilitychange", this.wake); this.work(this.stage.warm(this.land.group), true); this.wake();
     // Where nobody is known, the country stands there without anybody.
     setTimeout(() => { this.late = true; this.ready(); }, 1500);
   }
   private shown = false; private late = false; /** So many more pictures, and the page may take away its own. */ private due = 0;
   /** It is worth looking at once the place itself is there and somebody stands in it. The first pictures take long: the page hears of it when two are painted. */
-  private ready() { if (this.shown || this.off || !this.corners.has(this.place) || !(this.me || (this.late && !this.wearing))) return; this.shown = true; this.due = 2; }
+  private ready() { if (this.shown || this.off || this.chores.wanted || !this.corners.has(this.place) || !(this.me || (this.late && !this.wearing))) return; this.thin(); this.shown = true; this.due = 2; setTimeout(() => void this.ahead(), REST); }
+
+  // ── what is built beside the picture ──────────────────────────────────
+  private readonly chores = new Chores(); private rushing = false; private readonly growing = new Map<Late, { chore: Chore | null; done: Promise<void> }>(); /** What lies under the grass, until it is there. */ private under: Work<void> | null = null;
+  private work(w: Work, wanted = false, fail?: (e: unknown) => void): Chore { const c = this.chores.do(w, wanted, fail); if (!this.shown && !this.rushing) { this.rushing = true; next(this.rush); } return c; }
+  /** Before anything is shown there is no picture to lose: turn after turn, and between two of them the page answers whoever touches it. */
+  private readonly rush = () => { if (this.off || this.shown) { this.rushing = false; return; } const did = this.chores.turn(TURN); this.ready(); if (!this.chores.idle && !this.shown) { if (did) next(this.rush); else setTimeout(this.rush, 3); } else this.rushing = false; };
+  /** The rest of the country, one place after the other, so that nobody ever waits for one. */
+  private async ahead() { this.work(this.deepen()); for (const id of AHEAD) { if (this.off) return; await this.bring(id); } }
+  private *deepen(): Work<void> { while (this.under) { const r = this.under.next(); if (r.done) this.under = null; else yield r.value; } }
+  /** Fetches a place and builds it, once. Whoever stands before it already has it built first. */
+  private bring(id: Late): Promise<void> {
+    const had = this.growing.get(id); if (had) return had.done; const g: { chore: Chore | null; done: Promise<void> } = { chore: null, done: Promise.resolve() }; this.growing.set(id, g);
+    g.done = LATE[id]().then((m) => new Promise<void>((ok, no) => { if (this.off) ok(); else g.chore = this.work(this.grow(id, m.make, ok), this.place === id, no); })).catch(() => { this.growing.delete(id); if (this.place === id) this.o.onLost?.("scene"); });
+    return g.done;
+  }
+  private *grow(id: Late, make: (t: Tools) => Work<Corner>, done: () => void): Work<void> {
+    if (id === "money") yield* this.deepen(); const c = yield* make(this.tools), warm = (g: Object3D) => this.stage.warm(g); c.group.visible = false; this.stage.scene.add(c.group); yield; yield* warm(c.group); this.add(id, c); yield;
+    if (this.place === id) { this.arrive(this.from, this.spot, false); this.ready(); } if (c.rest) this.work(c.rest(warm), this.place === id); done();
+  }
+  private from: PlaceId = "home";
   get calm() { return this.o.calm?.() ?? false; }
   private readonly lost = (e: Event) => { e.preventDefault(); this.o.onLost?.("context"); };
   private add(id: PlaceId, c: Corner) { this.corners.set(id, c); c.group.visible = false; this.stage.scene.add(c.group); for (const [k, v] of this.told) c.tell?.(k, v as never); if (this.seats.length) c.cast?.([...this.seats]); }
 
   // ── the page asks ─────────────────────────────────────────────────────
   room(rect: Rect, now = false) {
-    const wide = this.tools.wide(); this.stage.size(window.innerWidth, window.innerHeight, this.ratio()); this.stage.free(rect, now); if (wide !== this.tools.wide()) this.thin();
-    this.frameIt(now || !this.seen); if (now || !this.seen) { this.stage.aim(0); this.land.compose((b) => this.stage.half(b)); }
+    now ||= !this.seen; /* before the first picture there is nothing that could glide */ const wide = this.tools.wide(); this.stage.size(window.innerWidth, window.innerHeight, this.ratio()); this.stage.free(rect, now); if (wide !== this.tools.wide()) this.thin();
+    this.frameIt(now); if (now) { this.stage.aim(0); this.land.compose((b) => this.stage.half(b)); }
   }
   private frameIt(now = false) { const c = this.corners.get(this.place); this.stage.look(c ? c.shot(this.spot) : { at: ROUGH[this.place], tall: this.tools.wide() ? 2.4 : 1.9, pitch: 0.09 }, now); }
   him(look: Look | null, how: How) {
@@ -77,9 +113,14 @@ export class Drawn implements World {
     const mine = this.wearing, d = drawn(look ?? lookOf("")), lite = this.far; let body; try { body = await theBody(d.body, lite); } catch { if (mine === this.wearing) { this.wearing = "?"; this.o.onLost?.("art"); } return; } if (this.off || mine !== this.wearing) return;
     const wear = { body: d.body, dyes: d.dyes, face: d.face, worn: d.worn } as ConstructorParameters<typeof Actor>[2];
     if (this.me && this.me.body === body) { this.me.wear(wear); return; }
+    this.work(this.put(look, body, wear, lite, mine), true);
+  }
+  /** Somebody comes into the picture. Their paint is sent ahead, so that they are dressed in one picture. */
+  private *put(look: Look | null, body: Body, wear: ConstructorParameters<typeof Actor>[2], lite: boolean, mine: string): Work<void> {
+    yield* this.stage.dressing(body.paint, body.parts); if (this.off || mine !== this.wearing) return;
     const from = this.coming && this.me ? this.me.root.position.x : null; /* somebody else is on the path already when it is known who really lives here */ this.held = false; this.film?.end(); this.way?.end(); this.walks.clear(); this.keep?.clear(); this.toybox?.dispose(); this.toybox = null; this.job?.dispose(); this.job = null; const old = this.me, me = new Actor(this.stage.gl, body, wear, this.stage.light, { dye: this.tools.wide() ? 2048 : 1024, seed: (look?.seed ?? 1) % 97, lite });
     me.headSize = HEAD; me.wind.set(0.7, 0, 0.1); me.root.traverse((q) => q.layers.enable(1)); me.root.position.copy(old ? old.root.position : new Vector3(...this.stand.at)); me.root.rotation.y = old ? old.root.rotation.y : this.stand.yaw;
-    if (old) { this.corners.get(this.place)?.leave?.(old); old.dispose(); } this.me = me; this.keep = new Keep(this.stage, me); this.toybox = this.box(me); this.job = new Idle({ me, stage: this.stage, land: this.corners.get("home")!.group, stand: () => this.stand, over: () => this.settle(), voice: (name, hit) => this.o.onBeat?.({ kind: "voice", name, ...(hit === undefined ? {} : { hit }), idle: true }) }); this.stage.scene.add(me.root); this.corners.get(this.place)?.enter?.(me, this.spot); this.settle(true); me.still(); const first = !this.shown && this.corners.has(this.place); this.ready(); if ((first || from !== null) && GLAD.has(this.pose) && this.place === "home" && !this.spot && !this.how.grey && !this.calm) this.comes(me, from);
+    if (old) { this.corners.get(this.place)?.leave?.(old); old.dispose(); } this.me = me; this.keep = new Keep(this.stage, me); this.toybox = this.box(me); this.job = new Idle({ me, stage: this.stage, land: this.corners.get("home")!.group, stand: () => this.stand, over: () => this.settle(), voice: (name, hit) => this.o.onBeat?.({ kind: "voice", name, ...(hit === undefined ? {} : { hit }), idle: true }) }); this.stage.scene.add(me.root); this.work(this.stage.warm(me.root), true); this.corners.get(this.place)?.enter?.(me, this.spot); this.settle(true); me.still(); const first = !this.shown && this.corners.has(this.place); this.ready(); if ((first || from !== null) && GLAD.has(this.pose) && this.place === "home" && !this.spot && !this.how.grey && !this.calm) this.comes(me, from);
   }
   /** The evening stood empty when the page opened. So the first time he is not simply there: he comes along the path, and lifts a hand. */
   private comes(me: Actor, from: number | null) {
@@ -111,7 +152,8 @@ export class Drawn implements World {
     if (place === this.place && spot === this.spot) return; const from = this.place, moved = place !== from; this.place = place; this.spot = spot;
     if (moved && this.me) this.corners.get(from)?.leave?.(this.me);
     const c = this.corners.get(place);
-    if (!c) { void LATE[place as Exclude<PlaceId, "home">]().then((m) => { if (this.off) return; if (!this.corners.has(place)) this.add(place, m.make(this.tools)); if (this.place === place) { this.arrive(from, this.spot, false); this.ready(); } }).catch(() => this.o.onLost?.("scene")); this.frameIt(); this.stage.hurry(10); return; }
+    this.from = from; for (const [id, g] of this.growing) if (g.chore) g.chore.wanted = id === place;
+    if (!c) { void this.bring(place as Late); this.frameIt(); this.stage.hurry(10); return; }
     this.arrive(from, spot, moved);
   }
   /** The camera is there first; he comes into the picture from where he was: running, climbing or falling. */
@@ -218,7 +260,7 @@ export class Drawn implements World {
   catch(id: string) { return this.corners.get(this.place)?.catch?.(id) ?? Promise.resolve(); }
   pause(why: string) { const k = Symbol(why); this.holds.add(k); return () => { this.holds.delete(k); }; }
   dispose() {
-    this.off = true; cancelAnimationFrame(this.raf); document.removeEventListener("visibilitychange", this.wake); this.canvas.removeEventListener("webglcontextlost", this.lost); this.film?.end(); this.toybox?.dispose(); this.toybox = null; this.job?.dispose(); this.job = null; this.me?.dispose(); this.subs.clear(); this.toyEars.clear();
+    this.off = true; this.chores.clear(); cancelAnimationFrame(this.raf); document.removeEventListener("visibilitychange", this.wake); this.canvas.removeEventListener("webglcontextlost", this.lost); this.film?.end(); this.toybox?.dispose(); this.toybox = null; this.job?.dispose(); this.job = null; this.me?.dispose(); this.subs.clear(); this.toyEars.clear();
     this.stage.scene.traverse((q) => { const m = q as unknown as { geometry?: { dispose(): void }; material?: { dispose(): void } }; m.geometry?.dispose(); m.material?.dispose(); }); this.stage.dispose();
   }
 
@@ -233,10 +275,20 @@ export class Drawn implements World {
   };
   private readonly picture = (now: number) => {
     if (this.off) return; this.raf = requestAnimationFrame(this.picture); const gone = now - this.last, dt = clamp(gone / 1000, 0, 0.05); this.last = now;
+    // Nothing is drawn before somebody stands there, and nothing moves: the first picture is where it begins.
+    if (!this.shown) { this.after(); return; }
     // Forty slow pictures in a row, and something is given up. Loading does not count.
-    if (gone > 30 && gone < 250) this.slow++; else this.slow = Math.max(-30, this.slow - 2); if (this.slow > 40) { this.slow = -60; if (this.level < 3) { this.level++; this.stage.size(window.innerWidth, window.innerHeight, this.ratio()); this.thin(); } else if (gone > 60) { this.o.onLost?.("slow"); return; } }
-    if (this.holds.size) { this.after(); return; } if (!this.held) { this.t += dt; this.tick(dt); } this.paintAll();
+    if (this.built) this.built = false; else if (gone > 30 && gone < 250) this.slow++; else this.slow = Math.max(-30, this.slow - 2); if (this.slow > 40) { this.slow = -60; if (this.level < 3) { this.level++; this.stage.size(window.innerWidth, window.innerHeight, this.ratio()); this.thin(); } else if (gone > 60) { this.o.onLost?.("slow"); return; } }
+    if (this.holds.size) { this.after(); return; } this.build(now, gone); const from = performance.now(); if (!this.held) { this.t += dt; this.tick(dt); } this.paintAll(); this.cost += (performance.now() - from - this.cost) * 0.2;
   };
+  /** What a picture usually costs, how long one has here, and whether something was built before this one. In milliseconds. */
+  private cost = 6; private every = 16; private built = false;
+  /** Builds in what is left of this picture. While anything glides, runs or is shown, only what somebody waits for is built. */
+  private build(now: number, gone: number) {
+    if (gone > 4 && gone < 40) this.every += (gone - this.every) * 0.05; if (this.chores.idle) return; const left = Math.min(this.every, 16.7) * 0.8 - this.cost - (performance.now() - now), wanted = this.chores.wanted;
+    if (wanted || (left > 1 && this.quiet)) this.built = this.chores.turn(wanted ? Math.max(8, left) : Math.min(left, 6));
+  }
+  private get quiet() { return !this.film && !this.way && !this.talk && !this.toybox?.busy && !this.finger && this.stage.resting; }
   /** The world moves on by one step. Nothing is drawn. */
   private tick(dt: number) {
     this.alone -= dt;
@@ -268,7 +320,7 @@ export class Drawn implements World {
     const { stage, land } = this, c = stage.cam.position, half = stage.half(4) + 0.6; land.see(c.x, stage.spotY, half);
     for (const [id, k] of this.corners) k.group.visible = id === this.place || (Math.abs(k.box.x - c.x) < k.box.w + half && Math.abs(k.box.y - stage.spotY) < k.box.h + stage.tall);
     if (this.alone > 0) { land.group.visible = false; for (const k of this.corners.values()) k.group.visible = false; } else land.group.visible = true;
-    stage.draw(); this.seen++; if (this.seen === 2) this.thin(); this.after(); if (this.due && !--this.due) this.o.onReady?.();
+    stage.draw(); this.seen++; this.after(); if (this.due && !--this.due) this.o.onReady?.();
   }
   private after() {
     const s = this.sky, st = this.stage; st.onPage(SUN, this.p2); s.sunX = this.p2.x; s.sunY = this.p2.y; s.up = clamp((st.spotY - 1.2) / 6.4); s.down = clamp((-st.spotY - 0.4) / 3); s.side = st.cam.position.x; if (this.shown || this.corners.has(this.place)) this.o.onSky?.(s); /* until the land of this page is here the camera only guesses, and the sun would slide up and down again */ for (const f of this.subs) f();

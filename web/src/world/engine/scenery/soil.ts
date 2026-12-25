@@ -8,6 +8,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, ShaderMaterial, Vector3, Vector4, type Object3D } from "three";
 import type { Actor } from "../actor";
 import type { Facts } from "../api";
+import type { Work } from "../chores";
 import { Coin } from "../coin";
 import type { Corner, Stand, Tools } from "../corner";
 import { ease, Film, type Script } from "../film";
@@ -70,52 +71,57 @@ class Soil implements Corner {
   private readonly lights = [["#ffbe78", -1.02, F + 1.0, -0.42, 1.55], ["#ffb670", 1.2, F + 0.98, -0.36, 1.55], ["#ffc46a", -0.3, F + 0.72, -0.2, 1.45], ["#ffb8a0", HOLE.x, F + 1.62, HOLE.z, 1.4], ["#ffb670", -2.5, F + 0.92, 0.02, 1.5], ["#ffb670", 2.66, F + 0.94, 0.12, 1.6]].map(([c, x, y, z, w]) => ({ at: new Vector4(x as number, y as number, z as number, w as number), colour: new Color(c as string), full: w as number }));
   private readonly brow = new Group(); private readonly browY = new Spring(1.5, 1.5, 4.5); private readonly brows: Mesh[] = [];
   private readonly lanterns: { g: Group; sw: Swing; light: Mesh; k: number; at: Vector3 }[] = [];
-  private readonly lid = new Group(); private readonly lidK = new Spring(0, 0, 5.4, 0.5); private readonly hop = new Spring(0, 0, 15, 0.32); private readonly cover = new Group(); private readonly coverK = new Spring(1, 1, 7, 0.8); private readonly goldHeap = new Group(); private readonly gold: Mesh; private readonly fan: Mesh; private heapNow = -1; private readonly chestG = new Group();
-  private readonly purse = new Group(); private readonly tied = new Group(); private readonly wideOpen = new Group(); private readonly dropsG = new Group(); private readonly blue: Mesh; private readonly purseK = new Spring(0, 0, 13, 0.4); private ethNow = -1;
+  private readonly lid = new Group(); private readonly lidK = new Spring(0, 0, 5.4, 0.5); private readonly hop = new Spring(0, 0, 15, 0.32); private readonly cover = new Group(); private readonly coverK = new Spring(1, 1, 7, 0.8); private readonly goldHeap = new Group(); private gold!: Mesh; private fan!: Mesh; private heapNow = -1; private readonly chestG = new Group();
+  private readonly purse = new Group(); private readonly tied = new Group(); private readonly wideOpen = new Group(); private readonly dropsG = new Group(); private blue!: Mesh; private readonly purseK = new Spring(0, 0, 13, 0.4); private ethNow = -1;
   private readonly parts = new Map<Spot | "bag", Group>(); private readonly pieces: Piece[] = [];
-  private readonly basketG = new Group(); private readonly basketS = new Swing(0.9, 1.3); private readonly line: Rope; private readonly plunge = new Spring(0, 0, 9, 0.28);
+  private readonly basketG = new Group(); private readonly basketS = new Swing(0.9, 1.3); private line!: Rope; private readonly plunge = new Spring(0, 0, 9, 0.28);
   /** How far the basket is still up in the shaft: it is let down when he comes to it, and pulled up when he goes. */
   private readonly drawn = new Spring(1, 1, 6.2, 0.62);
-  private readonly held = new Group(); private readonly heldS = new Swing(0.26, 1.6); private readonly heldLight: Mesh; private readonly heldFire: Mesh;
+  private readonly held = new Group(); private readonly heldS = new Swing(0.26, 1.6); private heldLight!: Mesh; private heldFire!: Mesh;
   private readonly sackG = new Group(); private readonly smallSack = new Group(); private dropping = false;
-  private readonly beltR = new Group(); private readonly beltLine: Rope; private readonly ring = V(); private readonly keyG = new Group(); private readonly keyS = new Swing(0.2, 1.2); private readonly nail = V(POST[0] - 0.01, F + 0.98, POST[2] + 0.085); private keyIn = false; private hutLight!: Mesh; private readonly hutK = new Spring(0, 0, 4);
-  private readonly beam: Mesh; private readonly pool: Mesh; private readonly motes: Object3D; private readonly mole = new Group(); private readonly moleK = new Spring(0, 0, 9, 0.55); private moleIn = 5;
+  private readonly beltR = new Group(); private beltLine!: Rope; private readonly ring = V(); private readonly keyG = new Group(); private readonly keyS = new Swing(0.2, 1.2); private readonly nail = V(POST[0] - 0.01, F + 0.98, POST[2] + 0.085); private keyIn = false; private hutLight!: Mesh; private readonly hutK = new Spring(0, 0, 4);
+  private beam!: Mesh; private pool!: Mesh; private motes!: Object3D; private readonly mole = new Group(); private readonly moleK = new Spring(0, 0, 9, 0.55); private moleIn = 5;
 
   constructor(private readonly tools: Tools) {
     const { stage } = tools, { light, air } = stage; this.lean = !tools.wide(); this.bench = new Bench(light, air, !tools.wide()); this.dust = new Puffs(air, 60); this.group.add(this.dust.mesh); this.stood = { at: PLACES[""].at, yaw: 0, does: "sit" };
     this.lent = new Lent(stage, ["lamp", "lampCol", "sun", "lit", "shade", "rimTo", "rim", "back", "backCol"], (c) => smooth(-1.3, -4, c.y)); const m = this.lent.mine;
     m.sun.set(-0.5, 0.52, 0.72).normalize(); m.lit.set("#ffffff").setRGB(1.1, 0.96, 0.82); m.shade.set("#8d6a9c"); m.rimTo.set(0.2, 0.72, -0.62).normalize(); m.rim.set("#ffb48c"); m.back.set(0.12, 0.86, -0.5).normalize(); m.backCol.set("#d8765c"); m.lampCol.set("#ffa84a"); m.lamp.set(-0.3, F + 0.72, 0.1, 1.5);
-    this.earth(); this.frame(); this.wood();
+  }
+  /** Everything that stands here, one small piece after the other. */
+  *build(): Generator<void> {
+    const { air } = this.tools.stage; yield* this.earth(); yield* this.frame(); yield* this.wood();
     this.beam = sunbeam(air, [HOLE.x + 0.02, F + 1.86, -0.2], [HOLE.x - 0.04, F, -0.16], 0.23, 0.44, "#ff9c74"); this.group.add(this.beam); this.pool = this.onFloor(0.46, 0.27, "#ff9a78"); this.pool.position.set(HOLE.x - 0.04, F + 0.016, 0.08);
-    const r = seeded(12); this.motes = sparks(air, Array.from({ length: 30 }, (_, i) => ({ x: HOLE.x + (r() - 0.5) * (i < 20 ? 0.55 : 2.6), y: F + 0.2 + r() * 1.35, z: -0.3 + r() * 0.8, size: 0.011 + r() * 0.012, colour: i < 20 ? "#ffd9b8" : "#ffb27a", kind: "dust" as const }))); (this.motes as unknown as { material: ShaderMaterial }).material.uniforms.uMuch!.value = 0.7; this.group.add(this.motes);
-    [this.gold, this.fan] = this.treasure(); this.blue = this.fees(); this.line = new Rope(this.bench, "#efc48c", 0.0135, 16, 6); this.beltLine = new Rope(this.bench, "#e8b478", 0.0145, 20, 6); this.roped(); this.packing(); this.walled(); this.doors(); this.small();
+    const r = seeded(12); this.motes = sparks(air, Array.from({ length: 30 }, (_, i) => ({ x: HOLE.x + (r() - 0.5) * (i < 20 ? 0.55 : 2.6), y: F + 0.2 + r() * 1.35, z: -0.3 + r() * 0.8, size: 0.011 + r() * 0.012, colour: i < 20 ? "#ffd9b8" : "#ffb27a", kind: "dust" as const }))); (this.motes as unknown as { material: ShaderMaterial }).material.uniforms.uMuch!.value = 0.7; this.group.add(this.motes); yield;
+    [this.gold, this.fan] = this.treasure(); yield; this.blue = this.fees(); yield; this.line = new Rope(this.bench, "#efc48c", 0.0135, 16, 6); this.beltLine = new Rope(this.bench, "#e8b478", 0.0145, 20, 6); this.roped(); yield; this.packing(); yield; yield* this.walled(); this.doors(); yield; this.small(); yield;
     [this.heldLight, this.heldFire] = this.lampInHand();
     for (const [id, at, r] of [["chest", V(CHEST_AT[0], F + 0.42, 0), 0.42], ["eth", V(POUCH_AT[0], F + 0.42, 0.04), 0.17], ["hut", V(2.18, F + 0.46, -0.5), 0.42], ["wall", V(WALL.x, F + 0.6, -0.4), 0.55], ["keys", this.keyG, 0.16], ["basket", this.basketG, 0.22], ["bag", V(BAG_AT[0], F + 0.22, BAG_AT[2]), 0.28], ["stays", V(CLOTH_AT[0], F + 0.05, CLOTH_AT[2]), 0.26], ["belt", V(-1.24, F + 0.52, 0.2), 0.2], ["lamp", this.held, 0.16]] as const) { this.points.set(id, at); this.touch.set(id, { at, r }); }
     for (const o of [this.dust.mesh, this.motes, this.line.mesh, this.line.line, this.beltLine.mesh, this.beltLine.line]) o.frustumCulled = false;
   }
 
   // ── the room ──────────────────────────────────────────────────────────
-  private earth() {
+  private *earth(): Generator<void> {
     const { light, air } = this.tools.stage, N = this.lean ? 54 : 66, M = this.lean ? 14 : 18, pos: number[] = [], ix: number[] = [];
     for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) { const q = (j / M) ** 0.72, a = (i / N) * TURN, c = Math.cos(a), s = Math.sin(a), e = 2 / BEND, x = Math.sign(c) * Math.abs(c) ** e * WIDE * q, y = MY + Math.sign(s) * Math.abs(s) ** e * UP * q * (1 + 0.03 * noise(x * 2.4, q * 6)); pos.push(x, y, wallAt(x, MY + (y - MY) * 0.999)); }
     for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; ix.push(a, c, b, b, c, d); }
-    const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(ix); g.computeVertexNormals(); this.group.add(new Mesh(g, soilPaint(light, air, this.lights, { floor: F, hole: HOLE })));
-    const f = this.bench.shape(0); f.sheet(34, 13, (u, v) => { const x = -3.7 + 7.4 * u, z = 1.72 - 3.0 * v; return [x, F - 0.012 + 0.014 * noise(x * 2.2, z * 2.6) * smooth(0.95, 1.4, Math.hypot(x - 0.02, (z - 0.34) / 0.82)) + 0.12 * smooth(-0.98, -1.28, z), z]; }, "#ffffff"); this.group.add(new Mesh(f.geometry(), soilPaint(light, air, this.lights, { tones: ["#4a2c46", "#61394c", "#7a4a54"], floor: F, mid: 1.06 })));
+    const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(ix); g.computeVertexNormals(); this.group.add(new Mesh(g, soilPaint(light, air, this.lights, { floor: F, hole: HOLE }))); yield;
+    const f = this.bench.shape(0); f.sheet(34, 13, (u, v) => { const x = -3.7 + 7.4 * u, z = 1.72 - 3.0 * v; return [x, F - 0.012 + 0.014 * noise(x * 2.2, z * 2.6) * smooth(0.95, 1.4, Math.hypot(x - 0.02, (z - 0.34) / 0.82)) + 0.12 * smooth(-0.98, -1.28, z), z]; }, "#ffffff"); this.group.add(new Mesh(f.geometry(), soilPaint(light, air, this.lights, { tones: ["#4a2c46", "#61394c", "#7a4a54"], floor: F, mid: 1.06 }))); yield;
     // The shaft: a chimney of earth with the last light of the day on its walls. It begins in the roof itself.
     const up = this.bench.shape(0), rim = (a: number, k: number): P3 => { const q = HOLE.r * k * (1 + 0.05 * Math.sin(a * 3 + 1) + 0.04 * Math.sin(a * 7)), x = HOLE.x + Math.cos(a) * q, z = HOLE.z + Math.sin(a) * q; return [x, roofAt(x, z), z]; };
-    up.sheet(36, 9, (u, v) => { const p = rim(u * TURN, 1.08 - v * 0.08); return [p[0], p[1] - 0.03 + v * 0.62, p[2]]; }, (p) => { const h = p.y - roofAt(p.x, p.z); return h < 0.03 ? "#d9765a" : h < 0.1 ? "#ff9d72" : h < 0.19 ? "#ffc08c" : h < 0.32 ? "#ffdba6" : "#fff0c8"; }); this.bench.put(up, this.group, { ink: 0, own: plain(air) });
+    up.sheet(36, 9, (u, v) => { const p = rim(u * TURN, 1.08 - v * 0.08); return [p[0], p[1] - 0.03 + v * 0.62, p[2]]; }, (p) => { const h = p.y - roofAt(p.x, p.z); return h < 0.03 ? "#d9765a" : h < 0.1 ? "#ff9d72" : h < 0.19 ? "#ffc08c" : h < 0.32 ? "#ffdba6" : "#fff0c8"; }); this.bench.put(up, this.group, { ink: 0, own: plain(air) }); yield;
     const s = this.bench.shape(0.004), r = seeded(21); s.rope(Array.from({ length: 25 }, (_, i) => { const p = rim((i / 24) * TURN, 1.12); return [p[0], p[1] - 0.012, p[2]] as P3; }), (t) => 0.034 + 0.012 * Math.sin(t * 44), (p) => (Math.hypot(p.x - HOLE.x, p.z - HOLE.z) < HOLE.r * 1.1 ? "#e58a66" : noise(p.x * 14, p.z * 14) > 0 ? "#7c4648" : "#653a44"), 6, 36);
     for (let i = 0; i < 15; i++) { const p = rim(r() * TURN, 1.13 + r() * 0.12); s.down(p[0], p[1] - 0.012, p[2], r() * 3, r() * 3, 0, 1, 0.75, 0.9).ball(0.022 + r() ** 2 * 0.04, ["#8d6f8f", "#7c4648", "#70587a"][i % 3]!, 6, 4).up(); }
+    yield;
     // Roots come over the roof from the front and run down the back wall, thinner and thinner.
     const root = (x0: number, x1: number, s1: number, w: number, seed: number) => { const n = 9, pts: P3[] = []; for (let i = 0; i <= n; i++) { const t = i / n, x = x0 + (x1 - x0) * t + 0.1 * noise(t * 4 + seed, seed); pts.push(skin(x, 0.06 + (s1 - 0.06) * t, w * 0.45)); } s.rope(pts, (t) => w * (1 - t * 0.86), (p) => (Math.sin(p.y * 38 + p.x * 22 + p.z * 30) > 0.45 ? "#8a5552" : "#6d4149"), 5, 17); };
-    root(-1.15, -0.62, 0.84, 0.055, 3); root(-0.95, -1.28, 0.72, 0.034, 8); root(1.3, 1.44, 0.7, 0.05, 12); root(2.5, 2.36, 0.8, 0.05, 6); root(-2.3, -2.5, 0.72, 0.05, 9); this.bench.put(s, this.group, { ink: 1.1, fog: 0 });
-    const h = this.bench.shape(0, 0.05); for (let i = 0; i < 16; i++) { const x = -2.1 + r() * 4.4, z = -0.5 + r() * 1.2; if (Math.hypot(x - HOLE.x, z - HOLE.z) < 0.5) continue; const y = roofAt(x, z) + 0.02, l = 0.1 + r() ** 2 * 0.24, d = (r() - 0.5) * 0.12; h.add(this.hanging(x, y, z, l, d), "#7a4a4e", { sway: (p) => (y - p.y) * 0.32 }); } for (let i = 0; i < 9; i++) { const p = rim(i * 0.7 + r() * 0.4, 1.06), l = 0.09 + r() * 0.13; h.add(this.hanging(p[0], p[1] + 0.02, p[2], l, (r() - 0.5) * 0.1), "#5a3440", { sway: (q) => Math.max(0, p[1] - q.y) * 0.4 }); } this.bench.put(h, this.group, { ink: 0, fog: 0 });
+    root(-1.15, -0.62, 0.84, 0.055, 3); root(-0.95, -1.28, 0.72, 0.034, 8); yield; root(1.3, 1.44, 0.7, 0.05, 12); root(2.5, 2.36, 0.8, 0.05, 6); yield; root(-2.3, -2.5, 0.72, 0.05, 9); yield; this.bench.put(s, this.group, { ink: 1.1, fog: 0 }); yield;
+    const h = this.bench.shape(0, 0.05); for (let i = 0; i < 16; i++) { const x = -2.1 + r() * 4.4, z = -0.5 + r() * 1.2; if (Math.hypot(x - HOLE.x, z - HOLE.z) < 0.5) continue; const y = roofAt(x, z) + 0.02, l = 0.1 + r() ** 2 * 0.24, d = (r() - 0.5) * 0.12; h.add(this.hanging(x, y, z, l, d), "#7a4a4e", { sway: (p) => (y - p.y) * 0.32 }); } for (let i = 0; i < 9; i++) { const p = rim(i * 0.7 + r() * 0.4, 1.06), l = 0.09 + r() * 0.13; h.add(this.hanging(p[0], p[1] + 0.02, p[2], l, (r() - 0.5) * 0.1), "#5a3440", { sway: (q) => Math.max(0, p[1] - q.y) * 0.4 }); } yield; this.bench.put(h, this.group, { ink: 0, fog: 0 }); yield;
     // Old things: a snail of stone, ribs, a small skull; and pebbles in little families, as they were washed in.
-    const o = this.bench.shape(0.002), old = (kind: 0 | 1 | 2, x: number, y: number, turn: number, k: number) => { o.down(x, F + y, wallAt(x, F + y) + 0.012, -0.05, 0, turn); fossil(o, kind, k); o.up(); }; old(0, -0.5, 1.19, 0.3, 0.62); old(1, 1.98, 1.24, 0.1, 0.95); old(2, 1.22, 0.36, -0.22, 0.86); old(0, -2.42, 1.36, 2, 0.8);
+    const o = this.bench.shape(0.002), old = (kind: 0 | 1 | 2, x: number, y: number, turn: number, k: number) => { o.down(x, F + y, wallAt(x, F + y) + 0.012, -0.05, 0, turn); fossil(o, kind, k); o.up(); }; old(0, -0.5, 1.19, 0.3, 0.62); old(1, 1.98, 1.24, 0.1, 0.95); old(2, 1.22, 0.36, -0.22, 0.86); old(0, -2.42, 1.36, 2, 0.8); yield;
     const tones = ["#7d6a98", "#8d7aa6", "#6d5b88", "#9a7a92", "#77648c"]; for (const [cx, cy, n] of [[-0.55, 0.62, 4], [0.72, 1.12, 5], [1.36, 0.78, 4], [-2.45, 0.95, 5], [2.72, 0.4, 4], [0.62, 0.3, 3], [-1.62, 1.42, 4], [1.98, 1.42, 4]] as const) for (let i = 0; i < (this.lean ? 2 : n); i++) { const x = cx + (r() - 0.5) * 0.42, y = F + cy + (r() - 0.5) * 0.24; o.down(x, y, wallAt(x, y), 0, 0, r() * 3, 1, 0.74, 0.42).ball((i ? 0.018 : 0.05) + r() ** 2 * 0.032, tones[i % 5]!, i ? 5 : 8, i ? 4 : 5).up(); }
+    yield;
     for (let i = 0; i < (this.lean ? 10 : 20); i++) { const x = -2.3 + r() * 4.9, z = -0.66 - r() * 0.3; o.down(x, F + 0.03, z, r(), r() * 3, 0, 1.2, 0.62, 1).ball(0.018 + r() ** 2 * 0.045, tones[i % 5]!, 6, 4).up(); }
-    for (const [x, z, n, c] of [[-0.9, 0.82, 4, "#ff8f7b"], [1.06, 0.88, 3, "#ffa24d"], [2.5, 0.1, 5, "#ff8f7b"], [-2.2, 0.55, 4, "#ffa24d"]] as const) { o.down(x, F, z, 0, x, 0, 1.25); mushrooms(o, n, Math.round(x * 10) + 24, c); o.up(); } this.bench.put(o, this.group, { ink: 1.1, fog: 0, shadow: true });
-    const m = this.bench.shape(0.001); for (const [x, z, n] of [[1.64, -0.86, 3], [-0.74, -0.88, 3], [2.86, -0.5, 4]] as const) { m.down(x, F + 0.05, z, 0, x, 0, 1.1); mushrooms(m, n, Math.round(x * 7) + 40, "", true); m.up(); } this.bench.put(m, this.group, { ink: 0, glow: 0.4, fog: 0 });
+    for (const [x, z, n, c] of [[-0.9, 0.82, 4, "#ff8f7b"], [1.06, 0.88, 3, "#ffa24d"], [2.5, 0.1, 5, "#ff8f7b"], [-2.2, 0.55, 4, "#ffa24d"]] as const) { o.down(x, F, z, 0, x, 0, 1.25); mushrooms(o, n, Math.round(x * 10) + 24, c); o.up(); } yield; this.bench.put(o, this.group, { ink: 1.1, fog: 0, shadow: true }); yield;
+    const m = this.bench.shape(0.001); for (const [x, z, n] of [[1.64, -0.86, 3], [-0.74, -0.88, 3], [2.86, -0.5, 4]] as const) { m.down(x, F + 0.05, z, 0, x, 0, 1.1); mushrooms(m, n, Math.round(x * 7) + 40, "", true); m.up(); } this.bench.put(m, this.group, { ink: 0, glow: 0.4, fog: 0 }); yield;
   }
   private hanging(x: number, y: number, z: number, l: number, d: number) { const t = this.bench.shape(0); t.rope([[x, y, z], [x + d * 0.3, y - l * 0.4, z], [x + d, y - l, z + 0.01]], (k) => 0.0085 * (1 - k * 0.8), "#fff", 4, 4); return t.geometry(); }
   /** Light lying on the floor, in two steps, as a brush would lay it. */
@@ -128,32 +134,36 @@ class Soil implements Corner {
    * The torn earth between us and the room, cut from paper: four sheets behind each other, each with its own ragged edge,
    * the last one lit from inside. It hangs so low that the page has its calm dark place for the number.
    */
-  private frame() {
+  private *frame(): Generator<void> {
     const W = 3.2, base = (x: number) => -0.34 * Math.min(2.4, Math.abs(x / 0.95) ** 2.1) + 0.05 * noise(x * 1.7, 2), s = this.bench.shape(0), r = seeded(33);
     const sheets = [{ z: 0, up: 0, lip: "#b06a4e", a: "#6e3f44", b: "#45273a" }, { z: 0.045, up: 0.085, lip: "#6d4249", a: "#4e2d40", b: "#331d34" }, { z: 0.09, up: 0.2, lip: "#4c2f45", a: "#38203a", b: "#281731" }, { z: 0.135, up: 0.37, lip: "#38223c", a: "#2a1831", b: "#23132b" }];
-    sheets.forEach((q, i) => {
+    for (const [i, q] of sheets.entries()) {
       const edge = (x: number) => base(x) * (1 + i * 0.05) + q.up * (1 + 0.35 * noise(x * 1.3, i * 9 + 1)) + 0.034 * noise(x * 6.5, i * 5 + 3) + 0.016 * noise(x * 17, i * 3), lip = (x: number) => 0.012 + 0.012 * Math.max(0, noise(x * 8, i + 11));
-      s.sheet(66, 1, (u, v) => { const x = (u - 0.5) * 2 * W; return [x, edge(x) + v * lip(x), q.z]; }, q.lip); s.sheet(66, 3, (u, v) => { const x = (u - 0.5) * 2 * W, k = [0, 0.1, 0.34, 2.8 - i * 0.2][Math.round(v * 3)]!; return [x, edge(x) + lip(x) + k, q.z - 0.0005]; }, (p) => { const k = p.y - edge(p.x) - lip(p.x); return mixed(q.a, q.b, smooth(0.05, 0.3, k)); });
+      s.sheet(66, 1, (u, v) => { const x = (u - 0.5) * 2 * W; return [x, edge(x) + v * lip(x), q.z]; }, q.lip); s.sheet(66, 3, (u, v) => { const x = (u - 0.5) * 2 * W, k = [0, 0.1, 0.34, 2.8 - i * 0.2][Math.round(v * 3)]!; return [x, edge(x) + lip(x) + k, q.z - 0.0005]; }, (p) => { const k = p.y - edge(p.x) - lip(p.x); return mixed(q.a, q.b, smooth(0.05, 0.3, k)); }); yield;
       const at = edge; for (let k = 0; k < [15, 11, 9, 16][i]!; k++) { const x = (r() - 0.5) * 4.2, far = i === 3 ? 0.08 + r() * 1.1 : 0.03 + r() * 0.07; if (i === 3 && Math.abs(x) < 0.5 && far > 0.3) continue; const c = mixed(q.a, "#9a86b4", 0.16 + r() * 0.16), R = 0.014 + r() ** 2 * (i === 3 ? 0.06 : 0.036); chip(s, x, at(x) + far, q.z + 0.002, R, c, r() * 6); }
+      yield;
       for (let k = 0; k < 9; k++) { const x = (r() - 0.5) * 3.4, y = at(x) + 0.03, l = (0.05 + r() ** 2 * 0.2) * (0.55 + Math.min(1, Math.abs(x) * 0.7)), d = (r() - 0.5) * 0.09; s.add(this.hanging(x, y, q.z + 0.004, l, d), i ? q.a : "#8a5048", { rough: 0, sway: (p) => Math.max(0, y - p.y) * 1.4 }); }
-    });
+      yield;
+    }
     // Two older layers in the dark, hardly to be seen: enough that the place for the number is earth and not a hole.
     for (const [y0, k] of [[0.72, 0.05], [1.16, 0.035]] as const) s.sheet(60, 1, (u, v) => { const x = (u - 0.5) * 2 * W; return [x, y0 + 0.09 * noise(x * 0.9, y0 * 7) + 0.02 * noise(x * 5, y0) + v * k * (1 + 0.8 * noise(x * 2.2, y0 * 3)), 0.137]; }, "#2c1a34");
-    this.brows.push(this.bench.put(s, this.brow, { ink: 0, own: plain(this.tools.stage.air) })); this.brow.position.z = EDGE + 0.1; this.group.add(this.brow);
+    yield; this.brows.push(this.bench.put(s, this.brow, { ink: 0, own: plain(this.tools.stage.air) })); this.brow.position.z = EDGE + 0.1; this.group.add(this.brow); yield;
   }
   /** Beams that hold the roof, the ladder, what he sits on, the carpet, the small place in the wall, and the two lanterns. */
-  private wood() {
+  private *wood(): Generator<void> {
     const w = this.bench.shape(0.004), { air } = this.tools.stage, post = (x: number, z: number, h: number, lean: number) => { w.down(x, F, z, 0, 0, lean); pole(w, 0.066, 0.056, h, WOOD.mid); w.up(); w.down(x, F, z).pot([[0.125, 0], [0.13, 0.05], [0.105, 0.085], [0, 0.085]], (p) => (p.y > 0.08 ? "#a693b0" : "#7e6b92"), 7).up(); };
     post(-1.12, -0.62, 1.42, 0.02); post(POST[0], POST[2], 1.42, -0.02); w.down(-1.4, F + 1.355, -0.61, 0, -0.05, -Math.PI / 2 + 0.012); pole(w, 0.062, 0.068, 3.2, WOOD.warm, 9); w.up(); for (const [x, z, k] of [[-1.402, -0.61, 1], [1.8, -0.45, -1]] as const) w.down(x, F + 1.357, z, 0, 0, (k * Math.PI) / 2).stick(0.052, 0.052, 0.004, WOOD.end, 12).up(); for (const [x, z, q] of [[-1.12, -0.6, 1], [1.5, -0.46, -1]] as const) { w.down(x + 0.03 * q, F + 0.98, z, 0, 0, -0.82 * q); pole(w, 0.034, 0.03, 0.52, WOOD.mid, 7); w.up(); }
     for (const [x, z] of [[-1.145, -0.62], [1.525, -0.42]] as const) w.rope(Array.from({ length: 29 }, (_, i) => { const a = i * 0.9; return [x + Math.cos(a) * 0.066, F + 1.19 + i * 0.0036, z + Math.sin(a) * 0.066] as P3; }), 0.0108, "#d9b184", 4, 44);
+    yield;
     // Two rafters come towards us over the beam and give the room its depth.
     for (const [x, q] of [[-1.3, -0.1], [1.62, 0.12]] as const) w.rope([[x, F + 1.45, -0.95], [x + q * 0.4, F + 1.52, -0.2], [x + q, roofAt(x + q, 1.1) - 0.05, 1.15]], 0.052, (p) => (Math.sin(p.z * 9 + p.x * 40) > 0.6 ? WOOD.dark : WOOD.mid), 7, 10);
-    w.down(0.04, F, -0.86, 0.27, 0.05, -0.2); ladder(w, 2.05, 0.3); w.up(); const seat = this.behind(PLACES[""], -0.05, -0.17); w.down(seat[0], F, seat[2], 0, PLACES[""].yaw, 0); crate(w, 0.35, 0.262, 0.29); w.up(); w.down(POUCH_AT[0], F, POUCH_AT[2]); barrel(w, 0.148, 0.3); w.up();
-    const nx = 1.0, ny = F + 0.74, nz = wallAt(nx, ny + 0.1) + 0.02, lit = this.bench.shape(0); w.down(nx, ny, nz); lit.down(nx, ny, nz); niche(w, lit); w.up(); lit.up(); this.bench.put(w, this.group, { ink: 1.2, fog: 0, shadow: true }); this.bench.put(lit, this.group, { ink: 0, own: plain(air) });
+    yield;
+    w.down(0.04, F, -0.86, 0.27, 0.05, -0.2); ladder(w, 2.05, 0.3); w.up(); const seat = this.behind(PLACES[""], -0.05, -0.17); w.down(seat[0], F, seat[2], 0, PLACES[""].yaw, 0); crate(w, 0.35, 0.262, 0.29); w.up(); w.down(POUCH_AT[0], F, POUCH_AT[2]); barrel(w, 0.148, 0.3); w.up(); yield;
+    const nx = 1.0, ny = F + 0.74, nz = wallAt(nx, ny + 0.1) + 0.02, lit = this.bench.shape(0); w.down(nx, ny, nz); lit.down(nx, ny, nz); niche(w, lit); w.up(); lit.up(); yield; this.bench.put(w, this.group, { ink: 1.2, fog: 0, shadow: true }); yield; this.bench.put(lit, this.group, { ink: 0, own: plain(air) }); yield;
     const fire = flame(air, 0.06); fire.position.set(nx + NICHE.flame[0], ny + NICHE.flame[1] - 0.022, nz + NICHE.flame[2] + 0.004); this.group.add(fire); const l = glow(air, "#ff9d4a", 0.36, { flicker: 0.12 }); l.position.set(nx, ny + 0.16, nz + 0.1); much(l, 0.3); this.group.add(l);
-    const c = this.bench.shape(0); c.down(0.02, F + 0.008, 0.34, 0, 0.3, 0, 1, 1, 0.82); rug(c, 0.86); c.up(); this.bench.put(c, this.group, { ink: 0, fog: 0, shadow: true });
+    const c = this.bench.shape(0); c.down(0.02, F + 0.008, 0.34, 0, 0.3, 0, 1, 1, 0.82); rug(c, 0.86); c.up(); yield; this.bench.put(c, this.group, { ink: 0, fog: 0, shadow: true }); yield;
     for (const [x, z, a, b] of [[CHEST_AT[0], CHEST_AT[2] + 0.02, 1.25, 0.85], [seat[0], seat[2], 0.56, 0.46], [POUCH_AT[0], POUCH_AT[2], 0.46, 0.4]] as const) { const p = puddle("#7a5a78", a, b); p.position.set(x, F + 0.02, z); this.group.add(p); }
-    for (const [x, z, k] of [[-1.02, -0.5, 1.05], [1.24, -0.44, 0.95]] as const) { const g = new Group(), s = this.bench.shape(0.002), p = this.bench.shape(0.001); g.position.set(x, F + 1.32, z); s.rope([[0, 0.03, 0], [0.003, -0.06, 0], [0, -0.13, 0]], 0.0075, "#d9b184", 5, 5); s.down(0, -0.36 * k, 0); p.down(0, -0.36 * k, 0); ironLantern(s, null, k); this.panes(p, k); s.up(); p.up(); this.bench.put(s, g, { ink: 1.2, fog: 0 }); this.bench.put(p, g, { ink: 0, own: plain(air) }); const light = glow(air, "#ff8a36", 0.66, { flicker: 0.06, hard: 1.8 }); light.position.set(0, -0.36 * k, 0.05); g.add(light); this.group.add(g); this.lanterns.push({ g, sw: new Swing(0.5, 0.9), light, k: x, at: V(x, F + 1, z) }); }
+    for (const [x, z, k] of [[-1.02, -0.5, 1.05], [1.24, -0.44, 0.95]] as const) { yield; const g = new Group(), s = this.bench.shape(0.002), p = this.bench.shape(0.001); g.position.set(x, F + 1.32, z); s.rope([[0, 0.03, 0], [0.003, -0.06, 0], [0, -0.13, 0]], 0.0075, "#d9b184", 5, 5); s.down(0, -0.36 * k, 0); p.down(0, -0.36 * k, 0); ironLantern(s, null, k); this.panes(p, k); s.up(); p.up(); this.bench.put(s, g, { ink: 1.2, fog: 0 }); this.bench.put(p, g, { ink: 0, own: plain(air) }); const light = glow(air, "#ff8a36", 0.66, { flicker: 0.06, hard: 1.8 }); light.position.set(0, -0.36 * k, 0.05); g.add(light); this.group.add(g); this.lanterns.push({ g, sw: new Swing(0.5, 0.9), light, k: x, at: V(x, F + 1, z) }); }
   }
   /** Behind the bars: orange glass, and the flame as a lighter heart in it. */
   private panes(p: Shape, k: number) { p.down(0, 0, 0, 0, 0, 0, k).pot([[0.045, -0.076], [0.05, 0], [0.045, 0.068]], "#ff9433", 8).up(); for (let i = 0; i < 4; i++) p.down(0, -0.018 * k, 0, 0, i * 1.5708, 0, k).down(0, 0, 0.0505).plate((o) => { o.moveTo(0, -0.034); o.quadraticCurveTo(0.028, -0.02, 0.004, 0.058); o.quadraticCurveTo(-0.028, -0.012, 0, -0.034); }, 0.001, "#ffd98a", 0, 7).up().up(); }
@@ -191,11 +201,13 @@ class Soil implements Corner {
     for (const [x, z, a, b] of [[BAG_AT[0], BAG_AT[2], 0.8, 0.45], [CLOTH_AT[0], CLOTH_AT[2], 0.7, 0.42]] as const) { const p = puddle("#7a5a78", a, b); p.position.set(x, F + 0.02, z); g.add(p); }
   }
   /** The wall is the account's own limit; the cord round his waist is what our software counts. */
-  private walled() {
-    const s = this.bench.shape(0.004), door = { x: -0.44, w: 0.44, h: 0.64 }; s.down(WALL.x, F, WALL.z, 0, WALL.yaw, 0); stoneWall(s, 2.0, 1.14, { door, deep: 0.26, seed: 14 }); s.down(door.x - door.w / 2, 0, 0.04); smallDoor(s, door.w, door.h - 0.01, "#a5654a", "#ff9a3c"); s.up(); const ring = 0.24; s.down(ring, 0.6, 0.165); s.rope(Array.from({ length: 13 }, (_, i) => [Math.cos(i * 0.5236) * 0.055, Math.sin(i * 0.5236) * 0.055 - 0.05, 0.012] as P3), 0.0115, IRON.light, 6, 26); s.box(0.07, 0.07, 0.02, IRON.mid).up(); s.up(); this.bench.put(s, this.group, { ink: 1.2, fog: 0, shadow: true });
+  private *walled(): Generator<void> {
+    const s = this.bench.shape(0.004), door = { x: -0.44, w: 0.44, h: 0.64 }; s.down(WALL.x, F, WALL.z, 0, WALL.yaw, 0); yield* stoneWall(s, 2.0, 1.14, { door, deep: 0.26, seed: 14 }); yield; s.down(door.x - door.w / 2, 0, 0.04); smallDoor(s, door.w, door.h - 0.01, "#a5654a", "#ff9a3c"); s.up(); const ring = 0.24; s.down(ring, 0.6, 0.165); s.rope(Array.from({ length: 13 }, (_, i) => [Math.cos(i * 0.5236) * 0.055, Math.sin(i * 0.5236) * 0.055 - 0.05, 0.012] as P3), 0.0115, IRON.light, 6, 26); s.box(0.07, 0.07, 0.02, IRON.mid).up(); s.up(); yield; this.bench.put(s, this.group, { ink: 1.2, fog: 0, shadow: true });
     const c = Math.cos(WALL.yaw), q = Math.sin(WALL.yaw), at = (x: number, z: number) => [WALL.x + x * c + z * q, WALL.z - x * q + z * c] as const, [rx, rz] = at(ring, 0.19); this.ring.set(rx, F + 0.5, rz); const [lx, lz] = at(door.x, 0.16), l = glow(this.tools.stage.air, "#ff9a45", 0.3, { flicker: 0.06 }); l.position.set(lx, F + 0.4, lz); much(l, 0.34); this.group.add(l);
+    yield;
     // An iron arm over the door carries a small lantern: whoever may pass is seen.
     const a = this.bench.shape(0.002), p = this.bench.shape(0.001), [ax, az] = at(door.x - 0.4, 0.24), y = F + 0.86; a.rope([[ax - 0.02, y + 0.12, az - 0.16], [ax, y + 0.27, az - 0.1], [ax, y + 0.27, az], [ax, y + 0.17, az]], 0.0115, IRON.dark, 6, 12); a.down(ax, y, az); p.down(ax, y, az); ironLantern(a, null, 0.95); this.panes(p, 0.95); a.up(); p.up(); this.bench.put(a, this.group, { ink: 1.15, fog: 0 }); this.bench.put(p, this.group, { ink: 0, own: plain(this.tools.stage.air) }); const al = glow(this.tools.stage.air, "#ff8a36", 0.6, { flicker: 0.06, hard: 1.8 }); al.position.set(ax, y, az + 0.05); much(al, 0.45); this.group.add(al);
+    yield;
     // His cord: twice round the waist, a big knot, two ends.
     const g = this.part("belt"), b = this.bench.shape(0.001), tw = (p2: Vector3) => (Math.sin(Math.atan2(p2.z, p2.x) * 30 + p2.y * 200) > 0 ? "#e0a764" : "#b87840"); for (const [y0, k] of [[0.012, 1], [-0.022, 1.02]] as const) b.rope(Array.from({ length: 21 }, (_, i) => { const a2 = (i / 20) * TURN; return [Math.cos(a2) * 0.15 * k, y0 - Math.sin(a2) * 0.022, Math.sin(a2) * 0.122 * k] as P3; }), 0.0165, tw, 7, 44); b.down(0.06, -0.028, 0.12).ball(0.034, "#e0a764", 9, 7).up(); for (const [x, l2] of [[0.045, 0.15], [0.085, 0.11]] as const) { b.rope([[0.06, -0.03, 0.135], [x, -0.03 - l2 * 0.5, 0.16], [x + 0.005, -0.03 - l2, 0.15]], (t) => 0.0125 - t * 0.003, "#d99a58", 6, 8); b.down(x + 0.005, -0.045 - l2, 0.15).stick(0.017, 0.011, 0.03, "#b87840", 7).up(); } this.bench.put(b, this.beltR, { ink: 1.2, fog: 0 }); g.add(this.beltR, this.beltLine.mesh, this.beltLine.line);
   }
@@ -360,4 +372,5 @@ class Soil implements Corner {
     const p = PLACES[this.spot].lamp, v = this.lent.mine.lamp, w = Math.min(1, dt * 3); v.x += (p[0] - v.x) * w; v.y += (p[1] - v.y) * w; v.z += (p[2] - v.z) * w; const reach = p[3] * (this.spot === "" ? 0.55 + 0.45 * clamp(rich + 0.2) : 1); v.w += (reach - v.w) * w;
   }
 }
-export const make = (t: Tools): Corner => new Soil(t);
+/** The place, put together in small steps by whoever wants to have it. */
+export function* make(t: Tools): Work<Corner> { const s = new Soil(t); yield* s.build(); return s; }

@@ -12,6 +12,7 @@
 import { BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, Group, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector3, type Object3D } from "three";
 import type { Actor } from "../actor";
 import type { Facts } from "../api";
+import type { Work } from "../chores";
 import { coinColours, hashOf } from "../coin";
 import type { Corner, Stand, Tools } from "../corner";
 import { Film, type Script } from "../film";
@@ -43,36 +44,39 @@ class Market implements Corner {
   readonly group = new Group(); readonly box = { x: 4, y: 9, w: 14, h: 4 };
   readonly points = new Map<string, Object3D | Vector3>(); readonly touch = new Map<string, { at: Object3D | Vector3; r: number }>();
   private readonly air0 = new Group(); private readonly tree = new Group(); private readonly left = new Group(); private readonly right = new Group(); private readonly under = new Group();
-  private readonly far: Mesh; private readonly ropes: Mesh[] = []; private readonly ropeY: Spring[] = []; private readonly strings: Strings; private readonly glows: Glows; private readonly shapes: BufferGeometry[]; private readonly knot: BufferGeometry;
+  private far!: Mesh; private readonly ropes: Mesh[] = []; private readonly ropeY: Spring[] = []; private strings!: Strings; private glows!: Glows; private shapes: BufferGeometry[] = []; private knot!: BufferGeometry;
   private readonly kites = new Map<string, Kite>(); private sky: Sky | null = null; private spot: Spot = ""; private room = ""; private t0 = 0; private came = 0; private me: Actor | null = null; private lit = false;
   private readonly look = new Vector3(1.4, 9.6, 0.9); private lookAt = 0; private see: Vector3 | null = null; private film: Film | null = null; private scarf = new Color("#ff7a5c");
-  private readonly slope: Slope; private where: Stand | null = null;
+  private slope!: Slope; private where: Stand | null = null;
 
-  constructor(private readonly t: Tools) {
-    const { light, air } = t.stage; this.group.add(this.air0, this.tree, this.left, this.right, this.under); this.far = cloudsea(air, { w: 44, up: 12, down: 9 }); this.air0.add(this.far, swifts(air, 7, { at: [2.4, 10.1, -9], wide: 4.6, size: 0.17 }));
-    this.shapes = [0, 1, 2, 3, KITE].map(skyThing); this.strings = new Strings(air, light, SLOTS); this.glows = new Glows(air, SLOTS); this.air0.add(this.glows.mesh, this.strings.mesh);
+  constructor(private readonly t: Tools) { this.group.add(this.air0, this.tree, this.left, this.right, this.under); }
+  /** Everything that stands and hangs here, one small piece after the other. */
+  *build(): Generator<void> {
+    const { light, air } = this.t.stage; this.far = cloudsea(air, { w: 44, up: 12, down: 9 }); this.air0.add(this.far, swifts(air, 7, { at: [2.4, 10.1, -9], wide: 4.6, size: 0.17 })); yield;
+    for (const i of [0, 1, 2, 3, KITE]) { this.shapes.push(skyThing(i)); yield; } this.strings = new Strings(air, light, SLOTS); this.glows = new Glows(air, SLOTS); this.air0.add(this.glows.mesh, this.strings.mesh); yield;
     const r = new Shape(0); r.sheet(120, 1, (u, v) => [(u - 0.5) * 16, (v - 0.5) * 0.017, 0], "#fff2dc"); for (let i = 0; i < 40; i++) r.down((i - 19.5) * 0.4, 0, 0.002, 0, 0, i % 2 ? 0.5 : -0.4).sheet(1, 1, (u, v) => [(u - 0.5) * 0.022, (v - 0.5) * 0.06, 0], "#fff2dc").up();
     const chalk = r.geometry(); for (let i = 0; i < 3; i++) { const m = new Mesh(chalk, new ShaderMaterial({ uniforms: { uA: { value: 0 }, uGrey: air.u.uGrey }, transparent: true, depthWrite: false, side: DoubleSide, vertexShader: "varying float vX; void main(){ vX = position.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: "uniform float uA; varying float vX; void main(){ gl_FragColor = vec4(1.0, 0.94, 0.86, uA * (0.78 + 0.22 * step(0.25, fract(vX * 23.0 + sin(vX * 7.0))))); }" })); m.frustumCulled = false; m.renderOrder = -1; this.ropes.push(m); this.ropeY.push(new Spring(9.4, 9.4, 3)); this.air0.add(m); }
-    const k = new Shape(0); k.rope([[-0.13, 0.0, 0.05], [0, 0.03, 0.075], [0.13, 0.0, 0.05], [0.1, -0.01, -0.06], [0, 0.01, -0.09], [-0.1, -0.01, -0.06], [-0.13, 0, 0.05]], 0.034, "#ffffff", 7, 22); for (const [e, l] of [[-1, 0.42], [1, 0.34]] as const) k.sheet(2, 7, (u, v) => [e * (0.02 + v * 0.13) + (u - 0.5) * (0.07 + v * 0.07), -v * l, 0.09 + 0.03 * Math.sin(v * 4)], "#ffffff", { sway: (p) => p.y * p.y * 1.6 }); this.knot = k.geometry();
-    this.build(); this.air0.add(petals(light, air, { n: 34, box: [6, 4, 3.4], at: [1.2, 8.2, -0.6], size: 0.021, colours: ["#ff9fb8", "#ffc1a0", "#f7809a", "#ffe0c4"] }));
+    yield; const k = new Shape(0); k.rope([[-0.13, 0.0, 0.05], [0, 0.03, 0.075], [0.13, 0.0, 0.05], [0.1, -0.01, -0.06], [0, 0.01, -0.09], [-0.1, -0.01, -0.06], [-0.13, 0, 0.05]], 0.034, "#ffffff", 7, 22); for (const [e, l] of [[-1, 0.42], [1, 0.34]] as const) k.sheet(2, 7, (u, v) => [e * (0.02 + v * 0.13) + (u - 0.5) * (0.07 + v * 0.07), -v * l, 0.09 + 0.03 * Math.sin(v * 4)], "#ffffff", { sway: (p) => p.y * p.y * 1.6 }); this.knot = k.geometry(); yield;
+    yield* this.wood(); this.air0.add(petals(light, air, { n: 34, box: [6, 4, 3.4], at: [1.2, 8.2, -0.6], size: 0.021, colours: ["#ff9fb8", "#ffc1a0", "#f7809a", "#ffe0c4"] })); yield;
     this.slope = new Slope(light, air); this.slope.group.position.set(COIN, FLOOR, 0); this.group.add(this.slope.group);
   }
   private solid(s: Shape, into: Object3D, ink = 1.3) { const { light, air } = this.t.stage, g = s.geometry(), m = new Mesh(g, paint(light, air, { fog: 0 })), l = new Mesh(g, inkLine(light, air, ink)); m.frustumCulled = l.frustumCulled = false; into.add(m, l); return m; }
-  private build() {
+  private *wood(): Generator<void> {
     const { light, air } = this.t.stage, leaves = { dark: "#3b2166", mid: "#8c3f7e", light: "#f58f6a", through: 0.3 }, r = seeded(5);
     // The stem, the round deck, struts, posts and the rail one leans on.
-    const s = new Shape(0.01); trunk(s, { x: STEM.x, y: FLOOR - 2.2, z: STEM.z, r: STEM.r, h: 6.4, lean: -0.05, seed: 6, sides: 15, rows: 34, dark: "#4a2b52", light: "#9a5f62", marks: ["#3d2244", "#b47a6c", "#3d2244"], limbs: [[4.5, 0.5, 1.5, 0.9], [4.9, 2.5, 1.2, 1.0], [5.2, -0.4, 1.3, 1.0], [2.05, 1.2, 0.9, 0.25]] }); this.solid(s, this.tree, 1.5);
-    const d = new Shape(0.003); deck(d, STEM.x - R, STEM.x + R, FLOOR, STEM.z, R, STEM.x);
+    const s = new Shape(0.01); trunk(s, { x: STEM.x, y: FLOOR - 2.2, z: STEM.z, r: STEM.r, h: 6.4, lean: -0.05, seed: 6, sides: 15, rows: 34, dark: "#4a2b52", light: "#9a5f62", marks: ["#3d2244", "#b47a6c", "#3d2244"], limbs: [[4.5, 0.5, 1.5, 0.9], [4.9, 2.5, 1.2, 1.0], [5.2, -0.4, 1.3, 1.0], [2.05, 1.2, 0.9, 0.25]] }); yield; this.solid(s, this.tree, 1.5); yield;
+    const d = new Shape(0.003); deck(d, STEM.x - R, STEM.x + R, FLOOR, STEM.z, R, STEM.x); yield;
     const ring = (a: number, q: number, y: number): [number, number, number] => [STEM.x + Math.sin(a) * q, y, STEM.z + Math.cos(a) * q], posts = Array.from({ length: 8 }, (_, i) => ring(YAW - 1.62 + i * 0.62 - 0.27, R - 0.05, FLOOR)); d.rope(Array.from({ length: 25 }, (_, i) => ring((i / 24) * 6.2832, R - 0.07, FLOOR - 0.085)), 0.042, "#7a4640", 7, 48);
     for (let i = 0; i < 6; i++) { const a = i * 1.047 + 0.4, [x, , z] = ring(a, R - 0.12, 0), [u, , w] = ring(a, STEM.r * 0.9, 0); d.rope([[x, FLOOR - 0.1, z], [u, FLOOR - 0.95, w]], 0.036, "#6b4059", 7, 4); }
-    railing(d, posts, RAIL - 0.02, { ropes: [0.52], sag: 0.05 }); d.rope(Array.from({ length: 23 }, (_, i) => ring(YAW - 1.9 + i * 0.205, R - 0.05, FLOOR + RAIL + 0.006 * Math.sin(i * 1.7))), 0.027, "#a5654a", 8, 60);
+    yield;
+    railing(d, posts, RAIL - 0.02, { ropes: [0.52], sag: 0.05 }); d.rope(Array.from({ length: 23 }, (_, i) => ring(YAW - 1.9 + i * 0.205, R - 0.05, FLOOR + RAIL + 0.006 * Math.sin(i * 1.7))), 0.027, "#a5654a", 8, 60); yield;
     // A basket with folded paper and a coil of string: somebody lights these every evening.
-    const [bx, , bz] = ring(YAW - 1.02, R - 0.42, 0); d.down(bx, FLOOR, bz, 0, 0.4, 0).pot([[0, 0.01], [0.13, 0], [0.16, 0.07], [0.175, 0.19], [0.16, 0.2], [0.15, 0.1], [0, 0.09]], ((p: Vector3) => (Math.sin(p.y * 170) * Math.sin(Math.atan2(p.x, p.z) * 14) > 0 ? "#c08a58" : "#9a6545")) as unknown as string, 18); for (const [x, z, c, a] of [[-0.05, 0.02, "#e9dccb", 0.5], [0.06, -0.03, "#d9c6d2", -0.4], [0.02, 0.07, "#efe3cf", 0.1]] as const) d.down(x, 0.19, z, 0.5, a, 0.3).stick(0.05, 0.05, 0.14, c, 10).up(); d.up(); this.solid(d, this.tree, 1.3);
-    const crown: Tuft[] = []; for (let i = 0; i < 15; i++) { const a = i * 2.399 + 0.6, q = 0.55 + 0.75 * Math.sqrt((i + 0.5) / 15), [x, , z] = ring(a, q * R, 0); crown.push({ x, y: FLOOR - 0.5 - r() * 0.45, z: z - 0.15, r: 0.34 + r() * 0.2 }); } this.tree.add(foliage(light, air, crown, { seed: 8, per: 24, size: 0.4, sway: 0.05, ...leaves }));
+    const [bx, , bz] = ring(YAW - 1.02, R - 0.42, 0); d.down(bx, FLOOR, bz, 0, 0.4, 0).pot([[0, 0.01], [0.13, 0], [0.16, 0.07], [0.175, 0.19], [0.16, 0.2], [0.15, 0.1], [0, 0.09]], ((p: Vector3) => (Math.sin(p.y * 170) * Math.sin(Math.atan2(p.x, p.z) * 14) > 0 ? "#c08a58" : "#9a6545")) as unknown as string, 18); for (const [x, z, c, a] of [[-0.05, 0.02, "#e9dccb", 0.5], [0.06, -0.03, "#d9c6d2", -0.4], [0.02, 0.07, "#efe3cf", 0.1]] as const) d.down(x, 0.19, z, 0.5, a, 0.3).stick(0.05, 0.05, 0.14, c, 10).up(); d.up(); yield; this.solid(d, this.tree, 1.3); yield;
+    const crown: Tuft[] = []; for (let i = 0; i < 15; i++) { const a = i * 2.399 + 0.6, q = 0.55 + 0.75 * Math.sqrt((i + 0.5) / 15), [x, , z] = ring(a, q * R, 0); crown.push({ x, y: FLOOR - 0.5 - r() * 0.45, z: z - 0.15, r: 0.34 + r() * 0.2 }); } this.tree.add(foliage(light, air, crown, { seed: 8, per: 24, size: 0.4, sway: 0.05, ...leaves })); yield;
     // Boughs that come into the picture from its two upper corners, and leaves close by at its foot. They stand where this picture ends.
     const bough = (into: Group, side: 1 | -1, seed: number) => { const b = new Shape(0.004), q = seeded(seed), tufts: Tuft[] = []; b.rope([[-side * 0.5, 0.2, -0.3], [side * 0.25, 0.06, -0.25], [side * 0.85, -0.02, -0.2], [side * 1.5, 0.12, -0.2]], (t) => 0.075 * (1 - t * 0.75), "#80506a", 8, 18); b.rope([[side * 0.5, 0.02, -0.22], [side * 0.72, -0.16, -0.12], [side * 0.86, -0.3, -0.06]], (t) => 0.03 * (1 - t * 0.6), "#80506a", 6, 8); this.solid(b, into, 1.3); for (let i = 0; i < 9; i++) { const u = i / 8; tufts.push({ x: side * (-0.3 + u * 1.75), y: 0.2 - 0.16 * Math.sin(u * 3) + (q() - 0.5) * 0.22 + u * 0.08, z: -0.2 + (q() - 0.5) * 0.4, r: 0.36 - u * 0.17 + q() * 0.06 }); } into.add(foliage(light, air, tufts, { seed, per: 26, size: 0.36, sway: 0.09, ...leaves })); };
-    bough(this.left, 1, 3); bough(this.right, -1, 4);
-    const low: Tuft[] = [[-0.1, 0, 0, 0.34], [-0.5, -0.1, 0.05, 0.3], [-0.85, -0.22, 0, 0.26]].map(([x, y, z, q]) => ({ x: x!, y: y!, z: z!, r: q! })); this.under.add(foliage(light, air, low, { seed: 12, per: 24, size: 0.4, sway: 0.08, ...leaves, dark: "#2a1650", mid: "#5f2c68", light: "#b9566c" }));
+    bough(this.left, 1, 3); yield; bough(this.right, -1, 4); yield;
+    const low: Tuft[] = [[-0.1, 0, 0, 0.34], [-0.5, -0.1, 0.05, 0.3], [-0.85, -0.22, 0, 0.26]].map(([x, y, z, q]) => ({ x: x!, y: y!, z: z!, r: q! })); this.under.add(foliage(light, air, low, { seed: 12, per: 24, size: 0.4, sway: 0.08, ...leaves, dark: "#2a1650", mid: "#5f2c68", light: "#b9566c" })); yield;
   }
 
   // ── how it is looked at ───────────────────────────────────────────────
@@ -403,4 +407,5 @@ class Slope {
 
 /** Cloth in one colour, whatever the hand that cut it had in mind. */
 const tint = (m: ShaderMaterial, c: Color) => { m.uniforms.uTint = { value: c }; m.fragmentShader = m.fragmentShader.replace("void main(){", "uniform vec3 uTint; void main(){").replace(/\bvC\b(?!;)/g, "uTint"); return m; };
-export const make = (t: Tools): Corner => new Market(t);
+/** The place, put together in small steps by whoever wants to have it. */
+export function* make(t: Tools): Work<Corner> { const m = new Market(t); yield* m.build(); return m; }

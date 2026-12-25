@@ -12,17 +12,11 @@ import { mouth, play, rest, shout, utter } from "../kit";
 import { BeatsBehind, BeatsFront, useBeats, type Shown } from "./Beats";
 import { Before } from "./before";
 import type { Door } from "./door";
+import { canDraw, LOST, nowStands, theEngine } from "./early";
 import { useFrame } from "./frame";
 import { moveSky, Sky } from "./Sky";
 
-/** Before anything else, whether it is worth trying: no country on a phone that saves data, or where the owner wants things to stand still, or where it was lost a moment ago. */
 export type Paint = "drawn" | "painted" | "waiting";
-const LOST = "merrymen.world.lost";
-function canDraw(): boolean {
-  try { const at = Number(sessionStorage.getItem(LOST)); if (at && Date.now() - at < 10 * 60_000) return false; } catch { /* no memory, no matter */ }
-  const net = (navigator as { connection?: { saveData?: boolean } }).connection; if (net?.saveData) return false;
-  const c = document.createElement("canvas"), gl = c.getContext("webgl2", { failIfMajorPerformanceCaveat: true }); if (!gl) return false; gl.getExtension("WEBGL_lose_context")?.loseContext(); return true;
-}
 
 export function Stage({ grey, words, onPaint }: { grey?: boolean; words: { got: string; sold: string; sent: string }; onPaint?: (p: Paint) => void }) {
   const f = useFrame(), door = f.world as Door, canvas = useRef<HTMLCanvasElement>(null), still = useRef<HTMLCanvasElement>(null), sky = useRef<HTMLDivElement>(null), [paint, setPaint] = useState<Paint>("waiting"), [shown, beat] = useBeats(words), [ready, setReady] = useState(false), [settled, setSettled] = useState(false);
@@ -35,13 +29,14 @@ export function Stage({ grey, words, onPaint }: { grey?: boolean; words: { got: 
       if (b.kind === "sound") { play(b.name as never); return; } if (b.kind === "voice") { if (b.name) utter(b.name, b); else rest(); return; }
       if (b.kind === "shout") shout(loud.current[b.text], b.text === "got" ? "aha" : undefined); beat(b);
     };
-    const painted = async () => { const m = await import("../engine/still"); if (off || !still.current) return; door.let(new m.Painted(still.current, { calm: () => calm.current, onSky, onBeat, onReady: () => { if (!off) setReady(true); } })); set("painted"); };
+    const painted = async () => { const m = await import("../engine/still"); if (off || !still.current) return; door.let(new m.Painted(still.current, { calm: () => calm.current, onSky, onBeat, onReady: () => { if (!off) setReady(true); nowStands(); } })); set("painted"); };
     const drawn = async () => {
-      const m = await import("../engine/world"); if (off || !canvas.current) return; let gone = false;
+      const m = await theEngine(); if (off || !canvas.current) return; let gone = false;
       const lost = (why: string) => { if (gone || off) return; gone = true; console.warn("[merrymen] the drawn world stopped:", why); try { sessionStorage.setItem(LOST, String(Date.now())); } catch { /* as above */ } setReady(false); door.close(); void painted(); };
-      try { door.let(new m.Drawn(canvas.current, { calm: () => calm.current, onSky, onBeat, mouth, onReady: () => { if (!off && !gone) setReady(true); }, onLost: lost })); set("drawn"); } catch (e) { lost(e instanceof Error ? e.message : "start"); }
+      // Where there is no graphics card to draw with it says so here, and the painted country stands there instead.
+      try { const w = await m.Drawn.make(canvas.current, { calm: () => calm.current, onSky, onBeat, mouth, onReady: () => { if (!off && !gone) setReady(true); nowStands(); }, onLost: lost }); if (off) { w.dispose(); return; } door.let(w); set("drawn"); } catch (e) { lost(e instanceof Error ? e.message : "start"); }
     };
-    // The words come first: the country is fetched when the page has been drawn once and has a moment.
+    // The words come first: the country is built when the page has been drawn once and has a moment.
     const go = () => { if (!off) void (canDraw() ? drawn() : painted()).catch(() => { if (!off) void painted().catch(() => {}); }); }, idle = window.requestIdleCallback; if (idle) { const id = idle(go, { timeout: 900 }); quit = () => window.cancelIdleCallback(id); } else { const id = setTimeout(go, 180); quit = () => clearTimeout(id); }
     return () => { off = true; quit?.(); door.close(); };
   }, [door, beat]);
