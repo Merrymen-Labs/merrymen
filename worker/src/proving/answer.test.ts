@@ -37,6 +37,18 @@ test("a rule that was changed is another way under the same name: the one that i
   assert.ok(a.on);
   assert.deepEqual([a.ways[0]!.dollars, a.ways[0]!.days], [101, 1]);
 });
+test("two that began on one day: the one that is written down now is shown, whichever name sorts first", () => {
+  const mine = wayId(RULES[0]!);
+  for (const other of ["trencher.0000000000", "trencher.ffffffffff"]) for (const days of [[row(other, DAY, { dollars: 12 }), row(mine, DAY, { dollars: 101 })], [row(mine, DAY, { dollars: 101 }), row(other, DAY, { dollars: 12 })]]) {
+    const a = provingAnswer({ days, newest }, NOW);
+    assert.ok(a.on);
+    assert.equal(a.ways[0]!.dollars, 101, other);
+  }
+  // Whoever answers may be older than what is at work: then the one that is at work is shown all the same.
+  const a = provingAnswer({ days: [row(mine, DAY - 1), row("trencher.0000000000", DAY, { dollars: 12 })], newest }, NOW);
+  assert.ok(a.on);
+  assert.equal(a.ways[0]!.dollars, 12);
+});
 test("the gate's last word stays until it is asked again", () => {
   const way = wayId(RULES[0]!), said = { asked: "2026-12-01", may: false } as never, a = provingAnswer({ days: [row(way, DAY - 1, { gate: said }), row(way, DAY)], newest }, NOW);
   assert.ok(a.on);

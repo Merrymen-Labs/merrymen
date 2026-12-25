@@ -6,7 +6,7 @@
  */
 import type { GateSaid } from "./book";
 import { GATE, SURE_PERCENT } from "./gate";
-import { FLIPPERS, START, WAY_KEYS, type WayKey } from "./rules";
+import { FLIPPERS, RULES, START, WAY_KEYS, wayId, type WayKey } from "./rules";
 import type { readDays } from "./store";
 
 /** `way`, and what 50, 500 and 950 of the 1,000 flippers have at most, at the end of a day. Dollars. */
@@ -42,6 +42,7 @@ export type ProvingAnswer = { on: false } | {
 };
 
 const POINTS = 60;
+const WRITTEN = new Set(RULES.map(wayId));
 /** Without a look for this long nobody is at work there, whatever the setting says. */
 const SILENT_SEC = 2 * 86_400;
 const iso = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
@@ -52,9 +53,9 @@ export function provingAnswer(read: Awaited<ReturnType<typeof readDays>>, nowSec
   if (!read?.newest || !read.days.length || nowSec - read.newest.at > SILENT_SEC) return { on: false };
   const ways: WayAnswer[] = [];
   for (const key of WAY_KEYS) {
-    // A changed rule is another way under the same key: the one that is at work now, then the younger one.
+    // A changed rule is another way under the same key: the one that is at work now, then the one that is written down now, then the younger one.
     const mine = read.days.filter((d) => d.way.startsWith(`${key}.`)), named = [...new Set(mine.map((d) => d.way))].map((way) => mine.filter((d) => d.way === way));
-    const rows = named.sort((a, b) => b.at(-1)!.day - a.at(-1)!.day || b[0]!.day - a[0]!.day)[0];
+    const now = (d: typeof mine) => Number(WRITTEN.has(d[0]!.way)), rows = named.sort((a, b) => b.at(-1)!.day - a.at(-1)!.day || now(b) - now(a) || b[0]!.day - a[0]!.day)[0];
     if (!rows) continue;
     const first = rows[0]!, last = rows.at(-1)!;
     ways.push({
