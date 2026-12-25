@@ -1,7 +1,7 @@
 /* The two huts: Perps and Solana. Every class begins with hut-. */
 .hut { text-align: center; }
 .hut > .mw-say, .hut > .mw-why, .hut-means + .mw-say { margin-inline: auto; }
-.hut > .mw-say:first-child { margin-top: 8px; } .hut > .hut-note:first-child { margin-top: 16px; }
+.hut > .mw-say:first-child, .hut-head > .mw-say:first-child { margin-top: 17px; } .hut-head > .mw-say { margin-inline: auto; } .hut > .hut-note:first-child { margin-top: 16px; }
 .hut .mw-why { margin-top: 10px; font-size: 18px; }
 .hut-sky .mw-air { margin: 2px 0 0; font-size: 17px; line-height: 1.3; color: var(--num); }
 
@@ -25,7 +25,7 @@
 /* one trade as land: a strip torn out of the evening, from one side of the page to the other */
 .hut-slope-box { margin: 12px -22px 0; }
 .hut-slope { position: relative; overflow: hidden; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; } .hut-slope:active { cursor: grabbing; }
-.hut-marks, .hut-tag { position: absolute; left: 0; top: 0; } .hut-marks { inset: 0; pointer-events: none; }
+.hut-marks, .hut-tag { position: absolute; left: 0; top: 0; } .hut-marks { inset: 0; pointer-events: none; } .hut-pup, .hut-tag-now { z-index: 1; }
 .hut-pup { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; outline: 0; }
 .hut-pup-in { position: absolute; left: -25px; bottom: -4px; width: 50px; height: 72px; display: block; }
 .hut-pup-in > .mw-face-box, .hut-pup-in > :last-child { position: absolute; left: 0; top: 0; }
@@ -42,6 +42,30 @@
 .hut-falls path { animation: hut-fall 6.4s cubic-bezier(.5, 0, .9, .6) infinite; } .hut-falls path:nth-child(2) { animation-delay: .22s; } .hut-falls path:nth-child(3) { animation-delay: .5s; }
 @keyframes hut-fall { 0%, 70% { translate: 0 0; opacity: 1; } 71% { translate: 1px 0; } 73% { translate: -1px 0; } 88% { translate: -9px 150px; opacity: 1; } 89%, 100% { translate: -9px 150px; opacity: 0; } }
 .hut-fog path { animation: hut-fog 9s ease-in-out infinite alternate; } .hut-fog path + path { animation-duration: 6.5s; animation-delay: -3s; } @keyframes hut-fog { to { transform: translateX(16px); } }
+
+/* what a price did */
+.hut-ridge { cursor: ew-resize; } .hut-ridge:active { cursor: ew-resize; } .hut-ridge-fog { cursor: default; } .hut-ridge-fog[data-still] .hut-fog path { animation: none; }
+.hut-far { position: absolute; left: 0; top: 0; white-space: nowrap; font: 600 14px/1.15 var(--say); color: #fff6e6; text-shadow: 0 0 4px #1c1240, 0 0 4px #1c1240, 0 1px 3px #1c1240; }
+.hut-hour { position: absolute; bottom: 17px; white-space: nowrap; font: 600 14px/1 var(--say); color: #ffe9c9; text-shadow: 0 0 3px #4c1f08, 0 0 3px #4c1f08, 0 1px 2px #4c1f08; }
+.hut-market > .mw-words { margin-top: 4px; }
+.hut-all { margin-top: 6px; } .hut-all h3 { margin: 16px 0 0; font: 400 21px/1.2 var(--big); color: var(--on); } .hut-all p { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; margin: 2px 0 0; }
+.hut-told { margin-top: 14px; } .hut-left { text-align: start; margin-inline: 0; }
+
+/* what happened: one path down the page, and what lies beside it */
+.hut-quiet { color: var(--quiet); } .hut-small { font: 500 15px/1.2 var(--say); color: var(--quiet); } .hut-loud { color: var(--on); font-weight: 600; }
+.hut-path { position: relative; margin-top: 18px; text-align: start; } .hut-path-top { display: block; width: 56px; height: 56px; margin: 0 0 2px -9px; }
+.hut-path::before { content: ""; position: absolute; left: 18px; top: 52px; bottom: 30px; width: 0; border-left: 4px dotted #8f74b5; }
+.hut-path .mw-ruled { display: none; } .hut-path .mw-row-art { position: relative; } .hut-path .mw-row-art svg { position: relative; } .hut-path .mw-row-art::before { content: ""; position: absolute; inset: -5px -5px; border-radius: 50% 46% 52% 48%; background: var(--hill); }
+.hut-day { position: relative; margin: 10px 0 0; padding-inline-start: 46px; font: 400 23px/1.2 var(--big); color: var(--on); }
+/* its numbers, its permission, no deposit, stop all */
+.hut-rows, .hut-addr { margin-top: 14px; text-align: start; } .hut-addr { text-align: center; }
+.hut-lamp { display: grid; justify-items: center; margin: 6px 0 2px; } .hut-lamp[data-lit] svg { filter: drop-shadow(0 0 12px #ffc93caa); animation: hut-lit 3.4s ease-in-out infinite alternate; } .hut-lamp:not([data-lit]) svg { filter: grayscale(.8) brightness(.7); }
+@keyframes hut-lit { to { filter: drop-shadow(0 0 22px #ffc93cee); } }
+.hut-terms { margin-top: 18px; display: grid; justify-items: center; gap: 2px; } .hut-terms > .mw-say { margin-inline: auto; } .hut-cap { width: 100%; margin-top: 6px; } .hut-tick { margin: 14px 0 12px; max-width: 34em; text-align: start; }
+.hut-permit .mw-note { margin-top: 18px; } .hut-permit .mw-fold { margin-top: 14px; text-align: center; }
+.hut-stopall, .hut-stopall-ask { display: grid; justify-items: center; gap: 12px; } .hut-stopall { margin-top: 8px; } .hut-stopall-ask { outline: 0; }
+.hut-bill { position: relative; width: 250px; height: 132px; margin: 8px auto 14px; transform-origin: 50% 0; animation: hut-flutter 4.6s ease-in-out infinite alternate; } .hut-bill svg { overflow: visible; } .hut-bill-f { position: absolute; left: 88px; top: 24px; width: 74px; height: 74px; }
+@keyframes hut-flutter { from { transform: rotate(-3.5deg) translateY(0); } to { transform: rotate(2.6deg) translateY(5px); } }
 
 .hut-means { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; text-align: start; } .hut-means li { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; } .hut-means p { margin: 0; font: 500 17px/1.38 var(--say); color: var(--on); text-wrap: pretty; } .hut-means svg { display: block; overflow: visible; }
 .hut-one { margin-top: 16px; display: grid; justify-items: center; gap: 4px; }
@@ -66,7 +90,7 @@
 /* beside the world: the strip stays inside the wall, torn on every side */
 .f[data-lay="wall"] .hut-slope-box { margin-inline: -28px -24px; }
 @media (max-width: 359px) { .hut-tag { font-size: 14px; padding-inline: 7px; } .hut-tag-now b { font-size: 26px; } .hut-golds { gap: 4px 22px; font-size: 22px; } .hut-bar-l { font-size: 21px; } }
-@media (prefers-reduced-motion: reduce) { .hut-plank, .hut-blade, .hut-falls path, .hut-fog path { animation: none; } .hut-bar-pole, .hut-bar-b { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hut-plank, .hut-blade, .hut-falls path, .hut-fog path, .hut-lamp svg, .hut-bill { animation: none; } .hut-bar-pole, .hut-bar-b { transition: none; } }
 
 /* a phone on its side: the number stands between the lantern and the rope */
 @media (max-height: 480px) and (max-width: 899px) { .finsky.hut-sky { top: 0; padding-top: 8px; } .hut-sky .mw-big { --big-max: 58px; } }

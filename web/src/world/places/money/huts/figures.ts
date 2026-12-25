@@ -29,6 +29,11 @@ export function per(n: number | null): string {
   const a = Math.abs(n);
   return a > 0 && a < 0.1 ? "<0.1%" : a >= 10 ? `${Math.round(a)}%` : `${String(Math.round(a * 10) / 10)}%`;
 }
+/** A price or a size exactly as it was recorded, only easier to read: "95240.0" is "95,240". No digit that says something is dropped. */
+export function exact(text: string): string {
+  const m = /^(\d+)(?:\.(\d*?)0*)?$/.exec(text); if (!m) return text;
+  return m[1]!.replace(/\B(?=(\d{3})+$)/g, ",") + (m[2] ? `.${m[2]}` : "");
+}
 export function number(text: string | null | undefined): number | null {
   if (typeof text !== "string" || !text.trim()) return null;
   const n = Number(text);

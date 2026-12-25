@@ -22,7 +22,8 @@ export function WayIn({ d }: { d: PerpsDeskState }) {
         : d.phase === "unread" ? <Trouble onRetry={d.refresh} busy={d.busy} retry={say("refresh")}>{say("accountUnread")} {d.error}</Trouble>
         : d.phase === "signed-out" ? <><Say>{say("outSay")}</Say><Why>{say("what1")} {say("what2")} {say("outWhy")}</Why><SignIn onDone={() => { void o.refreshAccount(); d.refresh(); }} /><Golds><Gold href="/perps/join">{say("haveCode")}</Gold></Golds></>
         : <Invited />}
-      <Golds quiet><Gold small href="/withdraw?wallet=perps">{say("out")}</Gold><Gold small href="/perps#stop-all">{say("stopAll")}</Gold></Golds>
+      {/* Prices are open to everybody, with a wallet or without one. */}
+      <Golds quiet><Gold small href="/perps#market">{say("market")}</Gold><Gold small href="/withdraw?wallet=perps">{say("out")}</Gold><Gold small href="/perps#stop-all">{say("stopAll")}</Gold></Golds>
     </OnHill>
   </>;
 }

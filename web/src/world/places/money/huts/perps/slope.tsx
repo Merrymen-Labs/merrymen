@@ -5,7 +5,6 @@
  * along sees what another price would do. That is a picture and nothing else: it asks for nothing and sends nothing.
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Face } from "../../../../kit";
 import { useCalm } from "../../../../kit/calm";
 import { Bounce, clamp, dice, f1, INK, move, rest, seedOf, tear, useSize } from "../../../../kit/hand";
 import { play } from "../../../../kit/sound";
@@ -16,6 +15,8 @@ import { price } from "../figures";
 import { PERPS } from "../words";
 import { groundOf, TALL, type Ground } from "./ground";
 import { Signpost } from "./marks";
+import { usePull } from "./pull";
+import { Pup } from "./pup";
 import { ifAt, landOf, type If, type Trade } from "./trade";
 
 /** How long another price is looked at before everything goes back to what is. */
@@ -45,16 +46,8 @@ export function Slope({ trade: t, slug, look }: { trade: Trade; slug: string | n
   }, [g, stands, calm, w, land.edge, box, what?.ends, what?.worth, t.worth]);
 
   // ── a finger, a mouse, the arrow keys ──
-  const drag = useRef<{ id: number; x: number; on: boolean } | null>(null), can = rests !== null && w > 0;
-  const to = (x: number) => { const r = box.current?.getBoundingClientRect(); if (r?.width) setAsked(clamp((x - r.left) / r.width, 0.02, 0.98)); };
-  const hands = !can ? {} : {
-    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => { if (e.button) return; drag.current = { id: e.pointerId, x: e.clientX, on: false }; },
-    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => { const d = drag.current; if (!d || d.id !== e.pointerId) return; if (!d.on) { if (Math.abs(e.clientX - d.x) < 6) return; d.on = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the finger is gone already */ } } to(e.clientX); },
-    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => { const d = drag.current; drag.current = null; if (d && d.id === e.pointerId) to(e.clientX); },
-    onPointerCancel: () => { const d = drag.current; drag.current = null; if (d?.on) setAsked(null); },
-    // While it is pulled along, the hill does not come with the finger.
-    onTouchMove: (e: React.TouchEvent) => { if (drag.current?.on) e.stopPropagation(); },
-  };
+  const can = rests !== null && w > 0;
+  const hands = usePull(can, { to: (x) => { const r = box.current?.getBoundingClientRect(); if (r?.width) setAsked(clamp((x - r.left) / r.width, 0.02, 0.98)); }, off: () => setAsked(null) });
   const step = (e: React.KeyboardEvent) => { const by = { ArrowLeft: -0.02, ArrowDown: -0.02, ArrowRight: 0.02, ArrowUp: 0.02, PageDown: -0.1, PageUp: 0.1 }[e.key]; if (e.key === "Escape" && asked !== null) { e.preventDefault(); e.stopPropagation(); setAsked(null); return; } if (e.key === "Home" || e.key === "End") { e.preventDefault(); setAsked(e.key === "Home" ? 0.04 : 0.97); return; } if (by === undefined) return; e.preventDefault(); setAsked(clamp((asked ?? rests ?? 0.5) + by, 0.02, 0.98)); };
 
   const p = at === null ? "" : price(at), told = what === null ? null : what.ends === "gone" ? say("toldGone", { price: p }) : what.ends === "stop" ? (what.worth === null ? say("toldStopBare", { price: p }) : say("toldStop", { price: p, worth: amount(what.worth) })) : what.worth === null ? say("toldBare", { price: p }) : say("told", { price: p, worth: amount(what.worth) });
@@ -65,7 +58,7 @@ export function Slope({ trade: t, slug, look }: { trade: Trade; slug: string | n
       <Marks g={g} trade={t} land={land} />
       {rests !== null && <>
         <div ref={pup} className="hut-pup" role="slider" tabIndex={can ? 0 : -1} aria-label={say("pullLabel", { coin: t.coin })} aria-describedby={hint} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((stands ?? 0) * 100)} aria-valuetext={told ?? `${say("coinNow", { coin: t.coin, price: price(t.now) })}. ${t.worth === null ? "" : amount(t.worth)}`} onKeyDown={can ? step : undefined} onBlur={() => setAsked(null)}>
-          <span className="hut-pup-in"><svg viewBox="0 0 10 24" className="hut-pup-stick" aria-hidden="true"><path d="M5 0V23" stroke={INK} strokeWidth={7} strokeLinecap="round" /><path d="M5 0V22.4" stroke="#d9a05c" strokeWidth={3} strokeLinecap="round" /></svg><Face slug={slug} look={look} size={50} /></span>
+          <Pup slug={slug} look={look} />
         </div>
         <div ref={tag} className="hut-tag hut-tag-now" data-what={what ? "" : undefined} aria-hidden="true"><i>{small}</i>{big !== null && <b>{big}</b>}</div>
       </>}
