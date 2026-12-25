@@ -1073,7 +1073,7 @@ There is no single phase. Draw, in this order, whatever holds:
 | `text`, `typeField(key, typed)` | what was typed, function | In the field stands `text[key] ?? String(ours.values[key] ?? SETTINGS_DEFAULTS[key])` |
 | `message` | `string` | Why it was not saved, what the server left out, or what was saved |
 
-After every save that was taken the settings are read again. Two things follow. `message` is emptied together with the old reading, so keep the last sentence yourself if it is to be read. (What the server left out is still there after it, until the next save or Reload.) And figures that were typed but not saved are gone after `save(true)` and `save(false)`: keep "Enable entries" away while `Object.keys(text).length > 0`, or say it before. Never keep "Switch entries off" away.
+After every save that was taken the settings are read again. Two things follow. `message` is emptied together with the old reading, so keep the last sentence yourself if it is to be read. (What the server left out is there again as soon as they are read, until the next save or Reload.) And figures that were typed but not saved are gone after `save(true)` and `save(false)`: keep "Enable entries" away while `Object.keys(text).length > 0`, or say it before. Never keep "Switch entries off" away.
 
 The ten figures are `FIELDS` (`[key, words]`), their limits `PERPS_NUM_BOUNDS` (`@merrymen/core`):
 

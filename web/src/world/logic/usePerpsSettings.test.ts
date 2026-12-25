@@ -8,16 +8,16 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import React, { act } from "react";
-import { json, testDom } from "@/terminal/test-dom";
+import { deferred, json, testDom } from "@/terminal/test-dom";
 import { usePerpsSettings, type PerpsSettingsState } from "./usePerpsSettings";
 
 const OWNER = `0x${"a".repeat(40)}`, OTHER = `0x${"c".repeat(40)}`;
 const originalFetch = globalThis.fetch;
 let ui: ReturnType<typeof testDom>;
 let now: PerpsSettingsState;
-let tenant: string | null, settings: () => Response, reads: number, puts: Record<string, unknown>[];
-/** What the server lists as left out, beside its ok. */
-let ignored: string[] | undefined;
+let tenant: string | null, settings: () => Response | Promise<Response>, reads: number, puts: Record<string, unknown>[];
+/** What the server lists as left out, beside its ok, and what it says instead of ok. */
+let ignored: string[] | undefined, refusal: string | null;
 /** Every sentence that stood on the page, also for one frame only. */
 let shown: string[];
 function Bare({ offered }: { offered: boolean }) { now = usePerpsSettings({ offered }); if (now.message) shown.push(now.message); return null; }
@@ -26,13 +26,13 @@ async function open(offered = true) { await ui.remount(React.createElement(Bare,
 const values = { perpsEnabled: false, perpsMarkets: ["BTC-PERP"], perpsDriver: "perp-trend" };
 
 beforeEach(() => {
-  ui = testDom(); tenant = OWNER; reads = 0; puts = []; ignored = undefined; shown = [];
+  ui = testDom(); tenant = OWNER; reads = 0; puts = []; ignored = undefined; refusal = null; shown = [];
   settings = () => json({ owner: tenant, version: "version-1", values });
   globalThis.fetch = async (input, init) => {
     const path = new URL(String(input), "https://app.example.test").pathname;
     if (path === "/api/auth/session") return json({ hosted: true, address: tenant });
     if (path === "/api/grants") return json({ exists: false, tenant });
-    if (init?.method === "PUT") { puts.push(JSON.parse(String(init.body)) as Record<string, unknown>); return json({ ok: true, ignored }); }
+    if (init?.method === "PUT") { puts.push(JSON.parse(String(init.body)) as Record<string, unknown>); return refusal ? json({ error: refusal }, 503) : json({ ok: true, ignored }); }
     reads++; return settings();
   };
 });
@@ -65,6 +65,18 @@ describe("the Perps settings a drawing may stand on", () => {
     assert.deepEqual(puts, [{ owner: OWNER, perpsEnabled: false }]);
     await open(true);
     assert.equal(now.offOnly, false, "offered: the page asks for a reload instead, as it always has");
+  });
+
+  it("why a save was refused stays to be read, also when the settings were still being read as it came", async () => {
+    const answer = settings, first = deferred<Response>();
+    settings = () => first.promise; refusal = "Somebody else is saving.";
+    await open(false);
+    await act(async () => { await now.save(false); }); await settle();
+    const why = now.message;
+    assert.notEqual(why, "");
+    first.resolve(await answer()); await settle();
+    assert.ok(now.ours);
+    assert.equal(now.message, why);
   });
 
   it("typing and choosing change this field and this market only, and Reload reads again", async () => {
@@ -119,6 +131,19 @@ describe("what the server left out of a save of the Perps settings", () => {
       assert.equal(now.message, sentence);
       assert.deepEqual([...new Set(shown)], [sentence]);
     }
+  });
+
+  it("waits until the settings are read again: a message without settings says that they could not be read", async () => {
+    ignored = ["perpsEnabled"];
+    await open();
+    const answer = settings, again = deferred<Response>();
+    settings = () => again.promise;
+    await save(false);
+    assert.equal(now.ours, null);
+    assert.equal(now.message, "");
+    again.resolve(await answer()); await settle();
+    assert.ok(now.ours);
+    assert.equal(now.message, 'Not saved: the server left out "New entries".');
   });
 
   it("is said beside a reading that failed after it, and to nobody but the login that saved", async () => {

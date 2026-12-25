@@ -36,7 +36,7 @@ export function usePerpsSettings({ offered }: { offered: boolean }) {
   const [markets, setMarkets] = useState<string[]>([]);
   const [driver, setDriver] = useState("perp-trend");
   const [message, setMessage] = useState("");
-  /** What the server left out of the last save, and whose that was. Reading the settings again empties `message`; this is said again after it, until the next save or Reload. */
+  /** What the server left out of the last save, and whose that was. Reading the settings again empties `message`, and a message without settings means that they could not be read. So this is said again once they are, until the next save or Reload. */
   const missed = useRef<{ of: string | null; said: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const flight = useRef(false);
@@ -51,13 +51,14 @@ export function usePerpsSettings({ offered }: { offered: boolean }) {
   useEffect(() => {
     let active = true;
     const still = () => missed.current?.of === owner ? missed.current.said : "";
-    setSettings(null); setText({}); setMessage(still());
+    setSettings(null); setText({}); setMessage("");
     if (!account || account.session.hosted && !owner) return;
     void requestJson<SettingsRead>(walletUrl("/api/settings", "perps")).then(async value => {
       const verified = await fetchAccountForSession(account.session, "perps");
       if (!active) return;
       if (verified.kind !== "ready" || !value || typeof value.values !== "object" || value.values === null || typeof value.version !== "string" || (value.owner?.toLowerCase() !== owner?.toLowerCase())) throw new Error("Settings could not be verified for this account.");
       setSettings(value); setMarkets(value.values.perpsMarkets ?? SETTINGS_DEFAULTS.perpsMarkets); setDriver(value.values.perpsDriver ?? SETTINGS_DEFAULTS.perpsDriver);
+      if (still()) setMessage(still());
     }).catch(error => { if (active) setMessage([still(), error instanceof Error ? error.message : "Could not read Perps settings."].filter(Boolean).join(" ")); });
     return () => { active = false; };
   }, [owner, account?.session.hosted, !!account, revision]);
