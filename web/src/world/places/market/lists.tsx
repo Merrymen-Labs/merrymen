@@ -34,7 +34,7 @@ function Nothing({ list, at, of, children }: { list: ListName; at: At; of?: "dis
 /** An older list, with its time. */
 function Older({ list, at }: { list: ListName; at: At }) { const { busy, again } = useAgain("discoveries"), s = at.market[list].state; return s.kind === "old" ? <p className="mk-old">{marketWords(list, s)} <Gold small busy={busy} onPress={again}>{at.say("again")}</Gold></p> : null; }
 /** What we list and what a buyer is, once under the rows. */
-function Foot({ at, buyers, note, children }: { at: At; buyers?: boolean; note?: string; children?: ReactNode }) { return <div className="mk-foot">{children}<p>{THE_BAR}</p>{note ? <p>{note}</p> : null}{buyers ? <p>{at.say("buyersNote")}{at.market.cutShort ? ` ${at.say("cutShort")}` : ""}</p> : null}</div>; }
+function Foot({ at, buyers, note, children }: { at: At; buyers?: boolean; note?: string; children?: ReactNode }) { return <div className="mk-foot">{children}<p>{THE_BAR}</p>{note ? <p>{note}</p> : null}{buyers ? <p>{at.say("valueNote")} {at.say("buyersNote")}{at.market.cutShort ? ` ${at.say("cutShort")}` : ""}</p> : null}</div>; }
 /** What can still be looked at while a list has nothing: a page here is never only a hole. */
 function Meanwhile({ at, title }: { at: At; title: string }) {
   const rows = at.market.stocks.rows.filter((r) => r.priceUsd !== null).slice(0, 5); if (!rows.length) return null;
@@ -80,7 +80,7 @@ export function Fresh({ at }: { at: At }) {
   if (state.kind === "unread") return <Mist>{marketWords("fresh", state)}</Mist>;
   if (!rows.length) return <><Nothing list="fresh" at={at} of={state.kind === "no-scan" ? "discoveries" : undefined} />{scout}<Meanwhile at={at} title={say("meanwhileQuiet")} /></>;
   return <>
-    <Say as="h2" size="m">{say("freshSay")}</Say><Older list="fresh" at={at} />
+    <Say as="h2" size="m">{say("freshSay")}</Say><Older list="fresh" at={at} />{market.freshGap ? <p className="mk-old">{say("freshGap")}</p> : null}
     <p className="mk-heads mk-heads-2"><span>{say("freshHead")}</span><span>{say("freshWay")}</span></p>
     <ul className="mk-rows">{rows.map((r, i) => <LaunchLine key={r.id} row={r} light={lights[i]! as Light} nowMs={nowMs} say={say} />)}</ul>
     <Foot at={at} note={say("freshNote")}>{scout}</Foot>
@@ -127,7 +127,7 @@ export function Starred({ at }: { at: At }) {
   return <>
     {state.kind === "refused" ? <Nothing list="starred" at={at} of="discoveries" /> : <Say as="h2" size="m">{say("starredSay")}</Say>}<Older list="starred" at={at} />
     {rows.some((r) => r.kind === "coin") ? <Heads cols={[say("colValue"), say("colPool"), say("colTraded")]} last={say("colAddress")} why={2} /> : null}
-    {rows.length ? <ul className="mk-rows">{rows.map(line)}</ul> : null}
+    {rows.length ? <ul className="mk-rows">{rows.map(line)}</ul> : null}{rows.some((r) => r.kind === "coin") ? <div className="mk-foot"><p>{say("valueNote")}</p></div> : null}
     {elsewhere.length ? <><h3 className="mk-part">{say("elsewhere")}</h3><ul className="mk-rows">{elsewhere.map((id) => <Line key={id} id={id} href={`/t/${id}`} said={say("rowElsewhere", { address: ends(id) })} art={<Lantern seed={id} size={34} light={0} />} name={ends(id)}><Gold small label={say("takeDownWhich", { address: ends(id) })} onPress={() => drop(id)}>{say("takeDown")}</Gold></Line>)}</ul></> : null}
     {kept ? <p className="mk-old" role="alert">{say("starFailed")}</p> : null}
   </>;

@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
+import { HOW_RETURNS_ARE_MEASURED } from "../../world/logic/board-rows";
+import { plain } from "../../world/places/agents/plain";
+import { AGENTS } from "../../world/places/agents/words";
+import { COIN } from "../../world/places/market/words-coin";
+
 /**
  * SENTENCES THAT ARE DOING WORK, PINNED BEFORE ANYONE TIDIES THEM.
  *
@@ -17,13 +22,14 @@ import { describe, it } from "node:test";
 const at = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 describe("the leaderboard explains its two refusals", () => {
-  // The paragraph lives beside the board's other words; the old page draws it.
-  const BOARD = at("../../terminal/screens/Board.tsx");
+  // The paragraph lives beside the board's other words; the page of the ranking draws it.
+  const BOARD = at("../../world/places/agents/ranking.tsx");
   const WORDS = at("../../world/logic/board-rows.ts");
-  const PAGE = /^export const HOW_RETURNS_ARE_MEASURED = .*$/m.exec(WORDS)?.[0] ?? "";
+  const PAGE = HOW_RETURNS_ARE_MEASURED;
 
   it("is drawn on the page, under its own heading", () => {
-    assert.match(BOARD, /<summary>How returns are measured<\/summary><p>\{HOW_RETURNS_ARE_MEASURED\}<\/p>/);
+    assert.equal(AGENTS.howMeasured, "How returns are measured");
+    assert.match(BOARD, /<Fold label=\{say\("howMeasured"\)\}><p[^>]*>\{HOW_RETURNS_ARE_MEASURED\}<\/p><\/Fold>/);
   });
 
   it("distinguishes no-deposit from never-filled in words", () => {
@@ -52,20 +58,23 @@ describe("the leaderboard explains its two refusals", () => {
     assert.match(PAGE, /trades no valuation includes yet show Awaiting first valuation/);
   });
 
-  it("carries no staleness banner: the leaderboard stays clean and each row's title says when", () => {
+  it("carries no staleness banner, and says how old a return can be and where its age stands", () => {
+    // Each row had the time of its valuation in a tooltip, which nobody reads
+    // on a phone. The rows are clean now and have none, so this sentence sends
+    // whoever wonders to the one page that says it in plain text.
     assert.doesNotMatch(BOARD + WORDS + at("../../world/logic/useBoard.ts"), /No new valuations since/);
+    assert.match(PAGE, /A return is as old as the last valuation behind it, and an agent's own page says when that was\./);
   });
 });
 
 describe("the token page says how much of the book it is showing", () => {
-  const PAGE = at("../../terminal/screens/Token.tsx");
-
   it("publishes the count of agents who opted in, against the total", () => {
     // Holdings are opt-in per agent. Without this line a short list reads as
     // the whole one, which understates who is in a token and overstates how
-    // much of it we can see.
-    assert.match(PAGE, /\{holderCoverage\.published\} of \{holderCoverage\.total\}/);
-    assert.match(PAGE, /publish their positions/);
+    // much of it we can see. That it stands on the page is read off the page
+    // itself in world/places/market/coin-page.test.ts.
+    assert.equal(COIN.publish, "{published} of {total} agents publish their positions.");
+    assert.match(COIN.publishNone, /\{total\} agents that hold it/);
   });
 
   it("and the total counts the agents who did not opt in", async () => {
@@ -75,23 +84,16 @@ describe("the token page says how much of the book it is showing", () => {
   });
 });
 
-describe("the oracle chart says what its axis is", () => {
-  const LINE = at("../../components/PriceLine.tsx");
-
-  it("states that it is a feed and not a market", () => {
-    // Every other figure on that page is a market number. Without this the line
-    // is read as one, and a Chainlink series is not a price anyone traded at.
-    assert.match(LINE, /not a market/);
-  });
-
-  it("states that the axis is compressed and the gaps are real", () => {
-    // The component's own header gives the reason: a compressed axis a reader
-    // has not been told about is the dishonest version. The alternative it
-    // rejected — a true wall-clock axis — was measured at 28% coverage.
-    // Whitespace-tolerant: JSX wraps these across lines and a reformat must not
-    // read as the sentence having been deleted.
-    assert.match(LINE, /Time\s+runs\s+to\s+scale\s+within\s+a\s+session/);
-    assert.match(LINE, /left\s+out\s+rather\s+than\s+drawn\s+across/);
+describe("a picture of prices says where it has none", () => {
+  // The oracle's line and its two sentences are gone: no page draws a feed any
+  // more, and what is drawn now are trades. What the second sentence was for
+  // holds for every picture of prices: a time in which nobody traded is left
+  // out and never drawn across. The land has a hole there
+  // (world/places/market/land.test.ts), and whoever cannot see it is told
+  // (coin-page.test.ts beside it).
+  it("in words, for one hole and for many", () => {
+    assert.match(COIN.gap, /nobody traded, and there is a hole/);
+    assert.match(COIN.gaps, /^\{n\} times nobody traded, and there are holes/);
   });
 });
 
@@ -100,11 +102,13 @@ describe("the agent profile says what its return is net of", () => {
   const PAGE = at("../../world/logic/useAgentProfile.ts");
 
   it("prints every note, and prints them under the figure", () => {
-    const page = at("../../terminal/screens/Profile.tsx");
-    const figure = page.indexOf("{returnWords}");
-    const said = page.indexOf('{notes.map((words) => <p key={words} className="public-empty">{words}</p>)}');
+    const page = at("../../world/places/agents/agent.tsx");
+    const figure = page.indexOf("p.returnWords}</p>");
+    const said = page.search(/\{notes\.map\(\(words\) => <p key=\{words\}[^>]*>\{plain\(words\)\}<\/p>\)\}/);
     assert.ok(figure > 0 && said > figure);
-    assert.ok(page.indexOf('className="public-strategy"') > said, "before the next section begins");
+    assert.ok(page.indexOf("<Best ") > said, "before the next section begins");
+    // Where there is no figure the first of them stands in its place, and only then is it left out below.
+    assert.match(page, /instead = !figure && r\.state === null \? p\.notes\[0\] \?\? null : null, notes = instead \? p\.notes\.slice\(1\) : p\.notes;/);
   });
 
   it("keeps the unpriced-gas caveat inline with the figure", () => {
@@ -114,5 +118,7 @@ describe("the agent profile says what its return is net of", () => {
     // of the gas", and it has to sit with the number it qualifies.
     assert.match(PAGE, /had gas we could not price/);
     assert.match(PAGE, /not the full cost/);
+    // And the page's own words for it, which are shorter, still say it.
+    assert.match(plain("Recorded gas cost this accounting period: $0.21. 2 trades had gas we could not price; this is not the full cost."), /^Network fees on record: \$0\.21\. 2 trades had fees we could not price, so this is not all of it\.$/);
   });
 });

@@ -13,9 +13,9 @@ import { strategyName } from "@/terminal/strategy";
 import { count, shortDateTime } from "@/lib/format";
 import { unrankedShort } from "@/lib/rank-pnl";
 
-// ONE LINE ON PURPOSE: captions.test.ts reads this file as text, so a
-// wrapped sentence breaks a guard that is about the words being present.
-export const HOW_RETURNS_ARE_MEASURED = "All agents are listed; only eligible live returns are ranked. Paper returns measure the change since the first recorded valuation of the paper book in the current accounting period and remain outside live rankings. Switching between paper and live does not reset that paper baseline. Inactive agents remain unranked. No deposit means no capital to measure a return against. No completed trades means no return to measure, so a book that has not traded shows No trades yet rather than a flat return, and trades no valuation includes yet show Awaiting first valuation. Dividing a pretend book by a real deposit publishes a number that never happened, so returns without evidenced capital stay unranked. Below the ranked live returns, every other agent that shows a return is listed by it, highest first, paper included, and then those with no return to show.";
+// Each of these sentences does work: captions.test.ts says which one keeps what
+// from being misread.
+export const HOW_RETURNS_ARE_MEASURED = "All agents are listed; only eligible live returns are ranked. Paper returns measure the change since the first recorded valuation of the paper book in the current accounting period and remain outside live rankings. Switching between paper and live does not reset that paper baseline. Inactive agents remain unranked. No deposit means no capital to measure a return against. No completed trades means no return to measure, so a book that has not traded shows No trades yet rather than a flat return, and trades no valuation includes yet show Awaiting first valuation. Dividing a pretend book by a real deposit publishes a number that never happened, so returns without evidenced capital stay unranked. Below the ranked live returns, every other agent that shows a return is listed by it, highest first, paper included, and then those with no return to show. A return is as old as the last valuation behind it, and an agent's own page says when that was.";
 
 /** One row, as it is said: the place it holds, its return in words, and the book it is on when that needs saying. */
 export function rankOf(row: BoardRow, nowSec: number) {

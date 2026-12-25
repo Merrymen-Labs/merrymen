@@ -123,6 +123,18 @@ describe("New", () => {
     assert.deepEqual(of({ fetchedAt: AT - 3600 }).state, { kind: "old", atMs: AT_MS - 3_600_000 });
   });
 
+  it("says once for all that names, pictures or ages were not read, and only then", () => {
+    // The three reads after the scan fail as a wave: the chain turns down the burst, and every launch loses its name in the same moment.
+    const all = { launchpad: true, meta: true, facts: true, clock: true }, gap = (chain: object, over: Partial<Payload> = {}) => market({ discoveries: ok({ ...payload(over), chain }) }).freshGap;
+    assert.equal(gap(all), false);
+    for (const one of ["meta", "facts", "clock"]) assert.equal(gap({ ...all, [one]: false }), true, one);
+    assert.equal(gap({ launchpad: true }), false, "an older answer does not say, and that is no refusal");
+    // An answer kept from before a deploy may have no `chain` at all. That once blanked the whole page.
+    const before = market({ discoveries: ok({ ...payload({}), chain: undefined }) }); assert.deepEqual([before.freshGap, before.fresh.state.kind, before.trending.rows.length > 0], [false, "no-scan", true]);
+    assert.equal(gap({ ...all, facts: false }, { fresh: [] }), false, "nothing is missing from a list that is empty");
+    assert.equal(gap({ ...all, launchpad: false, facts: false }), false, "and a scan that did not come back has its own sentence");
+  });
+
   it("works while the index refuses", () => {
     const m = market({ discoveries: ok({ ...REFUSED, fresh: [launch()], chain: { launchpad: true, meta: true, facts: true, clock: true } }) });
     assert.deepEqual([m.trending.state.kind, m.fresh.state.kind, m.stocks.state.kind], ["refused", "ready", "ready"]);

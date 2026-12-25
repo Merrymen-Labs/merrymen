@@ -18,7 +18,8 @@ export const MARKET = {
   colValue: "value", colPool: "pool", colTraded: "traded", colBuyers: "buyers", colAddress: "address",
   
   curve: "curve",
-  noName: "no name",
+  // We may only have failed to read it, so this says nothing about the coin. Its address stands in the same row.
+  noName: "name not known",
   sharedStock: "not the stock", sharedOfficial: "a look-alike", sharedMine: "not yours", sharedCoin: "shared name",
   again: "Try again",
 
@@ -33,6 +34,7 @@ export const MARKET = {
   // New
   freshSay: "Launched minutes ago.",
   freshHead: "Most traded first, no price yet", freshWay: "to a real pool",
+  freshGap: "The chain did not answer all we asked just now, so names, pictures or ages are missing here. The trades are counted.",
   freshUnder: "{addresses} wallets · {trades} trades", freshNote: "Wallets are not people. One person can have many.",
   scoutRead: "What the scout read",
 
@@ -59,6 +61,8 @@ export const MARKET = {
 
   // foot of the lists
   buyersNote: "Buyers are addresses. One person can have many.",
+  // The index gives this figure wherever it does not know how many are out there. Its column is narrow, so what it means stands here.
+  valueNote: "Value is fully diluted: every coin there could ever be, at this price.",
   cutShort: "The list was cut short: there are more coins than these.",
   meanwhile: "Stocks still have their prices.", meanwhileQuiet: "Stocks, meanwhile", allStocks: "All stocks",
   lookAt: "Or look at {fresh} or {stocks}.",

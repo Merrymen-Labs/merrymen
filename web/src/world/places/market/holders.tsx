@@ -14,8 +14,8 @@ import { FLAG } from "./land";
 import { Line } from "./rows";
 
 const FEW = 5;
-/** What an entry price is worth believing: said beside the name, and only when it is not a settled trade. */
-export const caveat = (s: Pick<Seat, "paper" | "basisSource">, say: CoinWords): string | null => (s.paper ? say("practice") : s.basisSource === "quote" ? say("estimate") : null);
+/** What an entry price is worth believing: said beside the name, and only when it is not a settled trade. One whose origin nobody wrote down is not a settled one either; where there is no price at all, there is nothing to doubt. */
+export const caveat = (s: Pick<Seat, "paper" | "basisSource" | "price">, say: CoinWords): string | null => (s.paper ? say("practice") : s.basisSource === "receipt" || !(s.price > 0) ? null : say("estimate"));
 
 export function Holders({ coin, bought, practice, nowMs, say }: { coin: CoinPage; bought: readonly Buyer[]; practice: readonly Buyer[]; nowMs: number; say: CoinWords }) {
   const { holders, orderedSeats: seats, holderCoverage: some, sortBy, sortDescending: down, sortHolders } = coin, [all, setAll] = useState(false), look = useLooks(seats.map((s) => s.slug));

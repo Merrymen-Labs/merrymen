@@ -147,6 +147,13 @@ export interface Market {
   trending: List<CoinRow>;
   /** Launches of the last quarter of an hour that people trade, most addresses first. */
   fresh: List<LaunchRow>;
+  /**
+   * The scan came back, and one of the three reads after it did not: names and
+   * how far each one is, pictures, or ages. They fail together and for every
+   * launch at once, so it is said once over the list. Said by nobody, thirty
+   * rows without a name read as thirty coins that have none.
+   */
+  freshGap: boolean;
   /** Those that can be bought first. The rows are there even when no price was read. */
   stocks: List<StockRow>;
   /** Stocks and coins that agents posted a buy of in the last day. */
@@ -353,7 +360,7 @@ export function readMarket({ sources: s, kept = null, starred = [], mine = [], g
     : { state: coins.length ? { kind: "ready" } : looked ? { kind: "quiet", looked } : { kind: "empty" }, rows: coins };
 
   // THE SCAN BEFORE THE QUIET: "nothing has launched" is said only by a scan that came back.
-  const scanned = rawOf(body?.chain)?.launchpad === true, launches = body && scanned ? launchesOf(body) : [], scannedMs = msOf(body?.fetchedAt);
+  const chain = rawOf(body?.chain), scanned = chain?.launchpad === true, launches = body && scanned ? launchesOf(body) : [], scannedMs = msOf(body?.fetchedAt);
   const fresh: List<LaunchRow> = nobodyYet ? { state: { kind: "unread" }, rows: [] }
     : !scanned ? { state: { kind: "no-scan" }, rows: [] }
     : isOld(scannedMs) ? oldOr(scannedMs!, launches, "no-scan")
@@ -402,6 +409,8 @@ export function readMarket({ sources: s, kept = null, starred = [], mine = [], g
 
   return {
     trending, fresh, stocks, bought, starred: starredList, names,
+    // An answer from before the three were told apart has none of them, and accuses nobody.
+    freshGap: fresh.rows.length > 0 && [chain?.meta, chain?.facts, chain?.clock].includes(false),
     cutShort: from?.truncated === true,
     scout: !from ? null : from.verdictsWhy === null ? "looked" : from.verdictsWhy === "no-model" ? "off" : from.verdictsWhy === "model-failed" ? "no-answer" : null,
   };
