@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
 import { LockKeyhole, FileText, Activity, ExternalLink } from "lucide-react";
 import { compactUsd, coinPrice } from "../live";
 import { Empty } from "../ui";
-import type { AlphaExtras, DiscoveryRow } from "@/lib/read-discoveries";
 import { count } from "@/lib/format";
+import { researchParts, useAlpha, type Item, type Research, type Wire } from "@/world/logic/useAlpha";
 
 /**
  * ALPHA — what the scout looked at, and what it threw out.
@@ -20,57 +19,8 @@ import { count } from "@/lib/format";
  * the coin failed something.
  */
 
-/** One row as this screen receives it: the public shape, plus the research. */
-type Research = NonNullable<AlphaExtras["research"]>[string];
-type Item = DiscoveryRow & { research: Research | null };
-
-type Wire =
-  | {
-      locked: true;
-      why: "sign-in" | "balance" | "unreachable";
-      picks: number;
-      passed: number;
-      need: { tokens: number; name: string; emoji: string; perks: string[] };
-      token: { symbol: string; address: string };
-    }
-  | {
-      locked: false;
-      tier: { id: string; name: string; emoji: string } | null;
-      fetchedAt: number;
-      picks: Item[];
-      passed: Item[];
-      verdictsWhy: "no-model" | "model-failed" | null;
-      researched: boolean;
-      truncated: boolean;
-      degraded: boolean;
-      indexUnreachable: boolean;
-    };
-
-type State = { kind: "loading" } | { kind: "failed"; why: string } | { kind: "ok"; wire: Wire };
-
 export function Alpha({ onToken }: { onToken: (id: string) => void }) {
-  const [state, setState] = useState<State>({ kind: "loading" });
-  const [revision, setRevision] = useState(0);
-
-  useEffect(() => {
-    let mounted = true;
-    setState({ kind: "loading" });
-    fetch("/api/alpha", { cache: "no-store" })
-      .then(async (r) => {
-        if (!r.ok) throw new Error(`the alpha desk answered ${r.status}`);
-        return (await r.json()) as Wire;
-      })
-      .then((wire) => mounted && setState({ kind: "ok", wire }))
-      // OUR failure, said as ours. A fetch that did not land says nothing at
-      // all about what the scout thinks, and "nothing vetted" here would be us
-      // publishing an outage as an opinion.
-      .catch((e: unknown) =>
-        mounted && setState({ kind: "failed", why: e instanceof Error ? e.message : String(e) }),
-      );
-    return () => {
-      mounted = false;
-    };
-  }, [revision]);
+  const { state, refresh } = useAlpha();
 
   return (
     <div className="page alpha-page">
@@ -89,11 +39,11 @@ export function Alpha({ onToken }: { onToken: (id: string) => void }) {
       {state.kind === "failed" && (
         <Empty
           title="Alpha is unavailable."
-          action={{label:"Try again",onClick:()=>setRevision(value=>value+1)}}
+          action={{label:"Try again",onClick:refresh}}
         />
       )}
 
-      {state.kind === "ok" && state.wire.locked && <Locked wire={state.wire} onRefresh={()=>setRevision(value=>value+1)} />}
+      {state.kind === "ok" && state.wire.locked && <Locked wire={state.wire} onRefresh={refresh} />}
       {state.kind === "ok" && !state.wire.locked && <Desk wire={state.wire} onToken={onToken} />}
     </div>
   );
@@ -262,26 +212,9 @@ function Row({ r, onToken, passed = false }: { r: Item; onToken: (id: string) =>
   );
 }
 
-/**
- * The site read, as facts rather than prose.
- *
- * Never the launcher's own words — those are an instruction channel, which is
- * why the scout is fed counts and booleans and never the page text. Nulls are
- * skipped rather than rendered as a dash: "we did not visit" is already said
- * once for the page, and repeating it per coin turns an absence into an
- * accusation.
- */
+/** The site read, as facts rather than prose. See researchParts for what is said and what is left out. */
 function ResearchLine({ f }: { f: Research }) {
-  const parts: string[] = [];
-  if (f.publishedNothing === true) parts.push("published nothing");
-  if (f.siteReachable === false) parts.push("site down");
-  if (f.siteReachable === true) {
-    parts.push("site up");
-    if (f.siteNamesContract === true) parts.push("names the contract");
-    if (f.siteNamesContract === false) parts.push("never names the contract");
-    if (f.siteHypeWords !== null) parts.push(`${f.siteHypeWords} hype words`);
-    if (f.siteOutboundDomains !== null) parts.push(`${f.siteOutboundDomains} outbound`);
-  }
+  const parts = researchParts(f);
   if (!parts.length) return null;
   return <p className="alpha-research mono">{parts.join(" · ")}</p>;
 }
