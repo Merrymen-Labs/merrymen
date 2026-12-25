@@ -32,12 +32,13 @@ export interface DaySpending {
   dayEasesAt: number | null;
 }
 
-const UNREAD: DaySpending = { spentUsdg: null, opsToday: null, pendingUsdg: null, dayEasesAt: null };
+/** Nobody could say. Never a zero: a day of no spending is `spentUsdg: 0`. */
+export const DAY_UNREAD: DaySpending = { spentUsdg: null, opsToday: null, pendingUsdg: null, dayEasesAt: null };
 
 export async function readDaySpending(account: string, nowSec: number, readDb: ReadDb = withReadDb): Promise<DaySpending> {
   try {
     const day = await readDb(async (db) => (db ? readBudgetSeed(db, account, CASH.USDG, nowSec) : null), "spot");
-    if (!day) return UNREAD;
+    if (!day) return DAY_UNREAD;
     const landed = day.filter((op) => !op.pending);
     const spent = landed.filter((op) => op.spendUsdg > 0);
     return {
@@ -47,7 +48,7 @@ export async function readDaySpending(account: string, nowSec: number, readDb: R
       dayEasesAt: spent.length > 0 ? Math.min(...spent.map((op) => op.settledAt)) + DAY_SEC : null,
     };
   } catch {
-    return UNREAD;
+    return DAY_UNREAD;
   }
 }
 
