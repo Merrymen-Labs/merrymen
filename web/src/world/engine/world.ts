@@ -17,6 +17,7 @@ import type { Mood } from "./face";
 import { Idle } from "./idle";
 import { Home, POSES } from "./scenery/home";
 import { ground, Land, SUN } from "./scenery/land";
+import { Pace } from "./pace";
 import { himself } from "./reach";
 import { Stage, type Rect } from "./stage";
 import { Toys } from "./toys";
@@ -56,7 +57,7 @@ export class Drawn implements World {
   private raf = 0; private last = 0; private t = 0; private off = false; private talk: { left: number; phase: number } | null = null; private heard = false;
   private readonly eye = new Vector3(); private readonly see = new Vector3(); private readonly sky: SkyNow = { sunX: 0, sunY: 0, up: 0, down: 0, side: 0 }; private readonly p2 = { x: 0, y: 0, in: true };
   /** 0 is best; each step gives something up. */
-  private level = 0; private slow = 0; private seen = 0;
+  private readonly pace = new Pace(); private seen = 0;
 
   /** The country is built in small steps, so the page answers all the while. */
   static make(canvas: HTMLCanvasElement, o: Options = {}): Promise<Drawn> {
@@ -75,7 +76,7 @@ export class Drawn implements World {
   }
   private shown = false; private late = false; /** So many more pictures, and the page may take away its own. */ private due = 0;
   /** It is worth looking at once the place itself is there and somebody stands in it. The first pictures take long: the page hears of it when two are painted. */
-  private ready() { if (this.shown || this.off || this.chores.wanted || !this.corners.has(this.place) || !(this.me || (this.late && !this.wearing))) return; this.thin(); this.shown = true; this.due = 2; setTimeout(() => void this.ahead(), REST); }
+  private ready() { if (this.shown || this.off || this.chores.wanted || !this.corners.has(this.place) || !(this.me || (this.late && !this.wearing))) return; this.thin(); this.shown = true; this.pace.rest(); this.due = 2; setTimeout(() => void this.ahead(), REST); }
 
   // ── what is built beside the picture ──────────────────────────────────
   private readonly chores = new Chores(); private rushing = false; private readonly growing = new Map<Late, { chore: Chore | null; done: Promise<void> }>(); /** What lies under the grass, until it is there. */ private under: Work<void> | null = null;
@@ -181,8 +182,8 @@ export class Drawn implements World {
   /** On a phone he sits at the fire, and leans on the rail over a list, not taller than a thumb. */
   private get small() { return !this.tools.wide() && ((this.place === "agents" && !this.spot) || (this.place === "market" && this.spot === "list")); }
   /** On a phone, and wherever pictures come slowly, he has a third of the triangles; before the glass he has them all. */
-  private get far() { return this.spot !== "glass" && (!this.tools.wide() || this.level > 1); }
-  private come() { const me = this.me; if (!me || (this.tools.wide() && this.level < 2)) return; if (this.far) { me.detail(false, this.small); return; } void theBody(me.body.name).then(() => { if (me === this.me && !this.far) me.detail(true); }, () => { /* the light one does as well */ }); }
+  private get far() { return this.spot !== "glass" && (!this.tools.wide() || this.pace.level > 1); }
+  private come() { const me = this.me; if (!me) return; if (this.far) { me.detail(false, this.small); return; } void theBody(me.body.name).then(() => { if (me === this.me && !this.far) me.detail(true); }, () => { /* the light one does as well */ }); }
   /** Something that goes on every picture until it says it is done. */
   private along(f: (dt: number) => boolean) { const it = { over: false, f }; this.walks.add(it); return it; }
   private readonly walks = new Set<{ over: boolean; f: (dt: number) => boolean }>();
@@ -268,27 +269,27 @@ export class Drawn implements World {
   }
 
   // ── pictures ──────────────────────────────────────────────────────────
-  private ratio() { return Math.min([2, 1.6, 1.25, 1][this.level] ?? 1, window.devicePixelRatio || 1); }
-  private thin() { this.land.thin([1, 0.6, 0.4, 0.25][this.level]! * (this.tools.wide() ? 1 : 0.62)); }
+  private ratio() { return Math.min([2, 1.6, 1.25, 1][this.pace.level] ?? 1, window.devicePixelRatio || 1); }
+  private thin() { this.land.thin([1, 0.6, 0.4, 0.25][this.pace.level]! * (this.tools.wide() ? 1 : 0.62)); }
   private left = 0;
   private readonly wake = () => {
     cancelAnimationFrame(this.raf); if (this.off) return; if (document.hidden) { this.left = performance.now(); return; }
     // Whoever was away for a while finds him busy with something, and he looks up.
-    if (this.left && performance.now() - this.left > AWAY && this.free && !this.holds.size) { this.job?.back(); for (let i = 0; i < 38; i++) this.tick(1 / 30); } this.left = 0; this.last = performance.now(); this.slow = -30; this.raf = requestAnimationFrame(this.picture);
+    if (this.left && performance.now() - this.left > AWAY && this.free && !this.holds.size) { this.job?.back(); for (let i = 0; i < 38; i++) this.tick(1 / 30); } this.left = 0; this.last = performance.now(); this.pace.rest(); this.raf = requestAnimationFrame(this.picture);
   };
   private readonly picture = (now: number) => {
-    if (this.off) return; this.raf = requestAnimationFrame(this.picture); const gone = now - this.last, dt = clamp(gone / 1000, 0, 0.05); this.last = now;
+    if (this.off) return; this.raf = requestAnimationFrame(this.picture); const wide = this.tools.wide(); if (!this.pace.due(now, wide)) return; const gone = now - this.last, dt = clamp(gone / 1000, 0, 0.05); this.last = now;
     // Nothing is drawn before somebody stands there, and nothing moves: the first picture is where it begins.
     if (!this.shown) { this.after(); return; }
-    // Forty slow pictures in a row, and something is given up. Loading does not count.
-    if (this.built) this.built = false; else if (gone > 30 && gone < 250) this.slow++; else this.slow = Math.max(-30, this.slow - 2); if (this.slow > 40) { this.slow = -60; if (this.level < 3) { this.level++; this.stage.size(window.innerWidth, window.innerHeight, this.ratio()); this.thin(); } else if (gone > 60) { this.o.onLost?.("slow"); return; } }
-    if (this.holds.size) { this.after(); return; } this.build(now, gone); const from = performance.now(); if (!this.held) { this.t += dt; this.tick(dt); } this.paintAll(); this.cost += (performance.now() - from - this.cost) * 0.2;
+    // One in four came late, and something is given up. Loading does not count.
+    if (this.built) this.built = false; else { const how = this.pace.took(gone, wide); if (how === "lost") { this.o.onLost?.("slow"); return; } if (how === "changed") { this.stage.size(window.innerWidth, window.innerHeight, this.ratio()); this.thin(); this.come(); } }
+    if (this.holds.size) { this.after(); return; } this.build(now); const from = performance.now(); if (!this.held) { this.t += dt; this.tick(dt); } this.paintAll(); this.cost += (performance.now() - from - this.cost) * 0.2;
   };
-  /** What a picture usually costs, how long one has here, and whether something was built before this one. In milliseconds. */
-  private cost = 6; private every = 16; private built = false;
+  /** What a picture usually costs, in milliseconds, and whether something was built before this one. */
+  private cost = 6; private built = false;
   /** Builds in what is left of this picture. While anything glides, runs or is shown, only what somebody waits for is built. */
-  private build(now: number, gone: number) {
-    if (gone > 4 && gone < 40) this.every += (gone - this.every) * 0.05; if (this.chores.idle) return; const left = Math.min(this.every, 16.7) * 0.8 - this.cost - (performance.now() - now), wanted = this.chores.wanted;
+  private build(now: number) {
+    if (this.chores.idle) return; const left = this.pace.room * 0.8 - this.cost - (performance.now() - now), wanted = this.chores.wanted;
     if (wanted || (left > 1 && this.quiet)) this.built = this.chores.turn(wanted ? Math.max(8, left) : Math.min(left, 6));
   }
   private get quiet() { return !this.film && !this.way && !this.talk && !this.toybox?.busy && !this.finger && this.stage.resting; }

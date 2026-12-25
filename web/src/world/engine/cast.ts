@@ -1,4 +1,5 @@
 /** Fetches bodies and movements, each of them once however many people wear them. */
+import { wideOf } from "./api";
 import { ART } from "./art";
 import { Body, sheet, type BodyName } from "./body";
 import { Moves } from "./moves";
@@ -21,3 +22,5 @@ export function theBody(name: BodyName, lite = false): Promise<Body> {
   if (!w) { w = (here ? Promise.all([here, bytes(f.shape)]).then(([b, s]) => b.grow(s)) : first()).catch((e) => { whole.delete(name); throw e; }); whole.set(name, w); }
   return w;
 }
+/** Before somebody steps into the picture: as much of them as this window will show. On a phone that is the light one, a third of the bytes. */
+export const bodyAhead = (name: BodyName): Promise<Body> => theBody(name, !wideOf());
