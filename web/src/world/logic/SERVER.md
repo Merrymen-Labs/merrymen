@@ -268,23 +268,58 @@ New on each post of `/api/theses` (all its forms) and of `/api/agents/<slug>`: t
 
 ---
 
-## `GET /api/grants`: the last 24 hours, in my agent's own state
+## `GET /api/trades`: every trade my agent ever made
 
-The state every screen reads already (`account.status`); only what is new in it is written here. Owner only, as before. `?wallet=perps` is answered by this address, but says none of this.
+The newest first, back to the very first. Signed in, always the asker's own (own machine: the agent there). A stopped agent's trades are still here, and those of an earlier account. Never for Perps. Not stored by the browser.
+
+`?limit=` 1 to 50, else 20. `?older=` the `older` of the last answer, exactly as it came. `?practice=1` the practice trades.
 
 ```json
-{ "exists": true, "grant": { "caps": { "dailyUsdg": 50, "maxOpsPerDay": 20 } },
-  "spentUsdg": 15, "opsToday": 3, "pendingUsdg": 10, "dayEasesAt": 1798121400 }
+{ "asOf": 1798038000, "practice": false, "older": "1798030000.4182",
+  "trades": [ {
+    "id": "4190", "at": 1798036200, "real": true, "state": "landed", "kind": "trade", "side": "buy",
+    "coin": "0x9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e", "symbol": "PEPE", "name": "Pepe the Frog",
+    "askedUsdg": 5, "figures": "receipt", "cashUsdg": 4.98, "amount": "404878.04", "priceUsd": 0.0000123,
+    "fee": "mine", "feeUsdg": 0.0021, "madeUsdg": null,
+    "why": "Buyers came back.", "refusal": null,
+    "hash": "0x…", "link": "https://robinhoodchain.blockscout.com/tx/0x…" } ] }
 ```
 
-- `spentUsdg` of `grant.caps.dailyUsdg` is "$15 of $50 in the last 24 hours", exactly, with no "at least". It is the sum the day's limit is judged by: what landed as buys, **and also** what the agent put into savings, sent out or spent on energy. So never "bought for $15".
-- `opsToday` of `grant.caps.maxOpsPerDay`: the trades that landed in those hours. **Sales count here**, and spend nothing.
-- `pendingUsdg`: orders sent and not landed. The day holds them too, so "$10 more is on its way" stands beside the sum and never inside it.
-- `dayEasesAt`: when the oldest of that spending stops counting: "The rope is at its end. It gives a little at 14:10. I can still sell." `null` when nothing was spent.
-- The hours roll. There is no midnight, so never "today".
-- Real money only. An agent that practises keeps its limits in practice too, and that is not counted here: these say what was really spent.
-- All four are `null` together when we could not read them: a dash and no belt, never "$0". They are as old as `workerAliveAt`, so beside `workerStale: true` say from when they are.
-- No agent, a stopped one or an older server: the four are not there at all. Read that like `null`.
+- `older: null`: that was the first one ever. What is traded while somebody reads shifts nothing.
+- **Real and practice never come together.** Without `practice=1` these are the orders that were really sent. What a limit turned back before it was sent moved nothing and is not here; `/api/feed` has those.
+- `real: false` in the real list is the test network, or one we do not know. Draw it as not real.
+
+| state | what to say |
+|---|---|
+| `landed` | bought, sold: the chain has it |
+| `sent` | sent, and we do not know how it ended. Never "bought" |
+| `failed` | it came back from the chain. Nothing was bought or sold; a small network fee may be gone. `refusal` says why, in plain words, or is `null` |
+| `practice` | practice. Nothing was sent |
+| `turned-back` | a practice order that was refused, with its `refusal` |
+
+- `askedUsdg` is what the agent set out to spend, or what it meant to sell for. What moved is `cashUsdg` (paid, or received for a sale), `amount` (whole coins) and `priceUsd` (one by the other).
+- **`figures: null` beside `landed`**: it landed, and nobody could read how much came. Then the three are `null` too: a dash, and `askedUsdg` still only as "asked". `amount: null` alone: we do not know how many decimals the coin has.
+- `amount` is text because it is exact. Shorten it to show it, never count with it.
+- `fee` is who paid the network: `mine` with `feeUsdg`; `unpriced`, I paid and what it was worth in dollars is not known; `paid-for-me`, it cost me nothing; `not-read`, nobody read it, **so never "free"**; `none`, practice.
+- `madeUsdg` is only on a sale: more or less than it cost, before the network fee. `null` on a sale: "I can't prove yet what it made or lost."
+- `kind`: `trade`, `savings-in`, `savings-out`, `energy`, `sent-away`, `other` (the records do not say what it was). Only a `trade` has a `side`; without one it was one coin for another, and `coin` is the one that came.
+- `coin` is what it is, `symbol` and `name` are what it calls itself. `symbol: null`: it has no name, or borrows that of a stock. Then show the short address, `/t/<coin>` opens it. `name` is there only when it says more than the symbol.
+- `why` is the agent's own reason, on one line, at most 600 letters. Text, never markup.
+
+### `GET /api/trades?as=file`: the same as a table
+
+For a spreadsheet (CSV), up to the newest 20,000, with `&practice=1` the practice ones. When there are more, its last line says so. Its name is in `Content-Disposition`: `merrymen-trades-2026-12-25.csv`.
+
+- Fetch it, look at `res.ok`, then save the blob as `useGloamWithdrawal.ts` does. A plain link would save a refusal as a file.
+- One column for each field above but `why` and `link`. An empty cell is a thing nobody knows. Times are in UTC.
+- Say "All my trades as a file". It is a list, not a tax report.
+
+| status | code | what to do |
+|---|---|---|
+| 401 | `signed-out` | the way in |
+| 400 | `trades-not-right` | a wrong `limit`, `older`, `practice` or `as`: start from the newest |
+| 429 | `trades-too-often` | 30 pages and 6 files a minute. Wait for `Retry-After` |
+| 503 | `trades-unread` | "I can't read my own records just now." Never an empty list, never an empty file |
 
 ---
 
@@ -302,3 +337,23 @@ The state every screen reads already (`account.status`); only what is new in it 
 - **No `last` is not "you have no account".** Nobody could name it: there never was an agent, it never started, or we could not read it just now. Pass nothing, and the withdrawal works the account out from the sign-in, as it does today.
 - `grantTokens` are coins worth looking for, at most forty: what it held, what it bought, what the owner added. What is really there the withdrawal reads from the chain, so never draw this list as what they own. USDG, shares and savings are not named, because every withdrawal looks for those by itself. Keep "A coin is missing? Paste its address.". When we could not read them, the list is not there.
 - Only the newest account. An earlier one is not mentioned, so never say "that is all there is".
+
+---
+
+## `GET /api/grants`: the last 24 hours, in my agent's own state
+
+The state every screen reads already (`account.status`); only what is new in it is written here. Owner only, as before. `?wallet=perps` is answered by this address, but says none of this.
+
+```json
+{ "exists": true, "grant": { "caps": { "dailyUsdg": 50, "maxOpsPerDay": 20 } },
+  "spentUsdg": 15, "opsToday": 3, "pendingUsdg": 10, "dayEasesAt": 1798121400 }
+```
+
+- `spentUsdg` of `grant.caps.dailyUsdg` is "$15 of $50 in the last 24 hours", exactly, with no "at least". It is the sum the day's limit is judged by: what landed as buys, **and also** what the agent put into savings, sent out or spent on energy. So never "bought for $15".
+- `opsToday` of `grant.caps.maxOpsPerDay`: the trades that landed in those hours. **Sales count here**, and spend nothing.
+- `pendingUsdg`: orders sent and not landed. The day holds them too, so "$10 more is on its way" stands beside the sum and never inside it.
+- `dayEasesAt`: when the oldest of that spending stops counting: "The rope is at its end. It gives a little at 14:10. I can still sell." `null` when nothing was spent.
+- The hours roll. There is no midnight, so never "today".
+- Real money only. An agent that practises keeps its limits in practice too, and that is not counted here: these say what was really spent.
+- All four are `null` together when we could not read them: a dash and no belt, never "$0". They are as old as `workerAliveAt`, so beside `workerStale: true` say from when they are.
+- No agent, a stopped one or an older server: the four are not there at all. Read that like `null`.
