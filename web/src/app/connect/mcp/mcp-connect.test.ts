@@ -189,12 +189,8 @@ test("the status read gives up after 10 s, and nothing it starts outlives the pa
   assert.match(code, /alive\.current = false;\s*if \(timer\.current\) clearTimeout\(timer\.current\);/);
 });
 
-test("the terminal's ways in: the profile row, the desktop account menu, and Connected apps when empty", () => {
-  const you = source("../../../terminal/screens/You.tsx");
-  const desktop = source("../../../terminal/Desktop.tsx");
+// The app's own ways here, drawn and pressed: ways-in.test.ts, and own-install.test.ts for a machine of one's own.
+test("Connected apps, when there are none yet, leads to Claude at once and to the hub for everybody else", () => {
   const apps = source("../apps/AppsClient.tsx");
-  assert.ok(you.includes("<strong>Connect to Claude</strong>") && you.includes("href={CONNECT_ASSISTANT_HREF}"));
-  assert.ok(desktop.includes("<Link href={CONNECT_ASSISTANT_HREF}>Connect to Claude</Link>"));
   assert.ok(apps.includes("installLinks(listing.endpoint).claude") && apps.includes(`href="/connect/mcp">Other assistants`));
-  assert.match(source("../../../terminal/assistant-connect.ts"), /CONNECT_ASSISTANT_HREF = "\/connect\/mcp"/);
 });
