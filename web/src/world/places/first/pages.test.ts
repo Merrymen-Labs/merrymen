@@ -72,8 +72,8 @@ describe("one yes", () => {
   it("while the wallet's hand does not hold these numbers the bow hears nothing", () => { const { body, did } = deal({ ready: false }); return on(body, async (p) => { await p.press("Let Moss trade real money"); assert.deepEqual(did, []); }); });
   it("nobody signs a day that is still being changed, and a day can't be less than one buy", () => { const { body, did } = deal(); return on(body, async (p) => {
     await p.press(w("yMayWord")); await p.press("$50"); await p.press(BOW); assert.deepEqual(did, [], "the field is open"); const field = p.container.querySelector("input")!; assert.equal(field.value, "50");
-    for (const [text, answer] of [["5", w("yDayBelow", { usd: "$10" })], ["10,5,0", w("yDayNone")], ["lots", w("yDayNone")], ["99999999999", "Between "]] as const) { await typed(p.dom, field, text); await p.press(w("yDayKeep")); says(p, answer); assert.deepEqual(did, [], text); }
-    await typed(p.dom, field, "30"); await p.press(w("yDayKeep")); assert.deepEqual(did, ["day 30"]);
+    says(p, w("yDayFirst")); for (const [text, answer] of [["5", w("yDayBelow", { usd: "$10" })], ["0", w("yDayBelow", { usd: "$10" })], ["10,5,0", w("yDayNone")], ["lots", w("yDayNone")], ["99999999999", "Between $10 and "]] as const) { await typed(p.dom, field, text); await p.press(w("yDayKeep")); says(p, answer); assert.deepEqual(did, [], text); }
+    await typed(p.dom, field, "30"); await p.press(w("yDayKeep")); assert.deepEqual(did, ["day 30"]); assert.ok(!p.text().includes(w("yDayFirst")), "the bow is there again");
     await p.press("$50"); await p.press(w("yMayWord")); assert.equal(p.container.querySelector("input"), null); await p.press(BOW); assert.deepEqual(did, ["day 30", "signed"], "shut again, nothing is being changed any more");
   }); });
   it("a day of their own goes back to five times with one word", () => { const { body, did } = deal({ day: 30, dayIsTheirs: true }); return on(body, async (p) => { says(p, "$30 a day"); await p.press(w("yMayWord")); await p.press("$30"); await p.press(w("yDayFive")); assert.deepEqual(did, ["day null"]); }); });

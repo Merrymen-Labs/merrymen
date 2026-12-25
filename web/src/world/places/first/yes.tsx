@@ -56,7 +56,7 @@ export function Yes({ c, name, number, day, dayIsTheirs, list, ready, opening, n
         {list && !list.length ? null : <p>{list ? say("yLoseListWhy", { list: list.join(", ") }) : say("yLoseWhy")}</p>}<p><Gold small href="/create#coins">{say(list ? "yRepick" : "yPick")}</Gold></p>
       </Line>
     </ul></Paper></div>
-    <div className="fi-yes"><Bow onDraw={c.goLive} disabled={!!barred || changing} busy={!barred && !changing && !ready} why={barred}>{say("yBow", { name })}</Bow><Aside onPress={onNot}>{say("yNot")}</Aside></div>
+    <div className="fi-yes"><Bow onDraw={c.goLive} disabled={!!barred || changing} busy={!barred && !changing && !ready} why={barred ?? (changing ? say("yDayFirst") : undefined)}>{say("yBow", { name })}</Bow><Aside onPress={onNot}>{say("yNot")}</Aside></div>
     <div className="fi-fold"><Fold label={say("yExact")}><dl className="fi-exact">
       <Pair k={say("yXLimits")} v={say("yXLimitsV", { buy: usd, day: dollars(day), fall, ops })} /><Pair k={say("yXWho")} v={say("yWho", { usd, date, fall })} />
       {list ? <>{list.length ? <Pair k={say("yXList")} v={list.join(", ")} /> : null}<Pair k={say("yXSells")} v={say("yXSellsList", { name })} /></> : <><Pair k={say("yXEntries")} v={say("yXEntriesV")} /><Pair k={say("yXVault")} v={say("yXVaultV")} /><Pair k={say("yXSells")} v={say("yXSellsV", { name })} /></>}
@@ -74,8 +74,8 @@ const Pair = ({ k, v }: { k: string; v: string }) => <div><dt>{k}</dt><dd>{v}</d
 function DayField({ number, day, theirs, onDone }: { number: number; day: number; theirs: boolean; onDone: (day: number | null | undefined) => void }): ReactNode {
   const say = useWords("first", FIRST), [text, setText] = useState(String(day)), [error, setError] = useState("");
   const keep = () => {
-    const r = parseAmount(text, CAP_FIELD);
-    if (!r.ok) { setError(r.reason === "ambiguous" ? say("yDayTwo", { a: r.readings[0]!, b: r.readings[1]! }) : r.reason === "out-of-range" ? say("yDayRange", { min: dollars(CAP_FIELD.min), max: dollars(CAP_FIELD.max) }) : say("yDayNone")); return; }
+    const r = parseAmount(text, { ...CAP_FIELD, min: 0 });
+    if (!r.ok) { setError(r.reason === "ambiguous" ? say("yDayTwo", { a: r.readings[0]!, b: r.readings[1]! }) : r.reason === "out-of-range" ? say("yDayRange", { min: dollars(number), max: dollars(CAP_FIELD.max) }) : say("yDayNone")); return; }
     if (r.value < number) { setError(say("yDayBelow", { usd: dollars(number) })); return; } onDone(r.value);
   };
   return <div className="fi-day"><Quill value={text} onChange={(v) => { setText(v); setError(""); }} label={say("yDayAsk")} inputMode="decimal" max={12} short autoFocus error={error || undefined} onSend={keep} sendLabel={say("yDayKeep")} />{theirs ? <Gold small onPress={() => onDone(null)}>{say("yDayFive")}</Gold> : <Gold small onPress={() => onDone(undefined)}>{say("vBack")}</Gold>}</div>;

@@ -58,8 +58,10 @@ export function viewOf(f: Facts): View {
   if (f.phase === "check-failed" || f.phase === "invalid") return f.phase;
   // Signed in, nothing made yet. Whoever came without a face meets one first.
   if (asked === "meet" || !f.face) return "meet";
+  // Whoever was signed out before the bow, and had chosen by then, is back at the yes and not one page before it.
+  const at = asked === "connect" ? "yes" : asked;
   // Nobody says yes to a list with nothing on it, or to one that is not what they left here: they look at it first.
-  if ((asked === "yes" || asked === "coins") && fits(kept.number, dayOf(kept))) return listFault(kept) ? "coins" : asked;
+  if ((at === "yes" || at === "coins") && fits(kept.number, dayOf(kept))) return listFault(kept) ? "coins" : at;
   return "number";
 }
 

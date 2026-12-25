@@ -25,7 +25,7 @@ export const FIRST = {
   mAnother: "Another", mPrevious: "Previous", mLook: "Change the\u00a0look", mKeep: "Keep {name}", mKeepNobody: "Keep this one",
   mHave: "I have one already",
   mWait: "New ones wait until we let them trade. We can't give a date.",
-  mForget: "This browser won't remember this face. Connect now to keep going.",
+  mForget: "This browser keeps its storage shut. Open it for this page, or take another browser, before you connect.",
   // The name stands over their head already. What they say has none in it, so that it can be spoken.
   mHello0: "Hello. I brought my own bow.", mHello1: "Pick me. I'm quick and stubborn.", mHello2: "Nice hill. Shall we?", mHello3: "Hi. I don't bite. Coins do.", mHello4: "Give me a limit. I'll grumble and keep it.", mHello5: "Hey. I talk a lot. Fair warning.", mHello6: "They said there would be soup.", mHello7: "Oh good. It's you.",
   mRenamed: "I like it. That's me now.", mHear: "Hear me",
@@ -95,7 +95,7 @@ export const FIRST = {
   yDayNone: "An amount in dollars, please.", yDayTwo: "That reads as either {a} or {b}. Which did you mean?", yDayRange: "Between {min} and {max}, please.",
   yBehind: "The {n} $MERRYMEN in your current agent's account stays with that agent. A new agent starts without it.",
   yEnergy: "Your agent runs at full energy while your wallet and its account hold {n} $MERRYMEN between them. Below that it still runs, on about a tenth of a standard day's AI reviews and new trades. Stop-losses, take-profits and your own orders are never limited. Its own AI reviews, including of its open positions, are paced along with the rest.",
-  yDay: "The most in one day: {usd}", yDayAsk: "The most in one day", yDayBelow: "A day can't be less than one buy: {usd}.", yDayKeep: "Keep it", yDayFive: "five times one buy",
+  yDay: "The most in one day: {usd}", yDayAsk: "The most in one day", yDayBelow: "A day can't be less than one buy: {usd}.", yDayKeep: "Keep it", yDayFirst: "Keep the number for the day first.", yDayFive: "five times one buy",
   yNoVault: "New coins can't be traded here right now. Choose the list you pick yourself.",
 
   // ── the other way: a list you pick ──

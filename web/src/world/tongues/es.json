@@ -1594,6 +1594,7 @@
  "first.yDayAsk": "El máximo en un día",
  "first.yDayBelow": "Un día no puede ser menos que una compra: {usd}.",
  "first.yDayKeep": "Dejarlo así",
+ "first.yDayFirst": "Deja primero el número del día.",
  "first.yDayFive": "cinco veces una compra",
  "first.yNoVault": "Ahora mismo aquí no se pueden operar monedas nuevas. Elige la lista que tú escoges.",
  "first.oLabel": "¿Qué puede comprar?",
