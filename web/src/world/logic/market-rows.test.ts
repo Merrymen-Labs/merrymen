@@ -327,7 +327,7 @@ describe("Agents bought", () => {
   });
 
   it("says that nobody bought only when the whole day was read", () => {
-    assert.equal(bought([], { tradesComplete: false }).state.kind, "refused");
+    assert.equal(bought([], { tradesComplete: false }).state.kind, "refused"); assert.equal(bought([], { tradesComplete: undefined }).state.kind, "refused", "a server that does not say so proved nothing");
     assert.equal(market({ theses: failed }).bought.state.kind, "refused");
     assert.equal(market({ theses: seedSources().theses }).bought.state.kind, "unread");
     assert.equal(bought([post()]).state.kind, "ready");

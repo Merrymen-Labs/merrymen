@@ -405,8 +405,8 @@ export function readMarket({ sources: s, kept = null, starred = [], mine = [], g
   // Not from an old list: its price would stand here as today's.
   const now = new Map([...(fresh.state.kind === "ready" ? fresh.rows : []), ...(trending.state.kind === "ready" ? trending.rows : [])].map((r) => [r.id, r]));
   const bought: Market["bought"] = {
-    // A day without buys is said only when every trade of the day reached the posts.
-    state: { kind: buys.length ? "ready" : !posts ? (s.theses.read === "unread" ? "unread" : "refused") : posts.tradesComplete === false ? "refused" : "empty" },
+    // A day without buys is said only when every trade of the day reached the posts, and the server says so: silence about it proves nothing.
+    state: { kind: buys.length ? "ready" : !posts ? (s.theses.read === "unread" ? "unread" : "refused") : posts.tradesComplete === true ? "empty" : "refused" },
     rows: stockRows.filter((r) => r.bought.length || r.practice.length).sort(moreBought),
     coins: boughtCoins.map((b): NamedBuys => {
       const [name = null] = b.names;
