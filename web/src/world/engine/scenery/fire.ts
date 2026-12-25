@@ -23,7 +23,7 @@ import { noise, seeded, Shape } from "../shape";
 import type { Shot } from "../stage";
 import { Spring } from "../turn";
 import { blend } from "./land";
-import { blade, blaze, Bubbles, Burst, carving, cord, crook, dusk, firebed, flag, glade, halos, hour, Lamps, log, muffler, mug, paperLight, pine, poker, prints, signpost, THROWN, trunk, type Halo, type Hour } from "./things-fire-market";
+import { blade, blaze, Bubbles, Burst, carving, cord, crook, dusk, firebed, flag, glade, halos, hour, Lamps, log, muffler, mug, paperLight, pine, poker, prints, signpost, THROWN, trunk, type Halo, type Hour, type Trunk } from "./things-fire-market";
 
 /** Where the four places lie: the fire, the path, the rise and the mown field. The wood lies a little higher than the meadow. */
 const CX = -9, FZ = -0.55, PX = -14.6, GX = -20.4, MX = -27.4, BASE = 0.3, HEAD = 1.34;
@@ -98,9 +98,9 @@ class Fire implements Corner {
   // ── what stands here ──────────────────────────────────────────────────
   private part(x0: number, x1: number, deep = 0) { const g = new Group(); this.group.add(g); this.parts.push({ g, x0, x1, deep }); return g; }
   private solidOf(h: Hour) { return { fill: paint(h.light, h.air), line: inkLine(h.light, h.air, 1.2) }; }
-  private solid(s: Shape, into: Object3D, o: { ink?: number; fog?: number; glow?: number; hour?: Hour } = {}) { const h = o.hour ?? this.h, g = s.geometry(), m = new Mesh(g, paint(h.light, h.air, { fog: o.fog, glow: o.glow })); into.add(m); m.frustumCulled = false; if (o.ink) { const l = new Mesh(g, inkLine(h.light, h.air, o.ink)); l.frustumCulled = false; into.add(l); } return m; }
+  private solid(s: Shape, into: Object3D, o: { ink?: number; fog?: number; glow?: number; hour?: Hour; /** What the ink runs round, when the thing itself has more on it than an outline needs. */ hull?: Shape } = {}) { const h = o.hour ?? this.h, g = s.geometry(), m = new Mesh(g, paint(h.light, h.air, { fog: o.fog, glow: o.glow })); into.add(m); m.frustumCulled = false; if (o.ink) { const l = new Mesh(o.hull?.geometry() ?? g, inkLine(h.light, h.air, o.ink)); l.frustumCulled = false; into.add(l); } return m; }
   private ground() {
-    const s = new Shape(0), X0 = MX - 5.6, X1 = -2, Z0 = 1.75, Z1 = -11; s.sheet(112, 24, (u, v) => { const x = X0 + (X1 - X0) * u, z = Z0 + (Z1 - Z0) * v ** 1.6; return [x, high(x, z), z]; }, "#ffffff");
+    const s = new Shape(0), X0 = MX - 5.6, X1 = -2, Z0 = 1.75, Z1 = -11; s.sheet(84, 18, (u, v) => { const x = X0 + (X1 - X0) * u, z = Z0 + (Z1 - Z0) * v ** 1.6; return [x, high(x, z), z]; }, "#ffffff");
     const f = glade(this.h, { trod: TROD, patches: ["#251848", "#2f2057", "#3c2968"], dust: ["#443058", "#543a64"], hot: ["#6c4465", "#93585f", "#c67a58", "#f0a45c", "#ffd58e"] }); const m = new Mesh(s.geometry(), f.m); m.renderOrder = -4; m.frustumCulled = false; this.group.add(m); f.own.uFire.value.set(CX, FZ, 2.6, 1); return f.own;
   }
   private backdrop() {
@@ -140,10 +140,10 @@ class Fire implements Corner {
   }
   /** An old tree close by, that frames the picture: side -1 stands left and reaches right. */
   private old(side: -1 | 1, h: Hour) {
-    const f = new Group(), s = new Shape(0.01), m = -side; trunk(s, { x: 0, y: 0, z: 0, r: side < 0 ? 0.25 : 0.21, h: 4.6, lean: m * 0.13, seed: side < 0 ? 5 : 8, sides: 13, rows: 20, dark: "#38203f", light: "#5d3a50", marks: ["#2b1734", "#7a4c58", "#2b1734"], roots: 6, limbs: side < 0 ? [[2.25, 0.35, 1.15, 0.5], [2.9, 2.6, 1, 0.7], [3.1, -0.5, 1, 0.6]] : [[2.4, 2.75, 1.1, 0.45], [3, 0.5, 1, 0.7]] }); this.solid(s, f, { ink: 1.5, hour: h });
+    const f = new Group(), s = new Shape(0.01), hull = new Shape(0.01), m = -side, tree: Trunk = { x: 0, y: 0, z: 0, r: side < 0 ? 0.25 : 0.21, h: 4.6, lean: m * 0.13, seed: side < 0 ? 5 : 8, sides: 13, rows: 20, dark: "#38203f", light: "#5d3a50", marks: ["#2b1734", "#7a4c58", "#2b1734"], roots: 6, limbs: side < 0 ? [[2.25, 0.35, 1.15, 0.5], [2.9, 2.6, 1, 0.7], [3.1, -0.5, 1, 0.6]] : [[2.4, 2.75, 1.1, 0.45], [3, 0.5, 1, 0.7]] }; trunk(s, tree); trunk(hull, { ...tree, marks: undefined }); this.solid(s, f, { ink: 1.5, hour: h, hull });
     f.add(foliage(h.light, h.air, ([[0.95, 2.98, 0.25, 0.46], [0.3, 3.2, 0.5, 0.56], [-0.5, 3.0, 0.5, 0.6], [1.4, 3.42, 0, 0.5], [0.5, 3.8, 0.2, 0.7], [-0.6, 3.7, 0, 0.7]] as const).map(([x, y, z, r]) => ({ x: m * x, y, z, r })), { seed: 20 + side, per: 30, size: 0.5, sway: 0.05, dark: "#1d1038", mid: "#33204f", light: "#5e3862", through: 0.16 })); return f;
   }
-  private seats(all: [number, number, number, number][]) { const g = new Group(), s = new Shape(0); all.forEach(([x, z, yaw, long], i) => log(s, CX + x, high(CX + x, FZ + z), FZ + z, rad(yaw), long, 0.125, i + 2)); this.solid(s, g, { ink: 1.4 }); g.visible = false; this.part(CX - 2.5, CX + 2.5).add(g); return g; }
+  private seats(all: [number, number, number, number][]) { const g = new Group(), s = new Shape(0), hull = new Shape(0); all.forEach(([x, z, yaw, long], i) => { for (const plain of [false, true]) log(plain ? hull : s, CX + x, high(CX + x, FZ + z), FZ + z, rad(yaw), long, 0.125, i + 2, undefined, plain); }); this.solid(s, g, { ink: 1.4, hull }); g.visible = false; this.part(CX - 2.5, CX + 2.5).add(g); return g; }
   private clearing() {
     const g = this.part(CX - 2.6, CX + 2.6, 1), air = this.h.air, s = new Shape(0.004); firebed(s, CX, BASE, FZ, 0.33); this.solid(s, g, { ink: 1.3 });
     for (const side of [-1, 1] as const) { const f = this.old(side, this.h); this.frames.push(f); this.part(side < 0 ? CX - 3.4 : CX + 1.4, side < 0 ? CX - 1.4 : CX + 3.4, 1.5).add(f); }
