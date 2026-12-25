@@ -3,15 +3,14 @@
  * is to the left, the tent to the right, the oak goes up to the market and the earth goes down to the money. So from
  * where they stand you can see every place there is, and touching one takes you there.
  */
-import { Color, Group, Mesh, Vector3, type Object3D } from "three";
+import { Group, Mesh, Vector3, type Object3D } from "three";
 import type { Light } from "../ink";
 import { Air, field, flame, foliage, glow, inkLine, meadow, paint, petals, sparks, type Blade } from "../paper";
 import { flowers, hatch, hearth, lantern, pennant, tent } from "../props";
-import { noise, seeded, Shape } from "../shape";
+import { blend, noise, seeded, Shape } from "../shape";
 
 const ss = (x: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const C1 = new Color(), C2 = new Color();
-export const blend = (a: string, b: string, k: number) => "#" + C1.set(a).lerp(C2.set(b), Math.max(0, Math.min(1, k))).getHexString();
+export { blend };
 /** The sun goes down this far to the right for every step away, and the hills make room for it. */
 export const SUNK = 0.09, SUN = new Vector3(SUNK * 60, 1.5, -60);
 /** Where the front of the land is cut off. */

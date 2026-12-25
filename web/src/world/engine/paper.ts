@@ -10,7 +10,7 @@ import {
   type Side,
 } from "three";
 import { SHADOW, type Light } from "./ink";
-import { seeded } from "./shape";
+import { seeded, tint } from "./shape";
 
 /** Weather and hour, shared by everything painted. */
 export class Air {
@@ -164,7 +164,7 @@ export function foliage(light: Light, air: Air, tufts: Tuft[], o: { seed?: numbe
 export type Blade = { x: number; y: number; z: number; h: number; w: number; root: string | Color; tip: string | Color; /** Which way it leans, and how much of the way: 0 to 1. */ turn?: number; lean?: number };
 export function meadow(light: Light, air: Air, blades: Blade[], o: { fog?: number; bend?: number } = {}) {
   const r = seeded(11), n = blades.length, at = new Float32Array(n * 3), k = new Float32Array(n * 4), a = new Float32Array(n * 3), b = new Float32Array(n * 3), c = new Color();
-  blades.forEach((q, i) => { at.set([q.x, q.y, q.z], i * 3); k.set([q.h, q.w, q.turn ?? r() * 6.283, q.lean ?? r()], i * 4); c.set(q.root as string).toArray(a, i * 3); c.set(q.tip as string).toArray(b, i * 3); });
+  blades.forEach((q, i) => { at.set([q.x, q.y, q.z], i * 3); k.set([q.h, q.w, q.turn ?? r() * 6.283, q.lean ?? r()], i * 4); tint(q.root, c).toArray(a, i * 3); tint(q.tip, c).toArray(b, i * 3); });
   const g = new InstancedBufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array([-0.34, 0, 0, 0.34, 0, 0, -0.5, 0.36, 0, 0.5, 0.36, 0, -0.3, 0.74, 0, 0.3, 0.74, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]);
   g.setAttribute("iAt", new InstancedBufferAttribute(at, 3)); g.setAttribute("iK", new InstancedBufferAttribute(k, 4)); g.setAttribute("iRoot", new InstancedBufferAttribute(a, 3)); g.setAttribute("iTip", new InstancedBufferAttribute(b, 3)); g.instanceCount = n;
   const m = new ShaderMaterial({
