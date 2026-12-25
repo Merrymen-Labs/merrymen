@@ -4,6 +4,7 @@
  * page says in three short lines what this is, what it costs and that all of it can be lost. One board.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { OUR_LOOK } from "../../frame/early";
 import { useFrame, useOwner, useTouched } from "../../frame/frame";
 import { InSky, OnHill } from "../../frame/hill";
 import { Aside, Bubble, Face, Gold, Plate, Say } from "../../kit";
@@ -29,8 +30,8 @@ import { FIRST } from "./words";
 
 /** The terms and the rest that is about the house stand on its own site. */
 export const SITE = "https://merrymen.dev";
-/** One of our own, for when no real agent can be read. */
-const OURS = " merrymen", OUR_LOOK = lookOf("merrymen");
+/** Nobody's name: one of our own stands there, because no real agent can be read. */
+const OURS = " merrymen";
 function useLate(ms: number): boolean { const [late, set] = useState(false); useEffect(() => { const t = setTimeout(() => set(true), ms); return () => clearTimeout(t); }, [ms]); return late; }
 /** How high the row stands with the quill that leans on it: neither the board nor the first line after it lies under it. */
 const QUILL = 128;

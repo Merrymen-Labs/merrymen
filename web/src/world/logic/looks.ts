@@ -31,6 +31,9 @@ async function fetchWanted() {
 const addressed = (slug: string) => faceSeed("", slug) === slug;
 function ask(slug: string) { if (!addressed(slug)) return; const k = known.get(slug); if (k && Date.now() - k.at < FRESH_MS) return; wanted.add(slug); timer ??= setTimeout(() => void fetchWanted(), 30); }
 
+/** The same question from outside a page: how this one looks, as soon as that is known. */
+export const lookSoon = (slug: string): Promise<Look> => new Promise((ok) => { let off = () => {}; const see = () => { if (addressed(slug) && !known.has(slug)) return; off(); ok(known.get(slug)?.look ?? lookOf(slug)); }; ask(slug); off = hear(see); see(); });
+
 /** The face of each of these agents, now. `look(slug)` always answers. */
 export function useLooks(slugs: readonly (string | null | undefined)[]): (slug: string) => Look {
   const key = [...new Set(slugs.filter((s): s is string => !!s))].sort().join(" "), n = useSyncExternalStore(hear, () => turn, () => 0);
