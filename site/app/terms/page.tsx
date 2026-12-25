@@ -115,10 +115,13 @@ export default function Terms() {
 
         <h2 id="paper-live">5 · Paper and live trading</h2>
         <p>
-          A new agent trades on paper: simulated money at live prices, with no real orders. It
-          trades real funds only after you fund its account and turn on <strong>“Trade
-          with real money”</strong> in Settings → Real money; funding the account or re-signing the permission does not
-          turn it on. Paper and live results are always reported separately and never added
+          An agent you create in the Merrymen app trades real funds: you sign its permission and
+          agree to real trading in the same step, and it places real orders as soon as its account
+          holds funds and we have opened real trading for it. When you set one up with an AI
+          assistant, you choose between real and paper trading on the page where you approve it. Turning
+          off <strong>“Trade with real money”</strong> in Settings → Real money ends real trading: the
+          agent then trades on paper, which is simulated money at live prices with no real orders,
+          until you agree to real trading again. Paper and live results are always reported separately and never added
           together. Paper trades pay no fees or gas, so paper results can look better than the same
           trades would do live.
         </p>

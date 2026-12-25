@@ -34,7 +34,7 @@ export function Nav() {
     <details ref={box} className="map">
       <summary aria-label="Map of all pages"><Art name="map" size={36} /><span>Map</span></summary>
       <nav className="map-in" aria-label="All pages" onClick={(e) => { if ((e.target as HTMLElement).closest("a") && box.current) box.current.open = false; }}>
-        {MAP.map(([title, links]) => <div key={title}><h2>{title}</h2><ul>{links.map(([href, name]) => <li key={href + name}><Link href={href} aria-current={here(href)}>{name}</Link></li>)}</ul></div>)}
+        {MAP.map(([title, links]) => <div key={title}><p className="map-t">{title}</p><ul>{links.map(([href, name]) => <li key={href + name}><Link href={href} aria-current={here(href)}>{name}</Link></li>)}</ul></div>)}
       </nav>
     </details>
   </header>;

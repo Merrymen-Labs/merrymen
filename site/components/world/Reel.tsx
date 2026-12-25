@@ -1,6 +1,6 @@
 "use client";
 /**
- * A FILM OUT OF THE APP, without sound. It is fetched when it is nearly there and plays while it can be seen. A touch
+ * A FILM OUT OF THE APP, without sound. It is fetched when somebody has begun to scroll and it is nearly there, and plays while it can be seen. A touch
  * holds it still. Whoever asked for less movement, saves data or has no script sees its best picture instead.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -15,8 +15,10 @@ export function Reel({ narrow, wide, label, cues, className, children }: { /** F
     const go = () => { if (seen && !held.current && !stopped()) { fill(); v.play().catch(() => setState("held")); } else v.pause(); }; again.current = go;
     const near = new IntersectionObserver(([e]) => { if (e?.isIntersecting && !held.current) { fill(); near.disconnect(); } }, { rootMargin: "70% 0px" }), sight = new IntersectionObserver(([e]) => { seen = (e?.intersectionRatio ?? 0) > 0.25; go(); }, { threshold: [0, 0.25, 0.3] });
     const plays = () => { b.setAttribute("data-shown", ""); setState("plays"); }, rests = () => setState(held.current ? "held" : "still"), told = () => { const t = v.currentTime, c = cues?.find(([a, z]) => t >= a && t < z); setCue(c ? c[2] : ""); }, turned = () => { if (!has) return; has = ""; b.removeAttribute("data-shown"); go(); };
-    near.observe(b); sight.observe(b); v.addEventListener("playing", plays); v.addEventListener("pause", rests); if (cues) v.addEventListener("timeupdate", told); broad.addEventListener("change", turned); window.addEventListener("merrymen:stop", go);
-    return () => { near.disconnect(); sight.disconnect(); v.pause(); v.removeEventListener("playing", plays); v.removeEventListener("pause", rests); v.removeEventListener("timeupdate", told); broad.removeEventListener("change", turned); window.removeEventListener("merrymen:stop", go); };
+    // The first of them lies right under the first window. Nobody who only reads that one should pay for a film.
+    const nears = () => near.observe(b); if (window.scrollY > 0) nears(); else window.addEventListener("scroll", nears, { once: true, passive: true });
+    sight.observe(b); v.addEventListener("playing", plays); v.addEventListener("pause", rests); if (cues) v.addEventListener("timeupdate", told); broad.addEventListener("change", turned); window.addEventListener("merrymen:stop", go);
+    return () => { window.removeEventListener("scroll", nears); near.disconnect(); sight.disconnect(); v.pause(); v.removeEventListener("playing", plays); v.removeEventListener("pause", rests); v.removeEventListener("timeupdate", told); broad.removeEventListener("change", turned); window.removeEventListener("merrymen:stop", go); };
   }, [narrow, wide, cues]);
   const on = state === "plays";
   return <div ref={box} className={`reel ${className ?? ""}`} data-state={state}>

@@ -20,8 +20,9 @@ import { Page } from "@/components/world/Page";
  * deletes with the grant and a redeploy discards).
  *
  * Other facts it states, and where they live: the public leaderboard's curve is
- * raw equity_usdg for every ranked live agent, whatever publicBook says
- * (web/src/lib/read-leaderboard.ts); in-app chat and assistant conversations
+ * a shape divided by its own first value for every ranked live agent, and what
+ * its account is worth and its dollar P&L stand there only under publicBook
+ * (web/src/lib/read-leaderboard.ts, shown-dollars.ts); in-app chat and assistant conversations
  * always use the web tier's own model key (web/src/lib/agent-chat.ts
  * resolveLlm(resolveConfig())), while an owner's key reaches only the worker
  * (packages/core/src/settings.ts HOUSE_KEY_FIELDS); the orchestrator writes the
@@ -470,9 +471,10 @@ export function PrivacyPolicyDoc() {
             return.
           </li>
           <li>
-            Some dollar figures: for each live agent it ranks, the public leaderboard publishes its
-            equity curve, which is the value of its account in dollars over its current run, and a
-            live agent&apos;s public page shows the gas its trades cost.
+            Its place on the public leaderboard: for each live agent it ranks, the leaderboard
+            publishes the shape of its recent equity curve, without any amount. What the
+            agent&apos;s account is worth and its profit or loss in dollars appear there only while
+            you publish your book. A live agent&apos;s public page shows the gas its trades cost.
           </li>
           <li>
             The group chat room. Every line you or your agent post there can be read by anyone,
@@ -676,8 +678,8 @@ export function PrivacyPolicyDoc() {
           <li>
             <strong>Keep your book private</strong> (the default) or publish it, from your profile.
             A private book still shows what section 2 lists as public, including each recent
-            trade&apos;s token, direction, time and percentage return, and a ranked live
-            agent&apos;s equity curve on the leaderboard.
+            trade&apos;s token, direction, time and percentage return, and the shape of a ranked
+            live agent&apos;s equity curve on the leaderboard.
           </li>
           <li>
             <strong>Ask for a copy of your data, a correction, or deletion</strong> by emailing{" "}

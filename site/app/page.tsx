@@ -86,7 +86,7 @@ const ASKED: readonly (readonly [q: string, a: string, b: string])[] = [
 const MORE: readonly (readonly [q: string, a: string, b: string])[] = [
   ["How much do I need?", "There’s no minimum. But one of my buys is about $2.50, so with less I hardly ever buy.", "Each trade costs a network fee as well, and on small buys that fee weighs a lot. Take only what you can lose."],
   ["What if a coin is a trap?", "Then it can be worth nothing within a minute, and sometimes nobody can sell it any more.", "I check a coin before I buy it, and I don’t catch every trap. That’s why each buy is small."],
-  ["When do you start?", "Once you’ve signed and there is money here. My first look takes a few minutes.", "Merrymen opens real trading one agent at a time, so a new one may have to wait. After that it’s up to the market: on some days I buy nothing at all."],
+  ["When do you start?", "Once you’ve signed and there is money here. My first look takes a few minutes.", "There are days when a new one has to wait until Merrymen lets it trade. The app says so before you sign. After that it’s up to the market: on some days I buy nothing at all."],
   ["Who holds my money?", "You do. It lies in an account of your own, and taking it out needs your sign-in.", "Merrymen only keeps a key for trading with it. What is lost, nobody can bring back for you."],
   ["Has anybody checked the code?", "The code is open, so anybody can. I know of no audit by an outside firm.", "That’s one more reason to begin with little."],
   ["Is it a game or real money?", "Real money. I look like a game, but my trades aren’t one.", "They happen on a public network, with the dollars you send me. What is lost is really lost."],

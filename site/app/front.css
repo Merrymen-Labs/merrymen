@@ -120,7 +120,7 @@ html[data-stopped] :is(.sky,.petals,.turf,.talk) *,html[data-stopped] .turf::aft
 .sign{--cut:polygon(0 0,calc(100% - 26px) 0,100% 50%,calc(100% - 26px) 100%,0 100%);display:block;padding:3.6px 5.5px 3.6px 3.6px;background:var(--ink);clip-path:var(--cut);color:var(--ink);text-decoration:none;transition:transform .4s var(--spring)}
 .sign-in{display:flex;align-items:center;gap:14px;min-height:70px;padding:8px 38px 9px 14px;background:var(--wood);clip-path:var(--cut)}.sign b{display:block;font-family:var(--big);font-weight:400;font-size:27px;line-height:1}.sign small{display:block;margin-top:3px;font-size:16px;line-height:1.2;font-weight:600;color:#4c3350}
 @media (hover:hover){.sign:hover{color:var(--ink);transform:translateX(8px)}.sign:hover .sign-in{background:var(--gold)}}
-.sign:focus-visible{outline:none;box-shadow:none}.sign:focus-visible .sign-in{background:var(--gold)}
+.sign:focus-visible{outline:none;box-shadow:none}.sign:focus-visible .sign-in{background:var(--gold)}.sign:focus-visible b{text-decoration:underline 3px}
 @media (min-width:900px){.scene-path{height:min(88svh,60vw)}.scene-path>picture>img{object-position:50% 34%}.plain-top:has(.scene-path) .say{top:84px;max-width:none}}
 
 .scene-tent .sky{--sun-x:70%;--sun-y:40%}.scene-tent>picture>img{height:auto;inset:auto 0 0;aspect-ratio:1000/777}
