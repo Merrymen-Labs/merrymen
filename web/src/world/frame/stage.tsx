@@ -28,10 +28,10 @@ export function Stage({ grey, words, onPaint }: { grey?: boolean; words: { got: 
   const f = useFrame(), door = f.world as Door, canvas = useRef<HTMLCanvasElement>(null), still = useRef<HTMLCanvasElement>(null), sky = useRef<HTMLDivElement>(null), [paint, setPaint] = useState<Paint>("waiting"), [shown, beat] = useBeats(words), [ready, setReady] = useState(false), [settled, setSettled] = useState(false);
   // Until the country is there the stylesheet says where the sun stands. The engine knows better: it may slide there, once.
   useEffect(() => { if (!ready) return; const t = setTimeout(() => setSettled(true), 900); return () => clearTimeout(t); }, [ready]);
-  const calm = useRef(f.calm); calm.current = f.calm; const tell = useRef(onPaint); tell.current = onPaint;
+  const calm = useRef(f.calm); calm.current = f.calm; const tall = useRef(f.h); tall.current = f.h; /* asking the window for it, for every picture, makes a phone lay the whole page out each time */ const tell = useRef(onPaint); tell.current = onPaint;
   useEffect(() => {
     let off = false, quit: (() => void) | null = null; const set = (p: Paint) => { if (off) return; setPaint(p); tell.current?.(p); };
-    const onSky = (s: SkyNow) => { if (sky.current) moveSky(sky.current, s, window.innerHeight); }, onBeat = (b: Beat) => { if (b.kind === "sound") { play(b.name as never); return; } beat(b); };
+    const onSky = (s: SkyNow) => { if (sky.current) moveSky(sky.current, s, tall.current); }, onBeat = (b: Beat) => { if (b.kind === "sound") { play(b.name as never); return; } beat(b); };
     const painted = async () => { const m = await import("../engine/still"); if (off || !still.current) return; door.let(new m.Painted(still.current, { calm: () => calm.current, onSky, onBeat, onReady: () => { if (!off) setReady(true); } })); set("painted"); };
     const drawn = async () => {
       const m = await import("../engine/world"); if (off || !canvas.current) return; let gone = false;

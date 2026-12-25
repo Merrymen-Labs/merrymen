@@ -17,6 +17,9 @@ export class Bounce {
   jump(x = this.to) { this.x = this.to = x; this.v = 0; }
 }
 
+/** Writes a line into the drawing, unless it stands there already: a phone lays a drawing out anew for every word that is written into it. */
+class Pen { private was: string | null = null; constructor(private readonly el: Element, private readonly name: string) {} set(v: string) { if (v === this.was) return; this.was = v; this.el.setAttribute(this.name, v); } }
+
 // ── one clock for all of them ─────────────────────────────────────────────
 const beating = new Set<(dt: number) => void>(); let raf = 0, last = 0;
 function beat(now: number) { raf = 0; const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016); last = now; for (const f of [...beating]) f(dt); if (beating.size && !document.hidden) raf = requestAnimationFrame(beat); }
@@ -33,8 +36,8 @@ export const HORN_BOX = "0 -14 160 134", HORN = `<g><path fill="none" stroke="${
 export class Horn {
   state: HornState = "idle"; /** 0 to 1: how much voice goes in right now. */ level = 0; /** 0 to 1: how far the finger has slid away. */ away = 0; down = false; look = 0;
   private readonly flare = new Bounce(0, 0, 26, 0.4); private readonly lift = new Bounce(0, 0, 15, 0.42); private readonly tilt = new Bounce(0, 0, 13, 0.4); readonly dx = new Bounce(0, 0, 22, 0.6); readonly dy = new Bounce(0, 0, 22, 0.6);
-  private readonly p: SVGPathElement[]; private readonly bell: SVGEllipseElement[]; private readonly g: SVGGElement; private t = 0; private drawn = "";
-  constructor(svg: SVGSVGElement) { this.g = svg.querySelector("g")!; this.p = [...svg.querySelectorAll("path")]; this.bell = [...svg.querySelectorAll("ellipse")]; this.draw(0); }
+  private readonly p: SVGPathElement[]; private readonly bell: SVGEllipseElement[]; private readonly g: Pen; private t = 0; private drawn = "";
+  constructor(svg: SVGSVGElement) { this.g = new Pen(svg.querySelector("g")!, "transform"); this.p = [...svg.querySelectorAll("path")]; this.bell = [...svg.querySelectorAll("ellipse")]; this.draw(0); }
   toot() { this.flare.v += 14; this.lift.v -= 90; }
   private draw(f: number) {
     const key = `${f1(f * 40)} ${f1(this.lift.x * 2)} ${this.state} ${f1(this.level * 30)}`; if (key === this.drawn && this.state !== "open") return; this.drawn = key;
@@ -60,7 +63,7 @@ export class Horn {
     this.flare.to = open ? 0.35 + this.level : 0; this.lift.to = this.down || open ? 11 : 0;
     this.tilt.to = this.away > 0 ? 38 * this.away : open ? -13 + Math.sin(this.t * 3) * 1.5 - this.level * 7 : this.state === "thinking" ? Math.sin(this.t * 4.2) * 12 : this.look * 7 + Math.sin(this.t * 0.9) * 1.6;
     const l = this.lift.step(dt); this.flare.step(dt); const r = this.tilt.step(dt), x = this.dx.step(dt), y = this.dy.step(dt);
-    this.draw(clamp(this.flare.x, -0.2, 1.7)); if (!calm) this.g.setAttribute("transform", `translate(${f1(x)} ${f1(y - l)}) rotate(${f1(r)} 78 40)`);
+    this.draw(clamp(this.flare.x, -0.2, 1.7)); if (!calm) this.g.set(`translate(${f1(x)} ${f1(y - l)}) rotate(${f1(r)} 78 40)`);
     this.level *= Math.exp(-dt * 3.4);
   }
 }
@@ -69,27 +72,28 @@ export class Horn {
 const VANE = "M46 62C34 44 36 24 48 8L56 11L53 1C62 -13 75 -23 90 -29C96 -4 92 16 82 32L74 29L77 38C71 47 64 53 55 58L58 47L48 56Z";
 export const QUILL_BOX = "0 -34 100 146", QUILL = `<path d="M20 80C13 96 20 107 31 107H61C72 107 79 96 72 80Z" fill="#3157b8" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path d="M26 90q3 9 9 11" fill="none" stroke="#9fc0ff" stroke-width="4" stroke-linecap="round"/><path d="M31 70H61V81H31Z" fill="#ffc93c" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><g><path d="M42 82C46 58 54 26 74 -14" fill="none" stroke="${INK}" stroke-width="8" stroke-linecap="round"/><path d="${VANE}" fill="#fff6e6" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path d="M50 56C56 28 66 2 90 -29C96 -4 92 16 82 32L74 29L77 38C71 47 64 53 55 58L58 47Z" fill="#ff7a59"/><path d="${VANE}" fill="none" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path d="M42 82C46 58 54 26 78 -14" fill="none" stroke="#d9b48a" stroke-width="3" stroke-linecap="round"/></g>`;
 export class Feather {
-  over = false; private readonly g: SVGGElement; private readonly a = new Bounce(0, 0, 16, 0.32); private readonly y = new Bounce(0, 0, 18, 0.5); private t = 0;
-  constructor(svg: SVGSVGElement) { this.g = svg.querySelector("g")!; }
+  over = false; private readonly g: Pen; private readonly a = new Bounce(0, 0, 16, 0.32); private readonly y = new Bounce(0, 0, 18, 0.5); private t = 0;
+  constructor(svg: SVGSVGElement) { this.g = new Pen(svg.querySelector("g")!, "transform"); }
   dip() { this.y.v += 160; } flick() { this.a.v -= 60; }
-  tick(dt: number) { this.t += dt; this.a.to = this.over ? -9 : 0; this.y.to = this.over ? 6 : 0; const a = this.a.step(dt) + Math.sin(this.t * 1.1) * 1.2, y = this.y.step(dt); this.g.setAttribute("transform", `translate(0 ${f1(-y)}) rotate(${f1(a)} 46 78)`); }
+  tick(dt: number) { this.t += dt; this.a.to = this.over ? -9 : 0; this.y.to = this.over ? 6 : 0; const a = this.a.step(dt) + Math.sin(this.t * 1.1) * 1.2, y = this.y.step(dt); this.g.set(`translate(0 ${f1(-y)}) rotate(${f1(a)} 46 78)`); }
 }
 
 // ── the lantern that burns as long as the permission does ─────────────────
 export const LANTERN_BOX = "0 0 92 110", LANTERN = `<g><path d="M46 -200V24" stroke="${INK}" stroke-width="7"/><path d="M46 -200V24" stroke="#d9b48a" stroke-width="2.6" stroke-dasharray="7 4"/><path fill="none" stroke="#ffc93c" stroke-width="4.5" stroke-linecap="round" opacity="0"/><path d="M33 34C33 20 59 20 59 34" fill="none" stroke="${INK}" stroke-width="5"/><path d="M27 46L36 32H56L65 46Z" fill="#3a3d42" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path d="M29 47H63L67 94H25Z" fill="#7a3b17" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path fill="#ff8a3c"/><path fill="#fff1c2"/><path d="M46 47V94M27.5 70H64.5" stroke="${INK}" stroke-width="2.4"/><path d="M31 53L29.5 66" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".75"/><path d="M21 94H71V103H21Z" fill="#3a3d42" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/></g>`;
 export class Lamp {
   /** 1 is a new permission, 0 its last hour. `out`: there is none, and no flame. */
-  life = 1; out = false; wind = 0; private th = 0.05; private om = 0; private t = 0; private readonly g: SVGGElement; private readonly p: SVGPathElement[];
-  constructor(svg: SVGSVGElement) { this.g = svg.querySelector("g")!; this.p = [...svg.querySelectorAll("path")]; this.tick(0, true); }
+  life = 1; out = false; wind = 0; private th = 0.05; private om = 0; private t = 0; private readonly swing: Pen; private readonly big: Pen; private readonly small: Pen; private readonly rays: Pen; private readonly lit: Pen; private readonly glass: Pen; private odd = false;
+  constructor(svg: SVGSVGElement) { const p = [...svg.querySelectorAll("path")]; this.swing = new Pen(svg.querySelector("g")!, "transform"); this.rays = new Pen(p[2]!, "d"); this.lit = new Pen(p[2]!, "opacity"); this.glass = new Pen(p[5]!, "fill"); this.big = new Pen(p[6]!, "d"); this.small = new Pen(p[7]!, "d"); this.tick(0, true); }
   push(k = 3.4) { this.om += k; }
   tick(dt: number, calm: boolean) {
-    this.t += dt; this.om += (-this.th * 34 - this.om * 0.9 + this.wind * 2.4 + (calm ? 0 : Math.sin(this.t * 0.8) * 0.35)) * dt; this.th += this.om * dt; if (calm) this.th = this.om = 0;
+    this.t += dt; this.om += (-this.th * 34 - this.om * 0.9 + this.wind * 2.4 + (calm ? 0 : Math.sin(this.t * 0.8) * 0.35)) * dt; this.th += this.om * dt; if (calm) this.th = this.om = 0; this.swing.set(`rotate(${f1((this.th * 180) / Math.PI)} 46 -90)`);
+    // Like the grass, a flame is drawn thirty times a second. The lantern itself swings with every picture.
+    if (!calm && dt > 0 && dt < 0.03 && (this.odd = !this.odd)) return;
     // In the last days it gutters: small, and now and then nearly gone.
     const low = this.life < 0.12, gut = low && !calm ? 0.55 + 0.45 * Math.abs(Math.sin(this.t * 2.1) * Math.sin(this.t * 5.3)) : 1, l = (0.42 + 0.58 * clamp(this.life)) * gut, k = calm ? 1 : 1 + Math.sin(this.t * 13) * 0.06 + Math.sin(this.t * 7.3) * 0.05, H = 38 * l * k, lean = clamp(-this.om * 2.2 + (calm ? 0 : Math.sin(this.t * 5) * 1.2), -11, 11);
     const fl = (s: number) => this.out ? "" : `M${f1(46 - 10 * s * l)} 91C${f1(46 - 15 * s * l)} ${f1(91 - H * 0.4 * s)} ${f1(46 + lean - 4 * s)} ${f1(91 - H * 0.6 * s)} ${f1(46 + lean)} ${f1(91 - H * s)}C${f1(46 + lean + 5 * s)} ${f1(91 - H * 0.6 * s)} ${f1(46 + 15 * s * l)} ${f1(91 - H * 0.4 * s)} ${f1(46 + 10 * s * l)} 91Z`;
-    this.p[6]!.setAttribute("d", fl(1)); this.p[7]!.setAttribute("d", fl(0.52)); this.p[5]!.setAttribute("fill", this.out ? "#4a4058" : "#7a3b17");
-    this.p[2]!.setAttribute("d", this.out ? "" : [-2.5, -1.75, -0.6, 0, 0.6, 1.75, 2.5].map((a, i) => { const r0 = 41 + (i % 2) * 4, r1 = r0 + (7 + ((i * 5) % 3) * 3) * l * k; return `M${f1(46 + Math.cos(a) * r0)} ${f1(74 + Math.sin(a) * r0)}L${f1(46 + Math.cos(a) * r1)} ${f1(74 + Math.sin(a) * r1)}`; }).join(""));
-    this.p[2]!.setAttribute("opacity", this.out ? "0" : ".8"); this.g.setAttribute("transform", `rotate(${f1((this.th * 180) / Math.PI)} 46 -90)`);
+    this.big.set(fl(1)); this.small.set(fl(0.52)); this.glass.set(this.out ? "#4a4058" : "#7a3b17"); this.lit.set(this.out ? "0" : ".8");
+    this.rays.set(this.out ? "" : [-2.5, -1.75, -0.6, 0, 0.6, 1.75, 2.5].map((a, i) => { const r0 = 41 + (i % 2) * 4, r1 = r0 + (7 + ((i * 5) % 3) * 3) * l * k; return `M${f1(46 + Math.cos(a) * r0)} ${f1(74 + Math.sin(a) * r0)}L${f1(46 + Math.cos(a) * r1)} ${f1(74 + Math.sin(a) * r1)}`; }).join(""));
   }
 }
 
@@ -100,8 +104,8 @@ const RED = "#e8394a";
 export const ROPE = (paint: string) => `<path fill="none" stroke="${INK}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="#e6c48f" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="#a8703c" stroke-width="6.5" stroke-dasharray="2.2 6.5" stroke-linejoin="round"/><g><path class="fcord-ring" d="M-47 1H47C55 1 55 49 47 49H-47C-55 49 -55 1 -47 1Z" fill="none" stroke="${INK}" stroke-width="10"/><path class="fcord-ring" d="M-47 1H47C55 1 55 49 47 49H-47C-55 49 -55 1 -47 1Z" fill="none" stroke="#fff6e6" stroke-width="4.5"/><path class="fcord-sign" d="M-40 8H40C46 8 46 42 40 42H-40C-46 42 -46 8 -40 8Z" fill="${paint}" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path d="M-34 14.5C-20 13 4 13 20 13.6" fill="none" stroke="#fff" stroke-opacity=".32" stroke-width="3" stroke-linecap="round"/><circle cy="4" r="8" fill="#e6c48f" stroke="${INK}" stroke-width="4"/><text y="32.5" text-anchor="middle"></text></g>`;
 /** Nine beads on a string. It rings as soon as it is touched, and it never swings out of reach. */
 export class Cord {
-  private readonly b: Bead[]; private readonly hang = new Bounce(-190, 0, 7.5, 0.4); pull: { x: number; y: number } | null = null; private yank = 0; private readonly paths: SVGPathElement[]; private readonly handle: SVGGElement;
-  constructor(svg: SVGSVGElement, private readonly len = 7.6, now = false) { this.b = Array.from({ length: 9 }, (_, i) => ({ x: 62, y: i * len, px: 62, py: i * len })); this.paths = [...svg.querySelectorAll<SVGPathElement>(":scope > path")]; this.handle = svg.querySelector("g")!; if (now) this.hang.jump(0); this.tick(0.016, true); }
+  private readonly b: Bead[]; private readonly hang = new Bounce(-190, 0, 7.5, 0.4); pull: { x: number; y: number } | null = null; private yank = 0; private readonly paths: Pen[]; private readonly handle: Pen;
+  constructor(svg: SVGSVGElement, private readonly len = 7.6, now = false) { this.b = Array.from({ length: 9 }, (_, i) => ({ x: 62, y: i * len, px: 62, py: i * len })); this.paths = [...svg.querySelectorAll(":scope > path")].map((p) => new Pen(p, "d")); this.handle = new Pen(svg.querySelector("g")!, "transform"); if (now) this.hang.jump(0); this.tick(0.016, true); }
   ring() { this.yank = 0.22; }
   tick(dt: number, calm: boolean) {
     if (calm) this.hang.jump(0); const top = this.hang.step(dt), b = this.b, n = b.length - 1, k = dt * dt * 1500; b[0]!.x = 62; b[0]!.y = top - 6; b[4]!.x += (Math.random() - 0.5) * 0.02; this.yank = Math.max(0, this.yank - dt);
@@ -113,8 +117,8 @@ export class Cord {
     }
     if (!this.pull && this.yank <= 0 && end.y < rest - 20) { end.y = rest - 20; end.py = end.y; }
     if (calm) b.forEach((p, i) => { p.x = p.px = 62; p.y = p.py = top - 6 + i * this.len; });
-    let d = `M${f1(b[0]!.x)} ${f1(b[0]!.y)}`; for (let i = 1; i < n; i++) { const p = b[i]!, q = b[i + 1]!; d += `Q${f1(p.x)} ${f1(p.y)} ${f1((p.x + q.x) / 2)} ${f1((p.y + q.y) / 2)}`; } d += `L${f1(end.x)} ${f1(end.y)}`; for (const p of this.paths) p.setAttribute("d", d);
-    const a = clamp(Math.atan2(end.x - b[n - 2]!.x, end.y - b[n - 2]!.y), -0.6, 0.6); this.handle.setAttribute("transform", `translate(${f1(end.x)} ${f1(end.y)}) rotate(${f1((-a * 180) / Math.PI)})`);
+    let d = `M${f1(b[0]!.x)} ${f1(b[0]!.y)}`; for (let i = 1; i < n; i++) { const p = b[i]!, q = b[i + 1]!; d += `Q${f1(p.x)} ${f1(p.y)} ${f1((p.x + q.x) / 2)} ${f1((p.y + q.y) / 2)}`; } d += `L${f1(end.x)} ${f1(end.y)}`; for (const p of this.paths) p.set(d);
+    const a = clamp(Math.atan2(end.x - b[n - 2]!.x, end.y - b[n - 2]!.y), -0.6, 0.6); this.handle.set(`translate(${f1(end.x)} ${f1(end.y)}) rotate(${f1((-a * 180) / Math.PI)})`);
   }
 }
 

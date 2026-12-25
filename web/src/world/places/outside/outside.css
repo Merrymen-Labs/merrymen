@@ -13,8 +13,9 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 .o-sky{position:absolute;inset:0;overflow:hidden}
 .o .fsky{position:absolute;inset:0;overflow:hidden;background:#33347f;contain:strict}
 .o .fsky-bands{position:absolute;left:-4%;top:0;width:108%;height:100%}
-.o .fsky-stars i{position:absolute;border-radius:50%;background:#fff6e6;animation:o-star 5s ease-in-out infinite}
-@keyframes o-star{50%{opacity:.25}}
+.o .fsky-stars{position:absolute;left:0;top:0;width:100%;height:59%;fill:none;stroke:#fff6e6;stroke-linecap:round}
+.o .fsky-stars:is(.s1,.s2,.s3){animation:o-star 5s ease-in-out infinite}.o .fsky-stars.s2{animation-delay:-1.667s}.o .fsky-stars.s3{animation-delay:-3.333s}
+@keyframes o-star{50%{opacity:0}}
 .o .fsky-sun{position:absolute;left:64%;top:55%;width:min(47vw,300px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 50% 45%,#ffcf8a 0 30%,#ffab62 66%,#ff9f5e 100%);box-shadow:0 0 0 22px #ffb26b2e,0 0 0 52px #ffb26b1f,0 0 130px 60px #ff9f5e55;animation:o-sun 9s ease-in-out infinite}
 @keyframes o-sun{50%{box-shadow:0 0 0 27px #ffb26b2e,0 0 0 60px #ffb26b1f,0 0 150px 66px #ff9f5e60}}
 .o .fsky-cloud{position:absolute;fill:#8d6bb4;opacity:.82;animation:o-drift 200s linear infinite}
