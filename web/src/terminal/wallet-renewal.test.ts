@@ -1956,6 +1956,24 @@ describe("coming back to the page, closing it, and throwing a wallet away", () =
     });
   });
 
+  it("a wallet that is brought back keeps its old permission when the new one cannot be signed: tried first, and nothing is marked, stopped, ended or signed", async () => {
+    storedGrantAvailable = false;
+    account = () => ({ exists: false, tenant: null });
+    let tried: { signer: string; account: string | undefined; coins: unknown; stops: number } | null = null, ended = 0;
+    preflight = async (signer, options) => { tried = { signer: signer.address, account: options.expectAccount, coins: options.extraTokens, stops: stopCalls }; throw new Error("This permission is too large to sign."); };
+    revoke = async () => { ended++; throw new Error("must not be reached"); };
+    await open();
+    await press(() => hook.typeRestoreKey(typed(grant.demoOwnerPrivateKey!)));
+    await press(() => hook.checkOwnerKey());
+    await press(() => { hook.setMainnetAck(true); hook.setRestoreRevocationAck(true); });
+    await press(() => hook.onRestore());
+    assert.deepEqual([hook.error, stopCalls, ended, mintCalls, preflightCalls], ["This permission is too large to sign.", 0, 0, 0, 1]);
+    assert.equal(tried!.stops, 0, "tried before anything was stopped");
+    assert.equal(tried!.signer, privateKeyToAccount(grant.demoOwnerPrivateKey as `0x${string}`).address);
+    assert.equal(tried!.account?.toLowerCase(), hook.preview?.smartAccount.toLowerCase());
+    assert.equal(hook.working, false);
+  });
+
   it("a sign-in in the middle never reloads the page under what is on its way; before and after, it does", async () => {
     Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: ui.dom.window.sessionStorage });
     try {

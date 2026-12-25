@@ -132,7 +132,9 @@ describe("the Wallet screen asks before its first step", () => {
 
   it("the restore asks restorePerpsRefusal with the restored key's own owner, whichever account it restores, before its funding check, stop, revocation or signature", () => {
     asksFirst(fn("onRestore"), /const perpsRefusal = await restorePerpsRefusal\(privateKeyToAccount\(ownerKey\)\.address, fetch, session\?\.hosted === true\);/,
-      ["assertRevocationFunded(", "stopAgentForReplacement(", "revokeFromBrowser(", "restoreAgentWallet("]);
+      ["assertRevocationFunded(", "preflightAgentGrant(", "saveRecoveryGrant(", "stopAgentForReplacement(", "revokeFromBrowser(", "restoreAgentWallet("]);
+    const body = fn("onRestore"), trial = body.indexOf("preflightAgentGrant(");
+    for (const step of ["saveRecoveryGrant(", "markPermissionForReplacement(", "stopAgentForReplacement(", "revokeFromBrowser(", "restoreAgentWallet("]) assert.ok(trial < body.indexOf(step), `the new permission is tried before ${step}`);
   });
 
   it("the renewal asks renewalPerpsRefusal with the key it re-signs with, before its Trencher read and fee check, and before anything is marked, preflighted, stopped, revoked or signed", () => {

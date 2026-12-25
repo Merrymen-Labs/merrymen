@@ -833,6 +833,10 @@ export function useSpotGrant({ onAccountChanged, ask }: {
         expectAccount: expectedAccount,
         assertCurrent: crossing.assertCurrent,
       };
+      // The same trial a renewal makes, and before the same steps: a permission
+      // that cannot be signed (too many coins, another owner's key) is found out
+      // while the old one still stands. It signs nothing that could be used.
+      await preflightAgentGrant(privateKeyToAccount(ownerKey), options);
       crossing.assertCurrent();
       // The preview account is immutable for this operation; a changed input
       // cannot revoke one wallet and then sign for another.
