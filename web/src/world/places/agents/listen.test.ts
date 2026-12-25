@@ -6,7 +6,7 @@
  * It once shipped complete and invisible: a store, a route, a tool for the agent and a finished button, on no page at all. A
  * graph of imports cannot see the next fault of that kind, a page that has it and draws the wrong thing. So the page is drawn.
  */
-import { json, open, NOW as MS, sec, type Server } from "../../stand-in";
+import { json, open, NOW as MS, PEPE, sec, type Server } from "../../stand-in";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { tap } from "../../kit/test-hand";
@@ -41,6 +41,20 @@ describe("whom mine listens to", () => {
     // The cord goes round the face and never in its place: beside the others it stands as large as they do.
     const wide = (e: Element) => e.querySelector<HTMLElement>(".mw-face-box")!.style.width, rows = [...p.container.querySelectorAll(".ag-tied")].map((e) => e.closest("li")!); assert.ok(rows.length > 0); for (const r of rows) for (const other of r.parentElement!.children) if (other.querySelector(".mw-face-box")) assert.equal(wide(other), wide(r));
     await go("/leaders", []); assert.deepEqual(corded(), []); assert.doesNotMatch(p.hill(), /wear a cord/);
+  });
+  it("in Just now, among what was found and among who holds a coin as well; and the label that is read there in place of the picture says it", async () => {
+    const bought = (slug: string, name: string, symbol: string) => ({ name, slug, handle: null, handleVerified: false, head: `buy ${symbol}`, action: "buy", symbol, displayName: null, token: null, paper: false, sizeUsdg: null, outcome: "landed", outcomeText: "bought", shadow: false, reason: `Buyers came back to ${symbol}.`, post: null, said: 1, at: NOW - 60, firstAt: NOW - 60, lastAt: NOW - 60 });
+    const holds = (slug: string, name: string) => ({ slug, name, handle: null, paper: false, valueUsdg: 10, costUsdg: 9, pnlBps: 1_100, enteredAt: NOW - 90_000, entryPriceUsd: 0.00001, basisSource: "receipt" });
+    const more: Server = { answer: (url, init) => { const path = url.replace(/^https:\/\/app\.example\.test/, "");
+      if (path === "/api/theses") return json({ source: "db", theses: [bought(SHOGUN, "Shogun", "TSLA"), bought(SIR, "SirSendIt", "NVDA"), bought("robin", "Robin", "AAPL")], tradesComplete: true });
+      if (path.startsWith("/api/tokens/") && path.includes("activity=1")) return json({ ledger: { symbol: "PEPE", holders: [holds(SHOGUN, "Shogun"), holds(SIR, "SirSendIt"), holds("robin", "Robin")], privateHolders: 0, fillsRead: true }, market: { symbolClash: false, coin: null }, evidence: null });
+      return answer!(url, init); } };
+    // Mine itself is never among whom it listens to, even if a list says so.
+    const said = () => [...p.container.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label")!).filter((t) => /Mine listens to this one\.$/.test(t));
+    await go("/feed", [SHOGUN, "robin"], more); assert.deepEqual(corded(), ["Shogun"]); assert.deepEqual(said(), ["Show Shogun on the path. Mine listens to this one."]); assert.match(p.hill(), /Mine listens to those who wear a cord\./);
+    await go(`/t/${PEPE}`, [SHOGUN, "robin"], more); assert.deepEqual(corded(), ["Shogun"]); assert.equal(said().length, 1); assert.match(said()[0]!, /^Shogun holds /);
+    await go("/search", [SHOGUN, "robin"], more); await p.write("Find a coin, a stock or an agent", "s"); await p.settle(); assert.match(p.text(), /SirSendIt/); assert.deepEqual(corded(), ["Shogun"]); assert.equal(said().length, 1); assert.match(said()[0]!, /^Shogun\. /);
+    await go("/feed", [], more); assert.deepEqual(corded(), []); assert.deepEqual(said(), []); assert.doesNotMatch(p.hill(), /wear a cord/);
   });
   it("nobody who is not signed in is asked about, and nobody wears one", async () => {
     await go("/leaders", null, { session: { hosted: true, address: null } }); assert.equal(p.sent.some((s) => s.url === "/api/follow"), false); assert.deepEqual(corded(), []);

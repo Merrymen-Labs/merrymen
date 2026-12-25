@@ -23,6 +23,7 @@ import { WORD_HREF } from "./last-word";
 import { useMinute } from "./minute";
 import { NewsLine } from "./newsrow";
 import { Tagged } from "./tagged";
+import { useTied } from "./tied";
 import { useWalkers } from "./useWalkers";
 import { AGENTS } from "./words";
 
@@ -41,7 +42,7 @@ export function Now() {
   const bring = useCallback((rowId: string) => { walk.bring(rowId); document.querySelector<HTMLElement>(".fhill")?.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); }, [calm, walk.bring]);
   useTouched((who) => { if (who === null || (who !== id && who !== "me")) return; world.touch(id ?? who); walk.next(); return true; });
 
-  const called = useCalled(live.agents), row = (r: NewsRow, sayPractice: boolean) => <NewsLine key={r.id} row={r} roomy={wide} called={r.people[0] ? called(r.people[0].slug, r.people[0].name) : null} faceOf={look} mine={mineSlug ?? null} now={act?.row.id === r.id} sayPractice={sayPractice} onLike={feed.likes?.onLike ?? null} likeWords={news.likeWords} onShow={bring} />;
+  const tied = useTied(mineSlug), called = useCalled(live.agents), row = (r: NewsRow, sayPractice: boolean) => <NewsLine key={r.id} row={r} roomy={wide} called={r.people[0] ? called(r.people[0].slug, r.people[0].name) : null} faceOf={look} mine={mineSlug ?? null} now={act?.row.id === r.id} sayPractice={sayPractice} onLike={feed.likes?.onLike ?? null} likeWords={news.likeWords} onShow={bring} />;
   const allPractice = news.rows.length > 0 && news.words.startsWith("These are practice"), deed = act ? (act.row.what ? say("tagDid", { verb: act.row.verb, what: tagOf(act.row.what.label) }) : act.row.verb) : "", target = act?.row.what?.id;
   const bits = act && (target || (act.practice && act.coin)) ? <>{target && <Gold small href={coinHref(target)}>{say("seeOne", { name: tagOf(act.row.what!.label) })}</Gold>}{act.practice && act.coin && <i>{say("practice")}</i>}</> : null;
   return <>
@@ -54,6 +55,7 @@ export function Now() {
         {news.rows.length === 0 ? <div className="ag-none"><Head as="h2" size="m">{news.words}</Head><p>{news.instead ? <Gold onPress={() => setShow(news.instead!.show)}>{news.instead.words}</Gold> : <Gold href={WORD_HREF.ranking}>{say("toRanking")}</Gold>}</p></div> : <>
           {news.words && <p className="ag-soft">{news.words}</p>}
           <ol className="ag-news" aria-label={say("now")}>{news.rows.slice(0, long).map((r) => (r.kind === "practice" ? <li key={r.id} className="ag-w-fold"><Fold label={<>{r.words}<span className="ag-w-when">{r.when}</span></>}><ol className="ag-news">{r.rows.slice(0, 40).map((x) => row(x, false))}</ol></Fold></li> : row(r, !allPractice)))}</ol>
+          {news.rows.slice(0, long).some((r) => r.kind !== "practice" && r.people.length === 1 && tied.on(r.people[0]!.slug)) && <p className="ag-small">{say("tiedWho")}</p>}
           {news.rows.length > long && <p className="ag-more"><Gold onPress={() => setLong((n) => n + 20)}>{say("showMore")}</Gold></p>}
         </>}
       </>}

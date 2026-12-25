@@ -2,12 +2,14 @@
 /** WHO HOLDS IT, and who bought it today. Only agents that publish are here, and how many do not is said. Practice and estimates are named as what they are. */
 import { useState } from "react";
 import type { Seat } from "@/terminal/bars";
+import { useOwner } from "../../frame/frame";
 import { Face, Gold, Say, Trouble } from "../../kit";
 import { clock, isToday, shortDay, when } from "../../logic/at";
 import { useLooks } from "../../logic/looks";
 import type { Buyer } from "../../logic/market-rows";
 import { agentHref } from "../../logic/place";
 import type { CoinPage } from "../../logic/useCoin";
+import { Tied, useTied } from "../agents/tied";
 import type { CoinWords } from "./facts";
 import { change, changeSaid, DASH, price, short, tone } from "./figures";
 import { FLAG } from "./land";
@@ -34,10 +36,10 @@ export function Holders({ coin, bought, practice, nowMs, say }: { coin: CoinPage
 }
 
 function Holder({ s, look, nowMs, say }: { s: Seat; look: Parameters<typeof Face>[0]["look"]; nowMs: number; say: CoinWords }) {
-  const made = s.pnlBps === null ? null : s.pnlBps / 100, not = caveat(s, say), ms = s.time * 1000, at = s.time > 0 ? (isToday(ms, nowMs) ? clock(ms) : shortDay(ms)) : null, entered = (w: string | null) => (s.price > 0 ? (w ? say("entry", { price: price(s.price), when: w }) : say("entryAt", { price: price(s.price) })) : say("entryNo")), entry = entered(at), entrySaid = entered(s.time > 0 ? when(ms, nowMs) : null);
+  const tied = useTied(useOwner().mineSlug), made = s.pnlBps === null ? null : s.pnlBps / 100, not = caveat(s, say), ms = s.time * 1000, at = s.time > 0 ? (isToday(ms, nowMs) ? clock(ms) : shortDay(ms)) : null, entered = (w: string | null) => (s.price > 0 ? (w ? say("entry", { price: price(s.price), when: w }) : say("entryAt", { price: price(s.price) })) : say("entryNo")), entry = entered(at), entrySaid = entered(s.time > 0 ? when(ms, nowMs) : null);
   const back = made === null ? say("backUnread") : say("backOf", { change: changeSaid(made, { up: say("up"), down: say("down"), same: say("same"), unread: say("unread") }) });
-  return <Line id={FLAG + s.slug} href={agentHref(s.slug)} art={<Face slug={s.slug} look={look} size={42} />} name={s.name} by={not} right={made === null ? DASH : change(made)} way={tone(made)}
-    said={say("holderSaid", { name: s.name, much: short(s.position), back, entry: not ? `${entrySaid}, ${not}` : entrySaid })} under={<><span className="mk-who">{entry}</span><span className="mk-fig" data-last>{short(s.position)}</span></>}>
+  return <Line id={FLAG + s.slug} href={agentHref(s.slug)} art={<Tied on={tied.on(s.slug)}><Face slug={s.slug} look={look} size={42} /></Tied>} name={s.name} by={not} right={made === null ? DASH : change(made)} way={tone(made)}
+    said={tied.said(s.slug, say("holderSaid", { name: s.name, much: short(s.position), back, entry: not ? `${entrySaid}, ${not}` : entrySaid }))} under={<><span className="mk-who">{entry}</span><span className="mk-fig" data-last>{short(s.position)}</span></>}>
     {s.thesis ? <p className="mk-quote">{s.thesis}</p> : null}
   </Line>;
 }
