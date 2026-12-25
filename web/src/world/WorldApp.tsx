@@ -51,14 +51,16 @@ export function WorldApp({ solana = false, perps = false, tongue = null, seen, s
 }
 
 function House({ solana, perps, stranger }: { solana: boolean; perps: boolean; stranger: boolean }) {
-  const { here, wide, lay, wall, ground, calm, sent, back, go } = useFrame(), shell = useShell({ solana, perps, stranger, stocks: showsStocks(here) }), say = useWords("world", WORLD), agents = useAgentsHref(), now = useNowOf(shell, here.place === "home");
+  const { here, wide, lay, wall, ground, calm, sent, back, go, memory } = useFrame(), shell = useShell({ solana, perps, stranger, stocks: showsStocks(here) }), say = useWords("world", WORLD), agents = useAgentsHref(), now = useNowOf(shell, here.place === "home");
   const Place = PLACES[here.place === "home" && here.page === "create" ? "first" : here.place], at = `${here.place}/${here.page}`;
   useEffect(() => { knownSince(); }, []);
   // The page came with a title of its own. Whoever goes on inside the app finds the place in the tab and in the list behind the browser's Back.
   const came = useRef<string | null>(at); useEffect(() => { if (came.current === at) return; came.current = null; document.title = here.place === "home" ? "Merrymen" : `${say(here.place)} · Merrymen`;
     // What was pressed is often gone with its page. Then the keyboard, and whoever listens, goes on at the new one and not at the top of nothing.
-    const t = setTimeout(() => { const on = document.activeElement; if (!on || on === document.body) document.querySelector<HTMLElement>(".fhill-land")?.focus({ preventScroll: true }); }, 420); return () => clearTimeout(t);
-  }, [at, here.place, say]);
+    // Whoever came back finds themselves on the line they had followed.
+    const link = memory.back ? memory.from.get(window.location.pathname) : undefined;
+    const t = setTimeout(() => { const on = document.activeElement; if (on && on !== document.body) return; const line = link && [...document.querySelectorAll<HTMLElement>(".fhill a[href]")].find((a) => a.getAttribute("href") === link); (line || document.querySelector<HTMLElement>(".fhill-land"))?.focus({ preventScroll: true }); }, 420); return () => clearTimeout(t);
+  }, [at, here.place, say, memory]);
   useEffect(() => { const t = setTimeout(() => { for (const load of Object.values(LOAD)) void load().catch(() => {}); }, 4000); return () => clearTimeout(t); }, []);
   // The keyboard gets everything: 1 to 5 are the places, Esc goes back. Never while somebody is writing.
   useEffect(() => { const on = (e: KeyboardEvent) => { if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return; const t = e.target as HTMLElement | null; if (t?.closest("input,textarea,select,[contenteditable]")) return; /* a window on top of the page is what Esc puts away */ if (document.querySelector("dialog[open]")) return; if (e.key === "Escape") { if (here.page) { e.preventDefault(); back(); } return; } const to = ({ 1: "/home", 2: "/markets", 3: agents, 4: "/money", 5: "/settings", "/": "/search" } as Record<string, string>)[e.key]; if (to && !e.shiftKey) { e.preventDefault(); go(to); } }; window.addEventListener("keydown", on); return () => window.removeEventListener("keydown", on); }, [here.page, back, go, agents]);

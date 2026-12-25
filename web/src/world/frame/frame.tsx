@@ -49,8 +49,8 @@ export type Frame = {
   /** A tap on the picture: the id under the finger, or null. The one who asked last is asked first; true means it was theirs. */
   onTouch(f: Touched): () => void; touched: Touched;
   edge: Edge;
-  /** How far down each address was read, and whether we came back to it. */
-  memory: { down: Map<string, number>; back: boolean };
+  /** How far down each address was read, which of its links was followed, and whether we came back to it. */
+  memory: { down: Map<string, number>; from: Map<string, string>; back: boolean };
 };
 const FrameCtx = createContext<Frame | null>(null), OwnerCtx = createContext<Shell | null>(null);
 export function useFrame(): Frame { const f = useContext(FrameCtx); if (!f) throw new Error("useFrame() outside the frame"); return f; }
@@ -75,7 +75,7 @@ const useWindow = (seen: Seen) => { const s = useSyncExternalStore(grown, () => 
 
 export function Framed({ solana, perps, seen = "phone", children }: { solana: boolean; perps: boolean; seen?: Seen; children: ReactNode }) {
   // First of all, because whoever listens first is told first: a page that is drawn again by Back asks at once whether it was Back.
-  const [memory] = useState(() => ({ down: new Map<string, number>(), back: false })), steps = useRef(0);
+  const [memory] = useState(() => ({ down: new Map<string, number>(), from: new Map<string, string>(), back: false })), steps = useRef(0);
   useEffect(() => { const back = () => { memory.back = true; steps.current = Math.max(0, steps.current - 1); }; window.addEventListener("popstate", back, true); return () => window.removeEventListener("popstate", back, true); }, [memory]);
   const path = usePathname() ?? "/", query = useSearchParams()?.toString() ?? "", hash = useHash(), calm = useCalm(), [w, h, sent, low] = useWindow(seen), wide = w >= WIDE, [deep, dig] = useState(0);
   const here = useMemo(() => hereOf(path, hash, query, { solana, perps }), [path, hash, query, solana, perps]);
@@ -92,7 +92,7 @@ export function Framed({ solana, perps, seen = "phone", children }: { solana: bo
     const renews = /^\/grant(\?[^#]*)?#resign$/.test(href); if (renews) signingFrom(window.location.pathname + window.location.hash);
     if (how.load || renews || !isScreenPath(href)) { window.location.assign(href); return; }
     if (new URL(href, window.location.href).href === window.location.href) { window.dispatchEvent(new Event(MOVED)); return; }
-    memory.back = false; if (how.replace) window.history.replaceState(null, "", href); else { steps.current++; goTo(href); } window.dispatchEvent(new Event(MOVED));
+    memory.back = false; memory.from.set(window.location.pathname, href); if (how.replace) window.history.replaceState(null, "", href); else { steps.current++; goTo(href); } window.dispatchEvent(new Event(MOVED));
   }, [memory, tell]);
   const back = useCallback(() => { const why = [...locks.current.values()].at(-1); if (why) { tell(why); return; } if (steps.current > 0) window.history.back(); else go(upFrom(now.current), { replace: true }); }, [go, tell]);
   const held = useRef<(() => void) | null>(null);
