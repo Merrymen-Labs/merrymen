@@ -413,6 +413,8 @@ html:not([data-calm]) .mw-held:has([data-down]){transform:translateY(-9px) rotat
 /* What is still to come is already there, faintly, so nobody has to wait to read it. */
 .mw-bubble-w{display:inline-block;opacity:.26}.mw-bubble-t{display:inline}.mw-bubble-on{opacity:1}
 .mw-bubble[data-now] .mw-bubble-on:not(.mw-bubble-t){animation:mw-word .2s cubic-bezier(.2,1.8,.4,1)}@keyframes mw-word{from{transform:translateY(7px) scale(.7)}}
+/* offered once, beside the first words: to be heard as well */
+.mw-hear{display:inline-block;margin-top:9px;font:650 16px/1.3 var(--say)}.mw-hear .mw-thing{margin:-6px 2px -4px -3px}
 .mw-bubble-bye{animation:mw-bye .19s ease-in forwards;pointer-events:none}@keyframes mw-bye{to{transform:scale(.1);opacity:0}}
 
 /* ═══ THE PLAIN SKIN ═══════════════════════════════════════════════════════

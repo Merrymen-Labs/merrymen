@@ -1,13 +1,13 @@
 "use client";
 /**
- * WHAT SOMEBODY SAYS, on paper with a tail towards their head. The words come one after another, with a soft little
- * voice if the owner wants sound. Whoever has them read aloud hears the whole sentence at once. A touch does not wait:
- * the first one shows all of it, the next one puts it away.
+ * WHAT SOMEBODY SAYS, on paper with a tail towards their head. The words come one after another, and in the tempo of the
+ * voice if the owner wants sound and the sentence was recorded. Whoever has them read aloud hears the whole sentence at
+ * once. A touch does not wait: the first one shows all of it, the next one puts it away.
  */
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useCalm } from "./calm";
 import { clamp, f1, useLatest, useSize } from "./hand";
-import { babble } from "./sound";
+import { babble, isSoundOn, type Body } from "./sound";
 import { cx } from "./touch";
 
 export type TailSide = "left" | "right" | "down" | "none";
@@ -28,12 +28,18 @@ export function pieces(text: string): Piece[] {
   });
 }
 
-export function Bubble({ children, tail = "left", at, seed, quiet, silent, small, leaving, onSyllable, onEnd, onAway }: {
+/** Where the words stand on the page already, the voice may take so long to come, in seconds. */
+const LATER = 1.6;
+export function Bubble({ children, tail = "left", at, seed, voice, whole, quiet, silent, small, leaving, onSyllable, onEnd, onAway }: {
   children: string; tail?: TailSide;
   /** Where the head is, in pixels along the side the tail is on. Without it: a little above the middle. */
   at?: number;
-  /** Whose voice: the same name always has the same one. */
+  /** The same name always writes at the same pace. */
   seed?: string | number;
+  /** Whose voice, where it is somebody else than the one who stands there. */
+  voice?: Body;
+  /** All of it stands there at once, for whoever wants to read, and it is said all the same. */
+  whole?: boolean;
   /** All of it at once, without a voice: for what was said a while ago. */
   quiet?: boolean;
   /** The page itself has these words read out, or has them as text: they are not told a second time. */
@@ -44,20 +50,20 @@ export function Bubble({ children, tail = "left", at, seed, quiet, silent, small
   /** A touch when all of it is there. Whoever hangs it up also lets it go without one. */
   onAway?: () => void;
 }) {
-  const calm = useCalm(), text = children.trim(), [ref, { w, h }] = useSize<HTMLSpanElement>(), [shown, show] = useState({ text: "", to: 0 }), [aloud, setAloud] = useState(""), whole = calm || quiet, stop = useRef<(() => void) | null>(null), said = useLatest({ onSyllable, onEnd }), paper = useRef<HTMLDivElement>(null);
-  const words = useMemo(() => pieces(text), [text]), to = whole ? text.length : shown.text === text ? shown.to : 0, over = to >= text.length;
+  const calm = useCalm(), text = children.trim(), [ref, { w, h }] = useSize<HTMLSpanElement>(), [shown, show] = useState({ text: "", to: 0 }), [aloud, setAloud] = useState(""), still = calm || quiet, all = still || whole, stop = useRef<(() => void) | null>(null), said = useLatest({ onSyllable, onEnd }), paper = useRef<HTMLDivElement>(null);
+  const words = useMemo(() => pieces(text), [text]), to = all ? text.length : shown.text === text ? shown.to : 0, over = to >= text.length;
   useEffect(() => {
-    if (whole) { show({ text, to: text.length }); said.current.onEnd?.(); return; } show({ text, to: 0 });
-    const end = babble(text, { seed, onSyllable: (from, len) => { show({ text, to: from + len }); said.current.onSyllable?.(from, len); }, onEnd: () => { stop.current = null; show({ text, to: text.length }); said.current.onEnd?.(); } }); stop.current = end;
+    show({ text, to: all ? text.length : 0 }); if (quiet || (calm && !isSoundOn())) { said.current.onEnd?.(); return; }
+    const end = babble(text, { seed, body: voice, patience: all ? LATER : undefined, onSyllable: (from, len) => { if (!all) show({ text, to: from + len }); said.current.onSyllable?.(from, len); }, onEnd: () => { stop.current = null; show({ text, to: text.length }); said.current.onEnd?.(); } }); stop.current = end;
     return () => { stop.current = null; end(); };
-  }, [text, seed, whole]);
+  }, [text, seed, voice, all, quiet, calm]);
   // A voice only reads what changes in a place it already knows, so the place comes first and its words a moment later.
   useEffect(() => setAloud(text), [text]);
   // New words, a new piece of paper: it comes out of the tail.
-  useLayoutEffect(() => { if (whole) return; try { paper.current?.animate?.([{ transform: "scale(.15) rotate(-7deg)", opacity: 0.4 }, { transform: "scale(1.05) rotate(1deg)", opacity: 1, offset: 0.6 }, { transform: "none" }], { duration: 340, easing: "cubic-bezier(.2,1.3,.4,1)" }); } catch { /* it is simply there */ } }, [text, whole]);
+  useLayoutEffect(() => { if (still) return; try { paper.current?.animate?.([{ transform: "scale(.15) rotate(-7deg)", opacity: 0.4 }, { transform: "scale(1.05) rotate(1deg)", opacity: 1, offset: 0.6 }, { transform: "none" }], { duration: 340, easing: "cubic-bezier(.2,1.3,.4,1)" }); } catch { /* it is simply there */ } }, [text, still]);
   const t = tail === "down" ? clamp(at ?? w * 0.3, 26, Math.max(26, w - 26)) : clamp(at ?? h * 0.42, 22, Math.max(22, h - 20)), root = tail === "down" ? `${f1(t)}px ${h + 16}px` : tail === "none" ? "50% 60%" : `${tail === "left" ? -16 : w + 17}px ${f1(t + 5)}px`;
   const touch = () => { if (!over && stop.current) { const end = stop.current; stop.current = null; end(); show({ text, to: text.length }); said.current.onEnd?.(); } else onAway?.(); };
-  return <div ref={paper} className={cx("mw-bubble", small && "mw-bubble-s", !w && "mw-undrawn", leaving && "mw-bubble-bye")} data-now={!whole || undefined} style={{ transformOrigin: root } as CSSProperties} onClick={touch}>
+  return <div ref={paper} className={cx("mw-bubble", small && "mw-bubble-s", !w && "mw-undrawn", leaving && "mw-bubble-bye")} data-now={!all || undefined} style={{ transformOrigin: root } as CSSProperties} onClick={touch}>
     {!silent && <p role="status" className="mw-sr">{aloud}</p>}
     {w > 0 && <svg className="mw-art" viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden="true" focusable="false"><path d={bubbleShape(w, h, tail, t)} fill="#fffaf0" stroke="#120f12" strokeWidth={3.6} strokeLinejoin="round" /></svg>}
     <span ref={ref} className="mw-bubble-p" aria-hidden="true">{words.map((x, i) => <Fragment key={i}><span className={cx("mw-bubble-w", x.tight && "mw-bubble-t", x.from < to && "mw-bubble-on")}>{x.word}</span>{x.gap && " "}</Fragment>)}</span>

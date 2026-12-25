@@ -6,6 +6,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { How, Pose } from "../engine/api";
+import { speaker } from "../kit";
 import { useDraftLook, useMyLook } from "../logic/looks";
 import { howElsewhere, isWell } from "../logic/sentence";
 import { lookOf, type Look } from "../look";
@@ -37,6 +38,6 @@ export function Him() {
   useEffect(() => { try { if (found) localStorage.setItem(LAST, found); else if (visitor) localStorage.removeItem(LAST); } catch { /* then he is found anew each time */ } }, [found, visitor]);
   const none = !!account && !found && (whose.kind === "none" || whose.kind === "perps-only"), begun = useDraftLook(), draft = begun ?? SOMEBODY;
   const { look: own } = useMyLook(found ?? (visitor || none ? null : before), owner), nobody = s.kind === "unreached", { pose, grey } = howOf(want && isWell(s) ? null : here.place === "home" ? s.how : howElsewhere(s), want);
-  useEffect(() => { const look = guest ?? own ?? (none ? draft : nobody ? SOMEBODY : null); if (look) world.him(look, grey ? { pose, grey } : { pose }); }, [world, guest, own, none, draft, nobody, pose, grey]);
+  useEffect(() => { const look = guest ?? own ?? (none ? draft : nobody ? SOMEBODY : null); if (look) { world.him(look, grey ? { pose, grey } : { pose }); speaker(look.body); } }, [world, guest, own, none, draft, nobody, pose, grey]);
   return null;
 }

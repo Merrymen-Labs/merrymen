@@ -6,6 +6,7 @@
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { workerSilentSince } from "@/terminal/worker-stale";
+import { hush as quieten, silence } from "../kit/sound";
 import { cx, Touch } from "../kit/touch";
 import { Director } from "../logic/director";
 import { tradesOf } from "../logic/sentence";
@@ -24,7 +25,7 @@ const busy = () => document.hidden || document.documentElement.hasAttribute("dat
 
 export function Player({ children }: { children: ReactNode }) {
   const { account, autonomy, mineSlug } = useOwner(), { s, feed, why, stop, owner, nowMs } = useNow(), { here, go, world, locked, tell } = useFrame(), lines = useLines(), front = here.place === "home" && here.page === "";
-  const [d] = useState(() => new Director({ act: (a) => world.act(a), skip: () => world.skip(), here: () => world.headAt("me") !== null }, drawer, () => Date.now()));
+  const [d] = useState(() => new Director({ act: (a) => { quieten(); /* what is real goes before whatever was being said */ return world.act(a); }, skip: () => world.skip(), here: () => world.headAt("me") !== null }, drawer, () => Date.now()));
   const snap = useSyncExternalStore(d.hearIt, () => d.snap, () => d.snap), status = account?.status, now = useRef({ lines, front, go, nowMs }); now.current = { lines, front, go, nowMs };
   d.words = (it) => now.current.lines.aloud(it, Math.max(now.current.nowMs, it.atMs ?? 0));
 
@@ -42,7 +43,7 @@ export function Player({ children }: { children: ReactNode }) {
   useEffect(() => { d.hear({ ...facts, nowMs: Date.now() }); }, [d, facts, owner]);
 
   // ── when he may ──
-  const serious = locked !== null || stop.phase !== "idle"; useEffect(() => (serious ? d.quiet("serious") : undefined), [d, serious]);
+  const serious = locked !== null || stop.phase !== "idle"; useEffect(() => (serious ? d.quiet("serious") : undefined), [d, serious]); useEffect(() => (serious ? silence() : undefined), [serious]);
   useEffect(() => {
     let hush: (() => void) | null = null; const beat = () => { const b = busy(); if (b && !hush) hush = d.quiet("busy"); if (!b && hush) { hush(); hush = null; } if (!document.hidden) d.tick(); };
     const id = setInterval(beat, 400); document.addEventListener("visibilitychange", beat); return () => { clearInterval(id); document.removeEventListener("visibilitychange", beat); hush?.(); };

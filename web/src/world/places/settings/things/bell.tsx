@@ -1,7 +1,7 @@
 "use client";
 /** SOUND, MOVEMENT AND LANGUAGE. They belong to this browser and need no sign-in; nothing here waits for Keep. */
 import { SUPPORTED, type LocaleTag } from "@/lib/locale";
-import { Art, Flip, Gold, play, setCalm, setSound, useCalm, useSound, type ArtName } from "../../../kit";
+import { Art, Flip, Gold, giggle, play, setCalm, setSound, useCalm, useSound, utter, type ArtName } from "../../../kit";
 import { Touch } from "../../../kit/touch";
 import { useFrame } from "../../../frame/frame";
 import { useLanguagePicker } from "../../../logic/useLanguagePicker";
@@ -15,8 +15,8 @@ import type { First } from "../tell";
 const TASTES: readonly { art: ArtName; sound: Parameters<typeof play>[0]; word: "sound_bell" | "sound_bow" | "sound_wood" | "sound_coin" }[] = [{ art: "bell", sound: "bell", word: "sound_bell" }, { art: "bow", sound: "twang", word: "sound_bow" }, { art: "door", sound: "knock", word: "sound_wood" }, { art: "coin", sound: "clack", word: "sound_coin" }];
 export function Sounds({ say }: { say: Speak }) {
   const on = useSound(), { world } = useFrame();
-  return <><Flip on={on} onFlip={(to) => { setSound(to); if (to) { play("bell"); ring(world); } }} label={say("sound_l")} />
-    {on ? <p className="s-tastes">{TASTES.map((t) => <Touch key={t.art} className="s-taste" label={say(t.word)} sound={t.sound} onPress={() => { if (t.art === "bell") ring(world); }}><Art name={t.art} size={44} /></Touch>)}</p> : null}</>;
+  return <><Flip on={on} onFlip={(to) => { setSound(to); if (to) { play("bell"); ring(world); giggle(); } }} label={say("sound_l")} />
+    {on ? <p className="s-tastes"><Touch className="s-taste" label={say("sound_voice")} onPress={() => { utter("laugh"); }}><Art name="sound" size={44} /></Touch>{TASTES.map((t) => <Touch key={t.art} className="s-taste" label={say(t.word)} sound={t.sound} onPress={() => { if (t.art === "bell") ring(world); }}><Art name={t.art} size={44} /></Touch>)}</p> : null}</>;
 }
 export function Calm({ say }: { say: Speak }) { const calm = useCalm(); return <Flip on={calm} onFlip={(to) => { setCalm(to); }} label={say("calm_l")} />; }
 

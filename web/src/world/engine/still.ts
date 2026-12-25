@@ -7,6 +7,7 @@
  * paints them, `still-acts` what has happened. Here it is put together and remembered.
  */
 import type { Look } from "../look";
+import { breathOf, SMALL } from "../voice/small";
 import type { Beat } from "./acts";
 import { lowOf, wideOf, type Act, type Facts, type How, type PlaceId, type Point, type Seat, type ToyName, type ToyNews, type World } from "./api";
 import { inTurns } from "./easel";
@@ -52,7 +53,7 @@ export class Painted implements World {
     this.acting?.end(); if (this.place !== "home" || this.off || !this.pen) { if (!a.from) this.say("me", a.line); return Promise.resolve(); }
     return new Promise((ok) => {
       const secs = a.short ? 1.4 : Math.min(7, 2.4 + a.line.length * 0.035); let left: ReturnType<typeof setTimeout> | undefined; const end = () => { clearTimeout(left); clearTimeout(late); if (this.acting !== mine) return; this.acting = null; this.o.onBeat?.({ kind: "clear" }); if (!this.off) this.change(); ok(); }, mine = { a, end, seen: () => { left ??= setTimeout(end, secs * 1000); } }, late = setTimeout(end, 11_000);
-      this.acting = mine; if (!a.from) this.says = { id: "me", words: a.line }; this.seen = mine.seen; this.change();
+      this.acting = mine; const out = breathOf(a); if (out) this.o.onBeat?.({ kind: "voice", name: out }); if (!a.from) this.says = { id: "me", words: a.line }; this.seen = mine.seen; this.change();
     });
   }
   private seen: (() => void) | null = null;
@@ -74,7 +75,7 @@ export class Painted implements World {
   }
   /** Nobody is lifted or thrown in a picture. Whoever asks by a word is answered all the same, and the page says it. */
   toys(may: "all" | "poke" | null) { this.may = may; if (!may) clearTimeout(this.felt); }
-  toy(name: ToyName) { if (!this.may || (this.may === "poke" && name !== "poke")) return false; const tell = (is: ToyNews["is"]) => { for (const f of [...this.ears]) f({ toy: name, is, still: true }); }; clearTimeout(this.felt); tell("on"); this.felt = setTimeout(() => tell("over"), 2400); return true; }
+  toy(name: ToyName) { if (!this.may || (this.may === "poke" && name !== "poke")) return false; const tell = (is: ToyNews["is"]) => { for (const f of [...this.ears]) f({ toy: name, is, still: true }); }; clearTimeout(this.felt); if (SMALL[name]) this.o.onBeat?.({ kind: "voice", name: SMALL[name] }); tell("on"); this.felt = setTimeout(() => tell("over"), 2400); return true; }
   onToy(f: Ear) { this.ears.add(f); return () => { this.ears.delete(f); }; }
   private may: "all" | "poke" | null = null; private readonly ears = new Set<Ear>(); private felt: ReturnType<typeof setTimeout> | undefined;
   hold() {}

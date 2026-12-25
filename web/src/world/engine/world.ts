@@ -21,7 +21,7 @@ import { clamp } from "./turn";
 
 /** What the page's own sky needs to know after every picture. */
 export type SkyNow = { sunX: number; sunY: number; /** 0 on the land, 1 high up at the market. */ up: number; /** 1 under the ground. */ down: number; /** How far to the side the picture looks. */ side: number };
-export type Options = { calm?: () => boolean; onSky?: (s: SkyNow) => void; onBeat?: (b: Beat) => void; /** He stands there for the first time. */ onReady?: () => void; /** The drawing cannot go on: show the painted one. */ onLost?: (why: string) => void };
+export type Options = { calm?: () => boolean; onSky?: (s: SkyNow) => void; onBeat?: (b: Beat) => void; /** How far open his mouth is for what is heard now, 0 to 1. Below 0: nothing is heard, and it moves as it did before. */ mouth?: () => number; /** He stands there for the first time. */ onReady?: () => void; /** The drawing cannot go on: show the painted one. */ onLost?: (why: string) => void };
 
 const HEAD = 1.34, LATE: Record<Exclude<PlaceId, "home">, () => Promise<{ make: (t: Tools) => Corner }>> = {
   agents: () => import("./scenery/fire"), market: () => import("./scenery/market"), money: () => import("./scenery/soil"), settings: () => import("./scenery/tent"),
@@ -43,14 +43,14 @@ export class Drawn implements World {
   /** Where he walks to and how, and what he should be doing when he is there. */
   private stand: Stand; private how: How = { pose: "you" }; private wearing = ""; private look: Look | null = null; private film: Film | null = null; private way: Film | null = null;
   private readonly subs = new Set<() => void>(); private readonly holds = new Set<symbol>(); private readonly seats: Seat[] = []; private readonly told = new Map<keyof Facts, unknown>();
-  private raf = 0; private last = 0; private t = 0; private off = false; private talk: { left: number; phase: number } | null = null;
+  private raf = 0; private last = 0; private t = 0; private off = false; private talk: { left: number; phase: number } | null = null; private heard = false;
   private readonly eye = new Vector3(); private readonly see = new Vector3(); private readonly sky: SkyNow = { sunX: 0, sunY: 0, up: 0, down: 0, side: 0 }; private readonly p2 = { x: 0, y: 0, in: true };
   /** 0 is best; each step gives something up. */
   private level = 0; private slow = 0; private seen = 0;
 
   constructor(readonly canvas: HTMLCanvasElement, private readonly o: Options = {}) {
     this.stage = new Stage(canvas); this.land = new Land(this.stage.light, this.stage.air); this.stage.scene.add(this.land.group);
-    this.tools = { stage: this.stage, land: this.land, wide: () => this.stage.goal.w > 700 && wideOf(), low: lowOf, calm: () => this.calm };
+    this.tools = { stage: this.stage, land: this.land, wide: () => this.stage.goal.w > 700 && wideOf(), low: lowOf, calm: () => this.calm, heard: () => this.o.mouth?.() ?? -1 };
     this.add("home", new Home(this.tools)); this.stand = this.corners.get("home")!.stand("");
     canvas.addEventListener("webglcontextlost", this.lost); document.addEventListener("visibilitychange", this.wake); this.wake();
     // Where nobody is known, the country stands there without anybody.
@@ -79,7 +79,7 @@ export class Drawn implements World {
     if (this.me && this.me.body === body) { this.me.wear(wear); return; }
     const from = this.coming && this.me ? this.me.root.position.x : null; /* somebody else is on the path already when it is known who really lives here */ this.held = false; this.film?.end(); this.way?.end(); this.walks.clear(); this.keep?.clear(); this.toybox?.dispose(); this.toybox = null; this.job?.dispose(); this.job = null; const old = this.me, me = new Actor(this.stage.gl, body, wear, this.stage.light, { dye: this.tools.wide() ? 2048 : 1024, seed: (look?.seed ?? 1) % 97, lite });
     me.headSize = HEAD; me.wind.set(0.7, 0, 0.1); me.root.traverse((q) => q.layers.enable(1)); me.root.position.copy(old ? old.root.position : new Vector3(...this.stand.at)); me.root.rotation.y = old ? old.root.rotation.y : this.stand.yaw;
-    if (old) { this.corners.get(this.place)?.leave?.(old); old.dispose(); } this.me = me; this.keep = new Keep(this.stage, me); this.toybox = this.box(me); this.job = new Idle({ me, stage: this.stage, land: this.corners.get("home")!.group, stand: () => this.stand, over: () => this.settle() }); this.stage.scene.add(me.root); this.corners.get(this.place)?.enter?.(me, this.spot); this.settle(true); me.still(); const first = !this.shown && this.corners.has(this.place); this.ready(); if ((first || from !== null) && GLAD.has(this.pose) && this.place === "home" && !this.spot && !this.how.grey && !this.calm) this.comes(me, from);
+    if (old) { this.corners.get(this.place)?.leave?.(old); old.dispose(); } this.me = me; this.keep = new Keep(this.stage, me); this.toybox = this.box(me); this.job = new Idle({ me, stage: this.stage, land: this.corners.get("home")!.group, stand: () => this.stand, over: () => this.settle(), voice: (name, hit) => this.o.onBeat?.({ kind: "voice", name, ...(hit === undefined ? {} : { hit }), idle: true }) }); this.stage.scene.add(me.root); this.corners.get(this.place)?.enter?.(me, this.spot); this.settle(true); me.still(); const first = !this.shown && this.corners.has(this.place); this.ready(); if ((first || from !== null) && GLAD.has(this.pose) && this.place === "home" && !this.spot && !this.how.grey && !this.calm) this.comes(me, from);
   }
   /** The evening stood empty when the page opened. So the first time he is not simply there: he comes along the path, and lifts a hand. */
   private comes(me: Actor, from: number | null) {
@@ -203,7 +203,7 @@ export class Drawn implements World {
   // ── his toys ──
   private toybox: Toys | null = null; private may: "all" | "poke" | null = null; private readonly toyEars = new Set<(n: ToyNews) => void>();
   private box(me: Actor) {
-    const b = new Toys({ me, stage: this.stage, stand: () => this.stand, shot: () => this.corners.get("home")!.shot(this.spot), wide: this.tools.wide, calm: () => this.calm, oak: (x, y) => { const t = this.corners.get("home")!.touch.get("market"); if (!t) return false; this.stage.onPage(t.at as Vector3, this.p2); return Math.hypot(x - this.p2.x, y - this.p2.y) < t.r * this.stage.unit; }, tree: () => (this.corners.get("home")!.touch.get("market")?.at as Vector3 | undefined) ?? null, sound: (name) => this.o.onBeat?.({ kind: "sound", name }), news: (n) => { for (const f of [...this.toyEars]) f(n); }, free: () => this.job?.end(), over: () => this.settle() });
+    const b = new Toys({ me, stage: this.stage, stand: () => this.stand, shot: () => this.corners.get("home")!.shot(this.spot), wide: this.tools.wide, calm: () => this.calm, oak: (x, y) => { const t = this.corners.get("home")!.touch.get("market"); if (!t) return false; this.stage.onPage(t.at as Vector3, this.p2); return Math.hypot(x - this.p2.x, y - this.p2.y) < t.r * this.stage.unit; }, tree: () => (this.corners.get("home")!.touch.get("market")?.at as Vector3 | undefined) ?? null, sound: (name) => this.o.onBeat?.({ kind: "sound", name }), voice: (name) => this.o.onBeat?.({ kind: "voice", name }), news: (n) => { for (const f of [...this.toyEars]) f(n); }, free: () => this.job?.end(), over: () => this.settle() });
     b.may = this.may; return b;
   }
   toys(may: "all" | "poke" | null) {
@@ -247,6 +247,8 @@ export class Drawn implements World {
     if (me) {
       const toy = this.place === "home" && !this.way && !this.film ? this.toybox : null; toy?.step(dt); if (!this.film && !this.way && !toy?.own) this.turnTo(this.job?.yaw ?? this.stand.yaw, dt); this.job?.step(dt, this.free);
       if (this.talk) { const k = this.talk; k.left -= dt; k.phase += dt * 11; me.face.say.to = k.left > 0 ? 0.25 + 0.55 * Math.abs(Math.sin(k.phase) * Math.sin(k.phase * 0.37 + 1)) : 0; if (k.left <= 0) this.talk = null; }
+      // What is heard goes before what is only made to look like it.
+      const open = this.o.mouth?.() ?? -1; if (open >= 0 && (this.place !== "agents" || this.talk)) { me.face.say.to = open; this.heard = true; } else if (this.heard) { this.heard = false; if (!this.talk) me.face.say.to = 0; }
       me.lookAt(this.gaze(dt)); me.step(dt);
       stage.under.set(me.root.position.x, me.root.position.y, me.root.position.z); air.uFeet.value[0]!.set(me.root.position.x, me.root.position.y - 0.5, me.root.position.z, 0.3);
     }

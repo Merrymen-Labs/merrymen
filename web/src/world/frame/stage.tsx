@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Beat } from "../engine/acts";
 import type { SkyNow } from "../engine/world";
-import { play } from "../kit";
+import { mouth, play, rest, shout, utter } from "../kit";
 import { BeatsBehind, BeatsFront, useBeats, type Shown } from "./Beats";
 import { Before } from "./before";
 import type { Door } from "./door";
@@ -28,15 +28,18 @@ export function Stage({ grey, words, onPaint }: { grey?: boolean; words: { got: 
   const f = useFrame(), door = f.world as Door, canvas = useRef<HTMLCanvasElement>(null), still = useRef<HTMLCanvasElement>(null), sky = useRef<HTMLDivElement>(null), [paint, setPaint] = useState<Paint>("waiting"), [shown, beat] = useBeats(words), [ready, setReady] = useState(false), [settled, setSettled] = useState(false);
   // Until the country is there the stylesheet says where the sun stands. The engine knows better: it may slide there, once.
   useEffect(() => { if (!ready) return; const t = setTimeout(() => setSettled(true), 900); return () => clearTimeout(t); }, [ready]);
-  const calm = useRef(f.calm); calm.current = f.calm; const tall = useRef(f.h); tall.current = f.h; /* asking the window for it, for every picture, makes a phone lay the whole page out each time */ const tell = useRef(onPaint); tell.current = onPaint;
+  const calm = useRef(f.calm); calm.current = f.calm; const tall = useRef(f.h); tall.current = f.h; /* asking the window for it, for every picture, makes a phone lay the whole page out each time */ const tell = useRef(onPaint); tell.current = onPaint; const loud = useRef(words); loud.current = words;
   useEffect(() => {
     let off = false, quit: (() => void) | null = null; const set = (p: Paint) => { if (off) return; setPaint(p); tell.current?.(p); };
-    const onSky = (s: SkyNow) => { if (sky.current) moveSky(sky.current, s, tall.current); }, onBeat = (b: Beat) => { if (b.kind === "sound") { play(b.name as never); return; } beat(b); };
+    const onSky = (s: SkyNow) => { if (sky.current) moveSky(sky.current, s, tall.current); }, onBeat = (b: Beat) => {
+      if (b.kind === "sound") { play(b.name as never); return; } if (b.kind === "voice") { if (b.name) utter(b.name, b); else rest(); return; }
+      if (b.kind === "shout") shout(loud.current[b.text], b.text === "got" ? "aha" : undefined); beat(b);
+    };
     const painted = async () => { const m = await import("../engine/still"); if (off || !still.current) return; door.let(new m.Painted(still.current, { calm: () => calm.current, onSky, onBeat, onReady: () => { if (!off) setReady(true); } })); set("painted"); };
     const drawn = async () => {
       const m = await import("../engine/world"); if (off || !canvas.current) return; let gone = false;
       const lost = (why: string) => { if (gone || off) return; gone = true; console.warn("[merrymen] the drawn world stopped:", why); try { sessionStorage.setItem(LOST, String(Date.now())); } catch { /* as above */ } setReady(false); door.close(); void painted(); };
-      try { door.let(new m.Drawn(canvas.current, { calm: () => calm.current, onSky, onBeat, onReady: () => { if (!off && !gone) setReady(true); }, onLost: lost })); set("drawn"); } catch (e) { lost(e instanceof Error ? e.message : "start"); }
+      try { door.let(new m.Drawn(canvas.current, { calm: () => calm.current, onSky, onBeat, mouth, onReady: () => { if (!off && !gone) setReady(true); }, onLost: lost })); set("drawn"); } catch (e) { lost(e instanceof Error ? e.message : "start"); }
     };
     // The words come first: the country is fetched when the page has been drawn once and has a moment.
     const go = () => { if (!off) void (canDraw() ? drawn() : painted()).catch(() => { if (!off) void painted().catch(() => {}); }); }, idle = window.requestIdleCallback; if (idle) { const id = idle(go, { timeout: 900 }); quit = () => window.cancelIdleCallback(id); } else { const id = setTimeout(go, 180); quit = () => clearTimeout(id); }

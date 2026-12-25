@@ -9,7 +9,7 @@ const NAMES: SoundName[] = ["tick", "clack", "creak", "twang", "paper", "knock",
 /** A sound engine that makes no sound, and is as strict as a real one about what it is told. */
 function engine(state: "running" | "suspended" = "running", wakeAfter = 0) {
   const made = { engines: 0, started: 0 };
-  const param = () => { let last = -1; const at = (t: number) => { assert.ok(Number.isFinite(t) && t >= 0, "a time that is a time"); last = Math.max(last, t); }; return { value: 0, setValueAtTime(v: number, t: number) { assert.ok(Number.isFinite(v)); at(t); }, linearRampToValueAtTime(v: number, t: number) { assert.ok(Number.isFinite(v)); assert.ok(t >= last); at(t); }, exponentialRampToValueAtTime(v: number, t: number) { assert.ok(v > 0, "a ramp of this kind can never reach nought"); assert.ok(t >= last, "a ramp goes forward"); at(t); } }; };
+  const param = () => { let last = -1; const at = (t: number) => { assert.ok(Number.isFinite(t) && t >= 0, "a time that is a time"); last = Math.max(last, t); }; return { value: 0, setValueAtTime(v: number, t: number) { assert.ok(Number.isFinite(v)); at(t); }, linearRampToValueAtTime(v: number, t: number) { assert.ok(Number.isFinite(v)); assert.ok(t >= last); at(t); }, cancelScheduledValues(t: number) { last = Math.min(last, t); }, exponentialRampToValueAtTime(v: number, t: number) { assert.ok(v > 0, "a ramp of this kind can never reach nought"); assert.ok(t >= last, "a ramp goes forward"); at(t); } }; };
   const node = () => ({ connect() {}, disconnect() {}, gain: param(), frequency: param(), Q: param(), delayTime: param(), type: "", buffer: null as unknown, loop: false, start(t = 0) { assert.ok(t >= 0); made.started++; }, stop() {} });
   class Fake { state: string = state; currentTime = 1; sampleRate = 800; destination = {}; constructor() { made.engines++; } createGain = node; createOscillator = node; createBufferSource = node; createBiquadFilter = node; createDelay = node; createDynamicsCompressor = node; createBuffer(_c: number, n: number) { const d = new Float32Array(n); return { getChannelData: () => d }; } resume() { return new Promise<void>((r) => setTimeout(() => { this.state = "running"; r(); }, wakeAfter)); } }
   Object.defineProperty(globalThis, "AudioContext", { configurable: true, writable: true, value: Fake }); return made;
@@ -73,8 +73,11 @@ test("the voice moves the letters with it, also in silence, and it stops when it
   } finally { await page.close(); }
 });
 
-test("the same one always has the same voice, and it is heard when the sound is on", async () => {
+test("the same one always writes at the same pace, and with sound on nobody beeps where nobody has a voice", async () => {
   const page = await testDom(), made = engine(); try {
-    touch(page.dom); page.dom.window.localStorage.setItem("merrymen.sound", "on"); play("tick"); const before = made.started; babble("Hello there", { seed: "robin", pace: 0.02 }); await wait(300); assert.equal(made.started - before, syllables("Hello there").length);
+    const took = async (seed: string) => { const at: number[] = [], t0 = performance.now(); await new Promise<void>((r) => { babble("one two three four five", { seed, onSyllable: () => at.push(performance.now() - t0), onEnd: r }); }); assert.equal(at.length, syllables("one two three four five").length); return at.at(-1)!; };
+    // The five paces are 78, 82, 86, 90 and 94 thousandths of a second: over five words that is a tenth of a second from end to end.
+    const a = await took("robin"), b = await took("robin"); assert.ok(Math.abs(a - b) < 45, `${a.toFixed(0)} and ${b.toFixed(0)}`);
+    touch(page.dom); page.dom.window.localStorage.setItem("merrymen.sound", "on"); play("tick"); const before = made.started; let ended = 0; babble("Hello there", { seed: "robin", pace: 0.02, onEnd: () => { ended++; } }); await wait(300); assert.equal(made.started, before, "a voice is recorded, never made up"); assert.equal(ended, 1);
   } finally { await page.close(); }
 });

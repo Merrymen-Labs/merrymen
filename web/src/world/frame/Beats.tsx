@@ -21,7 +21,7 @@ export function useBeats(words: { got: string; sold: string; sent: string }) {
   const [up, setUp] = useState<Shown>({}), n = useRef(0), clocks = useRef<ReturnType<typeof setTimeout>[]>([]), say = useRef(words); say.current = words;
   useEffect(() => () => { for (const c of clocks.current) clearTimeout(c); }, []);
   const beat = useRef((b: Beat) => {
-    if (b.kind === "sound") return; if (b.kind === "clear") { for (const c of clocks.current) clearTimeout(c); clocks.current = []; setUp({}); return; }
+    if (b.kind === "sound" || b.kind === "voice") return; if (b.kind === "clear") { for (const c of clocks.current) clearTimeout(c); clocks.current = []; setUp({}); return; }
     const id = ++n.current, key = b.kind, one: Shown = b.kind === "flash" ? { flash: { a: b.colours[0], b: b.colours[1], id } } : b.kind === "lines" ? { lines: { colour: b.colour, id } } : b.kind === "slam" ? { slam: { text: b.text, colour: b.colour, id } } : b.kind === "shout" ? { shout: { text: say.current[b.text], id } } : { eyes: { top: b.top, tall: b.tall, id } };
     setUp((u) => ({ ...u, ...one })); clocks.current.push(setTimeout(() => setUp((u) => (u[key]?.id === id ? { ...u, [key]: undefined } : u)), b.secs * 1000));
   });

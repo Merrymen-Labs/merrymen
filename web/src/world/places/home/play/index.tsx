@@ -10,7 +10,7 @@ import { useGuest } from "../../../frame/him";
 import { useFrame } from "../../../frame/frame";
 import { OnHill } from "../../../frame/hill";
 import { useNow } from "../../../frame/now";
-import { babble, Gold, Say } from "../../../kit";
+import { babble, Gold, isSoundOn, ready, Say } from "../../../kit";
 import { draftLook } from "../../../logic/looks";
 import { lookOf } from "../../../look";
 import { useWords } from "../../../words";
@@ -18,14 +18,17 @@ import { useMayPlay } from "./may";
 import { lineOf, WORDS, type Key } from "./rules";
 import { PLAY } from "./words";
 
+/** What is said here, the likely ones first. */
+const KEYS: readonly Key[] = ["play", "pokeOn", "tickleOn", "liftOn", "liftBigOn", "strokeOn", "circleOn", "clapOn", "raceOn", "walkOn", "acornOn", "pokeOver", "tickleOver", "liftOver", "liftBigOver", "throwOver", "strokeOver", "circleOver", "clapOver", "raceOver", "walkOver", "acornOver", "pokeCaught"];
+
 export default function Play() {
   const { world, h, tell } = useFrame(), { s } = useNow(), say = useWords("play", PLAY), { may, first, asked } = useMayPlay();
   const [line, setLine] = useState<Key | null>(null), later = useRef<ReturnType<typeof setTimeout>>(undefined), guest = useMemo(() => (s.kind === "visitor" ? draftLook() ?? lookOf("") : null), [s.kind]); useGuest(guest);
-  useEffect(() => { world.go("home", "play"); }, [world]);
+  useEffect(() => { world.go("home", "play"); }, [world]); useEffect(() => { const t = setTimeout(() => ready(KEYS.map((k) => say(k))), 900); return () => clearTimeout(t); }, [say]);
   useEffect(() => { world.toys(may ? "all" : null); if (!may) { clearTimeout(later.current); setLine(null); /* the toy is over, and nobody will say so */ } return () => world.toys(null); }, [world, may]);
 
-  // What he says stands on the page; his mouth and the little noise only go with it.
-  const speak = (key: Key, secs = 4.2) => { clearTimeout(later.current); setLine(key); const words = say(key); world.say("me", words); babble(words); tell(words); later.current = setTimeout(() => setLine(null), secs * 1000); }, spoken = useRef(speak); spoken.current = speak;
+  // What he says stands on the page; his voice and his mouth only go with it, and his mouth is shut when he has said it.
+  const speak = (key: Key, secs = 4.2) => { clearTimeout(later.current); setLine(key); const words = say(key); world.say("me", words); babble(words, { patience: 0.9, onEnd: () => { if (isSoundOn()) world.say("me", null); } }); tell(words); later.current = setTimeout(() => setLine(null), secs * 1000); }, spoken = useRef(speak); spoken.current = speak;
   useEffect(() => () => clearTimeout(later.current), []);
   const heard = useRef(0); useEffect(() => world.onToy((n: ToyNews) => { heard.current++; const key = lineOf(n); if (key) spoken.current(key, /* it stands there for as long as the toy goes on */ n.is === "on" ? 12 : undefined); }), [world]);
   // Whoever presses a word gets an answer in every case, also while the page is still being read.

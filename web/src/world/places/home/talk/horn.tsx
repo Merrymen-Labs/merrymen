@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { HornArt } from "../../../frame/row";
 import type { Horn, HornState } from "../../../frame/tools";
-import { play } from "../../../kit";
+import { hush, play, silence } from "../../../kit";
 import { buzz, cx } from "../../../kit/touch";
 import { ear, useVoice, type VoiceState } from "../../../logic/useVoice";
 
@@ -79,6 +79,8 @@ export function HornButton({ size, label, endLabel, onEnd, onGoing, className, c
   const { state } = useVoice(), art = useRef<Horn | null>(null), hold = useRef<{ id: number; it: Hold } | null>(null), upAt = useRef(0), leaving = useRef(false), [going, setGoing] = useState(false), open = isOpen(state);
   useEffect(() => ear.onLevel((l) => { const h = art.current; if (h && l > h.level) h.level = l; }), []);
   useEffect(() => { if (state.kind === "listening") buzz(12); }, [state.kind]);
+  // While somebody holds the horn, nobody speaks into it from this side.
+  useEffect(() => (open ? silence() : undefined), [open]);
   // A page that is left hears nothing more. What has been said by then is on its way and stays so.
   useEffect(() => () => { hold.current?.it.cancel(); if (isOpen(ear.now())) ear.drop(); }, []);
   useEffect(() => {
@@ -89,10 +91,10 @@ export function HornButton({ size, label, endLabel, onEnd, onGoing, className, c
   const slid = (k: number) => { const h = art.current; if (h) h.away = k; if (k > 0 !== going) { setGoing(k > 0); onGoing?.(k > 0); } };
   const ended = (how: Ended, finger?: "up" | "down") => { hold.current = null; if (finger) noTap(finger === "up"); setGoing(false); onGoing?.(false); const h = art.current; if (h) { h.down = false; h.away = h.dx.to = h.dy.to = 0; if (how === "sent") h.toot(); } if (how !== "nothing") play(how === "sent" ? "whoosh" : how === "thrown" ? "leaf" : "tick"); onEnd(how); };
   /** Pressed once to begin, and once more to end. */
-  const press = () => { if (off) { ended("tap"); return; } if (isOpen(ear.now())) { ear.finish(); ended("sent"); return; } ear.start("tap"); const now = ear.now().kind; if (now === "consent") ended("ask"); else if (now === "off" || now === "unknown") ended("tap"); };
+  const press = () => { hush(); if (off) { ended("tap"); return; } if (isOpen(ear.now())) { ear.finish(); ended("sent"); return; } ear.start("tap"); const now = ear.now().kind; if (now === "consent") ended("ask"); else if (now === "off" || now === "unknown") ended("tap"); };
 
   const down = (e: PointerEvent<HTMLButtonElement>) => {
-    if (e.button || hold.current) return; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the finger is gone already */ }
+    if (e.button || hold.current) return; hush(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the finger is gone already */ }
     if (art.current) art.current.down = true;
     const it = new Hold({ kind: off ? "none" : open ? "end" : "new", x: e.clientX, y: e.clientY, onAway: slid, onEnd: (how) => ended(how, leaving.current ? "up" : "down") }); if (!it.over) hold.current = { id: e.pointerId, it };
   };

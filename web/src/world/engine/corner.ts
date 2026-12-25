@@ -11,7 +11,7 @@ import type { Shot, Stage } from "./stage";
 import type { Land } from "./scenery/land";
 
 export type Stand = { at: [number, number, number]; /** Which way he faces: 0 looks at you, positive turns him to your right. */ yaw: number; does: Move; mood?: Mood; /** What he looks at; you, if nothing is said. */ sees?: Vector3 | null };
-export type Tools = { stage: Stage; land: Land; /** The piece of the window is broader than it is high. */ wide: () => boolean; low: () => Low; calm: () => boolean };
+export type Tools = { stage: Stage; land: Land; /** The piece of the window is broader than it is high. */ wide: () => boolean; low: () => Low; calm: () => boolean; /** How far open the mouth is of whoever is heard now, 0 to 1. Below 0: nobody is heard. */ heard?: () => number };
 
 export interface Corner {
   readonly group: Group;
