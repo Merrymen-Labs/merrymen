@@ -303,7 +303,7 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
       // its revocation journal. Re-check immediately before any settings write
       // or new signature; the initial UI check is not an authorization cache.
       const saved=await recoverableFor(current.account.session);
-      if(saved){setSavedRecovery({context:savedContext,grant:saved,failed:false});throw new Error("Resume your saved wallet from Wallet & permissions before creating another permission.");}
+      if(saved){setSavedRecovery({context:savedContext,grant:saved,failed:false});throw new Error("Resume your saved wallet on the Permission page before creating another permission.");}
       // Recheck expiry, connection standing and owner immediately before the
       // settings write/signature. A loaded setup is not an authorization cache.
       let setup:McpCreateReview|null=null;
@@ -320,7 +320,7 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
           throw new Error("Your signed-in account changed. Review the setup again before signing.");
         }
         if(afterApproval.account.status.exists)throw new Error("An agent is already active. Open your agent instead of creating another wallet.");
-        if(await recoverableFor(afterApproval.account.session))throw new Error("Resume your saved wallet from Wallet & permissions before creating another permission.");
+        if(await recoverableFor(afterApproval.account.session))throw new Error("Resume your saved wallet on the Permission page before creating another permission.");
         setAssistantSetup({owner:setup.owner,id:setup.id,setup,error:""});
       }
       const settings=await requestJson<{values:{customTokens?:unknown[];v4AdapterAddress?:string;ponsAdapterAddress?:string;ponsClassVaultFactory?:string}}>("/api/settings");
@@ -371,27 +371,27 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
     inFlight.current=true;
     setBusy(true);setError("");
     try{
-      if(needsPermissionReplacement(grant))throw new Error("This permission was selected for revocation. Resume it from Wallet & permissions instead of activating it again.");
+      if(needsPermissionReplacement(grant))throw new Error("This permission was selected for revocation. Resume it on the Permission page instead of activating it again.");
       const current=await fetchAccountForSession(account.session);
       if(current.kind!=="ready"||!await trustedSavedGrant(grant,current.account.session,window.location.origin)){
-        onRefresh();throw new Error("This saved wallet could not be verified for your current account. Open Wallet & permissions.");
+        onRefresh();throw new Error("This saved wallet could not be verified for your current account. Open the Permission page.");
       }
-      if(needsPermissionReplacement(grant))throw new Error("This permission is awaiting replacement. Resume it from Wallet & permissions.");
+      if(needsPermissionReplacement(grant))throw new Error("This permission is awaiting replacement. Resume it on the Permission page.");
       if(current.account.status.exists){
         if(!sameGrantPermission(current.account.status.grant,grant))throw new Error("Another permission is active for this account. Reload before continuing.");
         // A lost response can leave this permission durably stored. Match all
         // public bounds/provenance before skipping another handoff or signature.
         setArmed(true);onRefresh();return;
       }
-      if(account.session.hosted&&(!privyOwner||!isPrivyOwned(grant)))throw new Error("Open Wallet & permissions to confirm the signer for this saved wallet.");
+      if(account.session.hosted&&(!privyOwner||!isPrivyOwned(grant)))throw new Error("Open the Permission page to confirm the signer for this saved wallet.");
       const handoff=await retryGrantHandoff(grant,account.session.hosted&&privyOwner?{
         ownerSigner:{account:privyOwner.account,binding:"privy-did-owner-v1",did:privyOwner.did},
         tenant:current.account.session.address as `0x${string}`,
         beforeSubmit:async()=>{
-          if(needsPermissionReplacement(grant))throw new Error("This permission is awaiting replacement. Resume it from Wallet & permissions.");
+          if(needsPermissionReplacement(grant))throw new Error("This permission is awaiting replacement. Resume it on the Permission page.");
           const latest=await fetchAccountForSession(account.session);
           if(latest.kind!=="ready"||!await trustedSavedGrant(grant,latest.account.session,window.location.origin))throw new Error("Your signed-in account changed while confirming the wallet. Reload before retrying activation.");
-          if(needsPermissionReplacement(grant))throw new Error("This permission is awaiting replacement. Resume it from Wallet & permissions.");
+          if(needsPermissionReplacement(grant))throw new Error("This permission is awaiting replacement. Resume it on the Permission page.");
           if(latest.account.status.exists&&!sameGrantPermission(latest.account.status.grant,grant))throw new Error("Another permission is active for this account. Reload before continuing.");
         },
       }:undefined);

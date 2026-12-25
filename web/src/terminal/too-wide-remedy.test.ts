@@ -71,7 +71,7 @@ describe("wherever it can be raised, the way out stands beside it", () => {
   });
   for (const f of drawings) it(f, () => {
     // Four panels once raised it and two had the way out; counting those two missed the rest. So each is held on its own.
-    for (const [, near] of readFileSync(new URL(f, WORLD), "utf8").matchAll(/isWallTooWide\([\w.]+\)([^\n]{0,160})/g)) assert.match(near!, /href="\/settings(#token)?"/, `${f} must lead somewhere that helps`);
+    for (const [, near] of readFileSync(new URL(f, WORLD), "utf8").matchAll(/isWallTooWide\([\w.]+\)([^\n]{0,160})/g)) assert.match(near!, /href="\/settings#token"/, `${f} must lead to the coins that were added`);
   });
 });
 

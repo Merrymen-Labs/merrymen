@@ -97,7 +97,7 @@ export function Limits({ c, assistant, made, retrying, onRefresh, onSignedIn }: 
       <p className="o-quiet">{paper ? "Pretend money at live market prices, and no real orders. You can switch to real money any time in Settings, without a new signature." : "It can place real orders with the money you put in, within these limits. You can switch it to practice any time in Settings."}</p>
       {!paper && <Tick checked={c.ack} disabled={busy} onChange={c.setAck}>{t("mode.ack")}</Tick>}</div>
     {!c.privyOwner && <div className="o-part"><Beside art="key"><p>Your protected signing wallet is not ready. {waits ? "You can review or decline this setup now. " : ""}Creating the agent requires that wallet. {PRIVY_BETA ? "Sign in with the same account you connected to your assistant, then wait for its wallet to become ready." : "Protected wallet sign-in is not enabled on this installation."}</p></Beside>
-      {PRIVY_BETA && <SignIn onDone={onSignedIn} />}<div className="o-acts"><Again retrying={retrying} onRetry={onRefresh} /><Aside href="/grant">Wallet &amp; permissions</Aside></div></div>}
+      {PRIVY_BETA && <SignIn onDone={onSignedIn} />}<div className="o-acts"><Again retrying={retrying} onRetry={onRefresh} /><Aside href="/grant">Permission</Aside></div></div>}
     <div className="o-acts"><Bow busy={busy} disabled={!c.privyOwner} onDraw={made(c.createAsChosen)}>{c.createLabel}</Bow>{waits && <Plate small busy={busy} onPress={() => void c.declineSetup()}>Decline setup</Plate>}</div>
     {!assistant && <div className="o-acts"><Aside disabled={busy} onPress={c.back}>Back</Aside></div>}
   </>;
