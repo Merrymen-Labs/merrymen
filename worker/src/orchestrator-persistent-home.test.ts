@@ -303,7 +303,7 @@ it("startup adopts, then applies the env release or re-halt, then re-proves the 
   const run = source.slice(source.indexOf("export async function runOrchestrator("));
   // B1's boot-time refusal of a malformed rollout comes first of all.
   const order = ["fleetRollout(process.env)", "await runRecoveryReportOnly(); return;", "adoptPopulatedPersistentHome()", "controlAdoptedPersistentHomeHalt()",
-    "preparePersistentHomeForHandover()", "setTenantLeaseLossHandler(", "await runAccountingDiagnosisIfAsked()", "void orderFerryLoop()", "await reconcile()"];
+    "preparePersistentHomeForHandover()", "setTenantLeaseLossHandler(", "await runAccountingDiagnosisIfAsked()", "void orderFerryLoop()", "await reconcile("];
   const at = order.map(step => run.indexOf(step));
   order.forEach((step, k) => assert.ok(at[k]! > 0 && (k === 0 || at[k - 1]! < at[k]!), `${step} out of order`));
   assert.equal(run.split("adoptPopulatedPersistentHome(").length, 2, "called once");

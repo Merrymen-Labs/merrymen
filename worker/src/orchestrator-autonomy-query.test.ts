@@ -159,23 +159,27 @@ describe("the heartbeat's place in orchestrator.ts", () => {
   const SRC = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "orchestrator.ts"), "utf8");
   const AST = ts.createSourceFile("orchestrator.ts", SRC, ts.ScriptTarget.Latest, true);
 
-  it("is started once, never awaited, at the top of the main loop: so it beats halted or not", () => {
+  it("is started from both clocks, never awaited: at the top of the main loop, so it beats halted or not, and beside it, so it beats while a pass stands still", () => {
     const calls: ts.CallExpression[] = [];
     const visit = (n: ts.Node) => {
       if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "startFleetHeartbeat") calls.push(n);
       ts.forEachChild(n, visit);
     };
     visit(AST);
-    assert.equal(calls.length, 1, "one call site");
-    const stmt = calls[0]!.parent;
-    assert.ok(ts.isExpressionStatement(stmt), "a bare statement: no await, nothing that waits on it");
-    const body = stmt.parent;
-    assert.ok(ts.isBlock(body) && ts.isForStatement(body.parent), "directly in the main loop's body");
+    assert.equal(calls.length, 2, "two call sites");
+    for (const c of calls) assert.ok(ts.isExpressionStatement(c.parent), "a bare statement: no await, nothing that waits on it");
+    const beside = calls.map((c) => c.parent).find((st) => ts.isBlock(st.parent) && ts.isFunctionDeclaration(st.parent.parent) && st.parent.parent.name?.text === "besideTheLoop");
+    assert.ok(beside, "beside it");
+    assert.deepEqual((beside.parent as ts.Block).statements.slice(0, 2).map((s) => s.getText()), ["if (stopping) return;", "startFleetHeartbeat();"],
+      "the second clock's first act: nothing it looks at can skip a beat");
+    const stmt = calls.map((c) => c.parent).find((st) => ts.isBlock(st.parent) && ts.isForStatement(st.parent.parent));
+    assert.ok(stmt, "directly in the main loop's body");
+    const body = stmt.parent as ts.Block;
     const halt = body.statements.find(
       (s) => ts.isIfStatement(s) && s.expression.getText() === "haltRequested()",
     );
     assert.ok(halt, "beside the halt branch");
-    assert.ok(body.statements.indexOf(stmt) < body.statements.indexOf(halt!), "before it, so neither branch can skip a beat");
+    assert.ok(body.statements.indexOf(stmt as ts.Statement) < body.statements.indexOf(halt!), "before it, so neither branch can skip a beat");
   });
 
   it("ticks the clock that holds the minute and the latch, around the one writer that creates the table", () => {

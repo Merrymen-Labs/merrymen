@@ -729,6 +729,18 @@ script itself: no npm and no `sh -c` on the start path.
   budget to end 5s before Railway's SIGKILL; a time set only in the service
   settings is not visible to the orchestrator. The next start logs whether the
   last stop was clean.
+- **When something it needs does not answer:** one agent's fault is said as an
+  `[alert]` line and the others have their turn; the desks that ask other
+  machines (news, perps feed, announcements) are waited for one minute and then
+  left behind. A statement to Postgres is waited for 90 seconds
+  (`MERRYMEN_PG_STATEMENT_MS`, in milliseconds; `0` waits as long as it takes),
+  and while the database is silent it is asked once and not by everybody in turn.
+  A second clock beside the main loop writes the heartbeat, restarts workers
+  that hang and honours `FLEET_HALT` even while a pass stands still. A pass in
+  which nothing moved for ten minutes ends in the same drain as a stop and exit
+  70, so the platform starts the service again; at most once in six hours
+  (`ops/stuck-restart.json` under `MERRYMEN_HOME`), and never in the middle of a
+  repair an operator asked for.
 
 1. **web** — new service from this repo. Leave `MERRYMEN_START` unset → runs the Next dashboard. Set the web env above, then add the custom domain (`app.merrymen.dev`) and follow its DNS record.
 2. **orchestrator** — a second service from the same repo. Set `MERRYMEN_START=start:orchestrator`. Set the orchestrator env above. It needs **no public domain**.
