@@ -17,7 +17,7 @@ import { NextResponse } from "next/server";
 import { withReadDb } from "@/lib/ledger";
 import { readAgentSearchWindow } from "@/lib/agent-search";
 import { getIdentityStore } from "@merrymen/identity-store";
-import { fetchMarket } from "@/lib/market";
+import { sharedMarket } from "@/lib/market";
 import { walletNotSupported } from "@/lib/route-guard";
 
 /**
@@ -60,8 +60,8 @@ export async function GET(req: Request) {
   // From the market read the whole product already shares, so a search costs
   // nothing beyond what /tokens was going to fetch anyway.
   try {
-    const market = await fetchMarket();
-    for (const t of market.tokens) {
+    const market = (await sharedMarket.get()).value;
+    for (const t of market?.tokens ?? []) {
       if (hits.length >= LIMIT) break;
       const sym = t.symbol.toLowerCase();
       const name = (t.name ?? "").toLowerCase();

@@ -42,10 +42,11 @@
  * decision, minting wallets becomes a way to move somebody else's money". The
  * only consumer of this route is the browser's Top pill.
  */
-import { NextResponse } from "next/server";
 import { getLikeStore } from "@/lib/like-store";
 import { readTheses } from "@/lib/read-theses";
 import { walletNotSupported } from "@/lib/route-guard";
+import { sharedAnswer } from "@/lib/shared-answer";
+import { sharedJson } from "@/lib/shared-json";
 
 export const runtime = "nodejs";
 /**
@@ -70,22 +71,31 @@ export interface LikeCountsResponse {
   read: boolean;
 }
 
+/**
+ * AN UNREADABLE STORE IS NOT AN EMPTY ONE. Zero everywhere would render as
+ * "nobody liked anything", and the Top pill would silently sort by nothing.
+ * The same holds for a feed that could not be read: with no posts to ask about,
+ * every count would be missing, and `read` would have said all is well.
+ */
+const UNREAD: LikeCountsResponse = { counts: {}, read: false };
+
+/** Counted once for everybody: a tab asks every ten seconds, and the answer is the same for each. */
+const counts = sharedAnswer<LikeCountsResponse>({
+  async read() {
+    // Same publication gate and post IDs; counts do not need return enrichment.
+    const { source, theses } = await readTheses({ figures: false });
+    if (source === "none") return UNREAD;
+    return { counts: await getLikeStore().counts(theses.map((t) => t.postId).filter((id): id is string => !!id)), read: true };
+  },
+  ok: (r) => r.read,
+  freshMs: 10_000,
+  staleMs: 30_000,
+  keepMs: 5 * 60_000,
+});
+
 export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
-  try {
-    // Same publication gate and post IDs; counts do not need return enrichment.
-    const { theses } = await readTheses({ figures: false });
-    const ids = theses.map((t) => t.postId).filter((id): id is string => !!id);
-    const counts = await getLikeStore().counts(ids);
-    return NextResponse.json({ counts, read: true } satisfies LikeCountsResponse, {
-      headers: { "Cache-Control": "public, max-age=10, s-maxage=20, stale-while-revalidate=60" },
-    });
-  } catch {
-    // AN UNREADABLE STORE IS NOT AN EMPTY ONE. Zero everywhere would render as
-    // "nobody liked anything", and the Top pill would silently sort by nothing.
-    return NextResponse.json({ counts: {}, read: false } satisfies LikeCountsResponse, {
-      headers: { "Cache-Control": "no-store" },
-    });
-  }
+  const got = await counts.get();
+  return sharedJson(req, { ...got, value: got.value ?? UNREAD }, "public, max-age=10, s-maxage=20, stale-while-revalidate=60");
 }

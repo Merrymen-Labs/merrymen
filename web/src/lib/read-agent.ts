@@ -32,7 +32,8 @@ import { averageHoldSec } from "./hold-time";
 import type { Db } from "../../../worker/src/db";
 import { readPerpsWallets } from "../../../worker/src/perps-wallets";
 import { cache } from "react";
-import { withReadDb } from "@/lib/ledger";
+import { withReadDb, withSlowReadDb } from "@/lib/ledger";
+import { sharedAnswers } from "@/lib/shared-answer";
 import { basisUsdg } from "@/lib/basis-usdg";
 import type { UnrankedWhy } from "@/lib/rank-pnl";
 import { growthIndex, drawdownBps } from "@/lib/growth-index";
@@ -274,8 +275,36 @@ export const readAgent = cache(async function readAgent(
   }
 
   const found = identity;
-  return withReadDb(async (db): Promise<AgentProfile | null> => (db ? profileOf(db, found, publicBook) : null), "spot");
+  return withReadDb(async (db): Promise<AgentProfile | null> => (db ? profileOf(db, found, publicBook, curveSoon) : null), "spot");
 });
+
+/**
+ * THE CURVE MAY COME LATER THAN THE PAGE. It is read over every mark there is,
+ * seconds for an agent of a few months when the disk has to be asked, and the
+ * other thirty questions take a tenth of one. So the page waits a second or so
+ * for it, says the history was not read (`equityRead`), and the reading goes
+ * on: it is there for the next question, and shared by everybody who asks.
+ */
+const curves = sharedAnswers<Awaited<ReturnType<typeof readEquityCloses>>>({
+  read(key) {
+    const [account, epoch] = key.split("/") as [string, string];
+    return withSlowReadDb(async (db) => {
+      if (!db) throw new Error("the ledger could not be opened");
+      return readEquityCloses(db, account, Number(epoch));
+    }, "spot");
+  },
+  ok: () => true,
+  freshMs: 30_000,
+  staleMs: 60_000,
+  keepMs: 10 * 60_000,
+  waitMs: 1_200,
+  max: 300,
+});
+async function curveSoon(_db: Db, account: string, epoch: number) {
+  const { value } = await curves.get(`${account}/${epoch}`);
+  if (!value) throw new Error("the history has not been read yet");
+  return value;
+}
 
 type AgentRow = {
   smart_account: string;
@@ -496,6 +525,7 @@ export async function profileOf(
   db: Db,
   identity: ProfileIdentity,
   publicBook: boolean,
+  curve: typeof curveSoon = readEquityCloses,
 ): Promise<AgentProfile | null> {
   const row = await agentRowOf(db, identity);
   if (!row) return null;
@@ -557,7 +587,7 @@ export async function profileOf(
     // THE WHOLE PERIOD, one close an hour, newest reading always included —
     // see equity-closes.ts. It replaced the newest 500 raw rows, which were
     // two to eight hours of a period the headline measures in full.
-    const { marks: pts, complete } = await readEquityCloses(db, account, epoch);
+    const { marks: pts, complete } = await curve(db, account, epoch);
     equityRead = true;
     growthComplete = complete;
     // ONE SERIES, ONE BOOK — the paper book opens at 1,000 USDG and the

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { NextResponse } from "next/server";
 import ts from "typescript";
 import type { ReadThesesOptions } from "@/lib/read-theses";
 import { walletNotSupported } from "@/lib/route-guard";
+import { sharedAnswer } from "@/lib/shared-answer";
+import { sharedJson } from "@/lib/shared-json";
 
 /** Execute the saved route; replace only its public feed/store dependencies. */
 function handler(
@@ -17,7 +18,8 @@ function handler(
   }).outputText;
   const exports: Partial<typeof import("./route")> = {};
   const require = (name: string) => {
-    if (name === "next/server") return { NextResponse };
+    if (name === "@/lib/shared-answer") return { sharedAnswer };
+    if (name === "@/lib/shared-json") return { sharedJson };
     if (name === "@/lib/route-guard") return { walletNotSupported };
     if (name === "@/lib/read-theses") return { readTheses };
     if (name === "@/lib/like-store") return { getLikeStore: () => ({ counts }) };

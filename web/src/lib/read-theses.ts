@@ -264,7 +264,7 @@ export function newestNames(found: readonly { agent_id: string; symbol: string; 
   return new Map([...newest].map(([key, v]) => [key, v.name]));
 }
 
-export async function readTheses(opts: ReadThesesOptions = {}, readDb = withReadDb, identities = () => getIdentityStore().all(), settings = (tenant: `0x${string}`) => getSettingsStore("spot").get(tenant)): Promise<ThesesRead> {
+export async function readTheses(opts: ReadThesesOptions = {}, readDb = withReadDb, identities = () => getIdentityStore().all(), settings: ((tenant: `0x${string}`) => Promise<unknown>) | null = null): Promise<ThesesRead> {
   const limit = Math.min(opts.limit ?? SHOW, 200);
 
   return readDb(async (db): Promise<ThesesRead> => {
@@ -639,15 +639,22 @@ export async function readTheses(opts: ReadThesesOptions = {}, readDb = withRead
     // publishes less.
     const bookFor = new Map<string, boolean>();
     const slugs = [...new Set([...rows.actions, ...rows.views].map(r => slugFor.get(String(r.agent_id).toLowerCase())).filter((s): s is string => !!s))];
-    await Promise.all(slugs.map(async slug => {
-      const tenant = tenantFor.get(slug);
-      if (!tenant) return;
+    const said = (slug: string, config: unknown) => {
+      const { strategy, publicBook } = (config ?? {}) as { strategy?: unknown; publicBook?: unknown };
+      modeFor.set(slug, strategy === "trencher");
+      bookFor.set(slug, publicBook === true);
+    };
+    // One question for all of them: a hundred authors were a hundred.
+    // One whose settings do not open is left out. Unknown mode must not
+    // acquire a badge or hide a post.
+    const authors = slugs.flatMap((slug) => { const tenant = tenantFor.get(slug); return tenant ? [{ slug, tenant }] : []; });
+    if (settings) await Promise.all(authors.map(({ slug, tenant }) => settings(tenant).then((config) => said(slug, config)).catch(() => {})));
+    else if (authors.length) {
       try {
-        const config = await settings(tenant);
-        modeFor.set(slug, config?.strategy === "trencher");
-        bookFor.set(slug, (config as { publicBook?: unknown } | null)?.publicBook === true);
-      } catch { /* Unknown mode must not acquire a badge or hide a post. */ }
-    }));
+        const found = await getSettingsStore("spot").getMany(authors.map((a) => a.tenant));
+        for (const { slug, tenant } of authors) if (found.has(tenant.toLowerCase() as `0x${string}`)) said(slug, found.get(tenant.toLowerCase() as `0x${string}`));
+      } catch { /* the same, for everybody */ }
+    }
     const gated = (r: Group, unchangedSince: number | null): FeedThesis | null => {
       if (perpsWallet(r)) return null;
       const slug = slugFor.get(String(r.agent_id).toLowerCase()) ?? null;
