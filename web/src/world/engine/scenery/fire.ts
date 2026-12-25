@@ -65,7 +65,7 @@ type Guest = {
   seat: Seat; /** The number of their seat, or -1 for the one who stands alone. */ place: number; at: Vector3; yaw: number; me: boolean; actor: Actor | null; light: Light; /** 1 is swallowed by the dark, 0 is lit. */ dark: number;
   state: "asked" | "coming" | "here" | "going" | "gone"; way: [number, number][]; sat: boolean; r: () => number;
   /** Just over the head, where the page hangs a bubble; the eyes others look at; what they look at themselves. */ top: Vector3; eyes: Vector3; see: Vector3; hips: { at: Vector3; r: number };
-  next: number; heed: number; habit: Habit; busy: Spring; turnAt: number; doing: boolean; beat: number; things: Mesh[]; scarf: Group | null; pop: number; bright: number; stood: boolean;
+  next: number; heed: number; habit: Habit; busy: Spring; turnAt: number; doing: boolean; beat: number; things: Mesh[]; scarf: Group | null; pop: number; bright: number; stood: boolean; /** How far they have stepped forward from the log. */ out: Spring;
 };
 type Held = { id: string; coin: Coin; size: number; to: number; turn: number };
 type Flag = { id: string; x: number; z: number; v: number; top: Vector3 };
@@ -80,7 +80,7 @@ class Fire implements Corner {
   private readonly logs: Record<"narrow" | "broad", Group>; private readonly frames: Group[] = []; private readonly hands: Record<"mug" | "stir" | "carve" | "blade" | "muffler", BufferGeometry>; private readonly skin; private readonly line;
   private readonly guests = new Map<string, Guest>(); private solo: Guest | null = null; private asked: Seat[] = []; private me: Actor | null = null; private mine = "";
   private spot: Spot = ""; private was: boolean | null = null; private loading = false; private rest = 0; private flare = 0; private t0 = 0;
-  private speaking: { id: string; words: string; t: number; own: boolean } | null = null; private readonly mySees = new Vector3(CX, BASE + 0.4, FZ); private held: Held | null = null;
+  private speaking: { id: string; words: string; t: number; own: boolean } | null = null; private readonly mySees = new Vector3(CX, BASE + 0.4, FZ); private held: Held | null = null; /** A coin that was asked for before anybody was there to hold it. */ private due: { id: string; coin: { tag: string; seed: string }; practice: boolean } | null = null;
   private flags: Facts["flags"] | null = null; private row: Flag[] = []; private readonly field = new Group(); private cloth: Mesh | null = null; private grown = new Spring(0, 0, 5, 0.75); private step1 = 0.01; private ends = 0.05;
   /** What the country's light was before anybody came here. */
   private kept: { sun: Vector3; lit: Color; shade: Color; to: Vector3; rim: Color } | null = null;
@@ -113,7 +113,7 @@ class Fire implements Corner {
     const D = "#2a1a49", L = "#54346d", leaf = { dark: "#1b0f37", mid: "#291950", light: "#412862", through: 0.1 }, trunks: [x: number, z: number, r: number, lean: number][] = [[CX - 3.3, 2.5, 0.17, 0.1], [CX - 2.02, 3.3, 0.13, -0.12], [CX - 1.08, 4.3, 0.12, 0.08], [CX + 1.72, 3.2, 0.15, 0.14], [CX + 2.75, 2.7, 0.16, -0.08], [CX + 3.6, 3.7, 0.15, 0.05], [PX - 0.78, 5.6, 0.12, 0.06], [PX + 1.22, 2.7, 0.15, -0.1], [PX + 0.98, 5.1, 0.11, 0.08], [PX + 2.1, 3.6, 0.16, 0.1], [PX - 1.7, 2.9, 0.16, 0.08], [PX - 2.5, 4.4, 0.13, -0.05], [GX - 2.5, 2.6, 0.17, 0.12], [GX - 1.95, 4.6, 0.12, -0.06], [GX + 2.4, 3.4, 0.15, 0.08]];
     for (let c = 0; c < 11; c++) {
       const a = -32.8 + c * 2.8, b = a + 2.8, r = seeded(41 + c), s = new Shape(0.004), g = this.part(a, b, 8), wood = b > -23.4;
-      for (let i = 0; i < 10; i++) { const x = a + ((i * 0.618 + c * 0.37) % 1) * 2.8, z = wood ? FZ - 5.6 - ((i * 0.37 + c * 0.21) % 1) * 4.6 : -10.4 - r() * 0.5, h = x > -23.4 ? 2.2 + r() * 1.9 : 0.55 + r() * 0.7; if (x > -23.4 && this.kept0(x, z, 1)) continue; pine(s, x, high(x, z) - 0.1, z, h, "#24174a", "#4c2f78", i + c * 9); }
+      for (let i = 0; i < 10; i++) { const x = a + ((i * 0.618 + c * 0.37) % 1) * 2.8, z = wood ? FZ - 5.6 - ((i * 0.37 + c * 0.21) % 1) * 4.6 : -10.4 - r() * 0.5, h = x > -23.4 ? 1.5 + r() * 1.4 + (FZ - z - 5.6) * 0.28 : 0.55 + r() * 0.7; if (x > -23.4 && this.kept0(x, z, 1)) continue; pine(s, x, high(x, z) - 0.1, z, h, "#24174a", "#4c2f78", i + c * 9); }
       for (let i = 0; i < 6 && wood; i++) { const x = a + ((i * 0.618 + 0.3 + c * 0.21) % 1) * 2.8, z = FZ - 4.2 - r() * 3.2; if (this.kept0(x, z, 1.4)) continue; trunk(s, { x, y: high(x, z), z, r: 0.06 + r() * 0.05, h: 5, lean: (r() - 0.5) * 0.25, seed: i + c, sides: 7, rows: 7, dark: D, light: "#47306a" }); }
       for (const [x, z, q, lean] of trunks) if (x >= a && x < b) trunk(s, { x, y: high(x, FZ - z), z: FZ - z, r: q, h: 5, lean, seed: Math.round(x * 10), sides: 9, rows: 14, dark: D, light: L, roots: 4, limbs: [[2.7, x % 2 < -1 ? 0.3 : 2.8, 0.9, 0.7], [3.2, x % 2 < -1 ? 2.9 : 0.2, 0.7, 0.6]] });
       if (s.count) this.solid(s, g);
@@ -190,23 +190,23 @@ class Fire implements Corner {
     const P = this.places; let x0 = Math.min(P[0]![0], -0.4), x1 = 0.4, a0 = x0, a1 = x1;
     for (const q of this.guests.values()) { if (q.state === "going" || q.state === "gone") continue; const x = P[q.place]![0]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); if (q.seat.doing !== "asleep") { a0 = Math.min(a0, x); a1 = Math.max(a1, x); } }
     // Few who are awake: closer. Those who sleep may sit nearer to the edge of the picture.
-    const l = a0 + (x0 - a0) * 0.8, r = a1 + (x1 - a1) * 0.8, room = r - l + (wide ? 1.05 : 0.68), px = Math.min(g.w / room, wide ? 300 : 205, (g.h - 16) / 1.2), foot = wide ? 84 : 20;
+    const l = a0 + (x0 - a0) * 0.45, r = a1 + (x1 - a1) * 0.45, room = r - l + (wide ? 1.05 : 0.68), px = Math.min(g.w / room, wide ? 300 : 205, (g.h - 16) / 1.2), foot = wide ? 84 : 20;
     return { at: [CX + (l + r) / 2, BASE + 0.42, FZ], tall: g.h / px, pitch: 0.27, low: 1 - (foot + px * (wide ? 0.55 : 0.5)) / g.h };
   }
   stand(at: string): Stand {
     const spot = (["path", "page", "field"].includes(at) ? at : "") as Spot, moved = spot !== this.spot || !this.me; this.spot = spot; this.place(); let s: Stand;
-    // Somebody else's page or news: yours waits where nobody looks.
+    // Somebody else's page or news: yours waits where nobody looks, and is not drawn.
     const away = (x: number, z: number): Stand => { const q = this.shot(spot), half = (q.tall * this.t.stage.goal.w) / this.t.stage.goal.h / 2 + 0.7; return { at: [x + half, 0.5 + high(x + half, z), z], yaw: -0.6, does: "idle", mood: "calm" }; }, mine = !this.asked.length || !!this.asked[0]!.mine;
     if (spot === "path") { const x = PX + 0.24, z = 0.16; s = mine ? { at: [x, 0.5 + high(x, z), z], yaw: -0.1, does: "idle", mood: "bright" } : away(PX, z); }
     else if (spot === "page") { const rests = this.asked[0]?.doing === "asleep", z = rests ? -0.52 : -0.12; s = mine ? { at: [GX, 0.5 + high(GX, z), z], yaw: 0.06, does: rests ? "sit" : "idle", mood: rests ? "sleep" : "calm" } : away(GX, z); }
     else if (spot === "field") { const g = this.t.stage.goal, q = this.over(g.w, g.h), z = 0.3, dist = q.tall / 2 / Math.tan(rad(14)), half = ((q.tall * g.w) / g.h / 2) * (dist - (z - q.at[2]) * Math.cos(q.pitch!) - 0.3 * Math.sin(q.pitch!)) / dist, x = MX - half + 0.25; s = { at: [x, 0.5 + high(x, z), z], yaw: 0.85, does: "idle", mood: "calm", sees: this.watch.set(MX, 0.7, -1.4) }; }
     else { const [x, z, yaw] = this.places[0]!, X = CX + x, Z = FZ + z; s = { at: [X, 0.5 + high(X, Z), Z], yaw: rad(yaw), does: "sit", mood: "calm", sees: this.mySees }; }
     // From one of the four places to the next is a long walk. Its last steps are enough.
-    const me = this.me; if (me && moved && spot !== "") this.free(); if (me && moved) { const [x, y, z] = s.at, dx = x - me.root.position.x; if (Math.abs(dx) > 2.6) { me.root.position.set(x - Math.sign(dx) * 1.35, y, z); me.still(); } } return s;
+    const me = this.me; if (me) me.root.visible = mine || spot === "field" || spot === ""; if (me && moved && spot !== "") this.free(); if (me && moved) { const [x, y, z] = s.at, dx = x - me.root.position.x; if (Math.abs(dx) > 2.6) { me.root.position.set(x - Math.sign(dx) * 1.35, y, z); me.still(); } } return s;
   }
   private readonly watch = new Vector3();
   /** Yours puts everything out of their hands, because they are going somewhere. */
-  private free() { const me = this.me, g = this.guests.get(this.mine); if (g) { this.strew(g); g.busy.jump(0); g.busy.to = 0; g.doing = false; } if (me) { me.hand("L", null); me.hand("R", null); me.close("L", 0); me.close("R", 0); } }
+  private free() { const me = this.me, g = this.guests.get(this.mine); if (g) { this.strew(g); g.busy.jump(0); g.busy.to = 0; g.doing = false; g.out.jump(0); g.out.to = 0; } if (me) { me.hand("L", null); me.hand("R", null); me.close("L", 0); me.close("R", 0); } }
 
   // ── the field ─────────────────────────────────────────────────────────
   /** The chalk line stands upright in the middle. Whatever the size, five steps of the scale fit on each side. */
@@ -232,12 +232,12 @@ class Fire implements Corner {
   /** At the fire everybody who is named has a seat. On the path and on the rise the first one stands there alone. */
   cast(seats: Seat[]) { this.asked = seats; this.place(); }
   private place() {
-    if (this.spot === "path" || this.spot === "page") { const one = this.asked[0], q = this.solo; if (!one || one.mine) { if (q) this.end(q); this.solo = null; if (one) this.mine = one.id; return; } const key = this.spot; if (q && q.seat.id === one.id && q.place === (key === "path" ? -1 : -2)) { q.seat = one; this.mood(q); return; } if (q) this.end(q); this.solo = this.alone(one, key); return; }
+    if (this.spot === "path" || this.spot === "page") { const one = this.asked[0], q = this.solo; if (!one || one.mine) { if (q) this.end(q); this.solo = null; if (one) this.mine = one.id; return; } const key = this.spot; if (q && q.seat.id === one.id && q.place === (key === "path" ? -1 : -2)) { q.seat = one; this.mood(q); return; } if (q) this.end(q); this.solo = this.alone(one, key); if (this.me) { this.me.root.position.x += 6; this.me.root.visible = false; } return; }
     if (this.solo) { this.end(this.solo); this.solo = null; } if (this.spot === "") this.seat();
   }
   private alone(seat: Seat, where: "path" | "page"): Guest { const path = where === "path", x = path ? PX + 0.24 : GX, z = path ? 0.16 : seat.doing === "asleep" ? -0.52 : -0.12, g = this.make(seat, path ? -1 : -2, new Vector3(x, 0.5 + high(x, z), z), path ? -0.1 : 0.06, false); this.points.set(seat.id, g.top); this.touch.set(seat.id, g.hips); return g; }
   private seat() {
-    const wide = this.t.wide(), most = wide ? 9 : 6, fill = wide ? FILL_BROAD : FILL_NARROW, mine = this.asked.find((s) => s.mine), others = this.asked.filter((s) => !s.mine).slice(0, most - 1), want = new Map(others.map((s) => [s.id, s]));
+    const wide = this.t.wide(), most = wide ? 9 : 6, fill = wide ? FILL_BROAD : FILL_NARROW, mine = this.asked.find((s) => s.mine), others = this.asked.filter((s) => !s.mine).slice(0, most - 1).sort((a, b) => Number(a.doing === "asleep") - Number(b.doing === "asleep")), want = new Map(others.map((s) => [s.id, s]));
     if (this.mine && this.mine !== mine?.id) this.drop(this.mine); this.mine = mine?.id ?? "";
     if (mine) { const g = this.guests.get(mine.id) ?? this.add(mine, 0, true); g.seat = mine; }
     for (const g of [...this.guests.values()]) if (!g.me && g.state !== "going" && g.state !== "gone") { const s = want.get(g.seat.id); if (s) { g.seat = s; this.mood(g); } else this.bye(g); }
@@ -247,7 +247,7 @@ class Fire implements Corner {
   }
   private make(seat: Seat, place: number, at: Vector3, yaw: number, me: boolean): Guest {
     const light = hour(this.t.stage).light, n = [...seat.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7); light.u.uInk.value.copy(this.h.light.u.uInk.value); const busy = new Set([...this.guests.values()].map((g) => g.habit)), list: Habit[] = ["warm", "mug", "stir", "carve"], near = at.distanceTo(this.fire) < 1.32, first = list.map((_, i) => list[(i + n) % 4]!).filter((h) => h !== "stir" || near), habit = first.find((h) => !busy.has(h)) ?? (n % 3 ? "warm" : "mug");
-    const g: Guest = { seat, place, at, yaw, me, actor: null, light, dark: 1, state: "asked", way: [], sat: false, r: seeded((n % 9973) + 1), top: at.clone().setY(at.y + 0.36), eyes: at.clone().setY(at.y + 0.2), see: this.fire.clone().setY(BASE + 0.4), hips: { at: at.clone(), r: 0.3 }, next: 1 + (n % 40) / 10, heed: 0, habit: place < 0 ? "warm" : habit, busy: new Spring(0, 0, 4.2), turnAt: 1.5 + (n % 50) / 9, doing: false, beat: (n % 17) / 3, things: [], scarf: null, pop: 0, bright: 1, stood: false };
+    const g: Guest = { seat, place, at, yaw, me, actor: null, light, dark: 1, state: "asked", way: [], sat: false, r: seeded((n % 9973) + 1), top: at.clone().setY(at.y + 0.36), eyes: at.clone().setY(at.y + 0.2), see: this.fire.clone().setY(BASE + 0.4), hips: { at: at.clone(), r: 0.3 }, next: 1 + (n % 40) / 10, heed: 0, habit: place < 0 ? "warm" : habit, busy: new Spring(0, 0, 4.2), turnAt: 1.5 + (n % 50) / 9, doing: false, beat: (n % 17) / 3, things: [], scarf: null, pop: 0, bright: 1, stood: false, out: new Spring(0, 0, 6) };
     this.shine(g); return g;
   }
   private add(seat: Seat, place: number, me: boolean) { const [x, z, yaw] = this.places[place]!, g = this.make(seat, place, new Vector3(CX + x, 0.5 + high(CX + x, FZ + z), FZ + z), rad(yaw), me); this.guests.set(seat.id, g); this.points.set(seat.id, g.top); this.touch.set(seat.id, g.hips); return g; }
@@ -302,12 +302,12 @@ class Fire implements Corner {
   private hush() { const s = this.speaking; if (!s) return; this.speaking = null; const g = this.who(s.id), a = this.body(g); if (!g || !a) return; a.face.say.to = 0; if (a.playing === "sitTalk") a.play("sit", { soft: 0.3 }); else if (a.playing === "talk") a.play("idle", { soft: 0.3 }); a.feel(g.seat.doing === "asleep" ? "sleep" : "calm"); for (const q of this.guests.values()) q.next = 0.7 + q.r() * 2.2; }
   /** Somebody stands up and holds their coin for all to see: a real one, or a wooden one when it was practice. Null: they sit down again. */
   show(id: string, coin: { tag: string; seed: string } | null, practice = false) {
-    const who = id === "me" ? this.mine : id, g = this.who(who), a = this.body(g); if (!coin) { if (this.held && (this.held.id === who || !g)) this.put(); return; } if (this.held) this.put(); if (!g || !a) return;
-    const c = new Coin(this.t.stage.light, this.h.air, { tag: coin.tag, seed: coin.seed, wood: practice }, 0.09, 256, 1.5); c.root.scale.setScalar(0.001); this.group.add(c.root); this.held = { id: who, coin: c, size: 0, to: 1, turn: -2.4 }; g.doing = false; g.busy.to = 0; this.strew(g); g.stood = true; a.feel("proud");
-    const hold = () => { if (this.held?.coin === c && this.body(g) === a) a.play("showcoin", { soft: 0.2 }); }; if (g.sat || (g.me && this.spot === "")) void a.play("sitUp", { soft: 0.15 }).then(hold); else hold();
+    const who = id === "me" ? this.mine : id, g = this.who(who), a = this.body(g); this.due = null; if (!coin) { if (this.held && (this.held.id === who || !g)) this.put(); return; } if (this.held) this.put(); if (!g || !a || g.state === "coming") { this.due = { id: who, coin, practice }; return; }
+    const c = new Coin(this.t.stage.light, this.h.air, { tag: coin.tag, seed: coin.seed, wood: practice }, 0.09, 256, 1.5); c.root.scale.setScalar(0.001); this.group.add(c.root); this.held = { id: who, coin: c, size: 0, to: 1, turn: -2.4 }; g.doing = false; g.busy.to = 0; this.strew(g); g.stood = true; if (g.place >= 0) g.out.to = 0.2; a.feel("proud");
+    const hold = () => { if (this.held?.coin === c && this.body(g) === a) { a.play("idle", { soft: 0.25 }); this.held.size = Math.max(0.011, this.held.size); } }; if (g.sat || (g.me && this.spot === "")) void a.play("sitUp", { soft: 0.15 }).then(hold); else hold();
   }
   private put() {
-    const h = this.held; if (!h) return; this.held = null; h.coin.root.removeFromParent(); h.coin.dispose(); const g = this.who(h.id), a = this.body(g); if (!g || !a) return; g.stood = false; a.hand("R", null); a.feel("calm"); if (g.place >= 0 && (g.sat || g.me)) void a.play("sitDown", { soft: 0.2 }).then(() => { if (this.body(g) === a && a.playing === "sitDown") a.play("sit", { soft: 0.2 }); }); else a.play("idle", { soft: 0.3 });
+    const h = this.held; if (!h) return; this.held = null; h.coin.root.removeFromParent(); h.coin.dispose(); const g = this.who(h.id), a = this.body(g); if (!g || !a) return; g.stood = false; g.out.to = 0; a.hand("R", null); a.hand("L", null); a.feel("calm"); if (g.place >= 0 && (g.sat || g.me)) void a.play("sitDown", { soft: 0.2 }).then(() => { if (this.body(g) === a && a.playing === "sitDown") a.play("sit", { soft: 0.2 }); }); else a.play("idle", { soft: 0.3 });
   }
   /** A finger on something. The fire throws sparks, a sleeper's bubble bursts, somebody awake looks at you and waves. */
   poke(id: string) {
@@ -319,7 +319,7 @@ class Fire implements Corner {
   enter(me: Actor, spot: string) {
     this.me = me; const u = this.t.stage.light.u; this.kept ??= { sun: u.uSun.value.clone(), lit: u.uLit.value.clone(), shade: u.uShade.value.clone(), to: u.uRimTo.value.clone(), rim: u.uRim.value.clone() }; this.t.stage.look({ ...this.shot(spot), eager: 6 }); const g = this.guests.get(this.mine); if (g) this.mood(g);
   }
-  leave() { this.hush(); this.put(); const g = this.guests.get(this.mine); if (g) { g.scarf?.removeFromParent(); g.scarf = null; } this.free(); this.me = null; const u = this.t.stage.light.u, k = this.kept; if (k) { u.uSun.value.copy(k.sun); u.uLit.value.copy(k.lit); u.uShade.value.copy(k.shade); u.uRimTo.value.copy(k.to); u.uRim.value.copy(k.rim); this.kept = null; } }
+  leave() { this.hush(); this.due = null; this.put(); const g = this.guests.get(this.mine); if (g) { g.scarf?.removeFromParent(); g.scarf = null; } this.free(); if (this.me) this.me.root.visible = true; this.me = null; const u = this.t.stage.light.u, k = this.kept; if (k) { u.uSun.value.copy(k.sun); u.uLit.value.copy(k.lit); u.uShade.value.copy(k.shade); u.uRimTo.value.copy(k.to); u.uRim.value.copy(k.rim); this.kept = null; } }
 
   // ── every picture ─────────────────────────────────────────────────────
   step(dt: number, t: number) {
@@ -328,7 +328,7 @@ class Fire implements Corner {
     this.air(dt, t, cam, wide); this.lamps.step(dt); const fire = Math.abs(cam - CX) < 3.4 + front; let i = 0, z = 0;
     const talk = this.speaking, voice = talk ? this.who(talk.id) : undefined, a = this.body(voice); if (talk && voice && a) { talk.t += dt; const o = mouth(talk.words, talk.t); if (!talk.own) a.face.say.to = voice.seat.doing === "quiet" ? 0 : Math.max(0, o); if (o < 0 && talk.t > talk.words.length * PACE + 0.7) { if (a.playing === "sitTalk") a.play("sit", { soft: 0.35 }); else if (a.playing === "talk") a.play("idle", { soft: 0.35 }); } }
     for (const g of this.guests.values()) { const q = this.body(g), seat = this.floor.uSeat.value[i++ % THROWN]!; if (g.actor) g.actor.root.visible = fire; if (!q || !fire || (g.me && this.spot !== "")) { seat.w = 0; continue; } this.live(g, q, dt, t, voice); const p = q.root.position; seat.set(p.x, p.z - (g.sat || g.me ? 0.06 : 0), 0.17, 0.85 * (1 - g.dark)); if (g.seat.doing === "asleep" && g.dark < 0.3) z = this.dream(g, q, dt, t, z); }
-    const s = this.solo; if (s?.actor) { this.live(s, s.actor, dt, t, voice); if (s.seat.doing === "asleep") z = this.dream(s, s.actor, dt, t, z); const q = s.actor.root.position; this.floor.uSeat.value[i++ % THROWN]!.set(q.x, q.z, 0.15, 0.7); } else if (this.me && this.spot !== "") { const g = this.guests.get(this.mine), p = this.me.root.position; this.floor.uSeat.value[i++ % THROWN]!.set(p.x, p.z, 0.15, 0.7); if (g) this.warm(g, dt); else this.warm((this.spare ??= this.make({ id: "", look: { seed: 1 } as Seat["look"], doing: "awake", mine: true }, 0, p.clone(), 0, true)), dt); }
+    const s = this.solo; if (s?.actor) { this.live(s, s.actor, dt, t, voice); if (s.seat.doing === "asleep") z = this.dream(s, s.actor, dt, t, z); const q = s.actor.root.position; this.floor.uSeat.value[i++ % THROWN]!.set(q.x, q.z, 0.15, 0.7); } else if (this.me && (this.spot !== "" || !this.guests.has(this.mine))) { const g = this.guests.get(this.mine), p = this.me.root.position; this.floor.uSeat.value[i++ % THROWN]!.set(p.x, p.z, 0.15, 0.7); if (g) this.warm(g, dt); else this.warm((this.spare ??= this.make({ id: "", look: { seed: 1 } as Seat["look"], doing: "awake", mine: true }, 0, p.clone(), 0, true)), dt); }
     for (; i < THROWN; i++) this.floor.uSeat.value[i]!.w = 0; this.bubbles.done(z); this.coin(dt); if (this.grown.x !== 1) this.field.scale.set(1, Math.max(0.01, this.grown.step(dt)), 1);
   }
   private spare: Guest | null = null; private readonly glowAt = new Vector3(1.15, 1.95, 1.9);
@@ -340,14 +340,14 @@ class Fire implements Corner {
   }
   private flick = 1;
   private live(g: Guest, a: Actor, dt: number, t: number, voice: Guest | undefined) {
-    const root = a.root; g.bright += ((voice && this.spot === "" ? (voice === g ? 1.16 : 0.9) : 1) - g.bright) * Math.min(1, dt * 5);
-    if (g.me) { g.dark = 0; g.at.copy(root.position); g.sat = a.playing === "sit" || a.playing === "sitTalk"; this.attend(g, dt, voice); this.mySees.copy(g.see); this.warm(g, dt); this.busy(g, a, dt, t); this.mark(g, a, dt); return; }
+    const root = a.root, due = this.due; if (due && due.id === g.seat.id && (g.me || (g.state === "here" && (g.sat || g.place < 0)))) this.show(due.id, due.coin, due.practice); g.bright += ((voice && this.spot === "" ? (voice === g ? 1.16 : 0.9) : 1) - g.bright) * Math.min(1, dt * 5);
+    if (g.me) { g.dark = 0; const o = g.out.x, q = g.out.step(dt); if (q !== o) { root.position.x += Math.sin(g.yaw) * (q - o); root.position.z += Math.cos(g.yaw) * (q - o); } g.at.copy(root.position); g.sat = a.playing === "sit" || a.playing === "sitTalk"; this.attend(g, dt, voice); this.mySees.copy(g.see); this.warm(g, dt); this.busy(g, a, dt, t); this.mark(g, a, dt); return; }
     if (g.state === "coming" || (g.state === "going" && a.playing === "walk")) {
       const to = g.way[0]; if (to) { const dx = to[0] - root.position.x, dz = to[1] - root.position.z, l = Math.hypot(dx, dz), s = Math.min(l, a.pace("walk") * 1.2 * dt); if (l < 0.04) g.way.shift(); else { root.position.x += (dx / l) * s; root.position.z += (dz / l) * s; root.position.y += (0.5 + high(root.position.x, root.position.z) - root.position.y) * Math.min(1, dt * 10); this.turn(root, Math.atan2(dx, dz), dt, 7); } }
-      else if (g.state === "going") { this.end(g); return; } else if (g.place < 0) { g.state = "here"; a.play(this.held?.id === g.seat.id ? "showcoin" : "idle", { soft: 0.25 }); }
+      else if (g.state === "going") { this.end(g); return; } else if (g.place < 0) { g.state = "here"; a.play("idle", { soft: 0.25 }); if (this.held?.id === g.seat.id) this.held.size = Math.max(0.011, this.held.size); }
       else { g.state = "here"; void a.play("sitDown", { soft: 0.2 }).then(() => { if (g.actor === a && g.state === "here") { a.play("sit", { soft: 0.2 }); g.sat = true; this.mood(g); } }); }
       g.dark = g.place < 0 ? ss(-root.position.z, 0.6, 3) * 0.8 : ss(Math.hypot(root.position.x - CX, root.position.z - FZ), 1.5, 2.7);
-    } else if (g.state === "here") { g.dark += (0 - g.dark) * Math.min(1, dt * 3.5); this.turn(root, g.stood && g.place >= 0 ? g.yaw * 0.45 : g.yaw, dt, 5); if (g.sat || a.playing === "sitDown") { root.position.x += (g.at.x - root.position.x) * Math.min(1, dt * 5); root.position.z += (g.at.z - root.position.z) * Math.min(1, dt * 5); } }
+    } else if (g.state === "here") { g.dark += (0 - g.dark) * Math.min(1, dt * 3.5); this.turn(root, g.stood && g.place >= 0 ? g.yaw * 0.45 : g.yaw, dt, 5); if (g.place >= 0) { const o = g.out.step(dt), k = Math.min(1, dt * 5); root.position.x += (g.at.x + Math.sin(g.yaw) * o - root.position.x) * k; root.position.z += (g.at.z + Math.cos(g.yaw) * o - root.position.z) * k; } }
     this.shine(g, g.place < 0 ? 1 : this.flick); this.attend(g, dt, voice); a.lookAt(g.see); if (g.sat && g.place >= 0) this.busy(g, a, dt, t); a.step(dt); this.mark(g, a, dt);
   }
   /** Where the page hangs things on somebody. It follows softly, so a bubble does not tremble. */
@@ -378,9 +378,11 @@ class Fire implements Corner {
   }
   private give(g: Guest) { const all = g.habit === "mug" ? [this.hands.mug] : g.habit === "stir" ? [this.hands.stir] : g.habit === "carve" ? [this.hands.carve, this.hands.blade] : []; for (const q of all) { const m = new Mesh(q, this.skin); m.frustumCulled = false; m.scale.setScalar(0.001); this.group.add(m); g.things.push(m); } }
   private strew(g: Guest) { for (const m of g.things.splice(0)) m.removeFromParent(); }
-  /** The coin floats a finger's breadth over the open hand and turns its face to you. */
+  /** The coin is held up beside the head and turns its face to you. */
   private coin(dt: number) {
-    const h = this.held; if (!h) return; const g = this.who(h.id), a = this.body(g); if (!g || !a) { this.put(); return; } if (a.playing !== "showcoin") return; h.size += (h.to - h.size) * Math.min(1, dt * 6); h.turn += (0 - h.turn) * Math.min(1, dt * 3.4); a.grip.R.getWorldPosition(V); const c = this.t.stage.cam.position, r = h.coin.root; r.position.set(V.x, V.y + 0.105, V.z + 0.02); r.rotation.set(-0.08, Math.atan2(c.x - V.x, c.z - V.z) * 0.8 + h.turn + 0.16 * Math.sin(this.t0 * 1.3), 0, "YXZ"); r.scale.setScalar(Math.max(0.001, h.size) * 0.1);
+    const h = this.held; if (!h) return; const g = this.who(h.id), a = this.body(g); if (!g || !a) { this.put(); return; } if (h.size < 0.01) return; h.size += (h.to - h.size) * Math.min(1, dt * 6); h.turn += (0 - h.turn) * Math.min(1, dt * 3.4);
+    // Held out on the side where the fire is not, unless the picture ends there.
+    const p = a.root.position, out = p.x < CX && this.spot === "" ? -1 : 1, side = Math.abs(p.x + out * 0.56 - this.t.stage.cam.position.x) > this.t.stage.half(-p.z) ? -out : out, hand = side < 0 ? "R" : "L", c = this.t.stage.cam.position; V.set(p.x + side * 0.215, p.y + 0.13 + 0.012 * Math.sin(this.t0 * 1.7), p.z + 0.17); a.hand(hand, V, Math.min(1, h.size * 1.4)); a.grip[hand].getWorldPosition(V); const r = h.coin.root; r.position.set(V.x, V.y + 0.125 * h.size, V.z + 0.015); r.rotation.set(-0.06, Math.atan2(c.x - V.x, c.z - V.z) * 0.85 + h.turn + 0.2 * Math.sin(this.t0 * 1.3), 0, "YXZ"); r.scale.setScalar(Math.max(0.001, h.size) * 0.125);
   }
   private turn(o: Object3D, yaw: number, dt: number, quick: number) { const r = o.rotation, d = Math.atan2(Math.sin(yaw - r.y), Math.cos(yaw - r.y)); r.y += d * Math.min(1, dt * quick); }
   /** The picture became narrow or broad: the ring, the logs and the two old trees go where it has room for them. */
