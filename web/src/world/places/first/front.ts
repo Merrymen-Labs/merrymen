@@ -8,9 +8,9 @@ const useIt = typeof window === "undefined" ? useEffect : useLayoutEffect, ROW =
 export function edgeAbove(front: number, h: number, more = 0, row = ROW): number { const free = h - row - PAD - front, low = LOWEST * h; return Math.round(Math.max(Math.min(low, free - (free - more > 330 ? more : 0)), Math.min(low, LEAST))); }
 
 /** Put `ref` on what must be seen at once and hand `top` to the hill. `edge` is the height of the picture above it. */
-export function useFront(more = 0): { ref: RefObject<HTMLDivElement | null>; top: number | "rest"; edge: number } {
+export function useFront(more = 0, row = ROW): { ref: RefObject<HTMLDivElement | null>; top: number | "rest"; edge: number } {
   const { h, wide, ground } = useFrame(), ref = useRef<HTMLDivElement>(null), [front, set] = useState(0);
   useIt(() => { const e = ref.current; if (!e) return; const read = () => set(e.offsetHeight); read(); const o = new ResizeObserver(read); o.observe(e); return () => o.disconnect(); }, []);
   if (wide) return { ref, top: "rest", edge: h - ground }; if (!front) return { ref, top: "rest", edge: Math.round(LOWEST * h) };
-  const edge = edgeAbove(front, h, more); return { ref, top: (edge * 844) / h, edge };
+  const edge = edgeAbove(front, h, more, row); return { ref, top: (edge * 844) / h, edge };
 }

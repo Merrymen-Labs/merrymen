@@ -11,16 +11,18 @@ export type View =
   | "meet" | "connect"
   | "exists" | "stopped" | "resume" | "no-signer" | "check-failed" | "invalid" | "declined"
   | "number" | "yes" | "coins"
-  | "hoops" | "key" | "money" | "stones";
+  | "hoops" | "key" | "stones";
 
 export interface Facts {
   phase: CreatePhase;
   /** Something is being signed or handed over at this moment. */
   busy: boolean;
   /** The permission that was signed in this browser, and whether our service has it. */
-  grant: { account: string; armed: boolean; /** Its owner has said that they know what holds the key, or saved it. */ backedUp: boolean } | null;
+  grant: { account: string; armed: boolean; /** Its owner has said that they know what holds the key, or saved it. */ backedUp: boolean; /** The key is in this browser and nowhere else. */ ownKey: boolean } | null;
   /** This account had an agent and stopped it. */
   stopped: boolean;
+  /** Whether it had one is still being read. */
+  checking: boolean;
   /** The signing wallet came with the sign-in only a moment ago and may still be on its way. */
   waitForSigner: boolean;
   /** A face was chosen or met in this browser. */
@@ -34,10 +36,10 @@ export function viewOf(f: Facts): View {
   const { grant, kept } = f, asked = f.asked ?? kept.step;
   if (grant) {
     if (f.busy || !grant.armed) return f.phase === "resume" && !f.busy ? "resume" : "hoops";
-    // Somebody who made theirs long ago has nothing to do here.
+    // A key that lies only in this browser is saved first, whenever it was made. Otherwise somebody who made theirs long ago has nothing to do here.
+    if (grant.ownKey && !grant.backedUp) return "key";
     if (kept.made !== grant.account.toLowerCase()) return "exists";
-    if (!grant.backedUp) return "key";
-    return asked === "stones" ? "stones" : "money";
+    return grant.backedUp ? "stones" : "key";
   }
   if (f.busy) return "hoops";
   switch (f.phase) {
@@ -50,6 +52,7 @@ export function viewOf(f: Facts): View {
     default:
   }
   if (f.stopped) return "stopped";
+  if (f.checking) return "reading";
   if (f.phase === "no-signer") return f.waitForSigner ? "reading" : "no-signer";
   if (f.phase === "checking") return "reading";
   if (f.phase === "check-failed" || f.phase === "invalid") return f.phase;

@@ -2,25 +2,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CreatePhase } from "../../logic/useCreate";
-import { NOTHING, type Asked } from "./kept";
+import { askedOf, NOTHING, type Asked } from "./kept";
 import { BEHIND, HOOPS, momentOf, MOMENTS, viewOf, type Facts, type Moment } from "./view";
 
-const BOX = "0x7a1F2b9C4d5E6f708192A3b4C5d6E7f8091a2B3c", of = (o: Partial<Facts> = {}) => viewOf({ phase: "ready", busy: false, grant: null, stopped: false, waitForSigner: false, face: true, asked: null, kept: NOTHING, ...o });
-const mine = { account: BOX, armed: true, backedUp: true }, made = { ...NOTHING, made: BOX.toLowerCase() }, ten = { ...NOTHING, number: 10 };
+const BOX = "0x7a1F2b9C4d5E6f708192A3b4C5d6E7f8091a2B3c", of = (o: Partial<Facts> = {}) => viewOf({ phase: "ready", busy: false, grant: null, stopped: false, checking: false, waitForSigner: false, face: true, asked: null, kept: NOTHING, ...o });
+const mine = { account: BOX, armed: true, backedUp: true, ownKey: false }, made = { ...NOTHING, made: BOX.toLowerCase() }, ten = { ...NOTHING, number: 10 };
 
-test("a stranger meets one first and connects after", () => { assert.equal(of({ phase: "signed-out" }), "meet"); for (const a of ["connect", "number", "yes", "coins", "money", "stones"] as Asked[]) assert.equal(of({ phase: "signed-out", asked: a }), "connect", a); });
+test("a stranger meets one first and connects after", () => { assert.equal(of({ phase: "signed-out" }), "meet"); for (const a of ["connect", "number", "yes", "coins"] as Asked[]) assert.equal(of({ phase: "signed-out", asked: a }), "connect", a); });
 test("whoever connects without having met one meets one now", () => { assert.equal(of({ face: false, asked: "number" }), "meet"); assert.equal(of({ face: false, asked: "yes", kept: ten }), "meet"); });
 test("no yes without a number that can be signed", () => { assert.equal(of({ asked: "yes" }), "number"); assert.equal(of({ asked: "coins" }), "number"); assert.equal(of({ asked: "yes", kept: ten }), "yes"); assert.equal(of({ asked: "coins", kept: ten }), "coins"); assert.equal(of({ asked: "yes", kept: { ...NOTHING, number: 10, day: 5 } }), "number"); });
 test("what the account says goes before what was asked", () => {
   const says: [CreatePhase, string][] = [["loading", "reading"], ["failed", "failed"], ["declined", "declined"], ["exists", "exists"], ["resume", "resume"], ["check-failed", "check-failed"], ["invalid", "invalid"], ["checking", "reading"], ["no-signer", "no-signer"]];
-  for (const [phase, view] of says) for (const asked of [null, "meet", "yes", "money"] as (Asked | null)[]) assert.equal(of({ phase, asked, kept: ten }), view, `${phase} asked ${asked}`);
+  for (const [phase, view] of says) for (const asked of [null, "meet", "yes"] as (Asked | null)[]) assert.equal(of({ phase, asked, kept: ten }), view, `${phase} asked ${asked}`);
   assert.equal(of({ phase: "no-signer", waitForSigner: true }), "reading", "a wallet that is on its way is not a missing one"); assert.equal(of({ stopped: true, asked: "yes", kept: ten }), "stopped");
 });
-test("no address opens the pages after a signature when nothing was signed", () => { for (const asked of ["money", "stones"] as Asked[]) assert.equal(of({ asked, kept: ten }), "number", asked); });
-test("while something is signed nothing else can be opened", () => { for (const asked of ["meet", "number", "yes", "money"] as Asked[]) { assert.equal(of({ busy: true, asked, kept: ten }), "hoops"); assert.equal(of({ busy: true, asked, grant: { ...mine, armed: false }, kept: made }), "hoops"); } });
-test("signed but not taken in stays with the hoops, however the address reads", () => { for (const asked of ["money", "stones", "number"] as Asked[]) assert.equal(of({ asked, grant: { ...mine, armed: false }, kept: made }), "hoops"); });
-test("the key page cannot be walked around", () => { for (const asked of ["money", "stones", "meet", "yes"] as Asked[]) assert.equal(of({ asked, grant: { ...mine, backedUp: false }, kept: made }), "key", asked); });
-test("after it: money, then what is missing", () => { assert.equal(of({ grant: mine, kept: made }), "money"); assert.equal(of({ grant: mine, kept: made, asked: "stones" }), "stones"); });
+test("no address opens the pages after a signature", () => { for (const open of ["stones", "key", "hoops", "money", "signed", "", "YES", "look"]) assert.equal(askedOf(open), null, open); for (const open of ["meet", "connect", "number", "yes", "coins"]) assert.equal(askedOf(open), open); });
+test("whether they had one is asked before anything new is made", () => { assert.equal(of({ checking: true, asked: "yes", kept: ten }), "reading"); assert.equal(of({ checking: true, stopped: true }), "stopped"); });
+test("while something is signed nothing else can be opened", () => { for (const asked of ["meet", "number", "yes", "coins"] as Asked[]) { assert.equal(of({ busy: true, asked, kept: ten }), "hoops"); assert.equal(of({ busy: true, asked, grant: { ...mine, armed: false }, kept: made }), "hoops"); } });
+test("signed but not taken in stays with the hoops, however the address reads", () => { for (const asked of ["meet", "yes", "number"] as Asked[]) assert.equal(of({ asked, grant: { ...mine, armed: false }, kept: made }), "hoops"); });
+test("the key page cannot be walked around", () => { for (const asked of ["number", "coins", "meet", "yes"] as Asked[]) assert.equal(of({ asked, grant: { ...mine, backedUp: false }, kept: made }), "key", asked); });
+test("after it: what is still missing", () => { for (const asked of [null, "meet", "yes"] as (Asked | null)[]) assert.equal(of({ grant: mine, kept: made, asked }), "stones"); });
+test("a key that lies only in this browser is saved first, whenever it was made", () => { const own = { ...mine, ownKey: true, backedUp: false }; assert.equal(of({ grant: own, kept: NOTHING }), "key"); assert.equal(of({ grant: own, kept: made }), "key"); assert.equal(of({ grant: { ...own, backedUp: true }, kept: NOTHING }), "exists"); });
 test("somebody who made theirs long ago is told that they have one", () => { assert.equal(of({ grant: mine, asked: "yes", kept: ten }), "exists"); });
 
 test("the arrow only flies forward, by the words the signing says itself", () => {

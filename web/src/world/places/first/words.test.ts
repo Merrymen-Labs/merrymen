@@ -19,14 +19,13 @@ test("no words of the trade that a friend would have to look up", () => each((w,
 }));
 test("no long dash, and every sentence that asks for money says that it can be lost", () => {
   each((w, k) => assert.doesNotMatch(w, /—|--/, k));
-  for (const k of ["vTerms", "yReal", "yListReal", "bNoWhy"] as const) assert.match(FIRST[k], /lose|lost/i, k);
+  for (const k of ["vTerms", "vAWrong", "yReal", "yListReal"] as const) assert.match(FIRST[k], /lose|lost/i, k);
 });
 test("the consent of the old page stands word for word, only the name is new", () => {
   assert.equal(FIRST.yReal.replaceAll("{name}", "him"), "Going live gives him permission to make real-money trades. They also need money in the account and, on the hosted app, Merrymen to have opened real trading for him. Every entry needs an AI review and must pass your limits. Memecoins can lose all their value.");
-  assert.equal(FIRST.kExact, "I understand: if I lose access to my sign-in account, merrymen cannot recover these funds for me.");
+  assert.equal(FIRST.kTick, "I understand that nobody can get this money back for me"); assert.match(FIRST.kHead, /only key/); assert.match(FIRST.kWhy, /If you lose it, nobody can get the money back\. Not even us\./);
   assert.equal(FIRST.yXKey, "Approve the wallet prompts to finish. Your signing wallet keeps ownership; keep access to your sign-in account.");
-  assert.equal(FIRST.bWarn, "Send USDG on Robinhood Chain, and only there. This address on any other network is not your agent: funds sent there are stuck, and no re-sign moves them back.");
 });
 test("what the software counts and what the account refuses are not mixed up", () => {
-  assert.match(FIRST.yBuyWhy, /account itself says no/); assert.match(FIRST.ySoft, /software counts/); assert.doesNotMatch(FIRST.yDay + FIRST.yFall, /account itself/);
+  assert.equal(FIRST.yWho, "The account refuses a buy over {usd}. Our software counts the day and the 5%."); assert.doesNotMatch(FIRST.yBuy + FIRST.yDay + FIRST.yFall, /account|software/);
 });

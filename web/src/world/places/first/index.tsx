@@ -1,1 +1,131 @@
-export { NotYet as default } from "../../bridge";
+"use client";
+/**
+ * THE FIRST VISIT: somebody comes, they are given a name, their owner connects, chooses one number, says yes once, knows
+ * what holds the key, and sees what is still missing. One figure, one hill and one hand that signs from the first page to
+ * the last: only the words change. Each page has an address (/create#number), so Back goes back, and what was said is
+ * kept in this browser, so a reload, a phone call or a closed tab loses nothing. An address opens a page and does nothing.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { isPrivyOwned } from "@/lib/session";
+import { privyEnabled } from "@/lib/privy-client";
+import { useFrame, useOwner } from "../../frame/frame";
+import { InSky, OnHill } from "../../frame/hill";
+import { useQuiet } from "../../frame/show";
+import { Big } from "../../kit";
+import { draftLook } from "../../logic/looks";
+import { useCreate } from "../../logic/useCreate";
+import type { Pose } from "../../engine/api";
+import { useWords } from "../../words";
+import { Coins, STOCKS } from "./coins";
+import { Connect } from "./connect";
+import { Decide, Who, type Answer } from "./decide";
+import { Ending } from "./ending";
+import { useFront } from "./front";
+import { HandFace } from "./hand-face";
+import { askedOf, dayOf, loadKept, NOTHING, saveKept, type Asked, type Kept } from "./kept";
+import { TheKey } from "./key";
+import { Meet, Says, useMeeting } from "./meeting";
+import { NameField } from "./name-field";
+import { NumberSky, One } from "./number";
+import { useOpening } from "./others";
+import { useSignedIn, useWalletComing } from "./signed-in";
+import { Sign, useMoment } from "./signing";
+import { Still, useStands } from "./stand";
+import { viewOf, type View } from "./view";
+import { FIRST } from "./words";
+import { Yes } from "./yes";
+
+const BACKUP = (account: string) => `merrymen.backup.${account.toLowerCase()}`, putAway = (account: string) => { try { return localStorage.getItem(BACKUP(account)) === "1"; } catch { return false; } };
+/** How they stand on each page. Nothing here is news: what is done is acted once, where it happens. */
+const POSE: Partial<Record<View, Pose>> = { connect: "wait", number: "bow", yes: "bow", coins: "think", hoops: "bow", key: "think", failed: "shrug", "check-failed": "shrug", stopped: "sit" };
+/** From the deal to the key there is one thing to do, so the row of places is out of the way. It comes back with everything that is theirs from then on. */
+const BARE: ReadonlySet<View> = new Set<View>(["yes", "hoops", "key"]);
+/** The pages that speak of an agent they already have. That one stands there, and not the one who was only met. */
+const THEIRS: ReadonlySet<View> = new Set<View>(["exists", "stopped", "resume"]);
+const STEPS: ReadonlySet<string> = new Set<Asked>(["meet", "connect", "number", "yes", "coins"]);
+/** How long the landed arrow is looked at before the next page comes. */
+const LANDED_MS = 2600, GRACE_MS = 4000;
+
+export default function First(): ReactNode {
+  const say = useWords("first", FIRST), { here, go, lock, wide, calm, world } = useFrame(), o = useOwner(), opening = useOpening(), who = useSignedIn();
+  useQuiet(true, "first visit");
+
+  // ── what this browser remembers ──
+  const [kept, setKept] = useState<Kept | null>(null), [face, setFace] = useState(false), [forgets, setForgets] = useState(false), k = kept ?? NOTHING, keep = useCallback((p: Partial<Kept>) => setKept((was) => ({ ...(was ?? NOTHING), ...p })), []);
+  useEffect(() => { const all = loadKept(); setFace(!!draftLook() && (all.step !== "meet" || !!all.made)); setKept(all); }, []);
+  useEffect(() => { if (kept) setForgets(!saveKept(kept)); }, [kept]);
+  const number = k.number, day = dayOf(k);
+
+  // ── the hand that signs ──
+  const c = useCreate({ account: o.account, accountFailed: o.accountFailed, onRefresh: o.refreshAccount, onBack: () => go("/home"), onDone: () => go("/home") }), signedIn = !!o.account?.session.address || o.account?.session.hosted === false;
+  // It signs what it held when it was last drawn: it is told in time, and the bow waits until it has heard.
+  const { setName, setTrade, setDay, setStrategy, setBasket, setPaper } = c, name = k.name.trim(), fresh = !c.grant;
+  useEffect(() => { if (fresh && name) setName(name); }, [fresh, name, setName]);
+  useEffect(() => { if (fresh && number !== null && day !== null) { setTrade(String(number)); setDay(String(day)); } }, [fresh, number, day, setTrade, setDay]);
+  const listed = k.list !== null; useEffect(() => { if (fresh) setStrategy(listed ? "steady-basket" : "trencher"); }, [fresh, listed, setStrategy]);
+  const restored = useRef(false); useEffect(() => { if (!kept || restored.current) return; restored.current = true; if (kept.list) setBasket(kept.list); setPaper(false); }, [kept, setBasket, setPaper]);
+  const basket = c.basket; useEffect(() => { if (restored.current && listed) setKept((was) => { const next = basket.filter((s) => STOCKS.some((t) => t.symbol === s)); return !was || !was.list || was.list.join() === next.join() ? was : { ...was, list: next }; }); }, [basket, listed]);
+  const heard = c.name === name && c.trade === String(number) && c.day === String(day) && c.strategy === (listed ? "steady-basket" : "trencher");
+
+  // ── which page ──
+  const [mine, setMine] = useState<string | null>(null), coming = useWalletComing(), session = o.account?.session.address ?? null, [grace, setGrace] = useState(true);
+  useEffect(() => { setGrace(true); const t = setTimeout(() => setGrace(false), GRACE_MS); return () => clearTimeout(t); }, [session, coming]);
+  const account = c.grant?.smartAccount ?? null, moment = useMoment(c), stopped = o.owner.kind === "stopped-stored" || o.owner.kind === "stopped-removed";
+  const now = !kept ? "reading" : viewOf({ phase: c.phase, busy: c.busy, stopped, checking: o.owner.kind === "checking", waitForSigner: coming || grace, face, asked: askedOf(here.open), kept: k,
+    grant: c.grant && account ? { account, armed: c.armed, backedUp: mine === account || putAway(account), ownKey: !!c.grant.demoOwnerPrivateKey && !isPrivyOwned(c.grant) } : null });
+  // The arrow is seen landing before the page about the key comes.
+  const signing = useRef(false), [landing, setLanding] = useState(false); if (c.busy) signing.current = true;
+  // What was signed here belongs to this visit until they are through it.
+  useEffect(() => { if (!account || !signing.current) return; keep({ made: account.toLowerCase() }); if (c.armed) { signing.current = false; setLanding(true); } }, [account, c.armed, keep]);
+  useEffect(() => { if (!landing) return; const t = setTimeout(() => setLanding(false), calm ? 900 : LANDED_MS); return () => clearTimeout(t); }, [landing, calm]);
+  const view: View = landing || (signing.current && c.armed && !!c.grant) ? "hoops" : now;
+
+  const told = useRef(false); useEffect(() => { if (landing && !told.current) { told.current = true; o.refreshAccount(); void world.act({ key: `signed:${account}`, kind: "renewed", line: say("hHeadDone"), at: Date.now() }); } }, [landing]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The address says which page stands there, so Back and a reload find it again. Whoever is already on their way out is not called back by it.
+  useEffect(() => { if (!STEPS.has(view)) return; if (kept && kept.step !== view) keep({ step: view as Asked }); if (here.open !== view && !window.location.search && window.location.pathname === "/create") go(`/create#${view}`, { replace: true }); }, [view, here.open, kept, keep, go]);
+  useEffect(() => { const root = document.documentElement; root.dataset.first = view; return () => { delete root.dataset.first; }; }, [view]);
+  useEffect(() => (c.busy ? lock(say("hLock")) : undefined), [c.busy, lock, say]);
+  useEffect(() => { if (!c.busy) return; const guard = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener("beforeunload", guard); return () => window.removeEventListener("beforeunload", guard); }, [c.busy]);
+
+  // ── who stands there ──
+  const meet = view === "meet", m = useMeeting({ name: kept ? k.name : null, on: meet, keepName: (n) => keep({ name: n }) }), field = useRef<HTMLInputElement>(null), [nameless, setNameless] = useState(false);
+  useStands(THEIRS.has(view) ? null : m.one?.look ?? null, POSE[view] ?? "you");
+  const to = (step: Asked) => go(`/create#${step}`);
+  const keepOne = () => { if (!m.one) return; const n = m.one.name.trim(); if (!n) { setNameless(true); field.current?.focus(); return; } setFace(true); keep({ name: n }); to(signedIn ? "number" : "connect"); };
+  const [back, setBack] = useState(false), later = () => { keep({ step: "number" }); go("/home"); };
+  /** They are through: only whose face is still on its way is remembered. */
+  const leave = (href: string) => { const grant = c.grant; saveKept({ ...NOTHING, made: k.made }); if (grant) o.setAccount((now) => (now ? { ...now, status: { ...now.status, exists: true, grant } } : now)); o.refreshAccount(); go(href); };
+
+  // ── the page ──
+  const bare = BARE.has(view), { ref, top, edge } = useFront(0, bare ? 8 : undefined), shown = name || m.one?.name.trim() || "", theirs = o.mine?.name ?? o.stoppedAgent?.name ?? null;
+  const signedOut = () => o.invalidateOwnerView(), whoLine = <Who onDone={signedOut} />, list = useMemo(() => (listed ? [...STOCKS.filter((t) => basket.includes(t.symbol)).map((t) => t.name), ...c.wizardTokens.filter((t) => basket.includes(t.symbol)).map((t) => t.symbol)] : null), [listed, basket, c.wizardTokens]);
+  const page = (): ReactNode => {
+    switch (view) {
+      case "meet": return <Meet m={m} opening={opening} forgets={forgets} onKeep={keepOne} onHave={signedIn ? null : () => { setBack(true); to("connect"); }} />;
+      case "connect": case "no-signer": return view === "no-signer" && !privyEnabled() ? <Decide view="no-signer" name={theirs} busy={o.accountBusy} onRetry={o.refreshAccount} onFresh={() => go("/create", { load: true })} onSignedOut={signedOut} /> : <Connect name={shown} back={back && !face} signer={view === "no-signer"} onDone={o.invalidateOwnerView} onMeet={() => { setBack(false); to("meet"); }} />;
+      case "number": return <One name={shown} number={number} day={day} coins={!listed} opening={opening} onNumber={(n) => keep({ number: n, day: null })} onNext={() => to("yes")} onLater={later} />;
+      case "yes": return number === null || day === null ? null : <Yes c={c} name={shown} number={number} day={day} dayIsTheirs={k.day !== null} list={list} ready={heard} opening={opening} nowMs={Date.now()} onDay={(d) => keep({ day: d })} onNot={() => to("number")} />;
+      case "coins": return <Coins c={c} name={shown} listed={listed} onListed={(on) => keep({ list: on ? basket.filter((s) => STOCKS.some((t) => t.symbol === s)) : null })} onKeep={() => to("yes")} />;
+      case "hoops": return <Sign c={c} moment={moment} name={shown} />;
+      case "key": return c.grant ? <TheKey c={c} grant={c.grant} way={who?.way ?? null} onKept={() => setMine(account)} /> : null;
+      case "stones": return <Ending name={shown || theirs || c.name} status={o.account?.status ?? null} opening={opening} onMoney={() => leave("/deposit")} onHome={() => leave("/home")} />;
+      default: return <Decide view={view as Answer} name={theirs} busy={o.accountBusy} onRetry={o.refreshAccount} onFresh={() => go("/create", { load: true })} onSignedOut={signedOut} />;
+    }
+  };
+  // A new page starts at its top, and whoever listens to it hears it from the beginning.
+  const was = useRef<View | null>(null); useEffect(() => { const first = was.current === null || was.current === "reading"; was.current = view; if (first || view === "reading") return; const e = ref.current; e?.closest(".fhill")?.scrollTo({ top: 0 }); e?.focus({ preventScroll: true }); }, [view, ref]);
+  const inSky = THEIRS.has(view) ? theirs : view === "connect" || view === "key" || view === "stones" || landing ? shown : null;
+  const small = !wide && edge < 400, sky = meet ? (m.one ? <InSky className={small ? "fi-sky fi-sky-name fi-sky-low" : "fi-sky fi-sky-name"}><NameField field={field} tag={m.one.n} size={wide ? 150 : small ? 58 : 92} value={m.one.name} onChange={(n) => { setNameless(false); m.rename(n); }} onDone={m.named} label={say("mName")} empty={say("mName")} hint={small ? null : say("mTap")} error={nameless ? say("mNoName") : null} /></InSky> : null)
+    : view === "number" || (wide && (view === "yes" || view === "coins" || (view === "hoops" && !landing))) ? <NumberSky number={number} wide={wide} side={!wide && edge < 330} />
+    : inSky && (wide || edge > 290) ? <InSky className={small ? "fi-sky fi-sky-name fi-sky-low" : "fi-sky fi-sky-name"}><Big tone="name" size={wide ? 150 : small ? 58 : 88} label={inSky}>{inSky}</Big></InSky> : null;
+  return <>
+    {sky}
+    {meet ? <Says m={m} wide={wide} /> : null}
+    {THEIRS.has(view) ? null : <Still look={m.one?.look ?? null} name={shown} drawn={m.drawn} />}
+    {m.clouds}
+    <OnHill label={say(LABEL[view] ?? "mLabel")} title="" top={top} className="fi"><div ref={ref} tabIndex={-1} className="fi-front fi-mid" data-view={view}><div className="fi-page" key={view}>{page()}{view === "number" && wide ? whoLine : null}</div></div>{view === "number" && !wide ? <div className="fi-mid fi-after">{whoLine}</div> : null}</OnHill>
+    <HandFace />
+  </>;
+}
+const LABEL: Partial<Record<View, keyof typeof FIRST>> = { connect: "cLabel", number: "nLabel", yes: "yLabel", coins: "oLabel", hoops: "hLabel", key: "kLabel", stones: "sLabel" };
