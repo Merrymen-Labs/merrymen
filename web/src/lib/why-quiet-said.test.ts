@@ -36,6 +36,12 @@ const IDLE: ReadonlyArray<[Why, WhyCode | null]> = [
   [{ code: "model-held", held: 4, considered: 4, dropped: 0 }, "looked-and-held"],
   [{ code: "model-held", held: 1, considered: 3, dropped: 2 }, "looked-and-held"],
   [{ code: "model-held", held: 0, considered: 2, dropped: 2 }, "turned-back"],
+  [{ code: "trench-saving", no: "day-done", max: 2 }, "savings-day"],
+  [{ code: "trench-saving", no: "day-done", max: 1 }, "savings-day"],
+  [{ code: "trench-saving", no: "network-dear", max: 2 }, "savings-network"],
+  [{ code: "trench-saving", no: "day-unread", max: 2 }, "savings-unread"],
+  [{ code: "trench-saving", no: "network-unread", max: 2 }, "savings-unread"],
+  [{ code: "trench-saving", no: "coins", max: 2 }, "savings-coins"],
   // Its end is written as well, so attention.ts judges the pair.
   [{ code: "breaker-tripped", limitBps: 2_000 }, null],
 ];

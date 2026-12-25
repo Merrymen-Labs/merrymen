@@ -1007,10 +1007,10 @@ export const CONCEPTS: readonly Concept[] = [
   {
     term: "“Hunt new coins” (Trencher)",
     aliases: ["trencher", "autonomous trencher", "the hunt", "hunt", "hunting", "hunt new coins", "new coins", "memecoin strategy", "what is trencher"],
-    plain: "The way of trading most new agents start with: “I look for coins that are hours old and leave them quickly, by rules of my own.” Fixed rules pick from coins that many people trade right now, and an AI has to say yes, afresh, before each buy. Each buy is small, and what it buys it tries to sell again by rules of its own (Settings, “New coins”, “How I leave a new coin”, /settings#fast). They are aims, not promises: “Volatile coins can move beyond exit thresholds before a fill; timing and prices are not guaranteed.” Coins like these can lose all their value.",
+    plain: "The way of trading most new agents start with: “I look for coins that many people are trading right now and leave them quickly, by rules of my own.” Fixed rules pick from coins that are at least a week old and cost little to trade, and an AI has to say yes, afresh, before each buy. Each buy is small, at most two in a day, and what it buys it tries to sell again by rules of its own (Settings, “New coins”, “How I leave a new coin”, /settings#fast). They are aims, not promises: “Volatile coins can move beyond exit thresholds before a fill; timing and prices are not guaranteed.” Coins like these can lose all their value.",
     because: "the rules look at what is traded, by how many different buyers, and how deep the pool is; the review by the AI is asked for one coin at a time, and the exits are looked at every fifteen seconds even while the AI doesn't answer.",
     confusable: "Setting it up forces no trade. On some days nothing passes, and nothing is bought.",
-    evidence: "worker/src/strategies/trencher.ts, web/src/world/places/settings/things/hunt.tsx (hunt_h2), web/src/world/places/settings/words.ts (d_trencher)",
+    evidence: "worker/src/strategies/trencher.ts, worker/src/thrift.ts, web/src/world/places/settings/things/hunt.tsx (hunt_h2), web/src/world/places/settings/words.ts (d_trencher)",
   },
   {
     term: "“This way of trading needs … $MERRYMEN.”",
@@ -1052,7 +1052,7 @@ export const CONCEPTS: readonly Concept[] = [
   {
     term: "“Steady Basket”",
     aliases: ["steady-basket", "steady basket", "dca", "default strategy", "the boring one"],
-    plain: "“I buy the names on my list a little at a time, and sell one when it has gained enough.” There is no AI in it, only fixed rules: every round it spends a set amount (25 USDG unless you changed it) on the stocks and coins of your list, in equal parts. If the day's limit is too small for all of them they take turns, and a different one goes first each day. A name whose price is out of date, or whose trading is paused, waits until that clears, so what you end up with is not always quite even. Money that isn't used can wait in a savings vault. Settings, “How I trade” (/settings#way) and “My list” (/settings#basket).",
+    plain: "“I buy the names on my list a little at a time, and sell one when it reaches the mark you set.” There is no AI in it, only fixed rules: every round it spends a set amount (25 USDG unless you changed it) on the stocks and coins of your list, in equal parts. If the day's limit is too small for all of them they take turns, and a different one goes first each day. A name whose price is out of date, or whose trading is paused, waits until that clears, so what you end up with is not always quite even. Money that isn't used can wait in a savings vault. Settings, “How I trade” (/settings#way) and “My list” (/settings#basket).",
     because: "every name gets its part of the round's amount, a part that would become too small waits, and only what is above the cash it keeps in hand (50 USDG unless you changed it) goes to the vault.",
     confusable: "It is what runs where no way of trading was ever chosen. An agent made in the app starts with the hunt for new coins instead.",
     evidence: "worker/src/strategies/steady-basket.ts (steadyBasketTick), worker/src/strategies/registry.ts (steady-basket), packages/core/src/settings.ts (buyPerTickUsdg, idleFloorUsdg)",

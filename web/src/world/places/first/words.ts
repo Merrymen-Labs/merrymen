@@ -81,7 +81,7 @@ export const FIRST = {
   yStartSells: "It can't buy yet: for now, new agents {real}. It needs money, too.", yStartSellsWord: "may only sell",
   yStartHeldWhy: "We can't give a date. Its {days} days begin when you sign: sign later, and none of them is wasted. Signing costs nothing, and money comes last.",
   yLose: "It buys {coins}. They can lose all their value, and then the money is gone.", yLoseWord: "new coins",
-  yLoseWhy: "Coins that many people are trading right now, mostly memecoins: jokes with a price. About $2.50 each, never over $5, or $25 a day.", yPick: "I'd rather pick them myself",
+  yLoseWhy: "Coins that many people are trading right now, mostly memecoins: jokes with a price. About $2.50 each and at most two a day.", yPick: "I'd rather pick them myself",
   yLoseList: "It buys {coins}. That can lose all its value, and then the money is gone.", yLoseListWord: "what is on your list", yNamesMore: "{some} and {n} more",
   yLoseListWhy: "Small buys, spread over time: {list}.", yRepick: "Change my list",
   yBow: "Let {name} trade real money", yNot: "Not yet",

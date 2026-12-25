@@ -80,7 +80,7 @@ export const START = {
   endsWhy: "Renewing it takes a new signature and a small network fee in ETH.",
   /** How I trade, one of these: the way that is on file. */
   hunt: "New coins, about $2.50 each",
-  huntWhy: "Never over $5, or $25 a day.",
+  huntWhy: "At most two a day, and never over $5 at once.",
   steady: "My list, a little at a time",
   gap: "My list, while the stock markets are shut",
   even: "My list, kept at even shares",

@@ -19,7 +19,7 @@ export function Hunt() {
   // What keeps the agent from trading at all is said before the bow and after it: a hunt that was just switched on doesn't lift it.
   const down = agentDown ? <p className="s-means s-guard">{say(agentDown === "recovery" ? "hunt_recovery" : "hunt_down")}</p> : null;
   return <div className="s-step">
-    {at ? <>{f.hold ? <><p className="s-gate-s"><Spoken>{w.state}</Spoken></p><p className="s-means"><Spoken>{w.hint}</Spoken></p></> : f.theirs && !agentDown && !stoppedAgent ? <p className="s-means">{say("hunt_on")}</p> : null}{down}</> : <><ul className="s-list">{(["hunt_1", "hunt_2", "hunt_3", "hunt_4"] as const).map((k) => <li key={k}>{say(k)}</li>)}</ul>
+    {at ? <>{f.hold ? <><p className="s-gate-s"><Spoken>{w.state}</Spoken></p><p className="s-means"><Spoken>{w.hint}</Spoken></p></> : f.theirs && !agentDown && !stoppedAgent ? <p className="s-means">{say("hunt_on")}</p> : null}{down}</> : <><ul className="s-list">{(["hunt_1", "hunt_2", "hunt_3", "hunt_4", "hunt_5"] as const).map((k) => <li key={k}>{say(k)}</li>)}</ul>
       {!gate && <p className="s-oath"><strong><Spoken>{w.beforeSave.lead}</Spoken></strong> <Spoken>{w.beforeSave.rest}</Spoken></p>}
       {down}
       <Bow busy={works} disabled={busy || !!waits} why={waits ?? undefined} onDraw={() => void go()}>{works ? say("hunt_working") : say("hunt_bow")}</Bow>

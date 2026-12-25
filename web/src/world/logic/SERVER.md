@@ -199,7 +199,7 @@ Signed in, always about the asker's own agent (own machine: the agent there). Ne
 | owner: settings | `both-off`, `live-not-enabled`, `stocks-only`, `new-coins-off`, `nothing-fits`, `own-key-failing`, `own-breaker` |
 | owner: Telegram | `paused` |
 | merrymen | `held-for-check`, `rollout-hold`, `real-trading-not-open`, `sells-only`, `no-executor`, `could-not-start`, `not-picked-up`, `silent`, `prices-unread`, `prices-stuck`, `coins-unread`, `some-coins-unread`, `coin-unread`, `records-late`, `thinking-failed`, `blocked` |
-| nobody: it waits | `just-signed`, `getting-ready`, `first-money-checked`, `loss-stop`, `day-spent`, `trades-spent`, `energy-spent`, `market-shut`, `prices-old`, `fetching-cash`, `waiting-for-chain` |
+| nobody: it waits | `just-signed`, `getting-ready`, `first-money-checked`, `loss-stop`, `day-spent`, `trades-spent`, `energy-spent`, `savings-day`, `savings-network`, `savings-unread`, `savings-coins`, `market-shut`, `prices-old`, `fetching-cash`, `waiting-for-chain` |
 | nobody: what it did | `looked-and-held`, `checks-said-wait`, `undecided`, `nothing-to-do`, `no-coin-passed`, `turned-back`, `no-price`, `did-not-land`, `decided-not-sent`, `traded`, `nothing-recorded` |
 
 `WhyQuiet`, `WhyCode` and `WHY_CODES` are in `web/src/lib/why-quiet.ts`, which a screen may import.

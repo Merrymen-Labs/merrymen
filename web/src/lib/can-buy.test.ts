@@ -11,7 +11,7 @@ import { WHY_CODES, why, type WhyCode } from "./why-quiet";
 const REFUSES_NOTHING: readonly WhyCode[] = [
   "too-little-cash", "stocks-only", "new-coins-off", "nothing-fits", "coins-locked", "own-key-failing",
   "prices-stuck", "coins-unread", "some-coins-unread", "records-late", "thinking-failed",
-  "energy-spent", "market-shut", "prices-old", "fetching-cash", "no-coin-passed", "looked-and-held", "checks-said-wait", "undecided", "nothing-to-do",
+  "energy-spent", "savings-day", "savings-network", "savings-unread", "savings-coins", "market-shut", "prices-old", "fetching-cash", "no-coin-passed", "looked-and-held", "checks-said-wait", "undecided", "nothing-to-do",
   "turned-back", "no-price", "did-not-land", "waiting-for-chain", "decided-not-sent", "traded", "nothing-recorded",
 ];
 

@@ -92,7 +92,7 @@ export function lastDone(feed: OwnerFeed | null): OwnerTrade | null {
 
 /** How he waits, by why nothing happens. Whatever is not here: he looks at you. */
 const WAITS: Partial<Record<WhyCode, Pose>> = {
-  "own-breaker": "bow", "loss-stop": "bow", paused: "sit", "day-spent": "belt", "trades-spent": "belt", "energy-spent": "sit", "too-little-cash": "bag", "no-cash": "bag", "no-gas": "bag", "fetching-cash": "count", "first-money-checked": "count",
+  "own-breaker": "bow", "loss-stop": "bow", paused: "sit", "day-spent": "belt", "trades-spent": "belt", "savings-day": "belt", "savings-network": "sit", "savings-unread": "shrug", "savings-coins": "lantern", "energy-spent": "sit", "too-little-cash": "bag", "no-cash": "bag", "no-gas": "bag", "fetching-cash": "count", "first-money-checked": "count",
   "prices-unread": "shrug", "prices-stuck": "shrug", "coins-unread": "shrug", "some-coins-unread": "shrug", "coin-unread": "shrug", "records-late": "shrug", "thinking-failed": "shrug", "own-key-failing": "shrug", "prices-old": "wait", "market-shut": "sit",
   "no-coin-passed": "lantern", "looked-and-held": "fold", "checks-said-wait": "fold", undecided: "think", "nothing-to-do": "fold", "turned-back": "wall", "no-price": "empty", "did-not-land": "empty", "waiting-for-chain": "sky", "decided-not-sent": "think", "coins-locked": "wall", "stocks-only": "fold", "new-coins-off": "fold", "nothing-fits": "empty",
 };
