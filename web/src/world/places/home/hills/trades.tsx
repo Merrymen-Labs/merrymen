@@ -39,8 +39,8 @@ function Open() {
 
   const many = (k: number) => <b key="n" className="hl-nb">{say(k === 1 ? "trade1" : "trades", { n: k })}</b>, orders = (k: number) => say(k === 1 ? "back1" : "backs", { n: k }).replace(" ", "\u00a0"), full = feed?.full === true, least = full || checked;
   // A list that was cut, or books that are being checked: what stands here is the least there was.
-  const head = n.real ? say.with(least ? "weekLeast" : "week", { n: many(n.real) }) : n.practice ? say.with(least ? "weekLeastP" : "weekP", { n: many(n.practice) }) : say(checked ? "noneSaved" : "weekNone");
-  const under = [n.real && n.practice ? say("andP", { n: n.practice }) : "", n.back ? say("turnedBack", { n: orders(n.back) }) : "", n.way ? say("oneWay", { n: orders(n.way) }) : "", checked ? say("someSaved") : ""].filter(Boolean).join(" ");
+  const head = n.real ? say.with(least ? "weekLeast" : "week", { n: many(n.real) }) : n.practice ? say.with(least ? "weekLeastP" : "weekP", { n: many(n.practice) }) : say(checked ? "noneSaved" : full ? "lastNone" : "weekNone");
+  const none = !n.real && !n.practice, under = [n.real && n.practice ? say("andP", { n: n.practice }) : "", n.back ? say(full && !none ? "backLeast" : "turnedBack", { n: orders(n.back) }) : "", n.way ? say("oneWay", { n: orders(n.way) }) : "", checked ? say("someSaved") : full && none ? say("lastNoneWhy") : ""].filter(Boolean).join(" ");
   const word = (k: Show, key: "all" | "done" | "turned") => <Gold key={k} current={show === k} onPress={() => setShow(k)}>{say(key)}</Gold>;
   return <OnHill label={say("tradesLabel")} top="full" className="hl">
     <Say>{head}</Say>{under && <p className="hl-as">{under}</p>}

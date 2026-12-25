@@ -35,6 +35,8 @@ export const HILLS = {
 
   // ── all trades ───────────────────────────────────────────────────
   tradesLabel: "All trades", trade1: "1 trade", trades: "{n} trades", week: "{n} this week.", weekLeast: "At least {n} this week.", weekP: "{n} this week, in practice.", weekLeastP: "At least {n} this week, in practice.", weekNone: "No trades this week.", andP: "And {n} in practice.",
+  // the list holds the last 30, whatever became of them: thirty turned back this morning say nothing about Monday
+  lastNone: "My last 30, and no trade among them.", lastNoneWhy: "What came before them isn't on this list.", backLeast: "At least {n} did not go through.",
   // while the books are checked the list may be short: nothing is said to have never been
   noneSaved: "I have no saved trades to show right now.", noneSavedWhy: "My books are being checked. This doesn't mean that I never traded.", someSaved: "My books are being checked, so some may be missing here.",
   back1: "1 order", backs: "{n} orders", turnedBack: "{n} did not go through.", oneWay: "{n} still on the way.",

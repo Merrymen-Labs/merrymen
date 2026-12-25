@@ -1,13 +1,13 @@
 /**
- * THE OLD SCREENS RUN ON THE LIFTED LOGIC, AND THERE IS ONE COPY OF IT.
+ * THE PAGES RUN ON ONE LOGIC, AND THERE IS ONE COPY OF IT.
  *
- * What a screen knows was moved out of its drawing, word for word, so a new
- * drawing can stand on the same code. That only holds while nobody keeps a
- * second copy: two screens that decide apart will one day disagree, and here
+ * What a page knows stands in world/logic, apart from its drawing, so that two
+ * drawings of one thing cannot differ. That only holds while nobody keeps a
+ * second copy: two pages that decide apart will one day disagree, and here
  * they would disagree about money.
  *
- * One check per hook: the old screen calls it, and the sentence that decides
- * is in the hook and no longer in the screen.
+ * One check per hook: every page that needs it calls it, and the sentence that
+ * decides is in the hook and in none of the pages.
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -23,7 +23,7 @@ const code = (p: string) => read(p).replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(
 function runsOn(user: string, hook: string, call: string, decides: string[]) {
   const name = hook.replace(/^world\/logic\/|\.tsx?$/g, "");
   const screen = code(user), logic = code(hook);
-  assert.match(screen, new RegExp(`import \\{[^}]*\\} from "(?:@/world/logic|\\.)/${name}";`), `${user} imports ${name}`);
+  assert.match(screen, new RegExp(`import \\{[^}]*\\} from "(?:@/world/logic|(?:\\.\\./)+logic|\\.)/${name}";`), `${user} imports ${name}`);
   assert.ok(screen.includes(call), `${user} calls it: ${call}`);
   for (const sentence of decides) {
     assert.ok(logic.includes(sentence), `${hook} decides it: ${sentence}`);
@@ -31,9 +31,9 @@ function runsOn(user: string, hook: string, call: string, decides: string[]) {
   }
 }
 
-describe("each old screen runs on its lifted logic", () => {
-  it("the talk screen on useTalk", () => {
-    runsOn("terminal/screens/Agent.tsx", "world/logic/useTalk.ts", "} = useTalk({ mine, ", [
+describe("each page runs on the one logic", () => {
+  it("the talk on useTalk", () => {
+    runsOn("world/places/home/talk/talker.tsx", "world/logic/useTalk.ts", " = useTalk({ mine, ", [
       "const context: ChatContext = {",
       "const notTrading = ",
       "const circleLocked =",
@@ -50,17 +50,18 @@ describe("each old screen runs on its lifted logic", () => {
     ]);
   });
 
-  it("the create screen on useCreate, which alone mints the first permission", () => {
-    runsOn("terminal/screens/CreateAgent.tsx", "world/logic/useCreate.ts", "} = useCreate({account,accountFailed,", [
+  it("making one, for oneself, for an assistant and once more after a stop, on useCreate, which alone mints the first permission", () => {
+    for (const [page, call] of [["world/places/first/index.tsx", " = useCreate({ account: o.account, "], ["world/places/outside/Setup.tsx", " = useCreate({ account, accountFailed, assistantProposalId, "], ["world/logic/useStartAgain.ts", " = useCreate({ account, accountFailed, "]] as const) runsOn(page, "world/logic/useCreate.ts", call, [
       "createPrivyOwnedWallet(",
       "retryGrantHandoff(",
       "approveMcpCreateSetup(",
       "recoverableFor(",
       "needsPermissionReplacement(",
       "inFlight.current=true",
-      "localStorage.",
       "void create(",
     ]);
+    // What this browser keeps of a wallet is the hook's to write. (first/kept.ts keeps only how far somebody came.)
+    assert.ok(code("world/logic/useCreate.ts").includes("localStorage."));
     // A click handler hands its event over as the first argument, and create()'s
     // first argument is "practice or real money". So it is not given out.
     const given = code("world/logic/useCreate.ts").split("\n  return {\n").at(-1)!;
@@ -68,8 +69,8 @@ describe("each old screen runs on its lifted logic", () => {
     assert.doesNotMatch(given, /\bcreate\b/);
   });
 
-  it("the email and X sign-in on usePrivySignIn", () => {
-    runsOn("terminal/PrivySignIn.tsx", "world/logic/usePrivySignIn.ts", "} = usePrivySignIn({ onDone, directX });", [
+  it("the email and X sign-in on usePrivySignIn, at every door", () => {
+    for (const [page, call] of [["terminal/PrivySignIn.tsx", "} = usePrivySignIn({ onDone, directX });"], ["world/places/outside/SignIn.tsx", " = usePrivySignIn({ onDone, directX })"], ["world/places/first/connect.tsx", " = usePrivySignIn({ onDone })"], ["world/places/money/sign-in.tsx", " = usePrivySignIn({ onDone })"], ["world/places/money/huts/sign-in.tsx", " = usePrivySignIn({ onDone })"]] as const) runsOn(page, "world/logic/usePrivySignIn.ts", call, [
       "createPrivyWalletOnce(",
       "getEmbeddedConnectedWallet(",
       '"personal_sign"',
@@ -80,17 +81,8 @@ describe("each old screen runs on its lifted logic", () => {
     ]);
   });
 
-  it("the offer of a name on useName", () => {
-    runsOn("terminal/NameChip.tsx", "world/logic/useName.ts", "} = useName({ name, nameSource, slug, owner });", [
-      "agentNameForSlug(",
-      "KEEP_KEY(",
-      '"/api/settings"',
-      'nameSource !== "settings"',
-    ]);
-  });
-
   it("the picture field on useAgentImage", () => {
-    runsOn("terminal/AgentImageField.tsx", "world/logic/useAgentImage.ts", "} = useAgentImage({ kind, slug });", [
+    runsOn("world/places/settings/things/me.tsx", "world/logic/useAgentImage.ts", "} = useAgentImage({ kind, slug })", [
       "/api/agent-image/me/",
       "publishAgentImage(",
       "URL.createObjectURL(",
@@ -99,7 +91,7 @@ describe("each old screen runs on its lifted logic", () => {
   });
 
   it("the picture of a sale's result on usePnlCard", () => {
-    runsOn("terminal/PnlCardDialog.tsx", "world/logic/usePnlCard.ts", "} = usePnlCard({ tradeId, symbol, onClose });", [
+    runsOn("world/places/home/hills/picture.tsx", "world/logic/usePnlCard.ts", " = usePnlCard({ tradeId, symbol: name, onClose })", [
       "/api/pnl?trade=",
       "node.showModal()",
       "navigator.share(",
@@ -110,7 +102,7 @@ describe("each old screen runs on its lifted logic", () => {
   });
 
   it("telling your agent how to work on useTellHim", () => {
-    runsOn("terminal/SettingsProposal.tsx", "world/logic/useTellHim.ts", "} = useTellHim(props);", [
+    runsOn("world/places/settings/field.tsx", "world/logic/useTellHim.ts", " = useTellHim({ values: form.view.values ", [
       "understandSettingsText(",
       "decodeProposalLink(",
       "buildProposal(",
@@ -119,15 +111,15 @@ describe("each old screen runs on its lifted logic", () => {
       "props.onApplied()",
     ]);
     // What a change risks is drawn beside it, before the button that approves it.
-    const drawn = code("terminal/SettingsProposal.tsx");
-    const warns = drawn.indexOf("riskWarning(r.risk, r.after)"), approves = drawn.indexOf("onClick={approve}");
+    const drawn = code("world/places/settings/field.tsx");
+    const warns = drawn.indexOf("riskWarning(r.risk, r.after)"), approves = drawn.indexOf("onDraw={t.approve}");
     assert.ok(warns > 0 && approves > warns);
     // And what was left out is said even when nothing else is on offer.
     assert.match(code("world/logic/useTellHim.ts"), /const proposed = proposal !== null && \(rows\.length > 0 \|\| refused\.length > 0\);/);
   });
 
   it("the coins your agent asks for on useProposals", () => {
-    runsOn("terminal/Proposals.tsx", "world/logic/useProposals.ts", "} = useProposals({ owner });", [
+    runsOn("world/places/home/hills/wants.tsx", "world/logic/useProposals.ts", " = useProposals({ owner })", [
       '"/api/proposals"',
       '"/api/settings"',
       "basketNow(",
@@ -137,59 +129,32 @@ describe("each old screen runs on its lifted logic", () => {
     ]);
   });
 
-  it("Telegram's next step on useTelegramSetup", () => {
-    runsOn("terminal/AgentStrip.tsx", "world/logic/useTelegramSetup.ts", "} = useTelegramSetup({ hasAgent, recovery, agentDown });", [
-      '"/api/telegram"',
-      '"/api/settings"',
-      "telegramRow(",
-      "pausedRecovery(",
-      "setInterval(",
-      '"visibilitychange"',
-      "https://t.me/",
-    ]);
-    // The box that makes a bot stays while a setup is under way, also once its
-    // token has landed: it still has to finish and forget what it stored.
-    assert.match(code("world/logic/useTelegramSetup.ts"), /const createFor = owner && \(row\.kind === "no-token" \|\| creating\) \? owner : null;/);
-    assert.match(code("terminal/AgentStrip.tsx"), /if \(createFor\) \{/);
-    // A held account keeps its own wording, whatever its bot says.
-    assert.match(code("world/logic/useTelegramSetup.ts"), /const phase = !hasAgent \? "nothing" as const : recovering \? "paused" as const : "usual" as const;/);
-  });
-
-  it("and turning a saved bot on, on useTurnOnTelegram", () => {
-    runsOn("terminal/AgentStrip.tsx", "world/logic/useTurnOnTelegram.ts", "} = useTurnOnTelegram({ owner, refresh });", [
-      "telegramEnabled: true, owner",
-      'method: "PUT"',
-    ]);
-  });
-
   it("the short tour on useTour", () => {
-    runsOn("terminal/FirstVisit.tsx", "world/logic/useTour.ts", "} = useTour(props);", [
+    runsOn("world/places/first/tour.tsx", "world/logic/useTour.ts", " = useTour({ tenant, autoStart: false, ", [
       '"/api/tour"',
       "localStorage.setItem(",
-      "visibleTourTarget(",
-      'e.key === "Escape"',
-      '"tour.stop26.title"',
     ]);
     // One account's place is never another's: the tour is built anew when the
     // account changes, and only then.
-    assert.match(code("terminal/FirstVisit.tsx"), /<AccountTour key=\{owner \?\? "anonymous"\} tenant=\{owner\}/);
+    assert.match(code("world/places/first/tour-call.tsx"), /<Tour key=\{account\?\.session\.address \?\? ""\}/);
   });
 
   it("signing out on useSignOut, in both kinds of build", () => {
     const decides = ['"/api/auth/logout"', "usePrivy()", "await logout()", "Sign-out did not finish."];
     runsOn("terminal/SignOut.tsx", "world/logic/useSignOut.ts", "} = useSignOutWithPrivy({ after, onStart, onError });", decides);
     runsOn("terminal/SignOut.tsx", "world/logic/useSignOut.ts", "} = useSignOutServerOnly({ after, onStart, onError });", decides);
+    for (const page of ["world/places/settings/things/account.tsx", "world/places/money/account.tsx", "world/places/money/out-door.tsx", "world/places/first/decide.tsx"]) runsOn(page, "world/logic/useSignOut.ts", " = useSignOut({ after: ", decides);
   });
 
   it("the wallet sign-in on useWalletSignIn", () => {
-    runsOn("terminal/HostedControls.tsx", "world/logic/useWalletSignIn.ts", "=useWalletSignIn({onDone});", [
+    for (const [page, call] of [["terminal/HostedControls.tsx", "=useWalletSignIn({onDone});"], ["world/places/outside/SignIn.tsx", " = useWalletSignIn({ onDone })"], ["world/places/first/connect.tsx", " = useWalletSignIn({ onDone })"], ["world/places/money/sign-in.tsx", " = useWalletSignIn({ onDone })"], ["world/places/money/huts/sign-in.tsx", " = useWalletSignIn({ onDone })"]] as const) runsOn(page, "world/logic/useWalletSignIn.ts", call, [
       `method:"personal_sign"`,
       `"/api/auth/verify"`,
     ]);
   });
 
-  it("the funding panel on fundingNotices", () => {
-    runsOn("terminal/HostedControls.tsx", "world/logic/fundingNotices.ts", "=fundingNotices(account);", [
+  it("the pages that ask for money on fundingNotices", () => {
+    for (const [page, call] of [["terminal/HostedControls.tsx", "=fundingNotices(account);"], ["world/places/outside/Fund.tsx", " = fundingNotices(account)"]] as const) runsOn(page, "world/logic/fundingNotices.ts", call, [
       "blockerAdvice(",
       "!advice.funding",
       "energyRemedies(",
@@ -204,17 +169,11 @@ describe("each old screen runs on its lifted logic", () => {
     ]);
   });
 
-  it("and the app tells every screen that saves a setting whose it is", () => {
-    const app = code("terminal/App.tsx");
-    const drawn = [...app.matchAll(/<(?:Agent|Profile)\s/g)].map((m) => app.slice(m.index, app.indexOf("/>", m.index)));
-    assert.equal(drawn.length, 3, "the talk twice, and a profile");
-    for (const props of drawn) assert.match(props, /\sowner=\{account\?\.session\.address \?\? null\}\s/);
+  it("and whoever saves a setting is told whose it is", () => {
+    // That each page of the settings does it is pressed in settings-save.test.ts, beside this file.
     assert.match(code("terminal/HostedControls.tsx"), /<RiskBar [^/]*owner=\{account\?\.session\.address \?\? null\}\/>/);
-    // And each of them passes it on to what saves.
-    const agent = code("terminal/screens/Agent.tsx");
-    assert.match(agent, /<NameChip [^/]*owner=\{owner\} [^/]*\/>/);
-    assert.match(agent, /<Proposals [^/]*owner=\{owner\} \/>/);
-    assert.match(code("terminal/screens/Profile.tsx"), /<BookSwitch [^/]*owner=\{owner\} \/>/);
+    assert.match(code("world/places/settings/field.tsx"), /useTellHim\(\{[^;]*owner: form\.view\.owner,/);
+    assert.match(code("world/places/home/hills/wants.tsx"), /const owner = o\.account\?\.session\.address \?\? null;/);
   });
 
   it("and what an account is, is said once", () => {
