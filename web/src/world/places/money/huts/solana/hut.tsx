@@ -13,6 +13,7 @@ import { useSolanaOwnerActions, type SolanaOwnerActionsState } from "../../../..
 import { useWords } from "../../../../words";
 import { useStay } from "../stay";
 import { Golds, OnDoor } from "../drawn";
+import { standAt } from "../stands";
 import { Auto } from "./auto";
 import { Deposit } from "./deposit";
 import { Enter } from "./enter";
@@ -58,9 +59,9 @@ function Room({ d, owner, open }: { d: SolanaDesk; owner: SolanaOwnerActionsStat
 
 /** Not read is not the same as nothing. */
 function NotRead({ d }: { d: SolanaDesk }) {
-  const say = useWords("solana", SOLANA), { here } = useFrame(), waits = !d.error && !d.notice;
+  const say = useWords("solana", SOLANA), f = useFrame(), waits = !d.error && !d.notice;
   // While it is being read the hill already stands where the front will stand, so nothing jumps when the answer comes.
-  return <><OnDoor quiet>{say("plankUnread")}</OnDoor><OnHill key="reading" label={say("title")} top={waits && !here.open ? 246 : "rest"} className="hut hut-in">
+  return <><OnDoor quiet>{say("plankUnread")}</OnDoor><OnHill key="reading" label={say("title")} top={waits && !f.here.open ? standAt(f, 246) : "rest"} className="hut hut-in">
     {d.error || d.notice ? <Trouble onRetry={d.pressRefresh} busy={d.busy} retry={say("again")}>{d.error ? `${say("unread")} ${d.error}` : d.notice}</Trouble> : <Mist>{say("reading")}</Mist>}
     <Golds quiet><Gold small href="/money">{say("back")}</Gold></Golds>
   </OnHill></>;

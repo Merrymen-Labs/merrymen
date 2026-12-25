@@ -6,7 +6,7 @@
 import { useRef, useState } from "react";
 import type { ChartWindow } from "@/lib/perps-chart-data";
 import { LIGHTER_MARKETS_V1 } from "@merrymen/core";
-import { useOwner } from "../../../../frame/frame";
+import { useFrame, useOwner } from "../../../../frame/frame";
 import { OnHill } from "../../../../frame/hill";
 import { Fold, Gold, Row, Rows, Say, Trouble, Words } from "../../../../kit";
 import { exactly, when } from "../../../../logic/at";
@@ -15,6 +15,7 @@ import type { PerpsDeskState } from "../../../../logic/usePerpsDesk";
 import { useWords } from "../../../../words";
 import { bring } from "../bring";
 import { Golds } from "../drawn";
+import { standAt } from "../stands";
 import { exact, price } from "../figures";
 import { PERPS_BACK } from "../words";
 import { FogLand, RidgeLand } from "./ridge-land";
@@ -29,7 +30,7 @@ export function Market({ d }: { d: PerpsDeskState }) {
   const coin = coinOf(d.market), c = d.chart, shown = d.chartPhase === "shown" && c !== null, window = say(WINDOWS.find(([w]) => w === d.windowKey)![1]), nowMs = c?.generatedAtMs ?? 0, said = shown ? saidOf(c, d.summary) : null;
   const pick = (market: string) => { d.setMarket(market); if (all) { setAll(false); setTimeout(() => bring(top.current), 40); } };
   const title = !shown ? (d.chartPhase === "loading" ? say("waits", { coin }) : d.chartPhase === "unavailable" ? say("priceWaits") : say("priceUnread")) : c.candles.state === "none" ? say("none", { coin, window }) : !said ? say("priceUnread") : say(said.key, { coin, by: said.by, window, a: when(said.fromMs, nowMs), b: when(said.toMs, nowMs) });
-  return <OnHill key="market" label={say("prices")} top={258} className="hut hut-market">
+  return <OnHill key="market" label={say("prices")} top={standAt(useFrame(), 258)} className="hut hut-market">
     <div ref={top} className="hut-head"><Say size="m">{title}</Say></div>
     {shown && c.candles.state === "unreadable" && <Golds small><Gold small onPress={d.refresh} busy={d.busy}>{say("again")}</Gold></Golds>}
     {d.chartPhase === "failed" && <Trouble onRetry={d.refresh} busy={d.busy} retry={say("again")}>{d.data.chartError}</Trouble>}

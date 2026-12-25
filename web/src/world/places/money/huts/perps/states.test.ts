@@ -14,8 +14,8 @@ const has = (p: Page, ...words: string[]) => { for (const w of words) assert.ok(
 const hasNot = (p: Page, ...words: (string | RegExp)[]) => { for (const w of words) assert.ok(typeof w === "string" ? !p.text().includes(w) : !w.test(p.text()), `"${w}" is in: ${p.text()}`); };
 /** Anything that looks like a sum of money. */
 const SUM = /\$\d/, CLOSE_ALL = "Close all & halt entries";
-/** The sum in the sky, as it is read out. */
-const sky = (p: Page) => p.container.querySelector(".hut-sky .mw-sr")?.textContent ?? null, there = (p: Page, words: string) => assert.ok(p.find(words), `nothing to press called "${words}" in: ${p.text()}`);
+/** The sum of all of it, as it is read out. */
+const sky = (p: Page) => p.container.querySelector(":is(.hut-sky, .hut-here) .mw-sr")?.textContent ?? null, there = (p: Page, words: string) => assert.ok(p.find(words), `nothing to press called "${words}" in: ${p.text()}`);
 
 describe("what is open", () => {
   it("one trade: what is in it, what it is worth, how it ends, and how to stop it", () => hut({}, (p) => {
@@ -26,6 +26,11 @@ describe("what is open", () => {
     has(p, "$41.31 of it is on BTC rising and SOL falling.", "More than that they can't lose."); has(p, "It is worth $27.21 now"); await p.tap("Show SOL falling"); has(p, "$16.54 of practice money went in. It is worth $15.86 now, $0.68 less.", "If SOL rises 2.4%, to $206"); assert.equal(p.asks().length, 0);
   }));
   it("a price nobody reported is not guessed, and then there is no sum of the whole", () => hut({ says: book([BTC({ markPrice: null, unrealizedMicro: null }), SOL()]) }, (p) => { assert.equal(sky(p), null); has(p, "$41.31 is on BTC rising and SOL falling."); hasNot(p, "of it is on"); }));
+  it("the sum of all of it stands on the page once, whatever the window: over its sentence on a phone, in the sky beside a wall", async () => {
+    const sums = (p: Page) => [...p.container.querySelectorAll(".mw-sr")].filter((x) => /of practice money in Perps/.test(x.textContent ?? "")), once = (at: string) => (p: Page) => { assert.equal(sums(p).length, 1); assert.ok(sums(p)[0]!.closest(at), `it does not stand in ${at}`); };
+    await hut({}, once(".fhill .hut-here")); await hut({}, once(".hut-sky"), { wide: true });
+    for (const wide of [false, true]) await hut({ says: { state: "not-said" } }, (p) => assert.equal(sums(p).length, 0), { wide });
+  });
   it("a trade without a stop says so, and one whose stop could not be seen says that", async () => {
     await hut({ says: book([BTC({ stopTrigger: null })], { stopsMissing: 1 }) }, (p) => { has(p, "I see no stop on this one. Nothing gets me out before the end."); hasNot(p, "I get out with"); });
     await hut({ says: book([BTC({ stopTrigger: null, markPrice: null, liqPrice: null, unrealizedMicro: null })], { blocker: "perps-venue-unreachable" }) }, (p) => { has(p, "I couldn't see whether it has a stop.", "Where it would be taken away is not reported."); hasNot(p, "I see no stop"); assert.equal(sky(p), null); });

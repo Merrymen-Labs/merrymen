@@ -16,6 +16,7 @@ import { useMyLook } from "../../../../logic/looks";
 import { useWords } from "../../../../words";
 import { useBring } from "../bring";
 import { Golds, OnDoor } from "../drawn";
+import { numberInSky, standAt } from "../stands";
 import { PERPS } from "../words";
 import { Ask, Asked, type Order } from "./ask";
 import { Barrier } from "./barrier";
@@ -29,10 +30,12 @@ import type { Trade } from "./trade";
 
 export function Front({ order, offered, more }: { order: Order; offered: boolean; more: boolean }) {
   const say = useWords("perps", PERPS), { d } = order, r = d.report, opened = r ? openedOf(r) : null, whole = opened?.whole ?? null, busy = d.actionsBlocked, halted = r?.entriesHalted === true, wait = busy ? say("waits") : undefined, stop = useRef<HTMLDivElement>(null); useBring(d.reviewPanel, d.review, stop);
+  const f = useFrame(), sky = numberInSky(f), number = whole === null ? null : <Big label={say("worth", { usd: usd(whole) })} roll>{usd(whole)}</Big>, trades = d.bookPhase === "positions" || d.bookPhase === "loading";
   return <>
-    {whole !== null && <InSky className="hut-sky"><Big label={say("worth", { usd: usd(whole) })} roll>{usd(whole)}</Big></InSky>}
+    {number && sky && <InSky className="hut-sky">{number}</InSky>}
     <OnDoor quiet={!r}>{say(r ? "plank" : "plankUnread")}</OnDoor>
-    <OnHill key="front" label={say("title")} top={d.bookPhase === "positions" || d.bookPhase === "loading" ? 344 : 430} className="hut hut-front">
+    <OnHill key="front" label={say("title")} top={standAt(f, trades ? 300 : number ? 345 : 430)} className="hut hut-front">
+      {number && !sky && <div className="hut-here">{number}</div>}
       <Notes d={d} />
       {opened && d.bookPhase === "positions" ? <Trades opened={opened} report={r!} order={order} />
         : d.bookPhase === "empty" ? <><Say>{say("empty")}</Say>{!halted && <Why>{say(r?.blocker === "perps-off" ? "emptyOff" : "emptyWhy")}</Why>}</>

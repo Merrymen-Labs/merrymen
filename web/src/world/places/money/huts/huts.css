@@ -3,19 +3,21 @@
 .hut > .mw-say, .hut > .mw-why, .hut-means + .mw-say { margin-inline: auto; }
 .hut > .mw-say:first-child, .hut-head > .mw-say:first-child { margin-top: 17px; } .hut-head > .mw-say { margin-inline: auto; } .hut > .hut-note:first-child { margin-top: 16px; }
 .hut .mw-why { margin-top: 10px; font-size: 18px; }
-.hut-sky .mw-air { margin: 2px 0 0; font-size: 17px; line-height: 1.3; color: var(--num); }
+/* what it is worth: in the sky between the lantern's words and the rope, or the first line of the hill */
+.f[data-wide] .hut-sky .mw-big { max-width: calc(100% - 330px); margin-inline: auto; }
+.hut-here { margin: 14px auto 0; max-width: 340px; } .hut-here .mw-big { --big-max: 66px; } .hut-here + .mw-say, .hut-here + .hut-head > .mw-say:first-child { margin-top: 10px; }
+@media (max-height: 700px) { .hut-here { margin-top: 10px; } .hut-here .mw-big { --big-max: 54px; } }
 
 /* the plank on the door */
 /* What stands in a picture keeps the size it has room for; the same is said in words beside it, and those grow as large as somebody has set them. */
-.hut-sky, .hut-plank, .hut-tag, .hut-far, .hut-hour, .hut-bar-l { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.hut-sky, .hut-here, .hut-plank, .hut-tag, .hut-far, .hut-hour, .hut-bar-l { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* Who goes by keyboard sees where they are: what has the focus never lies under the row or under the strip of sky. A part that only takes the focus along has no ring of its own. */
 :is(.hut, .hut-way-out) :is(a, button, input, textarea, [tabindex]) { scroll-margin-block: 124px 118px; }
 .mw .hut :is(section, div)[tabindex="-1"]:focus-visible { outline: none; box-shadow: none; }
 .hut-plank-box { padding-top: 22px; }
 .hut-plank { position: relative; display: grid; place-items: center; width: max-content; max-width: 124px; padding: 7px 15px 13px; transform: rotate(-1.4deg); transform-origin: 50% -20px; animation: hut-hang 5.4s ease-in-out infinite alternate; }
 .hut-plank b { position: relative; text-align: center; text-wrap: balance; font: 400 23px/.98 var(--big); color: var(--ink); } .hut-plank-strings { position: absolute; left: 0; bottom: calc(100% - 7px); overflow: visible; }
-.f[data-wide] .hut-plank { max-width: 200px; padding: 11px 24px 18px; } .f[data-wide] .hut-plank b { font-size: 36px; }
-.hut-plank-box[data-low] { padding-top: 0; } .hut-plank-box[data-low] .hut-plank { max-width: none; padding: 5px 16px 10px; animation: none; } .hut-plank-box[data-low] .hut-plank b { font-size: 20px; white-space: nowrap; } .hut-plank-box[data-low] .hut-plank-strings { display: none; }
+.f[data-wide] .hut-plank-box:not([data-small]) .hut-plank { max-width: 200px; padding: 11px 24px 18px; } .f[data-wide] .hut-plank-box:not([data-small]) .hut-plank b { font-size: 36px; }
 @keyframes hut-hang { from { transform: rotate(-2.4deg); } to { transform: rotate(1.6deg); } }
 
 .hut-golds { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 30px; margin: 18px 0 0; font: 400 24px/1.3 var(--big); }
@@ -24,7 +26,7 @@
 .hut-line { margin: 8px auto 0; max-width: 34em; font: 500 17px/1.4 var(--say); color: var(--soft); text-wrap: pretty; }
 .hut-most { margin-top: 4px; }
 .hut-bad { margin: 10px auto 0; max-width: 34em; color: var(--down); font-weight: 600; }
-.hut-said { margin: 6px auto 0; max-width: 34em; color: var(--aside); }
+.hut-said { margin: 6px auto 0; max-width: 34em; color: var(--aside); } /* the string of a drawn bow hangs lower than the bow */ .hut .mw-bow-box + [role="status"] > .hut-said { margin-top: 26px; }
 .hut-note { display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: center; margin: 4px 0 12px; text-align: start; } .hut-note p { margin: 0; font: 500 17px/1.4 var(--say); color: var(--soft); }
 
 /* one trade as land: a strip torn out of the evening, from one side of the page to the other */
@@ -95,10 +97,16 @@
 
 /* beside the world: the strip stays inside the wall, torn on every side */
 .f[data-lay="wall"] .hut-slope-box { margin-inline: -28px -24px; }
+/* and words begin at the left there, as in every other place */
+.f[data-lay="wall"] .hut, .f[data-lay="wall"] .hut :is(.mw-fold, .hut-addr, .hut-mid, .mw-pegs-l, .hut-entries .hut-line, .hut-entries .hut-said, .hut-entries .mw-aside-box, .hut-lot .mw-address) { text-align: start; }
+.f[data-lay="wall"] .hut :is(.mw-say, .mw-why, .hut-here, .hut-line, .hut-bad, .hut-said, .hut-entries, .hut-amount, .hut-bar, .hut-saw, .hut-bill, .hut-moth-box) { margin-inline: 0; }
+.f[data-lay="wall"] .hut :is(.hut-golds, .hut-boards, .hut-all p, .mw-words, .mw-pegs) { justify-content: flex-start; }
+.f[data-lay="wall"] .hut .hut-pull { margin-inline: 0; } .f[data-lay="wall"] .hut .mw-words { margin-inline-start: -22px; max-width: calc(100% + 22px); }
+.f[data-lay="wall"] .hut :is(.hut-lamp, .hut-terms, .hut-stopall, .hut-stopall-ask, .hut-one, .hut-sign, .hut-offer, .hut-reach, .hut-lot .mw-address) { justify-items: start; }
 @media (max-width: 359px) { .hut-tag { font-size: 14px; padding-inline: 7px; } .hut-tag-now b { font-size: 26px; } .hut-golds { gap: 4px 22px; font-size: 22px; } .hut-bar-l { font-size: 21px; } }
 
-/* a phone on its side: the number stands between the lantern and the rope */
-@media (max-height: 480px) and (max-width: 899px) { .finsky.hut-sky { top: 0; padding-top: 8px; } .hut-sky .mw-big { --big-max: 58px; } }
+/* a phone on its side: the number stands in the sky beside your agent */
+@media (max-height: 480px) and (max-width: 899px) { .finsky.hut-sky { right: auto; left: 150px; width: 200px; padding: 44px 0 0; text-align: start; } .hut-sky .mw-big { --big-max: 50px; } }
 
 /* the ford: two banks, the water between them, and the raft */
 .hut-ford { cursor: default; } .hut-ford:active { cursor: default; } .hut-ford-on { cursor: pointer; } .hut-ford-on:active { cursor: pointer; } .hut-ford-in { position: absolute; inset: 0; }

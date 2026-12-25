@@ -1,6 +1,6 @@
 "use client";
 /** THE FRONT OF THE SOLANA HUT: what is in it, the ford where it is bought and sold, how far it may still go, and the ways on. */
-import { useOwner } from "../../../../frame/frame";
+import { useFrame, useOwner } from "../../../../frame/frame";
 import { OnHill } from "../../../../frame/hill";
 import { useNow } from "../../../../frame/now";
 import { Art, Fold, Gold, Address, Row, Rows, Say, type ArtName } from "../../../../kit";
@@ -13,6 +13,7 @@ import { useWords } from "../../../../words";
 import { Strap } from "../../drawn";
 import { Golds, OnDoor } from "../drawn";
 import { NoteLine } from "../perps/front";
+import { standAt } from "../stands";
 import { Others } from "./others";
 import { result, short } from "./said";
 import { Trade } from "./trade";
@@ -22,7 +23,7 @@ export function Front({ d, owner }: { d: SolanaDesk; owner: SolanaOwnerActionsSt
   const say = useWords("solana", SOLANA), o = useOwner(), mine = useMyLook(o.mineSlug ?? d.binding!.owner, o.account?.session.address ?? null), b = d.binding!, real = b.requestedMode === "live", old = !d.sameWallet;
   return <>
     <OnDoor real={real}>{say(real ? "plankReal" : "plank")}</OnDoor>
-    <OnHill key="front" label={say("title")} top={246} className="hut hut-front">
+    <OnHill key="front" label={say("title")} top={standAt(useFrame(), 246)} className="hut hut-front">
       {real && <Alarms d={d} owner={owner} />}
       <Holds d={d} real={real} />
       <Trade d={d} slug={o.mineSlug ?? b.owner} look={mine.look ?? undefined} />
