@@ -38,12 +38,14 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 .o-box{position:absolute;left:50%;bottom:0;width:100%;width:clamp(100cqw,126.2cqh,600px);aspect-ratio:530/420;transform:translateX(-50%)}
 .o-ground{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 /* A film is a strip of drawings. The window over it is one drawing wide, and the strip jumps along behind it. */
-.o-film{position:absolute;left:var(--sx);top:var(--sy);width:var(--sw);height:var(--sh);overflow:hidden}
+.o-film,.o-lamp{position:absolute;left:var(--sx);top:var(--sy);width:var(--sw);height:var(--sh)}.o-film{overflow:hidden}
 .o-film img{position:absolute;left:0;top:0;width:calc(var(--n)*100%);max-width:none;height:100%;animation:o-film calc(var(--n)*var(--beat,.11s)) steps(var(--n),jump-none) infinite alternate;will-change:transform}
 @keyframes o-film{to{transform:translateX(calc(-100% + 100%/var(--n)))}}
 .o-fire{--beat:.085s}
 .o-glow{position:absolute;left:calc(var(--sx) - var(--sw)*.9);top:calc(var(--sy) - var(--sh)*.5);width:calc(var(--sw)*2.8);height:calc(var(--sh)*2.1);background:radial-gradient(closest-side,#ffb04a4d,#ff8a3c00);animation:o-glow 1.7s ease-in-out infinite}
 @keyframes o-glow{40%{opacity:.55;transform:scale(.94)}70%{opacity:.9}}
+/* the shine of a lantern in somebody's hand */
+.o-lamp::before{content:"";position:absolute;left:var(--bx);top:var(--by);height:84%;aspect-ratio:1;translate:-50% -50%;background:radial-gradient(closest-side,#ffd98ad9,#ffb05e80 28%,#ff94502e 62%,#ff8c5a00);mix-blend-mode:screen;animation:o-glow 2.1s ease-in-out infinite}
 .o-who[data-who=asleep]{--beat:.24s}.o-who:is([data-who=think],[data-who=fold],[data-who=listen],[data-who=holdout],[data-who=lantern]){--beat:.19s}.o-who[data-who=wave]{--beat:.05s}.o-who[data-who=peer]{--beat:.15s}
 /* his shadow lies on the path, away from the sun */
 .o-shade{position:absolute;left:50%;top:97%;width:30%;height:6.4%;transform:translate(-30%,-60%) skewX(-38deg);background:radial-gradient(closest-side,#5a2a5899 30%,#5a2a5800);border-radius:50%}
@@ -60,7 +62,7 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 .o-wall{display:none}
 .o-in{position:relative;flex:1;width:100%;max-width:640px;margin:0 auto;padding:20px 22px 34px}
 .o-earth{display:block;flex:none;width:100%;height:calc(62px + env(safe-area-inset-bottom,0px));margin-top:-6px}
-.o-foot{margin-top:34px;color:var(--quiet);font-size:16px;line-height:1.4}.o-foot p{margin:0 0 .5em}.o-foot :where(a){color:var(--aside)}
+.o-foot{margin-top:34px;color:var(--quiet);font-size:16px;line-height:1.4}.o-foot p{margin:0 0 .5em}.o-foot :where(a){color:var(--aside);white-space:nowrap}
 
 /* ── what stands on the hill ──────────────────────────────────────────── */
 .o-acts{display:flex;flex-wrap:wrap;align-items:center;gap:14px 26px;margin-top:20px}.o-acts+*{margin-top:26px}
@@ -98,7 +100,7 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 .o-robots{color:var(--quiet);font-size:16px}.o-robots h2{font-size:calc(20px/var(--big-k))}.o-in li{overflow-wrap:anywhere}
 /* a line to write on, for what must go in letter by letter: no keyboard corrects it */
 .o-write{margin:14px 0 10px}.o-write label{display:block;margin:14px 0 0;font-weight:650}.o .o-write input{display:block;width:100%;max-width:440px}.o-write>.mw-bow-box,.o-write>.o-acts{margin-top:22px}.o-wait{min-height:1.4em}.o-wait:empty{margin:0}
-.o-acts.o-acts-row{justify-content:flex-start;margin-top:10px;gap:10px 22px}.o-asked{margin-top:16px;scroll-margin:24px}.o-asked:focus{outline:none;box-shadow:none}.o-after{margin-top:34px}.o-in .mw-trouble+*{margin-top:26px}.o-first{text-wrap:balance}.o-in .mw-row code{overflow-wrap:anywhere}.o-in .mw-row-t code{font-size:17px}.o-in>.mw-note+*{margin-top:20px}
+.o-acts.o-acts-row{justify-content:flex-start;margin-top:10px;gap:10px 22px}.o-asked{margin-top:16px;scroll-margin:24px}.o-asked:focus{outline:none;box-shadow:none}.o-after{margin-top:34px}.o-in .mw-trouble+*{margin-top:26px}.o-first{text-wrap:balance}.o-in .mw-row code{overflow-wrap:anywhere}.o-in .mw-row-t code{font-size:17px}.o-in>.mw-note+*{margin-top:20px}.o-in .mw-note+p{margin-top:18px}.o-in .mw-rows+.o-quiet{margin-top:20px}.o-in>p+section>h2:first-child{margin-top:26px}
 /* making an agent: the letter of an assistant, the face, one question at a time */
 .o-in .o-from{margin:0 0 2px;color:#5b4680;font-size:16px;font-weight:650}.o-in .o-prepared{margin-bottom:26px}.o-in .mw-stones{margin-bottom:20px}
 .o-facts{margin:16px 0 14px}.o-in .mw-paper .o-pairs dt{color:#5b4680}.o-in details>.o-facts{margin-left:0}
@@ -128,22 +130,24 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 @media(max-width:300px){.o-top{flex-wrap:wrap;gap:0}.o-about{flex:1 0 100%;text-align:left;margin-top:-4px}.o:has(.o-about) .o-head{padding-top:calc(88px + env(safe-area-inset-top,0px))}}
 /* a tablet: the wide picture, not taller than half a window */
 @media(min-width:560px){
-  .o-land{margin-top:-60px;min-height:min(50vw,430px)}.o-box{width:100%;width:max(100cqw,148.4cqh);aspect-ratio:920/620}
-  .o-film{left:var(--lx);top:var(--ly);width:var(--lw);height:var(--lh)}.o-glow{left:calc(var(--lx) - var(--lw)*.9);top:calc(var(--ly) - var(--lh)*.5);width:calc(var(--lw)*2.8);height:calc(var(--lh)*2.1)}
+  .o-land{margin-top:-4px;min-height:min(50vw,430px)}.o-box{width:100%;width:max(100cqw,148.4cqh);aspect-ratio:920/620}
+  .o-film,.o-lamp{left:var(--lx);top:var(--ly);width:var(--lw);height:var(--lh)}.o-glow{left:calc(var(--lx) - var(--lw)*.9);top:calc(var(--ly) - var(--lh)*.5);width:calc(var(--lw)*2.8);height:calc(var(--lh)*2.1)}
   .o-shade{width:24%;height:4.6%;top:97.4%}
   .o-title{font-size:clamp(44px,calc(var(--f)*.7vw/var(--big-k)),92px)}
 }
+/* with more room the two answers on a paper keep the size they have by themselves, instead of half the paper each */
+@media(min-width:560px){.o .mw-yes-two{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:12px 26px}.o .mw-yes-two>*{width:auto}.o .mw-yes-two>.mw-bow-box{flex:0 1 236px;min-width:176px}.o .mw-yes-two .mw-bow{min-width:100%}.o .mw-yes-two :is(.mw-plate,.mw-plate-in){width:auto;min-width:150px}}
 /* ── a wide window: the evening on the left, the page as a wall beside it ─ */
 @media(min-width:900px),(min-width:640px) and (max-height:500px){
   .o{--wall:min(540px,42vw)}.o[data-long]{--wall:min(700px,52vw)}
   .o-sky{position:fixed;height:auto;bottom:0;right:var(--wall)}.o .fsky-sun{left:66%;top:36%;width:min(26vw,330px)}
   .o-head{position:fixed;z-index:3;left:0;top:0;right:var(--wall);padding:clamp(70px,12.5vh,132px) 5vw 0;text-align:left;pointer-events:none}
-  .o-title{font-size:clamp(36px,min(calc(var(--g)*(100vw - var(--wall))/100/var(--big-k)),17vh),150px)}
+  .o-title{font-size:clamp(36px,min(calc(var(--g)*(100vw - var(--wall))/100/var(--big-k)),calc(var(--c)*1vh/var(--big-k))),150px)}
   .o-first{font-size:18px}
   .o-land{position:fixed;left:0;right:var(--wall);bottom:0;top:0;min-height:0;margin:0;overflow:hidden}
   .o-box{width:max(100%,calc(74vh*920/620))}
   /* whoever stands there never grows into the words over them, however low the window is: their feet stay where they are */
-  .o-who{--most:50vh;left:calc(var(--lx) + var(--lw)*.5);top:auto;bottom:calc(100% - var(--ly) - var(--lh));width:auto;height:min(var(--lh),var(--most));aspect-ratio:var(--a);transform:translateX(-50%)}
+  .o-who,.o-lamp{--most:50vh;left:calc(var(--lx) + var(--lw)*.5);top:auto;bottom:calc(100% - var(--ly) - var(--lh));width:auto;height:min(var(--lh),var(--most));aspect-ratio:var(--a);transform:translateX(-50%)}
   .o-hill{margin:0 0 0 auto;width:var(--wall);min-height:100vh}
   .o-turf{display:none}.o-wall{display:block;position:fixed;top:-20px;right:calc(var(--wall) - 19px)}
   .o-in{max-width:none;padding:clamp(40px,11vh,112px) clamp(26px,3.4vw,52px) 50px clamp(30px,3.6vw,56px)}.o[data-short] .o-in{display:flex;flex-direction:column;justify-content:center;padding-block:40px 12vh}
@@ -153,7 +157,7 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 /* less high than most: the name takes fewer lines, so that it ends above whoever stands there */
 @media(min-width:900px) and (max-height:800px){.o-title{font-size:clamp(34px,min(calc(var(--l)*(100vw - var(--wall))/100/var(--big-k)),17vh),150px)}}
 /* a phone on its side, or a window as low as one: here the name reaches down to the tree, so it gets an edge */
-@media(min-width:640px) and (max-height:500px){.o-head{padding-top:calc(50px + env(safe-area-inset-top,0px));padding-left:calc(26px + env(safe-area-inset-left,0px))}.o-title{font-size:min(calc(var(--l)*(100vw - var(--wall))/100/var(--big-k)),13.5vh);-webkit-text-stroke:6px var(--air);paint-order:stroke fill}.o-first{font-size:15px}.o-who{--most:46vh}.o-top{top:4px;left:calc(20px + env(safe-area-inset-left,0px))}.o-box{width:max(100%,calc(70vh*920/620))}.o-in{padding-block:26px 24px}.o[data-short] .o-in{padding-block:20px}}
+@media(min-width:640px) and (max-height:500px){.o-head{padding-top:calc(50px + env(safe-area-inset-top,0px));padding-left:calc(26px + env(safe-area-inset-left,0px))}.o-title{font-size:min(calc(var(--l)*(100vw - var(--wall))/100/var(--big-k)),13.5vh);-webkit-text-stroke:6px var(--air);paint-order:stroke fill}.o-first{font-size:15px}.o-who,.o-lamp{--most:46vh}.o-top{top:4px;left:calc(20px + env(safe-area-inset-left,0px))}.o-box{width:max(100%,calc(70vh*920/620))}.o-in{padding-block:26px 24px}.o[data-short] .o-in{padding-block:20px}}
 @media(prefers-reduced-motion:reduce){.o *,.o *::before{animation:none!important}.o-petal,.o-fly{display:none}}
-html[data-calm] .o *{animation:none!important}html[data-calm] :is(.o-petal,.o-fly){display:none}
+html[data-calm] .o *,html[data-calm] .o *::before{animation:none!important}html[data-calm] :is(.o-petal,.o-fly){display:none}
 @media print{.o-sky,.o-land,.o-turf,.o-wall{display:none}}

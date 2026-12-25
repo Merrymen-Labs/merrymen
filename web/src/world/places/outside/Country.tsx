@@ -23,7 +23,7 @@ export function Evening() { return <div className="o-sky" aria-hidden="true"><Sk
 
 /** The country, the fire, and whoever stands there. */
 export function Country({ who }: { who: Who }) {
-  const him = PEOPLE[who];
+  const him: Film = PEOPLE[who];
   return <div className="o-land" aria-hidden="true">
     <div className="o-box">
       <picture><source media={WIDE} srcSet={LAND.l.src} /><img className="o-ground" src={LAND.s.src} alt="" width={LAND.s.w} height={LAND.s.h} decoding="async" draggable={false} /></picture>
@@ -31,6 +31,7 @@ export function Country({ who }: { who: Who }) {
       <span className="o-film o-fire" style={fires}><picture><source media={WIDE} srcSet={LAND.l.fire.src} /><img src={LAND.s.fire.src} alt="" decoding="async" draggable={false} /></picture></span>
       {FLIES.map((s, i) => <i key={i} className="o-fly" style={s} />)}
       <span className="o-shade" data-who={who} />
+      {him.lamp ? <span className="o-lamp" style={{ ...person(him), "--bx": per(him.lamp[0], 1), "--by": per(him.lamp[1], 1) } as CSSProperties} /> : null}
       <span className="o-film o-who" data-who={who} style={person(him)}><img src={him.src} alt="" decoding="async" draggable={false} /></span>
       {PETALS.map((s, i) => <i key={i} className="o-petal" style={s} />)}
     </div>

@@ -4,8 +4,8 @@
  * of 8 drawings side by side. Written by a tool: when the country changes, take them again instead of editing this.
  */
 
-/** A film: its drawings side by side. For people, x y w h are in body lengths, from the middle of the body. */
-export type Film = { src: string; n: number; x: number; y: number; w: number; h: number };
+/** A film: its drawings side by side. For people, x y w h are in body lengths, from the middle of the body. `lamp`: where a light burns in it, in parts of the drawing. */
+export type Film = { src: string; n: number; x: number; y: number; w: number; h: number; lamp?: readonly [number, number] };
 /** The country behind them, in points of its own picture. `unit` is one body length, `foot` how far the middle of the body is above the lower edge. */
 export type Land = { src: string; w: number; h: number; unit: number; foot: number; fire: Film };
 
@@ -24,7 +24,7 @@ export const PEOPLE = {
   peer: { src: new URL("./art/peer.webp", import.meta.url).href, n: 8, x: -0.1768, y: -0.4661, w: 0.4232, h: 1.0429 },
   startle: { src: new URL("./art/startle.webp", import.meta.url).href, n: 8, x: -0.2643, y: -0.4607, w: 0.5679, h: 1.0375 },
   think: { src: new URL("./art/think.webp", import.meta.url).href, n: 8, x: -0.1268, y: -0.5607, w: 0.2607, h: 1.0804 },
-  lantern: { src: new URL("./art/lantern.webp", import.meta.url).href, n: 8, x: -0.4411, y: -0.5446, w: 0.6357, h: 1.0875 },
+  lantern: { src: new URL("./art/lantern.webp", import.meta.url).href, n: 8, x: -0.4411, y: -0.5429, w: 0.6357, h: 1.0857, lamp: [0.1875, 0.5518] },
   dance: { src: new URL("./art/dance.webp", import.meta.url).href, n: 8, x: -0.1946, y: -0.5589, w: 0.4446, h: 1.0911 },
   call: { src: new URL("./art/call.webp", import.meta.url).href, n: 8, x: -0.2196, y: -0.4893, w: 0.5696, h: 0.9839 },
   listen: { src: new URL("./art/listen.webp", import.meta.url).href, n: 8, x: -0.2018, y: -0.5393, w: 0.5589, h: 1.0929 },
