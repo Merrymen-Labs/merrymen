@@ -15,7 +15,7 @@ import { useWords } from "../../../words";
 import { LINE, onWriting } from "../../home/talk/arrive";
 import { useField, useKeyboard } from "../../home/talk/room";
 import { Beside } from "../beside";
-import { LYING, useFront } from "../front";
+import { LYING, useFront, useLarge } from "../front";
 import type { Opening } from "../others";
 import { short } from "../short";
 import { useOnce, type Drawn } from "../stand";
@@ -54,7 +54,7 @@ export default function Ask({ opening, step, drawn, seed, onGoOn }: { opening: O
   const ear = useEar((heard, last) => { if (last) write(heard); else setText(heard); }), hears = ear.state === "listening"; useEffect(() => (hears ? silence() : undefined), [hears]);
 
   // ── where it all stands ──
-  const flat = !wide && (low === 2 || w < 340 || h < LYING), beside = !wide && !flat && low === 1, { ref, top: rests } = useFront(0, 8), question = none ? `“${short(own!.words, 60)}”` : say(id ? questionOf(id) : "head");
+  const large = useLarge(), flat = !wide && (low === 2 || w < 340 || h < LYING || large), beside = !wide && !flat && low === 1, { ref, top: rests } = useFront(0, 8), question = none ? `“${short(own!.words, 60)}”` : say(id ? questionOf(id) : "head");
   // A phone's keyboard takes half of the window: the hill rises until the line and what it seems to mean stand over it, and no further.
   const writing = useField(lineOf) && !wide, keys = useKeyboard(writing, h), up = writing && keys.covers > 80, [need, setNeed] = useState(210); useEffect(() => { if (up) setNeed((lineOf.current?.offsetHeight ?? 60) + (slipsOf.current?.offsetHeight ?? 120) + 30); }, [up, slips.length]);
   const top = up ? (Math.max(keys.from + 52, h - keys.covers - need) * 844) / h : rests;

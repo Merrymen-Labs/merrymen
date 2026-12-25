@@ -91,7 +91,8 @@ export const FIRST = {
   oList: "A list I pick", oListWhy: "Small buys of the things on your list, spread over time.",
   oStocks: "Stocks", oStocksWhy: "Tokens that follow a share or a fund. They trade while the US market is open.", oCoins: "Coins", oCoinsNone: "None yet. Add one by its address.",
   oAdd: "Add a coin", oSymbol: "Its short name", oAddress: "Its address, 0x and 40 more", oDecimals: "Decimals", oAddGo: "Put it on the list",
-  oNothing: "Pick at least one thing, or {name} has nothing to do.", oKeep: "Keep it so",
+  oNothing: "Pick at least one thing, or {name} has nothing to do.", oMany: "That's {n}. A list holds {most} at most.",
+  oLost: "Off your list now, because it couldn't be read again: {list}. Add it once more, or go on without it.", oKeep: "Keep it so",
   yListed: "{list}, a little at a time", yListWord: "Your list", yListReal: "Going live gives {name} permission to make real-money trades. They also need money in the account and, on the hosted app, Merrymen to have opened real trading for {name}. Every trade must pass your limits. You can lose all of it.",
 
   // ── signing ──

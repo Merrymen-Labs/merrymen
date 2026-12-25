@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import { act, createElement as h, useState, type ReactNode } from "react";
 import type { Grant } from "@/lib/session";
 import { isSoundOn } from "../../kit";
-import { typed } from "../../kit/test-hand";
+import { toldBy, typed } from "../../kit/test-hand";
 import { forgetOfferForTest } from "../../voice/hear";
 import { Decide } from "./decide";
 import { Ending, stonesOf } from "./ending";
@@ -74,6 +74,10 @@ describe("one yes", () => {
     for (const error of ["User rejected the request.", "MetaMask Tx Signature: User denied transaction signature.", "The user rejected the request.\n\nVersion: viem@2.0.0"]) await on(deal({ error }).body, (p) => { says(p, w("hSaidNo")); never(p, /viem|rejected|denied|nothing was signed/i); });
   });
   it("a list they picked is written out, and its own consent stands there", () => on(deal({ list: ["Apple", "Tesla"] }).body, (p) => { says(p, "Your list, a little at a time", "Apple, Tesla", w("yListReal", { name: "Moss" })); never(p, "New coins", w("yReal", { name: "Moss" })); assert.equal(p.find("Your list")?.getAttribute("href"), "/create#coins"); }));
+  it("nobody can say yes to a list with nothing on it: the bow is dead and says why, and the list leads back to choosing", () => { const { body, did } = deal({ list: [] }); return on(body, async (p) => {
+    const why = w("oNothing", { name: "Moss" }), bow = p.find("Let Moss trade real money")!; assert.ok(off(p, "Let Moss trade real money")); assert.ok(toldBy(bow).includes(why) || p.text().includes(why)); says(p, why); await p.press("Let Moss trade real money"); assert.deepEqual(did, []); assert.equal(p.find("Your list")?.getAttribute("href"), "/create#coins");
+  }); });
+  it("nor to one that is longer than our service takes", () => { const { body, did } = deal({ list: Array.from({ length: 12 }, (_, i) => `Thing ${i}`) }); return on(body, async (p) => { assert.ok(off(p, "Let Moss trade real money")); says(p, "That's 12. A list holds 10 at most."); await p.press("Let Moss trade real money"); assert.deepEqual(did, []); }); });
   it("the exact limits are one touch away, written as they are signed", () => on(deal({ number: 12.5, day: 62.5 }).body, async (p) => { says(p, "One buy: $12.50 at most"); await p.press(w("yExact")); says(p, "$2.50", "$5 per buy, $25 per 24 hours", "$12.50 per trade, $62.50 per day, stop buying 5% under its best, 24 operations a day", "Lasts 30 days, then you renew it", "Robinhood Chain", w("yXKey")); }));
 });
 

@@ -48,12 +48,12 @@ export function Says({ m, under }: { m: Meeting; under?: boolean }): ReactNode {
 }
 
 /** The hill under them. `waits` is said before anybody is asked for a mail or for money. */
-export function Meet({ m, field, opening, forgets, onKeep, onHave }: { m: Meeting; /** The smallest phones have no sky for a name: it stands here. */ field: ReactNode; opening: Opening | null; forgets: boolean; onKeep: () => void; onHave: (() => void) | null }): ReactNode {
+export function Meet({ m, field, why, opening, forgets, onKeep, onHave }: { m: Meeting; /** The smallest phones have no sky for a name: it stands here. */ field: ReactNode; /** What it takes, where there is room for it. */ why: boolean; opening: Opening | null; forgets: boolean; onKeep: () => void; onHave: (() => void) | null }): ReactNode {
   const say = useWords("first", FIRST), { wide } = useFrame(), name = m.one?.name.trim() ?? "", long = [...name].length > (wide ? 13 : 9);
   return <>
     <Say size={field ? "m" : "l"}>{say("mHead")}</Say>
     {field}
-    {field ? null : <p className="fi-text">{say("mWhy")}</p>}
+    {why ? <p className="fi-text">{say("mWhy")}</p> : null}
     <Waits opening={opening} />
     <div className="fi-meet" data-long={long ? "" : undefined}>
       <Thing art="die" sound="knock" onPress={m.another}>{say("mAnother")}</Thing>

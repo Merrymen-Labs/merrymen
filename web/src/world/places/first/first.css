@@ -223,3 +223,8 @@ html[data-first-bare] .f:not([data-wide]) .fhill-in.fi { padding-bottom: calc(26
 .f[data-wide] .fi-ask-page .fi-more-of-it, .f[data-wide] .fi-ask-line { max-width: none; } .f[data-wide] .fi-ask-line { width: 100%; }
 /* the narrowest phones: a question stays on one line, and what to write is not under the feather */
 @media (max-width: 340px) { .fi-slip-in { padding-inline: 14px; } .fi-ask-page[data-flat] .fi-slip-lab { font-size: 16px; } .fi-ask-line { gap: 5px; } .fi-ear { width: 52px; margin-left: -6px; } }
+
+/* ── larger letters ── What hangs in the sky or on a drawing has no room to grow; whatever has to be read stands on the hill, and grows there. */
+.mw :is(.fi-name, .fi-called, .fi-asked, .fi-sky .mw-big, .fi-sky .fi-under, .fi-hear, .fi-sign, .fi-thing, .fi-arrow .mw-notch), .f:not([data-wide]) :is(.fpin > .fi-say, .fi-say-under) { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.f:not([data-wide]) .fi-page .fi-name { margin: 2px 0 8px; } .f:not([data-wide]) .fi-page .fi-name .mw-big { margin-inline: auto; }
+.fi-golds-3 { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); } .fi-golds-3 > [data-off] { width: 0; overflow: hidden; white-space: nowrap; }

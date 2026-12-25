@@ -16,3 +16,10 @@ export function useFront(more = 0, row = ROW): { ref: RefObject<HTMLDivElement |
   if (wide) return { ref, top: "rest", edge: h - ground }; if (!front) return { ref, top: "rest", edge: Math.round(LOWEST * h) };
   const edge = edgeAbove(front, h, more, row); return { ref, top: (edge * 844) / h, edge };
 }
+
+/** Somebody reads with much larger letters than most. A hidden letter is asked how tall it came out; until then nobody does. */
+export function useLarge(): boolean {
+  const { w } = useFrame(), [large, set] = useState(false);
+  useIt(() => { const p = document.createElement("span"); p.textContent = "M"; p.style.cssText = "position:absolute;visibility:hidden;font-size:50px;line-height:1"; (document.querySelector(".mw") ?? document.body).append(p); set(p.offsetHeight > 62); p.remove(); }, [w]);
+  return large;
+}

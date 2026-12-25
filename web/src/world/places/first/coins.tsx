@@ -1,25 +1,26 @@
 "use client";
 /** WHAT IT MAY BUY: new coins that it finds by itself, or a list its owner picks, by drawing a ring round the names. */
-import { STOCK_TOKENS } from "@merrymen/core";
 import { useState, type ReactNode } from "react";
 import { Fold, Plate, Quill, Say, Why } from "../../kit";
 import { dice, f1, seedOf, useSize } from "../../kit/hand";
 import { Touch } from "../../kit/touch";
 import type { Create } from "../../logic/useCreate";
 import { useWords } from "../../words";
+import { listFault, LIST_MOST } from "./kept";
+import { STOCKS } from "./list";
 import { FIRST } from "./words";
 
 export type List = Pick<Create, "basket" | "toggleBasket" | "wizardTokens" | "newCoin" | "setNewCoin" | "addCoin" | "coinError">;
-export const STOCKS = STOCK_TOKENS.filter((t) => t.kind !== "memecoin");
 
-export function Coins({ c, name, listed, onListed, onKeep }: { c: List; name: string; listed: boolean; onListed: (list: boolean) => void; onKeep: () => void }): ReactNode {
-  const say = useWords("first", FIRST), nothing = listed && c.basket.length === 0, field = (k: "symbol" | "address" | "decimals") => (v: string) => c.setNewCoin((n) => ({ ...n, [k]: v }));
+export function Coins({ c, name, listed, lost, onListed, onKeep }: { c: List; name: string; listed: boolean; /** Off their list, because it could not be read again. */ lost: string[]; onListed: (list: boolean) => void; onKeep: () => void }): ReactNode {
+  const say = useWords("first", FIRST), n = c.basket.length, fault = listFault({ list: listed ? c.basket : null, lost: [] }), field = (k: "symbol" | "address" | "decimals") => (v: string) => c.setNewCoin((n) => ({ ...n, [k]: v }));
   return <>
     <Say size="m">{say("oHead", { name })}</Say>
     <div className="fi-ways" role="radiogroup" aria-label={say("oLabel")}>
       <Way on={!listed} onPick={() => onListed(false)} word={say("oNew")}>{say("oNewWhy", { name })}</Way>
       <Way on={listed} onPick={() => onListed(true)} word={say("oList")}>{say("oListWhy")}</Way>
     </div>
+    {listed && lost.length ? <p className="fi-text fi-warn" role="status">{say("oLost", { list: lost.join(", ") })}</p> : null}
     {listed ? <section className="fi-list">
       <Say as="h2" size="s">{say("oStocks")}</Say><p className="fi-small">{say("oStocksWhy")}</p>
       <div className="fi-rings" role="group" aria-label={say("oStocks")}>{STOCKS.map((t) => <Ring key={t.symbol} on={c.basket.includes(t.symbol)} onPress={() => c.toggleBasket(t.symbol)} label={t.name === t.symbol ? t.name : `${t.name}, ${t.symbol}`}>{t.name}</Ring>)}</div>
@@ -32,7 +33,7 @@ export function Coins({ c, name, listed, onListed, onKeep }: { c: List; name: st
         <Plate small onPress={c.addCoin}>{say("oAddGo")}</Plate>
       </div></Fold>
     </section> : null}
-    <div className="fi-two"><Plate onPress={onKeep} disabled={nothing} why={nothing ? say("oNothing", { name }) : undefined}>{say("oKeep")}</Plate></div>
+    <div className="fi-two"><Plate onPress={onKeep} disabled={!!fault} why={fault ? say(fault === "many" ? "oMany" : "oNothing", { name, n, most: LIST_MOST }) : undefined}>{say("oKeep")}</Plate></div>
   </>;
 }
 

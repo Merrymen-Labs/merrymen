@@ -12,7 +12,7 @@
  * signature, a settings write and the hand-over run in here, and a second copy
  * would not know that the first is still at it (`inFlight`).
  */
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   DEFAULT_BASKET_SYMBOLS,
   DEFAULT_PERMISSION_DAYS,
@@ -37,6 +37,7 @@ import { decimalSeparator, usd } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import { approveMcpCreateSetup, declineMcpCreateSetup, loadMcpCreateReview, mcpSetupRequest, type McpCreateReview } from "@/terminal/mcp-create-setup";
 import { leftOutOf } from "./settings-save";
+import { coinFault } from "./coin-fault";
 
 /**
  * `circle` MARKS A STRATEGY THE WORKER WILL NOT ACTUALLY RUN FOR A NON-HOLDER.
@@ -92,6 +93,8 @@ export const RISK_LABELS:Record<string,string>={strategistStopLossBps:"Stop loss
 /** One prepared strategy setting as the owner reads it: a share, or dollars. */
 export const riskFigure=(key:string,value:number)=>key.endsWith("Bps")?`${value/100}%`:usd(value);
 
+/** Said instead of signing for a list with nothing on it. */
+export const NOTHING_LISTED="There is nothing on the list yet. Pick at least one thing it may buy.";
 /** What stands between the owner and the steps, or "ready" for the steps themselves. */
 export type CreatePhase="loading"|"failed"|"signed-out"|"declined"|"exists"|"resume"|"no-signer"|"checking"|"check-failed"|"invalid"|"ready";
 /** While "checking": what is being read. */
@@ -258,6 +261,9 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
     if(!privyOwner){setError("Your signing wallet is not ready. Sign in with X or email and try again.");return;}
     if(!name.trim()){setError(t("create.errName"));return;}
     if(strategy==="trencher"&&!TRENCHER_FACTORY){setError("Trencher's verified trading vault is not configured on this installation. Choose another strategy or try again after setup is complete.");return;}
+    // AN EMPTY LIST IS NOT A CHOICE. Saved, it stands for the standard list, which nobody here has seen or picked. So
+    // whichever page asks, nothing is saved and nothing is signed until there is something on it.
+    if(strategy!=="trencher"&&basket.length===0){setError(NOTHING_LISTED);return;}
     // WAS `validAmount`, which took a dot decimal and nothing else — while the
     // field above is `inputMode="decimal"`, which renders a COMMA key on a
     // Spanish, German, French, Portuguese, Turkish or Indonesian keyboard. The
@@ -328,8 +334,11 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
       const pons=await verifiedAdapter(address(settings.values.ponsAdapterAddress),4663,setStatus);
       // The market answers ride the settings write that was already happening —
       // one round trip, not four.
+      // A coin named here goes before one of that name that was saved earlier, and none is sent twice: after a signature
+      // that was refused, the write before it has already saved this one.
+      const before=((settings.values.customTokens??[]) as CustomToken[]).filter(t=>!wizardTokens.some(w=>w.address.toLowerCase()===t?.address?.toLowerCase()));
       let choices={};
-      const kept:{ignored?:unknown}|null=await requestJson("/api/settings",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(choices={...setup?.riskSettings,owner:account.session.hosted?account.session.address:undefined,agentName:name.trim(),strategy,paperTradingEnabled:true,liveTradingEnabled:!practice,assetMode:strategy==="trencher"?"crypto":assetMode,basketSymbols:strategy==="trencher"?[]:basket,customTokens:[...((settings.values.customTokens??[]) as CustomToken[]),...wizardTokens],...(strategy==="trencher"?{discoveryEnabled:true,officialCoinsEnabled:true,trencherFastEnabled:true,trencherLiveEnabled:!practice,tickSeconds:15}:{})})});
+      const kept:{ignored?:unknown}|null=await requestJson("/api/settings",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(choices={...setup?.riskSettings,owner:account.session.hosted?account.session.address:undefined,agentName:name.trim(),strategy,paperTradingEnabled:true,liveTradingEnabled:!practice,assetMode:strategy==="trencher"?"crypto":assetMode,basketSymbols:strategy==="trencher"?[]:basket,customTokens:[...wizardTokens,...before],...(strategy==="trencher"?{discoveryEnabled:true,officialCoinsEnabled:true,trencherFastEnabled:true,trencherLiveEnabled:!practice,tickSeconds:15}:{})})});
       // NOTHING IS SIGNED FOR AN AGENT THAT WOULD NOT RUN AS CHOSEN. What the
       // server left out was not saved, and practice or real money is among it.
       const missed=leftOutOf(kept?.ignored,choices);
@@ -439,6 +448,7 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
     // $MERRYMEN is energy, never a coin the permission covers (every signer drops it).
     if(isEnergyReserveToken(candidate.address)){setCoinError("That's $MERRYMEN — your agent's energy, not a coin it trades, so it isn't added here. Once your agent exists, ask it in chat to get its $MERRYMEN, or send it to the agent's account on Robinhood Chain.");return;}
     if(wizardTokens.some(t=>t.address.toLowerCase()===candidate.address.toLowerCase())){setCoinError("That address is already on the list.");return;}
+    if(coinFault(candidate,wizardTokens)==="name"){setCoinError(`Something else is called ${candidate.symbol} here. Give this coin another short name.`);return;}
     // BOTH WRITES, as everywhere else: added AND selected. The distinction
     // between "know about this" and "trade it" is real, but hiding the
     // second half is what made it a trap.
@@ -446,6 +456,8 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
     setBasket(b=>b.includes(candidate.symbol)?b:[...b,candidate.symbol]);
     setNewCoin({symbol:"",address:"",decimals:"18"});
   };
+  /** Coins named here before a reload, put back as they were. What could not be added now is not put back. */
+  const restoreCoins=useCallback((coins:readonly {symbol:string;address:string;decimals:number}[])=>setWizardTokens(coins.filter((t,i)=>coinFault(t,coins.slice(0,i))===null) as CustomToken[]),[]);
   const toLimits=()=>{setError("");setStep("limits");};
   /** "I understand" for an account whose key the Privy login holds; and "I saved it" for one whose key this browser showed. */
   const confirmPrivyBackup=(grant:Grant)=>{keepBackup(grant);setStep("fund");};
@@ -458,7 +470,7 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
     wizardTokens, newCoin, setNewCoin, coinError, tier, privyOwner, paper, setPaper, trade, setTrade, day, setDay, ack, setAck,
     backupAck, setBackupAck, reveal, setReveal, grant, armed, busy, status, error, setError, declined, copied, setupRequest,
     reviewedSetup, recovery, blockedReview, declineSetup, retryActivation, circleShort, tokensStayBehind, energyShort, back,
-    startPractising, goLive, createAsChosen, createLabel, customise, submitAgent, toggleBasket, addCoin, toLimits,
+    startPractising, goLive, createAsChosen, createLabel, customise, submitAgent, toggleBasket, addCoin, restoreCoins, toLimits,
     confirmPrivyBackup, confirmKeyBackup, copyStatusPrompt, openAgent,
   };
 }

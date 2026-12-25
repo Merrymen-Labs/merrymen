@@ -1,6 +1,6 @@
 /** Asking them: every question has its page and its answer, nothing that is written leaves this page, and nothing can be started from it. */
 import { hand, privy, SIGNER } from "../stand-in-wallet";
-import { json, open, settle, type Standing } from "../stand-in";
+import { json, largeLetters, open, settle, type Standing } from "../stand-in";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { act } from "react";
@@ -79,6 +79,10 @@ describe("asking them", () => {
   it("whoever came straight to a question goes on to their step", () => visit("/create#ask-cost", { kept: { step: "number", number: 25 }, ...SIGNED }, async (p) => { says(p, ASK.aCost); await p.press(ASK.goOn); assert.equal(at(), "/create#number"); says(p, FIRST.nHead.replace("{name}", "Moss")); }));
   it("a question that doesn't exist, or one made up in an address, is the talk itself", async () => { for (const x of ["nothing", "__proto__", "constructor"]) await visit(`/create#ask-${x}`, { kept: {} }, (p) => says(p, ASK.head, ASK.aHere)); });
   it("in the lowest window and beside the picture everything is said too", async () => { await visit("/create#ask-limit", { kept: {}, height: 553 }, (p) => { says(p, ASK.qLimit, ASK.aLimit, ASK.bLimit); assert.equal(p.container.querySelector(".finsky"), null); }); await visit("/create#ask-limit", { kept: {}, wide: true }, (p) => { says(p, ASK.qLimit, ASK.aLimit, ASK.bLimit); assert.equal(slips(p).length, 4); }); });
+  it("with large letters it stands on the hill, where it has room to grow", async () => {
+    const said = (p: Page) => p.container.querySelector(".fi-said")?.textContent ?? null, inTheSky = (p: Page) => !!p.container.querySelector(".fi-sky-ask");
+    await visit("/create#ask-lose", { kept: {}, height: 844 }, (p) => { assert.equal(said(p), null); assert.ok(inTheSky(p)); }); await visit("/create#ask-lose", { kept: {}, height: 844, before: largeLetters }, (p) => { assert.equal(said(p), ASK.aLose); assert.ok(!inTheSky(p)); says(p, ASK.qLose, ASK.bLose); });
+  });
   it("wakes up as the server sent it", () => visit("/create#ask-lose", { sent: true }, (p) => { assert.deepEqual(p.broken, []); says(p, ASK.aLose); }));
 });
 

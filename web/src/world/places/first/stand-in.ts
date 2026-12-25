@@ -67,3 +67,6 @@ export async function open(at: string, Page: ComponentType, standing: Standing =
     done: async () => { if (woken) await act(async () => { woken!.unmount(); }); await page.close(); for (const [n, d] of was) { if (d) Object.defineProperty(globalThis, n, d); else Reflect.deleteProperty(globalThis, n); } Date.now = date; deafnessForTest(1); },
   };
 }
+
+/** Somebody reads with letters twice as large. In here no letter has a height: only the one the page asks has. Give it to `before`. */
+export const largeLetters = () => { const own = (window as unknown as { HTMLElement: typeof HTMLElement }).HTMLElement.prototype; Object.defineProperty(own, "offsetHeight", { configurable: true, get(this: HTMLElement) { return this.style.fontSize === "50px" ? 100 : 0; } }); };

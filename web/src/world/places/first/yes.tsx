@@ -13,7 +13,7 @@ import { Aside, Art, Bow, Fold, Gold, Paper, Quill, Say, type ArtName } from "..
 import { INITIAL_CAPS, type Create } from "../../logic/useCreate";
 import { shortDay } from "../../logic/at";
 import { useWords } from "../../words";
-import { dollars } from "./kept";
+import { dollars, listFault, LIST_MOST } from "./kept";
 import type { Opening } from "./others";
 import { readable } from "./readable";
 import { FIRST } from "./words";
@@ -27,7 +27,9 @@ export function Yes({ c, name, number, day, dayIsTheirs, list, ready, opening, n
   /** The things on their list, by name; null is new coins. */ list: string[] | null;
   /** The wallet would sign exactly what is written here. */ ready: boolean; opening: Opening | null; nowMs: number; onDay: (day: number | null) => void; onNot: () => void;
 }): ReactNode {
-  const say = useWords("first", FIRST), [changing, setChanging] = useState(false), ends = shortDay(nowMs + INITIAL_CAPS.expiryDays * DAY_MS), shut = opening !== null && opening !== "trade", noVault = !list && !TRENCHER_FACTORY;
+  const say = useWords("first", FIRST), [changing, setChanging] = useState(false), ends = shortDay(nowMs + INITIAL_CAPS.expiryDays * DAY_MS), shut = opening !== null && opening !== "trade", fault = listFault({ list, lost: [] });
+  /** Nobody is asked to say yes to this: there is no vault for it, or the list has nothing on it, or too much. */
+  const barred = !list && !TRENCHER_FACTORY ? say("yNoVault") : fault ? say(fault === "many" ? "oMany" : "oNothing", { name, n: list!.length, most: LIST_MOST }) : undefined;
   return <>
     <Say size="m">{say(c.error ? "hFailed" : "yHead")}</Say>
     {c.error ? <p className="fi-text fi-warn" role="alert">{readable(c.error, say("hSaidNo"))}{isWallTooWide(c.error) ? <> <Gold small href="/settings#token">{say("hCoins")}</Gold></> : null}</p> : null}
@@ -35,14 +37,14 @@ export function Yes({ c, name, number, day, dayIsTheirs, list, ready, opening, n
       <Item art="arrow">{say("yBuy", { usd: dollars(number) })}</Item>
       <Item art="sun" more={changing ? <DayField number={number} day={day} theirs={dayIsTheirs} onDone={(d) => { setChanging(false); if (d !== undefined) onDay(d); }} /> : null}>{say.with("yDay", { usd: changing ? dollars(day) : <Gold small title={say("yDayAsk")} onPress={() => setChanging(true)}>{dollars(day)}</Gold> })}</Item>
       <Item art="belt">{say("yFall")}</Item>
-      <Item art="basket" more={list ? <p>{list.join(", ")}</p> : <p>{say("yCoinsWhy")}</p>}>{list ? say.with("yListed", { list: <Gold small href="/create#coins">{say("yListWord")}</Gold> }) : say.with("yCoins", { new: <Gold small href="/create#coins">{say("yCoinsWord")}</Gold> })}</Item>
+      <Item art="basket" more={list ? (list.length ? <p>{list.join(", ")}</p> : null) : <p>{say("yCoinsWhy")}</p>}>{list ? say.with("yListed", { list: <Gold small href="/create#coins">{say("yListWord")}</Gold> }) : say.with("yCoins", { new: <Gold small href="/create#coins">{say("yCoinsWord")}</Gold> })}</Item>
       <Item art="lantern">{say("yEnds", { date: ends })}</Item>
     </ul></Paper></div>
     <p className="fi-small">{say("yWho", { usd: dollars(number) })}</p>
     {shut ? <p className="fi-text fi-waits"><b>{say(opening === "exits-only" ? "nSells" : opening === "unknown" ? "nUnknown" : "nHeld")}</b></p> : null}
     <p className="fi-text fi-real">{say(list ? "yListReal" : "yReal", { name })}</p>
     <p className="fi-small">{say("yNext")}</p>
-    <div className="fi-yes"><Bow onDraw={c.goLive} disabled={noVault || changing} busy={!noVault && !changing && !ready} why={noVault ? say("yNoVault") : undefined}>{say("yBow", { name })}</Bow><Aside onPress={onNot}>{say("yNot")}</Aside></div>
+    <div className="fi-yes"><Bow onDraw={c.goLive} disabled={!!barred || changing} busy={!barred && !changing && !ready} why={barred}>{say("yBow", { name })}</Bow><Aside onPress={onNot}>{say("yNot")}</Aside></div>
     <div className="fi-fold"><Fold label={say("yExact")}><dl className="fi-exact">
       {list ? null : <><Pair k={say("yXEntries")} v={say("yXEntriesV")} /><Pair k={say("yXVault")} v={say("yXVaultV")} /><Pair k={say("yXSells")} v={say("yXSellsV", { name })} /></>}
       <Pair k={say("yXLimits")} v={say("yXLimitsV", { buy: dollars(number), day: dollars(day), fall: INITIAL_CAPS.maxDrawdownPct, ops: INITIAL_CAPS.maxOpsPerDay })} /><Pair k={say("yXPass")} v={say("yXPassV", { days: INITIAL_CAPS.expiryDays })} /><Pair k={say("yXChain")} v={say("yXChainV")} />

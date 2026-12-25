@@ -4,7 +4,7 @@
  * page that asks for it. Pure: it opens pages and starts nothing.
  */
 import type { CreatePhase } from "../../logic/useCreate";
-import { dayOf, fits, type Asked, type Kept } from "./kept";
+import { dayOf, fits, listFault, type Asked, type Kept } from "./kept";
 
 export type View =
   | "reading" | "failed"
@@ -58,7 +58,8 @@ export function viewOf(f: Facts): View {
   if (f.phase === "check-failed" || f.phase === "invalid") return f.phase;
   // Signed in, nothing made yet. Whoever came without a face meets one first.
   if (asked === "meet" || !f.face) return "meet";
-  if ((asked === "yes" || asked === "coins") && fits(kept.number, dayOf(kept))) return asked;
+  // Nobody says yes to a list with nothing on it, or to one that is not what they left here: they look at it first.
+  if ((asked === "yes" || asked === "coins") && fits(kept.number, dayOf(kept))) return listFault(kept) ? "coins" : asked;
   return "number";
 }
 

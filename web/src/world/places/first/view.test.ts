@@ -11,6 +11,11 @@ const mine = { account: BOX, armed: true, backedUp: true, ownKey: false }, made 
 test("a stranger meets one first and connects after", () => { assert.equal(of({ phase: "signed-out" }), "meet"); for (const a of ["connect", "number", "yes", "coins"] as Asked[]) assert.equal(of({ phase: "signed-out", asked: a }), "connect", a); });
 test("whoever connects without having met one meets one now", () => { assert.equal(of({ face: false, asked: "number" }), "meet"); assert.equal(of({ face: false, asked: "yes", kept: ten }), "meet"); });
 test("no yes without a number that can be signed", () => { assert.equal(of({ asked: "yes" }), "number"); assert.equal(of({ asked: "coins" }), "number"); assert.equal(of({ asked: "yes", kept: ten }), "yes"); assert.equal(of({ asked: "coins", kept: ten }), "coins"); assert.equal(of({ asked: "yes", kept: { ...NOTHING, number: 10, day: 5 } }), "number"); });
+test("no yes for a list with nothing on it, too much on it, or something that could not be read again: the list opens", () => {
+  const on = (o: object) => of({ asked: "yes", kept: { ...ten, ...o } }), coin = { symbol: "PEPE", address: BOX, decimals: 18 };
+  assert.equal(on({ list: ["TSLA"] }), "yes"); assert.equal(on({ list: ["PEPE"], coins: [coin] }), "yes"); assert.equal(on({ list: [] }), "coins"); assert.equal(on({ list: ["TSLA"], lost: ["PEPE"] }), "coins"); assert.equal(on({ list: Array.from({ length: 11 }, (_, i) => `S${i}`) }), "coins");
+  assert.equal(of({ kept: { ...ten, step: "yes", list: [] } }), "coins", "after a reload, too"); assert.equal(of({ asked: "yes", kept: { ...NOTHING, list: [] } }), "number", "the number is asked first, as ever");
+});
 test("what the account says goes before what was asked", () => {
   const says: [CreatePhase, string][] = [["loading", "reading"], ["failed", "failed"], ["declined", "declined"], ["exists", "exists"], ["resume", "resume"], ["check-failed", "check-failed"], ["invalid", "invalid"], ["checking", "reading"], ["no-signer", "no-signer"]];
   for (const [phase, view] of says) for (const asked of [null, "meet", "yes"] as (Asked | null)[]) assert.equal(of({ phase, asked, kept: ten }), view, `${phase} asked ${asked}`);

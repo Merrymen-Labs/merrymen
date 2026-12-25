@@ -1,9 +1,10 @@
 /** The whole way, from a stranger to what is still missing: what each press does, what is sent, and that only the bow signs. */
 import { ACCOUNT, DID, hand, privy, SIGNER } from "./stand-in-wallet";
-import { json, open, settle, type Standing } from "./stand-in";
+import { json, largeLetters, open, settle, type Standing } from "./stand-in";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { act } from "react";
+import { typed } from "../../kit/test-hand";
 import First from "./index";
 import { FIRST_KEY, NOTHING, type Kept } from "./kept";
 import { FIRST } from "./words";
@@ -35,6 +36,7 @@ describe("a stranger", () => {
   it("another one comes and the one before can be called back", () => visit("/create", {}, async (p) => { const first = kept().name, face = localStorage.getItem(DRAFT); await p.press("Another"); await settle(12); assert.notEqual(kept().name, first); assert.notEqual(localStorage.getItem(DRAFT), face); await p.press("Previous"); await settle(12); assert.equal(kept().name, first); assert.equal(localStorage.getItem(DRAFT), face); assert.deepEqual(wrote(p), []); }));
   it("where new ones have to wait, it is said before anybody is asked for a mail", () => visit("/create", { server: server({ opening: "held" }) }, async (p) => { says(p, w("mWhy"), w("mWait")); assert.ok(p.text().indexOf(w("mWhy")) < p.text().indexOf(w("mWait")), "it comes under what is being read, and takes nothing away"); assert.ok(!p.text().includes(w("cEmail"))); }));
   it("where they may trade, or nobody could say, nothing is said about waiting", async () => { await visit("/create", { server: server({ opening: "trade" }) }, async (p) => { says(p, w("mWhy")); assert.ok(!p.text().includes(w("mWait"))); }); });
+  it("with large letters the name stands on the hill, and all that is said beside it stays", () => visit("/create", { before: largeLetters }, async (p) => { assert.ok(p.container.querySelector(".fi-page .fi-name"), "the name stands on the hill"); says(p, w("mHead"), w("mWhy")); assert.ok(board(p)); await p.press(/^Keep /); assert.equal(at(), "/create#connect"); }));
   it("a browser that does not remember says so", () => visit("/create", { before: () => { Object.getPrototypeOf(localStorage).setItem = () => { throw new Error("QuotaExceededError"); }; } }, async (p) => says(p, w("mForget"))));
   it("no address skips the way in", async () => { for (const step of ["number", "yes", "coins"]) await visit(`/create#${step}`, { kept: { name: "Moss", step: "yes", number: 10 } }, async (p) => { says(p, w("cHead")); assert.equal(p.container.querySelector(".mw-bow"), null); assert.deepEqual(wrote(p), []); }); });
 });
@@ -70,6 +72,42 @@ describe("signed in", () => {
   }));
   it("Merrymen has not opened: said on the number and on the deal, and signing later keeps them", () => inside("/create#number", { ...here({ step: "number" }), server: server({ opening: "held", session: SIGNER }) }, async (p) => { says(p, w("nHeld"), w("nHeldWhy")); await p.press("Next"); says(p, w("nHeld"), w("yReal")); await p.press("Not yet"); await p.press(w("nLater")); assert.equal(at(), "/home"); assert.equal(kept().name, "Moss"); assert.equal(kept().number, 10); assert.equal(signed().length, 0); }));
   it("whoever has one already is told, whatever this browser remembers", () => inside("/create#yes", { ...here(), standing: { signedIn: true, owner: "live", status: { exists: true } } }, async (p) => { says(p, w("dHaveOne")); assert.equal(p.container.querySelector(".mw-bow"), null); }));
+});
+
+describe("the list they pick is the list that is signed", () => {
+  const COIN = { symbol: "TEST", address: `0x${"d".repeat(40)}`, decimals: 18 }, BOW = "Let Moss trade real money", ours = (o: Partial<Kept> = {}) => ({ kept: { name: "Moss", step: "yes" as const, number: 10, ...o }, standing: { signedIn: true } });
+  const inside = async (at0: string, o: Parameters<typeof visit>[1], look: Parameters<typeof visit>[2]) => { privy.set({ who: "email" }); await visit(at0, o, look); };
+  const back = () => act(async () => { window.history.back(); await new Promise((r) => setTimeout(r, 30)); }), field = (p: Page, label: string) => [...p.container.querySelectorAll("input")].find((i) => [i.getAttribute("aria-label"), i.labels?.[0]?.textContent?.trim()].includes(label))!;
+  const add = async (p: Page, coin = COIN) => { if (p.find(w("oAdd"))?.getAttribute("aria-expanded") !== "true") await p.press(w("oAdd")); await typed(p.dom, field(p, w("oAddress")), coin.address); await typed(p.dom, field(p, w("oSymbol")), coin.symbol); await p.press(w("oAddGo")); };
+  const asksFor = (p: Page) => { says(p, w("oHead")); assert.equal(p.container.querySelector(".mw-bow"), null, "no bow for it"); assert.deepEqual(wrote(p), []); assert.equal(signed().length, 0); };
+  const sentList = (p: Page) => { const put = p.asked()[0]!.body as { basketSymbols: string[]; customTokens: unknown; strategy: string }; return { on: put.basketSymbols, coins: put.customTokens, strategy: put.strategy }; };
+
+  it("an address that opens the yes with nothing on the list opens the coins, and nothing is sent", () => inside("/create#yes", ours({ list: [] }), async (p) => { asksFor(p); says(p, w("oNothing")); assert.equal(at(), "/create#coins"); await p.press(w("oKeep")); asksFor(p); }));
+  it("nor does a reload, or the browser's Back after the last ring went off", () => inside("/create", ours({ list: ["TSLA"] }), async (p) => {
+    says(p, "Tesla"); await p.press("Your list"); assert.equal(at(), "/create#coins"); await p.press("Tesla, TSLA"); assert.deepEqual(kept().list, []); await back(); asksFor(p); says(p, w("oNothing")); await back(); assert.equal(p.container.querySelector(".mw-bow"), null); assert.deepEqual(wrote(p), []); assert.equal(signed().length, 0);
+  }));
+  it("a coin they added, and no stock: after a reload the same list stands there, and that one is signed", async () => {
+    let left = ""; await inside("/create#coins", ours({ step: "coins", list: ["TSLA"] }), async (p) => { await add(p); await p.press("Tesla, TSLA"); await p.press(w("oKeep")); says(p, "TEST"); assert.ok(!p.text().includes("Tesla")); left = localStorage.getItem(FIRST_KEY)!; });
+    await inside("/create", { ...ours(), before: () => localStorage.setItem(FIRST_KEY, left) }, async (p) => { says(p, w("yHead"), "TEST"); assert.ok(p.find(BOW)); await p.press(BOW); await settle(20); assert.deepEqual(sentList(p), { on: ["TEST"], coins: [COIN], strategy: "steady-basket" }); assert.equal(signed().length, 1); assert.deepEqual(signed()[0]!.extraTokens, [COIN]); });
+  });
+  it("beside stocks it is still there after a reload, and what was added and put aside again is not", async () => {
+    const other = { ...COIN, symbol: "OTHER", address: `0x${"e".repeat(40)}` }; let left = ""; await inside("/create#coins", ours({ step: "coins", list: ["TSLA"] }), async (p) => { await add(p); await add(p, other); await p.press("OTHER"); left = localStorage.getItem(FIRST_KEY)!; });
+    await inside("/create#yes", { ...ours(), before: () => localStorage.setItem(FIRST_KEY, left) }, async (p) => { says(p, "Tesla, TEST"); assert.doesNotMatch(p.text(), /OTHER/); await p.press(BOW); await settle(20); assert.deepEqual(sentList(p), { on: ["TSLA", "TEST"], coins: [COIN], strategy: "steady-basket" }); });
+  });
+  it("what cannot be read again is named and asked about before there is a bow, and going on without it is their own word", () => inside("/create#yes", ours({ list: ["TSLA", "TEST"], coins: [{ ...COIN, address: "0x12" }] }), async (p) => {
+    asksFor(p); says(p, w("oLost").replace("{list}", "TEST")); assert.equal(p.find("Tesla, TSLA")?.getAttribute("aria-pressed"), "true"); assert.deepEqual(kept().lost, ["TEST"], "another reload asks again"); await p.press(w("oKeep")); assert.equal(at(), "/create#yes"); says(p, w("yHead"), "Tesla"); assert.deepEqual(kept().lost, []); await p.press(BOW); await settle(20); assert.deepEqual(sentList(p), { on: ["TSLA"], coins: [], strategy: "steady-basket" });
+  }));
+  it("added once more, it is on the list again and no longer asked about", () => inside("/create#yes", ours({ list: ["TEST"], coins: [] }), async (p) => { asksFor(p); says(p, w("oLost").replace("{list}", "TEST"), w("oNothing")); await add(p); assert.ok(!p.text().includes("couldn't be read again")); await p.press(w("oKeep")); says(p, w("yHead"), "TEST"); assert.ok(p.find(BOW)); }));
+  it("the wallet said no after the list was saved: the second yes sends each coin once, and theirs before an older one of that name", () => {
+    const older = { ...COIN, address: `0x${"a".repeat(40)}` }, s = server({ opening: "trade", session: SIGNER }), usual = s.answer; let saved: unknown[] = [older]; s.answer = (url, init) => { if (url !== "/api/settings") return usual(url, init); if (init?.method === "PUT") saved = (JSON.parse(String(init.body)) as { customTokens: unknown[] }).customTokens; return json(init?.method === "PUT" ? { ok: true, ignored: [] } : { values: { customTokens: saved } }); };
+    return inside("/create#yes", { ...ours({ list: ["TEST"], coins: [COIN] }), server: s }, async (p) => { hand.refuses = "User rejected the request."; await p.press(BOW); await settle(20); says(p, w("hSaidNo")); hand.refuses = null; await p.press(BOW); await settle(20); says(p, w("hHeadDone")); const puts = p.asked().map((x) => (x.body as { customTokens: unknown }).customTokens); assert.deepEqual(puts, [[COIN, older], [COIN, older]]); });
+  });
+  it("a coin can't take a name that is taken, by a stock or by another coin", () => inside("/create#coins", ours({ step: "coins", list: ["AAPL"] }), async (p) => {
+    for (const symbol of ["TSLA", "tsla"]) { await add(p, { ...COIN, symbol }); says(p, `Something else is called ${symbol} here.`); } await add(p); await add(p, { ...COIN, symbol: "Test", address: `0x${"e".repeat(40)}` }); says(p, "Something else is called Test here."); assert.deepEqual(kept().coins, [COIN]); assert.deepEqual(kept().list, ["AAPL", "TEST"]);
+  }));
+  it("more than our service takes is said on the list, before anybody signs", () => inside("/create#coins", ours({ step: "coins", list: [] }), async (p) => {
+    const all = [...p.container.querySelectorAll<HTMLElement>(`[aria-label="${w("oStocks")}"] .fi-ring`)].slice(0, 11); assert.equal(all.length, 11); for (const e of all) await act(async () => { e.click(); }); await settle(); says(p, "That's 11. A list holds 10 at most."); assert.equal(p.find(w("oKeep"))!.getAttribute("aria-disabled"), "true"); await act(async () => { all[0]!.click(); }); await settle(); assert.notEqual(p.find(w("oKeep"))!.getAttribute("aria-disabled"), "true"); await p.press(w("oKeep")); assert.ok(p.find(BOW));
+  }));
 });
 
 describe("coming back afterwards", () => {

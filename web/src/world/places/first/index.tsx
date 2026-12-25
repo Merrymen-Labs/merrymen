@@ -20,13 +20,14 @@ import type { Step } from "./ask/book";
 import { bring, useBook } from "./ask/bring";
 import { AskMe } from "./ask-me";
 import { Called } from "./beside";
-import { Coins, STOCKS } from "./coins";
+import { Coins } from "./coins";
 import { Connect } from "./connect";
 import { Decide, Who, type Answer } from "./decide";
 import { Ending } from "./ending";
-import { LYING, useFront } from "./front";
+import { LYING, useFront, useLarge } from "./front";
 import { askedOf, dayOf, loadKept, NOTHING, saveKept, type Asked, type Kept } from "./kept";
 import { TheKey } from "./key";
+import { looked, namesOf, onList, sameList } from "./list";
 import { Meet, Says, useMeeting } from "./meeting";
 import { NameField } from "./name-field";
 import { NumberSky, One } from "./number";
@@ -63,21 +64,22 @@ export default function First(): ReactNode {
   useQuiet(true, "first visit");
 
   // ── what this browser remembers ──
-  const sent = useSent(), [kept, setKept] = useState<Kept | null>(() => (sent ? null : loadKept())), [face, setFace] = useState(() => !!kept && metBefore(kept)), [forgets, setForgets] = useState(false), k = kept ?? NOTHING, keep = useCallback((p: Partial<Kept>) => setKept((was) => ({ ...(was ?? NOTHING), ...p })), []);
-  useEffect(() => { if (kept) return; const all = loadKept(); setFace(metBefore(all)); setKept(all); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const sent = useSent(), [kept, setKept] = useState<Kept | null>(() => (sent ? null : looked(loadKept()))), [face, setFace] = useState(() => !!kept && metBefore(kept)), [forgets, setForgets] = useState(false), k = kept ?? NOTHING, keep = useCallback((p: Partial<Kept>) => setKept((was) => ({ ...(was ?? NOTHING), ...p })), []);
+  useEffect(() => { if (kept) return; const all = looked(loadKept()); setFace(metBefore(all)); setKept(all); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (kept) setForgets(!saveKept(kept)); }, [kept]);
   const number = k.number, day = dayOf(k);
 
   // ── the hand that signs ──
   const c = useCreate({ account: o.account, accountFailed: o.accountFailed, onRefresh: o.refreshAccount, onBack: () => go("/home"), onDone: () => go("/home") }), signedIn = !!o.account?.session.address || o.account?.session.hosted === false;
   // It signs what it held when it was last drawn: it is told in time, and the bow waits until it has heard.
-  const { setName, setTrade, setDay, setStrategy, setBasket, setPaper } = c, name = k.name.trim(), fresh = !c.grant;
+  const { setName, setTrade, setDay, setStrategy, setBasket, setPaper, restoreCoins, basket, wizardTokens: added } = c, name = k.name.trim(), fresh = !c.grant;
   useEffect(() => { if (fresh && name) setName(name); }, [fresh, name, setName]);
   useEffect(() => { if (fresh && number !== null && day !== null) { setTrade(String(number)); setDay(String(day)); } }, [fresh, number, day, setTrade, setDay]);
   const listed = k.list !== null; useEffect(() => { if (fresh) setStrategy(listed ? "steady-basket" : "trencher"); }, [fresh, listed, setStrategy]);
-  const restored = useRef(false); useEffect(() => { if (!kept || restored.current) return; restored.current = true; if (kept.list) setBasket(kept.list); setPaper(false); }, [kept, setBasket, setPaper]);
-  const basket = c.basket; useEffect(() => { if (restored.current && listed) setKept((was) => { const next = basket.filter((s) => STOCKS.some((t) => t.symbol === s)); return !was || !was.list || was.list.join() === next.join() ? was : { ...was, list: next }; }); }, [basket, listed]);
-  const heard = c.name === name && c.trade === String(number) && c.day === String(day) && c.strategy === (listed ? "steady-basket" : "trencher");
+  // The list goes into its hand once, as it was left here. From then on the rings are drawn in the hand, and what is kept follows them.
+  const [holds, setHolds] = useState(false), setupHere = !!c.setupRequest?.id; useEffect(() => { if (!kept || holds) return; if (kept.list) { restoreCoins(kept.coins); setBasket(kept.list); } setPaper(false); setHolds(true); }, [kept, holds, restoreCoins, setBasket, setPaper]);
+  useEffect(() => { if (holds && listed && !setupHere) setKept((was) => (!was?.list || sameList(was, basket, added) ? was : { ...was, ...onList(basket, added), lost: was.lost.filter((s) => !basket.includes(s)) })); }, [holds, basket, added, listed, setupHere]);
+  const heard = holds && c.name === name && c.trade === String(number) && c.day === String(day) && c.strategy === (listed ? "steady-basket" : "trencher") && (!listed || sameList(k, basket, added));
 
   // ── which page ──
   const [mine, setMine] = useState<string | null>(null), coming = useWalletComing(), session = o.account?.session.address ?? null, [grace, setGrace] = useState(true);
@@ -118,14 +120,14 @@ export default function First(): ReactNode {
 
   // ── the page ──
   const bare = (asks && !wide) || BARE.has(view) || (low > 0 && ROOMLESS.has(view)) || (!wide && h < LYING), { ref, top, edge } = useFront(0, bare ? 8 : undefined), theirs = o.mine?.name ?? o.stoppedAgent?.name ?? null, shown = name || (c.grant ? theirs || c.name : m.one?.name.trim()) || "";
-  const signedOut = () => o.invalidateOwnerView(), whoLine = <Who onDone={signedOut} />, list = useMemo(() => (listed ? [...STOCKS.filter((t) => basket.includes(t.symbol)).map((t) => t.name), ...c.wizardTokens.filter((t) => basket.includes(t.symbol)).map((t) => t.symbol)] : null), [listed, basket, c.wizardTokens]);
+  const signedOut = () => o.invalidateOwnerView(), whoLine = <Who onDone={signedOut} />, list = useMemo(() => namesOf(k), [k]);
   const page = (): ReactNode => {
     switch (view) {
-      case "meet": return <Meet m={m} field={tiny ? named : null} opening={opening} forgets={forgets} onKeep={keepOne} onHave={signedIn ? null : () => { setAgain(true); to("connect"); }} />;
+      case "meet": return <Meet m={m} field={tiny ? named : null} why={!tiny || large} opening={opening} forgets={forgets} onKeep={keepOne} onHave={signedIn ? null : () => { setAgain(true); to("connect"); }} />;
       case "connect": case "no-signer": return view === "no-signer" && !privyEnabled() ? <Decide view="no-signer" name={theirs} busy={o.accountBusy} onRetry={o.refreshAccount} onFresh={() => go("/create", { load: true })} onSignedOut={signedOut} /> : <Connect name={shown} back={again && !face} signer={view === "no-signer"} onDone={o.invalidateOwnerView} onMeet={() => { setAgain(false); to("meet"); }} />;
       case "number": return <One name={shown} number={number} day={day} coins={!listed} opening={opening} onNumber={(n) => keep({ number: n, day: null })} onNext={() => to("yes")} onLater={later} />;
       case "yes": return number === null || day === null ? null : <Yes c={c} name={shown} number={number} day={day} dayIsTheirs={k.day !== null} list={list} ready={heard} opening={opening} nowMs={Date.now()} onDay={(d) => keep({ day: d })} onNot={() => to("number")} />;
-      case "coins": return <Coins c={c} name={shown} listed={listed} onListed={(on) => keep({ list: on ? basket.filter((s) => STOCKS.some((t) => t.symbol === s)) : null })} onKeep={() => to("yes")} />;
+      case "coins": return <Coins c={c} name={shown} listed={listed} lost={k.lost} onListed={(on) => keep(on ? { ...onList(basket, added), lost: [] } : { list: null, coins: [], lost: [] })} onKeep={() => { keep({ lost: [] }); to("yes"); }} />;
       case "hoops": return <Sign c={c} moment={moment} name={shown} />;
       case "key": return c.grant ? <TheKey c={c} grant={c.grant} way={who?.way ?? null} onKept={() => setMine(account)} /> : null;
       case "stones": return <Ending name={shown} status={o.account?.status ?? null} opening={opening} onMoney={() => leave("/deposit")} onHome={() => leave("/home")} />;
@@ -137,11 +139,11 @@ export default function First(): ReactNode {
   // A new page starts at its top, and whoever listens to it hears it from the beginning.
   const was = useRef<View | null>(null); useEffect(() => { const first = was.current === null || was.current === "reading"; was.current = view; if (first || view === "reading") return; const e = ref.current; e?.closest(".fhill")?.scrollTo({ top: 0 }); e?.focus({ preventScroll: true }); }, [view, ref]);
   const inSky = THEIRS.has(view) ? theirs : view === "connect" || view === "key" || view === "stones" || landing ? shown : null;
-  // How much sky there is. In a low window they stand on the right and their name on the left; in a very low one, and on the narrowest phones, it stands on the hill. Where the lantern and the rope hang, it hangs under them or not at all.
-  const beside = !wide && low === 1, flat = wide && h < 560, tiny = !wide && (w < 340 || low === 2), small = !wide && edge < 400, hangs = !!c.grant || THEIRS.has(view), big = wide ? (flat ? 60 : w < 1240 ? 118 : 150) : beside ? 64 : small ? 58 : 88, skyOf = ["fi-sky fi-sky-name", beside ? "fi-sky-left" : small ? "fi-sky-low" : flat ? "fi-sky-flat" : wide && hangs && "fi-sky-under", beside && hangs && "fi-sky-hangs"].filter(Boolean).join(" ");
+  // How much sky there is. In a low window they stand on the right and their name on the left; in a very low one, on the narrowest phones and with large letters, it stands on the hill. Where the lantern and the rope hang, it hangs under them or not at all.
+  const large = useLarge() && !wide, beside = !wide && low === 1, flat = wide && h < 560, tiny = !wide && (w < 340 || low === 2 || large), small = !wide && edge < 400, hangs = !!c.grant || THEIRS.has(view), big = wide ? (flat ? 60 : w < 1240 ? 118 : 150) : beside ? 64 : small ? 58 : 88, skyOf = ["fi-sky fi-sky-name", beside ? "fi-sky-left" : small ? "fi-sky-low" : flat ? "fi-sky-flat" : wide && hangs && "fi-sky-under", beside && hangs && "fi-sky-hangs"].filter(Boolean).join(" ");
   const named = meet && m.one ? <NameField field={field} tag={m.one.n} size={wide ? big : tiny ? 50 : beside ? 64 : small ? 58 : 92} value={m.one.name} onChange={(n) => { setNameless(false); m.rename(n); }} onDone={m.named} label={say("mName")} empty={say("mName")} hint={small || beside || flat ? null : say("mTap")} error={nameless ? say("mNoName") : null} /> : null;
   const sky = meet ? (named && !tiny ? <InSky className={skyOf}>{named}{beside ? <Says m={m} under /> : null}</InSky> : null)
-    : view === "number" || (wide && (view === "yes" || view === "coins" || (view === "hoops" && !landing))) ? <NumberSky number={number} wide={wide} side={tiny || (!wide && !beside && edge < 330)} low={beside} small={small} flat={flat} />
+    : (view === "number" && !large) || (wide && (view === "yes" || view === "coins" || (view === "hoops" && !landing))) ? <NumberSky number={number} wide={wide} side={tiny || (!wide && !beside && edge < 330)} low={beside} small={small} flat={flat} />
     : inSky && (wide ? !(flat && hangs) : (!tiny && edge > (beside ? 220 : 290) && !(small && hangs && !beside))) ? <InSky className={skyOf}><Called name={inSky} size={big} /></InSky> : null;
   const crowded = !wide && !low && edge < 330; useEffect(() => { const root = document.documentElement; root.toggleAttribute("data-first-low", crowded); root.toggleAttribute("data-first-bare", bare); return () => { root.removeAttribute("data-first-low"); root.removeAttribute("data-first-bare"); }; }, [crowded, bare]);
   if (asks) return <>{m.clouds}{Ask ? <Ask opening={opening} step={ASKS[view] ?? "meet"} drawn={m.drawn} seed={m.one?.look.seed ?? shown} onGoOn={() => { if (fromHere.current) { fromHere.current = false; back(); } else go(STEPS.has(view) ? `/create#${view}` : "/create", { replace: true }); }} /> : <OnHill label={say("vAsk")} title="" className="fi">{null}</OnHill>}</>;
