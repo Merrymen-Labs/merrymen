@@ -1139,16 +1139,17 @@ async function tickSecondsFor(hostedTenant: `0x${string}` | null | undefined, wa
  * A reading with a hole in it is never kept. For a few seconds the last whole
  * one stands in, with its time (`balancesAt`); after that a hole is a null.
  */
-const balancesOf = sharedAnswers<GrantBalances>({
-  read: (key) => {
+const balancesOf = sharedAnswers<{ balances: GrantBalances; at: number }>({
+  read: async (key) => {
     const [chainId, account] = key.split(":") as [string, `0x${string}`];
+    const at = Math.floor(Date.now() / 1000);
     // A READ THAT FAILED IS NULL, NOT ZERO — see grant-balances.ts. Zero here
     // is what told funded owners to "Add funds" whenever the node was slow. The
     // calls themselves live there too, where a test runs them against a client
     // that refuses.
-    return readGrantBalancesFrom(createPublicClient({ chain: chainForId(Number(chainId)), transport: webChainRead() }), account);
+    return { at, balances: await readGrantBalancesFrom(createPublicClient({ chain: chainForId(Number(chainId)), transport: webChainRead() }), account) };
   },
-  ok: (b) => b.ethWei !== null && b.cashUsdg !== null && b.vaultUsdg !== null,
+  ok: ({ balances: b }) => b.ethWei !== null && b.cashUsdg !== null && b.vaultUsdg !== null,
   freshMs: 2_000,
   staleMs: 2_000,
   keepMs: 15_000,
@@ -1360,7 +1361,7 @@ export async function GET(req: Request) {
   const heartbeat = heartbeatOf(hostedTenant !== undefined, wallet, account);
   const recoveryUnread = Symbol("unread");
   const [held, told, energy, day, tick, recovery] = await Promise.all([
-    within<Shared<GrantBalances>>(left(OUTSIDE_MS), balancesOf.get(`${grant.chainId}:${account}`), () => ({ value: null, ageMs: 0, state: "unread" })),
+    within<Shared<{ balances: GrantBalances; at: number }>>(left(OUTSIDE_MS), balancesOf.get(`${grant.chainId}:${account}`), () => ({ value: null, ageMs: 0, state: "unread" })),
     within(left(), heartbeat, () => NO_HEARTBEAT),
     // ENERGY IS READ ON ITS OWN, not with the heartbeat's row. That one is asked
     // only when there is no heartbeat file, and self-hosted there always is one —
@@ -1404,8 +1405,8 @@ export async function GET(req: Request) {
     // From the verified cookie, never a browser-declared owner or grant field.
     ...(hostedTenant !== undefined ? { tenant: hostedTenant } : {}),
     grant: publicGrant,
-    balances: held.value ?? NO_BALANCES,
-    balancesAt: held.state === "unread" ? null : nowSec - Math.floor(held.ageMs / 1_000),
+    balances: held.value?.balances ?? NO_BALANCES,
+    balancesAt: held.state === "unread" ? null : held.value?.at ?? null,
     workerAliveAt,
     ...(told.read ? {} : { heartbeatUnread: true as const }),
     workerStale,

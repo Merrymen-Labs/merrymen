@@ -121,12 +121,8 @@ describe("the fact travels from the child to the screen", () => {
     assert.match(mirror, /a\.live_blocker \?\? null/);
   });
 
-  it("and the route hands it to the browser", () => {
-    const route = at("../app/api/grants/route.ts");
-    assert.match(route, /SELECT mode, beat_at, sponsor_gas, live_blocker FROM agents/);
-    assert.match(route, /liveBlocker = row\.live_blocker \?\? null;/);
-    assert.match(route, /\n    liveBlocker,\n/);
-  });
+  // That the route hands it on to the browser is asked of the route itself:
+  // app/api/grants/heartbeat.test.ts.
 });
 
 /**

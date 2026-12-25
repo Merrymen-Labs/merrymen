@@ -57,11 +57,16 @@ after(() => {
   it.close();
   mock.restoreAll();
 });
-beforeEach(() => {
+beforeEach((t) => {
   it.hosted(true);
   chain = "answers";
   usdg = 5_000_000n;
+  // The server's clock in this test's hand, so that how busy the machine is does not decide what is "a few seconds".
+  clock = (t as { mock: typeof mock }).mock.timers;
+  clock.enable({ apis: ["Date"], now: (start += 60_000) });
 });
+/** Every test begins a minute after the one before it. */
+let start = Date.now(), clock: typeof mock.timers;
 
 type Body = Record<string, unknown> & { balances?: { ethWei: string | null; cashUsdg: string | null; vaultUsdg: string | null } };
 async function ask(as: `0x${string}` | null = OWNER_A): Promise<{ status: number; ms: number; body: Body; headers: Headers }> {
@@ -70,9 +75,8 @@ async function ask(as: `0x${string}` | null = OWNER_A): Promise<{ status: number
   return { status: res.status, ms: performance.now() - began, body: (await res.json()) as Body, headers: res.headers };
 }
 const at = () => Math.floor(Date.now() / 1000);
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 /** Past the couple of seconds in which one reading answers for the next question too. */
-const LATER = 2_100;
+const later = () => clock.tick(2_100);
 /** Two seconds, as `within` has it, with room for a busy machine. The chain client's own limit, which an owner used to wait for, is ten. */
 const SOON = 7_000;
 
@@ -83,25 +87,24 @@ test("ten questions at once are one reading of the chain, and the answer says wh
   for (const one of all) {
     assert.equal(one.status, 200);
     assert.deepEqual(one.body.balances, { ethWei: "10000000000000000", cashUsdg: "5000000", vaultUsdg: "0" });
-    assert.ok(Math.abs(Number(one.body.balancesAt) - at()) <= 1, `read now: ${String(one.body.balancesAt)}`);
+    assert.equal(one.body.balancesAt, at(), "read now");
     assert.equal(one.headers.get("cache-control"), "private, no-store");
   }
 });
 
 test("a chain that refuses leaves the last good balances standing for a few seconds, with their time, and never a zero", async () => {
-  await pause(LATER);
   const good = await ask();
-  await pause(LATER);
+  later();
   chain = "refuses";
   const held = await ask();
   assert.equal(held.status, 200);
   assert.equal(held.body.balances?.cashUsdg, "5000000");
   assert.equal(held.body.balancesAt, good.body.balancesAt, "it says how old it is");
+  assert.equal(at() - Number(held.body.balancesAt), 2);
   assert.equal(held.body.gasSponsored, true, "and our own ledger's part is there");
 });
 
 test("one of three that did not come back is one unknown and two facts, and is not kept", async () => {
-  await pause(LATER);
   usdg = 7_000_000n;
   chain = "half";
   // Another agent than above: nothing good is kept for it.

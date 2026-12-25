@@ -115,18 +115,9 @@ describe("the page reads the server's answer back, and nothing else", () => {
     assert.match(ROUTE, /workerStale\?: boolean \| null;/);
   });
 
-  it("the route judges it with its own clock, after both heartbeat sources", () => {
-    const get = ROUTE.indexOf("export async function GET");
-    assert.ok(get > 0, "the GET handler must exist");
-    const call = ROUTE.indexOf("workerStaleOf(workerAliveAt, Math.floor(Date.now() / 1000), await tickSecondsFor(hostedTenant, wallet))", get);
-    assert.ok(call > get, "GET must judge the heartbeat it read, by the server's clock and the owner's tick");
-    // After the ledger branch, so the hosted heartbeat (the mirrored row) is
-    // the one judged, not only the self-hosted file.
-    const branch = ROUTE.indexOf("if (workerAliveAt === null)", get);
-    assert.ok(branch > get && call > branch, "after the hosted heartbeat read, not before it");
-    const status = ROUTE.slice(ROUTE.indexOf("const status: AgentStatus = {"));
-    assert.match(status.slice(0, status.indexOf("};")), /\bworkerStale,/, "and it reaches the response");
-  });
+  // That the route judges the beat of this owner's agent, by the server's own
+  // clock and the owner's own tick, and says it in its answer, is asked of the
+  // route itself: app/api/grants/heartbeat.test.ts.
 
   it("the tick is read for the caller, and a failed read is the default, never the house's", () => {
     const fn = ROUTE.slice(ROUTE.indexOf("async function tickSecondsFor"));
