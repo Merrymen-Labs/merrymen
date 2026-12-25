@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BOOK, IDS, questionOf, type Id } from "./book";
-import { find } from "./find";
+import { find, leaning } from "./find";
 import { ASK } from "./words";
 
 const SAID: Partial<Record<Id, string>> = {
@@ -87,4 +87,11 @@ describe("which question is meant", () => {
   it("nothing written, or nothing that is a word, finds nothing and does not fall over", () => { for (const q of ["", "   ", "???", "\u0000", "🙂🙂", "a".repeat(5000), "$", "<b>"]) assert.doesNotThrow(() => find(q)); assert.equal(find("???").id, null); });
   it("what is close is offered, best first, and never more than three", () => { const f = find("something about my phone and my money"); assert.ok(f.close.length <= 3); assert.ok(find("the withdrawal of a friend from bolivia").close.includes("out")); });
   it("one question is found faster than anybody can see", () => { find("warm"); const t = performance.now(); for (let i = 0; i < 100; i++) find("so I put in like 100 bucks, can that all be gone?"); assert.ok((performance.now() - t) / 100 < 8, "slower than half a picture"); });
+});
+
+it("while somebody is still writing, what they are about to ask lies there already", () => {
+  const first: Record<string, string> = { "can i lo": "lose", "what is a mem": "memecoin", "what is u": "usdg", "is it sa": "safe", "do i need a wal": "wallet", stea: "whose", "can you ste": "whose", card: "card", sto: "stop", "are you a sc": "scam", "what if i lose my ph": "phone", "whats the fee": "cost", "how do you make mon": "earns", "can i use it in ger": "allowed", tax: "tax", nam: "name", "when do you st": "start", "how do i get my money bac": "out" };
+  for (const [typed, id] of Object.entries(first)) assert.equal(leaning(typed)[0], id, typed);
+  for (const [typed, id] of [["how do i get my mon", "out"], ["how old", "age"], ["lost my pass", "password"], ["who made", "who"]] as const) assert.ok(leaning(typed, 4).includes(id), typed);
+  for (const nothing of ["", "  ", "xq", "a", "zzzz", "qwertz"]) assert.deepEqual(leaning(nothing), [], nothing); assert.ok(leaning("how do i").length <= 3);
 });

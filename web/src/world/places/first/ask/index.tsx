@@ -9,9 +9,10 @@ import { useFrame } from "../../../frame/frame";
 import { usePose } from "../../../frame/him";
 import { InSky, OnHill } from "../../../frame/hill";
 import { HornArt } from "../../../frame/row";
-import { Bubble, Gold, Plate, Quill, Say } from "../../../kit";
+import { Bubble, Fold, Gold, Plate, Quill, Say } from "../../../kit";
 import { Touch } from "../../../kit/touch";
 import { useWords } from "../../../words";
+import { LINE, onWriting } from "../../home/talk/arrive";
 import { Beside } from "../beside";
 import { LYING, useFront } from "../front";
 import type { Opening } from "../others";
@@ -20,7 +21,7 @@ import { useOnce, type Drawn } from "../stand";
 import { askHref, askOf } from "./address";
 import { answerOf, BOOK, GROUPS, nextOf, pageOf, questionOf, type Does, type Id, type Step } from "./book";
 import { useEar } from "./ear";
-import { find } from "./find";
+import { find, leaning } from "./find";
 import { Slip } from "./slip";
 import { ASK } from "./words";
 
@@ -33,8 +34,11 @@ export default function Ask({ opening, step, drawn, seed, onGoOn }: { opening: O
   const none = !!own && own.id === null, id = none ? null : pageOf(askOf(here.open)), { a, b } = none ? ({ a: "aNone", b: "bNone" } as const) : answerOf(id, opening), words = say(a);
   useEffect(() => { if (id) asked.current.add(id); }, [id]);
 
-  // ── what one could ask next ──
-  const most = wide ? 4 : low ? 2 : 3, slips = useMemo(() => { const close = own ? own.close.filter((x) => x !== id) : []; return [...new Set([...close, ...nextOf(id, step, asked.current, most)])].slice(0, most); }, [id, own, step, most]);
+  // ── what one could ask next ── While somebody writes, what they seem to mean lies there already.
+  const most = wide ? 4 : low ? 2 : 3, after = useMemo(() => { const close = own ? own.close.filter((x) => x !== id) : []; return [...new Set([...close, ...nextOf(id, step, asked.current, most)])].slice(0, most); }, [id, own, step, most]);
+  const meant = useMemo(() => leaning(text, most), [text, most]), slips = meant.length ? meant : after;
+  // Whoever came by the quill in the row has the caret here at once; nobody else gets a keyboard.
+  useEffect(() => onWriting(), []);
 
   // ── they answer ──
   const does: Does = none ? { pose: "shrug" } : id === "start" && opening !== "trade" ? { pose: "gate" } : id ? BOOK[id].does : { act: "hello" };
@@ -64,11 +68,11 @@ export default function Ask({ opening, step, drawn, seed, onGoOn }: { opening: O
         {ear.state === "ask" ? <div className="fi-ear-ask" role="alert"><p>{say("hearConsent")}</p><p className="fi-golds"><Gold onPress={ear.yes}>{say("hearYes")}</Gold><Gold onPress={ear.no}>{say("hearNo")}</Gold></p></div>
           : <div className="fi-ask-line">
             {ear.state !== "none" ? <Touch className="fi-ear" onPress={ear.press} label={say(ear.state === "listening" ? "hearEnd" : "hear")} pressed={ear.state === "listening"} sound="tick"><HornArt state={ear.state === "listening" ? "open" : "idle"} size={62} /></Touch> : null}
-            <Quill quiet label={say("field")} placeholder={ear.state === "listening" ? say("hearing") : say("write")} value={text} onChange={setText} max={LONGEST} onSend={() => write(text)} sendLabel={say("send")} hint={ear.state === "refused" ? say("hearRefused") : ear.state === "nothing" ? say("hearNothing") : undefined} />
+            <Quill id={LINE} quiet label={say("field")} placeholder={ear.state === "listening" ? say("hearing") : say("write")} value={text} onChange={setText} max={LONGEST} onSend={() => write(text)} sendLabel={say("send")} hint={ear.state === "refused" ? say("hearRefused") : ear.state === "nothing" ? say("hearNothing") : undefined} />
           </div>}
         <div className="fi-ask-on"><Gold small onPress={() => setAll((on) => !on)}>{say("all")}</Gold><Plate small onPress={onGoOn}>{say("goOn")}</Plate></div>
       </div>
-      {all ? <section ref={list} className="fi-all">{GROUPS.map((g) => <div key={g.word}><Say as="h2" size="s">{say(g.word)}</Say><ul>{g.ids.map((x) => <li key={x}><Gold onPress={() => ask(x)} current={x === id}>{say(questionOf(x))}</Gold></li>)}</ul></div>)}</section> : null}
+      {all ? <section ref={list} className="fi-all">{GROUPS.map((g) => <Fold key={g.word} label={say(g.word)}><ul>{g.ids.map((x) => <li key={x}><Gold onPress={() => ask(x)} current={x === id}>{say(questionOf(x))}</Gold></li>)}</ul></Fold>)}</section> : null}
     </OnHill>
   </>;
 }

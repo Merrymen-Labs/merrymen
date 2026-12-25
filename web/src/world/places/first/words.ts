@@ -20,18 +20,19 @@ export const FIRST = {
 
   // ── meeting yours ──
   mLabel: "Meet yours", mHead: "Here is yours.",
-  mWhy: "Yours to keep with an email or X. It's free, and money comes last.",
+  mWhy: "Making it is free: an email or X, one number, one yes. Money comes last.",
   mName: "Its name", mTap: "tap the name to change it", mNoName: "A name, please. One letter is enough.",
   mAnother: "Another", mPrevious: "Previous", mLook: "Change the\u00a0look", mKeep: "Keep {name}", mKeepNobody: "Keep this one",
   mHave: "I have one already",
   mWait: "New ones wait until we let them trade. We can't give a date.",
   mForget: "This browser won't remember this face. Connect now to keep going.",
-  mHello0: "Hello. I'm {name}.", mHello1: "{name}. Pick me.", mHello2: "I'm {name}. Nice hill.", mHello3: "Hi. I brought my own bow.", mHello4: "I'm {name}. Shall we?", mHello5: "Hey. I'm {name}. I talk a lot.",
-  mRenamed: "{name}. I like it.",
+  // The name stands over their head already. What they say has none in it, so that it can be spoken.
+  mHello0: "Hello. I brought my own bow.", mHello1: "Pick me. I'm quick and stubborn.", mHello2: "Nice hill. Shall we?", mHello3: "Hi. I don't bite. Coins do.", mHello4: "Give me a limit. I'll grumble and keep it.", mHello5: "Hey. I talk a lot. Fair warning.", mHello6: "They said there would be soup.", mHello7: "Oh good. It's you.",
+  mRenamed: "I like it. That's me now.",
 
   // ── connecting ──
   cLabel: "Connect", cHead: "Connect, so {name} stays yours.", cHeadBack: "Welcome back. Connect as you did before.",
-  cWhy: "This makes you a wallet: an account for money that only you can open. Always come back the same way. Next you pick one number.",
+  cWhy: "This makes you a wallet: an account for money that only you can open. Next time, come in the same way.",
   cWhyBack: "Take the same way in as the first time. Each of them opens an account of its own.",
   cEmail: "With email", cX: "With X", cWallet: "Connect wallet",
   cWalletWhy: "Your wallet will ask you to sign one sentence. It proves that it is yours. It pays nothing and allows no trading.",

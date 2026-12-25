@@ -16,7 +16,7 @@ import { useDrawn, useOnce, type Drawn } from "./stand";
 import { Thing } from "./thing";
 import { FIRST } from "./words";
 
-const HELLO = ["mHello0", "mHello1", "mHello2", "mHello3", "mHello4", "mHello5"] as const;
+const HELLO = ["mHello0", "mHello1", "mHello2", "mHello3", "mHello4", "mHello5", "mHello6", "mHello7"] as const;
 export interface Meeting { one: Comer | null; drawn: Drawn; clouds: ReactNode; words: string | null; hasPrevious: boolean; another(): void; previous(): void; rename(name: string): void; named(): void }
 
 /** `name` is null until this browser has been asked what it remembers. `on`: this is the page where they are met; on the others they only stand there. */
@@ -33,10 +33,10 @@ export function useMeeting({ name, on, keepName }: { name: string | null; on: bo
   const another = () => { if (at < line.length - 1) { stand(line, at + 1); return; } const c = next.current ?? comer(one); stand([...line, one?.typed ? { ...c, name: one.name, typed: true } : c].slice(-24), Math.min(line.length, 23)); };
   const previous = () => { if (at > 0) stand(one?.typed ? line.map((c, i) => (i === at - 1 ? { ...c, name: one.name, typed: true } : c)) : line, at - 1); };
   const rename = (to: string) => { if (!one) return; if (!renamed) before.current = one.name; setRenamed(true); setLine((all) => all.map((c, i) => (i === at ? { ...c, name: to, typed: !!to.trim() } : c))); keep.current(to); };
-  const hello = one ? say(HELLO[one.hello % HELLO.length]!, { name: one.name }) : null, [liked, setLiked] = useState<number | null>(null);
-  const named = () => { if (!one || !renamed || !one.name.trim() || before.current === one.name) return; setRenamed(false); setLiked(one.n); if (drawn === "drawn" && on) void world.act({ key: `named:${Date.now()}`, kind: "kept", line: say("mRenamed", { name: one.name }), at: Date.now() }); };
+  const hello = one ? say(HELLO[one.hello % HELLO.length]!) : null, [liked, setLiked] = useState<number | null>(null);
+  const named = () => { if (!one || !renamed || !one.name.trim() || before.current === one.name) return; setRenamed(false); setLiked(one.n); if (drawn === "drawn" && on) void world.act({ key: `named:${Date.now()}`, kind: "kept", line: say("mRenamed"), at: Date.now() }); };
   useOnce(on && one ? `came:${one.n}` : null, drawn, () => { if (one && drawn === "drawn") void world.act({ key: `came:${one.n}:${Date.now()}`, kind: one.way, line: hello ?? "", at: Date.now() }); });
-  const words = !one ? null : liked === one.n && !renamed ? say("mRenamed", { name: one.name }) : one.name.trim() ? hello : null;
+  const words = !one ? null : liked === one.n && !renamed ? say("mRenamed") : one.name.trim() ? hello : null;
   return useMemo(() => ({ one, drawn, clouds, words, hasPrevious: at > 0, another, previous, rename, named }), [one, drawn, clouds, words, at, line, renamed]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

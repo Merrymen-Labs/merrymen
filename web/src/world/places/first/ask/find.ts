@@ -71,3 +71,15 @@ export function find(raw: string): Found {
   const all = sum1(told) || 1; for (const [id, s] of best) best.set(id, 0.78 * s + 0.22 * dilute * (sum1(told.filter((w) => speaks.get(id)!.has(w))) / all));
   const order = [...best].sort((a, b) => b[1] - a[1]), top = order[0]; return { id: top && top[1] >= (plain ? 0.7 : SURE) ? top[0] : null, close: order.filter(([, s]) => s >= CLOSE).slice(0, 3).map(([id]) => id) };
 }
+
+/** Every way in the book as it is written, and how often each word stands there: for somebody who is still writing. */
+const lines: { id: Id; text: string }[] = [], often = new Map<string, number>(), bare = (s: string) => s.toLowerCase().replace(/[’']/g, "").replace(/[^\p{L}\p{N}$ ]+/gu, " ").replace(/\s+/g, " ").trimStart();
+/** What somebody seems to be about to ask. The last word may be only half there. */
+export function leaning(raw: string, most = 3): Id[] {
+  if (!lines.length) for (const id of IDS) for (const way of [ASK[questionOf(id)], ...BOOK[id].ways.split("|")]) { const text = bare(way).trimEnd(); lines.push({ id, text }); for (const w of text.split(" ")) often.set(w, (often.get(w) ?? 0) + 1); }
+  const typed = bare(raw), got = new Map<Id, number>(), add = (id: Id, n: number) => got.set(id, (got.get(id) ?? 0) + n), vote = (f: Found, k: number) => [...new Set([...(f.id ? [f.id] : []), ...f.close])].forEach((id, i) => add(id, k * (f.id === id ? 3 : 1.6 / (i + 1)))); if (typed.trim().length < 3) return [];
+  // It is how one of the ways begins, or how one of them goes on after a few words of somebody's own.
+  const starts = new Map<Id, number>(); for (const l of lines) if (l.text.startsWith(typed)) starts.set(l.id, (starts.get(l.id) ?? 0) + 1); let sum = 0; for (const n of starts.values()) sum += n; for (const [id, n] of starts) add(id, (4 * n) / sum);
+  vote(find(raw), 1); const half = /[\p{L}\p{N}]{2,}$/u.exec(typed)?.[0]; if (half) { const all = [...often].filter(([w]) => w.length > half.length && w.startsWith(half)).sort((a, b) => b[1] - a[1]).slice(0, 6), n = all.reduce((s, [, k]) => s + k, 0); for (const [w, k] of all) vote(find(typed.slice(0, typed.length - half.length) + w), (1.4 * k) / n); }
+  return [...got].filter(([, n]) => n >= 0.25).sort((a, b) => b[1] - a[1]).slice(0, most).map(([id]) => id);
+}

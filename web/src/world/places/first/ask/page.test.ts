@@ -4,6 +4,7 @@ import { json, open, settle, type Standing } from "../stand-in";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { act } from "react";
+import { LINE, readyToWrite } from "../../home/talk/arrive";
 import First from "../index";
 import { FIRST_KEY, NOTHING, type Kept } from "../kept";
 import Visitor from "../visitor";
@@ -47,9 +48,15 @@ describe("asking them", () => {
   it("what it doesn't know it says, with their own words, a person to write to and something else to ask", () => visit("/create#ask", { kept: {} }, async (p) => {
     await write(p, "what is the weather in Paris"); await p.press(ASK.send); assert.equal(at(), "/create#ask"); says(p, "“what is the weather in Paris”", ASK.aNone, ASK.bNone); assert.equal(p.find(ASK.goMail)?.getAttribute("href"), "mailto:support@merrymen.dev"); assert.equal(slips(p).length, 3); never(p, ASK.aHere);
   }));
+  it("while somebody writes, what they mean lies there already, and one touch asks it", () => visit("/create#ask", { kept: {} }, async (p) => {
+    const before = p.sent.length; await write(p, "how do i get my money bac"); assert.equal(slips(p)[0]!.textContent, ASK.qOut); assert.equal(at(), "/create#ask"); await p.press(ASK.qOut); assert.equal(at(), "/create#ask-out"); says(p, ASK.aOut); assert.equal(p.sent.length, before); await write(p, "xq"); assert.ok(slips(p).length === 3);
+  }));
+  it("whoever came by the quill has the caret in the line, and nobody else gets a keyboard", async () => {
+    await visit("/create#ask", { kept: {} }, () => { assert.notEqual(document.activeElement?.id, LINE); }); await visit("/create#ask", { kept: {}, before: () => readyToWrite() }, (p) => { assert.equal(document.activeElement?.id, LINE); assert.equal(p.container.querySelectorAll(`#${LINE}`).length, 1); });
+  });
   it("nothing written, nothing asked", () => visit("/create#ask", { kept: {} }, async (p) => { await write(p, "   "); await p.press(ASK.send); says(p, ASK.aHere); never(p, ASK.aNone); }));
   it("all questions stand in one list, each once", () => visit("/create#ask", { kept: {} }, async (p) => {
-    assert.equal(p.container.querySelector(".fi-all"), null); await p.press(ASK.all); const all = [...p.container.querySelectorAll(".fi-all li")].map((e) => e.textContent); assert.equal(new Set(all).size, all.length); for (const id of IDS) if (!["hi", "thanks", "joke"].includes(id)) assert.ok(all.includes(ASK[questionOf(id)]), id); await p.press(ASK.qTax); says(p, ASK.aTax); assert.equal(p.container.querySelector(".fi-all"), null);
+    assert.equal(p.container.querySelector(".fi-all"), null); await p.press(ASK.all); for (const g of [ASK.gMe, ASK.gMoney, ASK.gSafe, ASK.gHouse]) { assert.equal(p.find(g)?.getAttribute("aria-expanded"), "false"); await p.press(g); } const all = [...p.container.querySelectorAll(".fi-all li")].map((e) => e.textContent); assert.equal(new Set(all).size, all.length); for (const id of IDS) if (!["hi", "thanks", "joke"].includes(id)) assert.ok(all.includes(ASK[questionOf(id)]), id); await p.press(ASK.qTax); says(p, ASK.aTax); assert.equal(p.container.querySelector(".fi-all"), null);
   }));
   it("when it starts to trade is what Merrymen says today, and nothing where nobody could read it", async () => {
     await visit("/create#ask-start", { kept: {}, opening: "trade" }, (p) => { says(p, ASK.aStart); never(p, ASK.aStartHeld, ASK.aStartUnread); });

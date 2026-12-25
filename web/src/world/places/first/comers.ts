@@ -18,7 +18,7 @@ export function comer(before: Comer | null, roll: () => number = dice): Comer {
   const other = <T,>(all: readonly T[], last: T | undefined): T => { const i = roll() % all.length, one = all[i]!; return one === last ? all[(i + 1) % all.length]! : one; };
   return {
     n: (before?.n ?? 0) + 1, look: lookFrom(roll(), before?.look), typed: before?.typed ?? false,
-    name: before?.typed ? before.name : other<string>(NAMES, before?.name), way: before ? other(WAYS, before.way) : "hello", hello: before ? other([0, 1, 2, 3, 4, 5], before.hello) : 0,
+    name: before?.typed ? before.name : other<string>(NAMES, before?.name), way: before ? other(WAYS, before.way) : "hello", hello: before ? other([0, 1, 2, 3, 4, 5, 6, 7], before.hello) : 0,
   };
 }
 /** Somebody who was here before comes back as they were. */
