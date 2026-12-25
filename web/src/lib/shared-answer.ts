@@ -62,7 +62,10 @@ export interface Shared<T> {
 
 export interface SharedAnswer<T> {
   get(): Promise<Shared<T>>;
-  /** What is kept may no longer be said: drop it, and any reading already under way. */
+  /**
+   * What is kept may no longer be said: drop it, and any reading already under
+   * way. Whoever waits for that reading is given the next one instead.
+   */
   forget(): void;
 }
 
@@ -79,13 +82,16 @@ async function atMost(work: Promise<unknown>, ms: number): Promise<void> {
 }
 
 export function sharedAnswer<T>(rules: SharedRules<T>): SharedAnswer<T> {
-  const now = rules.now ?? Date.now;
+  const now = rules.now ?? (() => Date.now());
   const waitMs = rules.waitMs ?? WAIT_MS;
   const hangMs = rules.hangMs ?? HANG_MS;
   let last: { value: T; began: number; ended: number } | null = null;
   /** What the newest failed reading said, if it said anything. */
   let said: T | null = null;
-  let flight: { began: number; done: Promise<void> } | null = null;
+  /** The reading under way. `end` lets go of whoever waits for it, however it ends. */
+  let flight: { began: number; done: Promise<void>; end: () => void } | null = null;
+  /** Goes up with every `forget`. */
+  let era = 0;
   let failures = 0;
   let restUntil = 0;
 
@@ -98,10 +104,11 @@ export function sharedAnswer<T>(rules: SharedRules<T>): SharedAnswer<T> {
   };
 
   const start = (): Promise<void> => {
-    if (flight && now() - flight.began >= hangMs) { flight = null; failed(null); }
+    if (flight && now() - flight.began >= hangMs) { flight.end(); flight = null; failed(null); }
     if (flight) return flight.done;
     if (now() < restUntil) return Promise.resolve();
-    const mine: { began: number; done: Promise<void> } = { began: now(), done: Promise.resolve() };
+    let end!: () => void;
+    const mine = { began: now(), done: new Promise<void>((over) => { end = over; }), end };
     const run = async () => {
       let value: T | null = null;
       let good = false;
@@ -115,7 +122,8 @@ export function sharedAnswer<T>(rules: SharedRules<T>): SharedAnswer<T> {
       restUntil = 0;
     };
     flight = mine;
-    return (mine.done = run());
+    void run().finally(end);
+    return mine.done;
   };
 
   /** The best that can be said right now, with nothing more to wait for. */
@@ -130,14 +138,20 @@ export function sharedAnswer<T>(rules: SharedRules<T>): SharedAnswer<T> {
 
   return {
     async get() {
-      const have = standing();
-      if (have.state === "fresh") return have;
-      const reading = start();
-      if (have.state === "stale") return have;
-      await atMost(reading, waitMs);
-      return standing();
+      const until = performance.now() + waitMs;
+      for (;;) {
+        const have = standing();
+        if (have.state === "fresh") return have;
+        const reading = start();
+        if (have.state === "stale") return have;
+        const asked = era;
+        await atMost(reading, Math.max(0, until - performance.now()));
+        if (asked === era || performance.now() >= until) return standing();
+      }
     },
     forget() {
+      era += 1;
+      flight?.end();
       last = null;
       said = null;
       flight = null;

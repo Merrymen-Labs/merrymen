@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { wrapSqlite, type Db } from "../../../worker/src/db";
+import { applyLedgerSchema } from "../../../worker/src/store";
 import { paperRecoveryBlocked, readPaperPerformance, readPaperReturn } from "./paper-return";
 
 test("paper return uses its recorded book, isolates epochs and live transitions", async () => {
@@ -111,6 +112,32 @@ test("only a genuinely missing legacy health table permits paper performance", a
       const legacy = "code" in error && error.code === "42P01";
       assert.equal(await paperRecoveryBlocked(failing, "a"), !legacy);
       assert.equal((await readPaperPerformance(failing, "a", 2))?.pnlBps ?? null, legacy ? 1000 : null);
+    }
+  } finally { raw.close(); }
+});
+
+test("the ends of a paper book are read as its ends, not by gathering the whole of it", async () => {
+  const raw = new DatabaseSync(":memory:");
+  const db = wrapSqlite(raw);
+  try {
+    await applyLedgerSchema(db);
+    const mark = raw.prepare("INSERT INTO equity (agent_id, eth_wei, cash_usdg, vault_usdg, positions_usdg, equity_usdg, at, epoch, mode) VALUES (?, '0', 0, 0, 0, ?, ?, 1, ?)");
+    raw.exec("BEGIN");
+    for (let at = 1; at <= 3_000; at++) { mark.run("0xabc", 1_000 + at, at, "paper"); mark.run("0xdef", 1_000 + at, at, "live"); }
+    raw.exec("COMMIT; ANALYZE");
+    const plans: string[] = [];
+    const seen: Db = { ...db, prepare(sql) {
+      const statement = db.prepare(sql);
+      return { ...statement, async get(...params) {
+        if (sql.includes("AS pnl_at")) plans.push(raw.prepare("EXPLAIN QUERY PLAN " + sql).all(...params as never[]).map((r) => String(r.detail)).join("\n"));
+        return statement.get(...params);
+      } };
+    } };
+    assert.equal((await readPaperPerformance(seen, "0xABC", 1))!.pnlUsdg, 2_999);
+    assert.equal(await readPaperPerformance(seen, "0xdef", 1), null);
+    for (const plan of plans) {
+      assert.equal(plan.match(/SEARCH equity USING INDEX equity_agent_run_normalized \(<expr>=\? AND epoch=\?\)/g)?.length, 3, plan);
+      assert.doesNotMatch(plan, /SCAN equity|TEMP B-TREE/);
     }
   } finally { raw.close(); }
 });

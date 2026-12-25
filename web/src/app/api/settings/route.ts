@@ -56,6 +56,7 @@ import { getSettingsStore, putSettingsIfUnchanged, readSettingsVersioned } from 
 import { agentNameSave } from "@/lib/settings-agent-name";
 import { clearsStaleProviderModel } from "@/lib/settings-llm-model";
 import { withoutEnergyReserve, withoutReserveBasket } from "@/lib/energy-reserve";
+import { dollarsChanged } from "@/lib/shown-dollars";
 import {
   botClaimForSave,
   isBotToken,
@@ -1011,6 +1012,9 @@ async function saveSettings(
       await botClaim?.undo().catch((u) => console.warn(`[settings] telegram bot claim not undone: ${u instanceof Error ? u.message : String(u)}`));
       throw e;
     }
+    // Whether their dollars may be shown is changed from this moment on, for
+    // every public answer that is being kept (shown-dollars.ts).
+    if (touched.has("publicBook")) dollarsChanged();
     // The claims made to match the token stored NOW, read back after this
     // write: the bot this account left, if it left one, is free for whoever
     // takes it next, and the one it stores stays claimed. After the write,

@@ -140,6 +140,23 @@ test("`forget` drops what is kept, and what a reading begun before it would have
   assert.deepEqual(await b.answer.get(), { value: "read afterwards", ageMs: 0, state: "fresh" });
 });
 
+test("whoever was waiting when it was dropped is given the next reading, not the dropped one and not nothing", async () => {
+  const b = bench({ waitMs: 2_000 });
+  let finish!: (v: string) => void;
+  b.next = () => new Promise<string>((done) => { finish = done; });
+  const waiting = [b.answer.get(), b.answer.get()];
+  await settle();
+  const old = finish;
+  b.next = async () => "after";
+  b.answer.forget();
+  const got = await Promise.all(waiting);
+  assert.deepEqual(got.map((one) => [one.value, one.state]), [["after", "fresh"], ["after", "fresh"]]);
+  assert.equal(b.reads, 2);
+  old("before");
+  await settle();
+  assert.equal((await b.answer.get()).value, "after");
+});
+
 test("a question with a subject is kept for each subject, and asking for made-up ones cannot fill the memory", async () => {
   const asked: string[] = [];
   const pages = sharedAnswers<string>({

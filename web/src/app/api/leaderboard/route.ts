@@ -9,10 +9,11 @@
  *
  * Percentage-only directory responses are shared-cacheable. A public-book
  * response is not stored, so turning publication off cannot replay its dollars.
+ *
+ * Both are worked out once for everybody and handed out while the next one is
+ * made (lib/public-board).
  */
-import { NextResponse } from "next/server";
-import { readLeaderboard } from "@/lib/read-leaderboard";
-import { readAgentDirectory } from "@/lib/agent-directory";
+import { publicBoard } from "@/lib/public-board";
 import { walletNotSupported } from "@/lib/route-guard";
 
 /**
@@ -38,16 +39,5 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
-  if (new URL(req.url).searchParams.get("view") === "directory") {
-    const directory = await readAgentDirectory();
-    return NextResponse.json(directory, {
-      headers: { "Cache-Control": directory.source === "none" ? "no-store" : "public, max-age=5, s-maxage=15" },
-    });
-  }
-  const r = await readLeaderboard();
-  const publishedBook = r.agents.some((agent) => agent.performance?.publicBook === true)
-    || r.retiredAgents.some((agent) => agent.pnlUsdg !== null);
-  return NextResponse.json(r, {
-    headers: { "Cache-Control": publishedBook ? "no-store" : "public, s-maxage=60, stale-while-revalidate=120" },
-  });
+  return new URL(req.url).searchParams.get("view") === "directory" ? publicBoard.directory(req) : publicBoard.board(req);
 }
