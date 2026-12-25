@@ -127,7 +127,7 @@ import { parseLinkedChatAt, parsePollHealth, tokenTagOf, type PollHealth } from 
 import { conditionAlertTimes } from "./telegram/condition-alert-state";
 import { linksToPromote } from "./telegram/link";
 import { livenessAlertLine, telegramLivenessVerdict } from "./telegram-liveness";
-import { makePgDb, tablePresent, translateSchema, withAdvisoryLock, type Db } from "./db";
+import { isTransientDbError, makePgDb, tablePresent, translateSchema, withAdvisoryLock, type Db } from "./db";
 import { BOOTSTRAP_FILE, BOOTSTRAP_SCHEMA_VERSION, type TenantBootstrapState } from "./bootstrap-state";
 import { deriveBootstrapAccounting } from "./bootstrap-source";
 import { diagnoseAccounting, diagnosisLines } from "./accounting-diagnosis";
@@ -3829,16 +3829,39 @@ let copiesClosed = false;
 /** The drain's final pass has applied the shared ledger schema once (retiredWorkerPass). */
 let drainLedgerSchemaReady = false;
 
+/**
+ * NO COPY WAS BEGUN, AND NOTHING IS IN DOUBT: the shared database did not
+ * answer the questions asked before a copy, or the marker that has to stand
+ * before its first row could not be written. No row was read, no cursor
+ * moved, no marker left. The book is what it was a pass ago, and so is the
+ * agent's right to go on with it: a copy whose rows fail to go up is treated
+ * the same way (mirrorTenant's per-table failures).
+ */
+class CopyNotStarted extends Error {
+  constructor(what: string, cause: unknown) {
+    super(`${what} (${errorKind(cause)})`, { cause });
+    this.name = "CopyNotStarted";
+  }
+}
+
 async function mirrorGuardedLedger(tenant: string, child: Db, shared: Db, home = childHome(tenant), stillOwned?: () => boolean, drainPass = false) {
   return mirrorSerially(tenant, async () => {
     if (copiesClosed && !drainPass) throw new Error("The fleet is being called home; no new ledger copy starts before the next owner's.");
     if (stillOwned && !stillOwned()) throw new Error("Ledger mirror no longer owns the current worker and lease.");
     if (ledgerSourceBlocked(home)) throw new Error("Ledger source is blocked; preserve the home and recover its accounting before rearming.");
-    await receiptSourceAllowsWrite(shared, tenant);
-    // Check the original witnesses BEFORE mirrorTenant can advance any cursor.
-    // Retrying a rebuilt source after that advancement can otherwise erase the
-    // shared position on the second pass, once its rewind evidence is gone.
-    const witnesses: CopyWitness[] = await assertLedgerSourceContinuity(child, shared, tenant);
+    let witnesses: CopyWitness[];
+    try {
+      await receiptSourceAllowsWrite(shared, tenant);
+      // Check the original witnesses BEFORE mirrorTenant can advance any cursor.
+      // Retrying a rebuilt source after that advancement can otherwise erase the
+      // shared position on the second pass, once its rewind evidence is gone.
+      witnesses = await assertLedgerSourceContinuity(child, shared, tenant);
+    } catch (e) {
+      // Only a database that did not answer. An answer that refuses, and
+      // anything nobody can name, stands the worker down as before.
+      if (isTransientDbError(e)) throw new CopyNotStarted("the shared database did not answer", e);
+      throw e;
+    }
     if (stillOwned && !stillOwned()) throw new Error("Ledger mirror ownership changed during its continuity proof.");
     // A PERPS WORKER'S ACCOUNT, AS THIS PROCESS HANDED IT OVER (perpsSlotAccounts):
     // the mirror copies only that account's perp rows, and once the Perps
@@ -3869,7 +3892,15 @@ async function mirrorGuardedLedger(tenant: string, child: Db, shared: Db, home =
     // the next supervisor can compare instead of refusing for good
     // (interruptedCopySettled).
     const book = String(lstatSync(path.join(home, "merrymen.db"), { bigint: true }).ino);
-    writeFileAtomicSync(marker, pendingCopyRecord(book, witnesses), 0o600, { durable: true });
+    try {
+      writeFileAtomicSync(marker, pendingCopyRecord(book, witnesses), 0o600, { durable: true });
+    } catch (e) {
+      // A full disk, most of all. Without its marker no copy may start, and
+      // this one has not. One that did get its name before the failure (the
+      // directory's own flush comes after the rename) stands for no copy.
+      try { rmSync(marker, { force: true }); } catch { /* judged by the next copy, or by interruptedCopySettled */ }
+      throw new CopyNotStarted("its marker cannot be written", e);
+    }
     const report = await mirrorTenant({ tenant, child, shared, ...(account ? { account } : {}) });
     if (stillOwned && !stillOwned()) throw new Error("Ledger mirror ownership changed during its copy; retain the recovery barrier.");
     if (report.restarted && Object.keys(report.restarted).length) {
@@ -12357,6 +12388,10 @@ async function mirrorRunningLedger(tenant: string, child: Db, shared: Db) {
     return await mirrorGuardedLedger(tenant, child, shared, childHome(tenant),
       () => children.get(tenant) === worker && !!lease && leases.get(tenant) === lease && lease.healthy());
   } catch (error) {
+    // NOTHING BEGAN, SO NOTHING IS UNCERTAIN (CopyNotStarted). A Postgres that
+    // restarts or a disk that is full is no reason to stop an agent that may
+    // have to sell: its own book has everything, and the next pass copies it.
+    if (error instanceof CopyNotStarted) throw error;
     // Do not await another mirror here: this pass may still have a queued
     // successor in mirrorSerially. Its pending marker/preflight refuses too.
     // killChild's exit barrier retains the home and this healthy lease.
@@ -12556,7 +12591,9 @@ async function mirrorLedgers(): Promise<void> {
         const counts = mirrorCountsLine(tenant, r);
         if (counts) log(counts);
       } catch (e) {
-        log(`ledger mirror: ${tenant} failed — ${e instanceof Error ? e.message : String(e)}`);
+        // One line an hour, not one a pass: it is every agent's at once.
+        if (e instanceof CopyNotStarted) sayTenantAlert(`mirror:${tenant}`, `[alert] ${tenant}: its ledger is not being copied — ${e.message}; it trades on from its own book, and the copy is tried again every pass`);
+        else log(`ledger mirror: ${tenant} failed — ${e instanceof Error ? e.message : String(e)}`);
       } finally {
         handle.close();
       }
