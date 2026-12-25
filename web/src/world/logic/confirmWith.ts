@@ -10,6 +10,7 @@
 import { commandFor, commandPayload } from "@/lib/chat-commands";
 import type { ChatController, ConfirmScope } from "@/terminal/chat-controller";
 import { fetchOpenOrder, followWindowMs, routeAnswer, serverPlacedAt, SNIPE_LOOKUP_MS } from "@/terminal/order-follow";
+import { leadsTo, saysOf } from "./command-words";
 import { leftOutOf } from "./settings-save";
 
 /** A request that acts, naming the owner it acts for, so the route can refuse anyone else's session (ConfirmScope.owner). */
@@ -136,7 +137,7 @@ export function confirmWith(chat: ChatController, coin?: string | null) {
     if (!cmd) return;
     try {
       if (cmd.via === "navigate") {
-        window.location.href = cmd.toFor ? cmd.toFor(proposal.args) : cmd.to!;
+        window.location.href = leadsTo(cmd, proposal.args);
         return;
       }
       if (cmd.via === "snipe") {
@@ -262,7 +263,7 @@ export function confirmWith(chat: ChatController, coin?: string | null) {
       // this server would answer the same yes the same way again.
       const missed = leftOutOf(put.body?.ignored, change);
       on.say({ role: "owner", text: "✓ Confirmed" });
-      on.say({ role: "agent", text: missed ?? `Done — ${cmd.say(proposal.args)}` });
+      on.say({ role: "agent", text: missed ?? `Done — ${saysOf(cmd, proposal.args)}` });
       on.setProposal(null);
       // What the model is told about the settings has just changed.
       on.refreshSettings();
