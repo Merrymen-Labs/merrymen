@@ -5,8 +5,8 @@
  * What sits on the body is held by the same bones as the body, so it can never come loose from it. What is held in a
  * hand is put away by itself as soon as that hand is wanted for something else, and comes back when it is free.
  */
-import { Matrix4, Mesh, Quaternion, SkinnedMesh, Vector2, Vector3, Vector4, type BufferGeometry, type Object3D, type ShaderMaterial, type Skeleton } from "three";
-import type { WornWord } from "../look";
+import { Box3, Matrix4, Mesh, Quaternion, SkinnedMesh, Vector2, Vector3, Vector4, type BufferGeometry, type Object3D, type ShaderMaterial, type Skeleton } from "three";
+import { WORN, type WornWord } from "../look";
 import type { Body } from "./body";
 import type { Dyes, Light } from "./ink";
 import type { Move } from "./moves";
@@ -37,15 +37,15 @@ type All = Made & { hat?: head.Hat } & Partial<hand.Held> & Partial<back.Back> &
 type Cutting = Omit<All, "live"> & { geo: BufferGeometry; live?: () => (x: never) => void };
 
 const ID = new Matrix4(), M = new Matrix4(), I = new Matrix4(), R = new Matrix4(), v = new Vector3(), x = new Vector3(), y = new Vector3(), z = new Vector3(), one = new Vector3(1, 1, 1), q = new Quaternion(), p2 = new Vector3(), s2 = new Vector3();
-const cuttings = new Map<string, Cutting>(), fits = new Map<Body, head.Fit>();
+const cuttings = new Map<string, Cutting>(), fits = new Map<string, head.Fit>();
 const ON: Partial<Record<WornWord, (s: Cut, f: head.Fit) => All>> = { ...pick(head, ["feather", "bandana", "beanie", "wizard", "tophat", "helm", "glasses", "shades", "monocle", "visor"]), ...pick(back, ["quiver", "backpack", "wings"]) }, HELD: Partial<Record<WornWord, (s: Cut, f: head.Fit) => All>> = pick(hand, ["bow", "staff", "lantern", "mug", "sword", "shield"]), ALIVE: Partial<Record<WornWord, (s: Cut, f: head.Fit) => All>> = pick(friend, ["fox", "owl", "frog"]);
 function pick(from: object, words: WornWord[]) { return Object.fromEntries(words.map((w) => [w, (from as Record<string, unknown>)[w]])) as Partial<Record<WornWord, (s: Cut, f: head.Fit) => All>>; }
-const AIR = new Set<string>(["fireflies", "leaves", "embers"]);
+const AIR = new Set<string>(WORN.air), TOP = new Set<string>(WORN.head), B = new Box3();
 
 /** Each thing is cut once for each body, however many people wear it. */
 export function cut(word: WornWord, body: Body): Cutting | null {
   const key = `${body.name} ${word}`, had = cuttings.get(key), make = ON[word] ?? HELD[word] ?? ALIVE[word]; if (had || !make) return had ?? null;
-  let fit = fits.get(body); if (!fit) fits.set(body, (fit = head.measure(body)));
+  let fit = fits.get(body.name); if (!fit) fits.set(body.name, (fit = head.measure(body)));
   const s = new Cut(body.names), made = make(s, fit), c = { ...made, geo: s.finish(ON[word] ? body : undefined) } as unknown as Cutting; cuttings.set(key, c); return c;
 }
 
@@ -112,6 +112,10 @@ export class Worn {
     const names = this.h.body.names, t = names.flatMap((n, i) => (/^tail\d/.test(n) ? [i] : [])); bones.set(t[0] ?? -2, t[t.length - 1] ?? -2); const t3 = h.tail ?? [0, 0, 0]; tail.set(t3[0] * cm, t3[1] * cm, t3[2] * cm, h.shade * cm);
   }
   loose() { this.fresh = true; for (const p of this.on.values()) p.loose(); }
+  /** The room taken by what sits on the head, in the world, as they hold it now. Empty when nothing does. */
+  over(out: Box3): Box3 {
+    out.makeEmpty(); const { h } = this; for (const [w, p] of this.on) { const top = TOP.has(w); if (!top && !(w === "frog" && !this.him.hat)) continue; const g = p.mesh.geometry; if (!g.boundingBox) g.computeBoundingBox(); if (top) M.fromArray(h.skel.boneMatrices!, h.body.at("head") * 16); else M.copy(p.mesh.matrix); out.union(B.copy(g.boundingBox!).applyMatrix4(M.premultiply(h.root.matrixWorld))); } return out;
+  }
   step(dt: number) {
     if (!this.on.size && !this.round.size) return; const { h, him, was } = this, e = h.root.matrixWorld.elements; this.clock += dt;
     him.at.set(e[12]!, e[13]!, e[14]!); him.size = Math.hypot(e[0]!, e[1]!, e[2]!) || 1; him.yaw = Math.atan2(e[8]!, e[10]!); if (this.fresh) { was.copy(him.at); him.pace = 0; him.up = 0; this.lag.set(0, 0, 0); }

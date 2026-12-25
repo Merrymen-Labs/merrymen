@@ -63,7 +63,8 @@ export class Dye {
     const was = gl.getRenderTarget(), auto = gl.autoClear;
     gl.autoClear = true; gl.setRenderTarget(this.target); gl.render(this.scene, FLAT); gl.setRenderTarget(was); gl.autoClear = auto;
   }
-  dispose() { this.target.dispose(); this.m.dispose(); }
+  /** The one square goes too: it belongs to everybody, and whoever needs it next sends it to the card again. */
+  dispose() { this.target.dispose(); this.m.dispose(); ONE.dispose(); }
 }
 
 /** The light everything in the world stands in. One object, shared by every material, changed in one place. */

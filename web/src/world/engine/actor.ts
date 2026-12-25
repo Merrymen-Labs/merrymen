@@ -159,6 +159,12 @@ export class Actor {
   flash(much: number, colour?: string) { this.ink.own.uFlash.value = much; if (colour) (this.ink.own.uFlashCol.value as Color).set(colour); }
   /** Everything hangs still, as if he had stood here a while. Call after putting him somewhere new. */
   still() { this.fresh = true; this.worn.loose(); }
+  /** All of them where it wants to be, at once: for a picture that is drawn once. `shut` closes their eyes. */
+  settle(shut = false) { this.still(); for (let i = 0; i < 4; i++) { this.step(0); for (const s of [this.yaw, this.pitch, this.attend, this.hold.L, this.hold.R, this.reach.L.w, this.reach.R.w]) s.jump(); } this.step(0); this.face.settle(shut); }
+  /** Between their eyes, the point of the chin and the top of the head, in their own space, as they hold it now. */
+  get eye() { const f = this.body.face; return new Vector3(f.cx, f.eye, f.z).applyMatrix4(this.headM); }
+  get chin() { const f = this.body.face; return new Vector3(f.cx, f.chin, f.z0).applyMatrix4(this.headM).y; }
+  get crown() { const f = this.body.face; return new Vector3(f.cx, 0.5, f.z0).applyMatrix4(this.headM).y; }
   dispose() { this.worn.dispose(); this.dye.dispose(); this.front.dispose(); this.ink.fill.dispose(); this.ink.line.dispose(); this.face.texture.dispose(); this.skel.dispose(); this.root.removeFromParent(); }
 
   /** A hand is asked for: sent somewhere, closed round something, given a thing, or moved by what they are doing. */

@@ -82,8 +82,8 @@ export class Face {
     for (const key of Object.keys(CALM) as (keyof Lines)[]) this.s[key] = new Spring(CALM[key], CALM[key], key.startsWith("open") ? 17 : 11, 0.85);
   }
   feel(m: Mood) { this.mood = m; const want = { ...CALM, ...MOODS[m] }; for (const key of Object.keys(CALM) as (keyof Lines)[]) this.s[key].to = want[key]; }
-  /** At once, for a still picture. */
-  settle() { for (const k of Object.keys(this.s) as (keyof Lines)[]) this.s[k].jump(); this.gx.jump(); this.gy.jump(); this.say.jump(); this.blink = 1; this.next = 1.5; this.was = ""; this.step(0, true); }
+  /** At once, for a still picture. `shut` is the same face in the middle of a blink. */
+  settle(shut = false) { for (const k of Object.keys(this.s) as (keyof Lines)[]) this.s[k].jump(); this.gx.jump(); this.gy.jump(); this.say.jump(); this.blink = shut ? 0 : 1; this.next = 1.5; this.was = ""; this.step(0, true); }
   close() { this.next = 0; }
   step(dt: number, now = false) {
     this.t += dt; this.sinceDraw += dt;
