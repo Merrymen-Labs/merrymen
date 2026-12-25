@@ -163,6 +163,8 @@ export const PERPS_BACK = {
 
 /** Signing in at the door of a hut. */
 export const DOOR = {
+  out: "Get money out of Perps", outShort: "Take out", outName: "your Perps account", reading: "One moment.", outSigning: "Wait, I'm signing.",
+  outPractice: "What Perps trades here is practice money, and that can't come out. Only something real that was sent to its own wallet can.", outReal: "This is real, and it lies in the wallet of your Perps hut.",
   loading: "One moment.", again: "Try again", reset: "Reset sign-in", over: "Start over", ways: "Ways to sign in",
   stuck: "Signing in couldn't start: {why}", slow: "Signing in is taking longer than usual.",
   stuckWhy: "A browser extension or a network filter may be in the way. Try again, open this page in a private window, or reset signing in on this browser.",
