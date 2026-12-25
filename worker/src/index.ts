@@ -6493,11 +6493,9 @@ async function main() {
 
   async function mergePoolPrices(prices: Map<string, PriceQuote>, agentId: string): Promise<void> {
     // Memecoins only, not merely "feedless". A Stock Token whose feed hasn't
-    // been published yet (BE today) is still ERC-8056: its value scales with
-    // uiMultiplier, while a pool quotes the whole-token price that already
-    // includes any split. Pricing one from a pool would need that difference
-    // handled everywhere it flows, so it simply isn't offered — such a token
-    // stays honestly unvalued until Chainlink lists it.
+    // been published yet (BE today) is a stock all the same: a pool is not
+    // offered in place of its feed, and it stays honestly unvalued until
+    // Chainlink lists it.
     // CLEARED AT THE TOP, so this pass's answer is the only one that survives it.
     //
     // The assignment below sits inside `if (noPool.length)`, which is the right
@@ -13071,8 +13069,8 @@ async function main() {
           else unpricedByDesign.push(p.symbol);
           continue;
         }
-        // `shares` is split-invariant, so it IS the raw balance in 18dp terms and
-        // the real multiplier applies on top — exactly the on-chain arithmetic.
+        // `shares` counts at multiplier 1.0, a unit of this book's own (paper.ts):
+        // it was bought by price × multiplier, and is valued by the same.
         const rawBalance = BigInt(Math.round(p.shares * 1e18));
         const price8 = BigInt(Math.round(px.priceUsd * 1e8));
         positions.push({
@@ -13087,8 +13085,7 @@ async function main() {
           price8,
           priceStale: px.stale,
           priceSource: px.source,
-          // Same helper the funded path uses, so paper and live can't drift into
-          // two different definitions of what a position is worth.
+          // Same helper the funded path uses, with this book's own unit (above).
           valueUsdg: positionValueUsdg({ rawBalance, uiMultiplier: mul, price8, decimals: 18 }),
         });
       }

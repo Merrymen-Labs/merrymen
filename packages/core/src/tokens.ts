@@ -11,8 +11,9 @@
  * issuer-trust-class assets (like USDC) and bound per-asset exposure accordingly.
  *
  * Stock Tokens implement ERC-8056 (Scaled UI Amount): raw ERC-20 balances never
- * rebase; corporate actions (splits/dividends) change uiMultiplier(). ALL position
- * math must go through the multiplier — a split is not a crash.
+ * rebase; corporate actions (splits/dividends) change uiMultiplier(). Every price
+ * we read is of one token and counts them already, so a split is neither a crash
+ * nor a gain, and no value is multiplied by it (worker/src/positions.ts).
  *
  * Chainlink stock feeds run 24/5 (underlying markets) even though tokens trade 24/7:
  * weekend prices are stale by design — strategies must treat staleness as expected
@@ -71,9 +72,8 @@ export interface CustomToken {
  *
  * `source` is REQUIRED, never optional with a default. A field someone forgot to
  * set must not silently read as "trustworthy". It is also load-bearing for
- * VALUATION, not just display: chainlink quotes USD per ERC-8056 UI share (the
- * multiplier applies), while pool and broker quote the market's own unit, which
- * already reflects any split (the multiplier must NOT apply) — see
+ * VALUATION, not just display: what one unit of a source's price is, and that
+ * each of them already reflects any split, is decided source by source in
  * worker/src/positions.ts, valuationMultiplierFor.
  */
 export interface PriceQuote {

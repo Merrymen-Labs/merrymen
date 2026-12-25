@@ -72,17 +72,9 @@ describe("a v4 mark is a weaker kind of evidence, and stays one", () => {
   });
 
   it("values a whole ERC-20, like every other pool", () => {
-    // The exhaustive switch in positions.ts exists so a new source cannot
-    // silently inherit Chainlink's per-SHARE unit. v4 changed the venue, not
-    // the unit.
-    assert.equal(valuationMultiplierFor("v4", 10n ** 18n), UI_MULTIPLIER_ONE);
-    assert.equal(valuationMultiplierFor("v4", 5n * 10n ** 18n), UI_MULTIPLIER_ONE);
-  });
-
-  it("still differs from chainlink, which quotes per SHARE", () => {
-    const ui = 2n * 10n ** 18n;
-    assert.equal(valuationMultiplierFor("chainlink", ui), ui);
-    assert.notEqual(valuationMultiplierFor("v4", ui), ui);
+    // The exhaustive switch in positions.ts exists so a new source's unit is
+    // decided and not inherited. v4 changed the venue, not the unit.
+    assert.equal(valuationMultiplierFor("v4"), UI_MULTIPLIER_ONE);
   });
 });
 

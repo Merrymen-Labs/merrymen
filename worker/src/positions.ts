@@ -1,14 +1,17 @@
 /**
  * ERC-8056 (Scaled UI Amount) position accounting.
  *
- * Stock Token raw balances NEVER rebase — corporate actions (splits, stock
- * dividends) adjust uiMultiplier() instead. Every position valuation must go
- * through the multiplier: on a 2-for-1 split the multiplier doubles and the
- * reference price halves, so value is unchanged. Skipping the multiplier makes
- * a split look like a 50% crash and trips the drawdown breaker on nothing.
+ * Stock Token raw balances NEVER rebase: a corporate action (a split, a stock
+ * dividend) moves uiMultiplier() instead, the number of shares that one token
+ * stands for. The token is worth the same the day before and the day after.
  *
- * UI shares  = rawBalance × uiMultiplier / 1e18
- * USD value  = UI shares × chainlinkPrice / 1e8
+ * AND EVERY PRICE WE READ IS OF ONE TOKEN, the feeds' too. Robinhood says so
+ * (docs.robinhood.com/chain/building-with-stock-tokens: the feed's price already
+ * includes the multiplier), and so does the chain: on 25 December 2026 a pool
+ * paid within 3 % of the feed's price for one token of all 24 stocks, for the
+ * one whose multiplier stands at 8.0 as for those at 1.0.
+ *
+ * USD value  = rawBalance / 10^decimals × price8 / 1e8
  * USDG (6dp) = USD value × 1e6
  */
 
@@ -21,7 +24,7 @@ export interface Position {
   token: `0x${string}`;
   /** Raw ERC-20 balance in the token's own decimals — what transfer() moves. */
   rawBalance: bigint;
-  /** ERC-8056 multiplier, 1e18 = 1.0. Always 1e18 for non-ERC-8056 tokens. */
+  /** ERC-8056 multiplier, 1e18 = 1.0. Always 1e18 for non-ERC-8056 tokens. Kept to be shown; the value does not need it. */
   uiMultiplier: bigint;
   /** ERC-20 decimals — 18 for stock tokens, whatever the owner declared otherwise. */
   decimals: number;
@@ -35,13 +38,17 @@ export interface Position {
    * say so rather than presenting both as the same kind of fact.
    */
   priceSource: PriceQuote["source"];
-  /** Multiplier-aware value in USDG units (6dp). */
+  /** What it is worth, in USDG units (6dp). */
   valueUsdg: bigint;
 }
 
 /**
  * rawBalance(10^decimals) × uiMultiplier(1e18) × price8(1e8) → USDG(6dp).
  * Single division so precision is lost exactly once.
+ *
+ * `uiMultiplier` is what the price's unit asks for (`valuationMultiplierFor`):
+ * 1.0 for a holding on the chain. Only the practice book counts its shares in a
+ * unit of its own (paper.ts).
  *
  * `decimals` defaults to 18 — every Stock Token and WETH — but a memecoin can be
  * 6 or 9, and assuming 18 there would undervalue the position by a factor of a
@@ -142,26 +149,22 @@ export interface PositionsRead {
 export const UI_MULTIPLIER_ONE = 10n ** 18n;
 
 /**
- * Which multiplier a price source's unit implies.
+ * Which multiplier a price source's unit implies: 1.0, for every one there is.
  *
- * A Chainlink feed quotes USD per ERC-8056 UI SHARE, so the multiplier converts
- * raw → shares before pricing. A pool quotes USD per WHOLE ERC-20 TOKEN, and a
- * broker quotes USD per SHARE AS THE BROKER COUNTS IT — in both cases the
- * market's own unit, which already reflects any split. Applying the multiplier
- * to those counts the split twice: after a 2-for-1 the position reads double,
- * the high-water mark ratchets to a peak that never happened, a performance fee
- * accrues on it, and the drawdown breaker trips when the phantom unwinds.
+ * A Chainlink feed of Robinhood's and a pool quote USD per WHOLE ERC-20 TOKEN,
+ * and a broker quotes USD per SHARE AS THE BROKER COUNTS IT. Each of them
+ * already reflects every split. Applying the multiplier once more counts the
+ * split twice: after a 2-for-1 the position reads double, the high-water mark
+ * ratchets to a peak that never happened, a performance fee accrues on it, and
+ * the drawdown breaker trips when the phantom unwinds.
  *
- * An exhaustive switch on purpose. This used to be `source === "pool" ? 1e18 :
- * uiMultiplier`, where every FUTURE source silently fell into the Chainlink arm
- * — which is exactly the wrong default for every source added since, "broker"
- * included. Now a new member of the union fails to compile until someone
- * decides its unit here, on this comment, deliberately.
+ * STILL A SWITCH, AND EXHAUSTIVE ON PURPOSE: a new member of the union fails to
+ * compile until someone decides its unit here, on this comment, deliberately.
  */
-export function valuationMultiplierFor(source: PriceQuote["source"], uiMultiplier: bigint): bigint {
+export function valuationMultiplierFor(source: PriceQuote["source"]): bigint {
   switch (source) {
+    // One token, by the feed itself: the head of this file says how that is known.
     case "chainlink":
-      return uiMultiplier;
     case "pool":
     case "broker":
     // A Pons bonding curve quotes USD per whole ERC-20, exactly as a pool does.
@@ -194,10 +197,8 @@ export function valuationMultiplierFor(source: PriceQuote["source"], uiMultiplie
  * Just the multipliers, for callers with no on-chain balance to read.
  *
  * Paper mode needs these and can't get them from readPositions: it never queries
- * balances, because the book IS the ledger. But uiMultiplier is a property of the
- * TOKEN, not of any holding — it's just as real for a simulated position as a
- * funded one. Without it a stock split halves the paper book overnight and trips
- * the drawdown breaker on a corporate action that cost nobody anything.
+ * balances, because the book IS the ledger. That book counts its shares at
+ * multiplier 1.0 (paper.ts), so it buys, marks and sells with the multiplier.
  *
  * Fails closed exactly like readPositions: a token whose multiplier can't be read
  * lands in `unreadable` rather than defaulting to 1.0, because silently assuming
@@ -348,8 +349,8 @@ export async function readPositions(
     // value is still held, and the routing that sells it needs its balance.
     balances.set(t.address.toLowerCase(), rawBalance);
 
-    // Held, but unvaluable: an unreadable multiplier mis-prices post-split. Fail
-    // closed — flag, don't drop. (Only ERC-8056 tokens have one to read.)
+    // A stock token that does not answer for itself is not valued on a guess.
+    // Fail closed — flag, don't drop. (Only ERC-8056 tokens have one to read.)
     let uiMultiplier = 10n ** 18n;
     if (multAt !== null) {
       const mult = results[multAt];
@@ -371,7 +372,7 @@ export async function readPositions(
     }
 
     const decimals = t.decimals ?? 18;
-    const valuationMultiplier = valuationMultiplierFor(price.source, uiMultiplier);
+    const valuationMultiplier = valuationMultiplierFor(price.source);
     positions.push({
       symbol: t.symbol,
       token: t.address,
