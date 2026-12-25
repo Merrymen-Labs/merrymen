@@ -408,6 +408,50 @@ an operator environment setting, never a tenant settings field.
 > (`0x89e5db8b5aa49aa85ac63f691524311aeb649eba`) before telling owners it works;
 > the policy is not in this repo.
 
+### The flat price (off until you turn it on)
+
+One price per agent for a number of days, paid in USDG by the owner's own
+signature. Nothing is taken from a trade or a gain, and nothing renews by
+itself. An agent nobody has paid for rests: it opens nothing new and asks no
+model about a new coin. Its sales, stops and sell rules, the look at what it
+holds, its owner's own orders, renewing and taking money out go on as before.
+Code: `worker/src/plan/`. Self-hosted never has a price, whatever is set.
+
+Set the same values on **both** `web` and `orchestrator`:
+
+| variable | value |
+|---|---|
+| `MERRYMEN_PLAN` *(optional)* | unset/`off` nothing is read, asked or said · `watch` payments are read and counted, no owner sees or feels anything · `on` owners see the price and unpaid agents rest. Anything else is `off` |
+| `MERRYMEN_PLAN_ADDRESS` | where payments go, on Robinhood Chain. Without a valid one the plan is `off`, said once in the log. To move, put the new address first and keep the old one behind a comma: what is sent there still counts |
+| `MERRYMEN_PLAN_SINCE` | the start day, `2027-02-01` (00:00 UTC). Without one `on` counts as `watch` |
+| `MERRYMEN_PLAN_USD` *(optional)* | the price in dollars, `15` |
+| `MERRYMEN_PLAN_DAYS` *(optional)* | how long one payment lasts, `30` |
+| `MERRYMEN_PLAN_FREE_DAYS` *(optional)* | free days from the first real buy, `7` |
+| `MERRYMEN_PLAN_NOTICE_DAYS` *(optional)* | an agent that existed before the start day is free until then and this many days, `30` |
+
+A value nobody can read turns the plan `off`, and the log names the variable.
+
+- **What counts as paid.** A transfer of USDG to the address, 64 blocks deep,
+  from any account the owner ever had here or from their own wallet. It is
+  counted once, by its transaction and log index. "Paid until" is stored
+  nowhere: it is worked out from `plan_payments`, `plan_prices` and
+  `plan_standstills`. Less than a period stays as credit. A payment made while
+  the price changes counts at the price the owner saw.
+- **Days on which the fleet did not run** for more than an hour are added for
+  everybody, `FLEET_HALT` and a time with the plan off included. To give
+  everybody more days, add a row to `plan_standstills`.
+- **What could not be read counts as paid.** A worker rests only on a word from
+  the orchestrator that is less than an hour old; when payments could not be
+  read for an hour, nobody rests.
+- **Turning it on:** 1. `watch` on `orchestrator`, deploy it; the log says
+  `plan: watch …`. 2. Send one payment and look at
+  `GET /api/ops/plan?who=1` (the operator's token, as for the heartbeat): it
+  shows who would be paid until when. 3. Set the start day and `on` on
+  `orchestrator`, then the same on `web`.
+- **Turning it off:** `web` first, then `orchestrator`. Workers started without
+  it ask nobody. What was paid stays on the books, and the days of the pause are
+  added when it is on again.
+
 ### Posting on X (opt-in per owner; off until the X app is configured)
 
 An owner can connect an X account in Settings and let their Merryman post on
