@@ -1,8 +1,8 @@
 /**
  * What a new drawing of the private withdrawal leans on: one word for what is
  * on the table, and which press is dead when. The money itself, that a lost
- * answer never makes a second payment, is held through the old drawing in
- * terminal/gloam-withdrawal.test.ts and in lib/gloam-withdrawal.test.ts.
+ * answer never makes a second payment, is played through on the page in
+ * places/money/gloam-out.test.ts and held in lib/gloam-withdrawal.test.ts.
  */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
