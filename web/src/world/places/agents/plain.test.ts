@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { performanceOf } from "@/terminal/agent-performance";
 import type { ProfileAgent } from "@/terminal/profile-view";
-import { statsParts } from "@/terminal/profile-view";
+import { CHART_WINDOWS, statsParts, thesisOfHow } from "@/terminal/profile-view";
 import { HISTORY_WORDS, returnNotes } from "../../logic/useAgentProfile";
 import { bookWords } from "../../logic/useBookSwitch";
 import { sayOf } from "../../words";
@@ -24,6 +24,13 @@ test("figures and times come through untouched", () => {
   assert.equal(plain("Recorded gas cost this accounting period: $0.21. 2 trades had gas we could not price; this is not the full cost."), "Network fees on record: $0.21. 2 trades had fees we could not price, so this is not all of it.");
   assert.equal(plain("Chart: time-weighted return over the last 7 days, adjusted for deposits and withdrawals."), "The land is its return over the last 7 days, with money put in and taken out left aside.");
   assert.equal(plain("1,204+ paper trades"), "1,204+ practice trades"); assert.equal(plain("avg hold 7h 12m"), "holds for about 7h\u00a012m");
+});
+test("how it goes about it, over which time and what it keeps to itself are said in the words of this place, and read in English as before", () => {
+  const all = [...(["steady-basket", "weekend-gap", "even-keel", "dip-hunter", "trencher"] as const).map((id) => thesisOfHow({ kind: "strategy", name: id })), thesisOfHow({ kind: "model", model: null, provider: null }), thesisOfHow({ kind: "model", model: "glm-5", provider: "Groq" })].filter(Boolean);
+  assert.ok(all.length >= 6, String(all.length)); const known = Object.values(AGENTS) as string[]; const marked = sayOf(Object.fromEntries(Object.keys(AGENTS).map((k) => [k, `<${k}>`])) as unknown as typeof AGENTS);
+  for (const s of all) { assert.match(profile.plain(s, marked), /^<how\w+>$/, s); if (!/ via /.test(s)) assert.equal(plain(s), s.replace("it follows", "it watches")); }
+  assert.equal(plain("Reads the market and decides each trade with glm-5 via Groq."), "Reads the market and decides each trade with glm-5, by way of Groq."); assert.ok(known.includes(plain("This agent keeps its positions private.")));
+  for (const w of CHART_WINDOWS) assert.match(profile.plain(`This agent's history is shorter than ${w.words}.`, sayOf({ ...AGENTS, pshorter: "<{time}>", over24H: "a", over7D: "b", over30D: "c", overALL: "d" } as unknown as typeof AGENTS)), /^<[abcd]>$/, w.words);
 });
 test("a sentence nobody foresaw is shown as it came", () => { assert.equal(plain("Something new."), "Something new."); });
 test("what an open book shows is said whole in the words of this place, whichever way it stands", () => {

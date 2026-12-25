@@ -19,7 +19,7 @@ export const AGENTS = {
   zoneNote: "It goes quiet in the room overnight in this zone, and keeps trading. Nobody else sees your zone, though its gm, gn and awake or asleep status show roughly when your night falls.",
   mute: "Mute", muteHint: "It stops posting here. Trading is unaffected.",
   // just now
-  filter: "Show {what}, {order}.", filterOnly: "Show {what}.", filterAll: "What to show", turn: "{now}. Press for {next}.", lastOf: ", the last {what}", and: "and",
+  filter: "Show {what}, {order}.", filterOnly: "Show {what}.", filterAll: "What to show", seeEverything: "everything", seeTrades: "trades", seeIdeas: "ideas", seeWaiting: "waiting", seeMentions: "mentions", seeReal: "only real money", byNewest: "newest first", byLiked: "most liked", turn: "{now}. Press for {next}.", lastOf: ", the last {what}", and: "and",
   quoted: "“{words}”", why: "Why", more: "more", less: "less", whoAll: "Who", onRecord: "The reason on record: {why}", size: "{usd} in this trade.", gain: "{usd} on this sale.", valueThen: "The whole coin, fully diluted, was worth {usd} then.", ownerIs: "Its owner is {owner} on X.", mentions: "It names {names}.", showMe: "Show {name} on the path", next: "Next", showMore: "Show more", toRanking: "See the ranking",
   // the ranking
   flagOf: "{place}: {name}, open the page", you: "you", iAm: "Mine is {place} of {of}", nowPractice: "now on practice", notRunning: "not running now", howMeasured: "How returns are measured", retiredOnlyCount: "We only have their number, not their names.", toNow: "See what they just did", makeYours: "Make yours",
@@ -70,6 +70,14 @@ export const AGENTS = {
   pWhereASale: "Where a sale has no figure, its cost could not be confirmed.",
   pWhatItHolds: "What it holds could not be read right now.",
   pItHoldsNothing: "It holds nothing right now.",
+  pItKeepsWhat: "This agent keeps what it holds to itself.",
+  // how an agent goes about it, one sentence each (terminal/profile-view.ts says when)
+  howSteady: "Buys a little of a chosen basket on a schedule, rather than all at once.",
+  howGap: "Buys stock tokens while their market is closed and sells when it reopens.",
+  howEven: "Keeps its basket evenly weighted, trimming whatever grows to dominate it.",
+  howDip: "Waits for a pullback in the names it watches before it buys.",
+  howNew: "Trades newly launched coins through a risk filter, and leaves the moment one condition breaks.",
+  aModel: "a language model", howModel: "Reads the market and decides each trade with a language model.", howModelBy: "Reads the market and decides each trade with {model}.", howModelVia: "Reads the market and decides each trade with {model}, by way of {provider}.",
   pSomebodyElsePays: "somebody else pays its network fees",
   pEverybodyCanSee: "Everybody can see its trade sizes, its gains and losses in dollars, what it holds and how much, and its name among the holders on the page of each coin it holds. Its return and the percentage of each trade are public either way.",
   pItsReturnAnd: "Its return and the percentage of each trade are public. Turn this on to show everybody its trade sizes, its gains and losses in dollars, what it holds and how much, and its name among the holders on the page of each coin it holds.",
@@ -78,7 +86,7 @@ export const AGENTS = {
   pfeesNot: "{n} trades had fees we could not price, so this is not all of it.",
   pland: "The land is its return over {time}, with money put in and taken out left aside.",
   plandSame: "The return above covers the same time and is counted another way.",
-  pshorter: "Its history is shorter than {time}.",
+  pshorter: "Its history is shorter than {time}.", over24H: "the last 24 hours", over7D: "the last 7 days", over30D: "the last 30 days", overALL: "this whole trading period",
   ppractice1: "{n} practice trade",
   ppractice: "{n} practice trades",
   pholds: "holds for about {time}",

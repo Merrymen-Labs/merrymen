@@ -5,12 +5,14 @@
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Touch, cx } from "../../kit/touch";
-import { ORDER_WORDS, SHOWS, SHOW_WORDS, type NewsOrder, type Show } from "../../logic/news-rows";
+import { SHOWS, type NewsOrder, type Show } from "../../logic/news-rows";
 import { useWords } from "../../words";
 import { glue } from "./glue";
 import { AGENTS } from "./words";
 
 const HOLD = 420;
+const SEE = { everything: "seeEverything", trades: "seeTrades", ideas: "seeIdeas", waiting: "seeWaiting", mentions: "seeMentions", real: "seeReal" } as const satisfies Record<Show, keyof typeof AGENTS>;
+const BY = { newest: "byNewest", liked: "byLiked" } as const satisfies Record<NewsOrder, keyof typeof AGENTS>;
 /** The word after this one, and round again. */
 export const after = <T,>(all: readonly T[], one: T): T => all[(all.indexOf(one) + 1) % all.length]!;
 
@@ -31,9 +33,9 @@ export function Filter({ show, order, orders, onShow, onOrder }: { show: Show; o
   useEffect(() => { if (open) list.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true }); }, [open]);
   const shut = () => { setOpen(false); document.getElementById(id)?.focus({ preventScroll: true }); };
   const keys = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); shut(); return; } const d = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0; if (!d) return; e.preventDefault(); const all = [...(list.current?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])], i = all.indexOf(document.activeElement as HTMLElement); all[(i + d + all.length) % all.length]?.focus(); };
-  const what = <Turning id={id} words={SHOW_WORDS[show]} next={SHOW_WORDS[after(SHOWS, show)]} open={open} onStep={() => { setOpen(false); onShow(after(SHOWS, show)); }} onOpen={() => setOpen(true)} />;
+  const what = <Turning id={id} words={say(SEE[show])} next={say(SEE[after(SHOWS, show)])} open={open} onStep={() => { setOpen(false); onShow(after(SHOWS, show)); }} onOpen={() => setOpen(true)} />;
   return <div className="ag-filter">
-    <p>{glue(orders ? say.with("filter", { what, order: <Touch className="mw-gold" onPress={() => onOrder(other)} label={say("turn", { now: ORDER_WORDS[order], next: ORDER_WORDS[other] })}><span className="mw-dots" key={order}>{ORDER_WORDS[order]}</span></Touch> }) : say.with("filterOnly", { what }))}</p>
-    {open && <div ref={list} className="ag-filter-all" role="radiogroup" aria-label={say("filterAll")} onKeyDown={keys}>{SHOWS.map((s) => <Touch key={s} role="radio" checked={s === show} tab={s === show ? 0 : -1} className={cx("ag-filter-one", s === show && "ag-filter-now")} onPress={() => { onShow(s); shut(); }}>{SHOW_WORDS[s]}</Touch>)}</div>}
+    <p>{glue(orders ? say.with("filter", { what, order: <Touch className="mw-gold" onPress={() => onOrder(other)} label={say("turn", { now: say(BY[order]), next: say(BY[other]) })}><span className="mw-dots" key={order}>{say(BY[order])}</span></Touch> }) : say.with("filterOnly", { what }))}</p>
+    {open && <div ref={list} className="ag-filter-all" role="radiogroup" aria-label={say("filterAll")} onKeyDown={keys}>{SHOWS.map((s) => <Touch key={s} role="radio" checked={s === show} tab={s === show ? 0 : -1} className={cx("ag-filter-one", s === show && "ag-filter-now")} onPress={() => { onShow(s); shut(); }}>{say(SEE[s])}</Touch>)}</div>}
   </div>;
 }

@@ -39,17 +39,28 @@ const SAID: Record<string, keyof typeof AGENTS> = {
   "A sale with no return is one whose cost could not be confirmed.": "pWhereASale",
   "Public holdings are unavailable right now.": "pWhatItHolds",
   "No current positions reported.": "pItHoldsNothing",
+  "This agent keeps its positions private.": "pItKeepsWhat",
+  // how it goes about it
+  "Buys a little of a chosen basket on a schedule, rather than all at once.": "howSteady",
+  "Buys stock tokens while their market is closed and sells when it reopens.": "howGap",
+  "Keeps its basket evenly weighted, trimming whatever grows to dominate it.": "howEven",
+  "Waits for a pullback in the names it follows before it buys.": "howDip",
+  "Trades newly launched coins through a risk filter, and leaves the moment one condition breaks.": "howNew",
+  "Reads the market and decides each trade with a language model.": "howModel",
   "Gasless: every trade sponsored": "pSomebodyElsePays",
   // the open book
   "Anyone can see this agent's trade sizes and dollar P&L, what it holds and how much, and its name as a holder on the token pages of what it holds. Its return and the percentage on each trade are public either way.": "pEverybodyCanSee",
   "Its return and the percentage on each trade are public. Turn this on to also publish its trade sizes and dollar P&L, what it holds and how much, and its name as a holder on the token pages of what it holds.": "pItsReturnAnd",
 };
+const OVER: Record<string, keyof typeof AGENTS> = { "the last 24 hours": "over24H", "the last 7 days": "over7D", "the last 30 days": "over30D", "this whole trading period": "overALL" };
+const over = (time: string, say: Speak): string => (OVER[time] ? say(OVER[time]) : time);
 const SHAPES: [RegExp, (m: RegExpMatchArray, say: Speak) => string][] = [
   [/^Recorded gas cost this accounting period: (.+?)\.(?: (\d+) trades had gas we could not price; this is not the full cost\.)?$/, (m, say) => `${say("pfees", { sum: m[1]! })}${m[2] ? ` ${m[2] === "1" ? say("pfeesNot1") : say("pfeesNot", { n: m[2] })}` : ""}`],
-  [/^Chart: time-weighted return over (.+?), adjusted for deposits and withdrawals\.( It covers the same period as the net return above; the two are calculated differently\.)?$/, (m, say) => `${say("pland", { time: m[1]! })}${m[2] ? ` ${say("plandSame")}` : ""}`],
-  [/^This agent's history is shorter than (.+)\.$/, (m, say) => say("pshorter", { time: m[1]! })],
+  [/^Chart: time-weighted return over (.+?), adjusted for deposits and withdrawals\.( It covers the same period as the net return above; the two are calculated differently\.)?$/, (m, say) => `${say("pland", { time: over(m[1]!, say) })}${m[2] ? ` ${say("plandSame")}` : ""}`],
+  [/^This agent's history is shorter than (.+)\.$/, (m, say) => say("pshorter", { time: over(m[1]!, say) })],
   [/^([\d,]+\+?) paper (trades?)$/, (m, say) => say(m[2] === "trade" ? "ppractice1" : "ppractice", { n: m[1]! })],
   [/^avg hold (.+)$/, (m, say) => say("pholds", { time: m[1]!.replace(/ (?=\d)/g, "\u00a0") })],
+  [/^Reads the market and decides each trade with (.+?)(?: via (.+))?\.$/, (m, say) => (m[2] ? say("howModelVia", { model: m[1] === "a language model" ? say("aModel") : m[1]!, provider: m[2] }) : say("howModelBy", { model: m[1]! }))],
   [/^Joined (.+)$/, (m, say) => say("psince", { day: m[1]! })],
   [/^P&L measured (.+)$/, (m, say) => say("pmeasured", { when: m[1]! })],
 ];
