@@ -6,7 +6,7 @@
  * however strange the outfit. Its fourth channel says what the paint is on: skin, hair, or anything else.
  */
 import {
-  AlwaysDepth, BackSide, Color, DepthTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NearestFilter, NoBlending, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, Vector2, Vector3, Vector4,
+  AlwaysDepth, BackSide, Color, DepthTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NearestFilter, NoBlending, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, SRGBColorSpace, Vector2, Vector3, Vector4,
   WebGLRenderTarget, type Object3D, type Texture, type WebGLRenderer,
 } from "three";
 import type { Body } from "./body";
@@ -25,11 +25,11 @@ export class Dye {
   constructor(size: number) {
     this.target = new WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 4 });
     this.m = new ShaderMaterial({
-      uniforms: { tPaint: { value: null }, tParts: { value: null }, uRef: { value: Array.from({ length: 8 }, () => new Vector4()) }, uCol: { value: Array.from({ length: 8 }, () => new Vector4()) } },
+      uniforms: { tPaint: { value: null }, tParts: { value: null }, uRef: { value: Array.from({ length: 8 }, () => new Vector4()) }, uCol: { value: Array.from({ length: 8 }, () => new Vector4()) }, uTone: { value: Array.from({ length: 8 }, () => new Color()) } },
       depthTest: false, depthWrite: false, depthFunc: AlwaysDepth, blending: NoBlending,
       vertexShader: /* glsl */ `varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D tPaint, tParts; uniform vec4 uRef[8], uCol[8]; varying vec2 vU;
+        uniform sampler2D tPaint, tParts; uniform vec4 uRef[8], uCol[8]; uniform vec3 uTone[8]; varying vec2 vU;
         const vec3 L = vec3(0.2126, 0.7152, 0.0722);
         void main(){
           vec3 p = texture2D(tPaint, vU).rgb, m = texture2D(tParts, vU).rgb, o = vec3(0.0); float y = dot(p, L);
@@ -37,9 +37,10 @@ export class Dye {
           w[0] = (1.0-m.r)*(1.0-m.g)*(1.0-m.b); w[1] = m.r*(1.0-m.g)*(1.0-m.b); w[2] = m.r*m.g*(1.0-m.b); w[3] = (1.0-m.r)*m.g*(1.0-m.b);
           w[4] = (1.0-m.r)*(1.0-m.g)*m.b; w[5] = (1.0-m.r)*m.g*m.b; w[6] = m.r*(1.0-m.g)*m.b; w[7] = m.r*m.g*m.b;
           for (int i = 0; i < 8; i++) {
-            // The folds are how much lighter or darker the paint is than its own middle; the new colour takes them over, a little softer.
-            float k = y / uRef[i].x; k = k < 1.0 ? pow(max(k, 0.02), uRef[i].y) : 1.0 + (k - 1.0) * uRef[i].z;
-            vec3 c = uCol[i].rgb * min(k, 2.4); float over = max(max(c.r, c.g), c.b); if (over > 1.0) c = mix(c / over, vec3(1.0), min(0.6, (over - 1.0) * 0.5));
+            // The folds are how much lighter or darker the paint is than its own middle, and its streaks are how its colour leaves it; the new colour takes both over.
+            vec3 k = mix(vec3(y / uRef[i].x), p / max(uTone[i], vec3(0.003)), 0.6);
+            k = mix(pow(clamp(k, 0.02, 1.0), vec3(uRef[i].y)), 1.0 + (max(k, 1.0) - 1.0) * uRef[i].z, step(1.0, k));
+            vec3 c = uCol[i].rgb * min(k, 2.6); float over = max(max(c.r, c.g), c.b); if (over > 1.0) c = mix(c / over, vec3(1.0), min(0.6, (over - 1.0) * 0.5));
             o += w[i] * mix(p, c, uCol[i].a);
           }
           gl_FragColor = vec4(sqrt(clamp(o, 0.0, 1.0)), clamp(w[3] * 0.5 + (w[1] + w[2]) * 1.0, 0.0, 1.0));
@@ -55,7 +56,8 @@ export class Dye {
     for (let i = 0; i < 8; i++) {
       const want = i ? dyes[ORDER[i - 1]!] : undefined, r = body.ref[i]!;
       // Dark paint has little room for folds and its ratios run wild, so it is trusted less.
-      ref[i]!.set(Math.max(r[0], 0.004), r[0] < 0.06 ? 0.45 : 0.72, r[0] < 0.06 ? 0.18 : 0.55, 0);
+      ref[i]!.set(Math.max(r[0], 0.004), r[0] < 0.06 ? 0.6 : 0.9, r[0] < 0.06 ? 0.34 : 0.75, 0);
+      (u.uTone!.value as Color[])[i]!.setRGB(r[1] / 255, r[2] / 255, r[3] / 255, SRGBColorSpace);
       if (want) { c.set(want); col[i]!.set(c.r, c.g, c.b, 1); } else col[i]!.set(0, 0, 0, 0);
     }
     const was = gl.getRenderTarget(), auto = gl.autoClear;
@@ -69,7 +71,7 @@ export class Light {
   readonly u = {
     /** Towards the sun, in the world. */
     uSun: { value: new Vector3(-0.45, 0.62, 0.64).normalize() },
-    uLit: { value: new Color(1.24, 1.17, 1.08) },
+    uLit: { value: new Color(1.1, 1.04, 0.97) },
     /** What shade does to a colour: multiplied, so black stays black. */
     uShade: { value: new Color("#a897d6") },
     /** The line of light on the far side. */
@@ -83,6 +85,24 @@ export class Light {
     uShadowOn: { value: 0 },
     uPx: { value: new Vector2(1, 1) },
   };
+}
+
+/**
+ * What stands before a face when it is looked at from the front: fringe, hood, side locks. The shade they throw is
+ * this picture slid along the light, which keeps its edge as clean as if it had been drawn there.
+ */
+export function fringe(gl: WebGLRenderer, body: Body, dye: Dye, box: Vector4, size = 256): WebGLRenderTarget {
+  const t = new WebGLRenderTarget(size, size, { minFilter: LinearFilter, magFilter: LinearFilter });
+  const m = new ShaderMaterial({
+    side: DoubleSide, uniforms: { uBox: { value: box }, uZ: { value: body.face.z - 0.036 }, uY: { value: body.face.eye }, tDye: { value: dye.target.texture } },
+    vertexShader: /* glsl */ `attribute float aFace; uniform vec4 uBox; varying vec2 vU; varying float vK, vZ, vY;
+      void main(){ vU = uv; vK = aFace; vZ = position.z; vY = position.y; gl_Position = vec4((position.x - uBox.x) / uBox.z * 2.0, (position.y - uBox.y + uBox.w * 0.5) / uBox.w * 2.0, -position.z, 1.0); }`,
+    fragmentShader: /* glsl */ `uniform sampler2D tDye; uniform float uZ, uY; varying vec2 vU; varying float vK, vZ, vY;
+      void main(){ float a = texture2D(tDye, vU).a; if (vK > 0.5 || vZ < uZ || vY < uY || (a > 0.3 && a < 0.7)) discard; gl_FragColor = vec4(1.0); }`,
+  });
+  const q = new Mesh(body.full, m), sc = new Scene(), was = gl.getRenderTarget(), bg = gl.getClearColor(new Color()), al = gl.getClearAlpha(), auto = gl.autoClear;
+  q.frustumCulled = false; sc.add(q); gl.autoClear = true; gl.setClearColor(0, 0); gl.setRenderTarget(t); gl.render(sc, FLAT); gl.setRenderTarget(was); gl.setClearColor(bg, al); gl.autoClear = auto; m.dispose();
+  return t;
 }
 
 const HEAD = /* glsl */ `
@@ -108,14 +128,17 @@ export const SHADOW = /* glsl */ `
   }
 `;
 
-export function skinInk(body: Body, dye: Dye, face: Texture | null, light: Light, box: Vector4) {
-  const own = { tDye: { value: dye.target.texture }, tFace: { value: face }, uFace: { value: box }, uFaceOn: { value: face ? 1 : 0 }, uFlash: { value: 0 }, uFlashCol: { value: new Color("#fff6e6") }, uGlow: { value: 0 }, uFade: { value: 1 } };
+export function skinInk(body: Body, dye: Dye, face: Texture | null, light: Light, box: Vector4, front: Texture | null = null) {
+  const f = body.face, own = { tFringe: { value: front }, uFringe: { value: front ? 1 : 0 },
+    /** The sun and the eye of whoever looks, as his own head sees them. */
+    uFaceSun: { value: new Vector3(0, 0.5, 0.8) }, uFaceEye: { value: new Vector3(0, f.eye, 3) }, uFaceZ: { value: f.z - 0.002 }, uSee: { value: 0.5 }, uBall: { value: new Vector3(f.cx, f.eye + 0.03, f.z0 + 0.022) },
+    uTips: { value: new Color("#8fe3c4") }, tDye: { value: dye.target.texture }, tFace: { value: face }, uFace: { value: box }, uFaceOn: { value: face ? 1 : 0 }, uFlash: { value: 0 }, uFlashCol: { value: new Color("#fff6e6") }, uGlow: { value: 0 }, uFade: { value: 1 } };
   const fill = new ShaderMaterial({
     uniforms: { ...light.u, ...own }, side: DoubleSide,
     vertexShader: /* glsl */ `${HEAD}
-      uniform mat4 uShadowM; varying vec2 vU; varying vec3 vN, vB, vE, vW; varying float vF; varying vec4 vS;
+      attribute float aFace; uniform mat4 uShadowM; varying vec2 vU; varying vec3 vN, vB, vE, vW; varying float vK; varying vec4 vS;
       void main(){
-        vU = uv; vB = position; vF = normal.z;
+        vU = uv; vB = position; vK = aFace;
         ${SKIN}
         vec4 w = modelMatrix * vec4(transformed, 1.0); vW = w.xyz; vN = mat3(modelMatrix) * objectNormal; vE = cameraPosition - w.xyz;
         vS = uShadowM * vec4(w.xyz + normalize(vN) * 0.012, 1.0);
@@ -123,35 +146,54 @@ export function skinInk(body: Body, dye: Dye, face: Texture | null, light: Light
       }`,
     fragmentShader: /* glsl */ `
       ${SHADOW}
-      uniform sampler2D tDye, tFace; uniform vec3 uSun, uLit, uShade, uRimTo, uRim, uFlashCol; uniform vec4 uFace, uAir; uniform float uFaceOn, uFlash, uGlow;
-      varying vec2 vU; varying vec3 vN, vB, vE, vW; varying float vF; varying vec4 vS;
+      uniform sampler2D tDye, tFace, tFringe; uniform vec3 uSun, uLit, uShade, uRimTo, uRim, uFlashCol, uFaceSun, uFaceEye, uBall, uTips; uniform vec4 uFace, uAir; uniform float uFaceOn, uFlash, uGlow, uFringe, uFaceZ, uSee;
+      varying vec2 vU; varying vec3 vN, vB, vE, vW; varying float vK; varying vec4 vS;
+      bool inside(vec2 q) { return q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0; }
       void main(){
         vec4 d = texture2D(tDye, vU); vec3 c = d.rgb * d.rgb; vec3 n = normalize(vN), e = normalize(vE); if (!gl_FrontFacing) n = -n;
         // Paint made for a grey room is a little dull out here.
-        c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.14), 0.0);
         float skin = smoothstep(0.3, 0.42, d.a) * (1.0 - smoothstep(0.58, 0.7, d.a)), hair = smoothstep(0.75, 0.9, d.a);
-        float l = dot(n, uSun), lit = smoothstep(0.02, 0.075, l + skin * 0.1), sun = sunlit(vS);
-        // The face keeps its light: a cast shadow falls on it only from hair and hat, not from its own nose.
-        lit *= sun;
-        vec3 deep = uShade * mix(vec3(1.0), vec3(1.16, 0.98, 0.93), skin);
-        float under = smoothstep(0.35, 0.95, -n.y) * 0.35;
-        vec3 shade = c * deep * (1.0 - under);
-        // Skin never goes as dark as cloth: light gets into it.
-        shade = mix(shade, c * uLit * vec3(0.98, 0.86, 0.84), skin * 0.34);
+        c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.12 - 0.12 * skin), 0.0);
+        bool on = vK > 0.5; vec2 q = vec2((vB.x - uFace.x) / uFace.z + 0.5, (uFace.y - vB.y) / uFace.w);
+        // Hair is lit as the round thing it covers, so the light falls on it in a few big shapes and not on every strand.
+        vec3 from = vB - uBall; float far = length(from), ball = hair * (1.0 - smoothstep(0.1, 0.16, far)); from /= max(far, 0.001);
+        float l = mix(dot(n, uSun), dot(from, uFaceSun), ball * 0.6), sun = mix(sunlit(vS), 1.0, ball), lit = smoothstep(0.02, 0.075, l + skin * 0.06);
+        // A face is never shaded by its own small shapes. Only its turn from the light counts, and the hair that hangs before it.
+        if (on) {
+          lit = smoothstep(0.0, 0.05, l - 0.2); sun = 1.0;
+          if (uFringe > 0.5) { vec2 by = clamp(vec2(uFaceSun.x, -uFaceSun.y) / max(uFaceSun.z, 0.3) * 0.0062, vec2(-0.0075), vec2(0.0075)) / uFace.zw, h = q + by; if (inside(h)) sun = 1.0 - smoothstep(0.35, 0.65, texture2D(tFringe, vec2(h.x, 1.0 - h.y)).r); }
+        }
+        lit *= sun * (1.0 - step(vK, -0.5));
+        c = mix(c, c * 0.5 + uTips * 0.5, ball * 0.3 * smoothstep(0.1, -0.45, from.y));
+        float under = smoothstep(0.35, 0.95, -n.y) * 0.35 * (on ? 0.4 : 1.0);
+        vec3 shade = c * uShade * (1.0 - under);
+        // Skin never goes as dark as cloth: light gets into it, and reddens where the shade begins.
+        vec3 flesh = c * mix(uShade, vec3(1.02, 0.70, 0.66), 0.62) * 1.04 * (1.0 - under);
+        shade = mix(shade, flesh, skin);
         vec3 o = mix(shade, c * uLit, lit);
-        // Hair catches the sky in one bent band.
-        float up = dot(normalize(n + vec3(0.0, 0.12 * sin(vU.x * 190.0) , 0.0)), normalize(uSun * 0.5 + e * 0.35 + vec3(0.0, 0.75, 0.0)));
-        o += hair * smoothstep(0.80, 0.83, up) * (1.0 - smoothstep(0.885, 0.915, up)) * (0.012 + 0.9 * c) * (0.25 + 0.75 * lit);
-        // The drawn face, projected from the front onto skin that looks forward.
+        o = mix(o, c * vec3(1.4, 0.84, 0.68), skin * lit * (1.0 - lit) * 2.6);
+        // Hair catches the sky in one bent band, broken where the strands part.
+        if (hair > 0.5) {
+          vec3 eh = normalize(uFaceEye - vB); float w = atan(from.x, from.z + 0.25), band;
+          if (ball > 0.4) {
+            float z1 = abs(fract(w * 3.1 + 0.13) - 0.5), z2 = abs(fract(w * 8.3 + 0.4) - 0.5), y = from.y - 0.34 - 0.3 * clamp(eh.y, -0.3, 0.6), low = 0.02 - 0.12 * z1 * z2 * 4.0 - 0.03 * z2, top = 0.07 + 0.03 * z1 - 0.05 * z2;
+            vec2 to = normalize(eh.xz * 0.7 + normalize(uFaceSun.xz + 1e-4) * 0.45); float side = smoothstep(0.35, 0.42, dot(normalize(from.xz), to) - 0.12 * z2);
+            band = smoothstep(low, low + 0.012, y) * (1.0 - smoothstep(top - 0.012, top, y)) * side;
+            float s1 = abs(fract(w * 5.3 + 0.27) - 0.5), s2 = abs(fract(w * 11.9 + 0.7) - 0.5); band = max(band, 0.34 * smoothstep(0.455, 0.47, max(s1, s2 * 0.985)) * smoothstep(low - 0.34 * z2 - 0.1, low - 0.34 * z2, y) * (1.0 - smoothstep(low - 0.01, low, y)) * side);
+          } else { float up = dot(normalize(n + vec3(0.0, 0.12 * sin(vU.x * 190.0), 0.0)), normalize(uSun * 0.5 + e * 0.35 + vec3(0.0, 0.75, 0.0))); band = smoothstep(0.86, 0.87, up) * (1.0 - smoothstep(0.9, 0.91, up)); }
+          float white = smoothstep(0.1, 0.5, dot(c, vec3(0.2126, 0.7152, 0.0722))); vec3 shine = mix(c * 1.75 + 0.02, uTips * (0.5 + 0.35 * white), 0.62 * (1.0 - 0.8 * white));
+          o = mix(o, shine * (0.35 + 0.65 * lit), band * 0.9 * (1.0 - step(vK, -0.5)));
+        }
+        // The drawn face lies on the front of his head, and shows a little through hair that hangs before it.
         if (uFaceOn > 0.5) {
-          vec2 q = vec2((vB.x - uFace.x) / uFace.z + 0.5, (uFace.y - vB.y) / uFace.w);
-          if (vF > 0.12 && q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0 && skin > 0.05) {
-            vec4 f = texture2D(tFace, q); vec3 fc = f.rgb / max(f.a, 0.001);
-            o = mix(o, fc * fc * mix(uShade * 1.25 + 0.12, vec3(1.0), max(lit, 0.35)), f.a * skin);
-          }
+          float much = on ? 1.0 : 0.0;
+          if (!on && hair > 0.5 && vB.z > uFaceZ - 0.012) { vec3 r = normalize(vB - uFaceEye); if (r.z < -0.35) { vec3 p = vB + r * ((uFaceZ - vB.z) / r.z); q = vec2((p.x - uFace.x) / uFace.z + 0.5, (uFace.y - p.y) / uFace.w); much = uSee; } }
+          if (much > 0.0 && inside(q)) { vec4 f = texture2D(tFace, q); vec3 fc = f.rgb / max(f.a, 0.004); o = mix(o, fc * fc * mix(mix(uShade, vec3(1.0, 0.82, 0.8), 0.5), vec3(1.04, 1.02, 1.0), lit), f.a * much); }
         }
         float edge = 1.0 - max(dot(n, e), 0.0), rim = smoothstep(0.52, 0.62, edge * (0.55 + 0.75 * max(dot(n, uRimTo), 0.0))) * smoothstep(-0.05, 0.3, dot(n, uRimTo));
-        o = mix(o, o * 0.45 + uRim * (0.35 + 0.65 * sqrt(max(c, 0.0))), rim * 0.75);
+        o = mix(o, o * 0.45 + uRim * (0.35 + 0.65 * sqrt(max(c, 0.0))), rim * (on ? 0.45 : 0.75 * (1.0 - ball * (1.0 - smoothstep(0.55, 0.8, 1.0 - dot(from, normalize(uFaceEye - vB)))))));
+        // Bright colours lean over instead of burning out.
+        float top = max(max(o.r, o.g), o.b); if (top > 0.8) { float to = 0.8 + 0.2 * (1.0 - exp((0.8 - top) / 0.2)); float x = (top - to) * 0.24; o = o * to / top + x * vec3(0.15 * step(o.r, o.b), o.r > o.b ? 0.9 : 0.6, 0.3); }
         o = mix(o, uAir.rgb, uAir.a);
         o = mix(o, uFlashCol, uFlash) + c * uGlow;
         gl_FragColor = vec4(o, 1.0);

@@ -11,10 +11,10 @@
  *
  * One call a frame, `step(dt)`. It makes no objects while it runs.
  */
-import { Bone, Color, Group, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3, type WebGLRenderer } from "three";
+import { Bone, Color, Group, Matrix4, Object3D, PerspectiveCamera, Quaternion, Skeleton, SkinnedMesh, SRGBColorSpace, Vector3, type WebGLRenderer, type WebGLRenderTarget } from "three";
 import type { Body } from "./body";
 import { Face, type FaceLook, type Mood } from "./face";
-import { Dye, Light, skinInk, type Dyes } from "./ink";
+import { Dye, fringe, Light, skinInk, type Dyes } from "./ink";
 import { sample, type Frames, type Move } from "./moves";
 import { between, clamp, fromArc, mix, mul, mulInv, Spring, toArc, turn, unit } from "./turn";
 
@@ -25,7 +25,7 @@ type Part = "arms" | "armL" | "armR" | "head" | "top";
 type Hang = { bone: number; len: number; dir: [number, number, number]; k: number; d: number; g: number; r: number; tail: Float64Array; was: Float64Array; thigh: number; fwd: number; back: number; trunk: boolean; soft: number };
 
 const ID = new Matrix4(), Y = new Vector3(0, 1, 0);
-const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion(), m1 = new Matrix4();
+const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion(), q2 = new Quaternion(), m1 = new Matrix4();
 const a3 = new Float32Array(3), b3 = new Float32Array(3), a4 = new Float32Array(4), b4 = new Float32Array(4), c4 = new Float32Array(4);
 
 /** The bones are posed here and handed to the graphics card as they are, so the library must not pose them again. */
@@ -45,7 +45,7 @@ export class Actor {
   readonly wind = new Vector3();
   /** How much he follows with his head what he looks at. */
   readonly attend = new Spring(1, 1, 5);
-  private readonly skel: OwnBones; private readonly ink: ReturnType<typeof skinInk>; private readonly dye: Dye;
+  private readonly skel: OwnBones; private readonly ink: ReturnType<typeof skinInk>; private readonly dye: Dye; private readonly front: WebGLRenderTarget; private readonly headM = new Matrix4();
   private readonly B: number; private readonly n: number; private readonly map: number[];
   private readonly tb: Float32Array; private readonly to: Float32Array; private readonly t2: Float32Array;
   private readonly out: Float32Array; private readonly vel: Float32Array; private readonly offX: Float32Array; private readonly offV: Float32Array;
@@ -72,11 +72,13 @@ export class Actor {
 
     this.dye = new Dye(o.dye ?? 1024); this.dye.mix(gl, body, look.dyes);
     this.face = new Face(body, look.face, o.face ?? 512, o.seed ?? 1); this.face.settle();
-    this.ink = skinInk(body, this.dye, this.face.texture, light, this.face.box); this.ink.line.uniforms.uWide!.value = o.ink ?? 1;
+    this.front = fringe(gl, body, this.dye, this.face.box); this.ink = skinInk(body, this.dye, this.face.texture, light, this.face.box, this.front.texture); this.ink.line.uniforms.uWide!.value = o.ink ?? 1;
     this.skel = new OwnBones(body.names.map(() => new Bone()), body.names.map(() => new Matrix4())); this.skel.computeBoneTexture();
     const g = o.lite ? body.lite : body.full;
     this.mesh = new SkinnedMesh(g, this.ink.fill); this.line = new SkinnedMesh(g, this.ink.line);
     for (const m of [this.mesh, this.line]) { m.bindMode = "detached"; m.bind(this.skel, ID); m.frustumCulled = false; }
+    // Hair before the face lets it show through, so the paint has to know where it is being looked at from.
+    this.mesh.onBeforeRender = (_g, _s, cam) => { if (cam instanceof PerspectiveCamera) (this.ink.own.uFaceEye.value as Vector3).setFromMatrixPosition(cam.matrixWorld).applyMatrix4(m1.multiplyMatrices(this.root.matrixWorld, this.headM).invert()); };
     this.root.add(this.mesh, this.line, this.grip.L, this.grip.R, this.head, this.chest, this.hips);
 
     // which bones an arm, a head or the whole top half takes with it, the spine sharing the difference
@@ -141,12 +143,15 @@ export class Actor {
   close(side: Side, much: number) { this.hold[side].to = much; }
   /** Sends a hand to a place in the world, as far as the arm goes. `much` 0 lets it go again. */
   hand(side: Side, to: Vector3 | null, much = 1) { const r = this.reach[side]; if (to) r.at.copy(to); r.w.to = to ? much : 0; }
-  wear(look: Look) { this.dye.mix(this.gl, this.body, look.dyes); this.face.look = look.face; this.face.redraw(); this.face.step(0, true); }
+  wear(look: Look) {
+    this.dye.mix(this.gl, this.body, look.dyes);
+    const t = this.body.ref[2]!, tips = this.ink.own.uTips.value as Color; if (look.dyes.tips) tips.set(look.dyes.tips); else tips.setRGB(t[1] / 255, t[2] / 255, t[3] / 255, SRGBColorSpace);
+    this.face.look = look.face; this.face.redraw(); this.face.step(0, true); }
   /** A white (or any) flash over the whole of him, 0 to 1. */
   flash(much: number, colour?: string) { this.ink.own.uFlash.value = much; if (colour) (this.ink.own.uFlashCol.value as Color).set(colour); }
   /** Everything hangs still, as if he had stood here a while. Call after putting him somewhere new. */
   still() { this.fresh = true; }
-  dispose() { this.dye.dispose(); this.ink.fill.dispose(); this.ink.line.dispose(); this.face.texture.dispose(); this.skel.dispose(); this.root.removeFromParent(); }
+  dispose() { this.dye.dispose(); this.front.dispose(); this.ink.fill.dispose(); this.ink.line.dispose(); this.face.texture.dispose(); this.skel.dispose(); this.root.removeFromParent(); }
 
   // ── one frame ─────────────────────────────────────────────────────────
   private play1(p: Play, dt: number, t: Float32Array, h: Float32Array) {
@@ -233,6 +238,8 @@ export class Actor {
       bm[o + 12] = wp[i * 3]! - (m0 * px + m4 * py + m8 * pz); bm[o + 13] = wp[i * 3 + 1]! - (m1_ * px + m5 * py + m9 * pz); bm[o + 14] = wp[i * 3 + 2]! - (m2 * px + m6 * py + m10 * pz); bm[o + 15] = 1;
     }
     this.skel.boneTexture!.needsUpdate = true;
+    this.headM.fromArray(bm, at.head! * 16);
+    this.root.getWorldQuaternion(q1).multiply(q2.set(wq[at.head! * 4]!, wq[at.head! * 4 + 1]!, wq[at.head! * 4 + 2]!, wq[at.head! * 4 + 3]!)); (this.ink.own.uFaceSun.value as Vector3).copy(this.light.u.uSun.value).applyQuaternion(q1.invert());
     const put = (o: Object3D, b: number, add?: Vector3, q?: Quaternion) => { o.quaternion.set(wq[b * 4]!, wq[b * 4 + 1]!, wq[b * 4 + 2]!, wq[b * 4 + 3]!); o.position.set(wp[b * 3]!, wp[b * 3 + 1]!, wp[b * 3 + 2]!); if (add) o.position.add(v3.copy(add).applyQuaternion(o.quaternion)); if (q) o.quaternion.multiply(q); };
     put(this.grip.L, at.handL!, this.gripAt.L, this.gripQ.L); put(this.grip.R, at.handR!, this.gripAt.R, this.gripQ.R); put(this.head, at.head!); this.head.scale.setScalar(hs); put(this.chest, at.upperChest!); put(this.hips, at.hips!);
   }

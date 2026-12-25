@@ -1,0 +1,15 @@
+/* The frame round every place: sky, hill, corners, the row at the bottom. Loaded by WorldApp only. */
+.fsky { position: absolute; inset: 0; overflow: hidden; background: #33347f; contain: strict; }
+.fsky-bands { position: absolute; left: -4%; top: 0; width: 108%; height: 100%; }
+.fsky-stars i { position: absolute; border-radius: 50%; background: #fff6e6; animation: fsky-star 5s ease-in-out infinite; }
+@keyframes fsky-star { 50% { opacity: .25; } }
+.fsky-sun { position: absolute; left: 0; top: 0; width: min(44vw, 300px); aspect-ratio: 1; transform: translate(-50%, -50%) translate(68vw, 258px); border-radius: 50%; background: radial-gradient(circle at 50% 45%, #ffcf8a 0 30%, #ffab62 66%, #ff9f5e 100%); box-shadow: 0 0 0 26px #ffb26b2e, 0 0 0 62px #ffb26b1f, 0 0 130px 60px #ff9f5e55; }
+.fsky-cloud { position: absolute; fill: #8d6bb4; opacity: .82; }
+.fsky-cloud.c0 { width: 190px; left: 68%; top: 9%; animation: fsky-drift 190s linear infinite; }
+.fsky-cloud.c1 { width: 110px; left: 4%; top: 25%; animation: fsky-drift 260s linear -90s infinite; }
+.fsky-cloud.c2 { width: 150px; left: 78%; top: 31%; fill: #d77a9d; opacity: .7; animation: fsky-drift 230s linear -40s infinite; }
+.fsky-cloud.d0 { width: 250px; left: -14%; top: 38%; fill: #e08f98; opacity: .62; animation: fsky-drift 300s linear -160s infinite; }
+.fsky-cloud.d1 { width: 90px; left: 40%; top: 5%; fill: #5a4a9c; animation: fsky-drift 340s linear -20s infinite; }
+@keyframes fsky-drift { from { transform: translateX(-24vw); } to { transform: translateX(24vw); } }
+.fsky[data-grey] { filter: grayscale(1) brightness(.82); }
+@media (prefers-reduced-motion: reduce) { .fsky * { animation: none !important; } }

@@ -11,7 +11,8 @@ export type Chain = { b: string; p: string; k: number; d: number; g: number; r: 
 type Notes = {
   nv: number; nvLite: number; ni: number; niLite: number; ix: 2 | 4; lo: number[]; hi: number[]; s: [number, number][];
   names: string[]; par: number[]; pos: number[][]; fix: Record<string, number[]>; ends: Record<string, number[]>;
-  face: { eR: [number, number]; eL: [number, number]; m: [number, number]; chin: number; top: number; cx: number };
+  /** The eyes, the mouth, and the head they sit on: middle, height of the eyes, half its width, the plane of the eyes, where its sides end, the tip of the nose. */
+  face: { eR: [number, number]; eL: [number, number]; m: [number, number]; chin: number; top: number; cx: number; eye: number; a: number; z: number; z0: number; nose: number };
   swing: Chain[];
   /** For each of the eight regions: its middle brightness, then its middle colour. */
   ref: [number, number, number, number][];
@@ -48,14 +49,16 @@ export class Body {
       for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) p[i * 3 + k] = n.lo[k]! + (v.getUint16(i * st + k * 2, true) / 65535) * (n.hi[k]! - n.lo[k]!);
       const g = new BufferGeometry();
       g.setAttribute("position", new BufferAttribute(p, 3));
-      const nor = new Int8Array(count * 4), uv = new Uint16Array(count * 2), ji = new Uint8Array(count * 4), jw = new Uint8Array(count * 4);
+      const nor = new Int8Array(count * 4), uv = new Uint16Array(count * 2), ji = new Uint8Array(count * 4), jw = new Uint8Array(count * 4), on = new Uint8Array(count);
       for (let i = 0; i < count; i++) {
         const o = i * st;
         for (let k = 0; k < 3; k++) nor[i * 4 + k] = v.getInt8(o + 8 + k);
+        on[i] = v.getInt8(o + 11) > 60 ? 255 : 0;
         uv[i * 2] = v.getUint16(o + 12, true); uv[i * 2 + 1] = v.getUint16(o + 14, true);
         for (let k = 0; k < 4; k++) { ji[i * 4 + k] = pts[o + 16 + k]!; jw[i * 4 + k] = pts[o + 20 + k]!; }
       }
       g.setAttribute("normal", new BufferAttribute(nor, 4, true));
+      g.setAttribute("aFace", new BufferAttribute(on, 1, true));
       g.setAttribute("uv", new BufferAttribute(uv, 2, true));
       g.setAttribute("skinIndex", new BufferAttribute(ji, 4, false));
       g.setAttribute("skinWeight", new BufferAttribute(jw, 4, true));

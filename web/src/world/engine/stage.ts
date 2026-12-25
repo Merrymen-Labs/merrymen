@@ -1,0 +1,60 @@
+/**
+ * THE STAGE: one canvas behind the page, one camera on springs, one evening of light. It draws only the piece of the
+ * window that no words stand on, and it knows how to put anybody, and any place, into that piece whatever its shape.
+ */
+import { Color, Group, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from "three";
+import { Light, Shadow } from "./ink";
+import { Air } from "./paper";
+import { Spring, clamp } from "./turn";
+
+/** The free piece of the window, in page pixels, and where in it the middle of the view should lie. */
+export type Rect = { x: number; y: number; w: number; h: number };
+/** What the camera should show: a point, how much of the world fits from top to bottom of the free piece, from where. */
+export type Shot = { at: [number, number, number]; tall: number; yaw?: number; pitch?: number; low?: number; roll?: number; side?: number; eager?: number };
+
+export class Stage {
+  readonly gl: WebGLRenderer; readonly scene = new Scene(); readonly cam = new PerspectiveCamera(28, 1, 0.05, 120);
+  readonly light = new Light(); readonly air = new Air(); readonly shadow: Shadow; readonly near = new Group();
+  private readonly s = { x: new Spring(0, 0, 5), y: new Spring(0.5, 0.5, 5), z: new Spring(0, 0, 5), tall: new Spring(1.8, 1.8, 5), yaw: new Spring(0, 0, 5), pitch: new Spring(0.13, 0.13, 5), low: new Spring(0.5, 0.5, 5), side: new Spring(0.5, 0.5, 5), roll: new Spring(0, 0, 7) };
+  private readonly r = { x: new Spring(0, 0, 9), y: new Spring(0, 0, 9), w: new Spring(390, 390, 9), h: new Spring(500, 500, 9) };
+  private W = 0; private H = 0; ratio = 1; private shakeBy = 0; private clock = 0;
+  /** Where the shadow is cast: under him. */
+  readonly under = new Vector3();
+  constructor(readonly canvas: HTMLCanvasElement, o: { ratio?: number; sharp?: boolean; shadow?: number } = {}) {
+    const gl = (this.gl = new WebGLRenderer({ canvas, antialias: o.sharp ?? true, alpha: true, premultipliedAlpha: true, powerPreference: "high-performance", stencil: false }));
+    gl.outputColorSpace = SRGBColorSpace; gl.setClearColor(new Color(0), 0); gl.autoClear = false; this.ratio = o.ratio ?? Math.min(2, window.devicePixelRatio || 1);
+    this.shadow = new Shadow(o.shadow ?? 1024); this.scene.add(this.near);
+  }
+  size(w: number, h: number, ratio = this.ratio) { if (w === this.W && h === this.H && ratio === this.ratio) return; this.W = w; this.H = h; this.ratio = ratio; this.gl.setPixelRatio(ratio); this.gl.setSize(w, h, false); }
+  /** The free piece of the window changed: a hill rose, a keyboard came. */
+  free(rect: Rect, now = false) { for (const k of ["x", "y", "w", "h"] as const) { const s = this.r[k]; s.to = Math.max(k === "w" || k === "h" ? 40 : 0, rect[k]); if (now) s.jump(); } }
+  look(shot: Shot, now = false) {
+    const s = this.s; s.x.to = shot.at[0]; s.y.to = shot.at[1]; s.z.to = shot.at[2]; s.tall.to = shot.tall; s.yaw.to = shot.yaw ?? 0; s.pitch.to = shot.pitch ?? 0.13; s.low.to = shot.low ?? 0.5; s.side.to = shot.side ?? 0.5; s.roll.to = shot.roll ?? 0;
+    for (const k of Object.values(s)) { k.w = shot.eager ?? 5; if (now) k.jump(); }
+  }
+  shake(much: number) { this.shakeBy = Math.max(this.shakeBy, much); }
+  /** How wide the view is, in the world, at a depth behind the point looked at: half of it. */
+  half(behind = 0) { const d = this.s.tall.x / (2 * Math.tan((this.cam.fov * Math.PI) / 360)); return ((this.s.tall.x / 2) * (this.r.w.x / this.r.h.x) * (d + behind)) / d; }
+  aim(dt: number) {
+    this.clock += dt; const { s, r, cam } = this; for (const k of Object.values(s)) k.step(dt); for (const k of Object.values(r)) k.step(dt); this.shakeBy *= Math.exp(-dt * 7);
+    cam.aspect = r.w.x / r.h.x; const d = s.tall.x / (2 * Math.tan((cam.fov * Math.PI) / 360)), sh = this.shakeBy, j = (f: number) => Math.sin(this.clock * f) * sh;
+    const cp = Math.cos(s.pitch.x), at = new Vector3(s.x.x, s.y.x, s.z.x); cam.position.set(at.x + Math.sin(s.yaw.x) * cp * d + j(61) * 0.03, at.y + Math.sin(s.pitch.x) * d + j(73) * 0.03, at.z + Math.cos(s.yaw.x) * cp * d);
+    cam.up.set(Math.sin(s.roll.x), Math.cos(s.roll.x), 0); cam.lookAt(at); cam.near = Math.max(0.05, d * 0.12); cam.updateProjectionMatrix();
+    // The lens slides instead of the camera turning, so the point sits where it should and upright things stay upright.
+    cam.projectionMatrix.elements[8] = (0.5 - s.side.x) * 2; cam.projectionMatrix.elements[9] = (s.low.x - 0.5) * 2; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); cam.updateMatrixWorld(true);
+  }
+  draw() {
+    const { gl, r } = this, k = this.ratio;
+    this.light.u.uPx.value.set(r.w.x, r.h.x);
+    this.shadow.render(gl, this.scene, this.light, this.under, 0.85, 1);
+    gl.setScissorTest(false); gl.clear(true, true, false); gl.setViewport(r.x.x, this.H - r.y.x - r.h.x, r.w.x, r.h.x); gl.setScissor(r.x.x, this.H - r.y.x - r.h.x, r.w.x, r.h.x); gl.setScissorTest(true);
+    gl.render(this.scene, this.cam); gl.setScissorTest(false); void k;
+  }
+  /** Where a point of the world is on the page, in pixels; `in` false when it is behind the camera. */
+  onPage(p: Vector3, out = { x: 0, y: 0, in: true }) { const v = V.copy(p).project(this.cam), r = this.r; out.x = r.x.x + ((v.x + 1) / 2) * r.w.x; out.y = r.y.x + ((1 - v.y) / 2) * r.h.x; out.in = v.z < 1; return out; }
+  /** How many pixels one unit is at the point looked at. */
+  get unit() { return this.r.h.x / this.s.tall.x; }
+  get rect(): Rect { return { x: this.r.x.x, y: this.r.y.x, w: this.r.w.x, h: this.r.h.x }; }
+  dispose() { this.shadow.target.dispose(); this.gl.dispose(); }
+}
+const V = new Vector3(); void clamp;

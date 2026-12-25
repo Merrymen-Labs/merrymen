@@ -5,20 +5,21 @@
  * Everything is in units of the face: 1 is half the distance from the middle of one eye to the outer edge of
  * the sheet, whatever the size of the picture.
  */
-import { LinearFilter, SRGBColorSpace, Texture, Vector4 } from "three";
+import { LinearFilter, LinearMipmapLinearFilter, NoColorSpace, Texture, Vector4 } from "three";
 import { clamp, dice, Spring } from "./turn";
 import type { Body } from "./body";
 
 export type Mood = "calm" | "glad" | "bright" | "proud" | "sly" | "wonder" | "shock" | "think" | "sad" | "worry" | "cross" | "sleepy" | "sleep" | "laugh" | "hurt" | "wink" | "star" | "firm";
 /** Where every line of the face stands. All of them move on springs, so no mood ever snaps on. */
-type Lines = { open: number; openL: number; under: number; brow: number; tilt: number; pinch: number; smile: number; wide: number; gape: number; round: number; blush: number; iris: number; happy: number; teeth: number; sweat: number; tear: number; star: number };
-const CALM: Lines = { open: 0.88, openL: 0, under: 0, brow: 0, tilt: 0, pinch: 0, smile: 0.25, wide: 0, gape: 0, round: 0, blush: 0, iris: 1, happy: 0, teeth: 0, sweat: 0, tear: 0, star: 0 };
+type P = [number, number];
+type Lines = { open: number; openL: number; under: number; brow: number; tilt: number; pinch: number; smile: number; wide: number; gape: number; round: number; blush: number; iris: number; happy: number; teeth: number; sweat: number; tear: number; star: number; lop: number };
+const CALM: Lines = { open: 0.86, openL: 0, under: 0, brow: 0, tilt: 0.03, pinch: 0, smile: 0.42, wide: 0, gape: 0, round: 0, blush: 0, iris: 1, happy: 0, teeth: 0, sweat: 0, tear: 0, star: 0, lop: 0.35 };
 const MOODS: Record<Mood, Partial<Lines>> = {
   calm: {},
   glad: { smile: 0.95, wide: 0.35, under: 0.35, brow: 0.25, blush: 0.35 },
   bright: { smile: 1, wide: 0.5, gape: 0.62, brow: 0.5, open: 1.08, blush: 0.4, teeth: 1 },
-  proud: { smile: 0.85, wide: 0.45, open: 0.78, brow: 0.3, tilt: 0.12, under: 0.3 },
-  sly: { smile: 0.8, wide: 0.25, open: 0.7, tilt: 0.35, brow: -0.05, under: 0.25, openL: -0.1 },
+  proud: { lop: 0.8, smile: 0.85, wide: 0.45, open: 0.78, brow: 0.3, tilt: 0.12, under: 0.3 },
+  sly: { lop: 1.4, smile: 0.8, wide: 0.25, open: 0.7, tilt: 0.35, brow: -0.05, under: 0.25, openL: -0.1 },
   wonder: { smile: 0.3, gape: 0.28, round: 0.7, brow: 0.8, open: 1.16, iris: 0.94 },
   shock: { smile: -0.1, gape: 0.7, round: 1, brow: 1, open: 1.28, iris: 0.66, sweat: 1 },
   think: { smile: -0.05, wide: -0.35, open: 0.82, brow: 0.12, tilt: 0.22, pinch: 0.4 },
@@ -63,18 +64,18 @@ export class Face {
   private readonly s = {} as Record<keyof Lines, Spring>;
   private blink = 1; private next = 1.4; private twice = false; private sinceDraw = 1; private was = ""; private t = 0; private n: number;
   private readonly g: CanvasRenderingContext2D;
-  private readonly k: number; private readonly eye: { l: [number, number]; r: [number, number]; m: [number, number] };
+  private readonly k: number; private readonly eye: { l: P; r: P; m: P }; private readonly nose: number;
   constructor(body: Body, public look: FaceLook, private readonly px = PX, seed = 1) {
     this.n = seed;
     this.canvas = document.createElement("canvas"); this.canvas.width = this.canvas.height = px;
     this.g = this.canvas.getContext("2d")!;
-    this.texture = new Texture(this.canvas); this.texture.flipY = false; this.texture.colorSpace = SRGBColorSpace; this.texture.generateMipmaps = false; this.texture.minFilter = LinearFilter; this.texture.magFilter = LinearFilter; this.texture.premultiplyAlpha = true;
+    this.texture = new Texture(this.canvas); this.texture.flipY = false; this.texture.colorSpace = NoColorSpace; this.texture.generateMipmaps = true; this.texture.minFilter = LinearMipmapLinearFilter; this.texture.anisotropy = 8; this.texture.magFilter = LinearFilter; this.texture.premultiplyAlpha = true;
     const f = body.face, top = f.chin + SPAN - 0.004;
     this.box = new Vector4(f.cx, top, SPAN, SPAN);
     this.k = px / SPAN;
     const X = (x: number) => (x - f.cx) * this.k + px / 2, Y = (y: number) => (top - y) * this.k;
     // His left eye is on the right of the picture.
-    this.eye = { l: [X(f.eL[0]), Y((f.eL[1] + f.eR[1]) / 2)], r: [X(f.eR[0]), Y((f.eL[1] + f.eR[1]) / 2)], m: [X(f.m[0]), Y(f.m[1])] };
+    this.eye = { l: [X(f.eL[0]), Y((f.eL[1] + f.eR[1]) / 2)], r: [X(f.eR[0]), Y((f.eL[1] + f.eR[1]) / 2)], m: [X(f.cx), Y(f.m[1])] }; this.nose = Y(f.nose);
     for (const key of Object.keys(CALM) as (keyof Lines)[]) this.s[key] = new Spring(CALM[key], CALM[key], key.startsWith("open") ? 17 : 11, 0.85);
   }
   feel(m: Mood) { this.mood = m; const want = { ...CALM, ...MOODS[m] }; for (const key of Object.keys(CALM) as (keyof Lines)[]) this.s[key].to = want[key]; }
@@ -93,85 +94,115 @@ export class Face {
     this.was = key; this.sinceDraw = 0; this.draw(); this.texture.needsUpdate = true;
   }
   redraw() { this.was = ""; }
+  /** Heavier lines for when he stands far off: 1 close by, up to about 1.8 when he is a thumbnail. */
+  weight = 1;
 
   // ── the drawing ───────────────────────────────────────────────────────
   private draw() {
-    const g = this.g, px = this.px, L = this.look, v = Object.fromEntries(Object.entries(this.s).map(([k, s]) => [k, s.x])) as Lines, u = px / 512;
+    const g = this.g, px = this.px, L = this.look, v = Object.fromEntries(Object.entries(this.s).map(([k, s]) => [k, s.x])) as Lines, u = px / 512, [m0, m1] = this.eye.m;
     g.clearRect(0, 0, px, px); g.lineCap = "round"; g.lineJoin = "round";
-    this.marks(g, u, L);
-    if (v.blush > 0.03) for (const [e, s] of [[this.eye.l, 1], [this.eye.r, -1]] as const) {
-      g.save(); g.translate(e[0] + s * 26 * u, e[1] + 66 * u); const b = g.createRadialGradient(0, 0, 0, 0, 0, 44 * u); b.addColorStop(0, `rgba(226,70,72,${0.6 * v.blush})`); b.addColorStop(1, "rgba(226,70,72,0)"); g.fillStyle = b; g.scale(1.25, 0.72); g.fillRect(-60 * u, -60 * u, 120 * u, 120 * u); g.restore();
-      g.strokeStyle = `rgba(190,52,56,${0.5 * clamp(v.blush * 1.6 - 0.4)})`; g.lineWidth = 3.2 * u; g.beginPath(); for (let i = -1; i < 2; i++) { g.moveTo(e[0] + s * 26 * u + i * 13 * u + 4 * u, e[1] + 58 * u); g.lineTo(e[0] + s * 26 * u + i * 13 * u - 4 * u, e[1] + 72 * u); } g.stroke();
+    // warmth over the cheeks and the bridge of the nose, always; hatching only when he really colours
+    const soft = (x: number, y: number, rx: number, ry: number, c: string, a: number) => { if (a < 0.01) return; g.save(); g.translate(x, y); g.scale(rx, ry); const b = g.createRadialGradient(0, 0, 0, 0, 0, 1); b.addColorStop(0, `rgba(${c},${a})`); b.addColorStop(0.45, `rgba(${c},${a * 0.62})`); b.addColorStop(1, `rgba(${c},0)`); g.fillStyle = b; g.fillRect(-1, -1, 2, 2); g.restore(); };
+    const red = 0.2 + 0.5 * clamp(v.blush);
+    for (const [e, s] of [[this.eye.l, 1], [this.eye.r, -1]] as const) {
+      soft(e[0] + s * 22 * u, e[1] + 72 * u, 74 * u, 40 * u, "255,98,84", red);
+      soft(e[0] - s * 4 * u, e[1] - 62 * u, 84 * u, 40 * u, "176,74,66", 0.2);
+      if (v.blush > 0.3) { g.strokeStyle = `rgba(196,48,52,${0.62 * clamp(v.blush * 1.5 - 0.4)})`; g.lineWidth = 4 * u; g.beginPath(); for (let i = -1; i < 2; i++) { g.moveTo(e[0] + s * 24 * u + i * 15 * u + 5 * u, e[1] + 62 * u); g.lineTo(e[0] + s * 24 * u + i * 15 * u - 5 * u, e[1] + 80 * u); } g.stroke(); }
     }
-    this.nose(g, u);
+    soft(m0, this.nose + 4 * u, 46 * u, 20 * u, "255,98,84", 0.12 + 0.2 * clamp(v.blush));
+    this.marks(g, u, L);
+    this.tip(g, u);
     this.mouth(g, u, v);
     this.oneEye(g, u, v, 1); this.oneEye(g, u, v, -1);
-    if (v.sweat > 0.05) { const x = this.eye.l[0] + 78 * u, y = this.eye.l[1] - 62 * u + 12 * u * v.sweat, a = clamp(v.sweat); g.globalAlpha = a; g.fillStyle = "#bfe9ff"; g.strokeStyle = L.line; g.lineWidth = 4 * u; g.beginPath(); g.moveTo(x, y - 24 * u); g.quadraticCurveTo(x + 17 * u, y + 2 * u, x + 10 * u, y + 13 * u); g.quadraticCurveTo(x, y + 23 * u, x - 10 * u, y + 13 * u); g.quadraticCurveTo(x - 17 * u, y + 2 * u, x, y - 24 * u); g.fill(); g.stroke(); g.globalAlpha = 1; }
+    this.eyebrow(g, u, v, 1); this.eyebrow(g, u, v, -1);
+    if (v.sweat > 0.05) { const x = this.eye.l[0] + 92 * u, y = this.eye.l[1] - 58 * u + 14 * u * v.sweat; g.globalAlpha = clamp(v.sweat); g.fillStyle = "#c9edff"; g.strokeStyle = L.line; g.lineWidth = 4.5 * u; g.beginPath(); g.moveTo(x, y - 28 * u); g.quadraticCurveTo(x + 20 * u, y + 2 * u, x + 12 * u, y + 15 * u); g.quadraticCurveTo(x, y + 26 * u, x - 12 * u, y + 15 * u); g.quadraticCurveTo(x - 20 * u, y + 2 * u, x, y - 28 * u); g.fill(); g.stroke(); g.globalAlpha = 1; }
+    void m1;
   }
-  private nose(g: CanvasRenderingContext2D, u: number) {
-    const x = this.eye.m[0] + 3 * u, y = (this.eye.l[1] + this.eye.m[1]) / 2 + 18 * u;
-    g.strokeStyle = "rgba(92,38,32,0.55)"; g.lineWidth = 4 * u; g.beginPath(); g.moveTo(x + 2 * u, y - 9 * u); g.quadraticCurveTo(x + 8 * u, y + 1 * u, x + 1 * u, y + 3 * u); g.stroke();
+  /** The nose is a touch of shade under its tip and one light on it. Any more and he looks old. */
+  private tip(g: CanvasRenderingContext2D, u: number) {
+    const x = this.eye.m[0], y = this.nose;
+    g.fillStyle = "rgba(158,66,54,0.55)"; g.beginPath(); g.moveTo(x + 2 * u, y - 20 * u); g.quadraticCurveTo(x + 11 * u, y - 4 * u, x + 12 * u, y + 3 * u); g.quadraticCurveTo(x + 5 * u, y + 9 * u, x - 5 * u, y + 6 * u); g.quadraticCurveTo(x + 4 * u, y + 2 * u, x + 2 * u, y - 20 * u); g.fill();
+    g.fillStyle = "rgba(255,246,232,0.6)"; g.beginPath(); g.ellipse(x - 3.5 * u, y - 7 * u, 3.4 * u, 5 * u, 0.2, 0, 7); g.fill();
+  }
+  private eyebrow(g: CanvasRenderingContext2D, u: number, v: Lines, s: 1 | -1) {
+    const L = this.look, [cx, cy] = s > 0 ? this.eye.l : this.eye.r, w = 72 * u * L.size, h = 56 * u * L.size, T = L.thick * (0.6 + 0.4 * this.weight), up = v.brow * 20 * u;
+    const inY = -h - 36 * u - up + 22 * u * v.tilt, midY = -h - 45 * u - up * 1.15 - 4 * u * v.tilt, outY = -h - 21 * u - up * 0.8 - 12 * u * v.tilt - L.slant * 5 * u, inX = -w * 0.86 - v.pinch * 13 * u, outX = w * 1.2;
+    g.save(); g.translate(cx, cy); g.scale(s, 1);
+    // thick where it begins, a turn two thirds along, a point where it ends
+    g.fillStyle = L.brow; g.beginPath(); g.moveTo(inX, inY - 1 * u); g.bezierCurveTo(-w * 0.35, inY - 8 * u * T, w * 0.15, midY - 4 * u * T, w * (0.5 + 0.12 * L.cut), midY - 3 * u * T);
+    g.quadraticCurveTo(w * 0.95, midY + (outY - midY) * 0.36, outX, outY); g.quadraticCurveTo(w * 0.85, midY + (outY - midY) * 0.5 + 7 * u * T, w * 0.46, midY + 9 * u * T);
+    g.bezierCurveTo(w * 0.05, midY + 10 * u * T, -w * 0.42, inY + 9 * u * T, inX + 5 * u, inY + 14 * u * T); g.quadraticCurveTo(inX - 5 * u, inY + 7 * u * T, inX, inY - 1 * u); g.fill();
+    g.restore();
   }
   private oneEye(g: CanvasRenderingContext2D, u: number, v: Lines, s: 1 | -1) {
-    const L = this.look, [cx, cy] = s > 0 ? this.eye.l : this.eye.r, w = 60 * u * L.size, h = 56 * u * L.size;
-    const o = clamp((v.open + (s > 0 ? v.openL : 0)) * this.blink, 0, 1.3), slant = L.slant * 10 * u;
+    const L = this.look, [cx, cy] = s > 0 ? this.eye.l : this.eye.r, w = 72 * u * L.size, h = 56 * u * L.size, K = L.cut;
+    const o = clamp((v.open + (s > 0 ? v.openL : 0)) * this.blink, 0, 1.3), sl = L.slant * 11 * u, sad = v.tilt < 0 ? -v.tilt : 0, hard = v.tilt > 0 ? v.tilt : 0;
     g.save(); g.translate(cx, cy); g.scale(s, 1); // from here on the outer corner is always to the right
-    // the brow, above everything
-    const lift = v.brow * 20 * u, inner = 12 * v.tilt * u + v.brow * 2 * u, bx = -w * 0.86 + v.pinch * 7 * u * -1, by = -h * 1.5 - lift;
-    g.fillStyle = L.brow; g.beginPath(); g.moveTo(bx, by + inner + 5 * u); g.bezierCurveTo(-w * 0.3, by - 8 * u - lift * 0.15, w * 0.55, by - 13 * u - inner * 0.6, w * 1.12, by + 9 * u - inner * 0.75);
-    g.bezierCurveTo(w * 0.6, by - 2 * u - inner * 0.5, -w * 0.1, by + 5 * u * L.thick, bx + 3 * u, by + inner + 5 * u + 13 * u * L.thick); g.closePath(); g.fill();
+    const I: P = [-w * 0.96, h * (0.24 - 0.02 * K) + sl * 0.3 + hard * h * 0.08], O: P = [w * 1.02, h * 0.02 - sl + sad * h * 0.3], low = h * (0.86 - v.under * 0.4 - hard * 0.08), B: P = [w * 0.12, low];
+    const shutTo = (p: P, y: number): P => [p[0], y + (p[1] - y) * Math.min(o, 1.06) - Math.max(0, o - 1.06) * h * 0.5];
+    // the upper lid from corner to corner, and where it lies when the eye is shut
+    const t1 = shutTo([-w * 0.84, -h * (0.62 - 0.16 * K) + hard * h * 0.3], h * 0.52), t2 = shutTo([-w * (0.42 - 0.04 * K), -h * (1.04 - 0.06 * K) + hard * h * 0.26], h * 0.66), T: P = shutTo([w * (0.08 + 0.18 * K), -h * 1.0 + hard * h * 0.1 + sad * h * 0.04], h * 0.66), t3 = shutTo([w * (0.52 + 0.14 * K), -h * (0.97 - 0.03 * K) + sad * h * 0.12], h * 0.62), t4 = shutTo([w * (0.9 + 0.06 * K), -h * (0.56 - 0.02 * K) + sad * h * 0.26], h * 0.36);
+    const upper = () => { g.moveTo(I[0], I[1]); g.bezierCurveTo(t1[0], t1[1], t2[0], t2[1], T[0], T[1]); g.bezierCurveTo(t3[0], t3[1], t4[0], t4[1], O[0], O[1]); };
+    const lower = () => { g.bezierCurveTo(w * 0.95, low * 0.6, w * 0.6, low, B[0], B[1]); g.bezierCurveTo(-w * 0.5, low * 1.02, -w * 0.9, low * 0.76, I[0], I[1]); };
 
-    const inX = -w * 0.9, inY = h * 0.2 - slant * 0.4, outX = w * 0.98, outY = -h * 0.02 - slant;
-    if (o < 0.13 || (Math.abs(v.happy) > 0.6 && (s > 0 && v.openL < -0.5 ? true : v.open < 0.3))) {
+    if (o < 0.14 || (Math.abs(v.happy) > 0.6 && (s > 0 && v.openL < -0.5 ? true : v.open < 0.3))) {
       // shut: a laugh bows up, sleep bows down, a hurt eye is an arrow
-      g.strokeStyle = L.line; g.lineWidth = 11 * u; g.beginPath();
-      if (v.happy < -0.6) { g.moveTo(w * 0.62, -h * 0.42); g.lineTo(-w * 0.6, h * 0.08); g.lineTo(w * 0.62, h * 0.52); }
-      else { const a = v.happy > 0.6 ? -1 : 0.62, y = h * (v.happy > 0.6 ? 0.3 : 0.24); g.moveTo(inX * 0.92, y); g.bezierCurveTo(-w * 0.45, y + a * h * 0.62, w * 0.45, y + a * h * 0.62, outX, y - slant * 0.5); }
-      g.stroke();
-      if (v.happy <= 0.6 && v.happy > -0.6) { g.lineWidth = 6 * u; g.beginPath(); g.moveTo(w * 0.78, h * 0.42); g.lineTo(w * 1.08, h * 0.5); g.moveTo(w * 0.5, h * 0.55); g.lineTo(w * 0.68, h * 0.74); g.stroke(); }
+      g.strokeStyle = g.fillStyle = L.line;
+      if (v.happy < -0.6) { g.lineWidth = 13 * u; g.beginPath(); g.moveTo(w * 0.72, -h * 0.42); g.lineTo(-w * 0.62, h * 0.12); g.lineTo(w * 0.72, h * 0.6); g.stroke(); }
+      else {
+        const a = v.happy > 0.6 ? -1 : 0.6, y = h * (v.happy > 0.6 ? 0.42 : 0.26), d = a * h * 0.82, t = 15 * u;
+        g.beginPath(); g.moveTo(-w * 0.95, y + 1 * u); g.bezierCurveTo(-w * 0.55, y + d, w * 0.5, y + d, w * 1.08, y - sl * 0.4); g.bezierCurveTo(w * 0.55, y + d + t * 1.25, -w * 0.5, y + d + t, -w * 0.95, y + 1 * u); g.fill(); g.lineWidth = 3 * u; g.stroke();
+        if (a > 0) { g.lineWidth = 6 * u; g.beginPath(); g.moveTo(w * 0.86, y + d * 0.42); g.lineTo(w * 1.16, y + d * 0.62); g.moveTo(w * 0.56, y + d * 0.74); g.lineTo(w * 0.76, y + d * 1.12); g.stroke(); }
+      }
       g.restore(); return;
     }
-    const cut = L.cut, top = -h * (0.98 * o + 0.0) + h * 0.3 * (1 - o), sag = v.tilt < 0 ? -v.tilt * h * 0.22 : 0, press = v.tilt > 0 ? v.tilt * h * 0.2 : 0, bottom = h * (0.92 - v.under * 0.42);
-    const upper = () => { g.moveTo(inX, inY + press); g.bezierCurveTo(-w * (0.72 - cut * 0.12), top + press * 1.7 + h * 0.06, -w * 0.05, top - h * 0.1 + press * 0.7, w * (0.42 + cut * 0.14), top + h * (0.08 + cut * 0.05) + sag * 0.6); g.quadraticCurveTo(w * 0.88, top + h * (0.36 + cut * 0.1) + sag, outX, outY + sag * 0.8); };
-    const lower = () => { g.bezierCurveTo(w * 0.86, bottom * 0.72, w * 0.42, bottom, -w * 0.02, bottom); g.bezierCurveTo(-w * 0.5, bottom, -w * 0.8, bottom * 0.66, inX, inY + press); };
-    g.save(); g.beginPath(); upper(); lower(); g.closePath(); g.fillStyle = "#fffaf4"; g.fill(); g.clip();
-    // the iris is lit from below and shadowed by the lid
-    const gx = clamp(this.gx.x * s, -1, 1) * w * 0.25, gy = clamp(-this.gy.x, -1, 1) * h * 0.24, rx = w * 0.66 * v.iris, ry = h * 0.97 * v.iris, ix = gx - w * 0.03, iy = h * 0.03 + gy;
-    const G = g.createLinearGradient(0, iy - ry, 0, iy + ry); G.addColorStop(0, shade(L.iris, 0.3)); G.addColorStop(0.42, shade(L.iris, 0.78)); G.addColorStop(0.72, L.iris); G.addColorStop(1, shade(L.iris, 1.55));
-    g.beginPath(); g.ellipse(ix, iy, rx, ry, 0, 0, 7); g.fillStyle = G; g.fill(); g.lineWidth = 6.5 * u; g.strokeStyle = shade(L.iris, 0.2); g.stroke();
-    if (v.star > 0.5) { star(g, ix, iy + 2 * u, rx * 0.78 * (1 + 0.06 * Math.sin(this.t * 9)), "#fff3b0"); }
-    else {
-      g.beginPath(); g.ellipse(ix, iy - ry * 0.02, rx * 0.4, ry * 0.45, 0, 0, 7); g.fillStyle = shade(L.iris, 0.1); g.fill();
-      g.globalAlpha = 0.55; g.beginPath(); g.ellipse(ix, iy + ry * 0.62, rx * 0.52, ry * 0.2, 0, 0, 7); g.fillStyle = shade(L.iris, 2.2); g.fill(); g.globalAlpha = 1;
+    g.save(); g.beginPath(); upper(); lower(); g.closePath(); g.fillStyle = "#fdf7f3"; g.fill(); g.clip();
+    // the iris: dark above where the lid shades it, bright below where the light gathers
+    const gx = clamp(this.gx.x * s, -1, 1) * w * 0.24, gy = clamp(-this.gy.x, -1, 1) * h * 0.2, ry = h * 0.99 * (0.5 + 0.5 * v.iris), rx = w * 0.625 * v.iris, ix = gx + w * 0.03, iy = -h * 0.06 + gy;
+    const G = g.createLinearGradient(0, iy - ry, 0, iy + ry); G.addColorStop(0, shade(L.iris, 0.22)); G.addColorStop(0.36, shade(L.iris, 0.5)); G.addColorStop(0.66, L.iris); G.addColorStop(1, shade(L.iris, 1.75));
+    g.beginPath(); g.ellipse(ix, iy, rx, ry, 0, 0, 7); g.fillStyle = G; g.fill();
+    g.save(); g.clip();
+    const glow = g.createRadialGradient(ix, iy + ry * 0.72, 0, ix, iy + ry * 0.72, rx * 1.05); glow.addColorStop(0, shade(L.iris, 3.4)); glow.addColorStop(1, "rgba(255,255,255,0)"); g.globalAlpha = 0.72; g.fillStyle = glow; g.fillRect(ix - rx, iy - ry * 0.2, rx * 2, ry * 1.3); g.globalAlpha = 1;
+    if (v.star <= 0.5) {
+      g.strokeStyle = shade(L.iris, 0.42); g.lineWidth = 2.2 * u; g.globalAlpha = 0.5; g.beginPath(); for (let i = 0; i < 9; i++) { const a = Math.PI * (0.12 + (0.76 * i) / 8); g.moveTo(ix + Math.cos(a) * rx * 0.5, iy + Math.sin(a) * ry * 0.5); g.lineTo(ix + Math.cos(a) * rx * 0.84, iy + Math.sin(a) * ry * 0.84); } g.stroke(); g.globalAlpha = 1;
+      g.beginPath(); g.ellipse(ix, iy - ry * 0.02, rx * 0.42, ry * 0.45, 0, 0, 7); g.fillStyle = shade(L.iris, 0.07); g.fill();
     }
-    // the lid throws a shade over the white
-    g.beginPath(); g.moveTo(-w * 1.2, -h * 2); g.lineTo(w * 1.2, -h * 2); g.lineTo(w * 1.2, outY + h * 0.2); g.quadraticCurveTo(w * 0.5, top + h * 0.42 + press, -w * 0.05, top + h * 0.3 + press); g.quadraticCurveTo(-w * 0.8, top + h * 0.42 + press, -w * 1.2, inY + h * 0.2); g.closePath(); g.fillStyle = "rgba(74,38,92,0.30)"; g.fill();
-    // two lights in it, both on the same side in both eyes
-    const hx = ix - rx * 0.36 * s, hy = Math.max(iy - ry * 0.42, top + h * 0.34 + press); g.fillStyle = "#ffffff"; g.beginPath(); g.ellipse(hx, hy, rx * 0.27, ry * 0.21, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(ix + rx * 0.38 * s, iy + ry * 0.42, rx * 0.13, ry * 0.1, 0, 0, 7); g.fill();
-    if (v.tear > 0.08) { g.globalAlpha = clamp(v.tear * 1.6); g.fillStyle = "#dff4ff"; g.beginPath(); g.ellipse(w * 0.05, bottom - h * 0.03, w * 0.7, h * 0.16, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
     g.restore();
-    // the upper lash: one thick stroke that swells in the middle and flicks out
-    g.fillStyle = L.line; g.beginPath(); upper(); const wing = 17 * u * (0.6 + 0.6 * L.lashes);
-    g.lineTo(outX + wing, outY + sag * 0.8 - wing * 0.55 - slant * 0.3); g.quadraticCurveTo(w * 1.04, top + h * (0.14 + cut * 0.1) + sag, w * (0.52 + cut * 0.1), top - h * 0.17 + sag * 0.6); g.bezierCurveTo(-w * 0.02, top - h * 0.38 + press * 0.7, -w * 0.82, top - h * 0.16 + press * 1.7, inX - 5 * u, inY + press + 3 * u); g.closePath(); g.fill();
-    if (L.lashes > 0.6) { g.strokeStyle = L.line; g.lineWidth = 5 * u; g.beginPath(); g.moveTo(w * 0.86, outY - h * 0.3 + sag); g.lineTo(w * 1.24, outY - h * 0.56 + sag); g.moveTo(w * 0.66, top + h * 0.12 + sag); g.lineTo(w * 0.96, top - h * 0.16 + sag); g.stroke(); }
-    // the crease above, the lower lash
-    g.strokeStyle = "rgba(92,38,32,0.5)"; g.lineWidth = 3.2 * u; g.beginPath(); g.moveTo(-w * 0.5, top - h * 0.42 + press); g.quadraticCurveTo(w * 0.15, top - h * 0.58 + press * 0.6, w * 0.78, top - h * 0.22 + sag); g.stroke();
-    g.strokeStyle = L.line; g.lineWidth = 5 * u; g.beginPath(); g.moveTo(w * 0.9, outY + h * 0.2); g.bezierCurveTo(w * 0.8, bottom * 0.74, w * 0.5, bottom * 0.98, w * 0.06, bottom); g.stroke();
+    g.beginPath(); g.ellipse(ix, iy, rx - 1.5 * u, ry - 1.5 * u, 0, 0, 7); g.lineWidth = 6.5 * u * this.weight; g.strokeStyle = shade(L.iris, 0.14); g.stroke();
+    if (v.star > 0.5) star(g, ix, iy + 2 * u, rx * 0.86 * (1 + 0.06 * Math.sin(this.t * 9)), "#fff3b0");
+    // the lid throws its shade over all of it
+    const dn = h * 0.27; g.beginPath(); g.moveTo(-w * 1.3, -h * 2.2); g.lineTo(w * 1.3, -h * 2.2); g.lineTo(w * 1.3, O[1] + dn); g.lineTo(O[0], O[1] + dn * 0.9); g.bezierCurveTo(t4[0], t4[1] + dn, t3[0], t3[1] + dn, T[0], T[1] + dn); g.bezierCurveTo(t2[0], t2[1] + dn, t1[0], t1[1] + dn, I[0], I[1] + dn * 0.6); g.lineTo(-w * 1.3, I[1]); g.closePath(); g.fillStyle = "rgba(58,24,74,0.42)"; g.fill();
+    // the lights in it: one big one towards the sun, one small one across from it, the same in both eyes
+    if (v.star <= 0.5) { const hy = Math.max(iy - ry * 0.4, T[1] + h * 0.36); g.fillStyle = "#ffffff"; g.beginPath(); g.ellipse(ix - rx * 0.4 * s, hy, rx * 0.33, ry * 0.235, -0.25 * s, 0, 7); g.fill(); g.beginPath(); g.ellipse(ix + rx * 0.42 * s, iy + ry * 0.46, rx * 0.15, ry * 0.11, 0, 0, 7); g.fill(); }
+    if (v.tear > 0.08) { g.globalAlpha = clamp(v.tear * 1.6); g.fillStyle = "#dff4ff"; g.beginPath(); g.ellipse(w * 0.05, low - h * 0.02, w * 0.74, h * 0.18, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
+    g.restore();
+    // the lash line: thin at the nose, heavy over the eye, a wing at the outer corner
+    const th = 18 * u * this.weight, wing = 15 * u * (0.75 + 0.6 * L.lashes), W: P = [O[0] + wing, O[1] - wing * (0.12 + 0.62 * L.lashes) + sad * 6 * u];
+    g.fillStyle = L.line; g.beginPath(); upper(); g.quadraticCurveTo(O[0] + wing * 0.4, O[1] + 1.5 * u, W[0], W[1]); g.quadraticCurveTo(w * 1.02, O[1] - h * 0.34, t4[0] - 2 * u, t4[1] - th * 0.72); g.bezierCurveTo(t3[0] + 2 * u, t3[1] - th * 0.98, t3[0] - w * 0.12, T[1] - th * 1.1, T[0], T[1] - th * 0.92); g.bezierCurveTo(t2[0], t2[1] - th * 0.72, t1[0] - 4 * u, t1[1] - th * 0.42, I[0] - 4 * u, I[1] + 2 * u); g.closePath(); g.fill();
+    if (L.lashes > 0.5) for (const [x, y, dx, dy, k] of [[w * 0.98, O[1] - h * 0.3, 20, -15, 7], [w * 0.8, t4[1] - th * 0.2 - h * 0.12, 15, -20, 6.5]] as const) { g.beginPath(); g.moveTo(x - k * u, y + 2 * u); g.quadraticCurveTo(x + dx * 0.55 * u, y + dy * 0.35 * u, x + dx * u, y + dy * u); g.quadraticCurveTo(x + dx * 0.2 * u, y + dy * 0.75 * u, x - k * u * 1.2, y - k * u); g.closePath(); g.fill(); }
+    // the fold above it, and the lower lash, drawn only where it is thick
+    g.strokeStyle = "rgba(120,44,40,0.62)"; g.lineWidth = 3.6 * u; g.beginPath(); g.moveTo(-w * 0.62, t2[1] * 0.86 - th * 1.05); g.bezierCurveTo(-w * 0.2, T[1] - th * 2.0, w * 0.5, T[1] - th * 1.95, w * 1.0, t4[1] - th * 1.3); g.stroke();
+    g.fillStyle = L.line; g.beginPath(); g.moveTo(O[0] - 3 * u, O[1] + h * 0.16); g.bezierCurveTo(w * 0.94, low * 0.66, w * 0.62, low + 1 * u, w * 0.02, low + 1 * u); g.bezierCurveTo(w * 0.62, low + 8 * u, w * 1.02, low * 0.78, O[0] - 3 * u, O[1] + h * 0.16); g.fill();
+    g.strokeStyle = "rgba(120,44,40,0.5)"; g.lineWidth = 2.6 * u; g.beginPath(); g.moveTo(w * 0.02, low + 1 * u); g.bezierCurveTo(-w * 0.45, low * 1.02, -w * 0.8, low * 0.8, I[0] + 5 * u, I[1] + 6 * u); g.stroke();
     g.restore();
   }
   private mouth(g: CanvasRenderingContext2D, u: number, v: Lines) {
-    const L = this.look, [cx, cy] = this.eye.m, talk = clamp(this.say.x), gape = clamp(Math.max(v.gape, talk * 0.72)), w = (27 + 13 * v.wide - 9 * v.round + 3 * talk) * u, up = v.smile * 11 * u;
-    // A little larger than life: most of the time he is a hand's breadth tall on a phone.
-    g.save(); g.translate(cx, cy - 4 * u); g.scale(1.3, 1.3);
+    const L = this.look, [cx, cy] = this.eye.m, talk = clamp(this.say.x), gape = clamp(Math.max(v.gape, talk * 0.7)), w = (36 + 17 * v.wide - 12 * v.round + 4 * talk) * u, up = v.smile * 13 * u, lop = v.lop * 7 * u;
+    g.save(); g.translate(cx, cy);
     if (gape < 0.07) {
-      g.strokeStyle = L.line; g.lineWidth = 5.6 * u; g.beginPath(); g.moveTo(-w, -up * 0.75); g.bezierCurveTo(-w * 0.45, up * 0.75, w * 0.45, up * 0.75, w, -up * 0.75); g.stroke();
-      if (v.smile > 0.5) { g.lineWidth = 4 * u; g.beginPath(); g.moveTo(-w - 4 * u, -up * 0.75 - 4 * u); g.lineTo(-w + 2 * u, -up * 0.75 + 3 * u); g.moveTo(w + 4 * u, -up * 0.75 - 4 * u); g.lineTo(w - 2 * u, -up * 0.75 + 3 * u); g.stroke(); }
-      g.strokeStyle = "rgba(110,44,38,0.42)"; g.lineWidth = 3.4 * u; g.beginPath(); g.moveTo(-8 * u, up * 0.5 + 15 * u); g.quadraticCurveTo(0, up * 0.5 + 18 * u, 8 * u, up * 0.5 + 15 * u); g.stroke();
+      // shut: a line that thins to nothing at both ends, one corner a little higher than the other
+      const y0 = -up * 0.72 + lop * 0.4, y1 = -up * 0.72 - lop, d = up * 0.72; g.fillStyle = L.line;
+      g.beginPath(); g.moveTo(-w, y0); g.bezierCurveTo(-w * 0.45, d - 1 * u, w * 0.4, d - 1 * u, w, y1); g.bezierCurveTo(w * 0.42, d + 7 * u * this.weight, -w * 0.45, d + 7 * u * this.weight, -w, y0); g.fill(); g.strokeStyle = L.line; g.lineWidth = 2.6 * u * this.weight; g.stroke();
+      if (v.smile > 0.4) { g.lineWidth = 4.4 * u; g.beginPath(); g.moveTo(w - 3 * u, y1 + 5 * u); g.quadraticCurveTo(w + 4 * u, y1, w + 4 * u, y1 - 6 * u); g.moveTo(-w + 3 * u, y0 + 5 * u); g.quadraticCurveTo(-w - 3 * u, y0, -w - 3 * u, y0 - 5 * u); g.stroke(); }
+      g.fillStyle = "rgba(170,66,58,0.42)"; g.beginPath(); g.moveTo(-13 * u, d + 20 * u); g.quadraticCurveTo(0, d + 25 * u, 13 * u, d + 20 * u); g.quadraticCurveTo(0, d + 32 * u, -13 * u, d + 20 * u); g.fill();
     } else {
-      const h = gape * 44 * u, r = clamp(v.round), t = -up * 0.6 * (1 - r) - h * 0.24 * r - 2 * u, path = () => { g.beginPath(); g.moveTo(-w, t); if (r > 0.5) g.ellipse(0, t + h * 0.55, w * 0.72, h * 0.62, 0, Math.PI, 3 * Math.PI); else { g.bezierCurveTo(-w * 0.5, t + up * 0.7 - 1 * u, w * 0.5, t + up * 0.7 - 1 * u, w, t); g.bezierCurveTo(w * 0.86, t + h * 0.82 + 5 * u, w * 0.44, t + h + 5 * u, 0, t + h + 5 * u); g.bezierCurveTo(-w * 0.44, t + h + 5 * u, -w * 0.86, t + h * 0.82 + 5 * u, -w, t); } g.closePath(); };
-      path(); g.fillStyle = "#6d1622"; g.fill(); g.save(); path(); g.clip(); g.fillStyle = "#ee6f74"; g.beginPath(); g.ellipse(0, t + h + 7 * u, w * 0.62, h * 0.5, 0, 0, 7); g.fill();
-      if (r < 0.5 && (v.teeth > 0.4 || talk > 0.25)) { g.fillStyle = "#fffaf4"; g.beginPath(); g.moveTo(-w, t - 6 * u); g.lineTo(w, t - 6 * u); g.lineTo(w * 0.9, t + 7 * u); g.quadraticCurveTo(0, t + up * 0.5 + 12 * u, -w * 0.9, t + 7 * u); g.closePath(); g.fill(); }
-      g.restore(); path(); g.strokeStyle = L.line; g.lineWidth = 5.4 * u; g.stroke();
+      const h = gape * 62 * u, r = clamp(v.round), t = -up * 0.55 * (1 - r) - h * 0.24 * r - 3 * u;
+      const path = () => { g.beginPath(); if (r > 0.5) g.ellipse(0, t + h * 0.55, w * 0.7, h * 0.6, 0, 0, 7); else { g.moveTo(-w, t + lop * 0.3); g.bezierCurveTo(-w * 0.45, t + up * 0.62, w * 0.45, t + up * 0.62, w, t - lop); g.bezierCurveTo(w * 0.94, t + h * 0.66, w * 0.5, t + h + 6 * u, 0, t + h + 6 * u); g.bezierCurveTo(-w * 0.5, t + h + 6 * u, -w * 0.94, t + h * 0.66, -w, t + lop * 0.3); } g.closePath(); };
+      path(); g.fillStyle = "#7a1626"; g.fill(); g.save(); path(); g.clip();
+      g.fillStyle = "#f07a7c"; g.beginPath(); g.ellipse(0, t + h + 12 * u, w * 0.68, h * 0.52, 0, 0, 7); g.fill();
+      if (r < 0.5 && (v.teeth > 0.4 || talk > 0.22)) { g.fillStyle = "#fffaf4"; g.beginPath(); g.moveTo(-w * 1.05, t - 12 * u); g.lineTo(w * 1.05, t - 12 * u); g.lineTo(w * 0.94, t + 8 * u - lop * 0.6); g.quadraticCurveTo(0, t + up * 0.5 + 17 * u, -w * 0.94, t + 8 * u); g.closePath(); g.fill(); }
+      g.restore(); path(); g.strokeStyle = L.line; g.lineWidth = 5.6 * u; g.stroke();
+      g.fillStyle = "rgba(170,66,58,0.4)"; g.beginPath(); g.ellipse(0, t + h + 21 * u, 13 * u, 4 * u, 0, 0, 7); g.fill();
     }
     g.restore();
   }
