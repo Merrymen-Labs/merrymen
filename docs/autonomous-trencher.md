@@ -2,7 +2,7 @@
 
 Status: implementation under verification; no production factory is configured by this change. The isolated mainnet-fork buy/sell test against the real V3 router passed. This is not a live Shogun or account UserOperation result.
 
-The existing key names each tradable token. Autonomous Trencher instead authorizes an owner-specific vault to buy and sell tokens from verified Uniswap v3 pools. The vault owns purchased tokens, grants exact temporary router allowances, and sends sale proceeds only to the owner's smart account. The session cannot call recovery or choose a recipient. The owner can recover tokens separately.
+The existing key names each tradable token. Autonomous Trencher instead authorizes an owner-specific vault to buy and sell tokens from verified Uniswap v3 pools. The vault owns purchased tokens, grants exact temporary router allowances, and sends sale proceeds only to the owner's smart account. The session cannot call recovery or choose a recipient. The owner can recover tokens separately: `merrymen recover` brings what the vault holds into the smart account and sends it out with everything else.
 
 Discovery ranks pools by their last hour's volume, weighted by how far the price moved that hour, and verifies their token pair and factory provenance on-chain. A coin clears the volume screen with 100,000 USD of 24-hour volume or 25,000 USD in the last hour. It does not require custom tokens. The first version supports direct USDG routes and USDG/WETH/token routes, not v4 or ungraduated bonding curves. A valid pool and high reported volume do not establish that a token is safe or profitable.
 

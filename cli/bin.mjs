@@ -1277,13 +1277,16 @@ async function kill() {
  * logged — so it can't leak into `ps` or shell history. Human progress streams
  * from the child's stderr; the one machine result line comes back on stdout.
  */
-function runRecoverChild(mode, { ownerKey, to, chainId, expect, purpose }) {
+function runRecoverChild(mode, { ownerKey, to, chainId, expect, purpose, newCoinVault }) {
   return new Promise((resolve) => {
     const env = {
       ...process.env,
       MERRYMEN_RECOVER_OWNER_KEY: ownerKey,
       MERRYMEN_RECOVER_EXPECT: expect || "",
       MERRYMEN_RECOVER_PURPOSE: purpose ?? "spot",
+      // Where this wallet's new coins lie, as its permission names it.
+      MERRYMEN_RECOVER_NEW_COIN_VAULT: newCoinVault?.vault ?? "",
+      MERRYMEN_RECOVER_NEW_COIN_FACTORY: newCoinVault?.factory ?? "",
     };
     const child = toolSpawn(localBin("tsx"), [RECOVER_CLI, mode, to, String(chainId)], { cwd: ROOT, env });
     let out = "";
@@ -1328,16 +1331,17 @@ async function recover() {
   let chainId;
   let expect;
   let purpose = "spot";
+  let newCoinVault = null;
 
   // Every wallet on this machine whose owner key we hold: the active grant PLUS
   // every archived one (replaced/killed wallets are kept with their key). A picker
   // across ALL of them lets you recover a wallet that isn't the currently-armed
   // one — e.g. an old funded wallet you switched away from.
   const candidates = (await localRecoveryWallets()).wallets.filter(({ g }) => /^0x[0-9a-fA-F]{64}$/.test(g.demoOwnerPrivateKey ?? "")).map(({ g, active, purpose }) =>
-    ({ key: g.demoOwnerPrivateKey, account: g.smartAccount, chainId: g.chainId, active, purpose }));
+    ({ key: g.demoOwnerPrivateKey, account: g.smartAccount, chainId: g.chainId, active, purpose, newCoinVault: { vault: g.trencherVaultAddress, factory: g.trencherFactoryAddress } }));
 
   if (candidates.length === 1) {
-    ({ key: ownerKey, account: expect, chainId, purpose } = candidates[0]);
+    ({ key: ownerKey, account: expect, chainId, purpose, newCoinVault } = candidates[0]);
     ok(`recovering ${expect.slice(0, 10)}… on chain ${chainId} ${dim("(owner key read from disk)")}`);
   } else if (candidates.length > 1) {
     console.log(`  ${green("✓")} ${candidates.length} wallets on this machine ${dim("(owner key on disk)")}:`);
@@ -1347,7 +1351,7 @@ async function recover() {
     const pick = (await p.ask(`  which to recover? 1-${candidates.length}, or Enter to paste a different key: `)).trim();
     const idx = Number(pick) - 1;
     if (pick && Number.isInteger(idx) && candidates[idx]) {
-      ({ key: ownerKey, account: expect, chainId, purpose } = candidates[idx]);
+      ({ key: ownerKey, account: expect, chainId, purpose, newCoinVault } = candidates[idx]);
       ok(`using ${expect.slice(0, 10)}… ${dim("(owner key read from disk — never typed)")}`);
     }
   }
@@ -1394,7 +1398,7 @@ async function recover() {
   }
 
   console.log(dim("\n  reading what the account holds…\n"));
-  const plan = await runRecoverChild("plan", { ownerKey, to, chainId, expect, purpose });
+  const plan = await runRecoverChild("plan", { ownerKey, to, chainId, expect, purpose, newCoinVault });
   if (!plan.result || plan.result.ok !== true) {
     p.close();
     bad(`couldn't read the account${plan.result?.error ? ` — ${plan.result.error}` : ""}.`);
@@ -1436,6 +1440,8 @@ async function recover() {
         ]
       : []);
   const classHoldings = classVaults.flatMap((v) => v.holdings ?? []);
+  // A third place: the vault the route for new coins buys into.
+  const newCoins = plan.result.newCoinVault?.holdings ?? [];
   // A BALANCE WE COULD NOT READ IS NOT A ZERO, and this is the one place that
   // forgot. The child already refuses to say "empty" when anything was
   // unreadable — recover-cli writes "that is NOT a zero balance. Check the RPC
@@ -1451,7 +1457,7 @@ async function recover() {
   // BEFORE the sweep prompt, so recovery was unreachable for exactly the
   // positions the vault exists to hold. recover.ts:526 already tests all three;
   // this line was the one that did not.
-  if (balances.length === 0 && heldWei === 0n && classHoldings.length === 0) {
+  if (balances.length === 0 && heldWei === 0n && classHoldings.length === 0 && newCoins.length === 0) {
     p.close();
     if (unreadable.length) {
       warn(`could not read ${unreadable.join(", ")} for ${plan.result.smartAccount}.`);
@@ -1477,7 +1483,7 @@ async function recover() {
   // comma-separated list cannot see that a whole contract is being drained.
   const accountParts = balances.map((b) => `${b.amount} ${b.symbol}`);
   if (heldWei > 0n) accountParts.push(`${heldEth.toFixed(6)} ETH ${dim("(minus gas)")}`);
-  const classParts = classHoldings.map((h) => `${h.amount} ${h.symbol}`);
+  const classParts = [...classHoldings, ...newCoins].map((h) => `${h.amount} ${h.symbol}`);
   // Kept for the success line, and now it names everything that moved.
   const list = [...classParts, ...accountParts].join(", ");
   console.log();
@@ -1494,6 +1500,11 @@ async function recover() {
     console.log(`  ${bold(label)}${v.vault ? ` ${dim(v.vault)}` : ""}`);
     for (const line of parts) console.log(`  ${bold(line)}`);
   }
+  if (newCoins.length) {
+    console.log();
+    console.log(`  ${bold("NEW-COIN VAULT")} ${dim(plan.result.newCoinVault.vault)}`);
+    for (const h of newCoins) console.log(`  ${bold(`${h.amount} ${h.symbol}`)}`);
+  }
   if (accountParts.length) {
     console.log();
     console.log(`  ${bold("SMART ACCOUNT")} ${dim(plan.result.smartAccount)}`);
@@ -1506,7 +1517,7 @@ async function recover() {
   if (plan.result.classNote) console.log(dim(`  note: ${plan.result.classNote}`));
   if (classParts.length) {
     console.log(
-      dim("  the vault is emptied into the account first, then everything moves in a second operation."),
+      dim("  a vault is emptied into the account first, then everything moves in an operation of its own."),
     );
   }
   console.log(dim("  real and irreversible. a little ETH stays behind to pay for this operation.\n"));
@@ -1518,7 +1529,7 @@ async function recover() {
   }
 
   console.log(dim("\n  signing the recovery op with your owner key…\n"));
-  const done = await runRecoverChild("sweep", { ownerKey, to, chainId, expect, purpose });
+  const done = await runRecoverChild("sweep", { ownerKey, to, chainId, expect, purpose, newCoinVault });
   if (done.result?.ok && done.result.txHash) {
     const base = EXPLORER[chainId] ?? EXPLORER[4663];
     console.log(`\n  ${green("✓")} ${bold("recovered.")} ${list} → ${to}`);

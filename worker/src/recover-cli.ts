@@ -51,6 +51,8 @@ async function main() {
   const cfg = resolveConfig();
   const chain = chainForId(chainId);
   const rpcUrl = chainId === robinhoodChain.id ? cfg.rpcMainnet : cfg.rpcTestnet;
+  // The vault for new coins, by the wallet's own permission (cli/bin.mjs).
+  const newCoinVault = purpose === "spot" ? { vault: process.env.MERRYMEN_RECOVER_NEW_COIN_VAULT, factory: process.env.MERRYMEN_RECOVER_NEW_COIN_FACTORY } : undefined;
 
   try {
     if (mode === "plan") {
@@ -61,6 +63,7 @@ async function main() {
         rpcUrl,
         expectedSmartAccount: expect,
         extraTokens: purpose === "spot" ? cfg.customTokens : [],
+        newCoinVault,
       });
       say(`  smart account : ${plan.smartAccount}`);
       say(`  owner EOA     : ${plan.ownerAddress}   ${"<- what MetaMask shows when you import the key"}`);
@@ -76,10 +79,10 @@ async function main() {
         // command that exists to get money out.
         // ACROSS EVERY VAULT. Counting only the primary one is how "this
         // account is empty" gets printed over a full second vault.
-        const heldInVaults = plan.classVaults.reduce((n, v) => n + v.holdings.length, 0);
+        const heldInVaults = plan.classVaults.reduce((n, v) => n + v.holdings.length, 0) + (plan.newCoinVault?.holdings.length ?? 0);
         say(
           heldInVaults
-            ? `  holdings      : none in the account itself — but your class vault${plan.classVaults.length > 1 ? "s hold" : " holds"} ${heldInVaults} token(s), listed below. They are recoverable.`
+            ? `  holdings      : none in the account itself — but your vaults hold ${heldInVaults} token(s), listed below. They are recoverable.`
             : plan.unreadable.length
               ? `  holdings      : none found, but ${plan.unreadable.join(", ")} could not be read — that is NOT a zero balance. Check the RPC and rerun.`
               : "  holdings      : none — this account is empty",
@@ -109,6 +112,13 @@ async function main() {
           if (v.note) say(`    NOTE: ${v.note}`);
         }
       }
+      if (plan.newCoinVault) {
+        say(`  new-coin vault: ${plan.newCoinVault.vault ?? "not found out"}`);
+        for (const h of plan.newCoinVault.holdings) say(`    • ${h.amount} ${h.symbol}${h.note ? `  (${h.note})` : ""}`);
+        if (plan.newCoinVault.holdings.length > 0) say("    these go to your account first, then out with everything else — one command");
+        else if (plan.newCoinVault.vault) say("    (empty)");
+        if (plan.newCoinVault.note) say(`    NOTE: ${plan.newCoinVault.note}`);
+      }
       emit({
         ok: true,
         smartAccount: plan.smartAccount,
@@ -131,6 +141,11 @@ async function main() {
           note: v.note,
           holdings: v.holdings.map((h) => ({ token: h.token, symbol: h.symbol, amount: h.amount })),
         })),
+        newCoinVault: plan.newCoinVault && {
+          vault: plan.newCoinVault.vault,
+          note: plan.newCoinVault.note,
+          holdings: plan.newCoinVault.holdings.map((h) => ({ token: h.address, symbol: h.symbol, amount: h.amount })),
+        },
       });
       process.exit(0);
     }
@@ -153,6 +168,7 @@ async function main() {
       to,
       expectedSmartAccount: expect,
       extraTokens: purpose === "spot" ? cfg.customTokens : [],
+      newCoinVault,
     });
     if (!res.txHash) {
       // Three different things reach here and they are NOT the same fact.
