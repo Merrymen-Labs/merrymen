@@ -89,7 +89,8 @@ class Market implements Corner {
   stand(at: string): Stand {
     const was = this.spot; this.shot(at); this.film?.end(); const me = this.me; this.see = this.look;
     if (this.spot === "coin") { const s = this.slope.start(); this.where = s; if (me && was !== "coin") { me.root.position.set(s.at[0] - 0.3, s.at[1], s.at[2]); me.still(); } return s; }
-    if (me && was === "coin") { me.root.position.set(-0.5, FLOOR + 0.5, -0.3); me.still(); }
+    // The land lets go of them first, or it would hold them until it is out of sight.
+    this.slope.walks(null, null); if (me && was === "coin") { me.root.position.set(-0.5, FLOOR + 0.5, -0.3); me.still(); }
     // Over a list they stand a small step to the side: a place that is not the same is a place somebody arrives at.
     return (this.where = { at: [this.spot === "list" ? 0.08 : 0, FLOOR + 0.5, 0], yaw: YAW - (this.spot === "list" ? 0.35 : 0), does: "lean", mood: this.spot === "list" ? "calm" : "bright", sees: this.look });
   }
