@@ -14744,7 +14744,6 @@ export async function runOrchestrator(): Promise<void> {
         telegramLiveness();
       });
       await steps.run("the ledger copies", async () => { await mirrorLedgers(); });
-      if (flatPrice) await steps.run("the flat price", async () => { await flatPrice!.run(); }, STEP_WAIT_MS);
       // CALLED HOME DURING THIS PASS: nothing after the mirror is started.
       // The drain can now run for most of a minute rather than a second, and
       // what follows includes a shared-ledger writer that holds no lease
@@ -14752,6 +14751,7 @@ export async function runOrchestrator(): Promise<void> {
       // jobs — none of them waited for, all of them cut off by the exit.
       if (stopping) return;
       startHistoryRepair();
+      if (flatPrice) await steps.run("the flat price", async () => { await flatPrice!.run(); }, STEP_WAIT_MS);
       // THE PERPS FEED, after the mirror, so what the books hold is this
       // pass's. Never throws; with perps off it does nothing at all.
       await steps.run("the perps feed", async () => { await refreshPerpsFeed(); }, STEP_WAIT_MS);
