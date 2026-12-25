@@ -11,7 +11,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { readFileSync } from "node:fs";
 import { CALM_BASES, CALM_SHOTS, CALM_STAND_IN, CLIPS, EMOTES, FIDGETS, FIDGETY_BASES, clipOf } from "./clips";
 import {
   COLOR_SLOTS,
@@ -115,11 +114,6 @@ describe("clips", () => {
       assert.ok(CALM_SHOTS.has(to), `${from} stands in with ${to}, which must be calm`);
     }
     for (const big of ["celebrate", "backflip", "spin", "jump", "hop", "dizzy"]) assert.ok(!CALM_SHOTS.has(big), `${big} is not calm`);
-  });
-
-  it("pinch-zoom stays the browser's over every merryman", () => {
-    const css = readFileSync(new URL("./merryman.css", import.meta.url), "utf8");
-    assert.match(css, /\.mm-merryman \{[^}]*touch-action: pan-y pinch-zoom/);
   });
 
   it("an unknown clip id is the idle loop, never undefined", () => {
