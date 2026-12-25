@@ -15,6 +15,7 @@ import type { Pix } from "../engine/easel-ink";
 import type { Mood } from "../engine/face";
 import { Light } from "../engine/ink";
 import { Moves, type Move } from "../engine/moves";
+import { cut } from "../engine/worn";
 import { drawn, WORN, type Look } from "../look";
 import { artFile, artPoints, pointsOf } from "./art-files";
 import { Pen, Sheet } from "./pen";
@@ -73,6 +74,8 @@ export async function figure(look: Look, frame: Frame, turns: Turns, pose: Pose 
   let me: Actor | null = null;
   try {
     const { cam, scene } = await turns(function* (): Generator<void, { cam: PerspectiveCamera; scene: Scene }> {
+      // What they wear is cut out the first time that anybody wears it: each thing in a turn of its own.
+      for (const w of d.worn) { cut(w, body); yield; }
       me = new Actor(nobody, body, { body: d.body, dyes: d.dyes, face: d.face, worn: d.worn }, light, { face: 512, seed: look.seed % 97, sheet: () => { const s = new Sheet(); sheets.push(s); return s as unknown as HTMLCanvasElement; } }); yield;
       const a = me, scene = new Scene(), cam = new PerspectiveCamera(FOV, frame.w / frame.h, 0.05, 60), f = 1 / Math.tan((FOV * Math.PI) / 360), far = (frame.h / 2) * f / frame.unit; a.headSize = 1.34; a.wind.set(0.7, 0, 0.1); a.root.position.set(0, 0.5, 0); a.root.rotation.y = pose.yaw; scene.add(a.root);
       // The lens slides instead of turning, so that whoever stands at the side of the picture still stands upright.
@@ -84,7 +87,7 @@ export async function figure(look: Look, frame: Frame, turns: Turns, pose: Pose 
       return { cam, scene };
     }());
     const a = me!, face = a.face.canvas as unknown as Sheet & Read; face.pix = await pointsOf(sharp(Buffer.from(face.svg))); void scene;
-    const page = { w: frame.w, h: frame.h, ratio: FINER }, whole = await turns(easel({ who: a, dyes: d.dyes, cam, light, page, read: reader, paint: 1024, pen: FINER * 1.5, short: { rows: 6, triangles: 200 } })); if (!whole) return null; const p = await turns(half(whole));
+    const page = { w: frame.w, h: frame.h, ratio: FINER }, whole = await turns(easel({ who: a, dyes: d.dyes, cam, light, page, read: reader, paint: 1024, pen: FINER * 1.5, short: { rows: 6, triangles: 80 } })); if (!whole) return null; const p = await turns(half(whole));
     const air = specks({ cam, page: { w: frame.w, h: frame.h } }, [a.root]), home = cam.position.distanceTo(a.root.position), drawnBy = (all: typeof air, mark: string) => { const pen = new Pen(mark); for (const s of all) s.draw(pen as unknown as CanvasRenderingContext2D); return pen.drawing; };
     return { ...p, behind: drawnBy(air.filter((s) => s.far > home), "b"), before: drawnBy(air.filter((s) => s.far <= home), "a") };
   } finally { (me as Actor | null)?.dispose(); }

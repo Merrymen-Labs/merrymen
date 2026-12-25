@@ -1,7 +1,7 @@
-/** LONG WORK IN SHORT TURNS: this process answers everybody else as well, so after a few thousandths of a second whoever is waiting comes first. */
+/** LONG WORK IN SHORT TURNS: this process answers everybody else as well, so after three thousandths of a second whoever is waiting comes first. */
 import type { Turns } from "./portrait";
 
-const TURN_MS = 6;
+const TURN_MS = 3;
 /** Works until `until` (as `performance.now()` counts), and not a turn longer: what nobody waits for any more is not finished. */
 export const turnsUntil = (until: number): Turns => async (work) => {
   for (;;) {

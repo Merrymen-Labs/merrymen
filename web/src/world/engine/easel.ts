@@ -204,7 +204,7 @@ export function* easel(o: Order): Generator<void, Painting | null> {
   }
   // What can be seen through lies over all of it.
   for (let j = whole.length; j < ready.length; j++) {
-    const p = ready[j]!; on.fill(-1); if (o.short) yield; lay(z, on, W, H, p, 0, FINE, x0, y0); yield;
+    const p = ready[j]!; on.fill(-1); if (o.short) yield; for (let t = 0, all = p.ix.length; t < all; t += part) { lay(z, on, W, H, p, 0, FINE, x0, y0, t, Math.min(all, t + part)); if (o.short) yield; } yield;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (o.short && !x && y % 64 === 63) yield;
       const i = y * 2 * W + x * 2, a = on[i]!, b = on[i + 1]!, c = on[i + W]!, e = on[i + W + 1]!, n = (a >= 0 ? 1 : 0) + (b >= 0 ? 1 : 0) + (c >= 0 ? 1 : 0) + (e >= 0 ? 1 : 0); if (!n) continue; const q = a >= 0 ? a : b >= 0 ? b : c >= 0 ? c : e, o4 = (y * w + x) * 4;
