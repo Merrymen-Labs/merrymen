@@ -12,10 +12,17 @@ function stored<T>(f: (s: Storage) => T, none: T): T { try { const s = globalThi
 export const isSoundOn = () => stored((s) => s.getItem(SOUND_KEY) === "on", false);
 /** False when the choice could not be kept. */
 export function keepSound(on: boolean): boolean { const kept = stored((s) => { if (on) s.setItem(SOUND_KEY, "on"); else s.removeItem(SOUND_KEY); return true; }, false); for (const f of [...heard]) f(); return kept; }
-export function onSoundChange(f: () => void) { heard.add(f); const g = (e: StorageEvent) => { if (e.key === SOUND_KEY || e.key === null) f(); }; globalThis.window?.addEventListener?.("storage", g); return () => { heard.delete(f); globalThis.window?.removeEventListener?.("storage", g); }; }
+export function onSoundChange(f: () => void) { if (!heard.size) heed("addEventListener"); heard.add(f); const g = (e: StorageEvent) => { if (e.key === SOUND_KEY || e.key === null) f(); }; globalThis.window?.addEventListener?.("storage", g); return () => { heard.delete(f); if (!heard.size) heed("removeEventListener"); globalThis.window?.removeEventListener?.("storage", g); }; }
 export function useSound(): boolean { return useSyncExternalStore(onSoundChange, isSoundOn, () => false); }
 
-const TOUCHES = ["pointerdown", "pointerup", "touchend", "click", "keydown", "mousedown", "mouseup"], LOUD = 0.42, SOFT = 0.24;
+const GESTURES = ["pointerdown", "pointerup", "touchend", "click", "keydown"], TOUCHES = [...GESTURES, "mousedown", "mouseup"], LOUD = 0.42, SOFT = 0.24;
+/**
+ * Every touch and every key starts the engine, or starts it again: on a phone a finger that goes down is not yet allowed
+ * to, only one that goes up is, and a phone that was in a pocket puts it to sleep. So no attempt is the last one. It
+ * listens on the way down, so that a control which keeps its click to itself counts too. With sound off nothing starts.
+ */
+const rouse = () => { if (!isSoundOn()) return; const x = engine(); if (x && x.state !== "running") try { void x.resume().catch(() => undefined); } catch { /* the next one may */ } };
+function heed(how: "addEventListener" | "removeEventListener") { for (const k of GESTURES) globalThis.document?.[how]?.(k, rouse, { capture: true, passive: true }); }
 function touched(): boolean { const w = globalThis.window as (Window & { event?: Event }) | undefined, a = (globalThis.navigator as Navigator | undefined)?.userActivation; return a ? a.hasBeenActive : TOUCHES.includes(w?.event?.type ?? ""); }
 let c: AudioContext | null = null, out: GainNode | null = null;
 /** The engine, from the first touch on. It may still be asleep. */
