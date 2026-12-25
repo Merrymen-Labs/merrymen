@@ -63,7 +63,7 @@ export function OnHill({ children, top = "rest", label, title, className, posted
   return (
     <div className="fhill" data-lay={lay} data-pulls={closes ? "" : undefined} ref={scroller} onScroll={() => { place(); const s = scroller.current?.scrollTop ?? 0; shown.current = y - s; memory.down.set(window.location.href, s); }} data-page={key}>
       <div className="fhill-hole" style={{ height: sent ? part(y / h) : y }} aria-hidden="true" />
-      <main className="fhill-land" ref={hill} style={{ minHeight: lay === "low" ? "var(--floor)" : wide ? "100%" : sent ? part(1 - y / h) : h - y }} aria-label={label} {...down}>
+      <main className="fhill-land" ref={hill} tabIndex={-1} style={{ minHeight: lay === "low" ? "var(--floor)" : wide ? "100%" : sent ? part(1 - y / h) : h - y }} aria-label={label} {...down}>
         {lay === "wall" ? <Torn /> : <Turf />}
         <div className={cx("fhill-in", className)} ref={body}>{posted && <Posted />}{children}</div>
       </main>

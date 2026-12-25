@@ -14,7 +14,7 @@ import { LookupClient } from "./LookupClient";
  */
 
 export const metadata: Metadata = {
-  title: "Account lookup — merrymen",
+  title: "Look up an address · Merrymen",
   description:
     "Paste an address to see which merrymen account it is and what it holds. Read-only: no sign-in, no key, nothing that can move funds.",
   // Not indexable. It answers questions about specific addresses and has no

@@ -98,7 +98,7 @@ function AccountWires({ children, tenant }: { children: ReactNode; tenant: strin
       });
       const d = await r.json();
       if (!r.ok || !Array.isArray(d.wired)) throw new Error("Follow update failed");
-      if (alive.current) setWired(d.wired);
+      if (alive.current) { setWired(d.wired); if (d.refused === "at-capacity") setError(`Your agent already reads ${d.wired.length} others, which is the most it can.`); }
     } catch {
       if (alive.current) {
         setWired(previous);

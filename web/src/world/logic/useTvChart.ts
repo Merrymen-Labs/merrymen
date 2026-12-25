@@ -181,8 +181,8 @@ export function useTvChart({
           secondsVisible: false,
         },
         grid: {
-          vertLines: { visible: desktop, color: "#24261e66" },
-          horzLines: { visible: desktop, color: "#24261e66" },
+          vertLines: { visible: desktop, color: "#f3e6ff14" },
+          horzLines: { visible: desktop, color: "#f3e6ff14" },
         },
       });
       chart.timeScale().fitContent();

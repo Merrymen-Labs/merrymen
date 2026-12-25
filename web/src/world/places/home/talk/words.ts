@@ -42,7 +42,7 @@ export const HOMETALK = {
 
   // ── the yes card ──────────────────────────────────────────────────────────
   // The questions about money are the registry's own (lib/chat-commands.ts), said here once more so that they can be said in other languages. A test holds the two together.
-  askBuy: "Spend {amount} buying {coin}.", fineBuy: "I'll place it — my key's limits still decide whether it goes through.",
+  askBuy: "Spend {amount} buying {coin}.", fineBuy: "I'll place it. My key's limits still decide whether it goes through.",
   askSell: "Sell {amount} of {coin}.", moreThanHeld: "If that is more than you hold I sell what is there.", fineSell: "I'll place it; my key's limits still decide.",
   howMuchBuy: "How much {coin} shall I buy?", howMuchSell: "How much {coin} shall I sell?", askAll: "Sell all of {coin}, {worth} now.", askAllUnread: "Sell all of {coin}.",
   yes: "Yes, do it", doing: "Doing it…", go: "Take me there", no: "Not now", then: "then", cardOpen: "A question for you: {question}",

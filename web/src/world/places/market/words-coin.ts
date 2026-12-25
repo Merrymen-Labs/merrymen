@@ -67,7 +67,7 @@ export const COIN = {
   seeAll: "See all {n}", seeFew: "See fewer",
 
   // the last trades
-  trades: "The last trades", tradesReading: "I'm looking at the pool.", tradesNone: "No matching trades were returned in this sample.", tradesFailed: "Recent trades are temporarily unavailable.", poolNone: "Pool activity is unavailable for this token.",
+  trades: "The last trades", tradesReading: "I'm looking at the pool.", tradesNone: "No matching trades were returned in this sample.", tradesFailed: "Recent trades are temporarily unavailable.", poolNone: "I can't see this coin's trades here.",
   bought: "bought", sold: "sold", tradesOld: "An older list, from {ago}.", tradesOldNo: "An older list. Nobody says from when.", tradeAt: "at {price}", tradeSaid: "{side} {usd} at {price}, {ago}. Proof on the chain.",
   tradesNote: "Trades of everybody in the pool, not my own. Some may be missing.", poolNote: "What the index says is in the pool is no promise of the price you get.", curveNote: "On a launch curve part of the reserve is only on paper. It is no price you could sell at.",
 
