@@ -19,7 +19,9 @@ import { amount } from "../../logic/amount";
 import { clock, when } from "../../logic/at";
 import { notesOf, warningOf, type Note } from "../../logic/note";
 import { onItsWay } from "../../logic/sentence";
+import { knownSince } from "../../logic/since";
 import { useWords } from "../../words";
+import { useNameless } from "./nameless";
 import { HOME } from "./words";
 import { lackOf, noFeeKey } from "./worth";
 
@@ -31,8 +33,8 @@ const UNREAD = { all: "nUnreached", mine: "nUnreadMine", market: "nUnreadMarket"
 
 export default function Notes() {
   const o = useOwner(), { s, feed, nowMs, owner } = useNow(), { missed, moved, wanted, seen } = useNews(), { go } = useFrame(), say = useWords("home", HOME), { notice } = useNotice(), status = o.account?.status;
-  const [away, setAway] = useState<string[]>([]), [open, setOpen] = useState(false), [telegram, setTelegram] = useState<"link" | "refused" | "setup" | null>(null), [lock, setLock] = useState<{ need: number; have: number } | null>(null);
-  useEffect(() => { setAway(kept()); }, []);
+  const nameless = useNameless(o.mine), [away, setAway] = useState<string[]>([]), [since, setSince] = useState<number | null>(null), [open, setOpen] = useState(false), [telegram, setTelegram] = useState<"link" | "refused" | "setup" | null>(null), [lock, setLock] = useState<{ need: number; have: number } | null>(null);
+  useEffect(() => { setAway(kept()); setSince(knownSince()); }, []);
 
   // A way of trading that needs $MERRYMEN: the count is asked for only where it matters, and an unread one says nothing.
   const circle = isCircleStrategyId(o.mine?.glance.id ?? "") && !o.recovery && !workerSaysFull(status?.energy);
@@ -50,10 +52,11 @@ export default function Notes() {
   const notes = useMemo(() => notesOf({
     sentence: s.kind, outage: o.banner, notice, sent: onItsWay(feed), short: lackOf(o.account, o.autonomy.rule), endsIn: o.autonomy.expiresSoon?.days ?? null,
     oldRules: resignPromptApplies({ exists, grantedAt: status?.grant?.grantedAt ?? null, canSign: true }), wanted, lock,
-    energyBackAt: spent.kind !== "none" && spent.spent && energy ? energy.resetsAt * 1000 : null, warning: warning && { text: warning.text, atMs: warning.atMs }, missed, moved, telegram, fresh: exists ? NEW : null,
-  }, nowMs, new Set(away)), [s.kind, o.banner, notice, feed, o.account, o.autonomy.rule, o.autonomy.expiresSoon, exists, status?.grant?.grantedAt, wanted, lock, spent.kind, energy, warning, missed, moved, telegram, away, nowMs]); // eslint-disable-line react-hooks/exhaustive-deps
+    energyBackAt: spent.kind !== "none" && spent.spent && energy ? energy.resetsAt * 1000 : null, warning: warning && { text: warning.text, atMs: warning.atMs }, missed, moved, telegram,
+    nameless: nameless.ask ? o.mine?.slug ?? "unlinked" : null, fresh: since !== null && status?.grant?.grantedAt && status.grant.grantedAt * 1000 < since ? NEW : null,
+  }, nowMs, new Set(away)), [s.kind, o.banner, notice, feed, o.account, o.autonomy.rule, o.autonomy.expiresSoon, exists, status?.grant?.grantedAt, wanted, lock, spent.kind, energy, warning, missed, moved, telegram, nameless.ask, o.mine?.slug, since, away, nowMs]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const put = (n: Note) => { if (n.kind === "missed" || n.kind === "came" || n.kind === "left") seen(n.kind); const next = [...away.filter((k) => k !== n.key), n.key].slice(-60); setAway(next); try { localStorage.setItem(AWAY, JSON.stringify(next)); } catch { /* for this visit only */ } };
+  const put = (n: Note) => { if (n.kind === "missed" || n.kind === "came" || n.kind === "left") seen(n.kind); if (n.kind === "name") nameless.went(); const next = [...away.filter((k) => k !== n.key), n.key].slice(-60); setAway(next); try { localStorage.setItem(AWAY, JSON.stringify(next)); } catch { /* for this visit only */ } };
   if (!notes.length) return null; const first = notes[0]!, rest = notes.slice(1);
   const renew = <Gold small onPress={() => go(o.resignHref)}>{say("renew")}</Gold>;
   const words = (n: Note): ReactNode => {
@@ -71,6 +74,7 @@ export default function Notes() {
       case "warning": return <>{n.text}{n.atMs ? <span className="home-dim"> {when(n.atMs, nowMs)}</span> : null}</>;
       case "missed": return say.with("nMissed", { n: n.n!, show: <Gold small onPress={() => { seen("missed"); go("/home#trades"); }}>{say("nMissedShow")}</Gold> });
       case "came": return say.with("nCame", { usd: <Gold small href="/money">{amount(n.usd!)}</Gold> });
+      case "name": return <Gold small href="/settings#name" onPress={nameless.went}>{say("nameMe")}</Gold>;
       case "telegram": return say.with(n.step === "link" ? "nTgLink" : n.step === "refused" ? "nTgRefused" : "nTgSetup", { go: <Gold small href="/settings#telegram">{say("nTgGo")}</Gold> });
       case "new": return say.with("nNew", { go: <Gold small onPress={() => { put(n); window.dispatchEvent(new Event("merrymen:tour")); }}>{say("nNewGo")}</Gold> });
     }

@@ -10,7 +10,7 @@ import type { ServiceNotice } from "@/lib/service-notice";
 import type { OwnerTrade } from "./owner-feed";
 import type { Kind } from "./sentence";
 
-export type NoteKind = "unreached" | "left" | "notice" | "sent" | "short" | "ending" | "old-rules" | "wanted" | "lock" | "energy" | "warning" | "missed" | "came" | "telegram" | "new";
+export type NoteKind = "unreached" | "left" | "notice" | "sent" | "short" | "ending" | "old-rules" | "wanted" | "lock" | "energy" | "warning" | "missed" | "came" | "name" | "telegram" | "new";
 export interface Note {
   kind: NoteKind;
   /** The same note has the same key, so one that was put away stays away. */
@@ -55,7 +55,9 @@ export interface NoteFacts {
   missed: number;
   moved: { usd: number; way: "in" | "out"; atMs: number } | null;
   telegram: "link" | "refused" | "setup" | null;
-  /** The name of what is new, and nothing about it is known to this owner. */
+  /** The agent still bears the name everybody starts with, and nobody said that it stays: whose agent it is. */
+  nameless: string | null;
+  /** The name of what is new, for an owner who knew it as it was before. */
   fresh: string | null;
 }
 
@@ -63,6 +65,8 @@ export interface NoteFacts {
 const ABOUT_PERMISSION: ReadonlySet<Kind> = new Set(["ended", "old", "chain", "wide", "picked", "picked-late", "stopping", "stopped", "visitor", "reading", "unreached", "check"]);
 /** Somebody who cannot trade now does not need to hear what else he could switch on. */
 const TROUBLE: ReadonlySet<Kind> = new Set([...ABOUT_PERMISSION, "silent", "held", "not-open", "no-executor", "switched-off", "no-money", "no-fee", "unread"]);
+/** Nobody is known yet, or nothing can be told about them. */
+const NOBODY: ReadonlySet<Kind> = new Set(["visitor", "reading", "unreached"]);
 /** A warning older than this is history. */
 export const WARNING_MS = 24 * 3_600_000;
 
@@ -99,10 +103,12 @@ export function notesOf(f: NoteFacts, nowMs: number, away: ReadonlySet<string> =
   add(well && f.energyBackAt !== null && { kind: "energy", key: "energy", atMs: f.energyBackAt, away: false });
   add(f.warning && f.warning.text && (f.warning.atMs === null || nowMs - f.warning.atMs < WARNING_MS) && f.sentence !== "stopped" && { kind: "warning", key: keyOf(f.warning), text: f.warning.text, atMs: f.warning.atMs, away: true });
   add(unread === "market" && { kind: "unreached", key: "unreached", what: unread, away: false });
+  // Somebody who comes back to an app that looks different is told whose it is, above all when it asks for a signature at once.
+  add(f.fresh && !NOBODY.has(f.sentence) && { kind: "new", key: `new:${f.fresh}`, away: true });
   add(f.missed > 0 && { kind: "missed", key: `missed:${f.missed}`, n: f.missed, away: true });
   add(f.moved?.way === "in" && { kind: "came", key: `came:${f.moved.atMs}`, usd: f.moved.usd, atMs: f.moved.atMs, away: true });
+  add(well && f.nameless && { kind: "name", key: `name:${f.nameless}`, away: true });
   add(well && f.telegram && { kind: "telegram", key: `telegram:${f.telegram}`, step: f.telegram, away: true });
-  add(well && f.fresh && { kind: "new", key: `new:${f.fresh}`, away: true });
   return out;
 }
 

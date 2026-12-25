@@ -3,19 +3,19 @@ import test from "node:test";
 import { movedBetween, notesOf, warningOf, type NoteFacts, type Put } from "./note";
 import type { Kind } from "./sentence";
 
-const NOW = Date.UTC(2027, 0, 23, 14, 0), quiet: NoteFacts = { sentence: "bought", outage: null, notice: null, sent: null, short: null, endsIn: null, oldRules: false, wanted: null, lock: null, energyBackAt: null, warning: null, missed: 0, moved: null, telegram: null, fresh: null };
-const all: NoteFacts = { ...quiet, outage: { nextAt: NOW + 9000, lastOkAt: NOW - 60_000, unreachable: true, failed: { account: true, market: true } }, notice: { it: { title: "Slow today", updatedAt: "2027-01-23T10:00:00Z" } as never, revision: "r1" }, sent: { key: "9:pending", atMs: NOW } as never, endsIn: 2, wanted: 2, lock: { need: 100_000, have: 5 }, energyBackAt: NOW + 1000, warning: { text: "A price was old.", atMs: NOW - 1000 }, missed: 3, moved: { usd: 50, way: "in", atMs: NOW }, telegram: "link", fresh: "2027" };
+const NOW = Date.UTC(2027, 0, 23, 14, 0), quiet: NoteFacts = { sentence: "bought", outage: null, notice: null, sent: null, short: null, endsIn: null, oldRules: false, wanted: null, lock: null, energyBackAt: null, warning: null, missed: 0, moved: null, telegram: null, nameless: null, fresh: null };
+const all: NoteFacts = { ...quiet, outage: { nextAt: NOW + 9000, lastOkAt: NOW - 60_000, unreachable: true, failed: { account: true, market: true } }, notice: { it: { title: "Slow today", updatedAt: "2027-01-23T10:00:00Z" } as never, revision: "r1" }, sent: { key: "9:pending", atMs: NOW } as never, endsIn: 2, wanted: 2, lock: { need: 100_000, have: 5 }, energyBackAt: NOW + 1000, warning: { text: "A price was old.", atMs: NOW - 1000 }, missed: 3, moved: { usd: 50, way: "in", atMs: NOW }, telegram: "link", nameless: "robin", fresh: "2027" };
 const kinds = (f: Partial<NoteFacts>, away?: Set<string>) => notesOf({ ...quiet, ...f }, NOW, away).map((n) => n.kind);
 
 test("one line, and what costs money or stops trading goes first", () => {
   assert.deepEqual(kinds({}), []);
-  assert.deepEqual(kinds(all), ["unreached", "notice", "sent", "ending", "wanted", "lock", "energy", "warning", "missed", "came", "telegram", "new"]);
+  assert.deepEqual(kinds(all), ["unreached", "notice", "sent", "ending", "wanted", "lock", "energy", "warning", "new", "missed", "came", "name", "telegram"]);
   assert.deepEqual(kinds({ ...all, moved: { usd: 9, way: "out", atMs: NOW } }).slice(0, 2), ["unreached", "left"], "money that left is not hidden behind news");
 });
 test("the permission is never mentioned twice, and a person in trouble is offered nothing extra", () => {
   assert.deepEqual(kinds({ endsIn: 2, oldRules: true }), ["ending"]); assert.deepEqual(kinds({ oldRules: true }), ["old-rules"]);
   for (const sentence of ["ended", "old", "chain", "wide", "picked", "stopping", "stopped"] as Kind[]) assert.deepEqual(kinds({ sentence, endsIn: 1, oldRules: true }), [], sentence);
-  for (const sentence of ["check", "held", "silent", "no-money"] as Kind[]) assert.deepEqual(kinds({ sentence, wanted: 2, telegram: "setup", fresh: "x", lock: { need: 1, have: 0 }, energyBackAt: NOW }), [], sentence);
+  for (const sentence of ["check", "held", "silent", "no-money"] as Kind[]) assert.deepEqual(kinds({ sentence, wanted: 2, telegram: "setup", nameless: "robin", lock: { need: 1, have: 0 }, energyBackAt: NOW }), [], sentence);
   assert.deepEqual(kinds({ sentence: "silent", endsIn: 1 }), ["ending"], "it still ends while it is silent");
   assert.deepEqual(kinds({ sentence: "check", endsIn: 1, oldRules: true }), [], "while the books are checked there is nothing to sign, so nothing to renew");
 });
@@ -46,7 +46,7 @@ test("an outage is only what it is: which half could not be read, and the market
   const failed = (account: boolean, market: boolean, unreachable = false) => ({ ...all.outage!, unreachable, failed: { account, market } }), what = (outage: NoteFacts["outage"]) => notesOf({ ...quiet, outage }, NOW).map((n) => n.what);
   assert.deepEqual([failed(true, true, true), failed(true, true), failed(true, false), failed(false, true)].map((o) => what(o)[0]), ["all", "both", "mine", "market"]);
   assert.deepEqual(kinds({ ...all, outage: failed(true, false) }).slice(0, 2), ["unreached", "notice"], "an account that could not be read goes first");
-  assert.deepEqual(kinds({ ...all, outage: failed(false, true) }), ["notice", "sent", "ending", "wanted", "lock", "energy", "warning", "unreached", "missed", "came", "telegram", "new"]);
+  assert.deepEqual(kinds({ ...all, outage: failed(false, true) }), ["notice", "sent", "ending", "wanted", "lock", "energy", "warning", "unreached", "new", "missed", "came", "name", "telegram"]);
   assert.equal(notesOf({ ...quiet, outage: failed(false, true) }, NOW)[0]!.atMs, undefined, "nothing on Home is as old as the market");
 });
 
@@ -57,4 +57,9 @@ test("money that moved is said only between two looks that both know what was pu
   assert.equal(movedBetween(put(70), put(20))?.way, "out"); assert.equal(movedBetween(put(70), put(69, { energy: ["12:landed"] }))?.way, "energy");
   assert.equal(movedBetween(put(null), put(50)), null, "a gap that closes is not a deposit"); assert.deepEqual(movedBetween(put(null, { landed: 0 }), put(50))?.first, true);
   assert.equal(movedBetween(put(20, { known: false }), put(70)), null); assert.equal(movedBetween(put(20), put(70, { known: false })), null); assert.equal(movedBetween(put(20), put(20.004)), null);
+});
+test("whoever knew it as it was before is told that it is still the same agent, also while something is wrong", () => {
+  // An app that suddenly looks different and asks for a signature at once is what a trap looks like.
+  for (const sentence of ["ended", "old", "chain", "held", "silent", "no-money", "bought"] as Kind[]) assert.deepEqual(kinds({ sentence, fresh: "2027" }), ["new"], sentence);
+  for (const sentence of ["visitor", "reading", "unreached"] as Kind[]) assert.deepEqual(kinds({ sentence, fresh: "2027" }), [], sentence);
 });

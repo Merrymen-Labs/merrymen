@@ -20,6 +20,7 @@ import { Stage } from "./frame/stage";
 import { StopHill } from "./frame/stop-hill";
 import { FaceWith, Said, SAID } from "./kit";
 import { shortDay } from "./logic/at";
+import { knownSince } from "./logic/since";
 import { showsStocks } from "./logic/stock-reads";
 import { useShell } from "./logic/useShell";
 import { useAgentsHref } from "./places/agents/last-word";
@@ -52,6 +53,7 @@ export function WorldApp({ solana = false, perps = false, tongue = null, seen, s
 function House({ solana, perps, stranger }: { solana: boolean; perps: boolean; stranger: boolean }) {
   const { here, wide, lay, wall, ground, calm, sent, back, go } = useFrame(), shell = useShell({ solana, perps, stranger, stocks: showsStocks(here) }), say = useWords("world", WORLD), agents = useAgentsHref(), now = useNowOf(shell, here.place === "home");
   const Place = PLACES[here.place === "home" && here.page === "create" ? "first" : here.place], at = `${here.place}/${here.page}`;
+  useEffect(() => { knownSince(); }, []);
   useEffect(() => { const t = setTimeout(() => { for (const load of Object.values(LOAD)) void load().catch(() => {}); }, 4000); return () => clearTimeout(t); }, []);
   // The keyboard gets everything: 1 to 5 are the places, Esc goes back. Never while somebody is writing.
   useEffect(() => { const on = (e: KeyboardEvent) => { if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return; const t = e.target as HTMLElement | null; if (t?.closest("input,textarea,select,[contenteditable]")) return; /* a window on top of the page is what Esc puts away */ if (document.querySelector("dialog[open]")) return; if (e.key === "Escape") { if (here.page) { e.preventDefault(); back(); } return; } const to = ({ 1: "/home", 2: "/markets", 3: agents, 4: "/money", 5: "/settings", "/": "/search" } as Record<string, string>)[e.key]; if (to && !e.shiftKey) { e.preventDefault(); go(to); } }; window.addEventListener("keydown", on); return () => window.removeEventListener("keydown", on); }, [here.page, back, go, agents]);
