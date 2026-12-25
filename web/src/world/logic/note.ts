@@ -7,10 +7,11 @@
  * goes out, and the page has the words (home/words.ts).
  */
 import type { ServiceNotice } from "@/lib/service-notice";
+import type { Waiting } from "@/terminal/chat-controller";
 import type { OwnerTrade } from "./owner-feed";
 import type { Kind } from "./sentence";
 
-export type NoteKind = "unreached" | "left" | "notice" | "sent" | "short" | "ending" | "old-rules" | "wanted" | "lock" | "energy" | "warning" | "missed" | "came" | "name" | "telegram" | "new";
+export type NoteKind = "unreached" | "left" | "notice" | "sent" | "answered" | "short" | "ending" | "old-rules" | "wanted" | "lock" | "energy" | "warning" | "missed" | "came" | "name" | "telegram" | "new";
 export interface Note {
   kind: NoteKind;
   /** The same note has the same key, so one that was put away stays away. */
@@ -28,6 +29,8 @@ export interface Note {
   lack?: "ether" | "money";
   /** What could not be read: nothing answered at all, or the owner's own, or the market, or something of both. */
   what?: "all" | "mine" | "market" | "both";
+  /** What came of what was asked in the talk. */
+  about?: Waiting["what"];
   /** It can be put away. What stands in the way of trading cannot: it goes when it is no longer so. */
   away: boolean;
 }
@@ -38,6 +41,8 @@ export interface NoteFacts {
   outage: { nextAt: number; lastOkAt: number | null; unreachable: boolean; failed: { account: boolean; market: boolean } } | null;
   notice: { it: ServiceNotice; revision: string } | null;
   sent: OwnerTrade | null;
+  /** What was asked for in the talk and came while somebody looked elsewhere. */
+  waiting: Waiting | null;
   /** What the account still lacks while the sentence is about a worker that has gone silent. */
   short: "ether" | "money" | null;
   /** Whole days until the permission ends, once core says it is soon. */
@@ -94,6 +99,8 @@ export function notesOf(f: NoteFacts, nowMs: number, away: ReadonlySet<string> =
   add(f.moved?.way === "out" && { kind: "left", key: `left:${f.moved.atMs}`, usd: f.moved.usd, atMs: f.moved.atMs, away: true });
   add(f.notice && { kind: "notice", key: `notice:${f.notice.revision}`, text: f.notice.it.title, atMs: Date.parse(f.notice.it.updatedAt), away: true });
   add(f.sent && f.sentence !== "stopped" && { kind: "sent", key: `sent:${f.sent.key ?? f.sent.atMs}`, trade: f.sent, atMs: f.sent.atMs, away: false });
+  // Somebody waits for this, and it goes with one look: the notes under it stand for days.
+  add(f.waiting && { kind: "answered", key: `answered:${f.waiting.at}`, about: f.waiting.what, atMs: f.waiting.at, away: true });
   // Silence is Merrymen's to mend and says nothing about ETH: whoever sends it now has it there when the worker is back.
   add(f.sentence === "silent" && f.short && { kind: "short", key: `short:${f.short}`, lack: f.short, away: false });
   add(permission && f.endsIn !== null && { kind: "ending", key: "ending", n: Math.max(0, f.endsIn), away: false });

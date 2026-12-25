@@ -48,6 +48,7 @@ export const HOME = {
   nUnreached: "I can't reach Merrymen.", nUnreadMine: "I couldn't read your account.", nUnreadMarket: "I couldn't read the market.", nUnreadBoth: "I couldn't read everything.", nAgain: "I try again in {n} s.", nAgainNow: "I'm trying again now.", nOld: "What you see was read at {time}.",
   nLeft: "I noticed at {time} that {usd} left the account. If that wasn't you, {stop} and look now.", nLeftStop: "stop me",
   nSent: "{coin}: sent, waiting on the chain.",
+  nAnswer: "I answered you.", nNoAnswer: "I couldn't answer you just now.", nOrder: "There is news of your order.", nAnswerRead: "Read it", nAnswerWhy: "See why",
   nEnding: "My permission ends in {n} days. {renew}", nEnding1: "My permission ends tomorrow. {renew}", nEnding0: "My permission ends today. {renew}",
   nOldRules: "My permission was made under old rules. {renew}",
   nWanted: "I found {coins} I'd like to trade.", nWanted1: "1 coin", nWantedN: "{n} coins",

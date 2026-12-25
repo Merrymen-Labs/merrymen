@@ -66,6 +66,12 @@ export interface Proposal {
   args: Record<string, CommandArg>;
 }
 
+/** What an owner asked for and has not seen yet: that it came, or that it could not, and when. */
+export interface Waiting {
+  what: "answer" | "failed" | "order";
+  at: number;
+}
+
 export interface ChatController {
   messages: ChatMessage[];
   draft: string;
@@ -90,6 +96,14 @@ export interface ChatController {
   confirm(run: (p: Proposal, on: ConfirmScope) => Promise<void>): Promise<void>;
   /** Something arrived while the chat was not on screen. */
   unread: boolean;
+  /**
+   * What of that the owner is waiting for and no page tells by itself: an
+   * answer, a question that got none, an order that did not go through. A trade
+   * is told where trades are told, and the agent's own were asked for by nobody.
+   */
+  waiting: Waiting | null;
+  /** The end of an order was read where it was given, on a coin's page or beside what is held. */
+  sawOrder(): void;
   /** /api/settings as last read, or null when it has not been. */
   settings: ChatSettings | null;
   /**
@@ -291,6 +305,7 @@ export function useChatController(o: {
   /** The hold of the confirm in flight — its own, so only it can let go of it. */
   const confirmingRef = useRef<object | null>(null);
   const [unread, setUnread] = useState(false);
+  const [waiting, setWaiting] = useState<Waiting | null>(null);
   const [settings, setSettings] = useState<ChatSettings | null>(null);
   const [ceiling, setCeiling] = useState<number | null>(null);
 
@@ -303,9 +318,18 @@ export function useChatController(o: {
   const update = useCallback((key: string | null, fn: (t: KeptThread) => KeptThread) => {
     setThread((t) => (t.key === key ? { ...capThread(fn(t)), key } : t));
   }, []);
-  const arrived = useCallback(() => {
-    if (!openRef.current || hidden()) setUnread(true);
+  const arrived = useCallback((what?: Waiting["what"]) => {
+    if (openRef.current && !hidden()) return;
+    setUnread(true);
+    if (what) setWaiting({ what, at: clock() });
+  }, [clock]);
+  /** Read, or somebody else's by now. */
+  const seen = useCallback(() => {
+    setUnread(false);
+    setWaiting(null);
   }, []);
+
+  const sawOrder = useCallback(() => setWaiting((w) => (w?.what === "order" ? null : w)), []);
 
   // ── whose thread, loaded on arrival and forgotten on departure ──────────
   //
@@ -329,11 +353,11 @@ export function useChatController(o: {
     confirmingRef.current = null;
     setConfirming(false);
     setStreaming(null);
-    setUnread(false);
+    seen();
     settingsCache.current = null;
     setSettings(null);
     setCeiling(null);
-  }, [o.chatKey]);
+  }, [o.chatKey, seen]);
 
   // Written back on every change rather than on unmount: a tab the phone
   // reclaims in the background never gets an unmount. Only once the state in
@@ -494,7 +518,7 @@ export function useChatController(o: {
           // And the words come back, so nothing they typed is lost to a network.
           setDraft((d) => (d.trim() ? d : q));
         }
-        arrived();
+        arrived(out.ok ? "answer" : "failed");
         const c = settingsCache.current;
         if (!c || clock() - c.at > SETTINGS_FRESH_MS) void readSettings();
         return out.ok;
@@ -565,7 +589,7 @@ export function useChatController(o: {
               id,
             ),
           }));
-          arrived();
+          arrived(receipt?.status === "filled" ? undefined : "order");
           // An answer changed the book and the grant's spend: read them again
           // now rather than on the next minute's pass.
           if (poll) onOutcomeRef.current?.();
@@ -597,19 +621,19 @@ export function useChatController(o: {
   useEffect(() => {
     if (!o.open) return;
     const clear = () => {
-      if (!hidden()) setUnread(false);
+      if (!hidden()) seen();
     };
     clear();
     document.addEventListener("visibilitychange", clear);
     return () => document.removeEventListener("visibilitychange", clear);
-  }, [o.open]);
+  }, [o.open, seen]);
 
   const clearThread = useCallback(() => {
     update(keyRef.current, () => ({ messages: [], orders: [], since: null }));
     setProposal(null);
     setStreaming(null);
-    setUnread(false);
-  }, [update]);
+    seen();
+  }, [update, seen]);
 
   const refreshSettings = useCallback(() => {
     settingsCache.current = null;
@@ -695,6 +719,8 @@ export function useChatController(o: {
     confirming,
     confirm,
     unread,
+    waiting,
+    sawOrder,
     settings,
     ceiling,
     send: (question, ctx) => send(question, ctx),

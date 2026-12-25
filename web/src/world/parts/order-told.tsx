@@ -75,10 +75,12 @@ function whyOf(story: Story, e: Ending, say: Words, no: ReturnType<typeof useWor
 const MARK: Record<Ending["is"], ReceiptState> = { open: "waiting", filled: "done", refused: "back", failed: "back", expired: "back", practice: "unknown", sent: "waiting", unknown: "unknown" };
 
 function Told({ story, onAway }: { story: Story; onAway?: () => void }) {
-  const say = useWords("talk", HOMETALK), no = useWords("refused", REFUSED), home = useWords("home", HOME), { account } = useOwner(), { feed } = useNow(), { ordered } = useShow(), hash = story.end?.receipt?.txHash ?? null, copy = useCopied(hash ?? "");
+  const say = useWords("talk", HOMETALK), no = useWords("refused", REFUSED), home = useWords("home", HOME), { account, chat } = useOwner(), { feed } = useNow(), { ordered } = useShow(), hash = story.end?.receipt?.txHash ?? null, copy = useCopied(hash ?? "");
   // The chat is told how it ended, not that somebody is at it. So that one thing is asked for here, until it is known.
   const [running, setRunning] = useState(false), now = useClock(story.end ? 60_000 : 1000), e = endingOf(story, now), open = e.is === "open";
   useEffect(() => { if (!open || running) return; let on = true; const look = async () => { const p = await fetchOrderPoll(story.id); if (on && p?.state === "running") setRunning(true); }; let t: ReturnType<typeof setInterval> | undefined; const first = setTimeout(() => { void look(); t = setInterval(() => void look(), FOLLOW_EVERY_MS); }, FOLLOW_EVERY_MS / 2); return () => { on = false; clearTimeout(first); clearInterval(t); }; }, [open, running, story.id]);
+  // Whoever reads here how it ended need not be told at Home that there is news of it.
+  const { sawOrder } = chat; useEffect(() => { if (!open) sawOrder(); }, [open, sawOrder, chat.waiting]);
   // This trade is what its owner asked for: it is acted out at once, once, and only when the books have it.
   const row = rowOf(feed, hash);
   useEffect(() => { if (row === null || e.is !== "filled" || !seenOpen.has(story.id) || shown.has(story.id)) return; shown.add(story.id); ordered(row); }, [row, e.is, ordered, story.id]);
