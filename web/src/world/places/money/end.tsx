@@ -109,7 +109,9 @@ function Chain({ g, held, ending: e, back }: { g: SpotGrant; held: boolean; endi
 }
 
 function Throw({ g, asked, thrown, held, back, onChain }: EndProps & { held: boolean; back: ReactNode; onChain: () => void }) {
-  const say = useWords("money", MONEY), o = useOwner(), { simulated } = useNow(), [anyway, setAnyway] = useState(false), grant = g.grant;
+  const say = useWords("money", MONEY), o = useOwner(), { offered } = useFrame(), { simulated } = useNow(), [anyway, setAnyway] = useState(false), grant = g.grant;
+  // Our service lets go of the login's Perps wallet in the same breath and leaves Solana alone (api/grants/discard): both are said before the bow.
+  const perps = o.perpsWallet !== "none" && (offered.perps || !!o.perpsWallet);
   if (thrown) return <><div role="status"><Say>{say("enThrown")}</Say></div><Why>{g.startOverNote ?? say("enThrownWhy")}</Why><Boards><Plate href="/create">{say("siOver")}</Plate></Boards><Golds><Gold href="/withdraw">{say("out")}</Gold><Gold href="/money">{say("back")}</Gold></Golds></>;
   if (g.discarding) return <><Say>{say("enThrowing")}</Say><Why quiet>{say("rnStay")}</Why></>;
   // The hook's own question, whole and in its own words: its last sentence is what is asked, the rest is what to know before.
@@ -121,7 +123,7 @@ function Throw({ g, asked, thrown, held, back, onChain }: EndProps & { held: boo
   if ((inside || unread) && !anyway) return <><Say>{say(inside ? "enMoney" : "enMaybe")}</Say>{unread && <Why>{say("enMaybeWhy")}</Why>}<Why>{say("enMoneyWhy")}</Why><Boards><Plate href="/withdraw">{say("enOutFirst")}</Plate></Boards><Golds><Gold onPress={() => setAnyway(true)}>{say("enAnyway")}</Gold>{back}</Golds></>;
   return <>
     <Say>{say("enThrow")}</Say>{g.error && <p className="mny-told mny-told-no" role="alert">{g.error}</p>}{g.startOverNote && <p className="mny-told" role="status">{g.startOverNote}</p>}
-    <Leaves><Line art="rope">{say(held ? "enThrowWhy" : "enForget")}</Line><Line art="key">{say.with("enCopies", { way: <Gold small onPress={onChain}>{say("enChain")}</Gold> })}</Line>
+    <Leaves><Line art="rope">{say(held ? "enThrowWhy" : "enForget")}{perps && <> {say("enPerpsToo")}</>}{offered.solana && <> {say("enNotSolana")}</>}</Line><Line art="key">{say.with("enCopies", { way: <Gold small onPress={onChain}>{say("enChain")}</Gold> })}</Line>
       <Line art="chest">{isPrivyOwned(grant) ? say("enSame") : <>{say("enOther")} <Gold small href="/you#keys">{say("keys")}</Gold></>}</Line><Line art="letter">{say("enMemory")}</Line></Leaves>
     <Bow busy={g.discardBlocked} onDraw={() => g.discard()}>{say("enThrowDo")}</Bow><Golds>{back}</Golds>
   </>;

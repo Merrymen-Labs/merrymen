@@ -81,6 +81,10 @@ describe("discarding it", () => {
     await p.tap(go); has(p, "There is still money in here.", "Discarding doesn't move it."); assert.equal(p.find("Take it out first")?.getAttribute("href"), "/withdraw"); assert.ok(!p.find("Discard it")); await p.tap("Discard anyway");
     has(p, "I stop, and our service and this browser forget the permission.", "A copy of the old key would still work until it ends. End it on the chain is what stops those.", "Your account keeps its address.", "What I remember may be lost."); nothing(p);
   }); });
+  it("a Perps wallet of this login goes with it: that is said before the bow, also where it could not be read, and to nobody who has none", async () => {
+    for (const perpsWallet of ["held", "unread"]) { when(none); await end({ ...EMPTY, shell: { perpsWallet } }, async (p) => { await p.tap(go); has(p, "A Perps wallet of this login loses its permission too."); assert.ok(p.find("Discard it")); nothing(p); }); }
+    when(none); await end({ ...EMPTY, shell: { perpsWallet: "none" } }, async (p) => { await p.tap(go); has(p, "I stop, and our service and this browser forget the permission."); hasNot(p, "Perps wallet"); });
+  });
   it("coins are money too, also when no dollar lies there", async () => { when(none); await end({ equity: 4.2, status: { balances: { ethWei: "0", cashUsdg: "0", vaultUsdg: "0" } } }, async (p) => { await p.tap(go); has(p, "There is still money in here."); }); });
   it("what nobody could read may be money", async () => { when(blind); await end({ equity: null, status: { balances: null } }, async (p) => { await p.tap(go); has(p, "There may be money in here.", "I don't know just now, and that is not the same as nothing."); assert.ok(p.find("Take it out first")); nothing(p); }); });
   it("after the bow both questions stand there whole, and only a second yes sends it, once", async () => { when(some); await end({}, async (p) => {
