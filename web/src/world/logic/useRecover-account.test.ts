@@ -268,7 +268,7 @@ describe("a recovery key that nothing else knows", () => {
     await act(async () => { api.setOwnerKey(LEGACY_KEY); });
     await look();
     await send();
-    assert.deepEqual(posted, [{ mode: "plan", ownerKey: LEGACY_KEY, chainId: 4663 }, { mode: "sweep", to: DEST, ownerKey: LEGACY_KEY, chainId: 4663 }]);
+    assert.deepEqual(posted, [{ mode: "plan", ownerKey: LEGACY_KEY, chainId: 4663 }, { mode: "sweep", to: DEST, ownerKey: LEGACY_KEY, chainId: 4663, shown: [] }]);
   });
 
   it("that is none says so, and a chain that does not answer is an error without the key in it", async () => {
@@ -457,7 +457,7 @@ describe("who is told a recovery key", () => {
     assert.deepEqual([posted, api.known, api.canSubmit], [[{ mode: "plan", ownerKey: LEGACY_KEY, chainId: 46630 }], true, true]);
     await act(async () => { api.setOwnerKey(KEY); api.setChainId(4663); });
     await send();
-    assert.deepEqual(posted[1], { mode: "sweep", to: DEST, ownerKey: LEGACY_KEY, chainId: 46630 });
+    assert.deepEqual(posted[1], { mode: "sweep", to: DEST, ownerKey: LEGACY_KEY, chainId: 46630, shown: ["USDG"] });
   });
 
   it("nor is an install that stores one: its own look is the answer, also where the login has said that it is one's own", async () => {
@@ -471,7 +471,7 @@ describe("who is told a recovery key", () => {
       await look();
       assert.deepEqual([posted, api.known, api.busy, api.error], [[], true, null, null]);
       await send();
-      assert.deepEqual(posted, [{ mode: "sweep", to: DEST }]);
+      assert.deepEqual(posted, [{ mode: "sweep", to: DEST, shown: ["USDG"] }]);
     }
   });
 
@@ -587,7 +587,7 @@ describe("the vault for new coins", () => {
     await open({ privyOwner: null, server: null });
     await send();
     assert.ok(asked[0]!.includes(`VAULT FOR NEW COINS ${VAULT}\n  7 ${NEW}`), asked[0]);
-    assert.deepEqual(posted, [{ mode: "sweep", to: DEST, newCoins: [HANK] }], "it hears what its owner was shown there");
+    assert.deepEqual(posted, [{ mode: "sweep", to: DEST, shown: ["USDG"], newCoins: [HANK] }], "it hears what its owner was shown, there and in the account");
     assert.deepEqual(api.result?.skipped?.map((l) => l.symbol), [NEW]);
   });
 

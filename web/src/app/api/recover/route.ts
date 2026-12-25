@@ -17,6 +17,7 @@
  *   POST {mode:plan}→ rebuild from a key (stored or pasted) and read balances
  *   POST {mode:sweep, to} → sign + submit the sweep, return the tx hash
  *     newCoins: the tokens its owner was shown in the vault for new coins
+ *     shown: what its owner was shown in the account, by name
  */
 
 import { readFile } from "node:fs/promises";
@@ -175,7 +176,7 @@ export async function POST(req: Request) {
   // will not take one.
   if (isHostedMode()) return json(HOSTED_RECOVERY, { status: 403 });
 
-  let body: { mode?: string; to?: unknown; ownerKey?: unknown; chainId?: unknown; newCoins?: unknown };
+  let body: { mode?: string; to?: unknown; ownerKey?: unknown; chainId?: unknown; newCoins?: unknown; shown?: unknown };
   try {
     body = (await req.json()) as typeof body;
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("body is not an object");
@@ -266,6 +267,7 @@ export async function POST(req: Request) {
       expectedSmartAccount: expected,
       extraTokens: settings.customTokens ?? [],
       newCoinVault: newCoinVault && { ...newCoinVault, shown: Array.isArray(body.newCoins) ? body.newCoins.filter(isAddr) : [] },
+      shown: Array.isArray(body.shown) ? body.shown.filter((s): s is string => typeof s === "string") : [],
     });
     return json({
       txHash: res.txHash,

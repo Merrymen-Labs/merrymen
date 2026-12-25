@@ -64,9 +64,11 @@ export function whyStuck(reason: string): string | null {
 }
 /** It can come along next time: the engine says so itself. */
 export const onceMore = (reason: string) => /once more for it|rerun this command/i.test(reason);
+/** Another press brings it only when there is more ETH in the account: until then each one ends the same way. */
+export const needsEther = (reason: string) => /not enough ETH in your account/.test(reason);
 /** Why one coin stayed, in our words where the reason is the engine's own. */
 export function stuckWord(reason: string): { word: keyof typeof MONEY } | { text: string } {
-  if (onceMore(reason)) return { word: "stuckLater" }; if (/does not let itself be moved|turns back every operation/.test(reason)) return { word: "stuckNo" };
+  if (needsEther(reason)) return { word: "stuckGas" }; if (onceMore(reason)) return { word: "stuckLater" }; if (/does not let itself be moved|turns back every operation/.test(reason)) return { word: "stuckNo" };
   const why = whyStuck(reason); return why ? { text: why } : { word: "noReason" };
 }
 /** What is said when a try ended before anything went to that address. Null: the sentence that came is said as it is. */

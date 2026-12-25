@@ -23,6 +23,8 @@ const realFetch = globalThis.fetch, g = globalThis as { window?: unknown };
 
 /** What lies where, what the account has for fees, which coins do not let themselves be moved, which contracts do not answer, and every operation that arrived. */
 let lies: Map<string, bigint>, eth: bigint, stuck: Set<string>, mute: Set<string>, ops: { to: string; value: bigint; data: Hex }[][];
+/** What happens elsewhere while an operation is under way, how many legs the account has ETH for, and whose balance nobody can read for now. */
+let meanwhile: (() => void) | null, most: number, blind: Set<string>;
 const at = (token: string, who: string) => `${token}@${who}`.toLowerCase(), of = (token: string, who: string) => lies.get(at(token, who)) ?? 0n;
 
 const legs = (callData: Hex) => {
@@ -63,7 +65,7 @@ function answer(method: string, params: unknown[]): object {
         return said ? { result: word("address", said) } : no();
       }
       switch (data.slice(0, 10)) {
-        case "0x70a08231": return { result: word("uint256", of(here, arg)) };
+        case "0x70a08231": return blind.has(here) ? no() : { result: word("uint256", of(here, arg)) };
         case "0x313ce567": return { result: word("uint256", here === USDG.toLowerCase() ? 6n : 9n) };
         case "0x8da5cb5b": return { result: word("address", ACCOUNT_A) };
         case "0x9d63848a": return { result: word("address[]", [...lies].filter(([k, n]) => n > 0n && k.endsWith(`@${VAULT}`) && !k.startsWith(USDG.toLowerCase())).map(([k]) => k.split("@")[0])) };
@@ -72,14 +74,14 @@ function answer(method: string, params: unknown[]): object {
         default: return { result: "0x" };
       }
     }
-    case "eth_sendUserOperation": { ops.push(legs(op())); eth -= 10n ** 14n; if (!carry(op())) throw new Error("the engine sent what the chain turns back"); return { result: toHex(ops.length, { size: 32 }) }; }
+    case "eth_sendUserOperation": { if (legs(op()).length > most) return no("UserOperation reverted during simulation with reason: AA21 didn't pay prefund", -32500); ops.push(legs(op())); eth -= 10n ** 14n; if (!carry(op())) throw new Error("the engine sent what the chain turns back"); meanwhile?.(); return { result: toHex(ops.length, { size: 32 }) }; }
     case "eth_estimateUserOperationGas": return carry(op(), true) ? { result: { preVerificationGas: "0xea60", verificationGasLimit: "0x493e0", callGasLimit: "0x61a80" } } : no("UserOperation reverted during simulation with reason: 0x", -32521);
     case "eth_getUserOperationReceipt": { const hash = params[0]; return { result: { userOpHash: hash, sender: ACCOUNT_A, nonce: "0x0", actualGasCost: "0x1", actualGasUsed: "0x1", success: true, logs: [],
       receipt: { transactionHash: hash, blockHash: hash, blockNumber: "0x1", transactionIndex: "0x0", from: ACCOUNT_A, to: ACCOUNT_A, cumulativeGasUsed: "0x1", gasUsed: "0x1", effectiveGasPrice: "0x1", status: "0x1", logs: [], logsBloom: `0x${"00".repeat(256)}`, contractAddress: null, type: "0x2" } } }; }
     case "eth_supportedEntryPoints": return { result: [ENTRYPOINT.v07] };
     case "pimlico_getUserOperationGasPrice": { const t = { maxFeePerGas: "0x2", maxPriorityFeePerGas: "0x1" }; return { result: { slow: t, standard: t, fast: t } }; }
     case "eth_chainId": return { result: toHex(4663) };
-    case "eth_getCode": { const a = String(params[0]).toLowerCase(); return { result: a === FACTORY ? CODE : a === VAULT ? "0xfe" : "0x" }; }
+    case "eth_getCode": { const a = String(params[0]).toLowerCase(); return { result: a === FACTORY ? CODE : a === VAULT || mute.has(a) || blind.has(a) ? "0xfe" : "0x" }; }
     case "eth_getBalance": return { result: toHex(eth) };
     case "eth_gasPrice": return { result: toHex(10n ** 9n) };
     case "eth_getLogs": return { result: [] };
@@ -103,7 +105,7 @@ after(() => { delete process.env.NEXT_PUBLIC_TRENCHER_FACTORY; delete process.en
 beforeEach(async () => {
   install = await openTestInstall(["MERRYMEN_BUNDLER_API_KEY", "MERRYMEN_PUBLIC_ORIGIN"]);
   install.hosted(false); process.env.MERRYMEN_BUNDLER_API_KEY = "a-key-for-this-test";
-  lies = new Map(); eth = 10n ** 17n; stuck = new Set(); mute = new Set(); ops = [];
+  lies = new Map(); eth = 10n ** 17n; stuck = new Set(); mute = new Set(); ops = []; meanwhile = null; most = Infinity; blind = new Set();
   g.window = { location: { origin: SITE } };
   let cookie = "";
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -170,6 +172,55 @@ describe("the whole way out", () => {
     assert.ok((await send()).nativeSweptWei > 0n);
     assert.deepEqual([left(), of(coin(1), HOME)], [[], 700n]);
   });
+
+  it("what was shown in the account and cannot be read when it is sent is named, and keeps the ETH that fetches it", async () => {
+    writeFileSync(disk(), JSON.stringify(permission));
+    lies.set(at(coin(1), VAULT), 700n).set(at(USDG, ACCOUNT_A), 100_000_000n);
+    const w = wallet(permission), look = await client.planFromBrowser(w), send = (shown = look.balances.map((b) => b.symbol)) => client.sweepFromBrowser(w, HOME, undefined, shown);
+    mute.add(USDG.toLowerCase());
+    const gone = await send();
+    assert.deepEqual([of(coin(1), HOME), of(USDG, ACCOUNT_A), gone.nativeSweptWei, gone.skipped.map((s) => s.symbol)], [700n, 100_000_000n, 0n, ["USDG"]]);
+    assert.match(gone.skipped[0]!.reason, /still in your account\. Take money out once more for it\.$/);
+    mute.clear();
+    assert.ok((await send()).nativeSweptWei > 0n);
+    assert.equal(of(USDG, HOME), 100_000_000n);
+  });
+
+  it("and when it was all there was, nothing moved and it is named; a dead coin that nobody was shown holds nothing back", async () => {
+    writeFileSync(disk(), JSON.stringify(permission));
+    lies.set(at(USDG, ACCOUNT_A), 100_000_000n); mute.add(USDG.toLowerCase());
+    const shown = await client.sweepFromBrowser(wallet(permission), HOME, undefined, ["USDG"]);
+    assert.deepEqual([shown.txHash, shown.skipped.map((s) => s.symbol), ops.length], [null, ["USDG"], 0]);
+    const unseen = await client.sweepFromBrowser(wallet(permission), HOME, undefined, []);
+    assert.deepEqual([unseen.skipped, unseen.unreadable.includes("USDG"), unseen.nativeSweptWei > 0n], [[], true, true]);
+  });
+
+  for (const [what, before, now] of [["buys", 100_000_000n, 95_000_000n], ["sells", 100_000_000n, 105_000_000n], ["sells its first dollars", 0n, 40_000_000n], ["spends all of it", 100_000_000n, 0n]] as const)
+    it(`an agent that ${what} while the vault is emptied: what is there then is what goes home, all of it`, async () => {
+      writeFileSync(disk(), JSON.stringify(permission));
+      lies.set(at(coin(1), VAULT), 700n).set(at(USDG, ACCOUNT_A), before);
+      meanwhile = () => { if (ops.length === 1) lies.set(at(USDG, ACCOUNT_A), now); };
+      const gone = await client.sweepFromBrowser(wallet(permission), HOME);
+      assert.deepEqual([of(USDG, HOME), of(USDG, ACCOUNT_A), of(coin(1), HOME), gone.skipped, gone.nativeSweptWei > 0n], [now, 0n, 700n, [], true]);
+      assert.equal(gone.balances.find((b) => b.symbol === "USDG")?.amount, now ? String(now / 1_000_000n) : undefined);
+    });
+
+  it("no answer at the second reading keeps what was read at the first: the way out stays open", async () => {
+    writeFileSync(disk(), JSON.stringify(permission));
+    lies.set(at(coin(1), VAULT), 700n).set(at(USDG, ACCOUNT_A), 9n);
+    meanwhile = () => { blind.add(USDG.toLowerCase()); };
+    const gone = await client.sweepFromBrowser(wallet(permission), HOME);
+    assert.deepEqual([of(USDG, HOME), of(coin(1), HOME)], [9n, 700n]); assert.ok(gone.txHash);
+  });
+
+  it("too little ETH for the vault's step: the rest goes, and what is missing is said", async () => {
+    writeFileSync(disk(), JSON.stringify(permission)); most = 10;
+    for (let i = 0; i < 20; i++) lies.set(at(coin(i), VAULT), 5n);
+    lies.set(at(USDG, ACCOUNT_A), 9n);
+    const gone = await client.sweepFromBrowser(wallet(permission), HOME);
+    assert.deepEqual([of(USDG, HOME), gone.nativeSweptWei, gone.skipped.length, ops.length], [9n, 0n, 20, 1]);
+    assert.ok(gone.skipped.every((s) => /not enough ETH in your account/.test(s.reason) && !/AA21/.test(s.reason)));
+  });
 });
 
 describe("an install of one's own", () => {
@@ -204,6 +255,10 @@ describe("an install of one's own", () => {
     mute.add(VAULT);
     const gone = await ask({ mode: "sweep", to: HOME, newCoins: [coin(1), "0x12", null] });
     assert.deepEqual([left(), of(USDG, HOME), gone.nativeSweptWei, gone.unreadable], [[at(coin(1), VAULT)], 9n, "0", [newCoins.NEW_COIN_VAULT]]);
+    mute = new Set([USDG.toLowerCase()]); lies.set(at(USDG, ACCOUNT_A), 9n);
+    const dollars = await ask({ mode: "sweep", to: HOME, shown: ["USDG", 7, null] });
+    assert.deepEqual([of(USDG, ACCOUNT_A), dollars.nativeSweptWei, (dollars.skipped as { symbol: string }[]).map((s) => s.symbol)], [9n, "0", ["USDG"]]);
+    mute = new Set([VAULT]); lies.set(at(USDG, ACCOUNT_A), 0n);
     // Nobody was shown anything there: the ETH goes, as it was said.
     assert.notEqual((await ask({ mode: "sweep", to: HOME })).nativeSweptWei, "0");
   });

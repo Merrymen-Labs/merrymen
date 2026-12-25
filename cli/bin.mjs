@@ -1279,7 +1279,7 @@ async function kill() {
  * logged — so it can't leak into `ps` or shell history. Human progress streams
  * from the child's stderr; the one machine result line comes back on stdout.
  */
-function runRecoverChild(mode, { ownerKey, to, chainId, expect, purpose, newCoinVault }) {
+function runRecoverChild(mode, { ownerKey, to, chainId, expect, purpose, newCoinVault, shown }) {
   return new Promise((resolve) => {
     const env = {
       ...process.env,
@@ -1291,6 +1291,8 @@ function runRecoverChild(mode, { ownerKey, to, chainId, expect, purpose, newCoin
       MERRYMEN_RECOVER_NEW_COIN_FACTORY: newCoinVault?.factory ?? "",
       // And which ones its owner was shown there: where one cannot be read again, the ETH that fetches it stays.
       MERRYMEN_RECOVER_NEW_COINS: (newCoinVault?.shown ?? []).join(","),
+      // The same for what lies in the account itself, by name.
+      MERRYMEN_RECOVER_SHOWN: JSON.stringify(shown ?? []),
     };
     const child = toolSpawn(localBin("tsx"), [RECOVER_CLI, mode, to, String(chainId)], { cwd: ROOT, env });
     let out = "";
@@ -1341,7 +1343,9 @@ async function recover() {
   // every archived one (replaced/killed wallets are kept with their key). A picker
   // across ALL of them lets you recover a wallet that isn't the currently-armed
   // one — e.g. an old funded wallet you switched away from.
-  const candidates = (await localRecoveryWallets()).wallets.filter(({ g }) => /^0x[0-9a-fA-F]{64}$/.test(g.demoOwnerPrivateKey ?? "")).map(({ g, active, purpose }) =>
+  const { newCoinsFor, settled } = await import("./recovery-wallets.mjs");
+  const kept = (await localRecoveryWallets()).wallets;
+  const candidates = kept.filter(({ g }) => /^0x[0-9a-fA-F]{64}$/.test(g.demoOwnerPrivateKey ?? "")).map(({ g, active, purpose }) =>
     ({ key: g.demoOwnerPrivateKey, account: g.smartAccount, chainId: g.chainId, active, purpose, newCoinVault: { vault: g.trencherVaultAddress, factory: g.trencherFactoryAddress } }));
 
   if (candidates.length === 1) {
@@ -1360,7 +1364,8 @@ async function recover() {
     }
   }
 
-  if (!ownerKey) {
+  const typed = !ownerKey;
+  if (typed) {
     warn(candidates.length ? "paste a different owner key to recover another wallet." : "no recoverable owner key could be read — paste the owner key you backed up.");
     console.log(dim("  (input hidden)"));
     ownerKey = (await p.askSecret("  owner private key (0x…): ")).trim();
@@ -1376,6 +1381,15 @@ async function recover() {
     if (purposeAnswer && purposeAnswer !== "1" && purposeAnswer !== "2") { p.close(); bad("unknown wallet; nothing was signed."); return; }
     purpose = purposeAnswer === "2" ? "perps" : "spot";
   }
+  // The permission says where new coins lie. A key alone does not, and neither does a permission from before there was
+  // such a vault: then any other one kept here knows the factory, and the factory knows whose vault is whose.
+  if (purpose === "spot" && !newCoinVault?.vault && !newCoinVault?.factory) newCoinVault = newCoinsFor(kept, chainId);
+  // NOT LOOKED IS NOT "THERE IS NONE", and it is said wherever this could be read as that.
+  const unlooked = typed && purpose === "spot" && chainId === 4663 && !newCoinVault.factory;
+  const sayUnlooked = () => {
+    warn("I did not look for a vault for new coins: nothing on this machine says where it is.");
+    console.log(dim("  If your agent bought new coins, take them out in the app, on the page Take money out."));
+  };
 
   const s = readJson(SETTINGS) ?? {};
   const hasBundler = !!(
@@ -1470,6 +1484,7 @@ async function recover() {
       return;
     }
     warn(`nothing to recover — ${plan.result.smartAccount} holds no ETH, USDG or tokens.`);
+    if (unlooked) sayUnlooked();
     console.log(dim("  If you expected funds here, check you're using the right owner key and chain."));
     return;
   }
@@ -1478,6 +1493,7 @@ async function recover() {
   if (unreadable.length) {
     warn(`heads up: ${unreadable.join(", ")} could not be read, so there may be more here than this shows.`);
   }
+  if (unlooked) sayUnlooked();
 
   // ── THE DISCLOSURE, BY CUSTODY ──────────────────────────────────────────
   //
@@ -1488,8 +1504,6 @@ async function recover() {
   const accountParts = balances.map((b) => `${b.amount} ${b.symbol}`);
   if (heldWei > 0n) accountParts.push(`${heldEth.toFixed(6)} ETH ${dim("(minus gas)")}`);
   const classParts = [...classHoldings, ...newCoins].map((h) => `${h.amount} ${h.symbol}`);
-  // Kept for the success line, and now it names everything that moved.
-  const list = [...classParts, ...accountParts].join(", ");
   console.log();
   warn("about to sweep — read this before confirming:");
   // ONE BLOCK PER VAULT, labelled by version. Both are "this account's class
@@ -1533,11 +1547,14 @@ async function recover() {
   }
 
   console.log(dim("\n  signing the recovery op with your owner key…\n"));
-  const done = await runRecoverChild("sweep", { ownerKey, to, chainId, expect, purpose, newCoinVault: { ...newCoinVault, shown: newCoins.map((h) => h.token) } });
+  const done = await runRecoverChild("sweep", { ownerKey, to, chainId, expect, purpose, newCoinVault: { ...newCoinVault, shown: newCoins.map((h) => h.token) }, shown: balances.map((b) => b.symbol) });
   if (done.result?.ok && done.result.txHash) {
     const base = EXPLORER[chainId] ?? EXPLORER[4663];
-    console.log(`\n  ${green("✓")} ${bold("recovered.")} ${list} → ${to}`);
+    // What the chain carried out, and not what the look before it had found.
+    const { went, stayed } = settled(done.result);
+    console.log(`\n  ${green("✓")} ${bold("recovered.")} ${went} → ${to}`);
     console.log(`  proof: ${bold(`${base}/tx/${done.result.txHash}`)}\n`);
+    if (stayed) warn(`not everything came along. Still there: ${stayed}. The reasons are above. Run merrymen recover again for what could not be fetched.`);
   } else {
     bad(
       `recovery didn't complete${done.result?.error ? ` — ${done.result.error}` : ""}. ` +

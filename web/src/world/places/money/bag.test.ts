@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { bagOf, endedWord, exact, noteWord, onceMore, pictureOf, saidOf, stuckWord, unreadName, whyStuck } from "./bag";
+import { bagOf, endedWord, exact, noteWord, onceMore, pictureOf, saidOf, stuckWord, unreadName, whyStuck, needsEther } from "./bag";
 import { NOTHING_LEFT } from "../../logic/may-have-gone";
 import { ownName, short } from "./names";
 import { cleaned, whereOf } from "./pay";
@@ -59,10 +59,10 @@ describe("why it didn't go", () => {
   it("no reason is no reason, and nothing is made up", () => { for (const r of ['The contract function "transfer" reverted with the following signature: 0x3ee5aeb5', "execution reverted", "", "the following reason: 0x"]) assert.equal(whyStuck(r), null); });
   it("the engine's own reasons are said in our words: it can come next time, or it doesn't let itself be moved", () => {
     const engine = readFileSync(new URL("../../../../../worker/src/recover.ts", import.meta.url), "utf8"), at = "It is still in the vault 0x7a1f2b9c4d5e6f708192a3b4c5d6e7f8091a2b3c.";
-    for (const [reason, word] of [["this coin does not let itself be moved out of the vault. ", "stuckNo"], ["this coin does not let itself be moved: the chain turned it back, operation 0xabc. ", "stuckNo"], ["it turns back every operation it is part of, so the rest goes without it. It is still in your account.", "stuckNo"], ["the vault for new coins did not give it back (this relay only carries withdrawals). Take money out once more for it. ", "stuckLater"], ["one operation moves 60 tokens at most. It is still in your account: take money out once more for it.", "stuckLater"], ["it has left the vault, but your account does not show it yet. Take money out once more for it.", "stuckLater"], ["the vault sweep did not go through: busy. Your tokens are still in that vault — rerun this command.", "stuckLater"]] as const) {
-      assert.deepEqual(stuckWord(reason + at), { word }, reason); assert.equal(onceMore(reason), word === "stuckLater"); assert.ok(MONEY[word].length > 10);
+    for (const [reason, word] of [["this coin does not let itself be moved out of the vault. ", "stuckNo"], ["this coin does not let itself be moved: the chain turned it back, operation 0xabc. ", "stuckNo"], ["it turns back every operation it is part of, so the rest goes without it. It is still in your account.", "stuckNo"], ["the vault for new coins did not give it back (this relay only carries withdrawals). Take money out once more for it. ", "stuckLater"], ["there is not enough ETH in your account to pay for bringing it. Send a little ETH there first, then take money out once more for it. ", "stuckGas"], ["its balance could not be read when the rest was sent, so it is still in your account. Take money out once more for it.", "stuckLater"], ["one operation moves 60 tokens at most. It is still in your account: take money out once more for it.", "stuckLater"], ["it has left the vault, but your account does not show it yet. Take money out once more for it.", "stuckLater"], ["the vault sweep did not go through: busy. Your tokens are still in that vault — rerun this command.", "stuckLater"]] as const) {
+      assert.deepEqual(stuckWord(reason + at), { word }, reason); assert.equal(onceMore(reason), word !== "stuckNo"); assert.equal(needsEther(reason), word === "stuckGas"); assert.ok(MONEY[word].length > 10);
     }
-    for (const words of ["does not let itself be moved out of the vault", "does not let itself be moved: ", "turns back every operation it is part of", "Take money out once more for it.", "take money out once more for it.", "rerun this command."]) assert.ok(engine.includes(words), words);
+    for (const words of ["does not let itself be moved out of the vault", "does not let itself be moved: ", "turns back every operation it is part of", "Take money out once more for it.", "take money out once more for it.", "rerun this command.", "there is not enough ETH in your account to pay", "its balance could not be read when the rest was sent"]) assert.ok(engine.includes(words), words);
     assert.deepEqual([stuckWord("it would not move"), stuckWord("execution reverted")], [{ text: "it would not move" }, { word: "noReason" }]);
   });
   it("a try that ended early says that nothing went to that address, and never that nothing moved at all", () => {

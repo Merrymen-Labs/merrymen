@@ -539,7 +539,7 @@ export function useRecover({
             }
           : undefined;
       leaveOut(smartAccount, normalizeAddr(to));
-      const r = await sweepFromBrowser(withShown(w, newCoins), normalizeAddr(to) as `0x${string}`, approvedClass);
+      const r = await sweepFromBrowser(withShown(w, newCoins), normalizeAddr(to) as `0x${string}`, approvedClass, balances.map((b) => b.symbol));
       forgetOut(smartAccount);
       setResult(withUnlooked(r as unknown as SweepRes, newCoinVault));
     } catch (e) {
@@ -722,7 +722,7 @@ export function useRecover({
     }
     setBusy("sweeping");
     try {
-      const body = { mode: "sweep", to: normalizeAddr(to), ...(plan ? told.current : {}), ...(newCoins.length ? { newCoins: newCoins.map((h) => h.token) } : {}) };
+      const body = { mode: "sweep", to: normalizeAddr(to), ...(plan ? told.current : {}), shown: balances.map((b) => b.symbol), ...(newCoins.length ? { newCoins: newCoins.map((h) => h.token) } : {}) };
       leaveOut(smartAccount, normalizeAddr(to));
       const r = await fetch(walletUrl("/api/recover", wallet), {
         method: "POST",

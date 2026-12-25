@@ -5,7 +5,7 @@ import { formatEther } from "viem";
 import { Address, Art, Fold, Gold, Plate, Receipt, Say, Why } from "../../kit";
 import type { SweepRes } from "../../logic/useRecover";
 import { useWords } from "../../words";
-import { endedWord, exact, onceMore, saidOf, stuckWord } from "./bag";
+import { endedWord, exact, needsEther, onceMore, saidOf, stuckWord } from "./bag";
 import { Boards, Golds, Line } from "./bits";
 import { clock } from "./figures";
 import type { NameOf } from "./names";
@@ -24,7 +24,7 @@ export function Gone({ res, nameOf, atMs, explorer, trades, more, onMore, onStop
   res: SweepRes; nameOf: NameOf; atMs: number; explorer: string | null; /** The agent is still at work. */ trades: boolean; /** Another vault waits for its own turn. */ more: boolean; onMore: () => void; onStop: () => void;
 }) {
   const say = useWords("money", MONEY), called = useCalled(nameOf), eth = etherOf(res), tx = explorer && res.txHash ? `${explorer}/tx/${res.txHash}` : undefined;
-  const left = res.skipped ?? [], next = left.filter((l) => onceMore(l.reason)), never = left.filter((l) => !onceMore(l.reason)), names = (of: typeof left) => [...new Set(of.map((l) => called(l.symbol)))].join(", "), again = more || next.length > 0;
+  const left = res.skipped ?? [], next = left.filter((l) => onceMore(l.reason)), dear = next.some((l) => needsEther(l.reason)), never = left.filter((l) => !onceMore(l.reason)), names = (of: typeof left) => [...new Set(of.map((l) => called(l.symbol)))].join(", "), again = more || next.length > 0;
   return <>
     <div role="status"><Say>{say("gone")}</Say></div>
     <Receipt state="done" label={say("gone")} lines={[{ t: clock(atMs), text: say(tx ? "onChain" : "goneShort"), href: tx }]}>
@@ -32,6 +32,7 @@ export function Gone({ res, nameOf, atMs, explorer, trades, more, onMore, onStop
       {(res.balances.length > 0 || eth) && <ul className="mny-goes">{(res.balances as { symbol: string; amount: string; address?: string }[]).map((b, i) => <li key={i}><span translate="no">{nameOf(b.symbol, b.address).name}</span><Amount n={exact(b.amount)} /></li>)}{eth && <li><span>{say("eth")}</span><Amount n={eth} /></li>}</ul>}
     </Receipt>
     {never.length > 0 && <Line art="box">{say("leftBehind", { names: names(never) })}</Line>}{next.length > 0 && <Line art="box">{say("nextTime", { names: names(next) })}</Line>}
+    {dear && <><Line art="warning">{say("stuckGas")}</Line><Address value={res.smartAccount} label={say("address")} /></>}
     {more && <Why>{say("moreVault")}</Why>}{again && <Boards><Plate onPress={onMore}>{say("again2")}</Plate></Boards>}
     {trades && <Why>{say.with("mayTrade", { stop: <Gold small onPress={onStop}>{say("leftStop")}</Gold> })}</Why>}
     {again ? <Golds><Gold href="/money">{say("toMoney")}</Gold></Golds> : <Boards><Plate href="/money">{say("toMoney")}</Plate></Boards>}<Exactly words={left.map((s) => `${s.symbol}: ${s.reason}`)} />

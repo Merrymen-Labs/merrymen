@@ -215,6 +215,8 @@ export async function sweepFromBrowser(
    * Identity only. The AMOUNT is re-read from the vault before signing.
    */
   approvedClass?: { vault: `0x${string}`; tokens: readonly `0x${string}`[] },
+  /** What its owner was shown in the account, by name. One of them that cannot be read again is named, and the ETH that fetches it stays. */
+  shown?: readonly string[],
 ) {
   // Arms the relay by setting the ticket cookie. Same-origin requests carry it
   // automatically from here, including the ones viem makes inside recoverFunds.
@@ -229,6 +231,7 @@ export async function sweepFromBrowser(
     expectedSmartAccount: w.smartAccount,
     extraTokens: grantExtraTokens(w.grantTokens),
     newCoinVault: w.newCoinVault,
+    shown,
     ...(approvedClass
       ? {
           approvedClass: { ...approvedClass, destination: to },

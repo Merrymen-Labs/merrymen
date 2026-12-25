@@ -82,14 +82,14 @@ describe("the CLI prompt discloses the class vault", () => {
   });
 
   it("the success receipt names everything that moved, vault included", () => {
-    // `list` is reused for the "recovered." line. Built from `balances` alone it
-    // would confirm a sweep of the account while the vault's coins had also
-    // gone, which is the same defect one step later.
-    assert.match(
-      BIN_CODE,
-      /const list = \[\.\.\.classParts, \.\.\.accountParts\]/,
-      "the receipt must include the class holdings",
-    );
+    // The "recovered." line is what the chain carried out, which the engine
+    // sends back: every row of the last operation, and a vault's coins became
+    // such rows when they were brought into the account. The look from before
+    // the sweep would also name what stayed behind.
+    assert.match(BIN_CODE, /const \{ went, stayed \} = settled\(done\.result\)/);
+    assert.match(BIN_CODE, /bold\("recovered\."\)\} \$\{went\}/);
+    assert.doesNotMatch(BIN_CODE, /const list = \[\.\.\.classParts/, "the plan is no receipt");
+    assert.match(readFileSync(new URL("./recover.ts", import.meta.url), "utf8"), /balances: movable,/, "and the engine sends back what moved");
   });
 
   it("the old flattened one-liner is gone", () => {

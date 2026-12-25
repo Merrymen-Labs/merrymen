@@ -30,6 +30,7 @@ import {
   type Address,
   type Chain,
   type Hex,
+  type PublicClient,
 } from "viem";
 import { privateKeyToAccount, toAccount } from "viem/accounts";
 import type { LocalAccount } from "viem";
@@ -499,46 +500,13 @@ async function deriveKernelAccount(chain: Chain, rpcUrl: string | undefined, own
 }
 
 /**
- * Rebuild the smart account from the owner and read what it holds. Read-only
- * — no bundler, no signing. Use this to show the user what recovery will move
- * (and to verify the owner actually controls the expected account) before
- * they commit.
+ * WHAT ONE ADDRESS HOLDS OF THESE, each amount in the token's own units. A balance
+ * that could not be read is named in `unreadable` and is not a zero.
  *
- * SIGNER-INDEPENDENT: it reads the owner's ADDRESS and never asks it to sign,
- * so `ownerFromAddress` is a first-class way to call it.
+ * Asked at the look, and asked again when the vaults have been emptied: that takes
+ * minutes, and an agent that has not been stopped trades meanwhile.
  */
-export async function planRecovery(opts: {
-  purpose?: GrantPurpose;
-  chain: Chain;
-  owner: RecoveryOwner;
-  rpcUrl?: string;
-  /** If given, throw when the derived account doesn't match (wrong owner key). */
-  expectedSmartAccount?: Address;
-  /** Owner-added tokens from settings. Optional — the builtin set is the floor. */
-  extraTokens?: readonly unknown[];
-  /** Where to look for the vault for new coins: the one the permission names, or the factory to ask. */
-  newCoinVault?: NewCoinVaultAt;
-}): Promise<RecoverPlan> {
-  const publicClient = createPublicClient({ chain: opts.chain, transport: http(opts.rpcUrl) });
-  const ownerAccount = ownerAccountOf(opts.owner);
-  const account = await deriveKernelAccount(opts.chain, opts.rpcUrl, ownerAccount, opts.purpose ?? "spot");
-
-  // A sweep aimed at the zero address would be a signed transaction to nothing.
-  assertDerivedAccount(account.address, "that owner does not derive an account");
-
-  if (
-    opts.expectedSmartAccount &&
-    account.address.toLowerCase() !== opts.expectedSmartAccount.toLowerCase()
-  ) {
-    throw new Error(
-      `this owner controls ${account.address}, not the expected ${opts.expectedSmartAccount}. ` +
-        `Wrong owner, or the account was created with a different Kernel version.`,
-    );
-  }
-
-  const tokens = sweepList(opts.chain.id, opts.extraTokens);
-  const unreadable: string[] = [];
-
+async function holdingsOf(publicClient: Pick<PublicClient, "readContract" | "getCode">, holder: Address, tokens: readonly SweepToken[], unreadable: string[]): Promise<TokenBalance[]> {
   // THREE OUTCOMES, NOT TWO. A read can succeed, or find no contract at that
   // address, or fail. Collapsing the last two into "unreadable" would be just
   // as wrong as the `.catch(() => 0n)` this replaces — recover-cli accepts
@@ -557,7 +525,7 @@ export async function planRecovery(opts: {
           address,
           abi: erc20Abi,
           functionName: "balanceOf",
-          args: [account.address],
+          args: [holder],
         }) as Promise<bigint>,
       getCode: () => publicClient.getCode({ address }),
     });
@@ -567,25 +535,13 @@ export async function planRecovery(opts: {
     return null;
   };
 
-  const [gas, ...raws] = await Promise.all([
-    publicClient
-      .getBalance({ address: account.address })
-      .then((v) => v as bigint)
-      .catch(() => {
-        // The gas leg gets the same discipline as the tokens. It is printed to
-        // the owner, and a fabricated 0.000000 ETH is what convinces someone
-        // their recovery cannot possibly work.
-        unreadable.push("eth");
-        return null;
-      }),
-    ...tokens.map((t) => readBalance(t.address, t.symbol)),
-  ]);
+  const raws = await Promise.all(tokens.map((t) => readBalance(t.address, t.symbol)));
 
   const held = tokens
     .map((t, i) => ({ t, raw: raws[i] ?? null }))
     .filter((x): x is { t: (typeof tokens)[number]; raw: bigint } => x.raw !== null && x.raw > 0n);
 
-  const balances: TokenBalance[] = await Promise.all(
+  return Promise.all(
     held.map(async ({ t, raw }) => {
       if (t.decimalsUnknown) {
         // ITS OWN DECIMALS, asked of the token, for the same reason the vault
@@ -646,6 +602,62 @@ export async function planRecovery(opts: {
       };
     }),
   );
+}
+
+/**
+ * Rebuild the smart account from the owner and read what it holds. Read-only
+ * — no bundler, no signing. Use this to show the user what recovery will move
+ * (and to verify the owner actually controls the expected account) before
+ * they commit.
+ *
+ * SIGNER-INDEPENDENT: it reads the owner's ADDRESS and never asks it to sign,
+ * so `ownerFromAddress` is a first-class way to call it.
+ */
+export async function planRecovery(opts: {
+  purpose?: GrantPurpose;
+  chain: Chain;
+  owner: RecoveryOwner;
+  rpcUrl?: string;
+  /** If given, throw when the derived account doesn't match (wrong owner key). */
+  expectedSmartAccount?: Address;
+  /** Owner-added tokens from settings. Optional — the builtin set is the floor. */
+  extraTokens?: readonly unknown[];
+  /** Where to look for the vault for new coins: the one the permission names, or the factory to ask. */
+  newCoinVault?: NewCoinVaultAt;
+}): Promise<RecoverPlan> {
+  const publicClient = createPublicClient({ chain: opts.chain, transport: http(opts.rpcUrl) });
+  const ownerAccount = ownerAccountOf(opts.owner);
+  const account = await deriveKernelAccount(opts.chain, opts.rpcUrl, ownerAccount, opts.purpose ?? "spot");
+
+  // A sweep aimed at the zero address would be a signed transaction to nothing.
+  assertDerivedAccount(account.address, "that owner does not derive an account");
+
+  if (
+    opts.expectedSmartAccount &&
+    account.address.toLowerCase() !== opts.expectedSmartAccount.toLowerCase()
+  ) {
+    throw new Error(
+      `this owner controls ${account.address}, not the expected ${opts.expectedSmartAccount}. ` +
+        `Wrong owner, or the account was created with a different Kernel version.`,
+    );
+  }
+
+  const tokens = sweepList(opts.chain.id, opts.extraTokens);
+  const unreadable: string[] = [];
+
+  const [gas, balances] = await Promise.all([
+    publicClient
+      .getBalance({ address: account.address })
+      .then((v) => v as bigint)
+      .catch(() => {
+        // The gas leg gets the same discipline as the tokens. It is printed to
+        // the owner, and a fabricated 0.000000 ETH is what convinces someone
+        // their recovery cannot possibly work.
+        unreadable.push("eth");
+        return null;
+      }),
+    holdingsOf(publicClient, account.address, tokens, unreadable),
+  ]);
 
   // ── AND WHAT THE CLASS VAULT HOLDS ───────────────────────────────────────
   //
@@ -947,6 +959,13 @@ export async function recoverFunds(opts: {
    * paid with that ETH. Left out, or empty: the owner was shown none.
    */
   newCoinVault?: NewCoinVaultAt & { shown?: readonly string[] };
+  /**
+   * WHAT ITS OWNER WAS SHOWN IN THE ACCOUNT, by the name it had there. Everything
+   * is read again before it is sent. One of these that cannot be read then is
+   * named in `skipped`, and the ETH stays with it: fetching it is paid with that.
+   * A dead coin that nobody was shown holds nothing back.
+   */
+  shown?: readonly string[];
   /** How long a step that was sent is waited for, milliseconds. */
   waitMs?: number;
 }): Promise<RecoverResult> {
@@ -1003,8 +1022,10 @@ export async function recoverFunds(opts: {
   // moment ago does not cease to be, so "there is none" is no answer either.
   const unheard = (opts.newCoinVault?.shown ?? []).filter((t) => !newCoins || newCoins.unread?.some((u) => u.toLowerCase() === t.toLowerCase()));
   if (unheard.length > 0 && plan.newCoinVault === null) plan.unreadable.push("the vault for new coins");
+  const unread = [...new Set(opts.shown)].filter((name) => plan.unreadable.includes(name));
+  const skipped: { symbol: string; reason: string }[] = unread.map((symbol) => ({ symbol, reason: "its balance could not be read when the rest was sent, so it is still in your account. Take money out once more for it." }));
   if (plan.balances.length === 0 && nativeSweptWei === 0n && plan.classHoldings.length === 0 && !newCoins?.holdings.length) {
-    return { ...plan, txHash: null, to: opts.to, skipped: [], nativeSweptWei: 0n, nativeReservedWei };
+    return { ...plan, txHash: null, to: opts.to, skipped, nativeSweptWei: 0n, nativeReservedWei };
   }
   const ownerAccount = ownerAccountOf(opts.owner);
   const account = await deriveKernelAccount(opts.chain, opts.rpcUrl, ownerAccount, opts.purpose ?? "spot");
@@ -1050,13 +1071,13 @@ export async function recoverFunds(opts: {
   // that might fail is strictly better than silently leaving money behind
   // because a network call flaked.
   const TRANSFER_ANY_RETURN = parseAbi(["function transfer(address,uint256)"]);
-  const skipped: { symbol: string; reason: string }[] = [];
-
   const heldBy = (token: Address, who: Address): Promise<bigint | null> =>
     publicClient.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [who] }).then((v) => v as bigint, () => null);
   const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
   /** Something is left that another try can bring, and that try is paid with this ETH: it stays. */
-  let keepGas = unheard.length > 0;
+  let keepGas = unheard.length > 0 || unread.length > 0;
+  /** How many steps went before the last one. */
+  let steps = 0;
 
   /**
    * What became of an operation that was sent, null when nobody could say in
@@ -1101,6 +1122,7 @@ export async function recoverFunds(opts: {
    */
   const giveBack = async (vault: Address, coins: readonly { token: Address }[], data: (token: Address) => Hex): Promise<void> => {
     const sent = await client.sendUserOperation({ calls: coins.map((c) => ({ to: vault, value: 0n, data: data(c.token) })) });
+    steps++;
     const receipt = await heardOf(sent);
     if (receipt && !receipt.success) throw new TurnedBack(`the chain turned it back, operation ${sent}`);
     for (let asked = 0; asked < 8; asked++) {
@@ -1318,6 +1340,8 @@ export async function recoverFunds(opts: {
           keepGas = true;
           // What was answered, without the operation itself quoted back.
           const why = errorText(e instanceof BaseError ? e.details || e.shortMessage : e).replace(/\s+/g, " ").slice(0, 200);
+          // Another press would end the same way. Smaller rounds are not tried: they would spend on launch coins what the dollars still need to leave.
+          if (/AA21|prefund/i.test(why)) return stays(coins, "there is not enough ETH in your account to pay for bringing it. Send a little ETH there first, then take money out once more for it.");
           return stays(coins, `the vault for new coins did not give it back (${why}). Take money out once more for it.`);
         }
         if (coins.length === 1) return stays(coins, `this coin does not let itself be moved: ${e.message}.`);
@@ -1332,6 +1356,27 @@ export async function recoverFunds(opts: {
       stays(stuck, "this coin does not let itself be moved out of the vault.");
       await fetchBack(some.filter((h) => !stuck.includes(h)));
     }
+  }
+
+  // ── AND LOOKED AT ONCE MORE ──────────────────────────────────────────────
+  //
+  // An amount from before those steps is too much when the agent bought in the
+  // meantime, and then the transfer of all the dollars turns back; or it is too
+  // little when it sold, and the rest stays behind without a word. What is there
+  // now is what goes. Where no answer comes, the amount that was read stands.
+  if (steps > 0) {
+    const silent: string[] = [], list = sweepList(opts.chain.id, opts.extraTokens);
+    const found = new Map((await holdingsOf(publicClient, account.address, list, silent)).map((b) => [b.address.toLowerCase(), b]));
+    const asked = new Set(list.filter((t) => !silent.includes(t.symbol)).map((t) => t.address.toLowerCase()));
+    const still = await Promise.all(plan.balances.map(async (b): Promise<TokenBalance | null> => {
+      const at = b.address.toLowerCase(), now = found.get(at);
+      if (now) { found.delete(at); return { ...now, note: now.note ?? b.note }; }
+      if (asked.has(at)) return null;
+      const raw = await heldBy(b.address, account.address);
+      if (raw === null || raw === b.raw) return b;
+      return raw === 0n ? null : { ...b, raw, amount: b.note === NO_DECIMALS ? `${raw} raw units` : formatUnits(raw, b.decimals) };
+    }));
+    plan.balances = [...still.filter((b): b is TokenBalance => b !== null), ...found.values()];
   }
 
   const movable: TokenBalance[] = [];

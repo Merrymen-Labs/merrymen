@@ -1,6 +1,17 @@
 /** Local wallet discovery. A file in one wallet home cannot select the other wallet. */
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
+/** Where the vault for new coins may be for a key that was typed: the factory that any permission kept here names, of the same network. Empty: nobody here knows, and then nobody looks. */
+export function newCoinsFor(wallets, chainId) {
+  const named = wallets.filter((w) => w.purpose === "spot" && w.g.chainId === chainId).map((w) => w.g.trencherFactoryAddress);
+  return { vault: "", factory: [...named, process.env.NEXT_PUBLIC_TRENCHER_FACTORY].find((a) => /^0x[0-9a-fA-F]{40}$/.test(a ?? "")) ?? "" };
+}
+/** What the chain carried out, and what it left: the plan from before it says neither. */
+export function settled(result) {
+  const wei = BigInt(result.nativeSweptWei ?? "0"), went = (result.balances ?? []).map((b) => `${b.amount} ${b.symbol}`);
+  if (wei > 0n) went.push(`${(Number(wei) / 1e18).toFixed(6)} ETH`);
+  return { went: went.join(", "), stayed: [...new Set([...(result.skipped ?? []).map((s) => s.symbol), ...(result.unreadable ?? [])])].join(", ") };
+}
 export async function recoveryWallets(home) {
   const wallets = [], unread = [], seen = new Set();
   for (const purpose of ["spot", "perps"]) {

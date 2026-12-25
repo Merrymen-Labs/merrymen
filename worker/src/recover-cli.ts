@@ -7,6 +7,7 @@
  *   argv:  <plan|sweep> <destination> [chainId]
  *   env:   MERRYMEN_RECOVER_OWNER_KEY   the owner private key (never logged)
  *          MERRYMEN_RECOVER_EXPECT      optional expected smart-account address
+ *          MERRYMEN_RECOVER_SHOWN       for a sweep: what the owner was shown in the account, a JSON list of names
  *
  * Human progress → stderr (streamed live). One machine result line → stdout:
  *   __RESULT__{json}
@@ -18,6 +19,15 @@ import { resolveConfig } from "./settings";
 import { ownerFromPrivateKey, planRecovery, recoverFunds } from "./recover";
 
 const say = (s: string) => process.stderr.write(`${s}\n`);
+/** The names its owner was shown. Nothing that can be read as a list is an empty one: it only ever keeps ETH back. */
+function names(json: string | undefined): string[] {
+  try {
+    const list: unknown = JSON.parse(json || "[]");
+    return Array.isArray(list) ? list.filter((s): s is string => typeof s === "string") : [];
+  } catch {
+    return [];
+  }
+}
 const emit = (obj: unknown) => process.stdout.write(`__RESULT__${JSON.stringify(obj)}\n`);
 
 async function main() {
@@ -170,11 +180,12 @@ async function main() {
       expectedSmartAccount: expect,
       extraTokens: purpose === "spot" ? cfg.customTokens : [],
       newCoinVault,
+      shown: names(process.env.MERRYMEN_RECOVER_SHOWN),
     });
     if (!res.txHash) {
       // Three different things reach here and they are NOT the same fact.
       if (res.skipped.length) {
-        say("  nothing moved — every token held here refused to transfer:");
+        say("  nothing moved. What is held here, and why it stayed:");
         for (const sk of res.skipped) say(`    • ${sk.symbol}: ${sk.reason}`);
       } else if (res.unreadable.length) {
         say(`  nothing swept, but ${res.unreadable.join(", ")} could not be read — do not treat this as empty.`);
@@ -185,7 +196,7 @@ async function main() {
       process.exit(0);
     }
     if (res.skipped.length) {
-      say("  left behind (they refused to transfer):");
+      say("  left behind, and why:");
       for (const sk of res.skipped) say(`    • ${sk.symbol}: ${sk.reason}`);
     }
     if (res.unreadable.length) say(`  could not be read this time, so it was left where it is: ${res.unreadable.join(", ")}. Run this again for it.`);
@@ -202,6 +213,8 @@ async function main() {
       balances: res.balances.map((b) => ({ symbol: b.symbol, amount: b.amount })),
       nativeSweptWei: res.nativeSweptWei.toString(),
       nativeReservedWei: res.nativeReservedWei.toString(),
+      skipped: res.skipped,
+      unreadable: res.unreadable,
     });
     process.exit(0);
   } catch (e) {
