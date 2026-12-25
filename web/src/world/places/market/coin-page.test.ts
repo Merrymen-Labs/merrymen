@@ -104,6 +104,15 @@ describe("what we could not read is said about us, and before anything is said a
   }, `/t/${STOCK.address}`));
 });
 
+describe("whoever reads here is known to nobody else", () => {
+  // Every chart once went through a path of our own to Yahoo, and with it went the session of whoever looked (lib/venue.test.ts).
+  it("the page of a coin and the page of a stock ask our own server and no other", async () => {
+    const ours = (p: Page) => { const all = p.sent.map((s) => s.url); assert.deepEqual(all.filter((u) => !/^(https:\/\/app\.example\.test)?\/api\//.test(u)), []); return all; };
+    await at({}, (p) => { assert.ok(ours(p).some((u) => u.includes(`/api/tokens/${PEPE}`)), "its own figures were asked for"); });
+    await at({ market: [stock()] }, (p) => { assert.ok(ours(p).some((u) => u.includes("/api/venue?desk=chart")), "and a stock's prices come through our own route"); }, `/t/${STOCK.address}`);
+  });
+});
+
 describe("a halt is said when it is true, and never guessed at", () => {
   // Null is what the chain's refusal looks like: nobody knows. It is neither trading as usual nor a halt.
   for (const [paused, halted] of [[true, true], [false, false], [null, false]] as const) it(`${paused}`, () => at({ market: [stock({ paused })] }, (p) => (halted ? has : not)(p, say("halted")), `/t/${STOCK.address}`));

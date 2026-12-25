@@ -16,7 +16,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import {
   CHART_WINDOWS,
   chartUrl,
@@ -42,25 +42,32 @@ describe("no third-party host is reachable from this origin", () => {
   });
 
   it("INVARIANT: no browser module fetches a venue host or its old proxy path", () => {
-    const terminal = new URL("../terminal/", import.meta.url);
-    const files = [
-      "bars.ts", "quotes.ts", "live.ts", "App.tsx", "Desktop.tsx",
-      "screens/Token.tsx", "screens/Home.tsx", "screens/Board.tsx", "screens/Feed.tsx",
-      // What these screens know lives beside the new world now, and that is where a fetch would be written.
-      "../world/logic/useShell.ts", "../world/logic/useCoin.ts", "../world/logic/useFeed.ts",
-      "../world/logic/useBoard.ts", "../world/logic/board-rows.ts", "../world/logic/useAgentProfile.ts",
-      "../world/logic/useHome.ts",
-    ];
+    // Every file a page is made of, and not a list of the ones that did it
+    // once: a list says nothing about the next file somebody writes. What a
+    // page really asks is counted in world/places/market/coin-page.test.ts.
+    const src = new URL("../", import.meta.url), files = ["world", "terminal"].flatMap((dir) =>
+      readdirSync(new URL(`${dir}/`, src), { recursive: true, encoding: "utf8" })
+        .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f)).map((f) => `${dir}/${f}`));
+    // A scan over nothing passes silently.
+    assert.ok(files.length > 150, `expected the whole app, found ${files.length} files`);
+    for (const known of ["terminal/bars.ts", "terminal/quotes.ts", "terminal/live.ts", "world/logic/useCoin.ts", "world/places/market/Coin.tsx"]) {
+      assert.ok(files.includes(known), `${known} must be in the scan`);
+    }
     for (const f of files) {
-      const src = readFileSync(new URL(f, terminal), "utf8");
+      const text = readFileSync(new URL(f, src), "utf8");
       for (const bad of ["/yahoo/", "/robinhood/", "/blockscout/"]) {
         // Comments explain the history; code must not contain the path.
-        const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/[^\n]*$/gm, "");
+        const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/[^\n]*$/gm, "");
         assert.ok(!code.includes(bad), `${f} still fetches ${bad} — that path no longer exists`);
       }
+      // The explorer may be named as the way to one record of the chain, for
+      // whoever wants to look for themselves. That is a link, and nothing of
+      // the reader's goes with it that they did not send by touching it.
+      const links = text.replaceAll(`https://${VENUE_HOSTS.blockscout}/tx/`, "").replaceAll(`https://${VENUE_HOSTS.blockscout}/address/`, "");
       for (const host of Object.values(VENUE_HOSTS)) {
-        assert.ok(!src.includes(host), `${f} must not name ${host}; the route does`);
+        assert.ok(!links.includes(host), `${f} must not name ${host}; the route does`);
       }
+      assert.doesNotMatch(text, /fetch\(\s*[`"']https?:/, `${f} fetches another host by itself`);
     }
   });
 
