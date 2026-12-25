@@ -108,6 +108,8 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
       <div id="mk-coin" role="tabpanel" aria-labelledby={`mk-coin-${coin.span}`} className="mk-coin-in">
         <p className="mw-sr">{land && !coin.loading ? `${say("landSaid", { span, first: price(land.bars[land.first]!.open), last: price(land.bars[land.last]!.close), change: changeSaid(land.change, ears), high: price(land.line[land.hi]!.v), low: price(land.line[land.lo]!.v) })} ${land.holes ? (land.holes === 1 ? say("gap") : say("gaps", { n: land.holes })) : ""}` : why}</p>
         {coin.chart.stale && !coin.loading ? <p className="mk-plainly">{say("staleChart")}</p> : null}
+        {/* The library that draws them asks for its name and a link, where whoever sees them can reach both. */}
+        {candles && land ? <p className="mk-by">{say.with("candlesBy", { maker: <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts™</a> })}</p> : null}
         <Facts row={row} holders={stock ? coin.holderCoverage?.total ?? null : null} nowMs={nowMs} stood={stood} say={say} />
         <Whose id={id} coin={it} long={!stock && long && long !== name ? long : null} shared={may.shared ?? row?.sharedName ?? null} ticker={ticker} listed={at.listed || !!rowOf(id)} unread={!listsRead(market)} onShare={coin.share} told={coin.actionMessage} say={say} />
         {row?.kind === "launch" ? <Maker own={row.own} say={say} /> : null}

@@ -7,6 +7,7 @@
  * they hold of it and the word that sells it, and the switch that turns the candles off as well.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { json, NOW, open, PEPE, sec, type Server } from "../../stand-in";
 import { sayOf } from "../../words";
@@ -24,6 +25,15 @@ const server: Server = {
     return null;
   },
 };
+
+describe("whoever sees candles", () => {
+  it("sees who made what draws them, with a link, as its licence asks; and nobody else reads about it", async () => {
+    const p = await open(`/t/${PEPE}`, server); try {
+      const link = () => p.container.querySelector<HTMLAnchorElement>('a[href="https://www.tradingview.com/"]'); assert.equal(link(), null); assert.match(readFileSync(new URL("./Coin.tsx", import.meta.url), "utf8"), /candles && land \? <p className="mk-by">/);
+      assert.match(say("candlesBy", { maker: "X" }), /^Candles drawn by X\.$/);
+    } finally { await p.done(); }
+  });
+});
 
 describe("whoever chose candles, in a browser that cannot draw them", () => {
   it("still has the whole page: the price, what they hold, the land and the switch", async () => {

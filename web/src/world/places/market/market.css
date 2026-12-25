@@ -112,6 +112,7 @@
 
 /* the same prices as candles, on paper */
 .mk-candles { position: absolute; left: 10px; right: 10px; top: 48px; bottom: 24px; --up: #2f8a35; --down: #c8325a; --faint: #66527c; font-family: var(--say); } .f[data-wide] .mk-candles { left: 46px; right: 46px; top: 0; bottom: 30px; }
+.mk-by { margin: 2px 0 0; font-size: 13px; color: var(--soft); text-align: center; } .f[data-wide] .mk-by { text-align: left; } .mk-by a { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
 .mk-candles-in { position: absolute; inset: 15px 10px 13px; } .mk-candle-faces { position: absolute; left: 10px; top: 15px; pointer-events: none; } .mk-candle-faces > * { position: absolute; left: 0; top: 0; }
 
 /* ── how far back, on the torn edge ── */

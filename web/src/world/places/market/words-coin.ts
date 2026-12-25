@@ -13,7 +13,7 @@ export const COIN = {
 
   // the land
   windows: "How far back", w1H: "1 h", w4H: "4 h", w1D: "1 day", w5D: "5 days", w1M: "1 month", wALL: "all",
-  candles: "Show candles", 
+  candles: "Show candles", candlesBy: "Candles drawn by {maker}.",
   walk: "The price of {coin} over {span}. The arrow keys go along it.", moving: "still moving", movingSaid: "It is still moving.", now: "now",
   barSaid: "{when}. Opened {open}, highest {high}, lowest {low}, closed {close}.",
   landSaid: "Over {span} it went from {first} to {last}, {change}. Highest {high}, lowest {low}.", gap: "Once nobody traded, and there is a hole in the land.", gaps: "{n} times nobody traded, and there are holes in the land.",
