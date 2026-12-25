@@ -131,6 +131,7 @@ import { linksToPromote } from "./telegram/link";
 import { livenessAlertLine, telegramLivenessVerdict } from "./telegram-liveness";
 import { isTransientDbError, makePgDb, setPgWaits, tablePresent, translateSchema, withAdvisoryLock, type Db, type PgWaits } from "./db";
 import { FleetSteps } from "./fleet-steps";
+import { dropOverlongFeedCaches } from "./venues/fleet-feed-cache";
 import { BOOTSTRAP_FILE, BOOTSTRAP_SCHEMA_VERSION, type TenantBootstrapState } from "./bootstrap-state";
 import { deriveBootstrapAccounting } from "./bootstrap-source";
 import { diagnoseAccounting, diagnosisLines } from "./accounting-diagnosis";
@@ -14511,6 +14512,10 @@ export async function runOrchestrator(): Promise<void> {
   setTenantLeaseLossHandler(standDownLostLeasesNow);
   setPgWaits(fleetPgWaits(process.env));
   log(`starting — home ${merrymenHome()}, worker ${WORKER_ENTRY}`);
+  // Now, while no worker has them open: copies of public coin pages that have
+  // grown into a big file (fleet-feed-cache.ts).
+  const thrownAway = dropOverlongFeedCaches(merrymenHome());
+  if (thrownAway > 0) log(`old copies of public coin pages are thrown away: ${Math.round(thrownAway / 1_048_576)} MB of the disk are free again`);
   // Fomo's switches, decided and said ONCE AT BOOT: under FLEET_HALT nothing
   // spawns and no pass runs, and the operator should still read whether it
   // is on (docs/fomo.md). Reads the environment and logs; nothing else.
