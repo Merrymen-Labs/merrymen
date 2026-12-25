@@ -8,6 +8,7 @@ import type { Create } from "../../logic/useCreate";
 import { useWords } from "../../words";
 import { listFault, LIST_MOST } from "./kept";
 import { STOCKS } from "./list";
+import { coinWords } from "./readable";
 import { FIRST } from "./words";
 
 export type List = Pick<Create, "basket" | "toggleBasket" | "wizardTokens" | "newCoin" | "setNewCoin" | "addCoin" | "coinError">;
@@ -29,7 +30,7 @@ export function Coins({ c, name, listed, lost, onListed, onKeep }: { c: List; na
       <Fold label={say("oAdd")}><div className="fi-add">
         <Quill value={c.newCoin.address} onChange={field("address")} label={say("oAddress")} max={60} autoComplete="off" />
         <div className="fi-add-two"><Quill value={c.newCoin.symbol} onChange={field("symbol")} label={say("oSymbol")} max={12} short /><Quill value={c.newCoin.decimals} onChange={field("decimals")} label={say("oDecimals")} max={2} short inputMode="numeric" /></div>
-        {c.coinError ? <p className="fi-warn" role="alert">{c.coinError}</p> : null}
+        {c.coinError ? <p className="fi-warn" role="alert">{coinWords(say, c.coinError)}</p> : null}
         <Plate small onPress={c.addCoin}>{say("oAddGo")}</Plate>
       </div></Fold>
     </section> : null}

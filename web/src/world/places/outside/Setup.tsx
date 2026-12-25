@@ -12,10 +12,14 @@ import { Mist, Note } from "../../kit/paper";
 import { Aside, Plate } from "../../kit/plate";
 import { Stones } from "../../kit/stones";
 import { useCreate, type Create } from "../../logic/useCreate";
+import { useWords } from "../../words";
+import { faultWords, statusWords } from "../first/readable";
+import { FIRST } from "../first/words";
 import type { Who } from "./pictures";
 import { SignIn } from "./SignIn";
 import { Again, Prepared, Signing, useHandOver } from "./setup-parts";
 import { Agent, Backup, Connected, Limits, Market, Quick } from "./setup-steps";
+import { createLabel } from "./setup-words";
 
 /** What stands above the hill just now. Null: whatever the page itself is called. */
 export type Sky = { title: string; who: Who } | null;
@@ -57,9 +61,9 @@ export function Setup({ account, accountFailed = false, retrying = false, assist
   const [makes, setMakes] = useState(false), [born, setBorn] = useState(false), made = (go: () => void) => () => { setMakes(true); setBorn(true); go(); };
   useHandOver(born && c.armed, account?.session.hosted ? account.session.address : null);
 
-  const failed = error ? <Note tone="warn">{error}{isWallTooWide(error) && <> <a href="/settings#token">Review custom tokens</a></>}</Note> : null, again = <Again retrying={retrying} onRetry={onRefresh} />;
+  const first = useWords("first", FIRST), told = error && faultWords(first, error), failed = told ? <Note tone="warn">{told}{isWallTooWide(told) && <> <a href="/settings#token">Review custom tokens</a></>}</Note> : null, again = <Again retrying={retrying} onRetry={onRefresh} />;
   const review = blocked?.kind === "review" ? <><Prepared setup={blocked.setup} /><div className="o-acts"><Plate small busy={busy} onPress={() => void c.declineSetup()}>{busy ? "Declining setup…" : "Decline setup"}</Plate></div>{failed}</>
-    : blocked?.kind === "error" ? <Note tone="warn">{blocked.message}</Note> : blocked ? <Mist>Loading your assistant&apos;s setup…</Mist> : null;
+    : blocked?.kind === "error" ? <Note tone="warn">{faultWords(first, blocked.fault)}</Note> : blocked ? <Mist>Loading your assistant&apos;s setup…</Mist> : null;
 
   if (phase === "failed") return <><p role="status">{retrying ? "Trying to load your account again…" : assistant ? "We couldn't load your account. Try again before signing." : <>We couldn&apos;t load your account. It will retry on its own.</>}</p><div className="o-acts">{again}</div></>;
   if (phase === "loading") return <Mist>Loading your account</Mist>;
@@ -73,17 +77,17 @@ export function Setup({ account, accountFailed = false, retrying = false, assist
     <p><a href="/grant">Manage an existing wallet</a></p></>;
   if (phase === "checking") return <><Mist>{c.reading === "saved-wallet" ? "Checking your saved wallet" : c.reading === "setup" ? "Loading your setup" : "Loading your assistant's setup"}</Mist>{review}</>;
   if (phase === "check-failed") return <><p>Restore access to browser storage and reload before creating or replacing a permission.</p><p><a href="/grant#resign">Open the Permission page</a></p><div className="o-acts">{again}</div>{review}</>;
-  if (phase === "invalid") return <><Note tone="warn">{c.reviewedSetup?.error || "This setup link is invalid. Return to your assistant for a new setup."}</Note><p>{assistant ? "Return to the same chat and ask your assistant for a fresh setup link." : <a href="/create">Start a new setup</a>}</p></>;
+  if (phase === "invalid") return <><Note tone="warn">{c.reviewedSetup?.fault ? faultWords(first, c.reviewedSetup.fault) : "This setup link is invalid. Return to your assistant for a new setup."}</Note><p>{assistant ? "Return to the same chat and ask your assistant for a fresh setup link." : <a href="/create">Start a new setup</a>}</p></>;
 
   const called = (stage: string) => (stage === "fund" ? "Connected" : assistant && stage === "limits" ? "Review & sign" : stage[0]!.toUpperCase() + stage.slice(1)), at = { c, assistant, made };
   return <>
     {step !== "quick" && <Stones label="Setup progress" at={c.steps[c.index] ?? null} items={c.steps.map((stage, i) => ({ id: stage, label: called(stage), state: i < c.index ? "done" as const : "missing" as const }))} />}
-    {busy && makes ? <Signing c={c} title={step === "quick" ? "Setting up your merryman…" : grant ? "One last connection." : c.createLabel} /> : <>
+    {busy && makes ? <Signing c={c} title={step === "quick" ? "Setting up your merryman…" : grant ? "One last connection." : createLabel(c, assistant)} /> : <>
       {c.reviewedSetup?.setup && !grant && <Prepared setup={c.reviewedSetup.setup} guide />}
       {step === "quick" ? <Quick {...at} /> : step === "agent" ? <Agent {...at} /> : step === "market" ? <Market {...at} />
         : step === "limits" ? <Limits {...at} retrying={retrying} onRefresh={onRefresh} onSignedIn={onSignedIn} />
         : step === "backup" && grant ? <Backup {...at} /> : step === "fund" && grant ? <Connected {...at} onFund={() => onFund(grant)} /> : null}
-      {status && <p role="status" className="o-quiet">{status}</p>}{failed}
+      {status && <p role="status" className="o-quiet">{statusWords(first, status)}</p>}{failed}
     </>}
   </>;
 }

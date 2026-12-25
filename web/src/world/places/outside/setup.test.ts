@@ -105,8 +105,7 @@ async function type(input: HTMLInputElement, value: string) {
   await act(async () => { setter.call(input, value); input.dispatchEvent(new ui.dom.window.Event("input", { bubbles: true })); });
 }
 const field = (label: string) => ui.dom.window.document.getElementById([...ui.container.querySelectorAll("label")].find(node => node.textContent?.startsWith(label))!.htmlFor) as HTMLInputElement;
-/** "I understand this agent can trade real funds." */
-const understood = () => act(async () => { ui.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+const understood = () => act(async () => { const box = ui.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!; assert.equal(box.closest("label")?.textContent?.trim(), "I understand this agent can trade real funds."); box.click(); });
 async function chooseStrategy(strategy: string) {
   await ui.click("Customise strategy and limits");
   await act(async () => { ui.container.querySelector<HTMLInputElement>(`input[value="${strategy}"]`)!.click(); });
@@ -226,8 +225,8 @@ describe("a new agent, made on a page outside the app", () => {
 
   it("signs nothing for an agent that would not run as chosen: what the server left out is named, and the press can be repeated", async () => {
     for (const [press, ignored, said] of [
-      ["Start practising", ["liveTradingEnabled", "trencherLiveEnabled"], /Only part of that was saved: the server left out "live trading \(real money\)" and "let trencher trade for real"\. Nothing was signed\. Reload the page and try again\./],
-      ["Go live with real money", ["tickSeconds"], /Only part of that was saved: the server left out "how often it checks the market \(seconds\)"\. Nothing was signed\./],
+      ["Start practising", ["liveTradingEnabled", "trencherLiveEnabled"], /Not everything was saved: our service left out "live trading \(real money\)" and "let trencher trade for real"\. Nothing was signed\. Reload this page and try again\./],
+      ["Go live with real money", ["tickSeconds"], /Not everything was saved: our service left out "how often it checks the market \(seconds\)"\. Nothing was signed\./],
     ] as const) {
       saveResponse = () => Response.json({ ok: true, ignored });
       await ui.remount(screen()); await ui.click(press);

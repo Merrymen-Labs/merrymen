@@ -16,7 +16,7 @@ import { START } from "../../logic/stop-words";
 import { INITIAL_CAPS } from "../../logic/useCreate";
 import type { StartAgain } from "../../logic/useStartAgain";
 import { useWords } from "../../words";
-import { readable } from "../first/readable";
+import { faultWords } from "../first/readable";
 import { FIRST } from "../first/words";
 import { Out } from "./start";
 import { HOME } from "./words";
@@ -26,7 +26,7 @@ const DAY_MS = 86_400_000, /** What one hunted coin costs, as planned. */ PLANNE
 const WAYS: Record<string, "steady" | "gap" | "even" | "dip" | "ai"> = { "steady-basket": "steady", "weekend-gap": "gap", "even-keel": "even", "dip-hunter": "dip", "llm-strategist": "ai" };
 
 export function Deal({ it, onNot }: { it: StartAgain; onNot: () => void }) {
-  const say = useWords("home", HOME), start = useWords("start", START), first = useWords("first", FIRST), { limits, oldAccount, strategy, basket, tier, error } = it;
+  const say = useWords("home", HOME), start = useWords("start", START), first = useWords("first", FIRST), { limits, oldAccount, strategy, basket, tier, error } = it, told = error && faultWords(first, error);
   const hunts = strategy === "trencher", noVault = hunts && !TRENCHER_FACTORY, fall = INITIAL_CAPS.maxDrawdownPct, waits = useWaits(tier === null);
   return <>
     {oldAccount && <div className="home-old"><p className="fi-text">{start("elsewhere")}</p><Address value={oldAccount.smartAccount!} label={start("old")} /></div>}
@@ -41,7 +41,7 @@ export function Deal({ it, onNot }: { it: StartAgain; onNot: () => void }) {
     {it.energyShort ? <p className="fi-small">{start("energy", { n: count(ENERGY.fullTokens) })}</p> : null}
     <p className="fi-small">{limits ? `${start("who", { usd: amount(limits.perTradeUsdg), n: fall })} ` : null}{start("number")}</p>
     <p className="fi-text fi-real">{start(hunts ? "real" : "realList")}</p>
-    {error && <p className="fi-text fi-warn" role="alert">{readable(error, first("hSaidNo"))}{isWallTooWide(error) ? <> <Gold small href="/settings#token">{say("fewer")}</Gold></> : null}</p>}
+    {told && <p className="fi-text fi-warn" role="alert">{told}{isWallTooWide(told) ? <> <Gold small href="/settings#token">{say("fewer")}</Gold></> : null}</p>}
     <div className="fi-yes"><Bow onDraw={it.startAgain} busy={waits && !noVault && !!limits} disabled={noVault || !limits} why={noVault ? start("noVault") : limits ? undefined : start("numbers")}>{start("yes")}</Bow></div>
     {noVault && <Gold small href="/settings#way">{say("nLockOther")}</Gold>}
     <div className="fi-fold"><Fold label={first("yExact")}><dl className="fi-exact">

@@ -22,14 +22,22 @@ test("no words of the trade that a friend would have to look up", () => each((w,
 }));
 test("no long dash, and every sentence that asks for money says that it can be lost", () => {
   each((w, k) => assert.doesNotMatch(w, /—|--/, k));
-  for (const k of ["vTerms", "yReal", "yListReal"] as const) assert.match(FIRST[k], /lose|lost/i, k);
+  for (const k of ["vTerms", "yLose", "yLoseList"] as const) assert.match(FIRST[k], /lose|lost/i, k);
   assert.match(ASK.aLose, /Everything you put in can be gone/); for (const k of ["bLose", "bReal", "bWhose", "bHelp"] as const) assert.match(ASK[k], /lose|lost/i, k);
 });
-test("the consent of the old page stands word for word, only the name is new", () => {
-  assert.equal(FIRST.yReal.replaceAll("{name}", "him"), "Going live gives him permission to make real-money trades. They also need money in the account and, on the hosted app, Merrymen to have opened real trading for him. Every entry needs an AI review and must pass your limits. Memecoins can lose all their value.");
+test("whoever says yes has read everything that the old consent said, and in words a friend knows", () => {
+  // "Permission to make real-money trades": the bow names it, the first line says that nobody is asked before a trade, and with which numbers.
+  assert.match(FIRST.yBow, /^Let \{name\} trade real money$/); assert.match(FIRST.yMay, /may buy and sell \{alone\}: up to \{usd\} at once, \{day\} a day, until \{date\}\.$/); assert.equal(FIRST.yMayWord, "by itself");
+  // "Money in the account and Merrymen to have opened real trading", whatever is so today.
+  for (const k of ["yStart", "yStartUnread", "yStartHeld", "yStartSells"] as const) { assert.match(FIRST[k], /\bmoney\b/, k); assert.match(FIRST[k], /Merrymen|new agents/, k); assert.match(FIRST[k], /^It can't (?:start|buy)/, k); }
+  // "Can lose all their value", in a line of its own, for both ways.
+  for (const k of ["yLose", "yLoseList"] as const) assert.match(FIRST[k], /can lose all (?:their|its) value, and then the money is gone\.$/, k);
+  // "Every entry needs an AI review and must pass your limits": why the first line may say so, one touch away.
+  assert.match(FIRST.yMayWhy, /An AI has to say yes to every buy/); assert.doesNotMatch(FIRST.yMayWhyList, /\bAI\b/); for (const k of ["yMayWhy", "yMayWhyList"] as const) { assert.match(FIRST[k], /won't ask you before a trade/, k); assert.match(FIRST[k], /You can stop it yourself on any page\./, k); }
+  for (const k of Object.keys(FIRST).filter((x) => /^[yf]/.test(x)) as (keyof typeof FIRST)[]) assert.doesNotMatch(FIRST[k], /hosted app|\binstall|\bworker\b/i, k);
   assert.equal(FIRST.kTick, "I understand that nobody can get this money back for me"); assert.match(FIRST.kHead, /only key/); assert.match(FIRST.kWhy, /If you lose it, nobody can get the money back\. Not even us\./);
   assert.equal(FIRST.yXKey, "Approve the wallet prompts to finish. Your signing wallet keeps ownership; keep access to your sign-in account.");
 });
 test("what the software counts and what the account refuses are not mixed up", () => {
-  assert.equal(FIRST.yWho, "The account refuses a buy over {usd}. Our software counts the day and the 5%."); assert.doesNotMatch(FIRST.yBuy + FIRST.yDay + FIRST.yFall, /account|software/);
+  assert.equal(FIRST.yWho, "The account itself refuses a buy over {usd}, and everything after {date}. Our software counts the day, the operations and the {fall}%."); assert.doesNotMatch(FIRST.yMay + FIRST.yMayWhy + FIRST.yMayWhyList + FIRST.yDay, /account|software/);
 });

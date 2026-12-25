@@ -16,6 +16,7 @@ import { describe, it } from "node:test";
  */
 import { MERRYMEN_TOKEN } from "@merrymen/core";
 import { coinFault } from "../world/logic/coin-fault";
+import { FIRST } from "../world/places/first/words";
 import { SETTINGS } from "../world/places/settings/words";
 
 const read = (p: string) =>
@@ -34,15 +35,16 @@ describe("the token-add forms refuse the energy reserve", () => {
 
   it("CREATE REFUSES IT BEFORE THE WIZARD LIST GROWS", () => {
     const src = read("../world/logic/useCreate.ts");
-    const guard = src.indexOf("if(isEnergyReserveToken(candidate.address))");
-    const add = src.indexOf("setWizardTokens(t=>[...t,candidate as CustomToken])");
-    assert.ok(guard > 0 && add > guard, "the reserve is refused before it is added");
+    const at = src.indexOf("const addCoin=()=>{");
+    assert.ok(at > 0);
+    const add = src.indexOf("setWizardTokens(t=>[...t,candidate as CustomToken])", at);
+    assert.ok(add > at, "the coin is added in here");
+    // The same look at it as in Settings, which names the reserve (above).
+    assert.match(src.slice(at, add), /const fault=coinFault\(candidate,wizardTokens\);\s*if\(fault\)\{setCoinError\([^;]*\);return;\}\s*$/);
   });
 
   it("neither refusal talks about price", () => {
-    const src = read("../world/logic/useCreate.ts");
-    assert.ok(src.includes("your agent's energy, not a coin it trades"), "sign-up holds the refusal");
-    const lines = [SETTINGS.token_fEnergy, ...src.split("\n").filter((l) => l.includes("your agent's energy, not a coin it trades"))];
-    for (const line of lines) assert.doesNotMatch(line, /\bprice\b|\breturns\b|\bprofit/i, line.trim());
+    assert.ok(FIRST.f_coin_energy.includes("your agent's energy, not a coin it trades"), "sign-up holds the refusal");
+    for (const line of [SETTINGS.token_fEnergy, FIRST.f_coin_energy]) assert.doesNotMatch(line, /\bprice\b|\breturns\b|\bprofit/i, line.trim());
   });
 });

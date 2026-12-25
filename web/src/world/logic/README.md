@@ -225,7 +225,7 @@ The longest of them, and the one that signs. It takes one object:
 | `"invalid"` | `reviewedSetup?.error`, or "This setup link is invalid." | a fresh link from the same chat, or `/create` |
 | `"ready"` | the steps | |
 
-`blockedReview` is an assistant's setup that waits for a yes or no while something else is in the way. Draw it under the picture of the phase whenever it is not null: `{ kind: "review", setup }` with "Decline setup" (`declineSetup`, off while `busy`), `{ kind: "error", message }`, or `{ kind: "loading" }`.
+`blockedReview` is an assistant's setup that waits for a yes or no while something else is in the way. Draw it under the picture of the phase whenever it is not null: `{ kind: "review", setup }` with "Decline setup" (`declineSetup`, off while `busy`), `{ kind: "error", fault }`, or `{ kind: "loading" }`.
 
 **Steps.** `step` (`CreateStep`) is one of `"quick"`, `"agent"`, `"market"`, `"limits"`, `"backup"`, `"fund"`. `steps: string[]` is the path of this agent (it changes with the strategy) and `index` the place on it; `"quick"` is not on it.
 
@@ -233,42 +233,40 @@ The longest of them, and the one that signs. It takes one object:
 |---|---|---|
 | `step`, `setStep`, `steps`, `index` | see above | `setStep` only through the buttons below |
 | `back` | `() => void` | One step back. Off while `busy` and in `"backup"`. Not drawn where `assistantProposalId` is given |
-| `t` | the catalogue | For `t("mode.…")` below |
 | `name`, `setName` | `string`, setter | At most 24 letters |
-| `strategy`, `setStrategy` | `string`, setter | One of the exported `STRATEGIES` (`{ id, name, description, circle? }`; `EXAMPLES[id]` is a longer line). `circle` ones run only while $MERRYMEN is held: mark them |
+| `strategy`, `setStrategy` | `string`, setter | One of the exported `STRATEGIES` (`{ id, circle? }`). What each is called and does is said by the page (`WAYS` in `places/outside/setup-words.ts`). `circle` ones run only while $MERRYMEN is held: mark them |
 | `circleShort`, `tokensStayBehind`, `energyShort` | truthy or not | See step "agent" |
 | `tier` | `TierView \| null` | The figures for those three lines |
 | `assetMode`, `setAssetMode` | `"all" \| "stocks" \| "crypto"`, setter | |
 | `basket`, `setBasket`, `toggleBasket(symbol)` | `string[]`, setter, function | What they may buy |
-| `newCoin`, `setNewCoin`, `addCoin`, `coinError`, `wizardTokens` | the three fields, setter, `() => void`, `string`, `CustomToken[]` | A coin by its address |
+| `newCoin`, `setNewCoin`, `addCoin`, `coinError`, `wizardTokens` | the three fields, setter, `() => void`, `{ why, coin } \| null`, `CustomToken[]` | A coin by its address. Why it was refused: `coinWords` in `places/first/readable.ts` |
 | `trade`, `setTrade`, `day`, `setDay` | `string`, setters | The two limits as typed: for one buy, which the account contract checks, and for a day, which Merrymen's software counts. Hand the text on as it is: comma and point are both understood |
 | `paper`, `setPaper` | `boolean`, setter | Practice, or real money |
 | `ack`, `setAck` | `boolean`, setter | "I understand" for real money |
 | `privyOwner` | the signer or null | Null: nothing can be signed yet |
 | `startPractising`, `goLive`, `createAsChosen` | `() => void` | The three buttons that create. Each asks for a signature |
-| `createLabel` | `string` | The words of the last one |
 | `customise`, `submitAgent(event)`, `toLimits` | functions | To the longer path, and on from "agent" and "market" |
 | `grant`, `armed` | `Grant \| null`, `boolean` | The signed permission, and whether the service has it |
 | `backupAck`, `setBackupAck`, `reveal`, `setReveal`, `confirmPrivyBackup(grant)`, `confirmKeyBackup(grant)` | | See step "backup" |
 | `retryActivation` | `() => Promise<void>` | See step "fund" |
-| `openAgent`, `copyStatusPrompt`, `copied` | `() => void` twice, `boolean` | To the agent; the sentence for the assistant, `STATUS_PROMPT` |
+| `openAgent`, `copyStatusPrompt`, `copied` | `() => void` twice, `boolean` | To the agent; copies the sentence for the assistant that the page hands it |
 | `busy` | `boolean` | Something is being signed, saved or sent |
-| `status`, `error`, `setError` | `string` twice, setter | What is happening, as a `role="status"`; what went wrong. If `isWallTooWide(error)` add a link to `/settings` |
+| `status`, `error` | `string`, `CreateFault \| null` | What is happening, as a `role="status"`; what went wrong, by name (`create-fault.ts`). The hook speaks no language: `statusWords` and `faultWords` in `places/first/readable.ts` have the words. If `isWallTooWide` of those words, add a link to `/settings` |
 | `phase`, `reading`, `blockedReview`, `reviewedSetup`, `declineSetup`, `declined`, `setupRequest`, `recovery` | | The table of phases. The last three are what it was worked out from; you will not need them |
 
-**An assistant's setup** is `reviewedSetup?.setup`. While there is no `grant` yet, it stands above the steps and before any button that signs: who prepared it (`requestedBy`), `name`, the strategy with its sentence, markets and `basket`, each of `riskSettings` as `RISK_LABELS[key]` and `riskFigure(key, value)`, and when it expires (`expiresAt`, in seconds).
+**An assistant's setup** is `reviewedSetup?.setup`. While there is no `grant` yet, it stands above the steps and before any button that signs: who prepared it (`requestedBy`), `name`, the strategy with its sentence, markets and `basket`, each of `riskSettings` as `RISK_LABELS[key]` and `riskFigure(key, value)` (`places/outside/setup-words.ts`), and when it expires (`expiresAt`, in seconds).
 
 There is no `create` to call: a click would hand it the event as its first argument, and that argument decides between practice and real money.
 
 **Before which press which words must stand**
 
-1. *Quick step.* Before "Start practising" and before "Go live": what the agent does, and the limits in words, never typed by hand: for one buy and for a day out of `trade` and `day`, and out of `INITIAL_CAPS` the fall at which buying stops, how long the pass lasts, that renewing it takes a new signature and a small network fee in ETH. One tap away, all of them exactly: planned entries $2.50; the Trencher vault's $5 per buy and $25 in 24 hours; the trading limits; `INITIAL_RENEWAL`; Robinhood Chain. And "Approve the wallet prompts to finish. Your signing wallet keeps ownership; keep access to your sign-in account."
-2. `goLive` **is** the consent to real money. Beside its button, before the press: that it gives permission for real-money trades, that money must be in the account and Merrymen must have opened real trading for them, that every entry needs an AI review and must pass the limits, and that memecoins can lose all their value. It is a second button, never the first and never the same one with a switch.
+1. *Quick step.* Before "Start practising" and before "Go live": what the agent does, and the limits in words, never typed by hand: for one buy and for a day out of `trade` and `day`, and out of `INITIAL_CAPS` the fall at which buying stops, how long the pass lasts, that renewing it takes a new signature and a small network fee in ETH. One tap away, all of them exactly: planned entries $2.50; the Trencher vault's $5 per buy and $25 in 24 hours; the trading limits; how long it lasts, out of `INITIAL_CAPS.expiryDays`; Robinhood Chain. And "Approve the wallet prompts to finish. Your signing wallet keeps ownership; keep access to your sign-in account."
+2. `goLive` **is** the consent to real money. Beside its button, before the press and never behind a word: that they buy and sell with real money by themselves, up to which amounts and until when; that money must be in the account and Merrymen must have opened real trading for them; and that what they buy can lose all its value. One touch away: that every buy needs an AI review and must pass the limits. It is a second button, never the first and never the same one with a switch.
 3. Both are off while `busy` and while the exported vault address is missing (`TRENCHER_FACTORY` is empty: say that this strategy is not set up on this installation and offer `customise`).
    Both sign whatever `name`, `strategy`, `basket`, `trade` and `day` hold. So make the words above them from those same values. Today's words are about Trencher, and today nobody can come back to this step with another strategy chosen.
 4. *Agent.* Under the strategies, when truthy and before the step is left: `circleShort`, this one will not run yet, with `tier.holderTokens` and `tier.needTokens` (`tier.why === "unreadable"`: we could not read it); `tokensStayBehind`, the $MERRYMEN in the current agent's account stays there; `energyShort`, below full energy they run on about a tenth of a day's AI reviews and new trades, and exits and the owner's own orders are never limited.
 5. *Market.* Continue (`toLimits`) is off while `basket` is empty; say why. A coin added here is covered by the first signature; one added later needs a second.
-6. *Limits.* Both amounts, `INITIAL_RENEWAL`, the drawdown limit, the operations per day and the network stand above the button. Practice: `t("mode.paperNote")`. Real money: `t("mode.liveNote")` and a box to tick, `t("mode.ack")`, bound to `ack`. The button (`createAsChosen`, words `createLabel`) is off while `busy` or while `privyOwner` is null. An assistant's setup that still waits also has "Decline setup" here.
+6. *Limits.* Both amounts, how long it lasts, the drawdown limit, the operations per day and the network stand above the button. Practice: that nothing real is bought. Real money: that it is real and can be lost, and a box to tick, "I understand this agent can trade real funds.", bound to `ack`. The button (`createAsChosen`, words `createLabel` in `places/outside/setup-words.ts`) is off while `busy` or while `privyOwner` is null. An assistant's setup that still waits also has "Decline setup" here.
 7. *Backup.* The hook goes there by itself only when this browser holds the key. It is shown only after a press (`reveal`); then a box to tick, "I saved my recovery key somewhere safe", then `confirmKeyBackup(grant)`. An account made with email or X (`isPrivyOwned(grant)`, `lib/session`) has no key to show and goes straight to `"fund"`. To ask it first all the same, call `setStep("backup")` there: the box says "if I lose access to my sign-in account, merrymen cannot recover these funds for me", then `confirmPrivyBackup(grant)`, which goes on to `"fund"`. Whether that was ticked before stands in `localStorage` as `merrymen.backup.<account in small letters>`, `"1"`. When the browser's storage is full or blocked the press goes on all the same, and the next visit asks again. Both buttons are off until `backupAck`, and the tab asks before it closes on this step. Never write the key into a log, an address or a picture.
 8. *Fund.* `armed` false: "One last connection." The wallet is saved; `retryActivation` confirms it with a fresh account signature; wallet, permission and limits stay the same. `armed` true: "Your wallet is connected." Never "running" or "trading": only the worker's own report says that. For real money the first button is "Add trading funds" (`onFund(grant)` in `terminal/App.tsx`: it notes that the agent is there and opens the address), then `openAgent`. For Trencher: AI reviews and pools that qualify are needed before it buys.
 
@@ -2254,7 +2252,7 @@ The two pockets of the Money page are not in here: they are `account.status.bala
 | `circleShort`, `energyShort`, `tier` | | What it will lack, as in `useCreate`. Say it before the bow |
 | `oldAccount` | `{ smartAccount, chainId, … } \| null` | The account the agent had, when this sign-in does not open it. The bow makes another one, and the money in the old one does not come along |
 | `sameAccount` | `boolean` | It is known to be the agent's own account that starts again. False too when nobody could name the old one |
-| `status`, `error`, `grant` | `string \| null` twice, `Grant \| null` | What it is doing, what went wrong, the new permission |
+| `status`, `error`, `grant` | `string \| null`, `CreateFault \| null`, `Grant \| null` | What it is doing; what went wrong, by name (`faultWords` in `places/first/readable.ts` has the words); the new permission |
 
 **The bow in `"number"` is a consent to real money**, the same one as `goLive` of [`useCreate`](#usecreate-a-first-agent). So the words that have to stand before that press (there, "Before which press which words must stand", 1 and 2) stand here too, made from `limits`, `strategy` and `basket`, and `circleShort` and `energyShort` when they are truthy. In `"renew"` the page it opens says them.
 

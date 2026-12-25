@@ -152,7 +152,8 @@ test("the real-money acknowledgement survives the flip", () => {
   assert.match(renewal, /toReal && !g\.mainnetAck \? "rnTickReal"/);
   assert.match(words, /\brnTickReal: "Tick the box about real money first\."/);
   // A new agent that starts with real money needs its owner's own yes to it.
-  assert.match(read(`${LOGIC}useCreate.ts`), /if\(!practice&&!ack&&!liveConsent\)\{setError\(t\("create\.errAck"\)\);return;\}/);
+  assert.match(read(`${LOGIC}useCreate.ts`), /if\(!practice&&!ack&&!liveConsent\)\{setError\(\{why:"consent"\}\);return;\}/);
+  assert.match(read("web/src/world/places/first/words.ts"), /\bf_consent: "Tick the line about real funds first\."/);
 });
 
 test("GAS_FLOOR_USDG is still the floor Stage 4 has to clear", () => {

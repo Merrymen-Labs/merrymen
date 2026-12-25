@@ -228,7 +228,7 @@ describe("nothing is saved here", () => {
     stores = false;
     await show(stopped());
     await press(bow.startAgain);
-    assert.deepEqual([bow.phase, bow.error, refreshed], ["not-stored", "the service was busy", 0]);
+    assert.deepEqual([bow.phase, bow.error, refreshed], ["not-stored", { why: "said", words: "the service was busy" }, 0]);
     await press(bow.retry);
     assert.deepEqual([bow.phase, minted.length, handedOver], ["signed", 1, 1]);
     assert.ok(refreshed > 0);

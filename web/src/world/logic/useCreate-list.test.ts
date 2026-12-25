@@ -10,7 +10,7 @@ import { afterEach, describe, it } from "node:test";
 import { act } from "react";
 import { useOwner } from "../frame/frame";
 import { coinFault } from "./coin-fault";
-import { NOTHING_LISTED, STRATEGIES, useCreate, type Create } from "./useCreate";
+import { STRATEGIES, useCreate, type Create } from "./useCreate";
 
 let c: Create;
 function Page() { const o = useOwner(); c = useCreate({ account: o.account, accountFailed: o.accountFailed, onRefresh: () => {}, onBack: () => {}, onDone: () => {} }); return null; }
@@ -32,11 +32,11 @@ afterEach(() => { privy.reset(); hand.reset(); });
 describe("a strategy that buys from a list", () => {
   const listed = STRATEGIES.filter((s) => s.id !== "trencher"), ways: [string, () => void][] = [["real money at once", () => c.goLive()], ["real money as ticked", () => c.createAsChosen()], ["practice", () => c.startPractising()]];
   it("there is more than one of them", () => assert.ok(listed.length > 3));
-  for (const s of listed) it(`${s.name}: with nothing on it, nothing is saved and nothing is signed, and it says why`, async () => {
-    for (const [way, start] of ways) assert.deepEqual(await made(s.id, [], start), { sent: [], signed: 0, said: NOTHING_LISTED }, way);
+  for (const s of listed) it(`${s.id}: with nothing on it, nothing is saved and nothing is signed, and it says why`, async () => {
+    for (const [way, start] of ways) assert.deepEqual(await made(s.id, [], start), { sent: [], signed: 0, said: { why: "empty" } }, way);
   });
-  it("with one thing on it, that is what is saved, and it is signed once", async () => assert.deepEqual(await made("steady-basket", ["TSLA"], () => c.goLive()), { sent: [{ what: "PUT /api/settings", on: ["TSLA"] }], signed: 1, said: "" }));
-  it("one that finds its coins by itself needs no list", async () => assert.deepEqual(await made("trencher", [], () => c.goLive()), { sent: [{ what: "PUT /api/settings", on: [] }], signed: 1, said: "" }));
+  it("with one thing on it, that is what is saved, and it is signed once", async () => assert.deepEqual(await made("steady-basket", ["TSLA"], () => c.goLive()), { sent: [{ what: "PUT /api/settings", on: ["TSLA"] }], signed: 1, said: null }));
+  it("one that finds its coins by itself needs no list", async () => assert.deepEqual(await made("trencher", [], () => c.goLive()), { sent: [{ what: "PUT /api/settings", on: [] }], signed: 1, said: null }));
 });
 
 describe("a coin on the list", () => {
