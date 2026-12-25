@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { movedBetween, notesOf, type NoteFacts, type Put } from "./note";
+import type { Kind } from "./sentence";
+
+const NOW = Date.UTC(2027, 0, 23, 14, 0), quiet: NoteFacts = { sentence: "bought", outage: null, notice: null, sent: null, endsIn: null, oldRules: false, wanted: null, lock: null, energyBackAt: null, warning: null, missed: 0, moved: null, telegram: null, fresh: null };
+const all: NoteFacts = { ...quiet, outage: { nextAt: NOW + 9000, lastOkAt: NOW - 60_000 }, notice: { it: { title: "Slow today", updatedAt: "2027-01-23T10:00:00Z" } as never, revision: "r1" }, sent: { key: "9:pending", atMs: NOW } as never, endsIn: 2, wanted: 2, lock: { need: 100_000, have: 5 }, energyBackAt: NOW + 1000, warning: { text: "A price was old.", atMs: NOW - 1000 }, missed: 3, moved: { usd: 50, way: "in", atMs: NOW }, telegram: "link", fresh: "2027" };
+const kinds = (f: Partial<NoteFacts>, away?: Set<string>) => notesOf({ ...quiet, ...f }, NOW, away).map((n) => n.kind);
+
+test("one line, and what costs money or stops trading goes first", () => {
+  assert.deepEqual(kinds({}), []);
+  assert.deepEqual(kinds(all), ["unreached", "notice", "sent", "ending", "wanted", "lock", "energy", "warning", "missed", "came", "telegram", "new"]);
+  assert.deepEqual(kinds({ ...all, moved: { usd: 9, way: "out", atMs: NOW } }).slice(0, 2), ["unreached", "left"], "money that left is not hidden behind news");
+});
+test("the permission is never mentioned twice, and a person in trouble is offered nothing extra", () => {
+  assert.deepEqual(kinds({ endsIn: 2, oldRules: true }), ["ending"]); assert.deepEqual(kinds({ oldRules: true }), ["old-rules"]);
+  for (const sentence of ["ended", "old", "chain", "wide", "picked", "stopping", "stopped"] as Kind[]) assert.deepEqual(kinds({ sentence, endsIn: 1, oldRules: true }), [], sentence);
+  for (const sentence of ["check", "held", "silent", "no-money"] as Kind[]) assert.deepEqual(kinds({ sentence, wanted: 2, telegram: "setup", fresh: "x", lock: { need: 1, have: 0 }, energyBackAt: NOW }), [], sentence);
+  assert.deepEqual(kinds({ sentence: "silent", endsIn: 1 }), ["ending"], "it still ends while it is silent");
+});
+test("what was put away stays away until it is another one", () => {
+  const w = { text: "A price was old.", atMs: NOW - 1000 }, [n] = notesOf({ ...quiet, warning: w }, NOW); assert.equal(n!.away, true);
+  assert.deepEqual(kinds({ warning: w }, new Set([n!.key])), []); assert.deepEqual(kinds({ warning: { ...w, atMs: NOW } }, new Set([n!.key])), ["warning"]);
+  assert.deepEqual(kinds({ warning: { ...w, atMs: NOW - 25 * 3_600_000 } }), [], "yesterday's warning is in the list");
+  for (const k of ["unreached", "ending", "old-rules", "lock", "energy", "wanted", "sent"]) assert.equal(notesOf(all, NOW).find((x) => x.kind === k)?.away ?? false, false, k);
+});
+test("the sentence that says nobody can be reached is not repeated below itself", () => { assert.deepEqual(kinds({ sentence: "unreached", outage: all.outage }), []); });
+
+const put = (net: number | null, o: Partial<Put> = {}): Put => ({ net, known: net !== null, landed: 5, energy: [], atMs: NOW, ...o });
+test("money that moved is said only between two looks that both know what was put in", () => {
+  assert.equal(movedBetween(null, put(50)), null, "the first look ever is history");
+  assert.deepEqual(movedBetween(put(20), put(70)), { usd: 50, way: "in", first: false, atMs: NOW });
+  assert.equal(movedBetween(put(70), put(20))?.way, "out"); assert.equal(movedBetween(put(70), put(69, { energy: ["12:landed"] }))?.way, "energy");
+  assert.equal(movedBetween(put(null), put(50)), null, "a gap that closes is not a deposit"); assert.deepEqual(movedBetween(put(null, { landed: 0 }), put(50))?.first, true);
+  assert.equal(movedBetween(put(20, { known: false }), put(70)), null); assert.equal(movedBetween(put(20), put(70, { known: false })), null); assert.equal(movedBetween(put(20), put(20.004)), null);
+});

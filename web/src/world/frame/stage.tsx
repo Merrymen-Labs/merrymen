@@ -52,12 +52,15 @@ export function Stage({ grey, words, onPaint }: { grey?: boolean; words: { got: 
 /** While letters slam in or the sky flashes, the number behind him is not there. */
 function Hush({ up }: { up: Shown }) { const on = !!(up.slam || up.flash); useEffect(() => { document.documentElement.toggleAttribute("data-beat", on); return () => document.documentElement.removeAttribute("data-beat"); }, [on]); return null; }
 
+/** What is written in the sky stands behind him, and so behind the glass too: a touch on it is handed through. */
+const inSky = (x: number, y: number): HTMLElement | null => { for (const el of document.elementsFromPoint(x, y)) { const b = el.closest<HTMLElement>(".finsky :is(a,button)"); if (b) return b; } return null; };
+
 /** The page's touch on the picture. Nothing here is needed to use the app: whatever a thing in the picture does is also a word or a button on the page. */
 function Glass({ door }: { door: Door }) {
   const { touched } = useFrame(), from = useRef<{ x: number; y: number; t: number } | null>(null);
   return <div className="fglass" aria-hidden="true"
     onPointerDown={(e) => { from.current = { x: e.clientX, y: e.clientY, t: e.timeStamp }; door.poke("down", e.clientX, e.clientY); }}
-    onPointerMove={(e) => { const id = door.poke("move", e.clientX, e.clientY); if (e.pointerType === "mouse") e.currentTarget.style.cursor = id ? "pointer" : ""; }}
-    onPointerUp={(e) => { const a = from.current; from.current = null; door.poke("up", e.clientX, e.clientY); if (!a || Math.hypot(e.clientX - a.x, e.clientY - a.y) > 12 || e.timeStamp - a.t > 600) return; const id = door.poke("tap", e.clientX, e.clientY); touched(id, e.clientX, e.clientY); }}
+    onPointerMove={(e) => { const id = door.poke("move", e.clientX, e.clientY); if (e.pointerType === "mouse") e.currentTarget.style.cursor = id || inSky(e.clientX, e.clientY) ? "pointer" : ""; }}
+    onPointerUp={(e) => { const a = from.current; from.current = null; door.poke("up", e.clientX, e.clientY); if (!a || Math.hypot(e.clientX - a.x, e.clientY - a.y) > 12 || e.timeStamp - a.t > 600) return; const word = inSky(e.clientX, e.clientY); if (word) { word.click(); return; } const id = door.poke("tap", e.clientX, e.clientY); touched(id, e.clientX, e.clientY); }}
     onPointerCancel={() => { from.current = null; }} />;
 }

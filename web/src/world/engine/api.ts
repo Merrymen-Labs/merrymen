@@ -54,8 +54,12 @@ export type Facts = {
   chest: { open: boolean; dollars: number | null; eth: number | null };
   /** The bag he packs: what goes, what stays. */
   bag: { goes: { id: string; tag: string; seed: string }[]; stays: { id: string; tag: string; seed: string }[] } | null;
-  /** His tent: which thing stands in front, and the two locks of the gate. */
-  tent: { front: string; locks: [boolean | null, boolean | null] };
+  /**
+   * His tent: which thing stands in front, and the two locks of the gate. `turn` is added to the way he faces before the
+   * mirror (radians, from the finger). `draw` is how far the bow is drawn, 0 to 1; left out, he draws it by himself. A
+   * higher `shot` lets the arrow go, a higher `ring` rings the bell.
+   */
+  tent: { front: string; locks: [boolean | null, boolean | null]; turn?: number; draw?: number | null; shot?: number; ring?: number };
 };
 
 export type Point = { x: number; y: number; /** In front of the camera and drawn. */ in: boolean; /** Page pixels for one body height there. */ unit: number };
