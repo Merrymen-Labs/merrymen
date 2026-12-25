@@ -24,7 +24,7 @@
    the rope, so that he and his things are free. Where the name of the house hangs instead of the lantern, it hangs below that.
    The hill of the page that a server sent stands where the first script will put it (front.tsx, face.tsx). */
 @media (max-width: 899px) and (max-height: 800px) {
-  .finsky.s-insky { padding: calc(7px + env(safe-area-inset-top, 0px)) 66px 0 62px; --big-max: 44px; } .f:has(.fmark) .finsky.s-insky { padding: calc(60px + env(safe-area-inset-top, 0px)) 24px 0; }
+  .finsky.s-insky { padding: calc(7px + env(safe-area-inset-top, 0px)) 66px 0 62px; --big-max: 44px; } .f:has(.fmark) .finsky.s-insky { padding: calc(60px + env(safe-area-inset-top, 0px)) 24px 0; } .f:has(.fmark):has(.fcord) .finsky.s-insky { padding-inline: 14px 106px; } /* beside the sign, not behind it */
   .f:not([data-wide]) .s-rope { margin-bottom: 0; }
   .s-name-line { width: 84px; } .s-name-m { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* the ribbon says it where there is no sky left for it */
   .f[data-place="settings"][data-page=""] .fhill-hole[style*="svh"] { height: min(52.61svh, 100svh - 316px) !important; } .f[data-place="settings"][data-page=""] .fhill-land[style*="svh"] { min-height: max(47.39svh, 316px) !important; } .f[data-place="settings"][data-page=""] .fbefore[data-view="settings"] { height: min(52.61svh, 100svh - 316px); }
