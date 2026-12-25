@@ -49,11 +49,17 @@ export function insert(ledger: DatabaseSync, table: string, row: Record<string, 
   ledger.prepare(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`).run(...Object.values(row));
 }
 
+/** What the table will not be without, left empty: a test that reads one of these says so itself. */
+function insisted(ledger: DatabaseSync, table: string): Record<string, string | number> {
+  const columns = ledger.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string; type: string; notnull: number; dflt_value: string | null }>;
+  return Object.fromEntries(columns.filter((c) => c.notnull && c.dflt_value === null).map((c) => [c.name, c.type === "TEXT" ? "" : 0]));
+}
+
 /** An agent's own row, as the worker writes it when it starts. */
 export function insertAgent(ledger: DatabaseSync, account: string, over: Record<string, string | number | null> = {}): void {
   insert(ledger, "agents", {
-    smart_account: account, name: "Robin", owner_address: "0x0000000000000000000000000000000000000fee",
-    session_key_address: "0x0000000000000000000000000000000000000abc", chain_id: 4663, caps: "{}",
+    ...insisted(ledger, "agents"),
+    smart_account: account, name: "Robin", chain_id: 4663, caps: "{}",
     granted_at: 1_700_000_000, expires_at: 4_000_000_000, mode: "live", ...over,
   });
 }
