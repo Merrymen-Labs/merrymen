@@ -56,7 +56,7 @@ describe("restorePerpsRefusal", () => {
     // No way out is named on hosted: the self-hosted one leads nowhere there, and removing the Perps wallet does not
     // let an embedded login's restore through either (it has no browser wallet to sign the restore's legacy claim).
     for (const said of [RESTORE_PERPS_HOSTED, RESTORE_PERPS_UNREAD_HOSTED]) {
-      assert.doesNotMatch(said, /Kill all|Restore with that owner key|no key can be restored while|try again/i, said);
+      assert.doesNotMatch(said, /Stop all of mine|Restore with that owner key|no key can be restored while|try again/i, said);
     }
     assert.equal(await restorePerpsRefusal(K2, answering(200, { exists: false, stored: true })), RESTORE_PERPS_UNREAD, "no tenant to compare: unread");
     assert.equal(await restorePerpsRefusal(K2, answering(200, { exists: false, tenant: K1 })), null, "no record at all: none");
@@ -80,8 +80,8 @@ describe("restorePerpsRefusal", () => {
       assert.equal(await renewalPerpsRefusal(K1, K1, read), RENEWAL_PERPS_UNREAD, what);
     }
     // A Perps wallet that stays unreadable is not "try again" alone: the way out is named, and what it depends on.
-    assert.match(RESTORE_PERPS_UNREAD, /Kill all agents stops both wallets and says whether it removed this one/);
-    assert.match(RENEWAL_PERPS_UNREAD, /Your current permission keeps running until it expires\..*Kill all agents stops both wallets and says whether it removed the Perps one/);
+    assert.match(RESTORE_PERPS_UNREAD, /“Stop all of mine” \(\/grant#permission-security\) stops both wallets and says whether it removed this one/);
+    assert.match(RENEWAL_PERPS_UNREAD, /Your current permission keeps running until it expires\..*“Stop all of mine” \(\/grant#permission-security\) stops both wallets and says whether it removed the Perps one/);
   });
 });
 

@@ -29,6 +29,9 @@ import type { FleetRecoveryView } from "../../../worker/src/fleet-recovery";
 import type { LlmCreds } from "../../../worker/src/llm";
 import { chatStateOf } from "../terminal/chat-payload";
 import type { LiveMine } from "../terminal/live";
+import { START, STOP } from "../world/logic/stop-words";
+import { SETTINGS } from "../world/places/settings/words";
+import { WORLD } from "../world/words-world";
 import { generateAgentReply, type AgentChatOptions } from "./agent-chat";
 import { STATE_BUDGET } from "./chat-state";
 
@@ -64,9 +67,13 @@ describe("the dashboard prompt reads whether it is running instead of asserting 
     assert.match(system, /Never claim to be always running\./);
   });
 
-  it("keeps the no-button rule and the tester it was written for", async () => {
+  it("names the one button that stops it, invents no other, and keeps the tester that rule was written for", async () => {
     const { system } = await ask(stateFor(NEW_AGENT));
-    assert.match(system, /THERE IS NO START, STOP, PAUSE OR RESUME BUTTON, AND YOU MUST NEVER SEND THEM LOOKING FOR ONE/);
+    assert.match(system, /THERE IS ONE BUTTON THAT STOPS YOU AND NONE THAT STARTS OR PAUSES YOU, AND YOU MUST NEVER SEND THEM LOOKING FOR ANOTHER/);
+    // The words that stand on the pages: a renamed button fails here instead of sending an owner to look for the old one.
+    assert.ok(system.includes(`The red "${WORLD.stop}" hangs at the top right of every page: one press, then five seconds in which "${STOP.keepGoing}" takes it back.`));
+    assert.ok(system.includes(`"${START.bow}" stands on Home`));
+    assert.match(system, /An agent that has not started yet has no button that starts it, and nothing in the app pauses or resumes one/);
     assert.match(system, /"go to his profile and click start or resume"/);
   });
 
@@ -97,13 +104,15 @@ describe("the dashboard prompt reads whether it is running instead of asserting 
     const { system } = await ask(stateFor(NEW_AGENT));
     const rule = system.indexOf("SAY WHAT A FIELD MEANS, NEVER ITS NAME");
     assert.ok(rule > 0, "the rule is in the prompt");
-    assert.ok(rule < system.indexOf("THERE IS NO START, STOP, PAUSE OR RESUME BUTTON"), "and it comes before the first backticked field");
+    assert.ok(rule < system.indexOf("THERE IS ONE BUTTON THAT STOPS YOU"), "and it comes before the first backticked field");
     assert.ok(rule < system.indexOf("`"), "no field name is shown to the model before it is told not to repeat one");
     assert.match(system, /Never put a field name, a raw true, false or null, a blocker code or any JSON in a reply/);
     assert.match(system, /The command line that ends a proposal is the only place such names belong/);
     // The one switch it must name is a screen label, so it is quoted, not backticked.
-    assert.ok(!system.includes("`Live trading`"), "Live trading is said to owners, so it is not marked as a field");
-    assert.match(system, /Say "Live trading is off"/);
+    assert.ok(!system.includes(`\`${SETTINGS.real_on}\``), "it is said to owners, so it is not marked as a field");
+    assert.ok(system.includes(`"${SETTINGS.real_on}" in Settings, under ${SETTINGS.real_n}, decides whether real orders may reach the chain`));
+    assert.match(system, /Say "trading with real money is off"/);
+    assert.doesNotMatch(system, /Live trading/, "the switch has another name now");
   });
 });
 
@@ -210,7 +219,7 @@ describe("the partner prompt is unchanged", () => {
     const { system } = await ask(stateFor(NEW_AGENT), { surface: "partner" });
     assert.match(system, /workerStatus is authoritative: awaiting_grant means no signed trading permission; starting means no heartbeat yet; stale means the last heartbeat is old and you cannot claim to be running now; running means a recent heartbeat, not a promise of trades\./);
     assert.match(system, /Do not claim to be always running\./);
-    for (const dashboard of ["WHETHER YOU ARE RUNNING IS A FACT", "SAY WHAT A FIELD MEANS", "workerHeardFrom", "THERE IS NO START"]) {
+    for (const dashboard of ["WHETHER YOU ARE RUNNING IS A FACT", "SAY WHAT A FIELD MEANS", "workerHeardFrom", "THERE IS ONE BUTTON"]) {
       assert.ok(!system.includes(dashboard), `the partner prompt must not carry "${dashboard}"`);
     }
   });

@@ -796,7 +796,7 @@ describe("the funded wallet's re-sign control", () => {
     await acknowledge("I authorize revoking");
     await ui.click("revoke earlier permissions & re-sign");
     assertExistingPermissionKept(before);
-    assert.match(ui.container.textContent!, /kept your existing permission unchanged\. This install has no bundler: add your Pimlico key in Settings, then try again\. Nothing was stopped or signed/);
+    assert.match(ui.container.textContent!, /kept your existing permission unchanged\. This install has no bundler: add your Pimlico key in Settings → For experts, then try again\. Nothing was stopped or signed/);
     await ui.click("switch to another wallet");
     await enterRestoreKey();
     await ui.click("check this wallet");
@@ -845,7 +845,7 @@ describe("the funded wallet's re-sign control", () => {
    */
   for (const [what, answer, refusal] of [
     ["under another owner key than the Perps wallet's", () => json({ exists: true, grant: { owner: `0x${"9".repeat(40)}`, purpose: "perps" } }), /Your Perps wallet uses another owner key, and both of a login's wallets must use the same one\..*Nothing was stopped or signed\./],
-    ["while the Perps wallet cannot be read", () => json({ error: "Couldn't read your Perps wallet. Please try again." }, 503), /Your Perps wallet could not be read, so this restore cannot be checked against it\. Nothing was stopped or signed\. Try again in a moment; if it keeps failing, Kill all agents stops both wallets/],
+    ["while the Perps wallet cannot be read", () => json({ error: "Couldn't read your Perps wallet. Please try again." }, 503), /Your Perps wallet could not be read, so this restore cannot be checked against it\. Nothing was stopped or signed\. Try again in a moment; if it keeps failing, “Stop all of mine” \(\/grant#permission-security\) stops both wallets/],
   ] as const) it(`restoring ${what} stops nothing, revokes nothing and signs nothing`, async () => {
     perpsAnswer = answer;
     await ui.render(React.createElement(Wallet));
@@ -942,7 +942,7 @@ describe("the funded wallet's re-sign control", () => {
     assert.equal(revokeCalls, 0);
     assert.equal(mintCalls, 0);
     assert.match(ui.container.textContent!, said);
-    assert.doesNotMatch(ui.container.textContent!, /Kill all agents stops both wallets/, "the self-hosted way out is not offered on hosted");
+    assert.doesNotMatch(ui.container.textContent!, /Stop all of mine/, "the self-hosted way out is not offered on hosted");
   });
 
   it("on-chain revocation remains available when the service stop fails", async () => {
@@ -1312,7 +1312,7 @@ describe("the funded wallet's re-sign control", () => {
    */
   for (const [what, answer, said] of [
     ["while the Perps wallet cannot be read", () => json({ error: "Couldn't read your Perps wallet. Please try again." }, 503),
-      /kept your existing permission unchanged\. Your Perps wallet could not be read, so this renewal cannot be checked against it\. Your current permission keeps running until it expires\. Try again in a moment; if it keeps failing, Kill all agents stops both wallets/],
+      /kept your existing permission unchanged\. Your Perps wallet could not be read, so this renewal cannot be checked against it\. Your current permission keeps running until it expires\. Try again in a moment; if it keeps failing, “Stop all of mine” \(\/grant#permission-security\) stops both wallets/],
     ["under another owner key than the Perps wallet's", () => json({ exists: true, grant: { owner: `0x${"9".repeat(40)}`, purpose: "perps" } }),
       /kept your existing permission unchanged\. Your Perps wallet uses another owner key, and both of a login's wallets must use the same one, so the renewed permission would be refused\./],
   ] as const) for (const kind of ["legacy", "Privy"] as const) it(`${kind} renewal ${what}: refused before its fee check, preflight, stop, revocation or signature`, async () => {

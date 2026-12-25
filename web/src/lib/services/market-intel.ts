@@ -410,8 +410,8 @@ export function discoverability(f: Pick<TokenFacts, "identity" | "row" | "index"
       reasons: [
         "Among the pools the market index returned from its trending, new and top-pool feeds.",
         s.passed
-          ? `It clears the dashboard's display screen (${dollars(DISPLAY_SCREEN.minReserveUsd)} reserve, ${dollars(DISPLAY_SCREEN.minVolume24hUsd)} 24h volume, ${DISPLAY_SCREEN.minBuyers24h} distinct buyers).`
-          : `It does not clear the dashboard's display screen: ${s.reasons.join("; ")}.`,
+          ? `It clears the app's display screen (${dollars(DISPLAY_SCREEN.minReserveUsd)} reserve, ${dollars(DISPLAY_SCREEN.minVolume24hUsd)} 24h volume, ${DISPLAY_SCREEN.minBuyers24h} distinct buyers).`
+          : `It does not clear the app's display screen: ${s.reasons.join("; ")}.`,
       ],
     };
   }
@@ -449,7 +449,7 @@ export function priceability(f: Pick<TokenFacts, "address" | "stock" | "row" | "
   if (f.row.onCurve) {
     return {
       state: "no",
-      reasons: ["It is still on a Pons bonding curve. A curve price has no oracle and no divergence check, so Merrymen uses it to value a holding but never to authorise a buy; buying it needs scout mode with a budget, or the class route."],
+      reasons: ["It is still on a Pons bonding curve. A curve price has no oracle and no divergence check, so Merrymen uses it to value a holding but never to authorise a buy; buying it needs “Coins nobody can price” with a budget, or the class route."],
     };
   }
   if (f.row.reserveUsd === null) {
@@ -1145,7 +1145,7 @@ function launchItem(r: FreshRow, metaRead: boolean): DiscoverItem {
     published_socials: r.twitter || r.telegram || r.website ? true : metaRead ? false : null,
     flags: [],
     caveats: [
-      "A launch from the last ~15 minutes on its bonding curve. It has no pool price Merrymen trusts; buying it needs scout mode with a budget or the class route.",
+      "A launch from the last ~15 minutes on its bonding curve. It has no pool price Merrymen trusts; buying it needs “Coins nobody can price” with a budget or the class route.",
       "The name, symbol and description are the launcher's own claims.",
     ],
   };

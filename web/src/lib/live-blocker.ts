@@ -73,7 +73,7 @@ const ADVICE: Readonly<Record<string, BlockerAdvice>> = Object.freeze({
   // exact failure this codebase keeps refusing: a screen that looks like it is
   // telling you what to do while being wrong about what would happen.
   "dead-policy": {
-    say: "This agent's trading permission was signed before a fix and cannot reach the chain. Funding alone cannot fix it. Renew it on the wallet page; revoking the old permissions requires network fees.",
+    say: "This agent's trading permission was signed before a fix and cannot reach the chain. Funding alone cannot fix it. Renew it on the permission page (/grant); revoking the old permissions requires network fees.",
     funding: false,
     resign: true,
     fault: true,
@@ -85,11 +85,11 @@ const ADVICE: Readonly<Record<string, BlockerAdvice>> = Object.freeze({
     fault: true,
   },
   "grant-too-wide": {
-    // NAMES THE TWO LEVERS, because "too wide" alone is a dead end. The cost
-    // grows with tokens AND venues together — every venue you allow is pinned
-    // on every token you allow — so an owner who only hears "too many tokens"
-    // may remove five and still be refused.
-    say: "This agent's permission set is too large to install on-chain, so its first operation can never be signed. Renew it on the web wallet page — a new signature there seals a narrower permission set that usually fits; if it is still too large, drop a token or venue. Funding alone cannot fix the oversized permission; revoking it requires network fees.",
+    // NAMES THE LEVER, because "too wide" alone is a dead end. The cost grows
+    // with tokens AND venues together — every venue allowed is pinned on every
+    // token allowed — and of the two only the coins added by address are an
+    // owner's to take out, so that is where the sentence sends them.
+    say: "This agent's permission set is too large to install on-chain, so its first operation can never be signed. Renew it on the web, on the permission page (/grant) — a new signature there seals a narrower permission set that usually fits; if it is still too large, take out coins you added yourself (/settings#token). Funding alone cannot fix the oversized permission; revoking it requires network fees.",
     funding: false,
     resign: true,
     fault: true,
@@ -109,7 +109,7 @@ const ADVICE: Readonly<Record<string, BlockerAdvice>> = Object.freeze({
     // alone, and the rule reaches two states: an agent with paper trading on is
     // simulating, one with it off is doing nothing at all. Claiming the first
     // for both would tell a stopped agent's owner it was practising.
-    say: "Live trading is off, so this agent places no real orders. Nothing is wrong and nothing needs sending. Turn on Live trading in Settings when you want it to trade your real funds.",
+    say: "Live trading is off, so this agent places no real orders. Nothing is wrong and nothing needs sending. Turn on “Trade with real money” in Settings → Real money when you want it to trade your real funds.",
     funding: false,
     resign: false,
     fault: false,
