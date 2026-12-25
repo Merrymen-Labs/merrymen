@@ -25,7 +25,6 @@ import { chatTape } from "@/terminal/chat-thread";
 import { fetchRead, liveOf, seedSources, tokenById, withQuotes, type LiveSources, type Screen, type Tab, type TokenTab } from "@/terminal/live";
 import { useShellClocks } from "@/terminal/live-clocks";
 import { terminalWallet } from "@/terminal/perps-navigation";
-import { useTradingModeTransition } from "@/terminal/use-trading-mode-transition";
 import { closeTarget, exploreViewOf, pathForScreen, screenForPath } from "@/terminal/nav";
 import { adoptDraft } from "@/merryman/wardrobe-store";
 import { glanceOfHow, thesisOfHow, type ProfileAgent } from "@/terminal/profile-view";
@@ -52,7 +51,6 @@ const SIGNED_OUT: AccountState = { session: { hosted: true, address: null }, sta
 
 export function useShell({ solana = false, perps = false, stranger = false, stocks = true }: { solana?: boolean; perps?: boolean; /** Is a page open on which a stock's price stands? See stock-reads.ts. */ stocks?: boolean; /** The request for this page carried no login: that is the first answer, and the first read confirms it. */ stranger?: boolean }) {
   const bodyRef = useRef<HTMLDivElement>(null);
-  const modeSceneRef = useRef<HTMLDivElement>(null);
   /**
    * THE LATEST ANSWER OF EVERY READ, and the screens drawn from them.
    *
@@ -134,15 +132,6 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
   const screen: Screen = isolatedWallet && requestedScreen.kind === "tab" ? { kind: "perps" } : desktop && money ? (underMoney.current ?? desktopDetail) : requestedScreen;
   const perpsDesk = selectedWallet === "perps" && screen.kind === "perps";
   const modeOffered = perps && screen.kind !== "solana" && selectedWallet !== "invalid";
-  const modeTransition = useTradingModeTransition({
-    identity: `${epoch}:${account?.session.hosted ?? "unknown"}:${account?.session.address?.toLowerCase() ?? "signed-out"}`,
-    route: `${pathname}${searchParams?.size ? `?${searchParams}` : ""}`,
-    mode: selectedWallet === "perps" ? "perps" : "spot",
-    offered: modeOffered,
-    source: modeSceneRef,
-  });
-  const entrance = modeTransition.transition;
-  const Entrance = entrance?.Entrance;
   const [tokenTab, setTokenTab] = useState<TokenTab>("buys");
   // Null until read — `String(caps ?? "")` rendered an unread key as "$0.00 per trade".
   const { perTrade, perDay } = capsOf(account);
@@ -283,7 +272,6 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
    * its grant have both been read. The same reset is used for sign-out.
    */
   const invalidateOwnerView = () => {
-    modeTransition.cancel();
     clockShell.invalidate();
     confirmedSession.current = null;
     setAccount(null);
@@ -571,10 +559,10 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
   const ticks = desktop ? ticksOf(live.tokens, Date.now() / 1000) : [];
 
   return {
-    bodyRef, modeSceneRef, sources, setSources, live, pathname, searchParams, selectedWallet, isolatedWallet,
+    bodyRef, sources, setSources, live, pathname, searchParams, selectedWallet, isolatedWallet,
     requestedScreen, setScreen, account, setAccount, confirmedSession, accountFailed, setAccountFailed, epoch,
     setEpoch, resetLive, sidebarSection, setSidebarSection, chatDocked, setChatDocked, desktop, desktopDetail, money,
-    tab, setTab, underMoney, screen, perpsDesk, modeOffered, modeTransition, entrance, Entrance, tokenTab,
+    tab, setTab, underMoney, screen, perpsDesk, modeOffered, tokenTab,
     setTokenTab, perTrade, perDay, stopped, chatKey, ownerFeedReady, chat, setChatDraft, setTurns, clockShell,
     banner, accountBusy, refreshAccount, invalidateOwnerView, searchOpen, setSearchOpen,
     openScreen, goTab, activeTab, exploreView, barTab, lastBrowse, browseKey, goBackTo, goBack, closeMoney, token,

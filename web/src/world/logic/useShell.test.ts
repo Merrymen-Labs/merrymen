@@ -18,7 +18,7 @@ import type { Shell } from "./useShell";
 
 type Page = Awaited<ReturnType<typeof open>>;
 let o: Shell;
-const at = async (path: string, server: Server, look: (p: Page) => void | Promise<void>, how: { perps?: boolean; wide?: boolean } = {}) => {
+const at = async (path: string, server: Server, look: (p: Page) => void | Promise<void>, how: { solana?: boolean; perps?: boolean; wide?: boolean } = {}) => {
   // Only now: what the hook asks of the window has to be there before it is loaded.
   const { useShell } = await import("./useShell"); const House = ({ solana, perps }: { solana: boolean; perps: boolean }) => { o = useShell({ solana, perps }); return null; };
   const p = await open(path, server, { ...how, app: House }); try { await look(p); } finally { await p.done(); }
@@ -95,6 +95,11 @@ describe("one verdict for the whole house", () => {
   it("while the books are checked: no change of a day, where the money is, and a hold that is its own reason", () => at("/home", { status: { recovery: { state: "history-only", tradingPaused: true, history: "available", memory: "unknown", checkedAt: sec(NOW) - 60, lastVerifiedHeartbeatAt: null } } }, () => {
     assert.ok(o.recovery); assert.equal(o.mine?.chg24, null); assert.equal(o.mine?.recoveryFunds?.cash, "Cash on chain: $11.40."); assert.equal(o.agentDown, "recovery"); assert.equal(o.autonomy.needsOwnerAction, false);
   }));
+  it("the way to Perps is offered where this service has them, never beside the Solana desk, never under an address that names no wallet anybody can read", async () => {
+    const offered = async (path: string, how: { solana?: boolean; perps?: boolean }) => { let was: boolean | null = null; await at(path, {}, () => { was = o.modeOffered; }, how); return was; };
+    assert.equal(await offered("/home", { perps: true }), true); assert.equal(await offered("/perps", { perps: true }), true); assert.equal(await offered("/home", {}), false);
+    assert.equal(await offered("/solana", { solana: true, perps: true }), false); assert.equal(await offered("/withdraw?wallet=perps", { perps: true }), true); assert.equal(await offered("/withdraw?wallet=somebody", { perps: true }), false);
+  });
   it("a page that opens an agent says what its curve is, and whether the deposits in it are proven", () => {
     // Raw equity steps up when somebody pays in, so drawn as a line it shows a gain nobody made (read-agent.ts).
     const src = readFileSync(new URL("./useShell.ts", import.meta.url), "utf8"); assert.match(src, /curveKind:"growth"/); assert.match(src, /contributionsEvidenced/);
