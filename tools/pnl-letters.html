@@ -1,9 +1,10 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<title>Letters for the picture of a sale</title>
+<title>Letters for the drawn pictures</title>
 <!--
-  MAKES worker/src/pnl-glyphs.ts, the outlines of the letters on the picture of a sale (worker/src/pnl-card.ts).
+  MAKES worker/src/pnl-glyphs.ts, the outlines of the letters on the picture of a sale (worker/src/pnl-card.ts) and on the
+  charts the agents send to Telegram (worker/src/desk/chart.ts).
 
   Why outlines and no font: sharp draws SVG text with whatever font the machine has, and a server that has none draws a
   picture without its numbers and calls it a success. Outlines need no font anywhere, and look the same on every machine.
@@ -13,35 +14,40 @@
   along the edge and lays curves on it, less than one part in a thousand away from it.
 
   To use it: open this file in any browser, wait for the text, copy it into worker/src/pnl-glyphs.ts. It needs the
-  network once, for the letters themselves (Rakkas, the app's own big letters, SIL Open Font License).
+  network once, for the letters themselves: Rakkas, the app's big letters, and Shantell Sans, the ones it talks with. Both
+  are under the SIL Open Font License.
 -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rakkas&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rakkas&family=Shantell+Sans:wght@700&display=swap">
 <style>
   body { margin: 0; padding: 24px; background: #3a2450; color: #fff6e6; font: 16px/1.4 system-ui }
   h1 { font: 400 44px/1 Rakkas, serif; color: #fff1c2 }
   textarea { box-sizing: border-box; width: 100%; height: 60vh; border: 0; padding: 12px; background: #fff3dc; font: 12px/1.4 ui-monospace, Menlo, monospace }
 </style>
-<h1>Letters for the picture of a sale</h1>
+<h1>Letters for the drawn pictures</h1>
 <p id="said">Drawing…</p>
 <textarea id="file" readonly aria-label="The file"></textarea>
 <script>
-const FONT = "Rakkas", EM = 1000;
+const EM = 1000;
+const FACES = [
+  { name: "PNL_GLYPHS", font: '400 {}px "Rakkas"', what: "Big words and figures: Rakkas." },
+  { name: "SAY_GLYPHS", font: '700 {}px "Shantell Sans"', what: "Everything small: Shantell Sans." },
+];
 /** Everything a picture can say: the numbers with their signs, and latin for the name of a coin. */
-const CHARSET = "0123456789+-.,%$:/()[]#@&'\"!?*= ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz×–—•";
+const CHARSET = "0123456789+-.,%$:/()[]#@&'\"!?*= ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz×–—•·";
 
 // ── the letter, drawn very large ─────────────────────────────
 const SIZE = 1700, LEFT = 350, BASE = 1200, HALF = 0.5;
-function draw(ch, family) {
+function draw(ch, font) {
   const canvas = document.createElement("canvas"); canvas.width = canvas.height = SIZE;
   const g = canvas.getContext("2d", { willReadFrequently: true });
-  g.font = `400 ${EM}px ${family}`; g.textBaseline = "alphabetic"; g.fillText(ch, LEFT, BASE);
+  g.font = font.replace("{}", EM); g.textBaseline = "alphabetic"; g.fillText(ch, LEFT, BASE);
   const rgba = g.getImageData(0, 0, SIZE, SIZE).data, cover = new Float32Array(SIZE * SIZE);
   for (let i = 0; i < cover.length; i++) cover[i] = rgba[i * 4 + 3] / 255;
   return { cover, advance: g.measureText(ch).width };
 }
 /** A letter the font does not have is drawn with whatever comes next: then two different next ones give two pictures. */
-function isOwn(ch) {
-  const a = draw(ch, `${FONT}, monospace`), b = draw(ch, `${FONT}, cursive`);
+function isOwn(ch, font) {
+  const a = draw(ch, `${font}, monospace`), b = draw(ch, `${font}, cursive`);
   return a.advance === b.advance && a.cover.every((v, i) => v === b.cover[i]);
 }
 
@@ -128,19 +134,23 @@ function outline(loop, off) {
 }
 
 // ── the file ─────────────────────────────────────────────────
-window.made = (async () => {
-  await document.fonts.load(`400 100px ${FONT}`, CHARSET);
-  if (!document.fonts.check(`400 100px ${FONT}`)) throw new Error(`${FONT} did not load`);
+async function face({ name, font, what }) {
+  const small = font.replace("{}", 100); await document.fonts.load(small, CHARSET);
+  if (!document.fonts.check(small)) throw new Error(`${small} did not load`);
   const lines = [], missing = [];
   for (const ch of CHARSET) {
-    if (!isOwn(ch)) { missing.push(ch); continue; }
-    const { cover, advance } = draw(ch, FONT), d = loops(cover).filter((l) => Math.abs(area(l)) > 30).map((l) => outline(l, 0.8)).join("");
+    if (!isOwn(ch, font)) { missing.push(ch); continue; }
+    const { cover, advance } = draw(ch, font), d = loops(cover).filter((l) => Math.abs(area(l)) > 30).map((l) => outline(l, 0.8)).join("");
     lines.push(`  ${JSON.stringify(ch)}: { a: ${Math.round(advance)}, d: ${JSON.stringify(d)} },`);
   }
+  return { count: lines.length, missing, text: `/** ${what} */\nexport const ${name}: Readonly<Record<string, PnlGlyph>> = Object.freeze({\n${lines.join("\n")}\n});\n` };
+}
+window.made = (async () => {
+  const faces = []; for (const f of FACES) faces.push(await face(f));
   const file = `// GENERATED by tools/pnl-letters.html: do not edit by hand.
 //
-// The outlines of the letters on the picture of a sale (Rakkas, the app's own big letters), so that drawing it never
-// depends on a font being installed where it is drawn. The page says why these are outlines and not text.
+// The outlines of the letters on the pictures the worker draws, the app's own two faces, so that drawing them never
+// depends on a font being installed where they are drawn. The page says why these are outlines and not text.
 //
 // \`d\` is SVG path data with the baseline at y=0 and the pen starting at x=0, in a ${EM}-unit em square. \`a\` is how far the
 // pen moves on, in the same units.
@@ -155,13 +165,10 @@ export interface PnlGlyph {
   d: string;
 }
 
-export const PNL_GLYPHS: Readonly<Record<string, PnlGlyph>> = Object.freeze({
-${lines.join("\n")}
-});
-`;
+${faces.map((f) => f.text).join("\n")}`;
   document.getElementById("file").value = file;
-  document.getElementById("said").textContent = `${lines.length} letters.${missing.length ? ` Not in the font, so left out: ${missing.join(" ")}` : ""}`;
-  return { file, missing };
+  document.getElementById("said").textContent = faces.map((f, i) => `${FACES[i].name}: ${f.count} letters.${f.missing.length ? ` Not in the font, so left out: ${f.missing.join(" ")}` : ""}`).join(" ");
+  return { file, missing: faces.map((f) => f.missing) };
 })();
 window.made.then(() => { window.stood = true; }, (e) => { document.getElementById("said").textContent = String(e.message); });
 </script>
