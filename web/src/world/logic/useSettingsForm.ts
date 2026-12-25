@@ -21,9 +21,7 @@ import { uncoveredBasketSymbols, type CustomToken, type StoredGrant, type Telegr
 import { coinFault, type CoinFault } from "./coin-fault";
 import type { SettingsView } from "@/app/api/settings/route";
 import type { TelegramStatus } from "@/app/api/telegram/route";
-import type { AgentDown, TelegramRow } from "@/terminal/agent-status";
-import { shortDateTime } from "@/lib/format";
-import type { useT } from "@/lib/i18n";
+import type { AgentDown } from "@/terminal/agent-status";
 import { liveHoldOf, liveTradingWords } from "@/lib/live-trading-words";
 import { unreadableSetting } from "@/lib/parse-amount";
 import { providerChange, providerModelChange, providerModelValue } from "@/lib/settings-llm-model";
@@ -39,41 +37,6 @@ const NAMES: Readonly<Record<string, string>> = {
   xTokenAddresses: "token contract in X posts", xTradeResults: "X posts about completed sales",
   breakerAddress: "breaker contract", ponsAdapterAddress: "Pons curve adapter contract", ponsClassVaultFactory: "class vault factory contract",
 };
-
-/** What each Telegram groups level is called on the page, in core's order. */
-export const CHATTINESS_LABEL = {
-  quiet: "settings.text.chattinessQuiet",
-  normal: "settings.text.chattinessNormal",
-  chatty: "settings.text.chattinessChatty",
-} as const satisfies Record<TelegramGroupsChattiness, string>;
-
-/**
- * WHAT THE PROCESS POLLING THE BOT MEASURED, beside the code it is about.
- *
- * The code is what an owner sends into the bot, so this is where they must
- * learn that nothing is reading it. In the incident behind these states the
- * page said "the bot is listening" and showed a code for days in which
- * nothing polled the bot; the owner sent that code five times and was locked
- * out. Nothing is rendered for a bot being heard, or one we cannot tell about.
- */
-export function telegramListening(row: TelegramRow, t: ReturnType<typeof useT>) {
-  let text: string | null = null;
-  if (row.kind === "held") text = t("settings.tg.held", { reason: row.reason ?? "restore error" });
-  else if (row.kind === "not-listening") {
-    text =
-      row.why === "revoked"
-        ? t("settings.tg.revoked")
-        : row.why === "conflict"
-          ? t("settings.tg.conflict")
-          : row.lastOkAt !== null
-            ? t("settings.tg.notListeningSince", { when: shortDateTime(row.lastOkAt * 1000) })
-            : t("settings.tg.notListeningNever");
-  }
-  if (!text) return null;
-  // The code stays on screen below, and says when it will work.
-  const codeShown = (row.kind === "held" || row.kind === "not-listening") && row.linkCode !== null;
-  return { text, codeShown };
-}
 
 export type SettingsForm = ReturnType<typeof useSettingsForm>;
 
