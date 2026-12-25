@@ -243,7 +243,7 @@ describe("an owner's yes is carried out in one place", () => {
     // `/api/snipe` finds out which coin a name means and places nothing. The card asks it too, before there is a yes to give.
     assert.deepEqual(having(/["'`]\/api\/snipe["'`]/), ["world/logic/confirmWith.ts", "world/parts/order-seek.tsx"]);
     assert.doesNotMatch(code("world/parts/order-seek.tsx"), /api\/orders|confirmWith|\.confirm\(/, "looking a name up sends no order");
-    assert.doesNotMatch(code("app/api/snipe/route.ts"), /api\/orders|getOrderStore|\bfetch\(|order-store/, "and neither does the address it asks");
+    assert.doesNotMatch(code("app/api/snipe/route.ts"), /writeCommand|placeRecoveryCheckedOrder|\bfetch\(/, "and neither does the address it asks: an order is placed with one of these two, in app/api/orders");
   });
 
   it("AND NO OTHER FILE RUNS THE CARD", () => {
