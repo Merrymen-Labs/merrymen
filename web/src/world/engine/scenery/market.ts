@@ -31,7 +31,7 @@ type Sky = Facts["sky"]; type Thing = Sky["things"][number];
 type Spot = "" | "coin" | "list";
 type Box = [x0: number, y0: number, x1: number, y1: number];
 /** Something that hangs in the sky, or is about to, or is leaving. */
-type Kite = { id: string; what: Thing; n: number; shape: number; root: Group; fill: Mesh; line: Mesh; ribbon: Mesh | null; burn: Spring; much: { value: number }; fly: { value: number }; x: Spring; y: Spring; z: number; wide: Spring; swing: Spring; phase: number; hangs: boolean; going: boolean; wait: number; mid: Vector3; name: Vector3; nx: number; ny: number; /** There was no room for it. */ out: boolean; colour: Color; blank: boolean };
+type Kite = { id: string; what: Thing; n: number; shape: number; root: Group; fill: Mesh; line: Mesh; ribbon: Mesh | null; burn: Spring; much: { value: number }; fly: { value: number }; x: Spring; y: Spring; z: number; wide: Spring; swing: Spring; phase: number; hangs: boolean; going: boolean; wait: number; mid: Vector3; name: Vector3; nx: number; ny: number; /** There was no room for it. */ out: boolean; colour: Color; blank: boolean; /** Which one of the page's list it is. */ place: number };
 /** A place on the page: middle, width, and where its name's room begins (its upper edge, halfway along), seen from the middle. */
 type Put = { k: Kite; x: number; y: number; wide: number; name: [number, number] | null; own: Box[] };
 /** Somebody who looks for a place: the size, the width of the name, the boxes that takes, and how far they reach. */
@@ -87,7 +87,8 @@ class Market implements Corner {
     const was = this.spot; this.shot(at); this.film?.end(); const me = this.me; this.see = this.look;
     if (this.spot === "coin") { const s = this.slope.start(); this.where = s; if (me && was !== "coin") { me.root.position.set(s.at[0] - 0.3, s.at[1], s.at[2]); me.still(); } return s; }
     if (me && was === "coin") { me.root.position.set(-0.5, FLOOR + 0.5, -0.3); me.still(); }
-    return (this.where = { at: [0, FLOOR + 0.5, 0], yaw: YAW - (this.spot === "list" ? 0.35 : 0), does: "lean", mood: this.spot === "list" ? "calm" : "bright", sees: this.look });
+    // Over a list they stand a small step to the side: a place that is not the same is a place somebody arrives at.
+    return (this.where = { at: [this.spot === "list" ? 0.08 : 0, FLOOR + 0.5, 0], yaw: YAW - (this.spot === "list" ? 0.35 : 0), does: "lean", mood: this.spot === "list" ? "calm" : "bright", sees: this.look });
   }
   enter(me: Actor) { this.me = me; this.came = this.t0; this.t.stage.look({ ...this.shot(this.spot), eager: 6 }); if (this.spot === "coin") this.slope.walks(me, this.where!); let i = 0; for (const k of [...this.kites.values()].sort((a, b) => b.what.light - a.what.light || b.what.size - a.what.size)) { k.burn.jump(0); k.wait = 0.35 + i++ * 0.07; } }
   leave() { this.film?.end(); this.slope.walks(null, null); this.me = null; }
@@ -102,12 +103,12 @@ class Market implements Corner {
     // Nothing is known yet: a few unlit lanterns without a name wait on a cord.
     if (!sky.lit && !things.length) things = Array.from({ length: wide ? 7 : 4 }, (_, i) => ({ id: `blank:${i}`, tag: "", seed: `blank${i * 5}`, kind: "coin" as const, up: null, size: (1 + (i % 2)) as 1 | 2, light: 0 as const }));
     const want = new Set(things.map((q) => q.id)); for (const k of this.kites.values()) if (!want.has(k.id) && !k.going) { k.going = true; this.points.delete(k.id); this.points.delete(`name:${k.id}`); this.touch.delete(k.id); }
-    for (const what of things) { const k = this.kites.get(what.id); if (k && k.what.kind === what.kind) { k.what = what; k.going = false; this.bind(k); } else { if (k) this.drop(k); this.make(what); } } this.layout();
+    things.forEach((what, i) => { let k = this.kites.get(what.id); if (k && k.what.kind === what.kind) { k.what = what; k.going = false; this.bind(k); } else { if (k) this.drop(k); k = this.make(what); } k.place = i; }); this.layout();
   }
-  private make(what: Thing) {
+  private make(what: Thing): Kite {
     const { light, air } = this.t.stage, h = hashOf(what.seed || what.tag), blank = what.id.startsWith("blank:"), kite = what.kind === "stock", shape = kite ? KITE : h % 4, colours: [string, string, string] = blank ? ["#a796b4", "#b9a8bf", "#7f6f97"] : coinColours(what.seed || what.tag), p = skyPaint(light, air, { kite, colours, cut: (h >>> 4) % 6, seed: h >>> 6 }), g = this.shapes[shape]!, root = new Group(), fill = new Mesh(g, p.fill), line = new Mesh(g, p.line); fill.frustumCulled = line.frustumCulled = false; root.add(fill, line); this.air0.add(root);
     if (this.kites.size >= SLOTS) for (const q of [...this.kites.values()]) if (q.going) this.drop(q); const used = new Set([...this.kites.values()].map((q) => q.n)); let n = 0; while (used.has(n)) n++; const colour = new Color(colours[0]).lerp(WARM, 0.62);
-    const k: Kite = { id: what.id, what, n, shape, root, fill, line, ribbon: null, burn: new Spring(0, 0, 5), much: p.burn, fly: p.fly, x: new Spring(0, 0, 2.4), y: new Spring(-99, -99, 2.4), z: -1.35 - ((h >>> 10) % 5) * 0.11, wide: new Spring(0.01, 0.3, 3), swing: new Spring(0, 0, 4.2, 0.14), phase: ((h >>> 9) % 628) / 100, hangs: false, going: false, wait: 0.05 * n, mid: new Vector3(), name: new Vector3(), nx: 0, ny: 0, out: false, colour, blank }; this.kites.set(what.id, k); this.bind(k);
+    const k: Kite = { id: what.id, what, n, shape, root, fill, line, ribbon: null, burn: new Spring(0, 0, 5), much: p.burn, fly: p.fly, x: new Spring(0, 0, 2.4), y: new Spring(-99, -99, 2.4), z: -1.35 - ((h >>> 10) % 5) * 0.11, wide: new Spring(0.01, 0.3, 3), swing: new Spring(0, 0, 4.2, 0.14), phase: ((h >>> 9) % 628) / 100, hangs: false, going: false, wait: 0.05 * n, mid: new Vector3(), name: new Vector3(), nx: 0, ny: 0, out: false, colour, blank, place: 0 }; this.kites.set(what.id, k); this.bind(k); return k;
   }
   private bind(k: Kite) {
     if (k.what.mine && !k.ribbon) { const { light, air } = this.t.stage, m = paint(light, air, { fog: 0 }); k.ribbon = new Mesh(this.knot, tint(m, this.scarf)); k.ribbon.frustumCulled = false; k.ribbon.position.set(0, REACH[k.shape]![0] - 0.1, 0); k.root.add(k.ribbon); } else if (!k.what.mine && k.ribbon) { k.ribbon.removeFromParent(); (k.ribbon.material as ShaderMaterial).dispose(); k.ribbon = null; }
@@ -116,12 +117,12 @@ class Market implements Corner {
 
   /** Who hangs where. In page pixels first, because names need their room there; then in the world. */
   private layout() {
-    const { w, h, y: top, wide, px, foot, him } = this.size; this.room = `${w}|${h}|${top}`; const all = [...this.kites.values()].filter((k) => !k.going).sort((a, b) => b.what.size - a.what.size || b.what.light - a.what.light || a.n - b.n), known = all.filter((k) => k.what.up !== null), rows = !this.lit || !known.length, sizes = wide ? [58, 78, 100] : [42, 54, 68], NH = 26;
+    const { w, h, y: top, wide, px, foot, him } = this.size; this.room = `${w}|${h}|${top}`; const all = [...this.kites.values()].filter((k) => !k.going).sort((a, b) => a.place - b.place), known = all.filter((k) => k.what.up !== null), rows = !this.lit || !known.length, sizes = wide ? [58, 78, 100] : [42, 54, 68], NH = wide ? 26 : 22;
     // The room for a name is as wide as its tag is in small bold letters. Whatever is not lit has no name.
-    const letters = (k: Kite) => (this.lit && !k.blank ? clamp(k.what.tag.length * 7.6 + 8, 54, wide ? 124 : 110) : 0), zone: Box = [wide ? 26 : 4, wide ? 34 : Math.max(6, 50 - top), w - (wide ? 26 : 4), h - (wide ? 40 : 32)];
+    const letters = (k: Kite) => (this.lit && !k.blank ? clamp(k.what.tag.length * 7.6 + 8, 54, wide ? 124 : 114) : 0), zone: Box = [wide ? 26 : 4, wide ? 34 : Math.max(6, 50 - top), w - (wide ? 26 : 4), h - (wide ? 40 : 32)];
     const closed: Box[] = [[him - px * 0.3, h - foot - px * 0.57, him + px * 0.27, h + 99], [-99, h - foot - px * 0.13, him + px * 0.56, h + 99], [-99, -99, him - px * 0.3, h + 99]];
-    // On a phone the frame's lantern with its words hangs in one corner, Stop stands in the other, and the hill's grass grows up into the foot of the picture.
-    if (!wide) closed.push([-99, -99, 146, 104 - top], [w - 110, -99, w + 99, 106 - top]); else closed.push([-99, -99, him + px * 0.55, h * 0.34]);
+    // The frame's lantern with its words hangs in one corner and Stop stands in the other. On a phone the hill's grass grows up into the foot of the picture as well.
+    if (!wide) closed.push([-99, -99, 80, 104 - top], [79, -99, 146, 88 - top], [w - 110, -99, w + 99, 106 - top]); else closed.push([-99, -99, him + px * 0.55, h * 0.34], [w - 140, -99, w + 99, 150 - top]);
     /** What a thing of width `s` takes, seen from its middle. A lantern has its name underneath, a kite beside its tail. */
     const takes = (k: Kite, s: number, nw: number, side: number): Box[] => { const [u, d] = REACH[k.shape]!; if (k.shape !== KITE) return nw ? [[-s / 2, -u * s, s / 2, d * s], [-nw / 2, d * s + 1, nw / 2, d * s + 1 + NH]] : [[-s / 2, -u * s, s / 2, d * s]]; const l = side > 0 ? 0.15 * s : -0.15 * s - nw, all: Box[] = [[-s / 2, -u * s, s / 2, 0.4 * s], [-0.14 * s, 0.4 * s, 0.14 * s, d * s]]; if (nw) all.push([l, 0.46 * s, l + nw, 0.46 * s + NH]); return all; };
     const name = (k: Kite, s: number, nw: number, side: number): [number, number] => (k.shape === KITE ? [side * (0.15 * s + nw / 2), 0.46 * s] : [0, REACH[k.shape]![1] * s + 1]);
@@ -190,7 +191,7 @@ class Market implements Corner {
           let best = -1, x = p.x; for (const [l, r] of gaps(p.y, p.own)) for (let j = 0; j <= 6; j++) { const q = l + ((r - l) * j) / 6; let near = Math.min(q - zone[0], zone[2] - q) * 0.9; for (const o of out) if (o !== p) near = Math.min(near, Math.hypot(o.x - q, (o.y - p.y) * 1.25)); if (near > best) { best = near; x = q; } } p.x = x;
         }
       };
-      // First as large as they may be, and all with their names. Then smaller. Then the least busy do without a name: the list has them.
+      // First as large as they may be, and all with their names. Then smaller. Then the last of the page's list do without a name in the sky.
       const rope0 = a + (b - a) * share; for (let n = all.length; !done.length && n >= 0; n--) { const named = new Set(all.slice(0, n)); for (let k = 1; !done.length && k > (n ? 0.58 : 0.25); k *= 0.93) { for (const e of wide ? [0, -0.09, 0.09] : [0]) if (!done.length) { line = a + (b - a) * clamp(share + e, 0.16, 0.86); done = attempt(k, line, named, false) ?? []; } if (!done.length) { line = rope0; done = shelves(k, rope0, named) ?? []; } if (!done.length && wide) done = attempt(k, rope0, named, true) ?? []; } }
       // The rope hangs between the last one that rose and the first one that fell.
       let high = zone[1], low = zone[3]; for (const p of done) { const up = p.k.what.up; if (up === null) continue; if (up >= 0) high = Math.max(high, p.y + (up ? 5 : 0)); else low = Math.min(low, p.y - 5); } line = high <= low ? clamp(line, high, low) : (high + low) / 2; loosen(done, line); cords.push(line);
