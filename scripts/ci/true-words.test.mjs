@@ -84,7 +84,7 @@ const CLAIMS = [
   { said: /only charged on new profit|(merrymen|platform) charges a performance fee/i, why: "0.5% of each live trade is written down too, and neither fee is collected" },
   { said: /at least \\?\$100,000 in daily volume/i, why: "Trencher also takes a coin with $25,000 traded in the last hour" },
   { said: /(Merrymen|dashboard:?|web:?) (→ )?You →/i, why: "the tab is called Me" },
-  { said: /\bprove the wall\b/i, why: "no screen an owner can open has that button", except: ["web/src/components/WallPanel.tsx"] },
+  { said: /\bprove the wall\b/i, why: "no screen an owner can open has that button", except: ["web/src/components/WallPanel.tsx"] }, // no page draws it; the exception goes when the file goes
 ];
 
 const files = sources();

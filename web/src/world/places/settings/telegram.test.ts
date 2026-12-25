@@ -228,10 +228,14 @@ describe("while the agent is held or doesn't run", () => {
   }
   it("the hold is known before the agent's own answer says so", async () => { says = () => status({ ownerId: 42, listening: HELD, tradingHeld: "recovery-replies" }); await open(); assert.match(p.text(), /paused for recovery/); assert.doesNotMatch(p.text(), /recovery-replies/); });
   for (const down of ["stopped", "not-started", "expired"] as const) it(`${down}: a linked bot won't answer, a new one gets no code, and nobody asks for it`, async () => {
-    says = () => status({ ownerId: 42 }); await open({ down }); assert.match(p.text(), /I'm not running right now, so @merrymen_testbot won't answer until I am\./); assert.doesNotMatch(p.text(), /\/resume/); assert.equal(p.container.querySelector(".s-step a[href='/grant#resign']") !== null, down === "expired"); await p.done();
+    says = () => status({ ownerId: 42 }); await open({ down }); assert.match(p.text(), /I'm not running right now, so @merrymen_testbot won't answer until I am\./); assert.doesNotMatch(p.text(), /\/resume|You reach me on Telegram/); assert.match(p.text(), /I can't hear Telegram just now\./); assert.equal(p.container.querySelector(".s-step a[href='/grant#resign']") !== null, down === "expired"); await p.done();
     says = () => status(); await open({ down }); await nothingSoon();
   });
-  it("a bot that is measurably heard is not said to be silent", async () => { says = () => status({ ownerId: 42, listening: { state: "live", lastOkAt: 1_799_999_990, reason: null } }); await open({ down: "stopped" }); assert.doesNotMatch(p.text(), /won't answer|\/resume/); assert.ok(p.find(`Open @${BOT}`)); });
+  it("a bot that is measurably heard is not said to be silent", async () => { says = () => status({ ownerId: 42, listening: { state: "live", lastOkAt: 1_799_999_990, reason: null } }); await open({ down: "stopped" }); assert.doesNotMatch(p.text(), /won't answer|\/resume|can't hear/); assert.match(p.text(), /You reach me on Telegram\./); assert.ok(p.find(`Open @${BOT}`)); });
+  it("Telegram not read: that is said once, no bot is offered over the one there is, and another look reads it", async () => {
+    says = () => { throw new TypeError("Load failed"); }; await open(); assert.equal(p.text().split("I can't tell how Telegram stands just now.").length, 2, p.text()); assert.match(p.text(), /I couldn't look it up\. What you saved stays as it is\./); assert.equal(p.find("Make my bot"), null); assert.equal(p.field("The bot's token"), null);
+    says = () => status({ ownerId: 42 }); await p.press("Look again"); assert.match(p.text(), /You reach me on Telegram\./); assert.doesNotMatch(p.text(), /couldn't look it up/);
+  });
   it("a code that was made before stays, and it is said when it works", async () => { says = () => status({ linkCode: "code_789" }); await open({ down: "stopped" }); assert.ok(p.find("Open the bot")); assert.match(p.text(), /The code works once the bot is heard again\./); });
 });
 

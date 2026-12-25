@@ -25,6 +25,7 @@ const write = async (symbol = COIN.symbol, address = COIN.address) => { await p.
 /** The three things that must be true, as they stand beside the coin. */
 const three = () => [...p.container.querySelectorAll(`article[aria-label="${COIN.symbol}"] .s-t3`)].map((e) => e.textContent);
 
+it("what must be true before such a coin is bought is said, and once", async () => { await open(); assert.equal(p.text().split("Three things have to be true before I buy a coin you added.").length, 2, p.text()); });
 describe("a coin that is added", () => {
   it("IS ALSO PUT ON THE LIST, beside everything that was on it: the write that never happened", async () => {
     await open(); await write(); await p.press("Keep"); assert.deepEqual(p.puts(), [{ customTokens: [COIN], basketSymbols: [...LIST, "CATE"], owner: OWNER_A }]);

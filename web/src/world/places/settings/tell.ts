@@ -26,6 +26,8 @@ export interface Facts {
   /** Merrymen's lock on real money: open, shut, or not read. */
   theirs: boolean | null;
   telegram: TelegramRow;
+  /** The agent is known to be down and nobody has been heard listening to its bot since: whoever is linked gets no answer. */
+  deaf?: boolean;
   secrets: Readonly<Record<string, { set: boolean; hint: string | null } | undefined>>;
   listed: readonly string[];
   /** The AI's name and its own model, and whether it needs a key. */
@@ -117,7 +119,7 @@ export function real(f: Facts, say: Speak): Tale {
 export function telegram(f: Facts, say: Speak): Tale {
   const t = say("telegram_v"); switch (f.telegram.kind) {
     case "unread": return { word: "telegram_sUnread", gold: t }; case "no-token": return { word: "telegram_sNone", gold: t }; case "off": return { word: "telegram_sOff", gold: say("telegram_vOff") };
-    case "elsewhere": return { word: "telegram_sElse", gold: say("telegram_vElse") }; case "linked": return { word: "telegram_sLinked", gold: t };
+    case "elsewhere": return { word: "telegram_sElse", gold: say("telegram_vElse") }; case "linked": return { word: f.deaf ? "telegram_sDeaf" : "telegram_sLinked", gold: t };
     case "unverified": case "held": case "not-listening": return { word: "telegram_sDeaf", gold: t };
     default: return { word: "telegram_sCode", gold: say("telegram_vCode") };
   }
