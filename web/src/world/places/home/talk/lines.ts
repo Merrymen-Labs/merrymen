@@ -6,6 +6,7 @@
  */
 import type { ChatMessage } from "@/terminal/account";
 import { nights } from "../../../logic/at";
+import { NOT_KNOWN_PLACED, lostId } from "../../../parts/order-facts";
 
 /** What the conversation keeps for a yes (logic/confirmWith.ts). What came of it says the same, and better. */
 export const YES = "✓ Confirmed";
@@ -28,6 +29,8 @@ export function turnsOf(messages: readonly ChatMessage[]): Turn[] {
     if (m.role === "owner") { open(m.id, m.at, m.text.trim() === YES ? null : m); return; }
     const t = all.at(-1) ?? open(`before-${m.id}`, m.at, null);
     if (m.order) { if (last.get(m.order.id) === i) t.pieces.push({ kind: "order", id: m.order.id, m }); return; }
+    // An order nobody can say of whether it was placed is an order too, and not an answer.
+    if (m.role === "agent" && m.text.startsWith(NOT_KNOWN_PLACED)) { t.pieces.push({ kind: "order", id: lostId(m), m }); return; }
     t.pieces.push({ kind: m.role === "event" ? "trade" : m.failed ? "lost" : "said", m });
   });
   // A yes whose order is told further down leaves nothing here.

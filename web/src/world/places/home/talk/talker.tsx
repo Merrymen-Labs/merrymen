@@ -35,6 +35,8 @@ import { HOMETALK } from "./words";
 
 /** Words that waited longer than this for his last answer are shown to their owner first, and not sent by themselves. */
 const FRESH_MS = 15_000;
+/** On the lowest phones a question and the writing line do not both fit, and the question is what counts. Not now brings the line back. */
+const LOW = 610;
 const useIt = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 export function Talker({ mine }: { mine: LiveMine }) {
@@ -78,7 +80,7 @@ export function Talker({ mine }: { mine: LiveMine }) {
   const lifted = writing && !wide ? keys.covers : null;
   useIt(() => { if (wide || lifted !== null || !dock.current) return; setRow(Math.round(parseFloat(getComputedStyle(dock.current).bottom)) || 0); }, [wide, lifted, h]);
   // On a wide window he speaks at the height of his head, not from the ceiling.
-  const lid = wide ? Math.round(Math.max(104, Math.min(200, h * 0.2))) : 14, foot = wide ? 0 : lifted ?? row, under = foot + (dockH || 72) + 6, receipt = last?.pieces.some((p) => p.kind === "order") ?? false;
+  const lid = wide ? Math.round(Math.max(104, Math.min(200, h * 0.2))) : 14, foot = wide ? 0 : lifted ?? row, tight = card && !wide && h < LOW && lifted === null, under = foot + (tight ? 0 : dockH || 72) + 6, receipt = last?.pieces.some((p) => p.kind === "order") ?? false;
   const y = wide ? 0 : topOf({ h, need: ideas ? 460 : need, fixed: lid + (headH || 24) + under, tall: card || receipt || ideas, writing, from: keys.from }), tall = h - y - lid - under;
 
   // ── what is seen of it ──
@@ -126,7 +128,7 @@ export function Talker({ mine }: { mine: LiveMine }) {
         </div>
       </div>
     </OnHill>
-    <Dock box={dock} name={mine.name} value={chat.draft} onChange={chat.setDraft} onSend={send} onEnd={ended} going={going} onGoing={setGoing} busy={chat.sending || chat.confirming} onTyping={setWriting} lifted={lifted} keep={keep} />
+    {tight ? null : <Dock box={dock} name={mine.name} value={chat.draft} onChange={chat.setDraft} onSend={send} onEnd={ended} going={going} onGoing={setGoing} busy={chat.sending || chat.confirming} onTyping={setWriting} lifted={lifted} keep={keep} />}
   </>;
 }
 

@@ -8,6 +8,7 @@ import { DERIVED_ID } from "@merrymen/thesis";
 import type { CommandArg } from "@/lib/chat-commands";
 import type { OrderReceipt } from "@/lib/order-state";
 import type { ChatMessage } from "@/terminal/account";
+import { orderAnswer, unansweredLine } from "@/terminal/order-follow";
 import type { Market } from "../logic/market-rows";
 import { addressOf, calledWhat, nameKey, sharedWith, type SharedWith } from "../logic/shared-name";
 
@@ -49,6 +50,8 @@ export interface Thing {
   symbol: string;
   /** Its name for a person. */
   called: string;
+  /** What the lists or its maker call it, whole. */
+  name: string | null;
   what: "stock" | "coin" | "launch" | "held" | null;
   priceUsd: number | null;
   /** When that price was read. Null: nobody says. */
@@ -57,6 +60,8 @@ export interface Thing {
   poolUsd: number | null;
   /** Still on its launch curve, so it is sold whole or not at all. Null: nobody can tell from here. */
   curve: boolean | null;
+  /** A stock whose trading is halted. Null: not read. */
+  halted: boolean | null;
   held: Held | null;
   shared: SharedWith | null;
 }
@@ -85,12 +90,12 @@ export function thingOf({ args, side, market, held, coinsAtMs }: { args: Args; s
   const priceUsd = listed?.priceUsd ?? mine?.priceUsd ?? null;
 
   return {
-    id, symbol, called: derived ? calledWhat(symbol, name) ?? symbol : symbol,
+    id, symbol, called: derived ? calledWhat(symbol, name) ?? symbol : symbol, name,
     what: listed?.kind ?? (mine ? "held" : null),
     priceUsd,
     priceAtMs: listed?.priceUsd == null ? null : stock ? stock.priceAtMs : at(coin ? market.trending : market.fresh),
     poolUsd: listed && listed.kind !== "stock" && !listed.onCurve ? listed.poolUsd : null,
-    curve, held: mine,
+    curve, halted: stock?.halted ?? null, held: mine,
     // A coin the books know by its address has a name nobody else can have.
     shared: derived ? null : sharedWith(market.names, id, [symbol, word(args.name)].filter((n) => n !== null), side),
   };
@@ -108,9 +113,35 @@ export const wholeOf = (worthUsd: number) => Math.ceil(worthUsd * 110 - 1e-6) / 
 /** The most one order from here may be. 0 in the server's answer is "no limit", null is "not read". */
 export const within = (amount: number, ceiling: number | null) => (ceiling !== null && ceiling > 0 ? Math.min(amount, cents(ceiling)) : amount);
 
+/**
+ * How much a sale asks for, or null when nobody can say yet. "All of it" asks for a little more than it is worth, once: a
+ * price that moves while the card is read changes nothing until it has eaten that up. A coin on its curve goes whole
+ * whatever is asked for, so without a price any amount asks for all of it.
+ */
+export function saleOf({ amount, worth, whole, curve, ceiling }: { amount: number | null; worth: number | null; whole: boolean; curve: boolean | null; ceiling: number | null }): number | null {
+  const all = worth !== null && worth > 0 ? wholeOf(worth) : curve === true ? 1 : null; if (amount === null) return all === null ? null : within(all, ceiling);
+  if (worth !== null && worth > 0 && (whole ? amount < worth * 1.02 : amount >= worth - 0.005 && amount < worth * 1.02)) return within(Math.max(all!, cents(amount)), ceiling);
+  return within(cents(amount), ceiling);
+}
+
 /** A sentence and what comes after it. A dot inside $5.00 ends nothing. */
 export function firstOf(sentence: string): [string, string] {
   const m = /^(.+?[.!?])\s+(\S[\s\S]*)$/.exec(sentence); return m ? [m[1]!, m[2]!] : [sentence, ""];
+}
+const BIGGEST = 74;
+/** What is asked in big letters, and what is read under it. A first sentence too long for that is cut where it takes a breath. */
+export function asTitle(sentence: string): [string, string] {
+  const [head, rest] = firstOf(sentence); if (head.length <= BIGGEST) return [head, rest];
+  const m = /^(.+?)(?::| —)\s+(\S[\s\S]*)$/.exec(head); if (!m || m[1]!.length > BIGGEST) return [head, rest];
+  return [`${m[1]}.`, `${m[2]![0]!.toUpperCase()}${m[2]!.slice(1)}${rest ? ` ${rest}` : ""}`];
+}
+
+/** What the registry says of every sale, because it cannot know which coin is still on its launch curve. */
+export const ON_A_CURVE = ", and if it is a coin on a bonding curve I have to sell the whole position — I'll tell you which happened";
+/** The same without what this card has read to be otherwise. A sale of a whole holding is told by the card itself. */
+export function saleRest(rest: string, whole: boolean): string {
+  const at = rest.indexOf(ON_A_CURVE); if (at < 0) return rest;
+  return whole ? rest.slice(at + ON_A_CURVE.length).replace(/^\.\s*/, "") : rest.slice(0, at) + rest.slice(at + ON_A_CURVE.length);
 }
 
 // ── what became of an order ────────────────────────────────────────────────
@@ -132,14 +163,65 @@ export function askedIn(text: string): Story["asked"] {
   const sell = /— a sell of (\S+) of (\S+) —/.exec(text); return sell ? { side: "sell", amount: sell[1]!, coin: sell[2]! } : null;
 }
 
+/** The words of an order that nobody can say of whether it was placed: logic/confirmWith.ts, held together by a test. */
+export const NOT_KNOWN_PLACED = "I couldn't confirm that order reached my key";
+/** Its place among the orders. It never had a number. */
+export const lostId = (m: ChatMessage) => `lost:${m.id}`, isLost = (id: string) => id.startsWith("lost:");
+
+const SAID = { running: unansweredLine({ state: "running" }), waits: unansweredLine({ state: "queued" }), nothing: unansweredLine(null), expired: orderAnswer({ state: "expired" }), closed: orderAnswer({ state: "done" }) };
+/** Only the newest lines are kept, so the end of an order can be there without its beginning. */
+const isEnd = (text: string) => /^(?:📝|🏹|✅|🧱|↩️|🤔|⏳)/u.test(text) || Object.values(SAID).includes(text.trim());
+
+/** Every yes of this visit. When the answer to a placing is lost, no line says what was asked for, so it is looked up by its time. */
+const yeses: { atMs: number; asked: NonNullable<Story["asked"]> }[] = [];
+export function noteYes(asked: NonNullable<Story["asked"]>, atMs = Date.now()): void { yeses.push({ atMs, asked }); if (yeses.length > 24) yeses.shift(); }
+const yesBefore = (atMs: number | null) => (atMs === null ? null : yeses.findLast((y) => y.atMs <= atMs + 1000 && atMs - y.atMs < 5 * 60_000)?.asked ?? null);
+
 /** Every order of the conversation, oldest first. An order has a line when it was placed and another when it ended. */
 export function storiesIn(messages: readonly ChatMessage[]): Story[] {
   const all = new Map<string, Story>();
   for (const m of messages) {
-    if (m.role !== "agent" || !m.order) continue;
+    if (m.role !== "agent") continue;
+    if (!m.order) { if (m.text.startsWith(NOT_KNOWN_PLACED)) all.set(lostId(m), { id: lostId(m), asked: yesBefore(m.at), placed: m, end: { text: m.text, receipt: null, atMs: m.at } }); continue; }
     const { id, receipt } = m.order, had = all.get(id);
-    if (!had) { all.set(id, receipt ? { id, asked: null, placed: null, end: { text: m.text, receipt, atMs: m.at } } : { id, asked: askedIn(m.text), placed: m, end: null }); continue; }
+    if (!had) { all.set(id, receipt || isEnd(m.text) ? { id, asked: null, placed: null, end: { text: m.text, receipt: receipt ?? null, atMs: m.at } } : { id, asked: askedIn(m.text) ?? yesBefore(m.at), placed: m, end: null }); continue; }
     had.end = { text: m.text, receipt: receipt ?? null, atMs: m.at };
   }
   return [...all.values()];
 }
+
+/**
+ * How an order ended, as far as anybody said. `unknown` is never a failure and never a success: `lost` is an order whose
+ * placing was never answered, `running` one the worker has and is silent about, `waits` one nobody has picked up yet.
+ */
+export type Ending =
+  | { is: "open" }
+  | { is: "filled" | "refused" | "failed" | "expired"; receipt: OrderReceipt | null }
+  | { is: "practice"; rule: string | null }
+  | { is: "sent" }
+  | { is: "unknown"; how: "lost" | "running" | "waits" | "silent" };
+
+/** Whoever follows an order gives up long before this (terminal/order-follow.ts). One that is still open then is one nobody asks about any more. */
+export const LONG_GONE_MS = 20 * 60_000;
+export function endingOf({ id, placed, end }: Pick<Story, "id" | "placed" | "end">, nowMs: number): Ending {
+  if (!end) return placed?.at != null && nowMs - placed.at > LONG_GONE_MS ? { is: "unknown", how: "silent" } : { is: "open" }; if (end.receipt) return { is: end.receipt.status, receipt: end.receipt };
+  const text = end.text.trim(), rule = /\(([a-z0-9]+(?:-[a-z0-9]+)*)\)\. Your money did not move\.$/.exec(text)?.[1] ?? null;
+  // Two endings have no receipt by design (worker/src/order-receipt.ts): only pretended, and sent but not settled yet.
+  if (text.startsWith("📝")) return { is: "practice", rule }; if (text.startsWith("🏹")) return { is: "sent" };
+  if (text === SAID.expired) return { is: "expired", receipt: null };
+  return { is: "unknown", how: isLost(id) ? "lost" : text === SAID.running ? "running" : text === SAID.waits ? "waits" : "silent" };
+}
+/** Is this order still under way, as far as anybody knows? The server takes one at a time. */
+export const isUnderWay = (story: Story | undefined, nowMs: number): boolean => !!story && endingOf(story, nowMs).is === "open";
+
+/**
+ * What the worker's own line says beyond its receipt (sayTradeOutcome in worker/src/index.ts, heldReply in
+ * worker/src/exec-backoff.ts): that a sale took everything, that an order was dropped before it reached the chain,
+ * and after how many minutes asking again can help.
+ */
+export function besides(text: string): { all: "more" | "less" | null; dropped: boolean; again: number | null } {
+  const minutes = Number(/, retry after (\d+)m\b/.exec(text)?.[1]);
+  return { all: text.includes("(all of it — MORE than") ? "more" : text.includes("(that was all of it — less than") ? "less" : null, dropped: / was dropped before it reached the chain\./.test(text), again: Number.isFinite(minutes) && minutes > 0 ? minutes : null };
+}
+/** What the worker said, without the little picture in front of it and the name of a rule behind it. */
+export const plainEnd = (text: string) => text.replace(/^\P{L}+/u, "").replace(/\s*\([a-z0-9]+(?:-[a-z0-9]+)*\)\.?$/, "").replace(/^./u, (c) => c.toUpperCase()).trim();

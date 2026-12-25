@@ -84,11 +84,19 @@
 html[data-typing] .f:not([data-wide]) .t-dock { padding-bottom: 8px; }
 
 /* ── the one yes card and its receipt ─────────────────────────────────── */
-.t-card { margin: 12px 0 4px; text-align: start; scroll-margin: 8px 0; } .t-receipt { margin: 4px 0; }
-.t-which { display: block; } .t-which > * { display: block; } .t-which-id { overflow-wrap: anywhere; }
-.t-much { display: block; } .t-much > span { display: block; } .t-much-pick { margin: 3px 0; }
-.t-was { display: block; } .t-was > span { display: block; }
-.t-receipt-foot { display: flex; gap: 22px; margin: 8px 0 0; }
+.t-card { margin: 12px 0 4px; text-align: start; scroll-margin: 8px 0; } .t-card b { font-weight: 750; }
+.t-place { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 26px; margin: 14px 0 6px; }
+.t-which, .t-which > span, .t-much, .t-much > span, .t-was, .t-was > span { display: block; } .t-which > span + span { margin-top: 1px; }
+.t-which-id > span { white-space: nowrap; } .t-which .mw-address, .t-receipt .mw-address { margin: 4px 0 6px; }
+.t-much-pick { margin: 5px 0 6px; } .t-much-pick .mw-gold { margin-inline-end: 20px; } .t-card .t-much-pick .mw-gold[aria-current] .mw-dots { background: linear-gradient(var(--gold), var(--gold)) 0 .16em/100% 1.08em no-repeat; box-shadow: 0 0; padding: 0 .28em; margin: 0 -.28em; border-radius: .3em .5em .34em .46em; }
+.t-another { margin: 6px 0 0; } .t-fine { display: block; margin-top: 8px; font-size: 15.5px; line-height: 1.34; color: var(--soft); } .t-away { display: block; margin-top: 7px; }
+.t-was > span { margin-bottom: 5px; } .t-was-what { display: block; font-size: 15px; line-height: 1.25; color: var(--quiet); font-weight: 650; } .t-was-now { color: var(--soft); } .t-was i { font-style: normal; color: var(--quiet); } .t-was b { font-weight: 750; background: linear-gradient(var(--gold), var(--gold)) 0 1.02em/100% .26em no-repeat; }
+/* What became of an order: what was asked small, what came of it big, and under it when, the proof, and a way on. */
+.t-receipt { margin: 4px 0; } .t-receipt[data-is="practice"] .mw-receipt-mark { display: none; } .t-receipt .mw-receipt-t:empty { display: none; } .t-receipt .mw-receipt-line:not([data-last]) { padding-bottom: 0; font-size: 15.5px; }
+.t-receipt .mw-receipt-line[data-last] { align-items: center; padding-top: 2px; } .t-receipt .mw-receipt-line[data-last] .mw-receipt-mark { order: -1; margin: 0; width: 30px; height: 30px; }
+.t-told { font: 800 calc(26px / var(--big-k))/1.12 var(--big); font-synthesis: none; overflow-wrap: anywhere; }
+.t-told-why { margin: 4px 0 0; font-weight: 550; font-size: 16.5px; line-height: 1.36; color: var(--soft); }
+.t-receipt-foot { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 10px 0 0; font-size: 15.5px; color: var(--quiet); }
 
 .f[data-calm] :is(.t-ask, .t-dock, .t-horn, .t-swell) { animation: none; } html[data-calm] :is(.t-thinks path, .t-ask, .t-dock, .t-dock-horn, .t-swell, .t-mid .t-horn) { animation: none; }
 @media (prefers-reduced-motion: reduce) { .t-thinks path, .t-ask, .t-dock, .t-dock .t-dock-horn, .t-swell, .t-mid .t-horn { animation: none; } }
