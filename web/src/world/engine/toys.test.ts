@@ -1,27 +1,21 @@
 /** What a finger may do with him, played through with the real bodies and the real movements: he answers, he always finds back to standing, and anything that really happens goes first. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PerspectiveCamera, Quaternion, Scene, Vector3 } from "three";
+import { Quaternion, Vector3 } from "three";
 import type { ToyName, ToyNews } from "./api";
-import { Air } from "./paper";
 import { ground } from "./scenery/land";
-import { Stage, type Shot } from "./stage";
+import type { Shot } from "./stage";
 import { NAMES, somebody } from "./test-body";
+import { bareStage, HOME, inside as within, jointOf, YAW } from "./test-stage";
 import { Toys, TOYS } from "./toys";
-import { Spring } from "./turn";
 
-/** The real stage without its canvas: its camera and its sums. */
-function stage(w: number, h: number): Stage { const s = Object.create(Stage.prototype) as Record<string, unknown>, on = (o: Record<string, number>, k: number) => Object.fromEntries(Object.entries(o).map(([n, v]) => [n, new Spring(v, v, k)])); Object.assign(s, { scene: new Scene(), cam: new PerspectiveCamera(28, 1, 0.05, 120), air: new Air(), words: 0, strip: null, shakeBy: 0, clock: 0, s: on({ x: 0, y: 0.5, z: 0, tall: 1.8, yaw: 0, pitch: 0.13, low: 0.5, side: 0.5, roll: 0 }, 5), r: on({ x: 0, y: 0, w, h }, 9) }); return s as unknown as Stage; }
-
-const HOME = new Vector3(0, 0.5 + ground(0, 0), 0), YAW = 0.3;
-type Inside = { bends: Map<string, Record<"x" | "y" | "z", Spring>>; reach: Record<"L" | "R", { w: Spring }>; hold: Record<"L" | "R", Spring>; wp: Float32Array; at: Record<string, number> };
 function land(name: (typeof NAMES)[number], o: { wide?: boolean; calm?: boolean } = {}) {
-  const w = o.wide ? 940 : 390, h = o.wide ? 788 : 592, st = stage(w, h), shot: Shot = o.wide ? { at: [0, 0.5, 0], tall: h / 420, pitch: 0.075, low: 1 - 262 / h } : { at: [0, 0.5, 0], tall: h / 330, pitch: 0.075, low: 1 - 187 / h }; st.look(shot, true); st.aim(0);
-  const me = somebody(name), news: ToyNews[] = [], inside = me as unknown as Inside, is = { t: 0, over: 0 }; me.headSize = 1.34; me.root.position.copy(HOME); me.root.rotation.y = YAW; me.play("idle"); me.still(); st.scene.add(me.root);
+  const w = o.wide ? 940 : 390, h = o.wide ? 788 : 592, st = bareStage(w, h), shot: Shot = o.wide ? { at: [0, 0.5, 0], tall: h / 420, pitch: 0.075, low: 1 - 262 / h } : { at: [0, 0.5, 0], tall: h / 330, pitch: 0.075, low: 1 - 187 / h }; st.look(shot, true); st.aim(0);
+  const me = somebody(name), news: ToyNews[] = [], inside = within(me), is = { t: 0, over: 0 }; me.headSize = 1.34; me.root.position.copy(HOME); me.root.rotation.y = YAW; me.play("idle"); me.still(); st.scene.add(me.root);
   const toys = new Toys({ me, stage: st, stand: () => ({ at: HOME.toArray() as [number, number, number], yaw: YAW }), shot: () => shot, wide: () => !!o.wide, calm: () => !!o.calm, oak: () => false, sound() {}, news: (n) => { news.push(n); }, over: () => { is.over++; me.play("idle", { soft: 0.22 }); }, now: () => is.t }); toys.may = "all";
   const step = (dt = 1 / 60) => { is.t += dt; toys.step(dt); me.lookAt(toys.eyes ? toys.sees : st.cam.position); me.step(dt); st.aim(dt); }, run = (secs: number, each?: () => void, dt = 1 / 60) => { for (let t = 0; t < secs - 1e-9; t += dt) { step(dt); each?.(); } };
   /** Where one of his joints is, in the world. */
-  const joint = (bone: string) => { const i = inside.at[bone]!; assert.notEqual(i, undefined, bone); return me.root.localToWorld(new Vector3().fromArray(inside.wp, i * 3)); };
+  const joint = (bone: string) => jointOf(me, bone);
   /** A finger that goes along these points: when, and where on the page. */
   const hand = (pts: [t: number, x: number, y: number][], each?: () => void) => { const t0 = is.t; let on = false; for (let i = 0; i < pts.length; i++) { const [b, bx, by] = pts[i]!, [a, ax, ay] = pts[Math.max(0, i - 1)]!; while (is.t - t0 < b - 1e-9) { step(); each?.(); const k = b > a ? Math.min(1, Math.max(0, (is.t - t0 - a) / (b - a))) : 1; if (on) toys.finger("move", ax + (bx - ax) * k, ay + (by - ay) * k); } if (!on) { on = true; toys.finger("down", bx, by); } } const [, x, y] = pts.at(-1)!; toys.finger("up", x, y); };
   const page = (v: Vector3) => ({ ...st.onPage(v) }), whole = (why: string) => {

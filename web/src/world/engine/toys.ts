@@ -27,7 +27,7 @@ export type Host = {
   stand(): { at: [number, number, number]; yaw: number }; shot(): Shot; wide(): boolean; calm(): boolean;
   /** The oak is under this finger. */
   oak(x: number, y: number): boolean;
-  sound(name: string): void; news(n: ToyNews): void; /** He is his own again. */ over(): void; /** The clock on the wall, in seconds: a gesture is as long as it was, however slow the pictures are. */ now?(): number;
+  sound(name: string): void; news(n: ToyNews): void; /** Somebody begins: whatever he was doing by himself is over. */ free?(): void; /** He is his own again. */ over(): void; /** The clock on the wall, in seconds: a gesture is as long as it was, however slow the pictures are. */ now?(): number;
 };
 type Doing = ToyName | "tired" | "touched";
 const V = new Vector3(), W = new Vector3(), N = new Vector3(), TOP = new Vector3(0, 0.075, 0.02);
@@ -106,7 +106,7 @@ export class Toys {
     if (name === "poke") this.poke(led); else if (name === "stroke") this.stroke(led); else if (name === "tickle") this.tickle(led); else if (name === "lift" || name === "throw") { if (this.big) this.lifted(led); else this.lift(led, name === "throw"); }
     return true;
   }
-  private take() { if (!this.own) { this.own = true; this.body.take(); } }
+  private take() { if (!this.own) { this.h.free?.(); this.own = true; this.body.take(); } }
   /** Whatever the last toy had borrowed goes back. He keeps his place and his speed. */
   private loose() {
     this.film?.end(); this.film = null; this.live = null; this.more = this.waiting = null; this.easy = false; const { me } = this.h; for (const b of BENT) me.bend(b, 0); for (const s of ["L", "R"] as const) { me.hand(s, null); me.close(s, 0); } if (me.above) void me.also(null, "arms", { soft: 0.14 });
