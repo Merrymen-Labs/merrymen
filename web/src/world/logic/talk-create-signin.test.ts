@@ -126,6 +126,17 @@ describe("each old screen runs on its lifted logic", () => {
     assert.match(code("world/logic/useTellHim.ts"), /const proposed = proposal !== null && \(rows\.length > 0 \|\| refused\.length > 0\);/);
   });
 
+  it("the coins your agent asks for on useProposals", () => {
+    runsOn("terminal/Proposals.tsx", "world/logic/useProposals.ts", "} = useProposals();", [
+      '"/api/proposals"',
+      '"/api/settings"',
+      "basketNow(",
+      "withSymbol(",
+      "FOLD_KEY",
+      "nextTokens.push(",
+    ]);
+  });
+
   it("the wallet sign-in on useWalletSignIn", () => {
     runsOn("terminal/HostedControls.tsx", "world/logic/useWalletSignIn.ts", "=useWalletSignIn({onDone});", [
       `method:"personal_sign"`,

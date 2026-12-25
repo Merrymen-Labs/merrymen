@@ -90,8 +90,11 @@ describe("announcements scroll with the chat", () => {
 });
 
 describe("the proposals panel folds instead of shouting", () => {
+  /** What it knows and remembers, then what it draws. */
+  const PANEL = read("../world/logic/useProposals.ts") + read("./Proposals.tsx");
+
   it("IT OPENS FOLDED ONCE THE OWNER HAS FOLDED THAT SET", () => {
-    const src = read("./Proposals.tsx");
+    const src = PANEL;
     assert.match(src, /const sig = proposals\.map\(\(p\) => p\.token\)\.join\(","\);/);
     assert.match(src, /const openByDefault = !foldedSig \|\| foldedSig !== sig;/);
   });
@@ -100,7 +103,7 @@ describe("the proposals panel folds instead of shouting", () => {
     // The panel exists because the agent found coins it CANNOT trade until the
     // owner re-signs. A banner somebody closed is a fact nobody acts on, so the
     // summary line survives — and it carries the count that matters.
-    const src = read("./Proposals.tsx");
+    const src = PANEL;
     assert.match(src, /proposals-peek/);
     assert.match(src, /waiting on your signature/);
     assert.ok(!/aria-label="Dismiss"|setDismissed\(true\)/.test(src), "there is no way to destroy it");
@@ -109,7 +112,7 @@ describe("the proposals panel folds instead of shouting", () => {
   it("and a new set of coins opens again", () => {
     // Folding at breakfast should not silence a genuinely new find. The key is
     // the set itself, so a different set is a different fold.
-    const src = read("./Proposals.tsx");
+    const src = PANEL;
     assert.match(src, /localStorage\.setItem\(FOLD_KEY, sig\)/);
   });
 });
