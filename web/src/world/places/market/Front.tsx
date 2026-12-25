@@ -1,0 +1,59 @@
+"use client";
+/** THE FRONT OF THE MARKET: five lists behind five words, the first of each in the sky over it, and one sentence that says how it is sorted. */
+import { useEffect, useMemo, useState } from "react";
+import { useFrame, useWorld } from "../../frame/frame";
+import { OnHill } from "../../frame/hill";
+import { Art, Words as EdgeWords } from "../../kit";
+import { Touch } from "../../kit/touch";
+import { sortRows, spansFor, SPANS, type AnyRow, type Order, type Span } from "../../logic/market-rows";
+import { useWords } from "../../words";
+import { heaps } from "./figures";
+import type { Light } from "./lantern";
+import { Bought, Fresh, Refused, Starred, Stocks, Trending, type At } from "./lists";
+import { SPAN_WORD } from "./rows";
+import { Sky, SKY, type Above, type Thing } from "./Sky";
+import { LISTS, useMarket, type ListId } from "./useMarket";
+import { MARKET } from "./words";
+
+const IDS = Object.keys(LISTS) as ListId[];
+/** How they last sorted it, for as long as the tab is open. */
+let sorted: { order: Order; span: Span } = { order: "buyers", span: "h1" };
+/** Lanterns nobody lit: coins whose price we were not told. They stand for no coin, so they have no name and cannot be touched. */
+const DARK: Thing[] = [0, 1, 2].map((i) => ({ id: `blank:${i}`, name: "", tag: "", seed: `blank${i * 5}`, kind: "coin", up: null, size: (1 + (i % 2)) as 1 | 2, light: 0 }));
+
+export function Front({ list }: { list: ListId }) {
+  const say = useWords("market", MARKET), world = useWorld(), { go, wide } = useFrame(), { market, holds, nowMs } = useMarket(), [sort, setSort] = useState(sorted);
+  useEffect(() => { world.go("market", ""); }, [world]);
+  // A window that the index did not give for a single coin is not offered, and not stayed in.
+  const spans = spansFor(market.trending.rows, sort.order === "newest" ? "up" : sort.order), span = spans.includes(sort.span) ? sort.span : spans.find((s) => SPANS.indexOf(s) > SPANS.indexOf(sort.span)) ?? spans.at(-1) ?? sort.span;
+  const coins = useMemo(() => sortRows(market.trending.rows, sort.order, span), [market.trending.rows, sort.order, span]);
+  const pick = (next: Partial<typeof sort>) => { sorted = { ...sort, span, ...next }; setSort(sorted); };
+
+  const sky = useMemo((): { things: Thing[]; lit: boolean; above: Above | null } => {
+    const upOf = (r: AnyRow, over: Span) => (r.kind === "stock" ? r.today : r.spans[over].change);
+    const of = (rows: readonly AnyRow[], over: Span, less = 0): Thing[] => {
+      const some = rows.slice(0, (wide ? SKY.wide : rows.slice(0, SKY.phone).some((r) => upOf(r, over) !== null) ? SKY.phone : SKY.rows) - less), size = heaps(some.map((r) => (r.kind === "launch" ? r.trades : r.spans[over].traded)), 2), light = heaps(some.map((r) => (r.kind === "launch" ? r.addresses : r.spans[over].buyers)), 1);
+      return some.map((r, i) => { const up = upOf(r, over); return { id: r.id, name: r.label ?? say("noName"), tag: r.label ?? "", seed: r.id, kind: r.kind === "stock" ? "stock" : "coin", up: up === null ? null : up / 100, size: size[i]! as 1 | 2 | 3, light: (r.kind === "stock" ? 2 : light[i]!) as Light, mine: !!holds(r.id) }; });
+    };
+    const rope = (over: string): Above => ({ up: say("above"), over, short: say("ropeUp"), down: say("ropeDown") }), over = (s: Span) => rope(say("aboveSpan", { span: say(SPAN_WORD[s]) })), today = rope(say("aboveToday")), known = (l: ListId) => !["unread", "refused", "no-scan"].includes(market[l].state.kind), priced = market.stocks.rows.filter((r) => r.priceUsd !== null);
+    if (list === "fresh") return { things: of(market.fresh.rows, "h1"), lit: known(list), above: null };
+    if (list === "stocks") return { things: of(priced, "h24"), lit: known(list), above: today };
+    if (list === "bought") return { things: of([...market.bought.rows, ...market.bought.coins.flatMap((c) => c.row ?? [])], "h24"), lit: known(list), above: over("h24") };
+    if (list === "starred") return { things: of(market.starred.rows, "h24"), lit: market.starred.state.kind !== "unread", above: over("h24") };
+    if (market.trending.state.kind !== "refused") return { things: of(coins, span), lit: known(list), above: over(span) };
+    // Coins without a price stay up there unlit, among the stocks that have one.
+    const dark = DARK.slice(0, wide ? 3 : 2); return priced.length ? { things: [...of(priced, "h24", dark.length), ...dark], lit: true, above: today } : { things: [], lit: false, above: null };
+  }, [list, market, coins, span, wide, holds, say]);
+
+  const at: At = { market, nowMs, say };
+  return <>
+    <Sky things={sky.things} lit={sky.lit} above={sky.above} />
+    <OnHill label={say("title")} top={290} className="mk mk-front">
+      <div className="mk-edge"><EdgeWords items={IDS.map((id) => ({ id, label: say(id) }))} value={list} onPick={(id) => go(LISTS[id as ListId], { replace: true })} label={say("lists")} controls="mk-list" /><Touch href="/search" label={say("find")} className="mk-glass"><Art name="glass" size={36} /></Touch></div>
+      <section key={list} id="mk-list" role="tabpanel" aria-labelledby={`mk-list-${list}`} className="mk-list">
+        {list === "fresh" ? <Fresh at={at} /> : list === "stocks" ? <Stocks at={at} /> : list === "bought" ? <Bought at={at} /> : list === "starred" ? <Starred at={at} />
+          : market.trending.state.kind === "refused" ? <Refused at={at} /> : <Trending at={at} rows={coins} order={sort.order} span={span} spans={spans} pick={pick} />}
+      </section>
+    </OnHill>
+  </>;
+}
