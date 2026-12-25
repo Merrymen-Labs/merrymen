@@ -21,12 +21,12 @@ import { CASH_ACTIONS, outcomeOf } from "@merrymen/thesis";
 import { count } from "@/lib/format";
 import { sayOf } from "@/lib/post-line";
 import { FRESH_SEC } from "@/terminal/arrivals";
-import { callFigure, callFigureText, cameToNothing, dealSizeOf, livePriceOf, pillBeats, tokenFor, verbOf, type Actor, type Beat, type Mention, type Pill, type TradeBeat, type ViewBeat, type WatchBeat } from "@/terminal/beat";
+import { callFigure, callFigureText, cameToNothing, dealSizeOf, pillBeats, tokenFor, verbOf, type Actor, type Beat, type Mention, type Pill, type TradeBeat, type ViewBeat, type WatchBeat } from "@/terminal/beat";
 import { isFresh } from "@/terminal/feed-fresh";
 import type { LikesView } from "@/terminal/likes";
 import type { LiveToken, ReadState } from "@/terminal/live";
 import { wasPractice } from "./practice";
-import { calledWhat } from "./shared-name";
+import { addressOf, calledWhat } from "./shared-name";
 import { agoWords, lasted } from "./when";
 
 /** The first gold word of "Show everything, newest first.", in the order a tap steps through. */
@@ -49,7 +49,7 @@ export interface NewsPerson {
   practice: boolean;
 }
 
-/** A coin or a stock. `id` is its address, for `/t/<id>`. Null: nobody can say which one it is, so it opens nothing. */
+/** A coin or a stock. `id` is its address, for `/t/<id>`. Null: nobody can say which one it is, or none of our lists has it, so it opens nothing. */
 export interface NewsThing {
   label: string;
   id: string | null;
@@ -137,6 +137,8 @@ export interface NewsInput {
   fresh?: ReadonlySet<string>;
   /** `live.tokens` */
   tokens: readonly LiveToken[];
+  /** `theses` of the answer itself (`sources.theses.body`): the post of a trade has the address of its coin, a beat has not. */
+  posts?: unknown;
   /** `live.reads.theses` */
   read: ReadState;
   /** `tradesComplete` of the answer itself (`sources.theses.body`). Unless it is true, some trades of the day may be missing. */
@@ -147,6 +149,22 @@ export interface NewsInput {
 }
 
 // ── one row ────────────────────────────────────────────────────────────────
+
+/** Which coin a trade was in, by the post that told of it. Two posts under one id that name two coins name neither. */
+function toldBy(posts: unknown): ReadonlyMap<string, string | null> {
+  const told = new Map<string, string | null>();
+  for (const p of (Array.isArray(posts) ? posts : []) as ({ postId?: unknown; token?: unknown } | null)[]) {
+    const id = addressOf(p?.token), post = p?.postId;
+    if (id && typeof post === "string") told.set(post, told.has(post) && told.get(post) !== id ? null : id);
+  }
+  return told;
+}
+
+/** By that address. Without one: our stock of that ticker, or the one coin whose address ends as the books call it. Never by a coin's name. */
+function thingOf(b: ViewBeat | TradeBeat, tokens: readonly LiveToken[], told: ReadonlyMap<string, string | null>): LiveToken | null {
+  const id = b.postId === null ? undefined : told.get(b.postId);
+  return id === undefined ? tokenFor(tokens, b.symbol) : (tokens.find((t) => t.id.toLowerCase() === id) ?? null);
+}
 
 const personOf = (a: Actor, practice: boolean): NewsPerson => ({ slug: a.slug, name: a.name, owner: a.owner, practice });
 const STOCKS = new Set(STOCK_TOKENS.map((t) => t.symbol));
@@ -179,13 +197,14 @@ function verbFor(kind: Beat["kind"], one: ViewBeat, named: boolean): string {
   return one.hold ? (named ? "is waiting on" : "is waiting") : named ? "wrote about" : "wrote";
 }
 
-function rowOf(b: Beat, { replies, likes, fresh, tokens, nowMs }: NewsInput): NewsRow {
+function rowOf(b: Beat, { replies, likes, fresh, tokens, nowMs }: NewsInput, told: ReadonlyMap<string, string | null>): NewsRow {
   // What a summary says is what its newest member said.
   const one = b.kind === "watch" || b.kind === "chorus" ? b.latest : b;
   const people = b.kind === "chorus" ? b.actors.map((a) => personOf(a, b.members.some((m) => m.actor.slug === a.slug && m.paper))) : [personOf(b.actor, b.paper)];
-  const about: NewsThing | null = one.symbol === null ? null : { label: calledWhat(one.symbol, one.label) ?? "a coin with no name", id: tokenFor(tokens, one.symbol)?.id ?? null };
+  const thing = thingOf(one, tokens, told);
+  const about: NewsThing | null = one.symbol === null ? null : { label: calledWhat(one.symbol, one.label) ?? "a coin with no name", id: thing?.id ?? null };
   const { say, why } = sayOf({ post: one.post, reason: one.reason });
-  const figure = b.kind === "trade" || b.kind === "view" ? callFigure(b, livePriceOf(tokens, b.symbol)) : null, text = figure ? callFigureText(figure) : null;
+  const figure = b.kind === "trade" || b.kind === "view" ? callFigure(b, thing?.priceUsd ?? null) : null, text = figure ? callFigureText(figure) : null;
   const trade = b.kind === "trade" && !b.shadow, isNew = isFresh(b, fresh);
   // The feed keeps no word for this but the publisher's own line.
   const cash = b.kind === "view" && b.outcome === "landed" ? CASH_ACTIONS.find((a) => b.head.startsWith(a)) : undefined;
@@ -274,8 +293,8 @@ export function readNews(input: NewsInput): News {
     return none(beats.length ? "filtered" : "quiet", beats.length ? NONE[show] : NONE.everything, instead);
   }
 
-  const byLikes = order === "liked" && likes !== null && likes.read;
-  const rows = (byLikes ? [...shown].sort((a, b) => likesOf(b) - likesOf(a) || b.rankMs - a.rankMs) : shown).map((b) => rowOf(b, input));
+  const byLikes = order === "liked" && likes !== null && likes.read, told = toldBy(input.posts);
+  const rows = (byLikes ? [...shown].sort((a, b) => likesOf(b) - likesOf(a) || b.rankMs - a.rankMs) : shown).map((b) => rowOf(b, input, told));
   const folds = show === "everything" || show === "trades", practice = rows.filter((r) => r.kind === "trade" && r.practice);
   const allPractice = folds && practice.length > 0 && !rows.some((r) => r.kind === "trade" && !r.practice);
   // Whoever asks for the most liked is not kept from one that somebody liked.

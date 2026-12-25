@@ -110,11 +110,16 @@ export interface StockRow extends MarketRow, Buys {
 
 export type AnyRow = CoinRow | LaunchRow | StockRow;
 
-/** A coin named in posts. No face on it: a post says what it was called, not which one it was. */
+/** A coin that agents posted a buy of. */
 export interface NamedBuys extends Buys {
-  label: string;
-  /** Only when the post named it by a piece of its address and one coin in our lists ends in it. Never by its name. */
+  /** Which coin it was, by the trade's own address. Null: a post that stands for more than one coin has only their name. */
   id: string | null;
+  label: string;
+  /** The whole name. */
+  name: string | null;
+  sharedName: SharedWith | null;
+  /** The same coin in Trending or New, with its price and its age. Null: in neither of them now, and then it has no page to open. */
+  row: CoinRow | LaunchRow | null;
 }
 
 /**
@@ -144,9 +149,9 @@ export interface Market {
   fresh: List<LaunchRow>;
   /** Those that can be bought first. The rows are there even when no price was read. */
   stocks: List<StockRow>;
-  /** Stocks that agents posted a buy of in the last day, and the coins named in posts. */
+  /** Stocks and coins that agents posted a buy of in the last day. */
   bought: List<StockRow> & { coins: NamedBuys[] };
-  /** `elsewhere`: starred, but in none of our lists right now. Its page still opens. */
+  /** `elsewhere`: starred, but in none of our lists right now, so it has no page to open either. */
   starred: List<AnyRow> & { elsewhere: string[] };
   /** The index stopped answering half way: there are more coins than these. */
   cutShort: boolean;
@@ -275,35 +280,31 @@ function add(to: Buyer[], who: Buyer) {
 const newest = (b: Buys) => Math.max(b.bought[0]?.atMs ?? 0, b.practice[0]?.atMs ?? 0);
 const moreBought = (a: Buys, b: Buys) => b.bought.length - a.bought.length || b.practice.length - a.practice.length || newest(b) - newest(a);
 
+interface Bought extends Buys {
+  id: string | null;
+  /** What the posts called it, a coin's own name before its ticker. */
+  names: Set<string>;
+}
+
 /**
- * Public posts, by the stock they are about, and by name for the rest.
+ * Public posts, by what was bought. The trade's own address says which one that
+ * was; its name never does, because a coin may wear the ticker of a stock.
  *
  * A BUY HAPPENED OR IT IS NOT HERE: an idea, a refusal, an order on its way and
  * a buy that could never have been sent all carry the word "buy".
  */
-function buysOf(posts: Raw[], coinIds: readonly string[]): { stocks: Map<string, Buys>; coins: NamedBuys[] } {
-  const stocks = new Map<string, Buys>(), coins = new Map<string, NamedBuys>();
+function buysOf(posts: Raw[]): Bought[] {
+  const all = new Map<string, Bought>();
   for (const p of posts) {
-    const symbol = plainName(p.symbol), name = plainName(p.displayName);
+    const symbol = plainName(p.symbol), id = addressOf(p.token);
     if (p.action !== "buy" || p.outcome !== "landed" || p.shadow === true || !symbol) continue;
-    const stock = STOCK_TOKENS.find((t) => t.symbol === symbol.toUpperCase());
-    let to: Buys;
-    // A listed stock is named by its ticker and nothing else. A post with
-    // another name beside the ticker is about a coin that wears it.
-    if (stock && (name === null || nameKey(name) === nameKey(stock.symbol) || nameKey(name) === nameKey(stock.name))) {
-      const id = stock.address.toLowerCase();
-      stocks.set(id, (to = stocks.get(id) ?? { bought: [], practice: [] }));
-    } else {
-      const piece = DERIVED_ID.test(symbol) ? symbol.slice(1).toLowerCase() : null, key = piece ?? nameKey(symbol)!;
-      const ends = piece ? coinIds.filter((id) => id.endsWith(piece)) : [];
-      const coin = coins.get(key) ?? { label: "", id: ends.length === 1 ? ends[0]! : null, bought: [], practice: [] };
-      coin.label ||= inRow(name ?? (piece ? null : symbol)) ?? "";
-      coins.set(key, coin);
-      to = coin;
-    }
-    add(wasPractice(p) ? to.practice : to.bought, { slug: plainName(p.slug), name: plainName(p.name) ?? "An agent", atMs: msOf(p.at) });
+    const key = id ?? nameKey(symbol)!, one = all.get(key) ?? { id, names: new Set(), bought: [], practice: [] };
+    all.set(key, one);
+    // The books call a launched coin by the end of its address, which is nobody's name.
+    for (const n of [plainName(p.displayName), DERIVED_ID.test(symbol) ? null : symbol]) if (n) one.names.add(n);
+    add(wasPractice(p) ? one.practice : one.bought, { slug: plainName(p.slug), name: plainName(p.name) ?? "An agent", atMs: msOf(p.at) });
   }
-  return { stocks, coins: [...coins.values()].map((c) => ({ ...c, label: c.label || "a coin with no name" })).sort(moreBought) };
+  return [...all.values()].sort(moreBought);
 }
 
 // ── the five lists ─────────────────────────────────────────────────────────
@@ -369,19 +370,26 @@ export function readMarket({ sources: s, kept = null, starred = [], mine = [], g
   trending.rows = asked(trending.rows);
   fresh.rows = asked(fresh.rows);
 
-  const posts = s.theses.read === "ok" ? rawOf(s.theses.body) : null;
-  const buys = buysOf(rowsOf(posts?.theses), [...new Set([...trending.rows, ...fresh.rows].map((r) => r.id))]);
-  const stockRows = asked(stocksOf(s, buyable(grant), buys.stocks));
+  const posts = s.theses.read === "ok" ? rawOf(s.theses.body) : null, buys = buysOf(rowsOf(posts?.theses));
+  const stockRows = asked(stocksOf(s, buyable(grant), new Map(buys.map((b) => [b.id ?? "", b]))));
   const stocks: List<StockRow> = {
     state: { kind: stockRows.some((r) => r.priceUsd !== null) ? "ready" : s.market.read === "unread" ? "unread" : "refused" },
     rows: stockRows,
   };
 
-  const boughtRows = stockRows.filter((r) => r.bought.length || r.practice.length).sort(moreBought);
+  const boughtCoins = buys.filter((b) => !b.id || !STOCK_IDS.has(b.id));
+  // They are told apart from every name above and from each other. A post adds no name to the lists above.
+  const theirNames = [...names, ...boughtCoins.flatMap((b) => knownAs(b.id, "coin", [...b.names]))];
+  // Not from an old list: its price would stand here as today's.
+  const now = new Map([...(fresh.state.kind === "ready" ? fresh.rows : []), ...(trending.state.kind === "ready" ? trending.rows : [])].map((r) => [r.id, r]));
   const bought: Market["bought"] = {
     // A day without buys is said only when every trade of the day reached the posts.
-    state: { kind: boughtRows.length || buys.coins.length ? "ready" : !posts ? (s.theses.read === "unread" ? "unread" : "refused") : posts.tradesComplete === false ? "refused" : "empty" },
-    rows: boughtRows, coins: buys.coins,
+    state: { kind: buys.length ? "ready" : !posts ? (s.theses.read === "unread" ? "unread" : "refused") : posts.tradesComplete === false ? "refused" : "empty" },
+    rows: stockRows.filter((r) => r.bought.length || r.practice.length).sort(moreBought),
+    coins: boughtCoins.map((b): NamedBuys => {
+      const [name = null] = b.names;
+      return { id: b.id, label: inRow(name) ?? "a coin with no name", name, sharedName: sharedWith(theirNames, b.id, [...b.names]), row: (b.id && now.get(b.id)) || null, bought: b.bought, practice: b.practice };
+    }),
   };
 
   // The index's row over the launch's, because it has the figures.

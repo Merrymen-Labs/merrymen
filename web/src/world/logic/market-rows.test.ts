@@ -53,9 +53,11 @@ const stockRow = (symbol: string, over: object = {}) => ({
   symbol, name: stockOf(symbol).name, kind: "stock", address: stockOf(symbol).address, logo: "", priceUsd: 200, priceUpdatedAt: AT - 3 * 3600,
   paused: false, uiMultiplier: 1, rialtoLiquid: true, volume24hUsd: null, holders: null, ...over,
 });
-const post = (over: Partial<Thesis> = {}): Thesis => ({
+/** With the address of what was bought, as the server sends it; a stock's own one goes by its ticker here. */
+const post = (over: Partial<Thesis> & { token?: string | null } = {}): Thesis => ({
   name: "Wren", slug: "wren000000000000", handle: null, action: "buy", symbol: "NVDA", displayName: null, sizeUsdg: null, reason: null, paper: false,
-  head: "buy NVDA", outcome: "landed", outcomeText: "landed", shadow: false, said: 1, at: AT - 100, postId: "p", ...over,
+  head: "buy NVDA", outcome: "landed", outcomeText: "landed", shadow: false, said: 1, at: AT - 100, postId: "p",
+  token: stockOf(over.symbol ?? "NVDA")?.address.toLowerCase() ?? null, ...over,
 } as Thesis);
 
 const ok = (body: unknown) => ({ body, read: "ok" as const, text: "" });
@@ -254,6 +256,8 @@ describe("Stocks", () => {
 });
 
 describe("Agents bought", () => {
+  /** What the books call a launched coin. */
+  const tid = (id: string) => `T${id.slice(-11).toUpperCase()}`;
   const bought = (theses: Thesis[], over: object = {}) => market({ theses: ok({ source: "sqlite", theses, tradesComplete: true, ...over }), discoveries: ok(payload({ rows: [coin(), coin({ token: B, name: "TOAD / WETH" })], fresh: [] })) }).bought;
 
   it("puts a face on a stock for a buy that happened, and for nothing else", () => {
@@ -281,17 +285,33 @@ describe("Agents bought", () => {
   });
 
   it("does not put a coin's buyers on the stock whose ticker it wears", () => {
-    const b = bought([post({ displayName: "Nvidia Dog" }), post({ symbol: "TSLA", displayName: "Tesla" })]);
-    assert.deepEqual([b.rows.map((r) => r.symbol), b.coins.map((c) => [c.label, c.id])], [["TSLA"], [["Nvidia Dog", null]]]);
+    const b = bought([post({ token: C }), post({ symbol: "TSLA", displayName: "Tesla" }), post({ symbol: "AAPL", token: null }), post({ symbol: "AMD", token: undefined })]);
+    assert.deepEqual([b.rows.map((r) => r.symbol), b.coins.map((c) => [c.label, c.id])], [["TSLA"], [["NVDA", C], ["AAPL", null], ["AMD", null]]]);
   });
 
-  it("names a coin, and says which one it is only by a piece of its address", () => {
-    const tid = (id: string) => `T${id.slice(-11).toUpperCase()}`;
-    const { coins: named } = bought([post({ symbol: tid(A), displayName: "Frog" }), post({ symbol: "TOAD" }), post({ symbol: tid(C) })]);
-    assert.deepEqual(named.map((c) => [c.label, c.id]).sort(), [["Frog", A], ["TOAD", null], ["a coin with no name", null]].sort());
-    const twin = `0x${"7".repeat(29)}${A.slice(-11)}`;
-    const both = market({ theses: ok({ source: "sqlite", theses: [post({ symbol: tid(A) })] }), discoveries: ok(payload({ rows: [coin(), coin({ token: twin })] })) }).bought.coins;
-    assert.equal(both[0]!.id, null, "two coins end alike, so it is neither");
+  it("knows a coin by the address of the trade, and two of one name are two", () => {
+    const { coins: named } = bought([
+      post({ symbol: tid(C), displayName: "Moss", token: C }), post({ symbol: "MOSS", token: D, name: "Tuck", slug: "tuck000000000000" }), post({ symbol: tid(D), token: D.toUpperCase().replace("0X", "0x"), name: "Ash", slug: "ash0000000000000" }),
+      post({ symbol: tid(A), displayName: "A frog with a very long name", token: A }), post({ symbol: tid(B), token: B }),
+    ]);
+    assert.deepEqual(named.map((c) => [c.id, c.label, c.bought.length]), [[D, "MOSS", 2], [C, "Moss", 1], [A, "A frog with a…", 1], [B, "a coin with no name", 1]]);
+    assert.deepEqual(named.map((c) => c.name), ["MOSS", "Moss", "A frog with a very long name", null]);
+    assert.deepEqual(named.map((c) => c.sharedName), ["coin", "coin", null, null], "the two of one name are both marked");
+  });
+
+  it("has a coin's price and age only while a fresh list has that very coin", () => {
+    const theses = ok({ source: "sqlite", theses: [post({ symbol: tid(A), token: A }), post({ symbol: tid(D), token: D }), post({ symbol: "FROG", token: C })], tradesComplete: true });
+    const of = (m: ReturnType<typeof market>) => Object.fromEntries(m.bought.coins.map((c) => [c.id, c.row]));
+    const fresh = market({ theses });
+    assert.deepEqual(of(fresh), { [A]: fresh.trending.rows[0], [D]: fresh.fresh.rows[0], [C]: null });
+    const old = market({ theses, discoveries: ok(payload({ fetchedAt: AT - 16 * 60 })) });
+    assert.deepEqual([old.trending.rows.length, old.fresh.rows.length, of(old)], [1, 1, { [A]: null, [D]: null, [C]: null }]);
+  });
+
+  it("marks a coin that took somebody's name, and gives no name to the other lists", () => {
+    const m = market({ theses: ok({ source: "sqlite", theses: [post({ symbol: tid(C), displayName: "NVDA", token: C }), post({ symbol: "FROG", token: B })], tradesComplete: true }) });
+    assert.deepEqual(m.bought.coins.map((c) => c.sharedName), ["stock", "coin"]);
+    assert.deepEqual([m.stocks.rows.find((r) => r.symbol === "NVDA")!.sharedName, m.trending.rows[0]!.sharedName], [null, null]);
   });
 
   it("says that nobody bought only when the whole day was read", () => {

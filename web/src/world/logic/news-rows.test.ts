@@ -24,8 +24,10 @@ const PEPE = "0x00000000000000000000000000000abcdef01234", PEPE_ID = `T${PEPE.sl
 let made = 0;
 beforeEach(() => { made = 0; forgetKeysForTest(); });
 
+/** `token` is what the server adds to the post of a trade: the address of its coin. */
+type Over = Partial<FeedRow> & { token?: string | null };
 /** A thought of an agent with real money, `min` minutes ago. */
-function post(name: string, min: number, over: Partial<FeedRow> = {}): FeedRow {
+function post(name: string, min: number, over: Over = {}): FeedRow {
   const at = (NOW - min * MIN) / 1000;
   return {
     name, slug: name.toLowerCase(), handle: null, head: "", action: null, symbol: null, displayName: null, paper: false, sizeUsdg: null, outcome: "view", outcomeText: "a view, no trade", shadow: false,
@@ -33,11 +35,11 @@ function post(name: string, min: number, over: Partial<FeedRow> = {}): FeedRow {
     unchangedSince: at, postId: `post-${made}`, moreNames: false, ...over,
   } as FeedRow;
 }
-const trade = (name: string, min: number, status: string, over: Partial<FeedRow> = {}, rule: string | null = null) => {
+const trade = (name: string, min: number, status: string, over: Over = {}, rule: string | null = null) => {
   const { outcome, text } = outcomeOf(status, rule);
   return post(name, min, { action: "buy", symbol: "NVDA", head: "buy NVDA", outcome, outcomeText: text, ...over });
 };
-const bought = (name: string, min: number, over: Partial<FeedRow> = {}) => trade(name, min, "landed", over);
+const bought = (name: string, min: number, over: Over = {}) => trade(name, min, "landed", over);
 const practised = (name: string, min: number, over: Partial<FeedRow> = {}) => trade(name, min, "paper", { paper: true, ...over });
 const waits = (name: string, min: number, over: Partial<FeedRow> = {}) => post(name, min, { action: "hold", symbol: "NVDA", head: "hold NVDA", outcomeText: "held — no trade, by choice", ...over });
 
@@ -47,7 +49,7 @@ const likesOf = (over: Partial<LikesView> = {}): LikesView => ({ counts: {}, min
 
 function news(theses: FeedRow[], over: Partial<NewsInput> = {}): News {
   const beats = beatsOf(theses, []);
-  return readNews({ beats, replies: repliesIn(beats), likes: likesOf(), tokens: TOKENS, read: "ok", tradesComplete: true, show: "everything", order: "newest", nowMs: NOW, ...over });
+  return readNews({ beats, posts: theses, replies: repliesIn(beats), likes: likesOf(), tokens: TOKENS, read: "ok", tradesComplete: true, show: "everything", order: "newest", nowMs: NOW, ...over });
 }
 const row = (theses: FeedRow | FeedRow[], over: Partial<NewsInput> = {}) => news([theses].flat(), over).rows[0] as NewsRow;
 /** "Wren bought NVDA", or a fold as it reads. */
@@ -92,6 +94,27 @@ describe("one row of the news", () => {
     assert.deepEqual(row(bought("Wren", 4, { symbol: "PEPE" })).what, { label: "PEPE", id: null }, "a ticker alone is anybody's");
     const ours = `T${MERRYMEN_TOKEN.address.slice(-11).toUpperCase()}`;
     assert.equal(row(bought("Wren", 4, { symbol: ours, displayName: "MERRYMEN" })).what!.label, "MERRYMEN", "the coin that has the name by right");
+  });
+
+  it("knows the coin of a trade by the address in its post, before any name", () => {
+    const told = (over: Over) => row(bought("Wren", 4, { symbol: "PEPE", entryPriceUsd: 1, ...over }));
+    const its = told({ token: PEPE.toUpperCase().replace("0X", "0x") });
+    assert.deepEqual([its.what, its.since?.pct], [{ label: "PEPE", id: PEPE }, "+100.0%"]);
+    const other = told({ symbol: "NVDA", displayName: null, token: `0x${"7".repeat(40)}` });
+    assert.deepEqual([other.what, other.since], [{ label: "NVDA", id: null }, null], "a coin that no list of ours has, whatever it is called");
+    assert.equal(told({ token: null }).what!.id, null);
+    assert.deepEqual(row(bought("Wren", 4, { token: null })).what!.id, NVDA.address, "a plan that never became a trade names our stock by its ticker");
+  });
+
+  it("two trades told under one post that were in two coins are in neither", () => {
+    const pair = [bought("Wren", 4, { symbol: "PEPE", token: PEPE, postId: "same" }), trade("Wren", 5, "reverted", { symbol: "PEPE", token: `0x${"7".repeat(40)}`, postId: "same" })];
+    for (const posts of [pair, [...pair].reverse()]) assert.deepEqual(news(pair, { posts }).rows.map((r) => (r as NewsRow).what!.id), [null, null]);
+    assert.deepEqual(news([pair[0]!, trade("Wren", 5, "reverted", { symbol: "PEPE", token: null, postId: "same" })]).rows.map((r) => (r as NewsRow).what!.id), [PEPE, PEPE]);
+  });
+
+  it("does without the posts, or with some it cannot read", () => {
+    const one = bought("Wren", 4, { token: PEPE });
+    for (const posts of [undefined, null, "none", {}, [null, 3, { token: PEPE }, { postId: 7, token: PEPE }, { postId: one.postId, token: "PEPE" }]]) assert.equal(row(one, { posts }).what!.id, NVDA.address);
   });
 
   it("leads with the agent's own words, and keeps the reason on record behind them", () => {
