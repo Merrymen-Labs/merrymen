@@ -7,15 +7,19 @@ import { useFrame } from "../../../frame/frame";
 import { useLanguagePicker } from "../../../logic/useLanguagePicker";
 import { showMeAround } from "../../first/tour-call";
 import { useMaybeTent } from "../form";
+import { agree, useAllowed } from "../../../voice/allowed";
 import type { Speak } from "../figures";
 import { Head, Line, Under, useOpenLine } from "../line";
 import { ring } from "../scene";
 import type { First } from "../tell";
 
 const TASTES: readonly { art: ArtName; sound: Parameters<typeof play>[0]; word: "sound_bell" | "sound_bow" | "sound_wood" | "sound_coin" }[] = [{ art: "bell", sound: "bell", word: "sound_bell" }, { art: "bow", sound: "twang", word: "sound_bow" }, { art: "door", sound: "knock", word: "sound_wood" }, { art: "coin", sound: "clack", word: "sound_coin" }];
+/** What was recorded is his own. For every other sentence somebody has to be asked, and who that is stands beside the switch before anything goes there. */
+function Everything({ say }: { say: Speak }) { const { service, yes } = useAllowed(); return service ? <Flip on={yes} onFlip={(to) => { agree(to); }} label={say("sound_any")} hint={say("sound_anyM", { service })} /> : null; }
 export function Sounds({ say }: { say: Speak }) {
   const on = useSound(), { world } = useFrame();
   return <><Flip on={on} onFlip={(to) => { setSound(to); if (to) { play("bell"); ring(world); giggle(); } }} label={say("sound_l")} />
+    {on ? <Everything say={say} /> : null}
     {on ? <p className="s-tastes"><Touch className="s-taste" label={say("sound_voice")} onPress={() => { utter("laugh"); }}><Art name="sound" size={44} /></Touch>{TASTES.map((t) => <Touch key={t.art} className="s-taste" label={say(t.word)} sound={t.sound} onPress={() => { if (t.art === "bell") ring(world); }}><Art name={t.art} size={44} /></Touch>)}</p> : null}</>;
 }
 export function Calm({ say }: { say: Speak }) { const calm = useCalm(); return <Flip on={calm} onFlip={(to) => { setCalm(to); }} label={say("calm_l")} />; }

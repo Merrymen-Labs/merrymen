@@ -81,7 +81,7 @@ test("the voice moves the letters with it, also in silence, and it stops when it
 
 test("the same one always writes at the same pace, and with sound on nobody beeps where nobody has a voice", async () => {
   const page = await testDom(), made = engine(); try {
-    const took = async (seed: string) => { const at: number[] = [], t0 = performance.now(); await new Promise<void>((r) => { babble("one two three four five", { seed, onSyllable: () => at.push(performance.now() - t0), onEnd: r }); }); assert.equal(at.length, syllables("one two three four five").length); return at.at(-1)!; };
+    const took = async (seed: string) => { const at: number[] = [], t0 = performance.now(); await new Promise<void>((r) => { babble("one two three four five", { seed, onSyllable: () => at.push(performance.now() - t0), onEnd: () => r() }); }); assert.equal(at.length, syllables("one two three four five").length); return at.at(-1)!; };
     // The five paces are 78, 82, 86, 90 and 94 thousandths of a second: over five words that is a tenth of a second from end to end.
     const a = await took("robin"), b = await took("robin"); assert.ok(Math.abs(a - b) < 45, `${a.toFixed(0)} and ${b.toFixed(0)}`);
     touch(page.dom); page.dom.window.localStorage.setItem("merrymen.sound", "on"); play("tick"); const before = made.started; let ended = 0; babble("Hello there", { seed: "robin", pace: 0.02, onEnd: () => { ended++; } }); await wait(300); assert.equal(made.started, before, "a voice is recorded, never made up"); assert.equal(ended, 1);

@@ -155,7 +155,7 @@ export const SETTINGS = {
 
   // Sound and language
   bell_s: "My sounds are {sound}, and I speak {language}.",
-  sound_n: "Sounds", sound_s: "My sounds are {v}.", sound_m: "My voice, and small sounds of wood, rope and paper. What I say always stands on the page too. It stays in this browser. While this page is in the background, its title counts trades that landed, and a bell rings for them.", sound_l: "Sounds", sound_voice: "My laugh", sound_bell: "The bell", sound_bow: "The bow", sound_wood: "A knock", sound_coin: "A coin",
+  sound_n: "Sounds", sound_s: "My sounds are {v}.", sound_m: "My voice, and small sounds of wood, rope and paper. What I say always stands on the page too. The choice stays in this browser. While this page is in the background, its title counts trades that landed, and a bell rings for them.", sound_l: "Sounds", sound_any: "My trades and answers out loud", sound_anyM: "To say something new I send that sentence to {service}, the company that made my voice. Only my own sentences go there.", sound_voice: "My laugh", sound_bell: "The bell", sound_bow: "The bow", sound_wood: "A knock", sound_coin: "A coin",
   calm_n: "Moving or still", calm_s1: "I {v}.", calm_v1: "keep still", calm_s0: "I {v}.", calm_v0: "move about", calm_m: "Still, nothing swings or slides. It stays in this browser.", calm_l: "Keep still",
   language_n: "Language", language_s: "I speak {v}.", language_m: "The page opens anew in that language. It stays in this browser.", language_f: "Language",
   tour_n: "A look around", tour_s: "I can {v} once more.", tour_v: "show you around",

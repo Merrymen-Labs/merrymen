@@ -21,12 +21,14 @@ const IDLE = 0.55;
 const HEARD = 0.012;
 /** Seconds of opened sound that stay ready: under eight megabytes. */
 const KEPT = 40;
+/** How loud our recorded sentences are, by the measure in `look`. */
+const LOUD = 0.13;
 /** The mouth is told how loud it is so many times a second. */
 const STEP = 1 / 30;
 /** A sentence waits for the body at most so long, and for its own recording so long, in seconds. After that the words come without it. */
 const BREATH = 0.95, PATIENCE = 0.45;
 
-export type Got = { b: AudioBuffer; from: number; loud: Float32Array };
+export type Got = { b: AudioBuffer; from: number; loud: Float32Array; /** How much louder or softer it is played than it is. */ level: number };
 type Now = { line: boolean; key: Utter | ""; idle: boolean; rank: number; at: number; secs: number; got: Got; off(fade: number): void };
 let c: AudioContext, bus: GainNode, tell: (on: boolean) => void = () => {}; const now: Now[] = [];
 /** The one sound engine of the page, and who wants to know that somebody is heard: everything else gets quieter then. */
@@ -40,19 +42,21 @@ export function table(who: Body): Promise<Voice | null> {
 function load(url: string, soon = false): Promise<ArrayBuffer | null> {
   let p = bytes.get(url); if (!p) { p = fetch(url, { priority: soon ? "high" : "low" } as RequestInit).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); bytes.set(url, p); void p.then((b) => { if (!b) bytes.delete(url); }); } return p;
 }
-/** Opened once and kept while there is room. The browser does that beside the page, not on it. */
+/** Opened once and kept while there is room. The browser does that beside the page, not on it. `data`: a sentence that was made just now, not one of our files. */
 export function open(url: string, data?: ArrayBuffer): Promise<Got | null> {
   const have = got.get(url); if (have) { got.delete(url); got.set(url, have); return Promise.resolve(have); }
   let p = opening.get(url); if (!p) {
     p = (async () => {
-      try { const raw = data ?? (await load(url, true)); if (!raw) return null; const g = look(await c.decodeAudioData(raw.slice(0))); got.set(url, g); let all = 0; for (const [k, v] of [...got].reverse()) if ((all += v.b.duration) > KEPT && k !== url) got.delete(k); return g; } catch { return null; } finally { opening.delete(url); }
+      try { const raw = data ?? (await load(url, true)); if (!raw) return null; const g = look(await c.decodeAudioData(raw.slice(0)), !!data); got.set(url, g); let all = 0; for (const [k, v] of [...got].reverse()) if ((all += v.b.duration) > KEPT && k !== url) got.delete(k); return g; } catch { return null; } finally { opening.delete(url); }
     })(); opening.set(url, p);
   } return p;
 }
-/** Where it begins, and how loud it is from one step to the next. */
-function look(b: AudioBuffer): Got {
-  const d = b.getChannelData(0), r = b.sampleRate, n = Math.max(1, Math.round(r * STEP)), loud = new Float32Array(Math.ceil(d.length / n)); let from = 0; for (let i = 0; i < Math.min(d.length, r * 0.2); i++) if (Math.abs(d[i]!) > HEARD) { from = i / r; break; }
-  for (let k = 0; k < loud.length; k++) { let s = 0, m = 0; for (let i = k * n; i < Math.min(d.length, (k + 1) * n); i += 4) { s += d[i]! * d[i]!; m++; } loud[k] = Math.min(1, Math.sqrt(s / Math.max(1, m)) * 5.5); } return { b, from, loud };
+/** Where it begins, and how loud it is from one step to the next. One of our files begins at once and is as loud as the others; what was `made` just now is brought to that. */
+function look(b: AudioBuffer, made: boolean): Got {
+  const d = b.getChannelData(0), r = b.sampleRate, n = Math.max(1, Math.round(r * STEP)), loud = new Float32Array(Math.ceil(d.length / n)); let from = 0; for (let i = 0; i < Math.min(d.length, r * (made ? 1 : 0.2)); i++) if (Math.abs(d[i]!) > HEARD) { from = i / r; break; }
+  for (let k = 0; k < loud.length; k++) { let s = 0, m = 0; for (let i = k * n; i < Math.min(d.length, (k + 1) * n); i += 4) { s += d[i]! * d[i]!; m++; } loud[k] = Math.sqrt(s / Math.max(1, m)); }
+  let level = 1; if (made) { const heard = loud.filter((x) => x > 0.01); let peak = 0; for (let i = 0; i < d.length; i += 3) peak = Math.max(peak, Math.abs(d[i]!)); if (heard.length) level = Math.min(2.5, 0.85 / Math.max(peak, 0.01), LOUD / Math.sqrt(heard.reduce((a, x) => a + x * x, 0) / heard.length)); }
+  for (let k = 0; k < loud.length; k++) loud[k] = Math.min(1, loud[k]! * level * 5.5); return { b, from, loud, level };
 }
 /** Fetches what is likely to be heard first, three at a time and after everything else. `words`: the sentences too, for whoever reads English. */
 export async function warm(who: Body, words: boolean, may: () => boolean): Promise<void> {
@@ -61,13 +65,15 @@ export async function warm(who: Body, words: boolean, may: () => boolean): Promi
   if (c) for (const l of s.slice(0, 5)) if (l[0] && may()) await open(l[0][0]); /* the first touches are answered without a wait */
 }
 
+/** What somebody has recorded, once it is here. */
+export const known = (who: Body): Voice | undefined => tables.get(who);
 /** Fetches these sentences, as far as they were recorded, so that they come without a wait. */
 export async function ready(who: Body, texts: readonly string[], may: () => boolean): Promise<void> { const t = await table(who); for (const x of texts) { const u = t?.lines[x]?.[0]; if (u && !bytes.has(u)) { if (!may()) return; await load(u); } } }
 
 // ── one at a time ───────────────────────────────────────────────────────────
 const top = (): Now | undefined => now[now.length - 1], left = (n: Now) => n.at + n.secs - c.currentTime;
 function begin(g: Got, o: { line: boolean; key: Utter | ""; idle?: boolean; rank: number; secs: number; /** Seconds until it begins. */ wait?: number; /** So much of it is left out. */ skip?: number; end?: () => void }): Now {
-  const src = c.createBufferSource(), v = c.createGain(), full = o.idle ? IDLE : 1, skip = o.skip ?? 0, at = c.currentTime + (o.wait ?? 0), rise = skip ? 0.03 : 0.006; let over = false; src.buffer = g.b; src.connect(v); v.connect(bus);
+  const src = c.createBufferSource(), v = c.createGain(), full = (o.idle ? IDLE : 1) * g.level, skip = o.skip ?? 0, at = c.currentTime + (o.wait ?? 0), rise = skip ? 0.03 : 0.006; let over = false; src.buffer = g.b; src.connect(v); v.connect(bus);
   v.gain.setValueAtTime(0.0001, at); v.gain.exponentialRampToValueAtTime(full, at + rise); src.start(at, Math.max(0, g.from + skip - 0.004));
   const gone = () => { over = true; clearTimeout(clock); const i = now.indexOf(me); if (i >= 0) now.splice(i, 1); if (!now.length) tell(false); o.end?.(); };
   const me: Now = { line: o.line, key: o.key, idle: o.idle ?? false, rank: o.rank, at: at - skip, secs: o.secs, got: g, off(fade) { if (over) return; const t = c.currentTime; try { v.gain.cancelScheduledValues(t); v.gain.setValueAtTime(t < at ? 0.0001 : t < at + rise ? Math.max(0.0001, v.gain.value) : full, t); v.gain.exponentialRampToValueAtTime(0.0001, t + fade); src.stop(t + fade + 0.01); } catch { /* it had not begun */ } gone(); } };

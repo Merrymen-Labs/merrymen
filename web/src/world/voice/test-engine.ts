@@ -19,7 +19,7 @@ class Param {
 }
 
 export function testEngine(o: { state?: "running" | "suspended"; /** Milliseconds until it wakes. */ wakes?: number } = {}) {
-  const made = { engines: 0, heard: [] as Heard[], opened: [] as string[], fetched: [] as string[], /** So many seconds every file is on its way. */ slow: 0, /** The clock of the engine, in seconds. */ now: () => 0, state: o.state ?? "running" as string };
+  const made = { engines: 0, voices: 0, heard: [] as Heard[], opened: [] as string[], fetched: [] as string[], /** What the server is asked for a voice: `null` where it is not reached. */ server: null as null | ((init: RequestInit | undefined) => Response | Promise<Response>), asked: [] as string[], /** So many seconds every file is on its way. */ slow: 0, /** The clock of the engine, in seconds. */ now: () => 0, state: o.state ?? "running" as string };
   const born = performance.now(), clock = () => (performance.now() - born) / 1000 + 1; made.now = clock;
   const node = () => { const n = { outs: [] as unknown[], connect(to: unknown) { n.outs.push(to); return to; }, disconnect() {}, gain: new Param(), frequency: new Param(), Q: new Param(), delayTime: new Param(), type: "" }; return n; };
   const source = () => {
@@ -36,10 +36,13 @@ export function testEngine(o: { state?: "running" | "suspended"; /** Millisecond
   }
   Object.defineProperty(globalThis, "AudioContext", { configurable: true, writable: true, value: Fake });
   const was = globalThis.fetch, files = new Map<string, Sheet>();
-  globalThis.fetch = (async (url: string) => { made.fetched.push(String(url)); if (made.slow) await new Promise((r) => setTimeout(r, made.slow * 1000)); const s = files.get(String(url)); return s ? new Response(JSON.stringify(s)) : new Response("", { status: 404 }); }) as typeof fetch;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    if (String(url) === "/api/speak") { made.asked.push(init?.method === "POST" ? `${(JSON.parse(String(init.body)) as { text: string }).text}` : "GET"); if (!made.server) throw new TypeError("no way there"); return made.server(init); } made.fetched.push(String(url)); if (made.slow) await new Promise((r) => setTimeout(r, made.slow * 1000)); const s = files.get(String(url)); return s ? new Response(JSON.stringify(s)) : new Response("", { status: 404 }); }) as typeof fetch;
   return Object.assign(made, {
     /** From now on this file is there, and lasts so long. A decoder may put a little silence before it. */
     file(file: string, secs: number, lead = 0.02) { files.set(file, { file, secs, lead }); },
+    /** What the server hands back: so long a sound, with when its words begin in milliseconds. A made voice breathes before it speaks. */
+    voiced(secs: number, words: number[], lead = 0.3) { made.voices++; return new Response(JSON.stringify({ file: `made-${made.voices}`, secs, lead }), { headers: { "x-words": words.join(",") } }); },
     /** Nobody else speaks while somebody does: whoever comes next begins when the one before has nearly faded. */
     alone() { const l = [...made.heard].sort((a, b) => a.from - b.from); for (let i = 1; i < l.length; i++) assert.ok(l[i]!.from >= l[i - 1]!.to - 0.14, `${l[i]!.file} begins at ${l[i]!.from.toFixed(2)}, ${l[i - 1]!.file} is heard until ${l[i - 1]!.to.toFixed(2)}`); },
     away() { globalThis.fetch = was; delete (globalThis as Record<string, unknown>).AudioContext; },

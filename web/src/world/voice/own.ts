@@ -10,9 +10,11 @@ import { REFUSED } from "../logic/refusals";
 import { HOME } from "../places/home/words";
 import { SHOW } from "../words-show";
 
+/** The page asks for a sentence or two at a time, so each half of a pair counts too. */
+const halves = (t: string) => new Set([t, ...t.split(/(?<=[.!?])\s+/)]);
 const HOLE = "(?:[^.!?\\n]|\\.(?=\\S)){1,48}?", letters = (t: string) => t.replace(/\{\w+\}/g, "").replace(/\P{L}/gu, "").length;
 /** A fixed sentence with too few letters of its own would let any words through. */
-const LINES = [...Object.values(HOME), ...Object.values(SHOW), ...Object.values(REFUSED), ...WHY_CODES.map((c) => why(c, false).say)].filter((t) => /[.!?]$/.test(t) && letters(t) >= 4)
+const LINES = [...Object.values(HOME), ...Object.values(SHOW), ...Object.values(REFUSED), ...WHY_CODES.map((c) => why(c, false).say)].flatMap((t) => [...halves(t)]).filter((t) => /[.!?]$/.test(t) && letters(t) >= 4)
   .map((t) => new RegExp(t.split(/\{\w+\}/).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(HOLE) + "(?=\\s|$)", "y"));
 /** Letters and digits only, with one space between words: what a voice says, whatever signs stood round it. */
 const bare = (t: string) => t.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
