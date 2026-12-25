@@ -139,7 +139,7 @@ export class Drawn implements World {
   private now: { a: Act; done: () => void } | null = null; private still = 0; private alone = 0; private see0: Vector3 | "you" = "you"; private held = false; private readonly told2 = new Map<string, Object3D | Vector3>();
   act(a: Act): Promise<void> {
     this.film?.end(); const me = this.me, turn = ++this.turn; if (!me || this.place !== "home" || this.off) { if (!a.from) this.say("me", a.line); return Promise.resolve(); }
-    const play = () => new Promise<void>((done) => { this.now = { a, done }; this.begin(); }), stays = () => turn === this.turn && me === this.me && this.place === "home" && !this.off, go = (): Promise<void> => { const b = this.toybox; return b?.own ? b.leaveAll().then(() => (stays() ? play() : undefined)) : play(); }; if (!a.from || this.calm) return go();
+    const play = () => new Promise<void>((done) => { this.now = { a, done }; this.begin(); }), stays = () => turn === this.turn && me === this.me && this.place === "home" && !this.off, go = (): Promise<void> => { const b = this.toybox; return b?.busy ? b.leaveAll().then(() => (stays() ? play() : undefined)) : play(); }; if (!a.from || this.calm) return go();
     // Somebody who comes over needs a body first. If anything else happens meanwhile, they stay where they are.
     return this.call(a.from.look).then((g) => { if (turn !== this.turn || me !== this.me || this.place !== "home" || this.off) { g?.dispose(); return; } this.guest = g; return go(); });
   }
@@ -199,7 +199,7 @@ export class Drawn implements World {
     b.may = this.may; return b;
   }
   toys(may: "all" | "poke" | null) {
-    if (may === this.may) return; const was = this.pose, b = this.toybox; this.may = may; if (b) b.may = may; if (b?.own && !may) { void b.leaveAll().then(() => this.settle()); return; }
+    if (may === this.may) return; const was = this.pose, b = this.toybox; this.may = may; if (b) b.may = may; if (b?.busy && !may) { void b.leaveAll().then(() => this.settle()); return; }
     if (this.pose !== was && !this.way) this.settle(); // whoever is on the way does it when they are there
   }
   toy(name: ToyName) { return this.place === "home" && !this.film && !this.way && !this.off ? this.toybox?.start(name) ?? false : false; }

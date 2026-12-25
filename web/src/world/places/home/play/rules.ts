@@ -15,7 +15,7 @@ export const comesFirst = ({ s, locked, stopping, asked }: Moment): boolean => l
 export const WORDS = ["poke", "stroke", "tickle", "lift", "throw"] as const satisfies readonly ToyName[];
 
 export type Key = keyof typeof PLAY;
-/** What is said to a piece of news. The big one is not lifted, he lifts. */
+/** What is said to a piece of news. The big one is not lifted, he lifts; and where nobody wants much movement, nobody pretends that there was any. */
 export function lineOf(n: ToyNews): Key | null {
-  if (n.is === "tired" || n.is === "no") return n.is; const is = { on: "On", over: "Over", caught: "Caught" }[n.is], big = `${n.toy}Big${is}`, key = n.big && big in PLAY ? big : `${n.toy}${is}`; return key in PLAY ? (key as Key) : null;
+  if (n.is === "tired" || n.is === "no") return n.is; const is = { on: "On", over: "Over", caught: "Caught" }[n.is], key = [n.still && !n.big && `${n.toy}Still${is}`, n.big && `${n.toy}Big${n.still && n.is === "on" ? "Over" : is}`, `${n.toy}${is}`].find((k): k is Key => !!k && k in PLAY); return key ?? null;
 }

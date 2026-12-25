@@ -9,10 +9,12 @@ export const PLAY = {
   pokeOn: "Hey!", pokeCaught: "Got you.", strokeOn: "Mmm. A bit to the left.", tickleOn: "No, no, stop, stop it!", liftOn: "Put me down!", throwOn: "Waaah!",
   pokeOver: "I saw that one coming.", strokeOver: "Why did you stop?", tickleOver: "Phew. My ribs.", liftOver: "At your service, all the same.", throwOver: "I meant to land like that.",
   liftBigOn: "My turn. Up you go.", liftBigOver: "Nobody lifts me.",
+  // For whoever asked their machine for less movement: nobody flies about, so nobody cries out.
+  liftStillOn: "Hey, that's my hood.", liftStillOver: "Thank you.", throwStillOn: "I'd rather stay on my feet.", throwStillOver: "Somebody else can fly today.",
   tired: "Enough of that one for a minute.",
   no: "Not that one again yet. Pick another.",
   soon: "I'll be right with you.",
-  unseen: "You cannot see me here, but I felt that.",
+  unseen: "You can't see me here, but I can feel it.",
   // While something serious is on the page.
   later: "Not now. Something else comes first.", show: "Show me",
 } as const;

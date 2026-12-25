@@ -124,16 +124,16 @@ export class Toys {
   private told() { const n = this.what; if (this.said || !n || n === "tired" || n === "touched") return; this.said = true; this.tell("over"); }
   private leave() { this.waiting?.(); if (this.what === "touched") { this.loose(); this.what = null; } }
   /** Given back to himself, exactly where he stands by himself. */
-  give() { if (this.own) { this.loose(); this.own = false; this.body.give(); this.what = null; if (this.moved) { this.moved = false; this.h.stage.look(this.h.shot()); } } const g = this.gone; this.gone = null; g?.ok(); }
+  give() { this.uncalm(); if (this.own) { this.loose(); this.own = false; this.body.give(); this.what = null; if (this.moved) { this.moved = false; this.h.stage.look(this.h.shot()); } } const g = this.gone; this.gone = null; g?.ok(); }
   /** Something real has happened: everything is let go, and he is home before it begins. Whoever asks twice waits for the same thing. */
   leaveAll(): Promise<void> {
-    this.read.off(); if (this.gone) return this.gone.all; if (!this.own) return Promise.resolve(); const s = this.h.stand(); this.loose(); this.what = null; this.body.home(V.set(...s.at), s.yaw); this.h.me.play("idle", { soft: 0.1 }); if (this.moved) { this.moved = false; this.h.stage.look({ ...this.h.shot(), eager: 9 }); }
+    this.read.off(); if (this.gone) return this.gone.all; this.uncalm(); if (!this.own) return Promise.resolve(); const s = this.h.stand(); this.loose(); this.what = null; this.body.home(V.set(...s.at), s.yaw); this.h.me.play("idle", { soft: 0.1 }); if (this.moved) { this.moved = false; this.h.stage.look({ ...this.h.shot(), eager: 9 }); }
     let ok!: () => void; const all = new Promise<void>((r) => { ok = r; }); this.gone = { left: 0.27, all, ok }; return all;
   }
   private gone: { left: number; all: Promise<void>; ok: () => void } | null = null;
 
   step(dt: number) {
-    this.t += dt; this.feel(dt); this.dust.step(dt); this.h.me.root.updateMatrixWorld(); if (this.fly.visible) this.fly.position.copy(this.led).setZ(this.led.z + 0.05); if (this.calmed && !this.calmed(dt)) this.calmed = null;
+    this.t += dt; this.feel(dt); this.dust.step(dt); this.h.me.root.updateMatrixWorld(); if (this.fly.visible) this.fly.position.copy(this.led).setZ(this.led.z + 0.05); this.calmed?.(dt);
     if (this.gone) { this.body.step(dt); if ((this.gone.left -= dt) <= 0) this.give(); return; }
     const now = this.wall(), m = this.may ? this.read.tick(now) : null; if (m) this.hear(m, now);
     // On a page that scrolls, a finger that begins to scroll never says that it has left.
@@ -148,10 +148,21 @@ export class Toys {
   private enough(n: ToyName) { const { h, body } = this; this.read.off(); this.loose(); this.what = "tired"; h.news({ toy: n, is: "tired" }); const self = this; if (body.mode === "held") body.fly(0, 0, 0); this.run((function* (): Script { yield () => body.mode !== "air"; yield* self.back(); yield* self.arms(2.4); })()); }
   private refuse(n: ToyName) { const { h } = this; h.news({ toy: n, is: "no" }); if (h.calm() || this.what) return; this.take(); this.what = "tired"; const self = this; this.run((function* (): Script { yield* self.arms(1.3); })()); }
   private *arms(secs: number): Script { const me = this.h.me; me.feel("firm"); me.play("fold", { soft: 0.16 }); me.bend("head", -0.06, 0, 0.06); yield secs * 0.45; me.feel("cross"); yield secs * 0.35; me.feel("sly"); yield secs * 0.2; me.bend("head", 0); me.play("idle", { soft: 0.22 }); yield 0.1; }
-  /** For whoever wants less movement: a face and one small pose. */
+  /** For whoever wants less movement: a face and one small, slow pose. He stays where he is, and says so instead of crying out. */
   private calmly(n: ToyName) {
-    const { me } = this.h, look: Partial<Record<ToyName, [Mood, Move | null]>> = { poke: ["wonder", null], stroke: ["sleep", null], tickle: ["laugh", null], lift: ["shock", null], throw: ["shock", null] }, [mood] = look[n] ?? ["glad", null]; me.feel(mood); this.h.news({ toy: n, is: "on" }); this.patience.spend(n, 2, this.t); let left = 1.8; this.calmed = (dt) => { if ((left -= dt) > 0) return true; me.feel("glad"); this.h.news({ toy: n, is: "over" }); return false; };
+    const { me } = this.h, w = 4.5, big = this.big, tell = (is: "on" | "over") => this.h.news(big && n === "lift" ? { toy: n, is, big: true, still: true } : { toy: n, is, still: true }), belly = (x: number) => me.root.localToWorld(V.set(x, 0.06, 0.13)), hood = me.body.name === "wren" ? "tip" : "hood"; this.uncalm(); let left = 1.9;
+    if (n === "poke") { me.feel("wonder"); me.bend("spine", -0.07, 0, 0.05, w); me.bend("head", 0.03, 0, -0.08, w); }
+    else if (n === "stroke") { me.feel("sleep"); me.bend("neck", 0.05, 0, -0.1, w); me.bend("head", 0.08, 0, -0.14, w); me.bend("shoulderL", 0, 0, 0.1, w); me.bend("shoulderR", 0, 0, -0.1, w); }
+    else if (n === "tickle") { me.feel("laugh"); me.bend("spine", 0.2, 0, 0, w); me.bend("head", -0.12, 0, 0.08, w); me.bend("shoulderL", 0, 0, 0.16, w); me.bend("shoulderR", 0, 0, -0.16, w); for (const q of ["L", "R"] as const) me.hand(q, belly(q === "L" ? 0.03 : -0.03), 1, w); }
+    else if (n === "lift" && !big) { me.feel("worry"); me.bend("shoulderL", 0, 0, 0.2, w); me.bend("shoulderR", 0, 0, -0.2, w); me.bend("head", 0.05, 0, 0, w); const up = me.head.getWorldPosition(new Vector3()).add(V.set(0, 0.7, 0)); this.calmPull = (k) => { me.tug = { of: hood, at: up, much: 0.75 * k }; }; }
+    else { me.feel("sly"); void me.also("fold", "arms", { soft: 0.4 }); me.bend("head", 0, 0, 0.06, w); }
+    tell("on"); this.patience.spend(n, 2, this.t);
+    this.calmed = (dt) => { left -= dt; this.calmPull?.(clamp((1.9 - left) / 0.5) * clamp(left / 0.4)); if (left > 0) return true; this.uncalm(); me.feel("glad"); tell("over"); return false; };
   }
+  private calmPull: ((k: number) => void) | null = null;
+  private uncalm() { if (!this.calmed) return; this.calmed = this.calmPull = null; const { me } = this.h; for (const b of BENT) me.bend(b, 0, 0, 0, 4.5); for (const q of ["L", "R"] as const) me.hand(q, null, 1, 4.5); me.tug = null; if (me.above) void me.also(null, "arms", { soft: 0.4 }); }
+  /** Somebody plays with him, or he still holds the small pose of it. */
+  get busy() { return this.own || this.calmed !== null; }
   private calmed: ((dt: number) => boolean) | null = null;
 
   // ── poke ──────────────────────────────────────────────────────────────

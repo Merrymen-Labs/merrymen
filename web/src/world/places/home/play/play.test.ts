@@ -14,10 +14,14 @@ test("no word on this page is one we promised not to say, none is about money, a
 test("the page's own sentence is short, and every answer is one breath long", () => { assert.ok(PLAY.play.split(" ").length <= 6); for (const [key, words] of Object.entries(PLAY)) assert.ok(words.length <= 48, `${key} is ${words.length} letters long`); });
 
 test("every toy has a word to tap, says something when it begins, and something when it is over", () => {
-  assert.deepEqual([...WORDS].sort(), [...TOYS].sort()); for (const toy of TOYS) { assert.ok(PLAY[toy], toy); for (const is of ["on", "over"] as const) { const key = lineOf({ toy, is }); assert.ok(key && PLAY[key], `${toy} ${is}`); } } assert.equal(new Set(WORDS.map((t) => PLAY[t])).size, WORDS.length);
+  assert.deepEqual([...WORDS].sort(), [...TOYS].sort()); for (const toy of WORDS) { assert.ok(PLAY[toy], toy); for (const is of ["on", "over"] as const) { const key = lineOf({ toy, is }); assert.ok(key && PLAY[key], `${toy} ${is}`); } } assert.equal(new Set(WORDS.map((t) => PLAY[t])).size, WORDS.length);
 });
 test("the big one says other things when somebody wants to lift him, and the same as anybody else for the rest", () => {
   const big = (n: Omit<ToyNews, "big">) => lineOf({ ...n, big: true }); assert.equal(big({ toy: "lift", is: "on" }), "liftBigOn"); assert.equal(big({ toy: "lift", is: "over" }), "liftBigOver"); assert.equal(big({ toy: "poke", is: "on" }), "pokeOn"); assert.equal(lineOf({ toy: "poke", is: "caught" }), "pokeCaught"); for (const is of ["tired", "no"] as const) assert.equal(lineOf({ toy: "tickle", is }), is);
+});
+
+test("who asked for less movement never hears that anybody flies or is held up in the air", () => {
+  const still = (n: Omit<ToyNews, "still">) => lineOf({ ...n, still: true }); for (const toy of ["lift", "throw"] as const) for (const is of ["on", "over"] as const) assert.notEqual(still({ toy, is }), lineOf({ toy, is })); assert.equal(still({ toy: "stroke", is: "on" }), "strokeOn"); assert.equal(still({ toy: "lift", is: "on", big: true }), "liftBigOver"); assert.equal(still({ toy: "tickle", is: "tired" }), "tired");
 });
 
 const KINDS: Kind[] = ["reading", "unreached", "visitor", "check", "stopping", "stopped", "ended", "picked", "picked-late", "old", "chain", "wide", "silent", "held", "not-open", "no-executor", "switched-off", "no-money", "no-fee", "unread", "bought", "sold", "refused", "failed", "dropped", "quiet", "no-trades", "never"];

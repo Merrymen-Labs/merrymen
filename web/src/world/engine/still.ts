@@ -2,7 +2,7 @@
  * THE PAINTED WORLD, for where nothing can be drawn: the same evening, land and places, standing still. It keeps the
  * promise of `api.ts`, so the page never asks which one it has.
  */
-import type { Act, Facts, How, PlaceId, Point, Seat, ToyName, World } from "./api";
+import type { Act, Facts, How, PlaceId, Point, Seat, ToyName, ToyNews, World } from "./api";
 import type { Beat } from "./acts";
 import type { Look } from "../look";
 import type { SkyNow } from "./world";
@@ -27,10 +27,11 @@ export class Painted implements World {
   headAt(id: string, out: Point = { x: 0, y: 0, in: false, unit: 0 }): Point | null { if (!id.startsWith("me")) return null; const r = this.rect; out.unit = Math.min(300, r.h * 0.56); out.x = r.x + r.w / 2; out.y = r.y + r.h - 20 - out.unit * (id === "me" ? 0.92 : 0.6); out.in = true; return out; }
   each(f: () => void) { this.subs.add(f); f(); return () => { this.subs.delete(f); }; }
   poke() { return null; }
-  /** Nobody is drawn who could be played with: the page answers in words. */
-  toys() {}
-  toy(name: ToyName) { void name; return false; }
-  onToy() { return () => {}; }
+  /** Nobody is drawn who could be played with. Whoever asks by a word is answered all the same, and the page says it. */
+  toys(may: "all" | "poke" | null) { this.may = may; if (!may) clearTimeout(this.felt); }
+  toy(name: ToyName) { if (!this.may || (this.may === "poke" && name !== "poke")) return false; const tell = (is: ToyNews["is"]) => { for (const f of [...this.ears]) f({ toy: name, is, still: true }); }; clearTimeout(this.felt); tell("on"); this.felt = setTimeout(() => tell("over"), 2400); return true; }
+  onToy(f: (n: ToyNews) => void) { this.ears.add(f); return () => { this.ears.delete(f); }; }
+  private may: "all" | "poke" | null = null; private readonly ears = new Set<(n: ToyNews) => void>(); private felt: ReturnType<typeof setTimeout> | undefined;
   hold() {}
   show() {}
   touch() {}
@@ -38,7 +39,7 @@ export class Painted implements World {
   scrub() {}
   pause() { return () => {}; }
   room(rect: { x: number; y: number; w: number; h: number }) { this.rect = rect; this.paint(); }
-  dispose() { this.subs.clear(); }
+  dispose() { clearTimeout(this.felt); this.ears.clear(); this.subs.clear(); }
   private paint() {
     const c = this.canvas, p = this.pen, W = window.innerWidth, H = window.innerHeight, k = Math.min(2, window.devicePixelRatio || 1), r = this.rect, L = LAND[this.place]; if (!p) return;
     if (c.width !== Math.round(W * k) || c.height !== Math.round(H * k)) { c.width = Math.round(W * k); c.height = Math.round(H * k); } p.setTransform(k, 0, 0, k, 0, 0); p.clearRect(0, 0, W, H);

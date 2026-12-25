@@ -28,14 +28,16 @@ export default function Play() {
   const speak = (key: Key) => { clearTimeout(later.current); setLine(key); const words = say(key); world.say("me", words); babble(words); tell(words); later.current = setTimeout(() => setLine(null), 4200); }, spoken = useRef(speak); spoken.current = speak;
   useEffect(() => () => clearTimeout(later.current), []);
   const heard = useRef(0); useEffect(() => world.onToy((n: ToyNews) => { heard.current++; const key = lineOf(n); if (key) spoken.current(key); }), [world]);
-  // Whoever presses a word gets an answer in every case: also while the page is still being read, and where nobody can be drawn.
-  const ask = (t: ToyName) => { const n = heard.current; if (may && (world.toy(t) || heard.current !== n)) return; speak(may && !world.live && world.headAt("me") ? "unseen" : "soon"); };
+  // Whoever presses a word gets an answer in every case, also while the page is still being read.
+  const ask = (t: ToyName) => { const n = heard.current; if (may && (world.toy(t) || heard.current !== n)) return; speak("soon"); };
+  // Where nobody can be drawn, that is the first thing to say.
+  const [unseen, setUnseen] = useState(false); useEffect(() => world.each(() => { if (world.headAt("me")) setUnseen(!world.live); }), [world]);
 
   const hand = { onPointerDown: (e: PointerEvent) => { if (!e.isPrimary) return; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the finger is gone already */ } world.poke("down", e.clientX, e.clientY); }, onPointerMove: (e: PointerEvent) => { if (e.isPrimary) world.poke("move", e.clientX, e.clientY); }, onPointerUp: (e: PointerEvent) => { if (e.isPrimary) world.poke("up", e.clientX, e.clientY); }, onPointerCancel: (e: PointerEvent) => { if (e.isPrimary) world.poke("off", e.clientX, e.clientY); } };
-  return <>
+  const now: Key = first ? "later" : line ?? (unseen ? "unseen" : "play"); return <>
     {may && <div className="play-hand" aria-hidden="true" {...hand} />}
     <OnHill label={say("label")} top={h < 640 ? 520 : 592} className="home play">
-      <div className="play-said"><Say as="h1" key={first ? "later" : line ?? "play"}>{say(first ? "later" : line ?? "play")}</Say></div>
+      <div className="play-said"><Say as="h1" key={now}>{say(now)}</Say></div>
       {first ? <div className="home-do"><Gold href={asked ? "/home#wants" : "/home"}>{say("show")}</Gold></div> : <div className="play-words" role="group" aria-label={say("with")}>{WORDS.map((t) => <Gold key={t} onPress={() => ask(t)}>{say(t)}</Gold>)}</div>}
     </OnHill>
   </>;

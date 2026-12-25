@@ -67,7 +67,7 @@ export type Facts = {
 /** What can be played with him. None of it touches money: nothing is bought, counted, saved or won by it. */
 export type ToyName = "poke" | "stroke" | "tickle" | "lift" | "throw" | "circle" | "clap" | "walk" | "race" | "acorn" | "apple" | "leaf" | "scarf";
 /** For the words on the page: it began, it is over, he has had enough of it for a minute, or it may not begin now. */
-export type ToyNews = { toy: ToyName; is: "on" | "over" | "tired" | "no" | "caught"; /** It was the big one, whom nobody lifts. */ big?: true };
+export type ToyNews = { toy: ToyName; is: "on" | "over" | "tired" | "no" | "caught"; /** It was the big one, whom nobody lifts. */ big?: true; /** Somebody wants less movement: he stayed where he is. */ still?: true };
 
 export type Point = { x: number; y: number; /** In front of the camera and drawn. */ in: boolean; /** Page pixels for one body height there. */ unit: number };
 
