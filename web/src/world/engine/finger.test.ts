@@ -16,6 +16,10 @@ const rub = (x: number, y: number, by: number, each: number, n: number): Step[] 
 test("a tap on him is a poke, and he gives way before anybody knows that", () => { assert.deepEqual(play([[0, 0.05, 0.1], [0.08, 0.05, 0.1]]).said, ["press", "poke"]); });
 test("held for a third of a second it takes him by the hood; let go it drops him", () => { assert.deepEqual(play([[0, 0, 0.1], [0.5, 0, 0.1], [0.9, 0, 0.5], [1.6, 0, 0.5]]).said, ["press", "lift", "drop"]); });
 test("pulled away without waiting it lifts him too", () => { assert.deepEqual(play([[0, 0, 0.1], [0.15, 0, 0.5], [1.2, 0, 0.6], [1.6, 0, 0.6]]).said, ["press", "lift", "drop"]); });
+test("a finger that he has caught may rest there; pulled away it takes him along, and the next one is an ordinary finger", () => {
+  const r = new Reader(), rest = (from: number, to: number) => { for (let t = from; t < to; t += 1 / 60) { const m = r.tick(t); if (m) return m; } return null; };
+  r.press(0, 0, 0.1, "body"); r.kept = true; assert.equal(rest(0, 3), null); assert.equal(r.release(3), "leave"); r.press(4, 0, 0.1, "body"); r.kept = true; assert.equal(rest(4, 5), null); assert.equal(r.move(5.1, 0, 0.5, "sky"), "lift"); assert.equal(r.release(6), "drop"); r.press(7, 0, 0.1, "body"); assert.equal(rest(7, 8), "lift");
+});
 test("let go in a swing it throws him, let go at rest it does not", () => {
   const swung = play([[0, 0, 0.1], [0.4, 0, 0.1], [0.8, -0.3, 0.5], [0.9, 0.2, 0.55]]); assert.equal(swung.said.at(-1), "throw"); assert.ok(0.5 / 0.1 > THROWN);
   assert.equal(play([[0, 0, 0.1], [0.4, 0, 0.1], [0.8, -0.3, 0.5], [0.9, 0.2, 0.55], [1.3, 0.2, 0.55]]).said.at(-1), "drop");

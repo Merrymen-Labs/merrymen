@@ -18,7 +18,7 @@ export const PLAY = {
   tired: "Enough of that one for a minute.",
   no: "Not that one again yet. Pick another.",
   soon: "I'll be right with you.",
-  unseen: "You can't see me here, but I can feel it.",
+  unseen: "I can't move here, but I can feel it.",
   // While something serious is on the page.
   later: "Not now. Something else comes first.", show: "Show me",
 } as const;

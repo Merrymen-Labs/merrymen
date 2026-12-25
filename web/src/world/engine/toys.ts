@@ -232,7 +232,7 @@ export class Toys {
   }
   /** The third one in a row he sees coming: his hand is there first. */
   private catchIt() {
-    const { me } = this.h, { h, body } = this, side: Side = this.press() < 0 ? "R" : "L", self = this; this.pokes = 0; this.poked = -9; let held = 0, free = !this.f.down; this.more = this.waiting = () => { free = true; }; this.easy = false; h.news({ toy: "poke", is: "caught" });
+    const { me } = this.h, { h, body } = this, side: Side = this.press() < 0 ? "R" : "L", self = this; this.pokes = 0; this.poked = -9; let held = 0, free = !this.f.down; this.read.kept = !free; this.more = this.waiting = () => { free = true; }; this.easy = false; h.news({ toy: "poke", is: "caught" });
     me.feel("sly"); h.sound("snap"); body.tz.w = body.tx.w = 16; me.play("idle", { soft: 0.12 });
     this.live = (dt) => {
       held += dt; const s = this.press(); me.hand(side, W.copy(this.at).setZ(body.p.z + 0.27), 1, 30); if (held > 0.09) me.close(side, 1); body.tz.to = -s * 0.05; body.tx.to = 0.05; me.bend("spine", 0.06, 0, -s * 0.05, 14); me.bend("head", 0.05, 0, s * 0.07); if (held > 0.45) me.feel("proud");

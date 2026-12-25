@@ -64,6 +64,12 @@ test("nothing begins until the page says that it may, and at Home only the poke"
 });
 test("a finger on him is answered in the very next picture", () => { const L = land("wren"), before = L.joint("head"); L.toys.finger("down", 205, 380); L.step(); L.step(); L.step(); assert.ok(L.toys.own); assert.ok(L.joint("head").distanceTo(before) > 0.0015, "he does not stir"); });
 test("three pokes in a row: the third one is caught", () => { const L = land("wren"); for (let i = 0; i < 3; i++) { const p = L.page(L.me.root.position); L.hand([[0.05, p.x + 8, p.y - 10], [0.13, p.x + 8, p.y - 10]]); L.run(0.2); } assert.equal(said(L.news, "caught"), 1, JSON.stringify(L.news)); L.run(4); L.whole("caught"); });
+test("a finger that he has caught he holds for as long as it stays; pulled away it takes him along", () => {
+  for (const name of NAMES) for (const pull of [false, true]) {
+    const L = land(name), poke = (secs: number, up = 0) => { const p = L.page(L.me.root.position); L.hand([[0.05, p.x + 8, p.y - 10], [0.05 + secs, p.x + 8, p.y - 10], ...(up ? [[0.4 + secs, p.x + 8, p.y - 10 - up] as [number, number, number]] : [])]); };
+    for (let i = 0; i < 2; i++) { poke(0.08); L.run(0.7); /* he stands again: whoever takes hold of him in the air lifts him */ } poke(2.2, pull ? 170 : 0); assert.equal(said(L.news, "caught"), 1, JSON.stringify(L.news)); assert.equal(L.news.some((n) => n.toy === "lift"), pull, `${name}: ${JSON.stringify(L.news)}`); L.run(7); L.whole("caught and held"); L.dispose();
+  }
+});
 test("held and pulled up he hangs from the finger, and let go he lands, bows and stands", () => {
   const L = land("robin"), mid = L.page(L.me.root.position); L.hand([[0, mid.x, mid.y - 20], [0.4, mid.x, mid.y - 20], [0.9, mid.x + 20, mid.y - 210], [2.6, mid.x + 20, mid.y - 210]]); assert.equal(L.news[0]?.toy, "lift"); const hood = L.page(L.me.head.getWorldPosition(new Vector3())); assert.ok(Math.abs(hood.x - mid.x - 20) < 34, `he hangs ${hood.x - mid.x - 20} pixels beside the finger`); assert.ok(L.me.root.position.y > HOME.y + 0.12, "his feet are off the ground"); L.run(0.3); L.run(5); assert.equal(said(L.news, "over"), 1); L.whole("let go");
 });

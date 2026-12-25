@@ -19,12 +19,14 @@ export class Reader {
   /** What the finger that is down has become; null while that is open. */
   now: "stroke" | "tickle" | "lift" | "leaf" | null = null;
   down = false;
+  /** He has caught it and holds it himself: resting is no lifting then, only pulling away is. */
+  kept = false;
   private from: (Dot & { zone: Zone }) | null = null; private zone: Zone = "far"; private most = 0; private on = 0;
   private readonly dots: Dot[] = []; private turns: number[] = []; private peak: Dot = { t: 0, x: 0, y: 0 }; private way: { x: number; y: number } | null = null;
   private tapped: (Dot & { zone: Zone }) | null = null; private wound = 0; private angle: number | null = null; private woundAt = 0;
 
   press(t: number, x: number, y: number, zone: Zone): Means {
-    this.down = true; this.now = null; this.zone = zone; this.from = { t, x, y, zone }; this.most = this.on = 0; this.dots.length = this.turns.length = 0; this.dots.push({ t, x, y }); this.peak = { t, x, y }; this.way = null; return him(zone) ? "press" : "tap";
+    this.down = true; this.kept = false; this.now = null; this.zone = zone; this.from = { t, x, y, zone }; this.most = this.on = 0; this.dots.length = this.turns.length = 0; this.dots.push({ t, x, y }); this.peak = { t, x, y }; this.way = null; return him(zone) ? "press" : "tap";
   }
   move(t: number, x: number, y: number, zone: Zone): Means | null {
     const d: Dot = { t, x, y }, last = this.dots.at(-1); this.zone = zone; this.dots.push(d); while (this.dots.length > 2 && t - this.dots[0]!.t > 0.5) this.dots.shift(); this.swing(d);
@@ -42,7 +44,7 @@ export class Reader {
   tick(t: number): Means | null {
     while (this.turns.length && t - this.turns[0]! > 0.9) this.turns.shift(); const a = this.from; if (!this.down || !a) return null;
     if (this.now === "tickle" && t - this.dots.at(-1)!.t > 0.5) { this.again(t); return "leave"; } if (this.now || t - a.t < HELD) return null;
-    if (him(a.zone) && this.most < STILL) return this.takes(); if (a.zone === "sky" && this.most < STILL && t - a.t > 0.7) return (this.now = "leaf"); return null;
+    if (him(a.zone) && this.most < STILL && !this.kept) return this.takes(); if (a.zone === "sky" && this.most < STILL && t - a.t > 0.7) return (this.now = "leaf"); return null;
   }
   release(t: number): Means | null {
     const a = this.from, was = this.now; if (!this.down || !a) return null; this.down = false; this.now = null; this.from = null;
