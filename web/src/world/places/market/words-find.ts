@@ -15,7 +15,7 @@ export const FIND = {
   namesakes: "{n} coins use this name. The address tells them apart.",
   more: "Show {n} more",
   open: "Open {address}", openWhy: "It is in none of our lists.", openLabel: "Open the page of {address}",
-  yours: "yours", retired: "retired", practice: "practice",
+  yours: "yours", retired: "retired", practice: "practice", asOf: "as of {time}", behind: "newest not in it yet",
   notListed: "in none of our lists now",
   rowOther: "{name}. {what}. Address {address}.", heldOther: "You hold it",
   rowAgent: "{name}. {what}.",

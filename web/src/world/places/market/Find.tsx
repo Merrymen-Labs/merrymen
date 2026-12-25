@@ -71,7 +71,7 @@ export function Find() {
   const parts: Record<Group, (all: { coins: readonly Coin[]; stocks: readonly AnyRow[]; agents: readonly Agent[] }) => ReactNode> = {
     coins: ({ coins }) => { const some = cut("coins", coins), same = namesakes(coins.map(nameOf)); return part("coins", coins.length, some.map((c) => (c.row ? row(c.row, query) : <Elsewhere key={c.id} coin={c} q={query} say={say} current={c.id === first?.id} />)), <>{same > 1 ? <p className="mk-old">{say("namesakes", { n: same })}</p> : null}{some.some((c) => c.row?.kind === "coin") ? heads : null}</>); },
     stocks: ({ stocks }) => part("stocks", stocks.length, cut("stocks", stocks).map((r) => row(r, query))),
-    agents: ({ agents }) => part("agents", agents.length, cut("agents", agents).map((a) => <AgentLine key={`${a.live ? "" : "gone "}${slugOf(a)}`} a={a} q={query} say={say} current={slugOf(a) === first?.id} />)),
+    agents: ({ agents }) => part("agents", agents.length, cut("agents", agents).map((a) => <AgentLine key={`${a.live ? "" : "gone "}${slugOf(a)}`} a={a} q={query} say={say} current={slugOf(a) === first?.id} nowMs={nowMs} />)),
   };
   const hits = { coins: found.coins.map((h) => h.it), stocks: found.stocks.map((h) => h.it), agents: found.agents.map((h) => h.it) };
   const again = (what: "discoveries" | "board") => <Gold small onPress={() => clockShell.refreshReads(what)}>{say("again")}</Gold>;
