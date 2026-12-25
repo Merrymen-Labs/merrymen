@@ -1,0 +1,57 @@
+"use client";
+/**
+ * THE APP. One evening, one hill, five places: this puts the sky, the country, the place we are in, the row and the
+ * corners over each other, and everything that is true everywhere lives here and only here (who is signed in, the clocks,
+ * the chat, his face, the stop).
+ */
+import dynamic from "next/dynamic";
+import { useEffect, useMemo } from "react";
+import { ConnectPlate, Lantern, Mark, Rope } from "./frame/corners";
+import { Framed, OwnerIs, useFrame, useOwner } from "./frame/frame";
+import { Row } from "./frame/row";
+import { Stage } from "./frame/stage";
+import { NotYet } from "./bridge";
+import { useShell } from "./logic/useShell";
+import { useWords, type Tongue, Speak } from "./words";
+import { WORLD } from "./words-world";
+import "./world.css";
+import "./frame/frame.css";
+
+const Home = dynamic(() => import("./places/home"));
+const PLACES: Record<string, React.ComponentType> = { home: Home, market: NotYet, agents: NotYet, money: NotYet, settings: NotYet };
+
+export function WorldApp({ solana = false, perps = false, tongue = null }: { solana?: boolean; perps?: boolean; tongue?: Tongue }) {
+  return <Speak tongue={tongue}><Framed solana={solana} perps={perps}><House solana={solana} perps={perps} /></Framed></Speak>;
+}
+
+function House({ solana, perps }: { solana: boolean; perps: boolean }) {
+  const shell = useShell({ solana, perps }), { here, wide, calm, back, go } = useFrame(), say = useWords("world", WORLD);
+  const Place = PLACES[here.place] ?? NotYet;
+  // The keyboard gets everything: 1 to 5 are the places, Esc goes back. Never while somebody is writing.
+  useEffect(() => { const on = (e: KeyboardEvent) => { if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return; const t = e.target as HTMLElement | null; if (t?.closest("input,textarea,select,[contenteditable]")) return; if (e.key === "Escape") { if (here.page) { e.preventDefault(); back(); } return; } const to = ({ 1: "/home", 2: "/markets", 3: "/groupchat", 4: "/money", 5: "/settings", "/": "/search" } as Record<string, string>)[e.key]; if (to && !e.shiftKey) { e.preventDefault(); go(to); } }; window.addEventListener("keydown", on); return () => window.removeEventListener("keydown", on); }, [here.page, back, go]);
+  // While somebody writes on a phone, the row is out of the way.
+  useEffect(() => { const root = document.documentElement, on = () => { const t = document.activeElement as HTMLElement | null; root.toggleAttribute("data-typing", !!t?.matches("input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable]")); }; document.addEventListener("focusin", on); document.addEventListener("focusout", on); return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", on); root.removeAttribute("data-typing"); }; }, []);
+  return (
+    <OwnerIs shell={shell}>
+      <div className="mw f" data-place={here.place} data-page={here.page} data-wide={wide || undefined} data-calm={calm || undefined}>
+        <Stage words={{ got: say("got"), sold: say("sold"), sent: say("sent") }} />
+        <Place />
+        <Foot />
+        <Corners />
+      </div>
+    </OwnerIs>
+  );
+}
+
+function Foot() {
+  const { account, mineSlug } = useOwner(), say = useWords("world", WORLD), words = useMemo(() => ({ market: say("market"), agents: say("agents"), money: say("money"), settings: say("settings"), home: say("home"), row: say("row") }), [say]); void account;
+  return <div className="ffoot"><Row words={words} middle={null} face={{ slug: mineSlug }} /></div>;
+}
+
+function Corners() {
+  const { account, stoppedAgent } = useOwner(), say = useWords("world", WORLD), grant = account?.status.grant, until = grant?.expiresAt ? grant.expiresAt * 1000 : null, left = until === null ? null : Math.max(0, Math.ceil((until - Date.now()) / 86_400_000));
+  return <>
+    {grant ? <Lantern left={left} whole={30} state={left === null ? "unknown" : left <= 0 ? "dark" : left <= 3 ? "low" : "lit"} word={left === null ? "–" : say(left === 1 ? "day" : "days", { n: left })} href="/grant" /> : <Mark />}
+    {account?.status.exists ? <Rope word={say("stop")} label={say("stopLabel")} onRing={() => {}} /> : stoppedAgent ? <Rope word={say("stopped")} label={say("stopped")} dead onRing={() => {}} /> : account && !account.session.address ? <ConnectPlate>{say("connect")}</ConnectPlate> : null}
+  </>;
+}

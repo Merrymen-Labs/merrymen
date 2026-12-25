@@ -1,0 +1,81 @@
+"use client";
+/**
+ * THE FRAME ROUND EVERY PLACE. One world, one hill, one row. It knows where we are (from the address and nothing else),
+ * how to go somewhere, and how to go back; places draw into it with `InSky`, `OnHill` and `Pin`.
+ */
+import { usePathname, useSearchParams } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { goTo, isScreenPath } from "@/terminal/navigate";
+import type { World } from "../engine/api";
+import { FollowWith, useCalm } from "../kit";
+import { hereOf, upFrom, type Here } from "../logic/place";
+import type { Shell } from "../logic/useShell";
+import { Door } from "./door";
+
+/** Where the hill's edge is, in page pixels from the top. It changes with every scrolled pixel, so nobody is redrawn for it: listen. */
+export class Edge {
+  y = 0; private readonly ears = new Set<(y: number) => void>();
+  set(y: number) { if (y === this.y) return; this.y = y; for (const f of this.ears) f(y); }
+  hear(f: (y: number) => void) { this.ears.add(f); return () => { this.ears.delete(f); }; }
+}
+export type Touched = (id: string | null, x: number, y: number) => boolean | void;
+export type Frame = {
+  /** Two halves beside each other: the world on the left, the hill as a wall on the right. */
+  wide: boolean; calm: boolean; w: number; h: number;
+  here: Here;
+  /** Always there, also before the country is drawn and where it cannot be. */
+  world: World;
+  /** An address of ours opens in place, in one history step; any other is an ordinary link. */
+  go(href: string, how?: { replace?: boolean; load?: boolean }): void;
+  /** One step back: the page before this one, or the front of the place when there is none. */
+  back(): void;
+  /** While something is being signed nothing closes and nothing goes anywhere. Returns how to let go. */
+  lock(why: string): () => void; locked: string | null;
+  /** Said once by a screen reader. */
+  tell(words: string): void;
+  /** A tap on the picture: the id under the finger, or null. The one who asked last is asked first; true means it was theirs. */
+  onTouch(f: Touched): () => void; touched: Touched;
+  edge: Edge;
+  /** How far down each address was read, and whether we came back to it. */
+  memory: { down: Map<string, number>; back: boolean };
+};
+const FrameCtx = createContext<Frame | null>(null), OwnerCtx = createContext<Shell | null>(null);
+export function useFrame(): Frame { const f = useContext(FrameCtx); if (!f) throw new Error("useFrame() outside the frame"); return f; }
+export function useWorld(): World { return useFrame().world; }
+/** Who is here and everything that was read about them: the names of `useShell`. */
+export function useOwner(): Shell { const s = useContext(OwnerCtx); if (!s) throw new Error("useOwner() outside the frame"); return s; }
+export function OwnerIs({ shell, children }: { shell: Shell; children: ReactNode }) { return <OwnerCtx.Provider value={shell}>{children}</OwnerCtx.Provider>; }
+
+/** Taps on the picture while this is on the page. */
+export function useTouched(f: Touched) { const { onTouch } = useFrame(), now = useRef(f); now.current = f; useEffect(() => onTouch((...a) => now.current(...a)), [onTouch]); }
+
+export const WIDE = 900, WALL = 520, GROUND = 112;
+const MOVED = "merrymen:moved", listen = (f: () => void) => { for (const e of ["hashchange", "popstate", MOVED]) window.addEventListener(e, f); return () => { for (const e of ["hashchange", "popstate", MOVED]) window.removeEventListener(e, f); }; };
+const useHash = () => useSyncExternalStore(listen, () => window.location.hash, () => "");
+const grown = (f: () => void) => { window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); };
+/** The window, as "390x844": one string, so that nobody is redrawn for nothing. */
+const useWindow = () => { const s = useSyncExternalStore(grown, () => `${window.innerWidth}x${window.innerHeight}`, () => "390x844"); return s.split("x").map(Number) as [number, number]; };
+
+export function Framed({ solana, perps, children }: { solana: boolean; perps: boolean; children: ReactNode }) {
+  const path = usePathname() ?? "/", query = useSearchParams()?.toString() ?? "", hash = useHash(), calm = useCalm(), [w, h] = useWindow(), wide = w >= WIDE;
+  const here = useMemo(() => hereOf(path, hash, query, { solana, perps }), [path, hash, query, solana, perps]);
+  const [door] = useState(() => new Door()), [edge] = useState(() => new Edge()), [memory] = useState(() => ({ down: new Map<string, number>(), back: false }));
+  const [locked, setLocked] = useState<string | null>(null), locks = useRef(new Map<symbol, string>()), said = useRef<HTMLParagraphElement>(null), ears = useRef<Touched[]>([]);
+  // Our own steps in this visit. Without one, Back must not leave the app: it goes up instead.
+  const steps = useRef(0), now = useRef(here); now.current = here;
+  useEffect(() => { const back = () => { memory.back = true; steps.current = Math.max(0, steps.current - 1); }; window.addEventListener("popstate", back); return () => window.removeEventListener("popstate", back); }, [memory]);
+  const tell = useCallback((words: string) => { const p = said.current; if (!p) return; p.textContent = ""; requestAnimationFrame(() => { p.textContent = words; }); }, []);
+  const go = useCallback((href: string, how: { replace?: boolean; load?: boolean } = {}) => {
+    const why = [...locks.current.values()].at(-1); if (why) { tell(why); return; }
+    // A renewal always starts from a page that was really loaded: nothing of an earlier signature is left in it.
+    if (how.load || /^\/grant(\?[^#]*)?#resign$/.test(href) || !isScreenPath(href)) { window.location.assign(href); return; }
+    if (new URL(href, window.location.href).href === window.location.href) { window.dispatchEvent(new Event(MOVED)); return; }
+    memory.back = false; if (how.replace) window.history.replaceState(null, "", href); else { steps.current++; goTo(href); } window.dispatchEvent(new Event(MOVED));
+  }, [memory, tell]);
+  const back = useCallback(() => { const why = [...locks.current.values()].at(-1); if (why) { tell(why); return; } if (steps.current > 0) window.history.back(); else go(upFrom(now.current), { replace: true }); }, [go, tell]);
+  const lock = useCallback((why: string) => { const k = Symbol(); locks.current.set(k, why); setLocked(why); return () => { locks.current.delete(k); setLocked([...locks.current.values()].at(-1) ?? null); }; }, []);
+  const onTouch = useCallback((f: Touched) => { ears.current.unshift(f); return () => { ears.current = ears.current.filter((x) => x !== f); }; }, []);
+  const touched = useCallback<Touched>((...a) => { for (const f of ears.current) if (f(...a)) return true; return false; }, []);
+  const frame = useMemo<Frame>(() => ({ wide, calm, w, h, here, world: door, go, back, lock, locked, tell, onTouch, touched, edge, memory }), [wide, calm, w, h, here, door, go, back, lock, locked, tell, onTouch, touched, edge, memory]);
+  return <FrameCtx.Provider value={frame}><FollowWith follow={(href) => { if (href.startsWith("#")) return false; go(href); }}>{children}<p ref={said} className="mw-sr" role="status" aria-live="polite" /></FollowWith></FrameCtx.Provider>;
+}

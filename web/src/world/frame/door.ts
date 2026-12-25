@@ -1,0 +1,36 @@
+/**
+ * THE DOOR TO THE WORLD. The page may speak to it from its first moment; the country behind it arrives when it arrives,
+ * and is told everything it missed. If it is ever lost, the painted one steps in and hears the same. What was news in the
+ * meantime is not acted out late: its words stood on the page.
+ */
+import type { Act, Facts, How, PlaceId, Point, Seat, World } from "../engine/api";
+import type { Look } from "../look";
+
+export class Door implements World {
+  private inner: World | null = null; private stop: (() => void) | null = null;
+  private at: [PlaceId, string] = ["home", ""]; private who: [Look | null, How] | null = null; private seats: Seat[] | null = null; private facts = new Map<keyof Facts, unknown>(); private rect: { x: number; y: number; w: number; h: number } | null = null;
+  private readonly after = new Set<() => void>(); private readonly rests = new Map<symbol, { why: string; go: (() => void) | null }>();
+  get live() { return this.inner?.live ?? false; }
+  get open() { return this.inner !== null; }
+  /** Somebody stands behind the door now. */
+  let(world: World) {
+    this.stop?.(); this.inner?.dispose(); this.inner = world; if (this.rect) world.room(this.rect, true); if (this.who) world.him(...this.who); for (const [k, v] of this.facts) world.data(k, v as never); if (this.seats) world.cast(this.seats);
+    world.go(...this.at); for (const r of this.rests.values()) r.go = world.pause(r.why); this.stop = world.each(() => { for (const f of [...this.after]) f(); });
+  }
+  close() { this.stop?.(); this.stop = null; this.inner?.dispose(); this.inner = null; }
+  go(place: PlaceId, spot = "") { this.at = [place, spot]; this.inner?.go(place, spot); }
+  him(look: Look | null, how: How) { this.who = [look, how]; this.inner?.him(look, how); }
+  act(a: Act) { return this.inner?.act(a) ?? Promise.resolve(); }
+  skip() { this.inner?.skip(); }
+  cast(seats: Seat[]) { this.seats = seats; this.inner?.cast(seats); }
+  data<K extends keyof Facts>(what: K, facts: Facts[K]) { this.facts.set(what, facts); this.inner?.data(what, facts); }
+  say(id: string, words: string | null) { this.inner?.say(id, words); }
+  headAt(id: string, out?: Point) { return this.inner?.headAt(id, out) ?? null; }
+  each(f: () => void) { this.after.add(f); return () => { this.after.delete(f); }; }
+  poke(kind: "down" | "move" | "up" | "tap", x: number, y: number) { return this.inner?.poke(kind, x, y) ?? null; }
+  hold(id: string | null) { this.inner?.hold(id); }
+  scrub(t: number) { this.inner?.scrub(t); }
+  pause(why: string) { const key = Symbol(why), r = { why, go: this.inner?.pause(why) ?? null }; this.rests.set(key, r); return () => { if (this.rests.delete(key)) r.go?.(); }; }
+  room(rect: { x: number; y: number; w: number; h: number }, now = false) { this.rect = rect; this.inner?.room(rect, now); }
+  dispose() { this.close(); this.after.clear(); }
+}

@@ -1,0 +1,94 @@
+"use client";
+/**
+ * THE HILL, and what stands in the sky above it. The hill is an ordinary page that scrolls: its first screen is a hole
+ * through which the world is seen, so the finger moves it as a phone moves any page, and touches in the hole reach the
+ * world. On a wide window it is a wall beside the world, and nothing rises.
+ */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import type { Point } from "../engine/api";
+import { cx } from "../kit/touch";
+import { GROUND, useFrame, WALL } from "./frame";
+import { Grass, onBeat } from "./tools";
+
+/** "rest": as low as its words allow, so that he gets the room. "half" and "full" are the same height on every page. A number is page pixels from the top on a phone 844 high. */
+export type Top = "rest" | "half" | "full" | number;
+export const FULL = 112, LOWEST = 0.597;
+const useIt = typeof window === "undefined" ? useEffect : useLayoutEffect;
+export function edgeFor(top: Top, h: number, need: number): number {
+  if (top === "full") return FULL; if (top === "half") return Math.round(h * 0.38); const low = Math.round((typeof top === "number" ? top / 844 : LOWEST) * h);
+  return typeof top === "number" ? Math.max(FULL, low) : Math.max(Math.min(low, h - need), Math.min(low, 218));
+}
+
+export function OnHill({ children, top = "rest", label, title, className }: {
+  children: ReactNode; top?: Top;
+  /** What a screen reader calls this page. */
+  label: string;
+  /** Written in the strip of sky that is left when the hill has covered everything. Without it the label stands there. */
+  title?: string;
+  className?: string;
+}) {
+  const f = useFrame(), { wide, calm, h, w, edge, here, memory, world } = f, scroller = useRef<HTMLDivElement>(null), hill = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null);
+  const [need, setNeed] = useState(0), y = wide ? 0 : edgeFor(top, h, need), key = `${here.place}/${here.page}/${here.id ?? ""}`, was = useRef<string | null>(null), shown = useRef(edge.y || y);
+  useIt(() => { const b = body.current; if (!b) return; const read = () => setNeed(b.offsetHeight); read(); const o = new ResizeObserver(read); o.observe(b); return () => o.disconnect(); }, []);
+  const place = useCallback(() => { const s = scroller.current; if (!s) return; edge.set(wide ? 0 : y - Math.max(0, s.scrollTop)); }, [edge, wide, y]);
+  // The world gets what the hill leaves free.
+  useIt(() => {
+    const rect = (e: number) => wide ? { x: 0, y: 0, w: w - WALL, h: h - GROUND } : { x: 0, y: 0, w, h: Math.max(200, e) };
+    place(); world.room(rect(edge.y), was.current === null); let rest: (() => void) | null = null;
+    return ((off) => () => { off(); rest?.(); })(edge.hear((e) => { if (wide) return; const gone = e < 150; if (gone && !rest) rest = world.pause("covered"); if (!gone && rest) { rest(); rest = null; } if (!gone) world.room(rect(e)); }));
+  }, [wide, w, h, y, edge, world, place]);
+  // Another page: the hill moves from where it was to where it belongs, the words come up through it.
+  useIt(() => {
+    const s = scroller.current, el = hill.current, b = body.current; if (!s || !el || !b) return; const from = shown.current, first = was.current !== key; was.current = key;
+    if (first) { s.scrollTop = memory.back ? memory.down.get(window.location.href) ?? 0 : 0; place(); }
+    const by = wide ? 0 : from - y; shown.current = y; if (calm) { if (first) b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 }); return; }
+    if (Math.abs(by) > 2 && s.scrollTop < 2) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 460, easing: "linear(0,.26 9%,.66 21%,.9 32%,1.02 44%,1.03 55%,1.005 74%,1)" });
+    if (first) b.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 230, easing: "cubic-bezier(.2,.8,.3,1)" });
+  }, [key, y, wide]);
+  // Pulled down from its top, a page that lies open closes: the hill comes along with the finger and goes, or springs back.
+  const pull = useRef<{ y: number; by: number } | null>(null), closes = !wide && here.page !== "" && !f.locked;
+  const down = { onTouchStart: (e: React.TouchEvent) => { pull.current = closes && e.touches.length === 1 && (scroller.current?.scrollTop ?? 1) <= 0 ? { y: e.touches[0]!.clientY, by: 0 } : null; }, onTouchMove: (e: React.TouchEvent) => { const p = pull.current, el = hill.current; if (!p || !el) return; if ((scroller.current?.scrollTop ?? 0) > 0) { pull.current = null; el.style.transform = ""; return; } p.by = Math.max(0, e.touches[0]!.clientY - p.y); el.style.transform = p.by > 6 ? `translateY(${(p.by * 0.55).toFixed(1)}px)` : ""; }, onTouchEnd: () => { const p = pull.current, el = hill.current; pull.current = null; if (!p || !el) return; const by = p.by * 0.55; el.style.transform = ""; if (p.by > 120) { shown.current = y + by; f.back(); } else if (by > 3) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: calm ? 0 : 240, easing: "cubic-bezier(.2,.8,.3,1)" }); } };
+  return (
+    <div className="fhill" ref={scroller} onScroll={() => { place(); const s = scroller.current?.scrollTop ?? 0; shown.current = y - s; memory.down.set(window.location.href, s); }} data-page={key}>
+      <div className="fhill-hole" style={{ height: y }} aria-hidden="true" />
+      <main className="fhill-land" ref={hill} style={{ minHeight: wide ? "100%" : h - y }} aria-label={label} {...down}>
+        {!wide && <Turf />}
+        <div className={cx("fhill-in", className)} ref={body}>{children}</div>
+      </main>
+      <Band title={title ?? label} up={() => scroller.current?.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" })} />
+    </div>
+  );
+}
+
+/** The grass along the edge. It bends away from a finger and into the wind. */
+export function Turf({ gust }: { gust?: number }) {
+  const el = useRef<HTMLCanvasElement>(null), { w, wide, calm } = useFrame(), it = useRef<Grass | null>(null);
+  useEffect(() => { const c = el.current; if (!c) return; const g = (it.current = new Grass(c)), quiet = calm, off = onBeat((dt) => g.tick(dt, quiet)), move = (e: PointerEvent) => { const r = c.getBoundingClientRect(); g.px = e.clientX - r.left; g.py = e.clientY - r.top; if (g.py < -40 || g.py > 110) g.px = g.py = -999; }, away = () => { g.px = g.py = -999; }; window.addEventListener("pointermove", move, { passive: true }); window.addEventListener("pointerup", away); window.addEventListener("pointercancel", away); return () => { off(); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", away); window.removeEventListener("pointercancel", away); }; }, [calm]);
+  useEffect(() => { it.current?.size(wide ? w - WALL + 40 : w); }, [w, wide]); useEffect(() => { if (gust) it.current?.gust(gust); }, [gust]);
+  return <canvas ref={el} className="fturf" aria-hidden="true" />;
+}
+
+/** When the hill covers everything, a strip of the evening stays, torn along its foot: the lantern and the rope hang in it. */
+function Band({ title, up }: { title: string; up: () => void }) {
+  const el = useRef<HTMLDivElement>(null), { edge, wide, calm } = useFrame();
+  useEffect(() => { const see = (y: number) => { const on = !wide && y < FULL - 22; const e = el.current; if (e && e.hasAttribute("data-on") !== on) e.toggleAttribute("data-on", on); }; see(edge.y); return edge.hear(see); }, [edge, wide, calm]);
+  return <div className="fband" ref={el}><button type="button" className="fband-t mw-touch" onClick={up} tabIndex={-1} aria-hidden="true">{title}</button><svg viewBox="0 0 390 22" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H390V9L371 13L352 9L331 15L308 10L290 14L267 9L246 15L221 11L199 16L178 10L155 14L133 9L108 15L88 10L64 14L41 9L20 14L0 10Z" /></svg></div>;
+}
+
+/** Words in the sky, behind him: the number, a name, a price. It moves away with the world when the hill rises. */
+export function InSky({ children, className, style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
+  const el = useRef<HTMLDivElement>(null), { edge, wide, h } = useFrame();
+  useEffect(() => { const e = el.current; if (!e) return; const rest = Math.min(230, h * 0.27), see = (y: number) => { const k = wide ? 0 : Math.max(0, Math.min(1, (rest - y) / 90)); e.style.opacity = String(1 - k); e.style.transform = k ? `translateY(${(-k * 34).toFixed(1)}px)` : ""; e.toggleAttribute("inert", k > 0.9); }; see(edge.y || h); return edge.hear(see); }, [edge, wide, h]);
+  return <div ref={el} className={cx("finsky", className)} style={style}>{children}</div>;
+}
+
+/** Something that hangs on a thing in the picture: a bubble over a head, a tag on a coin. `else` is where it stands, in parts of the free picture, when nothing is drawn. */
+export function Pin({ at, children, dx = 0, dy = 0, up = 0, className, else: other, keep }: { at: string; children: ReactNode; /** Page pixels beside it. */ dx?: number; dy?: number; /** Body heights above it. */ up?: number; className?: string; else?: { x: number; y: number }; /** Stay inside the free picture by this many pixels. */ keep?: number }) {
+  const el = useRef<HTMLDivElement>(null), { world, w, h, wide, edge } = useFrame();
+  useIt(() => {
+    const e = el.current; if (!e) return; const p: Point = { x: 0, y: 0, in: false, unit: 0 }, W = wide ? w - WALL : w; let last = "";
+    const put = () => { const a = world.headAt(at, p), H = wide ? h - GROUND : edge.y || h; let x = a ? a.x + dx : other ? other.x * W : NaN, y = a ? a.y + dy - up * a.unit : other ? other.y * H : NaN; const on = Number.isFinite(x) && (!a || a.in); if (on && keep !== undefined) { const r = e.offsetWidth / 2, t = e.offsetHeight; x = Math.max(keep + r, Math.min(W - keep - r, x)); y = Math.max(keep + t, Math.min(H - keep, y)); } const s = on ? `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)` : ""; if (s === last) return; last = s; e.style.transform = s; e.style.visibility = on ? "visible" : "hidden"; };
+    put(); return world.each(put);
+  }, [at, dx, dy, up, world, w, h, wide, edge, keep, other?.x, other?.y]);
+  return <div ref={el} className={cx("fpin", className)} style={{ visibility: "hidden" }}>{children}</div>;
+}
