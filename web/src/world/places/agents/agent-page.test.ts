@@ -69,6 +69,13 @@ describe("its trades", () => {
     const t = part(/^Buys and sells/).querySelector("time")!; assert.equal(t.getAttribute("datetime"), new Date((NOW - 60) * 1000).toISOString()); assert.match(t.title, /2027/);
     await look(agent({ recentTrades })); assert.deepEqual(list(), ["CATSold Cash Cat1 min ago, $12.00+12.3%+$3.10", "CATBought Cash Cat3 h ago, $9.00"]); assert.doesNotMatch(plain(part(/^Buys and sells/)), /private/);
   });
+  it("in a long list one side alone can be asked for; a short one asks nothing, and what is neither stands only among everything", async () => {
+    const recentTrades = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => fill(String(n), n % 4 ? "buy" : "sell", NOW - n * 60, n % 4 ? null : 1_000, 5)).concat(fill("9", "swap" as "buy", NOW - 600, null, 5)); await look(agent({ recentTrades }));
+    const list = () => rows(/^Buys and sells/).map((t) => /Bought|Sold|Swapped/.exec(t)?.[0]), says = () => plain(part(/^Buys and sells/).querySelector(".ag-filter"));
+    assert.equal(says(), "Show everything."); assert.equal(list().length, 6); await p.tap("everything. Press for what it bought."); assert.equal(says(), "Show what it bought."); assert.deepEqual(list(), Array(6).fill("Bought"));
+    await p.tap("what it bought. Press for what it sold."); assert.deepEqual(list(), ["Sold", "Sold"]); await p.tap("what it sold. Press for everything."); await act(async () => { [...part(/^Buys and sells/).querySelectorAll<HTMLElement>("button")].find((b) => plain(b) === "Show more")!.click(); }); assert.deepEqual(list().filter((x) => x === "Swapped"), ["Swapped"]); assert.equal(list().length, 9);
+    await look(agent({ recentTrades: recentTrades.slice(0, 5) })); assert.equal(list().length, 5); assert.equal(says(), "");
+  });
   it("in what it did lately a decision to wait has no size, whatever number was sent with it, and a real trade keeps its own", async () => {
     const did = (action: string, sizeUsdg: number, ago: number, symbol: string) => { const at = NOW - ago; return { name: "Shogun", slug: SHOGUN, handle: null, handleVerified: false, action, symbol, displayName: null, sizeUsdg, reason: `${symbol}: wait and see.`, post: null, paper: false, head: `${action} ${symbol}`, outcome: action === "hold" ? "view" : "landed", outcomeText: "", shadow: false, said: 1, at, firstAt: at, unchangedSince: at, postId: symbol.toLowerCase().padEnd(32, "0") }; };
     await look(agent({ theses: [did("hold", 0, 60, "TSLA"), did("buy", 15, 120, "NVDA"), did("sell", 5, 180, "AAPL")] }));

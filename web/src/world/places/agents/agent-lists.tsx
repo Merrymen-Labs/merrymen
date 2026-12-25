@@ -9,6 +9,7 @@ import { sizeText, swapRowsOfProfile, type SwapRow } from "@/terminal/swaps";
 import { usd } from "@/lib/format";
 import { pctBps } from "@/terminal/live";
 import { Art, Fold, Gold, Row, Rows, Say as Head } from "../../kit";
+import { Touch } from "../../kit/touch";
 import { exactly } from "../../logic/at";
 import { coinHref } from "../../logic/place";
 import { calledWhat } from "../../logic/shared-name";
@@ -16,6 +17,7 @@ import type { useAgentProfile } from "../../logic/useAgentProfile";
 import { agoWords } from "../../logic/when";
 import { useWords } from "../../words";
 import { tagOf } from "./acts";
+import { after } from "./filter";
 import { glue, listed } from "./glue";
 import { plain } from "./plain";
 import { AGENTS } from "./words";
@@ -34,15 +36,19 @@ export function Best({ p, agent, tokens }: { p: Profile; agent: ProfileAgent; to
   })}</Rows>}</Part>;
 }
 
-const FIRST = 6;
+const FIRST = 6, SIDES = ["showAll", "showBought", "showSold"] as const;
 export function Trades({ p, tokens, nowMs }: { p: Profile; tokens: readonly LiveToken[]; nowMs: number }) {
-  const say = useWords("agents", AGENTS), [long, setLong] = useState(FIRST), rows = useMemo(() => (p.recentTrades ? swapRowsOfProfile(p.recentTrades) : []), [p.recentTrades]), [open, ...rest] = p.tradeNotes.filter((x) => /private|only you/i.test(x)).concat(p.tradeNotes.filter((x) => !/private|only you/i.test(x))), privacy = open && /private|only you/i.test(open) ? open : null, notes = privacy ? rest : p.tradeNotes;
+  const say = useWords("agents", AGENTS), [long, setLong] = useState(FIRST), [side, setSide] = useState<(typeof SIDES)[number]>("showAll"), all = useMemo(() => (p.recentTrades ? swapRowsOfProfile(p.recentTrades) : []), [p.recentTrades]), [open, ...rest] = p.tradeNotes.filter((x) => /private|only you/i.test(x)).concat(p.tradeNotes.filter((x) => !/private|only you/i.test(x))), privacy = open && /private|only you/i.test(open) ? open : null, notes = privacy ? rest : p.tradeNotes;
+  // One side alone can be asked for once there is more than one looks through at once.
+  const both = all.length > FIRST && all.some((r) => r.side === "buy") && all.some((r) => r.side === "sell"), now = both ? side : "showAll", next = after(SIDES, now), rows = now === "showAll" ? all : all.filter((r) => r.side === (now === "showBought" ? "buy" : "sell"));
   const did = (r: SwapRow) => say(r.side === "buy" ? "bought" : r.side === "sell" ? "sold" : "swapped"), line = (r: SwapRow) => {
     const name = calledWhat(r.symbol, r.displayName), size = sizeText(r, p.showMoney), money = p.showMoney && r.realizedUsd !== null && Number.isFinite(r.realizedUsd) ? `${r.realizedUsd >= 0 ? "+" : "−"}${usd(Math.abs(r.realizedUsd))}` : null, won = r.side === "sell" && r.realizedBps !== null;
     return <Row key={r.id} title={`${did(r)[0]!.toUpperCase()}${did(r).slice(1)} ${name ?? say("noNameCoin")}`} under={<>{r.at !== null ? <time dateTime={new Date(r.at * 1000).toISOString()} title={exactly(r.at * 1000)}>{agoWords(r.at * 1000, nowMs)}</time> : say("noTime")}{r.paper && <>, <span className="ag-wood">{say("practice")}</span></>}{size && `, ${size}`}</>} href={linkOf(tokens, r.symbol)} art={<Coin name={name} wood={r.paper} />} right={won ? (r.paper ? <span className="ag-wood">{pctBps(r.realizedBps!)}</span> : pctBps(r.realizedBps!)) : undefined} rightUnder={won ? money ?? undefined : undefined} tone={won && !r.paper ? (r.realizedBps! < 0 ? "less" : r.realizedBps! > 0 ? "more" : undefined) : undefined} />;
   };
   return <Part title={say("trades")}>{p.tradesPhase === "unread" ? <p className="ag-long" role="status">{say("tradesUnread")}</p> : p.tradesPhase === "loading" ? <p className="ag-long">{say("lookingUp")}</p> : !rows.length ? <p className="ag-long">{say("tradesNone")}</p> : <>
-    {privacy && <p className="ag-small">{plain(privacy)}</p>}<Rows label={say("trades")}>{rows.slice(0, long).map(line)}</Rows>
+    {privacy && <p className="ag-small">{plain(privacy)}</p>}
+    {both && <div className="ag-filter"><p>{glue(say.with("filterOnly", { what: <Touch key="what" className="mw-gold" sound="tick" label={say("turn", { now: say(now), next: say(next) })} onPress={() => { setSide(next); setLong(FIRST); }}><span className="mw-dots" key={now}>{say(now)}</span></Touch> }))}</p></div>}
+    <Rows label={say("trades")}>{rows.slice(0, long).map(line)}</Rows>
     {rows.length > long && <p className="ag-more"><Gold onPress={() => setLong((n) => n + 20)}>{say("showMore")}</Gold></p>}
     {notes.length > 0 && <Fold label={say("howCounted")}>{notes.map((x) => <p key={x} className="ag-long">{plain(x)}</p>)}</Fold>}</>}</Part>;
 }
