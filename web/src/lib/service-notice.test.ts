@@ -284,12 +284,9 @@ describe("tradingPaused is wording", () => {
       try { if (statSync(full).isDirectory()) walk(full); } catch { /* not in this checkout */ }
     }
     assert.ok(files.length > 100, `only ${files.length} source files found — the walk is broken`);
-    // What the old look drew is opened by no route and is on its way out; the names go with it.
-    const OLD = ["web/src/terminal/App.tsx", "web/src/terminal/ServiceNotice.tsx"];
     const readers = files
       .filter((f) => /service-notice|MERRYMEN_SERVICE_NOTICE/.test(readFileSync(f, "utf8")))
       .map((f) => path.relative(root, f))
-      .filter((f) => !OLD.includes(f))
       .sort();
     assert.deepEqual(readers, [
       "web/src/app/api/service-notice/route.ts",
