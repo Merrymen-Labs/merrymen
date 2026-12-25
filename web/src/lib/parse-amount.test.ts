@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { parseAmount, toAsciiDigits, type AmountField } from "./parse-amount";
+import { CAP_FIELD, parseAmount, toAsciiDigits, type AmountField } from "./parse-amount";
 
 /**
  * THE PROMISE: THE APP NEVER GUESSES WHICH NUMBER SOMEBODY MEANT.
@@ -35,6 +35,20 @@ describe("the decimal separator is read, not assumed", () => {
     assert.deepEqual(parseAmount("10.50", MONEY), { ok: true, value: 10.5 });
     assert.deepEqual(parseAmount("10.5", MONEY), { ok: true, value: 10.5 });
     assert.deepEqual(parseAmount("1", MONEY), { ok: true, value: 1 });
+  });
+
+  it("a dollar sign beside the number is taken away where dollars are asked, and nowhere else", () => {
+    const DOLLARS = { ...MONEY, dollars: true };
+    for (const twenty of ["20", "$20", "20$", "20 $", "$ 20", "US$ 20", "us$20", "20 US$", "20\u00a0$US", "USD 20", "20 USD", "20usd", "USDG 20", "20 USDG", "$20 USD", "＄20", "$20.00", "20,00 $", "20,00\u202fUS$"]) {
+      assert.deepEqual(parseAmount(twenty, DOLLARS), { ok: true, value: 20 }, twenty);
+      if (twenty !== "20") assert.deepEqual(parseAmount(twenty, MONEY), { ok: false, reason: "malformed" }, `${twenty}, where no dollars are asked`);
+    }
+    assert.deepEqual(parseAmount("$1,234.56", DOLLARS), { ok: true, value: 1234.56 }); assert.deepEqual(parseAmount("1.234,56 US$", DOLLARS), { ok: true, value: 1234.56 }); assert.deepEqual(parseAmount("$0,50", DOLLARS), { ok: true, value: 0.5 });
+    // The sign alone is a beginning, not a mistake.
+    for (const none of ["$", " $ ", "USD", "US$"]) assert.deepEqual(parseAmount(none, DOLLARS), { ok: false, reason: "empty" }, none);
+    // Another currency, another coin, a word or a second sign is not the dollar, and a minus stays a minus.
+    for (const other of ["R$ 20", "20 R$", "A$20", "20 €", "20 dollars", "20 USDC", "20 USDT", "20 CUSD", "20 ETH", "$$20", "20 $$", "$20$20", "-$5", "$-5", "$1e3", "$20k", "$abc"]) assert.deepEqual(parseAmount(other, DOLLARS), { ok: false, reason: "malformed" }, other);
+    assert.equal(CAP_FIELD.dollars, true);
   });
 
   it("NEVER TURNS 10,50 INTO 1050 — the hundredfold error", () => {

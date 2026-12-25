@@ -60,6 +60,13 @@ export type AmountField = {
   maxDecimals: number;
   min: number;
   max: number;
+  /**
+   * Dollars are asked for, so a dollar sign beside the number says nothing new
+   * and is taken away: `$20`, `20 $`, `US$ 20`, `20 USD`, `20 USDG`. Left out
+   * where another coin, a count or a share is asked for. There a sign would
+   * mean another number, and it stays a reason to refuse.
+   */
+  dollars?: boolean;
 };
 
 /**
@@ -75,7 +82,7 @@ export type AmountField = {
  * The ceiling is the wall's own, so a cap that parses here cannot throw later
  * in `usdgUnits`. Refusing at type time beats throwing at spend time.
  */
-export const CAP_FIELD: AmountField = { maxDecimals: 2, min: 0.01, max: MAX_USDG_UI };
+export const CAP_FIELD: AmountField = { maxDecimals: 2, min: 0.01, max: MAX_USDG_UI, dollars: true };
 
 /**
  * How many decimal places a SETTING accepts, derived from its name rather than
@@ -271,6 +278,15 @@ function readingValue(
 }
 
 /**
+ * The dollar as people write it beside a number, once on either side. `$US` is
+ * how French puts it, `＄` what a Chinese or Japanese keyboard gives. Any other
+ * letter or sign (`R$`, `€`, `USDC`, `20 dollars`) stays and is refused below.
+ */
+const DOLLAR = "(?:US[$＄]|[$＄]?USDG?|[$＄]US|[$＄])";
+const DOLLAR_BEFORE = new RegExp(`^${DOLLAR}\\s*`, "i");
+const DOLLAR_AFTER = new RegExp(`\\s*${DOLLAR}$`, "i");
+
+/**
  * Read a typed amount, refusing rather than guessing.
  *
  * The readings considered are exactly two, because a number can carry at most
@@ -285,7 +301,8 @@ function readingValue(
  * is the one the settings route silently got wrong.
  */
 export function parseAmount(raw: string, field: AmountField): ParsedAmount {
-  const trimmed = (raw ?? "").trim();
+  const typed = (raw ?? "").trim();
+  const trimmed = field.dollars ? typed.replace(DOLLAR_BEFORE, "").replace(DOLLAR_AFTER, "") : typed;
   if (trimmed === "") return { ok: false, reason: "empty" };
 
   // Digits first, then the separators that digit-mapping leaves behind.

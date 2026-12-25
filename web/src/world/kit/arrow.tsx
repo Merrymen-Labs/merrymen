@@ -7,7 +7,7 @@
  * number that would be spent cannot differ.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { parseAmount } from "@/lib/parse-amount";
+import { parseAmount, type AmountField } from "@/lib/parse-amount";
 import { useCalm } from "./calm";
 import { Bounce, clamp, f1, move, rest, useLatest, useSize, wideOf } from "./hand";
 import { useSaid } from "./said";
@@ -64,7 +64,8 @@ export function Arrow({ value, stops, onChange, format, label, min, max, other, 
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => { const s = it.current, f = s.finger; if (!f || f.id !== e.pointerId) return; s.finger = null; if (f.drag) { s.eat = true; setTimeout(() => { s.eat = false; }, 60); s.x.to = at(along(stops[f.last] ?? value, stops)); move(tick.current); } };
 
   // ── the typed amount ──────────────────────────────────────────────────────
-  const rule = { maxDecimals: decimals, min: min ?? 10 ** -decimals, max: max ?? 1e12 }, own = chosen < 0 && value !== null ? String(value) : "", text = asked ?? own, read = asked !== null ? parseAmount(asked, rule) : null;
+  // Where the notches are dollars, somebody may type the sign as well.
+  const rule = { maxDecimals: decimals, min: min ?? 10 ** -decimals, max: max ?? 1e12, dollars: /[$]|USD/.test(format(stops[0] ?? 1)) }, own = chosen < 0 && value !== null ? String(value) : "", text = asked ?? own, read = asked !== null ? parseAmount(asked, rule) : null;
   const type = (t: string) => { setAsked(t); const r = parseAmount(t, rule); onChange(r.ok ? r.value : null); };
   // Changed from outside (a notch, a reset): what was typed before no longer stands.
   useEffect(() => { if (read && (read.ok ? value !== read.value : value !== null)) setAsked(null); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -91,4 +92,4 @@ export function Arrow({ value, stops, onChange, format, label, min, max, other, 
   </div>;
 }
 /** Too small or too big? The reader of amounts says only that it is outside. */
-function tooSmall(text: string, rule: { maxDecimals: number; min: number; max: number }): boolean { const r = parseAmount(text, { ...rule, min: 0, max: rule.min }); return r.ok ? r.value < rule.min : /^0+[.,]/.test(text.trim()); }
+function tooSmall(text: string, rule: AmountField): boolean { const r = parseAmount(text, { ...rule, min: 0, max: rule.min }); return r.ok ? r.value < rule.min : /^0+[.,]/.test(text.trim()); }

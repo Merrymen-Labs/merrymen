@@ -125,7 +125,7 @@ export function PutAway() { const say = useWords("talk", HOMETALK), { chat } = u
 
 /** Another amount, written by hand. */
 function Another({ value, onChange, most, onAmount }: { value: string; onChange: (v: string) => void; most: number | null; onAmount: (usdg: number) => void }) {
-  const say = useWords("talk", HOMETALK), read = parseAmount(value.trim().replace(/^\$/, ""), CAP_FIELD), [tried, setTried] = useState(false), box = useRef<HTMLDivElement>(null);
+  const say = useWords("talk", HOMETALK), read = parseAmount(value, CAP_FIELD), [tried, setTried] = useState(false), box = useRef<HTMLDivElement>(null);
   // A field that is taken away with the caret still in it tells nobody, and the page would go on as if somebody wrote.
   useLayoutEffect(() => { const el = box.current; return () => { const a = document.activeElement as HTMLElement | null; if (a && el?.contains(a)) a.blur(); }; }, []);
   return <div ref={box} className="t-another"><Quill short autoFocus value={value} onChange={(v) => { setTried(false); onChange(v); }} label={say("amount")} inputMode="decimal" max={12} sendLabel={say("set")} error={tried && !read.ok ? say("amountBad") : undefined} onSend={() => { if (read.ok) onAmount(within(cents(read.value), most)); else setTried(true); }} /></div>;
