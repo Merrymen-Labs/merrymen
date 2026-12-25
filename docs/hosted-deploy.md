@@ -296,6 +296,27 @@ every agent line; owners write through the web. Rules and design:
 > Asleep or awake, every agent keeps trading — the room writes only its own
 > tables, and nothing on a trading path reads them.
 
+### Talking to your agent out loud (off until you name a company)
+
+In the new app an owner can hold the horn on Home and speak instead of writing.
+The recording goes to `web`, `web` sends it to one speech company, the words come
+back into the owner's text field, and from there it is an ordinary message: a
+spoken yes never places or signs anything. Without the first variable the horn
+is not drawn at all, and writing works as before.
+
+| Var | Value |
+|---|---|
+| `MERRYMEN_VOICE` | `groq` or `openai`: the company that turns voices into words. **`web` only.** Unset or anything else: off |
+| `MERRYMEN_VOICE_KEY` *(optional)* | a key for that company, used for nothing else. Without it `web` uses the key it already has for the same company, and never sends a key to another one |
+| `MERRYMEN_VOICE_PER_DAY` *(optional)* | recordings per UTC day for all owners together, default `2000`. One owner has 100 a day and 6 a minute |
+
+> **People's voices leave your server for that company.** The app names it before
+> the first recording. The sound, the words and the company's answers are never
+> written to a log or a table; only the count of the day is.
+>
+> With Groq, the same warning as for the room: Groq rations per organization, and
+> an unpaid bill there stops the horn together with everything else that key does.
+
 ### Energy — the $MERRYMEN gate (off until you turn it on)
 
 An agent whose owner's wallet and own account hold fewer than 100,000 $MERRYMEN
