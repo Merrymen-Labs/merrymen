@@ -9,9 +9,10 @@
 import type { ServiceNotice } from "@/lib/service-notice";
 import type { Waiting } from "@/terminal/chat-controller";
 import type { OwnerTrade } from "./owner-feed";
+import type { PlanEnd, PlanNote } from "./plan";
 import type { Kind } from "./sentence";
 
-export type NoteKind = "unreached" | "held" | "left" | "notice" | "sent" | "answered" | "short" | "ending" | "old-rules" | "wanted" | "lock" | "energy" | "warning" | "missed" | "came" | "name" | "telegram" | "new";
+export type NoteKind = "unreached" | "held" | "left" | "notice" | "sent" | "answered" | "short" | "ending" | "old-rules" | "wanted" | "lock" | "price" | "energy" | "warning" | "missed" | "came" | "name" | "telegram" | "new";
 export interface Note {
   kind: NoteKind;
   /** The same note has the same key, so one that was put away stays away. */
@@ -27,6 +28,8 @@ export interface Note {
   step?: "link" | "refused" | "setup";
   need?: number; have?: number;
   lack?: "ether" | "money";
+  /** The flat price: it is over, and what it is that ends. */
+  rests?: boolean; end?: PlanEnd;
   /** What could not be read: nothing answered at all, or the owner's own, or the market, or something of both. */
   what?: "all" | "mine" | "market" | "both";
   /** What came of what was asked in the talk. */
@@ -54,6 +57,8 @@ export interface NoteFacts {
   wanted: number | null;
   /** This way of trading needs more $MERRYMEN than was counted. Null also while the count is unread. */
   lock: { need: number; have: number } | null;
+  /** Until when the thinking is paid for, once that is soon, or past. Absent where the house asks no price. */
+  price?: PlanNote | null;
   /** Today's thinking is used up, until then. */
   energyBackAt: number | null;
   /** The worker's newest warning, as written. */
@@ -109,9 +114,12 @@ export function notesOf(f: NoteFacts, nowMs: number, away: ReadonlySet<string> =
   add(f.sentence === "silent" && f.short && { kind: "short", key: `short:${f.short}`, lack: f.short, away: false });
   add(permission && f.endsIn !== null && { kind: "ending", key: "ending", n: Math.max(0, f.endsIn), away: false });
   add(permission && f.endsIn === null && f.oldRules && { kind: "old-rules", key: "old-rules", away: false });
+  // Said once: it buys nothing more, and whoever put that away knows it.
+  add(well && f.price && { kind: "price", key: `price:${f.price.rests ? "rests" : "soon"}:${f.price.until}`, rests: f.price.rests, end: f.price.end, atMs: f.price.until * 1000, away: true });
   add(well && f.wanted && { kind: "wanted", key: "wanted", n: f.wanted, away: false });
   add(well && f.lock && { kind: "lock", key: "lock", need: f.lock.need, have: f.lock.have, away: false });
-  add(well && f.energyBackAt !== null && { kind: "energy", key: "energy", atMs: f.energyBackAt, away: false });
+  // At rest nothing goes on at midnight either, so nobody is told that it would.
+  add(well && f.energyBackAt !== null && !f.price?.rests && { kind: "energy", key: "energy", atMs: f.energyBackAt, away: false });
   add(f.warning && f.warning.text && (f.warning.atMs === null || nowMs - f.warning.atMs < WARNING_MS) && f.sentence !== "stopped" && { kind: "warning", key: keyOf(f.warning), text: f.warning.text, atMs: f.warning.atMs, away: true });
   add(unread === "market" && { kind: "unreached", key: "unreached", what: unread, away: false });
   // Somebody who comes back to an app that looks different is told whose it is, above all when it asks for a signature at once.

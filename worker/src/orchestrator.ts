@@ -254,6 +254,7 @@ import { ORDER_IN_FLIGHT_MS, commandWhereabouts, dropCommandResult, drainCommand
 import { expiredOrderReceipt, type OrderReceipt } from "./order-receipt";
 import { perpExitNeverRanLine, perpExitUnansweredLine } from "./perps/owner-order";
 import { makeMcpBackground } from "./mcp/background";
+import { startProving } from "./proving/keeper";
 import { childProcessBrokerPort, createDirectBroker, serveBrokerRequests } from "./fomo/broker";
 import { answerReadingsPerDay, attachFlowBroker, flowFor, flowRuntimeNow as flowRuntimeFor, type FlowRuntime } from "./orchestrator-flow";
 import { FLOW_BROKER_ENV } from "./flow-broker";
@@ -13134,6 +13135,8 @@ let groupChatKnobs: GroupChatEnv | null = null;
 
 /** The MCP background tick, built on the first reconcile pass (worker/src/mcp/background.ts). */
 let mcpBackground: (() => void) | null = null;
+/** The proving ground's process, started on the first reconcile pass when MERRYMEN_PROVING=1 (worker/src/proving/keeper.ts). */
+let proving: (() => void) | null = null;
 
 /**
  * WHOSE ALERTS THE CONNECTOR'S BACKGROUND PASS MAY CHECK, or null for everybody
@@ -14789,6 +14792,9 @@ export async function runOrchestrator(): Promise<void> {
       // for the tenants the rollout admits. With nobody admitted at all (`none`,
       // or a value that cannot be read) nothing here runs either.
       if (rolloutRunsAnyone()) (mcpBackground ??= makeMcpBackground({ shared: () => makePgDb(process.env.DATABASE_URL!), log, rpcUrl: process.env.MERRYMEN_RPC_MAINNET, alertsHeld: mcpAlertsHeld, alertTenants: mcpAlertTenants }))();
+      // THE PROVING GROUND: ways of trading tried on paper, in a process of its
+      // own that is handed no key and no agent. Started once, never awaited.
+      proving ??= startProving({ env: process.env, db: () => makePgDb(process.env.DATABASE_URL!), log, cwd: ROOT, relay: relayChildOutput });
       // AFTER THE MIRROR HAS SETTLED, NOT AT STARTUP, and once.
       //
       // The mirror REPLACES positions per agent, so between a child restarting

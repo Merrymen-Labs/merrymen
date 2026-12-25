@@ -10,19 +10,22 @@ import { useFrame, useOwner } from "../../frame/frame";
 import { OnHill } from "../../frame/hill";
 import { useNow } from "../../frame/now";
 import { Address, Gold, Plate, Say, Why } from "../../kit";
+import { planOf } from "../../logic/plan";
 import { useEnergyNote } from "../../logic/useEnergyNote";
 import { useWords } from "../../words";
 import { Back, Boards, Golds, Line, useFromTop } from "./bits";
 import { Bowl } from "./bowl";
 import { amount, when } from "./figures";
+import { Price } from "./price";
 import type { Who } from "./who";
 import { MONEY } from "./words";
 
 export function Energy({ who }: { who: Who }) {
-  const say = useWords("money", MONEY), o = useOwner(), { nowMs } = useNow(), status = o.account?.status, e = who === "own" ? status?.energy ?? null : null, view = energyView(e, nowMs / 1000), grant = status?.grant ?? null; useFromTop("energy");
+  const say = useWords("money", MONEY), o = useOwner(), { nowMs } = useNow(), status = o.account?.status, e = who === "own" ? status?.energy ?? null : null, view = energyView(e, nowMs / 1000), grant = status?.grant ?? null, /* a price is named only while there is one */ plan = who === "own" ? planOf(status) : null; useFromTop("energy");
   return <OnHill label={say("egTitle")} className="mny">
-    {e && view.kind !== "none" ? <Bowled view={view} remedies={energyRemedies(e, grant?.chainId)} account={grant?.smartAccount ?? null} resets={when(e.resetsAt * 1000, nowMs)} held={realTradingHeld(status?.liveBlocker)} cost={e.estimateUsdg} />
+    {plan?.state === "resting" ? null : e && view.kind !== "none" ? <Bowled view={view} remedies={energyRemedies(e, grant?.chainId)} account={grant?.smartAccount ?? null} resets={when(e.resetsAt * 1000, nowMs)} held={realTradingHeld(status?.liveBlocker)} cost={e.estimateUsdg} />
       : <Quiet who={who} reported={!!e && nowMs / 1000 < e.resetsAt} />}
+    {plan && <Price plan={plan} />}
     <Golds>{who !== "out" && <Gold href="/money#merrymen">{say("token")}</Gold>}<Back /></Golds>
   </OnHill>;
 }

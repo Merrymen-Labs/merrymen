@@ -33,7 +33,7 @@ export type Paid =
   /** It went. `tx` null: the chain says that this number is used, and could not say by which transaction. */
   | { kind: "gone"; tx: Hex | null }
   /** Nothing left the account. */
-  | { kind: "none"; why: "dollars" | "ether" | "turned" | "unread" | "refused" }
+  | { kind: "none"; why: "dollars" | "ether" | "turned" | "unread" | "refused" | "leaving" }
   /** It was handed over, and nobody has said yet what became of it. */
   | { kind: "unsure" };
 
@@ -46,6 +46,8 @@ export interface Till {
   ether(): Promise<bigint>;
   /** Built and signed for that place, and nobody has it yet. */
   sign(at: bigint): Promise<{ hash: Hex; send(): Promise<unknown> }>;
+  /** Money is being taken out of the account, from whichever window. */
+  held?(): boolean;
   /** Null: nobody could say in time. */
   heard(hash: Hex): Promise<{ success: boolean; tx: Hex } | null>;
 }
@@ -90,6 +92,8 @@ export async function payOnce(t: Till, price: bigint, fresh = false): Promise<Pa
   };
   let op: Awaited<ReturnType<Till["sign"]>>;
   try { op = await t.sign(at); } catch (e) { return placeTaken(e) ? look() : { kind: "none", why: isRevocationFeeShortfall(e) ? "ether" : "refused" }; }
+  // Somebody may have begun to take money out while this was being signed. Nobody has it yet, so it ends here.
+  if (t.held?.()) return { kind: "none", why: "leaving" };
   try { await op.send(); } catch (e) {
     if (placeTaken(e)) return look();
     if (isRevocationFeeShortfall(e)) return { kind: "none", why: "ether" };
@@ -108,7 +112,8 @@ const USED = parseAbiItem("event UserOperationEvent(bytes32 indexed userOpHash, 
 /** How far back the record is read, and in what pieces: more than an hour of blocks. */
 const BACK = 40_000n, PIECE = 10_000n, WAIT_MS = 90_000;
 
-export async function payFromBrowser(w: BrowserWallet, pay: { to: Hex; usd6: bigint; nth: number; fresh: boolean }): Promise<Paid> {
+/** `held`: asked once more when the payment is signed and not yet handed over. */
+export async function payFromBrowser(w: BrowserWallet, pay: { to: Hex; usd6: bigint; nth: number; fresh: boolean }, held?: () => boolean): Promise<Paid> {
   const chain = robinhoodChain, signer = w.ownerAccount ?? (w.ownerKey ? privateKeyToAccount(w.ownerKey) : null);
   if (!signer || w.chainId !== chain.id) return { kind: "none", why: "refused" };
   const pub = createPublicClient({ chain, transport: http() }), entryPoint = getEntryPoint("0.7");
@@ -134,6 +139,7 @@ export async function payFromBrowser(w: BrowserWallet, pay: { to: Hex; usd6: big
   };
   const url = relayUrl(chain.id, "spot"), client = createKernelAccountClient({ account, chain, bundlerTransport: http(url), userOperation: userOpGasConfig(pub, url) });
   return payOnce({
+    held,
     past: async () => { const at = await account.getNonce({ key: numberKey(pay.nth) }); return { at, past: await ended(at) }; },
     dollars: () => pub.readContract({ address: PLAN_TOKEN as Hex, abi: erc20Abi, functionName: "balanceOf", args: [account.address] }),
     ether: async () => (await pub.getBalance({ address: account.address })) + (await pub.readContract({ address: entryPoint.address, abi: [parseAbiItem("function balanceOf(address) view returns (uint256)")], functionName: "balanceOf", args: [account.address] })),

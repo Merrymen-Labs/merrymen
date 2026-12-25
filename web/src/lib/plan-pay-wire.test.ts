@@ -15,7 +15,7 @@ const OWNER_KEY = ("0x" + "31".repeat(32)) as Hex, ACCOUNT = "0x05a198A677Fbcd8f
 const PRICE = 15_000_000n, MASK = (1n << 64n) - 1n, hex = (n: bigint) => `0x${n.toString(16)}`, word = (s: string) => `0x${s.repeat(32)}` as Hex;
 const NONCE = parseAbi(["function getNonce(address,uint192) view returns (uint256)"]), UINT = parseAbi(["function f() view returns (uint256)"]), WHO = parseAbi(["error SenderAddressResult(address sender)"]);
 const EVENT = parseAbi(["event UserOperationEvent(bytes32 indexed userOpHash, address indexed sender, address indexed paymaster, uint256 nonce, bool success, uint256 actualGasCost, uint256 actualGasUsed)"]);
-const wallet: BrowserWallet = { purpose: "spot", smartAccount: ACCOUNT, ownerKey: OWNER_KEY, chainId: 4663 }, pay = (nth = 1, fresh = false) => payFromBrowser(wallet, { to: TO, usd6: PRICE, nth, fresh });
+const wallet: BrowserWallet = { purpose: "spot", smartAccount: ACCOUNT, ownerKey: OWNER_KEY, chainId: 4663 }, pay = (nth = 1, fresh = false, held?: () => boolean) => payFromBrowser(wallet, { to: TO, usd6: PRICE, nth, fresh }, held);
 
 /** The chain, and what is asked of it at the moment somebody signs. */
 let dollars = 0n, ether = 0n, lost: "no" | "answer" | "everything" = "no", turns = false, blind = false, late = 0, signing: (() => Promise<unknown>) | null = null;
@@ -90,6 +90,10 @@ describe("paying for an agent, over the wire", () => {
   it("the record cannot be read at all: the same", async () => { await pay(); blind = true; assert.deepEqual(await pay(), { kind: "unsure" }); assert.equal(paid(), 1); });
   it("too few dollars, or no ETH: nothing is handed over", async () => {
     dollars = PRICE - 1n; assert.deepEqual(await pay(), { kind: "none", why: "dollars" }); dollars = PRICE; ether = 0n; assert.deepEqual(await pay(), { kind: "none", why: "ether" }); assert.equal(sent.length, 0);
+  });
+  it("somebody begins to take money out while the owner signs: nothing is handed over", async () => {
+    let leaves = false; signing = async () => { leaves = true; }; assert.deepEqual(await pay(1, false, () => leaves), { kind: "none", why: "leaving" }); assert.deepEqual([sent.length, paid(), dollars], [0, 0, 100_000_000n]);
+    leaves = false; assert.equal((await pay(1, false, () => leaves)).kind, "gone"); assert.equal(paid(), 1);
   });
   it("the next payment stands in a line of its own", async () => { await pay(1); await pay(2); await pay(2); assert.deepEqual([paid(), dollars], [2, 70_000_000n]); });
 });

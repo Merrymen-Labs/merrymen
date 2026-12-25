@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
  */
 export const JSON_ROUTES = [
   "/api/theses", "/api/leaderboard", "/api/feed", "/api/market", "/api/discoveries", "/api/like-counts", "/api/scoreboard",
-  "/api/agents/:slug", "/api/agents/:slug/own", "/api/tokens/:address", "/api/groupchat", "/api/settings",
+  "/api/agents/:slug", "/api/agents/:slug/own", "/api/tokens/:address", "/api/groupchat", "/api/settings", "/api/proving",
 ];
 
 /** @type {import('next').NextConfig} */

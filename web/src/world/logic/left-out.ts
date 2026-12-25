@@ -13,6 +13,14 @@ export function leaveOut(account: string | null | undefined, to: string, at = Da
   if (account) try { localStorage.setItem(place(account), JSON.stringify({ at, to })); } catch { /* the next page will not know of it */ }
 }
 export function forgetOut(account: string | null | undefined): void { if (account) try { localStorage.removeItem(place(account)); } catch { /* nothing was kept */ } }
+/** The private way out keeps what was signed under this name until its owner has looked how it ended (lib/gloam-withdrawal-client.ts). */
+const PRIVATE = "merrymen.gloam-withdrawal.v1.4663.";
+export type Leaving = "all" | "private";
+/** By which way money is leaving this account, when nobody said yet how that ended. A payment waits for it (usePlanPay.ts). */
+export function leaving(account: string | null | undefined, now = Date.now()): Leaving | null {
+  if (!account) return null; if (leftOut(account, now)) return "all";
+  try { return (JSON.parse(localStorage.getItem(PRIVATE + account.toLowerCase()) ?? "null") as { state?: unknown } | null)?.state === "signed" ? "private" : null; } catch { return null; }
+}
 /** Where everything in this account was sent not long ago, when nobody said yet whether it went. */
 export function leftOut(account: string | null | undefined, now = Date.now()): string | null {
   if (!account) return null;
