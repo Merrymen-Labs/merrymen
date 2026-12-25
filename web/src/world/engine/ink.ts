@@ -151,7 +151,8 @@ export function skinInk(body: Body, dye: Dye, face: Texture | null, light: Light
     uFaceSun: { value: new Vector3(0, 0.5, 0.8) }, uFaceEye: { value: new Vector3(0, f.eye, 3) }, uFaceZ: { value: f.z - 0.002 }, uSee: { value: 0.5 }, uBall: { value: new Vector3(f.cx, f.eye + 0.03, f.z0 + 0.022) },
     uTips: { value: new Color("#8fe3c4") }, tDye: { value: dye.target.texture }, tFace: { value: face }, uFace: { value: box }, uFaceOn: { value: face ? 1 : 0 }, uFlash: { value: 0 }, uFlashCol: { value: new Color("#fff6e6") }, uGlow: { value: 0 }, uFade: { value: 1 },
     /** A hat: where it sits (and 1 if it presses, 2 if it also hides), its up and how far above it hair is gone, its half widths, how fast hair springs out below, how wide a band presses; how far a ponytail is let down (and how deep the shade under the brim is), and which bones it has. */
-    uHatAt: { value: new Vector4() }, uHatUp: { value: new Vector4(0, 1, 0, 0) }, uHatR: { value: new Vector4(1, 1, 0, 0) }, uHatTail: { value: new Vector4() }, uHatBones: { value: new Vector2(-2, -2) } };
+    // (A fresh Vector4 ends in 1, and that is a hat that presses: whoever wears nothing starts with noughts.)
+    uHatAt: { value: new Vector4(0, 0, 0, 0) }, uHatUp: { value: new Vector4(0, 1, 0, 0) }, uHatR: { value: new Vector4(1, 1, 0, 0) }, uHatTail: { value: new Vector4(0, 0, 0, 0) }, uHatBones: { value: new Vector2(-2, -2) } };
   const fill = new ShaderMaterial({
     uniforms: { ...light.u, ...own }, side: DoubleSide,
     vertexShader: /* glsl */ `${HEAD}

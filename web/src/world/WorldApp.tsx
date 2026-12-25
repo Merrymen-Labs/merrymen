@@ -19,6 +19,7 @@ import { Stage } from "./frame/stage";
 import { StopHill } from "./frame/stop-hill";
 import { FaceWith, Said, SAID } from "./kit";
 import { shortDay } from "./logic/at";
+import { showsStocks } from "./logic/stock-reads";
 import { useShell } from "./logic/useShell";
 import { useAgentsHref } from "./places/agents/last-word";
 import { HandFace } from "./places/first/hand-face";
@@ -47,7 +48,7 @@ export function WorldApp({ solana = false, perps = false, tongue = null, seen, s
 }
 
 function House({ solana, perps, stranger }: { solana: boolean; perps: boolean; stranger: boolean }) {
-  const shell = useShell({ solana, perps, stranger }), { here, wide, lay, wall, ground, calm, sent, back, go } = useFrame(), say = useWords("world", WORLD), agents = useAgentsHref(), now = useNowOf(shell, here.place === "home" && here.page === "");
+  const { here, wide, lay, wall, ground, calm, sent, back, go } = useFrame(), shell = useShell({ solana, perps, stranger, stocks: showsStocks(here) }), say = useWords("world", WORLD), agents = useAgentsHref(), now = useNowOf(shell, here.place === "home" && here.page === "");
   const Place = PLACES[here.place === "home" && here.page === "create" ? "first" : here.place], at = `${here.place}/${here.page}`;
   useEffect(() => { const t = setTimeout(() => { for (const load of Object.values(LOAD)) void load().catch(() => {}); }, 4000); return () => clearTimeout(t); }, []);
   // The keyboard gets everything: 1 to 5 are the places, Esc goes back. Never while somebody is writing.

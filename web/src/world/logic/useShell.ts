@@ -12,7 +12,7 @@
 import { performanceFromWire } from "@/terminal/agent-performance";
 import { usePathname, useSearchParams } from "next/navigation";
 import { requestJson, type AccountState } from "@/terminal/HostedControls";
-import { loadTokenQuotes, loadSessionChanges } from "@/terminal/quotes";
+import { stockReads } from "./stock-reads";
 import type { SidebarSection } from "@/terminal/Desktop";
 import { useEffect, useMemo, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { autonomyOf } from "@merrymen/core";
@@ -23,7 +23,7 @@ import { useChatController } from "@/terminal/chat-controller";
 import { workerHeardFromOf } from "@/terminal/chat-payload";
 import { agentDownOf } from "@/terminal/agent-status";
 import { chatTape } from "@/terminal/chat-thread";
-import { fetchRead, liveOf, seedSources, tokenById, type LiveSources, type Screen, type Tab, type TokenTab } from "@/terminal/live";
+import { fetchRead, liveOf, seedSources, tokenById, withQuotes, type LiveSources, type Screen, type Tab, type TokenTab } from "@/terminal/live";
 import { useShellClocks } from "@/terminal/live-clocks";
 import { terminalWallet } from "@/terminal/perps-navigation";
 import { useTradingModeTransition } from "@/terminal/use-trading-mode-transition";
@@ -51,7 +51,7 @@ export type Shell = ReturnType<typeof useShell>;
 /** What the account read answers where nobody is signed in on a server for many. */
 const SIGNED_OUT: AccountState = { session: { hosted: true, address: null }, status: { exists: false, tenant: null } };
 
-export function useShell({ solana = false, perps = false, stranger = false }: { solana?: boolean; perps?: boolean; /** The request for this page carried no login: that is the first answer, and the first read confirms it. */ stranger?: boolean }) {
+export function useShell({ solana = false, perps = false, stranger = false, stocks = true }: { solana?: boolean; perps?: boolean; /** Is a page open on which a stock's price stands? See stock-reads.ts. */ stocks?: boolean; /** The request for this page carried no login: that is the first answer, and the first read confirms it. */ stranger?: boolean }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const modeSceneRef = useRef<HTMLDivElement>(null);
   /**
@@ -216,12 +216,14 @@ export function useShell({ solana = false, perps = false, stranger = false }: { 
    * one of these changes, not on every clock's start and end, which re-rendered
    * the whole tree some twenty-three times a minute for nothing.
    */
+  const [stock] = useState(() => stockReads());
+  useEffect(() => { if (stock.look(stocks)) void stock.quotes().then((q) => setSources((p) => withQuotes(p, q))); }, [stock, stocks]);
   const clockShell = useShellClocks(epoch, (alive) => {
     let firstAccount = true;
     return {
       fetchRead,
-      loadQuotes: loadTokenQuotes,
-      loadChanges: loadSessionChanges,
+      loadQuotes: stock.quotes,
+      loadChanges: stock.changes,
       update: setSources,
       readAccount: async () => {
         const first = firstAccount;

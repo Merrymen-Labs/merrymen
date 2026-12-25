@@ -43,13 +43,13 @@ export function OnHill({ children, top = "rest", label, title, className }: {
   }, [wide, w, h, wall, ground, y, edge, world, place]);
   // Another page: the hill moves from where it was to where it belongs, the words come up through it.
   useIt(() => {
-    const s = scroller.current, el = hill.current, b = body.current; if (!s || !el || !b) return; const from = shown.current, first = was.current !== key; was.current = key;
+    const s = scroller.current, el = hill.current, b = body.current; if (!s || !el || !b) return; const from = shown.current, first = was.current !== key, /* the words the page was sent with are being read already: they do not come up a second time */ come = first && !sent; was.current = key;
     if (first) { s.scrollTop = memory.back ? memory.down.get(window.location.href) ?? 0 : 0; place(); }
-    const by = wide ? 0 : from - y; shown.current = y; if (calm) { if (first) b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 }); return; }
+    const by = wide ? 0 : from - y; shown.current = y; if (calm) { if (come) b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 }); return; }
     if (wide && (lay !== laid.current || !laid.current)) { if (laid.current) s.animate([{ transform: lay === "wall" ? `translateX(${wall + 30}px)` : `translateY(${ground + 60}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2,.9,.25,1)" }); }
     laid.current = lay;
     if (Math.abs(by) > 2 && s.scrollTop < 2) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 460, easing: "linear(0,.26 9%,.66 21%,.9 32%,1.02 44%,1.03 55%,1.005 74%,1)" });
-    if (first) b.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 230, easing: "cubic-bezier(.2,.8,.3,1)" });
+    if (come) b.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 230, easing: "cubic-bezier(.2,.8,.3,1)" });
   }, [key, y, lay]);
   // Pulled down from its top, a page that lies open closes: the hill comes along with the finger and goes, or springs back.
   const pull = useRef<{ y: number; by: number } | null>(null), closes = !wide && here.page !== "" && !f.locked;
