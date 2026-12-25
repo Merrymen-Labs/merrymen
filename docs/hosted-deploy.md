@@ -317,6 +317,37 @@ is not drawn at all, and writing works as before.
 > With Groq, the same warning as for the room: Groq rations per organization, and
 > an unpaid bill there stops the horn together with everything else that key does.
 
+### Your agent says new sentences out loud (off until you name the company)
+
+The sentences that never change are recorded and lie in the app. They need
+nothing from you. With these variables an owner can hear new ones as well: a
+trade with its reason, an answer in the talk. Each owner switches that on in
+Settings, beside the company's name. Then `web` sends the sentence to that
+company and hands the sound back, and the words stand on the page as before.
+Without the first variable nobody is asked and nothing is sent.
+
+| Var | Value |
+|---|---|
+| `MERRYMEN_SPEAK` | `elevenlabs`: the company that made the three voices. **`web` only.** Unset or anything else: off |
+| `MERRYMEN_SPEAK_KEY` | a key for that company, used for nothing else. It has to come from the workspace in which the three voices are saved, because no other one knows them. Allow it text to speech and nothing more, and give it a monthly limit there |
+| `MERRYMEN_SPEAK_PER_DAY` *(optional)* | letters per UTC day for all owners together, default `100000`. One owner has 3,000 a day and 24 sentences a minute |
+| `MERRYMEN_SPEAK_MODEL` *(optional)* | another model of the same company, default `eleven_v4_turbo` |
+
+> **What an agent tells its owner leaves your server for that company:** the
+> sentence and the number of a voice, without a name, an address or an account.
+> The company keeps it in the history of your account there. Merrymen writes
+> neither the sentence nor its sound to a log or a table; only the count of the
+> day is kept. Say so in your privacy policy before you switch it on.
+>
+> **What it costs:** $0.04 for 1,000 letters in December 2026, so the default
+> stops at about $4 a day. The same sentence is not paid for twice while `web`
+> remembers it.
+>
+> If the company refuses the key or the bill, `web` leaves it alone for five
+> minutes and the app makes its small sounds instead. An answer in the talk is
+> known only to the copy of `web` that gave it, so with several copies some
+> answers stay silent.
+
 ### Energy — the $MERRYMEN gate (off until you turn it on)
 
 An agent whose owner's wallet and own account hold fewer than 100,000 $MERRYMEN

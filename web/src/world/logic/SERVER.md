@@ -58,6 +58,43 @@ What leaves for the company: the sound, and a line of spelling help with our own
 
 If a page ever wants to play the recording back, our content policy blocks `blob:` sound today.
 
+## `GET /api/speak`: can a new sentence be spoken?
+
+Anybody may ask. What was recorded (`voice/`) needs neither this nor the next one.
+
+```json
+{ "on": true, "why": null, "service": "ElevenLabs", "maxLetters": 300 }
+```
+
+- `on: false` comes with `why: "speak-off"` (the usual case), `"speak-not-configured"` (switched on, no key) or `"speak-resting"` (the company refused the key or the bill in the last five minutes; ask again later).
+- Nothing is sent before the owner has said yes beside the name in `service`. `voice/allowed.ts` keeps that yes, in this browser and for this company only. Another company asks anew.
+
+## `POST /api/speak`: one sentence with its sound
+
+Signed in (own machine: nobody). `{ "text": "Bought $5 of PEPE just now.", "figure": "robin" }`, or `john`, or `wren`. The answer is the sound itself (`audio/mpeg`). The header `X-Words` says when each word begins, in milliseconds from the start: one number for every word between two spaces.
+
+A page does not call this. It calls `babble(text, { any: 240 })`: that plays the recording if there is one, asks here if it may, a sentence or two at a time, and makes the small sound otherwise.
+
+The words have to be the agent's own: what it answered in the talk in the last half hour, the reasons of its last 60 decisions, or the app's own sentences with a name, a time or a sum in them. So a new sentence in `places/home/words.ts` or `words-show.ts` can be spoken at once, and one that a page makes up for itself cannot: add its list to `voice/own.ts`.
+
+| status | code | what it means |
+|---|---|---|
+| 400 | `speak-unreadable` | no text, or nobody's voice |
+| 401 | `signed-out` | the page stops asking for ten minutes |
+| 403 | `speak-not-said` | not the agent's own words. The next sentence may be |
+| 413 | `speak-too-long` | over 300 letters |
+| 429 | `speak-too-often` | more than 24 in a minute |
+| 429 | `speak-day-owner`, `speak-day-everyone` | this owner's 3,000 letters for today, or everybody's. `Retry-After` runs to midnight UTC |
+| 502 | `speak-failed` | the company gave no sound |
+| 503 | `speak-off`, `speak-not-configured`, `speak-resting` | as in GET |
+| 503 | `speak-busy` | the company is full, for ten seconds |
+| 503 | `speak-count-unread` | today's count could not be read, so we do not spend |
+| 504 | `speak-slow` | nothing within 12 seconds |
+
+None of these is ever shown. The words stand on the page, and the small sound is heard instead.
+
+What leaves for the company: the sentence and the number of the voice. Merrymen keeps one number per owner per day and nothing else.
+
 ---
 
 ## `GET /api/opening`: what a new agent is allowed today

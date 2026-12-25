@@ -16,7 +16,7 @@ const agreedTo = (): string | null => { try { return globalThis.localStorage?.ge
 export function find(): Promise<void> {
   if (can || performance.now() - askedAt < ASK_AGAIN_MS) return asking ?? Promise.resolve(); askedAt = performance.now();
   return (asking = (async () => {
-    try { const r = await fetch("/api/speak", { signal: AbortSignal.timeout(8_000) }), b = r.ok ? ((await r.json()) as Partial<Can> | null) : null; if (b && typeof b.on === "boolean") { can = { on: b.on, service: typeof b.service === "string" ? b.service : null }; tellAll(); } } catch { /* not read: then nothing is sent */ } finally { asking = null; }
+    try { const r = await fetch("/api/speak", { signal: AbortSignal.timeout(8_000) }), b = r.ok ? ((await r.json()) as (Partial<Can> & { why?: unknown }) | null) : null; if (b && typeof b.on === "boolean" && b.why !== "speak-resting" /* that passes */) { can = { on: b.on, service: typeof b.service === "string" ? b.service : null }; tellAll(); } } catch { /* not read: then nothing is sent */ } finally { asking = null; }
   })());
 }
 /** The owner has said yes to somebody, on another day perhaps. Only then is the server asked by itself. */
