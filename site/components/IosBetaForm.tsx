@@ -64,7 +64,7 @@ export function IosBetaForm() {
             </label>
             <input
               id="ios-beta-email"
-              className="beta-input"
+              className="field"
               type="email"
               inputMode="email"
               autoComplete="email"
@@ -103,7 +103,7 @@ export function IosBetaForm() {
               <>
                 Your email and nothing else: no IP, no tracking, no newsletter. Kept only for the iOS
                 waiting list. Ask any time and it&apos;s deleted.{" "}
-                <a className="link" href="/privacy">
+                <a href="/privacy">
                   How we handle it
                 </a>
                 .

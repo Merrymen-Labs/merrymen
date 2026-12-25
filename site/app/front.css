@@ -128,11 +128,7 @@ html[data-stopped] :is(.sky,.petals,.turf,.talk) *,html[data-stopped] .turf::aft
 /* A wide window shows it as a picture of its own, in the evening beside the words. */
 @media (min-width:900px){.scene-tent{height:auto;padding:128px 34px 96px}.scene-tent::after{display:none}.scene-tent>picture{display:block;position:relative;width:min(50vw,690px);margin:0 max(20px,calc(50% - 570px)) 0 auto;border:4px solid var(--ink);outline:10px solid var(--cream);outline-offset:-1px;box-shadow:0 0 0 13px var(--ink),14px 18px 0 9px #1c124088;transform:rotate(1.1deg);background:linear-gradient(#6b4296,#c4568a 34%,#f58268)}.scene-tent>picture>img{position:static;width:100%;height:auto}.plain-top:has(.scene-tent) .say{max-width:4.6em}}
 .tell h3{font-size:clamp(31px,3vw,42px);margin:0 0 10px}.tell h4{margin:18px 0 7px;font-family:var(--say);font-weight:700;font-size:17px;color:var(--quiet)}.tell h3[id]{margin-top:44px;scroll-margin-top:96px}
-.steps{padding-left:1.5em}.steps li{margin:0 0 10px;padding-left:5px}.steps li::marker{color:var(--gold);font-family:var(--big);font-size:1.15em}
 
-/* the waiting list */
-.beta-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin:6px 0 10px}.beta-input{flex:1 1 220px;min-width:0;min-height:52px;padding:8px 14px;border:3px solid var(--ink);border-radius:5px 11px 6px 9px/9px 5px 10px 6px;background:var(--paper);color:var(--ink);font-weight:600;font-size:18px}.beta-input::placeholder{color:#7d6d8f}
-.beta-hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}.beta-note{color:var(--quiet);font-size:15.5px;line-height:1.42}.beta-error{color:var(--rose)}.beta-done{display:flex;align-items:center;gap:10px;font-weight:650}.beta-count{color:var(--soft);font-size:16px}
 
 /* ── the way in again, later that evening ── */
 .last{position:relative;overflow:hidden;background:var(--night)}

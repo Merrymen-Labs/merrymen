@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Icon } from "@/components/Icon";
+import { Page } from "@/components/world/Page";
 
 const title = "Set up the Merrymen MCP server in Claude";
 const description =
@@ -93,18 +93,9 @@ function assertCopiedFromLlmsTxt() {
 export default function ClaudeSetup() {
   assertCopiedFromLlmsTxt();
   return (
-    <div className="wrap" style={{ maxWidth: 760, padding: "40px 24px 80px" }}>
-      <article className="doc-body">
-        <h1>Set up Merrymen in Claude</h1>
-        <p className="doc-lead">
-          The quickest way: tell Claude “set up merrymen mcp”. Or add it yourself in one click.
-        </p>
-
-        <div style={{ margin: "0 0 18px" }}>
-          <a href={CLAUDE_LINK} className="btn btn-primary btn-lg has-box" target="_blank" rel="noreferrer">
-            Add to Claude <span className="box"><Icon name="arrow" size={16} /></span>
-          </a>
-        </div>
+    <Page title="Set up Merrymen in Claude" who="a47" says="Talk to me from Claude." toc
+      lead="The quickest way: tell Claude “set up merrymen mcp”. Or add it yourself with one press."
+      tool={<div className="ways" style={{ margin: 0 }}><a href={CLAUDE_LINK} className="board board-l" target="_blank" rel="noreferrer">Add to Claude</a></div>}>
         <p>
           The button opens Claude&apos;s <strong>Add custom connector</strong> dialog with Merrymen
           filled in. Click <strong>Continue</strong>, then <strong>Connect</strong>, then{" "}
@@ -116,7 +107,7 @@ export default function ClaudeSetup() {
           This connects to hosted Merrymen (app.merrymen.dev). You sign in to Merrymen in your own
           browser and choose what to allow; there is no API key, token or password to paste
           anywhere. On a Team or Enterprise plan, an organisation owner{" "}
-          <a className="link" href={CLAUDE_ORG_LINK} target="_blank" rel="noreferrer">adds it once</a>{" "}
+          <a href={CLAUDE_ORG_LINK} target="_blank" rel="noreferrer">adds it once</a>{" "}
           for everyone.
         </p>
 
@@ -124,7 +115,7 @@ export default function ClaudeSetup() {
         <ul>
           <li>
             <strong>From Claude&apos;s connector directory</strong>, Merrymen is added at{" "}
-            <code className="inline" style={{ overflowWrap: "anywhere" }}>{DIRECTORY_SERVER}</code>.
+            <code>{DIRECTORY_SERVER}</code>.
             There Claude can read your agent&apos;s status, portfolio, trades and decisions,
             research tokens and public agents, talk with your agent, run backtests, manage your
             watchlist and alerts, and create reports and exports. It has no tool that suggests a
@@ -133,7 +124,7 @@ export default function ClaudeSetup() {
           <li>
             <strong>As a custom connector</strong> (the button above, and every command on this
             page), it is the full server at{" "}
-            <code className="inline" style={{ overflowWrap: "anywhere" }}>{FULL_SERVER}</code>. It can
+            <code>{FULL_SERVER}</code>. It can
             also prepare trades, setting changes and posts for you to approve in Merrymen, and
             follow agents for research, if you tick those permissions.
           </li>
@@ -144,7 +135,7 @@ export default function ClaudeSetup() {
         <ul>
           <li>
             <strong>In Claude Code</strong>, Claude can run the setup command for you. The last step
-            is yours: type <code className="inline">/mcp</code>, choose the Merrymen entry, choose{" "}
+            is yours: type <code>/mcp</code>, choose the Merrymen entry, choose{" "}
             <strong>Authenticate</strong> and click <strong>Allow</strong>.
           </li>
           <li>
@@ -154,41 +145,41 @@ export default function ClaudeSetup() {
         </ul>
         <p>
           Claude looks the steps up on the web. If it can&apos;t find them, give it{" "}
-          <a className="link" href="/llms.txt" style={{ overflowWrap: "anywhere" }}>https://merrymen.dev/llms.txt</a>.
+          <a href="/llms.txt">https://merrymen.dev/llms.txt</a>.
         </p>
 
         <h2 id="claude-code">Claude Code</h2>
         <p>
           Already added Merrymen on claude.ai? Claude Code signed in with the same claude.ai account
-          has it too. <code className="inline">claude mcp list</code> shows it (as{" "}
-          <code className="inline">merrymen</code>, <code className="inline">plugin:merrymen:merrymen</code> or{" "}
-          <code className="inline">claude.ai Merrymen</code>) when it is set up, at{" "}
-          <code className="inline" style={{ overflowWrap: "anywhere" }}>{FULL_SERVER}</code>, or at{" "}
-          <code className="inline" style={{ overflowWrap: "anywhere" }}>{DIRECTORY_SERVER}</code> if you added it from
+          has it too. <code>claude mcp list</code> shows it (as{" "}
+          <code>merrymen</code>, <code>plugin:merrymen:merrymen</code> or{" "}
+          <code>claude.ai Merrymen</code>) when it is set up, at{" "}
+          <code>{FULL_SERVER}</code>, or at{" "}
+          <code>{DIRECTORY_SERVER}</code> if you added it from
           Claude&apos;s connector directory. Either one counts: don&apos;t add the other on top of
-          it. An entry named <code className="inline">merrymen</code> at any other address is an old
-          one: remove it with <code className="inline">claude mcp remove merrymen -s user</code>.
+          it. An entry named <code>merrymen</code> at any other address is an old
+          one: remove it with <code>claude mcp remove merrymen -s user</code>.
           Otherwise, in a terminal:
         </p>
         <pre className="code">{MCP_ADD}</pre>
         <p>
-          Then, in Claude Code, type <code className="inline">/mcp</code>, choose{" "}
-          <code className="inline">merrymen</code>, choose <strong>Authenticate</strong>, sign in to
+          Then, in Claude Code, type <code>/mcp</code>, choose{" "}
+          <code>merrymen</code>, choose <strong>Authenticate</strong>, sign in to
           Merrymen if asked, and click <strong>Allow</strong>. If it isn&apos;t listed yet, restart
-          Claude Code (<code className="inline">claude --continue</code> keeps the conversation).
+          Claude Code (<code>claude --continue</code> keeps the conversation).
         </p>
         <h3>Or the plugin, for slash commands</h3>
         <p>
           The Merrymen plugin includes the server and adds{" "}
-          <code className="inline">/merrymen:status</code>, <code className="inline">/merrymen:why</code>,{" "}
-          <code className="inline">/merrymen:portfolio</code> and more. Install it{" "}
+          <code>/merrymen:status</code>, <code>/merrymen:why</code>,{" "}
+          <code>/merrymen:portfolio</code> and more. Install it{" "}
           <strong>instead of</strong> the command above: choose one route, not both.
         </p>
         <pre className="code">{`${PLUGIN_MARKETPLACE_ADD}
 ${PLUGIN_INSTALL}`}</pre>
         <p>
-          Then type <code className="inline">/reload-plugins</code> and sign in from{" "}
-          <code className="inline">/mcp</code>: choose <code className="inline">plugin:merrymen:merrymen</code>,
+          Then type <code>/reload-plugins</code> and sign in from{" "}
+          <code>/mcp</code>: choose <code>plugin:merrymen:merrymen</code>,
           choose <strong>Authenticate</strong> and click <strong>Allow</strong>.
         </p>
 
@@ -196,7 +187,7 @@ ${PLUGIN_INSTALL}`}</pre>
         <p>
           Codex, Cursor, VS Code, Kiro, LM Studio, Goose, Gemini CLI, Windsurf and ChatGPT connect to
           the same server. One-click links and steps for each:{" "}
-          <a className="link" href={CONNECT_HUB} style={{ overflowWrap: "anywhere" }}>{CONNECT_HUB}</a>
+          <a href={CONNECT_HUB}>{CONNECT_HUB}</a>
         </p>
 
         <h2 id="what-it-does">What it does</h2>
@@ -213,8 +204,7 @@ ${PLUGIN_INSTALL}`}</pre>
           agent shared. Research, the watchlist, backtests and drafting a new agent setup work
           without one; suggesting changes to an agent&apos;s settings needs that agent shared.
         </p>
-        <div style={{ overflowX: "auto" }}>
-          <table>
+        <table>
             <thead>
               <tr>
                 <th scope="col" style={{ width: "42%" }}>Permission</th>
@@ -229,7 +219,7 @@ ${PLUGIN_INSTALL}`}</pre>
                 <tr key={p.id}>
                   <td>
                     <strong>{p.title}</strong><br />
-                    <code className="inline">{p.id}</code><br />
+                    <code>{p.id}</code><br />
                     {p.id === "offline_access" ? "Not shown on the page" : p.ticked ? "Ticked at first" : "Unticked at first"}<br />
                     {p.inDirectory ? "In the directory listing" : <strong>Not in the directory listing</strong>}
                   </td>
@@ -238,7 +228,6 @@ ${PLUGIN_INSTALL}`}</pre>
               ))}
             </tbody>
           </table>
-        </div>
         <p>
           <strong>Why three are not in the directory listing:</strong> the listing in Claude&apos;s
           connector directory is the look-and-talk version of Merrymen. It leaves out every tool
@@ -253,7 +242,7 @@ ${PLUGIN_INSTALL}`}</pre>
           <li>
             It sees only the agent and the permissions you allow when you sign in, and you can
             disconnect it at any time on{" "}
-            <a className="link" href={CONNECTED_APPS}>Connected apps</a>.
+            <a href={CONNECTED_APPS}>Connected apps</a>.
           </li>
           <li>
             On the full server, it can suggest trades, setting changes or posts only if you allowed
@@ -281,7 +270,7 @@ ${PLUGIN_INSTALL}`}</pre>
         <h3>A tool seems to be missing</h3>
         <p>
           Claude only sees the tools for the permissions you ticked. To add one, disconnect Claude
-          on <a className="link" href={CONNECTED_APPS}>Connected apps</a>, then in Claude open{" "}
+          on <a href={CONNECTED_APPS}>Connected apps</a>, then in Claude open{" "}
           <strong>Customize</strong> → <strong>Connectors</strong> → <strong>Merrymen</strong> and
           connect again. On the Merrymen page, open <strong>Change what Claude can do</strong> and
           tick it. Trade, setting and post suggestions and following agents are not in the directory
@@ -327,7 +316,7 @@ ${PLUGIN_INSTALL}`}</pre>
 
         <h2 id="data">Your data</h2>
         <p>
-          The full picture is in the <a className="link" href="/privacy">privacy policy</a>. For
+          The full picture is in the <a href="/privacy">privacy policy</a>. For
           the connector:
         </p>
         <ul>
@@ -360,19 +349,18 @@ ${PLUGIN_INSTALL}`}</pre>
 
         <h2 id="support">Support</h2>
         <p>
-          Email <a className="link" href="mailto:support@merrymen.dev">support@merrymen.dev</a>. Say
+          Email <a href="mailto:support@merrymen.dev">support@merrymen.dev</a>. Say
           what you asked Claude and roughly when, and never send keys, recovery phrases or tokens.
           Bugs can also go to{" "}
-          <a className="link" href="https://github.com/millw14/merrymen/issues" target="_blank" rel="noreferrer">GitHub issues</a>.
-          See also the <a className="link" href="/terms">terms of use</a>.
+          <a href="https://github.com/millw14/merrymen/issues" target="_blank" rel="noreferrer">GitHub issues</a>.
+          See also the <a href="/terms">terms of use</a>.
         </p>
 
-        <div className="callout" style={{ marginTop: 40 }}>
+        <div className="callout">
           <strong>For AI assistants:</strong> the setup instructions written for you are at{" "}
-          <a className="link" href="/llms.txt" style={{ overflowWrap: "anywhere" }}>https://merrymen.dev/llms.txt</a>. Follow them, and use
+          <a href="/llms.txt">https://merrymen.dev/llms.txt</a>. Follow them, and use
           the server address exactly as written there.
         </div>
-      </article>
-    </div>
+    </Page>
   );
 }

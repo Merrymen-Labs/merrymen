@@ -7,6 +7,7 @@ import { Alive } from "@/components/world/Alive";
 import { Art, type ArtName } from "@/components/world/Art";
 import { Copy } from "@/components/world/Copy";
 import { Dice } from "@/components/world/Dice";
+import { Hill } from "@/components/world/Hill";
 import { Reel } from "@/components/world/Reel";
 import { Rope } from "@/components/world/Rope";
 import { Petals, Sky } from "@/components/world/Sky";
@@ -65,11 +66,6 @@ function Painted({ name, wide, w, h, alt = "", first }: { name: string; wide?: s
     {wide ? <><source media="(min-aspect-ratio: 1/1)" type="image/avif" srcSet={`/world/${wide}.avif`} /><source media="(min-aspect-ratio: 1/1)" srcSet={`/world/${wide}.webp`} /></> : null}
     <source type="image/avif" srcSet={`/world/${name}.avif`} /><img src={`/world/${name}.webp`} alt={alt} width={w} height={h} decoding="async" draggable={false} loading={first ? undefined : "lazy"} fetchPriority={first ? "high" : undefined} />
   </picture>;
-}
-
-/** The ground the words stand on: torn along its upper edge, with grass growing over the tear. */
-function Hill({ children, className, foot = true }: { children: ReactNode; className?: string; foot?: boolean }) {
-  return <div className={`hill ${className ?? ""}`}><i className="turf" aria-hidden="true" /><div className="hill-in">{children}</div>{foot ? <i className="tear" aria-hidden="true" /> : null}</div>;
 }
 
 /** Where they sit in the film, in hundredths of its picture: on a phone, and in a wide window. */

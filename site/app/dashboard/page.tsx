@@ -1,63 +1,45 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AgentDashboard } from "@/components/AgentDashboard";
+import { Page } from "@/components/world/Page";
 
 export const metadata: Metadata = {
-  title: "Your merryman, live — holdings and value from the chain",
+  title: "What an agent holds, live from the chain",
   description:
-    "Paste your agent's smart-account address and see what it holds right now, priced, read straight from Robinhood Chain in your browser. No account, no login, no server in between.",
+    "Paste the address of your agent's account and see what is in it right now and what it is worth, read straight from Robinhood Chain in your browser. No login, and no server of ours in between.",
 };
 
 export default function Dashboard() {
   return (
-    <section className="watch-page">
-      <div className="wrap">
-        <div className="section-head">
-          <div className="tag" data-reveal="fade">
-            <span className="n">—</span> live dashboard
-          </div>
-          <h1 data-reveal="mask">See it working.</h1>
-          <p className="watch-lede" data-reveal="up">
-            Everything a merryman owns sits in a smart account on Robinhood Chain, and a chain is
-            public by construction. So you can watch yours from anywhere — no login, no account with
-            us, and no server of ours between you and the answer. Paste the address and the numbers
-            below are read live, in this tab.
+    <Page title="What it holds." who="a57" says="Look into my bag." tool={<AgentDashboard />} plain
+      lead="What an agent owns with real money lies in an account on Robinhood Chain, and anyone may read there. Paste its address and see what is in it right now. You need no login, and no server of ours stands in between.">
+      <div className="notes">
+        <div>
+          <h2>Where do I find its address?</h2>
+          <p>
+            In the app, under <strong>Money → Add money</strong>. On your own machine that page is{" "}
+            <strong>localhost:3100/deposit</strong>. It is the account that holds the money, not the
+            wallet you sign in with and not the address of your owner key. Mixing those up is the
+            most common reason why people think their money is gone.
           </p>
         </div>
-
-        <AgentDashboard />
-
-        <div className="watch-notes">
-          <h3>Where do I find the address?</h3>
+        <div>
+          <h2>Why are its reasons not here?</h2>
           <p>
-            On app.merrymen.dev it is on your wallet page (<strong>Me → Wallet &amp;
-            permissions</strong>) and under <strong>Add money</strong>; on your own machine it is at{" "}
-            <strong>localhost:3100/grant</strong>. It&apos;s the <strong>smart account</strong> — the
-            one that holds the money — not the wallet you sign in with or your owner key&apos;s
-            address. Those are different addresses, and mixing them up is the single most common way
-            people think their funds have vanished.
+            They aren&apos;t on the chain. A trade that <em>happened</em> is a transaction anyone can
+            read, and <Link href="/watch">the list of its trades</Link> shows those. Why it traded,
+            and every trade its limits <em>refused</em>, stand in your own app.
           </p>
-
-          <h3>Why can&apos;t I see my trades and rejections here?</h3>
+        </div>
+        <div>
+          <h2>May I do this on somebody else&apos;s computer?</h2>
           <p>
-            Because they aren&apos;t on the chain. A trade that <em>happened</em> is a transaction
-            anyone can read — the{" "}
-            <Link className="link" href="/watch">
-              live tape
-            </Link>{" "}
-            shows those. But the reasoning behind it, and every trade your caps <em>refused</em>,
-            live in your own ledger — your self-hosted dashboard, or your hosted account. This public
-            page holds none of it; your own dashboard has the full picture.
-          </p>
-
-          <h3>Is this safe to open on someone else&apos;s computer?</h3>
-          <p>
-            Yes — an address is public information and reveals no ability to spend. Pasting one here
-            lets you look; it never lets anyone move anything. Your owner key never leaves you, and
-            nothing on this page asks for it.
+            Yes. An address is public, and nobody can spend with it. Pasting one here only lets you
+            look, and nothing on this page asks for your owner key. The address stays filled in
+            until that browser is cleared.
           </p>
         </div>
       </div>
-    </section>
+    </Page>
   );
 }

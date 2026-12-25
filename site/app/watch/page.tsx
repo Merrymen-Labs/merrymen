@@ -1,55 +1,46 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { WatchClient } from "@/components/WatchClient";
+import { Page } from "@/components/world/Page";
 
 export const metadata: Metadata = {
-  title: "Watch a merryman trade — live, on-chain",
+  title: "Watch an agent trade, live from the chain",
   description:
-    "Paste a smart-account address and watch the agent trade in real time, read straight from Robinhood Chain in your browser. No account, no server in between.",
+    "Paste the address of an agent's account and see its trades as they happen, read straight from Robinhood Chain in your browser. No login, and no server of ours in between.",
 };
 
 export default function Watch() {
   return (
-    <section className="watch-page">
-      <div className="wrap">
-        <div className="section-head">
-          <div className="tag" data-reveal="fade"><span className="n">—</span> live tape</div>
-          <h1 data-reveal="mask">Watch it trade.</h1>
-          <p className="watch-lede" data-reveal="up">
-            Every trade a merryman makes is a transaction on Robinhood Chain, which means anyone can
-            watch it happen — including you, without asking us for permission. Paste an account
-            address and the tape below fills in as it trades.
+    <Page title="Watch it trade." who="a45" says="Go on, look." tool={<WatchClient />} plain
+      lead="Every trade an agent makes with real money is written on Robinhood Chain, and anyone may read there without asking us. Paste the address of its account, and its trades appear below as they happen.">
+      <div className="notes">
+        <div>
+          <h2>Where do I find its address?</h2>
+          <p>
+            In the app, under <strong>Money → Add money</strong>. On your own machine that page is{" "}
+            <strong>localhost:3100/deposit</strong>. It is the address of the agent&apos;s account,
+            not of the wallet you sign in with and not of your owner key.{" "}
+            <Link href="/docs#wallet">The docs</Link> tell the difference.
           </p>
         </div>
-
-        <WatchClient />
-
-        <div className="watch-notes">
-          <h3>Where do I find my merryman&apos;s address?</h3>
+        <div>
+          <h2>May I share it?</h2>
           <p>
-            On your wallet page (<strong>Me → Wallet &amp; permissions</strong>, or{" "}
-            <strong>localhost:3100/grant</strong> on your own machine). It&apos;s the{" "}
-            <strong>smart account</strong>, not the wallet you sign in with or your owner key&apos;s
-            address. <Link className="link" href="/docs#wallet">The wallet docs</Link>{" "}
-            walk through the difference.
+            Yes. An address is public: any block explorer shows it, and all it lets anyone do is{" "}
+            <em>read</em>. Moving something takes a signature from your key or from your
+            agent&apos;s, and the account contract limits the size of each buy your agent makes.
           </p>
-          <h3>Is it safe to share?</h3>
+        </div>
+        <div>
+          <h2>Why is nothing there?</h2>
           <p>
-            Yes. An address is public by design — it&apos;s what a block explorer shows, and it only
-            ever lets someone <em>read</em>. It can&apos;t be used to move anything: that takes a
-            signature from your key or your agent&apos;s, and the account contract limits the size of
-            each buy your agent makes. Sharing this link lets people watch, and nothing more.
-          </p>
-          <h3>Why is the tape empty?</h3>
-          <p>
-            Two ordinary reasons: the agent is in <strong>paper mode</strong>, which simulates fills
-            and never touches the chain, or it&apos;s funded but hasn&apos;t opened a position yet.
-            The tape shows this account&apos;s most recent token movements with no time limit, so an
-            empty one means there have been none at all — the honest reading of a quiet account,
-            not a failed load.
+            There are two ordinary reasons. The agent practises with pretend money, which never
+            touches the chain. Or it has real money and hasn&apos;t bought anything yet. The list
+            shows the latest movements however long ago they were, so if it is empty, there have been
+            none at all.
           </p>
         </div>
       </div>
-    </section>
+    </Page>
   );
 }

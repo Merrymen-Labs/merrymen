@@ -1,60 +1,49 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MemescopeClient } from "@/components/MemescopeClient";
+import { Page } from "@/components/world/Page";
 
 export const metadata: Metadata = {
-  title: "Memescope — new pools on Robinhood Chain",
+  title: "New coins on Robinhood Chain",
   description:
-    "The most recent pools opened on Robinhood Chain, newest first, with names read from the token contracts themselves.",
+    "The pools that were just opened on Robinhood Chain, the latest first, with names read from the coins' own contracts.",
 };
 
 export default function Memescope() {
   return (
-    <section className="scope-page">
-      <div className="wrap">
-        <div className="section-head">
-          <div className="tag" data-reveal="fade"><span className="n">—</span> memescope</div>
-          <h1 data-reveal="mask">What just launched.</h1>
-          <p className="watch-lede" data-reveal="up">
-            The most recent pools opened on Robinhood Chain, newest first. Launches here come fast
-            enough that this is often only the last few minutes — the timestamps say exactly how far
-            back the list reaches. It&apos;s the same feed a merryman watches when scouting; the
-            difference is that an agent then has to get past its own guards before it can touch any
-            of it.
+    <Page title="What just launched." who="wren-shock" says="Another one!" tool={<MemescopeClient />} plain
+      lead="The latest pools on Robinhood Chain, newest first. They come so fast that this is often only the last few minutes: the times beside them say how far back the list goes. An agent that looks for new coins has to get past its own checks before it may touch one of them.">
+      <div className="notes">
+        <div>
+          <h2>A new pool is not a tip</h2>
+          <p>
+            Most of what appears here is worthless, and some of it is made to take your money. A pool
+            can be opened with no real money in it, or with a coin that can&apos;t be sold again. This
+            page only says what happened on the chain. Nobody has checked any of it, and it is no
+            recommendation.
           </p>
         </div>
-
-        <MemescopeClient />
-
-        <div className="watch-notes">
-          <h3>A new pool is not an opportunity</h3>
+        <div>
+          <h2>Where the names come from</h2>
           <p>
-            Most of what appears here is worthless, and some of it is designed to take your money —
-            a pool can be opened with no real liquidity, or with a token that can&apos;t be sold once
-            bought. This page reports what happened on-chain. It is not a recommendation, and nothing
-            on it has been vetted.
+            Each name is read from the <strong>coin&apos;s own contract</strong>, so it is what the
+            coin says about itself, written by whoever made it. That is why names are cut down to
+            plain letters here: it stops a coin from dressing up as a familiar one with characters
+            nobody can see. A coin that gives no name is shown as <em>unreadable</em>, and that is
+            worth knowing too.
           </p>
-          <h3>Where the names come from</h3>
+        </div>
+        <div>
+          <h2>What an agent does with this</h2>
           <p>
-            Symbols are read from each <strong>token contract</strong>, not from any index or listing
-            — so what you see is what the token itself claims. That claim is written by whoever
-            deployed it, which is why names are stripped to plain characters before display: it stops
-            a token dressing itself up as a familiar one using invisible or right-to-left characters.
-            An address that won&apos;t answer at all shows as <em>unreadable</em>, which is itself
-            worth knowing.
-          </p>
-          <h3>What a merryman does with this</h3>
-          <p>
-            In <strong>scout mode</strong> an agent may take small positions in tokens it can price,
-            inside a separate budget our software holds it to, and only when it can also confirm it would be
-            able to sell again. Anything it can&apos;t value is quarantined at cost rather than
-            counted as profit. <Link className="link" href="/docs#safety">The safety model</Link>{" "}
-            explains the wall in full, and you can{" "}
-            <Link className="link" href="/watch">watch an agent&apos;s trades</Link> if you&apos;d rather
-            see it than read about it.
+            If you turn on <strong>“Coins nobody can price”</strong> in Settings → New coins, your
+            agent may buy a little of them, inside a budget of their own, and only when it can also
+            confirm that it could sell again. What it can&apos;t value it counts at what it cost,
+            never as profit. <Link href="/docs#safety">The docs</Link> explain its limits, and you can{" "}
+            <Link href="/watch">watch an agent&apos;s trades</Link>.
           </p>
         </div>
       </div>
-    </section>
+    </Page>
   );
 }

@@ -1,500 +1,484 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Page } from "@/components/world/Page";
 import { npmWarning, windowsOffer } from "@/lib/downloads";
 
 export const metadata: Metadata = {
   title: "Docs",
-  description: "Install merrymen, create and fund a wallet, run it, set up Telegram, enable PC control, and understand the safety model.",
+  description: "Install merrymen, create and fund a wallet, run it, set up Telegram, enable PC control, and understand what holds its limits.",
 };
 
 const TOC = [
-  ["Getting started", [["install", "Install"], ["wallet", "Create & fund a wallet"], ["run", "Run it"], ["claude", "Use it from Claude"]]],
-  ["Telegram", [["telegram", "Set up Telegram"], ["tg-groups", "Telegram groups"], ["commands", "Commands"], ["transfers", "Transfers"], ["pc-control", "PC remote control"], ["voice", "Voice & vision"], ["soul", "The soul"]]],
-  ["Trading", [["strategies", "Strategies"], ["custom", "Write your own bot"], ["virtuals", "Stream to Virtuals"]]],
-  ["Reference", [["safety", "Safety model"], ["config", "Configuration"], ["troubleshooting", "Troubleshooting"], ["faq", "FAQ"]]],
+  ["Getting started", [["install", "Install"], ["wallet", "Create and fund a wallet"], ["run", "Run it"], ["claude", "Use it from Claude"]]],
+  ["Telegram", [["telegram", "Set up Telegram"], ["tg-groups", "Telegram groups"], ["commands", "Commands"], ["transfers", "Transfers"], ["pc-control", "PC remote control"], ["voice", "Voice and vision"], ["soul", "The soul"]]],
+  ["Trading", [["strategies", "Strategies"], ["custom", "Write your own"], ["virtuals", "Stream to Virtuals"]]],
+  ["Look it up", [["safety", "What holds the limits"], ["config", "Configuration"], ["troubleshooting", "When something fails"], ["faq", "Questions"]]],
 ] as const;
 
 const GITHUB = "https://github.com/millw14/merrymen";
 /** Beta testers' room. Kept in sync with TELEGRAM_BETA in app/page.tsx and components/Footer.tsx. */
 const TELEGRAM_BETA = "https://t.me/+oL-7xzghFwA4OTc8";
 
+/**
+ * This guide follows README.md, and names today's places of the app (docs/screen-inventory.md): when a page there gets
+ * another name, web/src/world/logic/directions.test.ts finds the sentence here.
+ */
 export default function Docs() {
   // What is really published, which is not always what this guide describes (lib/downloads.ts).
   const npm = npmWarning();
   const windows = windowsOffer();
   return (
-    <div className="wrap doc-shell">
-      <aside className="doc-side">
-        <nav className="doc-toc">
-          {TOC.map(([group, items]) => (
-            <div key={group}>
-              <h6>{group}</h6>
-              {items.map(([id, label]) => (
-                <a key={id} href={`#${id}`}>
-                  {label}
-                </a>
-              ))}
-            </div>
-          ))}
-        </nav>
-      </aside>
-
-      <article className="doc-body">
-        <h1>Documentation</h1>
-        <p className="doc-lead">
-          merrymen is a self-hosted band of autonomous trading agents for Robinhood Chain. Everything
-          runs on your machine; your keys never leave it. This guide takes you from install to a
-          named agent you chat with on Telegram.
-        </p>
-
-        {/* ── install ── */}
-        <h2 id="install">Install</h2>
-        <p>
-          Runs on <strong>Linux, macOS, and Windows</strong> — one Node package, no Docker, no clone.
-          Requires <strong>Node 22.13+</strong> (for the built-in SQLite); no Node yet? The one-line
-          installer sets it up and puts merrymen on your PATH.
-        </p>
-        <pre className="code">
+    <Page title="How to run it yourself" who="a42" says="Long read. The owl helps." toc={TOC}
+      lead="merrymen is a band of trading agents for Robinhood Chain that you can run on your own machine. Your keys stay there. This guide takes you from the install to an agent with a name that you talk to on Telegram.">
+      {/* ── install ── */}
+      <h2 id="install">Install</h2>
+      <p>
+        It runs on <strong>Linux, macOS and Windows</strong>: one Node package, no Docker, nothing to
+        clone. It needs <strong>Node 22.13+</strong>, for the SQLite that is built into it. You have no
+        Node yet? The installer in one line sets it up and puts merrymen on your PATH.
+      </p>
+      <pre className="code">
 {`# Linux / macOS
 curl -fsSL https://raw.githubusercontent.com/millw14/merrymen/main/install.sh | bash
 
 # Windows (PowerShell)
 irm https://raw.githubusercontent.com/millw14/merrymen/main/install.ps1 | iex`}
-        </pre>
-        <p>Already have Node 22.13+? This works on any OS:</p>
-        <pre className="code">
+      </pre>
+      <p>You already have Node 22.13+? This works on any system:</p>
+      <pre className="code">
 {`npm install -g merrymen
 merrymen setup      # checks node / npm / PATH, prints exact fixes
-merrymen start      # dashboard at localhost:3100 + the worker
+merrymen start      # the app at localhost:3100 + the worker
 merrymen update     # upgrade later (stops the band and installs; start it again after)`}
-        </pre>
-        {npm && (
-          <div className="callout warn">
-            <strong>npm is behind this guide.</strong> {npm} Telegram groups,{" "}
-            <code className="inline">merrymen export</code> and{" "}
-            <code className="inline">merrymen verify</code> are not in it. Nor is the Live trading
-            switch: with that version a bundler key alone ends practice mode, so leave the key out.
-          </div>
-        )}
-        <p>
-          On a headless Linux box the dashboard won&apos;t auto-open — it prints{" "}
-          <code className="inline">localhost:3100</code>; set{" "}
-          <code className="inline">MERRYMEN_HOST=0.0.0.0</code> to reach it across a trusted LAN.
-          Verify a fresh box with <code className="inline">merrymen doctor</code> — it checks Node,
-          SQLite, RPC reach, keys, and paper/live mode, no wallet needed.
-        </p>
-        <div className="callout">
-          <strong>“merrymen: command not found”?</strong> npm&apos;s global-bin folder isn&apos;t on your PATH.
-          Use <code className="inline">npx merrymen start</code>, or run <code className="inline">merrymen setup</code> for the
-          exact one-time fix for your OS.
-        </div>
-        <p>
-          All your data lives in <code className="inline">~/.merrymen</code> (settings, grant, ledger, your
-          strategies, your agent&apos;s soul). The install is disposable — upgrades never touch your data.
-          The dashboard binds to <strong>localhost only</strong>; to reach it from your phone on a
-          trusted network, start with <code className="inline">MERRYMEN_HOST=0.0.0.0 merrymen start</code>.
-        </p>
-
-        {/* ── wallet ── */}
-        <h2 id="wallet">Create &amp; fund a wallet</h2>
-        <p>
-          Open <code className="inline">localhost:3100/grant</code>. There is nothing to connect — merrymen
-          generates a fresh account, shows you the owner key to <strong>back up</strong>, and lets you
-          fund it. Pick your ground:
-        </p>
-        <table>
-          <thead>
-            <tr><th>chain</th><th>what it is</th></tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>testnet · 46630</strong></td>
-              <td>The sandbox (default). Free <strong>gas</strong> from the faucet, and the grant, caps, policy checks, live prices and journal all run for real. The trading venues aren&apos;t deployed there, so swaps simulate and no-route by design. <strong>Send gas, not capital:</strong> merrymen only knows the mainnet token addresses, so USDG sent to testnet reads 0 and is never traded — the band trades a simulated 1,000 USDG paper book at live prices instead.</td>
-            </tr>
-            <tr>
-              <td><strong>mainnet · 4663</strong></td>
-              <td>Real funds. Real USDG, real Stock Tokens, real execution. Keys are stored in plain text on your machine, so treat the account like a hot wallet — your caps are the seatbelt, start small. No faucet: send ETH (gas) + USDG (capital) from your own wallet or an exchange.{npm && <> Not with the version npm installs today: use it only to practise.</>}</td>
-            </tr>
-          </tbody>
-        </table>
-        <div className="callout danger">
-          <strong>Back up the owner key.</strong> It controls the account and every dollar in it. Lose
-          it and the funds are gone — there is no recovery service.
-        </div>
-        <p>
-          The size of each buy, what the agent may trade and the day its key expires are checked{" "}
-          <strong>by the account contract on every operation</strong>. The daily total, the trades per
-          day and the drawdown breaker are counted by merrymen&apos;s own software, the worker, before it
-          signs. The worker can tighten any of them but never widen them without a new signed grant.
-        </p>
-        <div className="callout">
-          <strong>Going live takes a key and a switch.</strong> To sign real trades, paste a free{" "}
-          <a href="https://dashboard.pimlico.io" target="_blank" rel="noreferrer">Pimlico</a> API key in
-          settings and turn on Live trading — merrymen builds the bundler URL for your wallet&apos;s chain automatically, so it can
-          never point at the wrong one. No key? The band runs in <strong>practice mode</strong>: real
-          market, full policy + simulation, no signing. Advanced users can still paste a full bundler
-          URL (Alchemy or self-hosted) instead.
-          {npm && <> The version npm installs today has no Live trading switch: a key alone ends practice mode.</>}
-        </div>
-
-        {/* ── run ── */}
-        <h2 id="run">Run it</h2>
-        <pre className="code">
-{`merrymen start      # dashboard (localhost:3100) + the worker
-merrymen doctor     # node / keys / RPC / bundler / grant / db checks
-merrymen status     # heartbeat, grant, trades, equity
-merrymen selftest   # one policy-legal no-op through the full pipeline
-merrymen kill       # kill switch — destroys the grant`}
-        </pre>
-        <p>
-          Each tick the worker runs: <strong>grant sync → market safety → strategy proposes → policy
-          check → quote simulation → execute → record</strong>. It re-reads your settings every tick,
-          so dashboard changes apply within one tick — no restart.
-        </p>
-
-        {/* ── claude ── */}
-        <h2 id="claude">Use it from Claude (MCP)</h2>
-        <p>
-          Connect Claude to your agent and it can check on it, explain why it has or hasn&apos;t
-          traded, and, if you allow it, suggest trades or setting changes that only happen once you
-          approve them in Merrymen. The quickest way: tell Claude “set up merrymen mcp”, or add it
-          in one click from <Link className="link" href="/claude">Set up Merrymen in Claude</Link>.
-        </p>
-        <div className="callout">
-          The MCP server is for hosted Merrymen (app.merrymen.dev); the rest of this guide covers the
-          self-hosted install.
-        </div>
-
-        {/* ── telegram ── */}
-        <h2 id="telegram">Set up Telegram</h2>
-        <ol>
-          <li>Message <strong>@BotFather</strong> → <code className="inline">/newbot</code> → copy the token.</li>
-          <li>Dashboard → <strong>Settings → Telegram</strong> → paste the token, hit <strong>test connection</strong> (it shows your <code className="inline">@botname</code>), enable.</li>
-          <li>Message your bot <code className="inline">/link &lt;code&gt;</code> — the one-time code is shown in settings. You become the owner; only allowlisted chats are obeyed.</li>
-        </ol>
-        <p>
-          There&apos;s a <strong>Chat on Telegram</strong> button on the dashboard too. Commands work
-          bare; with an Anthropic key set, plain English works — “how are we doing?”, “pause
-          everything”, “why did you buy that?”.
-        </p>
-
-        {/* ── telegram groups ── */}
-        <h2 id="tg-groups">Telegram groups</h2>
-        <p>
-          Your merryman can hang out in a Telegram group like one more person: it answers when
-          it&apos;s called, now and then joins in, remembers the chat, and when someone posts a
-          Robinhood Chain coin it takes a look, tags them, and says whether it&apos;s in or passing.
-          Coins from other chains (Ethereum, Solana, BNB and the rest) it leaves alone. In trencher
-          mode its Brain decides and every limit still applies — a group message can put a coin in
-          front of it, never order a trade. It never posts alerts, sizes, prices or P&amp;L, or
-          anything private.
-        </p>
-        <ol>
-          <li>Add your bot to a group. It only talks in groups you added it to or approved — if someone else adds it, it stays silent and DMs you <strong>Stay</strong> / <strong>Leave</strong>.</li>
-          <li>To let it follow the chat: message <strong>@BotFather</strong> → <code className="inline">/setprivacy</code> → your bot → <strong>Disable</strong>, then remove the bot from the group and add it back. Until then it only hears commands and replies to its own messages.</li>
-          <li>Send <code className="inline">/groups</code> in your DM with the bot to see every group it knows, with <strong>Stay</strong>, <strong>Leave</strong> and <strong>Forget</strong>.</li>
-        </ol>
-        <p>
-          Turn it off, turn off <strong>Look at coins people post</strong>, or pick how chatty it is
-          under <strong>Settings → Telegram → Telegram groups</strong>. In a group,{" "}
-          <code className="inline">/forget</code> (you) wipes what it remembers of that group and{" "}
-          <code className="inline">/forgetme</code> (anyone) removes what it remembers of them. Never
-          joins in, or doesn&apos;t notice coins people post? Check privacy mode (step 2, including
-          the re-add) and that Telegram groups is on.
-        </p>
-
-        {/* ── commands ── */}
-        <h2 id="commands">Commands</h2>
-        <table>
-          <tbody>
-            <tr><td><code className="inline">/status /positions /pnl /trades</code></td><td>read the live book</td></tr>
-            <tr><td><code className="inline">/report · /brag · /why</code></td><td>daily report · shareable scorecard · explain the last trade</td></tr>
-            <tr><td><code className="inline">/buy &lt;SYM&gt; &lt;usdg&gt; · /sell …</code></td><td>trade (passes the policy wall)</td></tr>
-            <tr><td><code className="inline">/transfer &lt;0x…&gt; &lt;usdg&gt;</code></td><td>send USDG out — refused on any wallet signed on the hosted app or with merrymen 0.20.0 and later (see <a href="#transfers">Transfers</a>)</td></tr>
-            <tr><td><code className="inline">/alert &lt;SYM&gt; &gt; &lt;price&gt;</code></td><td>one-shot price alerts · /alerts · /unalert</td></tr>
-            <tr><td><code className="inline">/pause /resume · /strategy · /cap</code></td><td>steer the worker (cap only tightens)</td></tr>
-            <tr><td><code className="inline">/name · /soul · /remember</code></td><td>name it, see who it is, teach it about you</td></tr>
-            <tr><td><code className="inline">/groups · /forget · /forgetme</code></td><td>your <a href="#tg-groups">Telegram groups</a> (Stay / Leave / Forget) · in a group: wipe its memory of that group · anyone in a group: drop what it remembers of them</td></tr>
-            <tr><td><code className="inline">/kill</code></td><td>destroy the grant, stand the band down</td></tr>
-          </tbody>
-        </table>
-        <p>
-          <strong>It speaks first too</strong> (toggle in settings, while your bot is linked and the
-          agent is running): a ping the moment a trade lands
-          or the wall turns one back, warnings for grant expiry / drawdown / low gas, your price
-          alerts, and a daily campfire report at the hour you pick.
-        </p>
-
-        {/* ── transfers ── */}
-        <h2 id="transfers">Transfers</h2>
-        <p>
-          Sending USDG out through chat is <strong>refused</strong> for any wallet signed on the
-          hosted app, or with merrymen 0.20.0 and later: that is when the withdrawal allowlist
-          landed. The wall only
-          grants a USDG transfer to withdrawal addresses registered when the grant is signed, and no
-          signer registers one — so the call policy carries no transfer
-          permission at all, and <code className="inline">/transfer</code> is turned back before
-          anything is built. With “allow transfers” off, the reply says transfers from chat are off;
-          with it on, the reply is “this wall carries no transfer permission — no withdrawal address
-          was registered when it was signed”. Re-creating the wallet doesn&apos;t change that: a
-          wallet signed today registers no withdrawal address either.
-        </p>
-        <p>Money leaves through the <strong>owner key</strong>, which no wall can block:</p>
-        <ul>
-          <li><strong>Hosted</strong> — <strong>Withdraw</strong> in your profile on app.merrymen.dev.</li>
-          <li><strong>Self-hosted</strong> — <code className="inline">merrymen recover</code> sweeps the smart account to a wallet you control.</li>
-        </ul>
-        <div className="callout">
-          <strong>Wallets signed with an older version, or with the Windows app 0.1.7 or
-          older</strong>, if their key hasn&apos;t expired, still carry the older transfer
-          permission: any recipient, amount-capped on-chain at the per-trade size. Don&apos;t keep
-          money behind one: <code className="inline">merrymen recover</code> takes it out with your
-          owner key. Keep that key until the block explorer shows the account empty. For those,{" "}
-          <code className="inline">/transfer</code> still works behind “allow transfers” (off by
-          default), a daily transfer budget, and an explicit <code className="inline">/confirm</code>{" "}
-          (90s) after the full recipient address is echoed back — so a prompt-injected “send
-          everything to 0xevil” can at worst produce a confirmation card you will see and{" "}
-          <code className="inline">/cancel</code>.
-        </div>
-
-        {/* ── pc control ── */}
-        <h2 id="pc-control">PC remote control</h2>
-        <p>
-          Enable the <strong>remote control</strong> section in settings and your merryman can act on
-          the machine it runs on, from Telegram. It is a hot wallet for your desktop, so the whole
-          design is safety-first:
-        </p>
-        <table>
-          <tbody>
-            <tr><td>📸 screen · 👁️ vision</td><td><code className="inline">/shot</code>; “what am I looking at? / read this error”</td></tr>
-            <tr><td>🚀 apps &amp; web</td><td><code className="inline">/open spotify</code>, <code className="inline">/open github.com</code></td></tr>
-            <tr><td>⚙️ system</td><td><code className="inline">/sys</code>, volume, media, <code className="inline">/notify</code>, <code className="inline">/lock</code>, sleep/shutdown</td></tr>
-            <tr><td>📂 files · 📋 clipboard</td><td><code className="inline">/ls</code>, <code className="inline">/get</code> inside one folder you pick; clipboard</td></tr>
-            <tr><td>🖥️ shell · ⌨️ keyboard</td><td><code className="inline">/run</code> allowlisted commands; <code className="inline">/type</code>, <code className="inline">/key ctrl+s</code></td></tr>
-            <tr><td>👀 watchers</td><td><code className="inline">/remind 20m …</code>, <code className="inline">/watch cpu&gt;80</code>, watch a file or process</td></tr>
-          </tbody>
-        </table>
-        <ul>
-          <li><strong>Off by default</strong>, then one capability at a time. <code className="inline">/pc</code> shows what&apos;s on; the master switch off kills all of it.</li>
-          <li><strong>Allowlists for the sharp edges</strong>: shell runs only your exact pre-approved commands (chaining/redirects refused); files are confined to one root (no <code className="inline">..</code> escape); apps to a name list.</li>
-          <li><strong>Confirm gate</strong>: shell, keyboard, file-send, and power never fire until you <code className="inline">/confirm</code> the exact action echoed back.</li>
-        </ul>
-        <div className="callout">Windows is fully supported; macOS/Linux use the standard tools and say so where one isn&apos;t present.</div>
-
-        {/* ── voice ── */}
-        <h2 id="voice">Voice &amp; vision</h2>
-        <p>
-          Send a Telegram <strong>voice note</strong> and it&apos;s transcribed and run as a command
-          (needs an OpenAI-compatible transcription key, set in the dashboard). <strong>Vision</strong>{" "}
-          (“what am I looking at?”) screenshots your screen and answers with Claude — powered by your
-          own Anthropic key.
-        </p>
-
-        {/* ── soul ── */}
-        <h2 id="soul">The soul</h2>
-        <p>
-          Every merryman is an individual. Its soul lives as plain markdown in{" "}
-          <code className="inline">~/.merrymen/soul/</code>:
-        </p>
-        <table>
-          <tbody>
-            <tr><td><code className="inline">IDENTITY.md</code></td><td>who it is — its name (<code className="inline">/name Will Scarlet</code>), born date</td></tr>
-            <tr><td><code className="inline">OWNER.md</code></td><td>what it&apos;s learned about you, one dated line at a time</td></tr>
-            <tr><td><code className="inline">JOURNAL.md</code></td><td>a first-person entry it writes at campfire time</td></tr>
-          </tbody>
-        </table>
-        <p>
-          The bond deepens over time — new companion → trusted companion (a week) → old friend (a
-          month) → sworn brother-in-arms (100 days), with milestone messages and a tone that warms to
-          match. Memory is <strong>context, never capability</strong>: soul files flavor chat only,
-          and the sanitizer refuses anything address-, key-, or code-shaped.
-        </p>
-
-        {/* ── strategies ── */}
-        <h2 id="strategies">Strategies</h2>
-        <p>Pick one in settings (or <code className="inline">/strategy &lt;name&gt;</code> from Telegram):</p>
-        <table>
-          <tbody>
-            <tr><td><code className="inline">steady-basket</code></td><td>DCA a weighted stock basket per tick; idle cash sweeps to the Morpho vault (default).</td></tr>
-            <tr><td><code className="inline">weekend-gap</code></td><td>Enter each leg when its Chainlink feed goes stale (market close), exit when it refreshes (open).</td></tr>
-            <tr><td><code className="inline">llm-strategist</code></td><td>Claude proposes typed buy/sell/hold; deterministic code disposes. Needs an Anthropic key.</td></tr>
-          </tbody>
-        </table>
-
-        {/* ── custom ── */}
-        <h2 id="custom">Write your own bot</h2>
-        <p>Your strategies live in <code className="inline">~/.merrymen/strategies/</code> — hot-reloaded, crash-isolated, and held to the limits you set.</p>
-        <pre className="code">
-{`merrymen strategy new my-bot   # commented template
-# edit it, select "my-bot" in settings — done`}
-        </pre>
-        <p>
-          Default-export <code className="inline">{`{ name, tick(snapshot, ctx) }`}</code>. <code className="inline">ctx</code> injects the
-          verified registry (<code className="inline">ctx.tokenBySymbol.QQQ</code>, <code className="inline">ctx.usdg(10)</code>). Every
-          intent still passes shape validation → the policy wall → quote simulation → the on-chain
-          session key.
-        </p>
-
-        {/* ── virtuals ── */}
-        <h2 id="virtuals">Stream to Virtuals</h2>
-        <p>
-          Put your merryman&apos;s activity live on its page at <strong>app.virtuals.io</strong>. When
-          you turn it on, every <strong>landed trade</strong> and the <strong>daily campfire
-          report</strong> are posted to your agent&apos;s public Virtuals Terminal — a running
-          activity log (rejections aren&apos;t posted one-by-one; the daily report
-          summarizes them).
-        </p>
-        <p>
-          It is a <em>log</em>, not a proof: anyone reading it is taking your word for the numbers.
-          What they can check independently is the audit export — <code>merrymen export</code>
-          writes the hash-chained journal, and <code>merrymen verify</code> checks it against
-          nothing but itself and the chain. Share that if you want to be believed rather than
-          trusted.
-        </p>
-        <ol>
-          <li>Grab your <strong>Virtuals API key</strong> from your agent&apos;s page on app.virtuals.io.</li>
-          <li>In merrymen <strong>settings → virtuals terminal</strong>, paste the key and flip <strong>stream to Virtuals</strong> on.</li>
-        </ol>
-        <div className="callout">
-          <strong>Outbound &amp; public, and off by default.</strong> Nothing is streamed until you
-          enable it. The key is used <em>only</em> to post activity logs — it can never trade or move
-          funds — and it stays on your machine like every other key. Turn it off anytime and the
-          stream stops.
-        </div>
-
-        {/* ── safety ── */}
-        <h2 id="safety">Safety model</h2>
-        <p>
-          One rule: <strong>the model proposes, deterministic code disposes.</strong> No strategist,
-          Telegram message, or voice note ever constructs calldata, moves funds, or touches your PC
-          without passing a closed, typed command set and — for money — the policy wall.
-        </p>
-        <ul>
-          <li><strong>Trades</strong> pass the per-trade limit your account contract enforces and the daily, trade-count and loss limits the worker enforces; every swap is simulated first.</li>
-          <li><strong>Transfers</strong> out through chat are refused: no wallet signed on the hosted app or with merrymen 0.20.0 and later carries a transfer permission. Money leaves with your owner key.</li>
-          <li><strong>PC actions</strong> are off by default, per-capability, allowlisted, and the sharp ones are confirmed.</li>
-          <li><strong>Secrets</strong> live only in <code className="inline">~/.merrymen</code> and are masked before they ever reach the browser.</li>
-          <li><strong>The kill switch</strong> destroys the grant; hard on-chain key expiry is the backstop.</li>
-        </ul>
+      </pre>
+      {npm && (
         <div className="callout warn">
-          Keys are stored in plain text locally today (production TEE custody is on the roadmap).
-          Treat the account like a hot wallet — small amounts, back up the owner key.
+          <strong>npm is behind this guide.</strong> {npm} Telegram groups,{" "}
+          <code>merrymen export</code> and <code>merrymen verify</code> are not in it. It also has no
+          switch for real money: with that version a bundler key alone ends practice mode, so leave the key
+          out. And it looks older than what you read here.
         </div>
-        <h3>Why not a platform&apos;s own agent?</h3>
-        <p>
-          A first-party agent is custodial by construction — their servers, their keys, their
-          discretion; the safety story is a terms-of-service. merrymen inverts the trust: the agent
-          runs on <em>your</em> machine, the keys never leave it, and the per-trade size, the allowed
-          tokens and the end date live in your account contract on-chain — so a compromised agent can
-          trade inside those, but cannot sign on your behalf, cannot send funds to an address you never
-          registered, and can spend your ETH only on network fees. The daily total, the trade count and
-          the loss stop are the worker&apos;s own count, and they hold as long as the worker does. If you
-          turn on launchpad (Pons) trading, each launchpad trade pays the contract that trade names, and
-          the chain cannot check that it is a genuine launchpad curve.
-          {npm && <> With the version npm installs today, a stolen agent key could also move the shares and coins out of the account.</>}{" "}
-          And you can check, not believe: the dashboard links your account contract to the block explorer.
-        </p>
+      )}
+      <p>
+        On a Linux box without a screen the app won&apos;t open by itself. It prints{" "}
+        <code>localhost:3100</code>; set <code>MERRYMEN_HOST=0.0.0.0</code> to reach it from a network you
+        trust. Check a fresh box with <code>merrymen doctor</code>: it looks at Node, SQLite, the way to the
+        chain, the keys, and whether it practises or trades for real. It needs no wallet.
+      </p>
+      <div className="callout">
+        <strong>“merrymen: command not found”?</strong> npm&apos;s folder for programs isn&apos;t on your
+        PATH. Use <code>npx merrymen start</code>, or run <code>merrymen setup</code>: it prints the fix for
+        your system, which you need once.
+      </div>
+      <p>
+        All your data lives in <code>~/.merrymen</code>: settings, permission, ledger, your strategies and
+        your agent&apos;s soul. An upgrade never touches it. The app answers on{" "}
+        <strong>localhost only</strong>. To reach it from your phone on a network you trust, start with{" "}
+        <code>MERRYMEN_HOST=0.0.0.0 merrymen start</code>.
+      </p>
 
-        {/* ── config ── */}
-        <h2 id="config">Configuration</h2>
+      {/* ── wallet ── */}
+      <h2 id="wallet">Create and fund a wallet</h2>
+      <p>
+        Open <code>localhost:3100/create</code>. You sign in, and the new agent is made on the mainnet. An
+        install without that sign-in can&apos;t make a new one in the app, but it can bring back an owner key
+        you already have, at <code>localhost:3100/you#old-wallet</code>. A key that was made in a browser has
+        to be <strong>backed up</strong> before you send money.
+      </p>
+      {npm && (
         <p>
-          The dashboard <strong>Settings</strong> is the source of truth — Essentials up front, everything
-          else under Advanced. Saved to <code className="inline">~/.merrymen/settings.json</code>; secrets are masked
-          and never echo back. Precedence: <strong>settings file → env var → default</strong>. Env vars
-          are the headless fallback (<code className="inline">MERRYMEN_BUNDLER_URL</code>, <code className="inline">ANTHROPIC_API_KEY</code>,{" "}
-          <code className="inline">MERRYMEN_TELEGRAM_BOT_TOKEN</code>, <code className="inline">MERRYMEN_HOST</code>, …). See the{" "}
-          <a className="link" href={`${GITHUB}#readme`} target="_blank" rel="noreferrer">README</a> for the full table.
+          The version npm installs today does it another way: open <code>localhost:3100/grant</code>. There is
+          nothing to sign in to. It makes a fresh account on the testnet, shows you its owner key to{" "}
+          <strong>back up</strong>, and lets you fund it. Use that one only to practise.
         </p>
+      )}
+      <table>
+        <thead>
+          <tr><th scope="col">The chain</th><th scope="col">What it is</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>mainnet · 4663</strong></td>
+            <td>Real money. Real USDG, real stock tokens, real trades. Keys that were made in a browser lie there in plain text, so treat the account like a hot wallet and start small. Nobody gives anything away here: send ETH for the fees and USDG to trade with, from your own wallet or an exchange.</td>
+          </tr>
+          <tr>
+            <td><strong>testnet · 46630</strong></td>
+            <td>The sandbox. You choose it under “For experts” when you bring back an old wallet or renew the permission. ETH for <strong>fees</strong> is free there, and the permission, the limits, the checks, the live prices and the journal all run for real. The places to trade aren&apos;t there, so no trade goes through. <strong>Send ETH, not dollars:</strong> merrymen only knows the token addresses of the mainnet, so USDG sent to the testnet reads as 0 and is never traded. The band trades a pretend 1,000 USDG at live prices instead.</td>
+          </tr>
+        </tbody>
+      </table>
+      <div className="callout danger">
+        <strong>Back up the owner key.</strong> It controls the account and every dollar in it. If you lose
+        it, the money is gone. Nobody can bring it back for you.
+      </div>
+      <p>
+        The size of each buy, what the agent may trade and the day its key ends are checked{" "}
+        <strong>by the account contract, every time</strong>. The daily total, the trades per day and the
+        loss stop are counted by merrymen&apos;s own software, the worker, before it signs. The worker can
+        make any of them tighter, but never wider without a new signature of yours.
+      </p>
+      <div className="callout">
+        <strong>Real money takes a key and a switch.</strong> Paste a free{" "}
+        <a href="https://dashboard.pimlico.io" target="_blank" rel="noreferrer">Pimlico</a> API key at{" "}
+        <code>localhost:3100/settings#chainkeys</code>, then turn on “Trade with real money” at{" "}
+        <code>localhost:3100/settings#real-money</code>. merrymen builds the rest of the address for your
+        wallet&apos;s chain, so it can never point at the wrong one. Without the key, or with the switch off,
+        the band <strong>practises</strong>: real market, every check, nothing signed. If you know what a
+        bundler is, you can still paste a whole bundler URL instead.
+        {npm && <> The version npm installs today has no such switch: a key alone ends practice mode.</>}
+      </div>
 
-        {/* ── troubleshooting ── */}
-        <h2 id="troubleshooting">Troubleshooting</h2>
-        <h3>Windows: “running scripts is disabled on this system”</h3>
-        <p>
-          Windows PowerShell ships locked to <code className="inline">Restricted</code>, which blocks npm&apos;s
-          and merrymen&apos;s <code className="inline">.ps1</code> command shims (you&apos;ll see{" "}
-          <code className="inline">PSSecurityException</code>). The installer fixes this for you now; if you
-          installed earlier, run this once — no admin needed, current user only:
-        </p>
-        <pre className="code">{`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`}</pre>
-        <p>
-          Then <code className="inline">merrymen setup</code> works. Or skip the policy entirely and call it
-          as <code className="inline">merrymen.cmd setup</code> (or run from cmd.exe / Git Bash).
-        </p>
-        <h3>The dashboard won&apos;t open</h3>
-        <p>Run <code className="inline">merrymen doctor</code>. The prebuilt dashboard ships with the package, so a missing build usually means an interrupted install — reinstall with <code className="inline">npm i -g merrymen@latest</code>.</p>
-        <h3>Trades never land</h3>
-        <p>Live trading needs four things together: the <strong>Live trading</strong> switch on in settings, the wallet on <strong>mainnet · 4663</strong>, a <strong>Pimlico API key</strong> in settings (or a full bundler URL), and the smart account funded with <strong>ETH for gas and USDG for capital</strong>. Without a bundler key the agent stays in practice mode — it simulates but never signs.{npm && <> The version npm installs today has no Live trading switch.</>} On testnet no trade can land by design: the stock-token venues aren&apos;t deployed, so swaps no-route, and any USDG you sent there reads 0 because merrymen only knows the mainnet token addresses. Switch to mainnet for real fills.</p>
-        <h3>Telegram says “not authorized”</h3>
-        <p>Only allowlisted chats are obeyed. Send <code className="inline">/link &lt;code&gt;</code> with the code from settings to claim ownership.</p>
-        <h3>A PC command is refused</h3>
-        <p>Enable <strong>remote control</strong> and the specific capability in settings. Shell/apps also need the exact command/app on their allowlist; <code className="inline">/pc</code> shows what&apos;s on.</p>
-        <h3>Still stuck?</h3>
-        <p>Ask in the <a className="link" href={TELEGRAM_BETA} target="_blank" rel="noreferrer">beta group on Telegram</a>, email <a className="link" href="mailto:support@merrymen.dev">support@merrymen.dev</a>, or open an issue on <a className="link" href="https://github.com/millw14/merrymen" target="_blank" rel="noreferrer">GitHub</a> — include your OS and what <code className="inline">merrymen doctor</code> prints.</p>
-        <p>
-          <code className="inline">merrymen doctor</code> is safe to share: it reports <em>whether</em> a key is
-          set, never the key itself (it does print install paths, which include your username). Your{" "}
-          <strong>bot token, private key and grant link</strong> are a different matter — nobody helping you
-          needs them, and the beta group is a room with strangers in it. If you screenshot the settings page,
-          check what&apos;s in the fields first.
-        </p>
+      {/* ── run ── */}
+      <h2 id="run">Run it</h2>
+      <pre className="code">
+{`merrymen start      # the app (localhost:3100) + the worker
+merrymen doctor     # checks node / keys / RPC / bundler / permission / db
+merrymen status     # heartbeat, permission, trades, what it is worth
+merrymen selftest   # one trade of nothing through the whole path
+merrymen kill       # stop it: removes the permission from this machine
+merrymen recover    # sends the account's money to a wallet of yours`}
+      </pre>
+      <p>
+        Each round the worker does this: <strong>read the permission → look whether the market is all right →
+        let the strategy propose → check the limits → try the quote → trade → write it down</strong>. It
+        reads your settings every round, so what you change in the app counts from the next one. There is
+        nothing to restart.
+      </p>
 
-        {/* ── faq ── */}
-        <h2 id="faq">FAQ</h2>
-        {/*
-          This answer used to say renewing costs "zero gas and zero fees". It does
-          not: a renewal first revokes the old permission ON-CHAIN, which is a
-          transaction, and the wallet page, the attention items and the Telegram
-          prompt all say so. Monthly permissions make that fee a monthly event
-          instead of a weekly one — a real saving, which the old copy hid.
-        */}
-        <h3>My agent&apos;s permission ran out — do I pay to renew it? Do I have to redeploy?</h3>
-        <p>
-          <strong>A small network fee, and no.</strong> Your agent&apos;s permission runs for the
-          number of days you chose when you signed it — <strong>30 by default</strong> — and then the
-          agent stops trading until you renew. Renewing is <strong>one signature</strong> on the{" "}
-          <code className="inline">/grant</code> page, plus a <strong>small network fee</strong> (ETH)
-          to revoke the old permission on-chain before the new one is signed. Your wallet, funds, and
-          history stay exactly where they are; nothing is redeployed, and your money never moves when a
-          permission ends. From three days before it ends, the <code className="inline">/grant</code>{" "}
-          page and your merryman on Telegram remind you. On the web wallet and the Perps desk, an
-          agent still on a shorter permission can switch to monthly in one tap when you renew it.
-        </p>
-        <h3>Does the expiry apply in paper mode too?</h3>
-        <p>
-          Yes — expiry applies in <strong>every</strong> mode, paper and live. It&apos;s the guarantee
-          that a forgotten agent can&apos;t run forever, and it&apos;s enforced twice: the worker retires
-          the agent, and on-chain the account contract refuses the dead key regardless. Renewal is
-          the same either way: one signature, plus the network fee that cancels the old permission.
-        </p>
-        <h3>This feels built for devs — is easier onboarding coming? A desktop app?</h3>
-        <p>
-          Heard, and yes. Today the easiest path is the <a className="link" href="#install">one-line
-          installer</a> — it checks Node, installs merrymen, and <code className="inline">merrymen
-          start</code> opens the dashboard in your browser; you never need to write code (strategies
-          are optional, presets cover the rest).{" "}
-          {windows ? (
-            <>There is also a <a className="link" href={windows.url}>Windows desktop app</a>, with no
-            terminal at all.</>
-          ) : (
-            <>There is a Windows desktop app too, but its last build signs an older, looser
-            permission, so we don&apos;t offer it.</>
-          )}{" "}
-          Either way it&apos;s the same stack — self-host it on your machine, or run it hosted from a
-          URL. Your owner key stays with you regardless; a hosted server only ever holds a capped,
-          revocable session key.
-          <br />
-          <br />
-          To keep it running across logouts and reboots, <code className="inline">merrymen service
-          install</code> (or the tray toggle in the desktop app). Said plainly:{" "}
-          <strong>that survives logout, sleep and reboot — it can&apos;t run while the computer is
-          off.</strong> Nothing does except a machine that stays on, and the honest version of that
-          is your own always-on box, not us holding your keys.
-        </p>
+      {/* ── claude ── */}
+      <h2 id="claude">Use it from Claude</h2>
+      <p>
+        Connect Claude to your agent, and it can check on it, explain why it has or hasn&apos;t traded, and,
+        if you allow it, suggest trades or setting changes that only happen once you approve them in
+        Merrymen. The quickest way: tell Claude “set up merrymen mcp”, or add it with one press from{" "}
+        <Link href="/claude">Set up Merrymen in Claude</Link>.
+      </p>
+      <div className="callout">
+        This is for hosted Merrymen, at app.merrymen.dev. The rest of this guide is about running it
+        yourself.
+      </div>
 
-        <div className="callout" style={{ marginTop: 40 }}>
-          Still stuck? Open an issue on <a className="link" href={GITHUB} target="_blank" rel="noreferrer">GitHub</a>.
-        </div>
-      </article>
-    </div>
+      {/* ── telegram ── */}
+      <h2 id="telegram">Set up Telegram</h2>
+      <ol>
+        <li>Write to <strong>@BotFather</strong>: <code>/newbot</code>. Copy the token it gives you.</li>
+        <li>Open <code>localhost:3100/settings#telegram</code> and choose “I have a bot already”. Paste the token, press “Is it there?”, then “Keep”.</li>
+        <li>Send your bot <code>/link &lt;code&gt;</code>, with the code that page now shows. It works once and makes you the owner. Only chats on your list are obeyed.</li>
+      </ol>
+      <p>
+        The same page opens the chat with your bot, so you don&apos;t have to look for it. Commands work as
+        they are. With an Anthropic key, plain English works too: “how are we doing?”, “pause everything”,
+        “why did you buy that?”.
+      </p>
+
+      {/* ── telegram groups ── */}
+      <h2 id="tg-groups">Telegram groups</h2>
+      <p>
+        Your agent can hang out in a Telegram group like one more person. It answers when it is called, now
+        and then joins in, and remembers the chat. When somebody posts a coin of Robinhood Chain it takes a
+        look, tags them, and says whether it is in or passes. Coins of other chains (Ethereum, Solana, BNB
+        and the rest) it leaves alone. While it hunts new coins, its own judgment decides and every limit
+        still applies: a message in a group can show it a coin, but never order a trade. It never posts
+        alerts, sizes, prices, results or anything private.
+      </p>
+      <ol>
+        <li>Add your bot to a group. It only talks in groups you added it to or approved. If somebody else adds it, it stays silent and asks you in your own chat: <strong>Stay</strong> or <strong>Leave</strong>.</li>
+        <li>To let it follow the chat, write to <strong>@BotFather</strong>: <code>/setprivacy</code>, your bot, <strong>Disable</strong>. Then take the bot out of the group and add it again. Until then it only hears commands and answers to its own messages.</li>
+        <li>Send <code>/groups</code> in your own chat with the bot to see every group it knows, with <strong>Stay</strong>, <strong>Leave</strong> and <strong>Forget</strong>.</li>
+      </ol>
+      <p>
+        In Settings → Telegram you can turn it off, turn off <strong>Coins people post</strong>, or choose
+        how much it talks in groups. In a group, <code>/forget</code> (only you) wipes what it remembers of
+        that group, and <code>/forgetme</code> (anyone) removes what it remembers of them. It never joins in,
+        or doesn&apos;t notice coins people post? Look at step 2, also at adding it again, and whether
+        Telegram groups are on.
+      </p>
+
+      {/* ── commands ── */}
+      <h2 id="commands">Commands</h2>
+      <table>
+        <tbody>
+          <tr><td><code>/status /positions /pnl /trades</code></td><td>read the book as it is now</td></tr>
+          <tr><td><code>/report · /brag · /why</code></td><td>the daily report · a scorecard to share · why the last trade</td></tr>
+          <tr><td><code>/buy &lt;SYM&gt; &lt;usdg&gt; · /sell …</code></td><td>trade, inside every limit</td></tr>
+          <tr><td><code>/transfer &lt;0x…&gt; &lt;usdg&gt;</code></td><td>send USDG out: refused for any wallet signed in the hosted app or with merrymen 0.20.0 and later (see <a href="#transfers">Transfers</a>)</td></tr>
+          <tr><td><code>/alert &lt;SYM&gt; &gt; &lt;price&gt;</code></td><td>tells you once when a price is reached · <code>/alerts</code> · <code>/unalert</code></td></tr>
+          <tr><td><code>/pause /resume · /strategy · /cap</code></td><td>steer the worker (<code>/cap</code> only makes it tighter)</td></tr>
+          <tr><td><code>/name · /soul · /remember</code></td><td>name it, see who it is, teach it about you</td></tr>
+          <tr><td><code>/groups · /forget · /forgetme</code></td><td>your <a href="#tg-groups">Telegram groups</a> · in a group: wipe its memory of that group · anyone in a group: drop what it remembers of them</td></tr>
+          <tr><td><code>/kill</code></td><td>take the permission away and stop it</td></tr>
+        </tbody>
+      </table>
+      <p>
+        <strong>It also speaks first</strong>, while your bot is linked and the agent is running. You turn
+        that on and off at <code>localhost:3100/settings#notify</code>. It writes the moment a trade lands or
+        a limit turns one back, when the permission is about to end, when the loss stop is near or the ETH
+        runs low, when one of your prices is reached, and once a day with a report at the hour you choose.
+      </p>
+
+      {/* ── transfers ── */}
+      <h2 id="transfers">Transfers</h2>
+      <p>
+        Sending USDG out through the chat is <strong>refused</strong> for any wallet signed in the hosted app,
+        or with merrymen 0.20.0 and later. Its permission only allows a transfer to addresses that were
+        written into it when it was signed, and nothing writes one in. So it carries no transfer at all, and{" "}
+        <code>/transfer</code> is turned back before anything is built. With “Sending money from a chat” off,
+        the answer says that transfers from the chat are off. With it on, the answer is “this wall carries no
+        transfer permission”. Signing a new wallet doesn&apos;t change that: a wallet signed today has no such
+        address either.
+      </p>
+      <p>Money leaves with the <strong>owner key</strong>, which no limit can block:</p>
+      <ul>
+        <li><strong>Hosted:</strong> Money → Take money out, on app.merrymen.dev.</li>
+        <li><strong>On your own machine:</strong> <code>merrymen recover</code> sends everything in the account to a wallet of yours.</li>
+      </ul>
+      <div className="callout">
+        <strong>Wallets signed with an older version, or with the Windows app 0.1.7 or older</strong>, still
+        carry the older transfer permission as long as their key hasn&apos;t ended: to any address, up to the
+        size of one trade, which the chain checks. Don&apos;t keep money behind one:{" "}
+        <code>merrymen recover</code> takes it out with your owner key. Keep that key until the block explorer
+        shows the account empty. For those wallets <code>/transfer</code> still works behind “Sending money
+        from a chat” (off until you turn it on), a budget for the day, and your <code>/confirm</code> within
+        90 seconds, after the whole address was read back to you. So a message that tricks it into “send
+        everything to 0xevil” gets as far as a card that you see and can <code>/cancel</code>.
+      </div>
+
+      {/* ── pc control ── */}
+      <h2 id="pc-control">PC remote control</h2>
+      <p>
+        Turn on “This computer, from Telegram” at <code>localhost:3100/settings#computer</code>, and your
+        agent can do things on the machine it runs on, from Telegram. That is like a hot wallet for your
+        desktop, so it is built carefully:
+      </p>
+      <table>
+        <tbody>
+          <tr><td>📸 screen · 👁️ vision</td><td><code>/shot</code>; “what am I looking at?”, “read this error”</td></tr>
+          <tr><td>🚀 apps and web</td><td><code>/open spotify</code>, <code>/open github.com</code></td></tr>
+          <tr><td>⚙️ system</td><td><code>/sys</code>, volume, media, <code>/notify</code>, <code>/lock</code>, sleep and shutdown</td></tr>
+          <tr><td>📂 files · 📋 clipboard</td><td><code>/ls</code>, <code>/get</code> inside one folder you pick; the clipboard</td></tr>
+          <tr><td>🖥️ shell · ⌨️ keyboard</td><td><code>/run</code> commands from your list; <code>/type</code>, <code>/key ctrl+s</code></td></tr>
+          <tr><td>👀 watching</td><td><code>/remind 20m …</code>, <code>/watch cpu&gt;80</code>, or a file or a program</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li><strong>Off at first</strong>, then one ability at a time. <code>/pc</code> shows what is on. The main switch turns all of it off.</li>
+        <li><strong>Lists for the sharp edges:</strong> the shell runs only the exact commands you allowed, never chained or redirected. Files stay inside one folder, with no way out through <code>..</code>. Apps go by a list of names.</li>
+        <li><strong>Asked every time:</strong> shell, keyboard, sending a file and power never do anything until you <code>/confirm</code> exactly what is read back to you.</li>
+      </ul>
+      <div className="callout">Windows can do all of it. macOS and Linux use the tools they come with, and it says so where one is missing.</div>
+
+      {/* ── voice ── */}
+      <h2 id="voice">Voice and vision</h2>
+      <p>
+        Send a <strong>voice note</strong> on Telegram, and it is written down and run as a command. That
+        needs a transcription key, at <code>localhost:3100/settings#voicenotes</code>.{" "}
+        <strong>Vision</strong> (“what am I looking at?”) takes a picture of your screen and answers with
+        Claude, through your own Anthropic key.
+      </p>
+
+      {/* ── soul ── */}
+      <h2 id="soul">The soul</h2>
+      <p>
+        Every agent is somebody. Its soul is plain text in <code>~/.merrymen/soul/</code>:
+      </p>
+      <table>
+        <tbody>
+          <tr><td><code>IDENTITY.md</code></td><td>who it is: its name (<code>/name Will Scarlet</code>) and the day it was born</td></tr>
+          <tr><td><code>OWNER.md</code></td><td>what it has learned about you, one line at a time, each with its date</td></tr>
+          <tr><td><code>JOURNAL.md</code></td><td>what it writes about its day in the evening</td></tr>
+        </tbody>
+      </table>
+      <p>
+        You get closer with time: new companion, trusted companion (a week), old friend (a month), sworn
+        brother-in-arms (100 days). It writes to you on those days, and its tone gets warmer. What it
+        remembers is <strong>something to talk about, never a power</strong>: these files only colour the
+        chat, and anything that looks like an address, a key or code is refused.
+      </p>
+
+      {/* ── strategies ── */}
+      <h2 id="strategies">Strategies</h2>
+      <p>Pick one at <code>localhost:3100/settings#way</code>, or with <code>/strategy &lt;name&gt;</code> on Telegram:</p>
+      <table>
+        <tbody>
+          <tr><td><code>steady-basket</code></td><td>Buys a little of a weighted basket of stocks every round. Cash that lies around goes to the Morpho vault. This is the one it starts with.</td></tr>
+          <tr><td><code>weekend-gap</code></td><td>Goes into each stock when its Chainlink price stops moving, because the market closed, and leaves when it moves again.</td></tr>
+          <tr><td><code>llm-strategist</code></td><td>Claude proposes to buy, sell or hold, and plain code decides whether that may happen. It needs an Anthropic key.</td></tr>
+        </tbody>
+      </table>
+
+      {/* ── custom ── */}
+      <h2 id="custom">Write your own</h2>
+      <p>Your strategies live in <code>~/.merrymen/strategies/</code>. They are read again as soon as you save them, a crash in one stays in it, and they are held to the limits you set.</p>
+      <pre className="code">
+{`merrymen strategy new my-bot   # a template with comments
+# edit it, then choose "my-bot" in Settings`}
+      </pre>
+      <p>
+        Export <code>{`{ name, tick(snapshot, ctx) }`}</code> as the default. <code>ctx</code> brings the
+        checked list of tokens (<code>ctx.tokenBySymbol.QQQ</code>, <code>ctx.usdg(10)</code>). Whatever it
+        proposes still goes through every step: is it well formed → is it inside the limits → does the quote
+        work → does the account contract accept the key.
+      </p>
+
+      {/* ── virtuals ── */}
+      <h2 id="virtuals">Stream to Virtuals</h2>
+      <p>
+        Your agent can post what it does on its page at <strong>app.virtuals.io</strong>. When you turn that
+        on, every <strong>trade that landed</strong> and the <strong>daily report</strong> go to its public
+        Virtuals Terminal. Refused trades are not posted one by one; the daily report sums them up.
+      </p>
+      <p>
+        That is a <em>log</em>, not a proof: whoever reads it takes your word for the numbers. What they can
+        check for themselves is the audit export. <code>merrymen export</code> writes the journal, each line
+        chained to the one before, and <code>merrymen verify</code> checks it against nothing but itself and
+        the chain. Share that if you want to be believed.
+      </p>
+      <ol>
+        <li>Take the <strong>Virtuals API key</strong> from your agent&apos;s page on app.virtuals.io.</li>
+        <li>Paste it at <code>localhost:3100/settings#streams</code> and turn on “Stream to Virtuals”.</li>
+      </ol>
+      <div className="callout">
+        <strong>It is public, and off until you turn it on.</strong> The key is used <em>only</em> to post
+        the log. It can never trade or move money, and it stays on your machine like every other key. Turn it
+        off whenever you like, and nothing more goes out.
+      </div>
+
+      {/* ── safety ── */}
+      <h2 id="safety">What holds the limits</h2>
+      <p>
+        There is one rule: <strong>the model proposes, and plain code decides.</strong> No strategist, no
+        Telegram message and no voice note ever writes a transaction, moves money or touches your PC by
+        itself. It has to come through a closed list of commands and, where it is about money, through your
+        limits.
+      </p>
+      <ul>
+        <li><strong>Trades</strong> have to pass the size your account contract checks, and the daily total, the number of trades and the loss stop the worker counts. Every swap is tried out first.</li>
+        <li><strong>Transfers</strong> out through the chat are refused: no wallet signed in the hosted app, or with merrymen 0.20.0 and later, carries a permission for one. Money leaves with your owner key.</li>
+        <li><strong>What it does on your PC</strong> is off until you turn it on, one ability at a time, from lists, and the sharp ones ask you each time.</li>
+        <li><strong>Secrets</strong> live only in <code>~/.merrymen</code>, and the browser never gets to see them whole.</li>
+        <li><strong>Stop</strong> takes the permission away, and on the chain the key ends by itself on the day you signed.</li>
+      </ul>
+      <div className="callout warn">
+        On your own machine, keys lie in plain text today. Treat the account like a hot wallet: small
+        amounts, and a backup of the owner key.
+      </div>
+      <h3>Why not the agent of a platform?</h3>
+      <p>
+        An agent that belongs to a platform runs on their servers, with their keys, as they see fit, and what
+        protects you is their terms of service. merrymen turns that around. The agent runs on <em>your</em>{" "}
+        machine, and the keys stay there. The size of each trade, the allowed tokens and the end date stand in
+        your account contract on the chain. So an agent that was broken into can trade inside those, but it
+        cannot sign as you, cannot send money to an address you never wrote in, and can spend your ETH only on
+        network fees. The daily total, the number of trades and the loss stop are counted by the worker, and
+        they hold as long as the worker does. If you turn on trading at the launchpad (Pons), each of those
+        trades pays the contract that the trade names, and the chain cannot check that it is a real one of the
+        launchpad.
+        {npm && <> With the version npm installs today, a stolen agent key could also move the shares and coins out of the account.</>}{" "}
+        And you don&apos;t have to believe it: the app links your account contract on the block explorer.
+      </p>
+
+      {/* ── config ── */}
+      <h2 id="config">Configuration</h2>
+      <p>
+        <strong>Settings</strong> in the app decides. What people change most comes first, and the rest is
+        under “For experts”. It is saved in <code>~/.merrymen/settings.json</code>, and secrets are never
+        shown again. The order is <strong>settings file → environment → what it starts with</strong>. The
+        environment is for a box without a screen: <code>MERRYMEN_BUNDLER_URL</code>,{" "}
+        <code>ANTHROPIC_API_KEY</code>, <code>MERRYMEN_TELEGRAM_BOT_TOKEN</code>, <code>MERRYMEN_HOST</code>{" "}
+        and more. The whole table is in the{" "}
+        <a href={`${GITHUB}#readme`} target="_blank" rel="noreferrer">README</a>.
+      </p>
+
+      {/* ── troubleshooting ── */}
+      <h2 id="troubleshooting">When something fails</h2>
+      <h3>Windows: “running scripts is disabled on this system”</h3>
+      <p>
+        Windows PowerShell comes locked to <code>Restricted</code>, which blocks the <code>.ps1</code>{" "}
+        commands of npm and merrymen (you see <code>PSSecurityException</code>). The installer fixes that for
+        you now. If you installed earlier, run this once. It needs no administrator and counts only for you:
+      </p>
+      <pre className="code">{`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`}</pre>
+      <p>
+        Then <code>merrymen setup</code> works. Or go around it and write <code>merrymen.cmd setup</code>, or
+        use cmd.exe or Git Bash.
+      </p>
+      <h3>The app won&apos;t open</h3>
+      <p>Run <code>merrymen doctor</code>. The app comes ready-made in the package, so if it is missing, the install was usually cut short. Install again with <code>npm i -g merrymen@latest</code>.</p>
+      <h3>No trade ever lands</h3>
+      <p>
+        Trading for real takes four things together: “Trade with real money” on in Settings → Real money, a
+        wallet on <strong>mainnet · 4663</strong>, a <strong>Pimlico API key</strong> in Settings → For
+        experts (or a whole bundler URL), and an account with <strong>ETH for fees and USDG to trade
+        with</strong>. Without a bundler key the agent practises: it goes through everything but never signs.
+        {npm && <> The version npm installs today has no switch for real money.</>} On the testnet no trade can
+        land at all, because the places to trade aren&apos;t there, and USDG you sent there reads as 0. Go to
+        the mainnet for real trades.
+      </p>
+      <h3>Telegram says “not authorized”</h3>
+      <p>Only chats on your list are obeyed. Send <code>/link &lt;code&gt;</code> with the code from the Telegram page in Settings, and it is yours.</p>
+      <h3>A command for the PC is refused</h3>
+      <p>Turn on “This computer, from Telegram”, and the ability itself. Shell and apps also need the exact command or name on their list. <code>/pc</code> shows what is on.</p>
+      <h3>Still stuck?</h3>
+      <p>
+        Ask in the <a href={TELEGRAM_BETA} target="_blank" rel="noreferrer">beta group on Telegram</a>, write to{" "}
+        <a href="mailto:support@merrymen.dev">support@merrymen.dev</a>, or open an issue on{" "}
+        <a href={GITHUB} target="_blank" rel="noreferrer">GitHub</a>. Say which system you use and what{" "}
+        <code>merrymen doctor</code> prints.
+      </p>
+      <p>
+        You can share what <code>merrymen doctor</code> prints: it says <em>whether</em> a key is there, never
+        the key itself. It does show where things are installed, and that has your user name in it. Your{" "}
+        <strong>bot token, private key and permission</strong> are another matter. Nobody who helps you needs
+        them, and the beta group is a room with strangers in it. If you take a picture of your settings, look
+        at what stands in the fields first.
+      </p>
+
+      {/* ── faq ── */}
+      <h2 id="faq">Questions</h2>
+      {/*
+        This answer used to say renewing costs "zero gas and zero fees". It does
+        not: a renewal first revokes the old permission ON-CHAIN, which is a
+        transaction, and the permission page, the attention items and the Telegram
+        prompt all say so. Monthly permissions make that fee a monthly event
+        instead of a weekly one, a real saving, which the old copy hid.
+      */}
+      <h3>My agent&apos;s permission ran out. Do I pay to renew it? Do I have to set it up again?</h3>
+      <p>
+        <strong>A small network fee, and no.</strong> The permission runs for the number of days you chose
+        when you signed it, <strong>30 at first</strong>, and then the agent stops trading until you renew.
+        Renewing is <strong>one signature</strong> on the <code>/grant</code> page, and a{" "}
+        <strong>small network fee</strong> in ETH that ends the old permission on the chain before the new one
+        is signed. Your wallet, your money and your history stay exactly where they are. From three days
+        before the end, the <code>/grant</code> page and your agent on Telegram remind you. On that page, and
+        on the Perps page, an agent with a shorter permission can go to monthly with one press when you renew.
+      </p>
+      <h3>Does the end date also count for practice?</h3>
+      <p>
+        Yes, for practice and for real money alike. It makes sure that an agent you forgot doesn&apos;t run
+        forever, and it is held twice: the worker stops the agent, and on the chain the account contract
+        refuses the old key whatever the worker does. Renewing is the same either way: one signature, and the
+        network fee that ends the old permission.
+      </p>
+      <h3>Is there an easier way? An app for the desktop?</h3>
+      <p>
+        Yes. The easiest is not to install anything: <a href="https://app.merrymen.dev/create">meet your
+        agent</a> in the hosted app. On your own machine, the <a href="#install">installer in one line</a>{" "}
+        looks after Node, installs merrymen, and <code>merrymen start</code> opens the app in your browser.
+        You never have to write code.{" "}
+        {windows ? (
+          <>There is also a <a href={windows.url}>Windows desktop app</a>, with no terminal at all.</>
+        ) : (
+          <>There is a Windows desktop app too, but its last build signs an older, looser permission, so we
+          don&apos;t offer it.</>
+        )}{" "}
+        It is the same merrymen either way. Your owner key stays yours: our server only ever holds a key with
+        limits that you can take back.
+      </p>
+      <p>
+        To keep it running after you log out or restart, use <code>merrymen service install</code>.{" "}
+        <strong>It can&apos;t run while the computer is off.</strong> Nothing does, except a machine that stays
+        on.
+      </p>
+    </Page>
   );
 }
