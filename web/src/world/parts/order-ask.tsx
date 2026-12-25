@@ -5,10 +5,11 @@
  * coin the name means, what was read of it and when, and everything that forbids a yes comes from order-facts.ts, from the
  * settings and from the server's own answer about this coin. A sale is never held back by what only concerns buying.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MERRYMEN_TOKEN } from "@merrymen/core";
 import type { ChatCommand } from "@/lib/chat-commands";
 import { coinPrice, compactUsd, usd } from "@/lib/format";
+import { CAP_FIELD, parseAmount } from "@/lib/parse-amount";
 import type { Proposal } from "@/terminal/chat-controller";
 import { useOwner } from "../frame/frame";
 import { useNow } from "../frame/now";
@@ -122,8 +123,10 @@ export function PutAway() { const say = useWords("talk", HOMETALK), { chat } = u
 
 /** Another amount, written by hand. */
 function Another({ value, onChange, most, onAmount }: { value: string; onChange: (v: string) => void; most: number | null; onAmount: (usdg: number) => void }) {
-  const say = useWords("talk", HOMETALK), n = Number(value.trim().replace(/^\$/, "").replace(",", ".")), good = value.trim() !== "" && Number.isFinite(n) && n >= 0.01, [tried, setTried] = useState(false);
-  return <div className="t-another"><Quill short autoFocus value={value} onChange={(v) => { setTried(false); onChange(v); }} label={say("amount")} inputMode="decimal" max={12} sendLabel={say("set")} error={tried && !good ? say("amountBad") : undefined} onSend={() => { if (good) onAmount(within(cents(n), most)); else setTried(true); }} /></div>;
+  const say = useWords("talk", HOMETALK), read = parseAmount(value.trim().replace(/^\$/, ""), CAP_FIELD), [tried, setTried] = useState(false), box = useRef<HTMLDivElement>(null);
+  // A field that is taken away with the caret still in it tells nobody, and the page would go on as if somebody wrote.
+  useLayoutEffect(() => { const el = box.current; return () => { const a = document.activeElement as HTMLElement | null; if (a && el?.contains(a)) a.blur(); }; }, []);
+  return <div ref={box} className="t-another"><Quill short autoFocus value={value} onChange={(v) => { setTried(false); onChange(v); }} label={say("amount")} inputMode="decimal" max={12} sendLabel={say("set")} error={tried && !read.ok ? say("amountBad") : undefined} onSend={() => { if (read.ok) onAmount(within(cents(read.value), most)); else setTried(true); }} /></div>;
 }
 
 /** Which coin that name means, its price with its age, and its pool. */

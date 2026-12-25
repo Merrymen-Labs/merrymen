@@ -26,7 +26,7 @@ export const HOMETALK = {
   waitBuy: "I can't wait for a price yet. I can buy now, or not at all.", waitSell: "I can't wait for a price yet. I can sell now, or not at all. My sell rules, for all I hold, are in Settings.",
   laterBuy: "I can't wait for another day yet. I can buy now, or not at all.", laterSell: "I can't wait for another day yet. I can sell now, or not at all.",
   reading: "Finding your agent…", unread: "I couldn't read who I am.", unreadWhy: "Trying again by itself.", tryNow: "Try now",
-  signedOut: "Make yours, then talk to me.", signedOutWhy: "Every agent talks only to its owner.", makeYours: "Make yours", none: "There is nobody here to talk to yet.", stopped: "I'm stopped.", stoppedWhy: "Start me again and we can talk.", startAgain: "Start again",
+  signedOut: "Make yours, then talk to me.", signedOutWhy: "Every agent talks only to its owner.", makeYours: "Make yours", stopped: "I'm stopped.", stoppedWhy: "Start me again and we can talk.", startAgain: "Start again",
 
   // ── what to ask ───────────────────────────────────────────────────────────
   askWhat: "What can I ask?", askMore: "What else can I ask?", askLess: "That's enough", askNote: "Touch one and it stands on the line. You send it.",
@@ -52,7 +52,7 @@ export const HOMETALK = {
   unknownName: "I can't find this name in our lists, so I can't show you which coin it is. If I don't know one either, it is turned back.",
   slip: "The price may slip {slip} at most, or it is turned back.", slipUnread: "How far the price may slip isn't read yet: {slip}.",
   holds: "I hold {worth} of it.", holdsOld: "I hold about {worth} of it, at an old price.", holdsUnread: "I haven't read how much of it I hold.", holdsNone: "I don't see any of it in my books.",
-  all: "All", half: "Half", other: "Another amount", amount: "Dollars", set: "Use this amount", amountBad: "Write an amount above zero.", noAmount: "Write an amount first.", keepIt: "Or {keep}.", keep: "leave it at {amount}",
+  all: "All", half: "Half", other: "Another amount", amount: "Dollars", set: "Use this amount", amountBad: "I can't read that as an amount.", noAmount: "Write an amount first.", keepIt: "Or {keep}.", keep: "leave it at {amount}",
   allHow: "I ask for {amount}, more than it is worth now, so that nothing is left.", wholeOnly: "This coin can only be sold whole.", wholeMaybe: "I can't tell if this coin can be sold in part. It may go whole, all {worth} of it.", wholeMaybeUnread: "I can't tell if this coin can be sold in part. It may go whole.",
   limitSell: "Your chat limit is {limit}, so this sells {amount} of {worth}. {raise}.", limitBuy: "That is over your limit of {limit} for an order from here. {less} or {raise}.", limitSigned: "That is over the {limit} you signed for one trade. {less}.", raise: "Raise the limit", makeIt: "Make it {limit}",
   shared: "Another coin has this name. I will not risk the wrong one.", sharedOpen: "Open the right one in {market}.", market: "Market", takeOut: "Take money out", openCoin: "Open its page",

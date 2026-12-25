@@ -3,7 +3,7 @@
  * HOW HIGH THE HILL STANDS WHILE THEY TALK. As low as it may, so that he is seen; higher, a step at a time, when there is
  * more to say than fits; nearly to the top while somebody writes with a keyboard that covers half the window.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { FULL } from "../../../frame/hill";
 
 /** So much is always there for the words, the note over them and the line. */
@@ -25,6 +25,16 @@ export function topOf(o: { h: number; /** What the words would need. */ need: nu
 export function stopFor(o: { at: number; room: number; top: number; foot: number; /** Where the words over it begin, from above. */ starts: readonly number[] }): number | null {
   if (o.foot - o.at <= o.room) return null; const own = o.top - 8, wants = o.foot - o.room + 6;
   return wants >= own ? own : o.starts.map((x) => x - 6).find((x) => x >= wants && x < own) ?? own;
+}
+
+/** Is something being written in here: an amount on the card? The line at the foot is not in here. */
+export function useField(box: RefObject<HTMLElement | null>): boolean {
+  const [on, set] = useState(false);
+  useEffect(() => {
+    const look = () => { const a = document.activeElement; set(!!a && a.matches("input,textarea") && !!box.current?.contains(a)); }, soon = () => { setTimeout(look, 0); };
+    document.addEventListener("focusin", soon); document.addEventListener("focusout", soon); return () => { document.removeEventListener("focusin", soon); document.removeEventListener("focusout", soon); };
+  }, [box]);
+  return on;
 }
 
 /** What a keyboard covers. An iPhone pushes the page up behind it, an Android phone does not: the window says which. */

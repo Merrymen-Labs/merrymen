@@ -2,7 +2,7 @@
 /**
  * WHAT WAS SAID. The newest exchange alone on a clean hill, his answer the biggest thing on it; everything before it in
  * small letters above, day by day. His words are a mind's, so they are only ever letters: nothing in them is a link, a
- * button or an order.
+ * button or an order. Either side may write in any language, whatever the page is in: `dir="auto"` keeps their order.
  */
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { ChatMessage } from "@/terminal/account";
@@ -25,7 +25,7 @@ type Key = keyof typeof HOMETALK;
 const useIt = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 // ── his words ────────────────────────────────────────────────────────────────
-const Inked = ({ line }: { line: string }) => { const { item, words } = inkOf(line); return <p data-item={item || undefined}>{words.map((w, i) => (w.heavy ? <b key={i}>{w.text}</b> : <Fragment key={i}>{w.text}</Fragment>))}</p>; };
+const Inked = ({ line }: { line: string }) => { const { item, words } = inkOf(line); return <p dir="auto" data-item={item || undefined}>{words.map((w, i) => (w.heavy ? <b key={i}>{w.text}</b> : <Fragment key={i}>{w.text}</Fragment>))}</p>; };
 
 /** Big words that have to stand elsewhere, or smaller, because more came slide there instead of jumping. */
 function useSlide(words: string, still: boolean) {
@@ -41,7 +41,7 @@ function useSlide(words: string, still: boolean) {
 export function Answer({ text, coming, m }: { text: string; coming?: boolean; m?: ChatMessage }) {
   const { head, rest } = answerOf(text), calm = useCalm(), [came] = useState(!!coming), [open, setOpen] = useState(false), ended = !coming || rest.length > 0, box = useSlide(`${head} ${ended}`, calm || !came);
   return <div ref={box} className="t-answer" data-came={came || undefined} data-coming={(coming && !ended) || undefined} data-read={!head || undefined} data-open={open || undefined} aria-busy={coming || undefined} onClick={(e) => { if (m && isPlainTouch(e)) setOpen(!open); }}>
-    {head ? <div className="t-head-in"><Say as="p" size="l">{head}</Say></div> : null}
+    {head ? <div className="t-head-in" dir="auto"><Say as="p" size="l">{head}</Say></div> : null}
     {rest.length ? <div className="t-rest" data-short={(!came && rest.length === 1 && rest[0]!.length <= 170) || undefined}>{rest.map((l, i) => <Inked key={i} line={l} />)}</div> : null}
     {m && !coming ? <Small m={m} /> : null}
   </div>;
@@ -110,7 +110,7 @@ const More = ({ n }: { n: number }) => { const say = useWords("talk", HOMETALK);
 function Line({ m, mine }: { m: ChatMessage; mine?: boolean }) {
   const say = useWords("talk", HOMETALK), [open, setOpen] = useState(false), lines = plainAnswer(m.text).split("\n").filter(Boolean);
   return <div className={cx("t-line", mine ? "t-yours" : "t-his")} data-open={open || undefined} onClick={(e) => { if (isPlainTouch(e)) setOpen(!open); }}>
-    {mine ? <span className="mw-sr">{say("asked", { words: "" })}</span> : null}{lines.map((l, i) => <p key={i}>{l}</p>)}<Small m={m} />
+    {mine ? <span className="mw-sr">{say("asked", { words: "" })}</span> : null}{lines.map((l, i) => <p key={i} dir="auto">{l}</p>)}<Small m={m} />
   </div>;
 }
 
@@ -122,7 +122,7 @@ export function Newest({ t, streaming, thinking, name, onAgain, onFix }: { t: Tu
   // An answer keeps its place in this row from its first word until it is the last thing said, so nothing of it starts anew.
   if (streaming !== null) all.push(<Answer key={pieces.length} text={streaming} coming />); else if (thinking) all.push(<Thinking key="thinks" name={name} />);
   return <>
-    {t?.ask ? <p className="t-ask"><span className="mw-sr">{say("asked", { words: "" })}</span><span>{t.ask.text}</span>{spoken ? <> <Gold small label={say("fixLabel")} onPress={() => onFix(t.ask!.text)}>{say("fix")}</Gold></> : null}</p> : null}
+    {t?.ask ? <p className="t-ask"><span className="mw-sr">{say("asked", { words: "" })}</span><span dir="auto">{t.ask.text}</span>{spoken ? <> <Gold small label={say("fixLabel")} onPress={() => onFix(t.ask!.text)}>{say("fix")}</Gold></> : null}</p> : null}
     {all}
   </>;
 }

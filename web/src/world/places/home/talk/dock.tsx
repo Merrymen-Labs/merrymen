@@ -14,16 +14,16 @@ import { HOMETALK } from "./words";
 
 export const LONGEST = 2000;
 
-export function Dock({ box, name, value, onChange, onSend, onEnd, onGoing, going, busy, onTyping, lifted, keep }: {
+export function Dock({ box, name, value, onChange, onSend, onEnd, onGoing, going, busy, onTyping, lifted, keep, beside }: {
   box: RefObject<HTMLDivElement | null>; name: string; value: string; onChange: (v: string) => void; onSend: () => void; onEnd: (how: Ended) => void; onGoing: (going: boolean) => void; going: boolean; busy: boolean;
-  onTyping: (on: boolean) => void; /** So much of the window is covered by a keyboard. Null: none is up. */ lifted: number | null; /** What keeps that keyboard up while something else is pressed. */ keep?: HTMLAttributes<HTMLDivElement>;
+  onTyping: (on: boolean) => void; /** So much of the window is covered by a keyboard. Null: none is up. */ lifted: number | null; /** What keeps that keyboard up while something else is pressed. */ keep?: HTMLAttributes<HTMLDivElement>; /** It stands beside the words, not under them. */ beside?: boolean;
 }) {
   const { w, wide } = useFrame(), { state, canHear } = useVoice(), say = useWords("talk", HOMETALK), open = isOpen(state), empty = value.trim() === "", horn = canHear && (empty || open);
-  return <div ref={box} {...keep} className="t-dock" data-open={open || undefined} data-horn={horn || undefined} style={lifted === null ? undefined : ({ bottom: `${lifted}px` } as CSSProperties)}
+  return <div ref={box} {...keep} className="t-dock" data-beside={beside || undefined} data-open={open || undefined} data-horn={horn || undefined} style={lifted === null ? undefined : ({ bottom: `${lifted}px` } as CSSProperties)}
     // Esc leaves the line first, and only then the page.
     onKeyDown={(e) => { if (e.key === "Escape" && e.target instanceof HTMLTextAreaElement) { e.preventDefault(); e.stopPropagation(); e.target.blur(); } }}>
     <div className="t-dock-line" inert={open}>
-      <Quill id={LINE} value={value} onChange={onChange} label={say("writeLabel", { name })} quiet placeholder={say(canHear && (wide || w > 350) ? "hint" : "hintWrite")} lines={4} max={LONGEST} onSend={empty ? undefined : onSend} busy={busy} sendLabel={say("sendIt")} onFocus={() => onTyping(true)} onBlur={() => onTyping(false)} />
+      <Quill id={LINE} value={value} onChange={onChange} label={say("writeLabel", { name })} quiet placeholder={say(canHear && !beside && (wide || w > 350) ? "hint" : "hintWrite")} lines={4} max={LONGEST} onSend={empty ? undefined : onSend} busy={busy} sendLabel={say("sendIt")} onFocus={() => onTyping(true)} onBlur={() => onTyping(false)} />
     </div>
     {open ? <div className="t-dock-hears" aria-hidden="true">{going ? null : <p>{say(state.kind === "listening" && state.how === "tap" ? "tapEnd" : "letGo")}</p>}<VoiceLine /></div> : null}
     {horn ? <HornButton className="t-dock-horn" size={wide ? 92 : w <= 340 ? 68 : 80} label={say("hornLabel", { name })} endLabel={say("hornEnd")} onEnd={onEnd} onGoing={onGoing} /> : null}

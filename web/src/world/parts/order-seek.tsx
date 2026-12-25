@@ -34,7 +34,7 @@ export function Seek({ p, cmd, quiet }: { p: Proposal; cmd: ChatCommand; quiet: 
       else if (r.ok && a.outcome === "ambiguous") set({ is: "many" });
       else if (r.ok && a.outcome === "not-found") set({ is: "none" });
       else if (r.ok && a.outcome === "needs-signature" && id) set({ is: "not-mine", id });
-      else set({ is: "said", words: a.say ?? a.error ?? say("seekLost") });
+      else set(a.say || a.error ? { is: "said", words: (a.say || a.error)! } : { is: "lost" });
     });
     return () => { on = false; };
   }, [turn]); // eslint-disable-line react-hooks/exhaustive-deps

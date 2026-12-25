@@ -14,6 +14,7 @@ import { useNow } from "../../../frame/now";
 import { useQuiet } from "../../../frame/show";
 import { Gold, Say } from "../../../kit";
 import { useSize } from "../../../kit/hand";
+import { cx } from "../../../kit/touch";
 import { amount } from "../../../logic/amount";
 import { useTalk } from "../../../logic/useTalk";
 import { ear, useVoice } from "../../../logic/useVoice";
@@ -27,7 +28,7 @@ import { Ideas } from "./ideas";
 import { isCold, stateKey, turnsOf } from "./lines";
 import { useMouth } from "./mouth";
 import { InTheWay } from "./notes";
-import { stopFor, topOf, useKeyboard } from "./room";
+import { stopFor, topOf, useField, useKeyboard } from "./room";
 import { isStage, Stage } from "./stage";
 import { Before, Newest } from "./thread";
 import { useWay } from "./way";
@@ -40,7 +41,7 @@ const ASKS = 400;
 const useIt = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 export function Talker({ mine }: { mine: LiveMine }) {
-  const o = useOwner(), { chat, account } = o, { h, wide, calm } = useFrame(), { nowMs } = useNow(), say = useWords("talk", HOMETALK), voice = useVoice(), heard = voice.state;
+  const o = useOwner(), { chat, account } = o, { h, w, wide, calm } = useFrame(), { nowMs } = useNow(), say = useWords("talk", HOMETALK), voice = useVoice(), heard = voice.state;
   const t = useTalk({ mine, tokens: o.live.tokens, perTrade: o.perTrade, perDay: o.perDay, stopped: o.stopped, chat, liveBlocker: account?.status.liveBlocker, staleBlocker: o.blockerPredatesGrant, energy: o.recovery ? null : account?.status.energy, chainId: account?.status.grant?.chainId ?? null });
   const way = useWay({ send: t.send, name: mine.name }), [going, setGoing] = useState(false), [agreed, setAgreed] = useState(false), [ideas, setIdeas] = useState(false), [writing, setWriting] = useState(false);
 
@@ -76,12 +77,14 @@ export function Talker({ mine }: { mine: LiveMine }) {
   useQuiet(open || getting || writing || chat.sending, "talk");
 
   // ── how high the hill stands ──
-  const keys = useKeyboard(writing && !wide, h), [words, { h: need }] = useSize<HTMLDivElement>(), [head, { h: headH }] = useSize<HTMLElement>(), [dock, { h: dockH }] = useSize<HTMLDivElement>(), [row, setRow] = useState(104);
-  const lifted = writing && !wide ? keys.covers : null;
+  const field = useField(t.viewport), typing = !wide && (writing || field), keys = useKeyboard(typing, h), [words, { h: need }] = useSize<HTMLDivElement>(), [head, { h: headH }] = useSize<HTMLElement>(), [dock, { h: dockH }] = useSize<HTMLDivElement>(), [row, setRow] = useState(104);
+  const lifted = typing ? keys.covers : null;
   useIt(() => { if (wide || lifted !== null || !dock.current) return; setRow(Math.round(parseFloat(getComputedStyle(dock.current).bottom)) || 0); }, [wide, lifted, h]);
   // On a wide window he speaks at the height of his head, not from the ceiling.
-  const lid = wide ? Math.round(Math.max(104, Math.min(200, h * 0.2))) : 14, foot = wide ? 0 : lifted ?? row, tight = card && !stage && !wide && lifted === null && h - FULL - lid - (headH || 24) - foot - 78 < ASKS, under = foot + (tight ? 0 : dockH || 72) + 6, receipt = last?.pieces.some((p) => p.kind === "order") ?? false;
-  const y = wide ? 0 : topOf({ h, need: ideas ? 460 : need, fixed: lid + (headH || 24) + under, tall: card || receipt || ideas, writing, from: keys.from }), tall = h - y - lid - under;
+  // A phone that lies on its side has room beside the words, and none under them.
+  const side = !wide && h < 480 && w >= 560, lid = wide ? Math.round(Math.max(104, Math.min(200, h * 0.2))) : side ? (card ? 8 : 25) : 14, over = side ? 0 : headH || 24, foot = wide ? 0 : lifted ?? row;
+  const tight = card && !stage && !wide && (field || (lifted === null && h - FULL - lid - over - foot - 78 < ASKS)), beside = side && !tight, under = foot + (tight || beside ? 0 : dockH || 72) + 6, receipt = last?.pieces.some((p) => p.kind === "order") ?? false;
+  const y = wide ? 0 : topOf({ h, need: ideas ? 460 : need, fixed: lid + over + under, tall: card || receipt || ideas, writing: typing, from: keys.from }), tall = h - y - lid - under;
 
   // ── what is seen of it ──
   // The newest exchange stands at the top of what can be seen, and is read from there: it is never pulled away under the
@@ -105,21 +108,24 @@ export function Talker({ mine }: { mine: LiveMine }) {
     return () => { clearTimeout(wait); if (s) s.style.paddingBottom = ""; };
   }, [card, y]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // An amount is written on the card: with a keyboard over half of the window, its field has to stay in what is left.
+  useEffect(() => { if (field && typing) scroller.current?.querySelector(".t-another")?.scrollIntoView({ block: "nearest" }); }, [field, typing, tall, scroller]);
+
   // While a keyboard is up, a press on anything here must not close it first: the page would move away under the finger. A
   // press on nothing closes it.
-  const line = (e: MouseEvent) => (e.target as Element).closest("textarea,input,select"), keep = writing && !wide ? { onMouseDown: (e: MouseEvent) => { if (!line(e)) e.preventDefault(); }, onClick: (e: MouseEvent) => { if (!line(e) && !(e.target as Element).closest("a,button")) (document.activeElement as HTMLElement | null)?.blur?.(); } } : undefined;
+  const line = (e: MouseEvent) => (e.target as Element).closest("textarea,input,select"), keep = typing ? { onMouseDown: (e: MouseEvent) => { if (!line(e)) e.preventDefault(); }, onClick: (e: MouseEvent) => { if (!line(e) && !(e.target as Element).closest("a,button")) (document.activeElement as HTMLElement | null)?.blur?.(); } } : undefined;
   const state = t.displayedAutonomy, word = stateKey(state.state, { recovery: t.recovery !== null, expired: state.rule === "expired", needsOwner: state.needsOwnerAction });
   const phrases = !chat.sending && !card && !stage && !waits && !ideas && !chat.confirming ? t.chips() : [];
   const fill = (text: string) => { chat.setDraft(text); setIdeas(false); focusLine(); }, more = clean && !stage ? <Gold small expanded={ideas} onPress={() => setIdeas(!ideas)}>{say(ideas ? "askLess" : phrases.length ? "askMore" : "askWhat")}</Gold> : null;
   return <>
-    <OnHill label={say("title", { name: mine.name })} title={mine.name} top={wide ? "half" : (y * 844) / h} className="t-hill">
+    <OnHill label={say("title", { name: mine.name })} title={mine.name} top={wide ? "half" : (y * 844) / h} className={cx("t-hill", side && "t-side", beside && "t-beside")}>
       <div className="t-col" style={{ height: tall, paddingTop: lid, paddingBottom: under } as CSSProperties} data-stage={stage || undefined} {...keep}>
         <header ref={head} className="t-head">
           <h1><b>{mine.name}</b><span> · {say(word)}</span></h1>
           {before.length && !stage ? <span className="t-older">{away ? null : <Gold small onPress={toBefore}>{say("earlier")}</Gold>}</span> : null}
           {card || stage || writing || away || chat.sending ? null : <InTheWay t={t} />}
         </header>
-        <div className="t-view">
+        <div className="t-view" data-away={away || undefined}>
           {/* A hill that is pulled down closes. So a finger that only wants to read further up is kept to this. */}
           <section ref={scroller} className="t-thread" role="log" aria-live="polite" aria-label={say("title", { name: mine.name })} tabIndex={0} inert={stage} onScroll={() => { const s = scroller.current, n = now.current; if (s && n && Date.now() < hand.current) held.current = Math.abs(s.scrollTop - n.offsetTop) < 10; look(); }} onWheel={byHand(400)} onKeyDown={byHand(700)} onPointerDown={(e) => { if (e.pointerType === "mouse") byHand(4000)(); }}
             onTouchStart={(e) => { if (e.currentTarget.scrollTop > 0) e.stopPropagation(); }} onTouchMove={(e) => { byHand(2600)(); if (e.currentTarget.scrollTop > 0) e.stopPropagation(); }}>
@@ -136,7 +142,7 @@ export function Talker({ mine }: { mine: LiveMine }) {
         </div>
       </div>
     </OnHill>
-    {tight ? null : <Dock box={dock} name={mine.name} value={chat.draft} onChange={chat.setDraft} onSend={send} onEnd={ended} going={going} onGoing={setGoing} busy={chat.sending || chat.confirming} onTyping={setWriting} lifted={lifted} keep={keep} />}
+    {tight ? null : <Dock box={dock} name={mine.name} value={chat.draft} onChange={chat.setDraft} onSend={send} onEnd={ended} going={going} onGoing={setGoing} busy={chat.sending || chat.confirming} onTyping={setWriting} lifted={lifted} keep={keep} beside={beside} />}
   </>;
 }
 
