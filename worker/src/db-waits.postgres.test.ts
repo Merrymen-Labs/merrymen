@@ -12,8 +12,13 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { isTransientDbError, makePgDb, resetPgPoolsForTest, setPgWaits, withAdvisoryLock } from "./db";
+import { DatabaseSilentError, isTransientDbError, makePgDb, resetPgPoolsForTest, setPgWaits, withAdvisoryLock } from "./db";
+import { connectPgClient } from "./pg-kept";
 import { silentPostgres, type SilentPostgres } from "./silent-postgres-fixture";
+
+process.env.MERRYMEN_STORE_DEK ??= Buffer.alloc(32, 7).toString("base64");
+const { PgGrantStore } = await import("./grant-store");
+const { PgIdentityStore } = await import("./identity-store");
 
 const driver = "pg";
 const noDriver = await import(driver).then(() => false as const, () => "pg is not installed here");
@@ -23,7 +28,7 @@ const servers: SilentPostgres[] = [];
 const server = async () => { const s = await silentPostgres(); servers.push(s); return s; };
 afterEach(async () => {
   resetPgPoolsForTest();
-  setPgWaits({ connectMs: 15_000, statementMs: null, max: null });
+  setPgWaits({ connectMs: 15_000, statementMs: null, quietMs: null, max: null });
   for (const s of servers.splice(0)) await s.close();
 });
 const until = async (what: string, ok: () => boolean) => {
@@ -86,6 +91,91 @@ describe("Postgres goes away", { skip: noDriver }, () => {
     assert.equal(pg.greeted(), 2);
     assert.deepEqual(pg.seen.slice(0, 2), ["BEGIN", "ROLLBACK"]);
   });
+
+  it("A TRANSACTION WHOSE STATEMENT WAS NEVER ANSWERED IS WAITED FOR ONCE: closing its connection rolls it back", async () => {
+    setPgWaits({ statementMs: 300 }); // the client's own limit is 600 ms
+    const pg = await server();
+    const db = await makePgDb(pg.url);
+    const ms = await took(assert.rejects(db.tx(async (tx) => { pg.mode = "mute"; await tx.prepare("SELECT 1").get(); }), (e: unknown) => isTransientDbError(e)));
+    assert.ok(ms >= 550 && ms < 1_100, `${ms} ms`);
+    assert.deepEqual(pg.seen, ["BEGIN", "SELECT 1"]);
+    await until("the connection is closed", () => pg.open() === 0);
+  });
+
+  it("ONCE A WAIT HAS RUN OUT, NOBODY ELSE WAITS: all others fail at once and are not sent, then one asks again", async () => {
+    setPgWaits({ statementMs: 150, quietMs: 1_500 });
+    const pg = await server();
+    const db = await makePgDb(pg.url);
+    await db.prepare("SELECT 1").get();
+    pg.mode = "mute";
+    await assert.rejects(db.prepare("SELECT 2").get(), /Query read timeout/);
+    const quietSince = Date.now(), sent = pg.seen.length;
+    const ms = await took((async () => {
+      for (let i = 0; i < 50; i++) await assert.rejects(db.prepare("SELECT many").all(), DatabaseSilentError);
+      await assert.rejects(db.tx(async () => assert.fail("never begun")), DatabaseSilentError);
+      await assert.rejects(db.exec("CREATE TABLE t (v TEXT)"), DatabaseSilentError);
+      await assert.rejects(withAdvisoryLock(db, 1, 2, async () => assert.fail("never held")), (e: unknown) => isTransientDbError(e));
+    })());
+    assert.ok(ms < 1_000, `${ms} ms for 53 callers`);
+    assert.equal(pg.seen.length, sent, "none of them was sent");
+    pg.mode = "answer";
+    pg.answer = () => "again";
+    await sleep(Math.max(0, quietSince + 1_600 - Date.now()));
+    assert.deepEqual(await db.prepare("SELECT v").get(), { v: "again" });
+    assert.deepEqual(await db.prepare("SELECT v").get(), { v: "again" });
+  });
+
+  it("WHAT HAS BEGUN GOES ON while others are not sent", async () => {
+    setPgWaits({ statementMs: 100, quietMs: 60_000 });
+    const pg = await server();
+    const db = await makePgDb(pg.url);
+    pg.answer = () => "here";
+    await db.tx(async (tx) => {
+      pg.mode = "mute";
+      await assert.rejects(db.prepare("SELECT 2").get(), /Query read timeout/);
+      pg.mode = "answer";
+      await assert.rejects(db.prepare("SELECT 3").get(), DatabaseSilentError);
+      assert.deepEqual(await tx.prepare("SELECT v").get(), { v: "here" });
+    });
+    assert.equal(pg.seen.at(-1), "COMMIT");
+    assert.deepEqual(await db.prepare("SELECT v").get(), { v: "here" }, "and an answer to anybody ends the quiet");
+  });
+
+  it("A CONNECTION THE SERVER CLOSES IS NO SILENCE: the next caller asks at once", async () => {
+    setPgWaits({ statementMs: 5_000, quietMs: 60_000 });
+    const pg = await server();
+    const db = await makePgDb(pg.url);
+    await db.prepare("SELECT 1").get();
+    pg.mode = "mute";
+    const lost = assert.rejects(db.prepare("SELECT 2").get(), (e: unknown) => isTransientDbError(e));
+    await until("it was sent", () => pg.seen.includes("SELECT 2"));
+    pg.drop();
+    await lost;
+    pg.mode = "answer";
+    pg.answer = () => "here";
+    assert.deepEqual(await db.prepare("SELECT v").get(), { v: "here" });
+  });
+
+  // The supervisor's pass begins with the list of grants: a wait there without
+  // an end was a fleet nobody looked after, and a stop nobody carried out.
+  const T = "0x00000000000000000000000000000000000000a1" as const;
+  const limits = { connectMs: 1_000, statementMs: 100 };
+  for (const [name, open] of [
+    ["THE GRANTS", (url: string) => { const s = new PgGrantStore(url, "spot", (u) => connectPgClient(u, limits)); return () => s.listTenants(); }],
+    ["THE IDENTITIES", (url: string) => { const s = new PgIdentityStore(url, (u) => connectPgClient(u, limits)); return () => s.get(T); }],
+  ] as const) {
+    it(`${name} ARE NOT WAITED FOR WITHOUT END: the silent connection is closed, and the next call has another`, async () => {
+      const pg = await server();
+      const read = open(pg.url), first = await read();
+      pg.mode = "mute";
+      const ms = await took(assert.rejects(read(), (e: unknown) => isTransientDbError(e)));
+      assert.ok(ms < 3_000, `${ms} ms`);
+      await until("the silent connection is closed", () => pg.open() === 0);
+      pg.mode = "answer";
+      assert.deepEqual(await read(), first);
+      assert.equal(pg.greeted(), 2);
+    });
+  }
 
   it("A SERVER THAT NEVER GREETS is an error after connectMs, for every process", async () => {
     setPgWaits({ connectMs: 150 });

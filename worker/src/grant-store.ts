@@ -53,6 +53,7 @@ import type { GrantPurpose, StoredGrant } from "../../packages/core/src/index";
 import { privateKeyToAccount } from "viem/accounts";
 import { writeFileAtomic } from "./atomic-write";
 import { LEDGER_IMPORT_SCHEMA, LEDGER_IMPORT_GENERATIONS_SCHEMA } from "./ledger-import-schema";
+import { connectPgClient, watchPgClient } from "./pg-kept";
 
 /** Never evict old authority fences to make room for another permission. */
 export const MAX_RETIRED_SESSION_KEYS = 256;
@@ -604,27 +605,12 @@ export class FileGrantStore implements GrantStore {
 /** The slice of a pg client this store uses. Kept minimal so `pg` is a runtime-only dep. */
 interface PgClientLike {
   query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
-  end?(): Promise<void>;
+  end?(): Promise<void> | void;
   on?(event: "error" | "end", cb: () => void): void;
 }
 
-/** Opens a grant-store connection. A test can supply a stand-in for a refused connection. */
+/** Opens a grant-store connection, with an end to every wait on it (pg-kept.ts). A test can supply a stand-in for a refused connection. */
 export type PgGrantConnect = (url: string) => Promise<PgClientLike>;
-
-async function connectPgGrant(url: string): Promise<PgClientLike> {
-  // @ts-expect-error pg has no types here (runtime-only); webpackIgnore stops the bundler resolving it
-  const pg = (await import(/* webpackIgnore: true */ "pg")) as unknown as {
-    Client: new (c: { connectionString: string }) => PgClientLike & { connect(): Promise<void> };
-  };
-  const c = new pg.Client({ connectionString: url });
-  try {
-    await c.connect();
-    return c;
-  } catch (e) {
-    await Promise.resolve().then(() => c.end?.()).catch(() => {});
-    throw e;
-  }
-}
 
 /** The columns every wallet's grants table has: `grants`' own, unchanged. */
 const walletTableDdl = (table: string) =>
@@ -734,7 +720,7 @@ export class PgGrantStore implements GrantStore {
   constructor(
     private url: string,
     readonly wallet: GrantPurpose,
-    private connect: PgGrantConnect = connectPgGrant,
+    private connect: PgGrantConnect = connectPgClient,
     private reads?: () => Promise<PgClientLike>,
   ) {
     if (!isGrantPurpose(wallet)) throw new Error("Unrecognised wallet purpose");
@@ -750,19 +736,14 @@ export class PgGrantStore implements GrantStore {
     if (this.reads) return this.reads();
     if (!this.ready) {
       const started = (this.ready = (async () => {
-        const c = await this.connect(this.url);
         let alive = true;
-        const lost = () => {
+        // A once-healthy connection can also end after a database restart, or
+        // stop answering (pg-kept.ts). Make the next request reconnect; the
+        // request that lost it still fails.
+        const c = watchPgClient(await this.connect(this.url), () => {
           alive = false;
           if (this.ready === started) this.ready = null;
-        };
-        // A once-healthy connection can also end after a database restart.
-        // Make the next request reconnect; the request that lost it still fails.
-        c.on?.("error", () => {
-          lost();
-          void Promise.resolve().then(() => c.end?.()).catch(() => {});
         });
-        c.on?.("end", lost);
         try {
           // SPOT'S SCHEMA, as it always was. A Perps store's connection writes
           // no schema at all: its table is made by its first put (transaction).
@@ -777,7 +758,7 @@ export class PgGrantStore implements GrantStore {
           if (!alive) throw new Error("grant store connection ended during setup");
         } catch (e) {
           // A failed CREATE must not leave a connection open on every retry.
-          await Promise.resolve().then(() => c.end?.()).catch(() => {});
+          c.end();
           throw e;
         }
         return c;
@@ -1044,7 +1025,7 @@ export function getGrantStore(wallet: GrantPurpose): GrantStore {
   const url = process.env.DATABASE_URL;
   const store = !url ? new FileGrantStore(wallet)
     // The Perps store's statements share the Spot store's connection (see PgGrantStore).
-    : wallet === "perps" ? new PgGrantStore(url, wallet, connectPgGrant, () => (getGrantStore("spot") as PgGrantStore).sharedConnection())
+    : wallet === "perps" ? new PgGrantStore(url, wallet, connectPgClient, () => (getGrantStore("spot") as PgGrantStore).sharedConnection())
     : new PgGrantStore(url, wallet);
   cached.set(wallet, store);
   return store;
