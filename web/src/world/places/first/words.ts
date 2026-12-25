@@ -28,7 +28,7 @@ export const FIRST = {
   mForget: "This browser won't remember this face. Connect now to keep going.",
   // The name stands over their head already. What they say has none in it, so that it can be spoken.
   mHello0: "Hello. I brought my own bow.", mHello1: "Pick me. I'm quick and stubborn.", mHello2: "Nice hill. Shall we?", mHello3: "Hi. I don't bite. Coins do.", mHello4: "Give me a limit. I'll grumble and keep it.", mHello5: "Hey. I talk a lot. Fair warning.", mHello6: "They said there would be soup.", mHello7: "Oh good. It's you.",
-  mRenamed: "I like it. That's me now.",
+  mRenamed: "I like it. That's me now.", mHear: "Hear me",
 
   // ── connecting ──
   cLabel: "Connect", cHead: "Connect, so {name} stays yours.", cHeadBack: "Welcome back. Connect as you did before.",

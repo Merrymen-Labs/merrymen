@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useFrame } from "../../frame/frame";
 import { Gold, Plate, Say } from "../../kit";
 import { draftLook, keepDraft } from "../../logic/looks";
+import { HearMe } from "../../voice/hear";
 import { useWords } from "../../words";
 import { Beside, Under } from "./beside";
 import { again, comer, type Comer } from "./comers";
@@ -42,8 +43,8 @@ export function useMeeting({ name, on, keepName }: { name: string | null; on: bo
 
 /** What they say. `under`: in a low window their name stands on their left, and the paper hangs under it. */
 export function Says({ m, under }: { m: Meeting; under?: boolean }): ReactNode {
-  const { one, words, drawn } = m; if (!one || !words || drawn === "waiting") return null; const id = `${one.n}:${words}`;
-  return under ? <Under id={id} seed={one.look.seed}>{words}</Under> : <Beside id={id} seed={one.look.seed}>{words}</Beside>;
+  const say = useWords("first", FIRST), { one, words, drawn } = m; if (!one || !words || drawn === "waiting") return null; const seed = one.look.seed, Paper = under ? Under : Beside;
+  return <Paper id={`${one.n}:${words}`} seed={seed} more={<span className="fi-hear mw-air"><HearMe words={words} seed={seed}>{say("mHear")}</HearMe></span>}>{words}</Paper>;
 }
 
 /** The hill under them. `waits` is said before anybody is asked for a mail or for money. */

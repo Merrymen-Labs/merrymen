@@ -5,10 +5,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { act, createElement as h, useState, type ReactNode } from "react";
 import type { Grant } from "@/lib/session";
+import { isSoundOn } from "../../kit";
 import { typed } from "../../kit/test-hand";
+import { forgetOfferForTest } from "../../voice/hear";
 import { Decide } from "./decide";
 import { Ending, stonesOf } from "./ending";
 import { TheKey } from "./key";
+import { Says, type Meeting } from "./meeting";
 import { One } from "./number";
 import type { Opening } from "./others";
 import { Sign, useMoment } from "./signing";
@@ -26,6 +29,22 @@ async function on(body: () => ReactNode, look: (p: Page) => void | Promise<void>
 const says = (p: Page, ...words: string[]) => { for (const x of words) assert.ok(p.text().includes(x), `"${x}" is not in: ${p.text()}`); };
 const never = (p: Page, ...words: (string | RegExp)[]) => { for (const x of words) assert.ok(typeof x === "string" ? !p.text().includes(x) : !x.test(p.text()), `${String(x)} is in: ${p.text()}`); };
 const off = (p: Page, words: string | RegExp) => { const e = p.find(words); assert.ok(e, `nothing called ${words}`); return e.getAttribute("aria-disabled") === "true" || (e as HTMLButtonElement).disabled; };
+
+describe("their voice", () => {
+  const all = globalThis as { AudioContext?: unknown }, one = { n: 1, name: "Moss", typed: false, way: "jump", hello: 0, look: { body: "wren", seed: 7 } } as unknown as Meeting["one"]; let at = 0;
+  const said = () => h(Says, { key: at, m: { one, drawn: "painted", words: w("mHello0") } as Meeting });
+  it("is offered once, beside the first thing they say, and nothing sounds before that", async () => {
+    let made = 0; all.AudioContext = class { constructor() { made++; } }; forgetOfferForTest();
+    try {
+      await on(said, async (p) => {
+        says(p, w("mHello0")); assert.ok(p.find(w("mHear"))); assert.equal(isSoundOn(), false); assert.equal(made, 0);
+        at++; await p.redraw(); assert.ok(p.find(w("mHear")), "beside the next one, too"); forgetOfferForTest(); at++; await p.redraw(); assert.equal(p.find(w("mHear")), null, "on another visit not a second time");
+      });
+      forgetOfferForTest(); await on(said, async (p) => { await p.press(w("mHear")); assert.equal(isSoundOn(), true); assert.equal(p.find(w("mHear")), null); assert.deepEqual(p.asked(), []); });
+    } finally { delete all.AudioContext; }
+  });
+  it("is not offered where a browser makes no sound", () => { forgetOfferForTest(); return on(said, (p) => { says(p, w("mHello0")); assert.equal(p.find(w("mHear")), null); }); });
+});
 
 describe("one yes", () => {
   /** The deal with a hand that only counts. */
