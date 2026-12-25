@@ -39,12 +39,13 @@ export const THESES_CACHE_CONTROL = "public, max-age=5, s-maxage=5";
 export function thesesMemo<R extends { source: string }>(
   read: () => Promise<R>,
   now: () => number = () => Date.now(),
+  freshMs: number = THESES_FRESH_MS,
 ): { get(): Promise<R> } {
   let last: { value: R; at: number } | null = null;
   let inFlight: Promise<R> | null = null;
   return {
     get() {
-      if (last && now() - last.at < THESES_FRESH_MS) return Promise.resolve(last.value);
+      if (last && now() - last.at < freshMs) return Promise.resolve(last.value);
       if (inFlight) return inFlight;
       inFlight = read()
         .then((r) => {

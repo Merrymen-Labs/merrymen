@@ -66,12 +66,38 @@ export interface ThesesResponse {
 const theses = thesesMemo(() => readTheses());
 const activity = thesesMemo(() => readTheses({ figures: false }));
 
+/**
+ * `?real=1`: THE NEWEST REAL TRADES, however long ago, `&limit=` of them and
+ * never more than were read. The feed is one day of everybody, and practice
+ * crowds the few real ones out of it.
+ *
+ * Shared for longer than the feed: a visitor is shown one of them, not a tape,
+ * and where hardly anybody trades the search for them goes far back.
+ */
+const REAL_MOST = 20;
+const REAL_USUAL = 5;
+const REAL_FRESH_MS = 30_000;
+const real = thesesMemo(() => readTheses({ real: true, limit: REAL_MOST }), undefined, REAL_FRESH_MS);
+
+function howMany(asked: string | null): number {
+  return asked !== null && /^[1-9]\d?$/.test(asked) ? Number(asked) : REAL_USUAL;
+}
+
+async function answerTo(asked: URLSearchParams) {
+  if (asked.get("real") === "1") {
+    const r = await real.get();
+    const newest = r.theses.slice(0, howMany(asked.get("limit")));
+    // Cut to the number asked for is not "these are all there are".
+    return { ...r, theses: newest, tradesComplete: r.tradesComplete && newest.length === r.theses.length, figuresIncluded: false };
+  }
+  if (asked.get("view") === "activity") return { ...(await activity.get()), figuresIncluded: false };
+  return theses.get();
+}
+
 export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
-  const activityOnly = new URL(req.url).searchParams.get("view") === "activity";
-  const r = await (activityOnly ? activity : theses).get();
-  const response = activityOnly ? { ...r, figuresIncluded: false } : r;
+  const response = await answerTo(new URL(req.url).searchParams);
   return NextResponse.json(response satisfies ThesesResponse, {
     headers: { "Cache-Control": THESES_CACHE_CONTROL },
   });

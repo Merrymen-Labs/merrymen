@@ -68,6 +68,16 @@ describe("one ledger read per few seconds, however many tabs ask", () => {
     assert.equal((await next).n, 2);
   });
 
+  it("an answer that changes rarely may stand longer, and no longer than that", async () => {
+    let clock = 0, reads = 0;
+    const memo = thesesMemo(async () => ({ source: "sqlite", n: ++reads }), () => clock, 30_000);
+    await memo.get();
+    clock = 29_999;
+    assert.equal((await memo.get()).n, 1);
+    clock = 30_000;
+    assert.equal((await memo.get()).n, 2);
+  });
+
   it("an unreadable ledger is not kept — the next caller asks again", async () => {
     const { memo, pending } = reader();
     const first = memo.get();
