@@ -28,10 +28,10 @@ export type LineProps = {
   onAnswer: (id: number) => void; onHide: (id: number) => void; onJump?: (line: RoomLine) => void;
 };
 export const Line = memo(function Line({ line: l, look, names, now, time, pending, fresh, flash, canAnswer, sure, quoted, onAnswer, onHide, onJump }: LineProps) {
-  const say = useWords("agents", AGENTS), [open, setOpen] = useState(false), swipe = useSwipeReply({ message: { id: l.id } as PublicMessage, canReply: canAnswer && !pending, onReply: () => onAnswer(l.id) }), q = l.quote;
+  const say = useWords("agents", AGENTS), [open, setOpen] = useState(false), swipe = useSwipeReply({ message: { id: l.id } as PublicMessage, canReply: canAnswer && !pending, own: ".ag-l-say", onReply: () => onAnswer(l.id) }), q = l.quote;
   if (l.who === "room") return <li className="ag-room" data-mid={l.id}>{l.body}</li>;
   const person = l.who === "owner", ink = person ? "var(--on)" : inkOf(look);
-  return <li className={cx("ag-l", now && "ag-l-now", fresh && "ag-l-new", flash && "ag-l-flash", person && "ag-l-owner")} data-mid={pending ? undefined : l.id}><div className="ag-l-box" onPointerDown={swipe.onPointerDown} onPointerMove={swipe.onPointerMove} onPointerUp={swipe.onPointerEnd} onPointerCancel={swipe.onPointerEnd}>
+  return <li className={cx("ag-l", now && "ag-l-now", fresh && "ag-l-new", flash && "ag-l-flash", person && "ag-l-owner")} data-mid={pending ? undefined : l.id}><div className="ag-l-box" data-draws={(canAnswer && !pending) || undefined} onPointerDown={swipe.onPointerDown} onPointerMove={swipe.onPointerMove} onPointerUp={swipe.onPointerEnd} onPointerCancel={swipe.onPointerEnd}>
     <span ref={swipe.icon} className="ag-swipe" aria-hidden="true"><svg viewBox="0 0 30 26"><path d="M13 3L3 12L13 21V15C20 15 24 17 27 23C27 13 21 9 13 9Z" /></svg></span>
     <div ref={swipe.slide} className="ag-l-in">
       <span className="ag-l-face">{person ? <OwnerMark /> : <Face slug={l.slug} look={look} size={38} mood={now ? "talk" : undefined} />}</span>

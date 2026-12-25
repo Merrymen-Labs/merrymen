@@ -48,8 +48,9 @@ export function Quill({ value, onChange, label, placeholder, max, lines, secret,
   useEffect(() => { const f = el.current; return f ? onSize(f, () => aim()) : undefined; }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const said1 = (f: Field) => { if (disabled) return; const t = f.value; at.current.text = t; mark(f); if (secret) setCount([...t].length); play("scratch"); onChange(t); aim(((t.length % 3) - 1) * 70 + 24); };
-  const length = secret ? count : [...value].length, left = max ? max - length : null, empty = secret ? count === 0 : value.trim() === "", send = () => { if (!onSend || empty || disabled || busy) return; play("whoosh"); onSend(); };
-  const told = [error ? `${own}-e` : "", hint ? `${own}-h` : "", disabled && why ? `${own}-w` : ""].filter(Boolean).join(" ") || undefined;
+  const length = secret ? count : [...value].length, left = max ? max - length : null, near = left !== null && length >= max! * 0.9, empty = secret ? count === 0 : value.trim() === "", send = () => { if (!onSend || empty || disabled || busy) return; play("whoosh"); onSend(); };
+  // How much room is left belongs to the field and is read with it. Told by itself it would talk over every letter.
+  const told = [error ? `${own}-e` : "", hint ? `${own}-h` : "", near ? `${own}-c` : "", disabled && why ? `${own}-w` : ""].filter(Boolean).join(" ") || undefined;
   const common = {
     id: own, name, className: "mw-ink-text", placeholder, maxLength: max, inputMode, autoFocus, "aria-label": quiet ? label : undefined, "aria-invalid": error ? true : undefined, "aria-describedby": told, "aria-disabled": disabled || undefined, readOnly: disabled || undefined, enterKeyHint: onSend ? ("send" as const) : undefined,
     onSelect: noted, onKeyUp: noted, onScroll: (e: SyntheticEvent<Field>) => { noted(e); aim(); }, onFocus: () => { hand.current.on = true; aim(90); onFocus?.(); }, onBlur: () => { hand.current.on = false; aim(-60); onBlur?.(); },
@@ -68,7 +69,7 @@ export function Quill({ value, onChange, label, placeholder, max, lines, secret,
       </div>
       {onSend && <Touch onPress={send} label={sendLabel ?? said("send")} disabled={empty || disabled} busy={busy} className="mw-send" sound="whoosh"><svg viewBox="0 0 56 44" aria-hidden="true" focusable="false"><path d="M6 23L44 22" fill="none" stroke="#120f12" strokeWidth={10} strokeLinecap="round" /><path d="M6 23L44 22" fill="none" stroke="#c98f55" strokeWidth={4.4} strokeLinecap="round" /><path d="M17 21L11 9H2L8 21Z" fill="#e8394a" stroke="#120f12" strokeWidth={3} strokeLinejoin="round" /><path d="M17 25L11 37H2L8 25Z" fill="#fff6e6" stroke="#120f12" strokeWidth={3} strokeLinejoin="round" /><path d="M54 22L36 11L40 22L36 33Z" fill="#dfe6ee" stroke="#120f12" strokeWidth={3} strokeLinejoin="round" /></svg></Touch>}
     </div>
-    <div className="mw-quill-u">{error ? <p id={`${own}-e`} role="alert" className="mw-quill-e">{error}</p> : hint ? <p id={`${own}-h`} className="mw-quill-h">{hint}</p> : <span />}{max && left !== null && length >= max * 0.9 ? <span className="mw-quill-c" aria-live="polite">{said("left", Math.max(0, left))}</span> : null}</div>
+    <div className="mw-quill-u">{error ? <p id={`${own}-e`} role="alert" className="mw-quill-e">{error}</p> : hint ? <p id={`${own}-h`} className="mw-quill-h">{hint}</p> : <span />}{near ? <span id={`${own}-c`} className="mw-quill-c">{said("left", Math.max(0, left!))}</span> : null}</div>
     {disabled && why ? <span id={`${own}-w`} className="mw-reason">{why}</span> : null}
   </div>;
 }

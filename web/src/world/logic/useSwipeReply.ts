@@ -15,10 +15,13 @@ const SWIPE_SLOP = 8;
 export function useSwipeReply({
   message: m,
   canReply,
+  own,
   onReply,
 }: {
   message: PublicMessage;
   canReply: boolean;
+  /** The line's own words, where they are a button themselves: a drag may start on those. */
+  own?: string;
   onReply: (m: PublicMessage) => void;
 }) {
   const slide = useRef<HTMLDivElement>(null);
@@ -47,12 +50,14 @@ export function useSwipeReply({
    * browser, so scrolling the log still works from anywhere on a bubble; this
    * only takes over once the movement is horizontal and rightward. A drag that
    * starts on a link or a button is left alone, so "View coin" and the quote
-   * chip stay tappable. The mouse is excluded: a mouse drag across a bubble is
+   * chip stay tappable; only the words of the line themselves are drawn aside
+   * although they can be touched (`own`). The mouse is excluded: a mouse drag across a bubble is
    * how text gets selected, and the reply button covers mice and keyboards.
    */
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!canReply || e.pointerType === "mouse" || e.button > 0) return;
-    if ((e.target as Element | null)?.closest?.("a,button,input,textarea,select,summary")) return;
+    const on = (e.target as Element | null)?.closest?.("a,button,input,textarea,select,summary");
+    if (on && !(own && on.matches(own))) return;
     gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, live: false };
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {

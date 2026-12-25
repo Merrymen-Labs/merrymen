@@ -8,9 +8,10 @@
  * line of one's own, and who is awake. The room itself (the store that reads
  * it every few seconds) stays in terminal/groupchat.ts.
  *
- * WHOEVER DRAWS IT MUST KEEP THREE THINGS: the `log` ref on the element that
- * scrolls, the `input` ref on the text field, and `data-mid={message.id}` on
- * every settled line, because that is how a line is found again.
+ * WHOEVER DRAWS IT MUST KEEP FOUR THINGS: the `log` ref on the element that
+ * scrolls, the `input` ref on the text field, `data-mid={message.id}` on every
+ * settled line, because that is how a line is found again, and `spoken` read
+ * out once by a screen reader: nobody else tells it that somebody spoke.
  */
 import {
   useEffect,
@@ -51,14 +52,32 @@ const READER_SCROLL_MS = 1200;
 /** The hidden announcer keeps this many; older ones are removed, which is never announced. */
 const SPOKEN_KEEP = 5;
 
-/** Focus somewhere sensible when the focused control just went away with the row or bar it lived in. */
-function rescueFocus(to: HTMLElement | null): void {
+/**
+ * Stand on a line, so that a keyboard or a screen reader goes on from there.
+ * Focusable only for the visit: a row that took focus on every click would
+ * light up its buttons under a mouse.
+ */
+function standOn(line: HTMLElement): void {
+  if (!line.hasAttribute("tabindex")) {
+    line.tabIndex = -1;
+    line.addEventListener("blur", () => line.removeAttribute("tabindex"), { once: true });
+  }
+  line.focus({ preventScroll: true });
+}
+
+/**
+ * Focus somewhere sensible when the focused control just went away with the row
+ * or bar it lived in: on a line of the room. Not on the text field, which on a
+ * phone would bring up its keyboard.
+ */
+function rescueFocus(to: HTMLElement | null | undefined): void {
   setTimeout(() => {
-    if (typeof document === "undefined") return;
+    if (typeof document === "undefined" || !to) return;
     const active = document.activeElement;
-    if (!active || active === document.body) to?.focus({ preventScroll: true });
+    if (!active || active === document.body) standOn(to);
   }, 0);
 }
+const drawnLines = (): HTMLElement[] => (typeof document === "undefined" ? [] : [...document.querySelectorAll<HTMLElement>("[data-mid]")]);
 
 /**
  * MAY THIS READER WRITE HERE, AND IF NOT, WHY NOT — asked in the order the old
@@ -158,7 +177,7 @@ export function useRoom({
     setAway(false);
     setUnseen(0);
     // The pill that had focus is gone with `away`.
-    rescueFocus(log.current);
+    rescueFocus(drawnLines().at(-1));
   };
 
   // FOLLOW THE NEWEST LINE unless the reader scrolled away; count what they
@@ -176,12 +195,13 @@ export function useRoom({
       floor: s.status === "ok" ? (s.messages[0]?.id ?? 0) : Number.POSITIVE_INFINITY,
       epoch: s.epoch,
     };
-    if (!node) return;
     const rebased = !prev || prev.epoch !== s.epoch;
-    if (rebased) pin(true);
     const fresh = rebased ? [] : s.messages.filter((m) => !prev.ids.has(m.id) && m.id > prev.floor && !isMine(m, slug));
+    // Read out wherever the room is drawn, also on a page that has no log to scroll.
     const said = announcements(fresh);
     if (said.length) setSpoken((list) => [...list, ...said.map((text) => ({ key: ++spokenKey.current, text }))].slice(-SPOKEN_KEEP));
+    if (!node) return;
+    if (rebased) pin(true);
     if (follow.current) {
       node.scrollTop = node.scrollHeight;
       return;
@@ -304,13 +324,8 @@ export function useRoom({
       typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     target.scrollIntoView?.({ block: "center", behavior: reduced ? "auto" : "smooth" });
     // Focus goes with the eye, so a keyboard or screen reader lands on the
-    // original too. Focusable only for the visit: a row that took focus on
-    // every click would light up its buttons under a mouse.
-    if (!target.hasAttribute("tabindex")) {
-      target.tabIndex = -1;
-      target.addEventListener("blur", () => target.removeAttribute("tabindex"), { once: true });
-    }
-    target.focus({ preventScroll: true });
+    // original too.
+    standOn(target);
     setFlash(id);
     if (flashTimer.current) clearTimeout(flashTimer.current);
     flashTimer.current = setTimeout(() => setFlash((f) => (f === id ? null : f)), 1600);
@@ -367,10 +382,12 @@ export function useRoom({
       return;
     }
     setConfirmHide(null);
+    const lines = drawnLines();
+    const at = lines.findIndex((line) => line.dataset.mid === String(id));
     const ok = await hideLine(id);
     if (!ok) setError("Couldn't remove that message. Try again.");
-    // The button that had focus went with its row.
-    else rescueFocus(log.current);
+    // The button that had focus went with its row: on to the line beside it.
+    else rescueFocus(lines[at - 1] ?? lines[at + 1]);
   };
 
   // STABLE HANDLERS, so a memoised line re-renders for its own news only — not

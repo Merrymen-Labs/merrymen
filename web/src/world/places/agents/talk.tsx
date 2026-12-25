@@ -34,7 +34,7 @@ import { useHeard } from "./useHeard";
 import { AGENTS } from "./words";
 
 export function Talk() {
-  const say = useWords("agents", AGENTS), f = useFrame(), { here: at, go, world, wide, h, w, edge, sent } = f, calm = useCalm(), { mine, mineSlug } = useOwner(), wired = useWired(), nowMs = useMinute(), all = at.open === "all";
+  const say = useWords("agents", AGENTS), f = useFrame(), { here: at, go, world, wide, h, w, edge, sent, tell } = f, calm = useCalm(), { mine, mineSlug } = useOwner(), wired = useWired(), nowMs = useMinute(), all = at.open === "all";
   const r = useRoom({ mySlug: mineSlug, onProfile: (slug) => go(agentHref(slug)), onToken: (id) => go(coinHref(id)) }), { s } = r, state = talkState(s);
   const lines = useMemo(() => roomLines(s, r.slug), [s, r.slug]); useEffect(() => { if (s.room) learnNames(s.room.presence); }, [s.room]);
   const own = useMemo(() => (r.slug && (r.member || mineSlug) ? { slug: r.slug, name: mine?.name ?? r.me?.name ?? say("yours"), quiet: !!r.me?.muted } : null), [r.slug, r.member, mineSlug, mine?.name, r.me?.name, r.me?.muted, say]);
@@ -48,6 +48,9 @@ export function Talk() {
   const exchange = last && who.awake !== 0 ? last : last && { ...last, aloud: false };
   const heard = useHeard({ lines, exchange, ready: seen && s.status === "ok", held: writing || finger || down || gone || (all && !wide), most: breathOf("fire", wide, h), asleep });
   const speaking = heard.beat?.line ?? exchange?.lines.at(-1) ?? null;
+  // Whoever has the page read to them hears each new line once and at once, with its speaker, by the fire as over the whole talk. The paper only shows it.
+  const told = useRef(0); useEffect(() => { const news = r.spoken.filter((x) => x.key > told.current); if (!news.length) return; told.current = news.at(-1)!.key; tell(news.map((x) => x.text).join(" ")); }, [r.spoken, tell]);
+  const again = () => { heard.again(); if (exchange) tell(exchange.lines.map((l) => `${l.byReader ? say("youSaid") : l.name}: ${l.body}`).join(" ")); };
   const { seated, faceOf } = useCamp(who, lines, speaking, s.status !== "unread");
   const looked = seated.length ? seatId(seated.find((p) => !p.mine) ?? seated[0]!) : null; useEffect(() => setWake(looked), [looked]);
 
@@ -85,7 +88,7 @@ export function Talk() {
   const quietly = exchange && !exchange.aloud ? exchange : null, first = heard.fresh ? exchange?.lines[0]?.id ?? null : null;
 
   return <>
-    {b && !all && <Hang key={b.line.id} id={person ? null : seatId(b.line)} over={person ? heads : undefined} beside={heads} person={person} name={b.line.byReader ? say("youSaid") : b.line.name} when={ago} again={!heard.more && exchange?.aloud && exchange.lines.some((l) => l.id === b.line.id) ? { word: say("again"), press: heard.again } : null} coin={trade?.token ? <><Gold small href={coinHref(trade.token)}>{trade.coin ? say("seeOne", { name: trade.coin }) : say("seeCoin")}</Gold>{trade.practice && <i>{say("practice")}</i>}</> : trade?.practice ? <i>{say("practice")}</i> : null} ink={person ? "#fff1d6" : inkOf(b.line.slug ? faceOf(b.line) : lookOf(b.line.name))} words={b.words} seed={`${b.line.id}.${b.part}`} quiet={heard.quiet || asleep(seatId(b.line))} leaving={heard.leaving} small={h < 640 || w < 350} onAway={heard.next} />}
+    {b && !all && <Hang key={b.line.id} id={person ? null : seatId(b.line)} over={person ? heads : undefined} beside={heads} person={person} name={b.line.byReader ? say("youSaid") : b.line.name} when={ago} again={!heard.more && exchange?.aloud && exchange.lines.some((l) => l.id === b.line.id) ? { word: say("again"), press: again } : null} coin={trade?.token ? <><Gold small href={coinHref(trade.token)}>{trade.coin ? say("seeOne", { name: trade.coin }) : say("seeCoin")}</Gold>{trade.practice && <i>{say("practice")}</i>}</> : trade?.practice ? <i>{say("practice")}</i> : null} ink={person ? "#fff1d6" : inkOf(b.line.slug ? faceOf(b.line) : lookOf(b.line.name))} words={b.words} seed={`${b.line.id}.${b.part}`} quiet={heard.quiet || asleep(seatId(b.line))} silent leaving={heard.leaving} small={h < 640 || w < 350} onAway={heard.next} />}
     {tagged && !all && <Tagged id={seatId(tagged)}>{tagged.mine ? <Gold onPress={() => { setTag(null); toPart("mine"); }}>{tagged.name}</Gold> : tagged.slug ? <Gold href={agentHref(tagged.slug)}>{tagged.name}</Gold> : <b>{tagged.name}</b>}<i>{tagged.words || (tagged.mine ? say("yours") : tagged.awake ? say("isAwake") : "")}</i></Tagged>}
     <OnHill label={all ? say("allTitle") : say("talk")} title={all ? say("allTitle") : say("talk")} top={all ? "full" : (down0 / h) * 844} className={sent ? "ag ag-talk ag-sent" : "ag ag-talk"}>
       <div ref={top} className="ag-top" onPointerDown={() => setFinger(true)} onPointerUp={() => setFinger(false)} onPointerCancel={() => setFinger(false)} onPointerLeave={() => setFinger(false)}>

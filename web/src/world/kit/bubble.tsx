@@ -28,14 +28,16 @@ export function pieces(text: string): Piece[] {
   });
 }
 
-export function Bubble({ children, tail = "left", at, seed, quiet, small, leaving, onSyllable, onEnd, onAway }: {
+export function Bubble({ children, tail = "left", at, seed, quiet, silent, small, leaving, onSyllable, onEnd, onAway }: {
   children: string; tail?: TailSide;
   /** Where the head is, in pixels along the side the tail is on. Without it: a little above the middle. */
   at?: number;
   /** Whose voice: the same name always has the same one. */
   seed?: string | number;
   /** All of it at once, without a voice: for what was said a while ago. */
-  quiet?: boolean; small?: boolean;
+  quiet?: boolean;
+  /** The page itself has these words read out, or has them as text: they are not told a second time. */
+  silent?: boolean; small?: boolean;
   /** It goes back into its tail: take it off the page a fifth of a second later. */
   leaving?: boolean;
   onSyllable?: (at: number, len: number) => void; onEnd?: () => void;
@@ -56,7 +58,7 @@ export function Bubble({ children, tail = "left", at, seed, quiet, small, leavin
   const t = tail === "down" ? clamp(at ?? w * 0.3, 26, Math.max(26, w - 26)) : clamp(at ?? h * 0.42, 22, Math.max(22, h - 20)), root = tail === "down" ? `${f1(t)}px ${h + 16}px` : tail === "none" ? "50% 60%" : `${tail === "left" ? -16 : w + 17}px ${f1(t + 5)}px`;
   const touch = () => { if (!over && stop.current) { const end = stop.current; stop.current = null; end(); show({ text, to: text.length }); said.current.onEnd?.(); } else onAway?.(); };
   return <div ref={paper} className={cx("mw-bubble", small && "mw-bubble-s", !w && "mw-undrawn", leaving && "mw-bubble-bye")} data-now={!whole || undefined} style={{ transformOrigin: root } as CSSProperties} onClick={touch}>
-    <p role="status" className="mw-sr">{aloud}</p>
+    {!silent && <p role="status" className="mw-sr">{aloud}</p>}
     {w > 0 && <svg className="mw-art" viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden="true" focusable="false"><path d={bubbleShape(w, h, tail, t)} fill="#fffaf0" stroke="#120f12" strokeWidth={3.6} strokeLinejoin="round" /></svg>}
     <span ref={ref} className="mw-bubble-p" aria-hidden="true">{words.map((x, i) => <Fragment key={i}><span className={cx("mw-bubble-w", x.tight && "mw-bubble-t", x.from < to && "mw-bubble-on")}>{x.word}</span>{x.gap && " "}</Fragment>)}</span>
   </div>;
