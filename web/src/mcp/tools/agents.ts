@@ -240,36 +240,36 @@ const getAgentControls = defineTool({
 });
 
 /**
- * Where each control lives. Every `where` names a control that exists: the
- * web app's Me → Wallet & permissions (/grant) screen, whose red "discard &
- * start over" button deletes the stored grant (POST /api/grants/discard,
- * which removes it as DELETE /api/grants does and queues the paper reset), the
- * Trading limits panel's "Edit signed limits" link, Settings, and the Telegram
- * commands in the bot's /help, which answer only while Settings → Advanced
- * settings → Telegram controls → "allow control commands" is on.
- * agents.test.ts checks each quoted label against the web app's source and
- * the bot's command list.
+ * Where each control lives. Every `where` names a control that exists: the red
+ * "Stop" on every page (DELETE /api/grants takes the stored key off the
+ * server), the permission page (/grant) with its "Edit signed limits" and, under
+ * "End or throw away", "Discard & start over" (POST /api/grants/discard, which
+ * removes the grant as that DELETE does and queues the paper reset), Settings,
+ * and the Telegram commands in the bot's /help, which answer only while
+ * "Take orders from the chat" is on in Settings → Telegram.
+ * agents.test.ts checks each “quoted” label and each address against the web
+ * app's own words and pages, and the commands against the bot's list.
  *
  * None of these names a tool: a tool can be absent from the connection asking
  * (the directory profile has no proposal tools at all), so an entry that
  * depends on one is chosen per connection in agentControls.
  */
 const FIXED_CONTROLS = [
-  { control: "pause / resume", where: "Telegram /pause and /resume (only while Settings → Advanced settings → Telegram controls → 'allow control commands' is on)", effect: "Pausing stops the whole trading cycle: new entries AND exits, including stop-loss and take-profit. Owner orders are refused while paused. It is kept on the agent's own machine, so it is not offered here: a remote pause that silently disabled protective exits would be unsafe.", available_here: false },
+  { control: "pause / resume", where: "Telegram /pause and /resume (only while “Take orders from the chat” is on, in Settings → Telegram)", effect: "Pausing stops the whole trading cycle: new entries AND exits, including stop-loss and take-profit. Owner orders are refused while paused. It is kept on the agent's own machine, so it is not offered here: a remote pause that silently disabled protective exits would be unsafe.", available_here: false },
   // Telegram /kill is named again. On hosted Merrymen (the only place MCP runs)
   // it used to delete only the agent machine's copy of the key, and the
   // orchestrator restored it from the grant store. It now leaves a kill
   // request that the orchestrator carries out against the store, as the web
   // page's DELETE does (worker/src/kill-request.ts).
-  { control: "kill switch", where: "Merrymen → Me → Wallet & permissions (/grant) → 'discard & start over', or Telegram /kill, then /confirm (only while Settings → Advanced settings → Telegram controls → 'allow control commands' is on)", effect: "Removes the stored trading key so the agent can no longer sign anything. The Telegram command stops the agent on its next tick; the server deletes the stored key within seconds and confirms it in the owner's Telegram chat. Funds stay in the owner's smart account. Starting over on the web page also restarts a paper book; live positions and trades are never deleted.", available_here: false },
-  { control: "live trading on/off", where: "Merrymen → Me → Settings (/settings) → 'live trading'", effect: "Off means no real orders; the agent practises on paper if paper trading is on. Only the owner can turn it on.", available_here: false },
-  { control: "limits (per trade, per day, drawdown, expiry)", where: "Merrymen → Me → Trading limits → 'Edit signed limits' (re-sign on Wallet & permissions, /grant)", effect: "Changing a limit requires a new owner signature and a small network fee in ETH.", available_here: false },
+  { control: "kill switch", where: "Merrymen → “Stop”, at the top right of every page (/home#stop); or the permission page (/grant) → “End or throw away” → “Discard & start over” (/grant#permission-security); or Telegram /kill, then /confirm (only while “Take orders from the chat” is on, in Settings → Telegram)", effect: "Removes the stored trading key so the agent can no longer sign anything. The Telegram command stops the agent on its next tick; the server deletes the stored key within seconds and confirms it in the owner's Telegram chat. Funds stay in the owner's smart account. “Stop” can be taken back for five seconds. “Discard & start over” also restarts a paper book; live positions and trades are never deleted.", available_here: false },
+  { control: "live trading on/off", where: "Merrymen → Settings → Real money → “Trade with real money” (/settings#real-money)", effect: "Off means no real orders; the agent practises on paper if paper trading is on. Only the owner can turn it on.", available_here: false },
+  { control: "limits (per trade, per day, drawdown, expiry)", where: "Merrymen → the permission page (/grant), the lantern at the top left of every page → “Edit signed limits”", effect: "Changing a limit requires a new owner signature and a small network fee in ETH.", available_here: false },
 ];
 
 /** Setting changes, for a connection holding drafts.write: propose_settings_change is registered on it. */
 export const SETTINGS_CONTROL_HERE = { control: "setting changes", where: "propose_settings_change (owner approves in Merrymen)", effect: "Strategy, basket and risk settings can be proposed here and take effect only after the owner approves them.", available_here: true };
 /** Setting changes, for any other connection (always on the directory profile): no tool is named, because none exists there. */
-export const SETTINGS_CONTROL_IN_APP = { control: "setting changes", where: "Merrymen → Me → Settings (/settings)", effect: "Strategy, basket and risk settings are changed by the owner in Merrymen's Settings. This connection cannot propose them.", available_here: false };
+export const SETTINGS_CONTROL_IN_APP = { control: "setting changes", where: "Merrymen → Settings (/settings)", effect: "Strategy, basket and risk settings are changed by the owner in Merrymen's Settings. This connection cannot propose them.", available_here: false };
 
 /** Every entry any connection can be shown, for the label checks in agents.test.ts. */
 export const AGENT_CONTROLS = [...FIXED_CONTROLS, SETTINGS_CONTROL_HERE, SETTINGS_CONTROL_IN_APP];

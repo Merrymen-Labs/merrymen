@@ -331,7 +331,7 @@ test("get_token for a coin: index figures carry provenance, and a missing reserv
   assert.match(r.liquidity_usd.missing_reason, /no reserve/);
   assert.equal(r.priceable.state, "unknown");
   assert.equal(r.discoverable.state, "yes");
-  assert.ok(r.discoverable.reasons.some((s: string) => /does not clear the dashboard's display screen/.test(s)));
+  assert.ok(r.discoverable.reasons.some((s: string) => /does not clear the app's display screen/.test(s)));
   assert.equal(r.pool.pool_id, ROWS[2]!.poolId);
   assert.equal(r.tape.length, 4);
 });
@@ -557,7 +557,7 @@ test("eligibility: a watched coin the permission cannot sell is refused with the
   assert.equal(r.settings_used.grant_extra_tokens, 0);
 });
 
-test("eligibility: once sealed, a coin the agent cannot price needs the scout budget", async () => {
+test("eligibility: once sealed, a coin the agent cannot price needs the budget for such coins", async () => {
   const { d, a } = await setup();
   install(d, { directory: dirWith({ grantTokens: [MEME] }) });
   const off = await ok(a, "check_token_eligibility", { address: MEME });
@@ -771,7 +771,7 @@ test("eligibility: a Trencher agent's vault route is not refused by the allowlis
   install(d, { directory: vault, settingsA: { ...trencher, trencherLiveEnabled: false } });
   const off = await ok(a, "check_token_eligibility", { address: BIG });
   assert.equal(check(off, "trencher_route").result, "fail");
-  assert.match(check(off, "trencher_route").detail, /let trencher trade for real/);
+  assert.match(check(off, "trencher_route").detail, /“Real money in the hunt”, in Settings → New coins/);
   assert.equal(check(off, "grant_can_sell").result, "fail");
   assert.equal(off.executable.state, "no");
   assert.ok(off.executable.reasons.some((x: string) => /Trencher route cannot buy it/.test(x)));

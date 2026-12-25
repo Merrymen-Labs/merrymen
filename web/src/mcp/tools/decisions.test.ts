@@ -617,7 +617,7 @@ test("inactivity: a practising Trencher is not said to be stopped by a switch th
     const s = await setup({ settingsA: { strategy: "trencher", liveTradingEnabled: true, paperTradingEnabled: true, trencherLiveEnabled } });
     agentRow(s.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "real-trading-not-open" });
     mark(s.d, ACCOUNT_A, { mode: "paper", at: NOW - 60 });
-    event(s.d, ACCOUNT_A, "warn", "trencher is running but live trenching is off, so it sees no candidates and will never open a position. Turn on 'let trencher trade for real' in settings.", NOW - 3000);
+    event(s.d, ACCOUNT_A, "warn", "trencher is running but live trenching is off, so it sees no candidates and will never open a position. Turn on “Real money in the hunt” in Settings → New coins.", NOW - 3000);
     const r = await explain(s);
     assert.equal(r.checks.settings_consent.status, "ok", String(trencherLiveEnabled));
     assert.notEqual(r.primary.kind, "consent_off");
@@ -627,7 +627,7 @@ test("inactivity: a practising Trencher is not said to be stopped by a switch th
 });
 
 test("inactivity: a Trencher agent meant to trade live with live trenching off is blocked by that setting, never 'nothing blocks it'", async () => {
-  const TRENCH_OFF_EVENT = "trencher is running but live trenching is off, so it sees no candidates and will never open a position. Turn on 'let trencher trade for real' in settings.";
+  const TRENCH_OFF_EVENT = "trencher is running but live trenching is off, so it sees no candidates and will never open a position. Turn on “Real money in the hunt” in Settings → New coins.";
   const s = await setup({ settingsA: { strategy: "trencher", liveTradingEnabled: true, trencherLiveEnabled: false } });
   agentRow(s.d, ACCOUNT_A, OWNER_A, { mode: "live" });
   mark(s.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
@@ -642,7 +642,7 @@ test("inactivity: a Trencher agent meant to trade live with live trenching off i
   assert.equal(r.checks.settings_consent.recorded_at, new Date((NOW - 3000) * 1000).toISOString(), "dated by the worker's own notice");
   assert.equal(r.sc.events_in_window.consent_notice, 1, "the worker's notice is a consent notice, not 'other'");
   assert.equal(r.sc.events_in_window.other_not_relayed, 0);
-  assert.ok(r.sc.what_owner_can_do.some((x: string) => /let trencher trade for real/.test(x)));
+  assert.ok(r.sc.what_owner_can_do.some((x: string) => /“Real money in the hunt”/.test(x)));
   restore?.();
 
   // Never set: the worker's default is off, so the same answer without any event.
@@ -683,7 +683,7 @@ test("inactivity: a Trencher agent meant to trade live with live trenching off i
   mark(paper.d, ACCOUNT_A, { mode: "paper", at: NOW - 60 });
   const p = await explain(paper);
   assert.equal(p.checks.settings_consent.kind, "paper_by_choice");
-  assert.ok(p.checks.settings_consent.evidence.some((x: string) => /let trencher trade for real/.test(x)));
+  assert.ok(p.checks.settings_consent.evidence.some((x: string) => /“Real money in the hunt”/.test(x)));
 });
 
 test("inactivity: only model holds — a choice, told apart from gate-forced holds", async () => {
@@ -816,7 +816,7 @@ test("inactivity: a loss stop that stands is the cause, though the strategy prop
   const c = await running();
   event(c.d, ACCOUNT_A, "err", CONTRACT, NOW - 120);
   const byContract = await explain(c);
-  assert.match(byContract.primary.summary, /that the breaker contract set in Settings had stopped its strategy, so it places no trades, its automatic sells included, until that contract is reset\.$/);
+  assert.match(byContract.primary.summary, /that the breaker contract set in Settings → For experts had stopped its strategy, so it places no trades, its automatic sells included, until that contract is reset\.$/);
   assert.equal(byContract.sc.what_owner_can_do[0], "Reset the breaker contract set in Settings; the agent looks at it on every pass.");
   restore?.();
   // Nothing says that it was reset, so its silence does.
@@ -899,7 +899,7 @@ test("inactivity: trading, paper by choice, and an unexplained silence; unknown 
   agentRow(p.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "live-not-enabled" });
   mark(p.d, ACCOUNT_A, { mode: "paper", at: NOW - 60 });
   trade(p.d, ACCOUNT_A, { status: "paper", at: NOW - 100 });
-  event(p.d, ACCOUNT_A, "ok", "Paper mode: simulating fills at live prices and placing no real orders. Turn on Live trading in Settings when you want it to trade your real funds. One thing to know first: when you do turn it on, the account holds no ETH, and every operation has to pay a fee before it reaches the chain.", NOW - 5000);
+  event(p.d, ACCOUNT_A, "ok", "Paper mode: simulating fills at live prices and placing no real orders. Turn on “Trade with real money” in Settings → Real money when you want it to trade your real funds. One thing to know first: when you do turn it on, the account holds no ETH, and every operation has to pay a fee before it reaches the chain.", NOW - 5000);
   const paper = await explain(p);
   assert.equal(paper.primary.category, "settings_consent");
   assert.equal(paper.primary.kind, "paper_by_choice");

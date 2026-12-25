@@ -191,8 +191,8 @@ function homeDraw(){
   var actions=put(root,"div","home-actions");
   homeButton(actions,"Refresh",function(){if(homeTab==="Overview")homeRefresh();else homeLoadTab();}).disabled=homeBusy||!initialized||!obj(hostCaps.serverTools);
  }
- var manage=setupDisclosure(root,"Wallet & connected apps","home-disclosure home-manage"),links=obj(setup.links)||{};
- var linksRow=put(manage,"div","home-actions");ownerLink(linksRow,"Wallet & permissions ↗",links.wallet);ownerLink(linksRow,"Connected apps ↗",links.connected_apps);
+ var manage=setupDisclosure(root,"Permission & connected apps","home-disclosure home-manage"),links=obj(setup.links)||{};
+ var linksRow=put(manage,"div","home-actions");ownerLink(linksRow,"Permission ↗",links.wallet);ownerLink(linksRow,"Connected apps ↗",links.connected_apps);
  put(manage,"p","small",clean(setup.runtime.explanation,650));queueSize();
 }
 function homeOverview(){

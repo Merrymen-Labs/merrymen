@@ -517,7 +517,7 @@ function discoverOut(it: DiscoverItem, rank: number) {
 const discoverTokensTool = defineTool({
   name: "discover_tokens",
   title: "Discover tokens",
-  description: "What is trading on Robinhood Chain, from the same screened discovery data the Merrymen dashboard shows. trending: pools clearing the display screen ($25k reserve, $50k 24h volume, 100 buyers) in the coins panel's order; high_volume: the same pools by 24h volume; new: launchpad coins from the last ~15 minutes that people are trading; established: the curated stock-token registry with Chainlink prices. Each item carries its screening facts and caveats. A listing is not a recommendation or a permission to trade.",
+  description: "What is trading on Robinhood Chain, from the same screened discovery data the Merrymen app shows. trending: pools clearing the display screen ($25k reserve, $50k 24h volume, 100 buyers) in the app's own order; high_volume: the same pools by 24h volume; new: launchpad coins from the last ~15 minutes that people are trading; established: the curated stock-token registry with Chainlink prices. Each item carries its screening facts and caveats. A listing is not a recommendation or a permission to trade.",
   capability: "market.read",
   input: z.object({
     list: z.enum(["trending", "new", "high_volume", "established"]),
@@ -566,7 +566,7 @@ const discoverTokensTool = defineTool({
 const checkTokenEligibilityTool = defineTool({
   name: "check_token_eligibility",
   title: "Could my agent trade this token?",
-  description: "Whether THIS agent could buy a token and, if not, exactly why: the signed permission's sell coverage, whether the agent watches it, the asset mode, the price guards and scout budget, a halted stock token, symbol collisions among its tokens, the launch (class) route's prerequisites, the Trencher vault route's prerequisites (only the fast Trencher uses that route; it skips the allowlist and no-exit checks, and whether a coin qualifies for it depends on the worker's own discovery), and whether discovery lists it. Returns discoverable, priceable and executable, each yes/no/unknown with reasons, plus every check. It never places or simulates a trade.",
+  description: "Whether THIS agent could buy a token and, if not, exactly why: the signed permission's sell coverage, whether the agent watches it, the asset mode, the price guards and the budget for coins nobody can price, a halted stock token, symbol collisions among its tokens, the launch (class) route's prerequisites, the Trencher vault route's prerequisites (only the fast Trencher uses that route; it skips the allowlist and no-exit checks, and whether a coin qualifies for it depends on the worker's own discovery), and whether discovery lists it. Returns discoverable, priceable and executable, each yes/no/unknown with reasons, plus every check. It never places or simulates a trade.",
   capability: "agents.read",
   input: z.object({ agent: AGENT_ARG, address: ADDRESS_ARG }).strict(),
   output: z.object({
