@@ -53,13 +53,15 @@ const ids = (i: PreflightInput, level: string) =>
   preflight(i).filter((c) => c.level === level).map((c) => c.id);
 
 test("the shipped chain default is one preflight calls tradeable", () => {
-  const src = readFileSync("web/src/terminal/screens/Wallet.tsx", "utf8");
+  const src = readFileSync("web/src/world/logic/useSpotGrant.ts", "utf8");
   assert.match(src, /useState<number>\(MAINNET\)/, "the grant page must open on mainnet");
-  assert.equal(
-    /useState<number>\(TESTNET\)/.test(src),
-    false,
-    "the old default produced an agent that could never trade",
-  );
+  for (const each of [src, readFileSync("web/src/terminal/screens/Wallet.tsx", "utf8")]) {
+    assert.equal(
+      /useState<number>\(TESTNET\)/.test(each),
+      false,
+      "the old default produced an agent that could never trade",
+    );
+  }
 });
 
 test("a fresh mainnet install has NO blockers once Live trading is on", () => {
@@ -81,9 +83,11 @@ test("the caps default is the scout, sized for an account with nothing in it yet
   // Caps are sealed BEFORE funding, so the default cannot be sized to capital
   // nobody has deposited. The outlaw's 50 x 48 is a four-figure ceiling to hand
   // someone who has not seen the thing trade once.
-  const src = readFileSync("web/src/terminal/screens/Wallet.tsx", "utf8");
+  const src = readFileSync("web/src/world/logic/useSpotGrant.ts", "utf8");
   assert.match(src, /useState<GrantCaps>\(PRESETS\[0\]!\.caps\)/);
-  assert.equal(/useState<GrantCaps>\(DEFAULTS\)/.test(src), false);
+  for (const each of [src, readFileSync("web/src/terminal/screens/Wallet.tsx", "utf8")]) {
+    assert.equal(/useState<GrantCaps>\(DEFAULTS\)/.test(each), false);
+  }
 });
 
 test("nothing in web/ still falls back to testnet when a chain is unknown", () => {
@@ -117,8 +121,9 @@ test("the real-money acknowledgement survives the flip", () => {
   // Mainnet-by-default makes this MORE load-bearing, not less: it is now the
   // first thing standing between a new user and a real-funds wall. Deleting it
   // and calling that "one less step" would be trading a warning for a metric.
+  const logic = readFileSync("web/src/world/logic/useSpotGrant.ts", "utf8");
+  assert.match(logic, /const createBlocked = isMainnet && !mainnetAck;/);
   const src = readFileSync("web/src/terminal/screens/Wallet.tsx", "utf8");
-  assert.match(src, /const createBlocked = isMainnet && !mainnetAck;/);
   assert.match(src, /acknowledge the real-funds warning above first/);
 });
 

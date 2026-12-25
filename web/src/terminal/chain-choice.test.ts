@@ -32,7 +32,9 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { EN } from "@/lib/messages/en";
 
-const SRC = readFileSync(new URL("./screens/Wallet.tsx", import.meta.url), "utf8");
+/** The screen's hook decides what a signature seals; SCREEN is the drawing that asks. */
+const SRC = readFileSync(new URL("../world/logic/useSpotGrant.ts", import.meta.url), "utf8");
+const SCREEN = readFileSync(new URL("./screens/Wallet.tsx", import.meta.url), "utf8");
 const CREATE = readFileSync(new URL("./screens/CreateAgent.tsx", import.meta.url), "utf8");
 
 /** The body of a named function, so a rule cannot be matched from a neighbour. */
@@ -95,11 +97,11 @@ describe("the re-sign button's promise reaches the screen it opens", () => {
     // renames itself — otherwise a link would be able to walk somebody onto
     // real money, which is a worse bug than the one being fixed.
     assert.match(
-      SRC,
+      SCREEN,
       /disabled=\{renewing \|\| securityBusy \|\| !renewalAck \|\| capsInputInvalid \|\| \(chainId === MAINNET && grant\.chainId !== MAINNET && !mainnetAck\)\}/,
       "fee consent, cap validation, operation locking and real-funds acknowledgment must survive",
     );
-    assert.match(SRC, /checked=\{chainId !== grant\.chainId\}/, "and the move stays visible as a tick");
+    assert.match(SCREEN, /checked=\{chainId !== grant\.chainId\}/, "and the move stays visible as a tick");
   });
 
   it("and an unrecognised chain in the URL is ignored, not trusted", () => {
@@ -112,18 +114,18 @@ describe("the chain a hosted owner cannot use says so before they pick it", () =
   it("THE PRACTICE CARD WARNS ON THE HOSTED SERVICE", () => {
     // The worker trades Robinhood Chain, so a hosted key signed for the sandbox
     // cannot trade at all. That was only discoverable afterwards, from the chat.
-    assert.match(SRC, /Not for this service — your agent trades Robinhood Chain/);
+    assert.match(SCREEN, /Not for this service — your agent trades Robinhood Chain/);
   });
 
   it("AND SO DOES THE MOVE-TO-TESTNET CHECKBOX", () => {
-    assert.match(SRC, /on this service it cannot be used for anything/);
+    assert.match(SCREEN, /on this service it cannot be used for anything/);
   });
 
   it("and both point at the thing that DOES give practice", () => {
     // Paper trading is a setting on the same chain, needs no signature, and is
     // what the owner meant. Naming it is the difference between a refusal and
     // an answer.
-    assert.equal((SRC.match(/paper trading/gi) ?? []).length >= 2, true);
+    assert.equal((SCREEN.match(/paper trading/gi) ?? []).length >= 2, true);
   });
 });
 

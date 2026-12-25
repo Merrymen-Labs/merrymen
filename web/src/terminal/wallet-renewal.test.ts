@@ -73,10 +73,14 @@ before(async () => {
   // Load the actual screen and its click handler. Only wallet/RPC boundaries
   // are replaced: this test must not sign a permission or contact a chain.
   const walletPath = fileURLToPath(new URL("./screens/Wallet.tsx", import.meta.url));
+  // The screen draws; what it knows and does lives in its hooks. The same
+  // boundaries are replaced wherever one of these three asks for them.
+  const walletFiles = [walletPath, ...["useSpotGrant.ts", "useSavedWalletRow.ts"]
+    .map(file => fileURLToPath(new URL(`../world/logic/${file}`, import.meta.url)))];
   const loader = Module as unknown as { _load: (id: string, parent: { filename?: string }, isMain: boolean) => unknown };
   const load = loader._load;
   const intercepted = mock.method(loader, "_load", function (this: typeof loader, id: string, parent: { filename?: string }, isMain: boolean) {
-    if (parent?.filename === walletPath) {
+    if (parent?.filename && walletFiles.includes(parent.filename)) {
       if (id === "next/link") return ({ children, ...props }: React.ComponentProps<"a">) => React.createElement("a", props, children);
       if (id === "@/terminal/usePrivyOwner") return { usePrivyOwner: () => privyOwner };
       if (id === "@/lib/trencher-permission") return { TRENCHER_FACTORY: trencherFactory };

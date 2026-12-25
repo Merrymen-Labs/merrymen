@@ -108,7 +108,8 @@ describe("renewalPerpsRefusal", () => {
 });
 
 describe("the Wallet screen asks before its first step", () => {
-  const src = readFileSync(new URL("../terminal/screens/Wallet.tsx", import.meta.url), "utf8")
+  // Restore and renewal live in the screen's hook.
+  const src = readFileSync(new URL("../world/logic/useSpotGrant.ts", import.meta.url), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, " ")
     .replace(/(^|[^:])\/\/[^\n]*/g, "$1");
   const fn = (name: string) => {

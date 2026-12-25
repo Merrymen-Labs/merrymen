@@ -27,7 +27,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
 
+/** The wallet screen's drawing, and the hook that holds what it knows and does. */
 const wallet = () => readFileSync(new URL("../terminal/screens/Wallet.tsx", import.meta.url), "utf8");
+const walletLogic = () => readFileSync(new URL("../world/logic/useSpotGrant.ts", import.meta.url), "utf8");
 const route = () => readFileSync(new URL("../app/api/grants/route.ts", import.meta.url), "utf8");
 
 describe("the server's grant may be adopted, never stored", () => {
@@ -38,17 +40,18 @@ describe("the server's grant may be adopted, never stored", () => {
     // The whole hazard in one assertion. `setGrant` is React state; the storage
     // slot is written in exactly one place in the app — session.ts, at mint —
     // and this screen must not become a second writer.
-    const src = wallet();
-    assert.ok(
-      !/localStorage\.setItem\(\s*(STORAGE_KEY|["']merrymen\.grant\.v1["'])/.test(src),
-      "Wallet.tsx must never write the grant storage slot",
-    );
+    for (const src of [walletLogic(), wallet()]) {
+      assert.ok(
+        !/localStorage\.setItem\(\s*(STORAGE_KEY|["']merrymen\.grant\.v1["'])/.test(src),
+        "the wallet screen must never write the grant storage slot",
+      );
+    }
   });
 
   it("and restore is what is left when the server has no grant to hand back", () => {
     // `exists` true with no grant body. Not a cohort — a server that knows of
     // an agent it could not return — and there is nothing to adopt.
-    const src = wallet();
+    const src = walletLogic();
     assert.match(src, /\} else \{[\s\S]{0,300}setMode\("restore"\);/);
   });
 
@@ -57,7 +60,7 @@ describe("the server's grant may be adopted, never stored", () => {
     // adopted session this screen cannot show one — a Privy agent has none in
     // any browser, a legacy agent's is in the browser that minted it — so the
     // gate would block the page on a task it cannot offer.
-    const src = wallet();
+    const src = walletLogic();
     const adopt = src.slice(src.indexOf("if (s.grant) {"), src.indexOf('setMode("restore")'));
     assert.match(adopt, /setBackedUp\(true\);/);
   });
@@ -104,8 +107,8 @@ describe("what the endpoint may hand over", () => {
     // sees their address, their balances and the limits they came to read.
     // Being unable to re-sign from this browser is a fact about the key; being
     // unable to LOOK was our screen refusing to render what it had.
+    assert.match(walletLogic(), /const resignBy: "owner-key" \| "privy" \| null = grant\?\.demoOwnerPrivateKey/);
     const src = wallet();
-    assert.match(src, /const resignBy: "owner-key" \| "privy" \| null = grant\?\.demoOwnerPrivateKey/);
     assert.match(src, /This browser does not hold the owner key for/);
     assert.match(src, /Re-signing \{short\(grant\.smartAccount\)\} needs the login that owns it/);
     // And the route out is on the same screen.

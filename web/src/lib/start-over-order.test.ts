@@ -20,8 +20,10 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import ts from "typescript";
 
-const SRC = readFileSync(new URL("../terminal/screens/Wallet.tsx", import.meta.url), "utf8");
-const AST = ts.createSourceFile("Wallet.tsx", SRC, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+/** discard() lives in the screen's hook; SCREEN is the drawing that shows its note. */
+const SRC = readFileSync(new URL("../world/logic/useSpotGrant.ts", import.meta.url), "utf8");
+const SCREEN = readFileSync(new URL("../terminal/screens/Wallet.tsx", import.meta.url), "utf8");
+const AST = ts.createSourceFile("useSpotGrant.ts", SRC, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 
 const all = (root: ts.Node, keep: (n: ts.Node) => boolean): ts.Node[] => {
   const out: ts.Node[] = [];
@@ -194,9 +196,9 @@ describe("Start over", () => {
     // A 503 whose reset was not queued says only its error.
     assert.equal((await page()({ ...incomplete, paperReset: "no-agent" }, 503)).note, null);
     // And the page draws it, as a status, whichever panel the discard left showing.
-    const shell = SRC.indexOf('<div className="grant-shell">');
-    const drawn = SRC.indexOf('{startOverNote && <p role="status">{startOverNote}</p>}', shell);
+    const shell = SCREEN.indexOf('<div className="grant-shell">');
+    const drawn = SCREEN.indexOf('{startOverNote && <p role="status">{startOverNote}</p>}', shell);
     assert.ok(shell > 0 && drawn > shell, "the note is drawn inside the shell");
-    assert.ok(drawn < SRC.indexOf('id="permission-security"', shell) && drawn < SRC.indexOf("{(!grant || switching) && (", shell), "before any panel");
+    assert.ok(drawn < SCREEN.indexOf('id="permission-security"', shell) && drawn < SCREEN.indexOf("{(!grant || switching) && (", shell), "before any panel");
   });
 });

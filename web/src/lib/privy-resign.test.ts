@@ -30,6 +30,8 @@ const codeOf = (src: string) =>
 
 const SESSION = codeOf(readFileSync(new URL("./session.ts", import.meta.url), "utf8"));
 const WALLET = codeOf(readFileSync(new URL("../terminal/screens/Wallet.tsx", import.meta.url), "utf8"));
+/** What the wallet screen knows and does; WALLET above is its drawing. */
+const LOGIC = codeOf(readFileSync(new URL("../world/logic/useSpotGrant.ts", import.meta.url), "utf8"));
 const OWNER = codeOf(readFileSync(new URL("../terminal/usePrivyOwner.ts", import.meta.url), "utf8"));
 
 describe("re-signing lands on the account it claims", () => {
@@ -71,22 +73,22 @@ describe("a Privy agent can re-sign at all", () => {
   it("THE RENEW PATH TAKES EITHER OWNER", () => {
     // It used to `return` on a missing owner key — which a Privy agent never
     // has, by design — so the cohort CreateAgent mints had no re-sign path.
-    assert.match(WALLET, /const resignBy: "owner-key" \| "privy" \| null/);
-    assert.match(WALLET, /isPrivyOwned\(grant\) && privyOwner/);
-    assert.match(WALLET, /if \(!grant \|\| !resignBy \|\| renewing \|\| securityBusy \|\| !renewalAck \|\| capsInputInvalid \|\|/,
+    assert.match(LOGIC, /const resignBy: "owner-key" \| "privy" \| null/);
+    assert.match(LOGIC, /isPrivyOwned\(grant\) && privyOwner/);
+    assert.match(LOGIC, /if \(!grant \|\| !resignBy \|\| renewing \|\| securityBusy \|\| !renewalAck \|\| capsInputInvalid \|\|/,
       "both owner types remain eligible, but invalid limits, missing consent or concurrent operations cannot sign");
-    assert.match(WALLET, /createPrivyOwnedWallet\(privyOwner!\.account, privyOwner!\.did, options\)/);
+    assert.match(LOGIC, /createPrivyOwnedWallet\(privyOwner!\.account, privyOwner!\.did, options\)/);
   });
 
   it("and it states which account it is re-signing", () => {
-    assert.match(WALLET, /expectAccount: grant\.smartAccount as `0x\$\{string\}`/);
+    assert.match(LOGIC, /expectAccount: grant\.smartAccount as `0x\$\{string\}`/);
   });
 
   it("both owners share ONE set of options", () => {
     // The fresh settings, the selected chain, the current caps and the adapter
     // verification are the conditions; branching before them would be two
     // signing controls wearing one name.
-    const renew = WALLET.slice(WALLET.indexOf("async function renewKey()"));
+    const renew = LOGIC.slice(LOGIC.indexOf("async function renewKey()"));
     const opts = renew.indexOf("const options = {");
     const branch = renew.indexOf('resignBy === "privy"');
     assert.ok(opts > 0 && branch > opts, "the branch comes after the options are built");
@@ -108,15 +110,17 @@ describe("one signing control, and everything else points at it", () => {
     // and it became a chain-move bypass the moment the panel gained one. The
     // uncovered-tokens prompt was still the same shape.
     assert.equal(
-      (WALLET.match(/void renewKey\(\)/g) ?? []).length,
+      ((WALLET + LOGIC).match(/void renewKey\(\)/g) ?? []).length,
       1,
       "every other prompt must scroll to the control, not sign",
     );
+    assert.equal((WALLET.match(/void renewKey\(\)/g) ?? []).length, 1, "and the one press is on the screen");
   });
 
   it("and the prompts that used to sign now scroll", () => {
+    assert.match(LOGIC, /const showResign = \(\) => document\.getElementById\("resign"\)\?\.scrollIntoView\(/, "one press that only goes there");
     assert.equal(
-      (WALLET.match(/getElementById\("resign"\)/g) ?? []).length,
+      (WALLET.match(/onClick=\{showResign\}/g) ?? []).length,
       2,
       "the expiry prompt and the uncovered-tokens prompt both point at it",
     );
@@ -145,7 +149,8 @@ describe("what a Privy owner is told when they cannot re-sign", () => {
     // Both were gated on the owner key, so the cohort least able to act was
     // also the one never told it needed to.
     // The window is the shared RENEW_SOON_DAYS (three days), not a literal.
-    assert.match(WALLET, /secsLeft > RENEW_SOON_DAYS \* 86_400 \|\| !resignBy/);
+    assert.match(LOGIC, /secsLeft > RENEW_SOON_DAYS \* 86_400 \|\| !resignBy/);
+    assert.match(WALLET, /const notice = expiryNotice\(\);/);
     assert.match(WALLET, /uncoveredNames\.length > 0 && resignBy/);
   });
 });

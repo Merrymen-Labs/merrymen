@@ -28,6 +28,7 @@ const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^
 
 const CHECKLIST = strip(read("../terminal/SetupChecklist.tsx"));
 const WALLET = strip(read("../terminal/screens/Wallet.tsx"));
+const WALLET_LOGIC = strip(read("../world/logic/useSpotGrant.ts"));
 
 describe("arming is automatic, and nothing offers to start an agent", () => {
   it("the setup checklist offers only CREATE and FUND", () => {
@@ -42,7 +43,9 @@ describe("arming is automatic, and nothing offers to start an agent", () => {
 
   it("the wallet screen has no start action either", () => {
     for (const forbidden of [/Start trading/i, /Start agent/i, /startAgent/, /\/api\/start/]) {
-      assert.ok(!forbidden.test(WALLET), `the wallet must not offer a start action: ${forbidden}`);
+      for (const source of [WALLET, WALLET_LOGIC]) {
+        assert.ok(!forbidden.test(source), `the wallet must not offer a start action: ${forbidden}`);
+      }
     }
   });
 

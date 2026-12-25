@@ -40,17 +40,19 @@ describe("reloading after a sign-in, without a loop", () => {
 
 describe("INVARIANT: the grant page wires both", () => {
   const src = readFileSync(new URL("../terminal/screens/Wallet.tsx", import.meta.url), "utf8");
+  /** The jump and the reload are the page's hook; the section is its drawing. */
+  const logic = readFileSync(new URL("../world/logic/useSpotGrant.ts", import.meta.url), "utf8");
   const hosted = readFileSync(new URL("../terminal/HostedControls.tsx", import.meta.url), "utf8");
 
   it("the section keeps its anchor, and the page jumps to it through the rule above", () => {
     assert.match(src, /<div id="resign"/);
-    assert.match(src, /shouldJumpToResign\(window\.location\.hash, resignJumped\.current, present\)/);
+    assert.match(logic, /shouldJumpToResign\(window\.location\.hash, resignJumped\.current, present\)/);
     // wallet-renewal.test.ts executes delayed loading and subsequent renders:
     // the scroll must happen when the section appears, exactly once.
   });
 
   it("the reload goes through the loop guard", () => {
-    assert.match(src, /shouldReloadAfterSignIn\(hasGrantRef\.current, lastAt, Date\.now\(\)\)/);
+    assert.match(logic, /shouldReloadAfterSignIn\(hasGrantRef\.current, lastAt, Date\.now\(\)\)/);
   });
 
   it("every sign-in announces itself", () => {

@@ -139,6 +139,7 @@ test("the screens on each path exist and lead where the text says", () => {
   const you = source("web/src/terminal/screens/You.tsx");
   const app = source("web/src/terminal/App.tsx");
   const wallet = source("web/src/terminal/screens/Wallet.tsx");
+  const walletLogic = source("web/src/world/logic/useSpotGrant.ts");
   const settings = source("web/src/terminal/screens/Settings.tsx");
   const en = source("web/src/lib/messages/en.ts");
   const hosted = source("web/src/terminal/HostedControls.tsx");
@@ -149,8 +150,8 @@ test("the screens on each path exist and lead where the text says", () => {
   assert.ok(shows(wallet, `<button className="btn-kill" style={{ padding: "10px 16px" }} onClick={() => void discard()} disabled={discarding || renewing || securityBusy}>`));
   // Through /api/grants/discard, which removes it as DELETE /api/grants does and
   // queues the paper reset from it (lib/start-over.ts).
-  assert.ok(wallet.includes(`fetch("/api/grants/discard", { method: "POST", keepalive: true,`), "discard sends one keepalive server request");
-  assert.ok(wallet.includes(`body: JSON.stringify({ expectedTenant: session?.hosted ? session.address : undefined })`), "discard binds the request to the verified hosted tenant");
+  assert.ok(walletLogic.includes(`fetch("/api/grants/discard", { method: "POST", keepalive: true,`), "discard sends one keepalive server request");
+  assert.ok(walletLogic.includes(`body: JSON.stringify({ expectedTenant: session?.hosted ? session.address : undefined })`), "discard binds the request to the verified hosted tenant");
   const startOver = source("web/src/app/api/grants/discard/route.ts");
   assert.ok(startOver.includes('remove: () => getGrantStore("spot").remove(tenant)') && startOver.includes('remove: () => removeSelfHostedGrant("spot")'), "on both deployments");
 

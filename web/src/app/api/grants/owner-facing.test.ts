@@ -206,8 +206,9 @@ it("A STORE WRITE THAT FAILED WITH A PLAIN ERROR: a redacted owner-facing 503, a
   const { refusalOfResponse } = await import("@/lib/session");
   assert.equal(await refusalOfResponse(again), NOT_SAVED);
   const wallet = readFileSync(path.join(process.cwd(), "web", "src", "terminal", "screens", "Wallet.tsx"), "utf8");
-  assert.match(wallet, /setError\(await refusalOfResponse\(r\)\);/, "the re-arm shows refusalOfResponse's sentence");
-  assert.doesNotMatch(wallet, /refusalMessage\(/, "and reads no refusal by hand");
+  const reArm = readFileSync(path.join(process.cwd(), "web", "src", "world", "logic", "useSpotGrant.ts"), "utf8");
+  assert.match(reArm, /setError\(await refusalOfResponse\(r\)\);/, "the re-arm shows refusalOfResponse's sentence");
+  for (const source of [reArm, wallet]) assert.doesNotMatch(source, /refusalMessage\(/, "and reads no refusal by hand");
 });
 
 it("and the ownership read that could not run reaches the signer in its own words", async t => {

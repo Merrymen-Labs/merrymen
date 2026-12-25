@@ -217,7 +217,7 @@ describe("how the signer names a wallet in a URL", () => {
     readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
 
   it("only through walletUrl: never ?purpose=, never a wallet query built by hand", () => {
-    for (const rel of ["./session.ts", "./stop-agent.ts", "./saved-grant-binding.ts", "../terminal/screens/Wallet.tsx"]) {
+    for (const rel of ["./session.ts", "./stop-agent.ts", "./saved-grant-binding.ts", "../terminal/screens/Wallet.tsx", "../world/logic/useSpotGrant.ts"]) {
       assert.doesNotMatch(code(rel), /[?&](?:purpose|wallet)=/, `${rel} builds a wallet query by hand`);
     }
     // And every grants request the signer and the stop make goes through it:
