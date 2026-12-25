@@ -25,9 +25,9 @@ export const server = (w: Server) => (url: string, init?: RequestInit) => {
 let set: (() => void) | null = null;
 /** Something that is different this once, set before the page opens. */
 export const when = (fn: () => void) => { set = fn; };
-export const paper = async (s: Standing, look: (p: Page) => void | Promise<void>, o: Server & { wallet?: string | null; late?: boolean; at?: string; browser?: object; /** Its recovery key was written down. */ kept?: boolean } = {}) => {
+export const paper = async (s: Standing, look: (p: Page) => void | Promise<void>, o: Server & { wallet?: string | null; late?: boolean; at?: string; browser?: object; /** Its recovery key was written down. */ kept?: boolean; /** What else this browser keeps. */ before?: (w: Window) => void } = {}) => {
   signing.reset(); set?.(); set = null; privy.set({ wallet: o.wallet === undefined ? ME : o.wallet, walletsReady: !o.late });
-  const answer = server(o), mine = o.browser ? { ...s, status: { grant: o.browser, ...s.status } } : s, p = await open(o.at ?? "/grant", mine, { answer: (u, i) => answer(u, i), ...(o.browser ? { before: (w: Window) => { w.localStorage.setItem("merrymen.grant.v1", JSON.stringify(o.browser)); if (o.kept) w.localStorage.setItem("merrymen.grant.backedup.v1", "1"); } } : {}) }); await settle(8);
+  const answer = server(o), mine = o.browser ? { ...s, status: { grant: o.browser, ...s.status } } : s, p = await open(o.at ?? "/grant", mine, { answer: (u, i) => answer(u, i), before: (w: Window) => { if (o.browser) w.localStorage.setItem("merrymen.grant.v1", JSON.stringify(o.browser)); if (o.kept) w.localStorage.setItem("merrymen.grant.backedup.v1", "1"); o.before?.(w); } }); await settle(8);
   try { await look(p); } finally { await p.done(); }
 };
 export const has = (p: Page, ...words: string[]) => { for (const w of words) assert.ok(p.text().includes(w), `"${w}" is not in: ${p.text()}`); };

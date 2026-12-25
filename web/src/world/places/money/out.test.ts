@@ -10,6 +10,7 @@ import { encodeFunctionResult, pad, toHex } from "viem";
 import { GRANT_TRENCHER, TRENCHER_VAULT_ABI } from "@merrymen/core";
 import { wait } from "../../kit/test-hand";
 import { asked, privy } from "./stand-in-privy";
+import { giveKey, takeKey } from "./key-over";
 import { BOX, GRANT, ME, open, settle, type Standing } from "./stand-in";
 
 type Page = Awaited<ReturnType<typeof open>>; const OTHER = "0x2222222222222222222222222222222222222222", FOURS = TO.slice(2).match(/.{4}/g)!;
@@ -129,6 +130,12 @@ describe("whose hand signs", () => {
       await p.write("Your recovery key", KEY); assert.equal(engine.looks.length, 0, "not before they ask for it"); await p.tap("Take a look"); await settle(8); assert.equal(engine.looks.length, 1); assert.equal(engine.looks[0]!.ownerKey, KEY); has(p, "The account this key opens:");
       assert.ok(!JSON.stringify(p.sent).includes(KEY.slice(2, 40)), "the key goes to nobody"); assert.ok(!p.dom.window.location.href.includes(KEY.slice(2, 40))); assert.ok(!JSON.stringify({ ...p.dom.window.localStorage, ...p.dom.window.sessionStorage }).includes(KEY.slice(2, 40)), "and is not kept");
     }, { wallet: null, answer: chainSays });
+  });
+  it("a key handed over by the page that keeps it is only filled in, with its own network: the owner still looks, and only the bow sends", async () => {
+    await out({ signedIn: false }, async (p) => {
+      const field = p.container.querySelector<HTMLInputElement>("input[type=password]"); assert.equal(field?.value, KEY, "and it is not shown"); assert.equal(engine.looks.length, 0, "opening looks at nothing"); assert.equal(sent(), 0); assert.equal(takeKey(), null, "taken once"); assert.ok(!p.dom.window.location.href.includes(KEY.slice(2, 40)));
+      await p.tap("Take a look"); await settle(8); assert.equal(engine.looks.length, 1); assert.equal(engine.looks[0]!.ownerKey, KEY); assert.equal(engine.looks[0]!.chainId, 46630); assert.equal(sent(), 0); assert.ok(!JSON.stringify(p.sent).includes(KEY.slice(2, 40)), "the key goes to nobody");
+    }, { wallet: null, answer: chainSays, before: () => giveKey(KEY, 46630) });
   });
   it("a permission made with a recovery key asks for that key and names the account", () => out({ status: { grant: { ...GRANT, binding: undefined, owner: OTHER } } }, (p) => { has(p, "Which key opens it?", "This account was made with a recovery key.", ...BOX.slice(2).match(/.{4}/g)!); assert.equal(engine.looks.length, 0); }, { wallet: null }));
 });

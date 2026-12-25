@@ -20,6 +20,7 @@ import { useWords } from "../../words";
 import { bagOf, pictureOf } from "./bag";
 import { useAgentName, useFromTop, useStay } from "./bits";
 import { Privately } from "./gloam-out";
+import { takeKey, type Handed } from "./key-over";
 import { useLaunchVault } from "./launch-vault";
 import { useCoinNames } from "./names";
 import { Gone, NotSent, Signing, Still, Unsure } from "./out-after";
@@ -32,26 +33,29 @@ import type { Who } from "./who";
 import { MONEY } from "./words";
 
 export function Out({ who }: { who: Who }) {
-  const say = useWords("money", MONEY), o = useOwner(), address = o.account?.session?.address ?? "visitor", [byKey, setByKey] = useState(false), [turn, setTurn] = useState(0), [held, setHeld] = useState<string | null>(null);
+  const say = useWords("money", MONEY), o = useOwner(), address = o.account?.session?.address ?? "visitor", [byKey, setByKey] = useState(false), [handed, setHanded] = useState<Handed | null>(null), [turn, setTurn] = useState(0), [held, setHeld] = useState<string | null>(null);
+  // The page that keeps the keys of this browser may have handed one over. It is taken once, and only filled in: the owner still looks, and still draws the bow.
+  useEffect(() => { const h = takeKey(); if (h) { setHanded(h); setByKey(true); } }, []);
   // Open once is open: a later reading never takes the page away from somebody who is in the middle of it.
   const opened = useRef(false); if (who !== "reading") opened.current = true;
-  const mount = held ?? `${address} ${byKey} ${turn}`, all = { who, byKey, onKey: setByKey, onAnew: () => { setHeld(null); setTurn((n) => n + 1); }, onHold: (on: boolean) => setHeld(on ? mount : null) };
+  const mount = held ?? `${address} ${byKey} ${turn} ${handed ? "handed" : ""}`, all = { who, byKey, handed, onKey: (on: boolean) => { setHanded(null); setByKey(on); }, onAnew: () => { setHeld(null); setHanded(null); setTurn((n) => n + 1); }, onHold: (on: boolean) => setHeld(on ? mount : null) };
   return <OnHill label={say("out")} className="mny">{!opened.current ? <Mist>{say("reading")}</Mist> : privyEnabled() ? <WithPrivy key={mount} {...all} /> : <TakeOut key={mount} {...all} privyOwner={null} ready />}</OnHill>;
 }
-type Its = { who: Who; byKey: boolean; onKey: (on: boolean) => void; /** From the beginning, with nothing kept. */ onAnew: () => void; /** From the bow until somebody has read how it ended. */ onHold: (on: boolean) => void };
+type Its = { who: Who; byKey: boolean; /** The key that was handed over, with its network. */ handed: Handed | null; onKey: (on: boolean) => void; /** From the beginning, with nothing kept. */ onAnew: () => void; /** From the bow until somebody has read how it ended. */ onHold: (on: boolean) => void };
 function WithPrivy(p: Its) { const { ready } = usePrivy(), { ready: wallets } = useWallets(); return <TakeOut {...p} privyOwner={usePrivyOwner()} ready={ready && wallets} />; }
 
 type View = "door" | "bag" | "where" | "say" | "signing" | "gone" | "still" | "unsure" | "failed";
 const BAG = "/withdraw", WHERE = "/withdraw#where", SAY = "/withdraw#say";
 
-function TakeOut({ who, byKey, onKey, onAnew, onHold, privyOwner, ready }: Its & { privyOwner: PrivyOwner | null; ready: boolean }) {
+function TakeOut({ who, byKey, handed, onKey, onAnew, onHold, privyOwner, ready }: Its & { privyOwner: PrivyOwner | null; ready: boolean }) {
   const say = useWords("money", MONEY), f = useFrame(), o = useOwner(), name = useAgentName(), session = o.account?.session ?? null, visitor = !session?.address && session?.hosted !== false, { world } = f, at = f.here.open;
   const [looked, setLooked] = useState<string[]>([]), [whose, setWhose] = useState<Whose>({ kind: null, told: false }), [chosen, setChosen] = useState(false), [entering, setEntering] = useState(false), endedAt = useRef(0);
 
   // ── the question before the bow: it opens its own page, and only the bow answers yes ──
   const [asked, setAsked] = useState<null | "asked" | "yes">(null), [tried, setTried] = useState(false), answer = useRef<((yes: boolean) => void) | null>(null);
   const ask = async () => { const said = new Promise<boolean>((yes) => { answer.current = yes; }); setAsked("asked"); f.go(SAY); return said; };
-  const r = useRecover({ wallet: "spot", privyOwner, session, server: knownAccount(o.account), byKey, alsoLook: looked, ask });
+  const r = useRecover({ wallet: "spot", privyOwner, session, server: knownAccount(o.account), byKey, initialOwnerKey: handed?.key, alsoLook: looked, ask });
+  useEffect(() => { if (handed) r.setChainId(handed.chainId); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const reply = (yes: boolean) => { const a = answer.current; answer.current = null; if (!a) return; setAsked(yes ? "yes" : null); setTried(yes); onHold(yes); a(yes); };
   useEffect(() => { void r.expand(); return () => answer.current?.(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Back, Esc, or another page: that is a no.

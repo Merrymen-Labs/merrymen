@@ -37,7 +37,7 @@ export const MONEY = {
   cantTell: "I can't tell yet.", lateTraded: "I have traded since, and that moves the same number.", unreadCash: "I can't read the balance just now.", unreadCashWhy: "That is our gap, not your money.", blind: "I couldn't read the balance before, so I don't know when it lands.", blindNow: "Now it is {usd}.",
   isIn: "{usd} is in.", justIn: "just came in", inChest: "It is in the chest.", tradesIt: "I trade with it inside the limits you signed. What I buy can be lost.", liesThere: "It lies there until I may trade.",
   rose: "Cash went up by {usd}.", maybe: "I look once more whether that was a sale.", moreCash: "more cash than before", roseSay: "Cash went up.", roseWhy: "I traded meanwhile, so I can't say how much of it you sent.",
-  road: "Now about $2 of ETH, for the road. Every trade pays a small fee in ETH, and dollars can't pay it.", roadToo: "Then about $2 of ETH, for the network fees.", takeHome: "Take me home", addMore: "Add more",
+  road: "Now about $2 of ETH, for the road. Every trade pays a small fee in ETH, and dollars can't pay it.", roadToo: "Then about $2 of ETH, for the network fees.", takeHome: "Take me home", takeBack: "Take me back", addMore: "Add more",
   // ETH and SOL through Relay
   whereIsIt: "Where is your {coin}?", turnsToo: "It turns into dollars on the way.", howMuch: "How much {coin}?", howMuchFrom: "How much {coin} from {network}?", otherNetwork: "Another network", likeEth: "0.05", likeSol: "0.5",
   amountOdd: "Write an amount like 0.05.", amountMuch: "That is more than this wallet holds.", amountRest: "That leaves less than {rest} {coin} in this wallet for its next fee.",
@@ -147,6 +147,51 @@ export const MONEY = {
   kySay: "First keep your recovery key.", kyWhy: "This key opens your account and all the money in it. It is only in this browser. If you lose it, the money is lost, and we can't bring it back for you.",
   kyShow: "Show it", kyHide: "Hide it", kyLabel: "Your recovery key", kyWarn: "Anyone who reads it can take the money. Keep it somewhere private, and never paste it into a page that asks for it.", kyKept: "Go on", kyTick: "Tick the box first.",
   kyGone: "I couldn't read your recovery key. Don't put money into this account, and tell us.",
+
+  // ── my account ──
+  acYou: "This is you.", acOwn: "This install is yours.", acOwnWhy: "It runs on your own machine, so there is no sign-in.", acOut: "Sign in to see your account.",
+  acWithEmail: "You sign in with this email.", acWithX: "You sign in with this name on X.", acWithWallet: "You sign in with a wallet.", acWallet: "Your own wallet", acAddress: "The address of your sign-in",
+  acOnly: "It only says who you are.", acNot: "Money for {name} goes to another address: {add}.", acStamp: "{name}, on a stamp",
+  acMeet: "Your own agent, with a face and a name", acDress: "Dress {name}", acDressWhy: "Coat, hair, eyes and hat", acClaude: "Ask Claude about {name}", acClaudeWhy: "Connect Claude or another assistant",
+  acLeave: "Sign out", acLeaveWhy: "That doesn't stop {name}.", acLeaveSay: "Sign out?", acLeaveI: "That doesn't stop me. To stop me, use Stop first.", acLeaveKey: "Your recovery key stays in this browser. Whoever uses it next can find it.", acStay: "Stay signed in",
+  acSite: "{help}, {terms} and {privacy} are on merrymen.dev.", acHelp: "Help", acTerms: "Terms", acPrivacy: "Privacy", acChain: "{name}'s account on the chain",
+
+  // ── what opens the account ──
+  kEmail: "Your email is the key.", kX: "Your X account is the key.", kSign: "Your sign-in is the key.", kNoCopy: "We have no copy and can't replace it. If you lose it, nobody can bring the money back for you.",
+  kOpens: "It opens this account:", kOther: "Another sign-in is the key.", kOwn: "A recovery key opens your account.", kNone: "There is no account yet, so there is no key.", kCantSay: "I can't say which key opens your account.", kCantSayWhy: "It is the sign-in you made it with, or a recovery key.",
+  kKept: "Also kept in this browser", kKeptAll: "Kept in this browser", kKeptWhy: "Keys of accounts you had. They need nobody but this browser, also when our service is down.", kNow: "The one in use", kBefore: "From before",
+  kIn: "{usd} and {eth} ETH are in it.", kInNone: "No dollars and no ETH in it. Coins would not show here.", kInUnread: "I couldn't read what is in it. That does not mean it is empty.", kNoKey: "Its recovery key isn't in this browser.", kShow: "Show its recovery key", kTake: "Take its money out",
+
+  // ── bringing back an old wallet ──
+  owTitle: "An old wallet", owSay: "Which key opens your old wallet?", owWhy: "First I only look what it opens. Nothing is signed by that.", owMail: "Was it made with email or X? Then there is no key: sign in with that one instead.", owSign: "Sign in first. The wallet comes back into your account here.", owOnlyOut: "Only take its money out", owOther: "Another key",
+  owOpens: "It opens this account.", owIs: "That is {name}'s account.", owMove: "{name} moves into this one. What lies in the account you have now stays there. {take} first if it should come along.", owTake: "Take it out", owNot2: "Not the one you mean? Try another key, or the other network.",
+  owLimits: "Nobody can read its old limits back. So these are the ones you sign now:",
+  owHow: "First I stop. Then every older permission of this account is ended on the chain, and only then you sign the new one. No money moves.", owFee: "Ending them costs a little ETH, also where Merrymen pays for my trades. It comes out of this account.",
+  owDo: "Bring it back", owTick: "Tick both boxes first.", owBusy: "Bringing it back.", owDone: "It is back.", owNot: "It isn't back.", owNew: "Nothing new was signed.", owTo: "Your permission",
+
+  // ── $MERRYMEN ──
+  tkHave: "You hold {n}.", tkNone: "You hold none yet.", tkNoneHere: "None counts here yet.", tkUnread: "We couldn't count.", tkUnreadWhy: "That is our read, not your wallet.", tkNobody: "No wallet of yours counts just now.", tkOut: "Sign in, and we count yours.",
+  tkLogin: "In your sign-in's wallet", tkLinked: "In the wallet you linked", tkFile: "In the wallet from your settings", tkAgent: "In {name}'s account",
+  tkToday: "What it gives today", tkHere: "You are here", tkAll: "Everything else. The app is open to everybody.", tkThink: "A full day of thinking", tkBoth: "A full day of thinking, two more {ways}, and what the {scout} finds", tkWays: "Two more {ways}, and what the {scout} finds", tkWaysGo: "ways to trade", tkScout: "scout", tkNothing: "Nothing more today",
+  tkLater: "And later", tkLaterFee: "{a}, {b} or {c} off the fee, from branch to branch. No fee is collected today.", tkLaterVoice: "A voice in what we build next. It counts once, three times or ten times. It is advice, and decides nothing by itself.",
+  tkCoin: "The coin itself", tkOwn: "On your own machine the wallet that counts stands in your settings file, as holderAddress.",
+  // the ones in another wallet
+  tkOther: "Mine are in another wallet", tkLinkedGo: "The wallet you linked", tkLinkedSay: "You linked this wallet.", tkWhichSay: "Which wallet holds them?", tkOtherWhy: "Sign with it, and we count it. It moves no funds. It is never a spend key, and no part of my permission.", tkRuleGo: "If it counts somewhere else already", tkRule: "One wallet counts for one account at a time. It can move once in 24 hours, and always back to the account it was with last or to the one that signs in with it.",
+  tkBack: "The wallet you sign in with counts for another Merrymen account right now, so it doesn't count here. A signature from it brings it back.",
+  tkWhich: "Its address", tkGo: "Go on", tkNeed: "Paste its whole address first.", tkSign: "Sign this with your wallet.", tkSignWhy: "An extension, a hardware wallet or a phone: any of them will do. It moves no funds. If it counts for another Merrymen account, signing moves it here.",
+  tkWith: "Only this one can sign it", tkMessage: "The exact words", tkCopy: "Copy the words", tkHand: "Sign with my wallet", tkPaste: "Or paste its signature", tkFinish: "Count it", tkNoSign: "Sign first, or paste a signature.", tkNo: "Not now",
+  tkCounts: "This wallet counts for you. It proved it with a signature.", tkWaits: "This wallet is linked, but it doesn't count yet. One more signature from it, and it does.", tkAway: "This wallet is linked, but right now it counts for another Merrymen account. A fresh signature from it moves it here.", tkMaybe: "This wallet is linked. Nobody could say just now whether it counts.",
+  tkAgain: "Sign once more", tkMove: "Move it here", tkUnlink: "Unlink it", tkElse: "Link another wallet",
+
+  // ── the bowl ──
+  egTitle: "My thinking", egSpent: "I've done my thinking for today.", egSpentWhy: "I pick up at {time}. My sell rules and your orders still run.", egLow: "I think less than I could.", egLowWhy: "I get about a tenth of a normal day's thinking and new trades. A new day starts at {time}.", egStill: "My sell rules and your orders run all the same.", egPaced: "Only my own looks at what I hold come less often too.",
+  egUnread: "I can't see it.", egUnreadWhy: "I mean the $MERRYMEN between your wallet and my account. That is our read, not your wallet. Until I can see it, I think less.", egNothing: "Nothing holds my thinking back.", egNobody: "I have no word about today's thinking.", egNobodyWhy: "It comes with my next report.",
+  egReviews: "{a} of {b} reviews by the AI", egEntries: "{a} of {b} new trades", egNeed: "{full} $MERRYMEN between your wallet and my account.", egHave: "There are {n}. {short} are missing.", egHaveNot: "We couldn't count all of them, so I can't say how many are missing.", egNoWallet: "No wallet of yours counts toward it yet.",
+  egHelps: "What helps", egTo: "$MERRYMEN only, on Robinhood Chain.", egAsk: "Or let me get it", egAskText: "Get your $MERRYMEN", egAskWhy: "That only writes the message. You see the amount before anything is bought.", egAskFor: "It would take about {usd} of your dollars just now.", egPaper: "I'm on practice money, so I don't spend real dollars on it.", egReal: "Real money", egRenew: "The key I trade with can't buy it yet. {renew} first.",
+  egElsewhere: "My account is on another network. $MERRYMEN sent there would not count. Keep them in your own wallet, on Robinhood Chain.", egKeep: "Keep them in your own wallet, on Robinhood Chain. They count there.", egLeave: "Or change nothing. I carry on, slower.",
+
+  // ── a wallet nobody knows ──
+  nwSay: "Unknown wallet selection.", nwWhy: "No wallet controls were opened.", nwHome: "To Home",
 
   // ── more ──
   keys: "Keys", keysUnder: "What opens your account",

@@ -12,6 +12,7 @@ import { useOwner } from "../../frame/frame";
 import { useNow } from "../../frame/now";
 import { Address, Bow, Flip, Fold, Gold, Hoops, Paper, Pegs, Plate, Say, Tick, Why } from "../../kit";
 import { PRESETS, sameCaps } from "../../logic/grant-presets";
+import { signedFrom } from "../../logic/signed-from";
 import { MAINNET, TESTNET } from "../../logic/useSpotGrant";
 import { useWords } from "../../words";
 import { Boards, Golds, Line } from "./bits";
@@ -46,12 +47,17 @@ export function Renewal({ g, steps, name, picked, onPick, edit, onEdit, onBack }
   const say = useWords("money", MONEY), { at, fell } = steps, hoops = (n: number, broken: boolean) => <Hoops steps={Array.from({ length: HOOPS }, (_, i) => ({ label: say(LABELS[i]!, { name }), state: i < n ? "done" as const : i === n ? broken ? "failed" as const : "now" as const : "todo" as const }))} />;
   const word = hoopWord(g.status, at);
   if (g.renewing) return <Wrap><Say>{say("rnSigning")}</Say><Why>{word ? say(word) : g.status ?? say("reading")}</Why>{hoops(at, false)}<Why quiet>{say("rnStay")}</Why></Wrap>;
-  if (g.renewed && !g.error) return <Wrap><div id="renewal-complete" tabIndex={-1} role="status" className="mny-end"><Say>{say("rnDone", { days: capText("expiryDays", g.grant!.caps.expiryDays, say) })}</Say><Why>{say("rnDoneWhy")}</Why></div>
-    <Boards><Plate href="/home">{say("takeHome")}</Plate></Boards><Golds><Gold onPress={g.editPermissionsAgain}>{say("rnMore")}</Gold></Golds></Wrap>;
+  if (g.renewed && !g.error) return <Wrap><Done g={g} /></Wrap>;
   return <Wrap>
     {g.error && <div className="mny-fell">{fell ? <><Say>{say(FELL[fell.at]!)}</Say>{hoops(fell.at, true)}</> : null}<p className="mny-told mny-told-no" role="alert">{g.error}</p>{isWallTooWide(g.error) && <Why>{say("faWide")} <Gold small href="/settings#trading-basket">{say("faCoins")}</Gold></Why>}</div>}
     <Form g={g} name={name} picked={picked} onPick={onPick} edit={edit} onEdit={onEdit} onBack={onBack} />
   </Wrap>;
+}
+/** Signed. Whoever was asked something and went to sign for it is led back to that question; read once, so the board never changes under a hand. */
+function Done({ g }: { g: SpotGrant }) {
+  const say = useWords("money", MONEY), [from] = useState(signedFrom);
+  return <><div id="renewal-complete" tabIndex={-1} role="status" className="mny-end"><Say>{say("rnDone", { days: capText("expiryDays", g.grant!.caps.expiryDays, say) })}</Say><Why>{say("rnDoneWhy")}</Why></div>
+    <Boards><Plate href={from ?? "/home"}>{say(from ? "takeBack" : "takeHome")}</Plate></Boards><Golds>{from && <Gold href="/home">{say("takeHome")}</Gold>}<Gold onPress={g.editPermissionsAgain}>{say("rnMore")}</Gold></Golds></>;
 }
 const Wrap = ({ children }: { children: ReactNode }) => <div id="resign" tabIndex={-1} className="mny-next">{children}</div>;
 

@@ -10,9 +10,12 @@ import { useQuiet } from "../../frame/show";
 import { useSpotGrant } from "../../logic/useSpotGrant";
 import { useStopAll } from "../../logic/useStopAll";
 import { useWords } from "../../words";
+import { Account } from "./account";
 import { useAsked } from "./asking";
 import { useStay } from "./bits";
+import { useBrought } from "./brought";
 import { End, useEnding, useThrown } from "./end";
+import { Kept } from "./keys";
 import { Permission } from "./permission";
 import { useSteps } from "./renewal";
 import type { Who } from "./who";
@@ -21,13 +24,14 @@ import { MONEY } from "./words";
 export default function Papers({ who, spot }: { who: Who; /** Where in the burrow this page's picture is taken. */ spot: string }) {
   const say = useWords("money", MONEY), { here, world } = useFrame(), o = useOwner(), { stop } = useNow();
   const { asked, ask } = useAsked();
-  const g = useSpotGrant({ onAccountChanged: o.refreshAccount, ask }), steps = useSteps(g), ending = useEnding(g), thrown = useThrown(g);
+  const g = useSpotGrant({ onAccountChanged: o.refreshAccount, ask }), steps = useSteps(g), brought = useBrought(g), ending = useEnding(g), thrown = useThrown(g);
   const [taken, setTaken] = useState(false), all = useStopAll({ session: o.account?.session ?? null, onDone: () => { setTaken(true); o.refreshAccount(); } });
-  const signing = g.renewing || g.securityBusy || g.status !== null; useStay(signing || g.discarding || all.sending, say("imSigning")); useQuiet(signing, "a permission is signed");
+  const signing = g.renewing || g.securityBusy || brought.on || g.status !== null; useStay(signing || g.discarding || all.sending, say("imSigning")); useQuiet(signing, "a permission is signed");
   // The rope hangs in the frame and says nothing to this mount: once it is through, the account is asked again.
   const through = stop.phase === "stopped"; useEffect(() => { if (through) g.tryAccountAgain(); }, [through]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!signing) return; world.go("money", "sign"); return () => world.go("money", spot); }, [world, signing, spot]);
   const askAll = () => { setTaken(false); if (!all.reviewBlocked) all.openReview(); };
   if (here.page === "end") return <End g={g} who={who} all={all} taken={taken} onAll={askAll} ending={ending} asked={asked} thrown={thrown} />;
-  return <Permission g={g} steps={steps} who={who} wallets={null} />;
+  if (here.page === "account") return <Account g={g} who={who} open={here.open} brought={brought} />;
+  return <Permission g={g} steps={steps} who={who} wallets={<Kept wallets={g.savedWallets} all />} />;
 }

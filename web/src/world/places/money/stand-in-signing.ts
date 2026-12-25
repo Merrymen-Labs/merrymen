@@ -29,7 +29,7 @@ const parts: Record<string, object> = {
   "@/lib/session": {
     preflightAgentGrant: async (_o: unknown, m: Mint) => { did("trial"); await signing.trial(m); },
     createPrivyOwnedWallet: async (_o: unknown, _did: string, m: Mint) => { did("make"); signing.made.push(m); return signing.make(m); },
-    restoreAgentWallet: async (key: string, m: Mint) => { did("make"); signing.made.push(m); return signing.make(m, { demoOwnerPrivateKey: key }); },
+    restoreAgentWallet: async (key: string, m: Mint) => { did("make"); signing.made.push(m); /* The account it makes is the one the key opens. */ return signing.make(m, { ...(await signing.look(key, m.chainId).catch(() => ({}))), demoOwnerPrivateKey: key }); },
     previewOwnerAccount: async (key: string, chain: number) => { did(`look ${chain}`); return signing.look(key, chain); },
     readFunding: async (account: string, chain: number) => signing.funds(account, chain),
   },
