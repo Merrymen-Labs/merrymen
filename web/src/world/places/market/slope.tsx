@@ -105,6 +105,8 @@ export function LandLayer({ id, land, flags, walk, words, label, value, over: sa
     look(); const off = world.each(look), hear = edge.hear(look); return () => { off(); hear(); };
   }, [world, edge, spot, W, h, wide, ground, rest, size, walk.at, words, value, said, flags, who, !!sheet, paper]);
 
+  // Without a land there is a sentence instead of it. It begins under what is said of the price, however many lines that is.
+  useEffect(() => { const e = why.current, cap = document.querySelector<HTMLElement>(".mk-sky .mk-cap"); if (!e || wide || land || !cap || !rest) return; e.style.setProperty("--under-price", `${Math.max(24, Math.round(cap.getBoundingClientRect().bottom - (rest - size.H)) + 5)}px`); }, [wide, land, rest, size.H, said]);
   useEffect(() => { if (wide || land) return; const see = (y: number) => { if (why.current) why.current.style.visibility = rest > 0 && y < rest - 56 ? "hidden" : ""; }; see(edge.y); return edge.hear(see); }, [wide, land, rest, edge]);
   const standing = ridge && land ? ridge.points[walk.at ?? land.last] : plain?.stand ?? null, cut = ridge ?? plain;
   return <div ref={box} className="mk-land" data-wide={wide || undefined} data-paper={paper || undefined} style={wide ? { top: size.top, right: wall, bottom: ground } : { height: size.H }}
@@ -114,7 +116,7 @@ export function LandLayer({ id, land, flags, walk, words, label, value, over: sa
       {ridge && flags.map((x) => { const i = land ? nearestTo(land, x.t) : null, p = i === null ? null : ridge.points[i]; return p ? <path key={x.id} d={`M${p.x} ${p.y}V${p.y - 30}${x.practice ? "h19l-1 12h-18" : "l18 6l-18 7"}`} fill={x.practice ? "#b98566" : "#ffb838"} stroke="#120f12" strokeWidth={2.6} strokeLinejoin="round" /> : null; })}</svg>}
     {standing && <span className="mk-stands" style={{ transform: `translate(${standing.x - 26}px,${standing.y - 50}px)` }}><Face slug={slug} look={slug ? looks(slug) : undefined} size={52} drawn /></span>}
     {land ? <div className="mk-finger" role="slider" tabIndex={0} aria-label={label} aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={land.last} aria-valuenow={walk.at ?? land.last} aria-valuetext={value} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { f.current = null; held.current = false; walk.to(null); }} onPointerLeave={gone} onKeyDown={key} onBlur={() => { if (!held.current) walk.to(null); }} />
-      : <div ref={why} className="mk-no-land mw-air" data-paper={paper || undefined} role="status">{empty}</div>}
+      : <div ref={why} className="mk-no-land mw-air" data-paper={paper || undefined} role="status"><div>{empty}</div></div>}
     <div ref={over} className="mk-marks">
       <span data-mark="foot" className="mk-tag-foot" aria-hidden="true">{mark}</span><span data-mark="who" className="mk-tag-foot mk-tag-who">{told}</span>
       {flags.slice(-6).reverse().map((x) => <span key={x.id} data-mark={x.id} aria-hidden="true" className="mk-flag-face" data-practice={x.practice || undefined}><Face slug={x.slug} look={looks(x.slug)} size={wide ? 34 : 26} /></span>)}

@@ -337,7 +337,7 @@ class Slope {
     if (!this.n) return this.perch(x); const q = this.index(x), y = this.ridge(q); if (y >= 0) { let s = y * 2, k = 2; for (let e = -0.09; e < 0.1; e += 0.045) { const w = this.ridge(this.index(x + e)); if (w >= 0) { s += w; k++; } } return s / k; }
     let a = Math.floor(q), b = Math.ceil(q); while (a >= 0 && !this.known(a)) a--; while (b < this.n && !this.known(b)) b++; if (a < 0) return this.h[b] ?? this.low; if (b >= this.n) return this.h[a]!; const t = (q - a) / (b - a), wide = this.at(b) - this.at(a); return this.h[a]! + (this.h[b]! - this.h[a]!) * t + 4 * t * (1 - t) * (0.24 + 0.2 * wide);
   }
-  private perch(x: number) { const k = (x + this.W / 2 - 0.62) / 0.85; return this.low * 0.5 + (this.low * 0.5 + this.high * 0.30) * Math.exp(-k * k); }
+  private perch(x: number) { const k = (x + this.W / 2 - 0.62) / 0.85; return this.low * 0.5 + (this.low * 0.5 + this.high * 0.12) * Math.exp(-k * k); }
   tell(land: Facts["land"], points: Map<string, Object3D | Vector3>, touch: Map<string, { at: Object3D | Vector3; r: number }>) {
     const some = land && land.line.some((p) => p) ? land : null, was = this.land; for (const p of this.poles) { points.delete(p.id); touch.delete(p.id); } const mark = () => { for (const p of this.poles) { points.set(p.id, p.top); touch.set(p.id, { at: p.top, r: 0.2 }); } };
     if (some && was && some.id === was.id && some.line.length === was.line.length && some.flags.length === was.flags.length && some.flags.every((f, i) => { const o = was.flags[i]!; return f.id === o.id && f.t === o.t && f.practice === o.practice; }) && some.line.every((p, i) => p?.v === was.line[i]?.v)) { this.land = some; mark(); return; }

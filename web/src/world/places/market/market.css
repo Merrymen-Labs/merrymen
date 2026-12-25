@@ -42,7 +42,7 @@
 .mk-fig { flex: 0 0 62px; white-space: nowrap; min-width: 0; } .mk-fig[data-last] { flex: 1; text-align: end; color: var(--quiet); } .mk-fig[data-last][data-way="more"] { color: var(--up); } .mk-fig[data-last][data-way="less"] { color: var(--down); }
 .mk-fig[data-why] { color: var(--on); font-weight: 750; } .mk-fig[data-quiet] { color: var(--quiet); }
 .mk-heads { position: relative; margin: 8px 0 -2px; padding-inline-start: 51px; font-size: 13.5px; color: var(--quiet); } .mk-heads .mk-fig[data-why] { color: var(--soft); font-weight: 700; }
-/* "146 тыс. $", "2,3 M $": in other languages a sum is longer than "$146K". */ :root:not([lang^="en"]) :is(.mk-under, .mk-heads) { font-size: 13.5px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:not([data-last]) { flex-basis: 62px; } /* its sign stands behind it, and must not run into the number after it */ :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:nth-child(2):not([data-last]) { flex-basis: 78px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:nth-child(3):not([data-last]) { flex-basis: 55px; } @media (max-width: 350px) { :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:not([data-last]) { flex-basis: 61px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:nth-child(2):not([data-last]) { flex-basis: 72px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:nth-child(3):not([data-last]) { flex-basis: 47px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-heads .mk-fig[data-last] { visibility: hidden; } }
+/* "146 тыс. $", "2,3 M $": in other languages a sum is longer than "$146K". */ :root:not([lang^="en"]) :is(.mk-under, .mk-heads) { font-size: 13.5px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:not([data-last]) { flex-basis: 60px; } /* its sign stands behind it, and must not run into the number after it */ :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:nth-child(2):not([data-last]) { flex-basis: 74px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:nth-child(3):not([data-last]) { flex: 0 0 auto; min-width: 55px; padding-inline-end: 8px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-under > .mk-fig:nth-child(4) { font-size: 12px; } @media (max-width: 350px) { :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:not([data-last]) { flex-basis: 56px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:nth-child(2):not([data-last]) { flex-basis: 68px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-under > .mk-fig:nth-child(4) { font-size: 11px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-heads .mk-fig[data-last] { visibility: hidden; } }
 .mk-heads-2 { justify-content: space-between; gap: 10px; padding-inline-start: 0; }
 .f[data-lay="wall"] .mk-fig:not([data-last]) { flex-basis: 78px; }
 .mk-row > .mw-ruled { margin-top: -3px; }
@@ -85,7 +85,7 @@
 
 /* Between the narrowest phones and the usual ones the three figures and the address would not fit side by side. */
 @media (min-width: 351px) and (max-width: 382px) {
-  .mk-row-in { grid-template-columns: 36px minmax(0, 1fr) auto; column-gap: 8px; } .mk-heads { padding-inline-start: 44px; } .mk-under { font-size: 14px; } .mk-heads { font-size: 13px; } .mk-fig { flex-basis: 57px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:not([data-last]) { flex-basis: 58px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:nth-child(2):not([data-last]) { flex-basis: 68px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:nth-child(3):not([data-last]) { flex-basis: 46px; } :root:not([lang^="en"]) :is(.mk-under, .mk-heads) { font-size: 12.5px; }
+  .mk-row-in { grid-template-columns: 36px minmax(0, 1fr) auto; column-gap: 8px; } .mk-heads { padding-inline-start: 44px; } .mk-under { font-size: 14px; } .mk-heads { font-size: 13px; } .mk-fig { flex-basis: 57px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:not([data-last]) { flex-basis: 54px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:nth-child(2):not([data-last]) { flex-basis: 66px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-under > .mk-fig:nth-child(4) { font-size: 11px; } :root:not([lang^="en"]) :is(.mk-under, .mk-heads) { font-size: 12.5px; }
 }
 @media (max-width: 350px) {
   .mk-row-in { grid-template-columns: minmax(0, 1fr) auto; } .mk-art { display: none; } .mk-under { grid-column: 1 / 3; } .mk-heads { padding-inline-start: 0; }
@@ -113,7 +113,7 @@
 .mk-tag-hi, .mk-tag-lo { display: grid; justify-items: center; } .mk-marks i { font-style: normal; } .mk-tag-hi i, .mk-tag-lo i { font: 650 12.5px/1.15 var(--say); color: #f1d9ee; } .mk-tag-hi b, .mk-tag-lo b { font: 400 calc(18px / var(--big-k)) / 1.1 var(--big); color: var(--cream); }
 .f[data-wide] :is(.mk-tag-hi, .mk-tag-lo, .mk-tag-foot) b { font-size: calc(23px / var(--big-k)); } .f[data-wide] :is(.mk-tag-hi, .mk-tag-lo, .mk-tag-foot) i { font-size: 14.5px; }
 /* Whoever waits says why: the words stand beside them. */
-.mk-no-land { position: absolute; left: 122px; right: 20px; bottom: 92px; font-size: 16.5px; line-height: 1.35; color: var(--cream); text-wrap: pretty; } .mk-no-land[data-paper] { left: 96px; bottom: 74px; } .f[data-wide] .mk-no-land { bottom: 46%; font-size: 21px; max-width: 26em; margin: 0 auto; }
+/* Beside whoever stands there, and never up into the price: a sentence that is too long for that room goes on downwards. */ .mk-no-land { position: absolute; left: 122px; right: 20px; top: var(--under-price, 24px); bottom: 92px; display: grid; align-content: safe end; font-size: 16.5px; line-height: 1.35; color: var(--cream); text-wrap: pretty; } .mk-no-land[data-paper] { left: 96px; bottom: 74px; } .f[data-wide] .mk-no-land { display: block; top: auto; bottom: 46%; font-size: 21px; max-width: 26em; margin: 0 auto; }
 
 /* the same prices as candles, on paper */
 .mk-candles { position: absolute; left: 10px; right: 10px; top: 48px; bottom: 24px; --up: #2f8a35; --down: #c8325a; --faint: #66527c; font-family: var(--say); } .f[data-wide] .mk-candles { left: 46px; right: 46px; top: 0; bottom: 30px; }
@@ -127,7 +127,7 @@
 
 /* ── what it is ── */
 .mk-coin-in > * + * { margin-top: 20px; } .mk-coin-in > .mk-plainly { margin: 2px 0 14px; } .mk-coin-in > .mk-whose { margin-top: 12px; }
-.mk-facts { display: flex; justify-content: space-between; gap: 4px 8px; margin: 4px 0 0; }
+.mk-facts { display: flex; justify-content: space-between; gap: 4px 8px; margin: 4px 0 0; } :root:not([lang^="en"]) .mk-facts:has(> :nth-child(4)) dd { font-size: calc(clamp(19px, 5.4vw, 24px) / var(--big-k)); }
 .mk-few { display: grid; margin: 4px 0 0; container-type: inline-size; } .mk-few > * { grid-area: 1 / 1; } .mk-few > .mk-facts { margin: 0; } .mk-few[data-stood] > .mk-facts { visibility: hidden; }
 .mk-moment { display: flex; justify-content: space-between; align-items: flex-start; font: 550 14.5px/1.25 var(--say); color: var(--soft); } .mk-moment > span { display: grid; } .mk-moment > span + span { justify-items: center; } .mk-moment > span:last-child { justify-items: end; }
 .mk-moment b { font: 400 calc(min(27px, (100cqi - 26px) / (3 * var(--n) * .5)) / var(--big-k)) / 1.12 var(--big); color: var(--num); white-space: nowrap; }
@@ -176,7 +176,7 @@
 /* ═══ FINDING ══════════════════════════════════════════════════════════════ */
 .mk-seek { position: relative; padding-top: 10px; }
 .mk-seek-in { display: flex; align-items: flex-end; gap: 2px; } .mk-seek-in > .mw-quill { flex: 1 1 0; min-width: 0; }
-.mk-find .mw-ink-text, .mk-find .mw-quill-twin { height: 54px; font: 400 calc(31px / var(--big-k)) / 1.2 var(--big); padding: 6px 38px 8px 2px; color: var(--num); } .mk-find .mw-quill-l { max-width: none; white-space: nowrap; } .mk-find .mw-ink-text:focus::placeholder { text-indent: 32px; } .mk-find .mw-ink-text::placeholder { font: 500 21px/1.2 var(--say); color: var(--quiet); }
+.mk-find .mw-ink-text, .mk-find .mw-quill-twin { height: 54px; font: 400 calc(31px / var(--big-k)) / 1.2 var(--big); padding: 6px 38px 8px 2px; color: var(--num); } .mk-find .mw-quill-l { max-width: none; white-space: nowrap; } :root:not([lang^="en"]) .mk-find .mw-quill-l { max-width: 100%; white-space: normal; } .mk-find .mw-ink-text:focus::placeholder { text-indent: 32px; } .mk-find .mw-ink-text::placeholder { font: 500 21px/1.2 var(--say); color: var(--quiet); }
 .mk-clear { flex: none; display: grid; place-items: center; width: 44px; height: 48px; margin-inline-end: -10px; }
 /* The glass stands in the grass, in the room that the lamp and the sign leave between them. */
 .mk-lens { --lens: clamp(50px, calc(100vw - 284px), 100px); position: absolute; left: calc(50% + 16px); bottom: calc(100% - 9px); width: var(--lens); height: calc(var(--lens) * 1.184); margin-inline-start: calc(var(--lens) * -.5); transform: rotate(4deg); transform-origin: 50% 100%; pointer-events: none; }
