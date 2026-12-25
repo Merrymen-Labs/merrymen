@@ -5,7 +5,7 @@ so upgrades and reinstalls never touch them. Scaffold one:
 
 ```bash
 merrymen strategy new my-bot
-# edit ~/.merrymen/strategies/my-bot.mjs, select "my-bot" in /settings — done
+# edit ~/.merrymen/strategies/my-bot.mjs, select "my-bot" in /settings#way — done
 ```
 
 (This folder in the package only ships the example + this doc; `merrymen

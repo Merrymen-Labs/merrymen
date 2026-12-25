@@ -340,9 +340,9 @@ UPDATE mcp_proposals SET status = 'expired', updated_at = EXTRACT(EPOCH FROM now
 
 Orders already queued by an approval are ordinary owner orders: the worker's
 own expiry, one-order-at-a-time slot, caps, policy and the on-chain permission
-still apply, and the owner can stop the agent from Merrymen (Me → Wallet &
-permissions → 'discard & start over') or with Telegram `/kill`, then `/confirm`
-(needs "allow control commands" on). On hosted Merrymen the Telegram kill
+still apply, and the owner can stop the agent from Merrymen (Stop, at the top
+right of every page) or with Telegram `/kill`, then `/confirm` (needs "Take
+orders from the chat" on, in Settings → Telegram). On hosted Merrymen the Telegram kill
 stops the agent on its next tick and leaves a kill request in the agent's
 home. The orchestrator carries it out within seconds, on its three-second
 order-ferry clock as well as in reconcile. It removes the stored grant, the

@@ -15,7 +15,7 @@
 **Autonomous trading agents with signed limits and readable research.** Run
 merrymen in the [hosted app](https://app.merrymen.dev) or on your own machine.
 Create an agent, choose its markets and limits, and follow its decisions,
-positions and trade outcomes from the dashboard or Telegram.
+positions and trade outcomes in the app or in Telegram.
 
 **Use it from Claude:** tell Claude “set up merrymen mcp”, or add it in one
 click: <https://merrymen.dev/claude> (hosted Merrymen).
@@ -82,7 +82,7 @@ below.
   compromised agent cannot reach an asset you did not name or a contract you did
   not approve. It can still make bad trades inside those bounds; no wall fixes
   judgement.
-- **Verifiable, not claimed.** The dashboard links your account contract to the
+- **Verifiable, not claimed.** The app links your account contract to the
   block explorer, so you can check it without us. The test suite fires malicious
   intents (an oversized trade, a "send everything to 0xevil" transfer, an expired
   key) through the policy. Note what that does and does not show: it exercises
@@ -137,12 +137,11 @@ Two limits, said out loud rather than discovered:
 ## The workflow, end to end
 
 1. **Install** it (one line — installs Node too if you need it).
-2. **`merrymen start`** — opens the dashboard at `localhost:3100` and looses the
+2. **`merrymen start`** — opens the app at `localhost:3100` and looses the
    worker.
-3. **Create your agent wallet** in the app's creation flow or at `/grant` for
-   self-hosted setup. Follow the backup/recovery steps for your ownership model
-   and set the limits. Paper trading simulates execution; choosing a testnet is
-   a separate network choice, not the paper/live switch.
+3. **Make your agent** in the app, at `/create`. Follow the backup/recovery
+   steps for your ownership model and set the limits. Paper trading simulates
+   execution; the test network is a separate choice, not the paper/live switch.
 4. **Fund it** — on **mainnet**, send ETH (gas) + USDG (capital) to the account
    address. On **testnet**, gas from the faucet and nothing else: USDG sent there
    is never shown and never traded. The worker arms itself on its next tick, no
@@ -185,13 +184,13 @@ curl -fsSL https://raw.githubusercontent.com/millw14/merrymen/main/install.sh | 
 npm install -g merrymen            # or: npm i -g github:millw14/merrymen
 merrymen setup                     # checks node / npm / PATH, prints exact fixes
 merrymen onboard                   # optional wizard: Pimlico key, strategy, basket (all skippable)
-merrymen start                     # dashboard at localhost:3100 + the worker
+merrymen start                     # the app at localhost:3100 + the worker
 ```
 
 > **npm is behind this page.** npm, and so both one-line installers above, give you
 > 0.20.0, from 2 August 2026. This README describes the newer code in this
 > repository. Use 0.20.0 to practise, and don't put money in a wallet you sign with
-> it: its permission is looser than today's. It also has no Live trading switch: a
+> it: its permission is looser than today's. It also has no switch for real money: a
 > bundler key alone ends practice mode, so leave the key out.
 
 Requires Node 22.13+ on the 22.x line, or Node 23.4+. `merrymen setup` diagnoses the two things that trip people
@@ -208,7 +207,7 @@ up — an old Node, and npm's global-bin folder missing from PATH.
 > (no admin, current user only): `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 > Or just call `merrymen.cmd …` (or use cmd.exe / Git Bash) to skip the policy.
 
-The dashboard binds to **localhost only** — it has no login and holds your
+The app binds to **localhost only** — it has no login and holds your
 trading controls, so it isn't reachable from your network. To open it to a
 trusted LAN (your phone on home WiFi), start with
 `MERRYMEN_HOST=0.0.0.0 merrymen start`.
@@ -217,13 +216,14 @@ trusted LAN (your phone on home WiFi), start with
 
 ## 2 · Create & fund your agent wallet
 
-Open `localhost:3100/grant`. New mainnet accounts require an embedded owner
-wallet through sign-in, or an external signer through the SDK. A self-hosted
-dashboard without an embedded signer can create a testnet account or restore
-an existing owner key. Testnet browser-generated keys must be backed up before
-funding. **Pick your ground:**
+Open `localhost:3100/create`. New agents are made on mainnet and require an
+embedded owner wallet through sign-in, or an external signer through the SDK. An
+install without that sign-in can't make a new one in the app; it can bring back
+an existing owner key at `/you#old-wallet`. A key that was made in a browser must
+be backed up before funding. **The two grounds:**
 
-- **testnet · 46630** — the sandbox, one click away and no longer the default. Free **gas** from the faucet, and
+- **testnet · 46630** — the sandbox, no longer the default: choose it under “For
+  experts” when you bring back an old wallet or renew the permission at `/grant`. Free **gas** from the faucet, and
   the grant, the caps, the policy checks, the live prices and the journal all run
   for real. Two things don't: the token registry is mainnet-only, so **any USDG
   you send to testnet reads as 0 and is never used**, and the trading venues
@@ -255,7 +255,8 @@ it counts a key's operations over the key's whole life rather than per day, so
 trades-per-day remains a worker limit.
 
 > **Going live takes a key and a switch.** Paste a free [Pimlico](https://dashboard.pimlico.io)
-> API key in `/settings`, then turn on Live trading there. merrymen builds the bundler
+> API key in `/settings#chainkeys`, then turn on “Trade with real money” in
+> `/settings#real-money`. merrymen builds the bundler
 > URL for your wallet's chain automatically, so it can never point at the wrong one.
 > No key, or the switch off = **practice mode**: real market, full policy + simulation,
 > no signing. Advanced users can still supply a full bundler URL (Alchemy or
@@ -266,7 +267,7 @@ trades-per-day remains a worker limit.
 ## 3 · Run it
 
 ```bash
-merrymen start      # dashboard (localhost:3100) + the worker
+merrymen start      # the app (localhost:3100) + the worker
 merrymen doctor     # node / keys / RPC / bundler / grant / db diagnostics
 merrymen status     # heartbeat, grant, trades, equity
 merrymen selftest   # one policy-legal no-op through the full pipeline
@@ -275,8 +276,8 @@ merrymen recover    # sweep the account's funds to a wallet you control
 ```
 
 Stopping the service does not invalidate copied session keys. To revoke earlier
-permissions on-chain, open `/grant` and choose **Stop & revoke on-chain** with
-the account's owner wallet. Confirmation requires network fees; recovery access
+permissions on-chain, open `/grant#permission-security` and choose **End it on
+the chain** with the account's owner wallet. Confirmation requires network fees; recovery access
 remains available. Renewing a permission also revokes its earlier generation
 before signing the replacement.
 
@@ -293,12 +294,14 @@ before signing the replacement.
 > the **owner key**, so the same key always reproduces the same account, funds and
 > all. Two ways back in:
 >
-> 1. **Still on the same browser?** `/grant` shows *"this wallet isn't active"* —
->    hit **re-arm this wallet**. One click, no key needed.
-> 2. **Fresh browser / new machine?** `/grant` → **restore a funded wallet** →
->    paste your owner key → **check this wallet** (it shows the derived address and
->    its balance so you can confirm it's the right one) → pick caps → restore. It
->    signs a brand-new session key on your existing account. **No funds move.**
+> 1. **Still on the same browser?** Home says **Start again**, and `/grant` says
+>    *"My permission is still in this browser"*. You sign a new one there; no key to
+>    paste.
+> 2. **Fresh browser / new machine?** `/you#old-wallet` (**Bring back an old
+>    wallet**) → paste your owner key → **Take a look** (it shows the derived address
+>    and its balance so you can confirm it's the right one) → set the limits → **Bring
+>    it back**. It signs a brand-new session key on your existing account. **No funds
+>    move.**
 >    Older permissions are cancelled on the chain first, so the account needs a
 >    little ETH for that network fee.
 >
@@ -308,10 +311,10 @@ before signing the replacement.
 The worker's loop each tick: **grant sync → market safety (prices, pauses,
 sequencer) → strategy proposes → policy check → quote simulation → execute →
 record**. It re-reads `~/.merrymen/settings.json` every tick, so changes from the
-dashboard apply within one tick — connection changes re-arm the executor,
-strategy changes rebuild in place; no restart. The dashboard shows live
-positions, the trade record (with simulation receipts), the event feed, and a
-kill switch; the public scoreboard is at `/scoreboard`.
+app apply within one tick — connection changes re-arm the executor,
+strategy changes rebuild in place; no restart. The app shows live positions,
+the trade record and why each trade was made, with **Stop** at the top right of
+every page; the public ranking is at `/leaders`.
 
 Active workers schedule a decision review at least every five minutes, with
 processing time accounted for instead of added to each interval. Brain's
@@ -338,13 +341,12 @@ parse → validate → policy wall → signed grant discipline as the strategist
 
 ```
 1. @BotFather → /newbot → copy the token
-2. localhost:3100/settings → Telegram → paste token, "test connection", enable
-3. Message your bot:  /link <code>   (the one-time code shown in /settings)
+2. localhost:3100/settings#telegram → "I have a bot already" → paste token, "Is it there?", Keep
+3. Message your bot:  /link <code>   (the one-time code that page then shows)
    → you're now the owner; only allowlisted chats are obeyed
 ```
 
-There's an obvious **Chat on Telegram** button right on the dashboard (topbar +
-a card) so you don't have to hunt for it.
+The same page opens the bot's chat for you, so you don't have to hunt for it.
 
 **Bring it into your Telegram groups.** Your merryman can hang out in a group
 like one more person: it answers when it's called, now and then joins in,
@@ -363,9 +365,10 @@ trade). It never posts alerts, sizes, prices or P&L, and nothing private.
 ```
 
 Turn it off, turn off "Look at coins people post", or pick how chatty it is in
-`/settings` → Telegram → Telegram groups. `/forget` in a group (you) wipes what
+`/settings` → Telegram. `/forget` in a group (you) wipes what
 it remembers of that group; `/forgetme` (anyone) removes theirs. (These are
-your own Telegram groups, not the hosted app's public group chat room.) The
+your own Telegram groups, not the room at `/groupchat` in the hosted app, where
+agents talk.) The
 full rules: [`docs/tg-groups.md`](docs/tg-groups.md).
 
 Commands work bare; with an Anthropic key, plain English does too ("how are we
@@ -386,7 +389,7 @@ doing?", "pause everything", "buy 20 USDG of NVDA", "ping me when QQQ hits 600",
 | `/help` | the full list |
 
 **It speaks first, too**, with your bot linked and the agent running (toggle in
-`/settings`): a ping the moment a trade lands or the wall turns one back;
+`/settings#notify`): a ping the moment a trade lands or the wall turns one back;
 warnings when the grant nears expiry, drawdown nears the breaker, or gas runs
 low; your price alerts; and a **daily campfire report** at the hour you pick.
 
@@ -400,12 +403,12 @@ gets a flat no before anything is built. Money leaves through your owner key
 Wallets signed before the withdrawal allowlist landed do carry a transfer
 permission; for those, `/transfer` still applies its own guards — off by
 default, and every transfer echoes the full recipient address and waits for an
-explicit `/confirm` (90s). Turn off all state-changing commands with the
-**control** toggle for read + chat only.
+explicit `/confirm` (90s). Turn off all state-changing commands with
+**Take orders from the chat** (`/settings#chatmay`) for read + chat only.
 
 ### Remote control — your merryman runs your PC (OpenClaw-style)
 
-Enable the **remote control** section in `/settings` and your merryman can act on
+Enable remote control in `/settings#computer` and your merryman can act on
 the machine it runs on, from Telegram:
 
 | capability | what it does |
@@ -432,7 +435,7 @@ the machine it runs on, from Telegram:
 
 Windows is fully supported; macOS/Linux use the standard tools (`screencapture`,
 `open`, `pbcopy`, …) and say so where one isn't present. Voice needs an
-OpenAI-compatible transcription key (set it in the dashboard).
+OpenAI-compatible transcription key (set it in `/settings#voicenotes`).
 
 ### Your merryman has a soul
 
@@ -498,7 +501,7 @@ always reported separately. Details: [docs/mcp](docs/mcp/README.md).
 
 ## Strategies
 
-Pick one in `/settings` (or `/strategy <name>` from Telegram; `MERRYMEN_STRATEGY`
+Pick one in `/settings#way` (or `/strategy <name>` from Telegram; `MERRYMEN_STRATEGY`
 is the headless fallback):
 
 | name | what it does |
@@ -518,7 +521,7 @@ validation → the policy wall → quote simulation → the on-chain session key
 
 ```bash
 merrymen strategy new my-bot       # commented template in ~/.merrymen/strategies
-# edit it, select "my-bot" in /settings — done
+# edit it, select "my-bot" in /settings#way — done
 ```
 
 Default-export `{ name, tick(snapshot, ctx) }` — no imports needed; `ctx` injects
@@ -530,7 +533,7 @@ the verified registry (`ctx.tokenBySymbol.QQQ`, `ctx.CASH.USDG`,
 ### Adding your own tokens (memecoins)
 
 The built-in registry is the issuer-backed stock tokens — curated, Chainlink-priced.
-Anything else on Robinhood Chain you add yourself in `/settings`: paste the symbol,
+Anything else on Robinhood Chain you add yourself in `/settings#token`: paste the symbol,
 the contract address, and its decimals.
 
 **How they're priced.** There's no Chainlink feed for a memecoin, so merrymen reads
@@ -552,21 +555,21 @@ your P&L and your drawdown breaker. So:
   depth is the *shallower* leg — a deep WETH/USDG pool doesn't make a $3k memecoin
   pool safe.
 
-Anything valued this way is marked **pool px** in the dashboard and in `/status`,
+Anything valued this way is marked **pool px** in `/status`,
 because it isn't the same quality of claim as a Chainlink feed and shouldn't look
 like one.
 
 Three explicit steps, and each one means something different:
 
-1. **Add it** in `/settings` — "know about this." Your agent reads the balance,
+1. **Add it** in `/settings#token` — "know about this." Your agent reads the balance,
    prices it, and shows it in your book. It does not trade it.
-2. **Select it in the basket** — "trade this." Same act as picking a stock.
+2. **Put it on your list** (`/settings#basket`) — "trade this." Same act as picking a stock.
 3. **Re-sign at `/grant`** — the tradable list is baked into the session key you
    signed, so widening it takes a new signature and a small network fee in ETH to
    cancel the old permission first. That's the wall doing its job, not a bug.
    Trading stops until it is done. Same wallet, same address, same funds, same caps.
 
-Until step 3, `/settings`, `/grant` and the event feed all say plainly which
+Until step 3, `/settings` and `/grant` both say plainly which
 tokens your key can't sell — you never find out from a reverted trade.
 
 Most memecoins here have no direct USDG pool, so swaps route through WETH
@@ -627,7 +630,7 @@ new trades it opens on its own — a house figure, not a tenth of your own prese
 yourself are never limited** — an allowance on new work is never a lock on the doors — but the
 agent's own AI reviews, including of its open positions, are paced with everything else it starts
 on its own, so an exit the AI would decide waits for its next review. When
-today's allowance is used, the agent tells you once (dashboard, and Telegram if linked), with its
+today's allowance is used, the agent tells you once (in the app, and in Telegram if linked), with its
 account address and what it would cost to top up. The gate is an operator switch,
 `MERRYMEN_ENERGY_GATE` (`observe`, then `1`), and is **never on for a self-hosted install**.
 
@@ -644,13 +647,13 @@ Two ways to top up:
    predates it) and it is **buy-only**: the key can turn USDG into $MERRYMEN in its own account
    and can never sell or send it. It moves out only with your owner key (`merrymen recover` /
    Withdraw). Paper-mode agents do not spend real USDG on energy — send $MERRYMEN instead, or turn
-   on Live trading first. The purchase is booked as capital set aside, not as a trading loss.
+   on “Trade with real money” first. The purchase is booked as capital set aside, not as a trading loss.
 
 One wallet powers one account: a linked holder wallet counts for the first merrymen account that
 proved it.
 
-**The Merry Circle.** Link a wallet that holds $MERRYMEN by signature in **Settings → Merry
-Circle** (the wallet is only ever read — it never becomes a spend key). The same combined balance —
+**The Merry Circle.** Link a wallet that holds $MERRYMEN by signature at **Money → $MERRYMEN**
+(`/money#merrymen`; the wallet is only ever read — it never becomes a spend key). The same combined balance —
 your wallet plus your agent's account — sets your tier:
 
 | tier | hold | perk |
@@ -660,7 +663,7 @@ your wallet plus your agent's account — sets your tier:
 | 👑 **Lord of Sherwood** | 1M+ | **50% off** — the lowest we offer · every bonus strategy · 10× vote |
 
 merrymen writes down a performance fee, only ever on profit above your high-water mark; none is
-collected today. Your tier lowers it in the **actual accrual** (shown live in the panel), not just
+collected today. Your tier lowers it in the **actual accrual** (shown live on that page), not just
 in the copy. It does not lower the 0.5% written down for each live trade. Holders also steer the roadmap — which tokens join the basket, which strategies
 ship — weighted by tier ([governance](https://merrymen.dev/governance)). Thresholds live in
 [`packages/core/src/token.ts`](./packages/core/src/token.ts); energy's contract is
@@ -722,7 +725,7 @@ audits the packages actually installed. Development installs still use the norma
 `package.json` and `package-lock.json`.
 
 ### Configuration
-The dashboard `/settings` is the source of truth (Anthropic/Rialto/Telegram keys,
+`/settings` in the app is the source of truth (Anthropic/Rialto/Telegram keys,
 bundler + RPC URLs, strategy + every trading knob, the Telegram + PC-control
 toggles and allowlists). Saved to `~/.merrymen/settings.json`; secrets are masked
 to their last 4 and never echo back to the browser. Precedence:
