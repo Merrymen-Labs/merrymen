@@ -113,7 +113,7 @@ describe("what stands there without rows", () => {
   });
 
   it("adds all of them up in one line, practice never among the real trades", () => {
-    assert.equal(ranking([real("Wren", 5), real("Tuck", 4, { liveFills: 22, paperFills: 3 }), practising("Ash", 880, 409)]).foot, "3 agents, 31 trades with real money, 412 practice trades.");
-    assert.equal(ranking([practising("Ash", 0, 0)]).foot, "1 agent, 0 trades with real money, 0 practice trades.");
+    assert.equal(ranking([real("Wren", 5), real("Tuck", 4, { liveFills: 22, paperFills: 3 }), practising("Ash", 880, 409)]).foot, "Agents: 3. Trades with real money: 31. Practice trades: 412.");
+    assert.equal(ranking([practising("Ash", 0, 0)]).foot, "Agents: 1. Trades with real money: 0. Practice trades: 0.");
   });
 });

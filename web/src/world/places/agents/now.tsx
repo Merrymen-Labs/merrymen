@@ -11,7 +11,7 @@ import { useLooks } from "../../logic/looks";
 import { readNews, type NewsOrder, type NewsRow, type Show } from "../../logic/news-rows";
 import { agentHref, coinHref } from "../../logic/place";
 import { useFeed } from "../../logic/useFeed";
-import { useWords } from "../../words";
+import { useWords, Spoken } from "../../words";
 import { flat, tagOf } from "./acts";
 import { breathOf, brow } from "./air";
 import { useCalled } from "./called";
@@ -52,8 +52,8 @@ export function Now() {
       <Edge value="now" />
       {news.state === "unread" ? <Mist>{news.words}</Mist> : news.state === "refused" && !news.instead ? <Trouble onRetry={() => clockShell.refreshReads("theses")}>{news.words}</Trouble> : <>
         <Filter show={show} order={order} orders={feed.likes !== null} onShow={(s) => { setShow(s); setLong(FIRST); walk.clear(); }} onOrder={(o) => { setOrder(o); setLong(FIRST); }} />
-        {news.rows.length === 0 ? <div className="ag-none"><Head as="h2" size="m">{news.words}</Head><p>{news.instead ? <Gold onPress={() => setShow(news.instead!.show)}>{news.instead.words}</Gold> : <Gold href={WORD_HREF.ranking}>{say("toRanking")}</Gold>}</p></div> : <>
-          {news.words && <p className="ag-soft">{news.words}</p>}
+        {news.rows.length === 0 ? <div className="ag-none"><Head as="h2" size="m">{news.words}</Head><p>{news.instead ? <Gold onPress={() => setShow(news.instead!.show)}><Spoken>{news.instead.words}</Spoken></Gold> : <Gold href={WORD_HREF.ranking}>{say("toRanking")}</Gold>}</p></div> : <>
+          {news.words && <p className="ag-soft"><Spoken>{news.words}</Spoken></p>}
           <ol className="ag-news" aria-label={say("now")}>{news.rows.slice(0, long).map((r) => (r.kind === "practice" ? <li key={r.id} className="ag-w-fold"><Fold label={<>{r.words}<span className="ag-w-when">{r.when}</span></>}><ol className="ag-news">{r.rows.slice(0, 40).map((x) => row(x, false))}</ol></Fold></li> : row(r, !allPractice)))}</ol>
           {news.rows.slice(0, long).some((r) => r.kind !== "practice" && r.people.length === 1 && tied.on(r.people[0]!.slug)) && <p className="ag-small">{say("tiedWho")}</p>}
           {news.rows.length > long && <p className="ag-more"><Gold onPress={() => setLong((n) => n + 20)}>{say("showMore")}</Gold></p>}

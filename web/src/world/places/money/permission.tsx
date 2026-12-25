@@ -10,7 +10,7 @@ import { OnHill } from "../../frame/hill";
 import { useNow } from "../../frame/now";
 import { Address, Fold, Gold, Mist, Plate, Say, Trouble, Why } from "../../kit";
 import { spentToday } from "../../logic/owner-feed";
-import { useWords } from "../../words";
+import { useWords, Spoken } from "../../words";
 import { HOME } from "../home/words";
 import { allowedBy, type Allowed } from "./allowed";
 import { Back, Boards, Golds, Line, useAgentName, useFromTop } from "./bits";
@@ -40,7 +40,7 @@ export function Permission({ g, steps, who, wallets }: { g: SpotGrant; steps: Re
     // What is being signed, and how it ended, stays: no other reading takes it away.
     busy ? <Next g={g} steps={steps} name={name} picked={picked} onPick={setPicked} edit={edit} onEdit={() => setEdit(true)} onBack={back} />
       : who === "out" ? <Hand say="pmOut"><SignIn onDone={g.tryAccountAgain} /></Hand>
-      : g.phase === "failed" || who === "unread" ? <>{g.error && <p className="mny-told mny-told-no" role="alert">{g.error}</p>}<Trouble onRetry={g.tryAccountAgain} retry={say("retry")}>{say("pmFailed")}</Trouble>{wallets}<Golds><Gold href="/withdraw">{say("out")}</Gold><Back /></Golds></>
+      : g.phase === "failed" || who === "unread" ? <>{g.error && <p className="mny-told mny-told-no" role="alert"><Spoken>{g.error}</Spoken></p>}<Trouble onRetry={g.tryAccountAgain} retry={say("retry")}>{say("pmFailed")}</Trouble>{wallets}<Golds><Gold href="/withdraw">{say("out")}</Gold><Back /></Golds></>
       : who === "reading" || (g.phase === "checking" && (who === "stopped" || view === "next")) ? <Mist>{say("reading")}</Mist>
       : who === "none" || who === "perps" ? <><Say>{say("pmNone")}</Say><Boards><Plate href="/create">{say("meet")}</Plate></Boards><Golds><Gold href="/you#old-wallet">{say("hadOne")}</Gold><Back /></Golds></>
       : !g.grant && who === "stopped" ? <><Say>{say("pmStopped", { name })}</Say><Boards><Plate href="/home#start">{say("startAgain")}</Plate></Boards><Golds><Gold href="/withdraw">{say("out")}</Gold><Gold href="/you#old-wallet">{say("oldWallet")}</Gold><Back /></Golds></>
@@ -68,7 +68,7 @@ function Facts({ g, who, onNext }: { g: SpotGrant; who: Who; onNext: (at: "renew
   return <>
     {held ? <><Say>{say("pmHeldHere")}</Say><Why>{say("pmHeldWhy")}</Why></> : check ? <><Say>{home("check")}</Say><Why>{say("pmCheck")}</Why></> : stand ? <><Say>{stand.say === "ended" ? home("ended", { day: end }) : home(stand.say)}</Say><Why>{home(stand.why)}</Why></>
       : <Say>{say.with("pmSay", { each: word("perTradeUsdg"), day: word("dailyUsdg"), until: word("expiryDays", end) })}</Say>}
-    {act}{g.error && <p className="mny-told mny-told-no" role="alert">{g.error}</p>}
+    {act}{g.error && <p className="mny-told mny-told-no" role="alert"><Spoken>{g.error}</Spoken></p>}
     {!check && !fresh && <Golds>{stand?.act === "fewer" && <Gold href="/settings#token">{home("fewer")}</Gold>}<Gold onPress={() => onNext("limits")}>{say("pmEdit")}</Gold></Golds>}
     {(held || stand || check) && <p className="mny-was">{say("pmNow")} {say("pmSay", { each: text("perTradeUsdg"), day: text("dailyUsdg"), until: end })}</p>}
 

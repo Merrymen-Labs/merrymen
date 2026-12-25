@@ -9,7 +9,7 @@ import { announceSignedIn } from "@/lib/resign-anchor";
 import { Gold, Plate, Why } from "../../kit";
 import { startReason, usePrivySignIn } from "../../logic/usePrivySignIn";
 import { useWalletSignIn } from "../../logic/useWalletSignIn";
-import { useWords } from "../../words";
+import { useWords, Spoken } from "../../words";
 import { Boards, Golds } from "./bits";
 import { MONEY } from "./words";
 
@@ -29,11 +29,11 @@ function Known({ onDone, onBusy }: Its) {
   return <>
     <Boards>{s.choosing ? <><Plate onPress={s.signInWithEmail}>{say("siEmail")}</Plate><Plate onPress={s.signInWithX}>{say("siX")}</Plate></>
       : s.phase === "error" || s.phase === "idle" ? <Plate onPress={s.continueSignIn}>{say(s.phase === "error" ? "retry" : "siOn")}</Plate> : <Plate busy>{say("reading")}</Plate>}</Boards>
-    <p className="mny-told" role="status">{now ? say(now) : ""}</p>{s.error && <p className="mny-told mny-told-no" role="alert">{s.error}</p>}
+    <p className="mny-told" role="status">{now ? say(now) : ""}</p>{s.error && <p className="mny-told mny-told-no" role="alert"><Spoken>{s.error}</Spoken></p>}
     {s.canStartOver && <Golds><Gold busy={s.phase === "resetting"} onPress={() => void s.startOver()}>{say("siOver")}</Gold></Golds>}
   </>;
 }
 function OwnWallet({ onDone, onBusy }: Its) {
   const say = useWords("money", MONEY), s = useWalletSignIn({ onDone }); useTold(s.busy, onBusy);
-  return <><Boards><Plate busy={s.busy} onPress={() => void s.signIn()}>{say("siWallet")}</Plate></Boards><Why quiet>{say("siWalletWhy")}</Why>{s.error && <p className="mny-told mny-told-no" role="alert">{s.error}</p>}</>;
+  return <><Boards><Plate busy={s.busy} onPress={() => void s.signIn()}>{say("siWallet")}</Plate></Boards><Why quiet>{say("siWalletWhy")}</Why>{s.error && <p className="mny-told mny-told-no" role="alert"><Spoken>{s.error}</Spoken></p>}</>;
 }

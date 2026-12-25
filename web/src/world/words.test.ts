@@ -7,13 +7,14 @@
  * whatever is said on the tour, the way out of it first, comes from words that can be translated.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, it } from "node:test";
 import React, { createElement as h, isValidElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FIRST } from "./places/first/words";
 import { STOPS } from "./places/first/tour";
-import { fill, fillWith, sayOf, Speak, useWords, wholly } from "./words";
+import { fill, fillWith, sayOf, Speak, spokenIn, useWords, wholly } from "./words";
 
 (globalThis as { React?: unknown }).React = React;
 const EN = { hello: "Hello, {name}.", stop: "Stop" } as const, ES = { "door.hello": "Hola, {name}.", "door.stop": "Parar" };
@@ -48,5 +49,41 @@ describe("the tour has no English left in it", () => {
       const between = [...drawn(f).matchAll(/>\s*([A-Za-z][A-Za-z ,.'’!?-]{2,})\s*</g)].map((m) => m[1]!.trim()).filter((t) => !/\b(return|const|extends)\b/.test(t)); assert.deepEqual(between, [], `${f} has words between tags`);
       for (const m of drawn(f).matchAll(/\b(?:aria-label|label|title|placeholder|alt)="([^"]*[a-z]{3}[^"]*)"/g)) assert.fail(`${f}: ${m[0]}`);
     }
+  });
+});
+
+it("a line that is empty in English does not keep a whole place in English", () => {
+  const own = wholly({ "tent.a": "Hola" }, "tent", { a: "Hello", b: "" });
+  assert.deepEqual(own, { a: "Hola", b: "" });
+  assert.deepEqual(wholly({ "tent.b": "x" }, "tent", { a: "Hello", b: "" }), { a: "Hello", b: "" });
+});
+
+describe("what the logic says in whole sentences", () => {
+  const ES = {
+    "said:Nobody has traded yet.": "Todavía no ha operado nadie.", "said:Looking up…": "Buscando…",
+    "said:We cannot see coin prices right now. That is our trouble.": "Ahora no podemos ver los precios. Es cosa nuestra.",
+    "said:{a} awake, {b} asleep": "Despiertos: {a}, dormidos: {b}", "said:{a} awake": "Despiertos: {a}",
+    "said:As it was at {a}.": "Como estaba a las {a}.",
+  };
+  it("is found by the sentence itself, whole first, then with its holes, the longer shape before the shorter", () => {
+    assert.equal(spokenIn(ES, "Nobody has traded yet."), "Todavía no ha operado nadie.");
+    assert.equal(spokenIn(ES, "We cannot see coin prices right now. That is our trouble."), "Ahora no podemos ver los precios. Es cosa nuestra.");
+    assert.equal(spokenIn(ES, "3 awake, 2 asleep"), "Despiertos: 3, dormidos: 2");
+    assert.equal(spokenIn(ES, "3 awake"), "Despiertos: 3");
+    assert.equal(spokenIn(ES, "As it was at 09:15."), "Como estaba a las 09:15.");
+  });
+  it("several sentences in one are put together, and one that nobody translated leaves all of it in English", () => {
+    assert.equal(spokenIn(ES, "Nobody has traded yet. As it was at 09:15."), "Todavía no ha operado nadie. Como estaba a las 09:15.");
+    assert.equal(spokenIn(ES, "Nobody has traded yet. Something new."), "Nobody has traded yet. Something new.");
+    assert.equal(spokenIn(null, "Nobody has traded yet."), "Nobody has traded yet.");
+    assert.equal(spokenIn(ES, ""), "");
+  });
+  it("every sentence of the list stands in the code, so a changed one is noticed here and not by a reader", () => {
+    const files = readdirSync(import.meta.dirname, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && !/\.test\.|stand-in|tongues/.test(f));
+    const code = files.map((f) => readFileSync(path.join(import.meta.dirname, f), "utf8")).join("\n").replace(/\\(["'`])/g, "$1").replace(/\s+/g, " ");
+    const list = JSON.parse(readFileSync(path.join(import.meta.dirname, "tongues", "sentences.json"), "utf8")) as string[];
+    assert.ok(list.length > 200); assert.equal(new Set(list).size, list.length);
+    const gone = list.filter((s) => !s.split(/\{\w\}/).every((p) => p.trim().length < 3 || code.includes(p.trim())));
+    assert.deepEqual(gone, []);
   });
 });

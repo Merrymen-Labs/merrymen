@@ -9,7 +9,7 @@ import type { PrivyOwner } from "@/terminal/usePrivyOwner";
 import { useFrame } from "../../frame/frame";
 import { Address as Whole, Bow, Gold, Mist, Paper, Plate, Quill, Say, Tick, Trouble, Why } from "../../kit";
 import { gloamWallet, gloamWithdrawalOffered, useGloamWithdrawal } from "../../logic/useGloamWithdrawal";
-import { useWords } from "../../words";
+import { useWords, Spoken } from "../../words";
 import { Boards, Golds, Line, useFromTop, useStay } from "./bits";
 import { MONEY } from "./words";
 
@@ -30,7 +30,7 @@ function Offered({ account, chainId, ownerKey, privyOwner, open, children }: Its
 /** Drawn from the hook alone, so that a test needs neither a wallet nor a chain. */
 export function Private({ g, onBack }: { g: G; onBack: () => void }) {
   const say = useWords("money", MONEY), [signing, setSigning] = useState(false), { record, phase } = g, busy = g.busy, on = signing && busy; useFromTop(phase); useStay(on, say("imSigning"));
-  const back = <Gold onPress={onBack}>{say("back")}</Gold>, told = <>{g.status && <p className="mny-told" role="status">{g.status}</p>}{g.error && phase !== "unreadable" && <p className="mny-told mny-told-no" role="alert">{g.error}</p>}</>;
+  const back = <Gold onPress={onBack}>{say("back")}</Gold>, told = <>{g.status && <p className="mny-told" role="status"><Spoken>{g.status}</Spoken></p>}{g.error && phase !== "unreadable" && <p className="mny-told mny-told-no" role="alert"><Spoken>{g.error}</Spoken></p>}</>;
   if (phase === "unreadable") return <><Trouble>{say("gUnread")} {g.error}</Trouble><Golds>{back}</Golds></>;
   if (phase === "closed" || phase === "checking") return <><Mist>{say("reading")}</Mist><Golds>{back}</Golds></>;
   if (phase === "form") return <>

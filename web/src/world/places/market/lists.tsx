@@ -1,5 +1,6 @@
 "use client";
 /** WHAT STANDS UNDER EACH OF THE FIVE WORDS. A list that is empty says why, and where to look instead. */
+import { Spoken, useSpoken } from "../../words";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useFrame, useOwner } from "../../frame/frame";
 import { Gold, Mist, Pegs, Say, Why } from "../../kit";
@@ -28,13 +29,13 @@ function useAgain(of: "discoveries" | "market" | "theses"): { busy: boolean; aga
 }
 /** Why there is nothing here: said large, with its reason under it and a way on. */
 function Nothing({ list, at, of, children }: { list: ListName; at: At; of?: "discoveries" | "market" | "theses"; children?: ReactNode }) {
-  const [first, rest] = halves(marketWords(list, at.market[list].state)), { busy, again } = useAgain(of ?? "discoveries");
+  const [first, rest] = halves(useSpoken()(marketWords(list, at.market[list].state))), { busy, again } = useAgain(of ?? "discoveries");
   return <div className="mk-nothing"><Say as="h2" size="m">{first}</Say>{rest || of ? <Why>{rest}{of ? <> <Gold small busy={busy} onPress={again}>{at.say("again")}</Gold></> : null}</Why> : null}{children}</div>;
 }
 /** An older list, with its time. */
-function Older({ list, at }: { list: ListName; at: At }) { const { busy, again } = useAgain("discoveries"), s = at.market[list].state; return s.kind === "old" ? <p className="mk-old">{marketWords(list, s)} <Gold small busy={busy} onPress={again}>{at.say("again")}</Gold></p> : null; }
+function Older({ list, at }: { list: ListName; at: At }) { const { busy, again } = useAgain("discoveries"), s = at.market[list].state; return s.kind === "old" ? <p className="mk-old"><Spoken>{marketWords(list, s)}</Spoken> <Gold small busy={busy} onPress={again}>{at.say("again")}</Gold></p> : null; }
 /** What we list and what a buyer is, once under the rows. */
-function Foot({ at, buyers, note, children }: { at: At; buyers?: boolean; note?: string; children?: ReactNode }) { return <div className="mk-foot">{children}<p>{THE_BAR}</p>{note ? <p>{note}</p> : null}{buyers ? <p>{at.say("valueNote")} {at.say("buyersNote")}{at.market.cutShort ? ` ${at.say("cutShort")}` : ""}</p> : null}</div>; }
+function Foot({ at, buyers, note, children }: { at: At; buyers?: boolean; note?: string; children?: ReactNode }) { return <div className="mk-foot">{children}<p><Spoken>{THE_BAR}</Spoken></p>{note ? <p>{note}</p> : null}{buyers ? <p>{at.say("valueNote")} {at.say("buyersNote")}{at.market.cutShort ? ` ${at.say("cutShort")}` : ""}</p> : null}</div>; }
 /** What can still be looked at while a list has nothing: a page here is never only a hole. */
 function Meanwhile({ at, title }: { at: At; title: string }) {
   const rows = at.market.stocks.rows.filter((r) => r.priceUsd !== null).slice(0, 5); if (!rows.length) return null;

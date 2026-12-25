@@ -26,7 +26,7 @@ import { useBookSwitch } from "../../logic/useBookSwitch";
 import { useFeed } from "../../logic/useFeed";
 import { agoInFull } from "../../logic/when";
 import type { Look } from "../../look";
-import { useWords } from "../../words";
+import { useWords, Spoken } from "../../words";
 import { flat, tagOf } from "./acts";
 import { Best, Holds, Part, Trades } from "./agent-lists";
 import { breathOf, shortOf } from "./air";
@@ -131,7 +131,7 @@ function Page({ agent, look, isMine, low, tight, deeds, posts, nowMs, summary, f
 /** The open book. The whole sentence of what it shows stands here before it can be turned, and it turns only when the server kept it. */
 function Book({ on, onChanged, owner }: { on: boolean; onChanged: () => void; owner: string | null }) {
   const say = useWords("agents", AGENTS), b = useBookSwitch({ on, onChanged, owner });
-  return <div className="ag-book"><Flip on={b.shown} busy={b.saving} onFlip={b.toggle} label={<><span className="mw-sr">{say("openBookLong")}</span><span aria-hidden="true">{say("openBook")}</span></>} hint={<span className="mw-sr">{plain(b.words, say)}</span>} /><p className="ag-small" aria-hidden="true">{plain(b.words, say)}</p>{b.error && <p role="alert" className="ag-warn">{b.error}</p>}</div>;
+  return <div className="ag-book"><Flip on={b.shown} busy={b.saving} onFlip={b.toggle} label={<><span className="mw-sr">{say("openBookLong")}</span><span aria-hidden="true">{say("openBook")}</span></>} hint={<span className="mw-sr">{plain(b.words, say)}</span>} /><p className="ag-small" aria-hidden="true">{plain(b.words, say)}</p>{b.error && <p role="alert" className="ag-warn"><Spoken>{b.error}</Spoken></p>}</div>;
 }
 
 /** What it said last, said again over its head, one breath after the other. A touch on it brings what it said before that. */

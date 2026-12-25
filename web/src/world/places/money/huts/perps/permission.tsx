@@ -15,7 +15,7 @@ import { Address, Arrow, Bow, Fold, Gold, Mist, Note, Plate, Say, Tick, Trouble,
 import { amount } from "../../../../logic/amount";
 import { day } from "../../../../logic/at";
 import { CAP_FIELDS, usePerpsGrant, type PerpsGrantState } from "../../../../logic/usePerpsGrant";
-import { useWords } from "../../../../words";
+import { useWords, Spoken } from "../../../../words";
 import { Golds, OnDoor } from "../drawn";
 import { SignIn } from "../sign-in";
 import { PERPS, PERPS_BACK } from "../words";
@@ -71,7 +71,7 @@ function Terms({ g, offered, signer }: { g: PerpsGrantState; offered: boolean; s
     <div className="hut-tick"><Tick checked={g.ack} onChange={g.setAck} disabled={off}>{say(g.saved ? "ackRenew" : "ackNew")}</Tick></div>
     {g.stopPending && <p className="hut-said" role="status">{say("stopFirst")}</p>}
     <Bow onDraw={g.sign} busy={g.busy} disabled={g.cannotSign && !g.busy} why={why}>{say(g.busy ? "working" : g.saved ? "renew" : "make")}</Bow>
-    <div role="status" aria-live="polite">{g.status && <p className="hut-said">{g.status}</p>}</div>
+    <div role="status" aria-live="polite">{g.status && <p className="hut-said"><Spoken>{g.status}</Spoken></p>}</div>
     {g.retryOffered && <div className="hut-boards"><p className="hut-line">{say("retryWhy")}</p><Plate small onPress={() => void g.activate()} disabled={g.cannotActivate} busy={g.busy}>{say("retry")}</Plate></div>}
   </div>;
 }
