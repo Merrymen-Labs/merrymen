@@ -171,7 +171,7 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
     securityError, revokeAck, setRevokeAck, resignBy, stopOrRevoke, renewKey, confirmBackup, discard, allChanges,
     anyChange, gasFunded, canTrade, usdgFunded, activeChainId, grantIsTestnet, desynced, wizStep, RAIL, KICKS,
     tryAccountAgain, afterSignOut, reArmOrReview, keepCurrentWallet, goCreate, chooseRestoreMode, typeRestoreKey,
-    choosePreset, showResign, refreshBalances, editPermissionsAgain, moveChain, switchWallet, expiryNotice,
+    choosePreset, showResign, refreshBalances, editPermissionsAgain, moveChain, switchWallet, expiryNotice, working,
   } = useSpotGrant({ onAccountChanged });
 
   // An HTTP error cannot establish that the server discarded this wallet.
@@ -299,10 +299,10 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
                 ))}
             </div>
             <div className="fund-actions" style={{ display: "flex", gap: 10 }}>
-              <button className="grant-btn" onClick={reArmOrReview} disabled={reArming || renewing || securityBusy} style={{ flex: 1 }}>
+              <button className="grant-btn" onClick={reArmOrReview} disabled={working} style={{ flex: 1 }}>
                 {reArming ? "re-arming…" : session?.hosted || replacementRequired ? "review and renew permission" : "re-arm this wallet"}
               </button>
-              <button className="btn-kill" onClick={() => void discard()} disabled={discarding || renewing || securityBusy} style={{ flex: 1 }}>
+              <button className="btn-kill" onClick={() => void discard()} disabled={working} style={{ flex: 1 }}>
                 {discarding ? "discarding…" : "discard & start fresh"}
               </button>
             </div>
@@ -451,11 +451,13 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
                       <span className="rv">
                         {previewFunding
                           ? `${previewFunding.usdg.toFixed(2)} USDG · ${(Number(previewFunding.gasWei) / 1e18).toFixed(5)} ETH`
-                          : "…"}
+                          : "couldn't be read"}
                       </span>
                     </div>
                     <div className="restore-confirm">
-                      {previewFunding && previewFunding.usdg > 0
+                      {previewFunding === null
+                        ? "We couldn't read what this account holds just now. That does not mean it is empty. Check it again in a moment."
+                        : previewFunding.usdg > 0
                         ? "✓ Funds found — restore it below and your band rides again."
                         : "This account is empty on this chain. Pick the other chain above, or try your other owner key."}
                     </div>
@@ -1333,7 +1335,7 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
               >
                 switch to another wallet
               </button>
-              <button className="btn-kill" style={{ padding: "10px 16px" }} onClick={() => void discard()} disabled={discarding || renewing || securityBusy}>
+              <button className="btn-kill" style={{ padding: "10px 16px" }} onClick={() => void discard()} disabled={working}>
                 {discarding ? "discarding…" : "discard & start over"}
               </button>
               </div>

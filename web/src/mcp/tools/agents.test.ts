@@ -147,7 +147,7 @@ test("the screens on each path exist and lead where the text says", () => {
   // Me → Wallet & permissions opens /grant, whose red discard button deletes the stored grant.
   assert.ok(shows(you, "<strong>Wallet & permissions</strong>"));
   assert.ok(app.includes(`onStop={() => {window.location.href="/grant";}}`));
-  assert.ok(shows(wallet, `<button className="btn-kill" style={{ padding: "10px 16px" }} onClick={() => void discard()} disabled={discarding || renewing || securityBusy}>`));
+  assert.ok(shows(wallet, `<button className="btn-kill" style={{ padding: "10px 16px" }} onClick={() => void discard()} disabled={working}>`));
   // Through /api/grants/discard, which removes it as DELETE /api/grants does and
   // queues the paper reset from it (lib/start-over.ts).
   assert.ok(walletLogic.includes(`fetch("/api/grants/discard", { method: "POST", keepalive: true,`), "discard sends one keepalive server request");

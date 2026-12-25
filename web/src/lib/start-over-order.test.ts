@@ -86,7 +86,9 @@ describe("Start over", () => {
       const errors: (string | null)[] = [];
       let stored = { smartAccount: "0xoriginal", serialized: "original-signature" };
       const deps: Record<string, unknown> = {
-        discarding: false,
+        working: false,
+        phase: "ready",
+        readAgain: { current: false },
         funding: null,
         grant: null,
         session: { hosted: false, address: null },
@@ -140,7 +142,9 @@ describe("Start over", () => {
         let told = 0;
         const stored = { smartAccount: "0xoriginal", serialized: "original-signature" };
         const deps: Record<string, unknown> = {
-          discarding: false,
+          working: false,
+          phase: "ready",
+          readAgain: { current: false },
           funding: null,
           grant: null,
           session: { hosted: true, address: "0x" + "a".repeat(40) },

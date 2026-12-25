@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { readFunding, type Funding, type SavedWallet } from "@/lib/session";
+import type { Funding, SavedWallet } from "@/lib/session";
+import { readBalances } from "./read-funding";
 
 /**
  * One agent account this browser holds the key for, with what is actually in it.
@@ -13,7 +14,8 @@ import { readFunding, type Funding, type SavedWallet } from "@/lib/session";
  * on-chain and the key is in localStorage — but nothing on screen said so.
  *
  * Reads the balance directly from the chain, so it is true regardless of what
- * the server thinks about this grant.
+ * the server thinks about this grant. A read that failed is `failed`, never an
+ * empty wallet.
  */
 export function useSavedWalletRow(w: SavedWallet) {
   const [bal, setBal] = useState<Funding | null>(null);
@@ -22,7 +24,7 @@ export function useSavedWalletRow(w: SavedWallet) {
 
   useEffect(() => {
     let alive = true;
-    readFunding(w.smartAccount, w.chainId)
+    readBalances(w.smartAccount, w.chainId)
       .then((f) => alive && setBal(f))
       .catch(() => alive && setFailed(true));
     return () => {

@@ -45,7 +45,6 @@ import {
   localGrantsSnapshot,
   previewOwnerAccount,
   preflightAgentGrant,
-  readFunding,
   refusalOfResponse,
   restoreAgentWallet,
   createPrivyOwnedWallet,
@@ -55,11 +54,12 @@ import {
   type OwnerPreview,
   type SavedWallet,
 } from "@/lib/session";
-import { fetchAccountForSession } from "@/terminal/account-session";
+import { fetchAccountForSession, sameAccountSession } from "@/terminal/account-session";
 import { canStart } from "@/lib/can-start";
 import { usePrivyOwner } from "@/terminal/usePrivyOwner";
 import { RESIGN_ANCHOR, SIGNED_IN_EVENT, SIGNED_IN_RELOAD_KEY, shouldJumpToResign, shouldReloadAfterSignIn } from "@/lib/resign-anchor";
 import { CAP_FIELDS, PRESETS } from "./grant-presets";
+import { readBalances } from "./read-funding";
 import { renewalBegins, stopOn } from "./renewal-on";
 import { stopAskedLately, stopAskedSince } from "./stop-mark";
 import { currentStopFence } from "./useStopAll";
@@ -101,6 +101,18 @@ function requestedChain(): number | null {
   return id === MAINNET || id === TESTNET ? id : null;
 }
 
+/** One signed permission, whichever copy of it: this browser's own, or the server's without its keys. */
+function samePermission(a: Grant | null, b: Grant | null): boolean {
+  if (!a || !b) return a === b;
+  return a.smartAccount.toLowerCase() === b.smartAccount.toLowerCase() && a.chainId === b.chainId &&
+    (!a.sessionKeyAddress || !b.sessionKeyAddress || a.sessionKeyAddress.toLowerCase() === b.sessionKeyAddress.toLowerCase());
+}
+
+const ONE_MOMENT = "One moment. What you pressed before is still on its way.";
+
+/** Whose balances: one account on one network. */
+const holder = (account: string, chainId: number) => `${chainId}:${account.toLowerCase()}`;
+
 export function chainLabel(id: number): string {
   return id === TESTNET ? `testnet · ${TESTNET}` : `mainnet · ${MAINNET}`;
 }
@@ -111,7 +123,14 @@ export function chainLabel(id: number): string {
  * again at once, so a stopped card, or a live desk, is not left beside the
  * page for up to a minute saying what is no longer true (owner-state.ts).
  */
-export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => void }) {
+export function useSpotGrant({ onAccountChanged, ask }: {
+  onAccountChanged?: () => void;
+  /**
+   * Puts a question on the page and answers yes or no; the browser's own box where it is left out. Every question needs an
+   * answer, so a page that takes it away unanswered says no. A second question makes the first one void.
+   */
+  ask?: (question: string) => Promise<boolean>;
+}) {
   /*
     THE SCOUT, not the outlaw. Caps are sealed into the signature BEFORE the
     account has any money in it, so the default cannot be sized to capital
@@ -154,7 +173,8 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
   const [backedUp, setBackedUp] = useState(false);
   const [reveal, setReveal] = useState(false);
   const [ack, setAck] = useState(false);
-  const [funding, setFunding] = useState<Funding | null>(null);
+  /** The last look at an account's balances, and whose they are. `unread`: that look failed, and `held` is an older one, or nothing. */
+  const [balances, setFunding] = useState<{ of: string; held: Funding | null; unread: boolean } | null>(null);
   // Reported by the worker on the heartbeat; this page cannot resolve it (the
   // browser has no env, and hosted the web service is not the process that
   // decides). Read off the /api/grants response this page already fetches.
@@ -169,6 +189,20 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
   const accountReadGeneration = useRef(0);
   /** {hosted,address} from /api/auth/session. null until it resolves. */
   const [session, setSession] = useState<{ hosted: boolean; address: `0x${string}` | null } | null>(null);
+  /** What is true right now, for whoever comes back from a wait: a closure still holds what was true before it. */
+  const now = useRef<{ grant: Grant | null; session: typeof session; working: boolean; ready: boolean }>({ grant: null, session: null, working: false, ready: false });
+  /** Whose limits are on the form, and of which permission, since the page began to read the account again. */
+  const form = useRef<{ grant: Grant | null; session: NonNullable<typeof session> } | null>(null);
+  const keepForm = () => { if (now.current.ready && now.current.session) form.current = { grant: now.current.grant, session: now.current.session }; };
+  /** The account was to be read while something was being signed or sent: it is read when that is over. */
+  const readAgain = useRef(false);
+  /** That read, which nobody pressed for: if it cannot be answered, what the action ended in stays on the page. */
+  const quietly = useRef(false);
+  /** The read that is on its way now, by its number. What begins after it is nothing it knows of. */
+  const reading = useRef(0);
+  /** The newest question that waits for its answer (sure(), below). A page that is gone gives none. */
+  const question = useRef<object | null>(null);
+  useEffect(() => () => { question.current = null; }, []);
   /** Every agent account this browser holds a key for — current and superseded. */
   const [savedWallets, setSavedWallets] = useState<SavedWallet[]>([]);
   const [reArming, setReArming] = useState(false);
@@ -207,8 +241,10 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
   const [ponsAdapter, setPonsAdapter] = useState<`0x${string}` | undefined>(undefined);
   /** The class-vault FACTORY. Each account’s own vault is derived from it at sign time. */
   const [classFactory, setClassFactory] = useState<`0x${string}` | undefined>(undefined);
-  const [autonomousTrencher, setAutonomousTrencher] = useState(false);
-  useEffect(() => { setAutonomousTrencher(!!grantTrencher(grant)); }, [grant]);
+  /** Chosen on this page, for one permission; for any other the form shows what that one was signed with. */
+  const [trencherChoice, setTrencherChoice] = useState<{ grant: Grant | null; on: boolean } | null>(null);
+  const autonomousTrencher = trencherChoice && samePermission(trencherChoice.grant, grant) ? trencherChoice.on : !!grantTrencher(grant);
+  const setAutonomousTrencher = (on: boolean) => setTrencherChoice({ grant, on });
   // The basket matters here for the same reason: /settings offers every registry
   // symbol, but only the ones sealed into the signature can be sold.
   const [basketSymbols, setBasketSymbols] = useState<string[]>([]);
@@ -216,6 +252,10 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
   useEffect(() => {
     let active = true;
     const generation = ++accountReadGeneration.current;
+    const quiet = quietly.current;
+    quietly.current = false;
+    // What somebody typed stays until it is known whose it is (below).
+    const typed = form.current;
     const stored = loadGrant("spot");
     setSavedWallets(listSavedWallets("spot"));
     // The chain selector FOLLOWS the loaded grant. renewKey now signs on the
@@ -225,15 +265,25 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
     // wallet onto the sandbox — the same silent-chain bug, mirrored. The caps
     // follow for the same reason: the form should open showing what the
     // current key actually carries.
-    if (stored) {
+    const openForm = () => {
+      if (!stored) return;
       setChainId(requestedChain() ?? stored.chainId);
       setCaps(stored.caps);
       setCapText({});
-    }
-    setBackedUp(localStorage.getItem(BACKUP_KEY) === "1");
+    };
+    if (!typed) openForm();
+    if (!now.current.ready) setBackedUp(localStorage.getItem(BACKUP_KEY) === "1");
+    reading.current = generation;
+    /** This read may still say something: it is the newest one, and nothing was signed or sent since it began. */
+    const heard = () => {
+      if (!active || generation !== accountReadGeneration.current) return false;
+      if (now.current.working) readAgain.current = true;
+      return !readAgain.current;
+    };
     void fetchAccountForSession(null)
       .then(async (result) => {
-        if (!active || generation !== accountReadGeneration.current) return;
+        if (!heard()) return;
+        if (quiet && (result.kind === "failed" || result.kind === "unverified")) return;
         if (result.kind !== "ready") throw result.kind === "changed" ? new Error("Account changed while loading.") : result.error;
         const { session: verifiedSession } = result.account;
         const s = result.account.status as { exists: boolean; gasSponsored?: boolean | null; grant?: Grant };
@@ -256,12 +306,58 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
             }
           }
         }
-        if (!active || generation !== accountReadGeneration.current) return;
+        if (!heard()) return;
+        /**
+         * WHAT WAS TYPED AND TICKED BELONGS TO ONE LOGIN AND ONE PERMISSION.
+         *
+         * Every return to this tab reads the account again. If it is still the
+         * same one, the owner goes on where they were: their limits, their
+         * network, their ticks. If it is another, nothing of theirs is left:
+         * the form shows what is signed now, no box is ticked, and what the
+         * last action ended in was said to somebody else.
+         */
+        // Nobody was signed in yet: then whoever signed in here has typed it.
+        const known = typed !== null && (sameAccountSession(typed.session, verifiedSession) || (typed.session.hosted && !typed.session.address));
+        const kept = known && samePermission(typed.grant, trustedStored ?? (s.exists ? s.grant ?? null : null));
+        if (!kept) {
+          if (typed) {
+            setChainId(MAINNET);
+            setCaps(PRESETS[0]!.caps);
+            setCapText({});
+            // What is saved in this browser may be somebody else's.
+            if (known || trustedStored) openForm();
+          }
+          setCapError("");
+          setTrencherChoice(null);
+          setRenewalAck(false);
+          setRevokeAck(false);
+          setRestoreRevocationAck(false);
+          // "Real funds" was said by this login about a network, not about a permission.
+          if (!known) setMainnetAck(false);
+        }
+        if (typed && !known) {
+          setError(null);
+          setRenewed(false);
+          setStartOverNote(null);
+          setSecurityMessage(null);
+          setSecurityError(null);
+          setReveal(false);
+          setAck(false);
+          setSwitching(false);
+          ++restorePreviewGeneration.current; // a key that is still being looked at was theirs too
+          setRestoreKey("");
+          setPreview(null);
+          setPreviewFunding(null);
+          setPreviewing(false);
+        }
+        setBackedUp(localStorage.getItem(BACKUP_KEY) === "1");
         setGrant(trustedStored);
         if (trustedStored && !s.exists) {
-          setChainId(requestedChain() ?? trustedStored.chainId);
-          setCaps(trustedStored.caps);
-          setCapText({});
+          if (!kept) {
+            setChainId(requestedChain() ?? trustedStored.chainId);
+            setCaps(trustedStored.caps);
+            setCapText({});
+          }
           setBackedUp(true);
         }
         setSession({ hosted: verifiedSession.hosted, address: verifiedSession.address as `0x${string}` | null });
@@ -342,9 +438,11 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
             // agent — which is most of them — so an intent applied only to the
             // localStorage arm above would miss exactly the cohort that cannot
             // re-sign any other way.
-            setChainId(requestedChain() ?? s.grant.chainId);
-            setCaps(s.grant.caps);
-            setCapText({});
+            if (!kept) {
+              setChainId(requestedChain() ?? s.grant.chainId);
+              setCaps(s.grant.caps);
+              setCapText({});
+            }
             // NOTHING TO WRITE DOWN *HERE*, which is not the same as backed
             // up. A Privy agent has no owner key in any browser; a legacy one
             // has it in the browser that minted it and not in this one. Either
@@ -359,7 +457,8 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
         }
         setGasSponsored(s.gasSponsored === true);
       })
-      .catch(() => { if (active && generation === accountReadGeneration.current) { setServerArmed(null); setSession(null); setGrant(null); setAccountReadFailed(true); } });
+      .catch(() => { if (heard()) { setServerArmed(null); setSession(null); setGrant(null); setAccountReadFailed(true); } })
+      .finally(() => { if (reading.current === generation) reading.current = 0; });
     fetch("/api/settings")
       .then((r) => (r.ok ? r.json() : null))
       .then((v: { values?: { customTokens?: unknown[]; basketSymbols?: string[]; v4AdapterAddress?: string; ponsAdapterAddress?: string; ponsClassVaultFactory?: string }; defaults?: { basketSymbols?: string[] } } | null) => {
@@ -382,6 +481,7 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
         setClassFactory(typeof cf === "string" && /^0x[0-9a-fA-F]{40}$/.test(cf) ? (cf as `0x${string}`) : undefined);
       })
       .catch(() => {
+        if (quiet) return;
         setCustomTokens([]);
         setBasketSymbols([]);
       });
@@ -399,6 +499,7 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
           (freshGrant?.smartAccount?.toLowerCase() !== grant.smartAccount.toLowerCase() ||
            freshGrant?.chainId !== grant.chainId ||
            (freshGrant?.sessionKeyAddress && grant.sessionKeyAddress && freshGrant.sessionKeyAddress.toLowerCase() !== grant.sessionKeyAddress.toLowerCase())))) {
+      keepForm();
       accountReadGeneration.current++;
       setServerArmed(null);
       setSession(null);
@@ -411,6 +512,12 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
 
   /** Re-push the stored grant so the worker obeys it again (undo a desync). */
   async function reArm() {
+    if (working) return;
+    // From the press on, not only from the request: the check before it takes a while too.
+    setReArming(true);
+    try { await handOverAgain(); } finally { setReArming(false); }
+  }
+  async function handOverAgain() {
     try { await verifyCurrentAccount(); } catch (e) { setError(e instanceof Error ? e.message : "Could not confirm this account."); return; }
     const stored = loadGrant("spot");
     if (stored && needsPermissionReplacement(stored)) {
@@ -437,7 +544,6 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
     // never work on the hosted service no matter how correct the grant was.
     const { demoOwnerPrivateKey: _ownerKey, ...g } = stored;
     if (stopComesFirst()) return;
-    setReArming(true);
     setError(null);
     try {
       const r = await fetch("/api/grants", {
@@ -462,17 +568,23 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
     } catch {
       setError("couldn't reach the server to re-arm this wallet.");
     }
-    setReArming(false);
   }
 
   // Poll the account's on-chain balances (on the GRANT's chain) at the fund step.
   const refreshFunding = useCallback(async (addr: `0x${string}`, forChain: number) => {
-    try {
-      setFunding(await readFunding(addr, forChain));
-    } catch {
-      /* transient RPC error — keep the last reading */
-    }
+    const of = holder(addr, forChain);
+    const held = await readBalances(addr, forChain).catch(() => null);
+    // An answer that comes late, about an account that is no longer on the page.
+    const { grant: shown } = now.current;
+    if (!shown || holder(shown.smartAccount, shown.chainId) !== of) return;
+    // transient RPC error — keep the last reading, and say that it is the last one
+    setFunding((was) => (held ? { of, held, unread: false } : { of, held: was?.of === of ? was.held : null, unread: true }));
   }, []);
+  // Another account's money is never shown as this one's, not even until the next look.
+  const mine = grant && balances?.of === holder(grant.smartAccount, grant.chainId) ? balances : null;
+  const funding = mine?.held ?? null;
+  /** The last look failed. `funding` is then what an earlier one saw, or null: never read, which is not empty. */
+  const fundingUnread = mine?.unread ?? false;
 
   useEffect(() => {
     if (!grant || !backedUp) return;
@@ -673,7 +785,7 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
     try {
       const p = await previewOwnerAccount(key as `0x${string}`, selectedChain, "spot");
       if (generation !== restorePreviewGeneration.current) return;
-      const balance = await readFunding(p.smartAccount, selectedChain).catch(() => null);
+      const balance = await readBalances(p.smartAccount, selectedChain).catch(() => null);
       if (generation !== restorePreviewGeneration.current) return;
       setPreview(p);
       setPreviewFunding(balance);
@@ -778,6 +890,34 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
   /** Something here ends in a running permission, or ends one. The rope waits for it (renewal-on.ts). */
   const signing = status !== null || renewing || securityBusy || reArming;
   useEffect(() => (signing ? renewalBegins() : undefined), [signing]);
+  /** Something is being signed or sent from here. */
+  const working = signing || discarding;
+  now.current = { grant, session, working, ready: serverArmed !== null };
+  // Whoever closes the tab now is asked first: they would never read how it ended.
+  useEffect(() => {
+    if (!working) return;
+    const stay = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", stay);
+    return () => window.removeEventListener("beforeunload", stay);
+  }, [working]);
+  /**
+   * NOTHING IS READ OVER WHAT IS BEING SIGNED. Coming back to this tab in the
+   * middle of a renewal leaves the page as it is, and no answer from before its
+   * end stands over its own. The account is read once it is over, and until
+   * that is answered the page says how the action ended.
+   */
+  useEffect(() => {
+    if (working) {
+      if (reading.current) readAgain.current = true;
+      return;
+    }
+    setError((said) => (said === ONE_MOMENT ? null : said));
+    setSecurityError((said) => (said === ONE_MOMENT ? null : said));
+    if (!readAgain.current) return;
+    readAgain.current = false;
+    quietly.current = now.current.ready;
+    tryAccountAgain();
+  }, [working]); // eslint-disable-line react-hooks/exhaustive-deps
   /**
    * A STOP COMES FIRST, whoever asked for it and in whichever tab. What is
    * signed over one that still counts, or waits for its answer, would trade on
@@ -785,6 +925,10 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
    * over once somebody has asked for a stop.
    */
   function stopComesFirst(): boolean {
+    if (working) {
+      setError(ONE_MOMENT);
+      return true;
+    }
     if (!stopOn() && !stopAskedLately() && currentStopFence().pending === 0) return false;
     setError("A stop is on its way, so nothing was signed. Try again once it is through, or taken back.");
     return true;
@@ -854,6 +998,8 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
 
   async function stopOrRevoke(revoke: boolean) {
     if (!grant || securityBusy || renewing || (revoke && (!resignBy || !revokeAck))) return;
+    // A permission on its way to the server could arrive after this stop, and run.
+    if (working) { setSecurityError(ONE_MOMENT); return; }
     setSecurityBusy(true);
     setSecurityError(null);
     setSecurityMessage(null);
@@ -1090,16 +1236,34 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
     setBackedUp(true);
   }
 
+  /** A yes to this question, about the wallet it was asked for: on paper it may stand there for minutes. */
+  async function sure(words: string): Promise<boolean> {
+    const about = now.current, mine = {};
+    question.current = mine;
+    let yes = false;
+    try { yes = ask ? await ask(words) : window.confirm(words); } catch { /* no answer is no yes */ }
+    if (question.current !== mine) return false; // a newer question took its place, or the page is gone
+    question.current = null;
+    if (!yes) return false;
+    const { grant: there, session: who, working: busy, ready } = now.current;
+    if (!busy && ready && about.session && who && sameAccountSession(about.session, who) && samePermission(about.grant, there)) return true;
+    setError("Something changed while the question stood, so nothing was discarded. Check the wallet, then try again.");
+    return false;
+  }
+
   async function discard() {
-    if (discarding) return;
+    // Nothing is thrown away while something is being signed, stopped or sent, nor before it is known whose it is.
+    if (working || phase !== "ready") return;
     // Discarding forgets THIS wallet's keys from the browser. If it still holds
     // funds, those funds don't move — they stay in the smart account, reachable
     // only with the owner key. Make the user acknowledge that before they can
     // strand money by starting over (exactly the trap that loses funded wallets).
-    if ((funding?.usdgUnits ?? 0n) > 0n) {
+    // A balance nobody could read, or has read yet, is not an empty one.
+    const heldUnread = grant !== null && (funding === null || fundingUnread);
+    if ((funding?.usdgUnits ?? 0n) > 0n || heldUnread) {
       const amt = funding ? funding.usdg.toFixed(2) : "some";
-      const okToDrop = window.confirm(
-        `This wallet still holds ${amt} USDG.\n\n` +
+      const okToDrop = await sure(
+        ((funding?.usdgUnits ?? 0n) > 0n ? `This wallet still holds ${amt} USDG.\n\n` : `What this wallet holds isn't known right now, so it may still hold money.\n\n`) +
           `Discarding it here does NOT move the funds — they stay in the smart account and can ` +
           `only be reached with THIS wallet's owner key. Back that key up first, or sweep the ` +
           `funds out now by running:  merrymen recover\n\n` +
@@ -1137,7 +1301,7 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
      * screen would be guessing.
      */
     if (grant && !grant.demoOwnerPrivateKey) {
-      const okToKeepHistory = window.confirm(
+      const okToKeepHistory = await sure(
         `Starting over forgets the signed key, and your account address does not change.\n\n` +
           `It comes from the login you signed in with, so the next agent lands on the same ` +
           `address.\n\n` +
@@ -1230,6 +1394,8 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
       setError(`The service accepted the stop, but browser cleanup failed. Your recovery data was kept. ${e instanceof Error ? e.message : String(e)}`);
       return;
     }
+    // What was just thrown away is not looked up again by itself.
+    readAgain.current = false;
     setRenewed(false);
     setGrant(null);
     setBackedUp(false);
@@ -1342,6 +1508,11 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
     // Returning from another tab may mean the hosted cookie now belongs to a
     // different owner. Remove the old signing surface before re-reading it.
     const revalidate = () => {
+      // A question on the page stays there: the account is read behind it, and
+      // a yes counts only for the login and permission it was asked about.
+      if (question.current) quietly.current = true;
+      if (now.current.working || question.current) return tryAccountAgain();
+      keepForm();
       accountReadGeneration.current++;
       setServerArmed(null);
       setSession(null);
@@ -1359,6 +1530,7 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
   }, []);
   useEffect(() => {
     const again = () => {
+      if (now.current.working) return; // read again when it is over, without a reload
       let lastAt: number | null = null;
       try {
         lastAt = Number(sessionStorage.getItem(SIGNED_IN_RELOAD_KEY) ?? 0);
@@ -1389,7 +1561,11 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
     serverArmed === null ? (accountReadFailed ? "failed" : "checking") : "ready";
 
   // ── The presses the old drawing wrote inline, each with its own body ───────
-  const tryAccountAgain = () => { accountReadGeneration.current++; setAccountReadFailed(false); setAccountReadVersion((n) => n + 1); };
+  function tryAccountAgain() {
+    if (now.current.working) { readAgain.current = true; return; }
+    keepForm();
+    accountReadGeneration.current++; setAccountReadFailed(false); setAccountReadVersion((n) => n + 1);
+  }
   const afterSignOut = () => window.location.reload();
   const reArmOrReview = () => {
     if (session?.hosted || replacementRequired) document.getElementById(RESIGN_ANCHOR)?.scrollIntoView({ block: "center" });
@@ -1445,8 +1621,8 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
   // useSpotGrant.test.ts holds the two together.
   const stopBlocked = securityBusy || renewing;
   const revokeBlocked = securityBusy || renewing || !revokeAck;
-  const reArmBlocked = reArming || renewing || securityBusy;
-  const discardBlocked = discarding || renewing || securityBusy;
+  const reArmBlocked = working;
+  const discardBlocked = working;
   const restoreBlocked = status !== null || createBlocked || !preview || !restoreRevocationAck;
   const renewBlocked = renewing || securityBusy || !renewalAck || capsInputInvalid || (chainId === MAINNET && grant?.chainId !== MAINNET && !mainnetAck);
 
@@ -1463,6 +1639,6 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
     activeChainId, grantIsTestnet, desynced, wizStep, RAIL, KICKS, tryAccountAgain, afterSignOut, reArmOrReview,
     keepCurrentWallet, goCreate, chooseRestoreMode, typeRestoreKey, choosePreset, showResign, refreshBalances,
     editPermissionsAgain, moveChain, switchWallet, expiryNotice, stopBlocked, revokeBlocked, reArmBlocked,
-    discardBlocked, restoreBlocked, renewBlocked,
+    discardBlocked, restoreBlocked, renewBlocked, working, fundingUnread,
   };
 }

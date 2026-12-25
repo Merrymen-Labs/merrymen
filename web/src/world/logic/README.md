@@ -2282,9 +2282,11 @@ The bow is deaf for a second after it appears. Beside it stands *Take money out*
 
 ### `useSpotGrant`: the permission
 
-`useSpotGrant({ onAccountChanged: refreshAccount })`. One mount for the whole permission place: the page, Renew, Edit signed limits, End it on the chain, Keys, Bring back an old wallet, Discard. All its sheets are drawings over this one hook. No `key`.
+`useSpotGrant({ onAccountChanged: refreshAccount, ask })`. One mount for the whole permission place: the page, Renew, Edit signed limits, End it on the chain, Keys, Bring back an old wallet, Discard. All its sheets are drawings over this one hook. No `key`.
 
-**Leaving.** While `renewing || securityBusy || status !== null` a signature is on its way: closing is refused with "Wait, I'm signing.", and a `beforeunload` of yours asks (the hook has none). When the tab comes back to the front the hook reads the account again: `phase` is `"checking"` for a moment and the fields show the signed limits again. While `renewing`, keep drawing `status` and `error`, whatever `phase` says.
+**Leaving.** While `working` something is being signed or sent: closing is refused with "Wait, I'm signing.". Whoever closes the tab is asked by the hook itself. Nothing else begins then: `discard` and `reArm` do nothing, the other presses answer in `error` or `securityError`.
+
+**Coming back.** When the tab comes to the front again the hook reads the account: `phase` is `"checking"` for a moment. What was typed, chosen and ticked stays, as long as it is the same login and the same permission. For any other the form shows what is signed now, and no box is ticked. While `working` it waits with that, and `phase` stays `"ready"`: it reads when the thing is over, behind what came of it, and a read that is not answered then takes nothing away.
 
 **A stop comes first.** While one counts or waits for its answer, here or in another tab, `renewKey`, `onRestore`, `onCreate` and `reArm` begin nothing. One that is asked for in the middle of them keeps the new permission from being started. Either way `error` says so: show it beside each of these presses.
 
@@ -2314,7 +2316,9 @@ In all three: `securityMessage` (`role="status"`), `securityError` (`role="alert
 | `expiryNotice()` | `{ secsLeft, expired } \| null` | It ends soon or has ended, and this browser can renew it. Call it only when there is a `grant` |
 | `uncoveredNames` | `string[]` | Coins of the basket that this permission does not cover. Renewing covers them |
 | `watchedNotTraded` | `string[]` | Watched, but not in the basket. A signature does not change that; Settings does |
-| `funding` | `{ gasWei, usdgUnits, usdg } \| null` | Null: not read yet. It shows what is there; it never proves that nothing is, so say "empty" from no figure in it |
+| `funding` | `{ gasWei, usdgUnits, usdg } \| null` | Only what the chain said, and only of this account. Null: not known yet. It knows ETH and USDG and no coin, so say "empty" from no figure in it |
+| `fundingUnread` | `boolean` | The last look was not answered. `funding` is what an earlier one saw, or null: say that nobody could read it, never 0 |
+| `working` | `boolean` | Something is being signed or sent from here |
 | `gasSponsored`, `canTrade`, `gasFunded`, `usdgFunded` | `boolean` | Merrymen pays the fee of a trade; it has what it needs to start; it holds ETH; it holds USDG |
 | `customTokens`, `basketSymbols`, `v4Adapter` | | From the settings, for the list of what the key allows |
 
@@ -2338,7 +2342,7 @@ Only the size of one buy, the allowed coins and places, and the end are held by 
 It lives in one element, `id="resign"` with `tabIndex={-1}`, and nowhere else. Every other button that wants it calls `showResign()`, which only scrolls there. A link to `/grant#resign` is a whole page load. Above the bow, in this order and all on the screen before it can be pressed:
 
 1. That the service stops first, the old permission is then ended on the chain, and only then the new one is signed; the account's address stays; if a step fails, trading stays stopped and the way to the money stays open.
-2. The form, `disabled` while `renewing || securityBusy`.
+2. The form, `disabled` while `working`.
 3. Moving to Robinhood Chain: the real-money words and the box `mainnetAck`.
 4. When `anyChange`: "**This changes:**" and every line of `allChanges`.
 5. ETH for the fees: the whole `grant.smartAccount` with Copy, once for each network that is touched. Ending a permission needs ETH also where Merrymen pays for trades.
@@ -2365,10 +2369,12 @@ What it is doing is `status`. The sentences come in this order, so a lamp may be
 |---|---|---|
 | `stopOrRevoke(false)` | `stopBlocked` | Stopping needs no signature and keeps the memory. On the new screens this is the rope; draw this one only if you have no rope there |
 | `stopOrRevoke(true)`, only with `resignBy` | `revokeBlocked` | The box `revokeAck`, `setRevokeAck`: "I understand revocation uses ETH for network fees on this network and stops all earlier permissions for this account." |
-| `discard()` | `discardBlocked` | It forgets the key and stops the service; it does not end old keys on the chain; the money stays where it is. Money inside: *Take it out first* comes before it. The hook asks its own questions in the browser's box, keep them. Afterwards show `startOverNote` |
+| `discard()` | `discardBlocked` | It forgets the key and stops the service; it does not end old keys on the chain; the money stays where it is. Money inside, or nobody could read it: *Take it out first* comes before it. The hook asks its own questions, keep them: `ask`, below. Afterwards show `startOverNote` |
 | `reArmOrReview()` | `reArmBlocked` | Only while `desynced`. It goes to `#resign`; on an install of one's own it may hand the saved permission over again. Show `error` right there |
 
 "Stopped" and "ended on the chain" are two lines, each said when `securityMessage` says it.
+
+**`ask(question)`** puts the hook's own question on your paper, every word of it, and answers `true` or `false`; without it the browser's box asks. What is asked is its last paragraph, the others are what to know before. `discard` asks up to two, one after the other. Whoever takes the paper away has said `false`, and a second question makes the first one void. A yes counts for the login and the permission it was asked about; if they changed meanwhile, nothing is discarded and `error` says so. Coming back to the tab leaves the question where it is.
 
 **Keys and old wallets**
 
@@ -2379,7 +2385,7 @@ What it is doing is `status`. The sentences come in this order, so a lamp may be
 | `savedWallets` | Every account this browser keeps a key for, `current` or earlier. Always listed; a row is `useSavedWalletRow` |
 | `switchWallet()`, `switching`, `keepCurrentWallet()` | Open "Bring back an old wallet" beside a running one, and leave it again |
 | `restoreKey`, `typeRestoreKey(event)`, `checkOwnerKey()`, `previewing` | The key box (`type="password"`), and the look. It signs nothing |
-| `preview`, `previewFunding` | `{ smartAccount, owner }` of that key, and what lies there. Null: not read, so a dash |
+| `preview`, `previewFunding` | `{ smartAccount, owner }` of that key, and what lies there. With a `preview`, null is "couldn't be read", which is not "empty" |
 | `restoreNetworks` | The networks where old permissions are ended |
 | `restoreRevocationAck`, `setRestoreRevocationAck` | Its box |
 | `onRestore()` | Brings it back: off while `restoreBlocked` |
@@ -2546,7 +2552,7 @@ Before the link: about, at least, the fees, the slippage cap; that they sign on 
 
 - `useCopyAddress(agent)` → `{ copied, error, copy }`. For an address money is sent to. Show `error`: whoever pastes an old address loses the money.
 - `useCopy(value)` → `{ done, copy }`. For everything else. `done` lasts 1.2 seconds; a blocked clipboard says nothing.
-- `useSavedWalletRow(w)` → `{ bal, failed, showKey, setShowKey, empty }` for one of `savedWallets`. `bal` null is "reading", `failed` is "couldn't read"; its parts are like `funding` above, so show the numbers and do not conclude "empty" from them. With `w.ownerKey`: Show, Copy, and "Anyone who reads it can take the funds. Never paste it into a site that asks for it." Hide it again after a while.
+- `useSavedWalletRow(w)` → `{ bal, failed, showKey, setShowKey, empty }` for one of `savedWallets`. `bal` null is "reading", `failed` is "couldn't read"; its parts are like `funding` above: `empty` knows of no coin. With `w.ownerKey`: Show, Copy, and "Anyone who reads it can take the funds. Never paste it into a site that asks for it." Hide it again after a while.
 
 ---
 

@@ -1,10 +1,9 @@
 /**
  * WHEN A BUTTON OF THE PERMISSION SCREEN IS DEAD.
  *
- * stopOrRevoke, renewKey and onRestore repeat their own conditions inside; the
- * other two, discard and re-arm, trust the button that calls them. A new
- * drawing gets every condition by name, and this holds each name to the words
- * the old drawing writes on the same button, so neither can lose one alone.
+ * The hook asks again inside every one of them. A new drawing gets every
+ * condition by name, and this holds each name to the words the old drawing
+ * writes on the same button, so neither can lose one alone.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
