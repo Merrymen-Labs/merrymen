@@ -37,7 +37,7 @@ export function Deal({ it, onNot }: { it: StartAgain; onNot: () => void }) {
       <Way strategy={strategy} basket={basket} />
       <Item art="lantern" more={start("endsWhy")}>{start("ends", { date: shortDay(Date.now() + INITIAL_CAPS.expiryDays * DAY_MS) })}</Item>
     </ul></Paper></div>
-    {it.circleShort && tier ? <p className="fi-text fi-warn">{tier.why === "unreadable" ? start("circleUnread") : <><b>{start("circle")}</b> {start("circleHeld", { need: count(tier.needTokens), held: count(tier.holderTokens) })}</>} <Gold small href="/settings#way">{say("nLockOther")}</Gold></p> : null}
+    {it.circleShort && tier ? <p className="fi-text fi-warn">{tier.why === "unreadable" ? start("circleUnread") : <><b>{start("circle")}</b> {start("circleHeld", { need: count(tier.needTokens), held: count(tier.tokens) })}</>} <Gold small href="/settings#way">{say("nLockOther")}</Gold></p> : null}
     {it.energyShort ? <p className="fi-small">{start("energy", { n: count(ENERGY.fullTokens) })}</p> : null}
     <p className="fi-small">{limits ? `${start("who", { usd: toTheCent(limits.perTradeUsdg), n: fall })} ` : null}{start("number")}</p>
     <p className="fi-text fi-real">{start(hunts ? "real" : "realList")}</p>

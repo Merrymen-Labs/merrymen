@@ -50,7 +50,7 @@ export function Ask({ id, coin, may, stock, halted, curve, slug, say }: { id: st
   const words: ReactNode = certain ? local : halted ? say("whyHalted") : bent ? say(practice ? "whyCurveP" : "whyCurve") : no ? <Spoken>{said!.say}</Spoken> : can.is === "wait" || can.is === "out" ? say("looking") : !runs ? say("whyStopped") : local ?? (can.is === "unread" ? <>{say("notChecked")} {say("onAsk")} <Gold small onPress={again}>{say("again")}</Gold></> : said!.say);
   return <section className="mk-can" aria-label={say("can", { name })}>
     <div className="mk-can-say" data-face="">{slug ? <Face slug={slug} look={look(slug)} size={58} /> : null}<div>{head}<p role="status">{words}</p></div></div>
-    {no && !certain && !halted && !bent ? <Remedy can={said!} id={id} owner={owner === "here" ? null : owner} stock={stock} href={o.resignHref} again={again} say={say} /> : null}
+    {no && !certain && !halted && !bent ? <Remedy can={said!} id={id} owner={owner === "here" ? null : owner} stock={stock} href={/* Whoever was stopped begins again on Home, and signs there. */ o.stoppedAgent && o.account?.status.exists !== true ? "/home#start" : o.resignHref} again={again} say={say} /> : null}
     {open && !bent && may.symbol ? <HowMuch id={id} symbol={may.symbol} coin={coin} name={name} say={say} /> : null}
     <Receipts id={id} />
     {about}

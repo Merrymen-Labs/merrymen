@@ -28,7 +28,7 @@ test("figures and times come through untouched", () => {
 test("how it goes about it, over which time and what it keeps to itself are said in the words of this place, and read in English as before", () => {
   const all = [...(["steady-basket", "weekend-gap", "even-keel", "dip-hunter", "trencher"] as const).map((id) => thesisOfHow({ kind: "strategy", name: id })), thesisOfHow({ kind: "model", model: null, provider: null }), thesisOfHow({ kind: "model", model: "glm-5", provider: "Groq" })].filter(Boolean);
   assert.ok(all.length >= 6, String(all.length)); const known = Object.values(AGENTS) as string[]; const marked = sayOf(Object.fromEntries(Object.keys(AGENTS).map((k) => [k, `<${k}>`])) as unknown as typeof AGENTS);
-  for (const s of all) { assert.match(profile.plain(s, marked), /^<how\w+>$/, s); if (!/ via /.test(s)) assert.equal(plain(s), s.replace("it follows", "it watches")); }
+  for (const s of all) { assert.match(profile.plain(s, marked), /^<how\w+>$/, s); if (!/ via /.test(s)) /* Whether a sale goes through is for the market to say: here it is tried. */ assert.equal(plain(s), s.replace("it follows", "it watches").replace("leaves the moment one condition breaks", "tries to sell when one condition breaks")); }
   assert.equal(plain("Reads the market and decides each trade with glm-5 via Groq."), "Reads the market and decides each trade with glm-5, by way of Groq."); assert.ok(known.includes(plain("This agent keeps its positions private.")));
   for (const w of CHART_WINDOWS) assert.match(profile.plain(`This agent's history is shorter than ${w.words}.`, sayOf({ ...AGENTS, pshorter: "<{time}>", over24H: "a", over7D: "b", over30D: "c", overALL: "d" } as unknown as typeof AGENTS)), /^<[abcd]>$/, w.words);
 });

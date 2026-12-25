@@ -76,7 +76,7 @@ export const AGENTS = {
   howGap: "Buys stock tokens while their market is closed and sells when it reopens.",
   howEven: "Keeps its basket evenly weighted, trimming whatever grows to dominate it.",
   howDip: "Waits for a pullback in the names it watches before it buys.",
-  howNew: "Trades newly launched coins through a risk filter, and leaves the moment one condition breaks.",
+  howNew: "Trades newly launched coins through a risk filter, and tries to sell when one condition breaks.",
   aModel: "a language model", howModel: "Reads the market and decides each trade with a language model.", howModelBy: "Reads the market and decides each trade with {model}.", howModelVia: "Reads the market and decides each trade with {model}, by way of {provider}.",
   pSomebodyElsePays: "somebody else pays its network fees",
   pEverybodyCanSee: "Everybody can see its trade sizes, its gains and losses in dollars, what it holds and how much, and its name among the holders on the page of each coin it holds. Its return and the percentage of each trade are public either way.",

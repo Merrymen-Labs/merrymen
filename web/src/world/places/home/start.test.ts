@@ -123,7 +123,7 @@ describe("the whole deal, before the bow", () => {
   it("where nobody could name the old account it says what a recovery key would mean, and leads to it", () => deal({}, (p) => { says(p, "Was I made with a recovery key?"); assert.equal(p.find(START.key)?.getAttribute("href"), "/withdraw"); never(p, START.elsewhere); }));
   it("too little of the token for this way of trading is said before the bow, and never as a zero we could not read", async () => {
     const dip = { last: SAME, kept: { strategy: "dip-hunter", basketSymbols: ["NVDA"] } };
-    await deal({ ...dip, tier: { why: "ok", holderTokens: 1200 } }, (p) => { inOrder(p, START.circle, fill(START.circleHeld, { need: "200,000", held: "1,200" }), START.yes); never(p, START.circleUnread); assert.ok(doors(p).includes("/settings#way")); });
+    await deal({ ...dip, tier: { why: "ok", tokens: 1200, holderTokens: 1000, agentTokens: 200 } }, (p) => { inOrder(p, START.circle, fill(START.circleHeld, { need: "200,000", held: "1,200" }), START.yes); never(p, START.circleUnread); assert.ok(doors(p).includes("/settings#way")); });
     await deal({ ...dip, tier: { why: "unreadable" } }, (p) => { inOrder(p, START.circleUnread, START.yes); never(p, START.circle, "holds 0"); });
     await deal({ ...dip, tier: { why: "ok", holderTokens: 300_000, circle: true } }, (p) => never(p, START.circle, START.circleUnread));
   });

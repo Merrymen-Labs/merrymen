@@ -102,7 +102,7 @@ export const START = {
 
   /** What I would lack: `need`, `held` and `n` are $MERRYMEN. */
   circle: "This way of trading won't run yet.",
-  circleHeld: "It needs {need} $MERRYMEN, and your wallet holds {held}. Until you hold enough I read the market, open nothing new and leave my list as it is. Positions in a class vault are still closed by their own exit rules.",
+  circleHeld: "It needs {need} $MERRYMEN. Your wallet and my account hold {held}. Until you hold enough I read the market, open nothing new and leave my list as it is. Positions in a class vault are still closed by their own exit rules.",
   circleUnread: "This way of trading needs $MERRYMEN. We couldn't read how much you hold, so we can't tell whether it will run. That is our read failing, not your wallet.",
   energy: "With less than {n} $MERRYMEN between your wallet and my account I run on about a tenth of a standard day's AI reviews and new trades.",
   energyMore: "Stop-losses, take-profits and your own orders are never limited. My own AI reviews, including of what I hold, are paced along with the rest.",

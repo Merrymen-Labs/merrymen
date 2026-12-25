@@ -55,7 +55,7 @@ function Open() {
   // ── the way it went ──
   const seen = useMemo(() => seenIn(body), [body]), way = useMemo(() => (past ? null : walkOf(seen, f.wide ? MOST.wide : MOST.phone)), [past, seen, f.wide]), roomy = f.wide ? f.h >= 560 : f.w >= 360 && f.h >= 620;
   const drawn = useInPicture(!!way && roomy), mode = !way ? "none" : roomy && drawn !== "paper" ? "land" : "paper"; useAtHome(mode !== "land");
-  const walk = useWalking(way, { usd: mine?.equity ?? null, atMs: seen.at(-1)?.t ?? null }, nowMs, simulated);
+  const walk = useWalking(way, { usd: mine?.equity ?? null, atMs: (old ? feed?.measured?.atMs : null) ?? seen.at(-1)?.t ?? null, old }, nowMs, simulated);
   const flags = useMemo((): Flags => (way ? (feed?.trades ?? []).filter((t) => t.op === "trade" && t.id !== null && t.atMs !== null && t.atMs >= seen[0]!.t && standsAt(way.line, t.atMs) && (t.outcome === "landed" || t.outcome === "paper")).slice(0, FLAGS).map((t) => ({ t: t.atMs!, id: `trade:${t.id}`, practice: t.outcome === "paper" })) : []), [feed, seen, way]);
 
   // ── the money ──
@@ -65,7 +65,8 @@ function Open() {
   const whole = (key: string, text: string) => <span key={key} className="hl-nb">{text}</span>;
   const parts: ReactNode[] = [...(n.coins ? [whole("coins", say(n.coins === 1 ? "coin1" : "coins", { n: n.coins }))] : []), ...(n.stocks ? [whole("stocks", say(n.stocks === 1 ? "stock1" : "stocks", { n: n.stocks }))] : []), ...(cash !== null && cash >= 0.005 ? [<Gold key="cash" href="/money">{amount(cash)}</Gold>] : []), ...(vaults !== null && vaults >= 0.005 ? [whole("vaults", say("inVaults", { usd: amount(vaults) }))] : [])];
   if (!n.coins && !n.stocks && parts.length) parts.push(whole("none", say("noCoins")));
-  const head = parts.length ? say.with(old ? (paper ? "wasP" : "was") : paper ? "holdsP" : "holds", { list: listed(parts) }) : /* Nothing read is not nothing held. Practice that has only just begun has no books yet. */ cash === null && vaults === null && (past || !simulated) ? say("heldUnread") : say(past ? "wasNone" : paper ? "holdsPNone" : "holdsNone");
+  // Coins that nobody read are not "no coins", however well the dollars beside them were read.
+  const head = all === null ? say("heldUnread") : parts.length ? say.with(old ? (paper ? "wasP" : "was") : paper ? "holdsP" : "holds", { list: listed(parts) }) : /* Nothing read is not nothing held. Practice that has only just begun has no books yet. */ cash === null && vaults === null && (past || !simulated) ? say("heldUnread") : say(past ? "wasNone" : paper ? "holdsPNone" : "holdsNone");
   const moved = !old && !simulated && mine?.chg24 !== null && mine?.chg24 !== undefined && feed?.contributionsKnown === true ? mine.chg24 : null;
 
   // ── what sells, and what may be sold ──

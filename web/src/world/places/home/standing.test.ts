@@ -46,6 +46,10 @@ describe("somebody who stopped an agent is told that it is stopped, with one way
     await at("/agent", server, (p) => { says(p, /I'm stopped/); never(p, NEWCOMER); assert.ok(leads(p).includes("/home#start")); });
     await at("/money", server, (p) => { says(p, "hako merry", /stopped/); never(p, NEWCOMER); });
   });
+  it("on the page of a coin the way back is the same one", () => {
+    const server = stopped(() => counted(BOOK)), no = { can: "no", say: "Stopped. I buy nothing and sell nothing.", fix: "sign", code: "stopped" };
+    return at(`/t/${PEPE}`, { ...server, answer: (url, init) => (url.includes("/api/eligible") ? json({ coins: { [PEPE]: no } }) : server.answer?.(url, init) ?? null) }, (p) => { says(p, no.say); assert.deepEqual(leads(p).filter((h) => /#start|#resign/.test(h)), ["/home#start"]); });
+  });
   it("a last count that still waited to be checked says so beside it, and one that was checked does not", async () => {
     for (const where of ["/home", "/money"]) for (const book of ["live", "paper"] as const) {
       await at(where, stopped(() => counted({ ...BOOK, book, held: true })), (p) => says(p, "$1,000.00", /last recorded, 18 November 2026[^a-z]*, waiting to be checked/));
@@ -165,18 +169,19 @@ describe("while the books are checked", () => {
 // ── how old a number is ───────────────────────────────────────────────────────────────────────────
 describe("a number that nobody counts any more stands there with its time", () => {
   const pepe = { token: PEPE, symbol: "PEPE", display_symbol: "PEPE", qty: 1, price_usd: 1, value_usdg: 5.6, cost_usdg: 5, price_stale: 0, cost_from_quote: false, price_source: "pool", stop_floor_bps: null };
-  const old = { positions: [pepe], measured: { equityUsdg: 21.4, at: booked(NOW - 30 * 60 * MIN), netContributionsUsdg: 20 } }, WAS = /That was yesterday/, coin = `/t/${PEPE}`;
+  const old = { positions: [pepe], measured: { equityUsdg: 21.4, at: booked(NOW - 30 * 60 * MIN), netContributionsUsdg: 20 } }, WAS = /That was yesterday/, coin = `/t/${PEPE}`, along = () => document.querySelector('[role="slider"]')?.getAttribute("aria-valuetext") ?? "nobody walks";
   it("silent for a day, or out of its permission: on Home, with the money, in what it holds and on the page of a coin", async () => {
     for (const status of [{ workerStale: true, workerAliveAt: sec(NOW) - 30 * 3600 }, until(-1)]) {
       for (const where of ["/home", "/money"]) await at(where, { status, feed: old }, (p) => { says(p, "$21.40", /last recorded, yesterday/); never(p, /more than you put in/); });
-      await at("/home#holdings", { status, feed: old }, (p) => { says(p, /Last recorded: /, WAS); never(p, /I hold /, hills("dayNote")); });
+      await at("/home#holdings", { status, feed: old }, (p) => { says(p, /Last recorded: /, WAS); never(p, /I hold /, hills("dayNote")); assert.match(along(), /^\$21\.40, yesterday/, "and so does the number at the end of its way"); });
       await at(coin, { status, feed: old }, (p) => says(p, /of it\./, WAS));
     }
   });
   it("while it is counted every few seconds no time is needed", async () => {
     await at("/home", { feed: { positions: [pepe] } }, (p) => { says(p, "$21.40", /more than you put in/); never(p, /last recorded/); });
-    await at("/home#holdings", { feed: { positions: [pepe] } }, (p) => { says(p, /I hold /); never(p, /That was /); }); await at(coin, { feed: { positions: [pepe] } }, (p) => { says(p, /of it\./); never(p, /That was /); });
+    await at("/home#holdings", { feed: { positions: [pepe] } }, (p) => { says(p, /I hold /); never(p, /That was /); assert.equal(along(), "$21.40, now"); }); await at(coin, { feed: { positions: [pepe] } }, (p) => { says(p, /of it\./); never(p, /That was /); });
   });
+  it("coins that were not read are not \"no coins\", though the dollars beside them were", () => at("/home#holdings", { feed: { positions: null } }, (p) => { says(p, hills("heldUnread"), "$11.40"); never(p, hills("noCoins"), hills("holdsNone")); }));
   it("what is only practised was never there to be taken out", async () => {
     const settings = (url: string) => (/\/api\/settings$/.test(url) ? json({ values: { basketSymbols: ["NVDA"], customTokens: [], officialCoinsEnabled: false }, defaults: {} }) : null), ways = (p: Page) => p.container.querySelectorAll(".hl-coin a[href='/withdraw'], .mk-mine a[href='/withdraw']").length;
     for (const where of ["/home#holdings", coin]) {
