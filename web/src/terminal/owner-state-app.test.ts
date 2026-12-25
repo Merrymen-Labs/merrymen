@@ -58,7 +58,8 @@ before(() => {
         let alive = true;
         const deps = make(() => alive);
         readAccount = () => deps.readAccount();
-        void deps.readAccount();
+        // The real clock books a failed pass and tries again.
+        deps.readAccount().catch(noop);
         return () => { alive = false; };
       }, [epoch]);
       return { shell: { banner: null, accountBusy: false }, refreshAccount: () => { void readAccount(); }, invalidate: noop, tokenMissing: () => ({ loading: true }) };
@@ -226,6 +227,45 @@ describe("a stopped owner, through the shell", () => {
     await settle();
     assert.equal(stoppedOn("home"), null);
     assert.equal((seen.home?.mine as { slug?: string } | null)?.slug, "hako-merry", "the live desk is drawn again");
+  });
+});
+
+describe("the way out is open to everybody, and nothing is decided before the account was read", () => {
+  /** Where a press on Me leads to. */
+  const press = async (which: "onWithdraw" | "onDeposit") => {
+    ui.dom.window.history.replaceState(null, "", "/you");
+    await act(async () => { (seen.you![which] as () => void)(); });
+    return ui.dom.window.location.pathname;
+  };
+  const me = async () => { pathname = "/you"; await ui.remount(React.createElement(App)); await settle(); };
+
+  it("Withdraw opens for an owner who stopped, for one who has no agent, and for a visitor", async () => {
+    for (const [who, signedIn, status] of [
+      ["stopped", ME, { exists: false, tenant: ME, stored: true }], ["none", ME, { exists: false, tenant: ME }],
+      ["signed out", null, { exists: false, tenant: null }], ["running", ME, { exists: true, tenant: ME, workerAliveAt: null }],
+    ] as const) {
+      session = { hosted: true, address: signedIn }; grants = status;
+      await me();
+      assert.equal(await press("onWithdraw"), "/withdraw", who);
+    }
+  });
+
+  it("Add money goes to the page that makes an agent when there is none to put it into", async () => {
+    await me();
+    assert.equal(await press("onDeposit"), "/create");
+    grants = { exists: true, tenant: ME, workerAliveAt: null };
+    await me();
+    assert.equal(await press("onDeposit"), "/deposit");
+  });
+
+  it("while the account is not read, or could not be, both open: nobody is sent to make a second agent", async () => {
+    const answers = globalThis.fetch;
+    for (const read of [() => new Promise<Response>(() => {}), () => Promise.reject(new TypeError("Failed to fetch"))]) {
+      globalThis.fetch = async (input, init) => (String(input) === "/api/grants" ? read() : answers(input, init));
+      await me();
+      assert.equal(await press("onWithdraw"), "/withdraw");
+      assert.equal(await press("onDeposit"), "/deposit");
+    }
   });
 });
 

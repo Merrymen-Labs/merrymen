@@ -313,7 +313,11 @@ export function useShell({ solana = false, perps = false }: { solana?: boolean; 
     // the screen that can actually create one.
     // That used to be /you, which showed three competing "create" prompts and,
     // from /you itself, did nothing at all: the same URL is not a navigation.
-    if ((next.kind === "deposit" || next.kind === "withdraw") && !account?.status.exists) {
+    //
+    // ONLY TO ADD MONEY, and only once the account was read. The way out is open
+    // to everybody: an agent that was stopped still has its money, and a new
+    // browser or a recovery key can say whose it is where this read cannot.
+    if (next.kind === "deposit" && account && !account.status.exists) {
       goTo("/create");
       return;
     }
