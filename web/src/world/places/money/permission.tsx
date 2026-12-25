@@ -25,6 +25,7 @@ import { Renewal, type useSteps } from "./renewal";
 import { SignIn } from "./sign-in";
 import type { SpotGrant } from "./spot";
 import { standOf } from "./stand";
+import { FIRST } from "../first/words";
 import type { Who } from "./who";
 import { MONEY } from "./words";
 
@@ -32,7 +33,7 @@ import { MONEY } from "./words";
 const OPEN = ["resign", "renew", "limits"];
 
 export function Permission({ g, steps, who, wallets }: { g: SpotGrant; steps: ReturnType<typeof useSteps>; who: Who; /** The keys kept in this browser, for when nobody else answers. */ wallets: ReactNode }) {
-  const say = useWords("money", MONEY), f = useFrame(), name = useAgentName(), [picked, setPicked] = useState<Cap | null>(null), [edit, setEdit] = useState(false);
+  const say = useWords("money", MONEY), first = useWords("first", FIRST), f = useFrame(), name = useAgentName(), [picked, setPicked] = useState<Cap | null>(null), [edit, setEdit] = useState(false);
   const wants = OPEN.includes(f.here.open ?? ""), busy = g.renewing || g.renewed, view = busy || (wants && who !== "check") ? "next" : "now"; useFromTop(view);
   useEffect(() => { if (f.here.open === "limits") setEdit(true); else if (!f.here.open) { setEdit(false); setPicked(null); } }, [f.here.open]);
   const to = (at: "renew" | "limits", cap: Cap | null = null) => { setPicked(cap); f.go(`/grant#${at}`); }, back = () => (f.here.open === "resign" ? f.go("/grant", { replace: true }) : f.back());
@@ -42,6 +43,8 @@ export function Permission({ g, steps, who, wallets }: { g: SpotGrant; steps: Re
       : who === "out" ? <Hand say="pmOut"><SignIn onDone={g.tryAccountAgain} /></Hand>
       : g.phase === "failed" || who === "unread" ? <>{g.error && <p className="mny-told mny-told-no" role="alert"><Spoken>{g.error}</Spoken></p>}<Trouble onRetry={g.tryAccountAgain} retry={say("retry")}>{say("pmFailed")}</Trouble>{wallets}<Golds><Gold href="/withdraw">{say("out")}</Gold><Back /></Golds></>
       : who === "reading" || (g.phase === "checking" && (who === "stopped" || view === "next")) ? <Mist>{say("reading")}</Mist>
+      // One that was signed here and is not at our service yet is finished where it was begun, in the words that page has for it. Here it would only be ended and signed anew.
+      : (who === "none" || who === "perps") && g.grant ? <><Say>{first("dResume")}</Say><Why>{first("dResumeWhy")}</Why><Boards><Plate href="/create">{first("dResumeGo")}</Plate></Boards><Golds><Gold href="/withdraw">{say("out")}</Gold><Gold href="/you#old-wallet">{say("hadOne")}</Gold><Back /></Golds></>
       : who === "none" || who === "perps" ? <><Say>{say("pmNone")}</Say><Boards><Plate href="/create">{say("meet")}</Plate></Boards><Golds><Gold href="/you#old-wallet">{say("hadOne")}</Gold><Back /></Golds></>
       : !g.grant && who === "stopped" ? <><Say>{say("pmStopped", { name })}</Say><Boards><Plate href="/home#start">{say("startAgain")}</Plate></Boards><Golds><Gold href="/withdraw">{say("out")}</Gold><Gold href="/you#old-wallet">{say("oldWallet")}</Gold><Back /></Golds></>
       : view === "next" ? <Next g={g} steps={steps} name={name} picked={picked} onPick={setPicked} edit={edit} onEdit={() => setEdit(true)} onBack={back} />

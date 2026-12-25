@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import { held, KEY, KEY_OWNER, signing } from "./stand-in-signing";
 import { act } from "react";
 import { BOX, GRANT, ME, NOW, settle, type Standing } from "./stand-in";
-import { has, hasNot, nothing, OTHER, paper, sec, when, writes, type Page, type Server } from "./stand-in-papers";
+import { has, hasNot, nothing, OTHER, paper, sec, signedGrant, when, writes, type Page, type Server } from "./stand-in-papers";
 import { key, toldBy, wait } from "../../kit/test-hand";
 import { GRANT_V4_ADAPTER, WALL_TOO_WIDE } from "@merrymen/core";
 import { CONSENT } from "./consents";
@@ -42,6 +42,12 @@ describe("what stands there", () => {
     await paper({ signedIn: false }, (p) => { has(p, "Sign in to see your permission."); hasNot(p, "no permission yet", "$"); }, { wallet: null });
     await paper({ status: { exists: false, grant: undefined }, equity: null }, (p) => { has(p, "There is no permission yet. Meet yours first."); assert.ok(!p.find("Sign it")); }, { grant: null });
     await paper({ failed: true }, async (p) => { has(p, "I can't check your permission just now. That is our read, not your money."); hasNot(p, "no permission"); assert.equal(p.find("Take money out")?.getAttribute("href"), "/withdraw"); nothing(p); }, { down: true });
+  });
+  it("signed here, and not at our service yet: it is finished where it was begun, wherever this page was opened, and never ended and signed anew", async () => {
+    const own = await signedGrant();
+    for (const at of ["/grant", "/grant#resign", "/grant?chain=4663#resign", "/grant#renew", "/limits"]) await paper({ status: { exists: false, grant: undefined }, equity: null }, (p) => {
+      has(p, "You began one here before.", "Finish it, and nothing has to be made twice."); hasNot(p, "There is no permission yet", "Meet yours first", "First I stop"); assert.equal(p.find("Finish it")?.getAttribute("href"), "/create", at); assert.equal(p.find("Take money out")?.getAttribute("href"), "/withdraw"); assert.ok(!p.find("Sign it")); assert.ok(!p.find("Renew it")); nothing(p);
+    }, { as: KEY_OWNER, browser: own, grant: null, at });
   });
   // Two windows side by side: this one never sleeps, so nothing but the frame notices that somebody else signed in.
   it("whoever signs in next in the same browser never reads the former one's permission, account or end", async () => {
