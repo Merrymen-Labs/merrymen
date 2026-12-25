@@ -7,7 +7,7 @@ import {
 } from "three";
 import { SHADOW, type Light } from "../ink";
 import { BUMPS, inkLine, paint, type Air } from "../paper";
-import { noise, seeded, Shape, type Paint } from "../shape";
+import { seeded, Shape, type Paint } from "../shape";
 import { clamp } from "../turn";
 
 export type P3 = [number, number, number];
@@ -19,9 +19,20 @@ export const WOOD = { dark: "#6b4059", mid: "#8d5546", warm: "#a5654a", light: "
 
 // ── how a shape gets into the picture ────────────────────────────────────
 
+const few = (n: number, least: number) => (n > 36 ? n : Math.max(Math.min(n, least), Math.round(n * 0.7)));
+/** The same drawings with fewer edges on everything round. */
+class Few extends Shape {
+  override stick(r0: number, r1: number, h: number, paint: Paint, sides = 8, rows = 1) { return super.stick(r0, r1, h, paint, few(sides, 5), rows); }
+  override ball(r: number, paint: Paint, w = 10, h = 8) { return super.ball(r, paint, few(w, 6), few(h, 4)); }
+  override pot(line: [number, number][], paint: Paint, sides = 14) { return super.pot(line, paint, few(sides, 8)); }
+  override rope(points: [number, number, number][], r: number | ((t: number) => number), paint: Paint, sides = 6, seg = Math.max(6, points.length * 4)) { return super.rope(points, r, paint, few(sides, 4), few(seg, 5)); }
+  override plate(draw: (o: Outline) => void, thick: number, paint: Paint, bevel = 0, curve = 8) { return super.plate(draw, thick, paint, bevel, few(curve, 5)); }
+}
 /** Paints shapes with the light of this evening. Things near the eye get ink, small far ones do not. */
 export class Bench {
-  constructor(readonly light: Light, readonly air: Air) {}
+  /** `few`: for a small picture, where nobody can count the edges of a round thing. */
+  constructor(readonly light: Light, readonly air: Air, private readonly few = false) {}
+  shape(rough?: number, sway?: number): Shape { return this.few ? new Few(rough, sway) : new Shape(rough, sway); }
   put(s: Shape, into: Object3D, o: { ink?: number; glow?: number; shadow?: boolean; fog?: number; casts?: boolean; own?: ShaderMaterial } = {}): Mesh {
     const g = s.geometry(), m = new Mesh(g, o.own ?? paint(this.light, this.air, { shadow: o.shadow, fog: o.fog, glow: o.glow })); into.add(m);
     if (o.ink !== 0) { const l = new Mesh(g, inkLine(this.light, this.air, o.ink ?? 1.25)); into.add(l); if (o.casts) l.layers.enable(1); }
@@ -29,7 +40,7 @@ export class Bench {
   }
   /** A part that moves by itself, in a group of its own. */
   part(into: Object3D, at: P3, draw: (s: Shape) => void, o: Parameters<Bench["put"]>[2] & { rough?: number } = {}): Group {
-    const g = new Group(), s = new Shape(o.rough ?? 0.003); draw(s); this.put(s, g, o); g.position.set(...at); into.add(g); return g;
+    const g = new Group(), s = this.shape(o.rough ?? 0.003); draw(s); this.put(s, g, o); g.position.set(...at); into.add(g); return g;
   }
 }
 /** How strong the light of a glow is, 0 to 1 and a little more. */
@@ -269,7 +280,7 @@ export function straw(s: Shape, r = 0.32): Shape {
   s.down(0, 0, 0, Math.PI / 2, 0, 0); const rings: [number, string][] = [[1, "#fff0d8"], [0.76, "#7a5aa8"], [0.53, "#ff8f7b"], [0.29, "#ffc93c"]], T = 0.055; s.pot([[0, -T], [r * 0.93, -T], [r, -T * 0.4], [r, T * 0.4], [r * 0.95, T], [0, T]], (p) => (Math.sin(Math.atan2(p.z, p.x) * 26) > 0 ? "#e3b066" : "#c98d4c"), 40);
   const flat = s.rough; s.rough = 0; rings.forEach(([k, c], i) => s.down(0, T + 0.007 + i * 0.0035, 0).pot([[r * 0.9 * k, -0.012], [r * 0.9 * k, 0], [0.0001, 0.0005]], c, 44).up()); s.rough = flat; s.up();
   const q = seeded(12), was = s.rough; s.rough = 0; for (let i = 0; i < 18; i++) { const a = q() * 6.283, l = 0.03 + q() * 0.045; s.down(Math.cos(a) * r * 0.985, Math.sin(a) * r * 0.985, (q() - 0.5) * 0.08, 0, 0, a - 1.57 + (q() - 0.5) * 1.1).stick(0.0042, 0.0012, l, q() < 0.5 ? "#f0c680" : "#c98d4c", 4).up(); } s.rough = was;
-  for (const [a, b] of [[0.5, 3.7], [2.0, 5.3]] as const) s.rope([[Math.cos(a) * r * 1.005, Math.sin(a) * r * 1.005, 0.058], [Math.cos(a) * r * 1.03, Math.sin(a) * r * 1.03, 0], [Math.cos(a) * r * 1.005, Math.sin(a) * r * 1.005, -0.058]], 0.006, "#8d5546", 4, 6), void b; return s;
+  for (const a of [0.5, 2.0]) s.rope([[Math.cos(a) * r * 1.005, Math.sin(a) * r * 1.005, 0.058], [Math.cos(a) * r * 1.03, Math.sin(a) * r * 1.03, 0], [Math.cos(a) * r * 1.005, Math.sin(a) * r * 1.005, -0.058]], 0.006, "#8d5546", 4, 6); return s;
 }
 /** Three legs for it. */
 export function easel(s: Shape, h = 1.0, w = 0.3): Shape { for (const [x, z, tx] of [[-w, 0.09, -0.06], [w, 0.09, 0.06], [0, -0.4, 0]] as const) s.rope([[x, 0, z], [(x + tx) / 2, h / 2, z * 0.4], [tx * 0.6, h + 0.05, -0.03]], 0.021, WOOD.mid, 7, 7); s.rope([[-0.09, h - 0.03, 0.0], [0, h - 0.045, 0.025], [0.09, h - 0.03, 0.0]], 0.014, "#e6c79c", 6, 6); s.down(0, 0.33, 0.055); plank(s, 0.5, 0.05, 0.03, WOOD.warm, { seed: 3 }); s.up(); return s; }
@@ -460,8 +471,6 @@ export function soundRings(size = 1): Mesh {
   const m = new Mesh(g, new ShaderMaterial({ uniforms: { uSince: { value: 9 }, uSize: { value: size }, uLoud: { value: 1 } }, transparent: true, depthWrite: false, depthTest: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, vertexShader: `uniform float uSize; varying vec2 vP; void main(){ vP = position.xy; vec4 v = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); v.xy += position.xy * uSize; gl_Position = projectionMatrix * v; }`,
     fragmentShader: `uniform float uSince, uLoud; varying vec2 vP; void main(){ float r = length(vP), a = atan(vP.y, abs(vP.x)), o = 0.0; for (int i = 0; i < 4; i++) { float t = uSince - float(i) * 0.17; if (t < 0.0) continue; float R = 0.24 + 0.76 * (1.0 - exp(-t * 2.1)), w = 0.022 * (1.0 - smoothstep(0.25, 1.25, t)) * uLoud * (1.0 + 0.4 * sin(a * 7.0 + float(i) * 2.0)); float wide = 0.78 - 0.1 * float(i); o = max(o, smoothstep(w, w * 0.55, abs(r - R)) * step(abs(a + 0.12 * sin(float(i) * 3.0)), wide) * step(0.0015, w)); } if (o < 0.01) discard; gl_FragColor = vec4(vec3(1.0, 0.93, 0.74) * o, o); }` })); m.renderOrder = 6; m.frustumCulled = false; return m;
 }
-/** Narrow papers on a thread: they hang from y = 0, turn in the wind and say nothing. */
-export function streamers(s: Shape, w: number, n: number): Shape { const c = ["#ffd27a", "#ff9f8b", "#c9b2f0", "#fff0d8", "#8fd0c4"]; for (let i = 0; i < n; i++) { const x = (i / (n - 1) - 0.5) * w, l = 0.15 + 0.06 * Math.sin(i * 2.4); s.rope([[x, 0.03, 0], [x, -0.05, 0]], 0.0026, "#e6c79c", 3, 1); slab(s, 1, 3, (u, v) => [x + (u - 0.5) * 0.046, -0.05 - v * l, 0.004 * Math.sin(v * 5 + i)], 0.003, (p) => (p.y > -0.066 ? "#d4607a" : c[i % 5]!), { sway: (p) => Math.max(0, -p.y) * 1.7 }); } return s; }
 
 // ── the iron box ─────────────────────────────────────────────────────────
 
@@ -474,7 +483,7 @@ export function ironBox(s: Shape): Shape {
   for (const x of [-1, 1]) for (const y of [0.08, 0.24, 0.42, h - 0.08]) rivet(s, x * (w / 2 - 0.004), y, d / 2 + 0.029, 0.0125, "#b9b2dc"); for (let i = 0; i < 4; i++) for (const y of [0.012, h - 0.012]) rivet(s, (i - 1.5) * 0.17, y, d / 2 + 0.026, 0.0115, "#b9b2dc");
   // Above the lid a round glass with a needle, on a pipe that goes down its side; two levers.
   const gx = 0.02, gy = h + 0.2; s.rope([[gx, h - 0.01, 0.02], [gx, h + 0.1, 0.02], [gx, gy - 0.05, 0.02]], 0.017, BRASS.dark, 8, 3); s.down(gx, h + 0.012, 0.02).pot([[0.034, -0.01], [0.034, 0.012], [0.02, 0.022]], BRASS.mid, 12).up(); s.down(gx, gy, 0.0).plate((o) => { o.absellipse(0, 0, 0.082, 0.082, 0, TURN, false, 0); }, 0.05, BRASS.mid, 0.004, 11).up(); s.down(gx, gy, 0.0275).plate((o) => { o.absellipse(0, 0, 0.066, 0.066, 0, TURN, false, 0); }, 0.006, "#fff0d8", 0, 11).up(); for (let i = 0; i < 7; i++) { const q = 3.6 - i * 0.68; s.down(gx + Math.cos(q) * 0.052, gy + Math.sin(q) * 0.052, 0.032, 0, 0, q).box(i % 3 ? 0.011 : 0.02, 0.0055, 0.002, "#5a3f78").up(); }
-  s.rope([[w / 2 + 0.01, 0.1, 0.05], [w / 2 + 0.07, 0.12, 0.05], [w / 2 + 0.085, 0.24, 0.05], [w / 2 + 0.085, h - 0.1, 0.05], [w / 2 + 0.06, h + 0.07, 0.05], [w / 2 - 0.05, h + 0.09, 0.05], [w / 2 - 0.09, h + 0.06, 0.05], [w / 2 - 0.09, h - 0.01, 0.05]], 0.0225, BRASS.mid, 9, 30); for (const y of [0.24, h - 0.12]) s.down(w / 2 + 0.085, y, 0.05).pot([[0.028, -0.018], [0.033, -0.012], [0.033, 0.012], [0.028, 0.018]], BRASS.dark, 11).up(); for (const q of [-1, 1]) for (const y of [0.17, 0.33, 0.49]) rivet(s, -w / 2 + 0.05, y, d / 2 + 0.004, 0.009, "#a49dcb"), void q;
+  s.rope([[w / 2 + 0.01, 0.1, 0.05], [w / 2 + 0.07, 0.12, 0.05], [w / 2 + 0.085, 0.24, 0.05], [w / 2 + 0.085, h - 0.1, 0.05], [w / 2 + 0.06, h + 0.07, 0.05], [w / 2 - 0.05, h + 0.09, 0.05], [w / 2 - 0.09, h + 0.06, 0.05], [w / 2 - 0.09, h - 0.01, 0.05]], 0.0225, BRASS.mid, 9, 30); for (const y of [0.24, h - 0.12]) s.down(w / 2 + 0.085, y, 0.05).pot([[0.028, -0.018], [0.033, -0.012], [0.033, 0.012], [0.028, 0.018]], BRASS.dark, 11).up(); for (const y of [0.17, 0.33, 0.49]) rivet(s, -w / 2 + 0.05, y, d / 2 + 0.004, 0.009, "#a49dcb");
   for (const [x, q] of [[0.15, 0.34], [0.23, -0.26]] as const) { s.down(x, h + 0.004, 0.06).box(0.05, 0.02, 0.12, IRON.dark).up(); s.down(x, h + 0.01, 0.06, q, 0, 0).stick(0.0095, 0.008, 0.15, IRON.light, 6).down(0, 0.16, 0).ball(0.025, x > 0.15 ? "#ff9f6b" : "#ffd57c", 9, 7).up().up(); }
   s.up(); for (let i = 0; i < 3; i++) { s.down((i - 1) * 0.26, foot / 2, -d / 2 - 0.05, Math.PI / 2, 0, 0); pole(s, foot / 2, foot / 2, d + 0.1, i % 2 ? WOOD.light : WOOD.warm, 9); s.up(); } return s;
 }
@@ -560,7 +569,7 @@ export function chestBody(s: Shape): Shape {
   for (const x of [-1, 1]) for (const z of [-1, 1]) { s.down(x * (w / 2 - 0.028), h / 2, z * (d / 2 - 0.028)).box(0.078, h + 0.004, 0.078, iron).up(); if (z > 0) for (const y of [0.075, h - 0.07]) rivet(s, x * (w / 2 - 0.028), y, d / 2 + 0.012, 0.0125); s.down(x * (w / 2 - 0.05), 0.012, z * (d / 2 - 0.05)).box(0.13, 0.05, 0.13, IRON.dark).up(); }
   for (const z of [-1, 1]) s.down(0, h - 0.004, z * (d / 2 - 0.012)).box(w, 0.034, 0.042, iron).up(); for (const x of [-1, 1]) s.down(x * (w / 2 - 0.012), h - 0.004, 0).box(0.042, 0.034, d, iron).up();
   for (const q of [-1, 1]) { s.down(q * (w / 2 + 0.01), h * 0.6, 0).box(0.012, 0.06, 0.2, IRON.dark).up(); s.rope([[q * (w / 2 + 0.012), h * 0.6, -0.075], [q * (w / 2 + 0.05), h * 0.5, -0.06], [q * (w / 2 + 0.056), h * 0.46, 0], [q * (w / 2 + 0.05), h * 0.5, 0.06], [q * (w / 2 + 0.012), h * 0.6, 0.075]], 0.0125, IRON.mid, 6, 14); }
-  s.down(0, h - 0.1, d / 2 + 0.006).plate((o) => { o.moveTo(-0.075, 0.075); o.lineTo(0.075, 0.075); o.quadraticCurveTo(0.085, -0.03, 0, -0.092); o.quadraticCurveTo(-0.085, -0.03, -0.075, 0.075); }, 0.016, BRASS.mid, 0.004, 8).up(); s.down(0, h - 0.092, d / 2 + 0.018).ball(0.0145, "#2a1830", 9, 7).up(); s.down(0, h - 0.12, d / 2 + 0.0175).box(0.0125, 0.042, 0.006, "#2a1830").up(); for (const x of [-0.052, 0.052]) rivet(s, x, h - 0.048, d / 2 + 0.016, 0.0095, BRASS.light); return s;
+  s.down(0, h - 0.108, d / 2 + 0.006).plate((o) => { o.absellipse(0, 0, 0.083, 0.083, 0, TURN, false, 0); }, 0.013, BRASS.dark, 0.003, 26).up(); s.down(0, h - 0.108, d / 2 + 0.013).plate((o) => { o.absellipse(0, 0, 0.066, 0.066, 0, TURN, false, 0); }, 0.008, BRASS.mid, 0.003, 24).up(); s.down(0, h - 0.096, d / 2 + 0.022).ball(0.0155, "#2a1830", 9, 7).up(); s.down(0, h - 0.126, d / 2 + 0.0225).box(0.0135, 0.044, 0.006, "#2a1830").up(); for (let i = 0; i < 4; i++) rivet(s, Math.cos(i * 1.5708 + 0.785) * 0.0745, h - 0.108 + Math.sin(i * 1.5708 + 0.785) * 0.0745, d / 2 + 0.016, 0.0075, BRASS.light); return s;
 }
 /** What the money lies on: a cloth that rises towards the back, so one can see into it. */
 export const lining = (x: number, z: number) => CHEST.h - 0.03 + 0.13 * Math.max(0, Math.min(1, (0.23 - z) / 0.46)) - 0.03 * Math.cos(x * 6.5) + 0.012 * Math.sin(x * 23 + z * 9);
@@ -722,4 +731,3 @@ export class Swing {
   push(a: number, b = 0) { this.va += a; this.vb += b; }
   loose() { this.fresh = true; }
 }
-void noise;
