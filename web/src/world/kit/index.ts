@@ -24,3 +24,4 @@ export { Stones, type Stone, type StoneState } from "./stones";
 export { Ribbon, type RibbonState } from "./ribbon";
 export { Basket, type Held } from "./basket";
 export { Art, ART_NAMES, type ArtName } from "./art";
+export { Bubble, type TailSide } from "./bubble";
