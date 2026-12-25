@@ -11,6 +11,7 @@ import { useFrame, useOwner } from "../../../frame/frame";
 import { useNow } from "../../../frame/now";
 import { Gold } from "../../../kit";
 import { clock, day, when } from "../../../logic/at";
+import { planNote, planOf, RESTS_SAID } from "../../../logic/plan";
 import { REFUSED, refusedKey } from "../../../logic/refusals";
 import type { Kind, Touch } from "../../../logic/sentence";
 import type { Talk } from "../../../logic/useTalk";
@@ -50,10 +51,12 @@ export function InTheWay({ t }: { t: Talk }) {
   if (lack) add("short", home(lack === "ether" ? noFeeKey(o.account) : "noMoney"), <Gold small href={lack === "ether" ? "/deposit#ether" : "/deposit"}>{home(lack === "ether" ? "addEther" : "addMoney")}</Gold>);
   const ends = t.recovery ? null : t.displayedAutonomy.expiresSoon?.days ?? null, renew = <Gold small onPress={sign}>{home("renew")}</Gold>;
   if (ends !== null && !t.renewal) add("ending", home.with(ends === 0 ? "nEnding0" : ends === 1 ? "nEnding1" : "nEnding", { n: ends, renew }));
+  const price = t.recovery ? null : planNote(planOf(o.account?.status), nowMs / 1000), rests = price?.rests ? price : null;
+  if (rests) add("price", home(RESTS_SAID[rests.end], { day: day(rests.until * 1000, nowMs) }), <Gold small href="/money#energy">{home("nRestsMore")}</Gold>);
   if (t.circleLocked && t.tier) {
     const need = count(t.tier.needTokens), how = <Gold small href="/money#merrymen">{home("nLockHow")}</Gold>;
     add("lock", t.tier.why === "unreadable" ? say("lockUnread") : t.tier.tokens === null ? say("lockHaveUnread", { need }) : home("nLock", { need, have: count(Math.floor(t.tier.tokens)) }), <>{how} <Gold small href="/settings#agent-settings">{home("nLockOther")}</Gold></>);
-  } else if (t.energyNow.kind !== "none" && !t.recovery) {
+  } else if (t.energyNow.kind !== "none" && !t.recovery && !rests) {
     const e = t.energyNow, back = o.account?.status.energy?.resetsAt, more = <Gold small href="/money#energy">{home("nEnergyMore")}</Gold>;
     add("energy", e.spent && back ? home("nEnergy", { time: when(back * 1000, nowMs) }) : say(e.kind === "unread" ? "energyUnread" : "energyLow"), more);
   }

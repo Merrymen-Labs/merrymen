@@ -18,8 +18,10 @@ import { planSettingsOf } from "../../../../../../worker/src/plan/settings";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
-  const refused = walletNotSupported(req) ?? opsDoor(req);
-  if (refused) return refused;
+  const walletRefused = walletNotSupported(req);
+  if (walletRefused) return walletRefused;
+  const door = opsDoor(req);
+  if (door) return door;
   const now = Math.floor(Date.now() / 1000), who = new URL(req.url).searchParams.get("who") === "1";
   try {
     const plan = await withReadDb((db) => fleetPlan(db, planSettingsOf(process.env), now, who), "spot");

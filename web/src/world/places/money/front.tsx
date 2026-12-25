@@ -11,6 +11,7 @@ import { useNow } from "../../frame/now";
 import { useNews } from "../../frame/show";
 import { Big, Gold, Mist, Plate, Say, Trouble, Why } from "../../kit";
 import { moreOrLess, spentToday } from "../../logic/owner-feed";
+import { planNote, planOf, RESTS_SAID } from "../../logic/plan";
 import { useWords } from "../../words";
 import { HOME } from "../home/words";
 import { recordedAs, worthOf } from "../home/worth";
@@ -40,7 +41,7 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
   const rest = more && !f.wide && who !== "reading";
   // Never counted, never traded, and nothing lies in it: that is known, and it is no dash.
   const worthNow = o.mine?.equity ?? null, empty = who === "own" && dollars === 0 && (worthNow === 0 || (worthNow === null && !!feed && feed.measured === null && feed.landed === 0)), /* practice pays no fee, and is told of none */ noFee = who === "own" && !simulated && !stand?.void && wei === 0n && status?.gasSponsored !== true;
-  const energy = who === "own" && status?.energy ? energyView(status.energy, nowMs / 1000) : null, spent = energy && energy.kind !== "none" && energy.spent ? status!.energy!.resetsAt * 1000 : null;
+  const energy = who === "own" && status?.energy ? energyView(status.energy, nowMs / 1000) : null, spent = energy && energy.kind !== "none" && energy.spent ? status!.energy!.resetsAt * 1000 : null, price = who === "own" ? planNote(planOf(status), nowMs / 1000) : null;
   const number = worth && <Big label={worth.usd === null ? home("worthNone") : say("worth", { usd: usd(worth.usd), name })} roll onPress={() => f.go("/home#holdings")}>{worth.usd === null ? "–" : usd(worth.usd)}</Big>;
   const about = worth && (worth.under?.kind === "recorded" ? worth.usd === null || worth.under.atMs === null ? home("neverRecorded") : home(recordedAs(worth.under), { when: when(worth.under.atMs, nowMs) }) : worth.under?.kind === "cash" ? home("realHere") : worth.under?.kind === "practice" ? <><span>{home("realHere")}</span><br /><span>{home("paper", { label: worth.under.label, usd: usd(worth.under.paper) })}</span></> : say("under", { name }));
   return <>
@@ -63,7 +64,7 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
           <Boards><Plate small href="/deposit">{say("add")}</Plate><Plate small href="/withdraw">{say("out")}</Plate></Boards>
           {moved?.way === "in" && <Line art="coin">{home.with("nCame", { usd: <b>{amount(moved.usd)}</b> })}</Line>}
           {noFee && <Line art="lamp">{say("noFee")} <Gold small href="/deposit#ether">{say("noFeeAct")}</Gold></Line>}
-          {spent !== null && <Line art="bowl">{home("nEnergy", { time: when(spent, nowMs) })} <Gold small href="/money#energy">{home("nEnergyMore")}</Gold></Line>}
+          {price?.rests ? <Line art="bowl">{home(RESTS_SAID[price.end], { day: day(price.until * 1000, nowMs) })} <Gold small href="/money#energy">{home("nRestsMore")}</Gold></Line> : spent !== null && <Line art="bowl">{home("nEnergy", { time: when(spent, nowMs) })} <Gold small href="/money#energy">{home("nEnergyMore")}</Gold></Line>}
           {!stand?.void && <Limits belt={belt} wall={wall} quietAt={quiet === null ? null : quiet * 1000} nowMs={nowMs} />}
         </>}
       {rest ? <Golds><Back /></Golds> : who !== "reading" && <><Golds>{SIDE[who] && <Gold href="/withdraw">{say(SIDE[who])}</Gold>}{who === "perps" && o.modeOffered && <Gold href="/perps">{say("myPerps")}</Gold>}{had || who === "none" || who === "perps" ? <Gold href="/you">{say("account")}</Gold> : null}{!f.wide && <Gold href="/money#more">{say("more")}</Gold>}</Golds>

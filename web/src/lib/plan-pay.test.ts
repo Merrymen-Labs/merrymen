@@ -129,6 +129,12 @@ describe("paying for an agent", () => {
     assert.deepEqual(await payOnce({ ...c.till(1), past: async () => { throw new Error("no answer"); } }, PRICE), { kind: "none", why: "unread" });
     assert.deepEqual([c.signed, c.paid, c.dollars], [0, 0, PRICE]);
   });
+  it("somebody takes money out while this is being signed: it is not handed over, and the number is as it was", async () => {
+    const c = new Chain(); let leaves = false, t = c.till(1, { meanwhile: async () => { leaves = true; } });
+    assert.deepEqual(await payOnce({ ...t, held: () => leaves }, PRICE), { kind: "none", why: "leaving" }); assert.deepEqual([c.signed, c.waiting.length, c.paid, c.dollars], [1, 0, 0, 100_000_000n]);
+    // Once that is settled the same number is paid, once.
+    t = c.till(1); assert.equal((await payOnce({ ...t, held: () => false }, PRICE)).kind, "gone"); assert.equal(c.paid, 1);
+  });
   it("a refusal is told from a line that dropped, and from one that is already on its way", () => {
     assert.equal(refusedOutright(wire("RpcRequestError", -32_099, "this relay only carries withdrawals")), true);
     assert.equal(refusedOutright(Object.assign(new Error("x"), { cause: wire("RpcRequestError", -32_521, "reverted") })), true);

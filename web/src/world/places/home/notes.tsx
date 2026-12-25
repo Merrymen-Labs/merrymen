@@ -17,8 +17,9 @@ import { useActing, useNews } from "../../frame/show";
 import { Gold } from "../../kit";
 import { Touch } from "../../kit/touch";
 import { amount } from "../../logic/amount";
-import { clock, when } from "../../logic/at";
+import { clock, day, when } from "../../logic/at";
 import { notesOf, warningOf, type Note } from "../../logic/note";
+import { planNote, planOf, RESTS_SAID } from "../../logic/plan";
 import { onItsWay } from "../../logic/sentence";
 import { knownSince } from "../../logic/since";
 import { useWords } from "../../words";
@@ -48,14 +49,14 @@ export default function Notes() {
     return () => { off = true; };
   }, [exists, owner]);
 
-  const energy = o.recovery ? null : status?.energy ?? null, spent = energyView(energy, nowMs / 1000), feeIsThere = status?.gasSponsored === true || /[1-9]/.test(status?.balances?.ethWei ?? "");
+  const plan = o.recovery ? null : planOf(status), energy = o.recovery ? null : status?.energy ?? null, spent = energyView(energy, nowMs / 1000), feeIsThere = status?.gasSponsored === true || /[1-9]/.test(status?.balances?.ethWei ?? "");
   const warning = useMemo(() => warningOf((feed?.warnings ?? []).filter((w) => !w.text.startsWith(ENERGY_NOTICE_PREFIX)), feeIsThere, new Set(away)), [feed, feeIsThere, away]);
   const notes = useMemo(() => notesOf({
     sentence: s.kind, outage: o.banner, held: held && !o.recovery, notice, sent: onItsWay(feed), waiting: o.chat.waiting, short: lackOf(o.account, o.autonomy.rule), endsIn: o.autonomy.expiresSoon?.days ?? null,
     oldRules: resignPromptApplies({ exists, grantedAt: status?.grant?.grantedAt ?? null, canSign: true }), wanted, lock,
-    energyBackAt: spent.kind !== "none" && spent.spent && energy ? energy.resetsAt * 1000 : null, warning: warning && { text: warning.text, atMs: warning.atMs }, missed, moved, telegram,
+    price: planNote(plan, nowMs / 1000), energyBackAt: spent.kind !== "none" && spent.spent && energy ? energy.resetsAt * 1000 : null, warning: warning && { text: warning.text, atMs: warning.atMs }, missed, moved, telegram,
     nameless: nameless.ask ? o.mine?.slug ?? "unlinked" : null, fresh: since !== null && status?.grant?.grantedAt && status.grant.grantedAt * 1000 < since ? NEW : null,
-  }, nowMs, new Set(away)), [s.kind, o.banner, held, o.recovery, notice, feed, o.chat.waiting, o.account, o.autonomy.rule, o.autonomy.expiresSoon, exists, status?.grant?.grantedAt, wanted, lock, spent.kind, energy, warning, missed, moved, telegram, nameless.ask, o.mine?.slug, since, away, nowMs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, nowMs, new Set(away)), [s.kind, o.banner, held, o.recovery, notice, feed, o.chat.waiting, o.account, o.autonomy.rule, o.autonomy.expiresSoon, exists, status?.grant?.grantedAt, wanted, lock, plan, spent.kind, energy, warning, missed, moved, telegram, nameless.ask, o.mine?.slug, since, away, nowMs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const put = (n: Note) => { if (n.kind === "missed" || n.kind === "came" || n.kind === "left") seen(n.kind); if (n.kind === "name") nameless.went(); const next = [...away.filter((k) => k !== n.key), n.key].slice(-60); setAway(next); try { localStorage.setItem(AWAY, JSON.stringify(next)); } catch { /* for this visit only */ } };
   if (!notes.length) return null; const first = notes[0]!, rest = notes.slice(1);
@@ -73,6 +74,7 @@ export default function Notes() {
       case "old-rules": return say.with("nOldRules", { renew });
       case "wanted": return say.with("nWanted", { coins: <Gold small href="/home#wants">{say(n.n === 1 ? "nWanted1" : "nWantedN", { n: n.n! })}</Gold> });
       case "lock": return <>{say("nLock", { need: count(n.need!), have: count(Math.floor(n.have!)) })} <Gold small href="/money#merrymen">{say("nLockHow")}</Gold> <Gold small href="/settings#agent-settings">{say("nLockOther")}</Gold></>;
+      case "price": return <>{say(n.rests ? RESTS_SAID[n.end!] : n.end === "paid" ? "nPaid" : "nFree", { day: day(n.atMs!, nowMs) })} <Gold small href="/money#energy">{say(n.rests ? "nRestsMore" : "nPaidMore")}</Gold></>;
       case "energy": return <>{say("nEnergy", { time: when(n.atMs!, nowMs) })} <Gold small href="/money#energy">{say("nEnergyMore")}</Gold></>;
       case "warning": return <>{n.text}{n.atMs ? <span className="home-dim"> {when(n.atMs, nowMs)}</span> : null}</>;
       case "missed": return say.with("nMissed", { n: n.n!, show: <Gold small onPress={() => { seen("missed"); go("/home#trades"); }}>{say("nMissedShow")}</Gold> });

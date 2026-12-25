@@ -55,6 +55,8 @@ export const HOME = {
   nWanted: "I found {coins} I'd like to trade.", nWanted1: "1 coin", nWantedN: "{n} coins",
   nLock: "This way of trading needs {need} $MERRYMEN. You hold {have}. I open nothing new until then.", nLockHow: "See how", nLockOther: "Pick another way",
   nEnergy: "I've done my thinking for today. I go on from {time}. My sell rules and your orders still run.", nEnergyMore: "What helps",
+  nPaid: "My thinking is paid until {day}.", nFree: "My thinking costs nothing until {day}.", nPaidMore: "What comes then",
+  nRestsPaid: "I buy nothing new: my thinking was paid until {day}. My sell rules and your orders still run.", nRestsFree: "I buy nothing new: the days that cost nothing ended on {day}. My sell rules and your orders still run.", nRestsNone: "I buy nothing new: my thinking isn't paid for yet. My sell rules and your orders still run.", nRestsMore: "What I cost",
   nMissed: "{n} more since you looked. {show}", nMissedShow: "Show me",
   nCame: "My cash went up by {usd}.",
   nTgLink: "My Telegram bot is ready for you. {go}", nTgRefused: "Telegram doesn't take my bot's token any more. {go}", nTgSetup: "I can talk to you on Telegram too. {go}", nTgGo: "Open it",
