@@ -40,6 +40,7 @@ import { PRIVATE_REVIEW_SOURCE } from "../../../../worker/src/market-review";
 import { rejectRuleRemedy } from "../../../../worker/src/thesis-policy";
 import { distinctTrades, OP_COPY_REACH_SEC } from "../distinct-trades";
 import { blockerAdvice } from "../live-blocker";
+import { newestMark } from "../newest-mark";
 import { blockerView, freshWithin, readAgentRow, type AgentLedgerRow } from "./agent-status";
 import {
   describeRule,
@@ -303,12 +304,8 @@ export async function readInactivityInputs(db: Db, a: {
   const accParams = acc.length ? acc : ["0x"];
 
   const agentRow = current ? await readAgentRow(db, current) : null;
-  const valuation = current
-    ? ((await db.prepare("SELECT at, mode FROM equity WHERE lower(agent_id) = ? ORDER BY at DESC LIMIT 1").get(current)) as { at: number; mode: string | null } | undefined) ?? null
-    : null;
-  const live = current
-    ? ((await db.prepare("SELECT at, cash_usdg, eth_wei FROM equity WHERE lower(agent_id) = ? AND mode = 'live' ORDER BY at DESC LIMIT 1").get(current)) as Record<string, unknown> | undefined)
-    : undefined;
+  const valuation = current ? await newestMark<{ at: number; mode: string | null }>(db, current, "at, mode") : null;
+  const live = current ? await newestMark<Record<string, unknown>>(db, current, "at, cash_usdg, eth_wei", "live") : null;
 
   // Private reviews are the unchanged ones (market-review.ts): the same quiet
   // tick as a published review, so they are counted with it, not dropped.

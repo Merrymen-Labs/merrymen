@@ -10,6 +10,7 @@
 import { liveBlockerText, type RefuseRule } from "@merrymen/core";
 import type { Db } from "../../../../worker/src/db";
 import { blockerAdvice } from "../live-blocker";
+import { newestMark } from "../newest-mark";
 import type { SettingsView } from "./settings-view";
 
 export type AgentStatusWord = "armed" | "active" | "killed" | "expired" | "error" | "unknown";
@@ -85,7 +86,7 @@ export async function readAgentRow(db: Db, account: string): Promise<AgentLedger
 
 export async function readFreshness(db: Db, account: string, row: AgentLedgerRow | null, tickSeconds: number | null, now: number): Promise<FreshnessView> {
   const a = account.toLowerCase();
-  const equity = await db.prepare("SELECT at, mode FROM equity WHERE lower(agent_id) = ? ORDER BY at DESC LIMIT 1").get(a) as { at: number; mode: string | null } | undefined;
+  const equity = await newestMark<{ at: number; mode: string | null }>(db, a, "at, mode");
   const decision = await db.prepare("SELECT MAX(at) AS at FROM decisions WHERE lower(agent_id) = ?").get(a) as { at: number | null } | undefined;
   const trade = await db.prepare("SELECT MAX(created_at) AS at FROM trades WHERE lower(agent_id) = ? AND status IN ('landed','paper')").get(a) as { at: number | null } | undefined;
   const within = freshWithin(tickSeconds);

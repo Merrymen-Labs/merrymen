@@ -1489,6 +1489,13 @@ const LEDGER_READ_INDEXES = [
   "CREATE INDEX IF NOT EXISTS equity_agent_run_normalized ON equity (LOWER(agent_id), epoch, at DESC, id DESC)",
   "CREATE INDEX IF NOT EXISTS flows_agent_run_normalized ON flows (LOWER(agent_id), epoch, at, id)",
   "CREATE INDEX IF NOT EXISTS trades_agent_run_normalized ON trades (LOWER(agent_id), epoch, created_at, id)",
+  // What an agent said and decided is asked for by account alone, whatever the
+  // run: why it is quiet, what it said last. Without these every such question
+  // read the lines of the whole fleet. (Valuations are not here on purpose: by
+  // far the longest table, and it is asked run by run instead, which the first
+  // index above serves; web/src/lib/newest-mark.ts.)
+  "CREATE INDEX IF NOT EXISTS events_agent_normalized ON events (LOWER(agent_id), created_at DESC, id DESC)",
+  "CREATE INDEX IF NOT EXISTS decisions_agent_normalized ON decisions (LOWER(agent_id), at DESC)",
 ];
 
 /**
