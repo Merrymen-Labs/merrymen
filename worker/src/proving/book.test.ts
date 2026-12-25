@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { atLook, dayRows, isoDay, learn, resultOf, type Fact, type Trade } from "./book";
 import type { Trees } from "./learner";
-import { bought, brought, depthOf, History, leaves, namedLikeACoin, priceOf, sold, type Coin, type Look, type Seen } from "./market";
+import { bought, brought, depthOf, History, leaves, priceOf, sold, type Coin, type Look, type Seen } from "./market";
 import { dayOf, RULES, timeOf, wayId, type Rule, type WayKey } from "./rules";
 import { grown, pick } from "./ways";
 
@@ -54,10 +54,6 @@ test("what was traded is read off what the pool earned, all of it when the pool 
   near(old.traded({ ...c, born: timeOf(N - 14) }, N, 3_600).buys, 31_000, 1);
   assert.equal(old.tradedLately(c, N, 86_400), true);
   assert.equal(new History([look(N - 6, [[c, at(c, 1, 50_000, 5)]]), look(N, [[c, at(c, 1, 50_000, 5)]])]).tradedLately(c, N, 86_400), false);
-});
-test("dollars, shares and wrapped ether are no coins", () => {
-  for (const [s, n] of [["USDe", "Ethena USDe"], ["syrupUSDG", "Syrup"], ["cbBTC", "Coinbase Wrapped BTC"], ["WETH", "Wrapped Ether"], ["GME", "GameStop • Robinhood Token"], ["PAXG", "Paxos Gold"]]) assert.equal(namedLikeACoin(s!, n!), false, s);
-  for (const [s, n] of [["CHUMP", "Chump"], ["BUSDRIVER", "The Bus Driver"], ["ETHAN", "Ethan"], ["", ""]]) assert.equal(namedLikeACoin(s!, n!), true, s);
 });
 
 /** Six grown-up coins, one of them (id 1) busy and hot; the others are traded, but little. `now` changes one of them at the last look. */

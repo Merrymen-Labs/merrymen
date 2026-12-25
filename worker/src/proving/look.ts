@@ -7,7 +7,8 @@
  */
 import { decodeAbiParameters, decodeFunctionResult, encodeFunctionData, multicall3Abi } from "viem";
 import { CASH, instrumentClassOf, MERRYMEN_TOKEN, UNISWAP } from "../../../packages/core/src/index";
-import { depthOf, namedLikeACoin, type Coin, type Look, type Seen } from "./market";
+import { namedLikeACoin } from "../thrift";
+import { depthOf, type Coin, type Look, type Seen } from "./market";
 import { timeOf } from "./rules";
 
 /** The free public address this reads from unless the house names another one. */
@@ -141,7 +142,7 @@ export async function provenOf(line: Line, papers: readonly Paper[], block: numb
     const said = await together(line, some.flatMap((p): Call[] => [[UNISWAP.v3Factory, `0x1698ee82${arg(p.token)}${arg(p.weth ? WETH : USDG)}${arg(p.fee)}`], [p.token, "0x18160ddd"], [p.token, "0x95d89b41"], [p.token, "0x06fdde03"]]), block);
     some.forEach((p, i) => {
       const at = (k: number) => said[4 * i + k]!, supply = Number(word(at(1)));
-      if (addressIn(at(0)) !== p.pool || !namedLikeACoin(textIn(at(2)), textIn(at(3)))) never.push(p.pool);
+      if (addressIn(at(0)) !== p.pool || !namedLikeACoin({ symbol: textIn(at(2)), name: textIn(at(3)) })) never.push(p.pool);
       else good.push({ ...p, supply: supply > 0 ? supply : null });
     });
   }

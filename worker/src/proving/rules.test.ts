@@ -16,11 +16,11 @@ import { isWayId, LONG, LOOK_SEC, RULES, WAY_KEYS, wayId } from "./rules";
  */
 test("every rule is the one that was written on its day", () => {
   assert.deepEqual(RULES.map((r) => `${r.written} ${wayId(r)}`), [
-    "2026-12-25 trencher.117742d8e9",
-    "2026-12-25 trencher-thrift.e41bb6808e",
-    "2026-12-25 sharp-fall.39caf9f171",
-    "2026-12-25 learner.f0d4e6c217",
-    "2026-12-25 coin-flip.d4b3cb0121",
+    "2026-12-25 trencher.3cd8b59403",
+    "2026-12-25 trencher-thrift.18156b68a2",
+    "2026-12-25 sharp-fall.c6762c0dbe",
+    "2026-12-25 learner.48484bdb1c",
+    "2026-12-25 coin-flip.611949b7d1",
   ]);
   assert.deepEqual(RULES.map((r) => r.key), [...WAY_KEYS]);
   assert.ok(RULES.every((r) => isWayId(wayId(r))));

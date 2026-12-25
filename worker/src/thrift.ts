@@ -18,6 +18,12 @@
  *
  * SMALLER LOSSES, NOT GAINS. None of this says which coin will rise.
  *
+ * WHAT CALLS ITSELF A DOLLAR OR A SHARE IS NO COIN TO HUNT. The deepest pools
+ * cost least to trade, and tokens that by their own name are dollars, shares or
+ * wrapped coins stand in many of them: 18 of the 87 purchases of that replay. A
+ * name is only what a token says of itself. It can say what the token is not,
+ * and nothing more.
+ *
  * ── IT ONLY EVER SAYS NO ──────────────────────────────────────────────────
  *
  * Every rule here refuses a purchase and nothing else. A sale is never asked,
@@ -26,8 +32,8 @@
  * by word, and the launches they switched on by name, are the owner's own hand:
  * they go their own way and are not asked here.
  *
- * UNREAD IS NEVER CHEAP. A fee, a count or an age that could not be read
- * refuses, and says that it could not be read.
+ * UNREAD IS NEVER CHEAP. A fee, a count, an age or a name that could not be
+ * read refuses, and says that it could not be read.
  *
  * PURE but for ThriftDesk, which keeps one reading and one half hour. No chain
  * and no database: the caller brings the readings.
@@ -73,6 +79,27 @@ export function thriftRules(env: Readonly<Record<string, string | undefined>>, p
   return { ...THRIFT, maxBuys: Math.min(THRIFT.maxBuys, maxBuys) };
 }
 
+/** What a token calls itself, as its own contract says it (thrift-names.ts). */
+export interface Called {
+  symbol: string;
+  name: string;
+}
+
+/** Dollars and shares, by either word; dollars and wrapped bitcoin, ether or gold, by the symbol alone. */
+export const NO_COINS: Readonly<Record<"either" | "symbol", readonly RegExp[]>> = {
+  either: [
+    /• robinhood token|\b(common|preferred|capital) stock\b|\b(ordinary|depositary) shares?\b|\bexchange-traded\b|\betf\b/,
+    /\b(usd|usdc|usdt|usdg|usde|dai|dollars?|frax|pyusd|susds)\b/,
+  ],
+  symbol: [/^[a-z]{0,6}usd[a-z0-9.]{0,3}$/, /^((cb|w|t|lb|k|u)?btc|btcb|(w|we|ws|r|cb|ws?t|m)eth|steth|wsteth|paxg|xaut|xaum)$/],
+};
+
+/** Is it a coin to hunt, by what it calls itself? Whoever says nothing is not refused here. */
+export function namedLikeACoin({ symbol, name }: Called): boolean {
+  const s = symbol.trim().toLowerCase(), either = `${s} ${name.toLowerCase()}`;
+  return !NO_COINS.either.some((x) => x.test(either)) && !NO_COINS.symbol.some((x) => x.test(s));
+}
+
 /** Why a purchase was left alone. The first four are about the day, the rest about one coin. */
 export type ThriftRefusal =
   | "day-unread"
@@ -82,7 +109,9 @@ export type ThriftRefusal =
   | "fee-unread"
   | "fee-high"
   | "fee-low"
-  | "too-young";
+  | "too-young"
+  | "name-unread"
+  | "no-coin";
 
 export interface ThriftAsk {
   /** This agent's own purchases of the last 24 hours. Null: they could not be counted. */
@@ -92,7 +121,7 @@ export interface ThriftAsk {
   /** The purchase, micro-USDG. */
   purchaseUsdg: number;
   /** The coin, once one is looked at. Left out, only the day is asked. */
-  coin?: { poolFee: FeeMillionths | null; ageSec: number };
+  coin?: { poolFee: FeeMillionths | null; ageSec: number; called: Called | null };
 }
 
 const read = (n: number | null | undefined): n is number => typeof n === "number" && Number.isFinite(n);
@@ -105,11 +134,13 @@ export function thriftRefusal(ask: ThriftAsk, rules: ThriftRules | null): Thrift
   if (!read(ask.networkUsdg) || ask.networkUsdg <= 0 || !read(ask.purchaseUsdg) || ask.purchaseUsdg <= 0) return "network-unread";
   if (2 * ask.networkUsdg * 10_000 > rules.maxNetworkBps * ask.purchaseUsdg) return "network-dear";
   if (!ask.coin) return null;
-  const { poolFee, ageSec } = ask.coin;
+  const { poolFee, ageSec, called } = ask.coin;
   if (!read(poolFee) || poolFee <= 0) return "fee-unread";
   if (poolFee > rules.maxPoolFee) return "fee-high";
   if (poolFee <= rules.overPoolFee) return "fee-low";
   if (!read(ageSec) || ageSec < rules.minAgeSec) return "too-young";
+  if (!called) return "name-unread";
+  if (!namedLikeACoin(called)) return "no-coin";
   return null;
 }
 
@@ -126,6 +157,8 @@ export const THRIFT_WHY: Readonly<Record<ThriftRefusal, string>> = {
   "fee-high": "its pool keeps more than 0.3% of every trade",
   "fee-low": "its pool keeps 0.05% of a trade or less, and such coins fell to nothing at once more often",
   "too-young": "it is younger than seven days",
+  "name-unread": "what it calls itself could not be read",
+  "no-coin": "by its own name it is a dollar, a share or a wrapped coin, and no memecoin",
 };
 
 /**
@@ -168,7 +201,7 @@ export interface ThriftDay {
   /** Why nothing at all is bought now, or null: then coins are looked at. */
   no: ThriftRefusal | null;
   /** The same rules for one coin at one size, micro-USDG. */
-  coin(coin: { poolFee?: FeeMillionths | null; ageSec: number }, purchaseUsdg?: bigint): ThriftRefusal | null;
+  coin(coin: { poolFee?: FeeMillionths | null; ageSec: number; called?: Called | null }, purchaseUsdg?: bigint): ThriftRefusal | null;
 }
 
 /**
@@ -211,7 +244,7 @@ export class ThriftDesk {
     return {
       no,
       coin: (coin, purchaseUsdg = this.purchaseUsdg) =>
-        no ?? thriftRefusal({ ...day, purchaseUsdg: Number(purchaseUsdg), coin: { poolFee: coin.poolFee ?? null, ageSec: coin.ageSec } }, this.rules),
+        no ?? thriftRefusal({ ...day, purchaseUsdg: Number(purchaseUsdg), coin: { poolFee: coin.poolFee ?? null, ageSec: coin.ageSec, called: coin.called ?? null } }, this.rules),
     };
   }
 }

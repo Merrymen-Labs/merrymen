@@ -18,15 +18,13 @@ import { buyQuote, sellQuote } from "./fill";
 import type { Trees } from "./learner";
 import { bornOf, papersOf, provenOf, readLook, readPast, tradedAround, Unanswered, type Line } from "./look";
 import { depthOf, History, type Coin, type Look } from "./market";
-import { dayOf, isLong, LONG, LOOK_SEC, lookAt, RULES, timeOf, wayId, type Rule } from "./rules";
+import { dayOf, isLong, LIST, LONG, LOOK_SEC, lookAt, RULES, timeOf, wayId, type Rule } from "./rules";
 import { poolsText, type Batch, type KeptLook, type Way } from "./store";
 import { grown } from "./ways";
 
 const A_DAY = 86_400 / LOOK_SEC;
 /** Looks are kept this many looks long: five hours, the long ones a little over three days. */
 export const KEPT = { short: 75, long: 3 * A_DAY + 18 };
-/** The list: pools at least this many dollars deep, traded within three days, at most so many. A pool in an unfinished comparison stays on it whatever happens to it. */
-export const LIST = { enter: 15_000, leave: 10_000, quietSec: 3 * 86_400, most: 400 };
 /** The glances that make the first list: spread over two days. */
 const GLANCES = 240;
 /** A trade that no answer could be had for in this many looks is settled without one. */

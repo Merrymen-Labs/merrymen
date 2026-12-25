@@ -317,6 +317,8 @@ const THRIFT_STAGE: Readonly<Record<ThriftStep, FunnelStage>> = {
   "thrift-fee-low": "DISCOVERY_SCREENED_OUT",
   "thrift-fee-unread": "RESEARCH_INCOMPLETE",
   "thrift-too-young": "DISCOVERY_SCREENED_OUT",
+  "thrift-name-unread": "RESEARCH_INCOMPLETE",
+  "thrift-no-coin": "DISCOVERY_SCREENED_OUT",
 };
 
 const SKIP_STAGE: Readonly<Record<CandidateSkip, FunnelStage>> = {

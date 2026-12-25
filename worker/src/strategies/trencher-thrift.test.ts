@@ -11,7 +11,7 @@ const USDG = "0x00000000000000000000000000000000000000aa" as const;
 const at = (n: number) => `0x${n.toString(16).padStart(40, "0")}` as `0x${string}`;
 /** A coin nothing speaks against: eight days old, a deep pool that keeps 0.3 %. */
 const coin = (n: number, over: Partial<Candidate> = {}): Candidate => ({
-  symbol: `C${n}`, token: at(n), decimals: 18, priceable: true, liquidityUsd: 100_000, fdvUsd: 800_000, ageSec: 8 * DAY, price8: 100_000n, poolFee: 3_000, ...over,
+  symbol: `C${n}`, token: at(n), decimals: 18, priceable: true, liquidityUsd: 100_000, fdvUsd: 800_000, ageSec: 8 * DAY, price8: 100_000n, poolFee: 3_000, called: { symbol: `C${n}`, name: `Coin ${n}` }, ...over,
 });
 const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
   cashUsdg: 1_000_000_000n, vaultUsdg: 0n, holdings: new Map(), prices: new Map(), pausedTokens: new Set<string>(), staleFeeds: new Set<string>(),
@@ -73,6 +73,16 @@ test("a sale never asks them", async () => {
 test("the coin that costs least to trade is bought, not the one most talked about", async () => {
   const t = trencher([coin(1, { heat: 9e9, liquidityUsd: 40_000 }), coin(2, { heat: 1, liquidityUsd: 900_000 }), coin(3, { heat: 5e9, poolFee: 10_000, liquidityUsd: 9e6 })]);
   assert.deepEqual((await t.tick()).intents.map((i) => "buyToken" in i ? i.buyToken : null), [at(2)]);
+});
+
+test("the deepest pool of all is left alone when what is in it calls itself a dollar or a share", async () => {
+  const t = trencher([coin(1, { liquidityUsd: 2e7, called: { symbol: "USDG", name: "Global Dollars" } }), coin(2, { liquidityUsd: 9e6, called: { symbol: "KLAC", name: "KLA Corporation Common Stock" } }), coin(3, { liquidityUsd: 8e6, called: null }), coin(4)]);
+  assert.deepEqual((await t.tick()).intents.map((i) => "buyToken" in i ? i.buyToken : null), [at(4)]);
+  assert.deepEqual(t.notes.filter((n) => n.includes("passing on")).map((n) => n.replace("trencher: passing on ", "")), [
+    "C1 — by its own name it is a dollar, a share or a wrapped coin, and no memecoin",
+    "C2 — by its own name it is a dollar, a share or a wrapped coin, and no memecoin",
+    "C3 — what it calls itself could not be read",
+  ]);
 });
 
 test("coins left alone are named once each, and the owner hears it when none fits", async () => {

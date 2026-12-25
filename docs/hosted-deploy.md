@@ -239,12 +239,13 @@ Deploy the Brain service from the same commit for the last two.
 
 A small trade in a memecoin loses most of its money to the trade itself. So a
 Trencher leaves a purchase alone when the pool keeps more than 0.3 % of a trade
-or 0.05 % and less, when the coin is younger than seven days, when buying and
-selling again would cost more than 2 % of the purchase in network fees, and
-when it has bought twice in 24 hours. Of the coins that are left it takes the
-one that costs least to trade. The rules are `worker/src/thrift.ts`. They only
-ever leave a purchase alone: a sale never asks them, no limit and no signature
-changes, and a coin the owner orders by word or a launch is not asked either.
+or 0.05 % and less, when the coin is younger than seven days, when it calls
+itself a dollar, a share or a wrapped coin, when buying and selling again would
+cost more than 2 % of the purchase in network fees, and when it has bought twice
+in 24 hours. Of the coins that are left it takes the one that costs least to
+trade. The rules are `worker/src/thrift.ts`. They only ever leave a purchase
+alone: a sale never asks them, no limit and no signature changes, and a coin the
+owner orders by word or a launch is not asked either.
 The owner reads the reason on the agent's page.
 
 | Var | Service | Default | What it does |

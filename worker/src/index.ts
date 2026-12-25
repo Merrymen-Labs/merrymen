@@ -31,6 +31,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { grantTrencher, TRENCHER_VAULT_ABI } from "../../packages/core/src/trencher-vault";
 import { DISCOVERY_SLICE, TrencherPoolCache, discoverTrencherUniverse, regularEntryPools } from "./trencher-discovery";
 import { costToTrade, ThriftDesk, thriftRules } from "./thrift";
+import { readNames, ThriftNames } from "./thrift-names";
 import { buildTrencherCalls, checkTrencherCalls, verifyTrencherCustody } from "./venues/trencher-vault";
 import { chainRead, readFirst, resetRpcMeters, rpcSummaryLines } from "./rpc-meter";
 import { runShadowComparison, shadowEnabledFor, shadowLine } from "./reconcile-shadow";
@@ -6651,6 +6652,20 @@ async function main() {
   const noExitAnnounced = new Set<string>();
   /** Same once-per-arm discipline, for the asset-mode arm of the same feed. */
   let trencherStocksAnnounced = false;
+  /**
+   * The list with what each coin calls itself, which the savings ask
+   * (thrift.ts). NEVER WAITED FOR (thrift-names.ts): a coin nobody has asked
+   * yet is on the list from the next look on. Switched off, nobody asks.
+   */
+  const thriftNames = new ThriftNames(readNames(mainnetClient));
+  function named(list: Candidate[]): Candidate[] {
+    if (!list.length || !thriftFor(cfg.trencherFastEnabled)) return list;
+    const says = thriftNames.of(list.map((c) => c.token));
+    return list.flatMap((c) => {
+      const called = says(c.token);
+      return called === undefined ? [] : [{ ...c, called }];
+    });
+  }
   async function trenchCandidates(): Promise<Candidate[]> {
     if (cfg.trencherFastEnabled) refreshTrenchTape();
     // THE RAIL, MADE EXPLICIT rather than removed.
@@ -6843,7 +6858,7 @@ async function main() {
           // discovery read on chain. Neither: unread, and never bought as cheap.
           poolFee: quote?.poolFee ?? autoTrench?.qualified.find(q => q.tokenAddress.toLowerCase() === p.tokenAddress.toLowerCase())?.poolFee ?? null });
       }
-      return out;
+      return named(out);
     }
     for (const c of await recentCandidates(TRENCHER_DEFAULTS.maxAgeSec, 25, { poolsOnly: true })) {
       // Look the price up by ADDRESS, not by the symbol alone. `lastPrices` is
@@ -6896,7 +6911,7 @@ async function main() {
         poolFee: quote?.poolFee ?? null,
       });
     }
-    return out;
+    return named(out);
   }
 
   /**

@@ -59,7 +59,9 @@ export function pick(rule: Rule, scene: Scene, held: ReadonlySet<string>, lately
     if (rule.key === "trencher") return take(best(free, (x) => x.heat)?.c, could);
     const rules = { maxPoolFee: num(rule, "maxPoolFee"), overPoolFee: num(rule, "overPoolFee"), minAgeSec: num(rule, "thriftAgeSec"), maxNetworkBps: num(rule, "networkAtMost") * 10_000, maxBuys: rule.inADay };
     const day = { bought: lately, networkUsdg: look.gas * 1e6, purchaseUsdg: rule.stake * 1e6 };
-    return take(cheapestFirst(free, rule.stake).find((x) => thriftRefusal({ ...day, coin: { poolFee: x.poolFee, ageSec: x.ageSec } }, rules) === null)?.c, could);
+    // Its name was asked when it came onto the list.
+    const called = { symbol: "", name: "" };
+    return take(cheapestFirst(free, rule.stake).find((x) => thriftRefusal({ ...day, coin: { poolFee: x.poolFee, ageSec: x.ageSec, called } }, rules) === null)?.c, could);
   }
 
   if ((2 * look.gas) / rule.stake > num(rule, "networkAtMost")) return null;

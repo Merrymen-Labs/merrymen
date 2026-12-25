@@ -25,7 +25,7 @@ import type { TradeIntent } from "../policy";
 import { entryBrake, type Snapshot, type Strategy, type Tick } from "./types";
 import type { Why } from "./reasons";
 import type { TrenchBrainOrder } from "../trencher-brain";
-import { cheapestFirst, NETWORK_WAIT_SEC, THRIFT_WHY, type ThriftDesk } from "../thrift";
+import { cheapestFirst, NETWORK_WAIT_SEC, THRIFT_WHY, type Called, type ThriftDesk } from "../thrift";
 
 /**
  * WHY A CANDIDATE COULD NOT BE PRICED WELL ENOUGH TO OPEN A POSITION.
@@ -229,6 +229,8 @@ export interface Candidate {
   heat?: number;
   /** What its pool keeps of a trade, in millionths. Null or absent: not read (thrift.ts). */
   poolFee?: number | null;
+  /** What it calls itself on the chain. Null or absent: not read (thrift-names.ts). The symbol above is ours. */
+  called?: Called | null;
 }
 
 /** What we remember about something already held, so exits can be judged. */

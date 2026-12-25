@@ -162,11 +162,3 @@ export function brought(h: History, c: Coin, n: number, m: number, stake: number
 }
 
 export const ageSec = (c: Coin, n: number): number => (c.born === null ? 0 : Math.max(0, timeOf(n) - c.born));
-
-/** By its name: no dollar, no wrapped bitcoin, ether or gold, no share. Those are no coins to hunt, and half of them hardly move. */
-export function namedLikeACoin(symbol: string, name: string): boolean {
-  const s = symbol.trim().toLowerCase(), both = `${s} ${name.toLowerCase()}`;
-  if (/• robinhood token/.test(both)) return false;
-  if (/\b(usd|usdc|usdt|usdg|usde|dai|dollar|frax|pyusd|susds)\b/.test(both) || /^(s|sy|syrup|st|w|a)?usd[a-z0-9]{0,3}$/.test(s)) return false;
-  return !/^((cb|w|t|lb|k|u)?btc|btcb|(w|we|ws|r|cb|ws?t|m)eth|steth|wsteth|paxg|xaut|xaum)$/.test(s);
-}

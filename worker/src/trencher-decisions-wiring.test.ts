@@ -40,6 +40,15 @@ describe("the savings (thrift.ts) are asked everywhere a purchase begins", () =>
     assert.match(review, /saving \? \(c\) => -costToTrade\(c, Number\(TRENCHER_FAST\.perEntryUsdg\) \/ 1e6\) : undefined\);/);
   });
 
+  it("both lists of coins carry what each coin calls itself, asked of the chain only while the savings are on", () => {
+    const list = CODE.slice(CODE.indexOf("async function trenchCandidates("), CODE.indexOf("function baseTokenAddress("));
+    assert.equal(list.match(/return named\(out\);/g)?.length, 2);
+    assert.equal(list.match(/return out;/g), null);
+    assert.match(CODE, /if \(!list\.length \|\| !thriftFor\(cfg\.trencherFastEnabled\)\) return list;/);
+    assert.match(CODE, /const thriftNames = new ThriftNames\(readNames\(mainnetClient\)\);/);
+    assert.match(CODE, /return called === undefined \? \[\] : \[\{ \.\.\.c, called \}\];/, "not asked yet: with the next look, and nobody waits");
+  });
+
   it("both lists of coins carry what a pool keeps, unread as null", () => {
     assert.match(CODE, /poolFee: quote\?\.poolFee \?\? autoTrench\?\.qualified\.find\([^\n]*\)\?\.poolFee \?\? null \}\);/);
     assert.match(CODE, /poolFee: quote\?\.poolFee \?\? null,/);

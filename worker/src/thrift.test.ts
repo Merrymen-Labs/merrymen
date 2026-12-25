@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cheapestFirst, costToTrade, feeInName, NETWORK_WAIT_SEC, THRIFT, THRIFT_WHY, ThriftDesk, thriftRefusal, thriftRules, type ThriftAsk, type ThriftRefusal } from "./thrift";
+import { cheapestFirst, costToTrade, feeInName, namedLikeACoin, NETWORK_WAIT_SEC, THRIFT, THRIFT_WHY, ThriftDesk, thriftRefusal, thriftRules, type ThriftAsk, type ThriftRefusal } from "./thrift";
 
 const DAY = 86_400;
 const BUY = 2_500_000;
 /** A purchase nothing speaks against: nothing bought, two cents a trade, a 0.3 % pool of eight days. */
-const good: ThriftAsk = { bought: 0, networkUsdg: 20_000, purchaseUsdg: BUY, coin: { poolFee: 3_000, ageSec: 8 * DAY } };
+const good: ThriftAsk = { bought: 0, networkUsdg: 20_000, purchaseUsdg: BUY, coin: { poolFee: 3_000, ageSec: 8 * DAY, called: { symbol: "CHUMP", name: "Chump" } } };
 const coin = (over: Partial<NonNullable<ThriftAsk["coin"]>>): ThriftAsk => ({ ...good, coin: { ...good.coin!, ...over } });
 
 const TABLE: ReadonlyArray<[string, ThriftAsk, ThriftRefusal | null]> = [
@@ -39,6 +39,9 @@ const TABLE: ReadonlyArray<[string, ThriftAsk, ThriftRefusal | null]> = [
   ["seven days old to the second", coin({ ageSec: 7 * DAY }), null],
   ["a second younger", coin({ ageSec: 7 * DAY - 1 }), "too-young"],
   ["an age nobody read", coin({ ageSec: Number.NaN }), "too-young"],
+  ["a token that calls itself a dollar", coin({ called: { symbol: "USDG", name: "Global Dollars" } }), "no-coin"],
+  ["a token that calls itself a share", coin({ called: { symbol: "KLAC", name: "KLA Corporation Common Stock" } }), "no-coin"],
+  ["a name nobody read", coin({ called: null }), "name-unread"],
   // which comes first
   ["a done day is said before a dear network", { ...good, bought: 2, networkUsdg: 90_000 }, "day-done"],
   ["a dear network is said before the coin", { ...coin({ poolFee: 10_000 }), networkUsdg: 90_000 }, "network-dear"],
@@ -46,6 +49,11 @@ const TABLE: ReadonlyArray<[string, ThriftAsk, ThriftRefusal | null]> = [
 
 test("what is left alone, row by row", () => {
   for (const [what, ask, want] of TABLE) assert.equal(thriftRefusal(ask, THRIFT), want, what);
+});
+
+test("dollars, shares and wrapped ether are no coins", () => {
+  for (const [s, n] of [["USDe", "Ethena USDe"], ["syrupUSDG", "Syrup"], ["cbBTC", "Coinbase Wrapped BTC"], ["WETH", "Wrapped Ether"], ["GME", "GameStop • Robinhood Token"], ["PAXG", "Paxos Gold"], ["RLUSD", "RLUSD"], ["crvUSD", "Curve"], ["USDG", "Global Dollars"], ["KLAC", "KLA Corporation Common Stock"], ["ANT", "Anthropic, PBC Class A Common Stock"], ["SKHY", "SK hynix Inc. American Depositary Shares"], ["TTEQ", "T. Rowe Price Exchange-Traded Funds, Inc"], ["QQQ", "Some ETF"]]) assert.equal(namedLikeACoin({ symbol: s!, name: n! }), false, s);
+  for (const [s, n] of [["CHUMP", "Chump"], ["BUSDRIVER", "The Bus Driver"], ["ETHAN", "Ethan"], ["", ""], ["GOOD", "Good In The Hood"], ["STONKBROKER", "StonkBroker"], ["DELTA", "Delta"], ["WALLET", "Robinhood Wallet"], ["富贵", "富贵"], ["PETF", "Pet Frog"]]) assert.equal(namedLikeACoin({ symbol: s!, name: n! }), true, s);
 });
 
 test("switched off, nothing is left alone", () => {
@@ -128,10 +136,10 @@ test("a count that throws is a count nobody has", async () => {
 test("a coin is judged by the day that was read, at the size that is bought", async () => {
   const { it } = desk();
   const day = await it.day();
-  assert.equal(day.coin({ poolFee: 3_000, ageSec: 8 * DAY }), null);
+  assert.equal(day.coin({ poolFee: 3_000, ageSec: 8 * DAY, called: good.coin!.called }), null);
   assert.equal(day.coin({ poolFee: 10_000, ageSec: 8 * DAY }), "fee-high");
   assert.equal(day.coin({ ageSec: 8 * DAY }), "fee-unread");
-  assert.equal(day.coin({ poolFee: 3_000, ageSec: 8 * DAY }, 1_000_000n), "network-dear", "two cents twice is over 2 % of one dollar");
+  assert.equal(day.coin({ poolFee: 3_000, ageSec: 8 * DAY, called: good.coin!.called }, 1_000_000n), "network-dear", "two cents twice is over 2 % of one dollar");
   const { it: done } = desk({ bought: 2 });
-  assert.equal((await done.day()).coin({ poolFee: 3_000, ageSec: 8 * DAY }), "day-done");
+  assert.equal((await done.day()).coin({ poolFee: 3_000, ageSec: 8 * DAY, called: good.coin!.called }), "day-done");
 });
