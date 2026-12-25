@@ -1435,6 +1435,7 @@
  "first.mName": "Su nombre",
  "first.mTap": "toca el nombre para cambiarlo",
  "first.mNoName": "Un nombre, por favor. Con una letra basta.",
+ "first.mBadName": "Letras, cifras y espacios, por favor, con al menos una letra.",
  "first.mAnother": "Otro",
  "first.mPrevious": "Anterior",
  "first.mLook": "Cambiar el aspecto",

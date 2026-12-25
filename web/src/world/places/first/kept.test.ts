@@ -1,7 +1,7 @@
 /** What this browser remembers of a first visit: a page and a wish, never an act. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { askedOf, dayOf, dollars, fits, LIST_MOST, listFault, MOST, NAME_MAX, NOTHING, readKept, tidy, WALK } from "./kept";
+import { askedOf, dayOf, dollars, fits, isName, LIST_MOST, listFault, MOST, NAME_MAX, NOTHING, readKept, tidy, WALK } from "./kept";
 
 const BOX = "0x7a1F2b9C4d5E6f708192A3b4C5d6E7f8091a2B3c", write = (o: object) => readKept(JSON.stringify(o));
 test("what cannot be read is a first visit from the start", () => { for (const raw of [null, "", "{", "null", "3", '"x"', "[]"]) assert.deepEqual({ ...readKept(raw) }, NOTHING, String(raw)); });
@@ -36,3 +36,10 @@ test("a name is one line of at most 24 letters without any that hide", () => {
   assert.equal(tidy("  Little\n\tJohn  "), "Little John "); assert.equal([...tidy("x".repeat(80))].length, NAME_MAX); assert.equal(tidy("a\u200b\u202eb"), "a b"); assert.equal([...tidy("🏹".repeat(40))].length, NAME_MAX); assert.equal(write({ name: "  Hob " }).name, "Hob");
 });
 test("a limit is written exactly as it is signed", () => { assert.equal(dollars(10), "$10"); assert.equal(dollars(2.75), "$2.75"); assert.equal(dollars(1250.5), "$1,250.50"); assert.equal(dollars(0), "$0"); });
+test("a name is held to the rule of our service where it is written, and not after the signature is asked for", () => {
+  for (const ok of ["i", "Hob", " Hob ", "R2", "José", "Робин", "роbин 7", "روبن هود", "रोबिन", "โรบิน", "O'Neil", "St. Clair", "Anne-Marie", "W".repeat(NAME_MAX)]) assert.equal(isName(ok), true, ok);
+  for (const no of ["", "   ", "🏹", "🏹 Hob", "007", "-Hob", "<b>x</b>", "a&b", "W".repeat(NAME_MAX + 1)]) assert.equal(isName(no), false, no);
+});
+test("the two letters that join others in Persian and in the languages of India stay where they were written", () => {
+  assert.equal(tidy("علی\u200cرضا"), "علی\u200cرضا"); assert.equal(isName(tidy("علی\u200cرضا")), true); assert.equal(tidy("क्\u200dष"), "क्\u200dष"); assert.equal(tidy("Hob\u202e\u0000 Wood\n"), "Hob Wood ");
+});

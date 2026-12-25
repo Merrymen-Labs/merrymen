@@ -4,6 +4,7 @@
  *
  * It opens a page again and never does anything: no signature, no sign-in and no payment starts from what is written here.
  */
+import { AGENT_NAME_RE } from "@/lib/agent-name-rule";
 import { usdFixed } from "@/lib/format";
 import { CAP_FIELD, parseAmount } from "@/lib/parse-amount";
 
@@ -35,8 +36,10 @@ export const NOTHING: Kept = { name: "", step: "meet", number: null, day: null, 
 export const NAME_MAX = 24;
 export const PER_DAY = 5;
 
-/** A name as it may be written in the sky: one line, no letters that hide, at most 24. */
-export const tidy = (raw: string): string => [...raw.normalize("NFC").replace(/[\p{C}\s]+/gu, " ").trimStart()].slice(0, NAME_MAX).join("");
+/** A name as it may be written in the sky: one line, at most 24 letters, none that hide. The two that join letters in Persian and in the languages of India stay: a word is spelled with them. */
+export const tidy = (raw: string): string => [...raw.normalize("NFC").replace(/(?:(?![\u200c\u200d])[\p{C}\s])+/gu, " ").trimStart()].slice(0, NAME_MAX).join("");
+/** Will our service take this name? It asks the same rule before anything is signed, so it is said here, where the name is written. */
+export const isName = (name: string): boolean => AGENT_NAME_RE.test(name.trim());
 
 /** The page an address names, `/create#number`; anything else names none. */
 export const askedOf = (open: string | null): Asked | null => (open && STEPS.has(open) ? (open as Asked) : null);

@@ -25,7 +25,7 @@ import { Connect } from "./connect";
 import { Decide, Who, type Answer } from "./decide";
 import { Ending } from "./ending";
 import { LYING, useFront, useLarge } from "./front";
-import { askedOf, dayOf, loadKept, NOTHING, saveKept, type Asked, type Kept } from "./kept";
+import { askedOf, dayOf, isName, loadKept, NOTHING, saveKept, type Asked, type Kept } from "./kept";
 import { TheKey } from "./key";
 import { looked, namesOf, onList, sameList } from "./list";
 import { Meet, Says, useMeeting } from "./meeting";
@@ -89,6 +89,8 @@ export default function First(): ReactNode {
     grant: c.grant && account ? { account, armed: c.armed, backedUp: mine === account || putAway(account), ownKey: !!c.grant.demoOwnerPrivateKey && !isPrivyOwned(c.grant) } : null });
   // The arrow is seen landing before the page about the key comes.
   const signing = useRef(false), [landing, setLanding] = useState(false); if (c.busy) signing.current = true;
+  // Another window made one meanwhile, or another account came in there: this one is read again, and the page that belongs to it comes.
+  const gone = c.error?.why === "exists" || c.error?.why === "wallet"; useEffect(() => { if (gone) o.refreshAccount(); }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
   // What was signed here belongs to this visit until they are through it.
   useEffect(() => { if (!account || !signing.current) return; keep({ made: account.toLowerCase() }); if (c.armed) { signing.current = false; setLanding(true); } }, [account, c.armed, keep]);
   useEffect(() => { if (!landing) return; const t = setTimeout(() => setLanding(false), calm ? 900 : LANDED_MS); return () => clearTimeout(t); }, [landing, calm]);
@@ -113,7 +115,7 @@ export default function First(): ReactNode {
   const meet = view === "meet" && !asks, over = !meet && !!k.made && !k.name, m = useMeeting({ name: kept ? k.name : null, on: meet, keepName: (n) => { if (!over) keep({ name: n }); } }), field = useRef<HTMLInputElement>(null), [nameless, setNameless] = useState(false);
   useStands(THEIRS.has(view) ? null : m.one?.look ?? null, POSE[view] ?? "you");
   const to = (step: Asked) => go(`/create#${step}`);
-  const keepOne = () => { if (!m.one) return; const n = m.one.name.trim(); if (!n) { setNameless(true); field.current?.focus(); return; } setFace(true); keep({ name: n }); to(signedIn ? "number" : "connect"); };
+  const keepOne = () => { if (!m.one) return; const n = m.one.name.trim(); if (!isName(n)) { setNameless(true); field.current?.focus(); return; } setFace(true); keep({ name: n }); to(signedIn ? "number" : "connect"); };
   const [again, setAgain] = useState(false), later = () => { keep({ step: "number" }); go("/home"); };
   /** They are through: only whose face is still on its way is remembered. */
   const leave = (href: string) => { const grant = c.grant; saveKept({ ...NOTHING, made: k.made }); if (grant) o.setAccount((now) => (now ? { ...now, status: { ...now.status, exists: true, grant } } : now)); o.refreshAccount(); go(href); };
@@ -141,7 +143,7 @@ export default function First(): ReactNode {
   const inSky = THEIRS.has(view) ? theirs : view === "connect" || view === "key" || view === "stones" || landing ? shown : null;
   // How much sky there is. In a low window they stand on the right and their name on the left; in a very low one, on the narrowest phones and with large letters, it stands on the hill. Where the lantern and the rope hang, it hangs under them or not at all.
   const large = useLarge() && !wide, beside = !wide && low === 1, flat = wide && h < 560, tiny = !wide && (w < 340 || low === 2 || large), small = !wide && edge < 400, hangs = !!c.grant || THEIRS.has(view), big = wide ? (flat ? 60 : w < 1240 ? 118 : 150) : beside ? 64 : small ? 58 : 88, skyOf = ["fi-sky fi-sky-name", beside ? "fi-sky-left" : small ? "fi-sky-low" : flat ? "fi-sky-flat" : wide && hangs && "fi-sky-under", beside && hangs && "fi-sky-hangs"].filter(Boolean).join(" ");
-  const named = meet && m.one ? <NameField field={field} tag={m.one.n} size={wide ? big : tiny ? 50 : beside ? 64 : small ? 58 : 92} value={m.one.name} onChange={(n) => { setNameless(false); m.rename(n); }} onDone={m.named} label={say("mName")} empty={say("mName")} hint={small || beside || flat ? null : say("mTap")} error={nameless ? say("mNoName") : null} /> : null;
+  const named = meet && m.one ? <NameField field={field} tag={m.one.n} size={wide ? big : tiny ? 50 : beside ? 64 : small ? 58 : 92} value={m.one.name} onChange={(n) => { setNameless(false); m.rename(n); }} onDone={m.named} label={say("mName")} empty={say("mName")} hint={small || beside || flat ? null : say("mTap")} error={nameless ? say(m.one.name.trim() ? "mBadName" : "mNoName") : null} /> : null;
   const sky = meet ? (named && !tiny ? <InSky className={skyOf}>{named}{beside ? <Says m={m} under /> : null}</InSky> : null)
     : (view === "number" && !large) || (wide && (view === "yes" || view === "coins" || (view === "hoops" && !landing))) ? <NumberSky number={number} wide={wide} side={tiny || (!wide && !beside && edge < 330)} low={beside} small={small} flat={flat} />
     : inSky && (wide ? !(flat && hangs) : (!tiny && edge > (beside ? 220 : 290) && !(small && hangs && !beside))) ? <InSky className={skyOf}><Called name={inSky} size={big} /></InSky> : null;

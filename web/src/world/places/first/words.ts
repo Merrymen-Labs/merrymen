@@ -21,7 +21,7 @@ export const FIRST = {
   // ── meeting yours ──
   mLabel: "Meet yours", mHead: "Here is yours.",
   mWhy: "Making it is free: an email or X, one number, one yes. Money comes last.",
-  mName: "Its name", mTap: "tap the name to change it", mNoName: "A name, please. One letter is enough.",
+  mName: "Its name", mTap: "tap the name to change it", mNoName: "A name, please. One letter is enough.", mBadName: "Letters, figures and spaces, please, with at least one letter.",
   mAnother: "Another", mPrevious: "Previous", mLook: "Change the\u00a0look", mKeep: "Keep {name}", mKeepNobody: "Keep this one",
   mHave: "I have one already",
   mWait: "New ones wait until we let them trade. We can't give a date.",
