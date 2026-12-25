@@ -28,9 +28,9 @@ export function Note({ children, tone = "plain", onAway, awayLabel }: { children
   useEffect(() => { if (!going) return; const t = setTimeout(() => away.current?.(), calm ? 200 : 460); return () => clearTimeout(t); }, [going, calm]);
   return <div ref={ref} className={cx("mw-note", tone === "warn" && "mw-warn", !w && "mw-undrawn")} data-going={going ? "" : undefined} role={tone === "warn" ? "alert" : "status"}>
     <Sheet w={w} h={h} seed={seedOf(plain(children)) % 40} depth={4} tint={tone === "warn" ? "#ffe2a6" : "#fff3dc"} />
-    {tone === "warn" && <svg className="mw-note-mark" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><path d="M14 2.500C15 2 16.500 2.300 17.400 4L28 23.500C29 25.600 27.800 27 25.700 27L4.300 26.600C2 26.500 1.300 24.900 2.300 23Z" fill="#ffc93c" stroke="#120f12" strokeWidth={2.6} strokeLinejoin="round" /><path d="M15.200 10L14.800 17.600M14.900 22L15 22.200" stroke="#120f12" strokeWidth={3.2} strokeLinecap="round" /></svg>}
+    {tone === "warn" && <svg className="mw-note-mark" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><path d="M14 2.5C15 2 16.5 2.3 17.4 4L28 23.5C29 25.6 27.8 27 25.7 27L4.3 26.6C2 26.5 1.3 24.9 2.3 23Z" fill="#ffc93c" stroke="#120f12" strokeWidth={2.6} strokeLinejoin="round" /><path d="M15.2 10L14.8 17.6M14.9 22L15 22.2" stroke="#120f12" strokeWidth={3.2} strokeLinecap="round" /></svg>}
     <div className="mw-note-in">{children}</div>
-    {onAway && <Touch label={awayLabel ?? said("away")} className="mw-note-away" sound="paper" onPress={() => { if (!going) { setGoing(true); if (!calm) play("whoosh"); } }}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5.500 6C9 9.500 14 14 18.600 18.700M18.300 5.400C14.500 9.700 10 14 5.700 18.300" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" /></svg></Touch>}
+    {onAway && <Touch label={awayLabel ?? said("away")} className="mw-note-away" sound="paper" onPress={() => { if (!going) { setGoing(true); if (!calm) play("whoosh"); } }}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5.5 6C9 9.5 14 14 18.6 18.7M18.3 5.4C14.5 9.7 10 14 5.7 18.3" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" /></svg></Touch>}
   </div>;
 }
 
@@ -46,8 +46,8 @@ export function Mist({ children }: { children?: ReactNode }) {
 export function Trouble({ children, onRetry, busy, retry }: { children: ReactNode; onRetry?: () => void; busy?: boolean; retry?: string }) {
   const said = useSaid();
   return <div className="mw-trouble" role="alert"><svg viewBox="0 0 96 34" className="mw-trouble-art" aria-hidden="true" focusable="false">
-    <path d="M3 9L22 5L24 27L5 25Z" fill="#ff7a59" stroke="#120f12" strokeWidth={3} strokeLinejoin="round" /><ellipse cx="4.500" cy="17" rx="2.600" ry="8.200" fill="#fff1d6" stroke="#120f12" strokeWidth={2.6} transform="rotate(-4 4.500 17)" />
-    <path d="M93 9L74 5L72 27L91 25Z" fill="#ff7a59" stroke="#120f12" strokeWidth={3} strokeLinejoin="round" /><ellipse cx="91.500" cy="17" rx="2.600" ry="8.200" fill="#fff1d6" stroke="#120f12" strokeWidth={2.6} transform="rotate(4 91.500 17)" />
+    <path d="M3 9L22 5L24 27L5 25Z" fill="#ff7a59" stroke="#120f12" strokeWidth={3} strokeLinejoin="round" /><ellipse cx="4.5" cy="17" rx="2.6" ry="8.2" fill="#fff1d6" stroke="#120f12" strokeWidth={2.6} transform="rotate(-4 4.5 17)" />
+    <path d="M93 9L74 5L72 27L91 25Z" fill="#ff7a59" stroke="#120f12" strokeWidth={3} strokeLinejoin="round" /><ellipse cx="91.5" cy="17" rx="2.6" ry="8.2" fill="#fff1d6" stroke="#120f12" strokeWidth={2.6} transform="rotate(4 91.5 17)" />
     <g className="mw-end-a"><path d="M23 16C30 22 36 24 42 19" fill="none" stroke="#fff1d6" strokeWidth={2.6} strokeLinecap="round" /></g><g className="mw-end-b"><path d="M73 16C67 24 60 26 54 21" fill="none" stroke="#fff1d6" strokeWidth={2.6} strokeLinecap="round" /></g></svg>
     <p>{children}</p>{onRetry && <Touch onPress={onRetry} busy={busy} className="mw-gold mw-gold-s"><span className="mw-dots">{retry ?? said("retry")}</span></Touch>}
   </div>;

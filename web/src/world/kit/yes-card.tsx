@@ -15,7 +15,7 @@ export function YesCard({ title, lines, warn, yes, no, onYes, onNo, deafMs = 340
   return <div className="mw-yes" onKeyDown={(e) => { if (e.key === "Escape" && !busy && !dead) { e.stopPropagation(); onNo(); } }}>
     <Paper title={title} id={id}>
       <div className="mw-yes-lines">{lines.map((l, i) => <p key={i}>{l}</p>)}</div>{children}
-      {warn ? <p className="mw-yes-warn"><svg viewBox="0 0 30 30" aria-hidden="true" focusable="false"><path d="M14 2.500C15 2 16.500 2.300 17.400 4L28 23.500C29 25.600 27.800 27 25.700 27L4.300 26.600C2 26.500 1.300 24.900 2.300 23Z" fill="#ffc93c" stroke="#120f12" strokeWidth={2.6} strokeLinejoin="round" /><path d="M15.200 10L14.800 17.600M14.900 22L15 22.200" stroke="#120f12" strokeWidth={3.2} strokeLinecap="round" /></svg><span>{warn}</span></p> : null}
+      {warn ? <p className="mw-yes-warn"><svg viewBox="0 0 30 30" aria-hidden="true" focusable="false"><path d="M14 2.5C15 2 16.5 2.3 17.4 4L28 23.5C29 25.6 27.8 27 25.7 27L4.3 26.6C2 26.5 1.3 24.9 2.3 23Z" fill="#ffc93c" stroke="#120f12" strokeWidth={2.6} strokeLinejoin="round" /><path d="M15.2 10L14.8 17.6M14.9 22L15 22.2" stroke="#120f12" strokeWidth={3.2} strokeLinecap="round" /></svg><span>{warn}</span></p> : null}
       {dead ? <p className="mw-yes-dead" role="status">{dead}</p> : <div className="mw-yes-two">
         <Bow small tone="paper" onDraw={onYes} busy={busy} disabled={disabled} why={why} deafMs={deafMs}>{yes}</Bow>
         <Plate small busy={busy} onPress={() => { if (!ears.current.deaf) onNo(); }}>{no}</Plate>

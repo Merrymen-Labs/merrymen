@@ -74,12 +74,12 @@ export function Arrow({ value, stops, onChange, format, label, min, max, other, 
   return <div className={cx("mw-arrow-box", disabled && "mw-off")}>
     <div ref={(el) => { ref.current = el; box.current = el; }} className="mw-arrow" role="radiogroup" aria-label={label} aria-describedby={id} aria-disabled={disabled || undefined} style={{ "--n": wide.toFixed(2), gridTemplateColumns: `repeat(${Math.max(1, n)},1fr)` } as CSSProperties} onKeyDown={onKey} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClickCapture={(e) => { if (it.current.eat) { it.current.eat = false; e.stopPropagation(); e.preventDefault(); } }}>
       <svg className="mw-art" viewBox={`0 0 ${w} 86`} width={w} height={86} aria-hidden="true" focusable="false"><g ref={body} fill="none" strokeLinecap="round" strokeLinejoin="round">
-        <path d={`M${x0} 62H${x1}`} stroke="#120f12" strokeWidth={13} /><path d={`M${x0} 62H${x1}`} stroke="#a8703c" strokeWidth={6.5} /><path d={`M${x0 + 14} 60.600H${x1 - 10}`} stroke="#c98f55" strokeWidth={1.8} />
+        <path d={`M${x0} 62H${x1}`} stroke="#120f12" strokeWidth={13} /><path d={`M${x0} 62H${x1}`} stroke="#a8703c" strokeWidth={6.5} /><path d={`M${x0 + 14} 60.6H${x1 - 10}`} stroke="#c98f55" strokeWidth={1.8} />
         <g ref={gold} style={{ opacity: 0 }}><path d="M0 0H100" vectorEffect="non-scaling-stroke" stroke="#ffc93c" strokeWidth={6.5} /></g>
         <path d={stops.map((_, k) => `M${f1(at(k + 1))} 50V63`).join("")} stroke="#120f12" strokeWidth={3} />
         <path d="M44 59L36 45L27 45L25 51L20 45H5L16 59Z" fill="#e8394a" stroke="#120f12" strokeWidth={3.5} /><path d="M44 65L36 79L27 79L25 73L20 79H5L16 65Z" fill="#fff6e6" stroke="#120f12" strokeWidth={3.5} /><path d={`M${w - 3} 62L${w - 30} 49L${w - 24} 62L${w - 30} 75Z`} fill="#dfe6ee" stroke="#120f12" strokeWidth={3.5} />
         {/* gold thread wound round the shaft: this is what a finger drags */}
-        <g ref={knot} style={{ opacity: 0 }}><path d="M-7.500 -10C-2.500 -11.500 2.500 -11.500 7.500 -10L8.500 10C3 11.500 -3 11.500 -8.500 10Z" fill="#ffc93c" stroke="#120f12" strokeWidth={3} /><path d="M-6 6.500L-3 -7M-0.500 8L2.500 -8M5 7L7 -3" stroke="#120f12" strokeWidth={1.8} /></g>
+        <g ref={knot} style={{ opacity: 0 }}><path d="M-7.5 -10C-2.5 -11.5 2.5 -11.5 7.5 -10L8.5 10C3 11.5 -3 11.5 -8.5 10Z" fill="#ffc93c" stroke="#120f12" strokeWidth={3} /><path d="M-6 6.5L-3 -7M-0.5 8L2.5 -8M5 7L7 -3" stroke="#120f12" strokeWidth={1.8} /></g>
       </g></svg>
       {stops.map((s, k) => <button key={s} type="button" role="radio" aria-checked={k === chosen} aria-disabled={offs[k] || undefined} tabIndex={k === (chosen >= 0 ? chosen : Math.max(0, first)) ? 0 : -1} className="mw-touch mw-notch" onPointerDown={yields.onPointerDown} onClick={() => pick(k)}><span>{format(s)}</span></button>)}
     </div>

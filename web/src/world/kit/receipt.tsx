@@ -11,12 +11,12 @@ import { Touch, cx } from "./touch";
 
 export type ReceiptState = "waiting" | "done" | "back" | "unknown";
 const P = { fill: "none", stroke: "#120f12", strokeLinecap: "round", strokeLinejoin: "round" } as const;
-const COIN = "M17 3.200C25 2.600 31 9 31 17C31 25.500 25 31 16.800 31C9 31 3 25 3 17C3 9.500 8.500 3.700 17 3.200Z";
+const COIN = "M17 3.2C25 2.6 31 9 31 17C31 25.5 25 31 16.8 31C9 31 3 25 3 17C3 9.5 8.5 3.7 17 3.2Z";
 /** A clock while it is on its way, a tick when it is there, an arrow that came back, or an honest question mark. */
 function Mark({ state }: { state: ReceiptState }) {
   const disc = <path d={COIN} fill={{ waiting: "#fff", done: "#8edb5c", back: "#ffc93c", unknown: "#cfc0e6" }[state]} stroke="#120f12" strokeWidth={3} />;
-  if (state === "waiting") return <>{disc}<path className="mw-hand-m" d="M17 17V8.500" {...P} strokeWidth={3} /><path className="mw-hand-h" d="M17 17L22.500 19.500" {...P} strokeWidth={3} /></>;
-  return <>{disc}{state === "done" ? <path d="M10 17.500L15.200 23L25 11.500" {...P} strokeWidth={4} /> : state === "back" ? <path d="M11 24H18.500C26 24 26 13 18.500 13H10.500M14.500 8.500L9.800 13L14.500 17.500" {...P} strokeWidth={3.4} /> : <path d="M12.500 13.500C12.500 6.500 22.500 7 21.500 13.500C21 17 17 16.500 17 20M17 25L17.100 25.200" {...P} strokeWidth={3.6} />}</>;
+  if (state === "waiting") return <>{disc}<path className="mw-hand-m" d="M17 17V8.5" {...P} strokeWidth={3} /><path className="mw-hand-h" d="M17 17L22.5 19.5" {...P} strokeWidth={3} /></>;
+  return <>{disc}{state === "done" ? <path d="M10 17.5L15.2 23L25 11.5" {...P} strokeWidth={4} /> : state === "back" ? <path d="M11 24H18.5C26 24 26 13 18.5 13H10.5M14.5 8.5L9.8 13L14.5 17.5" {...P} strokeWidth={3.4} /> : <path d="M12.5 13.5C12.5 6.5 22.5 7 21.5 13.5C21 17 17 16.5 17 20M17 25L17.1 25.2" {...P} strokeWidth={3.6} />}</>;
 }
 /** `state` is what the last line stands for. */
 export function Receipt({ lines, state, label, children }: { lines: { t: string; text: ReactNode; href?: string }[]; state: ReceiptState; label?: string; children?: ReactNode }) {

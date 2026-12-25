@@ -49,8 +49,10 @@ export function Touch({ href, onPress, children, className, style, id, disabled,
 
 /** The reason a thing is off, written under it. */
 export function Reason({ id, children }: { id: string; children: ReactNode }) { return <span id={id} className="mw-reason">{children}</span>; }
-export function useReason(disabled: boolean | undefined, why: ReactNode): { id: string | undefined; reason: ReactNode } { const id = useId(), on = !!disabled && why !== undefined && why !== null && why !== ""; return { id: on ? id : undefined, reason: on ? <Reason id={id}>{why}</Reason> : null }; }
+export function useReason(disabled: boolean | undefined, why: ReactNode): { id: string | undefined; reason: ReactNode } { const id = useId(), on = !!disabled && there(why); return { id: on ? id : undefined, reason: on ? <Reason id={id}>{why}</Reason> : null }; }
 
+/** Is there anything to draw? Nought is something: it is an answer, and an answer is never left out. */
+export const there = (x: ReactNode) => x !== undefined && x !== null && x !== "" && typeof x !== "boolean";
 /** The words in a piece of drawing, for measuring it and for naming it. */
 export function plain(node: ReactNode): string {
   if (node === null || node === undefined || typeof node === "boolean") return ""; if (typeof node === "string" || typeof node === "number" || typeof node === "bigint") return String(node);

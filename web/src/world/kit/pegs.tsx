@@ -4,19 +4,19 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { stepIn } from "./edge-words";
 import { cut, f1, seedOf, useSize } from "./hand";
 import { play } from "./sound";
-import { cx, plain, useReason, yields } from "./touch";
+import { cx, there, useReason, yields } from "./touch";
 
 export type PegOption = { id: string; label: ReactNode; hint?: ReactNode; disabled?: boolean; why?: ReactNode };
 /** A clothes peg, holding on. */
-const Peg = () => <svg className="mw-peg" viewBox="-9 -15 18 33" aria-hidden="true" focusable="false"><path d="M-5.500 -11.500C-3 -13.500 3 -13.500 5.500 -11.500L4.800 15H1.300L0 3L-1.300 15H-4.800Z" fill="#c98f55" stroke="#120f12" strokeWidth={2.6} strokeLinejoin="round" /><path d="M-3 -9L-2.500 -5" stroke="#e8bf8a" strokeWidth={1.8} strokeLinecap="round" /><path d="M-6.600 -1.500H6.600" stroke="#120f12" strokeWidth={4.600} strokeLinecap="round" /><path d="M-6 -1.500H6" stroke="#dfe6ee" strokeWidth={1.9} strokeLinecap="round" /></svg>;
+const Peg = () => <svg className="mw-peg" viewBox="-9 -15 18 33" aria-hidden="true" focusable="false"><path d="M-5.5 -11.5C-3 -13.5 3 -13.5 5.5 -11.5L4.8 15H1.3L0 3L-1.3 15H-4.8Z" fill="#c98f55" stroke="#120f12" strokeWidth={2.6} strokeLinejoin="round" /><path d="M-3 -9L-2.5 -5" stroke="#e8bf8a" strokeWidth={1.8} strokeLinecap="round" /><path d="M-6.6 -1.5H6.6" stroke="#120f12" strokeWidth={4.6} strokeLinecap="round" /><path d="M-6 -1.5H6" stroke="#dfe6ee" strokeWidth={1.9} strokeLinecap="round" /></svg>;
 
 function Slip({ o, on, swing, first, off, onPick }: { o: PegOption; on: boolean; swing: boolean; first: boolean; off: boolean; onPick: () => void }) {
-  const [ref, { w, h }] = useSize<HTMLSpanElement>(), own = useId(), under = off && o.why ? o.why : o.hint;
-  return <span className={cx("mw-slip", on && "mw-slip-on", under !== undefined && under !== null && under !== "" && "mw-slip-w", off && "mw-slip-off")} data-swing={swing ? "" : undefined}>
-    <span ref={ref} className={cx("mw-slip-in", !w && "mw-undrawn")}>{w > 0 && <svg className="mw-art" viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden="true" focusable="false"><path d={cut(w, h, seedOf(o.id) % 50, 6)} transform="translate(2.500 5)" fill="#120f12" opacity={0.36} /><path className="mw-face" d={cut(w, h, seedOf(o.id) % 50, 6)} stroke="#120f12" strokeWidth={3.2} strokeLinejoin="round" /></svg>}
-      <button type="button" role="radio" aria-checked={on} aria-disabled={off || undefined} aria-describedby={under ? own : undefined} tabIndex={first ? 0 : -1} className="mw-touch mw-slip-b" {...yields} onClick={() => { if (off) { play("dull"); return; } onPick(); }}>{o.label}</button>
-      {on && <svg className="mw-slip-u" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M2 5C24 2 52 6.500 98 3" fill="none" stroke="#120f12" strokeWidth={3.4} strokeLinecap="round" vectorEffect="non-scaling-stroke" /></svg>}
-      {under ? <span id={own} className="mw-slip-h">{under}</span> : null}</span><Peg />
+  const [ref, { w, h }] = useSize<HTMLSpanElement>(), own = useId(), under = off && there(o.why) ? o.why : o.hint, more = there(under);
+  return <span className={cx("mw-slip", on && "mw-slip-on", more && "mw-slip-w", off && "mw-slip-off")} data-swing={swing ? "" : undefined}>
+    <span ref={ref} className={cx("mw-slip-in", !w && "mw-undrawn")}>{w > 0 && <svg className="mw-art" viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden="true" focusable="false"><path d={cut(w, h, seedOf(o.id) % 50, 6)} transform="translate(2.5 5)" fill="#120f12" opacity={0.36} /><path className="mw-face" d={cut(w, h, seedOf(o.id) % 50, 6)} stroke="#120f12" strokeWidth={3.2} strokeLinejoin="round" /></svg>}
+      <button type="button" role="radio" aria-checked={on} aria-disabled={off || undefined} aria-describedby={more ? own : undefined} tabIndex={first ? 0 : -1} className="mw-touch mw-slip-b" {...yields} onClick={() => { if (off) { play("dull"); return; } onPick(); }}>{o.label}</button>
+      {on && <svg className="mw-slip-u" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M2 5C24 2 52 6.5 98 3" fill="none" stroke="#120f12" strokeWidth={3.4} strokeLinecap="round" vectorEffect="non-scaling-stroke" /></svg>}
+      {more ? <span id={own} className="mw-slip-h">{under}</span> : null}</span><Peg />
   </span>;
 }
 
@@ -47,5 +47,3 @@ export function Pegs({ options, value, onPick, label, shown, disabled, why }: { 
     </div>{reason}
   </div>;
 }
-/** Only for whoever needs the bare words of an option. */
-export const wordsOf = (o: PegOption) => plain(o.label);

@@ -41,7 +41,7 @@ export function Quill({ value, onChange, label, placeholder, max, lines, secret,
   const tick = useRef((dt: number) => { const h = hand.current; if (!pen.current) return false; h.x.step(dt); h.y.step(dt); h.r.step(dt); paint(); return !h.x.still || !h.y.still || !h.r.still; });
   const aim = (kick = 0) => {
     const f = el.current, h = hand.current; if (!f || !pen.current) return; const wide = f.offsetWidth, m = end.current;
-    if (h.on) { h.x.to = secret ? clamp(6 + f.value.length * 10.500, 0, wide - 34) : clamp((m?.offsetLeft ?? 0) - f.scrollLeft + 3, 0, wide - 34); h.y.to = many ? clamp((m?.offsetTop ?? 0) - f.scrollTop, 0, Math.max(0, f.offsetHeight - 34)) : 0; h.r.to = 0; } else { h.x.to = Math.max(0, wide - 34); h.y.to = many ? Math.max(0, f.offsetHeight - 50) : 0; h.r.to = 13; }
+    if (h.on) { h.x.to = secret ? clamp(6 + f.value.length * 10.5, 0, wide - 34) : clamp((m?.offsetLeft ?? 0) - f.scrollLeft + 3, 0, wide - 34); h.y.to = many ? clamp((m?.offsetTop ?? 0) - f.scrollTop, 0, Math.max(0, f.offsetHeight - 34)) : 0; h.r.to = 0; } else { h.x.to = Math.max(0, wide - 34); h.y.to = many ? Math.max(0, f.offsetHeight - 50) : 0; h.r.to = 13; }
     if (!h.seen || latest.current.calm) { h.seen = !!wide; h.x.jump(); h.y.jump(); h.r.jump(); paint(); return; } h.r.v += kick; move(tick.current);
   };
   useLayoutEffect(() => { aim(); }); useEffect(() => { const t = tick.current; return () => rest(t); }, []);

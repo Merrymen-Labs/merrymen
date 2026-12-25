@@ -78,6 +78,14 @@ test("rows are a list; a row that goes somewhere is one button with all its word
   } finally { await d.close(); }
 });
 
+test("nought is an answer and is written; what is not there leaves no empty line", async () => {
+  const d = testDom(); try {
+    await d.render(h(Rows, null, h(Row, { title: "Trades", under: 0, right: 0, rightUnder: 0, note: 0 }), h(Row, { title: "Fees", under: null, right: undefined, rightUnder: "", note: false }))); const [a, b] = d.container.querySelectorAll(".mw-row");
+    assert.equal(a!.querySelector(".mw-row-n")!.textContent, "0"); assert.equal(a!.querySelectorAll(".mw-row-u").length, 2); assert.equal(a!.querySelector(".mw-row-note")!.textContent, "0");
+    assert.equal(b!.textContent, "Fees"); assert.equal(b!.querySelector(".mw-row-r"), null);
+  } finally { await d.close(); }
+});
+
 test("an address is shown whole and copied whole, and a copy that failed is not called a copy", async () => {
   const d = testDom(); const at = "0x7f3A9c1B22e04D5aF0b81C6632d9E1a4C05b77De"; let got = ""; try {
     assert.deepEqual(inFours(at).slice(0, 3), ["0x", "7f3A", "9c1B"]); assert.equal(inFours(at).join(""), at); await d.render(h(Address, { value: at, label: "My account" })); assert.equal(d.container.querySelector("code")!.textContent, at);
