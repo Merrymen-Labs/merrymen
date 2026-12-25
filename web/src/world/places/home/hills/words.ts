@@ -53,7 +53,7 @@ export const HILLS = {
   proof: "Its number on the chain", seeIt: "See it on the chain", noHash: "I have no link to it on the chain.",
   stackCost: "cost", stackGot: "came back",
   ask: "Ask me about it", askBought: "Why did you buy {coin} {when}?", askSold: "Why did you sell {coin} {when}?", askTurned: "Why was the {coin} trade turned back {when}?", askOther: "What happened with the {coin} trade {when}?",
-  picture: "Make a picture", pictureOf: "A picture of the {coin} sale", pictureNote: "What this sale made or lost, in dollars. If only a part was sold, it shows only that part.", making: "Making the picture.", pictureAgain: "Try again", save: "Save it", share: "Share it", copyPicture: "Copy it", print: "Print it", shut: "Close",
+  picture: "Make a picture", pictureOf: "A picture of the {coin} sale", pictureNote: "What this sale made or lost, in dollars. If only a part was sold, it shows only that part.", making: "Making the picture.", noPicGone: "I don't find that sale any more. Close this and open your trades again.", noPicProof: "I can't prove this sale's result down to the cent, so I make no picture of it.", noPicMade: "The picture didn't come out.", noPicSlow: "The picture didn't arrive. The line may be weak.", notShared: "That didn't go out. Save it and send it from there.", notCopied: "That can't be copied here. Save it instead.", copied: "Copied.", pictureAgain: "Try again", save: "Save it", share: "Share it", copyPicture: "Copy it", print: "Print it", shut: "Close",
 
   // ── coins I'd like ───────────────────────────────────────────────
   wantsLabel: "Coins I'd like", found: "I found {n} I'd like to trade.", foundWhy: "Say yes, sign once, and I can.",

@@ -9,6 +9,16 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type SyntheticEvent } from "react";
 
+/** The same reason in one word, for whoever says it in words of their own. */
+export type CardWhy = "gone" | "unproven" | "failed" | "slow" | "unread" | "offline" | "unshown";
+export type CardDone = "" | "notShared" | "notCopied" | "copied";
+const WHY = new Map<string, CardWhy>([
+  ["This trade is no longer available in this account. Close this window and refresh your trades.", "gone"], ["A verified P&L image is not available for this trade.", "unproven"],
+  ["The image could not be generated. Please try again.", "failed"], ["The image took too long to load. Please try again.", "slow"], ["The image could not be loaded. Please try again.", "unread"],
+  ["The image could not be loaded. Check your connection and try again.", "offline"], ["The image could not be displayed. Please try again.", "unshown"],
+]);
+const DONE = new Map<string, CardDone>([["Could not share this image. Use Download PNG instead.", "notShared"], ["Could not copy this image. Use Download PNG instead.", "notCopied"], ["Image copied.", "copied"]]);
+
 type CardState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "image"; url: string; blob: Blob };
 
 /** Feature-detect the system share sheet for this exact PNG: desktop browsers
@@ -144,9 +154,9 @@ export function usePnlCard({ tradeId, symbol, onClose }: {
   const onImageError = () => setState({ kind: "error", message: "The image could not be displayed. Please try again." });
   const print = () => window.print();
   /** What the last press came to, and only while the picture it was about is still the one shown. */
-  const outcome = state.kind === "image" && notice?.url === state.url ? notice.text : "";
+  const outcome = state.kind === "image" && notice?.url === state.url ? notice.text : "", done: CardDone = DONE.get(outcome) ?? "", why: CardWhy | null = state.kind === "error" ? WHY.get(state.message) ?? "failed" : null;
 
   return {
-    dialog, titleId, noteId, state, loaded, filename, shareable, copyable, share, copy, onCancel, tryAgain, onImageLoad, onImageError, print, outcome,
+    dialog, titleId, noteId, state, loaded, filename, shareable, copyable, share, copy, onCancel, tryAgain, onImageLoad, onImageError, print, outcome, done, why,
   };
 }
