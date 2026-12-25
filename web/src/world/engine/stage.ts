@@ -32,6 +32,12 @@ export class Stage {
     const s = this.s; s.x.to = shot.at[0]; s.y.to = shot.at[1]; s.z.to = shot.at[2]; s.tall.to = shot.tall; s.yaw.to = shot.yaw ?? 0; s.pitch.to = shot.pitch ?? 0.13; s.low.to = shot.low ?? 0.5; s.side.to = shot.side ?? 0.5; s.roll.to = shot.roll ?? 0;
     for (const k of Object.values(s)) { k.w = shot.eager ?? 5; if (now) k.jump(); }
   }
+  /** Lets the camera arrive sooner this time. */
+  hurry(w: number) { for (const k of Object.values(this.s)) k.w = w; }
+  /** The room it is about to have, not the one it has while the hill still moves. */
+  get goal() { const r = this.r; return { x: r.x.to, y: r.y.to, w: r.w.to, h: r.h.to }; }
+  get spotY() { return this.s.y.x; }
+  get tall() { return this.s.tall.x; }
   shake(much: number) { this.shakeBy = Math.max(this.shakeBy, much); }
   /** How wide the view is, in the world, at a depth behind the point looked at: half of it. */
   half(behind = 0) { const d = this.s.tall.x / (2 * Math.tan((this.cam.fov * Math.PI) / 360)); return ((this.s.tall.x / 2) * (this.r.w.x / this.r.h.x) * (d + behind)) / d; }

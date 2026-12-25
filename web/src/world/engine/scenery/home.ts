@@ -1,0 +1,31 @@
+/** HOME: he stands on the path and the whole land is behind him. */
+import { Group, Vector3, type Object3D } from "three";
+import type { Pose } from "../api";
+import type { Corner, Stand, Tools } from "../corner";
+import type { Mood } from "../face";
+import type { Move } from "../moves";
+import type { Shot } from "../stage";
+import { ground } from "./land";
+
+/** How each state of his account looks when nothing happens. */
+export const POSES: Record<Pose, { does: Move; mood?: Mood; once?: Move; sees?: [number, number, number] }> = {
+  you: { does: "idle" }, up: { does: "idle", mood: "glad" }, wait: { does: "idle", mood: "wonder" }, think: { does: "think", mood: "think" }, talk: { does: "talk", mood: "bright" }, listen: { does: "listen", mood: "wonder" },
+  fold: { does: "fold", mood: "firm" }, gate: { does: "fold", mood: "calm" }, wall: { does: "lean", mood: "calm" }, belt: { does: "idle", mood: "worry" }, bow: { does: "fold", mood: "firm" }, lantern: { does: "lantern", mood: "worry" }, dark: { does: "lantern", mood: "sad" },
+  bag: { does: "idle", mood: "worry", once: "palms" }, count: { does: "sit", mood: "think", sees: [0.05, 0, 0.7] }, sit: { does: "sit", mood: "calm" }, asleep: { does: "sit", mood: "sleep", sees: [0, -0.2, 0.7] }, shade: { does: "idle", mood: "wonder", once: "peer" },
+  shrug: { does: "idle", mood: "worry", once: "palms" }, empty: { does: "idle", mood: "sad", once: "palms" }, sky: { does: "idle", mood: "wonder", sees: [1.6, 3.4, 1.4] }, stone: { does: "idle", mood: "wonder" },
+};
+
+export class Home implements Corner {
+  readonly group = new Group(); readonly box = { x: 0, y: 0.8, w: 3.4, h: 2.4 };
+  readonly points = new Map<string, Object3D | Vector3>(); readonly touch = new Map<string, { at: Object3D | Vector3; r: number }>();
+  constructor(private readonly t: Tools) { for (const s of t.land.spots) { this.points.set(s.id, s.at); this.touch.set(s.id, { at: s.at, r: s.r }); } }
+  /** He is always the same height on the page, whatever room there is, with his boots just above the hill. */
+  shot(spot: string): Shot {
+    const { h } = this.t.stage.goal, wide = this.t.wide();
+    if (spot === "glass") return wide ? { at: [0, 0.5, 0], tall: h / 372, pitch: 0.09, low: 0.8, eager: 6 } : { at: [0, 0.5, 0], tall: h / 276, pitch: 0.085, low: Math.min(0.94, 1 - 154 / h + 0.17), eager: 6 };
+    if (spot === "talk") return wide ? { at: [0, 0.62, 0], tall: h / 560, pitch: 0.06, low: 0.6 } : { at: [0, 0.68, 0], tall: h / 400, pitch: 0.05, low: 1 - 118 / h };
+    return wide ? { at: [0, 0.5, 0], tall: h / 372, pitch: 0.09, low: 1 - 250 / h } : { at: [0, 0.5, 0], tall: h / 276, pitch: 0.085, low: 1 - 154 / h };
+  }
+  stand(): Stand { return { at: [0, 0.5 + ground(0, 0), 0], yaw: 0.3, does: "idle" }; }
+  step() { /* the land moves by itself */ }
+}

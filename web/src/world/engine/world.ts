@@ -1,0 +1,192 @@
+/**
+ * THE DRAWN WORLD: one canvas, one camera, one of him, and five places he goes to. It draws while it can be seen, gives
+ * way when the machine is slow, and never decides anything: what happened comes from the page (`api.ts`).
+ */
+import { Object3D, Vector3 } from "three";
+import { drawn, lookOf, type Look } from "../look";
+import { Actor } from "./actor";
+import type { Act, Facts, How, PlaceId, Point, Pose, Seat, World } from "./api";
+import type { Corner, Stand, Tools } from "./corner";
+import { theBody } from "./cast";
+import { Film, type Script } from "./film";
+import type { Mood } from "./face";
+import { Home, POSES } from "./scenery/home";
+import { ground, Land, SUN } from "./scenery/land";
+import { Stage, type Rect } from "./stage";
+import { clamp } from "./turn";
+
+/** What the page's own sky needs to know after every picture. */
+export type SkyNow = { sunX: number; sunY: number; /** 0 on the land, 1 high up at the market. */ up: number; /** 1 under the ground. */ down: number; /** How far to the side the picture looks. */ side: number };
+/** What the page draws for an act: a flat colour with speed lines, his eyes in a strip, letters that slam in. */
+export type Beat = { kind: "lines"; colours: [string, string]; secs: number } | { kind: "slam"; text: string; secs: number } | { kind: "clear" } | { kind: "line"; text: string } | { kind: "sound"; name: string };
+export type Options = { calm?: () => boolean; onSky?: (s: SkyNow) => void; onBeat?: (b: Beat) => void; /** He stands there for the first time. */ onReady?: () => void; /** The drawing cannot go on: show the painted one. */ onLost?: (why: string) => void };
+
+const HEAD = 1.34, LATE: Record<Exclude<PlaceId, "home">, () => Promise<{ make: (t: Tools) => Corner }>> = {
+  agents: () => import("./scenery/fire"), market: () => import("./scenery/market"), money: () => import("./scenery/soil"), settings: () => import("./scenery/tent"),
+};
+/** Where the camera waits while a corner is still being fetched. */
+const ROUGH: Record<PlaceId, [number, number, number]> = { home: [0, 0.5, 0], agents: [-9, 0.5, 0], market: [0, 8.6, -1], money: [0, -5.4, 0.4], settings: [9, 0.5, 0] };
+
+export class Drawn implements World {
+  readonly live = true;
+  readonly stage: Stage; readonly land: Land; readonly tools: Tools;
+  me: Actor | null = null; place: PlaceId = "home"; spot = "";
+  readonly corners = new Map<PlaceId, Corner>();
+  /** Where he walks to and how, and what he should be doing when he is there. */
+  private stand: Stand; private how: How = { pose: "you" }; private wearing = ""; private look: Look | null = null; private film: Film | null = null; private way: Film | null = null;
+  private readonly subs = new Set<() => void>(); private readonly holds = new Set<symbol>(); private readonly seats: Seat[] = []; private readonly told = new Map<keyof Facts, unknown>();
+  private raf = 0; private last = 0; private t = 0; private off = false; private talk: { left: number; phase: number } | null = null;
+  private readonly eye = new Vector3(); private readonly see = new Vector3(); private readonly sky: SkyNow = { sunX: 0, sunY: 0, up: 0, down: 0, side: 0 }; private readonly p2 = { x: 0, y: 0, in: true };
+  /** 0 is best; each step gives something up. */
+  private level = 0; private slow = 0; private seen = 0;
+
+  constructor(readonly canvas: HTMLCanvasElement, private readonly o: Options = {}) {
+    this.stage = new Stage(canvas); this.land = new Land(this.stage.light, this.stage.air); this.stage.scene.add(this.land.group);
+    this.tools = { stage: this.stage, land: this.land, wide: () => this.stage.goal.w > 700, calm: () => this.calm };
+    this.add("home", new Home(this.tools)); this.stand = this.corners.get("home")!.stand("");
+    canvas.addEventListener("webglcontextlost", this.lost); document.addEventListener("visibilitychange", this.wake); this.wake();
+  }
+  get calm() { return this.o.calm?.() ?? false; }
+  private readonly lost = (e: Event) => { e.preventDefault(); this.o.onLost?.("context"); };
+  private add(id: PlaceId, c: Corner) { this.corners.set(id, c); c.group.visible = false; this.stage.scene.add(c.group); for (const [k, v] of this.told) c.tell?.(k, v as never); }
+
+  // ── the page asks ─────────────────────────────────────────────────────
+  room(rect: Rect, now = false) {
+    const wide = this.tools.wide(); this.stage.size(window.innerWidth, window.innerHeight, this.ratio()); this.stage.free(rect, now); if (wide !== this.tools.wide()) this.thin();
+    this.frameIt(now || !this.seen); if (now || !this.seen) { this.stage.aim(0); this.land.compose((b) => this.stage.half(b)); }
+  }
+  private frameIt(now = false) { const c = this.corners.get(this.place); this.stage.look(c ? c.shot(this.spot) : { at: ROUGH[this.place], tall: this.tools.wide() ? 2.4 : 1.9, pitch: 0.09 }, now); }
+  him(look: Look | null, how: How) {
+    const same = this.how.pose === how.pose && !!this.how.grey === !!how.grey; this.how = how; this.look = look;
+    const key = look ? JSON.stringify(look) : ""; if (key !== this.wearing) { this.wearing = key; void this.dress(look); } else if (!same) this.settle();
+  }
+  private async dress(look: Look | null) {
+    const mine = this.wearing, d = drawn(look ?? lookOf("")); let body; try { body = await theBody(d.body); } catch { if (mine === this.wearing) { this.wearing = "?"; this.o.onLost?.("art"); } return; } if (this.off || mine !== this.wearing) return;
+    const wear = { body: d.body, dyes: d.dyes, face: d.face } as ConstructorParameters<typeof Actor>[2];
+    if (this.me && this.me.body === body) { this.me.wear(wear); return; }
+    const old = this.me, me = new Actor(this.stage.gl, body, wear, this.stage.light, { dye: this.tools.wide() ? 2048 : 1024, seed: (look?.seed ?? 1) % 97, lite: this.level > 1 });
+    me.headSize = HEAD; me.wind.set(0.7, 0, 0.1); me.root.traverse((q) => q.layers.enable(1)); me.root.position.copy(old ? old.root.position : new Vector3(...this.stand.at)); me.root.rotation.y = old ? old.root.rotation.y : this.stand.yaw;
+    if (old) { this.corners.get(this.place)?.leave?.(old); old.dispose(); } this.me = me; this.stage.scene.add(me.root); this.corners.get(this.place)?.enter?.(me, this.spot); this.settle(true); me.still(); if (!old) this.o.onReady?.();
+  }
+  /** Back to what he does by himself. */
+  private settle(now = false) {
+    const me = this.me; if (!me || this.film) return; const home = this.place === "home", p = POSES[this.how.pose] ?? POSES.you, s = this.stand;
+    this.greyTo = this.how.grey && home ? 1 : 0; const does = home ? p.does : s.does, mood: Mood = (home ? p.mood : s.mood) ?? "calm";
+    const sit = does === "sit" && me.playing !== "sit" && me.playing !== "sitTalk", up = me.playing === "sit" && does !== "sit";
+    if (sit && !now) void me.play("sitDown").then(() => { if (me === this.me && !this.film && me.playing === "sitDown") me.play("sit"); }); else if (up && !now) void me.play("sitUp").then(() => { if (me === this.me && !this.film && me.playing === "sitUp") me.play(does, { soft: 0.2 }); });
+    else if (home && p.once && !now) void me.play(p.once).then(() => { if (me === this.me && !this.film && me.playing === p.once) me.play(does, { soft: 0.25 }); }); else me.play(does, { soft: now ? 0.01 : 0.22 });
+    me.feel(mood); this.next = 9 + Math.random() * 8;
+  }
+  private greyTo = 0; private next = 12;
+
+  go(place: PlaceId, spot = "") {
+    if (place === this.place && spot === this.spot) return; const from = this.place, moved = place !== from; this.place = place; this.spot = spot;
+    if (moved && this.me) this.corners.get(from)?.leave?.(this.me);
+    const c = this.corners.get(place);
+    if (!c) { void LATE[place as Exclude<PlaceId, "home">]().then((m) => { if (this.off) return; if (!this.corners.has(place)) this.add(place, m.make(this.tools)); if (this.place === place) this.arrive(from, this.spot, false); }).catch(() => this.o.onLost?.("scene")); this.frameIt(); this.stage.hurry(10); return; }
+    this.arrive(from, spot, moved);
+  }
+  /** The camera is there first; he comes into the picture from where he was: running, climbing or falling. */
+  private arrive(from: PlaceId, spot: string, soon: boolean) {
+    const c = this.corners.get(this.place)!, me = this.me, s = (this.stand = c.stand(spot)), moved = from !== this.place || !soon; this.frameIt(this.calm); this.stage.hurry(moved ? 10 : 6); this.film?.end(); this.way?.end(); this.way = null; if (!me) return;
+    const to = new Vector3(...s.at), root = me.root;
+    if (this.calm) { root.position.copy(to); root.rotation.y = s.yaw; c.enter?.(me, spot); this.settle(true); me.still(); return; }
+    const self = this, tall = Math.abs(ROUGH[from][1] - ROUGH[this.place][1]) > 3, sign = Math.sign(to.x - root.position.x) || 1;
+    const steps: Script = (function* (): Script {
+      if (moved && tall) {
+        const rise = to.y > root.position.y; me.feel("bright"); me.play(rise ? "jumpUp" : "jumpUp", { soft: 0.06, speed: 1.6 }); yield 0.16;
+        root.position.set(to.x, to.y + (rise ? -1.5 : 1.7), to.z); root.rotation.y = s.yaw; me.play("air", { soft: 0.05 }); me.still(); c.enter?.(me, spot); let v = rise ? 5.6 : 0;
+        const tick = self.along((dt) => { v -= 9.5 * dt; root.position.y += v * dt; if (v < 0 && root.position.y <= to.y) { root.position.y = to.y; return false; } return true; }); yield () => tick.over;
+        self.stage.shake(0.5); self.o.onBeat?.({ kind: "sound", name: "boots" }); me.play("land", { soft: 0.05, speed: 1.25 }); yield 0.42;
+      } else {
+        const far = root.position.distanceTo(to); if (far > 0.05) {
+          if (moved && far > 3) { root.position.set(to.x - sign * 1.35, to.y, to.z); me.still(); c.enter?.(me, spot); } else if (moved) c.enter?.(me, spot);
+          const left = () => Math.hypot(to.x - root.position.x, to.z - root.position.z), gait = left() > 0.8 ? "jog" : "walk", v = me.pace(gait) * (gait === "jog" ? 1 : 1.35); me.feel("bright"); me.play(gait, { soft: 0.08, speed: gait === "jog" ? 1 : 1.35 });
+          const tick = self.along((dt) => { const l = left(); if (l < 0.03) return false; const dx = (to.x - root.position.x) / l, dz = (to.z - root.position.z) / l, w = Math.min(1, l / 0.18 + 0.25); root.position.x += dx * v * w * dt; root.position.z += dz * v * w * dt; root.position.y += (to.y - root.position.y) * Math.min(1, dt * 8); self.turnTo(Math.atan2(dx, dz), dt, 13); return true; }); yield () => tick.over; root.position.copy(to);
+        } else if (moved) c.enter?.(me, spot);
+      }
+    })();
+    this.way = new Film(steps, 5); this.way.later(() => { if (me !== this.me) return; root.position.copy(to); this.way = null; this.settle(); });
+  }
+  /** Something that goes on every picture until it says it is done. */
+  private along(f: (dt: number) => boolean) { const it = { over: false, f }; this.walks.add(it); return it; }
+  private readonly walks = new Set<{ over: boolean; f: (dt: number) => boolean }>();
+  private turnTo(yaw: number, dt: number, quick = 7) { const r = this.me!.root.rotation, d = Math.atan2(Math.sin(yaw - r.y), Math.cos(yaw - r.y)); r.y += d * Math.min(1, dt * quick); }
+
+  act(a: Act): Promise<void> { void a; return Promise.resolve(); }
+  skip() { this.film?.end(); }
+  scrub(t: number) { void t; }
+  cast(seats: Seat[]) { this.seats.splice(0, this.seats.length, ...seats); for (const c of this.corners.values()) (c as unknown as { cast?: (s: Seat[]) => void }).cast?.(seats); }
+  data<K extends keyof Facts>(what: K, facts: Facts[K]) { this.told.set(what, facts); for (const c of this.corners.values()) c.tell?.(what, facts); }
+  say(id: string, words: string | null) {
+    if (id === "me") { this.talk = words ? { left: Math.min(9, 0.5 + words.length * 0.045), phase: 0 } : null; const me = this.me; if (!words && me) me.face.say.to = 0; }
+    for (const c of this.corners.values()) (c as unknown as { say?: (id: string, w: string | null) => void }).say?.(id, words);
+  }
+
+  // ── where things are ──────────────────────────────────────────────────
+  private find(id: string): Object3D | Vector3 | null {
+    const me = this.me; if (id === "me") return me?.head ?? null; if (id === "me:hand") return me?.grip.R ?? null; if (id === "me:chest") return me?.chest ?? null;
+    return this.corners.get(this.place)?.points.get(id) ?? null;
+  }
+  headAt(id: string, out: Point = { x: 0, y: 0, in: false, unit: 0 }): Point | null {
+    const at = this.find(id); if (!at) return null; const v = at instanceof Vector3 ? this.see.copy(at) : at.getWorldPosition(this.see); const far = this.see.distanceTo(this.stage.cam.position);
+    this.stage.onPage(v, this.p2); out.x = this.p2.x; out.y = this.p2.y; out.in = this.p2.in; out.unit = this.stage.rect.h / 2 / Math.tan((this.stage.cam.fov * Math.PI) / 360) / Math.max(0.1, far); return out;
+  }
+  each(f: () => void) { this.subs.add(f); return () => { this.subs.delete(f); }; }
+  poke(kind: "down" | "move" | "up" | "tap", x: number, y: number): string | null {
+    const p: Point = { x: 0, y: 0, in: false, unit: 0 }; let best: string | null = null, near = 1;
+    const me = this.headAt("me:chest", p); if (me && me.in) { const d = Math.max(Math.abs(x - p.x) / (p.unit * 0.24), Math.abs(y - p.y - p.unit * 0.1) / (p.unit * 0.58)); if (d < near) { near = d * 0.8; best = "me"; } }
+    const c = this.corners.get(this.place); if (c) for (const [id, t] of c.touch) { const v = t.at instanceof Vector3 ? this.see.copy(t.at) : t.at.getWorldPosition(this.see), far = v.distanceTo(this.stage.cam.position); this.stage.onPage(v, this.p2); if (!this.p2.in) continue; const r = Math.max(24, (t.r * this.stage.rect.h) / 2 / Math.tan((this.stage.cam.fov * Math.PI) / 360) / far), d = Math.hypot(x - this.p2.x, y - this.p2.y) / r; if (d < near) { near = d; best = id; } }
+    if (kind === "move") { this.finger = { x, y, left: 2.5 }; } return best;
+  }
+  private finger: { x: number; y: number; left: number } | null = null;
+  hold(id: string | null) { void id; }
+  pause(why: string) { const k = Symbol(why); this.holds.add(k); return () => { this.holds.delete(k); }; }
+  dispose() {
+    this.off = true; cancelAnimationFrame(this.raf); document.removeEventListener("visibilitychange", this.wake); this.canvas.removeEventListener("webglcontextlost", this.lost); this.film?.end(); this.me?.dispose(); this.subs.clear();
+    this.stage.scene.traverse((q) => { const m = q as unknown as { geometry?: { dispose(): void }; material?: { dispose(): void } }; m.geometry?.dispose(); m.material?.dispose(); }); this.stage.dispose();
+  }
+
+  // ── pictures ──────────────────────────────────────────────────────────
+  private ratio() { return Math.min([2, 1.6, 1.25, 1][this.level] ?? 1, window.devicePixelRatio || 1); }
+  private thin() { this.land.thin([1, 0.6, 0.4, 0.25][this.level]! * (this.tools.wide() ? 1 : 0.62)); }
+  private readonly wake = () => { cancelAnimationFrame(this.raf); if (this.off || document.hidden) return; this.last = performance.now(); this.slow = -30; this.raf = requestAnimationFrame(this.picture); };
+  private readonly picture = (now: number) => {
+    if (this.off) return; this.raf = requestAnimationFrame(this.picture); const gone = now - this.last, dt = clamp(gone / 1000, 0, 0.05); this.last = now;
+    // Forty slow pictures in a row, and something is given up. Loading does not count.
+    if (gone > 30 && gone < 250) this.slow++; else this.slow = Math.max(-30, this.slow - 2); if (this.slow > 40) { this.slow = -60; if (this.level < 3) { this.level++; this.stage.size(window.innerWidth, window.innerHeight, this.ratio()); this.thin(); } else if (gone > 60) { this.o.onLost?.("slow"); return; } }
+    if (this.holds.size) { this.after(); return; } this.t += dt; this.tick(dt); this.show();
+  };
+  /** The world moves on by one step. Nothing is drawn. */
+  private tick(dt: number) {
+    const { stage, land, me } = this, air = land.air.u; air.uTime.value += dt; air.uGrey.value += (this.greyTo - air.uGrey.value) * Math.min(1, dt * 2.4);
+    this.film?.step(dt); this.way?.step(dt); for (const w of [...this.walks]) if (!w.f(dt)) { w.over = true; this.walks.delete(w); }
+    if (me) {
+      if (!this.film && !this.way) { this.turnTo(this.stand.yaw, dt); this.idle(dt); }
+      if (this.talk) { const k = this.talk; k.left -= dt; k.phase += dt * 11; me.face.say.to = k.left > 0 ? 0.25 + 0.55 * Math.abs(Math.sin(k.phase) * Math.sin(k.phase * 0.37 + 1)) : 0; if (k.left <= 0) this.talk = null; }
+      me.lookAt(this.gaze(dt)); me.step(dt);
+      stage.under.set(me.root.position.x, me.root.position.y, me.root.position.z); air.uFeet.value[0]!.set(me.root.position.x, me.root.position.y - 0.5, me.root.position.z, 0.3);
+    }
+    this.corners.get(this.place)?.step(dt, this.t); stage.aim(dt);
+  }
+  private readonly at = new Vector3();
+  private gaze(dt: number) {
+    const f = this.finger; if (f) { f.left -= dt; if (f.left <= 0) this.finger = null; else { this.at.set(((f.x - this.stage.rect.x) / this.stage.rect.w) * 2 - 1, 1 - ((f.y - this.stage.rect.y) / this.stage.rect.h) * 2, 0.2).unproject(this.stage.cam); return this.at; } }
+    const s = this.place === "home" ? POSES[this.how.pose]?.sees : undefined, own = this.place === "home" ? null : this.stand.sees; if (s && !this.film) return this.at.set(...s); if (own && !this.film) return own; return this.stage.cam.getWorldPosition(this.eye);
+  }
+  /** A small thing to do now and then, only while he has nothing to say. */
+  private idle(dt: number) {
+    if (this.place !== "home" || this.how.pose !== "you" || this.talk || this.calm) return; this.next -= dt; if (this.next > 0) return; this.next = 13 + Math.random() * 13; const me = this.me!, all = ["stretch", "peer", "mend", "listen", "ponder", "water", "lean"] as const, n = all[Math.floor(Math.random() * all.length)]!;
+    if (me.playing !== "idle") return; void me.play(n, { soft: 0.28 }); const back = () => { if (me === this.me && !this.film && !this.way && me.playing === n) me.play("idle", { soft: 0.32 }); }; this.along((() => { let left = 4.6; return (d: number) => { left -= d; if (left > 0) return true; back(); return false; }; })());
+  }
+  private show() {
+    const { stage, land } = this, c = stage.cam.position, half = stage.half(4) + 0.6; land.see(c.x, stage.spotY, half);
+    for (const [id, k] of this.corners) k.group.visible = id === this.place || (Math.abs(k.box.x - c.x) < k.box.w + half && Math.abs(k.box.y - stage.spotY) < k.box.h + stage.tall);
+    stage.draw(); this.seen++; if (this.seen === 2) this.thin(); this.after();
+  }
+  private after() {
+    const s = this.sky, st = this.stage; st.onPage(SUN, this.p2); s.sunX = this.p2.x; s.sunY = this.p2.y; s.up = clamp((st.spotY - 1.2) / 6.4); s.down = clamp((-st.spotY - 0.4) / 3); s.side = st.cam.position.x; this.o.onSky?.(s); for (const f of this.subs) f();
+  }
+}
+export { ground };
+export type { Pose };
