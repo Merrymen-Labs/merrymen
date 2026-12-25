@@ -38,15 +38,17 @@ before(async () => {
   ({ testDom } = await import("./test-dom"));
   Reflect.deleteProperty(globalThis, "window"); Reflect.deleteProperty(globalThis, "document"); boot.window.close();
   const path = fileURLToPath(new URL("./screens/CreateAgent.tsx", import.meta.url));
+  // The screen's logic lives beside the new world; both files are the screen here.
+  const logic = fileURLToPath(new URL("../world/logic/useCreate.ts", import.meta.url));
   const loader = Module as unknown as { _load: (id: string, parent: { filename?: string }, isMain: boolean) => unknown };
   const load = loader._load;
   const intercepted = mock.method(loader, "_load", function (this: typeof loader, id: string, parent: { filename?: string }, isMain: boolean) {
-    if (parent?.filename === path) {
+    if (parent?.filename === path || parent?.filename === logic) {
       if (id === "@/terminal/usePrivyOwner") return { usePrivyOwner: () => ({ account: { address: OWNER }, did: "did:privy:test" }) };
       if (id === "@/lib/trencher-permission") return { get TRENCHER_FACTORY() { return factory; } };
       if (id === "@/lib/verified-adapter") return { verifiedAdapter: async () => undefined };
-      if (id === "../tier") return { loadTier: async () => null, newAgentQualifies: () => true };
-      if (id === "../account-session") return { fetchAccountForSession: async () => current };
+      if (id === "@/terminal/tier") return { loadTier: async () => null, newAgentQualifies: () => true };
+      if (id === "@/terminal/account-session") return { fetchAccountForSession: async () => current };
       if (id === "@/lib/saved-grant-binding") return { loadRecoveryGrants: () => [], trustedSavedGrant: async (candidate: Grant) => candidate.owner === OWNER };
       if (id === "@/lib/session") return {
         sameGrantPermission,

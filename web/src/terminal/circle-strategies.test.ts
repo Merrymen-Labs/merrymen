@@ -96,7 +96,7 @@ function gatedInWorker(): string[] {
 
 /** The names the PICKER marks as holder-only. */
 function markedInPicker(): string[] {
-  const src = read("./screens/CreateAgent.tsx");
+  const src = read("../world/logic/useCreate.ts");
   return [...src.matchAll(/\{id:"([^"]+)"[^}]*circle:true[^}]*\}/g)].map((x) => x[1]!);
 }
 
@@ -338,8 +338,9 @@ describe("the Circle gate is satisfiable, and the warning is visible", () => {
  */
 describe("whose tokens each screen counts", () => {
   it("CREATE JUDGES THE WALLET ALONE, and says what a new agent does not inherit", async () => {
-    const create = readFileSync(new URL("./screens/CreateAgent.tsx", import.meta.url), "utf8");
-    assert.match(create, /!newAgentQualifies\(tier\)/);
+    const create = read("../world/logic/useCreate.ts") + read("./screens/CreateAgent.tsx");
+    assert.match(create, /const circleShort=[\s\S]{0,120}!newAgentQualifies\(tier\);/);
+    assert.match(create, /\{circleShort && tier && \(\s*<div className="create-locked"/, "and that is what puts the warning on screen");
     assert.match(create, /Your wallet holds \{count\(tier\.holderTokens\)\} \$MERRYMEN/);
     assert.match(create, /stays with\s+that agent — a new agent starts without it/);
     assert.doesNotMatch(create, /tokens \?\? 0/, "an unread count is a dash, not a zero");
@@ -368,8 +369,10 @@ describe("whose tokens each screen counts", () => {
     assert.ok(at > 0);
     const guard = settings.lastIndexOf("{tier?.energyGate && (", at);
     assert.ok(guard > 0 && at - guard < 200, "the paragraph sits directly inside the energyGate guard");
-    const create = readFileSync(new URL("./screens/CreateAgent.tsx", import.meta.url), "utf8");
-    assert.match(create, /tier\.energyGate &&[\s\S]{0,400}Your agent runs at full energy/);
+    assert.match(read("../world/logic/useCreate.ts"), /const energyShort=tier &&\s*tier\.energyGate &&/);
+    const create = read("./screens/CreateAgent.tsx");
+    assert.match(create, /\{energyShort && \(\s*<p className="create-energy">\s*Your agent runs at full energy/);
+    assert.equal(create.split("Your agent runs at full energy").length, 2, "said once, inside that guard");
   });
 
   it("AND SAYS WHAT THE TOKEN IS FOR, and only that", () => {
@@ -411,6 +414,7 @@ describe("every surface says what a short Circle agent still does", () => {
       assert.match(src, SENTENCE, f);
       assert.doesNotMatch(src, /stays? idle until you hold enough/, f);
     }
+    assert.doesNotMatch(flat(read("../world/logic/useCreate.ts")), /stays? idle until you hold enough/);
   });
 
   it("iOS AND ANDROID: the same sentence in the native strings", () => {

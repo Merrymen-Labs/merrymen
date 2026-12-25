@@ -50,6 +50,24 @@ describe("each old screen runs on its lifted logic", () => {
     ]);
   });
 
+  it("the create screen on useCreate, which alone mints the first permission", () => {
+    runsOn("terminal/screens/CreateAgent.tsx", "world/logic/useCreate.ts", "} = useCreate({account,accountFailed,", [
+      "createPrivyOwnedWallet(",
+      "retryGrantHandoff(",
+      "approveMcpCreateSetup(",
+      "recoverableFor(",
+      "needsPermissionReplacement(",
+      "inFlight.current=true",
+      "localStorage.",
+      "void create(",
+    ]);
+    // A click handler hands its event over as the first argument, and create()'s
+    // first argument is "practice or real money". So it is not given out.
+    const given = code("world/logic/useCreate.ts").split("\n  return {\n").at(-1)!;
+    assert.match(given, /\bstartPractising, goLive, createAsChosen\b/);
+    assert.doesNotMatch(given, /\bcreate\b/);
+  });
+
   it("the wallet sign-in on useWalletSignIn", () => {
     runsOn("terminal/HostedControls.tsx", "world/logic/useWalletSignIn.ts", "=useWalletSignIn({onDone});", [
       `method:"personal_sign"`,

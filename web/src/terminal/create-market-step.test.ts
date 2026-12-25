@@ -26,7 +26,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-const SRC = readFileSync(new URL("./screens/CreateAgent.tsx", import.meta.url), "utf8");
+/** What the wizard knows and mints, then what it draws. */
+const SRC = readFileSync(new URL("../world/logic/useCreate.ts", import.meta.url), "utf8")
+  + readFileSync(new URL("./screens/CreateAgent.tsx", import.meta.url), "utf8");
 /** Comments stripped — this file explains its own reasoning at length. */
 const code = SRC.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
 
@@ -71,9 +73,12 @@ describe("adding a coin here does both writes, like everywhere else", () => {
   it("IT IS ADDED AND SELECTED", () => {
     // Same rule as the Settings screen: "know about this" and "trade it" are
     // two different writes, and hiding the second is what made it a trap.
-    const at = code.indexOf("add coin");
+    const at = code.indexOf(">add coin</button>");
     assert.ok(at > 0, "the control must exist");
-    const handler = code.slice(code.lastIndexOf("onClick", at) - 1200, at);
+    assert.match(code.slice(code.lastIndexOf("onClick", at), at), /^onClick=\{addCoin\}$/, "and it runs the one handler");
+    const add = code.indexOf("const addCoin=()=>{");
+    assert.ok(add > 0);
+    const handler = code.slice(add, code.indexOf("\n  };", add));
     assert.match(handler, /setWizardTokens/);
     assert.match(handler, /setBasket/);
   });

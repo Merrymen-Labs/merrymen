@@ -35,7 +35,9 @@ import { EN } from "@/lib/messages/en";
 /** The screen's hook decides what a signature seals; SCREEN is the drawing that asks. */
 const SRC = readFileSync(new URL("../world/logic/useSpotGrant.ts", import.meta.url), "utf8");
 const SCREEN = readFileSync(new URL("./screens/Wallet.tsx", import.meta.url), "utf8");
-const CREATE = readFileSync(new URL("./screens/CreateAgent.tsx", import.meta.url), "utf8");
+/** The wizard, the same way: what it knows and mints, then what it draws. */
+const CREATE = readFileSync(new URL("../world/logic/useCreate.ts", import.meta.url), "utf8")
+  + readFileSync(new URL("./screens/CreateAgent.tsx", import.meta.url), "utf8");
 
 /** The body of a named function, so a rule cannot be matched from a neighbour. */
 const fn = (name: string): string => {

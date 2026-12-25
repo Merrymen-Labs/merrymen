@@ -26,14 +26,14 @@ describe("the token-add forms refuse the energy reserve", () => {
   });
 
   it("CREATE REFUSES IT BEFORE THE WIZARD LIST GROWS", () => {
-    const src = read("./screens/CreateAgent.tsx");
+    const src = read("../world/logic/useCreate.ts");
     const guard = src.indexOf("if(isEnergyReserveToken(candidate.address))");
     const add = src.indexOf("setWizardTokens(t=>[...t,candidate as CustomToken])");
     assert.ok(guard > 0 && add > guard, "the reserve is refused before it is added");
   });
 
   it("neither refusal talks about price", () => {
-    for (const p of ["../world/logic/useSettingsForm.ts", "./screens/Settings.tsx", "./screens/CreateAgent.tsx"]) {
+    for (const p of ["../world/logic/useSettingsForm.ts", "./screens/Settings.tsx", "../world/logic/useCreate.ts", "./screens/CreateAgent.tsx"]) {
       const src = read(p);
       for (const line of src.split("\n").filter((l) => l.includes("your agent's energy, not a coin it trades"))) {
         assert.doesNotMatch(line, /\bprice\b|\breturns\b|\bprofit/i, `${p}: ${line.trim()}`);
