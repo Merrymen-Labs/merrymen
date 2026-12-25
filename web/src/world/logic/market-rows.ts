@@ -265,6 +265,10 @@ function buyable(grant: MarketInput["grant"]): ReadonlySet<string> {
   return new Set(STOCK_TOKENS.filter((t) => (TRADEABLE_SYMBOLS as readonly string[]).includes(t.symbol) && sells.has(t.address.toLowerCase())).map((t) => t.symbol));
 }
 
+/** Stocks for which nobody publishes a price on the chain. That is so about the stock, and no reading that failed: looking again does not help. */
+const UNPRICED = new Set(STOCK_TOKENS.filter((t) => t.chainlinkFeed === null).map((t) => t.address.toLowerCase()));
+export const isUnpriced = (id: string): boolean => UNPRICED.has(id.toLowerCase());
+
 function stocksOf(s: MarketSources, canBuy: ReadonlySet<string>, buys: ReadonlyMap<string, Buys>): StockRow[] {
   const read = new Map(rowsOf(rawOf(s.market.body)?.tokens).map((t) => [addressOf(t.address), t]));
   const rows = STOCK_TOKENS.map((t): StockRow => {

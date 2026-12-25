@@ -6,7 +6,7 @@ import { seedOf } from "../../kit/hand";
 import { Touch } from "../../kit/touch";
 import { useWorld } from "../../frame/frame";
 import { useLooks } from "../../logic/looks";
-import type { CoinRow, LaunchRow, NamedBuys, Order, Span, StockRow } from "../../logic/market-rows";
+import { isUnpriced, type CoinRow, type LaunchRow, type NamedBuys, type Order, type Span, type StockRow } from "../../logic/market-rows";
 import { coinHref } from "../../logic/place";
 import { agoInFull, agoWords, ageWords } from "../../logic/when";
 import type { Say } from "../../words";
@@ -59,7 +59,7 @@ export const LaunchLine = memo(function LaunchLine({ row, light, nowMs, say, cur
 });
 
 export const StockLine = memo(function StockLine({ row, nowMs, say, current, q }: { row: StockRow; nowMs: number; say: Words; current?: boolean; q?: string }) {
-  const when = row.priceUsd === null ? say("priceUnread") : row.priceAtMs === null ? say("priceNoTime") : nowMs - row.priceAtMs < 60_000 ? say("priceNow") : say("priceFrom", { ago: agoWords(row.priceAtMs, nowMs) }), name = row.name ?? row.symbol;
+  const when = row.priceUsd === null ? say(isUnpriced(row.id) ? "priceNone" : "priceUnread") : row.priceAtMs === null ? say("priceNoTime") : nowMs - row.priceAtMs < 60_000 ? say("priceNow") : say("priceFrom", { ago: agoWords(row.priceAtMs, nowMs) }), name = row.name ?? row.symbol;
   return <Line id={row.id} href={coinHref(row.id)} current={current} art={<Lantern seed={row.id} kind="stock" size={31} light={row.today === null ? 0 : 2} />} name={<Lit text={name} q={q} />} by={<Lit text={row.symbol} q={q} />} right={price(row.priceUsd)}
     said={say("rowStock", { name, symbol: row.symbol, price: price(row.priceUsd), when: row.priceUsd !== null && row.priceAtMs !== null && nowMs - row.priceAtMs >= 60_000 ? say("priceFrom", { ago: agoInFull(row.priceAtMs, nowMs) }) : when, today: row.halted === true ? say("halted") : row.today === null ? say("unread") : say("today", { change: changeSaid(row.today, ears(say)) }) })}
     under={<><Fig quiet>{row.halted === true ? say("halted") : when}</Fig><span className="mk-fig" data-last data-way={tone(row.today)}>{row.today === null ? say("todayUnread") : say("today", { change: change(row.today) })}</span></>} />;

@@ -41,7 +41,7 @@ export const MARKET = {
   // Stocks
   stocksMine: "{name} can buy {n} of these.", stocksAny: "An agent can buy {n} of these.", stocksNone: "{name} can buy none of these.",
   stocksWatch: "{n} to watch only", notInBasket: "Not in the basket yet", openBasket: "Open the basket", toldCoins: "You said coins only.", changeThat: "Change that",
-  priceFrom: "price from {ago}", priceNow: "price from this minute", priceUnread: "price not read", priceNoTime: "price without a time",
+  priceFrom: "price from {ago}", priceNow: "price from this minute", priceUnread: "price not read", priceNone: "no published price", priceNoTime: "price without a time",
   pullHint: "Pull one to the left to ask for it.", pullAsk: "Ask {name}", pullOpen: "Open", agent: "your agent", or: "or", otherAmounts: "Ask for another amount",
   today: "{change} today", todayUnread: "– today", halted: "trading is halted",
 

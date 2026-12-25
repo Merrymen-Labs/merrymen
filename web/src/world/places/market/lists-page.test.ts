@@ -8,6 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { STOCK_TOKENS } from "@merrymen/core";
 import { json, NOW, open, PEPE, sec, type Server } from "../../stand-in";
 import { sayOf } from "../../words";
 import { MARKET } from "./words";
@@ -54,4 +55,16 @@ describe("Trending", () => {
     await at("/markets", lists({ fetchedAt: AT + 30, rows: [], fresh: [] }), (p) => { assert.match(p.hill(), /Nothing passed our bar today\.\s*We looked at 212 coins\./); assert.doesNotMatch(p.hill(), /our trouble/i); });
     await at("/markets", lists({ fetchedAt: AT + 40, rows: [], scanned: 0, indexUnreachable: true, fresh: [], chain: { launchpad: false, meta: false, facts: false, clock: false } }), (p) => { assert.match(p.hill(), /That is our trouble\.\s*It does not mean nothing trades\./); assert.doesNotMatch(p.hill(), /Nothing passed our bar/); assert.ok(p.find(say("again"))); });
   });
+});
+
+describe("Stocks", () => {
+  // Bloom Energy is on our list and nobody publishes a price for it on the chain. "Not read" says that it is our trouble and will pass.
+  const none = STOCK_TOKENS.find((t) => t.chainlinkFeed === null)!, some = STOCK_TOKENS.find((t) => t.symbol === "NVDA")!;
+  const stock = (t: typeof none, priceUsd: number | null) => ({ symbol: t.symbol, name: t.name, kind: "stock", address: t.address, logo: "", priceUsd, priceUpdatedAt: priceUsd === null ? null : AT, paused: false, uiMultiplier: 1, rialtoLiquid: true, volume24hUsd: null, holders: null });
+  const row = (p: Page, t: typeof none) => { const e = p.container.querySelector<HTMLElement>(`a.mk-row-in[href="/t/${t.address.toLowerCase()}"]`); assert.ok(e, `${t.symbol} is not in: ${p.text()}`); return `${e.textContent} ${e.getAttribute("aria-label")}`; };
+  const look = async (rows: unknown[], see: (p: Page) => void) => { const p = await open("/markets#stocks", { answer: (url) => (url.endsWith("/api/market") ? json({ source: "db", tokens: rows }) : null) }); try { see(p); } finally { await p.done(); } };
+  it("one that has no published price is told apart from one whose price we could not read", () => look([stock(none, null), stock(some, null)], (p) => {
+    assert.ok(row(p, none).includes(say("priceNone"))); assert.ok(!row(p, none).includes(say("priceUnread"))); assert.ok(row(p, some).includes(say("priceUnread"))); assert.ok(!row(p, some).includes(say("priceNone")));
+  }));
+  it("and a price that somebody does give for it is shown like any other", () => look([stock(none, 31.5)], (p) => { assert.match(row(p, none), /\$31\.50/); assert.ok(!row(p, none).includes(say("priceNone"))); }));
 });
