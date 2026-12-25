@@ -1,5 +1,5 @@
 /**
- * $MERRYMEN AND THE BOWL. Never a word about a price; what nobody could read is never a nought and never "you hold none";
+ * $MERRYMEN AND THE BOWL. The one word about its price is that nobody promises any; what nobody could read is never a nought and never "you hold none";
  * a height says only what it gives today; and a wallet is linked by its signature and by nothing else.
  */
 import assert from "node:assert/strict";
@@ -17,7 +17,7 @@ const coin = async (w: Server, look: (p: Page) => void | Promise<void>) => {
   const p = await open(w.at ?? "/money#merrymen", w.s ?? {}, { before: (win) => { (win as unknown as { ethereum?: object }).ethereum = w.eth; (globalThis as { ethereum?: object }).ethereum = w.eth; }, answer: (url, init) => { const u = new URL(url, "https://app.example.test"), how = init?.method ?? "GET"; if (u.pathname === "/api/tier") return w.tier === undefined ? Response.json(TIER) : Response.json({ ...TIER, ...w.tier }); if (u.pathname !== "/api/holder") return null; if (how === "PATCH") return Response.json({ linked: null, reads: "login", proof: null, ...w.holder }); if (how === "GET") return Response.json({ message: `Link ${u.searchParams.get("holder")}. This moves no funds.`, nonce: "n7" }); return w.link?.() ?? Response.json({ ok: true }); } });
   try { await look(p); } finally { Reflect.deleteProperty(globalThis, "ethereum"); await p.done(); }
 };
-const PRICE = /price|worth|profit|return|invest|moon|pump|cheap/i;
+const PRICE = /price|worth|profit|return|invest|moon|pump|cheap/i, NONE = "That is all it gives. Nobody promises you anything about its price.";
 
 describe("what a height gives", () => {
   it("is read off the table the service goes by", () => { assert.deepEqual(CIRCLE_TIERS.map((_, i) => givesAt(i, true)), ["all", "nothing", "both", "nothing"]); assert.deepEqual(CIRCLE_TIERS.map((_, i) => givesAt(i, false)), ["all", "nothing", "ways", "nothing"]); assert.equal(CIRCLE_TIERS[2]!.minTokens, ENERGY.fullTokens); });
@@ -25,7 +25,11 @@ describe("what a height gives", () => {
 });
 
 describe("how many there are", () => {
-  it("the sum, its two parts, and one's own height", () => coin({}, (p) => { has(p, "You hold 104,300.", "98,000", "In Robin's account", "6,300", "A full day of thinking, two more ways to trade, and what the scout finds"); assert.equal(here(p), "100,000"); assert.equal(p.find("ways to trade")?.getAttribute("href"), "/settings#way"); assert.equal(p.find("scout")?.getAttribute("href"), "/alpha"); assert.equal(writes(p).length, 0); assert.doesNotMatch(p.text(), PRICE); }));
+  it("the sum, its two parts, and one's own height", () => coin({}, (p) => { has(p, "You hold 104,300.", "98,000", "In Robin's account", "6,300", "A full day of thinking, two more ways to trade, and what the scout finds"); assert.equal(here(p), "100,000"); assert.equal(p.find("ways to trade")?.getAttribute("href"), "/settings#way"); assert.equal(p.find("scout")?.getAttribute("href"), "/alpha"); assert.equal(writes(p).length, 0); }));
+  it("that nobody promises anything about its price stands under every tree, counted or not, and it is all that is said of one", async () => {
+    const none = { tokens: null, holderTokens: null, agentTokens: null, source: null };
+    for (const w of [{}, { tier: { tokens: 0, holderTokens: 0, agentTokens: 0 } }, { tier: { why: "unreadable", ...none } }, { s: { signedIn: false }, tier: { why: "sign-in", ...none } }] as Server[]) await coin(w, (p) => { assert.equal(p.text().split(NONE).length, 2, p.text()); assert.doesNotMatch(p.text().replace(NONE, ""), PRICE); });
+  });
   it("where nothing is measured by them, thinking is not offered as something to buy", () => coin({ tier: { energyGate: false } }, (p) => { hasNot(p, "day of thinking"); has(p, "Two more ways to trade"); }));
   it("one short of it: the height below, and not a word that it is reached", () => coin({ tier: { tokens: 99_999, holderTokens: 99_999, agentTokens: 0 } }, (p) => assert.equal(here(p), "10,000")));
   it("nobody could count: no nought, no height, and a way to ask again", () => coin({ tier: { why: "unreadable", tokens: null, holderTokens: null, agentTokens: null, source: null } }, (p) => { has(p, "We couldn't count.", "That is our read, not your wallet."); hasNot(p, "You hold", "You are here"); assert.equal(here(p), null); assert.ok(p.find("Try again")); }));

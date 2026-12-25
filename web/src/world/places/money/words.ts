@@ -176,7 +176,7 @@ export const MONEY = {
   // ── $MERRYMEN ──
   tkHave: "You hold {n}.", tkNone: "You hold none yet.", tkNoneHere: "None counts here yet.", tkUnread: "We couldn't count.", tkUnreadWhy: "That is our read, not your wallet.", tkNobody: "No wallet of yours counts just now.", tkOut: "Sign in, and we count yours.",
   tkLogin: "In your sign-in's wallet", tkLinked: "In the wallet you linked", tkFile: "In the wallet from your settings", tkAgent: "In {name}'s account",
-  tkToday: "What it gives today", tkHere: "You are here", tkAll: "Everything else. The app is open to everybody.", tkThink: "A full day of thinking", tkBoth: "A full day of thinking, two more {ways}, and what the {scout} finds", tkWays: "Two more {ways}, and what the {scout} finds", tkWaysGo: "ways to trade", tkScout: "scout", tkNothing: "Nothing more today",
+  tkToday: "What it gives today", tkHere: "You are here", tkAll: "Everything else. The app is open to everybody.", tkThink: "A full day of thinking", tkBoth: "A full day of thinking, two more {ways}, and what the {scout} finds", tkWays: "Two more {ways}, and what the {scout} finds", tkWaysGo: "ways to trade", tkScout: "scout", tkNothing: "Nothing more today", tkOnly: "That is all it gives. Nobody promises you anything about its price.",
   tkLater: "And later", tkLaterFee: "{a}, {b} or {c} off the fee, from branch to branch. No fee is collected today.", tkLaterVoice: "A voice in what we build next. It counts once, three times or ten times. It is advice, and decides nothing by itself.",
   tkCoin: "The coin itself", tkOwn: "On your own machine the wallet that counts stands in your settings file, as holderAddress.",
   // the ones in another wallet

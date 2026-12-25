@@ -21,70 +21,19 @@
  * picker keeps its own flag and this test is the seam: add a strategy to the
  * gate without marking it here and this fails, which is the only way the next
  * one does not repeat the report above.
+ *
+ * WHAT STANDS ON THE PAGES IS PROVEN WHERE IT STANDS, drawn whole: the mark and
+ * the reader's own standing while an agent is made (world/places/outside/
+ * strategy.test.ts) and in Settings (world/places/settings/way.test.ts), the
+ * lock on Home and in the talk, and where "See how" leads (world/places/home/
+ * lock.test.ts).
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
-import React from "react";
-import { autonomyOf } from "@merrymen/core";
-import type { TierView } from "@/app/api/tier/route";
-import type { FleetRecoveryView } from "../../../worker/src/fleet-recovery";
-import type { ChatController } from "./chat-controller";
-import type { LiveMine } from "./live";
-import { Agent } from "./screens/Agent";
-import { isStrategyId, type StrategyId } from "./strategy";
-import { UNREADABLE_TIER } from "./tier";
-import { json, testDom } from "./test-dom";
+import { newAgentQualifies, UNREADABLE_TIER } from "./tier";
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-const noop = () => {};
-const WARNING = "Example worker warning, unrelated to energy";
-const LOW_TIER: TierView = { ...UNREADABLE_TIER, why: "ok", holderTokens: 60_000, agentTokens: 39_999,
-  tokens: 99_999, bonusStrategies: false, agentAccount: `0x${"1".repeat(40)}` };
-const HELD: FleetRecoveryView = { state: "history-only", tradingPaused: true, history: "available",
-  memory: "unknown", checkedAt: 1_791_111_100, lastVerifiedHeartbeatAt: null };
-const MINE: LiveMine = { name: "Example Robin", slug: "example", handle: null, owner: "you", mode: "live",
-  equity: 100, chg24: null, moves: [], thesis: null, statusLabel: "LIVE",
-  glance: { id: "custom", label: "", cashUsd: 90 }, autonomy: autonomyOf({ mode: "live", liveBlocker: null }),
-  notice: { level: "warn", message: WARNING, at: "2026-10-04T00:00:00Z" } };
-
-/** Mount the real screen and resolve its own authenticated tier read without any network. */
-async function withAgent(options: { strategy?: StrategyId; tier?: TierView; liveBlocker?: string; recovery?: FleetRecoveryView },
-  inspect: (container: HTMLElement) => void) {
-  const ui = testDom(), originalFetch = globalThis.fetch;
-  const saved = new Map(["ResizeObserver", "self"].map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
-  Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, writable: true,
-    value: class { observe() {} unobserve() {} disconnect() {} } });
-  Object.defineProperty(globalThis, "self", { configurable: true, writable: true, value: ui.dom.window });
-  const calls: { url: string; method: string }[] = [];
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input); calls.push({ url, method: init?.method ?? "GET" });
-    if (url === "/api/tier") return json(options.tier ?? LOW_TIER);
-    if (url === "/api/proposals") return json({ proposals: [], covered: [], why: null });
-    return json({ error: "not scripted" }, 404);
-  }) as typeof fetch;
-  ui.dom.window.localStorage.setItem("merrymen:trencher-fast:v2:dismissed", "yes");
-  const chat = { draft: "", setDraft: noop, proposal: null, setProposal: noop, confirming: false,
-    messages: [], sending: false, streaming: "", ceiling: 10 } as unknown as ChatController;
-  try {
-    await ui.render(React.createElement(Agent, { mine: { ...MINE, recovery: options.recovery,
-      glance: { ...MINE.glance, id: options.strategy ?? "custom" } }, tokens: [], perTrade: 10, perDay: 50,
-      stopped: false, chat, liveBlocker: options.liveBlocker ?? null, chainId: 4663, onToken: noop,
-      onDeposit: noop, onWithdraw: noop, onLimits: noop, onResign: noop, onSettings: noop }));
-    assert.ok(calls.every(call => call.method === "GET"), "rendering banners cannot mutate settings, permissions or orders");
-    assert.equal(calls.filter(call => call.url === "/api/tier").length, 1, "standing comes from the screen's tier read");
-    inspect(ui.container);
-  } finally {
-    try { await ui.close(); }
-    finally {
-      globalThis.fetch = originalFetch;
-      for (const [name, descriptor] of saved) {
-        if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-        else Reflect.deleteProperty(globalThis, name);
-      }
-    }
-  }
-}
 
 /** The names the WORKER refuses to run for a non-holder. */
 function gatedInWorker(): string[] {
@@ -117,14 +66,6 @@ describe("the picker marks what the worker gates", () => {
     for (const s of markedInPicker()) {
       assert.ok(gated.includes(s), `${s} is marked holder-only but the worker does not gate it`);
     }
-  });
-
-  it("AND THE MARK SAYS WHAT HAPPENS IF YOU PICK IT ANYWAY", () => {
-    // A badge alone is a label. The sentence is what stops somebody funding an
-    // agent that will not trade.
-    const src = read("./screens/CreateAgent.tsx");
-    assert.match(src, /Runs only while you hold \$MERRYMEN/);
-    assert.match(src, /opens nothing new until you do/);
   });
 
   it("and the gate itself is still where the test thinks it is", () => {
@@ -206,124 +147,14 @@ describe("the Circle gate is satisfiable, and the warning is visible", () => {
     assert.ok(!/settings\??\.holderAddress/.test(fn.slice(0, fn.indexOf("\n}\n"))), "the self-declared field must not be read");
   });
 
-  it("and a worker warning now reaches a screen that ships", async () => {
+  it("and a worker warning is read off the feed at all", () => {
     // Every gate that reports itself with addEvent() and nothing else was
     // invisible: /api/feed selected the events table, live.ts had no field for
-    // it, and the only renderer sits in a route that returns null.
+    // it, and the only renderer sat in a route that returned null. That the
+    // pages draw it, and what goes before it, is world/places/home/lock.test.ts.
     const live = readFileSync(new URL("./live.ts", import.meta.url), "utf8");
     assert.match(live, /notice\?: \{ level: string; message: string; at: string \} \| null;/);
     assert.match(live, /e\.level === "warn" \|\| e\.level === "err"/);
-    await withAgent({}, page => {
-      const notice = page.querySelector(".desk-notice");
-      assert.equal(notice?.textContent, WARNING);
-      assert.ok(page.querySelector(".desk-conversation")!.contains(notice), "the warning scrolls with the conversation");
-      assert.equal(page.querySelector(".desk-blocked, .desk-circle-locked, .agent-recovery"), null);
-    });
-  });
-
-  it("and the blocker still outranks it, because one is resolved and one is a log line", async () => {
-    await withAgent({ liveBlocker: "dead-policy", strategy: "even-keel" }, page => {
-      const blocked = page.querySelector(".desk-blocked"), circle = page.querySelector(".desk-circle-locked");
-      assert.ok(blocked, "a resolved permission fault remains visible");
-      assert.match(blocked.textContent!, /Renew it on the wallet page/);
-      assert.ok(circle, "the independent strategy standing remains visible below the blocker");
-      assert.ok(blocked.compareDocumentPosition(circle) & 4, "the resolved blocker renders before the Circle banner");
-      assert.ok(!page.querySelector(".desk-conversation")!.contains(blocked), "the resolved blocker stays pinned");
-      assert.equal(page.querySelector(".desk-notice"), null, "a generic log warning cannot compete with either condition");
-    });
-    await withAgent({ liveBlocker: "dead-policy" }, page => {
-      assert.ok(page.querySelector(".desk-blocked"));
-      assert.equal(page.querySelector(".desk-circle-locked, .desk-notice"), null);
-    });
-  });
-
-  it("a Circle lock suppresses the generic notice and reports the combined standing", async () => {
-    for (const strategy of gatedInWorker()) {
-      assert.ok(isStrategyId(strategy), `${strategy}: the terminal must recognize every worker-gated strategy`);
-      await withAgent({ strategy }, page => {
-        const circle = page.querySelector(".desk-circle-locked");
-        assert.ok(circle, `${strategy}: the holder-only strategy has a persistent banner`);
-        assert.match(circle.textContent!, /wallet and my account hold 100,000 \$MERRYMEN between them — right now 99,999/);
-        assert.equal(page.querySelector(".desk-blocked, .desk-notice"), null);
-      });
-    }
-    const tier = { ...LOW_TIER, agentTokens: 40_000, tokens: 100_000, bonusStrategies: true };
-    await withAgent({ strategy: "even-keel", tier }, page => {
-      assert.equal(page.querySelector(".desk-circle-locked"), null, "the current agent's tokens qualify the combined standing");
-      assert.equal(page.querySelector(".desk-notice")?.textContent, WARNING);
-    });
-  });
-
-  it("unread and signed-out standing never becomes a claimed zero balance", async () => {
-    await withAgent({ strategy: "even-keel", tier: UNREADABLE_TIER }, page => {
-      const circle = page.querySelector(".desk-circle-locked");
-      assert.ok(circle);
-      assert.match(circle.textContent!, /We couldn't read your \$MERRYMEN balance/);
-      assert.doesNotMatch(circle.textContent!, /right now 0|you hold 0/);
-      assert.equal(page.querySelector(".desk-notice"), null);
-    });
-    await withAgent({ strategy: "even-keel", tier: { ...UNREADABLE_TIER, why: "sign-in" } }, page => {
-      assert.equal(page.querySelector(".desk-circle-locked"), null, "signed-out standing is not proof of a strategy lock");
-      assert.equal(page.querySelector(".desk-notice")?.textContent, WARNING);
-    });
-  });
-
-  it("recovery outranks stale Circle, permission and worker notices without offering a rearm remedy", async () => {
-    for (const liveBlocker of [undefined, "dead-policy", "live-not-enabled"]) await withAgent({
-      strategy: "even-keel", tier: LOW_TIER, liveBlocker, recovery: HELD,
-    }, page => {
-      assert.match(page.querySelector(".agent-recovery")!.textContent!, /Trading paused for recovery/);
-      assert.equal(page.querySelector(".desk-circle-locked, .desk-blocked, .desk-note, .desk-notice"), null);
-      assert.ok(!page.textContent!.includes(WARNING));
-      assert.doesNotMatch(page.textContent!, /Fix it — re-sign my permission|Start live trading|Merry Circle strategy — it opens nothing/);
-    });
-  });
-
-  it("AND THE CIRCLE BLOCK IS ITS OWN BANNER, not a line in the log slot", () => {
-    // "The app should warn more eye-catching when someone has chosen a
-    // holder-only strategy and don't have access to it… I had to go to
-    // /api/circle to check that and that's not good for normies."
-    //
-    // The notice slot renders the newest warn EVENT, and the Circle warn is
-    // written once per process behind a latch — so hours later it has aged out
-    // of the feed's window and the slot shows something else, or nothing. A
-    // permanent condition cannot be reported by a transient log line.
-    const agent = read("../world/logic/useTalk.ts") + read("./screens/Agent.tsx");
-    assert.match(agent, /\{circleLocked && \(/);
-    assert.match(agent, /desk-circle-locked/);
-    // Derived from the reader's own standing, so it is true on first paint.
-    assert.match(agent, /isCircleStrategyId\(mine\.glance\.id\) && tier !== null/);
-    // And it must not fire while the tier is still unknown — an unread balance
-    // is not a locked one.
-    assert.match(agent, /tier\.why !== "sign-in" && !tier\.bonusStrategies/);
-  });
-
-  it("AND IT NAMES THE REMEDIES, NONE OF THEM \"ADD FUNDS\"", () => {
-    // THIS ASSERTION USED TO RUN THE OTHER WAY. It pinned "Adding funds won't
-    // change it", which was true while only the owner's own wallet counted and
-    // stopped being true the day an agent could turn USDG into its own
-    // $MERRYMEN (the get-energy command). A funded owner told money is not the
-    // fix is exactly the owner who needs to hear that, converted, it is.
-    //
-    // What is pinned now: the count is the COMBINED one — the owner's wallet
-    // and the agent's account, "between them" — the remedies are named, and an
-    // unread balance is never defaulted to a zero.
-    const agent = read("../world/logic/useTalk.ts") + read("./screens/Agent.tsx");
-    assert.doesNotMatch(agent, /Adding funds won't change it/);
-    assert.match(agent, /between them/);
-    // Inside a template literal, so it is a plain apostrophe rather than the
-    // JSX entity the surrounding markup uses.
-    assert.match(agent, /ask me to get my \$MERRYMEN/);
-    assert.doesNotMatch(agent, /tokens \?\? 0/, "an unread balance rendered as 'you hold 0'");
-  });
-
-  it("and the picker shows the same standing at the moment of choosing", () => {
-    const create = readFileSync(new URL("./screens/CreateAgent.tsx", import.meta.url), "utf8");
-    assert.match(create, /create-locked/);
-    assert.match(create, /This one won&apos;t run yet/);
-    // An unreadable balance is its own answer there too, never "you hold too
-    // little" — somebody would go and buy more on the strength of our outage.
-    assert.match(create, /That&apos;s our read failing, not your wallet/);
   });
 });
 
@@ -332,19 +163,12 @@ describe("the Circle gate is satisfiable, and the warning is visible", () => {
  * THE AGENT DOES NOT EXIST YET.
  *
  * /api/tier's `tokens` and `bonusStrategies` are the combined figure the worker
- * counts. That is the right answer on the desk and in Settings, about the agent
- * that exists. It is the wrong answer in the create flow: a new agent is a new,
- * empty account, and the old one's $MERRYMEN stays with the old one.
+ * counts. That is the right answer on Home, in the talk and in Settings, about
+ * the agent that exists. It is the wrong answer while one is made: a new agent
+ * is a new, empty account, and the old one's $MERRYMEN stays with the old one.
  */
-describe("whose tokens each screen counts", () => {
-  it("CREATE JUDGES THE WALLET ALONE, and says what a new agent does not inherit", async () => {
-    const create = read("../world/logic/useCreate.ts") + read("./screens/CreateAgent.tsx");
-    assert.match(create, /const circleShort=[\s\S]{0,120}!newAgentQualifies\(tier\);/);
-    assert.match(create, /\{circleShort && tier && \(\s*<div className="create-locked"/, "and that is what puts the warning on screen");
-    assert.match(create, /Your wallet holds \{count\(tier\.holderTokens\)\} \$MERRYMEN/);
-    assert.match(create, /stays with\s+that agent — a new agent starts without it/);
-    assert.doesNotMatch(create, /tokens \?\? 0/, "an unread count is a dash, not a zero");
-    const { newAgentQualifies, UNREADABLE_TIER } = await import("./tier");
+describe("whose tokens count for a new agent", () => {
+  it("THE WALLET ALONE, and an unread one never qualifies", () => {
     const t = { ...UNREADABLE_TIER, why: "ok" as const, needTokens: 100_000 };
     assert.equal(newAgentQualifies({ ...t, holderTokens: 100_000, tokens: 100_000, bonusStrategies: true }), true);
     assert.equal(
@@ -353,33 +177,6 @@ describe("whose tokens each screen counts", () => {
       "the current agent's 40,000 does not come with a new one",
     );
     assert.equal(newAgentQualifies({ ...t, holderTokens: null }), false, "an unread wallet never qualifies");
-  });
-
-  it("SETTINGS STATES THE COMBINED FIGURE about the agent that exists", () => {
-    const settings = readFileSync(new URL("./screens/Settings.tsx", import.meta.url), "utf8");
-    assert.match(settings, /Your wallet and your agent&apos;s account hold \{count\(tier\.tokens\)\} \$MERRYMEN/);
-    assert.doesNotMatch(settings, /tier\.tokens \?\? 0/);
-  });
-
-  it("THE ENERGY LINE SHOWS ONLY WHILE THE DEPLOYMENT GATES ENERGY — as CreateAgent's does", () => {
-    // The gate is off until an operator turns it on; describing a throttle
-    // while nothing is limited is a false reason to buy.
-    const settings = readFileSync(new URL("./screens/Settings.tsx", import.meta.url), "utf8");
-    const at = settings.indexOf("On the hosted service your agent runs at full energy");
-    assert.ok(at > 0);
-    const guard = settings.lastIndexOf("{tier?.energyGate && (", at);
-    assert.ok(guard > 0 && at - guard < 200, "the paragraph sits directly inside the energyGate guard");
-    assert.match(read("../world/logic/useCreate.ts"), /const energyShort=tier &&\s*tier\.energyGate &&/);
-    const create = read("./screens/CreateAgent.tsx");
-    assert.match(create, /\{energyShort && \(\s*<p className="create-energy">\s*Your agent runs at full energy/);
-    assert.equal(create.split("Your agent runs at full energy").length, 2, "said once, inside that guard");
-  });
-
-  it("AND SAYS WHAT THE TOKEN IS FOR, and only that", () => {
-    const settings = readFileSync(new URL("./screens/Settings.tsx", import.meta.url), "utf8");
-    assert.match(settings, /\$MERRYMEN buys\s+capacity, nothing else — we make no promise about its price\./);
-    assert.match(settings, /Stop-losses, take-profits and your own orders are never limited; its own AI\s+reviews — including of its open positions — are paced along with the rest\./);
-    assert.doesNotMatch(settings, /Selling, stop-losses/, "an exit the AI decides is paced; 'selling is never limited' was false");
   });
 });
 
@@ -400,21 +197,11 @@ const SENTENCE = /leaves\s+its\s+basket\s+as\s+it\s+is;\s+positions\s+in\s+a\s+c
 const flat = (src: string) => src.replace(/"\s*\+\s*"/g, "").replace(/\s+/g, " ");
 
 describe("every surface says what a short Circle agent still does", () => {
-  it("THE WEB BANNER: it opens nothing new, leaves its basket as it is, and says nothing about closing what it holds", () => {
-    const agent = read("../world/logic/useTalk.ts") + read("./screens/Agent.tsx");
-    assert.match(agent, /is a Merry Circle strategy — it opens nothing new right now\./);
-    assert.match(flat(agent), SENTENCE);
-    assert.doesNotMatch(agent, /still closes what it holds/, "the strategy's own sells do not run below the tier");
-    assert.doesNotMatch(agent, /it isn&apos;t running/, "class exits run below the tier");
-  });
-
-  it("SETTINGS AND CREATE, WEB: the same sentence, never 'stay idle'", () => {
-    for (const f of ["./screens/Settings.tsx", "./screens/CreateAgent.tsx"]) {
-      const src = flat(read(f));
-      assert.match(src, SENTENCE, f);
-      assert.doesNotMatch(src, /stays? idle until you hold enough/, f);
-    }
-    assert.doesNotMatch(flat(read("../world/logic/useCreate.ts")), /stays? idle until you hold enough/);
+  it("THE WEB: the same end of it, in Settings and while an agent is made", () => {
+    // What they say in full, and that none of them says "idle", is drawn and
+    // read in way.test.ts and strategy.test.ts (named at the top).
+    const tail = /positions in a class vault are still closed by their own exit rules/;
+    for (const f of ["../world/places/settings/words.ts", "../world/places/outside/setup-steps.tsx"]) assert.match(flat(read(f)), tail, f);
   });
 
   it("iOS AND ANDROID: the same sentence in the native strings", () => {

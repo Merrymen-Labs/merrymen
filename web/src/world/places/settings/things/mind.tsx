@@ -35,5 +35,6 @@ export function Model() {
 /** Where his $MERRYMEN is counted. Linking another wallet is a signature, and has a page of its own. */
 export function Holder() {
   const { form, say } = useTent(), t = form.tier;
-  return <><p className="s-means">{t === null || t.why === "sign-in" ? null : t.why === "unreadable" || t.tokens === null ? say("holder_unread") : say("holder_count", { n: t.tokens.toLocaleString("en-US") })}</p><Plate small href="/you#merrymen">{say("holder_go")}</Plate></>;
+  // My thinking is limited by it only where the service limits thinking at all; said elsewhere, it would be a false reason to buy any.
+  return <><p className="s-means">{say(t?.energyGate ? "holder_mThink" : "holder_mWays")}</p><p className="s-means">{t === null || t.why === "sign-in" ? null : t.why === "unreadable" || t.tokens === null ? say("holder_unread") : say("holder_count", { n: t.tokens.toLocaleString("en-US") })}</p><Plate small href="/you#merrymen">{say("holder_go")}</Plate></>;
 }

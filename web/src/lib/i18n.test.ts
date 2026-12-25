@@ -239,25 +239,13 @@ describe("a namespace does not ship until its SCREEN is extracted", () => {
   });
 });
 
-describe("the tour has no English left in it", () => {
-  /** The stops and what the tour remembers, then the card it draws. */
-  const SRC = readFileSync(new URL("../world/logic/useTour.ts", import.meta.url), "utf8")
-    + readFileSync(new URL("../terminal/FirstVisit.tsx", import.meta.url), "utf8");
-
+describe("the tour's old stops", () => {
   it("EVERY STOP NAMES A KEY THAT EXISTS", () => {
-    const keys = [...SRC.matchAll(/(?:titleKey|copyKey): "([^"]+)"/g)].map((m) => m[1]!);
+    // The stops that `useTour` counts by. What the tour shows now, and that none
+    // of it is English for good, is world/words.test.ts.
+    const src = readFileSync(new URL("../world/logic/useTour.ts", import.meta.url), "utf8");
+    const keys = [...src.matchAll(/(?:titleKey|copyKey): "([^"]+)"/g)].map((m) => m[1]!);
     assert.ok(keys.length >= 50, `expected both keys on every stop, found ${keys.length}`);
     for (const k of keys) assert.ok(k in EN, `${k} is used by a stop and missing from en.ts`);
-  });
-
-  it("and the card's own controls are keyed too", () => {
-    // The way OUT of the tour matters most. A reader who cannot read the card
-    // needs "Skip" in their language more than they need any of the stops.
-    for (const key of ["tour.skip", "tour.next", "tour.finish", "tour.back", "tour.topics"]) {
-      assert.ok(SRC.includes(`t("${key}")`), `${key} is in the catalogue but not used`);
-    }
-    for (const english of ["Skip tour", ">Topics<", "Show me around"]) {
-      assert.ok(!SRC.includes(english), `"${english}" is still hardcoded`);
-    }
   });
 });
