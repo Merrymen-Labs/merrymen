@@ -70,9 +70,10 @@ export interface PositionsRead {
   positions: Position[];
   /**
    * Held (balance > 0) but unvaluable THIS READ, even though a price feed is
-   * configured — the multiplier reverted, or the feed read failed. Valuing these
-   * at zero would crater equity and can trip the drawdown breaker on a transient
-   * RPC hiccup, so the caller treats the snapshot as incomplete and retries.
+   * configured — the feed read failed and nothing it said earlier is on record
+   * (silent-feed.ts). Valuing these at zero would crater equity and can trip the
+   * drawdown breaker on a transient RPC hiccup, so the caller treats the snapshot
+   * as incomplete and retries.
    * TRANSIENT by definition: the next tick usually fixes it.
    */
   missingPrice: string[];
@@ -137,7 +138,7 @@ export interface PositionsRead {
 /**
  * Read balances + multipliers for `tokens` from the account's chain and value
  * them with the supplied mainnet Chainlink prices. A token that IS held but
- * can't be valued (feed/multiplier read failed) is reported in `missingPrice`
+ * can't be valued (its feed gave no price) is reported in `missingPrice`
  * — never silently valued at zero. A token whose balance could not be read is
  * reported in `unreadBalances` — never silently read as not held.
  *
@@ -200,9 +201,9 @@ export function valuationMultiplierFor(source: PriceQuote["source"]): bigint {
  * balances, because the book IS the ledger. That book counts its shares at
  * multiplier 1.0 (paper.ts), so it buys, marks and sells with the multiplier.
  *
- * Fails closed exactly like readPositions: a token whose multiplier can't be read
- * lands in `unreadable` rather than defaulting to 1.0, because silently assuming
- * 1.0 after a split is the mis-pricing this whole file exists to prevent.
+ * Fails closed: a token whose multiplier can't be read lands in `unreadable`
+ * rather than defaulting to 1.0, because a book that counts in this unit would
+ * then value what it holds by another one than it paid.
  */
 export async function readMultipliers(
   client: PublicClient,
@@ -345,21 +346,14 @@ export async function readPositions(
     }
     const rawBalance = bal.result as bigint;
     if (rawBalance === 0n) continue; // genuinely not held — not a coverage gap
-    // Before the multiplier and the price are asked: a held coin nobody can
-    // value is still held, and the routing that sells it needs its balance.
+    // Before the price is asked: a held coin nobody can value is still held,
+    // and the routing that sells it needs its balance.
     balances.set(t.address.toLowerCase(), rawBalance);
 
-    // A stock token that does not answer for itself is not valued on a guess.
-    // Fail closed — flag, don't drop. (Only ERC-8056 tokens have one to read.)
-    let uiMultiplier = 10n ** 18n;
-    if (multAt !== null) {
-      const mult = results[multAt];
-      if (mult?.status !== "success") {
-        missingPrice.push(t.symbol);
-        continue;
-      }
-      uiMultiplier = mult.result as bigint;
-    }
+    // Only ERC-8056 tokens have one to read, and it is kept to be shown. What the
+    // holding is worth does not need it, so one that does not read holds nothing up.
+    const mult = multAt === null ? undefined : results[multAt];
+    const uiMultiplier = mult?.status === "success" ? (mult.result as bigint) : UI_MULTIPLIER_ONE;
 
     const price = prices.get(t.symbol);
     if (!price || price.price8 <= 0n) {

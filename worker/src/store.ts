@@ -4572,6 +4572,14 @@ export async function addEquity(
   }
 }
 
+/** What the price feeds last gave for the stocks this agent holds: the prices of the last check that was written down below. */
+export async function lastFeedPrices(agentId: string): Promise<Map<string, bigint>> {
+  const rows = (await getDb()
+    .prepare("SELECT symbol, price_usd FROM positions WHERE LOWER(agent_id) = LOWER(?) AND price_source = 'chainlink' AND price_usd > 0")
+    .all(agentId)) as { symbol: string; price_usd: number }[];
+  return new Map(rows.map((r) => [String(r.symbol), BigInt(Math.round(Number(r.price_usd) * 1e8))]));
+}
+
 /**
  * Latest holdings snapshot — replaces, then prunes symbols no longer held.
  *

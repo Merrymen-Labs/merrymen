@@ -262,6 +262,7 @@ import { checkPolicy, perpsWalletRefusal, type AgentLimits, type AgentState, typ
 import { entryGateLatch, entryGatesOf } from "./entry-gates";
 import { atRest, planGateNow } from "./plan/gate";
 import { HeldOffList } from "./held-off-list";
+import { silentFeedNotice, withLastSaid } from "./silent-feed";
 import { refusedBuys } from "./refused-buys";
 // ── ENERGY: how much a low-energy agent may still do on its own today ──────
 // The contract is core energy.ts; the pure throttle is energy.ts; the owner's
@@ -640,6 +641,7 @@ import {
   accountingHistoryAuditable,
   hasEpochOneHistory,
   lastKnownEquityUsdg,
+  lastFeedPrices,
   lastKnownCashReading,
   landedOpsBetween,
   keepCashLook,
@@ -873,6 +875,8 @@ async function main() {
   const beside = new HeldOffList(watchTokensFor(STOCK_TOKENS.map((t) => t.symbol), [], officialCoinsFor(robinhoodChain.id)), (address) =>
     readFirst(() => mainnetClient().readContract({ address, abi: erc20Abi, functionName: "decimals" })).then(Number),
   );
+  /** When the owner was last told that the feed of a stock they hold gives no answer: once a day at most. */
+  const silenceToldAt = new Map<string, number>();
   const onlySold = () => (beside.tokens.length > 0 ? { exitOnly: beside.tokens.map((t) => t.address).sort() } : {});
   /** `list` is what the settings name now, `found` what the route for new coins trades beside it. */
   async function watchList(list: StockToken[], found: StockToken[] = []): Promise<void> {
@@ -1800,9 +1804,10 @@ async function main() {
   }
   function paperPriceOf(
     token: `0x${string}`,
+    prices: ReadonlyMap<string, PriceQuote> = lastPrices,
   ): { priceUsd: number; stale: boolean; source: PriceQuote["source"] } | null {
     const t = watchTokens.find((w) => w.address.toLowerCase() === token.toLowerCase());
-    const p = t ? lastPrices.get(t.symbol) : undefined;
+    const p = t ? prices.get(t.symbol) : undefined;
     return p ? { priceUsd: Number(p.price8) / 1e8, stale: p.stale, source: p.source } : null;
   }
   const paperSymbolOf = (token: `0x${string}`) =>
@@ -12930,6 +12935,8 @@ async function main() {
     lastPrices = market.prices;
     // Dated from the market read, the earlier of the two clocks: a follow quote is never younger than it is.
     fomoPricesAt = marketObservedAt * 1000;
+    // What is held is worth what its feed says, and while that gives no answer, what it said last (silent-feed.ts).
+    const { worth, silent } = await withLastSaid(market.prices, watchTokens, () => lastFeedPrices(agentId));
 
     const paper = paperActive();
     // THE LIVE PEAKS, FROM THE LEDGER, BEFORE THIS TICK READS BALANCES AND
@@ -13043,7 +13050,7 @@ async function main() {
       // is in no watch set, so below it could only ever be a missingPrice — the
       // branch that holds the tick, forever for a price that never comes.
       for (const p of paperBookPositions(paperPositionsOf(bookRow.shares))) {
-        const px = paperPriceOf(p.token);
+        const px = paperPriceOf(p.token, worth);
         const mul = mults.multipliers.get(p.symbol);
         if (!px || mul === undefined) {
           // UNPRICEABLE BY DESIGN IS NOT A MISSING PRICE, and conflating them
@@ -13109,7 +13116,7 @@ async function main() {
 
       const [bal, posRead, classRead] = await readFirst(() => Promise.all([
         readAccountBalances(client, grant.smartAccount),
-        readPositions(client, grant.smartAccount, watchTokens, market.prices),
+        readPositions(client, grant.smartAccount, watchTokens, worth),
         classVaultAddr && classRows
           ? readClassCustody(
               client,
@@ -13149,7 +13156,7 @@ async function main() {
         // WHOLE read when any one row failed, and every Trencher agent with one
         // unreadable coin held the tick: no exit on anything. A failed row is
         // now per token, in custodyRead.unreadBalances, like the account's.
-        const custodyRead = await readFirst(() => readPositions(client,vault,watchTokens,market.prices));
+        const custodyRead = await readFirst(() => readPositions(client,vault,watchTokens,worth));
         autoTrenchBalances = new Map(custodyRead.balances);
         // A coin whose ACCOUNT row failed is held at an unknown size, so the
         // vault half alone must not seed its basis (unread-held.ts strips it
@@ -13482,6 +13489,15 @@ async function main() {
           positions.length + missingPrice.length + unpricedByDesign.length + unreadHeld.length > 0,
         balances.cashUsdg,
       );
+    }
+
+    // A FEED THAT GIVES NO ANSWER holds nobody up: what is held counts at the price it last gave.
+    const silentHeld = positions.filter((p) => silent.includes(p.symbol)).map((p) => p.symbol);
+    const toTell = silentHeld.filter((s) => Date.now() - (silenceToldAt.get(s) ?? 0) > 86_400_000);
+    if (toTell.length > 0) {
+      for (const s of toTell) silenceToldAt.set(s, Date.now());
+      console.log(`[tick] the price feed of held ${toTell.join(",")} gives no answer — counted at its last price, old`);
+      await addEvent(agentId, "warn", silentFeedNotice(toTell));
     }
 
     // TRANSIENT gap: a feed exists but didn't read this tick. A held position we
@@ -15529,7 +15545,8 @@ async function main() {
       holdings,
       prices: market.prices,
       pausedTokens: market.pausedTokens,
-      staleFeeds: market.staleFeeds,
+      // Of what is held, a feed that gives no answer is an old one: no desk weighs the book against it, or takes the market for open.
+      staleFeeds: silentHeld.length > 0 ? new Set([...market.staleFeeds, ...silentHeld]) : market.staleFeeds,
       sequencerUp: market.sequencerUp,
       // What the wall will still accept today, so strategies size to reality
       // instead of re-proposing oversized intents every tick.

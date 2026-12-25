@@ -143,11 +143,11 @@ describe("readPositions — a held holding is never silently valued at zero", ()
     assert.deepEqual(r.missingPrice, ["AAPL"]);
   });
 
-  it("a HELD token whose multiplier read reverts is flagged, not mispriced at 1.0", async () => {
+  it("a HELD token whose multiplier does not read is worth the same, and holds nothing up: its price is of one token", async () => {
     const prices = new Map([["AAPL", px(200)]]);
     const r = await readPositions(client([good(5n * ONE), bad()]), ACCT, [AAPL], prices);
-    assert.deepEqual(r.positions, []);
-    assert.deepEqual(r.missingPrice, ["AAPL"]);
+    assert.deepEqual(r.positions.map((p) => p.valueUsdg), [1_000_000_000n]);
+    assert.deepEqual(r.missingPrice, []);
   });
 
   it("a zero-balance token is not held — absent from both lists (not a coverage gap)", async () => {
@@ -237,9 +237,9 @@ describe("readPositions — one failed balance row among good ones", () => {
     assert.deepEqual(r.unpricedByDesign, []);
   });
 
-  it("a failed MULTIPLIER on a held token is still a missing price, not an unread balance", async () => {
+  it("a missing PRICE of a held token is a missing price, not an unread balance", async () => {
     // The balance answered, so the holding is known; only its valuation is not.
-    const r = await readPositions(client([good(5n * ONE), bad()]), ACCT, [AAPL], new Map([["AAPL", px(200)]]));
+    const r = await readPositions(client([good(5n * ONE), good(ONE)]), ACCT, [AAPL], new Map());
     assert.deepEqual(r.unreadBalances, []);
     assert.deepEqual(r.missingPrice, ["AAPL"]);
   });
@@ -290,8 +290,8 @@ describe("readPositions — balances, every row that answered", () => {
     assert.equal(r.readFailed, false);
   });
 
-  it("a held Stock Token whose multiplier failed is a missing price AND a balance — it is held, only unvalued", async () => {
-    const r = await readPositions(client([good(5n * ONE), bad()]), ACCT, [AAPL], new Map([["AAPL", px(200)]]));
+  it("a held Stock Token without a price is a missing price AND a balance — it is held, only unvalued", async () => {
+    const r = await readPositions(client([good(5n * ONE), good(ONE)]), ACCT, [AAPL], new Map());
     assert.deepEqual(r.missingPrice, ["AAPL"]);
     assert.equal(r.balances.get(AAPL.address.toLowerCase()), 5n * ONE);
   });
