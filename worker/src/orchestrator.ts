@@ -14541,11 +14541,6 @@ export async function runOrchestrator(): Promise<void> {
   setTenantLeaseLossHandler(standDownLostLeasesNow);
   setPgWaits(fleetPgWaits(process.env));
   log(`starting — home ${merrymenHome()}, worker ${WORKER_ENTRY}`);
-  // Now, while no worker has them open: copies of public coin pages that have
-  // grown into a big file (fleet-feed-cache.ts).
-  const thrownAway = dropOverlongFeedCaches(merrymenHome());
-  if (thrownAway > 0) log(`old copies of public coin pages are thrown away: ${Math.round(thrownAway / 1_048_576)} MB of the disk are free again`);
-  lookAtTheDisk();
   // Fomo's switches, decided and said ONCE AT BOOT: under FLEET_HALT nothing
   // spawns and no pass runs, and the operator should still read whether it
   // is on (docs/fomo.md). Reads the environment and logs; nothing else.
@@ -14556,6 +14551,11 @@ export async function runOrchestrator(): Promise<void> {
   // Which smart accounts get the extra decision research, said once: the
   // allowlist is public addresses, and nothing else shows who is on it.
   log(decisionResearchBootLine());
+  // Now, while no worker has them open: copies of public coin pages that have
+  // grown into a big file (fleet-feed-cache.ts).
+  const thrownAway = dropOverlongFeedCaches(merrymenHome());
+  if (thrownAway > 0) log(`old copies of public coin pages are thrown away: ${Math.round(thrownAway / 1_048_576)} MB of the disk are free again`);
+  lookAtTheDisk();
   // HOW THE LAST ORCHESTRATOR STOPPED, from the receipt its drain wrote
   // (fleet-drain.ts): said once, and moved aside so that a crash of this run
   // is never read as the clean stop of the last.

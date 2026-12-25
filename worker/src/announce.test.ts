@@ -540,7 +540,7 @@ describe("the phone-fireable trigger on the orchestrator", () => {
     // It runs on the reconcile loop, so it re-enters on every restart. The
     // per-recipient record in `announcements` is what makes that harmless —
     // without it, a redeploy loop would message everyone repeatedly.
-    assert.match(ORCH, /if \(cohortPasses === 1\) await runAnnouncementIfAsked\(\);/);
+    assert.match(ORCH, /if \(cohortPasses === 1\) await steps\.run\("the announcement", async \(\) => \{\s*await runAnnouncementIfAsked\(\);/);
     assert.match(code, /SELECT tenant FROM announcements WHERE announce_id = \$1/);
   });
 
