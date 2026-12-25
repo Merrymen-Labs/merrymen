@@ -22,6 +22,6 @@ it("no English is written into a drawing: words are kept where they can be trans
   }
 });
 it("every word is used, so that nobody translates what nobody reads", () => {
-  const all = [...files, ...readdirSync(HERE).filter((f) => /\.ts$/.test(f) && !/\.test\.ts$|^words\.ts$|^stand-in\.ts$/.test(f))].map(source).join("\n");
+  const all = [...files, ...readdirSync(HERE).filter((f) => /\.ts$/.test(f) && !/\.test\.ts$|^words\.ts$|^stand-in/.test(f))].map(source).join("\n");
   const unused = Object.keys(MONEY).filter((k) => !new RegExp(`["'\`]${k}["'\`]`).test(all)); assert.deepEqual(unused, []);
 });

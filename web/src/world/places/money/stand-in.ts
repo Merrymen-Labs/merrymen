@@ -20,7 +20,7 @@ import { nameOf, tap, typed } from "../../kit/test-hand";
 
 export const ME = "0x3f5CE5FBFe3E9af3971dD833D26bA9b5C936f0bE", BOX = "0x7a1F2b9C4d5E6f708192A3b4C5d6E7f8091a2B3c", NOW = Date.UTC(2027, 0, 13, 13, 0), DAY = 86_400_000;
 const sec = (ms: number) => Math.floor(ms / 1000);
-export const GRANT = { smartAccount: BOX, owner: ME, chainId: 4663, sessionKeyAddress: "0x9f00000000000000000000000000000000000001", grantedAt: sec(NOW - 18 * DAY), expiresAt: sec(NOW + 10 * DAY), caps: { perTradeUsdg: 10, dailyUsdg: 50, expiryDays: 30, maxDrawdownPct: 5, maxOpsPerDay: 24 }, grantFeatures: ["TRADEABLE_V2"], grantTokens: [], binding: { version: "privy-did-owner-v1", did: "did:privy:t", tenant: ME.toLowerCase() } };
+export const GRANT = { smartAccount: BOX, owner: ME, chainId: 4663, sessionKeyAddress: "0x9f00000000000000000000000000000000000001", grantedAt: sec(NOW - 18 * DAY), expiresAt: sec(NOW + 10 * DAY), caps: { perTradeUsdg: 10, dailyUsdg: 50, expiryDays: 30, maxDrawdownPct: 5, maxOpsPerDay: 24 }, grantFeatures: ["tradeable-v2"], grantTokens: [], binding: { version: "privy-did-owner-v1", did: "did:privy:t", tenant: ME.toLowerCase() } };
 /** A time as the books write it. */
 export const booked = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace("T", " ");
 export const FEED = { source: "ledger", tenant: ME.toLowerCase(), measured: { equityUsdg: 21.4, netContributionsUsdg: 20, at: booked(NOW - 60_000) }, trades: [], landed: 4, events: [], netContributionsUsdg: 20, contributionsKnown: true };
@@ -57,7 +57,7 @@ export function nowOf(shell: Shell, nowMs = NOW): Now {
 
 export type Sent = { url: string; method: string; body: unknown };
 /** Opens an address of this place. `answer` is asked for every request; what it does not know fails like a lost line. */
-export async function open(at: string, standing: Standing = {}, o: { wide?: boolean; answer?: (url: string, init?: RequestInit) => Response | Promise<Response> | null } = {}) {
+export async function open(at: string, standing: Standing = {}, o: { wide?: boolean; /** What this browser kept from an earlier visit. */ before?: (w: Window) => void; answer?: (url: string, init?: RequestInit) => Response | Promise<Response> | null } = {}) {
   const page = testDom(), w = page.dom.window as unknown as Record<string, unknown>, all = globalThis as unknown as Record<string, unknown>, was = { fetch: all.fetch, ResizeObserver: all.ResizeObserver, date: Date.now, history: all.history }, sent: Sent[] = []; let now = NOW;
   page.dom.reconfigure({ url: `https://app.example.test${at}` });
   w.innerWidth = o.wide ? 1440 : 390; w.innerHeight = o.wide ? 900 : 844; w.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
@@ -65,6 +65,7 @@ export async function open(at: string, standing: Standing = {}, o: { wide?: bool
   const proto = page.dom.window.HTMLElement.prototype as unknown as Record<string, unknown>; proto.animate = () => ({ finished: Promise.resolve(), cancel() {} }); proto.scrollTo = () => {}; proto.scrollIntoView = () => {};
   (page.dom.window.HTMLCanvasElement.prototype as unknown as Record<string, unknown>).getContext = () => new Proxy({}, { get: (_, k) => (k === "measureText" ? () => ({ width: 8 }) : () => {}), set: () => true });
   all.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => { const url = String(input instanceof Request ? input.url : input); sent.push({ url, method: init?.method ?? "GET", body: typeof init?.body === "string" ? safe(init.body) : init?.body ?? null }); const r = await o.answer?.(url, init); if (!r) throw new TypeError("Failed to fetch"); return r; }) as typeof fetch;
+  o.before?.(page.dom.window as unknown as Window);
   const { default: Money } = await import("./index") as { default: ComponentType }, u = new URL(at, "https://app.example.test");
   let shell = shellOf(standing), news: News = { missed: 0, moved: null, wanted: null, seen() {}, ...standing.news };
   const tree = () => h(PathnameContext.Provider, { value: u.pathname }, h(SearchParamsContext.Provider, { value: u.searchParams as never }, h(Framed, { solana: false, perps: false, children: h(OwnerIs, { shell, children: h(NewsIs, { value: news }, h(NowIs, { value: nowOf(shell, now) }, h(Money))) }) })));

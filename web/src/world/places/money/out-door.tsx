@@ -42,8 +42,8 @@ export function Door({ r, ready, byKey, visitor, onKey, entering, onEntering }: 
 }
 
 /** The account was made with another email or X than the one here. Both are named, and either will do. */
-function OtherSignIn({ owner, mine, golds }: { owner: string; mine: string; golds: ReactNode }) {
+export function OtherSignIn({ owner, mine, golds }: { owner: string; mine: string; golds: ReactNode }) {
   const say = useWords("money", MONEY), o = useOwner(), [error, setError] = useState(""), out = useSignOut({ after: () => o.refreshAccount(), onError: setError });
-  return <><Say>{say("otherHand")}</Say><Why>{say("otherHandWhy")}</Why><Address value={owner} label={say("madeWith")} copy={false} /><p className="mny-side">{say("hereIs")}</p><Address value={mine} label={say("hereIs")} copy={false} />
+  return <><Say>{say("otherHand")}</Say><Why>{say("otherHandWhy")}</Why><Address value={owner} label={say("madeWith")} copy={false} /><Address value={mine} label={say("hereIs")} copy={false} />
     <Boards><Plate busy={out.busy} onPress={out.signOut}>{say("useOther")}</Plate></Boards>{error && <p className="mny-told mny-told-no" role="alert">{error}</p>}<Golds>{golds}</Golds></>;
 }

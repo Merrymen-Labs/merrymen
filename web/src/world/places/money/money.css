@@ -53,3 +53,14 @@
 .mny-sways .mw-art-in, .mny-sways > :first-child { transform-origin: 50% 0; animation: mny-sway 2.6s ease-in-out infinite alternate; }
 @keyframes mny-sway { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
 @media (prefers-reduced-motion: reduce) { .mny-sways > :first-child { animation: none; } } html[data-calm] .mny-sways > :first-child { animation: none; }
+/* the permission: a wall, a belt, and the next one with its numbers */
+.mny-half { margin: 26px 0 0; } .mny-half > .mw-say { margin-top: 8px; } .mny-half .mny-stones, .mny-half .mny-strap { max-width: 420px; margin-inline: auto; } :is(.f[data-wide], .f[data-lay="low"]) .mny-half :is(.mny-stones, .mny-strap) { margin-inline: 0; }
+.mny-was { margin: 12px 0 0; font: 500 16px/1.4 var(--say); color: var(--quiet); }
+.mny-list { margin: 0 0 12px; padding: 0; list-style: none; text-align: start; font: 500 17px/1.4 var(--say); color: var(--soft); } .mny-list li { padding: 6px 0; }
+.mny-next:focus { outline: none; } .mny-next .mw-tick, .mny-next .mw-flip { text-align: start; }
+.mny-sheet { margin: 16px auto 6px; } .mny-terms { margin: 0; font: 800 var(--say-m)/1.24 var(--big); font-synthesis: none; text-wrap: pretty; } .mny-terms .mw-gold { font: inherit; } .mny-touch { margin: 10px 0 0; font: 500 15px/1.3 var(--say); color: var(--quiet); } :is(.f[data-wide], .f[data-lay="low"]) .mny-sheet { margin-inline: 0; }
+.mny-pick { margin: 14px -10px 0; padding: 10px 10px 0; border-top: 2px dashed var(--rule); } .mny-pick-l { margin: 0 0 2px; font: 600 17px/1.3 var(--say); color: var(--on); }
+.mny-edit { margin: 14px 0 0; } .mny-really { margin: 18px 0 0; }
+.mny-changes { margin: 12px 0 0; } .mny-changes ul { margin: 4px 0 0; padding: 0; list-style: none; font: 400 21px/1.24 var(--big); color: var(--num); } .mny-changes li { padding: 4px 0; }
+.mny-fees { margin: 4px 0 6px; } .mny-to { text-align: start; margin: 6px 0 0; }
+.mny-fell { margin: 0 0 18px; } .mny-fell .mny-told { overflow-wrap: anywhere; } .mny-key { margin: 10px auto; } .mny-key p { margin: 10px 0 0; font: 500 16px/1.4 var(--say); }

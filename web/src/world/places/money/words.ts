@@ -92,6 +92,46 @@ export const MONEY = {
   gSaved: "It is signed and saved.", gSavedWhy: "Checking it uses the same payment again, so a lost connection can't make a second one.", gIn: "It is in Gloam.", gInWhy: "Open your Gloam account on Robinhood Chain to find it and claim it.", gGo: "Open Gloam", gBack: "It came back.", gBackWhy: "No USDG went into Gloam. A network fee may have been spent.", gMore: "Take out more",
   gReceipt: "Save the receipt", gReceiptWhy: "It holds the payment, encrypted, and none of your keys. To claim the money you need your Gloam key.",
 
+  // ── the permission: what it is ──
+  pm: "Permission", pmSay: "I may spend {each} on one buy and {day} in a day, until {until}.", pmNow: "This is what you signed last:", pmNumber: "{what}: {n}. Change it.",
+  pmWall: "The account itself says no", pmWallWhy: "to more than {each} on one buy, to every coin and place that is not on its list, and to everything after {until}.",
+  pmBelt: "Our software counts the rest", pmBeltWhy: "At most {n} trades in 24 hours. And once I'm {loss}% below my best I buy nothing more. I can still sell then.",
+  pmList: "What is on the list", pmStocks: "Every stock coin we know.", pmStocksOld: "Only three stock coins: QQQ, NVDA and TSLA. Renewing adds the others.", pmOwn: "Coins you added: {names}.", pmOwnMany: "{n} coins you added.", pmOwnOne: "1 coin you added.",
+  pmPons: "New coins that are still at their launch.", pmPonsNo: "New coins that are still at their launch are not on it.", pmV4: "Uniswap v4, through a contract made for it. I check that it exists before I use it.", pmV4Other: "Settings names another contract for Uniswap v4 by now. Renewing takes that one. Check first that it is the one you mean.", pmV4Waits: "Settings names a way into Uniswap v4, but it is not in this permission yet. Renewing adds it.", pmV4No: "Uniswap v4 is not on it.",
+  pmSend: "This is an older permission, and it lets me send money out of the account. Renewing takes that out.", pmSendNo: "Taking money out is not on it. That is yours alone, with your own signature.",
+  pmOldRouter: "An older way into Uniswap v4 that can't be limited is still in it. Renewing takes it out.", pmUnnamed: "It lets me buy coins that nobody named. They lie in a separate vault of yours. Renewing takes that out.", pmVault: "Brand-new coins have a wall of their own: {each} on one buy and {day} in 24 hours at most, in a vault of yours.",
+  pmMissing: "{names}: in your basket, but not on this list. I don't buy what I couldn't sell again. Renewing adds it.", pmWatched: "{names}: on your watch list, but not in your basket, so I don't trade it. A new permission changes nothing about that.", pmBasket: "Put it in the basket",
+  pmRenew: "Renew it", pmEdit: "Edit signed limits", pmExpert: "The key I trade with", pmAtApart: "Your separate vault", pmAtLaunch: "Your launch vault", pmAtPons: "The contract for launches", pmAtV4: "The contract for Uniswap v4", pmOnNet: "Signed for {network}.",
+  pmNone: "There is no permission yet. Meet yours first.", pmStopped: "{name} is stopped, and there is no permission here any more.", pmHeldHere: "I'm stopped. My permission is still in this browser.", pmHeldWhy: "Our service doesn't hold it any more. Renew it, and I start again.", pmCheck: "Nothing to sign while the books are checked.",
+  pmFailed: "I can't check your permission just now. That is our read, not your money.", pmOut: "Sign in to see your permission.",
+  // whose hand can renew it
+  hdSign: "To renew it I need the wallet it was made with.", hdSignWhy: "Sign in with the same email or X as before. There is no key to paste.", hdKey: "This was made with a recovery key, and that key isn't in this browser.", hdKeyGo: "Bring it here",
+
+  // ── renewing it ──
+  rn: "My next permission", rnAgain: "Start again", rnSay: "I may spend {each} on one buy and {day} in a day, in {n} trades at most. Once I'm {loss} below my best I buy nothing more. It ends by itself after {days}.",
+  rnDays: "{n} days", rnDay1: "1 day", rnPct: "{n}%", rnNo: "how much?", rnOther: "The limits stay. It runs for {days} more.", rnTouch: "Touch a number to change it.",
+  lbEach: "The most on one buy", lbDay: "The most in one day", lbTrades: "The most trades in one day", lbDays: "It ends by itself after", lbLoss: "Buy nothing more this far below my best",
+  kpWall: "The account itself keeps to this.", kpBelt: "Our software keeps to this.", kpLoss: "Our software keeps to this. I can still sell then. A higher number lets more be lost before I stop buying. It wins nothing back.", kpDays: "The account itself keeps to this. Your money doesn't move when it ends.",
+  rnOver: "That is more on one buy than in a whole day, so the day decides.", rnFix: "One of the numbers can't be signed like this.", rnSets: "Or take one of these", rnSet: "{each} and {day}", rnSetHint: "{loss}% · {n} trades", rnMonth: "Renew it once a month instead", rnMonthSet: "It runs for 30 days now.",
+  rnFresh: "Buy brand-new coins that nobody named", rnFreshWhy: "At most $5 on one buy and $25 in 24 hours, and never more than your own limits. They lie in a vault of yours, and what they sell for comes back to your account. Such a coin can lose all of its value, or never be sold again. This alone doesn't let me trade real money.", rnFreshNo: "not possible on this site yet.",
+  rnToTest: "Sign it for the test network instead", rnToTestWhy: "I can't trade there.", rnToTestHosted: "I can't trade there, and this service can't use it for anything.", rnToReal: "Sign it for Robinhood Chain, where I trade",
+  rnRealSay: "This is for real money.", rnRealWhy: "Whoever has the keys that are kept in this browser can take it. Keep your recovery key to yourself.", rnRealStay: "Your account keeps its address. What lies there on Robinhood Chain stays there. Test money doesn't come along.",
+  rnChanges: "This changes", chEach: "On one buy: {a}, then {b}", chDay: "In one day: {a}, then {b}", chTrades: "Trades in one day: {a}, then {b}", chDays: "It runs: {a}, then {b}", chLoss: "No more buying: {a} below my best, then {b}", chNet: "Network: {a}, then {b}", chCoins: "Added to the list: {names}", chFresh: "I may buy brand-new coins that nobody named", chFreshNo: "I may not buy brand-new coins any more. What lies in their vault has to be sold first.",
+  rnPicked: "The last one is still being picked up. Signing again ends it and costs another fee.",
+  rnHow: "First I stop. Then the old one is ended on the chain, and only then you sign the new one. Your account keeps its address. If a step doesn't work I stay stopped, and the way to your money stays open.",
+  rnFee: "Ending the old one costs a little ETH, also where Merrymen pays for my trades. It comes out of this account.", rnFeeTwo: "It is ended on both networks, and each costs a little ETH of its own. Money doesn't move between them.", rnFeeNow: "There is {eth} ETH here now.", rnFeeNone: "There is no ETH here yet. About $2 is enough.", rnFaucet: "Get test ETH",
+  rnSign: "Sign it", rnTick: "Tick the box first.", rnTickReal: "Tick the box about real money first.", rnWait: "One moment, something else is being signed.",
+  rnSigning: "Renewing.", rnStay: "This can take a few minutes. Leave this page open.",
+  hpCheck: "Checked", hpStop: "Stopped", hpEnd: "The old one is ended", hpSign: "The new one is signed", hpGive: "With {name}",
+  hoChecking: "Looking whether everything fits. Nothing has changed yet.", hoPreparing: "Your wallet ends the old one now.", hoFee: "The network fee has moved. Your wallet asks once more.", hoSending: "Sending it.", hoChain: "Waiting for the chain.", hoSure: "Making sure that it is ended.", hoMaking: "Making the new one.", hoTying: "Tying it to your account.", hoHanding: "Handing it over.",
+  fa0: "Nothing was changed.", fa1: "That didn't go through.", fa2: "I'm stopped, and nothing new was signed.", fa3: "The old one is ended. There is no new one yet.", fa4: "Signed, but our service didn't take it.", faWide: "Smaller amounts don't make it shorter. Fewer coins do.", faCoins: "Take some coins out",
+  rnDone: "Renewed. It runs for {days}.", rnDoneWhy: "I'm picking it up; that takes a few minutes. Don't sign again.", rnMore: "Edit permissions again",
+
+  // ── the recovery key ──
+  kySay: "First keep your recovery key.", kyWhy: "This key opens your account and all the money in it. It is only in this browser. If you lose it, the money is lost, and we can't bring it back for you.",
+  kyShow: "Show it", kyHide: "Hide it", kyLabel: "Your recovery key", kyWarn: "Anyone who reads it can take the money. Keep it somewhere private, and never paste it into a page that asks for it.", kyKept: "Go on", kyTick: "Tick the box first.",
+  kyGone: "I couldn't read your recovery key. Don't put money into this account, and tell us.",
+
   // ── more ──
   keys: "Keys", keysUnder: "What opens your account",
   token: "$MERRYMEN", tokenUnder: "What yours give you today",
