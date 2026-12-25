@@ -132,15 +132,14 @@ class WebMirrorTest {
     assertNull(liveHoldOf(null))
   }
 
-  /** The one warning Settings.tsx still words itself: unticked over a saved ON, the positions left unmanaged. */
-  @Test fun theRealPositionsWarningMatchesSettingsTsx() {
-    val src = sibling("web/src/terminal/screens/Settings.tsx")
+  /** The one warning the web's Settings words itself: real money switched off, the positions left unmanaged. */
+  @Test fun theRealPositionsWarningMatchesTheWebSettings() {
+    val src = sibling("web/src/world/places/settings/words.ts")
     assumeTrue("web/ is not beside this checkout", src != null)
-    val section = src!!.replace(Regex("\\s+"), " ").substringAfter("settings.section.tradingMode").substringBefore("WHAT IT TRADES")
-    val m = Regex("""<b>(.*?)</b>(.*?)</p>""").find(section.substringAfter("{!liveTradingVal &&")) ?: error("no warning in Settings.tsx")
-    val web = m.groupValues[1].trim() to m.groupValues[2].trim()
+    val web = Regex("""\breal_leave: "([^"]+)",""").find(src!!)?.groupValues?.get(1) ?: error("no warning in the web's Settings")
     for (hold in LiveHold.entries + null) {
-      assertEquals("a hold changes nothing about it", web, liveNote(saved = true, ticked = false, hold = hold))
+      val (lead, body) = liveNote(saved = true, ticked = false, hold = hold)
+      assertEquals("a hold changes nothing about it", web, "$lead $body")
     }
   }
 
