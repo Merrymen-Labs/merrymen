@@ -24,6 +24,7 @@ import { short, useLines, whenWords } from "./lines";
 import { amountOf, told } from "./said";
 import { stepsOf, stoodOn } from "./steps";
 import { useVisitor, Visit } from "./visit";
+import { Wind } from "./wind";
 import { HOME } from "./words";
 import { worthOf } from "./worth";
 
@@ -97,6 +98,7 @@ export default function Front() {
   /** The one thing to touch. What signs is a bow; what leads somewhere is a board; the rest are words. */
   function doing(): ReactNode {
     if (answer) return <Gold small href="/groupchat">{acts("saidAll")}</Gold>;
+    if (playing?.replay && !playing.short && (act!.kind === "buy" || act!.kind === "sell") && !act!.practice) return <Wind key={playing.n} label={acts("wind")} />;
     if (told_) { const r = line?.remedy, [word, href] = r ? REMEDY[r] : []; return <>{word && href ? <Gold small href={href}>{say(word)}</Gold> : null}{told_.key && told_.outcome !== "pending" ? <Gold small onPress={() => show.again(told_)}>{say("again")}</Gold> : null}</>; }
     switch (s.touch) {
       case "ask": return <Gold small onPress={() => { o.setChatDraft(say("askWhyText")); go("/agent"); }}>{say("askWhy")}</Gold>;

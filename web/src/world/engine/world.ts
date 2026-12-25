@@ -68,7 +68,7 @@ export class Drawn implements World {
     const mine = this.wearing, d = drawn(look ?? lookOf("")); let body; try { body = await theBody(d.body); } catch { if (mine === this.wearing) { this.wearing = "?"; this.o.onLost?.("art"); } return; } if (this.off || mine !== this.wearing) return;
     const wear = { body: d.body, dyes: d.dyes, face: d.face, worn: d.worn } as ConstructorParameters<typeof Actor>[2];
     if (this.me && this.me.body === body) { this.me.wear(wear); return; }
-    this.held = false; this.film?.end(); this.way?.end(); this.keep?.clear(); const old = this.me, me = new Actor(this.stage.gl, body, wear, this.stage.light, { dye: this.tools.wide() ? 2048 : 1024, seed: (look?.seed ?? 1) % 97, lite: this.level > 1 });
+    this.held = false; this.film?.end(); this.way?.end(); this.walks.clear(); this.keep?.clear(); const old = this.me, me = new Actor(this.stage.gl, body, wear, this.stage.light, { dye: this.tools.wide() ? 2048 : 1024, seed: (look?.seed ?? 1) % 97, lite: this.level > 1 });
     me.headSize = HEAD; me.wind.set(0.7, 0, 0.1); me.root.traverse((q) => q.layers.enable(1)); me.root.position.copy(old ? old.root.position : new Vector3(...this.stand.at)); me.root.rotation.y = old ? old.root.rotation.y : this.stand.yaw;
     if (old) { this.corners.get(this.place)?.leave?.(old); old.dispose(); } this.me = me; this.keep = new Keep(this.stage, me); this.stage.scene.add(me.root); this.corners.get(this.place)?.enter?.(me, this.spot); this.settle(true); me.still(); this.ready();
   }
@@ -93,7 +93,7 @@ export class Drawn implements World {
   }
   /** The camera is there first; he comes into the picture from where he was: running, climbing or falling. */
   private arrive(from: PlaceId, spot: string, soon: boolean) {
-    const c = this.corners.get(this.place)!, me = this.me, s = (this.stand = c.stand(spot)), moved = from !== this.place || !soon; this.frameIt(this.calm); this.stage.hurry(moved ? 10 : 6); this.film?.end(); this.way?.end(); this.way = null; if (!me) return;
+    const c = this.corners.get(this.place)!, me = this.me, s = (this.stand = c.stand(spot)), moved = from !== this.place || !soon; this.frameIt(this.calm); this.stage.hurry(moved ? 10 : 6); this.film?.end(); this.way?.end(); this.way = null; /* or the last walk goes on pulling him to where he no longer goes */ this.walks.clear(); if (!me) return;
     const to = new Vector3(...s.at), root = me.root;
     if (this.calm) { root.position.copy(to); root.rotation.y = s.yaw; c.enter?.(me, spot); this.settle(true); me.still(); return; }
     const self = this, tall = Math.abs(ROUGH[from][1] - ROUGH[this.place][1]) > 3, sign = Math.sign(to.x - root.position.x) || 1;
@@ -132,19 +132,23 @@ export class Drawn implements World {
   }
   private begin() {
     this.keep?.clear();
-    const me = this.me!, home = new Vector3(...this.stand.at), { a } = this.now!; this.way?.end(); this.way = null; me.root.position.copy(home); me.root.rotation.y = this.stand.yaw; this.see0 = "you"; this.still = 0; this.told2.clear();
+    const me = this.me!, home = new Vector3(...this.stand.at), { a } = this.now!; this.way?.end(); this.way = null; this.walks.clear(); me.root.position.copy(home); me.root.rotation.y = this.stand.yaw; this.see0 = "you"; this.still = 0; this.told2.clear();
     let film: Film | null = null; const calm = this.calm;
     const s: Scene = { me, guest: this.guest, stage: this.stage, film: () => film!, wide: this.tools.wide(), home, yaw: this.stand.yaw, beat: (b) => { if (!this.held) this.o.onBeat?.(b); }, talk: (w) => this.say("me", w), see: (at) => { this.see0 = at === "you" ? at : at.clone(); }, shot: (x) => this.stage.look(x), homeShot: () => this.corners.get("home")!.shot(""), hold: (t) => { this.still = t; }, alone: (t) => { this.alone = t; }, points: this.told2 as Scene["points"] };
     // Somebody who asked for less movement gets the last pose and the words.
     const quiet = function* (): Script { yield 1e-3; if (!a.from) s.talk(a.line); me.feel("glad"); yield 1.6; };
     const lines = calm ? quiet() : (function* (): Script { yield 1e-3; yield* script(a, s); })();
     film = new Film((function* (): Script { yield* lines; })(), 13); this.film = film;
-    film.later(() => { if (this.film === film) this.film = null; this.o.onBeat?.({ kind: "clear" }); this.told2.clear(); this.still = 0; this.see0 = "you"; if (this.held) return; this.guest?.dispose(); this.guest = null; const n = this.now; this.now = null; if (this.me === me && this.place === "home") { me.hand("R", null); me.hand("L", null); me.close("R", 0); me.close("L", 0); void me.also(null); me.attend.to = 1; me.root.position.copy(home); this.frameIt(); this.settle(); } n?.done(); });
+    film.later(() => { if (this.film === film) this.film = null; this.o.onBeat?.({ kind: "clear" }); this.told2.clear(); this.still = 0; this.see0 = "you"; if (!this.held) this.close(me); });
+  }
+  /** Everything borrowed goes back, he stands where he stood, and whoever waits for the end hears of it. */
+  private close(me: Actor) {
+    this.guest?.dispose(); this.guest = null; const n = this.now; this.now = null; if (this.me === me && this.place === "home") { me.hand("R", null); me.hand("L", null); me.close("R", 0); me.close("L", 0); void me.also(null); me.attend.to = 1; me.root.position.set(...this.stand.at); this.frameIt(); this.settle(); } n?.done();
   }
   skip() { this.turn++; this.held = false; this.film?.end(); }
   /** Runs the act to any moment of it, forwards or, by starting again, backwards; and leaves it there until it is let go with a number below zero. */
   scrub(t: number) {
-    if (!this.now || !this.me) return; if (t < 0) { this.held = false; return; } const to = clamp(t) * 9; this.held = true;
+    if (!this.now || !this.me) return; if (t < 0) { this.held = false; if (!this.film) this.close(this.me); return; } const to = clamp(t) * 9; this.held = true;
     if (!this.film || this.film.t > to) { const f = this.film; this.film = null; f?.end(); this.begin(); } for (let i = 0; i < 400 && this.film && (this.film as Film).t < to; i++) this.tick(1 / 45);
   }
   cast(seats: Seat[]) { this.seats.splice(0, this.seats.length, ...seats); for (const c of this.corners.values()) (c as unknown as { cast?: (s: Seat[]) => void }).cast?.(seats); }

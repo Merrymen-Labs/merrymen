@@ -23,7 +23,9 @@ export function fillWith(words: string, vars: Record<string, ReactNode>): ReactN
 }
 
 export type Say<T> = ((key: keyof T & string, vars?: Vars) => string) & { with: (key: keyof T & string, vars: Record<string, ReactNode>) => ReactNode[] };
+/** The same without a page around it: for the words themselves and for tests. */
+export const sayOf = <T extends Record<string, string>>(own: T): Say<T> => Object.assign((key: keyof T & string, vars?: Vars) => fill(own[key]!, vars), { with: (key: keyof T & string, vars: Record<string, ReactNode>) => fillWith(own[key]!, vars) });
 /** `const say = useWords("market", MARKET)`; then `say("empty")`, `say("left", { n: 3 })`, `say.with("bought", { coin: <Gold href=…>PEPE</Gold> })`. */
 export function useWords<T extends Record<string, string>>(place: string, en: T): Say<T> {
-  const tongue = useContext(Ctx); return useMemo(() => { const own = wholly(tongue, place, en); return Object.assign((key: keyof T & string, vars?: Vars) => fill(own[key]!, vars), { with: (key: keyof T & string, vars: Record<string, ReactNode>) => fillWith(own[key]!, vars) }); }, [tongue, place, en]);
+  const tongue = useContext(Ctx); return useMemo(() => sayOf(wholly(tongue, place, en)), [tongue, place, en]);
 }

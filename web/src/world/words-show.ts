@@ -9,6 +9,6 @@ export const SHOW = {
   came: "{usd} came in.", cameWhy: "That's money in, not profit.",
 
   peekBuy: "Bought {what}", peekBuyP: "Practice: bought {what}", peekSell: "Sold {what}", peekSellP: "Practice: sold {what}", peekSent: "Sent an order for {what}", peekFailed: "The {what} trade didn't go through", peekDropped: "The {what} trade never went out", peekRefused: "Turned back: {what}",
-  peekEnded: "My permission has ended", peekOpen: "{line}. Show me",
-  replay: "{day}, {time}",
+  peekEnded: "My permission has ended",
+  wind: "Wind it back and forth",
 } as const;

@@ -50,7 +50,7 @@ export function Player({ children }: { children: ReactNode }) {
   // Any touch ends the act, and still does what it was meant for. So does Esc.
   const on = snap.playing !== null;
   useEffect(() => {
-    if (!on) return; const touch = () => d.skip(), key = (e: KeyboardEvent) => { if (e.key !== "Escape") return; e.preventDefault(); d.skip(); };
+    if (!on) return; const touch = (e: PointerEvent) => { if (!(e.target as Element | null)?.closest?.("[data-wind]")) d.skip(); }, key = (e: KeyboardEvent) => { if (e.key !== "Escape") return; e.preventDefault(); d.skip(); };
     document.addEventListener("pointerdown", touch, true); window.addEventListener("keydown", key, true); return () => { document.removeEventListener("pointerdown", touch, true); window.removeEventListener("keydown", key, true); };
   }, [d, on]);
   // News is said once by a screen reader too. What somebody asked for is on the page they are reading.
