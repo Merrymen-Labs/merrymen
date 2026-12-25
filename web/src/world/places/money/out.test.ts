@@ -31,6 +31,13 @@ describe("what is in it", () => {
     assert.equal(engine.looks.length, 1); assert.equal(engine.looks[0]!.smartAccount, BOX); assert.equal(engine.looks[0]!.ownerAccount?.address, ME); assert.equal(sent(), 0); assert.ok(!asked.includes("signMessage"), "no signature for a look");
     has(p, "Everything I can send from here.", "USDG", "11.4", "MOSS", "88,200.123456789", "ETH", "0.000984", "0.000216 ETH stays, to pay for it.", "Where is it going?"); hasNot(p, "launch vault", "Not in this bag", "couldn't read");
   }));
+  it("a look that failed says so and leaves a press for the next one: whoever has no key to give once stood before nothing to press", () => {
+    when(() => { engine.look = async () => { throw new Error("the chain did not answer"); }; });
+    return out({}, async (p) => {
+      assert.equal(engine.looks.length, 1); hasNot(p, "This account is empty", "Everything I can send"); assert.equal(p.container.querySelectorAll("input").length, 0, "and no key is asked of somebody who has none"); assert.ok(p.find("I have a recovery key"));
+      engine.look = async () => found(); await p.tap("Try again"); await settle(8); assert.equal(engine.looks.length, 2); has(p, "Everything I can send from here.", "11.4"); assert.equal(sent(), 0);
+    });
+  });
   it("every digit that leaves stands there, and none that doesn't count", () => { when(() => { engine.look = async () => found({ balances: [{ symbol: "PEPE", address: MOSS, decimals: 18, amount: "1063408.500000000000000001" }, { symbol: "USDG", address: USDG.address, decimals: 6, amount: "20.000000" }] }); }); return out({}, (p) => has(p, "1,063,408.500000000000000001", "USDG20")); });
   it("a separate vault is emptied with it, and that is said", () => { when(() => { engine.look = async () => found(inVault()); }); return out({}, (p) => has(p, "In a separate vault of yours", "GRUB", "512,000", "It is emptied into the account first. That makes two transactions.")); });
   it("what lies in yet another vault is named as not in this bag", () => {

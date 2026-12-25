@@ -191,24 +191,18 @@ describe("what the refactor must not have loosened", () => {
     // branch for a Privy owner left them the sentence "recovery will be
     // authorised by your signed-in wallet" and nothing to press. A screen that
     // says the exit is open and offers no door is worse than the old one.
-    const PANEL = readFileSync(
-      path.join(__dirname, "..", "..", "web", "src", "components", "RecoverPanel.tsx"),
-      "utf8",
-    );
-    const panel = code(PANEL);
-    const keyBranch = panel.indexOf("!plan && !privyOwner");
-    const checkButton = panel.indexOf("check what's in it");
-    const sharedBranch = panel.lastIndexOf("!ctx.hasStoredKey && !plan &&", checkButton);
-    assert.ok(keyBranch >= 0 && checkButton >= 0, "both branches must exist");
-    assert.ok(
-      sharedBranch > keyBranch,
-      "the check button must live in a branch that does NOT exclude privyOwner",
-    );
-    assert.doesNotMatch(
-      panel.slice(keyBranch, checkButton),
-      /check what's in it/,
-      "the button must not be inside the !privyOwner branch",
-    );
+    //
+    // Now the look starts by itself for whoever signs with a sign-in, before any
+    // key is asked for, and one that failed leaves a press that starts it again.
+    // Both are drawn and pressed in web/src/world/places/money/out.test.ts.
+    const read = (file: string) => code(readFileSync(path.join(__dirname, "..", "..", "web", "src", "world", file), "utf8"));
+    const page = read("places/money/out.tsx"), door = read("places/money/out-door.tsx"), logic = read("logic/useRecover.ts");
+    assert.match(logic, /const canLook = phase === "form" && !shut && \(clientSide && hand\?\.hand === "sign-in" \|\| /, "a sign-in alone may look");
+    assert.match(page, /const can = r\.canLook && !entering && \(r\.hand\?\.hand === "sign-in" \|\| r\.keySavedHere\)/);
+    assert.match(page, /if \(can && !begun\.current && !r\.known && r\.busy === null\) \{ begun\.current = true; r\.check\(\); \}/, "and it begins without a press");
+    const again = door.indexOf("if (!r.askForKey) return r.error && r.busy === null ? <><Trouble onRetry={r.check}"), keyBox = door.indexOf("<Quill value={r.ownerKey}");
+    assert.ok(again >= 0 && keyBox >= 0, "both branches must exist");
+    assert.ok(again < keyBox, "whoever is asked for no key is answered, and given a press, before the key box is reached");
   });
 
   it("the EIP-1193 hazard is written down where the next person will look", () => {

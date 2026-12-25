@@ -8,6 +8,10 @@
  * the question says, and what may be claimed when a send goes wrong. Nothing
  * here reaches a chain; the engine's plan is injected and the withdrawal stops
  * at the site's challenge, which is asked for before anything is sent.
+ *
+ * What a page says about all this, that an empty account is only "the one of
+ * this sign-in" where nobody named it, and that what could not be read is no
+ * nothing, is read off the page itself in places/money/out.test.ts.
  */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -17,7 +21,6 @@ import { chainForId, explorerFor } from "@merrymen/core";
 import { derivingChain } from "@/lib/canonical-wall-fixture";
 import type { BrowserPlan, BrowserWallet } from "@/lib/recover-client";
 import { json, testDom } from "@/terminal/test-dom";
-import { RecoverPanelView } from "@/components/RecoverPanel";
 import { accountOfSigner } from "./account-of-signer";
 import { useRecover, type RecoverOptions } from "./useRecover";
 
@@ -282,61 +285,6 @@ describe("a recovery key that nothing else knows", () => {
     assert.ok(api.error);
     assert.ok(!api.error.toLowerCase().includes(LEGACY_KEY.slice(2)));
     assert.deepEqual([api.known, api.busy, looked.length], [false, null, 0]);
-  });
-});
-
-describe("the old panel, on the same logic", () => {
-  const draw = async (props: Partial<RecoverOptions>) => {
-    await page.render(createElement(RecoverPanelView, { privyOwner: signedIn, planFn, ...props }));
-    await page.click("🏹 recover my funds");
-  };
-  const text = () => page.container.textContent ?? "";
-
-  it("says where the account came from, and what an empty one means", async () => {
-    holds = { balances: [] };
-    await draw({});
-    await page.click("check what's in it");
-    assert.match(text(), /worked out from your sign-in\. A coin you added yourself may be missing here\./);
-    assert.match(text(), /Nothing at the account this sign-in owns\./);
-    assert.doesNotMatch(text(), /This account is empty/);
-  });
-
-  it("and so for a key that nothing else knows", async () => {
-    holds = { balances: [] };
-    await draw({ privyOwner: null, initialOwnerKey: LEGACY_KEY });
-    await page.click("check what's in it");
-    assert.match(text(), /worked out from your key\. A coin you added yourself may be missing here\./);
-    assert.match(text(), /Nothing at the account this key owns\./);
-    assert.doesNotMatch(text(), /This account is empty|sign-in owns/);
-  });
-
-  it("claims neither about an account the server names", async () => {
-    holds = { balances: [] };
-    await draw({ server });
-    await page.click("check what's in it");
-    assert.doesNotMatch(text(), /worked out from|this sign-in owns/);
-    assert.match(text(), /This account is empty/);
-  });
-
-  it("does not call an account empty that its own install could not look at", async () => {
-    context = { hasStoredKey: true, hasBundler: true, chainId: 4663, error: "the chain did not answer" };
-    await draw({ privyOwner: null });
-    assert.doesNotMatch(text(), /This account is empty/);
-    assert.match(text(), /Nothing found — but the account could not be read\. That is NOT a zero/);
-  });
-
-  it("keeps the key it was handed to itself when the site does not answer", async () => {
-    opening = () => Promise.reject(new TypeError("Failed to fetch"));
-    await draw({ privyOwner: null, initialOwnerKey: LEGACY_KEY });
-    await page.click("check what's in it");
-    assert.match(text(), /couldn't reach the recovery service/);
-    assert.deepEqual(net.map((r) => r.method), ["GET", "GET"]);
-  });
-
-  it("asks for the recovery key when the account was made with one, although an email sign-in is connected", async () => {
-    await draw({ server: { ...server, owner: legacy.address, binding: { version: "legacy-wallet-owner-v1" } } });
-    assert.ok(page.container.querySelector('input[placeholder^="owner key"]'));
-    assert.doesNotMatch(text(), /authorised by your signed-in wallet/);
   });
 });
 

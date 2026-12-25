@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import Module, { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import * as React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import type { AccountState } from "@/terminal/account-state";
 import { knownAccount, whoSigns, type KnownAccount } from "./who-signs";
 
@@ -89,16 +87,13 @@ describe("whose hand signs a withdrawal, row by row", () => {
   });
 });
 
-describe("the old page for taking money out", () => {
-  it("is handed the account the server names, also the one a stopped agent had", () => {
-    const seen: (KnownAccount | null | undefined)[] = [], loader = Module as unknown as { _load: (id: string, ...rest: unknown[]) => unknown }, load = loader._load, all = globalThis as unknown as { React?: typeof React }, was = all.React;
-    all.React = React;
-    loader._load = function (this: unknown, id: string, ...rest: unknown[]) { return id === "@/components/RecoverPanel" ? { RecoverPanel: ({ server }: { server?: KnownAccount | null }) => { seen.push(server); return null; } } : load.call(this, id, ...rest); };
-    try {
-      const { FundingPanel } = createRequire(import.meta.url)("../../terminal/HostedControls") as typeof import("../../terminal/HostedControls");
-      const grant = { ...signedIn(MINE), caps: { perTradeUsdg: 10, dailyUsdg: 50 } };
-      for (const status of [{ exists: false, stored: true, last: older }, { exists: true, grant }, { exists: false }]) renderToStaticMarkup(React.createElement(FundingPanel, { mode: "withdraw", account: { session: { hosted: true, address: MINE }, status: status as AccountState["status"] }, onClose() {} }));
-      assert.deepEqual(seen, [older, grant, null]);
-    } finally { loader._load = load; all.React = was; }
+describe("the pages that ask it", () => {
+  /** A stopped owner in a new browser, drawn whole, is in places/money/out.test.ts and places/home/start*.test.ts. */
+  it("are handed the account the server names, also the one a stopped agent had: nobody reads the permission alone", () => {
+    const at = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
+    assert.match(at("../places/money/out.tsx"), /useRecover\(\{ wallet: "spot", [^}]*\bserver: knownAccount\(o\.account\)/);
+    assert.match(at("../places/money/huts/perps-out.tsx"), /\bserver: knownAccount\(perps\.account\)/); assert.match(at("../places/money/huts/perps-out.tsx"), /useRecover\(\{ wallet: "perps", privyOwner, session, server,/);
+    assert.match(at("../places/money/keys.tsx"), /\bknown: knownAccount\(o\.account\)/);
+    assert.match(at("./useStartAgain.ts"), /knownAccount\(account\)/);
   });
 });
