@@ -19,6 +19,7 @@ import { pausedRecovery, recoveryAutonomy, recoveryFunds } from "@/terminal/reco
 import { workerSilentSince } from "@/terminal/worker-stale";
 import { chatKeyFor } from "@/terminal/chat-store";
 import { useChatController } from "@/terminal/chat-controller";
+import { useLeftYes } from "./useLeftYes";
 import { workerHeardFromOf } from "@/terminal/chat-payload";
 import { agentDownOf } from "@/terminal/agent-status";
 import { chatTape } from "@/terminal/chat-thread";
@@ -168,6 +169,7 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
     // sign-in and a new agent ask for (refreshAccount, below).
     onOutcome: () => refreshAccount(),
   });
+  useLeftYes(chat, chatKey);
   // The two names the refresh loop and sign-out already clear the chat with.
   const setChatDraft = chat.setDraft;
   const setTurns = (_cleared: []) => chat.clearThread();

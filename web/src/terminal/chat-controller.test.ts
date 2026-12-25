@@ -34,6 +34,8 @@ import { Talker } from "../world/places/home/talk/talker";
 import { resetWayForTest } from "../world/places/home/talk/way";
 import { Speak } from "../world/words";
 import { seedSources, type LiveMine, type Thesis } from "./live";
+import { leftYes } from "../world/logic/left-yes";
+import { useLeftYes } from "../world/logic/useLeftYes";
 import { ownerOfChatKey, useChatController, type ChatController } from "./chat-controller";
 import { chatKeyFor } from "./chat-store";
 import { MAX_MESSAGES, tradeKeyOf } from "./chat-thread";
@@ -142,6 +144,7 @@ interface HarnessProps {
   /** The settings form beside the talk. */
   settingsForm?: boolean;
 }
+const soon = () => new Promise<void>((r) => setTimeout(r, 1));
 function Harness(p: HarnessProps) {
   const chatKey = p.chatKey === undefined ? KEY : p.chatKey;
   const c = useChatController({
@@ -153,6 +156,7 @@ function Harness(p: HarnessProps) {
   });
   chat = c;
   carryOut = confirmWith(c).confirm;
+  useLeftYes(c, chatKey, soon);
   const owner = ownerOfChatKey(chatKey);
   const shell = {
     chat: c,
@@ -1033,6 +1037,38 @@ describe("an answer that never came back is not a refusal", () => {
       assert.ok(waited.includes(30_000)); assert.equal(buttons(YES).length, 0, "the question is gone, and with it the yes");
       assert.equal(count("POST", "/api/orders"), 1, "nothing is sent again"); assert.equal(asksWhatIsOpen(), 1);
     } finally { AbortSignal.timeout = real; }
+  });
+
+  it("A PAGE THAT GOES AWAY BEFORE THE ANSWER LEAVES THE ORDER TO THE NEXT ONE, which follows it to its end", async () => {
+    let looks = 0;
+    routes["GET /api/orders"] = (url) =>
+      url.includes("?id=")
+        ? json({ id: ORDER_ID, state: "done", result: "bought 5.00 USDG of TSLA", receipt: FILLED })
+        : ++looks < 2 ? json({ state: "none" }) : json({ id: ORDER_ID, state: "queued", expiresAt: Date.now() + 300_000 });
+    await confirmBuy(() => new Promise<Response>(() => {}));
+    await settle(); await ui.remount(h());
+    await until(() => /Bought \$5 of TSLA\./.test(newest()), "the order's own answer");
+    assert.equal(count("POST", "/api/orders"), 1, "the yes was given once"); assert.equal(buttons(YES).length, 0);
+    const said = chat.messages.length; await ui.remount(h()); await settle(20);
+    assert.equal(chat.messages.length, said, "it was told, and is not told again");
+  });
+
+  it("AND WHERE NOTHING IS OPEN IT SAYS THAT NOBODY KNOWS, what it was, and where to look", async () => {
+    routes["GET /api/orders"] = () => json({ state: "none" });
+    await confirmBuy(() => new Promise<Response>(() => {}));
+    await settle(); await ui.remount(h());
+    await until(() => /I don't know if it was placed\./.test(newest()), "the honest line");
+    assert.match(newest(), /You asked me to buy \$5 of TSLA\./); assert.match(newest(), /Look at your trades before you ask again\./);
+    assert.equal(count("POST", "/api/orders"), 1, "nothing is sent again"); assert.equal(leftYes(null), null);
+  });
+
+  it("an order that was answered leaves nothing to look for", async () => {
+    routes["GET /api/orders"] = (url) => json(url.includes("?id=") ? { id: ORDER_ID, state: "queued" } : { state: "none" });
+    for (const answer of [() => json({ error: "over your limit" }, 400), () => json({ id: ORDER_ID, expiresInMs: 90_000 })]) {
+      await confirmBuy(answer); await until(() => count("POST", "/api/orders") > 0 && leftYes(null) === null, "the answer took it away");
+      await settle(20); const said = chat.messages.length; await ui.remount(h()); await settle(20); assert.equal(chat.messages.length, said); assert.equal(asksWhatIsOpen(), 0);
+      calls = []; localStorage.clear();
+    }
   });
 
   it("AND WHEN AN ORDER IS OPEN ON THE KEY, IT IS FOLLOWED to its answer", async () => {

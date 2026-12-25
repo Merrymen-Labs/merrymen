@@ -10,6 +10,7 @@ import type { CommandArg } from "@/lib/chat-commands";
 import type { OrderReceipt } from "@/lib/order-state";
 import type { ChatMessage } from "@/terminal/account";
 import { orderAnswer, unansweredLine } from "@/terminal/order-follow";
+import { noteYes, yesBefore } from "../logic/left-yes";
 import type { Market } from "../logic/market-rows";
 import { addressOf, calledWhat, nameKey, sharedWith, type SharedWith } from "../logic/shared-name";
 
@@ -178,10 +179,7 @@ export const SAME_AGAIN = ["That exact order is already queued", "I already had 
 /** Only the newest lines are kept, so the end of an order can be there without its beginning. */
 const isEnd = (text: string) => /^(?:📝|🏹|✅|🧱|↩️|🤔|⏳)/u.test(text) || Object.values(SAID).includes(text.trim());
 
-/** Every yes of this visit. When the answer to a placing is lost, no line says what was asked for, so it is looked up by its time. */
-const yeses: { atMs: number; asked: NonNullable<Story["asked"]> }[] = [];
-export function noteYes(asked: NonNullable<Story["asked"]>, atMs = Date.now()): void { yeses.push({ atMs, asked }); if (yeses.length > 24) yeses.shift(); }
-const yesBefore = (atMs: number | null) => (atMs === null ? null : yeses.findLast((y) => y.atMs <= atMs + 1000 && atMs - y.atMs < 5 * 60_000)?.asked ?? null);
+export { noteYes };
 
 /** Every order of the conversation, oldest first. An order has a line when it was placed and another when it ended. */
 export function storiesIn(messages: readonly ChatMessage[]): Story[] {
