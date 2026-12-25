@@ -112,7 +112,7 @@ export function Newest({ t, streaming, thinking, fresh, name, onAgain, onFix }: 
   // An answer keeps its place in this row from its first word until it is the last thing said, so nothing of it starts anew.
   if (streaming !== null) all.push(<Answer key={pieces.length} text={streaming} coming fresh />); else if (thinking) all.push(<Thinking key="thinks" name={name} />);
   return <>
-    {t?.ask ? <p className="t-ask"><span className="mw-sr">{say("asked", { words: "" })}</span><span dir="auto">{t.ask.text}</span>{spoken ? <> <Gold small label={say("fixLabel")} onPress={() => onFix(t.ask!.text)}>{say("fix")}</Gold></> : null}</p> : null}
+    {t?.ask ? <p className="t-ask" data-long={t.ask.text.length > 160 || undefined}><span className="mw-sr">{say("asked", { words: "" })}</span><span dir="auto">{t.ask.text}</span>{spoken ? <> <Gold small label={say("fixLabel")} onPress={() => onFix(t.ask!.text)}>{say("fix")}</Gold></> : null}</p> : null}
     {all}
   </>;
 }
