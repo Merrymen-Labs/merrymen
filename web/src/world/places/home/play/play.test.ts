@@ -21,7 +21,7 @@ test("the big one says other things when somebody wants to lift him, and the sam
 });
 
 test("who asked for less movement never hears that anybody flies or is held up in the air", () => {
-  const still = (n: Omit<ToyNews, "still">) => lineOf({ ...n, still: true }); for (const toy of ["lift", "throw"] as const) for (const is of ["on", "over"] as const) assert.notEqual(still({ toy, is }), lineOf({ toy, is })); assert.equal(still({ toy: "stroke", is: "on" }), "strokeOn"); assert.equal(still({ toy: "lift", is: "on", big: true }), "liftBigOver"); assert.equal(still({ toy: "tickle", is: "tired" }), "tired");
+  const still = (n: Omit<ToyNews, "still">) => lineOf({ ...n, still: true }); for (const toy of ["lift", "throw", "circle", "clap", "walk", "race", "acorn"] as const) for (const is of ["on", "over"] as const) assert.notEqual(still({ toy, is }), lineOf({ toy, is })); assert.equal(still({ toy: "stroke", is: "on" }), "strokeOn"); assert.equal(still({ toy: "lift", is: "on", big: true }), "liftBigOver"); assert.equal(still({ toy: "tickle", is: "tired" }), "tired");
 });
 
 const KINDS: Kind[] = ["reading", "unreached", "visitor", "check", "stopping", "stopped", "ended", "picked", "picked-late", "old", "chain", "wide", "silent", "held", "not-open", "no-executor", "switched-off", "no-money", "no-fee", "unread", "bought", "sold", "refused", "failed", "dropped", "quiet", "no-trades", "never"];

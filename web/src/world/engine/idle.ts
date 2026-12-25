@@ -15,7 +15,7 @@ import { Puffs } from "./fx";
 import { glow } from "./paper";
 import { ground } from "./scenery/land";
 import type { Stage } from "./stage";
-import { bird, branch, can, Drops, fly, knife, note, plant, thing, type Solid } from "./trinkets";
+import { bird, branch, can, Drops, fly, knife, note, plant, sign, thing, type Solid } from "./trinkets";
 import { clamp, Spring } from "./turn";
 
 export type Job = "boot" | "water" | "carve" | "warm" | "hum" | "firefly" | "yawn" | "look";
@@ -37,7 +37,7 @@ type Host = { readonly me: Actor; readonly stage: Stage; /** What stands in the 
 const BENT = ["spine", "chest", "upperChest", "neck", "head", "shoulderL", "shoulderR", "armL", "armR", "thighL", "thighR", "shinL", "shinR", "footL", "footR"] as const, SIDES = ["L", "R"] as const;
 const V = new Vector3(), W = new Vector3(), soft = (k: number) => { k = clamp(k); return k * k * (3 - 2 * k); };
 /** Where the flower stands: on the path, on your left. When somebody comes too near to it, it ducks. */
-const BED = [-0.41, 0.09] as const, NEAR = 0.3, CHIPS = ["#f6d9a4", "#e3b478", "#ffe9c4"], BREATH = ["#fff6ea", "#f3e4f4"];
+export const BED = [-0.41, 0.09] as const, NEAR = 0.3, CHIPS = ["#f6d9a4", "#e3b478", "#ffe9c4"], BREATH = ["#fff6ea", "#f3e4f4"];
 
 export class Idle {
   /** What he looks at while he is busy: null is you. And which way he turns for it: null as he always stands. */
@@ -141,7 +141,7 @@ export class Idle {
     const { me, stage } = this.h, notes: { s: Solid; at: Vector3; born: number; way: number }[] = [], tint = ["#ffe08a", "#ffc0cf", "#fff3d6"]; let n = 0; me.feel("sleep");
     this.each((t) => {
       const k = soft(t / 0.5) * (1 - soft((t - 4.7) / 0.5)), beat = t * 1.9, a = k * Math.sin(beat * Math.PI), e = me.eye; me.bend("spine", 0.02, 0, a * 0.08, 9); me.bend("chest", 0, 0, a * 0.05, 9); me.bend("neck", 0, 0, -a * 0.07, 9); me.bend("head", 0.02 + 0.04 * Math.abs(a), a * 0.06, -a * 0.13, 9); me.bend("shoulderL", 0, 0, 0.05 * k + a * 0.05, 9); me.bend("shoulderR", 0, 0, -0.05 * k + a * 0.05, 9); me.attend.to = 1 - 0.75 * k; me.bend("footR", beat % 1 < 0.42 && k > 0.5 ? -0.38 : 0, 0, 0, 24); me.face.say.to = 0.1 * k * Math.abs(Math.sin(beat * 2.1));
-      if (t > 0.7 + n * 0.86 && n < 4) { const i = n++; notes.push({ s: this.take(thing(stage, (q) => note(q, i % 2 === 1, tint[i % 3]!), 1.1)), at: this.by(-0.12, e.y + 0.02, 0.18, new Vector3()), born: t, way: i % 2 ? 1 : 0.62 }); }
+      if (t > 0.7 + n * 0.86 && n < 4) { const i = n++; notes.push({ s: this.take(sign(stage, (q) => note(q, i % 2 === 1, tint[i % 3]!), 1.1)), at: this.by(-0.12, e.y + 0.02, 0.18, new Vector3()), born: t, way: i % 2 ? 1 : 0.62 }); }
       for (const q of notes) { const l = (t - q.born) / 1.8; if (l >= 1) { this.drop(q.s); continue; } const o = 1 - (1 - l) ** 2, r = q.s.root; r.position.set(q.at.x - 0.27 * q.way * o + 0.03 * Math.sin(l * 9), q.at.y + 0.34 * o, q.at.z); r.rotation.set(0, 0.2, 0.22 * Math.sin(l * 8 + q.way * 4)); r.scale.setScalar(Math.max(0.01, 1.5 * Math.min(1, l * 5) * clamp((1 - l) / 0.25))); }
     });
     yield 4.75; me.feel("glad"); yield 0.7;

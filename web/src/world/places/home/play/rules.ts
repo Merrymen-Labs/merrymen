@@ -12,7 +12,7 @@ export const mayPlay = ({ s, locked, stopping, acting, asked }: Moment): boolean
 /** Something is wrong, and worth saying; not only that the page is still being read, or that an act is on. */
 export const comesFirst = ({ s, locked, stopping, asked }: Moment): boolean => locked || stopping || asked || !(isWell(s) || s.kind === "visitor" || s.kind === "reading");
 /** The toys that stand on the page as words, in this order. */
-export const WORDS = ["poke", "stroke", "tickle", "lift", "throw"] as const satisfies readonly ToyName[];
+export const WORDS = ["poke", "stroke", "tickle", "lift", "throw", "circle", "clap", "walk", "race", "acorn"] as const satisfies readonly ToyName[];
 
 export type Key = keyof typeof PLAY;
 /** What is said to a piece of news. The big one is not lifted, he lifts; and where nobody wants much movement, nobody pretends that there was any. */

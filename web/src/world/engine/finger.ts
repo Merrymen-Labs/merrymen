@@ -34,7 +34,8 @@ export class Reader {
     // Quick and to and fro is a tickle wherever it is; on the hair it has to be quicker, or nobody could stroke it twice.
     const quick = this.rate(t); if (him(zone) && this.now !== "tickle" && this.turns.length >= 3 && quick > (zone === "head" ? 1.9 : 0.8)) return (this.now = "tickle");
     if (this.now) { if (this.now === "stroke" && !him(zone) && y > 0.2 + a.y) return this.takes(); return null; }
-    if (zone === "head" && a.zone !== "body" && this.on > 0.06 && quick < 2.6) return (this.now = "stroke");
+    // Whoever goes round his head comes over his hair now and then; that is still going round.
+    if (zone === "head" && a.zone !== "body" && this.on > 0.06 && quick < 2.6 && (him(a.zone) || Math.abs(this.wound) < 1.2)) return (this.now = "stroke");
     if (him(a.zone) && (this.most > 0.3 || (!him(zone) && this.most > 0.12)) && this.turns.length < 2) return this.takes(); return this.tick(t);
   }
   /** Time goes by while the finger rests. */

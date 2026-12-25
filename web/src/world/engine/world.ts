@@ -203,7 +203,7 @@ export class Drawn implements World {
   // ── his toys ──
   private toybox: Toys | null = null; private may: "all" | "poke" | null = null; private readonly toyEars = new Set<(n: ToyNews) => void>();
   private box(me: Actor) {
-    const b = new Toys({ me, stage: this.stage, stand: () => this.stand, shot: () => this.corners.get("home")!.shot(this.spot), wide: this.tools.wide, calm: () => this.calm, oak: (x, y) => { const t = this.corners.get("home")!.touch.get("market"); if (!t) return false; this.stage.onPage(t.at as Vector3, this.p2); return Math.hypot(x - this.p2.x, y - this.p2.y) < t.r * this.stage.unit; }, sound: (name) => this.o.onBeat?.({ kind: "sound", name }), news: (n) => { for (const f of [...this.toyEars]) f(n); }, free: () => this.job?.end(), over: () => this.settle() });
+    const b = new Toys({ me, stage: this.stage, stand: () => this.stand, shot: () => this.corners.get("home")!.shot(this.spot), wide: this.tools.wide, calm: () => this.calm, oak: (x, y) => { const t = this.corners.get("home")!.touch.get("market"); if (!t) return false; this.stage.onPage(t.at as Vector3, this.p2); return Math.hypot(x - this.p2.x, y - this.p2.y) < t.r * this.stage.unit; }, tree: () => (this.corners.get("home")!.touch.get("market")?.at as Vector3 | undefined) ?? null, sound: (name) => this.o.onBeat?.({ kind: "sound", name }), news: (n) => { for (const f of [...this.toyEars]) f(n); }, free: () => this.job?.end(), over: () => this.settle() });
     b.may = this.may; return b;
   }
   toys(may: "all" | "poke" | null) {

@@ -13,20 +13,23 @@ import type { ToyName, ToyNews } from "./api";
 import type { Mood } from "./face";
 import { Film, type Script } from "./film";
 import { Patience, Reader, type Means, type Zone } from "./finger";
-import { Puffs } from "./fx";
+import { Puffs, Trail } from "./fx";
+import { BED } from "./idle";
 import type { Move } from "./moves";
 import { glow } from "./paper";
 import { Puppet } from "./puppet";
 import { ground } from "./scenery/land";
 import type { Shot, Stage } from "./stage";
+import { acorn, dance, dizzy, race, walk, type Kit } from "./tricks";
+import type { Solid } from "./trinkets";
 import { clamp } from "./turn";
 
 export type Host = {
   readonly me: Actor; readonly stage: Stage;
   /** Where he stands when nobody plays with him, and how that is looked at. */
   stand(): { at: [number, number, number]; yaw: number }; shot(): Shot; wide(): boolean; calm(): boolean;
-  /** The oak is under this finger. */
-  oak(x: number, y: number): boolean;
+  /** The oak is under this finger; and where its crown is. */
+  oak(x: number, y: number): boolean; tree(): Vector3 | null;
   sound(name: string): void; news(n: ToyNews): void; /** Somebody begins: whatever he was doing by himself is over. */ free?(): void; /** He is his own again. */ over(): void; /** The clock on the wall, in seconds: a gesture is as long as it was, however slow the pictures are. */ now?(): number;
 };
 type Doing = ToyName | "tired" | "touched";
@@ -34,7 +37,7 @@ const V = new Vector3(), W = new Vector3(), N = new Vector3(), TOP = new Vector3
 /** Every bone a toy may bend, so that all of them can be let go at once. */
 const BENT = ["spine", "chest", "upperChest", "neck", "head", "thighL", "thighR", "shinL", "shinR", "footL", "footR", "shoulderL", "shoulderR", "armL", "armR"] as const;
 /** What can be begun, and what he is asked for by name. The page has a word for each of them. */
-export const TOYS: readonly ToyName[] = ["poke", "stroke", "tickle", "lift", "throw"];
+export const TOYS: readonly ToyName[] = ["poke", "stroke", "tickle", "lift", "throw", "circle", "clap", "walk", "race", "acorn"];
 
 export class Toys {
   /** What a finger may do now; null while anything serious is on the page. */
@@ -47,17 +50,23 @@ export class Toys {
   /** What the same toy means while it is still going on; whether it is running out by itself, so that a finger may begin anew; whether its end was told. */
   private more: (() => void) | null = null; private easy = false; private said = false;
   private film: Film | null = null; private live: ((dt: number) => void) | null = null;
-  private readonly dust: Puffs; private readonly fly: Group;
+  private readonly dust: Puffs; private readonly fly: Group; private readonly tail = new Trail("#fff1c2", 0.011, 17);
   /** The finger: where on the page, how long it still counts, whether it is down. A small light stands in for it when somebody asked by a word. */
   private readonly f = { x: 0, y: 0, left: 0, down: false, led: false, /** It also speaks while nothing is pressed: a mouse. */ mouse: false, /** So long nothing was heard of it. */ mute: 0 }; private readonly at = new Vector3(); private readonly go = new Vector3(); private had = false; private over: Zone = "far";
   private pokes = 0; private poked = -9; private waiting: (() => void) | null = null; private side = 1; private moved = false; private depth = 0;
 
+  /** What the longer toys have brought with them, and what he looks at while one of them goes on. */
+  private readonly things = new Set<Solid>(); private looks: Vector3 | null = null; private readonly kit: Kit;
   constructor(private readonly h: Host) {
     const { me, stage } = h, kind = me.body.name; this.body = new Puppet(me.root, ground, kind === "wren" ? new Vector3(0, 0.56, -0.07) : new Vector3(0, 0.39, -0.06));
-    this.dust = new Puffs(stage.air, 44); this.fly = new Group(); const a = glow(stage.air, "#fff3c4", 0.02, { hard: 6 }), b = glow(stage.air, "#ffcf6b", 0.085, { flicker: 0.4, hard: 1.8 }); this.fly.add(b, a); this.fly.visible = false; stage.scene.add(this.dust.mesh, this.fly);
+    this.dust = new Puffs(stage.air, 44); this.fly = new Group(); const a = glow(stage.air, "#fff3c4", 0.02, { hard: 6 }), b = glow(stage.air, "#ffcf6b", 0.085, { flicker: 0.4, hard: 1.8 }); this.fly.add(b, a); this.fly.visible = false; stage.scene.add(this.dust.mesh, this.fly, this.tail.mesh);
     this.body.landed = (fast) => this.landed(fast);
+    this.kit = {
+      h, body: this.body, dust: this.dust, each: (f) => { const t0 = this.t; this.live = f && ((dt) => f(this.t - t0, dt)); }, take: (s) => { this.things.add(s); stage.scene.add(s.root); return s; }, drop: (s) => { if (this.things.delete(s)) s.gone(); }, look: (p) => { this.looks = p; }, lead: (path) => this.lead(path), unlead: () => this.unlead(),
+      easy: () => { this.easy = true; this.more = null; }, told: () => this.told(), back: () => this.back(), breath: () => this.breath(), puff: (n, out) => this.puff(n, out), loose: (w = 12) => { for (const b of BENT) me.bend(b, 0, 0, 0, w); for (const q of ["L", "R"] as const) { me.hand(q, null, 1, w); me.close(q, 0); } me.attend.to = 1; me.face.say.to = 0; this.body.flat.to = this.body.tx.to = this.body.tz.to = 0; },
+    };
   }
-  dispose() { this.film?.end(); this.film = null; this.live = null; this.give(); for (const m of [this.dust.mesh, ...this.fly.children] as Mesh[]) { m.removeFromParent(); m.geometry.dispose(); (m.material as { dispose(): void }).dispose(); } this.fly.removeFromParent(); }
+  dispose() { this.film?.end(); this.film = null; this.live = null; this.give(); for (const m of [this.dust.mesh, this.tail.mesh, ...this.fly.children] as Mesh[]) { m.removeFromParent(); m.geometry.dispose(); (m.material as { dispose(): void }).dispose(); } this.fly.removeFromParent(); }
   private get big() { return this.h.me.body.name === "john"; }
 
   // ── the finger ────────────────────────────────────────────────────────
@@ -81,6 +90,8 @@ export class Toys {
     if (this.lights) this.led.copy(this.lights(this.t - this.ledAt)); const { me } = this.h, f = this.f, root = me.root.position; /* A page that begins to scroll takes the finger away and never says so. */ if (f.down && this.may !== "all" && (f.mute += dt) > 1) f.down = false; if (!f.led) { if (!f.down) f.left -= dt; if (f.left > 0) this.ray(root.z + 0.15, N); } else N.copy(this.led); const on = f.led || f.left > 0;
     if (on && this.had && dt > 0) this.go.lerp(V.copy(N).sub(this.at).divideScalar(dt).clampLength(0, 5), 1 - Math.exp(-dt * 22)); else if (!on) this.go.set(0, 0, 0); if (on) this.at.copy(N); this.had = on;
     this.eyes = on; if (on) { if (f.led) this.sees.copy(N).setZ(root.z + 0.5); else this.ray(root.z + 0.5, this.sees); }
+    // What a toy wants him to look at goes before the finger, and he looks where you see it, not where it is.
+    if (this.looks) { const c = this.h.stage.cam.position; V.copy(this.looks).sub(c); if (V.z < -0.05) { this.eyes = true; this.sees.copy(V).multiplyScalar((root.z + 0.5 - c.z) / V.z).add(c); } }
     // His hair and his hood feel it too, also when it only passes.
     me.brush = on && this.what !== "lift" ? { at: this.at, along: V2.copy(this.h.stage.cam.position).sub(this.at).normalize(), go: G2.copy(this.go).clampLength(0, 2.4), r: 0.1 } : null;
   }
@@ -101,17 +112,30 @@ export class Toys {
   start(name: ToyName): boolean { if (!this.may || !TOYS.includes(name)) return false; if (this.f.down) return false; return this.begin(name, true); }
   private begin(name: ToyName, led = false): boolean {
     if (!this.may || (this.may === "poke" && name !== "poke")) return false; const { h } = this; if (this.patience.tired(name, this.t)) { this.refuse(name); return false; }
-    if (h.calm()) { this.calmly(name); return true; } if (this.what === name && this.more) { this.more(); return true; }
+    if (h.calm()) { this.calmly(name); return true; } if (this.what === name && this.more) { this.more(); return true; } if (this.out) { this.next = name; return true; }
     this.take(); this.loose(); this.what = name; this.said = false; this.f.led = led; if (name !== "throw" || this.big) this.tell("on", this.big && name === "throw" ? "lift" : name);
     if (name === "poke") this.poke(led); else if (name === "stroke") this.stroke(led); else if (name === "tickle") this.tickle(led); else if (name === "lift" || name === "throw") { if (this.big) this.lifted(led); else this.lift(led, name === "throw"); }
+    else {
+      // Asked for once more while it goes on: it is still going on. Only for a walk another place is another walk.
+      if (name !== "walk") this.more = () => {}; const k = this.kit, x = this.at.x - this.body.p.x; this.side = -this.side; this.run(name === "acorn" ? acorn(k, led) : name === "circle" ? dizzy(k, led) : name === "clap" ? dance(k) : name === "race" ? race(k, led ? this.side : x) : walk(k, ...this.there(led)));
+    }
     return true;
   }
+  /** Nobody can see him: he is running round the hill. What is asked for now he does when he is back. */
+  private get out() { const s = this.h.stage; return this.own && Math.abs(this.body.p.x - s.cam.position.x) > s.half(this.body.p.z) + 0.12; }
+  private next: ToyName | null = null;
   private take() { if (!this.own) { this.h.free?.(); this.own = true; this.body.take(); } }
   /** Whatever the last toy had borrowed goes back. He keeps his place and his speed. */
   private loose() {
-    this.film?.end(); this.film = null; this.live = null; this.more = this.waiting = null; this.easy = false; const { me } = this.h; for (const b of BENT) me.bend(b, 0); for (const s of ["L", "R"] as const) { me.hand(s, null); me.close(s, 0); } if (me.above) void me.also(null, "arms", { soft: 0.14 });
-    me.attend.to = 1; me.tug = null; me.face.say.to = 0; this.body.flat.to = 0; this.body.tx.to = this.body.tz.to = 0; this.unlead();
+    this.film?.end(); this.film = null; this.live = null; this.more = this.waiting = this.next = null; this.easy = false; const { me } = this.h; for (const b of BENT) me.bend(b, 0); for (const s of ["L", "R"] as const) { me.hand(s, null); me.close(s, 0); } if (me.above) void me.also(null, "arms", { soft: 0.14 });
+    me.attend.to = 1; me.tug = null; me.face.say.to = 0; this.body.flat.to = 0; this.body.tx.to = this.body.tz.to = 0; this.unlead(); this.looks = null; for (const s of this.things) s.gone(); this.things.clear();
   }
+  /** The place on the ground that was tapped, as far as he goes for a tap: never out of the picture, never into the tent, never onto a flower. By a word it is one side, then the other. */
+  private there(led: boolean): [number, number] {
+    const s = this.h.stage, c = s.cam.position, half = s.half(0) - 0.17; if (led) return this.beside(clamp(this.side * 0.62, -half, half), 0.04);
+    this.ray(0, V); const x = clamp(V.x, c.x - half, c.x + half); V.sub(c); const l = V.y < -1e-3 ? (this.body.floor - c.y) / V.y : 0; return this.beside(x, l > 0 ? clamp(c.z + V.z * l, -0.3, 0.22) : 0);
+  }
+  private beside(x: number, z: number): [number, number] { return Math.hypot(x - BED[0], z - BED[1]) < 0.17 ? [x, BED[1] - 0.2] : [x, z]; }
   private run(script: Script) { this.film = new Film(script, 16); }
   /** This toy is over: he goes back to where he stood, if he is not there. From here on a finger may begin anew. */
   private *back(): Script {
@@ -133,13 +157,13 @@ export class Toys {
   private gone: { left: number; all: Promise<void>; ok: () => void } | null = null;
 
   step(dt: number) {
-    this.t += dt; this.feel(dt); this.dust.step(dt); this.h.me.root.updateMatrixWorld(); if (this.fly.visible) this.fly.position.copy(this.led).setZ(this.led.z + 0.05); this.calmed?.(dt);
+    this.t += dt; this.feel(dt); this.dust.step(dt); this.h.me.root.updateMatrixWorld(); if (this.fly.visible) this.fly.position.copy(this.led).setZ(this.led.z + 0.05); this.tail.step(this.fly.visible ? this.fly.position : null, this.h.stage.cam.position); this.calmed?.(dt);
     if (this.gone) { this.body.step(dt); if ((this.gone.left -= dt) <= 0) this.give(); return; }
     const now = this.wall(), m = this.may ? this.read.tick(now) : null; if (m) this.hear(m, now);
     // On a page that scrolls, a finger that begins to scroll never says that it has left.
     if (this.what === "touched" && this.may === "poke" && this.t - this.touchedAt > 0.6) this.leave(); if (!this.own) return;
     const w = this.what, film = this.film; film?.step(dt); if (film && this.film === film && film.over) this.film = null; this.live?.(dt); this.body.step(dt);
-    if (w && w !== "tired" && w !== "touched" && this.what === w && this.patience.spend(w, dt, this.t)) { this.enough(w); return; }
+    if (w && w !== "tired" && w !== "touched" && this.what === w && this.patience.spend(w, dt, this.t)) { this.enough(w); return; } if (this.next && !this.out) { const n = this.next; this.next = null; this.begin(n, true); return; }
     if (this.film || this.live) return; if (this.what && this.what !== "touched") { this.told(); this.what = null; }
     if (this.what || !this.body.still) return; const s = this.h.stand().at, self = this, far = Math.hypot(s[0] - this.body.p.x, s[2] - this.body.p.z); if (far > 0.03) this.run((function* (): Script { yield* self.back(); })()); else if (far > 1e-4) this.body.ease(s[0], s[2]); else { this.give(); this.h.over(); }
   }
@@ -155,12 +179,15 @@ export class Toys {
     else if (n === "stroke") { me.feel("sleep"); me.bend("neck", 0.05, 0, -0.1, w); me.bend("head", 0.08, 0, -0.14, w); me.bend("shoulderL", 0, 0, 0.1, w); me.bend("shoulderR", 0, 0, -0.1, w); }
     else if (n === "tickle") { me.feel("laugh"); me.bend("spine", 0.2, 0, 0, w); me.bend("head", -0.12, 0, 0.08, w); me.bend("shoulderL", 0, 0, 0.16, w); me.bend("shoulderR", 0, 0, -0.16, w); for (const q of ["L", "R"] as const) me.hand(q, belly(q === "L" ? 0.03 : -0.03), 1, w); }
     else if (n === "lift" && !big) { me.feel("worry"); me.bend("shoulderL", 0, 0, 0.2, w); me.bend("shoulderR", 0, 0, -0.2, w); me.bend("head", 0.05, 0, 0, w); const up = me.head.getWorldPosition(new Vector3()).add(V.set(0, 0.7, 0)); this.calmPull = (k) => { me.tug = { of: hood, at: up, much: 0.75 * k }; }; }
+    else if (n === "circle") { me.feel("sleepy"); const o = new Vector3(); me.bend("neck", 0.04, 0, 0.05, w); this.calmPull = (k) => { me.hand("L", me.head.localToWorld(o.set(0.05, 0.03, 0.085)), k, w); }; }
+    else if (n === "clap") { me.feel("bright"); let t = 0; this.calmPull = (k, dt) => { t += dt; me.bend("head", k * 0.075 * (1 - Math.cos(t * 4.2)), 0, k * 0.05 * Math.sin(t * 2.1), 9); }; }
+    else if (n === "acorn" || n === "walk") { me.feel(n === "walk" ? "think" : "wonder"); const s = this.h.stage, far = n === "acorn" ? this.h.tree() : null, x = me.root.position.x; this.looks = far ?? new Vector3((this.had && !this.f.led ? this.at.x : x + 0.8) * 1.4, me.root.position.y + 0.1, me.root.position.z - 0.6); me.bend("head", -0.05, clamp((this.looks.x - s.cam.position.x) * 0.12, -0.2, 0.2), 0, w); }
     else { me.feel("sly"); void me.also("fold", "arms", { soft: 0.4 }); me.bend("head", 0, 0, 0.06, w); }
     tell("on"); this.patience.spend(n, 2, this.t);
-    this.calmed = (dt) => { left -= dt; this.calmPull?.(clamp((1.9 - left) / 0.5) * clamp(left / 0.4)); if (left > 0) return true; this.uncalm(); me.feel("glad"); tell("over"); return false; };
+    this.calmed = (dt) => { left -= dt; this.calmPull?.(clamp((1.9 - left) / 0.5) * clamp(left / 0.4), dt); if (left > 0) return true; this.uncalm(); me.feel("glad"); tell("over"); return false; };
   }
-  private calmPull: ((k: number) => void) | null = null;
-  private uncalm() { if (!this.calmed) return; this.calmed = this.calmPull = null; const { me } = this.h; for (const b of BENT) me.bend(b, 0, 0, 0, 4.5); for (const q of ["L", "R"] as const) me.hand(q, null, 1, 4.5); me.tug = null; if (me.above) void me.also(null, "arms", { soft: 0.4 }); }
+  private calmPull: ((k: number, dt: number) => void) | null = null;
+  private uncalm() { if (!this.calmed) return; this.calmed = this.calmPull = this.looks = null; const { me } = this.h; for (const b of BENT) me.bend(b, 0, 0, 0, 4.5); for (const q of ["L", "R"] as const) me.hand(q, null, 1, 4.5); me.tug = null; if (me.above) void me.also(null, "arms", { soft: 0.4 }); }
   /** Somebody plays with him, or he still holds the small pose of it. */
   get busy() { return this.own || this.calmed !== null; }
   private calmed: ((dt: number) => boolean) | null = null;
@@ -169,7 +196,7 @@ export class Toys {
   private touchedAt = -9;
   /** The finger is on him: he gives way in the same instant, before anybody knows what it wants. */
   private touched(t: number) {
-    const { me } = this.h, { body } = this; if (this.what && this.what !== "touched" && !this.easy) return; this.touchedAt = this.t; if (this.t - this.poked > 2.4) this.pokes = 0;
+    const { me } = this.h, { body } = this; if (this.out || (this.what && this.what !== "touched" && !this.easy)) return; this.touchedAt = this.t; if (this.t - this.poked > 2.4) this.pokes = 0;
     if (this.pokes >= 2) { this.take(); this.loose(); this.what = "poke"; this.said = false; this.catchIt(); return; }
     this.take(); this.loose(); if (body.mode === "go" || body.mode === "slide") body.stand(); this.what = "touched"; void t; if (me.playing !== "idle") me.play("idle", { soft: 0.12 }); me.feel(this.over === "head" ? "wonder" : "worry"); body.flat.v += 1.1;
     this.live = () => { const s = this.press(); body.tz.w = body.tx.w = 19; body.tz.to = s * 0.085; body.tx.to = -0.055; me.bend("spine", -0.05, 0, s * 0.07, 14); me.bend("head", 0.02, 0, -s * 0.05, 14); body.flat.to = 0.022; };
@@ -344,7 +371,7 @@ export class Toys {
   private puff(n: number, out: number) { const p = this.body.p; this.dust.puff(V.set(p.x, ground(p.x, p.z) + 0.02, p.z + 0.04), { n, out, up: 0.05, size: 0.055, secs: 0.5, flat: true }); }
   /** The small light that stands in for a finger. */
   private readonly led = new Vector3(); private lights: ((t: number) => Vector3) | null = null; private ledAt = 0;
-  private lead(path?: (t: number) => Vector3) { this.f.led = true; this.fly.visible = true; this.ledAt = this.t; this.lights = path ?? null; if (path) this.led.copy(path(0)); this.at.copy(this.led); this.had = false; }
+  private lead(path?: (t: number) => Vector3) { if (!this.fly.visible) for (let i = 0; i < 18; i++) this.tail.step(null, this.led); /* a new light, a new streak */ this.f.led = true; this.fly.visible = true; this.ledAt = this.t; this.lights = path ?? null; if (path) this.led.copy(path(0)); this.at.copy(this.led); this.had = false; }
   private unlead() { this.f.led = false; this.fly.visible = false; this.lights = null; }
 }
 const V2 = new Vector3(), G2 = new Vector3(), T2 = new Vector3();

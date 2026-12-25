@@ -48,13 +48,27 @@ export function note(s: Shape, two: boolean, colour: string) {
   if (two) { head(-0.022, -0.003); head(0.02, 0.005); s.down(0.0112, 0.0545, 0, 0, 0, 0.19).box(0.0475, 0.0115, 0.0062, colour).up(); } else { head(0, 0); s.sheet(5, 2, (u, v) => [0.0136 + 0.023 * Math.sin(u * 1.6), 0.0585 - u * 0.032 - v * 0.013 * (1 - u * 0.75), 0.002 * v], colour); } s.rough = r; return s;
 }
 
-/** Such a thing with its colour, its line, and how to give it back. Nothing small is ever cut away at the edge of the picture. */
-export function solid(stage: Stage, s: Shape, ink = 1.2) {
-  const g = s.geometry(), a = new Mesh(g, paint(stage.light, stage.air, { shadow: true })), b = new Mesh(g, inkLine(stage.light, stage.air, ink)), root = new Group(); root.add(a, b); a.frustumCulled = b.frustumCulled = false;
+/** An acorn: the nut, its rough cap, and the little stalk it hung from. */
+export function acorn(s: Shape) {
+  const r = s.rough; s.rough = 0; s.down(0, -0.006, 0, 0, 0, 0, 1, 1.28, 1).ball(0.0188, (p) => (p.x > 0.004 && p.y > -0.004 ? "#f0b064" : p.y < -0.017 ? "#b06a34" : "#dd9348"), 13, 10).up(); s.down(0, -0.0315, 0).stick(0.0012, 0.0036, 0.005, "#8a4f30", 6).up();
+  s.down(0, 0.0078, 0, 0, 0, 0, 1, 0.66, 1).ball(0.0222, (p) => ((Math.round(p.y * 260) + Math.round(Math.atan2(p.z, p.x) * 3.2)) % 2 ? "#7d4a33" : "#95603f"), 14, 9).up(); s.down(0.0015, 0.0255, 0, 0, 0, -0.18).stick(0.0034, 0.0026, 0.013, "#6d3f2d", 6).up(); s.rough = r; return s;
+}
+/** A star with five points, as they fly round somebody's head. */
+export function star(s: Shape, colour: string) { const r = s.rough; s.rough = 0; s.down(0, 0, -0.004).plate((o) => { for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 + Math.PI / 2, l = i % 2 ? 0.0135 : 0.029; if (i) o.lineTo(l * Math.cos(a), l * Math.sin(a)); else o.moveTo(l * Math.cos(a), l * Math.sin(a)); } o.closePath(); }, 0.008, colour).up(); s.rough = r; return s; }
+/** What one sees when something hits the glass: a ring of strokes, and two that say that it is glass. It looks at whoever looks. */
+export function bang(s: Shape) {
+  const r = s.rough; s.rough = 0; const stroke = (x: number, y: number, a: number, long: number, wide: number, colour: string) => { s.down(x, y, 0, 0, 0, a).plate((o) => { o.moveTo(0, -wide); o.lineTo(long, 0); o.lineTo(0, wide); o.closePath(); }, 0.001, colour).up(); };
+  for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2 + 0.2, near = 0.034 + (i % 3) * 0.003; stroke(near * Math.cos(a), near * Math.sin(a), a, 0.024 + (i % 2) * 0.017, 0.0036, i % 2 ? "#fff6dc" : "#ffffff"); } s.rough = r; return s;
+}
+
+/** Such a thing with its colour, its line, and how to give it back. Nothing small is ever cut away at the edge of the picture. A sign (a note, a star, a stroke) is not a thing: no cloud ever makes it grey. */
+export function solid(stage: Stage, s: Shape, ink = 1.2, sign = false) {
+  const g = s.geometry(), a = new Mesh(g, paint(stage.light, stage.air, sign ? { glow: 0.3 } : { shadow: true })), b = new Mesh(g, inkLine(stage.light, stage.air, ink)), root = new Group(); root.add(a, b); a.frustumCulled = b.frustumCulled = false;
   return { root, gone: () => { root.removeFromParent(); g.dispose(); a.material.dispose(); b.material.dispose(); } };
 }
 export type Solid = ReturnType<typeof solid>;
 export const thing = (stage: Stage, draw: (s: Shape) => Shape, ink?: number) => solid(stage, draw(new Shape(0.001)), ink);
+export const sign = (stage: Stage, draw: (s: Shape) => Shape, ink?: number) => solid(stage, draw(new Shape(0.001)), ink, true);
 
 const G = 9.5;
 /** Water on its way to the ground. Every drop knows from the beginning where and when it comes down, and what is left of it jumps once more; so nobody has to follow it. */

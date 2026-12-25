@@ -11,18 +11,20 @@ import { Toys, TOYS } from "./toys";
 
 function land(name: (typeof NAMES)[number], o: { wide?: boolean; calm?: boolean } = {}) {
   const w = o.wide ? 940 : 390, h = o.wide ? 788 : 592, st = bareStage(w, h), shot: Shot = o.wide ? { at: [0, 0.5, 0], tall: h / 420, pitch: 0.075, low: 1 - 262 / h } : { at: [0, 0.5, 0], tall: h / 330, pitch: 0.075, low: 1 - 187 / h }; st.look(shot, true); st.aim(0);
-  const me = somebody(name), news: ToyNews[] = [], inside = within(me), is = { t: 0, over: 0 }; me.headSize = 1.34; me.root.position.copy(HOME); me.root.rotation.y = YAW; me.play("idle"); me.still(); st.scene.add(me.root);
-  const toys = new Toys({ me, stage: st, stand: () => ({ at: HOME.toArray() as [number, number, number], yaw: YAW }), shot: () => shot, wide: () => !!o.wide, calm: () => !!o.calm, oak: () => false, sound() {}, news: (n) => { news.push(n); }, over: () => { is.over++; me.play("idle", { soft: 0.22 }); }, now: () => is.t }); toys.may = "all";
+  const me = somebody(name), news: ToyNews[] = [], inside = within(me), is = { t: 0, over: 0 }; me.headSize = 1.34; me.root.position.copy(HOME); me.root.rotation.y = YAW; me.play("idle"); me.still(); st.scene.add(me.root); const sounds: string[] = [];
+  const toys = new Toys({ me, stage: st, stand: () => ({ at: HOME.toArray() as [number, number, number], yaw: YAW }), shot: () => shot, wide: () => !!o.wide, calm: () => !!o.calm, oak: () => false, tree: () => (o.wide ? new Vector3(-1.62, 1.35, -2.7) : new Vector3(-1.5, 2.3, -6.6)), sound: (n) => { sounds.push(n); }, news: (n) => { news.push(n); }, over: () => { is.over++; me.play("idle", { soft: 0.22 }); }, now: () => is.t }); toys.may = "all"; const things = st.scene.children.length;
   const step = (dt = 1 / 60) => { is.t += dt; toys.step(dt); me.lookAt(toys.eyes ? toys.sees : st.cam.position); me.step(dt); st.aim(dt); }, run = (secs: number, each?: () => void, dt = 1 / 60) => { for (let t = 0; t < secs - 1e-9; t += dt) { step(dt); each?.(); } };
   /** Where one of his joints is, in the world. */
   const joint = (bone: string) => jointOf(me, bone);
   /** A finger that goes along these points: when, and where on the page. */
   const hand = (pts: [t: number, x: number, y: number][], each?: () => void) => { const t0 = is.t; let on = false; for (let i = 0; i < pts.length; i++) { const [b, bx, by] = pts[i]!, [a, ax, ay] = pts[Math.max(0, i - 1)]!; while (is.t - t0 < b - 1e-9) { step(); each?.(); const k = b > a ? Math.min(1, Math.max(0, (is.t - t0 - a) / (b - a))) : 1; if (on) toys.finger("move", ax + (bx - ax) * k, ay + (by - ay) * k); } if (!on) { on = true; toys.finger("down", bx, by); } } const [, x, y] = pts.at(-1)!; toys.finger("up", x, y); };
+  /** Any part of him is in the picture. */
+  const seen = (v = me.root.position) => { const q = st.onPage(v), r = 0.24 * st.unit; return q.x > -r && q.x < w + r; };
   const page = (v: Vector3) => ({ ...st.onPage(v) }), whole = (why: string) => {
-    assert.equal(toys.own, false, `${why}: he is not his own again`); assert.ok(me.root.position.distanceTo(HOME) < 1e-3, `${why}: he stands ${me.root.position.distanceTo(HOME)} beside his place`); assert.ok(me.root.quaternion.angleTo(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), YAW)) < 0.05, `${why}: he is not upright`); assert.ok(me.root.scale.distanceTo(new Vector3(1, 1, 1)) < 1e-9);
+    assert.equal(st.scene.children.length, things, `${why}: something was left lying about`); assert.equal(toys.own, false, `${why}: he is not his own again`); assert.ok(me.root.position.distanceTo(HOME) < 1e-3, `${why}: he stands ${me.root.position.distanceTo(HOME)} beside his place`); assert.ok(me.root.quaternion.angleTo(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), YAW)) < 0.05, `${why}: he is not upright`); assert.ok(me.root.scale.distanceTo(new Vector3(1, 1, 1)) < 1e-9);
     for (const [bone, b] of inside.bends) for (const k of ["x", "y", "z"] as const) assert.equal(b[k].to, 0, `${why}: ${bone} is still bent`); for (const s of ["L", "R"] as const) { assert.equal(inside.reach[s].w.to, 0, `${why}: a hand is still held out`); assert.equal(inside.hold[s].to, 0, `${why}: a fist`); } assert.equal(me.tug, null); assert.equal(me.face.say.to, 0); assert.equal(me.attend.to, 1);
   };
-  return { me, toys, news, is, st, w, h, step, run, hand, page, joint, whole, dispose: () => toys.dispose() };
+  return { me, toys, news, sounds, is, st, w, h, step, run, hand, page, seen, joint, whole, dispose: () => toys.dispose() };
 }
 /** Lets promises answer. */
 const breath = () => new Promise<void>((r) => { setImmediate(r); });
@@ -30,12 +32,12 @@ const said = (news: ToyNews[], is: ToyNews["is"]) => news.filter((n) => n.is ===
 
 for (const name of NAMES) test(`every toy by its word, with ${name}: an answer at once, never a jump, never through the ground, and back to standing`, () => {
   for (const wide of [false, true]) for (const toy of TOYS) {
-    const L = land(name, { wide }), why = `${toy} with ${name}${wide ? ", wide" : ""}`, was = L.me.root.position.clone(), first = L.joint("head"); let most = 0, low = 1, moved = false, out = 0, secs = 0; assert.equal(L.toys.start(toy), true, why);
+    const L = land(name, { wide }), why = `${toy} with ${name}${wide ? ", wide" : ""}`, was = L.me.root.position.clone(), first = L.joint("head"); let most = 0, low = 1, moved = false, out = 0, secs = 0, away = 0, saw = true; assert.equal(L.toys.start(toy), true, why);
     while (L.toys.own || secs < 0.1) {
-      L.step(); secs += 1 / 60; assert.ok(secs < 14, `${why}: it never ends`); const p = L.me.root.position; for (const v of [p.x, p.y, p.z]) assert.ok(Number.isFinite(v), why); most = Math.max(most, p.distanceTo(was)); was.copy(p); if (secs < 0.22 && L.joint("head").distanceTo(first) > 0.004) moved = true;
+      L.step(); secs += 1 / 60; assert.ok(secs < 14, `${why}: it never ends`); const p = L.me.root.position; for (const v of [p.x, p.y, p.z]) assert.ok(Number.isFinite(v), why); const sees = L.seen(p); if (sees || saw) most = Math.max(most, p.distanceTo(was)); saw = sees; if (!sees) away += 1 / 60; was.copy(p); if (secs < 0.22 && L.joint("head").distanceTo(first) > 0.004) moved = true;
       for (const f of ["footL", "footR", "head", "handL", "handR"]) { const j = L.joint(f); assert.ok(Number.isFinite(j.x + j.y + j.z), `${why}: ${f} is nowhere`); low = Math.min(low, j.y - ground(j.x, j.z)); } const q = L.page(p); out = Math.max(out, -q.x, q.x - L.w);
     }
-    assert.ok(moved, `${why}: no answer in the first moment`); assert.ok(most < 0.13, `${why}: a jump of ${most}`); assert.ok(low > -0.035, `${why}: ${low} under the ground`); assert.ok(out < 24, `${why}: ${out} pixels out of the picture`); L.whole(why); assert.equal(said(L.news, "on") + said(L.news, "caught"), 1, `${why}: ${JSON.stringify(L.news)}`); assert.equal(said(L.news, "over"), 1, `${why}: ${JSON.stringify(L.news)}`); L.dispose();
+    assert.ok(moved, `${why}: no answer in the first moment`); assert.ok(most < 0.13, `${why}: a jump of ${most}`); assert.ok(low > -0.035, `${why}: ${low} under the ground`); if (toy === "race") assert.ok(away > 0.2 && away < 1.3, `${why}: nobody saw him for ${away} s`); else assert.ok(out < 24, `${why}: ${out} pixels out of the picture`); L.whole(why); assert.equal(said(L.news, "on") + said(L.news, "caught"), 1, `${why}: ${JSON.stringify(L.news)}`); assert.equal(said(L.news, "over"), 1, `${why}: ${JSON.stringify(L.news)}`); L.dispose();
   }
 });
 
@@ -72,7 +74,20 @@ test("and the small pose is gone at once when something real happens", async () 
 test("however he is poked, lifted and thrown about, he ends on his feet", () => {
   // Made by a rule, so that a fault can be found again.
   let seed = 7; const dice = () => ((seed = (seed * 48271) % 2147483647) / 2147483647); for (let round = 0; round < 14; round++) {
-    const L = land(NAMES[round % 3]!, { wide: round % 4 === 3 }), was = L.me.root.position.clone(); let most = 0; const each = () => { most = Math.max(most, L.me.root.position.distanceTo(was)); was.copy(L.me.root.position); }; for (let i = 0; i < 9; i++) { const p = L.page(L.me.root.position), pts: [number, number, number][] = [[0.02, p.x + (dice() - 0.5) * 90, p.y + (dice() - 0.7) * 200]]; const n = 1 + Math.floor(dice() * 7); for (let k = 0; k < n; k++) { const [t, ax, ay] = pts.at(-1)!, bx = L.w * dice(), by = L.h * dice() * 0.8; pts.push([t + 0.03 + dice() * 0.35 + Math.hypot(bx - ax, by - ay) / 2400, bx, by]); } if (dice() < 0.3) L.toys.start(TOYS[Math.floor(dice() * TOYS.length)] as ToyName); L.hand(pts, each); L.run(dice() * 1.4, each); }
+    const L = land(NAMES[round % 3]!, { wide: round % 4 === 3 }), was = L.me.root.position.clone(); let most = 0, saw = true; const each = () => { const p = L.me.root.position, sees = L.seen(p); if (sees || saw) most = Math.max(most, p.distanceTo(was)); saw = sees; was.copy(p); }; for (let i = 0; i < 9; i++) { const p = L.page(L.me.root.position), pts: [number, number, number][] = [[0.02, p.x + (dice() - 0.5) * 90, p.y + (dice() - 0.7) * 200]]; const n = 1 + Math.floor(dice() * 7); for (let k = 0; k < n; k++) { const [t, ax, ay] = pts.at(-1)!, bx = L.w * dice(), by = L.h * dice() * 0.8; pts.push([t + 0.03 + dice() * 0.35 + Math.hypot(bx - ax, by - ay) / 2400, bx, by]); } if (dice() < 0.3) L.toys.start(TOYS[Math.floor(dice() * TOYS.length)] as ToyName); L.hand(pts, each); L.run(dice() * 1.4, each); }
     L.run(16, each); L.whole(`round ${round}`); assert.ok(most < 0.2, `round ${round}: a jump of ${most}`); L.dispose();
   }
 });
+
+test("the acorn: caught, thrown up once and caught again, thrown at the glass; and it is gone from the glass when all is over", () => {
+  for (const wide of [false, true]) { const L = land("wren", { wide }), n = L.st.scene.children.length; L.toys.start("acorn"); L.run(0.9); assert.equal(L.st.scene.children.length, n + 2, "the nut, and what one sees when it hits"); while (L.toys.own) L.step(); assert.deepEqual(L.sounds.filter((x) => ["leaf", "snap", "whoosh", "knock"].includes(x)), ["leaf", "snap", "snap", "whoosh", "knock"]); L.whole("the acorn"); L.dispose(); }
+});
+test("where the acorn hits is glass that one can see: between the top of the page and the words, beside his face", () => {
+  for (const wide of [false, true]) { const L = land("robin", { wide }), was = new Set(L.st.scene.children); L.toys.start("acorn"); L.step(); const nut = L.st.scene.children.find((o) => !was.has(o))!; while (!L.sounds.includes("knock")) L.step(); L.step(); const q = L.page(nut.position), head = L.page(L.joint("head")); assert.ok(q.x > 20 && q.x < L.w - 20 && q.y > 60 && q.y < L.h * 0.6, `at ${q.x} ${q.y}`); assert.ok(Math.hypot(q.x - head.x, q.y - head.y) > 0.24 * L.st.unit, "it would cover his face"); L.dispose(); }
+});
+test("a tap far off: he goes there, and never out of the picture; two taps, and he is off round the hill", () => {
+  const L = land("robin"), y = L.page(HOME).y + 150; L.hand([[0.02, 372, y], [0.08, 372, y]]); assert.equal(L.news[0]?.toy, "walk"); let far = 0; L.run(1.2, () => { far = Math.max(far, L.me.root.position.x); }); assert.ok(far > 0.3, `he only went ${far}`); assert.ok(L.page(new Vector3(far, 0.5, 0)).x < L.w - 20); L.run(6); L.whole("over there");
+  L.hand([[0.02, 20, y], [0.08, 20, y]]); L.run(0.1); L.hand([[0.02, 22, y], [0.08, 22, y]]); assert.equal(L.news.at(-1)?.toy, "race"); let gone = false, left = 0; L.run(1.6, () => { gone ||= !L.seen(); left = Math.min(left, L.me.root.position.x); }); assert.ok(gone); assert.ok(left < -0.6, "he ran to the side that was tapped"); L.run(8); L.whole("round the hill");
+});
+test("what is asked for while he is out of the picture he does when he is back", () => { const L = land("wren"); L.toys.start("race"); while (L.seen()) L.step(); assert.equal(L.toys.start("tickle"), true); assert.ok(!L.news.some((n) => n.toy === "tickle"), "nobody could see it"); L.run(2.4); assert.ok(L.news.some((n) => n.toy === "tickle" && n.is === "on"), JSON.stringify(L.news)); assert.ok(L.seen()); L.run(9); L.whole("after both"); });
+test("two rounds about his head make him dizzy, and he ends on his feet", () => { const L = land("john"), c = L.page(L.joint("head")), pts: [number, number, number][] = []; for (let i = 0; i <= 40; i++) pts.push([i * 0.05, c.x + 92 * Math.cos(i * 0.42), c.y + 92 * Math.sin(i * 0.42)]); L.hand(pts); assert.equal(L.news[0]?.toy, "circle", JSON.stringify(L.news)); let low = 9; L.run(9, () => { low = Math.min(low, L.joint("head").y); }); assert.ok(low < HOME.y - 0.2, "he never sat down"); L.whole("dizzy"); });
