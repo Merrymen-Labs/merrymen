@@ -1,12 +1,13 @@
 /**
  * The whole way through: real permissions, settings and ledger rows, the real
- * checks, and a market that never touches a network.
+ * checks, and a market and a chain that never touch a network.
  */
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { CASH, GRANT_TRENCHER, MERRYMEN_TOKEN, STOCK_TOKENS, TRADEABLE_SYMBOLS, TRADEABLE_V2, type StoredGrant } from "@merrymen/core";
+import { fakeChain } from "@/lib/chain-testing";
 import type { MarketData } from "@/lib/market";
 import type { DiscoveryRow } from "@/lib/read-discoveries";
 import { ACCOUNT_A, ACCOUNT_B, grantOf, insert, insertAgent, openTestInstall, OWNER_A, OWNER_B, OWNER_NONE, type TestInstall } from "@/lib/route-testing";
@@ -63,12 +64,23 @@ function readers(over: Partial<MarketReaders> = {}, paused: boolean | null = fal
   };
 }
 
+/** What a coin calls itself comes from its contract. A test names its own coins: what was read once is kept. */
+const chain = fakeChain();
+let coinsMade = 0;
+function coin(symbol?: string, decimals = 18): Address {
+  coinsMade += 1;
+  const address: Address = `0xc0${coinsMade.toString(16).padStart(38, "0")}`;
+  if (symbol !== undefined) chain.coins.set(address, { symbol, decimals });
+  return address;
+}
+
 let it: TestInstall;
 before(async () => { it = await openTestInstall(); });
 after(() => { setMarketReadersForTest(null); it.close(); });
 beforeEach(() => {
   it.hosted(true);
   Object.assign(market, { asked: 0, stocksAsked: 0 });
+  chain.reset();
   setMarketReadersForTest(readers());
 });
 
@@ -89,7 +101,7 @@ function works(account: string, over: Record<string, string | number | null> = {
   insert(it.ledger, "equity", { agent_id: account, eth_wei: "5", cash_usdg: 100, vault_usdg: 0, equity_usdg: 100, mode: "live", at: now() - 60 });
 }
 
-interface Answer { can: string; code: string; say: string; whose: string; fix: string | null }
+interface Answer { can: string; code: string; say: string; whose: string; fix: string | null; token?: { symbol: string; decimals: number } | null }
 async function ask(as: Address | null, addresses: string | readonly string[], url = "/api/eligible") {
   const res = await GET(it.request(`${url}?addresses=${typeof addresses === "string" ? addresses : addresses.join(",")}`, as));
   return { status: res.status, cache: res.headers.get("cache-control"), retry: res.headers.get("retry-after"), body: (await res.json()) as { asOf: number; coins: Record<string, Answer>; code?: string } };
@@ -152,6 +164,138 @@ test("a name that another coin has is never a coin to add", async () => {
   assert.deepEqual(short(await about(owner, UNLISTED)), ["no", "shared-name", "nobody", null], "the worker drops the second of a name");
   assert.deepEqual(short(await about(owner, FAKE_DOLLARS)), ["no", "shared-name", "nobody", null], "it calls itself the dollars");
   assert.equal((await about(owner, PEPE)).code, "ready");
+});
+
+test("a coin that goes on the list comes with what the list needs, from its own contract", async () => {
+  const [hats, boots] = [coin("HATS", 9), coin("$BOO TS", 6)];
+  setMarketReadersForTest(readers({ pools: async () => ({ byToken: new Map([[hats, pool(hats, "SHOES / WETH 1%")]]), asked: 3, reached: 3, truncated: false, nowSec: now() }) }));
+  const { body } = await ask(await somebody(), [hats, boots]);
+  assert.deepEqual(body.coins[hats], { can: "no", code: "not-allowed", say: "You haven't allowed me to touch this one.", whose: "owner", fix: "list-and-sign", token: { symbol: "HATS", decimals: 9 } });
+  assert.deepEqual(body.coins[boots]!.token, { symbol: "BOOTS", decimals: 6 });
+  const covered = await about(await somebody({ grant: { grantTokens: [hats] } }), hats);
+  assert.deepEqual([covered.code, covered.fix, covered.token], ["not-on-list", "list", { symbol: "HATS", decimals: 9 }]);
+  const hunter = await somebody({
+    grant: { grantFeatures: [TRADEABLE_V2, GRANT_TRENCHER], trencherVaultAddress: `0x${"77".repeat(20)}` } as Partial<StoredGrant>,
+    settings: { strategy: "trencher", trencherFastEnabled: true, trencherLiveEnabled: true },
+  });
+  const found = await about(hunter, hats);
+  assert.deepEqual([found.code, found.fix, found.token], ["only-by-myself", "list-and-sign", { symbol: "HATS", decimals: 9 }]);
+});
+
+test("nothing else carries a name, and the chain is not asked for one", async () => {
+  const [ready, unsigned, held] = [coin("READY"), coin("UNSIGNED"), coin("HELD")];
+  const owner = await somebody({ settings: { customTokens: [listed("READY", ready), listed("UNSIGNED", unsigned)] }, grant: { grantTokens: [ready] } });
+  const { body } = await ask(owner, [ready, unsigned, NVDA, AAPL, NO_POOL, MERRYMEN_TOKEN.address.toLowerCase(), CASH.USDG.toLowerCase()]);
+  assert.deepEqual(Object.values(body.coins).map((c) => c.code), ["not-checked", "not-signed-yet", "ready", "not-in-basket", "no-way-out", "my-energy", "my-dollars"]);
+  const others = [(await ask(OWNER_NONE, held)).body.coins[held]!, await about(await somebody({ row: { live_blocker: "rollout-hold", mode: "paper" } }), held)];
+  assert.deepEqual(others.map((c) => c.code), ["never-signed", "rollout-hold"]);
+  for (const answer of [...Object.values(body.coins), ...others]) assert.equal("token" in answer, false, answer.code);
+  assert.equal(chain.asked.requests, 0);
+});
+
+test("a name that cannot be read is null, never made up, and the other coins keep theirs", async () => {
+  const [good, empty, jewel, odd] = [coin("GOOD"), coin(), coin("\u{1f48e}"), coin("ODD", 255)];
+  const { status, body } = await ask(await somebody(), [empty, jewel, good, odd, NVDA]);
+  assert.equal(status, 200);
+  assert.deepEqual([empty, jewel, good, odd].map((a) => body.coins[a]!.token), [null, null, { symbol: "GOOD", decimals: 18 }, null]);
+  for (const a of [empty, jewel, good, odd]) assert.deepEqual(short(body.coins[a]!), ["no", "not-allowed", "owner", "list-and-sign"]);
+  assert.equal(body.coins[NVDA]!.code, "ready");
+});
+
+test("a chain that refuses costs an answer nothing but the names, and the next one who asks gets them", async () => {
+  const owner = await somebody();
+  const late = coin("LATE");
+  for (const trouble of [async () => new Response("slow down", { status: 429 }), async () => { throw new Error("no way out of here"); }]) {
+    chain.trouble = trouble;
+    const { status, body } = await ask(owner, [late, NVDA]);
+    assert.deepEqual([status, body.coins[late]!.code, body.coins[late]!.token, body.coins[NVDA]!.code], [200, "not-allowed", null, "ready"]);
+  }
+  chain.trouble = null;
+  assert.deepEqual((await about(owner, late)).token, { symbol: "LATE", decimals: 18 });
+});
+
+/** Lets everything run that waits for no clock. */
+const settle = async () => { for (let n = 0; n < 50; n += 1) await new Promise((r) => setImmediate(r)); };
+
+test("a chain that does not answer is waited for two seconds, and its name comes to the next one who asks", async (t) => {
+  const owner = await somebody();
+  const slow = coin("SLOW");
+  let answerNow = () => {};
+  const held = new Promise<void>((r) => { answerNow = r; });
+  const answers = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (...args: Parameters<typeof fetch>) => { await held; return answers(...args); });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let done = false;
+  const asked = ask(owner, [slow, NVDA]).finally(() => { done = true; });
+  await settle();
+  t.mock.timers.tick(1_999);
+  await settle();
+  assert.equal(done, false);
+  t.mock.timers.tick(1);
+  await settle();
+  assert.equal(done, true);
+  const { status, body } = await asked;
+  assert.deepEqual([status, body.coins[slow]!.code, body.coins[slow]!.token, body.coins[NVDA]!.code], [200, "not-allowed", null, "ready"]);
+  answerNow();
+  await settle();
+  assert.deepEqual((await about(owner, slow)).token, { symbol: "SLOW", decimals: 18 });
+});
+
+test("a name is asked for while the market is still silent: the two take no longer than one", async (t) => {
+  const owner = await somebody();
+  const quick = coin("QUICK");
+  setMarketReadersForTest(readers({ pools: () => new Promise<PoolsSnapshot>(() => {}) }));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let done = false;
+  const asked = about(owner, quick).finally(() => { done = true; });
+  await settle();
+  t.mock.timers.tick(100);
+  await settle();
+  assert.deepEqual([chain.asked.requests, done], [1, false]);
+  t.mock.timers.tick(3_900);
+  await settle();
+  assert.equal(done, true);
+  assert.deepEqual((await asked).token, { symbol: "QUICK", decimals: 18 });
+});
+
+test("a name that its own contract borrowed is no coin to add, though the index knows nothing of it", async () => {
+  const borrowed = [coin("NVDA"), coin("usdg"), coin("$HAT"), coin("W-ETH")];
+  const settings = { customTokens: [listed("HAT", coin("HAT"))] };
+  for (const owner of [await somebody({ settings }), await somebody({ settings, grant: { grantTokens: borrowed } })]) {
+    const { body } = await ask(owner, borrowed);
+    for (const a of borrowed) {
+      assert.deepEqual(short(body.coins[a]!), ["no", "shared-name", "nobody", null], chain.coins.get(a)!.symbol);
+      assert.equal("token" in body.coins[a]!, false);
+    }
+  }
+  // Somebody else's list takes no name from this owner.
+  assert.deepEqual((await about(await somebody(), borrowed[2]!)).token, { symbol: "HAT", decimals: 18 });
+});
+
+test("the names of twenty coins are two requests to the chain, and none when they are asked for again", async () => {
+  const twenty = Array.from({ length: 20 }, (_, n) => coin(`TWENTY${n}`));
+  const { body } = await ask(await somebody(), twenty);
+  assert.deepEqual(twenty.map((a) => body.coins[a]!.token?.symbol), twenty.map((_, n) => `TWENTY${n}`));
+  assert.deepEqual([chain.asked.requests, chain.asked.coins.length], [2, 40]);
+  assert.equal((await about(await somebody(), twenty[3]!)).token?.symbol, "TWENTY3");
+  assert.equal(chain.asked.requests, 2);
+});
+
+test("forty coins that nobody asked about before, in a minute, and one owner's asking does not cost another", async () => {
+  const [one, other] = [await somebody(), await somebody()];
+  const many = Array.from({ length: 41 }, (_, n) => coin(`MANY${n}`));
+  await ask(one, many.slice(0, 20));
+  // Asked for again, they are not new.
+  await ask(one, many.slice(0, 20));
+  const { coins } = (await ask(one, many.slice(20, 40))).body;
+  assert.equal(coins[many[39]!]!.token?.symbol, "MANY39");
+  const { requests } = chain.asked;
+  const last = await about(one, many[40]!);
+  assert.deepEqual([last.code, last.token], ["not-allowed", null]);
+  assert.equal(chain.asked.requests, requests);
+  assert.equal((await about(one, many[0]!)).token?.symbol, "MANY0", "what is known still comes");
+  assert.equal((await about(other, many[40]!)).token?.symbol, "MANY40");
+  assert.equal((await about(one, many[40]!)).token?.symbol, "MANY40", "and now nobody has to read it");
 });
 
 test("stocks only and coins only are the owner's own word", async () => {
@@ -231,7 +375,7 @@ test("an owner hears about their own agent only, whatever the request names", as
   const { body } = await ask(OWNER_B, `${PEPE}&owner=${OWNER_A}&account=${ACCOUNT_A}&slug=${it.slugA}`);
   assert.equal(body.coins[PEPE]!.code, "not-allowed");
   // One sentence and no figure, setting or address of anybody.
-  assert.deepEqual(Object.keys(body.coins[PEPE]!).sort(), ["can", "code", "fix", "say", "whose"]);
+  assert.deepEqual(Object.keys(body.coins[PEPE]!).sort(), ["can", "code", "fix", "say", "token", "whose"]);
 });
 
 test("signed out, the Perps wallet, and requests that name no coin", async () => {
@@ -270,9 +414,9 @@ test("a market that does not answer is waited for four seconds, and is then unre
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let done = false;
   const asked = about(owner, PEPE).finally(() => { done = true; });
-  for (let n = 0; n < 50; n += 1) await new Promise((r) => setImmediate(r));
+  await settle();
   t.mock.timers.tick(3_999);
-  for (let n = 0; n < 50; n += 1) await new Promise((r) => setImmediate(r));
+  await settle();
   assert.equal(done, false);
   t.mock.timers.tick(1);
   assert.equal((await asked).code, "not-checked");
@@ -316,6 +460,8 @@ test("on an owner's own machine nobody signs in, and it is about the agent there
   const { status, body } = await ask(null, [NVDA, PEPE]);
   assert.equal(status, 200);
   assert.deepEqual([body.coins[NVDA]!.code, body.coins[PEPE]!.code], ["ready", "ready"]);
+  const mine = coin("MINE");
+  assert.deepEqual((await ask(null, mine)).body.coins[mine]!.token, { symbol: "MINE", decimals: 18 });
   writeFileSync(grant, "{ half a");
   assert.equal((await ask(null, PEPE)).status, 503);
   rmSync(grant);
@@ -327,7 +473,11 @@ test("on an owner's own machine nobody signs in, and it is about the agent there
 test("an agent on another network is not judged by this market", async () => {
   const elsewhere = await somebody({ grant: { chainId: 46630, grantTokens: [PEPE] }, settings: { customTokens: [listed("PEPE", PEPE)] }, row: { chain_id: 46630 } });
   assert.deepEqual(short(await about(elsewhere, PEPE)), ["unknown", "not-checked", "nobody", null]);
-  assert.equal(market.asked, 0);
+  // And a coin's name is not read from this chain either: at the same address there it may be another coin.
+  const here = coin("HERE");
+  const answer = await about(elsewhere, here);
+  assert.deepEqual([answer.fix, answer.token], ["list-and-sign", null]);
+  assert.deepEqual([market.asked, chain.asked.requests], [0, 0]);
 });
 
 test("twenty times a minute each, and one owner's asking does not cost another", async () => {

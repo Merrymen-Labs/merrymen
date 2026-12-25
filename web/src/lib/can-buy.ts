@@ -32,6 +32,9 @@ export type Fix =
   | "telegram"
   | "own-breaker";
 
+/** These two put the coin on the owner's list, and the list needs its ticker and decimals. */
+export const putsOnList = (fix: Fix | null): boolean => fix === "list" || fix === "list-and-sign";
+
 const COINS = {
   "my-energy": { can: "no", whose: "nobody", fix: null, say: "That is my energy, not a coin to trade." },
   "my-dollars": { can: "no", whose: "nobody", fix: null, say: "Those are the dollars I buy with." },
@@ -76,6 +79,12 @@ export interface CanBuy {
   say: string;
   whose: Whose;
   fix: Fix | null;
+  /**
+   * Only beside a `fix` that puts the coin on the list: what the list needs, as
+   * the coin's own contract says it. Null: it could not be read, so there is
+   * nothing to put on the list yet. Never what somebody else calls the coin.
+   */
+  token?: { symbol: string; decimals: number } | null;
 }
 
 export interface CoinPool {

@@ -183,7 +183,8 @@ One to twenty coins by their addresses, with commas between them. Signed in, alw
   "coins": {
     "0x1111111111111111111111111111111111111111": {
       "can": "no", "code": "not-allowed", "whose": "owner", "fix": "list-and-sign",
-      "say": "You haven't allowed me to touch this one." },
+      "say": "You haven't allowed me to touch this one.",
+      "token": { "symbol": "PEPE", "decimals": 18 } },
     "0x2222222222222222222222222222222222222222": {
       "can": "yes", "code": "ready", "whose": "nobody", "fix": null,
       "say": "I can buy this. Size, daily limit and price are checked again when I try." } } }
@@ -209,6 +210,13 @@ One to twenty coins by their addresses, with commas between them. Signed in, alw
 | `money` | show where to send it: ETH for the network's fees when it is `no-gas`, USDG when it is `no-cash` |
 | `telegram` | it was paused there, and `/resume` there ends it |
 | `own-breaker` | the stop contract the owner set up themselves, to be reset by them |
+
+`token` stands beside `list` and `list-and-sign` and nowhere else. It is the coin's ticker and decimals as its own contract says them: with the address, exactly one entry of `customTokens`.
+
+- `null` means they could not be read now, so there is nothing to put on the list yet. Offer to ask again, never to add it, and never fill it in from somewhere else: the label in a list of coins was written by whoever made the pool.
+- The answer waits two seconds for it at most. What the chain says after that is there for the next question, and a coin that was read once costs nothing again. One owner can ask about forty coins a minute that nobody asked about before; the ones after that are `null` too.
+- A coin whose contract says a name that another coin has is `shared-name`, with no button, even when the coin index knew nothing of it.
+- An agent on the test network always gets `null`.
 
 The codes, in the order they are looked for:
 
