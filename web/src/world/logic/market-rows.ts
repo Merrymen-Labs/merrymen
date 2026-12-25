@@ -15,7 +15,7 @@
  * null, and is never a zero. Every time is in milliseconds. Pure: no clock, no
  * request, no React.
  */
-import { CASH, STOCK_TOKENS, TRADEABLE_SYMBOLS, isEnergyReserveToken } from "@merrymen/core";
+import { CASH, STOCK_TOKENS, TRADEABLE_SYMBOLS, builtinGrantTargets, isEnergyReserveToken, sellableAssets, type StoredGrant } from "@merrymen/core";
 import { DERIVED_ID } from "@merrymen/thesis";
 import { clockTime } from "@/terminal/groupchat";
 import type { LiveSources } from "@/terminal/live";
@@ -237,7 +237,13 @@ function launchesOf(body: Raw): LaunchRow[] {
   });
 }
 
-function stocksOf(s: MarketSources, canBuy: readonly string[], buys: ReadonlyMap<string, Buys>): StockRow[] {
+/** The stocks that have a pool to be sold into, and that this permission can sell again: the worker turns back every other buy. */
+function buyable(grant: MarketInput["grant"]): ReadonlySet<string> {
+  const sells = grant ? sellableAssets(grant) : builtinGrantTargets();
+  return new Set(STOCK_TOKENS.filter((t) => (TRADEABLE_SYMBOLS as readonly string[]).includes(t.symbol) && sells.has(t.address.toLowerCase())).map((t) => t.symbol));
+}
+
+function stocksOf(s: MarketSources, canBuy: ReadonlySet<string>, buys: ReadonlyMap<string, Buys>): StockRow[] {
   const read = new Map(rowsOf(rawOf(s.market.body)?.tokens).map((t) => [addressOf(t.address), t]));
   const rows = STOCK_TOKENS.map((t): StockRow => {
     const id = t.address.toLowerCase(), row = read.get(id), quote = s.quotes.get(id), by = buys.get(id);
@@ -248,7 +254,7 @@ function stocksOf(s: MarketSources, canBuy: readonly string[], buys: ReadonlyMap
       priceUsd, priceAtMs: priceUsd === null ? null : msOf(quote ? quote.priceUpdatedAt : row?.priceUpdatedAt),
       fdvUsd: null, poolUsd: null, onCurve: false, bornAtMs: null, spans: spansOf(null), sharedName: null,
       today: num(s.changes.get(id)), halted: typeof row?.paused === "boolean" ? row.paused : null,
-      canBuy: canBuy.includes(t.symbol), bought: by?.bought ?? [], practice: by?.practice ?? [],
+      canBuy: canBuy.has(t.symbol), bought: by?.bought ?? [], practice: by?.practice ?? [],
     };
   });
   return [...rows.filter((r) => r.canBuy), ...rows.filter((r) => !r.canBuy)];
@@ -324,12 +330,12 @@ export interface MarketInput {
   starred?: readonly string[];
   /** Their own coins, from the feed's `positions`: the `token`, and the names it goes by (`symbol`, `display_symbol`). */
   mine?: readonly { token: string | null | undefined; names: readonly unknown[] }[];
-  /** What this agent's permission can sell again. An older permission (no TRADEABLE_V2 in the grant's features) holds only LEGACY_TRADEABLE_SYMBOLS. */
-  canBuy?: readonly string[];
+  /** The agent's permission, `account.status.grant`: an older one covers fewer stocks. None: what one signed today would cover. */
+  grant?: Pick<StoredGrant, "grantFeatures" | "grantTokens"> | null;
   nowMs: number;
 }
 
-export function readMarket({ sources: s, kept = null, starred = [], mine = [], canBuy = TRADEABLE_SYMBOLS, nowMs }: MarketInput): Market {
+export function readMarket({ sources: s, kept = null, starred = [], mine = [], grant, nowMs }: MarketInput): Market {
   const body = rawOf(s.discoveries.body);
   const nobodyYet = body === null && s.discoveries.read === "unread";
   const isOld = (atMs: number | null) => atMs !== null && nowMs - atMs > OLD_AFTER_MS;
@@ -365,7 +371,7 @@ export function readMarket({ sources: s, kept = null, starred = [], mine = [], c
 
   const posts = s.theses.read === "ok" ? rawOf(s.theses.body) : null;
   const buys = buysOf(rowsOf(posts?.theses), [...new Set([...trending.rows, ...fresh.rows].map((r) => r.id))]);
-  const stockRows = asked(stocksOf(s, canBuy, buys.stocks));
+  const stockRows = asked(stocksOf(s, buyable(grant), buys.stocks));
   const stocks: List<StockRow> = {
     state: { kind: stockRows.some((r) => r.priceUsd !== null) ? "ready" : s.market.read === "unread" ? "unread" : "refused" },
     rows: stockRows,
@@ -395,15 +401,16 @@ export function readMarket({ sources: s, kept = null, starred = [], mine = [], c
 
 /**
  * MAY AN AGENT BE ASKED TO BUY THIS ROW? Not from old prices or from none, not
- * by a name that something else has too, and never our own token or money
- * itself. The index knows a coin's name and not its ticker, so a coin is asked
- * for on its own page, once more through `sharedWith` with the ticker.
+ * while it is halted, not by a name that something else has too, and never our
+ * own token or money itself. The index knows a coin's name and not its ticker,
+ * so a coin is asked for on its own page, once more through `sharedWith` with
+ * the ticker.
  */
 export function mayAsk(market: Market, row: AnyRow): boolean {
   const list = row.kind === "stock" ? market.stocks : row.kind === "coin" ? market.trending : market.fresh;
   if (list.state.kind !== "ready" || row.priceUsd === null || row.sharedName !== null) return false;
   if (isEnergyReserveToken(row.id) || [CASH.USDG, CASH.WETH].some((a) => a.toLowerCase() === row.id)) return false;
-  return row.kind !== "stock" || row.canBuy;
+  return row.kind !== "stock" || (row.canBuy && row.halted !== true);
 }
 
 // ── the sentence "Most buyers in the last hour" ────────────────────────────

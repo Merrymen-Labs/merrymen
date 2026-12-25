@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { CASH, LEGACY_TRADEABLE_SYMBOLS, MERRYMEN_TOKEN, STOCK_TOKENS, TRADEABLE_SYMBOLS } from "@merrymen/core";
+import { CASH, LEGACY_TRADEABLE_SYMBOLS, MERRYMEN_TOKEN, STOCK_TOKENS, TRADEABLE_SYMBOLS, TRADEABLE_V2 } from "@merrymen/core";
 import React from "react";
 import type { DiscoveryRow, FreshRow, Payload } from "@/lib/read-discoveries";
 import { clockTime } from "@/terminal/groupchat";
@@ -223,7 +223,16 @@ describe("Stocks", () => {
     const can = rows.filter((r) => r.canBuy);
     assert.deepEqual([can.length, rows.length - can.length], [TRADEABLE_SYMBOLS.length, STOCK_TOKENS.length - TRADEABLE_SYMBOLS.length]);
     assert.deepEqual(rows.slice(0, can.length), can);
-    assert.deepEqual(market({}, { canBuy: LEGACY_TRADEABLE_SYMBOLS }).stocks.rows.filter((r) => r.canBuy).map((r) => r.symbol).sort(), ["NVDA", "QQQ", "TSLA"], "an older permission holds fewer");
+  });
+
+  it("those that can be bought are those the permission can sell again", () => {
+    const covered = (grant: MarketInput["grant"]) => market({}, { grant }).stocks.rows.filter((r) => r.canBuy).map((r) => r.symbol).sort();
+    const today = [...TRADEABLE_SYMBOLS].sort(), before = [...LEGACY_TRADEABLE_SYMBOLS].sort();
+    assert.deepEqual([covered(undefined), covered(null), covered({ grantFeatures: [TRADEABLE_V2] })], [today, today, today]);
+    assert.deepEqual([covered({}), covered({ grantFeatures: ["scoped-spenders"] })], [before, before], "an older permission covers fewer");
+    const added = (symbol: string) => covered({ grantFeatures: [], grantTokens: [stockOf(symbol).address] });
+    assert.deepEqual(added("AAPL"), [...before, "AAPL"].sort(), "one the owner added before they signed");
+    assert.deepEqual(added("META"), before, "covered, but with no pool to sell it into");
   });
 
   it("gives each price with its own time, and a dash where there is none", () => {
@@ -317,6 +326,11 @@ describe("may an agent be asked to buy it, from here", () => {
   it("not for a stock that could never be sold again", () => {
     const watched = STOCK_TOKENS.find((t) => !(TRADEABLE_SYMBOLS as readonly string[]).includes(t.symbol))!.symbol;
     assert.equal(stock(market({ market: ok({ tokens: [stockRow(watched)] }) }), watched), false);
+  });
+
+  it("not while its trading is halted, though a halt nobody could read stops nothing", () => {
+    const at = (paused: boolean | null) => stock(market({ market: ok({ tokens: [stockRow("NVDA", { paused })] }) }), "NVDA");
+    assert.deepEqual([at(true), at(false), at(null)], [false, true, true]);
   });
 
   it("not by a name that something else has too, and then neither of them", () => {
