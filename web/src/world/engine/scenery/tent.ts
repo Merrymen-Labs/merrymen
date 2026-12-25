@@ -9,14 +9,14 @@ import type { Facts } from "../api";
 import type { Corner, Stand, Tools } from "../corner";
 import { ease, Film, type Script } from "../film";
 import { Puffs, Trail } from "../fx";
-import { field, flame, glow, meadow, sparks, type Blade } from "../paper";
+import { field, flame, glow, meadow, petals, sparks, type Blade } from "../paper";
 import { flowers, lantern, pennant, tent } from "../props";
 import { noise, seeded, Shape } from "../shape";
 import type { Shot } from "../stage";
 import { clamp, smooth, Spring } from "../turn";
 import { blend, EDGE, ground, SUNK, trodden, turf } from "./land";
 import {
-  arrow, barrel, basket, hay, Bench, birdBody, birdWing, BOW, bowLimb, card, cord, disc, easel, gatePost, gateWing, GLASS, HOOKS, horn, ironLantern, kettle, key, keyBoard, keyRing, lockBody, lockBow, loft, mirrorFrame, mixed, much, onCord, overCloth, plank, pole, shadeOf, Swing, Lent, slab, sleepingCat, stall, stone, straw, tripod, trunk, trunkLid, washing, WOOD, type P3,
+  arrow, barrel, basket, bell, BELL, bellFrame, Bench, birdBody, birdWing, blossom, BOUGH, BOW, bowLimb, BOX, boxDoor, CANDLE, candle, candleFoot, card, clapper, cord, DESK, desk, disc, easel, gatePost, gateWing, gear, GLASS, hay, HOOKS, horn, inkpot, IRON, ironBox, ironLantern, kettle, key, keyBoard, keyRing, LAMP, Lent, letterSheet, lockBody, lockBow, loft, mirrorFrame, moonflower, Moths, much, NET, netBag, netPole, oilCan, oilLamp, onCord, overCloth, plain, pole, quill, RACK, rack, Rope, shadeOf, slab, sleepingCat, soundRings, stall, stone, straw, stub, Swing, tripod, trunk, trunkLid, washing, wish, WOOD, type P3,
 } from "./things-soil-tent";
 
 /** The stations, from left to right. */
@@ -37,6 +37,8 @@ type Stop = {
   act?: (me: Actor) => Script;
   /** Takes back what he was given. */
   away?: (me: Actor | null) => void;
+  /** A finger touched something of it. */
+  poke?: (id: string) => void;
 };
 
 /** The glass of the mirror: what stands before it, as soft fields of plum and rose. It never shows a face. */
@@ -136,7 +138,7 @@ export class Tent implements Corner {
     if (this.stops.has(id)) return; const i = this.todo.indexOf(id); if (i >= 0) this.todo.splice(i, 1); const x = xOf(id), g = new Group(), near = new Group(); g.position.x = x; g.add(near); this.group.add(g);
     const s = { id, x, g, near, k: new Spring(0, 0, 6.5, 0.66), stand: { at: [x - 0.3, 0.5, 0.05], yaw: 0.5, does: "idle", mood: "calm", sees: null }, view: { c: 0, yaw: 0.05 } } as Stop; this.how[id]?.(s); this.stops.set(id, s);
   }
-  private readonly how: Partial<Record<Id, (s: Stop) => void>> = { mirror: (s) => this.mirror(s), gate: (s) => this.gate(s), stall: (s) => this.stall(s), bow: (s) => this.bow(s), bird: (s) => this.bird(s), keys: (s) => this.keys(s) };
+  private readonly how: Partial<Record<Id, (s: Stop) => void>> = { mirror: (s) => this.mirror(s), gate: (s) => this.gate(s), stall: (s) => this.stall(s), bow: (s) => this.bow(s), bird: (s) => this.bird(s), keys: (s) => this.keys(s), letter: (s) => this.letter(s), net: (s) => this.net(s), lamp: (s) => this.lamp(s), bell: (s) => this.bell(s), box: (s) => this.ironbox(s) };
   /** The height of the ground at a place of a station. */
   private y(s: Stop, x: number, z: number) { return ground(s.x + x, z); }
   private still(s: Stop, draw: (q: Shape) => void, o: { ink?: number; glow?: number; into?: Group; rough?: number } = {}) { const q = new Shape(o.rough ?? 0.003); draw(q); return this.bench.put(q, o.into ?? s.g, { ink: o.ink ?? 1.3, glow: o.glow, shadow: true }); }
@@ -146,9 +148,11 @@ export class Tent implements Corner {
   private spotAt(s: Stop, name: string, at: Object3D | Vector3, r = 0) { this.points.set(name, at instanceof Vector3 ? at.clone().add(V(s.x)) : at); if (r) this.touch.set(name, { at: this.points.get(name)!, r }); }
 
   // ── his face and his clothes ──────────────────────────────────────────
+  /** How far the finger has turned him before the mirror, and the little he turns by himself. A turn he has walked away from is over. */
+  private readonly twist = { to: 0, heard: 0 as number | undefined, x: new Spring(0, 0, 13, 0.92), own: 0 };
   private mirror(s: Stop) {
     const { air } = this.tools.stage, { x } = s, ty = this.y(s, -0.8, -1.5); s.view = { c: 0.02, yaw: 0.05 }; s.stand = { at: [x - 0.2, 0.5, 0.06], yaw: 0.66, does: "think", mood: "calm", sees: V(x + 0.38, 0.86, 0) };
-    const A: P3 = [-0.5, 1.2, -0.84], B: P3 = [1.28, 1.13, -0.92], bent: Parameters<typeof washing>[] = [] as never; void bent;
+    const A: P3 = [-0.5, 1.2, -0.84], B: P3 = [1.28, 1.13, -0.92];
     this.still(s, (q) => { q.down(-0.8, ty, -1.52, 0, 0.32, 0, 1.24); tent(q); q.up(); q.down(B[0], this.y(s, B[0], B[2]), B[2]); pole(q, 0.026, 0.02, 1.24, WOOD.mid); q.up(); pennant(q, B[0], this.y(s, B[0], B[2]) + 1.2, B[2], "#ffc93c", 0.17); cord(q, A, B, 0.075, 0.0055); q.rope([[1.3, 1.18, -0.92], [1.5, 0.5, -0.86], [1.66, 0.0, -0.8]], 0.0055, "#e6c79c", 4, 6); });
     this.shade(s, (q) => { q.down(-0.8, ty, -1.52, 0, 0.32, 0, 1.24).add(prism(0.62, 0.96, 1.2), "#fff").up(); q.down(0.5, 0, -0.08, 0, -0.55, 0); q.down(0, 0.68, 0).box(0.66, 1.0, 0.05, "#fff").up(); for (const e of [-0.415, 0.415]) q.down(e, 0.42, 0).box(0.05, 0.84, 0.05, "#fff").up(); q.up(); q.down(-0.72, 0.14, 0.02, 0, 0.3, 0).box(0.6, 0.28, 0.33, "#fff").up(); });
     const door = this.light(s, "#ff9f45", 0.8, [-0.68, 0.5 + ty, -1.3], 0.5, { flicker: 0.05 }), inl = new Shape(0.001); lantern(inl, -0.62, 0.66 + ty, -1.12, "#ffa64a", 0.8, 0.3); this.bench.put(inl, s.near, { ink: 1, glow: 0.5 });
@@ -161,16 +165,20 @@ export class Tent implements Corner {
     const lid = this.bench.part(tr, [0, 0.25, -0.17], (q) => trunkLid(q), { ink: 1.3 }); lid.rotation.x = -1.95; const cat = this.bench.part(tr, [-0.02, 0.232, 0.005], (q) => sleepingCat(q), { ink: 1.15 }); cat.rotation.y = 0.12;
     // A kettle that is never quite boiling.
     const tp = new Group(); tp.position.set(1.12, this.y(s, 1.12, -0.42), -0.42); s.near.add(tp); const tpq = new Shape(0.003); tripod(tpq); this.bench.put(tpq, tp, { ink: 1.15 }); const ket = this.bench.part(tp, [0, 0.33, 0], (q) => kettle(q), { ink: 1.15 }); const em = flame(air, 0.13); em.position.y = 0.03; tp.add(em); this.light(s, "#ff9a4c", 0.42, [0, 0.12, 0.05], 0.4, { flicker: 0.16 }, tp); tp.add(sparks(air, Array.from({ length: 5 }, () => ({ x: 0, y: 0.08, z: 0, size: 0.028, colour: "#ffb04a", kind: "ember" as const }))));
-    const tilt = new Spring(-0.05, -0.05, 6.5, 0.16), glassU = (glass.material as ShaderMaterial).uniforms, look = V(); s.lamp = [-0.55, 0.6, -1.0, 1.35];
+    const eye = s.stand.sees!, tilt = new Spring(-0.05, -0.05, 6.5, 0.16), glassU = (glass.material as ShaderMaterial).uniforms, look = V(), wake = new Spring(0, 0, 11, 0.24), bang = new Spring(0, 0, 9, 0.3); s.lamp = [-0.55, 0.6, -1.0, 1.35];
     this.spotAt(s, "mirror", swing, 0.42); this.spotAt(s, "trunk", tr, 0.3); this.spotAt(s, "cat", cat, 0.12);
-    s.step = (dt, t, k) => { tilt.step(dt); swing.rotation.x = tilt.x + 0.012 * Math.sin(t * 0.8); glassU.uTilt!.value = tilt.x; const q = 1 + 0.028 * Math.sin(t * 1.5); cat.scale.set(1 + (q - 1) * 0.4, q, 1 + (q - 1) * 0.6); ket.rotation.z = 0.05 * Math.sin(t * 1.3) + 0.012 * Math.sin(t * 9) * k; much(door, 0.42 + 0.06 * Math.sin(t * 2.1)); const me = this.me; if (me && this.at(s)) { look.copy(me.root.position); mir.worldToLocal(look); (glassU.uMe!.value as Vector3).set(clamp(look.x * 0.32, -0.13, 0.13), clamp(-0.02 - look.z * 0.02, -0.1, 0.02), 1); } else (glassU.uMe!.value as Vector3).z = Math.max(0, (glassU.uMe!.value as Vector3).z - dt * 2); };
-    const self = this; s.act = function* (me) {
-      const eye = s.stand.sees!, tall = me.root.position.y + 0.34; eye.set(x + 0.36, tall, 0.02); tilt.v += 1.2; yield 1.7;
+    s.step = (dt, t, k) => { tilt.step(dt); swing.rotation.x = tilt.x + 0.012 * Math.sin(t * 0.8); glassU.uTilt!.value = tilt.x; const q = 1 + 0.028 * Math.sin(t * 1.5); wake.step(dt); bang.step(dt); cat.scale.set(1 + (q - 1) * 0.4, q + wake.x * 0.16, 1 + (q - 1) * 0.6); cat.rotation.z = wake.x * 0.12; lid.rotation.x = -1.95 + bang.x * 0.4; ket.rotation.z = 0.05 * Math.sin(t * 1.3) + 0.012 * Math.sin(t * 9) * k; much(door, 0.42 + 0.06 * Math.sin(t * 2.1)); const me = this.me; if (me && this.at(s)) { look.copy(me.root.position); mir.worldToLocal(look); const w = this.twist; w.x.to = w.to; if (this.tools.calm()) w.x.jump(); else w.x.step(dt); const far = Math.abs(w.x.x); s.stand.yaw = 0.66 + w.own * (1 - clamp(far * 2.5)) + w.x.x; if (far > 0.004) { const r = me.root.rotation; r.y = near(s.stand.yaw, r.y) + (s.stand.yaw - near(s.stand.yaw, r.y)) * (this.tools.calm() ? 1 : Math.min(1, dt * 18)); } s.stand.sees = far > 0.45 ? null : w.own === LOOKS_AT_YOU ? null : eye; (glassU.uMe!.value as Vector3).set(clamp(look.x * 0.32, -0.13, 0.13), clamp(-0.02 - look.z * 0.02, -0.1, 0.02), 1); } else (glassU.uMe!.value as Vector3).z = Math.max(0, (glassU.uMe!.value as Vector3).z - dt * 2); };
+    const tw = this.twist; s.poke = (id) => { if (id === "mirror") tilt.v += 1.6; else if (id === "cat") wake.v += 6; else if (id === "trunk") bang.v -= 3; };
+    s.act = function* (me) {
+      eye.set(x + 0.36, me.root.position.y + 0.34, 0.02); tilt.v += 1.2; yield 1.7;
       while (true) {
-        me.feel("wonder"); s.stand.yaw = 0.95; yield 0.9; s.stand.yaw = 0.28; yield 1.0; s.stand.yaw = 0.62; void me.play("chest", { soft: 0.2 }); me.feel("glad"); yield 1.3; void me.play("proud", { soft: 0.28 }); me.feel("proud"); yield 1.9; s.stand.sees = null; yield 0.5; me.feel("wink"); yield 1.1; me.feel("bright"); yield 1.6; s.stand.sees = eye; void me.play("think", { soft: 0.3 }); me.feel("think"); yield 3.6; void self;
+        // While a finger turns him he stands still and lets himself be looked at.
+        if (tw.to || Math.abs(tw.x.x) > 0.1) { tw.own = 0; if (me.playing !== "idle") void me.play("idle", { soft: 0.25 }); me.feel("bright"); yield () => !tw.to && Math.abs(tw.x.x) < 0.1; yield 0.6; continue; }
+        const go = [() => { me.feel("wonder"); tw.own = 0.29; }, 0.9, () => { tw.own = -0.38; }, 1.0, () => { tw.own = -0.04; void me.play("chest", { soft: 0.2 }); me.feel("glad"); }, 1.3, () => { void me.play("proud", { soft: 0.28 }); me.feel("proud"); }, 1.9, () => { tw.own = LOOKS_AT_YOU; }, 0.5, () => me.feel("wink"), 1.1, () => me.feel("bright"), 1.6, () => { tw.own = 0; void me.play("think", { soft: 0.3 }); me.feel("think"); }, 3.6];
+        for (const g of go) { if (tw.to) break; if (typeof g === "function") g(); else yield g; }
       }
     };
-    s.away = () => { s.stand.yaw = 0.66; };
+    s.away = () => { tw.to = tw.own = 0; tw.x.to = 0; tw.x.jump(); s.stand.yaw = 0.66; s.stand.sees = eye; };
   }
 
   // ── real money ────────────────────────────────────────────────────────
@@ -231,8 +239,8 @@ export class Tent implements Corner {
 
   // ── how much, and when to sell ────────────────────────────────────────
   private readonly pull = { k: new Spring(0.3, 0.3, 7, 0.9), hand: false, shot: 0 };
-  /** How far he draws: 0 not at all, 1 to the cheek. From then on the page has the string. */
-  draw(k: number) { this.pull.hand = true; this.pull.k.to = clamp(k); }
+  /** How far he draws: 0 not at all, 1 to the cheek. From then on the page has the string, until it says null: then he goes on by himself. */
+  draw(k: number | null) { const p = this.pull; if (k === null) { if (p.hand) { p.hand = false; p.k.to = 0.25; } return; } p.hand = true; p.k.w = 12; p.k.to = clamp(k); }
   /** Lets go. */
   shoot() { this.pull.shot = 1; }
   private bow(s: Stop) {
@@ -257,13 +265,17 @@ export class Tent implements Corner {
       if (flight.on) { flight.t += dt / 0.13; const p = clamp(flight.t); flying.position.lerpVectors(flight.from, flight.to, p); flying.position.y += 0.03 * Math.sin(Math.PI * p); n.subVectors(flight.to, flight.from).normalize(); flying.quaternion.setFromUnitVectors(FWD, n); w.copy(flying.position); trail.step(w, stage.cam.position); s.near.worldToLocal(flying.position); if (p >= 1) { flight.on = false; wob.v += 9; nod.v += 6; this.dust.puff(flight.to, { n: 9, out: 0.16, up: 0.14, size: 0.026, secs: 0.7, rise: -0.3, colours: ["#ffe0a0", "#e9bd78", "#fff0d8"] }); } } else { trail.step(null, stage.cam.position); if (flying.visible) { flying.rotation.z += 0; flight.stuck += dt; const q2 = Math.exp(-flight.stuck * 6) * Math.sin(flight.stuck * 70) * 0.09; n.subVectors(flight.to, flight.from).normalize(); Q.setFromUnitVectors(FWD, n); flying.quaternion.copy(Q); flying.rotateX(q2); if (flight.stuck > 6) flying.visible = set < 0.5; } }
       void k;
     };
-    const self = this; s.act = function* (me) {
-      me.close("L", 0.8); me.close("R", 0.55); set = 1; if (!pull.hand) pull.k.to = 0.25; yield 0.5;
+    const self = this; s.poke = (id) => { if (id === "target") nod.v += 5; else this.shoot(); }; s.act = function* (me) {
+      let rest = self.t + 7; me.close("L", 0.8); me.close("R", 0.55); set = 1; if (!pull.hand) pull.k.to = 0.25; yield 0.5;
       while (true) {
-        if (!pull.hand) { me.feel("firm"); pull.k.w = 3.2; pull.k.to = 1; yield 1.9; if (!pull.hand) self.shoot(); } yield () => set < 0.5; pull.k.w = 7; yield 0.34; me.feel("glad"); yield 0.5; s.stand.sees = null; void me.play("thumb", { soft: 0.2 }); me.feel("bright"); yield 1.25; s.stand.sees = mid.clone().add(V(x)); void me.play("aim", { soft: 0.3 }); me.feel("firm"); if (!pull.hand) { pull.k.x = 0; pull.k.to = 0.18; } yield 0.5; set = 1; yield 5.5;
+        me.feel("firm"); if (!pull.hand) { pull.k.w = 3.2; pull.k.to = 1; const till = self.t + 1.9; yield () => set < 0.5 || pull.hand || self.t > till; if (!pull.hand && set > 0.5) self.shoot(); }
+        // The page has the string: he waits for as long as it likes, or until it lets him have it back.
+        else yield () => set < 0.5 || !pull.hand; if (set > 0.5 && !pull.shot) continue;
+        yield () => set < 0.5; pull.k.w = 7; const again = () => pull.hand && pull.k.to > 0.12, till = (s2: number) => { const e = self.t + s2; return () => again() || self.t > e; };
+        yield 0.34; me.feel("glad"); yield till(0.5); if (!again()) { s.stand.sees = null; void me.play("thumb", { soft: 0.2 }); me.feel("bright"); yield till(1.25); } s.stand.sees = mid.clone().add(V(x)); void me.play("aim", { soft: 0.26 }); me.feel("firm"); if (!pull.hand) { pull.k.x = 0; pull.k.to = 0.18; } yield 0.42; set = 1; yield () => !pull.hand && self.t > rest || pull.hand; rest = self.t + 9;
       }
     };
-    s.away = (me) => { bow.visible = false; flying.visible = false; pull.hand = false; pull.shot = 0; pull.k.w = 7; if (me) { me.hand("R", null); me.close("L", 0); me.close("R", 0); } s.stand.sees = mid.clone().add(V(x)); };
+    s.away = (me) => { bow.visible = false; flying.visible = false; pull.shot = 0; pull.k.w = 7; if (me) { me.hand("R", null); me.close("L", 0); me.close("R", 0); } s.stand.sees = mid.clone().add(V(x)); };
   }
 
   // ── Telegram and X ────────────────────────────────────────────────────
@@ -308,6 +320,160 @@ export class Tent implements Corner {
     s.away = (me) => { ring.visible = false; me?.close("R", 0); s.stand.sees ??= V(x - 0.2, 0.6, 0.3); sw.loose(); };
   }
 
+  // ── standing orders ───────────────────────────────────────────────────
+  private letter(s: Stop) {
+    const { x } = s, { air, light } = this.tools.stage, DX = 0.1, DZ = -0.12, dy = this.y(s, DX, DZ), TX = 0.94, TZ = -0.7, ty = this.y(s, TX, TZ), CX = 0.54, CZ = -0.02, cy = this.y(s, CX, CZ), nib = V(x + 0.1, 0.8, -0.1);
+    s.view = { c: 0.1, yaw: 0.3 }; s.stand = { at: [x - 0.31, 0.5, 0.07], yaw: 0.86, does: "idle", mood: "think", sees: nib }; s.lamp = [CX - 0.12, 0.98, CZ + 0.2, 1.15];
+    const table = new Group(), board = new Group(); table.position.set(DX, dy, DZ); table.rotation.y = -0.52; s.g.add(table); this.still(s, (q) => { desk(q); q.down(-0.32, DESK.y - 0.075, -0.015).box(0.13, 0.018, 0.12, WOOD.mid).up().rope([[-0.3, DESK.y - 0.084, -0.02], [-0.25, DESK.y - 0.15, -0.02], [-0.2, DESK.y - 0.16, -0.03]], 0.01, WOOD.dark, 5, 5); q.down(-0.325, DESK.y - 0.066, -0.01); inkpot(q, 1.05); q.up(); }, { into: table });
+    board.position.y = DESK.y; board.rotation.x = -DESK.tilt; table.add(board); const W = 0.36, H = 0.44, sheet = letterSheet(W, H), page = (sheet.material as ShaderMaterial).uniforms; sheet.position.z = 0.002; board.add(sheet);
+    this.still(s, (q) => { q.down(TX, ty, TZ); blossom(q); q.up(); }, { rough: 0.004 }); this.shade(s, (q) => { q.down(DX, 0.7, DZ, -0.5, -0.52, 0).box(0.5, 0.5, 0.03, "#fff").up(); q.down(DX, 0.3, DZ).box(0.06, 0.6, 0.06, "#fff").up(); q.down(TX, 0.5, TZ).box(0.09, 1, 0.09, "#fff").up(); for (const [bx, by, br] of [[0.28, 1.45, 0.22], [-0.4, 1.55, 0.2], [-0.85, 1.28, 0.16]] as const) q.down(TX + bx, by, TZ + 0.1).ball(br, "#fff", 9, 6).up(); });
+    this.still(s, (q) => { q.down(CX, cy, CZ); candleFoot(q, 0.84); q.down(0, 0.842, 0, 0, 2.6, 0); candle(q); q.up().up(); }); const fire = flame(air, 0.085); fire.position.set(CX, cy + 0.84 + CANDLE - 0.012, CZ); s.g.add(fire); const warm = this.light(s, "#ffb04a", 0.42, [CX, cy + 0.84 + CANDLE + 0.03, CZ + 0.01], 0.5, { flicker: 0.12 });
+    // The orders that stand already, and the place for the next one.
+    const paper = ["#fff6e6", "#ffe0b8", "#e9dcff"], hung = new Shape(0.001), next = BOUGH[2]!; [BOUGH[0]!, BOUGH[1]!, BOUGH[3]!].forEach((b, i) => { hung.down(TX + b[0], ty + b[1] - 0.012, TZ + b[2] + 0.02, 0, 0.25 - i * 0.2, 0); wish(hung, 0.27 - i * 0.02, paper[i]!, i); hung.up(); }); this.bench.put(hung, s.near, { ink: 1.1 });
+    const fresh = this.bench.part(s.near, [TX + next[0], ty + next[1] - 0.012, TZ + next[2] + 0.02], (q) => wish(q, 0.27, "#fff6e6", 5), { ink: 1.1, rough: 0.001 }); fresh.rotation.y = 0.1; fresh.visible = false;
+    s.near.add(petals(light, air, { n: 16, box: [2.6, 1.6, 1.6], at: [0.3, 0, -0.35], size: 0.017, colours: ["#ffc3c8", "#f3a0b4", "#fff0ec"] })); s.near.children[s.near.children.length - 1]!.position.y = 0;
+    const pen = this.bench.part(s.near, [0, 0, 0], (q) => quill(q), { ink: 1.15, casts: true, rough: 0 });
+    // Where the point is while the lines run on. The lengths are those the sheet itself draws.
+    const long = (row: number) => { const v = Math.sin(row * 91.7) * 437.5; return row === 0 ? 0.5 : row >= 7 ? 0.42 : 0.78 + 0.22 * (v - Math.floor(v)); }, at = V(), to = V(), axis = V(0, 1, 0), lean = V(), root = V(); let done = 2.6, mode: "pot" | "line" | "air" = "pot", held = 0, stroke = 0; page.uDone!.value = done; const pot = V(-0.325, DESK.y - 0.03, -0.01); table.updateMatrixWorld(true); at.copy(table.localToWorld(to.copy(pot))); const shake = new Spring(0, 0, 14, 0.2), sail = { t: -1, from: V(), up: 0 }; this.spotAt(s, "letter", board, 0.34); this.spotAt(s, "wishes", V(TX - 0.6, ty + 1.12, TZ + 0.2), 0.3); this.spotAt(s, "quill", pen, 0.16);
+    s.poke = (id) => { if (id === "wishes") shake.v += 9; else if (id === "letter") shake.v += 3; else axis.x += 0.5; };
+    s.step = (dt, t) => {
+      const me = this.me, on = !!me && this.at(s); shake.step(dt); held += ((on ? 1 : 0) - held) * Math.min(1, dt * 7); if (held < 0.01) held = 0; much(warm, 0.46 + 0.05 * Math.sin(t * 9.1) * Math.sin(t * 3.7)); fresh.rotation.z = 0.05 * Math.sin(t * 1.2) + shake.x * 0.1; board.rotation.z = shake.x * 0.006;
+      if (!on || mode === "pot") { table.localToWorld(to.copy(pot)); lean.set(-0.1, 1, 0.08); if (on) to.y += 0.012 * Math.sin(t * 16); }
+      else if (mode === "line") { const r = Math.min(7, Math.floor(done)), k = Math.min(1, done - r), u = 0.09 + 0.82 * k * long(r); to.set((u - 0.5) * W, (0.5 - (r + 1.5) / 10) * H + stroke * (0.007 * Math.sin(u * 60) + 0.004 * Math.sin(u * 131)), 0.012); board.localToWorld(to); lean.set(-0.52 + 0.05 * Math.sin(t * 7), 0.82, 0.42 + 0.06 * Math.sin(t * 9)); }
+      else if (me) { root.copy(me.root.position); const a = me.root.rotation.y, c = Math.cos(a), q = Math.sin(a); to.set(root.x + 0.16 * c + 0.2 * q, root.y + 0.3 + 0.01 * Math.sin(t * 2), root.z - 0.16 * q + 0.2 * c); lean.set(0.35 + 0.08 * Math.sin(t * 2.6), 1, 0.1); }
+      lean.normalize(); at.lerp(to, 1 - Math.exp(-dt * (stroke > 0 ? 34 : 9))); axis.lerp(lean, 1 - Math.exp(-dt * 8)).normalize(); pen.position.copy(at); s.near.worldToLocal(pen.position); pen.quaternion.setFromUnitVectors(UP, axis); if (me && held) { to.copy(at).addScaledVector(axis, 0.075); me.hand("L", to, held); } nib.lerp(mode === "air" ? to.set(TX + x - 0.7, 1.15, TZ) : at, Math.min(1, dt * 6));
+      page.uDone!.value = done;
+      // The finished letter leaves the board, turns over once in the air and hangs with the others.
+      if (sail.t >= 0) { sail.t += dt / 1.15; const p = ease.both(clamp(sail.t)), c = Math.sin(Math.PI * p); to.set(TX + next[0], ty + next[1] - 0.2, TZ + next[2] + 0.03); s.g.localToWorld(to); board.worldToLocal(to); sheet.position.set(to.x * p, to.y * p + 0.12 * c, 0.002 + (to.z - 0.002) * p + 0.2 * c); sheet.rotation.set(DESK.tilt * p, p * (Math.PI * 2 + 0.6), 0.25 * c); sheet.scale.set(1 + (0.28 - 1) * p, 1 + (0.6 - 1) * p, 1); if (sail.t >= 1) { sail.t = -1; fresh.visible = true; shake.v += 3; done = 0; sheet.position.set(0, 0, 0.002); sheet.rotation.set(0, 0, 0); sheet.scale.set(1, 1, 1); page.uDone!.value = 0; sail.up = 0; } }
+      if (sail.up < 1) { sail.up = Math.min(1, sail.up + dt * 2.6); const q = ease.out(sail.up); sheet.position.y = -0.05 * (1 - q); sheet.scale.setScalar(0.9 + 0.1 * q); }
+    };
+    sail.up = 1; const self = this; s.act = function* (me) {
+      me.close("L", 0.75); mode = "pot"; stroke = 0; me.feel("firm"); yield 0.7;
+      while (true) {
+        for (let n = 0; n < 2 && done < 8; n++) { mode = "line"; me.feel("firm"); yield 0.3; stroke = 1; const go = 1 / (0.55 + 0.75 * long(Math.floor(done))); let last = self.t; yield () => { const d = Math.max(0, self.t - last); last = self.t; const row = Math.floor(done + 1e-6); done = Math.min(row + 1, done + d * go); return done >= row + 1 - 1e-6; }; done = Math.round(done); stroke = 0; }
+        if (done >= 8) { mode = "air"; me.feel("proud"); yield 0.9; s.stand.sees = null; me.feel("bright"); void me.also("yes", "head", { soft: 0.2 }); yield 1.5; void me.also(null); s.stand.sees = nib; fresh.visible = false; sail.t = 0; me.feel("wonder"); yield () => sail.t < 0; me.feel("glad"); yield 1.4; }
+        else { mode = "air"; void me.also("think", "armR", { soft: 0.3 }); me.feel("think"); yield 1.7; void me.also(null); me.feel("bright"); yield 0.4; }
+        mode = "pot"; yield 0.62;
+      }
+    };
+    s.away = (me) => { mode = "pot"; stroke = 0; held = 0; if (sail.t >= 0) { sail.t = 1; } s.stand.sees = nib; if (me) { me.hand("L", null); me.close("L", 0); } };
+  }
+
+  // ── new coins ─────────────────────────────────────────────────────────
+  private net(s: Stop) {
+    const { x } = s, { air } = this.tools.stage, eye = V(x + 0.3, 0.95, -0.1), MX = 0.42, MY = 0.98, MZ = -0.06; s.view = { c: 0.08, yaw: 0.2 }; s.stand = { at: [x - 0.42, 0.5, 0.04], yaw: 0.66, does: "idle", mood: "wonder", sees: eye }; s.lamp = [MX + 0.1, 0.92, MZ + 0.25, 1.15];
+    const cups: [number, number, number, number, number, number][] = [[0.52, -0.42, 0.86, 0.13, 0.115, 0], [0.82, -0.5, 1.16, -0.14, 0.13, 2], [1.02, -0.3, 0.72, 0.1, 0.1, 4], [-1.08, -0.5, 0.62, 0.1, 0.09, 1]];
+    this.still(s, (q) => { for (const [fx, fz, h, l, r, k] of cups) { q.down(fx, this.y(s, fx, fz), fz); moonflower(q, h, l, r, k); q.up(); } }); this.shade(s, (q) => { for (const [fx, fz, h, l, r] of cups) { q.down(fx + l, h, fz).ball(r, "#fff", 8, 5).up(); q.down(fx, h * 0.45, fz).box(0.03, h * 0.9, 0.03, "#fff").up(); q.down(fx, h * 0.3, fz).box(0.4, 0.05, 0.06, "#fff").up(); } });
+    const lights = cups.slice(0, 3).map(([fx, fz, h, l]) => this.light(s, "#e9c9ff", 0.36, [fx + l * 1.2, h + 0.1 + this.y(s, fx, fz), fz + 0.14], 0.3, { flicker: 0 }));
+    const all = new Moths(air, [{ at: [0, 0, 0], r: 0.24, size: 0.052 }, { at: [0.14, 0.2, -0.1], r: 0.2, size: 0.045, colour: "#ffd1a0" }, { at: [-0.12, 0.12, 0.05], r: 0.17, size: 0.05 }, { at: [0.3, 0.05, 0], r: 0.22, size: 0.055, colour: "#d9c2ff" }, { at: [0.1, -0.22, 0.06], r: 0.2, size: 0.042 }, { at: [0.42, 0.26, -0.2], r: 0.16, size: 0.045, colour: "#ffd1a0" }, { at: [0.5, -0.12, 0], r: 0.18, size: 0.048 }, { at: [-1.3, -0.25, -0.35], r: 0.2, size: 0.045, colour: "#d9c2ff" }]); all.mesh.position.set(MX, MY, MZ); s.near.add(all.mesh);
+    const net = new Group(), bag = netBag(air), one = new Moths(air, [{ at: [0, 0, 0], r: 0.028, size: 0.062 }]), full = glow(air, "#ffdf8a", 0.3, { flicker: 0.05 }), bagU = (bag.material as ShaderMaterial).uniforms; this.bench.part(net, [0, 0, 0], (q) => netPole(q), { ink: 1.25, casts: true }); net.add(bag, full); net.visible = false; s.near.add(net); one.mesh.visible = false; net.add(one.mesh); const HOLD: P3 = [0, NET.at - 0.13, -0.19]; one.mesh.position.set(...HOLD); full.position.set(...HOLD);
+    // One number is the whole swing: 0 far behind his head, 1 down in front of him. `flip` turns the ring over, so that nobody gets out.
+    const sw = { phi: 0.1, plane: 0, flip: 0, caught: 0 }, plane = new Spring(0, 0, 9, 0.9), f = V(), r = V(), hand = V(), rest = V(), D = V(), N = V(), S = V(), was = V(), blow = V(), home = V(); let stir = 0, on0 = 0; const free = { t: -1, from: V(), path: V() };
+    this.spotAt(s, "moths", V(MX, MY, MZ), 0.36); this.spotAt(s, "net", net, 0.4); this.spotAt(s, "flower", V(0.82, 1.24, -0.4), 0.3); let ask = false; s.poke = (id) => { if (id === "net") ask = true; else { stir = 1; } };
+    s.step = (dt, t, k) => {
+      const me = this.me, on = !!me && this.at(s), calm = this.tools.calm(); stir *= Math.exp(-dt * 0.9); all.set(stir, 0.35 + 0.65 * k); lights.forEach((l, i) => much(l, (0.24 + 0.07 * Math.sin(t * 1.1 + i * 2)) * (0.5 + 0.5 * k)));
+      net.visible = !!me && this.front === "net" && (on || me.playing === "idle" || me.playing === "throw"); on0 += ((on ? 1 : 0) - on0) * Math.min(1, dt * 8); if (!me || !net.visible) return; plane.to = sw.plane; if (calm) plane.jump(); else plane.step(dt); const a = me.root.rotation.y, p = plane.x, phi = sw.phi, A = phi * 0.8 + 0.5; f.set(Math.sin(a), 0, Math.cos(a)); r.set(-Math.cos(a), 0, Math.sin(a));
+      hand.copy(me.root.position).addScaledVector(r, 0.05).addScaledVector(f, 0.05 + 0.29 * Math.sin(A)); hand.y += 0.17 + 0.27 * Math.cos(A); rest.copy(me.root.position).addScaledVector(r, 0.17).addScaledVector(f, 0.15); rest.y += 0.12 + 0.008 * Math.sin(t * 1.7); hand.lerp(rest, 1 - p); if (on) me.hand("R", hand, on0); me.grip.R.getWorldPosition(net.position); if (on) net.position.lerp(hand, on0);
+      D.set(0, Math.cos(phi), 0).addScaledVector(f, Math.sin(phi)); S.set(0, 1, 0).addScaledVector(r, 0.2 + 0.03 * Math.sin(t * 1.3)).addScaledVector(f, 0.1 + 0.02 * Math.sin(t * 0.9)); D.lerp(S, 1 - p).normalize(); N.set(0, -Math.sin(phi), 0).addScaledVector(f, Math.cos(phi)); S.copy(f).multiplyScalar(0.8).addScaledVector(r, -0.6); N.lerp(S, 1 - p); N.addScaledVector(D, -N.dot(D)).normalize(); N.applyAxisAngle(D, sw.flip * Math.PI); S.crossVectors(D, N); M4.makeBasis(S, D, N); net.quaternion.setFromRotationMatrix(M4); s.near.worldToLocal(net.position);
+      // The bag is cloth: it stays behind when the ring is quick, and hangs when it is slow.
+      home.set(0, NET.at, 0).applyQuaternion(net.quaternion).add(net.position); blow.lerp(S.subVectors(was, home).multiplyScalar(dt > 0 ? clamp(0.02 / dt, 0, 2) : 0), Math.min(1, dt * 10)); was.copy(home); S.copy(blow); S.y -= 0.1; Q0.copy(net.quaternion).invert(); S.applyQuaternion(Q0); (bagU.uBlow!.value as Vector3).copy(S).clampLength(0, 0.2); bagU.uFull!.value = sw.caught; much(full, 0.55 * sw.caught); full.visible = sw.caught > 0.01;
+      if (free.t >= 0) { free.t += dt / 1.5; const q = clamp(free.t), c = Math.sin(Math.PI * q); one.mesh.position.set(free.from.x + (MX - free.from.x) * q + 0.1 * Math.sin(q * 9), free.from.y + (MY - free.from.y) * q + 0.28 * c, free.from.z + (MZ - free.from.z) * q + 0.16 * c); one.set(0.4, 1 - smooth(0.8, 1, q)); if (free.t >= 1) { free.t = -1; one.mesh.visible = false; } eye.copy(one.mesh.position).add(V0.set(x, 0, 0)); }
+      else if (sw.caught > 0.5) { eye.copy(home).add(V0.set(x, -0.08, 0)); } else eye.set(x + MX + 0.16 * Math.sin(t * 0.7), MY + 0.08 * Math.sin(t * 1.1), MZ);
+    };
+    const self = this; s.act = function* (me) {
+      const film = () => self.film!, wait = (secs: number) => { const e = self.t + secs; return () => ask || self.t > e; }; me.close("R", 0.9); sw.plane = 0; sw.phi = 0.1; sw.flip = 0; yield 0.4;
+      while (true) {
+        me.feel("wonder"); yield wait(2.1); ask = false; me.feel("sly"); sw.plane = 1; void me.play("throw", { soft: 0.2, speed: 0.9 }); film().tween(0.42, (k) => { sw.phi = 0.1 - 0.85 * k; }, ease.out); yield 0.46;
+        me.feel("firm"); film().tween(0.2, (k) => { sw.phi = -0.75 + 2.55 * k; }, ease.in); yield 0.13; stir = 1; yield 0.08; sw.caught = 1; one.mesh.visible = true; one.set(1, 1); one.mesh.position.set(...HOLD); if (one.mesh.parent !== net) net.add(one.mesh); free.t = -1; film().tween(0.22, (k) => { sw.flip = k; }, ease.both); yield 0.3; void me.play("idle", { soft: 0.4 });
+        me.feel("glad"); film().tween(0.7, (k) => { sw.phi = 1.8 - 0.72 * k; }, ease.both); yield 0.9; me.feel("laugh"); yield 1.2; s.stand.sees = null; me.feel("bright"); yield 1.5; s.stand.sees = eye; me.feel("calm"); yield 0.7;
+        // Only looked at. It may go.
+        film().tween(0.5, (k) => { sw.flip = 1 - k; }, ease.both); yield 0.34; one.mesh.getWorldPosition(free.from); s.near.worldToLocal(free.from); s.near.add(one.mesh); one.mesh.position.copy(free.from); free.t = 0; sw.caught = 0; me.feel("wonder"); yield 0.5; film().tween(0.9, (k) => { sw.phi = 1.08 - 0.98 * k; }, ease.both); yield 0.4; sw.plane = 0; yield () => free.t < 0; me.feel("glad"); void me.also("yes", "head", { soft: 0.2 }); yield 1.1; void me.also(null); yield wait(2.4);
+      }
+    };
+    s.away = (me) => { net.visible = false; one.mesh.visible = false; sw.caught = 0; sw.plane = 0; sw.phi = 0.1; sw.flip = 0; free.t = -1; ask = false; plane.jump(0); on0 = 0; s.stand.sees = eye; if (me) { me.hand("R", null); me.close("R", 0); } };
+  }
+
+  // ── his mind ──────────────────────────────────────────────────────────
+  private lamp(s: Stop) {
+    const { x } = s, { air } = this.tools.stage, RX = 0.6, RZ = -0.5, ry = this.y(s, RX, RZ), eye = V(x - 0.4, 0.62, 0.3), size = 0.92; s.view = { c: 0.06, yaw: 0.28 }; s.stand = { at: [x - 0.34, 0.5, 0.06], yaw: 0.5, does: "lantern", mood: "wonder", sees: eye };
+    this.still(s, (q) => { q.down(RX, ry, RZ, 0, -0.2, 0); rack(q); q.up(); const bx = -1.0, bz = -0.36; q.down(bx, this.y(s, bx, bz), bz, 0, 0.5, 0); stub(q, 0.15, 0.22); q.down(0.01, 0.22, 0, 0, 0.6, 0, 0.92); oilCan(q); q.up().up(); });
+    this.shade(s, (q) => { for (const e of [-0.52, 0.52]) q.down(RX + e, 0.55, RZ).box(0.07, 1.1, 0.06, "#fff").up(); q.down(RX, 1.0, RZ).box(1.3, 0.08, 0.07, "#fff").up(); for (const e of [-0.36, -0.12, 0.12, 0.36]) q.down(RX + e, 0.78, RZ + 0.05).box(0.12, 0.27, 0.1, "#fff").up(); q.down(-1.0, 0.16, -0.36).box(0.3, 0.36, 0.2, "#fff").up(); });
+    // The lamps that are not burning: other minds he could think with.
+    const tones: [string, string, string][] = [["#8f9adf", "#5b63a8", "#c6cbf2"], ["#c9875a", "#8a5038", "#efc6a0"], ["#86bfa6", "#55897a", "#cdeadb"], ["#b48fdc", "#7c5fa8", "#e2d2f6"]], row = new Group(); row.position.set(RX, ry, RZ); row.rotation.y = -0.2; s.g.add(row);
+    const cold = [[0, 2], [1, 3]].map((pair) => { const g = new Group(); g.position.set(0, RACK[0]![1], RACK[0]![2]); row.add(g); const q = new Shape(0.001); for (const i of pair) { const [a, b, c] = tones[i]!; q.down(RACK[i]![0], -0.004, 0, 0, 0.3 * Math.sin(i * 3), 0, 0.6 + 0.05 * (i % 2)); oilLamp(q, q, { a, b, hot: c }); q.up(); } this.bench.put(q, g, { ink: 1.15 }); return { g, sw: new Spring(0, 0, 6 + pair[0]!, 0.1) }; });
+    const own = new Group(), metal = new Shape(0.002), glass = new Shape(0.0005), fire = flame(air, 0.15), halo = glow(air, "#ffb04a", 0.95, { flicker: 0.05 }), near = glow(air, "#ffd98a", 0.26, { flicker: 0.08 }); oilLamp(metal, glass); own.scale.setScalar(size); this.bench.put(metal, own, { ink: 1.3, casts: true }); this.bench.put(glass, own, { ink: 1.1, own: plain(air) }); own.add(fire, halo, near); own.visible = false; s.near.add(own);
+    const round = new Moths(air, [{ at: [0, 0, 0], r: 0.24, size: 0.042 }, { at: [0, 0.08, 0], r: 0.3, size: 0.036, colour: "#ffd1a0" }, { at: [0.02, -0.06, 0], r: 0.2, size: 0.034 }]); round.mesh.visible = false; s.near.add(round.mesh);
+    const at = V(), hand = V(), wick = V(), to = V(), hang = new Swing(0.4, 1.3), lit = new Spring(0.6, 0.6, 5.5, 0.42), reach: [number, number, number, number] = [-0.3, 0.6, 0.35, 1.2]; s.lamp = reach; let up = 0, turn = 0, turning = 0, thinks = 0; this.spotAt(s, "lamp", own, 0.24); this.spotAt(s, "rack", V(RX, 0.82 + ry, RZ), 0.42); s.poke = (id) => { if (id === "rack") for (const c of cold) c.sw.v += 2.6; else { lit.v += 3; hang.push(1.4); } };
+    s.step = (dt, t, k) => {
+      const me = this.me, on = !!me && this.at(s); for (const c of cold) { c.sw.step(dt); c.g.rotation.x = c.sw.x * 0.5 + 0.02 * Math.sin(t * 1.1 + c.g.id); } own.visible = !!me && this.front === "lamp" && (on || me.playing === "lantern"); round.mesh.visible = own.visible; if (!me || !own.visible) return;
+      up += ((on ? 1 : 0) - up) * Math.min(1, dt * 5); const a = me.root.rotation.y, c = Math.cos(a), q = Math.sin(a), p = me.root.position; hand.set(p.x - 0.17 * c + 0.22 * q, p.y + 0.35 + 0.012 * Math.sin(t * 1.5), p.z + 0.17 * q + 0.22 * c); if (on) me.hand("R", hand, up); me.grip.R.getWorldPosition(at); hang.step(at, dt); own.position.copy(at); s.near.worldToLocal(own.position); own.rotation.set(hang.b, 0.5, hang.a, "YXZ");
+      // Thinking is seen in the flame: it breathes, one thought after the other.
+      const deep = thinks * (0.5 - 0.5 * Math.cos(t * 4.2)); lit.step(dt); const m = clamp(lit.x + 0.34 * deep, 0.1, 1.3); (fire.material as ShaderMaterial).uniforms.uMuch!.value = 0.5 + 0.8 * m; (halo.material as ShaderMaterial).uniforms.uSize!.value = 0.7 + 0.34 * m; much(halo, 0.2 + 0.34 * m); much(near, 0.4 + 0.4 * m);
+      const e = this.tools.stage.cam.position; to.copy(own.position); s.near.localToWorld(to); wick.set(e.x - to.x, 0, e.z - to.z).normalize().multiplyScalar(0.082).applyAxisAngle(UP, -0.5); fire.position.set(wick.x, LAMP.flame - 0.055, wick.z); near.position.set(wick.x, LAMP.flame, wick.z); halo.position.set(wick.x * 1.2, LAMP.flame, wick.z * 1.2);
+      const fy = own.position.y + LAMP.flame * size; round.mesh.position.set(own.position.x, fy + 0.04, own.position.z); round.set(0, 0.5 + 0.5 * k); reach[0] = own.position.x + 0.06; reach[1] = fy + 0.1; reach[2] = own.position.z + 0.12; reach[3] = 1.05 + 0.4 * m; eye.set(own.position.x + x, fy + 0.03, own.position.z);
+      // Now and then his other hand is at the wick.
+      turn += (turning - turn) * Math.min(1, dt * 7); if (on && turn > 0.01) { to.set(at.x + 0.09, at.y - 0.34 * size + 0.006 * Math.sin(t * 9), at.z + 0.08); me.hand("L", to, turn); } else if (on) me.hand("L", null);
+    };
+    s.act = function* (me) {
+      me.close("R", 0.95); thinks = 0; turning = 0; lit.to = 0.45; me.feel("wonder"); yield 1.2;
+      while (true) { me.feel("think"); thinks = 1; yield 3.1; thinks = 0; me.feel("bright"); lit.v += 2.2; void me.also("yes", "head", { soft: 0.2 }); yield 1.3; void me.also(null); s.stand.sees = null; me.feel("glad"); yield 1.7; s.stand.sees = eye; turning = 1; me.close("L", 0.6); me.feel("firm"); yield 0.5; lit.to = lit.to > 0.7 ? 0.45 : 0.95; yield 0.8; turning = 0; me.close("L", 0); me.feel("wonder"); yield 1.6; }
+    };
+    s.away = (me) => { own.visible = false; round.mesh.visible = false; thinks = turning = turn = up = 0; s.stand.sees = eye; hang.loose(); if (me) { me.hand("R", null); me.hand("L", null); me.close("R", 0); me.close("L", 0); void me.also(null); } };
+  }
+
+  // ── sound and language ────────────────────────────────────────────────
+  private bell(s: Stop) {
+    const { x } = s, { air } = this.tools.stage, FX = 0.42, FZ = -0.3, fy = this.y(s, FX, FZ), eye = V(x + FX, 0.95, FZ); s.view = { c: 0.08, yaw: 0.34 }; s.stand = { at: [x - 0.3, 0.5, 0.06], yaw: 0.86, does: "reach", mood: "bright", sees: eye }; s.lamp = [FX + 0.05, 1.0, FZ + 0.5, 1.1];
+    const frame = new Group(); frame.position.set(FX, fy, FZ); frame.rotation.y = -0.26; s.g.add(frame); this.still(s, (q) => bellFrame(q), { into: frame }); const P0: P3 = [-1.06, 1.12, -0.62], P1: P3 = [FX - 0.52, fy + 1.24, FZ - 0.12]; this.still(s, (q) => { q.down(P0[0], this.y(s, P0[0], P0[2]), P0[2]); pole(q, 0.026, 0.02, 1.22, WOOD.mid); q.up(); cord(q, [P0[0], P0[1], P0[2]], P1, 0.09, 0.0055); });
+    this.shade(s, (q) => { for (const e of [-0.4, 0.4]) q.down(FX + e, 0.6, FZ).box(0.08, 1.2, 0.08, "#fff").up(); q.down(FX, 1.38, FZ).box(1.2, 0.2, 0.4, "#fff").up(); q.down(FX, 0.94, FZ).box(0.3, 0.32, 0.28, "#fff").up(); q.down(P0[0], 0.55, P0[2]).box(0.05, 1.1, 0.05, "#fff").up(); });
+    // Strips of paper on the line, one colour for each language; they say nothing until somebody speaks.
+    const flags = new Group(), fq = new Shape(0.001); ["#ffd27a", "#ff9f8b", "#c9b2f0", "#fff0d8", "#8fd0c4", "#ffd27a"].forEach((c, i) => { const p = onCord([P0[0], P0[1], P0[2]], P1, 0.09, 0.12 + i * 0.152); fq.down(p[0], p[1] + 0.012, p[2] + 0.01, 0, 0.35 * Math.sin(i * 2.1), 0); wish(fq, 0.17 + 0.03 * Math.sin(i * 2.4), c, i + 9); fq.up(); }); this.bench.put(fq, flags, { ink: 1.1 }); s.near.add(flags); const li = new Shape(0.001); lantern(li, FX + 0.62, fy + 1.02, FZ + 0.02, "#ffab4f", 0.86, 0.1); this.bench.put(li, s.near, { ink: 1.1, glow: 0.4 }); this.light(s, "#ffb860", 0.5, [FX + 0.62, fy + 1.02, FZ + 0.02], 0.42);
+    const hung = new Group(); hung.position.set(...BELL); frame.add(hung); const bq = new Shape(0.0015); bell(bq); bq.rope([[-0.03, 0.005, 0], [-0.16, 0.03, 0.02], [-0.3, 0.0, 0.05]], (k) => 0.013 - 0.004 * k, IRON_MID, 6, 8); this.bench.put(bq, hung, { ink: 1.35, casts: true }); const tongue = this.bench.part(hung, [0, 0, 0], (q) => clapper(q), { ink: 1.2 });
+    const line = new Rope(this.bench, "#e6c79c", 0.0095, 12, 5), tail = this.bench.part(s.near, [0, 0, 0], (q) => { q.rope([[0, 0.05, 0], [0.004, -0.08, 0], [0, -0.17, 0]], 0.0095, "#e6c79c", 5, 4); q.down(0, -0.18, 0).ball(0.021, "#d4607a", 8, 6).up(); for (let i = 0; i < 7; i++) { const a = i * 0.9; q.rope([[Math.cos(a) * 0.012, -0.19, Math.sin(a) * 0.012], [Math.cos(a) * 0.026, -0.235, Math.sin(a) * 0.026], [Math.cos(a) * 0.022, -0.29, Math.sin(a) * 0.022]], 0.0055, i % 2 ? "#e2707c" : "#f08d8d", 4, 3); } }, { ink: 1.15 }); this.group.add(line.mesh, line.line);
+    const rings = soundRings(0.62); rings.position.set(0, -0.27, 0.12); hung.add(rings); rings.visible = false; const ru = (rings.material as ShaderMaterial).uniforms;
+    const a = new Spring(0, 0, 6.4, 0.055), c = new Spring(0, 0, 7.6, 0.05), top = V(), hand = V(), low = V(), was = V(), swing = new Swing(0.5, 0.9), grab = { on: 0, k: 0, pull: 0 }; let since = 9, side = 1, asked = false; this.spotAt(s, "bell", V(FX, fy + 0.95, FZ), 0.3); this.spotAt(s, "rope", tail, 0.2); this.spotAt(s, "flags", V(-0.5, 1.02, -0.5), 0.3);
+    const strike = (k: number) => { a.v += 4.6 * k; c.v -= 1.5 * k; since = 0; side = 1; }; s.poke = (id) => { if (id === "flags") { swing.push(1.2); return; } if (this.at(s) && !this.tools.calm()) asked = true; else strike(1); };
+    s.step = (dt, t) => {
+      const me = this.me, on = !!me && this.at(s); a.step(dt); c.step(dt); since += dt; const gap = c.x - a.x; if (Math.abs(gap) > 0.34) { c.x = a.x + Math.sign(gap) * 0.34; c.v = a.v * 0.7; if (Math.sign(gap) !== side && Math.abs(a.v) > 1.1) { side = Math.sign(gap); since = 0; } } hung.rotation.z = a.x * 0.6 + 0.008 * Math.sin(t * 0.9); tongue.rotation.z = gap * 0.8; rings.visible = since < 1.9; ru.uSince!.value = since; ru.uLoud!.value = clamp(0.35 + Math.abs(a.x) * 1.4); rings.rotation.z = -hung.rotation.z;
+      hung.updateWorldMatrix(true, false); top.set(-0.3, 0.0, 0.05).applyMatrix4(hung.matrixWorld); low.set(top.x - 0.02, 0.8 + fy, top.z + 0.02); swing.step(top, dt); low.x += Math.sin(swing.a) * 0.2; low.z += Math.sin(swing.b) * 0.14; grab.on += ((on ? grab.k : 0) - grab.on) * Math.min(1, dt * 9);
+      if (me && on && grab.on > 0.01) { hand.set(top.x - 0.07, 0.93 - 0.22 * grab.pull + fy, top.z + 0.09); me.hand("L", hand, grab.on); me.grip.L.getWorldPosition(was); low.lerp(was, grab.on); } else if (me && on) me.hand("L", null); line.lay(top, low, grab.pull > 0.1 ? 0 : 0.012 * (1 - grab.on)); tail.position.copy(low); s.near.worldToLocal(tail.position); tail.rotation.set(swing.b * 0.5, 0, swing.a * 0.5 - grab.pull * 0.12);
+    };
+    const self = this; s.act = function* (me) {
+      const film = () => self.film!; me.close("L", 0.9); grab.k = 1; yield 0.45; let first = true;
+      while (true) {
+        if (!first) { yield () => asked || self.t > rest; } asked = false; first = false; me.feel("firm"); film().tween(0.24, (k) => { grab.pull = -0.28 * k; }, ease.both); yield 0.26; film().tween(0.15, (k) => { grab.pull = -0.28 + 1.28 * k; }, ease.in); yield 0.12; strike(1); me.feel("glad"); yield 0.1; film().tween(0.55, (k) => { grab.pull = 1 - k; }, ease.both); yield 0.6; me.feel("bright");
+        // He listens after it for as long as it rings.
+        void me.also("listen", "armR", { soft: 0.3 }); me.feel("wonder"); yield () => asked || since > 1.7; void me.also(null); if (!asked) { s.stand.sees = null; me.feel("bright"); yield () => asked || since > 3.4; s.stand.sees = eye; } rest = self.t + 5.5;
+      }
+    }; let rest = 0;
+    s.away = (me) => { grab.k = 0; grab.on = 0; grab.pull = 0; asked = false; s.stand.sees = eye; line.mesh.visible = line.line.visible = true; if (me) { me.hand("L", null); me.close("L", 0); void me.also(null); } }; this.loose.push({ x, on: (v) => { line.mesh.visible = line.line.visible = v; } }); void air;
+  }
+  /** Ropes lie in the world itself and not under their station: they are switched off with it here. */
+  private readonly loose: { x: number; on: (v: boolean) => void }[] = [];
+
+  // ── for experts ───────────────────────────────────────────────────────
+  private ironbox(s: Stop) {
+    const { x } = s, { air } = this.tools.stage, Z = -0.12, A = 0.16, B = 0.44, gy = this.y(s, 0.3, Z), eye = V(x + 0.3, 0.62, 0.2); s.view = { c: 0.06, yaw: 0.3 }; const him = (bx: number) => bx - BOX.w / 2 - 0.27; s.stand = { at: [x + him(A), 0.5, 0.0], yaw: 1.2, does: "push", mood: "firm", sees: eye }; s.lamp = [B, 0.5, Z + 0.55, 0.9];
+    const box = new Group(); box.position.set(A, gy, Z); box.rotation.y = 0; s.g.add(box); this.still(s, (q) => ironBox(q), { into: box }); const dark = shadeOf([{ g: (() => { const q = new Shape(0); q.down(0, 0.38, 0).box(BOX.w, BOX.h, BOX.d * 0.7, "#fff").up(); return q.geometry(); })() }], () => 0); box.add(dark);
+    this.still(s, (q) => { const px = 1.14, pz = -0.62; q.down(px, this.y(s, px, pz), pz); pole(q, 0.034, 0.028, 1.18, WOOD.mid); q.down(0, 1.0, 0.02); lantern(q, -0.14, 0.02, 0.02, "#ffab4f", 0.9, 0.1); q.up().up(); const r = seeded(6); for (let i = 0; i < 9; i++) stone(q, -1.12 + r() * 0.34 + (i > 5 ? 1.95 : 0), 0.02, -0.42 - r() * 0.24, 0.08 + r() * 0.07, 0.07, 0.07, i % 2 ? "#8c78a8" : "#a892b4", i); }); this.light(s, "#ffb860", 0.5, [1.0, 1.0, -0.58], 0.4);
+    // Two ruts, where it has been pushed before.
+    const rut = new Shape(0.001); for (const z of [-0.18, 0.18]) rut.sheet(8, 1, (u, v) => [-0.3 + u * 1.3, 0.005 + 0.002 * Math.sin(u * 9), Z + z + (v - 0.5) * 0.045 * (0.7 + 0.3 * Math.sin(u * 7 + z))], "#b98a86"); const rg = new Group(); rg.position.y = gy; this.bench.put(rut, rg, { ink: 0, shadow: true }); s.g.add(rg);
+    const hole = new Group(); hole.position.set(BOX.door.x, BOX.foot + BOX.door.y, BOX.d / 2 - 0.1); box.add(hole); const inner = this.light(s, "#ffb04a", 0.34, [0, 0, 0.02], 0, { flicker: 0.05 }, hole), wheel = ([[-0.075, 0.03, 0.115, 12, "#eda43f"], [0.092, -0.052, 0.085, 9, "#ff9f6b"], [0.075, 0.105, 0.06, 7, "#c9a5f0"]] as const).map(([wx, wy, R, n, c], i) => { const g = this.bench.part(hole, [wx, wy, i * 0.012 - 0.01], (q) => gear(q, R, n, c), { ink: 1.15 }); return { g, k: (i % 2 ? -1 : 1) * (0.115 / R) }; });
+    const door = new Group(); door.position.set(BOX.door.x - BOX.door.w / 2 + 0.004, BOX.foot + BOX.door.y, BOX.d / 2 + 0.004); box.add(door); const dq = new Shape(0.0015); boxDoor(dq); this.bench.put(dq, door, { ink: 1.25 });
+    const open = new Spring(0, 0, 5.4, 0.36), bump = new Spring(0, 0, 24, 0.14), way = { at: A, was: A }, foot = V(), top = V(); let turn = 0, rest = 0, onTop = 0, push = false; this.spotAt(s, "box", box, 0.42); this.spotAt(s, "door", hole, 0.24); s.poke = (id) => { if (id === "door") open.to = open.to > 0.5 ? 0 : 1; else bump.v += 5; };
+    s.step = (dt, t) => {
+      const me = this.me, on = !!me && this.at(s); open.step(dt); bump.step(dt); if (open.x < 0) { open.x = 0; open.v *= -0.25; } if (!on && this.front !== "box" && way.at !== A) { way.at += (A - way.at) * Math.min(1, dt * 2); if (Math.abs(way.at - A) < 0.004) way.at = A; } box.position.x = way.at; box.rotation.z = bump.x * 0.022; box.position.y = gy + Math.abs(bump.x) * 0.012; door.rotation.y = -2.05 * open.x; turn += dt * (0.5 + Math.abs(way.at - way.was) * 60) * open.x; for (const w of wheel) w.g.rotation.z = turn * w.k; much(inner, 0.7 * clamp(open.x)); hole.visible = open.x > 0.02;
+      if (me && on) { const d = way.at - way.was; me.root.position.x += d; s.stand.at[0] = x + him(way.at) ; onTop += (rest - onTop) * Math.min(1, dt * 5); if (onTop > 0.01) { top.set(x + way.at - BOX.w / 2 + 0.13, gy + BOX.foot + BOX.h + 0.03, Z + 0.12); me.hand("L", top, onTop); } else me.hand("L", null); } way.was = way.at; eye.set(x + way.at - 0.05, 0.5, Z + 0.3); void t;
+    };
+    const self = this; s.act = function* (me) {
+      const film = () => self.film!; rest = 0; me.feel("firm"); yield 0.35;
+      for (let i = 0; i < 3; i++) { const from = way.at, to = A + ((B - A) * (i + 1)) / 3; if (to - from < 0.01) continue; film().tween(0.46, (k) => { way.at = from + (to - from) * k; }, ease.both); bump.v += 2.4; self.dust.puff(foot.set(x + way.at - BOX.w / 2, gy + 0.03, Z + 0.24), { n: 6, out: 0.13, up: 0.05, size: 0.05, secs: 0.8, flat: true }); yield 0.5; me.feel(i === 1 ? "worry" : "firm"); yield 0.42; }
+      bump.v += 3.4; me.feel("glad"); void me.play("idle", { soft: 0.4 }); s.stand.yaw = 0.62; rest = 1; me.close("L", 0.1); yield 0.55; open.to = 1; yield 0.9; me.feel("wonder"); yield 1.9;
+      while (true) { s.stand.sees = null; me.feel("proud"); void me.also("yes", "head", { soft: 0.2 }); yield 1.2; void me.also(null); yield 1.4; s.stand.sees = eye; me.feel("think"); void me.also("think", "armR", { soft: 0.3 }); yield 2.6; void me.also(null); me.feel("bright"); yield 1.6; bump.v += 1.6; yield 1.5; }
+    };
+    s.away = (me) => { open.to = 0; rest = onTop = 0; push = false; void push; s.stand.yaw = 1.2; s.stand.sees = eye; s.stand.at[0] = x + him(way.at); if (this.front !== "box") s.stand.at[0] = x + him(A); if (me) { me.hand("L", null); me.close("L", 0); void me.also(null); } }; void air;
+  }
+
   // ── what the world asks ───────────────────────────────────────────────
   /** The camera flies along the row; it turns a little on the way, so the sun stays in the picture. */
   shot(spot: string): Shot {
@@ -329,13 +495,25 @@ export class Tent implements Corner {
   private run(s: Script) { this.film?.end(); this.film = new Film(s, 3600); }
   /** He stands at this station and has arrived. */
   private at(s: Stop) { return this.here && this.front === s.id && this.spot === s.id; }
-  tell<K extends keyof Facts>(what: K, facts: Facts[K]) { if (what !== "tent") return; const t = facts as Facts["tent"], moved = t.front !== this.facts.front; this.facts = t; if (moved && t.front && this.stops.has(t.front as Id) && t.front !== this.spot) this.wake(t.front); }
+  tell<K extends keyof Facts>(what: K, facts: Facts[K]) {
+    if (what !== "tent") return; const f = facts as Facts["tent"], moved = f.front !== this.facts.front; this.facts = f; if (moved && f.front && this.stops.has(f.front as Id) && f.front !== this.spot) this.wake(f.front);
+    if (f.turn !== this.twist.heard) { this.twist.heard = f.turn; this.twist.to = f.turn ?? 0; }
+    this.draw(f.draw ?? null);
+    // These two are counted by the page. The first number is where it begins; only a higher one is news.
+    for (const k of ["shot", "ring"] as const) { const n = f[k], was = this.heard[k]; if (n === undefined) continue; this.heard[k] = n; if (was === undefined || n <= was) continue; if (k === "shot") this.shoot(); else this.ring(); }
+  }
+  private readonly heard: { shot?: number; ring?: number } = {};
+  /** Rings the bell. */
+  ring() { this.stops.get("bell")?.poke?.("bell"); }
+  /** A finger touched something of the station in front: it answers. */
+  poke(id: string) { this.stops.get(this.front as Id)?.poke?.(id); }
 
   step(dt: number, t: number) {
     this.t = t; const { stage } = this.tools, cam = stage.cam.position.x, half = stage.half(2) + 0.9, me = this.me, slim = !this.tools.wide(); if (this.todo.length) this.build(this.todo[0]!);
     if (me && !this.here) { const st = this.spot ? this.stops.get(this.front as Id)?.stand : null, at = st?.at ?? [X0 + 0.95, 0.5, 0.06]; if (Math.hypot(me.root.position.x - at[0], me.root.position.z - at[2]) < 0.012 && (!st || me.playing === st.does)) { this.here = true; const s = st ? this.stops.get(this.front as Id)! : null; if (s?.act && !this.tools.calm()) this.run(s.act(me)); } }
     this.film?.step(dt); this.dust.step(dt); if (this.dust.mesh.visible !== true) this.dust.mesh.visible = true;
     const see = this.spot ? half : 40; for (const s of this.stops.values()) { s.k.step(dt); const on = Math.abs(s.x - cam) < see + 0.9 || s.k.x > 0.1; s.g.visible = on; if (!on) continue; const k = 0.84 + 0.16 * s.k.x; s.g.scale.setScalar(k); s.near.visible = this.spot !== "" || s.x < X0 + 5; s.step?.(dt, t, clamp(s.k.x)); }
+    for (const l of this.loose) l.on(Math.abs(l.x - cam) < see + 0.9);
     for (const p of this.posts) { const on = Math.abs(p.x - cam) < see + 0.6; p.g.visible = on; if (!on) continue; const h = p.g.userData.hang as Group; h.rotation.z = 0.05 * Math.sin(t * 1.1 + p.x) + 0.025 * Math.sin(t * 2.3 + p.x * 2); h.rotation.x = 0.03 * Math.sin(t * 0.9 + p.x * 3); }
     for (const p of this.grass) { p.g.visible = Math.abs(p.x - cam) < see + 2.3; (p.m.geometry as unknown as { instanceCount: number }).instanceCount = Math.round(p.n * (slim ? 0.62 : 1)); } for (const p of this.far) p.g.visible = p.x1 > cam - half && p.x0 < cam + see + 6;
     // The lamp of whoever is in front lights the grass, the things and him.
@@ -343,6 +521,8 @@ export class Tent implements Corner {
   }
 }
 const UP = V(0, 1, 0), FWD = V(0, 0, 1), Q0 = new Quaternion();
+/** Said in place of an angle: he turns to whoever is looking at him. */
+const LOOKS_AT_YOU = 0.001;
 const M4 = new Matrix4();
 /** The angle nearest to `from` that means the same as `to`. */
 const near = (from: number, to: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -354,6 +534,6 @@ function owlAsleep(s: Shape) {
   s.down(0, 0.085, 0, 0, 0, 0, 1, 1.18, 0.92).ball(0.074, (p) => (p.z > 0.038 && p.y < 0.03 ? (Math.sin(p.x * 130) * Math.sin(p.y * 130) > 0.1 ? "#d9b7a0" : "#fbe3c9") : "#94638a"), 16, 12).up(); for (const q of [-1, 1]) { s.down(q * 0.06, 0.082, 0.008, 0, 0, q * 0.16, 0.42, 1.2, 0.8).ball(0.058, "#74497a", 10, 8).up(); s.down(q * 0.034, 0.128, 0.05, 0.08, q * 0.28, 0, 1, 1, 0.4).ball(0.03, "#fff0dc", 12, 8).up(); s.down(q * 0.044, 0.178, 0.005, 0, 0, q * -0.4).add(new CylinderGeometry(0.001, 0.018, 0.05, 5), "#74497a").up(); }
   const r = s.rough; s.rough = 0; for (const q of [-1, 1]) s.rope([[q * 0.034 - 0.017, 0.128, 0.0655], [q * 0.034, 0.119, 0.0685], [q * 0.034 + 0.017, 0.128, 0.0655]], 0.0034, "#3a1c36", 4, 6); s.down(0, 0.112, 0.066, 2.6, 0, 0).add(new CylinderGeometry(0.0005, 0.0095, 0.024, 5), "#ffb347").up(); for (const q of [-0.026, 0.026]) s.down(q, 0.004, 0.032, 0, 0, 0, 1, 0.6, 1.3).ball(0.013, "#ffb347", 6, 4).up(); s.rough = r; return s;
 }
-void mixed; void plank;
+const V0 = V(), IRON_MID = IRON.mid;
 
 export const make = (t: Tools): Corner => new Tent(t);

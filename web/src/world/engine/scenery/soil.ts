@@ -19,7 +19,7 @@ import type { Shot } from "../stage";
 import { clamp, smooth, Spring } from "../turn";
 import { EDGE } from "./land";
 import {
-  barrel, basket, Bench, CHEST, chestBody, chestCloth, chestLid, crate, drops, fossil, gilt, heap, IRON, ironLantern, jar, key, ladder, Lent, mixed, much, mushrooms, NICHE, niche, overChest, overJar, plain, pole, pouch, puddle, restingCloth, Rope, roundDoor, rug, smallDoor, soilPaint, stoneWall, sunbeam, Swing, travelBag, WOOD, type P3,
+  barrel, basket, Bench, chip, CHEST, chestBody, chestCloth, chestLid, crate, drops, fossil, gilt, heap, IRON, ironLantern, jar, key, ladder, Lent, mixed, much, mushrooms, NICHE, niche, overChest, overJar, plain, pole, pouch, puddle, restingCloth, Rope, roundDoor, rug, smallDoor, soilPaint, stoneWall, sunbeam, Swing, travelBag, WOOD, type P3,
 } from "./things-soil-tent";
 
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), TURN = Math.PI * 2;
@@ -59,6 +59,8 @@ type Piece = { id: string; coin: Coin; goes: boolean; from: Vector3; to: Vector3
 class Soil implements Corner {
   readonly group = new Group(); readonly box = { x: 0, y: -5.4, w: 4, h: 2.6 };
   readonly points = new Map<string, Object3D | Vector3>(); readonly touch = new Map<string, { at: Object3D | Vector3; r: number }>();
+  /** On a phone there is less of what is small and far. */
+  private readonly lean: boolean;
   private readonly bench: Bench; private readonly lent: Lent; private readonly dust: Puffs;
   private spot: Spot = ""; private me: Actor | null = null; private here = false; private landed = false; private film: Film | null = null; private stood: Stand; private t = 0; private quietNow = 0;
   private chest: Facts["chest"] = { open: false, dollars: null, eth: null }; private bag: Facts["bag"] = null;
@@ -76,7 +78,7 @@ class Soil implements Corner {
   private readonly beam: Mesh; private readonly pool: Mesh; private readonly motes: Object3D; private readonly mole = new Group(); private readonly moleK = new Spring(0, 0, 9, 0.55); private moleIn = 5;
 
   constructor(private readonly tools: Tools) {
-    const { stage } = tools, { light, air } = stage; this.bench = new Bench(light, air); this.dust = new Puffs(air, 60); this.group.add(this.dust.mesh); this.stood = { at: PLACES[""].at, yaw: 0, does: "sit" };
+    const { stage } = tools, { light, air } = stage; this.lean = !tools.wide(); this.bench = new Bench(light, air); this.dust = new Puffs(air, 60); this.group.add(this.dust.mesh); this.stood = { at: PLACES[""].at, yaw: 0, does: "sit" };
     this.lent = new Lent(stage, ["lamp", "lampCol", "sun", "lit", "shade", "rimTo", "rim", "back", "backCol"], (c) => smooth(-1.3, -4, c.y)); const m = this.lent.mine;
     m.sun.set(-0.5, 0.52, 0.72).normalize(); m.lit.set("#ffffff").setRGB(1.1, 0.96, 0.82); m.shade.set("#8d6a9c"); m.rimTo.set(0.2, 0.72, -0.62).normalize(); m.rim.set("#ffb48c"); m.back.set(0.12, 0.86, -0.5).normalize(); m.backCol.set("#d8765c"); m.lampCol.set("#ffa84a"); m.lamp.set(-0.3, F + 0.72, 0.1, 1.5);
     this.earth(); this.frame(); this.wood();
@@ -84,34 +86,34 @@ class Soil implements Corner {
     const r = seeded(12); this.motes = sparks(air, Array.from({ length: 30 }, (_, i) => ({ x: HOLE.x + (r() - 0.5) * (i < 20 ? 0.55 : 2.6), y: F + 0.2 + r() * 1.35, z: -0.3 + r() * 0.8, size: 0.011 + r() * 0.012, colour: i < 20 ? "#ffd9b8" : "#ffb27a", kind: "dust" as const }))); (this.motes as unknown as { material: ShaderMaterial }).material.uniforms.uMuch!.value = 0.7; this.group.add(this.motes);
     [this.gold, this.fan] = this.treasure(); this.blue = this.fees(); this.line = new Rope(this.bench, "#efc48c", 0.0135, 16, 6); this.beltLine = new Rope(this.bench, "#e8b478", 0.0145, 20, 6); this.roped(); this.packing(); this.walled(); this.doors(); this.small();
     [this.heldLight, this.heldFire] = this.lampInHand();
-    for (const [id, at, r] of [["chest", V(CHEST_AT[0], F + 0.42, 0), 0.42], ["eth", V(POUCH_AT[0], F + 0.42, 0.04), 0.17], ["hut", V(2.0, F + 0.46, -0.4), 0.42], ["wall", V(WALL.x, F + 0.6, -0.4), 0.55], ["keys", this.keyG, 0.16], ["basket", this.basketG, 0.22], ["bag", V(BAG_AT[0], F + 0.22, BAG_AT[2]), 0.28], ["stays", V(CLOTH_AT[0], F + 0.05, CLOTH_AT[2]), 0.26], ["belt", V(-1.24, F + 0.52, 0.2), 0.2]] as const) { this.points.set(id, at); this.touch.set(id, { at, r }); }
-    this.group.traverse((o) => { o.frustumCulled = false; });
+    for (const [id, at, r] of [["chest", V(CHEST_AT[0], F + 0.42, 0), 0.42], ["eth", V(POUCH_AT[0], F + 0.42, 0.04), 0.17], ["hut", V(2.18, F + 0.46, -0.5), 0.42], ["wall", V(WALL.x, F + 0.6, -0.4), 0.55], ["keys", this.keyG, 0.16], ["basket", this.basketG, 0.22], ["bag", V(BAG_AT[0], F + 0.22, BAG_AT[2]), 0.28], ["stays", V(CLOTH_AT[0], F + 0.05, CLOTH_AT[2]), 0.26], ["belt", V(-1.24, F + 0.52, 0.2), 0.2], ["lamp", this.held, 0.16]] as const) { this.points.set(id, at); this.touch.set(id, { at, r }); }
+    for (const o of [this.dust.mesh, this.motes, this.line.mesh, this.line.line, this.beltLine.mesh, this.beltLine.line]) o.frustumCulled = false;
   }
 
   // ── the room ──────────────────────────────────────────────────────────
   private earth() {
-    const { light, air } = this.tools.stage, N = 72, M = 24, pos: number[] = [], ix: number[] = [];
+    const { light, air } = this.tools.stage, N = this.lean ? 54 : 66, M = this.lean ? 14 : 18, pos: number[] = [], ix: number[] = [];
     for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) { const q = (j / M) ** 0.72, a = (i / N) * TURN, c = Math.cos(a), s = Math.sin(a), e = 2 / BEND, x = Math.sign(c) * Math.abs(c) ** e * WIDE * q, y = MY + Math.sign(s) * Math.abs(s) ** e * UP * q * (1 + 0.03 * noise(x * 2.4, q * 6)); pos.push(x, y, wallAt(x, MY + (y - MY) * 0.999)); }
     for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; ix.push(a, c, b, b, c, d); }
     const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(ix); g.computeVertexNormals(); this.group.add(new Mesh(g, soilPaint(light, air, this.lights, { floor: F, hole: HOLE })));
-    const f = new Shape(0); f.sheet(48, 22, (u, v) => { const x = -3.7 + 7.4 * u, z = 1.72 - 3.0 * v; return [x, F + 0.02 * noise(x * 2.2, z * 2.6) * smooth(0.1, 0.7, Math.abs(z - 0.1)) + 0.12 * smooth(-0.98, -1.28, z), z]; }, "#ffffff"); this.group.add(new Mesh(f.geometry(), soilPaint(light, air, this.lights, { tones: ["#4a2c46", "#61394c", "#7a4a54"], floor: F, mid: 1.06 })));
+    const f = new Shape(0); f.sheet(34, 13, (u, v) => { const x = -3.7 + 7.4 * u, z = 1.72 - 3.0 * v; return [x, F - 0.012 + 0.014 * noise(x * 2.2, z * 2.6) * smooth(0.95, 1.4, Math.hypot(x - 0.02, (z - 0.34) / 0.82)) + 0.12 * smooth(-0.98, -1.28, z), z]; }, "#ffffff"); this.group.add(new Mesh(f.geometry(), soilPaint(light, air, this.lights, { tones: ["#4a2c46", "#61394c", "#7a4a54"], floor: F, mid: 1.06 })));
     // The shaft: a chimney of earth with the last light of the day on its walls. It begins in the roof itself.
     const up = new Shape(0), rim = (a: number, k: number): P3 => { const q = HOLE.r * k * (1 + 0.05 * Math.sin(a * 3 + 1) + 0.04 * Math.sin(a * 7)), x = HOLE.x + Math.cos(a) * q, z = HOLE.z + Math.sin(a) * q; return [x, roofAt(x, z), z]; };
     up.sheet(36, 9, (u, v) => { const p = rim(u * TURN, 1.08 - v * 0.08); return [p[0], p[1] - 0.03 + v * 0.62, p[2]]; }, (p) => { const h = p.y - roofAt(p.x, p.z); return h < 0.03 ? "#d9765a" : h < 0.1 ? "#ff9d72" : h < 0.19 ? "#ffc08c" : h < 0.32 ? "#ffdba6" : "#fff0c8"; }); this.bench.put(up, this.group, { ink: 0, own: plain(air) });
-    const s = new Shape(0.004), r = seeded(21); s.rope(Array.from({ length: 25 }, (_, i) => { const p = rim((i / 24) * TURN, 1.12); return [p[0], p[1] - 0.012, p[2]] as P3; }), (t) => 0.034 + 0.012 * Math.sin(t * 44), (p) => (Math.hypot(p.x - HOLE.x, p.z - HOLE.z) < HOLE.r * 1.1 ? "#e58a66" : noise(p.x * 14, p.z * 14) > 0 ? "#7c4648" : "#653a44"), 7, 48);
-    for (let i = 0; i < 15; i++) { const p = rim(r() * TURN, 1.13 + r() * 0.12); s.down(p[0], p[1] - 0.012, p[2], r() * 3, r() * 3, 0, 1, 0.75, 0.9).ball(0.022 + r() ** 2 * 0.04, ["#8d6f8f", "#7c4648", "#70587a"][i % 3]!, 7, 5).up(); }
+    const s = new Shape(0.004), r = seeded(21); s.rope(Array.from({ length: 25 }, (_, i) => { const p = rim((i / 24) * TURN, 1.12); return [p[0], p[1] - 0.012, p[2]] as P3; }), (t) => 0.034 + 0.012 * Math.sin(t * 44), (p) => (Math.hypot(p.x - HOLE.x, p.z - HOLE.z) < HOLE.r * 1.1 ? "#e58a66" : noise(p.x * 14, p.z * 14) > 0 ? "#7c4648" : "#653a44"), 6, 36);
+    for (let i = 0; i < 15; i++) { const p = rim(r() * TURN, 1.13 + r() * 0.12); s.down(p[0], p[1] - 0.012, p[2], r() * 3, r() * 3, 0, 1, 0.75, 0.9).ball(0.022 + r() ** 2 * 0.04, ["#8d6f8f", "#7c4648", "#70587a"][i % 3]!, 6, 4).up(); }
     // Roots come over the roof from the front and run down the back wall, thinner and thinner.
-    const root = (x0: number, x1: number, s1: number, w: number, seed: number) => { const n = 9, pts: P3[] = []; for (let i = 0; i <= n; i++) { const t = i / n, x = x0 + (x1 - x0) * t + 0.1 * noise(t * 4 + seed, seed); pts.push(skin(x, 0.06 + (s1 - 0.06) * t, w * 0.45)); } s.rope(pts, (t) => w * (1 - t * 0.86), (p) => (Math.sin(p.y * 38 + p.x * 22 + p.z * 30) > 0.45 ? "#8a5552" : "#6d4149"), 6, 22); };
+    const root = (x0: number, x1: number, s1: number, w: number, seed: number) => { const n = 9, pts: P3[] = []; for (let i = 0; i <= n; i++) { const t = i / n, x = x0 + (x1 - x0) * t + 0.1 * noise(t * 4 + seed, seed); pts.push(skin(x, 0.06 + (s1 - 0.06) * t, w * 0.45)); } s.rope(pts, (t) => w * (1 - t * 0.86), (p) => (Math.sin(p.y * 38 + p.x * 22 + p.z * 30) > 0.45 ? "#8a5552" : "#6d4149"), 5, 17); };
     root(-1.15, -0.62, 0.84, 0.055, 3); root(-0.95, -1.28, 0.72, 0.034, 8); root(1.3, 1.44, 0.7, 0.05, 12); root(2.5, 2.36, 0.8, 0.05, 6); root(-2.3, -2.5, 0.72, 0.05, 9); this.bench.put(s, this.group, { ink: 1.1, fog: 0 });
     const h = new Shape(0, 0.05); for (let i = 0; i < 16; i++) { const x = -2.1 + r() * 4.4, z = -0.5 + r() * 1.2; if (Math.hypot(x - HOLE.x, z - HOLE.z) < 0.5) continue; const y = roofAt(x, z) + 0.02, l = 0.1 + r() ** 2 * 0.24, d = (r() - 0.5) * 0.12; h.add(this.hanging(x, y, z, l, d), "#7a4a4e", { sway: (p) => (y - p.y) * 0.32 }); } for (let i = 0; i < 9; i++) { const p = rim(i * 0.7 + r() * 0.4, 1.06), l = 0.09 + r() * 0.13; h.add(this.hanging(p[0], p[1] + 0.02, p[2], l, (r() - 0.5) * 0.1), "#5a3440", { sway: (q) => Math.max(0, p[1] - q.y) * 0.4 }); } this.bench.put(h, this.group, { ink: 0, fog: 0 });
     // Old things: a snail of stone, ribs, a small skull; and pebbles in little families, as they were washed in.
     const o = new Shape(0.002), old = (kind: 0 | 1 | 2, x: number, y: number, turn: number, k: number) => { o.down(x, F + y, wallAt(x, F + y) + 0.012, -0.05, 0, turn); fossil(o, kind, k); o.up(); }; old(0, -0.5, 1.19, 0.3, 0.62); old(1, 1.98, 1.24, 0.1, 0.95); old(2, 1.22, 0.36, -0.22, 0.86); old(0, -2.42, 1.36, 2, 0.8);
-    const tones = ["#7d6a98", "#8d7aa6", "#6d5b88", "#9a7a92", "#77648c"]; for (const [cx, cy, n] of [[-0.55, 0.62, 4], [0.72, 1.12, 5], [1.36, 0.78, 4], [-2.45, 0.95, 5], [2.72, 0.4, 4], [0.62, 0.3, 3], [-1.62, 1.42, 4], [1.98, 1.42, 4]] as const) for (let i = 0; i < n; i++) { const x = cx + (r() - 0.5) * 0.42, y = F + cy + (r() - 0.5) * 0.24; o.down(x, y, wallAt(x, y), 0, 0, r() * 3, 1, 0.74, 0.42).ball((i ? 0.018 : 0.05) + r() ** 2 * 0.032, tones[i % 5]!, 8, 6).up(); }
-    for (let i = 0; i < 20; i++) { const x = -2.3 + r() * 4.9, z = -0.66 - r() * 0.3; o.down(x, F + 0.03, z, r(), r() * 3, 0, 1.2, 0.62, 1).ball(0.018 + r() ** 2 * 0.045, tones[i % 5]!, 7, 5).up(); }
+    const tones = ["#7d6a98", "#8d7aa6", "#6d5b88", "#9a7a92", "#77648c"]; for (const [cx, cy, n] of [[-0.55, 0.62, 4], [0.72, 1.12, 5], [1.36, 0.78, 4], [-2.45, 0.95, 5], [2.72, 0.4, 4], [0.62, 0.3, 3], [-1.62, 1.42, 4], [1.98, 1.42, 4]] as const) for (let i = 0; i < (this.lean ? 2 : n); i++) { const x = cx + (r() - 0.5) * 0.42, y = F + cy + (r() - 0.5) * 0.24; o.down(x, y, wallAt(x, y), 0, 0, r() * 3, 1, 0.74, 0.42).ball((i ? 0.018 : 0.05) + r() ** 2 * 0.032, tones[i % 5]!, i ? 5 : 8, i ? 4 : 5).up(); }
+    for (let i = 0; i < (this.lean ? 10 : 20); i++) { const x = -2.3 + r() * 4.9, z = -0.66 - r() * 0.3; o.down(x, F + 0.03, z, r(), r() * 3, 0, 1.2, 0.62, 1).ball(0.018 + r() ** 2 * 0.045, tones[i % 5]!, 6, 4).up(); }
     for (const [x, z, n, c] of [[-0.9, 0.82, 4, "#ff8f7b"], [1.06, 0.88, 3, "#ffa24d"], [2.5, 0.1, 5, "#ff8f7b"], [-2.2, 0.55, 4, "#ffa24d"]] as const) { o.down(x, F, z, 0, x, 0, 1.25); mushrooms(o, n, Math.round(x * 10) + 24, c); o.up(); } this.bench.put(o, this.group, { ink: 1.1, fog: 0, shadow: true });
-    const m = new Shape(0.001); for (const [x, z, n] of [[1.64, -0.86, 4], [-0.74, -0.88, 4], [2.86, -0.5, 4]] as const) { m.down(x, F + 0.05, z, 0, x, 0, 1.1); mushrooms(m, n, Math.round(x * 7) + 40, "", true); m.up(); } this.bench.put(m, this.group, { ink: 0, glow: 0.4, fog: 0 });
+    const m = new Shape(0.001); for (const [x, z, n] of [[1.64, -0.86, 3], [-0.74, -0.88, 3], [2.86, -0.5, 4]] as const) { m.down(x, F + 0.05, z, 0, x, 0, 1.1); mushrooms(m, n, Math.round(x * 7) + 40, "", true); m.up(); } this.bench.put(m, this.group, { ink: 0, glow: 0.4, fog: 0 });
   }
-  private hanging(x: number, y: number, z: number, l: number, d: number) { const t = new Shape(0); t.rope([[x, y, z], [x + d * 0.3, y - l * 0.4, z], [x + d, y - l, z + 0.01]], (k) => 0.0085 * (1 - k * 0.8), "#fff", 4, 6); return t.geometry(); }
+  private hanging(x: number, y: number, z: number, l: number, d: number) { const t = new Shape(0); t.rope([[x, y, z], [x + d * 0.3, y - l * 0.4, z], [x + d, y - l, z + 0.01]], (k) => 0.0085 * (1 - k * 0.8), "#fff", 4, 4); return t.geometry(); }
   /** Light lying on the floor, in two steps, as a brush would lay it. */
   private onFloor(w: number, d: number, colour: string) {
     const N = 40, pos = [0, 0, 0], ix: number[] = []; for (let i = 0; i < N; i++) { const a = (i / N) * TURN, k = 1 + 0.05 * Math.sin(a * 5) + 0.03 * Math.sin(a * 11); pos.push(Math.cos(a) * w * k, 0, Math.sin(a) * d * k); ix.push(0, i + 1, ((i + 1) % N) + 1); } const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(ix);
@@ -127,8 +129,8 @@ class Soil implements Corner {
     const sheets = [{ z: 0, up: 0, lip: "#b06a4e", a: "#6e3f44", b: "#45273a" }, { z: 0.045, up: 0.085, lip: "#6d4249", a: "#4e2d40", b: "#331d34" }, { z: 0.09, up: 0.2, lip: "#4c2f45", a: "#38203a", b: "#281731" }, { z: 0.135, up: 0.37, lip: "#38223c", a: "#2a1831", b: "#23132b" }];
     sheets.forEach((q, i) => {
       const edge = (x: number) => base(x) * (1 + i * 0.05) + q.up * (1 + 0.35 * noise(x * 1.3, i * 9 + 1)) + 0.034 * noise(x * 6.5, i * 5 + 3) + 0.016 * noise(x * 17, i * 3), lip = (x: number) => 0.012 + 0.012 * Math.max(0, noise(x * 8, i + 11));
-      s.sheet(84, 1, (u, v) => { const x = (u - 0.5) * 2 * W; return [x, edge(x) + v * lip(x), q.z]; }, q.lip); s.sheet(84, 4, (u, v) => { const x = (u - 0.5) * 2 * W, k = [0, 0.07, 0.17, 0.34, 2.8 - i * 0.2][Math.round(v * 4)]!; return [x, edge(x) + lip(x) + k, q.z - 0.0005]; }, (p) => { const k = p.y - edge(p.x) - lip(p.x); return mixed(q.a, q.b, smooth(0.05, 0.3, k)); });
-      const at = edge; for (let k = 0; k < [15, 11, 9, 16][i]!; k++) { const x = (r() - 0.5) * 4.2, far = i === 3 ? 0.08 + r() * 1.1 : 0.03 + r() * 0.07; if (i === 3 && Math.abs(x) < 0.5 && far > 0.3) continue; const c = mixed(q.a, "#9a86b4", 0.16 + r() * 0.16), R = 0.014 + r() ** 2 * (i === 3 ? 0.06 : 0.036), n = 7, turn = r() * 6; s.down(x, at(x) + far, q.z + 0.002).plate((o) => { for (let j = 0; j < n; j++) { const a = turn + (j / n) * TURN, e = R * (0.85 + 0.3 * Math.sin(j * 5 + k)); if (j) o.lineTo(Math.cos(a) * e * 1.3, Math.sin(a) * e * 0.8); else o.moveTo(Math.cos(a) * e * 1.3, Math.sin(a) * e * 0.8); } }, 0.002, c).up(); s.down(x - R * 0.2, at(x) + far + R * 0.25, q.z + 0.004).plate((o) => { o.absellipse(0, 0, R * 0.7, R * 0.28, 0, TURN, false, 0.2); }, 0.001, mixed(c, "#fff0e0", 0.12), 0, 8).up(); }
+      s.sheet(66, 1, (u, v) => { const x = (u - 0.5) * 2 * W; return [x, edge(x) + v * lip(x), q.z]; }, q.lip); s.sheet(66, 3, (u, v) => { const x = (u - 0.5) * 2 * W, k = [0, 0.1, 0.34, 2.8 - i * 0.2][Math.round(v * 3)]!; return [x, edge(x) + lip(x) + k, q.z - 0.0005]; }, (p) => { const k = p.y - edge(p.x) - lip(p.x); return mixed(q.a, q.b, smooth(0.05, 0.3, k)); });
+      const at = edge; for (let k = 0; k < [15, 11, 9, 16][i]!; k++) { const x = (r() - 0.5) * 4.2, far = i === 3 ? 0.08 + r() * 1.1 : 0.03 + r() * 0.07; if (i === 3 && Math.abs(x) < 0.5 && far > 0.3) continue; const c = mixed(q.a, "#9a86b4", 0.16 + r() * 0.16), R = 0.014 + r() ** 2 * (i === 3 ? 0.06 : 0.036); chip(s, x, at(x) + far, q.z + 0.002, R, c, r() * 6); }
       for (let k = 0; k < 9; k++) { const x = (r() - 0.5) * 3.4, y = at(x) + 0.03, l = (0.05 + r() ** 2 * 0.2) * (0.55 + Math.min(1, Math.abs(x) * 0.7)), d = (r() - 0.5) * 0.09; s.add(this.hanging(x, y, q.z + 0.004, l, d), i ? q.a : "#8a5048", { rough: 0, sway: (p) => Math.max(0, y - p.y) * 1.4 }); }
     });
     // Two older layers in the dark, hardly to be seen: enough that the place for the number is earth and not a hole.
@@ -139,15 +141,15 @@ class Soil implements Corner {
   private wood() {
     const w = new Shape(0.004), { air } = this.tools.stage, post = (x: number, z: number, h: number, lean: number) => { w.down(x, F, z, 0, 0, lean); pole(w, 0.066, 0.056, h, WOOD.mid); w.up(); w.down(x, F, z).pot([[0.125, 0], [0.13, 0.05], [0.105, 0.085], [0, 0.085]], (p) => (p.y > 0.08 ? "#a693b0" : "#7e6b92"), 7).up(); };
     post(-1.12, -0.62, 1.42, 0.02); post(POST[0], POST[2], 1.42, -0.02); w.down(-1.4, F + 1.355, -0.61, 0, -0.05, -Math.PI / 2 + 0.012); pole(w, 0.062, 0.068, 3.2, WOOD.warm, 9); w.up(); for (const [x, z, k] of [[-1.402, -0.61, 1], [1.8, -0.45, -1]] as const) w.down(x, F + 1.357, z, 0, 0, (k * Math.PI) / 2).stick(0.052, 0.052, 0.004, WOOD.end, 12).up(); for (const [x, z, q] of [[-1.12, -0.6, 1], [1.5, -0.46, -1]] as const) { w.down(x + 0.03 * q, F + 0.98, z, 0, 0, -0.82 * q); pole(w, 0.034, 0.03, 0.52, WOOD.mid, 7); w.up(); }
-    for (const [x, z] of [[-1.145, -0.62], [1.525, -0.42]] as const) w.rope(Array.from({ length: 29 }, (_, i) => { const a = i * 0.9; return [x + Math.cos(a) * 0.066, F + 1.19 + i * 0.0036, z + Math.sin(a) * 0.066] as P3; }), 0.0108, "#d9b184", 5, 64);
+    for (const [x, z] of [[-1.145, -0.62], [1.525, -0.42]] as const) w.rope(Array.from({ length: 29 }, (_, i) => { const a = i * 0.9; return [x + Math.cos(a) * 0.066, F + 1.19 + i * 0.0036, z + Math.sin(a) * 0.066] as P3; }), 0.0108, "#d9b184", 4, 44);
     // Two rafters come towards us over the beam and give the room its depth.
     for (const [x, q] of [[-1.3, -0.1], [1.62, 0.12]] as const) w.rope([[x, F + 1.45, -0.95], [x + q * 0.4, F + 1.52, -0.2], [x + q, roofAt(x + q, 1.1) - 0.05, 1.15]], 0.052, (p) => (Math.sin(p.z * 9 + p.x * 40) > 0.6 ? WOOD.dark : WOOD.mid), 7, 10);
     w.down(0.04, F, -0.86, 0.27, 0.05, -0.2); ladder(w, 2.05, 0.3); w.up(); const seat = this.behind(PLACES[""], -0.05, -0.17); w.down(seat[0], F, seat[2], 0, PLACES[""].yaw, 0); crate(w, 0.35, 0.262, 0.29); w.up(); w.down(POUCH_AT[0], F, POUCH_AT[2]); barrel(w, 0.148, 0.3); w.up();
     const nx = 1.0, ny = F + 0.74, nz = wallAt(nx, ny + 0.1) + 0.02, lit = new Shape(0); w.down(nx, ny, nz); lit.down(nx, ny, nz); niche(w, lit); w.up(); lit.up(); this.bench.put(w, this.group, { ink: 1.2, fog: 0, shadow: true }); this.bench.put(lit, this.group, { ink: 0, own: plain(air) });
     const fire = flame(air, 0.06); fire.position.set(nx + NICHE.flame[0], ny + NICHE.flame[1] - 0.022, nz + NICHE.flame[2] + 0.004); this.group.add(fire); const l = glow(air, "#ff9d4a", 0.36, { flicker: 0.12 }); l.position.set(nx, ny + 0.16, nz + 0.1); much(l, 0.3); this.group.add(l);
-    const c = new Shape(0); c.down(0.02, F + 0.006, 0.34, 0, 0.3, 0, 1, 1, 0.82); rug(c, 0.86); c.up(); this.bench.put(c, this.group, { ink: 0, fog: 0, shadow: true });
+    const c = new Shape(0); c.down(0.02, F + 0.008, 0.34, 0, 0.3, 0, 1, 1, 0.82); rug(c, 0.86); c.up(); this.bench.put(c, this.group, { ink: 0, fog: 0, shadow: true });
     for (const [x, z, a, b] of [[CHEST_AT[0], CHEST_AT[2] + 0.02, 1.25, 0.85], [seat[0], seat[2], 0.56, 0.46], [POUCH_AT[0], POUCH_AT[2], 0.46, 0.4]] as const) { const p = puddle("#7a5a78", a, b); p.position.set(x, F + 0.02, z); this.group.add(p); }
-    for (const [x, z, k] of [[-1.02, -0.5, 1.05], [1.2, -0.44, 0.95]] as const) { const g = new Group(), s = new Shape(0.002), p = new Shape(0.001); g.position.set(x, F + 1.32, z); s.rope([[0, 0.03, 0], [0.003, -0.06, 0], [0, -0.13, 0]], 0.0075, "#d9b184", 5, 5); s.down(0, -0.36 * k, 0); p.down(0, -0.36 * k, 0); ironLantern(s, null, k); this.panes(p, k); s.up(); p.up(); this.bench.put(s, g, { ink: 1.2, fog: 0 }); this.bench.put(p, g, { ink: 0, own: plain(air) }); const light = glow(air, "#ff8a36", 0.66, { flicker: 0.06, hard: 1.8 }); light.position.set(0, -0.36 * k, 0.05); g.add(light); this.group.add(g); this.lanterns.push({ g, sw: new Swing(0.5, 0.35), light, k: x, at: V(x, F + 1, z) }); }
+    for (const [x, z, k] of [[-1.02, -0.5, 1.05], [1.2, -0.44, 0.95]] as const) { const g = new Group(), s = new Shape(0.002), p = new Shape(0.001); g.position.set(x, F + 1.32, z); s.rope([[0, 0.03, 0], [0.003, -0.06, 0], [0, -0.13, 0]], 0.0075, "#d9b184", 5, 5); s.down(0, -0.36 * k, 0); p.down(0, -0.36 * k, 0); ironLantern(s, null, k); this.panes(p, k); s.up(); p.up(); this.bench.put(s, g, { ink: 1.2, fog: 0 }); this.bench.put(p, g, { ink: 0, own: plain(air) }); const light = glow(air, "#ff8a36", 0.66, { flicker: 0.06, hard: 1.8 }); light.position.set(0, -0.36 * k, 0.05); g.add(light); this.group.add(g); this.lanterns.push({ g, sw: new Swing(0.5, 0.9), light, k: x, at: V(x, F + 1, z) }); }
   }
   /** Behind the bars: orange glass, and the flame as a lighter heart in it. */
   private panes(p: Shape, k: number) { p.down(0, 0, 0, 0, 0, 0, k).pot([[0.045, -0.076], [0.05, 0], [0.045, 0.068]], "#ff9433", 8).up(); for (let i = 0; i < 4; i++) p.down(0, -0.018 * k, 0, 0, i * 1.5708, 0, k).down(0, 0, 0.0505).plate((o) => { o.moveTo(0, -0.034); o.quadraticCurveTo(0.028, -0.02, 0.004, 0.058); o.quadraticCurveTo(-0.028, -0.012, 0, -0.034); }, 0.001, "#ffd98a", 0, 7).up().up(); }
@@ -162,7 +164,7 @@ class Soil implements Corner {
   }
   private pile() {
     const d = this.chest.dollars, k = d === null ? 0 : Math.round(heapOf(d) * 14) / 14, on = d !== null && d > 0 ? Math.max(k, 1 / 14) : 0; if (on === this.heapNow) return; this.heapNow = on;
-    for (const m of [...this.goldHeap.children] as Mesh[]) { m.removeFromParent(); (m.material as ShaderMaterial).dispose(); m.geometry.dispose(); } if (on > 0) { const s = new Shape(0.0008); heap(s, on); this.bench.put(s, this.goldHeap, { ink: 1, own: gilt(this.tools.stage.light, this.tools.stage.air) }); this.goldHeap.traverse((o) => { o.frustumCulled = false; }); }
+    for (const m of [...this.goldHeap.children] as Mesh[]) { m.removeFromParent(); (m.material as ShaderMaterial).dispose(); m.geometry.dispose(); } if (on > 0) { const s = new Shape(0.0008); heap(s, on, 3, this.lean ? 10 : 13); this.bench.put(s, this.goldHeap, { ink: 1, own: gilt(this.tools.stage.light, this.tools.stage.air) }); }
   }
   private fees(): Mesh {
     const g = this.purse; g.position.set(...POUCH_AT); g.scale.setScalar(1.06); this.group.add(g); const a = new Shape(0.001), b = new Shape(0.001); overJar(a); jar(b); this.bench.put(a, this.tied, { ink: 1.2, fog: 0 }); this.bench.put(b, this.wideOpen, { ink: 0, own: plain(this.tools.stage.air) }); g.add(this.tied, this.wideOpen, this.dropsG);
@@ -170,7 +172,7 @@ class Soil implements Corner {
   }
   private filled() {
     const e = this.chest.eth, k = e === null ? -1 : e <= 0 ? 0 : Math.max(0.12, Math.round(clamp(0.25 + Math.log10(e * 1000 + 0.2) / 4) * 6) / 6); if (k === this.ethNow) return; const first = this.ethNow === -1 && !this.here; this.ethNow = k; if (!first) this.purseK.v += 5;
-    for (const m of [...this.dropsG.children] as Mesh[]) { m.removeFromParent(); (m.material as ShaderMaterial).dispose(); m.geometry.dispose(); } if (k > 0) { const s = new Shape(0.0005); drops(s, k); this.bench.put(s, this.dropsG, { ink: 0.9, own: plain(this.tools.stage.air) }); this.dropsG.traverse((o) => { o.frustumCulled = false; }); } this.tied.visible = k < 0; this.wideOpen.visible = k >= 0; much(this.blue, k > 0 ? 0.2 + 0.24 * k : 0);
+    for (const m of [...this.dropsG.children] as Mesh[]) { m.removeFromParent(); (m.material as ShaderMaterial).dispose(); m.geometry.dispose(); } if (k > 0) { const s = new Shape(0.0005); drops(s, k); this.bench.put(s, this.dropsG, { ink: 0.9, own: plain(this.tools.stage.air) }); } this.tied.visible = k < 0; this.wideOpen.visible = k >= 0; much(this.blue, k > 0 ? 0.2 + 0.24 * k : 0);
   }
 
   // ── what stands at the other places ───────────────────────────────────
@@ -195,9 +197,9 @@ class Soil implements Corner {
   }
   /** The iron key on its nail, and the round door to what else he looks after. */
   private doors() {
-    const { air } = this.tools.stage, n = new Shape(0.002); n.down(POST[0], F + 1.0, POST[2] + 0.06).box(0.15, 0.24, 0.028, WOOD.light).up(); n.down(this.nail.x, this.nail.y + 0.02, this.nail.z - 0.035, 1.25, 0, 0).stick(0.0085, 0.0085, 0.075, IRON.light, 6).up(); const dx = 2.2, dz = wallAt(dx, F + 0.42) + 0.2; n.down(dx, F - 0.01, dz, -0.02, -0.3, 0); roundDoor(n, 0.42); n.up();
+    const { air } = this.tools.stage, n = new Shape(0.002); n.down(POST[0], F + 1.0, POST[2] + 0.06).box(0.15, 0.24, 0.028, WOOD.light).up(); n.down(this.nail.x, this.nail.y + 0.02, this.nail.z - 0.035, 1.25, 0, 0).stick(0.0085, 0.0085, 0.075, IRON.light, 6).up(); this.bench.put(n, this.group, { ink: 1.2, fog: 0, shadow: true }); const q = new Shape(0.002), dx = 2.2, dz = wallAt(dx, F + 0.42) + 0.2; q.down(dx, F - 0.01, dz, -0.02, -0.3, 0); roundDoor(q, 0.42); q.up();
     const k = new Shape(0.001); key(k, 1.12, IRON.light, 0); this.bench.put(k, this.keyG, { ink: 1.25, fog: 0 }); this.group.add(this.keyG); this.keyG.position.copy(this.nail);
-    const p = new Shape(0.001), lx = 2.7, ly = F + 0.88, lz = 0.02; n.rope([[lx + 0.12, ly + 0.2, lz - 0.14], [lx + 0.04, ly + 0.28, lz - 0.05], [lx, ly + 0.26, lz], [lx, ly + 0.16, lz]], 0.0115, IRON.dark, 6, 12); n.down(lx, ly, lz); p.down(lx, ly, lz); ironLantern(n, null, 0.95); this.panes(p, 0.95); n.up(); p.up(); this.bench.put(n, this.group, { ink: 1.2, fog: 0, shadow: true }); this.bench.put(p, this.group, { ink: 0, own: plain(air) }); const al = glow(air, "#ff8a36", 0.55, { flicker: 0.06, hard: 1.8 }); al.position.set(lx, ly, lz + 0.06); much(al, 0.4); this.group.add(al);
+    const p = new Shape(0.001), lx = 2.7, ly = F + 0.88, lz = 0.02; q.rope([[lx + 0.12, ly + 0.2, lz - 0.14], [lx + 0.04, ly + 0.28, lz - 0.05], [lx, ly + 0.26, lz], [lx, ly + 0.16, lz]], 0.0115, IRON.dark, 6, 12); q.down(lx, ly, lz); p.down(lx, ly, lz); ironLantern(q, null, 0.95); this.panes(p, 0.95); q.up(); p.up(); this.bench.put(q, this.group, { ink: 1.2, fog: 0, shadow: true }); this.bench.put(p, this.group, { ink: 0, own: plain(air) }); const al = glow(air, "#ff8a36", 0.55, { flicker: 0.06, hard: 1.8 }); al.position.set(lx, ly, lz + 0.06); much(al, 0.4); this.group.add(al);
     const l = (this.hutLight = glow(air, "#ff9d45", 0.4, { flicker: 0.05, hard: 1.7 })); l.position.set(dx - 0.02, F + 0.43, dz + 0.12); this.group.add(l);
   }
   private lampInHand(): [Mesh, Mesh] {
@@ -221,7 +223,7 @@ class Soil implements Corner {
     for (const p of this.pieces) if (!want.some((w) => w.c.id === p.id) && !p.leaving) { p.leaving = true; p.from = p.coin.root.position.clone(); p.to = chest.clone(); p.t = now ? 1 : 0; p.hold = ""; }
     for (const w of want) {
       const [to, turn] = this.slot(w.goes, w.i, w.n), old = this.pieces.find((p) => p.id === w.c.id && !p.leaving); if (old) { if (old.to.distanceTo(to) > 1e-3 || old.goes !== w.goes) { const by = !now && w.goes && !old.goes; old.from = old.coin.root.position.clone(); old.to = to; old.turn = turn; old.goes = w.goes; old.t = now ? 1 : 0; old.hold = by ? "wait" : ""; } continue; }
-      const coin = new Coin(light, air, { tag: w.c.tag, seed: w.c.seed, kind: /^USD/i.test(w.c.tag) ? "usd" : "coin" }, 0.09, 128, 1.3); coin.root.traverse((o) => { o.frustumCulled = false; }); this.part("bag").add(coin.root); coin.root.position.copy(w.goes ? chest : to); this.pieces.push({ id: w.c.id, coin, goes: w.goes, from: chest.clone(), to, turn, t: now || !w.goes ? 1 : 0, hold: !now && w.goes ? "wait" : "", leaving: false });
+      const coin = new Coin(light, air, { tag: w.c.tag, seed: w.c.seed, kind: /^USD/i.test(w.c.tag) ? "usd" : "coin" }, 0.09, 128, 1.3); this.part("bag").add(coin.root); coin.root.position.copy(w.goes ? chest : to); this.pieces.push({ id: w.c.id, coin, goes: w.goes, from: chest.clone(), to, turn, t: now || !w.goes ? 1 : 0, hold: !now && w.goes ? "wait" : "", leaving: false });
     }
   }
   private readonly touchAt = V();
@@ -253,7 +255,7 @@ class Soil implements Corner {
   private opens() { return this.chest.open && this.chest.dollars !== null; }
   /** Something heavy came down: everything that hangs or lies loose feels it. */
   private thud(at: Vector3, much = 1) {
-    this.dust.puff(at, { n: 14, out: 0.42 * much, up: 0.05, size: 0.1 * much, secs: 0.8, flat: true, colours: ["#e8b9a0", "#c98f88", "#a8707e"] }); for (const l of this.lanterns) l.sw.push(l.k > 0 ? 3.2 * much : -2.8 * much, 1.2 * much); this.basketS.push(1.6 * much); this.hop.v += 1.35 * much; this.purseK.v += 2.4 * much; const r = seeded(Math.round(this.t * 10)); for (let i = 0; i < 3; i++) { const x = -0.9 + r() * 2, z = -0.2 + r() * 0.5; this.dust.puff(this.touchAt.set(x, roofAt(x, z) - 0.05, z), { n: 3, out: 0.05, up: 0, size: 0.03, secs: 0.9, rise: -0.7, colours: ["#8a5048", "#a8644a"] }); }
+    this.dust.puff(at, { n: 14, out: 0.42 * much, up: 0.05, size: 0.1 * much, secs: 0.8, flat: true, colours: ["#e8b9a0", "#c98f88", "#a8707e"] }); for (const l of this.lanterns) l.sw.push(l.k > 0 ? 1.7 * much : -1.5 * much, 0.6 * much); this.basketS.push(1.6 * much); this.hop.v += 1.35 * much; this.purseK.v += 2.4 * much; const r = seeded(Math.round(this.t * 10)); for (let i = 0; i < 3; i++) { const x = -0.9 + r() * 2, z = -0.2 + r() * 0.5; this.dust.puff(this.touchAt.set(x, roofAt(x, z) - 0.05, z), { n: 3, out: 0.05, up: 0, size: 0.03, secs: 0.9, rise: -0.7, colours: ["#8a5048", "#a8644a"] }); }
   }
 
   /** What was sent has arrived: a sack falls down the shaft beside him; he carries it to the chest. Dollars unless it is said otherwise. */
@@ -271,7 +273,7 @@ class Soil implements Corner {
   }
   private carried: (() => void) | null = null; private flare = 0; private onRope = false;
   /** A finger touched something: it answers. */
-  nudge(id: string) { if (id === "chest") { this.hop.v += 1.1; this.flare = Math.max(this.flare, 0.5); } else if (id === "eth") this.purseK.v += 5; else if (id === "basket") this.basketS.push(3, 1); else if (id === "keys") this.keyS.push(5); else if (id === "mole") { this.moleK.to = 0; this.moleIn = 8; } else for (const l of this.lanterns) l.sw.push(2.4); }
+  poke(id: string) { if (id === "chest") { this.hop.v += 1.1; this.flare = Math.max(this.flare, 0.5); } else if (id === "eth") this.purseK.v += 5; else if (id === "basket") this.basketS.push(3, 1); else if (id === "keys") this.keyS.push(5); else if (id === "mole") { this.moleK.to = 0; this.moleIn = 8; } else for (const l of this.lanterns) l.sw.push(2.4); }
 
   /** What he does when he has come to a place. */
   private *acts(me: Actor): Script {
