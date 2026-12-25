@@ -741,6 +741,15 @@ script itself: no npm and no `sh -c` on the start path.
   70, so the platform starts the service again; at most once in six hours
   (`ops/stuck-restart.json` under `MERRYMEN_HOME`), and never in the middle of a
   repair an operator asked for.
+- **The disk:** `[alert] the disk is filling` from 80% used, `nearly full` from
+  90%: make the volume larger, which loses nothing. Below 768 MB (a tenth of a
+  volume smaller than that) agents that trade only sell, by themselves, until
+  there is room again. `ops/room-kept-back` holds 256 MB for the last moment; it
+  is deleted when the disk is full, so that sales, stops and heartbeats can still
+  be written, and made again when there is room. Never delete an agent's
+  `merrymen.db` to make room: its journal is nowhere else.
+- **What is wrong right now** is written with every heartbeat, in the column
+  `wrong` of `fleet_heartbeat`, and once per change in the log as `wrong| …`.
 
 1. **web** — new service from this repo. Leave `MERRYMEN_START` unset → runs the Next dashboard. Set the web env above, then add the custom domain (`app.merrymen.dev`) and follow its DNS record.
 2. **orchestrator** — a second service from the same repo. Set `MERRYMEN_START=start:orchestrator`. Set the orchestrator env above. It needs **no public domain**.

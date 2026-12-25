@@ -1336,6 +1336,8 @@ interface Child {
    * `firstBeatGraceSec`.
    */
   firstBeatSec: number;
+  /** The last beat read of it (lastBeatOf). */
+  lastBeat?: number;
 }
 
 /**
@@ -1757,9 +1759,15 @@ function childBeat(tenant: string): unknown {
   }
 }
 
-/** Read a child's heartbeat `at` (unix seconds), or null if it hasn't beaten yet. */
-function heartbeatAt(tenant: string): number | null {
-  return heartbeatAtIn(childHome(tenant));
+/**
+ * When a child last said it was alive (unix seconds), or null if it hasn't yet.
+ * A file that cannot be read says nothing about the child: what was read of it
+ * before still stands, and grows old like any other beat.
+ */
+function lastBeatOf(tenant: string, child: Child): number | null {
+  const beat = heartbeatAtIn(childHome(tenant));
+  if (beat !== null) child.lastBeat = beat;
+  return child.lastBeat ?? null;
 }
 
 /**
@@ -13717,7 +13725,7 @@ export function watchdog(nowSec = Math.floor(Date.now() / 1000)): void {
   for (const [tenant, child] of children) {
     const ageSec = (Date.now() - child.startedAt) / 1000;
     if (ageSec < WATCHDOG_GRACE_SEC) continue; // give it time to write its first beat
-    const beat = heartbeatAt(tenant);
+    const beat = lastBeatOf(tenant, child);
     // TWO DIFFERENT QUESTIONS. A child that has beaten and gone quiet is judged
     // by the gap; a child that has never beaten is judged by how long it has
     // been alive, against a grace that covers its staggered first tick.
@@ -13762,7 +13770,7 @@ export function watchdog(nowSec = Math.floor(Date.now() / 1000)): void {
 
 /** Its worker has run for a minute and says so itself: a beat its predecessor left does not count. */
 function workerUp(tenant: string, nowSec: number): boolean {
-  const child = children.get(tenant), beat = child ? heartbeatAt(tenant) : null;
+  const child = children.get(tenant), beat = child ? lastBeatOf(tenant, child) : null;
   return !!child && beat !== null && beat * 1000 >= child.startedAt + HEALTHY_RUN_MS && nowSec - beat <= child.staleSec;
 }
 

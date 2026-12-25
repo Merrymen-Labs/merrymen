@@ -28,7 +28,7 @@
  * leave that order to the four-minute wait this exists to remove.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { closeSync, fstatSync, mkdirSync, openSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 
 import { ORDER_IN_FLIGHT_MS } from "./command-files";
@@ -61,7 +61,7 @@ export interface Beat {
 /**
  * THE HEARTBEAT FILE, and the only writer of it: `{at, block?, mode, sponsorGas, outside?}`,
  * `at` in unix seconds — what the orchestrator's watchdog (orchestrator.ts
- * heartbeatAt) reads to decide a child is alive. `outside` is what this process
+ * lastBeatOf) reads to decide a child is alive. `outside` is what this process
  * finds wrong with what it does not own (fleet-wrong.ts), left out while it has
  * nothing to say. Throws when it cannot write; every caller treats a beat as
  * best-effort.
@@ -82,9 +82,40 @@ export function writeHeartbeat(
   );
 }
 
+/** Every beat takes the same place on the disk; what it does not need is blank, which a reader of JSON passes over. */
+const BEAT_BYTES = 1024;
+
+/**
+ * WRITTEN OVER ITSELF, NEVER EMPTIED FIRST. A file that is cut to nothing and
+ * filled again is empty in between, and on a full disk it stays empty: the
+ * supervisor then sees no beat at all and starts agents anew that were well.
+ * The same bytes in the same place need no room.
+ */
 function writeBeatFile(file: string, body: string): void {
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, body, "utf8");
+  const said = Buffer.from(body, "utf8");
+  const blankTo = (bytes: number) => Buffer.concat([said, Buffer.alloc(Math.max(0, bytes - said.length), 0x20)]);
+  let fd: number;
+  try {
+    fd = openSync(file, "r+");
+  } catch {
+    // The first beat of a home: there whole, or not at all.
+    mkdirSync(path.dirname(file), { recursive: true });
+    const first = `${file}.first`;
+    try {
+      writeFileSync(first, blankTo(BEAT_BYTES));
+      renameSync(first, file);
+    } catch (e) {
+      rmSync(first, { force: true });
+      throw e;
+    }
+    return;
+  }
+  try {
+    const beat = blankTo(Math.max(BEAT_BYTES, fstatSync(fd).size));
+    writeSync(fd, beat, 0, beat.length, 0);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /**

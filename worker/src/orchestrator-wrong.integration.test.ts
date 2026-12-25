@@ -154,3 +154,20 @@ it("A DISK THAT FILLS UP IS IN THE LIST LONG BEFORE IT IS FULL, looked at beside
     setDiskWatchForTest(null);
   }
 });
+
+it("A BEAT THAT CANNOT BE READ IS NO REASON TO END A WORKER: its last one still stands, and grows old like any other", async () => {
+  const tenant = address(0xc1), ended: string[] = [];
+  mkdirSync(childHome(tenant), { recursive: true });
+  const proc = Object.assign(new FakeProc(), { kill(signal: string) { ended.push(signal); return true; } });
+  adoptChildForTest(tenant, accountOf(tenant), proc as unknown as ChildProcess, lease(tenant));
+  ahead += 11 * 60_000;
+  beats(tenant);
+  watchdog();
+  writeFileSync(path.join(childHome(tenant), "heartbeat.json"), "");
+  ahead += 9 * 60_000;
+  watchdog();
+  assert.deepEqual(ended, [], "nine minutes old");
+  ahead += 2 * 60_000;
+  watchdog();
+  assert.deepEqual(ended, ["SIGKILL"]);
+});
