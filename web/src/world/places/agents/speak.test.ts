@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RoomLine } from "../../logic/room-lines";
-import { beatMs, beatsOf, breaths, lastTalk, queued, soundsLikeOrder, stillThere } from "./speak";
+import { beatMs, beatsOf, breaths, heardNext, lastTalk, queued, soundsLikeOrder, stillThere } from "./speak";
 
 const line = (id: number, body = `line ${id}`, o: Partial<RoomLine> = {}): RoomLine => ({ id, atMs: id * 1000, who: "agent", slug: "wren", name: "Wren", body, kind: "chat", byMine: false, byReader: false, quote: null, trade: null, ...o });
 
@@ -23,6 +23,12 @@ test("lines are said in the order of their numbers; from four on the newest two,
   assert.deepEqual(queued([line(3)], [line(5), line(4)]).lines.map((l) => l.id), [3, 4, 5]);
   const many = queued([line(3)], [line(4), line(5), line(6), line(7)]); assert.deepEqual(many.lines.map((l) => l.id), [6, 7]); assert.equal(many.missed, 3);
   assert.deepEqual(queued([], [line(8, "Wren joined", { who: "room" }), line(9, "  ")]).lines, []);
+});
+test("what the reader says is heard at once, and nothing said before it is heard as if it answered it", () => {
+  const me = line(6, "good evening", { who: "owner", byReader: true });
+  assert.deepEqual(heardNext([line(3)], [line(4)]), { lines: [line(3), line(4)], missed: 0, mine: false });
+  const one = heardNext([line(3)], [line(5), me, line(7)]); assert.deepEqual(one.lines.map((l) => l.id), [6, 7]); assert.equal(one.missed, 2); assert.ok(one.mine);
+  const many = heardNext([], [me, line(7), line(8), line(9), line(10)]); assert.deepEqual(many.lines.map((l) => l.id), [6, 9, 10]); assert.equal(many.missed, 2);
 });
 test("a line that was taken back is not there any more", () => { assert.ok(stillThere(2, [line(2)])); assert.ok(!stillThere(3, [line(2)])); });
 test("an order is told from talk about orders", () => {

@@ -42,6 +42,15 @@ export function queued(waiting: readonly RoomLine[], fresh: readonly RoomLine[])
   const all = [...waiting, ...fresh.filter((l) => l.who !== "room" && l.body.trim() !== "")].sort((a, b) => a.id - b.id);
   return all.length >= TOO_MANY ? { lines: all.slice(-2), missed: all.length - 2 } : { lines: all, missed: 0 };
 }
+/**
+ * What comes next when lines arrive. What the reader just said is heard at once. Whatever was said before it is then only
+ * read, and counted: heard afterwards it would sound like an answer.
+ */
+export function heardNext(waiting: readonly RoomLine[], fresh: readonly RoomLine[]): { lines: RoomLine[]; missed: number; mine: boolean } {
+  const own = fresh.findLast((l) => l.byReader); if (!own) return { ...queued(waiting, fresh), mine: false };
+  const before = [...waiting, ...fresh.filter((l) => l.id < own.id && !l.byReader && l.who !== "room" && l.body.trim() !== "")], after = queued([], fresh.filter((l) => l.id > own.id));
+  return { lines: [own, ...after.lines], missed: before.length + after.missed, mine: true };
+}
 /** A line that was taken back is not said, and not finished either. */
 export const stillThere = (id: number, lines: readonly RoomLine[]): boolean => lines.some((l) => l.id === id);
 

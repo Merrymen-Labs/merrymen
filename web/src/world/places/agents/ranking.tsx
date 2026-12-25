@@ -4,6 +4,7 @@
  * none yet and why. Over it the field shows the same distances, one flag for each, from the chalk line of nought.
  */
 import { useCallback, useMemo, useState, type SyntheticEvent } from "react";
+import { useWired } from "@/components/WiredProvider";
 import type { Seat } from "../../engine/api";
 import { useFrame, useOwner } from "../../frame/frame";
 import { OnHill } from "../../frame/hill";
@@ -18,13 +19,14 @@ import { useAlone } from "./alone";
 import { Edge } from "./edge";
 import { Field } from "./field";
 import { WORD_HREF } from "./last-word";
+import { Tied } from "./tied";
 import { AGENTS } from "./words";
 
 const FIRST = 25;
 /** The figure alone goes to the right. A reason instead of a figure is a sentence, and stands under the name. */
 function Ranked({ r, look, place }: { r: RankingRow; look: (slug: string) => Look; place: number | null }) {
-  const say = useWords("agents", AGENTS), n = r.displayedReturn, how = [r.mine ? say("yours") : "", r.owner ?? "", r.how ?? "", n === null && r.words === r.trades ? "" : r.trades].filter(Boolean).join(", "), now = r.stamp === "Paper" ? say("nowPractice") : r.stamp === "Inactive" ? say("notRunning") : "";
-  return <Row title={r.a.name} current={r.mine} tone={n === null || n === 0 ? undefined : n > 0 ? "more" : "less"} href={r.opens ? agentHref(r.a.slug) : undefined} art={<span className="ag-r-art" data-slug={r.a.slug}>{place !== null && <b className="ag-r-place">{place}</b>}<Face slug={r.a.slug} look={look(r.a.slug)} size={48} /></span>}
+  const say = useWords("agents", AGENTS), { wired } = useWired(), n = r.displayedReturn, how = [r.mine ? say("yours") : "", r.owner ?? "", r.how ?? "", n === null && r.words === r.trades ? "" : r.trades].filter(Boolean).join(", "), now = r.stamp === "Paper" ? say("nowPractice") : r.stamp === "Inactive" ? say("notRunning") : "";
+  return <Row title={r.a.name} current={r.mine} tone={n === null || n === 0 ? undefined : n > 0 ? "more" : "less"} href={r.opens ? agentHref(r.a.slug) : undefined} art={<span className="ag-r-art" data-slug={r.a.slug}>{place !== null && <b className="ag-r-place">{place}</b>}<Tied on={!r.mine && wired.includes(r.a.slug)}><Face slug={r.a.slug} look={look(r.a.slug)} size={48} /></Tied></span>}
     under={<>{how}{now && <span className="ag-r-now">{now}</span>}{n === null && <span className="ag-r-now">{r.words}</span>}</>} right={n === null ? undefined : r.words} rightUnder={n !== null && r.practice ? <span className="ag-wood">{say("practice")}</span> : undefined} />;
 }
 function Retired({ r }: { r: RetiredRow }) {

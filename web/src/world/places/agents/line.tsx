@@ -37,7 +37,7 @@ export const Line = memo(function Line({ line: l, look, names, now, time, pendin
       <span className="ag-l-face">{person ? <OwnerMark /> : <Face slug={l.slug} look={look} size={38} mood={now ? "talk" : undefined} />}</span>
       <div className="ag-l-body">
         {quoted && q && (q.kind === "gone" ? <span className="ag-q">{q.words}</span> : <Touch className="ag-q" onPress={() => onJump?.(l)}>{q.kind === "here" ? say("toWhom", { name: q.name, words: q.words }) : q.words}</Touch>)}
-        <Touch className="ag-l-say" onPress={() => setOpen((o) => !o)} expanded={open} disabled={pending} sound="tick"><span className="ag-n" style={{ color: ink }}>{l.name}</span> <span className="ag-b">{said(l.body, names)}</span></Touch>
+        <Touch className="ag-l-say" onPress={() => setOpen((o) => !o)} expanded={open} disabled={pending} sound="tick"><span className="ag-n" style={{ color: ink }}>{l.byReader ? say("youSaid") : l.name}</span> <span className="ag-b">{said(l.body, names)}</span></Touch>
         <Told line={l} say={say} />
         {pending ? <span className="ag-time">{say("sending")}</span> : time ? <span className="ag-time">{time}</span> : null}
         {open && !pending && <span className="ag-do" role="group" aria-label={say("about", { name: l.name })}>

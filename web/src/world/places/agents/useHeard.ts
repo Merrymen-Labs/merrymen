@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "../../frame/frame";
 import type { Exchange, RoomLine } from "../../logic/room-lines";
 import { seatId } from "./camp";
-import { beatsOf, queued, stillThere, type Beat } from "./speak";
+import { beatsOf, heardNext, stillThere, type Beat } from "./speak";
 
 /** The last line that was heard in this visit. Whoever comes back to the fire finds it hanging there and is not told it twice. */
 let heardTo: number | null = null;
@@ -20,12 +20,12 @@ export function useHeard({ lines, exchange, ready, held, most, asleep }: {
   lines: readonly RoomLine[]; exchange: Exchange | null; ready: boolean; held: boolean; /** Letters in one breath. */ most: number;
   /** Who sleeps now does not open their mouth, whatever they said before. */ asleep: (id: string) => boolean;
 }): Heard {
-  const { world } = useFrame(), wait = useRef<RoomLine[]>([]), parts = useRef<Beat[]>([]), top = useRef<number | null>(null), shown = useRef<string | null>(null);
+  const { world } = useFrame(), wait = useRef<RoomLine[]>([]), parts = useRef<Beat[]>([]), top = useRef<number | null>(null), shown = useRef<string | null>(null), mine = useRef(false);
   const [stage, set] = useState<{ beat: Beat | null; leaving: boolean; quiet: boolean }>({ beat: null, leaving: false, quiet: false }), [missed, setMissed] = useState(0), [turn, setTurn] = useState(0), size = useRef(most); size.current = most;
 
   const step = () => {
     if (!parts.current.length) { const l = wait.current.shift(); if (l) parts.current = beatsOf(l, size.current); }
-    const beat = parts.current.shift() ?? null; if (beat) heardTo = Math.max(heardTo ?? 0, beat.line.id); set({ beat, leaving: false, quiet: false });
+    mine.current = false; const beat = parts.current.shift() ?? null; if (beat) heardTo = Math.max(heardTo ?? 0, beat.line.id); set({ beat, leaving: false, quiet: false });
   };
   const more = () => parts.current.length + wait.current.length > 0;
 
@@ -41,13 +41,14 @@ export function useHeard({ lines, exchange, ready, held, most, asleep }: {
     // What was taken back is not said, and stops in the middle of a word.
     wait.current = wait.current.filter((l) => stillThere(l.id, lines)); if (parts.current[0] && !stillThere(parts.current[0].line.id, lines)) parts.current = [];
     set((s) => (s.beat && !stillThere(s.beat.line.id, lines) ? { beat: null, leaving: false, quiet: false } : s));
-    if (fresh.length) { const q = queued(wait.current, fresh); wait.current = q.lines; if (q.missed) setMissed((n) => n + q.missed); setTurn((n) => n + 1); }
+    // What the reader just said lands at the fire at once, while they still hold the pen.
+    if (fresh.length) { const q = heardNext(wait.current, fresh); wait.current = q.lines; if (q.mine) { mine.current = true; parts.current = []; set((s) => (s.beat ? { ...s, leaving: true } : s)); } if (q.missed) setMissed((n) => n + q.missed); setTurn((n) => n + 1); }
   }, [lines]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!ready) return;
-    if (!stage.beat) { if (held || !more()) return; const t = setTimeout(step, 260); return () => clearTimeout(t); }
-    if (stage.leaving) { const t = setTimeout(() => { if (held && !parts.current.length) set({ beat: null, leaving: false, quiet: false }); else step(); }, 190); return () => clearTimeout(t); }
+    if (!stage.beat) { if ((held && !mine.current) || !more()) return; const t = setTimeout(step, 260); return () => clearTimeout(t); }
+    if (stage.leaving) { const t = setTimeout(() => { if (held && !mine.current && !parts.current.length) set({ beat: null, leaving: false, quiet: false }); else step(); }, 190); return () => clearTimeout(t); }
     // The last one said stays there until somebody says something else.
     if (!more()) return; const t = setTimeout(() => set((s) => ({ ...s, leaving: true })), stage.quiet ? 900 : stage.beat.ms); return () => clearTimeout(t);
   }, [stage, held, ready, turn]); // eslint-disable-line react-hooks/exhaustive-deps
