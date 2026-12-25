@@ -91,7 +91,7 @@ const files = sources();
 
 test("the places an owner reads were found", () => {
   assert.ok(files.length > 400, `read ${files.length} files`);
-  for (const must of ["README.md", "site/app/page.tsx", "packages/core/src/explain.ts", "worker/src/strategies/reasons.ts", "web/src/terminal/screens/Settings.tsx", "android-native/app/src/main/java/dev/merrymen/app/ui/Commands.kt"]) {
+  for (const must of ["README.md", "site/app/page.tsx", "packages/core/src/explain.ts", "worker/src/strategies/reasons.ts", "web/src/world/places/settings/words.ts", "web/src/world/places/home/words.ts", "web/src/world/places/money/words.ts", "android-native/app/src/main/java/dev/merrymen/app/ui/Commands.kt"]) {
     assert.ok(files.some((f) => f.file === must), must);
   }
 });

@@ -121,8 +121,13 @@ describe("trencher goes live only when the owner says so", () => {
     // it could not be taken. Same class as ponsAdapterAddress.
     const form = readFileSync(new URL("../../web/src/world/logic/useSettingsForm.ts", import.meta.url), "utf8");
     assert.match(form, /body\.trencherLiveEnabled = trencherLive;/, "what the control says is saved");
-    const page = readFileSync(new URL("../../web/src/terminal/screens/Settings.tsx", import.meta.url), "utf8");
-    assert.match(page, /checked=\{trencherLiveVal\}\s+onChange=\{\(e\) => setTrencherLive\(e\.target\.checked\)\}/, "no control means no remedy");
+    // It has a line of its own, among the ones for new coins, and what turns it
+    // writes exactly this setting. No control means no remedy. Pressed, and seen
+    // stored, in web/src/world/places/settings/{hunt,save,tell}.test.ts.
+    const settings = (file: string) => readFileSync(new URL(`../../web/src/world/places/settings/${file}`, import.meta.url), "utf8");
+    assert.match(settings("table.ts"), /^\s*huntlive: \{ thing: "coins", keys: \["trencherLiveEnabled"\]/m, "it has a line");
+    assert.match(settings("thing.tsx"), /coins: \[\{ title: "p_hunt", ids: \["huntlive"/, "the line is drawn");
+    assert.match(settings("keep.ts"), /\btrencherLiveEnabled: \["trencherLive", "setTrencherLive"\]/, "and its switch is this one");
   });
 
   it("is OFF by default — spending real money is opt-in", async () => {
