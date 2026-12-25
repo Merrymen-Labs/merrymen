@@ -104,4 +104,22 @@ describe("each old drawing runs on its lifted logic", () => {
       "programId === SOLANA_VAULT_LOCAL_TEST_PROGRAM",
     ]);
   });
+
+  it("the owner's Solana actions on useSolanaOwnerActions", () => {
+    runsOn("terminal/SolanaOwnerActions.tsx", "world/logic/useSolanaOwnerActions.ts",
+      "} = useSolanaOwnerActions({ available, owner, programId, api, sign, refresh, readRecord, serverTransaction, ownerWallet, recoverable, confirmationUnavailable });", [
+        "checkPreparedOwnerTransaction(prepared, request, { owner, programId })",
+        `stage: "submit"`,
+        "if (pending?.action === action) return submit(pending);",
+        "OWNER_REVIEW_SIGN_WINDOW_MS = 45_000;",
+        "if (Date.now() >= shown.deadline) {",
+      ]);
+  });
+
+  it("automatic trading on Solana on useSolanaAutomation", () => {
+    runsOn("terminal/SolanaAutomation.tsx", "world/logic/useSolanaAutomation.ts", "} = useSolanaAutomation({ binding, api, refresh, workerOnline });", [
+      `api("strategy", { strategy, revision: binding.revision })`,
+      "const paced = pacedAnswer(e);",
+    ]);
+  });
 });

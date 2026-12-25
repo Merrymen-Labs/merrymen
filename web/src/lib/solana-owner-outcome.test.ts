@@ -131,7 +131,7 @@ async function fixture() {
 
 
 import { solanaResponse } from "./solana-api";
-import { refusedByServer } from "../terminal/SolanaOwnerActions";
+import { refusedByServer } from "../world/logic/useSolanaOwnerActions";
 import { OWNER_DEFAULT_UNITS_PER_INSTRUCTION, OWNER_MAX_PRIORITY_FEE_LAMPORTS, permissionMatchesLimits, readPermissionTransaction } from "../world/logic/solana-permission";
 import { RequestError } from "../terminal/request-json";
 import { SOLANA_OWNER_MAX_PRIORITY_FEE_LAMPORTS, solanaOwnerComputeUnitLimit } from "../../../worker/src/solana-app-runtime";

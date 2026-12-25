@@ -34,7 +34,7 @@ import type { SolanaLiveRead, SolanaLiveRpc } from "../../../worker/src/solana-l
 import type { SolanaPaperMarket } from "../../../worker/src/solana-paper-service";
 import { solanaResponse } from "../lib/solana-api";
 import { SqlSolanaBindingStore } from "../lib/solana-binding-store";
-import { checkPreparedOwnerTransaction, refusedByServer, type OwnerRequest } from "./SolanaOwnerActions";
+import { checkPreparedOwnerTransaction, refusedByServer, type OwnerRequest } from "../world/logic/useSolanaOwnerActions";
 import { checkPreparedPermission, OWNER_DEFAULT_UNITS_PER_INSTRUCTION, OWNER_MAX_PRIORITY_FEE_LAMPORTS, type PreparedPermission } from "../world/logic/solana-permission";
 import { RequestError } from "./request-json";
 

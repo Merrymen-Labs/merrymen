@@ -1461,7 +1461,7 @@ test("a trade carries the minimum of its own preview, and nothing is sent withou
 });
 
 test("the Solana fetch keeps a refusal's validated notSaved and freshMinOutAmount, and otherwise answers as requestJson does", async () => {
-  const { SolanaRequestError, refusedByServer } = await import("./SolanaOwnerActions");
+  const { SolanaRequestError, refusedByServer } = await import("../world/logic/useSolanaOwnerActions");
   const { RequestError, UNREACHABLE } = await import("./request-json");
   const answer = (response: () => Response) => { globalThis.fetch = async () => response(); return screen.solanaRequestJson<unknown>("/api/solana/intent", { method: "POST", body: "{}" }).then(() => null, (e: unknown) => e); };
   const moved = await answer(() => json({ error: "The price moved. Preview again; nothing was sent.", ownerFacing: true, freshMinOutAmount: "9000000" }, 409)) as InstanceType<typeof SolanaRequestError>;
