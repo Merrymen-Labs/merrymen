@@ -134,3 +134,40 @@ Signed in (own machine: nobody). JSON: `{ "owner": "0x…", "look": { … } }`, 
 - `BODIES`, `SHAPES`, `BROWS`, `MARKS`, `WORN`, `COLOURS` are the lists for the mirror. A colour an owner mixes may be any `#rrggbb` except the stop red and its neighbours. `mark: "beard"` takes the colour of the brows; on Robin and Wren it is a tuft on the chin only.
 - `worn` has one thing at most in each place (`head`, `face`, `back`, `hand`, `friend`, `air`). Nobody is born with anything in their hands.
 - Changing a colour set, a list or the order of the dice gives every undressed agent another face. A test stops you; change its number only before the new look is live.
+
+---
+
+## `GET /api/why-quiet`: why is my agent quiet?
+
+Signed in, always about the asker's own agent (own machine: the agent there). Never stored by the browser. Ask when Home opens and at most once a minute after that.
+
+```json
+{ "code": "market-shut", "whose": "nobody",
+  "say": "The stock market is closed, so I have no fresh prices to buy by. I look again when it opens.",
+  "since": null, "at": 1798038000, "rule": null }
+```
+
+- `say` is ready to show, in the agent's own voice. `whose` is whose job it is: `owner` (offer the one button), `merrymen` (offer nothing to sign or send), `nobody` (it passes, or it is how the owner told it to trade).
+- `since`: a state that still stands began then ("since 14:02"). `at`: this was said or happened then ("40 minutes ago"). Never both. Both null: no record says when, so draw no time. It is not "just now".
+- `rule` only comes with an order that was turned back. `ownerRejectRuleLabel(rule)` from `@merrymen/thesis` has the words. Never show the rule itself.
+- **One reason is not in here:** a way of trading that needs $MERRYMEN. The screen already has that from the agent's status, and it comes first.
+- `code: "nothing-recorded"` is an answer: "Nothing was recorded. Ask me." A 503 is not. Say that the records could not be read, and keep what was on screen.
+- On an own machine a reason that is Merrymen's job is the owner's, with its own sentence.
+
+| whose | codes |
+|---|---|
+| owner: permission | `never-signed`, `stopped`, `permission-ended`, `dead-policy`, `wrong-chain`, `grant-too-wide`, `coins-locked` |
+| owner: money | `no-gas`, `no-cash`, `too-little-cash` |
+| owner: settings | `both-off`, `live-not-enabled`, `stocks-only`, `new-coins-off`, `nothing-fits`, `own-key-failing`, `own-breaker` |
+| owner: Telegram | `paused` |
+| merrymen | `held-for-check`, `rollout-hold`, `real-trading-not-open`, `sells-only`, `no-executor`, `could-not-start`, `not-picked-up`, `silent`, `prices-unread`, `prices-stuck`, `coins-unread`, `some-coins-unread`, `coin-unread`, `records-late`, `thinking-failed`, `blocked` |
+| nobody: it waits | `just-signed`, `getting-ready`, `first-money-checked`, `loss-stop`, `day-spent`, `trades-spent`, `energy-spent`, `market-shut`, `prices-old`, `fetching-cash`, `waiting-for-chain` |
+| nobody: what it did | `looked-and-held`, `checks-said-wait`, `undecided`, `nothing-to-do`, `no-coin-passed`, `turned-back`, `no-price`, `did-not-land`, `decided-not-sent`, `traded`, `nothing-recorded` |
+
+`WhyQuiet`, `WhyCode` and `WHY_CODES` are in `web/src/lib/why-quiet.ts`, which a screen may import.
+
+| status | code | what to do |
+|---|---|---|
+| 401 | `signed-out` | ask to sign in |
+| 429 | `why-too-often` | more than 10 in a minute; keep the last answer |
+| 503 | `why-unread` | "I can't read my records right now." Keep the last answer |
