@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -28,9 +28,10 @@ process.env.MERRYMEN_HOME = fleet;
 process.env.MERRYMEN_HOSTED = "1";
 delete process.env.DATABASE_URL;
 const {
-  childHome, fleetHaltFile, hasLeaseForTest, honourFleetHalt, reconcile, setPaperRestoreForTest, setPersistentHomeVerifierForTest,
-  setPersonalMemoryStoreForTest, setRetirementMemoryStoreForTest, setSpawnForTest, setTenantLeaseForTest,
+  childHome, fleetHaltFile, hasLeaseForTest, honourFleetHalt, reconcile, setFleetHeartbeatDbForTest, setPaperRestoreForTest, setPersistentHomeVerifierForTest,
+  setPersonalMemoryStoreForTest, setRetirementMemoryStoreForTest, setSpawnForTest, setTenantLeaseForTest, writeOrchestratorHeartbeatForTest,
 } = await import("./orchestrator");
+const { readFleetHeartbeats } = await import("./fleet-heartbeat");
 const { getGrantStore } = await import("./grant-store");
 const raw = new DatabaseSync(":memory:"), shared = wrapSqlite(raw), dek = Buffer.alloc(32, 113);
 await applyLedgerSchema(shared); await shared.exec(MIRROR_STATE_DDL); await shared.exec(PAPER_CHECKPOINT_SCHEMA);
@@ -141,6 +142,55 @@ it("a consumed book lost from the volume refuses before any partial restore can 
   assert.equal(spawned.length, before); assert.equal(paperCalls, 0); assert.equal(existsSync(path.join(f.home, "merrymen.db")), false);
   assert.equal(raw.prepare("SELECT state,sealed FROM tenant_ledger_import WHERE tenant=?").get(f.tenant)!.state, "consumed");
   assert.equal(hasLeaseForTest(f.tenant), true); await remove(f); setPaperRestoreForTest(async () => ({ ok: true, line: null }));
+});
+
+it("an agent held for its book is held for a reason that has a name: in the log, in the heartbeat, and no longer once the book is proven", async () => {
+  const beats = new DatabaseSync(":memory:"), beatDb = wrapSqlite(beats), lines: string[] = [], realLog = console.log, realNow = Date.now;
+  let ahead = 0;
+  // The clock only goes forward here, as the row does: an older beat never overwrites a newer one.
+  Date.now = () => realNow() + ahead;
+  setFleetHeartbeatDbForTest(beatDb);
+  const books = async () => {
+    ahead += 2_000; await writeOrchestratorHeartbeatForTest();
+    return (await readFleetHeartbeats(beatDb, Math.floor(Date.now() / 1000))).find((h) => h.role === "orchestrator")!.wrong!.list.filter((w) => w.what === "book");
+  };
+  type F = Awaited<ReturnType<typeof fixture>>;
+  const book = (f: F) => path.join(f.home, "merrymen.db");
+  const held: [why: string, said: RegExp, harm: (f: F) => void, mend: (f: F) => void][] = [
+    ["book-lost", /its book is missing/, (f) => renameSync(book(f), `${book(f)}.away`), (f) => renameSync(`${book(f)}.away`, book(f))],
+    // Beside the original, then in its place: two files at once cannot share an inode.
+    ["other-file", /not the file/, (f) => { copyFileSync(book(f), `${book(f)}.copy`); renameSync(book(f), `${book(f)}.away`); renameSync(`${book(f)}.copy`, book(f)); },
+      (f) => { rmSync(book(f)); renameSync(`${book(f)}.away`, book(f)); }],
+    ["other-volume", /another disk/, (f) => { raw.prepare("UPDATE tenant_ledger_import SET target_volume_id=? WHERE tenant=?").run("00000000-0000-4000-8000-000000000000", f.tenant); },
+      (f) => { raw.prepare("UPDATE tenant_ledger_import SET target_volume_id=? WHERE tenant=?").run(volume.id, f.tenant); }],
+    ["other-account", /one and the same wallet/, (f) => { raw.prepare("UPDATE grants SET grant_json=? WHERE tenant=?").run(JSON.stringify({ smartAccount: addr(0xdead), owner: f.owner, chainId: 4663 }), f.tenant); },
+      (f) => { raw.prepare("UPDATE grants SET grant_json=? WHERE tenant=?").run(JSON.stringify({ smartAccount: f.account, owner: f.owner, chainId: 4663 }), f.tenant); }],
+    ["strange-rows", /no worker of this wallet/, (f) => { const db = new DatabaseSync(book(f)); try { db.prepare("INSERT INTO trades (agent_id, kind, target, amount_usdg, status, created_at) VALUES (?, 'swap', 'x', 1, 'paper', 1)").run(f.account); } finally { db.close(); } },
+      (f) => { const db = new DatabaseSync(book(f)); try { db.exec("DELETE FROM trades"); } finally { db.close(); } }],
+  ];
+  try {
+    for (const [why, said, harm, mend] of held) {
+      const f = await fixture(); await registerLedgerSource(f.options); harm(f); setTenantLeaseForTest(f.tenant, f.lease);
+      const before = spawned.length; lines.length = 0;
+      console.log = (...a: unknown[]) => { lines.push(a.map(String).join(" ")); };
+      try { await reconcile(); await reconcile(); } finally { console.log = realLog; }
+      assert.equal(spawned.length, before, `${why}: held`);
+      const mine = lines.filter((l) => l.includes(f.tenant) && /its home is kept, and neither a worker nor a holder starts/.test(l));
+      assert.equal(mine.length, 1, `${why}: said once, not every pass — ${lines.join(" | ")}`);
+      assert.match(mine[0]!, said);
+      assert.deepEqual((await books()).map(({ level, why: w, n }) => ({ level, w, n })), [{ level: "bad", w: why, n: 1 }], why);
+      assert.doesNotMatch(String(beats.prepare("SELECT wrong FROM fleet_heartbeat").get()!.wrong), /0x/, "nobody's address");
+      mend(f); await reconcile();
+      assert.equal(spawned.length, before + 1, `${why}: put right, it starts`);
+      assert.deepEqual(await books(), [], `${why}: and nothing is said of it any more`);
+      await remove(f, spawned.at(-1));
+    }
+    // A lease that is not held at this moment says nothing of the book.
+    const f = await fixture(); await registerLedgerSource(f.options);
+    let asked = 0; const flicker: TenantLease = { ...f.lease, healthy: () => ++asked < 2 }; setTenantLeaseForTest(f.tenant, flicker);
+    await reconcile(); assert.deepEqual(await books(), []);
+    await remove(f);
+  } finally { Date.now = realNow; setFleetHeartbeatDbForTest(null); beats.close(); }
 });
 
 it("ordinary reconciliation completes a consumed pending import without replay before it forks", async () => {

@@ -36,7 +36,10 @@ export const WRONG_WHY = {
   /** Workers that should run and do not. */
   agents: ["down", "crashing"],
   /** An agent whose own book could not be proven, and which does not trade. */
-  book: ["no-record", "other-file", "rows-missing", "cursor-behind", "book-lost", "unreadable", "unproven"],
+  book: [
+    "no-record", "other-file", "rows-missing", "cursor-behind", "book-lost", "unreadable", "unproven",
+    "other-volume", "other-account", "no-identity", "strange-rows", "not-armed", "no-receipt", "no-permission", "repair-open",
+  ],
   /** A step of the supervisor's own pass. */
   step: ["failed", "late", "still"],
   /** What this build has no word for yet: only its level and its time are read (wrongOf). */

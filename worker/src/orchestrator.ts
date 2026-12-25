@@ -178,8 +178,8 @@ import { custodyAddressesOf } from "./custody";
 import { scanFleetCapital } from "./chain-capital";
 import { getFollowStore, MAX_FOLLOWS } from "./follow-store";
 import { MIRROR_STATE_DDL, mirrorCountsLine, mirrorTenant, openChildLedger } from "./ledger-mirror";
-import { assertLedgerSourceContinuity, holdsPendingCopy, interruptedCopyDoubt, pendingCopyRecord, type CopyDoubt, type CopyWitness } from "./ledger-safeguard";
-import { LEDGER_IMPORT_PENDING_FILE, restoreLedgerImport, registerLedgerSource, registerAttestedGapSource, ensureLedgerResumeSchema, invalidateLedgerImportsUnlessListed } from "./ledger-import";
+import { LedgerNotContinuous, assertLedgerSourceContinuity, holdsPendingCopy, interruptedCopyDoubt, pendingCopyRecord, type CopyDoubt, type CopyWitness } from "./ledger-safeguard";
+import { LEDGER_IMPORT_PENDING_FILE, refusedWhy, restoreLedgerImport, registerLedgerSource, registerAttestedGapSource, ensureLedgerResumeSchema, invalidateLedgerImportsUnlessListed, type LedgerRefusal } from "./ledger-import";
 import {
   ATTESTED_SEED_FILE, CHAIN_CHECK_FRESH_MS, CHAIN_HELD_NEXT, CHAIN_REFUSAL, GAP_WINDOW_SEC, RESUME_USDG, applyResumeApprovals, archiveTenantHome, chainGapCheck, chainRefusal, completeAttestedSeed,
   describeChainFacts, homeBookState, knownChainFacts, moveApproval, parseResumeApprovals, parseResumePreview, parseResumeRevokes, planAttestedSeed, previewLine,
@@ -3824,10 +3824,12 @@ async function preparePersistentLedgerForChild(tenant: `0x${string}`, grant: Sto
   if (!volume) return true; // Existing self-hosted operation does not opt into Railway storage.
   try {
     const dek = retirementMemoryStoreForTest ? retirementMemoryStoreForTest.dek : storeDek(), url = process.env.DATABASE_URL;
-    if (!dek || (!url && !retirementMemoryStoreForTest) || leases.get(tenant) !== lease || !lease.healthy()) throw new Error("Unavailable ledger handover authority.");
+    if (!dek) throw notNow("StoreKeyMissing");
+    if (!url && !retirementMemoryStoreForTest) throw notNow("DatabaseNotNamed");
+    if (leases.get(tenant) !== lease || !lease.healthy()) throw notNow("LeaseNotHeld");
     const shared = retirementMemoryStoreForTest?.shared ?? await makePgDb(url!);
     const dialect = retirementMemoryStoreForTest?.dialect ?? "postgres";
-    if (leases.get(tenant) !== lease || !lease.healthy()) throw new Error("Changed ledger handover lease.");
+    if (leases.get(tenant) !== lease || !lease.healthy()) throw notNow("LeaseNotHeld");
     await restoreLedgerImport({ tenant, smartAccount: grant.smartAccount.toLowerCase(), chainId: grant.chainId,
       home: childHome(tenant), volume, shared, dek, lease, dialect });
     // A genuinely new book needs a durable external receipt as well. An empty
@@ -3835,8 +3837,8 @@ async function preparePersistentLedgerForChild(tenant: `0x${string}`, grant: Sto
     await registerLedgerSource({ tenant, smartAccount: grant.smartAccount.toLowerCase(), chainId: grant.chainId,
       home: childHome(tenant), volume, shared, lease, dialect });
     return leases.get(tenant) === lease && lease.healthy() && !ledgerSourceBlocked(childHome(tenant));
-  } catch {
-    log(`[alert] ${tenant}: persistent original book is unconfirmed — retaining the home without starting a worker or holder`);
+  } catch (e) {
+    heldForItsBook(tenant, "persistent original book is unconfirmed", e);
     return false;
   }
 }
@@ -3941,16 +3943,46 @@ async function mirrorGuardedLedger(tenant: string, child: Db, shared: Db, home =
 }
 
 /** Why an agent's book is not trusted, in one word, and since when: the log says it whole, the heartbeat counts it. */
-type BookDoubt = CopyDoubt | "book-lost" | "unreadable";
-const COPY_DOUBT_SAID: Record<BookDoubt, string> = {
+type BookDoubt = CopyDoubt | "unreadable" | Exclude<LedgerRefusal, "lease">;
+const BOOK_DOUBT_SAID: Record<BookDoubt, string> = {
   "no-record": "its marker holds no record to compare (an older build wrote it, or an operator's repair is under way)",
   "other-file": "its book is not the file that was being copied",
   "rows-missing": "its book lacks a row that was already copied",
   "cursor-behind": "the shared copy has gone back since",
-  "book-lost": "its book went missing while it was trading",
+  "book-lost": "its book is missing, and there is a record that it had one",
   unreadable: "its book or its marker cannot be read",
+  "other-volume": "its receipt names another disk than the one that is mounted",
+  "other-account": "its receipt, its book and the owner's permission do not name one and the same wallet",
+  "no-identity": "its book does not carry the mark that its receipt names",
+  "strange-rows": "its book holds rows that no worker of this wallet can have written",
+  "not-armed": "its book holds rows from before a first start, and no approval vouches for them",
+  "no-receipt": "the shared record or the disk knows this wallet's trades, and there is no receipt for the book",
+  "no-permission": "the owner's permission is not stored, or cannot be read",
+  "repair-open": "a repair of its receipts was begun and has not been finished",
+  unproven: "a check without a word of its own refused it",
 };
 const copyDoubts = new Map<string, { why: BookDoubt; since: number; askedAt: number }>();
+/** What says nothing of the book: it could not be looked at now. */
+const notNow = (name: string): Error => Object.assign(new Error(name), { name, why: "lease" satisfies LedgerRefusal });
+/** Null: the question could not be asked this time (the database, the lease). That says nothing of the book. */
+function bookDoubtOf(e: unknown): BookDoubt | null {
+  const refused = refusedWhy(e);
+  if (refused) return refused === "lease" ? null : refused;
+  if (e instanceof LedgerNotContinuous) return "rows-missing";
+  if (isTransientDbError(e)) return null;
+  const code = (e as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^(?:ERR_SQLITE|E[A-Z]{3,})/.test(code) ? "unreadable" : "unproven";
+}
+/** An agent that is not started because its book could not be proven: which check it was, by name in the log, and counted in the heartbeat. */
+function heldForItsBook(tenant: string, line: string, e: unknown): void {
+  const why = bookDoubtOf(e), known = copyDoubts.get(tenant);
+  if (why === null) {
+    sayTenantAlert(`book:${tenant}`, `[alert] ${tenant}: ${line} this time (${errorKind(e)}) — it is asked again on the next pass, and nothing is started before`);
+    return;
+  }
+  copyDoubts.set(tenant, { why, since: known?.why === why ? known.since : Math.floor(Date.now() / 1000), askedAt: Date.now() });
+  sayTenantAlert(`book:${tenant}`, `[alert] ${tenant}: ${line} — ${BOOK_DOUBT_SAID[why]}; its home is kept, and neither a worker nor a holder starts`, why);
+}
 /** Nothing changes a doubt by itself, so it is not asked again on every pass. */
 const COPY_DOUBT_RECHECK_MS = 5 * 60_000;
 
@@ -3973,7 +4005,7 @@ async function interruptedCopySettled(tenant: `0x${string}`): Promise<boolean> {
   if (known && Date.now() - known.askedAt < COPY_DOUBT_RECHECK_MS) return false;
   const doubt = (why: BookDoubt): false => {
     copyDoubts.set(tenant, { why, since: known?.why === why ? known.since : Math.floor(Date.now() / 1000), askedAt: Date.now() });
-    sayTenantAlert(`copy:${tenant}`, `[alert] ${tenant}: its last ledger copy was cut off and cannot be proven whole — ${COPY_DOUBT_SAID[why]}; it stays stopped, and its book and home are kept`);
+    sayTenantAlert(`copy:${tenant}`, `[alert] ${tenant}: its last ledger copy was cut off and cannot be proven whole — ${BOOK_DOUBT_SAID[why]}; it stays stopped, and its book and home are kept`);
     return false;
   };
   if (blockedLedgerHomes.has(home)) return doubt("book-lost");
@@ -4028,7 +4060,7 @@ async function ledgerSourceAllowsResume(tenant: string, afterRestore = false): P
   if (!exists && !afterRestore) return true;
   const handle = openChildLedger(home);
   if (exists && !handle) {
-    log(`[alert] ${tenant}: local ledger unreadable — preserving the home without rearming`);
+    heldForItsBook(tenant, "local ledger unreadable", Object.assign(new Error("the book does not open"), { code: "ERR_SQLITE_OPEN" }));
     return false;
   }
   try {
@@ -4041,13 +4073,15 @@ async function ledgerSourceAllowsResume(tenant: string, afterRestore = false): P
       // A genuinely new tenant with no previous cursor may create its first
       // book in the worker; an existing book must prove its witnesses.
       const marks = await shared.prepare("SELECT last_id FROM mirror_state WHERE tenant = ?").all(tenant) as Array<{ last_id?: unknown }>;
-      if (marks.some(mark => String(mark.last_id) !== "0")) throw new Error("Original ledger witnesses are absent.");
+      if (marks.some(mark => String(mark.last_id) !== "0")) throw Object.assign(new Error("Original ledger witnesses are absent."), { why: "book-lost" });
       return !ledgerSourceBlocked(home);
     }
     await mirrorSerially(tenant, () => assertLedgerSourceContinuity(handle.db, shared, tenant));
-    return !ledgerSourceBlocked(home);
-  } catch {
-    log(`[alert] ${tenant}: ledger source continuity is unconfirmed — retaining its home without rearming`);
+    if (ledgerSourceBlocked(home)) return false;
+    copyDoubts.delete(tenant); // this was the last question a start asks of a book
+    return true;
+  } catch (e) {
+    heldForItsBook(tenant, "ledger source continuity is unconfirmed", e);
     return false;
   } finally { handle?.close(); }
 }
@@ -5552,7 +5586,9 @@ async function spawnChild(tenant: `0x${string}`, restarts = 0): Promise<void> {
     relayChildOutput(proc.stderr, process.stderr, tag);
 
     log(`${tenant} spawn requested (pid ${proc.pid ?? "pending"}) — tick ${tickSeconds}s, watchdog ${staleSec}s`);
-    tenantAlertSaid.delete(tenant);
+    // Its book was proven on the way here: the same refusal later is news again.
+    for (const key of [tenant, `book:${tenant}`, `copy:${tenant}`]) tenantAlertSaid.delete(key);
+    copyDoubts.delete(tenant);
   } catch (e) {
     // AND ANY OTHER THROW IN PREPARATION, the same way as the recovery gates
     // above: this tenant is held, not the fleet. reconcile() awaits this, and
@@ -9526,7 +9562,8 @@ function fleetWrongNow(nowSec: number): WrongList {
       why: down.filter((d) => d.why === "crashing").length * 2 > down.length ? "crashing" : "down", n: down.length,
     });
   }
-  const doubts = [...copyDoubts.values()].sort((a, b) => a.since - b.since);
+  // Of those who should run: an owner who has left since is nobody's trouble.
+  const doubts = [...copyDoubts].filter(([t]) => workersDown.wants(t)).map(([, d]) => d).sort((a, b) => a.since - b.since);
   if (doubts.length > 0) own.push({ what: "book", level: levelOf(doubts.length, workersDown.size), since: doubts[0]!.since, why: doubts[0]!.why, n: doubts.length });
   const deaf = [...livenessWatch.values()].filter((w) => w.told.size > 0 && w.deafSince !== undefined);
   if (deaf.length > 0) {

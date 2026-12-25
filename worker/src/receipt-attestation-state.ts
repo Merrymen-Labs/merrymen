@@ -20,5 +20,5 @@ export async function readReceiptAttestation(db: Db, tenant: string): Promise<Re
 /** Startup installs the schema first. A failed read always refuses admission. */
 export async function assertNoPendingReceiptAttestation(db: Db, tenant: string): Promise<void> {
   const row = await db.prepare("SELECT state FROM ledger_receipt_attestations WHERE tenant = ?").get(tenant.toLowerCase()) as { state?: unknown } | undefined;
-  if (row && row.state !== "applied") throw new Error("Original receipt attestation is unfinished; preserve the source and its maintenance hold.");
+  if (row && row.state !== "applied") throw Object.assign(new Error("Original receipt attestation is unfinished; preserve the source and its maintenance hold."), { why: "repair-open" });
 }

@@ -37,6 +37,9 @@ export class WorkersDown {
     for (const map of [this.off, this.died]) for (const t of [...map.keys()]) if (!this.should.has(t)) map.delete(t);
     for (const t of [...this.told]) if (!this.should.has(t)) this.told.delete(t);
   }
+  wants(tenant: string): boolean {
+    return this.should.has(tenant);
+  }
   /** How many should run. */
   get size(): number {
     return this.should.size;
