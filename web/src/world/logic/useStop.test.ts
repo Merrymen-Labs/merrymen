@@ -160,6 +160,14 @@ describe("sent once, whatever ends the count", () => {
     assert.deepEqual([sent.length, stored(REPLACED), stored(RECOVERY)], [0, null, null]);
     await press(rope.start);
     assert.deepEqual([rope.phase, rope.left], ["counting", 5]);
+    // Taken back and touched again at once: the new count has its own five seconds.
+    await pass(3_000);
+    await press(rope.keepGoing);
+    await press(rope.start);
+    await pass(4_900);
+    assert.deepEqual([rope.phase, sent.length], ["counting", 0]);
+    await pass(100);
+    assert.equal(sent.length, 1);
   });
 
   it("Stop now, pressed twice, and the count running out behind it", async () => {
@@ -194,6 +202,7 @@ describe("sent once, whatever ends the count", () => {
     await press(rope.start);
     await ui.render(null);
     await settle();
+    assert.equal(sent.length, 1, "at once, not when the count would have ended");
     await pass(60_000);
     assert.equal(sent.length, 1);
   });
@@ -374,6 +383,15 @@ describe("what may be said", () => {
     assert.equal(sent[1]?.expectedSession, NEW_KEY);
   });
 
+  it("stopped, and that very permission is live again: it is not called stopped any more", async () => {
+    await read(live());
+    await press(rope.now);
+    await read(none());
+    assert.equal(rope.phase, "stopped");
+    await read(live());
+    assert.deepEqual([rope.phase, rope.offered], ["idle", true]);
+  });
+
   it("nothing to stop: no rope, and a touch does nothing", async () => {
     for (const account of [none(), none(null), null]) {
       await ui.remount(createElement(Shell, { account }));
@@ -456,7 +474,7 @@ describe("the mark, on the next opening", () => {
   });
 
   it("a mark nobody can read is no mark", async () => {
-    for (const broken of ["{", "null", "7", JSON.stringify({ account: ACCOUNT })]) {
+    for (const broken of ["{", "null", "7", JSON.stringify({ account: ACCOUNT }), JSON.stringify({ account: ACCOUNT, chainId: 4663 })]) {
       ui.dom.window.localStorage.setItem(STOP_MARK, broken);
       await ui.remount(createElement(Shell, { account: live() }));
       assert.equal(rope.phase, "idle");
