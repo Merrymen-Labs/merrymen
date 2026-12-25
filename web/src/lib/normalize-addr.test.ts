@@ -17,14 +17,16 @@ import { readFileSync } from "node:fs";
  *
  * The rule lives in its own module rather than inside the panel precisely so it
  * can be tested without a browser — the component is "use client", the rule is
- * pure. The last assertion still reads the component source, because what it
- * checks is a property OF the panel: that the confirm dialog shows the same
- * address the operation will pay.
+ * pure. The last assertion still reads source, the panel's logic in
+ * world/logic/useRecover.ts, because what it checks is a property OF the panel:
+ * that the confirm dialog shows the same address the operation will pay.
  */
 
 import { isAddr, normalizeAddr } from "./address";
 
-const SRC = readFileSync(new URL("../components/RecoverPanel.tsx", import.meta.url), "utf8");
+/** Where the question is worded and the sweep is sent, and what draws it. */
+const SRC = readFileSync(new URL("../world/logic/useRecover.ts", import.meta.url), "utf8");
+const DRAWING = readFileSync(new URL("../components/RecoverPanel.tsx", import.meta.url), "utf8");
 const REAL = "0x7060B218E0B11F37450A8835664fa748dB1FcC1E";
 const BARE = "7060B218E0B11F37450A8835664fa748dB1FcC1E";
 
@@ -81,8 +83,8 @@ describe("the confirm dialog shows the address that will be paid", () => {
   it("uses the normalised value, not the raw input", () => {
     // Otherwise the prompt says one thing and the operation does another — which
     // on an irreversible transfer is the worst possible place for a mismatch.
-    assert.doesNotMatch(
-      SRC,
+    for (const source of [SRC, DRAWING]) assert.doesNotMatch(
+      source,
       /Sweep \$\{list\} to \$\{to\.trim\(\)\}/,
       "the confirm text must show the normalised destination",
     );

@@ -24,8 +24,9 @@ import { describe, it } from "node:test";
 import { nativeSweep } from "./recover";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+/** The withdrawal's logic: the figures, and the words of the question before the press. */
 const PANEL = readFileSync(
-  path.join(__dirname, "..", "..", "web", "src", "components", "RecoverPanel.tsx"),
+  path.join(__dirname, "..", "..", "web", "src", "world", "logic", "useRecover.ts"),
   "utf8",
 );
 const RECOVER = readFileSync(path.join(__dirname, "recover.ts"), "utf8");

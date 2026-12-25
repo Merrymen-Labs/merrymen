@@ -33,8 +33,9 @@ const CLIENT = readFileSync(
   path.join(__dirname, "..", "..", "web", "src", "lib", "recover-client.ts"),
   "utf8",
 );
+/** The withdrawal's logic: what was shown is what it hands over. */
 const PANEL = readFileSync(
-  path.join(__dirname, "..", "..", "web", "src", "components", "RecoverPanel.tsx"),
+  path.join(__dirname, "..", "..", "web", "src", "world", "logic", "useRecover.ts"),
   "utf8",
 );
 /** Comments stripped — each file explains the defect by quoting it. */

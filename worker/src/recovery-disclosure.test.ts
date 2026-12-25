@@ -40,6 +40,11 @@ const PANEL = readFileSync(
   path.join(__dirname, "..", "..", "web", "src", "components", "RecoverPanel.tsx"),
   "utf8",
 );
+/** What the panel knows and asks before a press; the panel itself only draws it. */
+const LOGIC = readFileSync(
+  path.join(__dirname, "..", "..", "web", "src", "world", "logic", "useRecover.ts"),
+  "utf8",
+);
 
 /**
  * Comments stripped. Both files now explain the defect by QUOTING it — the
@@ -49,6 +54,7 @@ const PANEL = readFileSync(
 const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
 const BIN_CODE = code(BIN);
 const PANEL_CODE = code(PANEL);
+const LOGIC_CODE = code(LOGIC);
 
 describe("the CLI prompt discloses the class vault", () => {
   it("reads the holdings off the plan at all", () => {
@@ -100,8 +106,10 @@ describe("the CLI prompt discloses the class vault", () => {
 
 describe("the hosted panel discloses the class vault", () => {
   it("reads the holdings and the vault address", () => {
-    assert.match(PANEL_CODE, /classHoldings/, "the panel must ask for the vault's contents");
-    assert.match(PANEL_CODE, /classVault/, "and for the vault address");
+    for (const source of [PANEL_CODE, LOGIC_CODE]) {
+      assert.match(source, /classHoldings/, "the panel must ask for the vault's contents");
+      assert.match(source, /classVault/, "and for the vault address");
+    }
   });
 
   it("cannot call an account with a funded vault 'empty' — nor 'blind'", () => {
@@ -110,14 +118,14 @@ describe("the hosted panel discloses the class vault", () => {
     // "nothing found".
     const emptyLine = /const empty = known && balances\.length === 0 && classHoldings\.length === 0/;
     const blindLine = /const blind = known && balances\.length === 0 && classHoldings\.length === 0/;
-    assert.match(PANEL_CODE, emptyLine, "empty must count the vault");
-    assert.match(PANEL_CODE, blindLine, "and so must blind");
+    assert.match(LOGIC_CODE, emptyLine, "empty must count the vault");
+    assert.match(LOGIC_CODE, blindLine, "and so must blind");
   });
 
   it("puts the three headings in the confirm dialog, not a flat list", () => {
-    assert.match(PANEL_CODE, /"CLASS VAULT"/, "the vault must be named in the dialog");
-    assert.match(PANEL_CODE, /SMART ACCOUNT \$\{smartAccount/, "and the account");
-    assert.match(PANEL_CODE, /"DESTINATION"/, "and the destination");
+    assert.match(LOGIC_CODE, /"CLASS VAULT"/, "the vault must be named in the dialog");
+    assert.match(LOGIC_CODE, /SMART ACCOUNT \$\{smartAccount/, "and the account");
+    assert.match(LOGIC_CODE, /"DESTINATION"/, "and the destination");
   });
 
   it("renders the vault's holdings on screen, keyed by token not symbol", () => {
