@@ -199,6 +199,11 @@ class Market implements Corner {
       const rope0 = a + (b - a) * share; for (let n = all.length; !done.length && n >= 0; n--) { const named = new Set(all.slice(0, n)); for (let k = most; !done.length && k > (n ? 0.58 : 0.25); k *= 0.93) { for (const e of wide ? [0, -0.09, 0.09] : [0]) if (!done.length) { line = a + (b - a) * clamp(share + e, 0.16, 0.86); done = attempt(k, line, named, false) ?? []; } if (!done.length) { line = rope0; done = shelves(k, rope0, named) ?? []; } if (!done.length && wide) done = attempt(k, rope0, named, true) ?? []; } }
       // The rope hangs between the last one that rose and the first one that fell.
       let high = zone[1], low = zone[3]; for (const p of done) { const up = p.k.what.up; if (up === null) continue; if (up >= 0) high = Math.max(high, p.y + (up ? 5 : 0)); else low = Math.min(low, p.y - 5); } line = high <= low ? clamp(line, high, low) : (high + low) / 2; loosen(done, line); cords.push(line);
+      // A change that nobody knows is not "no change": it never hangs at the height of the rope. If there is no other room for it, only the list has it.
+      const beyond = (y: number, s: number) => Math.abs(y - line) > s * 0.62 + 6; done = done.filter((p) => {
+        if (p.k.what.up !== null || beyond(p.y, p.wide)) return true; taken.length = 0; for (const o of done) if (o !== p) take(o);
+        for (const named of p.name ? [true, false] : [false]) { const own = named ? p.own : takes(p.k, p.wide, 0, 1), u = -Math.min(...own.map((c) => c[1])), d = Math.max(...own.map((c) => c[3])); for (let y = zone[3] - d - 1; y > zone[1] + u; y -= 4) { const free = beyond(y, p.wide) ? gaps(y, own) : []; if (!free.length) continue; p.own = own; if (!named) p.name = null; p.x = free[free.length - 1]![1]; p.y = y; return true; } } return false;
+      });
     }
     // From the page into the world.
     for (const k of all) {
@@ -244,9 +249,11 @@ class Market implements Corner {
       k.wait -= dt; if (k.going) { k.y.to = k.y.x + 1.2; k.wide.to = 0.0; k.burn.to = 0; if (k.wide.x < 0.02) { this.drop(k); continue; } } else if (k.wait <= 0) k.burn.to = this.lit ? [0, 0.42, 0.72, 1][k.what.light]! : 0;
       const wide = k.wide.step(dt), still = this.lit || k.what.up !== null ? 1 : 0.3, u = 1 / Math.max(60, stage.unit), sway = 3 * u * still, a = Math.sin(t * 0.83 + k.phase) * sway, b = Math.sin(t * 0.61 + k.phase * 1.7) * sway, dip = this.dip?.id === k.id ? this.dip.much : 0, kite = k.shape === KITE, swing = k.swing.step(dt); k.much.value = k.burn.step(dt); k.fly.value = kite ? 0.4 + 0.6 * still : 1;
       const x = k.x.step(dt) + a + (k.hangs ? swing * 0.05 : swing * 0.1), y = k.y.step(dt) + b - dip; k.root.position.set(x, y, k.z); k.root.scale.setScalar(Math.max(0.001, wide)); k.root.rotation.set(kite ? -0.16 : 0.02, kite ? 0.18 * Math.sin(t * 0.5 + k.phase) : 0.35 * Math.sin(t * 0.21 + k.phase), swing * (k.hangs ? 0.34 : 0.26) + (kite ? 0.1 * Math.sin(t * 0.9 + k.phase) * still : 0.035 * Math.sin(t * 0.83 + k.phase + 0.6) * still)); k.root.visible = shown;
-      const [up, down] = REACH[k.shape]!; k.mid.set(x, y, k.z); k.name.set(k.x.x + k.nx, k.y.x - k.ny, k.z); const f = this.strings.from[k.n]!, to = this.strings.to[k.n]!;
-      if (k.hangs) { f.set(x, y + up * wide * 0.96, k.z, shown && !k.out ? 1 : 0); const rope = this.lit && k.what.up === null && this.cords === 1 ? y + 6 : this.over(y); to.set(x, rope, this.cords ? -1.95 : k.z, 0); }
-      else { const q = YAW + 0.62 - ((k.n * 0.618) % 1) * 1.5; f.set(x + (kite ? 0 : 0), y - (kite ? -0.1 : down - 0.12) * wide, k.z + (kite ? 0.03 : 0), shown && !k.out ? 1 : 0); to.set(STEM.x + Math.sin(q + 0.55) * (R - 0.05), FLOOR + RAIL, STEM.z + Math.cos(q + 0.55) * (R - 0.05), 0.10); }
+      const [up, down] = REACH[k.shape]!; k.mid.set(x, y, k.z); k.name.set(k.x.x + k.nx, k.y.x - k.ny, k.z); const f = this.strings.from[k.n]!, to = this.strings.to[k.n]!, seen = shown && !k.out ? (k.going ? clamp(wide * 5) : 1) : 0;
+      // Whoever is not in the list any more has been let go: it flies off with its string.
+      if (k.going) { f.set(x, y - (kite ? -0.1 : down - 0.12) * wide, k.z + (kite ? 0.03 : 0), seen); to.set(x - 0.05 + 0.05 * Math.sin(t * 2.2 + k.phase), y - down * wide - 0.4, k.z, 0.04); }
+      else if (k.hangs) { f.set(x, y + up * wide * 0.96, k.z, seen); const rope = this.lit && k.what.up === null && this.cords === 1 ? y + 6 : this.over(y); to.set(x, rope, this.cords ? -1.95 : k.z, 0); }
+      else { const q = YAW + 0.62 - ((k.n * 0.618) % 1) * 1.5; f.set(x, y - (kite ? -0.1 : down - 0.12) * wide, k.z + (kite ? 0.03 : 0), seen); to.set(STEM.x + Math.sin(q + 0.55) * (R - 0.05), FLOOR + RAIL, STEM.z + Math.cos(q + 0.55) * (R - 0.05), 0.10); }
       this.glows.put(k.n, x, y - 0.04 * wide, k.z - 0.06, wide * (0.95 + 0.75 * k.much.value), k.colour, shown ? (k.shape === KITE ? 0.24 : 0.62) * k.much.value * k.much.value : 0);
     }
     this.glows.done(); shown = this.cords > 0 && hung; for (let i = 0; i < 3; i++) { const m = this.ropes[i]!, on = shown && i < this.cords ? (this.points.has("line") ? 0.92 : 0.4) : 0; this.ropeA[i]! += (on - this.ropeA[i]!) * Math.min(1, dt * 3); m.position.set(0.9, this.ropeY[i]!.step(dt), -1.95); (m.material as ShaderMaterial).uniforms.uA!.value = this.ropeA[i]; m.visible = this.ropeA[i]! > 0.01; }
