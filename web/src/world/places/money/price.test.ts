@@ -54,7 +54,7 @@ describe("once it names one", () => {
     assert.ok(!bow(p)); assert.doesNotMatch(text, /promise to earn|don't pay/);
   }));
   it("near the end: the bow, whose signature it is, which part of the money it takes, and what happens to whoever does not pay", () => at("/money#energy", server(plan({ until: sec(NOW + 2 * DAY) }), DOLLARS), (text, p) => {
-    assert.ok(bow(p)); for (const s of [say("plSign"), "I can't promise to earn it back", say("plElse")]) assert.ok(text.includes(s), s);
+    assert.ok(bow(p)); for (const s of [say("plSign"), say("plShare", { n: 15 }), say("plElse")]) assert.ok(text.includes(s), `${s} is not in: ${text}`);
   }));
   it("the free days: not begun, begun, and however many there are", async () => {
     await at("/money#energy", server(plan({ state: "free", until: null, paid: 0 })), (text, p) => { assert.ok(text.includes(say("plFirstWeek")), text); assert.ok(text.includes(say("plThen", COST))); assert.ok(!bow(p)); });

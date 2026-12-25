@@ -51,7 +51,8 @@ export function Costs({ plan, privyOwner, ready }: { plan: OwnPlan; privyOwner: 
   const wallet: BrowserWallet | null = !account || chainId !== robinhoodChain.id ? null : hand.hand === "sign-in" && privyOwner ? { purpose: "spot", smartAccount: account, ownerAccount: privyOwner.account, chainId } : own ? { purpose: "spot", smartAccount: account, ownerKey: own, chainId } : null;
   const { at, waits, press } = usePlanPay({ plan, account, wallet, onSent: () => rememberSent(account, [{ symbol: "USDG", amount: String(plan.price) }], Date.now()), onCounted: () => void o.refreshAccount() });
 
-  const share = shareOf(plan.price, simulated ? dollars : o.mine?.equity ?? dollars), short = dollars !== null && dollars < plan.price, offered = !inApp && !!account && chainId === robinhoodChain.id && mayPay(plan, nowMs / 1000);
+  // The agent's own total may be from before the last deposit. What the chain shows in dollars is here for sure.
+  const total = simulated ? null : o.mine?.equity ?? null, share = shareOf(plan.price, total === null ? dollars : Math.max(total, dollars ?? 0)), short = dollars !== null && dollars < plan.price, offered = !inApp && !!account && chainId === robinhoodChain.id && mayPay(plan, nowMs / 1000);
   const head = plan.state === "resting" ? say(RESTS[endOf(plan)], { day: until }) : plan.state === "unread" ? say("plUnread") : plan.state === "paid" ? say("plPaid", { day: until }) : plan.until !== null ? say("plFree", { day: until }) : say(free === "week" ? "plFirstWeek" : free === "days" ? "plFirstDays" : "plFirstBuy", { n: plan.freeDays });
   return <section className="mny-price" aria-label={say("plTitle")}>
     <Say size="m">{head}</Say>
