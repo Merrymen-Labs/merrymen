@@ -4,9 +4,10 @@
  * the order somebody asks: what is it, do I hold it, can my agent buy it, who else has it, what was just traded.
  * It is found by its address and by nothing else.
  */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Bar, WindowId } from "@/terminal/bars";
 import type { Thesis } from "@/terminal/live";
+import { Fence } from "../../frame/fence";
 import { useFrame, useOwner, useWorld } from "../../frame/frame";
 import { InSky, OnHill } from "../../frame/hill";
 import { Neighbours } from "./neighbours";
@@ -44,6 +45,9 @@ export function Coin({ id }: { id: string }) {
   if (at && !at.listed && (sources.discoveries.read === "unread" || sources.market.read === "unread")) return <Empty reading />;
   return at ? <Open key={`${at.id} ${turn}`} at={at} again={() => setTurn((n) => n + 1)} /> : <Empty />;
 }
+
+/** The candles are somebody else's drawing, and the choice of them is kept on the device: where they cannot be drawn the land stands there again, and the page with it. */
+function Fell({ onFell }: { onFell: () => void }) { const fell = useRef(onFell); fell.current = onFell; useEffect(() => fell.current(), []); return null; }
 
 function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again: () => void }) {
   const say = useWords("coin", COIN), o = useOwner(), { wide, w, h, tell } = useFrame(), { market, nowMs, rowOf } = useMarket(), { sources } = o, id = at.id;
@@ -88,7 +92,7 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
         mark={stood ? <><b>{timeOf(stood)}</b>{newest ? <i>{say("moving")}</i> : null}</> : null}
         empty={<><span>{why}</span>{coin.loading || noPool || coin.chart.state !== "refused" ? null : <> <Gold small onPress={again}>{say("again")}</Gold></>}</>} onFlag={(x) => { walk.to(null); setWho(x === who ? null : x); }} who={seat?.slug ?? null}
     told={seat ? <Touch href={agentHref(seat.slug)} className="mk-tag-in" label={`${say("gotIn", { name: seat.name, price: price(seat.price) })}, ${when(seat.time * 1000, nowMs)}${caveat(seat, say) ? `, ${caveat(seat, say)}` : ""}. ${say("visit", { name: seat.name })}`}><b>{seat.name}</b><i>{say("gotInAt", { price: price(seat.price) })}</i><i>{when(seat.time * 1000, nowMs)}{caveat(seat, say) ? `, ${caveat(seat, say)}` : ""}</i></Touch> : null}
-        sheet={candles && land ? <Suspense fallback={null}><Candles coin={coin} onBar={onBar} /></Suspense> : null} />;
+        sheet={candles && land ? <Fence name="candles" broken={() => <Fell onFell={() => setCandles(false)} />}><Suspense fallback={null}><Candles coin={coin} onBar={onBar} /></Suspense></Fence> : null} />;
   return <>
     <InSky className="mk-sky">
       <div className="mk-title" data-takes="">{row?.kind === "launch" && row.picture ? <Own picture={row.picture} seed={id} light={2} /> : <Lantern seed={id} kind={stock ? "stock" : "coin"} size={stock ? 27 : 28} light={2} />}<h1 title={long ?? undefined}>{called}</h1>{stock ? <Tick label={say("ours")} /> : null}{stock?.name && stock.name.toUpperCase() !== stock.symbol ? <span className="mk-title-n mw-air">{stock.name}</span> : null}
