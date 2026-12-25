@@ -24,7 +24,9 @@
  * Mounted once, by the shell, so no hill or place that closes can end a count.
  *
  * NOT WHILE THE PERMISSION PAGE IS AT WORK (renewal-on.ts): that ends in a new
- * permission, and a stop begun meanwhile would be about the old one.
+ * permission, and a stop begun meanwhile would be about the old one. A touch
+ * that comes then is kept as a question (`wanted`), and never becomes a stop by
+ * itself.
  */
 import { useEffect, useRef, useState } from "react";
 import { markPermissionForReplacement } from "@/lib/permission-replacement";
@@ -85,6 +87,7 @@ export function useStop({ account, refreshAccount }: {
   const [shown, setShown] = useState<Shown>(QUIET);
   /** A permission is kept in this browser: there is something to stop before the first read has answered. */
   const [savedHere, setSavedHere] = useState(false);
+  const [wanted, setWanted] = useState(false);
   const phase = useRef<StopPhase>("idle");
   const asked = useRef<Asked | null>(null);
   /** Who was signed in at the touch. */
@@ -114,7 +117,8 @@ export function useStop({ account, refreshAccount }: {
 
   function ask(counting: boolean) {
     if (phase.current !== "idle" && phase.current !== "unknown" && phase.current !== "failed") return;
-    if (renewalOn()) return;
+    if (renewalOn()) return setWanted(true);
+    setWanted(false);
     const seen = latest.current.account;
     if (seen && !seen.status.exists) return;
     // What is live, as the server said it; before its first answer, what this browser holds.
@@ -201,6 +205,9 @@ export function useStop({ account, refreshAccount }: {
   /** What an account read that ANSWERED means for a stop. A failed one never comes here. */
   function hear(seen: AccountState) {
     const login = loginOf(seen.session);
+    // Somebody else is not asked what the last one touched, and nobody about a permission that is not there. While one
+    // is being made there is none for a while, and that is no answer.
+    if ((heard.current !== undefined && login !== heard.current) || (!seen.status.exists && !renewalOn())) setWanted(false);
     if (login !== heard.current) { heard.current = login; asked.current ??= readMark(); }
     const what = asked.current;
     const going = phase.current === "counting" || phase.current === "sending";
@@ -249,11 +256,15 @@ export function useStop({ account, refreshAccount }: {
     offered: account ? account.status.exists : savedHere,
     /** The permission page is at work: `start` and `now` begin nothing until that is through (`STOP.renewing`). */
     renewing,
+    /** One of the two was pressed meanwhile, and nobody has answered since: the hill says why nothing began, and asks once that is through. */
+    wanted,
     /** The first touch on the rope: counts to nought, then sends. */
     start: () => ask(true),
     /** Stop now, and Try again: sends at once. */
     now: () => { if (phase.current === "counting") void send(); else ask(false); },
+    /** The hill is put away without an answer: nothing is asked about that touch any more, and an earlier stop stays written down. */
+    later: () => setWanted(false),
     /** Keep going, and Sell first: nothing is sent. */
-    keepGoing: () => { if (phase.current === "counting" || phase.current === "unknown" || phase.current === "failed") { clearMark(); forget(); } },
+    keepGoing: () => { setWanted(false); if (phase.current === "counting" || phase.current === "unknown" || phase.current === "failed") { clearMark(); forget(); } },
   };
 }

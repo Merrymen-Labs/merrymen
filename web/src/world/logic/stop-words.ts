@@ -31,6 +31,16 @@ export const STOP = {
   /** With Perps or Solana beside it. */
   onlyThis: "This stops {name} only.",
   stopAll: "Stop all of mine",
+  /** The second question (useStopAll.ts): its `question` stands under this whole, then the login it is about. */
+  allAsk: "Stop everything this login runs?",
+  allAskHere: "Stop everything on this install?",
+  allWho: "Signed in as",
+  allNow: "Stop all now",
+  /** Who is signed in is not known yet, could not be read, or is nobody. */
+  allChecking: "One moment, I'm checking who is signed in.",
+  allFailed: "I couldn't confirm who is signed in, and a stop belongs to one login.",
+  allCheck: "Check again",
+  allOut: "Nobody is signed in here, so there is nothing to stop from here.",
 } as const;
 
 /** Starting again, a bow of its own (useStartAgain.ts). `buy` and `day` are its `limits`, written as money. */

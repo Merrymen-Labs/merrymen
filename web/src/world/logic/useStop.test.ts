@@ -442,16 +442,80 @@ describe("a stop and a new permission do not cross", () => {
     assert.deepEqual([sent, rope.phase], [[STOP_ME], "accepted"]);
   });
 
+  it("a touch meanwhile is kept as a question: it outlives the change, begins nothing by itself, and one press answers it", async () => {
+    await read(live());
+    assert.equal(rope.wanted, false);
+    for (const touch of [() => rope.start(), () => rope.now()]) {
+      const over = renewalBegins();
+      try {
+        await press(touch);
+        assert.deepEqual([rope.wanted, rope.phase], [true, "idle"]);
+        // The old permission has ended, the new one is not there yet: that is not "nothing to stop".
+        await read(none());
+        assert.deepEqual([rope.wanted, rope.offered], [true, false]);
+      } finally { await act(async () => { over(); }); }
+      assert.deepEqual([rope.wanted, rope.renewing], [true, false], "nobody has read the new one yet");
+      server = live({ sessionKeyAddress: NEW_KEY });
+      await read(server);
+      await pass(60_000);
+      assert.deepEqual([rope.wanted, rope.offered, rope.phase, calls, markNow()], [true, true, "idle", [], null]);
+      await press(rope.keepGoing);
+      assert.deepEqual([rope.wanted, rope.phase, calls], [false, "idle", []]);
+    }
+    const over = renewalBegins();
+    await press(rope.start);
+    await act(async () => { over(); });
+    await press(rope.now);
+    assert.deepEqual([rope.wanted, rope.phase, sent], [false, "accepted", [{ ...STOP_ME, expectedSession: NEW_KEY }]]);
+  });
+
+  it("the question goes when there is nothing to ask about: nothing is live after the change, or somebody else is here", async () => {
+    for (const after of [none(), live({}, THEM), none(null)]) {
+      await ui.remount(createElement(Shell, { account: live() }));
+      const over = renewalBegins();
+      await press(rope.start);
+      await act(async () => { over(); });
+      assert.equal(rope.wanted, true);
+      await read(after);
+      assert.equal(rope.wanted, false);
+    }
+    assert.deepEqual([rope.phase, calls], ["idle", []]);
+  });
+
   it("Try again waits for it too, and what was asked stays said", async () => {
     mark();
     await read(live());
     const over = renewalBegins();
     try {
       await press(rope.now);
-      assert.deepEqual([rope.phase, rope.askedAt, sent.length, markNow()?.at], ["unknown", START - 86_400_000, 0, START - 86_400_000]);
+      assert.deepEqual([rope.phase, rope.askedAt, sent.length, markNow()?.at, rope.wanted], ["unknown", START - 86_400_000, 0, START - 86_400_000, true]);
     } finally { await act(async () => { over(); }); }
     await press(rope.now);
-    assert.equal(sent.length, 1);
+    assert.deepEqual([sent.length, rope.wanted], [1, false]);
+  });
+
+  it("what was asked earlier is over with the new permission, and the touch still asks, about the new one", async () => {
+    mark();
+    await read(live());
+    const over = renewalBegins();
+    await press(rope.start);
+    await act(async () => { over(); });
+    server = live({ sessionKeyAddress: NEW_KEY });
+    await read(server);
+    assert.deepEqual([rope.wanted, rope.phase, sent, markNow()], [true, "idle", [], null]);
+    await press(rope.now);
+    assert.deepEqual([rope.wanted, rope.phase, sent], [false, "accepted", [{ ...STOP_ME, expectedSession: NEW_KEY }]]);
+  });
+
+  it("the first answer about the account takes no question away", async () => {
+    keepHere();
+    await read(null);
+    const over = renewalBegins();
+    try {
+      await press(rope.start);
+      await read(live());
+      assert.equal(rope.wanted, true);
+    } finally { await act(async () => { over(); }); }
   });
 
   it("a count that is running already is never held up by it", async () => {

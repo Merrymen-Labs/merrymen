@@ -2214,13 +2214,14 @@ The two pockets of the Money page are not in here: they are `account.status.bala
 | `error` | `string \| null` | A whole sentence, only in `"failed"` |
 | `note` | `string \| null` | Something could not be kept in this browser. Show it in every phase in which it is there |
 | `renewing` | `boolean` | The permission page is at work, so no press begins a stop: `STOP.renewing` |
-| `start` | `() => void` | The rope, first touch. Counts five seconds, then sends |
+| `wanted`, `later` | `boolean`, `() => void` | The rope was touched while `renewing`. Nothing was begun; the question stands, and becomes the usual one when the change is over. `later` puts the hill away without an answer |
+| `start` | `() => void` | The rope, first touch. Counts five seconds, then sends. While `renewing` it sets `wanted` and nothing else |
 | `now` | `() => void` | Stop now, Try again, and the button of a hill that was opened by a word. Sends at once |
 | `keepGoing` | `() => void` | Keep going, and Sell first (then open the holdings). Nothing is sent |
 
 | `phase` | What is true | Words (`STOP` in `stop-words.ts`) | Presses |
 |---|---|---|---|
-| `"idle"` | Nobody asked | opened by a word: `ask`, `what` | `now`, `keepGoing` |
+| `"idle"` | Nobody asked | opened by a word: `ask`, `what`. While `renewing`: `renewing`, and `stopAll` as a press | `now`, `keepGoing`. While `renewing`: `later` |
 | `"counting"` | Nothing was sent yet | `counting`, `what`; coins in the launch vault: `vault` or `vaultOne`; Perps or Solana beside it: `onlyThis`, `stopAll` | `now`, `keepGoing` |
 | `"sending"` | It is on its way | `sending` | none |
 | `"accepted"` | The service said yes. **Not stopped yet** | `accepted` with `acceptedAt`, `acceptedMore` | none |
@@ -2234,7 +2235,9 @@ The two pockets of the Money page are not in here: they are `account.status.bala
 - An agent that was stopped on an earlier visit is not in here: `phase` is `"idle"` and `offered` false. Take it from `stoppedAgent` of `useShell`.
 - The count sends by itself when the page is hidden, left or closed. Nothing on the page may hold it back: no pause, no movement it waits for. The big digits are `aria-hidden`; say the question once.
 - Who is signed in and what is live is asked while it counts, at the touch and again before the end. So a closing page has one request left to send, sends it in that moment, and it outlives the page.
-- The rope is dead in `"sending"`, `"accepted"` and `"stopped"`, and while `renewing`: the permission page stops the agent itself then, or switches it on again with a new permission. The hook refuses by itself; `useRenewing()` in `renewal-on.ts` says the same where `useStop` is not at hand. A count that is running goes on, and *Stop all of mine* works all the while.
+- The rope is dead in `"sending"`, `"accepted"` and `"stopped"`.
+- While `renewing` the rope hangs pale, and its touch is `start` all the same: the hill opens over whatever page is there and says why. The permission page stops the agent itself then, or switches it on again with a new permission. The hook refuses by itself; `useRenewing()` in `renewal-on.ts` says the same where `useStop` is not at hand. A count that is running goes on, and *Stop all of mine* works all the while.
+- A red board that comes up by itself, or under a finger that has just pressed something, hears nothing for a second and a half: `StopNow` with `deafMs` (`frame/stop-board.tsx`).
 - What was asked is written down at the first touch. After a closed page the hook comes back in `"unknown"` by itself, as long as that very permission is live.
 - It stops the agent and removes nothing: name, memory and money stay.
 
@@ -2474,7 +2477,7 @@ It is sent once. After a send that went, or for `otherVaults`, mount it anew.
 
 ### `useStopAll`: stop all of mine
 
-`useStopAll({ session, onSend?, onDone? })`, `session` being `account?.session ?? null`: with null it asks for the login itself, so a failed account read never takes this button away. Mount it once, above the hill: what it sent holds for the whole tab (`useStopFence()`), also for the Perps permission.
+`useStopAll({ session, onSend?, onDone? })`, `session` being `account?.session ?? null`: with null it asks for the login itself, so a failed account read never takes this button away. The stop hill mounts it, from its first use on (`frame/stop-hill.tsx`, drawn by `frame/stop-all.tsx`, words `all…` in `STOP`): send people there with `/home#stop`. What it sent holds for the whole tab (`useStopFence()`), also for the Perps permission.
 
 | Returns | Type | What it is |
 |---|---|---|

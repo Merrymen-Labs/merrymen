@@ -146,6 +146,8 @@ html[data-typing] .f:not([data-wide]) .ffoot { transform: translateY(120%); }
 .fstop-n { display: inline-block; min-width: .62em; color: var(--gold); font-weight: inherit; animation: fstop-tick .45s cubic-bezier(.2, 1.7, .4, 1) both; } .fstop-n.is-calm { animation: none; } @keyframes fstop-tick { from { transform: scale(1.7); } }
 .fstop-do { margin-top: 8px; width: 100%; } .mw-stopnow { position: relative; display: inline-grid; place-items: center; width: min(320px, 100%); min-height: 92px; font: 400 38px/1 var(--big); color: #fff6e6; } .mw-stopnow svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; } .mw-stopnow span { position: relative; padding-top: 2px; } .mw-stopnow[data-down] { transform: translateY(4px) scale(.98); }
 .fstop-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 30px; } .fstop-only { margin: 2px 0 0; color: var(--soft); }
+.mw-stopnow svg { transition: filter .25s; } .mw-stopnow[aria-disabled=true] svg { filter: saturate(.3) brightness(.7); } .mw-stopnow[aria-disabled=true][data-down] { transform: none; }
+.fstop-all { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; outline: 0; } .fstop-all .mw-address { grid-template-columns: 1fr; justify-items: center; text-align: center; }
 .f[data-wide] .fstop-in { padding-bottom: 34px; }
 @media (prefers-reduced-motion: reduce) { .fstop, .fstop-n { animation: none; } }
 @media (max-height: 520px) { .fstop { max-height: calc(100% - 60px); } .mw-stopnow { min-height: 64px; font-size: 28px; } }
