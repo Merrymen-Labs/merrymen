@@ -52,7 +52,7 @@ export const HOME = {
   nOldRules: "My permission was made under old rules. {renew}",
   nWanted: "I found {coins} I'd like to trade.", nWanted1: "1 coin", nWantedN: "{n} coins",
   nLock: "This way of trading needs {need} $MERRYMEN. You hold {have}. I open nothing new until then.", nLockHow: "See how", nLockOther: "Pick another way",
-  nEnergy: "I've done my thinking for today. I pick up at {time}. My sell rules and your orders still run.", nEnergyMore: "What helps",
+  nEnergy: "I've done my thinking for today. I go on from {time}. My sell rules and your orders still run.", nEnergyMore: "What helps",
   nMissed: "{n} more since you looked. {show}", nMissedShow: "Show me",
   nCame: "My cash went up by {usd}.",
   nTgLink: "My Telegram bot is ready for you. {go}", nTgRefused: "Telegram doesn't take my bot's token any more. {go}", nTgSetup: "I can talk to you on Telegram too. {go}", nTgGo: "Open it",
