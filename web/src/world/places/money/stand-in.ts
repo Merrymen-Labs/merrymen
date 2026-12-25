@@ -3,6 +3,8 @@
  * goes out unless the test answers it. Not used by the app.
  */
 import "../../kit/test-window";
+import "./stand-in-privy";
+import { privy } from "./stand-in-privy";
 import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { act, createElement as h, type ComponentType } from "react";
 import { autonomyOf, CASH } from "@merrymen/core";
@@ -67,7 +69,7 @@ export async function open(at: string, standing: Standing = {}, o: { wide?: bool
   let shell = shellOf(standing), news: News = { missed: 0, moved: null, wanted: null, seen() {}, ...standing.news };
   const tree = () => h(PathnameContext.Provider, { value: u.pathname }, h(SearchParamsContext.Provider, { value: u.searchParams as never }, h(Framed, { solana: false, perps: false, children: h(OwnerIs, { shell, children: h(NewsIs, { value: news }, h(NowIs, { value: nowOf(shell, now) }, h(Money))) }) })));
   await page.render(tree()); await settle();
-  const find = (words: string | RegExp) => [...page.container.querySelectorAll<HTMLElement>("button,a,[role=button],[role=checkbox],[role=switch],[role=radio]")].find((e) => [e.getAttribute("aria-label"), e.textContent].some((t) => { const s = (t ?? "").replace(/\s+/g, " ").trim(); return typeof words === "string" ? s === words : words.test(s); })) ?? null;
+  const find = (words: string | RegExp) => [...page.container.querySelectorAll<HTMLElement>("button,a,[role=button],[role=checkbox],[role=switch],[role=radio],input[type=checkbox]")].find((e) => [e.getAttribute("aria-label"), e.textContent, (e as HTMLInputElement).labels?.[0]?.textContent].some((t) => { const s = (t ?? "").replace(/\s+/g, " ").trim(); return typeof words === "string" ? s === words : words.test(s); })) ?? null;
   const text = () => (page.container.textContent ?? "").replace(/\s+/g, " ").trim();
   return {
     ...page, sent, text,
@@ -80,8 +82,8 @@ export async function open(at: string, standing: Standing = {}, o: { wide?: bool
     /** Presses it. It has to be there. */
     tap: async (words: string | RegExp) => { const e = find(words); if (!e) throw new Error(`nothing to press called ${words}: ${text()}`); await tap(page.dom, e); await settle(); },
     /** Writes into the field with this name. */
-    write: async (label: string | RegExp, words: string) => { const e = [...page.container.querySelectorAll<HTMLInputElement>("input,textarea")].find((i) => { const n = nameOf(i) || i.labels?.[0]?.textContent?.trim() || ""; return typeof label === "string" ? n === label : label.test(n); }); if (!e) throw new Error(`no field called ${label}`); await typed(page.dom, e, words); await settle(); },
-    done: async () => { await page.close(); Reflect.deleteProperty(globalThis, "sessionStorage"); all.fetch = was.fetch; all.ResizeObserver = was.ResizeObserver; all.history = was.history; Date.now = was.date; deafnessForTest(1); },
+    write: async (label: string | RegExp, words: string) => { const e = [...page.container.querySelectorAll<HTMLInputElement>("input,textarea")].find((i) => { const n = i.labels?.[0]?.textContent?.trim() || nameOf(i); return typeof label === "string" ? n === label : label.test(n); }); if (!e) throw new Error(`no field called ${label}`); await typed(page.dom, e, words); await settle(); },
+    done: async () => { await page.close(); Reflect.deleteProperty(globalThis, "sessionStorage"); all.fetch = was.fetch; all.ResizeObserver = was.ResizeObserver; all.history = was.history; Date.now = was.date; deafnessForTest(1); privy.reset(); },
   };
 }
 const safe = (s: string): unknown => { try { return JSON.parse(s); } catch { return s; } };

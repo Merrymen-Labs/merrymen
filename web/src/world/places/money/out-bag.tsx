@@ -1,0 +1,69 @@
+"use client";
+/** WHAT IS IN IT: a line for every coin that leaves, and in the same breath what does not. "Couldn't read" is never "nothing". */
+import { useState, type ReactNode } from "react";
+import { Address, Art, Gold, Plate, Quill, Row, Rows, Say, Why } from "../../kit";
+import { useWords } from "../../words";
+import { AddressSheet } from "./address-sheet";
+import { noteWord, unreadName, type Bag, type Thing } from "./bag";
+import { Boards, Golds, Line } from "./bits";
+import { CoinFace } from "./coins";
+import { amount } from "./figures";
+import type { Recover } from "./out-door";
+import { whereOf } from "./pay";
+import { short, type NameOf } from "./names";
+import { MONEY } from "./words";
+
+export const Face = ({ coin, size = 44 }: { coin: string; size?: number }) => /^USDG$/i.test(coin) ? <CoinFace has="usdg" size={size} /> : /^ETH$/i.test(coin) ? <CoinFace has="eth" size={size} /> : <Art name="coin" size={size} text={coin.replace(/^\$/, "").slice(0, 5)} />;
+/** The digits that make up the amount somebody reads, and the rest of them smaller: all of it stands there. */
+export function Amount({ n }: { n: string | null }) {
+  const say = useWords("money", MONEY); if (n === null) return <span className="mny-n">{say("someOf")}</span>; const m = /^([\d,]+)(\.\d{1,4})?(\d*)$/.exec(n);
+  return <span className="mny-n" translate="no">{m ? <>{m[1]}{m[2]}{m[3] && <small>{m[3]}</small>}</> : n}</span>;
+}
+
+/** A remark of the engine, in this place's words. */
+export function useNote() { const say = useWords("money", MONEY); return (note: string) => { const w = noteWord(note); return "word" in w ? say(w.word) : w.text; }; }
+
+/** What stays although it is theirs, each with what can be done about it. Drawn beside the list and again before the bow. */
+export function Stays({ bag, name, nameOf, onAsk, onAgain, ruled }: { bag: Bag; name: string; nameOf: NameOf; /** Asks the agent to sell what only it can sell. Null where nobody is there to ask. */ onAsk?: (() => void) | null; onAgain?: () => void; /** On paper: words only. */ ruled?: boolean }) {
+  const say = useWords("money", MONEY), unread = [...new Set(bag.unread.map((u) => { const w = unreadName(u, nameOf); return "word" in w ? say(w.word) : w.coin; }))].join(", "), l = bag.launch, lines: [string, ReactNode][] = [];
+  if (l.state === "holds") lines.push(["launch", <>{l.coins ? say(l.coins === 1 ? "launchOne" : "launchCoins", { n: l.coins, name }) : say("launchCash", { usd: amount(l.usdg), name })}{l.coins && l.usdg >= 0.01 ? ` ${say("launchAnd", { usd: amount(l.usdg) })}` : ""}{onAsk ? <> <Gold small onPress={onAsk}>{say("launchAsk", { name })}</Gold></> : null}</>]);
+  if (l.state === "unread") lines.push(["launch?", <>{say("launchUnread")}{onAgain ? <> <Gold small onPress={onAgain}>{say("retry")}</Gold></> : null}</>]);
+  if (bag.later.length) lines.push(["later", <>{say("notInBag", { what: bag.later.map((t) => `${t.n ?? say("someOf")} ${t.coin}`).join(", ") })} {say("laterWhy")}</>]);
+  if (unread) lines.push(["unread", <>{say("couldNot", { names: unread })}{onAgain ? <> <Gold small onPress={onAgain}>{say("retry")}</Gold></> : null}</>]);
+  if (!lines.length) return null;
+  return ruled ? <>{lines.map(([k, w]) => <p key={k} className="mny-stay">{w}</p>)}</> : <>{lines.map(([k, w]) => <Line key={k} art={k === "later" || k === "launch" ? "box" : "warning"}>{w}</Line>)}</>;
+}
+
+export function InIt({ r, bag, name, nameOf, dust, whole, onWhere, onAsk, onAgain, onLook, looked, onKey, byKey, on, below }: {
+  r: Recover; bag: Bag; name: string; nameOf: NameOf; /** A little ETH is in there, too little to leave. */ dust: boolean; /** Nobody named the account: say which one was looked at. */ whole: boolean; onWhere: () => void; onAsk: (() => void) | null; onAgain: () => void;
+  /** One more coin to look for, by its address. Null where the look is not made here. */ onLook: ((address: string) => void) | null; looked: readonly string[]; onKey: () => void; byKey: boolean; /** A private withdrawal that is not finished lies on top; the way to begin one stands below. */ on: ReactNode; below: ReactNode;
+}) {
+  const say = useWords("money", MONEY), noted = useNote(), row = (t: Thing) => <Row key={t.key} art={<Face coin={t.coin} />} title={<span translate="no">{t.coin}</span>} right={<Amount n={t.n} />} under={t.own && t.address ? say("ownName", { address: short(t.address) }) : undefined} note={t.note && noted(t.note)} />, two = bag.vault.length > 0;
+  // ETH alone is something too. What is only enough for the fee cannot leave, and the page says so.
+  const nothing = r.empty && !bag.eth, gasUnread = r.needsGas && bag.unread.some((u) => /^eth$/i.test(u)), mine = whole && r.smartAccount && <><p className="mny-side">{say(r.fromKey ? "fromKey" : r.fromSignIn ? "fromSignIn" : "fromHere")}</p><Address value={r.smartAccount} label={say("address")} copy={false} /></>;
+  const missing = onLook && <Missing onLook={onLook} looked={looked} busy={r.checkBlocked} />, oops = r.error && !r.needsGas ? <Line art="warning">{say("noLook")} {r.error}</Line> : null;
+  if (nothing) return <>{on}
+    <Say>{say(r.fromSignIn ? "nothingSignIn" : r.fromKey ? "nothingKey" : dust ? "onlyDust" : "accountEmpty")}</Say>{dust && <Why>{say("onlyDustWhy")}</Why>}{mine}<Stays bag={bag} name={name} nameOf={nameOf} onAsk={onAsk} onAgain={onAgain} />{(r.fromSignIn || r.fromKey) && <Why quiet>{say("mayMiss")}</Why>}{missing}
+    <Golds>{!byKey && <Gold onPress={onKey}>{say("haveKey")}</Gold>}<Gold href="/lookup">{say("lookup")}</Gold><Gold href="/money">{say("back")}</Gold></Golds></>;
+  if (r.blind) return <>{on}<Say>{say("blindSay")}</Say><Stays bag={bag} name={name} nameOf={nameOf} onAsk={onAsk} />{mine}<Boards><Plate busy={r.checkBlocked} onPress={onAgain}>{say("lookAgain")}</Plate></Boards><Golds><Gold href="/money">{say("back")}</Gold></Golds></>;
+  return <>{on}
+    <Say size="m">{say("canSend")}</Say>{oops}
+    <Rows label={say("canSend")}>{bag.goes.map(row)}{bag.eth && <Row art={<Face coin="ETH" />} title={say("eth")} right={<><small>{say("aboutN")} </small><Amount n={bag.eth.goes} /></>} under={say("ethStays", { n: bag.eth.stays })} />}</Rows>
+    {two && <><p className="mny-sub">{say("vaultSay")}</p><Rows label={say("vaultSay")}>{bag.vault.map(row)}</Rows><Why quiet>{say("vaultWhy")}</Why></>}
+    {bag.notes.map((n) => <Line key={n} art="warning">{noted(n)}</Line>)}
+    <Stays bag={bag} name={name} nameOf={nameOf} onAsk={onAsk} onAgain={onAgain} />
+    {gasUnread ? <><Say size="m">{say("gasUnread")}</Say><Boards><Plate busy={r.checkBlocked} onPress={onAgain}>{say("lookAgain")}</Plate></Boards></> : r.needsGas && r.smartAccount ? <>
+      <Say size="m">{say("noGas")}</Say><AddressSheet value={r.smartAccount} name={say("address")} only={say("etherOnly", { network: say(r.activeChain === 4663 ? "netReal" : "netTest") })} /><Boards><Plate busy={r.checkBlocked} onPress={onAgain}>{say("lookAgain")}</Plate></Boards></>
+      : <><Why>{say("noHalf")}</Why><Boards><Plate onPress={onWhere} disabled={!r.canSubmit} why={say("noBundler")}>{say("whereTo")}</Plate></Boards>{!r.canSubmit && <Golds><Gold small href="/settings">{say("toSettings")}</Gold></Golds>}</>}
+    {mine}{(r.fromSignIn || r.fromKey) && <Why quiet>{say("mayMiss")}</Why>}{missing}
+    <Golds>{below}<Gold href="/money">{say("back")}</Gold></Golds>
+  </>;
+}
+
+/** A coin the account holds and no list knows. Its address is enough. */
+function Missing({ onLook, looked, busy }: { onLook: (address: string) => void; looked: readonly string[]; busy: boolean }) {
+  const say = useWords("money", MONEY), [open, setOpen] = useState(false), [typed, setTyped] = useState(""), w = whereOf(typed, { coins: looked }), send = () => { if (w !== "ok") return; onLook(typed); setTyped(""); setOpen(false); };
+  if (!open) return <p className="mny-side">{looked.length > 0 && <>{say(looked.length === 1 ? "lookedOne" : "lookedMore", { n: looked.length })} </>}<Gold small onPress={() => setOpen(true)}>{say("missing")}</Gold></p>;
+  return <div className="mny-ask"><Quill value={typed} onChange={setTyped} label={say("coinAddress")} placeholder={say("likeWallet")} autoComplete="off" onSend={w === "ok" ? send : undefined} sendLabel={say("lookToo")} error={w === "part" ? say("notFull") : w === "typo" ? say("typo") : w === "coin" ? say("lookedAlready") : undefined} />
+    <Boards><Plate small disabled={w !== "ok"} why={say("coinNone")} busy={busy} onPress={send}>{say("lookToo")}</Plate></Boards></div>;
+}

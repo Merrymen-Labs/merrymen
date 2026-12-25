@@ -1,5 +1,8 @@
 /* The burrow: two pockets, a belt, a wall, and the papers that lie there. Every class begins with mny-. */
 .finsky.mny-sky { padding-inline: 22px; }
+/* On a phone words stand in the middle, as everywhere; on a wall and on a phone that lies on its side they begin at the left. Sheets, rows and lists always begin at the left. */
+.mny { text-align: center; } .mny :is(.mw-say, .mw-why) { margin-inline: auto; } .mny :is(.mw-paper, .mw-receipt, .mny-note) :is(.mw-say, .mw-why) { margin-inline: 0; }
+:is(.f[data-wide], .f[data-lay="low"]) .mny { text-align: start; } :is(.f[data-wide], .f[data-lay="low"]) .mny :is(.mw-say, .mw-why) { margin-inline: 0; } :is(.f[data-wide], .f[data-lay="low"]) .mny :is(.mny-two, .mny-golds, .mny-pockets) { justify-content: flex-start; } :is(.f[data-wide], .f[data-lay="low"]) .mny :is(.mny-side, .mny-or) { text-align: start; }
 .mny > .mw-say:first-child, .mny > div:first-child > .mw-say:first-child, .mny-stand:first-child, .mny-check { margin-top: 8px; }
 .mny-under { margin: 2px 0 0; font-size: 17px; line-height: 1.3; color: var(--num); }
 .mny-label { display: grid; justify-items: center; gap: 1px; padding: 6px 12px 7px; background: #fff3dc; color: var(--ink); border: 3px solid var(--ink); border-radius: 9px 12px 8px 13px/12px 8px 13px 9px; transform: rotate(-1.6deg); white-space: nowrap; font: 600 14px/1.15 var(--say); }
@@ -10,7 +13,7 @@
 .mny-golds { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 30px; margin: 14px 0 0; font: 400 22px/1.3 var(--big); }
 .mny-one { margin: 0; }
 .mny-stand { margin-bottom: 12px; } .mny-stand .mny-two { margin-top: 12px; }
-.mny-note { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; margin: 10px 0; } .mny-note p { margin: 0; font: 500 17px/1.4 var(--say); color: var(--soft); } .mny-note b { color: var(--num); font-weight: 600; }
+.mny-note { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; margin: 10px 0; } .mny-note, .mny-goes, .mny-costs, .mny-fold, .mny-code, .mny-more { text-align: start; } .mny-note p { margin: 0; font: 500 17px/1.4 var(--say); color: var(--soft); } .mny-note b { color: var(--num); font-weight: 600; }
 .mny > .mw-say + .mny-note { margin: 4px 0 0; grid-template-columns: 28px 1fr; gap: 9px; } .mny > .mw-say + .mny-note svg { width: 28px; height: 28px; } .mny > .mw-say + .mny-note + .mny-code { margin-top: 10px; }
 /* a sheet that lies on the hill */
 .mny-where { margin: 14px 0; } .mny-where p { margin: 8px 0 0; font: 500 17px/1.4 var(--say); } .mny-where .mny-paper-say { margin: 0 0 4px; font: 400 22px/1.2 var(--big); } .mny-where .mny-small { font-size: 15px; color: var(--quiet); }
@@ -26,16 +29,26 @@
 .mny-coin-art { display: block; width: min(92px, 100%); height: auto; filter: drop-shadow(0 5px 0 rgb(18 15 18 / .3)); transition: transform .5s var(--spring); }
 .mny-coin:hover .mny-coin-art { transform: translateY(-5px) rotate(-5deg); } .mny-coin[data-down] .mny-coin-art { transform: translateY(3px) scale(.95); transition-duration: .08s; }
 .mny-coin b { font: 400 25px/1.1 var(--big); color: var(--gold); text-decoration: underline dotted .1em color-mix(in srgb, var(--gold) 70%, transparent); text-underline-offset: .2em; } .mny-coin i { font: 500 15px/1.2 var(--say); color: var(--quiet); }
-.mny-or { margin: 22px 0 0; text-align: center; font: 500 17px/1.3 var(--say); color: var(--soft); }
+.mny-or { margin: 22px 0 0; font: 500 17px/1.3 var(--say); color: var(--soft); }
 .mny-code { margin: 14px auto 4px; max-width: 400px; } .mny-code p { margin: 8px 0 0; font: 500 17px/1.38 var(--say); } .mny-code .mny-only { margin-top: 10px; font: 400 22px/1.16 var(--big); } .mny-code .mny-small { font-size: 15px; line-height: 1.36; color: #4a3b56; }
 .mny-code-a { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 16px; } .mny-code-a[data-large] { grid-template-columns: 1fr; justify-items: center; }
 .mny-qr { display: block; transition: transform .4s var(--spring); } .mny-qr[data-down] { transform: scale(.97); } .mny-qr .deposit-qr { display: block; border: 3px solid var(--ink); border-radius: 7px 9px 6px 10px; }
 .mny-code-a p { margin: 6px 0 0; } .mny-code-a .mny-only { margin: 0; } @media (max-width: 349px) { .mny-code-a { gap: 4px 12px; align-items: start; } .mny-code-a .mny-only { font-size: 18px; } .mny-code-a p { font-size: 15px; } }
 .mny-code .mw-address { margin-top: 10px; }
 .mny-told { min-height: 22px; margin: 6px 0 0; text-align: center; font: 600 16px/1.35 var(--say); color: var(--up); } .mny-told-no { color: var(--aside); }
-.mny-ask { margin: 18px 0 0; } .mny-side { margin: 8px 0 0; text-align: center; }
+.mny-ask { margin: 18px 0 0; } .mny-side { margin: 8px 0 0; }
 .mny-deal .mny-deal-n { margin: 0 0 2px; font: 400 26px/1.12 var(--big); } .mny-deal-n b { font-weight: 400; background: linear-gradient(transparent 68%, var(--gold) 68% 94%, transparent 94%); }
+.mny-whys { margin: 10px 0 14px; padding: 0; list-style: none; text-align: start; font: 500 17px/1.4 var(--say); color: var(--soft); } .mny-whys li { padding: 8px 0; overflow-wrap: anywhere; } .mny-whys b { display: block; font: 400 21px/1.2 var(--big); color: var(--num); }
 .mny-costs { margin: 4px 0 0; padding: 0; list-style: none; font: 500 16px/1.35 var(--say); color: var(--soft); } .mny-costs li { display: flex; justify-content: space-between; gap: 6px 18px; padding: 6px 0; flex-wrap: wrap; } .mny-costs b { font-weight: 600; color: var(--on); text-align: end; margin-inline-start: auto; }
+/* take money out: what goes, what stays, and all of it said back */
+.mny-n small { font-size: .64em; opacity: .74; } .mw-row-n > small, .mny-goes small { font: 500 15px/1 var(--say); opacity: .8; } .mw-row-n .mny-n small { font: inherit; font-size: .64em; opacity: .74; }
+.mny-sub { margin: 24px 0 0; font: 400 21px/1.2 var(--big); color: var(--num); }
+.mny-goes { margin: 6px 0 0; padding: 0; list-style: none; font: 400 23px/1.2 var(--big); } .mny-goes li { display: flex; align-items: baseline; gap: 9px; padding: 5px 0; } .mny-goes li > :first-child { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 9px; overflow-wrap: anywhere; }
+.mny-goes li > :first-child:not(:last-child)::after { content: ""; flex: 1; min-width: 16px; height: 0; border-bottom: 3px dotted var(--rule); transform: translateY(-4px); } .mny-goes .mny-goes-s { padding: 8px 0 0; font: 600 15px/1.3 var(--say); color: var(--quiet); }
+.mny-stay { margin: 10px 0 0; font: 500 16px/1.38 var(--say); color: var(--soft); } .mny-stay b { font-weight: 700; color: var(--on); }
+.mny-back-to { margin: 18px 0 2px; font: 600 15px/1.3 var(--say); color: var(--quiet); } .mny-back .mw-address-l, .mw-receipt .mny-back-to + .mw-address .mw-address-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.mny-real { width: fit-content; margin: 16px 0 0; font: 400 22px/1.2 var(--big); background: linear-gradient(transparent 68%, var(--gold) 68% 94%, transparent 94%); }
+.mny-signing { display: grid; justify-items: center; gap: 4px; padding: 26px 0 34px; text-align: center; }
 .mny-fold p { margin: 0 0 8px; font: 500 16px/1.4 var(--say); color: var(--soft); } .mny-raw { overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 .mny-sways .mw-art-in, .mny-sways > :first-child { transform-origin: 50% 0; animation: mny-sway 2.6s ease-in-out infinite alternate; }
 @keyframes mny-sway { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }

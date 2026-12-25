@@ -1,5 +1,6 @@
 "use client";
 /** WHAT IS THERE, WHAT MAY BE DONE WITH IT, AND THE TWO THINGS SOMEBODY COMES HERE FOR: put money in, take money out. */
+import { useEffect } from "react";
 import { usd } from "@/lib/format";
 import { realCashOf } from "@/terminal/account-read";
 import { energyView } from "@/terminal/energy-view";
@@ -19,6 +20,7 @@ import { amount, clock, day, when } from "./figures";
 import { Limits } from "./limits";
 import { More } from "./more";
 import { beltOf, dayOf, ethText, pocketsOf, wallOf } from "./pockets";
+import { wasSent } from "./sent";
 import { standOf } from "./stand";
 import type { Who } from "./who";
 import { MONEY } from "./words";
@@ -29,6 +31,9 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
   const { dollars, wei } = pocketsOf(status), belt = beltOf(o.perDay, dayOf(status), spentToday(feed, nowMs)), wall = wallOf(status, nowMs), stand = who === "own" ? standOf(s.kind) : null, quiet = workerSilentSince(status);
   const worth = had ? worthOf({ kind: who === "own" ? s.kind : who === "check" ? "check" : "stopped", equity: o.mine?.equity ?? null, simulated, realCash: realCashOf(o.account), paperLabel: o.autonomy.moneyLabel, feed, moved: moreOrLess(feed, { simulated, moneyCheck: checked }), stopped: o.stoppedBook?.figures ?? null }) : null;
 
+  // What somebody sent away from here a moment ago is no riddle to them.
+  const mineOut = moved?.way === "out" && wasSent(moved, status?.grant?.smartAccount); useEffect(() => { if (mineOut) seen("left"); }, [mineOut]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useTouched((id) => { const to = who !== "own" ? null : id === "chest" ? "/deposit" : id === "eth" ? "/deposit#ether" : id === "belt" || id === "wall" ? "/limits" : null; if (!to) return false; f.go(to); return true; });
 
   // On a small screen the picture is too low for paper labels: the same two figures stand in the hill then.
@@ -38,7 +43,7 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
   const worthNow = o.mine?.equity ?? null, empty = who === "own" && dollars === 0 && (worthNow === 0 || (worthNow === null && !!feed && feed.measured === null && feed.landed === 0)), noFee = who === "own" && !stand?.void && wei === 0n && status?.gasSponsored !== true;
   const energy = who === "own" && status?.energy ? energyView(status.energy, nowMs / 1000) : null, spent = energy && energy.kind !== "none" && energy.spent ? status!.energy!.resetsAt * 1000 : null;
   return <>
-    {worth && <InSky className="mny-sky">
+    {worth && !rest && <InSky className="mny-sky">
       <Big label={worth.usd === null ? home("worthNone") : say("worth", { usd: usd(worth.usd), name })} roll onPress={() => f.go("/home#holdings")}>{worth.usd === null ? "–" : usd(worth.usd)}</Big>
       <p className="mw-air mny-under">{worth.under?.kind === "recorded" ? worth.usd === null || worth.under.atMs === null ? home("neverRecorded") : home(worth.under.paper ? "lastPractice" : "lastRecorded", { when: when(worth.under.atMs, nowMs) }) : worth.under?.kind === "cash" ? home("realHere") : worth.under?.kind === "practice" ? <><span>{home("realHere")}</span><br /><span>{home("paper", { label: worth.under.label, usd: usd(worth.under.paper) })}</span></> : say("under", { name })}</p>
     </InSky>}
@@ -51,7 +56,7 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
         : who === "stopped" ? <><Say>{say("stopped", { name })}</Say><Boards><Plate href="/withdraw">{say("out")}</Plate></Boards><Golds><Gold href="/home">{say("startAgain")}</Gold></Golds></>
         : who === "check" ? <Checked />
         : <>
-          {moved?.way === "out" && <Line art="warning">{say.with("left", { time: clock(moved.atMs), usd: <b>{amount(moved.usd)}</b>, stop: <Gold small onPress={() => { seen("left"); f.go("/home#stop"); }}>{say("leftStop")}</Gold> })}</Line>}
+          {moved?.way === "out" && !mineOut && <Line art="warning">{say.with("left", { time: clock(moved.atMs), usd: <b>{amount(moved.usd)}</b>, stop: <Gold small onPress={() => { seen("left"); f.go("/home#stop"); }}>{say("leftStop")}</Gold> })}</Line>}
           {stand ? <div className="mny-stand"><Say size="m">{stand.say === "ended" && s.atMs !== null ? home("ended", { day: day(s.atMs, nowMs) }) : home(stand.say === "ended" ? "endedSome" : stand.say)}</Say><Why lines={2}>{home(stand.why)}</Why>{stand.act && <Boards><Plate onPress={() => f.go(o.resignHref)}>{home(stand.act === "chain" ? "signChain" : "renew")}</Plate>{stand.act === "fewer" && <Gold small href="/settings#trading-basket">{home("fewer")}</Gold>}</Boards>}</div> : null}
           {!stand && empty && <Say size="m">{say("empty")}</Say>}
           {low && <p className="mny-pockets"><span><b>{usd(dollars)}</b> {say("dollars")}</span><span data-low={noFee || undefined}><b>{ethText(wei)}</b> {say("fees")}</span></p>}

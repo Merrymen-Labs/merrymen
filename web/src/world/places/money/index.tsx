@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useFrame, useOwner } from "../../frame/frame";
 import { Add } from "./add";
 import { Front } from "./front";
+import { Out } from "./out";
 import { useScene } from "./scene";
 import { whoOf } from "./who";
 
@@ -15,5 +16,6 @@ export default function Money() {
   const { here } = useFrame(), who = whoOf(useOwner()); useScene(who, SPOT[here.page] ?? "");
   if (HUTS.includes(here.page)) return <Huts />;
   if (here.page === "in") return <Add who={who} open={here.open} />;
+  if (here.page === "out") return <Out who={who} />;
   return <Front who={who} more={here.open === "more"} />;
 }

@@ -1,0 +1,64 @@
+/** WHAT LEAVES AND WHAT STAYS, worked out once for the list, for the question before the bow and for the picture. Pure. */
+import type { useRecover } from "../../logic/useRecover";
+import type { LaunchVault } from "./launch-vault";
+import type { NameOf } from "./names";
+import type { MONEY } from "./words";
+
+type Look = Pick<ReturnType<typeof useRecover>, "balances" | "classHoldings" | "otherVaults" | "classVaults" | "unreadable" | "ethLeg">;
+export type Thing = {
+  key: string; /** What the way out calls it, and what a person calls it. */ label: string; coin: string; /** Only the coin itself says that this is its name: its address stands beside it. */ own: boolean; address?: string;
+  /** As the chain has it; null where the engine could not say how much. */ n: string | null; note?: string;
+};
+export type Bag = {
+  /** From the account itself. */ goes: Thing[];
+  /** From the separate vault that is emptied with the same press. */ vault: Thing[];
+  eth: { goes: string; stays: string } | null;
+  /** In yet another vault: not this time. */ later: Thing[];
+  launch: LaunchVault; /** What nobody could read. */ unread: string[];
+  /** Whatever the vaults have to say for themselves. */ notes: string[];
+  /** Nothing is known to stay behind and everything was read, the vaults' own past too. Only then may the bow say "all". */ all: boolean;
+};
+
+/** "1063408.120000" is 1,063,408.12: every digit that counts and no other. Anything that is not a plain number stays as the engine wrote it. */
+export function exact(amount: string): string | null {
+  if (amount === "unknown") return null; const m = /^(\d+)(?:\.(\d+))?(?: raw units)?$/.exec(amount.trim()); if (!m) return amount;
+  const rest = (m[2] ?? "").replace(/0+$/, ""); return m[1]!.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+$)/g, ",") + (rest ? `.${rest}` : "");
+}
+type Raw = { symbol: string; amount: string; token?: string; address?: string; note?: string };
+const plainly: NameOf = (label) => ({ name: label, own: false });
+
+export function bagOf(r: Look, launch: LaunchVault, nameOf: NameOf = plainly): Bag {
+  const things = (list: readonly Raw[]): Thing[] => list.map((b, i) => { const address = b.token ?? b.address, c = nameOf(b.symbol, address); return { key: address ?? `${b.symbol} ${i}`, label: b.symbol, coin: c.name, own: c.own, address, n: exact(b.amount), note: b.note }; });
+  const later = things(r.otherVaults.flatMap((v) => v.holdings)), unread = r.unreadable, notes = r.classVaults.flatMap((v) => (v.note ? [v.note] : []));
+  return {
+    goes: things(r.balances), vault: things(r.classHoldings), eth: r.ethLeg ? { goes: exact(r.ethLeg.recoverable)!, stays: exact(r.ethLeg.reserve)! } : null, later, launch, unread,
+    notes, all: launch.state === "none" && !later.length && !unread.length && !notes.length,
+  };
+}
+/** Discs for the picture: what goes stands in the bag, what stays lies beside it. */
+export function pictureOf(b: Bag) {
+  const disc = (t: Thing) => ({ id: t.key, tag: t.coin.replace(/^\$/, "").slice(0, 6), seed: t.key }), goes = [...b.goes, ...b.vault].map(disc);
+  return { goes: (b.eth ? [...goes.slice(0, 7), { id: "eth", tag: "ETH", seed: "eth" }] : goes.slice(0, 8)), stays: b.later.map(disc).slice(0, 4) };
+}
+
+type Words = { word: keyof typeof MONEY } | { text: string };
+const NOTES: [RegExp, keyof typeof MONEY][] = [[/^Morpho vault shares, shown at/, "nSavings"], [/^Morpho vault shares/, "nSavingsNo"], [/would not state its decimals/, "nRaw"], [/history could not be read in full|could not be decoded/, "nShort"]];
+/** The engine's own remarks in our words. One that nobody foresaw stays as it was written: it is about somebody's money. */
+export function noteWord(note: string): Words { const known = NOTES.find(([r]) => r.test(note)); return known ? { word: known[1] } : { text: note }; }
+
+/** What the engine calls a thing it could not read, in our words. A coin keeps its own name. */
+export function unreadName(label: string, nameOf: NameOf = plainly): { word: keyof typeof MONEY } | { coin: string } {
+  if (/^eth$/i.test(label)) return { word: "uEth" }; if (label === "gas price") return { word: "uFee" }; if (label === "vault value") return { word: "uSavings" };
+  if (/^class vault/.test(label)) return { word: "uVault" }; if (label === "the account") return { word: "uAccount" }; return { coin: nameOf(label).name };
+}
+
+/** Why one coin would not move, without the machinery around it. Null: it gave no reason. */
+export function whyStuck(reason: string): string | null {
+  const m = /following reason:\s*(.+?)\s*(?:Contract Call|Request Arguments|Version:|$)/i.exec(reason), said = (m ? m[1]! : /revert|contract call|did not go through/i.test(reason) ? "" : reason).trim().replace(/[\s.:]+$/, "");
+  return said && !/^0x[0-9a-f]*$/i.test(said) ? said : null;
+}
+/** What is said when a try ended before anything went to that address. Null: the sentence that came is said as it is. */
+export function endedWord(error: string): { say: keyof typeof MONEY; why: keyof typeof MONEY } | null {
+  if (error.startsWith("recovery UserOp reverted on-chain: ")) return { say: "chainNo", why: "chainNoWhy" };
+  if (error.startsWith("refusing to continue: the class vault sweep you approved failed")) return { say: "vaultNo", why: "vaultNoWhy" }; return null;
+}

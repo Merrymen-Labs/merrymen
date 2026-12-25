@@ -1,0 +1,134 @@
+/**
+ * TAKE MONEY OUT, PLAYED THROUGH: who may open it, what is in it and what is not, where it goes, all of it said back, and the
+ * truth afterwards. Above all what never happens: nothing leaves without the bow, and nothing leaves twice.
+ */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { chainSays, engine, found, GRUB, inVault, KEY, MOSS, TO, TX, USDG, VAULT, went } from "./stand-in-engine";
+import { act } from "react";
+import { encodeFunctionResult, pad, toHex } from "viem";
+import { GRANT_TRENCHER, TRENCHER_VAULT_ABI } from "@merrymen/core";
+import { wait } from "../../kit/test-hand";
+import { asked, privy } from "./stand-in-privy";
+import { BOX, GRANT, ME, open, settle, type Standing } from "./stand-in";
+
+type Page = Awaited<ReturnType<typeof open>>; const OTHER = "0x2222222222222222222222222222222222222222", FOURS = TO.slice(2).match(/.{4}/g)!;
+const out = async (s: Standing, look: (p: Page) => void | Promise<void>, o: Parameters<typeof open>[2] & { wallet?: string | null; /** The sign-in service has not said yet what is here. */ late?: boolean; at?: string } = {}) => {
+  engine.reset(); if (set) { set(); set = null; } privy.set({ wallet: o.wallet === undefined ? ME : o.wallet, walletsReady: !o.late }); const p = await open(o.at ?? "/withdraw", s, o); await settle(8); try { await look(p); } finally { await p.done(); }
+};
+/** What the engine shall do in the next test, said after it was reset. */
+let set: (() => void) | null = null; const when = (fn: () => void) => { set = fn; };
+const has = (p: Page, ...words: string[]) => { for (const w of words) assert.ok(p.text().includes(w), `"${w}" is not in: ${p.text()}`); };
+const hasNot = (p: Page, ...words: string[]) => { for (const w of words) assert.ok(!p.text().includes(w), `"${w}" is in: ${p.text()}`); };
+const sent = () => engine.sends.length;
+/** From the bag to the paper that says it all back. */
+const toPaper = async (p: Page, to = TO) => { await p.tap("Where is it going?"); await p.tap("My own wallet"); await p.write("An address on Robinhood Chain that you control", to); await p.tap("Read it back to me"); await settle(6); };
+const stopped = (last: Record<string, unknown> | null): Standing => ({ status: { exists: false, grant: undefined, ...(last ? { last } : {}) }, stopped: { figures: { book: "live", equityUsdg: 21.4, equityAt: 1 } } });
+
+describe("what is in it", () => {
+  it("is looked at once, by itself, and that sends nothing", () => out({}, (p) => {
+    assert.equal(engine.looks.length, 1); assert.equal(engine.looks[0]!.smartAccount, BOX); assert.equal(engine.looks[0]!.ownerAccount?.address, ME); assert.equal(sent(), 0); assert.ok(!asked.includes("signMessage"), "no signature for a look");
+    has(p, "Everything I can send from here.", "USDG", "11.4", "MOSS", "88,200.123456789", "ETH", "0.000984", "0.000216 ETH stays, to pay for it.", "Where is it going?"); hasNot(p, "launch vault", "Not in this bag", "couldn't read");
+  }));
+  it("every digit that leaves stands there, and none that doesn't count", () => { when(() => { engine.look = async () => found({ balances: [{ symbol: "PEPE", address: MOSS, decimals: 18, amount: "1063408.500000000000000001" }, { symbol: "USDG", address: USDG.address, decimals: 6, amount: "20.000000" }] }); }); return out({}, (p) => has(p, "1,063,408.500000000000000001", "USDG20")); });
+  it("a separate vault is emptied with it, and that is said", () => { when(() => { engine.look = async () => found(inVault()); }); return out({}, (p) => has(p, "In a separate vault of yours", "GRUB", "512,000", "It is emptied into the account first. That makes two transactions.")); });
+  it("what lies in yet another vault is named as not in this bag", () => {
+    when(() => { const v = inVault() as { classVaults: object[] }; engine.look = async () => found({ ...v, classVaults: [...v.classVaults, { vault: OTHER, version: 1, holdings: [{ symbol: "FROG", token: MOSS, amount: "9000" }], note: null }] }); });
+    return out({}, (p) => { has(p, "Not in this bag: 9,000 FROG.", "It lies in another vault of yours. Take money out once more afterwards."); });
+  });
+  it("what could not be read is never a nought, and never everything", () => { when(() => { engine.look = async () => found({ unreadable: ["PEPE", "gas price"] }); }); return out({}, async (p) => { has(p, "I couldn't read PEPE, the network fee. That is not zero.", "Try again"); await toPaper(p); has(p, "I couldn't read PEPE, the network fee.", "Send these"); assert.ok(!p.find("Send it all")); }); });
+  it("savings are shares, and it says that shares go", () => { when(() => { engine.look = async () => found({ balances: [{ symbol: "vault", address: OTHER, decimals: 18, amount: "7.9", note: "Morpho vault shares, shown at their USDG value. The shares move; redeem them at your leisure." }] }); }); return out({}, async (p) => { has(p, "Savings", "7.9", "The shares go, not the dollars."); await toPaper(p); has(p, "The shares go, not the dollars."); }); });
+  it("a vault whose past could not be read in full may hold more, so the bow doesn't say all", () => { when(() => { engine.look = async () => found(inVault("512000", "the vault's history could not be read in full, so this list may be short — there may be more in the vault than it shows")); }); return out({}, async (p) => { has(p, "There may be more in it than I show."); await toPaper(p); assert.ok(p.find("Send these")); assert.ok(!p.find("Send it all")); }); });
+  it("nothing in it is said only when all of it was read", () => { when(() => { engine.look = async () => found({ balances: [], nativeRecoverableWei: 0n }); }); return out({}, (p) => { has(p, "There is nothing here to send.", "The little ETH in there is only enough for a fee."); assert.ok(!p.find("Where is it going?")); }); });
+  it("nothing read is not an empty account", () => { when(() => { engine.look = async () => found({ balances: [], nativeRecoverableWei: 0n, unreadable: ["USDG", "PEPE"] }); }); return out({}, (p) => { has(p, "I couldn't read all of it.", "That is not zero."); hasNot(p, "empty", "nothing here"); assert.ok(!p.find("Where is it going?")); }); });
+  it("without ETH nothing can be sent: the address, whole, and no way to a bow", () => { when(() => { engine.look = async () => found({ gasWei: 0n, needsGas: true, nativeRecoverableWei: 0n, nativeReserveWei: 0n }); }); return out({}, (p) => { has(p, "Taking money out costs a little ETH, and there is none.", "ETH only, on Robinhood Chain.", ...BOX.slice(2).match(/.{4}/g)!); assert.ok(!p.find("Where is it going?")); assert.equal(sent(), 0); }); });
+  it("one more coin, by its address, is looked for too", () => out({}, async (p) => { await p.tap("A coin is missing?"); await p.write("The coin's address", GRUB); await p.tap("Look for it too"); await settle(6); assert.equal(engine.looks.length, 2); assert.ok(engine.looks[1]!.grantTokens?.some((t) => t.toLowerCase() === GRUB)); has(p, "I looked for one more coin."); assert.equal(sent(), 0); }));
+});
+
+describe("what stays in the launch vault", () => {
+  const LAUNCH = "0x7e57000000000000000000000000000000007e57", named: Standing = { status: { grant: { ...GRANT, grantFeatures: ["tradeable-v2", GRANT_TRENCHER], trencherVaultAddress: LAUNCH, trencherFactoryAddress: "0x7e57000000000000000000000000000000007e58" } } };
+  const chain = (coins: number, usdg: bigint) => (_u: string, init?: RequestInit) => {
+    const q = JSON.parse(String(init?.body ?? "null")) as { id: number; method: string; params: { to?: string; data?: `0x${string}` }[] } | null; if (!q?.method) return null; const good = (result: string) => Response.json({ jsonrpc: "2.0", id: q.id, result });
+    if (q.method === "eth_getCode") return good("0x60"); if (q.method !== "eth_call") return null; const { to, data } = q.params[0]!;
+    if (to?.toLowerCase() === LAUNCH) return good(encodeFunctionResult({ abi: TRENCHER_VAULT_ABI, functionName: "tokens", result: Array.from({ length: coins }, (_, i) => pad(toHex(i + 1), { size: 20 })) })); return data?.startsWith("0x70a08231") ? good(pad(toHex(usdg), { size: 32 })) : null;
+  };
+  it("is named beside the bag, with the way to have it sold, and again before the bow", async () => {
+    const drafts: string[] = []; await out({ ...named, shell: { setChatDraft: (t: string) => { drafts.push(t); } } }, async (p) => { await settle(8); has(p, "3 coins stay in Robin's launch vault. Only Robin can sell them.", "$4.10 in dollars lies there too."); await toPaper(p); has(p, "3 coins stay in Robin's launch vault."); assert.ok(p.find("Send these")); assert.ok(!p.find("Send it all")); await p.tap("Not yet"); await settle(6); await p.tap("Back"); await settle(6); await p.tap("Ask Robin to sell first"); assert.equal(drafts.length, 1); assert.equal(sent(), 0); }, { answer: chain(3, 4_100_000n) });
+  });
+  it("empty: nothing is said about it, and the bow may say all", () => out(named, async (p) => { await settle(8); hasNot(p, "launch vault"); await toPaper(p); assert.ok(p.find("Send it all")); }, { answer: chain(0, 0n) }));
+  it("nobody could look: that is said, and is not nothing", () => out(named, async (p) => { await settle(8); await wait(1200); has(p, "I couldn't look in the launch vault. Something may stay there."); await toPaper(p); assert.ok(p.find("Send these")); assert.ok(!p.find("Send it all")); }, { answer: () => new Response("busy", { status: 400 }) }));
+});
+
+describe("an install of one's own", () => {
+  const holds = { smartAccount: BOX, explorer: "https://robinhoodchain.blockscout.com", chainId: 4663, balances: [{ symbol: "USDG", amount: "11.4" }], unreadable: [], classVault: null, classHoldings: [], classVaults: [], needsGas: false, hasEth: true };
+  const server = (asked: { method: string; body: Record<string, unknown> | null }[], more: Record<string, unknown> = {}) => (url: string, init?: RequestInit) => {
+    if (!url.endsWith("/api/recover")) return null; const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null; asked.push({ method: init?.method ?? "GET", body });
+    return Response.json(!body ? { ...holds, hasStoredKey: true, hasBundler: true, ...more } : body.mode === "plan" ? holds : { ...holds, txHash: TX, to: body.to, skipped: [] });
+  };
+  it("the key it keeps opens the chest without a question, and only the bow sends", async () => {
+    const calls: { method: string; body: Record<string, unknown> | null }[] = [];
+    await out({ hosted: false, signedIn: true }, async (p) => { await settle(8); has(p, "Everything I can send from here.", "USDG", "11.4"); assert.ok(calls.every((c) => c.body?.mode !== "sweep")); assert.equal(engine.looks.length, 0, "not through this browser"); await toPaper(p); assert.ok(calls.every((c) => c.body?.mode !== "sweep"));
+      await p.tap(/^Send (it all|these)$/); await settle(8); const sweeps = calls.filter((c) => c.body?.mode === "sweep"); assert.equal(sweeps.length, 1); assert.equal(String(sweeps[0]!.body!.to).toLowerCase(), TO); has(p, "Gone.", ...FOURS); assert.equal(sent(), 0); }, { wallet: null, answer: server(calls) });
+  });
+});
+
+describe("where it goes", () => {
+  const where = (fn: (p: Page) => Promise<void>) => out({}, async (p) => { await p.tap("Where is it going?"); await fn(p); assert.equal(sent(), 0); });
+  it("one wrong letter is found before anybody signs", () => where(async (p) => { await p.tap("My own wallet"); await p.write(/that you control/, "0x3f5CE5FBFe3E9af3971dD833D26bA9b5C936f0bF"); has(p, "One letter in it is wrong. Copy it once more."); await p.tap("Read it back to me"); hasNot(p, "This goes"); }));
+  it("half an address, the account itself and a coin are no destination", () => where(async (p) => { await p.tap("My own wallet"); for (const [typed, said] of [["0x1111", "That isn't a full address yet."], [BOX.toLowerCase(), "That is where the money already is."], [USDG.address, "That is the address of a coin, not of a wallet."]] as const) { await p.write(/that you control/, typed); has(p, said); await p.tap("Read it back to me"); hasNot(p, "This goes"); } }));
+  it("to an exchange only after they said yes themselves", () => where(async (p) => { await p.tap("An exchange app"); has(p, "Ask them first: do you take USDG and these coins on Robinhood Chain? If not, this money can be lost."); await p.write(/they gave you/, TO); await p.tap("Read it back to me"); hasNot(p, "This goes"); await p.tap("They told me yes"); await p.tap("Read it back to me"); await settle(6); has(p, "This goes"); }));
+  it("going from the exchange to the own wallet and back asks again", () => where(async (p) => { await p.tap("An exchange app"); await p.tap("They told me yes"); await p.tap("My own wallet"); await p.tap("An exchange app"); await p.write(/they gave you/, TO); await p.tap("Read it back to me"); hasNot(p, "This goes"); }));
+});
+
+describe("said back, and the bow", () => {
+  it("everything that goes, how much, and the whole address stand there before anything is signed", () => { when(() => { engine.look = async () => found(inVault()); }); return out({}, async (p) => { await toPaper(p); has(p, "This goes", "GRUB", "512,000", "USDG", "11.4", "MOSS", "88,200.123456789", "0.000984", "0.000216 ETH stays", ...FOURS, "This is real. It can't be undone.", "Send it all"); assert.equal(sent(), 0); }); });
+  it("the bow sends once, to that address, with the vault that was shown", () => { when(() => { engine.look = async () => found(inVault()); }); return out({}, async (p) => { await toPaper(p); const bow = p.find("Send it all")!; await p.tap("Send it all"); await act(async () => { bow.click(); bow.click(); }); await settle(6); assert.equal(sent(), 1); assert.equal(engine.sends[0]!.to.toLowerCase(), TO); assert.deepEqual(engine.sends[0]!.vault, { vault: VAULT, tokens: [GRUB] }); assert.equal(engine.sends[0]!.wallet.smartAccount, BOX); }); });
+  it("Not yet is a no, and the bag is there again", () => out({}, async (p) => { await toPaper(p); await p.tap("Not yet"); await settle(6); hasNot(p, "This goes"); assert.equal(sent(), 0); }));
+  it("one step back is a no", () => out({}, async (p) => { await toPaper(p); await act(async () => { p.dom.window.history.back(); await new Promise((r) => setTimeout(r, 30)); }); await settle(6); hasNot(p, "This goes", "Signing."); assert.equal(sent(), 0); }));
+  it("an address in the browser's line opens no paper and sends nothing", async () => { for (const at of ["/withdraw#say", "/withdraw#where"]) await out({}, (p) => { has(p, "Everything I can send from here."); hasNot(p, "This goes", "Read it back"); assert.equal(sent(), 0); }, { at }); });
+  it("while it is signed the page stays, and nothing else is offered", async () => {
+    let land: (r: object) => void = () => {}; when(() => { engine.send = () => new Promise((r) => { land = r as never; }); });
+    await out({}, async (p) => { await toPaper(p); await p.tap("Send it all"); await settle(4); has(p, "Signing.", "Leave this page open."); assert.ok(!p.find("Back")); assert.ok(!p.find(/Send/));
+      // Another reading, even another login, does not take it away.
+      await p.become({ signedIn: false }); has(p, "Signing."); await act(async () => { p.dom.window.history.back(); await new Promise((r) => setTimeout(r, 30)); }); has(p, "Signing."); await act(async () => land(went(TO))); await settle(6); has(p, "Gone."); assert.equal(sent(), 1); });
+  });
+});
+
+describe("and afterwards the truth", () => {
+  it("gone: to where, what, with the chain's own page, and the account is read again", async () => { let read = 0; await out({ shell: { refreshAccount: () => { read++; } } }, async (p) => { await toPaper(p); await p.tap("Send it all"); await settle(6); has(p, "Gone.", "Gone to", ...FOURS, "USDG", "11.4", "0.000984", "I may still trade anything you send here, unless you stop me."); assert.ok(p.find("See it on the chain")?.getAttribute("href")?.endsWith(`/tx/${TX}`)); assert.equal(read, 1); assert.ok(!p.find(/Send/)); }); });
+  it("what refused to move is named beside what went", () => { when(() => { engine.send = async (_w, to) => went(to, { skipped: [{ symbol: "MOSS", reason: "it would not move" }], balances: [USDG] }); }); return out({}, async (p) => { await toPaper(p); await p.tap("Send it all"); await settle(6); has(p, "Gone.", "Left behind, they refused to move: MOSS."); }); });
+  it("nothing moved is not called gone", () => { when(() => { engine.send = async (_w, to) => went(to, { txHash: null, skipped: [{ symbol: "MOSS", reason: "it would not move" }] }); }); return out({}, async (p) => { await toPaper(p); await p.tap("Send it all"); await settle(6); has(p, "Nothing moved.", "Every coin refused to be sent.", "MOSS", "it would not move"); hasNot(p, "Gone"); }); });
+  it("nothing left to send is no refusal", () => { when(() => { engine.send = async (_w, to) => went(to, { txHash: null, balances: [] }); }); return out({}, async (p) => { await toPaper(p); await p.tap("Send it all"); await settle(6); has(p, "Nothing moved.", "When I came to send, there was nothing left in it."); hasNot(p, "refused"); }); });
+  it("a lost answer: nobody knows, and there is no way to send again before a look", () => { when(() => { engine.send = async () => { throw new Error("Timed out while waiting for User Operation"); }; }); return out({}, async (p) => {
+    await toPaper(p); await p.tap("Send it all"); await settle(6); has(p, "I don't know if it went.", "Look before you try again."); hasNot(p, "Nothing was sent", "Gone."); assert.ok(!p.find("Try again")); assert.ok(!p.find(/Send/)); assert.ok(p.find("Look on the chain")?.getAttribute("href")?.toLowerCase().includes(BOX.toLowerCase()));
+    // Not even after the page was told something new.
+    await p.become({ equity: 3 }); has(p, "I don't know if it went."); const looks = engine.looks.length; await p.tap("I looked. Show me what is in it"); await settle(6); assert.equal(engine.looks.length, looks + 1); has(p, "Everything I can send from here."); assert.equal(sent(), 1);
+  }); });
+  it("a look that fails after a lost answer still doesn't open the way to a second send", () => { when(() => { engine.send = async () => { throw new Error("fetch failed"); }; }); return out({}, async (p) => { await toPaper(p); await p.tap("Send it all"); await settle(6); engine.look = async () => { throw new Error("the chain did not answer"); }; await p.tap("I looked. Show me what is in it"); await settle(6); has(p, "I don't know if it went.", "I couldn't look again."); await p.tap("The exact words"); has(p, "the chain did not answer"); assert.ok(!p.find("Where is it going?")); assert.equal(sent(), 1); }); });
+  it("refused before anything left: that is said, and trying again reads all of it back again", () => { when(() => { engine.send = async () => { throw new Error("the site would not issue a recovery ticket"); }; }); return out({}, async (p) => { await toPaper(p); await p.tap("Send it all"); await settle(6); has(p, "Nothing was sent.", "the site would not issue a recovery ticket"); await p.tap("Try again"); await settle(6); has(p, "This goes", ...FOURS); assert.equal(sent(), 1, "a second try needs a second bow"); }); });
+  it("the separate vault didn't open: nothing went there, and only a look comes next", () => { when(() => { engine.look = async () => found(inVault()); engine.send = async () => { throw new Error("refusing to continue: the class vault sweep you approved failed (timed out). The account sweep has NOT been attempted, so nothing has moved. Your tokens are still in the vault."); }; }); return out({}, async (p) => {
+    await toPaper(p); await p.tap("Send it all"); await settle(6); has(p, "Nothing went to that address.", "Emptying the separate vault didn't go through"); assert.ok(!p.find("Try again")); assert.ok(!p.find(/Send/)); const looks = engine.looks.length; await p.tap("Look again"); await settle(6); assert.equal(engine.looks.length, looks + 1); assert.equal(sent(), 1);
+  }); });
+  it("the chain refused it: said as that, with what it may have cost", () => { when(() => { engine.send = async () => { throw new Error(`recovery UserOp reverted on-chain: ${TX}`); }; }); return out({}, async (p) => { await toPaper(p); await p.tap("Send it all"); await settle(6); has(p, "The chain refused it.", "Nothing went to that address. A small fee may be spent."); hasNot(p, "Gone."); assert.ok(!p.find("Try again")); }); });
+  it("more lies in another vault: that is offered, from the beginning", () => {
+    when(() => { const v = inVault() as { classVaults: object[] }; engine.look = async () => found({ ...v, classVaults: [...v.classVaults, { vault: OTHER, version: 1, holdings: [{ symbol: "FROG", token: MOSS, amount: "9000" }], note: null }] }); });
+    return out({}, async (p) => { await toPaper(p); assert.ok(p.find("Send these")); await p.tap("Send these"); await settle(6); has(p, "More of yours lies in another vault."); const looks = engine.looks.length; await p.tap("Take that out too"); await settle(8); assert.equal(engine.looks.length, looks + 1); has(p, "Everything I can send from here."); assert.equal(sent(), 1); });
+  });
+});
+
+describe("whose hand signs", () => {
+  it("a stopped owner, with the account the server still names", () => out(stopped({ smartAccount: BOX, chainId: 4663, owner: ME }), async (p) => { assert.equal(engine.looks[0]?.smartAccount, BOX); has(p, "Everything I can send from here."); await toPaper(p); await p.tap("Send it all"); await settle(6); has(p, "Gone."); hasNot(p, "I may still trade"); assert.equal(sent(), 1); }));
+  it("a new browser: signed in with us, and the wallet isn't here", () => out({}, (p) => { has(p, "Connect once more, so I can sign.", "The same email or X brings it.", "I have a recovery key"); assert.equal(engine.looks.length, 0); assert.equal(p.container.querySelectorAll("input,textarea").length, 0); }, { wallet: null }));
+  it("while the sign-in service is still coming, nobody is asked to connect again; after four seconds they are", () => out({}, async (p) => { await act(async () => privy.set({ walletsReady: false })); has(p, "Looking for your wallet in this browser."); hasNot(p, "Connect once more"); await wait(4100); has(p, "Connect once more, so I can sign."); }, { wallet: null, late: true }));
+  it("the wallet comes while they wait: the look begins by itself", () => out({}, async (p) => { has(p, "Looking for your wallet"); assert.equal(engine.looks.length, 0); await act(async () => privy.set({ walletsReady: true, wallet: ME })); await settle(8); assert.equal(engine.looks.length, 1); has(p, "Everything I can send from here."); }, { wallet: null, late: true }));
+  it("an account made with another email or X: both are named, and no key is asked for", () => out({}, (p) => { has(p, "This money belongs to another sign-in.", ...ME.slice(2).match(/.{4}/g)!, ...OTHER.slice(2).match(/.{4}/g)!, "Sign out, and take the other"); assert.equal(engine.looks.length, 0); assert.equal(p.container.querySelectorAll("input,textarea").length, 0); }, { wallet: OTHER }));
+  it("nobody signed in is asked first which way they have", () => out({ signedIn: false }, async (p) => { has(p, "First show me that it is yours.", "Sign in", "I have a recovery key"); assert.equal(engine.looks.length, 0); assert.equal(p.container.querySelectorAll("input,textarea").length, 0); }, { wallet: null }));
+  it("the holder of a bare key: it opens only when they press, stays in this browser, and says which account it was", async () => {
+    await out({ signedIn: false }, async (p) => {
+      await p.tap("I have a recovery key"); await settle(6); const field = p.container.querySelector<HTMLInputElement>("input[type=password]"); assert.ok(field, "the key is not shown while it is typed"); await p.write("Your recovery key", "0x1234"); await p.tap("Take a look"); assert.equal(engine.looks.length, 0);
+      await p.write("Your recovery key", KEY); assert.equal(engine.looks.length, 0, "not before they ask for it"); await p.tap("Take a look"); await settle(8); assert.equal(engine.looks.length, 1); assert.equal(engine.looks[0]!.ownerKey, KEY); has(p, "The account this key opens:");
+      assert.ok(!JSON.stringify(p.sent).includes(KEY.slice(2, 40)), "the key goes to nobody"); assert.ok(!p.dom.window.location.href.includes(KEY.slice(2, 40))); assert.ok(!JSON.stringify({ ...p.dom.window.localStorage, ...p.dom.window.sessionStorage }).includes(KEY.slice(2, 40)), "and is not kept");
+    }, { wallet: null, answer: chainSays });
+  });
+  it("a permission made with a recovery key asks for that key and names the account", () => out({ status: { grant: { ...GRANT, binding: undefined, owner: OTHER } } }, (p) => { has(p, "Which key opens it?", "This account was made with a recovery key.", ...BOX.slice(2).match(/.{4}/g)!); assert.equal(engine.looks.length, 0); }, { wallet: null }));
+});

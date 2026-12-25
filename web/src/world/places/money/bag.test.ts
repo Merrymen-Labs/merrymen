@@ -1,0 +1,70 @@
+/** WHAT LEAVES, WHERE TO, AND UNDER WHICH NAME: the parts of a withdrawal that can be worked out without a page. */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { bagOf, endedWord, exact, noteWord, pictureOf, unreadName, whyStuck } from "./bag";
+import { NOTHING_LEFT } from "../../logic/may-have-gone";
+import { ownName, short } from "./names";
+import { cleaned, whereOf } from "./pay";
+import { MONEY } from "./words";
+
+type Look = Parameters<typeof bagOf>[0]; const none = { state: "none" } as const, USDG = "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168";
+const look = (more: Partial<Look> = {}): Look => ({ balances: [{ symbol: "USDG", amount: "11.4" }], classHoldings: [], otherVaults: [], classVaults: [], unreadable: [], ethLeg: { recoverable: "0.000984", reserve: "0.000216" }, ...more }) as Look;
+
+describe("how much", () => {
+  it("every digit that counts, and no other", () => { for (const [raw, said] of [["1063408.120000", "1,063,408.12"], ["20.000000", "20"], ["0.000000000000000001", "0.000000000000000001"], ["0", "0"], ["007.5", "7.5"], ["1000", "1,000"]] as const) assert.equal(exact(raw), said); });
+  it("what nobody could count is not called nought", () => assert.equal(exact("unknown"), null));
+  it("a raw count is a number too, and anything unforeseen stays as it was written", () => { assert.equal(exact("1063408 raw units"), "1,063,408"); assert.equal(exact("1e21"), "1e21"); assert.equal(exact("-3"), "-3"); });
+});
+
+describe("may it say all", () => {
+  it("only when everything was read and nothing is known to stay", () => assert.equal(bagOf(look(), none).all, true));
+  const not: [string, Partial<Look>, Parameters<typeof bagOf>[1]][] = [
+    ["something could not be read", { unreadable: ["PEPE"] }, none], ["the network fee could not be read", { unreadable: ["gas price"] }, none], ["another vault holds something", { otherVaults: [{ vault: "0x1", version: 1, note: null, holdings: [{ symbol: "FROG", token: "0x2", amount: "9" }] }] } as Partial<Look>, none],
+    ["a vault's past is not complete", { classVaults: [{ vault: "0x1", version: 1, note: "3 of this vault's own log entries could not be decoded by this build, so its history is incomplete — update before trusting this list", holdings: [] }] } as Partial<Look>, none],
+    ["the launch vault holds coins", {}, { state: "holds", coins: 2, usdg: 0 }], ["the launch vault could not be read", {}, { state: "unread" }], ["nobody has looked there yet", {}, { state: "reading" }],
+  ];
+  for (const [why, more, launch] of not) it(`not while ${why}`, () => assert.equal(bagOf(look(more), launch).all, false));
+});
+
+describe("the engine's remarks", () => {
+  it("are said in words people use", () => {
+    for (const [note, key] of [["Morpho vault shares, shown at their USDG value. The shares move; redeem them at your leisure.", "nSavings"], ["Morpho vault shares — held, but the vault would not price them. They sweep regardless.", "nSavingsNo"], ["held, but the token would not state its decimals, so this is its raw count. It sweeps regardless.", "nRaw"], ["the vault's history could not be read in full, so this list may be short — there may be more in the vault than it shows", "nShort"]] as const) {
+      const w = noteWord(note); assert.deepEqual(w, { word: key }); assert.ok(MONEY[key].length > 20);
+    }
+  });
+  it("and one that nobody foresaw is shown as it is, not swallowed", () => assert.deepEqual(noteWord("the coin charges a tax on every transfer"), { text: "the coin charges a tax on every transfer" }));
+  it("what could not be read has a name", () => { for (const [label, key] of [["ETH", "uEth"], ["gas price", "uFee"], ["vault value", "uSavings"], ["class vault factory 0xabc", "uVault"], ["class vault", "uVault"], ["the account", "uAccount"]] as const) assert.deepEqual(unreadName(label), { word: key }); assert.deepEqual(unreadName("PEPE"), { coin: "PEPE" }); });
+});
+
+describe("why it didn't go", () => {
+  it("a coin's own reason is taken out of the machinery around it", () => {
+    assert.equal(whyStuck('The contract function "transfer" reverted with the following reason: transfer is switched off by this coin Contract Call: address: 0x12'), "transfer is switched off by this coin");
+    assert.equal(whyStuck("the following reason: paused."), "paused"); assert.equal(whyStuck("it would not move"), "it would not move");
+  });
+  it("no reason is no reason, and nothing is made up", () => { for (const r of ['The contract function "transfer" reverted with the following signature: 0x3ee5aeb5', "execution reverted", "", "the following reason: 0x"]) assert.equal(whyStuck(r), null); });
+  it("a try that ended early says that nothing went to that address, and never that nothing moved at all", () => {
+    for (const [error, key] of [["recovery UserOp reverted on-chain: 0xabc", "chainNo"], ["refusing to continue: the class vault sweep you approved failed (timed out). The account sweep has NOT been attempted, so nothing has moved. Your tokens are still in the vault.", "vaultNo"]] as const) {
+      const w = endedWord(error); assert.equal(w?.say, key); assert.ok(NOTHING_LEFT.some((start) => error.startsWith(start)), "only what the careful list knows"); assert.match(`${MONEY[w!.say]} ${MONEY[w!.why]}`, /Nothing went to that address/); assert.doesNotMatch(`${MONEY[w!.say]} ${MONEY[w!.why]}`, /nothing (has )?moved|still in the vault/i);
+    }
+    assert.equal(endedWord("the site would not issue a recovery ticket"), null);
+  });
+});
+
+describe("the picture", () => {
+  it("has a disc for everything that goes and lays aside what stays", () => { const b = bagOf(look({ otherVaults: [{ vault: "0x1", version: 1, note: null, holdings: [{ symbol: "$FROGGYFROG", token: "0x2", amount: "9" }] }] } as Partial<Look>), none), p = pictureOf(b); assert.deepEqual(p.goes.map((d) => d.tag), ["USDG", "ETH"]); assert.deepEqual(p.stays.map((d) => d.tag), ["FROGGY"]); });
+  it("never more than the bag can hold", () => { const p = pictureOf(bagOf(look({ balances: Array.from({ length: 30 }, (_, i) => ({ symbol: `C${i}`, amount: "1" })) }), none)); assert.equal(p.goes.length, 8); assert.equal(p.goes.at(-1)!.tag, "ETH"); });
+});
+
+describe("where it may go", () => {
+  const ME = "0x3f5CE5FBFe3E9af3971dD833D26bA9b5C936f0bE", BOX = "0x7a1f2b9c4d5e6f708192a3b4c5d6e7f8091a2b3c", known = { account: BOX, coins: [USDG, null, undefined] };
+  it("a whole address, however it was written", () => { for (const a of [ME, ME.toLowerCase(), `  ${ME}\n`]) assert.equal(whereOf(a, known), "ok"); assert.equal(whereOf(cleaned(`0x${ME.slice(2).toUpperCase()}`), known), "ok"); });
+  it("nothing, half of one, one letter wrong", () => { assert.equal(whereOf("  ", known), "none"); assert.equal(whereOf("0x3f5C", known), "part"); assert.equal(whereOf("robin.eth", known), "part"); assert.equal(whereOf(ME.slice(0, -1) + "F", known), "typo"); assert.equal(whereOf(ME.replace("CE5", "cE5"), known), "typo"); });
+  it("neither where it already is nor a coin", () => { assert.equal(whereOf(BOX, known), "own"); assert.equal(whereOf(USDG, known), "coin"); });
+  it("what was typed is never changed into something else", () => { assert.equal(cleaned("0x12"), "0x12"); assert.equal(cleaned(ME), ME); });
+});
+
+describe("a coin's name", () => {
+  it("one that calls itself like the dollar coin is only a coin called so", () => { assert.equal(ownName("USDG", "0x9900000000000000000000000000000000000099"), "a coin called USDG"); assert.equal(ownName("USDG", USDG), "USDG"); });
+  it("an address, nothing at all, or signs nobody sees are no name", () => { for (const said of ["0x7a1f2b9c4d", "", null, 12, "​"]) assert.equal(ownName(said, "0x99"), null); });
+  it("beside a name the ends of its address are enough", () => assert.equal(short("0x7A1F2B9C4D5E6F708192A3B4C5D6E7F8091A2B3C"), "0x7a1f…2b3c"));
+});
