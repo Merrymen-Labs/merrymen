@@ -173,7 +173,7 @@ import { custodyAddressesOf } from "./custody";
 import { scanFleetCapital } from "./chain-capital";
 import { getFollowStore, MAX_FOLLOWS } from "./follow-store";
 import { MIRROR_STATE_DDL, mirrorCountsLine, mirrorTenant, openChildLedger } from "./ledger-mirror";
-import { assertLedgerSourceContinuity } from "./ledger-safeguard";
+import { assertLedgerSourceContinuity, holdsPendingCopy, interruptedCopyDoubt, pendingCopyRecord, type CopyDoubt, type CopyWitness } from "./ledger-safeguard";
 import { LEDGER_IMPORT_PENDING_FILE, restoreLedgerImport, registerLedgerSource, registerAttestedGapSource, ensureLedgerResumeSchema, invalidateLedgerImportsUnlessListed } from "./ledger-import";
 import {
   ATTESTED_SEED_FILE, CHAIN_CHECK_FRESH_MS, CHAIN_HELD_NEXT, CHAIN_REFUSAL, GAP_WINDOW_SEC, RESUME_USDG, applyResumeApprovals, archiveTenantHome, chainGapCheck, chainRefusal, completeAttestedSeed,
@@ -3838,7 +3838,7 @@ async function mirrorGuardedLedger(tenant: string, child: Db, shared: Db, home =
     // Check the original witnesses BEFORE mirrorTenant can advance any cursor.
     // Retrying a rebuilt source after that advancement can otherwise erase the
     // shared position on the second pass, once its rewind evidence is gone.
-    await assertLedgerSourceContinuity(child, shared, tenant);
+    const witnesses: CopyWitness[] = await assertLedgerSourceContinuity(child, shared, tenant);
     if (stillOwned && !stillOwned()) throw new Error("Ledger mirror ownership changed during its continuity proof.");
     // A PERPS WORKER'S ACCOUNT, AS THIS PROCESS HANDED IT OVER (perpsSlotAccounts):
     // the mirror copies only that account's perp rows, and once the Perps
@@ -3865,7 +3865,11 @@ async function mirrorGuardedLedger(tenant: string, child: Db, shared: Db, home =
       if (stillOwned && !stillOwned()) throw new Error("Ledger mirror ownership changed while its account was read.");
     }
     const marker = path.join(home, LEDGER_SOURCE_BLOCK);
-    writeFileAtomicSync(marker, JSON.stringify({ version: 1, state: "pending-mirror" }), 0o600, { durable: true });
+    // WHAT THE COPY STARTS FROM goes into its marker: if it is cut off here,
+    // the next supervisor can compare instead of refusing for good
+    // (interruptedCopySettled).
+    const book = String(lstatSync(path.join(home, "merrymen.db"), { bigint: true }).ino);
+    writeFileAtomicSync(marker, pendingCopyRecord(book, witnesses), 0o600, { durable: true });
     const report = await mirrorTenant({ tenant, child, shared, ...(account ? { account } : {}) });
     if (stillOwned && !stillOwned()) throw new Error("Ledger mirror ownership changed during its copy; retain the recovery barrier.");
     if (report.restarted && Object.keys(report.restarted).length) {
@@ -3877,6 +3881,82 @@ async function mirrorGuardedLedger(tenant: string, child: Db, shared: Db, home =
     fsyncDirSync(home);
     return report;
   });
+}
+
+/** Why an agent's book is not trusted, in one word, and since when: the log says it whole, the heartbeat counts it. */
+type BookDoubt = CopyDoubt | "book-lost" | "unreadable";
+const COPY_DOUBT_SAID: Record<BookDoubt, string> = {
+  "no-record": "its marker holds no record to compare (an older build wrote it, or an operator's repair is under way)",
+  "other-file": "its book is not the file that was being copied",
+  "rows-missing": "its book lacks a row that was already copied",
+  "cursor-behind": "the shared copy has gone back since",
+  "book-lost": "its book went missing while it was trading",
+  unreadable: "its book or its marker cannot be read",
+};
+const copyDoubts = new Map<string, { why: BookDoubt; since: number; askedAt: number }>();
+/** Nothing changes a doubt by itself, so it is not asked again on every pass. */
+const COPY_DOUBT_RECHECK_MS = 5 * 60_000;
+
+/**
+ * A COPY THE LAST SUPERVISOR NEVER FINISHED, settled before its agent is
+ * passed over. The marker says what the copy started from, and the comparison
+ * (ledger-safeguard.ts interruptedCopyDoubt) says whether the book is still
+ * the one it was made from. Proven, the marker goes and the next copy goes on
+ * where this one stopped. In any doubt it stays, the agent stays stopped, and
+ * the doubt is said by name.
+ *
+ * Only with the tenant's lease in hand and none of its processes running (the
+ * spawn loop, its one caller, has passed over every tenant with one), so
+ * neither side moves meanwhile. A database that does not answer decides
+ * nothing: asked again on the next pass.
+ */
+async function interruptedCopySettled(tenant: `0x${string}`): Promise<boolean> {
+  const home = childHome(tenant), file = path.join(home, LEDGER_SOURCE_BLOCK);
+  const known = copyDoubts.get(tenant);
+  if (known && Date.now() - known.askedAt < COPY_DOUBT_RECHECK_MS) return false;
+  const doubt = (why: BookDoubt): false => {
+    copyDoubts.set(tenant, { why, since: known?.why === why ? known.since : Math.floor(Date.now() / 1000), askedAt: Date.now() });
+    sayTenantAlert(`copy:${tenant}`, `[alert] ${tenant}: its last ledger copy was cut off and cannot be proven whole — ${COPY_DOUBT_SAID[why]}; it stays stopped, and its book and home are kept`);
+    return false;
+  };
+  if (blockedLedgerHomes.has(home)) return doubt("book-lost");
+  let marker: string;
+  try { marker = readFileSync(file, "utf8"); } catch { return doubt("unreadable"); }
+  if (!holdsPendingCopy(marker)) return doubt(/"missing-live-source"/.test(marker) ? "book-lost" : "no-record");
+  const url = process.env.DATABASE_URL;
+  if (!url && !retirementMemoryStoreForTest) return doubt("no-record");
+  let lease = leases.get(tenant), taken = false;
+  if (!lease) {
+    try { lease = (await acquireTenantLease(tenant)) ?? undefined; }
+    catch (e) { log(`${tenant}: lease attempt failed, its cut-off copy is looked at next pass: ${e instanceof Error ? e.message : String(e)}`); }
+    if (!lease) return false;
+    leases.set(tenant, lease);
+    taken = true;
+  }
+  const handle = openChildLedger(home);
+  let settled = false;
+  try {
+    if (!handle) return doubt("unreadable");
+    const book = String(lstatSync(path.join(home, "merrymen.db"), { bigint: true }).ino);
+    const shared = retirementMemoryStoreForTest?.shared ?? await makePgDb(url!);
+    const why = await mirrorSerially(tenant, () => interruptedCopyDoubt({ marker, book, child: handle.db, shared, tenant }));
+    if (why) return doubt(why);
+    // Nothing between the comparison and here may have moved: the same lease,
+    // still good, and the same marker.
+    if (leases.get(tenant) !== lease || !lease.healthy() || localMemoryWriterPresent(tenant) || readFileSync(file, "utf8") !== marker) return false;
+    rmSync(file);
+    fsyncDirSync(home);
+    copyDoubts.delete(tenant);
+    settled = true;
+    log(`${tenant}: its last ledger copy was cut off; the book is the one it was made from and every copied row is in it — the next copy goes on from there`);
+    return true;
+  } catch (e) {
+    sayTenantAlert(`copy:${tenant}`, `[alert] ${tenant}: its cut-off ledger copy could not be compared this time (${errorKind(e)}) — it stays stopped until it can be`);
+    return false;
+  } finally {
+    handle?.close();
+    if (taken && !settled) await releaseLease(tenant);
+  }
 }
 
 /** Re-arm must pass the same original-cursor check, including after a restart. */
@@ -7865,7 +7945,10 @@ export async function reconcile(): Promise<void> {
     // whose new book is not registered yet (ledger-resume.ts): spawnChild
     // archives exactly that home, whole, under this lease, before anything
     // else can touch it. The fence still refuses every other blocked home.
-    if (ledgerSourceBlocked(childHome(lc), false) && !resumePendingTenants.has(lc)) continue;
+    //
+    // AND A COPY CUT OFF BY THE LAST SUPERVISOR'S END, OR BY ITS WORKER'S, is
+    // compared first: proven whole, the agent goes on (interruptedCopySettled).
+    if (ledgerSourceBlocked(childHome(lc), false) && !resumePendingTenants.has(lc) && !(await interruptedCopySettled(lc))) continue;
     /**
      * A TENANT THE RESTART POLICY GAVE UP ON IS NOT A TENANT THAT ISN'T RUNNING.
      *
