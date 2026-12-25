@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { autonomyOf } from "@merrymen/core";
-import { positionFigures, positionsOf } from "./account";
+import { positionsOf } from "./account";
 import type { LiveMine } from "./live";
 
 const mine = (positions: NonNullable<LiveMine["positions"]>): LiveMine => ({
@@ -49,17 +49,13 @@ const position = (over: Partial<NonNullable<LiveMine["positions"]>[number]>) => 
 describe("a position with a known return", () => {
   it("keeps its value in the mapping, with the % as a separate figure", () => {
     const [p] = positionsOf(mine([position({})]));
-    const f = positionFigures(p!);
-    assert.equal(f.value, "$12.00", "the money figure survives a known %");
-    assert.equal(f.pct, "+20.00%");
-    assert.equal(f.tone, "up");
+    assert.equal(p!.detail, "$12.00", "the money figure survives a known %");
+    assert.equal(p!.pnl, 20);
   });
 
   it("a position with no % still prints its value and says why there is none", () => {
     const [p] = positionsOf(mine([position({ costUsd: null, pnlPct: null })]));
-    const f = positionFigures(p!);
-    assert.match(f.value, /^\$12\.00 · cost unknown$/);
-    assert.equal(f.pct, null);
-    assert.equal(f.tone, "");
+    assert.equal(p!.detail, "$12.00 · cost unknown");
+    assert.equal(p!.pnl, null);
   });
 });

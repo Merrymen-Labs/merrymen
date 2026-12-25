@@ -26,7 +26,7 @@ import { describe, it } from "node:test";
 
 import { CAP_FIELD, parseAmount } from "@/lib/parse-amount";
 import { barInterval, withGaps } from "./bars";
-import { dailyChange, spentToday } from "./account";
+import { dailyChange } from "./account";
 import { elapsed, countdown } from "./clock";
 import {
   ageOf,
@@ -241,31 +241,6 @@ describe("the book's own figures", () => {
     assert.ok(pct !== null && Math.abs(pct - 10) < 1e-9);
   });
 
-  it("spentToday counts only today's landed buys and sells", () => {
-    const now = Date.UTC(2026, 8, 5, 12, 0, 0);
-    const midnight = new Date(now);
-    midnight.setHours(0, 0, 0, 0);
-    const t = (offsetSec: number) => Math.floor(midnight.getTime() / 1000) + offsetSec;
-    const moves = [
-      { action: "buy", outcome: "landed", at: t(60), sizeUsdg: 10 },
-      { action: "sell", outcome: "landed", at: t(120), sizeUsdg: 5 },
-      { action: "buy", outcome: "refused", at: t(180), sizeUsdg: 100 },
-      { action: "hold", outcome: "landed", at: t(240), sizeUsdg: 100 },
-      { action: "buy", outcome: "landed", at: t(-3600), sizeUsdg: 100 },
-      { action: "buy", outcome: "landed", at: Math.floor(now / 1000) + 3600, sizeUsdg: 100 },
-    ];
-    assert.equal(spentToday(mine({ moves: moves as LiveMine["moves"] }), now), 15);
-  });
-
-  it("a refused trade spent nothing, and must not count against the day", () => {
-    const now = Date.UTC(2026, 8, 5, 12, 0, 0);
-    const midnight = new Date(now);
-    midnight.setHours(0, 0, 0, 0);
-    const moves = [
-      { action: "buy", outcome: "refused", at: Math.floor(midnight.getTime() / 1000) + 60, sizeUsdg: 999 },
-    ];
-    assert.equal(spentToday(mine({ moves: moves as LiveMine["moves"] }), now), 0);
-  });
 });
 
 describe("strategy identity survives a round trip", () => {

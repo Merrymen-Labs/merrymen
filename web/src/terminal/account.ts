@@ -1,4 +1,4 @@
-import {money, pctPts, type LiveMine, type Thesis} from "./live";
+import {money, type LiveMine, type Thesis} from "./live";
 import type { OrderReceipt } from "@/lib/order-state";
 import type { PositionIdentity } from "./position-token";
 
@@ -66,24 +66,6 @@ export function dailyChange(mine: LiveMine): number | null {
   return previous > 0 ? (mine.chg24 / previous) * 100 : null;
 }
 
-export function spentToday(mine: Pick<LiveMine, "moves">, now: number): number {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  return mine.moves.reduce((total, move) => {
-    if (move.action !== "buy" && move.action !== "sell") return total;
-    // AN ALLOW-LIST, because this number is the answer to "how much of today's
-    // budget is gone". It was `move.outcome && move.outcome !== "landed"`,
-    // which counted a move with NO outcome — and until `tradeOutcome` became an
-    // allow-list of its own, an unconfirmed 'submitted' trade arrived here
-    // wearing `outcome: "landed"` and was spent against the day before the
-    // chain had agreed it happened.
-    if (move.outcome !== "landed") return total;
-    if (move.at == null || move.at * 1000 < start.getTime() || move.at * 1000 > now)
-      return total;
-    return total + Math.max(0, move.sizeUsdg ?? 0);
-  }, 0);
-}
-
 interface PositionView extends PositionIdentity {
   detail: string;
   pnl: number | null;
@@ -104,7 +86,7 @@ export function positionsOf(mine: Pick<LiveMine, "positions" | "glance">): Posit
   // withheld and the row says "cost unconfirmed". A provenance nobody could
   // read is withheld the same way, because it is not a receipt either.
   //
-  // `detail` ALWAYS carries the value. The % goes beside it (positionFigures),
+  // `detail` ALWAYS carries the value. The % goes beside it,
   // never in its place: "+20%" alone tells an owner how a position is doing and
   // nothing about how much of their money is in it.
   if(mine.positions) return mine.positions.filter(p=>p.valueUsd>0).map(p=>{
@@ -133,23 +115,6 @@ export function positionsOf(mine: Pick<LiveMine, "positions" | "glance">): Posit
     })) ??
     []
   );
-}
-
-/**
- * WHAT ONE ROW OF THE OWNER'S POSITIONS LIST PRINTS: the money, and the %
- * beside it when there is one.
- *
- * Both desks printed `p.pnl == null ? p.detail : pctPts(p.pnl)`, so the first
- * position with a cost and a fresh mark lost its dollar value to its return.
- * One function for both renderers, so neither can go back to choosing.
- */
-export function positionFigures(p: { detail: string; pnl: number | null }): {
-  value: string;
-  pct: string | null;
-  tone: "up" | "down" | "";
-} {
-  if (p.pnl === null || !Number.isFinite(p.pnl)) return { value: p.detail, pct: null, tone: "" };
-  return { value: p.detail, pct: pctPts(p.pnl), tone: p.pnl < 0 ? "down" : "up" };
 }
 
 /**
