@@ -48,7 +48,9 @@ html:has(.f), body:has(.f) { margin: 0; height: 100%; overflow: hidden; overscro
    left and from below: the same sums as in engine/scenery, so nothing jumps when the one takes over from the other. */
 .fbefore { position: absolute; left: 0; right: 0; top: 0; height: 56svh; z-index: 3; overflow: hidden; container-type: size; pointer-events: none; background: linear-gradient(transparent calc(100% - 44px), var(--foot, transparent) 0); }
 /* Where the picture ends a little above the foot of its box, its own ground goes on: mirrored, and in its colour where a browser does not mirror. */
-.fbefore img { -webkit-box-reflect: below; }
+.fbefore img { -webkit-box-reflect: below -2px; }
+/* On phones the torn paper's edge hangs lower than the hill's top here and there: the mirrored ground goes on beneath it. */
+@media (max-width: 899px) { .fbefore { overflow: visible; clip-path: inset(0 0 -16px 0); } }
 .fbefore[data-view="agents"] { --foot: #a86a58; } .fbefore[data-view="path"] { --foot: #472b5c; } .fbefore[data-view="field"] { --foot: #251947; } .fbefore[data-view="alone"] { --foot: #67415d; } .fbefore[data-view="money"] { --foot: #9f6a6d; } .fbefore[data-view="settings"] { --foot: #dfb29d; }
 .fbefore[data-view="market"] { height: 34.4svh; } .fbefore[data-view="field"] { height: 37.4svh; } .fbefore[data-view="coin"] { height: 51svh; } .fbefore[data-view="alone"] { height: 63.6svh; } .f[data-wide] .fbefore { right: var(--wall); bottom: var(--floor); height: auto; }
 .fbefore[data-gone] { opacity: 0; transition: opacity .35s .45s; }
