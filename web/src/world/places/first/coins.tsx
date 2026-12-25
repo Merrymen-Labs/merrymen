@@ -20,8 +20,8 @@ export function Coins({ c, name, listed, lost, onListed, onKeep }: { c: List; na
       <Way on={!listed} onPick={() => onListed(false)} word={say("oNew")}>{say("oNewWhy", { name })}</Way>
       <Way on={listed} onPick={() => onListed(true)} word={say("oList")}>{say("oListWhy")}</Way>
     </div>
-    {listed && lost.length ? <p className="fi-text fi-warn" role="status">{say("oLost", { list: lost.join(", ") })}</p> : null}
     {listed ? <section className="fi-list">
+      {lost.length ? <p className="fi-text fi-warn" role="status">{say("oLost", { list: lost.join(", ") })}</p> : null}
       <Say as="h2" size="s">{say("oStocks")}</Say><p className="fi-small">{say("oStocksWhy")}</p>
       <div className="fi-rings" role="group" aria-label={say("oStocks")}>{STOCKS.map((t) => <Ring key={t.symbol} on={c.basket.includes(t.symbol)} onPress={() => c.toggleBasket(t.symbol)} label={t.name === t.symbol ? t.name : `${t.name}, ${t.symbol}`}>{t.name}</Ring>)}</div>
       <Say as="h2" size="s">{say("oCoins")}</Say>
