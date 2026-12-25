@@ -19,6 +19,7 @@ const GRANT = { smartAccount: `0x${"b".repeat(40)}`, owner: OWNER, sessionKeyAdd
 } as Grant;
 let testDom: typeof import("./test-dom").testDom;
 let CreateAgent: typeof import("./screens/CreateAgent").CreateAgent;
+let useCreate: typeof import("@/world/logic/useCreate").useCreate;
 let ui: ReturnType<typeof testDom>;
 let factory: string | undefined;
 let stored: Grant | null;
@@ -65,7 +66,7 @@ before(async () => {
     }
     return load.call(this, id, parent, isMain);
   });
-  try { CreateAgent = createRequire(import.meta.url)(path).CreateAgent; }
+  try { CreateAgent = createRequire(import.meta.url)(path).CreateAgent; useCreate = createRequire(import.meta.url)(logic).useCreate; }
   finally {
     intercepted.mock.restore();
   }
@@ -150,6 +151,44 @@ describe("new Trencher setup through the actual CreateAgent screen", () => {
     stored = { ...GRANT, binding: { ...GRANT.binding!, version: "legacy-wallet-owner-v1" }, demoOwnerPrivateKey: `0x${"f".repeat(64)}` };
     await ui.remount(screen(active));
     assert.match(text(), /I saved my recovery key/);
+  });
+
+  it("remembers in this browser that a key was put away, and storage that is full or blocked holds nobody up", async () => {
+    const legacy = { ...GRANT, binding: { ...GRANT.binding!, version: "legacy-wallet-owner-v1" }, demoOwnerPrivateKey: `0x${"f".repeat(64)}` } as Grant;
+    const active = { ...ACCOUNT, status: { ...ACCOUNT.status, exists: true, grant: GRANT } };
+    const kept = () => ui.dom.window.localStorage.getItem(`merrymen.backup.0x${"b".repeat(40)}`);
+    const putAway = async () => {
+      assert.match(text(), /I saved my recovery key/);
+      await act(async () => { ui.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+      await ui.click("Continue");
+      assert.match(text(), /Your wallet is connected/);
+    };
+    stored = legacy;
+    await ui.render(screen(active));
+    assert.equal(kept(), null);
+    await putAway();
+    assert.equal(kept(), "1");
+    await ui.remount(screen(active));
+    assert.match(text(), /Your wallet is connected/, "asked once in a browser that remembers");
+
+    const refuse = () => { throw new Error("storage says no"); };
+    const storage = (getItem: () => string | null) => Object.defineProperty(globalThis, "localStorage", { configurable: true, writable: true, value: { getItem, setItem: refuse } });
+    // Full: nothing can be written any more. The press goes on, and the next visit asks again.
+    storage(() => null);
+    for (let visit = 0; visit < 2; visit++) { await ui.remount(screen(active)); await putAway(); }
+    // The same for an account whose key the sign-in holds, asked first by a drawing that wants to.
+    stored = GRANT;
+    let create!: ReturnType<typeof useCreate>;
+    const Drawing = () => { create = useCreate({ account: active, onRefresh() {}, onBack() {}, onDone() {} }); return null; };
+    await ui.remount(React.createElement(Drawing));
+    await act(async () => { create.setStep("backup"); });
+    assert.equal(create.step, "backup");
+    await act(async () => { create.confirmPrivyBackup(GRANT); });
+    assert.equal(create.step, "fund");
+    // Blocked: not even readable. The page stands, and sends them to the wallet page as before.
+    stored = legacy; storage(refuse);
+    await ui.remount(screen(active));
+    assert.match(text(), /Resume your saved wallet/);
   });
 
   it("blocks duplicate clicks before a slow settings save finishes", async () => {

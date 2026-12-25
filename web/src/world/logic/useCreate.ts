@@ -98,6 +98,15 @@ export type CreateReading="saved-wallet"|"setup"|"assistant-setup";
 export type CreateStep="quick"|"agent"|"market"|"limits"|"backup"|"fund";
 export type Create=ReturnType<typeof useCreate>;
 
+/**
+ * THAT A KEY WAS PUT AWAY, as this browser remembers it. Storage that is
+ * blocked or full throws on every touch. Then the backup is asked for again
+ * next time, and nobody is held up on this step or loses the page over it.
+ */
+const BACKUP_KEY=(grant:Grant)=>`merrymen.backup.${grant.smartAccount.toLowerCase()}`;
+const backupKept=(grant:Grant):boolean=>{try{return localStorage.getItem(BACKUP_KEY(grant))==="1";}catch{return false;}};
+const keepBackup=(grant:Grant):void=>{try{localStorage.setItem(BACKUP_KEY(grant),"1");}catch{/* asked again next time */}};
+
 export function useCreate({account,accountFailed=false,assistantProposalId,onRefresh,onBack,onDone}:{account:AccountState|null;accountFailed?:boolean;assistantProposalId?:string;onRefresh:()=>void;onBack:()=>void;onDone:()=>void}) {
   const t = useT();
   const [step,setStep]=useState<CreateStep>("quick");
@@ -199,7 +208,7 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
     const local=loadGrant("spot");
     if(local?.smartAccount.toLowerCase()===account.status.grant.smartAccount.toLowerCase()) {
       setGrant(local);setArmed(account.status.exists);
-      const saved=localStorage.getItem(`merrymen.backup.${local.smartAccount.toLowerCase()}`)==="1";
+      const saved=backupKept(local);
       setStep(isPrivyOwned(local) || saved ? "fund" : "backup");
     }
   },[account?.status.grant?.smartAccount,setupRequest]);
@@ -433,8 +442,8 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
   };
   const toLimits=()=>{setError("");setStep("limits");};
   /** "I understand" for an account whose key the Privy login holds; and "I saved it" for one whose key this browser showed. */
-  const confirmPrivyBackup=(grant:Grant)=>{localStorage.setItem(`merrymen.backup.${grant.smartAccount.toLowerCase()}`,"1");setStep("fund");};
-  const confirmKeyBackup=(grant:Grant)=>{localStorage.setItem(`merrymen.backup.${grant.smartAccount.toLowerCase()}`,"1");setReveal(false);setStep("fund");};
+  const confirmPrivyBackup=(grant:Grant)=>{keepBackup(grant);setStep("fund");};
+  const confirmKeyBackup=(grant:Grant)=>{keepBackup(grant);setReveal(false);setStep("fund");};
   const copyStatusPrompt=()=>{void navigator.clipboard?.writeText(STATUS_PROMPT).then(()=>setCopied(true)).catch(()=>setCopied(false));};
   const openAgent=()=>{onRefresh();onDone();};
 
