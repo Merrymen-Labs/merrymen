@@ -1,6 +1,6 @@
 /**
  * THE SENTENCES SOMEBODY AGREES TO, WORD FOR WORD AS THEY WERE. A box is ticked for exactly these words and for no
- * friendlier ones; consents.test.ts holds each to the page it comes from. Everything around them may be said plainer.
+ * friendlier ones; consents.test.ts holds each of them letter for letter. Everything around them may be said plainer.
  */
 const NAMES: Record<number, string> = { 4663: "Robinhood Chain (4663)", 46630: "Robinhood Chain testnet (46630)" };
 export const CONSENT = {
