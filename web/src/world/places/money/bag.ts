@@ -1,5 +1,5 @@
 /** WHAT LEAVES AND WHAT STAYS, worked out once for the list, for the question before the bow and for the picture. Pure. */
-import { NEW_COIN_VAULT, ofNewCoins, stepsOut, type NewCoins } from "../../logic/new-coins";
+import { NEW_COIN_PAST, NEW_COIN_VAULT, ofNewCoins, stepsOut, type NewCoins } from "../../logic/new-coins";
 import type { useRecover } from "../../logic/useRecover";
 import type { LaunchVault } from "./launch-vault";
 import type { NameOf } from "./names";
@@ -53,7 +53,7 @@ export function noteWord(note: string): Words { const known = NOTES.find(([r]) =
 /** What the engine calls a thing it could not read, in our words. A coin keeps its own name. */
 export function unreadName(label: string, nameOf: NameOf = plainly): { word: keyof typeof MONEY; coin?: string } | { coin: string } {
   if (/^eth$/i.test(label)) return { word: "uEth" }; if (label === "gas price") return { word: "uFee" }; if (label === "vault value") return { word: "uSavings" };
-  if (/^class vault/.test(label)) return { word: "uVault" }; if (label === "the account") return { word: "uAccount" }; if (label === NEW_COIN_VAULT) return { word: "uLaunch" };
+  if (/^class vault/.test(label)) return { word: "uVault" }; if (label === "the account") return { word: "uAccount" }; if (label === NEW_COIN_VAULT || label === NEW_COIN_PAST) return { word: "uLaunch" };
   if (ofNewCoins(label)) return { word: "uLaunchCoin", coin: nameOf(label.slice(0, -` in ${NEW_COIN_VAULT}`.length)).name }; return { coin: nameOf(label).name };
 }
 

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { GRANT_TRENCHER } from "@merrymen/core";
 import { TRENCHER_FACTORY } from "@/lib/trencher-permission";
-import { NEW_COIN_VAULT, newCoinsAt, newCoinsFound, ofNewCoins, withShown, withUnlooked, type NewCoins } from "./new-coins";
+import { NEW_COIN_PAST, NEW_COIN_VAULT, newCoinsAt, newCoinsFound, ofNewCoins, withShown, withUnlooked, type NewCoins } from "./new-coins";
 
 const ACCOUNT = `0x${"a1".repeat(20)}`, ELSEWHERE = `0x${"b2".repeat(20)}`, VAULT = `0x${"f4".repeat(20)}`, OTHER = `0x${"f5".repeat(20)}`, FACTORY = `0x${"fa".repeat(20)}`;
 const names = (vault: string, more = {}) => ({ smartAccount: ACCOUNT, chainId: 4663, grantFeatures: [GRANT_TRENCHER], trencherVaultAddress: vault, trencherFactoryAddress: FACTORY, ...more });
@@ -45,6 +45,7 @@ describe("what was found", () => {
   it("what could not be read is known by the engine's own words", () => {
     const engine = readFileSync(new URL("../../../../worker/src/recover.ts", import.meta.url), "utf8");
     assert.ok(engine.includes(`unreadable.push("${NEW_COIN_VAULT}")`) && engine.includes(`unreadable.push(\`\${symbol} in ${NEW_COIN_VAULT}\`)`));
+    assert.ok(engine.includes(`const GAVE_BACK = "${NEW_COIN_PAST}"`) && engine.includes("unreadable.push(GAVE_BACK)"));
     assert.deepEqual([NEW_COIN_VAULT, `USDG in ${NEW_COIN_VAULT}`, "USDG", "class vault", "ETH"].map(ofNewCoins), [true, true, false, false, false]);
   });
 });

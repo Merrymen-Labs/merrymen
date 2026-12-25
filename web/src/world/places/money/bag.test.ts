@@ -48,7 +48,7 @@ describe("the engine's remarks", () => {
     }
   });
   it("and one that nobody foresaw is shown as it is, not swallowed", () => assert.deepEqual(noteWord("the coin charges a tax on every transfer"), { text: "the coin charges a tax on every transfer" }));
-  it("what could not be read has a name", () => { for (const [label, key] of [["ETH", "uEth"], ["gas price", "uFee"], ["vault value", "uSavings"], ["class vault factory 0xabc", "uVault"], ["class vault", "uVault"], ["the account", "uAccount"]] as const) assert.deepEqual(unreadName(label), { word: key }); assert.deepEqual(unreadName("PEPE"), { coin: "PEPE" }); assert.deepEqual(unreadName("the vault for new coins"), { word: "uLaunch" }); assert.deepEqual(unreadName("PEPE in the vault for new coins"), { word: "uLaunchCoin", coin: "PEPE" }); });
+  it("what could not be read has a name", () => { for (const [label, key] of [["ETH", "uEth"], ["gas price", "uFee"], ["vault value", "uSavings"], ["class vault factory 0xabc", "uVault"], ["class vault", "uVault"], ["the account", "uAccount"]] as const) assert.deepEqual(unreadName(label), { word: key }); assert.deepEqual(unreadName("PEPE"), { coin: "PEPE" }); for (const vault of ["the vault for new coins", "what the vault for new coins gave back"]) assert.deepEqual(unreadName(vault), { word: "uLaunch" }); assert.deepEqual(unreadName("PEPE in the vault for new coins"), { word: "uLaunchCoin", coin: "PEPE" }); });
 });
 
 describe("why it didn't go", () => {

@@ -1385,7 +1385,7 @@ async function recover() {
   // such a vault: then any other one kept here knows the factory, and the factory knows whose vault is whose.
   if (purpose === "spot" && !newCoinVault?.vault && !newCoinVault?.factory) newCoinVault = newCoinsFor(kept, chainId);
   // NOT LOOKED IS NOT "THERE IS NONE", and it is said wherever this could be read as that.
-  const unlooked = typed && purpose === "spot" && chainId === 4663 && !newCoinVault.factory;
+  const unlooked = purpose === "spot" && chainId === 4663 && !newCoinVault?.vault && !newCoinVault?.factory;
   const sayUnlooked = () => {
     warn("I did not look for a vault for new coins: nothing on this machine says where it is.");
     console.log(dim("  If your agent bought new coins, take them out in the app, on the page Take money out."));

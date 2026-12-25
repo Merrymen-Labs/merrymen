@@ -19,6 +19,8 @@ export interface NewCoins {
 
 /** What the engine calls it when it could not be read. A coin in it is "PEPE in the vault for new coins". */
 export const NEW_COIN_VAULT = "the vault for new coins";
+/** And its past: which coins it gave back to the account, when a way out broke off after that step. */
+export const NEW_COIN_PAST = "what the vault for new coins gave back";
 export const ofNewCoins = (label: string) => label === NEW_COIN_VAULT || label.endsWith(` in ${NEW_COIN_VAULT}`);
 
 /**

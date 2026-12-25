@@ -13,9 +13,10 @@ import path from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeErrorResult, erc20Abi, parseAbi, type Address, type Hex } from "viem";
+import { decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeErrorResult, erc20Abi, parseAbi, toEventSelector, type Address, type Hex } from "viem";
 import { CASH, PONS_CLASS_VAULT_FACTORY, PONS_CLASS_VAULT_FACTORY_V2, TRENCHER_VAULT_ABI, robinhoodChain, shortAddress } from "../../packages/core/src/index";
 import { ownerFromPrivateKey, planRecovery, recoverFunds } from "./recover";
+import { CLASS_SWEPT_TOPIC } from "./venues/class-log";
 
 const ACCOUNT = "0x05a198A677Fbcd8f5c168d397Fa7ef5eB6D65487" as Address;
 const HOME = `0x${"8e".repeat(20)}` as Address;
@@ -40,6 +41,13 @@ class Chain {
   /** Contracts that do not answer, and those of which it is said that there is none. */
   mute = new Set<string>();
   gone = new Set<string>();
+  /** Tokens that are there even while they do not answer. */
+  real = new Set<string>();
+  /** What is said to lie in the account, where that is not the truth. Null: no answer. */
+  says: (token: string, truth: bigint) => bigint | null = (_, truth) => truth;
+  /** What the vaults wrote down when they gave something back, and whether anybody lets it be read. */
+  past: { vault: string; token: string; raw: bigint }[] = [];
+  deaf = false;
   /** Whether the relay in front of the bundler carries a vault's `recover`. */
   relayed = true;
   ops: { to: string; data: Hex; value: bigint }[][] = [];
@@ -65,7 +73,7 @@ class Chain {
   }
   /** All of an operation or nothing of it, like the chain; `trial` puts everything back. */
   run(callData: Hex, trial: boolean): boolean {
-    const before = new Map([...this.holds].map(([t, m]) => [t, new Map(m)])), eth = this.eth;
+    const before = new Map([...this.holds].map(([t, m]) => [t, new Map(m)])), eth = this.eth, gave: Chain["past"] = [];
     const move = (token: string, from: string, to: string, raw: bigint) => {
       const t = token.toLowerCase();
       if (this.stuck.has(t) || this.shy.has(t) || (!trial && this.sly.has(t)) || this.of(t, from) < raw) throw new Error("reverted");
@@ -79,6 +87,7 @@ class Chain {
         if (l.data === "0x") continue;
         if ([CLASS_VAULT, NEW_VAULT].includes(l.to)) {
           const token = decodeFunctionData({ abi: VAULTS, data: l.data }).args[0];
+          gave.push({ vault: l.to, token: token.toLowerCase(), raw: this.of(token, l.to) });
           move(token, l.to, ACCOUNT, this.of(token, l.to));
         } else {
           const [to, raw] = decodeFunctionData({ abi: erc20Abi, data: l.data }).args as [string, bigint];
@@ -89,6 +98,7 @@ class Chain {
       done = false;
     }
     if (trial || !done) [this.holds, this.eth] = [before, eth];
+    else this.past.push(...gave);
     return done;
   }
   carryOut(callData: Hex): string {
@@ -112,7 +122,7 @@ class Chain {
     switch (data.slice(0, 10)) {
       case "0x9b249f69": return { sender: true };
       case "0x35567e1a": return word("uint256", 0n);
-      case "0x70a08231": return word("uint256", this.of(to, arg()));
+      case "0x70a08231": { const truth = this.of(to, arg()), said = arg() === ACCOUNT.toLowerCase() ? this.says(to, truth) : truth; return said === null ? null : word("uint256", said); }
       case "0x313ce567": return word("uint8", to === USDG ? 6 : 9);
       case "0x8da5cb5b": return word("address", this.owner);
       case "0x9d63848a": return word("address[]", [...this.holds.keys()].filter((t) => t !== USDG && this.of(t, NEW_VAULT) > 0n));
@@ -145,10 +155,14 @@ const server = createServer((req, res) => {
         case "eth_supportedEntryPoints": return ok(["0x0000000071727De22E5E9d8BAf0edAc6f37da032"]);
         case "pimlico_getUserOperationGasPrice": return ok(Object.fromEntries(["slow", "standard", "fast"].map((k) => [k, { maxFeePerGas: "0x2", maxPriorityFeePerGas: "0x1" }])));
         case "eth_chainId": return ok(hex(BigInt(robinhoodChain.id)));
-        case "eth_getCode": { const at = String(params[0]).toLowerCase(); return ok([NEW_VAULT, NEW_FACTORY].includes(at) && !chain.gone.has(at) ? "0xfe" : "0x"); }
+        case "eth_getCode": { const at = String(params[0]).toLowerCase(); return ok(([NEW_VAULT, NEW_FACTORY].includes(at) || chain.real.has(at)) && !chain.gone.has(at) ? "0xfe" : "0x"); }
         case "eth_getBalance": return ok(hex(chain.eth));
         case "eth_gasPrice": return ok(hex(10n ** 9n));
-        case "eth_getLogs": return ok([]);
+        case "eth_getLogs": {
+          if (chain.deaf) return no("this range is too wide", undefined, -32602);
+          const at = (params[0] as { address: string }).address.toLowerCase(), hash = `0x${"ab".repeat(32)}`;
+          return ok(chain.past.filter((p) => p.vault === at).map((p, i) => ({ address: at, topics: [at === NEW_VAULT ? toEventSelector("Recovered(address,uint256)") : CLASS_SWEPT_TOPIC, word("address", p.token)], data: word("uint256", p.raw), blockNumber: "0x1", blockHash: hash, transactionHash: hash, transactionIndex: "0x0", logIndex: hex(BigInt(i)), removed: false })));
+        }
         case "eth_getBlockByNumber": return ok({ number: "0x1", baseFeePerGas: "0x1", timestamp: "0x1", hash: `0x${"ef".repeat(32)}` });
         default: return ok("0x1");
       }
@@ -331,6 +345,73 @@ describe("a step that was sent", () => {
     await assert.rejects(fetchAll({ approvedClass: { vault: CLASS_VAULT as Address, tokens: [USDG as Address], destination: HOME }, requireApprovedClassSweep: true }),
       /^Error: refusing to continue: the class vault sweep you approved failed .* so nothing has left your account\./);
     assert.deepEqual([chain.ops.length, chain.of(USDG, ACCOUNT)], [1, 20n]);
+  });
+});
+
+describe("a way out that broke off after a vault's step", () => {
+  const coins = (plan: { balances: { symbol: string }[] }) => plan.balances.map((b) => b.symbol).sort();
+  it("THE NEXT LOOK KNOWS WHAT THE VAULT GAVE BACK, and the next press brings it", async () => {
+    for (const [vault, more] of [[NEW_VAULT, {}], [CLASS_VAULT, { approvedClass: { vault: CLASS_VAULT as Address, tokens: [coin(1) as Address], destination: HOME }, requireApprovedClassSweep: true }]] as const) {
+      chain = new Chain().put(coin(1), vault, 700n).put(USDG, ACCOUNT, 9n);
+      if (vault === CLASS_VAULT) chain.past.push({ vault, token: coin(1), raw: 1n });
+      chain.said = [undefined, "turned back"];
+      await assert.rejects(fetchAll(more), /reverted on-chain/);
+      assert.deepEqual([chain.of(coin(1), vault), chain.of(coin(1), ACCOUNT)], [0n, 700n], "it lies in the account now, and in no list");
+      const plan = await planRecovery({ ...base, newCoinVault: { vault: NEW_VAULT } });
+      assert.deepEqual([coins(plan), plan.unreadable], [["USDG", shortAddress(coin(1))].sort(), []]);
+      const done = await fetchAll({ shown: coins(plan) });
+      assert.deepEqual([nowhere(), chain.of(coin(1), HOME), done.skipped], [[], 700n, []]);
+      assert.ok(done.nativeSweptWei > 0n);
+    }
+  });
+
+  it("where nobody lets that be read, it says so; what was shown is named then, and the ETH waits", async () => {
+    chain = new Chain().put(coin(1), NEW_VAULT, 700n).put(USDG, ACCOUNT, 9n);
+    chain.said = [undefined, "turned back"];
+    await assert.rejects(fetchAll());
+    chain.deaf = true;
+    assert.ok((await planRecovery({ ...base, newCoinVault: { vault: NEW_VAULT } })).unreadable.includes("what the vault for new coins gave back"));
+    const done = await fetchAll({ shown: ["USDG", shortAddress(coin(1))] });
+    assert.deepEqual([done.skipped.map((s) => s.symbol), done.nativeSweptWei, chain.of(USDG, HOME)], [[shortAddress(coin(1))], 0n, 9n]);
+    chain.deaf = false;
+    assert.ok((await fetchAll({ shown: [shortAddress(coin(1))] })).nativeSweptWei > 0n);
+    assert.deepEqual(nowhere(), []);
+  });
+});
+
+describe("the look after the vaults' steps", () => {
+  /** The first answer is the truth, and the next ones come from an address that is some blocks behind. */
+  const behind = (token: string, arrived: bigint, before: bigint, times: number) => {
+    let heard = 0;
+    return (t: string, truth: bigint) => (t === token && truth === arrived && heard++ > 0 && heard <= times + 1 ? before : truth);
+  };
+  it("WHAT WAS JUST SEEN TO ARRIVE is not gone, nor less, because the next answer is older", async () => {
+    chain = new Chain().put(coin(1), NEW_VAULT, 700n);
+    chain.says = behind(coin(1), 700n, 0n, 2);
+    assert.ok((await fetchAll()).nativeSweptWei > 0n);
+    assert.deepEqual([nowhere(), chain.of(coin(1), HOME)], [[], 700n]);
+    chain = new Chain().put(USDG, NEW_VAULT, 50n).put(USDG, ACCOUNT, 20n);
+    chain.says = behind(USDG, 70n, 20n, 2);
+    assert.ok((await fetchAll()).nativeSweptWei > 0n);
+    assert.deepEqual([nowhere(), chain.of(USDG, HOME)], [[], 70n]);
+  });
+
+  it("and one that is never shown again is named, and the ETH waits for it", async () => {
+    chain = new Chain().put(coin(1), NEW_VAULT, 700n).put(USDG, ACCOUNT, 9n);
+    chain.says = behind(coin(1), 700n, 0n, 99);
+    const done = await fetchAll();
+    assert.deepEqual([nowhere(), done.skipped.map((s) => s.symbol), done.nativeSweptWei], [[`${coin(1)}@${ACCOUNT.toLowerCase()}`], [shortAddress(coin(1))], 0n]);
+    assert.match(done.skipped[0]!.reason, /your account does not show it yet\. Take money out once more for it/);
+  });
+
+  it("DOLLARS THAT ARE READ AFTER ALL GO, and then nothing is said to stay for them", async () => {
+    chain = new Chain().put(USDG, ACCOUNT, 100n).put(coin(1), NEW_VAULT, 7n);
+    chain.real.add(USDG);
+    let first = true;
+    chain.says = (t, truth) => (t === USDG && first ? ((first = false), null) : truth);
+    const done = await fetchAll({ shown: ["USDG"] });
+    assert.deepEqual([nowhere(), chain.of(USDG, HOME), done.skipped, done.unreadable], [[], 100n, [], []]);
+    assert.ok(done.nativeSweptWei > 0n);
   });
 });
 

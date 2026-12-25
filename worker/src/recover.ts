@@ -67,6 +67,12 @@ const CLASS_VAULT_SWEEP = parseAbi(["function sweep(address token) returns (uint
  */
 const CLASS_VAULT_OWNER = parseAbi(["function owner() view returns (address)"]);
 
+/** What the vault for new coins writes down when it gives a coin back to the account (contracts, TrencherVault.recover). */
+const RECOVERED = parseAbi(["event Recovered(address indexed token, uint256 amount)"])[0];
+/** How far back that is read, in one question: about 11 days, and as much as the public address answers at once. */
+const GAVE_BACK_LOOKBACK = 9_999_999n;
+const GAVE_BACK = "what the vault for new coins gave back";
+
 /**
  * How far back recovery reads a vault's history. ~7 days at 0.101 s/block.
  *
@@ -658,6 +664,13 @@ export async function planRecovery(opts: {
       }),
     holdingsOf(publicClient, account.address, tokens, unreadable),
   ]);
+  /**
+   * COINS THAT A VAULT GAVE TO THE ACCOUNT, by its own word. A way out that broke
+   * off after a vault's step leaves them in the account, where nobody's list
+   * names them, and the vault has struck them off its own. So they are asked for
+   * here, or they would stay behind without a word while the ETH leaves.
+   */
+  const passed: { address: Address }[] = [];
 
   // ── AND WHAT THE CLASS VAULT HOLDS ───────────────────────────────────────
   //
@@ -697,6 +710,7 @@ export async function planRecovery(opts: {
       const head = await publicClient.getBlockNumber();
       const from = head > CLASS_RECOVERY_LOOKBACK ? head - CLASS_RECOVERY_LOOKBACK : 0n;
       const scan = await readClassLog(publicClient, candidate.vault, from, head);
+      passed.push(...scan.events.map((e) => ({ address: e.token as Address })));
       /**
        * TWO SOURCES, BECAUSE THE LOGS CANNOT NAME THE QUOTE ASSET.
        *
@@ -816,8 +830,14 @@ export async function planRecovery(opts: {
           ...(c.decimals === null ? { note: NO_DECIMALS } : {}),
         })),
       };
+      const gave = await publicClient.getBlockNumber()
+        .then((head) => publicClient.getLogs({ address: found.vault, event: RECOVERED, fromBlock: head > GAVE_BACK_LOOKBACK ? head - GAVE_BACK_LOOKBACK : 0n, toBlock: head }))
+        .catch(() => null);
+      if (gave) passed.push(...gave.flatMap((l) => (l.args.token ? [{ address: l.args.token }] : [])));
+      else unreadable.push(GAVE_BACK);
     }
   }
+  balances.push(...(await holdingsOf(publicClient, account.address, sweepList(opts.chain.id, [...(opts.extraTokens ?? []), ...passed]).slice(tokens.length), unreadable)));
 
   // ── HOW MUCH NATIVE ETH WOULD ACTUALLY LEAVE ────────────────────────────
   //
@@ -1022,7 +1042,8 @@ export async function recoverFunds(opts: {
   // moment ago does not cease to be, so "there is none" is no answer either.
   const unheard = (opts.newCoinVault?.shown ?? []).filter((t) => !newCoins || newCoins.unread?.some((u) => u.toLowerCase() === t.toLowerCase()));
   if (unheard.length > 0 && plan.newCoinVault === null) plan.unreadable.push("the vault for new coins");
-  const unread = [...new Set(opts.shown)].filter((name) => plan.unreadable.includes(name));
+  // A coin that a vault gave back is only found in that vault's past: with that unread, one that was shown is unread too.
+  const unread = [...new Set(opts.shown)].filter((name) => plan.unreadable.includes(name) || (plan.unreadable.includes(GAVE_BACK) && !plan.balances.some((b) => b.symbol === name)));
   const skipped: { symbol: string; reason: string }[] = unread.map((symbol) => ({ symbol, reason: "its balance could not be read when the rest was sent, so it is still in your account. Take money out once more for it." }));
   if (plan.balances.length === 0 && nativeSweptWei === 0n && plan.classHoldings.length === 0 && !newCoins?.holdings.length) {
     return { ...plan, txHash: null, to: opts.to, skipped, nativeSweptWei: 0n, nativeReservedWei };
@@ -1075,9 +1096,11 @@ export async function recoverFunds(opts: {
     publicClient.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [who] }).then((v) => v as bigint, () => null);
   const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
   /** Something is left that another try can bring, and that try is paid with this ETH: it stays. */
-  let keepGas = unheard.length > 0 || unread.length > 0;
+  let keepGas = unheard.length > 0;
   /** How many steps went before the last one. */
   let steps = 0;
+  /** What was seen to arrive out of a vault, by coin. */
+  const arrived = new Map<string, bigint>();
 
   /**
    * What became of an operation that was sent, null when nobody could say in
@@ -1139,6 +1162,7 @@ export async function recoverFunds(opts: {
       skipped.push({ symbol: coin.symbol, reason: "it has left the vault, but your account does not show it yet. Take money out once more for it." });
       return;
     }
+    arrived.set(coin.address.toLowerCase(), raw);
     const at = plan.balances.findIndex((b) => b.address.toLowerCase() === coin.address.toLowerCase());
     const { symbol, decimals, note: said } = plan.balances[at] ?? coin, unsure = said === NO_DECIMALS;
     const row: TokenBalance = { symbol, address: coin.address, raw, decimals, amount: unsure ? `${raw} raw units` : formatUnits(raw, decimals), note: unsure ? NO_DECIMALS : note };
@@ -1369,15 +1393,34 @@ export async function recoverFunds(opts: {
     const found = new Map((await holdingsOf(publicClient, account.address, list, silent)).map((b) => [b.address.toLowerCase(), b]));
     const asked = new Set(list.filter((t) => !silent.includes(t.symbol)).map((t) => t.address.toLowerCase()));
     const still = await Promise.all(plan.balances.map(async (b): Promise<TokenBalance | null> => {
-      const at = b.address.toLowerCase(), now = found.get(at);
-      if (now) { found.delete(at); return { ...now, note: now.note ?? b.note }; }
-      if (asked.has(at)) return null;
-      const raw = await heldBy(b.address, account.address);
+      const at = b.address.toLowerCase(), now = found.get(at), came = arrived.get(at) ?? 0n;
+      found.delete(at);
+      let raw = now ? now.raw : asked.has(at) ? 0n : await heldBy(b.address, account.address);
+      // JUST SEEN TO ARRIVE is not gone because the address that answers now is some blocks behind (giveBack).
+      for (let again = 0; again < 8 && raw !== null && raw < came; again++) {
+        await pause(500);
+        raw = await heldBy(b.address, account.address);
+      }
+      if (raw === 0n) {
+        if (came > 0n) {
+          keepGas = true;
+          skipped.push({ symbol: b.symbol, reason: "it has left the vault, but your account does not show it yet. Take money out once more for it." });
+        }
+        return null;
+      }
+      if (now && raw === now.raw) return { ...now, note: now.note ?? b.note };
       if (raw === null || raw === b.raw) return b;
-      return raw === 0n ? null : { ...b, raw, amount: b.note === NO_DECIMALS ? `${raw} raw units` : formatUnits(raw, b.decimals) };
+      return { ...b, raw, amount: b.note === NO_DECIMALS ? `${raw} raw units` : formatUnits(raw, b.decimals) };
     }));
     plan.balances = [...still.filter((b): b is TokenBalance => b !== null), ...found.values()];
+    // Read after all: it goes along, so nothing is said to stay for it and no ETH waits for it.
+    for (const name of unread.filter((n) => !silent.includes(n) && list.some((t) => t.symbol === n))) {
+      unread.splice(unread.indexOf(name), 1);
+      skipped.splice(skipped.findIndex((s) => s.symbol === name), 1);
+      plan.unreadable = plan.unreadable.filter((n) => n !== name);
+    }
   }
+  if (unread.length > 0) keepGas = true;
 
   const movable: TokenBalance[] = [];
   for (const b of plan.balances) {
