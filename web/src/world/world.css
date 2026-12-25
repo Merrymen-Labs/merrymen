@@ -259,6 +259,7 @@ html .mw .mw-word:not([aria-selected=true]) .mw-dots{background:none;text-decora
 .mw-quill-w{position:relative;flex:1;min-width:0;display:grid}
 .mw-ink-text{appearance:none;-webkit-appearance:none;grid-area:1/1;display:block;width:100%;min-width:0;height:50px;margin:0;border:0;border-radius:0;background:none;color:var(--on);font:600 21px/1.36 var(--say);font-variation-settings:inherit;letter-spacing:0;padding:9px 30px 11px 3px;caret-color:var(--gold)}
 .mw-ink-text::placeholder{color:var(--quiet);opacity:1;font-weight:500}
+.mw-ink-text:placeholder-shown:focus{text-indent:32px;padding-right:3px;transition:text-indent .16s ease-out}/* the pen stands where the first letter will be, and the words that wait there make room for it */
 .mw .mw-ink-text:focus-visible{outline:none;box-shadow:none}
 .mw-ink-text::-webkit-search-cancel-button{display:none}
 .mw-ink-text:is(:-webkit-autofill,:autofill){-webkit-text-fill-color:var(--on);transition:background-color 9999s}

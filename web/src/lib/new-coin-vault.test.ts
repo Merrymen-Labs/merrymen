@@ -23,7 +23,7 @@ const ENTRY = parseAbi(["function getSenderAddress(bytes initCode)", "error Send
 const owner = privateKeyToAccount(`0x${"21".repeat(32)}`), realFetch = globalThis.fetch;
 
 /** The chain: who the vault says it belongs to, what the factory says, and whether anybody answers. */
-let vaultOwner: Address | null, factoryCode: Hex, silent: boolean, sentOn: { method: string; callData: Hex }[];
+let vaultOwner: Address | null, factoryCode: Hex, silent: boolean, /** Nothing stands at the named address. */ bare: boolean, sentOn: { method: string; callData: Hex }[];
 let install: TestInstall, handlers: { ticketGet: (r: Request) => Promise<Response>; ticketPost: (r: Request) => Promise<Response>; relay: (r: Request, ctx: { params: Promise<{ chainId: string }> }) => Promise<Response> };
 let newCoinVaultOf: typeof import("./new-coin-vault").newCoinVaultOf;
 
@@ -36,6 +36,7 @@ function chain(method: string, params: unknown[]): unknown {
   const { to, data } = params[0] as { to: string; data: Hex }, at = to.toLowerCase();
   if (at === ENTRYPOINT.v07.toLowerCase()) return { error: { code: 3, message: "execution reverted", data: encodeErrorResult({ abi: ENTRY, errorName: "SenderAddressResult", args: [ACCOUNT_A] }) } };
   if (silent) return { error: { code: -32000, message: "the node is asleep" } };
+  if (at === NAMED && bare) return { result: "0x" };
   if (at === NAMED && vaultOwner) return { result: word(vaultOwner) };
   if (at === FACTORY) {
     const { functionName } = decodeFunctionData({ abi: TRENCHER_FACTORY_ABI, data });
@@ -56,7 +57,7 @@ after(() => { delete process.env.NEXT_PUBLIC_TRENCHER_FACTORY; delete process.en
 beforeEach(async () => {
   install = await openTestInstall(["MERRYMEN_BUNDLER_API_KEY", "MERRYMEN_PUBLIC_ORIGIN"]);
   process.env.MERRYMEN_BUNDLER_API_KEY = "a-key-for-this-test";
-  vaultOwner = ACCOUNT_A; factoryCode = CODE; silent = false; sentOn = [];
+  vaultOwner = ACCOUNT_A; factoryCode = CODE; silent = false; bare = false; sentOn = [];
   globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
     const asked = JSON.parse(String(init?.body));
     const answer = (r: { id: number; method: string; params: unknown[] }) => {
@@ -86,6 +87,10 @@ describe("which vault it is", () => {
     assert.equal(await newCoinVaultOf(ACCOUNT_A, here), FROM_FACTORY);
   });
 
+  it("what names no owner is no vault: the factory says which one it is", async () => {
+    await hold(NAMED); vaultOwner = null; assert.equal((await newCoinVaultOf(ACCOUNT_A, here))?.toLowerCase(), FROM_FACTORY);
+    bare = true; assert.equal((await newCoinVaultOf(ACCOUNT_A, here))?.toLowerCase(), FROM_FACTORY, "nothing stands there at all");
+  });
   it("a permission counts for its own account and its own network alone", async () => {
     await getGrantStore("spot").put(OWNER_B, { ...trencher(NAMED), smartAccount: ACCOUNT_B });
     assert.equal(await newCoinVaultOf(ACCOUNT_A, here), FROM_FACTORY, "somebody else's names nothing for this one");
