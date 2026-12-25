@@ -3,10 +3,8 @@
 /**
  * ETH OR SOL INTO THE AGENT'S DOLLARS, WITHOUT ITS DRAWING: the wallet's
  * balance, Relay's price for exactly what was typed, what Max may take, and
- * the link where the owner signs. Moved word for word, in its order, out of
- * terminal/DepositWays.tsx, which now draws from this hook. No money moves
- * through this page and it signs nothing. See README.md, "Money, permission,
- * stop".
+ * the link where the owner signs. No money moves through this page and it
+ * signs nothing. See README.md, "Money, permission, stop".
  */
 import { useEffect, useRef, useState } from "react";
 import type { GrantBalances } from "@/lib/grant-balances";

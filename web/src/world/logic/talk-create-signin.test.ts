@@ -31,6 +31,15 @@ function runsOn(user: string, hook: string, call: string, decides: string[]) {
   }
 }
 
+const files = (function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const full = dir + name;
+    if (statSync(full).isDirectory()) return walk(full + "/");
+    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [full.slice(SRC.length)] : [];
+  });
+})(SRC).filter((f) => !f.startsWith("app/api/"));
+const having = (what: RegExp) => files.filter((f) => what.test(code(f)));
+
 describe("each page runs on the one logic", () => {
   it("the talk on useTalk", () => {
     runsOn("world/places/home/talk/talker.tsx", "world/logic/useTalk.ts", " = useTalk({ mine, ", [
@@ -70,7 +79,7 @@ describe("each page runs on the one logic", () => {
   });
 
   it("the email and X sign-in on usePrivySignIn, at every door", () => {
-    for (const [page, call] of [["terminal/PrivySignIn.tsx", "} = usePrivySignIn({ onDone, directX });"], ["world/places/outside/SignIn.tsx", " = usePrivySignIn({ onDone, directX })"], ["world/places/first/connect.tsx", " = usePrivySignIn({ onDone })"], ["world/places/money/sign-in.tsx", " = usePrivySignIn({ onDone })"], ["world/places/money/huts/sign-in.tsx", " = usePrivySignIn({ onDone })"]] as const) runsOn(page, "world/logic/usePrivySignIn.ts", call, [
+    for (const [page, call] of [["world/places/outside/SignIn.tsx", " = usePrivySignIn({ onDone, directX })"], ["world/places/first/connect.tsx", " = usePrivySignIn({ onDone })"], ["world/places/money/sign-in.tsx", " = usePrivySignIn({ onDone })"], ["world/places/money/huts/sign-in.tsx", " = usePrivySignIn({ onDone })"]] as const) runsOn(page, "world/logic/usePrivySignIn.ts", call, [
       "createPrivyWalletOnce(",
       "getEmbeddedConnectedWallet(",
       '"personal_sign"',
@@ -147,14 +156,14 @@ describe("each page runs on the one logic", () => {
   });
 
   it("the wallet sign-in on useWalletSignIn", () => {
-    for (const [page, call] of [["terminal/HostedControls.tsx", "=useWalletSignIn({onDone});"], ["world/places/outside/SignIn.tsx", " = useWalletSignIn({ onDone })"], ["world/places/first/connect.tsx", " = useWalletSignIn({ onDone })"], ["world/places/money/sign-in.tsx", " = useWalletSignIn({ onDone })"], ["world/places/money/huts/sign-in.tsx", " = useWalletSignIn({ onDone })"]] as const) runsOn(page, "world/logic/useWalletSignIn.ts", call, [
+    for (const [page, call] of [["world/places/outside/SignIn.tsx", " = useWalletSignIn({ onDone })"], ["world/places/first/connect.tsx", " = useWalletSignIn({ onDone })"], ["world/places/money/sign-in.tsx", " = useWalletSignIn({ onDone })"], ["world/places/money/huts/sign-in.tsx", " = useWalletSignIn({ onDone })"]] as const) runsOn(page, "world/logic/useWalletSignIn.ts", call, [
       `method:"personal_sign"`,
       `"/api/auth/verify"`,
     ]);
   });
 
   it("the pages that ask for money on fundingNotices", () => {
-    for (const [page, call] of [["terminal/HostedControls.tsx", "=fundingNotices(account);"], ["world/places/outside/Fund.tsx", " = fundingNotices(account)"]] as const) runsOn(page, "world/logic/fundingNotices.ts", call, [
+    for (const [page, call] of [["world/places/outside/Fund.tsx", " = fundingNotices(account)"], ["world/places/money/add.tsx", " = o.account ? fundingNotices(o.account).energy : null"]] as const) runsOn(page, "world/logic/fundingNotices.ts", call, [
       "blockerAdvice(",
       "!advice.funding",
       "energyRemedies(",
@@ -162,16 +171,14 @@ describe("each page runs on the one logic", () => {
     ]);
   });
 
-  it("the risk question on useRiskLevel", () => {
-    runsOn("terminal/HostedControls.tsx", "world/logic/useRiskLevel.ts", "= useRiskLevel({ onDone, owner });", [
-      "RISK_PROFILES[level].settings",
-      "levelOf(",
-    ]);
+  it("how bold it is, asked in one place: the six numbers of a level go into the form in Settings, and only its board keeps them", () => {
+    // What a level writes, for whom, and that numbers of nobody's level are never called one, is pressed in places/settings/level.test.ts.
+    assert.deepEqual(having(/RISK_PROFILES\[[^\]]+\]\.settings/).filter((f) => !f.startsWith("mcp/")), ["terminal/mcp-create-setup.ts", "world/places/settings/controls.tsx"]);
+    assert.match(code("terminal/mcp-create-setup.ts"), /!== RISK_PROFILES\[level\]\.settings\[key\]\) throw refused\(\)/, "the other one only checks what an assistant sent");
   });
 
   it("and whoever saves a setting is told whose it is", () => {
     // That each page of the settings does it is pressed in settings-save.test.ts, beside this file.
-    assert.match(code("terminal/HostedControls.tsx"), /<RiskBar [^/]*owner=\{account\?\.session\.address \?\? null\}\/>/);
     assert.match(code("world/places/settings/field.tsx"), /useTellHim\(\{[^;]*owner: form\.view\.owner,/);
     assert.match(code("world/places/home/hills/wants.tsx"), /const owner = o\.account\?\.session\.address \?\? null;/);
   });
@@ -184,15 +191,6 @@ describe("each page runs on the one logic", () => {
 });
 
 describe("an owner's yes is carried out in one place", () => {
-  const files = (function walk(dir: string): string[] {
-    return readdirSync(dir).flatMap((name) => {
-      const full = dir + name;
-      if (statSync(full).isDirectory()) return walk(full + "/");
-      return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [full.slice(SRC.length)] : [];
-    });
-  })(SRC).filter((f) => !f.startsWith("app/api/"));
-  const having = (what: RegExp) => files.filter((f) => what.test(code(f)));
-
   it("NO OTHER FILE SENDS AN ORDER, but the Perps book's own paper orders", () => {
     // `/api/orders` with nothing after it is where an order goes. order-follow
     // reads the open ones from there and sends nothing.

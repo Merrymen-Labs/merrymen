@@ -1,6 +1,6 @@
 "use client";
 
-/** Copy the agent's address, the one thing a deposit by hand needs. A copy that failed says so: nobody pastes an old one. Moved word for word out of terminal/DepositWays.tsx. */
+/** Copy the agent's address, the one thing a deposit by hand needs. A copy that failed says so: nobody pastes an old one. */
 import { useState } from "react";
 
 export function useCopyAddress(agent: string) {

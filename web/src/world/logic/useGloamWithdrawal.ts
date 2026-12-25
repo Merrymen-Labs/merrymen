@@ -3,10 +3,8 @@
 /**
  * MONEY OUT TO A PRIVATE GLOAM BALANCE, WITHOUT ITS DRAWING: one saved
  * withdrawal at a time, prepared, looked at, signed once and followed until the
- * chain has answered. Moved word for word, in its order, out of
- * terminal/GloamWithdrawal.tsx, which now draws from this hook. The saved
- * record in this browser decides, not the screen: a closed page forgets
- * nothing. See README.md, "Money, permission, stop".
+ * chain has answered. The saved record in this browser decides, not the screen:
+ * a closed page forgets nothing. See README.md, "Money, permission, stop".
  */
 import { useEffect, useRef, useState } from "react";
 import { formatEther, formatUnits, type Address } from "viem";

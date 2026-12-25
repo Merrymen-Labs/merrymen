@@ -25,7 +25,7 @@ For whoever draws the new ones. Each hook is the working half of an old screen, 
 | signing out | [`useSignOut`](#usesignout-signing-out) |
 | a first agent | [`useCreate`](#usecreate-a-first-agent) |
 | the address money goes to | [`fundingNotices`](#fundingnoticesaccount-around-the-address) |
-| how much risk | [`useRiskLevel`](#userisklevel-how-much-risk) |
+| how much risk | [the level](#the-level-how-much-risk) |
 | "tell your agent how to work" | [`useTellHim`](#usetellhim-change-settings-in-your-own-words) |
 | coins the agent asks for | [`useProposals`](#useproposals-coins-the-agent-asks-for) |
 | a note that coins wait for an answer | [`useOwnerNews`](#useownernews-how-many-coins-wait-for-an-answer) |
@@ -149,7 +149,7 @@ Also exported: `lineFacts(m)` gives `{ receipt, trade }` for a line, with the re
 
 ### `usePrivySignIn` and `useWalletSignIn`: signing in
 
-Which one is decided when the app is built: `privyEnabled()` from `lib/privy-client`. True: `usePrivySignIn`, email and X. False: `useWalletSignIn`, a wallet in this browser. Write two components and pick between them, as `SignIn` in `HostedControls.tsx` does; `usePrivySignIn` breaks where Privy's provider is missing.
+Which one is decided when the app is built: `privyEnabled()` from `lib/privy-client`. True: `usePrivySignIn`, email and X. False: `useWalletSignIn`, a wallet in this browser. Write two components and pick between them, as `SignIn` in `places/outside/SignIn.tsx` does; without Privy's provider `usePrivySignIn` never becomes ready.
 
 Both take `onDone: () => void`. Yours must call `announceSignedIn()` (`lib/resign-anchor`) first and then do its own work: pages opened signed out reload on it.
 
@@ -313,10 +313,10 @@ What has to be said around the address money goes to. No state: call it on each 
 | `first` | `{ kind: "recovery", recovery, funds } \| { kind: "blocker", say } \| null` | Stands **above** the address: money would not help, or not yet |
 | `after` | `{ kind: "blocker", say } \| null` | Stands **right below** the address: exactly what is missing |
 | `energy` | what `energyFunding` returns, or null | Below that |
-| `held` | `FleetRecoveryView \| null` | A recovery hold is on. Then no "more ways to add money" (`GloamFunding`) |
+| `held` | `FleetRecoveryView \| null` | A recovery hold is on. Then no "more ways to add money" (`useGloamFunding`) |
 | `advice` | the advice or null | What `first` and `after` were made from |
 
-Order, top to bottom: `first`, the address with its copy button and the network warning (`DepositWays`), `after`, `energy`, more ways. The address itself is always there when `account.status.grant` is, whatever the notes say. Without a grant there is no address: offer `/grant`.
+Order, top to bottom: `first`, the address with its copy button and the network warning (`Ways` in `places/outside/Fund.tsx`), `after`, `energy`, more ways. The address itself is always there when `account.status.grant` is, whatever the notes say. Without a grant there is no address: offer `/grant`.
 
 `energyFunding({ energy, chainId, liveHeld })` gives null (say nothing) or `{ view, remedies, full, standing, route }`. The line is: "Energy: {standing}. Full strength needs {full} $MERRYMEN between your wallet and this account." If `view.spent`, say that today's is spent and is back at 00:00 UTC. Say what is slower below full (about a tenth of a day's AI reviews and new trades) and what never is (stop-losses, take-profits, the owner's own orders). Then `route`, and that nothing has to change: it carries on at this pace. Never a price, a gain or a percentage beside it.
 
@@ -324,18 +324,11 @@ Order, top to bottom: `first`, the address with its copy button and the network 
 
 ---
 
-### `useRiskLevel`: how much risk
+### The level: how much risk
 
-`useRiskLevel({ onDone: () => void, owner: string | null })`.
+No hook of its own. Three pegs (`Level` in `places/settings/controls.tsx`) write the six settings of `RISK_PROFILES[level]` into [the settings form](#usesettingsform-every-setting-keep-and-undo), and its board "Keep" saves them like every other setting. `levelNow(values)` in `places/settings/tell.ts` says which level the settings match. **Null claims nothing:** six numbers set by hand are no level. Draw none as chosen, never the nearest one.
 
-| Returns | Type | What it is |
-|---|---|---|
-| `current` | `RiskLevel \| null` | The level the settings match. **Null claims nothing:** set by hand, not read yet, not readable, or read for another login. Draw no level as chosen, never the nearest one |
-| `choose` | `(level: RiskLevel) => Promise<void>` | Writes the six settings of `RISK_PROFILES[level]`. The press is the change; there is no Save |
-| `busy` | `RiskLevel \| null` | The one being saved. All of them are off while it is not null |
-| `saved`, `error` | `RiskLevel \| null`, `string` | Say "saved" only from `saved` |
-
-Beside the choice, before the press: it changes how they trade, not the two limits of their permission. The account contract checks the size of each buy, Merrymen's software counts the day, and only a new signature changes either.
+Beside the choice, before it is kept: it changes how they trade, not the two limits of their permission. The account contract checks the size of each buy, Merrymen's software counts the day, and only a new signature changes either.
 
 ---
 
@@ -749,7 +742,7 @@ The limits for one buy, for a day, for the loss and for how long are in the sign
 
 | Key | In the form | Today's words | Default · allowed | Read by, and what to say |
 |---|---|---|---|---|
-| the level | [`useRiskLevel`](#userisklevel-how-much-risk) | Careful, Balanced, Bold | | Writes six at once: the two sizes, stop loss, take profit, slippage, price impact. It saves by itself |
+| the level | [the level](#the-level-how-much-risk) | Careful, Balanced, Bold | | Writes six at once: the two sizes, stop loss, take profit, slippage, price impact |
 | `buyPerTickUsdg` | figure | "Buy amount per check" | 25 USDG · 1 to 100,000 | Steady Basket, Even Keel, Dip Hunter |
 | `llmMaxActionUsdg` | figure | "LLM max per action": "Hard strategist ceiling per proposed trade — beneath the grant caps." | 50 USDG · 1 to 100,000 | The AI Strategist. The hunt only with fast exits on: `huntBuyUsdg` |
 | `gapEnterBudgetUsdg` | figure | "gap budget": "weekend-gap: total USDG deployed per gap window." | 75 USDG · 1 to 1,000,000 | Weekend Gap |
@@ -2631,4 +2624,4 @@ Never a word about the token's price, nor a fee in percent.
 - `accountOfSigner(signer, chainId, wallet)` (`account-of-signer.ts`): the account a sign-in owns, worked out from its wallet. It reads the chain and signs nothing.
 - `mayHaveGone(error)` (`may-have-gone.ts`): whether "Nothing was sent" may be said. `unsure` is its answer.
 
-**No hook, because there is no logic:** a money check is drawn from `pausedRecovery`, `recoveryDetail`, `recoveryMemory` and `recoveryFunds(status)` in `terminal/recovery-view.ts`, a stopped agent's last worth from `stoppedFigure(book)` in `terminal/owner-state.ts`. The figure is the last recorded one, with its date, and never "now".
+**No hook, because there is no logic:** a money check is drawn from `pausedRecovery`, `recoveryDetail`, `recoveryMemory` and `recoveryFunds(status)` in `terminal/recovery-view.ts`, a stopped agent's last worth from `worthOf` in `places/home/worth.ts`. The figure is the last recorded one, with its date, and never "now".

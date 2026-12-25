@@ -2,9 +2,8 @@
 
 /**
  * TAKING THE MONEY OUT, WITHOUT ITS DRAWING: opening, finding the account,
- * reading what is in it, the question before the press, and the send. Moved
- * word for word, in its order, out of components/RecoverPanel.tsx, which now
- * draws from this hook. See README.md, "Money, permission, stop".
+ * reading what is in it, the question before the press, and the send. See
+ * README.md, "Money, permission, stop".
  */
 import { walletUrl } from "@/lib/wallet-param";
 import { explorerFor, type GrantPurpose } from "@merrymen/core";
