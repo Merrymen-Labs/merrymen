@@ -1078,6 +1078,256 @@ The ten figures are `FIELDS` (`[key, words]`), their limits `PERPS_NUM_BOUNDS` (
 
 ---
 
+### The Solana hut: which hook does what
+
+Another wallet, on another chain, for SOL against USDG. It opens only where the app was given `solana`; without it the address leads Home and the server refuses every `/api/solana` request, so there is nothing to draw. It also needs the protected sign-in: ask `privyEnabled()` (`lib/privy-client`) first, else "Protected wallet sign-in must be configured before using Solana."
+
+| Piece | Hook | Drawn when | `key` |
+|---|---|---|---|
+| the account, buying and selling, limits, the permission for real money | `useSolanaDesk({ onSignedIn })` | always | the shell's `epoch` |
+| trading by itself | `useSolanaAutomation` | there is a `binding` | `strategy-${signer.did}` |
+| revoke, withdraw, resume | `useSolanaOwnerActions` | `ownerControls` | `owner-${signer.did}` |
+| the owner key | `useSolanaRecovery` | `recoveryCard` | `recovery-${signer.did}` |
+
+- `onSignedIn` is `invalidateOwnerView` of `useShell`: signing in here can change whose app this is.
+- The keys are needed: another login must never find the typed amount, the review or the answer of the one before.
+- **Amounts are text** in the smallest unit: USDG has 6 places, SOL 9. Draw them with `displaySolanaAmount(raw, places)` or `displaySolanaAmountOrNull` (`lib/solana-amounts`), never through a `Number`.
+- **It reads when the hut opens, after a press that was taken, and when `pressRefresh` is pressed.** There is no clock for it. Add none: the server paces the readings and says so. Every reading puts the saved limits back into the fields, so what was typed there and not saved is gone.
+- **One thing at a time.** While `busy` is true every `press…` does nothing, so everything is really off. Call the `press…` names. `previewTrade`, `placeTrade`, `signRegistration` and the others without "press" skip that guard; leave them alone.
+- **Clocks never wait for a movement.** A quote lives for seconds, a review 45 seconds, and both count while something is still flying in. Draw the figures and the button at once.
+
+---
+
+### `useSolanaDesk`: the Solana account
+
+| `phase` | Draw |
+|---|---|
+| `"signed-out"` | "Sign in with the same account you use for Robinhood Chain.", with `accountLogin` also "Your Merrymen account signs in with …" (`solanaAccountLoginText(accountLogin)`). Signing in, `onDone` is `signedIn` |
+| `"refused"` | the sign-in repair, in place of everything else. `signInRefusal.problem` says which |
+| `"account"` | all the rest |
+
+**The sign-in repair.** Two logins must be one: the app's and the wallet's. Nothing switches by itself.
+
+| `signInRefusal.problem` | Draw |
+|---|---|
+| `"signed-out"` | "Finish signing in", "Confirm this browser's sign-in to open your Solana account." Signing in, `onDone` is `signedIn` |
+| `"expired"` | "Sign in again", "Your wallet sign-in on this browser has expired." The button is `onSignOut`, off while `signingOut` ("Signing out…") |
+| else | "Two different sign-ins": "You're signed in to Merrymen with {`solanaAccountLoginText(account)`}, but this browser's wallet sign-in is {`signer.login`, or "a different login"}. Solana needs both to be the same login." `account` is `signInRefusal.account ?? accountLogin`. First button `onSignOut`: "Sign in with X" (`LOGIN_NAMES[account.provider]`; with a wallet or nothing known "Sign in again"). Second `onSwitch`: "Use this wallet sign-in instead"; then `switching` is true and signing in stands there, `onDone` is `signedIn`. Before the press, by `signInRefusal.loginHasAccount`: "Using the wallet sign-in opens the Merrymen account of {login}, everywhere on the site." or "Using the wallet sign-in starts a new, empty Merrymen account for {login}. The account you're signed in to now stays as it is." |
+
+`error` stands in each of them, `role="alert"`.
+
+**The account, in this order**
+
+| When | Draw |
+|---|---|
+| always | `error` (`role="alert"`), `notice` (`role="status"`: that it should wait a moment, or that something worked) |
+| `status === null` | not read yet, or not readable. Say neither "no account" nor a figure. Refresh is `pressRefresh` |
+| `otherLogin` | `SOLANA_OTHER_SIGN_IN` (`lib/solana-sign-in`): this wallet belongs to another login. No setting up |
+| no `binding` | setting up |
+| `binding && !sameWallet` | the wallet's address and "Connect the exact embedded wallet shown above before signing a permission." It stands first (`walletFirst`). What is there can be seen; nothing can be signed |
+| `binding.requestedMode === "paper"` | the practice account |
+| `"live"` | real money |
+
+**Setting up, in one press**
+
+| Name | Type | What it is |
+|---|---|---|
+| `startSetup()`, `cannotSetUp` | function, `boolean` | "Set up my account". Before the press: "One press sets everything up: a Solana wallet of your own, protected by your sign-in, and a paper portfolio of {`cashShown`} USDG with sensible limits you can change any time. You approve one signature, to prove the wallet is yours." |
+| `setupStep` | `"wallet" \| "verify" \| "limits" \| "portfolio" \| null` | Where it is; the words are `SETUP_LABELS[setupStep]`. A press after a failure goes on from there |
+| `signer.ready` | `boolean` | False: "Connecting your protected wallet…" |
+| `signer.ambiguous` | `boolean` | "Multiple embedded Solana wallets are connected. Select the intended owner before continuing." |
+| `initialCash`, `setInitialCash`, `pressCreate` | text, function, function | Only when there is a `binding` and `status.runtime?.paper` is null: "Starting balance (USDG)" (1,000) and "Create portfolio" |
+
+**The practice account:** `status.runtime.paper`
+
+| Name | Type | What it is |
+|---|---|---|
+| `.cashRaw` | USDG | What is there in dollars. The hook has no worth of the whole: do not add SOL to it |
+| `.positions` | `{ mint, amountRaw, decimals }[]` | What is held. `mint === WSOL` is wrapped SOL. `openPositions(n)` says the count |
+| `bookStats` | `string[]` | "Started with …", "Realized P&L …", ready to draw. Below them: "Results exclude network fees and account rent." |
+| `.trades` | newest first | A line each: `paperTradeLine(trade, paperLots)` |
+| `sellAll(position.amountRaw)` | function | "Sell all", only at wrapped SOL. It fills the form and brings `#solana-trade` into view. It sends nothing |
+
+**Buying and selling**
+
+| Name | Type | What it is |
+|---|---|---|
+| `side`, `chooseSide(next)` | `"buy" \| "sell"`, function | "USDG to spend" or "Wrapped SOL to sell" |
+| `amount`, `typeAmount(typed)` | text, function | Any change of side or amount throws the quote away |
+| `quick`, `fillAmount(divisor)`, `QUICK_SHARES` | `{ raw, held, decimals } \| null`, function, `["25%", 4n] …` | The most one trade may be, and what is held. The buttons only fill the field. Off while `quick.raw <= 0n`. The last one is "All" when selling |
+| `pressPreview`, `cannotPreview` | function, `boolean` | "Preview trade". Off without saved limits, after a `receipt`, and with real money while it may not buy (`live.ready`) or not sell (`live.canExit`). While `mode !== binding.requestedMode`: "Save the trading mode above before trading in it." |
+| `preview`, `quoteFresh` | `{ quote, deadline, movedFrom? } \| null`, `boolean` | The quote, and whether it still holds |
+| `pressPlace`, `cannotPlace` | function, `boolean` | "Place trade", live "Place live trade" |
+| `receipt`, `receiptAmounts(receipt)`, `invalidate()` | the answer or null, `string \| null`, function | How it ended; "Start a new trade" |
+
+1. Preview, always. "Slippage limit: 0.5%." stands above it.
+2. The quote: "Minimum received: …" (`preview.quote.minOutAmount`, 6 places when `preview.quote.outputMint` is `SOLANA_USDG_MINT`, else 9; `tokenLabel(mint)` has the name) and "This quote is valid for about {`secondsUntil(preview.deadline)`}. The trade is quoted again when placed, with the same 0.5% slippage limit; the receipt shows the minimum actually enforced." With `movedFrom` it is "This minimum is valid …".
+3. `quoteFresh` is false: "This quote expired. Preview again to see a current minimum before trading." No old figure stays beside a button.
+4. Place sends exactly the minimum that was seen. If the price moved, nothing is sent, and there is a new `preview` with `movedFrom`: "The price moved, so nothing was sent. The current quote guarantees at least {new}, below the {`movedFrom`} you previewed. Place the same trade at this new minimum, or preview again.", and the button says "… at the new minimum". Never press it for them.
+5. `receipt`: practice "Trade recorded."; real "Live request recorded: {`receipt.status`}." with its link. **Recorded is not bought.** Then `receiptAmounts(receipt)`, and the form is off until "Start a new trade".
+6. When an answer got lost the same trade can be placed again: it carries the same number and cannot count twice. Only a change of side or amount, or `invalidate()`, makes it another trade. So never clear the form by yourself after an `error`.
+
+**A lot that nobody buys** (practice only). At any lot that is not wrapped SOL: "Check for write-off", `pressCheckDust(position)`. Only if the market quotes nothing for the whole of it, `dustOffer(position)` is not null: "No route buys back this whole lot: the market quotes nothing for it, so it cannot be sold." and "Write off…" (`askWriteOff(offer)`). With `offer.confirming`: "Write off this whole lot of {amount}? It is booked at zero: removed from your portfolio at no value, which frees its position slot. This cannot be undone.", "Write off at zero" (`pressWriteOff`), "Keep it" (`keepLot`). The check needs limits that still run. Lots held and `binding.limits.expiresAtMs` past: "Your saved limits expired at {`permissionExpiry(binding.limits.expiresAtMs)`}. Checking a lot for write-off previews selling all of it, which needs current limits: save new limits above, then check it."
+
+**Limits**
+
+| Name | Type | What it is |
+|---|---|---|
+| `limitsFolded`, `limitsSummary(binding.limits)`, `changeLimits()` | `boolean`, `string`, function | True: one line and "Change limits". False: the form |
+| `usage`, `dailyRaw`, `usedShare` | `{ usedRaw, trades } \| null`, `bigint`, 0 to 100 | "Last 24 hours: … of … USDG traded · … of … trades." |
+| `limitsExpired`, `pressRenew` | `boolean`, function | "Your limits expired at {`utcMinute(binding.limits.expiresAtMs)`}. Trading resumes once they are renewed.", "Renew for 7 days". Practice only |
+| `perTrade`, `daily`, `ops`, `drawdown`, `duration`, each with its `set…` | text | "USDG per trade" 10, "USDG per 24 hours" 50, "Trades per 24 hours" 20 (1 to 96), "Maximum drawdown (%)" 20 (0.01 to 100), "Permission duration (hours)" 168 (up to 168; real money starts at 24) |
+| `perTradeSol`, `dailySol`, each with its `set…` | text | Only while `mode === "live"`: "SOL sold per trade" 0.1, "SOL sold per 24 hours" 0.5 |
+| `offersLive` | `boolean` | Whether there is a choice at all. False: no switch, and no word about real money |
+| `mode`, `chooseMode(next)` | `"paper" \| "live"`, function | "Paper · simulated funds", "Live · real funds". It fills only what nobody saved or typed |
+| `liveClosed`, `liveCaps` | `string \| null`, caps or null | Why real money is shut: say it, unless it is `SOLANA_LIVE_NOT_OPEN` (`lib/solana-live-caps`), which is no news. "Live limits on this platform are {`solanaLiveCapsText(liveCaps)`}." |
+| `consent`, `setConsent` | `boolean`, function | The box, only for real money: "I authorize real Solana trades within these limits after registering the permission with my wallet." |
+| `pressSaveLimits`, `cannotSaveLimits` | function, `boolean` | "Save limits", with `offersLive` "Save Solana mode and limits" |
+
+Before saving for real money, also: "Sales back to USDG count against these USDG limits as buys do, and against the SOL sold limits. So a buy is refused once it would leave too little of them to sell your whole SOL position within the same 24 hours: a day's buys stop at about half the USDG limit. Withdrawing is never limited." and "Each live trade must be worth at least 1 USDG; only a sale of your whole SOL position may be smaller. Set at least 1 USDG per trade, and SOL sold per trade worth at least 1 USDG: registering checks it against the independent SOL price." After it: "Saved preference: {`binding.requestedMode`}. A saved live preference becomes executable only after a verified wallet permission."
+
+Below the hours: "Solana permissions last at most 168 hours (7 days): the Solana vault program enforces that limit. Robinhood Chain permissions last 30 days unless you pick another length, and you renew them yourself."
+
+**Real money: what is there.** `live` is `status.runtime.live`.
+
+| Name | What to draw |
+|---|---|
+| `live.ready` | "Registered permission ready." or "Live trading is not active yet." |
+| `live.blockers`, `live.warnings` | Every sentence, as written. Blockers are what stops trading |
+| `binding.limits` | "Sales are limited to {`perTradeWsol`} SOL per trade and {`dailyWsol`} SOL per 24 hours, whatever the price." Only when both are there |
+| `live.balances` | `cashUsdg` and `wsolRaw`, "observed at slot …". Null: not read, no figure |
+| `liveBook` | "Recorded realized P&L", "Network fees" (`realizedPnlUsdgRaw`, `networkFeesLamports`). `quarantinedWsolRaw` not `"0"`: "… wrapped SOL arrived outside your recorded trades. It is held aside: never traded, never counted in performance, and you can withdraw it." `unresolvedFeeCount` above 0: "Network fees are incomplete for … expired submission(s). Their swaps are proven not executed; the recorded fee total excludes unknown fees. Reserved fee allowance: … SOL." (`reservedUnknownFeeLamports`) |
+| `live.pending` | "… trade(s) awaiting final confirmation. Refresh to reconcile the saved request." |
+| `live.history` | `requestId`, `status`, `signature` with its link |
+| `live.ownerTransaction` | The last revocation or withdrawal: "Owner transaction: {`status`}.", and with `revoke`: "Revocation signed beside it: {`revoke.status`}.", each with its link |
+| `live.feePayer` | `FEE_PAYER_LEVELS[level]`: "Merrymen pays your trades' network fees from it; your owner wallet pays only for owner transactions." |
+| `live.vault`, `live.programId`, `programTrusted` | The two addresses. With a `programId` and not trusted: `SOLANA_UNRELEASED_PROGRAM` |
+| `depositAddress` | **Only this one is shown as the place to send money to**, whole, with Copy: "Send USDG on Solana to this verified USDG token account", "Deposit USDG only. Direct wrapped SOL deposits have no recorded cost basis and cannot be traded by this session." Null: no address, whatever else is there. Beside it: "The initial live market is USDG ↔ wrapped SOL. Deposit only after the program and vault have been verified." |
+| `depositPaused` | "Buying is paused for this account, so no deposit address is shown: USDG sent now could not be traded. Exits, revoke and withdraw still work." |
+
+**Real money: the permission, in two steps**
+
+| When, in this order | Draw |
+|---|---|
+| `registration` | "The permission you signed" (`registration.limits`), "Keep this page open while finalization completes. Retry activation with the existing registration.", and the button "Finish permission registration" |
+| `review` | the review: "Review before your wallet opens: the prepared permission encodes these limits" (`review.limits`), the fee (`review.terms.priorityFeeLamports`; "0" is "It carries no priority fee"), what the wallet must hold (`review.requiredLamports`) and holds (`review.ownerLamports`), and "Nothing has been signed yet. Sign within about N seconds, or register again to prepare a new one." Buttons "Sign permission with my wallet" (`pressSign`, off while `cannotSign()`) and "Discard prepared permission" (`discardReview`, off while `busy`) |
+| else | "Your wallet will be asked to sign these saved limits" (`binding.limits`), and the button "Register bounded trading permission" |
+| `!registration && !review && reviewLapsed` | "The prepared permission was not signed in time, so it was discarded. Nothing was signed. Register again to prepare a new one." |
+| `!registration && binding.limits && registerBlock()` | that sentence: why it cannot be registered now |
+
+- The first and the third button are one: `pressRegister`, off while `cannotRegister()`. With a `registration` it sends **the same signed bytes** again and never signs a second time. `cannotRegister` and `cannotSign` are functions: call them on every drawing.
+- The seconds: `Math.max(1, Math.round((review.deadline - Date.now()) / 1000))`. The hook redraws every second while `review` is there.
+- Limits as sentences: "… USDG per trade and … USDG per 24 hours", "… SOL sold per trade and … SOL sold per 24 hours", "At most … trades per 24 hours", "Expires …" (`permissionExpiry(limits.expiresAtMs)`), and "The …% maximum drawdown is enforced by the Merrymen trading service, not by the on-chain permission."
+- What is reviewed was read out of the bytes, and the wallet signs exactly those bytes. So nothing on the page may change between the review and the signature.
+- While `registration` is there this component must stay: the bytes and the key of the session live in it and nowhere else. Hold the page with the frame's `lock(…)`.
+
+---
+
+### `useSolanaOwnerActions`: revoke and withdraw
+
+What the owner's own wallet can do to the vault: end every session, get the money out, switch buying on again. Drawn while `ownerControls` of the desk is true; that can be a practice account too, as long as something of its live time is left. Its own component, `key={`owner-${signer.did}`}`.
+
+It takes the desk's `ownerActions` as it is: `useSolanaOwnerActions(ownerActions)`. `recoveryOffer` of the desk only chooses one sentence below.
+
+| Name | Type | What it is |
+|---|---|---|
+| `run(action)` | `"revoke" \| "resume-buys" \| "withdraw" \| "withdraw-sol"` | Asks the server to prepare it. **Nothing is signed.** A `review` comes back |
+| `review`, `signReview()`, `discardReview()` | `{ action, request, fee, required, held, deadline } \| null`, function, function | What the wallet will be asked to sign, 45 seconds long. Then the wallet opens |
+| `pending`, `pendingSays` | the signed one or null, `string \| null` | Signed, and nobody knows yet how it ended |
+| `cannotAct`, `revokeHeld`, `othersHeld`, `cannotSignReview`, `cannotRecord` | `boolean` | Which button is off: everything with `cannotAct`; "revoke" also with `revokeHeld`; the other three also with `othersHeld` |
+| `mint`, `setMint`, `amount`, `setAmount` | text, functions | What to withdraw, `SOLANA_USDG_MINT` (`packages/core/src/ids`) or `WSOL` (from `useSolanaDesk`), and "Amount to withdraw" |
+| `solAmount`, `setSolAmount` | text, function | "Native SOL to withdraw" |
+| `held`, `revokeNeeds`, `withdrawNeeds`, `short` | text or null, `boolean` | What the owner's wallet holds for the fees, and what it needs |
+| `native`, `unsynced` | text or null | SOL that lies in the vault beside the book |
+| `serverPending`, `serverPendingPhase`, `serverRevoke`, `serverRevokeWaits`, `anyServerPending`, `holds(kind)`, `check()` | | What the server still waits for, also from another device |
+| `lapsed`, `cleared`, `result` | the action, `{ action, signature }`, `{ status, signature }`, each or null | A review that ran out; one that was settled; how the last one stands |
+| `outside`, `setOutside`, `recordOutside()` | text, functions | Money that left the vault without this app |
+| `error`, `notice`, `busy` | text, text, `boolean` | `error` is `role="alert"`, `notice` is `role="status"` |
+
+**What stands there, in this order**
+
+| When | Draw |
+|---|---|
+| always | "Your wallet must sign every revocation and withdrawal. Token withdrawals return to your own token accounts; native SOL returns to your owner wallet." |
+| `held && revokeNeeds && withdrawNeeds` | "Your owner wallet holds {`held`} SOL and pays the network fees of these transactions. To revoke it must hold at least {`revokeNeeds`} SOL; to withdraw, up to {`withdrawNeeds`} SOL, since a withdrawal may open your token account. Merrymen adds a priority fee only from SOL beyond that, and this page signs none above {`sol(OWNER_MAX_PRIORITY_FEE_LAMPORTS.toString())`} SOL." |
+| `short` | "That is too little to revoke. Send SOL to your owner wallet now, so you can revoke or withdraw in an emergency." `role="alert"` |
+| `serverPendingPhase === "waiting"` | "Your {`kindName(serverPending.kind)`} is awaiting final confirmation on Solana. Until it is final, or its blockhash expires (usually within a few minutes), {`holds(serverPending.kind)`}." and "View it on Solana" |
+| `serverPendingPhase === "stuck"` | With `ownerActions.confirmationUnavailable`: "Your … is awaiting final confirmation, and the server cannot read its outcome from Solana right now." Else: "Your … has been awaiting final confirmation for over 5 minutes, well past the minute or so its blockhash lasts: the server has not been able to settle its outcome." Then "Until it does, {`holds(…)`}, and this may not resolve by itself." Then, by `recoveryOffer`: `"send"` "Step 2 of the owner key card below revokes every session and withdraws your vault with your offline owner key, without this server.", `"plan"` "Step 2 of the owner key card below shows your vault and its session without this server.", null "Check it again later. If it stays this way, Merrymen has to fix how the server reads Solana: nothing on this page can settle it." |
+| `serverRevokeWaits` | "Your revocation is awaiting final confirmation on Solana. Until it is final, or its blockhash expires (usually within a few minutes), the server prepares no other owner transaction, a revocation included." |
+| `anyServerPending && !pending` | "Check owner transaction", `check` |
+| always | "Revoke all Solana sessions" `run("revoke")` |
+| always | "Withdraw to my wallet" `run("withdraw")`, with the choice USDG or Wrapped SOL and the amount |
+| `unsynced && unsynced !== "0"` | "{`unsynced`} SOL was sent to the vault's wrapped SOL account without being wrapped. A wrapped SOL withdrawal wraps it first and can include it." |
+| always | "Withdraw native SOL" `run("withdraw-sol")`, with its amount. With `native`: "The vault account holds {`native`} SOL above its rent reserve. It is never traded or counted in performance; withdraw it to your owner wallet here." |
+| always | "Ask wallet to resume buys" `run("resume-buys")`: "Resuming buys keeps the existing risk limits and portfolio high-water mark. If the drawdown still exceeds your limit, buying pauses again." |
+| folded | "Withdrew outside Merrymen?" with the long sentence of `terminal/SolanaOwnerActions.tsx`, the field "Withdrawal transaction signatures" (up to eight) and "Record these withdrawals", `recordOutside`. Nothing is signed or sent by it |
+| `review` | "Review before your wallet opens: the prepared {`ACTION_NAMES[review.action]`} {`reviewedEffect(review.request)`}, and nothing else." The fee: "It carries a priority fee of {`review.fee`} SOL (at most … SOL), paid by your owner wallet with the network fee so it lands under congestion." or, without `review.fee`, "It carries no priority fee: your owner wallet pays only the network fee." `review.required` and `review.held`: what the wallet must hold, and holds. "Nothing has been signed yet. Sign within about {`secondsUntil(review.deadline)`}, or start it again to prepare a new one." Buttons "Sign with my wallet" (`signReview`, off while `cannotSignReview`), "Discard" (`discardReview`, off while `busy`) |
+| `!review && lapsed` | "The prepared {`ACTION_NAMES[lapsed]`} was not signed in time, so it was discarded. Nothing was signed. Start it again to prepare a new one." |
+| `pending` | `pendingSays`, and "Check existing owner transaction", `run(pending.action)` |
+| `cleared && !pending` | "Check this {`ACTION_NAMES[cleared.action]`} on Solana", a link |
+| `result` | "Owner transaction: {`result.status`}." and its link |
+
+**Keep to this**
+
+1. The order is: `run`, the review, `signReview`. The hook asks the server, reads the bytes, compares them with what was asked for, and only then is there a review. The wallet signs exactly those bytes. Never go from the button to the wallet.
+2. After `signReview` there is a `pending`. `run(pending.action)` sends **the same signed bytes** again and never signs twice. While `pending` is there this component must stay: hold the page with `lock(…)`.
+3. Signed does not mean it went out. Only `result.status` says how it stands, and only what the server read from Solana says it is final.
+4. Revoke has its own rule. It stays possible beside a withdrawal that hangs; only another revocation holds it back. So `othersHeld` never switches it off.
+5. The review counts down by itself. `secondsUntil` is in `@/world/logic/solana-permission`, the names and `sol` in the hook's own file.
+
+---
+
+### `useSolanaAutomation`: trading by itself on Solana
+
+It keeps a share of the account in wrapped SOL and trades back to it. Its own component, `key={`strategy-${signer.did}`}`, whenever there is a `binding`.
+
+`useSolanaAutomation({ binding, api, refresh, workerOnline })`, all four from the desk.
+
+| Name | Type | What it is |
+|---|---|---|
+| `open`, `setOpen` | `boolean`, function | Folded or not. It starts folded |
+| `saved` | the saved plan or null | `{ enabled, targetSolBps, rebalanceBps, tradeUsdgRaw, intervalSeconds }` |
+| `state` | `string` | Whether anything really carries it out. Always draw it, `role="status"` |
+| `enabled`, `target`, `threshold`, `size`, `interval`, each with its `set…` | `boolean`, text | The fields. Without a plan: off, 50 %, 5 %, 1 USDG, 60 seconds |
+| `save()` | function | Takes no event: the form's `preventDefault` is yours |
+| `busy`, `error`, `notice` | `boolean`, text, text | While `busy` everything is off |
+
+- Folded: with `saved?.enabled` "Keeps {`saved.targetSolBps / 100`}% in wrapped SOL, in trades of up to {`displaySolanaAmount(saved.tradeUsdgRaw)`} USDG, checked every {`saved.intervalSeconds`} seconds.", then `state`, then "Change strategy" or "Set up automation".
+- Open, with the desk's `offersLive`: "Keep a target balance of USDG and wrapped SOL. The agent uses this account’s saved mode and trading limits. Switching modes disables the strategy until you enable it again." Without it: "Keep a target balance of USDG and wrapped SOL, within this account’s saved trading limits."
+- The switch is "Enable autonomous trading", and with `offersLive` or real money also which: "… in paper mode" or "… in live mode" (`binding.requestedMode`). Real money is always named.
+- The fields: "Target wrapped SOL (%)", "Rebalance threshold (%)", "Maximum USDG per strategy trade", "Check every (seconds)" (30 to 86,400).
+- Real money: "Each live trade must be worth at least 1 USDG, so set at least 1 USDG per strategy trade. A rebalance worth less waits until it grows, checked once per interval."
+- **Saved is not running.** `state` says "Waiting for Solana worker" when nobody is there to do it. Never draw an agent at work from `saved.enabled` alone.
+
+---
+
+### `useSolanaRecovery`: the owner key
+
+The card with which someone gets their money out if Merrymen is not there any more. Drawn only while `recoveryCard` of the desk is there, as its own component, `key={`recovery-${signer.did}`}`.
+
+`useSolanaRecovery({ programId: recoveryCard.programId, exportKey: signer.exportKey })`
+
+| Name | Type | What it is |
+|---|---|---|
+| `understood`, `setUnderstood` | `boolean`, function | The box: "I understand that anyone with this key can take my funds." It empties itself after an export |
+| `open()`, `cannotExport` | function, `boolean` | "Export owner key with Privy". Privy shows the key in its own window. **This page never receives it** |
+| `closed` | `boolean` | "Privy's export window is closed. If you copied the key, store it offline and clear your clipboard." |
+| `sha` | `string \| null` | The released program's checksum. It chooses step 2 |
+| `busy`, `error` | `boolean`, text | |
+
+The words stay as they are in `terminal/SolanaRecovery.tsx`, all of them: this is the one card where a shorter sentence can cost somebody everything. In order:
+
+1. What the key can do; `recoveryCard.owner`, `.programId` and `.vault` whole, and with `sha` "Released program binary SHA-256".
+2. "Step 1: keep an offline copy of the key". The warning stands **before** the box and the button, whole, never behind a fold.
+3. "This export only works while this site is up, so keep the offline copy before you need it."
+4. Step 2, by `sha`. With it: "Step 2: recover without Merrymen" and the command that signs, `merrymen solana-recover --program {programId} --key-file - --send`. Without it: "Step 2: check your vault without Merrymen" and only the one that reads, `merrymen solana-recover --program {programId} --owner {owner}`. Never the first command while `sha` is null.
+5. Before either: the line that puts the RPC address into `MERRYMEN_SOLANA_RECOVER_RPC` without typing it into a command.
+6. No field for the key, anywhere, ever. And no other switches of that tool than those on today's card.
+
+**Beside it, `solana-permission.ts`:** no hook, only functions. A drawing needs `secondsUntil(deadline)` ("12 seconds"), `permissionExpiry(ms)` (to the second, UTC) and `OWNER_MAX_PRIORITY_FEE_LAMPORTS`. The rest reads prepared bytes and says whether they are what was asked for; the hooks call it, a drawing never does.
+
+---
+
 ## Market, agents, trades
 
 The rules under "For all of them" at the top hold here too. And these:
