@@ -19,7 +19,9 @@ import type { KnownAccount } from "./who-signs";
 const ME = `0x${"a1".repeat(20)}`, THEM = `0x${"b2".repeat(20)}`;
 const OLD = { smartAccount: `0x${"c3".repeat(20)}`, owner: ME, sessionKeyAddress: `0x${"e5".repeat(20)}`, chainId: 4663, grantedAt: 1, expiresAt: 9e9, caps: { perTradeUsdg: 25, dailyUsdg: 125, expiryDays: 30, maxDrawdownPct: 5, maxOpsPerDay: 24 } } as unknown as Grant;
 const NEW = { ...OLD, sessionKeyAddress: `0x${"f6".repeat(20)}`, grantedAt: 2 } as Grant;
-const stopped = (address: string | null = ME, last?: KnownAccount): AccountState => ({ session: { hosted: true, address }, status: { exists: false, tenant: address, stored: true, ...(last ? { last } : {}) } });
+/** As the server names it; its owner may be missing where an older one answers. */
+type Last = AccountState["status"]["last"];
+const stopped = (address: string | null = ME, last?: KnownAccount): AccountState => ({ session: { hosted: true, address }, status: { exists: false, tenant: address, stored: true, ...(last ? { last: last as Last } : {}) } });
 const live = (): AccountState => ({ session: { hosted: true, address: ME }, status: { exists: true, tenant: ME, grant: NEW as never } });
 
 let useStartAgain: typeof import("./useStartAgain").useStartAgain, fullLoad: typeof import("./useStartAgain").fullLoad;
@@ -250,7 +252,7 @@ describe("the account the agent had", () => {
     signer = null;
     await show(stopped(ME, KEYED));
     assert.deepEqual([bow.phase, bow.oldAccount], ["connect", KEYED]);
-    const own = (last: KnownAccount): AccountState => ({ session: { hosted: false, address: null }, status: { exists: false, ...{ last } } });
+    const own = (last: KnownAccount): AccountState => ({ session: { hosted: false, address: null }, status: { exists: false, last: last as Last } });
     // Nobody has said yet who will sign there, so nobody knows whether it is another one.
     await ui.remount(createElement(Hill, { account: own(KEYED) })); await settle();
     assert.deepEqual([bow.phase, bow.oldAccount], ["connect", null]);
@@ -275,7 +277,7 @@ describe("the account the agent had", () => {
     }
     // Nobody signs here yet, so nobody knows whose it is.
     signer = null;
-    await ui.remount(createElement(Hill, { account: { session: { hosted: false, address: null }, status: { exists: false, ...{ last: { ...KEYED, owner: undefined } } } } })); await settle();
+    await ui.remount(createElement(Hill, { account: { session: { hosted: false, address: null }, status: { exists: false, last: { ...KEYED, owner: undefined } as KnownAccount as Last } } })); await settle();
     assert.equal(bow.sameAccount, false);
   });
 

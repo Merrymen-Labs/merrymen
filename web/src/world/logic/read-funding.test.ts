@@ -39,7 +39,7 @@ describe("what an account holds", () => {
       for (const call of ["eth_getBalance", "eth_call"]) for (const refusal of [{ status: 404 }, { error: { code: -32000, message: "no" } }, { error: { code: 3, message: "execution reverted" } }]) {
         const was = answers[call]!;
         answers[call] = refusal;
-        await assert.rejects(readBalances(account, chain.id), undefined, `${call} ${JSON.stringify(refusal)}`);
+        await assert.rejects(readBalances(account, chain.id), () => true, `${call} ${JSON.stringify(refusal)}`);
         answers[call] = was;
       }
     });
