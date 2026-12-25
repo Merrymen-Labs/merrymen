@@ -44,7 +44,7 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 .o-fire{--beat:.085s}
 .o-glow{position:absolute;left:calc(var(--sx) - var(--sw)*.9);top:calc(var(--sy) - var(--sh)*.5);width:calc(var(--sw)*2.8);height:calc(var(--sh)*2.1);background:radial-gradient(closest-side,#ffb04a4d,#ff8a3c00);animation:o-glow 1.7s ease-in-out infinite}
 @keyframes o-glow{40%{opacity:.55;transform:scale(.94)}70%{opacity:.9}}
-.o-who[data-who=asleep]{--beat:.24s}.o-who:is([data-who=think],[data-who=fold],[data-who=listen],[data-who=holdout],[data-who=lantern]){--beat:.19s}.o-who[data-who=wave]{--beat:.075s}.o-who[data-who=peer]{--beat:.15s}
+.o-who[data-who=asleep]{--beat:.24s}.o-who:is([data-who=think],[data-who=fold],[data-who=listen],[data-who=holdout],[data-who=lantern]){--beat:.19s}.o-who[data-who=wave]{--beat:.05s}.o-who[data-who=peer]{--beat:.15s}
 /* his shadow lies on the path, away from the sun */
 .o-shade{position:absolute;left:50%;top:97%;width:30%;height:6.4%;transform:translate(-30%,-60%) skewX(-38deg);background:radial-gradient(closest-side,#5a2a5899 30%,#5a2a5800);border-radius:50%}
 .o-petal{position:absolute;top:-34%;width:calc(8px*var(--s));height:calc(6px*var(--s));background:var(--c);border-radius:70% 20% 70% 30%;opacity:.9;animation:o-petal var(--t) linear var(--d) infinite}
@@ -125,7 +125,7 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 .o-token{display:block;margin:4px 0 8px;font-weight:700;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 
 /* the smallest windows, or a phone zoomed to twice the size: the corner's words take a line of their own */
-@media(max-width:300px){.o-top{flex-wrap:wrap;gap:0}.o-about{flex:1 0 100%;text-align:left;margin-top:-4px}.o-head:not(:only-child){padding-top:calc(88px + env(safe-area-inset-top,0px))}}
+@media(max-width:300px){.o-top{flex-wrap:wrap;gap:0}.o-about{flex:1 0 100%;text-align:left;margin-top:-4px}.o:has(.o-about) .o-head{padding-top:calc(88px + env(safe-area-inset-top,0px))}}
 /* a tablet: the wide picture, not taller than half a window */
 @media(min-width:560px){
   .o-land{margin-top:-60px;min-height:min(50vw,430px)}.o-box{width:100%;width:max(100cqw,148.4cqh);aspect-ratio:920/620}
