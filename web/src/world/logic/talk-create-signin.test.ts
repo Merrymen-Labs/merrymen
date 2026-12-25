@@ -162,6 +162,19 @@ describe("each old screen runs on its lifted logic", () => {
     ]);
   });
 
+  it("the short tour on useTour", () => {
+    runsOn("terminal/FirstVisit.tsx", "world/logic/useTour.ts", "} = useTour(props);", [
+      '"/api/tour"',
+      "localStorage.setItem(",
+      "visibleTourTarget(",
+      'e.key === "Escape"',
+      '"tour.stop26.title"',
+    ]);
+    // One account's place is never another's: the tour is built anew when the
+    // account changes, and only then.
+    assert.match(code("terminal/FirstVisit.tsx"), /<AccountTour key=\{owner \?\? "anonymous"\} tenant=\{owner\}/);
+  });
+
   it("the wallet sign-in on useWalletSignIn", () => {
     runsOn("terminal/HostedControls.tsx", "world/logic/useWalletSignIn.ts", "=useWalletSignIn({onDone});", [
       `method:"personal_sign"`,

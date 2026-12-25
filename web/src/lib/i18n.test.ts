@@ -240,7 +240,9 @@ describe("a namespace does not ship until its SCREEN is extracted", () => {
 });
 
 describe("the tour has no English left in it", () => {
-  const SRC = readFileSync(new URL("../terminal/FirstVisit.tsx", import.meta.url), "utf8");
+  /** The stops and what the tour remembers, then the card it draws. */
+  const SRC = readFileSync(new URL("../world/logic/useTour.ts", import.meta.url), "utf8")
+    + readFileSync(new URL("../terminal/FirstVisit.tsx", import.meta.url), "utf8");
 
   it("EVERY STOP NAMES A KEY THAT EXISTS", () => {
     const keys = [...SRC.matchAll(/(?:titleKey|copyKey): "([^"]+)"/g)].map((m) => m[1]!);
