@@ -5,6 +5,7 @@ import { Art, Flip, Gold, play, setCalm, setSound, useCalm, useSound, type ArtNa
 import { Touch } from "../../../kit/touch";
 import { useFrame } from "../../../frame/frame";
 import { useLanguagePicker } from "../../../logic/useLanguagePicker";
+import { showMeAround } from "../../first/tour-call";
 import { useMaybeTent } from "../form";
 import type { Speak } from "../figures";
 import { Head, Line, Under, useOpenLine } from "../line";
@@ -29,5 +30,5 @@ export function Languages({ say }: { say: Speak }) {
 export function Bell({ say }: { say: Speak }) {
   const on = useSound(), calm = useCalm(), { current } = useLanguagePicker(), open = useOpenLine(), one: First = { word: "bell_s", golds: { sound: { text: say(on ? "on" : "off"), line: "sound" }, language: { text: current.endonym, line: "language" } } };
   return <><Head {...one} say={say} />{open === "sound" || open === "language" ? <Under key={open} id={open} say={say}>{open === "sound" ? <Sounds say={say} /> : <Languages say={say} />}</Under> : null}
-    <div className="s-lines"><Line id="calm" tale={{ word: calm ? "calm_s1" : "calm_s0", gold: say(calm ? "calm_v1" : "calm_v0") }} say={say}><Calm say={say} /></Line><Line id="tour" tale={{ word: "tour_s", gold: say("tour_v") }} say={say} href="/home#tour" /></div></>;
+    <div className="s-lines"><Line id="calm" tale={{ word: calm ? "calm_s1" : "calm_s0", gold: say(calm ? "calm_v1" : "calm_v0") }} say={say}><Calm say={say} /></Line><Line id="tour" tale={{ word: "tour_s", gold: say("tour_v") }} say={say} press={showMeAround} /></div></>;
 }

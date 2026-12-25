@@ -18,7 +18,7 @@ export const SETTINGS = {
   was: "was {v}", willBe: "will be {v}", askTitle: "This is what I would change", linkTitle: "Somebody asks for this", linkWhy: "Check each one before approving — anyone can make a link like this, and nothing changes until you tap Approve.",
   approve: "Approve", approving: "Saving", dontChange: "Leave it as it is", askRefused: "I left this out: {phrase}. {reason}", askOnlyLeftOut: "Nothing to approve here.",
 
-  go_putin: "Put money in", go_takeout: "Take money out", go_renew: "Renew my permission", go_limits: "The limits you signed", go_wallets: "Your wallets and keys", go_ledger: "Everything I did", goThere: "It is kept elsewhere",
+  go_putin: "Put money in", go_takeout: "Take money out", go_renew: "Renew my permission", go_limits: "The limits you signed", go_wallets: "Your wallets and keys", go_ledger: "Everything I did", go_stop: "Stop me", goThere: "It is kept elsewhere",
 
   // Reading, not read, signed out
   reading: "Reading my settings.", unread: "I can't read my settings just now.", again: "Try again", outH: "Yours opens when you {v}.", outConnect: "connect", outWhy: "My face, the sounds and the language work without that.",
@@ -52,7 +52,7 @@ export const SETTINGS = {
   mir_x_none: "Nothing", mir_x_feather: "Feather", mir_x_bandana: "Bandana", mir_x_beanie: "Beanie", mir_x_wizard: "Pointed hat", mir_x_tophat: "Top hat", mir_x_helm: "Helmet", mir_x_glasses: "Glasses", mir_x_shades: "Dark glasses", mir_x_monocle: "Monocle", mir_x_visor: "Visor",
   mir_x_quiver: "Quiver", mir_x_backpack: "Backpack", mir_x_wings: "Wings", mir_x_bow: "Bow", mir_x_staff: "Staff", mir_x_lantern: "Lantern", mir_x_mug: "Mug", mir_x_sword: "Sword", mir_x_shield: "Shield", mir_x_fox: "Fox", mir_x_owl: "Owl", mir_x_frog: "Frog", mir_x_fireflies: "Fireflies", mir_x_leaves: "Leaves", mir_x_embers: "Embers",
   mir_die: "Shuffle", mir_back: "One back", mir_old: "The old one", mir_wear: "Wear it", mir_held: "Then this stays when you shuffle.", mir_stuck: "Every part is held by a peg. Take one off first.",
-  mir_worn_all: "Everybody sees me like this now.", mir_worn_here: "Only this browser sees this for now.", mir_nameless: "No name", mir_turn: "Turn me", mir_move: "Show me a move", mir_fun: "Just for fun.", mir_new1: "Who is that?", mir_new2: "Oh. Hello.", mir_new3: "I could get used to this.", mir_new4: "Do I look taller?", mir_new5: "This one has pockets.", mir_new6: "Again! Again!", mir_new7: "Hm. Turn me round.", mir_new8: "Now I need a new name.", mir_reading: "Looking for my clothes.", mir_unread: "I can't tell just now whose clothes these are.",
+  mir_worn_all: "Everybody sees this now.", mir_worn_here: "Only this browser sees this for now.", mir_nameless: "No name", mir_turn: "Turn me", mir_move: "Show me a move", mir_fun: "Just for fun.", mir_new1: "Who is that?", mir_new2: "Oh. Hello.", mir_new3: "I could get used to this.", mir_new4: "Do I look taller?", mir_new5: "This one has pockets.", mir_new6: "Again! Again!", mir_new7: "Hm. Turn me round.", mir_new8: "Now I need a new name.", mir_reading: "Looking for my clothes.", mir_unread: "I can't tell just now whose clothes these are.",
 
   // Real money
   real_n: "Real money", real_s1: "I trade with {v}.", real_v1: "real money", real_s0: "I {v}.", real_v0: "don't touch real money", real_sH: "Your lock is open. Merrymen's is {v}.", real_vH: "still shut", real_sS: "I may only {v} for now.", real_vS: "sell", real_sU: "Your lock is open. I can't see {v} just now.", real_vU: "Merrymen's",

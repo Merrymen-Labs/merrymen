@@ -27,14 +27,14 @@ export const OpenLine = OpenIs.Provider;
 export const useOpenLine = () => useContext(OpenIs);
 
 /** The golden word of a line. A long one breaks over two lines like any other words, instead of standing on a line of its own. */
-export function Word1({ id, children, href }: { id: LineId; children: string; href?: string }) { const door = useDoor(), word = href ? <Gold href={href}>{children}</Gold> : <Gold {...door.to(id)} current={door.open === id}>{children}</Gold>; return children.length > 12 ? <span className="s-long">{word}</span> : word; }
+export function Word1({ id, children, href, press }: { id: LineId; children: string; href?: string; press?: () => void }) { const door = useDoor(), word = press ? <Gold onPress={press}>{children}</Gold> : href ? <Gold href={href}>{children}</Gold> : <Gold {...door.to(id)} current={door.open === id}>{children}</Gold>; return children.length > 12 ? <span className="s-long">{word}</span> : word; }
 
 /** One sentence on its own line, with a small drawing of what it is about, and its control when it lies open. */
-export function Line({ id, tale, say, quiet, children, href, unkept }: { id: LineId; tale: Tale; say: Speak; /** It waits for something else and does nothing now. */ quiet?: boolean; children?: ReactNode; /** It is set somewhere else: the word goes there. */ href?: string; unkept?: boolean }) {
-  const open = useOpenLine() === id && !href;
+export function Line({ id, tale, say, quiet, children, href, press, unkept }: { id: LineId; tale: Tale; say: Speak; /** It waits for something else and does nothing now. */ quiet?: boolean; children?: ReactNode; /** It is set somewhere else: the word goes there. */ href?: string; /** Nothing is set here: the word does it. */ press?: () => void; unkept?: boolean }) {
+  const open = useOpenLine() === id && !href && !press;
   return <div className={cx("s-line", open && "is-open", quiet && "is-quiet", unkept && "is-new")} id={`s-${id}-l`}>
     <span className="s-line-a" aria-hidden="true"><Art name={lineOf(id).art} size={34} /></span>
-    <div className="s-line-b"><p className="s-line-t">{say.with(tale.word, { ...tale.vars, v: <Word1 id={id} href={href}>{tale.gold}</Word1> })}{unkept && <span className="mw-sr"> {say("unkept")}</span>}</p>{open && <Under id={id} say={say}>{children}</Under>}</div>
+    <div className="s-line-b"><p className="s-line-t">{say.with(tale.word, { ...tale.vars, v: <Word1 id={id} href={href} press={press}>{tale.gold}</Word1> })}{unkept && <span className="mw-sr"> {say("unkept")}</span>}</p>{open && <Under id={id} say={say}>{children}</Under>}</div>
   </div>;
 }
 

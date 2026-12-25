@@ -527,7 +527,8 @@ export class Tent implements Corner {
     const id = this.of(spot) as Id; this.build(id); const s = this.stops.get(id)!, v = s.view, him = s.stand.at[0];
     if (spot === "face") return { at: [him + 0.012, 0.855, 0.08], tall: Math.max(wide ? 0.58 : 0.5, (0.44 * g.h) / g.w), yaw: USWARD - 0.02, pitch: 0.02, low: wide ? 0.55 : 0.52, eager: 4.6 };
     if (spot === "dress") { const big = g.h * (wide ? 0.7 : 0.75), half = g.w / big / 2, under = wide ? 60 : 15; return { at: [clamp(s.x + (wide ? 0.95 : 0.56) - half, him, him + half - 0.34), 0.5, 0], tall: g.h / big, yaw: v.yaw, pitch: wide ? 0.08 : 0.07, low: (g.h - under - big * 0.5) / g.h, eager: 4.6 }; }
-    const need = v.need ?? (wide ? 2.5 : 2.08), unit = Math.min(g.h * (wide ? 0.46 : 0.56), g.w / need), foot = wide ? 84 : 15;
+    // In a low window he and his things keep below the lantern and the rope, but never smaller than the still picture that stands there first is wide.
+    const low = this.tools.low(), need = v.need ?? (wide ? 2.5 : 2.08), unit = Math.min(wide ? g.h * 0.46 : low ? Math.max(g.h * (low === 1 ? 0.52 : 0.48), Math.min(g.w / 2.58, g.h * 0.56)) : g.h * 0.56, g.w / need), foot = wide ? 84 : 15;
     return { at: [s.x + v.c, 0.5, 0], tall: g.h / unit, yaw: v.yaw, pitch: wide ? 0.09 : 0.085, low: (g.h - foot - unit * (0.5 + (v.up ?? 0))) / g.h, eager: 4.4 };
   }
   stand(spot: string): Stand {

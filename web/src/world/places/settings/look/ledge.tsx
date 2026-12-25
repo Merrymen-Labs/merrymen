@@ -13,7 +13,7 @@ import type { Speak } from "../figures";
 const useIt = typeof window === "undefined" ? useEffect : useLayoutEffect;
 export function Ledge({ children }: { children: ReactNode }) {
   const el = useRef<HTMLDivElement>(null), { edge, wide, h, ground } = useFrame();
-  useIt(() => { const put = (y: number) => { const e = el.current; if (!e) return; const at = wide ? h - ground : y || h; e.style.transform = `translateY(${at.toFixed(1)}px)`; e.toggleAttribute("inert", at < 250); }; put(edge.y); return edge.hear(put); }, [edge, wide, h, ground]);
+  useIt(() => { const put = (y: number) => { const e = el.current; if (!e) return; const at = wide ? h - ground : y || h; e.style.transform = `translateY(${at.toFixed(1)}px)`; e.toggleAttribute("inert", at < Math.min(250, h * 0.36)); }; put(edge.y); return edge.hear(put); }, [edge, wide, h, ground]);
   return <div className="s-ledge" ref={el}>{children}</div>;
 }
 

@@ -7,12 +7,14 @@ import { useState } from "react";
 import { liveTradingWords } from "@/lib/live-trading-words";
 import { Bow, Gold, YesCard } from "../../../kit";
 import { cx } from "../../../kit/touch";
+import { useFrame } from "../../../frame/frame";
 import { useTent } from "../form";
+import { lookUp } from "../scene";
 import { Alone } from "./alone";
 
 export function Gate() {
   const { f, say, alone, waits, busy } = useTent(), [asks, setAsks] = useState(false), [works, setWorks] = useState(false), on = f.saved.liveTradingEnabled === true, w = liveTradingWords(on, f.hold, f.saved.paperTradingEnabled !== false);
-  const turn = async (to: boolean) => { if (works) return; setWorks(true); await alone("liveTradingEnabled", to); setWorks(false); setAsks(false); };
+  const { wide, calm } = useFrame(), turn = async (to: boolean) => { if (works) return; setWorks(true); const kept = await alone("liveTradingEnabled", to); setWorks(false); setAsks(false); if (kept && !wide) lookUp(calm); };
   return <div className="s-step">
     <div className="s-locks"><Lock open={on} name={say("real_yours")} state={say(on ? "real_open" : "real_shut")} /><Lock open={f.theirs} name={say("real_theirs")} state={say(f.theirs === null ? "real_unread" : f.theirs ? "real_open" : "real_shut")} /></div>
     <p className="s-gate-s">{w.state}</p><p className="s-means">{w.hint}</p>

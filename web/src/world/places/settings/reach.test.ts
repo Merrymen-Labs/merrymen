@@ -49,6 +49,8 @@ it("what people type finds what they mean", () => {
   for (const [text, id] of [["stop loss 8%", "loss"], ["take profit", "profit"], ["set my stop loss to 8% please", "loss"], ["slippage", "slip"], ["sound", "sound"], ["language", "language"], ["español", "language"], ["claude", "connect"], ["withdraw", "takeout"], ["deposit", "putin"], ["renew", "renew"], ["name", "name"], ["hat", "look"], ["telegram", "telegram"], ["paper", "practice"], ["real money", "real"], ["basket", "basket"], ["perps", "perps"], ["sign out", "leave"]] as const) {
     const hits = find(index, text).map((h) => h.id); assert.ok(hits.slice(0, 2).includes(id), `"${text}" finds ${hits.join(", ")}`);
   }
+  // Whoever wants out finds that first, and "stop loss" is still a setting.
+  for (const text of ["stop", "kill switch", "pause", "stop trading now please"]) assert.equal(find(index, text)[0]?.id, "stop", text); assert.equal(find(index, "stop loss")[0]?.id, "loss");
   assert.deepEqual(find(index, "qqqq zzzz"), []); assert.ok(find(index, "e").length <= 5);
 });
 

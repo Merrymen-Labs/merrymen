@@ -54,4 +54,4 @@ export function Monologue({ ids, tent, say }: { ids: readonly LineId[]; tent: Te
   </div>;
 }
 /** Set on a page of its own: the golden word goes there. */
-const ELSEWHERE: Partial<Record<LineId, string>> = { signed: "/limits", connect: "/connect/mcp", downloads: "/connect/apps", solana: "/solana", tour: "/home#tour" };
+const ELSEWHERE: Partial<Record<LineId, string>> = { signed: "/limits", connect: "/connect/mcp", downloads: "/connect/apps", solana: "/solana" };

@@ -6,12 +6,27 @@
 .finsky.s-insky { z-index: 2; } .finsky.s-insky.s-before { z-index: 3; } /* where the whole tent is seen its trees stand high: there the word hangs before them */
 /* In a wide window the lantern hangs to its left and the rope to its right. */
 .f[data-wide] .finsky.s-insky { padding-left: 220px; padding-right: 172px; }
-.s-sky { display: grid; overflow: visible; } .s-skyw { grid-area: 1/1; min-width: 0; will-change: transform; } .s-skyw:not([data-near]) { height: 0; visibility: hidden; }
+.s-sky { display: grid; overflow: visible; transition: opacity .2s; } .s-hush .s-sky { opacity: 0; } /* while one writes only a strip of the evening is left */ .s-skyw { grid-area: 1/1; min-width: 0; will-change: transform; } .s-skyw:not([data-near]) { height: 0; visibility: hidden; }
 .s-word { max-width: 1100px; margin: 0 auto; } .s-word .mw-big-tap { display: block; line-height: .84; } .s-word .mw-big-in { display: inline-block; }
 .s-ltr { display: inline-block; white-space: pre; transform-origin: 50% 88%; }
 .s-word[data-land] .s-ltr { animation: s-land .62s var(--spring) both; animation-delay: calc(var(--i) * 26ms); }
 @keyframes s-land { 0% { transform: translateY(.42em) rotate(calc(var(--r) * 4)) scale(.86, .5); } 100% { transform: rotate(var(--r)); } }
 .s-ltr { transform: rotate(var(--r)); }
+
+/* In a low window, which is what the bars of a browser leave of most phones, the word hangs between the lantern's chain and
+   the rope, so that he and his things are free. Where the name of the house hangs instead of the lantern, it hangs below that.
+   The hill of the page that a server sent stands where the first script will put it (front.tsx, face.tsx). */
+@media (max-width: 899px) and (max-height: 800px) {
+  .finsky.s-insky { padding: calc(7px + env(safe-area-inset-top, 0px)) 66px 0 62px; --big-max: 44px; } .f:has(.fmark) .finsky.s-insky { padding: calc(60px + env(safe-area-inset-top, 0px)) 24px 0; }
+  .f:not([data-wide]) .s-rope { margin-bottom: 0; }
+  .s-name-line { width: 84px; } .s-name-m { position: absolute; left: -46px; right: -46px; top: 102px; }
+  .f[data-place="settings"][data-page=""] .fhill-hole[style*="svh"] { height: 52.61svh !important; } .f[data-place="settings"][data-page=""] .fhill-land[style*="svh"] { min-height: 47.39svh !important; }
+}
+@media (max-width: 899px) and (max-height: 600px) {
+  .f:not([data-wide]) .s-hang { height: 84px; } .f:not([data-wide]) .s-tools { transform: scale(.9); transform-origin: 50% 0; } .f:not([data-wide]) .s-tool-n { opacity: calc(1 - var(--near, 0)); } /* the sky says the middle one's name */ .s-room { --say-l: 29px; }
+  .f[data-place="settings"][data-page=""] .fhill-hole[style*="svh"] { height: 49.17svh !important; } .f[data-place="settings"][data-page=""] .fhill-land[style*="svh"] { min-height: 50.83svh !important; }
+  .f[data-place="settings"][data-page="face"] .fhill-hole[style*="svh"] { height: 46.45svh !important; } .f[data-place="settings"][data-page="face"] .fhill-land[style*="svh"] { min-height: 53.55svh !important; }
+}
 
 /* ── the finger on the picture ────────────────────────────────────────── */
 .s-pull { position: absolute; left: 0; top: 0; right: var(--wall); bottom: 0; z-index: 4; touch-action: pan-y; } .s-pull[data-pulls] { cursor: grabbing; }

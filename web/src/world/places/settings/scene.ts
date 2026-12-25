@@ -8,3 +8,7 @@ export function scene(world: Pick<World, "data">, more: Partial<Tent>): void { n
 let n = 0;
 export const ring = (world: Pick<World, "data">): void => scene(world, { ring: ++n });
 export const shoot = (world: Pick<World, "data">): void => scene(world, { shot: ++n, draw: null });
+/** After a bow the picture is what counts: a page that was read down goes back up, so that the gate is seen opening. */
+export const lookUp = (calm: boolean): void => { document.querySelector(".fhill")?.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); };
+/** So much of the picture is out of sight that it has to come back first. */
+export const lookedAway = (): boolean => (document.querySelector(".fhill")?.scrollTop ?? 0) > 60;

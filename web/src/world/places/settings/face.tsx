@@ -90,7 +90,7 @@ export function Mirror({ phase, mine }: { phase: Phase; mine: MyLook }) {
     {f.locked ? null : <Pull onGrab={() => { saw(); turning.grab(performance.now()); goOn(); }} onDrag={(dx, t) => turning.drag(dx, t)} onDrop={() => { turning.drop(performance.now()); goOn(); }} />}
     {whirling}{reading ? null : <Ledge><Die say={say} thrown={thrown} stuck={stuck} onThrow={die} onBack={past.length ? () => goTo(past.at(-1)!, past.slice(0, -1)) : null} />{other ? <Signpost say={say} busy={busy} onWear={() => void wear()} onOld={() => { if (his) goTo(his, []); }} /> : null}</Ledge>}
     <div className="s-air" ref={air} aria-hidden="true" />
-    <OnHill label={say("me_sky")} title={name || say("meShort")} top={wide ? "half" : f.h < 640 ? 392 : 426} className="s s-mirror">
+    <OnHill label={say("me_sky")} title={name || say("meShort")} top={wide ? "half" : f.low === 2 ? 392 : 426} className="s s-mirror">
       <h1 className="mw-sr">{say("me_sky")}</h1>
       {reading ? phase.kind === "unread" ? <Why>{say("mir_unread")}</Why> : <Mist>{say("mir_reading")}</Mist> : <>
         <Slips look={look} slip={slip} pins={pins} thrown={thrown} onSlip={setSlip} onPin={pin} say={say} />
@@ -99,7 +99,7 @@ export function Mirror({ phase, mine }: { phase: Phase; mine: MyLook }) {
       </>}
     </OnHill>
     {!reading && spot !== "face" && <Pin at="me" up={-0.9}><Ring say={say} x={deg} seen={seen} onTurn={turnBy} /></Pin>}
-    {line && <Pin at="me" dx={wide ? 190 : 116} dy={wide ? -30 : -6} keep={10} else={{ x: 0.66, y: 0.4 }}><Bubble key={line.n} small tail="left" seed={who ?? ""} leaving={line.going}>{line.text}</Bubble></Pin>}
+    {line && <Pin at="me" dx={wide ? 190 : 116} dy={wide ? -30 : f.low === 2 ? 46 : -6} keep={10} else={{ x: 0.66, y: 0.4 }}><Bubble key={line.n} small tail="left" seed={who ?? ""} leaving={line.going}>{line.text}</Bubble></Pin>}
     {tent && <Keeper />}
   </>;
 }

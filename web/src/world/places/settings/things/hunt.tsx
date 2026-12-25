@@ -7,13 +7,14 @@
 import { useState } from "react";
 import { liveTradingWords } from "@/lib/live-trading-words";
 import { Bow, Fold, Gold } from "../../../kit";
-import { useOwner } from "../../../frame/frame";
+import { useFrame, useOwner } from "../../../frame/frame";
 import { useTent } from "../form";
+import { lookUp } from "../scene";
 import { Alone } from "./alone";
 
 export function Hunt() {
-  const { form, f, say, hunt, waits, busy } = useTent(), { agentDown, stoppedAgent } = useOwner(), [works, setWorks] = useState(false), [went, setWent] = useState(false), s = f.saved, gate = s.liveTradingEnabled === true, at = s.strategy === "trencher" && gate && s.trencherLiveEnabled === true, w = liveTradingWords(gate, f.hold, s.paperTradingEnabled !== false);
-  const go = async () => { if (works) return; setWorks(true); setWent(await hunt()); setWorks(false); };
+  const { form, f, say, hunt, waits, busy } = useTent(), { wide, calm } = useFrame(), { agentDown, stoppedAgent } = useOwner(), [works, setWorks] = useState(false), [went, setWent] = useState(false), s = f.saved, gate = s.liveTradingEnabled === true, at = s.strategy === "trencher" && gate && s.trencherLiveEnabled === true, w = liveTradingWords(gate, f.hold, s.paperTradingEnabled !== false);
+  const go = async () => { if (works) return; setWorks(true); const kept = await hunt(); setWent(kept); setWorks(false); if (kept && !wide) lookUp(calm); };
   return <div className="s-step">
     {at ? f.hold ? <><p className="s-gate-s">{w.state}</p><p className="s-means">{w.hint}</p></> : f.theirs && !agentDown && !stoppedAgent ? <p className="s-means">{say("hunt_on")}</p> : null : <><ul className="s-list">{(["hunt_1", "hunt_2", "hunt_3", "hunt_4"] as const).map((k) => <li key={k}>{say(k)}</li>)}</ul>
       {!gate && <p className="s-oath"><strong>{w.beforeSave.lead}</strong> {w.beforeSave.rest}</p>}

@@ -21,7 +21,7 @@ import { Keeper } from "./keeper";
 import { OpenLine, useDoor } from "./line";
 import { Reel } from "./reel";
 import { Rope, type Tool } from "./rope";
-import { scene } from "./scene";
+import { lookedAway, scene } from "./scene";
 import { Pull, SkyWords } from "./stage";
 import { lineHref, LINES, openOf, THING_IDS, thingHref, THINGS, type LineId, type ThingId } from "./table";
 import { first, lookWords, saidIn, type First } from "./tell";
@@ -32,6 +32,9 @@ import { SETTINGS, type Word } from "./words";
 
 /** What the present build offers beside the ordinary wallet. */
 export const useOffered = () => useFrame().offered;
+
+/** How high the hill stands, in a high window and in the two low ones: his first sentence is to be seen whole, and he as well. While something is being changed it stands higher. */
+const RESTS = [480, 444, 415] as const, OPENED = [404, 404, 372] as const;
 
 export function Front({ phase, look, mine }: { phase: Phase; look: Look | null; mine: MyLook }) {
   const say = useWords("settings", SETTINGS), f = useFrame(), { here, world, go, wide, w, h, wall } = f, tent = useMaybeTent(), calm = useCalm(), offered = useOffered(), perps = offered.perps, solana = !!offered.solana;
@@ -46,7 +49,9 @@ export function Front({ phase, look, mine }: { phase: Phase; look: Look | null; 
   const spot = THINGS[things[index]!].spot; useEffect(() => { world.go("settings", spot); }, [world, spot]);
 
   // The gate knows both locks only when both were read.
-  const locks = useMemo<[boolean | null, boolean | null]>(() => (tent ? [tent.f.saved.liveTradingEnabled === true, tent.f.theirs] : [null, null]), [tent?.f.saved.liveTradingEnabled, tent?.f.theirs]); useEffect(() => { scene(world, { front: spot, locks }); }, [world, spot, locks]);
+  const locks = useMemo<[boolean | null, boolean | null]>(() => (tent ? [tent.f.saved.liveTradingEnabled === true, tent.f.theirs] : [null, null]), [tent?.f.saved.liveTradingEnabled, tent?.f.theirs]); useEffect(() => { scene(world, { front: spot }); }, [world, spot]);
+  // Whoever drew the bow far down the page is brought up first, and then sees the locks spring.
+  useEffect(() => { if (wide || !lookedAway()) { scene(world, { locks }); return; } const t = setTimeout(() => scene(world, { locks }), 420); return () => clearTimeout(t); }, [world, wide, locks]);
 
   // ── looking for something ─────────────────────────────────────────────────
   const has = useCallback((id: LineId) => hasLine(id, { hosted: tent?.f.hosted ?? true, fomo: tent?.form.fomoOn === true, fleetOnly: tent?.form.fomoFleetOnly === true, perps, solana, phase: phase.kind }), [tent?.f.hosted, tent?.form.fomoOn, tent?.form.fomoFleetOnly, perps, solana, phase.kind]);
@@ -68,10 +73,10 @@ export function Front({ phase, look, mine }: { phase: Phase; look: Look | null; 
   const width = Math.min(640, wide ? wall - 84 : w) , thing = things[index]!; useTouched((id) => { if (!id) return false; if (id === "me") { go("/wardrobe"); return true; } const head = THINGS[thing].head[0]; if (!head) return false; if (thing === "me" || thing === "perps" || thing === "solana") return false; go(lineHref(head)); return true; });
   const tools: Tool[] = things.map((id) => ({ id, art: THINGS[id].art, name: say(`${id}Short` as Word), href: thingHref(id), marked: tent ? tent.changes.some((c) => { const l = lineForKey(c.key); return l !== null && LINES[l].thing === id; }) : false, shut: phase.kind === "out" && id !== "me" && id !== "bell" && id !== "account" }));
   const one: First | null = tent ? first(thing, tent.f, say) : thing === "me" && look ? { word: "me_only", golds: { look: { text: lookWords(look, say), line: "look", href: "/wardrobe" } } } : null;
-  const head = at.line !== null && (saidIn(one).includes(at.line) || OPEN_BODY.has(at.line) || at.line === "sound" || at.line === "language"), top = asks || writes ? ("full" as const) : head ? 404 : 480;
+  const head = at.line !== null && (saidIn(one).includes(at.line) || OPEN_BODY.has(at.line) || at.line === "sound" || at.line === "language"), top = asks || writes ? ("full" as const) : (head ? OPENED : RESTS)[f.low];
   const pull = Math.max(180, (w - wall) * 0.58), who = useWho(phase);
   return <OpenLine value={at.line}>
-    <InSky className={cx("s-insky", spot === "" && "s-before")}><SkyWords reel={reel} names={names} /></InSky>
+    <InSky className={cx("s-insky", spot === "" && "s-before", !wide && (asks || writes) && "s-hush")}><SkyWords reel={reel} names={names} /></InSky>
     {f.locked ? null : <Pull onGrab={() => reel.grab()} onDrag={(dx, t) => reel.drag(dx / pull, t)} onDrop={() => reel.drop(1)} onTap={(p) => { if (p < 0.16) reel.step(-1); else if (p > 0.84) reel.step(1); }} />}
     <OnHill label={say("title")} title={say(thing === "birds" ? "birdsTop" : (`${thing}Short` as Word))} top={top} className="s">
       <Rope reel={reel} tools={tools} width={width} tight={writes || !!text} dim={found} label={say("bar")}><AskLine text={text} setText={setText} say={say} onOpen={open1} onFocus={setWrites} inputRef={input} /></Rope>
