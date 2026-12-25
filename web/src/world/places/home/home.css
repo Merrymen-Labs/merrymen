@@ -22,7 +22,9 @@
 @media (max-width: 899px) and (max-height: 800px) {
   .home-sky { right: auto; width: calc(70vw - 62px); box-sizing: content-box; padding: calc(94px + env(safe-area-inset-top, 0px)) 0 0 18px; text-align: left; } .home-sky .mw-big { --big-max: 78px; max-width: none; margin: 0; } .home-under { margin: 5px 0 0; max-width: 198px; text-wrap: pretty; } .home-under > span { white-space: normal; }
 }
-@media (max-width: 899px) and (max-height: 600px) { .home-sky { width: calc(56vw - 52px); padding: calc(88px + env(safe-area-inset-top, 0px)) 0 0 12px; } .home-under { font-size: 13px; margin-top: 2px; } .home-said .mw-why-in[data-fold] { --lines: 1 !important; } }
+/* Beside him, so no arm of his ever lies over a digit or the point: what he owns stands in front of him there, and behind him only while he acts a trade. */
+@media (max-width: 899px) and (max-height: 800px) { html:not([data-acting]) .f[data-place="home"] .finsky { z-index: 4; } }
+@media (max-width: 899px) and (max-height: 600px) { .home-sky { width: calc(59vw - 70px); padding: calc(88px + env(safe-area-inset-top, 0px)) 0 0 12px; } .home-under { font-size: 13px; margin-top: 2px; } .home-said .mw-why-in[data-fold] { --lines: 1 !important; } }
 /* While he acts on a phone he may stand in front of the number: then the small line under it goes, instead of looking out from behind him in pieces. */
 .home-under { transition: opacity .22s; } html[data-acting] .f:not([data-wide]) .home-under { opacity: 0; }
 .home-do > .home-wind { flex: 0 1 300px; min-width: 200px; }
