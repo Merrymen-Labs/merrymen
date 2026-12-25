@@ -12,7 +12,7 @@ export { Words } from "./edge-words";
 export { Address } from "./address";
 export { YesCard } from "./yes-card";
 export { Receipt, type ReceiptState } from "./receipt";
-export { Face, FaceWith, type FaceProps } from "./face";
+export { Face, FaceWith, Photo, type FaceProps } from "./face";
 export { Arrow, type ArrowProps } from "./arrow";
 export { Quill, type QuillProps } from "./quill";
 export { Flip } from "./flip";

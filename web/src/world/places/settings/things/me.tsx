@@ -30,7 +30,7 @@ export function StillThere({ who, mine, say }: { who: string | null; mine: MyLoo
   const t = useTried(who), show = useShow(), [busy, setBusy] = useState(false), [note, setNote] = useState<string | null>(null);
   const wear = async () => { if (!t || busy) return; setBusy(true); const r = await mine.wear(t.look); keepTried(null); setBusy(false); if (r === "server") show.kept(say("mir_worn_all")); else setNote(say("mir_worn_here")); };
   if (!t) return note && <p className="s-means" role="status">{note}</p>;
-  return <div className="s-tried"><span className="s-tried-a"><Face slug={who ?? ""} look={t.look} size={62} /></span><p className="s-means">{say.with("tried", { wear: <Gold onPress={() => void wear()} busy={busy}>{say("tried_wear")}</Gold>, old: <Gold onPress={() => keepTried(null)}>{say("tried_old")}</Gold> })}</p></div>;
+  return <div className="s-tried"><span className="s-tried-a"><Face slug={who ?? ""} look={t.look} size={62} drawn /></span><p className="s-means">{say.with("tried", { wear: <Gold onPress={() => void wear()} busy={busy}>{say("tried_wear")}</Gold>, old: <Gold onPress={() => keepTried(null)}>{say("tried_old")}</Gold> })}</p></div>;
 }
 
 /** A frame on a nail. The picture hangs in it, or his own face looks out of it. */

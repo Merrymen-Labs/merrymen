@@ -43,6 +43,6 @@ export function Oak({ at, thinks, face }: { at: number | null; thinks: boolean; 
   const say = useWords("money", MONEY), links = { ways: <Gold small href="/settings#way">{say("tkWaysGo")}</Gold>, scout: <Gold small href="/alpha">{say("tkScout")}</Gold> };
   const gives = (i: number): ReactNode => { switch (givesAt(i, thinks)) { case "all": return say("tkAll"); case "both": return say.with("tkBoth", links); case "ways": return say.with("tkWays", links); case "think": return say("tkThink"); default: return say("tkNothing"); } };
   return <ol className="mny-oak" reversed style={{ "--crown": `${CROWN}px` } as object}>{LEVELS.map((l, i) => ({ l, i })).reverse().map(({ l, i }) => <li key={l.id} aria-current={at === i ? "true" : undefined}><Wood i={i} green={at !== null && at >= i} />
-    <span className="mny-perch">{at === i ? <Face slug={face.slug} look={face.look} size={58} /> : null}</span>
+    <span className="mny-perch">{at === i ? <Face slug={face.slug} look={face.look} size={58} drawn /> : null}</span>
     <span className="mny-level"><b>{l.minTokens.toLocaleString("en-US")}</b><i>{at === i ? say("tkHere") : l.name}</i><span>{gives(i)}</span></span></li>)}</ol>;
 }

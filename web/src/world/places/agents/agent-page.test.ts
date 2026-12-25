@@ -69,6 +69,11 @@ describe("its trades", () => {
     const t = part(/^Buys and sells/).querySelector("time")!; assert.equal(t.getAttribute("datetime"), new Date((NOW - 60) * 1000).toISOString()); assert.match(t.title, /2027/);
     await look(agent({ recentTrades })); assert.deepEqual(list(), ["CATSold Cash Cat1 min ago, $12.00+12.3%+$3.10", "CATBought Cash Cat3 h ago, $9.00"]); assert.doesNotMatch(plain(part(/^Buys and sells/)), /private/);
   });
+  it("in what it did lately a decision to wait has no size, whatever number was sent with it, and a real trade keeps its own", async () => {
+    const did = (action: string, sizeUsdg: number, ago: number, symbol: string) => { const at = NOW - ago; return { name: "Shogun", slug: SHOGUN, handle: null, handleVerified: false, action, symbol, displayName: null, sizeUsdg, reason: `${symbol}: wait and see.`, post: null, paper: false, head: `${action} ${symbol}`, outcome: action === "hold" ? "view" : "landed", outcomeText: "", shadow: false, said: 1, at, firstAt: at, unchangedSince: at, postId: symbol.toLowerCase().padEnd(32, "0") }; };
+    await look(agent({ theses: [did("hold", 0, 60, "TSLA"), did("buy", 15, 120, "NVDA"), did("sell", 5, 180, "AAPL")] }));
+    for (const b of [...p.container.querySelectorAll<HTMLElement>(".fhill [aria-expanded=false]")]) await tap(p.dom, b); await p.settle(); assert.match(p.hill(), /TSLA/); assert.match(p.hill(), /\$15\.00/); assert.match(p.hill(), /\$5\.00/); assert.doesNotMatch(p.hill(), /\$0(?!\.0*[1-9])/);
+  });
   it("a sale without a return says what that absence is, and only where there is one", async () => {
     // Its cost was an estimate, or could not be checked at all. Unexplained, a row of sales with no return reads as a fault.
     await look(agent({ recentTrades: [fill("2", "sell", NOW - 60, null, 5), fill("1", "sell", NOW - 90, 1_000, 5)] })); await p.tap("How these are counted"); assert.match(p.hill(), /Where a sale has no figure, its cost could not be confirmed\./);

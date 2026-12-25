@@ -29,7 +29,7 @@ function HomeFace({ name, slug, look, onHold }: { name: string; slug: string | n
   const t = useRef<ReturnType<typeof setTimeout> | null>(null), held = useRef(false), end = () => { if (t.current) clearTimeout(t.current); t.current = null; };
   useEffect(() => end, []);
   return <span className="fhome" onPointerDown={() => { held.current = false; if (onHold) t.current = setTimeout(() => { held.current = true; onHold(); }, 420); }} onPointerUp={end} onPointerCancel={end} onPointerLeave={end} onClickCapture={(e) => { if (held.current) { e.preventDefault(); e.stopPropagation(); held.current = false; } }} onContextMenu={(e) => { if (held.current) e.preventDefault(); }}>
-    <Touch href="/home" className="fspot fspot-home" sound="wood"><Face slug={slug} look={look} size={62} /><span className="fspot-n">{name}</span></Touch>
+    <Touch href="/home" className="fspot fspot-home" sound="wood"><Face slug={slug} look={look} size={62} drawn /><span className="fspot-n">{name}</span></Touch>
   </span>;
 }
 

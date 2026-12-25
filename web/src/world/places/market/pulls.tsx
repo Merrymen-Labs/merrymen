@@ -80,7 +80,7 @@ export function useTow(id: string, href: string | undefined) {
     onKeyDown: (e: KeyboardEvent) => { if (inside(e) || e.repeat || !(e.key === "ArrowLeft" ? !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) : e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey))) return; e.preventDefault(); mean(); },
     onAnimationEnd: (e: AnimationEvent) => { if (e.animationName === "mk-shows") here?.hand.set({ shows: null }); },
   };
-  const as = state || (shows ? "shows" : ""), behind = as && here ? <span className="mk-tow" aria-hidden="true">{ask ? <><Face slug={here.slug} look={here.look} size={42} mood={state === "far" ? "glad" : "calm"} /><i>{here.askWord}</i></> : <b>{here.openWord}</b>}</span> : null;
+  const as = state || (shows ? "shows" : ""), behind = as && here ? <span className="mk-tow" aria-hidden="true">{ask ? <><Face slug={here.slug} look={here.look} size={42} mood={state === "far" ? "glad" : "calm"} drawn /><i>{here.askWord}</i></> : <b>{here.openWord}</b>}</span> : null;
   return { li, asked, hands, tow: as || undefined, behind };
 }
 

@@ -110,7 +110,7 @@ function Nothing({ q, say, children }: { q: string; say: ReturnType<typeof useWo
 /** Who is in the glass. Before anything is written: the owner's agent, looking. */
 function Within({ idle, first, slug }: { idle: boolean; first: First | null; slug: string | null }) {
   const [guest] = useState(() => draftLook() ?? lookOf(""));
-  if (idle) return <Face slug={slug} look={slug ? undefined : guest} size={92} mood="wonder" />;
+  if (idle) return <Face slug={slug} look={slug ? undefined : guest} size={92} mood="wonder" drawn />;
   if (!first) return <LooseString />;
   return first.kind === "agents" ? <Face slug={first.id} size={92} mood="glad" /> : <Lantern seed={first.id} kind={first.kind === "stocks" ? "stock" : "coin"} size={56} light={3} ink={2.6} />;
 }

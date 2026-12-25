@@ -98,7 +98,7 @@ export function WalkPaper({ w: k }: { w: Walking }) {
       <defs><linearGradient id="hl-foot" x1="0" y1="0" x2="0" y2="1"><stop offset=".72" stopColor="#fff" /><stop offset=".97" stopColor="#000" /></linearGradient><mask id="hl-foot-m" maskUnits="userSpaceOnUse" x={-10} y={0} width={w + 20} height={H}><rect x={-10} width={w + 20} height={H} fill="url(#hl-foot)" /></mask></defs>
       <g mask="url(#hl-foot-m)">{runs.map((r, j) => <g key={j} strokeLinejoin="round"><path d={land(r, 0)} fill="#120f12" stroke="#120f12" strokeWidth={9} /><path d={land(r, 0)} fill="#b35589" stroke="#ffe3ae" strokeWidth={4.5} /><path d={land(r, 13)} fill="#873e7e" /><path d={land(r, 30)} fill="#5e2d6f" /><path d={land(r, 48)} fill="#3b1c56" /></g>)}</g>
     </svg>}
-    {w > 0 && <><span className="hl-paper-me" style={{ transform: `translate(${(px - 23).toFixed(1)}px,${(py - 45).toFixed(1)}px)` }}><Face slug={mineSlug} look={mineSlug ? look(mineSlug) : undefined} size={46} /></span>
+    {w > 0 && <><span className="hl-paper-me" style={{ transform: `translate(${(px - 23).toFixed(1)}px,${(py - 45).toFixed(1)}px)` }}><Face slug={mineSlug} look={mineSlug ? look(mineSlug) : undefined} size={46} drawn /></span>
       <span className="hl-paper-tag" style={{ transform: `translate(${px.toFixed(1)}px,0) translateX(${px < w * 0.3 ? "-24px" : px > w * 0.7 ? "calc(-100% + 24px)" : "-50%"})` }}><Tag><b>{k.figure}</b> {k.time}</Tag></span></>}
   </div>;
 }

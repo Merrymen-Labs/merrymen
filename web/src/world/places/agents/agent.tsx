@@ -35,6 +35,7 @@ import { learnNames, useRoomName } from "./called";
 import { glue } from "./glue";
 import { Growth } from "./growth";
 import { Hang } from "./hang";
+import { Hung } from "./hung";
 import { inkOf } from "./ink";
 import { WORD_HREF } from "./last-word";
 import { lastWordsOf } from "./last-words";
@@ -98,6 +99,7 @@ function Page({ agent, look, isMine, low, tight, deeds, posts, nowMs, summary, f
     {failed && <p className="ag-warn" role="status">{say(summary ? "partly" : "older")} <Gold small onPress={retry}>{say("retry")}</Gold></p>}
     <Head as={low ? "h2" : "h1"} size="m">{how}</Head>
     <p className="ag-small ag-facts">{isMine && <span>{say(p.own ? "othersSeeLess" : "othersSee")}</span>}{facts && <span>{`${facts[0]!.toUpperCase()}${facts.slice(1)}`}.</span>}{called && <span>{say("calledIt", { name: called })}</span>}{does && <span className="ag-wood">{does}</span>}{x && <span>{glue(say.with("ownerIs", { owner: <Gold small href={x}>{agent.owner}</Gold> }))}</span>}</p>
+    <Hung slug={slug} look={look} />
     {!isMine && <Listen slug={slug} name={agent.name} look={look} />}
 
     <section className="ag-part ag-return" aria-label={plain(p.returnLabel)}>
