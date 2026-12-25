@@ -7,11 +7,11 @@ export const HOME = {
   realHere: "real money here", lastRecorded: "last recorded, {when}", lastPractice: "practice, last recorded, {when}", neverRecorded: "never recorded", paper: "{label}: {usd}",
 
   of: "{usd} of {coin}", aCoin: "a coin", now: "just now", at: "at {time}", on: "on {day}", someTime: "some time ago",
-  bought: "Bought {what} {when}.", boughtP: "Practice: bought {what} {when}.", sold: "Sold {what} {when}.", soldP: "Practice: sold {what} {when}.",
-  triedBuy: "Tried to buy {coin}. It was turned back.", triedSell: "Tried to sell {coin}. It was turned back.",
+  bought: "Bought {what} {when}.", boughtP: "Practice: bought {what} {when}.", sold: "Sold {what} {when}.", soldP: "Practice: sold {what} {when}.", traded: "Traded {what} {when}.", tradedP: "Practice: traded {what} {when}.",
+  triedBuy: "Tried to buy {coin}. It was turned back.", triedSell: "Tried to sell {coin}. It was turned back.", tried: "Tried to trade {coin}. It was turned back.",
   failed: "The {coin} trade didn't go through.", failedWhy: "A small network fee may be gone.",
   dropped: "The {coin} trade never reached the chain.", droppedWhy: "Nothing moved.",
-  sentOff: "Sent an order for {coin}.", sentWhy: "It is waiting on the chain.",
+  sentOff: "Sent an order for {coin}.", sentWhy: "It is waiting on the chain.", notKnown: "I don't know yet what became of the {coin} order.",
   cost: "That is {more} than it cost, before the network fee.", costEven: "That is what it cost, before the network fee.", costUnknown: "I can't prove yet what it made or lost.",
   noReason: "I wrote down no reason.", noRule: "No reason was recorded.",
   sellsOnly: "For now I may only sell. Opening buying is Merrymen's to do. Nothing for you to sign or send.",
@@ -39,7 +39,7 @@ export const HOME = {
 
   again: "Show me again", askWhy: "Ask why", askWhyText: "Why haven't you traded?", retry: "Try now", renew: "Renew it", signChain: "Sign on Robinhood Chain", fewer: "Take some coins off", start: "Start again", takeOut: "Take money out",
   turnOn: "Turn it on", addMoney: "Add money", addEther: "Add a little ETH", where: "Where is my money?", signNew: "Sign a new permission", addCoin: "Add it to my list", firstBuy: "Ask me to buy something", firstBuyText: "Buy $5 of ",
-  last: "Last: {what}", lastP: "Last, in practice: {what}", lastBought: "bought {coin}, {when}", lastSold: "sold {coin}, {when}",
+  last: "Last: {what}", lastP: "Last, in practice: {what}", lastBought: "bought {coin}, {when}", lastSold: "sold {coin}, {when}", lastTraded: "traded {coin}, {when}",
   allTrades: "all trades", sentence: "What I did last", older: "Older", newer: "Newer", backToNow: "back to now",
   look: "Change my look", play: "Play",
 

@@ -16,6 +16,9 @@ export type PlaceId = "home" | "market" | "agents" | "money" | "settings";
  * The style sheets ask the same two questions in the same words, so the picture and the page always agree.
  */
 export type Low = 0 | 1 | 2;
+/** From here on a page has a wall or a foot beside the picture; below it is one column, on a tablet held upright too. */
+export const WIDE = 900;
+export const wideOf = (): boolean => typeof window === "undefined" || window.innerWidth >= WIDE;
 export const LOW = "(max-width: 899px) and (max-height: 800px)", LOWEST = "(max-width: 899px) and (max-height: 600px)";
 export const lowOf = (): Low => (typeof window === "undefined" || !window.matchMedia ? 0 : window.matchMedia(LOWEST).matches ? 2 : window.matchMedia(LOW).matches ? 1 : 0);
 

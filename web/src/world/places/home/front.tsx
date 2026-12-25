@@ -26,6 +26,7 @@ import { amountOf, told } from "./said";
 import { stepsOf, stoodOn } from "./steps";
 import { useVisitor, Visit } from "./visit";
 import { Wind } from "./wind";
+import { useHelp } from "../../parts/what-helps";
 import { HOME } from "./words";
 import { worthOf } from "./worth";
 
@@ -54,7 +55,7 @@ export default function Front() {
     if (first) return { head: acts.with("first", { what: usdOf ? <>{say.with("of", { usd: usdOf, coin })}</> : coin }), under: `${acts("firstWhy")}${d.reason ? ` ${d.reason}` : ""}`, remedy: null };
     return { head, under: d.refused ? (rule ? no(rule) : say("noRule")) : <>{made}{d.reason ?? (d.why ? say(d.why) : null)}</>, remedy: d.refused ? remedyFor(d.rule) : null };
   };
-  const own = act && !act.trade ? lines.own(act, nowMs) : null, answer = act?.answer ?? null, visitor = useVisitor(answer ? playing!.n : null), told_ = shown ?? past ?? (s.trade || null), line = told_ ? trade(told_) : null;
+  const own = act && !act.trade ? lines.own(act, nowMs) : null, answer = act?.answer ?? null, visitor = useVisitor(answer ? playing!.n : null), told_ = shown ?? past ?? (s.trade || null), line = told_ ? trade(told_) : null, help = useHelp(line?.remedy ?? null, told_?.token ?? null);
   const headOf = (): ReactNode => {
     if (answer) return acts.with(answer.to === "owner" ? "saidYou" : "saidMe", { name: answer.by.slug ? <Gold href={agentHref(answer.by.slug)}>{short(answer.by.name)}</Gold> : short(answer.by.name), when: timeOf(answer.atMs) }); if (own) return own.head; if (line) return line.head;
     switch (s.kind) {
@@ -89,7 +90,7 @@ export default function Front() {
       {isNow && <Notes />}
       <div className="home-do">
         {s.kind === "stopped" ? <Start /> : doing()}
-        {last && <Gold small href={last.id === null ? "/home#trades" : tradeHref(String(last.id))}>{say(last.outcome === "paper" ? "lastP" : "last", { what: say(last.side === "sell" ? "lastSold" : "lastBought", { coin: last.symbol ?? last.name ?? say("aCoin"), when: last.atMs === null ? say("someTime") : when(last.atMs, nowMs) }) })}</Gold>}
+        {last && <Gold small href={last.id === null ? "/home#trades" : tradeHref(String(last.id))}>{say(last.outcome === "paper" ? "lastP" : "last", { what: say(last.side === "sell" ? "lastSold" : last.side === "buy" ? "lastBought" : "lastTraded", { coin: last.symbol ?? last.name ?? say("aCoin"), when: last.atMs === null ? say("someTime") : when(last.atMs, nowMs) }) })}</Gold>}
         {past && !isNow && <Gold small onPress={() => setAt(null)}>{say("backToNow")}</Gold>}
         {(told_ || s.kind === "quiet" || s.kind === "no-trades") && !last && !answer && <Gold small href="/home#trades">{say("allTrades")}</Gold>}
       </div>
@@ -100,7 +101,7 @@ export default function Front() {
   function doing(): ReactNode {
     if (answer) return <Gold small href="/groupchat">{acts("saidAll")}</Gold>;
     if (playing?.replay && !playing.short && (act!.kind === "buy" || act!.kind === "sell") && !act!.practice) return <Wind key={playing.n} label={acts("wind")} />;
-    if (told_) { const r = line?.remedy, [word, href] = r ? REMEDY[r] : []; return <>{word && href ? <Gold small href={href}>{say(word)}</Gold> : null}{told_.key && told_.outcome !== "pending" ? <Gold small onPress={() => show.again(told_)}>{say("again")}</Gold> : null}</>; }
+    if (told_) return <>{help ? <Gold small href={help[1]}>{say(help[0])}</Gold> : null}{told_.key && told_.outcome !== "pending" && told_.outcome !== "unknown" ? <Gold small onPress={() => show.again(told_)}>{say("again")}</Gold> : null}</>;
     switch (s.touch) {
       case "ask": return <Gold small onPress={() => { o.setChatDraft(say("askWhyText")); go("/agent"); }}>{say("askWhy")}</Gold>;
       case "retry": return <Plate small busy={o.accountBusy} onPress={o.refreshAccount}>{say("retry")}</Plate>;
@@ -119,7 +120,6 @@ export default function Front() {
 type Key = keyof typeof HOME; type Words = ReturnType<typeof useWords<typeof HOME>>;
 const HEADS: Partial<Record<string, Key>> = { reading: "reading", unreached: "unreached", check: "check", stopped: "stopped", picked: "picked", "picked-late": "late", old: "old", chain: "chain", wide: "wide", held: "held", "not-open": "notOpen", "no-executor": "noExecutor", "switched-off": "switchedOff", "no-money": "noMoney", "no-fee": "noFee", unread: "unread", "no-trades": "noTrades", never: "never" };
 const WHYS: Partial<Record<string, Key>> = { unreached: "unreachedWhy", check: "checkWhy", stopping: "stoppingWhy", stopped: "stoppedWhy", ended: "endedWhy", picked: "pickedWhy", "picked-late": "lateWhy", old: "oldWhy", chain: "chainWhy", wide: "wideWhy", silent: "silentWhy", held: "heldWhy", "not-open": "notOpenWhy", "no-executor": "noExecutorWhy", "switched-off": "switchedOffWhy", "no-money": "noMoneyWhy", "no-fee": "noFeeWhy", unread: "unreadWhy", never: "neverWhy" };
-const REMEDY: Record<NonNullable<ReturnType<typeof remedyFor>>, [Key, string]> = { permission: ["signNew", "/grant"], ether: ["addEther", "/deposit#ether"], money: ["addMoney", "/deposit"], "turn-on": ["turnOn", "/settings#real-money"], coins: ["addCoin", "/settings#trading-basket"] };
 
 /** The number in the sky, and what kind of number it is. */
 function Sky({ worth, say, nowMs }: { worth: ReturnType<typeof worthOf>; say: Words; nowMs: number }) {

@@ -82,8 +82,10 @@ export function recall(text: string | null): Memory | null {
   } catch { return null; }
 }
 
-const KINDS: Record<OwnerTrade["outcome"], ((t: OwnerTrade) => ActKind) | null> = {
-  landed: (t) => (t.side === "sell" ? "sell" : "buy"), paper: (t) => (t.side === "sell" ? "sell" : "buy"),
+/** Which way a trade went, when nobody wrote it down, is nothing to act: it would have to be made up. */
+const wayOf = (t: OwnerTrade): ActKind | null => t.side;
+const KINDS: Record<OwnerTrade["outcome"], ((t: OwnerTrade) => ActKind | null) | null> = {
+  landed: wayOf, paper: wayOf,
   pending: () => "sent", reverted: () => "failed", dropped: () => "dropped", refused: (t) => (t.rule === "drawdown-breaker" ? "lossStop" : "refused"), unknown: null,
 };
 /** The same coin turned back by the same rule on the same side is one piece of news a day, however often he tries. */

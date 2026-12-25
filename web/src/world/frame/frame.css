@@ -65,7 +65,7 @@ html:has(.f), body:has(.f) { margin: 0; height: 100%; overflow: hidden; overscro
 .fbefore[data-view="field"] img { --u: 100cqw / 4.55; --b: calc(min(46px, 9cqh) + var(--u) * .42); }
 @media (min-width: 900px) {
   .fbefore img { --w: var(--lw); --p: var(--lx); --l: var(--ly); }
-  .fbefore[data-view="home"] img { --u: max(372px, 100cqw / 5.16); --b: 250px; }
+  .fbefore[data-view="home"] img { --f: min(64px, 13cqh); --u: max(min(372px, (100cqh - var(--f) - 14px) / 1.09), 100cqw / 5.16); --b: calc(var(--f) + var(--u) * .5); }
   .fbefore[data-view="market"] img { --u: clamp(120px, 27.5cqh, 225px); --x: max(150px, 23.5cqw); --b: min(26.5cqh, 230px); }
   .fbefore[data-view="agents"] img { --u: max(min(100cqw / 3.93, 300px, (100cqh - 16px) / 1.2), 100cqw / 4.66); --b: calc(84px + var(--u) * .55); }
   .fbefore[data-view="money"] img { --u: max(min(38cqh, 100cqw / 3.1), 100cqw / 3.38); --b: calc(74px + var(--u) * .5); }
@@ -108,7 +108,7 @@ html[data-acting] .f:not([data-wide]) .finsky { z-index: 2; } html[data-beat] .f
 .fhill[data-lay="wall"] .fhill-in { padding: 118px 40px 60px 44px; }
 /* the whole evening, and the hill along its foot */
 .fhill[data-lay="low"] { top: auto; height: var(--floor); overflow: visible; pointer-events: auto; } .fhill[data-lay="low"] .fhill-land { height: 100%; }
-.fhill[data-lay="low"] .fhill-in { max-width: none; margin: 0; padding: 18px 660px 20px max(5vw, calc(50vw - 660px)); height: 100%; box-sizing: border-box; text-align: left; }
+.fhill[data-lay="low"] .fhill-in { max-width: none; margin: 0; padding: 18px 660px 20px max(5vw, calc(50vw - 660px)); box-sizing: border-box; text-align: left; }
 
 /* the strip of evening that stays when the hill has covered everything */
 .fband { position: fixed; left: 0; right: 0; top: 0; z-index: 1; height: calc(86px + env(safe-area-inset-top, 0px)); background: linear-gradient(#33347f, #6b4296); transform: translateY(-120%); transition: transform .26s cubic-bezier(.2, .8, .3, 1); pointer-events: none; } .fband[data-on] { transform: none; pointer-events: auto; }
@@ -117,6 +117,7 @@ html[data-acting] .f:not([data-wide]) .finsky { z-index: 2; } html[data-beat] .f
 
 /* ── the row ──────────────────────────────────────────────────────────── */
 .ffoot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; height: var(--row); padding-bottom: env(safe-area-inset-bottom, 0px); transition: transform .22s cubic-bezier(.3, .8, .4, 1); pointer-events: none; }
+.f[data-lay="low"] .ffoot { transition: height .42s cubic-bezier(.2, .9, .25, 1); }
 .ffoot::before { content: ""; position: absolute; left: -10px; right: -10px; top: 14px; bottom: -8px; background: var(--hill2); border-top: 3px solid var(--ink); border-radius: 48% 52% 0 0/16px 12px 0 0; }
 html[data-typing] .f:not([data-wide]) .ffoot { transform: translateY(120%); }
 .frow { position: relative; display: grid; grid-template-columns: 1fr 1fr 1.35fr 1fr 1fr; align-items: end; height: 104px; max-width: 560px; margin: 0 auto; padding: 0 6px 9px; } .frow > * { pointer-events: auto; display: flex; justify-content: center; }
@@ -126,6 +127,7 @@ html[data-typing] .f:not([data-wide]) .ffoot { transform: translateY(120%); }
 @media (hover: hover) { .fspot:not(.is-here):hover svg { transform: translateY(-4px) rotate(4deg); } }
 .f[data-lay="wall"] .ffoot { right: var(--wall); height: var(--floor); } .f[data-lay="wall"] .ffoot::before { background: var(--hill); top: 0; border-radius: 0; }
 .f[data-lay="low"] .ffoot { left: auto; right: max(3vw, calc(50vw - 690px)); width: 600px; height: var(--floor); display: flex; flex-direction: column; justify-content: center; } .f[data-lay="low"] .ffoot::before { display: none; } .f[data-lay="low"] .frow { grid-template-columns: 1fr 1fr 1.9fr 1fr 1fr; width: 100%; max-width: none; margin: 18px 0 0; }
+@media (min-width: 900px) and (max-width: 1139px) { .f[data-lay="low"] .ffoot { width: 520px; } .fhill[data-lay="low"] .fhill-in { padding-right: 566px; } /* and the quill leans on the horn, as it does on a phone */ .f[data-lay="low"] .ffoot .t-write:not(.is-big) { transform: translate(calc(-50% - 55px), -56px); } }
 
 /* he looks in: his face jumps up, and what he has to say hangs over it */
 .fpeek { position: absolute; left: 50%; bottom: calc(100% - 18px); z-index: 2; box-sizing: border-box; display: grid; place-items: center; width: max-content; min-width: 150px; max-width: min(88vw, 400px); min-height: 48px; padding: 7px 24px 15px; font: 750 17px/1.2 var(--say); color: var(--ink); text-align: center; pointer-events: auto; animation: fpeek-up .5s cubic-bezier(.2, 1.7, .4, 1) both; }

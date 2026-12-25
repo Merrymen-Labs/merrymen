@@ -6,7 +6,7 @@ import { Object3D, Vector3 } from "three";
 import { drawn, lookOf, type Look } from "../look";
 import { script, tick as during, type Beat, type Set as Scene } from "./acts";
 import { Actor } from "./actor";
-import { lowOf, type Act, type Facts, type How, type PlaceId, type Point, type Pose, type Seat, type ToyName, type ToyNews, type World } from "./api";
+import { lowOf, wideOf, type Act, type Facts, type How, type PlaceId, type Point, type Pose, type Seat, type ToyName, type ToyNews, type World } from "./api";
 import { Keep } from "./keep";
 import type { Corner, Stand, Tools } from "./corner";
 import { theBody } from "./cast";
@@ -50,7 +50,7 @@ export class Drawn implements World {
 
   constructor(readonly canvas: HTMLCanvasElement, private readonly o: Options = {}) {
     this.stage = new Stage(canvas); this.land = new Land(this.stage.light, this.stage.air); this.stage.scene.add(this.land.group);
-    this.tools = { stage: this.stage, land: this.land, wide: () => this.stage.goal.w > 700, low: lowOf, calm: () => this.calm };
+    this.tools = { stage: this.stage, land: this.land, wide: () => this.stage.goal.w > 700 && wideOf(), low: lowOf, calm: () => this.calm };
     this.add("home", new Home(this.tools)); this.stand = this.corners.get("home")!.stand("");
     canvas.addEventListener("webglcontextlost", this.lost); document.addEventListener("visibilitychange", this.wake); this.wake();
     // Where nobody is known, the country stands there without anybody.
@@ -189,7 +189,7 @@ export class Drawn implements World {
   }
   headAt(id: string, out: Point = { x: 0, y: 0, in: false, unit: 0 }): Point | null {
     const at = this.find(id); if (!at) return null; const v = at instanceof Vector3 ? this.see.copy(at) : at.getWorldPosition(this.see); const far = this.see.distanceTo(this.stage.cam.position);
-    this.stage.onPage(v, this.p2); out.x = this.p2.x; out.y = this.p2.y; out.in = this.p2.in; out.unit = this.stage.rect.h / 2 / Math.tan((this.stage.cam.fov * Math.PI) / 360) / Math.max(0.1, far); return out;
+    this.stage.onPage(v, this.p2); out.x = this.p2.x; out.y = this.p2.y; out.in = this.p2.in; out.unit = this.stage.high / 2 / Math.tan((this.stage.cam.fov * Math.PI) / 360) / Math.max(0.1, far); return out;
   }
   each(f: () => void) { this.subs.add(f); return () => { this.subs.delete(f); }; }
   poke(kind: "down" | "move" | "up" | "tap" | "off", x: number, y: number): string | null {

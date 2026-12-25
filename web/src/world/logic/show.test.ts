@@ -34,8 +34,8 @@ test("a trade is news once, oldest first, and an order that lands is news again"
 });
 
 test("a word nobody knows and a row without a number are never acted", () => {
-  const r = after({}, { trades: [trade(3, { outcome: "unknown" }), trade(4, { key: null })] });
-  assert.deepEqual(r.items, []); assert.deepEqual(r.silent, ["3:unknown"]);
+  const r = after({}, { trades: [trade(3, { outcome: "unknown" }), trade(4, { key: null }), trade(5, { side: null }), trade(6, { side: null, outcome: "paper" })] });
+  assert.deepEqual(r.items, []); assert.deepEqual([...r.silent].sort(), ["3:unknown", "5:landed", "6:paper"], "which way it went is not on record: nothing is made up to act");
 });
 
 test("the same coin turned back by the same rule is one act a day; another rule is another", () => {

@@ -17,7 +17,7 @@ export class Stage {
   readonly light = new Light(); readonly air = new Air(); readonly shadow: Shadow; readonly near = new Group();
   private readonly s = { x: new Spring(0, 0, 5), y: new Spring(0.5, 0.5, 5), z: new Spring(0, 0, 5), tall: new Spring(1.8, 1.8, 5), yaw: new Spring(0, 0, 5), pitch: new Spring(0.13, 0.13, 5), low: new Spring(0.5, 0.5, 5), side: new Spring(0.5, 0.5, 5), roll: new Spring(0, 0, 7) };
   private readonly r = { x: new Spring(0, 0, 9), y: new Spring(0, 0, 9), w: new Spring(390, 390, 9), h: new Spring(500, 500, 9) };
-  private W = 0; private H = 0; ratio = 1; private shakeBy = 0; private clock = 0;
+  private W = 0; private H = 0; /** How far down is drawn, from the top of the free piece. */ private deep = 500; ratio = 1; private shakeBy = 0; private clock = 0;
   /** Where the shadow is cast: under him. */
   readonly under = new Vector3();
   constructor(readonly canvas: HTMLCanvasElement, o: { ratio?: number; sharp?: boolean; shadow?: number } = {}) {
@@ -55,22 +55,28 @@ export class Stage {
     const cp = Math.cos(s.pitch.x), at = new Vector3(s.x.x, s.y.x, s.z.x); cam.position.set(at.x + Math.sin(s.yaw.x) * cp * d + j(61) * 0.03, at.y + Math.sin(s.pitch.x) * d + j(73) * 0.03, at.z + Math.cos(s.yaw.x) * cp * d);
     cam.up.set(Math.sin(s.roll.x), Math.cos(s.roll.x), 0); cam.lookAt(at); cam.near = Math.max(0.05, d * 0.12); cam.updateProjectionMatrix();
     // The lens slides instead of the camera turning, so the point sits where it should and upright things stay upright.
-    cam.projectionMatrix.elements[8] = (0.5 - s.side.x) * 2; cam.projectionMatrix.elements[9] = (s.low.x - 0.5) * 2; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); cam.updateMatrixWorld(true);
+    cam.projectionMatrix.elements[8] = (0.5 - s.side.x) * 2; cam.projectionMatrix.elements[9] = (s.low.x - 0.5) * 2;
+    // A hill can sink faster than the picture follows. What it uncovers is drawn along: the same view in the same place and size, only reaching further down.
+    const h = r.h.x, deep = (this.deep = h + Math.max(0, r.y.to + r.h.to - r.y.x - h)), k = h / deep, e = cam.projectionMatrix.elements; e[5]! *= k; e[9] = e[9]! * k - (1 - k);
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); cam.updateMatrixWorld(true);
   }
   draw() {
-    const { gl, r } = this, k = this.ratio;
-    this.light.u.uPx.value.set(r.w.x, r.h.x);
+    const { gl, r, deep } = this;
+    this.light.u.uPx.value.set(r.w.x, deep);
     this.shadow.render(gl, this.scene, this.light, this.under, 0.85, 1);
-    gl.setScissorTest(false); gl.clear(true, true, false); gl.setViewport(r.x.x, this.H - r.y.x - r.h.x, r.w.x, r.h.x); gl.setScissor(r.x.x, this.H - r.y.x - r.h.x, r.w.x, r.h.x); gl.setScissorTest(true);
+    gl.setScissorTest(false); gl.clear(true, true, false); gl.setViewport(r.x.x, this.H - r.y.x - deep, r.w.x, deep); gl.setScissor(r.x.x, this.H - r.y.x - deep, r.w.x, deep); gl.setScissorTest(true);
     gl.render(this.scene, this.cam);
     const b = this.strip; if (b) { const y = this.H - b.top - b.tall; gl.setViewport(r.x.x, y, r.w.x, b.tall); gl.setScissor(r.x.x, y, r.w.x, b.tall); gl.setClearColor(b.colour, 1); gl.clear(true, true, false); gl.setClearColor(NONE, 0); b.cam.aspect = r.w.x / b.tall; b.cam.updateProjectionMatrix(); b.cam.updateMatrixWorld(true); b.cam.layers.set(1); gl.render(this.scene, b.cam); }
-    gl.setScissorTest(false); void k;
+    gl.setScissorTest(false);
   }
   /** Where a point of the world is on the page, in pixels; `in` false when it is behind the camera. */
-  onPage(p: Vector3, out = { x: 0, y: 0, in: true }) { const v = V.copy(p).project(this.cam), r = this.r; out.x = r.x.x + ((v.x + 1) / 2) * r.w.x; out.y = r.y.x + ((1 - v.y) / 2) * r.h.x; out.in = v.z < 1; return out; }
+  onPage(p: Vector3, out = { x: 0, y: 0, in: true }) { const v = V.copy(p).project(this.cam), r = this.r; out.x = r.x.x + ((v.x + 1) / 2) * r.w.x; out.y = r.y.x + ((1 - v.y) / 2) * this.deep; out.in = v.z < 1; return out; }
   /** How many pixels one unit is at the point looked at. */
   get unit() { return this.r.h.x / this.s.tall.x; }
-  get rect(): Rect { return { x: this.r.x.x, y: this.r.y.x, w: this.r.w.x, h: this.r.h.x }; }
+  /** What is drawn: where a point of the page lies in the picture. */
+  get rect(): Rect { return { x: this.r.x.x, y: this.r.y.x, w: this.r.w.x, h: this.deep }; }
+  /** How high the free piece is, by which everything has its size. */
+  get high() { return this.r.h.x; }
   dispose() { this.shadow.target.dispose(); this.gl.dispose(); }
 }
 const V = new Vector3(), NONE = new Color(0); void clamp;

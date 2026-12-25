@@ -49,7 +49,7 @@ test("the list has an end, and a yes that cannot fit is not offered", () => {
   const list = (n: number) => ({ values: { basketSymbols: Array.from({ length: n }, (_, i) => `S${i}`) } }), three = wishesOf([coin(1, "ACORN"), coin(2, "OWL"), coin(3, "BRIAR")], none);
   assert.equal(roomIn(null), null); assert.equal(roomIn({ values: {}, defaults: { basketSymbols: ["QQQ", "NVDA", "TSLA"] } }), 7, "who never chose has the list everybody starts with"); assert.equal(roomIn(list(10)), 0); assert.equal(roomIn(list(12)), 0);
   assert.equal(allAtOnce(three, roomIn(list(7))), true); assert.equal(allAtOnce(three, roomIn(list(8))), false); assert.equal(allAtOnce(three, roomIn(null)), true, "nobody is turned away because the list was not read");
-  assert.match(readFileSync("src/app/api/settings/route.ts", "utf8"), new RegExp(`legs\\.length > ${LIST_HOLDS}\\) errors\\.push\\("basketSymbols: at most ${LIST_HOLDS} legs"`), "the settings' own limit and their words for it");
+  assert.match(readFileSync(new URL("../../../../app/api/settings/route.ts", import.meta.url), "utf8"), new RegExp(`legs\\.length > ${LIST_HOLDS}\\) errors\\.push\\("basketSymbols: at most ${LIST_HOLDS} legs"`), "the settings' own limit and their words for it");
 });
 
 test("a refusal is said in words, not in the names of fields", () => {

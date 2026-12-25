@@ -26,13 +26,14 @@ export interface Told {
 export function told(t: OwnerTrade): Told {
   const base = { made: null, reason: t.reason, why: null, rule: null, refused: false } satisfies Partial<Told>;
   if (t.outcome === "landed" || t.outcome === "paper") {
-    const p = t.outcome === "paper"; if (t.side !== "sell") return { ...base, head: p ? "boughtP" : "bought", why: t.reason ? null : "noReason" };
+    const p = t.outcome === "paper"; if (t.side !== "sell") return { ...base, head: t.side === "buy" ? (p ? "boughtP" : "bought") : /* which way it went is not on record */ p ? "tradedP" : "traded", why: t.reason ? null : "noReason" };
     const r = t.realizedUsdg, made: Told["made"] = !t.realizedVouched || r === null ? { key: "costUnknown" } : Math.abs(r) < 0.005 ? { key: "costEven" } : { key: "cost", way: r > 0 ? "more" : "less", usd: Math.abs(r) };
     return { ...base, head: p ? "soldP" : "sold", made, why: null };
   }
-  if (t.outcome === "refused") return { ...base, head: t.side === "sell" ? "triedSell" : "triedBuy", rule: t.rule, refused: true, reason: null };
+  if (t.outcome === "refused") return { ...base, head: t.side === "sell" ? "triedSell" : t.side === "buy" ? "triedBuy" : "tried", rule: t.rule, refused: true, reason: null };
   if (t.outcome === "reverted") return { ...base, head: "failed", why: "failedWhy", reason: null };
   if (t.outcome === "dropped") return { ...base, head: "dropped", why: "droppedWhy", reason: null };
-  return { ...base, head: "sentOff", why: "sentWhy", reason: null };
+  // Nobody knows what became of it: that is not the same as one that is still on its way.
+  return t.outcome === "pending" ? { ...base, head: "sentOff", why: "sentWhy", reason: null } : { ...base, head: "notKnown", reason: null };
 }
 export { amountOf } from "../../logic/show";

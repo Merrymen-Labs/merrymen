@@ -32,8 +32,9 @@ export function OnHill({ children, top = "rest", label, title, className }: {
 }) {
   const f = useFrame(), { wide, lay, calm, h, w, sent, wall, ground, edge, here, memory, world } = f, scroller = useRef<HTMLDivElement>(null), hill = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null);
   const [need, setNeed] = useState(0), y = wide ? 0 : edgeFor(top, h, need, sent), key = `${here.place}/${here.page}/${here.id ?? ""}`, was = useRef<string | null>(null), shown = useRef(edge.y || y), guessed = useRef(sent);
-  const laid = useRef<string | null>(null);
+  const laid = useRef<string | null>(null), dug = useRef(ground);
   useIt(() => { const b = body.current; if (!b) return; const read = () => setNeed(b.offsetHeight); read(); const o = new ResizeObserver(read); o.observe(b); return () => o.disconnect(); }, []);
+  useIt(() => { if (lay === "low") f.dig(need); }, [lay, need, f.dig]);
   const place = useCallback(() => { const s = scroller.current; if (!s) return; edge.set(lay === "wall" ? 0 : lay === "low" ? h - ground : y - Math.max(0, s.scrollTop)); }, [edge, lay, h, ground, y]);
   // The world gets what the hill leaves free.
   useIt(() => {
@@ -45,12 +46,14 @@ export function OnHill({ children, top = "rest", label, title, className }: {
   useIt(() => {
     const s = scroller.current, el = hill.current, b = body.current; if (!s || !el || !b) return; const from = guessed.current && !sent ? /* the page was sent for a window nobody has: the hill stands right already, only its number was wrong */ y : shown.current, first = was.current !== key, /* the words the page was sent with are being read already: they do not come up a second time */ come = first && !sent; was.current = key;
     if (first) { s.scrollTop = memory.back ? memory.down.get(window.location.href) ?? 0 : 0; place(); }
-    const by = wide ? 0 : from - y; shown.current = y; guessed.current = sent; if (calm) { if (come) b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 }); return; }
+    const by = wide ? 0 : from - y; shown.current = y; const woke = guessed.current; guessed.current = sent; if (calm) { if (come) b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 }); return; }
     if (wide && (lay !== laid.current || !laid.current)) { if (laid.current) s.animate([{ transform: lay === "wall" ? `translateX(${wall + 30}px)` : `translateY(${ground + 60}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2,.9,.25,1)" }); }
-    laid.current = lay;
+    // Along the foot it grows and shrinks with its words.
+    const grew = lay === "low" && laid.current === "low" && !woke ? ground - dug.current : 0; if (Math.abs(grew) > 2) el.animate([{ transform: `translateY(${grew}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2,.9,.25,1)" });
+    laid.current = lay; dug.current = ground;
     if (Math.abs(by) > 2 && s.scrollTop < 2) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 460, easing: "linear(0,.26 9%,.66 21%,.9 32%,1.02 44%,1.03 55%,1.005 74%,1)" });
     if (come) b.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 230, easing: "cubic-bezier(.2,.8,.3,1)" });
-  }, [key, y, lay, sent]);
+  }, [key, y, lay, sent, ground]);
   // Pulled down from its top, a page that lies open closes: the hill comes along with the finger and goes, or springs back.
   const pull = useRef<{ y: number; by: number } | null>(null), closes = !wide && here.page !== "" && !f.locked;
   const down = { onTouchStart: (e: React.TouchEvent) => { pull.current = closes && e.touches.length === 1 && (scroller.current?.scrollTop ?? 1) <= 0 ? { y: e.touches[0]!.clientY, by: 0 } : null; }, onTouchMove: (e: React.TouchEvent) => { const p = pull.current, el = hill.current; if (!p || !el) return; if ((scroller.current?.scrollTop ?? 0) > 0) { pull.current = null; el.style.transform = ""; return; } p.by = Math.max(0, e.touches[0]!.clientY - p.y); el.style.transform = p.by > 6 ? `translateY(${(p.by * 0.55).toFixed(1)}px)` : ""; }, onTouchEnd: () => { const p = pull.current, el = hill.current; pull.current = null; if (!p || !el) return; const by = p.by * 0.55; el.style.transform = ""; if (p.by > 120) { shown.current = y + by; f.back(); } else if (by > 3) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: calm ? 0 : 240, easing: "cubic-bezier(.2,.8,.3,1)" }); } };

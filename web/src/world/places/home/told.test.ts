@@ -61,8 +61,11 @@ test("a sale says what it made only where the cost is proven", () => {
   assert.equal(told(trade()).made, null);
 });
 test("what never happened is never told as a trade, and carries no reason that sounds like one", () => {
-  for (const [outcome, head] of [["reverted", "failed"], ["dropped", "dropped"], ["pending", "sentOff"], ["unknown", "sentOff"]] as const) { const t = told(trade({ outcome })); assert.equal(t.head, head); assert.equal(t.reason, null); }
+  for (const [outcome, head] of [["reverted", "failed"], ["dropped", "dropped"], ["pending", "sentOff"], ["unknown", "notKnown"]] as const) { const t = told(trade({ outcome })); assert.equal(t.head, head); assert.equal(t.reason, null); }
   const no = told(trade({ outcome: "refused", rule: "daily-cap" })); assert.deepEqual([no.head, no.rule, no.reason, no.refused], ["triedBuy", "daily-cap", null, true]);
+  // Which way it went is not always on record. Then nobody says "bought".
+  assert.deepEqual([told(trade({ side: null })).head, told(trade({ side: null, outcome: "paper" })).head, told(trade({ side: null, outcome: "refused" })).head], ["traded", "tradedP", "tried"]);
+  assert.equal(told(trade({ outcome: "unknown" })).why, null, "an outcome nobody knows is not waiting on the chain");
   assert.equal(told(trade({ outcome: "refused", side: "sell" })).head, "triedSell");
   assert.equal(told(trade({ outcome: "paper" })).head, "boughtP"); assert.equal(told(trade({ outcome: "paper", side: "sell" })).head, "soldP");
   assert.equal(told(trade({ reason: null })).why, "noReason");

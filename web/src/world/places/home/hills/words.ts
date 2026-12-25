@@ -48,7 +48,7 @@ export const HILLS = {
 
   // ── one trade ────────────────────────────────────────────────────
   tradeLabel: "One trade", before: "Written before the trade.", beforeOrder: "Written before the order.", gone: "That trade is not in my list any more.", goneWhy: "It goes back 7 days, 30 trades at most.",
-  tradedWhat: "Traded {what} {when}.", tradedWhatP: "Practice: traded {what} {when}.", unknownYet: "I don't know yet what became of the {coin} order.", moved: "{what}: {usd}, {when}.", movedWhen: "{what}, {when}.",
+  moved: "{what}: {usd}, {when}.", movedWhen: "{what}, {when}.",
   askedPaid: "I asked for {asked} and paid {paid}.", askedOnly: "I asked for {asked}.", askedSell: "I asked to sell {asked} of it.", askedGot: "I asked to sell {asked} of it and got {got}.", gotOnly: "I got {got}.", paidOnly: "I paid {paid}.",
   proof: "Its number on the chain", seeIt: "See it on the chain", noHash: "I have no link to it on the chain.",
   stackCost: "cost", stackGot: "came back",

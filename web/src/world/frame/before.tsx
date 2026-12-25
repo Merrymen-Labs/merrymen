@@ -10,7 +10,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { LOW, type PlaceId } from "../engine/api";
 import type { Here } from "../logic/place";
-import { useFrame, WIDE } from "./frame";
+import { WIDE } from "../engine/api";
+import { useFrame } from "./frame";
 
 /** `wide` is the picture's width in body lengths; `at` and `low` say where in it the point lies that the camera looks at, from its left and from its foot. */
 type Pic = { src: string; wide: number; at: number; low: number; px: [number, number] };

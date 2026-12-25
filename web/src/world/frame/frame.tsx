@@ -6,7 +6,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { goTo, isScreenPath } from "@/terminal/navigate";
-import { lowOf, type Low, type World } from "../engine/api";
+import { lowOf, WIDE, type Low, type World } from "../engine/api";
 import { FollowWith, useCalm } from "../kit";
 import { hereOf, upFrom, type Here } from "../logic/place";
 import type { Shell } from "../logic/useShell";
@@ -30,6 +30,8 @@ export type Frame = {
   low: Low;
   /** On a wide window: how much of its right side the hill takes, and how much of its foot belongs to the page. Both 0 on a phone. */
   wall: number; ground: number;
+  /** On the wide Home: how much the words along its foot need. The hill is as high as that. */
+  dig(px: number): void;
   here: Here;
   /** What this site has at all, as its server says. A door nobody can go through is not drawn. */
   offered: { solana: boolean; perps: boolean };
@@ -59,7 +61,8 @@ export function OwnerIs({ shell, children }: { shell: Shell; children: ReactNode
 /** Taps on the picture while this is on the page. */
 export function useTouched(f: Touched) { const { onTouch } = useFrame(), now = useRef(f); now.current = f; useEffect(() => onTouch((...a) => now.current(...a)), [onTouch]); }
 
-export const WIDE = 900;
+/** The hill along the foot of the wide Home: a third of the window, more where the words need more, and never so high that nobody has room to stand. */
+export const groundOf = (h: number, need: number) => Math.round(Math.max(Math.min(312, Math.max(256, h * 0.316)), Math.min(need, h * 0.62)));
 const MOVED = "merrymen:moved", listen = (f: () => void) => { for (const e of ["hashchange", "popstate", MOVED]) window.addEventListener(e, f); return () => { for (const e of ["hashchange", "popstate", MOVED]) window.removeEventListener(e, f); }; };
 const useHash = () => useSyncExternalStore(listen, () => window.location.hash, () => "");
 const grown = (f: () => void) => { window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); };
@@ -68,10 +71,10 @@ export type Seen = "phone" | "wide";
 const useWindow = (seen: Seen) => { const s = useSyncExternalStore(grown, () => `${window.innerWidth}x${window.innerHeight}x${lowOf()}`, () => (seen === "wide" ? "1440x900x0x" : "390x844x0x")).split("x"); return [Number(s[0]), Number(s[1]), s.length > 3, Number(s[2]) as Low] as const; };
 
 export function Framed({ solana, perps, seen = "phone", children }: { solana: boolean; perps: boolean; seen?: Seen; children: ReactNode }) {
-  const path = usePathname() ?? "/", query = useSearchParams()?.toString() ?? "", hash = useHash(), calm = useCalm(), [w, h, sent, low] = useWindow(seen), wide = w >= WIDE;
+  const path = usePathname() ?? "/", query = useSearchParams()?.toString() ?? "", hash = useHash(), calm = useCalm(), [w, h, sent, low] = useWindow(seen), wide = w >= WIDE, [deep, dig] = useState(0);
   const here = useMemo(() => hereOf(path, hash, query, { solana, perps }), [path, hash, query, solana, perps]);
   const offered = useMemo(() => ({ solana, perps }), [solana, perps]);
-  const lay = !wide ? "phone" as const : here.place === "home" && (here.page === "" || here.page === "stop") ? "low" as const : "wall" as const, wall = lay === "wall" ? Math.round(Math.min(520, Math.max(400, w * 0.37))) : 0, ground = lay === "wall" ? 112 : lay === "low" ? Math.round(Math.min(312, Math.max(256, h * 0.316))) : 0;
+  const lay = !wide ? "phone" as const : here.place === "home" && (here.page === "" || here.page === "stop") ? "low" as const : "wall" as const, wall = lay === "wall" ? Math.round(Math.min(520, Math.max(400, w * 0.37))) : 0, ground = lay === "wall" ? 112 : lay === "low" ? groundOf(h, sent ? 0 : deep) : 0;
   const [door] = useState(() => new Door()), [edge] = useState(() => new Edge()), [memory] = useState(() => ({ down: new Map<string, number>(), back: false }));
   const [locked, setLocked] = useState<string | null>(null), locks = useRef(new Map<symbol, string>()), said = useRef<HTMLParagraphElement>(null), ears = useRef<Touched[]>([]);
   // Our own steps in this visit. Without one, Back must not leave the app: it goes up instead.
@@ -89,6 +92,6 @@ export function Framed({ solana, perps, seen = "phone", children }: { solana: bo
   const lock = useCallback((why: string) => { const k = Symbol(); locks.current.set(k, why); setLocked(why); return () => { locks.current.delete(k); setLocked([...locks.current.values()].at(-1) ?? null); }; }, []);
   const onTouch = useCallback((f: Touched) => { ears.current.unshift(f); return () => { ears.current = ears.current.filter((x) => x !== f); }; }, []);
   const touched = useCallback<Touched>((...a) => { for (const f of ears.current) if (f(...a)) return true; return false; }, []);
-  const frame = useMemo<Frame>(() => ({ wide, calm, w, h, sent, lay, low, wall, ground, here, offered, world: door, go, back, lock, locked, tell, onTouch, touched, edge, memory }), [wide, calm, w, h, sent, lay, low, wall, ground, here, offered, door, go, back, lock, locked, tell, onTouch, touched, edge, memory]);
+  const frame = useMemo<Frame>(() => ({ wide, calm, w, h, sent, lay, low, wall, ground, dig, here, offered, world: door, go, back, lock, locked, tell, onTouch, touched, edge, memory }), [wide, calm, w, h, sent, lay, low, wall, ground, here, offered, door, go, back, lock, locked, tell, onTouch, touched, edge, memory]);
   return <FrameCtx.Provider value={frame}><FollowWith follow={(href) => { if (href.startsWith("#")) return false; go(href); }}>{children}<p ref={said} className="mw-sr" role="status" aria-live="polite" /></FollowWith></FrameCtx.Provider>;
 }

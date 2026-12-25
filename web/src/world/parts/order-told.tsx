@@ -5,7 +5,7 @@
  * from the conversation, which the chat keeps, so it still stands there after the page was closed and opened again.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { explorerFor, MERRYMEN_TOKEN } from "@merrymen/core";
+import { explorerFor, MERRYMEN_TOKEN, STOCK_TOKENS } from "@merrymen/core";
 import { fetchOrderPoll, FOLLOW_EVERY_MS } from "@/terminal/order-follow";
 import { useOwner } from "../frame/frame";
 import { useNow } from "../frame/now";
@@ -14,13 +14,14 @@ import { Address, Gold, Receipt, type ReceiptState } from "../kit";
 import { amount } from "../logic/amount";
 import { clock } from "../logic/at";
 import { tradeHref } from "../logic/place";
-import { REFUSED, refusedKey, remedyFor, type Remedy } from "../logic/refusals";
+import { REFUSED, refusedKey, remedyFor } from "../logic/refusals";
 import { HOMETALK } from "../places/home/talk/words";
 import { HOME } from "../places/home/words";
 import { useWords } from "../words";
 import { useCopied } from "./copied";
 import { besides, endingOf, isLost, plainEnd, storiesIn, type Ending, type Story } from "./order-facts";
 import { shortOf, useClock } from "./order-lib";
+import { useHelp } from "./what-helps";
 
 type Words = ReturnType<typeof useWords<typeof HOMETALK>>;
 /** Orders that were still open while this page lived, and those somebody put away. */
@@ -42,8 +43,9 @@ export function OrderReceipt({ id, coin }: { id?: string; coin?: string | null }
 }
 
 const coinOf = (story: Story, say: Words) => story.end?.receipt?.symbol ?? story.asked?.coin ?? (story.end?.receipt?.token ? shortOf(story.end.receipt.token) : say("aCoin"));
-/** What helps, by the same words and with the same ways as on Home. */
-const REMEDY: Record<Remedy, readonly [keyof typeof HOME, string]> = { permission: ["signNew", "/grant"], ether: ["addEther", "/deposit#ether"], money: ["addMoney", "/deposit"], "turn-on": ["turnOn", "/settings#real-money"], coins: ["addCoin", "/settings#trading-basket"] };
+/** What the order was about, by its address: from its receipt, or a stock by its name. */
+const addressOf = (story: Story): string | null => story.end?.receipt?.token?.toLowerCase() ?? STOCK_TOKENS.find((t) => t.symbol.toUpperCase() === coinSaid(story)?.toUpperCase())?.address.toLowerCase() ?? null;
+const coinSaid = (story: Story): string | undefined => story.end?.receipt?.symbol ?? story.asked?.coin;
 /** The books' own row of this trade, found by its proof. */
 const rowOf = (feed: ReturnType<typeof useNow>["feed"], hash: string | null | undefined): number | null => (hash ? feed?.trades.find((t) => t.hash?.toLowerCase() === hash.toLowerCase())?.id ?? null : null);
 /** The big words, the same on the receipt and in the lines of long ago. */
@@ -81,7 +83,7 @@ function Told({ story, onAway }: { story: Story; onAway?: () => void }) {
   const row = rowOf(feed, hash);
   useEffect(() => { if (row === null || e.is !== "filled" || !seenOpen.has(story.id) || shown.has(story.id)) return; shown.add(story.id); ordered(row); }, [row, e.is, ordered, story.id]);
 
-  const { asked, placed } = story, rule = e.is === "refused" ? e.receipt?.rejectRule : e.is === "practice" ? e.rule : null, help = remedyFor(rule), fix = help ? REMEDY[help] : null, why = whyOf(story, e, say, no), since = open && placed?.at ? Math.max(0, Math.floor((now - placed.at) / 1000)) : null;
+  const { asked, placed } = story, rule = e.is === "refused" ? e.receipt?.rejectRule : e.is === "practice" ? e.rule : null, fix = useHelp(remedyFor(rule), addressOf(story)), why = whyOf(story, e, say, no), since = open && placed?.at ? Math.max(0, Math.floor((now - placed.at) / 1000)) : null;
   const lines: { t: string; text: ReactNode }[] = asked ? [{ t: "", text: say(asked.side === "buy" ? "askedBuy" : "askedSell", { amount: asked.amount, coin: asked.coin }) }] : []; const head = headOf(story, e, say); lines.push({ t: "", text: <span key={head} className="t-told">{head}</span> });
   const at = story.end ? story.end.atMs : placed?.at ?? null, tail: ReactNode[] = [];
   if (at !== null && !open) tail.push(<span key="at">{clock(at)}</span>);
