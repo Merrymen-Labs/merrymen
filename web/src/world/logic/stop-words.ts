@@ -28,6 +28,9 @@ export const STOP = {
   again: "Try again",
   /** `renewing`: the permission page is at work, and no press begins a stop. */
   renewing: "My permission is being changed right now. You can stop me as soon as that is through.",
+  /** The account could not be read. One agent is stopped by what is written there; everything of a login needs none of it. */
+  blind: "I couldn't read your account.",
+  blindMore: "I have to read it to stop one agent. All of them can be stopped without it.",
   /** With Perps or Solana beside it. */
   onlyThis: "This stops {name} only.",
   stopAll: "Stop all of mine",

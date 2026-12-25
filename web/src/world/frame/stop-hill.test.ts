@@ -26,6 +26,7 @@ const live = (session = KEY, address: string | null = ME, hosted = true) => ({ s
 const none = (address: string | null = ME, hosted = true) => ({ session: { hosted, address }, status: { exists: false, ...(hosted ? { tenant: address } : {}) } }) as unknown as AccountState;
 
 let ui: ReturnType<typeof testDom>, rope: Stop, server: AccountState | null, sent: Record<string, unknown>[], refreshed: number, answer: () => Response | Promise<Response>;
+let working = "live";
 const realFetch = globalThis.fetch, refreshAccount = () => { refreshed++; };
 /** What this site has at all. */
 type Site = { solana?: boolean; perps?: boolean };
@@ -44,7 +45,7 @@ afterEach(async () => { await ui.close(); mock.timers.reset(); globalThis.fetch 
 
 function House({ account }: { account: AccountState | null }) {
   rope = useStop({ account, refreshAccount });
-  const shell = { account, mine: account?.status.exists ? { name: "Robin" } : null, stoppedAgent: null, refreshAccount };
+  const shell = { account, accountFailed: account === null, autonomy: { state: working }, mine: account?.status.exists ? { name: "Robin" } : null, stoppedAgent: null, refreshAccount };
   return h(OwnerIs, { shell: shell as never, children: h(NowIs, { value: { stop: rope } as never }, h(StopHill)) });
 }
 const page = (account: AccountState | null, { solana = false, perps = false }: Site = {}): ReactNode => h(Speak, { tongue: null, children: h(Framed, { solana, perps, children: h(House, { account: account && structuredClone(account) }) }) });
@@ -61,6 +62,23 @@ const words = () => [...(hill()?.querySelectorAll("button, a") ?? [])].map((b) =
 const word = (what: string) => { const el = [...(hill()?.querySelectorAll<HTMLElement>("button, a") ?? [])].find((b) => b.textContent!.trim() === what); assert.ok(el, `"${what}" is there; there are: ${words().join(" | ")}`); return el; };
 const press = async (el: Element | null) => { assert.ok(el, "there is something to press"); await tap(ui.dom, el); await settle(); };
 const ONE = (session = KEY) => ({ purpose: "permission-replacement", expectedTenant: ME, expectedAccount: ACCOUNT, expectedSession: session }), ALL = { purpose: "delete-agent", expectedTenant: ME };
+
+describe("when nobody could read the account", () => {
+  it("its page says so: no red board for one agent, everything of the login can be stopped, and it can be read again", async () => {
+    server = null; ui.dom.window.history.replaceState(null, "", "/home#stop"); await show(null);
+    assert.equal(head(), STOP.blind); assert.match(text(), /All of them can be stopped without it/); assert.equal(board(), null); assert.deepEqual(words(), [STOP.stopAll, STOP.again, STOP.allRight]);
+    const before = refreshed; await press(word(STOP.again)); assert.equal(refreshed, before + 1); assert.deepEqual(sent, []);
+  });
+});
+
+describe("selling first", () => {
+  it("is offered only where a sale on a word is taken", async () => {
+    for (const [state, there] of [["live", true], ["paper", true], ["idle", false], ["blocked", false], ["not-running", false], ["checking", false]] as const) {
+      working = state; await show(live()); await touch(rope.start); assert.equal(words().includes(STOP.sellFirst), there, state); await press(word(STOP.keepGoing));
+    }
+    working = "live";
+  });
+});
 
 describe("while a permission is being changed", () => {
   it("the touched rope says so: no red board, everything can be stopped all the same, and there is a quiet way back", async () => {
