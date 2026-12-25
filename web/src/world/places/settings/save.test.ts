@@ -18,19 +18,20 @@ const originalFetch = globalThis.fetch;
 let install: TestInstall, route: { GET: (r: Request) => Promise<Response>; PUT: (r: Request) => Promise<Response> }, ui: ReturnType<typeof testDom>;
 /** Who this browser is signed in as; another tab may change it. */
 let signedIn: `0x${string}` | null, sent: Stored[], nods: string[], /** Settings a server from before them does not know: it takes the rest and lists these. */ unknown: string[], /** The next answers to a read, and to a save, instead of the real ones. */ read: (() => Response) | null, write: (() => Response) | null;
-let tent: Tent | null, phase: Phase, /** What Merrymen itself holds back for this agent. */ blocker: string | null;
+let tent: Tent | null, phase: Phase, /** What Merrymen itself holds back for this agent. */ blocker: string | null, /** Requests the server is still at. */ works = 0;
 
 before(async () => { install = await openTestInstall(); route = await import("@/app/api/settings/route"); });
 after(() => install.close());
 beforeEach(async () => {
   ui = testDom(); signedIn = OWNER_A; sent = []; nods = []; unknown = []; read = write = null; blocker = null; tent = null; forgetLeft(); install.hosted(true);
   for (const owner of [OWNER_A, OWNER_B]) await getSettingsStore("spot").put(owner, { strategy: "even-keel", buyPerTickUsdg: 25 });
-  globalThis.fetch = async (input, init) => {
+  const served: typeof fetch = async (input, init) => {
     const url = String(input), method = init?.method ?? "GET"; if (url !== "/api/settings") return json({}, 404); const as = signedIn;
     if (method === "GET") return read?.() ?? route.GET(install.request(url, as)); assert.equal(method, "PUT"); const body = JSON.parse(String(init!.body)) as Stored; sent.push(body); if (write) return write();
     const left = Object.keys(body).filter((k) => unknown.includes(k)), answer = await route.PUT(install.request(url, as, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(Object.fromEntries(Object.entries(body).filter(([k]) => !unknown.includes(k)))) }));
     return answer.ok && left.length ? json({ ...((await answer.json()) as Stored), ignored: left }) : answer;
   };
+  globalThis.fetch = async (input, init) => { works++; try { return await served(input, init); } finally { works--; } };
 });
 afterEach(async () => { await ui.close(); globalThis.fetch = originalFetch; });
 
@@ -38,7 +39,8 @@ const show: Show = { again() {}, glance() {}, kept: (line) => { nods.push(line);
 const shell = () => ({ account: { session: { hosted: true, address: signedIn }, status: { exists: true, grant: null, liveBlocker: blocker } }, mineSlug: "7y2kq0m4c1x9h001", stoppedAgent: null, chat: { refreshSettings() {} }, agentDown: null }) as never;
 function Peek({ now }: { now: Phase }) { tent = useMaybeTent(); phase = now; return null; }
 const page = () => h(Speak, { tongue: null, children: h(ShowIs, { value: show }, h(Framed, { solana: false, perps: false, children: h(OwnerIs, { shell: shell(), children: h(Tented, { children: (p: Phase) => h(Peek, { now: p }) }) }) })) });
-const settle = async (ms = 60) => { for (let gone = 0; gone < ms; gone += 6) await act(async () => { await new Promise((ok) => setTimeout(ok, 6)); }); };
+/** The page goes on living for a moment, and on a busy machine for as long as the server is at it. */
+const settle = async (ms = 60) => { for (let gone = 0, quiet = 0; (gone < ms || quiet < 3) && gone < 12_000; gone += 6) { await act(async () => { await new Promise((ok) => setTimeout(ok, 6)); }); quiet = works ? 0 : quiet + 1; } };
 /** A bow is drawn, and the page goes on living until it has its answer. */
 const drawn = async (bow: () => Promise<boolean>): Promise<boolean | null> => { let got: boolean | null = null; await act(async () => { void bow().then((v) => { got = v; }); }); for (let i = 0; i < 200 && got === null; i++) await settle(6); return got; };
 const open = async () => { await ui.render(page()); await settle(); assert.ok(tent, "the settings were read"); return tent; };
