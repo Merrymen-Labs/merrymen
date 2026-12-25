@@ -13,6 +13,7 @@ import {
   absorbFill,
   amountCeiling,
   capThread,
+  asksAmount,
   chatChips,
   chatTape,
   failureLine,
@@ -485,6 +486,12 @@ describe("chips", () => {
   });
 
   it("AMOUNT CHIPS ANSWER 'HOW MUCH', clamped to the smaller of the sealed cap and the chat ceiling", () => {
+    for (const asks of ["How much?", "Buy TSLA, how much?", "Sure. How much of it shall I sell?", "How much of the $5.00 should go in?", "Shall I? And how much?", "Tell me how much, and I'll ask you once more.", "How much can I spend on it?", "What size would you like?"]) {
+      assert.equal(asksAmount(asks), true, asks);
+    }
+    for (const speaks of [null, "", "That is how much I may spend a day: $25.", "I spent $5.00 today. That's how much a buy may be.", "Want to know how much I spent this week?", "How much did I lose? About $2.", "I can't say how much it will move.", "How big it gets, nobody knows."]) {
+      assert.equal(asksAmount(speaks), false, String(speaks));
+    }
     const c = chatChips({ ...base, lastAgent: "Happy to. How much should I put into CASHCAT?", perTrade: 10, ceiling: 25 });
     assert.deepEqual(c.map((x) => x.label), ["$5.00", "$10.00 (max)"]);
     for (const chip of c) assert.ok(Number(chip.message.replace(/[^0-9.]/g, "")) <= 10);
