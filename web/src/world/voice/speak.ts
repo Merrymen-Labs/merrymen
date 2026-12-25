@@ -14,7 +14,7 @@ import { english } from "./small";
 import type { Body, Utter } from "./types";
 
 type Player = typeof import("./player"); type Live = typeof import("./live");
-let player: Player | null = null, live: Live | null = null, coming: Promise<Player | null> | null = null, who: Body | null = null, heardAt = -Infinity, touchedAt = -Infinity, watch: ReturnType<typeof setInterval> | undefined;
+let player: Player | null = null, live: Live | null = null, coming: Promise<Player | null> | null = null, who: Body | null = null, heardAt = -Infinity, touchedAt = -Infinity, watch: ReturnType<typeof setInterval> | undefined, waking: ReturnType<typeof setTimeout> | undefined;
 const holds = new Set<symbol>(), ASKED = 'dialog[open],[role="dialog"]';
 /** Something goes before every voice. */
 const must = () => holds.size > 0 || (typeof document !== "undefined" && (document.hidden || document.querySelector(ASKED) !== null));
@@ -30,7 +30,7 @@ function may(): Player | null { if (!isSoundOn() || must()) return null; const x
 /** Whatever will probably be needed is fetched when the page has nothing better to do: only with sound on, and never where somebody saves data. */
 export function wake() {
   const body = who; if (!body || !isSoundOn() || (globalThis.navigator as { connection?: { saveData?: boolean } } | undefined)?.connection?.saveData) return;
-  const go = () => void fetchPlayer().then((m) => { const x = engine(); if (m && x) m.attach(x, onVoice); return m?.warm(body, english(), () => isSoundOn() && who === body && !document.hidden); }), idle = globalThis.requestIdleCallback; if (idle) idle(go, { timeout: 2500 }); else setTimeout(go, 400);
+  const go = () => void fetchPlayer().then((m) => { const x = engine(); if (m && x) m.attach(x, onVoice); return m?.warm(body, english(), () => isSoundOn() && who === body && !document.hidden); }), idle = globalThis.requestIdleCallback; if (idle) idle(go, { timeout: 2500 }); else { clearTimeout(waking); waking = setTimeout(go, 400); }
 }
 /** These sentences will probably be said soon: they are fetched now, one after the other and after everything else. `any`: a voice is made for them where nobody recorded them, as in `babble`. */
 export function ready(texts: readonly string[], body = who, any = 0) {
@@ -108,4 +108,4 @@ export function babble(text: string, o: {
 export const speaksAll = () => isSoundOn() && !!live?.may() && !must();
 /** When what is being said now is over, or has gone on for longer than a sentence does. */
 export const spoken = (): Promise<void> => new Promise((ok) => { const it = talking, till = performance.now() + 9000, look = () => { if (!it || talking !== it || performance.now() > till) ok(); else setTimeout(look, 90); }; look(); });
-export function forgetVoiceForTest() { talking?.stop(); clearInterval(watch); player?.forgetVoicesForTest(); live?.forgetLiveForTest(); talking = null; player = live = null; coming = null; who = null; holds.clear(); heardAt = touchedAt = -Infinity; }
+export function forgetVoiceForTest() { talking?.stop(); clearInterval(watch); clearTimeout(waking); player?.forgetVoicesForTest(); live?.forgetLiveForTest(); talking = null; player = live = null; coming = null; who = null; holds.clear(); heardAt = touchedAt = -Infinity; }
