@@ -2,11 +2,13 @@
 /**
  * BRINGING BACK AN OLD WALLET. The key, then what it opens and what lies there, then the limits, because nobody can read
  * the old ones back, and only then the boxes and the bow. Looking signs nothing; the bow is the one thing here that does.
+ * Our service keeps one account for each login and refuses a second one before anything is signed. So where it has another,
+ * no bow is drawn: the money comes out with the key alone, and whoever wants to move lets go of the present account first.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { FAUCET_URL } from "@/lib/session";
 import { Address, Bow, Fold, Gold, Hoops, Mist, Paper, Pegs, Plate, Quill, Say, Tick, Why } from "../../kit";
-import { useOwner } from "../../frame/frame";
+import { useFrame, useOwner } from "../../frame/frame";
 import { PRESETS, sameCaps } from "../../logic/grant-presets";
 import { MAINNET, TESTNET } from "../../logic/useSpotGrant";
 import { useWords } from "../../words";
@@ -15,6 +17,7 @@ import type { Brought } from "./brought";
 import { CONSENT, restoreConsent } from "./consents";
 import { amount } from "./figures";
 import { HOOPS, hoopWord } from "./hoops";
+import { giveKey } from "./key-over";
 import { InOne } from "./keys";
 import { Numbers, type Cap } from "./numbers";
 import { ethText } from "./pockets";
@@ -42,8 +45,12 @@ function Steps({ at, broken, name }: { at: number; broken?: boolean; name: strin
 function Coming({ brought, status, name }: { brought: Brought; status: string | null; name: string }) { const say = useWords("money", MONEY), word = hoopWord(status, brought.at); return <><Say>{say("owBusy")}</Say><Why>{word ? say(word) : status ?? say("reading")}</Why><Steps at={brought.at} name={name} /><Why quiet>{say("rnStay")}</Why></>; }
 /** Which step broke is shown only where it is known, and what still holds stands under it. */
 function Fell({ ended, name }: { ended: Extract<Brought["ended"], { how: "broke" }>; name: string }) {
-  const say = useWords("money", MONEY); return <div className="mny-fell" role="alert"><Say>{say(ended.at === null ? "owNot" : ended.at >= 3 ? "fa3" : "fa2")}</Say>{ended.at !== null && <Steps at={ended.at} broken name={name} />}<p className="mny-told mny-told-no">{ended.error}</p>{ended.at === null && <Why>{say("owNew")}</Why>}</div>;
+  const say = useWords("money", MONEY); return <div className="mny-fell" role="alert"><Say>{say(ended.at === null ? "owNot" : ended.at >= 3 ? "fa3" : "fa2")}</Say>{ended.at !== null && <Steps at={ended.at} broken name={name} />}<p className="mny-told mny-told-no">{ended.error}</p>{ended.at === null && <Why>{say("owNew")}{ended.error.startsWith(CHANGED) && <> {say.with("owMay", { drop: <Drop /> })}</>}</Why>}</div>;
 }
+
+/** How our service says no to a stop that names another account than the one it keeps. */
+const CHANGED = "Your permission changed in another tab.";
+function Drop() { const say = useWords("money", MONEY); return <Gold small href="/grant#permission-security">{say("owDrop")}</Gold>; }
 
 function WhichKey({ g }: { g: SpotGrant }) {
   const say = useWords("money", MONEY), text = g.restoreKey.trim(), whole = /^0x[0-9a-fA-F]{64}$/.test(text), look = () => void g.checkOwnerKey(), here = g.savedWallets.some((w) => w.ownerKey);
@@ -56,12 +63,16 @@ function WhichKey({ g }: { g: SpotGrant }) {
 }
 
 function Bring({ g, name, brought }: Its) {
-  const say = useWords("money", MONEY), [picked, setPicked] = useState<Cap | null>(null), p = g.preview!, bal = g.previewFunding, same = !!g.restoreCurrentGrant, other = !same && !!g.grant, nets = g.restoreNetworks, busy = g.status !== null, off = busy || g.previewing;
+  const say = useWords("money", MONEY), f = useFrame(), [picked, setPicked] = useState<Cap | null>(null), p = g.preview!, bal = g.previewFunding, same = !!g.restoreCurrentGrant, other = !same && !!g.grant, full = other && g.session?.hosted !== false, nets = g.restoreNetworks, busy = g.status !== null, off = busy || g.previewing;
   const set = PRESETS.find((x) => sameCaps(g.caps, x.caps))?.id ?? null, empty = !!bal && bal.gasWei === 0n && bal.usdgUnits === 0n, wait = say("rnWait");
   const why = busy ? "rnWait" : g.capsInputInvalid ? "rnFix" : g.createBlocked || !g.restoreRevocationAck ? (g.isMainnet ? "owTick" : "rnTick") : "rnWait", again = () => g.typeRestoreKey({ target: { value: "" } } as never);
   const net = (n: number): ReactNode => say(n === MAINNET ? "netReal" : "netTest");
-  return <><Say>{say("owOpens")}</Say><div className="mny-to"><Address value={p.smartAccount} label={say("address")} /></div>
-    <Line art="chest">{bal ? empty ? say("kInNone") : <InOne bal={bal} /> : <>{say("kInUnread")} <Gold small busy={g.previewing} onPress={() => void g.checkOwnerKey()}>{say("lookAgain")}</Gold></>}</Line>
+  const opens = <><Say>{say("owOpens")}</Say><div className="mny-to"><Address value={p.smartAccount} label={say("address")} /></div>
+    <Line art="chest">{bal ? empty ? say("kInNone") : <InOne bal={bal} /> : <>{say("kInUnread")} <Gold small busy={g.previewing} onPress={() => void g.checkOwnerKey()}>{say("lookAgain")}</Gold></>}</Line></>;
+  const ways = <Golds><Gold onPress={again}>{say("owOther")}</Gold><Gold href="/you">{say("back")}</Gold></Golds>, take = () => { giveKey(g.restoreKey.trim(), g.chainId); f.go("/withdraw"); };
+  if (full) return <>{opens}<Why>{say("owOne", { name })}</Why>{!empty && <Boards><Plate onPress={take}>{say("kTake")}</Plate></Boards>}
+    <Why quiet>{say.with("owRoom", { name, take: <Gold small href="/withdraw">{say("owTakeIts")}</Gold>, drop: <Drop /> })}</Why>{empty && <Why quiet>{say("owNot2")}</Why>}{ways}</>;
+  return <>{opens}
     {same && <Why>{say("owIs", { name })}</Why>}{other && <Why>{say.with("owMove", { name, take: <Gold small href="/withdraw">{say("owTake")}</Gold> })}</Why>}{empty && <Why quiet>{say("owNot2")}</Why>}
     <p className="mny-sub">{say("owLimits")}</p>
     <Paper className="mny-sheet" seed={7} label={say("rn")}><Numbers g={g} off={off} picked={picked} onPick={setPicked} /></Paper>
@@ -72,5 +83,5 @@ function Bring({ g, name, brought }: Its) {
     {g.isMainnet && <Tick checked={g.mainnetAck} disabled={off} why={wait} onChange={g.setMainnetAck}>{CONSENT.realFunds}</Tick>}
     <Tick checked={g.restoreRevocationAck} disabled={off} why={wait} onChange={g.setRestoreRevocationAck}>{restoreConsent(nets)}</Tick>
     <Bow busy={busy} disabled={g.restoreBlocked || g.capsInputInvalid || g.previewing} why={say(why)} onDraw={brought.start}>{say("owDo")}</Bow>
-    <Golds><Gold onPress={again}>{say("owOther")}</Gold><Gold href="/you">{say("back")}</Gold></Golds></>;
+    {ways}</>;
 }

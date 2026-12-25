@@ -133,9 +133,10 @@ describe("whose hand signs", () => {
   });
   it("a key handed over by the page that keeps it is only filled in, with its own network: the owner still looks, and only the bow sends", async () => {
     await out({ signedIn: false }, async (p) => {
-      const field = p.container.querySelector<HTMLInputElement>("input[type=password]"); assert.equal(field?.value, KEY, "and it is not shown"); assert.equal(engine.looks.length, 0, "opening looks at nothing"); assert.equal(sent(), 0); assert.equal(takeKey(), null, "taken once"); assert.ok(!p.dom.window.location.href.includes(KEY.slice(2, 40)));
+      has(p, "Its key is here already.", "Nothing is signed by that."); assert.equal(p.container.querySelectorAll("input,textarea").length, 0, "no empty field where a key is known"); assert.ok(!p.container.innerHTML.includes(KEY.slice(2, 40)), "and it is not shown"); assert.equal(engine.looks.length, 0, "opening looks at nothing"); assert.equal(sent(), 0); assert.equal(takeKey(), null, "taken once"); assert.ok(!p.dom.window.location.href.includes(KEY.slice(2, 40)));
       await p.tap("Take a look"); await settle(8); assert.equal(engine.looks.length, 1); assert.equal(engine.looks[0]!.ownerKey, KEY); assert.equal(engine.looks[0]!.chainId, 46630); assert.equal(sent(), 0); assert.ok(!JSON.stringify(p.sent).includes(KEY.slice(2, 40)), "the key goes to nobody");
     }, { wallet: null, answer: chainSays, before: () => giveKey(KEY, 46630) });
   });
+  it("whoever wants another key than the one that came along gets the empty field", () => out({ signedIn: false }, async (p) => { await p.tap("Another key"); await settle(6); assert.ok(p.container.querySelector("input[type=password]")); has(p, "Which key opens it?"); assert.equal(engine.looks.length, 0); }, { wallet: null, answer: chainSays, before: () => giveKey(KEY, 4663) }));
   it("a permission made with a recovery key asks for that key and names the account", () => out({ status: { grant: { ...GRANT, binding: undefined, owner: OTHER } } }, (p) => { has(p, "Which key opens it?", "This account was made with a recovery key.", ...BOX.slice(2).match(/.{4}/g)!); assert.equal(engine.looks.length, 0); }, { wallet: null }));
 });

@@ -65,18 +65,34 @@ describe("the wallets this browser still keeps", () => {
 
 describe("bringing back an old wallet", () => {
   const LOOK = () => { signing.look = async () => ({ smartAccount: OTHER, owner: KEY_OWNER }); signing.funds = async () => ({ gasWei: 900_000_000_000_000n, usdg: 3, usdgUnits: 3_000_000n }); }, KEYFIELD = "Your recovery key";
+  /** A login whose service keeps no account now: a newcomer, or somebody who threw the last permission away. */
+  const clear = (look: (p: Page) => void | Promise<void>, more: More = {}) => old(NONE, look, { grant: null, ...more });
   const opened = async (p: Page) => { await p.write(KEYFIELD, KEY); await p.tap("Take a look"); await settle(8); };
   it("half a key can't be looked at, and says how long a whole one is", () => old({}, async (p) => { await p.write(KEYFIELD, "0x1234"); await p.tap("Take a look"); assert.deepEqual(signing.did, []); assert.ok(toldBy(p.find("Take a look")!).length > 3); nothing(p); }));
   it("looking signs nothing and sends the key nowhere", async () => { when(LOOK); await old({}, async (p) => { await opened(p); assert.deepEqual(signing.did, ["look 4663"]); assert.equal(writes(p).length, 0); assert.ok(!JSON.stringify(p.sent).includes(KEY.slice(2, 12))); has(p, ...fours(OTHER), "$3 and 0.0009 ETH are in it."); }); });
-  it("says that the agent moves over and that what lies in the present account stays there", async () => { when(LOOK); await old({}, async (p) => { await opened(p); has(p, "Robin moves into this one.", "What lies in the account you have now stays there."); assert.equal(p.find("Take it out")?.getAttribute("href"), "/withdraw"); }); });
-  it("both boxes, word for word as they always were, and no bow without them", async () => {
+  it("a login that has another account now signs nothing here: our service would refuse it, so no bow is drawn and what has to go first is named", async () => {
     when(LOOK); await old({}, async (p) => {
+      await opened(p); has(p, "Robin has another account now, and we keep one for each login."); hasNot(p, "moves into this one", CONSENT.realFunds, "So these are the ones you sign now"); assert.ok(!p.find("Bring it back")); assert.equal(p.container.querySelector(".mw-bow"), null);
+      assert.equal(p.find("take the money out")?.getAttribute("href"), "/withdraw"); assert.equal(p.find("discard its permission")?.getAttribute("href"), "/grant#permission-security"); assert.deepEqual(signing.did, ["look 4663"]); assert.equal(writes(p).length, 0);
+    });
+  });
+  it("its money still comes out with the key alone: the key goes along in the memory of the tab, not in the address", async () => { when(LOOK); await old({}, async (p) => { await opened(p); await p.tap("Take its money out"); assert.equal(p.dom.window.location.pathname, "/withdraw"); assert.ok(!p.dom.window.location.href.includes(KEY.slice(2, 12))); assert.equal(writes(p).length, 0); assert.ok(!JSON.stringify(p.sent).includes(KEY.slice(2, 12))); }); });
+  it("the key of the present account: it is said whose it is, and the bow is drawn", async () => { when(() => { LOOK(); signing.look = async () => ({ smartAccount: BOX, owner: KEY_OWNER }); }); await old({}, async (p) => { await opened(p); has(p, "That is Robin's account."); hasNot(p, "has another account now"); assert.ok(p.find("Bring it back")); assert.equal(writes(p).length, 0); }); });
+  it("on somebody's own machine the agent moves over, and what lies in the present account stays there", async () => { when(LOOK); await old({ hosted: false }, async (p) => { await opened(p); has(p, "Robin moves into this one.", "What lies in the account you have now stays there."); assert.equal(p.find("Take it out")?.getAttribute("href"), "/withdraw"); }, { hosted: false }); });
+  it("our service says no because it keeps another account this browser knows nothing of: nothing was signed, and the way out is named", async () => {
+    when(LOOK); await clear(async (p) => {
+      await opened(p); await p.tap(CONSENT.realFunds); await p.tap(restoreConsent([4663])); await p.tap("Bring it back"); await settle(12);
+      has(p, "It isn't back.", "Your permission changed in another tab.", "Nothing new was signed.", "Our service may still keep another account for this login."); hasNot(p, "It is back."); assert.equal(p.find("discard its permission")?.getAttribute("href"), "/grant#permission-security"); assert.deepEqual(signing.did.filter((d) => /end|make/.test(d)), []);
+    }, { stop: () => Response.json({ error: "Your permission changed in another tab. Reload your wallet before replacing it." }, { status: 409 }) });
+  });
+  it("both boxes, word for word as they always were, and no bow without them", async () => {
+    when(LOOK); await clear(async (p) => {
       await opened(p); has(p, CONSENT.realFunds, restoreConsent([4663])); await p.tap("Bring it back"); assert.deepEqual(signing.did, ["look 4663"]); assert.match(toldBy(p.find("Bring it back")!), /[Tt]ick/);
       await p.tap(CONSENT.realFunds); await p.tap("Bring it back"); assert.deepEqual(signing.did, ["look 4663"]); await p.tap(restoreConsent([4663])); await settle(6); assert.deepEqual(signing.did, ["look 4663"], "a tick draws nothing");
     });
   });
   it("one bow: the fee, the stop, the end of the old one, the new one, in that order and once", async () => {
-    when(LOOK); await old({}, async (p) => {
+    when(LOOK); await clear(async (p) => {
       await opened(p); await p.tap(CONSENT.realFunds); await p.tap(restoreConsent([4663])); const bow = p.find("Bring it back")!; await p.tap("Bring it back"); await act(async () => { bow.click(); bow.click(); }); await settle(14);
       assert.deepEqual(signing.did.filter((d) => d !== "look 4663"), ["fee 4663", "stop", "end 4663", "make"]); assert.equal(signing.made.length, 1); assert.equal(signing.made[0]!.chainId, 4663); has(p, "It is back."); noKey(p); assert.equal(p.find("Your permission")?.getAttribute("href"), "/grant");
       assert.ok(!JSON.stringify(p.sent).includes(KEY.slice(2, 12)), "the key never leaves");
@@ -84,17 +100,17 @@ describe("bringing back an old wallet", () => {
   });
   it("while it is signed nobody leaves, and the hoops say where it is", async () => {
     const over = held<{ transactionHash: string; validNonceFrom: number }>(); when(() => { LOOK(); signing.end = async (_w, say) => { say("Waiting for the revocation receipt. Your wallet and recovery access are kept."); return over.wait; }; });
-    await old({}, async (p) => {
+    await clear(async (p) => {
       await opened(p); await p.tap(CONSENT.realFunds); await p.tap(restoreConsent([4663])); await p.tap("Bring it back"); await settle(8); const states = () => [...p.container.querySelectorAll(".mw-hoop")].map((e) => e.getAttribute("data-state")); assert.deepEqual(states(), ["done", "done", "now", "todo", "todo"]); assert.ok(!p.find("Back")); hasNot(p, "It is back.");
       await act(async () => { p.dom.window.history.back(); await new Promise((r) => setTimeout(r, 30)); }); assert.deepEqual(states(), ["done", "done", "now", "todo", "todo"]); await act(async () => over.go({ transactionHash: "0x1", validNonceFrom: 2 })); await settle(10); has(p, "It is back.");
     });
   });
   it("the chain says no: which step broke, that the agent is stopped, and no word that it is back", async () => {
-    when(() => { LOOK(); signing.end = async () => { throw new Error("The owner said no."); }; }); await old({}, async (p) => { await opened(p); await p.tap(CONSENT.realFunds); await p.tap(restoreConsent([4663])); await p.tap("Bring it back"); await settle(12); has(p, "The owner said no."); hasNot(p, "It is back."); assert.equal(signing.made.length, 0); assert.ok(p.container.querySelector(".mw-hoop[data-state=failed]")); });
+    when(() => { LOOK(); signing.look = async () => ({ smartAccount: BOX, owner: KEY_OWNER }); signing.end = async () => { throw new Error("The owner said no."); }; }); await old({}, async (p) => { await opened(p); await p.tap(CONSENT.realFunds); await p.tap(restoreConsent([4663])); await p.tap("Bring it back"); await settle(12); has(p, "The owner said no."); hasNot(p, "It is back."); assert.equal(signing.made.length, 0); assert.ok(p.container.querySelector(".mw-hoop[data-state=failed]")); });
   });
   it("no ETH for the fee: nothing was begun, and no step is accused", async () => {
-    when(() => { LOOK(); signing.fee = async () => { throw new Error("Not enough ETH for the revocation."); }; }); await old({}, async (p) => { await opened(p); await p.tap(CONSENT.realFunds); await p.tap(restoreConsent([4663])); await p.tap("Bring it back"); await settle(12); has(p, "Not enough ETH for the revocation."); hasNot(p, "It is back."); assert.deepEqual(signing.did.filter((d) => /stop|end|make/.test(d)), []); assert.equal(p.container.querySelector(".mw-hoop"), null); });
+    when(() => { LOOK(); signing.fee = async () => { throw new Error("Not enough ETH for the revocation."); }; }); await clear(async (p) => { await opened(p); await p.tap(CONSENT.realFunds); await p.tap(restoreConsent([4663])); await p.tap("Bring it back"); await settle(12); has(p, "Not enough ETH for the revocation."); hasNot(p, "It is back."); assert.deepEqual(signing.did.filter((d) => /stop|end|make/.test(d)), []); assert.equal(p.container.querySelector(".mw-hoop"), null); });
   });
-  it("whoever goes away takes the typed key along: it doesn't wait on the page", async () => { when(LOOK); await old({}, async (p) => { await opened(p); await p.tap("Back"); await settle(); await p.tap(/^Bring back an old wallet/); await settle(); noKey(p); assert.equal(p.container.querySelector<HTMLInputElement>("input")?.value ?? "", ""); hasNot(p, ...fours(OTHER).slice(0, 1).map((x) => x + " " + x)); }); });
+  it("whoever goes away takes the typed key along: it doesn't wait on the page", async () => { when(LOOK); await clear(async (p) => { await opened(p); await p.tap("Back"); await settle(); await p.tap(/^Bring back an old wallet/); await settle(); noKey(p); assert.equal(p.container.querySelector<HTMLInputElement>("input")?.value ?? "", ""); hasNot(p, ...fours(OTHER).slice(0, 1).map((x) => x + " " + x)); }); });
   it("nobody signed in: sign in first, or only take its money out", () => old({ signedIn: false }, (p) => { assert.equal(p.find("Take money out")?.getAttribute("href"), "/withdraw"); assert.ok(!p.find("Take a look")); has(p, "Sign in first."); nothing(p); }, { wallet: null }));
 });

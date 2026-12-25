@@ -7,6 +7,7 @@ import { MAINNET, TESTNET, type useRecover } from "../../logic/useRecover";
 import { useSignOut } from "../../logic/useSignOut";
 import { useWords } from "../../words";
 import { Boards, Golds } from "./bits";
+import type { Handed } from "./key-over";
 import { SignIn } from "./sign-in";
 import { MONEY } from "./words";
 
@@ -14,8 +15,8 @@ export type Recover = ReturnType<typeof useRecover>;
 /** The sign-in may still be on its way into this browser: that is waited for this long before anybody is asked to connect again. */
 const SOON_MS = 4000;
 
-export function Door({ r, ready, byKey, visitor, onKey, entering, onEntering }: {
-  r: Recover; /** The sign-in service has said what is here. */ ready: boolean; byKey: boolean; /** Nobody is signed in. */ visitor: boolean;
+export function Door({ r, ready, byKey, handed, visitor, onKey, entering, onEntering }: {
+  r: Recover; /** The sign-in service has said what is here. */ ready: boolean; byKey: boolean; /** A key that came along from the page that keeps it. */ handed?: Handed | null; /** Nobody is signed in. */ visitor: boolean;
   /** "I have a recovery key", or back from it. */ onKey: (on: boolean) => void;
   /** A sign-in is under way in here: until it is done nothing else takes its place. */ entering: boolean; onEntering: (on: boolean) => void;
 }) {
@@ -32,6 +33,11 @@ export function Door({ r, ready, byKey, visitor, onKey, entering, onEntering }: 
   if (visitor && !byKey && !hand.account) return <><Say>{say("whose")}</Say><Why>{say("whoseWhy")}</Why><Boards><Plate onPress={() => setSigning(true)}>{say("signIn")}</Plate></Boards><Golds><Gold onPress={() => onKey(true)}>{say("haveKey")}</Gold>{back}</Golds></>;
   if (!r.askForKey) return r.error && r.busy === null ? <><Trouble onRetry={r.check} busy={r.checkBlocked} retry={say("retry")}>{r.error}</Trouble><Golds>{key}{back}</Golds></> : <><Mist>{say("looking")}</Mist><Golds>{back}</Golds></>;
   const named = hand.account?.smartAccount;
+  // A key that came along is in no field, since a secret is never drawn: so it is said that it is here, and only looking is left.
+  if (handed && r.ownerKey === handed.key) return <>
+    <Say>{say("keyHere")}</Say><Why>{say("owWhy")}{handed.chainId !== MAINNET && <> {say("netTest")}.</>}</Why>{r.error && <p className="mny-told mny-told-no" role="alert">{r.error}</p>}
+    <Boards><Plate disabled={!r.canLook} why={say("keyShort")} busy={r.checkBlocked} onPress={r.check}>{say("look")}</Plate></Boards><Golds><Gold onPress={() => onKey(true)}>{say("owOther")}</Gold>{back}</Golds>
+  </>;
   return <>
     <Say>{say("whichKey")}</Say><Why>{say(named ? "keyMade" : "keyAny")}</Why>{named && <Address value={named} label={say("address")} copy={false} />}
     <Quill value={r.ownerKey} onChange={r.setOwnerKey} label={say("keyLabel")} secret autoComplete="off" onSend={r.canLook ? r.check : undefined} sendLabel={say("look")} error={r.error ?? undefined} hint={say(r.clientSide ? "keyStays" : "keyInstall")} />
