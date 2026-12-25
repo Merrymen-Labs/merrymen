@@ -7,7 +7,7 @@ export const COIN = {
   // the price and its age
   up: "up {by}", down: "down {by}", same: "no change", unread: "change not read",
   changeIn: "{change} in {span}", changeToday: "{change} today", readAgo: "read {ago}", priceFrom: "price from {ago}", priceAge: "price {age}", priceNoTime: "nobody says from when", oldPrice: "price {age}",
-  closeOf: "closed at that, {when}", noPriceYet: "No price yet", priceNotRead: "Price not read", priceSaid: "{price}, {caption}",
+  closeOf: "closed at that, {when}", noPriceYet: "No price yet", priceNotRead: "Price not read", priceNone: "No published price", priceSaid: "{price}, {caption}",
   halted: "trading is halted",
   s1H: "1 hour", s4H: "4 hours", s1D: "1 day", s5D: "5 days", s1M: "1 month", sALL: "all its time", s24: "24 hours",
 

@@ -128,6 +128,15 @@ describe("whoever reads here is known to nobody else", () => {
   });
 });
 
+describe("a stock without a price", () => {
+  const none = STOCK_TOKENS.find((t) => t.chainlinkFeed === null)!, unread = { priceUsd: null, priceUpdatedAt: null };
+  it("that nobody publishes one for is told apart from one whose price we could not read", async () => {
+    // The first stays so, the second is our trouble and passes. Said alike, somebody waits for a price that never comes.
+    await at({ market: [stock({ symbol: none.symbol, name: none.name, address: none.address, ...unread })] }, (p) => { assert.equal(p.container.querySelector(".mk-price")!.textContent, say("priceNone")); not(p, say("priceNotRead")); }, `/t/${none.address}`);
+    await at({ market: [stock(unread)] }, (p) => { assert.equal(p.container.querySelector(".mk-price")!.textContent, say("priceNotRead")); not(p, say("priceNone")); }, `/t/${STOCK.address}`);
+  });
+});
+
 describe("a halt is said when it is true, and never guessed at", () => {
   // Null is what the chain's refusal looks like: nobody knows. It is neither trading as usual nor a halt.
   for (const [paused, halted] of [[true, true], [false, false], [null, false]] as const) it(`${paused}`, () => at({ market: [stock({ paused })] }, (p) => (halted ? has : not)(p, say("halted")), `/t/${STOCK.address}`));

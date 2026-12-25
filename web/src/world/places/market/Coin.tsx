@@ -13,6 +13,7 @@ import { Neighbours } from "./neighbours";
 import { Big, Gold, Say, Trouble, Why, Words as EdgeWords } from "../../kit";
 import { cx, Touch } from "../../kit/touch";
 import { clock, isToday, shortDay, when } from "../../logic/at";
+import { isUnpriced } from "../../logic/market-rows";
 import { agentHref, coinHref } from "../../logic/place";
 import { WINDOWS, useCoin } from "../../logic/useCoin";
 import { ageWords, agoWords } from "../../logic/when";
@@ -92,7 +93,7 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
     <InSky className="mk-sky">
       <div className="mk-title" data-takes="">{row?.kind === "launch" && row.picture ? <Own picture={row.picture} seed={id} light={2} /> : <Lantern seed={id} kind={stock ? "stock" : "coin"} size={stock ? 27 : 28} light={2} />}<h1 title={long ?? undefined}>{called}</h1>{stock ? <Tick label={say("ours")} /> : null}{stock?.name && stock.name.toUpperCase() !== stock.symbol ? <span className="mk-title-n mw-air">{stock.name}</span> : null}
         <Touch onPress={star} label={say(coin.starred ? "unstar" : "star", { coin: it })} pressed={coin.starred} className="mk-star"><Star on={coin.starred} /></Touch></div>
-      <div className="mk-price" data-none={shown === null || undefined}>{shown === null ? <p className="mk-price-no">{say(row?.kind === "launch" ? "noPriceYet" : coin.loading || coin.activity.loading ? "reading" : "priceNotRead")}</p> : <Big size={wide ? 76 : h < 640 ? 46 : 56} roll={walk.at === null} label={say("priceSaid", { price: price(shown), caption: stood ? timeOf(stood) : caption })}>{price(shown)}</Big>}</div>
+      <div className="mk-price" data-none={shown === null || undefined}>{shown === null ? <p className="mk-price-no">{say(row?.kind === "launch" ? "noPriceYet" : coin.loading || coin.activity.loading ? "reading" : stock && isUnpriced(id) ? "priceNone" : "priceNotRead")}</p> : <Big size={wide ? 76 : h < 640 ? 46 : 56} roll={walk.at === null} label={say("priceSaid", { price: price(shown), caption: stood ? timeOf(stood) : caption })}>{price(shown)}</Big>}</div>
       <p className="mk-cap mw-air" data-takes="" aria-hidden={shown !== null || undefined} data-way={stood ? undefined : tone(moved)}>{stock?.halted === true && !stood ? <b className="mk-halt">{say("halted")}</b> : null}{caption}</p>
     </InSky>
     {wide ? country : null}
