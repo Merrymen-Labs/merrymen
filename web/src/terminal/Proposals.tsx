@@ -52,7 +52,7 @@ export function Proposals({ onResign, owner }: { onResign: () => void; /** See u
           type="button"
           className="proposal-add-all"
           disabled={adding !== null}
-          onClick={addAll}
+          onClick={() => void addAll()}
         >
           {adding === "all"
             ? "adding…"

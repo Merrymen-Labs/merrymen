@@ -299,10 +299,15 @@ export function useProposals({ owner }: {
       /* a browser that refuses storage folds for this view only */
     }
   };
-  /** The ones not added yet, and all of them in one write. */
+  /** The ones not added yet, and all of them in one write. Or only some: who put one off has not said yes to it. */
   const left = proposals.filter((p) => !added.has(p.token));
   const canAddAll = proposals.length > 1 && left.length > 0;
-  const addAll = () => approveAll(left);
+  const addAll = (some: readonly Proposal[] = left) => approveAll([...some]);
+  /**
+   * Whether "nothing" is an answer. The old panel said nothing in all three cases; a page that was opened to see what the
+   * agent found must not say "it found nothing" while nobody knows.
+   */
+  const read: "loading" | "failed" | "read" = state.kind === "loading" ? "loading" : state.kind === "failed" || state.body.why === "unreadable" || state.body.why === "signed-out" ? "failed" : "read";
 
-  return { phase, proposals, covered, adding, added, error, approve, left, canAddAll, addAll, unfold, foldAway };
+  return { phase, read, proposals, covered, adding, added, error, approve, left, canAddAll, addAll, unfold, foldAway };
 }

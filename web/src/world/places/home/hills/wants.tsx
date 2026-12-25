@@ -12,7 +12,6 @@ import { useFrame, useOwner } from "../../../frame/frame";
 import { usePose } from "../../../frame/him";
 import { OnHill } from "../../../frame/hill";
 import { useNow } from "../../../frame/now";
-import { useNews } from "../../../frame/show";
 import { Bow, Gold, Mist, Plate, Say } from "../../../kit";
 import { coinHref } from "../../../logic/place";
 import { useProposals } from "../../../logic/useProposals";
@@ -60,18 +59,18 @@ function useSince(ids: string, turn: string): ReadonlyMap<string, CanBuy> {
 }
 
 function Open({ owner, again }: { owner: string; again: () => void }) {
-  const say = useWords("hills", HILLS), home = useWords("home", HOME), o = useOwner(), { go, here, calm, tell } = useFrame(), { s } = useNow(), { wanted } = useNews(), { market, rowOf } = useMarket(), top = useTop(), standing = useStanding(), { settings, refreshSettings } = o.chat;
-  const w = useProposals({ owner }), [kept, keep] = useKept(owner), silent = w.phase === "nothing", stopped = o.account?.status.exists !== true; useAtHome();
-  // The list says nothing while it is read, when it could not be read and when it is empty. The number at Home knows the last of the three.
-  const [late, setLate] = useState(false); useEffect(() => { if (!silent) return; const t = setTimeout(() => setLate(true), LATE_MS); return () => clearTimeout(t); }, [silent]);
+  const say = useWords("hills", HILLS), home = useWords("home", HOME), o = useOwner(), { go, here, calm, tell } = useFrame(), { s } = useNow(), { market, rowOf } = useMarket(), top = useTop(), standing = useStanding(), { settings, refreshSettings } = o.chat;
+  const w = useProposals({ owner }), [kept, keep] = useKept(owner), silent = w.read !== "read", stopped = o.account?.status.exists !== true; useAtHome();
+  // While it is read and when it could not be read nothing is said of what was found.
+  const [late, setLate] = useState(false); useEffect(() => { if (w.read !== "loading") return; const t = setTimeout(() => setLate(true), LATE_MS); return () => clearTimeout(t); }, [w.read]);
   const asked = useRef(false); useEffect(() => { if (settings === null && !asked.current) { asked.current = true; refreshSettings(); } }, [settings, refreshSettings]);
 
   const aside = useMemo(() => new Set(Object.keys(kept.aside)), [kept]), all = useMemo(() => wishesOf(w.proposals, { names: market.names, added: w.added, settings, aside, open: here.id ?? null }), [w.proposals, w.added, market.names, settings, aside, here.id]);
-  const [looked, setLooked] = useState<readonly string[]>([]), waits = all.filter((x) => x.is === "waits"), rest = inLine(all, looked), open = rest.filter((x) => x.is !== "aside");
+  const [looked, setLooked] = useState<readonly string[]>([]), waits = all.filter((x) => x.is === "waits"), rest = inLine(all, looked), open = rest.filter((x) => x.is !== "aside"), room = roomIn(settings), several = allAtOnce(all, room);
 
   // A yes is remembered here until it was signed for and picked up, so that it can be said then.
   const said = waits.filter((x) => !kept.yes[x.id]).map((x) => x.id).join(); useEffect(() => { if (said) keep((k) => ({ ...k, yes: { ...k.yes, ...Object.fromEntries(waits.filter((x) => said.includes(x.id)).map((x) => [x.id, { symbol: x.p.symbol, atMs: Date.now() }])) } })); }, [said]); // eslint-disable-line react-hooks/exhaustive-deps
-  const gone = (silent ? wanted === 0 : true) && !stopped ? Object.keys(kept.yes).filter((id) => !all.some((x) => x.id === id)).slice(-10) : [], since = useSince(gone.join(), s.kind), nameOf = (id: string) => kept.yes[id]?.symbol ?? "";
+  const gone = !silent && !stopped ? Object.keys(kept.yes).filter((id) => !all.some((x) => x.id === id)).slice(-10) : [], since = useSince(gone.join(), s.kind), nameOf = (id: string) => kept.yes[id]?.symbol ?? "";
   const mayNow = gone.filter((id) => since.get(id)?.can === "yes"), unsigned = gone.filter((id) => since.get(id)?.code === "not-signed-yet"), other = gone.filter((id) => since.has(id) && !mayNow.includes(id) && !unsigned.includes(id));
   const told = useRef<string[]>([]); useEffect(() => { told.current = [...mayNow, ...other]; }); useEffect(() => () => { if (told.current.length) keep((k) => ({ ...k, yes: without(k.yes, told.current) })); }, [keep]);
 
@@ -81,7 +80,7 @@ function Open({ owner, again }: { owner: string; again: () => void }) {
   // ── a yes ──
   const spots = useRef<Spots>(new Map()), list = useGlide<HTMLUListElement>(rest.map((x) => x.id + x.is).join()), head = useRef<HTMLDivElement>(null), [last, setLast] = useState<string | null>(null), n = w.added.size, had = useRef(n);
   const mark = (ids: readonly string[]) => { for (const id of ids) { const el = list.current?.querySelector(`[data-id="${id}"] .hl-token`); if (el) spots.current.set(id, spotOf(el)); } };
-  const yes = (x: Wish) => { mark([x.id]); setLast(x.id); void w.approve(x.p); }, yesAll = () => { mark(open.map((x) => x.id)); setLast("all"); void w.addAll(); };
+  const yes = (x: Wish) => { mark([x.id]); setLast(x.id); void w.approve(x.p); }, yesAll = () => { mark(several.map((x) => x.id)); setLast("all"); void w.addAll(several.map((x) => x.p)); };
   // The list took it. The page goes up to where it hangs now, and the keyboard with it when the button it was on is gone.
   useEffect(() => {
     if (n <= had.current) { had.current = n; return; } had.current = n; refreshSettings(); const el = head.current; if (!el) return; el.closest(".fhill")?.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" });
@@ -103,9 +102,9 @@ function Open({ owner, again }: { owner: string; again: () => void }) {
   const mine = (ids: readonly string[]) => names(ids.map((id) => ({ id, text: nameOf(id) }))), page = (children: ReactNode) => <OnHill label={say("wantsLabel")} top={top} className="hl hl-wants">{children}</OnHill>;
 
   if (stopped) return page(<><Say>{home("stopped")}</Say><p className="hl-as">{say("stoppedAsk")}</p><div className="hl-do"><Gold href="/home">{say("back")}</Gold></div></>);
-  if (silent && wanted !== 0) return page(late ? <><Say>{say("unreadWants")}</Say><div className="hl-do"><Plate onPress={again}>{home("retry")}</Plate></div></> : <Mist>{home("reading")}</Mist>);
+  if (silent) return page(late || w.read === "failed" ? <><Say>{say("unreadWants")}</Say><div className="hl-do"><Plate onPress={again}>{home("retry")}</Plate></div></> : <Mist>{home("reading")}</Mist>);
 
-  const signing = SIGNING.has(s.kind) ? standing : null, busy = w.adding !== null, stocks = stocksOnly(settings), room = roomIn(settings), full = asks && room === 0;
+  const signing = SIGNING.has(s.kind) ? standing : null, busy = w.adding !== null, stocks = stocksOnly(settings), full = asks && room === 0;
   return page(<>
     <div ref={head} tabIndex={-1} className="hl-wants-h">
       {hung.length ? <Say>{signing ? signing.head : say.with(n > 0 ? "addedCant" : "cant", { coins: names(hung) })}</Say>
@@ -127,7 +126,7 @@ function Open({ owner, again }: { owner: string; again: () => void }) {
       {full && <p className="hl-as"><Full say={say} /></p>}
       <div className="hl-all" data-too={hung.length || mayNow.length ? "" : undefined}>
         {hung.length || mayNow.length ? open.length > 0 && <h2 className="hl-too">{say(open.length === 1 ? "too1" : "too")}</h2> : asks && !stocks && !full && <p className="hl-as">{say("foundWhy")}</p>}
-        {w.canAddAll && allAtOnce(all, room) && <Gold busy={w.adding === "all"} onPress={() => { if (!busy) yesAll(); }}>{say("yesAll")}</Gold>}
+        {several.length > 0 && <Gold busy={w.adding === "all"} onPress={() => { if (!busy) yesAll(); }}>{several.length === open.length && open.length === rest.length ? say("yesAll") : say("yesThese", { n: several.length })}</Gold>}
       </div>
       {w.error && last === "all" && <NotTaken error={w.error} say={say} />}
       <ul ref={list} className="hl-wishes" role="list">{rest.map((x) => (x.is === "aside"

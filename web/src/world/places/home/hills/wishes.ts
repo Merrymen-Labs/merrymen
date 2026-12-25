@@ -32,8 +32,8 @@ export const LIST_HOLDS = 10;
 /** How many more names fit on it. Null: it was not read, and then nobody is turned away. */
 export function roomIn(s: Settings): number | null { const list = setting(s, "basketSymbols"); return Array.isArray(list) ? Math.max(0, LIST_HOLDS - list.length) : null; }
 
-/** One yes for all of them says yes to every one that is not on the list yet, so it is offered only while each of those may be asked for and all of them fit. */
-export function allAtOnce(all: readonly Wish[], room: number | null): boolean { const n = all.filter((w) => w.is === "asked").length; return n > 1 && (room === null || n <= room) && all.every((w) => w.is === "asked" || w.is === "waits"); }
+/** One yes for several: those that may be asked for and were not put off, and only while all of them fit. Never one that shares its name, never one that was answered with "not now". */
+export function allAtOnce(all: readonly Wish[], room: number | null): readonly Wish[] { const some = all.filter((w) => w.is === "asked"); return some.length > 1 && (room === null || some.length <= room) ? some : []; }
 
 /** Why the settings did not take it. A full list has a way out, everything else is said in their own words, without the name of the field in front. */
 export function turnedDown(error: string): "full" | { said: string } {

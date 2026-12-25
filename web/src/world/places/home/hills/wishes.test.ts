@@ -39,16 +39,16 @@ test("what was put aside lies at the end, and what is looked at again opens righ
   const all = line([]), last = line([1, 2, 3]); assert.equal(onFrom(all, all[0]!), at(2)); assert.equal(onFrom(all, all[3]!), at(3), "after the last one it is the one before"); assert.equal(onFrom(last, last[0]!), at(4), "nothing is left to answer: its own line");
 });
 
-test("one yes for all is offered only while it means nothing that was refused, put off or shares a name", () => {
-  const all = (list: Proposal[], o: Partial<Parameters<typeof wishesOf>[1]> = {}) => allAtOnce(wishesOf(list, { ...none, ...o }), null), three = [coin(1, "ACORN"), coin(2, "OWL"), coin(3, "BRIAR")];
-  assert.equal(all(three), true); assert.equal(all(three, { added: new Set([at(1)]) }), true); assert.equal(all(three, { added: new Set([at(1), at(2)]) }), false, "one is left: it has its own yes");
-  assert.equal(all(three, { aside: new Set([at(3)]) }), false); assert.equal(all([...three, coin(4, "TSLA")]), false); assert.equal(all([coin(1, "ACORN")]), false);
+test("one yes for several never means one that was put off, or that shares a name", () => {
+  const all = (list: Proposal[], o: Partial<Parameters<typeof wishesOf>[1]> = {}) => allAtOnce(wishesOf(list, { ...none, ...o }), null).map((w) => w.p.symbol), three = [coin(1, "ACORN"), coin(2, "OWL"), coin(3, "BRIAR")];
+  assert.deepEqual(all(three), ["ACORN", "OWL", "BRIAR"]); assert.deepEqual(all(three, { added: new Set([at(1)]) }), ["OWL", "BRIAR"]); assert.deepEqual(all(three, { added: new Set([at(1), at(2)]) }), [], "one is left: it has its own yes");
+  assert.deepEqual(all(three, { aside: new Set([at(3)]) }), ["ACORN", "OWL"]); assert.deepEqual(all([...three, coin(4, "TSLA")]), ["ACORN", "OWL", "BRIAR"]); assert.deepEqual(all([coin(1, "ACORN")]), []);
 });
 
 test("the list has an end, and a yes that cannot fit is not offered", () => {
   const list = (n: number) => ({ values: { basketSymbols: Array.from({ length: n }, (_, i) => `S${i}`) } }), three = wishesOf([coin(1, "ACORN"), coin(2, "OWL"), coin(3, "BRIAR")], none);
   assert.equal(roomIn(null), null); assert.equal(roomIn({ values: {}, defaults: { basketSymbols: ["QQQ", "NVDA", "TSLA"] } }), 7, "who never chose has the list everybody starts with"); assert.equal(roomIn(list(10)), 0); assert.equal(roomIn(list(12)), 0);
-  assert.equal(allAtOnce(three, roomIn(list(7))), true); assert.equal(allAtOnce(three, roomIn(list(8))), false); assert.equal(allAtOnce(three, roomIn(null)), true, "nobody is turned away because the list was not read");
+  assert.equal(allAtOnce(three, roomIn(list(7))).length, 3); assert.equal(allAtOnce(three, roomIn(list(8))).length, 0); assert.equal(allAtOnce(three, roomIn(null)).length, 3, "nobody is turned away because the list was not read");
   assert.match(readFileSync(new URL("../../../../app/api/settings/route.ts", import.meta.url), "utf8"), new RegExp(`legs\\.length > ${LIST_HOLDS}\\) errors\\.push\\("basketSymbols: at most ${LIST_HOLDS} legs"`), "the settings' own limit and their words for it");
 });
 
