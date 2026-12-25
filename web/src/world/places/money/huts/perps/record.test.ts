@@ -16,7 +16,7 @@ describe("the slip of an order", () => {
     // Read from the worker, so that a new sentence there can't be drawn as a success here.
     const src = readFileSync(new URL("../../../../../../../worker/src/perps/lane.ts", import.meta.url), "utf8").replaceAll('${words ? ` (${words})` : ""}', " (the price moved)"), ends = [...src.matchAll(/ok: (true|false|haltSaved),\s*sentence:\s*((?:`[^`]*`|"[^"]*")(?:\s*\+\s*(?:`[^`]*`|"[^"]*"))*)/g)];
     assert.ok(ends.length >= 24, `${ends.length} endings found`); let good = 0;
-    for (const [, ok, raw] of ends) for (const kept of ["New practice positions are paused until you reset the practice book.", "New practice positions are paused in this worker, but the pause could not be saved \u2014 turn perps off in Settings before it restarts."]) for (const all of ["Every practice perpetual position was closed.", "There were no practice perpetual positions open."]) {
+    for (const [, ok, raw] of ends) for (const kept of ["New practice positions are paused until you reset the practice book.", "New practice positions are paused in this worker, but the pause could not be saved \u2014 switch new trades off in Settings → Perps before it restarts."]) for (const all of ["Every practice perpetual position was closed.", "There were no practice perpetual positions open."]) {
       const text = [...raw!.matchAll(/`([^`]*)`|"([^"]*)"/g)].map((m) => m[1] ?? m[2]).join("").replaceAll("${market}", "BTC-PERP").replaceAll("${paused}", kept).replaceAll("${closed}", all).replace(/\$\{[^}]*\}/g, "2"), did = ok === "true" || (ok === "haltSaved" && !/could not be saved/.test(text));
       assert.equal(slipOf(text, one("done"), null, false)?.state === "done", did, text); if (did) good++;
     }

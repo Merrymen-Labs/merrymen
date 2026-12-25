@@ -76,7 +76,7 @@ const SUPERSEDED_SUFFIX = ".superseded.json";
  */
 export const KILL_DONE_TEXT =
   "✅ Kill switch done: your stored trading grant is deleted, so this agent can no longer sign anything. " +
-  "Your funds stay in your smart account. Sign a new grant on the dashboard to ride again.";
+  "Your funds stay in your smart account. To ride again, open the app: “Start again” is on Home.";
 
 /**
  * Added to KILL_DONE_TEXT when the kill also revoked the owner's Perps wallet.
@@ -94,7 +94,7 @@ export const KILL_DONE_PERPS_TEXT =
  */
 export const KILL_DONE_PERPS_HOME_TEXT =
   "✅ Kill switch done: your Perps wallet's stored trading grant is deleted, so its agent can no longer sign anything, " +
-  "and any Spot wallet grant from before the kill is deleted too. Sign a new grant on the dashboard to ride again.";
+  "and any Spot wallet grant from before the kill is deleted too. To ride again, sign a new permission on the Perps page of the app.";
 
 /**
  * Which signed permission a grant is. It hashes `serialized`, the signed

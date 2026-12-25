@@ -408,7 +408,7 @@ test("NOR IS THE MARKET — the UBIK line an owner was sent", () => {
   const first = tradeLine(row, null, true, { label: "UBIK", side: "buy" });
   assert.doesNotMatch(first, /the wall/, "not the owner's wall");
   assert.match(first, /^🚫 a buy of UBIK didn't go out — no route to trade it\. Nothing was spent\./);
-  assert.match(first, /If it trades only on Uniswap v4 and your key doesn't carry the v4 adapter yet, save the V4SelfSwap adapter in \/settings and re-sign at \/grant/);
+  assert.match(first, /If it trades only on Uniswap v4 and your key doesn't carry the v4 adapter yet, save the V4SelfSwap adapter in Settings → For experts → “The adapter for Uniswap v4” and re-sign at \/grant/);
   assert.match(first, /10\.00 USDG stayed home \(no-route\)$/);
   assert.doesNotMatch(tradeLine(row, null, false, { label: "UBIK", side: "buy" }), /\/grant/, "repeats carry no instruction");
 
@@ -532,7 +532,7 @@ test("the message names BOTH places the cap can live, and says nothing is broken
   const msg = NOTIFIER.slice(NOTIFIER.indexOf("action-ceiling:"));
   const body = msg.slice(0, msg.indexOf("`,\n      );"));
   assert.match(body, /\/grant/, "the signed cap");
-  assert.match(body, /LLM max per action/, "and the settings ceiling");
+  assert.match(body, /<b>One idea of my AI<\/b> in Settings → How much/, "and the settings ceiling");
   assert.match(body, /whichever is lower/i, "because only one of them binds");
   assert.match(body, /[Nn]othing is broken/, "an agent behaving correctly must not read as a fault");
   assert.match(body, /renewal revokes old permissions and requires network fees/, "the owner must know renewal includes a paid on-chain revocation");
@@ -741,7 +741,7 @@ test("the count line says how many, over how long, how recently — and how to f
   );
   // Repeats mean installing the key alone did not clear it, so the line still
   // carries the one fix that is left.
-  assert.match(line, /If this keeps repeating, re-sign at \/grant with fewer custom tokens or capabilities/);
+  assert.match(line, /If this keeps repeating, re-sign at \/grant with fewer of the coins you added yourself \(\/settings#token\)/);
   const stopped = refusalCountLine(rec({ held: 1, lastAt: 1_000 + 5 * 60 }), 1_000 + REFUSAL_REMIND_LATER_SEC);
   assert.match(stopped, /refused 1 more time in the last 6 hours \(enable-too-wide\), the last 6 hours ago\./);
   assert.doesNotMatch(

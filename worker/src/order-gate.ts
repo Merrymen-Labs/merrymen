@@ -486,7 +486,7 @@ export async function placeOrder<R>(
   // wall; this is the owner's own smaller fence inside it.
   const ceiling = reads.ceilingUsdg;
   if (ceiling > 0 && size > ceiling) {
-    return no(`${size} USDG is over your ${ceiling} USDG limit for a chat order. Raise it in Settings if you mean it.`);
+    return no(`${size} USDG is over your ${ceiling} USDG limit for a chat order. Raise “One order from a chat” in Settings → How much if you mean it.`);
   }
   return submit(side, symbol, size, orderRoute(a));
 }

@@ -226,7 +226,7 @@ export function unreadHeldNotice(
   const remedies: string[] = [];
   if (wallet.length > 0) {
     remedies.push(
-      `If it lasts more than a few minutes, check ${names(wallet)}'s token address in Settings, or stop watching ` +
+      `If it lasts more than a few minutes, check ${names(wallet)}'s token address in Settings → What I buy → “A coin by its address”, or stop watching ` +
         `${wallet.length === 1 ? "it" : "them"} — I then stop counting ${wallet.length === 1 ? "it" : "them"} in ` +
         `your book, which can read as a loss against your drawdown limit.`,
     );

@@ -91,12 +91,12 @@ export interface ReadinessInput {
  * could not act on from here anyway.
  */
 const OWNER_REASON: Record<TrencherReadinessKind, string> = {
-  "off": "I'm not in Trencher mode, so I can't look at coins from your groups: open Settings and press Prepare Trencher mode.",
-  "stocks-only": "I'm set to trade stocks only, so I can't look at coins from your groups: switch what I trade to crypto in Settings.",
-  "slow": "Fast Trencher is off, and it's the Brain-reviewed path that looks at coins from your groups: turn on fast Trencher exits in Settings.",
-  "no-brain": "Trencher needs Brain connected: add your Brain URL and token in Settings.",
-  "no-vault": "Trencher can't look at coins without the Autonomous Trencher permission, on paper or for real: update your trading permission from Settings and select Autonomous Trencher.",
-  "live-off": "Trencher isn't allowed to trade for real yet: turn on let trencher trade for real in Settings.",
+  "off": "I'm not in Trencher mode, so I can't look at coins from your groups: open Settings → New coins, press “Only set it up”, then keep it.",
+  "stocks-only": "I'm set to trade stocks only, so I can't look at coins from your groups: let me buy coins in Settings → What I buy → “Stocks or coins”.",
+  "slow": "Fast Trencher is off, and it's the Brain-reviewed path that looks at coins from your groups: turn on “Leave fast” in Settings → New coins → “How I leave a new coin”.",
+  "no-brain": "Trencher needs Brain connected, and it isn't on this server: only whoever runs the server can set that (its Brain URL and token).",
+  "no-vault": "Trencher can't look at coins without the Autonomous Trencher permission, on paper or for real: renew your permission at /grant and, under “Edit signed limits”, turn on “Buy brand-new coins that nobody named”.",
+  "live-off": "Trencher isn't allowed to trade for real yet: turn on “Real money in the hunt” in Settings → New coins.",
   "ready-paper": "Trencher mode is ready, and coins from your groups are traded on paper.",
   "ready-live": "Trencher mode is ready, and coins from your groups can be traded for real.",
 };

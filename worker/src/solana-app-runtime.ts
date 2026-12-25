@@ -133,11 +133,11 @@ export const SOLANA_STATUS_DAILY_OPERATIONS_USED = "This account made its maximu
  *   (THE POSITION ABOVE ITS EXIT ROOM, below).
  */
 export const SOLANA_STATUS_DAILY_USDG_USED = "This account's live trades in the last 24 hours used its USDG per 24 hours limit. Sales back to USDG count against it as "
-  + "buys do, so no live trade, exits included, is admitted until earlier trades leave the 24-hour window. Withdraw works at any time.";
+  + "buys do, so no live trade, exits included, is admitted until earlier trades leave the 24-hour window. “Get money out of Solana” works at any time.";
 export const SOLANA_STATUS_DAILY_USDG_BUYS_USED = "This account's live trades in the last 24 hours left under 1 USDG of its USDG per 24 hours limit, so buying is paused "
   + "until earlier trades leave the 24-hour window. A sale of your whole SOL position, if you hold one, still fits what is left; withdraw works at any time.";
 export const SOLANA_STATUS_DAILY_SOL_SOLD_USED = "This account's sales in the last 24 hours used its SOL sold per 24 hours limit: no sale back to USDG is admitted until "
-  + "earlier sales leave the 24-hour window. Withdraw works at any time.";
+  + "earlier sales leave the 24-hour window. “Get money out of Solana” works at any time.";
 /**
  * THE POSITION ABOVE ITS EXIT ROOM. A buy is admitted only while the whole position after it, counting what it may bring with THE
  * FILL MARGIN (solana-trading-store.ts), could still be sold inside the rolling window. A fill further above its quote than the
@@ -161,10 +161,10 @@ export const SOLANA_STATUS_POSITION_ABOVE_EXIT_ROOM = "Buying is paused: your SO
   + "and sales count against the same limits as buys. Exits, revoke and withdraw still work.";
 export const SOLANA_STATUS_EXIT_OVER_NEXT_WINDOW = "Your SOL position is more than what is left of this account's 24-hour live limits can sell back to USDG today. "
   + "Sell what the limits allow now; the rest can be sold as earlier trades leave the 24-hour window. This can happen when a buy fills above its quote, "
-  + "the SOL price rises or the daily limits are lowered. Withdraw works at any time.";
+  + "the SOL price rises or the daily limits are lowered. “Get money out of Solana” works at any time.";
 export const SOLANA_STATUS_EXIT_OVER_SEVERAL_WINDOWS = "Your SOL position is more than this account's 24-hour live limits can sell back to USDG in one "
   + "24-hour window, so selling all of it takes more than one: sell what the limits allow in each. This can happen when a buy fills above its quote, "
-  + "the SOL price rises or the daily limits are lowered. Withdraw works at any time.";
+  + "the SOL price rises or the daily limits are lowered. “Get money out of Solana” works at any time.";
 export const SOLANA_STATUS_NO_FALLBACK = "Live trading needs a second, independent RPC provider; an operator must configure one.";
 /**
  * The status warning while MERRYMEN_SOLANA_FEE_PAYER_LOW_LAMPORTS cannot be

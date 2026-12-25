@@ -274,7 +274,7 @@ export const ENERGY_REAL_MONEY_HELD =
 export function energyNeedsLiveLine(blocker: string | null): string {
   return (
     `I buy my own energy only while trading live, and I'm not${blocker ? `: ${blocker}` : ""}. ` +
-    `Turn on Live trading, or send $MERRYMEN to my account on Robinhood Chain directly — it counts the moment it lands.`
+    `Turn on “Trade with real money” in Settings → Real money, or send $MERRYMEN to my account on Robinhood Chain directly — it counts the moment it lands.`
   );
 }
 

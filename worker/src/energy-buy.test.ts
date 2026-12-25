@@ -341,7 +341,7 @@ describe("sayEnergyOutcome — the ledger row decides the sentence", () => {
     const s = sayEnergyOutcome({ status: "rejected", rejectRule: "energy-needs-live" }, await p(), null);
     assert.equal(s.ok, false);
     assert.match(s.line, /only while trading live/);
-    assert.match(s.line, /Turn on Live trading/);
+    assert.match(s.line, /Turn on “Trade with real money” in Settings → Real money/);
     assert.match(s.line, /\(energy-needs-live\)/);
     assert.match(s.line, /Nothing was sent/);
   });
@@ -392,7 +392,7 @@ describe("the fixed sentences — each names what to do instead", async () => {
     const line = m.energyNeedsLiveLine(liveBlockerText("live-not-enabled"));
     assert.match(line, /only while trading live/);
     assert.match(line, /live trading is off/);
-    assert.match(line, /Turn on Live trading, or send \$MERRYMEN to my account on Robinhood Chain directly/);
+    assert.match(line, /Turn on “Trade with real money” in Settings → Real money, or send \$MERRYMEN to my account on Robinhood Chain directly/);
     assert.match(m.energyNeedsLiveLine(null), /and I'm not\. Turn on/);
   });
   it("held on pretend money: whose move it is, and the one way round it — never the Live switch, which would open nothing", () => {

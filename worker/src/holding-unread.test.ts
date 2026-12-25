@@ -330,7 +330,7 @@ describe("the refusal is one piece of news for the owner, and never a post", () 
     assert.ok(!say.includes("holding-unread"));
     assert.doesNotMatch(say, /\/settings|\/grant|https?:/, "a public sentence carries no URL");
     const remedy = rejectRuleRemedy("holding-unread") ?? "";
-    assert.match(remedy, /\/settings/);
+    assert.match(remedy, /Settings → What I buy → “A coin by its address”/);
     assert.match(remedy, /Trencher vault/);
     assert.match(remedy, /selling everything else still works/);
   });

@@ -11,6 +11,7 @@ import type { Proposal } from "@/terminal/chat-controller";
 import { useFrame, useOwner } from "../frame/frame";
 import { useNow } from "../frame/now";
 import { Gold, Plate, YesCard } from "../kit";
+import { inTheApp } from "../../../../worker/src/setting-places";
 import { confirmWith } from "../logic/confirmWith";
 import { HOMETALK } from "../places/home/talk/words";
 import { useWords } from "../words";
@@ -24,7 +25,7 @@ export function Change({ p, cmd, quiet }: { p: Proposal; cmd: ChatCommand; quiet
   const say = useWords("talk", HOMETALK), { account, chat } = useOwner(), { go } = useFrame(), { s } = useNow(), { confirm } = confirmWith(chat), goes = cmd.via === "navigate", own = chat.settings;
   const { rows, refused } = useMemo(() => {
     if (p.id !== "change-settings" && goes) return { rows: [] as ProposalRow[], refused: [] }; const now = { ...own?.defaults, ...own?.values }, hosted = account?.session?.hosted === true;
-    return buildProposal(p.id === "change-settings" ? understandSettingsText(String(p.args.changes ?? "").slice(0, 600)) : Object.entries(commandPayload(cmd, p.args)).map(([key, value]) => ({ key, value })), now, { hosted });
+    return inTheApp(buildProposal(p.id === "change-settings" ? understandSettingsText(String(p.args.changes ?? "").slice(0, 600)) : Object.entries(commandPayload(cmd, p.args)).map(([key, value]) => ({ key, value })), now, { hosted }));
   }, [p, cmd, goes, own, account?.session?.hosted]);
   const [said, rest] = asTitle(cmd.say(p.args)), several = p.id === "change-settings" && rows.length > 0, question = several ? (rows.length === 1 ? say("changeOne") : say("changeMany", { n: rows.length })) : said, box = useCardComes(say("cardOpen", { question }), quiet);
   const same = !goes && own !== null && !rows.length && !refused.length, stopped = s.kind === "stopped" || s.kind === "stopping";

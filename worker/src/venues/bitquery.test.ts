@@ -290,9 +290,9 @@ describe("bitqueryHttpHint — a refusal tells the owner what is actually wrong"
     assert.match(bitqueryHttpHint(429, true), /per-wallet/);
   });
 
-  it("a direct key's 401/403 points at /settings, and nothing else gets a guess", () => {
-    assert.match(bitqueryHttpHint(401, false), /\/settings/);
-    assert.match(bitqueryHttpHint(403, undefined), /\/settings/);
+  it("a direct key's 401/403 points at the line in Settings where the key is, and nothing else gets a guess", () => {
+    assert.match(bitqueryHttpHint(401, false), /Settings → For experts → “Other keys”/);
+    assert.match(bitqueryHttpHint(403, undefined), /Settings → For experts → “Other keys”/);
     assert.equal(bitqueryHttpHint(429, false), "");
     assert.equal(bitqueryHttpHint(500, true), "");
   });

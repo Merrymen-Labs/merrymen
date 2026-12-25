@@ -25,6 +25,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { appBase, appLink } from "../app-address";
 
 const READS = readFileSync(new URL("./reads.ts", import.meta.url), "utf8");
 const SERVICE = readFileSync(new URL("./service.ts", import.meta.url), "utf8");
@@ -42,15 +43,23 @@ describe("the wallet signpost points somewhere real", () => {
   });
 
   it("the dashboard base is chosen, not hardcoded", () => {
-    assert.match(READS, /export function dashboardBase\(\)/);
-    // Hosted children get MERRYMEN_HOSTED from the orchestrator, so they can
-    // tell. An env override wins for anyone self-hosting behind a domain.
-    const fn = READS.slice(READS.indexOf("export function dashboardBase()"));
-    const body = fn.slice(0, fn.indexOf("\n}"));
-    assert.match(body, /MERRYMEN_DASHBOARD_URL/, "an explicit override must win");
-    assert.match(body, /isHostedMode\(\)/, "hosted must not default to localhost");
-    assert.match(body, /app\.merrymen\.dev/);
-    assert.match(body, /localhost:3100/, "and self-hosted keeps the answer that was always right for it");
+    // One place chooses it (app-address.ts), and the hold process asks the same one.
+    assert.match(READS, /export function dashboardBase\(\): string \{\s*return appBase\(\);\s*\}/);
+    const was = { hosted: process.env.MERRYMEN_HOSTED, url: process.env.MERRYMEN_DASHBOARD_URL };
+    const env = (hosted?: string, url?: string) => { for (const [k, v] of [["MERRYMEN_HOSTED", hosted], ["MERRYMEN_DASHBOARD_URL", url]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v; };
+    try {
+      // Hosted children get MERRYMEN_HOSTED from the orchestrator, so they can
+      // tell. An env override wins for anyone self-hosting behind a domain.
+      env("1");
+      assert.equal(appBase(), "https://app.merrymen.dev", "hosted must not default to localhost");
+      env();
+      assert.equal(appBase(), "http://localhost:3100", "and self-hosted keeps the answer that was always right for it");
+      for (const hosted of [undefined, "1"]) {
+        env(hosted, " https://band.example/ ");
+        assert.equal(appBase(), "https://band.example", "an explicit override must win");
+        assert.equal(appLink("/grant"), "https://band.example/grant");
+      }
+    } finally { env(was.hosted, was.url); }
   });
 
   it("no owner-facing reply hardcodes localhost any more", () => {
@@ -58,10 +67,8 @@ describe("the wallet signpost points somewhere real", () => {
     // string it is banning, and the first draft of this test failed on its own
     // explanation rather than on the code.
     const owner = code(READS)
-      // The signpost template and dashboardBase itself are the two places the
-      // literal is still correct — one is rewritten per-call, the other IS the
-      // chooser.
-      .replace(/export function dashboardBase\(\)[\s\S]*?\n}/, "")
+      // The signpost template is the one place the literal is still correct: it
+      // is rewritten per call. The chooser itself lives in app-address.ts.
       .replace(/"Open <b>http:\/\/localhost:3100\/grant<\/b>[^"]*"/, "")
       .replace(/l\.split\("http:\/\/localhost:3100"\)[\s\S]{0,40}?\)/, "");
     assert.doesNotMatch(owner, /localhost:3100/, "a hosted user cannot open localhost");

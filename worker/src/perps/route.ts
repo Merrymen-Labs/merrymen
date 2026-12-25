@@ -175,7 +175,7 @@ export function runPerpRoute(input: PerpRouteInput): PerpRouteResult {
   }
 
   const gate = ((): string | null => {
-    if (!s.perpsEnabled) return "perpetuals are off in Settings";
+    if (!s.perpsEnabled) return "perpetuals are off in Settings → Perps";
     if (view.opensBlocked !== null) return `opens are blocked (${view.opensBlocked})`;
     if (!ctx.breakerIdle) return "the drawdown breaker is tripped";
     if (!ctx.energyEntriesLeft) return "today's energy for new positions is used up";

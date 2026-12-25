@@ -35,6 +35,7 @@ import {
   understandSettingsText,
   type Proposal,
 } from "@merrymen/core";
+import { inTheApp } from "../../../../worker/src/setting-places";
 import { leftOutOf } from "./settings-save";
 
 export interface SettingsProposalProps {
@@ -130,7 +131,7 @@ export function useTellHim(props: SettingsProposalProps) {
     if (!param) return;
     const changes = withoutFomoWhereOff(decodeProposalLink(param), props.fomo);
     setFromLink(true);
-    setProposal(buildProposal(changes, current, { symbols: props.symbols, hosted: props.hosted }));
+    setProposal(inTheApp(buildProposal(changes, current, { symbols: props.symbols, hosted: props.hosted })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.fomo]);
 
@@ -139,7 +140,7 @@ export function useTellHim(props: SettingsProposalProps) {
     setStatus("idle");
     setApplied([]);
     setFromLink(false);
-    setProposal(buildProposal(withoutFomoWhereOff(understandSettingsText(text), props.fomo), current, { symbols: props.symbols, hosted: props.hosted }));
+    setProposal(inTheApp(buildProposal(withoutFomoWhereOff(understandSettingsText(text), props.fomo), current, { symbols: props.symbols, hosted: props.hosted })));
   };
 
   const clearLink = () => {

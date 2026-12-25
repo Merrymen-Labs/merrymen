@@ -166,7 +166,7 @@ export function writePerpsBotRequest(home: string, request: PerpsBotRequest): st
   const dir = path.join(home, PERPS_BOT_OUTBOX), key = perpsBotRequestKey(request);
   ensureDirectory(dir);
   const receipt = readReceipt(path.join(dir, `${key}.result.json`), key);
-  if (receipt === "unread") throw new Error("The earlier Perps result could not be read. Check the desk before asking again.");
+  if (receipt === "unread") throw new Error("The earlier Perps result could not be read. Check the Perps page before asking again.");
   if (receipt) return key;
   const file = path.join(dir, `${key}.json`);
   try {
@@ -174,14 +174,14 @@ export function writePerpsBotRequest(home: string, request: PerpsBotRequest): st
     if (!pending || perpsBotRequestKey(pending) !== key) throw new Error("The earlier Perps request could not be read.");
     return key;
   } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; }
-  if (namesIn(dir).filter(name => REQUEST_NAME.test(name)).length >= 16) throw new Error("The Perps request queue is busy. Check the desk before asking again.");
+  if (namesIn(dir).filter(name => REQUEST_NAME.test(name)).length >= 16) throw new Error("The Perps request queue is busy. Check the Perps page before asking again.");
   writeFileAtomicSync(file, JSON.stringify(request), 0o600, { durable: true, followSymlinks: false });
   return key;
 }
 
 async function ask(home: string, request: PerpsBotRequest): Promise<string> {
   const authority = readPerpsBotAuthority(home);
-  if (!authority) throw new Error("The linked Perps owner changed. Nothing was queued; use the desk.");
+  if (!authority) throw new Error("The linked Perps owner changed. Nothing was queued; use the Perps page.");
   const key = writePerpsBotRequest(home, { ...request, authority }), file = path.join(home, PERPS_BOT_OUTBOX, `${key}.result.json`);
   const until = Date.now() + 10_000;
   while (Date.now() < until) {
@@ -189,7 +189,7 @@ async function ask(home: string, request: PerpsBotRequest): Promise<string> {
     if (receipt && receipt !== "unread") return receipt.line;
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  return "The request was recorded, but the service has not confirmed it. Check the Perps desk before asking again; nothing is retried automatically.";
+  return "The request was recorded, but the service has not confirmed it. Check the Perps page before asking again; nothing is retried automatically.";
 }
 
 export function fileTelegramPerpsPort(home: string): TelegramPerpsPort {
@@ -201,13 +201,13 @@ export function fileTelegramPerpsPort(home: string): TelegramPerpsPort {
 
 export async function askPerpsBotControl(home: string, kind: "pause" | "resume", input: { requestId: string; askedAtSec: number }): Promise<string> {
   const snapshot = readPerpsBotSnapshot(home);
-  if (snapshot.state !== "ready") return "The Perps wallet could not be identified. Nothing was changed; check the desk.";
+  if (snapshot.state !== "ready") return "The Perps wallet could not be identified. Nothing was changed; check the Perps page.";
   return ask(home, { ...input, kind, expectedAccount: snapshot.account });
 }
 
 export function queuePerpsBotKill(home: string): { ok: true; revocation: "queued"; archived: null } | { ok: false; reason: string } {
   const authority = readPerpsBotAuthority(home);
-  if (!authority) return { ok: false, reason: "The linked Perps owner could not be verified; use Kill all agents on the web" };
+  if (!authority) return { ok: false, reason: "the linked Perps owner could not be verified" };
   try {
     ensureDirectory(home);
     const paused = path.join(home, "paused");
@@ -217,10 +217,10 @@ export function queuePerpsBotKill(home: string): { ok: true; revocation: "queued
     // A failed enqueue leaves this pause in place and never promises revocation.
     writeFileAtomicSync(paused, "paused while the Perps owner kill awaits confirmation\n", 0o600, { durable: true, followSymlinks: false });
     const snapshot = readPerpsBotSnapshot(home);
-    if (snapshot.state !== "ready") return { ok: false, reason: "The login is paused, but the Perps wallet is unreadable; use Kill all agents on the web" };
+    if (snapshot.state !== "ready") return { ok: false, reason: "the login is paused, but the Perps wallet is unreadable" };
     writePerpsBotRequest(home, { kind: "kill", expectedAccount: snapshot.account, requestId: randomUUID(), askedAtSec: Math.floor(Date.now() / 1000), authority });
     return { ok: true, revocation: "queued", archived: null };
-  } catch { return { ok: false, reason: "The kill could not be confirmed; use Kill all agents on the web" }; }
+  } catch { return { ok: false, reason: "the kill could not be confirmed" }; }
 }
 
 /** Time order matters for pause/resume; Telegram IDs are decimal numbers, not strings. */
@@ -255,7 +255,7 @@ export async function drainPerpsBotRequests(home: string, mayWrite: () => boolea
     const resultFile = path.join(dir, `${key}.result.json`), prior = readReceipt(resultFile, key);
     // An obstructed/corrupt result is unknown, not permission to retry or erase.
     if (prior === "unread") continue;
-    let line = "The Perps request is invalid or expired. Nothing was changed; check the desk and ask again if needed.";
+    let line = "The Perps request is invalid or expired. Nothing was changed; check the Perps page and ask again if needed.";
     if (request && !prior) line = await apply(request);
     if (!mayWrite()) return;
     if (typeof line !== "string" || line.length > 2_000) throw new Error("The Perps answer is invalid.");

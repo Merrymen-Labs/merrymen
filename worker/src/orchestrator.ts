@@ -128,6 +128,7 @@ import { conditionAlertTimes } from "./telegram/condition-alert-state";
 import { linksToPromote } from "./telegram/link";
 import { livenessAlertLine, telegramLivenessVerdict } from "./telegram-liveness";
 import { makePgDb, tablePresent, translateSchema, withAdvisoryLock, type Db } from "./db";
+import { appLink } from "./app-address";
 import { BOOTSTRAP_FILE, BOOTSTRAP_SCHEMA_VERSION, type TenantBootstrapState } from "./bootstrap-state";
 import { deriveBootstrapAccounting } from "./bootstrap-source";
 import { diagnoseAccounting, diagnosisLines } from "./accounting-diagnosis";
@@ -8478,9 +8479,9 @@ export function syncPerpsBotBridges(): Promise<void> {
           // Re-read after every awaited request. A renewal or kill may change authority.
           await store.storedGrantOwner(owner);
           const current = await store.get(owner);
-          if (!owned()) return "The service is handing over. No change was confirmed; check the desk.";
+          if (!owned()) return "The service is handing over. No change was confirmed; check the Perps page.";
           if (!current || grantPurpose(current) !== "perps" || current.smartAccount.toLowerCase() !== request.expectedAccount.toLowerCase())
-            return "The Perps permission changed. Nothing was changed; reload the desk.";
+            return "The Perps permission changed. Nothing was changed; reload the Perps page.";
           const botSettings = await getSettingsStore("spot").get(owner);
           const authority = readPerpsBotAuthority(home), asked = request.authority;
           if (!owned() || !authority || !asked || authority.botId !== asked.botId
@@ -8490,7 +8491,7 @@ export function syncPerpsBotBridges(): Promise<void> {
               || (botSettings.telegramControlEnabled !== undefined && botSettings.telegramControlEnabled !== true)
               || typeof botSettings.telegramBotToken !== "string" || tokenTagOf(botSettings.telegramBotToken) !== asked.tokenTag
               || !botSettings.telegramAllowlist?.includes(asked.ownerId))
-            return "The Telegram owner link or controls changed. Nothing was changed; use the desk or ask again after linking.";
+            return "The Telegram owner link or controls changed. Nothing was changed; use the Perps page or ask again after linking.";
           const authorized = () => {
             const latest = readPerpsBotAuthority(home);
             return owned() && latest?.botId === asked.botId && latest.tokenTag === asked.tokenTag
@@ -8502,8 +8503,8 @@ export function syncPerpsBotBridges(): Promise<void> {
             writeKillRequest(home, { smartAccount: current.smartAccount, serialized: `perps-bot:${request.requestId}` }, request.askedAtSec);
             const result = await honourKill(owner, Math.floor(Date.now() / 1000));
             return result.outcome === "revoked" ? "Kill completed: the covered wallet permissions were removed. Paper positions remain frozen."
-              : result.outcome === "superseded" ? "A newer wallet permission replaced the one this kill covered. Check the desk before continuing."
-              : "The kill is recorded but not yet confirmed. Use Kill all agents on the desk if no confirmation arrives.";
+              : result.outcome === "superseded" ? "A newer wallet permission replaced the one this kill covered. Check the Perps page before continuing."
+              : `The kill is recorded but not yet confirmed. If no confirmation arrives, open ${appLink("/grant#permission-security")} and press “Stop all of mine”.`;
           }
           if (request.kind === "pause" || request.kind === "resume") {
             const seat = holders.get(owner);
@@ -8513,7 +8514,7 @@ export function syncPerpsBotBridges(): Promise<void> {
           }
           if (haltRequested() || !perpsSpawnable()
               || operatorHeld(owner) || !children.has(workerKey(owner, "perps")))
-            return "The paper Perps worker is not running. Nothing was queued; check the desk.";
+            return "The paper Perps worker is not running. Nothing was queued; check the Perps page.";
           const settings = await getSettingsStore("perps").get(owner);
           return queuePerpsBotExit({ db: shared, tenant: owner, grant: current, request,
             tickSeconds: settings?.tickSeconds ?? 60, nowMs: Date.now(), mayWrite: authorized });

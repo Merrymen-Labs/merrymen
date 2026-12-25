@@ -61,9 +61,9 @@ describe("telling an owner their trading is held", () => {
   it("OFFERS THE PRACTICE RESET ONLY WHERE IT WOULD BE HONOURED", async () => {
     assert.equal(await notifyHoldOnce(deps(), TENANT, NEWER, false), "sent");
     assert.equal(sent[0]!.text, holdNoticeText(NEWER, false));
-    assert.doesNotMatch(sent[0]!.text, /Start over|start practice over/, "an owner it would be refused for is not sent round the loop");
+    assert.doesNotMatch(sent[0]!.text, /start over|start practice over/i, "an owner it would be refused for is not sent round the loop");
     assert.match(sent[0]!.text, /don't need to do anything/);
-    assert.match(holdNoticeText(NEWER, true), /Wallet → Start over/);
+    assert.match(holdNoticeText(NEWER, true), /“Discard & start over” at \/grant#permission-security, then sign again/);
   });
 
   it("ONCE PER CLASS ACROSS A REDEPLOY: 'told' COMES FROM THE DATABASE, NOT FROM MEMORY", async () => {

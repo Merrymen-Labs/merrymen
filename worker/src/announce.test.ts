@@ -480,10 +480,10 @@ describe("the personalised line", () => {
     for (const rule of ["not-armed", "no-executor", "real-trading-not-open", "rollout-hold", "sells-only"]) {
       const line = personalLine(rule);
       assert.match(line, /<b>Your agent, right now:<\/b> \S/, rule);
-      assert.doesNotMatch(line, /button|app\.merrymen\.dev/, rule);
+      assert.doesNotMatch(line, /button|Home|app\.merrymen\.dev/, rule);
     }
     for (const rule of ["dead-policy", "wrong-chain", "grant-too-wide", "live-not-enabled", "no-gas", "no-cash"]) {
-      assert.match(personalLine(rule), /the banner on your agent names the button\.$/, rule);
+      assert.match(personalLine(rule), /Home says what it is and has the button for it\.$/, rule);
     }
   });
 

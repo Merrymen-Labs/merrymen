@@ -581,7 +581,7 @@ describe("a hold that names no cause", () => {
   it("IS TOLD AS A RETRY: no \"couldn't be restored\", and no reset offered, whatever the settings allow", () => {
     for (const resettable of [true, false]) {
       for (const text of [holdText(UNCLASSIFIED_BLOCK, resettable), holdNoticeText(UNCLASSIFIED_BLOCK, resettable)]) {
-        assert.doesNotMatch(text, /Start over|start practice over|couldn't be restored|wait for a fix|team has been alerted/);
+        assert.doesNotMatch(text, /start over|start practice over|couldn't be restored|wait for a fix|team has been alerted/i);
         assert.match(text, /trying again/);
         assert.match(text, /Nothing was traded or lost\./);
       }
@@ -590,9 +590,9 @@ describe("a hold that names no cause", () => {
 
   it("a named class still offers the reset where it would be honoured, and only there", () => {
     const named = restoreBlockClass("paper fills are newer than the recoverable valuation");
-    assert.match(holdText(named, true), /couldn't be restored after a server update \(trades newer than the last valuation\).*Wallet → Start over/);
-    assert.match(holdNoticeText(named, true), /Wallet → Start over/);
-    assert.doesNotMatch(holdText(named, false), /Start over/);
+    assert.match(holdText(named, true), /couldn't be restored after a server update \(trades newer than the last valuation\).*“Discard & start over” at \/grant#permission-security/);
+    assert.match(holdNoticeText(named, true), /“Discard & start over” at \/grant#permission-security/);
+    assert.doesNotMatch(holdText(named, false), /start over/i);
   });
 });
 

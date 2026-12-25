@@ -72,7 +72,7 @@ describe("Anthropic failures keep their provider and actionable cause", () => {
   }
 
   for (const example of [
-    { status: 404, type: "not_found_error", message: "model: gpt-5.6-luna", kind: "model-missing", reply: /Anthropic says the model.*Check the model name in Settings/ },
+    { status: 404, type: "not_found_error", message: "model: gpt-5.6-luna", kind: "model-missing", reply: /Anthropic says the model.*Check “Which model” in Settings → My AI/ },
     { status: 401, type: "authentication_error", message: `invalid x-api-key ${creds.apiKey}`, kind: "key-rejected", reply: /Anthropic rejected the API key.*Settings/ },
     { status: 429, type: "rate_limit_error", message: "too many requests", kind: "rate-limited", reply: /Anthropic is rate-limiting me/ },
   ]) {

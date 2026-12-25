@@ -98,7 +98,7 @@ export async function installKeyRecorded(deps: KeyInstallAccounting & {
     if (e instanceof GasRefused) {
       said = `refused before signing (${e.rule})`;
       await deps.event("warn", `couldn't install this key's permissions on their own either — nothing was signed: ${msg.slice(0, 300)}. ` +
-        `If this repeats, re-sign at /grant with fewer custom tokens or capabilities.`);
+        `If this repeats, re-sign at /grant with fewer of the coins you added yourself (/settings#token).`);
       return landed;
     }
     if (e instanceof NotRecorded || e instanceof SponsorRefused) {

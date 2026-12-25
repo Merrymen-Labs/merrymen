@@ -1887,7 +1887,7 @@ export function createPerpLane(deps: PerpLaneDeps): PerpLane {
           }
           const paused = haltSaved
             ? "New practice positions are paused until you reset the practice book."
-            : "New practice positions are paused in this worker, but the pause could not be saved — turn perps off in Settings before it restarts.";
+            : "New practice positions are paused in this worker, but the pause could not be saved — switch new trades off in Settings → Perps before it restarts.";
           const r = await refreshLocked();
           if (r.bookMode !== "paper") return { ok: false, sentence: `${PRACTICE_BOOK_FROZEN} ${paused}` };
           if (r.view === null) {

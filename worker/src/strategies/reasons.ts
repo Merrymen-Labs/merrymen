@@ -584,7 +584,7 @@ export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
         `. That is the daily limit doing its job, not a fault` +
         (own ? `: I buy ${usdg(w.capRaw)} USDG a tick, so a small limit is gone quickly. ` : `. `) +
         (audience === "owner"
-          ? `Lower the size per tick in settings to spread it across the day. ` +
+          ? `Lower “One buy” in Settings → How much to spread it across the day. ` +
             `A new limit at /grant takes a new signature and a small network fee in ETH. `
           : ``) +
         `Selling is never blocked by this`
@@ -869,7 +869,7 @@ export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
     case "perp-grant-expiring":
       return (
         `no perp opened — the signed permission has under ${w.withinHours} hours left, less than a position needs` +
-        (own ? `. Renew the Perps permission on the Perps desk to keep going` : ``)
+        (own ? `. Renew the Perps permission on the Perps page to keep going` : ``)
       );
     default: {
       const exhaustive: never = w;
