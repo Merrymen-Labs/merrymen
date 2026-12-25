@@ -28,7 +28,7 @@ class Chain {
   till(nth: number, o: { drop?: "before" | "after"; deaf?: boolean; hold?: boolean; turn?: boolean; no?: Error; /** What happens while its owner is asked to sign. */ meanwhile?: () => Promise<unknown> } = {}): Till {
     const key = numberKey(nth);
     return {
-      past: async () => { const { seq, past } = this.at(key); return { at: BigInt(seq), past }; }, dollars: async () => this.dollars, ether: async () => this.ether,
+      past: async () => { const { seq, past } = this.at(key); return { at: BigInt(seq), past }; }, dollars: async () => this.dollars, ether: async () => this.ether, unpaid: async () => this.paid < nth,
       sign: async (at) => {
         if (o.no) throw o.no;
         await o.meanwhile?.();

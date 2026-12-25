@@ -41,6 +41,7 @@ describe("what does it cost, how does Merrymen earn", () => {
     says(text, "My first week costs nothing. After that I cost $15 for 30 days, whether I trade or not, and nothing renews by itself.", "It doesn't make my trades better"); never(text, ASK.aCost);
   }));
   it("and that the house takes nothing from a trade or a gain", () => ask("earns", OFFER, (text) => { says(text, "From one price: $15 for 30 days. It takes nothing from a trade and nothing from a gain.", ASK.priceEarnsWhy); never(text, ASK.aEarns); }));
+  it("and what is still written down is said, as long as the worker writes it down", () => ask("earns", OFFER, (text) => says(text, "0.5% of each trade", "10% of new profit", "new signature")));
   it("other days, another price: they come from the settings, and where nothing is free nobody says so", async () => {
     await ask("cost", { price: 12.5, days: 28, freeDays: 14 }, (text) => says(text, "My first 14 days cost nothing. After that I cost $12.50 for 28 days")); await ask("cost", { ...OFFER, freeDays: 0 }, (text) => { says(text, "I cost $15 for 30 days, whether I trade or not"); never(text, "nothing. After"); });
   });

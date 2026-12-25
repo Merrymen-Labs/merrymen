@@ -28,6 +28,7 @@ import { userOpGasConfig } from "../../../worker/src/gas";
 import { PLAN_TOKEN } from "../../../worker/src/plan/settings";
 import { isRevocationFeeShortfall } from "./permission-revocation";
 import { getRecoveryTicket, relayUrl, type BrowserWallet } from "./recover-client";
+import { walletUrl } from "./wallet-param";
 
 export type Paid =
   /** It went. `tx` null: the chain says that this number is used, and could not say by which transaction. */
@@ -46,6 +47,8 @@ export interface Till {
   ether(): Promise<bigint>;
   /** Built and signed for that place, and nobody has it yet. */
   sign(at: bigint): Promise<{ hash: Hex; send(): Promise<unknown> }>;
+  /** Asked at this very moment: the server has read the payments within the hour, and this number is not among them. */
+  unpaid(): Promise<boolean>;
   /** Money is being taken out of the account, from whichever window. */
   held?(): boolean;
   /** Null: nobody could say in time. */
@@ -82,7 +85,9 @@ export async function payOnce(t: Till, price: bigint, fresh = false): Promise<Pa
   const { past, at } = seen;
   if (past.kind === "gone") return past;
   if (past.kind === "unknown") return { kind: "unsure" };
-  if (past.kind === "old" && !fresh) return { kind: "gone", tx: null };
+  // `fresh` came with the page, and a page can sleep longer than the record goes back: paid from another device meanwhile,
+  // this number would be paid twice. So the server is asked once more, now, and only its no lets this be signed.
+  if (past.kind === "old" && !(fresh && (await t.unpaid().catch(() => false)))) return { kind: "gone", tx: null };
   if (dollars < price) return { kind: "none", why: "dollars" };
   if (ether === 0n) return { kind: "none", why: "ether" };
   /** Nobody said what became of ours, or another one took its place: the record is asked once more. */
@@ -141,6 +146,11 @@ export async function payFromBrowser(w: BrowserWallet, pay: { to: Hex; usd6: big
   return payOnce({
     held,
     past: async () => { const at = await account.getNonce({ key: numberKey(pay.nth) }); return { at, past: await ended(at) }; },
+    unpaid: async () => {
+      const r = await fetch(walletUrl("/api/grants", "spot"), { cache: "no-store", signal: AbortSignal.timeout(15_000) }); if (!r.ok) return false;
+      const now = (await r.json()) as { grant?: { smartAccount?: string }; plan?: { paid?: number; fresh?: boolean } };
+      return now.grant?.smartAccount?.toLowerCase() === account.address.toLowerCase() && now.plan?.fresh === true && now.plan.paid === pay.nth - 1;
+    },
     dollars: () => pub.readContract({ address: PLAN_TOKEN as Hex, abi: erc20Abi, functionName: "balanceOf", args: [account.address] }),
     ether: async () => (await pub.getBalance({ address: account.address })) + (await pub.readContract({ address: entryPoint.address, abi: [parseAbiItem("function balanceOf(address) view returns (uint256)")], functionName: "balanceOf", args: [account.address] })),
     sign: async (at) => {

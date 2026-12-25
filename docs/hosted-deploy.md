@@ -466,7 +466,15 @@ A value nobody can read turns the plan `off`, and the log names the variable.
 - **What could not be read counts as paid.** A worker rests only on a word from
   the orchestrator that is less than an hour old; when payments could not be
   read for an hour, nobody rests.
-- **Turning it on:** 1. `watch` on `orchestrator`, deploy it; the log says
+- **Turning it on:** 0. Decide first whether the two fees that are only written
+  down today (0.5% of a trade, 10% of new profit) stop with the price. The app
+  says beside the price that they are still written down (`priceEarnsWhy` in
+  `web/src/world/places/first/ask/words.ts`, and the same line in every file of
+  `web/src/world/tongues`): change that sentence only together with them.
+  `MERRYMEN_TRADE_FEE_BPS=0` on `orchestrator` stops the first.
+  `MERRYMEN_PERF_FEE_BPS=0` stops the second only for owners who have not saved a
+  rate of their own, because the settings file wins over the variable.
+  1. `watch` on `orchestrator`, deploy it; the log says
   `plan: watch …`. Then the same on `web`: no owner sees anything, and
   `GET /api/ops/plan` has something to answer with. 2. Send one payment by hand
   and look at `GET /api/ops/plan?who=1` (the operator's token, as for the

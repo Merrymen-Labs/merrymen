@@ -19,6 +19,8 @@ const wallet: BrowserWallet = { purpose: "spot", smartAccount: ACCOUNT, ownerKey
 
 /** The chain, and what is asked of it at the moment somebody signs. */
 let dollars = 0n, ether = 0n, lost: "no" | "answer" | "everything" = "no", turns = false, blind = false, late = 0, signing: (() => Promise<unknown>) | null = null;
+/** How many payments the server says it has counted, asked now. Null: it cannot say. */
+let counted: number | null = 0;
 const line = new Map<bigint, bigint>(), ended: { nonce: bigint; success: boolean; hash: Hex; tx: Hex }[] = [], sent: bigint[] = [];
 const paid = () => ended.filter((e) => e.success).length;
 
@@ -60,13 +62,14 @@ before(() => {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     if (url.includes("/api/recover/ticket")) { if (init?.method === "POST") return json({ smartAccount: ACCOUNT }); const wait = signing; signing = null; await wait?.(); return json({ nonce: "n", message: "recover" }); }
+    if (url.endsWith("/api/grants")) return counted === null ? new Response(null, { status: 503 }) : json({ exists: true, grant: { smartAccount: ACCOUNT }, plan: { price: 15, payTo: TO, paid: counted, fresh: true } });
     const asked = JSON.parse(String(init?.body)) as { id: number; method: string; params: unknown[] } | { id: number; method: string; params: unknown[] }[], all = Array.isArray(asked) ? asked : [asked];
     if (lost === "everything" && all.some((a) => a.method === "eth_sendUserOperation")) throw new TypeError("network error");
     const out = all.map(({ id, method, params }) => ({ jsonrpc: "2.0", id, ...answer(method, params ?? []) })); return json(Array.isArray(asked) ? out : out[0]);
   }) as typeof fetch;
 });
 after(() => { globalThis.fetch = realFetch; delete g.window; });
-beforeEach(() => { dollars = 100_000_000n; ether = 10n ** 15n; lost = "no"; turns = blind = false; late = 0; signing = null; line.clear(); ended.length = 0; sent.length = 0; });
+beforeEach(() => { dollars = 100_000_000n; ether = 10n ** 15n; lost = "no"; turns = blind = false; late = 0; signing = null; counted = 0; line.clear(); ended.length = 0; sent.length = 0; });
 
 describe("paying for an agent, over the wire", () => {
   it("one press: the price leaves once, under this payment's number, and the transaction is told", async () => {
@@ -88,6 +91,12 @@ describe("paying for an agent, over the wire", () => {
     late = 0; assert.deepEqual(await pay(), { kind: "gone", tx: ended[1]!.tx }); assert.equal(paid(), 1);
   });
   it("the record cannot be read at all: the same", async () => { await pay(); blind = true; assert.deepEqual(await pay(), { kind: "unsure" }); assert.equal(paid(), 1); });
+  it("paid elsewhere longer ago than the record goes, and this page's answer is from before that: the server is asked once more, and nothing is signed", async () => {
+    await pay(); late = 1; for (const now of [1, null]) { counted = now; assert.equal((await pay(1, true)).kind, "gone"); assert.deepEqual([paid(), sent.length], [1, 1], String(now)); }
+  });
+  it("turned back that long ago, and the server says now that it counted none: the number is paid once", async () => {
+    turns = true; await pay(); turns = false; late = 1; counted = 0; assert.equal((await pay(1, true)).kind, "gone"); assert.equal(paid(), 1);
+  });
   it("too few dollars, or no ETH: nothing is handed over", async () => {
     dollars = PRICE - 1n; assert.deepEqual(await pay(), { kind: "none", why: "dollars" }); dollars = PRICE; ether = 0n; assert.deepEqual(await pay(), { kind: "none", why: "ether" }); assert.equal(sent.length, 0);
   });

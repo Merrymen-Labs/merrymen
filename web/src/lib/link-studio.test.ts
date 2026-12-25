@@ -24,3 +24,8 @@ test("nobody waits for a slow one, which is finished for the next who asks; one 
   assert.equal(await ask("a", "a"), null); await soon(30); assert.equal(String(await ask("a", "a")), "a"); assert.equal(n, 1); assert.ok(until[0]! > 60 && until[0]! <= 90, "the painter is told when to stop");
   assert.equal(await ask("b", "never"), null); await soon(50); assert.equal(String(await ask("c", "c")), "c");
 });
+test("who had enough painted gets no new one, and still has every one that is kept or on its way", async () => {
+  let n = 0, left = 2; const ask = linkStudio<string>(async (w) => { n++; await soon(5); return Buffer.from(w); }, S), may = () => left-- > 0;
+  assert.equal(String(await ask("a", "a", may)), "a"); assert.deepEqual((await Promise.all([ask("b", "b", may), ask("b", "b", may)])).map(String), ["b", "b"]);
+  assert.equal(await ask("c", "c", may), null); assert.equal(String(await ask("a", "a", may)), "a"); assert.equal(n, 2); assert.equal(String(await ask("c", "c")), "c", "somebody else has it painted");
+});

@@ -1384,7 +1384,7 @@
  "ask.priceNow": "Cuesto {usd} por {days} días, opere o no, y nada se renueva solo.",
  "ask.priceFor": "Paga lo que miro, pienso y hablo. No mejora mis operaciones, y la red cobra su propia comisión por cada una.",
  "ask.priceEarns": "De un solo precio: {usd} por {days} días. No toma nada de una operación ni de una ganancia.",
- "ask.priceEarnsWhy": "No gana más cuando yo opero más.",
+ "ask.priceEarnsWhy": "Sigue anotando un 0.5% de cada operación y un 10% de las ganancias nuevas. Para cobrarlo, necesita una firma tuya nueva.",
  "ask.qBegin": "¿Cuánto necesito?",
  "ask.aBegin": "No hay mínimo. Pero una compra mía es de unos $2.50, así que con menos casi nunca compro.",
  "ask.bBegin": "Además, cada operación cuesta una comisión de red, y en compras pequeñas pesa mucho. Pon solo lo que puedas perder.",

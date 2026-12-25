@@ -18,6 +18,8 @@ export const runtime = "nodejs";
 const KEPT = "public, max-age=86400, s-maxage=604800", FOR_NOW = "public, max-age=300";
 /** Those who show links ask from a few addresses for all their readers, and what is kept costs nothing. */
 const pace = steadyPace({ owner: 60, address: 240 });
+/** And so many that are not kept yet may be painted for one address: it goes round all agents once, and does not keep the painter from others. */
+const paints = steadyPace({ owner: 20, address: 20 });
 const studio = linkStudio<LinkFace>(async ({ look, name }, until) => {
   const [{ sharePicture }, { turnsUntil }] = await Promise.all([import("@/world/server/share-picture"), import("@/world/server/turns")]);
   return sharePicture(look, name, turnsUntil(until));
@@ -35,7 +37,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
   try {
     const face = await linkFace(slug);
     if (!face) return nobody();
-    const version = faceVersion(face), picture = await studio(`${slug} ${version}`, face);
+    const version = faceVersion(face), picture = await studio(`${slug} ${version}`, face, () => !paints(req));
     if (!picture) return general();
     return new Response(new Uint8Array(picture), { headers: { "Content-Type": "image/jpeg", "Content-Length": String(picture.length), "X-Content-Type-Options": "nosniff", "Cache-Control": new URL(req.url).searchParams.get("v") === version ? KEPT : FOR_NOW } });
   } catch {
