@@ -98,6 +98,17 @@ describe("each old screen runs on its lifted logic", () => {
     ]);
   });
 
+  it("the picture of a sale's result on usePnlCard", () => {
+    runsOn("terminal/PnlCardDialog.tsx", "world/logic/usePnlCard.ts", "} = usePnlCard({ tradeId, symbol, onClose });", [
+      "/api/pnl?trade=",
+      "node.showModal()",
+      "navigator.share(",
+      "navigator.clipboard.write(",
+      "URL.revokeObjectURL(",
+      "press < reported.current",
+    ]);
+  });
+
   it("the wallet sign-in on useWalletSignIn", () => {
     runsOn("terminal/HostedControls.tsx", "world/logic/useWalletSignIn.ts", "=useWalletSignIn({onDone});", [
       `method:"personal_sign"`,
