@@ -10,7 +10,7 @@ import { count } from "@/lib/format";
 import { CAP_FIELD, parseAmount, type ParsedAmount } from "@/lib/parse-amount";
 import { TRENCHER_FACTORY } from "@/lib/trencher-permission";
 import { Address, Art, Bow, Fold, Gold, Paper, Quill, Say, type ArtName } from "../../kit";
-import { amount } from "../../logic/amount";
+import { amount, toTheCent } from "../../logic/amount";
 import { shortDay } from "../../logic/at";
 import { START } from "../../logic/stop-words";
 import { INITIAL_CAPS } from "../../logic/useCreate";
@@ -30,7 +30,7 @@ export function Deal({ it, onNot }: { it: StartAgain; onNot: () => void }) {
   const hunts = strategy === "trencher", noVault = hunts && !TRENCHER_FACTORY, fall = INITIAL_CAPS.maxDrawdownPct, waits = useWaits(tier === null);
   return <>
     {oldAccount && <div className="home-old"><p className="fi-text">{start("elsewhere")}</p><Address value={oldAccount.smartAccount!} label={start("old")} /></div>}
-    <Say size="m">{limits ? start("ask", { buy: amount(limits.perTradeUsdg), day: amount(limits.dailyUsdg) }) : start("askOpen")}</Say>
+    <Say size="m">{limits ? start("ask", { buy: toTheCent(limits.perTradeUsdg), day: toTheCent(limits.dailyUsdg) }) : start("askOpen")}</Say>
     <Numbers it={it} hunts={hunts} />
     <div className="fi-deal"><Paper label={start("sheet")} seed={11}><ul>
       <Item art="belt">{start("fall", { n: fall })}</Item>
@@ -39,14 +39,14 @@ export function Deal({ it, onNot }: { it: StartAgain; onNot: () => void }) {
     </ul></Paper></div>
     {it.circleShort && tier ? <p className="fi-text fi-warn">{tier.why === "unreadable" ? start("circleUnread") : <><b>{start("circle")}</b> {start("circleHeld", { need: count(tier.needTokens), held: count(tier.holderTokens) })}</>} <Gold small href="/settings#way">{say("nLockOther")}</Gold></p> : null}
     {it.energyShort ? <p className="fi-small">{start("energy", { n: count(ENERGY.fullTokens) })}</p> : null}
-    <p className="fi-small">{limits ? `${start("who", { usd: amount(limits.perTradeUsdg), n: fall })} ` : null}{start("number")}</p>
+    <p className="fi-small">{limits ? `${start("who", { usd: toTheCent(limits.perTradeUsdg), n: fall })} ` : null}{start("number")}</p>
     <p className="fi-text fi-real">{start(hunts ? "real" : "realList")}</p>
     {told && <p className="fi-text fi-warn" role="alert">{told}{isWallTooWide(told) ? <> <Gold small href="/settings#token">{say("fewer")}</Gold></> : null}</p>}
     <div className="fi-yes"><Bow onDraw={it.startAgain} busy={waits && !noVault && !!limits} disabled={noVault || !limits} why={noVault ? start("noVault") : limits ? undefined : start("numbers")}>{start("yes")}</Bow></div>
     {noVault && <Gold small href="/settings#way">{say("nLockOther")}</Gold>}
     <div className="fi-fold"><Fold label={first("yExact")}><dl className="fi-exact">
       {hunts && <><Pair k={first("yXEntries")} v={first("yXEntriesV")} /><Pair k={first("yXVault")} v={first("yXVaultV")} /><Pair k={first("yXSells")} v={start("xSells")} /></>}
-      {limits && <Pair k={first("yXLimits")} v={start("xLimits", { buy: amount(limits.perTradeUsdg), day: amount(limits.dailyUsdg), fall, ops: INITIAL_CAPS.maxOpsPerDay })} />}
+      {limits && <Pair k={first("yXLimits")} v={start("xLimits", { buy: toTheCent(limits.perTradeUsdg), day: toTheCent(limits.dailyUsdg), fall, ops: INITIAL_CAPS.maxOpsPerDay })} />}
       <Pair k={first("yXPass")} v={first("yXPassV", { days: INITIAL_CAPS.expiryDays })} /><Pair k={first("yXChain")} v={first("yXChainV")} />
     </dl><p className="fi-small">{first("yXKey")}</p>{it.energyShort ? <p className="fi-small">{start("energyMore")}</p> : null}</Fold></div>
     {!oldAccount && !it.sameAccount ? <p className="fi-small">{start.with("keyed", { key: <Gold small href="/withdraw">{start("key")}</Gold> })}</p> : null}

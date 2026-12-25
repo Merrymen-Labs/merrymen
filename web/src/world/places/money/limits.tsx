@@ -4,21 +4,21 @@ import type { ReactNode } from "react";
 import { Touch } from "../../kit/touch";
 import { useWords } from "../../words";
 import { Stonework, Strap } from "./drawn";
-import { amount, day, when } from "./figures";
+import { amount, day, toTheCent, when } from "./figures";
 import type { Belt, Wall } from "./pockets";
 import { MONEY } from "./words";
 
 type Say = ReturnType<typeof useWords<typeof MONEY>>;
 /** `quietAt`: the agent has not been heard from since, so the sum is from then. */
 export function beltWords(b: Belt, say: Say, quietAt: number | null, nowMs: number): string {
-  const limit = amount(b.limit), used = amount(b.used);
+  const limit = toTheCent(b.limit), used = amount(b.used);
   if (b.limit === null) return say("beltNoLimit"); if (b.used === null) return say("beltOnly", { limit });
   if (quietAt !== null) return say("beltThen", { used, limit, when: when(quietAt, nowMs) });
   if (b.end) return b.easesMs === null ? say("beltEnd") : say("beltEases", { time: when(b.easesMs, nowMs) });
   return `${say(b.atLeast ? "beltLeast" : "belt", { used, limit })}${b.coming > 0 ? ` ${say("beltComing", { more: amount(b.coming) })}` : ""}`;
 }
 export function wallWords(w: Wall, say: Say): string {
-  if (w.each === null) return say("wallUnread"); return w.untilMs === null ? say("wallNoDay", { each: amount(w.each) }) : say("wall", { each: amount(w.each), day: day(w.untilMs, w.untilMs) });
+  if (w.each === null) return say("wallUnread"); return w.untilMs === null ? say("wallNoDay", { each: toTheCent(w.each) }) : say("wall", { each: toTheCent(w.each), day: day(w.untilMs, w.untilMs) });
 }
 
 export function Limits({ belt, wall, quietAt, nowMs }: { belt: Belt; wall: Wall; quietAt: number | null; nowMs: number }) {
