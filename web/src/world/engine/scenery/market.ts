@@ -81,7 +81,7 @@ class Market implements Corner {
   private get size() { const g = this.t.stage.goal, wide = this.t.wide(), px = wide ? clamp(g.h * 0.275, 120, 225) : clamp(g.h * 0.46, 86, 150), foot = wide ? g.h * 0.265 : 26 + Math.max(0, g.h - 300) * 0.36; return { w: g.w, h: g.h, y: g.y, wide, px, foot: Math.min(foot, wide ? 230 : 104), him: wide ? Math.max(150, g.w * 0.235) : clamp(g.w * 0.2, 56, 80) }; }
   shot(at: string): Shot {
     this.spot = (["coin", "list"].includes(at) ? at : "") as Spot; const { w, h, px, foot, him } = this.size;
-    if (this.spot === "coin") return this.slope.shot(this.t.stage.goal, this.t.wide());
+    if (this.spot === "coin") return this.slope.shot(this.t.stage.goal, this.t.wide(), this.t.stage.words);
     // Over a list on a phone: a low strip. They lean on the rail between the frame's lantern and Stop.
     if (this.strip) { const q = clamp(h / 0.8, 84, 260); return { at: [((0.5 - 0.55) * w) / q, FLOOR + 0.5, 0], tall: h / q, pitch: 0.02, low: 1 - (0.06 * q) / h }; }
     return { at: [(w / 2 - him) / px, FLOOR + 0.5, 0], tall: h / px, pitch: 0.04, low: 1 - foot / h };
@@ -303,9 +303,9 @@ class Slope {
     const real = new Shape(0.002); real.stick(0.013, 0.010, 0.62, "#f2d7a8", 7, 2); real.down(0, 0.632, 0).ball(0.024, "#ffc93c", 8, 6).up(); real.sheet(12, 4, (u, v) => { const fold = 0.021 * Math.sin(u * 7.4 + 0.3) * Math.min(1, u * 2.4); return [0.012 + u * (0.315 - 0.085 * (1 - Math.abs(2 * v - 1)) * u * u), 0.605 - v * 0.18 * (1 - 0.12 * u) + fold - 0.03 * u, 0.02 * Math.cos(u * 7.4 + 0.3) * u]; }, ((p: Vector3) => { const u = (p.x - 0.012) / 0.315, top = 0.605 + 0.021 * Math.sin(u * 7.4 + 0.3) * Math.min(1, u * 2.4) - 0.03 * u - p.y; return top < 0.05 ? (Math.cos(u * 7.4 + 0.3) < -0.35 ? "#f3d59c" : "#fff0c4") : Math.cos(u * 7.4 + 0.3) < -0.35 ? "#ee9a26" : "#ffb838"; }) as unknown as string, { sway: (p) => Math.max(0, p.x) * 3.4 });
     const wood = new Shape(0.004); wood.stick(0.015, 0.012, 0.6, "#8a5a4a", 6, 2); wood.down(0.145, 0.52, 0.012).box(0.26, 0.16, 0.022, ((p: Vector3) => (Math.sin(p.y * 90 + Math.sin(p.x * 22) * 0.7) > 0.72 ? "#8a5a4a" : "#b98566")) as unknown as string, 5).up(); for (let i = 0; i < 5; i++) for (const e of [-1, 1]) wood.down(0.045 + i * 0.05, 0.52 + e * 0.062, 0.026).box(0.026, 0.009, 0.004, "#5d3a3a").up(); this.cloth = [real.geometry(), wood.geometry()];
   }
-  /** Measures the picture: how wide the land may be, and how high. Whoever walks there must fit over the highest price. */
-  shot(g: { w: number; h: number }, wide: boolean): Shot {
-    const { w, h } = g, px = wide ? clamp(h * 0.17, 100, 150) : clamp(h * 0.245, 62, 96), side = wide ? 58 : 21, top = wide ? 150 : Math.min(98, h * 0.33), key = `${w}|${h}`, low = (wide ? 0.15 : 0.1) * h, eye = 0.6;
+  /** Measures the picture: how wide the land may be, and how high. Whoever walks there must fit over the highest price, and on a phone the ridge stays under the `words` in the sky. */
+  shot(g: { w: number; h: number }, wide: boolean, words: number): Shot {
+    const { w, h } = g, px = wide ? clamp(h * 0.17, 100, 150) : clamp(h * 0.245, 62, 96), side = wide ? 58 : 21, top = wide ? 150 : Math.round(Math.max(Math.min(98, h * 0.33), words + 24 - 1.1 * px)), key = `${w}|${h}|${top}`, low = (wide ? 0.15 : 0.1) * h, eye = 0.6;
     if (key !== this.room) { this.room = key; this.W = (w - side * 2) / px; this.low = low / px; this.high = Math.max(0.55, (h - top - low) / px - 1.1); this.build(); }
     return { at: [COIN, FLOOR + (eye * h) / px, 0], tall: h / px, pitch: 0, low: 1 - eye };
   }
@@ -357,10 +357,10 @@ class Slope {
   }
   /** The flags stand at the moment of a buy. Those that would touch stand at different heights. */
   private plant() {
-    const all = (this.land?.flags ?? []).slice(0, 18), line = this.land?.line ?? [], old = new Map(this.poles.map((p) => [p.id, p.grow.x])); for (const p of this.poles) p.root.removeFromParent(); this.poles.length = 0;
+    const all = (this.land?.flags ?? []).slice(0, 18), line = this.land?.line ?? [], old = new Map(this.poles.map((p) => [p.id, p])); for (const p of this.poles) p.root.removeFromParent(); this.poles.length = 0;
     const when = (t: number) => { let a = -1, b = -1; for (let i = 0; i < line.length; i++) { const p = line[i]; if (!p) continue; if (p.t <= t) a = i; else { b = i; break; } } if (a < 0) return Math.max(0, b); if (b < 0) return a; const p = line[a]!, q = line[b]!; return a + ((t - p.t) / Math.max(1e-9, q.t - p.t)) * (b - a); };
     const xs: number[] = []; for (const f of [...all].sort((a, b) => a.t - b.t)) { const q = when(f.t), x = this.at(q), crowd = xs.filter((o) => Math.abs(o - x) < 0.3).length % 3, y = this.ridge(q), foot = y >= 0 ? y : -0.6, root = new Group(), g = this.cloth[f.practice ? 1 : 0], tall = (y >= 0 ? 1 : (this.ground(x) + 0.6) / 0.62 + 0.4) + crowd * 0.34; xs.push(x);
-      const fill = new Mesh(g, this.dyes), ink = new Mesh(g, this.ink); fill.frustumCulled = ink.frustumCulled = false; root.add(fill, ink); root.position.set(x, foot - 0.03, y >= 0 ? -0.16 - crowd * 0.05 : -0.2); this.group.add(root); this.poles.push({ id: f.id, root, x, tall, top: new Vector3(COIN + x + 0.13, FLOOR + foot + 0.55 * tall, -0.16), grow: new Spring(old.get(f.id) ?? 0, 1, 11, 0.5), cloth: !f.practice }); }
+      const fill = new Mesh(g, this.dyes), ink = new Mesh(g, this.ink); fill.frustumCulled = ink.frustumCulled = false; root.add(fill, ink); root.position.set(x, foot - 0.03, y >= 0 ? -0.16 - crowd * 0.05 : -0.2); this.group.add(root); this.poles.push({ id: f.id, root, x, tall, /* the page holds on to this point while the room changes */ top: (old.get(f.id)?.top ?? new Vector3()).set(COIN + x + 0.13, FLOOR + foot + 0.55 * tall, -0.16), grow: new Spring(old.get(f.id)?.grow.x ?? 0, 1, 11, 0.5), cloth: !f.practice }); }
   }
   // ── the walk ──────────────────────────────────────────────────────────
   /** Where a finger, or the end of the line, puts whoever walks here: never into a hole. */
