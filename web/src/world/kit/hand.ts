@@ -22,6 +22,15 @@ export function cut(w: number, h: number, seed = 1, r = 14): string {
     + `C${f1(w * 0.68)} ${f1(h + b[2]!)} ${f1(w * 0.32)} ${f1(h - b[2]!)} ${f1(c[3]!)} ${f1(h + n[3]!)}Q${f1(n[3]!)} ${f1(h - n[0]!)} ${f1(n[0]!)} ${f1(h - c[3]!)}C${f1(b[3]!)} ${f1(h * 0.65)} ${f1(-b[3]!)} ${f1(h * 0.35)} ${f1(-n[3]!)} ${f1(c[0]!)}Q${f1(-n[2]!)} ${f1(n[1]!)} ${f1(c[0]!)} ${f1(n[0]!)}Z`;
 }
 
+/** A round thing nobody turned on a wheel: a pebble, a coin, a lump of bread. */
+export function blob(w: number, h: number, seed = 1, o: { n?: number; rough?: number; square?: number } = {}): string {
+  const n = o.n ?? 11, k = o.rough ?? 0.055, e = 2 / (o.square ?? 2.5), P: [number, number][] = [];
+  for (let i = 0; i < n; i++) { const a = ((i + (dice(seed, i) - 0.5) * 0.5) / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), r = 1 - dice(seed, i + 60) * k * 2; P.push([(w / 2) * (1 + Math.sign(c) * Math.abs(c) ** e * r), (h / 2) * (1 + Math.sign(s) * Math.abs(s) ** e * r)]); }
+  const at = (i: number) => P[(i + n) % n]!; let d = `M${f1(P[0]![0])} ${f1(P[0]![1])}`;
+  for (let i = 0; i < n; i++) { const [a, b, c, z] = [at(i - 1), at(i), at(i + 1), at(i + 2)]; d += `C${f1(b[0] + (c[0] - a[0]) / 6)} ${f1(b[1] + (c[1] - a[1]) / 6)} ${f1(c[0] - (z[0] - b[0]) / 6)} ${f1(c[1] - (z[1] - b[1]) / 6)} ${f1(c[0])} ${f1(c[1])}`; }
+  return d + "Z";
+}
+
 /** The points of a tear, left to right: long waves, short bites, and now and then a nick. */
 export function tear(w: number, seed = 1, depth = 7, step = 9): [number, number][] {
   const out: [number, number][] = []; const n = Math.max(2, Math.round(w / step));

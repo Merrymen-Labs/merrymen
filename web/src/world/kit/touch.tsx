@@ -29,8 +29,10 @@ export type TouchProps = {
   href?: string; onPress?: () => void; children?: ReactNode; className?: string; style?: CSSProperties; id?: string;
   /** Off, and why. Without a reason it is only off for a moment (busy). */
   disabled?: boolean; busy?: boolean; label?: string; title?: string; sound?: SoundName; current?: boolean | "page" | "step" | "true"; describedBy?: string; pressed?: boolean; expanded?: boolean; controls?: string;
+  /** For a switch or a radio: what it is, whether it is chosen, and whether Tab stops here. */
+  role?: string; checked?: boolean; tab?: number;
 };
-export function Touch({ href, onPress, children, className, style, id, disabled, busy, label, title, sound = "tick", current, describedBy, pressed, expanded, controls }: TouchProps) {
+export function Touch({ href, onPress, children, className, style, id, disabled, busy, label, title, sound = "tick", current, describedBy, pressed, expanded, controls, role, checked, tab }: TouchProps) {
   const follow = useContext(Way), off = !!(disabled || busy);
   const all = { id, className: cx("mw-touch", className), style, title, "aria-label": label, "aria-describedby": describedBy, "aria-current": current === true ? ("page" as const) : current || undefined, "aria-disabled": off || undefined, "aria-busy": busy || undefined, ...yields };
   if (href !== undefined) {
@@ -42,7 +44,7 @@ export function Touch({ href, onPress, children, className, style, id, disabled,
       if (follow(href) !== false) e.preventDefault();
     }}>{children}</a>;
   }
-  return <button type="button" {...all} aria-pressed={pressed} aria-expanded={expanded} aria-controls={controls} onClick={() => { if (off) { play("dull"); return; } play(sound); onPress?.(); }}>{children}</button>;
+  return <button type="button" {...all} role={role} aria-checked={checked} tabIndex={tab} aria-pressed={pressed} aria-expanded={expanded} aria-controls={controls} onClick={() => { if (off) { play("dull"); return; } play(sound); onPress?.(); }}>{children}</button>;
 }
 
 /** The reason a thing is off, written under it. */

@@ -12,7 +12,7 @@ export const SAID = {
   send: "Send", left: "{x} left", take: "Take out {x}", add: "Add one", full: "{x} of {y}. That is all it holds.", held: "{x} of {y}",
   keep: "Keep", undo: "Undo", oneChange: "1 change", changes: "{x} changes", saving: "Saving…", kept: "Kept.", notKept: "Not kept.",
   todo: "not yet", now: "now", done: "done", failed: "did not work", missing: "still missing", unknown: "not read yet", here: "I am here",
-  waiting: "On its way", back: "Turned back", sure: "Ready to sign",
+  close: "Close", clear: "Clear", waiting: "On its way", back: "Turned back", sure: "Ready to sign",
 };
 export type SaidKey = keyof typeof SAID;
 const Ctx = createContext<Partial<Record<SaidKey, string>>>({});
