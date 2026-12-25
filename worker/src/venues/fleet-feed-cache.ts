@@ -145,6 +145,9 @@ export interface FeedCacheOptions {
  * (FeedCacheOptions.credential), so a fixed or rotated key is asked afresh on
  * its first request. A plan upgrade under the SAME key takes effect when the
  * hour runs out.
+ *
+ * MEANWHILE THE PUBLIC INDEX IS ASKED (geckoterminal.ts PUBLIC_MAY_HELP), so
+ * a plan that has run out makes the coin data slower and not empty.
  */
 export const PLAN_LATCH_MS = 3_600_000;
 

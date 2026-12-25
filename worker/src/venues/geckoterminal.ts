@@ -31,6 +31,7 @@
 import { readBounded, readBoundedJson } from "../bounded-read";
 import { FleetFeedCache, LocalFeedCache, REAL_FEED_CLOCK, credentialFingerprint, type FeedCache, type FeedClock, type FeedLane, type FeedResult } from "./fleet-feed-cache";
 import { proPacing } from "./coingecko-pacing";
+import { outside } from "../fleet-wrong";
 import path from "node:path";
 
 const GECKO_BASE = "https://api.geckoterminal.com/api/v2";
@@ -55,7 +56,7 @@ let feedClock = REAL_FEED_CLOCK;
 export function resetGeckoFeedsForTest(clock: FeedClock = REAL_FEED_CLOCK): void {
   for (const cache of feedCaches.values()) cache.close();
   feedCaches.clear(); tokenPoolsMemo.clear(); tokenPoolsPending.clear();
-  feedClock = clock;
+  feedClock = clock; servedAt = reserveAt = -Infinity;
 }
 
 /** Each operator note once per process, however many lanes are rebuilt. */
@@ -143,10 +144,51 @@ export interface GeckoReadOptions {
   fleet?: GeckoLane;
 }
 
+/**
+ * WHAT THE PAID SOURCE'S REFUSAL DOES NOT SAY OF THE PUBLIC ONE: its moment (a
+ * rate limit, an outage) and our contract with it (the plan, the key). The
+ * public index is offered to everybody without either, so it is asked then.
+ * Not for a bad request or a broken cache: those would be the same there.
+ *
+ * A refused plan used to end here, so as not to hide it. It hid something
+ * else: the paid plan ran out one night, and for a month no agent saw a single
+ * coin. It is said now instead: the log names the endpoint that was refused,
+ * and the heartbeat says that the coin data comes from the reserve (saidOf).
+ */
+const PUBLIC_MAY_HELP = /^(?:http-(?:401|403|408|429|5\d\d)|plan-restricted|provider-cooldown|network|timeout|unavailable)$/;
+
+/** A page that came through this lately says that the source is there: another page's failure is that page's. */
+const SERVED_LATELY_MS = 120_000;
+let servedAt = -Infinity, reserveAt = -Infinity;
+
+/** In the heartbeat's words (fleet-wrong.ts), from one finished read: which source is in use, and what is wrong with it. */
+function saidOf(result: FeedResult, paid: boolean): void {
+  const now = feedClock.now();
+  if (!result.failed) {
+    servedAt = now;
+    const reserve = paid && result.provider === "geckoterminal-public";
+    if (reserve) reserveAt = now;
+    // One plan may cover the lists and not the candles: while any of it comes
+    // from the reserve, that is what is said.
+    if (paid && !reserve && now - reserveAt < SERVED_LATELY_MS) return;
+    outside.uses({ coinData: paid && !reserve ? "paid" : "public" });
+    if (reserve) outside.wrong("coin-data", "on-reserve");
+    else outside.well("coin-data");
+    return;
+  }
+  if (now - servedAt < SERVED_LATELY_MS) return;
+  // Only what a source itself refused, the paid one's word first: no slot in
+  // time, or a page that could not be read, says nothing of the source.
+  const failure = result.primaryFailure ?? result.failure ?? "";
+  const why = ({ "http-429": "limit", "provider-cooldown": "limit", "plan-restricted": "plan", "http-401": "key" } as const)[failure]
+    ?? (/^(?:http-(?:403|5\d\d)|network|timeout)$/.test(failure) ? "unreachable" : null);
+  if (why === null) return;
+  outside.uses({ coinData: "none" });
+  outside.wrong("coin-data", why);
+}
+
 /** A separately offered public source, never a retry with another credential.
- * No fallback on rejected authority (401/403, a latched plan refusal), bad
- * requests, or broken cache. Both sources retain their own pacing, observation
- * age and 429 cooldowns. */
+ * Both sources retain their own pacing, observation age and 429 cooldowns. */
 async function readGecko<T extends FeedResult>(key: string, request: (source: GeckoSource, remainingMs: number) => Promise<T>, unavailable: (reason: string) => T, opts: GeckoReadOptions = {}): Promise<T> {
   const budget = Math.min(30_000, Math.max(0, opts.budgetMs ?? 30_000));
   const primary = geckoSource(), deadline = feedClock.now() + budget;
@@ -159,10 +201,11 @@ async function readGecko<T extends FeedResult>(key: string, request: (source: Ge
       }, failure => ({ ...unavailable(failure), provider: source.id }), deadline, { lane: opts.lane, route: opts.route });
     } catch { return { ...unavailable("cache-unavailable"), provider: source.id }; }
   };
-  const result = await read(primary);
-  if (primary.id !== "coingecko-pro" || !result.failed ||
-    !/^(?:http-(?:429|408|5\d\d)|provider-cooldown|network|timeout|unavailable)$/.test(result.failure ?? "")) return result;
-  return { ...await read(geckoSource({})), primaryFailure: result.failure };
+  const result = await read(primary), paid = primary.id === "coingecko-pro";
+  if (!paid || !result.failed || !PUBLIC_MAY_HELP.test(result.failure ?? "")) { saidOf(result, paid); return result; }
+  const reserve: T = { ...await read(geckoSource({})), primaryFailure: result.failure };
+  saidOf(reserve, paid);
+  return reserve;
 }
 
 /** CoinGecko's MAIN API (coins, search, trending), on the Pro key's own fixed origin. */

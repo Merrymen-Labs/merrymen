@@ -1,6 +1,6 @@
 import { fileTelegramPerpsPort } from "./perps/telegram-bridge";
 import { createLocalPerpsPort } from "./perps/telegram-local";
-import { EVIDENCE_BUDGET_MS, brainEvidence, readPoolEvidence } from "./venues/pool-evidence";
+import { EVIDENCE_BUDGET_MS, brainEvidence, evidenceBudgetMs, readPoolEvidence } from "./venues/pool-evidence";
 import { upsertRefusal, type RefusalRow } from "./venues/refusal-rows";
 import { errorText } from "./redact-urls";
 import { guardStdio } from "./redact-stdio";
@@ -14872,7 +14872,7 @@ async function main() {
               const reviewStartedAt = Date.now();
               const costRead = costContext ? entryCostResearch(costContext) : Promise.resolve(null);
               // The legs' hard backstop below, and a second's slack for the clock.
-              const legsMaxMs = EVIDENCE_BUDGET_MS + 2000;
+              const legsMs = evidenceBudgetMs(), legsMaxMs = legsMs + 2000;
               // Asked now, beside the cost quotes and the candle and trade legs,
               // and given up at their budget: it never holds the review past it.
               // Only while the tape row is sure to be current when the legs are
@@ -14910,7 +14910,7 @@ async function main() {
                 // clocks, which is a fault rather than a slow feed.
                 let timer: ReturnType<typeof setTimeout> | undefined;
                 const evidence = await Promise.race([
-                  readPoolEvidence(tape.poolId, focus.token, EVIDENCE_BUDGET_MS).catch(() => null),
+                  readPoolEvidence(tape.poolId, focus.token, legsMs).catch(() => null),
                   new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), legsMaxMs); }),
                 ]).finally(() => { if (timer) clearTimeout(timer); });
                 // The compact copy (pool-evidence.ts brainEvidence): the manager

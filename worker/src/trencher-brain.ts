@@ -25,6 +25,16 @@ export const TRENCH_H1_VOLUME_MIN = 25_000;
 export const TRENCH_TAPE_MAX_AGE_MS = 120_000;
 /** Tape pages kept for nominated coins, at most — the nomination book's own queue bound. */
 export const NOMINATED_PAGES_MAX = NOMINATE.queueMax;
+/**
+ * THE TAPE ON THE PUBLIC INDEX, which answers nine requests a minute for the
+ * whole fleet: the first pages of each list, and the pages of single coins two
+ * at a time, taking turns. All of it (seven lists and up to thirteen coins)
+ * would take every slot there is and more, and leave none for the candles and
+ * the trades a review reads before it may say buy. What passes the screen, and
+ * how old a page may be, is the same as ever.
+ */
+const LEAN_PAGES: ReadonlySet<string> = new Set(["trending_pools:1", "trending_pools:2", "pools:1", "new_pools:1", "new_pools:2"]);
+export const LEAN_COINS_A_MINUTE = 2;
 const NOMINATED_PREFIX = "nominated:";
 const EARLY_PREFIX = "early:";
 
@@ -102,6 +112,10 @@ export class TrenchTapeReader {
     if (focus !== "new-projects") this.pages.delete("new_pools:2");
   }
   private pages = new Map<string, { pools: GeckoPool[]; at: number }>();
+  /** The last refresh was answered by the public index alone. See LEAN_PAGES. */
+  private lean = false;
+  /** When a single coin's page was last asked for on the public index, answered or not: whose turn it is. */
+  private turns = new Map<string, number>();
   /** Lowercased addresses whose own token page rides on the tape. See setNominated. */
   private nominated = new Set<string>();
   /** Lowercased early-candidate addresses (early-candidates.ts). See setEarly. */
@@ -151,8 +165,18 @@ export class TrenchTapeReader {
    */
   async refreshNominated(): Promise<string[]> {
     const failures: string[] = [];
-    await Promise.all([...this.nominated].map(address => this.readNominated(address, failures)));
+    await Promise.all(this.coinsToRead().filter(c => c.nominated).map(c => this.readNominated(c.address, failures)));
     return failures;
+  }
+
+  /** The coins with a page of their own, those somebody asked for first. On the public index: the ones that waited longest. */
+  private coinsToRead(): { address: string; nominated: boolean }[] {
+    const coins = [...[...this.nominated].map(address => ({ address, nominated: true })), ...this.earlyToRead().map(address => ({ address, nominated: false }))];
+    if (!this.lean) return coins;
+    const turn = (c: { address: string }) => this.turns.get(c.address) ?? 0;
+    const next = coins.sort((a, b) => turn(a) - turn(b)).slice(0, LEAN_COINS_A_MINUTE);
+    this.turns = new Map(coins.map(c => [c.address, next.includes(c) ? this.now() : turn(c)]));
+    return next;
   }
 
   private async readNominated(address: string, failures: string[]): Promise<void> {
@@ -209,7 +233,7 @@ export class TrenchTapeReader {
   /** Read only the early pages — what a fresh offer asks for. One request per coin, none for the feeds. */
   async refreshEarly(): Promise<string[]> {
     const failures: string[] = [];
-    await Promise.all(this.earlyToRead().map(address => this.readEarly(address, failures)));
+    await Promise.all(this.coinsToRead().filter(c => !c.nominated).map(c => this.readEarly(c.address, failures)));
     return failures;
   }
 
@@ -332,26 +356,32 @@ export class TrenchTapeReader {
     const failures: string[] = [];
     const providers = new Set<"coingecko-pro" | "geckoterminal-public">();
     const primaryFailures = new Set<string>();
-    await Promise.all([
-      ...[1, 2, 3].flatMap(page =>
-        // NEW POOLS TOO: the list a coin is on before it trends. Page one only,
-        // shared fleet-wide by the feed cache like every other page.
-        ([...(["trending_pools", "pools"] as const), ...(page === 1 || (page === 2 && this.discoveryFocus === "new-projects") ? (["new_pools"] as const) : [])]).map(async feed => {
-          const key = `${feed}:${page}`;
-          try {
-            const r = await this.fetchPage(feed, { page });
-            if (!r.failed && (r.provider === "coingecko-pro" || r.provider === "geckoterminal-public")) providers.add(r.provider);
-            if (r.primaryFailure) primaryFailures.add(pageFailure(r.primaryFailure));
-            if (r.failed) failures.push(`${key}=${pageFailure(r.failure)}`);
-            else if (key !== "new_pools:2" || this.discoveryFocus === "new-projects") this.pages.set(key, { pools: r.pools, at: r.observedAt ?? this.now() });
-          } catch { failures.push(`${key}=unavailable`); }
-        })),
-      // Refreshed WITH the tape, on the tape's clock: a nominated page is
-      // never older than the feed pages it is read beside.
-      ...[...this.nominated].map(address => this.readNominated(address, failures)),
-      // Early pages ride the same clock, for the same reason.
-      ...this.earlyToRead().map(address => this.readEarly(address, failures)),
-    ]);
+    const readList = async ({ feed, page }: { feed: "trending_pools" | "pools" | "new_pools"; page: number }) => {
+      const key = `${feed}:${page}`;
+      try {
+        const r = await this.fetchPage(feed, { page });
+        if (!r.failed && (r.provider === "coingecko-pro" || r.provider === "geckoterminal-public")) providers.add(r.provider);
+        if (r.primaryFailure) primaryFailures.add(pageFailure(r.primaryFailure));
+        if (r.failed) failures.push(`${key}=${pageFailure(r.failure)}`);
+        else if (key !== "new_pools:2" || this.discoveryFocus === "new-projects") this.pages.set(key, { pools: r.pools, at: r.observedAt ?? this.now() });
+      } catch { failures.push(`${key}=unavailable`); }
+    };
+    const lists = [1, 2, 3].flatMap(page =>
+      // NEW POOLS TOO: the list a coin is on before it trends. Page one only,
+      // shared fleet-wide by the feed cache like every other page.
+      [...(["trending_pools", "pools"] as const), ...(page === 1 || (page === 2 && this.discoveryFocus === "new-projects") ? (["new_pools"] as const) : [])]
+        .map(feed => ({ feed, page }))).filter(l => !this.lean || LEAN_PAGES.has(`${l.feed}:${l.page}`));
+    // Refreshed WITH the tape, on the tape's clock: a nominated page is never
+    // older than the feed pages it is read beside. Early pages ride the same
+    // clock, for the same reason.
+    const readCoin = (c: { address: string; nominated: boolean }) => c.nominated ? this.readNominated(c.address, failures) : this.readEarly(c.address, failures);
+    if (this.lean) {
+      // One page after another: a review that wants its candles then waits for
+      // one page of the tape, and not for the whole of it.
+      for (const list of lists) await readList(list);
+      for (const coin of this.coinsToRead()) await readCoin(coin);
+    } else await Promise.all([...lists.map(readList), ...this.coinsToRead().map(readCoin)]);
+    if (providers.size > 0) this.lean = !providers.has("coingecko-pro");
     return { ...this.snapshot(), failures, providers: [...providers].sort(), primaryFailures: [...primaryFailures].sort() };
   }
 }

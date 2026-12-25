@@ -218,6 +218,8 @@ Look for one `[gecko] coingecko-pro fleet lane: 800 ms spacing …` line per
 child and one `local lane: 2600 ms` line on web. A `[gecko] coingecko-pro
 refused <family> … for 1h` line means that endpoint is not on the plan, or the
 key is wrong; latches are per key, so a corrected key and a restart clear them.
+Until then the free public index answers in its place, with fewer pages: the
+heartbeat's list says `coin-data on-reserve`.
 
 ### Decision research for chosen accounts (optional; nobody by default)
 
