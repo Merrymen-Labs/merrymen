@@ -124,7 +124,7 @@ describe("the Live trading switch", () => {
   });
 
   it("and Settings reads the hold from it, and the practice switch from what is saved", () => {
-    const src = readFileSync(new URL("../terminal/screens/Settings.tsx", import.meta.url), "utf8");
+    const src = readFileSync(new URL("../world/logic/useSettingsForm.ts", import.meta.url), "utf8");
     assert.match(src, /const liveHold = liveHoldOf\(liveBlocker\);/);
     assert.match(src, /liveTradingWords\(liveTradingVal, liveHold, view\.values\.paperTradingEnabled \?\? d\.paperTradingEnabled\)/);
   });

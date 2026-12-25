@@ -119,8 +119,10 @@ describe("trencher goes live only when the owner says so", () => {
   it("the remedy is reachable from the settings page", () => {
     // The flag had an API branch and no input, so the one action that would fix
     // it could not be taken. Same class as ponsAdapterAddress.
+    const form = readFileSync(new URL("../../web/src/world/logic/useSettingsForm.ts", import.meta.url), "utf8");
+    assert.match(form, /body\.trencherLiveEnabled = trencherLive;/, "what the control says is saved");
     const page = readFileSync(new URL("../../web/src/terminal/screens/Settings.tsx", import.meta.url), "utf8");
-    assert.match(page, /trencherLiveEnabled/, "no control means no remedy");
+    assert.match(page, /checked=\{trencherLiveVal\}\s+onChange=\{\(e\) => setTrencherLive\(e\.target\.checked\)\}/, "no control means no remedy");
   });
 
   it("is OFF by default — spending real money is opt-in", async () => {

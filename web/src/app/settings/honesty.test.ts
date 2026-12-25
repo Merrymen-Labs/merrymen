@@ -23,7 +23,9 @@ import { EN } from "@/lib/messages/en";
  * that never fired.
  */
 
-const SRC = readFileSync(new URL("../../terminal/screens/Settings.tsx", import.meta.url), "utf8");
+/** The form's logic and its drawing, in that order: what one sends the other shows. */
+const SRC = readFileSync(new URL("../../world/logic/useSettingsForm.ts", import.meta.url), "utf8")
+  + readFileSync(new URL("../../terminal/screens/Settings.tsx", import.meta.url), "utf8");
 
 /**
  * The same source with comments removed.

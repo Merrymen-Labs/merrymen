@@ -355,8 +355,14 @@ describe("the Settings screen's answer to bot_claimed", () => {
     const at = src.indexOf("{botClaimed && (");
     assert.ok(at > 0);
     const keep = src.slice(at, src.indexOf("Keep it there", at));
-    assert.match(keep, /setDraft\(\(\{ telegramBotToken: _kept, \.\.\.rest \}\) => rest\);/);
-    assert.match(keep, /setBotClaimed\(null\);/);
+    assert.match(keep, /onClick=\{keepBotThere\}/);
     assert.match(keep, /Nothing has been saved yet\./, "and the owner is told the save did not land");
+    // What the button does is with the rest of the form's logic.
+    const form = readFileSync(new URL("../../../world/logic/useSettingsForm.ts", import.meta.url), "utf8");
+    const does = form.slice(form.indexOf("function keepBotThere()"));
+    assert.ok(does.startsWith("function keepBotThere()"));
+    const body = does.slice(0, does.indexOf("\n  }"));
+    assert.match(body, /setDraft\(\(\{ telegramBotToken: _kept, \.\.\.rest \}\) => rest\);/);
+    assert.match(body, /setBotClaimed\(null\);/);
   });
 });

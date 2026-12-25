@@ -17,7 +17,7 @@ const read = (p: string) =>
 
 describe("the token-add forms refuse the energy reserve", () => {
   it("SETTINGS REFUSES IT BEFORE THE DRAFT LIST GROWS", () => {
-    const src = read("./screens/Settings.tsx");
+    const src = read("../world/logic/useSettingsForm.ts");
     const at = src.indexOf("function addToken()");
     assert.ok(at > 0);
     const body = src.slice(at, src.indexOf("setTokens([...current, candidate])", at));
@@ -33,7 +33,7 @@ describe("the token-add forms refuse the energy reserve", () => {
   });
 
   it("neither refusal talks about price", () => {
-    for (const p of ["./screens/Settings.tsx", "./screens/CreateAgent.tsx"]) {
+    for (const p of ["../world/logic/useSettingsForm.ts", "./screens/Settings.tsx", "./screens/CreateAgent.tsx"]) {
       const src = read(p);
       for (const line of src.split("\n").filter((l) => l.includes("your agent's energy, not a coin it trades"))) {
         assert.doesNotMatch(line, /\bprice\b|\breturns\b|\bprofit/i, `${p}: ${line.trim()}`);

@@ -39,8 +39,9 @@ it("self-hosted: unless the install switched it off", async () => {
 });
 
 it("the Settings page shows the Fomo section only once the answer is yes", () => {
+  const form = readFileSync(new URL("../../../../world/logic/useSettingsForm.ts", import.meta.url), "utf8");
+  assert.match(form, /setFomoOn\(d\?\.fomo === true\)/);
   const src = readFileSync(new URL("../../../../terminal/screens/Settings.tsx", import.meta.url), "utf8");
-  assert.match(src, /setFomoOn\(d\?\.fomo === true\)/);
   const open = src.indexOf("{fomoOn === true && (<>");
   const heading = src.indexOf("fomo research · traders, coins and theses");
   const close = src.indexOf("</>)}", heading);

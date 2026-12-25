@@ -27,6 +27,7 @@ before(async () => {
   g.document = boot.window.document;
   ({ testDom, json } = await import("./test-dom"));
   const settingsPath = fileURLToPath(new URL("./screens/Settings.tsx", import.meta.url));
+  const formPath = fileURLToPath(new URL("../world/logic/useSettingsForm.ts", import.meta.url));
   const loader = Module as unknown as { _load: (id: string, parent: { filename?: string }, isMain: boolean) => unknown };
   const load = loader._load;
   const intercepted = mock.method(loader, "_load", function (this: typeof loader, id: string, parent: { filename?: string }, isMain: boolean) {
@@ -36,8 +37,9 @@ before(async () => {
       if (id === "../HolderLink") return { HolderLink: () => null };
       if (id === "../XPosting") return { XPosting: () => null };
       if (id === "../AgentImageField") return { AgentImageField: () => null };
-      if (id === "../tier") return { loadTier: async () => null };
     }
+    // The form's logic reads the tier; no token balance in these tests.
+    if (parent?.filename === formPath && id === "@/terminal/tier") return { loadTier: async () => null };
     return load.call(this, id, parent, isMain);
   });
   try {

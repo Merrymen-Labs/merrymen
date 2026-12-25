@@ -68,7 +68,7 @@ describe("an unset basket is the default basket, not an empty one", () => {
 });
 
 describe("the settings screen writes both gates", () => {
-  const settings = code(src("./screens/Settings.tsx"));
+  const settings = code(src("../world/logic/useSettingsForm.ts") + src("./screens/Settings.tsx"));
 
   it("ADDING A TOKEN ALSO SELECTS IT — the write that never happened", () => {
     // EXECUTED, not matched. The first version of this asserted that
@@ -135,7 +135,7 @@ describe("the copy stops promising things it cannot deliver", () => {
   });
 
   it("and the class-route hint points where the control actually is", () => {
-    const settings = src("./screens/Settings.tsx");
+    const settings = src("../world/logic/useSettingsForm.ts") + src("./screens/Settings.tsx");
     assert.doesNotMatch(settings, /turn on the class route below/, "it is above, in another block");
   });
 });
