@@ -85,6 +85,17 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 .o-in .mw-paper .mw-rows{margin:10px 0 18px}
 .o-pairs{margin:2px 0 14px 30px}.o-pairs>div{display:flex;flex-wrap:wrap;gap:0 10px;margin:0 0 7px}.o-pairs dt{color:var(--quiet)}.o-pairs dt::after{content:":"}.o-pairs dd{margin:0;min-width:0;font-weight:650;overflow-wrap:anywhere}
 .o-post{margin:14px 0 18px;font-weight:600;font-size:19px;line-height:1.36;white-space:pre-wrap;overflow-wrap:anywhere}
+/* a board that is only a link: it is drawn without any code */
+.o .o-board{display:inline-flex;align-items:center;gap:10px;min-height:50px;margin:0 0 8px;padding:9px 20px 10px;border:3.2px solid var(--ink);border-radius:5px 12px 6px 10px/9px 5px 11px 6px;background:#fff1d6;box-shadow:0 8px 0 -3.2px #c98f55,0 8px 0 0 var(--ink);color:var(--ink);font-family:var(--big);font-weight:800;font-synthesis:none;font-size:calc(23px/var(--big-k));line-height:1.1;text-decoration:none;transition:transform .4s var(--spring)}.o .o-board-s{min-height:44px;padding:6px 15px 7px;font-size:calc(19px/var(--big-k))}
+.o .o-board:active{transform:translateY(5px) rotate(-.8deg);transition-duration:.06s}@media(hover:hover){.o .o-board:hover{background:var(--gold)}}
+/* ways to do one thing: a name that opens, a line drawn by hand under each */
+.o-ways{margin:6px 0 0;padding:0;list-style:none}.o-way{scroll-margin-top:20px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 8'%3E%3Cpath d='M-4 4C30 1.8 70 6 120 4S200 2 244 4' fill='none' stroke='%236b4296' stroke-width='3'/%3E%3C/svg%3E") 0 100%/240px 8px repeat-x}
+.o-way summary{min-height:56px}.o-way summary h3{margin:0;font-size:calc(23px/var(--big-k));color:var(--num)}.o-way-in{padding:0 0 18px 30px}.o-way-in>:last-child{margin-bottom:0}.o-more{margin-top:8px}
+.o-command{margin:0 0 18px}.o-command pre{margin:0 0 6px}.o-copy{display:inline-flex;align-items:center;gap:8px;min-height:32px}.o-copy-note{display:block;margin-top:4px;color:var(--soft);font-size:16px}
+.o-steps{margin:22px 0 18px}.o-steps li{margin:0 0 9px;padding-left:4px}.o-steps li::marker{color:var(--gold);font-family:var(--big);font-weight:800}
+.o .o-file{font-size:calc(21px/var(--big-k));overflow-wrap:anywhere}.o-in>section+.o-quiet{margin-top:24px}
+.o-address{display:block;margin:0 0 9px;font-size:21px;font-weight:700;user-select:all;-webkit-user-select:all}
+.o-robots{color:var(--quiet);font-size:16px}.o-robots h2{font-size:calc(20px/var(--big-k))}.o-in li{overflow-wrap:anywhere}
 /* boxes to tick, each with what it means under its name */
 .o-ticks{margin:14px 0;padding:0;list-style:none}.o-ticks>li{margin:0 0 14px}.o-ticks strong{font-weight:750}.o-ticks .mw-tag{margin-left:3px}
 .o-own{display:block}
