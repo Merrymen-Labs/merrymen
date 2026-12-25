@@ -33,6 +33,14 @@ describe("a stranger", () => {
     await p.press(/^Keep /); assert.equal(at(), "/create#connect"); says(p, w("cHead", name), w("cWhy")); assert.deepEqual(wrote(p), []); assert.deepEqual(privy.asked, [], "a page that opens asks nobody to sign in");
     await p.press("With email"); assert.deepEqual(privy.asked, ["login email"]); says(p, w("cAuthEmail")); await act(async () => privy.set({ who: "email" })); await settle(12); assert.deepEqual(wrote(p), ["POST /api/auth/privy"]); assert.deepEqual(privy.asked, ["login email", "personal_sign"]); says(p, w("cDone"));
   }));
+  it("the first page of a visit leaves the focus alone; the one after signing in takes it, also when the account was read in between", () => visit("/create#connect", { face: true, kept: { name: "Moss", step: "connect" } }, async (p) => {
+    const front = () => p.container.querySelector(".fi-front"); says(p, w("cHead")); assert.notEqual(document.activeElement, front());
+    await p.press("With email"); await act(async () => privy.set({ who: "email" })); await settle(12); await p.become({ reading: true }); says(p, FIRST.vWait); await p.become({ signedIn: true }); await settle(12); says(p, w("nHead")); assert.ok(front()); assert.equal(document.activeElement, front());
+  }));
+  it("what the server sends says to a browser without scripts why nothing can be pressed, and to nobody else", async () => {
+    const p = await open("/create", First, {}, { sent: true, answer: server({ opening: "trade" }).answer });
+    try { await settle(12); assert.match(p.markup, /<noscript><p class="fhill-mute">This page needs scripts, and this browser has them switched off\.<\/p><\/noscript>/); assert.doesNotMatch(p.container.querySelector(".fhill-in")!.outerHTML.replace(/<noscript>.*?<\/noscript>/g, ""), /needs scripts/); } finally { await p.done(); }
+  });
   it("a name our service would not take is said where it is written, and goes no further", () => visit("/create", {}, async (p) => {
     const write = (name: string) => typed(p.dom, p.container.querySelector<HTMLInputElement>(".fi-name-in")!, name);
     for (const name of ["🏹", "007", "<b>Hob</b>"]) { await write(name); assert.ok(!p.text().includes(w("mBadName")), "nothing is said while they write"); await p.press(/^Keep /); assert.equal(at(), "/create#meet"); says(p, w("mBadName")); }

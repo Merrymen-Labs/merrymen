@@ -138,8 +138,8 @@ export default function First(): ReactNode {
   };
   // A page comes in when a step follows another. The first one of a visit just stands there: somebody may be reading it since the server sent it.
   const stood = useRef(view), follows = useRef(false); if (stood.current !== view) { follows.current = stood.current !== "reading"; stood.current = view; }
-  // A new page starts at its top, and whoever listens to it hears it from the beginning.
-  const was = useRef<View | null>(null); useEffect(() => { const first = was.current === null || was.current === "reading"; was.current = view; if (first || view === "reading") return; const e = ref.current; e?.closest(".fhill")?.scrollTo({ top: 0 }); e?.focus({ preventScroll: true }); }, [view, ref]);
+  // A new page starts at its top, and whoever listens to it hears it from the beginning: also the one that comes after a look at the account, as after signing in.
+  const was = useRef<View | null>(null); useEffect(() => { if (view === "reading") return; const first = was.current === null; was.current = view; if (first) return; const e = ref.current; e?.closest(".fhill")?.scrollTo({ top: 0 }); e?.focus({ preventScroll: true }); }, [view, ref]);
   const inSky = THEIRS.has(view) ? theirs : view === "connect" || view === "key" || view === "stones" || landing ? shown : null;
   // How much sky there is. In a low window they stand on the right and their name on the left; in a very low one, on the narrowest phones and with large letters, it stands on the hill. Where the lantern and the rope hang, it hangs under them or not at all.
   const large = useLarge() && !wide, beside = !wide && low === 1, flat = wide && h < 560, tiny = !wide && (w < 340 || low === 2 || large), small = !wide && edge < 400, hangs = !!c.grant || THEIRS.has(view), big = wide ? (flat ? 60 : w < 1240 ? 118 : 150) : beside ? 64 : small ? 58 : 88, skyOf = ["fi-sky fi-sky-name", beside ? "fi-sky-left" : small ? "fi-sky-low" : flat ? "fi-sky-flat" : wide && hangs && "fi-sky-under", beside && hangs && "fi-sky-hangs"].filter(Boolean).join(" ");
