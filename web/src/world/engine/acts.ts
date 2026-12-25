@@ -30,8 +30,8 @@ export type Set = {
 };
 
 const G = 9.6, V = (x: number, y: number, z: number) => new Vector3(x, y, z), W = new Vector3();
-/** Where he stands on the page: between these two lines, whatever the window. */
-const lines = (s: Set) => { const g = s.stage.goal; return s.wide ? { top: g.y + g.h - 250 - 372 * 1.06, foot: g.y + g.h - 64, full: g.y + 26 } : { top: g.y + 214, foot: g.y + g.h - 12, full: g.y + 14 }; };
+/** Where he stands on the page: between these two lines, whatever the window. A high phone keeps its number over his head; a low one has no room for both, so he comes up in front of it. */
+const lines = (s: Set) => { const g = s.stage.goal; return s.wide ? { top: g.y + g.h - 250 - 372 * 1.06, foot: g.y + g.h - 64, full: g.y + 26 } : { top: g.y + Math.min(214, Math.max(46, g.h - 262)), foot: g.y + g.h - 12, full: g.y + 14 }; };
 const solid = (s: Set, shape: Shape, ink = 1.4) => { const g = shape.geometry(), a = new Mesh(g, paint(s.stage.light, s.stage.air, { shadow: true })), b = new Mesh(g, inkLine(s.stage.light, s.stage.air, ink)), q = new Group(); q.add(a, b); q.traverse((o) => { o.frustumCulled = false; }); s.film().later(() => { q.removeFromParent(); g.dispose(); a.material.dispose(); b.material.dispose(); }); return q; };
 const coinFor = (s: Set, a: Act, usd: boolean, size: number, px = 256) => { const c = new Coin(s.stage.light, s.stage.air, usd ? { tag: "$", seed: "usd", kind: "usd", wood: a.practice } : { tag: a.coin?.tag ?? "?", seed: a.coin?.seed ?? "", wood: a.practice }, size, px); s.film().later(() => c.dispose()); return c; };
 const put = (s: Set, o: Group | Mesh) => { s.stage.scene.add(o); s.film().later(() => o.removeFromParent()); return o; };
@@ -70,7 +70,7 @@ function* star(s: Set, at: Vector3, colour: string, secs: number): Script {
 }
 /** His eyes, across the whole picture, for less than half a second. */
 function* eyes(s: Set, colour: string): Script {
-  const { me, stage } = s, g = stage.goal, tall = s.wide ? 190 : 118, top = Math.round(s.wide ? g.y + g.h * 0.4 : g.y + 226), cam = new PerspectiveCamera(16, 2, 0.05, 20), at = new Vector3(), fwd = new Vector3();
+  const { me, stage } = s, g = stage.goal, tall = s.wide ? 190 : 118, top = Math.round(g.y + (s.wide ? g.h * 0.4 : Math.min(226, Math.max(64, g.h - tall - 74)))), cam = new PerspectiveCamera(16, 2, 0.05, 20), at = new Vector3(), fwd = new Vector3();
   me.feel("firm"); s.see("you"); me.attend.to = 1;
   me.play("idle", { soft: 0.12 }); me.also(null); const aim = () => { me.head.updateWorldMatrix(true, false); me.head.localToWorld(at.set(0, 0.05, 0.05)); fwd.set(Math.sin(me.root.rotation.y * 0.35), 0, Math.cos(me.root.rotation.y * 0.35)); const d = (s.wide ? 0.33 : 0.25) / (2 * Math.tan((16 * Math.PI) / 360) * (g.w / tall)); cam.position.copy(at).addScaledVector(fwd, d + 0.05); cam.up.set(0.05, 1, 0); cam.lookAt(at); };
   const SECS = 0.5, b = { top, tall, cam, colour: new Color(colour) }, open = (k: number) => { b.tall = Math.max(1, tall * k); b.top = top + (tall - b.tall) / 2; };

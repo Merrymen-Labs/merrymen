@@ -30,6 +30,8 @@
 .fbeat-eyes > svg { position: absolute; left: -2%; width: 104%; height: 26px; fill: #fff6e6; stroke: #120f12; stroke-width: 3; } .fbeat-eyes > svg:first-child { top: -14px; transform: scaleY(-1); } .fbeat-eyes > svg:last-child { bottom: -14px; }
 .fbeat-eyes > svg { filter: drop-shadow(0 0 0 #120f12); } .fbeat-eyes > i { position: absolute; inset: 0; background: linear-gradient(90deg, #120f12d9, #120f1200 16% 84%, #120f12d9); }
 @keyframes fbeat-eyes { 0% { transform: scaleY(0); } 14%, 86% { transform: none; } 100% { transform: scaleY(0); } }
+/* In a low window he stands at the right, so what is shouted stands at the left of him, and higher. */
+@media (max-width: 899px) and (max-height: 800px) { .fbeat-slam { top: 27%; } .fbeat-shout { right: auto; left: 22px; top: 118px; } }
 @media (prefers-reduced-motion: reduce) { .fbeat { display: none; } }
 
 /* ── the page, layer on layer ─────────────────────────────────────────── */
