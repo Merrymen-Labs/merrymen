@@ -599,6 +599,38 @@ export function suppressionKey(kind: string, sellToken?: string, buyToken?: stri
   return `${kind}:${(sellToken ?? "").toLowerCase()}->${(buyToken ?? "").toLowerCase()}`;
 }
 
+/** How long a sale the chain has turned back is left closed, minutes: the first time, the second … and from then on. */
+export const SALE_CLOSED_MIN = [15, 30, 60, 120, 240] as const;
+
+/**
+ * WHICH TRADES ARE CLOSED after a refusal retrying cannot fix, by
+ * `suppressionKey`, with the class that closed them.
+ *
+ * A BUY stays closed until `clear` (the next arm): it is a wish, and there are
+ * others. WHAT BRINGS MONEY HOME IS CLOSED FOR A WHILE ONLY, because what is
+ * held has one way out and "cannot be fixed" is a judgement about this moment:
+ * an account is funded, a pool is filled again, a coin lets go of its holders.
+ */
+export class ClosedTrades {
+  private readonly closed = new Map<string, { rule: RevertClass; until: number; times: number }>();
+
+  /** The class that keeps this trade closed, or undefined when it is open. */
+  get(key: string, now = Date.now()): RevertClass | undefined {
+    const c = this.closed.get(key);
+    return c && now < c.until ? c.rule : undefined;
+  }
+  /** Close it. Answers after how many minutes it may be tried again, null for not before the next arm. */
+  close(key: string, rule: RevertClass, home: boolean, now = Date.now()): number | null {
+    const times = (this.closed.get(key)?.times ?? 0) + 1;
+    const minutes = home ? SALE_CLOSED_MIN[Math.min(times, SALE_CLOSED_MIN.length) - 1]! : null;
+    this.closed.set(key, { rule, until: minutes === null ? Infinity : now + minutes * 60_000, times });
+    return minutes;
+  }
+  clear(): void {
+    this.closed.clear();
+  }
+}
+
 /**
  * The legs of an intent, for the key above. ONE derivation, TWO callers.
  *

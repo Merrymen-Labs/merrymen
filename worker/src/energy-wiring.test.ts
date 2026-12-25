@@ -82,7 +82,7 @@ describe("the forks that start NEW autonomous work ask", () => {
     const decided = loop.indexOf("await ensureDecision(");
     assert.ok(withheld > 0 && decided > withheld, "withheld with `continue` BEFORE any decision row exists");
     assert.match(loop, /if \(!tradeConsumesSnapshot\(facts\?\.status\)\) await refundEntry\(energyClaim\);/);
-    assert.match(loop, /await processIntent\(intent, equityUsdg, !bookIncomplete\);/, "exits keep the path they always had");
+    assert.match(loop, /\} else \{[^}]*const facts = await processIntentReporting\(intent, equityUsdg, !bookIncomplete\);\s*strategy\.carriedOut\?\.\(intent, facts\?\.status \?\? null\);\s*\}/, "exits go out without a claim, and the strategy hears what came of them");
   });
 
   it("THE CLASS ENTRIES: the same filter, and the gate is told when entries are closed", () => {

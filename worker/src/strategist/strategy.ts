@@ -480,20 +480,44 @@ export interface PerpEntryInput {
   caps: PerpBoundaryCaps;
 }
 
+/**
+ * A SALE THAT IS OUT, or that nobody has told us the end of, is left alone for
+ * this long: longer than the loop takes to ask the chain about an operation it
+ * lost sight of (index.ts STRANDED_INTERVAL_SEC). If the holding is still there
+ * after that, it is proposed again. That can never sell the same coins twice:
+ * an operation still waiting carries the same nonce as the new one, so the
+ * chain takes one of the two, and after one that landed there is nothing left
+ * to sell.
+ */
+const SALE_OUT_MS = 6 * 60_000;
+/** A sale that was refused or turned back is proposed again after these, the last one for good. */
+const SALE_AGAIN_MS = [45_000, 2 * 60_000, 5 * 60_000, 10 * 60_000, 20 * 60_000, 30 * 60_000] as const;
+/** The words of a row whose sale has happened, or may have. */
+const SALE_OUT: ReadonlySet<string | null> = new Set(["landed", "submitted", "paper"]);
+
 export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
   const now = cfg.now ?? Date.now;
   const note = cfg.onNote ?? (() => {});
   const name = `llm-strategist(${cfg.driver.name})`;
   let lastDecisionAt: number | null = null;
   /**
-   * Symbols whose floor sell is already on its way.
+   * THE FLOOR'S AND THE CEILING'S SALES, from when they are proposed until the
+   * holding has left the book, which is what "it filled" looks like from here.
    *
-   * Without this the same position is re-proposed on every tick for the one or
-   * two ticks a fill takes to land, and the agent sells the same holding twice.
-   * Cleared when the holding leaves the book, which is what "it filled" looks
-   * like from here.
+   * A sale on its way is not proposed again: without that the same position
+   * would be sold a second time in the one or two ticks a fill takes to land.
+   * But a sale that did not happen has sold nothing, and the position goes on
+   * falling: refused, or turned back by the chain, it is proposed again, a
+   * little later each time (SALE_AGAIN_MS). And one that nobody heard the end
+   * of is proposed again once the chain has been asked about it (SALE_OUT_MS).
    */
-  const floorFired = new Set<string>();
+  const leaving = new Map<string, { sale: TradeIntent; tries: number; again: number }>();
+  /** Proposed, and until somebody says more, on its way. */
+  const sell = (symbol: string, sale: TradeIntent, t: number): TradeIntent => {
+    leaving.set(symbol, { sale, tries: (leaving.get(symbol)?.tries ?? 0) + 1, again: t + SALE_OUT_MS });
+    return sale;
+  };
+  const onItsWay = (symbol: string, t: number): boolean => t < (leaving.get(symbol)?.again ?? 0);
   /**
    * The locked symbols the owner has already been warned about, for the gate
    * set they were warned under (`cannotBuy`, sorted and joined) — so a withheld
@@ -551,7 +575,7 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
       // why the guard below reads the owner's number and not the holding's.
       for (const [symbol, h] of snap.holdings) {
         if (!cfg.stopLossBps || cfg.stopLossBps <= 0) break;
-        if (floorFired.has(symbol)) continue;
+        if (onItsWay(symbol, t)) continue;
         // A stale price is last session's number, not a loss. An absent cost is
         // not a gain and not a loss — the same rule steady-basket already uses,
         // because reading null as zero would make every holding look like a
@@ -565,17 +589,16 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
         const level = h.stopFloorBps && h.stopFloorBps > 0 ? h.stopFloorBps : cfg.stopLossBps;
         const lossBps = Number(((cost - h.valueUsdg) * 10_000n) / cost);
         if (lossBps < level) continue;
-        floorFired.add(symbol);
         return {
           intents: [
-            {
+            sell(symbol, {
               kind: "swap",
               target: cfg.universe.swapRouter,
               sellToken: h.token,
               buyToken: cfg.universe.usdg,
               sellAmountRaw: h.rawBalance,
               notionalUsdg: h.valueUsdg,
-            },
+            }, t),
           ],
           why: [
             {
@@ -610,7 +633,7 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
       // room a position needs to be wrong in, and a profit is not being wrong.
       for (const [symbol, h] of snap.holdings) {
         if (!cfg.takeProfitBps || cfg.takeProfitBps <= 0) break;
-        if (floorFired.has(symbol)) continue;
+        if (onItsWay(symbol, t)) continue;
         if (h.priceStale) continue;
         const cost = h.costUsdg ?? null;
         if (cost === null || cost <= 0n) continue;
@@ -618,17 +641,16 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
         if (h.valueUsdg <= cost) continue;
         const gainBps = Number(((h.valueUsdg - cost) * 10_000n) / cost);
         if (gainBps < cfg.takeProfitBps) continue;
-        floorFired.add(symbol);
         return {
           intents: [
-            {
+            sell(symbol, {
               kind: "swap",
               target: cfg.universe.swapRouter,
               sellToken: h.token,
               buyToken: cfg.universe.usdg,
               sellAmountRaw: h.rawBalance,
               notionalUsdg: h.valueUsdg,
-            },
+            }, t),
           ],
           why: [{ code: "take-profit", symbol, gainBps, usdgRaw: h.valueUsdg, costRaw: cost }],
         };
@@ -638,7 +660,7 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
       // AN UNREAD ONE HAS NOT LEFT IT: it is absent only because its balance did
       // not come back (Snapshot.unreadHeld). Released on that, the floor would
       // fire a second full sell the tick it reads again.
-      for (const s of [...floorFired]) if (!snap.holdings.has(s) && !snap.unreadHeld?.has(s)) floorFired.delete(s);
+      for (const s of [...leaving.keys()]) if (!snap.holdings.has(s) && !snap.unreadHeld?.has(s)) leaving.delete(s);
 
       // ── NO BUYS WHILE THE DRAWDOWN BREAKER IS TRIPPED ─────────────────
       //
@@ -1070,6 +1092,12 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
             ? { code: "model-held", held, considered: actions.length, dropped: rejected.length + locked.length }
             : undefined;
       return idle ? { intents, why: intents.map(() => null), idle } : intents;
+    },
+    carriedOut(sale, status) {
+      if (SALE_OUT.has(status)) return;
+      for (const l of leaving.values()) {
+        if (l.sale === sale) l.again = now() + SALE_AGAIN_MS[Math.min(l.tries, SALE_AGAIN_MS.length) - 1]!;
+      }
     },
   };
 }

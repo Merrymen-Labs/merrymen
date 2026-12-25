@@ -113,7 +113,7 @@ import { outside } from "./fleet-wrong";
 import { Aside } from "./model-wait";
 import { fillFromDeltas, netTokenDeltas, slippageBpsAgainst, type ReceiptLog } from "./fills";
 import { belowFloorBps, checkDelivery, describeDelivery } from "./delivery";
-import { classifyRevert, suppressionKey, suppressionLegs } from "./revert";
+import { ClosedTrades, classifyRevert, suppressionKey, suppressionLegs } from "./revert";
 import { bookAddresses, custodyAddressesOf, provenanceCurves, strandedBasisSymbols, unreadHeldOnRecord } from "./custody";
 import { SponsorRefused } from "./paymaster";
 import { DROP_PROOF_CONFIRMATIONS, findDroppedOps, findOrphanOps, resolveSubmittedOps, type RawLog, type ReconcileChain } from "./inflight-reconcile";
@@ -3692,9 +3692,10 @@ async function main() {
    *
    * suppressionKey (kind + token pair) -> the RevertClass that closed it, so a
    * refusal names itself in the tape instead of looking like a strategy that
-   * quietly stopped proposing. Cleared at every arm.
+   * quietly stopped proposing. Cleared at every arm; what brings money home is
+   * closed for a while only (revert.ts ClosedTrades).
    */
-  const suppressedIntents = new Map<string, string>();
+  const suppressedIntents = new ClosedTrades();
   /**
    * The same idea WITH AN EXPIRY, for what our own checks refuse before
    * signing (GasRefused, SponsorRefused): a buy refused that way is not
@@ -12261,11 +12262,13 @@ async function main() {
         // Shared with the READ site above — see suppressionLegs. Fixing this
         // derivation here alone is what silently disabled curve suppression.
         const key = suppressionKey(intent.kind, ...suppressionLegs(intent));
-        suppressedIntents.set(key, revertVerdict.rule);
+        const again = suppressedIntents.close(key, revertVerdict.rule, bringsHome(intent, limits, lastHeldLegs));
         await addEvent(
           agentId,
           "warn",
-          `${intent.kind} ${revertVerdict.rule} — not retried again until the next arm, because retrying cannot fix it`,
+          again === null
+            ? `${intent.kind} ${revertVerdict.rule} — not retried again until the next arm, because retrying cannot fix it`
+            : `${intent.kind} ${revertVerdict.rule} — I try this sale again in ${again} minutes`,
         );
       }
       // WHAT THE REVERT COST, AND WHO PAID IT. A reverted operation still burns
@@ -15639,6 +15642,7 @@ async function main() {
         whyCode: w?.code,
       });
       if (!stamped.ok) {
+        if (!entry) strategy.carriedOut?.(intent, null);
         fomoChild.settleEntry(followGate, null, intent.decisionId);
         await refundEntry(energyClaim);
         tgSettleGroupEntry(groupEntry, intent.decisionId, null);
@@ -15668,7 +15672,9 @@ async function main() {
         // A sale that empties a coin bought through a group may earn one
         // "out of that one" line once its row lands (tgNoteTradeRow).
         tgWatchExit(intent, w, positions);
-        await processIntent(intent, equityUsdg, !bookIncomplete);
+        const facts = await processIntentReporting(intent, equityUsdg, !bookIncomplete);
+        // A sale that did not go out is asked for again (Strategy.carriedOut).
+        strategy.carriedOut?.(intent, facts?.status ?? null);
       }
     }
 

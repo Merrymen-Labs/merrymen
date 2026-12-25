@@ -3,6 +3,7 @@ import test, { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
 import { encodeErrorResult, parseAbi, toFunctionSelector } from "viem";
 import {
+  ClosedTrades,
   PATTERN_SOURCES,
   PONS_ERROR_SELECTORS,
   classifyRevert,
@@ -110,6 +111,19 @@ test("the suppression key is about MEANING, not object identity", () => {
   assert.equal(a, suppressionKey("swap", "0xaaa", "0xbbb"), "case must not create a second key");
   assert.notEqual(a, suppressionKey("swap", "0xBBB", "0xAAA"), "direction matters — a sell is not the buy");
   assert.notEqual(a, suppressionKey("transfer", "0xAAA", "0xBBB"), "so does the kind");
+});
+
+test("A SALE THE CHAIN TURNED BACK IS CLOSED FOR A WHILE, a buy until the next arm", () => {
+  const closed = new ClosedTrades(), min = 60_000;
+  assert.equal(closed.close("swap:coin->usdg", "no-liquidity", true, 0), 15);
+  assert.equal(closed.close("swap:usdg->coin", "no-liquidity", false, 0), null);
+  assert.equal(closed.get("swap:coin->usdg", 14 * min), "no-liquidity");
+  assert.equal(closed.get("swap:coin->usdg", 15 * min), undefined, "it is tried again");
+  assert.equal(closed.get("swap:usdg->coin", 1e12), "no-liquidity");
+  const waits = [1, 2, 3, 4, 5].map(() => closed.close("swap:coin->usdg", "allowance", true, 0));
+  assert.deepEqual(waits, [30, 60, 120, 240, 240], "a little later each time, and never for good");
+  closed.clear();
+  assert.equal(closed.get("swap:usdg->coin", 0), undefined);
 });
 
 /**
