@@ -3,7 +3,6 @@
  * owner's money, so its words are held here rather than read once in a review.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { liveHoldOf, liveTradingWords, realTradingHeld, type LiveHold } from "./live-trading-words";
 import { liveBlockerText, type RefuseRule } from "@merrymen/core";
@@ -116,16 +115,6 @@ describe("the Live trading switch", () => {
     assert.equal(realTradingHeld("sells-only"), false);
   });
 
-  it("App hands Settings the worker's reason, from the answer the desk reads", () => {
-    const app = readFileSync(new URL("../terminal/App.tsx", import.meta.url), "utf8");
-    const at = app.indexOf("<Settings ");
-    assert.ok(at > 0);
-    assert.match(app.slice(at, app.indexOf("/>", at)), /\sliveBlocker=\{account\?\.status\.liveBlocker \?\? null\}/);
-  });
-
-  it("and Settings reads the hold from it, and the practice switch from what is saved", () => {
-    const src = readFileSync(new URL("../world/logic/useSettingsForm.ts", import.meta.url), "utf8");
-    assert.match(src, /const liveHold = liveHoldOf\(liveBlocker\);/);
-    assert.match(src, /liveTradingWords\(liveTradingVal, liveHold, view\.values\.paperTradingEnabled \?\? d\.paperTradingEnabled\)/);
-  });
+  // THAT THE PAGE SAYS THEM, with the worker's own reason and the owner's own practice switch, is read off the page itself:
+  // world/places/settings/gate.test.ts.
 });

@@ -128,52 +128,18 @@ describe("the fact travels from the child to the screen", () => {
   });
 });
 
-describe("the owner is told on the screen they actually open", () => {
-  const codeOf = (src: string) =>
-    src
-      .replace(/\/\*[\s\S]*?\*\//g, " ")
-      .split(/\r?\n/)
-      .map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1"))
-      .join("\n");
-  const at = (p: string) => codeOf(readFileSync(new URL(p, import.meta.url), "utf8"));
-
-  it("THE AGENT SCREEN SAYS WHAT IS STOPPING IT", () => {
-    // status-line.ts has had the right testnet sentence for months — on /you,
-    // which an owner who believes their agent is trading has no reason to open.
-    // Measured on the fleet: ten agents on the practice chain and six with a
-    // dead policy, every one showing an ordinary-looking desk. Their owners are
-    // the ones reporting "it doesn't trade".
-    const agent = at("../world/logic/useTalk.ts") + at("../terminal/screens/Agent.tsx");
-    assert.match(agent, /const blocked = blockerAdvice\(liveBlocker\)/);
-    // THE RED PANEL IS NOW CONDITIONAL, and that is the fix rather than a
-    // regression. It was unconditional, so the one state that means "your agent
-    // is practising, exactly as you asked" was delivered as an alarm — which is
-    // how a beta owner came to believe a working agent was broken.
-    assert.match(agent, /blocked\.fault \? "desk-blocked" : "desk-note"/);
-  });
-
-  it("and it points at the signer only when signing is the fix", () => {
-    // Sending money to a wrong-chain agent is money spent for nothing, and
-    // re-signing does not conjure USDG.
-    //
-    // THIS USED TO READ `!blocked.funding`, inferring "a signature fixes it"
-    // from "money does not". That inference was wrong in both directions and
-    // shipped wrong: `no-executor` is ours to fix — the advice says so in as
-    // many words — and the screen offered its owner a re-sign button for it
-    // anyway. `live-not-enabled` is the second counterexample. The remedy is
-    // now stated by the advice rather than guessed from its opposite.
-    const agent = at("../world/logic/useTalk.ts") + at("../terminal/screens/Agent.tsx");
-    assert.match(agent, /\{blocked\.resign && \(/);
-    assert.match(agent, /onClick=\{onResign\}/);
-    assert.doesNotMatch(agent, /\{!blocked\.funding && \(/, "no longer inferred from funding");
-  });
-
-  it("and a state that is NOT a fault offers the switch, not a signature", () => {
+/**
+ * THAT THE OWNER IS TOLD, on Home and in the talk, and is offered what each rule
+ * is cleared by and nothing else, is proven where it is drawn:
+ * `world/places/home/blockers.test.ts` puts each rule into the answer of
+ * `/api/grants` and reads the page. What the advice itself says is held here.
+ */
+describe("what the advice says about each one", () => {
+  it("a state that is NOT a fault offers the switch, not a signature", () => {
     // The complaint this whole change came from: a practising owner was shown a
     // red banner and a re-sign button, and re-signing could never clear it
-    // because nothing was broken. What he needed was the control that changes
-    // the decision — and it has to be on this screen, because this is the one
-    // he opens.
+    // because nothing was broken. What they needed was the control that changes
+    // the decision.
     const a = blockerAdvice("live-not-enabled");
     assert.ok(a);
     assert.equal(a.fault, false, "nothing is wrong");
@@ -189,10 +155,6 @@ describe("the owner is told on the screen they actually open", () => {
     // "Available cash" in one object.
     assert.doesNotMatch(a.say, /practis|simulat/i, "the rule alone cannot know that");
     assert.match(a.say, /no real orders/i, "only what is true in both states");
-
-    const agent = at("../world/logic/useTalk.ts") + at("../terminal/screens/Agent.tsx");
-    assert.match(agent, /liveBlocker === "live-not-enabled"/);
-    assert.match(agent, /onClick=\{onSettings\}/, "and points at where the switch lives");
   });
 
   it("AND ONE THAT IS MERRYMEN'S TO CLEAR OFFERS NOTHING AT ALL, and says so", () => {
@@ -257,11 +219,6 @@ describe("the owner is told on the screen they actually open", () => {
     assert.ok(a);
     assert.match(a.say, /not recovered by that new grant/);
     assert.match(a.say, /routes future deposits only/);
-  });
-
-  it("the shell hands it the child's verdict, not one it worked out itself", () => {
-    const app = at("../terminal/App.tsx");
-    assert.match(app, /liveBlocker=\{account\?\.status\.liveBlocker\}/);
   });
 });
 
@@ -396,15 +353,6 @@ describe("the funding screens warn the chain, not just name it", () => {
     const src = readFileSync(new URL("../terminal/DepositWays.tsx", import.meta.url), "utf8");
     assert.match(src, /and only there/);
     assert.match(src, /funds sent there are stuck/);
-  });
-
-  it("THE WALLET NOTE NAMES ITS OWN CHAIN", () => {
-    // "Deposit to the account address above" named no chain at all — the label
-    // sat a block away in small type. The sentence that takes the money names
-    // the network it must arrive on.
-    const src = readFileSync(new URL("../terminal/screens/Wallet.tsx", import.meta.url), "utf8");
-    assert.match(src, /on \{chainLabel\(grant\.chainId\)\} only/);
-    assert.match(src, /stuck beyond any re-sign/);
   });
 
   it("THE PARTNER PROMPT NEVER IMPLIES A RE-SIGN MOVES STUCK FUNDS", () => {

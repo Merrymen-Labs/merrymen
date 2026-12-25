@@ -31,10 +31,12 @@ export function InTheWay({ t }: { t: Talk }) {
 
   // ── how he is ──
   const does = s.touch ? DOES[s.touch] : undefined, fix = does ? does[1] ? <Gold small href={does[1]}>{home(does[0])}</Gold> : <Gold small onPress={sign}>{home(does[0])}</Gold> : null, is = IS[s.kind];
+  // Fewer coins alone change nothing: the permission is signed anew either way, as on Home.
+  const helps = s.touch === "smaller" ? <><Gold small onPress={sign}>{home("renew")}</Gold> {fix}</> : fix;
   if (s.kind === "ended") add("ended", s.atMs === null ? home("endedSome") : home("ended", { day: day(s.atMs, nowMs) }), fix);
   else if (s.kind === "silent") add("silent", s.atMs === null ? home("silentSome") : home("silent", { when: when(s.atMs, nowMs) }), home("silentWhy"));
   else if (s.kind === "stopping") add("stopping", s.atMs === null ? home("sending") : home("stopping", { time: clock(s.atMs) }));
-  else if (is) add(s.kind, home(is[0]), fix ?? (is[1] ? home(is[1]) : null));
+  else if (is) add(s.kind, home(is[0]), helps ?? (is[1] ? home(is[1]) : null));
   // The talk's own verdicts, for the moment in which Home has not caught up with them.
   else if (t.renewal) add("ended", home("endedSome"), <Gold small onPress={sign}>{home("renew")}</Gold>);
   else if (t.recovery) add("check", home("check"), home("checkWhy"));
