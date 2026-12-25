@@ -15,6 +15,7 @@ import { SOLANA_USDG_MINT, TOKEN_2022_PROGRAM } from "../../packages/core/src/id
 import { wrapSqlite } from "./db";
 import { RAIL_CONTRADICTORY, RAIL_NO_WORKER, RAIL_RESPAWNING, foldFunnel } from "./autonomy-funnel";
 import {
+  FLEET_HEARTBEAT_DDL,
   FLEET_HEARTBEAT_EVERY_MS,
   commitOf,
   heartbeatClock,
@@ -26,6 +27,7 @@ import {
   writeFleetHeartbeat,
   type FleetHeartbeat,
   type FleetSnapshot,
+  type WrongList,
 } from "./fleet-heartbeat";
 import { SHUTDOWN_RECEIPT_FILE, shutdownReceiptDir, takePreviousShutdown, writeShutdownReceipt, type ShutdownReceipt } from "./fleet-drain";
 
@@ -133,6 +135,44 @@ describe("the heartbeat row", () => {
       const db = wrapSqlite(raw);
       assert.equal(await writeFleetHeartbeat(db, beat({ role: "recovery-replies" }), { create: false }), false);
       assert.deepEqual(await readFleetHeartbeats(db, 1), [], "no table is no heartbeat yet, not an error");
+    } finally {
+      raw.close();
+    }
+  });
+
+  it("carries what is wrong, on a table an older worker made too; the listener's beat neither writes it nor needs it", async () => {
+    const raw = new DatabaseSync(":memory:");
+    try {
+      const db = wrapSqlite(raw);
+      raw.exec(FLEET_HEARTBEAT_DDL); // as it was before the column came
+      const wrong: WrongList = { list: [{ what: "disk", level: "bad", since: 1_800_000_000, why: "nearly-full" }], uses: { chain: "public", diskUsedPct: 97 } };
+      assert.equal(await writeFleetHeartbeat(db, beat({ role: "recovery-replies" }), { create: false }), true);
+      assert.deepEqual((await readFleetHeartbeats(db, 1)).map((h) => h.wrong), [null], "an old table says nothing about it");
+      await writeFleetHeartbeat(db, beat({ wrong }), { create: true });
+      await writeFleetHeartbeat(db, beat({ role: "recovery-replies", beatAt: 1_800_000_070 }), { create: false });
+      const at = async () => Object.fromEntries((await readFleetHeartbeats(db, 1)).map((h) => [h.role, h.wrong]));
+      assert.deepEqual(await at(), { orchestrator: wrong, "recovery-replies": null });
+      await writeFleetHeartbeat(db, beat({ beatAt: 1_800_000_120, wrong: { list: [], uses: {} } }), { create: true });
+      assert.deepEqual((await at()).orchestrator, { list: [], uses: {} }, "nothing is wrong, which is said as such");
+      // A step back to a build that does not know the column: its beat is not the old list's.
+      await writeFleetHeartbeat(db, beat({ beatAt: 1_800_000_180 }), { create: true });
+      assert.equal((await at()).orchestrator, null);
+    } finally {
+      raw.close();
+    }
+  });
+
+  it("A BEAT GOES OUT EVEN WHERE THE COLUMN CANNOT BE ADDED", async () => {
+    const raw = new DatabaseSync(":memory:");
+    try {
+      const real = wrapSqlite(raw);
+      const db: typeof real = {
+        prepare: (sql) => real.prepare(sql),
+        exec: async (sql) => { if (/ALTER TABLE/.test(sql)) throw new Error("permission denied"); await real.exec(sql); },
+        tx: (fn) => real.tx(fn),
+      };
+      assert.equal(await writeFleetHeartbeat(db, beat({ wrong: { list: [], uses: {} } }), { create: true }), true);
+      assert.deepEqual((await readFleetHeartbeats(real, 1_800_000_060)).map((h) => [h.beatAgeSec, h.wrong]), [[0, null]]);
     } finally {
       raw.close();
     }

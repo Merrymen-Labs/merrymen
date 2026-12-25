@@ -41,6 +41,9 @@
 import { onchainIdIn } from "../../packages/core/src/ids";
 import { translateSchema, type Db } from "./db";
 import type { AutonomyFunnel, FleetRails, RailFunnel } from "./autonomy-funnel";
+import { wrongJson, wrongOf, type WrongList } from "./fleet-wrong";
+
+export { wrongOf, type Wrong, type WrongList } from "./fleet-wrong";
 
 /**
  * Created by the orchestrator, its first writer. Every other writer (the
@@ -58,6 +61,8 @@ export const FLEET_HEARTBEAT_DDL = `CREATE TABLE IF NOT EXISTS fleet_heartbeat (
   counts TEXT,
   last_shutdown TEXT
 );`;
+/** WHAT IS WRONG RIGHT NOW (fleet-wrong.ts), a column that came later: an older worker neither writes it nor minds it. */
+export const FLEET_HEARTBEAT_WRONG_DDL = "ALTER TABLE fleet_heartbeat ADD COLUMN wrong TEXT";
 
 /** A minute: well inside the ten an outside check allows before calling a beat stale. */
 export const FLEET_HEARTBEAT_EVERY_MS = 60_000;
@@ -143,6 +148,8 @@ export interface FleetHeartbeat {
   /** Null when the writer could not read the fleet this beat: still a beat. */
   counts: HeartbeatCounts | null;
   lastShutdown: LastShutdown | null;
+  /** What is wrong right now; left out by a writer that does not look, whose row then keeps the column as it is. */
+  wrong?: WrongList;
 }
 
 const totalsOf = (f: AutonomyFunnel | null): FunnelTotals | null =>
@@ -202,6 +209,11 @@ const missingTable = (error: unknown): boolean => {
   return e?.code === "42P01" || /no such table: (?:main\.)?fleet_heartbeat\b/.test(e?.message ?? "");
 };
 
+const missingWrong = (error: unknown): boolean => {
+  const e = error as { code?: string; message?: string };
+  return e?.code === "42703" || /has no column named wrong\b/.test(e?.message ?? "");
+};
+
 /**
  * WRITE THIS ROLE'S BEAT. `create` is for the orchestrator alone; without it a
  * missing table is a skipped beat (false), not an error and not new schema.
@@ -211,28 +223,43 @@ const missingTable = (error: unknown): boolean => {
  */
 export async function writeFleetHeartbeat(db: Db, hb: FleetHeartbeat, opts: { create: boolean }): Promise<boolean> {
   if (!ROLES.has(hb.role)) throw new Error("Unknown heartbeat role.");
-  if (opts.create) await db.exec(translateSchema(FLEET_HEARTBEAT_DDL));
-  try {
-    await db
+  if (opts.create) {
+    await db.exec(translateSchema(FLEET_HEARTBEAT_DDL));
+    // As it stands: Postgres' exec makes it IF NOT EXISTS, sqlite refuses it when it
+    // is there. Or it cannot be added: the write below finds out which.
+    await db.exec(FLEET_HEARTBEAT_WRONG_DDL).catch(() => {});
+  }
+  const row: Record<string, string | number | null> = {
+    role: hb.role,
+    commit_sha: hb.commit,
+    started_at: hb.startedAt,
+    beat_at: hb.beatAt,
+    halted: hb.halted ? 1 : 0,
+    rollout: hb.rollout ? JSON.stringify(hb.rollout) : null,
+    counts: hb.counts ? JSON.stringify(hb.counts) : null,
+    last_shutdown: hb.lastShutdown ? JSON.stringify(hb.lastShutdown) : null,
+  };
+  const upsert = (r: Record<string, string | number | null>) => {
+    const names = Object.keys(r);
+    return db
       .prepare(
-        `INSERT INTO fleet_heartbeat (role, commit_sha, started_at, beat_at, halted, rollout, counts, last_shutdown)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (role) DO UPDATE SET
-           commit_sha = excluded.commit_sha, started_at = excluded.started_at, beat_at = excluded.beat_at,
-           halted = excluded.halted, rollout = excluded.rollout, counts = excluded.counts,
-           last_shutdown = excluded.last_shutdown
+        `INSERT INTO fleet_heartbeat (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})
+         ON CONFLICT (role) DO UPDATE SET ${names.filter((n) => n !== "role").map((n) => `${n} = excluded.${n}`).join(", ")}
          WHERE fleet_heartbeat.beat_at <= excluded.beat_at`,
       )
-      .run(
-        hb.role,
-        hb.commit,
-        hb.startedAt,
-        hb.beatAt,
-        hb.halted ? 1 : 0,
-        hb.rollout ? JSON.stringify(hb.rollout) : null,
-        hb.counts ? JSON.stringify(hb.counts) : null,
-        hb.lastShutdown ? JSON.stringify(hb.lastShutdown) : null,
-      );
+      .run(...Object.values(r));
+  };
+  try {
+    if (!hb.wrong) await upsert(row);
+    else {
+      try {
+        await upsert({ ...row, wrong: wrongJson(hb.wrong, hb.beatAt) });
+      } catch (error) {
+        // THE BEAT COUNTS MORE THAN WHAT IT SAYS: without that column it goes out as before.
+        if (!missingWrong(error)) throw error;
+        await upsert(row);
+      }
+    }
     return true;
   } catch (error) {
     if (!opts.create && missingTable(error)) return false;
@@ -318,6 +345,8 @@ export interface PublicHeartbeat {
   rollout: { scope: string; levels: Record<string, number> } | null;
   counts: Record<string, unknown> | null;
   lastShutdown: LastShutdown | null;
+  /** What is wrong right now and what is in use; null when the row does not say (fleet-wrong.ts wrongOf). */
+  wrong: WrongList | null;
 }
 
 /**
@@ -390,6 +419,7 @@ export function publicHeartbeat(row: Record<string, unknown>, nowSec: number): P
     rollout,
     counts: counts && typeof counts === "object" ? (counts as Record<string, unknown>) : null,
     lastShutdown: lastShutdownOf(json(row.last_shutdown)),
+    wrong: wrongOf(row),
   };
 }
 
@@ -398,10 +428,9 @@ export async function readFleetHeartbeats(db: Pick<Db, "prepare">, nowSec: numbe
   let rows: Record<string, unknown>[];
   try {
     rows = (await db
-      .prepare(
-        `SELECT role, commit_sha, started_at, beat_at, halted, rollout, counts, last_shutdown
-           FROM fleet_heartbeat ORDER BY role LIMIT 8`,
-      )
+      // Every column, whichever there are: what an older worker's table lacks is
+      // simply not said, and only known fields are served.
+      .prepare("SELECT * FROM fleet_heartbeat ORDER BY role LIMIT 8")
       .all()) as Record<string, unknown>[];
   } catch (error) {
     if (missingTable(error)) return [];

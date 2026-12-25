@@ -46,7 +46,9 @@ import { AUTONOMY_HOLDS_SQL, AUTONOMY_TRADE_FUNNEL_SQL, FLEET_RAILS_SQL, autonom
 import { guardStdio, lineRedactor } from "./redact-stdio";
 import { redactUrls } from "./redact-urls";
 import { chainReadRpc } from "./rpc-meter";
-import { commitOf, heartbeatClock, heartbeatCounts, lastShutdownOf, writeFleetHeartbeat, type FleetSnapshot, type HeartbeatCounts, type LastShutdown } from "./fleet-heartbeat";
+import { commitOf, heartbeatClock, heartbeatCounts, lastShutdownOf, readFleetHeartbeats, writeFleetHeartbeat, type FleetSnapshot, type HeartbeatCounts, type LastShutdown } from "./fleet-heartbeat";
+import { WorkersDown } from "./fleet-down";
+import { gather, levelOf, outsideOf, together, wrongLine, WrongSince, type Wrong, type WrongList } from "./fleet-wrong";
 import { recoveryCommandRefused, writeRecoveryCommandBarrier } from "./recovery-command-barrier";
 import { repairHistoricalFills } from "./history-fill-repair";
 import { makeConductor, type Conductor, type RosterMember } from "./groupchat/conductor";
@@ -104,7 +106,7 @@ import { hostedRecipient, telegramSend } from "./mcp/notify";
 import { getIdentityStore } from "./identity-store";
 import { getSettingsStore } from "./settings-store";
 import { CHAT_SETTABLE, promotedSettings, readChatSettings, type ChatSettings } from "./telegram/chat-settings";
-import { acquireTenantLease as acquireStoreLease, setTenantLeaseLossHandler, type TenantLease } from "./tenant-lease";
+import { acquireTenantLease as acquireStoreLease, leaseDatabaseUnanswered, setTenantLeaseLossHandler, type TenantLease } from "./tenant-lease";
 import { CASH, DEFAULT_BASKET_SYMBOLS, effectiveHolder, energyReserveTokens, grantPurpose, isHostedMode, robinhoodChain, STOCK_TOKENS, type GrantPurpose, type MerrymenSettings, type StoredGrant } from "../../packages/core/src/index";
 import { backfillHolderClaims, childSettingsFor, lastWrittenHolder } from "./holder-claims";
 import {
@@ -448,6 +450,9 @@ const gaveUpUntil = new Map<string, { until: number; restarts: number }>();
  * scheduled for, and reconcile steps round it.
  */
 const restartPending = new Map<string, { restarts: number; timer: ReturnType<typeof setTimeout> }>();
+
+/** Who should run here and does not, whatever the reason (fleet-down.ts). Named by each pass, looked at by the watch. */
+const workersDown = new WorkersDown();
 
 /** Drop a tenant's scheduled restart, for a stand-down that wants none. */
 function cancelRestart(tenant: string): void {
@@ -856,6 +861,7 @@ function sayPerpsOnlyHeld(key: string, spotEligible: ReadonlySet<string>): void 
 function scheduleRestart(tenant: `0x${string}`, restarts: number, why: string): void {
   if (stopping) return;
   if (operatorHeld(tenant)) return;
+  workersDown.death(tenant, Math.floor(Date.now() / 1000));
   if (restarts > MAX_RESTARTS) {
     gaveUpUntil.set(tenant, { until: Date.now() + GIVE_UP_COOLOFF_MS, restarts });
     log(
@@ -1737,6 +1743,15 @@ async function releaseLease(tenant: string): Promise<void> {
     await lease.release();
   } catch {
     /* best-effort — a dropped connection has already released the lock */
+  }
+}
+
+/** What a child's heartbeat file holds, for what it says of the outside (fleet-wrong.ts outsideOf); null when nothing does. */
+function childBeat(tenant: string): unknown {
+  try {
+    return JSON.parse(readFileSync(path.join(childHome(tenant), "heartbeat.json"), "utf8"));
+  } catch {
+    return null;
   }
 }
 
@@ -4229,6 +4244,8 @@ function itsOwnFault(tenant: string, doing: string, e: unknown): void {
 /** The supervisor's own steps, each answering for itself, and those of the order ferry, which has a clock of its own (fleet-steps.ts). */
 const steps = new FleetSteps(log);
 const ferrySteps = new FleetSteps(log);
+/** What an operator asked this start to repair, by name: it is waited for to its end, however long that is. */
+const ASKED_REPAIRS = "the repairs asked for";
 /** Test seam: the main loop's steps, so a test can leave one standing. */
 export function fleetStepsForTest(): FleetSteps { return steps; }
 
@@ -7959,6 +7976,7 @@ export async function reconcile(mayStart = true): Promise<void> {
   ];
   const newPass: NewTenantPass = { looks: 0, admitted: 0, waiting: 0, onVolume: 0, history: 0, unanswered: 0 };
   let seatsPrepared = false;
+  const shouldRun = new Set<string>();
   for (const tenant of spawnOrder) try {
     steps.moved();
     // Spot consumes capacity first, then control seats, then Perps workers.
@@ -7980,6 +7998,10 @@ export async function reconcile(mayStart = true): Promise<void> {
       if (isPerpsWorkerKey(lc)) sayPerpsOnlyHeld(lc, spotEligibleOwners);
       continue;
     }
+    // FROM HERE ON IT SHOULD RUN: its permission is good and nobody holds it.
+    // Whichever of the lines below passes over it, for whatever reason, it is
+    // down until its worker beats (fleet-down.ts).
+    if (!unproven && !isPerpsWorkerKey(lc)) shouldRun.add(lc);
     if (retiringExpired.has(lc) || leaseLossDraining.has(lc) || exitingChildren.has(lc)) continue;
     // Keep an owned final-copy lease out of capacity handoffs and spawning.
     // Without a lease, permit acquisition below; spawnChild still refuses,
@@ -8100,6 +8122,7 @@ export async function reconcile(mayStart = true): Promise<void> {
   } catch (e) {
     itsOwnFault(tenant, "its start", e);
   }
+  if (mayStart) workersDown.meant(shouldRun);
   if (!seatsPrepared) await reconcilePerpsBotSeats(perps.readable, capacityDeferred === 0);
   // A RUNNING PERPS WORKER WHOSE OWNER'S SPOT LEASE IS NOT HERE ANY MORE
   // (perpsAffinityLost): dropped, or taken by another replica, since it
@@ -9451,6 +9474,50 @@ function startFleetHeartbeat(): void {
   void fleetHeartbeat.tick();
 }
 
+/** Steps of a pass that agents and owners wait for. The rest (news, feeds, reports) can be missed for a day. */
+const STEPS_THAT_COUNT: ReadonlySet<string> = new Set([
+  "the fleet halt", ASKED_REPAIRS, "the running set", "the watch over the agents", "the ledger copies", "the owners' orders", "the kills by Telegram", "the order ferry",
+]);
+/** A step that failed once is tried again on the next pass; owners notice what has not worked for a few. */
+const STEP_BAD_AFTER_SEC = 3 * 60;
+const wrongSince = new WrongSince();
+let wrongSeeded = false, wrongSaid = "";
+
+/**
+ * WHAT IS WRONG RIGHT NOW (fleet-wrong.ts), as far as this process can tell:
+ * what its agents have met outside, and what only it can see. Words and
+ * numbers, never whose agent it is; the log above names those.
+ */
+function fleetWrongNow(nowSec: number): WrongList {
+  const said = gather([...children.keys()].map((t) => outsideOf(childBeat(t))));
+  const own: Wrong[] = [];
+  const down = haltRequested() ? [] : workersDown.look((t) => workerUp(t, nowSec), nowSec);
+  if (down.length > 0) {
+    own.push({
+      what: "agents", level: levelOf(down.length, workersDown.size), since: down[0]!.since,
+      why: down.filter((d) => d.why === "crashing").length * 2 > down.length ? "crashing" : "down", n: down.length,
+    });
+  }
+  const doubts = [...copyDoubts.values()].sort((a, b) => a.since - b.since);
+  if (doubts.length > 0) own.push({ what: "book", level: levelOf(doubts.length, workersDown.size), since: doubts[0]!.since, why: doubts[0]!.why, n: doubts.length });
+  const deaf = [...livenessWatch.values()].filter((w) => w.told.size > 0 && w.deafSince !== undefined);
+  if (deaf.length > 0) {
+    own.push({
+      what: "telegram", level: levelOf(deaf.length, livenessWatch.size), since: Math.min(...deaf.map((w) => w.deafSince!)),
+      why: deaf.every((w) => w.told.has("revoked")) ? "revoked" : "not-polling", n: deaf.length,
+    });
+  }
+  if (leaseDatabaseUnanswered()) own.push({ what: "database", level: "bad", since: nowSec, why: "silent" });
+  for (const { step, why, since } of [...steps.troubles(), ...ferrySteps.troubles()]) {
+    own.push({ what: "step", level: STEPS_THAT_COUNT.has(step) && nowSec - since >= STEP_BAD_AFTER_SEC ? "bad" : "watch", since, why });
+  }
+  const still = steps.still();
+  if (still && still.ms >= STILL_MS) {
+    own.push({ what: "step", level: still.ms >= STEP_BAD_AFTER_SEC * 1000 ? "bad" : "watch", since: nowSec - Math.round(still.ms / 1000), why: "still" });
+  }
+  return { list: wrongSince.keep(together([own, said.list]), nowSec), uses: said.uses };
+}
+
 /** One beat. Throws to the clock, which says so once; a fleet it cannot read is still a beat. */
 async function writeOrchestratorHeartbeat(create: boolean): Promise<boolean> {
   const boot = (heartbeatBoot ??= { startedAt: Math.floor(Date.now() / 1000), lastShutdown: null });
@@ -9464,6 +9531,17 @@ async function writeOrchestratorHeartbeat(create: boolean): Promise<boolean> {
     // A beat with no counts is still a beat: the process is alive, and
     // whether it can read the fleet is a separate question the null answers.
   }
+  if (!wrongSeeded) {
+    // Since when: a process that starts anew takes the times from the row the last one left.
+    wrongSeeded = true;
+    try {
+      const last = (await readFleetHeartbeats(shared, nowSec)).find((h) => h.role === "orchestrator");
+      if (last?.wrong) wrongSince.seed(last.wrong.list, last.beatAt);
+    } catch { /* then what is wrong began now */ }
+  }
+  const wrong = fleetWrongNow(nowSec), line = wrongLine(wrong.list);
+  if (line !== wrongSaid) log(`wrong| ${line || "nothing"}`);
+  wrongSaid = line;
   return writeFleetHeartbeat(
     shared,
     {
@@ -9481,6 +9559,7 @@ async function writeOrchestratorHeartbeat(create: boolean): Promise<boolean> {
       rollout: rolloutSummary(lastRolloutCounts),
       counts,
       lastShutdown: boot.lastShutdown,
+      wrong,
     },
     { create },
   );
@@ -13658,6 +13737,25 @@ export function watchdog(nowSec = Math.floor(Date.now() / 1000)): void {
       scheduleRestart(tenant as `0x${string}`, rung, "heartbeat stale");
     }
   }
+  sayWhoIsDown(nowSec);
+}
+
+/** Its worker has run for a minute and says so itself: a beat its predecessor left does not count. */
+function workerUp(tenant: string, nowSec: number): boolean {
+  const child = children.get(tenant), beat = child ? heartbeatAt(tenant) : null;
+  return !!child && beat !== null && beat * 1000 >= child.startedAt + HEALTHY_RUN_MS && nowSec - beat <= child.staleSec;
+}
+
+function sayWhoIsDown(nowSec: number): void {
+  const down = workersDown.look((t) => workerUp(t, nowSec), nowSec);
+  for (const d of down) {
+    if (copyDoubts.has(d.tenant)) continue; // its own line says why
+    const least = Math.floor((nowSec - d.since) / 60);
+    sayTenantAlert(`down:${d.tenant}`, d.why === "crashing"
+      ? `[alert] ${d.tenant}: its agent does not stay up — its worker has ended ${d.deaths} times inside the last hour`
+      : `[alert] ${d.tenant}: its agent should be running and has not for ${least} minutes (${down.length} of ${workersDown.size} are down)`, d.why);
+  }
+  for (const tenant of workersDown.back(down)) log(`${tenant}: its agent runs again`);
 }
 
 /**
@@ -13675,7 +13773,7 @@ export function watchdog(nowSec = Math.floor(Date.now() / 1000)): void {
  * this exists for, no process polling the bot. The clock starts again only
  * for another bot, or after the lease is lost.
  */
-const livenessWatch = new Map<string, { bot: string; since: number; told: Set<"not-polling" | "revoked"> }>();
+const livenessWatch = new Map<string, { bot: string; since: number; told: Set<"not-polling" | "revoked">; deafSince?: number }>();
 
 /** What a child's settings.json in its home says, as the child reads it; null when there is none. */
 function readChildSettings(tenant: string): MerrymenSettings | null {
@@ -13741,6 +13839,7 @@ export function telegramLiveness(nowSec = Math.floor(Date.now() / 1000)): void {
     const kind = verdict === "revoked" ? "revoked" : "not-polling";
     if (watch.told.has(kind)) continue;
     watch.told.add(kind);
+    watch.deafSince = Math.max(p.okAt ?? 0, watch.since);
     const line = livenessAlertLine(tenant, verdict, { okAt: p.okAt, err: p.err, since: watch.since });
     if (line) log(line);
   }
@@ -14260,8 +14359,6 @@ export function fleetPgWaits(env: NodeJS.ProcessEnv): Partial<PgWaits> {
 
 /** How long the loop waits for a step that asks somebody else's machine, before it goes on without it. */
 const STEP_WAIT_MS = 60_000;
-/** The steps the loop waits for to their end, by name: what stands still in one of them, stands still for everybody. */
-const ASKED_REPAIRS = "the repairs asked for";
 
 /** How often the second clock looks. */
 const BESIDE_MS = 15_000;

@@ -32,6 +32,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { ORDER_IN_FLIGHT_MS } from "./command-files";
+import { outside } from "./fleet-wrong";
 
 /** How close the regular tick may be before the watcher leaves the order to it. */
 export const COMMAND_WAKE_MIN_LEAD_MS = 5_000;
@@ -58,10 +59,12 @@ export interface Beat {
 }
 
 /**
- * THE HEARTBEAT FILE, and the only writer of it: `{at, block?, mode, sponsorGas}`,
+ * THE HEARTBEAT FILE, and the only writer of it: `{at, block?, mode, sponsorGas, outside?}`,
  * `at` in unix seconds — what the orchestrator's watchdog (orchestrator.ts
- * heartbeatAt) reads to decide a child is alive. Throws when it cannot write;
- * every caller treats a beat as best-effort.
+ * heartbeatAt) reads to decide a child is alive. `outside` is what this process
+ * finds wrong with what it does not own (fleet-wrong.ts), left out while it has
+ * nothing to say. Throws when it cannot write; every caller treats a beat as
+ * best-effort.
  */
 export function writeHeartbeat(
   file: string,
@@ -69,10 +72,13 @@ export function writeHeartbeat(
   nowMs: number,
   write: (file: string, body: string) => void = writeBeatFile,
 ): void {
-  const at = Math.floor(nowMs / 1000);
+  const at = Math.floor(nowMs / 1000), met = outside.report();
   write(
     file,
-    JSON.stringify({ at, ...(beat.block === undefined ? {} : { block: beat.block.toString() }), mode: beat.mode, sponsorGas: beat.sponsorGas }),
+    JSON.stringify({
+      at, ...(beat.block === undefined ? {} : { block: beat.block.toString() }), mode: beat.mode, sponsorGas: beat.sponsorGas,
+      ...(met.wrong.length > 0 || Object.keys(met.uses).length > 0 ? { outside: met } : {}),
+    }),
   );
 }
 
