@@ -6,35 +6,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { held, KEY, KEY_OWNER, signing } from "./stand-in-signing";
 import { act } from "react";
-import { privy } from "./stand-in-privy";
-import { BOX, GRANT, ME, NOW, open, settle, type Standing } from "./stand-in";
+import { BOX, GRANT, ME, NOW, settle, type Standing } from "./stand-in";
+import { has, hasNot, nothing, OTHER, paper, sec, when, writes, type Page, type Server } from "./stand-in-papers";
 import { key, toldBy, wait } from "../../kit/test-hand";
 import { WALL_TOO_WIDE } from "@merrymen/core";
 import { CONSENT } from "./consents";
 import { MONEY } from "./words";
 
-type Page = Awaited<ReturnType<typeof open>>; const OTHER = "0x2222222222222222222222222222222222222222", sec = (ms: number) => Math.floor(ms / 1000);
-type Server = { grant?: object | null; hosted?: boolean; settings?: object | null; /** The answer to the stop that comes before a new one. */ stop?: () => Response | Promise<Response>; down?: boolean; perps?: object };
-const server = (w: Server) => (url: string, init?: RequestInit) => {
-  const u = new URL(url, "https://app.example.test"), get = (init?.method ?? "GET") === "GET", tenant = w.hosted === false ? null : ME.toLowerCase();
-  if (u.pathname === "/api/auth/session") return Response.json({ hosted: w.hosted !== false, address: w.hosted === false ? null : ME });
-  if (u.pathname === "/api/grants" && u.searchParams.get("wallet") === "perps") return Response.json(w.perps ?? { exists: false, tenant });
-  if (u.pathname === "/api/grants" && get) return w.down ? new Response("", { status: 503 }) : Response.json({ exists: w.grant !== null, tenant, grant: w.grant === null ? undefined : w.grant ?? GRANT, gasSponsored: false });
-  if (u.pathname === "/api/grants" && init?.method === "DELETE") { signing.did.push("stop"); return w.stop?.() ?? Response.json({ ok: true }); }
-  if (u.pathname === "/api/settings" && get) return w.settings === null ? new Response("", { status: 503 }) : Response.json({ values: w.settings ?? {} });
-  return null;
-};
-let set: (() => void) | null = null; const when = (fn: () => void) => { set = fn; };
-const paper = async (s: Standing, look: (p: Page) => void | Promise<void>, o: Server & { wallet?: string | null; late?: boolean; at?: string; browser?: object } = {}) => {
-  signing.reset(); set?.(); set = null; privy.set({ wallet: o.wallet === undefined ? ME : o.wallet, walletsReady: !o.late });
-  const answer = server(o), mine = o.browser ? { ...s, status: { grant: o.browser, ...s.status } } : s, p = await open(o.at ?? "/grant", mine, { answer: (u, i) => answer(u, i), ...(o.browser ? { before: (w: Window) => w.localStorage.setItem("merrymen.grant.v1", JSON.stringify(o.browser)) } : {}) }); await settle(8);
-  try { await look(p); } finally { await p.done(); }
-};
-const has = (p: Page, ...words: string[]) => { for (const w of words) assert.ok(p.text().includes(w), `"${w}" is not in: ${p.text()}`); };
-const hasNot = (p: Page, ...words: string[]) => { for (const w of words) assert.ok(!p.text().includes(w), `"${w}" is in: ${p.text()}`); };
-/** Requests that change something. Looking at the chain is a POST too. */
-const writes = (p: Page) => p.sent.filter((s) => s.method !== "GET" && !(/^https:\/\/rpc\.(mainnet|testnet)\.chain\.robinhood\.com\/?$/.test(s.url) && /^eth_(getBalance|call|getCode|chainId|blockNumber)$/.test(String((s.body as { method?: string } | null)?.method))));
-const nothing = (p: Page) => { assert.equal(writes(p).length, 0, JSON.stringify(writes(p))); assert.deepEqual(signing.did, []); };
 const tick = (p: Page, words: string = CONSENT.renew) => p.tap(words), NEXT = "/grant#renew", at = { at: NEXT };
 
 describe("what stands there", () => {

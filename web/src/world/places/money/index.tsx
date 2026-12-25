@@ -17,6 +17,6 @@ export default function Money() {
   if (HUTS.includes(here.page)) return <Huts />;
   if (here.page === "in") return <Add who={who} open={here.open} />;
   if (here.page === "out") return <Out who={who} />;
-  if (PAPERS.includes(here.page)) return <Papers who={who} />;
+  if (PAPERS.includes(here.page)) return <Papers who={who} spot={SPOT[here.page]!} />;
   return <Front who={who} more={here.open === "more"} />;
 }

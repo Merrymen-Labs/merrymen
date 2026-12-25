@@ -25,6 +25,7 @@ const did = (what: string) => { signing.did.push(what); };
 const parts: Record<string, object> = {
   "@/lib/revoke-client": { assertRevocationFunded: async (w: { smartAccount: string; chainId: number }) => { did(`fee ${w.chainId}`); await signing.fee(w); }, revokeFromBrowser: async (w: { chainId: number }, say: Say) => { did(`end ${w.chainId}`); return signing.end(w, say); } },
   "@/lib/bundler-ready": { assertInstallHasBundler: async () => {} },
+  "./read-funding": { readBalances: async (account: string, chain: number) => signing.funds(account, chain) },
   "@/lib/session": {
     preflightAgentGrant: async (_o: unknown, m: Mint) => { did("trial"); await signing.trial(m); },
     createPrivyOwnedWallet: async (_o: unknown, _did: string, m: Mint) => { did("make"); signing.made.push(m); return signing.make(m); },

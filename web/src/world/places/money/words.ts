@@ -127,6 +127,22 @@ export const MONEY = {
   fa0: "Nothing was changed.", fa1: "That didn't go through.", fa2: "I'm stopped, and nothing new was signed.", fa3: "The old one is ended. There is no new one yet.", fa4: "Signed, but our service didn't take it.", faWide: "Smaller amounts don't make it shorter. Fewer coins do.", faCoins: "Take some coins out",
   rnDone: "Renewed. It runs for {days}.", rnDoneWhy: "I'm picking it up; that takes a few minutes. Don't sign again.", rnMore: "Edit permissions again",
 
+  // ── ending it ──
+  enTitle: "How it ends", en: "How should it end?", enWhy: "Your money doesn't move, whichever you take.",
+  enStop: "Stop", enStopWhy: "I trade no more. The key I had would still work until it ends.",
+  enChain: "End it on the chain", enChainWhy: "The old key is dead as well, and every copy of it. That costs a little ETH.",
+  enThrow: "Discard & start over", enThrowWhy: "Our service and this browser forget the permission, and you begin again.",
+  enAll: "Stop all of mine", enAllWhy: "Spot, Perps and Solana of this login, in one go. What they remember is lost.",
+  enNothing: "There is nothing to end here.", enNothingWhy: "No permission of yours is with us.", enHeld: "{name} is stopped already.",
+  // on the chain
+  enIStop: "I stop first, at my next check.", enDead: "Every key I had for {network} is dead then, and every copy of it.", enStays: "Your money stays, and so does your way to take it out.", enAgain: "To come back you sign a new permission.",
+  enDo: "End it", enHand: "To end it I need the wallet it was made with.", enUnknown: "The old permission isn't in this browser.", enUnknownWhy: "So I can't end it from here. Open this page in the browser where you signed it. It also ends by itself, on the day that stood in it.",
+  enBusy: "Ending it.", enFirst: "First I stop.", enHoop: "Ended on the chain", enDone: "It is ended on the chain.", enDoneWhy: "No old key for {network} works any more, and no copy of one. Your money is where it was.", enNot: "It isn't ended on the chain.", enNotWhy: "I'm stopped, but the old key would still work until it ends.",
+  // thrown away
+  enMoney: "There is still money in here.", enMaybe: "There may be money in here.", enMaybeWhy: "I don't know just now, and that is not the same as nothing.", enMoneyWhy: "Discarding doesn't move it. It stays in the account, and nobody trades with it or looks after it then.", enOutFirst: "Take it out first", enAnyway: "Discard anyway",
+  enForget: "I stop, and our service and this browser forget the permission.", enCopies: "A copy of the old key would still work until it ends. {way} is what stops those.", enSame: "Your account keeps its address. The next one gets the same, if you sign in as you did.", enOther: "The next one gets another address. This account is opened by its recovery key alone, so keep that.", enMemory: "What I remember may be lost.",
+  enThrowDo: "Discard it", enYes: "Yes, go on", enKeep: "No, keep it", enThrowing: "Discarding it.", enThrown: "It is discarded.", enThrownWhy: "Your money is where it was.",
+
   // ── the recovery key ──
   kySay: "First keep your recovery key.", kyWhy: "This key opens your account and all the money in it. It is only in this browser. If you lose it, the money is lost, and we can't bring it back for you.",
   kyShow: "Show it", kyHide: "Hide it", kyLabel: "Your recovery key", kyWarn: "Anyone who reads it can take the money. Keep it somewhere private, and never paste it into a page that asks for it.", kyKept: "Go on", kyTick: "Tick the box first.",

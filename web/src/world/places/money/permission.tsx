@@ -16,9 +16,9 @@ import { allowedBy, type Allowed } from "./allowed";
 import { Boards, Golds, Line, useAgentName, useFromTop } from "./bits";
 import { Stonework, Strap } from "./drawn";
 import { day } from "./figures";
+import { Signer } from "./hand";
 import { beltWords } from "./limits";
 import { capText, type Cap, CAPS } from "./numbers";
-import { OtherSignIn } from "./out-door";
 import { KeepIt } from "./own-key";
 import { beltOf, dayOf } from "./pockets";
 import { Renewal, type useSteps } from "./renewal";
@@ -28,8 +28,6 @@ import { standOf } from "./stand";
 import type { Who } from "./who";
 import { MONEY } from "./words";
 
-/** The sign-in may still be on its way into this browser: that is waited for this long before anybody is asked to connect again. */
-const SOON_MS = 4000;
 /** Renewing lies open at these: today's address, and the two this page writes itself. */
 const OPEN = ["resign", "renew", "limits"];
 
@@ -51,16 +49,11 @@ export function Permission({ g, steps, who, wallets }: { g: SpotGrant; steps: Re
   }</OnHill>;
 }
 
-/** Whose hand is there to sign; only with the right one is there a form at all. */
+/** Only with the right hand is there a form at all; and a key that nobody has written down yet comes first. */
 function Next(p: Parameters<typeof Renewal>[0]) {
-  const { g } = p, say = useWords("money", MONEY), [late, setLate] = useState(false); useEffect(() => { const t = setTimeout(() => setLate(true), SOON_MS); return () => clearTimeout(t); }, []);
-  const back = <Gold onPress={p.onBack}>{say("back")}</Gold>, grant = g.grant; if (!grant) return <Mist>{say("reading")}</Mist>;
-  if (!g.backedUp && !g.desynced && !g.renewing && !g.renewed && !isPrivyOwned(grant) && grant.demoOwnerPrivateKey) return <KeepIt g={g} />;
-  if (!g.resignBy) return isPrivyOwned(grant) ? late ? <><Say>{say("hdSign")}</Say><Why>{say("hdSignWhy")}</Why><SignIn onDone={g.tryAccountAgain} /><Golds>{back}</Golds></> : <><Mist>{say("findHand")}</Mist><Golds>{back}</Golds></>
-    : <><Say>{say("hdKey")}</Say><Address value={grant.smartAccount} label={say("address")} copy={false} /><Boards><Plate href="/you#old-wallet">{say("hdKeyGo")}</Plate></Boards><Golds><Gold href="/withdraw">{say("out")}</Gold>{back}</Golds></>;
-  // Another email or X is here than the one that made it. Its signature would be refused, so nobody is asked for it.
-  const mine = g.resignerAddress(); if (g.resignBy === "privy" && mine && grant.owner && mine.toLowerCase() !== grant.owner.toLowerCase() && !g.renewing && !g.renewed) return <OtherSignIn owner={grant.owner} mine={mine} golds={back} />;
-  return <Renewal {...p} />;
+  const { g } = p, say = useWords("money", MONEY), grant = g.grant;
+  if (grant && !g.backedUp && !g.desynced && !g.renewing && !g.renewed && !isPrivyOwned(grant) && grant.demoOwnerPrivateKey) return <KeepIt g={g} />;
+  return <Signer g={g} need="hdSign" back={<Gold onPress={p.onBack}>{say("back")}</Gold>}><Renewal {...p} /></Signer>;
 }
 const Hand = ({ say: word, children }: { say: "pmOut"; children: ReactNode }) => { const say = useWords("money", MONEY); return <><Say>{say(word)}</Say><Why>{say("signInSame")}</Why>{children}<Golds><Gold href="/money">{say("back")}</Gold></Golds></>; };
 

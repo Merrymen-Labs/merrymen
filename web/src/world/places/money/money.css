@@ -70,3 +70,5 @@
 .mny-changes { margin: 12px 0 0; } .mny-changes ul { margin: 4px 0 0; padding: 0; list-style: none; font: 400 21px/1.24 var(--big); color: var(--num); } .mny-changes li { padding: 4px 0; }
 .mny-fees { margin: 4px 0 6px; } .mny-to { text-align: start; margin: 6px 0 0; }
 .mny-fell { margin: 0 0 18px; } .mny-fell .mny-told { overflow-wrap: anywhere; } .mny-key { margin: 10px auto; } .mny-key p { margin: 10px 0 0; font: 500 16px/1.4 var(--say); }
+/* the four ends: what each one leaves, thing by thing */
+.mny-leaves { margin: 14px 0 6px; } .mny-leaves .mny-note { margin: 8px 0; } .mny-end-page .mw-rows { margin-top: 12px; } .mny-end-page .fstop-all > .mw-say:first-child { margin-top: 8px; }
