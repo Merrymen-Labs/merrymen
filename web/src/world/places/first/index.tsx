@@ -5,7 +5,7 @@
  * the last: only the words change. Each page has an address (/create#number), so Back goes back, and what was said is
  * kept in this browser, so a reload, a phone call or a closed tab loses nothing. An address opens a page and does nothing.
  */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { isPrivyOwned } from "@/lib/session";
 import { privyEnabled } from "@/lib/privy-client";
 import { useFrame, useOwner } from "../../frame/frame";
@@ -17,6 +17,7 @@ import type { Pose } from "../../engine/api";
 import { useWords } from "../../words";
 import { askHref, askOf } from "./ask/address";
 import type { Step } from "./ask/book";
+import { bring, useBook } from "./ask/bring";
 import { AskMe } from "./ask-me";
 import { Called } from "./beside";
 import { Coins, STOCKS } from "./coins";
@@ -37,8 +38,8 @@ import { viewOf, type View } from "./view";
 import { FIRST } from "./words";
 import { Yes } from "./yes";
 
-/** The book of answers comes when somebody wants to ask, and a moment before. */
-const theBook = () => import("./ask"), Ask = lazy(theBook);
+/** Whoever comes for an answer gets the book together with this page, not after it. */
+if (typeof window !== "undefined" && askOf(window.location.hash.slice(1)) !== undefined) void bring().catch(() => {});
 const BACKUP = (account: string) => `merrymen.backup.${account.toLowerCase()}`, putAway = (account: string) => { try { return localStorage.getItem(BACKUP(account)) === "1"; } catch { return false; } };
 /** How they stand on each page. Nothing here is news: what is done is acted once, where it happens. */
 const POSE: Partial<Record<View, Pose>> = { connect: "wait", number: "bow", yes: "bow", coins: "think", hoops: "bow", key: "think", failed: "shrug", "check-failed": "shrug", stopped: "sit" };
@@ -95,8 +96,9 @@ export default function First(): ReactNode {
   const told = useRef(false); useEffect(() => { if (landing && !told.current) { told.current = true; o.refreshAccount(); void world.act({ key: `signed:${account}`, kind: "renewed", line: say("hHeadDone"), at: Date.now() }); } }, [landing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Somebody asks something: they stay where they are, and go on from there. While a hand is signing nobody is asked anything.
-  const asks = askOf(here.open) !== undefined && !c.busy && view !== "hoops" && view !== "reading", fromHere = useRef(false), askThem = () => { fromHere.current = true; go(askHref()); };
-  useEffect(() => { const t = setTimeout(() => void theBook(), 2500); return () => clearTimeout(t); }, []);
+  const wants = askOf(here.open) !== undefined && !c.busy && view !== "hoops" && view !== "reading", fromHere = useRef(false), askThem = () => { fromHere.current = true; go(askHref()); };
+  // From a page that stands here they go over when the book is there; whoever came straight for it sees an empty hill until then.
+  const Ask = useBook(wants), asks = wants && (!!Ask || !fromHere.current);
 
   // The address says which page stands there, so Back and a reload find it again. Whoever is already on their way out is not called back by it.
   useEffect(() => { if (!kept || !STEPS.has(view) || askOf(here.open) !== undefined) return; if (kept.step !== view) keep({ step: view as Asked }); if (here.open !== view && !window.location.search && window.location.pathname === "/create") go(`/create#${view}`, { replace: true }); }, [view, here.open, kept, keep, go]);
@@ -142,7 +144,7 @@ export default function First(): ReactNode {
     : view === "number" || (wide && (view === "yes" || view === "coins" || (view === "hoops" && !landing))) ? <NumberSky number={number} wide={wide} side={tiny || (!wide && !beside && edge < 330)} low={beside} small={small} flat={flat} />
     : inSky && (wide ? !(flat && hangs) : (!tiny && edge > (beside ? 220 : 290) && !(small && hangs && !beside))) ? <InSky className={skyOf}><Called name={inSky} size={big} /></InSky> : null;
   const crowded = !wide && !low && edge < 330; useEffect(() => { const root = document.documentElement; root.toggleAttribute("data-first-low", crowded); root.toggleAttribute("data-first-bare", bare); return () => { root.removeAttribute("data-first-low"); root.removeAttribute("data-first-bare"); }; }, [crowded, bare]);
-  if (asks) return <>{m.clouds}<Suspense fallback={<OnHill label={say("vAsk")} title="" className="fi">{null}</OnHill>}><Ask opening={opening} step={ASKS[view] ?? "meet"} drawn={m.drawn} seed={m.one?.look.seed ?? shown} onGoOn={() => { if (fromHere.current) { fromHere.current = false; back(); } else go(STEPS.has(view) ? `/create#${view}` : "/create", { replace: true }); }} /></Suspense></>;
+  if (asks) return <>{m.clouds}{Ask ? <Ask opening={opening} step={ASKS[view] ?? "meet"} drawn={m.drawn} seed={m.one?.look.seed ?? shown} onGoOn={() => { if (fromHere.current) { fromHere.current = false; back(); } else go(STEPS.has(view) ? `/create#${view}` : "/create", { replace: true }); }} /> : <OnHill label={say("vAsk")} title="" className="fi">{null}</OnHill>}</>;
   return <>
     {sky}
     {meet && !(beside && !tiny) ? <Says m={m} /> : null}

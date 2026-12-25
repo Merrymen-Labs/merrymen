@@ -14,7 +14,7 @@ describe("the book of answers", () => {
     const used = new Set(IDS.flatMap((id) => [questionOf(id), ...(["trade", "observe", "unknown"] as const).flatMap((d) => Object.values(answerOf(id, d)))])); assert.deepEqual(all.map(([k]) => k).filter((k) => /^[qab][A-Z]/.test(k) && !used.has(k) && !["aHere", "bHere", "aNone", "bNone"].includes(k)), [], "words that no question leads to");
   });
   it("each of them stands once in the list of all, and each leads on to others that exist", () => {
-    const listed = GROUPS.flatMap((g) => g.ids); assert.equal(new Set(listed).size, listed.length); assert.deepEqual(IDS.filter((id) => !listed.includes(id)).sort(), ["hi", "joke", "thanks"]);
+    const listed = GROUPS.flatMap((g) => g.ids); assert.equal(new Set(listed).size, listed.length); assert.deepEqual(IDS.filter((id) => !listed.includes(id)).sort(), ["hi", "joke", "like", "rude", "thanks"]);
     for (const id of IDS) { assert.ok(BOOK[id].next.length >= 3, id); for (const n of BOOK[id].next) { assert.ok(IDS.includes(n as Id), `${id} leads to ${n}`); assert.notEqual(n, id); } }
   });
   it("it can be spoken: short, whole, nothing to fill in, and no dash", () => {
@@ -23,7 +23,7 @@ describe("the book of answers", () => {
   });
   it("it promises nothing, sends nobody to buy, and calls nobody he", () => {
     assert.doesNotMatch(text, /\bguarantee|risk[- ]?free|\bwill (make you|earn|profit)|get rich|buy now|don't miss|to the moon|passive income|\b(he|she|him|his|her)\b/i);
-    assert.match(ASK.aEarn, /can't promise/); assert.match(ASK.bEarn, /will still lose/); assert.match(ASK.aLose, /^Yes\. Everything/); assert.match(ASK.aSafe, /^Not from losing/); assert.match(ASK.aInsured, /^No\./); assert.match(ASK.bToken, /Nobody promises/); assert.match(ASK.aTry, /real money/); assert.match(ASK.bAllowed, /no list of countries/);
+    assert.match(ASK.aEarn, /can't promise/); assert.match(ASK.bEarn, /will still lose/); assert.match(ASK.aLose, /^Yes\. Everything/); assert.match(ASK.aSafe, /^Not from losing/); assert.match(ASK.aInsured, /^No\./); assert.match(ASK.bToken, /Nobody promises/); assert.match(ASK.aTry, /real money/); assert.match(ASK.bAllowed, /no list of countries/); assert.match(ASK.aAudit, /I know of no audit/); assert.match(ASK.aBonus, /^No\./); assert.match(ASK.aResults, /haven't made a single trade/); assert.match(ASK.aBorrow, /^No\./);
   });
   it("the numbers in it are the ones that are signed and planned", () => {
     assert.equal(PLANNED, 2.5); assert.match(ASK.bBuys, /\$2\.50/); assert.match(ASK.aBegin, /\$2\.50/); assert.equal(INITIAL_CAPS.expiryDays, 30); assert.match(ASK.bSign, /30 days/); assert.equal(INITIAL_CAPS.maxDrawdownPct, 5); assert.match(ASK.bLose, /5%/); assert.match(ASK.bLimit, /five times.*\$5 at once, or \$25 a day/);

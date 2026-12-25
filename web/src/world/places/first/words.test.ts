@@ -16,7 +16,8 @@ test("no practice is offered, on any page", () => each((w, k) => assert.doesNotM
 test("what others do is theirs: nobody is told to follow or to copy", () => each((w, k) => assert.doesNotMatch(w, /\bfollow (?:their|its|this|them)\b|\bcopy (?:their|its|this|them) (?:trade|buy)|group chat|just like (?:them|this one)/i, k)));
 test("people are \"you\", an agent has a name, and nobody is a he or a she", () => each((w, k) => assert.doesNotMatch(w, /\b(?:he|she|him|his|her|hers|himself|herself)\b/i, k)));
 test("no words of the trade that a friend would have to look up", () => each((w, k) => {
-  assert.doesNotMatch(w, /\b(?:gas|slippage|basis points|bps|epoch|session key|smart account|bundler|paymaster|nonce|calldata|signer|EOA)\b/i, k);
+  // Relay's own page has the word, so somebody may ask what it means. The answer does without it.
+  if (k !== "ask:qSlip") assert.doesNotMatch(w, /\b(?:gas|slippage|basis points|bps|epoch|session key|smart account|bundler|paymaster|nonce|calldata|signer|EOA)\b/i, k);
   assert.doesNotMatch(w, /\b(?:thee|thou|ye|sire|m'lord)\b/i, k);
 }));
 test("no long dash, and every sentence that asks for money says that it can be lost", () => {

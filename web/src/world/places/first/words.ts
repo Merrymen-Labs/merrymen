@@ -87,7 +87,7 @@ export const FIRST = {
 
   // ── the other way: a list you pick ──
   oLabel: "What may it buy?", oHead: "What may {name} buy?",
-  oNew: "New coins", oNewWhy: "{name} looks for fresh memecoin pools by itself. Nothing for you to pick.",
+  oNew: "New coins", oNewWhy: "{name} looks for memecoins that many people are trading. Nothing for you to pick.",
   oList: "A list I pick", oListWhy: "Small buys of the things on your list, spread over time.",
   oStocks: "Stocks", oStocksWhy: "Tokens that follow a share or a fund. They trade while the US market is open.", oCoins: "Coins", oCoinsNone: "None yet. Add one by its address.",
   oAdd: "Add a coin", oSymbol: "Its short name", oAddress: "Its address, 0x and 40 more", oDecimals: "Decimals", oAddGo: "Put it on the list",

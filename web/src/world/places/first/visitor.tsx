@@ -14,6 +14,7 @@ import { lookOf, type Look } from "../../look";
 import { useWords } from "../../words";
 import { AskMe } from "./ask-me";
 import { askHref } from "./ask/address";
+import { bring } from "./ask/bring";
 import { Slip } from "./ask/slip";
 import { Beside, Called, Under } from "./beside";
 import { LYING, useFront } from "./front";
@@ -58,6 +59,9 @@ export default function Visitor() {
   const act = (r: Real, whole: boolean) => void world.act({ key: `first:${r.key}:${whole ? Date.now() : ""}`, kind: r.side, short: !whole, replay: true, coin: { tag: r.coin ?? "?", seed: r.token ?? r.coin ?? r.key }, usd: null, line: said ?? "", at: r.atMs });
   useOnce(one?.key ?? null, drawn, () => { if (one) act(one, false); }); useTouched((id) => { if (id !== "me" || !one || drawn !== "drawn") return; act(one, true); return true; });
   const another = () => { if (!next) return; void poof(faceOf(next).body, () => setAt((n) => n + 1)); };
+
+  // Somebody will want to ask: the answers come once the picture stands, so that a slip is answered at once.
+  useEffect(() => { if (drawn === "waiting") return; const t = setTimeout(() => void bring().catch(() => {}), 2500); return () => clearTimeout(t); }, [drawn]);
 
   const [mine, setMine] = useState<string | null>(null); useEffect(() => { const k = loadKept(); setMine(k.name && k.step !== "meet" && draftLook() ? k.name : null); }, []);
   const coinName = (r: Real) => (r.coin ? short(r.coin, 16) : say("vNoName"));
