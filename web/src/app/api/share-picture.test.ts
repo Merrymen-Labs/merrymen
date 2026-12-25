@@ -33,6 +33,11 @@ test("a database that cannot be read sends to the general picture", async (t) =>
   const real = DatabaseSync.prototype.prepare; const w = mock.method(DatabaseSync.prototype, "prepare", function (this: DatabaseSync, sql: string) { if (/agents|looks/i.test(sql)) throw new Error("disk I/O error"); return real.call(this, sql); }); t.after(() => w.mock.restore());
   const r = await get(it.slugA); assert.equal(r.status, 302); assert.deepEqual(where(r), GENERAL);
 });
+test("a painter that does not get done sends to the general picture, and the next who asks has theirs", async (t) => {
+  it.ledger.exec("UPDATE agents SET name = 'Wren'"); t.after(() => it.ledger.exec("UPDATE agents SET name = 'Robin'"));
+  let later = 0; const real = performance.now.bind(performance), w = mock.method(performance, "now", () => real() + (later += 20_000)), r = await get(it.slugA); w.mock.restore();
+  assert.equal(r.status, 302); assert.deepEqual(where(r), GENERAL); assert.equal((await get(it.slugA)).status, 200);
+});
 test("whoever asks too often is sent to the general picture, and nobody else is", async () => {
   let n = 0; for (; n < 400; n++) if ((await get(it.slugA, "", "192.0.2.77")).status !== 200) break; assert.equal(n, 240); assert.deepEqual(where(await get(it.slugA, "", "192.0.2.77")), GENERAL); assert.equal((await get(it.slugA, "", "192.0.2.78")).status, 200);
 });
