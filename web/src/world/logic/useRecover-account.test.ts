@@ -240,6 +240,66 @@ describe("until it is known whose the saved permission is", () => {
   });
 });
 
+describe("what a new drawing is told instead of working it out", () => {
+  const site = { hosted: true, address: me.address };
+  const byKey = { smartAccount: ACCOUNT, chainId: 4663, owner: legacy.address };
+  const told = () => [api.openError, api.askForKey, api.canLook];
+  /** The opening read does not answer. */
+  const lost = () => { const rest = globalThis.fetch; globalThis.fetch = (async (i: RequestInfo | URL, init?: RequestInit) => { if (String(i) === "/api/recover" && init?.method !== "POST") throw new TypeError("Failed to fetch"); return rest(i, init); }) as typeof fetch; };
+
+  it("a sign-in may look at once, and nobody is asked for a key", async () => {
+    await open({ server, session: site });
+    assert.deepEqual(told(), [null, false, true]);
+    await look();
+    assert.equal(api.canLook, true, "and again, when a little ETH has arrived");
+  });
+
+  it("a recovery key is asked for only where none is saved, and a look waits for it", async () => {
+    await open({ server: byKey, session: site, privyOwner: null });
+    assert.deepEqual(told(), [null, true, false]);
+    await act(async () => { api.setOwnerKey("0x1234"); });
+    assert.equal(api.canLook, false, "half a key");
+    await act(async () => { api.setOwnerKey(LEGACY_KEY); });
+    assert.equal(api.canLook, true);
+    await look();
+    assert.equal(api.askForKey, false, "what was looked at is not edited any more");
+  });
+
+  it("neither for a sign-in that is not here, nor for another one", async () => {
+    await open({ server, session: site, privyOwner: null });
+    assert.equal(api.hand?.hand, "connect");
+    assert.deepEqual(told(), [null, false, false]);
+    await open({ server: { ...server, owner: ELSEWHERE }, session: site });
+    assert.equal(api.hand?.hand, "other-sign-in");
+    assert.deepEqual(told(), [null, false, false]);
+  });
+
+  it("when the opening read failed on a site for many: its sentence, no key box and no look, whatever was typed", async () => {
+    lost();
+    await open({ server: byKey, session: site, privyOwner: null, initialOwnerKey: LEGACY_KEY });
+    assert.deepEqual(told(), ["couldn't reach the recovery service", false, false]);
+    assert.deepEqual(posted, []);
+  });
+
+  it("a balance an own install could not read is not an empty account", async () => {
+    context = { hasStoredKey: true, hasBundler: true, chainId: 4663, error: "the chain did not answer" };
+    await open({ privyOwner: null, server: null, session: { hosted: false, address: null } });
+    assert.deepEqual(told(), ["the chain did not answer", false, false]);
+  });
+
+  it("an own install is told the key, also where this browser has one saved", async () => {
+    context = { hasStoredKey: false, hasBundler: true };
+    save({ smartAccount: ACCOUNT, owner: legacy.address, chainId: 4663, demoOwnerPrivateKey: LEGACY_KEY, caps: {} });
+    selfHosted = () => json({ smartAccount: ACCOUNT, ownerAddress: legacy.address, explorer: "https://e", chainId: 4663, balances: [] });
+    await open({ privyOwner: null, server: null, session: { hosted: false, address: null } });
+    assert.deepEqual([api.keySavedHere, ...told()], [false, null, true, false]);
+    await act(async () => { api.setOwnerKey(LEGACY_KEY); });
+    assert.equal(api.canLook, true);
+    await look();
+    assert.deepEqual([posted.length, api.known, api.askForKey], [1, true, false]);
+  });
+});
+
 describe("the question before the press", () => {
   it("carries every line, and a no sends nothing", async () => {
     holds = { classVault: DEST as `0x${string}`, classHoldings: [{ token: HANK, symbol: "HANK", amount: "5" }] as never,

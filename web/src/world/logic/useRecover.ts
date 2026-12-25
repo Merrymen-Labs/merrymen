@@ -667,11 +667,23 @@ export function useRecover({
   /** Something is typed, and it is not an address yet. */
   const addressUnfinished = to.trim().length > 0 && !isAddr(to);
 
+  // ── What a new drawing must not work out for itself ─────────────────────────
+  /** The opening read failed, in its own words, and nobody has looked since. What was not read is not empty: say this, claim nothing. */
+  const openError = ctx?.error && !clientSide && !plan ? ctx.error : null;
+  /** On a site for many, nothing is looked at and no key is asked for until that read has answered. */
+  const shut = openError !== null && session?.hosted === true;
+  /** Where the browser does the work, the key saved here is used. An install of one's own does it itself, and is told the key. */
+  const keySavedHere = clientSide && keyHere !== "";
+  /** Draw the key box: only a recovery key can open this account, and there is none to use. */
+  const askForKey = phase === "form" && !shut && !plan && !ctx?.hasStoredKey && hand?.hand === "key" && !keySavedHere;
+  /** There is somebody to look with, so a look, or another one, may start. It signs nothing. */
+  const canLook = phase === "form" && !shut && (clientSide && hand?.hand === "sign-in" || hand?.hand === "key" && (keySavedHere || isKey(ownerKey)));
+
   return {
     phase, open, ctx, loadingCtx, ownerKey, setOwnerKey, chainId, setChainId, plan, to, setTo, busy, result, error,
     expand, checkInBrowser, sweepInBrowser, checkPasted, sweep, clientSide, balances, classHoldings, classVault,
     classVaults, otherVaults, smartAccount, explorer, activeChain, canSubmit, known, unreadable, ethLeg, empty, blind,
     check, recover, checkBlocked, recoverBlocked, addressUnfinished, hand, privyOwner,
-    keySavedHere: keyHere !== "", fromSignIn, unsure, needsGas, chainExplorer,
+    keySavedHere, fromSignIn, unsure, needsGas, chainExplorer, openError, askForKey, canLook,
   };
 }
