@@ -1,29 +1,22 @@
-import assert from "node:assert/strict";
-import { afterEach, before, beforeEach, describe, it } from "node:test";
-import React, { act } from "react";
-import { JSDOM } from "jsdom";
-import { CASH } from "@merrymen/core";
-import type { DepositWaysProps } from "./DepositWays";
-import { QR_QUIET_ZONE, qrModules, qrPath } from "./QrCode";
-import { SOURCE_RPC } from "../lib/source-balance";
-
-// React DOM decides whether `input` events exist when it first loads, so a DOM
-// is in place before the harness (and react-dom with it) is imported. Typing
-// then reaches the real onChange, as in SolanaScreen.test.ts.
-let testDom: typeof import("./test-dom").testDom;
-let DepositWays: typeof import("./DepositWays").DepositWays;
-before(async () => {
-  const boot = new JSDOM("<!doctype html><p></p>", { pretendToBeVisual: true });
-  Object.assign(globalThis as Record<string, unknown>, { window: boot.window, document: boot.window.document });
-  ({ testDom } = await import("./test-dom"));
-  ({ DepositWays } = await import("./DepositWays"));
-});
-
 /**
- * THE ADD MONEY PANEL, RENDERED. No request leaves the test: Relay and the
- * public RPCs are answered by `stubFetch`, in the shapes they returned live on
- * 2026-11-19.
+ * THE WAYS IN, ON THE PAGE THAT SHOWS THE DEPOSIT ADDRESS TO SOMEBODY WHO CAME FROM ANOTHER APP, drawn whole: the address, and
+ * ETH and SOL that turn into dollars on the way. No request leaves the test: Relay and the public RPCs are answered by
+ * `stubFetch`, in the shapes they returned live on 2026-11-19. Money's own page asks the same things one at a time and stands
+ * on the same logic (places/money/add.test.ts, logic/useConvert.test.ts).
  */
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import "../../kit/test-window";
+import "../money/stand-in-privy";
+import React, { act } from "react";
+import { CASH } from "@merrymen/core";
+import { SOURCE_RPC } from "@/lib/source-balance";
+import type { AccountState } from "@/terminal/account-state";
+import { QR_QUIET_ZONE, qrModules, qrPath } from "@/terminal/QrCode";
+import { testDom } from "@/terminal/test-dom";
+import { deafnessForTest } from "../../kit/calm";
+import { nameOf } from "../../kit/test-hand";
+import { Fund } from "./Fund";
 
 const AGENT = "0x12aB000000000000000000000000000000c0DEF0";
 const OWNER = "0x00000000000000000000000000000000000000aa";
@@ -31,9 +24,10 @@ const SOL_WALLET = "9mAdjznSUjrVFJKuacoFg8tkA6UfTqTboeuqN3eGr842";
 const ETH = 10n ** 18n;
 
 type Call = { url: string; body: Record<string, unknown> };
-let ui: ReturnType<typeof import("./test-dom").testDom>;
+let ui: ReturnType<typeof testDom>;
 let calls: Call[];
 let opened: string[];
+const real = { fetch: globalThis.fetch, now: Date.now };
 
 /** Relay's /price answer for exactly the request it was sent. */
 function priceFor(body: Record<string, unknown>, over: { recipient?: string } = {}) {
@@ -90,8 +84,10 @@ function stubFetch(options: { balance?: Balance | (() => Balance); relay?: "ok" 
 
 beforeEach(() => {
   ui = testDom();
+  deafnessForTest(0);
   calls = [];
   opened = [];
+  answer();
   Object.defineProperty(globalThis, "sessionStorage", { configurable: true, writable: true, value: ui.dom.window.sessionStorage });
   // Record link navigation instead of leaving for relay.link. React's own
   // onClick still runs first, because it listens at the root.
@@ -103,18 +99,17 @@ beforeEach(() => {
 afterEach(async () => {
   await ui.close();
   Reflect.deleteProperty(globalThis, "sessionStorage");
+  globalThis.fetch = real.fetch;
+  Date.now = real.now;
+  deafnessForTest(1);
 });
 
-const props = (over: Partial<DepositWaysProps> = {}): DepositWaysProps => ({
-  agent: AGENT,
-  chainId: 4663,
-  balances: { ethWei: "1000000000000000", cashUsdg: "5000000", vaultUsdg: "0" },
-  gasSponsored: false,
-  ownerAddress: OWNER,
-  fetchImpl: stubFetch(),
-  ...over,
-});
-const view = (over: Partial<DepositWaysProps> = {}) => React.createElement(DepositWays, props(over));
+type Holds = { ethWei: string | null; cashUsdg: string | null; vaultUsdg: string | null };
+/** Its owner's account as the server tells of it, and the page over it. */
+const view = ({ chainId = 4663, balances = { ethWei: "1000000000000000", cashUsdg: "5000000", vaultUsdg: "0" }, gasSponsored = false }: { chainId?: number; balances?: Holds; gasSponsored?: boolean } = {}) =>
+  React.createElement(Fund, { account: { session: { hosted: true, address: OWNER }, status: { exists: true, balances, gasSponsored, grant: { smartAccount: AGENT, chainId, caps: { perTradeUsdg: 10, dailyUsdg: 50 } } } } as unknown as AccountState });
+/** What Relay and the chains answer from here on. */
+function answer(options: Parameters<typeof stubFetch>[0] = {}) { globalThis.fetch = stubFetch(options); }
 const text = () => ui.container.textContent ?? "";
 const settle = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 
@@ -125,11 +120,19 @@ async function typeInto(input: HTMLInputElement, value: string) {
     input.dispatchEvent(new ui.dom.window.Event("input", { bubbles: true }));
   });
 }
-const inputs = () => Array.from(ui.container.querySelectorAll("input")) as HTMLInputElement[];
-const tab = async (label: string) => {
-  const button = Array.from(ui.container.querySelectorAll('[role="tab"]')).find((b) => b.textContent === label) as HTMLButtonElement;
-  await act(async () => { button.click(); });
-};
+/** A field by the beginning of its name. */
+const field = (name: string) => (Array.from(ui.container.querySelectorAll("input")) as HTMLInputElement[]).find((i) => i.labels?.[0]?.textContent?.trim().startsWith(name))!;
+const amount = () => field("Amount of"), wallet = () => field("Wallet you're sending from");
+/** One of a few, by the name of the question: what it says and whether it is the one chosen. */
+const oneOf = (question: string) => { const group = Array.from(ui.container.querySelectorAll('[role="radiogroup"]')).find((g) => nameOf(g) === question); return group && Array.from(group.querySelectorAll('[role="radio"]')).map((b) => [b.textContent, b.getAttribute("aria-checked")]); };
+const tab = (label: string) => ui.click(label);
+const max = () => Array.from(ui.container.querySelectorAll("button")).find((b) => b.textContent === "Max")!;
+const maxIsOff = () => max().getAttribute("aria-disabled") === "true";
+const quote = () => ui.container.querySelector('dl[aria-label="Relay\'s price"]');
+const toRelay = () => ui.container.querySelector<HTMLAnchorElement>("a.o-board");
+/** The line about the agent's own fee. */
+const gas = () => Array.from(ui.container.querySelectorAll('[role="status"]')).find((p) => /your agent has no ETH|read your agent's ETH/i.test(p.textContent ?? "")) ?? null;
+const watch = () => ui.container.querySelector('section[aria-label="Deposit tracking"]');
 const clickLink = async (label: string) => {
   const link = Array.from(ui.container.querySelectorAll("a")).find((a) => a.textContent === label)!;
   await act(async () => { link.click(); });
@@ -139,9 +142,8 @@ const clickLink = async (label: string) => {
 describe("Send USDG, the way that shows first", () => {
   it("shows the address as text and QR code, names the network and token, and warns against any other chain", async () => {
     await ui.render(view());
-    const tabs = Array.from(ui.container.querySelectorAll('[role="tab"]'));
-    assert.deepEqual(tabs.map((t) => [t.textContent, t.getAttribute("aria-selected")]), [["Send USDG", "true"], ["From ETH", "false"], ["From SOL", "false"]]);
-    assert.equal(ui.container.querySelector(".funding-address")!.textContent, AGENT);
+    assert.deepEqual(oneOf("How to add money"), [["Send USDG", "true"], ["From ETH", "false"], ["From SOL", "false"]]);
+    assert.equal(ui.container.querySelector(".mw-address-v")!.textContent, AGENT, "whole, in fours");
     const qr = ui.container.querySelector('svg[role="img"]')!;
     assert.match(qr.getAttribute("aria-label")!, new RegExp(AGENT));
     assert.match(text(), /NetworkRobinhood Chain/);
@@ -169,7 +171,7 @@ describe("Send USDG, the way that shows first", () => {
 
   it("offers no conversions off Robinhood Chain mainnet, where they would not reach this agent", async () => {
     await ui.render(view({ chainId: 46630 }));
-    assert.equal(ui.container.querySelector('[role="tablist"]'), null);
+    assert.equal(ui.container.querySelector('[role="radiogroup"]'), null);
     assert.match(text(), /Send USDG on chain 46630, and only there\./);
     assert.match(text(), /Copy deposit address/);
   });
@@ -196,10 +198,8 @@ describe("From ETH", () => {
   it("reads the sending wallet, keeps the reserve on Max, and prices exactly that amount with Relay", async () => {
     await ui.render(view());
     await tab("From ETH");
-    const sources = Array.from(ui.container.querySelectorAll(".deposit-sources button"));
-    assert.deepEqual(sources.map((b) => [b.textContent, b.getAttribute("aria-pressed")]),
-      [["Ethereum", "true"], ["Base", "false"], ["Arbitrum", "false"], ["Robinhood Chain", "false"]]);
-    assert.equal(inputs()[0]!.value, OWNER, "the owner's wallet is offered, and can be changed");
+    assert.deepEqual(oneOf("Where your ETH is"), [["Ethereum", "true"], ["Base", "false"], ["Arbitrum", "false"], ["Robinhood Chain", "false"]]);
+    assert.equal(wallet().value, OWNER, "the owner's wallet is offered, and can be changed");
     await settle();
     assert.equal(calls[0]!.url, "https://ethereum-rpc.publicnode.com");
     assert.deepEqual(calls[0]!.body.params, [OWNER, "latest"]);
@@ -207,7 +207,7 @@ describe("From ETH", () => {
 
     await ui.click("Max");
     await settle();
-    assert.equal(inputs()[1]!.value, "0.998");
+    assert.equal(amount().value, "0.998");
     assert.equal(calls.filter((c) => c.url === "https://ethereum-rpc.publicnode.com").length, 2, "Max reads the wallet again");
     await settle(450);
     const price = calls.find((c) => c.url === "https://api.relay.link/price")!;
@@ -224,18 +224,18 @@ describe("From ETH", () => {
     });
     assert.ok(!JSON.stringify(price.body).includes(OWNER), "the owner's own wallet never goes to Relay");
 
-    const quote = ui.container.querySelector(".deposit-quote")!.textContent!;
+    const told = quote()!.textContent!;
     // Dollars go through format.ts, so the locale places the symbol and groups the digits.
-    assert.match(quote, /You send0\.998 ETH on Ethereum \(about \$1,792\.40\)/);
-    assert.match(quote, /Your agent getsabout 1788\.82 USDG/);
-    assert.match(quote, /At least1779\.87 USDG, or Relay refunds you/);
-    assert.match(quote, /RouteRelay: ETH on Ethereum → USDG on Robinhood Chain/);
-    assert.match(quote, /FeesRelay fee 0\.000026 ETH \(\$0\.04\) · Network fee on Ethereum 0 ETH \(<\$0\.01\)/);
-    assert.match(quote, /Slippage cap0\.5%/);
-    assert.match(quote, /Price impact, fees included0\.25%/);
-    assert.match(quote, /Arrivesunder a minute after you sign/);
+    assert.match(told, /You send0\.998 ETH on Ethereum \(about \$1,792\.40\)/);
+    assert.match(told, /Your agent getsabout 1788\.82 USDG/);
+    assert.match(told, /At least1779\.87 USDG, or Relay refunds you/);
+    assert.match(told, /RouteRelay: ETH on Ethereum → USDG on Robinhood Chain/);
+    assert.match(told, /FeesRelay fee 0\.000026 ETH \(\$0\.04\) · Network fee on Ethereum 0 ETH \(<\$0\.01\)/);
+    assert.match(told, /Slippage cap0\.5%/);
+    assert.match(told, /Price impact, fees included0\.25%/);
+    assert.match(told, /Arrivesunder a minute after you sign/);
 
-    const link = new URL(ui.container.querySelector<HTMLAnchorElement>("a.flow-primary")!.href);
+    const link = new URL(toRelay()!.href);
     assert.equal(link.origin + link.pathname, "https://relay.link/bridge/robinhood");
     assert.equal(link.searchParams.get("toAddress"), AGENT);
     assert.equal(link.searchParams.get("toCurrency"), CASH.USDG);
@@ -246,27 +246,28 @@ describe("From ETH", () => {
   });
 
   it("leaves Max off, and says why, when the wallet's balance can't be read", async () => {
-    await ui.render(view({ fetchImpl: stubFetch({ balance: "fail" }) }));
+    answer({ balance: "fail" }); await ui.render(view());
     await tab("From ETH");
     await settle();
     assert.match(text(), /Couldn't read this wallet's ETH on Ethereum, so Max is off\. Type an amount instead\./);
-    const max = Array.from(ui.container.querySelectorAll("button")).find((b) => b.textContent === "Max")!;
-    assert.equal(max.disabled, true);
+    assert.ok(maxIsOff());
+    const asked = calls.length; await ui.click("Max"); await settle();
+    assert.deepEqual([calls.length, amount().value], [asked, ""], "and pressing it does nothing");
     assert.doesNotMatch(text(), /holds 0 ETH/);
   });
 
   it("refuses Max on a wallet holding no more than its reserve", async () => {
-    await ui.render(view({ fetchImpl: stubFetch({ balance: 300_000_000_000_000n }) }));
+    answer({ balance: 300_000_000_000_000n }); await ui.render(view());
     await tab("From ETH");
     await ui.click("Base");
     await settle();
     assert.match(text(), /This wallet holds 0\.0003 ETH on Base\. Max keeps 0\.0003 ETH on Base/);
-    assert.equal(Array.from(ui.container.querySelectorAll("button")).find((b) => b.textContent === "Max")!.disabled, true);
+    assert.ok(maxIsOff());
   });
 
   it("reads the wallet again on Max, so funds sent since the first reading aren't offered twice", async () => {
     let held: Balance = ETH;
-    await ui.render(view({ fetchImpl: stubFetch({ balance: () => held }) }));
+    answer({ balance: () => held }); await ui.render(view());
     await tab("From ETH");
     await settle();
     assert.match(text(), /This wallet holds 1 ETH on Ethereum\./);
@@ -274,64 +275,64 @@ describe("From ETH", () => {
     held = ETH / 2n;
     await ui.click("Max");
     await settle();
-    assert.equal(inputs()[1]!.value, "0.498");
+    assert.equal(amount().value, "0.498");
     assert.match(text(), /This wallet holds 0\.5 ETH on Ethereum\./);
   });
 
   it("turns Max off, and fills nothing, when the second reading fails", async () => {
     let held: Balance = ETH;
-    await ui.render(view({ fetchImpl: stubFetch({ balance: () => held }) }));
+    answer({ balance: () => held }); await ui.render(view());
     await tab("From ETH");
     await settle();
     held = "fail";
     await ui.click("Max");
     await settle();
-    assert.equal(inputs()[1]!.value, "");
+    assert.equal(amount().value, "");
     assert.match(text(), /Couldn't read this wallet's ETH on Ethereum, so Max is off\./);
-    assert.equal(Array.from(ui.container.querySelectorAll("button")).find((b) => b.textContent === "Max")!.disabled, true);
+    assert.ok(maxIsOff());
   });
 
   it("says Max has nothing to send when the wallet has dropped to its reserve since the first reading", async () => {
     let held: Balance = ETH;
-    await ui.render(view({ fetchImpl: stubFetch({ balance: () => held }) }));
+    answer({ balance: () => held }); await ui.render(view());
     await tab("From ETH");
     await settle();
     held = 2_000_000_000_000_000n;
     await ui.click("Max");
     await settle();
-    assert.equal(inputs()[1]!.value, "");
+    assert.equal(amount().value, "");
     assert.match(text(), /This wallet now holds no more than it needs for its own fee, so Max has nothing to send\./);
   });
 
   it("shows Relay's refusal in our words and offers no link to sign", async () => {
-    await ui.render(view({ fetchImpl: stubFetch({ relay: "refuse" }) }));
+    answer({ relay: "refuse" }); await ui.render(view());
     await tab("From ETH");
-    await typeInto(inputs()[1]!, "0.0001");
+    await typeInto(amount(), "0.0001");
     await settle(450);
     assert.match(text(), /That amount is below what Relay will convert on this route\. Try a larger amount\./);
     assert.doesNotMatch(text(), /Amount too low/);
-    assert.equal(ui.container.querySelector("a.flow-primary"), null);
+    assert.equal(toRelay(), null);
   });
 
   it("shows no quote at all for an answer naming another recipient", async () => {
-    await ui.render(view({ fetchImpl: stubFetch({ relay: "wrong-recipient" }) }));
+    answer({ relay: "wrong-recipient" }); await ui.render(view());
     await tab("From ETH");
-    await typeInto(inputs()[1]!, "0.02");
+    await typeInto(amount(), "0.02");
     await settle(450);
     assert.match(text(), /Relay's answer didn't match this request \(recipient\), so no quote is shown\. Nothing was sent\./);
-    assert.equal(ui.container.querySelector(".deposit-quote"), null);
-    assert.equal(ui.container.querySelector("a.flow-primary"), null);
+    assert.equal(quote(), null);
+    assert.equal(toRelay(), null);
   });
 
   it("refuses a malformed amount and warns past the wallet's balance", async () => {
     await ui.render(view());
     await tab("From ETH");
     await settle();
-    await typeInto(inputs()[1]!, "1e3");
+    await typeInto(amount(), "1e3");
     assert.match(text(), /Enter an amount like 0\.05\./);
-    await typeInto(inputs()[1]!, "2");
+    await typeInto(amount(), "2");
     assert.match(text(), /That is more than this wallet holds\./);
-    await typeInto(inputs()[1]!, "0.9995");
+    await typeInto(amount(), "0.9995");
     assert.match(text(), /That leaves less than 0\.002 ETH in this wallet for its next fee\./);
   });
 
@@ -340,12 +341,11 @@ describe("From ETH", () => {
       await ui.remount(view({ balances: { ethWei, cashUsdg: "0", vaultUsdg: "0" } }));
       await tab("From ETH");
       await ui.click("Base");
-      await typeInto(inputs()[1]!, "0.02");
+      await typeInto(amount(), "0.02");
       await settle(450);
-      const gas = ui.container.querySelector(".deposit-gas");
-      if (expect === null) { assert.equal(gas, null, "a funded agent is not asked for more"); continue; }
-      assert.match(gas!.textContent!, expect);
-      const link = new URL(gas!.querySelector("a")!.href);
+      if (expect === null) { assert.equal(gas(), null, "a funded agent is not asked for more"); continue; }
+      assert.match(gas()!.textContent!, expect);
+      const link = new URL(gas()!.querySelector("a")!.href);
       assert.equal(link.searchParams.get("toCurrency"), "0x0000000000000000000000000000000000000000");
       assert.equal(link.searchParams.get("toAddress"), AGENT);
       assert.equal(link.searchParams.get("amount"), "0.001114");
@@ -363,20 +363,19 @@ describe("From ETH", () => {
     // Priced from Relay first (1 ETH less the reserve), then 0.001114 ETH set aside.
     const probe = calls.find((c) => c.url === "https://api.relay.link/price")!;
     assert.equal(probe.body.amount, "999700000000000000");
-    assert.equal(inputs()[1]!.value, "0.998586");
+    assert.equal(amount().value, "0.998586");
     assert.match(text(), /and sets aside 0\.001114 ETH for your agent's gas\./);
     await settle(450);
-    const gas = new URL(ui.container.querySelector<HTMLAnchorElement>(".deposit-gas a")!.href);
-    assert.equal(gas.searchParams.get("amount"), "0.001114", "the top-up asked for is the one set aside");
+    assert.equal(new URL(gas()!.querySelector("a")!.href).searchParams.get("amount"), "0.001114", "the top-up asked for is the one set aside");
   });
 
   it("says so when it can't price the agent's top-up, rather than spend it", async () => {
-    await ui.render(view({ balances: { ethWei: null, cashUsdg: "0", vaultUsdg: "0" }, fetchImpl: stubFetch({ relay: "refuse" }) }));
+    answer({ relay: "refuse" }); await ui.render(view({ balances: { ethWei: null, cashUsdg: "0", vaultUsdg: "0" } }));
     await tab("From ETH");
     await settle();
     await ui.click("Max");
     await settle();
-    assert.equal(inputs()[1]!.value, "");
+    assert.equal(amount().value, "");
     assert.match(text(), /Couldn't price your agent's gas top-up, so Max can't set it aside\. Type an amount instead\./);
   });
 
@@ -384,43 +383,43 @@ describe("From ETH", () => {
     await ui.render(view({ balances: { ethWei: "0", cashUsdg: "0", vaultUsdg: "0" } }));
     await tab("From ETH");
     await ui.click("Robinhood Chain");
-    await typeInto(inputs()[1]!, "0.02");
+    await typeInto(amount(), "0.02");
     await settle(450);
-    assert.match(ui.container.querySelector(".deposit-gas")!.textContent!, /Also send about 0\.001114 ETH \(about \$2\) straight to the same address on Robinhood Chain\./);
+    assert.match(gas()!.textContent!, /Also send about 0\.001114 ETH \(about \$2\) straight to the same address on Robinhood Chain\./);
     assert.match(text(), /Relay swap on Robinhood Chain: ETH → USDG/);
   });
 
   it("never asks a sponsored agent for gas", async () => {
     await ui.render(view({ balances: { ethWei: "0", cashUsdg: "0", vaultUsdg: "0" }, gasSponsored: true }));
     await tab("From ETH");
-    await typeInto(inputs()[1]!, "0.02");
+    await typeInto(amount(), "0.02");
     await settle(450);
-    assert.ok(ui.container.querySelector(".deposit-quote"));
-    assert.equal(ui.container.querySelector(".deposit-gas"), null);
+    assert.ok(quote());
+    assert.equal(gas(), null);
   });
 });
 
 describe("From SOL", () => {
   it("prices SOL from Solana with the 1% cap and a 0.005 SOL reserve, and links Relay from Solana", async () => {
-    await ui.render(view({ fetchImpl: stubFetch({ balance: 1_000_000_000n }) }));
+    answer({ balance: 1_000_000_000n }); await ui.render(view());
     await tab("From SOL");
-    assert.equal(ui.container.querySelector(".deposit-sources"), null, "one source, no picker");
-    assert.equal(inputs()[0]!.value, "", "no EVM address is offered for Solana");
+    assert.equal(ui.container.querySelectorAll('[role="radiogroup"]').length, 1, "one source, no picker for it");
+    assert.equal(wallet().value, "", "no EVM address is offered for Solana");
     assert.match(text(), /Add the wallet you're sending from to use Max\. Max keeps 0\.005 SOL so your wallet stays open and can pay its next fee\./);
-    await typeInto(inputs()[0]!, SOL_WALLET);
+    await typeInto(wallet(), SOL_WALLET);
     await settle();
     assert.equal(calls[0]!.url, "https://solana-rpc.publicnode.com");
     assert.equal(calls[0]!.body.method, "getBalance");
     assert.match(text(), /This wallet holds 1 SOL on Solana/);
     await ui.click("Max");
-    assert.equal(inputs()[1]!.value, "0.995");
+    assert.equal(amount().value, "0.995");
     await settle(450);
     const price = calls.find((c) => c.url === "https://api.relay.link/price")!;
     assert.equal(price.body.originChainId, 792703809);
     assert.equal(price.body.user, "11111111111111111111111111111111");
     assert.equal(price.body.slippageTolerance, "100");
-    assert.match(ui.container.querySelector(".deposit-quote")!.textContent!, /Slippage cap1%/);
-    const link = new URL(ui.container.querySelector<HTMLAnchorElement>("a.flow-primary")!.href);
+    assert.match(quote()!.textContent!, /Slippage cap1%/);
+    const link = new URL(toRelay()!.href);
     assert.equal(link.searchParams.get("fromChainId"), "792703809");
     assert.equal(link.searchParams.get("fromCurrency"), "11111111111111111111111111111111");
     assert.equal(link.searchParams.get("amount"), "0.995");
@@ -429,7 +428,7 @@ describe("From SOL", () => {
   it("calls an EVM address no Solana wallet", async () => {
     await ui.render(view());
     await tab("From SOL");
-    await typeInto(inputs()[0]!, OWNER);
+    await typeInto(wallet(), OWNER);
     assert.match(text(), /That isn't a Solana address\./);
     assert.equal(calls.length, 0);
   });
@@ -439,7 +438,7 @@ describe("after the owner leaves for Relay", () => {
   async function leave(cashUsdg: string | null = "5000000") {
     await ui.render(view({ balances: { ethWei: "1", cashUsdg, vaultUsdg: "0" } }));
     await tab("From ETH");
-    await typeInto(inputs()[1]!, "0.02");
+    await typeInto(amount(), "0.02");
     await settle(450);
     await clickLink("Continue on Relay");
     assert.equal(opened.length, 1);
@@ -447,65 +446,66 @@ describe("after the owner leaves for Relay", () => {
 
   it("watches the agent's balance from the reading taken when the owner left, until it rises by the minimum", async () => {
     await leave();
-    assert.match(ui.container.querySelector(".deposit-watch")!.textContent!, /Watching for at least 35\.66 USDG to reach your agent\./);
+    assert.match(watch()!.textContent!, /Watching for at least 35\.66 USDG to reach your agent\./);
     await ui.render(view({ balances: { ethWei: "1", cashUsdg: "6000000", vaultUsdg: "0" } }));
-    assert.match(ui.container.querySelector(".deposit-watch")!.textContent!, /Some USDG arrived \(1\.00\), less than the 35\.66 USDG minimum\./);
+    assert.match(watch()!.textContent!, /Some USDG arrived \(1\.00\), less than the 35\.66 USDG minimum\./);
     await ui.render(view({ balances: { ethWei: "1", cashUsdg: "45000000", vaultUsdg: "0" } }));
-    assert.match(ui.container.querySelector(".deposit-watch")!.textContent!, /Arrived: 40\.00 USDG reached your agent\./);
+    assert.match(watch()!.textContent!, /Arrived: 40\.00 USDG reached your agent\./);
     await ui.click("Done");
-    assert.equal(ui.container.querySelector(".deposit-watch"), null);
+    assert.equal(watch(), null);
   });
 
   it("says its read failed, never that nothing arrived, when the balance is unread", async () => {
     await leave();
     await ui.render(view({ balances: { ethWei: "1", cashUsdg: null, vaultUsdg: null } }));
-    assert.match(ui.container.querySelector(".deposit-watch")!.textContent!, /We couldn't read your agent's balance just now\. That's our read failing, not your deposit\./);
+    assert.match(watch()!.textContent!, /We couldn't read your agent's balance just now\. That's our read failing, not your deposit\./);
   });
 
   it("will not compare against a starting balance it never read", async () => {
     await leave(null);
-    assert.match(ui.container.querySelector(".deposit-watch")!.textContent!, /we can't tell when this deposit lands/);
-    assert.ok(Array.from(ui.container.querySelectorAll(".deposit-watch a")).some((a) => a.textContent === "Find your request on Relay"));
+    assert.match(watch()!.textContent!, /we can't tell when this deposit lands/);
+    assert.ok(Array.from(watch()!.querySelectorAll("a")).some((a) => a.textContent === "Find your request on Relay"));
   });
 
   it("says 'not seen yet' after fifteen minutes, and points to Relay for a refund", async () => {
     await leave();
-    const later = Date.now() + 16 * 60_000;
-    await ui.render(view({ now: () => later }));
-    const watch = ui.container.querySelector(".deposit-watch")!.textContent!;
-    assert.match(watch, /Nothing has arrived after 15 minutes\./);
-    assert.match(watch, /refunded to the wallet you sent from/);
-    assert.doesNotMatch(watch, /fail/i);
+    const later = Date.now() + 16 * 60_000; Date.now = () => later;
+    await ui.render(view({ balances: { ethWei: "1", cashUsdg: "5000000", vaultUsdg: "0" } }));
+    const said = watch()!.textContent!;
+    assert.match(said, /Nothing has arrived after 15 minutes\./);
+    assert.match(said, /refunded to the wallet you sent from/);
+    assert.doesNotMatch(said, /fail/i);
   });
 
   it("keeps a seen arrival when the agent then trades the USDG away, across a reload too, until Done", async () => {
     await leave();
     await ui.render(view({ balances: { ethWei: "1", cashUsdg: "45000000", vaultUsdg: "0" } }));
-    assert.match(ui.container.querySelector(".deposit-watch")!.textContent!, /Arrived: 40\.00 USDG reached your agent\./);
+    assert.match(watch()!.textContent!, /Arrived: 40\.00 USDG reached your agent\./);
     // The agent buys with it: the balance falls below where it started.
     await ui.render(view({ balances: { ethWei: "1", cashUsdg: "1000000", vaultUsdg: "0" } }));
-    assert.match(ui.container.querySelector(".deposit-watch")!.textContent!, /Arrived: 40\.00 USDG reached your agent\./);
-    await ui.render(view({ balances: { ethWei: "1", cashUsdg: null, vaultUsdg: null }, now: () => Date.now() + 16 * 60_000 }));
-    assert.match(ui.container.querySelector(".deposit-watch")!.textContent!, /Arrived: 40\.00 USDG reached your agent\./);
+    assert.match(watch()!.textContent!, /Arrived: 40\.00 USDG reached your agent\./);
+    const later = Date.now() + 16 * 60_000; Date.now = () => later;
+    await ui.render(view({ balances: { ethWei: "1", cashUsdg: null, vaultUsdg: null } }));
+    assert.match(watch()!.textContent!, /Arrived: 40\.00 USDG reached your agent\./);
     await ui.remount(view({ balances: { ethWei: "1", cashUsdg: "1000000", vaultUsdg: "0" } }));
-    assert.match(ui.container.querySelector(".deposit-watch")!.textContent!, /Arrived: 40\.00 USDG reached your agent\./);
+    assert.match(watch()!.textContent!, /Arrived: 40\.00 USDG reached your agent\./);
     await ui.click("Done");
-    assert.equal(ui.container.querySelector(".deposit-watch"), null);
+    assert.equal(watch(), null);
     await ui.remount(view({ balances: { ethWei: "1", cashUsdg: "1000000", vaultUsdg: "0" } }));
-    assert.equal(ui.container.querySelector(".deposit-watch"), null, "dismissed stays dismissed");
+    assert.equal(watch(), null, "dismissed stays dismissed");
   });
 
   it("starts fresh, from the balance now, when the owner leaves for another deposit", async () => {
     await leave();
     await ui.render(view({ balances: { ethWei: "1", cashUsdg: "45000000", vaultUsdg: "0" } }));
-    assert.match(ui.container.querySelector(".deposit-watch")!.textContent!, /Arrived:/);
+    assert.match(watch()!.textContent!, /Arrived:/);
     await clickLink("Continue on Relay");
-    assert.match(ui.container.querySelector(".deposit-watch")!.textContent!, /Watching for at least 35\.66 USDG to reach your agent\./);
+    assert.match(watch()!.textContent!, /Watching for at least 35\.66 USDG to reach your agent\./);
   });
 
   it("remembers what it is waiting for across a reload of the tab", async () => {
     await leave();
     await ui.remount(view({ balances: { ethWei: "1", cashUsdg: "45000000", vaultUsdg: "0" } }));
-    assert.match(ui.container.querySelector(".deposit-watch")!.textContent!, /Arrived: 40\.00 USDG reached your agent\./);
+    assert.match(watch()!.textContent!, /Arrived: 40\.00 USDG reached your agent\./);
   });
 });

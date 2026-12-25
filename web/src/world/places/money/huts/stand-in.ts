@@ -45,7 +45,7 @@ export type Ask = { path: string; method: string; body: Record<string, unknown> 
 /** By "GET /api/perps/account". What is not in it is a lost line. */
 export type Server = Record<string, (ask: Ask) => Response | Promise<Response>>;
 
-export interface Opening { server?: Server; perps?: boolean; solana?: boolean; signedIn?: boolean; standing?: Standing; wide?: boolean }
+export interface Opening { server?: Server; perps?: boolean; solana?: boolean; signedIn?: boolean; standing?: Standing; wide?: boolean; /** What this browser kept from an earlier visit. */ before?: (w: Window) => void }
 export async function open(at: string, o: Opening = {}) {
   const page = testDom(), all = globalThis as unknown as Record<string, unknown>, w = page.dom.window as unknown as Record<string, unknown>, was = { fetch: all.fetch, ResizeObserver: all.ResizeObserver, history: all.history, warn: console.warn }, sent: Sent[] = [];
   page.dom.reconfigure({ url: `https://app.example.test${at}` }); console.warn = () => {};
@@ -59,6 +59,7 @@ export async function open(at: string, o: Opening = {}) {
     const url = new URL(String(input instanceof Request ? input.url : input), "https://app.example.test"), method = init?.method ?? "GET", body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : null;
     sent.push({ url: `${url.pathname}${url.search}`, method, body }); const f = server[`${method} ${url.pathname}`]; if (!f) throw new TypeError("Failed to fetch"); return f({ path: url.pathname, method, body, q: url.searchParams });
   }) as typeof fetch;
+  o.before?.(page.dom.window as unknown as Window);
   const { default: Huts } = await import("./index") as { default: ComponentType }, perps = o.perps !== false, solana = o.solana !== false;
   const shown = (more?: Standing) => shellOf({ signedIn: o.signedIn !== false, ...o.standing, ...more, shell: { modeOffered: perps, ...o.standing?.shell, ...more?.shell } }); let shell = shown();
   // A gold word that leads to another page of the huts really goes there: the address decides what is drawn, as in the app.
