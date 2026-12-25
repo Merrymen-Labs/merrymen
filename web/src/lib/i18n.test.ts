@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { translate, translatedNamespaces } from "./i18n";
@@ -162,6 +162,13 @@ describe("values go into sentences, never onto the end of them", () => {
 });
 
 describe("the catalogues on disk", () => {
+  it("NO PAGE OF THE WEB LOADS THEM: whoever opens one gets the words of that page, in one language", () => {
+    const src = new URL("../", import.meta.url), all = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
+    const loads = (f: string) => /(?:from|import\()\s*"[^"]*\/(?:i18n|messages(?:\/[^"]*)?)"/.test(readFileSync(new URL(f, src), "utf8"));
+    assert.ok(all.length > 500 && loads("lib/i18n.tsx"), "the look itself works");
+    assert.deepEqual(all.filter((f) => loads(f) && f !== "lib/i18n.tsx" && !f.startsWith("lib/messages/")), []);
+  });
+
   it("every shipped locale has a file, even an empty one", () => {
     for (const { tag } of SUPPORTED) {
       if (tag === DEFAULT_LOCALE) continue;
