@@ -81,10 +81,12 @@ export class Tent implements Corner {
   private me: Actor | null = null; private here = false; private film: Film | null = null; private owned: (() => void)[] = []; private t = 0; private slim = false;
   /** The one lamp all paint shares, as long as the camera is on the row. */
   private readonly lent: Lent;
+  /** How far the picture of the whole row has come: its camera stands far to the left, where otherwise the light of Home is valid. */
+  private whole = 0;
 
   constructor(private readonly tools: Tools) {
     const { light, air } = tools.stage; this.bench = new Bench(light, air, !tools.wide()); this.dust = new Puffs(air, 48); this.group.add(this.dust.mesh); this.slim = !tools.wide();
-    this.lent = new Lent(tools.stage, ["lamp", "sun"], (c) => smooth(4.4, 6.8, c.x) * smooth(-2.6, -1, c.y)); this.lent.mine.lamp.set(X0 - 0.35, 0.5, -0.8, 1.6); this.sun.copy(this.lent.mine.sun as Vector3);
+    this.lent = new Lent(tools.stage, ["lamp", "sun"], (c) => { this.whole += ((this.me && !this.spot ? 1 : 0) - this.whole) * 0.06; return Math.max(this.whole * smooth(0.8, 2.4, c.x), smooth(4.4, 6.8, c.x)) * smooth(-2.6, -1, c.y); }); this.lent.mine.lamp.set(X0 - 0.35, 0.5, -0.8, 1.6); this.sun.copy(this.lent.mine.sun as Vector3);
     this.country(); this.lamps(); this.build("mirror"); this.build("gate");
   }
 
@@ -543,7 +545,7 @@ export class Tent implements Corner {
     for (const l of this.loose) l.on(!!this.spot && Math.abs(l.x - cam) < see + 1.1);
     for (const p of this.posts) { const on = this.spot ? Math.abs(p.x - cam) < see + 0.2 : p.x < X0; p.g.visible = on; if (!on) continue; const h = p.g.userData.hang as Group; h.rotation.z = 0.05 * Math.sin(t * 1.1 + p.x) + 0.025 * Math.sin(t * 2.3 + p.x * 2); h.rotation.x = 0.03 * Math.sin(t * 0.9 + p.x * 3); }
     this.distant.visible = !this.spot;
-    for (const p of this.grass) { p.g.visible = this.spot ? Math.abs(p.x - cam) < see + 2.9 : p.x < X0 + 16; (p.m.geometry as unknown as { instanceCount: number }).instanceCount = Math.round(p.n * (slim ? 0.62 : 1) * (this.spot ? 1 : clamp(1.3 - (p.x - X0) / 16, 0.3, 1))); } for (const p of this.far) { p.g.visible = p.x1 > cam - half - (p.near ? 0.5 : 6) && p.x0 < cam + see + (p.near ? 0.5 : 6); if (p.near) for (let i = 1; i < p.g.children.length; i++) p.g.children[i]!.visible = !!this.spot; } if (this.under) this.under.visible = !!this.spot; if (this.slopes) this.slopes.visible = !!this.spot;
+    for (const p of this.grass) { p.g.visible = this.spot ? Math.abs(p.x - cam) < see + 2.9 : p.x < X0 + 16; (p.m.geometry as unknown as { instanceCount: number }).instanceCount = Math.round(p.n * (slim ? 0.62 : 1) * (this.spot ? 1 : clamp(1.3 - (p.x - X0) / 16, 0.3, 1))); } for (const p of this.far) { p.g.visible = p.x1 > cam - half - (p.near ? 0.5 : 6) && p.x0 < (p.near && !this.spot ? X0 + 11 : cam + see + (p.near ? 0.5 : 6)); if (p.near) for (let i = 1; i < p.g.children.length; i++) p.g.children[i]!.visible = !!this.spot; } if (this.under) this.under.visible = !!this.spot; if (this.slopes) this.slopes.visible = !!this.spot;
     this.sunBy += ((this.spot ? 0 : -0.95) - this.sunBy) * Math.min(1, dt * 2.4); (this.lent.mine.sun as Vector3).copy(this.sun).applyAxisAngle(UP, this.sunBy);
     // The lamp of whoever is in front lights the grass, the things and him.
     const s = this.stops.get(this.front as Id), l = s?.lamp ?? OVER_LAMP, X = s ? s.x : X0, v = this.lent.mine.lamp, w = Math.min(1, dt * 3.4); if (Math.abs(v.x - X - l[0]) > 1.2) { v.w += (0.001 - v.w) * Math.min(1, dt * 9); if (v.w < 0.06) v.set(X + l[0], l[1], l[2], 0.03); } else { v.x += (X + l[0] - v.x) * w; v.y += (l[1] - v.y) * w; v.z += (l[2] - v.z) * w; v.w += (l[3] * (0.97 + 0.03 * Math.sin(t * 7)) - v.w) * w; }
