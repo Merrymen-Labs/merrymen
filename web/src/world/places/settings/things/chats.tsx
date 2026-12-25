@@ -13,7 +13,7 @@ export function Chats() {
 
 /** Every trade by itself, or together after so many minutes. */
 export function Every() {
-  const { f, put, busy, say } = useTent(), now = Number(f.v.telegramNotifyEveryMin ?? 0), steps = [0, 15, 30, 60, 240];
+  const { f, put, busy, say } = useTent(), now = Number(f.v.telegramNotifyEveryMin ?? 0), steps = [0, 5, 15, 30, 60, 240];
   const all = [...new Set([...steps, now])].sort((a, b) => a - b).map((n) => ({ id: String(n), label: n ? say("every_p", { n }) : say("every_p0") }));
   return <>{f.v.telegramNotifyEnabled === true ? null : <p className="s-waits">{say("every_wait")}</p>}<Pegs options={all} value={String(now)} label={say("every_n")} disabled={busy} onPick={(v) => put("telegramNotifyEveryMin", Number(v))} /></>;
 }
