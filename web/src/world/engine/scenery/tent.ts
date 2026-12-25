@@ -3,11 +3,12 @@
  * to the next, he runs there and uses what stands there with his hands, and the thing answers. What is not in front rests:
  * a little smaller, and calm. The page writes the words; here there is only the picture.
  */
-import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, Matrix4, Mesh, Quaternion, Shape as Outline, ShaderMaterial, Vector3, type Object3D } from "three";
+import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, Matrix4, Mesh, Quaternion, Shape as Outline, ShaderMaterial, Vector3, type Object3D, type Texture } from "three";
 import type { Actor } from "../actor";
 import type { Facts } from "../api";
 import type { Corner, Stand, Tools } from "../corner";
 import { ease, Film, type Script } from "../film";
+import type { Move } from "../moves";
 import { Puffs, Trail } from "../fx";
 import { field, flame, glow, meadow, petals, sparks, type Blade } from "../paper";
 import { flowers, lantern, pennant, tent } from "../props";
@@ -16,9 +17,19 @@ import type { Shot } from "../stage";
 import { clamp, smooth, Spring } from "../turn";
 import { blend, EDGE, ground, SUNK, trodden, turf } from "./land";
 import {
-  arrow, barrel, basket, bell, BELL, bellFrame, Bench, birdBody, birdWing, blossom, BOUGH, BOW, bowLimb, BOX, boxDoor, CANDLE, candle, candleFoot, card, clapper, cord, DESK, desk, disc, easel, gatePost, gateWing, gear, gilt, GLASS, hay, HOOKS, horn, inkpot, IRON, ironBox, ironLantern, kettle, key, keyBoard, keyRing, LAMP, Lent, letterSheet, lockBody, lockBow, loft, mirrorFrame, moonflower, Moths, much, NET, netBag, netPole, oilCan, oilLamp, onCord, overCloth, plain, pole, quill, RACK, rack, Rope, shadeOf, slab, sleepingCat, soundRings, chip, stall, stone, straw, stub, Swing, tripod, trunk, trunkLid, washing, wish, WOOD, type P3,
+  arrow, barrel, basket, bell, BELL, bellFrame, Bench, birdBody, birdWing, blossom, BOUGH, BOW, bowLimb, BOX, boxDoor, CANDLE, candle, candleFoot, card, clapper, cord, DESK, desk, disc, easel, gatePost, gateWing, gear, gilt, GLASS, hay, HOOKS, horn, inkpot, IRON, ironBox, ironLantern, kettle, key, keyBoard, keyRing, LAMP, Lent, letterSheet, lockBody, lockBow, loft, mirrorFrame, moonflower, Moths, much, NET, netBag, netPole, oilCan, oilLamp, onCord, overCloth, plain, pole, quill, RACK, rack, Rope, shadeOf, slab, sleepingCat, soundRings, chip, stall, stone, straw, stub, Swing, tripod, trunk, trunkLid, washing, wish, WOOD, type P3, Twin,
 } from "./things-soil-tent";
 
+/** What the page says about the tent. */
+type Told = Facts["tent"] & { move?: { n: number; name: Move } };
+/** The way he faces when he looks into the glass. */
+const GLASSWARD = 0.66;
+/** And when only his face is looked at: his back to the tent, so his hair stands before its bright cloth. */
+const USWARD = 0.52;
+/** Two nearer looks at the mirror: the whole of him with half the glass beside him, and his face, turned to whoever looks. */
+const NEARER: Record<string, Id> = { dress: "mirror", face: "mirror" };
+/** Where he stands for each of the three, from the middle of the station: a small step apart, so he moves when the picture does. */
+const BEFORE: Record<string, [number, number]> = { mirror: [-0.2, 0.06], dress: [-0.24, 0.115], face: [-0.165, 0.125] };
 /** The stations, from left to right. */
 export const ROW = ["mirror", "gate", "stall", "bow", "bird", "keys", "letter", "net", "lamp", "bell", "box"] as const;
 type Id = (typeof ROW)[number];
@@ -45,22 +56,23 @@ type Stop = {
   poke?: (id: string) => void;
 };
 
-/** The glass of the mirror: what stands before it, as soft fields of plum and rose. It never shows a face. */
-function mirrorGlass(uTime: { value: number }): Mesh {
+/** How large he is in the glass: a little smaller than he is, as he is further away. */
+const TWIN = 0.84;
+/** The glass of the mirror: the evening behind the owner's back, and he himself in his own colours, soft and plum. It is a reflection and never a second him. */
+function mirrorGlass(uTime: { value: number }, tMe: Texture): Mesh {
   const { w, y0, y1, top } = GLASS, pts: number[] = [0, 0.65, 0], ix: number[] = [], n = 40; const add = (x: number, y: number) => { pts.push(x, y, 0); };
   add(-w, y0); add(w, y0); add(w, y1); for (let i = 1; i < n; i++) { const a = (i / n) * Math.PI; add(Math.cos(a) * w, y1 + Math.sin(a) * (top - y1)); } add(-w, y1); const m = pts.length / 3 - 1; for (let i = 1; i <= m; i++) ix.push(0, i, i === m ? 1 : i + 1);
   const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(pts), 3)); g.setIndex(ix);
-  return new Mesh(g, new ShaderMaterial({ uniforms: { uTime, uMe: { value: V(-0.02, 0, 1) }, uTilt: { value: 0 } }, side: DoubleSide,
+  return new Mesh(g, new ShaderMaterial({ uniforms: { uTime, uMe: { value: V(0, 0, 0) }, uTilt: { value: 0 }, tMe: { value: tMe } }, side: DoubleSide,
     vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */ `uniform float uTime, uTilt; uniform vec3 uMe; varying vec2 vP;
+    fragmentShader: /* glsl */ `uniform float uTime, uTilt; uniform vec3 uMe; uniform sampler2D tMe; varying vec2 vP;
+      vec4 him(vec2 u, vec2 e){ return texture2D(tMe, u) * 0.28 + (texture2D(tMe, u + e) + texture2D(tMe, u - e) + texture2D(tMe, u + vec2(e.x, -e.y)) + texture2D(tMe, u + vec2(-e.x, e.y))) * 0.18; }
       float oval(vec2 p, vec2 c, vec2 r){ return length((p - c) / r) - 1.0; }
       void main(){ vec2 p = vP; p.x += 0.006 * sin(p.y * 17.0 + uTime * 0.7); float s = 0.16;
         vec3 sky = mix(vec3(0.92, 0.55, 0.55), vec3(0.47, 0.30, 0.66), smoothstep(0.40, 0.98, p.y)), c = sky; c = mix(c, vec3(1.0, 0.78, 0.56), smoothstep(1.2, 0.0, oval(p, vec2(0.15, 0.72), vec2(0.24, 0.30))) * 0.75);
         c = mix(c, vec3(0.38, 0.22, 0.52), smoothstep(0.02, -0.02, p.y - 0.47 - 0.03 * sin(p.x * 9.0))); c = mix(c, vec3(0.86, 0.62, 0.62), smoothstep(0.03, -0.03, abs(p.y - 0.30) - 0.045) * 0.8);
-        vec2 q = p - vec2(uMe.x, uMe.y); vec3 dark = vec3(0.24, 0.14, 0.40), coat = vec3(0.50, 0.30, 0.62), skin = vec3(0.98, 0.70, 0.62), scarf = vec3(1.0, 0.52, 0.48);
-        float legs = min(oval(q, vec2(-0.045, 0.34), vec2(0.045, 0.2)), oval(q, vec2(0.05, 0.34), vec2(0.045, 0.2))), body = min(oval(q, vec2(0.0, 0.56), vec2(0.115, 0.17)), oval(q, vec2(0.0, 0.45), vec2(0.14, 0.10)));
-        c = mix(c, dark, smoothstep(s, -s, legs) * uMe.z); c = mix(c, coat, smoothstep(s, -s, body) * uMe.z); c = mix(c, vec3(0.30, 0.17, 0.44), smoothstep(s, -s, oval(q, vec2(0.0, 0.56), vec2(0.035, 0.15))) * uMe.z * 0.8);
-        c = mix(c, skin, smoothstep(s, -s, oval(q, vec2(0.0, 0.79), vec2(0.066, 0.078))) * uMe.z); c = mix(c, dark, smoothstep(s, -s, min(oval(q, vec2(0.0, 0.86), vec2(0.088, 0.062)), oval(q, vec2(0.055, 0.82), vec2(0.03, 0.06)))) * uMe.z); c = mix(c, scarf, smoothstep(s, -s, oval(q, vec2(0.0, 0.692), vec2(0.075, 0.034))) * uMe.z);
+        vec2 u = vec2(0.5 - (p.x - uMe.x) / ${(TWIN * Twin.WIDE).toFixed(3)}, (p.y - uMe.y - ${y0.toFixed(3)}) / ${(TWIN * Twin.TALL).toFixed(3)}); vec4 m = him(u, vec2(0.0055, 0.005)) * uMe.z * step(abs(u.x - 0.5), 0.5) * step(abs(u.y - 0.5), 0.5);
+        c = c * (1.0 - m.a * 0.95) + (m.rgb * vec3(0.84, 0.74, 0.92) + vec3(0.13, 0.06, 0.17) * m.a) * 0.95;
         float d = p.x * 0.9 + p.y - 0.62 - uTilt * 1.6 - 0.05 * sin(uTime * 0.31), streak = step(abs(d), 0.055) + 0.6 * step(abs(d - 0.12), 0.016); c = mix(c, vec3(1.0, 0.93, 0.88), streak * 0.26);
         float w = fract(uTime * 0.13) * 4.0 - 1.0; c += vec3(1.0, 0.9, 0.8) * smoothstep(0.05, 0.0, abs(d - w)) * 0.35; float e = min(${w.toFixed(3)} - abs(p.x), p.y - ${y0.toFixed(3)}); c *= 0.72 + 0.28 * smoothstep(0.0, 0.05, e); gl_FragColor = vec4(c, 1.0); }` }));
 }
@@ -169,8 +181,12 @@ export class Tent implements Corner {
   private spotAt(s: Stop, name: string, at: Object3D | Vector3, r = 0) { this.points.set(name, at instanceof Vector3 ? at.clone().add(V(s.x)) : at); if (r) this.touch.set(name, { at: this.points.get(name)!, r }); }
 
   // ── his face and his clothes ──────────────────────────────────────────
-  /** How far the finger has turned him before the mirror, and the little he turns by himself. A turn he has walked away from is over. */
-  private readonly twist = { to: 0, heard: 0 as number | undefined, x: new Spring(0, 0, 13, 0.92), own: 0 };
+  /**
+   * How he stands before the mirror: `base` is the way he faces there (towards the glass, or towards us for his face), `x`
+   * how far the finger has turned him, `own` the little he turns by himself, `us` whether he looks at whoever is there. A
+   * turn he has walked away from is over.
+   */
+  private readonly twist = { to: 0, heard: 0 as number | undefined, x: new Spring(0, 0, 13, 0.92), own: 0, us: false, base: GLASSWARD };
   private mirror(s: Stop) {
     const { air } = this.tools.stage, { x } = s, ty = this.y(s, -0.8, -1.5); s.view = { c: 0.02, yaw: 0.05 }; s.stand = { at: [x - 0.2, 0.5, 0.06], yaw: 0.66, does: "think", mood: "calm", sees: V(x + 0.38, 0.86, 0) };
     const TURN = -0.2, A: P3 = [-0.8 + Math.sin(TURN) * 0.73, 1.2, -1.52 + Math.cos(TURN) * 0.73], B: P3 = [1.28, 1.13, -0.92];
@@ -180,26 +196,30 @@ export class Tent implements Corner {
     // The line with his clothes on it.
     const w = this.bench.shape(0.002), hang = (what: Parameters<typeof washing>[1], t: number, a: string, b: string) => { const p = onCord(A, B, 0.075, t); washing(w, what, p[0], p[1], p[2], 0.05 + (t - 0.5) * 0.3, a, b); }; hang("scarf", 0.55, "#f3b45a", "#d9694f"); hang("shirt", 0.39, "#f6dcc0", "#d4607a"); hang("hood", 0.8, "#7f6ac2", "#fff0d8"); hang("socks", 0.92, "#ef7f74", "#fff0d8"); this.bench.put(w, s.near, { ink: 1.15, shadow: false });
     // The mirror: posts that stand, a frame that swings between them.
-    const mir = new Group(), swing = new Group(), fr = this.bench.shape(0.002), po = this.bench.shape(0.003); mir.position.set(0.52, this.y(s, 0.52, -0.08), -0.08); mir.rotation.y = -0.6; s.g.add(mir); mirrorFrame(fr, po); this.bench.put(po, mir, { ink: 1.3, shadow: true }); swing.position.y = 0.82; mir.add(swing); const inner = new Group(); inner.position.y = -0.82; swing.add(inner); this.bench.put(fr, inner, { ink: 1.3 }); const glass = mirrorGlass(air.u.uTime); glass.position.z = 0.004; inner.add(glass); const back = this.bench.shape(0.002); back.down(0, 0.62, -0.02).box(0.56, 0.86, 0.02, WOOD.dark).up(); this.fine(s, this.bench.put(back, inner, { ink: 0 }));
+    const mir = new Group(), swing = new Group(), fr = this.bench.shape(0.002), po = this.bench.shape(0.003); mir.position.set(0.52, this.y(s, 0.52, -0.08), -0.08); mir.rotation.y = -0.6; s.g.add(mir); mirrorFrame(fr, po); this.bench.put(po, mir, { ink: 1.3, shadow: true }); swing.position.y = 0.82; mir.add(swing); const inner = new Group(); inner.position.y = -0.82; swing.add(inner); this.bench.put(fr, inner, { ink: 1.3 }); const twin = new Twin(this.tools.stage.gl, this.tools.stage.light), glass = mirrorGlass(air.u.uTime, twin.target.texture); glass.position.z = 0.004; inner.add(glass); const back = this.bench.shape(0.002); back.down(0, 0.62, -0.02).box(0.56, 0.86, 0.02, WOOD.dark).up(); this.fine(s, this.bench.put(back, inner, { ink: 0 }));
     // The trunk, and who sleeps in it.
     const tr = new Group(); tr.position.set(-0.74, this.y(s, -0.74, 0.0), 0.0); tr.rotation.y = 0.32; s.g.add(tr); const tq = this.bench.shape(0.003); trunk(tq); for (const [px, c, k] of [[-0.18, "#ff9f8b", 1], [0.02, "#fff0d8", 0.9], [0.19, "#ffd27a", 1.1]] as const) tq.down(px, 0.2, 0, 0, 0.2, 0, 1.15, 0.62 * k, 1.35).ball(0.095, c, 12, 8).up(); slab(tq, 3, 8, (u, v) => [0.1 + (u - 0.5) * 0.12, v < 0.3 ? 0.262 : 0.262 - (v - 0.3) * 0.26, v < 0.3 ? 0.06 + v * 0.42 : 0.187 + 0.012 * Math.sin(v * 9)], 0.012, (p) => (Math.floor(-p.y / 0.045 + 20) % 3 === 0 ? "#fff0d8" : "#e2707c")); this.bench.put(tq, tr, { ink: 1.3, shadow: true });
     const lid = this.bench.part(tr, [0, 0.25, -0.17], (q) => trunkLid(q), { ink: 1.3 }); lid.rotation.x = -1.95; const cat = this.bench.part(tr, [-0.02, 0.232, 0.005], (q) => sleepingCat(q), { ink: 1.15 }); cat.rotation.y = 0.12;
     // A kettle that is never quite boiling.
     const tp = new Group(); tp.position.set(1.12, this.y(s, 1.12, -0.42), -0.42); s.near.add(tp); const tpq = this.bench.shape(0.003); tripod(tpq); this.bench.put(tpq, tp, { ink: 1.15 }); const ket = this.bench.part(tp, [0, 0.33, 0], (q) => kettle(q), { ink: 1.15 }); const em = flame(air, 0.13); em.position.y = 0.03; tp.add(em); this.light(s, "#ff9a4c", 0.42, [0, 0.12, 0.05], 0.4, { flicker: 0.16 }, tp); tp.add(sparks(air, Array.from({ length: 5 }, () => ({ x: 0, y: 0.08, z: 0, size: 0.028, colour: "#ffb04a", kind: "ember" as const })))); this.fine(s, tp);
-    const eye = s.stand.sees!, tilt = new Spring(-0.05, -0.05, 6.5, 0.16), glassU = (glass.material as ShaderMaterial).uniforms, look = V(), wake = new Spring(0, 0, 11, 0.24), bang = new Spring(0, 0, 9, 0.3); s.lamp = [-0.55, 0.6, -1.0, 1.35];
+    const eye = s.stand.sees!, tilt = new Spring(-0.05, -0.05, 6.5, 0.16), glassU = (glass.material as ShaderMaterial).uniforms, seen = glassU.uMe!.value as Vector3, look = V(), wake = new Spring(0, 0, 11, 0.24), bang = new Spring(0, 0, 9, 0.3); s.lamp = [-0.55, 0.6, -1.0, 1.35];
     this.spotAt(s, "mirror", swing, 0.42); this.spotAt(s, "trunk", tr, 0.3); this.spotAt(s, "cat", cat, 0.12);
-    s.step = (dt, t, k) => { tilt.step(dt); swing.rotation.x = tilt.x + 0.012 * Math.sin(t * 0.8); glassU.uTilt!.value = tilt.x; const q = 1 + 0.028 * Math.sin(t * 1.5); wake.step(dt); bang.step(dt); cat.scale.set(1 + (q - 1) * 0.4, q + wake.x * 0.16, 1 + (q - 1) * 0.6); cat.rotation.z = wake.x * 0.12; lid.rotation.x = -1.95 + bang.x * 0.4; ket.rotation.z = 0.05 * Math.sin(t * 1.3) + 0.012 * Math.sin(t * 9) * k; much(door, 0.42 + 0.06 * Math.sin(t * 2.1)); const me = this.me; if (me && this.at(s)) { look.copy(me.root.position); mir.worldToLocal(look); const w = this.twist; w.x.to = w.to; if (this.tools.calm()) w.x.jump(); else w.x.step(dt); const far = Math.abs(w.x.x); s.stand.yaw = 0.66 + w.own * (1 - clamp(far * 2.5)) + w.x.x; if (far > 0.004) { const r = me.root.rotation; r.y = near(s.stand.yaw, r.y) + (s.stand.yaw - near(s.stand.yaw, r.y)) * (this.tools.calm() ? 1 : Math.min(1, dt * 18)); } s.stand.sees = far > 0.45 ? null : w.own === LOOKS_AT_YOU ? null : eye; (glassU.uMe!.value as Vector3).set(clamp(look.x * 0.32, -0.13, 0.13), clamp(-0.02 - look.z * 0.02, -0.1, 0.02), 1); } else (glassU.uMe!.value as Vector3).z = Math.max(0, (glassU.uMe!.value as Vector3).z - dt * 2); };
+    s.step = (dt, t, k) => { tilt.step(dt); swing.rotation.x = tilt.x + 0.012 * Math.sin(t * 0.8); glassU.uTilt!.value = tilt.x; const q = 1 + 0.028 * Math.sin(t * 1.5); wake.step(dt); bang.step(dt); cat.scale.set(1 + (q - 1) * 0.4, q + wake.x * 0.16, 1 + (q - 1) * 0.6); cat.rotation.z = wake.x * 0.12; lid.rotation.x = -1.95 + bang.x * 0.4; ket.rotation.z = 0.05 * Math.sin(t * 1.3) + 0.012 * Math.sin(t * 9) * k; much(door, 0.42 + 0.06 * Math.sin(t * 2.1)); const me = this.me; if (me && this.at(s)) { const w = this.twist; w.x.to = w.to; w.x.w = w.to ? 13 : 7; if (this.tools.calm()) w.x.jump(); else w.x.step(dt); const far = Math.abs(w.x.x); s.stand.yaw = w.base + w.own * (1 - clamp(far * 2.5)) + w.x.x; if (far > 0.004) { const r = me.root.rotation; r.y = near(s.stand.yaw, r.y) + (s.stand.yaw - near(s.stand.yaw, r.y)) * (this.tools.calm() ? 1 : Math.min(1, dt * 18)); } s.stand.sees = far > 0.45 || w.us ? null : eye; }
+      // The glass has him as soon as he comes near it, also while he is still on his way.
+      if (me && this.of(this.spot) === "mirror" && Math.abs(me.root.position.x - x) < 1.15) { look.copy(me.root.position); mir.worldToLocal(look); seen.set(clamp(look.x * (this.spot === "dress" && !this.tools.wide() ? 0.21 : 0.13), -0.13, 0.13), 0, Math.min(1, seen.z + dt * 3)); if (this.spot !== "face") twin.take(me, mir.getWorldPosition(look), t); } else seen.z = Math.max(0, seen.z - dt * 2); };
     const tw = this.twist; s.poke = (id) => { if (id === "mirror") tilt.v += 1.6; else if (id === "cat") wake.v += 6; else if (id === "trunk") bang.v -= 3; };
-    s.act = function* (me) {
-      eye.set(x + 0.36, me.root.position.y + 0.34, 0.02); tilt.v += 1.2; yield 1.7;
+    const self = this; s.act = function* (me) {
+      eye.set(x + 0.36, me.root.position.y + 0.34, 0.02); const close = self.spot === "face"; tw.us = close; if (!close) tilt.v += 1.2; yield close ? 1 : 1.7;
+      // Close to his face he stands still and shows it: from the front, then a little from both sides.
+      const face = [() => { me.feel("bright"); tw.own = 0; }, 2.6, () => { me.feel("calm"); tw.own = 0.34; }, 1.9, () => { me.feel("glad"); tw.own = -0.3; }, 1.9, () => { me.feel("calm"); tw.own = 0; }, 2.4, () => me.feel("wonder"), 1.3];
+      const whole = [() => { me.feel("wonder"); tw.own = 0.29; }, 0.9, () => { tw.own = -0.38; }, 1.0, () => { tw.own = -0.04; void me.play("chest", { soft: 0.2 }); me.feel("glad"); }, 1.3, () => { void me.play("proud", { soft: 0.28 }); me.feel("proud"); }, 1.9, () => { tw.own = 0; tw.us = true; }, 0.5, () => me.feel("wink"), 1.1, () => me.feel("bright"), 1.6, () => { tw.us = false; void me.play("think", { soft: 0.3 }); me.feel("think"); }, 3.6];
       while (true) {
         // While a finger turns him he stands still and lets himself be looked at.
         if (tw.to || Math.abs(tw.x.x) > 0.1) { tw.own = 0; if (me.playing !== "idle") void me.play("idle", { soft: 0.25 }); me.feel("bright"); yield () => !tw.to && Math.abs(tw.x.x) < 0.1; yield 0.6; continue; }
-        const go = [() => { me.feel("wonder"); tw.own = 0.29; }, 0.9, () => { tw.own = -0.38; }, 1.0, () => { tw.own = -0.04; void me.play("chest", { soft: 0.2 }); me.feel("glad"); }, 1.3, () => { void me.play("proud", { soft: 0.28 }); me.feel("proud"); }, 1.9, () => { tw.own = LOOKS_AT_YOU; }, 0.5, () => me.feel("wink"), 1.1, () => me.feel("bright"), 1.6, () => { tw.own = 0; void me.play("think", { soft: 0.3 }); me.feel("think"); }, 3.6];
-        for (const g of go) { if (tw.to) break; if (typeof g === "function") g(); else yield g; }
+        for (const g of close ? face : whole) { if (tw.to) break; if (typeof g === "function") g(); else yield g; }
       }
     };
-    s.away = () => { tw.to = tw.own = 0; tw.x.to = 0; tw.x.jump(); s.stand.yaw = 0.66; s.stand.sees = eye; };
+    s.away = () => { tw.to = tw.own = 0; tw.us = false; tw.x.to = 0; tw.x.jump(); s.stand.yaw = tw.base; s.stand.sees = tw.base === GLASSWARD ? eye : null; };
   }
 
   // ── real money ────────────────────────────────────────────────────────
@@ -506,32 +526,54 @@ export class Tent implements Corner {
   /** The camera flies along the row; it turns a little on the way, so the sun stays in the picture. */
   shot(spot: string): Shot {
     const g = this.tools.stage.goal, wide = this.tools.wide(); if (!spot) return wide ? { at: [X0 + 0.42, 0.62, -0.42], tall: 3.05, yaw: -1.14, pitch: 0.13, low: 0.61, eager: 4 } : { at: [X0 + 0.2, 0.6, -0.4], tall: 2.5, yaw: -1.12, pitch: 0.12, low: 0.62, eager: 4 };
-    const id = (ROW.includes(spot as Id) ? spot : "mirror") as Id; this.build(id); const s = this.stops.get(id)!, v = s.view, need = v.need ?? (wide ? 2.5 : 2.08), unit = Math.min(g.h * (wide ? 0.46 : 0.56), g.w / need), foot = wide ? 84 : 15;
+    const id = this.of(spot) as Id; this.build(id); const s = this.stops.get(id)!, v = s.view, him = s.stand.at[0];
+    if (spot === "face") return { at: [him + 0.012, 0.855, 0.08], tall: Math.max(wide ? 0.58 : 0.5, (0.44 * g.h) / g.w), yaw: USWARD - 0.02, pitch: 0.02, low: wide ? 0.55 : 0.52, eager: 4.6 };
+    if (spot === "dress") { const big = g.h * (wide ? 0.7 : 0.75), half = g.w / big / 2, under = wide ? 60 : 15; return { at: [clamp(s.x + (wide ? 0.95 : 0.56) - half, him, him + half - 0.34), 0.5, 0], tall: g.h / big, yaw: v.yaw, pitch: wide ? 0.08 : 0.07, low: (g.h - under - big * 0.5) / g.h, eager: 4.6 }; }
+    const need = v.need ?? (wide ? 2.5 : 2.08), unit = Math.min(g.h * (wide ? 0.46 : 0.56), g.w / need), foot = wide ? 84 : 15;
     return { at: [s.x + v.c, 0.5, 0], tall: g.h / unit, yaw: v.yaw, pitch: wide ? 0.09 : 0.085, low: (g.h - foot - unit * (0.5 + (v.up ?? 0))) / g.h, eager: 4.4 };
   }
   stand(spot: string): Stand {
-    this.wake(spot); if (!spot) { const o = this.over; o.yaw = OVER.yaw; o.sees = null; return o; } const s = this.stops.get(this.front as Id)!; return s.stand;
+    this.wake(spot); if (!spot) { const o = this.over; o.yaw = OVER.yaw; o.sees = null; return o; } const s = this.stops.get(this.front as Id)!; if (s.id === "mirror") { const close = spot === "face"; this.twist.base = close ? USWARD : GLASSWARD; s.stand.does = close ? "idle" : "think"; s.stand.mood = close ? "bright" : "calm"; s.stand.yaw = this.twist.base + this.twist.x.x; const [dx, dz] = BEFORE[spot] ?? BEFORE.mirror!; s.stand.at[0] = s.x + dx; s.stand.at[2] = dz; } return s.stand;
   }
   private readonly over: Stand = { at: OVER.at, yaw: OVER.yaw, does: "proud", mood: "bright", sees: null };
+  /** The station a spot belongs to: itself, a nearer look at one, or none for the whole row. */
+  private of(spot: string): Id | "" { return ROW.includes(spot as Id) ? (spot as Id) : spot ? NEARER[spot] ?? "mirror" : ""; }
   /** Something else comes to the front. */
-  private wake(spot: string) { const id = (ROW.includes(spot as Id) ? spot : spot ? "mirror" : "") as Id | ""; if (id) this.build(id); this.front = id; for (const s of this.stops.values()) s.k.to = s.id === id ? 1 : 0; }
+  private wake(spot: string) { const id = this.of(spot); if (id) this.build(id); this.front = id; for (const s of this.stops.values()) s.k.to = s.id === id ? 1 : 0; }
   /** Makes a station live without him: when only the page's list moves. */
   alive(spot: string) { this.wake(spot); }
-  enter(me: Actor, spot: string) { this.quiet(); this.me = me; this.spot = spot; this.here = false; }
+  enter(me: Actor, spot: string) {
+    // From one look at the mirror to the next he stays as he is turned: the page still holds him.
+    const w = this.twist, stays = me === this.me && this.front === "mirror" && this.of(this.spot) === "mirror", { to } = w, { x, v } = w.x; this.quiet(); if (stays) { w.to = w.x.to = to; w.x.x = x; w.x.v = v; }
+    this.me = me; this.spot = spot; this.here = false; this.asked = null;
+  }
   leave(me: Actor) { this.quiet(); if (this.me === me) this.me = null; this.here = false; this.spot = ""; }
   /** Ends what he was doing at the last station and puts its things back. */
   private quiet() { this.film?.end(); this.film = null; for (const s of this.stops.values()) s.away?.(this.me); const me = this.me; if (me) { me.hand("L", null); me.hand("R", null); me.close("L", 0); me.close("R", 0); void me.also(null); } for (const f of this.owned.splice(0)) f(); }
   private run(s: Script) { this.film?.end(); this.film = new Film(s, 3600); }
   /** He stands at this station and has arrived. */
-  private at(s: Stop) { return this.here && this.front === s.id && this.spot === s.id; }
+  private at(s: Stop) { return this.here && this.front === s.id && this.of(this.spot) === s.id; }
   tell<K extends keyof Facts>(what: K, facts: Facts[K]) {
     if (what !== "tent") return; const f = facts as Facts["tent"], moved = f.front !== this.facts.front; this.facts = f; if (moved && f.front && this.stops.has(f.front as Id) && f.front !== this.spot) this.wake(f.front);
-    if (f.turn !== this.twist.heard) { this.twist.heard = f.turn; this.twist.to = f.turn ?? 0; }
+    const w = this.twist; if (f.turn !== w.heard) { w.heard = f.turn; w.to = f.turn ?? 0; if (!w.to) w.x.x = Math.atan2(Math.sin(w.x.x), Math.cos(w.x.x)); /* back the short way, however often he went round */ }
     this.draw(f.draw ?? null);
-    // These two are counted by the page. The first number is where it begins; only a higher one is news.
-    for (const k of ["shot", "ring"] as const) { const n = f[k], was = this.heard[k]; if (n === undefined) continue; this.heard[k] = n; if (was === undefined || n <= was) continue; if (k === "shot") this.shoot(); else this.ring(); }
+    // These are counted by the page. What the first word about the tent says is where they begin; only a higher number is news.
+    const said = f as Told, now = { shot: f.shot ?? 0, ring: f.ring ?? 0, move: said.move?.n ?? 0 }, was = this.heard ?? now; this.heard = now;
+    if (now.shot > was.shot) this.shoot(); if (now.ring > was.ring) this.ring(); if (said.move && now.move > was.move) this.show(said.move.name);
   }
-  private readonly heard: { shot?: number; ring?: number } = {};
+  private heard: { shot: number; ring: number; move: number } | null = null;
+  /** A movement somebody asked for, until he can do it. */
+  private asked: { name: Move; at: number } | null = null;
+  /** He turns to whoever is looking and does it once, before the mirror. */
+  show(name: Move) {
+    const s = this.stops.get("mirror"), me = this.me; if (!s || this.of(this.spot) !== "mirror") return; this.asked = { name, at: this.t }; if (!me || !this.at(s) || !me.body.moves.has(name)) return;
+    this.asked = null; this.run(this.once(me, s, name));
+  }
+  private *once(me: Actor, s: Stop, name: Move): Script {
+    const w = this.twist, f = me.body.fitted.get(name); let over = false; w.own = this.spot === "face" ? 0 : -0.42; w.us = true; me.feel("bright"); yield 0.24;
+    void me.play(name, { soft: 0.14, again: true }).then(() => { over = !f.loop; }); if (f.loop) yield Math.min(3.2, Math.max(2, f.secs * 2)); else yield () => over;
+    me.feel("glad"); void me.play("idle", { soft: 0.26 }); yield 1.1; w.own = 0; w.us = this.spot === "face"; if (s.act && !this.tools.calm()) yield* s.act(me);
+  }
   /** Rings the bell. */
   ring() { this.stops.get("bell")?.poke?.("bell"); }
   /** A finger touched something of the station in front: it answers. */
@@ -539,21 +581,19 @@ export class Tent implements Corner {
 
   step(dt: number, t: number) {
     this.t = t; const { stage } = this.tools, e = stage.cam.matrixWorld.elements, cam = this.spot ? stage.cam.position.x - ((e[8] ?? 0) / Math.max(0.2, e[10] ?? 1)) * (stage.cam.position.z + 0.3) : stage.cam.position.x, half = stage.half(1) + 0.3, me = this.me, slim = !this.tools.wide(); if (this.todo.length) this.build(this.todo[0]!);
-    if (me && !this.here) { const st = this.spot ? this.stops.get(this.front as Id)?.stand : null, at = st?.at ?? OVER.at; if (Math.hypot(me.root.position.x - at[0], me.root.position.z - at[2]) < 0.012 && (!st || me.playing === st.does)) { this.here = true; const s = st ? this.stops.get(this.front as Id)! : null; if (!this.tools.calm()) { if (s?.act) this.run(s.act(me)); else if (!this.spot) this.run(this.shows(me)); } } }
+    if (me && !this.here) { const st = this.spot ? this.stops.get(this.front as Id)?.stand : null, at = st?.at ?? OVER.at; if (Math.hypot(me.root.position.x - at[0], me.root.position.z - at[2]) < 0.012 && (!st || me.playing === st.does)) { this.here = true; const s = st ? this.stops.get(this.front as Id)! : null; if (this.asked && s?.id === "mirror" && t - this.asked.at < 4) this.show(this.asked.name); else if (!this.tools.calm()) { if (s?.act) this.run(s.act(me)); else if (!this.spot) this.run(this.shows(me)); } } }
     this.film?.step(dt); this.dust.step(dt); this.dust.mesh.visible = !!this.spot;
     const see = this.spot ? half : 40; for (const s of this.stops.values()) { s.k.step(dt); const on = Math.abs(s.x - cam) < see + 1.1 || s.k.x > 0.1; s.g.visible = on; if (!on) continue; const k = 0.84 + 0.16 * s.k.x; s.g.scale.setScalar(k); s.near.visible = !!this.spot || s.x < X0 + 3; if (s.dim === !!this.spot) { s.dim = !this.spot; for (const m of s.small) if (s.dim) m.layers.disable(0); else m.layers.enable(0); } s.step?.(dt, t, clamp(s.k.x)); }
     for (const l of this.loose) l.on(!!this.spot && Math.abs(l.x - cam) < see + 1.1);
     for (const p of this.posts) { const on = this.spot ? Math.abs(p.x - cam) < see + 0.2 : p.x < X0; p.g.visible = on; if (!on) continue; const h = p.g.userData.hang as Group; h.rotation.z = 0.05 * Math.sin(t * 1.1 + p.x) + 0.025 * Math.sin(t * 2.3 + p.x * 2); h.rotation.x = 0.03 * Math.sin(t * 0.9 + p.x * 3); }
     this.distant.visible = !this.spot;
     for (const p of this.grass) { p.g.visible = this.spot ? Math.abs(p.x - cam) < see + 2.9 : p.x < X0 + 16; (p.m.geometry as unknown as { instanceCount: number }).instanceCount = Math.round(p.n * (slim ? 0.62 : 1) * (this.spot ? 1 : clamp(1.3 - (p.x - X0) / 16, 0.3, 1))); } for (const p of this.far) { p.g.visible = p.x1 > cam - half - (p.near ? 0.5 : 6) && p.x0 < (p.near && !this.spot ? X0 + 11 : cam + see + (p.near ? 0.5 : 6)); if (p.near) for (let i = 1; i < p.g.children.length; i++) p.g.children[i]!.visible = !!this.spot; } if (this.under) this.under.visible = !!this.spot; if (this.slopes) this.slopes.visible = !!this.spot;
-    this.sunBy += ((this.spot ? 0 : -0.95) - this.sunBy) * Math.min(1, dt * 2.4); (this.lent.mine.sun as Vector3).copy(this.sun).applyAxisAngle(UP, this.sunBy);
+    this.sunBy += ((this.spot === "face" ? 0.5 : this.spot ? 0 : -0.95) - this.sunBy) * Math.min(1, dt * 2.4); (this.lent.mine.sun as Vector3).copy(this.sun).applyAxisAngle(UP, this.sunBy);
     // The lamp of whoever is in front lights the grass, the things and him.
     const s = this.stops.get(this.front as Id), l = s?.lamp ?? OVER_LAMP, X = s ? s.x : X0, v = this.lent.mine.lamp, w = Math.min(1, dt * 3.4); if (Math.abs(v.x - X - l[0]) > 1.2) { v.w += (0.001 - v.w) * Math.min(1, dt * 9); if (v.w < 0.06) v.set(X + l[0], l[1], l[2], 0.03); } else { v.x += (X + l[0] - v.x) * w; v.y += (l[1] - v.y) * w; v.z += (l[2] - v.z) * w; v.w += (l[3] * (0.97 + 0.03 * Math.sin(t * 7)) - v.w) * w; }
   }
 }
 const UP = V(0, 1, 0), FWD = V(0, 0, 1), Q0 = new Quaternion();
-/** Said in place of an angle: he turns to whoever is looking at him. */
-const LOOKS_AT_YOU = 0.001;
 const M4 = new Matrix4();
 /** The angle nearest to `from` that means the same as `to`. */
 const near = (from: number, to: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));

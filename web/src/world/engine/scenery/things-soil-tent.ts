@@ -3,8 +3,9 @@
  * y = 0 and looks along +z, so a place only says where it goes. One unit is as tall as a person.
  */
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CustomBlending, DoubleSide, ExtrudeGeometry, FrontSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, Shape as Outline, ShaderMaterial, SrcColorFactor, Vector2, Vector3, type Vector4, ZeroFactor, type Object3D,
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CustomBlending, DoubleSide, ExtrudeGeometry, FrontSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, Shape as Outline, ShaderMaterial, SrcColorFactor, Vector2, Vector3, type Vector4, WebGLRenderTarget, ZeroFactor, type Object3D, type WebGLRenderer,
 } from "three";
+import type { Actor } from "../actor";
 import { SHADOW, type Light } from "../ink";
 import { BUMPS, inkLine, paint, type Air } from "../paper";
 import { seeded, Shape, type Paint } from "../shape";
@@ -717,6 +718,25 @@ export class Lent {
     const put = (to: Lit) => { for (const w of LIT) (k.all[w].value as Color).copy(to[w] as Color); }, take = (to: Lit) => { for (const w of LIT) (to[w] as Color).copy(k.all[w].value as Color); };
     const had = k.on.size > 0; if (!had) { let any = false; for (const l of k.list) any ||= l.much(eye) > 0; if (!any) return; take(k.was); }
     put(k.was); k.on.clear(); for (const l of k.list) { const q = Math.min(1, l.much(eye)); if (q <= 0) continue; k.on.add(l); for (const w of l.what) (k.all[w].value as Color).lerp(l.mine[w] as Color, q); }
+  }
+}
+
+/**
+ * What the mirror sees of him: a second, tiny picture, taken from the glass, so the reflection has his own hair and his
+ * own clothes and turns as he turns. The glass makes it soft and plum. Thirty times a second is plenty for that.
+ */
+export class Twin {
+  /** How much of the world is in it, in heights of a person, and how high above his middle it looks. */
+  static readonly TALL = 1.07; static readonly WIDE = 0.95; private static readonly UP = 0.12;
+  readonly target = new WebGLRenderTarget(256, 288, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
+  private readonly eye = new PerspectiveCamera((2 * Math.atan(Twin.TALL / 2 / 2.4) * 180) / Math.PI, Twin.WIDE / Twin.TALL, 0.3, 6); private next = 0;
+  private readonly sun = new Vector3(); private readonly here = new Vector3();
+  constructor(private readonly gl: WebGLRenderer, private readonly light: Light) {}
+  /** `from` is where the glass is, `t` the clock. The light comes from the glass, so what he sees of himself is never in the shade. */
+  take(me: Actor, from: Vector3, t: number) {
+    if (t < this.next && t > this.next - 1) return; this.next = t + 0.032; const { gl, eye } = this, p = me.root.position, dx = from.x - p.x, dz = from.z - p.z, k = 2.4 / Math.max(0.05, Math.hypot(dx, dz)), y = p.y + Twin.UP;
+    eye.position.set(p.x + dx * k, y, p.z + dz * k); eye.lookAt(p.x, y, p.z); eye.updateMatrixWorld(true); const was = gl.getRenderTarget(), line = me.line.visible, u = this.light.u, on = u.uShadowOn.value; me.line.visible = false; this.sun.copy(u.uSun.value); u.uShadowOn.value = 0; u.uSun.value.copy(this.here.set(dx * 0.8 - dz * 0.4, 0.42 * Math.hypot(dx, dz), dz * 0.8 + dx * 0.4).normalize());
+    gl.setRenderTarget(this.target); gl.clear(true, true, false); gl.render(me.root, eye); gl.setRenderTarget(was); me.line.visible = line; u.uShadowOn.value = on; u.uSun.value.copy(this.sun);
   }
 }
 
