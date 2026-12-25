@@ -58,6 +58,9 @@ describe("nobody is sent away without the way to their money", () => {
   it("a money check: no promise that taking money out works, and no renewal", () => front({ recovery: { tradingPaused: true, state: "checking", history: "available", memory: "preserved", lastVerifiedHeartbeatAt: null } }, (p) => {
     has(p, "Trading is paused while my books are checked.", "last recorded", "We haven't checked that taking money out works during a check. You can still look.", "Cash on chain: $11.40."); assert.equal(p.find("Renew it"), null); hasNot(p, "at most on one buy");
   }));
+  it("a money check whose account nobody names: the check is said, and nothing about an account or its cash", () => front({ recovery: { tradingPaused: true, state: "checking", history: "available", memory: "preserved", lastVerifiedHeartbeatAt: null }, status: { grant: undefined } }, (p) => {
+    has(p, "Trading is paused while my books are checked."); hasNot(p, "Your money is in your account", "Cash on chain", "Nothing here yet", "Renew it"); out(p, "Take a look");
+  }));
 });
 
 it("everything rare is one word away, and Perps can be emptied by anybody", async () => {

@@ -1,6 +1,7 @@
 /**
  * WHAT IS SAID WHILE AN AGENT'S BOOKS ARE CHECKED, and what never is. The words and the notice are proven here; the pages
- * that carry them are drawn whole in world/places/home/standing.test.ts, and the order card in world/parts/order.test.ts.
+ * that carry them are drawn whole in world/places/home/standing.test.ts, money/front.test.ts and, beside the deposit
+ * address, outside/fund.test.ts; the order card in world/parts/order.test.ts.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -16,10 +17,8 @@ import { runtimeFromRow } from "@/lib/telegram-runtime";
 import type { LiveMine } from "./live";
 import { RECOVERY_CASH_EXCLUDES, RECOVERY_WITHDRAW_VERIFIED, recoveryAutonomy, recoveryFunds, recoveryMemory, recoveryTelegram } from "./recovery-view";
 import { RecoveryNotice } from "./RecoveryNotice";
-import { AccountEntry, FundingPanel } from "./HostedControls";
 
 (globalThis as unknown as { React: typeof React }).React = React;
-const noop = () => {};
 const held: FleetRecoveryView = { state: "history-only", tradingPaused: true,
   history: "available", memory: "unknown", checkedAt: 1_791_111_100, lastVerifiedHeartbeatAt: 1_791_110_000 };
 const mine: LiveMine = { name: "Shogun", slug: "shogun", handle: null, owner: "you", mode: "live",
@@ -61,13 +60,6 @@ describe("owner recovery presentation", () => {
     for (const page of [saved, unknown]) assert.doesNotMatch(page.body.textContent!, /before this agent resumes|automatically resumes/i);
     assert.equal(recoveryMemory({ ...held, memory: "preserved" }), "Its saved memories are preserved.");
     assert.equal(recoveryMemory({ ...held, memory: "recovered" }), "Its saved memories have been recovered.");
-  });
-
-  it("an existing agent whose feed is empty shows recovery instead of a broken portfolio placeholder", () => {
-    const entry = doc(React.createElement(AccountEntry, { account: { session: { hosted: true, address: "0x" + "a".repeat(40) },
-      status: { exists: true, recovery: held } }, portfolio: "ok", onRefresh: noop, onSignedIn: noop }));
-    assert.match(entry.body.textContent!, /Trading paused for recovery/);
-    assert.doesNotMatch(entry.body.textContent!, /not available yet|Create an agent/);
   });
 });
 
@@ -210,29 +202,6 @@ describe("where the money is during recovery", () => {
           ? `https://explorer.testnet.chain.robinhood.com/address/${ACCOUNT}`
           : `https://robinhoodchain.blockscout.com/address/${ACCOUNT}`, what);
       }
-  });
-
-  it("the account entry and the funding panel say where the money is from the same grants answer", () => {
-    const account = { session: { hosted: true, address: "0x" + "a".repeat(40) },
-      status: { exists: true, recovery: held, ...status() } };
-    const entry = doc(React.createElement(AccountEntry, { account, portfolio: "ok", onRefresh: noop, onSignedIn: noop }));
-    assert.match(entry.body.textContent!, /Trading paused for recovery.*Your funds are in your smart account 0x12aB…cDEF.*Cash on chain: \$12\.34\./);
-    assert.equal(entry.querySelector(".agent-recovery a")!.getAttribute("href"), `https://robinhoodchain.blockscout.com/address/${ACCOUNT}`);
-    assert.doesNotMatch(entry.body.textContent!, NEVER);
-    const deposit = doc(React.createElement(FundingPanel, { mode: "deposit", account, onClose: noop }));
-    assert.match(deposit.body.textContent!, /Trading paused for recovery.*Your funds are in your smart account 0x12aB…cDEF.*Cash on chain: \$12\.34\./);
-    assert.match(deposit.body.textContent!, /Copy deposit address/);
-    // The panel's own wrong-network warning mentions a re-sign; the notice never does.
-    assert.doesNotMatch(deposit.querySelector(".agent-recovery")!.textContent!, NEVER);
-    // Without a hold the funding panel is exactly what it was: no funds sentences.
-    const ordinary = doc(React.createElement(FundingPanel, { mode: "deposit", onClose: noop,
-      account: { ...account, status: { ...account.status, recovery: null } } }));
-    assert.doesNotMatch(ordinary.body.textContent!, /Trading paused for recovery|Your funds are in|Cash on chain/);
-    // An entry whose grants answer named no account keeps the plain notice.
-    const bare = doc(React.createElement(AccountEntry, { account: { ...account, status: { exists: true, recovery: held } },
-      portfolio: "ok", onRefresh: noop, onSignedIn: noop }));
-    assert.match(bare.body.textContent!, /Trading paused for recovery/);
-    assert.doesNotMatch(bare.body.textContent!, /smart account|Cash on chain/);
   });
 
   it("a held paper tenant is told its recorded balance is simulated, beside a measured $0.00", () => {
