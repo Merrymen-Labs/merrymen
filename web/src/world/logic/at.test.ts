@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clock, day, exactly, isToday, shortDay, when } from "./at";
+import { byNight, clock, day, exactly, isToday, shortDay, when } from "./at";
 
 const at = (y: number, m: number, d: number, h: number, min: number) => new Date(y, m - 1, d, h, min, 5).getTime();
 const now = at(2027, 1, 23, 14, 30);
@@ -17,6 +17,12 @@ test("a time is said the way a person says it", () => {
 });
 test("a clock that runs slow does not say that what has just happened is still to come", () => {
   const late = at(2027, 1, 23, 23, 58); assert.equal(when(at(2027, 1, 24, 0, 1), late), "00:01"); assert.equal(isToday(at(2027, 1, 24, 0, 1), late), true);
+});
+test("how long something still lasts is counted by midnights: its last day is today, however many hours it has", () => {
+  // Core rounds whole days up, so two hours left and 23 hours left were both "tomorrow".
+  const left = (end: number, days = 1) => byNight({ expiresSoon: { days }, state: "live" }, end, now).expiresSoon?.days;
+  assert.equal(left(at(2027, 1, 23, 16, 30)), 0); assert.equal(left(at(2027, 1, 23, 23, 59)), 0); assert.equal(left(at(2027, 1, 24, 0, 1)), 1); assert.equal(left(at(2027, 1, 24, 23, 0), 2), 1); assert.equal(left(at(2027, 1, 25, 0, 30), 2), 2);
+  const none = { expiresSoon: null }, soon = { expiresSoon: { days: 2 } }; assert.equal(byNight(none, at(2027, 1, 24, 0, 1), now), none, "what is not soon stays unsaid"); assert.equal(byNight(soon, null, now), soon);
 });
 test("what is to come says which day", () => {
   assert.equal(when(at(2027, 1, 23, 20, 0), now), "20:00"); assert.equal(when(at(2027, 1, 24, 1, 0), now), "tomorrow, 01:00"); assert.equal(when(at(2027, 1, 26, 9, 5), now), "26 January, 09:05");

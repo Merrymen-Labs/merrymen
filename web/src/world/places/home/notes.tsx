@@ -13,7 +13,7 @@ import { count } from "@/lib/format";
 import { useFrame, useOwner } from "../../frame/frame";
 import { Posted, useNotice } from "../../frame/notice";
 import { useNow } from "../../frame/now";
-import { useNews } from "../../frame/show";
+import { useActing, useNews } from "../../frame/show";
 import { Gold } from "../../kit";
 import { Touch } from "../../kit/touch";
 import { amount } from "../../logic/amount";
@@ -33,7 +33,7 @@ const kept = (): string[] => { try { const a = JSON.parse(localStorage.getItem(A
 const UNREAD = { all: "nUnreached", mine: "nUnreadMine", market: "nUnreadMarket", both: "nUnreadBoth" } as const;
 
 export default function Notes() {
-  const o = useOwner(), { s, feed, nowMs, owner } = useNow(), { missed, moved, wanted, seen } = useNews(), { go } = useFrame(), say = useWords("home", HOME), { notice } = useNotice(), status = o.account?.status;
+  const o = useOwner(), { s, feed, nowMs, owner } = useNow(), { missed, moved, wanted, seen } = useNews(), acting = useActing(), { go } = useFrame(), say = useWords("home", HOME), { notice } = useNotice(), status = o.account?.status;
   const nameless = useNameless(o.mine), [away, setAway] = useState<string[]>([]), [since, setSince] = useState<number | null>(null), [open, setOpen] = useState(false), [telegram, setTelegram] = useState<"link" | "refused" | "setup" | null>(null), [held, setHeld] = useState(false), [lock, setLock] = useState<{ need: number; have: number } | null>(null);
   useEffect(() => { setAway(kept()); setSince(knownSince()); }, []);
 
@@ -69,7 +69,7 @@ export default function Notes() {
       case "sent": return say("nSent", { coin: n.trade?.symbol ?? n.trade?.name ?? say("aCoin") });
       case "answered": return <>{say(n.about === "order" ? "nOrder" : n.about === "failed" ? "nNoAnswer" : "nAnswer")} <Gold small href="/agent">{say(n.about === "failed" ? "nAnswerWhy" : "nAnswerRead")}</Gold></>;
       case "short": return n.lack === "ether" ? <>{say(noFeeKey(o.account))} <Gold small href="/deposit#ether">{say("addEther")}</Gold></> : <>{say("noMoney")} <Gold small href="/deposit">{say("addMoney")}</Gold></>;
-      case "ending": return say.with(n.n === 0 ? "nEnding0" : n.n === 1 ? "nEnding1" : "nEnding", { n: n.n!, renew });
+      case "ending": return /* he is saying it himself right above */ acting?.item.kind === "expiring" ? renew : say.with(n.n === 0 ? "nEnding0" : n.n === 1 ? "nEnding1" : "nEnding", { n: n.n!, renew });
       case "old-rules": return say.with("nOldRules", { renew });
       case "wanted": return say.with("nWanted", { coins: <Gold small href="/home#wants">{say(n.n === 1 ? "nWanted1" : "nWantedN", { n: n.n! })}</Gold> });
       case "lock": return <>{say("nLock", { need: count(n.need!), have: count(Math.floor(n.have!)) })} <Gold small href="/money#merrymen">{say("nLockHow")}</Gold> <Gold small href="/settings#agent-settings">{say("nLockOther")}</Gold></>;

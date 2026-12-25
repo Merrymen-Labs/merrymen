@@ -35,6 +35,7 @@ import { accountFeedRead, feedMatchesAccount, readAccountForSession } from "@/te
 import { ownBookSlug, ownerStateOf, perpsReadWanted, stoppedOf } from "@/terminal/owner-state";
 import { useOwnBookRead, usePerpsWalletRead } from "@/terminal/owner-reads";
 import { ticksOf } from "@/terminal/ticker";
+import { byNight } from "./at";
 import { useTradeBell } from "./useTradeBell";
 import { goTo } from "@/terminal/navigate";
 
@@ -456,7 +457,7 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
     account?.status.grant?.grantedAt !== undefined && account?.status.workerAliveAt
       ? account.status.grant.grantedAt > account.status.workerAliveAt
       : false;
-  const autonomy = recoveryAutonomy(autonomyOf({
+  const autonomy = byNight(recoveryAutonomy(autonomyOf({
     mode: account?.status.mode ?? null,
     liveBlocker: account?.status.liveBlocker ?? null,
     expired:
@@ -480,7 +481,7 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
       account?.status.grant?.expiresAt !== undefined
         ? Math.ceil((account.status.grant.expiresAt * 1000 - Date.now()) / 86_400_000)
         : null,
-  }), recovery);
+  }), recovery), account?.status.grant?.expiresAt === undefined ? null : account.status.grant.expiresAt * 1000, Date.now());
   // `recoveryFunds` from the same `account` as `recovery`, so the notice never
   // pairs one tenant's hold with another read's account or cash.
   // `workerHeardFrom` from the same answer as the verdict: whether ANY beat
