@@ -189,8 +189,8 @@ class Fire implements Corner {
     if (spot === "field") return this.over(g.w, g.h);
     const P = this.places; let x0 = Math.min(P[0]![0], -0.4), x1 = 0.4, a0 = x0, a1 = x1;
     for (const q of this.guests.values()) { if (q.state === "going" || q.state === "gone") continue; const x = P[q.place]![0]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); if (q.seat.doing !== "asleep") { a0 = Math.min(a0, x); a1 = Math.max(a1, x); } }
-    // Few who are awake: closer. Those who sleep may sit nearer to the edge of the picture.
-    const l = a0 + (x0 - a0) * 0.45, r = a1 + (x1 - a1) * 0.45, room = r - l + (wide ? 1.05 : 0.68), px = Math.min(g.w / room, wide ? 300 : 205, (g.h - 16) / 1.2), foot = wide ? 84 : 20;
+    // Few who are awake: closer. Those who sleep may sit nearer to the edge of the picture, but it cuts nobody in two.
+    const l = a0 + (x0 - a0) * 0.85, r = a1 + (x1 - a1) * 0.85, room = r - l + (wide ? 1.05 : 0.68), px = Math.min(g.w / room, wide ? 300 : 205, (g.h - 16) / 1.2), foot = wide ? 84 : 20;
     return { at: [CX + (l + r) / 2, BASE + 0.42, FZ], tall: g.h / px, pitch: 0.27, low: 1 - (foot + px * (wide ? 0.55 : 0.5)) / g.h };
   }
   stand(at: string): Stand {
