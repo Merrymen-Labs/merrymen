@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Icon } from "@/components/Icon";
 import { iosBetaCount, joinIosBeta } from "@/lib/gateway";
 
 /**
@@ -55,7 +54,7 @@ export function IosBetaForm() {
     <div className="beta-signup">
       {state === "done" ? (
         <p className="beta-done" role="status">
-          <Icon name="shield" size={18} /> {message}
+          {message}
         </p>
       ) : (
         <form onSubmit={submit} noValidate>
@@ -80,11 +79,8 @@ export function IosBetaForm() {
               aria-describedby="ios-beta-note"
               aria-invalid={state === "error"}
             />
-            <button className="btn btn-primary has-box" type="submit" disabled={state === "sending"}>
+            <button className="board board-s" type="submit" disabled={state === "sending"}>
               {state === "sending" ? "Adding…" : "Join the waiting list"}
-              <span className="box">
-                <Icon name="arrow" size={16} />
-              </span>
             </button>
           </div>
 
@@ -105,8 +101,8 @@ export function IosBetaForm() {
               <span className="beta-error">{message}</span>
             ) : (
               <>
-                Your email, and nothing else — no IP, no tracking, no newsletter. Kept only for the
-                iOS waiting list. Ask any time and it&apos;s deleted.{" "}
+                Your email and nothing else: no IP, no tracking, no newsletter. Kept only for the iOS
+                waiting list. Ask any time and it&apos;s deleted.{" "}
                 <a className="link" href="/privacy">
                   How we handle it
                 </a>
