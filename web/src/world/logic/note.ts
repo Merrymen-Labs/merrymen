@@ -58,8 +58,24 @@ export interface NoteFacts {
 const ABOUT_PERMISSION: ReadonlySet<Kind> = new Set(["ended", "old", "chain", "wide", "picked", "picked-late", "stopping", "stopped", "visitor", "reading", "unreached"]);
 /** Somebody who cannot trade now does not need to hear what else he could switch on. */
 const TROUBLE: ReadonlySet<Kind> = new Set([...ABOUT_PERMISSION, "check", "silent", "held", "not-open", "no-executor", "switched-off", "no-money", "no-fee", "unread"]);
-/** A warning older than this is history, and is read in the list of what happened. */
+/** A warning older than this is history. */
 export const WARNING_MS = 24 * 3_600_000;
+
+type Warned = { text: string; atMs: number | null };
+const keyOf = (w: Warned) => `warning:${w.atMs}:${w.text.slice(0, 40)}`;
+/** Written at every try while the account has no ETH at all, and never taken back once the fee is paid or some has come. */
+const NO_ETHER = /^no ETH in the account/i;
+/**
+ * WHICH OF THE WORKER'S WARNINGS IS SAID: the newest that is still so and that nobody put away. They come newest first, one
+ * for every start and every try and not one for each thing that is wrong. So the same sentence twenty times is one, and once
+ * it is put away the next thing is heard that lay under it. Only the one about ETH can be known to be over: an owner whose
+ * agent was trading well read for a day that every operation fails, and was asked for ETH that nobody needed.
+ */
+export function warningOf<W extends Warned>(all: readonly W[], feeIsThere: boolean, away: ReadonlySet<string> = new Set()): W | null {
+  const read = new Set<string>();
+  for (const w of all) { if (away.has(keyOf(w))) read.add(w.text); if (!read.has(w.text) && !(feeIsThere && NO_ETHER.test(w.text))) return w; }
+  return null;
+}
 
 export function notesOf(f: NoteFacts, nowMs: number, away: ReadonlySet<string> = new Set()): Note[] {
   const out: Note[] = [], add = (n: Note | false | null | undefined | 0 | "") => { if (n && !away.has(n.key)) out.push(n); }, permission = !ABOUT_PERMISSION.has(f.sentence), well = !TROUBLE.has(f.sentence);
@@ -72,7 +88,7 @@ export function notesOf(f: NoteFacts, nowMs: number, away: ReadonlySet<string> =
   add(well && f.wanted && { kind: "wanted", key: "wanted", n: f.wanted, away: false });
   add(well && f.lock && { kind: "lock", key: "lock", need: f.lock.need, have: f.lock.have, away: false });
   add(well && f.energyBackAt !== null && { kind: "energy", key: "energy", atMs: f.energyBackAt, away: false });
-  add(f.warning && f.warning.text && (f.warning.atMs === null || nowMs - f.warning.atMs < WARNING_MS) && f.sentence !== "stopped" && { kind: "warning", key: `warning:${f.warning.atMs}:${f.warning.text.slice(0, 40)}`, text: f.warning.text, atMs: f.warning.atMs, away: true });
+  add(f.warning && f.warning.text && (f.warning.atMs === null || nowMs - f.warning.atMs < WARNING_MS) && f.sentence !== "stopped" && { kind: "warning", key: keyOf(f.warning), text: f.warning.text, atMs: f.warning.atMs, away: true });
   add(f.missed > 0 && { kind: "missed", key: `missed:${f.missed}`, n: f.missed, away: true });
   add(f.moved?.way === "in" && { kind: "came", key: `came:${f.moved.atMs}`, usd: f.moved.usd, atMs: f.moved.atMs, away: true });
   add(well && f.telegram && { kind: "telegram", key: `telegram:${f.telegram}`, step: f.telegram, away: true });

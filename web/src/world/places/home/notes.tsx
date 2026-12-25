@@ -16,7 +16,7 @@ import { Gold, Note as Sheet } from "../../kit";
 import { Touch } from "../../kit/touch";
 import { amount } from "../../logic/amount";
 import { clock, when } from "../../logic/at";
-import { notesOf, type Note } from "../../logic/note";
+import { notesOf, warningOf, type Note } from "../../logic/note";
 import { useServiceNotice } from "../../logic/useServiceNotice";
 import { onItsWay } from "../../logic/sentence";
 import { useWords } from "../../words";
@@ -42,7 +42,8 @@ export default function Notes() {
     return () => { off = true; };
   }, [exists, owner]);
 
-  const energy = o.recovery ? null : status?.energy ?? null, spent = energyView(energy, nowMs / 1000), warning = feed?.warnings.find((w) => !w.text.startsWith(ENERGY_NOTICE_PREFIX)) ?? null;
+  const energy = o.recovery ? null : status?.energy ?? null, spent = energyView(energy, nowMs / 1000), feeIsThere = status?.gasSponsored === true || /[1-9]/.test(status?.balances?.ethWei ?? "");
+  const warning = useMemo(() => warningOf((feed?.warnings ?? []).filter((w) => !w.text.startsWith(ENERGY_NOTICE_PREFIX)), feeIsThere, new Set(away)), [feed, feeIsThere, away]);
   const notes = useMemo(() => notesOf({
     sentence: s.kind, outage: o.banner, notice, sent: onItsWay(feed), endsIn: o.autonomy.expiresSoon?.days ?? null,
     oldRules: resignPromptApplies({ exists, grantedAt: status?.grant?.grantedAt ?? null, canSign: true }), wanted, lock,

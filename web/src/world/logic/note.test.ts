@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { movedBetween, notesOf, type NoteFacts, type Put } from "./note";
+import { movedBetween, notesOf, warningOf, type NoteFacts, type Put } from "./note";
 import type { Kind } from "./sentence";
 
 const NOW = Date.UTC(2027, 0, 23, 14, 0), quiet: NoteFacts = { sentence: "bought", outage: null, notice: null, sent: null, endsIn: null, oldRules: false, wanted: null, lock: null, energyBackAt: null, warning: null, missed: 0, moved: null, telegram: null, fresh: null };
@@ -23,6 +23,16 @@ test("what was put away stays away until it is another one", () => {
   assert.deepEqual(kinds({ warning: w }, new Set([n!.key])), []); assert.deepEqual(kinds({ warning: { ...w, atMs: NOW } }, new Set([n!.key])), ["warning"]);
   assert.deepEqual(kinds({ warning: { ...w, atMs: NOW - 25 * 3_600_000 } }), [], "yesterday's warning is in the list");
   for (const k of ["unreached", "ending", "old-rules", "lock", "energy", "wanted", "sent"]) assert.equal(notesOf(all, NOW).find((x) => x.kind === k)?.away ?? false, false, k);
+});
+test("the same warning twenty times is one, with its newest time, and what lay under it is heard once it is put away", () => {
+  // The worker writes one at every start. An agent that restarts every hour buried the two other things that were wrong.
+  const at = (text: string, minutes: number) => ({ text, atMs: NOW - minutes * 60_000 }), all = [at("No key.", 1), at("No key.", 61), at("The account is not there yet.", 61), at("No key.", 121)], key = (w: { text: string; atMs: number }) => notesOf({ ...quiet, warning: w }, NOW)[0]!.key;
+  assert.equal(warningOf(all, false), all[0]); assert.equal(warningOf(all, false, new Set([key(all[0]!)])), all[2]); assert.equal(warningOf(all, false, new Set([key(all[0]!), key(all[2]!)])), null, "the older copies of what was read are read too");
+  assert.equal(warningOf([at("No key.", 0), ...all], false, new Set([key(all[0]!)]))?.atMs, NOW, "said again since: it is so again"); assert.equal(warningOf([], false), null);
+});
+test("that there is no ETH is not said any more once the fee is paid, and nothing else is ever left out", () => {
+  const no = { text: "no ETH in the account — every operation fails before it reaches the chain. Send ETH to 0xabc on chain 4663; USDG alone cannot pay gas.", atMs: NOW - 1000 }, other = { text: "the bundler rejected the operation and will not say why.", atMs: NOW - 2000 };
+  assert.equal(warningOf([no, other], false), no); assert.equal(warningOf([no, other], true), other); assert.equal(warningOf([no], true), null);
 });
 test("the sentence that says nobody can be reached is not repeated below itself", () => { assert.deepEqual(kinds({ sentence: "unreached", outage: all.outage }), []); });
 
