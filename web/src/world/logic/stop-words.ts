@@ -27,3 +27,15 @@ export const STOP = {
   onlyThis: "This stops {name} only.",
   stopAll: "Stop all of mine",
 } as const;
+
+/** Starting again, a bow of its own (useStartAgain.ts). `buy` and `day` are its `limits`, written as money. */
+export const START = {
+  bow: "Start again",
+  ask: "I may spend real money again. {buy} a buy, {day} a day.",
+  /** renew */
+  renew: "This ends my old permission first and costs a small network fee.",
+  /** number */
+  number: "This does not cancel my older permission on the chain.",
+  /** connect */
+  connect: "Connect once more, so I can sign.",
+} as const;
