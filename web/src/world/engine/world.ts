@@ -178,7 +178,7 @@ export class Drawn implements World {
     if (this.off) return; this.raf = requestAnimationFrame(this.picture); const gone = now - this.last, dt = clamp(gone / 1000, 0, 0.05); this.last = now;
     // Forty slow pictures in a row, and something is given up. Loading does not count.
     if (gone > 30 && gone < 250) this.slow++; else this.slow = Math.max(-30, this.slow - 2); if (this.slow > 40) { this.slow = -60; if (this.level < 3) { this.level++; this.stage.size(window.innerWidth, window.innerHeight, this.ratio()); this.thin(); } else if (gone > 60) { this.o.onLost?.("slow"); return; } }
-    if (this.holds.size) { this.after(); return; } if (!this.held) { this.t += dt; this.tick(dt); } this.picture();
+    if (this.holds.size) { this.after(); return; } if (!this.held) { this.t += dt; this.tick(dt); } this.paintAll();
   };
   /** The world moves on by one step. Nothing is drawn. */
   private tick(dt: number) {
@@ -206,7 +206,7 @@ export class Drawn implements World {
     if (this.place !== "home" || this.how.pose !== "you" || this.talk || this.calm) return; this.next -= dt; if (this.next > 0) return; this.next = 13 + Math.random() * 13; const me = this.me!, all = ["stretch", "peer", "mend", "listen", "ponder", "water", "lean"] as const, n = all[Math.floor(Math.random() * all.length)]!;
     if (me.playing !== "idle") return; void me.play(n, { soft: 0.28 }); const back = () => { if (me === this.me && !this.film && !this.way && me.playing === n) me.play("idle", { soft: 0.32 }); }; this.along((() => { let left = 4.6; return (d: number) => { left -= d; if (left > 0) return true; back(); return false; }; })());
   }
-  private picture() {
+  private paintAll() {
     const { stage, land } = this, c = stage.cam.position, half = stage.half(4) + 0.6; land.see(c.x, stage.spotY, half);
     for (const [id, k] of this.corners) k.group.visible = id === this.place || (Math.abs(k.box.x - c.x) < k.box.w + half && Math.abs(k.box.y - stage.spotY) < k.box.h + stage.tall);
     if (this.alone > 0) { land.group.visible = false; for (const k of this.corners.values()) k.group.visible = false; } else land.group.visible = true;
