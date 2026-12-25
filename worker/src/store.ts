@@ -4612,6 +4612,32 @@ export async function getSpentTodayUsdg(
 }
 
 /**
+ * HOW OFTEN THIS AGENT BOUGHT ON ITS OWN in the trailing 24 hours, on one rail
+ * (thrift.ts) — or null, when the day from before a rebuild is not back yet.
+ *
+ * A purchase is a swap paid with cash. One the owner ordered by word is the
+ * owner's own hand (`decisions.source = 'chat'`): it uses up nothing here. The
+ * seed of a rebuilt ledger names no source, so a seeded purchase always counts:
+ * rather one purchase too few than one too many.
+ */
+export async function getOwnBuysToday(agentId: string, rail: BudgetRail, cashToken: string): Promise<number | null> {
+  if (rail === "live" && budgetDayUnrestored()) return null;
+  const { sql, params } = railFilter(rail);
+  return seededSum(
+    withBudgetSeed({
+      agentId,
+      rail,
+      figure: "1",
+      where: `status IN (${sql}) AND kind = 'swap' AND LOWER(COALESCE(sell_token, '')) = ?
+         AND (status = 'submitted' OR COALESCE(budget_settled_at, created_at) > unixepoch() - 86400)
+         AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.id = trades.decision_id AND d.source = 'chat')`,
+      params: [...params, cashToken.toLowerCase()],
+      seedFigure: "CASE WHEN s.spend_usdg > 0 AND s.transfer_usdg = 0 THEN 1 ELSE 0 END",
+    }),
+  );
+}
+
+/**
  * Every UserOperation hash this agent has a SETTLED row for — landed, reverted
  * or rejected. The in-flight reconciler uses it to tell an op the chain
  * executed but the ledger never recorded (a process death between submit and

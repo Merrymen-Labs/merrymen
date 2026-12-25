@@ -599,8 +599,16 @@ export function suppressionKey(kind: string, sellToken?: string, buyToken?: stri
   return `${kind}:${(sellToken ?? "").toLowerCase()}->${(buyToken ?? "").toLowerCase()}`;
 }
 
-/** How long a sale the chain has turned back is left closed, minutes: the first time, the second … and from then on. */
-export const SALE_CLOSED_MIN = [15, 30, 60, 120, 240] as const;
+/**
+ * How long a sale the chain has turned back is left closed, minutes: the first
+ * time, the second … and from then on.
+ *
+ * SOON AT FIRST. The fast Trencher leaves a coin after thirty minutes, and one
+ * failed sale must not make that an hour: five tries fall into the first
+ * quarter of an hour, and only a coin that cannot be sold at all is left alone
+ * for longer. Each try costs the network's fee, which is why it is not every tick.
+ */
+export const SALE_CLOSED_MIN = [1, 2, 4, 8, 15, 30, 60, 120, 240] as const;
 
 /**
  * WHICH TRADES ARE CLOSED after a refusal retrying cannot fix, by

@@ -38,6 +38,7 @@ import type { FunnelStage } from "./fomo/types";
 import { sanitizeText } from "./research/news";
 import { recordedHoldKind, type ShadowOutcome } from "./brain-shadow";
 import { highVolumePools, TRENCH_H1_VOLUME_MIN, TRENCH_VOLUME_MIN, type TrenchScreen } from "./trencher-brain";
+import type { ThriftRefusal } from "./thrift";
 import type { GeckoPool } from "./venues/geckoterminal";
 import { CASH } from "../../packages/core/src/index";
 
@@ -62,8 +63,12 @@ export interface Classified {
   enforcedAction?: string | null;
 }
 
+/** Left alone because the trade itself costs too much (thrift.ts), of one coin or of the whole tick. */
+export type ThriftStep = `thrift-${ThriftRefusal}`;
+
 /** The skips the Trencher candidate builder used to make in silence (index.ts trenchCandidates). */
 export type CandidateSkip =
+  | ThriftStep
   | "not-watched"
   | "asset-allowlist"
   | "no-exit"
@@ -81,6 +86,7 @@ export type DiscoveryScreen = TrenchScreen | "beyond-discovery-slice" | "pool-no
 
 /** Whole-tick reasons no coin was reviewed or entered at all. */
 export type TickBlock =
+  | ThriftStep
   | "brain-not-configured"
   | "book-incomplete"
   | "review-energy-spent"
@@ -301,7 +307,20 @@ const DISCOVERY_WORDS: Readonly<Record<DiscoveryScreen, string>> = {
   "venue-not-supported": "no pool on the one venue autonomous entries use",
 };
 
+/** Unread is not dear, and dear is not done: three stages, as everywhere here. */
+const THRIFT_STAGE: Readonly<Record<ThriftStep, FunnelStage>> = {
+  "thrift-day-done": "BUDGET_EXHAUSTED",
+  "thrift-day-unread": "RESEARCH_INCOMPLETE",
+  "thrift-network-dear": "SIZE_BELOW_ECONOMIC_FLOOR",
+  "thrift-network-unread": "RESEARCH_INCOMPLETE",
+  "thrift-fee-high": "DISCOVERY_SCREENED_OUT",
+  "thrift-fee-low": "DISCOVERY_SCREENED_OUT",
+  "thrift-fee-unread": "RESEARCH_INCOMPLETE",
+  "thrift-too-young": "DISCOVERY_SCREENED_OUT",
+};
+
 const SKIP_STAGE: Readonly<Record<CandidateSkip, FunnelStage>> = {
+  ...THRIFT_STAGE,
   "not-watched": "DISCOVERY_SCREENED_OUT",
   "asset-allowlist": "PERMISSION_BLOCKED",
   "no-exit": "UNSUPPORTED_ROUTE",
@@ -317,6 +336,7 @@ const SKIP_STAGE: Readonly<Record<CandidateSkip, FunnelStage>> = {
 };
 
 const BLOCK_STAGE: Readonly<Record<TickBlock, FunnelStage>> = {
+  ...THRIFT_STAGE,
   "brain-not-configured": "RESEARCH_INCOMPLETE",
   "book-incomplete": "RESEARCH_INCOMPLETE",
   "review-energy-spent": "BUDGET_EXHAUSTED",

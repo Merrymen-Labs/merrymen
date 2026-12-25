@@ -1107,8 +1107,14 @@ export class TrenchBrainReview {
    * narrower spend, never a wider one. A coin's memory survives it flickering out of eligibility,
    * and so does its place in the pass: the tape turns over every minute, and
    * a coin that missed one refresh was not thereby un-reviewed.
+   *
+   * ── AND `rank` STANDS IN FOR THE HEAT ────────────────────────────────
+   *
+   * Which of the coins that are due comes first: the hottest, or what `rank`
+   * puts highest. With the savings on (thrift.ts) that is the coin that costs
+   * least to trade. Only the order: who is due, and who is eligible, is the same.
    */
-  candidate<T extends { token: string; volume24hUsd?: number; heat?: number; ageSec?: number }>(eligible: readonly T[], priority?: ReadonlySet<string>, focus: DiscoveryFocus = "balanced"): T | undefined {
+  candidate<T extends { token: string; volume24hUsd?: number; heat?: number; ageSec?: number }>(eligible: readonly T[], priority?: ReadonlySet<string>, focus: DiscoveryFocus = "balanced", rank?: (coin: T) => number): T | undefined {
     const current = new Set(eligible.map(c => c.token.toLowerCase()));
     // Bounded by age in reviews, not by this pass's eligibility (see above).
     for (const [key, seq] of this.reviewed) if (!current.has(key) && this.reviewSequence - seq > REVIEWED_KEEP) this.reviewed.delete(key);
@@ -1161,7 +1167,7 @@ export class TrenchBrainReview {
     }
     const seq = (c: T) => this.reviewed.get(c.token.toLowerCase()) ?? 0;
     // Hottest now first (trenchHeat), where the candidate carries it; else its day.
-    const busy = (c: T) => (typeof c.heat === "number" && Number.isFinite(c.heat) ? c.heat
+    const busy = rank ?? ((c: T) => typeof c.heat === "number" && Number.isFinite(c.heat) ? c.heat
       : typeof c.volume24hUsd === "number" && Number.isFinite(c.volume24hUsd) ? c.volume24hUsd : -1);
     // Reviewed longer ago than one full pass — or never.
     const floor = this.reviewSequence - eligible.length;

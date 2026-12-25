@@ -24,12 +24,34 @@ const CODE = codeOf(readFileSync(new URL("./index.ts", import.meta.url), "utf8")
 const LAUNCH = CODE.indexOf("trenchBrain.launch(trenchContext, inputs, focus.token, async (review) => {");
 const PAID = CODE.indexOf("return runShadow(brainConfig, inputs,", LAUNCH);
 
+describe("the savings (thrift.ts) are asked everywhere a purchase begins", () => {
+  it("one desk for the strategy, the review before it, discovery and a group's look", () => {
+    assert.match(CODE, /thrift: thriftFor\(c\.trencherFastEnabled\) \?\? undefined,/, "the strategy");
+    assert.match(CODE, /const rules = thriftRules\(process\.env, size\);/, "on unless the house wrote otherwise");
+    assert.match(CODE, /getOwnBuysToday\(active\.agentId, budgetRail\(\), CASH\.USDG as string\)/, "its own purchases, on its own rail");
+    assert.match(CODE, /thrift: cfg\.strategy === "trencher" \? thriftFor\(cfg\.trencherFastEnabled\)\?\.rules : null/, "discovery");
+    assert.match(CODE, /minAgeSec: \(\) => Math\.max\(TRENCHER_FAST\.minAgeSec, thriftFor\(true\)\?\.rules\.minAgeSec \?\? 0\)/, "a group's look");
+  });
+
+  it("no review is paid for a purchase they leave alone, and the cheapest coin is looked at first", () => {
+    const review = CODE.slice(CODE.indexOf("const saving = fastTrencher"), CODE.indexOf("const trenchSymbols"));
+    assert.match(review, /const trenchEligible = fastTrencher && !entriesBraked \? await trenchCandidates\(\) : \[\];/);
+    assert.match(review, /const dear = saving\?\.coin\(c\) \?\? null;\s+if \(!dear\) return true;/);
+    assert.match(review, /saving \? \(c\) => -costToTrade\(c, Number\(TRENCHER_FAST\.perEntryUsdg\) \/ 1e6\) : undefined\);/);
+  });
+
+  it("both lists of coins carry what a pool keeps, unread as null", () => {
+    assert.match(CODE, /poolFee: quote\?\.poolFee \?\? autoTrench\?\.qualified\.find\([^\n]*\)\?\.poolFee \?\? null \}\);/);
+    assert.match(CODE, /poolFee: quote\?\.poolFee \?\? null,/);
+  });
+});
+
 describe("the Trencher review's hold backoff, memory, evidence rule and research plan", () => {
   it("the rotation has its backoff; the desk notice reads EVERY call's breakdown, through the gate", () => {
     assert.match(CODE, /trenchBrain\.holdBackoff = new HoldBackoff\(\(token\) => \{/);
     // Not gated on `!trenchCandidate`: an early coin's review must not clear an outage notice.
     assert.match(CODE, /const backoff = fastTrencher \? trenchBrain\.backedOffBreakdown\(\) : \{ holds: 0, blind: 0, noTape: 0 \};/);
-    assert.match(CODE, /if \(fastTrencher\) trenchNotice\(agentId, trenchDeskNotice\(\{ picked: trenchSymbols\.size > 0, braked: entriesBraked, backoff, feedDown: trenchFeedDown \}\)\);/);
+    assert.match(CODE, /if \(fastTrencher\) trenchNotice\(agentId, trenchDeskNotice\(\{ picked: trenchSymbols\.size > 0, braked: entriesBraked \|\| \(leftAlone > 0 && leftAlone === goodEnough\), backoff, feedDown: trenchFeedDown \}\)\);/);
     const notice = CODE.slice(CODE.indexOf("function trenchNotice("), CODE.indexOf("function refreshTrenchTape("));
     assert.match(notice, /if \(!trenchNoticeGate\.say\(message\)\) return;/, "one event per change, never per flicker");
     const idle = CODE.slice(CODE.indexOf("const backoff = fastTrencher"), CODE.indexOf("const focusPositions"));

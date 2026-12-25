@@ -10,7 +10,9 @@ A new pool usually keeps no on-chain price history (its oracle holds one observa
 
 Fast mode requires a fresh Brain buy approval, checks exits every configured 15-second tick, and prioritizes exits. Its existing thresholds are −10%, +20%, 30 minutes, and liquidity deterioration. These are decision thresholds, not guaranteed execution prices. RPC, model, bundler, liquidity and token restrictions can prevent fills.
 
-The vault caps each buy at 5 USDG and total buys at 25 USDG per contract 24-hour window, beginning with a buy after the previous window expires. Fast mode enters at 2.50 USDG, so one 25 USDG window allows ten entries. Lower signed per-trade limits and worker limits still apply. The 24-hour contract window is not a continuously trailing window. Reaching its entry limit does not disable vault sells. Grant expiry, chain failure or an unsellable token can still block exits.
+With the savings on (the default, `worker/src/thrift.ts`, [`MERRYMEN_THRIFT`](hosted-deploy.md#the-trenchers-savings-on-by-default)), a Trencher buys at most twice in 24 hours, only coins at least seven days old, only through pools that keep more than 0.05% and at most 0.3% of a trade, and only while buying and selling again costs at most 2% of the purchase in network fees. Discovery then also verifies up to ten older, cheaper pools beyond its usual list, and the Brain looks first at the coin that costs least to trade instead of the busiest. Exits never ask any of it.
+
+The vault caps each buy at 5 USDG and total buys at 25 USDG per contract 24-hour window, beginning with a buy after the previous window expires. Fast mode enters at 2.50 USDG, so one 25 USDG window has room for ten entries; the savings use two of them. Lower signed per-trade limits and worker limits still apply. The 24-hour contract window is not a continuously trailing window. Reaching its entry limit does not disable vault sells. Grant expiry, chain failure or an unsellable token can still block exits.
 
 ## Release steps
 

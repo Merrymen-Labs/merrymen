@@ -327,6 +327,7 @@ export function createPoolPriceReader(opts?: { ttlSec?: number; sampler?: SpotSa
           // The number itself, not the sentence. describeRoute stays the human
           // string; this is what any guard or exit actually reads.
           liquidityUsdg: r.liquidityUsdg,
+          ...(r.fee !== undefined ? { poolFee: r.fee } : {}),
         });
       }
 
@@ -383,6 +384,7 @@ export function sampledQuote(
       source: "sampled",
       detail: describeSampled(r, s),
       liquidityUsdg: s.liquidityUsdg,
+      ...(r.fee !== undefined ? { poolFee: r.fee } : {}),
       sampled: { readings: s.readings, spanSec: s.spanSec, ready: s.ready },
     },
   };

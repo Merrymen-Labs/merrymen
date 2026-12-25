@@ -546,6 +546,8 @@ export interface RoutedPrice {
   price18?: bigint;
   /** The token's own pool on this route (the leg that is not WETH/USDG). */
   pool?: `0x${string}`;
+  /** What that pool keeps of a trade, in millionths. */
+  fee?: number;
 }
 
 /** Enough to re-read one oracle-less pool's spot without searching for it again. */
@@ -646,6 +648,7 @@ export async function readRoutedPrice(
           divergenceBps: direct.divergenceBps,
           twapWindowSec: windowSec,
           pool: direct.pool,
+          fee: direct.fee,
         }
       : null;
 
@@ -676,6 +679,7 @@ export async function readRoutedPrice(
       divergenceBps: Math.max(leg.divergenceBps, wethLeg.divergenceBps),
       twapWindowSec: windowSec,
       pool: leg.pool,
+      fee: leg.fee,
     };
     if (wethRoute.price8 <= 0n) return directRoute;
     if (!directRoute) return wethRoute;
@@ -763,6 +767,7 @@ function spotRoute(
       divergenceBps: 0,
       twapWindowSec: 0,
       pool: d.pool,
+      fee: d.fee,
       spotOnly: {
         pool: d.pool,
         tokenIsToken0: d.tokenIsToken0,
@@ -791,6 +796,7 @@ function spotRoute(
         divergenceBps: wethLeg.divergenceBps,
         twapWindowSec: 0,
         pool: l.pool,
+        fee: l.fee,
         spotOnly: {
           pool: l.pool,
           tokenIsToken0: l.tokenIsToken0,

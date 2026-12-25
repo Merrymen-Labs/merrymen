@@ -30,6 +30,7 @@ import { guardStdio } from "./redact-stdio";
 import { rmSync, writeFileSync } from "node:fs";
 import { grantTrencher, TRENCHER_VAULT_ABI } from "../../packages/core/src/trencher-vault";
 import { DISCOVERY_SLICE, TrencherPoolCache, discoverTrencherUniverse, regularEntryPools } from "./trencher-discovery";
+import { costToTrade, ThriftDesk, thriftRules } from "./thrift";
 import { buildTrencherCalls, checkTrencherCalls, verifyTrencherCustody } from "./venues/trencher-vault";
 import { chainRead, readFirst, resetRpcMeters, rpcSummaryLines } from "./rpc-meter";
 import { runShadowComparison, shadowEnabledFor, shadowLine } from "./reconcile-shadow";
@@ -642,6 +643,7 @@ import {
   poolKeysFor,
   budgetDayUnrestored,
   getOpsToday,
+  getOwnBuysToday,
   getPaperBook,
   getSpentTodayUsdg,
   getTransferredTodayUsdg,
@@ -1162,7 +1164,7 @@ async function main() {
       // or the grant/custody checks that admit one to the trading universe.
       // Early candidates are read beside them, through the same verification,
       // without the volume screen or the top slice (trencher-discovery.ts).
-      const result = await discoverTrencherUniverse(mainnetClient(), current.grant, freshTrenchTape(), { nominated: new Set(tgNominated), cache: poolCache, early: earlyDiscoverySet(), focus: cfg.discoveryFocus });
+      const result = await discoverTrencherUniverse(mainnetClient(), current.grant, freshTrenchTape(), { nominated: new Set(tgNominated), cache: poolCache, early: earlyDiscoverySet(), focus: cfg.discoveryFocus, thrift: cfg.strategy === "trencher" ? thriftFor(cfg.trencherFastEnabled)?.rules : null });
       if (autoTrenchContext === context && trenchPoolCache === poolCache && active && `${active.agentId}:${active.grant.grantedAt}` === context) {
         autoTrench = result;
         warmHeldNames(coinNames, result);
@@ -1417,6 +1419,8 @@ async function main() {
     // Asked only when GeckoTerminal's page could not be read: its own quota,
     // Robinhood Chain pairs only (venues/dexscreener.ts).
     dexPairs: (a) => readDexTokenPairs(a, { timeoutMs: COIN_LOOK.dexMs }),
+    // A coin the savings would leave alone for its age is too new, not a candidate.
+    minAgeSec: () => Math.max(TRENCHER_FAST.minAgeSec, thriftFor(true)?.rules.minAgeSec ?? 0),
   });
   const tgCoins = createTgCoinsPort({
     // The same `cfg` the tick trades on, read at the moment of asking.
@@ -3452,6 +3456,32 @@ async function main() {
     }
   }
 
+  /**
+   * THE SAVINGS (thrift.ts): the purchases this Trencher leaves alone because
+   * the trade itself costs too much. On, unless the house wrote
+   * MERRYMEN_THRIFT=0; then there is no desk and nothing is left alone.
+   *
+   * One desk a size of purchase, kept for the life of the process: its half
+   * hour has to outlive a change of settings, which builds a new strategy.
+   */
+  const thriftDesks = new Map<bigint, ThriftDesk | null>();
+  function thriftFor(fast: boolean): ThriftDesk | null {
+    const size = (fast ? TRENCHER_FAST : TRENCHER_DEFAULTS).perEntryUsdg;
+    let desk = thriftDesks.get(size);
+    if (desk === undefined) {
+      const rules = thriftRules(process.env, size);
+      desk = rules && new ThriftDesk(rules, size, {
+        bought: async () => (active ? await getOwnBuysToday(active.agentId, budgetRail(), CASH.USDG as string) : null),
+        network: async () => {
+          const one = await oneTradeGasUsdg();
+          return one === null ? null : Number(one);
+        },
+      });
+      thriftDesks.set(size, desk);
+    }
+    return desk;
+  }
+
   function makeStrategy(c: ResolvedConfig): Strategy {
     return buildStrategy(c.strategy, {
       curveLegsNow,
@@ -3482,6 +3512,7 @@ async function main() {
         open: trenchOpen,
         liquidityOf: (token) => lastLiquidityUsd.get(token.toLowerCase()) ?? null,
         unpriceable: () => lastUnpricedSymbols,
+        thrift: thriftFor(c.trencherFastEnabled) ?? undefined,
       },
       usdg6: usdg,
       basketSymbols: c.basketSymbols,
@@ -6266,6 +6297,12 @@ async function main() {
     }
   }
 
+  /** What the network keeps of one trade now, micro-USDG — null when the gas or the ether price did not read (execution-cost.ts). */
+  async function oneTradeGasUsdg(): Promise<bigint | null> {
+    const [gasPriceWei, ethNow] = await Promise.all([currentGasPriceWei(), ethPrice8()]);
+    return expectedTradeGasUsdg({ gasUnits: STEADY_SWAP_GAS_UNITS, gasPriceWei: gasPriceWei ?? 0n, ethPrice8: ethNow.price8 });
+  }
+
   async function ethPrice8(): Promise<{ price8: bigint | null; reason?: string }> {
     const now = Math.floor(Date.now() / 1000);
     if (ethPriceCache && now - ethPriceCache.atSec < ETH_PRICE_TTL_SEC) {
@@ -6688,8 +6725,8 @@ async function main() {
             active.client.readContract({address:autoTrench.custody.vault,abi:TRENCHER_VAULT_ABI,functionName:"windowStart"}),
           ]);
           // Room for one more FAST entry (TRENCHER_FAST.perEntryUsdg) in the
-          // vault's 25 USDG day — not for a $5 one, or the last $2.50 of the
-          // window would go unused.
+          // vault's 25 USDG day — at $2.50 not for a $5 one, or the last $2.50
+          // of the window would go unused.
           autonomousBudget = BigInt(nowSec) >= start+86_400n || spent+TRENCHER_FAST.perEntryUsdg <= 25_000_000n;
         } catch { autonomousBudget = false; autonomousBudgetUnread = true; }
       }
@@ -6800,7 +6837,10 @@ async function main() {
           price8: quote?.price8 ?? 0n, liquidityUsd: lastLiquidityUsd.get(t.address.toLowerCase()) ?? 0,
           // An early pool may not report 24h volume: absent, never 0.
           fdvUsd: p.fdvUsd, ageSec: nowSec - p.createdAt, ...(p.volume24hUsd !== null ? { volume24hUsd: p.volume24hUsd } : {}),
-          heat: trenchHeat(p) });
+          heat: trenchHeat(p),
+          // What the pool its price comes from keeps of a trade; else the one
+          // discovery read on chain. Neither: unread, and never bought as cheap.
+          poolFee: quote?.poolFee ?? autoTrench?.qualified.find(q => q.tokenAddress.toLowerCase() === p.tokenAddress.toLowerCase())?.poolFee ?? null });
       }
       return out;
     }
@@ -6852,6 +6892,7 @@ async function main() {
         fdvUsd: c.fdvUsd,
         ageSec: Math.max(0, nowSec - c.firstSeen),
         price8: quote?.price8 ?? 0n,
+        poolFee: quote?.poolFee ?? null,
       });
     }
     return out;
@@ -12307,7 +12348,7 @@ async function main() {
           "warn",
           again === null
             ? `${intent.kind} ${revertVerdict.rule} — not retried again until the next arm, because retrying cannot fix it`
-            : `${intent.kind} ${revertVerdict.rule} — I try this sale again in ${again} minutes`,
+            : `${intent.kind} ${revertVerdict.rule} — I try this sale again in ${again === 1 ? "a minute" : `${again} minutes`}`,
         );
       }
       // WHAT THE REVERT COST, AND WHO PAID IT. A reverted operation still burns
@@ -14395,12 +14436,7 @@ async function main() {
         // cost it will never pay again. Handing it the marginal figure lets it
         // weigh an edge against a cost, which is the only version of the
         // question that can be answered.
-        const [gasPriceWei, ethNow] = await Promise.all([currentGasPriceWei(), ethPrice8()]);
-        const expectedTradeGasMicro = expectedTradeGasUsdg({
-          gasUnits: STEADY_SWAP_GAS_UNITS,
-          gasPriceWei: gasPriceWei ?? 0n,
-          ethPrice8: ethNow.price8,
-        });
+        const expectedTradeGasMicro = await oneTradeGasUsdg();
         // ONE INSTRUMENT PER RUN — a Brain asked about a whole book at once
         // produces a paragraph, not a decision — but not necessarily a HELD one.
         //
@@ -14431,14 +14467,23 @@ async function main() {
         // AND NONE WHILE TODAY'S ENERGY FOR NEW TRADES IS USED UP: every entry
         // would be withheld below, so a review of a coin not held is a paid
         // call that cannot act. Held positions are still reviewed.
+        //
+        // AND NONE WHILE THE SAVINGS LEAVE EVERY PURCHASE ALONE (thrift.ts): the
+        // day's are done, or the network keeps too much of a small one. The
+        // strategy asks the same desk and tells the owner why.
+        const saving = fastTrencher ? await thriftFor(true)?.day() : undefined;
         const energyEntriesClosed = energyNow.enforce && !energyNow.entries.open;
-        const entriesBraked = breakerTripped({ drawdown: drawdownNow }) || (energyNow.enforce && !energyNow.entries.open);
+        const entriesBraked = breakerTripped({ drawdown: drawdownNow }) || (energyNow.enforce && !energyNow.entries.open) || !!saving?.no;
         const trenchEligible = fastTrencher && !entriesBraked ? await trenchCandidates() : [];
-        if (fastTrencher && entriesBraked) funnel.block(breakerTripped({ drawdown: drawdownNow }) ? "drawdown-breaker" : "entries-energy-spent");
+        if (fastTrencher && entriesBraked) funnel.block(breakerTripped({ drawdown: drawdownNow }) ? "drawdown-breaker" : energyEntriesClosed ? "entries-energy-spent" : saving?.no ? `thrift-${saving.no}` : null);
         const trenchHeld = fastTrencher ? new Set((await trenchOpen()).map(p => p.token.toLowerCase())) : new Set<string>();
         // THE SAME FILTER, NOW SAYING WHAT IT REFUSED. Paused by ADDRESS:
         // `pausedTokens` holds lowercased addresses (snapshot.ts) and was asked
         // for a symbol here, which can never match — a paused token passed.
+        // Coins good enough to buy, and those of them the savings left alone:
+        // then "nothing passes the entry checks" is not what happened, and the
+        // strategy says what did.
+        let goodEnough = 0, leftAlone = 0;
         const trenchReviewable = (c: (typeof trenchEligible)[number]): boolean => {
           if (market.pausedTokens.has(c.token.toLowerCase())) {
             funnel.note(c.token, c.symbol, classifyStage({ kind: "candidate-skip", skip: "token-paused" }));
@@ -14446,15 +14491,27 @@ async function main() {
           }
           if (positions.some(p => p.token.toLowerCase() === c.token.toLowerCase())) return false;
           const entry = shouldEnter(c, TRENCHER_FAST, Math.floor(Date.now() / 1000));
-          if (!entry.enter) funnel.note(c.token, c.symbol, classifyStage({ kind: "entry-screen", why: entry.why }));
-          return entry.enter;
+          if (!entry.enter) {
+            funnel.note(c.token, c.symbol, classifyStage({ kind: "entry-screen", why: entry.why }));
+            return false;
+          }
+          goodEnough += 1;
+          const dear = saving?.coin(c) ?? null;
+          if (!dear) return true;
+          leftAlone += 1;
+          funnel.note(c.token, c.symbol, classifyStage({ kind: "candidate-skip", skip: `thrift-${dear}` }));
+          return false;
         };
         // A nominated coin (Telegram groups) is looked at first when it is
         // ELIGIBLE here — the same filter every tape coin passes. The hint
         // moves it up the queue, never onto it (trencher-brain.ts candidate).
-        const trenchCandidate = trenchBrain.candidate(trenchEligible.filter(c => trenchReviewable(c)), tgBook.priority(), cfg.discoveryFocus);
+        //
+        // With the savings on, the coin that costs least to trade is looked at
+        // before the one most talked about.
+        const trenchCandidate = trenchBrain.candidate(trenchEligible.filter(c => trenchReviewable(c)), tgBook.priority(), cfg.discoveryFocus,
+          saving ? (c) => -costToTrade(c, Number(TRENCHER_FAST.perEntryUsdg) / 1e6) : undefined);
         // Fomo research for these entry candidates' next review (fomo-child.ts reportReviewCandidates): research only, never awaited, never a gate.
-        fomoChild.reportReviewCandidates(trenchEligible.filter(c => !market.pausedTokens.has(c.token.toLowerCase()) && shouldEnter(c, TRENCHER_FAST, Math.floor(Date.now() / 1000)).enter).map(c => c.token));
+        fomoChild.reportReviewCandidates(trenchEligible.filter(c => !market.pausedTokens.has(c.token.toLowerCase()) && shouldEnter(c, TRENCHER_FAST, Math.floor(Date.now() / 1000)).enter && !saving?.coin(c)).map(c => c.token));
         const trenchSymbols = new Set(trenchCandidate ? [trenchCandidate.symbol] : []);
         // Braked, "no pool passes the entry checks" would be a false sentence:
         // none was looked at. The strategy's idle reason says why instead, as
@@ -14473,7 +14530,7 @@ async function main() {
         // TrenchNoticeGate: said on change, never per flicker.
         const backoff = fastTrencher ? trenchBrain.backedOffBreakdown() : { holds: 0, blind: 0, noTape: 0 };
         const backedOff = trenchCandidate ? 0 : backoff.holds + backoff.blind + backoff.noTape;
-        if (fastTrencher) trenchNotice(agentId, trenchDeskNotice({ picked: trenchSymbols.size > 0, braked: entriesBraked, backoff, feedDown: trenchFeedDown }));
+        if (fastTrencher) trenchNotice(agentId, trenchDeskNotice({ picked: trenchSymbols.size > 0, braked: entriesBraked || (leftAlone > 0 && leftAlone === goodEnough), backoff, feedDown: trenchFeedDown }));
         const parts = [
           backoff.holds ? `${backoff.holds} held recently with nothing material moved since` : "",
           backoff.blind ? `${backoff.blind} waiting out failed candle and trade reads` : "",
