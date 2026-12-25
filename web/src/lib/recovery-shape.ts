@@ -15,6 +15,11 @@
  * withdrawal rather than a payment — money leaves for one address the caller
  * nominated and nothing else happens on the way.
  *
+ * AND THE TWO STEPS BEFORE IT, each an operation of its own: the class vault's
+ * `sweep(token)` and `recover(token)` of the vault for new coins. Both give a
+ * token back to the account the vault belongs to and take no recipient, and
+ * both are carried only for the vaults the ticket names.
+ *
  * DECODED THE WAY KERNEL ENCODES IT, read out of the installed SDK rather than
  * assumed. `execute(bytes32 execMode, bytes executionCalldata)`, where execMode's
  * first byte is the call type:
@@ -111,7 +116,7 @@ const BATCH_TUPLE = [
 ] as const;
 
 export type ShapeVerdict =
-  | { ok: true; to: `0x${string}`; tokenLegs: number; nativeLeg: boolean; classSweep?: boolean }
+  | { ok: true; to: `0x${string}`; tokenLegs: number; nativeLeg: boolean; classSweep?: boolean; newCoinVault?: boolean }
   | { ok: false; why: string };
 
 interface Leg {
@@ -189,6 +194,20 @@ function legsOf(callData: Hex): Leg[] | { why: string } {
  */
 const SWEEP_SELECTOR = "0x01681a62";
 
+/**
+ * `TrencherVault.recover(address token)`: the vault for new coins gives one
+ * coin, all of it, back to the account it belongs to.
+ *
+ * It stands here for the reasons `sweep` does: it takes neither a recipient nor
+ * an amount, only the account itself may call it, and it is pinned to the one
+ * vault the ticket names. Nothing else that vault can do is carried.
+ */
+const RECOVER_SELECTOR = "0x0cd865ec";
+/** The whole call: those four bytes and one address in its word, nothing in front of it and nothing behind. */
+const RECOVER_CALL = /^0x0cd865ec0{24}[0-9a-f]{40}$/i;
+/** As many coins as one step of the engine asks for (worker recover.ts MOST_BACK). */
+const MOST_BACK = 20;
+
 export interface ShapeOptions {
   /**
    * The vaults this ticket blesses, from the ticket's own signed body. A sweep
@@ -204,6 +223,12 @@ export interface ShapeOptions {
    * exactly one address word.
    */
   classVaults?: readonly `0x${string}`[];
+  /**
+   * The account's vault for new coins, from the same signed body. A `recover`
+   * leg is admitted only when its target is this address. Absent means that
+   * nothing may be brought back from such a vault with this ticket.
+   */
+  newCoinVault?: `0x${string}` | null;
 }
 
 export function isRecoveryShape(callData: Hex, opts: ShapeOptions = {}): ShapeVerdict {
@@ -256,6 +281,38 @@ export function isRecoveryShape(callData: Hex, opts: ShapeOptions = {}): ShapeVe
       tokenLegs: sweepLegs.length,
       nativeLeg: false,
       classSweep: true,
+      newCoinVault: false,
+    };
+  }
+
+  // ── AND THE VAULT FOR NEW COINS, an operation of its own for the same reason:
+  // what arrives in the account is not known until it has.
+  const backLegs = legs.filter((l) => l.data.slice(0, 10).toLowerCase() === RECOVER_SELECTOR);
+  if (backLegs.length > 0) {
+    const vault = opts.newCoinVault?.toLowerCase();
+    if (!vault) {
+      return { ok: false, why: "this ticket names no vault for new coins, so nothing may be brought back from one" };
+    }
+    if (backLegs.length !== legs.length) {
+      return { ok: false, why: "bringing coins back from the vault for new coins cannot be mixed with anything else in one operation" };
+    }
+    if (backLegs.length > MOST_BACK) {
+      return { ok: false, why: `at most ${MOST_BACK} coins are brought back from the vault for new coins in one operation` };
+    }
+    for (const leg of backLegs) {
+      if (leg.to.toLowerCase() !== vault) {
+        return { ok: false, why: "coins asked back from something other than this account's own vault for new coins" };
+      }
+      if (leg.value !== 0n) return { ok: false, why: "a coin asked back from the vault for new coins, carrying native value" };
+      if (!RECOVER_CALL.test(leg.data)) return { ok: false, why: "a coin asked back from the vault for new coins, with unexpected arguments" };
+    }
+    return {
+      ok: true,
+      to: vault as `0x${string}`,
+      tokenLegs: backLegs.length,
+      nativeLeg: false,
+      classSweep: false,
+      newCoinVault: true,
     };
   }
 
@@ -296,7 +353,7 @@ export function isRecoveryShape(callData: Hex, opts: ShapeOptions = {}): ShapeVe
   }
 
   if (!dest) return { ok: false, why: "nothing is being withdrawn" };
-  // Explicitly false, not absent: a caller distinguishing the two shapes should
+  // Explicitly false, not absent: a caller distinguishing the shapes should
   // not have to know that `undefined` means "the transfer one".
-  return { ok: true, to: dest, tokenLegs, nativeLeg, classSweep: false };
+  return { ok: true, to: dest, tokenLegs, nativeLeg, classSweep: false, newCoinVault: false };
 }
