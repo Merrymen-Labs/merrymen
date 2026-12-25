@@ -45,7 +45,7 @@ export function SayBack({ r, bag, name, nameOf, onYes, onNo }: { r: Recover; bag
         {bag.steps > 1 && (bag.goes.length > 0 || bag.eth) && <li className="mny-goes-s">{say("fromAccount")}</li>}<Things list={bag.goes} />
         {bag.eth && <li><span>{say("eth")}</span><span className="mny-n"><small>{say("aboutN")} </small><Amount n={bag.eth.goes} /></span></li>}
       </ul>
-      {bag.eth && <p className="mny-stay">{say("ethStays", { n: bag.eth.stays })}</p>}{!bag.eth && <p className="mny-stay">{say("ethKept")}</p>}{bag.steps > 1 && <p className="mny-stay">{say(bag.steps === 2 ? "vaultWhy" : "vaultsWhy", { n: bag.steps })}</p>}
+      {bag.eth && <p className="mny-stay">{say("ethStays", { n: bag.eth.stays })}</p>}{!bag.eth && <p className="mny-stay">{say("ethKept")}</p>}{bag.steps > 1 && <p className="mny-stay">{say("vaultsWhy", { n: bag.steps })}</p>}
       {[...bag.vault, ...bag.fresh, ...bag.goes].map((t, i) => t.note && <p key={i} className="mny-stay"><b>{t.coin}.</b> {noted(t.note)}</p>)}{bag.notes.map((n) => <p key={n} className="mny-stay">{noted(n)}</p>)}
       <Stays bag={bag} name={name} nameOf={nameOf} ruled />
       <p className="mny-back-to">{say("toThis")}</p><Address value={to} label={say("toThis")} copy={false} />

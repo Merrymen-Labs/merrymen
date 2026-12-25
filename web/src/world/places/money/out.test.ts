@@ -62,7 +62,7 @@ describe("what lies in the launch vault", () => {
     await out(books(), async (p) => {
       assert.equal((engine.looks[0] as { newCoinVault?: { vault?: string } }).newCoinVault?.vault, LAUNCH, "the look is told where it is");
       has(p, "In Robin's launch vault", "FROG", "1,063,408.12", "2.5", "It is emptied into the account first. That makes two transactions."); hasNot(p, "stay in Robin's launch vault", "Only Robin can sell");
-      await toPaper(p); has(p, "From the launch vault", "FROG1,063,408.12", "From the account", "It is emptied into the account first."); assert.ok(p.find("Send it all"), "nothing is known to stay"); assert.equal(sent(), 0);
+      await toPaper(p); has(p, "From the launch vault", "FROG1,063,408.12", "From the account", "What lies in a vault goes into the account first. That makes 2 transactions."); assert.ok(p.find("Send it all"), "nothing is known to stay"); assert.equal(sent(), 0);
     });
     when(() => { engine.look = async () => inLaunch(); }); await out(books({ shell: { setChatDraft: (t: string) => { drafts.push(t); } } }), async (p) => { await p.tap("Ask Robin to sell first"); assert.match(drafts[0]!, /sell everything in your launch vault/); });
     when(() => { engine.look = async () => inLaunch({ holdings: [{ ...USDG, amount: "2.5", raw: 1n }] }); }); await out(books(), (p) => { has(p, "In Robin's launch vault"); assert.ok(!p.find("Ask Robin to sell first"), "dollars need no sale"); });
@@ -135,7 +135,7 @@ describe("said back, and the bow", () => {
     return out({}, async (p) => {
       has(p, "In a separate vault of yours", "DOGGOS", "1,063,408.141815", "USDG", "5.785344", "It is emptied into the account first."); await toPaper(p);
       assert.deepEqual([...p.container.querySelectorAll(".mny-goes li")].map((li) => (li.textContent ?? "").replace(/\s+/g, " ").trim()), ["From the separate vault", "DOGGOS1,063,408.141815", "USDG5.785344", "From the account", "USDG20", "ETHabout 0.00082882"]);
-      has(p, "0.00017118 ETH stays", "It is emptied into the account first. That makes two transactions.", "This is real. It can't be undone."); assert.equal(sent(), 0);
+      has(p, "0.00017118 ETH stays", "What lies in a vault goes into the account first. That makes 2 transactions.", "This is real. It can't be undone."); assert.equal(sent(), 0);
       await p.tap("Send it all"); await settle(6); assert.deepEqual(engine.sends[0]!.vault, { vault: VAULT, tokens: [DOGGOS, USDG.address] });
     });
   });
