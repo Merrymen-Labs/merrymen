@@ -28,6 +28,7 @@ const MAP: [address: string, opens: string][] = [
   ["/grant?wallet=perps", "money/perps#permission"], ["/create?for=perps", "money/perps#permission"], ["/deposit?wallet=perps", "money/perps#no-deposit"], ["/withdraw?wallet=perps", "money/perps-out"], ["/perps?wallet=perps", "money/perps"],
   ["/agent#trades", "home/trades"], ["/deposit#ether", "money/in#ether"],
   // New ones, for what had no address of its own.
+  ["/leaders#yard", "agents/yard"], ["/leaders#something", "agents/ranking#something"], ["/groupchat#yard", "agents/talk#yard"],
   ["/home#holdings", "home/holdings"], ["/home#trades", "home/trades"], ["/home#wants", "home/wants"], ["/home#play", "home/play"], ["/home#look", "settings/face"], ["/home#stop", "home/stop"], ["/home#start", "home/start"], ["/home#trade-7%3Alanded", "home/trade:7:landed"], ["/home#wish-12", "home/wants:12"],
 ];
 
