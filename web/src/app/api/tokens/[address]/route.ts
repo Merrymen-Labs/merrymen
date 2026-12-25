@@ -57,5 +57,5 @@ export async function GET(req:Request,{params}:{params:Promise<{address:string}>
   const window=requested==="15m" || requested==="4h" || requested==="1d" ? requested : "1h";
   const got=await pages.get(`${address.toLowerCase()}/${window}/${query.get("activity")==="1" ? "1" : "0"}`);
   if(!got.value) return unreadJson("coin-unread","This coin could not be read right now.");
-  return sharedJson(req,{...got,value:got.value},"no-store");
+  return sharedJson({...got,value:got.value},"no-store");
 }

@@ -35,10 +35,10 @@ export function boardAnswers(from: {
   return {
     forget: board.forget,
 
-    async directory(req: Request): Promise<Response> {
+    async directory(): Promise<Response> {
       const got = await directory.get();
       const value = got.value ?? { source: "none", directory: true, fetchedAt: Date.now(), agents: [], retired: null };
-      return sharedJson(req, { ...got, value }, "public, max-age=5, s-maxage=15");
+      return sharedJson({ ...got, value }, "public, max-age=5, s-maxage=15");
     },
 
     /**
@@ -46,14 +46,14 @@ export function boardAnswers(from: {
      * somebody's dollars may not, so that nobody replays them once they stop
      * publishing them, and here they are asked again before it goes out.
      */
-    async board(req: Request): Promise<Response> {
+    async board(): Promise<Response> {
       const got = await board.get();
       const kept = got.value;
-      if (!kept) return sharedJson(req, { ...got, value: NOTHING }, "no-store");
+      if (!kept) return sharedJson({ ...got, value: NOTHING }, "no-store");
       const body = await asShownNow(kept, board.forget, from.shows);
       const dollars = kept.owners.length > 0 || body.agents.some((a) => a.performance?.publicBook === true)
         || body.retiredAgents.some((a) => a.pnlUsdg !== null);
-      return sharedJson(req, { ...got, value: body }, dollars ? "no-store" : "public, s-maxage=60, stale-while-revalidate=120");
+      return sharedJson({ ...got, value: body }, dollars ? "no-store" : "public, s-maxage=60, stale-while-revalidate=120");
     },
   };
 }

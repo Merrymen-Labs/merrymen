@@ -281,18 +281,18 @@ export async function GET(req: Request) {
   // hosted, `owner_address` is the owner key the BROWSER generated, so it is
   // never the tenant.
   const tenant = isHostedMode() ? tenantOf(req) : null;
-  if (isHostedMode() && !tenant) return ownJson(req, await unreadFeed(null, left()));
+  if (isHostedMode() && !tenant) return ownJson(await unreadFeed(null, left()));
   try {
     // A store that cannot be read has not said that there is no agent.
     const account = tenant ? await within(left(), accountOf(tenant, "spot"), late) : null;
     const got = await within(left(), feeds.get(`${tenant ?? ""}|${account ?? ""}`), late);
     if (got.value && got.state !== "unread") {
-      return ownJson(req, got.ageMs < LATE_MS ? got.value : { ...got.value, readAgoS: Math.round(got.ageMs / 1_000) });
+      return ownJson(got.ageMs < LATE_MS ? got.value : { ...got.value, readAgoS: Math.round(got.ageMs / 1_000) });
     }
   } catch {
     console.warn("[feed] an owner's book could not be read");
   }
-  return ownJson(req, await unreadFeed(tenant, left()));
+  return ownJson(await unreadFeed(tenant, left()));
 }
 
 function late(): never {

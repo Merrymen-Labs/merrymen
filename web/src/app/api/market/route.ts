@@ -27,5 +27,5 @@ export async function GET(req: Request) {
   if (walletRefused) return walletRefused;
   const got = await sharedMarket.get();
   if (!got.value) return unreadJson("market-unread", "The stock prices could not be read just now.");
-  return sharedJson(req, { ...got, value: got.value }, "public, max-age=15, s-maxage=30, stale-while-revalidate=60");
+  return sharedJson({ ...got, value: got.value }, "public, max-age=15, s-maxage=30, stale-while-revalidate=60");
 }

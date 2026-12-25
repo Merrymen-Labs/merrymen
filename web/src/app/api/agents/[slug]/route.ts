@@ -66,5 +66,5 @@ export async function GET(req: Request, {params}:{params:Promise<{slug:string}>}
   const got = await pages.get(`${view}/${slug}`);
   if (!got.value) return unreadJson("agent-unread", "This agent could not be read right now.");
   if (got.value === MISSING) return NextResponse.json(MISSING, { status: 404 });
-  return sharedJson(req, { ...got, value: got.value }, "no-store");
+  return sharedJson({ ...got, value: got.value }, "no-store");
 }

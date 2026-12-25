@@ -39,5 +39,5 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
-  return new URL(req.url).searchParams.get("view") === "directory" ? publicBoard.directory(req) : publicBoard.board(req);
+  return new URL(req.url).searchParams.get("view") === "directory" ? publicBoard.directory() : publicBoard.board();
 }

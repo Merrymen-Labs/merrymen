@@ -24,7 +24,7 @@ export async function GET(req: Request) {
   // asks again in a few seconds.
   const payload = await within(OUTSIDE_MS, sharedRead(), () => null);
   if (!payload) return unreadJson("coins-unread", "The coins are still being looked up. Try again in a moment.");
-  return sharedJson(req, { value: payload, ageMs: 0, state: "fresh" },
+  return sharedJson({ value: payload, ageMs: 0, state: "fresh" },
     // Mirrors the memo above for any cache in front of us.
     payload.degraded ? "public, s-maxage=10, stale-while-revalidate=0" : "public, s-maxage=120, stale-while-revalidate=240");
 }

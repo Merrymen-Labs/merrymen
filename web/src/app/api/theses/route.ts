@@ -107,5 +107,5 @@ async function answerTo(asked: URLSearchParams): Promise<Shared<Answer> & { valu
 export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
-  return sharedJson(req, await answerTo(new URL(req.url).searchParams), THESES_CACHE_CONTROL);
+  return sharedJson(await answerTo(new URL(req.url).searchParams), THESES_CACHE_CONTROL);
 }

@@ -97,5 +97,5 @@ export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
   const got = await counts.get();
-  return sharedJson(req, { ...got, value: got.value ?? UNREAD }, "public, max-age=10, s-maxage=20, stale-while-revalidate=60");
+  return sharedJson({ ...got, value: got.value ?? UNREAD }, "public, max-age=10, s-maxage=20, stale-while-revalidate=60");
 }
