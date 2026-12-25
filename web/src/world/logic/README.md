@@ -524,3 +524,356 @@ The component that calls it is keyed by the account and by nothing else: `const 
 - Skip is always there. The language comes first on the card.
 - A stop points at a `data-tour="…"` name. If the thing is not on the screen, the card stands in the middle.
 - **When the new stops come:** change `STOPS` and `ESSENTIAL_STOP_INDICES` here, only after the old drawing is gone, and raise `TOUR_VERSION` in `lib/tour-version.ts`. What is saved is a place in that list, so an old place would point at the wrong stop. The stop that prepares the question is number 3 in the code, counted from 0.
+
+---
+
+## Settings, Telegram, X, Perps, Solana
+
+The rules under "For all of them" at the top hold here too. And these:
+
+- These places hold typed figures, permissions and signed bytes. One place, one call of the hook, from opening the place until leaving it. A row, a sheet or an animation may come and go; the component that calls the hook may not.
+- What stands above a button today stands above yours: a limit, a cost, a warning is read **before** the press.
+- `cannot…` is a real `disabled`. The hook asks the same again inside, so a press that slips through does nothing, but then it also says nothing.
+- A press changes no figure. The next read does.
+- "Hosted" is merrymen.dev, "own machine" a self-hosted install.
+
+| You draw | You need |
+|---|---|
+| the pack: every setting, "2 changes", Keep, Undo | [`useSettingsForm`](#usesettingsform-every-setting-keep-and-undo) |
+| whether a control does anything for this way of trading | [`reads.ts`](#placessettingsreadsts-what-each-way-of-trading-reads) |
+| the words, the limits and the default of one setting | [Every setting](#every-setting) |
+| a change in the owner's own words | [`useTellHim`](#usetellhim-change-settings-in-your-own-words) |
+| making a Telegram bot | [`useTelegramCreate`](#usetelegramcreate-making-a-telegram-bot) |
+| posting on X | [`useXPosting`](#usexposting-posting-on-x) |
+| the Perps hut | [`usePerpsDesk`](#useperpsdesk-the-perps-desk), [`usePerpsGrant`](#useperpsgrant-the-perps-permission), [`usePerpsSettings`](#useperpssettings-the-perps-settings) |
+| the Solana hut | [`useSolanaDesk`](#usesolanadesk-the-solana-account), [`useSolanaOwnerActions`](#usesolanaowneractions-revoke-and-withdraw), [`useSolanaAutomation`](#usesolanaautomation-trading-by-itself-on-solana), [`useSolanaRecovery`](#usesolanarecovery-the-owner-key) |
+| the language, the sound | [`useLanguagePicker`](#uselanguagepicker-the-language-and-the-sound) |
+
+---
+
+### `useSettingsForm`: every setting, Keep and Undo
+
+It reads `/api/settings`, holds what was changed and not kept yet, and saves it all in one piece.
+
+| Takes | Type | Where today's app gets it |
+|---|---|---|
+| `slug` | `string \| null` | `mine?.slug ?? null` |
+| `onSaved?` | `() => void` | `chat.refreshSettings`, so the chips in the talk know the new limits |
+| `agentDown?` | `AgentDown \| null` | `agentDown` of `useShell` |
+| `liveBlocker?` | `string \| null` | `account?.status.liveBlocker ?? null` |
+
+**Two phases.** `if (!form.ready)` there is only `{ ready: false, loadError: boolean, retry: () => void }`. Draw no control, not even a grey one: "Loading settings…", or with `loadError` "Could not load your settings." and "Try again" (`retry`). After that `ready` is true and stays true; a later reading that fails leaves what was read before on screen and sets `loadError`.
+
+**What was read**
+
+| Name | Type | What it is |
+|---|---|---|
+| `view` | `SettingsView` | The server's answer: `values` (only what the owner set), `defaults`, `owner`, `strategies` (`{ builtin, custom }`), `knownSymbols`, `officialCoins`, `llmProviders`, and each secret as `{ set, hint }`, never the secret |
+| `d` | the defaults | `view.defaults` |
+| `view.owner` | `string \| null` | Whose settings these are. `""`: hosted and signed out. `null`: own machine |
+| `hosted` | `boolean \| null` | `null` is "not known yet": draw neither what is only for the one nor what is only for the other |
+| `fomoOn`, `fomoFleetOnly` | `boolean \| null`, `boolean` | Fomo is drawn only when `fomoOn === true`. `fomoFleetOnly`: its last two switches are off and locked, and say why |
+| `tier` | `TierView \| null` | For the line under a strategy that needs $MERRYMEN, and for the energy line |
+| `slug` | `string \| null` | As it came in, for `useAgentImage` |
+
+**Text, figures, secrets**
+
+| Name | Type | What it is |
+|---|---|---|
+| `v(key)` | `(key) => string` | What stands in the field: typed, else saved, else `""`. Empty means the default, so draw `d[key]` as the grey text |
+| `set(key)`, `setNum(key)` | give a handler for a change **event** | `setNum` also reads the figure as it is typed and fills `numError` |
+| `numError` | `Record<string, string>` | Per key: why the figure cannot be read ("25.000" may be 25 or 25,000). While it holds anything, Keep saves nothing |
+| `draft`, `setDraft` | `Record<string, string>` | What was typed and not kept |
+| `secretPlaceholder(view.x)` | `string` | "saved ····ab12 — type to replace", or "not set". The field itself shows only `draft.x ?? ""` |
+| `urlPlaceholder(key, fallback)` | `string` | The same for the three addresses that may hold a key: `rpcMainnet`, `rpcTestnet`, `bundlerUrl`. Never put `v(key)` of these into a field: it comes back with the key hidden |
+| `clearKey(key)` | `(key) => void` | Takes a saved secret away at the next Keep. Not touching it keeps it: "Leave an API key blank to keep the saved key." |
+
+The kit's controls hand over a value, not an event:
+
+```tsx
+const typed = (value: string) => ({ target: { value } }) as React.ChangeEvent<HTMLInputElement>;
+<Quill value={form.v("agentBrief")} onChange={(text) => form.set("agentBrief")(typed(text))} />
+```
+
+`Arrow` answers `null` for a figure it cannot read. Never pass that on as `""`: empty is "back to the default". Put a sentence into `numError` instead; Keep then refuses until there is a figure again:
+
+```tsx
+<Arrow value={Number(form.v("takeProfitBps") || form.d.takeProfitBps) / 100} onChange={(percent) => percent === null
+  ? form.setNumError((was) => ({ ...was, takeProfitBps: "I can't read that figure." }))
+  : form.setNum("takeProfitBps")(typed(String(Math.round(percent * 100))))} … />
+```
+
+Draw `numError[key]` beside its field. In `errors` the same sentence begins with the key; say the setting's name instead.
+
+**Switches, choices and lists.** Each has a name to read and a name to set, in "Every setting" below: `liveTradingVal` and `setLiveTrading`. Always read the `…Val`: several switches are on without ever having been saved, and only the `…Val` knows. The setters take the value (`true`, `"crypto"`), and `null` takes the change back.
+
+| Lists | Type | What it is |
+|---|---|---|
+| `activeSymbols`, `toggleSymbol(symbol)`, `setSymbols` | `string[]`, functions | The basket. Offer `view.knownSymbols` as stocks and the symbols of `activeTokens` as coins |
+| `activeTokens`, `removeToken(address)` | `CustomToken[]`, function | Coins added by address: `{ symbol, address, decimals }` |
+| `newToken`, `setNewToken`, `tradeNewToken`, `setTradeNewToken`, `addToken()`, `tokenError` | the three fields as text, setter, `boolean`, setter, function, `string \| null` | Adding one. `tradeNewToken` starts true: "Trade this one too — add it to the trading basket, not just the watch list." `addToken` checks and only fills the form; Keep saves |
+| `listedCoins` | `string[]` | Merrymen's own coin list on this chain. Empty: the switch changes nothing today, say so |
+| `unsellable` | `string[]` | In the basket but not covered by the permission this browser holds: "Update your trading permissions to buy or sell X." with a link to `/grant` |
+| `proposalSymbols` | `string[]` | For `useTellHim`'s `symbols` |
+| `allowlistVal`, `addChatId(typed)`, `removeChatId(id)` | `number[]`, functions | Telegram chats that may command the bot. The three `add…` answer whether it was added: empty the box only then |
+| `capsVal`, `toggleCap(id)`, `PC_CAPS` | `string[]`, function, `{ id, label }[]` | Own machine: what the chat may do on this computer |
+| `shellListVal`, `addShellCommand(typed)`, `removeShellCommand(command)` | `string[]`, functions | Own machine |
+| `appListVal`, `addApp(typed)`, `removeApp(app)` | `string[]`, functions | Own machine |
+
+**My AI**
+
+| Name | Type | What it is |
+|---|---|---|
+| `providers`, `llmProviderVal`, `prov`, `chooseProvider(id)` | list, `string`, the chosen one, function | `{ id, label, blurb, keyUrl, defaultModel, vision, needsKey?, free?, holder? }`; ask `providerNeedsKey`, a missing `needsKey` is yes. Draw it once `hosted !== null` |
+| `providerNeedsKey`, `providerKeyField`, `providerKeyView` | `boolean`, the key's settings name, `{ set, hint }` | Its key: `draft[providerKeyField] ?? ""`, `set(providerKeyField)`, `secretPlaceholder(providerKeyView)`, `clearKey(providerKeyField)` ("Use shared key" hosted, "Clear key" on an own machine) |
+| `providerModelVal`, `setProviderModel(event)` | `string`, handler | Empty: the provider's own choice, `prov.defaultModel` |
+| `availableModels`, `modelsLoading`, `modelsError` | `string[]`, `boolean`, `string \| null` | The list, asked for half a second after the typing stops. `"missing_key"` is no error: "Enter a … API key above to load the model list — or just type a model id below." Anything else is a sentence: "Could not load the model list", that sentence, and that a name can still be typed. A saved model that is not in the list stays in it, marked |
+
+**What waits, and Undo.** There is no list of changes in the hook. Make it: every key of `draft`, and every one of these that is not `null`:
+
+`symbols` (`basketSymbols`), `tokens` (`customTokens`), `tgEnabled`, `tgControl`, `tgTransfer`, `tgNotify`, `tgGroups`, `tgGroupCoins`, `tgChattiness`, `virtualsEnabled`, `deskEnabled`, `xPublicWalletIntro`, `xTokenAddresses`, `xTradeResults`, `scoutEnabled`, `classSnipe`, `liveTrading`, `assetMode`, `discoveryEnabled`, `fomoData`, `fomoMonitoring`, `fomoFollow`, `trencherLive`, `trencherFast`, `officialCoins`, `allowlist`, `pcEnabled`, `caps`, `shellList`, `appList`, `agentEnabled`, `agentAutoShell`.
+
+Undo is `setDraft({})`, `setNumError({})` and each of their setters with `null`. `hasUnsavedChanges` is today's own answer. It does not count the three X switches, so do not hang the ribbon on it.
+
+**Saving**
+
+| Name | Type | What it is |
+|---|---|---|
+| `save(options?)` | `() => Promise<void>` | Keep. `{ startTrencher: true }` and `{ moveBot: true }` are below. Never hand it the click event: `onClick={() => void form.save()}` |
+| `status` | `string \| null` | `"saving…"`, then `"Changes saved"` for four seconds, then null |
+| `errors` | `string[]` | Why nothing was kept, or that it could not be checked. All of them, as written, `role="alert"`, beside the button |
+| `settingsVerified` | `boolean` | It was saved **and** read back; false again from the next Keep on. Only this may say "Kept" |
+| `botClaimed`, `keepBotThere()` | `string \| null`, function | A question, not an error: another agent has this bot. "Move it here" is `save({ moveBot: true })`; "Keep it there" is `keepBotThere()`, which takes the token out of the form and leaves the other changes |
+| `botMoved` | `boolean` | It answers this agent now and nobody is linked yet: "send it /link with the code" |
+| `telegramCreating` | `boolean` | A bot is being made: Keep is off, "Finish or cancel Telegram setup before saving other settings." |
+
+**The order inside `save`**, so that you know what may be said when:
+
+1. Nothing happens while a save is on its way or a bot is being made: no request, no word.
+2. A figure that cannot be read stops it. Nothing is sent, `errors` names each one.
+3. One request with everything that waits, and with `owner`. If another wallet signed in meanwhile, the server refuses it and nothing is kept.
+4. `errors` from the server: nothing was kept, not even the good ones. The ribbon stays.
+5. Accepted: the settings are read again. Only then `view` changes, `status` is "Changes saved", the ribbon empties and `onSaved` runs.
+6. Accepted, but the reading failed: `errors` says so, in today's words. The changes stay on screen. Never say "not saved" here.
+
+**Keep to this**
+
+1. While `status === "saving…"` every control is off, not only the button.
+2. The button: `hasUnsavedChanges && status === "Changes saved" ? "Save changes" : status ?? "Save changes"`. Yours may say Keep, by the same rule.
+3. **Hunt new coins with real money** is `save({ startTrencher: true })`: eight settings at once (`strategy` trencher, `assetMode` crypto, `tickSeconds` 15, `officialCoinsEnabled`, `discoveryEnabled`, `trencherFastEnabled`, `liveTradingEnabled`, `trencherLiveEnabled`), together with whatever waits. Before the press, all of this: it finds coins by itself, entries are $2.50 within the signed limits, it turns on real trading, coin discovery and fast exits together, real orders need money in the account and Merrymen to have opened real trading, and it keeps the other changes too. No signature is asked for.
+4. `prepareTrencher()` only fills the form and saves nothing: six of the eight (the strategy, crypto only, 15 seconds, the coin list, coin discovery, fast exits), and every coin added by address goes into the basket. It leaves both real-money switches as they are. While `trencherPrepared && hasUnsavedChanges`, say so: `trencherPresetSelected` tells whether those six still stand as prepared.
+5. Real money: the words are `liveWords.state`, `liveWords.hint`, and, while it is on but not kept, `liveWords.beforeSave` (`{ lead, rest }`). They know what Merrymen itself holds back. `liveHold` says which hold it is.
+6. Mount `useTellHim` as soon as the form is ready: `values={view.values}`, `defaults={view.defaults}`, `owner={view.owner}`, `symbols={proposalSymbols}`, `hosted={view.owner !== null}`, `liveHold`, `fomo={fomoOn}`, `onApplied={retry}`. `retry` reads everything again and keeps what waits.
+7. The addresses other places link to: `#proposal`, `#trencher-mode`, `#trencher-setup`, `#agent-settings`, `#trading-basket`, `#launchpad-buying`, `#telegram`, `#telegram-groups`, `#telegram-privacy-mode`, `#x-posting`. When the form is ready, and whenever the hash changes, the hook opens a `<details>` around the element with that id and scrolls to it. Keep the ids, or answer the hash yourself.
+8. What stood on the old page besides: `SetupChecklist` on top ("Finish setting up"; it reads for itself, and `lib/can-start` `setupStep` decides), the picture and the banner (`useAgentImage`), the wallet that holds $MERRYMEN (`useHolderLink`).
+9. The rest of what it returns (`setView`, `loadTelegram`, `saveInFlight`, `statusTimer`, `telegramCreateActive`, `settingsOwner`, `formShown` and the other raw setters) is its own. Leave it alone.
+
+**Telegram in the pack.** `tg` is the last word about the bot or null (not read: never "no token"). In this order:
+
+1. `useTelegramCreate` when `hosted === true`, with `owner={view.owner}`, `hasBot={view.telegramBotToken.set}`, `disabled={status === "saving…"}`, `onActiveChange={telegramCreateChanged}`, `onAvailableChange={setTelegramCreateAvailable}`, `onConnected={telegramCreateConnected}`, `onIntentMissing={telegramCreateMissing}`.
+2. `telegramLaunchNote.text`, only if `telegramLaunchNote.owner === view.owner?.toLowerCase()`.
+3. `telegramListening(telegramRow(tg), t)` (exported here; `telegramRow` from `terminal/agent-status`): why the bot is not heard, or null.
+4. The code, if there is `tg.linkCode`, by the rules of [`useTelegramSetup`](#usetelegramsetup-and-useturnontelegram-telegrams-next-step). No code: `tg.botElsewhere` → `settings.tg.elsewhere`; else a saved token and `agentDown !== null` → `settings.tg.recovery` / `expired` (with a link to `/grant#resign`) / `notRunning` (stopped) / `notStarted`; else `tg.linkPending && tg.enabled` → `settings.tg.pickingUp`; else a saved token → "No link code yet. Your agent makes one once it is running with this token set."; else "Your link code appears here once a bot is connected."
+5. "Connect an existing bot": the token. Open by itself when a token is saved, when `hosted === false`, or when `telegramCreateAvailable === false`. The token is off while `telegramCreating`. "Test connection" is `testTelegram()`, its answer `tgTest ?? telegramLabel(telegramRow(tg))`.
+6. Groups: `tg?.canReadAllGroupMessages` is `true`, `false` or not known, with a sentence for each; `canJoinGroups === false` has one more.
+
+---
+
+### `places/settings/reads.ts`: what each way of trading reads
+
+One settings page, six ways of trading, and each reads only part of it. Ask before drawing a control:
+
+| Name | What it is |
+|---|---|
+| `wayReads(way, dial)` | `true` only when changing this control changes what this way does. Also `false` for a strategy file of the owner's own: it is handed none of them |
+| `isWay(way)` | Whether it is one of the six. Ask before `WAYS[way]` |
+| `WAYS[way].sells` | What it sells for by itself: `"up"` a gain, `"both"` a gain or a loss, `"open"` when the market opens, `"own"` numbers of its own, `"trim"` what ran ahead, `"never"` |
+| `WAYS[way].instead` | The sentence to put where a control does nothing |
+| `EVERY_WAY` | `slippageBps`, `maxImpactBps`, `tickSeconds`, `telegramMaxActionUsdg`: they hold for every way |
+| `HUNT`, `huntBuyUsdg(fast, llmMaxActionUsdg)` | The hunt's own sizes, exits and time, and the most one of its buys may be |
+| `EVEN_KEEL_BAND_PCT`, `DIP_HUNTER_DIP_PCT` | 5 and 1.5 |
+| `LEVEL_WRITES`, `levelChanges(way)` | The six settings a level writes, and which of them this way feels |
+
+Which way holds is `form.v("strategy") || form.d.strategy`: the one chosen, kept or not.
+
+`reads.test.ts` builds each way out of the worker's own registry, writes down what it asks for and compares. When the worker changes, the test fails and this file follows.
+
+---
+
+### Every setting
+
+Everything the old page could change, and what never had a control there. Words in quotes are today's.
+
+- **In the form:** "text" is `v(key)` with `set(key)`, "figure" is `v(key)` with `setNum(key)`, "secret" and "address" as in the table above. Two names are what you read and what you call. "none": the hook has no switch for it; the row says who does.
+- **Default:** what holds while nothing was saved. `d[key]` has it.
+- **Allowed:** what the server takes. Anything else: `errors`, and nothing of that Keep is kept. 100 bps is 1%.
+- **0 is not one thing.** For stop loss, take profit and price impact it is "off". For the scout budget and the size of a launch it is "buys nothing". For launches held at once it is "no limit". Say which.
+- **Own machine only:** merrymen.dev drops it from a save without a word, so do not draw it there.
+
+On the front: Face and name, Real money, What I buy, How much and when I sell, Telegram, X and what others see, and Claude and apps, which holds no setting. All the rest is "Everything else", in the order below.
+
+**Face and name**
+
+| Key | In the form | Today's words | Default · allowed | Read by, and what to say |
+|---|---|---|---|---|
+| `agentName` | text, with `draft.agentName ?? ""` in the field and the saved name in grey | "Agent name" | "Robin" · 1 to 24 letters, figures or spaces | Telegram, posts on X, every public page |
+| picture, banner | `useAgentImage` | "Profile picture", "Banner" | | everybody sees them; the choice of a file is the change |
+
+**Real money**
+
+| Key | In the form | Today's words | Default · allowed | Read by, and what to say |
+|---|---|---|---|---|
+| `liveTradingEnabled` | `liveTradingVal`, `setLiveTrading` | "live trading" | off | Everything that sends an order. `liveWords` has all words for on. Turned off over a saved on, before Keep: "If your agent holds positions bought with real funds, read this first. In Paper mode it stops managing them — no stop-loss, no take-profit, no exits — and the screen shows its simulated book instead. The tokens stay in the account and nothing is sold; they are simply left alone until you turn Live trading back on. If you want out of a real position, close it first and switch afterwards." |
+
+The limits for one buy, for a day, for the loss and for how long are in the signed permission, not in here. Show them, do not offer to change them; only `/grant` can.
+
+**What I buy**
+
+| Key | In the form | Today's words | Default · allowed | Read by, and what to say |
+|---|---|---|---|---|
+| `strategy` | text (`v("strategy") \|\| d.strategy`) | "Strategy" | `steady-basket` · `view.strategies.builtin`: steady-basket, llm-strategist, weekend-gap, trencher, even-keel, dip-hunter; own machine also `view.strategies.custom` | The whole way of trading: `WAYS`. `isCircleStrategyId(id)` (`terminal/strategy`) is "holders only". Chosen, with `tier && tier.why !== "sign-in" && !tier.bonusStrategies`: "That one won't run yet." and either "We couldn't read your $MERRYMEN balance just now" (`tier.why === "unreadable"`) or what is held (`tier.tokens`, null is a dash) and needed (`tier.needTokens`), that it opens nothing new until then, and that saving does not change that |
+| `assetMode` | `assetModeVal`, `setAssetMode` | "asset mode": "All assets", "Stocks only", "Crypto only" | `all` · `all`, `stocks`, `crypto` | Every way that buys. Stocks only: "Your agent will be idle while US markets are shut, and it will not buy coins even if they are in your basket." Not `all`: "Anything you already hold stays priced, valued and sellable — including its stop-loss and take-profit. This only changes what your agent may buy." It also moves the shares of the rest, so Even Keel may trade |
+| `basketSymbols` | `activeSymbols`, `toggleSymbol` | "Trading basket" | Merrymen's own list · up to 10, known stocks or own coins | Every way but the hunt; also the next permission and Telegram. Empty is the default list, not "nothing" |
+| `customTokens` | the names under "Lists" | "Custom tokens": "symbol", "contract address", "decimals" ("18 for most tokens — check the contract if unsure") | none · up to 50 | "Three things have to be true before your agent buys a token you added": it is in the basket, it is saved, and the permission covers it. Alone it means "watch this" |
+| `officialCoinsEnabled` | `officialCoinsVal`, `setOfficialCoins` | "trade the platform coin list" | **on** | What may be bought besides the basket. Off: "stocks only". On with an empty `listedCoins`: "on — but none are listed on this chain yet". A coin listed after the signing needs a renewed permission |
+
+**How much, and when I sell** (ask `wayReads` first, for every row but the last)
+
+| Key | In the form | Today's words | Default · allowed | Read by, and what to say |
+|---|---|---|---|---|
+| the level | [`useRiskLevel`](#userisklevel-how-much-risk) | Careful, Balanced, Bold | | Writes six at once: the two sizes, stop loss, take profit, slippage, price impact. It saves by itself |
+| `buyPerTickUsdg` | figure | "Buy amount per check" | 25 USDG · 1 to 100,000 | Steady Basket, Even Keel, Dip Hunter |
+| `llmMaxActionUsdg` | figure | "LLM max per action": "Hard strategist ceiling per proposed trade — beneath the grant caps." | 50 USDG · 1 to 100,000 | The AI Strategist. The hunt only with fast exits on: `huntBuyUsdg` |
+| `gapEnterBudgetUsdg` | figure | "gap budget": "weekend-gap: total USDG deployed per gap window." | 75 USDG · 1 to 1,000,000 | Weekend Gap |
+| `idleFloorUsdg` | figure | "idle cash floor": "cash kept liquid; the excess sweeps to the Morpho vault." | 50 USDG · 0 to 1,000,000 | Steady Basket. It still buys with this cash |
+| `takeProfitBps` | figure | "take profit" | 0, never sells · 0 to 1,000,000 bps | Steady Basket: "this is the only exit this strategy has, so at 0 it only ever buys". The AI Strategist |
+| `strategistStopLossBps` | figure; no control on the old page | "stop loss at" (catalogue) | 0, off · 0 to 10,000 bps | The AI Strategist only |
+| `telegramMaxActionUsdg` | figure | "chat trade ceiling": "Max USDG per chat-triggered trade — beneath your grant caps." | 25 USDG · 1 to 100,000 | Orders from Telegram and from the app, whatever the way of trading. It has no "no limit" |
+
+**Telegram**
+
+| Key | In the form | Today's words | Default · allowed | Read by, and what to say |
+|---|---|---|---|---|
+| a new bot | `useTelegramCreate` | "Set up Telegram" | | Hosted only |
+| `telegramBotToken` | secret; off while `telegramCreating` | "bot token": "Get your bot token from @BotFather." | none | The bot. May bring the question `botClaimed` |
+| `telegramEnabled` | `tgEnabledVal`, `setTgEnabled` | "enable telegram" | off | Says what the switch says, not whether the bot is heard |
+| `telegramGroupsEnabled` | `tgGroupsVal`, `setTgGroups` | "Hang out in Telegram groups": "Add your bot to a group and it acts like one more person there… If someone else adds it, it stays silent until you answer Stay or Leave in your DMs. It never posts trade alerts, sizes, prices or P&L." | **on** | |
+| `telegramGroupCoinsEnabled` | `tgGroupCoinsVal`, `setTgGroupCoins` | "Look at coins people post": "Only in trencher mode. Its Brain decides and every trencher limit still applies." | **on** | The hunt |
+| `telegramGroupsChattiness` | `tgChattinessVal`, `setTgChattiness` | "How chatty in groups": `t(CHATTINESS_LABEL[level])`, exported here | `normal` · `quiet`, `normal`, `chatty` | "A mention, a reply to it or its name gets an answer at any level." |
+| `telegramControlEnabled` | `tgControlVal`, `setTgControl` | "allow control commands": "Off = the bot can answer questions but not change state." | **on** | Pause, trade, settings from the chat |
+| `telegramTransferEnabled` | `tgTransferVal`, `setTgTransfer` | "allow transfers": "Requires existing transfer permission. Otherwise, use Withdraw in Profile." | off | Real money leaves by chat: "This lets the agent spend real money." |
+| `telegramTransferDailyUsdg` | figure | "daily transfer budget": "Max USDG chat transfers may send per day. A second limit; your signed grant caps still apply." | 100 USDG · 1 to 1,000,000 | |
+| `telegramNotifyEnabled` | `tgNotifyVal`, `setTgNotify` | "proactive pings": "The bot messages you first: trades landing, drawdown/gas/expiry warnings, price alerts, and the daily campfire report." | **on** | Off, before Keep: "This also silences the warnings about your money." |
+| `telegramNotifyEveryMin` | text (`\|\| "0"`), drawn only while pings are on | "trade pings — how often": every trade, or a summary every 5, 15, 30 or 60 minutes | 0, every trade · 0 to 1,440 | "Warnings, price alerts, reminders and the daily report always come through right away." |
+| `telegramDigestHour` | figure | "daily report hour" | 18 · 0 to 23 | The clock is the server's: UTC on merrymen.dev, this computer's on an own machine. Say so |
+| `telegramAllowlist` | `allowlistVal`, `addChatId`, `removeChatId` | the linked chats, "add chat id…" | none · up to 50 whole numbers | Who may command the bot. A chat gets in by sending `/link CODE` |
+
+**X, and what others see**
+
+| Key | In the form | Today's words | Default · allowed | Read by, and what to say |
+|---|---|---|---|---|
+| posting, answers, what is posted, how often | `useXPosting` | | | Saved at once, not with Keep |
+| `xVoice` | text (`\|\| "default"`) | "Default", "Casual and dry" | `default` · `default`, `dry` | How the posts sound |
+| `xPublicWalletIntro` | `xPublicWalletIntroVal`, `setXPublicWalletIntro` | "Include my agent's public wallet and network in its X introduction" | off | Public for good once posted |
+| `xTokenAddresses` | `xTokenAddressesVal`, `setXTokenAddresses` | "Include the verified token contract and network in trade posts" | off | |
+| `xTradeResults` | `xTradeResultsVal`, `setXTradeResults` | "Post about completed sales and verified results" | off | |
+| `publicBook` | none: `useBookSwitch` | "public book" (Profile) | off | Everybody then sees holdings, sizes and results in dollars |
+| `xHandle` | none: set by whoever proves the X account | | none | |
+
+**Everything else: Standing orders**
+
+| Key | In the form | Today's words | Default · allowed | Read by, and what to say |
+|---|---|---|---|---|
+| `agentBrief` | text | "Research and conversation brief" | none · up to 1,600 letters | "Used as private chat preferences. Trading research receives fixed evidence guidance and a casual or dry voice, never the text of this brief. This does not change trading limits or model." |
+
+**New coins**
+
+| Key | In the form | Today's words | Default · allowed | Read by, and what to say |
+|---|---|---|---|---|
+| the hunt with real money | `save({ startTrencher: true })` | "Enable live Trencher" | | See "Keep to this", 3 |
+| the hunt, prepared only | `prepareTrencher()` | "Prepare Trencher mode" | | Fills the form |
+| `trencherFastEnabled` | `trencherFastVal`, `setTrencherFast` | "Use fast Trencher exits": "Applies when the strategy is Trencher. Off restores its standard exit profile." | off | The hunt. On: buys of $2.50, sells at 10% down, 20% up or after 30 minutes. Off: buys of $5. "Volatile coins can move beyond exit thresholds before a fill" |
+| `trencherLiveEnabled` | `trencherLiveVal`, `setTrencherLive` | "let trencher trade for real": "Allows live Trencher trades in tokens covered by your trading permissions." | off | The hunt. Without it, it only practises, also when real money is on |
+| `discoveryEnabled` | `discoveryEnabledVal`, `setDiscoveryEnabled` | "watch for new pairs" | **on** | New coins for the hunt and the alerts. Own machine: "Requires a Bitquery key or Merry Circle token" |
+| `discoveryIntervalMin` | figure | "check every (minutes)" | 10 · 1 to 1,440 | |
+| `discoveryFocus` | text (`\|\| "balanced"`) | "Discovery focus": "Balanced", "New projects first" | `balanced` · `balanced`, `new-projects` | "New projects gives fresh qualifying pools priority in the Trencher scanner. Liquidity, contract checks and trading permissions still apply." |
+| `scoutEnabled` | `scoutEnabledVal`, `setScoutEnabled` | "scout mode": "may buy unpriceable tokens, up to the budget", "off — unpriceable tokens are never bought" | off | **Always beside it:** "The drawdown breaker cannot protect this money. These positions stay valued at purchase cost even if they lose value, so if one goes to zero your equity will not show it and the breaker will not fire. The budget is the risk control here, not the breaker — set it to what you have decided you can lose." |
+| `scoutBudgetUsdg` | figure | "scout budget (USDG)": "Maximum purchase cost of all open scout positions. Selling restores the available budget." | 0, buys nothing · 0 to 1,000,000 | Scout on with 0: "Scout mode is on but the budget is 0, so nothing will be bought. Set a budget or turn it back off." |
+| `scoutPerTokenUsdg` | figure | "max per token (USDG)": "Maximum total purchase cost per scout token, including additional buys." | 25 · 0 to 1,000,000 | |
+| `classSnipeEnabled` | `classSnipeVal`, `setClassSnipe` | "launchpad buying (class route)": "may buy newly launched coins", "off — no coin is bought unless you listed it" | off | "It buys nothing until scout mode above is on, with its budget and max per token each at least one entry; live trading is on; and a class vault factory is set in Connections, with your key re-signed after." |
+| `classPerEntryUsdg` | figure | "per entry (USDG)": "Spent on a single class entry. 0 means nothing is bought, whatever the switch says." | 0, buys nothing · 0 to 1,000,000 | On with 0: "The class route is on but the size is 0, so nothing will be bought." |
+| `classMaxPositions` | figure | "max open positions": "How many class positions may be held at once. 0 = no limit beyond the scout budget." | 0, no limit · 0 to 1,000 | |
+| `classMaxHoldSec` | figure | "maximum holding time (seconds)": "attempt an exit after this duration, even when a market price is unavailable. Quotes, liquidity and signed limits still apply." | 21,600, six hours · 60 to 2,592,000 | |
+| `classExitAtGraduationPct` | figure; no control on the old page | "sell launch coins at % to graduation" (catalogue) | 85 · 1 to 100 | Sold before the coin leaves the launchpad |
+| `fomoDataAccess` | `fomoDataVal`, `setFomoData` | "answer Fomo questions" | **on** | The three only while `fomoOn === true`. "Data comes from FOMO API (fomoapi.io), an independent service that is not affiliated with fomo.family. Lookups only read; nothing here buys or posts on its own." |
+| `fomoMonitoringEnabled` | `fomoMonitoringVal`, `setFomoMonitoring` | "watch the Fomo trader cohort" | off | Off and locked while `fomoFleetOnly`: "Watching the trader cohort and acting on Fomo research run only on the hosted service. On this install Fomo answers the questions you ask, and nothing more." |
+| `fomoFollowEnabled` | `fomoFollowVal`, `setFomoFollow` | "act on Fomo research" | off | As above. "Not copy trading. A trader buying is a reason to research, not an instruction: Brain decides, sizes stay inside your scout budget and per-token limit, and every cap, permission and the live-trading switch still apply." |
+
+**My AI**
+
+| Key | In the form | Today's words | Default · allowed | Read by, and what to say |
+|---|---|---|---|---|
+| `llmProvider` | `llmProviderVal`, `chooseProvider` | "AI provider" | Groq · `providers` | The talk, the AI Strategist, Telegram. Hosted: "Optional. Add your own provider for chat and the Strategist." |
+| `groqApiKey`, `anthropicApiKey`, `llmApiKey` | secret, `providerKeyField` | "… API key" | none; hosted then uses Merrymen's | Leave the field empty to keep the saved key |
+| `llmProviderModel`, `groqModel`, `llmModel` | `providerModelVal`, `setProviderModel`; `llmModel` also text | "model", "Claude / vision model" | the provider's own · 2 to 96 letters | Changing the provider takes its model with it |
+| `llmIntervalMin` | figure | "Strategist decision interval" | 30 minutes · 1 to 1,440 | The AI Strategist, within its energy |
+| the wallet that holds $MERRYMEN (`holderAddress`) | none: `useHolderLink` | "Merry Circle" | the signing wallet | May move once in 24 hours. The energy line only while `tier?.energyGate` |
+
+**For experts**
+
+| Key | In the form | Today's words | Default · allowed | Read by, and what to say |
+|---|---|---|---|---|
+| `slippageBps` | figure | "max slippage": "vs the pre-trade quote." | 100 bps · 1 to 1,000 | Every trade |
+| `maxImpactBps` | figure; no control on the old page | "max price impact" (catalogue) | 300 bps · 0 to 10,000 | Every trade. 0 is no guard. Any change: "This changes a check that stops buys at a manipulated price." |
+| `minPoolLiquidityUsdg` | figure | "minimum pool depth (USD)": "Minimum liquidity required to use a token's price. Lower values accept more price-manipulation risk." | 25,000 · 0 to 100,000,000 | Prices of coins. 0 is no floor. The same warning |
+| `maxPriceDivergenceBps` | figure | "max spot-vs-average gap (bps)": "Maximum difference between the current and average pool price. 100 bps = 1%." | 500 bps · 10 to 10,000 | The same warning |
+| `classMinDepthUsdg` | figure | "minimum curve depth (USDG)": "Real money raised into the curve, excluding the virtual seed it opens with. Below this, an entry is refused." | 250 · 0 to 10,000,000 | Launchpad buying. The same warning |
+| `memecoinMinFdvUsd` | figure; no control on the old page | "smallest coin size I'll buy" (catalogue) | 0, no limit · 0 to 1,000,000,000,000 | Coins found by scanning |
+| `tickSeconds` | figure | "Market check interval": "An active book is reviewed at least every five minutes, subject to available reads and budget." | 60 seconds · 15 to 3,600 | Every way. Above 300 it still looks every 300 |
+| `perfFeeBps` | figure | "performance fee": "Calculated on new peak profits. Fees are recorded but not collected." | 1,000 bps · 0 to 5,000 | The book |
+| `paperTradingEnabled` | **none**: `useTellHim` can | "practice mode" (catalogue) | **on** | What happens while real money is off: practising, or no orders at all. `liveWords` already knows |
+| `paperStartUsdg` | figure; no control on the old page | "practice starting balance" (catalogue) | 1,000 · 1 to 10,000,000 | The practice book |
+| `deskEnabled` | `deskEnabledVal`, `setDeskEnabled` | "research before deciding": "the strategist looks things up before it commits", "off — one shot from a fixed set of numbers" | off | The AI Strategist. "it costs up to a few model calls per window instead of one" |
+| `deskMaxSteps` | figure; no control on the old page | "research steps per decision" (catalogue) | 4 · 1 to 12 | The AI Strategist |
+| `swapVenue` | text (`\|\| d.swapVenue`) | "swap venue": "Rialto requires an integrator key." | `uniswap` · `uniswap`, `rialto` | Where a swap goes. Rialto needs that key and a permission that names it, and the ones signed here do not: with real money it refuses. The key cannot be saved hosted: do not offer Rialto there |
+| `ponsClassVaultFactory` | text | "Class vault factory contract" | the one of this chain · an address | Launchpad buying. "Setting this alone changes nothing: it has to be sealed by updating trading permissions" and "Changing it after you hold a position points your agent at a DIFFERENT, empty vault — sell and sweep first." The whole sentence is `t("settings.hint.ponsClassVaultFactory")` |
+| `breakerAddress` | text | "breaker contract": "BreakerRegistry contract on your wallet's network." | none · an address | The loss stop |
+| `v4AdapterAddress` | text | "v4 adapter contract": "Update trading permissions after saving." | none · an address | Goes into the next permission |
+| `ponsAdapterAddress` | text | "Pons curve adapter contract": "Updating trading permissions authorizes this contract to spend your permitted tokens." | none · an address | Goes into the next permission |
+| `virtualsEnabled` | `virtualsEnabledVal`, `setVirtualsEnabled` | "stream to Virtuals": "Publishes landed trades and the daily report to your agent's public page on app.virtuals.io. Outbound & public — off by default; nothing streams until you turn this on and add a key." | off | Hosted, its key cannot be saved: do not draw it there |
+
+**For experts, own machine only**
+
+| Key | In the form | Today's words | Default · allowed | Read by, and what to say |
+|---|---|---|---|---|
+| `bundlerApiKey` | secret | "Pimlico API key": "Required for real trading on Robinhood Chain. Not needed for Paper, or on the testnet." | none | Sending orders |
+| `bundlerUrl`, `rpcMainnet`, `rpcTestnet` | address | "bundler URL override", "mainnet RPC override", "testnet RPC override" | Merrymen's · `https://…` | Reading the chain and sending orders |
+| `llmBaseUrl` | text, only when `prov.id === "custom"` | "base URL": "Any OpenAI-compatible endpoint, e.g. https://your-host/v1" | none · `http(s)://…` | The AI |
+| `rialtoApiKey`, `rialtoApiKeyHeader` | secret, text | "Rialto integrator key", "Rialto key header" | none, `x-api-key` · up to 64 letters | Rialto |
+| `virtualsApiKey` | secret | "Virtuals API key" | none | Virtuals |
+| `bitqueryApiKey` | secret | "bitquery api key": "Required for token discovery unless you use a Merry Circle token." | none | Finding new coins |
+| `merrymenToken` | secret, link `${MERRYMEN_GATEWAY_ORIGIN}/claim` | "merry circle token" | none | The AI and new coins. A saved Bitquery key goes first |
+| `fomoApiKey` | secret; no control on the old page | | none | Fomo questions |
+| `telegramPcControlEnabled` | `pcEnabledVal`, `setPcEnabled` | "enable remote control": "The master switch. Off = every PC command is refused, regardless of the toggles below." | off | "This lets Telegram touch this computer. With it on, an allowlisted chat can take screenshots, open apps, browse a folder you pick, and — if you enable them — run allowlisted shell commands and type keystrokes. Everything is off by default, enabled one capability at a time, and the sharp ones (shell, keyboard, files, power) always ask you to /confirm first." |
+| `telegramCapabilities` | `capsVal`, `toggleCap`, `PC_CAPS` | "capabilities": "Only enabled groups work; the rest are refused." | none · the ten of `PC_CAPS` | With "shell" or "keyboard" on: "This is remote control of your computer. Keyboard types keystrokes into whatever window is focused, and shell runs your allowlisted commands — together they can do essentially anything you can. Allowlisting an interpreter (python, node, bash, powershell, git…) hands over everything that program can do, not just one command. Only enable these on a machine you trust, keep the shell allowlist as narrow as possible, and note each one still asks for /confirm first." |
+| `telegramAgentEnabled` | `agentEnabledVal`, `setAgentEnabled`; off while remote control is off | "agent mode · /agent" | off | "It uses your enabled capabilities. Send stop to halt it." |
+| `telegramAgentAutoShell` | `agentAutoShellVal`, `setAgentAutoShell`; drawn while agent mode is on | "free-form shell for /agent": "Off: /agent may only run your allowlisted commands. On: it may compose its own commands (installs, builds, git) — destructive commands and secrets paths are refused always." | off | On: "Free-form shell is remote code execution by an AI. Your agent can control this computer without asking for each action — running commands, typing, and opening links. It may damage files or expose private information. The destructive blocklist and the secret redaction are a seatbelt, not a cage: they narrow the damage, they do not prevent it. Send /agent stop to halt it." |
+| `telegramAgentMaxSteps` | figure, drawn while agent mode is on | "step budget": "Maximum steps per task." | 20 · 1 to 60 | Agent mode |
+| `telegramShellAllowlist` | `shellListVal`, `addShellCommand`, `removeShellCommand` | "shell allowlist": "Only these exact commands (or command + args) may run via /run — and each still needs /confirm. Chaining/redirects are always refused." | none · up to 50, 200 letters each | |
+| `telegramAppAllowlist` | `appListVal`, `addApp`, `removeApp` | "app allowlist": "Names /open may launch. Full https:// URLs open without an allowlist." | none · up to 50, 128 letters each | |
+| `telegramFilesRoot` | text | "files root": "Folder available to /ls and /get. Use an absolute path. Leave blank to disable file access." | none · up to 400 letters | |
+| `telegramTranscribeKey` | secret | "transcription key (voice)": "Transcription API key for voice notes. Leave blank to disable voice." | none | Voice notes |
+| `telegramTranscribeBase` | address; no control on the old page | | `https://api.openai.com/v1` | Voice notes |
+
+**Sound and language, Perps, Solana, Account** hold nothing of this form. The sound is `soundOn` and `toggleSound` of `useShell`, the language is `useLanguagePicker`; both live in this browser and are not kept with the rest. Perps has settings of its own (`usePerpsSettings`: `perpsEnabled`, `perpsDriver`, `perpsMarkets` and the ten figures of `FIELDS`), and so has Solana (`useSolanaDesk`). Signing out is `useSignOut`.
+
+**Never an owner's, never drawn:** `sponsorGasEnabled`, `sponsorshipPolicyId`, `tradeFeeBps`, `tradeFeeAddress`, `browserUrl`, `browserToken`, `brainUrl`, `brainToken`, `depositScanEnabled`, `telegramSettingsAt`, `holderProof`, `xProof`, `perpsControlNonce`, `perpsLiveEnabled`, `perpsLiveConsentVersion`, `perpsLiveConsentAt`, `perpsRegionAttested`.
+
+**What the server does with a save**
+
+- Whatever is not in the request stays as it is. `""` puts a figure, a text or a secret back to nothing.
+- On merrymen.dev the keys of "own machine only" are taken out first and are not named in the answer. (`telegramAgentMaxSteps` is stored there and does nothing.) The list is `HOSTED_FORBIDDEN_SETTING_FIELDS` in `packages/core/src/settings.ts`.
+- One bad value and nothing is kept: `errors` has a sentence for each. 409: another wallet is signed in, or the bot belongs to another agent. 503: somebody else is saving; try again.
+- `ignored` in the answer names keys nobody took. The hook does not hand it out.
+- The agent goes by the new settings from its next look on, not at once.
+- `SETTINGS_CATALOG` in `packages/core/src/settings-catalog.ts` has for most keys a short label, the words people use for it, its range, what 0 means, and who may change it (`route`: `"chat"` from the talk or Telegram, `"dashboard"` only on a page). Search in it for "Find a setting", and in the tables here for the rest: `agentBrief`, `discoveryFocus`, the AI provider and its models, the three X switches, `xVoice`, the addresses, the lists of the computer and the keys of an own machine are not in it.
