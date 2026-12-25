@@ -4,14 +4,16 @@
  * gets worse, down to the edge where the land breaks off and the trade is taken away. Whoever pulls the little one
  * along sees what another price would do. That is a picture and nothing else: it asks for nothing and sends nothing.
  */
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useFrame } from "../../../../frame/frame";
 import { useCalm } from "../../../../kit/calm";
-import { Bounce, clamp, dice, f1, INK, move, rest, seedOf, tear, useSize } from "../../../../kit/hand";
+import { Bounce, clamp, dice, f1, INK, move, rest, seedOf, useSize } from "../../../../kit/hand";
 import { play } from "../../../../kit/sound";
 import { buzz } from "../../../../kit/touch";
 import { amount } from "../../../../logic/amount";
 import { useWords } from "../../../../words";
 import { price } from "../figures";
+import { stripOf } from "../strip";
 import { PERPS } from "../words";
 import { groundOf, TALL, type Ground } from "./ground";
 import { Signpost } from "./marks";
@@ -19,6 +21,7 @@ import { usePull } from "./pull";
 import { Pup } from "./pup";
 import { ifAt, landOf, type If, type Trade } from "./trade";
 
+type Box = { left: number; right: number; top: number; foot: number };
 /** How long another price is looked at before everything goes back to what is. */
 const LINGER = 5000;
 
@@ -32,30 +35,39 @@ export function Slope({ trade: t, slug, look }: { trade: Trade; slug: string | n
   const was = useRef<If["ends"]>(null); useEffect(() => { const ends = what?.ends ?? null; if (ends === was.current) return; was.current = ends; if (ends) { play(ends === "gone" ? "thud" : "knock"); buzz(ends === "gone" ? 24 : 9); } }, [what?.ends]);
 
   // ── the little one on its stick ──
-  const pup = useRef<HTMLDivElement>(null), tag = useRef<HTMLDivElement>(null), body = useRef(new Bounce(stands ?? 0.5, stands ?? 0.5, 13, 0.5));
+  const pup = useRef<HTMLDivElement>(null), tag = useRef<HTMLDivElement>(null), into = useRef<HTMLSpanElement>(null), body = useRef(new Bounce(stands ?? 0.5, stands ?? 0.5, 13, 0.5));
   useLayoutEffect(() => {
-    const b = body.current; if (!g || stands === null) return; b.to = stands;
+    if (!g) return; const b = body.current, began = land.began === null ? null : g.at(land.began);
+    // What was put in stands at the left end of its line, and is pushed along it when the little one or their price comes there.
+    const giveWay = (others: Box[]) => {
+      const e = into.current; if (!e || !began) return; const lw = e.offsetWidth, top = clamp(began.y - 13 - e.offsetHeight / 2, 8, TALL - 100), foot = top + e.offsetHeight, free = (x: number) => x >= 6 && x + lw <= w - 6 && others.every((o) => x > o.right + 5 || x + lw < o.left - 5 || top > o.foot || foot < o.top);
+      const spots = [8, ...others.map((o) => o.right + 7), ...others.map((o) => o.left - lw - 7)], n = spots.findIndex(free), was = e.dataset.at; e.style.opacity = n < 0 ? "0" : "1"; if (n >= 0) e.style.transform = `translate(${f1(spots[n]!)}px,${f1(top)}px)`;
+      if (was !== String(n)) { e.dataset.at = String(n); if (n >= 0 && was !== undefined && !calm) e.animate?.([{ opacity: 0 }, { opacity: 1 }], 220); }
+    };
+    if (stands === null) { giveWay([]); return; } b.to = stands;
     const put = () => {
       const p = pup.current, l = tag.current, s = b.x, on = g.at(Math.max(s, land.edge ?? -1)), over = land.edge !== null && s < land.edge ? (land.edge - s) / land.edge : 0, hop = Math.min(15, Math.abs(b.v) * 9) * (1 - over);
       const x = s * w, y = on.y + over * 74 - hop; if (p) p.style.transform = `translate(${f1(x)}px,${f1(y)}px) rotate(${f1(on.lean * 0.35 - over * 34 + clamp(b.v * 7, -13, 13))}deg)`;
-      if (l) { const lw = l.offsetWidth, left = x > w / 2, lx = clamp(left ? x - 36 - lw : x + 36, 6, Math.max(6, w - lw - 6)); l.style.transform = `translate(${f1(lx)}px,${f1(clamp(y - 96, 9, TALL - 74))}px)`; l.dataset.side = left ? "r" : "l"; }
+      const lw = l?.offsetWidth ?? 0, left = x > w / 2, lx = clamp(left ? x - 36 - lw : x + 36, 6, Math.max(6, w - lw - 6)), ly = clamp(y - 96, 9, TALL - 74);
+      if (l) { l.style.transform = `translate(${f1(lx)}px,${f1(ly)}px)`; l.dataset.side = left ? "r" : "l"; }
+      giveWay([{ left: x - 25, right: x + 25, top: y - 70, foot: y - 6 }, { left: lx, right: lx + lw, top: ly, foot: ly + (l?.offsetHeight ?? 0) }]);
     };
     if (calm || !box.current?.isConnected) { b.jump(stands); put(); return; }
     const tick = (dt: number) => { b.step(dt); put(); const on = !(Math.abs(b.v) < 0.004 && Math.abs(b.to - b.x) < 0.0006); if (!on) { b.jump(); put(); } return on; };
     put(); move(tick); return () => rest(tick);
-  }, [g, stands, calm, w, land.edge, box, what?.ends, what?.worth, t.worth]);
+  }, [g, stands, calm, w, land.edge, land.began, box, what?.ends, what?.worth, t.worth, t.inIt]);
 
   // ── a finger, a mouse, the arrow keys ──
-  const can = rests !== null && w > 0;
-  const hands = usePull(can, { to: (x) => { const r = box.current?.getBoundingClientRect(); if (r?.width) setAsked(clamp((x - r.left) / r.width, 0.02, 0.98)); }, off: () => setAsked(null) });
-  const step = (e: React.KeyboardEvent) => { const by = { ArrowLeft: -0.02, ArrowDown: -0.02, ArrowRight: 0.02, ArrowUp: 0.02, PageDown: -0.1, PageUp: 0.1 }[e.key]; if (e.key === "Escape" && asked !== null) { e.preventDefault(); e.stopPropagation(); setAsked(null); return; } if (e.key === "Home" || e.key === "End") { e.preventDefault(); setAsked(e.key === "Home" ? 0.04 : 0.97); return; } if (by === undefined) return; e.preventDefault(); setAsked(clamp((asked ?? rests ?? 0.5) + by, 0.02, 0.98)); };
+  const can = rests !== null && w > 0, brim = w ? 32 / w : 0.08; // nobody is pulled out of the picture
+  const hands = usePull(can, { to: (x) => { const r = box.current?.getBoundingClientRect(); if (r?.width) setAsked(clamp((x - r.left) / r.width, brim, 1 - brim)); }, off: () => setAsked(null) });
+  const step = (e: React.KeyboardEvent) => { const by = { ArrowLeft: -0.02, ArrowDown: -0.02, ArrowRight: 0.02, ArrowUp: 0.02, PageDown: -0.1, PageUp: 0.1 }[e.key]; if (e.key === "Escape" && asked !== null) { e.preventDefault(); e.stopPropagation(); setAsked(null); return; } if (e.key === "Home" || e.key === "End") { e.preventDefault(); setAsked(e.key === "Home" ? brim : 1 - brim); return; } if (by === undefined) return; e.preventDefault(); setAsked(clamp((asked ?? rests ?? 0.5) + by, brim, 1 - brim)); };
 
   const p = at === null ? "" : price(at), told = what === null ? null : what.ends === "gone" ? say("toldGone", { price: p }) : what.ends === "stop" ? (what.worth === null ? say("toldStopBare", { price: p }) : say("toldStop", { price: p, worth: amount(what.worth) })) : what.worth === null ? say("toldBare", { price: p }) : say("told", { price: p, worth: amount(what.worth) });
   const small = what === null ? say("now") : what.ends === "stop" ? say("whatStop", { price: price(t.stop) }) : say("what", { coin: t.coin, price: p }), big = what === null ? (t.worth === null ? null : amount(t.worth)) : what.ends === "gone" ? say("whatGone") : what.worth === null ? null : amount(what.worth);
   return <div className="hut-slope-box">
     <div ref={box} className="hut-slope" style={{ height: TALL }} data-what={what ? what.ends ?? "open" : undefined} {...hands}>
       {g && <Land g={g} land={land} seed={seed} />}
-      <Marks g={g} trade={t} land={land} />
+      <Marks g={g} trade={t} land={land} into={into} />
       {rests !== null && <>
         <div ref={pup} className="hut-pup" role="slider" tabIndex={can ? 0 : -1} aria-label={say("pullLabel", { coin: t.coin })} aria-describedby={hint} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((stands ?? 0) * 100)} aria-valuetext={told ?? `${say("coinNow", { coin: t.coin, price: price(t.now) })}. ${t.worth === null ? "" : amount(t.worth)}`} onKeyDown={can ? step : undefined} onBlur={() => setAsked(null)}>
           <Pup slug={slug} look={look} />
@@ -67,18 +79,17 @@ export function Slope({ trade: t, slug, look }: { trade: Trade; slug: string | n
   </div>;
 }
 
-/** The labels that stay where they are: in the earth the prices, over it what was put in. */
-function Marks({ g, trade: t, land }: { g: Ground | null; trade: Trade; land: ReturnType<typeof landOf> }) {
-  const say = useWords("perps", PERPS), gone = useRef<HTMLSpanElement>(null), stop = useRef<HTMLSpanElement>(null), into = useRef<HTMLSpanElement>(null);
+/** The labels: in the earth the prices, over it what was put in. */
+function Marks({ g, trade: t, land, into }: { g: Ground | null; trade: Trade; land: ReturnType<typeof landOf>; into: RefObject<HTMLSpanElement | null> }) {
+  const say = useWords("perps", PERPS), gone = useRef<HTMLSpanElement>(null), stop = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    if (!g) return; const began = land.began === null ? null : g.at(land.began);
-    if (into.current && began) into.current.style.transform = `translate(8px,${f1(clamp(began.y - 13 - into.current.offsetHeight / 2, 8, TALL - 100))}px)`;
+    if (!g) return;
     if (stop.current && land.stop !== null) {
       const e = stop.current, on = g.at(land.stop), from = gone.current ? gone.current.offsetWidth + 16 : 8, x = clamp(on.x - e.offsetWidth / 2, from, Math.max(from, g.w - e.offsetWidth - 8)), under = on.y + 20;
       // In the earth under its post where the earth is deep enough, otherwise in the air beside it.
       e.style.transform = `translate(${f1(x)}px,${f1(under <= TALL - 72 ? under : on.y - 66)}px)`;
     }
-  }, [g, land.began, land.stop, t.stop, t.gone, t.inIt]);
+  }, [g, land.stop, t.stop, t.gone]);
   return <div className="hut-marks" aria-hidden="true">
     {t.inIt !== null && land.began !== null && <span ref={into} className="hut-tag hut-tag-in">{say("putIn", { in: amount(t.inIt) })}</span>}
     {land.stop !== null && <span ref={stop} className="hut-tag hut-tag-stop">{say("getOut", { price: price(t.stop) })}</span>}
@@ -90,18 +101,16 @@ function Marks({ g, trade: t, land }: { g: Ground | null; trade: Trade; land: Re
 const L = { stroke: INK, strokeLinejoin: "round", strokeLinecap: "round" } as const;
 /** Everything that is painted: the evening, where the sun is on the good side; the land with its stones and its grass; the trees, green where it is good and bare where it is not. */
 function Land({ g, land, seed }: { g: Ground; land: ReturnType<typeof landOf>; seed: number }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, ""), { w } = g, wide = w + 24;
-  const { top, foot } = useMemo(() => ({ top: tear(wide, seed + 5, 6).map(([x, y]) => [x - 12, y + 7] as const), foot: tear(wide, seed + 9, 6).map(([x, y]) => [x - 12, TALL - 8 + y] as const) }), [wide, seed]);
-  const ring = (a: number, b: number) => `M${top.map(([x, y], i) => `${f1(x)} ${f1(y + a + dice(seed, i) * b)}`).join("L")}L${[...foot].reverse().map(([x, y], i) => `${f1(x)} ${f1(y - a - dice(seed, i + 70) * b)}`).join("L")}Z`;
+  const id = useId().replace(/[^a-zA-Z0-9]/g, ""), { w } = g, ends = useFrame().lay === "wall", edge = useMemo(() => stripOf(w, TALL, seed, ends), [w, seed, ends]);
   const taken = [land.began, land.now, land.stop].filter((s): s is number => s !== null), free = (s: number) => taken.every((o) => Math.abs(o - s) > 0.055) && s * w > g.cliff + 16, trees = ([[0.985, "round"], [0.76, "small"], [0.6, "gold"], [0.44, "gold"], [0.3, "bare"], [0.21, "bare"]] as const).filter(([s]) => free(s)).slice(0, 4);
   const began = land.began === null ? null : g.at(land.began), stop = land.stop === null ? null : g.at(land.stop);
   return <svg className="mw-art" viewBox={`0 0 ${w} ${TALL}`} width={w} height={TALL} focusable="false" aria-hidden="true">
     <defs>
-      <clipPath id={`c${id}`}><path d={ring(2.5, 3)} /></clipPath>
+      <clipPath id={`c${id}`}><path d={edge.skin} /></clipPath>
       <linearGradient id={`s${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3a3f83" /><stop offset=".4" stopColor="#6e4d99" /><stop offset=".68" stopColor="#c4568a" /><stop offset="1" stopColor="#ff9a6a" /></linearGradient>
       <linearGradient id={`n${id}`} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#150d2b" /><stop offset=".2" stopColor="#1c1240" stopOpacity=".86" /><stop offset=".62" stopColor="#1c1240" stopOpacity="0" /></linearGradient>
     </defs>
-    <path d={ring(0, 0)} transform="translate(0 4)" fill={INK} opacity={0.4} /><path d={ring(0, 0)} fill="#fff6e6" />
+    <path d={edge.paper} transform="translate(0 4)" fill={INK} opacity={0.4} /><path d={edge.paper} fill="#fff6e6" />
     <g clipPath={`url(#c${id})`}>
       <rect width={w} height={TALL} fill={`url(#s${id})`} />
       <circle cx={w * 0.86} cy={118} r={74} fill="#ffa15f" />

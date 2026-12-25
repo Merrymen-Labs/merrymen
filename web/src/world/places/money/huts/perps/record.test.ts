@@ -1,5 +1,6 @@
 /** WHAT CAME OF AN ORDER, WHAT WAS RECORDED, AND WHAT A PRICE DID. Queued is not done, a lost answer is not a no, no cause is made up, and no sum is made of a list with a hole in it. */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import type { PerpsActivityItem } from "@/lib/perps-activity";
 import type { ChartResponse } from "@/lib/perps-chart-data";
@@ -10,7 +11,20 @@ import { slipOf } from "./slip";
 
 describe("the slip of an order", () => {
   const one = (state?: string) => ({ id: "c1", state });
-  it("is waiting until the worker says it is done", () => { assert.equal(slipOf("Queued.", one("queued"), null, false)?.state, "waiting"); assert.equal(slipOf("Claimed.", one("claimed"), null, false)?.state, "waiting"); assert.equal(slipOf("Closed.", one("done"), null, false)?.state, "done"); });
+  it("is waiting until the worker says it is done", () => { assert.equal(slipOf("Queued.", one("queued"), null, false)?.state, "waiting"); assert.equal(slipOf("Claimed.", one("claimed"), null, false)?.state, "waiting"); assert.equal(slipOf("BTC-PERP: the practice position was closed.", one("done"), null, false)?.state, "done"); });
+  it("finished is not closed: only the sentences the worker itself calls good get the tick", () => {
+    // Read from the worker, so that a new sentence there can't be drawn as a success here.
+    const src = readFileSync(new URL("../../../../../../../worker/src/perps/lane.ts", import.meta.url), "utf8").replaceAll('${words ? ` (${words})` : ""}', " (the price moved)"), ends = [...src.matchAll(/ok: (true|false|haltSaved),\s*sentence:\s*((?:`[^`]*`|"[^"]*")(?:\s*\+\s*(?:`[^`]*`|"[^"]*"))*)/g)];
+    assert.ok(ends.length >= 24, `${ends.length} endings found`); let good = 0;
+    for (const [, ok, raw] of ends) for (const kept of ["New practice positions are paused until you reset the practice book.", "New practice positions are paused in this worker, but the pause could not be saved \u2014 turn perps off in Settings before it restarts."]) for (const all of ["Every practice perpetual position was closed.", "There were no practice perpetual positions open."]) {
+      const text = [...raw!.matchAll(/`([^`]*)`|"([^"]*)"/g)].map((m) => m[1] ?? m[2]).join("").replaceAll("${market}", "BTC-PERP").replaceAll("${paused}", kept).replaceAll("${closed}", all).replace(/\$\{[^}]*\}/g, "2"), did = ok === "true" || (ok === "haltSaved" && !/could not be saved/.test(text));
+      assert.equal(slipOf(text, one("done"), null, false)?.state === "done", did, text); if (did) good++;
+    }
+    assert.ok(good > 0); assert.match(readFileSync(new URL("../../../../../../../worker/src/index.ts", import.meta.url), "utf8"), /ok: true,\s*line: `paper book restarted at /);
+    assert.equal(slipOf("paper book restarted at 1000 USDG with no positions. Whether new practice positions are paused by a Close all could not be read just now; if you pressed Close all before asking for this reset, reset again to lift that pause.", one("done"), null, false)?.state, "done");
+  });
+  it("where the worker can't tell, neither can the slip", () => { for (const t of ["BTC-PERP: a practice close was booked, but what remains could not be read; part of the position may still be open.", "I never heard back from my worker about this Close all, so I cannot tell you how far it got.", "The worker finished without an explanation. Check the book before asking again.", "Every practice perpetual position was closed. New practice positions are paused in this worker, but the pause could not be saved."]) assert.equal(slipOf(t, one("done"), null, false)?.state, "unknown", t); });
+  it("where the answer itself says whether it worked, that goes first", () => { assert.equal(slipOf("BTC-PERP: the practice position was closed.", { ...one("done"), ok: false }, null, false)?.state, "back"); assert.equal(slipOf("All closed.", { ...one("done"), ok: true }, null, false)?.state, "done"); assert.equal(slipOf("All closed.", one("done"), null, false)?.state, "back"); });
   it("a word it does not know is still only waiting", () => assert.equal(slipOf("?", one("someday"), null, false)?.state, "waiting"));
   it("an expired one came back", () => assert.equal(slipOf("Expired.", one("expired"), null, false)?.state, "back"));
   it("a refusal came back, and has no order", () => assert.deepEqual(slipOf("That was refused.", null, null, false), { state: "back", text: "That was refused.", id: null }));

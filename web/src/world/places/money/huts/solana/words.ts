@@ -85,6 +85,8 @@ export const SOLANA_BACK = {
   // ── by itself ──
   autoShort: "By itself", autoTitle: "Trading by itself", autoOn: "It keeps {n}% in SOL, by itself.", autoOff: "Shall it trade by itself?", autoWaits: "It should keep {n}% in SOL.",
   autoSay: "I keep {target} in SOL. When it is off by {threshold} I trade, {size} at a time, and I look every {interval}.",
+  autoRuns: "The Solana worker is running. It can trade only while it gets a price and while these limits hold.", autoRunsReal: "The Solana worker is running. It can trade only while it gets a price, and while the limits and your permission hold.",
+  autoNobody: "The Solana worker has not been heard from, so right now nobody trades. What you set is kept until it is back.", autoRests: "Right now it doesn't.",
   autoWhat: "The rest stays in USDG. It never goes past the limits of this account.",
   autoTarget: "How much of it is SOL", autoThreshold: "How far off before I trade", autoSize: "At most for one of these trades, in USDG", autoInterval: "How often I look, in seconds",
   seconds: "{n} seconds", minute: "minute", minutes: "{n} minutes", autoStart: "Trade by itself", autoKeep: "Keep it like this", autoStop: "Stop trading by itself", autoUndo: "Leave it as it was",

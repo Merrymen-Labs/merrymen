@@ -35,7 +35,7 @@ export function Auto({ d }: { d: SolanaDesk }) {
     <OnHill key="auto" label={say("autoTitle")} title={say("autoShort")} className="hut hut-auto">
       <Say>{on ? say(d.workerOnline ? "autoOn" : "autoWaits", { n: String(s!.targetSolBps / 100) }) : say("autoOff")}</Say>
       <Seesaw share={share} live={on && d.workerOnline} left={share === null ? "USDG" : `${Math.round((100 - share) * 100) / 100}% USDG`} right={share === null ? "SOL" : `${share}% SOL`} slug={o.mineSlug ?? d.binding!.owner} look={mine.look ?? undefined} />
-      <p className="hut-line" role="status">{a.state}</p>
+      <p className="hut-line" role="status">{say(!on ? "autoRests" : !d.workerOnline ? "autoNobody" : real ? "autoRunsReal" : "autoRuns")}</p>
       <Numbers caps={caps} disabled={a.busy} hint={say("touch")} untyped={say("untyped")}>{(w) => say.with("autoSay", { target: w("target"), threshold: w("threshold"), size: w("size"), interval: w("interval") })}</Numbers>
       {!on ? <Bow onDraw={() => keep(true)} busy={a.busy} disabled={a.busy}>{say("autoStart")}</Bow>
         : <div className="hut-boards">{changed && <Plate onPress={() => keep(true)} busy={a.busy}>{say("autoKeep")}</Plate>}<Plate onPress={() => keep(false)} busy={a.busy}>{say("autoStop")}</Plate></div>}

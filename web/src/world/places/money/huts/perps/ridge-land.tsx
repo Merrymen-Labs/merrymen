@@ -4,12 +4,14 @@
  * the arrow keys they walk back in time and say what it was. Stakes stand at the exact time and price of each trade.
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useFrame } from "../../../../frame/frame";
 import { useCalm } from "../../../../kit/calm";
-import { Bounce, clamp, dice, f1, INK, move, rest, seedOf, tear, useSize } from "../../../../kit/hand";
+import { Bounce, clamp, dice, f1, INK, move, rest, seedOf, useSize } from "../../../../kit/hand";
 import { clock, shortDay } from "../../../../logic/at";
 import { useWords } from "../../../../words";
 import type { ChartResponse } from "@/lib/perps-chart-data";
 import { price } from "../figures";
+import { stripOf } from "../strip";
 import { PERPS_BACK } from "../words";
 import { usePull } from "./pull";
 import { Pup } from "./pup";
@@ -93,16 +95,14 @@ function Stakes({ g, data }: { g: Ridge; data: ChartResponse }) {
 }
 /** The same evening as over an open trade: night where it is long ago, the sun where it is now. */
 function Evening({ g, seed, children }: { g: Pick<Ridge, "w" | "lands" | "stones"> & { holes: readonly (readonly [number, number])[] }; seed: number; children: React.ReactNode }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, ""), { w } = g, wide = w + 24;
-  const { top, foot } = useMemo(() => ({ top: tear(wide, seed + 5, 6).map(([x, y]) => [x - 12, y + 7] as const), foot: tear(wide, seed + 9, 6).map(([x, y]) => [x - 12, HIGH - 8 + y] as const) }), [wide, seed]);
-  const ring = (a: number, b: number) => `M${top.map(([x, y], i) => `${f1(x)} ${f1(y + a + dice(seed, i) * b)}`).join("L")}L${[...foot].reverse().map(([x, y], i) => `${f1(x)} ${f1(y - a - dice(seed, i + 70) * b)}`).join("L")}Z`;
+  const id = useId().replace(/[^a-zA-Z0-9]/g, ""), { w } = g, ends = useFrame().lay === "wall", edge = useMemo(() => stripOf(w, HIGH, seed, ends), [w, seed, ends]);
   return <svg className="mw-art" viewBox={`0 0 ${w} ${HIGH}`} width={w} height={HIGH} focusable="false" aria-hidden="true">
     <defs>
-      <clipPath id={`c${id}`}><path d={ring(2.5, 3)} /></clipPath>
+      <clipPath id={`c${id}`}><path d={edge.skin} /></clipPath>
       <linearGradient id={`s${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3a3f83" /><stop offset=".4" stopColor="#6e4d99" /><stop offset=".68" stopColor="#c4568a" /><stop offset="1" stopColor="#ff9a6a" /></linearGradient>
       <linearGradient id={`n${id}`} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#1c1240" stopOpacity=".9" /><stop offset=".7" stopColor="#1c1240" stopOpacity="0" /></linearGradient>
     </defs>
-    <path d={ring(0, 0)} transform="translate(0 4)" fill={INK} opacity={0.4} /><path d={ring(0, 0)} fill="#fff6e6" />
+    <path d={edge.paper} transform="translate(0 4)" fill={INK} opacity={0.4} /><path d={edge.paper} fill="#fff6e6" />
     <g clipPath={`url(#c${id})`}>
       <rect width={w} height={HIGH} fill={`url(#s${id})`} /><circle cx={w * 0.8} cy={104} r={62} fill="#ffa15f" />
       <path d={`M${w * 0.42} 52C${w * 0.42} 41 ${w * 0.47} 37 ${w * 0.51} 42C${w * 0.53} 30 ${w * 0.62} 30 ${w * 0.64} 41C${w * 0.69} 35 ${w * 0.75} 41 ${w * 0.74} 52Z`} fill="#9585b0" opacity={0.7} />

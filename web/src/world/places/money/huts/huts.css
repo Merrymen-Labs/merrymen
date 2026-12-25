@@ -23,7 +23,8 @@
 .hut-note { display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: center; margin: 4px 0 12px; text-align: start; } .hut-note p { margin: 0; font: 500 17px/1.4 var(--say); color: var(--soft); }
 
 /* one trade as land: a strip torn out of the evening, from one side of the page to the other */
-.hut-slope-box { margin: 12px -22px 0; }
+/* as broad as the window, also where the words are not: a phone on its side */
+.hut-slope-box { margin: 12px calc(50% - 50vw) 0; }
 .hut-slope { position: relative; overflow: hidden; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; } .hut-slope:active { cursor: grabbing; }
 .hut-marks, .hut-tag { position: absolute; left: 0; top: 0; } .hut-marks { inset: 0; pointer-events: none; } .hut-pup, .hut-tag-now { z-index: 1; }
 .hut-pup { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; outline: 0; }
@@ -47,9 +48,9 @@
 .hut-ridge { cursor: ew-resize; } .hut-ridge:active { cursor: ew-resize; } .hut-ridge-fog { cursor: default; } .hut-ridge-fog[data-still] .hut-fog path { animation: none; }
 .hut-far { position: absolute; left: 0; top: 0; white-space: nowrap; font: 600 14px/1.15 var(--say); color: #fff6e6; text-shadow: 0 0 4px #1c1240, 0 0 4px #1c1240, 0 1px 3px #1c1240; }
 .hut-hour { position: absolute; bottom: 17px; white-space: nowrap; font: 600 14px/1 var(--say); color: #ffe9c9; text-shadow: 0 0 3px #4c1f08, 0 0 3px #4c1f08, 0 1px 2px #4c1f08; }
-.hut-market > .mw-words { margin-top: 4px; }
+.hut-market > .mw-words { margin-top: 4px; } .hut .mw-words { justify-content: safe center; } .hut .mw-fold { text-align: center; }
 .hut-all { margin-top: 6px; } .hut-all h3 { margin: 16px 0 0; font: 400 21px/1.2 var(--big); color: var(--on); } .hut-all p { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; margin: 2px 0 0; }
-.hut-told { margin-top: 14px; } .hut-left { text-align: start; margin-inline: 0; }
+.hut-told { margin-top: 14px; }
 
 /* what happened: one path down the page, and what lies beside it */
 .hut-quiet { color: var(--quiet); } .hut-small { font: 500 15px/1.2 var(--say); color: var(--quiet); } .hut-loud { color: var(--on); font-weight: 600; }
@@ -62,7 +63,7 @@
 .hut-lamp { display: grid; justify-items: center; margin: 6px 0 2px; } .hut-lamp[data-lit] svg { filter: drop-shadow(0 0 12px #ffc93caa); animation: hut-lit 3.4s ease-in-out infinite alternate; } .hut-lamp:not([data-lit]) svg { filter: grayscale(.8) brightness(.7); }
 @keyframes hut-lit { to { filter: drop-shadow(0 0 22px #ffc93cee); } }
 .hut-terms { margin-top: 18px; display: grid; justify-items: center; gap: 2px; } .hut-terms > .mw-say { margin-inline: auto; } .hut-cap { width: 100%; margin-top: 6px; } .hut-tick { margin: 14px 0 12px; max-width: 34em; text-align: start; }
-.hut-permit .mw-note { margin-top: 18px; } .hut-permit .mw-fold { margin-top: 14px; text-align: center; }
+.hut-permit .mw-note { margin-top: 18px; } .hut-permit .mw-fold { margin-top: 14px; }
 .hut-stopall, .hut-stopall-ask { display: grid; justify-items: center; gap: 12px; } .hut-stopall { margin-top: 8px; } .hut-stopall-ask { outline: 0; }
 .hut-bill { position: relative; width: 250px; height: 132px; margin: 8px auto 14px; transform-origin: 50% 0; animation: hut-flutter 4.6s ease-in-out infinite alternate; } .hut-bill svg { overflow: visible; } .hut-bill-f { position: absolute; left: 88px; top: 24px; width: 74px; height: 74px; }
 @keyframes hut-flutter { from { transform: rotate(-3.5deg) translateY(0); } to { transform: rotate(2.6deg) translateY(5px); } }
@@ -90,7 +91,6 @@
 /* beside the world: the strip stays inside the wall, torn on every side */
 .f[data-lay="wall"] .hut-slope-box { margin-inline: -28px -24px; }
 @media (max-width: 359px) { .hut-tag { font-size: 14px; padding-inline: 7px; } .hut-tag-now b { font-size: 26px; } .hut-golds { gap: 4px 22px; font-size: 22px; } .hut-bar-l { font-size: 21px; } }
-@media (prefers-reduced-motion: reduce) { .hut-plank, .hut-blade, .hut-falls path, .hut-fog path, .hut-lamp svg, .hut-bill { animation: none; } .hut-bar-pole, .hut-bar-b { transition: none; } }
 
 /* a phone on its side: the number stands between the lantern and the rope */
 @media (max-height: 480px) and (max-width: 899px) { .finsky.hut-sky { top: 0; padding-top: 8px; } .hut-sky .mw-big { --big-max: 58px; } }
@@ -111,10 +111,10 @@
 .hut-ford-tag { top: 16px; display: grid; justify-items: center; max-width: 46%; padding: 4px 11px 6px; } .hut-ford-tag[data-where="left"] { left: 10px; } .hut-ford-tag[data-where="right"] { left: auto; right: 10px; }
 .hut-ford-tag b { font: 400 22px/1.02 var(--big); overflow: hidden; text-overflow: ellipsis; max-width: 100%; } .hut-ford-tag i { font-style: normal; color: #4a3b56; font-size: 14px; } .hut-ford-tag s { font-size: 14px; color: #7a5a66; }
 .hut-ford-new { animation: hut-pop .5s var(--spring) backwards; } @keyframes hut-pop { from { transform: translateY(14px) scale(.5) rotate(-6deg); opacity: 0; } }
-.hut-trade-sol { margin-top: 2px; } .hut-trade-sol .mw-words { justify-content: safe center; gap: 14px; -webkit-mask-image: none; mask-image: none; } .hut-amount { max-width: 300px; margin: 14px auto 0; } .hut-form .hut-boards { margin-top: 8px; } .hut-offer { margin-top: 16px; display: grid; justify-items: center; gap: 2px; } .hut-offer > * { max-width: 100%; } .hut-secs { font-variant-numeric: tabular-nums; } .hut-fine { font-size: 15px; margin-top: 10px; }
+.hut-trade-sol { margin-top: 2px; } .hut-trade-sol .mw-words { gap: 14px; -webkit-mask-image: none; mask-image: none; } .hut-amount { max-width: 300px; margin: 14px auto 0; } .hut-form .hut-boards { margin-top: 8px; } .hut-offer { margin-top: 16px; display: grid; justify-items: center; gap: 2px; } .hut-offer > * { max-width: 100%; } .hut-secs { font-variant-numeric: tabular-nums; } .hut-fine { font-size: 15px; margin-top: 10px; }
 .hut-brought { margin-top: 20px; } .hut-reach { margin-top: 22px; display: grid; justify-items: center; gap: 8px; } .hut-reach .mny-strap { width: 100%; max-width: 440px; } .hut-ends { display: grid; grid-template-columns: auto auto; gap: 12px; align-items: center; text-align: start; } .hut-ends .hut-line { margin: 0; }
 .hut-others { margin-top: 22px; } .hut-others h2 { margin: 0; font: 400 23px/1.2 var(--big); color: var(--on); } .hut-lot { margin-top: 4px; } .hut-lot p { margin-block: 4px; }
-.hut-lot .mw-address { justify-items: center; text-align: center; } .hut-front .mw-fold { margin-top: 12px; text-align: center; }
+.hut-lot .mw-address { justify-items: center; text-align: center; } .hut-front .mw-fold { margin-top: 12px; }
 /* by itself: the shares on a seesaw */
 .hut-saw { position: relative; margin: 6px auto 0; width: min(100%, 360px); } .hut-saw > svg { display: block; width: 100%; height: auto; overflow: visible; } .hut-saw figcaption { display: flex; justify-content: space-between; margin: 2px 2px 4px; } .hut-saw figcaption b { min-width: 104px; text-align: center; font: 400 21px/1.1 var(--big); color: var(--on); }
 .hut-saw-pup { position: absolute; left: 50%; top: 53.5%; width: 0; height: 0; } .hut-saw-pup .hut-pup-in { bottom: 0; } .hut-saw-pup[data-live] { animation: hut-rock 3.2s ease-in-out infinite alternate; transform-origin: 0 0; }
@@ -122,12 +122,14 @@
 .hut-row-coin svg { display: block; } .hut-mid { text-align: center; padding: 0; margin-top: 24px; }
 /* real money: what it allows, and taking it out */
 .hut-list { margin: 0; padding: 0 0 0 1.1em; display: grid; gap: 7px; text-align: start; font: 500 17px/1.4 var(--say); }
-.hut-permit .mw-paper { margin: 16px auto 4px; text-align: start; } .hut-permit .mw-pegs, .hut-permit .mw-hoops { margin-inline: auto; margin-top: 14px; }
+.hut-permit .mw-paper { margin: 16px auto 4px; text-align: start; } .hut-permit .mw-pegs, .hut-permit .mw-hoops { margin-inline: auto; margin-top: 14px; } .hut-permit .mw-hoops { margin-block: -2px -6px; }
 .hut-auto .mw-bow, .hut-offer .hut-secs + .mw-bow { margin-top: 18px; } .hut-permit .mw-why + .hut-note { margin-top: 16px; }
 /* The way out names whole addresses, also inside a sentence of the engine: they break where the page ends. */
 .hut-way-out { overflow-wrap: anywhere; } .hut-way-out > .hut-note:first-child { margin: 16px auto 14px; max-width: 34em; }
-.hut-part { margin-top: 24px; } .hut-part h2 { margin: 0; font: 400 24px/1.15 var(--big); color: var(--on); text-wrap: balance; } .hut-part .mw-words { justify-content: safe center; }
+.hut-part { margin-top: 24px; } .hut-part h2 { margin: 0; font: 400 24px/1.15 var(--big); color: var(--on); text-wrap: balance; } .hut-part .mw-words { gap: 0; } .hut-part .mw-word { font-size: calc(23px / var(--big-k)); padding-inline: 8px; }
 .hut-code { font: 500 15px/1.5 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; color: var(--num); }
 .hut-moth-box { position: relative; display: block; width: 132px; height: 104px; margin: 34px auto 0; } .hut-moth { position: absolute; left: 44px; top: -12px; animation: hut-moth 5.2s ease-in-out infinite alternate; overflow: visible; } .hut-moth-w { transform-origin: 23.5px 20px; animation: hut-wing .22s ease-in-out infinite alternate; }
 @keyframes hut-moth { 0% { transform: translate(0, 0) rotate(-8deg); } 35% { transform: translate(26px, -14px) rotate(10deg); } 70% { transform: translate(-18px, -20px) rotate(-14deg); } 100% { transform: translate(12px, 4px) rotate(6deg); } } @keyframes hut-wing { from { transform: scaleX(1); } to { transform: scaleX(.42); } }
-@media (prefers-reduced-motion: reduce) { .hut-saw-rock, .hut-saw-pup, .hut-moth, .hut-moth-w, .hut-raft-in, .hut-oar, .hut-flame, .hut-wave, .hut-glow ellipse, .hut-ford-new { animation: none !important; } }
+/* Calm, because the phone asks for it or because somebody switched it on here (kit/calm): nothing swings, drifts, falls or burns. */
+html[data-calm] :is(.hut-plank, .hut-blade, .hut-falls path, .hut-fog path, .hut-lamp svg, .hut-bill, .hut-saw-rock, .hut-saw-pup, .hut-moth, .hut-moth-w, .hut-raft-in, .hut-oar, .hut-flame, .hut-wave, .hut-glow ellipse, .hut-ford-new) { animation: none !important; }
+html[data-calm] :is(.hut-bar-pole, .hut-bar-b, .hut-oar, .hut-candle-w) { transition: none !important; }

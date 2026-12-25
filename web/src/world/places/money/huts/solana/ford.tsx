@@ -5,11 +5,13 @@
  * sends: a touch on the other bank only calls the raft over there.
  */
 import { useId, useLayoutEffect, useMemo, useRef, type MouseEvent } from "react";
+import { useFrame } from "../../../../frame/frame";
 import { useCalm } from "../../../../kit/calm";
-import { Bounce, clamp, dice, f1, INK, move, rest, tear, useSize } from "../../../../kit/hand";
+import { Bounce, clamp, dice, f1, INK, move, rest, useSize } from "../../../../kit/hand";
 import { cx } from "../../../../kit/touch";
 import { CoinFace } from "../../coins";
 import { Pup } from "../perps/pup";
+import { stripOf } from "../strip";
 
 const HIGH = 216, WET = 156, L = { stroke: INK, strokeLinejoin: "round", strokeLinecap: "round" } as const;
 /** How much of the strip each bank takes, and how long the raft is. */
@@ -33,7 +35,7 @@ export function Ford({ side, at, near, far, burn, slug, look, onBank }: {
     put(); move(tick); return () => rest(tick);
   }, [w, to, calm, box]);
   const call = (e: MouseEvent<HTMLDivElement>) => { const r = box.current?.getBoundingClientRect(); if (!onBank || !r?.width) return; const x = (e.clientX - r.left) / r.width; if (x < 0.34) onBank("buy"); else if (x > 0.66) onBank("sell"); };
-  const left = side === "buy" ? near : far, right = side === "buy" ? far : near, rw = raftOf(w || 390), shore = shoreOf(w || 390), edge = useMemo(() => edgeOf(w), [w]);
+  const left = side === "buy" ? near : far, right = side === "buy" ? far : near, rw = raftOf(w || 390), shore = shoreOf(w || 390), ends = useFrame().lay === "wall", edge = useMemo(() => stripOf(w, HIGH, 25, ends), [w, ends]);
   return <div className="hut-slope-box" aria-hidden="true"><div ref={box} className={cx("hut-slope hut-ford", !!onBank && "hut-ford-on")} style={{ height: HIGH }} onClick={call}>
     {w > 0 && <svg className="mw-art" viewBox={`0 0 ${w} ${HIGH}`} width={w} height={HIGH} focusable="false"><path d={edge.paper} transform="translate(0 4)" fill={INK} opacity={0.4} /><path d={edge.paper} fill="#fff6e6" /></svg>}
     {w > 0 && <div className="hut-ford-in" style={{ clipPath: `path("${edge.skin}")` }}>
@@ -48,12 +50,6 @@ export function Ford({ side, at, near, far, burn, slug, look, onBank }: {
   </div></div>;
 }
 
-/** The strip is torn out of the evening: the edge the tear leaves, and what is painted inside of it. */
-function edgeOf(w: number): { paper: string; skin: string } {
-  if (!w) return { paper: "", skin: "" }; const wide = w + 24, top = tear(wide, 21, 6).map(([x, y]) => [x - 12, y + 7] as const), foot = tear(wide, 34, 6).map(([x, y]) => [x - 12, HIGH - 8 + y] as const);
-  const ring = (a: number, b: number) => `M${top.map(([x, y], i) => `${f1(x)} ${f1(y + a + dice(4, i) * b)}`).join("L")}L${[...foot].reverse().map(([x, y], i) => `${f1(x)} ${f1(y - a - dice(4, i + 70) * b)}`).join("L")}Z`;
-  return { paper: ring(0, 0), skin: ring(2.5, 3) };
-}
 /** A paper label on the bank. The one that names what comes back springs up when it is there. */
 const Label = ({ sign, where, pops }: { sign: Sign | null; where: "left" | "right"; pops: boolean }) => (sign ? <span key={`${sign.top}${sign.text}`} className={cx("hut-tag hut-ford-tag", pops && "hut-ford-new")} data-where={where}>{sign.top && <i>{sign.top}</i>}{sign.old && <s>{sign.old}</s>}<b>{sign.text}</b></span> : null);
 
