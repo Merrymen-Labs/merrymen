@@ -87,7 +87,11 @@ describe("the prototype's fixtures cannot come back", () => {
   });
 
   it("INVARIANT: an account put together by hand is used by tests and by nothing else", () => {
-    for (const [name, src] of FILES) assert.ok(/stand-in\.ts$|test-body\.ts$|test-window\.ts$/.test(name) || !/from ["'][^"']*(stand-in|test-body|test-window|test-dom)["']/.test(src), `${name} draws an invented account`);
+    // Known by their names: `stand-in…` is somebody put together by hand, `test-…` is the hand and the window that hold them.
+    const helper = /(^|\/)(stand-in[\w-]*|test-[\w-]+)\.ts$/, drawn = /(?:from|import)\s*\(?\s*["'][^"']*\/(?:stand-in[\w-]*|test-[\w-]+)["']/;
+    const all = sources(path.join(TERMINAL, "..")).map((f) => [path.relative(path.join(TERMINAL, ".."), f).split(path.sep).join("/"), readFileSync(f, "utf8")] as const);
+    for (const [name, src] of all) assert.ok(helper.test(name) || !drawn.test(src), `${name} draws an invented account`);
+    assert.ok(all.some(([name, src]) => helper.test(name) && drawn.test(src)), "one helper leans on another, so the words this looks for are still the right ones");
   });
 
   it("REGRESSION: no real production slug is hard-coded anywhere", () => {
@@ -126,18 +130,23 @@ describe("the prototype's fixtures cannot come back", () => {
     // the guard" is both too weak (one guard anywhere satisfies it) and too
     // strong (a file that names no public strategy at all fails it). What must
     // hold is narrower: every strategyName() applied to a PUBLIC row is
-    // guarded, and a screen that simply stops naming one is safer still.
-    for (const screen of ["screens/Board.tsx", "screens/Profile.tsx", "Desktop.tsx"]) {
-      const src = FILES.find(([n]) => n === `terminal/${screen}`)![1];
+    // guarded, and a page that simply stops naming one is safer still.
+    //
+    // Every file is looked at, not a list of screens: the list was what the
+    // app had when this was written, and the next page would not be on it.
+    const named: string[] = [];
+    for (const [name, src] of FILES) {
+      if (name === "terminal/strategy.ts") continue; // where the words are made
       for (const line of src.split(/\r?\n/)) {
-        // A public row is `a`/`agent`; the owner's is `mine`.
-        if (!/strategyName\(\s*(a|agent)\.glance/.test(line)) continue;
-        assert.match(
-          line,
-          /known === false/,
-          `${screen} prints a rulebook nobody published: ${line.trim().slice(0, 90)}`,
-        );
+        // The owner's own is `mine`; whatever else is named is somebody's public row.
+        const strangers = [...line.matchAll(/strategyName\(\s*(?!mine\b)[\w.?!]+/g)].length;
+        if (!strangers) continue;
+        named.push(name);
+        const guards = [...line.matchAll(/known === false/g)].length;
+        assert.ok(guards >= strangers, `${name} prints a rulebook nobody published: ${line.trim().slice(0, 90)}`);
       }
     }
+    // And the scan has to have found something to look at: the ranking and one agent's page do name one.
+    for (const page of ["world/logic/board-rows.ts", "world/places/agents/agent.tsx"]) assert.ok(named.includes(page), `${page} names no strategy any more: is this scan still looking at the right words?`);
   });
 });
