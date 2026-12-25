@@ -25,7 +25,8 @@ import type { AgentDown } from "@/terminal/agent-status";
 import { liveHoldOf, liveTradingWords } from "@/lib/live-trading-words";
 import { unreadableSetting } from "@/lib/parse-amount";
 import { providerChange, providerModelChange, providerModelValue } from "@/lib/settings-llm-model";
-import { leftOutKeys, leftOutOf } from "./settings-save";
+import { ACT_ANSWER_MS, routeAnswer } from "@/terminal/order-follow";
+import { leftOutKeys, leftOutOf, putSettings, UNHEARD, type SettingsAnswer } from "./settings-save";
 
 type Draft = Record<string, string>;
 
@@ -474,6 +475,12 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
     setTokens(current.filter((t) => t.address.toLowerCase() !== address.toLowerCase()));
   }
 
+  /** The settings as they stand on the server now, or null when they could not be read. */
+  const readBack = async (): Promise<SettingsView | null> => {
+    const r = await routeAnswer<SettingsView>("/api/settings", {}, ACT_ANSWER_MS);
+    return r?.ok ? r.body : null;
+  };
+
   /** `moveBot`: the owner answered "Move it here" to a bot another agent holds. */
   async function save(opts: { moveBot?: boolean; startTrencher?: boolean } = {}) {
     if (saveInFlight.current || telegramCreateActive.current) return;
@@ -544,16 +551,21 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
     /** What the server left out of a save it took, by name. */
     let missed: string | null = null;
     try {
-      const res = await fetch("/api/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        // FOR THE WALLET THESE VALUES WERE READ FOR (SettingsView.owner): a
-        // different wallet signed in by another tab since is refused by the
-        // route, not written to. Sent whenever the view names one — "" too,
-        // a form read signed out, which no session is.
-        body: JSON.stringify(view && view.owner !== null ? { ...body, owner: view.owner } : body),
-      });
-      const json = (await res.json()) as { ok?: boolean; errors?: string[]; error?: string; botMoved?: boolean; ignored?: unknown };
+      // FOR THE WALLET THESE VALUES WERE READ FOR (SettingsView.owner): a
+      // different wallet signed in by another tab since is refused by the
+      // route, not written to. Sent whenever the view names one — "" too,
+      // a form read signed out, which no session is.
+      const res = await putSettings(view && view.owner !== null ? { ...body, owner: view.owner } : body);
+      // NOBODY ANSWERED, SO NOBODY KNOWS. What stands there now is read, so that
+      // the page shows it whichever it was. The edits stay where they are.
+      if (!res) {
+        const now = await readBack();
+        if (now && now.owner === view?.owner) setView(now);
+        setErrors([UNHEARD]);
+        setStatus(null);
+        return;
+      }
+      const json: SettingsAnswer = res.body ?? {};
       // ANOTHER AGENT HOLDS THIS BOT. Not an error in the form: a question for
       // the owner, asked beside the button they pressed. Nothing was saved.
       if (res.status === 409 && json.error === "bot_claimed") {
@@ -562,7 +574,7 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
         return;
       }
       if (!res.ok) {
-        setErrors(json.errors ?? ["save failed"]);
+        setErrors(json.errors ?? [/\s/.test(json.error ?? "") ? json.error! : "save failed"]);
         setStatus(null);
         return;
       }
@@ -570,9 +582,8 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
       missed = leftOutOf(json.ignored, body, NAMES);
       // Keep the draft until the server's values can replace it. Otherwise a
       // failed read shows the old settings immediately after claiming a save.
-      const fresh = await fetch("/api/settings");
-      if (!fresh.ok) throw new Error("Settings readback unavailable");
-      const savedView = (await fresh.json()) as SettingsView;
+      const savedView = await readBack();
+      if (!savedView) throw new Error("Settings readback unavailable");
       if (savedView.owner !== view?.owner) throw new Error("Settings owner changed");
       if (opts.startTrencher && (savedView.values.strategy !== "trencher"
         || savedView.values.assetMode !== "crypto" || Number(savedView.values.tickSeconds) !== 15
@@ -648,7 +659,7 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
         ? opts.startTrencher
           ? "Your save was accepted, but the saved settings could not be checked. Live Trencher may already be enabled. Reload Settings to confirm; the switches shown here may be out of date."
           : "Your save was accepted, but the saved settings could not be checked. Your edits are still shown. Reload Settings to confirm before renewing permission."
-        : "could not reach the settings API"]);
+        : UNHEARD]);
       setStatus(null);
     } finally {
       saveInFlight.current = false;

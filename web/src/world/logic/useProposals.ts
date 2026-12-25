@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Proposal, ProposalsResponse } from "@/app/api/proposals/route";
 import { OWNER_CHANGED_SETTING, ownerMismatch } from "@/lib/order-owner";
 import { basketNow, withSymbol } from "@/terminal/basket";
-import { leftOut, ownedBy, useOneOwner } from "./settings-save";
+import { keepSettings, useOneOwner } from "./settings-save";
 
 // basketNow moved to ./basket — Settings.tsx needed the same reasoning and
 // had been doing it wrong.
@@ -154,17 +154,7 @@ export function useProposals({ owner }: {
         : [...tokens, { symbol: p.symbol, address: p.token, decimals: p.decimals }];
       const nextBasket = withSymbol(basket, p.symbol);
 
-      const put = await fetch("/api/settings", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(ownedBy(owner, { customTokens: nextTokens, basketSymbols: nextBasket })),
-      });
-      if (!put.ok) {
-        const j = (await put.json().catch(() => null)) as { errors?: string[] } | null;
-        throw new Error(j?.errors?.join(" ") ?? `settings refused it (${put.status})`);
-      }
-      const missed = await leftOut(put, { customTokens: nextTokens, basketSymbols: nextBasket });
-      if (missed) throw new Error(missed);
+      await keepSettings(owner, { customTokens: nextTokens, basketSymbols: nextBasket });
       if (!stillHere(owner)) return;
       setAdded((prev) => new Set(prev).add(p.token));
     } catch (e) {
@@ -219,17 +209,7 @@ export function useProposals({ owner }: {
         if (!nextBasket.includes(p.symbol)) nextBasket.push(p.symbol);
       }
 
-      const put = await fetch("/api/settings", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(ownedBy(owner, { customTokens: nextTokens, basketSymbols: nextBasket })),
-      });
-      if (!put.ok) {
-        const j = (await put.json().catch(() => null)) as { errors?: string[] } | null;
-        throw new Error(j?.errors?.join(" ") ?? `settings refused it (${put.status})`);
-      }
-      const missed = await leftOut(put, { customTokens: nextTokens, basketSymbols: nextBasket });
-      if (missed) throw new Error(missed);
+      await keepSettings(owner, { customTokens: nextTokens, basketSymbols: nextBasket });
       if (!stillHere(owner)) return;
       // Marked added only after the write the server accepted — an optimistic
       // tick on a refused PUT tells an owner their coin is covered when the one

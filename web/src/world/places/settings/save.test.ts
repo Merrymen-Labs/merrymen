@@ -11,25 +11,26 @@ import { json, testDom } from "@/terminal/test-dom";
 import { Framed, OwnerIs } from "../../frame/frame";
 import { ShowIs, type Show } from "../../frame/show";
 import { Speak } from "../../words";
+import { UNHEARD } from "../../logic/settings-save";
 import { forgetLeft, Tented, useMaybeTent, type Phase, type Tent } from "./form";
 
 type Stored = Record<string, unknown>;
 const originalFetch = globalThis.fetch;
 let install: TestInstall, route: { GET: (r: Request) => Promise<Response>; PUT: (r: Request) => Promise<Response> }, ui: ReturnType<typeof testDom>;
 /** Who this browser is signed in as; another tab may change it. */
-let signedIn: `0x${string}` | null, sent: Stored[], nods: string[], /** Settings a server from before them does not know: it takes the rest and lists these. */ unknown: string[], /** The next answers to a read, and to a save, instead of the real ones. */ read: (() => Response) | null, write: (() => Response) | null;
+let signedIn: `0x${string}` | null, sent: Stored[], nods: string[], /** Settings a server from before them does not know: it takes the rest and lists these. */ unknown: string[], /** The next answers to a read, and to a save, instead of the real ones. */ read: (() => Response) | null, write: (() => Response) | null, /** The line goes before a save arrives, or after the server took it. */ line: "before" | "after" | null;
 let tent: Tent | null, phase: Phase, /** What Merrymen itself holds back for this agent. */ blocker: string | null, /** Requests the server is still at. */ works = 0;
 
 before(async () => { install = await openTestInstall(); route = await import("@/app/api/settings/route"); });
 after(() => install.close());
 beforeEach(async () => {
-  ui = testDom(); signedIn = OWNER_A; sent = []; nods = []; unknown = []; read = write = null; blocker = null; tent = null; forgetLeft(); install.hosted(true);
+  ui = testDom(); signedIn = OWNER_A; sent = []; nods = []; unknown = []; read = write = null; line = null; blocker = null; tent = null; forgetLeft(); install.hosted(true);
   for (const owner of [OWNER_A, OWNER_B]) await getSettingsStore("spot").put(owner, { strategy: "even-keel", buyPerTickUsdg: 25 });
   const served: typeof fetch = async (input, init) => {
     const url = String(input), method = init?.method ?? "GET"; if (url !== "/api/settings") return json({}, 404); const as = signedIn;
-    if (method === "GET") return read?.() ?? route.GET(install.request(url, as)); assert.equal(method, "PUT"); const body = JSON.parse(String(init!.body)) as Stored; sent.push(body); if (write) return write();
+    if (method === "GET") return read?.() ?? route.GET(install.request(url, as)); assert.equal(method, "PUT"); const body = JSON.parse(String(init!.body)) as Stored; sent.push(body); if (write) return write(); if (line === "before") throw new TypeError("Failed to fetch");
     const left = Object.keys(body).filter((k) => unknown.includes(k)), answer = await route.PUT(install.request(url, as, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(Object.fromEntries(Object.entries(body).filter(([k]) => !unknown.includes(k)))) }));
-    return answer.ok && left.length ? json({ ...((await answer.json()) as Stored), ignored: left }) : answer;
+    if (line === "after") throw new TypeError("Failed to fetch"); return answer.ok && left.length ? json({ ...((await answer.json()) as Stored), ignored: left }) : answer;
   };
   globalThis.fetch = async (input, init) => { works++; try { return await served(input, init); } finally { works--; } };
 });
@@ -46,6 +47,29 @@ const drawn = async (bow: () => Promise<boolean>): Promise<boolean | null> => { 
 const open = async () => { await ui.render(page()); await settle(); assert.ok(tent, "the settings were read"); return tent; };
 const put = async (key: string, value: unknown) => { await act(async () => { tent!.put(key, value); }); };
 const stored = async (owner: `0x${string}`) => (await getSettingsStore("spot").get(owner)) as Stored;
+
+describe("nobody answered a save", () => {
+  it("what is there now is read, and a change that is in it was kept", async () => {
+    await open(); await put("buyPerTickUsdg", 10); await put("telegramNotifyEnabled", false); line = "after"; await act(async () => { tent!.keep(); }); await settle();
+    assert.equal(tent!.state, "kept"); assert.equal(tent!.changes.length, 0); assert.equal(nods.length, 1); assert.equal(sent.length, 1); assert.equal((await stored(OWNER_A)).buyPerTickUsdg, 10); assert.equal(Object.keys(tent!.form.draft).length, 0);
+  });
+  it("where it is not, nobody can tell: it is never said that nothing was saved, and the same may be kept again", async () => {
+    await open(); await put("buyPerTickUsdg", 10); line = "before"; await act(async () => { tent!.keep(); }); await settle();
+    assert.equal(tent!.state, "failed"); assert.deepEqual(tent!.notes, [UNHEARD]); assert.equal(tent!.changes.length, 1); assert.equal(nods.length, 0); assert.equal(tent!.lookAgain, null, "it has just been looked at");
+    line = null; await act(async () => { tent!.keep(); }); await settle(); assert.equal(tent!.state, "kept"); assert.equal((await stored(OWNER_A)).buyPerTickUsdg, 10);
+  });
+  it("and where it could not be read either, somebody may look again", async () => {
+    await open(); await put("buyPerTickUsdg", 10); line = "after"; read = () => json({}, 503); await act(async () => { tent!.keep(); }); await settle();
+    assert.equal(tent!.state, "failed"); assert.deepEqual(tent!.notes, [UNHEARD]); assert.ok(tent!.lookAgain); read = null; await act(async () => { tent!.lookAgain!(); }); await settle(); assert.equal(tent!.changes.length, 0); assert.equal(tent!.f.v.buyPerTickUsdg, 10);
+  });
+  it("real money: the lock shows how it stands, whichever it was", async () => {
+    await open(); line = "after"; await drawn(() => tent!.alone("liveTradingEnabled", true)); await settle(); assert.equal(tent!.f.saved.liveTradingEnabled, true); assert.deepEqual(tent!.bad, []); assert.equal(tent!.changes.length, 0);
+    line = "before"; assert.equal(await drawn(() => tent!.alone("liveTradingEnabled", false)), false); await settle(); assert.equal(tent!.f.saved.liveTradingEnabled, true, "it is still open"); assert.deepEqual(tent!.bad, [UNHEARD]);
+  });
+  it("a key says nothing about itself, so of that nobody can tell", async () => {
+    await open(); await put("groqApiKey", "gsk_0123456789abcdef0123456789abcdef"); line = "after"; await act(async () => { tent!.keep(); }); await settle(); assert.equal(tent!.state, "failed"); assert.deepEqual(tent!.notes, [UNHEARD]);
+  });
+});
 
 describe("a change waits until it is kept", () => {
   it("nothing is sent before Keep, and then only what changed, for the owner it was read for", async () => {

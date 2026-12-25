@@ -41,7 +41,7 @@ describe("the pages run on the one logic", () => {
       "view.owner !== null ? { ...body, owner: view.owner } : body",
       "saveInFlight.current",
       "const hasUnsavedChanges",
-    ], [`method: "PUT"`]);
+    ], ["putSettings("]);
   });
 
   it("the bot maker on useTelegramCreate", () => {

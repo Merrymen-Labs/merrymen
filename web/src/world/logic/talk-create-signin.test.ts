@@ -116,7 +116,7 @@ describe("each page runs on the one logic", () => {
       "decodeProposalLink(",
       "buildProposal(",
       "body.owner = props.owner",
-      '"/api/settings"',
+      "putSettings(body)",
       "props.onApplied()",
     ]);
     // What a change risks is drawn beside it, before the button that approves it.

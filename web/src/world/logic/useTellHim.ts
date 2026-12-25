@@ -36,7 +36,7 @@ import {
   type Proposal,
 } from "@merrymen/core";
 import { inTheApp } from "../../../../worker/src/setting-places";
-import { leftOutOf } from "./settings-save";
+import { leftOutOf, putSettings, UNHEARD, type SettingsAnswer } from "./settings-save";
 
 export interface SettingsProposalProps {
   /** The saved values, as GET /api/settings returned them. */
@@ -168,18 +168,15 @@ export function useTellHim(props: SettingsProposalProps) {
     const body: Record<string, unknown> = Object.fromEntries(proposal.rows.map((r) => [r.key, r.after]));
     if (props.owner) body.owner = props.owner;
     try {
-      const res = await fetch("/api/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const j = (await res.json().catch(() => ({}))) as { ok?: boolean; errors?: string[]; error?: string; ignored?: string[] };
+      const res = await putSettings(body);
+      if (!res) { setStatus("idle"); setError(UNHEARD); return; }
+      const j: SettingsAnswer = res.body ?? {};
       if (!res.ok || !j.ok) {
         setStatus("idle");
         setError(j.errors?.join(" ") || j.error || "Nothing was saved. Try again, or change it below.");
         return;
       }
-      const ignored = new Set(j.ignored ?? []);
+      const ignored = new Set(Array.isArray(j.ignored) ? (j.ignored as string[]) : []);
       // What the server left out was not saved, and is said. Nothing taken at all is a refusal: the card stays.
       setError(leftOutOf(j.ignored, Object.fromEntries(proposal.rows.map((r) => [r.key, r.after]))));
       if (proposal.rows.every((r) => ignored.has(r.key))) { setStatus("idle"); return; }

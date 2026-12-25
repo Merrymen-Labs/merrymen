@@ -13,7 +13,7 @@ import type { ChatController, ConfirmScope } from "@/terminal/chat-controller";
 import { ACT_ANSWER_MS, fetchOpenOrder, followWindowMs, routeAnswer, serverPlacedAt, SNIPE_LOOKUP_MS } from "@/terminal/order-follow";
 import { leadsTo, saysOf } from "./command-words";
 import { forgetYes, leaveYes } from "./left-yes";
-import { leftOutOf } from "./settings-save";
+import { leftOutOf, putSettings, UNHEARD } from "./settings-save";
 
 /** A request that acts, naming the owner it acts for, so the route can refuse anyone else's session (ConfirmScope.owner). */
 const ownedBy = (on: ConfirmScope, payload: Record<string, unknown>) => (on.owner ? { ...payload, owner: on.owner } : payload);
@@ -244,19 +244,12 @@ export function confirmWith(chat: ChatController, coin?: string | null) {
       // who tapped, like an order: another tab can sign a different wallet in
       // without this one knowing, and the route refuses that session.
       const change = commandPayload(cmd, proposal.args);
-      const put = await routeAnswer<{ errors?: string[]; ignored?: unknown }>("/api/settings", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(ownedBy(on, change)),
-      }, ACT_ANSWER_MS);
+      const put = await putSettings(ownedBy(on, change));
       // THE WRITE MAY HAVE LANDED. Said as unknown, and the settings are read
       // again so what the model is told catches up whichever it was. A setting
       // is one value, so asking again is safe, and the card stays for that.
       if (!put) {
-        on.say({
-          role: "agent",
-          text: "I couldn't tell whether that change was saved — the connection dropped before I heard back. Asking again is safe: it only sets the same value.",
-        });
+        on.say({ role: "agent", text: UNHEARD });
         on.refreshSettings();
         return;
       }

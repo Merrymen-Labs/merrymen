@@ -2,6 +2,7 @@ import { afterEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { OWNER_CHANGED_SETTING } from "@/lib/order-owner";
+import { UNHEARD } from "../../logic/settings-save";
 import { openOf } from "../settings/table";
 import { answerIn, putOn, remedyOf } from "./can";
 
@@ -33,7 +34,7 @@ describe("putting it on the list, or in the basket", () => {
   const real = globalThis.fetch; afterEach(() => { globalThis.fetch = real; });
   /** The settings as the server has them, and everything that was sent back. */
   const server = (settings: object, put: { status?: number; body?: object } = {}) => {
-    const sent: { [k: string]: unknown }[] = []; globalThis.fetch = (async (_: unknown, init?: RequestInit) => { if (init?.method !== "PUT") return new Response(JSON.stringify(settings)); sent.push(JSON.parse(String(init.body)) as { [k: string]: unknown }); return new Response(JSON.stringify(put.body ?? { ok: true }), { status: put.status ?? 200 }); }) as typeof fetch; return sent;
+    const sent: { [k: string]: unknown }[] = []; globalThis.fetch = (async (_: unknown, init?: RequestInit) => { if (init?.method !== "PUT") return new Response(JSON.stringify(settings)); sent.push(JSON.parse(String(init.body)) as { [k: string]: unknown }); return new Response(JSON.stringify(put.body ?? { ok: true }), { status: put.status ?? 200, headers: { "content-type": "application/json" } }); }) as typeof fetch; return sent;
   };
   const coin = { symbol: "PEPE", address: A, decimals: 9 }, old = { symbol: "OLD", address: B, decimals: 18 };
   it("keeps what is there, and says whose list it is", async () => { const sent = server({ owner: ME, values: { customTokens: [old] } }); await putOn(ME, { coin }); assert.equal(sent.length, 1); assert.deepEqual(sent[0]!.customTokens, [old, coin]); assert.equal(sent[0]!.owner, ME); assert.deepEqual(Object.keys(sent[0]!).sort(), ["customTokens", "owner"], "nothing else is touched"); });
@@ -43,5 +44,9 @@ describe("putting it on the list, or in the basket", () => {
   it("says why when it was not taken, and when only a part of it was", async () => {
     server({ owner: ME, values: {} }, { status: 400, body: { errors: ["basketSymbols: at most 10 legs"] } }); await assert.rejects(putOn(ME, { basket: "TSLA" }), /at most 10 legs/); server({ owner: ME, values: {} }, { body: { ok: true, ignored: ["customTokens"] } }); await assert.rejects(putOn(ME, { coin }), /left out/);
     globalThis.fetch = (async () => new Response("{}", { status: 503 })) as typeof fetch; await assert.rejects(putOn(ME, { coin })); globalThis.fetch = (async () => { throw new TypeError("offline"); }) as typeof fetch; await assert.rejects(putOn(ME, { coin }));
+    // What is no answer of ours is no yes and no no.
+    for (const nobody of [() => { throw new TypeError("Failed to fetch"); }, () => new Response("<html>", { status: 502 }), () => new Response("<html>")]) {
+      globalThis.fetch = (async (_: unknown, init?: RequestInit) => (init?.method === "PUT" ? nobody() : new Response(JSON.stringify({ owner: ME, values: {} })))) as typeof fetch; await assert.rejects(putOn(ME, { coin }), { message: UNHEARD });
+    }
   });
 });
