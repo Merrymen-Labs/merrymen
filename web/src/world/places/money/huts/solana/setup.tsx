@@ -16,7 +16,8 @@ export const unfinished = (d: SolanaDesk): boolean => !d.binding || (d.binding.r
 export function SetUp({ d }: { d: SolanaDesk }) {
   const say = useWords("solana", SOLANA), b = d.binding ?? null, busy = d.busy || d.setupAsked, step = d.setupStep;
   const there: Record<string, boolean> = { wallet: !!d.signer.address || !!b, verify: !!b, limits: !!b?.limits, portfolio: !!d.status?.runtime?.paper }, names = { wallet: say("sWallet"), verify: say("sVerify"), limits: say("sLimits"), portfolio: say("sPortfolio", { cash: d.cashShown }) } as const;
-  const items: Stone[] = (Object.keys(names) as (keyof typeof names)[]).map((id) => ({ id, label: names[id], state: there[id] ? "done" : "missing" }));
+  // The next step only begins once the server answered the one before it, so what lies behind the step it is on is really there.
+  const ids = Object.keys(names) as (keyof typeof names)[], behind = step ? ids.indexOf(step) : 0, items: Stone[] = ids.map((id, i) => ({ id, label: names[id], state: there[id] || i < behind ? "done" : "missing" }));
   return <>
     <OnDoor>{say("plank")}</OnDoor>
     <OnHill key="setup" label={say("title")} className="hut hut-in">

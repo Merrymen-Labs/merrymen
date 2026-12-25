@@ -144,6 +144,15 @@ describe("the first time", () => {
     Object.assign(p.server, { "GET /api/solana/bind": () => json({ nonce: "n1", message: "prove it" }), "POST /api/solana/bind": () => json({ binding: bound }), "POST /api/solana/settings": () => json({ binding: { ...bound, limits: LIMITS, revision: 2 } }), "POST /api/solana/paper": () => { made++; return json({ paper: PAPER() }); } });
     await p.draw("Set up my account"); assert.deepEqual(paths(p), ["bind", "settings", "paper"]); assert.deepEqual(signer.asked, ["signBinding"], "one signature, and it is no transaction"); assert.equal(made, 1); assert.deepEqual([bodies(p)[1]!.mode, bodies(p)[1]!.liveConsent], ["paper", false]);
   }));
+  it("a stone turns green when the server has answered its step, and not before", () => hut({ none: true }, async (p) => {
+    const bound = { tenant: "t", did: "did:privy:t", chain: "solana", owner: OWNER, requestedMode: "paper", limits: null, strategy: null, revision: 1 }, bind = deferred<Response>(), limits = deferred<Response>(), paper = deferred<Response>();
+    Object.assign(p.server, { "GET /api/solana/bind": () => json({ nonce: "n1", message: "prove it" }), "POST /api/solana/bind": () => bind.promise, "POST /api/solana/settings": () => limits.promise, "POST /api/solana/paper": () => paper.promise });
+    const stones = () => [...p.container.querySelectorAll<HTMLElement>(".mw-stone")].map((e) => e.dataset.state === "done"), next = () => p.container.querySelector(".mw-stone-at .mw-stone-b")!.textContent;
+    await p.draw("Set up my account"); assert.deepEqual([stones(), next()], [[true, false, false, false], "Your signature"]);
+    bind.resolve(json({ binding: bound })); await p.settle(); assert.deepEqual([stones(), next()], [[true, true, false, false], "Limits"]);
+    limits.resolve(json({ binding: { ...bound, limits: LIMITS, revision: 2 } })); await p.settle(); assert.deepEqual([stones(), next()], [[true, true, true, false], "1,000 practice USDG"]);
+    paper.resolve(json({ error: "The portfolio could not be opened." }, 400)); await p.settle(); assert.deepEqual(stones(), [true, false, false, false], "what is there is what the account says when it is read again"); has(p, "The portfolio could not be opened.");
+  }));
 });
 
 describe("what never happens by itself", () => {
