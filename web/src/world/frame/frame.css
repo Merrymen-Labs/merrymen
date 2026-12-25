@@ -41,7 +41,7 @@ html:has(.f), body:has(.f) { margin: 0; height: 100%; overflow: hidden; overscro
 .fsky-hold { position: absolute; left: 0; right: 0; top: -40vh; height: 180vh; z-index: 0; }
 .f > .fbeat { z-index: 1; } .f > .fbeat.front { z-index: 4; }
 .fworld { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; opacity: 0; transition: opacity .45s ease-out; pointer-events: none; } .fworld[data-ready] { opacity: 1; }
-.fglass { position: absolute; inset: 0; z-index: 3; touch-action: pinch-zoom; /* up and down is given to the hill (drag.ts) */ }
+.fglass { position: absolute; inset: 0; z-index: 3; touch-action: pinch-zoom; /* up and down moves the hill (drag.ts) */ }
 
 /* The picture of a place that stands there until the country itself is drawn (before.tsx). It lies in the piece of the
    window the engine will fill. `--u` is one body length there, `--x` and `--b` the point the camera looks at, from the
@@ -133,6 +133,7 @@ html[data-typing] .f:not([data-wide]) .ffoot { transform: translateY(120%); }
 .fspot { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; min-width: 62px; min-height: 66px; padding: 4px 2px 3px; } .fspot svg { transition: transform .4s var(--spring); }
 .fspot-n { font: 650 14px/1.25 var(--say); color: #e6dcf3; white-space: nowrap; }
 @media (max-width: 345px) { .frow { padding: 0 3px 9px; } .fspot { min-width: 54px; } .fspot-n { font-size: 13px; letter-spacing: -.01em; } }
+.fspot-home { position: relative; } .fletter { position: absolute; right: -9px; top: -3px; transform-origin: 30% 90%; animation: fletter .8s var(--spring) both; } .fspot-home .fletter ~ .fspot-n { color: var(--gold); } @keyframes fletter { from { transform: translateY(16px) rotate(-26deg) scale(.2); } to { transform: none; } }
 .fspot.is-here svg { transform: translateY(-5px) scale(1.16) rotate(-3deg); } .fspot.is-here .fspot-n { color: var(--gold); }
 @media (hover: hover) { .fspot:not(.is-here):hover svg { transform: translateY(-4px) rotate(4deg); } }
 .f[data-lay="wall"] .ffoot { right: var(--wall); height: var(--floor); } .f[data-lay="wall"] .ffoot::before { background: var(--hill); top: 0; border-radius: 0; }
@@ -144,7 +145,7 @@ html[data-typing] .f:not([data-wide]) .ffoot { transform: translateY(120%); }
 .fpeek-paper { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; } .fpeek-paper path { fill: var(--paper); stroke: var(--ink); stroke-width: 3; vector-effect: non-scaling-stroke; } .fpeek > span { position: relative; }
 @keyframes fpeek-up { from { transform: translate(-50%, 46px) rotate(9deg) scale(.4); opacity: 0; } to { transform: translate(-50%, 0) rotate(-1.4deg); opacity: 1; } }
 .fpeek { transform: translate(-50%, 0) rotate(-1.4deg); } .ffoot[data-peek] .fspot-home > :first-child { animation: fpeek-hop .7s cubic-bezier(.2, 1.7, .4, 1) both; } @keyframes fpeek-hop { 0% { transform: none; } 40% { transform: translateY(-13px) rotate(-5deg) scale(1.08); } 100% { transform: translateY(-7px) scale(1.05); } }
-@media (prefers-reduced-motion: reduce) { .fpeek, .ffoot[data-peek] .fspot-home > :first-child { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .fletter, .fpeek, .ffoot[data-peek] .fspot-home > :first-child { animation: none; } }
 
 /* ── the corners ──────────────────────────────────────────────────────── */
 .fmark, .flamp, .fcord, .fconnect { position: absolute; z-index: 7; }

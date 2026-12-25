@@ -11,29 +11,32 @@ import { useFrame } from "./frame";
 const SLIP = 9;
 /** What is left of the speed after a millisecond, as a phone does it by itself; and below which speed it has stopped. */
 const KEEP = 0.9978, REST = 0.03;
-/** Where a finger may set off: the glass over the picture, and what lies over that glass in the tent. */
-const FROM = ".fglass, .s-pull";
+/** What keeps its finger to itself although it hangs in the evening. */
+const OWN = ".fcord, .play-hand, .ffoot, input, [role=dialog]";
 
 /** How far it still rolls within `ms`, and how fast it is afterwards. */
 export function rolls(v: number, ms: number): { by: number; v: number } { const k = KEEP ** ms, after = v * k; return { by: (v - after) / -Math.log(KEEP), v: Math.abs(after) < REST ? 0 : after }; }
 
+/**
+ * It listens to the touch and not to the pointer: at the edge of the hill, and on a bubble, the browser believes that it will
+ * scroll by itself, takes the pointer away, and then finds nothing up there to scroll.
+ */
 export function useSkyDrag(scroller: { current: HTMLElement | null }): void {
-  const { wide, calm, here, world } = useFrame(), off = wide || here.page === "play";
+  const { wide, calm, here, world, edge } = useFrame(), off = wide || here.page === "play";
   useEffect(() => {
-    if (off) return; let from: { id: number; x: number; y: number; top: number; on: boolean } | null = null, dots: { t: number; y: number }[] = [], beat = 0;
-    const still = () => { cancelAnimationFrame(beat); beat = 0; };
-    const down = (e: PointerEvent) => { still(); from = null; const s = scroller.current; if (e.pointerType === "mouse" || !e.isPrimary || !s || !(e.target instanceof Element) || !e.target.closest(FROM)) return; from = { id: e.pointerId, x: e.clientX, y: e.clientY, top: s.scrollTop, on: false }; dots = [{ t: e.timeStamp, y: e.clientY }]; };
-    const move = (e: PointerEvent) => {
-      const a = from, s = scroller.current; if (!a || !s || e.pointerId !== a.id) return; const dy = e.clientY - a.y;
-      if (!a.on) { const dx = Math.abs(e.clientX - a.x); if (dx > SLIP && dx >= Math.abs(dy)) { from = null; return; } if (Math.abs(dy) < SLIP) return; a.on = true; a.y = e.clientY; /* he lets go of a finger that only comes by */ world.poke("off", 0, 0); return; }
-      s.scrollTop = a.top - dy; dots.push({ t: e.timeStamp, y: e.clientY }); while (dots.length > 2 && e.timeStamp - dots[0]!.t > 90) dots.shift();
+    if (off) return; let from: { x: number; y: number; top: number; on: boolean } | null = null, dots: { t: number; y: number }[] = [], beat = 0;
+    const down = (e: TouchEvent) => { cancelAnimationFrame(beat); from = null; const s = scroller.current, f = e.touches[0]; if (!s || !f || e.touches.length > 1 || f.clientY > edge.y + 1 || (e.target as Element).closest?.(OWN)) return; from = { x: f.clientX, y: f.clientY, top: s.scrollTop, on: false }; dots = [{ t: e.timeStamp, y: f.clientY }]; };
+    const move = (e: TouchEvent) => {
+      const a = from, s = scroller.current, f = e.touches[0]; if (!a || !s || !f) return; if (e.touches.length > 1) { from = null; return; } let dy = f.clientY - a.y;
+      if (!a.on) { const dx = Math.abs(f.clientX - a.x); if (dx > SLIP && dx >= Math.abs(dy)) { from = null; return; } if (Math.abs(dy) < SLIP) return; a.on = true; /* a busy phone tells of the whole way in one go */ a.y += Math.sign(dy) * SLIP; dy = f.clientY - a.y; /* he lets go of a finger that only comes by */ world.poke("off", 0, 0); }
+      s.scrollTop = a.top - dy; dots.push({ t: e.timeStamp, y: f.clientY }); while (dots.length > 2 && e.timeStamp - dots[0]!.t > 90) dots.shift();
     };
-    const up = (e: PointerEvent) => {
-      const a = from, s = scroller.current; if (!a || e.pointerId !== a.id) return; from = null; if (!a.on || !s || calm) return; const first = dots[0]!, last = dots.at(-1)!; if (e.timeStamp - last.t > 60 || last.t - first.t < 8) return;
-      let v = (first.y - last.y) / (last.t - first.t), at = s.scrollTop, was = performance.now(); const roll = (now: number) => { const r = rolls(v, Math.min(50, Math.max(0, now - was))); was = now; at += r.by; v = r.v; s.scrollTop = at; if (v && at > 0 && at < s.scrollHeight - s.clientHeight) beat = requestAnimationFrame(roll); else beat = 0; }; beat = requestAnimationFrame(roll);
+    const up = (e: TouchEvent) => {
+      const a = from, s = scroller.current; from = null; if (!a?.on || !s || calm) return; const first = dots[0]!, last = dots.at(-1)!; if (e.timeStamp - last.t > 60 || last.t - first.t < 8) return;
+      let v = (first.y - last.y) / (last.t - first.t), at = s.scrollTop, was = performance.now(); const roll = (now: number) => { const r = rolls(v, Math.min(50, Math.max(0, now - was))); was = now; at += r.by; v = r.v; s.scrollTop = at; if (v && at > 0 && at < s.scrollHeight - s.clientHeight) beat = requestAnimationFrame(roll); }; beat = requestAnimationFrame(roll);
     };
-    const lost = () => { from = null; };
-    window.addEventListener("pointerdown", down, { passive: true }); window.addEventListener("pointermove", move, { passive: true }); window.addEventListener("pointerup", up, { passive: true }); window.addEventListener("pointercancel", lost, { passive: true });
-    return () => { still(); window.removeEventListener("pointerdown", down); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", lost); };
-  }, [off, calm, world, scroller, here.place, here.page]);
+    const lost = () => { from = null; }, how = { passive: true } as const;
+    window.addEventListener("touchstart", down, how); window.addEventListener("touchmove", move, how); window.addEventListener("touchend", up, how); window.addEventListener("touchcancel", lost, how);
+    return () => { cancelAnimationFrame(beat); window.removeEventListener("touchstart", down); window.removeEventListener("touchmove", move); window.removeEventListener("touchend", up); window.removeEventListener("touchcancel", lost); };
+  }, [off, calm, world, edge, scroller, here.place, here.page]);
 }

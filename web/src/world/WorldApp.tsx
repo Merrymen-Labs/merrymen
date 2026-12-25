@@ -92,8 +92,8 @@ function Wires({ tenant, children }: { tenant: string | null; children: ReactNod
 function Hand({ to }: { to: (it: Heeds) => void }) { const it = useContext(WiredContext); useEffect(() => to(it), [it, to]); return null; }
 
 function Foot() {
-  const { mineSlug, stoppedAgent } = useOwner(), say = useWords("world", WORLD), agents = useAgentsHref(), onHold = useHoldToTalk(), words = useMemo(() => ({ market: say("market"), agents: say("agents"), money: say("money"), settings: say("settings"), home: say("home"), row: say("row") }), [say]);
-  return <div className="ffoot" data-peek={usePeeking() || undefined}><Peek /><Row words={words} middle={<Middle />} face={{ slug: mineSlug ?? stoppedAgent?.slug ?? null, onHold }} agentsHref={agents} /></div>;
+  const { mineSlug, mine, stoppedAgent, chat } = useOwner(), called = mine?.name ?? stoppedAgent?.name ?? null, say = useWords("world", WORLD), waits = chat.waiting?.what ?? null, letter = useMemo(() => { const who = { name: called ?? say("yours") }; return waits === null ? null : waits === "order" ? { short: say("order"), long: say("orderNews") } : waits === "failed" ? { short: say("noAnswer"), long: say("noAnswerWhy", who) } : { short: say("answer"), long: say("answered", who) }; }, [waits, called, say]), agents = useAgentsHref(), onHold = useHoldToTalk(), words = useMemo(() => ({ market: say("market"), agents: say("agents"), money: say("money"), settings: say("settings"), home: say("home"), row: say("row") }), [say]);
+  return <div className="ffoot" data-peek={usePeeking() || undefined}><Peek /><Row words={words} middle={<Middle />} face={{ slug: mineSlug ?? stoppedAgent?.slug ?? null, onHold, letter }} agentsHref={agents} /></div>;
 }
 
 /** The lantern burns as long as the permission does. The rope hangs from the signature on, and says "Stopped" only when an account read found nothing left to stop. */

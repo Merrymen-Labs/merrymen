@@ -11,7 +11,7 @@ function Spot({ href, art, name, here, tour }: { href: string; art: ArtName; nam
 }
 
 export type RowWords = { market: string; agents: string; money: string; settings: string; home: string; row: string };
-export function Row({ words, middle, face, agentsHref = "/groupchat" }: { words: RowWords; /** The horn and the quill, at Home. */ middle: ReactNode; /** Whose face brings you home. */ face: { slug: string | null; look?: unknown; onHold?: () => void }; agentsHref?: string }) {
+export function Row({ words, middle, face, agentsHref = "/groupchat" }: { words: RowWords; /** The horn and the quill, at Home. */ middle: ReactNode; /** Whose face brings you home. */ face: { slug: string | null; look?: unknown; onHold?: () => void; /** An answer came while the talk was not open: what stands under the face then, and what is read out. */ letter?: { short: string; long: string } | null }; agentsHref?: string }) {
   const { here } = useFrame(), front = here.place === "home" && here.page === "";
   return (
     <nav className="frow" aria-label={words.row}>
@@ -24,12 +24,12 @@ export function Row({ words, middle, face, agentsHref = "/groupchat" }: { words:
   );
 }
 
-/** A tap brings you home; held, it listens. */
-function HomeFace({ name, slug, look, onHold }: { name: string; slug: string | null; look?: unknown; onHold?: () => void }) {
+/** A tap brings you home; held, it listens. With a letter at it the tap leads to what was answered. */
+function HomeFace({ name, slug, look, onHold, letter }: { name: string; slug: string | null; look?: unknown; onHold?: () => void; letter?: { short: string; long: string } | null }) {
   const t = useRef<ReturnType<typeof setTimeout> | null>(null), held = useRef(false), end = () => { if (t.current) clearTimeout(t.current); t.current = null; };
   useEffect(() => end, []);
   return <span className="fhome" onPointerDown={() => { held.current = false; if (onHold) t.current = setTimeout(() => { held.current = true; onHold(); }, 420); }} onPointerUp={end} onPointerCancel={end} onPointerLeave={end} onClickCapture={(e) => { if (held.current) { e.preventDefault(); e.stopPropagation(); held.current = false; } }} onContextMenu={(e) => { if (held.current) e.preventDefault(); }}>
-    <Touch href="/home" className="fspot fspot-home" sound="wood"><Face slug={slug} look={look} size={62} drawn /><span className="fspot-n">{name}</span></Touch>
+    <Touch href={letter ? "/agent" : "/home"} className="fspot fspot-home" sound="wood" label={letter?.long}><Face slug={slug} look={look} size={62} drawn />{letter && <span className="fletter" aria-hidden="true"><Art name="letter" size={30} /></span>}<span className="fspot-n">{letter?.short ?? name}</span></Touch>
   </span>;
 }
 

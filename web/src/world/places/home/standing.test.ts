@@ -43,7 +43,7 @@ describe("somebody who stopped an agent is told that it is stopped, with one way
       assert.equal(p.text().match(/practice|paper/gi)?.length, 1, `that it was practice is said once: ${p.text()}`);
       assert.deepEqual(leads(p).filter((h) => /#start|\/create/.test(h)), ["/home#start"], "one way to start again"); assert.ok(leads(p).includes("/withdraw"), "and the way to the money"); assert.equal(signs(p), null);
     });
-    await at("/agent", server, (p) => { says(p, /I'm stopped/); never(p, NEWCOMER); assert.ok(leads(p).includes("/home")); });
+    await at("/agent", server, (p) => { says(p, /I'm stopped/); never(p, NEWCOMER); assert.ok(leads(p).includes("/home#start")); });
     await at("/money", server, (p) => { says(p, "hako merry", /stopped/); never(p, NEWCOMER); });
   });
   it("the number is nobody's guess: none while it is unread, a dash for one that was never written down", async () => {

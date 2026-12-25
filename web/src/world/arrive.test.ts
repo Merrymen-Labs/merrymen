@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { act } from "react";
-import { open } from "./stand-in";
+import { json, open } from "./stand-in";
 
 it("the tab says which place it is, and the keyboard goes on inside the new page", async () => {
   const p = await open("/home"), doc = p.dom.window.document, came = doc.title; try {
@@ -24,5 +24,14 @@ it("whoever comes back stands on the line they had followed", async () => {
     row.focus(); await act(async () => { row.dispatchEvent(new p.dom.window.MouseEvent("click", { bubbles: true, cancelable: true })); }); await pause(); assert.equal(p.at(), to); assert.ok(doc.activeElement?.classList.contains("fhill-land"));
     await act(async () => { const heard = new Promise((ok) => p.dom.window.addEventListener("popstate", ok, { once: true })); p.dom.window.history.back(); await heard; }); await pause();
     assert.equal(p.at(), "/money"); assert.equal(doc.activeElement?.getAttribute("href"), to, doc.activeElement?.outerHTML.slice(0, 90));
+  } finally { await p.done(); }
+});
+
+it("an answer that comes while somebody looks elsewhere hangs at the face in the row, and leads to the talk", async () => {
+  let answer: ((r: Response) => void) | null = null; const face = () => p.container.querySelector<HTMLAnchorElement>(".fspot-home")!;
+  const p = await open("/agent", { answer: (url, init) => (url === "/api/chat" && init?.method === "POST" ? new Promise<Response>((r) => { answer = r; }) : null) }); try {
+    await p.write(/Write to Robin/, "Why is it so quiet?"); await p.tap("Send"); await p.go("/markets"); await p.settle(); assert.equal(face().getAttribute("href"), "/home"); assert.equal(face().textContent, "Home");
+    answer!(json({ reply: "Nothing was cheap enough." })); await p.settle(); assert.equal(face().getAttribute("href"), "/agent"); assert.equal(face().getAttribute("aria-label"), "Robin answered you. Read it."); assert.ok(face().querySelector(".fletter")); assert.equal(face().textContent, "An answer");
+    await p.go("/agent"); await p.settle(); await p.go("/markets"); await p.settle(); assert.equal(face().getAttribute("href"), "/home", "it was read"); assert.equal(face().querySelector(".fletter"), null);
   } finally { await p.done(); }
 });
