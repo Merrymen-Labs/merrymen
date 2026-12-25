@@ -55,7 +55,9 @@ function Told({ t }: { t: OwnerTrade }) {
   const why = trade ? t.reason : null, [telling, setTelling] = useState(came && !!why); useEffect(() => { if (!telling) return; const s = setTimeout(() => setTelling(false), Math.min(7000, 1400 + (why?.length ?? 0) * 42)); return () => clearTimeout(s); }, [telling, why]);
   usePose(telling ? "talk" : poseOf(t));
 
-  const stacks = useMemo(() => stacksOf(t), [t]), rule = d.refused ? refusedKey(d.rule) : null, remedy = d.refused && trade ? remedyFor(d.rule) : null, help = useHelp(remedy, t.token), picked = pictureName(t);
+  const stacks = useMemo(() => stacksOf(t), [t]), rule = d.refused ? refusedKey(d.rule) : null, remedy = d.refused && trade ? remedyFor(d.rule) : null, help = useHelp(remedy, t.token), picked = pictureName(t), none = picked === null;
+  // A result that is no longer proven takes its picture away. Proven again, it waits to be asked for: no window opens by itself.
+  useEffect(() => { if (none) setPicture(false); }, [none]);
   const again = trade && t.key !== null && t.outcome !== "pending" && t.outcome !== "unknown";
   // What became of it, where it did not simply go through.
   const fate = !trade ? null : d.refused ? (rule ? no(rule) : home("noRule")) : d.why && d.why !== "noReason" ? home(d.why) : null;

@@ -116,9 +116,13 @@ function figure(x: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** A ticker fit to print. An address in its place is no ticker: the same rule as terminal/live.ts. */
+/**
+ * A ticker fit to print. An address in its place is no ticker (the same rule as terminal/live.ts), and neither is the
+ * worker's own shorthand for a coin it could not name: a T and eleven signs of the address. The coin's recorded name
+ * stands there instead, or nobody would know what was bought.
+ */
 const tickerOf = (x: unknown): string | null =>
-  typeof x === "string" && /^[A-Za-z0-9$._-]{1,32}$/.test(x) && !/^0x/i.test(x) ? x : null;
+  typeof x === "string" && /^[A-Za-z0-9$._-]{1,32}$/.test(x) && !/^(?:0x|T[0-9A-F]{11}$)/i.test(x) ? x : null;
 
 function tradeOf(row: Raw): OwnerTrade {
   const kind = typeof row.kind === "string" ? row.kind : "";

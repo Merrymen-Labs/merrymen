@@ -21,7 +21,7 @@ export function Picture({ tradeId, name, coin, onClose }: { tradeId: number; nam
           <img src={state.url} width={1280} height={853} alt={say("pictureOf", { coin })} data-seen={p.loaded || undefined} onLoad={p.onImageLoad} onError={p.onImageError} />}
       <p id={p.noteId} className="hl-pic-note">{say("pictureNote")}</p>
       <div className="hl-pic-do">
-        {p.loaded && <>{p.shareable ? <Plate small onPress={p.share}>{say("share")}</Plate> : <Plate small onPress={save}>{say("save")}</Plate>}
+        {state.kind === "image" && p.loaded && <>{p.shareable ? <Plate small onPress={p.share}>{say("share")}</Plate> : <Plate small onPress={save}>{say("save")}</Plate>}
           {p.shareable && <Gold onPress={save}>{say("save")}</Gold>}{p.copyable && <Gold onPress={p.copy}>{say("copyPicture")}</Gold>}<Gold onPress={p.print}>{say("print")}</Gold></>}
         <Gold onPress={onClose}>{say("shut")}</Gold>
       </div>

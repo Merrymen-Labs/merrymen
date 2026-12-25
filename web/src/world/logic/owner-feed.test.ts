@@ -93,6 +93,12 @@ describe("every order keeps the ledger's own word", () => {
     assert.equal(one({ fill_side: null, action: null }).token, null);
   });
 
+  it("does not take the shorthand of an address for a name: what the books call the coin stands there, or nothing", () => {
+    const t = one({ symbol: "T3139F043B88", display_name: "Cash Cat" });
+    assert.deepEqual([t.symbol, t.name, t.token], [null, "Cash Cat", PEPE.toLowerCase()]);
+    assert.deepEqual([one({ symbol: "T3139F043B88", display_name: null }).symbol, one({ symbol: "TREE" }).symbol], [null, "TREE"]);
+  });
+
   it("takes the side and the ticker exactly as the old reader does", () => {
     const feed = body({
       trades: [
