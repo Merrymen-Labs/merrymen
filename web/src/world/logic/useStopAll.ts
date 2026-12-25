@@ -61,17 +61,6 @@ function rememberLocalPerps() {
 }
 export function resetStopFenceForTest() { fence = NO_STOPS; stoppedKeys.clear(); }
 
-/** The sentences the owner reads, hosted and on an install of their own. */
-const stopAllWords = (hosted: boolean) => hosted
-  ? {
-      what: "Stops Spot, Perps and Solana for this login. It removes active server permissions and agent memory. It does not withdraw assets or revoke permissions on-chain.",
-      question: "Spot, Perps and Solana for this login will stop managing positions. Active server permissions and agent memory are removed; re-signing does not restore that memory. This does not close or sell positions, withdraw assets, or revoke permissions on-chain.",
-    }
-  : {
-      what: "Stops Spot, Perps and Solana on this install. It removes their active permissions; local agent history is kept. It does not withdraw assets or revoke permissions on-chain.",
-      question: "Spot, Perps and Solana on this install will stop managing positions. Their active permissions are removed; local agent history is kept. This does not close or sell positions, withdraw assets, or revoke permissions on-chain.",
-    };
-
 /**
  * THE LOGIN-WIDE KILL, ON THE PERPS SCREENS. DELETE /api/grants with purpose
  * "delete-agent" and no wallet stops every wallet the login has: Spot, Perps
@@ -210,10 +199,10 @@ export function useStopAll({ session: confirmed, onSend, onDone }: {
   const phase: "signed-out" | "checking" | "failed" | "ready" | "review" =
     session?.hosted && !session.address ? "signed-out" : !ready ? (ownFailed ? "failed" : "checking") : review ? "review" : "ready";
 
-  /** What the button does, said beside it. */
-  const what = stopAllWords(hosted).what;
+  /** What the button does, said beside it. Keys of STOP (stop-words.ts), like the question. */
+  const what = hosted ? "allWhat" as const : "allWhatHere" as const;
   /** The question before the press, for the login under review. Shown whole: hosted, an agent's memory goes for good. */
-  const question = review ? stopAllWords(review.hosted).question : null;
+  const question = !review ? null : review.hosted ? "allMeans" as const : "allMeansHere" as const;
 
   // ── The presses the old drawing wrote inline, and when each button is dead ─
   const openReview = () => { setMessage(""); setFence({ answer: null }); setReview(session); };

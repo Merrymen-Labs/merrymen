@@ -103,7 +103,7 @@ describe("discarding it", () => {
 describe("stopping all of mine", () => {
   const go = line("Stop all of mine");
   it("says what ends and what is lost, and whose login it is; one touch on the red board sends it once", () => end({}, async (p) => {
-    await p.tap(go); has(p, "Spot, Perps and Solana for this login will stop managing positions.", "re-signing does not restore that memory", ...fours(ME)); nothing(p); await p.tap("Stop all now"); await settle(8);
+    await p.tap(go); has(p, "nobody looks after what your agents hold", "Signing again does not bring it back", ...fours(ME)); nothing(p); await p.tap("Stop all now"); await settle(8);
     const w = writes(p); assert.equal(w.length, 1); assert.deepEqual([w[0]!.method, w[0]!.body], ["DELETE", { purpose: "delete-agent", expectedTenant: ME }]); has(p, "Stop request accepted for Spot, Perps and Solana."); assert.ok(!p.find("Stop all now"));
   }));
   it("going back from it sends nothing", () => end({}, async (p) => { await p.tap(go); await p.tap("Keep going"); await settle(4); nothing(p); assert.deepEqual(ways(p), WAYS); }));

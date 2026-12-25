@@ -21,7 +21,7 @@ import { NowIs } from "./now";
 import { StopHill } from "./stop-hill";
 
 const ME = `0x${"a1".repeat(20)}`, THEM = `0x${"b2".repeat(20)}`, ACCOUNT = `0x${"c3".repeat(20)}`, KEY = `0x${"e5".repeat(20)}`, NEW_KEY = `0x${"f6".repeat(20)}`, START = 1_798_200_000_000;
-const EVERYTHING = "Spot, Perps and Solana for this login will stop managing positions. Active server permissions and agent memory are removed; re-signing does not restore that memory. This does not close or sell positions, withdraw assets, or revoke permissions on-chain.";
+const EVERYTHING = STOP.allMeans;
 const live = (session = KEY, address: string | null = ME, hosted = true) => ({ session: { hosted, address }, status: { exists: true, ...(hosted ? { tenant: address } : {}), grant: { smartAccount: ACCOUNT, chainId: 4663, sessionKeyAddress: session, caps: { perTradeUsdg: 10, dailyUsdg: 50 } } } }) as unknown as AccountState;
 const none = (address: string | null = ME, hosted = true) => ({ session: { hosted, address }, status: { exists: false, ...(hosted ? { tenant: address } : {}) } }) as unknown as AccountState;
 
@@ -194,7 +194,7 @@ describe("everything of this login", () => {
   });
 
   it("an install of one's own names no login, and says what it is about", async () => {
-    all(); await second({ perps: true }, live(KEY, null, false)); assert.equal(head(), STOP.allAskHere); assert.match(text(), /on this install will stop managing positions/); assert.doesNotMatch(text(), /Signed in as/); await pass(1_500); await press(board()); assert.deepEqual(sent, [{ purpose: "delete-agent" }]);
+    all(); await second({ perps: true }, live(KEY, null, false)); assert.equal(head(), STOP.allAskHere); assert.ok(text().includes(STOP.allMeansHere)); assert.doesNotMatch(text(), /Signed in as/); await pass(1_500); await press(board()); assert.deepEqual(sent, [{ purpose: "delete-agent" }]);
   });
 
   it("whoever comes with a keyboard is led to the question, and back to where they were", async () => {

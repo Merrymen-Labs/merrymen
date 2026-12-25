@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { act, createElement } from "react";
 import { deferred, json, testDom } from "@/terminal/test-dom";
+import { STOP } from "./stop-words";
 import * as lifted from "./useStopAll";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\s+/g, " ");
@@ -60,7 +61,7 @@ describe("the pictures, in the old box's order", () => {
     assert.equal(api.question, null);
     await act(async () => { api.openReview(); });
     assert.deepEqual([api.phase, api.review], ["review", hosted(ME)]);
-    assert.match(api.question ?? "", /agent memory are removed; re-signing does not restore that memory\. This does not close or sell positions, withdraw assets, or revoke permissions on-chain\.$/);
+    assert.equal(api.question, "allMeans"); assert.match(STOP.allMeans, /what they remember is deleted\. Signing again does not bring it back\. Nothing is sold or closed, no money moves, and their old keys are not cancelled on the chain\.$/);
     await act(async () => { api.closeReview(); });
     assert.equal(api.phase, "ready");
     assert.equal(sent.length, 0);
@@ -69,7 +70,7 @@ describe("the pictures, in the old box's order", () => {
   it("an install of one's own is promised no memory deletion", async () => {
     await mount({ hosted: false, address: null });
     await act(async () => { api.openReview(); });
-    for (const text of [api.what, api.question ?? ""]) assert.match(text, /local agent history is kept/);
+    assert.deepEqual([api.what, api.question], ["allWhatHere", "allMeansHere"]); for (const text of [STOP.allWhatHere, STOP.allMeansHere]) { assert.match(text, /remember stays/); assert.doesNotMatch(text, /deleted/); }
   });
 });
 
