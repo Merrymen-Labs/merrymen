@@ -2644,6 +2644,7 @@
  "money.stillNone": "Cuando fui a enviar, ya no quedaba nada.",
  "money.unsure": "No sé si salió.",
  "money.unsureWhy": "Míralo antes de volver a probar.",
+ "money.onItsWay": "Hace poco dijiste que sí a enviar todo esto a {to}. No sé si salió. Mira otra vez antes de volver a enviarlo.",
  "money.lookChain": "Mirar en la cadena",
  "money.lookIn": "Ya miré. Enséñame lo que hay",
  "money.notSent": "No se envió nada.",

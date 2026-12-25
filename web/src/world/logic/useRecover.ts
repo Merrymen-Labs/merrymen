@@ -17,6 +17,7 @@ import type { PrivyOwner } from "@/terminal/usePrivyOwner";
 import { privyEnabled } from "@/lib/privy-client";
 import { trustedSavedGrant } from "@/lib/saved-grant-binding";
 import { accountOfSigner } from "./account-of-signer";
+import { forgetOut, leaveOut } from "./left-out";
 import { mayHaveGone } from "./may-have-gone";
 import { whoSigns, type Hand, type KnownAccount } from "./who-signs";
 
@@ -524,11 +525,14 @@ export function useRecover({
               tokens: classHoldings.map((h) => h.token as `0x${string}`),
             }
           : undefined;
+      leaveOut(smartAccount, normalizeAddr(to));
       const r = await sweepFromBrowser(w, normalizeAddr(to) as `0x${string}`, approvedClass);
+      forgetOut(smartAccount);
       setResult(r as unknown as SweepRes);
     } catch (e) {
       setError(redact(e, w.ownerKey));
       if (mayHaveGone(e)) setUnsure(true);
+      else forgetOut(smartAccount);
       going.current = false;
     }
     setBusy(null);
@@ -699,6 +703,7 @@ export function useRecover({
     setBusy("sweeping");
     try {
       const body = { mode: "sweep", to: normalizeAddr(to), ...(plan ? told.current : {}) };
+      leaveOut(smartAccount, normalizeAddr(to));
       const r = await fetch(walletUrl("/api/recover", wallet), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -708,8 +713,12 @@ export function useRecover({
       if (!r.ok || j.error) {
         setError(j.error ?? "recovery failed.");
         if (mayHaveGone(j.error)) setUnsure(true);
+        else forgetOut(smartAccount);
         going.current = false;
-      } else setResult(j);
+      } else {
+        forgetOut(smartAccount);
+        setResult(j);
+      }
     } catch {
       setError("couldn't reach the recovery service.");
       setUnsure(true);
