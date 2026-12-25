@@ -23,7 +23,7 @@ import { describe, it } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { translateQuery, wrapSqlite } from "../../../worker/src/db";
 import { beatsOf, pillBeats, watchCount } from "../terminal/beat";
-import { alertsOf, alertsRead, emptyAlerts } from "./rail-alerts";
+import { readNews, type NewsRow, type Show } from "../world/logic/news-rows";
 import { readTheses } from "./read-theses";
 
 const SLUG = "ems76d3cncwbt3dz";
@@ -254,8 +254,14 @@ describe("the action lane is not spent on rows the gate drops", () => {
   });
 });
 
-describe("what the alerts rail makes of it", () => {
-  it("THE REVIEWER'S CASE: the rail shows the landed buy, not 'no trades'", async () => {
+/** The page of what everybody just did, showing trades alone, as it is made from this very answer. */
+function tradesOn(r: Awaited<ReturnType<typeof readTheses>>, show: Show = "trades") {
+  const n = readNews({ beats: beatsOf(r.theses, []), posts: r.theses, replies: new Map(), likes: null, tokens: [], read: r.source === "none" ? "unreadable" : "ok", tradesComplete: r.tradesComplete, show, order: "newest", nowMs: NOW * 1000 });
+  return { said: n.rows.map((x) => (x.kind === "practice" ? x.words : `${(x as NewsRow).verb} ${(x as NewsRow).what?.label}`)), state: n.state, words: n.words };
+}
+
+describe("what the page of trades makes of it", () => {
+  it("THE REVIEWER'S CASE: the page shows the landed buy, not 'no trades'", async () => {
     const refusals = Array.from({ length: 120 }, (_, i): Row => ({
       id: `c${i}`, action: "buy", symbol: "TKNB", size: 5, source: "class-route",
       reason: `Taking 5.00 USDG of TKNB; depth ${1000 + i} and rising.`, at: NOW - i * 60,
@@ -265,14 +271,16 @@ describe("what the alerts rail makes of it", () => {
       ...refusals.map((c) => ({ decision: c.id, status: "rejected", rule: "per-trade-cap" })),
       { decision: "landed", status: "landed" },
     ]);
-    assert.deepEqual(alertsOf(r.theses).map((t) => `${t.action} ${t.symbol} ${t.outcome}`), ["buy TSLA landed"]);
+    assert.deepEqual(tradesOn(r).said, ["bought TSLA"]);
   });
 
   it("a day whose only trade was the owner's own chat order says what is true about published posts", async () => {
     const chat: Row = { id: "chat", action: "buy", symbol: "TSLA", size: 5, source: "chat", reason: "owner asked in chat", at: NOW - 600 };
     const r = await read([chat], [{ decision: "chat", status: "landed" }]);
-    assert.deepEqual(alertsOf(r.theses), []);
-    assert.equal(emptyAlerts(alertsRead(r)), "No published trades in the last day.");
+    // It was a real trade, and its owner's own business. So the page speaks about what was posted and never about what was done.
+    assert.deepEqual(tradesOn(r), { said: [], state: "quiet", words: "Nobody has posted anything in the last 24 hours." });
+    const r2 = await read([chat, ...holds(1)], [{ decision: "chat", status: "landed" }]);
+    assert.deepEqual(tradesOn(r2), { said: [], state: "filtered", words: "Nobody has posted a trade in the last 24 hours." });
   });
 
   it("and a scan that stopped early does not speak for the whole day", async () => {
@@ -281,8 +289,7 @@ describe("what the alerts rail makes of it", () => {
       reason: `Copying wallet 0xdeadbeef${i.toString(16).padStart(4, "0")} into TSLA.`, at: NOW - i * 10,
     }));
     const r = await read(leaky, leaky.map((m) => ({ decision: m.id, status: "landed" })));
-    assert.deepEqual(alertsOf(r.theses), []);
-    assert.equal(emptyAlerts(alertsRead(r)), "No published trades among the latest posts.");
+    assert.deepEqual(tradesOn(r), { said: [], state: "refused", words: "We could not read every trade of the last 24 hours." });
   });
 });
 

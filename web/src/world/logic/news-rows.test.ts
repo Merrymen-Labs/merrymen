@@ -73,6 +73,21 @@ describe("one row of the news", () => {
     assert.deepEqual([said(r), r.kind, r.landed, r.turnedBack], ["Wren would buy NVDA", "idea", false, null]);
   });
 
+  it("and stays one whatever else the post says about it", () => {
+    // A decision that was never meant to be sent arrives as a buy with a coin and a size: field for field what a real buy looks like
+    // before it lands. Said as "is buying", an agent without any way to trade would announce that it trades. So this is asked first.
+    for (const action of ["buy", "sell"] as const) for (const outcome of ["landed", "reverted", "refused", "dropped", "pending"] as const) for (const outcomeText of [IN_FLIGHT_TEXT, outcomeOf("landed", null).text]) {
+      const r = row(bought("Wren", 4, { action, shadow: true, outcome, outcomeText })); assert.deepEqual([said(r), r.kind, r.landed, r.arrives, r.turnedBack], [`Wren would ${action} NVDA`, "idea", false, false, null], outcome);
+    }
+  });
+
+  it("an order that was never sent is not on its way", () => {
+    // Both are filed as "pending": an order that waits for the chain, and a decision that nothing was ever sent for.
+    const { outcome, text } = outcomeOf(null, null); assert.deepEqual([outcome, text, outcomeOf("submitted", null).text], ["pending", "no trade came of it", IN_FLIGHT_TEXT]);
+    for (const [action, verb] of [["buy", "tried to buy"], ["sell", "tried to sell"]] as const) { const r = row(bought("Wren", 4, { action, outcome, outcomeText: text })); assert.deepEqual([said(r), r.landed, r.turnedBack], [`Wren ${verb} NVDA`, false, "no trade came of it"]); }
+    assert.equal(said(row(trade("Wren", 4, "submitted", { action: "sell" }))), "Wren is selling NVDA");
+  });
+
   it("tells an idea, a wait and put-away cash apart from a trade", () => {
     const of = (p: FeedRow) => { const r = row(p); return [said(r), r.kind, r.landed]; };
     assert.deepEqual(of(post("Wren", 4)), ["Wren wrote", "idea", false]);
