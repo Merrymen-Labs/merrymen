@@ -25,7 +25,7 @@ const PATHS: Record<string, Omit<Here, "open">> = {
   "/settings": at("settings"), "/wardrobe": at("settings", "face"),
 };
 /** What a # opens where it does more than scroll: a hill of its own. */
-const OPENS: Record<string, string> = { "home#holdings": "holdings", "home#trades": "trades", "home#wants": "wants", "home#play": "play", "home#stop": "stop", "talk#trades": "trades", "permission#permission-security": "end" };
+const OPENS: Record<string, string> = { "home#holdings": "holdings", "home#trades": "trades", "home#wants": "wants", "home#play": "play", "home#stop": "stop", "home#start": "start", "talk#trades": "trades", "permission#permission-security": "end" };
 const LATE = /^#(trade|wish)-(.{1,200})$/;
 
 const plain = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };

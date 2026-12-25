@@ -118,6 +118,8 @@ export function useStartAgain({ account, accountFailed = false, refreshAccount, 
     },
     /** The account the agent had, where this sign-in does not open it: say so before the bow. Null too when nobody could name one. */
     oldAccount: last?.owner && signer && last.owner.toLowerCase() !== signer ? last : null,
+    /** It is the account the agent had that starts again. False too when nobody could name the old one: then say what a recovery key would mean. */
+    sameAccount: !!signer && last?.owner?.toLowerCase() === signer,
     readAgain: () => { refreshAccount(); setTries((n) => n + 1); },
     /** Signed, but the service did not take it: hands the same permission over again. */
     retry: make.retryActivation,

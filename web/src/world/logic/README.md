@@ -2247,6 +2247,8 @@ The two pockets of the Money page are not in here: they are `account.status.bala
 
 `useStartAgain({ account, accountFailed, refreshAccount })`. Mount it in what shows a **stopped** agent, once, above what animates. It has [`useCreate`](#usecreate-a-first-agent) inside: never mount another one beside it.
 
+**Signed on one page only, `/home#start`** (`places/home/start-page.tsx`). Home itself only leads there: what stands on it comes and goes with every look at the account. The page stays through all of it, says of an agent that is not stopped that it runs, and leads home. Lead to it from anywhere with a plain link.
+
 | `phase` | What is true | What to draw (`START` in `stop-words.ts`) |
 |---|---|---|
 | `"none"` | The agent is live, or nobody is signed in | No bow |
@@ -2268,6 +2270,7 @@ The two pockets of the Money page are not in here: they are `account.status.bala
 | `strategy`, `basket` | | Its old way of trading, read from the settings, and signed anew |
 | `circleShort`, `energyShort`, `tier` | | What it will lack, as in `useCreate`. Say it before the bow |
 | `oldAccount` | `{ smartAccount, chainId, … } \| null` | The account the agent had, when this sign-in does not open it. The bow makes another one, and the money in the old one does not come along |
+| `sameAccount` | `boolean` | It is known to be the agent's own account that starts again. False too when nobody could name the old one |
 | `status`, `error`, `grant` | `string \| null` twice, `Grant \| null` | What it is doing, what went wrong, the new permission |
 
 **The bow in `"number"` is a consent to real money**, the same one as `goLive` of [`useCreate`](#usecreate-a-first-agent). So the words that have to stand before that press (there, "Before which press which words must stand", 1 and 2) stand here too, made from `limits`, `strategy` and `basket`, and `circleShort` and `energyShort` when they are truthy. In `"renew"` the page it opens says them.
@@ -2276,7 +2279,7 @@ The two pockets of the Money page are not in here: they are `account.status.bala
 
 The bow is deaf for a second after it appears. Beside it stands *Take money out* with "I have a recovery key": an account that was made with a recovery key does not come back by a sign-in, that makes a new one.
 
-**With an `oldAccount`** that is so for certain. Then `elsewhere` stands above the bow, with `oldAccount.smartAccount` whole, and *Take money out* comes first: `/withdraw` finds that account by itself and asks for its key. Null promises nothing, because nobody may have been able to name one: the small line beside the bow stays.
+**With an `oldAccount`** that is so for certain. Then `elsewhere` stands above the bow, with `oldAccount.smartAccount` whole, and *Take money out* comes first: `/withdraw` finds that account by itself and asks for its key. Null promises nothing, because nobody may have been able to name one: until `sameAccount` is true the small line beside the bow stays (`keyed`).
 
 ---
 

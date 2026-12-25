@@ -1,28 +1,41 @@
 "use client";
 /**
- * STARTING AGAIN, on Home's hill, by one bow. Where this browser holds the old permission it is renewed on its own page;
- * where it does not, a new one is signed here under the same name and way of trading. What will be spendable is written
- * under the bow before it is drawn.
+ * STARTING AGAIN, as it stands on Home while the agent is stopped. One press leads on, and nothing here signs: where this
+ * browser holds the old permission it is the page that renews it, everywhere else /home#start (start-page.tsx). Money in an
+ * account this sign-in does not open comes first, because starting again leaves it where it is.
  */
 import { useFrame, useOwner } from "../../frame/frame";
-import { Aside, Bow, Gold, Say, Trouble, Why } from "../../kit";
+import { Bow, Gold, Plate, Trouble, Why } from "../../kit";
 import { amount } from "../../logic/amount";
 import { START } from "../../logic/stop-words";
-import { useStartAgain } from "../../logic/useStartAgain";
+import { RENEW, useStartAgain, type StartAgain } from "../../logic/useStartAgain";
 import { useWords } from "../../words";
 import { HOME } from "./words";
 
+export const AGAIN = "/home#start";
+
 export default function Start() {
-  const { account, accountFailed, refreshAccount } = useOwner(), { go } = useFrame(), say = useWords("home", HOME), start = useWords("start", START), it = useStartAgain({ account, accountFailed, refreshAccount }), { phase, limits, error } = it;
-  const out = <Gold small href="/withdraw">{say("takeOut")}</Gold>, ask = limits ? start("ask", { buy: amount(limits.perTradeUsdg), day: amount(limits.dailyUsdg) }) : null;
-  return <div className="home-start">
-    {phase === "checking" || phase === "none" ? <p className="mw-quiet" role="status">{say("reading")}</p>
-      : phase === "unread" ? <Trouble onRetry={it.readAgain}>{start("unread")}</Trouble>
-      : phase === "connect" ? <><Why lines={3}>{start("connect")}</Why><Bow small onDraw={() => go("/create")}>{start("bow")}</Bow></>
-      : phase === "signing" ? <Say as="p" size="s">{it.status || start("signing")}</Say>
-      : phase === "signed" ? <Say as="p" size="s">{start("signed")}</Say>
-      : phase === "not-stored" ? <Trouble onRetry={() => void it.retry()}>{error || start("notStored")}</Trouble>
-      : <>{ask && <Why>{ask}</Why>}<Bow onDraw={it.startAgain} disabled={phase === "number" && !limits} why={phase === "number" && !limits ? start("numbers") : undefined}>{start("bow")}</Bow><Why quiet>{start(phase === "renew" ? "renew" : "number")}</Why>{phase === "number" && <Aside href="/create">{start("other")}</Aside>}{error && <p className="mw-warned" role="alert">{error}</p>}</>}
-    <p className="home-row">{out}</p>
-  </div>;
+  const o = useOwner(), { low } = useFrame(), say = useWords("home", HOME), start = useWords("start", START), it = useStartAgain({ account: o.account, accountFailed: o.accountFailed, refreshAccount: o.refreshAccount });
+  switch (it.phase) {
+    case "unread": return <div className="home-start"><Unread it={it} /></div>;
+    case "renew": return <div className="home-start"><Renew it={it} /></div>;
+    // Whether the wallet of the sign-in is here yet makes no difference before the page that needs it is open.
+    case "connect": case "number": return <div className="home-start">{it.oldAccount
+      ? <><Why lines={/* in the lowest window the board below has to be in sight too */ low === 2 ? 2 : 4}>{start("elsewhere")}</Why><Plate href="/withdraw">{say("takeOut")}</Plate><p className="home-row"><Gold small href={AGAIN}>{start("bow")}</Gold></p></>
+      : <><Plate href={AGAIN}>{start("bow")}</Plate><p className="home-row"><Out /></p></>}</div>;
+    default: return <div className="home-start"><Reading /></div>;
+  }
+}
+
+export const Reading = () => <p className="mw-quiet" role="status">{useWords("home", HOME)("reading")}</p>;
+export const Out = () => <Gold small href="/withdraw">{useWords("home", HOME)("takeOut")}</Gold>;
+/** The page with the permission this browser holds: a full load, because what is open there was read before the stop. */
+export const Permission = () => <Gold small href={RENEW}>{useWords("start", START)("page")}</Gold>;
+
+export function Unread({ it }: { it: StartAgain }) {
+  const start = useWords("start", START); return <><Trouble onRetry={it.readAgain}>{start("unread")}</Trouble><p className="home-row"><Out /><Permission /></p></>;
+}
+export function Renew({ it }: { it: StartAgain }) {
+  const start = useWords("start", START), { limits } = it;
+  return <>{limits && <Why>{start("ask", { buy: amount(limits.perTradeUsdg), day: amount(limits.dailyUsdg) })}</Why>}<Bow onDraw={it.startAgain}>{start("bow")}</Bow><Why quiet>{start("renew")}</Why><p className="home-row"><Out /></p></>;
 }

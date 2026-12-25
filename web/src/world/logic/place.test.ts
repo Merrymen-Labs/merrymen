@@ -28,7 +28,7 @@ const MAP: [address: string, opens: string][] = [
   ["/grant?wallet=perps", "money/perps#permission"], ["/create?for=perps", "money/perps#permission"], ["/deposit?wallet=perps", "money/perps#no-deposit"], ["/withdraw?wallet=perps", "money/perps-out"], ["/perps?wallet=perps", "money/perps"],
   ["/agent#trades", "home/trades"], ["/deposit#ether", "money/in#ether"],
   // New ones, for what had no address of its own.
-  ["/home#holdings", "home/holdings"], ["/home#trades", "home/trades"], ["/home#wants", "home/wants"], ["/home#play", "home/play"], ["/home#look", "settings/face"], ["/home#stop", "home/stop"], ["/home#trade-7%3Alanded", "home/trade:7:landed"], ["/home#wish-12", "home/wants:12"],
+  ["/home#holdings", "home/holdings"], ["/home#trades", "home/trades"], ["/home#wants", "home/wants"], ["/home#play", "home/play"], ["/home#look", "settings/face"], ["/home#stop", "home/stop"], ["/home#start", "home/start"], ["/home#trade-7%3Alanded", "home/trade:7:landed"], ["/home#wish-12", "home/wants:12"],
 ];
 
 for (const [address, opens] of MAP) test(`${address} opens ${opens}`, () => assert.equal(at(address), opens));
@@ -55,7 +55,7 @@ test("what a link of ours opens is what it names", () => {
 
 test("back without anything behind it goes to the front of the place, and from there Home", () => {
   const up = (s: string) => { const u = new URL(s, "https://app.example"); return upFrom(hereOf(u.pathname, u.hash, u.search, { solana: true, perps: true })); };
-  assert.deepEqual([up("/t/0xabc"), up("/deposit"), up("/wardrobe"), up("/a/x"), up("/agent"), up("/markets"), up("/home#trades")], ["/markets", "/money", "/settings", "/leaders", "/home", "/home", "/home"]);
+  assert.deepEqual([up("/t/0xabc"), up("/deposit"), up("/wardrobe"), up("/a/x"), up("/agent"), up("/markets"), up("/home#trades"), up("/home#start")], ["/markets", "/money", "/settings", "/leaders", "/home", "/home", "/home", "/home"]);
   assert.equal(samePage(hereOf("/settings", "#telegram"), hereOf("/settings", "#x-posting")), true); assert.equal(samePage(hereOf("/t/a"), hereOf("/t/b")), false);
 });
 

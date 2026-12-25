@@ -4,7 +4,11 @@
 .home-dim { color: var(--quiet); } .home-when { position: absolute; left: 0; right: 0; top: -25px; display: flex; justify-content: center; pointer-events: none; } .home-said { position: relative; }
 .home-do { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 30px; margin-top: 8px; min-height: 44px; } .home-do > .mw-bow-box, .home-do > .mw-plate-box { flex-basis: 100%; display: flex; justify-content: center; } .home-do > .mw-gold { padding: 9px 0; }
 .home-steps { margin: 8px -14px 0; } .home-steps .mw-stones { gap: 0 5px; padding-bottom: 2px; } .home-steps .mw-stone { min-height: 45px; padding: 5px 13px 11px 31px; font-size: 14px; } .home-steps .mw-stone[data-state=missing]:not(.mw-stone-at) { padding-inline: 15px; } .home-steps .mw-stone-m { left: 11px; top: calc(50% - 13px); width: 17px; height: 17px; }
-.home-start { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; } .home-start .mw-why { margin-top: 0; } .home-row { margin: 0; padding: 8px 0; }
+.home-start { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; } .home-start .mw-why { margin-top: 0; }
+/* starting again: golden words beside each other keep apart, and where they don't fit each has a line of its own */
+.home-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 30px; margin: 0; padding: 8px 0; }
+.home-old { padding-top: 8px; margin-bottom: 14px; } .home-numbers { display: flex; flex-wrap: wrap; gap: 10px 24px; max-width: 420px; margin: 12px auto 16px; } .home-numbers > * { flex: 1 1 140px; } .home-numbers .mw-quill-l { max-width: none; white-space: nowrap; }
+.home-begin .fi-one { margin-top: 10px; } .mw .home-begin:focus-visible { outline: none; box-shadow: none; }
 
 .home-sky .mw-big { max-width: 350px; margin: 0 auto; }
 .home-under > span { white-space: nowrap; }

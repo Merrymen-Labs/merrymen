@@ -268,6 +268,17 @@ describe("the account the agent had", () => {
     }
   });
 
+  it("that it is the same one is only said where its owner is known to be this sign-in", async () => {
+    for (const [last, same] of [[{ ...KEYED, owner: `0x${"A1".repeat(20)}` }, true], [KEYED, false], [{ ...KEYED, owner: undefined }, false], [undefined, false]] as const) {
+      await ui.remount(createElement(Hill, { account: stopped(ME, last) })); await settle();
+      assert.deepEqual([bow.phase, bow.sameAccount], ["number", same]);
+    }
+    // Nobody signs here yet, so nobody knows whose it is.
+    signer = null;
+    await ui.remount(createElement(Hill, { account: { session: { hosted: false, address: null }, status: { exists: false, ...{ last: { ...KEYED, owner: undefined } } } } })); await settle();
+    assert.equal(bow.sameAccount, false);
+  });
+
   it("nothing is said where the old permission is renewed, or where the agent is live: the account stays", async () => {
     copies = [OLD];
     await show(stopped(ME, KEYED));
@@ -326,6 +337,9 @@ describe("a full load", () => {
   });
   it("every hole in the words has its filling", () => {
     assert.equal(fill(START.ask, { buy: "$10", day: "$50" }), "I may spend real money again. $10 a buy, $50 a day.");
-    for (const words of Object.values(START)) assert.doesNotMatch(fill(words, { buy: "$10", day: "$50" }), /[{}]|\u2014/);
+    // The holes each sentence has, and no other: a hole nobody fills would stand on the page as it is written.
+    const holes = { buy: "$10", day: "$50", n: 5, date: "24 Jan", name: "Shogun", usd: "$10", need: "200,000", held: "1,200", fall: 5, ops: 24, key: "" };
+    for (const words of Object.values(START)) assert.doesNotMatch(fill(words, holes), /[{}]|\u2014/);
+    assert.deepEqual([...new Set(Object.values(START).flatMap((w) => [...w.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!)))].sort(), Object.keys(holes).sort());
   });
 });
