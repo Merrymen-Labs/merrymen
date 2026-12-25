@@ -110,6 +110,7 @@ import {
 import { createSponsor } from "./paymaster";
 import { FeeSponsor, bringsHome, nobodyPays, paidItself, sponsorSaidNo } from "./fee-payer";
 import { outside } from "./fleet-wrong";
+import { Aside } from "./model-wait";
 import { fillFromDeltas, netTokenDeltas, slippageBpsAgainst, type ReceiptLog } from "./fills";
 import { belowFloorBps, checkDelivery, describeDelivery } from "./delivery";
 import { classifyRevert, suppressionKey, suppressionLegs } from "./revert";
@@ -5977,6 +5978,15 @@ async function main() {
   const tickBook = createTickBook();
   let nextBrainReviewAt: number | null = null;
   let nextMarketReviewAt: number | null = null;
+  /** Did this tick place an order of the Brain's? Then its holdings are out of date for the strategy. Reset by every tick. */
+  let brainOrderAccepted = false;
+  /**
+   * A REVIEW BESIDE THE LOOP. The tick that asks waits a moment and goes on to
+   * the stops, the exits and the owner's orders; a later tick acts on the
+   * answer, by what `act` checks then (model-wait.ts Aside).
+   */
+  const review = new Aside<ShadowOutcome>();
+  let lateReview: { armed: ActiveAgent; askedAt: number; act: (outcome: ShadowOutcome) => Promise<void> } | null = null;
   let quietReview: (() => Promise<void>) | null = null;
   let reviewPreparationMs = 0;
   const marketReviewClocks = new Map<string, MarketReviewClock>();
@@ -12517,7 +12527,7 @@ async function main() {
     // tickPlan, where a test runs it) rather than a flag tested inline.
     const plan = tickPlan(commandTick ? "command" : nominationTick ? "nomination" : "regular");
     const tickStartedAt = Date.now();
-    let brainOrderAccepted = false;
+    brainOrderAccepted = false;
     const fastTrencher = cfg.strategy === "trencher" && cfg.trencherFastEnabled;
     const trenchContext = fastTrencher && active ? `${active.agentId}:${paperActive() ? "paper" : "live"}:${active.grant.grantedAt}:${cfg.brainUrl}` : "";
     // A NEW CONTEXT ENDS EVERY REVIEW IN FLIGHT, so every nomination waiting on
@@ -14294,13 +14304,33 @@ async function main() {
     // skipped, so the reason it was skipped is filed (decision-funnel.ts):
     // `book-incomplete` in particular was a silence that lasted as long as
     // one holding's cost stayed unknown.
+    //
+    // FIRST, A REVIEW THAT HAS COME BACK SINCE ITS TICK WENT ON. Acted on only
+    // for the account it was asked for, on a whole book, and while it is young:
+    // five minutes later it is about another market.
+    const reviewWasOpen = lateReview !== null;
+    if (lateReview && plan.brain) {
+      try {
+        const came = review.late();
+        if (!came) nextBrainReviewAt = Math.floor(Date.now() / 1000) + 20;
+        else {
+          const { armed, askedAt, act } = lateReview;
+          lateReview = null;
+          if (armed === active && !bookIncomplete && Date.now() - askedAt < 5 * 60_000) await act(came.value);
+          else console.log(`[${short(agentId)}] [brain] an answer that came too late to act on is left aside`);
+        }
+      } catch (e) {
+        lateReview = null;
+        console.log(`[${short(agentId)}] [brain] skipped (${e instanceof Error ? e.message : String(e)})`);
+      }
+    }
     if (fastTrencher) funnel.block(trenchReviewBlock({ brainConfigured: !!(cfg.brainUrl && cfg.brainToken), bookIncomplete, brainTick: plan.brain, reviewsOpen: energyNow.reviews.open }));
     // NEVER ON A PERPS WALLET'S WORKER. The Brain reviews tokens and its live
     // mode submits Spot buys; both of its variables accept `all`, so a fleet- or
     // machine-wide value would otherwise have the Perps wallet spend its perp
     // collateral on tokens. The hosted child is not even given the variables
     // (orchestrator.ts childEnv); this is the worker's own refusal.
-    if (cfg.workerWallet !== "perps" && (fastTrencher || shadowBrainEnabledFor(agentId) || brainLiveEnabledFor(agentId)) && cfg.brainUrl && cfg.brainToken && !bookIncomplete && plan.brain && energyNow.reviews.open) {
+    if (cfg.workerWallet !== "perps" && (fastTrencher || shadowBrainEnabledFor(agentId) || brainLiveEnabledFor(agentId)) && cfg.brainUrl && cfg.brainToken && !bookIncomplete && (fastTrencher || !reviewWasOpen) && plan.brain && energyNow.reviews.open) {
       try {
         const epochNow = await getAgentEpoch(agentId);
         const netContrib = await durableNetContributions(agentId);
@@ -14988,8 +15018,9 @@ async function main() {
               }).then(outcome => { if (flowLensRefused(Boolean(flow?.lens), outcome)) flowLensProbe.invalidate(); tgNoteReview(focus.token, outcome); return outcome; }); },
               m => console.log(`[trencher] ${m}`));
           }
-          const outcome: ShadowOutcome = fastTrencher ? { ran: false, why: "Trencher Brain review runs off the trading tick", nextReviewAt: Math.floor(Date.now() / 1000) + 60, trigger: { fire: false, reason: null, detail: "background review", candidates: [] } } : await runShadow(
-            { url: cfg.brainUrl, token: cfg.brainToken, timeoutMs: 90_000 },
+          const host = { url: cfg.brainUrl, token: cfg.brainToken, timeoutMs: 90_000 };
+          const answered: { value: ShadowOutcome } | null = fastTrencher ? { value: { ran: false, why: "Trencher Brain review runs off the trading tick", nextReviewAt: Math.floor(Date.now() / 1000) + 60, trigger: { fire: false, reason: null, detail: "background review", candidates: [] } } } : await review.ask(async () => runShadow(
+            host,
             inputs,
             (m) => console.log(`[${short(agentId)}] ${m}`),
             // The coin's name when the focus is a discovered coin; a stock has
@@ -14997,147 +15028,156 @@ async function main() {
             // And the review is claimed against today's energy — refused, it
             // returns nextReviewAt null, never a past deadline to spin on.
             { ...reviewRecord({ displayName: await decisionName(agentId, focus.symbol) }), admit: claimReview },
-          );
-          nextBrainReviewAt = outcome.nextReviewAt;
-          if (!outcome.ran) console.log(`[${short(agentId)}] [brain] asleep — ${outcome.why}`);
-          // WHICH QUESTION WAS ASKED. "Should I trim what I hold" and "is this
-          // worth opening" produce the same words in a decision row and are
-          // entirely different observations, so the trace has to say which.
-          else {
-            // WHAT IT WAS ASKED, AND WHAT IT HAD TO ANSWER WITH. A run that
-            // reports no-data because the oracle refused and one that reports
-            // it because nobody asked look identical in a decision row, and
-            // they are the two states this whole exercise exists to separate.
-            const series = technicalSeries
-              ? `${technicalSeries.series.points} rounds over ` +
-                `${Math.round(technicalSeries.series.spanSec / 3600)}h`
-              : history.read
-                ? "no rounds published for this feed"
-                : "the feed history could not be read";
-            // WHICH KIND OF NOTHING, in the line an operator actually reads.
-            // `not-fetched` is our own gap and must never be quietly reported
-            // as an absence of news; the age says whether a "quiet window" was
-            // measured minutes or hours ago.
-            const fetched = research.news.fetchedAt;
-            const newsAge = fetched > 0 ? `${Math.round((Date.now() / 1000 - fetched) / 60)}m old` : "never fetched";
-            console.log(
-              `[${short(agentId)}] [brain] about ${focusLabel(focus)} · technical: ${series} · ` +
-                `news: ${desk.coverage} (${desk.itemCount} story/stories, ${newsAge})`,
-            );
-          }
-          // ── AND, FOR AN AGENT THE OWNER NAMED, IT MAY ACT ────────────────
-          //
-          // THE ONE CALL SITE. brain-shadow.ts was built on "execution is
-          // disconnected by ABSENCE, not by a flag... a future version that
-          // connects execution has to ADD an import, which is a reviewable act".
-          // This is that act, and it keeps the property rather than spending it:
-          // the shadow modules still import nothing executable, and neither does
-          // brain-live.ts — it returns three scalars. The connection lives HERE,
-          // in the file where every other execution decision already lives, and
-          // goes through `submitChatTrade`, the SAME wall-checked path an owner's
-          // own typed order takes. There is no second execution path and no
-          // bypass flag anywhere.
-          //
-          // GATED ON ITS OWN ALLOWLIST, DEFAULTING TO NOBODY. Reusing
-          // MERRYMEN_BRAIN_SHADOW would have turned every agent enrolled to be
-          // WATCHED into one that SPENDS, retroactively, for owners who agreed
-          // to the first thing and were never asked about the second.
-          //
-          // BOUNDED BY THE CEILING THAT ALREADY BOUNDS MODEL-DRIVEN TRADES on
-          // this agent — `llmMaxActionUsdg`, min'd against the sealed per-trade
-          // cap exactly as the strategist's own ceiling is. min() can only
-          // tighten; nothing here can raise what an agent may spend.
-          // `result.ok` first: a refused, unreachable or malformed run carries
-          // no decision at all, and a run that could not happen must never be
-          // read as one that decided nothing.
-          // WHAT THE ANALYSTS HAD, kept for the fill that may follow.
-          //
-          // Recorded whatever the verdict was — a hold that becomes a buy two
-          // ticks later was still reasoned from this material — and recorded
-          // outside the live arm, so a shadow agent's grades are ready the day
-          // its owner turns execution on.
-          //
-          // A lens is kept only if it ANSWERED. `no-data`, `parse-failed` and
-          // the other failure arms are absent rather than zero: four broken
-          // analysts must not read as a considered view of thin evidence.
-          if (outcome.ran && outcome.result.ok) {
-            const dd = outcome.result.decision;
-            // The kind the ledger recorded, not the Brain's: a hold on a stale
-            // mark is kept private, so it must not defer the public review.
-            if (publishesAView(dd, { name: cfg.agentName || "Merryman", source: inputs.decisionSource }, inputs.market)) {
-              reviewClock(agentId).noteDecision(Math.floor(Date.now() / 1000));
+          ));
+          const act = async (outcome: ShadowOutcome): Promise<void> => {
+            if (!active) return;
+            nextBrainReviewAt = outcome.nextReviewAt;
+            if (!outcome.ran) console.log(`[${short(agentId)}] [brain] asleep — ${outcome.why}`);
+            // WHICH QUESTION WAS ASKED. "Should I trim what I hold" and "is this
+            // worth opening" produce the same words in a decision row and are
+            // entirely different observations, so the trace has to say which.
+            else {
+              // WHAT IT WAS ASKED, AND WHAT IT HAD TO ANSWER WITH. A run that
+              // reports no-data because the oracle refused and one that reports
+              // it because nobody asked look identical in a decision row, and
+              // they are the two states this whole exercise exists to separate.
+              const series = technicalSeries
+                ? `${technicalSeries.series.points} rounds over ` +
+                  `${Math.round(technicalSeries.series.spanSec / 3600)}h`
+                : history.read
+                  ? "no rounds published for this feed"
+                  : "the feed history could not be read";
+              // WHICH KIND OF NOTHING, in the line an operator actually reads.
+              // `not-fetched` is our own gap and must never be quietly reported
+              // as an absence of news; the age says whether a "quiet window" was
+              // measured minutes or hours ago.
+              const fetched = research.news.fetchedAt;
+              const newsAge = fetched > 0 ? `${Math.round((Date.now() / 1000 - fetched) / 60)}m old` : "never fetched";
+              console.log(
+                `[${short(agentId)}] [brain] about ${focusLabel(focus)} · technical: ${series} · ` +
+                  `news: ${desk.coverage} (${desk.itemCount} story/stories, ${newsAge})`,
+              );
             }
-            const answered = (dd.analyst_views ?? [])
-              .filter((v) => v.direction === "buy" || v.direction === "sell" || v.direction === "hold")
-              .filter((v) => Number.isFinite(v.evidence_strength))
-              .map((v) => ({ lens: v.lens, evidenceStrength: v.evidence_strength }));
-            brainGrade.set(dd.symbol, {
-              evidence: answered,
-              economics: dd.economics ?? null,
-              at: Math.floor(Date.now() / 1000),
-            });
-          }
-          if (plan.kind !== "nomination" && !fastTrencher && outcome.ran && outcome.result.ok && brainLiveEnabledFor(agentId) && !isPaused()) {
-            const d = outcome.result.decision;
-            const ceiling = Math.min(cfg.llmMaxActionUsdg, Number(active.limits.perTradeUsdg) / 1e6);
-            const want = orderFromDecision(d, { maxUsdg: ceiling, minUsdg: BRAIN_MIN_TRADE_USDG });
-            // A BRAIN BUY IS A NEW TRADE THIS AGENT STARTS ON ITS OWN, so it is
-            // claimed against today's energy HERE — at the one Brain call site,
-            // never inside submitChatTrade, which is also the owner's path and
-            // must not know energy exists. A sell is never claimed. Withheld:
-            // console only and no refusal row — a withheld buy is account
-            // state, and a `rejected` row would put it on the public tape.
-            const energyClaim = want.ok && want.order.side === "buy" ? await claimEntry() : null;
-            if (!want.ok) {
-              // A hold has no execution outcome. A proposed order refused by
-              // sizing or a gate still belongs in its original decision's history.
-              if (d.action !== "hold") await recordDecisionRefusal(d.decision_id, agentId, want.why);
-              console.log(`[${short(agentId)}] [brain] not acting — ${want.why}`);
-            } else if (energyClaim && !energyClaim.ok) {
-              // THE DECISION ROW IS ALREADY WRITTEN, and this leaves it with no
-              // outcome — accepted, not overlooked. runShadow persisted the BUY
-              // before this line could run, and the only per-decision history
-              // this repo has, recordDecisionRefusal, writes a `rejected` trade
-              // row: the public tape, which an energy refusal must never reach.
-              // There is no private equivalent to write instead. The gap is
-              // narrow: with entries closed the review is held to tokens already
-              // held (energyEntriesClosed above), so this arm is a buy-more of a
-              // held position, or a claim that lost to the plan read at the top
-              // of the tick. The owner hears it through today's energy notice
-              // (withholdEntry); the console line names the order.
-              console.log(`[${short(agentId)}] [brain] not acting — energy: today's new trades are used up (${want.order.side} ${want.order.symbol})`);
-              await withholdEntry(agentId);
-            } else {
-              const o = want.order;
-              console.log(`[${short(agentId)}] [brain] acting — ${o.side} ${o.usdgAmount} USDG ${o.symbol}`);
-              // SOURCE "brain", NEVER "chat". Filing this as chat would put the
-              // owner's name on a decision they did not make, in the one table
-              // the public feed reads for attribution — and brain-shadow.ts
-              // refuses the mirror image of that for the same reason.
-              // ONE DECISION, CARRIED. `persist` already wrote the pre-trade
-              // thesis under d.decision_id, so the id travels with the order and
-              // ensureDecision reuses it — the trade, the fill and the outcome
-              // all attach to the row that holds the belief. Without this the
-              // executor minted a second decision and the thesis was orphaned.
-              const r = await submitChatTrade(o.side, o.symbol, o.usdgAmount, {
-                source: "brain",
-                reason: d.thesis?.slice(0, 500) || `brain decided to ${o.side} ${o.symbol}`,
-                decisionId: d.decision_id,
-                provenance: "brain",
+            // ── AND, FOR AN AGENT THE OWNER NAMED, IT MAY ACT ────────────────
+            //
+            // THE ONE CALL SITE. brain-shadow.ts was built on "execution is
+            // disconnected by ABSENCE, not by a flag... a future version that
+            // connects execution has to ADD an import, which is a reviewable act".
+            // This is that act, and it keeps the property rather than spending it:
+            // the shadow modules still import nothing executable, and neither does
+            // brain-live.ts — it returns three scalars. The connection lives HERE,
+            // in the file where every other execution decision already lives, and
+            // goes through `submitChatTrade`, the SAME wall-checked path an owner's
+            // own typed order takes. There is no second execution path and no
+            // bypass flag anywhere.
+            //
+            // GATED ON ITS OWN ALLOWLIST, DEFAULTING TO NOBODY. Reusing
+            // MERRYMEN_BRAIN_SHADOW would have turned every agent enrolled to be
+            // WATCHED into one that SPENDS, retroactively, for owners who agreed
+            // to the first thing and were never asked about the second.
+            //
+            // BOUNDED BY THE CEILING THAT ALREADY BOUNDS MODEL-DRIVEN TRADES on
+            // this agent — `llmMaxActionUsdg`, min'd against the sealed per-trade
+            // cap exactly as the strategist's own ceiling is. min() can only
+            // tighten; nothing here can raise what an agent may spend.
+            // `result.ok` first: a refused, unreachable or malformed run carries
+            // no decision at all, and a run that could not happen must never be
+            // read as one that decided nothing.
+            // WHAT THE ANALYSTS HAD, kept for the fill that may follow.
+            //
+            // Recorded whatever the verdict was — a hold that becomes a buy two
+            // ticks later was still reasoned from this material — and recorded
+            // outside the live arm, so a shadow agent's grades are ready the day
+            // its owner turns execution on.
+            //
+            // A lens is kept only if it ANSWERED. `no-data`, `parse-failed` and
+            // the other failure arms are absent rather than zero: four broken
+            // analysts must not read as a considered view of thin evidence.
+            if (outcome.ran && outcome.result.ok) {
+              const dd = outcome.result.decision;
+              // The kind the ledger recorded, not the Brain's: a hold on a stale
+              // mark is kept private, so it must not defer the public review.
+              if (publishesAView(dd, { name: cfg.agentName || "Merryman", source: inputs.decisionSource }, inputs.market)) {
+                reviewClock(agentId).noteDecision(Math.floor(Date.now() / 1000));
+              }
+              const answered = (dd.analyst_views ?? [])
+                .filter((v) => v.direction === "buy" || v.direction === "sell" || v.direction === "hold")
+                .filter((v) => Number.isFinite(v.evidence_strength))
+                .map((v) => ({ lens: v.lens, evidenceStrength: v.evidence_strength }));
+              brainGrade.set(dd.symbol, {
+                evidence: answered,
+                economics: dd.economics ?? null,
+                at: Math.floor(Date.now() / 1000),
               });
-              brainOrderAccepted = tradeConsumesSnapshot(r.executionStatus);
-              // No trade came of it (refused, or never sent): the claim goes back.
-              if (!brainOrderAccepted) await refundEntry(energyClaim);
-              await addEvent(agentId, r.ok ? "ok" : "warn", `brain: ${r.line}`);
             }
-          } else if (plan.kind !== "nomination" && !fastTrencher && outcome.ran && outcome.result.ok && outcome.result.decision.action !== "hold") {
-            // SAID, NOT SILENT. A Brain BUY on an agent outside the live
-            // allowlist (or paused) is a thought by design, but it used to leave
-            // no line at all — Gary logged 8 of 8 `[brain] BUY NVDA` on
-            // 2026-09-26 with nothing after them, which reads exactly like a
-            // decision the executor lost.
-            const why = isPaused() ? "the agent is paused" : "Brain orders are not enabled for this agent (shadow only)";
-            console.log(`[${short(agentId)}] [brain] not acting — ${why}`);
+            if (plan.kind !== "nomination" && !fastTrencher && outcome.ran && outcome.result.ok && brainLiveEnabledFor(agentId) && !isPaused()) {
+              const d = outcome.result.decision;
+              const ceiling = Math.min(cfg.llmMaxActionUsdg, Number(active.limits.perTradeUsdg) / 1e6);
+              const want = orderFromDecision(d, { maxUsdg: ceiling, minUsdg: BRAIN_MIN_TRADE_USDG });
+              // A BRAIN BUY IS A NEW TRADE THIS AGENT STARTS ON ITS OWN, so it is
+              // claimed against today's energy HERE — at the one Brain call site,
+              // never inside submitChatTrade, which is also the owner's path and
+              // must not know energy exists. A sell is never claimed. Withheld:
+              // console only and no refusal row — a withheld buy is account
+              // state, and a `rejected` row would put it on the public tape.
+              const energyClaim = want.ok && want.order.side === "buy" ? await claimEntry() : null;
+              if (!want.ok) {
+                // A hold has no execution outcome. A proposed order refused by
+                // sizing or a gate still belongs in its original decision's history.
+                if (d.action !== "hold") await recordDecisionRefusal(d.decision_id, agentId, want.why);
+                console.log(`[${short(agentId)}] [brain] not acting — ${want.why}`);
+              } else if (energyClaim && !energyClaim.ok) {
+                // THE DECISION ROW IS ALREADY WRITTEN, and this leaves it with no
+                // outcome — accepted, not overlooked. runShadow persisted the BUY
+                // before this line could run, and the only per-decision history
+                // this repo has, recordDecisionRefusal, writes a `rejected` trade
+                // row: the public tape, which an energy refusal must never reach.
+                // There is no private equivalent to write instead. The gap is
+                // narrow: with entries closed the review is held to tokens already
+                // held (energyEntriesClosed above), so this arm is a buy-more of a
+                // held position, or a claim that lost to the plan read at the top
+                // of the tick. The owner hears it through today's energy notice
+                // (withholdEntry); the console line names the order.
+                console.log(`[${short(agentId)}] [brain] not acting — energy: today's new trades are used up (${want.order.side} ${want.order.symbol})`);
+                await withholdEntry(agentId);
+              } else {
+                const o = want.order;
+                console.log(`[${short(agentId)}] [brain] acting — ${o.side} ${o.usdgAmount} USDG ${o.symbol}`);
+                // SOURCE "brain", NEVER "chat". Filing this as chat would put the
+                // owner's name on a decision they did not make, in the one table
+                // the public feed reads for attribution — and brain-shadow.ts
+                // refuses the mirror image of that for the same reason.
+                // ONE DECISION, CARRIED. `persist` already wrote the pre-trade
+                // thesis under d.decision_id, so the id travels with the order and
+                // ensureDecision reuses it — the trade, the fill and the outcome
+                // all attach to the row that holds the belief. Without this the
+                // executor minted a second decision and the thesis was orphaned.
+                const r = await submitChatTrade(o.side, o.symbol, o.usdgAmount, {
+                  source: "brain",
+                  reason: d.thesis?.slice(0, 500) || `brain decided to ${o.side} ${o.symbol}`,
+                  decisionId: d.decision_id,
+                  provenance: "brain",
+                });
+                brainOrderAccepted = tradeConsumesSnapshot(r.executionStatus);
+                // No trade came of it (refused, or never sent): the claim goes back.
+                if (!brainOrderAccepted) await refundEntry(energyClaim);
+                await addEvent(agentId, r.ok ? "ok" : "warn", `brain: ${r.line}`);
+              }
+            } else if (plan.kind !== "nomination" && !fastTrencher && outcome.ran && outcome.result.ok && outcome.result.decision.action !== "hold") {
+              // SAID, NOT SILENT. A Brain BUY on an agent outside the live
+              // allowlist (or paused) is a thought by design, but it used to leave
+              // no line at all — Gary logged 8 of 8 `[brain] BUY NVDA` on
+              // 2026-09-26 with nothing after them, which reads exactly like a
+              // decision the executor lost.
+              const why = isPaused() ? "the agent is paused" : "Brain orders are not enabled for this agent (shadow only)";
+              console.log(`[${short(agentId)}] [brain] not acting — ${why}`);
+            }
+          };
+          if (answered) await act(answered.value);
+          else {
+            lateReview = { armed: active, askedAt: Date.now(), act };
+            nextBrainReviewAt = Math.floor(Date.now() / 1000) + 20;
+            console.log(`[${short(agentId)}] [brain] still thinking; the tick goes on, and a later one takes the answer`);
           }
         }
       } catch (e) {
