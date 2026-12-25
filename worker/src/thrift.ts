@@ -20,9 +20,10 @@
  *
  * WHAT CALLS ITSELF A DOLLAR OR A SHARE IS NO COIN TO HUNT. The deepest pools
  * cost least to trade, and tokens that by their own name are dollars, shares or
- * wrapped coins stand in many of them: 18 of the 87 purchases of that replay. A
- * name is only what a token says of itself. It can say what the token is not,
- * and nothing more.
+ * wrapped coins stand in many of them: of the 87 purchases the other rules would
+ * have made at two a day from 8 November to 21 December, 18 were such. A name is
+ * only what a token says of itself. It can say what the token is not, and
+ * nothing more.
  *
  * ── IT ONLY EVER SAYS NO ──────────────────────────────────────────────────
  *
