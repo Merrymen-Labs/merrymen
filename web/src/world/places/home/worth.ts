@@ -8,6 +8,13 @@ import type { Kind } from "../../logic/sentence";
 
 /** Without ETH nothing goes. Whoever has dollars there reads that too, or the one that is missing sounds like a denial of the other; where none were read, none are claimed. */
 export const noFeeKey = (account: Parameters<typeof realCashOf>[0]): "noFee" | "noFeeBare" => ((realCashOf(account) ?? 0) > 0 ? "noFee" : "noFeeBare");
+
+/** What a worker that has gone silent last said was missing, unless the chain has it by now. */
+export function lackOf(account: Parameters<typeof realCashOf>[0], rule: string | null): "ether" | "money" | null {
+  const status = account?.status; if (!status) return null;
+  if (rule === "no-gas") return status.gasSponsored === true || /[1-9]/.test(status.balances?.ethWei ?? "") ? null : "ether";
+  return rule === "no-cash" && !((realCashOf(account) ?? 0) > 0) ? "money" : null;
+}
 /** Nobody answered, or somebody did and only this account could not be read: that is not the same thing to say. */
 export const unreachedKey = (outage: { unreachable: boolean } | null): "unreached" | "unreadMine" => (outage && !outage.unreachable ? "unreadMine" : "unreached");
 

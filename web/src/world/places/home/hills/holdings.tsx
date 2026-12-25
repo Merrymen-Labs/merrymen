@@ -64,7 +64,7 @@ function Open() {
   const whole = (key: string, text: string) => <span key={key} className="hl-nb">{text}</span>;
   const parts: ReactNode[] = [...(n.coins ? [whole("coins", say(n.coins === 1 ? "coin1" : "coins", { n: n.coins }))] : []), ...(n.stocks ? [whole("stocks", say(n.stocks === 1 ? "stock1" : "stocks", { n: n.stocks }))] : []), ...(cash !== null && cash >= 0.005 ? [<Gold key="cash" href="/money">{amount(cash)}</Gold>] : []), ...(vaults !== null && vaults >= 0.005 ? [whole("vaults", say("inVaults", { usd: amount(vaults) }))] : [])];
   if (!n.coins && !n.stocks && parts.length) parts.push(whole("none", say("noCoins")));
-  const head = parts.length ? say.with(past ? (paper ? "wasP" : "was") : paper ? "holdsP" : "holds", { list: listed(parts) }) : say(past ? "wasNone" : paper ? "holdsPNone" : "holdsNone");
+  const head = parts.length ? say.with(past ? (paper ? "wasP" : "was") : paper ? "holdsP" : "holds", { list: listed(parts) }) : /* Nothing read is not nothing held. Practice that has only just begun has no books yet. */ cash === null && vaults === null && (past || !simulated) ? say("heldUnread") : say(past ? "wasNone" : paper ? "holdsPNone" : "holdsNone");
   const moved = !past && !simulated && mine?.chg24 !== null && mine?.chg24 !== undefined && feed?.contributionsKnown === true ? mine.chg24 : null;
 
   // ── what sells, and what may be sold ──

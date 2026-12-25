@@ -32,14 +32,15 @@ export default function Trades() {
 type Words = ReturnType<typeof useWords<typeof HILLS>>;
 
 function Open() {
-  const say = useWords("hills", HILLS), home = useWords("home", HOME), o = useOwner(), { go } = useFrame(), { feed, nowMs } = useNow(), [show, setShow] = useState<Show>("all"), all = useMemo(() => feed?.trades ?? [], [feed]); useAtHome();
+  const say = useWords("hills", HILLS), home = useWords("home", HOME), o = useOwner(), { go } = useFrame(), { feed, nowMs, checked } = useNow(), [show, setShow] = useState<Show>("all"), all = useMemo(() => feed?.trades ?? [], [feed]); useAtHome();
   const n = countOf(all), days = useMemo(() => daysOf(shown(all, show), nowMs), [all, show, nowMs]), list = useGlide<HTMLDivElement>(show), top = useTop();
-  if (!all.length) return <OnHill label={say("tradesLabel")} top={top} className="hl"><Say>{home(feed?.landed === 0 ? "never" : "noTrades")}</Say>
+  if (!all.length) return <OnHill label={say("tradesLabel")} top={top} className="hl"><Say>{checked ? say("noneSaved") : home(feed?.landed === 0 ? "never" : "noTrades")}</Say>{checked && <Why>{say("noneSavedWhy")}</Why>}
     <div className="hl-do"><Gold onPress={() => { o.setChatDraft(home("askWhyText")); go("/agent"); }}>{home("askWhy")}</Gold></div></OnHill>;
 
-  const many = (k: number) => <b key="n" className="hl-nb">{say(k === 1 ? "trade1" : "trades", { n: k })}</b>, orders = (k: number) => say(k === 1 ? "back1" : "backs", { n: k }).replace(" ", "\u00a0"), full = feed?.full === true;
-  const head = n.real ? say.with(full ? "weekLeast" : "week", { n: many(n.real) }) : n.practice ? say.with(full ? "weekLeastP" : "weekP", { n: many(n.practice) }) : say("weekNone");
-  const under = [n.real && n.practice ? say("andP", { n: n.practice }) : "", n.back ? say("turnedBack", { n: orders(n.back) }) : "", n.way ? say("oneWay", { n: orders(n.way) }) : ""].filter(Boolean).join(" ");
+  const many = (k: number) => <b key="n" className="hl-nb">{say(k === 1 ? "trade1" : "trades", { n: k })}</b>, orders = (k: number) => say(k === 1 ? "back1" : "backs", { n: k }).replace(" ", "\u00a0"), full = feed?.full === true, least = full || checked;
+  // A list that was cut, or books that are being checked: what stands here is the least there was.
+  const head = n.real ? say.with(least ? "weekLeast" : "week", { n: many(n.real) }) : n.practice ? say.with(least ? "weekLeastP" : "weekP", { n: many(n.practice) }) : say(checked ? "noneSaved" : "weekNone");
+  const under = [n.real && n.practice ? say("andP", { n: n.practice }) : "", n.back ? say("turnedBack", { n: orders(n.back) }) : "", n.way ? say("oneWay", { n: orders(n.way) }) : "", checked ? say("someSaved") : ""].filter(Boolean).join(" ");
   const word = (k: Show, key: "all" | "done" | "turned") => <Gold key={k} current={show === k} onPress={() => setShow(k)}>{say(key)}</Gold>;
   return <OnHill label={say("tradesLabel")} top="full" className="hl">
     <Say>{head}</Say>{under && <p className="hl-as">{under}</p>}

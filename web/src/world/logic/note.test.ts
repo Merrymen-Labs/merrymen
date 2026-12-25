@@ -3,7 +3,7 @@ import test from "node:test";
 import { movedBetween, notesOf, warningOf, type NoteFacts, type Put } from "./note";
 import type { Kind } from "./sentence";
 
-const NOW = Date.UTC(2027, 0, 23, 14, 0), quiet: NoteFacts = { sentence: "bought", outage: null, notice: null, sent: null, endsIn: null, oldRules: false, wanted: null, lock: null, energyBackAt: null, warning: null, missed: 0, moved: null, telegram: null, fresh: null };
+const NOW = Date.UTC(2027, 0, 23, 14, 0), quiet: NoteFacts = { sentence: "bought", outage: null, notice: null, sent: null, short: null, endsIn: null, oldRules: false, wanted: null, lock: null, energyBackAt: null, warning: null, missed: 0, moved: null, telegram: null, fresh: null };
 const all: NoteFacts = { ...quiet, outage: { nextAt: NOW + 9000, lastOkAt: NOW - 60_000, unreachable: true, failed: { account: true, market: true } }, notice: { it: { title: "Slow today", updatedAt: "2027-01-23T10:00:00Z" } as never, revision: "r1" }, sent: { key: "9:pending", atMs: NOW } as never, endsIn: 2, wanted: 2, lock: { need: 100_000, have: 5 }, energyBackAt: NOW + 1000, warning: { text: "A price was old.", atMs: NOW - 1000 }, missed: 3, moved: { usd: 50, way: "in", atMs: NOW }, telegram: "link", fresh: "2027" };
 const kinds = (f: Partial<NoteFacts>, away?: Set<string>) => notesOf({ ...quiet, ...f }, NOW, away).map((n) => n.kind);
 
@@ -17,6 +17,13 @@ test("the permission is never mentioned twice, and a person in trouble is offere
   for (const sentence of ["ended", "old", "chain", "wide", "picked", "stopping", "stopped"] as Kind[]) assert.deepEqual(kinds({ sentence, endsIn: 1, oldRules: true }), [], sentence);
   for (const sentence of ["check", "held", "silent", "no-money"] as Kind[]) assert.deepEqual(kinds({ sentence, wanted: 2, telegram: "setup", fresh: "x", lock: { need: 1, have: 0 }, energyBackAt: NOW }), [], sentence);
   assert.deepEqual(kinds({ sentence: "silent", endsIn: 1 }), ["ending"], "it still ends while it is silent");
+  assert.deepEqual(kinds({ sentence: "check", endsIn: 1, oldRules: true }), [], "while the books are checked there is nothing to sign, so nothing to renew");
+});
+test("a silent worker does not hide what the account lacks, and only then is it a note", () => {
+  // The panel that asks for ETH used to go away when an agent fell silent. Silence is not about ETH.
+  assert.deepEqual(kinds({ sentence: "silent", short: "ether", endsIn: 1 }), ["short", "ending"]); assert.deepEqual(kinds({ sentence: "silent", short: "money" }), ["short"]);
+  for (const sentence of ["bought", "no-fee", "no-money", "check", "ended", "stopped"] as Kind[]) assert.deepEqual(kinds({ sentence, short: "ether" }), [], sentence);
+  assert.equal(notesOf({ ...quiet, sentence: "silent", short: "ether" }, NOW)[0]!.away, false, "it goes when it is no longer so");
 });
 test("what was put away stays away until it is another one", () => {
   const w = { text: "A price was old.", atMs: NOW - 1000 }, [n] = notesOf({ ...quiet, warning: w }, NOW); assert.equal(n!.away, true);

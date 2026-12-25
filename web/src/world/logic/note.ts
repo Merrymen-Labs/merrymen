@@ -10,7 +10,7 @@ import type { ServiceNotice } from "@/lib/service-notice";
 import type { OwnerTrade } from "./owner-feed";
 import type { Kind } from "./sentence";
 
-export type NoteKind = "unreached" | "left" | "notice" | "sent" | "ending" | "old-rules" | "wanted" | "lock" | "energy" | "warning" | "missed" | "came" | "telegram" | "new";
+export type NoteKind = "unreached" | "left" | "notice" | "sent" | "short" | "ending" | "old-rules" | "wanted" | "lock" | "energy" | "warning" | "missed" | "came" | "telegram" | "new";
 export interface Note {
   kind: NoteKind;
   /** The same note has the same key, so one that was put away stays away. */
@@ -25,6 +25,7 @@ export interface Note {
   /** Telegram's next step. */
   step?: "link" | "refused" | "setup";
   need?: number; have?: number;
+  lack?: "ether" | "money";
   /** What could not be read: nothing answered at all, or the owner's own, or the market, or something of both. */
   what?: "all" | "mine" | "market" | "both";
   /** It can be put away. What stands in the way of trading cannot: it goes when it is no longer so. */
@@ -37,6 +38,8 @@ export interface NoteFacts {
   outage: { nextAt: number; lastOkAt: number | null; unreachable: boolean; failed: { account: boolean; market: boolean } } | null;
   notice: { it: ServiceNotice; revision: string } | null;
   sent: OwnerTrade | null;
+  /** What the account still lacks while the sentence is about a worker that has gone silent. */
+  short: "ether" | "money" | null;
   /** Whole days until the permission ends, once core says it is soon. */
   endsIn: number | null;
   oldRules: boolean;
@@ -56,10 +59,10 @@ export interface NoteFacts {
   fresh: string | null;
 }
 
-/** While one of these is the sentence itself, the permission is not mentioned a second time. */
-const ABOUT_PERMISSION: ReadonlySet<Kind> = new Set(["ended", "old", "chain", "wide", "picked", "picked-late", "stopping", "stopped", "visitor", "reading", "unreached"]);
+/** While one of these is the sentence itself, the permission is not mentioned a second time. Nor during a check: it says that there is nothing to sign, and there is not. */
+const ABOUT_PERMISSION: ReadonlySet<Kind> = new Set(["ended", "old", "chain", "wide", "picked", "picked-late", "stopping", "stopped", "visitor", "reading", "unreached", "check"]);
 /** Somebody who cannot trade now does not need to hear what else he could switch on. */
-const TROUBLE: ReadonlySet<Kind> = new Set([...ABOUT_PERMISSION, "check", "silent", "held", "not-open", "no-executor", "switched-off", "no-money", "no-fee", "unread"]);
+const TROUBLE: ReadonlySet<Kind> = new Set([...ABOUT_PERMISSION, "silent", "held", "not-open", "no-executor", "switched-off", "no-money", "no-fee", "unread"]);
 /** A warning older than this is history. */
 export const WARNING_MS = 24 * 3_600_000;
 
@@ -87,6 +90,8 @@ export function notesOf(f: NoteFacts, nowMs: number, away: ReadonlySet<string> =
   add(f.moved?.way === "out" && { kind: "left", key: `left:${f.moved.atMs}`, usd: f.moved.usd, atMs: f.moved.atMs, away: true });
   add(f.notice && { kind: "notice", key: `notice:${f.notice.revision}`, text: f.notice.it.title, atMs: Date.parse(f.notice.it.updatedAt), away: true });
   add(f.sent && f.sentence !== "stopped" && { kind: "sent", key: `sent:${f.sent.key ?? f.sent.atMs}`, trade: f.sent, atMs: f.sent.atMs, away: false });
+  // Silence is Merrymen's to mend and says nothing about ETH: whoever sends it now has it there when the worker is back.
+  add(f.sentence === "silent" && f.short && { kind: "short", key: `short:${f.short}`, lack: f.short, away: false });
   add(permission && f.endsIn !== null && { kind: "ending", key: "ending", n: Math.max(0, f.endsIn), away: false });
   add(permission && f.endsIn === null && f.oldRules && { kind: "old-rules", key: "old-rules", away: false });
   add(well && f.wanted && { kind: "wanted", key: "wanted", n: f.wanted, away: false });

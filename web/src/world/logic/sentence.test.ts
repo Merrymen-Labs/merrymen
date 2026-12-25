@@ -96,6 +96,14 @@ test("a permission that was just signed is never asked for again", () => {
   assert.equal(kind({ ...just, core: { liveBlocker: "dead-policy", mode: "idle", blockerPredatesGrant: true } }), "picked", "the old blocker is older than the new signature");
 });
 
+test("signed anew while the worker is silent: it is quiet, and no third signature is asked for", () => {
+  // Every signature costs a fee, and none of them starts a worker that has stopped.
+  const quiet = SEC - 6 * H, gone = (liveBlocker: "dead-policy" | "wrong-chain" | "grant-too-wide", blockerPredatesGrant: boolean) => sentenceOf(facts({ core: { liveBlocker, mode: "paper", blockerPredatesGrant, workerSilentSince: quiet }, silentSince: quiet }));
+  for (const rule of ["dead-policy", "wrong-chain", "grant-too-wide"] as const) { const s = gone(rule, true); assert.equal(s.kind, "silent", rule); assert.equal(s.touch, null, rule); assert.equal(s.atMs, quiet * 1000); }
+  // What was reported about the permission that is in force is still theirs to mend, awake or not.
+  assert.equal(gone("dead-policy", false).kind, "old"); assert.equal(gone("wrong-chain", false).kind, "chain"); assert.equal(gone("grant-too-wide", false).kind, "wide");
+});
+
 test("nobody is asked for ETH whose fees are paid", () => {
   assert.equal(kind({ core: { liveBlocker: "no-gas", mode: "idle" }, status: { gasSponsored: true } }), "bought");
 });

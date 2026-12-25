@@ -123,10 +123,13 @@ export function sentenceOf(f: Facts): Sentence {
     const beat = msOf(f.account.status.workerAliveAt ?? null), late = granted !== null && f.nowMs - granted > PICKED_MS && beat !== null && f.nowMs - beat < PICKED_MS;
     return trouble(late ? "picked-late" : "picked", "wait", null, granted);
   }
+  // Core has weighed both: a rule that still wants a signature says "blocked" itself. One that a silent worker merely left
+  // behind is about the permission the owner has replaced since, and signing a third time starts nobody.
+  if (state === "not-running") return trouble("silent", "asleep", null, silent);
   if (rule === "dead-policy") return trouble("old", "wall", "renew");
   if (rule === "wrong-chain") return trouble("chain", "wall", "chain");
   if (rule === "grant-too-wide") return trouble("wide", "wall", "smaller");
-  if (state === "not-running" || silent !== null) return trouble("silent", "asleep", null, silent);
+  if (silent !== null) return trouble("silent", "asleep", null, silent);
   if (rule === "rollout-hold") return trouble("held", "gate");
   if (rule === "real-trading-not-open") return trouble("not-open", "gate");
   if (rule === "no-executor") return trouble("no-executor", "gate");

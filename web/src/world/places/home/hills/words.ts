@@ -4,7 +4,7 @@ export const HILLS = {
   label: "What I hold",
   coin1: "1 coin", coins: "{n} coins", stock1: "1 stock", stocks: "{n} stocks", noCoins: "no coins", inVaults: "{usd} in vaults",
   holds: "I hold {list}.", holdsNone: "I hold nothing yet.", holdsP: "In practice I hold {list}.", holdsPNone: "In practice I hold nothing yet.",
-  was: "Last recorded: {list}.", wasNone: "Last recorded: nothing.", wasP: "Last recorded, in practice: {list}.",
+  was: "Last recorded: {list}.", wasNone: "Last recorded: nothing.", heldUnread: "What I hold can't be read right now.", wasP: "Last recorded, in practice: {list}.",
   state: "{name} · {word}", asOf: "That was {when}.",
   dayMore: "{usd} more than this time yesterday.", dayLess: "{usd} less than this time yesterday.", dayEven: "The same as this time yesterday.", dayNote: "Money you added or took out counts too.",
   costOf: "cost {usd}", costAbout: "cost about {usd}", costUnknown: "cost not known", worthUnread: "worth not read", oldPrice: "an old price", priceFrom: "price from {when}",
@@ -35,6 +35,8 @@ export const HILLS = {
 
   // ── all trades ───────────────────────────────────────────────────
   tradesLabel: "All trades", trade1: "1 trade", trades: "{n} trades", week: "{n} this week.", weekLeast: "At least {n} this week.", weekP: "{n} this week, in practice.", weekLeastP: "At least {n} this week, in practice.", weekNone: "No trades this week.", andP: "And {n} in practice.",
+  // while the books are checked the list may be short: nothing is said to have never been
+  noneSaved: "I have no saved trades to show right now.", noneSavedWhy: "My books are being checked. This doesn't mean that I never traded.", someSaved: "My books are being checked, so some may be missing here.",
   back1: "1 order", backs: "{n} orders", turnedBack: "{n} did not go through.", oneWay: "{n} still on the way.",
   show: "Show {all}, {done} or {turned}.", all: "all", done: "done", turned: "turned back", noneDone: "None went through.", noneTurned: "None was turned back.",
   today: "Today", yesterday: "Yesterday", undated: "Time not known",

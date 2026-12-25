@@ -15,7 +15,7 @@ import type { Kind, Touch } from "../../../logic/sentence";
 import type { Talk } from "../../../logic/useTalk";
 import { useWords } from "../../../words";
 import { HOME } from "../words";
-import { noFeeKey, unreachedKey } from "../worth";
+import { lackOf, noFeeKey, unreachedKey } from "../worth";
 import { HOMETALK } from "./words";
 
 type Key = keyof typeof HOME;
@@ -45,6 +45,8 @@ export function InTheWay({ t }: { t: Talk }) {
   else if (t.silence) add("silent", home("silentSome"), home("silentWhy"));
 
   // ── what comes on top of it ──
+  const lack = s.kind === "silent" ? lackOf(o.account, o.autonomy.rule) : null;
+  if (lack) add("short", home(lack === "ether" ? noFeeKey(o.account) : "noMoney"), <Gold small href={lack === "ether" ? "/deposit#ether" : "/deposit"}>{home(lack === "ether" ? "addEther" : "addMoney")}</Gold>);
   const ends = t.recovery ? null : t.displayedAutonomy.expiresSoon?.days ?? null, renew = <Gold small onPress={sign}>{home("renew")}</Gold>;
   if (ends !== null && !t.renewal) add("ending", home.with(ends === 0 ? "nEnding0" : ends === 1 ? "nEnding1" : "nEnding", { n: ends, renew }));
   if (t.circleLocked && t.tier) {

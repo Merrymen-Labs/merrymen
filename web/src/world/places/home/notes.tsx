@@ -21,6 +21,7 @@ import { notesOf, warningOf, type Note } from "../../logic/note";
 import { onItsWay } from "../../logic/sentence";
 import { useWords } from "../../words";
 import { HOME } from "./words";
+import { lackOf, noFeeKey } from "./worth";
 
 /** What was put away, on this device. It is about what was read, not about whom: the keys name the thing itself. */
 const AWAY = "merrymen.notes.away.v1", NEW = "2027";
@@ -47,10 +48,10 @@ export default function Notes() {
   const energy = o.recovery ? null : status?.energy ?? null, spent = energyView(energy, nowMs / 1000), feeIsThere = status?.gasSponsored === true || /[1-9]/.test(status?.balances?.ethWei ?? "");
   const warning = useMemo(() => warningOf((feed?.warnings ?? []).filter((w) => !w.text.startsWith(ENERGY_NOTICE_PREFIX)), feeIsThere, new Set(away)), [feed, feeIsThere, away]);
   const notes = useMemo(() => notesOf({
-    sentence: s.kind, outage: o.banner, notice, sent: onItsWay(feed), endsIn: o.autonomy.expiresSoon?.days ?? null,
+    sentence: s.kind, outage: o.banner, notice, sent: onItsWay(feed), short: lackOf(o.account, o.autonomy.rule), endsIn: o.autonomy.expiresSoon?.days ?? null,
     oldRules: resignPromptApplies({ exists, grantedAt: status?.grant?.grantedAt ?? null, canSign: true }), wanted, lock,
     energyBackAt: spent.kind !== "none" && spent.spent && energy ? energy.resetsAt * 1000 : null, warning: warning && { text: warning.text, atMs: warning.atMs }, missed, moved, telegram, fresh: exists ? NEW : null,
-  }, nowMs, new Set(away)), [s.kind, o.banner, notice, feed, o.autonomy.expiresSoon, exists, status?.grant?.grantedAt, wanted, lock, spent.kind, energy, warning, missed, moved, telegram, away, nowMs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, nowMs, new Set(away)), [s.kind, o.banner, notice, feed, o.account, o.autonomy.rule, o.autonomy.expiresSoon, exists, status?.grant?.grantedAt, wanted, lock, spent.kind, energy, warning, missed, moved, telegram, away, nowMs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const put = (n: Note) => { if (n.kind === "missed" || n.kind === "came" || n.kind === "left") seen(n.kind); const next = [...away.filter((k) => k !== n.key), n.key].slice(-60); setAway(next); try { localStorage.setItem(AWAY, JSON.stringify(next)); } catch { /* for this visit only */ } };
   if (!notes.length) return null; const first = notes[0]!, rest = notes.slice(1);
@@ -61,6 +62,7 @@ export default function Notes() {
       case "left": return say.with("nLeft", { time: clock(n.atMs!), usd: <b>{amount(n.usd!)}</b>, stop: <Gold small onPress={() => go("/home#stop")}>{say("nLeftStop")}</Gold> });
       case "notice": return null;
       case "sent": return say("nSent", { coin: n.trade?.symbol ?? n.trade?.name ?? say("aCoin") });
+      case "short": return n.lack === "ether" ? <>{say(noFeeKey(o.account))} <Gold small href="/deposit#ether">{say("addEther")}</Gold></> : <>{say("noMoney")} <Gold small href="/deposit">{say("addMoney")}</Gold></>;
       case "ending": return say.with(n.n === 0 ? "nEnding0" : n.n === 1 ? "nEnding1" : "nEnding", { n: n.n!, renew });
       case "old-rules": return say.with("nOldRules", { renew });
       case "wanted": return say.with("nWanted", { coins: <Gold small href="/home#wants">{say(n.n === 1 ? "nWanted1" : "nWantedN", { n: n.n! })}</Gold> });
