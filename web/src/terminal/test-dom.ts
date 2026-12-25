@@ -16,6 +16,7 @@ export function testDom() {
   }
   const container = dom.window.document.getElementById("root")!;
   let root: Root = createRoot(container);
+  printShort(container);
   return {
     dom, container,
     render: async (node: ReactNode) => { await act(async () => { root.render(node); }); },
@@ -38,6 +39,37 @@ export function testDom() {
       }
     },
   };
+}
+
+let drawn = 0;
+/**
+ * AN ELEMENT IN A FAILED CHECK PRINTS AS ITS TAG AND CLASS. React keeps two keys
+ * of its own on everything it draws, and the whole page hangs on them: a failing
+ * `assert.equal(element, null)` printed all of it. Both keys stay where they are
+ * and work as before, only out of the printer's sight. The number is for
+ * `deepEqual`: two elements alike are still two.
+ */
+function printShort(container: HTMLElement) {
+  const { Node } = container.ownerDocument.defaultView!;
+  const id = Object.keys(container).find((key) => key.startsWith("__reactContainer$"))?.split("$")[1];
+  for (const key of Object.keys(container)) Object.defineProperty(container, key, { enumerable: false });
+  for (const key of [`__reactFiber$${id}`, `__reactProps$${id}`]) {
+    Object.defineProperty(Node.prototype, key, {
+      configurable: true,
+      get: () => undefined,
+      set(this: Node, value: unknown) {
+        Object.defineProperty(this, key, { value, writable: true, configurable: true, enumerable: false });
+        if (Object.hasOwn(this, Symbol.toStringTag)) return;
+        const n = ++drawn;
+        Object.defineProperty(this, Symbol.toStringTag, { configurable: true, get: () => `${tagOf(this)} #${n}` });
+      },
+    });
+  }
+}
+function tagOf(node: Node): string {
+  if (node.nodeType !== 1) return node.nodeName;
+  const element = node as Element, classes = element.getAttribute("class");
+  return classes ? `<${element.localName} class="${classes}">` : `<${element.localName}>`;
 }
 
 export function json(body: unknown, status = 200): Response {
