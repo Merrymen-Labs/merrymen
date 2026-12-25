@@ -1,0 +1,64 @@
+/** WHAT IS SAID ON THE FOUR HILLS THAT OPEN FROM HOME. Where Home has a sentence for something, Home's is used. `{holes}` are filled by the page. */
+export const HILLS = {
+  // ── what I hold ──────────────────────────────────────────────────
+  label: "What I hold",
+  coin1: "1 coin", coins: "{n} coins", stock1: "1 stock", stocks: "{n} stocks", noCoins: "no coins",
+  holds: "I hold {list}.", holdsNone: "I hold nothing yet.", holdsP: "In practice I hold {list}.", holdsPNone: "In practice I hold nothing yet.",
+  was: "Last recorded: {list}.", wasNone: "Last recorded: nothing.", wasP: "Last recorded, in practice: {list}.",
+  state: "{name} · {word}", asOf: "That was {when}.", heard: "Last heard from me: {when}.",
+  dayMore: "{usd} more than this time yesterday.", dayLess: "{usd} less than this time yesterday.", dayEven: "The same as this time yesterday.", dayNote: "Money you added or took out counts too.",
+  costOf: "cost {usd}", costAbout: "cost about {usd}", costUnknown: "cost not known", worthUnread: "worth not read", oldPrice: "an old price", priceFrom: "price from {when}",
+  noName: "A coin with no name", kept: "Kept for thinking",
+  sell: "Sell", sellOf: "Sell {coin}", held: "What I hold, one by one",
+
+  // the rule that sells it: first what is said once for all of them, then what is said beside one
+  ruleOff: "My sell rules are off now.", rulePractice: "My sell rules run on the practice money too.", ruleUnread: "I haven't read my sell rules yet.", ruleUnknown: "I can't tell from here what sells by itself.",
+  ruleHuntSlow: "What I bought on the hunt, I try to sell when it doubles, when it has lost about a third, or after 3 days. No rule sells the rest.",
+  ruleHuntFast: "What I bought on the hunt, I try to sell when it is up a fifth, when it is down a tenth, or after 30 minutes. No rule sells the rest.",
+  ruleFall: "I try to sell all of it if it falls {fall} below cost.", ruleRise: "I try to sell all of it if it rises {rise} above cost.", ruleBoth: "I try to sell all of it {fall} below cost, or {rise} above.",
+  ruleFallPast: "It is down {fall} or more, where I try to sell all of it. If it stays here, sell it yourself.", ruleRisePast: "It is up {rise} or more, where I try to sell all of it. If it stays here, sell it yourself.",
+  ruleNone: "No rule sells this by itself.", ruleNoneMind: "No rule sells this by itself. I may still decide to.",
+  ruleNoCost: "No rule can sell this: I don't know what it cost.", ruleOldPrice: "My sell rules wait until its price is fresh.", ruleCurve: "It is on its launch curve. I can't promise that a rule sells it.", ruleVenue: "I can't promise that a rule sells this.",
+  ruleUncovered: "No rule can sell this either.", ruleOpen: "I try to sell it as soon as its market is open.", ruleTrim: "If it runs ahead of the others on my list, I sell only what is over.",
+
+  // why there is no Sell, and what helps
+  noUnlisted: "It isn't on my list of coins, so I can't sell it on your word.", noHunted: "I can't sell this one on your word. Only the hunt's own rules can.", noUncovered: "My permission doesn't cover it, so I can't sell it.",
+  noCurvePractice: "In practice I can't sell a coin that is still on its launch curve.", noOddName: "Its name has signs an order can't carry, so I can't sell it on your word.", noThinking: "I keep this for thinking and don't sell it.",
+  signNew: "Sign a new permission", addCoin: "Add it to my list", takeOut: "Take money out",
+
+  // the money
+  vaults: "In vaults", realHere: "Real money here", notRead: "not read", addMoney: "Add money", lastCash: "Last recorded cash", lastPaper: "Last recorded paper cash",
+
+  // the way my worth went
+  walk: "What it was all worth, from {from} to {to}: between {low} and {high}.", walkAt: "{usd}, {when}", now: "now", practice: "practice", walkHint: "Drag me along",
+
+  // ── all trades ───────────────────────────────────────────────────
+  tradesLabel: "All trades", trade1: "1 trade", trades: "{n} trades", week: "{n} this week.", weekLeast: "At least {n} this week.", weekP: "{n} this week, in practice.", weekLeastP: "At least {n} this week, in practice.", weekNone: "No trades this week.", andP: "And {n} in practice.",
+  back1: "1 order", backs: "{n} orders", turnedBack: "{n} did not go through.", oneWay: "{n} still on the way.",
+  show: "Show {all}, {done} or {turned}.", all: "all", done: "done", turned: "turned back", noneDone: "None went through.", noneTurned: "None was turned back.",
+  today: "Today", yesterday: "Yesterday", undated: "Time not known",
+  bought: "Bought {coin}", sold: "Sold {coin}", triedBuy: "Tried to buy {coin}", triedSell: "Tried to sell {coin}", tried: "Tried to trade {coin}", sent: "{coin}: sent, waiting on the chain", failed: "{coin} didn't go through", dropped: "{coin} never reached the chain", unknown: "{coin}: I don't know yet", traded: "Traded {coin}",
+  aCoin: "a coin", aCoinFirst: "A coin", times: "{n} times", between: "{from} to {to}", inPractice: "practice", foldedLabel: "{what}, {n} times. {why}",
+  gain: "{usd} more", loss: "{usd} less", even: "the same", noProof: "result not proven",
+  vaultIn: "Moved to a vault", vaultOut: "Taken back from a vault", transfer: "Sent out of the account", energy: "Set aside for thinking", other: "Not a trade",
+  end: "The last 7 days, 30 at most.", endFull: "The last 30, from the last 7 days.",
+
+  // ── one trade ────────────────────────────────────────────────────
+  tradeLabel: "One trade", before: "Written before the trade.", unknownYet: "I don't know yet what became of the {coin} order.", gone: "I can't find that trade in the last 7 days.",
+  askedPaid: "I asked for {asked} and paid {paid}.", askedOnly: "I asked for {asked}.", askedGot: "I asked to sell {asked} of it and got {got}.", gotOnly: "I got {got}.",
+  proof: "Proof on the chain", seeIt: "See it on the chain",
+  stackCost: "cost", stackGot: "came back", stacks: "It cost {cost}. {got} came back: {by}, before the network fee.",
+  ask: "Ask me about it", askBought: "Why did you buy {coin} {when}?", askSold: "Why did you sell {coin} {when}?", askTurned: "Why was the {coin} trade turned back {when}?", askOther: "What happened with the {coin} trade {when}?",
+  picture: "Make a picture", pictureOf: "A picture of the {coin} sale", pictureNote: "What this sale made or lost, in dollars. Of a part, it shows only that part.", making: "Making the picture…", pictureAgain: "Try again", save: "Save it", share: "Share it", copyPicture: "Copy it", print: "Print it", shut: "Close",
+
+  // ── coins I'd like ───────────────────────────────────────────────
+  wantsLabel: "Coins I'd like to trade", found: "I found {n} I'd like to trade.", foundNone: "I have no coin to ask you for.", foundNoneWhy: "When I find one, I ask you here before I trade it.",
+  sure: "How sure I am: {n} of 5", sureShort: "how sure", tradedDay: "{usd} traded today", buyers1: "1 buyer", buyers: "{n} buyers", unreadFigures: "Trading not read", noPool: "It has no pool yet. A signature won't change that.",
+  yes: "Yes, this one", notNow: "Not now", yesAll: "Yes to all", lookAgain: "Look again", aside: "Not now", sharedName: "Another coin has this name. I will not risk the wrong one.",
+  oneMoment: "One moment.", added: "Added. I can't trade it until you sign.",
+  signOne: "Added. I can't trade it until you sign.", signMany: "Added. I can't trade them until you sign.", signWhy: "Signing ends my old permission first and costs a small network fee.", signCovers: "The new one covers every coin on your list.", sign: "Sign once for all",
+  canTrade: "I can trade it now.",
+
+  // ── for everybody ────────────────────────────────────────────────
+  signIn: "Sign in", closedVisitor: "Sign in, and I show you this.", closedNone: "You have no agent yet.", make: "Make an agent", back: "Back",
+} as const;
