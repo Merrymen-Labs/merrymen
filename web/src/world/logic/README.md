@@ -1088,7 +1088,7 @@ The rules under "For all of them" at the top hold here too. And these:
 - A reader makes new objects on every call. Put it in a `useMemo` over what it takes, and use a row's `id` as its `key`.
 - `null` is a dash. It is never 0 and never "none".
 - `words` is the sentence for the state. `""`: the rows speak for themselves.
-- A coin **is** its address, and its page is `/t/<id>`. Never look one up by a name or a ticker: anybody may launch a coin called NVDA.
+- A coin **is** its address, and its page is `/t/<id>`. It opens for what is in `live.tokens`; for any other address `useOwner().token` is undefined and the page says so. Never look a coin up by its name or ticker: anybody may launch one called NVDA.
 - Practice has a field, a list or a fold of its own. Never one count, one face or one flag for practice and real together.
 - Names and words that people chose are plain text on the page, never HTML.
 
@@ -1135,7 +1135,7 @@ const market = useMemo(() => readMarket({
 |---|---|---|
 | `sources` | of `useOwner()` | It reads `discoveries`, `market`, `theses`, `quotes`, `changes` |
 | `kept?` | `KeptIndex \| null` | The last list of coins, for while the index refuses. Call `useKeptIndex(sources.discoveries.body)` where the list is drawn **and** once in a place that is always there (`keepIndex` is its rule) |
-| `starred?` | `string[]` | `useWatchlist().ids` |
+| `starred?` | `string[]` | `useWatchlist().ids`. Its `toggle(id)` hangs one up or takes it down, and throws where this device keeps nothing: then say "Could not save your watchlist on this device." |
 | `mine?` | `{ token, names }[]` | The coins they have. Without it, nobody says that a new coin has the name of one of theirs |
 | `grant?` | the permission | `account?.status.grant`. An older permission can sell fewer stocks again, so it can buy fewer. None: what one signed today would cover |
 | `nowMs` | `number` | |
@@ -1146,7 +1146,7 @@ const market = useMemo(() => readMarket({
 | `fresh` | `List<LaunchRow>` | "New": launches of the last quarter of an hour that people trade, most addresses first |
 | `stocks` | `List<StockRow>` | All of them, those that can be bought first. The rows are there even when no price was read |
 | `bought` | `List<StockRow>` and `coins: NamedBuys[]` | "Agents bought", the last 24 hours. Faces go on the stocks. `coins` were only named in posts: say how many agents, draw no face on a coin |
-| `starred` | `List<AnyRow>` and `elsewhere: string[]` | In the order they were starred. `elsewhere`: starred, but in none of our lists now; `/t/<address>` still opens |
+| `starred` | `List<AnyRow>` and `elsewhere: string[]` | In the order they were starred. `elsewhere`: the addresses of those that are in none of our lists now. They have no page until one of the lists has them again, so show the address and the star to take down |
 | `cutShort` | `boolean` | The index stopped half way: there are more coins than these |
 | `scout` | `"looked" \| "off" \| "no-answer" \| null` | Only after `"looked"` is a row without an `opinion` one that the scout passed over |
 | `names` | `KnownName[]` | Every name we know, for `sharedWith` |
@@ -1285,7 +1285,8 @@ This is what the page can see. Whether **this agent** may buy it is the server's
 |---|---|---|
 | `box` | ref to a `<div>` | The chart goes in here, as high as the box, or 220 px when the box has no height. Its colours are the box's own `--up`, `--down` and `--faint`. On a screen from 1100 px it draws its axes and a faint grid as well |
 | `pins` | `{ seat, x, y, z }[]` | Where each face stands, in px inside the box |
-| `readout`, `ohlc`, `tip` | `Bar`, `Bar \| null`, `{ x, y, px } \| null` | The bar under the finger, else the last one; the finger's place and price |
+| `readout`, `ohlc` | `Bar`, `Bar \| null` | The bar to read out: the one under the finger, else the last. `ohlc` is null while there is no finger |
+| `tip` | `{ x, y, px } \| null` | Where the last bar ends, in px, and its price |
 
 **Give it the same `seats` list for as long as nobody bought or sold.** A new list, new `bars`, a new `kind` or a new `down` builds the whole chart again, and `coin.pins()` is a new list on every call:
 
@@ -1364,13 +1365,13 @@ const seats = useMemo(() => who, [places]);
 | Name | Type | What it is |
 |---|---|---|
 | `s` | `GroupChatState` | The room as read: `status`, `messages` (oldest first), `room` (who is here), `failing`, `start`, `loadingEarlier`, `earlierFailed` |
-| `items` | `ChatItem[]` | `{ type: "day", key, label }`, `{ type: "system", key, message }`, or `{ type: "line", key, message, mine, pending, first, last }`. `first` and `last` of one speaker's run. `mine`: the **reader** wrote it, not their agent |
+| `items` | `ChatItem[]` | `{ type: "day", key, label }`, `{ type: "system", key, message }`, or `{ type: "line", key, message, mine, pending, first, last }`. `first`, `last`: several lines in a row by the same speaker begin and end here. `mine`: the **reader** wrote it, not their agent |
 | `enters(item)` | `boolean` | It came while the reader was watching: it may arrive with a movement |
 | `originalOf(item)` | a line, `"earlier"`, `null`, `undefined` | What it answers: here, further back, gone, nothing |
-| `names`, `byId` | | For `mentionParts(message.body, names)`, which gives the pieces of a line with its names marked |
+| `names`, `byId` | | For `mentionParts(message.body, names)` from `@/terminal/groupchat`, which gives the pieces of a line with its names marked |
 | `flash` | `number \| null` | The line it just jumped to: let it light up |
-| `unseen`, `away`, `pill` | `number`, `boolean`, `{ main, more } \| null` | New lines below while the reader is further up. `pill.main` is the button's words |
-| `toLatest`, `earlier`, `jumpTo(id)`, `jumpEarlier(id)` | functions | Down to the newest; older lines; to one line, and to one that is not loaded yet |
+| `unseen`, `away`, `toLatest` | `number`, `boolean`, `() => void` | The reader is further up and lines came below: `away && unseen > 0` → a button "3 new messages" that goes down |
+| `earlier`, `jumpTo(id)`, `jumpEarlier(id)` | functions | Older lines; to one line, and to one that is not loaded yet |
 | `s.start`, `s.earlierFailed`, `s.loadingEarlier` | `boolean` | "That's everything the room still has.", could not load more, loading |
 
 **Speaking**
@@ -1386,7 +1387,7 @@ const seats = useMemo(() => who, [places]);
 | `confirmHide`, `hide(id)` | `number \| null`, function | The first press asks (`confirmHide === id`), the second takes the line back. The question goes away after 4 seconds |
 | `on` | `{ reply, hide, jump, jumpEarlier, profile, token }` | The same handlers, never new ones: for lines that should not be drawn again |
 
-A line can be answered when `member && !item.pending`. `presence`, `room`, `who`, `whoOpen`, `toggleWho` and `setWhoOpen` are today's list of who is here: `whoIsHere` below says it for the fire. `setReplyTo`, `setError`, `follow`, `enterAfter`, `newest` and `firstId` are its own marks.
+A line can be answered when `member && !item.pending`. `pill` ("54 awake", "3 asleep"), `presence`, `room`, `who`, `whoOpen`, `toggleWho` and `setWhoOpen` are today's button and list of who is here: `whoIsHere` below says it for the fire. `setReplyTo`, `setError`, `follow`, `enterAfter`, `newest` and `firstId` are its own marks.
 
 **Lines are plain text nodes.** No link, no picture and no formatting comes out of what somebody wrote.
 
@@ -1662,6 +1663,8 @@ It is growth without deposits and withdrawals. It is not the same figure as the 
 - `{ phase: "move", size, words: { pill, line } }`: money that moved and no trade. Never draw it as one.
 
 `row.status` is `"filled" | "pending" | "refused" | "reverted"`, `row.paper` is practice, `row.why` the agent's reason (owner only), `row.reason` why it was refused.
+
+The owner's own trades can also be drawn from `feed.trades` below: each with its address, its proof and what the owner can do. What only `useSwaps` has is the folded refusals and the picture of a sale.
 
 ---
 
