@@ -5,7 +5,7 @@ export const HILLS = {
   coin1: "1 coin", coins: "{n} coins", stock1: "1 stock", stocks: "{n} stocks", noCoins: "no coins", inVaults: "{usd} in vaults",
   holds: "I hold {list}.", holdsNone: "I hold nothing yet.", holdsP: "In practice I hold {list}.", holdsPNone: "In practice I hold nothing yet.",
   was: "Last recorded: {list}.", wasNone: "Last recorded: nothing.", wasP: "Last recorded, in practice: {list}.",
-  state: "{name} · {word}", asOf: "That was {when}.", heard: "Last heard from me: {when}.",
+  state: "{name} · {word}", asOf: "That was {when}.",
   dayMore: "{usd} more than this time yesterday.", dayLess: "{usd} less than this time yesterday.", dayEven: "The same as this time yesterday.", dayNote: "Money you added or took out counts too.",
   costOf: "cost {usd}", costAbout: "cost about {usd}", costUnknown: "cost not known", worthUnread: "worth not read", oldPrice: "an old price", priceFrom: "price from {when}",
   noName: "A coin with no name", kept: "Kept for thinking",
@@ -39,8 +39,8 @@ export const HILLS = {
   show: "Show {all}, {done} or {turned}.", all: "all", done: "done", turned: "turned back", noneDone: "None went through.", noneTurned: "None was turned back.",
   today: "Today", yesterday: "Yesterday", undated: "Time not known",
   bought: "Bought {coin}", sold: "Sold {coin}", triedBuy: "Tried to buy {coin}", triedSell: "Tried to sell {coin}", tried: "Tried to trade {coin}", sent: "{coin}: sent", onIts: "waiting on the chain", failed: "{coin} didn't go through", dropped: "{coin} never reached the chain", unknown: "{coin}: I don't know yet", traded: "Traded {coin}",
-  aCoin: "a coin", aCoinFirst: "A coin", times: "{n} times", between: "{from} to {to}", inPractice: "practice", foldedLabel: "{what}, {n} times. {why}",
-  gain: "{usd} more", loss: "{usd} less", even: "the same", noProof: "Result not proven.",
+  aCoin: "a coin", aCoinFirst: "A coin", times: "{n} times", between: "{from} to {to}", inPractice: "practice",
+  noProof: "Result not proven.",
   // what was no trade: the name says what it was for, and what became of it stands behind the hour
   vaultIn: "Into a vault", vaultOut: "Back from a vault", transfer: "Out of the account", energy: "For my thinking", other: "Something else",
   qRefused: "turned back", qReverted: "didn't go through", qDropped: "never reached the chain", qUnknown: "I don't know yet",
@@ -56,12 +56,17 @@ export const HILLS = {
   picture: "Make a picture", pictureOf: "A picture of the {coin} sale", pictureNote: "What this sale made or lost, in dollars. If only a part was sold, it shows only that part.", making: "Making the picture.", pictureAgain: "Try again", save: "Save it", share: "Share it", copyPicture: "Copy it", print: "Print it", shut: "Close",
 
   // ── coins I'd like ───────────────────────────────────────────────
-  wantsLabel: "Coins I'd like to trade", found: "I found {n} I'd like to trade.", foundNone: "I have no coin to ask you for.", foundNoneWhy: "When I find one, I ask you here before I trade it.",
-  sure: "How sure I am: {n} of 5", sureShort: "how sure", tradedDay: "{usd} traded today", buyers1: "1 buyer", buyers: "{n} buyers", unreadFigures: "Trading not read", noPool: "It has no pool yet. A signature won't change that.",
-  yes: "Yes, this one", notNow: "Not now", yesAll: "Yes to all", lookAgain: "Look again", aside: "Not now", sharedName: "Another coin has this name. I will not risk the wrong one.",
-  oneMoment: "One moment.", added: "Added. I can't trade it until you sign.",
-  signOne: "Added. I can't trade it until you sign.", signMany: "Added. I can't trade them until you sign.", signWhy: "Signing ends my old permission first and costs a small network fee.", signCovers: "The new one covers every coin on your list.", sign: "Sign once for all",
-  canTrade: "I can trade it now.",
+  wantsLabel: "Coins I'd like", found: "I found {n} I'd like to trade.", foundWhy: "Say yes, sign once, and I can.",
+  foundNone: "I have no coin to ask you for.", foundNoneWhy: "When I find one that I may not trade yet, I ask you here.", unreadWants: "I can't read what I found just now.",
+  ownMachine: "On your own machine you add coins yourself.", addOne: "Add a coin", stoppedAsk: "I ask you for coins again when I trade again.",
+  sure: "How sure I am: {n} of 5", sureShort: "how sure", tradedDay: "{usd} traded in 24 hours", tradedUnread: "trading not read", buyers1: "1 buyer", buyers: "{n} buyers", buyersUnread: "buyers not read", unreadFigures: "How it is traded was not read.",
+  noPool: "It is still on its launch curve and has no pool. A signature won't change that.", sharedName: "Another coin has this name. I will not risk the wrong one.",
+  yes: "Yes, this one", yesTo: "Yes, this one: {coin}", notNow: "Not now", notNowOf: "Not now: {coin}", yesAll: "Yes to all", lookAgain: "Look again", lookAt: "Look at {coin} again", notAdded: "I couldn't put it on your list.", listFull: "Your list is full. It holds {n}. Take one out first.", openList: "Open the list", too1: "I'd like this one too.", too: "I'd like these too.",
+  // said yes to, and not signed yet
+  cant: "I can't trade {coins} until you sign.", addedCant: "Added. I can't trade {coins} until you sign.", signWhy: "Signing ends my old permission first and costs a small network fee.", signCovers: "The new one covers every coin on your list.", signCoversN: "The new one covers every coin on your list. The old one covers {n}.", sign: "Sign once for all",
+  stocksOnly: "You told me stocks only, so I buy no coin, signed or not.", change: "Change that",
+  // signed, and the new permission is in use
+  canTrade: "I can trade {coins} now.", canTradeWhy: "The new permission is in use. Size, the day's limit and the price are checked each time.",
 
   // ── for everybody ────────────────────────────────────────────────
   signIn: "Sign in", closedVisitor: "Sign in, and I show you this.", closedNone: "You have no agent yet.", make: "Make an agent", back: "Back",
