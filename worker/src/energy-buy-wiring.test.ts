@@ -365,7 +365,7 @@ describe("THE BOOKING (review-accounting's nine pins)", () => {
     const putOff = steady.indexOf("if (practising && l.verdict.deltaUsdg !== 0n) {");
     assert.ok(putOff > hold && steady.indexOf('return "held";', putOff) < infer);
     assert.match(steady.slice(hold, infer), /return "held";/);
-    assert.match(f, /lastCashUsdg = cashUsdg;\s*baselineSince = listedAt;\s*baselineUnattributed = false;\s*ledgerWritesAtSnapshot = ledgerWrites;\s*baselineHead = receiptHead \?\? baselineHead;\s*receiptsInInterval = 0n;/);
+    assert.match(f, /lastCashUsdg = cashUsdg;\s*baselineSince = listedAt;\s*baselineUnattributed = false;\s*ledgerWritesAtSnapshot = writesAtLook;\s*baselineHead = receiptHead \?\? baselineHead;\s*receiptsInInterval = 0n;/);
     // The resolver never moves the write count; it queues, once per op, BEFORE the row is written.
     const r = arrow("resolveStrandedOps");
     assert.doesNotMatch(r, /ledgerWrites\s*\+?=/);
@@ -399,7 +399,7 @@ describe("THE BOOKING (review-accounting's nine pins)", () => {
     const accrue = t.indexOf("highWaterMarkUsdg = await ratchet.accrue(accrual, highWaterMarkUsdg, async () => {");
     assert.ok(t.indexOf("const markBeforeAccrual = highWaterMarkUsdg;") < accrue);
     assert.ok(t.indexOf("heldBreakerLiftUsdg = ratchet.breakerLift(heldBreakerLiftUsdg, markBeforeAccrual, highWaterMarkUsdg);") > accrue);
-    assert.match(t, /await ratchet\.equityRow\(\(\{ flowsHeld \}\) =>\s*addEquity\(agentId, \{[\s\S]{0,300}flowsHeld,/);
+    assert.match(t, /await ratchet\.equityRow\(\(\{ flowsHeld \}\) =>\s*addEquity\(agentId, \{[\s\S]{0,300}flowsHeld: flowsHeld \|\| /);
     // Every breaker read takes the lift when no risk period stands.
     assert.match(CODE, /const lifetimeBreakerPeak = \(\) => highWaterMarkUsdg \+ heldBreakerLiftUsdg;/);
     assert.match(CODE, /const drawdownPeak = \(\) => paperActive\(\) \? highWaterMarkUsdg : \(riskHighWaterMarkUsdg \?\? lifetimeBreakerPeak\(\)\);/);

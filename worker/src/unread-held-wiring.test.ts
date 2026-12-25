@@ -33,6 +33,8 @@ describe("a Trencher vault row that fails is one coin, not the whole read", () =
     assert.doesNotMatch(CODE, /client\.multicall\(\{\s*contracts:\s*watchTokens\.map/);
     assert.doesNotMatch(CODE, /posRead\.readFailed\s*=\s*true/, "no single row may fail the whole positions read");
     once("autoTrenchBalances = new Map(custodyRead.balances);");
+    // And only the coins in it count as held: a listed coin that does not answer is nobody's.
+    once("vaultTokens = autoTrench.held.map((t) => t.toLowerCase());");
     // Whole failures of either read still join; per-row failures are per token.
     once("posRead.readFailed ||= custodyRead.readFailed;");
     once("posRead.unreadBalances.push(...custodyRead.unreadBalances);");

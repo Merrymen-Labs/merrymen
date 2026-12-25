@@ -40,9 +40,11 @@
  *      exactly what no settlement explains: a deposit or a withdrawal. A
  *      REVERTED op queues nothing. A movement nobody could read is not guessed:
  *      contributions are marked unknown and the interval closes uninferred.
- *   3. When the hold ends: a ledger write in the interval still explains it
- *      (the known limitation for trade intervals — a fill's cash leg is a
- *      pre-trade bound, not a receipt); otherwise the residual is booked.
+ *   3. When the hold ends: a ledger write in the interval still explains it,
+ *      and nothing is inferred beside one. What its owner moved in the same
+ *      interval is booked where the trades say by their receipts what they
+ *      cost and one transfer on the chain is the rest (index.ts reconcileFlows);
+ *      otherwise the residual is booked.
  *   4. The residual is booked as its RECEIPT when the chain holds exactly one
  *      transfer that is it, and by inference only when it does not (RULE 4,
  *      below `wroteSince`).

@@ -159,8 +159,10 @@ export type Why =
    * `waits`: a little of the day is left, but too little for an order worth its
    * gas. Never HOW little: the owner is told once per change of sentence, and
    * that figure moves every time an old trade ages out.
+   *
+   * `hunt`: the order is the hunt's own size, which “One buy” does not set.
    */
-  | { code: "budget-spent"; capRaw: bigint; waits?: boolean }
+  | { code: "budget-spent"; capRaw: bigint; waits?: boolean; hunt?: boolean }
   /**
    * TODAY'S TRADE COUNT IS GONE — `budget-spent`'s sibling, for the count
    * rather than the money.
@@ -593,9 +595,9 @@ export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
           ? `nothing bought — too little of today's buying budget is left for another order`
           : `nothing bought — today's buying budget is spent`) +
         `. That is the daily limit doing its job, not a fault` +
-        (own ? `: I buy ${usdg(w.capRaw)} USDG a tick, so a small limit is gone quickly. ` : `. `) +
+        (!own ? `. ` : w.hunt ? `: one buy takes ${usdg(w.capRaw)} USDG. ` : `: I buy ${usdg(w.capRaw)} USDG a tick, so a small limit is gone quickly. `) +
         (audience === "owner"
-          ? `Lower “One buy” in Settings → How much to spread it across the day. ` +
+          ? (w.hunt ? `` : `Lower “One buy” in Settings → How much to spread it across the day. `) +
             `A new limit at /grant takes a new signature and a small network fee in ETH. `
           : ``) +
         `Selling is never blocked by this`

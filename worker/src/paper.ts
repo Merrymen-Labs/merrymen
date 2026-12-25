@@ -218,7 +218,9 @@ export function applyPaperIntent(
   const wantUi = n / px.priceUsd;
   const soldUi = Math.min(wantUi, heldUi);
   const proceeds = soldUi * px.priceUsd * (1 - slip);
-  held.shares = round6(held.shares - soldUi / unit);
+  // Nine places, for six drift away from the basis with every part sale; less than a millionth of a share is none.
+  const left = held.shares - soldUi / unit;
+  held.shares = left < 1e-6 ? 0 : Math.round(left * 1e9) / 1e9;
   held.unit = unit;
   next.cashUsdg = round6(next.cashUsdg + proceeds);
   return {

@@ -113,7 +113,7 @@ describe("the forks that start NEW autonomous work ask", () => {
   });
 
   it("and the Brain's own entry review is braked by the same fact", () => {
-    assert.match(CODE, /const entriesBraked = breakerTripped\(\{ drawdown: drawdownNow \}\) \|\| buysClosed\(\) \|\| !!saving\?\.no;/);
+    assert.match(CODE, /const entriesBraked = breakerTripped\(\{ drawdown: drawdownNow \}\) \|\| buysClosed\(\) \|\| !!saving\?\.no \|\| dayFull;/);
   });
 });
 

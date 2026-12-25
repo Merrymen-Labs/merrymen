@@ -3576,11 +3576,12 @@ export async function receiptsFromOf(agentId: string, reading: { cashUsdg: bigin
  * transfer home and an energy purchase by the flow booked for the same
  * transaction, and a key installed moved none. Anything else — a row settled
  * without its fill, a cash leg that was a quote — leaves the sum unknown, and
- * unknown is not nothing.
+ * unknown is not nothing. `homeIsFolded` leaves the transfers home out, where
+ * the reading they are measured from was lowered by each as it landed.
  *
  * Throws when the ledger does not answer, like landedOpsBetween.
  */
-export async function ownCashMovedSince(agentId: string, fromSec: number, except: ReadonlySet<string>): Promise<bigint | null> {
+export async function ownCashMovedSince(agentId: string, fromSec: number, except: ReadonlySet<string>, homeIsFolded = false): Promise<bigint | null> {
   const db = getDb();
   const epoch = await epochOf(agentId);
   const rows = (await db
@@ -3595,7 +3596,7 @@ export async function ownCashMovedSince(agentId: string, fromSec: number, except
   let moved = 0n;
   for (const r of rows) {
     if (r.user_op_hash && except.has(r.user_op_hash.toLowerCase())) continue;
-    if (r.kind === "key-install") continue;
+    if (r.kind === "key-install" || (homeIsFolded && r.kind === "transfer")) continue;
     if (r.basis_source === "receipt" && r.fill_cash_usdg !== null && (r.fill_side === "buy" || r.fill_side === "sell")) {
       const cash = BigInt(Math.round(Number(r.fill_cash_usdg) * 1e6));
       moved += r.fill_side === "buy" ? -cash : cash;

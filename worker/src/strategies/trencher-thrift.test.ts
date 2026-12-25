@@ -171,6 +171,11 @@ test("what the owner reads", () => {
 
 test("a day with no room for one purchase is told before a review is paid", async () => {
   const t = trencher([coin(1)]), { intents, idle } = await t.tick(snap({ spendHeadroomUsdg: 1_500_000n }));
-  assert.equal(intents.length, 0); assert.equal(idle?.code, "budget-spent"); assert.deepEqual(t.asked, [], "nobody was paid to look");
+  assert.equal(intents.length, 0); assert.deepEqual(t.asked, [], "nobody was paid to look");
+  assert.deepEqual(idle, { code: "budget-spent", capRaw: 2_500_000n, hunt: true, waits: true });
+  const said = renderWhy(idle!);
+  assert.match(said, /^nothing bought — too little of today's buying budget is left for another order.*one buy takes 2\.50 USDG/);
+  assert.doesNotMatch(said, /One buy/, "the hunt's size is not that setting");
+  assert.deepEqual((await trencher([coin(1)]).tick(snap({ spendHeadroomUsdg: 0n }))).idle, { code: "budget-spent", capRaw: 2_500_000n, hunt: true });
   assert.equal((await trencher([coin(1)]).tick(snap({ spendHeadroomUsdg: 2_500_000n }))).intents.length, 1);
 });

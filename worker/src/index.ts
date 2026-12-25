@@ -5213,6 +5213,30 @@ async function main() {
           return "held";
         }
         await bookInferredChange(l.verdict.deltaUsdg, receiptHead, scan, seenChange?.cashUsdg === cashUsdg ? seenChange.head : receiptHead);
+      } else if (l.verdict.why === "ledger-write" && scan && baselineSince !== null && !practising && !paperActive() && cfg.workerWallet !== "perps") {
+        // A TRADE EXPLAINS ITS OWN CASH AND NO MORE (flow-inference.ts RULE 3).
+        // What its owner sent or took beside it is booked by its receipt, or as
+        // before not at all: a change that no receipt is could be the trade's.
+        const own = await ownCashMovedSince(agentId, baselineSince, settlementsQueued, true);
+        const window = receiptWindow({ baselineHead, floor: receiptFloor, head: receiptHead });
+        const moved = cashUsdg - l.baselineUsdg - receiptsInInterval;
+        // The whole change as well: a row is written after its money moved, so one
+        // from around a look stands here with money the last reading held already,
+        // or this one does not hold yet. Either way only the one transfer of the
+        // window that no flow row names is booked, and only if it is that amount.
+        for (const rest of own === null ? [] : [moved - own, moved]) {
+          if (rest === 0n || "none" in window) break;
+          const found = await bookInferredReceipt(await transferScan(scan, window.fromBlock, window.toBlock), {
+            agentId,
+            mode: "live",
+            deltaUsdg6: rest,
+            flowBookedForTx: (txHash) => hasFlowForTx(agentId, txHash),
+            look: lookFrom(receiptHead),
+          });
+          if (found.kind === "unmatched") continue;
+          await receiptStood(found, rest);
+          break;
+        }
       }
     }
 
@@ -10406,6 +10430,11 @@ async function main() {
         await addEvent(agentId, "ok", `📜 ${fill.receipt} — inside the wall, nothing signed`);
         // Book the fill against the running cost basis. Paper fills are EXACT (we
         // know the shares and the cash), so realized P&L here is the real thing.
+        // The sale that empties a holding sells what its basis holds: the book
+        // rounds its shares and the basis does not, and a hair more than the
+        // basis would leave the sale without its result.
+        const emptied = fill.fill?.side === "sell" && !fill.positions.some((p) => p.symbol === fill.fill!.symbol)
+          ? (await getBasis(agentId, "paper", fill.fill.symbol)).qtyRaw : 0n;
         const booked = fill.fill
           ? await bookFill(
               agentId,
@@ -10414,15 +10443,15 @@ async function main() {
                 side: fill.fill.side,
                 symbol: fill.fill.symbol,
                 // Basis and checkpoints use the same split-invariant inventory units.
-                qtyRaw: BigInt(Math.round(fill.fill.rawShares * 1e18)),
+                qtyRaw: emptied > 0n ? emptied : BigInt(Math.round(fill.fill.rawShares * 1e18)),
                 cashUsdg: usdg(fill.fill.cashUsdg),
                 priceUsd: fill.fill.priceUsd,
               },
               "paper",
             )
           : null;
-        // The paper book rounds share counts to 6dp while basis tracks exact raw
-        // units, so a fully-closed position can leave sub-dust basis behind. The
+        // The paper book rounds share counts while basis tracks exact raw units,
+        // so a fully-closed position can leave sub-dust basis behind. The
         // book is the source of truth for what's held: if the symbol is gone from
         // it, the basis is flat too — otherwise stale dust would silently become
         // the cost of the NEXT position in that symbol.
@@ -13192,7 +13221,9 @@ async function main() {
       unpricedByDesign = posRead.unpricedByDesign;
       if (autoTrench && grantTrencher(grant)) {
         const vault = autoTrench.custody.vault;
-        vaultTokens = autoTrench.tokens.map((t) => t.address.toLowerCase());
+        // The vault's own, never the coins that are merely listed beside them: one of
+        // those that does not answer is nothing we hold, and would stop every buy.
+        vaultTokens = autoTrench.held.map((t) => t.toLowerCase());
         // THE VAULT IS READ ONCE. Its custody routing is built from the same
         // read that values it (positions.ts `balances`), so the two cannot
         // disagree. A second, raw multicall used to set `readFailed` for the
@@ -14396,8 +14427,10 @@ async function main() {
     await ratchet.equityRow(({ flowsHeld }) =>
       addEquity(agentId, {
         // TAKEN WHILE FLOW INFERENCE WAS HELD: the restart baseline and the
-        // hosted anchor skip it, the curve does not.
-        flowsHeld,
+        // hosted anchor skip it, the curve does not. So is one in doubt whose
+        // peak a curve price kept where it was: the next start would believe it,
+        // and charge a fee on money that nobody has booked.
+        flowsHeld: flowsHeld || (accounting.contributionsDoubted && curveMarked.length > 0),
         // WHEN ITS CASH WAS READ, which is what a restart's `since` must be.
         cashReadAt: cashReadAtSec,
         // WHICH BOOK THIS MARK IS OF. `balances` is the paper ledger above and
