@@ -16,6 +16,11 @@ test("nothing that a browser loads can bring the painter for servers along", () 
   const all = readdirSync(WEB, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.startsWith("world/server/")), asks = all.filter((f) => /["'`][^"'`\n]*(world|\.)\/server\/(share-picture|portrait|evening|letters|art-files|pen|turns)["'`]/.test(readFileSync(path.join(WEB, f), "utf8")));
   assert.deepEqual(asks, ["app/api/share/[slug]/route.ts"]);
 });
+test("a packed build brings along every file the painter reads", async () => {
+  const { default: config } = (await import(path.join(WEB, "../next.config.mjs"))) as { default: { outputFileTracingIncludes: Record<string, string[]> } }, named = config.outputFileTracingIncludes["/api/share/*"]!.map((f) => path.basename(f)).sort(), code = ["portrait", "evening"].map((f) => readFileSync(path.join(WEB, `world/server/${f}.ts`), "utf8")).join("\n");
+  const asked = [...code.matchAll(/art(?:File|Points)\([`"]([^`"]+)[`"]/g)].flatMap(([, f]) => (f!.includes("${name}") ? ["robin", "wren", "john"].map((b) => f!.replace("${name}", b)) : [f!])).sort();
+  assert.deepEqual(named, asked); assert.equal(asked.length, 11); for (const f of named) assert.ok(readdirSync(path.join(WEB, "world/art")).includes(f), f);
+});
 test("the evening is the one over Home", () => { const h = EVENINGS[0]! as unknown as Record<string, readonly number[]>; for (const [k, v] of Object.entries(EVENING)) assert.deepEqual([...h[k]!], [...v], k); });
 test("a name is written whole or not at all", () => {
   assert.equal(spelled("Zoë"), "Zoe"); assert.equal(spelled("Łukasz  Groß 🚀"), "Lukasz Gross"); assert.equal(spelled("alpha_bot-9000"), "alpha_bot-9000"); assert.equal(spelled("ﬁn’s"), "fin's");

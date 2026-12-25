@@ -19,7 +19,11 @@ const nextConfig = {
   devIndicators: false,
   // The PNG renderer shares the worker's house template outside web/.
   outputFileTracingRoot: fileURLToPath(new URL("..", import.meta.url)),
-  outputFileTracingIncludes: { "/api/pnl": ["../pnl/PNL.jpg"] },
+  outputFileTracingIncludes: {
+    "/api/pnl": ["../pnl/PNL.jpg"],
+    // What the picture beside a link is painted from (src/world/server): read from the disk, which no import says.
+    "/api/share/*": ["moves.bin", "still-home.avif", ...["robin", "wren", "john"].flatMap((b) => [`${b}.bin`, `${b}.webp`, `${b}-parts.webp`])].map((f) => `./src/world/art/${f}`),
+  },
   // A production build can be sent somewhere other than the dev server's
   // `.next`, so the two do not clobber each other mid-run — which is a real
   // problem here, because `npm run build` and `npm run dev:web` in the same
