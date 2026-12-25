@@ -96,6 +96,11 @@ describe("where the words stand", () => {
   it("beside the thing, never over it, where there is room", () => {
     for (const hole of [{ x: 195, y: 170, w: 380, h: 110 }, { x: 60, y: 60, w: 130, h: 130 }, { x: 195, y: 580, w: 380, h: 150 }, { x: 60, y: 790, w: 100, h: 100 }]) { const at = wordsAt(hole, words, phone), top = hole.y - hole.h / 2, bottom = hole.y + hole.h / 2; assert.ok(at.y >= 14 && at.y + words.h <= phone.h - 14, `${at.y}`); assert.ok(at.y + words.h <= top || at.y >= bottom, `${JSON.stringify(hole)} is covered`); assert.equal(at.from, at.y < top ? "over" : "under"); }
   });
+  it("beside it on a phone lying on its side, where there is no room over it and none under it", () => {
+    const side = { w: 844, h: 390 }, few = { w: 430, h: 190 };
+    for (const [hole, from] of [[{ x: 747, y: 188, w: 168, h: 76 }, "left"], [{ x: 170, y: 190, w: 300, h: 110 }, "right"]] as const) { const at = wordsAt(hole, few, side); assert.equal(at.from, from); assert.ok(at.y >= 14 && at.y + few.h <= side.h - 14); assert.ok(from === "left" ? at.x >= 14 && at.x + few.w + 40 <= hole.x - hole.w / 2 : at.x >= hole.x + hole.w / 2 + 40 && at.x + few.w <= side.w - 14, `${JSON.stringify(hole)} is covered`); }
+    assert.equal(wordsAt({ x: 425, y: 320, w: 190, h: 130 }, few, side).from, "over"); const all = wordsAt({ x: 422, y: 200, w: 800, h: 130 }, few, side); assert.ok(all.y >= 14 && all.y + few.h <= side.h - 14, "what goes across the whole window is told inside it all the same");
+  });
   it("in the middle when there is nothing to point at, and always inside the window", () => { const at = wordsAt(null, words, phone); assert.equal(at.from, null); assert.equal(at.x, 14); assert.ok(Math.abs(at.y - (844 - 220) / 2) <= 1); const wide = wordsAt({ x: 1400, y: 60, w: 100, h: 100 }, { w: 520, h: 220 }, { w: 1440, h: 900 }); assert.equal(wide.x, 1440 - 14 - 520); });
   it("draws the same hole every time, closed and round the thing", () => { const d = torn(100, 100, 120, 60); assert.equal(d, torn(100, 100, 120, 60)); assert.match(d, /^M[\d.-]+ [\d.-]+C.*Z$/); const xs = [...d.matchAll(/([\d.-]+) ([\d.-]+)/g)].map((m) => Number(m[1])); assert.ok(Math.min(...xs) > 30 && Math.max(...xs) < 170); });
 });

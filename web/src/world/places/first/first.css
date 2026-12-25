@@ -18,7 +18,7 @@
 .fi-more { margin-top: 26px; } .fi-more .mw-say { margin-bottom: 6px; }
 .fi-when { margin: 0 0 6px; font-size: 15px; color: var(--soft); }
 .fi-heard-in { display: flex; align-items: flex-start; gap: 24px; } .fi-heard-who { display: grid; justify-items: center; gap: 2px; flex: none; min-width: 58px; font-size: 14px; } .fi-heard .mw-bubble { max-width: 100%; }
-.fi-foot { margin-top: 22px; } .fi-foot p { margin: 0; display: flex; flex-wrap: wrap; gap: 0 22px; }
+.fi-foot { margin-top: 22px; } .fi-foot p { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 22px; }
 .fi-tongue { position: relative; } .fi-tongues { display: flex; flex-wrap: wrap; gap: 0 18px; }
 .f[data-lay="low"] .fi-front .mw-say { margin-bottom: 10px; }
 .fi-ask { display: grid; grid-template-columns: 210px 1fr; gap: 26px; } .fi-ask ul { list-style: none; margin: 0; padding: 0; }
@@ -27,7 +27,7 @@
 .f[data-lay="low"] .fi-sky { right: auto; left: max(5vw, calc(50vw - 660px)); width: min(34vw, 520px); padding-top: 19vh; padding-left: 0; text-align: left; } .f[data-lay="low"] .fi-sky .mw-big { max-width: none; }
 .f[data-lay="low"] .fi-sky .fi-under { font-size: 18px; margin-top: 4px; }
 .f[data-lay="low"] .fi-foot { position: absolute; margin: 0; bottom: 16px; right: max(3vw, calc(50vw - 690px)); width: 600px; } .f[data-lay="low"] .fi-foot p { justify-content: center; }
-@media (max-width: 1139px) { .f[data-lay="low"] .fi-foot { width: 520px; } .f[data-lay="low"] .fi-foot p { gap: 0 16px; } }
+@media (max-width: 1139px) { .f[data-lay="low"] .fi-foot { width: 520px; } .f[data-lay="low"] .fi-foot p { gap: 0 13px; } .f[data-lay="low"] .fi-foot .mw-gold { font-size: 15px; } }
 @media (max-width: 1239px) { .f[data-lay="low"] .fi-heard-line { display: none; } .f[data-lay="low"] .fi-front .mw-say { margin-bottom: 6px; } }
 .f[data-lay="low"] :is(.fi-news, .fi-terms, .fi-small) { max-width: none; }
 /* nobody acts where the name stands on a wide window, so it needn't step back */
@@ -195,3 +195,4 @@ html[data-first-bare] .f:not([data-wide]) .fhill-in.fi { padding-bottom: calc(26
 .f[data-calm] :is(.fi-t-in, .fi-t-words) { animation: none; } .f[data-calm] .fi-t-chalk[data-on], .f[data-calm] .fi-t-stars svg { transition: none; }
 @media (max-width: 899px) { .fi-t-words { width: calc(100vw - 28px); } } @media (min-width: 900px) { .fi-t-words { font-size: 20px; width: 520px; } .fi-t-list { font-size: 22px; gap: 7px 44px; } }
 @media (max-height: 620px) and (max-width: 899px) { .fi-t-words { font-size: 17px; line-height: 1.34; } .fi-t-stars { margin: 6px 0 0; } }
+@media (max-height: 479px) and (max-width: 899px), (max-height: 559px) and (min-width: 900px) { .fi-t-words { width: min(430px, calc(100vw - 28px)); font-size: 17px; line-height: 1.34; } .fi-t-stars { margin: 6px 0 0; } }

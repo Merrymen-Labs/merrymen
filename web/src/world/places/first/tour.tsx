@@ -14,6 +14,7 @@ import { Gold, Plate, Say } from "../../kit";
 import { Bounce, dice, f1 } from "../../kit/hand";
 import { useTour } from "../../logic/useTour";
 import { useWords } from "../../words";
+import { LYING } from "./front";
 import { goOnAfterReload } from "./tour-call";
 import { TongueList, TongueWord } from "./tongues";
 import { FIRST } from "./words";
@@ -37,7 +38,7 @@ const whole = () => ({ top: 0, left: 0, width: window.innerWidth, height: window
 function spotOf(id: StopId) {
   const on = STOPS[numberOf(id)]!.on, r = visibleTourTarget([...on], whole()); if (!r) return null;
   // Where a page is so small that its first words fill half of it, the board alone is shown.
-  if (r.height > window.innerHeight * 0.42) { const b = visibleTourTarget(on.map((s) => `${s} .mw-plate`), whole()); if (b) return b; }
+  if (r.height > window.innerHeight * (window.innerHeight < LYING ? 0.24 : 0.42)) { const b = visibleTourTarget(on.map((s) => `${s} .mw-plate`), whole()); if (b) return b; }
   let left = r.left, top = r.top, right = r.left + r.width, bottom = r.top + r.height; const it = on.map((s) => document.querySelector(s)).find(Boolean);
   if (id !== "sentence" && id !== "number") for (const e of it?.querySelectorAll("svg, .fcord-sign, .t-mid-w") ?? []) { const b = e.getBoundingClientRect(); if (!b.width || !b.height || b.width > 260 || b.height > 200) continue; left = Math.min(left, b.left); right = Math.max(right, b.right); top = Math.min(top, b.top); bottom = Math.max(bottom, b.bottom); }
   return { left, top, width: right - left, height: bottom - top };
@@ -55,16 +56,24 @@ export function torn(x: number, y: number, w: number, h: number, out = 0): strin
 
 const GAP = 54, EDGE = 14;
 type Box = { x: number; y: number; w: number; h: number };
-/** Where the words stand: on the side of the hole that has room for them, as near to it as the chalk line allows. */
-export function wordsAt(hole: Box | null, words: { w: number; h: number }, win: { w: number; h: number }): { x: number; y: number; from: "over" | "under" | null } {
+/** Where the words stand: over or under the hole, where there is room for them, as near to it as the chalk line allows. A phone on its side has that room beside it. */
+export function wordsAt(hole: Box | null, words: { w: number; h: number }, win: { w: number; h: number }): { x: number; y: number; from: "over" | "under" | "left" | "right" | null } {
   const left = (x: number) => Math.round(Math.max(EDGE, Math.min(x - words.w / 2, win.w - EDGE - words.w))); if (!hole) return { x: left(win.w / 2), y: Math.round(Math.max(EDGE, (win.h - words.h) / 2)), from: null };
   const over = hole.y - hole.h / 2 - EDGE, under = win.h - (hole.y + hole.h / 2) - EDGE, up = over >= words.h + GAP && (hole.y > win.h * 0.42 || under < words.h + GAP) ? true : under >= words.h + GAP ? false : over > under;
+  const before = hole.x - hole.w / 2 - EDGE, after = win.w - (hole.x + hole.w / 2) - EDGE, wide = words.w + GAP;
+  if (Math.max(over, under) < words.h + EDGE && Math.max(before, after) >= wide) return { x: Math.round(before >= after ? hole.x - hole.w / 2 - wide : hole.x + hole.w / 2 + GAP), y: Math.round(Math.max(EDGE, Math.min(win.h - EDGE - words.h, hole.y - words.h / 2))), from: before >= after ? "left" : "right" };
   const y = up ? Math.max(EDGE, hole.y - hole.h / 2 - GAP - words.h) : Math.min(win.h - EDGE - words.h, hole.y + hole.h / 2 + GAP);
   return { x: left(win.w < 900 ? win.w / 2 : hole.x), y: Math.round(y), from: up ? "over" : "under" };
 }
 
+/** The chalk line with its point, from `a` to `b` on the way it goes and from `m` to `n` across it. What is too near or too far has none. */
+function chalked(a: number, b: number, m: number, n: number, sideways: boolean): string {
+  const p = (u: number, v: number) => (sideways ? `${f1(u)} ${f1(v)}` : `${f1(v)} ${f1(u)}`), way = b - a, bend = (n > m ? 1 : -1) * 16, tip = Math.sign(way) * 9; if (Math.abs(way) <= 12 || Math.abs(way) >= 220) return "";
+  return `M${p(a, m)}C${p(a + way * 0.45, m - bend)} ${p(a + way * 0.6, n + bend)} ${p(b, n)}L${p(b - tip * 0.9, n - 8.5)}L${p(b, n)}L${p(b - tip * 1.15, n + 7)}`;
+}
+
 export default function Tour({ onEnd }: { onEnd: () => void }): ReactNode {
-  const say = useWords("first", FIRST), { calm, wide, h } = useFrame(), { account, stoppedAgent, mine } = useOwner(), tenant = account?.session.address?.toLowerCase() ?? null, own = !!mine || !!stoppedAgent || !!account?.status.exists, tight = !wide && h < 620;
+  const say = useWords("first", FIRST), { calm, wide, h } = useFrame(), { account, stoppedAgent, mine } = useOwner(), tenant = account?.session.address?.toLowerCase() ?? null, own = !!mine || !!stoppedAgent || !!account?.status.exists, lies = h < (wide ? 560 : LYING), tight = lies || (!wide && h < 620);
   const t = useTour({ tenant, autoStart: false, onScreen: nothing, onQuestion: nothing }), open = t.phase === "open", [there, setThere] = useState<StopId[]>([]), [going, setGoing] = useState(false), [tongues, setTongues] = useState(false), list = t.topicsOpen || tongues;
   useQuiet(true, "tour");
 
@@ -101,8 +110,10 @@ export default function Tour({ onEnd }: { onEnd: () => void }): ReactNode {
     const at = wordsAt(hole, { w: box.offsetWidth, h: box.offsetHeight }, win), put = `translate(${at.x}px,${at.y}px)`; if (box.style.transform !== put) box.style.transform = put;
     // The line is drawn when the hole has arrived, from the words to its edge.
     const line = chalk.current, calmDown = all.every((x) => Math.abs(x.to - x.x) < 3); if (!line) return; if (!hole || !calmDown) { line.removeAttribute("data-on"); return; }
-    const down = at.from === "over", y0 = down ? at.y + box.offsetHeight + 4 : at.y - 6, y1 = down ? hole.y - hole.h / 2 - 11 : hole.y + hole.h / 2 + 11, x1 = hole.x + (win.w / 2 - hole.x) * 0.06, x0 = Math.max(at.x + 40, Math.min(hole.x + (hole.x > win.w / 2 ? -34 : 34), at.x + box.offsetWidth - 40)), bend = (x1 > x0 ? 1 : -1) * 16, far = Math.abs(y1 - y0) > 12 && Math.abs(y1 - y0) < 220;
-    const s1 = Math.sign(y1 - y0) * 9, d = far ? `M${f1(x0)} ${f1(y0)}C${f1(x0 - bend)} ${f1(y0 + (y1 - y0) * 0.45)} ${f1(x1 + bend)} ${f1(y0 + (y1 - y0) * 0.6)} ${f1(x1)} ${f1(y1)}L${f1(x1 - 8.5)} ${f1(y1 - s1 * 0.9)}L${f1(x1)} ${f1(y1)}L${f1(x1 + 7)} ${f1(y1 - s1 * 1.15)}` : ""; if (line.getAttribute("d") !== d) line.setAttribute("d", d); line.setAttribute("data-on", "");
+    const beside = at.from === "left" || at.from === "right", near = at.from === "over" || at.from === "left", size = { w: box.offsetWidth, h: box.offsetHeight }, d = beside
+      ? chalked(near ? at.x + size.w + 4 : at.x - 6, hole.x + (hole.w / 2 + 11) * (near ? -1 : 1), Math.max(at.y + 30, Math.min(hole.y + 26, at.y + size.h - 30)), hole.y, true)
+      : chalked(near ? at.y + size.h + 4 : at.y - 6, hole.y + (hole.h / 2 + 11) * (near ? -1 : 1), Math.max(at.x + 40, Math.min(hole.x + (hole.x > win.w / 2 ? -34 : 34), at.x + size.w - 40)), hole.x + (win.w / 2 - hole.x) * 0.06, false);
+    if (line.getAttribute("d") !== d) line.setAttribute("d", d); line.setAttribute("data-on", "");
   }, []);
   useEffect(() => { let since = 1; return onBeat((dt) => { since += dt; if (since > 0.25 && !told.current.going) { since = 0; const now = thereNow(); if (now.join() !== told.current.there.join()) setThere(now); } paint(dt); }); }, [paint]);
 
@@ -116,7 +127,7 @@ export default function Tour({ onEnd }: { onEnd: () => void }): ReactNode {
         : <><div className="fi-t-in" key={id} aria-live="polite"><Say as="h2" size="l">{say(quill ? "tWrite" : head)}</Say><p>{say(quill ? "tWriteWhy" : why)}{id === "sentence" && own && !tight ? ` ${say(wide ? "tBeforeKeys" : "tBefore")}` : null}</p></div>
           <p className="fi-t-stars" role="img" aria-label={say("tOf", { n: i + 1, all: there.length })}>{there.map((x, n) => <Star key={x} state={n < i ? "seen" : n === i ? "now" : "come"} />)}</p>
           <div className="fi-t-do"><span data-off={first ? "" : undefined}><Gold small onPress={back}>{say("vBack")}</Gold></span><Plate small onPress={on}>{say(last ? "tDone" : "nNext")}</Plate><span data-off={last ? "" : undefined}><Gold small onPress={t.finish} label={say("tSkipLabel")}>{say("tSkip")}</Gold></span></div></>}
-      {list ? <div className="fi-t-more"><Gold small onPress={shut}>{say("tTopicsShut")}</Gold></div> : tight && !first ? null : <div className="fi-t-more"><Gold small onPress={t.toggleTopics}>{say("tTopics")}</Gold>{first ? <TongueWord onPress={() => setTongues(true)} /> : null}</div>}
+      {list ? <div className="fi-t-more"><Gold small onPress={shut}>{say("tTopicsShut")}</Gold></div> : tight && (lies || !first) ? null : <div className="fi-t-more"><Gold small onPress={t.toggleTopics}>{say("tTopics")}</Gold>{first ? <TongueWord onPress={() => setTongues(true)} /> : null}</div>}
     </div>
   </div>;
 }
