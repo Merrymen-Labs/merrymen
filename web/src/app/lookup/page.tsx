@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import "@/world/world.css";
+import "@/world/places/outside/outside.css";
 import { LookupClient } from "./LookupClient";
 
 /**

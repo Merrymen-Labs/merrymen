@@ -20,7 +20,15 @@ import { formatUnits } from "viem";
 import { isAddr, normalizeAddr } from "@/lib/address";
 import { chainFor, readAddress, readAsOwner, verdictOf, type Lookup, type Reading } from "@/lib/account-lookup";
 import { robinhoodChain, robinhoodTestnet } from "@merrymen/core";
-import "@/styles/lookup.css";
+import { Outside } from "@/world/places/outside/Outside";
+import { Thing } from "@/world/places/outside/parts";
+import type { Who } from "@/world/places/outside/pictures";
+import { Address } from "@/world/kit/address";
+import { Mist, Note, Paper } from "@/world/kit/paper";
+import { Pegs } from "@/world/kit/pegs";
+import { Plate } from "@/world/kit/plate";
+import { Quill } from "@/world/kit/quill";
+import { Row, Rows } from "@/world/kit/rows";
 
 const MAINNET = robinhoodChain.id;
 const TESTNET = robinhoodTestnet.id;
@@ -40,12 +48,10 @@ function ReadingCard({
 }) {
   const nothing = reading.holdings.length === 0 && (reading.nativeWei === null || reading.nativeWei === 0n);
   return (
-    <div className="mm-lookup-card">
+    <section className="o-part">
       <h3>{title}</h3>
-      <p className="mm-lookup-addr">{reading.address}</p>
-      <p className="mm-lookup-meta">
-        {note}
-        {" · "}
+      <Address value={reading.address} label={note} />
+      <p className="o-quiet">
         {reading.deployed === null
           ? "deployment unknown"
           : reading.deployed
@@ -54,39 +60,28 @@ function ReadingCard({
       </p>
 
       {nothing && !extra?.rows.length ? (
-        <p className="mm-lookup-none">Nothing held here.</p>
+        <p>Nothing held here.</p>
       ) : (
-        <div className="mm-lookup-rows">
+        <Rows label={title}>
           {reading.holdings.map((h) => (
-            <div className="mm-lookup-row" key={h.address}>
-              <span>{h.symbol}</span>
-              <span>{h.amount}</span>
-            </div>
+            <Row key={h.address} title={h.symbol} right={h.amount} />
           ))}
           {reading.nativeWei !== null && reading.nativeWei > 0n && (
-            <div className="mm-lookup-row">
-              <span>ETH (gas)</span>
-              <span>{fmtEth(reading.nativeWei)}</span>
-            </div>
+            <Row title="ETH (gas)" right={fmtEth(reading.nativeWei)} />
           )}
           {extra?.rows.map((r) => (
-            <div className="mm-lookup-row" key={`${extra.label}-${r.symbol}`}>
-              <span>
-                {r.symbol} <em>{extra.label}</em>
-              </span>
-              <span>{r.amount}</span>
-            </div>
+            <Row key={`${extra.label}-${r.symbol}`} title={r.symbol} under={extra.label} right={r.amount} />
           ))}
-        </div>
+        </Rows>
       )}
 
       {reading.unreadable.length > 0 && (
-        <p className="mm-lookup-warn">
+        <Note tone="warn">
           Could not read: {reading.unreadable.join(", ")}. That is not the same as empty — the chain did
           not answer, so this list is incomplete. Try again before concluding anything.
-        </p>
+        </Note>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -104,8 +99,8 @@ function Verdict({ l }: { l: Lookup }) {
 
   if (v.kind === "both" || v.kind === "owner") {
     return (
-      <div className="mm-lookup-verdict">
-        <h2>This looks like an owner address.</h2>
+      <Paper>
+        <h2 className="mw-paper-title">This looks like an owner address.</h2>
         <p>
           It controls the account <code>{derived}</code>, and that account holds what is listed below.
         </p>
@@ -118,56 +113,55 @@ function Verdict({ l }: { l: Lookup }) {
         <p>
           If you were not shown one, there is no key to look for: the wallet you sign in with is the
           owner. Sign in at <a href="https://app.merrymen.dev">app.merrymen.dev</a> and
-          use <strong>Withdraw</strong> on the Me page.
+          use <strong>Money, Take money out</strong>.
         </p>
-      </div>
+      </Paper>
     );
   }
 
   if (v.kind === "account") {
     return (
-      <div className="mm-lookup-verdict">
-        <h2>This looks like an agent account.</h2>
+      <Paper>
+        <h2 className="mw-paper-title">This looks like an agent account.</h2>
         <p>The smart account itself, holding what is listed below.</p>
         <p>
           A smart account cannot sign for itself — moving these funds needs its owner, which is a
           different address. If you were shown a recovery key when you made the agent, that key is the
-          owner. If you were not, the wallet you sign in with is: use <strong>Withdraw</strong> on the
-          Me page.
+          owner. If you were not, the wallet you sign in with is: use <strong>Money, Take money out</strong>.
         </p>
-      </div>
+      </Paper>
     );
   }
 
   if (v.kind === "unreadable") {
     return (
-      <div className="mm-lookup-verdict is-quiet">
-        <h2>The chain did not answer.</h2>
+      <Paper>
+        <h2 className="mw-paper-title">The chain did not answer.</h2>
         <p>
           Some balances could not be read, so nothing here should be taken as “empty”. Try again in a
           moment, or switch chain if the agent is on the other one.
         </p>
-      </div>
+      </Paper>
     );
   }
 
   if (v.kind === "empty-deployed") {
     return (
-      <div className="mm-lookup-verdict is-quiet">
-        <h2>This account exists, and is empty.</h2>
+      <Paper>
+        <h2 className="mw-paper-title">This account exists, and is empty.</h2>
         <p>
           There is a contract deployed here, so it has been used — the balances are genuinely zero
           rather than never created. Funds have already moved out, or the agent is on the other chain.
         </p>
-      </div>
+      </Paper>
     );
   }
 
   // Nothing, and nothing deployed either — the case that sends people looking
   // for a support backdoor that does not exist.
   return (
-    <div className="mm-lookup-verdict is-quiet">
-      <h2>Nothing is on the chain for this address.</h2>
+    <Paper>
+      <h2 className="mw-paper-title">Nothing is on the chain for this address.</h2>
       <p>
         Read as an owner it derives <code>{derived}</code>, which has no contract and no balance; read
         as an account it holds nothing either.
@@ -180,8 +174,16 @@ function Verdict({ l }: { l: Lookup }) {
         wallet screen in the same browser profile you created the agent in, where it can still be
         revealed.
       </p>
-    </div>
+    </Paper>
   );
+}
+
+/** Whoever stands on the page looks for it, and then shows what came of it. */
+function looksLike(result: Lookup | null, settled: boolean): Who {
+  if (!result) return "peer";
+  if (!settled) return "think";
+  const { kind } = verdictOf(result);
+  return kind === "both" || kind === "owner" || kind === "account" ? "wrenThumb" : "wrenPalms";
 }
 
 export function LookupClient() {
@@ -256,116 +258,110 @@ export function LookupClient() {
   }
 
   return (
-    <div className="terminal-host mm-lookup">
-      <div className="mm-lookup-inner">
-        <p className="mm-lookup-brand">merrymen</p>
-        <h1>What is in this account?</h1>
-        <p className="mm-lookup-lede">
-          Paste any address — your agent&rsquo;s account, or the owner it was created from — and this
-          reads the chain and tells you which one it is and what it holds. No sign-in, no key, and
-          nothing here can move funds.
-        </p>
+    <Outside title="What is in this account?" who={looksLike(result, settled)} long>
+      <p>
+        Paste any address — your agent&rsquo;s account, or the owner it was created from — and this
+        reads the chain and tells you which one it is and what it holds. No sign-in, no key, and
+        nothing here can move funds.
+      </p>
 
-        <div className="mm-lookup-form">
-          <input
-            className="mm-lookup-input"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void run();
-            }}
-            placeholder="0x…"
-            spellCheck={false}
-            autoComplete="off"
-            aria-label="Address to look up"
-          />
-          <button className="mm-lookup-btn" onClick={() => void run()} disabled={busy}>
+      <form
+        className="o-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run();
+        }}
+      >
+        <Quill
+          label="Address to look up"
+          quiet
+          value={value}
+          onChange={setValue}
+          placeholder="0x…"
+          autoComplete="off"
+          error={error}
+        />
+        <div className="o-acts">
+          <Plate onPress={() => void run()} busy={busy}>
             {busy ? "reading the chain…" : "look it up"}
-          </button>
+          </Plate>
+          <Pegs
+            label="Chain"
+            value={String(chainId)}
+            onPick={(id) => setChainId(Number(id))}
+            options={[
+              { id: String(MAINNET), label: `mainnet · ${MAINNET}` },
+              { id: String(TESTNET), label: `testnet · ${TESTNET}` },
+            ]}
+          />
         </div>
+      </form>
 
-        <div className="mm-lookup-chain">
-          <label>
-            <input type="radio" checked={chainId === MAINNET} onChange={() => setChainId(MAINNET)} />
-            mainnet · {MAINNET}
-          </label>
-          <label>
-            <input type="radio" checked={chainId === TESTNET} onChange={() => setChainId(TESTNET)} />
-            testnet · {TESTNET}
-          </label>
+      {result && (
+        <div aria-live="polite">
+          {settled ? (
+            <Verdict l={result} />
+          ) : (
+            <Mist>reading the chain — the owner derivation scans for a class vault and can take about half a minute.</Mist>
+          )}
+
+          {result.asOwner && (
+            <ReadingCard
+              title="Read as an owner → the account it derives"
+              note="the ERC-4337 account this address controls"
+              reading={result.asOwner.reading}
+              {...(result.asOwner.classHoldings.length > 0
+                ? {
+                    extra: {
+                      label: "in class vault",
+                      rows: result.asOwner.classHoldings.map((h) => ({ symbol: h.symbol, amount: h.amount })),
+                    },
+                  }
+                : {})}
+            />
+          )}
+          {result.ownerError && (
+            <Note tone="warn">Could not derive an account from this address: {result.ownerError}</Note>
+          )}
+
+          {result.asAccount && (
+            <ReadingCard
+              title="Read as an account → the address itself"
+              note="balances held directly at this address"
+              reading={result.asAccount}
+            />
+          )}
+          {result.accountError && (
+            <Note tone="warn">Could not read this address directly: {result.accountError}</Note>
+          )}
         </div>
+      )}
 
-        {error && <p className="mm-lookup-error">{error}</p>}
-
-        {result && (
-          <>
-            {settled ? (
-              <Verdict l={result} />
-            ) : (
-              <p className="mm-lookup-meta">reading the chain — the owner derivation scans for a class vault and can take about half a minute.</p>
-            )}
-
-            {result.asOwner && (
-              <ReadingCard
-                title="Read as an owner → the account it derives"
-                note="the ERC-4337 account this address controls"
-                reading={result.asOwner.reading}
-                {...(result.asOwner.classHoldings.length > 0
-                  ? {
-                      extra: {
-                        label: "in class vault",
-                        rows: result.asOwner.classHoldings.map((h) => ({ symbol: h.symbol, amount: h.amount })),
-                      },
-                    }
-                  : {})}
-              />
-            )}
-            {result.ownerError && (
-              <p className="mm-lookup-warn">Could not derive an account from this address: {result.ownerError}</p>
-            )}
-
-            {result.asAccount && (
-              <ReadingCard
-                title="Read as an account → the address itself"
-                note="balances held directly at this address"
-                reading={result.asAccount}
-              />
-            )}
-            {result.accountError && (
-              <p className="mm-lookup-warn">Could not read this address directly: {result.accountError}</p>
-            )}
-          </>
-        )}
-
-        <div className="mm-lookup-help">
-          <h2>Three addresses people mix up</h2>
-          <dl>
-            <dt>The wallet you sign in with</dt>
-            <dd>
-              If you were never shown a recovery key, this wallet is also the owner: it can always
-              move the money. If you were shown one, it only says which agent is yours.
-            </dd>
-            <dt>The owner key</dt>
-            <dd>
-              What controls the account. If you were shown a <strong>recovery key</strong> when you
-              made the agent, that is it, and it is not your sign-in wallet.
-            </dd>
-            <dt>The agent account</dt>
-            <dd>
-              The smart account that holds the money. It is an ERC-4337 contract, not a normal wallet,
-              so importing the owner key into MetaMask shows an <em>empty</em> wallet — the key derives
-              a different address from the account.
-            </dd>
-          </dl>
-          <p>
-            With the recovery key, <code>npx merrymen recover</code> sweeps the account to any wallet
-            you name. It runs on your machine and the key never leaves it. Keep the key until the
-            block explorer shows the account empty. The key is never sent to our
-            servers, so if it is lost and the browser profile that created it is gone, nobody can
-            recover the account — including us.
-          </p>
-        </div>
-      </div>
-    </div>
+      <section className="o-part">
+        <h2>Three addresses people mix up</h2>
+        <dl className="o-things">
+          <Thing art="door" name="The wallet you sign in with">
+            If you were never shown a recovery key, this wallet is also the owner: it can always
+            move the money. If you were shown one, it only says which agent is yours.
+          </Thing>
+          <Thing art="key" name="The owner key">
+            What controls the account. If you were shown a <strong>recovery key</strong> when you
+            made the agent, that is it, and it is not your sign-in wallet.
+          </Thing>
+          <Thing art="chestShut" name="The agent account">
+            The smart account that holds the money. It is an ERC-4337 contract, not a normal wallet,
+            so importing the owner key into MetaMask shows an <em>empty</em> wallet — the key derives
+            a different address from the account.
+          </Thing>
+        </dl>
+        <p>
+          With the recovery key, <code>npx merrymen recover</code> sweeps the account to any wallet
+          you name. It runs on your machine and the key never leaves it. Keep the key until the
+          block explorer shows the account empty. The key is never sent to our
+          servers, so if it is lost and the browser profile that created it is gone, nobody can
+          recover the account — including us.
+        </p>
+      </section>
+    </Outside>
   );
 }

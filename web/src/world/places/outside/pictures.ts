@@ -18,7 +18,7 @@ export const LAND: { s: Land; l: Land } = {
 export const PEOPLE = {
   wave: { src: new URL("./art/wave.webp", import.meta.url).href, n: 8, x: -0.2821, y: -0.5536, w: 0.4839, h: 1.0768 },
   holdout: { src: new URL("./art/holdout.webp", import.meta.url).href, n: 8, x: -0.2, y: -0.5411, w: 0.4607, h: 1.0768 },
-  palms: { src: new URL("./art/palms.webp", import.meta.url).href, n: 8, x: -0.1732, y: -0.5554, w: 0.4821, h: 1.0696 },
+  palms: { src: new URL("./art/palms.webp", import.meta.url).href, n: 8, x: -0.3839, y: -0.5589, w: 0.6786, h: 1.0732 },
   thumb: { src: new URL("./art/thumb.webp", import.meta.url).href, n: 8, x: -0.1964, y: -0.5446, w: 0.4375, h: 1.0875 },
   asleep: { src: new URL("./art/asleep.webp", import.meta.url).href, n: 8, x: -0.3411, y: -0.3125, w: 0.5589, h: 0.8839 },
   peer: { src: new URL("./art/peer.webp", import.meta.url).href, n: 8, x: -0.1786, y: -0.4714, w: 0.4268, h: 1.0429 },
@@ -28,6 +28,10 @@ export const PEOPLE = {
   dance: { src: new URL("./art/dance.webp", import.meta.url).href, n: 8, x: -0.1964, y: -0.5607, w: 0.45, h: 1.0946 },
   call: { src: new URL("./art/call.webp", import.meta.url).href, n: 8, x: -0.2304, y: -0.4911, w: 0.5732, h: 0.9571 },
   listen: { src: new URL("./art/listen.webp", import.meta.url).href, n: 8, x: -0.2018, y: -0.5429, w: 0.5464, h: 1.0982 },
+  wrenThumb: { src: new URL("./art/wrenThumb.webp", import.meta.url).href, n: 8, x: -0.1821, y: -0.5464, w: 0.3946, h: 1.0929 },
+  wrenPalms: { src: new URL("./art/wrenPalms.webp", import.meta.url).href, n: 8, x: -0.3786, y: -0.5643, w: 0.675, h: 1.0804 },
+  johnThumb: { src: new URL("./art/johnThumb.webp", import.meta.url).href, n: 8, x: -0.2018, y: -0.5446, w: 0.5304, h: 1.1 },
+  johnPalms: { src: new URL("./art/johnPalms.webp", import.meta.url).href, n: 8, x: -0.3964, y: -0.5607, w: 0.7679, h: 1.0893 },
   fold: { src: new URL("./art/fold.webp", import.meta.url).href, n: 8, x: -0.2036, y: -0.5429, w: 0.5804, h: 1.0982 },
 } satisfies Record<string, Film>;
 export type Who = keyof typeof PEOPLE;
