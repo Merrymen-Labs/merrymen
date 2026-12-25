@@ -19,7 +19,7 @@ const WHY: Record<Exclude<Where, "ok">, keyof typeof MONEY> = { none: "needAddre
 
 export function Whither({ r, whose, onWhose, onBack }: { r: Recover; whose: Whose; onWhose: (w: Whose) => void; onBack: () => void }) {
   const say = useWords("money", MONEY), o = useOwner(), { kind, told } = whose;
-  const w = whereOf(r.to, { account: r.smartAccount, coins: [CASH.USDG, CASH.WETH, ...r.classHoldings.map((h) => h.token), ...(o.account?.status.grant?.grantTokens ?? [])], vaults: [r.classVault, ...r.classVaults.map((v) => v.vault), o.account?.status.grant && grantTrencher(o.account.status.grant)?.vault] }), ask = kind === "exchange" && !told;
+  const w = whereOf(r.to, { account: r.smartAccount, coins: [CASH.USDG, CASH.WETH, ...[...r.classHoldings, ...r.newCoins].map((h) => h.token), ...(o.account?.status.grant?.grantTokens ?? [])], vaults: [r.classVault, r.newCoinVault?.vault, ...r.classVaults.map((v) => v.vault), o.account?.status.grant && grantTrencher(o.account.status.grant)?.vault] }), ask = kind === "exchange" && !told;
   const why = ask ? say("askThem") : w === "ok" ? null : say(WHY[w]), field = useRef<HTMLDivElement>(null);
   useEffect(() => { if (kind) field.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }, [kind]);
   return <>
@@ -41,11 +41,12 @@ export function SayBack({ r, bag, name, nameOf, onYes, onNo }: { r: Recover; bag
   return <>
     <Paper className="mny-back" seed={11} title={say("thisGoes")}>
       <ul className="mny-goes">
-        {bag.vault.length > 0 && <><li className="mny-goes-s">{say("fromVault")}</li><Things list={bag.vault} /><li className="mny-goes-s">{say("fromAccount")}</li></>}<Things list={bag.goes} />
+        {bag.vault.length > 0 && <><li className="mny-goes-s">{say("fromVault")}</li><Things list={bag.vault} /></>}{bag.fresh.length > 0 && <><li className="mny-goes-s">{say("fromLaunch")}</li><Things list={bag.fresh} /></>}
+        {bag.steps > 1 && (bag.goes.length > 0 || bag.eth) && <li className="mny-goes-s">{say("fromAccount")}</li>}<Things list={bag.goes} />
         {bag.eth && <li><span>{say("eth")}</span><span className="mny-n"><small>{say("aboutN")} </small><Amount n={bag.eth.goes} /></span></li>}
       </ul>
-      {bag.eth && <p className="mny-stay">{say("ethStays", { n: bag.eth.stays })}</p>}{!bag.eth && <p className="mny-stay">{say("ethKept")}</p>}{bag.vault.length > 0 && <p className="mny-stay">{say("vaultWhy")}</p>}
-      {[...bag.vault, ...bag.goes].map((t) => t.note && <p key={t.key} className="mny-stay"><b>{t.coin}.</b> {noted(t.note)}</p>)}{bag.notes.map((n) => <p key={n} className="mny-stay">{noted(n)}</p>)}
+      {bag.eth && <p className="mny-stay">{say("ethStays", { n: bag.eth.stays })}</p>}{!bag.eth && <p className="mny-stay">{say("ethKept")}</p>}{bag.steps > 1 && <p className="mny-stay">{say(bag.steps === 2 ? "vaultWhy" : "vaultsWhy", { n: bag.steps })}</p>}
+      {[...bag.vault, ...bag.fresh, ...bag.goes].map((t, i) => t.note && <p key={i} className="mny-stay"><b>{t.coin}.</b> {noted(t.note)}</p>)}{bag.notes.map((n) => <p key={n} className="mny-stay">{noted(n)}</p>)}
       <Stays bag={bag} name={name} nameOf={nameOf} ruled />
       <p className="mny-back-to">{say("toThis")}</p><Address value={to} label={say("toThis")} copy={false} />
       <p className="mny-real">{say("real")}</p>

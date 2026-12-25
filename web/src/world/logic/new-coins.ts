@@ -32,6 +32,9 @@ export function newCoinsAt(account: string, chainId: number, permissions: readon
   return { vault: grantTrencher(theirs)?.vault, factory: TRENCHER_FACTORY };
 }
 
+/** How many transactions the way out takes: what lies in a vault goes into the account first, so many coins at a time, and then all of it leaves in one. */
+export const stepsOut = (inClassVault: number, newCoins: number) => Math.ceil(inClassVault / 60) + Math.ceil(newCoins / 20) + 1;
+
 /** What the engine found, in the same shape a server sends it. */
 export const newCoinsFound = (found: BrowserPlan["newCoinVault"]): NewCoins | null | undefined =>
   found && {
@@ -49,5 +52,5 @@ export function withUnlooked<T extends { skipped?: { symbol: string; reason: str
   const unread = sent.unreadable ?? [];
   const left = (shown?.holdings ?? []).filter((h) => unread.includes(NEW_COIN_VAULT) || unread.includes(`${h.symbol} in ${NEW_COIN_VAULT}`));
   if (left.length === 0) return sent;
-  return { ...sent, skipped: [...(sent.skipped ?? []), ...left.map((h) => ({ symbol: h.symbol, reason: `${NEW_COIN_VAULT} could not be read when the rest was sent, so it was left where it is. Take money out once more for it.` }))] };
+  return { ...sent, skipped: [...(sent.skipped ?? []), ...left.map((h) => ({ symbol: h.symbol, reason: "the vault for new coins could not be read when the rest was sent, so it was left where it is. Take money out once more for it." }))] };
 }

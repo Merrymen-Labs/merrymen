@@ -68,12 +68,12 @@ function TakeOut({ who, byKey, handed, onKey, onAnew, onHold, privyOwner, ready 
   const can = r.canLook && !entering && (r.hand?.hand === "sign-in" || r.keySavedHere), begun = useRef(false), many = useRef(0);
   useEffect(() => { if (can && !begun.current && !r.known && r.busy === null) { begun.current = true; r.check(); } }, [can, r.known, r.busy]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (many.current !== looked.length) { many.current = looked.length; r.check(); } }, [looked.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { vault, again: vaultAgain } = useLaunchVault(r.known ? r.smartAccount : null, r.activeChain, o.account?.status.grant);
+  const { vault, again: vaultAgain } = useLaunchVault(r.known && r.newCoinVault === undefined ? r.smartAccount : null, r.activeChain, o.account?.status.grant);
   // An install of one's own that keeps the key looks by itself, on opening.
   const again = () => { setTried(false); onHold(false); vaultAgain(); if (r.canLook) r.check(); else onAnew(); };
 
   // ── what is in it, by the names people call it ──
-  const things = [...r.balances as { symbol: string; address?: string }[], ...r.classHoldings.map((h) => ({ symbol: h.symbol, address: h.token })), ...r.otherVaults.flatMap((v) => v.holdings.map((h) => ({ symbol: h.symbol, address: h.token })))];
+  const things = [...r.balances as { symbol: string; address?: string }[], ...[...r.classHoldings, ...r.newCoins].map((h) => ({ symbol: h.symbol, address: h.token })), ...r.otherVaults.flatMap((v) => v.holdings.map((h) => ({ symbol: h.symbol, address: h.token })))];
   const nameOf = useCoinNames(things.map((t) => ({ label: t.symbol, address: t.address })), r.activeChain), bag = bagOf(r, vault, nameOf), trades = who === "own" && r.smartAccount?.toLowerCase() === o.account?.status.grant?.smartAccount.toLowerCase();
 
   const res = r.result, gone = !!res?.txHash, may = r.known && !r.needsGas && !(r.empty && !bag.eth) && !r.blind && r.canSubmit;

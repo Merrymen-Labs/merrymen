@@ -1,7 +1,8 @@
 "use client";
 /**
- * WHAT LIES IN THE LAUNCH VAULT. New coins are bought into a contract of its own, and taking money out does not reach it:
- * whoever takes money out has to be told what stays there. This reads the chain and signs nothing.
+ * WHAT STAYS IN THE LAUNCH VAULT. New coins are bought into a contract of its own. The look of the way out says what is in
+ * it, and that leaves with everything else; where the look says nothing about it (an own install's), this reads the chain,
+ * so that whoever takes money out is told what stays there. It signs nothing.
  *
  * The permission names the vault. After a stop, or in a new browser, nobody does: then the factory this build trusts is
  * asked which one belongs to the account. "I couldn't look" is an answer of its own, never "there is none".
