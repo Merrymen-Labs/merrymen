@@ -9,6 +9,7 @@ import { atOnce, type Work } from "../chores";
 import type { Light } from "../ink";
 import { Air, field, flame, foliage, glow, inkLine, meadow, paint, petals, sparks, type Blade } from "../paper";
 import { flowers, hatch, hearth, lantern, pennant, tent } from "../props";
+import { long } from "../reach";
 import { blend, noise, seeded, Shape } from "../shape";
 
 const ss = (x: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -47,7 +48,7 @@ export class Land {
   /** Things that are moved so that they stand well in a narrow picture and in a wide one. */
   private oakG!: Group; private fireG!: Group; private tentG!: Group;
   private readonly fires: Mesh[] = []; private readonly blades: Mesh[] = [];
-  private readonly parts: { g: Group; x0: number; x1: number; y0: number }[] = [];
+  private readonly parts: { g: Group; x0: number; x1: number; y0: number; /** The glade of the fire lies on top of it. */ glade?: boolean }[] = [];
   /** Whoever cannot wait gets all of it at once; the page has it made in small pieces, and stays quick meanwhile. */
   constructor(private readonly light: Light, readonly air: Air, whole = true) { if (whole) { atOnce(this.build()); atOnce(this.rest()); } }
   /** What the first picture shows, in small steps. `rest` brings what nobody sees from there. */
@@ -59,9 +60,9 @@ export class Land {
     this.deep.visible = false; yield* this.earth(); if (warm) yield* warm(this.deep); this.deep.visible = true;
     for (const f of this.later.splice(0)) yield* f(warm);
   }
-  private solid(s: Shape, into: Object3D, o: { ink?: number; shadow?: boolean; fog?: number; glow?: number } = {}) {
-    const g = s.geometry(), m = new Mesh(g, paint(this.light, this.air, { shadow: o.shadow, fog: o.fog, glow: o.glow })); into.add(m);
-    if (o.ink) { const l = new Mesh(g, inkLine(this.light, this.air, o.ink)); into.add(l); } return m;
+  private solid(s: Shape, into: Object3D, o: { ink?: number; shadow?: boolean; fog?: number; glow?: number; /** It runs through the whole land. */ long?: boolean } = {}) {
+    const g = s.geometry(), m = new Mesh(g, paint(this.light, this.air, { shadow: o.shadow, fog: o.fog, glow: o.glow })), all = [m]; into.add(m);
+    if (o.ink) { const l = new Mesh(g, inkLine(this.light, this.air, o.ink)); into.add(l); all.push(l); } if (o.long) long(all); return m;
   }
 
   /** Four ridges, each paler than the one before it, all sinking towards the place where the sun goes down. */
@@ -76,7 +77,7 @@ export class Land {
         const x = (r() - 0.5) * W * 0.9, h = (0.42 + r() * 0.5) * (0.6 + -z * 0.05), t = blend(top, "#2b1a52", 0.35); if (noise(x * 0.5, seed * 3) < -0.15) continue;
         s.down(x, line(x) - 0.08, z + 0.05); for (let k = 0; k < 3; k++) s.down(0, h * (0.12 + k * 0.24), 0).stick(h * (0.24 - k * 0.055), 0.004, h * 0.42, blend(t, top, k * 0.2), 6).up(); s.up();
       }
-      const m = this.solid(s, g, { fog: 0 }); m.renderOrder = -5;
+      const m = this.solid(s, g, { fog: 0, long: true }); m.renderOrder = -5;
     };
     ridge(-40, 1.5, 2.4, 0.1, 2.3, "#c56c98", "#f7ab84", 0); yield;
     ridge(-29, 0.8, 1.5, 0.13, 5.1, "#a25a97", "#e58c8c", 22); yield;
@@ -87,7 +88,7 @@ export class Land {
   private *floor(): Work<void> {
     const s = new Shape(0), X0 = -14, X1 = 14, Z0 = -11.6;
     s.sheet(110, 34, (u, v) => { const x = X0 + (X1 - X0) * u, z = EDGE + (Z0 - EDGE) * (v ** 1.7); return [x, ground(x, z), z]; }, "#ffffff");
-    const m = new Mesh(s.geometry(), field(this.light, this.air, { path: PATH, patches: TURF, dust: DUST })); m.renderOrder = -4; this.group.add(m); yield;
+    const m = new Mesh(s.geometry(), field(this.light, this.air, { path: PATH, patches: TURF, dust: DUST })); m.renderOrder = -4; long([m]); this.group.add(m); yield;
     // Grass grows in tufts, and tufts in patches with calm ground between them. A blade begins in the colour of the
     // ground it stands on, so only its lit end is seen: that is how a meadow is painted.
     const lay = function* (this: Land, g: Group, x0: number, x1: number, tufts: number, seed: number, warm?: Warm): Work<void> {
@@ -100,16 +101,16 @@ export class Land {
         const lit = blend(blend(base, "#e08aa6", 0.42), "#ffc286", gold * 0.62), tip = blend(lit, "#3d2560", deep * 0.72), root = blend(base, "#38205c", 0.06 + deep * 0.6);
         for (let j = 0; j < n; j++) { const q = n > 1 ? (j / (n - 1) - 0.5) * 2 : 0, a = q >= 0 ? 0 : Math.PI, bx = x + q * 0.026 + (r() - 0.5) * 0.012, bz = z + (r() - 0.5) * 0.03; out.push({ x: bx, y: ground(bx, bz) - 0.006, z: bz, h: tall * (1 - 0.34 * Math.abs(q)) * (0.82 + r() * 0.3), w: wide * (0.8 + r() * 0.4), turn: a + (r() - 0.5) * 1.3, lean: Math.abs(q) * 0.72 + r() * 0.16, root, tip: blend(tip, r() < 0.5 ? lit : base, r() * 0.28) }); }
       }
-      yield; const m = meadow(this.light, this.air, out); g.add(m); this.blades.push(m); this.thin(this.much); if (warm) { g.visible = false; yield* warm(g); } this.parts.push({ g, x0, x1, y0: -3 });
+      yield; const m = meadow(this.light, this.air, out); g.add(m); this.blades.push(m); this.thin(this.much); if (warm) { g.visible = false; yield* warm(g); } this.parts.push({ g, x0, x1, y0: -3, glade: x1 < 0 });
     };
     const middle = new Group(), sides = [new Group(), new Group()] as const; this.group.add(middle, ...sides); yield* lay.call(this, middle, -3.6, 3.6, 1500, 21); yield;
     const beside = [(w?: Warm) => lay.call(this, sides[0], -13, -3.6, 1500, 22, w), (w?: Warm) => lay.call(this, sides[1], 3.6, 13, 1500, 23, w)]; if (wideOf()) for (const f of beside) yield* f(); else this.later = beside;
     // Families of small flowers and a few stones, where the eye rests.
     const wild = new Shape(0), r = seeded(77), kinds: [string, string][] = [["#fff3dc", "#ffb13c"], ["#ffd66b", "#e8783c"], ["#ffb3c4", "#fff0d8"], ["#d3c4ff", "#ffd66b"]];
     for (let i = 0; i < 74; i++) { if (i % 12 === 11) yield; const x = (r() - 0.5) * 25, z = i % 3 ? -0.55 - r() ** 1.4 * 2.6 : 0.5 + r() * 0.5, c = kinds[Math.floor(r() * 4)]!; if (trodden(x, z) > 0.05 || Math.hypot(x - HATCH[0], z - HATCH[1]) < 0.36) continue; flowers(wild, x, z, ground, { n: 3 + Math.floor(r() * 5), colour: c[0], heart: c[1], seed: i + 3, size: 0.62 + r() * 0.42 }); }
-    yield; this.solid(wild, this.group, { shadow: false }); yield;
+    yield; this.solid(wild, this.group, { shadow: false, long: true }); yield;
     const f = new Shape(0.003); for (let i = 0; i < 40; i++) { const x = (r() - 0.5) * 25, z = 0.36 * (r() < 0.5 ? -1 : 1) * (1 + r() * 0.6), q = 0.016 + r() * 0.034; if (z > 1.3) continue; f.down(x, ground(x, z) + q * 0.2, z, r() * 3, r() * 3, 0, 1.15, 0.66, 1).ball(q, blend("#8c78a8", "#d8c2cf", r()), 7, 5).up(); }
-    this.solid(f, this.group, { ink: 1.1, shadow: false }); yield;
+    this.solid(f, this.group, { ink: 1.1, shadow: false, long: true }); yield;
   }
 
   /** What is under the grass: darker and older the deeper it goes, with stones, roots and a bone or two. */
@@ -143,7 +144,7 @@ export class Land {
     yield;
     // Dark earth far behind, for the moment before the room itself is there.
     s.sheet(1, 1, (u, v) => [-3.8 + 7.6 * u, -4.4 - 3.5 * v, -1.75], "#2a1424");
-    this.solid(s, g, { fog: 0 }); this.parts.push({ g, x0: -14, x1: 14, y0: 0 }); yield;
+    this.solid(s, g, { fog: 0, long: true }); this.parts.push({ g, x0: -14, x1: 14, y0: 0 }); yield;
   }
 
   /** The oak that goes up to the market. Its lanterns are lit from the first evening on. */
@@ -195,8 +196,8 @@ export class Land {
     this.spots.push({ id: "money", at: new Vector3(hx, hy + 0.08, hz), r: 0.28 }); this.parts.push({ g, x0: -4, x1: 4, y0: -3 });
   }
 
-  /** Only what the camera can see is drawn. */
-  see(x: number, y: number, half: number) { for (const p of this.parts) p.g.visible = p.x1 > x - half && p.x0 < x + half && (p.y0 >= 0 ? y < 2.2 : y > p.y0); }
+  /** Only what the camera can see is drawn. `glade`: the ground round the fire is shown, and covers the meadow it lies on. */
+  see(x: number, y: number, half: number, glade = false) { for (const p of this.parts) p.g.visible = p.x1 > x - half && p.x0 < x + half && (p.y0 >= 0 ? y < 2.2 : y > p.y0) && !(glade && p.glade); }
   /** How thick the grass stands: 1, or less on a slow machine. */
   private much = 1;
   thin(k: number) { this.much = k; for (const b of this.blades) { const g = b.geometry as unknown as { instanceCount: number; userData: { n?: number } }; g.userData.n ??= g.instanceCount; g.instanceCount = Math.round(g.userData.n * k); } }

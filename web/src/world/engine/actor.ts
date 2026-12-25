@@ -16,6 +16,7 @@ import type { Body } from "./body";
 import { Face, type FaceLook, type Mood } from "./face";
 import { Dye, fringe, Light, skinInk, type Dyes } from "./ink";
 import { sample, type Frames, type Move } from "./moves";
+import { MIDDLE } from "./reach";
 import { between, clamp, dice, fromArc, mix, mul, mulInv, Spring, toArc, turn, unit } from "./turn";
 import { holds, Worn, type Bear, type Host } from "./worn";
 import type { WornWord } from "../look";
@@ -77,7 +78,7 @@ export class Actor {
   private readonly palm = { L: new Vector3(), R: new Vector3() };
   /** Breath and idling start somewhere of their own for everybody, and at the same place every time for the same one. */ private clock: number; private readonly at: Record<string, number>;
 
-  constructor(private readonly gl: WebGLRenderer, readonly body: Body, look: Look, readonly light: Light, o: { lite?: boolean; dye?: number; face?: number; seed?: number; ink?: number } = {}) {
+  constructor(private readonly gl: WebGLRenderer, readonly body: Body, look: Look, readonly light: Light, o: { lite?: boolean; /** Not taller than a thumb. */ far?: boolean; dye?: number; face?: number; seed?: number; ink?: number } = {}) {
     const n = (this.n = body.names.length), B = (this.B = body.moves.bones.length);
     this.clock = dice(o.seed ?? 1, 23) * 9;
     this.map = body.map;
@@ -91,9 +92,9 @@ export class Actor {
     this.face = new Face(body, look.face, o.face ?? 512, o.seed ?? 1); this.face.settle();
     this.front = fringe(gl, body, this.dye, this.face.box); this.ink = skinInk(body, this.dye, this.face.texture, light, this.face.box, this.front.texture); this.ink.line.uniforms.uWide!.value = o.ink ?? 1;
     this.wears = look; this.tint(look); this.skel = new OwnBones(body.names.map(() => new Bone()), body.names.map(() => new Matrix4())); this.skel.computeBoneTexture();
-    const g = o.lite ? body.lite : body.full;
+    const g = o.far ? body.far : o.lite ? body.lite : body.full;
     this.mesh = new SkinnedMesh(g, this.ink.fill); this.line = new SkinnedMesh(g, this.ink.line);
-    for (const m of [this.mesh, this.line]) { m.bindMode = "detached"; m.bind(this.skel, ID); m.frustumCulled = false; }
+    for (const m of [this.mesh, this.line]) { m.bindMode = "detached"; m.bind(this.skel, ID); m.frustumCulled = false; m.boundingSphere = MIDDLE; }
     // Hair before the face lets it show through, so the paint has to know where it is being looked at from.
     this.mesh.onBeforeRender = (_g, _s, cam) => { if (!(cam instanceof PerspectiveCamera)) return; const eye = (this.ink.own.uFaceEye.value as Vector3).setFromMatrixPosition(cam.matrixWorld).applyMatrix4(m1.multiplyMatrices(this.root.matrixWorld, this.headM).invert()); this.near = Math.max(this.near, headOn(light.u.uPx.value.y, cam.projectionMatrix.elements[5]!, eye.distanceTo(v1.set(body.face.cx, body.face.eye, body.face.z)))); };
     this.root.add(this.mesh, this.line, this.grip.L, this.grip.R, this.head, this.chest, this.hips);
@@ -173,7 +174,7 @@ export class Actor {
   /** The tips of the hair shine in their own colour. */
   private tint(look: Look) { const t = this.body.ref[2]!, tips = this.ink.own.uTips.value as Color; if (look.dyes.tips) tips.set(look.dyes.tips); else tips.setRGB(t[1] / 255, t[2] / 255, t[3] / 255, SRGBColorSpace); }
   /** All of the triangles, or a third of them: for somebody who comes near, or steps back. */
-  detail(all: boolean) { this.mesh.geometry = this.line.geometry = all ? this.body.full : this.body.lite; }
+  detail(all: boolean, far = false) { this.mesh.geometry = this.line.geometry = all ? this.body.full : far ? this.body.far : this.body.lite; }
   /** A white (or any) flash over the whole of him, 0 to 1. */
   flash(much: number, colour?: string) { this.ink.own.uFlash.value = much; if (colour) (this.ink.own.uFlashCol.value as Color).set(colour); }
   /** Everything hangs still, as if he had stood here a while. Call after putting him somewhere new. */

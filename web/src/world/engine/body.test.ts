@@ -36,6 +36,16 @@ test("the light body is the same person: the same bones, the same face, the same
   }
 });
 
+test("whoever sits at the fire of a phone has the same head and the same hair, and fewer folds in their clothes", () => {
+  for (const n of NAMES) {
+    const b = light(n), up = new Set(b.names.flatMap((x, i) => (/^(head|hair|hood|neck)/.test(x) ? [i] : []))), ji = b.lite.getAttribute("skinIndex"), jw = b.lite.getAttribute("skinWeight"), on = (i: number) => { let k = 0; for (let j = 1; j < 4; j++) if (jw.getComponent(i, j) > jw.getComponent(i, k)) k = j; return up.has(ji.getComponent(i, k)); };
+    const heads = (g: BufferGeometry) => { const a = g.index!.array, out = new Set<string>(); for (let t = 0; t < a.length; t += 3) { const q = [a[t]!, a[t + 1]!, a[t + 2]!]; if (q.some(on)) { const m = q.indexOf(Math.min(...q)); out.add([q[m], q[(m + 1) % 3], q[(m + 2) % 3]].join()); } } return out; };
+    const all = heads(b.lite), kept = heads(b.far); for (const t of all) assert.ok(kept.has(t), `${n} has lost something of the head`); assert.ok(b.far.index!.count / 3 <= 5_500, `${n}: ${b.far.index!.count / 3} triangles`); assert.equal(b.far.getAttribute("position"), b.lite.getAttribute("position"), "the card keeps the points once");
+    const x = box(b.lite), y = new Box3(), v = new Vector3(); for (const i of b.far.index!.array) y.expandByPoint(v.fromBufferAttribute(b.far.getAttribute("position"), i)); for (const k of ["x", "y", "z"] as const) assert.ok(Math.abs(x.min[k] - y.min[k]) < 0.02 && Math.abs(x.max[k] - y.max[k]) < 0.02, `${n} is not as large as before along ${k}`);
+    assert.equal(realBody(n).far, realBody(n).lite, "the file with the whole body has no third one, and does without");
+  }
+});
+
 test("whoever was light grows into the whole one and stays who they are", () => {
   const b = light("wren"), was = b.lite; assert.equal(b.full, b.lite, "until the rest has come there is one shape for both"); assert.ok(b.full.index!.count <= 24_000);
   assert.equal(b.grow(file("wren.bin")), b); assert.equal(b.lite, was); assert.equal(b.full.index!.count, realBody("wren").full.index!.count); const grown = b.full; b.grow(file("wren.bin")); assert.equal(b.full, grown, "once is enough");

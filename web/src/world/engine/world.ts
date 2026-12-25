@@ -4,7 +4,6 @@
  */
 import { Object3D, Vector3 } from "three";
 import { drawn, lookOf, type Look } from "../look";
-import { breathOf, ownLine } from "../voice/small";
 import { script, tick as during, type Beat, type Set as Scene } from "./acts";
 import { Actor } from "./actor";
 import { lowOf, wideOf, type Act, type Facts, type How, type PlaceId, type Point, type Pose, type Seat, type ToyName, type ToyNews, type World } from "./api";
@@ -18,6 +17,7 @@ import type { Mood } from "./face";
 import { Idle } from "./idle";
 import { Home, POSES } from "./scenery/home";
 import { ground, Land, SUN } from "./scenery/land";
+import { himself } from "./reach";
 import { Stage, type Rect } from "./stage";
 import { Toys } from "./toys";
 import { clamp } from "./turn";
@@ -120,8 +120,8 @@ export class Drawn implements World {
   private *put(look: Look | null, body: Body, wear: ConstructorParameters<typeof Actor>[2], lite: boolean, mine: string): Work<void> {
     yield* this.stage.dressing(body.paint, body.parts); if (this.off || mine !== this.wearing) return;
     const from = this.coming && this.me ? this.me.root.position.x : null; /* somebody else is on the path already when it is known who really lives here */ this.held = false; this.film?.end(); this.way?.end(); this.walks.clear(); this.keep?.clear(); this.toybox?.dispose(); this.toybox = null; this.job?.dispose(); this.job = null; const old = this.me, me = new Actor(this.stage.gl, body, wear, this.stage.light, { dye: this.tools.wide() ? 2048 : 1024, seed: (look?.seed ?? 1) % 97, lite });
-    me.headSize = HEAD; me.wind.set(0.7, 0, 0.1); me.root.traverse((q) => q.layers.enable(1)); me.root.position.copy(old ? old.root.position : new Vector3(...this.stand.at)); me.root.rotation.y = old ? old.root.rotation.y : this.stand.yaw;
-    if (old) { this.corners.get(this.place)?.leave?.(old); old.dispose(); } this.me = me; this.keep = new Keep(this.stage, me); this.toybox = this.box(me); this.job = new Idle({ me, stage: this.stage, land: this.corners.get("home")!.group, stand: () => this.stand, over: () => this.settle(), voice: (name, hit) => this.o.onBeat?.({ kind: "voice", name, ...(hit === undefined ? {} : { hit }), idle: true }) }); this.stage.scene.add(me.root); this.work(this.stage.warm(me.root), true); this.corners.get(this.place)?.enter?.(me, this.spot); this.settle(true); me.still(); const first = !this.shown && this.corners.has(this.place); this.ready(); if ((first || from !== null) && GLAD.has(this.pose) && this.place === "home" && !this.spot && !this.how.grey && !this.calm) this.comes(me, from);
+    me.headSize = HEAD; me.wind.set(0.7, 0, 0.1); himself(me); me.root.position.copy(old ? old.root.position : new Vector3(...this.stand.at)); me.root.rotation.y = old ? old.root.rotation.y : this.stand.yaw;
+    if (old) { this.corners.get(this.place)?.leave?.(old); old.dispose(); } this.me = me; this.come(); this.keep = new Keep(this.stage, me); this.toybox = this.box(me); this.job = new Idle({ me, stage: this.stage, land: this.corners.get("home")!.group, stand: () => this.stand, over: () => this.settle(), voice: (name, hit) => this.o.onBeat?.({ kind: "voice", name, ...(hit === undefined ? {} : { hit }), idle: true }) }); this.stage.scene.add(me.root); this.work(this.stage.warm(me.root), true); this.corners.get(this.place)?.enter?.(me, this.spot); this.settle(true); me.still(); const first = !this.shown && this.corners.has(this.place); this.ready(); if ((first || from !== null) && GLAD.has(this.pose) && this.place === "home" && !this.spot && !this.how.grey && !this.calm) this.comes(me, from);
   }
   /** The evening stood empty when the page opened. So the first time he is not simply there: he comes along the path, and lifts a hand. */
   private comes(me: Actor, from: number | null) {
@@ -178,9 +178,11 @@ export class Drawn implements World {
     })();
     this.way = new Film(steps, 5); this.way.later(() => { if (me !== this.me) return; root.position.copy(to); this.way = null; this.settle(); });
   }
+  /** On a phone he sits at the fire, and leans on the rail over a list, not taller than a thumb. */
+  private get small() { return !this.tools.wide() && ((this.place === "agents" && !this.spot) || (this.place === "market" && this.spot === "list")); }
   /** On a phone, and wherever pictures come slowly, he has a third of the triangles; before the glass he has them all. */
   private get far() { return this.spot !== "glass" && (!this.tools.wide() || this.level > 1); }
-  private come() { const me = this.me; if (!me || (this.tools.wide() && this.level < 2)) return; if (this.far) { me.detail(false); return; } void theBody(me.body.name).then(() => { if (me === this.me && !this.far) me.detail(true); }, () => { /* the light one does as well */ }); }
+  private come() { const me = this.me; if (!me || (this.tools.wide() && this.level < 2)) return; if (this.far) { me.detail(false, this.small); return; } void theBody(me.body.name).then(() => { if (me === this.me && !this.far) me.detail(true); }, () => { /* the light one does as well */ }); }
   /** Something that goes on every picture until it says it is done. */
   private along(f: (dt: number) => boolean) { const it = { over: false, f }; this.walks.add(it); return it; }
   private readonly walks = new Set<{ over: boolean; f: (dt: number) => boolean }>();
@@ -201,9 +203,9 @@ export class Drawn implements World {
   private begin() {
     const me = this.me!, home = new Vector3(...this.stand.at), { a } = this.now!; this.way?.end(); this.way = null; this.walks.clear(); this.job?.end(); this.keep?.clear(); void me.also(null); /* a hand that still waves */ me.root.position.copy(home); me.root.rotation.y = this.stand.yaw; this.see0 = "you"; this.still = 0; this.told2.clear();
     let film: Film | null = null; const calm = this.calm;
-    const s: Scene = { me, guest: this.guest, stage: this.stage, film: () => film!, wide: this.tools.wide(), home, yaw: this.stand.yaw, beat: (b) => { if (!this.held) this.o.onBeat?.(b); }, talk: (w) => { this.say("me", w); if (w && ownLine(a)) s.beat({ kind: "line", text: w }); }, see: (at) => { this.see0 = at === "you" ? at : at.clone(); }, shot: (x) => this.stage.look(x), homeShot: () => this.corners.get("home")!.shot(""), hold: (t) => { this.still = t; }, alone: (t) => { this.alone = t; }, points: this.told2 as Scene["points"] };
+    const s: Scene = { me, guest: this.guest, stage: this.stage, film: () => film!, wide: this.tools.wide(), home, yaw: this.stand.yaw, beat: (b) => { if (!this.held) this.o.onBeat?.(b); }, talk: (w) => this.say("me", w), see: (at) => { this.see0 = at === "you" ? at : at.clone(); }, shot: (x) => this.stage.look(x), homeShot: () => this.corners.get("home")!.shot(""), hold: (t) => { this.still = t; }, alone: (t) => { this.alone = t; }, points: this.told2 as Scene["points"] };
     // Somebody who asked for less movement gets the last pose and the words.
-    const quiet = function* (): Script { yield 1e-3; const out = breathOf(a); if (out) s.beat({ kind: "voice", name: out }); if (!a.from) s.talk(a.line); me.feel("glad"); yield 1.6; };
+    const quiet = function* (): Script { yield 1e-3; if (!a.from) s.talk(a.line); me.feel("glad"); yield 1.6; };
     const lines = calm ? quiet() : (function* (): Script { yield 1e-3; yield* script(a, s); })();
     film = new Film((function* (): Script { yield* lines; })(), 13); this.film = film;
     film.later(() => { if (this.film === film) this.film = null; this.o.onBeat?.({ kind: "clear" }); this.told2.clear(); this.still = 0; this.see0 = "you"; if (!this.held) this.close(me); });
@@ -318,8 +320,8 @@ export class Drawn implements World {
   private job: Idle | null = null;
   private get free() { return this.place === "home" && FREE.has(this.pose) && !this.film && !this.way && !this.toybox?.busy && !this.talk && !this.how.grey && !this.calm; }
   private paintAll() {
-    const { stage, land } = this, c = stage.cam.position, half = stage.half(4) + 0.6; land.see(c.x, stage.spotY, half);
-    for (const [id, k] of this.corners) k.group.visible = id === this.place || (Math.abs(k.box.x - c.x) < k.box.w + half && Math.abs(k.box.y - stage.spotY) < k.box.h + stage.tall);
+    const { stage, land } = this, c = stage.cam.position, half = stage.half(4) + 0.6;
+    for (const [id, k] of this.corners) k.group.visible = id === this.place || (Math.abs(k.box.x - c.x) < k.box.w + half && Math.abs(k.box.y - stage.spotY) < k.box.h + stage.tall); land.see(c.x, stage.spotY, half, !!this.corners.get("agents")?.group.visible);
     if (this.alone > 0) { land.group.visible = false; for (const k of this.corners.values()) k.group.visible = false; } else land.group.visible = true;
     stage.draw(); this.seen++; this.after(); if (this.due && !--this.due) this.o.onReady?.();
   }

@@ -40,7 +40,7 @@ class Painter {
   async paint(look: Look, size: number, px: number, mood: string | undefined, shut: boolean): Promise<HTMLCanvasElement> {
     const { a, copies } = await this.sitter(look.body), { gl, cam, light } = this, d = drawn(look), says = moodOf(mood), small = clamp((76 - size) / 46);
     a.wear({ body: d.body, dyes: d.dyes, face: { ...d.face, size: d.face.size * (1 + 0.1 * small), thick: d.face.thick * (1 + 0.15 * small) }, worn: d.worn.filter((w) => SEEN.has(w)) });
-    a.root.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.geometry = copy(m.geometry, copies); if (!m.userData.noShade) m.layers.enable(1); } });
+    a.root.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.geometry = copy(m.geometry, copies); if (!m.userData.noShade && m !== a.line) m.layers.enable(1); } });
     a.root.rotation.y = 0.46; a.face.weight = 1 + 0.75 * small; a.face.feel(says.mood); a.face.say.to = says.say ?? 0;
     // Where the camera is, how much it sees, and where they look: at whoever looks at them.
     const see = (o?: Box3) => { const f = frame(size, a.crown, a.chin, 0.022, o && !o.isEmpty() ? o : undefined), far = f.tall / (2 * Math.tan((cam.fov * Math.PI) / 360)); cam.position.set(f.x, f.y + far * 0.03, far + 0.03); cam.lookAt(f.x, f.y, 0.03); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); };
