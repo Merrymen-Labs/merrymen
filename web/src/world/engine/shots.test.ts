@@ -35,7 +35,7 @@ const DESK: readonly (readonly [number, number])[] = [[1024, 768], [1180, 820], 
 const ground = (h: number) => Math.round(Math.min(312, Math.max(256, h * 0.316))), wall = (w: number) => Math.round(Math.min(520, Math.max(400, w * 0.37))), ROW = 112;
 const windows = (view: string): Window[] => [...HAND.map(([w, h, room]) => ({ w, h, wide: w, room })), ...DESK.map(([w, h]) => (view === "home" ? { w, h, wide: w, room: h - ground(h) } : { w, h, wide: w - wall(w), room: h - ROW }))];
 const VIEWS: Record<string, readonly [PlaceId, string]> = { home: ["home", ""], money: ["money", ""], agents: ["agents", ""], path: ["agents", "path"], alone: ["agents", "page"], field: ["agents", "field"], settings: ["settings", "mirror"], market: ["market", ""], coin: ["market", "coin"] };
-/** A picture has to reach from one side of its piece to the other. In these windows it is too narrow for that and stands larger until the drawing comes, by no more than this. */
+/** A picture has to fill its piece. In these windows it is too narrow or too low for that and stands larger until the drawing comes, by no more than this. */
 const MORE: Record<string, number> = { "coin 768x1024": 1.11, "coin 1920x950": 1.06, "coin 2560x1300": 1.46, "path 1024x768": 1.13, "path 1180x820": 1.03, "alone 768x1024": 1.04, "alone 1024x768": 1.08, "field 1024x768": 1.045, "money 2560x1300": 1.02 };
 /** Which point the sheet speaks of, seen from the one looked at: at the market it is where they stand, on a coin's page its floor. */
 const POINT: Record<string, (s: Shot, w: Window, u: number) => { x: number; b: number }> = { market: (s, p, u) => ({ x: p.wide / 2 - s.at[0] * u, b: p.room * (1 - s.low!) }), coin: (_s, p) => ({ x: p.wide / 2, b: p.room * 0.6 }) };
