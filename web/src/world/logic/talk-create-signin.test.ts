@@ -89,6 +89,15 @@ describe("each old screen runs on its lifted logic", () => {
     ]);
   });
 
+  it("the picture field on useAgentImage", () => {
+    runsOn("terminal/AgentImageField.tsx", "world/logic/useAgentImage.ts", "} = useAgentImage({ kind, slug });", [
+      "/api/agent-image/me/",
+      "publishAgentImage(",
+      "URL.createObjectURL(",
+      "URL.revokeObjectURL(",
+    ]);
+  });
+
   it("the wallet sign-in on useWalletSignIn", () => {
     runsOn("terminal/HostedControls.tsx", "world/logic/useWalletSignIn.ts", "=useWalletSignIn({onDone});", [
       `method:"personal_sign"`,
