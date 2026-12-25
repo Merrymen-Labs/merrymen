@@ -1,11 +1,11 @@
 /**
  * The card a Merryman sends when it closes a position.
  *
- * WHAT IT IS: `pnl/PNL.jpg` is the house template — logo, wordmark, the ETH
- * mark, and three labels already set in Geist Pixel: `invested`, `position`,
- * `pnl`. Those three labels are exactly the three numbers a closed round trip
- * produces, so this draws the values into the columns the template already has
- * rather than inventing a layout beside them.
+ * WHAT IT IS: `pnl/PNL.jpg` is the ground: the app's own evening with the mark,
+ * the address, one of its people holding out a hand, and three labels on the
+ * hill: `invested`, `position`, `pnl`. Those three labels are exactly the three
+ * numbers a closed round trip produces, so this draws the values into the
+ * columns the ground already has rather than inventing a layout beside them.
  *
  * WHERE THE NUMBERS COME FROM — `applyFill` in basis.ts, on the sell that takes
  * a position to zero:
@@ -38,28 +38,30 @@ const CARD = { width: 1280, height: 853 } as const;
 /** The x of each baked label, so a value sits under the word it belongs to. */
 const COLUMN = { invested: 50, position: 385, pnl: 723 } as const;
 
+/** How wide a value may be before it meets the next one, or the coat of the person at the right. */
+const COLUMN_WIDTH = { invested: 305, position: 305, pnl: 250 } as const;
+
 /** Baseline for the value row, just under the labels at y=686. */
 const VALUE_BASELINE = 748;
-const VALUE_SIZE = 40;
+const VALUE_SIZE = 60;
 
-/** The headline block sits to the right of the ETH mark (which ends at x~155). */
-const HEAD_X = 250;
-const SYMBOL_BASELINE = 398;
-const SYMBOL_SIZE = 46;
-const ROI_BASELINE = 520;
-const ROI_SIZE = 116;
+/** The coin and its result stand in the sky, over the labels. */
+const HEAD_X = 50;
+const SYMBOL_BASELINE = 236;
+const SYMBOL_SIZE = 92;
+const ROI_BASELINE = 452;
+const ROI_SIZE = 232;
 
-/**
- * The headline must not run into the diagonal pattern on the right edge, which
- * starts around x=1000 and would make a big number unreadable.
- */
-const HEAD_MAX_WIDTH = 720;
-const SYMBOL_MAX_WIDTH = 720;
+/** The headline must end before the hand the person holds out to it, at x~918. */
+const HEAD_MAX_WIDTH = 840;
+const SYMBOL_MAX_WIDTH = 840;
 
-const GAIN = "#b6f03c";
-const LOSS = "#ff6b5e";
-const WHITE = "#ffffff";
-const DIM = "#98a09a";
+/** The app's own colours: more, less, its big words, their edge and the light behind them. */
+const GAIN = "#8edb5c";
+const LOSS = "#ff8a94";
+const CREAM = "#fff1c2";
+const EDGE = "#1c1240";
+const GLOW = "#c4568a";
 
 /** USDG is 6dp everywhere in this codebase. */
 const USDG_DECIMALS = 6;
@@ -130,7 +132,7 @@ export function measure(text: string, size: number): number {
  * attribute somewhere past ~100kB, which with a display-size face truncated
  * "+247.8%" to "+24" with no error anywhere.
  */
-function textPaths(text: string, x: number, baseline: number, size: number, fill: string): string {
+function textPaths(text: string, x: number, baseline: number, size: number, fill: string, more = ""): string {
   const scale = size / PNL_GLYPH_EM;
   let cursor = x;
   const out: string[] = [];
@@ -142,7 +144,7 @@ function textPaths(text: string, x: number, baseline: number, size: number, fill
     if (!g) continue;
     if (g.d) {
       out.push(
-        `<path transform="translate(${round(cursor)} ${baseline}) scale(${round(scale, 5)})" d="${g.d}" fill="${fill}"/>`,
+        `<path transform="translate(${round(cursor)} ${baseline}) scale(${round(scale, 5)})" d="${g.d}" fill="${fill}"${more}/>`,
       );
     }
     cursor += g.a * scale;
@@ -151,6 +153,18 @@ function textPaths(text: string, x: number, baseline: number, size: number, fill
 }
 
 const round = (n: number, dp = 2) => Number(n.toFixed(dp));
+
+/** Big words as the app writes them: light thrown behind them, a dark edge all round, so that they can be read on any sky. */
+function bigPaths(text: string, baseline: number, size: number, fill: string): string {
+  // The edge is in the letters' own units, half of it lies under the letter.
+  const edge = ` stroke="${EDGE}" stroke-width="${round((13 * PNL_GLYPH_EM) / size)}" stroke-linejoin="round"`;
+  const off = round(size * 0.05);
+  return [
+    textPaths(text, HEAD_X + off, baseline + off, size, GLOW),
+    textPaths(text, HEAD_X, baseline, size, EDGE, edge),
+    textPaths(text, HEAD_X, baseline, size, fill),
+  ].join("");
+}
 
 /** Shrink `size` until `text` fits `maxWidth`. Never grows it. */
 function fitSize(text: string, size: number, maxWidth: number): number {
@@ -166,18 +180,22 @@ function fitSize(text: string, size: number, maxWidth: number): number {
  * keeps this function testable by reading strings rather than pixels.
  */
 export function pnlCardSvg(data: PnlCardData): string {
-  const gain = data.realisedUsdg >= 0n;
-  const accent = gain ? GAIN : LOSS;
+  const pct = roiPercent(data.investedUsdg, data.realisedUsdg);
+  // A result nobody knows is neither more nor less, so it takes neither colour.
+  const accent = pct === null ? CREAM : data.realisedUsdg >= 0n ? GAIN : LOSS;
 
   const symbol = data.symbol.trim().toUpperCase();
-  const roi = formatRoi(roiPercent(data.investedUsdg, data.realisedUsdg));
+  const roi = formatRoi(pct);
+
+  const value = (column: keyof typeof COLUMN, text: string, fill: string) =>
+    textPaths(text, COLUMN[column], VALUE_BASELINE, fitSize(text, VALUE_SIZE, COLUMN_WIDTH[column]), fill);
 
   const parts = [
-    textPaths(symbol, HEAD_X, SYMBOL_BASELINE, fitSize(symbol, SYMBOL_SIZE, SYMBOL_MAX_WIDTH), DIM),
-    textPaths(roi, HEAD_X, ROI_BASELINE, fitSize(roi, ROI_SIZE, HEAD_MAX_WIDTH), accent),
-    textPaths(formatUsdg(data.investedUsdg), COLUMN.invested, VALUE_BASELINE, VALUE_SIZE, WHITE),
-    textPaths(formatUsdg(data.proceedsUsdg), COLUMN.position, VALUE_BASELINE, VALUE_SIZE, WHITE),
-    textPaths(formatUsdg(data.realisedUsdg, true), COLUMN.pnl, VALUE_BASELINE, VALUE_SIZE, accent),
+    bigPaths(symbol, SYMBOL_BASELINE, fitSize(symbol, SYMBOL_SIZE, SYMBOL_MAX_WIDTH), CREAM),
+    bigPaths(roi, ROI_BASELINE, fitSize(roi, ROI_SIZE, HEAD_MAX_WIDTH), accent),
+    value("invested", formatUsdg(data.investedUsdg), CREAM),
+    value("position", formatUsdg(data.proceedsUsdg), CREAM),
+    value("pnl", formatUsdg(data.realisedUsdg, true), accent),
   ];
 
   return (

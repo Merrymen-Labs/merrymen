@@ -102,16 +102,18 @@ describe("the overlay lands in the template's own columns", () => {
 
   it("colours a win and a loss differently, in both the headline and the column", () => {
     const loss = pnlCardSvg({ ...WIN, realisedUsdg: usdg(-9.53), proceedsUsdg: usdg(15.47) });
-    assert.ok(svg.includes("#b6f03c"), "a win should use the template's lime");
-    assert.ok(!svg.includes("#ff6b5e"), "a win must not use the loss colour");
-    assert.ok(loss.includes("#ff6b5e"), "a loss should be red");
-    assert.ok(!loss.includes("#b6f03c"), "a loss must not use the win colour");
+    assert.ok(svg.includes("#8edb5c"), "a win should be the app's green");
+    assert.ok(!svg.includes("#ff8a94"), "a win must not use the loss colour");
+    assert.ok(loss.includes("#ff8a94"), "a loss should be the app's rose");
+    assert.ok(!loss.includes("#8edb5c"), "a loss must not use the win colour");
+    const unknown = pnlCardSvg({ ...WIN, investedUsdg: 0n, realisedUsdg: 0n });
+    assert.ok(!unknown.includes("#8edb5c") && !unknown.includes("#ff8a94"), "a result nobody knows takes neither colour");
   });
 });
 
 describe("a card cannot overflow the art it is drawn on", () => {
   it("shrinks a long symbol and a huge ROI to fit, rather than running off", () => {
-    // The diagonal pattern starts around x=1000; text reaching it is unreadable.
+    // The person stands from x~1000 on and holds a hand out to x~918; words that reach them are unreadable.
     const svg = pnlCardSvg({
       symbol: "VERYLONGTICKERNAME",
       investedUsdg: usdg(2.5),
@@ -119,7 +121,16 @@ describe("a card cannot overflow the art it is drawn on", () => {
       realisedUsdg: usdg(1837.52),
     });
     const xs = [...svg.matchAll(/translate\(([\d.]+) /g)].map((m) => Number(m[1]));
-    assert.ok(Math.max(...xs) < 1000, `a glyph starts at x=${Math.max(...xs)}, inside the pattern`);
+    assert.ok(Math.max(...xs) < 1000, `a glyph starts at x=${Math.max(...xs)}, on the person`);
+    const head = [...svg.matchAll(/translate\(([\d.]+) (?!748)[\d.]+\)/g)].map((m) => Number(m[1]));
+    assert.ok(head.length > 0 && Math.max(...head) < 880, `the headline reaches x=${Math.max(...head)}, into the hand held out to it`);
+  });
+
+  it("shrinks a very long value to its own column, so that no figure runs into the next", () => {
+    const svg = pnlCardSvg({ ...WIN, investedUsdg: 9_007_199_254_740_993n, proceedsUsdg: 9_007_199_254_740_993n, realisedUsdg: 1n });
+    const row = [...svg.matchAll(/translate\(([\d.]+) 748\)/g)].map((m) => Number(m[1]));
+    assert.ok(row.filter((x) => x < 385).length === "9007199254.74".length, "the first value stays left of the second");
+    assert.ok(row.filter((x) => x >= 385 && x < 723).length === "9007199254.74".length, "the second value stays left of the third");
   });
 
   it("measures zero for characters it has no outline for", () => {
