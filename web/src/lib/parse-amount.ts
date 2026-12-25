@@ -200,10 +200,14 @@ export function toAsciiDigits(s: string): string {
  * mixture is not, and neither is a trailing group of the wrong width, which is
  * what makes `10,50` unreadable as grouping and therefore unambiguously
  * ten-point-five.
+ *
+ * Nor does anybody group a number that begins with nought. What follows the
+ * mark in `0.500` and `0,500` is a part of one, in every language.
  */
 function legalGrouping(parts: string[]): boolean {
   if (parts.length === 1) return true;
   if (parts[0].length < 1 || parts[0].length > 3) return false;
+  if (parts[0].startsWith("0")) return false;
   const rest = parts.slice(1);
   if (rest.some((p) => !/^\d+$/.test(p))) return false;
   const western = rest.every((p) => p.length === 3);
@@ -244,7 +248,12 @@ function readingValue(
   // A genuine ambiguity still exists and is still refused — it needs a field
   // whose precision can absorb a full group, which `readingValue` decides here
   // rather than anywhere else.
-  if (fracPart !== null && fracPart.length > field.maxDecimals) return null;
+  //
+  // After a nought there is nothing to mix up (legalGrouping), so there the
+  // noughts at the end say nothing and `0.500` is `0.5`. Any other digit past
+  // the field's own is still refused and never rounded.
+  const places = fracPart !== null && /^0+$/.test(digits) ? fracPart.replace(/0+$/, "") : fracPart;
+  if (places !== null && places.length > field.maxDecimals) return null;
 
   const n = Number(fracPart !== null ? `${digits}.${fracPart}` : digits);
   if (!Number.isFinite(n)) return null;
@@ -357,7 +366,7 @@ export function parseAmount(raw: string, field: AmountField): ParsedAmount {
     // Distinguish "I cannot read this" from "I read it and it is too big", so
     // the message can name the real problem rather than the generic one. The
     // wizard's old message named neither.
-    const loose = Number(s.replace(/,/g, ""));
+    const loose = Number(/^0+,\d+$/.test(s) ? s.replace(",", ".") : s.replace(/,/g, ""));
     if (Number.isFinite(loose) && (loose < field.min || loose > field.max)) {
       return { ok: false, reason: "out-of-range", min: field.min, max: field.max };
     }

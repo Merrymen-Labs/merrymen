@@ -91,4 +91,4 @@ export function Arrow({ value, stops, onChange, format, label, min, max, other, 
   </div>;
 }
 /** Too small or too big? The reader of amounts says only that it is outside. */
-function tooSmall(text: string, rule: { maxDecimals: number; min: number; max: number }): boolean { const r = parseAmount(text, { ...rule, min: 0, max: rule.min }); return r.ok && r.value < rule.min; }
+function tooSmall(text: string, rule: { maxDecimals: number; min: number; max: number }): boolean { const r = parseAmount(text, { ...rule, min: 0, max: rule.min }); return r.ok ? r.value < rule.min : /^0+[.,]/.test(text.trim()); }

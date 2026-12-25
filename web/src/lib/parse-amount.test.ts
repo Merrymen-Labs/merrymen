@@ -55,6 +55,18 @@ describe("the decimal separator is read, not assumed", () => {
     assert.deepEqual(parseAmount("1.234,56", MONEY), { ok: true, value: 1234.56 });
   });
 
+  it("WHAT BEGINS WITH NOUGHT IS A PART OF ONE, with a point and with a comma", () => {
+    for (const half of ["0.5", "0,5", "0.50", "0,50", "0.500", "0,500", "00.500"]) assert.deepEqual(parseAmount(half, MONEY), { ok: true, value: 0.5 }, half);
+    for (const five of ["0.05", "0,05", "0.050", "0,050"]) assert.deepEqual(parseAmount(five, MONEY), { ok: true, value: 0.05 }, five);
+    // Less than a cent is too little, and says so in both writings; a digit the field cannot hold is refused and not rounded away.
+    for (const less of ["0.005", "0,005", "0.0001", "0,0001"]) assert.deepEqual(parseAmount(less, MONEY), { ok: false, reason: "out-of-range", min: 0.01, max: 1_000_000 }, less);
+    for (const odd of ["0.255", "0,255", "0 500", "0'500", "0.001.000", "0,012,345"]) assert.equal(parseAmount(odd, MONEY).ok, false, odd);
+    for (const part of ["0.500", "0,500", "0.005"]) assert.equal(parseAmount(part, WHOLE).ok, false, `${part} is no whole number`);
+    assert.deepEqual(parseAmount("0", WHOLE), { ok: true, value: 0 });
+    // A nought in front of a whole number changes nothing about it.
+    assert.deepEqual(parseAmount("012", MONEY), { ok: true, value: 12 }); assert.deepEqual(parseAmount("0012,5", MONEY), { ok: true, value: 12.5 });
+  });
+
   it("A GROUPED NUMBER IS NOT SILENTLY DIVIDED BY A THOUSAND", () => {
     // `Number("1.000")` is 1. That is what the settings route stores today for
     // a German, Spanish, Italian, Dutch, Brazilian or Turkish user, in range
