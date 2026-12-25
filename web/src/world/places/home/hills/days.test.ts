@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { OwnerTrade } from "../../../logic/owner-feed";
 import { countOf, daysOf, shown } from "./days";
-import { heapsOf, pictureName, stacksOf } from "./one";
+import { coinsBetween, heightsOf, pictureName, stacksOf } from "./one";
 
 const NOW = new Date(2026, 11, 25, 15).getTime(), H = 3_600_000;
 let id = 100;
@@ -35,8 +35,9 @@ describe("one sale, as two heaps", () => {
     for (const o of [{ realizedVouched: false }, { realizedUsdg: null }, { cashUsdg: null }, { outcome: "paper" }, { outcome: "refused" }, { side: "buy" }, { op: "transfer" }, { realizedUsdg: 6.1 }] as Partial<OwnerTrade>[]) assert.equal(stacksOf(sale(o)), null, JSON.stringify(o));
   });
   it("are true to scale, to a part of a coin", () => {
-    const h = heapsOf(stacksOf(sale())!, 122, 10), high = (x: { whole: number; part: number }) => x.whole * 10 + x.part; assert.equal(high(h.got).toFixed(3), "122.000"); assert.equal(high(h.cost).toFixed(3), "100.000"); assert.equal(h.line.toFixed(3), "100.000");
-    const lost = heapsOf(stacksOf(sale({ cashUsdg: 0.05, realizedUsdg: -4.95 }))!, 100, 10); assert.deepEqual(lost.got.whole, 0); assert.equal(lost.got.part.toFixed(2), "1.00");
+    const h = heightsOf(stacksOf(sale())!, 122), sum = (from: number, to: number) => coinsBetween(from, to, 10).reduce((n, c) => n + c.h, 0); assert.equal(h.got.toFixed(3), "122.000"); assert.equal(h.cost.toFixed(3), "100.000"); assert.equal(h.both, h.cost);
+    assert.equal(sum(0, h.cost).toFixed(3), "100.000"); assert.equal(sum(h.both, h.got).toFixed(3), "22.000"); assert.deepEqual(coinsBetween(0, 25, 10), [{ at: 0, h: 10 }, { at: 10, h: 10 }, { at: 20, h: 5 }]); assert.deepEqual(coinsBetween(12, 12, 10), []);
+    const lost = heightsOf(stacksOf(sale({ cashUsdg: 0.05, realizedUsdg: -4.95 }))!, 100); assert.equal(lost.got.toFixed(2), "1.00"); assert.equal(lost.cost, 100); assert.equal(coinsBetween(0, lost.got, 10)[0]!.h.toFixed(2), "1.00", "a cent is a sliver, and never a whole coin");
   });
   it("a picture is offered for a gain and a loss alike, never for practice or what is not proven", () => {
     assert.equal(pictureName(sale()), "PEPE"); assert.equal(pictureName(sale({ realizedUsdg: -3 })), "PEPE"); assert.equal(pictureName(sale({ symbol: "T0123456789A", name: "Wisp" })), "Wisp");

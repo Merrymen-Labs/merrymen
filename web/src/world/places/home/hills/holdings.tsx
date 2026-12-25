@@ -23,7 +23,7 @@ import { useWords } from "../../../words";
 import { wordOf } from "@/merryman/mood";
 import { short } from "../lines";
 import { change } from "../../market/figures";
-import { Shut, useAtHome, useBook } from "./book";
+import { Shut, useAtHome, useBook, useTop } from "./book";
 import { listed, share, signed } from "./figures";
 import { countOf, figure, holdingsOf, inOrder, type Holding } from "./holding";
 import { covers, listedIn, noSale, setting, type NoSale, type Reach } from "./may-sell";
@@ -41,7 +41,7 @@ type Words = ReturnType<typeof useWords<typeof HILLS>>; type Key = keyof typeof 
 const MOST = { phone: 61, wide: 91 }, FLAGS = 8;
 
 function Open() {
-  const o = useOwner(), { feed, nowMs, checked, simulated, why } = useNow(), f = useFrame(), say = useWords("hills", HILLS), standing = useStanding(), { account, chat, mine, autonomy } = o, body = o.sources.feed.body;
+  const o = useOwner(), { feed, nowMs, checked, simulated, why } = useNow(), f = useFrame(), top = useTop(), say = useWords("hills", HILLS), standing = useStanding(), { account, chat, mine, autonomy } = o, body = o.sources.feed.body;
   const stopped = account?.status.exists !== true, past = stopped || checked, rows = body as { equity?: { cash_usdg?: unknown; vault_usdg?: unknown }[] } | null, last = rows?.equity?.at(-1) ?? null;
 
   // The books say when a line belongs where; a line that somebody may be reaching for stays where it is.
@@ -82,13 +82,13 @@ function Open() {
 
   return <>
     {mode === "land" && walk ? <WalkLand w={walk} flags={flags} who={o.mineSlug ?? ""} nowMs={nowMs} /> : <Total usd={stopped ? o.stoppedBook?.figures?.equityUsdg ?? seen.at(-1)?.v ?? null : checked ? feed?.measured?.equityUsdg ?? null : mine?.equity ?? real} paper={paper} past={past} atMs={past ? atMs : null} nowMs={nowMs} say={say} />}
-    <OnHill label={say("label")} top="half" className="hl hl-hold">
-      {name && <p className="hl-state">{word ? say("state", { name: name, word }) : name}</p>}
+    <OnHill label={say("label")} top={top} className="hl hl-hold">
+      {name && <p className="hl-state">{word ? say.with("state", { name: <span className="hl-state-n">{name}</span>, word: <span>{word}</span> }) : <span className="hl-state-n">{name}</span>}</p>}
       <Say>{head}</Say>
       {past && atMs !== null && <p className="hl-as">{say("asOf", { when: when(atMs, nowMs) })}</p>}
+      {standing && <div className="hl-stand"><p><b>{standing.head}</b> {standing.why}</p>{standing.help}</div>}
       {moved !== null && <p className="hl-as"><b>{Math.abs(moved) < 0.005 ? say("dayEven") : say(moved > 0 ? "dayMore" : "dayLess", { usd: amount(Math.round(Math.abs(moved) * 100) / 100) })}</b> {say("dayNote")}</p>}
       {/* Level ground tells nothing that the big number does not. */ mode === "paper" && walk && !walk.way.flat && <WalkPaper w={walk} />}
-      {standing && <div className="hl-stand"><p><b>{standing.head}</b> {standing.why}</p>{standing.help}</div>}
       {!under && <OrderReceipt />}
       {all && all.length > 0 && <ul className="hl-coins" role="list" aria-label={say("held")}>
         {all.map((h) => <Coin key={h.key} h={h} token={h.token ? known.get(h.token) : undefined} say={say} nowMs={nowMs} rule={once || past ? null : ruleOf(h, rules, covers(signedNow, h.token))} no={past || standing ? "still" : noSale(h, reach)} wood={paper} open={openKey === h.key} under={under === h.key} />)}

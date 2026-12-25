@@ -17,12 +17,15 @@ export function useBook(): Book {
   return o.portfolioRead === "unread" ? "reading" : "unread";
 }
 
+/** A phone on its side has room for the words or for the picture, and the words come first. */
+export function useTop(): "half" | "full" { const { wide, h } = useFrame(); return !wide && h < 520 ? "full" : "half"; }
+
 /** Everywhere but where he walks along his worth he stands at Home. */
 export function useAtHome(on = true) { const { world } = useFrame(); useEffect(() => { if (on) world.go("home", ""); }, [world, on]); }
 
 export function Shut({ book, label }: { book: Exclude<Book, "open">; label: string }) {
-  const say = useWords("hills", HILLS), home = useWords("home", HOME), o = useOwner(); useAtHome();
-  return <OnHill label={label} top="half" className="hl hl-shut">
+  const say = useWords("hills", HILLS), home = useWords("home", HOME), o = useOwner(), top = useTop(); useAtHome();
+  return <OnHill label={label} top={top} className="hl hl-shut">
     {book === "reading" ? <Mist>{home("reading")}</Mist>
       : book === "visitor" ? <><Say>{say("closedVisitor")}</Say><div className="hl-do"><Plate href="/create">{say("signIn")}</Plate></div></>
       : book === "none" ? <><Say>{say("closedNone")}</Say><div className="hl-do"><Plate href="/create">{say("make")}</Plate></div></>

@@ -61,6 +61,7 @@ export function WalkLand({ w: k, flags, who, nowMs }: { w: Walking; flags: Flags
   useEffect(() => { world.data("land", { id: `worth:${who}`, line, flags, at: at === null ? null : at / (n - 1) }); }, [world, who, line, flags, at, n]);
   const to = (e: PointerEvent) => put(stepAt(way.line, (e.clientX - side) / Math.max(1, W - 2 * side))), known = () => { if (!hint) return; setHint(false); try { localStorage.setItem(HINTED, "1"); } catch { /* then it is said again next time */ } };
   const lowAt = way.line.indexOf(way.low), highAt = way.line.indexOf(way.high), stands = at ?? n - 1, far = (i: number) => Math.abs(i - stands) > n * (wide ? 0.09 : 0.2);
+  const hinting = hint && !wide && at === null;
   return <>
     <div className="hl-rail" {...k.slider}
       onPointerDown={(e) => { from.current = { x: e.clientX, y: e.clientY, t: e.timeStamp }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* it still follows while it is over the picture */ } world.poke("down", e.clientX, e.clientY); if (e.pointerType !== "mouse") to(e); }}
@@ -69,10 +70,10 @@ export function WalkLand({ w: k, flags, who, nowMs }: { w: Walking; flags: Flags
       onPointerCancel={() => { from.current = null; rest(); }} onPointerLeave={(e) => { if (e.pointerType === "mouse" && !from.current) rest(900); }} />
     <InSky className="hl-sky"><div className="hl-fig"><Big label={say("walkAt", { usd: k.figure, when: k.time })} roll={at === null}>{k.figure}</Big><p className="hl-when mw-air" aria-hidden="true">{k.time}</p></div></InSky>
     {way.flat ? null : <>
-      {far(highAt) && <Pin at="hi" dy={-7} keep={6} className="hl-end"><Tag><b>{usd(way.high.v)}</b> {brief(way.high.t, nowMs)}</Tag></Pin>}
+      {far(highAt) && !hinting && <Pin at="hi" dy={-7} keep={6} className="hl-end"><Tag><b>{usd(way.high.v)}</b> {brief(way.high.t, nowMs)}</Tag></Pin>}
       {far(lowAt) && <Pin at="lo" dy={wide ? 46 : -9} keep={6} className="hl-end"><Tag><b>{usd(way.low.v)}</b> {brief(way.low.t, nowMs)}</Tag></Pin>}
     </>}
-    {hint && !wide && at === null && <Pin at="foot" dx={-78} up={0.3} keep={8} className="hl-end"><Tag tone="gold">{say("walkHint")}</Tag></Pin>}
+    {hinting && <Pin at="foot" dx={-78} up={0.3} keep={8} className="hl-end"><Tag tone="gold">{say("walkHint")}</Tag></Pin>}
   </>;
 }
 

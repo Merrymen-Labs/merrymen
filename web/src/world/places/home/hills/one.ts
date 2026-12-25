@@ -17,8 +17,11 @@ export function pictureName(t: OwnerTrade): string | null {
   return canOfferPnlCard(row) ? pnlCardName(row) : null;
 }
 
-/** Two heaps of one kind of coin, true to scale: the higher one is `tall`, and the top coin of each is cut where it ends. */
-export function heapsOf(s: Stacks, tall: number, thick: number): { cost: { whole: number; part: number }; got: { whole: number; part: number }; line: number } {
-  const most = Math.max(s.costUsd, s.gotUsd), of = (usd: number) => { const h = (usd / most) * tall, whole = Math.floor(h / thick + 1e-6); return { whole, part: Math.max(0, h - whole * thick) }; };
-  return { cost: of(s.costUsd), got: of(s.gotUsd), line: (s.costUsd / most) * tall };
+/** Two heaps of one kind of coin, true to scale: the higher one is `tall`. Up to `both` they are alike. */
+export function heightsOf(s: Pick<Stacks, "costUsd" | "gotUsd">, tall: number): { cost: number; got: number; both: number } {
+  const most = Math.max(s.costUsd, s.gotUsd), cost = (s.costUsd / most) * tall, got = (s.gotUsd / most) * tall; return { cost, got, both: Math.min(cost, got) };
+}
+/** From one height to another as coins of one thickness: the last is only as thick as what is left. */
+export function coinsBetween(from: number, to: number, thick: number): { at: number; h: number }[] {
+  const out: { at: number; h: number }[] = []; for (let at = from; at < to - 0.05; at += thick) out.push({ at, h: Math.min(thick, to - at) }); return out;
 }
