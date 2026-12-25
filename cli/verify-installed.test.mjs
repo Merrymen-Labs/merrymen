@@ -37,6 +37,15 @@ test("patched families include valid older ws major and reject missing closure",
   assert.throws(() => assertPatched({}), /missing/);
 });
 
+test("the four families of December 2026: the last release before each fix is refused, the fixed one passes", () => {
+  for (const [name, last, fixed] of [["axios", "1.21.1", "1.22.0"], ["es-toolkit", "1.53.0", "1.53.1"], ["hono", "4.13.25", "4.13.26"], ["semver", "7.8.5", "7.8.6"]]) {
+    const at = `node_modules/some-sdk/node_modules/${name}`;
+    assert.throws(() => assertPatched({ ...patched, [at]: { name, version: last } }), new RegExp(`Unpatched installed dependency: ${at}@${last.replaceAll(".", "\\.")}`));
+    assert.doesNotThrow(() => assertPatched({ ...patched, [at]: { name, version: fixed } }));
+  }
+  assert.doesNotThrow(() => assertPatched({ ...patched, old: { name: "semver", version: "6.3.1" } }));
+});
+
 test("a missing required runtime fails even without npm's empty placeholder directory", (t) => {
   const directory = mkdtempSync(path.join(tmpdir(), "merrymen-verify-missing-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
