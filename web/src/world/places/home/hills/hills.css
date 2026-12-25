@@ -39,7 +39,7 @@
 @keyframes hl-fly { 0% { transform: translate(26px, -150px) rotate(9deg); opacity: 0; } 12% { opacity: 1; } 46% { transform: none; animation-timing-function: ease-out; } 58% { transform: rotate(-9deg); } 72% { transform: rotate(6deg); } 86% { transform: rotate(-3deg); } 100% { transform: none; } }
 .hl-arrow-l { animation-name: hl-drop; } .hl-arrow-l .hl-arrow-s { stroke: #a98ec4; } .hl-arrow-l .hl-arrow-f { fill: #8a6fb0; }
 @keyframes hl-drop { 0% { transform: translate(0, -70px) rotate(-60deg); opacity: 0; } 20% { opacity: 1; } 60% { transform: none; } 75% { transform: translateY(-5px); } 100% { transform: none; } }
-.hl-week[data-show="done"] .hl-arrow-l, .hl-week[data-show="turned"] .hl-arrow:not(.hl-arrow-l) { opacity: .16; animation: none; } .hl-week[data-show="turned"] .hl-arrow-l .hl-arrow-f { fill: #e8394a; }
+.hl-week[data-show="done"] .hl-arrow-l, .hl-week[data-show="turned"] .hl-arrow:not(.hl-arrow-l), .hl-week:is([data-show="bought"], [data-show="sold"]) .hl-arrow-l, .hl-week[data-show="bought"] .hl-arrow:not([data-side="buy"]), .hl-week[data-show="sold"] .hl-arrow:not([data-side="sell"]) { opacity: .16; animation: none; } .hl-week[data-show="turned"] .hl-arrow-l .hl-arrow-f { fill: #e8394a; }
 html[data-calm] .hl-arrow { animation: none; } @media (prefers-reduced-motion: reduce) { .hl-arrow { animation: none; } }
 .hl-show { margin: 8px 0 0; } .hl-show .mw-why { font: 500 18px/1.5 var(--say); } @media (max-width: 359px) { .hl-show .mw-why { font-size: 17px; } }
 

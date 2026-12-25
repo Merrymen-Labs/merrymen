@@ -41,13 +41,13 @@ function Open() {
   // A list that was cut, or books that are being checked: what stands here is the least there was.
   const head = n.real ? say.with(least ? "weekLeast" : "week", { n: many(n.real) }) : n.practice ? say.with(least ? "weekLeastP" : "weekP", { n: many(n.practice) }) : say(checked ? "noneSaved" : full ? "lastNone" : "weekNone");
   const none = !n.real && !n.practice, under = [n.real && n.practice ? say("andP", { n: n.practice }) : "", n.back ? say(full && !none ? "backLeast" : "turnedBack", { n: orders(n.back) }) : "", n.way ? say("oneWay", { n: orders(n.way) }) : "", checked ? say("someSaved") : full && none ? say("lastNoneWhy") : ""].filter(Boolean).join(" ");
-  const word = (k: Show, key: "all" | "done" | "turned") => <Gold key={k} current={show === k} onPress={() => setShow(k)}>{say(key)}</Gold>;
+  const word = (k: Show, key: "all" | "done" | "onlyBought" | "onlySold" | "turned") => <Gold key={k} current={show === k} onPress={() => setShow(k)}>{say(key)}</Gold>;
   return <OnHill label={say("tradesLabel")} top="full" className="hl">
     <Say>{head}</Say>{under && <p className="hl-as">{under}</p>}
     <Week all={all} nowMs={nowMs} show={show} />
-    <div className="hl-show"><Why>{say.with("show", { all: word("all", "all"), done: word("done", "done"), turned: word("turned", "turned") })}</Why></div>
+    <div className="hl-show"><Why>{say.with("show", { all: word("all", "all"), done: word("done", "done"), bought: word("bought", "onlyBought"), sold: word("sold", "onlySold"), turned: word("turned", "turned") })}</Why></div>
     <div ref={list} className="hl-days">
-      {days.length ? days.map((d) => <OneDay key={d.key} d={d} nowMs={nowMs} say={say} mixed={n.real > 0} />) : <p className="hl-as">{say(show === "done" ? "noneDone" : "noneTurned")}</p>}
+      {days.length ? days.map((d) => <OneDay key={d.key} d={d} nowMs={nowMs} say={say} mixed={n.real > 0} />) : <p className="hl-as">{say(({ all: "noneDone", done: "noneDone", bought: "noneBought", sold: "noneSold", turned: "noneTurned" } as const)[show])}</p>}
     </div>
     <p className="hl-rule">{say(full ? "endFull" : "end")}</p><div className="hl-do"><Gold href="/home">{say("back")}</Gold></div>
   </OnHill>;

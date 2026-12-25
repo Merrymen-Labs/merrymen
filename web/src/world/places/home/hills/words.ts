@@ -40,7 +40,7 @@ export const HILLS = {
   // while the books are checked the list may be short: nothing is said to have never been
   noneSaved: "I have no saved trades to show right now.", noneSavedWhy: "My books are being checked. This doesn't mean that I never traded.", someSaved: "My books are being checked, so some may be missing here.",
   back1: "1 order", backs: "{n} orders", turnedBack: "{n} did not go through.", oneWay: "{n} still on the way.",
-  show: "Show {all}, {done} or {turned}.", all: "all", done: "done", turned: "turned back", noneDone: "None went through.", noneTurned: "None was turned back.",
+  show: "Show {all}, {done}, {bought}, {sold} or {turned}.", all: "all", done: "done", onlyBought: "bought", onlySold: "sold", turned: "turned back", noneDone: "None went through.", noneBought: "I bought nothing in these trades.", noneSold: "I sold nothing in these trades.", noneTurned: "None was turned back.",
   today: "Today", yesterday: "Yesterday", undated: "Time not known",
   bought: "Bought {coin}", sold: "Sold {coin}", triedBuy: "Tried to buy {coin}", triedSell: "Tried to sell {coin}", tried: "Tried to trade {coin}", sent: "{coin}: sent", onIts: "waiting on the chain", failed: "{coin} didn't go through", dropped: "{coin} never reached the chain", unknown: "{coin}: I don't know yet", traded: "Traded {coin}",
   aCoin: "a coin", aCoinFirst: "A coin", times: "{n} times", between: "{from} to {to}", inPractice: "practice",
@@ -63,7 +63,7 @@ export const HILLS = {
   wantsLabel: "Coins I'd like", found: "I found {n} I'd like to trade.", foundWhy: "Say yes, sign once, and I can.",
   foundNone: "I have no coin to ask you for.", foundNoneWhy: "When I find one that I may not trade yet, I ask you here.", unreadWants: "I can't read what I found just now.",
   ownMachine: "On your own machine you add coins yourself.", addOne: "Add a coin", stoppedAsk: "I ask you for coins again when I trade again.",
-  sure: "How sure I am: {n} of 5", sureShort: "how sure", tradedDay: "{usd} traded in 24 hours", tradedUnread: "trading not read", buyers1: "1 buyer", buyers: "{n} buyers", buyersUnread: "buyers not read", unreadFigures: "How it is traded was not read.",
+  sure: "How sure I am: {n} of 5", sureShort: "how sure", tradedDay: "{usd} traded in 24 hours", tradedUnread: "trading not read", buyers1: "1 buyer", buyers: "{n} buyers", buyersUnread: "buyers not read", unreadFigures: "How it is traded was not read.", allOfIt: "{usd} fully diluted value", allOfItAlone: "{usd} fully diluted value.",
   noPool: "It is still on its launch curve and has no pool. A signature won't change that.", sharedName: "Another coin has this name. I will not risk the wrong one.",
   yes: "Yes, this one", yesTo: "Yes, this one: {coin}", notNow: "Not now", notNowOf: "Not now: {coin}", yesAll: "Yes to all", yesThese: "Yes to these {n}", lookAgain: "Look again", lookAt: "Look at {coin} again", notAdded: "I couldn't put it on your list.", listFull: "Your list is full. It holds {n}. Take one out first.", openList: "Open the list", too1: "I'd like this one too.", too: "I'd like these too.",
   // said yes to, and not signed yet

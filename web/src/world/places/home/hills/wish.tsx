@@ -43,8 +43,9 @@ export function NotTaken({ error, say }: { error: string; say: Words }) {
 
 /** What was not read is not said to be nothing. */
 function figures(p: Proposal, say: Words): string {
-  if (p.volume24hUsd === null && p.buyers24h === null) return say("unreadFigures");
-  return `${p.volume24hUsd === null ? say("tradedUnread") : say("tradedDay", { usd: usdShort(p.volume24hUsd) })}, ${p.buyers24h === null ? say("buyersUnread") : say(p.buyers24h === 1 ? "buyers1" : "buyers", { n: many(p.buyers24h) })}`;
+  const worth = p.fdvUsd === null ? "" : `, ${say("allOfIt", { usd: usdShort(p.fdvUsd) })}`;
+  if (p.volume24hUsd === null && p.buyers24h === null) return `${say("unreadFigures")}${p.fdvUsd === null ? "" : ` ${say("allOfItAlone", { usd: usdShort(p.fdvUsd) })}`}`;
+  return `${p.volume24hUsd === null ? say("tradedUnread") : say("tradedDay", { usd: usdShort(p.volume24hUsd) })}, ${p.buyers24h === null ? say("buyersUnread") : say(p.buyers24h === 1 ? "buyers1" : "buyers", { n: many(p.buyers24h) })}${worth}`;
 }
 
 /** Five arrow heads. It is an order among what it found, never a size and never a promise. */
