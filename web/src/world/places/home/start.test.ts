@@ -15,6 +15,7 @@ import { INITIAL_CAPS } from "../../logic/useCreate";
 import type { StartAgainPhase } from "../../logic/useStartAgain";
 import type { Kind } from "../../logic/sentence";
 import { START } from "../../logic/stop-words";
+import { wait } from "../../kit/test-hand";
 import { fill, sayOf } from "../../words";
 import { FIRST } from "../first/words";
 import { standsOf } from "./start-page";
@@ -48,13 +49,19 @@ const doors = (p: Page) => [...p.container.querySelectorAll<HTMLAnchorElement>("
 /** Nothing was signed, asked for or written. */
 const untouched = (p: Page) => assert.deepEqual([hand.signed.length, hand.again, writes(p), p.left], [0, 0, [], []]);
 const step = async (p: Page) => { await act(async () => { hand.step!.go(); }); await p.settle(); };
+/** The four seconds a page waits here are over when the test says so, and never by themselves on a slow machine. */
+async function waiting(look: (over: (p: Page) => Promise<void>) => Promise<void>) {
+  const real = globalThis.setTimeout, held: (() => void)[] = [];
+  globalThis.setTimeout = ((f: () => void, ms?: number, ...a: unknown[]) => (ms === 4_000 ? (held.push(f), undefined) : (real as (...x: unknown[]) => unknown)(f, ms, ...a))) as typeof setTimeout;
+  try { await look(async (p) => { await act(async () => { for (const f of held.splice(0)) f(); }); await p.settle(); }); } finally { globalThis.setTimeout = real; }
+}
 afterEach(() => { hand.reset(); privy.reset(); });
 
 describe("on Home", () => {
   it("one press leads to the page, nothing is signed, and Back comes home", () => at("/home", stopped({ last: SAME })(), async (p) => {
     says(p, home("stopped")); assert.equal(bows(p), 0); assert.ok(!doors(p).some((h) => h.startsWith("/create")), "a stopped agent is not made anew"); assert.ok(doors(p).includes("/withdraw"));
     await p.tap(START.bow); assert.equal(p.at(), "/home#start"); assert.equal(stands(p), "deal"); untouched(p);
-    await act(async () => { p.dom.window.history.back(); await new Promise((r) => setTimeout(r, 20)); }); await p.settle(); assert.equal(p.at(), "/home"); says(p, home("stopped")); untouched(p);
+    await act(async () => { p.dom.window.history.back(); }); await wait(30); await p.settle(); assert.equal(p.at(), "/home"); says(p, home("stopped")); untouched(p);
   }));
   it("money in an account this sign-in doesn't open comes first, and starting again is one word below it", () => at("/home", stopped({ last: KEYED })(), async (p) => {
     inOrder(p, START.elsewhere, home("takeOut"), START.bow); await p.tap(START.bow); assert.equal(p.at(), "/home#start"); untouched(p);
@@ -121,7 +128,14 @@ describe("the whole deal, before the bow", () => {
     await deal({ ...dip, tier: { why: "ok", holderTokens: 300_000, circle: true } }, (p) => never(p, START.circle, START.circleUnread));
   });
   it("less than the full day's energy is said before the bow", async () => { await deal({ last: SAME, tier: { why: "ok", energyGate: true } }, (p) => inOrder(p, fill(START.energy, { n: ENERGY.fullTokens.toLocaleString("en-US") }), START.yes)); for (const tier of [{ why: "ok", holderTokens: ENERGY.fullTokens, energyGate: true }, { why: "ok", energyGate: false }]) await deal({ last: SAME, tier }, (p) => never(p, "With less than")); });
-  it("Not now goes back and signs nothing", () => at("/home", stopped({ last: SAME })(), async (p) => { await p.tap(START.bow); await p.tap(START.notNow); await act(async () => { await new Promise((r) => setTimeout(r, 20)); }); await p.settle(); assert.equal(p.at(), "/home"); untouched(p); }));
+  it("the bow waits for what they hold in the token, but a read that never ends keeps nobody from their own agent", () => waiting(async (over) => {
+    const server = stopped({ last: SAME }), hangs = server({ answer: (url) => (url === "/api/tier" ? new Promise<Response>(() => {}) : null) });
+    await at("/home", server(), async (p) => {
+      p.now(hangs); await p.tap(START.bow); assert.equal(stands(p), "deal"); await p.tap(START.yes); untouched(p);
+      await over(p); await p.tap(START.yes); assert.equal(hand.signed.length, 1);
+    });
+  }));
+  it("Not now goes back and signs nothing", () => at("/home", stopped({ last: SAME })(), async (p) => { await p.tap(START.bow); await p.tap(START.notNow); await wait(30); await p.settle(); assert.equal(p.at(), "/home"); untouched(p); }));
 });
 
 describe("other numbers", () => {
@@ -145,7 +159,8 @@ describe("signing", () => {
     says(p, START.signed); never(p, START.signing); assert.equal(hand.signed.length, 1); assert.deepEqual(writes(p), ["PUT /api/settings"]); await p.tap(START.home); assert.equal(p.at(), "/home"); assert.equal(hand.signed.length, 1);
   }, () => hand.slowly()));
   it("while it signs nothing on the page leads away, and another look at the account changes nothing", () => drawn(async (p) => {
-    await p.tap(/^Market/); assert.equal(p.at(), "/home#start"); assert.ok(p.text().includes(START.wait), p.text()); p.now(stopped({ exists: true })()); await step(p); assert.equal(stands(p), "hand"); while (!p.hill().includes(START.signed)) await step(p); assert.equal(hand.signed.length, 1);
+    // It is read out with the next picture, and taken away again a while later.
+    await p.tap(/^Market/); await wait(60); assert.ok(p.text().includes(START.wait), p.text()); assert.equal(p.at(), "/home#start"); p.now(stopped({ exists: true })()); await step(p); assert.equal(stands(p), "hand"); while (!p.hill().includes(START.signed)) await step(p); assert.equal(hand.signed.length, 1);
   }, () => hand.slowly()));
   it("whoever comes back to the page once the agent runs is told so, and signs nothing more", () => drawn(async (p) => {
     says(p, START.signed); p.now(stopped({ exists: true })()); await p.go("/home"); await p.go("/home#start"); await p.settle(); if (stands(p) === "deal") { await p.tap(START.yes); } assert.equal(hand.signed.length, 1);
@@ -161,8 +176,8 @@ describe("signing", () => {
 });
 
 describe("no wallet to sign with", () => {
-  it("the sign-in is here, on this page, and nothing leads to making a new agent", () => at("/home#start", stopped({ last: SAME })(), async (p) => {
-    assert.equal(stands(p), "reading", "it may still be on its way"); await act(async () => { await new Promise((r) => setTimeout(r, 4_100)); }); await p.settle(); says(p, START.connect); assert.ok(!doors(p).some((h) => h.startsWith("/create"))); assert.equal(bows(p), 0);
+  it("the sign-in is here, on this page, and nothing leads to making a new agent", () => waiting((over) => at("/home#start", stopped({ last: SAME })(), async (p) => {
+    assert.equal(stands(p), "reading", "it may still be on its way"); await over(p); says(p, START.connect); assert.ok(!doors(p).some((h) => h.startsWith("/create"))); assert.equal(bows(p), 0);
     await p.tap("With email"); assert.deepEqual(service, ["login email"]); await act(async () => { privy.set({ wallet: ME, user: { email: { address: "somebody@example.com" } } }); }); await p.settle(); assert.equal(hand.signed.length, 0, "connecting signs nothing for the agent");
-  }, { wallet: false }));
+  }, { wallet: false })));
 });
