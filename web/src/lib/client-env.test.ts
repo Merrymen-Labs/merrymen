@@ -47,6 +47,9 @@ const knownServerModules = new Set([
   // Async server-page wrapper: next/headers cookies and the hosted gate are
   // evaluated on the server before rendering the separate client children.
   path.join(SRC, "pilot", "PilotPage.tsx"),
+  // The app's layout, a server component: next/headers cookies. It tells the page
+  // whether this request came without a login, and hands over that one answer.
+  path.join(SRC, "app", "(app)", "layout.tsx"),
 ]);
 
 function walk(dir: string, out: string[] = []): string[] {
