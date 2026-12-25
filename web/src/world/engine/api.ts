@@ -1,0 +1,92 @@
+/**
+ * WHAT THE PAGE MAY ASK OF THE COUNTRY BEHIND IT.
+ *
+ * The page knows the facts and says every word; the country only acts them out. So nothing in here answers a question
+ * about money, no fact is shown in the picture alone, and the same promises are kept by two countries: the drawn one
+ * (`world.ts`) and a painted one that stands still (`still.ts`) for machines that cannot draw it.
+ */
+import type { Look } from "../look";
+
+/** Home is the land, the market is up in the oak, the fire is to the left, the money is under the grass, his tent is to the right. */
+export type PlaceId = "home" | "market" | "agents" | "money" | "settings";
+
+/** What he is like while nothing happens. The page picks it from the state of his account, never from a price. */
+export type Pose =
+  | "you" | "up" | "wait" | "think" | "talk" | "listen" | "fold" | "gate" | "wall" | "belt" | "bow" | "lantern" | "dark" | "bag" | "count" | "sit" | "asleep" | "shade" | "shrug" | "empty" | "sky" | "stone";
+export type How = { pose: Pose; /** All colour leaves the land: he has been stopped. */ grey?: boolean };
+
+/** What stopped his arm: the account's own wall, our software's belt, a market that went away, a trap, an empty bag, a read that failed, Merrymen's gate. */
+export type Stopper = "wall" | "belt" | "smoke" | "nail" | "bag" | "mist" | "gate";
+export type ActKind =
+  | "buy" | "sell" | "sent" | "failed" | "dropped" | "refused" | "looked" | "moneyIn" | "moneyOut" | "lossStop" | "expiring" | "expired" | "renewed" | "stopped" | "started" | "woke" | "energy" | "said" | "kept" | "hello";
+/** One thing that really happened, ready to be acted out. Its words stand on the page before the first movement. */
+export type Act = {
+  /** Trade id and outcome: the same thing is never news twice. */
+  key: string; kind: ActKind;
+  practice?: boolean; replay?: boolean; /** The third of its kind today: two seconds. */ short?: boolean; /** The first real buy of a life. */ first?: boolean;
+  coin?: { tag: string; seed: string };
+  usd?: number | null;
+  /** Only when what came back and what it had cost are both proven. */
+  cost?: number | null; back?: number | null;
+  by?: Stopper;
+  /** What he says, for his mouth. The page draws it. */
+  line: string;
+  at: number;
+};
+
+/** Somebody else's agent, or yours, at the fire. */
+export type Seat = { id: string; look: Look; doing: "awake" | "asleep" | "quiet"; mine?: boolean };
+
+export type Facts = {
+  /** The iron lantern's flame: how the permission is. */
+  days: { left: number | null; state: "lit" | "low" | "dark" | "unknown" };
+  /** The stepping stones before a first trade, and the one he stands on. */
+  stones: { done: boolean[]; at: number } | null;
+  /** The market's sky. `up` is the change in the chosen window (0.42 is 42%); null hangs apart, never at the line. */
+  sky: { lit: boolean; things: { id: string; tag: string; seed: string; kind: "coin" | "stock"; up: number | null; size: 1 | 2 | 3; light: 0 | 1 | 2 | 3; mine?: boolean }[] };
+  /** One coin's closing prices as land. A gap in them is a hole in it. `at` is how far along he stands, 0 to 1. */
+  land: { id: string; line: ({ t: number; v: number } | null)[]; flags: { t: number; id: string; practice: boolean }[]; at: number | null } | null;
+  /** The ranking: one flag each, their return measured from a chalk line that is zero. */
+  flags: { id: string; look: Look; ret: number }[];
+  /** Who has a light between the trees. */
+  lights: { awake: number; asleep: number };
+  /** The buried chest. Null is not read: its lid stays shut and nothing is counted. */
+  chest: { open: boolean; dollars: number | null; eth: number | null };
+  /** The bag he packs: what goes, what stays. */
+  bag: { goes: { id: string; tag: string; seed: string }[]; stays: { id: string; tag: string; seed: string }[] } | null;
+  /** His tent: which thing stands in front, and the two locks of the gate. */
+  tent: { front: string; locks: [boolean | null, boolean | null] };
+};
+
+export type Point = { x: number; y: number; /** In front of the camera and drawn. */ in: boolean; /** Page pixels for one body height there. */ unit: number };
+
+export interface World {
+  /** False for the painted one. */
+  readonly live: boolean;
+  /** Takes the picture and him there. `spot` is a corner of the place: "mirror", "gate", a coin's page, the glass. */
+  go(place: PlaceId, spot?: string): void;
+  him(look: Look | null, how: How): void;
+  /** Acts it out. Always ends, after twelve seconds at the latest, also when it is cut short. */
+  act(a: Act): Promise<void>;
+  /** Ends the act that is on, in its last pose. */
+  skip(): void;
+  cast(seats: Seat[]): void;
+  data<K extends keyof Facts>(what: K, facts: Facts[K]): void;
+  /** Moves a mouth over words that already stand on the page: "me", or somebody's id at the fire. Null closes it. */
+  say(id: string, words: string | null): void;
+  /** Where a thing is on the page now: "me", "me:hand", "market", "fire", somebody's id, a coin's id. Null when nobody knows it. */
+  headAt(id: string, out?: Point): Point | null;
+  /** Called after every picture, for whatever hangs on such a point. Returns how to stop. */
+  each(f: () => void): () => void;
+  /** A finger on the picture. Answers what lies under it, if anything does. */
+  poke(kind: "down" | "move" | "up" | "tap", x: number, y: number): string | null;
+  /** Somebody or something is held, and follows the finger, until null. */
+  hold(id: string | null): void;
+  /** The film of the present act: 0 its first picture, 1 its last. */
+  scrub(t: number): void;
+  /** Holds everything still while something serious is on the page. Returns how to go on. */
+  pause(why: string): () => void;
+  /** The piece of the window that no words stand on. */
+  room(rect: { x: number; y: number; w: number; h: number }, now?: boolean): void;
+  dispose(): void;
+}
