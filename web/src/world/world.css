@@ -20,8 +20,8 @@
 }
 @media(min-width:900px){.mw{--big-max:112px;--say-l:44px;--say-m:35px;--say-s:27px}}
 /* Rakkas has only Latin letters. Where another script is read, the big words are heavy Shantell, or the reader's own heavy letters. */
-:is(html[lang|=ru],html[lang|=vi]) .mw{--big:var(--font-shantell,"Shantell Sans"),"Inter",system-ui,sans-serif;--big-k:1.4;--bow-max:25px;--dot-big:1.17em;--say-l:clamp(25px,7vw,34px);--say-m:clamp(22px,6vw,28px);--say-s:clamp(19px,5.2vw,23px)}
-html[lang|=th] .mw{--big:"Noto Sans Thai","DM Sans",system-ui,sans-serif;--say:var(--font-shantell,"Shantell Sans"),"Noto Sans Thai","DM Sans",system-ui,sans-serif;--big-k:1.26;--bow-max:25px;--say-l:clamp(24px,6.6vw,32px);--say-m:clamp(21px,5.8vw,27px);--say-s:clamp(18px,5vw,22px)}
+:is(html[lang|=ru],html[lang|=vi]) .mw{--big:var(--font-shantell,"Shantell Sans"),system-ui,sans-serif;--big-k:1.4;--bow-max:25px;--dot-big:1.17em;--say-l:clamp(25px,7vw,34px);--say-m:clamp(22px,6vw,28px);--say-s:clamp(19px,5.2vw,23px)}
+html[lang|=th] .mw{--big:"Noto Sans Thai",system-ui,sans-serif;--say:var(--font-shantell,"Shantell Sans"),"Noto Sans Thai",system-ui,sans-serif;--big-k:1.26;--bow-max:25px;--say-l:clamp(24px,6.6vw,32px);--say-m:clamp(21px,5.8vw,27px);--say-s:clamp(18px,5vw,22px)}
 html[lang|=zh] .mw{--big:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;--say:var(--font-shantell,"Shantell Sans"),"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif}
 html[lang|=ja] .mw{--big:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo","Noto Sans CJK JP",system-ui,sans-serif;--say:var(--font-shantell,"Shantell Sans"),"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo","Noto Sans CJK JP",system-ui,sans-serif}
 html[lang|=ko] .mw{--big:"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR",system-ui,sans-serif;--say:var(--font-shantell,"Shantell Sans"),"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR",system-ui,sans-serif}

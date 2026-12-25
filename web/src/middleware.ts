@@ -130,11 +130,8 @@ const STATIC_ASSETS = new Set([
   "/sw.js", "/sdk/merrymen-browser.js", "/offline.html", "/manifest.webmanifest", "/llms.txt",
   "/favicon.ico", "/favicon.svg", "/logo.svg", "/og.png", "/mcp-icon.svg", "/mcp-icon-512.png",
   "/icon-192.png", "/icon-512.png", "/icon-maskable-192.png", "/icon-maskable-512.png",
-  "/apple-touch-icon.png", "/merrymenlogo.png", "/atmos/sherwood-night.webp",
-  ...["DMSans-latin.woff2", "DMSans-latin-ext.woff2", "DMSans-OFL.txt",
-    "GeistPixel-latin.woff2", "GeistPixel-latin-ext.woff2", "Geist-numerals.woff2", "Geist-OFL.txt",
-    "Inter-latin.woff2", "Inter-latin-ext.woff2", "Inter-vietnamese.woff2", "Inter-cyrillic.woff2", "Inter-OFL.txt",
-    "NotoSansThai-thai.woff2", "NotoSansThai-OFL.txt", "README.md"].map(name => `/fonts/${name}`),
+  "/apple-touch-icon.png", "/merrymenlogo.png",
+  "/fonts/NotoSansThai-thai.woff2", "/fonts/NotoSansThai-OFL.txt", "/fonts/README.md",
 ]);
 
 function documentResponse(req: NextRequest): NextResponse {

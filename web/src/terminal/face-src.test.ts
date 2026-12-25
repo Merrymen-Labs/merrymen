@@ -3,10 +3,9 @@
  *
  * `faceSrc` used to return `https://robohash.org/<slug>.png` and every `Face`
  * on every terminal screen hotlinked it — on a public feed, which means every
- * reader's IP goes to a third party once per avatar per page. `api/agent-face`
- * was written as the proxy for exactly that objection, and only the unmounted
- * `AgentAvatar` ever used it. Pointing every face at our own image route closes
- * the hotlink and serves the owner's upload in the same move.
+ * reader's IP goes to a third party once per avatar per page. Pointing every face
+ * at our own image route closes the hotlink and serves the owner's upload in the
+ * same move.
  *
  * Asserted as a PROPERTY (the URL is relative) rather than as the current path,
  * so it still bites if the route is renamed.
