@@ -48,6 +48,9 @@ describe("the page", () => {
   it("in the commonest phone window their name and their words stand on the left of them, in that order", () => page({ theses: real(trade()), room: room() }, (p) => {
     const sky = p.container.querySelector(".finsky")!; assert.ok(sky.classList.contains("fi-sky-left")); const all = sky.textContent!.replace(/\s+/g, " "); assert.match(all, /^Shogun.*trades by itself.*Volume came back after two flat days\./); assert.equal(p.container.querySelector(".fpin .fi-say"), null, "said once");
   }, {}, { height: 664 }));
+  it("a long name is cut in the sky, and a screen reader still hears all of it", () => page({ theses: real(trade({ name: "The Merry Marksman of Nottingham" })), room: room() }, (p) => {
+    const name = p.container.querySelector(".fi-called")!; assert.match(name.querySelector(".mw-sr")!.textContent!, /The Merry Marksman of Nottingham/); assert.match(name.querySelector("[aria-hidden]")!.textContent!, /^The Merry Marksman of.*…$|^The Merry Marksman of.*\.\.\.$/);
+  }, {}, { height: 664 }));
   it("where there is hardly any sky nobody speaks without a name", async () => {
     await page({ theses: real(trade()), room: room() }, (p) => { assert.equal(p.container.querySelector(".finsky"), null); assert.match(p.text(), /Shogun bought PEPE 4 minutes ago\./); assert.ok(p.container.querySelector(".fi-say-left")); }, {}, { height: 553 });
     await page({ theses: real(), room: room(said()) }, (p) => { assert.match(p.text(), /Tuck said that at the fire 12 minutes ago\. No real trade to show right now\./); }, {}, { height: 553 });

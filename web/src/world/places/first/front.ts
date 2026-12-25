@@ -4,8 +4,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { useFrame } from "../../frame/frame";
 
 const useIt = typeof window === "undefined" ? useEffect : useLayoutEffect, ROW = 104, PAD = 14, LOWEST = 0.597, LEAST = 0.285;
+/** Below this height it is a phone lying on its side. */
+export const LYING = 480;
 /** Where the hill begins, in page pixels from the top; somebody has to be seen above it, so it never takes more than two thirds. `more` is how much of what follows may show under the first words; a short phone gives the picture that room instead. */
-export function edgeAbove(front: number, h: number, more = 0, row = ROW): number { const free = h - row - PAD - front, low = LOWEST * h; return Math.round(Math.max(Math.min(low, free - (free - more > 330 ? more : 0)), Math.min(low, 190, Math.max(160, LEAST * h)))); }
+export function edgeAbove(front: number, h: number, more = 0, row = ROW): number { const free = h - row - PAD - front, low = LOWEST * h; return Math.round(Math.max(Math.min(low, free - (free - more > 330 ? more : 0)), Math.min(low, 190, Math.max(h < LYING ? 140 : 160, LEAST * h)))); }
 
 /** Put `ref` on what must be seen at once and hand `top` to the hill. `edge` is the height of the picture above it. */
 export function useFront(more = 0, row = ROW): { ref: RefObject<HTMLDivElement | null>; top: number | "rest"; edge: number } {

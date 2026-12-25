@@ -20,7 +20,7 @@ import { Coins, STOCKS } from "./coins";
 import { Connect } from "./connect";
 import { Decide, Who, type Answer } from "./decide";
 import { Ending } from "./ending";
-import { useFront } from "./front";
+import { LYING, useFront } from "./front";
 import { askedOf, dayOf, loadKept, NOTHING, saveKept, type Asked, type Kept } from "./kept";
 import { TheKey } from "./key";
 import { Meet, Says, useMeeting } from "./meeting";
@@ -51,7 +51,7 @@ const metBefore = (all: Kept) => !!draftLook() && (all.step !== "meet" || !!all.
 const LANDED_MS = 2600, GRACE_MS = 4000;
 
 export default function First(): ReactNode {
-  const say = useWords("first", FIRST), { here, go, lock, wide, low, w, calm, world } = useFrame(), o = useOwner(), opening = useOpening(), who = useSignedIn();
+  const say = useWords("first", FIRST), { here, go, lock, wide, low, w, h, calm, world } = useFrame(), o = useOwner(), opening = useOpening(), who = useSignedIn();
   useQuiet(true, "first visit");
 
   // ── what this browser remembers ──
@@ -104,7 +104,7 @@ export default function First(): ReactNode {
   const leave = (href: string) => { const grant = c.grant; saveKept({ ...NOTHING, made: k.made }); if (grant) o.setAccount((now) => (now ? { ...now, status: { ...now.status, exists: true, grant } } : now)); o.refreshAccount(); go(href); };
 
   // ── the page ──
-  const bare = BARE.has(view) || (low > 0 && ROOMLESS.has(view)), { ref, top, edge } = useFront(0, bare ? 8 : undefined), theirs = o.mine?.name ?? o.stoppedAgent?.name ?? null, shown = name || (c.grant ? theirs || c.name : m.one?.name.trim()) || "";
+  const bare = BARE.has(view) || (low > 0 && ROOMLESS.has(view)) || (!wide && h < LYING), { ref, top, edge } = useFront(0, bare ? 8 : undefined), theirs = o.mine?.name ?? o.stoppedAgent?.name ?? null, shown = name || (c.grant ? theirs || c.name : m.one?.name.trim()) || "";
   const signedOut = () => o.invalidateOwnerView(), whoLine = <Who onDone={signedOut} />, list = useMemo(() => (listed ? [...STOCKS.filter((t) => basket.includes(t.symbol)).map((t) => t.name), ...c.wizardTokens.filter((t) => basket.includes(t.symbol)).map((t) => t.symbol)] : null), [listed, basket, c.wizardTokens]);
   const page = (): ReactNode => {
     switch (view) {
@@ -125,11 +125,11 @@ export default function First(): ReactNode {
   const was = useRef<View | null>(null); useEffect(() => { const first = was.current === null || was.current === "reading"; was.current = view; if (first || view === "reading") return; const e = ref.current; e?.closest(".fhill")?.scrollTo({ top: 0 }); e?.focus({ preventScroll: true }); }, [view, ref]);
   const inSky = THEIRS.has(view) ? theirs : view === "connect" || view === "key" || view === "stones" || landing ? shown : null;
   // How much sky there is. In a low window they stand on the right and their name on the left; in a very low one, and on the narrowest phones, it stands on the hill. Where the lantern and the rope hang, it hangs under them or not at all.
-  const beside = !wide && low === 1, tiny = !wide && (w < 340 || low === 2), small = !wide && edge < 400, hangs = !!c.grant || THEIRS.has(view), big = wide ? (w < 1240 ? 118 : 150) : beside ? 64 : small ? 58 : 88, skyOf = ["fi-sky fi-sky-name", beside ? "fi-sky-left" : small ? "fi-sky-low" : wide && hangs && "fi-sky-under", beside && hangs && "fi-sky-hangs"].filter(Boolean).join(" ");
-  const named = meet && m.one ? <NameField field={field} tag={m.one.n} size={wide ? big : tiny ? 50 : beside ? 64 : small ? 58 : 92} value={m.one.name} onChange={(n) => { setNameless(false); m.rename(n); }} onDone={m.named} label={say("mName")} empty={say("mName")} hint={small || beside ? null : say("mTap")} error={nameless ? say("mNoName") : null} /> : null;
+  const beside = !wide && low === 1, flat = wide && h < 560, tiny = !wide && (w < 340 || low === 2), small = !wide && edge < 400, hangs = !!c.grant || THEIRS.has(view), big = wide ? (flat ? 60 : w < 1240 ? 118 : 150) : beside ? 64 : small ? 58 : 88, skyOf = ["fi-sky fi-sky-name", beside ? "fi-sky-left" : small ? "fi-sky-low" : flat ? "fi-sky-flat" : wide && hangs && "fi-sky-under", beside && hangs && "fi-sky-hangs"].filter(Boolean).join(" ");
+  const named = meet && m.one ? <NameField field={field} tag={m.one.n} size={wide ? big : tiny ? 50 : beside ? 64 : small ? 58 : 92} value={m.one.name} onChange={(n) => { setNameless(false); m.rename(n); }} onDone={m.named} label={say("mName")} empty={say("mName")} hint={small || beside || flat ? null : say("mTap")} error={nameless ? say("mNoName") : null} /> : null;
   const sky = meet ? (named && !tiny ? <InSky className={skyOf}>{named}{beside ? <Says m={m} under /> : null}</InSky> : null)
-    : view === "number" || (wide && (view === "yes" || view === "coins" || (view === "hoops" && !landing))) ? <NumberSky number={number} wide={wide} side={tiny || (!wide && !beside && edge < 330)} low={beside} small={small} />
-    : inSky && (wide || (!tiny && edge > (beside ? 220 : 290) && !(small && hangs && !beside))) ? <InSky className={skyOf}><Called name={inSky} size={big} /></InSky> : null;
+    : view === "number" || (wide && (view === "yes" || view === "coins" || (view === "hoops" && !landing))) ? <NumberSky number={number} wide={wide} side={tiny || (!wide && !beside && edge < 330)} low={beside} small={small} flat={flat} />
+    : inSky && (wide ? !(flat && hangs) : (!tiny && edge > (beside ? 220 : 290) && !(small && hangs && !beside))) ? <InSky className={skyOf}><Called name={inSky} size={big} /></InSky> : null;
   const crowded = !wide && !low && edge < 330; useEffect(() => { const root = document.documentElement; root.toggleAttribute("data-first-low", crowded); root.toggleAttribute("data-first-bare", bare); return () => { root.removeAttribute("data-first-low"); root.removeAttribute("data-first-bare"); }; }, [crowded, bare]);
   return <>
     {sky}

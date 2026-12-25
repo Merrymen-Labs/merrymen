@@ -31,7 +31,6 @@ export function Ending({ name, status, opening, onMoney, onHome }: { name: strin
     <Say size="m">{say("sHead", { name })}</Say>
     <div className="fi-stones"><Stones label={say("sList", { name })} at={at} items={stones.map((s) => ({ id: s.id, state: s.state, label: say(WORD[s.id]) }))} /></div>
     <p className="fi-text">{shut ? <><b>{say("bWait")}</b> {say("bWaitWhy", { name })}</> : poor ? say(of("dollars") === "unknown" ? "sMaybeDollars" : "sNeedDollars", { name }) : dry ? say("sNeedEther", { name }) : say("sNeedLook", { name })}</p>
-    <div className="fi-two">{shut || !(poor || dry) ? <Plate onPress={onHome}>{say("sHome", { name })}</Plate> : <Plate onPress={onMoney}>{say(poor ? "sAddMoney" : "sAddEther")}</Plate>}</div>
-    <p className="fi-golds">{shut && poor ? <Gold small onPress={onMoney}>{say("bAnyway")}</Gold> : !shut && (poor || dry) ? <Gold small onPress={onHome}>{say("bLater")}</Gold> : null}</p>
+    <div className="fi-two">{shut || !(poor || dry) ? <Plate onPress={onHome}>{say("sHome", { name })}</Plate> : <Plate onPress={onMoney}>{say(poor ? "sAddMoney" : "sAddEther")}</Plate>}{shut && poor ? <Gold onPress={onMoney}>{say("bAnyway")}</Gold> : !shut && (poor || dry) ? <Gold onPress={onHome}>{say("bLater")}</Gold> : null}</div>
   </>;
 }

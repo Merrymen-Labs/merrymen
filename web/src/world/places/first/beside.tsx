@@ -4,14 +4,15 @@ import type { ReactNode } from "react";
 import { useFrame } from "../../frame/frame";
 import { Pin } from "../../frame/hill";
 import { Big, Bubble } from "../../kit";
+import { LYING } from "./front";
 import { short } from "./short";
 import type { Drawn } from "./stand";
 
 /** `tight`: hardly any sky over the hill, so it hangs a little lower and its letters are smaller. */
 export function Beside({ id, seed, drawn, tight, children }: { /** Another one, or other words: a new piece of paper. */ id: string; seed: string | number; drawn: Drawn; tight?: boolean; children: string }): ReactNode {
-  const { wide, low, w } = useFrame(), still = drawn === "painted", left = !wide && low > 0, small = tight || low === 2;
+  const { wide, low, w, h } = useFrame(), still = drawn === "painted", left = !wide && low > 0, small = tight || low === 2;
   const dx = wide ? (still ? 144 : 74) : left ? (still ? Math.round(w * asideOf(low)) - 70 : -42) : (small ? 30 : 44) - (still ? 6 : 0);
-  return <Pin at="me" up={left ? (low === 2 ? -0.28 : -0.12) : small ? -0.36 : -0.19} dx={dx} else={{ x: 0.6, y: 0.45 }}>
+  return <Pin at="me" up={left ? (h < LYING ? -0.16 : low === 2 ? -0.28 : -0.12) : small ? -0.36 : -0.19} dx={dx} else={{ x: 0.6, y: 0.45 }}>
     <div className={["fi-say", left && "fi-say-left", small && "fi-say-low"].filter(Boolean).join(" ")} key={id}><Bubble tail={left ? "right" : "left"} at={low === 2 && left ? 22 : undefined} seed={seed} small={!wide}>{children}</Bubble></div>
   </Pin>;
 }

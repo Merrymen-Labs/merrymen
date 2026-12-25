@@ -14,8 +14,8 @@ import { FIRST } from "./words";
 
 export const STOPS = [5, 10, 25, 50] as const;
 /** Big in the sky, over whoever may spend it. Where the sky is low it stands beside them instead, and they keep the whole height. */
-export function NumberSky({ number, wide, side, low, small }: { number: number | null; wide: boolean; side?: boolean; /** A low window: they stand on the right, and it on the left. */ low?: boolean; /** Not much sky: smaller letters, so that the words under them end above the head. */ small?: boolean }): ReactNode {
-  const say = useWords("first", FIRST), text = dollars(number ?? 0), size = wide ? 150 : side ? 60 : low ? 78 : small ? 72 : 92;
+export function NumberSky({ number, wide, side, low, small, flat }: { number: number | null; wide: boolean; /** A wide window that is very low. */ flat?: boolean; side?: boolean; /** A low window: they stand on the right, and it on the left. */ low?: boolean; /** Not much sky: smaller letters, so that the words under them end above the head. */ small?: boolean }): ReactNode {
+  const say = useWords("first", FIRST), text = dollars(number ?? 0), size = wide ? (flat ? 64 : 150) : side ? 60 : low ? 78 : small ? 72 : 92;
   return <InSky className={side ? "fi-sky fi-sky-n fi-sky-side" : low ? "fi-sky fi-sky-n fi-sky-left" : "fi-sky fi-sky-n"}><Big roll size={size} label={number === null ? say("nSkyNone") : say("nSkyLabel", { usd: text })}>{text}</Big><p className="fi-under mw-air">{say("nSky")}</p>{side ? <i className="fi-sky-end" /> : null}</InSky>;
 }
 

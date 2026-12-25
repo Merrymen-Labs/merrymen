@@ -13,7 +13,7 @@ import { agoInFull } from "../../logic/when";
 import { lookOf, type Look } from "../../look";
 import { useWords } from "../../words";
 import { Beside, Called, Under } from "./beside";
-import { useFront } from "./front";
+import { LYING, useFront } from "./front";
 import { loadKept } from "./kept";
 import { useFire, useReal, type Real } from "./others";
 import { fetchBody, usePoof } from "./poof";
@@ -33,7 +33,7 @@ const sameOne = (a: { slug: string | null; name: string }, b: { slug: string | n
 function useMinutes(): number { const [n, set] = useState(() => Date.now()); useEffect(() => { const id = setInterval(() => set(Date.now()), 20_000); return () => clearInterval(id); }, []); return n; }
 
 export default function Visitor() {
-  const say = useWords("first", FIRST), { wide, low: shape, w, world } = useFrame(), { account, owner } = useOwner(), signedIn = !!account?.session.address, now = useMinutes();
+  const say = useWords("first", FIRST), { wide, low: shape, w, h, world } = useFrame(), { account, owner } = useOwner(), signedIn = !!account?.session.address, now = useMinutes();
   const real = useReal(), fire = useFire(), drawn = useDrawn(), [at, setAt] = useState(0), [poof, clouds] = usePoof(), { ref, top, edge } = useFront(44, QUILL);
   // Whoever is looked at stays as they are: a new read changes those who wait their turn, and brings more behind them.
   const [seen, setSeen] = useState<Real[]>([]), shown = useRef(0); shown.current = at; useEffect(() => { if (real.value.length) setSeen((was) => [...was.map((r, i) => (i === shown.current % was.length ? r : real.value.find((x) => sameOne(x, r)) ?? r)), ...real.value.filter((x) => !was.some((r) => sameOne(x, r)))]); }, [real.value]);
@@ -49,7 +49,7 @@ export default function Visitor() {
 
   // In a low window they stand to the side, with their name and what they say beside them; where there is hardly any sky, their name stands in the sentence alone. What was made smaller stays so until there is clearly room again.
   const cramped = useRef(false), tight = !wide && (shape > 0 || edge < (cramped.current ? 376 : 352)); cramped.current = tight; const beside = !wide && shape === 1 && edge >= 236, named = !!who && (beside || !tight);
-  const most = wide ? 170 : beside ? (edge > 285 && (who?.name.length ?? 0) <= 13 ? 78 : 42) : shape === 2 ? 36 : tight ? 56 : 92, said = one ? (one.words ? short(one.words, most) : say("vNoReason")) : who && line ? short(line.body, most) : null;
+  const flat = wide && h < 560, lies = !wide && h < LYING, most = wide ? (flat ? 74 : 170) : lies ? 74 : beside ? (edge > 285 && (who?.name.length ?? 0) <= 13 ? 78 : 42) : shape === 2 ? 36 : tight ? 56 : 92, said = one ? (one.words ? short(one.words, most) : say("vNoReason")) : who && line ? short(line.body, most) : null;
   const act = (r: Real, whole: boolean) => void world.act({ key: `first:${r.key}:${whole ? Date.now() : ""}`, kind: r.side, short: !whole, replay: true, coin: { tag: r.coin ?? "?", seed: r.token ?? r.coin ?? r.key }, usd: null, line: said ?? "", at: r.atMs });
   useOnce(one?.key ?? null, drawn, () => { if (one) act(one, false); }); useTouched((id) => { if (id !== "me" || !one || drawn !== "drawn") return; act(one, true); return true; });
   const another = () => { if (!next) return; void poof(faceOf(next).body, () => setAt((n) => n + 1)); };
@@ -60,11 +60,11 @@ export default function Visitor() {
   const news = one ? <p className="fi-news">{say.with(one.side === "buy" ? "vBought" : "vSold", {
     who: one.slug ? <Gold href={agentHref(one.slug)}>{short(one.name, 24)}</Gold> : <b>{short(one.name, 24)}</b>, coin: one.token ? <Gold href={coinHref(one.token)}>{coinName(one)}</Gold> : <b>{coinName(one)}</b>, when: agoInFull(one.atMs, now),
   })}</p> : real.state === "ready" ? <p className="fi-news">{who && line && !named ? <>{say.with("vSaidIt", { who: line.slug ? <Gold href={agentHref(line.slug)}>{short(line.name, 24)}</Gold> : <b>{short(line.name, 24)}</b>, when: agoInFull(line.atMs, now) })} </> : null}{say("vNoReal")}</p> : real.state === "failed" ? <p className="fi-news" role="alert">{say("vUnread")} <Gold onPress={real.again} busy={real.busy}>{say("vTry")}</Gold></p> : <p className="fi-news" role="status">{say("vWait")}</p>;
-  const board = <div className="fi-board" data-low={tight ? "" : undefined}><Plate href="/create" small={tight}>{mine ? say("vGoOn", { name: mine }) : say(signedIn ? "vMake" : "vGet")}</Plate>{next ? <Aside onPress={another}>{say("vAnother")}</Aside> : null}</div>;
+  const board = <div className="fi-board" data-low={tight ? "" : undefined}><Plate href="/create" small={tight || flat}>{mine ? say("vGoOn", { name: mine }) : say(signedIn ? "vMake" : "vGet")}</Plate>{next ? <Aside onPress={another}>{say("vAnother")}</Aside> : null}</div>;
   const heard = one ? line : null;
 
   return <>
-    {who && named ? <InSky className={beside ? "fi-sky fi-sky-left" : "fi-sky"}><Called name={who.name} size={wide ? 138 : beside ? 64 : 84} label={say("vName", { name: who.name })} /><p className="fi-under mw-air">{one ? say("vWho") : line ? say("vFire", { when: agoInFull(line.atMs, now) }) : null}</p>{beside && said ? <Under id={who.name} seed={who.slug ?? who.name}>{said}</Under> : null}</InSky> : null}
+    {who && named ? <InSky className={beside ? "fi-sky fi-sky-left" : "fi-sky"}><Called name={who.name} size={wide ? (flat ? 62 : 138) : beside ? 64 : 84} label={say("vName", { name: who.name })} /><p className="fi-under mw-air">{one ? say("vWho") : line ? say("vFire", { when: agoInFull(line.atMs, now) }) : null}</p>{beside && said ? <Under id={who.name} seed={who.slug ?? who.name}>{said}</Under> : null}</InSky> : null}
     {said && who && !beside ? <Beside id={who.name} seed={who.slug ?? who.name} drawn={drawn} tight={tight && !shape}>{said}</Beside> : null}
     <Still look={look} name={who?.name ?? ""} drawn={drawn} />
     {clouds}

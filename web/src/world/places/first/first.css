@@ -27,6 +27,7 @@
 .f[data-lay="low"] .fi-sky { right: auto; left: max(5vw, calc(50vw - 660px)); width: min(34vw, 520px); padding-top: 19vh; padding-left: 0; text-align: left; } .f[data-lay="low"] .fi-sky .mw-big { max-width: none; }
 .f[data-lay="low"] .fi-sky .fi-under { font-size: 18px; margin-top: 4px; }
 .f[data-lay="low"] .fi-foot { position: absolute; margin: 0; bottom: 16px; right: max(3vw, calc(50vw - 690px)); width: 600px; } .f[data-lay="low"] .fi-foot p { justify-content: center; }
+@media (max-width: 1139px) { .f[data-lay="low"] .fi-foot { width: 520px; } .f[data-lay="low"] .fi-foot p { gap: 0 16px; } }
 @media (max-width: 1239px) { .f[data-lay="low"] .fi-heard-line { display: none; } .f[data-lay="low"] .fi-front .mw-say { margin-bottom: 6px; } }
 .f[data-lay="low"] :is(.fi-news, .fi-terms, .fi-small) { max-width: none; }
 /* nobody acts where the name stands on a wide window, so it needn't step back */
@@ -120,6 +121,19 @@ html[data-first-bare] .f:not([data-wide]) .fhill-in.fi { padding-bottom: calc(26
 /* what follows the first page begins behind the row, and not under the quill that leans on it */
 @media (max-width: 899px) { .fi-front + .fi-more:not(:has(.fi-when)) { margin-top: 12px; } .fi-front + .fi-more :is(.fi-when, .mw-say) { margin-bottom: 26px; } }
 @media (max-width: 899px) and (max-height: 800px) { .fi-front + .fi-more, .fi-front + .fi-more:not(:has(.fi-when)) { margin-top: 54px; } }
+/* a phone lying on its side: every sentence on one line, and the board beside them */
+@media (max-width: 899px) and (max-height: 479px) {
+  .fhill-in.fi { max-width: none; padding-inline: max(24px, env(safe-area-inset-left, 0px)) max(24px, env(safe-area-inset-right, 0px)); } .fi-sky-side .mw-big { --big-max: 46px !important; } .fpin > .fi-say-left.fi-say-low { max-width: calc(56vw - 76px); }
+  .f:not([data-wide]) .fi-front[data-tour] { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 28px; padding-top: 0; text-align: left; } .fi-front[data-tour] > * { grid-column: 1; } .f:not([data-wide]) .fi-front[data-tour] > :is(.mw-say, .fi-news, .fi-terms, .fi-small) { margin: 0 0 3px; max-width: none; }
+  .f:not([data-wide]) .fi-front[data-tour] > .fi-board { grid-column: 2; grid-row: 1 / span 4; flex-direction: column; align-self: center; margin: 0; }
+  .fi-front.fi-mid .fi-text { max-width: 640px; } .fi-front.fi-mid .fi-two { margin-block: 6px 2px; } .fi-page:has(> .fi-name) { display: grid; grid-template-columns: minmax(0, 1fr) max-content; column-gap: 30px; align-items: center; } .fi-page:has(> .fi-name) > * { grid-column: 1; } .fi-page:has(> .fi-name) > .fi-meet { grid-column: 2; grid-row: 1 / span 5; }
+}
+/* the same on a wider phone, and any wide window that is very low: the words begin at the top of their wall, their name is small over their head */
+@media (min-width: 900px) and (max-height: 559px) {
+  .finsky.fi-sky-flat, .f[data-wide] .finsky.fi-sky-n { padding-top: 40px !important; } .f[data-lay="low"] .finsky.fi-sky { padding-top: 62px; }
+  .f[data-lay="wall"] .fhill-in.fi { padding-block: 30px 24px; } .f[data-lay="wall"] .fi-mid { --say-m: 29px; --say-l: 34px; font-size: 17px; min-height: calc(100vh - 54px - 4vh); } .f[data-lay="wall"] .fi-page > * + * { margin-top: 7px; }
+  .f[data-lay="low"] .fi-board { gap: 4px 16px; margin-top: 6px; }
+}
 /* narrow phones: two boards beside each other, one line on each, and the deal in five lines */
 @media (max-width: 389px) {
   .fi-board[data-low] { gap: 2px 6px; } .fi-board[data-low] .mw-plate-in { padding-inline: 18px; }
@@ -133,8 +147,10 @@ html[data-first-bare] .f:not([data-wide]) .fhill-in.fi { padding-bottom: calc(26
   .fi-meet { grid-template-columns: 62px auto 62px; gap: 4px; } .fi-thing { min-width: 62px; font-size: 15px; } .fi-meet-keep .mw-plate-in { min-width: 118px; padding-inline: 19px; } .fi-meet-keep .mw-plate-lab { font-size: calc(21px / var(--big-k)); }
   .fi-two { gap: 6px 10px; } .fi-two .mw-plate-in { min-width: 0; padding-inline: 20px; } .fi-two .mw-plate-lab { font-size: calc(21px / var(--big-k)); }
 }
+/* the hoops hang closer together in a low window: when the last one breaks, the bow that tries again is seen under it */
+@media (max-height: 800px) and (max-width: 899px) { .fi-hoops { margin-block: 2px 0; } .fi-hoops .mw-hoop { min-height: 50px; padding: 6px 0 4px 58px; } .fi-hoops .mw-hoop-l { font-size: 17px; } .fi-hoops .mw-hoops { padding-top: 14px; } .fi-hoops .mw-hoop:not(:last-child)::before { top: 40px; bottom: -6px; } }
+@media (max-height: 600px) and (max-width: 899px) { .fi-hoops .mw-hoop { min-height: 45px; padding-bottom: 0; } .fi-hoops .mw-hoops { padding-top: 6px; } .fi-hoops .mw-hoop:not(:last-child)::before { display: none; } }
 @media (max-height: 640px) and (max-width: 899px) {
-  .fi-hoops .mw-hoop { min-height: 56px; padding: 7px 0 5px 58px; } .fi-hoops .mw-hoop-l { font-size: 17px; } .fi-hoops .mw-hoops { padding-top: 14px; } .fi-hoops .mw-hoop:not(:last-child)::before { bottom: -6px; }
   .fi-stones { margin-block: 2px 4px; } .fi-stones .mw-stone { min-height: 46px; padding-block: 5px 12px; font-size: 15px; }
 }
 
