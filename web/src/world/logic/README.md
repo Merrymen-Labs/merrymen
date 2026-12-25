@@ -2150,3 +2150,455 @@ const spent = spentToday(feed, nowMs);
 `agoWords(atMs, nowMs)` "4 min ago", `agoInFull` "14 minutes ago", `ageWords(bornAtMs, nowMs)` "3 h old" or null, `lasted(ms)` "2 h", `msOf(seconds)` ms or null. None of them rounds up.
 
 `wasPractice(post)` from `practice.ts` says whether the trade in a public post was practice. Do not ask `post.paper`: that is what its author does today.
+
+---
+
+## Money, permission, stop
+
+The rules under "For all of them" hold here too. These hooks sign, send and stop, so six more come on top.
+
+1. **Mount each one once, above anything that animates.** A signature or a stop may be on its way inside it. A hill that closes, a page that turns or a figure that moves must not take away the component that calls it. The only `key`s it may have are named below, and they are accounts, never steps.
+2. **One press, one thing.** What signs, sends or stops runs from a person's press on the button named here and from nothing else: no effect, no timer, no end of an animation, no voice, no key held down. The rope's five seconds are the one exception, and they live in `useStop`.
+3. **`…Blocked` is the whole condition of its button.** Write `disabled={renewBlocked}` and nothing weaker. A box starts empty, is ticked only by a hand, and the hook empties it when what it was about has changed.
+4. **An address that money goes to stands there whole**, can be selected, and has a Copy.
+5. **Nothing the server says about a permission is ever written into this browser** (`merrymen.grant.v1`). The hooks know which copy is which.
+6. **The sentence of a box stays word for word**: it is what somebody agrees to. The other sentences in quotes are today's, or the short new one for that same moment.
+
+| You draw | You need |
+|---|---|
+| the rope, and what rises from it | [`useStop`](#usestop-the-rope) |
+| Start again | [`useStartAgain`](#usestartagain-a-stopped-agent-starts-again) |
+| the permission: limits, renew, edit, end it on the chain, keys, an old wallet, discard | [`useSpotGrant`](#usespotgrant-the-permission) |
+| Take money out | [`useRecover`](#userecover-taking-money-out) |
+| Stop all of mine | [`useStopAll`](#usestopall-stop-all-of-mine) |
+| ETH or SOL into the account | [`useConvert`](#useconvert-eth-or-sol-in) |
+| "Watching for it." and "is in" | [`useArrivalWatch`, `useArrival`](#usearrivalwatch-and-usearrival-is-it-in) |
+| an address to copy, a wallet kept here | [`useCopyAddress`, `useCopy`, `useSavedWalletRow`](#usecopyaddress-usecopy-usesavedwalletrow) |
+| $MERRYMEN in another wallet | [`useHolderLink`](#useholderlink-merrymen-in-another-wallet) |
+| "Your permission is from before the last change" | [`useResignPrompt`](#useresignprompt-the-permission-is-too-old) |
+| Gloam, in and out | [`useGloamFunding`, `useGloamWithdrawal`](#usegloamfunding-and-usegloamwithdrawal-gloam) |
+| the bowl | [`useEnergyNote`](#useenergynote-the-bowl) |
+
+The two pockets of the Money page are not in here: they are `account.status.balances`, where a part that was not read is null.
+
+---
+
+### `useStop`: the rope
+
+`useStop({ account, refreshAccount })`, both from `useShell`. **The shell mounts it, once.** Everybody else reads it: `useNow().stop`. A word that stops ("Stop me") opens the shell's own hill at `/home#stop`; there is never a second hill and never a second hook.
+
+| Returns | Type | What it is |
+|---|---|---|
+| `offered` | `boolean` | There is something to stop: hang the rope |
+| `phase` | see below | Where the stop is |
+| `left` | `number` | 5, 4, 3, 2, 1 while counting, else 0 |
+| `askedAt`, `acceptedAt` | `number \| null` | ms: the first touch, and the service's yes |
+| `error` | `string \| null` | A whole sentence, only in `"failed"` |
+| `note` | `string \| null` | Something could not be kept in this browser. Show it in every phase in which it is there |
+| `start` | `() => void` | The rope, first touch. Counts five seconds, then sends |
+| `now` | `() => void` | Stop now, Try again, and the button of a hill that was opened by a word. Sends at once |
+| `keepGoing` | `() => void` | Keep going, and Sell first (then open the holdings). Nothing is sent |
+
+| `phase` | What is true | Words (`STOP` in `stop-words.ts`) | Presses |
+|---|---|---|---|
+| `"idle"` | Nobody asked | opened by a word: `ask`, `what` | `now`, `keepGoing` |
+| `"counting"` | Nothing was sent yet | `counting`, `what`; coins in the launch vault: `vault` or `vaultOne`; Perps or Solana beside it: `onlyThis`, `stopAll` | `now`, `keepGoing` |
+| `"sending"` | It is on its way | `sending` | none |
+| `"accepted"` | The service said yes. **Not stopped yet** | `accepted` with `acceptedAt`, `acceptedMore` | none |
+| `"stopped"` | The account was read and holds no active permission | `stopped`, `stoppedMore`, then once `oldKey` with `oldKeyEnd` to `/grant#permission-security` | Start again, Take money out |
+| `"unknown"` | It may have arrived, or something is live again | `unknown` | `now` says `again`; `keepGoing` |
+| `"failed"` | It was refused or could not be checked. Nothing was stopped | `error` | `now` says `again`; `keepGoing` |
+
+**Keep to this**
+
+- "Stopped" is said in `"stopped"` and nowhere else. An account read that did not answer changes nothing here, so change nothing on the page either.
+- An agent that was stopped on an earlier visit is not in here: `phase` is `"idle"` and `offered` false. Take it from `stoppedAgent` of `useShell`.
+- The count sends by itself when the page is hidden, left or closed. Nothing on the page may hold it back: no pause, no movement it waits for. The big digits are `aria-hidden`; say the question once.
+- The rope is dead in `"sending"`, `"accepted"` and `"stopped"`, and while `useSpotGrant` has `renewing` or `securityBusy` (the permission place has to tell the shell): a renewal stops the agent itself and then switches it on again with the new permission.
+- What was asked is written down at the first touch. After a closed page the hook comes back in `"unknown"` by itself, as long as that very permission is live.
+- It stops the agent and removes nothing: name, memory and money stay.
+
+---
+
+### `useStartAgain`: a stopped agent starts again
+
+`useStartAgain({ account, accountFailed, refreshAccount })`. Mount it in what shows a **stopped** agent, once, above what animates. It has [`useCreate`](#usecreate-a-first-agent) inside: never mount another one beside it.
+
+| `phase` | What is true | What to draw (`START` in `stop-words.ts`) |
+|---|---|---|
+| `"none"` | The agent is live, or nobody is signed in | No bow |
+| `"checking"` | Not known yet | Shapes |
+| `"unread"` | The account, this browser's storage or the settings could not be read | `unread`, Try again: `readAgain`. Also a link to `/grant#resign` |
+| `"renew"` | This browser holds the permission | `ask` with `limits`, **`renew`**, bow `bow`. The press is a whole page load of `/grant#resign`; it signs nothing yet |
+| `"connect"` | The wallet that signs is not here | `connect`, and the sign-in |
+| `"number"` | No permission is kept here | `ask` with `limits`, **`number`**, and everything that stands beside a first agent's yes: see below. The bow signs |
+| `"signing"` | It is signing | `status`, and `signing` while that is empty. **Nothing may be closed or taken away** |
+| `"not-stored"` | Signed, but the service did not take it | `error`, else `notStored`. Try again: `retry`. Same permission, same limits; it asks for one new signature that proves the account |
+| `"signed"` | Signed and handed over | `signed`. Not "trading" |
+
+| Returns | Type | What it is |
+|---|---|---|
+| `startAgain` | `() => void` | The bow, in `"renew"` and `"number"` |
+| `limits` | `{ perTradeUsdg, dailyUsdg } \| null` | The numbers of `ask`: the old ones in `"renew"`, what is about to be signed in `"number"`. Null while those are not two good amounts: no bow then |
+| `trade`, `setTrade`, `day`, `setDay` | `string`, setter | The two amounts as typed. They start at 10 and 50, because nobody can read the old ones back |
+| `name`, `setName` | `string`, setter | Their agent's own name, read from the settings. "My Merryman" when there was none |
+| `strategy`, `basket` | | Its old way of trading, read from the settings, and signed anew |
+| `circleShort`, `energyShort`, `tier` | | What it will lack, as in `useCreate`. Say it before the bow |
+| `status`, `error`, `grant` | `string \| null` twice, `Grant \| null` | What it is doing, what went wrong, the new permission |
+
+**The bow in `"number"` is a consent to real money**, the same one as `goLive` of [`useCreate`](#usecreate-a-first-agent). So the words that have to stand before that press (there, "Before which press which words must stand", 1 and 2) stand here too, made from `limits`, `strategy` and `basket`, and `circleShort` and `energyShort` when they are truthy. In `"renew"` the page it opens says them.
+
+**Other numbers** are typed right here, with `setTrade` and `setDay`. Never send anybody to `/create` for them: that page is for a first agent and starts with a newcomer's name and way of trading.
+
+The bow is deaf for a second after it appears. Beside it stands *Take money out* with "I have a recovery key": an account that was made with a recovery key does not come back by a sign-in, that makes a new one.
+
+---
+
+### `useSpotGrant`: the permission
+
+`useSpotGrant({ onAccountChanged: refreshAccount })`. One mount for the whole permission place: the page, Renew, Edit signed limits, End it on the chain, Keys, Bring back an old wallet, Discard. All its sheets are drawings over this one hook. No `key`.
+
+**Leaving.** While `renewing || securityBusy || status !== null` a signature is on its way: closing is refused with "Wait, I'm signing.", and a `beforeunload` of yours asks (the hook has none). When the tab comes back to the front the hook reads the account again: `phase` is `"checking"` for a moment and the fields show the signed limits again. While `renewing`, keep drawing `status` and `error`, whatever `phase` says.
+
+**After the rope.** This hook does not hear the shell's stop. When `useStop` reaches `"stopped"` while the place is open, call `tryAccountAgain()`.
+
+| `phase` | Draw |
+|---|---|
+| `"checking"` | "Checking your agent…" |
+| `"failed"` | "We can't confirm this wallet's status right now.", Try again: `tryAccountAgain` |
+| `"ready"` | everything below |
+
+In all three: `securityMessage` (`role="status"`), `securityError` (`role="alert"`) and the wallets kept in this browser (`savedWallets`). They need no server, so an outage never hides a recovery key.
+
+**What there is**
+
+| Name | Type | What it is |
+|---|---|---|
+| `grant` | `Grant \| null` | Their permission: `smartAccount`, `chainId`, `caps`, `expiresAt` (seconds), `owner`, `sessionKeyAddress`, `grantFeatures`. It may be the server's copy, without any key in it |
+| `session` | `{ hosted, address } \| null` | Who is signed in |
+| `serverArmed` | `boolean \| null` | The service holds it. Null: not read |
+| `desynced` | `boolean` | This browser holds a permission and the service does not: stopped, or refused |
+| `replacementRequired` | `boolean` | It was marked to be ended, so it can only be renewed, never handed over again |
+| `resignBy` | `"privy" \| "owner-key" \| null` | Who can sign here: the sign-in, the recovery key saved here, nobody |
+| `resignerAddress()` | `string \| null` | That signer's address |
+| `caps` | five numbers | What the form would sign: `perTradeUsdg`, `dailyUsdg`, `maxOpsPerDay`, `expiryDays`, `maxDrawdownPct` |
+| `chainId`, `activeChainId`, `isMainnet`, `grantIsTestnet` | | The network of the form, of the permission; `chainLabel(id)` names it |
+| `expiryNotice()` | `{ secsLeft, expired } \| null` | It ends soon or has ended, and this browser can renew it. Call it only when there is a `grant` |
+| `uncoveredNames` | `string[]` | Coins of the basket that this permission does not cover. Renewing covers them |
+| `watchedNotTraded` | `string[]` | Watched, but not in the basket. A signature does not change that; Settings does |
+| `funding` | `{ gasWei, usdgUnits, usdg } \| null` | Null: not read yet. It shows what is there; it never proves that nothing is, so say "empty" from no figure in it |
+| `gasSponsored`, `canTrade`, `gasFunded`, `usdgFunded` | `boolean` | Merrymen pays the fee of a trade; it has what it needs to start; it holds ETH; it holds USDG |
+| `customTokens`, `basketSymbols`, `v4Adapter` | | From the settings, for the list of what the key allows |
+
+Only the size of one buy, the allowed coins and places, and the end are held by the account itself. The day, the number of trades and the loss stop are counted by our software. Never draw the two alike.
+
+**The form**
+
+| Name | Type | What it is |
+|---|---|---|
+| `capShown(k)`, `set(k)` | `string`, `(event) => void` | A field's text, exactly as typed, and its `onChange`. `type="text"`, never `"number"`; `inputMode` `"decimal"` for money, `"numeric"` for the rest. `k` is a name of `caps` |
+| `capError`, `capsInputInvalid` | `string`, `boolean` | What is wrong with the last field typed; some field cannot be signed. Then an alert: `capError \|\| "Enter valid limits before signing."` |
+| `choosePreset(p)` | | One of `PRESETS` (`grant-presets.ts`): 10/50, 50/500, 200/2,000. `sameCaps(caps, p.caps)` says which one stands |
+| `monthlyChosen`, `chooseMonthly()` | | Offer "30 days" only while `grant.caps.expiryDays < DEFAULT_PERMISSION_DAYS`. It fills the field and signs nothing |
+| `autonomousTrencher`, `setAutonomousTrencher` | | New coins nobody named, from the launch vault. Off while there is no `TRENCHER_FACTORY`. Beside the box: at most $5 a buy and $25 in 24 hours, a coin can lose all its value, and it does not turn real trading on |
+| `moveChain(event)` | | The box that moves the permission to the other network |
+| `mainnetAck`, `setMainnetAck` | | The real-money box |
+| `allChanges`, `anyChange`, `capsEdited` | `string[]`, `boolean` twice | What signing would change, as "per-trade 10 USDG → 25 USDG" |
+
+**Renewing, the one press that signs: `renewKey()`**
+
+It lives in one element, `id="resign"` with `tabIndex={-1}`, and nowhere else. Every other button that wants it calls `showResign()`, which only scrolls there. A link to `/grant#resign` is a whole page load. Above the bow, in this order and all on the screen before it can be pressed:
+
+1. That the service stops first, the old permission is then ended on the chain, and only then the new one is signed; the account's address stays; if a step fails, trading stays stopped and the way to the money stays open.
+2. The form, `disabled` while `renewing || securityBusy`.
+3. Moving to Robinhood Chain: the real-money words and the box `mainnetAck`.
+4. When `anyChange`: "**This changes:**" and every line of `allChanges`.
+5. ETH for the fees: the whole `grant.smartAccount` with Copy, once for each network that is touched. Ending a permission needs ETH also where Merrymen pays for trades.
+6. The box `renewalAck`, `setRenewalAck`: "I authorize revoking earlier permissions on-chain before signing the replacement and understand network fees apply."
+7. The bow, `disabled={renewBlocked}`.
+
+Where `resignBy` is null there is no form and no bow. An account of an email or X sign-in: sign in as the one it belongs to. Any other: bring back the recovery key.
+
+What it is doing is `status`. The sentences come in this order, so a lamp may be lit by them and by nothing else:
+
+| Lamp | `status` | If it ends here, `error` starts with |
+|---|---|---|
+| Checked | "checking your permission…", then checks, "deriving your smart account…" among them | "This attempt kept your existing permission unchanged." |
+| Stopped | says nothing of its own; it is over when the next one begins | "The service accepted the stop request." |
+| Old one ended | "Preparing an owner-authorized revocation…", "Submitting…", "Waiting for the revocation receipt…", "Confirming permission invalidation…"; twice when the network changes | the same |
+| Signed | "deriving…" or "re-deriving your smart account…" once more, "sealing the permission grant…", "linking this wallet to your account…" | "Earlier permissions were revoked, but a replacement was not activated." |
+| Handed over | "handing the grant to the worker…" | the server's own sentence |
+
+`error` stays on the page, whole, with `role="alert"`: its first words say what still holds. When `isWallTooWide(error)`: a link to the coins in Settings. When it is over, `renewed && !renewing && !error`: draw the end in `id="renewal-complete"` with `tabIndex={-1}` (the hook puts the cursor there), "{caps.expiryDays} days. I'm picking it up; that takes a few minutes.", and `editPermissionsAgain`. Not "trading": only the agent's own report says that.
+
+**Ending it: `id="permission-security"`**
+
+| Press | Off while | What stands before it |
+|---|---|---|
+| `stopOrRevoke(false)` | `stopBlocked` | Stopping needs no signature and keeps the memory. On the new screens this is the rope; draw this one only if you have no rope there |
+| `stopOrRevoke(true)`, only with `resignBy` | `revokeBlocked` | The box `revokeAck`, `setRevokeAck`: "I understand revocation uses ETH for network fees on this network and stops all earlier permissions for this account." |
+| `discard()` | `discardBlocked` | It forgets the key and stops the service; it does not end old keys on the chain; the money stays where it is. Money inside: *Take it out first* comes before it. The hook asks its own questions in the browser's box, keep them. Afterwards show `startOverNote` |
+| `reArmOrReview()` | `reArmBlocked` | Only while `desynced`. It goes to `#resign`; on an install of one's own it may hand the saved permission over again. Show `error` right there |
+
+"Stopped" and "ended on the chain" are two lines, each said when `securityMessage` says it.
+
+**Keys and old wallets**
+
+| Name | What it is |
+|---|---|
+| `backedUp`, `ack`, `setAck`, `confirmBackup` | A recovery key that was made here must be written down first: `grant && !backedUp && !desynced && !switching`. The box "I've saved my owner key somewhere safe. I understand losing it means losing the funds.", then the button, off until `ack` |
+| `reveal`, `setReveal` | Show the key: `grant.demoOwnerPrivateKey`. An email or X account (`isPrivyOwned(grant)`) has none: "Your email is the key.", and no key box, ever. Neither: "couldn't read your owner key: don't fund this account, and tell us" |
+| `savedWallets` | Every account this browser keeps a key for, `current` or earlier. Always listed; a row is `useSavedWalletRow` |
+| `switchWallet()`, `switching`, `keepCurrentWallet()` | Open "Bring back an old wallet" beside a running one, and leave it again |
+| `restoreKey`, `typeRestoreKey(event)`, `checkOwnerKey()`, `previewing` | The key box (`type="password"`), and the look. It signs nothing |
+| `preview`, `previewFunding` | `{ smartAccount, owner }` of that key, and what lies there. Null: not read, so a dash |
+| `restoreNetworks` | The networks where old permissions are ended |
+| `restoreRevocationAck`, `setRestoreRevocationAck` | Its box |
+| `onRestore()` | Brings it back: off while `restoreBlocked` |
+
+Bringing back, in this order: the network and, for real money, the box `mainnetAck`; the key; the look; **the whole address and what lies there**; the limits it will be signed with, because the old ones cannot be read back; ETH for the fees on every one of `restoreNetworks`, with the whole address; the box `restoreRevocationAck`, which names those networks; then the bow. The fields are off while `status !== null || previewing`.
+
+**The rest:** `mode`, `chooseRestoreMode`, `goCreate` (a whole page load of `/create`), `onCreate`, `createBlocked`, `wizStep`, `RAIL`, `KICKS` are the old page's own steps. `refreshBalances` reads `funding` now; the hook does it every 8 seconds. `afterSignOut` loads the page again. `reArming`, `discarding`, `renewing`, `securityBusy` say what is under way. `setChainId`, `capChanges`, `accountReadFailed`, `privyOwner`, `reArm`, `restoreCurrentGrant` and `refreshFunding` are what the names above are made of: use those, not these.
+
+---
+
+### `useRecover`: taking money out
+
+```tsx
+const { account } = useOwner(), session = account?.session ?? null;
+<TakeOut key={session?.address ?? "visitor"} />   // the only key it may have
+
+const r = useRecover({ wallet: "spot", privyOwner: usePrivyOwner(), session, server: account?.status.grant ?? null, ask });
+useEffect(() => { void r.expand(); }, []);        // opening reads, it signs nothing
+```
+
+| Takes | Type | What it is |
+|---|---|---|
+| `privyOwner` | `PrivyOwner \| null` | The email or X wallet connected here |
+| `session` | `{ hosted, address } \| null` | Who is signed in. Always pass it: a permission saved in this browser then counts only when it is theirs |
+| `server` | the permission or null | The one the server holds **for this very wallet**. For Perps it is another account read, see `usePerpsGrant` |
+| `wallet` | `"spot" \| "perps"` | `/withdraw?wallet=perps` is the second |
+| `alsoLook` | `string[]` | Coins to look for besides the known ones, by address: "A coin is missing? Paste its address." It counts for the next look |
+| `ask` | `(words) => boolean \| Promise<boolean>` | Your "Say it back", see below. Without it the browser's own box asks |
+
+The door is open to everybody: a stopped owner, a new browser, a visitor with a bare key. Never send anyone from here to `/create`.
+
+**Who can sign: `hand`** (null while reading)
+
+| `hand.hand` | What it means | What to draw |
+|---|---|---|
+| `"sign-in"` | The sign-in owns the account | Nothing to ask. Start the look |
+| `"key"` | A recovery key owns it | `askForKey`: the box, `ownerKey` and `setOwnerKey`, `type="password"`. `keySavedHere`: nothing to ask, start the look |
+| `"connect"` | They are signed in with us, and their wallet is not here | "Connect once more, so I can sign." Never a key box. Say it only when `usePrivy().ready` and `useWallets().ready` are both true |
+| `"other-sign-in"` | The account belongs to another email or X | Name both, offer either |
+
+Under each of them, small: "I have a recovery key". It is the same page with `privyOwner: null`, mounted anew.
+
+**Returns: the look**
+
+| Name | Type | What it is |
+|---|---|---|
+| `phase` | `"closed" \| "reading" \| "form" \| "result"` | |
+| `openError` | `string \| null` | The first read did not answer. Then this sentence and Try again (mount it anew), and nothing else: no "empty", no figures |
+| `askForKey`, `keySavedHere` | `boolean` | Draw the key box; the key saved here is used |
+| `canLook`, `check`, `checkBlocked` | `boolean`, `() => void`, `boolean` | A look may start; it; off while busy. A look signs nothing, so it may start by itself, once |
+| `busy` | `null \| "checking" \| "sweeping"` | What is under way. Nothing is typed meanwhile |
+| `known` | `boolean` | It was looked at. From here on no key box and no network choice: another account is a new mount |
+| `smartAccount`, `fromSignIn` | `string \| undefined`, `boolean` | Which account, whole. `fromSignIn`: it was worked out from the sign-in, so "A coin you added yourself may be missing here." |
+| `balances` | `{ symbol, amount }[]` | What lies in the account |
+| `classHoldings`, `classVault` | `{ token, symbol, amount }[]`, address or null | What lies in a separate vault and leaves with this press. The vault is emptied into the account first, then the account: two transactions |
+| `otherVaults` | the same, by vault | What lies in yet another vault. **Not in this bag.** Afterwards, once more |
+| `classVaults` | each with `note` | Draw every `note` that is there |
+| `ethLeg` | `{ recoverable, reserve } \| null` | ETH that goes, ETH that stays to pay for it |
+| `unreadable` | `string[]` | What could not be read, **also beside balances**: "I couldn't read {names}. That is not zero." |
+| `empty`, `blind` | `boolean` | Everything was read and there is nothing; or nothing was found and something could not be read. Only `empty` may say "This account is empty.", and only without `openError`. With `fromSignIn`: "Nothing at the account this sign-in owns." |
+| `needsGas` | `boolean` | No ETH to pay for it. No bow: the whole address with Copy, and Look again (`check`) |
+| `chainId`, `setChainId`, `activeChain`, `MAINNET`, `TESTNET` | | The network, for experts. It counts only where nothing names the account |
+| `chainExplorer` | `string \| null` | Where to look things up: `{chainExplorer}/address/…`, `/tx/…`. Use this one, not `explorer` |
+
+What an agent's launch vault holds is not part of this look and does not leave with it. Name it under "Not in this bag", from its own read.
+
+**Returns: the send**
+
+| Name | Type | What it is |
+|---|---|---|
+| `to`, `setTo`, `addressUnfinished` | `string`, setter, `boolean` | Where it goes. "That isn't a full address yet." |
+| `recover`, `recoverBlocked` | `() => void`, `boolean` | The press that asks, then sends |
+| `canSubmit` | `boolean` | False only on an install of one's own without its key for sending |
+| `result` | object or null | It came back, see below |
+| `error`, `unsure` | `string \| null`, `boolean` | It did not |
+
+**Say it back.** `recover()` first calls `ask(words)`. Open your hill, and answer `true` from the bow and `false` from "Not yet", Back, Esc and unmount. `words` holds every line the owner has to read: show each of them, and `ethLeg`, `otherVaults` and `unreadable` in full beside them, and the whole address in fours. "This is real. It can't be undone." While it is open nothing can be edited and nothing is looked at again. Only a touch or Enter draws the bow; it is deaf for a second.
+
+| Afterwards | Say |
+|---|---|
+| `busy === "sweeping"` | "Signing." We are not told when it is sent, so do not draw a second step. Up to a minute |
+| `result.txHash` | "Gone to {whole address}" with `result.balances`, the link, and `result.skipped` by name: they stayed |
+| `result.txHash === null` | "**Nothing moved.** Every coin refused to be sent. It is all still here.", with each `skipped[].reason` |
+| `error && unsure` | "I don't know if it went. **Look before you try again**", the account on the chain, and Look again. No bow until then |
+| `error && !unsure` | `error`, "Nothing was sent." |
+
+It is sent once. After a send that went, or for `otherVaults`, mount it anew.
+
+**Leave alone:** `ctx`, `loadingCtx`, `open`, `plan`, `clientSide`, `checkInBrowser`, `checkPasted`, `sweepInBrowser`, `sweep`. `check` and `recover` pick the right one of them.
+
+---
+
+### `useStopAll`: stop all of mine
+
+`useStopAll({ session, onSend?, onDone? })`, `session` being `account?.session ?? null`: with null it asks for the login itself, so a failed account read never takes this button away. Mount it once, above the hill: what it sent holds for the whole tab (`useStopFence()`), also for the Perps permission.
+
+| Returns | Type | What it is |
+|---|---|---|
+| `phase` | `"signed-out" \| "checking" \| "failed" \| "ready" \| "review"` | Signed out: draw nothing. Failed: "Your login could not be confirmed, and the stop is bound to it.", `checkLoginAgain` |
+| `what` | `string` | Beside the first button |
+| `openReview`, `reviewBlocked` | | First touch: it opens the question and sends nothing |
+| `question`, `review`, `panel` | `string \| null`, the login, a ref | **The second touch's text, whole**, above its button, with `review.address`. `panel` goes on that section with `tabIndex={-1}` |
+| `stop`, `stopBlocked`, `closeReview` | | The second touch, and Cancel |
+| `sending`, `shown` | `boolean`, `string` | "Stopping…"; the answer in `role="status"`, also after the hill was closed and opened again |
+
+`session`, `hosted`, `ready`, `ownFailed`, `setOwnRevision`, `setReview` and `setMessage` are the old drawing's.
+
+It ends Spot, Perps and Solana of this login, and on a site for many their memory too. It sells nothing, sends nothing out and ends no key on the chain. An answer that got lost is said as that and never asked again by itself.
+
+---
+
+### `useConvert`: ETH or SOL in
+
+Mount it only while `converts` of `useArrivalWatch` is true, one mount for each way, each with its own `key` (`"eth"`, `"sol"`). It signs nothing: it shows Relay's price and hands over a link.
+
+`useConvert({ sources, agent, balances, gasSponsored, defaultFrom, onLeave })`: ETH is `sources={ETH_SOURCES}` and `defaultFrom={session.address ?? ""}`; SOL is `sources={["sol-solana"]}` and `defaultFrom=""`. `agent` is the permission's account; `balances` and `gasSponsored` are from `account.status`; `onLeave` is `startWatch`.
+
+| Returns | Type | What it is |
+|---|---|---|
+| `phase` | `"no-amount" \| "loading" \| "error" \| "ok"` | It asks 0.4 seconds after typing stops |
+| `source`, `sourceId`, `setSourceId` | | Which network the ETH is on: `source.asset`, `source.network`, `source.slippageBps` |
+| `amountText`, `setAmountText`, `amountInvalid`, `tooMuch`, `intoReserve`, `reserve` | | The amount as typed. "Enter an amount like 0.05."; more than that wallet holds; less than its next fee stays |
+| `fromText`, `setFromText`, `balanceText`, `reserveText` | | The wallet it comes from, only for Max, and the two lines about it |
+| `onMax`, `maxBlocked`, `maxBusy`, `maxError` | | Max |
+| `priced` | quote or null | `amountIn`, `amountInUsd`, `expectedOut` ("about"), `minOut` ("at least, or Relay refunds you"), `route`, `fees[]`, `slippageBps`, `impactPercent`, `etaSeconds`. `usd(text)` writes Relay's dollars |
+| `current` | | In `"error"`: `current.reason`, and Try again: `priceAgain` |
+| `gasAsk` | `{ why, amount, direct, href } \| null` | It has no ETH for fees, or we could not read it: `why`, then with `direct` "Also send about {amount} ETH straight to the same address on Robinhood Chain." (`amount` null: about $2 of ETH), else a second link `href` |
+| `relayHref`, `leave` | `string \| null`, `() => void` | Where they sign |
+
+`amount`, `from`, `fromValid`, `read`, `max`, `agentGas`, `needsGas` and `gasAside` are what these are made of.
+
+Before the link: about, at least, the fees, the slippage cap; that they sign on relay.link with their own wallet and must compare the recipient, **with our whole address beside it**; that Relay prices again there, and Max Slippage has to be set to the cap. Then `<a href={relayHref} target="_blank" rel="noopener noreferrer" onClick={leave}>`: one press does both. Leaving is not "in".
+
+---
+
+### `useArrivalWatch` and `useArrival`: is it in
+
+`useArrivalWatch({ agent, chainId, balances })`, once for the whole of Add money, with `key={agent}`, after the account was read. It keeps what it waits for in this tab for a day, also over a reload.
+
+| Returns | Type | What it is |
+|---|---|---|
+| `network`, `converts` | `string`, `boolean` | The network's name; ETH and SOL can be offered here |
+| `agentUsdg` | `bigint \| null` | The account's dollars now, in millionths |
+| `watch`, `startWatch(quote)`, `stopWatching()` | | What it waits for. `startWatch` is the `onLeave` above |
+| `setWatch(watch)` | | For USDG sent by hand: `setWatch({ baseline: agentUsdg, minOut: 1n, openedAt: Date.now() })` when they say it is sent. **Never on Copy** |
+
+`useArrival({ watch, current: agentUsdg, now: Date.now })` belongs in a component that is there only while `watch` is. It gives `text` (today's sentence), `settled`, `lookOnRelay` (a link or null) and `arrival`:
+
+| `arrival.kind` | Say |
+|---|---|
+| `"waiting"` | "Watching for it." |
+| `"arrived"` | "{rise} is in.", once, then `stopWatching`. A sale raises the dollars too: if one landed meanwhile, "Cash went up by {rise}." |
+| `"partial"` | Some of it came, less than the least that was promised |
+| `"late"` | 15 minutes: "Nothing yet.", and where to look. Never that it went wrong |
+| `"unread"` | We could not read the account just now. Our read, not their money |
+| `"no-baseline"` | We did not know what was there before, so we cannot tell |
+
+---
+
+### `useCopyAddress`, `useCopy`, `useSavedWalletRow`
+
+- `useCopyAddress(agent)` → `{ copied, error, copy }`. For an address money is sent to. Show `error`: whoever pastes an old address loses the money.
+- `useCopy(value)` → `{ done, copy }`. For everything else. `done` lasts 1.2 seconds; a blocked clipboard says nothing.
+- `useSavedWalletRow(w)` → `{ bal, failed, showKey, setShowKey, empty }` for one of `savedWallets`. `bal` null is "reading", `failed` is "couldn't read"; its parts are like `funding` above, so show the numbers and do not conclude "empty" from them. With `w.ownerKey`: Show, Copy, and "Anyone who reads it can take the funds. Never paste it into a site that asks for it." Hide it again after a while.
+
+---
+
+### `useHolderLink`: $MERRYMEN in another wallet
+
+No arguments.
+
+| Returns | Type | What it is |
+|---|---|---|
+| `phase` | `"name" \| "sign"` | Name a wallet; sign the message for it |
+| `linked` | `{ address, at } \| null` | The linked wallet. With `reads: null` nobody could read it, so say nothing about it |
+| `reads` | `"linked" \| "login" \| "none" \| null` | Which wallet counts now |
+| `standing` | `"counting" \| "unclaimed" \| "claimed-elsewhere" \| null` | Whether the linked one counts. The sentence for each is in `LinkedWallet` of `terminal/HolderLink.tsx`: carry them over whole |
+| `holder`, `setHolder`, `start`, `startBlocked` | | The address box and its button. Call `start()` with nothing in it |
+| `challenge`, `signer` | `{ message } \| null`, `string` | The whole message and the wallet it is for, both shown before a signature. The address cannot be edited now |
+| `signHere`, `signature`, `setSignature` | | Sign with a wallet in this browser, or paste a signature made elsewhere: always offer both |
+| `submit`, `submitBlocked` | | The second press, which links |
+| `copyMessage`, `cancel`, `unlink`, `relink`, `refresh` | | |
+| `busy`, `error`, `note` | | `note` only while there is no `error` |
+
+Before the signature: "It moves no funds.", and that a wallet counts for one account at a time and can move once in 24 hours.
+
+---
+
+### `useResignPrompt`: the permission is too old
+
+`useResignPrompt({ exists, grantedAt, tenant, href })`, mounted by the shell: `exists={account ? account.status.exists : null}`, `grantedAt={account?.status.grant?.grantedAt ?? null}`, `tenant` the signed-in address or null, `href={resignHref}`. Null means not read. Not on Solana, not on a Perps page, not during a money check.
+
+| `phase` | What to draw |
+|---|---|
+| `"hidden"` | Nothing |
+| `"dialog"` | The question, once for each change of the rules: it was signed before the last update, so some trades may be refused; renewing ends the old permission first and costs network fees; anything changed since then counts from the new signature on. `go`, or `dismiss` |
+| `"strip"` | One quiet line with `go`. It has no way to be closed and stays until the permission is new |
+
+`dialog` is a ref for a real `<dialog>`; without one, draw your own and leave it. `go` is a whole page load and signs nothing.
+
+---
+
+### `useGloamFunding` and `useGloamWithdrawal`: Gloam
+
+`useGloamFunding({ address, chainId })` → `href` (null: draw nothing), `copyAddress`, `status` (`"copying" | "copied" | "failed" | null`), `copyBlocked`. The words are `fund.gloam.*` in the messages. When copying did not work, the whole address stands there.
+
+`useGloamWithdrawal({ wallet: gloamWallet({ account, chainId, ownerKey, privyOwner }) })`, only when `gloamWithdrawalOffered(chainId)`, with `key={chainId + account}`. One that was saved always lies on top of "Take money out": mount it when the place opens, not when somebody unfolds it.
+
+| `phase` | What to draw |
+|---|---|
+| `"closed"` | The fold. `setOpen(true)`. **If `error` is set, open it** |
+| `"checking"`, `"unreadable"` | Looking for a saved one; that did not work (`error`), so nothing is offered |
+| `"form"` | `amount`, `setAmount` and `receiveTag`, `setReceiveTag`, up to 500 USDG. `review`, off while `reviewBlocked`. It signs nothing |
+| `"prepared"` | The whole account, the amount (`amountUsdg`), the whole receive address (`record.receiveTag`), the network, the highest fee (`maxFeeEth`, may be "Not estimated"). The box `confirmed`, `setConfirmed`, empty each time. Then `approve`, off while `approveBlocked`. Or `clear` |
+| `"signed"` | "This withdrawal is saved. Checking it will reuse the same transaction." `approve` checks it, off while `checkBlocked`. It cannot be cleared |
+| `"confirmed"` | `transactionUrl`, and that it is claimed in Gloam. `clear` for another one |
+| `"reverted"` | No USDG arrived there; a fee may have been spent. `clear` |
+
+`clear` is off while `clearBlocked`. `backup` downloads the receipt. `hasSigner` false: sign in as the owner. `status` and `error` are sentences. `loaded`, `busy`, `pending`, `final` and `gasCeiling` are the old drawing's.
+
+---
+
+### `useEnergyNote`: the bowl
+
+`useEnergyNote({ view, remedies, account })`: `view` and `remedies` are `energyNow` and `remedies` of `useTalk`, or `fundingNotices(account).energy`; `account` is the whole address.
+
+| `phase` | What to draw |
+|---|---|
+| `"none"` | No bowl |
+| `"unread"` | "I can't see it. That is our read, not your wallet." |
+| `"low"` | One quiet line with `full` and `used` (such as "3 of 10 AI reviews"); a bar for each of `bars`, `{ label, bar: { used, allowed } }`. A bar that was not read is not there |
+| `"spent"` | It picks up at 00:00 UTC. Stop-losses, take-profits and the owner's own orders still run. Then only what `route` allows, and "Or change nothing." |
+
+| `route` | Offer |
+|---|---|
+| `"send"` | Send $MERRYMEN to `account`, whole, with `copyAddress` and `copy` (`"idle" \| "copied" \| "error"`). And by `remedies.usdg`: `"ready"`: "Ask me to get it", which only fills the writing line; `"paper"`: not with practice money; `"resign"`: renew first; null: nothing more |
+| `"not-mainnet"` | Do **not** show the address: what is sent there would not count |
+| `"own-wallet"` | Keep it in one's own wallet |
+
+Never a word about the token's price, nor a fee in percent.
+
+---
+
+### Three helpers under the withdrawal
+
+- `whoSigns(…)` (`who-signs.ts`): the table of `hand` above, as one function. `useRecover` calls it.
+- `accountOfSigner(signer, chainId, wallet)` (`account-of-signer.ts`): the account a sign-in owns, worked out from its wallet. It reads the chain and signs nothing.
+- `mayHaveGone(error)` (`may-have-gone.ts`): whether "Nothing was sent" may be said. `unsure` is its answer.
+
+**No hook, because there is no logic:** a money check is drawn from `pausedRecovery`, `recoveryDetail`, `recoveryMemory` and `recoveryFunds(status)` in `terminal/recovery-view.ts`, a stopped agent's last worth from `stoppedFigure(book)` in `terminal/owner-state.ts`. The figure is the last recorded one, with its date, and never "now".
