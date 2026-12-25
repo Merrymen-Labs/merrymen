@@ -81,6 +81,12 @@ export function assertPatched(packages) {
       case "@walletconnect/utils": safe = atLeast([2, 21, 9]); break;
       // GHSA-mrhx-c7xc-m3w5. No zod 3 is patched, so any zod 3 copy fails here.
       case "zod": safe = atLeast([4, 6, 6]); break;
+      // Advisories of December 2026. WalletConnect names es-toolkit 1.39.3 exactly, so the
+      // overrides in package.json raise it, and axios, hono and semver beside it.
+      case "axios": safe = atLeast([1, 22, 0]); break; // GHSA-6746-99mh-37fc, GHSA-26pv-57r2-4g6r
+      case "es-toolkit": safe = atLeast([1, 53, 1]); break; // GHSA-mc5p-3gj7-h877
+      case "hono": safe = atLeast([4, 13, 26]); break; // GHSA-fchq-xxfc-3c5m
+      case "semver": safe = version[0] !== 7 || atLeast([7, 8, 6]); break; // GHSA-rfgr-cjwv-66j6 names 7.x only
       default: continue;
     }
     seen.add(pkg.name);
