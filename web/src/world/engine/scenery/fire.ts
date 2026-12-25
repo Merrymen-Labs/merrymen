@@ -74,7 +74,7 @@ type Held = { id: string; coin: Coin; size: number; to: number; turn: number };
 type Flag = { id: string; x: number; z: number; v: number; top: Vector3 };
 
 class Fire implements Corner {
-  readonly group = new Group(); readonly box = { x: -17, y: 0.8, w: 11, h: 3 };
+  readonly group = new Group(); readonly box = { x: -17, y: 0.8, w: 11, h: 3, far: 3 };
   readonly points = new Map<string, Object3D | Vector3>(); readonly touch = new Map<string, { at: Object3D | Vector3; r: number }>();
   /** Three hours of light: by the fire, by the lanterns on the path, and out in the open. */
   private readonly h: Hour; private readonly lane: Hour; private readonly open: Hour; private floor!: ReturnType<typeof glade>["own"]; private sky!: Mesh;

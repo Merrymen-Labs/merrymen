@@ -38,3 +38,12 @@ const seen = (eye: Eye, b: Box3) => !b.isEmpty() && eye.intersectsBox(b);
 
 /** Grass, leaves and petals get their places from the card, so three cannot know how much room they take: it is told. */
 export function roomy(m: Mesh, box: Box3) { m.intersectsFrustum = (eye: Eye) => eye.intersectsBox(B.copy(box).applyMatrix4(m.matrixWorld)); m.frustumCulled = true; return m; }
+
+/** How much room a place takes, from its middle. `far`: from how far beside it anybody sees it at most, for a place that grows out of its room. */
+export type Room = { x: number; y: number; w: number; h: number; far?: number };
+/**
+ * Whether another place comes into the picture while the camera is at `x` and looks at the height `y`; `half` is half of what
+ * the window shows. A window that lies on its side shows so much that from Home it reached the wood round the fire, and that
+ * wood grows far out of its room: a trunk stood in front of whoever stands at Home.
+ */
+export const within = (r: Room, x: number, y: number, half: number, tall: number) => Math.abs(r.x - x) < r.w + Math.min(half, r.far ?? Infinity) && Math.abs(r.y - y) < r.h + tall;

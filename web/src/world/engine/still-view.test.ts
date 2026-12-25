@@ -5,6 +5,7 @@ import { Vector3 } from "three";
 import type { Low, PlaceId } from "./api";
 import type { Corner, Tools } from "./corner";
 import { atOnce } from "./chores";
+import { within } from "./reach";
 import { make as fire } from "./scenery/fire";
 import { Home } from "./scenery/home";
 import { Land } from "./scenery/land";
@@ -56,4 +57,17 @@ test("a picture reaches from one side of the room to the other, with its mirror 
 
 test("every picture knows where it was looked at from, and points and people lie in it", () => {
   for (const [name, s] of Object.entries(STILLS)) { assert.match(s.src, /still-[a-z-]+\.avif$/, name); assert.ok(s.w > 300 && s.h > 300, name); for (const v of [...s.cam.at, ...s.cam.turn, ...s.eye, ...s.at]) assert.ok(Number.isFinite(v), name); }
+});
+
+/** What stands over the hill is a strip there: 150 of 390 points while a stranger reads, twice that when he is alone. */
+const ROOMS: readonly (readonly [number, number, readonly number[]])[] = [[390, 664, [250, 330, 664]], [844, 390, [150, 235, 380]], [932, 430, [170, 260, 430]], [1440, 900, [560, 900]], [2560, 1080, [700, 1080]], [3440, 1440, [900, 1440]]];
+test("however wide and low the window is, no other place grows into the picture while somebody stands at Home", () => {
+  paper(); for (const [w, h, rooms] of ROOMS) for (const room of rooms) {
+    Object.defineProperty(globalThis, "window", { value: { innerWidth: w, innerHeight: h, devicePixelRatio: 2 }, configurable: true }); const wide = w >= 900, { stage, corners, now } = real(wide); now.low = lowIn(w, h); stage.words = wide ? 0 : 120; stage.free({ x: 0, y: 0, w, h: room }, true);
+    for (const spot of SPOTS.home) {
+      corners.home.stand(spot); stage.look(corners.home.shot(spot), true); stage.aim(0);
+      // The chamber lies in the earth and the market high over it: a window as tall as a wall orders them too, and sees neither.
+      for (const id of (h > 1000 ? ["agents", "settings"] : ["market", "agents", "money", "settings"]) as PlaceId[]) assert.ok(!within(corners[id].box, stage.cam.position.x, stage.spotY, stage.half(4) + 0.6, stage.tall), `${id} is drawn at home/${spot || "front"} in ${w}x${h} with ${room} over the hill`);
+    }
+  }
 });

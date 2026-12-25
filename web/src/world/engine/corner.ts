@@ -8,6 +8,7 @@ import type { Work } from "./chores";
 import type { Facts, Low, Seat } from "./api";
 import type { Mood } from "./face";
 import type { Move } from "./moves";
+import type { Room } from "./reach";
 import type { Shot, Stage } from "./stage";
 import type { Land } from "./scenery/land";
 
@@ -17,7 +18,7 @@ export type Tools = { stage: Stage; land: Land; /** The piece of the window is b
 export interface Corner {
   readonly group: Group;
   /** Where it lies, so that the camera can tell what it sees: middle and half its width and height. */
-  readonly box: { x: number; y: number; w: number; h: number };
+  readonly box: Room;
   shot(spot: string): Shot;
   stand(spot: string): Stand;
   /** He has just arrived, or goes. `me` may be given things to hold here; they are taken back in `leave`. */

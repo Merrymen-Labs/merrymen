@@ -19,7 +19,7 @@ import { Idle } from "./idle";
 import { Home, POSES } from "./scenery/home";
 import { ground, Land, SUN } from "./scenery/land";
 import { Pace } from "./pace";
-import { himself } from "./reach";
+import { himself, within } from "./reach";
 import { Stage, type Rect } from "./stage";
 import { Toys } from "./toys";
 import { clamp } from "./turn";
@@ -323,7 +323,7 @@ export class Drawn implements World {
   private get free() { return this.place === "home" && FREE.has(this.pose) && !this.film && !this.way && !this.toybox?.busy && !this.talk && !this.how.grey && !this.calm; }
   private paintAll() {
     const { stage, land } = this, c = stage.cam.position, half = stage.half(4) + 0.6;
-    for (const [id, k] of this.corners) k.group.visible = id === this.place || (Math.abs(k.box.x - c.x) < k.box.w + half && Math.abs(k.box.y - stage.spotY) < k.box.h + stage.tall); land.see(c.x, stage.spotY, half, !!this.corners.get("agents")?.group.visible);
+    for (const [id, k] of this.corners) k.group.visible = id === this.place || within(k.box, c.x, stage.spotY, half, stage.tall); land.see(c.x, stage.spotY, half, !!this.corners.get("agents")?.group.visible);
     if (this.alone > 0) { land.group.visible = false; for (const k of this.corners.values()) k.group.visible = false; } else land.group.visible = true;
     stage.draw(); this.seen++; this.after(); if (this.due && !--this.due) this.o.onReady?.();
   }

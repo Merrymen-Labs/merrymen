@@ -83,7 +83,7 @@ function lightOn(geometry: BufferGeometry, colour: string): Mesh {
 }
 
 export class Tent implements Corner {
-  readonly group = new Group(); readonly box = { x: (X0 + END) / 2 + 1, y: 0.9, w: (END - X0) / 2 + 2.4, h: 3 };
+  readonly group = new Group(); readonly box = { x: (X0 + END) / 2 + 1, y: 0.9, w: (END - X0) / 2 + 2.4, h: 3, far: 5.5 };
   readonly points = new Map<string, Object3D | Vector3>(); readonly touch = new Map<string, { at: Object3D | Vector3; r: number }>();
   /** Every station that is built already; the others follow one by one, so nobody waits for them. */
   readonly stops = new Map<Id, Stop>(); private readonly todo: Id[] = [...ROW]; private readonly posts: { g: Group; x: number; swing: Swing; light: Mesh }[] = []; private readonly grass: { g: Group; m: Mesh; n: number; x: number }[] = []; private readonly far: { g: Group; x0: number; x1: number; near?: boolean }[] = [];
