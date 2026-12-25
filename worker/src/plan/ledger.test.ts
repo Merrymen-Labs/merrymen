@@ -195,6 +195,15 @@ for (const kind of ["sqlite", "postgres"] as const) {
       assert.equal(told.size, 0); // watching: no worker hears a word
     });
 
+    it("a node that stands still has read nothing: after an hour nobody rests, and no number counts as unpaid", async () => {
+      await makePlanTables(db); await buy(A, T0);
+      const clock = { now: T0 + 7 * DAY + 600 }, told = new Map<string, PlanWord>(), pass = passOf("on", told, clock);
+      chain.goTo(clock.now); await noteAlive(db, clock.now); await pass.run(); assert.equal(told.get(OWNER_A)!.state, "resting");
+      chain.pay(A, 15, clock.now + 100);
+      for (let i = 0; i < 12; i++) { clock.now += 400; await noteAlive(db, clock.now); await pass.run(); }
+      assert.equal((await ownPlan(db, settings("on"), OWNER_A, clock.now)).fresh, false); assert.equal(told.get(OWNER_A)!.state, "paid");
+    });
+
     it("on: each worker is told; a payment ends the rest; and with payments nobody could read for an hour nobody rests", async () => {
       await buy(A, T0); await buy(B, T0);
       const clock = { now: T0 + 6 * DAY }, told = new Map<string, PlanWord>(), pass = passOf("on", told, clock);

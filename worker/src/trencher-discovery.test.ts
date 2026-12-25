@@ -405,3 +405,15 @@ test("a verify-only coin whose own tape page ranks it INSIDE the slice is still 
   const viaBook = earlyEntryPools(tape, new Set([asked.tokenAddress]), { regular: new Set(regular.map(p => p.tokenAddress)), qualified: result.qualified });
   assert.deepEqual(viaBook.map(p => p.tokenAddress), [asked.tokenAddress]);
 });
+
+test("a contract that uses up the gas of the decimals question costs only itself its place, and a held coin's pass goes on", async (t) => {
+  const prior = process.env.TRENCHER_FACTORY_CODE_HASH; process.env.TRENCHER_FACTORY_CODE_HASH = keccak256("0x6000");
+  t.after(() => { if (prior === undefined) delete process.env.TRENCHER_FACTORY_CODE_HASH; else process.env.TRENCHER_FACTORY_CODE_HASH = prior; });
+  const tape = ranked(4), bad = tape[3]!.tokenAddress.toLowerCase(), c = chain(new Set(tape.map(p => p.tokenAddress.toLowerCase())), []); tape.forEach(p => c.register(p));
+  const base = c.client as any;
+  const burnt = { ...base, readContract: async (a: any) => a.functionName === "tokens" ? [token] : base.readContract(a),
+    multicall: async (p: any) => p.contracts.some((x: any) => x.address.toLowerCase() === bad) ? p.contracts.map(() => ({ status: "failure", error: new Error("out of gas") })) : base.multicall(p) } as unknown as PublicClient;
+  const r = await discoverTrencherUniverse(burnt, grant, tape);
+  assert.deepEqual(r.qualified.map(p => p.tokenAddress), tape.slice(0, 3).map(p => p.tokenAddress));
+  assert.equal(r.tokens[0]!.address, token);
+});

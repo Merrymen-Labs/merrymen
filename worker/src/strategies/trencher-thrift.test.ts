@@ -168,3 +168,9 @@ test("what the owner reads", () => {
   assert.match(renderWhy({ code: "trench-saving", no: "day-done", max: 1 }), /at most one coin in 24 hours/);
   assert.equal(publishesIdle({ code: "trench-saving", no: "network-dear", max: 2 }), false);
 });
+
+test("a day with no room for one purchase is told before a review is paid", async () => {
+  const t = trencher([coin(1)]), { intents, idle } = await t.tick(snap({ spendHeadroomUsdg: 1_500_000n }));
+  assert.equal(intents.length, 0); assert.equal(idle?.code, "budget-spent"); assert.deepEqual(t.asked, [], "nobody was paid to look");
+  assert.equal((await trencher([coin(1)]).tick(snap({ spendHeadroomUsdg: 2_500_000n }))).intents.length, 1);
+});

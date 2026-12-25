@@ -14714,7 +14714,10 @@ async function main() {
         // strategy asks the same desk and tells the owner why.
         const saving = fastTrencher ? await thriftFor(true)?.day() : undefined;
         const energyEntriesClosed = buysClosed();
-        const entriesBraked = breakerTripped({ drawdown: drawdownNow }) || buysClosed() || !!saving?.no;
+        // And none while the day has no room for one: the strategy says so (budget-spent).
+        const dayRoom = active.limits.dailyUsdg > spentToday() ? active.limits.dailyUsdg - spentToday() : 0n;
+        const dayFull = fastTrencher && dayRoom < TRENCHER_FAST.perEntryUsdg && dayRoom < active.limits.perTradeUsdg;
+        const entriesBraked = breakerTripped({ drawdown: drawdownNow }) || buysClosed() || !!saving?.no || dayFull;
         const trenchEligible = fastTrencher && !entriesBraked ? await trenchCandidates() : [];
         if (fastTrencher && entriesBraked) funnel.block(breakerTripped({ drawdown: drawdownNow }) ? "drawdown-breaker" : buysWait() ? "sells-only" : energyEntriesClosed ? "entries-energy-spent" : saving?.no ? `thrift-${saving.no}` : null);
         const trenchHeld = fastTrencher ? new Set((await trenchOpen()).map(p => p.token.toLowerCase())) : new Set<string>();

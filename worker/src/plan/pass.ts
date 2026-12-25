@@ -17,7 +17,7 @@ import type { RpcCall } from "../chain-capital";
 import type { PlanWord } from "./gate";
 import { reckon, type PlanRules, type PlanStanding } from "./reckon";
 import type { PlanSettings } from "./settings";
-import { scanPayments } from "./chain";
+import { blockTime, scanPayments } from "./chain";
 import { bookPayments, makePlanTables, markOf, noteAlive, notePrice, planFacts, readPrices, readStandstills, setMark, type OwnersFacts } from "./store";
 
 export const PLAN_EVERY_SEC = 300;
@@ -87,7 +87,8 @@ export class PlanPass {
         const mark = await markOf(db, scanMark(address));
         const { payments, upTo } = await scanPayments(this.d.rpc, address, mark ? Number(mark.value) : null);
         const fresh = await bookPayments(db, payments, "scan", now);
-        await setMark(db, scanMark(address), String(upTo), now);
+        // Up to when the chain was read, and not when it was asked: a node that stands still answers every time.
+        await setMark(db, scanMark(address), String(upTo), Math.min(now, await blockTime(this.d.rpc, upTo)));
         if (fresh > 0) log(`plan: ${fresh} payment(s) read from the chain`);
       } catch (e) {
         log(`plan: payments could not be read this time — ${e instanceof Error ? e.message.slice(0, 160) : "no reason given"}`);

@@ -559,6 +559,17 @@ describe("readPositions — a refused request is the whole read", async () => {
     assert.deepEqual(r.unreadBalances, ["GATO", "PEPE"]);
   });
 
+  it("one that burns the gas of the chunk costs only itself its balance: its neighbours are asked again alone", async () => {
+    const burns = createPublicClient({ chain: robinhoodChain, transport: custom({ async request({ params }: { params: unknown }) {
+      const calls = decodeFunctionData({ abi: multicall3Abi, data: (params as [{ data: `0x${string}` }])[0].data }).args![0] as readonly { target: string }[];
+      if (calls.some((c) => c.target.toLowerCase() === GATO.address.toLowerCase())) throw rpcError(-32000, "out of gas");
+      const five = encodeFunctionResult({ abi: erc20Abi, functionName: "balanceOf", result: 5n * ONE });
+      return encodeFunctionResult({ abi: multicall3Abi, functionName: "aggregate3", result: calls.map(() => ({ success: true, returnData: five })) });
+    } }) }) as unknown as PublicClient;
+    const r = await readPositions(burns, ACCT, [GATO, PEPE], new Map());
+    assert.equal(r.readFailed, false); assert.deepEqual(r.unreadBalances, ["GATO"]); assert.equal(r.balances.get(PEPE.address.toLowerCase()), 5n * ONE);
+  });
+
   it("a token whose own call reverts, or has no code, is that token's gap, and the rest is read", async () => {
     const answered = createPublicClient({
       chain: robinhoodChain,

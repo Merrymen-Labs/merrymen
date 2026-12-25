@@ -619,6 +619,9 @@ export function makeTrencher(deps: TrencherDeps): Strategy {
       // exit loop above: absent from holdings and never in `unpriceable`.
       const brake = entryBrake(snap);
       if (brake) return intents.length === 0 ? { intents, why, idle: brake } : { intents, why };
+      // Nor while the day has no room for one: with the Brain required that was seen only after its review was paid.
+      const one = deps.cfg.perEntryUsdg < snap.perTradeCapUsdg ? deps.cfg.perEntryUsdg : snap.perTradeCapUsdg;
+      if (deps.brainRequired && snap.spendHeadroomUsdg < one) return intents.length === 0 ? { intents, why, idle: { code: "budget-spent", capRaw: one } } : { intents, why };
 
       // ── NOR WHILE A TRADE COSTS TOO MUCH, OR THE DAY'S ARE DONE ─────────
       //

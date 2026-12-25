@@ -34,7 +34,7 @@ export function paymentOf(log: RawChainLog & { removed?: boolean }, addresses: r
   return { txHash: log.transactionHash.toLowerCase(), logIndex: Number(log.logIndex), account, paidTo: paidTo.toLowerCase(), amountRaw, block: Number(log.blockNumber) };
 }
 
-async function blockTime(rpc: RpcCall, block: number): Promise<number> {
+export async function blockTime(rpc: RpcCall, block: number): Promise<number> {
   const b = await rpc("eth_getBlockByNumber", [hex(block), false]) as { timestamp?: string } | null;
   const t = Number(b?.timestamp ?? NaN);
   if (!Number.isFinite(t) || t <= 0) throw new Error(`block ${block} has no time to read`);

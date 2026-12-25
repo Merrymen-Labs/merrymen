@@ -1,5 +1,6 @@
 import { erc20Abi, parseAbi, type Address, type PublicClient } from "viem";
 import { CASH, TRENCHER_VAULT_ABI, isEnergyReserveToken, type StockToken, type StoredGrant } from "../../packages/core/src/index";
+import { multicallRequestFailed } from "./positions";
 import { highVolumePools } from "./trencher-brain";
 import { NOMINATE } from "./trencher-nominate";
 import { EARLY_VENUE, earlyVerifyPools } from "./early-candidates";
@@ -315,9 +316,13 @@ export async function discoverTrencherUniverse(client: PublicClient, grant: Stor
         .then(r=>r as readonly ({status:"success";result:number}|{status:"failure";error:unknown})[])
         .catch((error: unknown)=>addresses.map(()=>({status:"failure" as const,error})))
     : [];
+  // One contract can use up the gas of the whole question, and then every row of it fails. So whoever gave no number is
+  // asked again alone, as readNames does (thrift-names.ts).
+  const alone = addresses.length < 2 ? reads : await Promise.all(reads.map((r,i)=>r.status==="success" || multicallRequestFailed(r.error) ? r
+    : client.multicall({contracts:[{address:addresses[i]!,abi:erc20Abi,functionName:"decimals"} as const],allowFailure:true,batchSize:0}).then(([one])=>(one ?? r) as typeof r,()=>r)));
   for (const [i,address] of addresses.entries()) {
     try {
-      const read = reads[i];
+      const read = alone[i];
       if (!read) throw new Error("Token metadata unavailable");
       if (read.status!=="success") throw read.error;
       const decimals = read.result;

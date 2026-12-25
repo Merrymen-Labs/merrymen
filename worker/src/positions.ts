@@ -317,6 +317,13 @@ export async function readPositions(
   const results = (await client
     .multicall({ contracts: contracts as never })
     .catch(() => null)) as CallResult[] | null;
+  // One token can use up the gas of the chunk it shares, and then every row of that chunk fails with the call that
+  // carried it. Whoever failed only for that is asked again alone, so it costs the one its balance and not its neighbours.
+  if (results && results.length > 1) await Promise.all(results.map(async (r, i) => {
+    if (r.status !== "failure" || (r.error as { functionName?: unknown } | null)?.functionName !== "aggregate3" || multicallRequestFailed(r.error)) return;
+    const again = (await client.multicall({ contracts: [contracts[i]] as never }).catch(() => null)) as CallResult[] | null;
+    if (again?.[0]) results[i] = again[0];
+  }));
   // Whole read failed — we can't tell held from unheld. Report nothing valued and
   // no coverage; the tick can't trust this, but "" avoids a per-symbol miss list.
   // A chunk whose REQUEST failed is the same failure (multicallRequestFailed):
