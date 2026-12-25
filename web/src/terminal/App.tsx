@@ -50,7 +50,6 @@ import { ServiceNotice } from "./ServiceNotice";
 import "./service-notice.css";
 import { SkeletonRows } from "./Skeleton";
 import "./skeleton.css";
-import { SoundToggle } from "./SoundToggle";
 import { TickerStrip } from "@/components/shell/Ticker";
 import "./live-motion.css";
 import "./deposit.css";
@@ -66,7 +65,7 @@ export function App({ solana = false, perps = false }: { solana?: boolean; perps
     accountFailed, epoch, sidebarSection, setSidebarSection, chatDocked, setChatDocked, desktop, money, tab, screen,
     perpsDesk, modeOffered, modeTransition, entrance, Entrance, tokenTab, setTokenTab, perTrade, perDay, stopped,
     ownerFeedReady, chat, setChatDraft, clockShell, banner, accountBusy, refreshAccount, invalidateOwnerView,
-    soundOn, toggleSound, searchOpen, setSearchOpen, openScreen, goTab, exploreView, barTab, goBack, closeMoney,
+    searchOpen, setSearchOpen, openScreen, goTab, exploreView, barTab, goBack, closeMoney,
     token, listedAgent, profile, profileRefresh, profileTheses, profileActivityError, profileError, agent, recovery,
     blockerPredatesGrant, agentDown, mine, resignHref, displayMine, portfolioRead, owner, stoppedAgent,
     ownerChecking, stoppedBook, railShown, ticks,
@@ -264,7 +263,6 @@ export function App({ solana = false, perps = false }: { solana?: boolean; perps
             are drawn in the sign-out's red, and a preference is not a way out. */}
         {screen.kind === "tab" && screen.tab === "you" && (
           <div className="profile-sound">
-            <SoundToggle on={soundOn} onToggle={toggleSound} />
           </div>
         )}
         {/* WHO YOU ARE SIGNED IN AS, next to the way out.
@@ -515,7 +513,6 @@ export function App({ solana = false, perps = false }: { solana?: boolean; perps
             stale: t.stale,
           }))}
         >
-          <SoundToggle on={soundOn} onToggle={toggleSound} />
         </TickerStrip>
       )}
     </div>{entrance && Entrance && <Entrance

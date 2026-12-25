@@ -34,8 +34,8 @@ import { capsOf, profileShown, realCashOf } from "@/terminal/account-read";
 import { accountFeedRead, feedMatchesAccount, readAccountForSession } from "@/terminal/account-session";
 import { ownBookSlug, ownerStateOf, perpsReadWanted, stoppedOf } from "@/terminal/owner-state";
 import { useOwnBookRead, usePerpsWalletRead } from "@/terminal/owner-reads";
-import { useLiveNews, useSoundPref } from "@/terminal/live-news";
 import { ticksOf } from "@/terminal/ticker";
+import { useTradeBell } from "./useTradeBell";
 import { goTo } from "@/terminal/navigate";
 
 const desktopSnapshot = () => window.matchMedia("(min-width: 1100px)").matches;
@@ -293,16 +293,9 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
     setChatDraft("");
   };
 
-  /**
-   * A REAL-MONEY TRADE LANDING, SAID — see live-news.ts.
-   *
-   * A short tone if the reader turned sound on (off by default), and "(3)
-   * merrymen" in the tab title while the tab is hidden, both from the feed
-   * reads above and nothing else: no request of their own, never on the first
-   * read, and never for a hold, a paper fill or a refusal.
-   */
-  const [soundOn, toggleSound] = useSoundPref();
-  useLiveNews({ theses: live.theses, read: live.reads.theses, soundOn });
+  // A REAL TRADE THAT LANDED WHILE THE TAB WAS HIDDEN: "(3) merrymen" in its title, and a bell if sound is on. Both from the
+  // feed read above and nothing else: no request of their own, never on the first read, never for a hold, a paper fill or a refusal.
+  useTradeBell({ theses: live.theses, read: live.reads.theses });
 
   // SEARCH OPENS OVER THE PAGE, not instead of it (SearchDialog). The /search
   // route still renders the full screen for a link that arrives there.
@@ -583,7 +576,7 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
     setEpoch, resetLive, sidebarSection, setSidebarSection, chatDocked, setChatDocked, desktop, desktopDetail, money,
     tab, setTab, underMoney, screen, perpsDesk, modeOffered, modeTransition, entrance, Entrance, tokenTab,
     setTokenTab, perTrade, perDay, stopped, chatKey, ownerFeedReady, chat, setChatDraft, setTurns, clockShell,
-    banner, accountBusy, refreshAccount, invalidateOwnerView, soundOn, toggleSound, searchOpen, setSearchOpen,
+    banner, accountBusy, refreshAccount, invalidateOwnerView, searchOpen, setSearchOpen,
     openScreen, goTab, activeTab, exploreView, barTab, lastBrowse, browseKey, goBackTo, goBack, closeMoney, token,
     listedAgent, profile, setProfile, profileRefresh, profileTheses, setProfileTheses, profileActivityError,
     setProfileActivityError, profileError, setProfileError, profileSlug, agent, recovery, blockerPredatesGrant,
