@@ -48,6 +48,7 @@ describe("a coin that is still on its launch curve", () => {
   // An answer is kept for a minute, so each case is about a coin of its own.
   let n = 0; const asks = async (o: Bag, can: unknown, status: Bag | undefined, look: (p: Page) => void) => { const token = `0x${"0".repeat(36)}e0${String(++n).padStart(2, "0")}`, p = await open(`/t/${token}`, server([launch({ ...o, token })], [], { [token]: can }, status)); try { look(p); } finally { await p.done(); } };
   it("a permission that reaches no curve could not buy it, so nobody is sent to pay for a new one", () => asks({}, no, undefined, (p) => { has(p, say("whyCurve")); not(p, plate); not(p, no.say); }));
+  it("in practice it cannot be bought with any permission, so none is offered there either", () => asks({}, no, { mode: "paper", grant: { ...GRANT, grantFeatures: ["pons-adapter"], ponsAdapterAddress: `0x${"5".repeat(40)}` } }, (p) => { has(p, say("whyCurveP")); not(p, plate); not(p, no.say); }));
   it("one that reaches curves gets the server's own answer and its remedy", () => asks({}, no, { grant: { ...GRANT, grantFeatures: ["pons-adapter"], ponsAdapterAddress: `0x${"5".repeat(40)}` } }, (p) => { has(p, no.say); has(p, plate); not(p, say("whyCurve")); }));
   it("and so does a coin that has its pool, an agent that is stopped, and one that finds such coins by itself", async () => {
     await asks({ progressBps: 10_000 }, no, undefined, (p) => { has(p, no.say); has(p, plate); });
