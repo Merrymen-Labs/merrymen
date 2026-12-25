@@ -5,6 +5,7 @@
  * faces they draw, a page's worth at a time, and never wait for them: the grown face stands there until the chosen one comes.
  */
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { faceSeed } from "@/lib/agent-avatar";
 import { keptLook, lookOf, type Look } from "../look";
 
 const MOST = 60, FRESH_MS = 5 * 60_000, AGAIN_MS = 60_000;
@@ -22,7 +23,13 @@ async function fetchWanted() {
   }
   tell();
 }
-function ask(slug: string) { const k = known.get(slug); if (k && Date.now() - k.at < FRESH_MS) return; wanted.add(slug); timer ??= setTimeout(() => void fetchWanted(), 30); }
+/**
+ * Whether this is a public address at all. A row of the ranking that has none carries a stand-in for it ("unlinked-3"),
+ * and the server refuses the whole question when one of those is in it: everybody else on the page would lose the look
+ * their owner chose.
+ */
+const addressed = (slug: string) => faceSeed("", slug) === slug;
+function ask(slug: string) { if (!addressed(slug)) return; const k = known.get(slug); if (k && Date.now() - k.at < FRESH_MS) return; wanted.add(slug); timer ??= setTimeout(() => void fetchWanted(), 30); }
 
 /** The face of each of these agents, now. `look(slug)` always answers. */
 export function useLooks(slugs: readonly (string | null | undefined)[]): (slug: string) => Look {

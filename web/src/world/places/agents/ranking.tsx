@@ -13,7 +13,7 @@ import { HOW_RETURNS_ARE_MEASURED, readRanking, type RankingRow, type RetiredRow
 import { useLooks } from "../../logic/looks";
 import { agentHref } from "../../logic/place";
 import { useBoard } from "../../logic/useBoard";
-import type { Look } from "../../look";
+import { lookOf, type Look } from "../../look";
 import { useWords } from "../../words";
 import { useAlone } from "./alone";
 import { Edge } from "./edge";
@@ -23,10 +23,10 @@ import { Tied } from "./tied";
 import { AGENTS } from "./words";
 
 const FIRST = 25;
-/** The figure alone goes to the right. A reason instead of a figure is a sentence, and stands under the name. */
+/** The figure alone goes to the right. A reason instead of a figure is a sentence, and stands under the name. Without a page there is no address to grow a face from, only a place in the table: that face would change with the table, so it grows from the name. */
 function Ranked({ r, look, place }: { r: RankingRow; look: (slug: string) => Look; place: number | null }) {
   const say = useWords("agents", AGENTS), { wired } = useWired(), n = r.displayedReturn, how = [r.mine ? say("yours") : "", r.owner ?? "", r.how ?? "", n === null && r.words === r.trades ? "" : r.trades].filter(Boolean).join(", "), now = r.stamp === "Paper" ? say("nowPractice") : r.stamp === "Inactive" ? say("notRunning") : "";
-  return <Row title={r.a.name} current={r.mine} tone={n === null || n === 0 ? undefined : n > 0 ? "more" : "less"} href={r.opens ? agentHref(r.a.slug) : undefined} art={<span className="ag-r-art" data-slug={r.a.slug}>{place !== null && <b className="ag-r-place">{place}</b>}<Tied on={!r.mine && wired.includes(r.a.slug)}><Face slug={r.a.slug} look={look(r.a.slug)} size={48} /></Tied></span>}
+  return <Row title={r.a.name} current={r.mine} tone={n === null || n === 0 ? undefined : n > 0 ? "more" : "less"} href={r.opens ? agentHref(r.a.slug) : undefined} art={<span className="ag-r-art" data-slug={r.a.slug}>{place !== null && <b className="ag-r-place">{place}</b>}<Tied on={!r.mine && wired.includes(r.a.slug)}>{r.opens ? <Face slug={r.a.slug} look={look(r.a.slug)} size={48} /> : <Face slug={r.a.name} look={lookOf(r.a.name)} size={48} />}</Tied></span>}
     under={<>{how}{now && <span className="ag-r-now">{now}</span>}{n === null && <span className="ag-r-now">{r.words}</span>}</>} right={n === null ? undefined : r.words} rightUnder={n !== null && r.practice ? <span className="ag-wood">{say("practice")}</span> : undefined} />;
 }
 function Retired({ r }: { r: RetiredRow }) {
