@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, Link2, ShieldCheck, Unplug } from "lucide-react";
 import {
   FundingPanel,
   SignIn,
@@ -11,6 +10,15 @@ import {
 import { CreateAgent } from "@/terminal/screens/CreateAgent";
 import { fetchAccountForSession, readAccountForSession } from "@/terminal/account-session";
 import { loadGrant, type Grant } from "@/lib/session";
+import { Outside } from "@/world/places/outside/Outside";
+import { Beside, Thing } from "@/world/places/outside/parts";
+import type { Who } from "@/world/places/outside/pictures";
+import type { ArtName } from "@/world/kit/art";
+import { Bow } from "@/world/kit/bow";
+import { Mist, Note, Trouble } from "@/world/kit/paper";
+import { Aside, Plate } from "@/world/kit/plate";
+import { Stones } from "@/world/kit/stones";
+import { YesCard } from "@/world/kit/yes-card";
 
 const TOKEN_STORAGE = "merrymen.partner-connect";
 
@@ -24,9 +32,9 @@ interface Connection {
   has_agent: boolean;
 }
 
-const ACCESS: Record<string, { title: string; detail: string }> = {
-  "read:agents": { title: "Read your agent’s status", detail: "See its current setup and whether it is ready to work." },
-  "chat:agents": { title: "Talk with your agent", detail: "Send messages and receive answers that may include your private portfolio and trade information." },
+const ACCESS: Record<string, { art: ArtName; title: string; detail: string }> = {
+  "read:agents": { art: "glass", title: "Read your agent’s status", detail: "See its current setup and whether it is ready to work." },
+  "chat:agents": { art: "cups", title: "Talk with your agent", detail: "Send messages and receive answers that may include your private portfolio and trade information." },
 };
 
 async function connectRequest<T>(body: Record<string, string>): Promise<T> {
@@ -205,93 +213,104 @@ export function ConnectClient() {
   const setup = pending && connection.signed_in && showSetup && !needsRenewal;
   const step = connection?.status === "linked" ? 3 : !connection?.signed_in ? 0 : !connection.has_agent || showSetup ? 1 : 2;
 
+  const linked = connection?.status === "linked", revoked = connection?.status === "revoked";
+  const who: Who = linked ? "thumb" : revoked ? "wave" : !connection && !loading ? "palms" : "holdout";
+  const stones = ["Sign in", "Your agent", "Allow access"];
+
   return (
-    <div className="terminal-host partner-connect">
-      <header className="connect-header">
-        <a href="/" className="connect-brand" aria-label="Merrymen home">merrymen<span aria-hidden>↗</span></a>
-        <span className="connect-header-label"><ShieldCheck size={14} aria-hidden /> App connection</span>
-      </header>
-      <main className="connect-main">
-        <div className="connect-context">
-          <span className="connect-eyebrow">YOUR AGENT, IN YOUR APPS</span>
-          <h1>{connection?.status === "linked" ? "You’re connected." : connection?.status === "revoked" ? "Access is disconnected." : <>Bring your agent<br />along.</>}</h1>
-          <p>{connection?.status === "linked"
-            ? `${appName} can now use the access you approved. Return to that app to continue.`
-            : connection?.status === "revoked"
-              ? `${appName} no longer has access through this connection. Your Merrymen agent remains yours.`
-              : connection
-                ? `${appName} wants to connect with your Merrymen agent. Review the access, then decide.`
-                : "Connect an app to your agent with access you choose."}</p>
-          {connection && connection.status !== "revoked" && (
-            <ol className="connect-progress" aria-label="Connection progress">
-              {["Sign in", "Your agent", "Allow access"].map((label, index) => (
-                <li key={label} className={step >= index ? "active" : ""} aria-current={step === index ? "step" : undefined}>
-                  <span>{step > index ? <Check size={13} aria-hidden /> : index + 1}</span>{label}
-                </li>
-              ))}
-            </ol>
-          )}
-          {connection && <div className="connect-app"><span className="connect-app-icon"><Link2 size={20} aria-hidden /></span><div><strong>{appName}</strong><span>{connection.name || "Merrymen connection"}</span></div></div>}
-        </div>
+    <Outside
+      first="Your agent, in your apps"
+      title={linked ? "You’re connected." : revoked ? "Access is disconnected." : "Bring your agent along."}
+      who={who}
+      long={setup}
+      foot={<p>Built on Merrymen. Controlled by you.</p>}
+    >
+      {connection && <Beside art="letter" name={appName}>{connection.name || "Merrymen connection"}</Beside>}
+      <p>{linked
+        ? `${appName} can now use the access you approved. Return to that app to continue.`
+        : revoked
+          ? `${appName} no longer has access through this connection. Your Merrymen agent remains yours.`
+          : connection
+            ? `${appName} wants to connect with your Merrymen agent. Review the access, then decide.`
+            : "Connect an app to your agent with access you choose."}</p>
+      {connection && !revoked && (
+        <Stones
+          label="Connection progress"
+          at={stones[step] ?? null}
+          items={stones.map((label, index) => ({ id: label, label, state: step > index ? "done" as const : "missing" as const }))}
+        />
+      )}
 
-        <section className={`connect-panel${setup ? " connect-panel-setup" : ""}`} aria-label="Connect your agent" aria-busy={loading || busy}>
-          {!connection && loading && <div className="connect-wait" role="status"><span className="connect-spinner" aria-hidden />Checking the connection…</div>}
-          {!connection && !loading && <><h2>Start from your app.</h2><p>Ask the app for a new Merrymen connection link, then open it in this browser.</p></>}
+      <section className="o-part" aria-label="Connect your agent" aria-busy={loading || busy}>
+        {!connection && loading && <Mist>Checking the connection…</Mist>}
+        {!connection && !loading && <><h2>Start from your app.</h2><p>Ask the app for a new Merrymen connection link, then open it in this browser.</p></>}
 
-          {pending && !connection.signed_in && <>
-            <span className="connect-step-label">01 · SIGN IN</span>
-            <h2>Make it your agent.</h2>
-            <p>Sign in to choose your existing Merrymen agent or set up a new one. You’ll approve {appName}’s access afterward.</p>
-            <SignIn onDone={onSignedIn} />
-          </>}
+        {pending && !connection.signed_in && <>
+          <h2>Make it your agent.</h2>
+          <p>Sign in to choose your existing Merrymen agent or set up a new one. You’ll approve {appName}’s access afterward.</p>
+          <SignIn onDone={onSignedIn} />
+        </>}
 
-          {needsRenewal && <>
-            <span className="connect-step-label">02 · YOUR AGENT</span>
-            <h2>Renew your agent’s permission.</h2>
-            <p>Your agent already exists, but it needs a current signed permission before it can connect. Review its wallet permissions, then return to this page.</p>
-            <a className="flow-primary" href="/grant">Review wallet permissions <ArrowRight size={16} aria-hidden /></a>
-            <button className="connect-cancel" disabled={loading} onClick={() => void refresh(true)}>I’ve updated my permission</button>
-          </>}
+        {needsRenewal && <>
+          <h2>Renew your agent’s permission.</h2>
+          <p>Your agent already exists, but it needs a current signed permission before it can connect. Review its wallet permissions, then return to this page.</p>
+          <div className="o-acts">
+            <Plate href="/grant">Review wallet permissions</Plate>
+            <Aside busy={loading} onPress={() => void refresh(true)}>I’ve updated my permission</Aside>
+          </div>
+        </>}
 
-          {pending && connection.signed_in && !connection.has_agent && !showSetup && !needsRenewal && <>
-            <span className="connect-step-label">02 · YOUR AGENT</span>
-            <h2>Give your agent a home.</h2>
-            <p>Choose its name, strategy, and trading limits. You’ll keep control of its wallet and complete the recovery step before connecting {appName}.</p>
-            <button className="flow-primary" disabled={loading} onClick={() => setShowSetup(true)}>Set up your agent <ArrowRight size={16} aria-hidden /></button>
-          </>}
+        {pending && connection.signed_in && !connection.has_agent && !showSetup && !needsRenewal && <>
+          <h2>Give your agent a home.</h2>
+          <p>Choose its name, strategy, and trading limits. You’ll keep control of its wallet and complete the recovery step before connecting {appName}.</p>
+          <div className="o-acts"><Plate busy={loading} onPress={() => setShowSetup(true)}>Set up your agent</Plate></div>
+        </>}
 
-          {setup && (showFunding && account
-            ? <><FundingPanel mode="deposit" account={account} onClose={finishSetup} /><button className="flow-primary" disabled={loading} onClick={finishSetup}>Continue to app access <ArrowRight size={16} aria-hidden /></button></>
-            : <><div className="connect-setup-note">Setting up your agent for {appName}. You’ll review app access next.</div><CreateAgent account={account} onRefresh={refreshAccount} onSignedIn={onSignedIn} onBack={() => setShowSetup(false)} onDone={finishSetup} onFund={openFunding} /></>)}
+        {setup && (showFunding && account
+          ? <><FundingPanel mode="deposit" account={account} onClose={finishSetup} /><div className="o-acts"><Plate busy={loading} onPress={finishSetup}>Continue to app access</Plate></div></>
+          : <><p className="o-quiet">Setting up your agent for {appName}. You’ll review app access next.</p><CreateAgent account={account} onRefresh={refreshAccount} onSignedIn={onSignedIn} onBack={() => setShowSetup(false)} onDone={finishSetup} onFund={openFunding} /></>)}
 
-          {pending && connection.signed_in && connection.has_agent && !showSetup && <>
-            <span className="connect-step-label">03 · ALLOW ACCESS</span>
-            <h2>Connect to {appName}?</h2>
-            <p>This gives the app the following access to your agent:</p>
-            <ul className="connect-permissions">{connection.scopes.map(scope => <li key={scope}><Check size={17} aria-hidden /><div><strong>{ACCESS[scope]?.title || scope}</strong><span>{ACCESS[scope]?.detail || "This permission is requested by the app."}</span></div></li>)}</ul>
-            <div className="connect-boundary"><ShieldCheck size={19} aria-hidden /><p>Your owner key stays with you. Connecting this app does not change your trading settings or limits. You can disconnect its access here.</p></div>
-            <button className="flow-primary" disabled={busy || loading} onClick={() => void allowAccess()}>{busy ? "Connecting…" : `Allow ${appName}`} {!busy && <ArrowRight size={16} aria-hidden />}</button>
-            <a className="connect-cancel" href="/">Cancel</a>
-          </>}
+        {pending && connection.signed_in && connection.has_agent && !showSetup && <>
+          <h2>Connect to {appName}?</h2>
+          <p>This gives the app the following access to your agent:</p>
+          <dl className="o-things">{connection.scopes.map(scope => <Thing key={scope} art={ACCESS[scope]?.art ?? "question"} name={ACCESS[scope]?.title || scope}>{ACCESS[scope]?.detail || "This permission is requested by the app."}</Thing>)}</dl>
+          <Beside art="key"><p>Your owner key stays with you. Connecting this app does not change your trading settings or limits. You can disconnect its access here.</p></Beside>
+          <div className="o-acts">
+            <Bow busy={busy || loading} onDraw={() => allowAccess()}>{busy ? "Connecting…" : `Allow ${appName}`}</Bow>
+            <Aside href="/">Cancel</Aside>
+          </div>
+        </>}
 
-          {connection?.status === "linked" && <>
-            <div className="connect-success-icon"><Check size={25} aria-hidden /></div>
-            <h2>Back to {appName}.</h2>
-            <p>The connection is ready. Switch back to your original app {connection.scopes.includes("chat:agents") ? "to talk with your agent or check its status." : "to check your agent’s status."}</p>
-            <p className="connect-subtle">Connection access is separate from trading. Your agent’s actual readiness and trading mode are shown in Merrymen.</p>
-            <a className="flow-primary" href="/agent">View your agent <ArrowRight size={16} aria-hidden /></a>
-            <div className="connect-disconnect">
-              {removeConfirm ? <><p>Remove {appName}’s access? Your agent will remain in Merrymen.</p><div><button className="connect-danger" disabled={busy} onClick={() => void disconnect()}>{busy ? "Disconnecting…" : "Disconnect app"}</button><button className="connect-cancel" disabled={busy} onClick={() => setRemoveConfirm(false)}>Keep connected</button></div></>
-                : <button className="connect-cancel" onClick={() => setRemoveConfirm(true)}><Unplug size={15} aria-hidden /> Disconnect app</button>}
-            </div>
-          </>}
+        {linked && <>
+          <h2>Back to {appName}.</h2>
+          <p>The connection is ready. Switch back to your original app {connection.scopes.includes("chat:agents") ? "to talk with your agent or check its status." : "to check your agent’s status."}</p>
+          <p className="o-quiet">Connection access is separate from trading. Your agent’s actual readiness and trading mode are shown in Merrymen.</p>
+          {removeConfirm
+            ? <YesCard
+                title={`Remove ${appName}’s access?`}
+                lines={["Your agent will remain in Merrymen."]}
+                yes={busy ? "Disconnecting…" : "Disconnect app"}
+                no="Keep connected"
+                busy={busy}
+                onYes={() => disconnect()}
+                onNo={() => setRemoveConfirm(false)}
+              />
+            : <div className="o-acts">
+                <Plate href="/agent">View your agent</Plate>
+                <Aside onPress={() => setRemoveConfirm(true)}>Disconnect app</Aside>
+              </div>}
+        </>}
 
-          {connection?.status === "revoked" && <><Unplug className="connect-revoked-icon" size={30} aria-hidden /><h2>You’re in control.</h2><p>To connect again, request a fresh link from {appName}.</p><a className="flow-primary" href="/agent">Go to your agent <ArrowRight size={16} aria-hidden /></a></>}
+        {revoked && <>
+          <h2>You’re in control.</h2>
+          <p>To connect again, request a fresh link from {appName}.</p>
+          <div className="o-acts"><Plate href="/agent">Go to your agent</Plate></div>
+        </>}
 
-          {error && <div className="connect-error" role="alert"><p>{error}</p>{token && <button disabled={loading || busy} onClick={() => void refresh()}>Try again</button>}</div>}
-        </section>
-      </main>
-      <footer className="connect-footer">Built on Merrymen. Controlled by you.</footer>
-    </div>
+        {error && (token
+          ? <Trouble busy={loading || busy} onRetry={() => void refresh()}>{error}</Trouble>
+          : <Note tone="warn">{error}</Note>)}
+      </section>
+    </Outside>
   );
 }

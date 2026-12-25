@@ -18,7 +18,7 @@ export function lettersFor(name: string): { phone: number; wide: number } {
   return { phone: fit(21, 8.8, 91, 47), wide: fit(16, 4.4, 88, 34) };
 }
 
-export function Outside({ title, who, children, long, short, foot, home = "/", homeLabel = "merrymen, home", first, className }: {
+export function Outside({ title, who, children, long, short, foot, home = "/", homeLabel = "Merrymen home", first, className }: {
   /** The page's own name, or what just happened. */
   title: ReactNode;
   who: Who;
@@ -36,10 +36,12 @@ export function Outside({ title, who, children, long, short, foot, home = "/", h
 }) {
   const size = lettersFor(plain(title));
   return <div className={cx("mw o", className)} data-long={long ? "" : undefined} data-short={short ? "" : undefined}>
-    <Evening />
     <main className="o-main">
-      <header className="o-head" style={{ "--f": size.phone, "--g": size.wide } as CSSProperties}>{first ? <p className="o-first mw-air">{first}</p> : null}<h1 className="o-title">{title}</h1></header>
-      <Country who={who} />
+      <div className="o-air">
+        <Evening />
+        <header className="o-head" aria-live="polite" style={{ "--f": size.phone, "--g": size.wide } as CSSProperties}>{first ? <p className="o-first mw-air">{first}</p> : null}<h1 className="o-title">{title}</h1></header>
+        <Country who={who} />
+      </div>
       <div className="o-hill"><Turf /><Wall /><div className="o-in">{children}{foot ? <footer className="o-foot">{foot}</footer> : null}</div><Earth /></div>
     </main>
     <a className="o-mark" href={home} aria-label={homeLabel}><Art name="mark" size={21} /><b>merrymen</b></a>

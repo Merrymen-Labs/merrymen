@@ -7,13 +7,15 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 .o{--air:#1c1240;--wall:0px;position:relative;isolation:isolate;overflow:hidden;min-height:100vh;min-height:100svh;background:var(--hill)}
 .o-main{position:relative;display:flex;flex-direction:column;min-height:100vh;min-height:100svh}
 
-/* ── the sky ──────────────────────────────────────────────────────────── */
-.o-sky{position:absolute;left:0;right:0;top:0;height:620px;overflow:hidden}
+/* ── the evening, and its sky ─────────────────────────────────────────── */
+/* Whatever the words on the hill leave is evening, and the sky is painted for exactly that. */
+.o-air{position:relative;flex:1 0 auto;display:flex;flex-direction:column}
+.o-sky{position:absolute;inset:0;overflow:hidden}
 .o .fsky{position:absolute;inset:0;overflow:hidden;background:#33347f;contain:strict}
 .o .fsky-bands{position:absolute;left:-4%;top:0;width:108%;height:100%}
 .o .fsky-stars i{position:absolute;border-radius:50%;background:#fff6e6;animation:o-star 5s ease-in-out infinite}
 @keyframes o-star{50%{opacity:.25}}
-.o .fsky-sun{position:absolute;left:64%;top:44%;width:min(47vw,300px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 50% 45%,#ffcf8a 0 30%,#ffab62 66%,#ff9f5e 100%);box-shadow:0 0 0 22px #ffb26b2e,0 0 0 52px #ffb26b1f,0 0 130px 60px #ff9f5e55;animation:o-sun 9s ease-in-out infinite}
+.o .fsky-sun{position:absolute;left:64%;top:55%;width:min(47vw,300px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 50% 45%,#ffcf8a 0 30%,#ffab62 66%,#ff9f5e 100%);box-shadow:0 0 0 22px #ffb26b2e,0 0 0 52px #ffb26b1f,0 0 130px 60px #ff9f5e55;animation:o-sun 9s ease-in-out infinite}
 @keyframes o-sun{50%{box-shadow:0 0 0 27px #ffb26b2e,0 0 0 60px #ffb26b1f,0 0 150px 66px #ff9f5e60}}
 .o .fsky-cloud{position:absolute;fill:#8d6bb4;opacity:.82;animation:o-drift 200s linear infinite}
 .o .fsky-cloud.c0{width:190px;left:68%;top:6%}.o .fsky-cloud.c1{width:110px;left:4%;top:22%;animation-duration:260s}.o .fsky-cloud.c2{width:150px;left:78%;top:31%;fill:#d77a9d;opacity:.7;animation-duration:230s}
@@ -70,7 +72,8 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 /* a thing by its drawing: the drawing on the left, its name and what it is beside it */
 .o-things{margin:0 0 16px;padding:0}
 .o-thing{position:relative;min-height:54px;margin:0 0 20px;padding-left:64px}.o-thing-art{position:absolute;left:0;top:-3px}
-.o-thing dt{font-family:var(--big);font-weight:800;font-synthesis:none;font-size:calc(23px/var(--big-k));line-height:1.12;margin:0 0 3px;color:var(--num)}.o-thing dd{margin:0}
+.o-thing :is(dt,.o-thing-t){display:block;font-family:var(--big);font-weight:800;font-synthesis:none;font-size:calc(23px/var(--big-k));line-height:1.12;margin:0 0 3px;color:var(--num)}.o-thing dd,.o-thing-b p{margin:0}.o-thing dt,.o-thing-t,.o-thing dd,.o-thing-b{overflow-wrap:anywhere}
+.o-thing-w{display:flex;align-items:center}
 
 /* a tablet: the wide picture, not taller than half a window */
 @media(min-width:560px){
