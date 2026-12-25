@@ -71,38 +71,39 @@ afterEach(() => { globalThis.fetch = realFetch; install.close(); });
 const trencher = (vault: Address, more = {}) => grantOf(ACCOUNT_A, { grantFeatures: [GRANT_TRENCHER], trencherVaultAddress: vault, trencherFactoryAddress: FACTORY, ...more });
 
 describe("which vault it is", () => {
+  const here = { chainId: 4663, hosted: true };
   const hold = (vault: Address, more = {}) => getGrantStore("spot").put(OWNER_A, trencher(vault, more));
 
   it("the one the permission we hold for this account names", async () => {
     await hold(NAMED);
-    assert.equal(await newCoinVaultOf(ACCOUNT_A, 4663), NAMED);
+    assert.equal(await newCoinVaultOf(ACCOUNT_A, here), NAMED);
   });
 
   it("it still stands when the chain does not answer, and gives way when the chain says that it is somebody else's", async () => {
     await hold(NAMED); silent = true;
-    assert.equal(await newCoinVaultOf(ACCOUNT_A, 4663), NAMED);
+    assert.equal(await newCoinVaultOf(ACCOUNT_A, here), NAMED);
     silent = false; vaultOwner = ACCOUNT_B;
-    assert.equal(await newCoinVaultOf(ACCOUNT_A, 4663), FROM_FACTORY);
+    assert.equal(await newCoinVaultOf(ACCOUNT_A, here), FROM_FACTORY);
   });
 
   it("a permission counts for its own account and its own network alone", async () => {
     await getGrantStore("spot").put(OWNER_B, { ...trencher(NAMED), smartAccount: ACCOUNT_B });
-    assert.equal(await newCoinVaultOf(ACCOUNT_A, 4663), FROM_FACTORY, "somebody else's names nothing for this one");
+    assert.equal(await newCoinVaultOf(ACCOUNT_A, here), FROM_FACTORY, "somebody else's names nothing for this one");
     await hold(NAMED, { chainId: 46630 });
-    assert.equal(await newCoinVaultOf(ACCOUNT_A, 4663), FROM_FACTORY);
-    assert.equal(await newCoinVaultOf(ACCOUNT_A, 46630), null, "there are none on the test network");
+    assert.equal(await newCoinVaultOf(ACCOUNT_A, here), FROM_FACTORY);
+    assert.equal(await newCoinVaultOf(ACCOUNT_A, { ...here, chainId: 46630 }), null, "there are none on the test network");
   });
 
   it("after a stop there is no permission, and the factory says it", async () => {
     await getGrantStore("spot").remove(OWNER_A);
-    assert.equal(await newCoinVaultOf(ACCOUNT_A, 4663), FROM_FACTORY);
+    assert.equal(await newCoinVaultOf(ACCOUNT_A, here), FROM_FACTORY);
   });
 
   it("nobody can say it when the factory does not answer, is not there, is not the one we know, or this build has none", async () => {
     await getGrantStore("spot").remove(OWNER_A);
-    for (const trouble of [() => { silent = true; }, () => { silent = false; factoryCode = "0x"; }, () => { factoryCode = "0x6001"; }]) { trouble(); assert.equal(await newCoinVaultOf(ACCOUNT_A, 4663), null); }
+    for (const trouble of [() => { silent = true; }, () => { silent = false; factoryCode = "0x"; }, () => { factoryCode = "0x6001"; }]) { trouble(); assert.equal(await newCoinVaultOf(ACCOUNT_A, here), null); }
     factoryCode = CODE;
-    assert.equal(await newCoinVaultOf(ACCOUNT_A, 4663, null), null);
+    assert.equal(await newCoinVaultOf(ACCOUNT_A, here, null), null);
   });
 });
 

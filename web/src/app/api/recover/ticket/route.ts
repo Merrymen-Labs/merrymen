@@ -147,7 +147,7 @@ export async function POST(req: Request) {
   // AND THE VAULT FOR NEW COINS, by the same rules: decided here, from the
   // permission we hold for this account or from the factory, and a failure names
   // none. A Perps wallet never has one. Asked beside the class vaults, not after them.
-  const newCoins = wallet === "spot" ? newCoinVaultOf(smartAccount, chainId).catch(() => null) : null;
+  const newCoins = wallet === "spot" ? newCoinVaultOf(smartAccount, { chainId, hosted: isHostedMode() }).catch(() => null) : null;
   const chain = chainId === robinhoodChain.id ? robinhoodChain : robinhoodTestnet;
   for (const factory of [PONS_CLASS_VAULT_FACTORY_V2[chainId], PONS_CLASS_VAULT_FACTORY[chainId]]) {
     if (!factory) continue;

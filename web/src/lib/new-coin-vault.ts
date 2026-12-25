@@ -12,10 +12,11 @@
  * the rest of the withdrawal goes, and what lies in such a vault is named as
  * staying behind.
  *
- * Server only: it opens the store of permissions.
+ * Server only: it opens the store of permissions. Which mode the server runs in
+ * is the route's to know (client-env.test.ts), so the caller says it.
  */
 import { createPublicClient, type Address } from "viem";
-import { grantTrencher, isHostedMode, robinhoodChain, TRENCHER_VAULT_ABI, type StoredGrant } from "@merrymen/core";
+import { grantTrencher, robinhoodChain, TRENCHER_VAULT_ABI, type StoredGrant } from "@merrymen/core";
 import { getGrantStore } from "@merrymen/grant-store";
 import { webChainRead } from "./chain-read";
 import { LOCAL, readOwnAgent } from "./own-agent";
@@ -27,14 +28,14 @@ const WAIT_MS = 8_000, ONE_MS = 4_000;
 
 export async function newCoinVaultOf(
   account: Address,
-  chainId: number,
+  { chainId, hosted }: { chainId: number; /** Many owners on one server, or one on their own machine. */ hosted: boolean },
   /** The one this build was made for, when it was made for one. */
   factory: Address | null = (TRENCHER_FACTORY as Address | undefined) ?? null,
 ): Promise<Address | null> {
   // The factory and every vault it made are on the main network alone.
   if (chainId !== robinhoodChain.id) return null;
   const client = createPublicClient({ chain: robinhoodChain, transport: webChainRead() }), left = budget(WAIT_MS);
-  const named = await within(left(ONE_MS), namedVault(account), () => null).catch(() => null);
+  const named = await within(left(ONE_MS), namedVault(account, hosted), () => null).catch(() => null);
   if (named) {
     const owner = await within(left(ONE_MS), client.readContract({ address: named, abi: TRENCHER_VAULT_ABI, functionName: "owner" }), () => null).catch(() => null);
     // No answer is not "it is somebody else's": the permission stands until the chain says otherwise.
@@ -46,14 +47,13 @@ export async function newCoinVaultOf(
     .catch(() => null);
 }
 
-async function namedVault(account: Address): Promise<Address | null> {
-  const grant = await storedPermission(account);
+async function namedVault(account: Address, hosted: boolean): Promise<Address | null> {
+  const grant = hosted ? await permissionOf(account) : (await readOwnAgent(LOCAL)).grant;
   const theirs = grant?.smartAccount?.toLowerCase() === account.toLowerCase() && grant.chainId === robinhoodChain.id;
   return theirs ? (grantTrencher(grant)?.vault ?? null) : null;
 }
 
-async function storedPermission(account: Address): Promise<StoredGrant | null> {
-  if (!isHostedMode()) return (await readOwnAgent(LOCAL)).grant;
+async function permissionOf(account: Address): Promise<StoredGrant | null> {
   const store = getGrantStore("spot"), tenant = await store.tenantForAccount(account);
   return tenant ? store.get(tenant) : null;
 }
