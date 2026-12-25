@@ -22,8 +22,7 @@ import { describe, it } from "node:test";
 /** The sign-out: which session ends first, then its button. */
 const SIGNOUT = readFileSync(new URL("../world/logic/useSignOut.ts", import.meta.url), "utf8")
   + readFileSync(new URL("./SignOut.tsx", import.meta.url), "utf8");
-const APP = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
-const WALLET = readFileSync(new URL("./screens/Wallet.tsx", import.meta.url), "utf8");
+const place = (path: string) => readFileSync(new URL(`../world/places/${path}`, import.meta.url), "utf8");
 /** The sign-in: what it knows and proves, then what it draws. */
 const PRIVY = readFileSync(new URL("../world/logic/usePrivySignIn.ts", import.meta.url), "utf8")
   + readFileSync(new URL("./PrivySignIn.tsx", import.meta.url), "utf8");
@@ -74,26 +73,24 @@ describe("sign out ends the browser session too", () => {
 });
 
 describe("sign out is findable, and says who you are", () => {
-  it("is on the account tab AND on the wallet page", () => {
-    // /grant is titled "Wallet & permissions" and is where anyone changing
-    // accounts arrives. It had no sign-out at all — which is how this was
-    // reported: "no logout button".
-    assert.match(APP, /<SignOut/);
-    assert.match(WALLET, /<SignOut/);
+  it("is on the page about me, in Settings, and wherever another sign-in is what is needed", () => {
+    // Whoever wants another account comes by the page about money, and once
+    // found no sign-out there at all: that is how this was reported, "no
+    // logout button". It is asked before it is done, and sends nothing but
+    // the end of the session: world/places/money/account.test.ts.
+    for (const path of ["money/account.tsx", "money/out-door.tsx", "settings/things/account.tsx", "first/decide.tsx"]) assert.match(place(path), /useSignOut\(\{/, path);
+    // From the permission and from the money one touch leads there.
+    assert.match(place("money/permission.tsx"), /href="\/you#keys"/);
+    assert.match(place("money/keys.tsx"), /href="\/you"/);
+    assert.match(place("money/front.tsx"), /href="\/you"/);
   });
 
   it("shows the signed-in address, which no screen used to", () => {
     // The tenant address is the one fact that says which account you are
     // operating, and the owner had to be told it out of an API response.
-    assert.match(APP, /signed in as <code>\{account\.session\.address\}<\/code>/);
-    assert.match(WALLET, /signed in as <code>\{session\.address\}<\/code>/);
-  });
-
-  it("shows the ADDRESS only — never a key", () => {
-    // /api/auth/session returns {hosted,address} and nothing else. The wallet
-    // page holds an owner recovery key elsewhere in its state; it must not be
-    // anywhere near this block.
-    const block = WALLET.slice(WALLET.indexOf("grant-session"), WALLET.indexOf("desync banner"));
-    assert.doesNotMatch(block, /ownerKey|privateKey|recovery|secret/i);
+    // That it stands there whole, and that no key does, is held where the page
+    // is drawn: "the address of the sign-in is behind a word" and "whoever
+    // keeps a key here is told that it stays" in world/places/money/account.test.ts.
+    assert.match(place("money/account.tsx"), /<Address value=\{session\.address\}/);
   });
 });

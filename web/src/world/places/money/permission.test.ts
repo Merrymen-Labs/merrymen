@@ -9,7 +9,7 @@ import { act } from "react";
 import { BOX, GRANT, ME, NOW, settle, type Standing } from "./stand-in";
 import { has, hasNot, nothing, OTHER, paper, sec, when, writes, type Page, type Server } from "./stand-in-papers";
 import { key, toldBy, wait } from "../../kit/test-hand";
-import { WALL_TOO_WIDE } from "@merrymen/core";
+import { GRANT_V4_ADAPTER, WALL_TOO_WIDE } from "@merrymen/core";
 import { CONSENT } from "./consents";
 import { MONEY } from "./words";
 
@@ -20,6 +20,13 @@ describe("what stands there", () => {
     has(p, "I may spend $10 on one buy and $50 in a day, until 23 January.", "The account itself says no", "to more than $10 on one buy", "Our software counts the rest", "At most 24 trades in 24 hours.", "once I'm 5% below my best I buy nothing more"); assert.ok(p.find("Renew it")); assert.ok(p.find("Edit signed limits")); nothing(p);
   }));
   it("what is on the list is one touch away, with the key and the network", () => paper({}, async (p) => { hasNot(p, "Every stock coin we know."); await p.tap("What is on the list"); has(p, "Every stock coin we know.", "Taking money out is not on it.", "The key I trade with", "Signed for Robinhood Chain."); }));
+  it("the contract for Uniswap v4 that was sealed stands there whole; and what renewing would do about it is said, also where it can do nothing", async () => {
+    const sealed = "0x0000000000000000000000000000000000000abc", v4 = { ...GRANT, grantFeatures: [...(GRANT.grantFeatures ?? []), GRANT_V4_ADAPTER], v4AdapterAddress: sealed }, list = (more: object, settings: object, words: string[], not: string[] = []) => paper({ status: { grant: { ...GRANT, ...more } } }, async (p) => { await p.tap("What is on the list"); has(p, ...words); hasNot(p, ...not); nothing(p); }, { grant: { ...GRANT, ...more }, settings });
+    await list(v4, { v4AdapterAddress: sealed }, ["Uniswap v4, through a contract made for it. I check that it exists before I use it.", "The contract for Uniswap v4", ...sealed.slice(2).match(/.{4}/g)!], ["Settings names another contract"]);
+    await list(v4, { v4AdapterAddress: OTHER }, ["Settings names another contract for Uniswap v4 by now. Renewing takes that one. Check first that it is the one you mean."]);
+    await list({}, { v4AdapterAddress: OTHER }, ["it is not in this permission yet. Renewing adds it."]);
+    await list({}, {}, ["Uniswap v4 is not on it. Renewing adds it only once Settings names a contract for it."]);
+  });
   it("one that doesn't hold says what is wrong with it, and its numbers only as the last ones", async () => {
     for (const [rule, words, href] of [["expired", "My permission has ended", null], ["dead-policy", "I need a new permission.", null], ["grant-too-wide", "My permission covers too much.", null], ["wrong-chain", "My permission is for another network.", "/grant?chain=4663#resign"]] as const) await paper(rule === "expired" ? { status: { grant: { ...GRANT, expiresAt: sec(NOW) - 3600 } } } : { rule }, (p) => { has(p, rule === "expired" ? "My permission ended on" : words, "This is what you signed last: I may spend $10 on one buy"); const renew = p.find("Renew it"); assert.ok(renew, rule); if (href) assert.equal(renew.getAttribute("href"), href); hasNot(p, "in the last 24 hours"); nothing(p); });
   });
