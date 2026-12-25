@@ -321,8 +321,9 @@ is not drawn at all, and writing works as before.
 
 The sentences that never change are recorded and lie in the app. They need
 nothing from you. With these variables an owner can hear new ones as well: a
-trade with its reason, an answer in the talk. Each owner switches that on in
-Settings, beside the company's name. Then `web` sends the sentence to that
+trade with its reason, an answer in the talk. The voices speak English, so only
+owners who use the app in English are offered it, and each of them switches it on
+in Settings, beside the company's name. Then `web` sends the sentence to that
 company and hands the sound back, and the words stand on the page as before.
 Without the first variable nobody is asked and nothing is sent.
 

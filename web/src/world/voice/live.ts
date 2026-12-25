@@ -6,7 +6,7 @@
  * A longer text is asked for a sentence or two at a time, so that its beginning is heard at once: the next piece is fetched
  * while the one before is spoken. Whatever goes wrong, the words stand on the page, and the small sound is there as before.
  */
-import { mayLeave, restFor } from "./allowed";
+import { find, mayLeave, restFor, wanted } from "./allowed";
 import { known, open, say as recorded, speak, type Got } from "./player";
 import type { Body, Told } from "./types";
 
@@ -48,8 +48,8 @@ async function get(who: Body, text: string): Promise<{ got: Got; secs: number; w
   const r = await fetched(who, text), g = r && (await open(`speak:${who}:${text}`, r.data)); return g ? { got: g, secs: g.b.duration - g.from, words: r.words.map((w) => Math.max(0, w - g.from)) } : null;
 }
 
-/** Is there nothing to send, because it was recorded, or nobody to send it to? */
-const here = (who: Body, text: string) => { const v = known(who); return !v || !!v.lines[text] || v.same?.[text] !== undefined || !mayLeave(); };
+/** Is there nothing to send, because it was recorded, or nobody to send it to? Where the owner has said yes and the server has not answered yet, it is asked for the next time. */
+const here = (who: Body, text: string) => { const v = known(who); if (!v || v.lines[text] || v.same?.[text] !== undefined) return true; if (mayLeave()) return false; if (wanted()) void find(); return true; };
 /** The same as the player's `say`, for any words. */
 export function say(who: Body, text: string, o: Told, patience: number, most: number): () => void {
   const bits = here(who, text) ? [] : pieces(text, most); if (!bits.length) return recorded(who, text, o, patience); let over = false, stop = () => {};

@@ -5,6 +5,7 @@
  * the owner, who has read the company's name first. The owner's yes belongs to that name: another company asks anew.
  */
 import { useEffect, useSyncExternalStore } from "react";
+import { english } from "./small";
 
 const KEY = "merrymen.speak", ASK_AGAIN_MS = 60_000;
 type Can = { on: boolean; service: string | null };
@@ -21,13 +22,13 @@ export function find(): Promise<void> {
 }
 /** The owner has said yes to somebody, on another day perhaps. Only then is the server asked by itself. */
 export const wanted = () => agreedTo() !== null;
-export const mayLeave = () => !!can?.on && can.service !== null && agreedTo() === can.service && performance.now() > restsTill;
+export const mayLeave = () => english() && !!can?.on && can.service !== null && agreedTo() === can.service && performance.now() > restsTill;
 /** The server, or the company behind it, has had enough for so long. */
 export function restFor(seconds: number) { restsTill = Math.max(restsTill, performance.now() + seconds * 1000); }
 /** False when this browser keeps nothing: then it stays off. */
 export function agree(yes: boolean): boolean { try { if (yes && can?.service) localStorage.setItem(KEY, can.service); else localStorage.removeItem(KEY); } catch { /* a private window */ } tellAll(); return agreedTo() !== null; }
 
-const hear = (f: () => void) => { ears.add(f); return () => { ears.delete(f); }; }, now = () => (can?.on && can.service ? `${agreedTo() === can.service ? "+" : "-"}${can.service}` : "");
+const hear = (f: () => void) => { ears.add(f); return () => { ears.delete(f); }; }, now = () => (english() && can?.on && can.service ? `${agreedTo() === can.service ? "+" : "-"}${can.service}` : "");
 /** `service` is null where nobody could give a voice to a new sentence: then there is nothing to ask the owner. */
 export function useAllowed(): { service: string | null; yes: boolean } { useEffect(() => { void find(); }, []); const s = useSyncExternalStore(hear, now, () => ""); return { service: s.slice(1) || null, yes: s[0] === "+" }; }
 export function forgetAllowedForTest() { can = null; asking = null; askedAt = restsTill = -Infinity; ears.clear(); }

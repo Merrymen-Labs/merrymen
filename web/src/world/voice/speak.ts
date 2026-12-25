@@ -10,6 +10,7 @@
  */
 import { engine, isSoundOn, softer } from "../kit/ears";
 import { seedOf } from "../kit/hand";
+import { english } from "./small";
 import type { Body, Utter } from "./types";
 
 type Player = typeof import("./player"); type Live = typeof import("./live");
@@ -19,8 +20,6 @@ const holds = new Set<symbol>(), ASKED = 'dialog[open],[role="dialog"]';
 const must = () => holds.size > 0 || (typeof document !== "undefined" && (document.hidden || document.querySelector(ASKED) !== null));
 /** What nobody asked for is heard only while somebody is there: so long after their last touch. */
 const THERE_MS = 150_000, touch = () => { touchedAt = performance.now(); };
-/** Whoever has picked another language hears no English sentence, also where the page itself is still in English: only the sounds without words. */
-const english = () => typeof document === "undefined" || /^(en\b|$)/i.test(document.documentElement.lang);
 
 const fetchPlayer = () => (coming ??= Promise.all([import("./player"), import("./live")]).then(([m, l]) => { player = m; live = l; if (l.wanted()) void l.find(); globalThis.document?.addEventListener?.("visibilitychange", () => { if (document.hidden) hush(); }); touch(); for (const e of ["pointerdown", "keydown"]) globalThis.window?.addEventListener?.(e, touch, { capture: true, passive: true }); return m; }, () => { coming = null; return null; }));
 /** Somebody is heard, or nobody any more. While they are, it is asked eight times a second whether they still may. */
@@ -89,8 +88,6 @@ export function babble(text: string, o: {
   patience?: number;
   /** These are the agent's own words to its owner: where nobody recorded them and the owner has said yes, about so many letters of them are given a voice now (`live.ts`). */
   any?: number;
-  /** They come in whatever language they were asked for in, like an answer in the talk: so they are said to whoever reads another one, too. */
-  theirs?: boolean;
   onSyllable?: (at: number, len: number) => void; /** `cut`: it was made to stop before its end. */ onEnd?: (cut: boolean) => void;
 } = {}): () => void {
   talking?.stop(); let p = may(); const body = o.body ?? who; let over = false, timer: ReturnType<typeof setTimeout> | undefined, voice = () => {};
@@ -100,7 +97,7 @@ export function babble(text: string, o: {
     const next = () => { if (over) return; const s = list[i++]; if (!s) { end(); return; } o.onSyllable?.(s.at, s.len); timer = setTimeout(next, pace + s.rest); }; timer = setTimeout(next, 0);
     if (p && body && !cry && performance.now() - heardAt > REST_MS) utter(remark(text), { body });
   };
-  const start = (patience?: number) => { if (over) return; const all = o.any && live && (english() || o.theirs) ? o.any : 0; if (!p || !body || (!all && !english())) return write(); const at = [...text.matchAll(/\S+/g)]; const told = { word(i: number) { const w = at[i]; if (w && !over) o.onSyllable?.(w.index, w[0].length); }, end, none: write }; voice = all ? live!.say(body, text, told, patience ?? 0.45, all) : p.say(body, text, told, patience); };
+  const start = (patience?: number) => { if (over) return; if (!p || !body || !english()) return write(); const at = [...text.matchAll(/\S+/g)]; const told = { word(i: number) { const w = at[i]; if (w && !over) o.onSyllable?.(w.index, w[0].length); }, end, none: write }; voice = o.any && live ? live.say(body, text, told, patience ?? 0.45, o.any) : p.say(body, text, told, patience); };
   // Whoever has only just switched sound on has no player yet. Where the words stand there already, it is waited for.
   if (p || !o.patience || !body || !isSoundOn() || must() || !engine()) start(o.patience); else {
     const till = performance.now() + o.patience * 1000; let begun = false; const go = () => { if (begun || over) return; begun = true; clearTimeout(timer); p = may(); start(Math.max(0.1, (till - performance.now()) / 1000)); }; timer = setTimeout(go, o.patience * 1000); void fetchPlayer().then(go);

@@ -67,7 +67,7 @@ Anybody may ask. What was recorded (`voice/`) needs neither this nor the next on
 ```
 
 - `on: false` comes with `why: "speak-off"` (the usual case), `"speak-not-configured"` (switched on, no key) or `"speak-resting"` (the company refused the key or the bill in the last five minutes; ask again later).
-- Nothing is sent before the owner has said yes beside the name in `service`. `voice/allowed.ts` keeps that yes, in this browser and for this company only. Another company asks anew.
+- Nothing is sent before the owner has said yes beside the name in `service`. `voice/allowed.ts` keeps that yes, in this browser and for this company only. Another company asks anew. Whoever has picked another language is not asked at all: the voices speak English, and there only the sounds without words are heard.
 
 ## `POST /api/speak`: one sentence with its sound
 

@@ -18,3 +18,5 @@ export function breathOf(a: Act): Utter | null { return a.practice || a.short ? 
 export const ownLine = (a: Act) => !a.from && a.kind !== "said" && !a.practice && !a.short;
 /** About so many letters of what is said during an act are given a voice: a quarter of a minute. */
 export const ACT_LETTERS = 240;
+/** Whoever has picked another language hears no sentence, also where the page itself is still in English: only the sounds without words. The voices speak English, and nobody has heard them speak anything else. */
+export const english = () => typeof document === "undefined" || /^(en\b|$)/i.test(document.documentElement.lang);
