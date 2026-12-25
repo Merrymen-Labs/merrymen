@@ -1938,7 +1938,7 @@
  "coin.low": "mínimo",
  "coin.landReading": "Estoy mirando cómo fue.",
  "coin.landNoPool": "Todavía no tiene un pool real, así que no hay precios que recorrer.",
- "coin.landLimited": "El índice de precios nos pide esperar. Es problema nuestro, no de esta moneda. Dale un minuto.",
+ "coin.landLimited": "Se pidieron demasiados precios a la vez. Es problema nuestro, no de esta moneda. Dale un minuto.",
  "coin.landUnreadable": "El índice de precios dijo algo que no pudimos leer. Arreglarlo nos toca a nosotros.",
  "coin.landUnreached": "Ahora mismo no pudimos conectar con el índice de precios. Es problema nuestro, no de esta moneda.",
  "coin.landMismatch": "Este pool cuenta su precio para el otro lado del par, así que no hay imagen de esto como {coin}.",
