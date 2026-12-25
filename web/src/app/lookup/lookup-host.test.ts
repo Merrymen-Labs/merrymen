@@ -32,7 +32,9 @@ test("the lookup page sits on the class that defines the colours it uses", () =>
   const palette = /\n\.mw\{[^}]*--ink:[^}]*\}/.exec(world)?.[0] ?? "";
   assert.ok(palette, "found the palette");
   const own = read("../../world/places/outside/outside.css");
-  const said = new Set([...`${palette}${own}`.matchAll(/(--[a-z0-9-]+):/g), ...shell.matchAll(/(--[a-z0-9-]+):/g)].map((m) => m[1]!));
+  // The lantern's light is placed by the page only where somebody carries one.
+  const lantern = renderToStaticMarkup(createElement(Outside, { title: "What is in this account?", who: "lantern" }));
+  const said = new Set([...`${palette}${own}`.matchAll(/(--[a-z0-9-]+):/g), ...`${shell}${lantern}`.matchAll(/(--[a-z0-9-]+):/g)].map((m) => m[1]!));
   const missing = [...new Set([...own.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]!))].filter((v) => !said.has(v));
   assert.deepEqual(missing, []);
 });
