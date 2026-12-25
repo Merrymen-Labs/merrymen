@@ -6,6 +6,7 @@
  * (`world.ts`) and a painted one that stands still (`still.ts`) for machines that cannot draw it.
  */
 import type { Look } from "../look";
+import type { Move } from "./moves";
 
 /** Home is the land, the market is up in the oak, the fire is to the left, the money is under the grass, his tent is to the right. */
 export type PlaceId = "home" | "market" | "agents" | "money" | "settings";
@@ -40,10 +41,6 @@ export type Act = {
 export type Seat = { id: string; look: Look; doing: "awake" | "asleep" | "quiet"; mine?: boolean };
 
 export type Facts = {
-  /** The iron lantern's flame: how the permission is. */
-  days: { left: number | null; state: "lit" | "low" | "dark" | "unknown" };
-  /** The stepping stones before a first trade, and the one he stands on. */
-  stones: { done: boolean[]; at: number } | null;
   /** The market's sky. `up` is the change in the chosen window (0.42 is 42%); null hangs apart, never at the line. */
   sky: { lit: boolean; things: { id: string; tag: string; seed: string; kind: "coin" | "stock"; up: number | null; size: 1 | 2 | 3; light: 0 | 1 | 2 | 3; mine?: boolean }[] };
   /** One coin's closing prices as land. A gap in them is a hole in it. `at` is how far along he stands, 0 to 1. */
@@ -61,10 +58,16 @@ export type Facts = {
   /**
    * His tent: which thing stands in front, and the two locks of the gate. `turn` is added to the way he faces before the
    * mirror (radians, from the finger). `draw` is how far the bow is drawn, 0 to 1; left out, he draws it by himself. A
-   * higher `shot` lets the arrow go, a higher `ring` rings the bell.
+   * higher `shot` lets the arrow go, a higher `ring` rings the bell, a higher `move.n` has him do that movement once before
+   * the mirror. What the first word about the tent says is where these begin.
    */
-  tent: { front: string; locks: [boolean | null, boolean | null]; turn?: number; draw?: number | null; shot?: number; ring?: number };
+  tent: { front: string; locks: [boolean | null, boolean | null]; turn?: number; draw?: number | null; shot?: number; ring?: number; move?: { n: number; name: Move } };
 };
+
+/** What can be played with him. None of it touches money: nothing is bought, counted, saved or won by it. */
+export type ToyName = "poke" | "stroke" | "tickle" | "lift" | "throw" | "circle" | "clap" | "walk" | "race" | "acorn" | "apple" | "leaf" | "scarf";
+/** For the words on the page: it began, it is over, he has had enough of it for a minute, or it may not begin now. */
+export type ToyNews = { toy: ToyName; is: "on" | "over" | "tired" | "no" | "caught"; /** It was the big one, whom nobody lifts. */ big?: true };
 
 export type Point = { x: number; y: number; /** In front of the camera and drawn. */ in: boolean; /** Page pixels for one body height there. */ unit: number };
 
@@ -86,8 +89,14 @@ export interface World {
   headAt(id: string, out?: Point): Point | null;
   /** Called after every picture, for whatever hangs on such a point. Returns how to stop. */
   each(f: () => void): () => void;
-  /** A finger on the picture. Answers what lies under it, if anything does. */
-  poke(kind: "down" | "move" | "up" | "tap", x: number, y: number): string | null;
+  /** A finger on the picture. Answers what lies under it, if anything does. "off": something else has taken the finger away. */
+  poke(kind: "down" | "move" | "up" | "tap" | "off", x: number, y: number): string | null;
+  /** What a finger may do with him now: everything, only poke him, or nothing at all, which is so while anything serious is on the page. An act needs no word from here: it always goes first. */
+  toys(may: "all" | "poke" | null): void;
+  /** The same toys for whoever has no finger on the picture. False when it may not begin now. */
+  toy(name: ToyName): boolean;
+  /** Hears what he is being played with. Returns how to stop. */
+  onToy(f: (n: ToyNews) => void): () => void;
   /** A finger or a pointer rests on this one, until null. */
   hold(id: string | null): void;
   /** At the fire: this one stands up and holds the coin out, until somebody else does or it is null. */

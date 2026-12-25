@@ -19,3 +19,7 @@
 .f[data-lay="low"] .home-sky { right: auto; left: max(1.5vw, calc(50vw - 690px)); width: min(34vw, 520px); padding-top: 21vh; } .f[data-lay="low"] .home-sky .mw-big { --big-max: 138px; max-width: none; } .f[data-lay="low"] .home-under { font-size: 17px; max-width: 420px; }
 @media (max-height: 640px) { .home-under { margin-top: 3px; } }
 .home-do > .home-wind { flex: 0 1 300px; min-width: 200px; }
+
+/* playing: the picture takes the whole gesture, the words lie along the foot */
+.play-hand { position: absolute; left: 0; top: 0; right: var(--wall, 0px); bottom: 0; z-index: 4; touch-action: none; cursor: grab; } .play-hand:active { cursor: grabbing; }
+.f:not([data-wide]) .play { padding-top: 26px; } .play .mw-say { min-height: 1.1em; } .play-words { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px clamp(14px, 6.4vw, 26px); margin-top: 10px; } .f[data-lay="wall"] .play-words { gap: 8px 30px; margin-top: 20px; } .f[data-lay="low"] .play-words { justify-content: flex-start; }

@@ -24,7 +24,7 @@ export type Side = "L" | "R";
 export type Look = { body: "robin" | "wren" | "john"; dyes: Dyes; face: FaceLook; worn?: readonly WornWord[] };
 type Play = { f: Frames; t: number; speed: number; done?: () => void; over: boolean };
 type Part = "arms" | "armL" | "armR" | "head" | "top";
-type Hang = { bone: number; len: number; dir: [number, number, number]; k: number; d: number; g: number; r: number; tail: Float64Array; was: Float64Array; thigh: number; fwd: number; back: number; trunk: boolean; soft: number; /** Hangs down the whole back. */ long: boolean };
+type Hang = { name: string; bone: number; len: number; dir: [number, number, number]; k: number; d: number; g: number; r: number; tail: Float64Array; was: Float64Array; thigh: number; fwd: number; back: number; trunk: boolean; soft: number; /** Hangs down the whole back. */ long: boolean };
 
 const ID = new Matrix4(), Y = new Vector3(0, 1, 0);
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion(), q2 = new Quaternion(), m1 = new Matrix4();
@@ -49,11 +49,15 @@ export class Actor {
   readonly wind = new Vector3();
   /** How much he follows with his head what he looks at. */
   readonly attend = new Spring(1, 1, 5);
+  /** Something that goes through his hair: a line through the world, how thick it is, and how fast it goes. */
+  brush: { at: Vector3; along: Vector3; go: Vector3; r: number } | null = null;
+  /** Something that pulls at one of the things that hang on him (hood, scarf, tip), towards a point of the world. */
+  tug: { of: string; at: Vector3; much: number } | null = null;
   private readonly skel: OwnBones; private readonly ink: ReturnType<typeof skinInk>; private readonly dye: Dye; private readonly front: WebGLRenderTarget; private readonly headM = new Matrix4();
   private readonly B: number; private readonly n: number; private readonly map: number[];
   private readonly tb: Float32Array; private readonly to: Float32Array; private readonly t2: Float32Array;
   private readonly out: Float32Array; private readonly vel: Float32Array; private readonly offX: Float32Array; private readonly offV: Float32Array;
-  private readonly hb = new Float32Array(3); private readonly ho = new Float32Array(3); private readonly hOut = new Float32Array(3); private readonly hVel = new Float32Array(3); private readonly hOffX = new Float32Array(3); private readonly hOffV = new Float32Array(3);
+  private readonly hb = new Float32Array(3); private readonly ho = new Float32Array(3); /** Where the hips of the movement on top go, which nobody reads: the hips belong to the movement below. */ private readonly hx = new Float32Array(3); private readonly hOut = new Float32Array(3); private readonly hVel = new Float32Array(3); private readonly hOffX = new Float32Array(3); private readonly hOffV = new Float32Array(3);
   private readonly loc: Float32Array; private readonly wq: Float32Array; private readonly wp: Float32Array; private readonly big: Uint8Array;
   private base: Play; private top: (Play & { mask: Float32Array }) | null = null; private cut = false; private soft = 0.1;
   private readonly masks: Record<Part, Float32Array>;
@@ -110,7 +114,7 @@ export class Actor {
       const bones = body.names.map((x, i) => [x, i] as const).filter(([x]) => x.replace(/\d+$/, "") === c.b).map(([, i]) => i);
       bones.forEach((b, i) => {
         const a = v2.fromArray(body.pos, b * 3), e = i + 1 < bones.length ? v3.fromArray(body.pos, bones[i + 1]! * 3) : v3.fromArray(c.tip), d = e.clone().sub(a), s = c.b.includes("L") && !c.b.startsWith("hair") ? "L" : "R", skirt = /^(coat|skirt)/.test(c.b), F = /F[LR]$/.test(c.b), S = /S[LR]$/.test(c.b);
-        this.chains.push({ bone: b, len: d.length(), dir: d.normalize().toArray() as [number, number, number], k: c.k * 0.62, d: c.d, g: c.g * 0.62, r: c.r, tail: new Float64Array(3), was: new Float64Array(3), thigh: skirt && c.b !== "skirtB" ? at[`thigh${s}`]! : -1, fwd: i ? 0 : F ? 0.86 : S ? 0.34 : 0.1, back: i ? 0 : F ? 0.25 : S ? 0.28 : 0.72, trunk: /^(tail|cape|scarf|tip|hood)/.test(c.b), soft: /^hair/.test(c.b) ? 0.35 : 1, long: c.b === "tail" && bones.length > 2 });
+        this.chains.push({ name: c.b, bone: b, len: d.length(), dir: d.normalize().toArray() as [number, number, number], k: c.k * 0.62, d: c.d, g: c.g * 0.62, r: c.r, tail: new Float64Array(3), was: new Float64Array(3), thigh: skirt && c.b !== "skirtB" ? at[`thigh${s}`]! : -1, fwd: i ? 0 : F ? 0.86 : S ? 0.34 : 0.1, back: i ? 0 : F ? 0.25 : S ? 0.28 : 0.72, trunk: /^(tail|cape|scarf|tip|hood)/.test(c.b), soft: /^hair/.test(c.b) ? 0.35 : 1, long: c.b === "tail" && bones.length > 2 });
       });
     }
     this.base = { f: body.fitted.get("idle"), t: this.clock, speed: 1, over: false };
@@ -150,7 +154,10 @@ export class Actor {
   /** Closes a hand: 0 as the movement has it, 1 a fist. */
   close(side: Side, much: number) { this.hold[side].to = much; }
   /** Sends a hand to a place in the world, as far as the arm goes. `much` 0 lets it go again. */
-  hand(side: Side, to: Vector3 | null, much = 1) { const r = this.reach[side]; if (to) r.at.copy(to); r.w.to = to ? much : 0; }
+  hand(side: Side, to: Vector3 | null, much = 1, quick = 9) { const r = this.reach[side]; if (to) r.at.copy(to); r.w.to = to ? much : 0; r.w.w = quick; }
+  /** A small turn of one bone on top of whatever he does: a head that leans into a hand, a bow. In radians: forwards, about himself, to his right. It comes and goes on a spring. */
+  bend(bone: string, x: number, y = 0, z = 0, w = 9) { let b = this.bends.get(bone); if (!b) this.bends.set(bone, (b = { x: new Spring(0), y: new Spring(0), z: new Spring(0) })); b.x.to = x; b.y.to = y; b.z.to = z; b.x.w = b.y.w = b.z.w = w; b.x.z = b.y.z = b.z.z = 0.72; }
+  private readonly bends = new Map<string, Record<"x" | "y" | "z", Spring>>();
   wear(look: Look) {
     this.dye.mix(this.gl, this.body, look.dyes);
     const t = this.body.ref[2]!, tips = this.ink.own.uTips.value as Color; if (look.dyes.tips) tips.set(look.dyes.tips); else tips.setRGB(t[1] / 255, t[2] / 255, t[3] / 255, SRGBColorSpace);
@@ -179,7 +186,7 @@ export class Actor {
   private aim(into: Float32Array, hips: Float32Array, ahead: number) {
     const { B, tb, to } = this;
     sample(this.base.f, this.base.t + ahead * this.base.speed, tb, hips, B); into.set(tb);
-    if (this.top) { sample(this.top.f, this.top.t + ahead * this.top.speed, to, this.ho, B); const m = this.top.mask; for (let b = 0; b < B; b++) if (m[b]! > 0) { if (m[b]! >= 1) for (let k = 0; k < 4; k++) into[b * 4 + k] = to[b * 4 + k]!; else mix(into, b * 4, tb, b * 4, to, b * 4, m[b]!); } }
+    if (this.top) { sample(this.top.f, this.top.t + ahead * this.top.speed, to, this.hx, B); const m = this.top.mask; for (let b = 0; b < B; b++) if (m[b]! > 0) { if (m[b]! >= 1) for (let k = 0; k < 4; k++) into[b * 4 + k] = to[b * 4 + k]!; else mix(into, b * 4, tb, b * 4, to, b * 4, m[b]!); } }
   }
   step(dt: number) {
     const { B, out, vel, offX, offV, t2 } = this, tg = this.want;
@@ -220,6 +227,7 @@ export class Actor {
     this.puff = Math.max(0, this.puff - dt * 0.16); const br = Math.sin(this.clock * (1.5 + this.puff * 3.4)) * (0.011 + this.puff * 0.03);
     const lift = (bone: string, x: number, y: number, z: number) => { a3[0] = x; a3[1] = y; a3[2] = z; fromArc(a4, 0, a3, 0); const i = at[bone]! * 4; mul(b4, 0, loc, i, a4, 0); loc.set(b4, i); };
     lift("chest", -br, 0, 0); lift("upperChest", -br * 1.3, 0, 0); lift("neck", br * 1.6, 0, 0); lift("shoulderL", 0, 0, br * 1.5); lift("shoulderR", 0, 0, -br * 1.5);
+    for (const [bone, b] of this.bends) lift(bone, b.x.step(dt), b.y.step(dt), b.z.step(dt));
 
     this.root.updateMatrixWorld(true);
     const M = this.root.matrixWorld;
@@ -308,6 +316,8 @@ export class Actor {
   /** Cloth and hair: every joint pulled back to where it rests, down by its weight, along by the wind, and slowed by the air. */
   private hang(dt: number, M: Matrix4, size: number, joint: (i: number) => void) {
     const { wq, wp, loc, at } = this, bulk = this.host?.bulk ?? 0, fresh = this.fresh || dt <= 0, steps = Math.min(4, Math.max(1, Math.ceil(dt / 0.02))), h = dt / steps, inv = this.inv, wind = v2.copy(this.wind).transformDirection(inv).multiplyScalar(this.wind.length());
+    const br = fresh ? null : this.brush; if (br) { this.b0.copy(br.at).applyMatrix4(inv); this.b1.copy(br.along).transformDirection(inv); this.b2.copy(br.go).transformDirection(inv).multiplyScalar(br.go.length()); }
+    const tug = this.tug; if (tug) this.b3.copy(tug.at).applyMatrix4(inv);
     // Tails are remembered in the world, so moving, turning or jumping drags them behind him by itself.
     for (const c of this.chains) {
       const i = c.bone, p = this.body.par[i]!;
@@ -325,14 +335,16 @@ export class Actor {
         const cos = ex * dx + ey * dy + ez * dz; if (cos < 0.18) { ex += dx * (0.18 - cos) * 1.4; ey += dy * (0.18 - cos) * 1.4; ez += dz * (0.18 - cos) * 1.4; l = Math.hypot(ex, ey, ez) || 1; ex /= l; ey /= l; ez /= l; }
         x = ox + ex * L; y = oy + ey * L; z = oz + ez * L;
         const push = (A: number, B2: number, r: number) => { const ax = wp[A * 3]!, ay = wp[A * 3 + 1]!, az = wp[A * 3 + 2]!, bx = wp[B2 * 3]! - ax, by = wp[B2 * 3 + 1]! - ay, bz = wp[B2 * 3 + 2]! - az, t = clamp(((x - ax) * bx + (y - ay) * by + (z - az) * bz) / (bx * bx + by * by + bz * bz)), qx = x - ax - bx * t, qy = y - ay - by * t, qz = z - az - bz * t, q = Math.hypot(qx, qy, qz); if (q < r && q > 1e-5) { const k = r / q - 1; x += qx * k; y += qy * k; z += qz * k; ex = x - ox; ey = y - oy; ez = z - oz; l = Math.hypot(ex, ey, ez) || 1; x = ox + (ex / l) * L; y = oy + (ey / l) * L; z = oz + (ez / l) * L; } };
+        if (br && c.thigh < 0) { const b = this.b0, u = this.b1, bx = x - b.x, by = y - b.y, bz = z - b.z, t = bx * u.x + by * u.y + bz * u.z, qx = bx - u.x * t, qy = by - u.y * t, qz = bz - u.z * t, q = Math.hypot(qx, qy, qz) || 1e-4; if (q < br.r) { const k = 1 - q / br.r, out = (k * br.r * 0.2) / q; x += qx * out + this.b2.x * h * k; y += qy * out + this.b2.y * h * k; z += qz * out + this.b2.z * h * k; ex = x - ox; ey = y - oy; ez = z - oz; l = Math.hypot(ex, ey, ez) || 1; x = ox + (ex / l) * L; y = oy + (ey / l) * L; z = oz + (ez / l) * L; } }
         if (c.thigh >= 0) push(c.thigh, c.thigh + 1, 0.05 + c.r); else if (c.trunk) push(at.spine!, at.neck!, 0.055 + c.r + (c.long ? bulk : 0));
       }
+      if (tug && !fresh && c.name === tug.of) { const b = this.b3, ex = b.x - ox, ey = b.y - oy, ez = b.z - oz, l = Math.hypot(ex, ey, ez) || 1, k = tug.much; x += (ox + (ex / l) * L - x) * k; y += (oy + (ey / l) * L - y) * k; z += (oz + (ez / l) * L - z) * k; }
       v1.set(x, y, z).applyMatrix4(M); T[0] = v1.x; T[1] = v1.y; T[2] = v1.z; v1.set(px, py, pz).applyMatrix4(M); W[0] = v1.x; W[1] = v1.y; W[2] = v1.z;
       between(c4, 0, dx, dy, dz, x - ox, y - oy, z - oz); mul(b4, 0, c4, 0, a4, 0); wq.set(b4, i * 4); unit(wq, i * 4);
     }
     this.lastH = h || this.lastH; this.fresh = false; void size; void Y;
   }
-  private lastH = 1 / 60;
+  private lastH = 1 / 60; private readonly b0 = new Vector3(); private readonly b1 = new Vector3(); private readonly b2 = new Vector3(); private readonly b3 = new Vector3();
 
   /** How fast this movement carries him if his feet are not to slide, in body heights a second. */
   pace(name: Move): number {

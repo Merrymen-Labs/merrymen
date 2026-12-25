@@ -5,11 +5,11 @@ import { useFrame } from "../../frame/frame";
 import { useNow } from "../../frame/now";
 import Front from "./front";
 
-const Talk = dynamic(() => import("./talk")), Hills = dynamic(() => import("./hills")), Visitor = dynamic(() => import("../first/visitor"));
+const Talk = dynamic(() => import("./talk")), Play = dynamic(() => import("./play")), Hills = dynamic(() => import("./hills")), Visitor = dynamic(() => import("../first/visitor"));
 
 export default function Home() {
   const { here } = useFrame(), { s } = useNow();
-  if (here.page === "talk") return <Talk />;
+  if (here.page === "talk") return <Talk />; if (here.page === "play") return <Play />;
   if (here.page === "holdings" || here.page === "trades" || here.page === "trade" || here.page === "wants") return <Hills />;
   return s.kind === "visitor" ? <Visitor /> : <Front />;
 }

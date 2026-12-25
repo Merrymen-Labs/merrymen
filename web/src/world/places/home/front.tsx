@@ -21,6 +21,7 @@ import { tradesOf } from "../../logic/sentence";
 import { useWords } from "../../words";
 import { SHOW } from "../../words-show";
 import { short, useLines, whenWords } from "./lines";
+import { mayPlay } from "./play/rules";
 import { amountOf, told } from "./said";
 import { stepsOf, stoodOn } from "./steps";
 import { useVisitor, Visit } from "./visit";
@@ -136,9 +137,10 @@ function Sky({ worth, say, nowMs }: { worth: ReturnType<typeof worthOf>; say: Wo
   </InSky>;
 }
 
-/** Touched, he looks up, and for a moment two things can be done with him. */
+/** Touched, he answers with his whole body, and for a moment two things can be done with him. While something is wrong nobody pokes him. */
 function Him({ say }: { say: Words }) {
-  const [on, setOn] = useState(0), left = useRef<ReturnType<typeof setTimeout>>(undefined), { go } = useFrame();
+  const [on, setOn] = useState(0), left = useRef<ReturnType<typeof setTimeout>>(undefined), { go, world, locked } = useFrame(), { s, stop } = useNow(), may = mayPlay({ s, locked: locked !== null, stopping: stop.phase !== "idle", acting: false });
+  useEffect(() => { world.toys(may ? "poke" : null); return () => world.toys(null); }, [world, may]);
   useTouched((id) => { if (id !== "me") { setOn(0); return false; } clearTimeout(left.current); setOn((n) => n + 1); left.current = setTimeout(() => setOn(0), 5000); return true; });
   useEffect(() => () => clearTimeout(left.current), []); if (!on) return null;
   return <><Pin at="me:chest" dx={-104} dy={26} keep={8} className="home-tap"><span className="mw-air"><Gold small onPress={() => go("/home#look")}>{say("look")}</Gold></span></Pin><Pin at="me:chest" dx={104} dy={26} keep={8} className="home-tap"><span className="mw-air"><Gold small onPress={() => go("/home#play")}>{say("play")}</Gold></span></Pin></>;
