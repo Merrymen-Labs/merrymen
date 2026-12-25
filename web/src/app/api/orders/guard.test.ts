@@ -114,7 +114,7 @@ describe("who may place an order", () => {
     // perimeter, which is the same split /api/selftest already draws.
     // In the wallet the request names (?wallet=; absent is Spot), and never the
     // other: agent-for.ts answers null for a grant of the other wallet.
-    assert.match(CODE, /const agent = await agentFor\(req, wallet\);\s*\n\s*if \(!agent\) return NextResponse\.json\(\{ error: "not signed in" \}, \{ status: 401 \}\);/);
+    assert.match(CODE, /const agent = await agentFor\(req, wallet\);\s*\n\s*if \(!agent\) return ownAnswer\(\{ error: "not signed in" \}, \{ status: 401 \}\);/);
     assert.equal((CODE.match(/if \(!agent\) return/g) ?? []).length, 2, "both POST and GET");
   });
 

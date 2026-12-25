@@ -5,7 +5,6 @@
  * with the same weight as landed ones.
  */
 
-import { NextResponse } from "next/server";
 import { isHostedMode, sameBookAsLatest } from "@merrymen/core";
 import { tenantOf } from "@/lib/auth";
 import { withReadDb, fmtEpoch } from "@/lib/ledger";
@@ -13,7 +12,7 @@ import { hostedAgentFor } from "@/lib/agent-for";
 import { readMeasuredMark } from "@/lib/held-marks";
 import { CapitalFlowsWithheld, netFlows, readDistinctFlows } from "@/lib/distinct-flows";
 import { distinctTrades } from "@/lib/distinct-trades";
-import { walletNotSupported } from "@/lib/route-guard";
+import { ownAnswer, walletNotSupported } from "@/lib/route-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -74,18 +73,18 @@ export async function GET(req: Request) {
   let scopeAccount: `0x${string}` | null = null;
   if (isHostedMode()) {
     tenant = tenantOf(req);
-    if (!tenant) return NextResponse.json({ source: "none", agents: [] } satisfies ScoreboardResponse);
+    if (!tenant) return ownAnswer({ source: "none", agents: [] } satisfies ScoreboardResponse);
     // Signed in with no grant yet is an EMPTY board. Leaving the scope null here
     // would fall through to the unscoped query — the customer-list dump.
     scopeAccount = await hostedAgentFor(req, "spot");
-    if (!scopeAccount) return NextResponse.json({ source: "none", agents: [] } satisfies ScoreboardResponse);
+    if (!scopeAccount) return ownAnswer({ source: "none", agents: [] } satisfies ScoreboardResponse);
   }
 
   // Reads go through the ledger driver (read-only sqlite self-hosted, shared
   // Postgres hosted). A missing/locked db → null → an empty board, never a 500.
   // The SQL is dialect-neutral: timestamps are raw epoch formatted by fmtEpoch.
   return withReadDb(async (db) => {
-    if (!db) return NextResponse.json({ source: "none", agents: [] } satisfies ScoreboardResponse);
+    if (!db) return ownAnswer({ source: "none", agents: [] } satisfies ScoreboardResponse);
     let rows: Record<string, unknown>[] = [];
     try {
       rows = (await db
@@ -98,7 +97,7 @@ export async function GET(req: Request) {
         )
         .all(...(scopeAccount ? [scopeAccount.toLowerCase()] : []))) as Record<string, unknown>[];
     } catch {
-      return NextResponse.json({ source: "sqlite", agents: [] } satisfies ScoreboardResponse);
+      return ownAnswer({ source: "sqlite", agents: [] } satisfies ScoreboardResponse);
     }
 
     const agents: ScoreboardAgent[] = await Promise.all(rows.map(async (row) => {
@@ -327,6 +326,6 @@ export async function GET(req: Request) {
       };
     }));
 
-    return NextResponse.json({ source: "sqlite", agents } satisfies ScoreboardResponse);
+    return ownAnswer({ source: "sqlite", agents } satisfies ScoreboardResponse);
   }, "spot");
 }

@@ -37,11 +37,10 @@
  * component's own relaunch control reopens the tour locally for whoever pressed
  * it, which is exactly who asked.
  */
-import { NextResponse } from "next/server";
 import { tenantOf } from "@/lib/auth";
 import { getTourStore } from "@/lib/tour-store";
 import { TOUR_VERSION } from "@/lib/tour-version";
-import { walletNotSupported } from "@/lib/route-guard";
+import { ownAnswer, walletNotSupported } from "@/lib/route-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -64,16 +63,16 @@ export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
   const tenant = tenantOf(req);
-  if (!tenant) return NextResponse.json({ done: false, signedIn: false } satisfies TourResponse);
+  if (!tenant) return ownAnswer({ done: false, signedIn: false } satisfies TourResponse);
   const params = new URL(req.url).searchParams;
   if ((params.has("tenant") && params.get("tenant")?.toLowerCase() !== tenant.toLowerCase()) || (params.has("version") && params.get("version") !== String(TOUR_VERSION))) {
-    return NextResponse.json({ error: "Tour session changed" }, { status: 409 });
+    return ownAnswer({ error: "Tour session changed" }, { status: 409 });
   }
   try {
-    return NextResponse.json({ done: await getTourStore().done(tenant), signedIn: true, tenant: tenant.toLowerCase(), version: TOUR_VERSION } satisfies TourResponse);
+    return ownAnswer({ done: await getTourStore().done(tenant), signedIn: true, tenant: tenant.toLowerCase(), version: TOUR_VERSION } satisfies TourResponse);
   } catch {
     // An unavailable store is not a fresh tour; the client keeps its local state.
-    return NextResponse.json({ error: "Tour state is temporarily unavailable" }, { status: 503 });
+    return ownAnswer({ error: "Tour state is temporarily unavailable" }, { status: 503 });
   }
 }
 
@@ -81,16 +80,16 @@ export async function POST(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
   const tenant = tenantOf(req);
-  if (!tenant) return NextResponse.json({ done: false, signedIn: false } satisfies TourResponse);
+  if (!tenant) return ownAnswer({ done: false, signedIn: false } satisfies TourResponse);
   const body = await req.json().catch(() => null) as { tenant?: string; version?: number } | null;
   if (body?.tenant !== tenant.toLowerCase() || body?.version !== TOUR_VERSION) {
-    return NextResponse.json({ error: "Tour session or version changed" }, { status: 409 });
+    return ownAnswer({ error: "Tour session or version changed" }, { status: 409 });
   }
   try {
     await getTourStore().markDone(tenant);
-    return NextResponse.json({ done: true, signedIn: true, tenant: tenant.toLowerCase(), version: TOUR_VERSION } satisfies TourResponse);
+    return ownAnswer({ done: true, signedIn: true, tenant: tenant.toLowerCase(), version: TOUR_VERSION } satisfies TourResponse);
   } catch {
     // Keep the client's write pending so a later reload/reconnect can retry.
-    return NextResponse.json({ error: "Tour dismissal could not be saved" }, { status: 503 });
+    return ownAnswer({ error: "Tour dismissal could not be saved" }, { status: 503 });
   }
 }

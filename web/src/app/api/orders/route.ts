@@ -125,7 +125,6 @@
  *   the owner nothing to close.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { NextResponse } from "next/server";
 import { merrymenHome, purposeHome } from "@merrymen/home";
 import { withLocalStateLock } from "../../../../../worker/src/local-state-lock";
 import { isHostedMode, type GrantPurpose } from "@merrymen/core";
@@ -160,7 +159,7 @@ import {
 import { perpsStoodDownBook, perpsWalletRefused, perpsWorkersRun } from "@/lib/perps-enabled";
 import { steadyPace } from "@/lib/pace";
 import { SLOW_ORDER } from "@/lib/pace-words";
-import { walletUnknown } from "@/lib/route-guard";
+import { ownAnswer, walletUnknown } from "@/lib/route-guard";
 import { readWalletParam } from "@/lib/wallet-param";
 
 export const runtime = "nodejs";
@@ -265,25 +264,25 @@ export async function POST(req: Request) {
   // through the grant store — a caller can never name someone else's agent.
   // Self-hosted there is no auth and the localhost middleware is the perimeter.
   const agent = await agentFor(req, wallet);
-  if (!agent) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  if (!agent) return ownAnswer({ error: "not signed in" }, { status: 401 });
 
   let body: OrderBody;
   try {
     body = (await req.json()) as OrderBody;
   } catch {
-    return NextResponse.json({ error: "body is not JSON" }, { status: 400 });
+    return ownAnswer({ error: "body is not JSON" }, { status: 400 });
   }
   // A PERPS ORDER IS AN OBJECT, OR IT IS NOTHING: a JSON `null`, a list or a
   // string is refused before a field is read off it.
   if (wallet === "perps" && (!body || typeof body !== "object" || Array.isArray(body))) {
-    return NextResponse.json({ error: "That is not an order. Nothing was queued." }, { status: 400 });
+    return ownAnswer({ error: "That is not an order. Nothing was queued." }, { status: 400 });
   }
   // FOR THE OWNER WHO CONFIRMED IT, OR NOT AT ALL. The session is whatever
   // this browser held when the request left; the chat card names the owner who
   // tapped, and another wallet signed in since (another tab can do it unseen)
   // places nothing — before the ceiling, which would be the other wallet's.
   if (isHostedMode() && ownerMismatch((body as { owner?: unknown }).owner, tenantOf(req))) {
-    return NextResponse.json({ error: OWNER_CHANGED }, { status: 409 });
+    return ownAnswer({ error: OWNER_CHANGED }, { status: 409 });
   }
   // FOR THE PERPS ACCOUNT THE OWNER REVIEWED, OR NOT AT ALL. The desk and the
   // chat card name the account they showed (`expectedAccount`), and the order
@@ -294,13 +293,13 @@ export async function POST(req: Request) {
   if (wallet === "perps") {
     const expected = (body as { expectedAccount?: unknown }).expectedAccount;
     if (typeof expected !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(expected)) {
-      return NextResponse.json(
+      return ownAnswer(
         { error: "Reload your Perps wallet and review this again: the order does not say which account you reviewed. Nothing was queued." },
         { status: 400 },
       );
     }
     if (expected.toLowerCase() !== agent.toLowerCase()) {
-      return NextResponse.json(
+      return ownAnswer(
         { error: "Your Perps wallet has changed since you reviewed this, so nothing was queued. Review it again.", code: "account-changed" },
         { status: 409 },
       );
@@ -312,7 +311,7 @@ export async function POST(req: Request) {
     wallet === "perps" ? readPerpsWalletOrder(body)
     : namesPerpExit(body) ? { error: SPOT_WALLET_HOLDS_NO_PERPS }
     : readOrder(body);
-  if ("error" in read) return NextResponse.json({ error: read.error }, { status: 400 });
+  if ("error" in read) return ownAnswer({ error: read.error }, { status: 400 });
   const order = read.order;
   // Closing a Perps position is never counted: it can only ever reduce, and nothing may stand before it.
   const slow = isPerpExitPurpose(order.purpose) ? null : (order.side === "sell" ? selling : buying)(req);
@@ -332,7 +331,7 @@ export async function POST(req: Request) {
   // orchestrator wrote for that child: two gates, neither relying on the other.
   const ceiling = await ceilingFor(req, isHostedMode(), wallet);
   if (ceiling > 0 && order.usdgAmount > ceiling) {
-    return NextResponse.json(
+    return ownAnswer(
       { error: `${order.usdgAmount} USDG is over your ${ceiling} USDG limit for a chat order. Raise “One order from a chat” in Settings → How much if you mean it.` },
       { status: 400 },
     );
@@ -354,7 +353,7 @@ export async function POST(req: Request) {
     const practice = await withReadDb((db) => reportedPractice(db, agent), wallet).catch(() => null);
     if (practice === null) {
       const reply = placedResponse({ ok: false, why: "unreachable" }, { id: "", expiresAt, now });
-      return NextResponse.json(reply.body, { status: reply.status });
+      return ownAnswer(reply.body, { status: reply.status });
     }
     if (practice) (order as OrderAsked).practice = true;
   }
@@ -394,11 +393,11 @@ export async function POST(req: Request) {
         );
 
   if (!result.ok && result.why === "account-changed") {
-    return NextResponse.json({ error: "Your Perps wallet changed while this request waited. Nothing was queued; review it again.", code: "account-changed" }, { status: 409 });
+    return ownAnswer({ error: "Your Perps wallet changed while this request waited. Nothing was queued; review it again.", code: "account-changed" }, { status: 409 });
   }
 
   if (!result.ok && result.why === "perps-not-reported") {
-    return NextResponse.json({ error: PERPS_EXIT_NOT_REPORTED }, { status: 409 });
+    return ownAnswer({ error: PERPS_EXIT_NOT_REPORTED }, { status: 409 });
   }
   // THE DEADLINE GOES BACK WITH THE ID — and as a DURATION, so the card waits
   // out this order's own window on its own clock instead of a constant of its
@@ -407,7 +406,7 @@ export async function POST(req: Request) {
   // past the queued row's (same minute bucket), which can only lengthen the
   // wait, never cut it.
   const reply = placedResponse(result, { id, expiresAt, now });
-  return NextResponse.json(reply.body, { status: reply.status });
+  return ownAnswer(reply.body, { status: reply.status });
 }
 
 /**
@@ -441,23 +440,23 @@ export async function GET(req: Request) {
   if (wallet === null) return walletUnknown("Nothing was read.");
   if (wallet === "perps" && !perpsWorkersRun()) return perpsStoodDown("Its orders were not read.");
   const agent = await agentFor(req, wallet);
-  if (!agent) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  if (!agent) return ownAnswer({ error: "not signed in" }, { status: 401 });
   const params = new URL(req.url).searchParams;
   const id = params.get("id") ?? "";
   // FOR THE OWNER WHO CONFIRMED, like POST: the chat's lookup after a lost
   // placement names them, and what is open under another wallet's session
   // (another tab signed it in) would be followed in their thread as theirs.
   if (isHostedMode() && ownerMismatch(params.get("owner"), tenantOf(req))) {
-    return NextResponse.json({ error: OWNER_CHANGED_LOOKUP }, { status: 409 });
+    return ownAnswer({ error: OWNER_CHANGED_LOOKUP }, { status: 409 });
   }
 
   if (!isHostedMode()) {
     // Self-hosted the files ARE the record: there is no orchestrator to ferry a
     // result into a table, so reading the table would answer "none" for an
     // order that had already filled.
-    return NextResponse.json(selfHostedOrderReply(id, id ? readCommandState(purposeHome(wallet), id) : null, Date.now()));
+    return ownAnswer(selfHostedOrderReply(id, id ? readCommandState(purposeHome(wallet), id) : null, Date.now()));
   }
 
   const reply = await withReadDb((db) => readHostedOrder(db, agent, id, Date.now()), wallet).catch(() => LEDGER_UNREADABLE);
-  return NextResponse.json(reply.body, { status: reply.status });
+  return ownAnswer(reply.body, { status: reply.status });
 }

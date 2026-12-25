@@ -1,13 +1,15 @@
 /**
  * WHAT EVERY API ROUTE SHARES BEFORE IT DOES ANYTHING ITS OWN.
  *
- * Four small things, in one neutral module so no route has to import another
+ * Five small things, in one neutral module so no route has to import another
  * route's library to get them (a route file exports only its handlers, and
  * the perps branch kept two of these in its custody module, which every route
  * that wanted a header would then have dragged in):
  *
  * - NO_STORE_HEADERS: per-user answers are never stored by anything between
  *   the server and the owner.
+ * - ownAnswer: the way a route about one person answers, refusals included, so
+ *   that no branch of it can leave those headers out.
  * - perRouteLimiter: a rolling-minute budget per caller, for a route whose
  *   every call is expensive.
  * - walletNotSupported: the refusal every route that is not wallet-aware gives
@@ -22,6 +24,16 @@ import { readWalletParam, WALLET_PARAM } from "./wallet-param";
 
 /** `Cache-Control` for a per-user answer: private, and never stored. */
 export const NO_STORE_HEADERS = Object.freeze({ "Cache-Control": "private, no-store" });
+
+/**
+ * WHAT IS SAID TO ONE PERSON IS KEPT BY NOBODY: JSON with NO_STORE_HEADERS,
+ * whatever it says. What signed-out visitors get from such a route is theirs
+ * too: the same address answers the owner a moment later, and a kept "sign in"
+ * would be shown to somebody who has.
+ */
+export function ownAnswer(body: unknown, init: { status?: number; headers?: Readonly<Record<string, string>> } = {}): NextResponse {
+  return NextResponse.json(body, { ...init, headers: { ...init.headers, ...NO_STORE_HEADERS } });
+}
 
 /**
  * A rolling-minute budget per caller (the tenant hosted, the install

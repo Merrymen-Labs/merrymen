@@ -109,7 +109,7 @@ describe("every holder screen answers an unreadable resolver as unreadable", () 
     const at = src.indexOf("holderWalletFor(tenantOf(req))");
     assert.ok(at > 0);
     const after = src.slice(at, src.indexOf("wallet = resolved.address", at));
-    assert.match(after, /\} catch \{\s*return NextResponse\.json\(view\(\{ why: "unreadable" \}\)\);/);
+    assert.match(after, /\} catch \{\s*return ownAnswer\(view\(\{ why: "unreadable" \}\)\);/);
   });
 
   it("/api/circle: a throw is why 'unreadable' with every balance null", () => {
