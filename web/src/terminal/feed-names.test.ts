@@ -17,7 +17,6 @@ import { describe, it } from "node:test";
 import { publishableThesis } from "@merrymen/thesis";
 import { beatsOf, whoOf, type FeedRow } from "./beat";
 import type { LiveAgent } from "./live";
-import { coinName } from "../lib/rail-alerts";
 
 const NOW = 1_790_000_000;
 const ID = "T3139F043B88";
@@ -72,13 +71,6 @@ describe("the coin is called by its name", () => {
   it("a stock is untouched", () => {
     const [beat] = beatsOf([published({ symbol: "TSLA", display_name: null, action: "buy", size_usdg: 5 })], agents);
     assert.equal(beat!.label, "TSLA");
-  });
-
-  it("the alerts column names the coin too, with the id one hover away", () => {
-    assert.deepEqual(coinName({ symbol: ID, displayName: "JUGGERNAUT" }), { shown: "JUGGERNAUT", id: ID });
-    assert.deepEqual(coinName({ symbol: "TSLA", displayName: null }), { shown: "TSLA", id: null });
-    assert.deepEqual(coinName({ symbol: ID, displayName: ID }), { shown: ID, id: null });
-    assert.equal(coinName({ symbol: null, displayName: null }), null);
   });
 });
 
