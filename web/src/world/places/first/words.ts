@@ -31,9 +31,10 @@ export const FIRST = {
   mRenamed: "I like it. That's me now.", mHear: "Hear me",
 
   // ── connecting ──
-  cLabel: "Connect", cHead: "Connect, so {name} stays yours.", cHeadBack: "Welcome back. Connect as you did before.",
+  cLabel: "Connect", cHead: "Connect, so {name} stays yours.", cHeadBack: "Welcome back. Connect as you did before.", cHeadAny: "Connect.",
   cWhy: "This makes you a wallet: an account for money that only you can open. Next time, come in the same way.",
   cWhyBack: "Take the same way in as the first time. Each of them opens an account of its own.",
+  cWhyAny: "Been here before? Take the same way in as then: each of them opens an account of its own. New here? This makes you a wallet that only you can open.", cMeet: "Meet mine first",
   cEmail: "With email", cX: "With X", cWallet: "Connect wallet",
   cWalletWhy: "Your wallet will ask you to sign one sentence. It proves that it is yours. It pays nothing and allows no trading.",
   cQHave: "I have a wallet already", cAHave: "You can send money from it later. It can't sign in here.",
@@ -70,7 +71,7 @@ export const FIRST = {
   nSells: "For now, new agents may only sell. They buy nothing until Merrymen opens it.",
 
   // ── one yes: three truths, each with one gold word that says more, and everything else behind one line ──
-  yLabel: "One yes", yHead: "This is the whole deal.",
+  yLabel: "One yes", yHead: "This is the whole deal.", yPriceWeek: "First week: nothing.", yPriceDays: "First {free} days: nothing.", yPriceThen: "Then {usd} for {days} days, if you want me to go on.", yPriceNow: "{usd} for {days} days, if you want me to go on.",
   yMay: "{name} may buy and sell {alone}: up to {usd} at once, {day} a day, until {date}.", yMayWord: "by itself",
   yMayWhy: "It won't ask you before a trade. An AI has to say yes to every buy, and it sells by its own rules. Down {fall}% from its best, it stops buying. You can stop it yourself on any page.",
   yMayWhyList: "It won't ask you before a trade. It buys a little at a time, and sells when you tell it to or at a mark you set. Down {fall}% from its best, it stops buying. You can stop it yourself on any page.",

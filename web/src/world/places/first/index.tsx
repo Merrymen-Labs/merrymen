@@ -31,7 +31,7 @@ import { looked, namesOf, onList, sameList } from "./list";
 import { Meet, Says, useMeeting } from "./meeting";
 import { NameField } from "./name-field";
 import { NumberSky, One } from "./number";
-import { useOpening } from "./others";
+import { useToday } from "./others";
 import { useSignedIn, useWalletComing } from "./signed-in";
 import { Sign, useMoment } from "./signing";
 import { useStands } from "./stand";
@@ -60,7 +60,7 @@ const metBefore = (all: Kept) => !!draftLook() && (all.step !== "meet" || !!all.
 const LANDED_MS = 2600, GRACE_MS = 4000;
 
 export default function First(): ReactNode {
-  const say = useWords("first", FIRST), { here, go, back, lock, wide, low, w, h, sent: guessed, calm, world } = useFrame(), o = useOwner(), opening = useOpening(), who = useSignedIn();
+  const say = useWords("first", FIRST), { here, go, back, lock, wide, low, w, h, sent: guessed, calm, world } = useFrame(), o = useOwner(), { opening, offer } = useToday(), who = useSignedIn();
   useQuiet(true, "first visit");
 
   // ── what this browser remembers ──
@@ -87,6 +87,9 @@ export default function First(): ReactNode {
   const account = c.grant?.smartAccount ?? null, moment = useMoment(c), stopped = o.owner.kind === "stopped-stored" || o.owner.kind === "stopped-removed";
   const now = viewOf({ phase: c.phase, busy: c.busy, stopped, checking: o.owner.kind === "checking", waitForSigner: coming || grace, face, asked: askedOf(here.open), kept: k,
     grant: c.grant && account ? { account, armed: c.armed, backedUp: mine === account || putAway(account), ownKey: !!c.grant.demoOwnerPrivateKey && !isPrivyOwned(c.grant) } : null });
+  // Whoever only came to sign in and has one already is through: theirs stands at home. Whoever had met another one here is told first that they have one.
+  const cameIn = useRef(false); if (now === "connect" && !face) cameIn.current = true;
+  const through = now === "exists" && cameIn.current; useEffect(() => { if (through) go("/home", { replace: true }); }, [through]); // eslint-disable-line react-hooks/exhaustive-deps
   // The arrow is seen landing before the page about the key comes.
   const signing = useRef(false), [landing, setLanding] = useState(false); if (c.busy) signing.current = true;
   // Another window made one meanwhile, or another account came in there: this one is read again, and the page that belongs to it comes.
@@ -95,7 +98,7 @@ export default function First(): ReactNode {
   useEffect(() => { if (!account || !signing.current) return; keep({ made: account.toLowerCase() }); if (c.armed) { signing.current = false; setLanding(true); } }, [account, c.armed, keep]);
   useEffect(() => { if (!landing) return; const t = setTimeout(() => setLanding(false), calm ? 900 : LANDED_MS); return () => clearTimeout(t); }, [landing, calm]);
   // What an assistant made ready is read and answered on a page of its own. From here it would be signed without having been shown.
-  const setup = !c.grant && !c.busy ? c.setupRequest?.id ?? null : null, view: View = setup ? "setup" : landing || (signing.current && c.armed && !!c.grant) ? "hoops" : now;
+  const setup = !c.grant && !c.busy ? c.setupRequest?.id ?? null : null, view: View = setup ? "setup" : landing || (signing.current && c.armed && !!c.grant) ? "hoops" : through ? "reading" : now;
 
   const told = useRef(false); useEffect(() => { if (landing && !told.current) { told.current = true; o.refreshAccount(); void world.act({ key: `signed:${account}`, kind: "renewed", line: say("hHeadDone"), at: Date.now() }); } }, [landing]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -122,13 +125,15 @@ export default function First(): ReactNode {
 
   // ── the page ──
   const bare = (asks && !wide) || BARE.has(view) || (low > 0 && ROOMLESS.has(view)) || (!wide && h < LYING), { ref, top, edge } = useFront(0, bare ? 8 : undefined), theirs = o.mine?.name ?? o.stoppedAgent?.name ?? null, shown = name || (c.grant ? theirs || c.name : m.one?.name.trim()) || "";
+  /** Nobody was met yet: whoever stands there is anybody, and has no name to be kept. */
+  const unmet = view === "connect" && !face;
   const signedOut = () => o.invalidateOwnerView(), whoLine = <Who onDone={signedOut} />, list = useMemo(() => namesOf(k), [k]);
   const page = (): ReactNode => {
     switch (view) {
       case "meet": return <Meet m={m} field={tiny ? named : null} why={!tiny || large} opening={opening} forgets={forgets} onKeep={keepOne} onHave={signedIn ? null : () => { setAgain(true); to("connect"); }} />;
-      case "connect": case "no-signer": return view === "no-signer" && !privyEnabled() ? <Decide view="no-signer" name={theirs} busy={o.accountBusy} onRetry={o.refreshAccount} onFresh={() => go("/create", { load: true })} onSignedOut={signedOut} /> : <Connect name={shown} back={again && !face} signer={view === "no-signer"} onDone={o.invalidateOwnerView} onMeet={() => { setAgain(false); to("meet"); }} />;
+      case "connect": case "no-signer": return view === "no-signer" && !privyEnabled() ? <Decide view="no-signer" name={theirs} busy={o.accountBusy} onRetry={o.refreshAccount} onFresh={() => go("/create", { load: true })} onSignedOut={signedOut} /> : <Connect name={unmet ? "" : shown} back={again && !face} signer={view === "no-signer"} onDone={o.invalidateOwnerView} onMeet={() => { setAgain(false); to("meet"); }} />;
       case "number": return <One name={shown} number={number} day={day} coins={!listed} opening={opening} onNumber={(n) => keep({ number: n, day: null })} onNext={() => to("yes")} onLater={later} />;
-      case "yes": return number === null || day === null ? null : <Yes c={c} name={shown} number={number} day={day} dayIsTheirs={k.day !== null} list={list} ready={heard} opening={opening} nowMs={Date.now()} onDay={(d) => keep({ day: d })} onNot={() => to("number")} />;
+      case "yes": return number === null || day === null ? null : <Yes c={c} name={shown} number={number} day={day} dayIsTheirs={k.day !== null} list={list} ready={heard} opening={opening} offer={offer} nowMs={Date.now()} onDay={(d) => keep({ day: d })} onNot={() => to("number")} />;
       case "coins": return <Coins c={c} name={shown} listed={listed} lost={k.lost} onListed={(on) => keep(on ? { ...onList(basket, added), lost: [] } : { list: null, coins: [], lost: [] })} onKeep={() => { keep({ lost: [] }); to("yes"); }} />;
       case "hoops": return <Sign c={c} moment={moment} name={shown} />;
       case "key": return c.grant ? <TheKey c={c} grant={c.grant} way={who?.way ?? null} onKept={() => setMine(account)} /> : null;
@@ -140,7 +145,7 @@ export default function First(): ReactNode {
   const stood = useRef(view), follows = useRef(false); if (stood.current !== view) { follows.current = stood.current !== "reading"; stood.current = view; }
   // A new page starts at its top, and whoever listens to it hears it from the beginning: also the one that comes after a look at the account, as after signing in.
   const was = useRef<View | null>(null); useEffect(() => { if (view === "reading") return; const first = was.current === null; was.current = view; if (first) return; const e = ref.current; e?.closest(".fhill")?.scrollTo({ top: 0 }); e?.focus({ preventScroll: true }); }, [view, ref]);
-  const inSky = THEIRS.has(view) ? theirs : view === "connect" || view === "key" || view === "stones" || landing ? shown : null;
+  const inSky = THEIRS.has(view) ? theirs : (view === "connect" && !unmet) || view === "key" || view === "stones" || landing ? shown : null;
   // How much sky there is. In a low window they stand on the right and their name on the left; in a very low one, on the narrowest phones and with large letters, it stands on the hill. Where the lantern and the rope hang, it hangs under them or not at all.
   const large = useLarge() && !wide, beside = !wide && low === 1, flat = wide && h < 560, tiny = !wide && (w < 340 || low === 2 || large), small = !wide && edge < 400, hangs = !!c.grant || THEIRS.has(view), big = wide ? (flat ? 60 : w < 1240 ? 118 : 150) : beside ? 64 : small ? 58 : 88, skyOf = ["fi-sky fi-sky-name", beside ? "fi-sky-left" : small ? "fi-sky-low" : flat ? "fi-sky-flat" : wide && hangs && "fi-sky-under", beside && hangs && "fi-sky-hangs"].filter(Boolean).join(" ");
   const named = meet && m.one ? <NameField field={field} tag={m.one.n} size={wide ? big : tiny ? 50 : beside ? 64 : small ? 58 : 92} value={m.one.name} onChange={(n) => { setNameless(false); m.rename(n); }} onDone={m.named} label={say("mName")} empty={say("mName")} hint={small || beside || flat ? null : say("mTap")} error={nameless ? say(m.one.name.trim() ? "mBadName" : "mNoName") : null} /> : null;
@@ -148,7 +153,7 @@ export default function First(): ReactNode {
     : (view === "number" && !large) || (wide && (view === "yes" || view === "coins" || (view === "hoops" && !landing))) ? <NumberSky number={number} wide={wide} side={tiny || (!wide && !beside && edge < 330)} low={beside} small={small} flat={flat} />
     : inSky && (wide ? !(flat && hangs) : (!tiny && edge > (beside ? 220 : 290) && !(small && hangs && !beside))) ? <InSky className={skyOf}><Called name={inSky} size={big} /></InSky> : null;
   const crowded = !wide && !low && edge < 330; useEffect(() => { const root = document.documentElement; root.toggleAttribute("data-first-low", crowded); root.toggleAttribute("data-first-bare", bare); return () => { root.removeAttribute("data-first-low"); root.removeAttribute("data-first-bare"); }; }, [crowded, bare]);
-  if (asks) return <>{m.clouds}{Ask ? <Ask opening={opening} step={ASKS[view] ?? "meet"} drawn={m.drawn} seed={m.one?.look.seed ?? shown} onGoOn={() => { if (fromHere.current) { fromHere.current = false; back(); } else go(STEPS.has(view) ? `/create#${view}` : "/create", { replace: true }); }} /> : <OnHill label={say("vAsk")} title="" className="fi">{null}</OnHill>}</>;
+  if (asks) return <>{m.clouds}{Ask ? <Ask opening={opening} offer={offer} step={ASKS[view] ?? "meet"} drawn={m.drawn} seed={m.one?.look.seed ?? shown} onGoOn={() => { if (fromHere.current) { fromHere.current = false; back(); } else go(STEPS.has(view) ? `/create#${view}` : "/create", { replace: true }); }} /> : <OnHill label={say("vAsk")} title="" className="fi">{null}</OnHill>}</>;
   return <>
     {sky}
     {meet && !(beside && !tiny) ? <Says m={m} /> : null}

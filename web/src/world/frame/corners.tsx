@@ -41,5 +41,5 @@ export function Rope({ word, label, dead, pale = dead, deafMs = 1500, onRing }: 
   );
 }
 
-/** For a visitor: the way in hangs where the rope will be. */
-export function ConnectPlate({ children, href = "/create" }: { children: ReactNode; href?: string }) { return <div className="fconnect"><Plate small href={href}>{children}</Plate></div>; }
+/** For a visitor: the way in hangs where the rope will be. It opens the way in itself, and not the meeting before it: most who press it have one already. */
+export function ConnectPlate({ children, href = "/create#connect" }: { children: ReactNode; href?: string }) { return <div className="fconnect"><Plate small href={href}>{children}</Plate></div>; }
