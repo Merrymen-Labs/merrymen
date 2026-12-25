@@ -74,6 +74,8 @@ class Soil implements Corner {
   private readonly purse = new Group(); private readonly tied = new Group(); private readonly wideOpen = new Group(); private readonly dropsG = new Group(); private readonly blue: Mesh; private readonly purseK = new Spring(0, 0, 13, 0.4); private ethNow = -1;
   private readonly parts = new Map<Spot | "bag", Group>(); private readonly pieces: Piece[] = [];
   private readonly basketG = new Group(); private readonly basketS = new Swing(0.9, 1.3); private readonly line: Rope; private readonly plunge = new Spring(0, 0, 9, 0.28);
+  /** How far the basket is still up in the shaft: it is let down when he comes to it, and pulled up when he goes. */
+  private readonly drawn = new Spring(1, 1, 6.2, 0.62);
   private readonly held = new Group(); private readonly heldS = new Swing(0.26, 1.6); private readonly heldLight: Mesh; private readonly heldFire: Mesh;
   private readonly sackG = new Group(); private readonly smallSack = new Group(); private dropping = false;
   private readonly beltR = new Group(); private readonly beltLine: Rope; private readonly ring = V(); private readonly keyG = new Group(); private readonly keyS = new Swing(0.2, 1.2); private readonly nail = V(POST[0] - 0.01, F + 0.98, POST[2] + 0.085); private keyIn = false; private hutLight!: Mesh; private readonly hutK = new Spring(0, 0, 4);
@@ -252,8 +254,10 @@ class Soil implements Corner {
   }
   private run(s: Script) { this.film?.end(); this.film = new Film(s, 3600); }
   tell<K extends keyof Facts>(what: K, facts: Facts[K]) {
-    if (what === "chest") { this.chest = facts as Facts["chest"]; } else if (what === "bag") { this.bag = facts as Facts["bag"]; this.sort(!(this.spot === "out" && this.me) || this.tools.calm()); }
+    if (what === "chest") { this.chest = facts as Facts["chest"]; } else if (what === "bag") { this.bag = facts as Facts["bag"]; this.unsorted = true; }
   }
+  /** A page may empty the bag and fill it again in one go: only what it says last before the next picture counts, or he would pack everything anew. */
+  private unsorted = false;
   private opens() { return this.chest.open && this.chest.dollars !== null; }
   /** Something heavy came down: everything that hangs or lies loose feels it. */
   private thud(at: Vector3, much = 1) {
@@ -319,7 +323,7 @@ class Soil implements Corner {
   private tug = 0; private readonly a = V(); private readonly b = V();
 
   step(dt: number, t: number) {
-    this.t = t; const me = this.me, st = this.stood, calm = this.tools.calm(), still = this.spot === "sign" && this.here; this.pile(); this.filled();
+    this.t = t; const me = this.me, st = this.stood, calm = this.tools.calm(), still = this.spot === "sign" && this.here; this.pile(); this.filled(); if (this.unsorted) { this.unsorted = false; this.sort(!(this.spot === "out" && me) || calm); }
     this.quietNow += ((still ? 1 : 0) - this.quietNow) * Math.min(1, dt * 2); const life = 1 - this.quietNow * 0.92;
     if (me) {
       if (!this.landed && Math.abs(me.root.position.y - st.at[1]) < 0.012) { this.landed = true; if (!calm && Math.hypot(me.root.position.x - st.at[0], me.root.position.z - st.at[2]) < 0.05 && this.spot === "" && this.lidK.x < 0.05) this.thud(this.a.set(st.at[0], F + 0.02, st.at[2] + 0.05), 1); }
@@ -338,8 +342,8 @@ class Soil implements Corner {
     // The mole.
     this.moleIn -= dt; if (this.moleIn < 0) { this.moleK.to = this.moleK.to ? 0 : 1; this.moleIn = this.moleK.to ? 3.4 : 7 + 5 * Math.abs(Math.sin(t)); } if (still) this.moleK.to = 0; this.moleK.step(dt); const mk = this.moleK.x; this.mole.visible = mk > 0.03; const mz = wallAt(0.93, F + 0.2); this.mole.position.z = mz - 0.12 + 0.15 * mk; this.mole.rotation.y = -0.25 + 0.35 * Math.sin(t * 1.7) * mk; this.mole.rotation.x = 0.12 * Math.sin(t * 6) * mk;
     // What belongs to one place only.
-    const cx = this.tools.stage.cam.position.x, rope = this.part("in"), pack = this.part("bag"), belt = this.part("belt"); rope.visible = this.spot === "in"; pack.visible = this.spot === "out" || (this.pieces.length > 0 && this.spot === "" && this.bag !== null && cx > 0.5); belt.visible = this.spot === "belt" && !!me; this.keyG.visible = true;
-    if (rope.visible) { this.basketS.step(this.a.set(0.58, 0, 0), dt); this.plunge.step(dt); const w = 0.02 * Math.sin(t * 0.9) * life; this.basketG.rotation.set(this.basketS.b * 0.5, 0.3 * Math.sin(t * 0.35), this.basketS.a * 0.5 + w); this.basketG.position.set(0.605 + (this.basketS.a + w) * 0.5, F + 0.84 + this.plunge.x, 0.04 + this.basketS.b * 0.4); this.line.lay(this.a.set(0.55, F + 2.3, -0.1), this.basketG.position, 0); if (this.onRope && me) { this.b.copy(this.basketG.position); this.b.y += 0.13; me.hand("L", this.b, 0.97); } }
+    const cx = this.tools.stage.cam.position.x, rope = this.part("in"), pack = this.part("bag"), belt = this.part("belt"); this.drawn.to = this.spot === "in" ? 0 : 1; if (calm) this.drawn.jump(); else this.drawn.step(dt); rope.visible = this.drawn.x < 0.95; pack.visible = this.spot === "out" || (this.pieces.length > 0 && this.spot === "" && this.bag !== null && cx > 0.5); belt.visible = this.spot === "belt" && !!me; this.keyG.visible = true;
+    if (rope.visible) { this.basketS.step(this.a.set(0.58, 0, 0), dt); this.plunge.step(dt); const w = 0.02 * Math.sin(t * 0.9) * life; this.basketG.rotation.set(this.basketS.b * 0.5, 0.3 * Math.sin(t * 0.35), this.basketS.a * 0.5 + w); this.basketG.position.set(0.605 + (this.basketS.a + w) * 0.5, F + 0.84 + this.plunge.x + 1.35 * this.drawn.x, 0.04 + this.basketS.b * 0.4); this.line.lay(this.a.set(0.55, F + 2.3, -0.1), this.basketG.position, 0); if (this.onRope && me && this.drawn.x < 0.25) { this.b.copy(this.basketG.position); this.b.y += 0.13; me.hand("L", this.b, 0.97); } }
     if (pack.visible) this.carry(dt);
     if (belt.visible && me) {
       me.hips.getWorldPosition(this.a); this.beltR.position.copy(this.a); this.beltR.position.y += 0.062; me.hips.getWorldQuaternion(this.beltR.quaternion); this.beltR.rotation.x = 0; this.beltR.rotation.z = 0; this.beltR.rotation.y = me.root.rotation.y; const y = me.root.rotation.y; this.b.set(this.a.x - 0.15 * Math.cos(y) - 0.02 * Math.sin(y), this.a.y + 0.055, this.a.z + 0.15 * Math.sin(y) - 0.02 * Math.cos(y)); this.beltLine.lay(this.b, this.ring, 0.075 * (1 - this.tug) + 0.004, this.tug * 0.004 * Math.sin(t * 60));
