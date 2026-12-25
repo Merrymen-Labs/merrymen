@@ -4,13 +4,14 @@
  * A coin is found by its address and by nothing else, because its maker chose its name. Only a stock we list may be
  * opened by its ticker as well: that one is ours to say.
  */
-import { CASH, STOCK_TOKENS, isEnergyReserveToken } from "@merrymen/core";
+import { CASH, STOCK_TOKENS, assetModeAllows, isEnergyReserveToken } from "@merrymen/core";
 import { readOrder } from "@/lib/order-state";
 import type { DiscoveryRow } from "@/lib/read-discoveries";
 import { seedSources, type LiveToken } from "@/terminal/live";
 import { mayAsk, readMarket, type AnyRow, type CoinRow, type Market } from "../../logic/market-rows";
 import { addressOf, plainName, sharedWith, type SharedWith } from "../../logic/shared-name";
 import { msOf } from "../../logic/when";
+import { listedIn, setting, type Settings } from "../home/hills/may-sell";
 
 /** Null: that is no address, and no stock of ours. `listed` is false for an address none of our lists has. */
 export function coinAt(id: string, tokens: readonly LiveToken[]): { id: string; token: LiveToken; listed: boolean } | null {
@@ -63,8 +64,30 @@ export function askFor({ market, row, id, ticker, names }: { market: Market; row
   const shared = row?.sharedName ?? sharedWith(market.names, id, [ticker, ...names].filter((n) => n)); if (shared) return no("shared", shared);
   const nowhere = (): NoAsk => (listsRead(market) ? "unlisted" : "unread"); if (!row) return no(nowhere());
   const list = row.kind === "stock" ? market.stocks : row.kind === "coin" ? market.trending : market.fresh;
-  if (!list.rows.some((r) => r.id === id)) return no(row.kind === "stock" ? "unlisted" : nowhere()); if (row.priceUsd === null) return no("price"); if (list.state.kind !== "ready") return no("old");
+  if (!list.rows.some((r) => r.id === id)) return no(row.kind === "stock" ? "unlisted" : nowhere()); if (row.priceUsd === null) return no(list.state.kind === "refused" || list.state.kind === "unread" ? "unread" : "price"); if (list.state.kind !== "ready") return no("old");
   if (!mayAsk(market, row)) return no("watch"); if (!ticker) return no("ticker"); return { symbol: ticker, why: null, shared: null };
+}
+
+/** What its owner's settings say to buying this one on a word: it is on the lists the worker watches, it is on none of them, or they said stocks only or coins only. Not read is a fourth answer. */
+export type Lets = "yes" | "unlisted" | "told" | "unread";
+export function letsOf(settings: Settings): (id: string) => Lets {
+  const listed = listedIn(settings), mode = setting(settings, "assetMode");
+  return (id) => (listed === null ? "unread" : (mode === "stocks" || mode === "crypto") && !assetModeAllows(mode, id) ? "told" : listed.has(id) ? "yes" : "unlisted");
+}
+
+/**
+ * What can be asked for right from its line: a stock its agent may buy, and a coin that the books or the owner's own list
+ * know by a name. The index alone knows a coin only by what its maker calls it, so any other coin is asked for on its own
+ * page, and so is whatever its owner has to allow first: there stands how. The same test as there, and the server and the
+ * worker look again.
+ */
+export function asksIn({ market, held, own, lets }: { market: Market; lets(id: string): Lets; held: readonly { token: string | null; symbol: string; name: string | null }[] | null; own: readonly Own[] | null }): Map<string, { symbol: string; name: string }> {
+  const out = new Map<string, { symbol: string; name: string }>();
+  for (const row of [...market.stocks.rows, ...market.trending.rows, ...market.fresh.rows]) {
+    const h = held?.find((x) => x.token === row.id) ?? null; if (row.kind !== "stock" && !h && !own?.some((t) => t.address.toLowerCase() === row.id)) continue; const may = lets(row.id); if (may === "unlisted" || may === "told") continue;
+    const ticker = tickerOf({ id: row.id, row, held: h, own }), { symbol } = askFor({ market, row, id: row.id, ticker, names: [row.label, row.name, h?.symbol, h?.name] }); if (symbol) out.set(row.id, { symbol, name: row.kind === "stock" ? row.symbol : row.label ?? symbol });
+  }
+  return out;
 }
 
 /** Amounts worth offering: round ones, none over the most that one order may be. 0 is "no limit"; not read is no offer at all, and then it is typed. */

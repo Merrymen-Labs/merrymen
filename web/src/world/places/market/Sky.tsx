@@ -36,26 +36,40 @@ const NOBODY: Thing[] = [];
 /**
  * THE WORDS IN THE EVENING. Every name goes with its lantern and never hides behind the grass. What the rope means stands
  * where nothing else is: "above: up in the last hour", or where that has no room two small words at its end, up over it
- * and down under it.
+ * and down under it. It is looked for once everything hangs still, and stays there for as long as nothing gets over it.
  */
+const STILL_MS = 420;
 function Over({ things, above }: { things: Thing[]; above: Above | null }) {
   const box = useRef<HTMLDivElement>(null), { world, wide, w, h, wall, ground, edge } = useFrame();
   useEffect(() => {
-    const el = box.current; if (!el) return; const tags = [...el.querySelectorAll<HTMLElement>("[data-tag]")], [long, up, down] = [...el.querySelectorAll<HTMLElement>("[data-rope]")], W = w - wall, half = wide ? 54 : 34, low = wide ? 82 : 54, p: Point = { x: 0, y: 0, in: false, unit: 0 }, set = new Map<HTMLElement, string>(); let planned = "";
+    const el = box.current; if (!el) return; const tags = [...el.querySelectorAll<HTMLElement>("[data-tag]")], ropes = [...el.querySelectorAll<HTMLElement>("[data-rope]")], [long, up, down] = ropes, W = w - wall, p: Point = { x: 0, y: 0, in: false, unit: 0 }, set = new Map<HTMLElement, string>(); let seen = "";
     const at = (id: string) => { const a = world.headAt(id, p); return a?.in ? { x: a.x, y: a.y, unit: a.unit } : null; };
-    const put = (e: HTMLElement, x: number, y: number, on: boolean) => { const s = on ? `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)` : ""; if (set.get(e) === s) return; set.set(e, s); e.style.transform = s; e.style.visibility = on ? "visible" : "hidden"; };
-    const look = () => {
-      const foot = wide ? h - ground - 8 : (edge.y || h) - 27, shut: number[][] = [];
-      for (const e of tags) { const id = e.dataset.tag!, n = at(`name:${id}`), t = at(id), bw = e.offsetWidth, bh = e.offsetHeight; if (t) shut.push([t.x - half, t.y - half, t.x + half, t.y + low]); if (!n) { put(e, 0, 0, false); continue; } const x = Math.max(4, Math.min(W - bw - 4, n.x - bw / 2)), y = Math.min(foot - bh, n.y + 3); put(e, x, y, true); shut.push([x - 3, y - 2, x + bw + 3, y + bh + 2]); }
-      if (!long || !up || !down) return; const line = at("line"), me = at("me"); if (!line) { for (const e of [long, up, down]) put(e, 0, 0, false); planned = ""; return; }
-      // Planned anew only when something went somewhere else: they always sway a little.
-      const key = [line.y, ...shut.flat()].map((n) => Math.round(n / 12)).join(); if (key === planned) return; planned = key;
-      // The lamp and the rope of the frame, and whoever leans on the rail.
-      shut.push([0, 0, wide ? 210 : 144, wide ? 160 : 106], [W - (wide ? 140 : 114), 0, W, wide ? 150 : 106]); if (me) shut.push([me.x - me.unit * 0.24, me.y - me.unit * 0.26, me.x + me.unit * 0.24, h]);
-      const free = (x: number, y: number, bw: number, bh: number) => y + bh < foot && !shut.some((s) => x < s[2]! && x + bw > s[0]! && y < s[3]! && y + bh > s[1]!), find = (e: HTMLElement, y: number, back: boolean): [number, number] | null => { const bw = e.offsetWidth + 6, bh = e.offsetHeight, from = Math.max(wide ? 150 : 44, line.x + 6), to = W - bw - 10; for (let i = 0; from + i * 5 <= to; i++) { const x = back ? to - i * 5 : from + i * 5; if (free(x, y, bw, bh)) return [x, y]; } return null; };
-      const over = find(long, line.y - long.offsetHeight - 5, false) ?? find(long, line.y + 7, false), a = over ? null : find(up, line.y - up.offsetHeight - 4, true), b = over ? null : find(down, line.y + 6, true); put(long, over?.[0] ?? 0, over?.[1] ?? 0, !!over); put(up, a?.[0] ?? 0, a?.[1] ?? 0, !!a); put(down, b?.[0] ?? 0, b?.[1] ?? 0, !!b);
+    const put = (e: HTMLElement, x: number, y: number) => { const s = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; if (set.get(e) !== s) { set.set(e, s); e.style.transform = s; } if (!e.dataset.on) e.dataset.on = ""; }, away = (e: HTMLElement) => { if (e.dataset.on !== undefined) delete e.dataset.on; };
+    // Whatever has a place of its own: things and names while they hang, the lamp, the sign, and whoever leans on the rail.
+    ropes.forEach(away); let shut: number[][] = [], said: { e: HTMLElement; x: number; dy: number; bw: number; bh: number }[] = [], was: number[] = [], since = 0, tried: number[] | null = null, wake: ReturnType<typeof setTimeout> | undefined;
+    const free = (x: number, y: number, bw: number, bh: number, foot: number, near: number) => y > 0 && y + bh < foot && !shut.some((s) => x < s[2]! - near && x + bw > s[0]! + near && y < s[3]! - near && y + bh > s[1]! + near);
+    const rope = (line: { x: number; y: number } | null, foot: number) => {
+      if (!long || !up || !down) return; if (!line) { ropes.forEach(away); said = []; tried = null; return; }
+      if (said.length) { if (said.every((r) => free(r.x, line.y + r.dy, r.bw, r.bh, foot, 11))) { for (const r of said) put(r.e, r.x, line.y + r.dy); return; } said.forEach((r) => away(r.e)); said = []; tried = null; }
+      // A sway is no move.
+      const now = [line.y, ...shut.flat()], t = performance.now(); if (now.length !== was.length || now.some((n, i) => Math.abs(n - was[i]!) > 12)) { was = now; since = t; } if (tried === was) return;
+      if (t - since < STILL_MS) { clearTimeout(wake); wake = setTimeout(look, STILL_MS + 30); return; } tried = was;
+      const find = (e: HTMLElement, dy: number, back: boolean, near: number) => { const bw = e.offsetWidth + 6, bh = e.offsetHeight, from = Math.max(wide ? 150 : 44, line.x + 6), to = W - bw - 10; for (let i = 0; from + i * 4 <= to; i++) { const x = back ? to - i * 4 : from + i * 4; if (free(x, line.y + dy, bw, bh, foot, near)) return { e, x, dy, bw, bh }; } return null; };
+      for (const near of [0, 7]) { const one = find(long, -long.offsetHeight - 5, false, near) ?? find(long, 7, false, near); said = one ? [one] : [find(up, -up.offsetHeight - 4, true, near), find(down, 6, true, near)].flatMap((r) => r ?? []); if (said.length === 2 || one) break; }
+      for (const r of said) put(r.e, r.x, line.y + r.dy);
     };
-    look(); return world.each(look);
+    const half = wide ? 54 : 34, low = wide ? 82 : 54, way = new Map<HTMLElement, { x: number; y: number; t: number; since: number }>();
+    /** On its way up, or to another place: faster than any wind sways it. Its name comes when it is there. Down by the grass it may only be waiting to be let go. */
+    const flies = (e: HTMLElement, n: { x: number; y: number }, t: number, foot: number) => { const o = way.get(e); if (!o) { way.set(e, { x: n.x, y: n.y, t, since: t }); return true; } if (t - o.t >= 60) { if (Math.hypot(n.x - o.x, n.y - o.y) / (t - o.t) > 0.075) o.since = t; o.x = n.x; o.y = n.y; o.t = t; } return t - o.since < (n.y > foot - 34 ? 760 : 170); };
+    function look() {
+      // Under a hill that comes up the evening draws together, and there is no room for names any more.
+      const clear = wide ? "1" : Math.max(0, Math.min(1, ((edge.y || 290) - 212) / 44)).toFixed(2); if (clear !== seen) { seen = clear; el!.style.opacity = clear; } if (clear === "0.00") return;
+      const foot = wide ? h - ground - 8 : (edge.y || h) - 27, t0 = performance.now(); let late = false; shut = [];
+      for (const e of tags) { const id = e.dataset.tag!, n = at(`name:${id}`), t = at(id), bw = e.offsetWidth, bh = e.offsetHeight; if (t) shut.push([t.x - half, t.y - half, t.x + half, t.y + low]); if (!n) { away(e); way.delete(e); continue; } if (flies(e, n, t0, foot)) { late = true; away(e); continue; } const x = Math.max(4, Math.min(W - bw - 4, n.x - bw / 2)), y = Math.min(foot - bh, n.y + 3); put(e, x, y); shut.push([x - 3, y - 2, x + bw + 3, y + bh + 2]); }
+      const line = at("line"), me = at("me"); shut.push([0, 0, wide ? 210 : 144, wide ? 160 : 106], [W - (wide ? 140 : 114), 0, W, wide ? 150 : 106]); if (me) shut.push([me.x - me.unit * 0.24, me.y - me.unit * 0.26, me.x + me.unit * 0.24, h]);
+      if (late) { clearTimeout(wake); wake = setTimeout(look, 240); } rope(line, foot);
+    }
+    look(); const off = world.each(look); return () => { off(); clearTimeout(wake); };
   }, [world, things, wide, w, h, wall, ground, edge, above]);
   return <div ref={box} className="mk-over mw-air" aria-hidden="true">{things.map((t) => <b key={t.id} data-tag={t.id} className="mk-tag">{t.name}</b>)}{above ? <><span data-rope>{above.up} <i>{above.over}</i></span><span data-rope>{above.short}</span><span data-rope>{above.down}</span></> : null}</div>;
 }

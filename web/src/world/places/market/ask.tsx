@@ -22,6 +22,12 @@ const LOCAL: Record<Exclude<NoAsk, "shared">, Parameters<CoinWords>[0]> = { ener
 const CERTAIN = new Set<NoAsk>(["energy", "dollars", "shared"]);
 /** When each coin was last asked for in this visit, so that the receipt of another one of the same name never stands here. */
 const askedAt = new Map<string, number>();
+export const noteAsk = (id: string) => { askedAt.set(id, Date.now()); };
+/** What may be asked for in one go. Both limits hold: what one order from here may be, and what was signed for one trade. Nought is "no limit", null is "not read". */
+export function useSizes(): { most: number | null; sizes: number[]; start: number | null } {
+  const { chat, perTrade: signed } = useOwner(), most = chat.ceiling === null ? null : chat.ceiling === 0 ? signed ?? 0 : signed ? Math.min(chat.ceiling, signed) : chat.ceiling, usual = Number(setting(chat.settings, "buyPerTickUsdg"));
+  return useMemo(() => ({ most, ...sizesUpTo(most, Number.isFinite(usual) ? usual : null) }), [most, usual]);
+}
 
 export function Ask({ id, coin, may, stock, halted, slug, say }: { id: string; /** What a person calls it, or null. */ coin: string | null; may: { symbol: string | null; why: NoAsk | null }; /** Its ticker on our own list of stocks. */ stock: string | null; halted: boolean; slug: string | null; say: CoinWords }) {
   const o = useOwner(), { go } = useFrame(), { account, chat } = o, session = account?.session ?? null, exists = account?.status.exists === true || !!o.mine, owner = !account ? null : session?.hosted ? session.address : "here";
@@ -57,12 +63,10 @@ function Remedy({ can, id, owner, stock, href, again, say }: { can: Parameters<t
 
 /** The loved row of numbers over an arrow, and the bow that asks. */
 function HowMuch({ id, symbol, coin, name, say }: { id: string; symbol: string; coin: string | null; name: string; say: CoinWords }) {
-  const o = useOwner(), { chat } = o, asked = useRef(false); useEffect(() => { if (asked.current || (chat.ceiling !== null && chat.settings !== null)) return; asked.current = true; chat.refreshSettings(); }, [chat]);
-  // Both limits hold: what one order from here may be, and what was signed for one trade. Nought is "no limit", null is "not read".
-  const signed = o.perTrade, most = chat.ceiling === null ? null : chat.ceiling === 0 ? signed ?? 0 : signed ? Math.min(chat.ceiling, signed) : chat.ceiling, usual = Number(setting(chat.settings, "buyPerTickUsdg")), { sizes, start } = useMemo(() => sizesUpTo(most, Number.isFinite(usual) ? usual : null), [most, usual]);
+  const { chat } = useOwner(), asked = useRef(false), { most, sizes, start } = useSizes(); useEffect(() => { if (asked.current || (chat.ceiling !== null && chat.settings !== null)) return; asked.current = true; chat.refreshSettings(); }, [chat]);
   const [picked, pick] = useState<number | null | undefined>(undefined), much = picked === undefined ? start : picked, [typed, type] = useState("");
   const p = chat.proposal, open = p?.id === "buy" && String(p.args.address ?? "").toLowerCase() === id; if (open || (p && chat.confirming && p.id === "buy")) return <div className="mk-card"><OrderCard /></div>;
-  const ask = () => { if (much === null) return; askedAt.set(id, Date.now()); chat.setProposal({ id: "buy", args: { symbol, usdgAmount: cents(much), address: id, name: coin ?? symbol } }); };
+  const ask = () => { if (much === null) return; noteAsk(id); chat.setProposal({ id: "buy", args: { symbol, usdgAmount: cents(much), address: id, name: coin ?? symbol } }); };
   return <div className="mk-ask">
     {sizes.length ? <Arrow value={much} stops={sizes} onChange={pick} format={amount} label={say("howMuch")} min={0.01} max={most ? most : undefined} />
       : <Quill short value={typed} onChange={(t) => { type(t); const n = Number(t.replace(",", ".")); pick(t.trim() && Number.isFinite(n) && n >= 0.01 ? n : null); }} label={say("howMuch")} inputMode="decimal" max={9} />}
@@ -71,8 +75,8 @@ function HowMuch({ id, symbol, coin, name, say }: { id: string; symbol: string; 
   </div>;
 }
 
-/** What became of an order that was asked for on this page. */
-function Receipts({ id, symbol }: { id: string; symbol: string | null }) {
+/** What became of an order that was asked for in this place. */
+export function Receipts({ id, symbol }: { id: string; symbol: string | null }) {
   const { chat } = useOwner(), story = useMemo(() => storiesIn(chat.messages).at(-1) ?? null, [chat.messages]), at = askedAt.get(id);
   return at !== undefined && story?.asked && story.placed && (story.placed.at ?? 0) >= at - 1000 && story.asked.coin.toUpperCase() === symbol ? <OrderReceipt /> : null;
 }

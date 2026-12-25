@@ -15,6 +15,7 @@ import { idOf, nameOf, slugOf, type Agent, type Coin, type First, type Group } f
 import { AgentLine, Elsewhere } from "./found-lines";
 import { Glass, LooseString } from "./glass";
 import { Lantern, type Light } from "./lantern";
+import { PullWith } from "./pulls";
 import { CoinLine, Heads, LaunchLine, Line, StockLine } from "./rows";
 import { bring } from "./scroll";
 import { addressesIn, agentIn, namesakes, tradeIn } from "./seek";
@@ -32,7 +33,7 @@ let kept = "", open = false;
 export function Find() {
   const say = useWords("find", FIND), names = useWords("market", MARKET), { world, wide, go, memory, tell } = useFrame(), { mineSlug, clockShell } = useOwner();
   const [q, setQ] = useState(() => (memory.back || open ? kept : "")), [long, setLong] = useState<Group[]>([]), page = useRef<HTMLDivElement>(null), query = q.trim(), idle = query === "", field = () => page.current?.querySelector("input");
-  const { nowMs, holds, found, close, first, stars, starred, busy, priced, knows, coinsWait, coinsOut, agentsWait, agentsOut } = useFound(query);
+  const { here, nowMs, holds, found, close, first, stars, starred, busy, priced, knows, coinsWait, coinsOut, agentsWait, agentsOut } = useFound(query);
   useEffect(() => { kept = q; setLong([]); }, [q]);
   useEffect(() => { world.go("market", wide ? "" : "list"); }, [world, wide]);
   useEffect(() => { open = true; const f = field(); f?.setAttribute("enterkeyhint", "search"); if (f && f === document.activeElement) f.setSelectionRange(f.value.length, f.value.length); return () => { open = false; }; }, []);
@@ -84,7 +85,7 @@ export function Find() {
           <div className="mk-seek-in"><Quill value={q} onChange={write} label={say("ask")} placeholder={say("hint")} autoFocus={!memory.back} name="search" hint={wide && first ? say("enter", { name: first.name }) : undefined} />
             {idle ? null : <Touch onPress={() => { setQ(""); field()?.focus({ preventScroll: true }); }} label={say("clear")} className="mk-clear"><Art name="close" size={26} /></Touch>}</div>
         </div>
-        {idle ? <>
+        <PullWith here={here}>{idle ? <>
           {stars.length ? <section className="mk-found"><h2 className="mk-part">{say("stars")}{starred > stars.length ? <Gold small href={LISTS.starred}>{say("allStars", { n: starred })}</Gold> : null}</h2><ul className="mk-rows">{stars.map((r) => row(r))}</ul></section> : null}
           {coinsWait ? <Mist>{say("reading")}</Mist> : busy.length ? <section className="mk-found"><h2 className="mk-part">{say("busiest")}</h2>{heads}<ul className="mk-rows">{busy.map((r) => row(r))}</ul></section>
             : <>{coinsOut ? <p className="mk-old">{say("noCoins")} {again("discoveries")}</p> : null}{priced.length ? <section className="mk-found"><h2 className="mk-part">{say("stocks")}</h2><ul className="mk-rows">{priced.map((r) => row(r))}</ul></section> : null}</>}
@@ -93,7 +94,7 @@ export function Find() {
           {found.order.map((id) => parts[id](hits))}
           {found.many || found.whole.length ? null : coinsWait || agentsWait ? <Mist>{say("reading")}</Mist> : <Nothing q={query} say={say}>{close && (close.coins.length || close.stocks.length || close.agents.length) ? <><p className="mk-close">{say("close")}</p>{(["coins", "stocks", "agents"] as const).map((id) => parts[id](close))}</> : null}</Nothing>}
           {coinsOut && !tradeIn(query) ? <p className="mk-old mk-short">{say("noCoins")} {again("discoveries")}</p> : null}{agentsOut ? <p className="mk-old mk-short">{say("noAgents")} {again("board")}</p> : null}
-        </>}
+        </>}</PullWith>
       </div>
     </OnHill>
   </>;

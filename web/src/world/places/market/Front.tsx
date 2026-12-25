@@ -7,6 +7,7 @@ import { Art, Words as EdgeWords } from "../../kit";
 import { Touch } from "../../kit/touch";
 import { sortRows, spansFor, SPANS, type AnyRow, type Order, type Span } from "../../logic/market-rows";
 import { useWords } from "../../words";
+import { PullWith, usePulls } from "./pulls";
 import { Bought, Fresh, Refused, Starred, Stocks, Trending, type At } from "./lists";
 import { SPAN_WORD } from "./rows";
 import { Sky, SKY, type Above, type Thing } from "./Sky";
@@ -21,8 +22,16 @@ let sorted: { order: Order; span: Span } = { order: "buyers", span: "h1" };
 /** Lanterns nobody lit: coins whose price we were not told. They stand for no coin, so they have no name and cannot be touched. */
 const DARK: Thing[] = [0, 1, 2].map((i) => ({ id: `blank:${i}`, name: "", tag: "", seed: `blank${i * 5}`, kind: "coin", up: null, size: (1 + (i % 2)) as 1 | 2, light: 0 }));
 
+/** Prices are read a moment before how much they changed. A sky hung up before that would be hung up anew at once, so it is waited for, once and not long. */
+const CHANGES_MS = 2400; let waited = false;
+function useHung(things: Thing[]): Thing[] | null {
+  const bare = things.some((t) => t.kind === "stock") && things.every((t) => t.up === null), [late, setLate] = useState(waited);
+  useEffect(() => { if (!bare) return; const t = setTimeout(() => { waited = true; setLate(true); }, CHANGES_MS); return () => clearTimeout(t); }, [bare]);
+  return bare && !late ? null : things;
+}
+
 export function Front({ list }: { list: ListId }) {
-  const say = useWords("market", MARKET), world = useWorld(), { go, wide } = useFrame(), { market, holds, nowMs } = useMarket(), [sort, setSort] = useState(sorted);
+  const say = useWords("market", MARKET), world = useWorld(), { go, wide } = useFrame(), { market: live, holds, nowMs } = useMarket(), { market, here } = usePulls(live), [sort, setSort] = useState(sorted);
   useEffect(() => { world.go("market", ""); }, [world]);
   // A window that the index did not give for a single coin is not offered, and not stayed in.
   const spans = spansFor(market.trending.rows, sort.order === "newest" ? "up" : sort.order), span = spans.includes(sort.span) ? sort.span : spans.find((s) => SPANS.indexOf(s) > SPANS.indexOf(sort.span)) ?? spans.at(-1) ?? sort.span;
@@ -43,14 +52,14 @@ export function Front({ list }: { list: ListId }) {
 
   useEffect(() => { leaveTrail(list === "trending" ? coins.map((r) => r.id) : list === "bought" ? [...market.bought.rows.map((r) => r.id), ...market.bought.coins.flatMap((c) => c.id ?? [])] : market[list].rows.map((r) => r.id)); }, [list, coins, market]);
 
-  const at: At = { market, nowMs, say };
+  const at: At = { market, nowMs, say }, hung = useHung(sky.things);
   return <>
-    <Sky things={sky.things} lit={sky.lit} above={sky.above} />
+    <Sky things={hung} lit={sky.lit} above={sky.above} />
     <OnHill label={say("title")} top={290} className="mk mk-front">
       <div className="mk-edge"><EdgeWords items={IDS.map((id) => ({ id, label: say(id) }))} value={list} onPick={(id) => go(LISTS[id as ListId], { replace: true })} label={say("lists")} controls="mk-list" /><Touch href="/search" label={say("find")} className="mk-glass"><Art name="glass" size={36} /></Touch></div>
       <section key={list} id="mk-list" role="tabpanel" aria-labelledby={`mk-list-${list}`} className="mk-list">
-        {list === "fresh" ? <Fresh at={at} /> : list === "stocks" ? <Stocks at={at} /> : list === "bought" ? <Bought at={at} /> : list === "starred" ? <Starred at={at} />
-          : market.trending.state.kind === "refused" ? <Refused at={at} /> : <Trending at={at} rows={coins} order={sort.order} span={span} spans={spans} pick={pick} />}
+        <PullWith here={here}>{list === "fresh" ? <Fresh at={at} /> : list === "stocks" ? <Stocks at={at} /> : list === "bought" ? <Bought at={at} /> : list === "starred" ? <Starred at={at} />
+          : market.trending.state.kind === "refused" ? <Refused at={at} /> : <Trending at={at} rows={coins} order={sort.order} span={span} spans={spans} pick={pick} />}</PullWith>
       </section>
     </OnHill>
   </>;

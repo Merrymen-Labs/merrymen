@@ -17,7 +17,7 @@
 .mk-how .mw-pegs { gap: 4px 8px; }
 .mk-old { margin: 4px 0 0; font-size: 16px; line-height: 1.35; font-weight: 600; color: var(--soft); }
 .mk-or { margin: 12px 0 0; font-size: 17px; line-height: 1.5; color: var(--soft); }
-.mk-part { margin: 26px 0 0; font: 400 calc(24px / var(--big-k)) / 1.15 var(--big); color: var(--on); }
+.mk-part { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 26px 0 0; font: 400 calc(24px / var(--big-k)) / 1.15 var(--big); color: var(--on); } .mk-part > .mw-gold { flex: none; font: 650 16px/1.2 var(--say); }
 .mk-nothing { padding: 6px 0 4px; } .mk-nothing .mw-why { margin-top: 8px; }
 
 /* ── a line of the list ─────────────────────────────────────────────────── */
@@ -52,6 +52,17 @@
 .mk-whom { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mk-whom i { font-style: normal; color: var(--quiet); }
 .mk-who + .mk-fig[data-last] { flex: none; padding-inline-start: 8px; }
 
+/* a line that is pulled to the left, and who is asked behind it */
+.mk-row[data-pulls] { touch-action: pan-y pinch-zoom; } .mk-row[data-pulls] > .mk-row-in { touch-action: inherit; } .mk-row:is([data-tow], [data-asked], :hover, :active) { content-visibility: visible; }
+.mk-tow { position: absolute; left: 100%; top: 0; width: 86px; height: 66px; display: grid; place-content: center; justify-items: center; gap: 1px; transform: translateX(var(--tow, 0px)); transition: transform .28s var(--quick); pointer-events: none; color: var(--soft); }
+.mk-tow i { font: 650 13.5px/1 var(--say); white-space: nowrap; max-width: 84px; overflow: hidden; text-overflow: ellipsis; } .mk-tow b { font: 400 calc(23px / var(--big-k)) / 1 var(--big); } .mk-tow > .mw-face-box, .mk-tow > b { transition: transform .4s var(--spring); }
+.mk-row[data-tow] > .mk-row-in { transform: translateX(var(--tow, 0px)); } .mk-row[data-tow="near"] > .mk-row-in, .mk-row[data-tow="far"] > .mk-row-in, .mk-row[data-tow="near"] > .mk-tow, .mk-row[data-tow="far"] > .mk-tow { transition: none; cursor: grabbing; }
+.mk-row[data-tow="far"] > .mk-tow { color: var(--word); } .mk-row[data-tow="far"] > .mk-tow > .mw-face-box { transform: scale(1.16) rotate(-5deg); transform-origin: 50% 90%; } .mk-row[data-tow="far"] > .mk-tow > b { transform: scale(1.14); }
+.f[data-lay="wall"] .mk-tow { left: calc(100% + 18px); }
+@keyframes mk-shows { 0%, 100% { transform: none; } 32%, 62% { transform: translateX(-60px); } } .mk-row[data-tow="shows"] > .mk-row-in, .mk-row[data-tow="shows"] > .mk-tow { animation: mk-shows 1.7s var(--quick) both; }
+.mk-row[data-asked] > .mk-row-in .mk-name { color: var(--word); } .mk-asked:not(:empty) { padding: 4px 0 18px; } /* the question comes to lie between the strip of sky and the row of places */ .mk .t-card { scroll-margin: 122px 0 calc(var(--row) + 8px); } .mk .mk-asked:has(.mk-amounts) > .t-card { scroll-margin-bottom: calc(var(--row) + 60px); } .f[data-lay="wall"] .mk .t-card { scroll-margin: 112px 0 70px; } .mk-asked:not(:has(.mw-bow, .t-another)) > .mk-amounts { display: none; }
+.mk-amounts { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 6px 22px; margin: 12px 0 0; font: 400 calc(22px / var(--big-k)) / 1.2 var(--big); } .mk-amounts > span { font: 600 16px/1 var(--say); color: var(--soft); margin-inline-end: -6px; }
+
 /* what can be done with a line without opening it stands over its right end */
 .mk-row > .mw-gold { position: absolute; right: 0; top: 50%; margin-top: -11px; }
 
@@ -60,7 +71,7 @@
 /* ── over the lanterns ──────────────────────────────────────────────────── */
 .mk-tag { display: block; font: 700 14.5px/1.15 var(--say); color: var(--num); white-space: nowrap; max-width: 118px; text-align: center; }
 .mk-line { position: absolute; right: 8px; z-index: 5; font: 650 14px/1.12 var(--say); color: var(--cream); white-space: nowrap; pointer-events: none; }
-.mk-over { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 4; } .mk-over > * { position: absolute; left: 0; top: 0; visibility: hidden; will-change: transform; }
+.mk-over { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 4; } .mk-over > * { position: absolute; left: 0; top: 0; visibility: hidden; will-change: transform; } .mk-over > * { opacity: 0; transition: opacity .2s, visibility .2s; } .mk-over > [data-on] { visibility: visible; opacity: 1; }
 .mk-over > span { font: 650 14px/1.12 var(--say); color: var(--cream); white-space: nowrap; } .mk-over i { font-style: normal; } .f:not([data-wide]) .mk-over i { display: block; }
 .mk-paper.finsky { padding: 0; }
 .mk-rope { position: absolute; left: 0; width: 100%; height: 16px; opacity: .85; }
@@ -154,7 +165,7 @@
 html:not([data-calm]) .mk-lens-it { animation: mk-swing-in .62s cubic-bezier(.2, .8, .3, 1) both; }
 @keyframes mk-swing-in { from { transform: translateY(-70%) rotate(24deg); } 46% { transform: rotate(-9deg); } 72% { transform: rotate(4deg); } to { transform: none; } }
 .f[data-lay="wall"] .mk-seek { display: grid; grid-template-columns: 112px minmax(0, 1fr); column-gap: 20px; align-items: end; margin-top: -84px; padding-top: 0; } .f[data-lay="wall"] .mk-lens { --lens: 112px; position: relative; left: auto; bottom: auto; margin: 0; transform: rotate(-9deg); } .f[data-lay="wall"] .mk-lens-g { display: none; } .f[data-lay="wall"] .mk-seek .mw-quill-u { min-height: 23px; }
-.mk-found:first-of-type .mk-part { margin-top: 14px; } .mk-close + .mk-found .mk-part { margin-top: 6px; } .mk-find .mk-part { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.mk-found:first-of-type .mk-part { margin-top: 14px; } .mk-close + .mk-found .mk-part { margin-top: 6px; }
 .mk-find .mk-old { margin-top: 12px; } .mk-close { margin: 22px 0 0; font: 600 17px/1.3 var(--say); color: var(--soft); }
 .mk-lit { background: none; color: inherit; text-decoration: underline; text-decoration-color: var(--gold); text-decoration-thickness: 3px; text-underline-offset: 4px; text-decoration-skip-ink: none; }
 

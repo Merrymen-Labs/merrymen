@@ -7,13 +7,14 @@ import { sortRows, type AnyRow } from "../../logic/market-rows";
 import { useBoard } from "../../logic/useBoard";
 import { holdingsOf } from "../home/hills/holding";
 import { almost, firstOf, sift, slugOf, type Agent, type Coin } from "./found";
+import { usePulls } from "./pulls";
 import type { Thing } from "./seek";
 import { useMarket } from "./useMarket";
 
 const STARS = 5, BUSY = 8, PRICED = 6;
 
 export function useFound(query: string) {
-  const { market, nowMs, holds } = useMarket(), { live, mine, mineSlug, sources } = useOwner(), idle = query === "";
+  const { market: now, nowMs, holds } = useMarket(), { market, here } = usePulls(now), { live, mine, mineSlug, sources } = useOwner(), idle = query === "";
 
   const { rows, folded, nowSec } = useBoard({ agents: live.agents, mine: mine ?? null, retired: live.retired });
   const ranking = useMemo(() => readRanking({ rows, folded, mineSlug: mineSlug ?? null, nowSec, read: live.reads.board, retiredAgents: live.retiredAgents }), [rows, folded, mineSlug, nowSec, live.reads.board, live.retiredAgents]);
@@ -38,7 +39,7 @@ export function useFound(query: string) {
   const busy = useMemo(() => sortRows(market.trending.rows, "buyers", "h1").filter(rest).slice(0, BUSY), [market.trending.rows, stars]), priced = useMemo(() => market.stocks.rows.filter((r) => r.priceUsd !== null && rest(r)).slice(0, PRICED), [market.stocks.rows, stars]); // eslint-disable-line react-hooks/exhaustive-deps
   const coinsRead = ["ready", "old", "quiet", "empty"].includes(market.trending.state.kind);
   return {
-    nowMs, holds, found, close, first: useMemo(() => (idle ? null : firstOf(found)), [idle, found]), stars, starred: market.starred.rows.length, busy, priced,
+    here, nowMs, holds, found, close, first: useMemo(() => (idle ? null : firstOf(found)), [idle, found]), stars, starred: market.starred.rows.length, busy, priced,
     /** Do we know somebody by this slug? */ knows: (slug: string) => agents.some((a) => slugOf(a.it) === slug),
     /** Not read yet, and could not be read, are two things. */ coinsWait: market.trending.state.kind === "unread", coinsOut: !coinsRead && market.trending.state.kind !== "unread", agentsWait: ranking.state === "unread", agentsOut: ranking.state === "refused",
   };

@@ -5,9 +5,11 @@ import { useFrame, useOwner } from "../../frame/frame";
 import { Gold, Mist, Pegs, Say, Why } from "../../kit";
 import { marketWords, THE_BAR, type AnyRow, type CoinRow, type ListName, type Market, type Order, type Span } from "../../logic/market-rows";
 import { useWatchlist } from "@/terminal/watchlist";
+import { letsOf } from "./coin-read";
 import { ends, heaps } from "./figures";
 import { useGlide } from "./glide";
 import type { Light } from "./lantern";
+import { Hint } from "./pulls";
 import { BoughtLine, CoinLine, Heads, LaunchLine, Line, SPAN_WORD, StockLine, type Words } from "./rows";
 import { Lantern } from "./lantern";
 import { LISTS } from "./useMarket";
@@ -88,13 +90,17 @@ export function Fresh({ at }: { at: At }) {
 // ── Stocks ─────────────────────────────────────────────────────────────
 
 export function Stocks({ at }: { at: At }) {
-  const { market, nowMs, say } = at, { mine } = useOwner(), { rows, state } = market.stocks, can = rows.filter((r) => r.canBuy), watch = rows.filter((r) => !r.canBuy), n = can.length;
+  const { market, nowMs, say } = at, { mine, chat } = useOwner(), { rows, state } = market.stocks, lets = useMemo(() => letsOf(mine ? chat.settings : null), [mine, chat.settings]);
+  // Its permission reaches these. What its owner has not put in the basket, or told it to leave alone, it still cannot buy.
+  const of = (...is: string[]) => rows.filter((r) => r.canBuy && is.includes(lets(r.id))), can = of("yes", "unread"), later = of("unlisted"), told = of("told"), watch = [...told, ...rows.filter((r) => !r.canBuy)], n = can.length;
   if (state.kind === "unread") return <Mist>{marketWords("stocks", state)}</Mist>;
-  const line = (r: (typeof rows)[number]) => <StockLine key={r.id} row={r} nowMs={nowMs} say={say} />;
+  const lines = (some: typeof rows) => <ul className="mk-rows">{some.map((r) => <StockLine key={r.id} row={r} nowMs={nowMs} say={say} />)}</ul>;
   return <>
     {state.kind === "refused" ? <Nothing list="stocks" at={at} of="market" /> : <Say as="h2" size="m">{mine ? say(n ? "stocksMine" : "stocksNone", { name: mine.name, n }) : say("stocksAny", { n })}</Say>}
-    {can.length ? <ul className="mk-rows">{can.map(line)}</ul> : null}
-    {watch.length ? <><h3 className="mk-part">{say("stocksWatch", { n: watch.length })}</h3><ul className="mk-rows">{watch.map(line)}</ul></> : null}
+    {told.length ? <Why>{say("toldCoins")} <Gold small href="/settings#assets">{say("changeThat")}</Gold></Why> : null}<Hint first={can[0]?.id} />
+    {n ? lines(can) : null}
+    {later.length ? <><h3 className="mk-part">{say("notInBasket")}<Gold small href="/settings#trading-basket">{say("openBasket")}</Gold></h3>{lines(later)}</> : null}
+    {watch.length ? <><h3 className="mk-part">{say("stocksWatch", { n: watch.length })}</h3>{lines(watch)}</> : null}
   </>;
 }
 

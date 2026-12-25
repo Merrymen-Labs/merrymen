@@ -2,9 +2,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { CASH, MERRYMEN_TOKEN, STOCK_TOKENS } from "@merrymen/core";
 import type { LiveToken } from "@/terminal/live";
-import type { AnyRow, CoinRow, Market } from "../../logic/market-rows";
+import type { AnyRow, CoinRow, Market, StockRow } from "../../logic/market-rows";
 import { knownAs, TAKEN } from "../../logic/shared-name";
-import { askFor, coinAt, ownCoins, sizesUpTo, tickerOf } from "./coin-read";
+import { askFor, asksIn, coinAt, letsOf, ownCoins, sizesUpTo, tickerOf } from "./coin-read";
 
 const A = `0x${"a".repeat(40)}`, B = `0x${"b".repeat(40)}`, NVDA = STOCK_TOKENS.find((s) => s.symbol === "NVDA")!;
 const row = (o: Partial<CoinRow> = {}): CoinRow => ({ id: A, kind: "coin", label: "PEPE", name: "PEPE", priceUsd: 0.01, fdvUsd: 1, poolUsd: 1, onCurve: false, bornAtMs: 0, spans: {} as CoinRow["spans"], sharedName: null, graduated: true, opinion: null, ...o });
@@ -33,9 +33,28 @@ describe("when it may be asked for", () => {
     assert.equal(ask(row({ name: "Pepe" }), { m: market([row(), row({ id: B, name: "PEPE" })]) }).why, "shared"); assert.equal(ask(row({ name: "x" }), { names: ["NVIDIA"] }).shared, "stock");
   });
   it("not from old prices, from none, or for what is in no list", () => {
-    assert.equal(ask(row(), { m: market([row()], { trending: { state: { kind: "old", atMs: 1 }, rows: [row()] } } as Partial<Market>) }).why, "old"); assert.equal(ask(row({ priceUsd: null })).why, "price"); assert.equal(ask(null).why, "unlisted"); assert.equal(ask(row(), { m: market([]) }).why, "unlisted", "found by the server alone"); assert.equal(ask(row(), { ticker: null }).why, "ticker");
+    assert.equal(ask(row(), { m: market([row()], { trending: { state: { kind: "old", atMs: 1 }, rows: [row()] } } as Partial<Market>) }).why, "old"); assert.equal(ask(row({ priceUsd: null })).why, "price"); for (const kind of ["refused", "unread"]) assert.equal(ask(row({ priceUsd: null }), { m: market([row({ priceUsd: null })], { trending: { state: { kind }, rows: [row({ priceUsd: null })] } } as unknown as Partial<Market>) }).why, "unread", "a price nobody could read is not a missing price"); assert.equal(ask(null).why, "unlisted"); assert.equal(ask(row(), { m: market([]) }).why, "unlisted", "found by the server alone"); assert.equal(ask(row(), { ticker: null }).why, "ticker");
   });
   it("never our own energy, and never money", () => { assert.equal(ask(row({ id: MERRYMEN_TOKEN.address.toLowerCase() })).why, "energy"); assert.equal(ask(row({ id: CASH.USDG.toLowerCase() })).why, "dollars"); assert.equal(ask(row({ id: CASH.WETH.toLowerCase() })).why, "dollars"); });
+});
+
+describe("what can be asked for right from its line", () => {
+  const stock = (o: Partial<StockRow> = {}): StockRow => ({ id: NVDA.address.toLowerCase(), kind: "stock", label: "NVDA", name: "NVIDIA", symbol: "NVDA", fund: false, priceUsd: 100, priceAtMs: 1, today: 1, halted: false, canBuy: true, bought: [], practice: [], sharedName: null, spans: {} as StockRow["spans"], ...o }) as StockRow;
+  const all = (m: Market, o: Partial<Parameters<typeof asksIn>[0]> = {}) => [...asksIn({ market: m, held: null, own: null, lets: () => "unread", ...o }).entries()];
+  it("a stock its agent may buy, by our own ticker", () => { assert.deepEqual(all(market([stock()])), [[NVDA.address.toLowerCase(), { symbol: "NVDA", name: "NVDA" }]]); for (const no of [{ canBuy: false }, { halted: true }, { priceUsd: null }] as Partial<StockRow>[]) assert.deepEqual(all(market([stock(no)])), []); });
+  it("a coin only if the books or the owner's own list know it, and then by their name and not by its maker's", () => {
+    assert.deepEqual(all(market([row()])), [], "the index alone is not enough"); assert.deepEqual(all(market([row()]), { own: [{ symbol: "PEPE", address: B, decimals: 18 }] }), [], "nor is a name on the list that belongs to another address");
+    assert.deepEqual(all(market([row({ label: "Pepe Classic", name: "Pepe Classic" })]), { held: [{ token: A, symbol: "PEPC", name: null }] }), [[A, { symbol: "PEPC", name: "Pepe Classic" }]]); assert.deepEqual(all(market([row({ label: null, name: null })]), { own: [{ symbol: "pep", address: A.toUpperCase().replace("0X", "0x"), decimals: 18 }] }), [[A, { symbol: "PEP", name: "PEP" }]]);
+  });
+  it("nothing that its owner has not put on a list, or told it to leave alone; and what was not read is not said to be missing", () => {
+    const id = NVDA.address.toLowerCase(), says = (values: object | null, at = id) => letsOf(values && { values })(at), basket = { basketSymbols: ["NVDA"], customTokens: [{ symbol: "PEPE", address: A, decimals: 18 }] };
+    assert.equal(says(null), "unread"); assert.equal(says(basket), "yes"); assert.equal(says({ basketSymbols: ["TSLA"] }), "unlisted"); assert.equal(says(basket, A), "yes"); assert.equal(says(basket, B), "unlisted"); assert.equal(says({ ...basket, assetMode: "crypto" }), "told"); assert.equal(says({ ...basket, assetMode: "crypto" }, A), "yes"); assert.equal(says({ ...basket, assetMode: "stocks" }, A), "told"); assert.equal(says({ ...basket, assetMode: "all" }), "yes");
+    assert.equal(all(market([stock()]), { lets: letsOf({ values: basket }) }).length, 1); for (const no of [{ basketSymbols: ["TSLA"] }, { ...basket, assetMode: "crypto" }]) assert.deepEqual(all(market([stock()]), { lets: letsOf({ values: no }) }), []);
+  });
+  it("nothing by a shared name, and nothing from an old list", () => {
+    const held = [{ token: A, symbol: "PEPE", name: null }]; assert.equal(all(market([row()]), { held }).length, 1); assert.deepEqual(all(market([row(), row({ id: B })]), { held }), []); assert.deepEqual(all(market([row()]), { held: [{ token: A, symbol: "NVDA", name: null }] }), []);
+    assert.deepEqual(all(market([row()], { trending: { state: { kind: "old", atMs: 1 }, rows: [row()] } } as Partial<Market>), { held }), []);
+  });
 });
 
 describe("how much", () => {

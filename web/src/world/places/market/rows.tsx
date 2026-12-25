@@ -12,6 +12,7 @@ import { agoInFull, agoWords, ageWords } from "../../logic/when";
 import type { Say } from "../../words";
 import { change, changeSaid, DASH, ends, endsSaid, many, price, short, tone } from "./figures";
 import { Lantern, type Light } from "./lantern";
+import { Pulled, useTow } from "./pulls";
 import { lit } from "./seek";
 import type { MARKET } from "./words";
 
@@ -22,17 +23,17 @@ const TWIN = { stock: "sharedStock", official: "sharedOfficial", mine: "sharedMi
 const twinOf = (row: CoinRow | LaunchRow, say: Words) => (row.sharedName ? say(TWIN[row.sharedName]) : null);
 const ears = (say: Words) => ({ up: say("up"), down: say("down"), same: say("same"), unread: say("unread") });
 
-/** The bones of every line. The whole of it is one link, and one sentence for the ear. */
+/** The bones of every line. The whole of it is one link, and one sentence for the ear. In a list it can be pulled as well. */
 export function Line({ id, href, onPress, said, art, name, by, warn, right, way, under, current, children }: { id: string; href?: string; onPress?: () => void; said: string; art: ReactNode; name: ReactNode; by?: ReactNode; warn?: boolean; right?: ReactNode; way?: "more" | "less"; under?: ReactNode; current?: boolean; children?: ReactNode }) {
-  const world = useWorld(), inside = <>
+  const world = useWorld(), { li, asked, hands, tow, behind } = useTow(id, children ? undefined : href), inside = <>
     <span className="mk-art">{art}</span>
     <span className="mk-head"><b className="mk-name">{name}</b>{by ? <i className="mk-by" data-warn={warn || undefined}>{by}</i> : null}</span>
     {right !== undefined ? <b className="mk-right" data-way={way}>{right}</b> : null}
     {under ? <span className="mk-under">{under}</span> : null}
   </>;
-  return <li className="mk-row" data-id={id} data-current={current || undefined} onPointerEnter={(e) => { if (e.pointerType === "mouse") world.hold(id); }} onPointerLeave={(e) => { if (e.pointerType === "mouse") world.hold(null); }}>
-    {href || onPress ? <Touch href={href} onPress={onPress} label={said} current={current} className="mk-row-in">{inside}</Touch> : <div className="mk-row-in" role="group" aria-label={said}>{inside}</div>}
-    {children}<Ruled seed={seedOf(id)} />
+  return <li ref={li} className="mk-row" data-id={id} data-current={current || undefined} data-pulls={hands ? "" : undefined} data-tow={tow} data-asked={asked || undefined} {...hands} onPointerEnter={(e) => { if (e.pointerType === "mouse") world.hold(id); }} onPointerLeave={(e) => { if (e.pointerType === "mouse") world.hold(null); }}>
+    {behind}{href || onPress ? <Touch href={href} onPress={onPress} label={said} current={current} className="mk-row-in">{inside}</Touch> : <div className="mk-row-in" role="group" aria-label={said}>{inside}</div>}
+    {children}{asked ? <Pulled id={id} /> : null}<Ruled seed={seedOf(id)} />
   </li>;
 }
 /** A name in which the letters somebody typed are underlined. */
