@@ -1471,7 +1471,7 @@ export function useSpotGrant({ onAccountChanged, ask }: {
   const usdgFunded = (funding?.usdgUnits ?? 0n) > 0n;
   // Once a grant exists, the truth is what's IN it — not the selector state.
   const activeChainId = grant ? grant.chainId : chainId;
-  const grantIsTestnet = (grant?.chainId ?? TESTNET) === TESTNET;
+  const grantIsTestnet = grant?.chainId === TESTNET;
   // This browser thinks it has a wallet, but the server/worker no longer holds
   // its grant — the wallet is inert until re-armed (or should be discarded).
   const desynced = grant !== null && serverArmed === false;
