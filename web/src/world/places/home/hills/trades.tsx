@@ -37,7 +37,7 @@ function Open() {
   if (!all.length) return <OnHill label={say("tradesLabel")} top={top} className="hl"><Say>{home(feed?.landed === 0 ? "never" : "noTrades")}</Say>
     <div className="hl-do"><Gold onPress={() => { o.setChatDraft(home("askWhyText")); go("/agent"); }}>{home("askWhy")}</Gold></div></OnHill>;
 
-  const many = (k: number) => <b key="n" className="hl-nb">{say(k === 1 ? "trade1" : "trades", { n: k })}</b>, orders = (k: number) => say(k === 1 ? "back1" : "backs", { n: k }), full = feed?.full === true;
+  const many = (k: number) => <b key="n" className="hl-nb">{say(k === 1 ? "trade1" : "trades", { n: k })}</b>, orders = (k: number) => say(k === 1 ? "back1" : "backs", { n: k }).replace(" ", "\u00a0"), full = feed?.full === true;
   const head = n.real ? say.with(full ? "weekLeast" : "week", { n: many(n.real) }) : n.practice ? say.with(full ? "weekLeastP" : "weekP", { n: many(n.practice) }) : say("weekNone");
   const under = [n.real && n.practice ? say("andP", { n: n.practice }) : "", n.back ? say("turnedBack", { n: orders(n.back) }) : "", n.way ? say("oneWay", { n: orders(n.way) }) : ""].filter(Boolean).join(" ");
   const word = (k: Show, key: "all" | "done" | "turned") => <Gold key={k} current={show === k} onPress={() => setShow(k)}>{say(key)}</Gold>;

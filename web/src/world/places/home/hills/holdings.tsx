@@ -9,7 +9,6 @@ import { usd } from "@/lib/format";
 import { realCashOf, usdgOrNull } from "@/terminal/account-read";
 import type { LiveToken } from "@/terminal/live";
 import { DASH } from "../../market/figures";
-import { useDrawn } from "../../market/drawn";
 import { useFrame, useOwner } from "../../../frame/frame";
 import { InSky, OnHill } from "../../../frame/hill";
 import { useNow } from "../../../frame/now";
@@ -26,6 +25,7 @@ import { change } from "../../market/figures";
 import { Shut, useAtHome, useBook, useTop } from "./book";
 import { listed, share, signed } from "./figures";
 import { countOf, figure, holdingsOf, inOrder, type Holding } from "./holding";
+import { useInPicture } from "./in-picture";
 import { covers, listedIn, noSale, setting, type NoSale, type Reach } from "./may-sell";
 import { ruleOf, ruleOnce, type CoinRule, type RuleFacts } from "./rules";
 import { useStanding } from "./standing";
@@ -53,7 +53,7 @@ function Open() {
 
   // ── the way it went ──
   const seen = useMemo(() => seenIn(body), [body]), way = useMemo(() => (past ? null : walkOf(seen, f.wide ? MOST.wide : MOST.phone)), [past, seen, f.wide]), roomy = f.wide ? f.h >= 560 : f.w >= 360 && f.h >= 620;
-  const drawn = useDrawn(way && roomy ? "foot" : null), mode = !way ? "none" : roomy && drawn !== "paper" ? "land" : "paper"; useAtHome(mode !== "land");
+  const drawn = useInPicture(!!way && roomy), mode = !way ? "none" : roomy && drawn !== "paper" ? "land" : "paper"; useAtHome(mode !== "land");
   const walk = useWalking(way, { usd: mine?.equity ?? null, atMs: seen.at(-1)?.t ?? null }, nowMs, simulated);
   const flags = useMemo((): Flags => (way ? (feed?.trades ?? []).filter((t) => t.op === "trade" && t.id !== null && t.atMs !== null && t.atMs >= seen[0]!.t && standsAt(way.line, t.atMs) && (t.outcome === "landed" || t.outcome === "paper")).slice(0, FLAGS).map((t) => ({ t: t.atMs!, id: `trade:${t.id}`, practice: t.outcome === "paper" })) : []), [feed, seen, way]);
 

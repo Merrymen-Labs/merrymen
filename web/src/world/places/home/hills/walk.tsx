@@ -27,7 +27,7 @@ export type Flags = NonNullable<Facts["land"]>["flags"];
 export interface Walking {
   way: Walk; at: number | null; seen: Seen;
   /** The figure and its time under the finger, as they stand on the page. */
-  figure: string; time: string;
+  figure: string; time: string; /** The same time where there is little room, between the lantern and Stop. */ small: string;
   put(i: number): void; rest(ms?: number): void;
   slider: { role: "slider"; tabIndex: number; "aria-label": string; "aria-valuemin": number; "aria-valuemax": number; "aria-valuenow": number; "aria-valuetext": string; onKeyDown(e: KeyboardEvent): void; onBlur(): void };
 }
@@ -39,9 +39,9 @@ export function useWalking(way: Walk | null, now: { usd: number | null; atMs: nu
   const put = useCallback((i: number) => { clearTimeout(left.current); if (i >= 0) setHeld(i); }, []), rest = useCallback((ms = STAYS_MS) => { clearTimeout(left.current); left.current = setTimeout(() => setHeld(null), ms); }, []);
   if (!way) return null;
   const n = way.line.length, end = n - 1, at = held !== null && way.line[held] ? held : null, seen = at === null ? way.line[end]! : way.line[at]!, whenOf = (t: number) => when(t, nowMs);
-  const figure = at === null && now.usd !== null ? usd(now.usd) : usd(seen.v), ms = at === null ? now.atMs ?? seen.t : seen.t, plain = at === null && nowMs - ms < FRESH_MS ? say("now") : whenOf(ms), time = practice ? say("inPracticeAt", { when: plain }) : plain, step = Math.max(2, Math.round(n / 8));
+  const figure = at === null && now.usd !== null ? usd(now.usd) : usd(seen.v), ms = at === null ? now.atMs ?? seen.t : seen.t, fresh = at === null && nowMs - ms < FRESH_MS, said = (t: string) => (practice ? say("inPracticeAt", { when: t }) : t), time = said(fresh ? say("now") : whenOf(ms)), small = said(fresh ? say("now") : tight(ms, nowMs)), step = Math.max(2, Math.round(n / 8));
   const by: Record<string, number> = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -step, PageUp: step, Home: -n, End: n };
-  return { way, at, seen, figure, time, put, rest, slider: {
+  return { way, at, seen, figure, time, small, put, rest, slider: {
     role: "slider", tabIndex: 0, "aria-label": say("walk", { from: whenOf(way.line[0]!.t), to: whenOf(way.line[end]!.t), low: usd(way.low.v), high: usd(way.high.v) }), "aria-valuemin": 0, "aria-valuemax": end, "aria-valuenow": at ?? end, "aria-valuetext": say("walkAt", { usd: figure, when: time }),
     onKeyDown: (e) => { const d = by[e.key]; if (d === undefined || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); e.stopPropagation(); put(stepBy(way.line, at ?? end, d)); }, onBlur: () => rest(900),
   } };
@@ -50,6 +50,8 @@ export function useWalking(way: Walk | null, now: { usd: number | null; atMs: nu
 const walked = () => { try { return localStorage.getItem(HINTED) === "1"; } catch { return true; } };
 /** A short time for a small label: the hour today, else the day. */
 const brief = (t: number, nowMs: number) => (isToday(t, nowMs) ? clock(t) : shortDay(t));
+/** The day and the hour in as few signs as they need, and never on two lines. */
+const tight = (t: number, nowMs: number) => (isToday(t, nowMs) ? clock(t) : `${shortDay(t)}, ${clock(t)}`).replace(/ /g, "\u00a0");
 
 /** The land in the picture. */
 export function WalkLand({ w: k, flags, who, nowMs }: { w: Walking; flags: Flags; who: string; nowMs: number }) {
@@ -70,7 +72,7 @@ export function WalkLand({ w: k, flags, who, nowMs }: { w: Walking; flags: Flags
       onPointerMove={(e) => { const on = world.poke("move", e.clientX, e.clientY)?.startsWith("trade:"); e.currentTarget.style.cursor = on ? "pointer" : ""; if (from.current || e.pointerType === "mouse") to(e); if (from.current && Math.abs(e.clientX - from.current.x) > 24) known(); }}
       onPointerUp={(e) => { const a = from.current; from.current = null; world.poke("up", e.clientX, e.clientY); if (e.pointerType !== "mouse") rest(); if (!a || Math.hypot(e.clientX - a.x, e.clientY - a.y) > 12 || e.timeStamp - a.t > 600) return; const id = world.poke("tap", e.clientX, e.clientY); if (id?.startsWith("trade:")) go(tradeHref(id.slice(6))); }}
       onPointerCancel={() => { from.current = null; rest(); }} onPointerLeave={(e) => { if (e.pointerType === "mouse" && !from.current) rest(900); }} />
-    <InSky className="hl-sky"><div className="hl-fig"><Big label={say("walkAt", { usd: k.figure, when: k.time })} roll={at === null}>{k.figure}</Big><p className="hl-when mw-air" aria-hidden="true">{k.time}</p></div></InSky>
+    <InSky className="hl-sky"><div className="hl-fig"><Big label={say("walkAt", { usd: k.figure, when: k.time })} roll={at === null}>{k.figure}</Big><p className="hl-when mw-air" aria-hidden="true">{wide ? k.time : k.small}</p></div></InSky>
     {way.flat ? null : <>
       {far(highAt) && !hinting && <Pin at="hi" dy={-7} keep={6} className="hl-end"><Tag><b>{usd(way.high.v)}</b> {brief(way.high.t, nowMs)}</Tag></Pin>}
       {far(lowAt) && <Pin at="lo" dy={wide ? 46 : -9} keep={6} className="hl-end"><Tag><b>{usd(way.low.v)}</b> {brief(way.low.t, nowMs)}</Tag></Pin>}

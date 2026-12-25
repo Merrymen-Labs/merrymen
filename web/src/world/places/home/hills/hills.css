@@ -8,7 +8,7 @@
 /* ── the way my worth went ────────────────────────────────────────────── */
 .hl-rail { position: absolute; inset: 0; right: var(--wall); z-index: 4; touch-action: none; outline: none; -webkit-user-select: none; user-select: none; }
 .f .hl-sky { left: 139px; right: 101px; padding: calc(15px + env(safe-area-inset-top, 0px)) 0 0; } .hl-fig { position: relative; } .hl-sky .mw-big { --big-max: 44px; }
-.hl-when { margin: 3px 0 0; font: 650 15px/1.2 var(--say); color: var(--num); white-space: nowrap; }
+.hl-when { margin: 3px 0 0; font: 650 15px/1.2 var(--say); color: var(--num); white-space: nowrap; } .f:not([data-wide]) .hl-when { white-space: normal; }
 .hl-rail:focus-visible ~ .hl-sky .hl-fig { outline: 3px solid var(--gold); outline-offset: 5px; border-radius: 14px; }
 .hl-end { pointer-events: none; animation: hl-late .35s ease-out 1.05s both; } .hl-end .mw-tag { white-space: nowrap; } .hl-end b { font-weight: 750; } @keyframes hl-late { from { opacity: 0; } }
 .f:not([data-wide]) .hl-past { left: 20px; right: 20px; padding-top: calc(87px + env(safe-area-inset-top, 0px)); } @media (max-width: 359px) { .f:not([data-wide]) .hl-sky { left: 128px; right: 107px; padding-top: calc(20px + env(safe-area-inset-top, 0px)); } .f:not([data-wide]) .hl-when, .f:not([data-wide]) .hl-past { display: none; } }
