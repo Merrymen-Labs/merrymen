@@ -1,29 +1,12 @@
-import { useMemo, useState } from "react";
-import { curveReturn } from "../beat";
-import {
-  money,
-  pctBps,
-  sizeOf,
-  type LiveAgent,
-  type LiveMine,
-  type ReadState,
-  type RetiredAgent,
-  type Thesis,
-} from "../live";
+import type { LiveAgent, LiveMine, ReadState, RetiredAgent, Thesis } from "../live";
 import { strategyName } from "../strategy";
-import { Empty, ReadEmpty, Face, Stamp, NameBlock } from "../ui";
-import { unrankedShort } from "@/lib/rank-pnl";
-import { performanceOf } from "../agent-performance";
-import { boardOrder, type BoardRow } from "../board-order";
-import { useNow } from "../clock";
-import { shortDateTime } from "@/lib/format";
+import { ReadEmpty, Face, Stamp, NameBlock } from "../ui";
+import type { BoardRow } from "../board-order";
+import { HOW_RETURNS_ARE_MEASURED, rankOf, retiredOf, tradeLine } from "@/world/logic/board-rows";
+import { useBoard, WINDOWS } from "@/world/logic/useBoard";
 
-type WindowId = "24H" | "7D" | "30D" | "ALL";
-
-/** One curve point is one day, so a window is a point count. */
-const WINDOWS: { id: WindowId; points: number }[] = [
-  { id: "ALL", points: Number.POSITIVE_INFINITY },
-];
+/** The one line about what an agent has done; its words live with the board's other words. */
+export { tradeLine };
 
 export function Board({
   compact = false,
@@ -54,21 +37,14 @@ export function Board({
   onProfile: (slug: string) => void;
   onDesk: () => void;
 }) {
-  const [win, setWin] = useState<WindowId>("ALL");
-  const [showAll, setShowAll] = useState(false);
-  const rows = useMemo(() => boardOrder(agents), [agents]);
-
-  const mineSlug = mine?.slug;
-  const folded = typeof retired === "number" && Number.isFinite(retired) ? retired : 0;
-  // A minute is fine enough for "how old is this valuation", and it is the
-  // only clock on this page.
-  const nowSec = Math.floor(useNow(60_000) / 1000);
+  const { win, setWin, showAll, rows, mineSlug, folded, nowSec, toggleAll, visibleRows } =
+    useBoard({ agents, mine, retired, preview });
 
   return (
     <div className={`page board-page${preview ? " board-preview" : ""}`}>
       <header className="board-head">
         {preview ? <h2>Leaderboard</h2> : compact ? <h2>Return</h2> : <h1 className="top-title">Leaderboard</h1>}
-        {preview && rows.length > 5 && <button onClick={()=>setShowAll(value=>!value)}>{showAll ? "Show fewer" : `View all ${rows.length}`}</button>}
+        {preview && rows.length > 5 && <button onClick={toggleAll}>{showAll ? "Show fewer" : `View all ${rows.length}`}</button>}
         {!preview && rows.length > 0 && (
           <div className="wins">
             {WINDOWS.map((w) => (
@@ -90,9 +66,7 @@ export function Board({
           and a paper book divided by a real deposit is the +2643.3% incident
           this repo already has. Collapsed, so it costs a line and not a screen. */}
       {!preview && (
-        // ONE LINE ON PURPOSE: captions.test.ts reads this file as text, so a
-        // wrapped sentence breaks a guard that is about the words being present.
-        <details className="ranking-help"><summary>How returns are measured</summary><p>All agents are listed; only eligible live returns are ranked. Paper returns measure the change since the first recorded valuation of the paper book in the current accounting period and remain outside live rankings. Switching between paper and live does not reset that paper baseline. Inactive agents remain unranked. No deposit means no capital to measure a return against. No completed trades means no return to measure, so a book that has not traded shows No trades yet rather than a flat return, and trades no valuation includes yet show Awaiting first valuation. Dividing a pretend book by a real deposit publishes a number that never happened, so returns without evidenced capital stay unranked. Below the ranked live returns, every other agent that shows a return is listed by it, highest first, paper included, and then those with no return to show.</p></details>
+        <details className="ranking-help"><summary>How returns are measured</summary><p>{HOW_RETURNS_ARE_MEASURED}</p></details>
       )}
 
       {rows.length === 0 ? (
@@ -113,7 +87,7 @@ export function Board({
             <span>Current value</span>
             <span>Return</span>
           </div>
-          {(preview && !showAll ? rows.slice(0,5) : rows).map((r) => (
+          {visibleRows.map((r) => (
             <Rank
               key={r.agent.slug}
               row={r}
@@ -160,11 +134,7 @@ function Rank({
   nowSec: number;
   onProfile: (slug: string) => void;
 }) {
-  const a = row.agent;
-  const performance = performanceOf(a, nowSec);
-  // A state stands in for the figure (performanceOf), so it is never also
-  // coloured as a gain or a loss.
-  const displayedReturn = performance.state === null ? performance.bps : null;
+  const { a, performance, displayedReturn, place, words, stamp } = rankOf(row, nowSec);
   const cls = ["rank", you ? "you" : ""].filter(Boolean).join(" ");
 
   return (
@@ -175,7 +145,7 @@ function Rank({
         disabled={a.profileAvailable === false}
         onClick={() => onProfile(a.slug)}
       >
-        <span className="n">{row.ret == null ? "—" : row.rank}</span>
+        <span className="n">{place}</span>
         <Face name={a.name} slug={a.slug} figure />
         <div className="rank-who">
           <div className="rank-name">
@@ -185,8 +155,7 @@ function Rank({
           <div className="rank-meta">
             {a.glance.known === false ? null : <Stamp>{strategyName(a.glance.id)}</Stamp>}
             <span className="rank-trades">{tradeLine(a)}</span>
-            {a.mode && a.mode !== "live" && (!a.performance || a.mode !== performance.book)
-              && <Stamp>{a.mode === "paper" ? "Paper" : "Inactive"}</Stamp>}
+            {stamp && <Stamp>{stamp}</Stamp>}
           </div>
         </div>
         <div className="rank-nums">
@@ -198,7 +167,7 @@ function Rank({
           </span>
           <span className="rank-return" title={performance.title}>
             <span className={`chg ${displayedReturn == null || displayedReturn === 0 ? "" : displayedReturn > 0 ? "up" : "down"}${performance.state !== null ? " performance-state" : ""}`}>
-              {performance.state ?? (displayedReturn == null ? noReturn(a) : `${performance.estimated ? "≈ " : ""}${pctBps(displayedReturn)}`)}
+              {words}
             </span>
             {performance.pnl !== null && <small className="rank-pnl">{performance.pnl} P&L</small>}
           </span>
@@ -208,34 +177,10 @@ function Rank({
   );
 }
 
-/**
- * WHAT A ROW WITH NO MEASURED RETURN SAYS — never a blank. A book that never
- * traded says so; one from an older server prints its figure, approximate;
- * one whose trades no valuation includes yet says that. The row's tooltip
- * (performanceOf's title) carries the detail.
- */
-function noReturn(a: LiveAgent): string {
-  const trades = (a.liveFills ?? a.landed ?? 0) + (a.paperFills ?? a.filledPaper ?? 0);
-  if (trades === 0) return "No trades yet";
-  // Only from an older server that sent no performance: a current one's
-  // performance supersedes these, and they are not a fallback for it.
-  const legacy = a.performance ? undefined
-    : [a.pnlBps, a.paperPnlBps].find((n): n is number => typeof n === "number" && Number.isFinite(n) && n !== 0);
-  if (legacy !== undefined) return `≈ ${pctBps(legacy)}`;
-  // The actual reason when the server gave one, unless the fills show the
-  // valuation simply has not caught up yet.
-  const pending = a.performance?.valuation === "awaiting" || a.performance?.fillsAtMark === 0;
-  if (!pending && a.unrankedWhy) return unrankedShort(a.unrankedWhy);
-  return "Awaiting valuation";
-}
-
 function RetiredRank({ row, onProfile }: { row: RetiredAgent; onProfile: (slug: string) => void }) {
-  const ret = row.pnlBps;
-  const approx = row.estimated ? "≈ " : "";
-  const pnl = row.pnlUsdg === null ? null
-    : `${approx}${row.pnlUsdg > 0 ? "+" : row.pnlUsdg < 0 ? "−" : ""}${money(Math.abs(row.pnlUsdg))}`;
+  const { ret, pnl, trades, words, title } = retiredOf(row);
   return (
-    <div className="rank retired" title={row.lastValuedAt !== null ? `Last valued ${shortDateTime(row.lastValuedAt * 1000)}` : undefined}>
+    <div className="rank retired" title={title}>
       <button
         type="button"
         className="rank-hit"
@@ -248,7 +193,7 @@ function RetiredRank({ row, onProfile }: { row: RetiredAgent; onProfile: (slug: 
           <div className="rank-name"><NameBlock title={row.name} /></div>
           <div className="rank-meta">
             <span className="rank-trades">
-              {row.trades > 0 ? `${row.trades} ${row.book === "paper" ? "paper " : ""}trade${row.trades === 1 ? "" : "s"}` : "No trades"}
+              {trades}
             </span>
             <Stamp>Retired</Stamp>
           </div>
@@ -259,7 +204,7 @@ function RetiredRank({ row, onProfile }: { row: RetiredAgent; onProfile: (slug: 
           </span>
           <span className="rank-return">
             <span className={`chg ${ret == null || ret === 0 ? "" : ret > 0 ? "up" : "down"}`}>
-              {ret == null ? (row.trades === 0 ? "No trades" : "Not valued") : `${approx}${pctBps(ret)}`}
+              {words}
             </span>
             {pnl !== null && <small className="rank-pnl">{pnl} P&L</small>}
           </span>
@@ -268,37 +213,3 @@ function RetiredRank({ row, onProfile }: { row: RetiredAgent; onProfile: (slug: 
     </div>
   );
 }
-
-/**
- * WHAT THIS AGENT HAS ACTUALLY DONE — the one line about it that is true.
- *
- * The row used to read "Strategy not published", which is not a fact about the
- * agent at all: `publicGlance()` takes no arguments and hard-codes it, so six
- * agents printed one constant six times and nothing could ever change it. The
- * public wire has never carried a strategy and is not going to — an owner's
- * configuration is theirs — so the honest move is to stop putting a blank
- * where a fact goes and print a fact the wire DOES carry.
- *
- * LANDED AND PAPER STAY APART, as read-agent.ts insists: the page once read
- * "filled 0" beside ten posts saying "filled on paper", and folding them
- * together is what re-arms that. A simulated fill is a real thing to have
- * done, and it is not a trade.
- *
- * AND A TRADE IS A TRADE. `landed` and `filledPaper` count operations, so a
- * book whose only simulated activity was transfers read "11 paper trades"
- * beside a profile that found none. Where the server counted trades
- * (paperFills, liveFills) those are what is called trades; an operation that
- * landed and is not one — a vault deposit — is still something the agent did,
- * and says so. An older server sends operations only, read as before.
- */
-export function tradeLine(agent: LiveAgent): string {
-  const paper = agent.paperFills ?? agent.filledPaper ?? 0;
-  if (agent.mode === "paper") return `${paper} paper trades`;
-  const live = agent.liveFills ?? agent.landed ?? 0;
-  if (live > 0) return `${live} trade${live === 1 ? "" : "s"}`;
-  const landed = agent.landed ?? 0;
-  if (landed > 0) return `${landed} operation${landed === 1 ? "" : "s"}`;
-  if (paper > 0) return `${paper} on paper`;
-  return "No trades yet";
-}
-

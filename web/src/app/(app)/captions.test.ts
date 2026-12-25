@@ -17,7 +17,14 @@ import { describe, it } from "node:test";
 const at = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 describe("the leaderboard explains its two refusals", () => {
-  const PAGE = at("../../terminal/screens/Board.tsx");
+  // The paragraph lives beside the board's other words; the old page draws it.
+  const BOARD = at("../../terminal/screens/Board.tsx");
+  const WORDS = at("../../world/logic/board-rows.ts");
+  const PAGE = /^export const HOW_RETURNS_ARE_MEASURED = .*$/m.exec(WORDS)?.[0] ?? "";
+
+  it("is drawn on the page, under its own heading", () => {
+    assert.match(BOARD, /<summary>How returns are measured<\/summary><p>\{HOW_RETURNS_ARE_MEASURED\}<\/p>/);
+  });
 
   it("distinguishes no-deposit from never-filled in words", () => {
     // rank-pnl publishes "unranked" for two unrelated reasons and the board
@@ -46,7 +53,7 @@ describe("the leaderboard explains its two refusals", () => {
   });
 
   it("carries no staleness banner: the leaderboard stays clean and each row's title says when", () => {
-    assert.doesNotMatch(PAGE, /No new valuations since/);
+    assert.doesNotMatch(BOARD + WORDS + at("../../world/logic/useBoard.ts"), /No new valuations since/);
   });
 });
 

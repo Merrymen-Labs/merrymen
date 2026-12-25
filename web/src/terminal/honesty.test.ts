@@ -429,7 +429,7 @@ describe("a screen may not promise what it can never show", () => {
     // "Strategy not published" was one fact about the product rendered as six
     // facts about six agents. The wire has never carried a strategy and is not
     // going to — an owner's configuration is theirs.
-    for (const f of ["./Desktop.tsx", "./screens/Board.tsx"]) {
+    for (const f of ["./Desktop.tsx", "./screens/Board.tsx", "../world/logic/board-rows.ts"]) {
       assert.ok(
         !code(at(f)).includes("Strategy not published"),
         `${f} still prints the unpublishable-strategy constant on every row`,
@@ -462,7 +462,7 @@ describe("a screen may not promise what it can never show", () => {
     // column showed your own equity and a dash for everybody else.
     const setters = code(at("./live.ts")).match(/holdingsUsd\s*:/g) ?? [];
     assert.equal(setters.length, 0, "if something now sets holdingsUsd, the column may come back");
-    for (const f of ["./Desktop.tsx", "./screens/Board.tsx"]) {
+    for (const f of ["./Desktop.tsx", "./screens/Board.tsx", "../world/logic/board-rows.ts"]) {
       assert.ok(!code(at(f)).includes("haveOf("), `${f} still renders the unfillable holdings figure`);
     }
   });
