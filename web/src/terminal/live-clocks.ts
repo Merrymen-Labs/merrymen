@@ -45,8 +45,11 @@ import {
   type LoopTimers,
 } from "./refresh-loop";
 
+/** A public answer, and whether the server says it is only now being made (coins-read.ts). */
+export type SoonRead = RawRead & { soon?: true };
+
 export interface LiveClockDeps {
-  fetchRead(key: LiveReadKey): Promise<RawRead>;
+  fetchRead(key: LiveReadKey): Promise<SoonRead>;
   /** The Robinhood quotes. Answers an empty map when the venue refuses. */
   loadQuotes(): Promise<ReadonlyMap<string, TokenQuote>>;
   /** The session change for the stocks among these tokens. */
@@ -71,6 +74,10 @@ export interface LiveClockDeps {
  * asks the venue nothing.
  */
 export const CHANGES_EVERY_MS = 5 * 60_000;
+
+/** While the server makes the coin list: how often it is asked, and how many times it may say "soon". */
+export const COINS_SOON_MS = 5_000;
+export const COINS_SOON_MOST = 24;
 
 /**
  * Whether a public read's answer counts as read — and, when nothing answered
@@ -122,6 +129,8 @@ export function liveClocks(d: LiveClockDeps): (ClockSpec & { key: LiveClockKey }
         changesDueAt = now() + CHANGES_EVERY_MS;
       });
   };
+  /** How many answers in a row said that the coin list is only now being made. */
+  let soon = 0;
   /** A public read: its answer applied, and kept past a later failure — see withRead. */
   const publicRead = (key: LiveReadKey) => async () => {
     const raw = await d.fetchRead(key);
@@ -159,11 +168,24 @@ export function liveClocks(d: LiveClockDeps): (ClockSpec & { key: LiveClockKey }
     {
       // Two minutes: the server's memo lives that long, so asking sooner is
       // asking for the same bytes.
+      //
+      // "It is only now being made" is not a refusal. It takes the server about
+      // a minute after a start or a long quiet, and the page said for all of it
+      // that the coins could not be seen. Until it is there nothing is applied:
+      // who had no list goes on looking, who had one keeps it. Asked every five
+      // seconds, for COINS_SOON_MOST answers of that kind; then it is what it
+      // looks like, a list that cannot be read.
       key: "discoveries",
       half: "market",
-      everyMs: DISCOVERIES_EVERY_MS,
+      everyMs: () => (soon > 0 ? COINS_SOON_MS : DISCOVERIES_EVERY_MS),
       paused: d.hidden,
-      pass: publicRead("discoveries"),
+      pass: async () => {
+        const raw = await d.fetchRead("discoveries");
+        soon = raw.soon && soon < COINS_SOON_MOST ? soon + 1 : 0;
+        if (soon > 0) return true;
+        d.update((prev) => withRead(prev, "discoveries", raw, true));
+        return verdict(raw);
+      },
     },
     {
       key: "account",

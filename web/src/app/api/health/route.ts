@@ -13,6 +13,7 @@
  * build out for as long as the agents are quiet. /api/version is the one for it.
  */
 import { NextResponse } from "next/server";
+import { beginTheList } from "@/lib/begin-list";
 import { healthOf, readHealth, type HealthRead } from "@/lib/health";
 import { withReadDb } from "@/lib/ledger";
 import { walletNotSupported } from "@/lib/route-guard";
@@ -36,6 +37,7 @@ const health = sharedAnswer<HealthRead>({
 export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
+  beginTheList();
   const said = healthOf((await health.get()).value, Math.floor(Date.now() / 1000));
   return NextResponse.json(said, { status: said.ok ? 200 : 503, headers: { "Cache-Control": "no-store" } });
 }

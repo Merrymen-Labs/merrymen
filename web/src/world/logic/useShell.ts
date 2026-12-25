@@ -22,8 +22,9 @@ import { useChatController } from "@/terminal/chat-controller";
 import { workerHeardFromOf } from "@/terminal/chat-payload";
 import { agentDownOf } from "@/terminal/agent-status";
 import { chatTape } from "@/terminal/chat-thread";
-import { fetchRead, liveOf, seedSources, tokenById, withQuotes, type LiveSources, type Screen, type Tab, type TokenTab } from "@/terminal/live";
+import { liveOf, seedSources, tokenById, withQuotes, type LiveSources, type Screen, type Tab, type TokenTab } from "@/terminal/live";
 import { useShellClocks } from "@/terminal/live-clocks";
+import { readList } from "@/terminal/coins-read";
 import { terminalWallet } from "@/terminal/perps-navigation";
 import { closeTarget, exploreViewOf, pathForScreen, screenForPath } from "@/terminal/nav";
 import { adoptDraft } from "@/merryman/wardrobe-store";
@@ -209,7 +210,7 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
   const clockShell = useShellClocks(epoch, (alive) => {
     let firstAccount = true;
     return {
-      fetchRead,
+      fetchRead: readList,
       loadQuotes: stock.quotes,
       loadChanges: stock.changes,
       update: setSources,

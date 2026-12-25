@@ -14,6 +14,8 @@ import { act, createElement } from "react";
 import { liveOf, seedSources, type LiveReadKey, type LiveSources, type RawRead } from "./live";
 import {
   ACCOUNT_READS,
+  COINS_SOON_MOST,
+  COINS_SOON_MS,
   liveClocks,
   QUIET_SHELL,
   tokenMissingOf,
@@ -22,6 +24,7 @@ import {
   type LiveClockDeps,
   type ShellClocks,
   type ShellClocksHandle,
+  type SoonRead,
 } from "./live-clocks";
 import { bannerOf, startClocks, type ClockView } from "./refresh-loop";
 import { testDom } from "./test-dom";
@@ -372,7 +375,7 @@ describe("what the shell draws from the clocks", () => {
  */
 describe("the clocks, mounted as the shell mounts them", () => {
   function mounted(opts: {
-    answer?: (key: LiveReadKey, epoch: number) => Promise<RawRead> | RawRead;
+    answer?: (key: LiveReadKey, epoch: number) => Promise<SoonRead> | SoonRead;
     hidden?: () => boolean;
   } = {}) {
     const clock = fakeClock();
@@ -435,6 +438,50 @@ describe("the clocks, mounted as the shell mounts them", () => {
       await s.advance(10_000);
       assert.equal(s.count("theses"), 9, "the feed was read, twice more in those twenty seconds");
       assert.equal(s.renders(), settled, "and the shell drew nothing for it");
+    } finally {
+      await s.t.close();
+    }
+  });
+
+  it("a coin list that is only now being made is waited for, not reported: asked every five seconds, nothing on the outage line, and there the moment it is", async () => {
+    let ready = false;
+    const s = mounted({ answer: (key) => (key === "discoveries" && !ready ? { text: null, answered: true, soon: true } : ok(BODIES[key])) });
+    try {
+      await s.render();
+      await s.settle();
+      assert.equal(s.count("discoveries"), 1);
+      await s.advance(20_500);
+      assert.equal(s.count("discoveries"), 5, "every five seconds");
+      assert.equal(s.live().reads.discoveries, "unread", "still looking, not refused");
+      assert.equal(s.handle().shell.banner, null);
+      ready = true;
+      await s.advance(5_000);
+      assert.equal(s.live().reads.discoveries, "ok");
+      const then = s.count("discoveries");
+      await s.advance(60_000);
+      assert.equal(s.count("discoveries"), then, "and then every two minutes again");
+    } finally {
+      await s.t.close();
+    }
+  });
+
+  it("a server that says soon for two minutes is not believed for ever, and a list somebody has is not taken away by it", async () => {
+    let answers: "soon" | "list" = "soon";
+    const s = mounted({ answer: (key) => (key === "discoveries" && answers === "soon" ? { text: null, answered: true, soon: true } : ok(BODIES[key])) });
+    try {
+      await s.render();
+      await s.settle();
+      await s.advance(COINS_SOON_MS * (COINS_SOON_MOST - 1));
+      assert.equal(s.live().reads.discoveries, "unread");
+      await s.advance(COINS_SOON_MS + 500);
+      assert.equal(s.live().reads.discoveries, "unreadable", "now it is what it looks like");
+      assert.ok(s.handle().shell.banner, "and it stands on the outage line");
+      answers = "list";
+      await s.advance(70_000);
+      assert.equal(s.live().reads.discoveries, "ok");
+      answers = "soon";
+      await s.advance(125_000);
+      assert.equal(s.live().reads.discoveries, "ok", "the list they had stands while the next one is made");
     } finally {
       await s.t.close();
     }

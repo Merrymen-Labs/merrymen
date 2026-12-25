@@ -2,6 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { NextResponse } from "next/server";
+import { beginTheList } from "@/lib/begin-list";
 import { walletNotSupported } from "@/lib/route-guard";
 
 /**
@@ -26,6 +27,7 @@ function deployedSource(): { commit: string | null; branch: string | null } {
 export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
+  beginTheList();
   let version = "unknown";
   try {
     // web/ is nested under the package root at runtime (…/merrymen/web).

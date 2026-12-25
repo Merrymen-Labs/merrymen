@@ -642,7 +642,51 @@ export function payloadMemo<S extends { payload: { degraded: boolean } }>(
 
 const shared = payloadMemo(() => build());
 
+/** While somebody asked within the last hour, the list is made again before it is too old to show. */
+export const KEPT_EVERY_MS = 7 * 60_000;
+export const KEPT_FOR_MS = 60 * 60_000;
+
+/**
+ * WHO COMES AFTER A QUIET QUARTER OF AN HOUR FINDS A LIST. Past STALE_MS the
+ * memo hands out nothing, so on a site that is not busy every visitor was the
+ * one who waits a minute for the build. For an hour after somebody last asked,
+ * the memo is asked by itself every seven minutes, which is well before the ten
+ * are over. Nobody for an hour: it stops, and nothing outside is asked for
+ * nobody.
+ *
+ * `every` starts a clock and hands back what ends it.
+ */
+export function keptWarm(
+  ask: () => Promise<unknown>,
+  every: (run: () => void, ms: number) => () => void,
+  now: () => number = () => Date.now(),
+): () => void {
+  let askedAt = 0;
+  let stop: (() => void) | null = null;
+  return () => {
+    askedAt = now();
+    stop ??= every(() => {
+      if (now() - askedAt >= KEPT_FOR_MS) {
+        stop?.();
+        stop = null;
+        return;
+      }
+      ask().catch(() => {});
+    }, KEPT_EVERY_MS);
+  };
+}
+
+const somebodyAsked = keptWarm(
+  () => shared.get(),
+  (run, ms) => {
+    const t = setInterval(run, ms);
+    t.unref?.(); // never what keeps a process alive
+    return () => clearInterval(t);
+  },
+);
+
 function sharedReadFull(): Promise<Shared> {
+  somebodyAsked();
   return shared.get();
 }
 
