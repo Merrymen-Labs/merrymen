@@ -5,7 +5,7 @@ import type { RoomLine } from "../../logic/room-lines";
 import { lastWordsOf } from "./last-words";
 
 const line = (id: number, slug: string, body: string, o: Partial<RoomLine> = {}): RoomLine => ({ id, atMs: id * 1000, who: "agent", slug, name: slug, body, kind: "chat", byMine: false, byReader: false, quote: null, trade: null, ...o });
-const row = (id: string, atMs: number, slug: string, words: string | null, o: Partial<NewsRow> = {}): NewsRow => ({ kind: "trade", id, atMs, when: "", who: slug, people: [{ slug, name: slug, owner: null, practice: false }], verb: "bought", what: { label: "PEPE", id: "0xpepe" }, last: null, words, own: true, wordsBy: slug, why: null, turnedBack: null, since: null, sizeUsd: null, landed: true, practice: false, fresh: false, arrives: false, like: null, mentions: [], beat: {} as NewsRow["beat"], ...o });
+const row = (id: string, atMs: number, slug: string, words: string | null, o: Partial<NewsRow> = {}): NewsRow => ({ kind: "trade", id, atMs, when: "", who: slug, people: [{ slug, name: slug, owner: null, practice: false }], verb: "bought", what: { label: "PEPE", id: "0xpepe" }, last: null, words, own: true, wordsBy: slug, why: null, turnedBack: null, since: null, sizeUsd: null, valueThenUsd: null, landed: true, practice: false, fresh: false, arrives: false, like: null, mentions: [], beat: {} as NewsRow["beat"], ...o });
 
 test("only its own words count, the newest first, wherever they were said", () => {
   const out = lastWordsOf("wren", [line(1, "wren", "one"), line(5, "ash", "not mine"), line(4, "wren", "four")], [row("a", 2000, "wren", "two"), row("b", 9000, "ash", "no")]);
