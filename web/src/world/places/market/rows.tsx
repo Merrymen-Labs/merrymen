@@ -38,8 +38,8 @@ export function Line({ id, href, onPress, said, art, name, by, warn, right, way,
 }
 /** A name in which the letters somebody typed are underlined. */
 export function Lit({ text, q }: { text: string; q?: string }) { const at = q ? lit(text, q) : null; return at ? <>{at[0]}<mark className="mk-lit">{at[1]}</mark>{at[2]}</> : <>{text}</>; }
-/** A figure in its column. `why`: the one the list is sorted by. */
-const Fig = ({ children, why, last, quiet }: { children: ReactNode; why?: boolean; last?: boolean; quiet?: boolean }) => <span className="mk-fig" data-why={why || undefined} data-last={last || undefined} data-quiet={quiet || undefined}>{children}</span>;
+/** A figure in its column. `why`: the one the list is sorted by. `is`: its column's word, for where there are no columns. */
+const Fig = ({ children, why, last, quiet, is }: { children: ReactNode; why?: boolean; last?: boolean; quiet?: boolean; is?: string }) => <span className="mk-fig" data-why={why || undefined} data-last={last || undefined} data-quiet={quiet || undefined} data-is={is}>{children}</span>;
 
 /** What the columns are, said once over the rows instead of on every one. The ear hears it with each row. */
 export function Heads({ cols, last, why }: { cols: string[]; last: string; why?: number }) { return <p className="mk-heads" aria-hidden="true">{cols.map((c, i) => <Fig key={c} why={i === why}>{c}</Fig>)}<Fig last>{last}</Fig></p>; }
@@ -48,7 +48,7 @@ export const CoinLine = memo(function CoinLine({ row, order, span, light, nowMs,
   const f = row.spans[span], twin = twinOf(row, say), age = twin ?? ageWords(row.bornAtMs, nowMs), name = row.label ?? say("noName"), byBuyers = order === "buyers";
   return <Line id={row.id} href={coinHref(row.id)} current={current} art={<Lantern seed={row.id} size={34} light={light} />} name={<Lit text={name} q={q} />} by={age} warn={!!twin} right={change(f.change)} way={tone(f.change)}
     said={say("rowCoin", { name: row.name ?? say("noName"), age: age ?? say("ageUnknown"), change: changeSaid(f.change, ears(say)), span: say(SPAN_WORD[span]), value: short(row.fdvUsd), pool: row.onCurve ? say("rowCurve") : say("rowPool", { pool: short(row.poolUsd) }), traded: short(f.traded), buyers: many(f.buyers), address: endsSaid(row.id) })}
-    under={<><Fig>{short(row.fdvUsd)}</Fig><Fig quiet={row.onCurve}>{row.onCurve ? say("curve") : short(row.poolUsd)}</Fig><Fig why={byBuyers || order === "traded"}>{byBuyers ? many(f.buyers) : short(f.traded)}</Fig><Fig last>{ends(row.id)}</Fig></>}>{more}</Line>;
+    under={<><Fig is={say("colValue")}>{short(row.fdvUsd)}</Fig><Fig quiet={row.onCurve} is={row.onCurve ? undefined : say("colPool")}>{row.onCurve ? say("curve") : short(row.poolUsd)}</Fig><Fig why={byBuyers || order === "traded"} is={say(byBuyers ? "colBuyers" : "colTraded")}>{byBuyers ? many(f.buyers) : short(f.traded)}</Fig><Fig last>{ends(row.id)}</Fig></>}>{more}</Line>;
 });
 
 export const LaunchLine = memo(function LaunchLine({ row, light, nowMs, say, current, q }: { row: LaunchRow; light: Light; nowMs: number; say: Words; current?: boolean; q?: string }) {

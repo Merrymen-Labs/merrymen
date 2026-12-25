@@ -25,6 +25,11 @@ export function landOf(bars: readonly Bar[]): Land | null {
   return { line: all.map((b) => (b ? { t: b.time, v: b.close } : null)), bars: all, first, last, hi, lo, holes, change: known.length > 1 && from > 0 ? ((to - from) / from) * 100 : null };
 }
 
+/** In a low window the sign that stops everything hangs over the newest price. The land ends before it: `free` is the part of the width that nobody walks on. */
+export function endsEarlier(land: Land, free: number): Land {
+  const more = Math.round((land.line.length * free) / (1 - free)); return more > 0 && land.line.length > 1 ? { ...land, line: [...land.line, ...Array.from({ length: more }, () => null)] } : land;
+}
+
 /** The bar that is nearest to a place on the land, 0 at its left end and 1 at its right. Never a hole. */
 export function nearest(land: Land, at: number): number {
   const want = Math.max(0, Math.min(1, at)) * (land.line.length - 1); let best = land.last, far = Infinity;

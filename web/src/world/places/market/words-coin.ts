@@ -6,7 +6,7 @@ export const COIN = {
 
   // the price and its age
   up: "up {by}", down: "down {by}", same: "no change", unread: "change not read",
-  changeIn: "{change} in {span}", changeToday: "{change} today", readAgo: "read {ago}", priceFrom: "price from {ago}", priceAge: "price {age}", priceNoTime: "nobody says from when", oldPrice: "an old price, from {ago}",
+  changeIn: "{change} in {span}", changeToday: "{change} today", readAgo: "read {ago}", priceFrom: "price from {ago}", priceAge: "price {age}", priceNoTime: "nobody says from when", oldPrice: "price {age}",
   closeOf: "closed at that, {when}", noPriceYet: "No price yet", priceNotRead: "Price not read", priceSaid: "{price}, {caption}",
   halted: "trading is halted",
   s1H: "1 hour", s4H: "4 hours", s1D: "1 day", s5D: "5 days", s1M: "1 month", sALL: "all its time", s24: "24 hours",
@@ -14,10 +14,10 @@ export const COIN = {
   // the land
   windows: "How far back", w1H: "1 h", w4H: "4 h", w1D: "1 day", w5D: "5 days", w1M: "1 month", wALL: "all",
   candles: "Show candles", 
-  walk: "The price of {coin} over {span}. The arrow keys go along it.", moving: "still moving", now: "now",
+  walk: "The price of {coin} over {span}. The arrow keys go along it.", moving: "still moving", movingSaid: "It is still moving.", now: "now",
   barSaid: "{when}. Opened {open}, highest {high}, lowest {low}, closed {close}.",
   landSaid: "Over {span} it went from {first} to {last}, {change}. Highest {high}, lowest {low}.", gap: "Once nobody traded, and there is a hole in the land.", gaps: "{n} times nobody traded, and there are holes in the land.",
-  highest: "highest close", lowest: "lowest close", between: "high {high} · low {low}", opened: "opened {open}",
+  highest: "highest close", lowest: "lowest close", opened: "opened", high: "high", low: "low",
   landReading: "I'm looking how it went.", landLimited: "The price index asks us to wait. That is our trouble, not this coin's. Give it a minute.", landUnreadable: "The price index said something we could not read. That is ours to fix.", landUnreached: "We could not reach the price index just now. That is our trouble, not this coin's.", landMismatch: "This pool counts its price for the other side of the pair, so there is no picture of it as {coin}.", landQuiet: "Nobody traded in this time. Look further back.", landNone: "No prices have been written down for this one yet.",
   staleChart: "These are the last prices we could read. The index is not answering right now.",
   gotIn: "{name} got in at {price}", gotInAt: "got in at {price}", practice: "practice", estimate: "an estimate", visit: "Visit {name}",

@@ -48,7 +48,7 @@ export function Scouted() {
   const n = wire ? (wire.locked ? wire.picks + wire.passed : read!.picks.length + read!.passed.length) : 0, likes = wire ? (wire.locked ? wire.picks : read!.picks.length) : 0, looked = wire && !wire.locked && wire.verdictsWhy === null || wire?.locked;
 
   return <>
-    <Sky things={sky} lit={!!wire} above={null} />
+    <Sky things={sky} lit={!!wire} above={null} top={300} />
     <OnHill label={say("title")} title={say("title")} top={300} className="mk mk-scouted">
       {!wire ? (busy ? <Mist>{say("reading")}</Mist> : <Trouble onRetry={refresh} retry={say("again")}>{say("failed")}</Trouble>) : <>
         {n > 0 && looked ? <Say as="h1" size="l">{n === 1 ? say("readOne") : say("read", { n })} {n === 1 ? say(likes ? "likesIt" : "likesNot") : likes === 0 ? say("likesNone") : likes === 1 ? say("likesOne") : say("likes", { n: likes })}</Say> : <Say as="h1" size="l">{say("idle")}</Say>}
@@ -77,12 +77,12 @@ function Gate({ wire, say, refresh, busy, twice }: { wire: Shut; say: Words; ref
 }
 
 function Desk({ wire, read, nowMs, say, names }: { wire: Open; read: { picks: Read[]; passed: Read[] }; nowMs: number; say: Words; names: ReturnType<typeof useWords<typeof MARKET>> }) {
-  const at = msOf(wire.fetchedAt), notes = [wire.indexUnreachable ? say("noIndex") : wire.truncated || wire.degraded ? say("cut") : "", wire.researched ? "" : say("noSites")].filter(Boolean), heads = <Heads cols={[names("colValue"), names("colPool"), names("colTraded")]} last={names("colAddress")} />;
+  const at = msOf(wire.fetchedAt), judged = wire.verdictsWhy === null, told = [at === null || !judged ? "" : say("ago", { ago: agoWords(at, nowMs) }), wire.indexUnreachable ? say("noIndex") : wire.truncated || wire.degraded ? say("cut") : "", wire.researched ? "" : say("noSites")].filter(Boolean), heads = <Heads cols={[names("colValue"), names("colPool"), names("colTraded")]} last={names("colAddress")} />;
   const line = ({ row, raw }: Read, liked: boolean): ReactNode => { const n = raw.verdict?.conviction ?? null, site = siteSaid(raw.research, say); return <CoinLine key={row.id} row={row} order="traded" span="h24" light={liked ? lightOf(n) : 0} nowMs={nowMs} say={names} more={(liked && row.opinion) || site ? <div className="mk-take">{liked && n !== null ? <Sure n={n} said={say("sureSaid", { n })} /> : null}{liked && row.opinion ? <p>{row.opinion.reason}</p> : null}{site ? <p className="mk-site">{site}</p> : null}</div> : null} />; };
   return <>
-    <p className="mk-old">{at === null ? "" : say("ago", { ago: agoWords(at, nowMs) })} {notes.join(" ")}</p>
-    {read.picks.length ? <>{heads}<ul className="mk-rows mk-takes">{read.picks.map((r) => line(r, true))}</ul></> : <Say as="h2" size="m">{say(wire.verdictsWhy === "no-model" ? "noModel" : wire.verdictsWhy === "model-failed" ? "modelFailed" : "nonePicked")}</Say>}
-    {read.passed.length ? <Fold label={read.passed.length === 1 ? say("passedOne") : say("passed", { n: read.passed.length })}>{heads}<ul className="mk-rows mk-takes">{read.passed.map((r) => line(r, false))}</ul></Fold> : null}
-    <p className="mk-small">{say("note")}</p>
+    {told.length ? <p className="mk-old">{told.join(" ")}</p> : null}
+    {read.picks.length ? <>{heads}<ul className="mk-rows mk-takes">{read.picks.map((r) => line(r, true))}</ul></> : <Say as="h2" size={judged ? "s" : "m"}>{say(wire.verdictsWhy === "no-model" ? "noModel" : wire.verdictsWhy === "model-failed" ? "modelFailed" : "nonePicked")}</Say>}
+    {judged && read.passed.length ? <Fold label={read.passed.length === 1 ? say("passedOne") : say("passed", { n: read.passed.length })}>{heads}<ul className="mk-rows mk-takes">{read.passed.map((r) => line(r, false))}</ul></Fold> : null}
+    {read.picks.length || (judged && read.passed.length) ? <p className="mk-small">{say("note")}</p> : null}
   </>;
 }

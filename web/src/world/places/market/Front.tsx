@@ -54,7 +54,7 @@ export function Front({ list }: { list: ListId }) {
 
   const at: At = { market, nowMs, say }, hung = useHung(sky.things);
   return <>
-    <Sky things={hung} lit={sky.lit} above={sky.above} />
+    <Sky things={hung} lit={sky.lit} above={sky.above} top={290} />
     <OnHill label={say("title")} top={290} className="mk mk-front">
       <div className="mk-edge"><EdgeWords items={IDS.map((id) => ({ id, label: say(id) }))} value={list} onPick={(id) => go(LISTS[id as ListId], { replace: true })} label={say("lists")} controls="mk-list" /><Touch href="/search" label={say("find")} className="mk-glass"><Art name="glass" size={36} /></Touch></div>
       <section key={list} id="mk-list" role="tabpanel" aria-labelledby={`mk-list-${list}`} className="mk-list">

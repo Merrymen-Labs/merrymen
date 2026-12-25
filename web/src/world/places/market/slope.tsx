@@ -27,10 +27,10 @@ export function useWalk(land: Prices | null): Walk {
 /** How long a place stays after a tap, and after the finger let go. */
 const STAYS_MS = 5000, LINGERS_MS = 1300, SLIP = 6;
 
-export function LandLayer({ id, land, flags, walk, words, label, value, mark, empty, onFlag, slug, who, told, sheet }: {
+export function LandLayer({ id, land, flags, walk, words, label, value, over: said, mark, empty, onFlag, slug, who, told, sheet }: {
   id: string; land: Prices | null; flags: Flag[]; walk: Walk;
   /** Said for a place on the land, by a screen reader. */
-  value: string; label: string;
+  value: string; label: string; /** What is written in the sky over it. Nothing down here covers that, also when it is said a moment later. */ over: string;
   /** What stands in the picture: the dearest, the cheapest, and the tag at the feet. */
   words: { hi: ReactNode; lo: ReactNode } | null; mark: ReactNode;
   /** Instead of land: why there is none. */
@@ -84,26 +84,26 @@ export function LandLayer({ id, land, flags, walk, words, label, value, mark, em
   useEffect(() => {
     const el = over.current; if (!el) return; const all = [...el.querySelectorAll<HTMLElement>("[data-mark]")], set = new Map<HTMLElement, string>();
     const put = (e: HTMLElement, x: number, y: number, on: boolean) => { const s = on ? `translate(${x.toFixed(1)}px,${(y - (wide ? size.top : edge.y - size.H)).toFixed(1)}px)` : ""; if (set.get(e) === s) return; set.set(e, s); e.style.transform = s; e.style.visibility = on ? "visible" : "hidden"; };
-    const sheeted = !!sheet, taken = [...document.querySelectorAll<HTMLElement>(".mk-sky [data-takes]")].map((e) => { const r = e.getBoundingClientRect(); return [r.left - 4, r.top, r.right + 4, r.bottom - 2]; }), corners = [[0, 0, wide ? 200 : 146, wide ? 150 : 104], [W - (wide ? 140 : 114), 0, W, wide ? 146 : 104]];
+    const sheeted = !!sheet, taken = [...document.querySelectorAll<HTMLElement>(".mk-sky [data-takes], .mk-price .mw-big-tap")].map((e) => { const r = e.getBoundingClientRect(); return [r.left - 4, r.top, r.right + 4, r.bottom - 2]; }), corners = [[0, 0, wide ? 200 : 146, wide ? 150 : 104], [W - (wide ? 140 : 114), 0, W, wide ? 146 : 104]];
     const look = () => {
       const floor = wide ? h - ground - 6 : edge.y - 30, risen = !wide && rest > 0 && edge.y < rest - 56, foot = spot("foot"), shut: number[][] = [...taken, ...corners], me = foot ? foot.x : -999;
       if (foot) shut.push([foot.x - (wide ? 40 : 26), 0, foot.x + (wide ? 40 : 26), foot.y]);
       for (const e of all) {
         if (sheeted) { put(e, 0, 0, false); continue; }
-        const said = e.dataset.mark === "who", what = said ? FLAG + who : e.dataset.mark!, p = risen || (said && !who) ? null : spot(what), bw = e.offsetWidth, bh = e.offsetHeight; if (!p) { put(e, 0, 0, false); continue; }
+        const told = e.dataset.mark === "who", what = told ? FLAG + who : e.dataset.mark!, p = risen || (told && !who) ? null : spot(what), bw = e.offsetWidth, bh = e.offsetHeight; if (!p) { put(e, 0, 0, false); continue; }
         let x = Math.max(8, Math.min(W - bw - 8, p.x - bw / 2)), y: number, on = true;
         if (what === "foot") { y = Math.min(floor - bh, p.y + 10); on = walk.at !== null; if (on) shut.push([x, y, x + bw, y + bh]); }
-        else if (said) { y = p.y + (wide ? 62 : 48); if (y + bh > floor) y = p.y - bh - 40; shut.push([x, y, x + bw, y + bh]); }
+        else if (told) { y = p.y + (wide ? 62 : 48); if (y + bh > floor) y = p.y - bh - 40; shut.push([x, y, x + bw, y + bh]); }
         // The dearest is written into the earth under it, the cheapest into the valley over it, each only where it hides nothing.
         else if (what === "hi") { y = p.y + (wide ? 16 : 11); on = walk.at === null && y + bh < floor; }
         else if (what === "lo") { y = p.y - bh - (wide ? 16 : 10); on = walk.at === null && Math.abs(p.x - me) > bw / 2 + 30; }
         else { y = p.y - bh - (paper ? 1 : 6); x = Math.max(6, Math.min(W - bw - 6, p.x - bw / 2 - (paper ? 0 : 4))); }
-        if (on && what !== "foot" && !said && shut.some((s) => x < s[2]! && x + bw > s[0]! && y < s[3]! && y + bh > s[1]!)) on = false;
+        if (on && what !== "foot" && !told && shut.some((s) => x < s[2]! && x + bw > s[0]! && y < s[3]! && y + bh > s[1]!)) on = false;
         if (on) shut.push([x - 2, y - 2, x + bw + 2, y + bh + 2]); put(e, x, y, on);
       }
     };
     look(); const off = world.each(look), hear = edge.hear(look); return () => { off(); hear(); };
-  }, [world, edge, spot, W, h, wide, ground, rest, size, walk.at, words, value, flags, who, !!sheet, paper]);
+  }, [world, edge, spot, W, h, wide, ground, rest, size, walk.at, words, value, said, flags, who, !!sheet, paper]);
 
   useEffect(() => { if (wide || land) return; const see = (y: number) => { if (why.current) why.current.style.visibility = rest > 0 && y < rest - 56 ? "hidden" : ""; }; see(edge.y); return edge.hear(see); }, [wide, land, rest, edge]);
   const standing = ridge && land ? ridge.points[walk.at ?? land.last] : plain?.stand ?? null, cut = ridge ?? plain;
@@ -113,7 +113,7 @@ export function LandLayer({ id, land, flags, walk, words, label, value, mark, em
     {cut && <svg className="mk-ridge" viewBox={`0 0 ${W} ${size.H}`} width={W} height={size.H} aria-hidden="true"><path d={cut.skin} fill="#873e7e" /><path d={cut.skin} fill="#5e2d6f" transform="translate(0 26)" /><path d={cut.skin} fill="#3b1c56" transform="translate(0 56)" /><path d={cut.edge} fill="none" stroke="#120f12" strokeWidth={11} strokeLinejoin="round" strokeLinecap="round" /><path d={cut.edge} fill="none" stroke="#fff1de" strokeWidth={5.5} strokeLinejoin="round" strokeLinecap="round" />
       {ridge && flags.map((x) => { const i = land ? nearestTo(land, x.t) : null, p = i === null ? null : ridge.points[i]; return p ? <path key={x.id} d={`M${p.x} ${p.y}V${p.y - 30}${x.practice ? "h19l-1 12h-18" : "l18 6l-18 7"}`} fill={x.practice ? "#b98566" : "#ffb838"} stroke="#120f12" strokeWidth={2.6} strokeLinejoin="round" /> : null; })}</svg>}
     {standing && <span className="mk-stands" style={{ transform: `translate(${standing.x - 26}px,${standing.y - 50}px)` }}><Face slug={slug} look={slug ? looks(slug) : undefined} size={52} /></span>}
-    {land ? <div className="mk-finger" role="slider" tabIndex={0} aria-label={label} aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={land.line.length - 1} aria-valuenow={walk.at ?? land.last} aria-valuetext={value} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { f.current = null; held.current = false; walk.to(null); }} onPointerLeave={gone} onKeyDown={key} onBlur={() => { if (!held.current) walk.to(null); }} />
+    {land ? <div className="mk-finger" role="slider" tabIndex={0} aria-label={label} aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={land.last} aria-valuenow={walk.at ?? land.last} aria-valuetext={value} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { f.current = null; held.current = false; walk.to(null); }} onPointerLeave={gone} onKeyDown={key} onBlur={() => { if (!held.current) walk.to(null); }} />
       : <div ref={why} className="mk-no-land mw-air" data-paper={paper || undefined} role="status">{empty}</div>}
     <div ref={over} className="mk-marks">
       <span data-mark="foot" className="mk-tag-foot" aria-hidden="true">{mark}</span><span data-mark="who" className="mk-tag-foot mk-tag-who">{told}</span>

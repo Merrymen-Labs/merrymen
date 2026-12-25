@@ -1,12 +1,12 @@
 "use client";
 /** WHAT IT IS, RIGHT UNDER ITS PRICE: what all of it is worth, what is in the pool, what was traded, how old it is; who pulls harder; and its address, whole. */
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Address, Gold, Note } from "../../kit";
 import { SPANS, type AnyRow, type Span } from "../../logic/market-rows";
 import type { SharedWith } from "../../logic/shared-name";
 import { lasted } from "../../logic/when";
 import type { Say } from "../../words";
-import { change, DASH, many, short, tone } from "./figures";
+import { change, DASH, many, price, short, tone } from "./figures";
 import type { COIN } from "./words-coin";
 
 export type CoinWords = Say<typeof COIN>;
@@ -15,22 +15,29 @@ const SPAN = { m5: null, h1: "s1H", h6: null, h24: "s24" } as const;
 /** One number with what it is under it. */
 const Fact = ({ n, what, way, quiet }: { n: ReactNode; what: ReactNode; way?: "more" | "less"; quiet?: boolean }) => <div className="mk-fact" data-quiet={quiet || undefined}><dt>{what}</dt><dd data-way={way}>{n}</dd></div>;
 
-export function Facts({ row, holders, nowMs, say }: { row: AnyRow | null; /** How many agents hold it, or null. */ holders: number | null; nowMs: number; say: CoinWords }) {
-  if (!row) return null;
+/** While somebody stands at an earlier price: what else is known about that moment, in the place of what is true now. The slider says it to the ear. */
+function Few({ stood, say, children }: { stood: Stood | null; say: CoinWords; children: ReactNode }) {
+  const at = stood ? ([["opened", stood.open], ["high", stood.high], ["low", stood.low]] as const).map(([k, n]) => [say(k), price(n)] as const) : null;
+  return <div className="mk-few" data-stood={at ? "" : undefined}><dl className="mk-facts">{children}</dl>{at ? <div className="mk-moment" aria-hidden="true" style={{ "--n": Math.max(...at.map(([, n]) => n.length)) } as CSSProperties}>{at.map(([k, n]) => <span key={k}><b>{n}</b>{k}</span>)}</div> : null}</div>;
+}
+export type Stood = { open: number; high: number; low: number };
+
+export function Facts({ row, holders, nowMs, stood, say }: { row: AnyRow | null; /** How many agents hold it, or null. */ holders: number | null; nowMs: number; stood: Stood | null; say: CoinWords }) {
+  if (!row) return stood ? <Few stood={stood} say={say}>{null}</Few> : null;
   const age = row.bornAtMs === null ? null : Math.max(0, nowMs - row.bornAtMs), old = <Fact n={age === null ? DASH : lasted(Math.max(60_000, age))} what={say(age === null ? "oldUnread" : "old")} quiet={age === null} />;
-  if (row.kind === "stock") return <dl className="mk-facts">
+  if (row.kind === "stock") return <Few stood={stood} say={say}>
     <Fact n={row.today === null ? DASH : change(row.today)} way={tone(row.today)} what={say("today")} quiet={row.today === null} />
     <Fact n={say(row.fund ? "kindFund" : "kindStock")} what={say("kindOf")} />
     <Fact n={holders === null ? DASH : many(holders)} what={say(holders === 1 ? "agentHolds" : "agentsHold")} quiet={!holders} />
-  </dl>;
-  if (row.kind === "launch") return <><Way row={row} say={say} /><dl className="mk-facts">{old}<Fact n={many(row.addresses)} what={say("wallets")} /><Fact n={many(row.trades)} what={say("tradesMade")} /></dl></>;
+  </Few>;
+  if (row.kind === "launch") return <><Way row={row} say={say} /><Few stood={stood} say={say}>{old}<Fact n={many(row.addresses)} what={say("wallets")} /><Fact n={many(row.trades)} what={say("tradesMade")} /></Few></>;
   const over = row.spans.h24.traded !== null ? "h24" : "h1";
-  return <><dl className="mk-facts">
+  return <><Few stood={stood} say={say}>
     <Fact n={short(row.fdvUsd)} what={say("fdv")} quiet={row.fdvUsd === null} />
     <Fact n={row.onCurve ? say("curve") : short(row.poolUsd)} what={say(row.onCurve ? "curveLabel" : row.poolUsd === null ? "poolUnread" : "pool")} quiet={row.onCurve || row.poolUsd === null} />
     <Fact n={short(row.spans[over].traded)} what={say("traded", { span: say(SPAN[over]) })} quiet={row.spans[over].traded === null} />
     {old}
-  </dl><Tug row={row} say={say} /></>;
+  </Few><Tug row={row} say={say} /></>;
 }
 
 /** Two ends of one rope: the side with more people has pulled the ribbon over. Counted, not judged. */

@@ -2,9 +2,10 @@
 /** THE EVENING OVER THE LIST: the first coins of it as lanterns, the stocks as kites, each with its name under it. Whatever can be touched up there is a row down here too. */
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useTouched } from "../../frame/frame";
-import { InSky } from "../../frame/hill";
+import { FULL, InSky } from "../../frame/hill";
 import type { Facts, Point } from "../../engine/api";
 import { coinHref } from "../../logic/place";
+import { addressOf } from "../../logic/shared-name";
 import { useDrawn } from "./drawn";
 import { hang } from "./hang";
 import { Lantern } from "./lantern";
@@ -17,21 +18,23 @@ const LEAP_MS = 1500;
 
 /** What stands beside the rope: "above: up", over which time, and both ends of it in one word. */
 export type Above = { up: string; over: string; short: string; down: string };
-/** `null` things: nothing new is known, so nothing up there moves. */
-export function Sky({ things, lit, above }: { things: Thing[] | null; lit: boolean; above: Above | null }) {
+/** `null` things: nothing new is known, so nothing up there moves. `top` is where the hill rests under it, as the page tells the hill. */
+export function Sky({ things, lit, above, top = 290 }: { things: Thing[] | null; lit: boolean; above: Above | null; top?: number }) {
   const { world, go, wide } = useFrame(), told = useRef<Thing[]>([]), going = useRef(false); if (things) told.current = things; const shown = told.current;
   useEffect(() => { if (things) world.data("sky", { lit, things: things.map(({ name, ...t }) => { void name; return t; }) }); }, [world, things, lit]);
   useEffect(() => () => world.hold(null), [world]);
   useTouched((id) => {
     if (!id || going.current || !shown.some((t) => t.id === id)) return; going.current = true;
     // Up they go for the string of it; the page opens when they have it, or without them.
-    void Promise.race([world.catch(id).catch(() => {}), new Promise<void>((ok) => setTimeout(ok, LEAP_MS))]).then(() => { going.current = false; go(coinHref(id)); }); return true;
+    void Promise.race([world.catch(id).catch(() => {}), new Promise<void>((ok) => setTimeout(ok, LEAP_MS))]).then(() => { going.current = false; const to = pageOf(id); if (to) go(to); }); return true;
   });
   const is = useDrawn(shown[0]?.id ?? null), real = shown.some((t) => t.up !== null) && lit;
   if (is === "paper") return <Paper things={shown} lit={lit} above={real ? above : null} />;
-  return <Over things={lit ? shown : NOBODY} above={real ? above : null} />;
+  return <Over things={lit ? shown : NOBODY} above={real ? above : null} top={top} />;
 }
 const NOBODY: Thing[] = [];
+/** A lantern that only stands for "one more" (how many the scout read) can be caught, and has no page. */
+const pageOf = (id: string) => (addressOf(id) ? coinHref(id) : null);
 
 /**
  * THE WORDS IN THE EVENING. Every name goes with its lantern and never hides behind the grass. What the rope means stands
@@ -39,7 +42,7 @@ const NOBODY: Thing[] = [];
  * and down under it. It is looked for once everything hangs still, and stays there for as long as nothing gets over it.
  */
 const STILL_MS = 420;
-function Over({ things, above }: { things: Thing[]; above: Above | null }) {
+function Over({ things, above, top }: { things: Thing[]; above: Above | null; top: number }) {
   const box = useRef<HTMLDivElement>(null), { world, wide, w, h, wall, ground, edge } = useFrame();
   useEffect(() => {
     const el = box.current; if (!el) return; const tags = [...el.querySelectorAll<HTMLElement>("[data-tag]")], ropes = [...el.querySelectorAll<HTMLElement>("[data-rope]")], [long, up, down] = ropes, W = w - wall, p: Point = { x: 0, y: 0, in: false, unit: 0 }, set = new Map<HTMLElement, string>(); let seen = "";
@@ -63,24 +66,26 @@ function Over({ things, above }: { things: Thing[]; above: Above | null }) {
     const flies = (e: HTMLElement, n: { x: number; y: number }, t: number, foot: number) => { const o = way.get(e); if (!o) { way.set(e, { x: n.x, y: n.y, t, since: t }); return true; } if (t - o.t >= 60) { if (Math.hypot(n.x - o.x, n.y - o.y) / (t - o.t) > 0.075) o.since = t; o.x = n.x; o.y = n.y; o.t = t; } return t - o.since < (n.y > foot - 34 ? 760 : 170); };
     function look() {
       // Under a hill that comes up the evening draws together, and there is no room for names any more.
-      const clear = wide ? "1" : Math.max(0, Math.min(1, ((edge.y || 290) - 212) / 44)).toFixed(2); if (clear !== seen) { seen = clear; el!.style.opacity = clear; } if (clear === "0.00") return;
-      const foot = wide ? h - ground - 8 : (edge.y || h) - 27, t0 = performance.now(); let late = false; shut = [];
-      for (const e of tags) { const id = e.dataset.tag!, n = at(`name:${id}`), t = at(id), bw = e.offsetWidth, bh = e.offsetHeight; if (t) shut.push([t.x - half, t.y - half, t.x + half, t.y + low]); if (!n) { away(e); way.delete(e); continue; } if (flies(e, n, t0, foot)) { late = true; away(e); continue; } const x = Math.max(4, Math.min(W - bw - 4, n.x - bw / 2)), y = Math.min(foot - bh, n.y + 3); put(e, x, y); shut.push([x - 3, y - 2, x + bw + 3, y + bh + 2]); }
+      const rest = Math.max(FULL, Math.round((h * top) / 844)), part = rest / 290, clear = wide ? "1" : Math.max(0, Math.min(1, ((edge.y || rest) - rest + 78 * part) / (44 * part))).toFixed(2); if (clear !== seen) { seen = clear; el!.style.opacity = clear; } if (clear === "0.00") return;
+      const foot = wide ? h - ground - 8 : (edge.y || h) - 27, t0 = performance.now(), names: number[][] = []; let late = false; shut = [];
+      for (const e of tags) { const id = e.dataset.tag!, n = at(`name:${id}`), t = at(id), bw = e.offsetWidth, bh = e.offsetHeight; if (t) shut.push([t.x - half, t.y - half, t.x + half, t.y + low]); if (!n) { away(e); way.delete(e); continue; } if (flies(e, n, t0, foot)) { late = true; away(e); continue; } const x = Math.max(4, Math.min(W - bw - 4, n.x - bw / 2)), y = Math.min(foot - bh, n.y + 3), near = e.dataset.on === undefined ? 5 : -2;
+        // In a low window the grass pushes them all up to one height. A name that would run into another one stays away.
+        if (names.some((o) => x < o[2]! + near && x + bw > o[0]! - near && y < o[3]! && y + bh > o[1]!)) { away(e); continue; } names.push([x, y, x + bw, y + bh]); put(e, x, y); shut.push([x - 3, y - 2, x + bw + 3, y + bh + 2]); }
       const line = at("line"), me = at("me"); shut.push([0, 0, wide ? 210 : 144, wide ? 160 : 106], [W - (wide ? 140 : 114), 0, W, wide ? 150 : 106]); if (me) shut.push([me.x - me.unit * 0.24, me.y - me.unit * 0.26, me.x + me.unit * 0.24, h]);
       if (late) { clearTimeout(wake); wake = setTimeout(look, 240); } rope(line, foot);
     }
     look(); const off = world.each(look); return () => { off(); clearTimeout(wake); };
-  }, [world, things, wide, w, h, wall, ground, edge, above]);
+  }, [world, things, wide, w, h, wall, ground, edge, above, top]);
   return <div ref={box} className="mk-over mw-air" aria-hidden="true">{things.map((t) => <b key={t.id} data-tag={t.id} className="mk-tag">{t.name}</b>)}{above ? <><span data-rope>{above.up} <i>{above.over}</i></span><span data-rope>{above.short}</span><span data-rope>{above.down}</span></> : null}</div>;
 }
 
 /** The same sky, cut out by the page. */
 function Paper({ things, lit, above }: { things: Thing[]; lit: boolean; above: Above | null }) {
   const { w, h, wall, ground, wide, edge } = useFrame(), W = w - wall - (wide ? 60 : 40), H = (wide ? h - ground : Math.max(220, edge.y || 290)) - 22, size = wide ? 62 : W < 320 ? 34 : 42;
-  const { line, at } = useMemo(() => hang(things, { w: W, h: H, top: wide ? 150 : 104, name: wide ? 122 : 114, size }), [things, W, H, wide, size]), of = new Map(at.map((a) => [a.id, a]));
+  const { line, at } = useMemo(() => hang(things, { w: W, h: H, top: wide ? 150 : 104, name: !things.some((t) => t.name) ? 56 : wide ? 122 : 114, size }), [things, W, H, wide, size]), of = new Map(at.map((a) => [a.id, a]));
   return <InSky className="mk-paper">
     {line === null ? null : <svg className="mk-rope" style={{ top: line - 8 }} viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6C60 11 130 4 200 8S340 11 400 6" fill="none" stroke="#fff2dc" strokeWidth={2.4} strokeLinecap="round" vectorEffect="non-scaling-stroke" /></svg>}
-    {things.map((t) => { const p = of.get(t.id); return p ? <a key={t.id} href={coinHref(t.id)} tabIndex={-1} aria-hidden="true" className="mk-hung" style={{ left: p.x, top: p.y }}><Lantern seed={t.seed} kind={t.kind} size={size * [0.78, 0.9, 1.05][t.size - 1]!} light={lit ? t.light : 0} ink={2.6} /><span className="mk-tag mw-air">{t.name}</span></a> : null; })}
+    {things.map((t) => { const p = of.get(t.id), to = pageOf(t.id), it = <><Lantern seed={t.seed} kind={t.kind} size={size * [0.78, 0.9, 1.05][t.size - 1]!} light={lit ? t.light : 0} ink={2.6} /><span className="mk-tag mw-air">{t.name}</span></>, as = { className: "mk-hung", style: { left: p?.x, top: p?.y }, "aria-hidden": true } as const; return !p ? null : to ? <a key={t.id} href={to} tabIndex={-1} {...as}>{it}</a> : <span key={t.id} {...as}>{it}</span>; })}
     {above && line !== null ? <><span className="mk-line mw-air" style={{ top: line - 21 }} aria-hidden="true">{above.short}</span><span className="mk-line mw-air" style={{ top: line + 5 }} aria-hidden="true">{above.down}</span></> : null}
   </InSky>;
 }

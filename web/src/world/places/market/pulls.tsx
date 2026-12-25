@@ -42,7 +42,7 @@ export function usePulls(live: Market): { market: Market; here: Here } {
   const name = o.mine?.name ?? say("agent"), askWord = say("pullAsk", { name }), openWord = say("pullOpen");
   const here = useMemo((): Here => ({
     hand, asks, go, slug, look, askWord, openWord,
-    ask: (id) => { const { chat: c, start: usd, asks: all } = now.current, it = all.get(id); if (!it || c.confirming) return; noteAsk(id); c.setProposal({ id: "buy", args: { symbol: it.symbol, ...(usd === null ? {} : { usdgAmount: cents(usd) }), address: id, name: it.name } }); hand.set({ asked: id, shows: null }); learned(); },
+    ask: (id) => { const { chat: c, start: usd, asks: all } = now.current, it = all.get(id); if (!it || c.confirming) return; noteAsk(id, it.symbol); c.setProposal({ id: "buy", args: { symbol: it.symbol, ...(usd === null ? {} : { usdgAmount: cents(usd) }), address: id, name: it.name } }); hand.set({ asked: id, shows: null }); learned(); },
   }), [hand, asks, go, slug, look, askWord, openWord]);
 
   // While somebody decides, no line moves away under their finger and no price changes beside the question. The card reads its own.
@@ -86,13 +86,13 @@ export function useTow(id: string, href: string | undefined) {
 
 /** What lies under a line that was pulled: the question, other amounts, and afterwards what became of it. */
 export function Pulled({ id }: { id: string }) {
-  const say = useWords("market", MARKET), here = useContext(Around), { chat } = useOwner(), { sizes } = useSizes(), [symbol] = useState(() => here?.asks.get(id)?.symbol ?? null), box = useRef<HTMLDivElement>(null), p = chat.proposal, open = isOpen(chat, id), was = useRef(open), much = Number(p?.args.usdgAmount);
+  const say = useWords("market", MARKET), { chat } = useOwner(), { sizes } = useSizes(), box = useRef<HTMLDivElement>(null), p = chat.proposal, open = isOpen(chat, id), was = useRef(open), much = Number(p?.args.usdgAmount);
   // Another amount is only offered where the card would do it, or asks for one (market.css). Whoever said not now stands on the line again that they pulled.
   useEffect(() => { if (was.current && !open && document.activeElement === document.body) box.current?.closest("li")?.querySelector<HTMLElement>("a.mk-row-in")?.focus({ preventScroll: true }); was.current = open; }, [open]);
   return <div ref={box} className="mk-asked">
     {open ? <OrderCard /> : null}
     {open && p && !chat.confirming && sizes.length > (much > 0 ? 1 : 0) ? <p className="mk-amounts" role="group" aria-label={say("otherAmounts")}><span aria-hidden="true">{say("or")}</span>{sizes.filter((n) => !(Math.abs(n - much) < 0.005)).map((n) => <Gold key={n} onPress={() => chat.setProposal({ id: "buy", args: { ...p.args, usdgAmount: cents(n) } })}>{amount(n)}</Gold>)}</p> : null}
-    <Receipts id={id} symbol={symbol} />
+    <Receipts id={id} />
   </div>;
 }
 

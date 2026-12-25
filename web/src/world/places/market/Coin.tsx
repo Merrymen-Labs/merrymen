@@ -17,12 +17,12 @@ import { agentHref, coinHref } from "../../logic/place";
 import { WINDOWS, useCoin } from "../../logic/useCoin";
 import { ageWords, agoWords } from "../../logic/when";
 import { useWords } from "../../words";
-import { Ask } from "./ask";
+import { Ask, Receipts } from "./ask";
 import { askFor, coinAt, listsRead, ownCoins, readAt, rowOfOne, tickerOf } from "./coin-read";
 import { caveat, Holders } from "./holders";
 import { Facts, Whose, type CoinWords } from "./facts";
 import { change, changeSaid, price, tone } from "./figures";
-import { FLAG, flagsOf, landOf } from "./land";
+import { endsEarlier, FLAG, flagsOf, landOf } from "./land";
 import { LandLayer, useWalk, type Flag } from "./slope";
 import { Lantern } from "./lantern";
 import { Mine, useMine } from "./mine";
@@ -43,7 +43,7 @@ export function Coin({ id }: { id: string }) {
 }
 
 function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again: () => void }) {
-  const say = useWords("coin", COIN), o = useOwner(), { wide, h, tell } = useFrame(), { market, nowMs, rowOf } = useMarket(), { sources } = o, id = at.id;
+  const say = useWords("coin", COIN), o = useOwner(), { wide, w, h, tell } = useFrame(), { market, nowMs, rowOf } = useMarket(), { sources } = o, id = at.id;
   const coin = useCoin({ token: at.token, theses: sources.theses.body?.theses ?? NONE }), found = useMemo(() => rowOfOne(coin.activity.coin, Date.now()), [coin.activity.coin]), row = rowOf(id) ?? found, [openedMs] = useState(() => Date.now());
   const held = useMine(id), own = useMemo(() => ownCoins(o.chat.settings), [o.chat.settings]), ticker = tickerOf({ id, row, held, own });
   const stock = row?.kind === "stock" ? row : null, name = row ? (row.kind === "stock" ? row.symbol : row.label) : held?.name ?? null, long = row?.name ?? null, called = name ?? say("noName"), names = [row?.label, row?.name, held?.symbol, held?.name];
@@ -55,7 +55,7 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
   const edge = h < 480 ? 560 : Math.max(430, (338 * 844) / h);
 
   // ── the land. While another window is on its way the last one stays where it was. ──
-  const read = useMemo(() => landOf(coin.bars), [coin.bars]), [kept, keep] = useState(read), land = read ?? (coin.loading ? kept : null); useEffect(() => { if (read) keep(read); }, [read]);
+  const under = !wide && h < 500 ? 122 / w : 0, read = useMemo(() => { const l = landOf(coin.bars); return l && under ? endsEarlier(l, under) : l; }, [coin.bars, under]), [kept, keep] = useState(read), land = read ?? (coin.loading ? kept : null); useEffect(() => { if (read) keep(read); }, [read]);
   const flags = useMemo((): Flag[] => flagsOf(land, coin.seats).map((f) => ({ ...f, slug: f.id.slice(FLAG.length), name: coin.seats.find((s) => s.slug === f.id.slice(FLAG.length))?.name ?? "" })), [land, coin.seats]);
   const walk = useWalk(land), [who, setWho] = useState<string | null>(null), [candles, setCandles] = useState(false); useEffect(() => { try { setCandles(localStorage.getItem(KEPT) === "1"); } catch { /* it starts as land */ } }, []);
   useEffect(() => { if (walk.at !== null) setWho(null); }, [walk.at]);
@@ -69,17 +69,18 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
   const old = since.old || (!!stock && (atMs === null || nowMs - atMs > OLD_STOCK_MS));
   // How far it went is what the land shows. Only when there is no land does the index say it, and nobody says it while the land is on its way.
   const moved = coin.loading ? null : land ? land.change : stock ? stock.today : row?.kind === "coin" ? row.spans.h24.change : null, over = coin.loading || (moved === null && !land) ? null : land ? say("changeIn", { change: changeSaid(moved, ears), span }) : stock ? say("changeToday", { change: changeSaid(moved, ears) }) : say("changeIn", { change: changeSaid(moved, ears), span: say("s24") });
-  const age = live === null ? (close ? say("closeOf", { when: when(close.time * 1000, nowMs) }) : null) : atMs === null ? say("priceNoTime") : (old ? say("oldPrice", { ago: agoWords(atMs, nowMs) }) : stock ? say("priceAge", { age: ageWords(atMs, nowMs) ?? "" }) : say("readAgo", { ago: agoWords(atMs, nowMs) }));
-  const caption = stood ? say("between", { high: price(stood.high), low: price(stood.low) }) : [over, age].filter(Boolean).join(" · ");
+  const age = live === null ? (close ? say("closeOf", { when: when(close.time * 1000, nowMs) }) : null) : atMs === null ? say("priceNoTime") : (old ? say("oldPrice", { age: ageWords(atMs, nowMs) ?? "" }) : stock ? say("priceAge", { age: ageWords(atMs, nowMs) ?? "" }) : say("readAgo", { ago: agoWords(atMs, nowMs) }));
+  // Whoever walks there is as tall as the sky. Nothing hangs in their face then: when it was stands at their feet, and what else is known about that moment on the hill.
+  const caption = stood ? "" : [over, age].filter(Boolean).join(" · ");
   const timeOf = (b: Bar) => { const ms = b.time * 1000, days = coin.span === "1M" || coin.span === "ALL"; return days ? shortDay(ms) : isToday(ms, nowMs) ? clock(ms) : `${shortDay(ms)}, ${clock(ms)}`; };
-  const barSaid = (b: Bar | null | undefined) => (b ? `${say("barSaid", { when: when(b.time * 1000, nowMs), open: price(b.open), high: price(b.high), low: price(b.low), close: price(b.close) })}${b === close ? ` ${say("moving")}.` : ""}` : "");
+  const barSaid = (b: Bar | null | undefined) => (b ? `${say("barSaid", { when: when(b.time * 1000, nowMs), open: price(b.open), high: price(b.high), low: price(b.low), close: price(b.close) })}${b === close ? ` ${say("movingSaid")}` : ""}` : "");
 
   const seat = coin.seats.find((s) => s.slug === who) ?? null, stories = stock ? { bought: stock.bought, practice: stock.practice } : market.bought.coins.find((c) => c.id === id) ?? { bought: [], practice: [] };
   const slug = o.mineSlug ?? o.stoppedAgent?.slug ?? null, star = () => { coin.toggleWatch(); tell(coin.starred ? say("starOff") : say("starOn", { coin: called })); };
   const why = coin.loading ? say("landReading") : coin.chart.state === "refused" ? say(coin.chart.reason === "rate-limited" ? "landLimited" : coin.chart.reason === "unreadable" ? "landUnreadable" : "landUnreached") : coin.chart.state === "mismatch" ? say("landMismatch", { coin: called }) : coin.span === "1H" || coin.span === "4H" ? say("landQuiet") : say("landNone");
-  const country = <LandLayer id={id} land={land} flags={flags} walk={walk} slug={slug} label={say("walk", { coin: called, span })} value={barSaid(stood ?? close)}
+  const country = <LandLayer id={id} land={land} flags={flags} walk={walk} slug={slug} label={say("walk", { coin: called, span })} value={barSaid(stood ?? close)} over={`${called} ${caption}`}
         words={land && !coin.loading && !candles ? { hi: <><i>{say("highest")}</i><b>{price(land.line[land.hi]!.v)}</b></>, lo: <><i>{say("lowest")}</i><b>{price(land.line[land.lo]!.v)}</b></> } : null}
-        mark={stood ? <><b>{timeOf(stood)}</b><i>{newest ? say("moving") : say("opened", { open: price(stood.open) })}</i></> : null}
+        mark={stood ? <><b>{timeOf(stood)}</b>{newest ? <i>{say("moving")}</i> : null}</> : null}
         empty={<><span>{why}</span>{coin.loading || coin.chart.state !== "refused" ? null : <> <Gold small onPress={again}>{say("again")}</Gold></>}</>} onFlag={(x) => { walk.to(null); setWho(x === who ? null : x); }} who={seat?.slug ?? null}
     told={seat ? <Touch href={agentHref(seat.slug)} className="mk-tag-in" label={`${say("gotIn", { name: seat.name, price: price(seat.price) })}, ${when(seat.time * 1000, nowMs)}${caveat(seat, say) ? `, ${caveat(seat, say)}` : ""}. ${say("visit", { name: seat.name })}`}><b>{seat.name}</b><i>{say("gotInAt", { price: price(seat.price) })}</i><i>{when(seat.time * 1000, nowMs)}{caveat(seat, say) ? `, ${caveat(seat, say)}` : ""}</i></Touch> : null}
         sheet={candles && land ? <Suspense fallback={null}><Candles coin={coin} onBar={onBar} /></Suspense> : null} />;
@@ -87,7 +88,7 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
     <InSky className="mk-sky">
       <div className="mk-title" data-takes=""><Lantern seed={id} kind={stock ? "stock" : "coin"} size={stock ? 27 : 28} light={2} /><h1 title={long ?? undefined}>{called}</h1>{stock ? <Tick label={say("ours")} /> : null}{stock?.name && stock.name.toUpperCase() !== stock.symbol ? <span className="mk-title-n mw-air">{stock.name}</span> : null}
         <Touch onPress={star} label={say(coin.starred ? "unstar" : "star", { coin: called })} pressed={coin.starred} className="mk-star"><Star on={coin.starred} /></Touch></div>
-      <div className="mk-price" data-none={shown === null || undefined}>{shown === null ? <p className="mk-price-no">{say(row?.kind === "launch" ? "noPriceYet" : coin.loading || coin.activity.loading ? "reading" : "priceNotRead")}</p> : <Big size={wide ? 76 : h < 640 ? 46 : 56} roll={walk.at === null} label={say("priceSaid", { price: price(shown), caption })}>{price(shown)}</Big>}</div>
+      <div className="mk-price" data-none={shown === null || undefined}>{shown === null ? <p className="mk-price-no">{say(row?.kind === "launch" ? "noPriceYet" : coin.loading || coin.activity.loading ? "reading" : "priceNotRead")}</p> : <Big size={wide ? 76 : h < 640 ? 46 : 56} roll={walk.at === null} label={say("priceSaid", { price: price(shown), caption: stood ? timeOf(stood) : caption })}>{price(shown)}</Big>}</div>
       <p className="mk-cap mw-air" data-takes="" aria-hidden={shown !== null || undefined} data-way={stood ? undefined : tone(moved)}>{stock?.halted === true && !stood ? <b className="mk-halt">{say("halted")}</b> : null}{caption}</p>
     </InSky>
     {wide ? country : null}
@@ -98,9 +99,9 @@ function Open({ at, again }: { at: NonNullable<ReturnType<typeof coinAt>>; again
       <div id="mk-coin" role="tabpanel" aria-labelledby={`mk-coin-${coin.span}`} className="mk-coin-in">
         <p className="mw-sr">{land && !coin.loading ? `${say("landSaid", { span, first: price(land.bars[land.first]!.open), last: price(land.bars[land.last]!.close), change: changeSaid(land.change, ears), high: price(land.line[land.hi]!.v), low: price(land.line[land.lo]!.v) })} ${land.holes ? (land.holes === 1 ? say("gap") : say("gaps", { n: land.holes })) : ""}` : why}</p>
         {coin.chart.stale && !coin.loading ? <p className="mk-plainly">{say("staleChart")}</p> : null}
-        <Facts row={row} holders={stock ? coin.holderCoverage?.total ?? null : null} nowMs={nowMs} say={say} />
+        <Facts row={row} holders={stock ? coin.holderCoverage?.total ?? null : null} nowMs={nowMs} stood={stood} say={say} />
         <Whose id={id} coin={called} long={!stock && long && long !== name ? long : null} shared={may.shared ?? row?.sharedName ?? null} ticker={ticker} listed={at.listed || !!rowOf(id)} unread={!listsRead(market)} onShare={coin.share} told={coin.actionMessage} say={say} />
-        {held ? <Mine h={held} say={say} /> : null}
+        {held ? <Mine h={held} say={say} /> : <Receipts id={id} side="sell" />}
         <Ask id={id} coin={name} may={may} stock={stock?.symbol ?? null} halted={stock?.halted === true} slug={slug} say={say} />
       </div>
       <div className="mk-pair">

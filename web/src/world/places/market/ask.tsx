@@ -11,7 +11,7 @@ import { amount } from "../../logic/amount";
 import { useLooks } from "../../logic/looks";
 import { SHARED_NAME } from "../../logic/shared-name";
 import { OrderCard, OrderReceipt } from "../../parts/order";
-import { cents, storiesIn } from "../../parts/order-facts";
+import { cents, storiesIn, type Side } from "../../parts/order-facts";
 import { setting } from "../home/hills/may-sell";
 import { remedyOf, useCanBuy, usePutOn } from "./can";
 import { sizesUpTo, type NoAsk } from "./coin-read";
@@ -20,9 +20,9 @@ import type { CoinWords } from "./facts";
 const LOCAL: Record<Exclude<NoAsk, "shared">, Parameters<CoinWords>[0]> = { energy: "whyEnergy", dollars: "whyDollars", unlisted: "whyUnlisted", unread: "whyLists", old: "whyOld", price: "whyPrice", ticker: "whyTicker", watch: "whyWatch" };
 /** What no server has to be asked for. */
 const CERTAIN = new Set<NoAsk>(["energy", "dollars", "shared"]);
-/** When each coin was last asked for in this visit, so that the receipt of another one of the same name never stands here. */
-const askedAt = new Map<string, number>();
-export const noteAsk = (id: string) => { askedAt.set(id, Date.now()); };
+/** Which coin was asked for in this visit, which way, when and by which word, so that the receipt of another one of the same name never stands here. It outlives the holding: whoever sold all of it still reads what became of it. */
+const askedFor = new Map<string, { atMs: number; symbol: string }>();
+export const noteAsk = (id: string, symbol: string, side: Side = "buy") => { askedFor.set(`${side} ${id}`, { atMs: Date.now(), symbol: symbol.toUpperCase() }); };
 /** What may be asked for in one go. Both limits hold: what one order from here may be, and what was signed for one trade. Nought is "no limit", null is "not read". */
 export function useSizes(): { most: number | null; sizes: number[]; start: number | null } {
   const { chat, perTrade: signed } = useOwner(), most = chat.ceiling === null ? null : chat.ceiling === 0 ? signed ?? 0 : signed ? Math.min(chat.ceiling, signed) : chat.ceiling, usual = Number(setting(chat.settings, "buyPerTickUsdg"));
@@ -46,7 +46,7 @@ export function Ask({ id, coin, may, stock, halted, slug, say }: { id: string; /
     <div className="mk-can-say" data-face="">{slug ? <Face slug={slug} look={look(slug)} size={58} /> : null}<div>{head}<p role="status">{words}</p></div></div>
     {no && !certain && !halted ? <Remedy can={said!} id={id} owner={owner === "here" ? null : owner} stock={stock} href={o.resignHref} again={again} say={say} /> : null}
     {open && may.symbol ? <HowMuch id={id} symbol={may.symbol} coin={coin} name={name} say={say} /> : null}
-    <Receipts id={id} symbol={may.symbol} />
+    <Receipts id={id} />
     {about}
   </section>;
 }
@@ -66,7 +66,7 @@ function HowMuch({ id, symbol, coin, name, say }: { id: string; symbol: string; 
   const { chat } = useOwner(), asked = useRef(false), { most, sizes, start } = useSizes(); useEffect(() => { if (asked.current || (chat.ceiling !== null && chat.settings !== null)) return; asked.current = true; chat.refreshSettings(); }, [chat]);
   const [picked, pick] = useState<number | null | undefined>(undefined), much = picked === undefined ? start : picked, [typed, type] = useState("");
   const p = chat.proposal, open = p?.id === "buy" && String(p.args.address ?? "").toLowerCase() === id; if (open || (p && chat.confirming && p.id === "buy")) return <div className="mk-card"><OrderCard /></div>;
-  const ask = () => { if (much === null) return; noteAsk(id); chat.setProposal({ id: "buy", args: { symbol, usdgAmount: cents(much), address: id, name: coin ?? symbol } }); };
+  const ask = () => { if (much === null) return; noteAsk(id, symbol); chat.setProposal({ id: "buy", args: { symbol, usdgAmount: cents(much), address: id, name: coin ?? symbol } }); };
   return <div className="mk-ask">
     {sizes.length ? <Arrow value={much} stops={sizes} onChange={pick} format={amount} label={say("howMuch")} min={0.01} max={most ? most : undefined} />
       : <Quill short value={typed} onChange={(t) => { type(t); const n = Number(t.replace(",", ".")); pick(t.trim() && Number.isFinite(n) && n >= 0.01 ? n : null); }} label={say("howMuch")} inputMode="decimal" max={9} />}
@@ -76,7 +76,7 @@ function HowMuch({ id, symbol, coin, name, say }: { id: string; symbol: string; 
 }
 
 /** What became of an order that was asked for in this place. */
-export function Receipts({ id, symbol }: { id: string; symbol: string | null }) {
-  const { chat } = useOwner(), story = useMemo(() => storiesIn(chat.messages).at(-1) ?? null, [chat.messages]), at = askedAt.get(id);
-  return at !== undefined && story?.asked && story.placed && (story.placed.at ?? 0) >= at - 1000 && story.asked.coin.toUpperCase() === symbol ? <OrderReceipt /> : null;
+export function Receipts({ id, side = "buy" }: { id: string; side?: Side }) {
+  const { chat } = useOwner(), story = useMemo(() => storiesIn(chat.messages).at(-1) ?? null, [chat.messages]), was = askedFor.get(`${side} ${id}`);
+  return was && story?.asked && story.placed && story.asked.side === side && (story.placed.at ?? 0) >= was.atMs - 1000 && story.asked.coin.toUpperCase() === was.symbol ? <OrderReceipt /> : null;
 }

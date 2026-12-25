@@ -20,7 +20,7 @@ export const SCOUT = {
 
   // the desk
   passed: "It passed on {n}", passedOne: "It passed on one",
-  noModel: "The scout has not read anything yet.", modelFailed: "The scout could not read just now. That is our trouble, not the coins'.", nonePicked: "Nothing it liked this time.",
+  noModel: "The scout has not read anything yet.", modelFailed: "The scout could not read just now. That is our trouble, not the coins'.", nonePicked: "No picks this time. Look again later.",
   noIndex: "Our price index does not answer just now, so prices are missing here.", cut: "Part of the market could not be read.", noSites: "It did not look at websites this time.",
   sure: "{n} of 5", sureSaid: "It is {n} of 5 sure.",
   note: "An opinion, not a trade. 5 of 5 means look here first, not buy more.",
