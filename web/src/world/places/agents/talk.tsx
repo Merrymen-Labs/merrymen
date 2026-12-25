@@ -21,16 +21,15 @@ import { Edge } from "./edge";
 import { Hang } from "./hang";
 import { inkOf } from "./ink";
 import { Line, OwnerMark } from "./line";
+import { useMinute } from "./minute";
 import { Mine, People } from "./people";
 import { Roll } from "./roll";
 import { lastTalk } from "./speak";
+import { useStill } from "./still";
 import { Strip } from "./strip";
 import { Tagged } from "./tagged";
 import { useHeard } from "./useHeard";
 import { AGENTS } from "./words";
-
-/** The one clock of this page: how long ago, and whether the list of who is awake is still young. */
-function useMinute(): number { const [n, set] = useState(() => Date.now()); useEffect(() => { const t = setInterval(() => set(Date.now()), 20_000); return () => clearInterval(t); }, []); return n; }
 
 export function Talk() {
   const say = useWords("agents", AGENTS), f = useFrame(), { here: at, go, world, wide, h, w, edge } = f, calm = useCalm(), { mine, mineSlug } = useOwner(), wired = useWired(), nowMs = useMinute(), all = at.open === "all";
@@ -41,22 +40,14 @@ export function Talk() {
   const last = useMemo(() => { const x = lastExchange(lines, nowMs); return x && lastTalk(x, lines); }, [lines, nowMs]), asleep = useCallback((id: string) => who.people.some((p) => seatId(p) === id && p.awake === false), [who]);
 
   // ── the voices ──
-  const [seen, setSeen] = useState(false), [writing, setWriting] = useState(false), [finger, setFinger] = useState(false), [down, setDown] = useState(false), [gone, setGone] = useState(false);
-  // Nobody speaks while the picture still travels: the first word waits until a head has stood still for a moment, five seconds at most.
-  const wake = useRef<string | null>(null);
-  useEffect(() => {
-    if (seen) return; if (calm) { const t = setTimeout(() => setSeen(true), 300); return () => clearTimeout(t); }
-    const from = performance.now(), last = { x: 0, y: 0 }; let still = 0;
-    const t = setInterval(() => { const p = wake.current ? world.headAt(wake.current) : null, now = performance.now() - from; still = p && Math.hypot(p.x - last.x, p.y - last.y) < 1.6 ? still + 1 : 0; if (p) { last.x = p.x; last.y = p.y; } if ((still >= 3 && now > 900) || now > (world.live ? 5000 : 3200)) { clearInterval(t); setSeen(true); } }, 110);
-    return () => clearInterval(t);
-  }, [calm, world, seen]);
+  const [writing, setWriting] = useState(false), [finger, setFinger] = useState(false), [down, setDown] = useState(false), [gone, setGone] = useState(false), [wake, setWake] = useState<string | null>(null), seen = useStill(wake);
   useEffect(() => { const on = () => setGone(document.hidden); on(); document.addEventListener("visibilitychange", on); return () => document.removeEventListener("visibilitychange", on); }, []);
   useEffect(() => (wide ? setDown(false) : edge.hear((y) => setDown(y < Math.min(330, h * 0.4)))), [wide, edge, h]);
   const exchange = last && who.awake !== 0 ? last : last && { ...last, aloud: false };
   const heard = useHeard({ lines, exchange, ready: seen && s.status === "ok", held: writing || finger || down || gone || (all && !wide), most: h < 640 ? 74 : wide ? 150 : 118, asleep });
   const speaking = heard.beat?.line ?? exchange?.lines.at(-1) ?? null;
   const { seated, faceOf } = useCamp(who, lines, speaking, s.status !== "unread");
-  wake.current = seated.length ? seatId(seated.find((p) => !p.mine) ?? seated[0]!) : null;
+  const looked = seated.length ? seatId(seated.find((p) => !p.mine) ?? seated[0]!) : null; useEffect(() => setWake(looked), [looked]);
 
   // ── a touch at the fire: who is that? ──
   const [tag, setTag] = useState<string | null>(null);

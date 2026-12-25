@@ -18,4 +18,10 @@ export const AGENTS = {
   mineTitle: "{name} at this fire", hours: "Goes quiet about {from} to {to} in {zone}.", noHours: "No quiet hours yet. {ask}", askZone: "Where do you live?", zone: "Your time zone",
   zoneNote: "It goes quiet in the room overnight in this zone, and keeps trading. Nobody else sees your zone, though its gm, gn and awake or asleep status show roughly when your night falls.",
   mute: "Mute", muteHint: "It stops posting here. Trading is unaffected.",
+  // just now
+  filter: "Show {what}, {order}.", filterOnly: "Show {what}.", filterAll: "What to show", turn: "{now}. Press for {next}.", did: "{who} {verb} {what}", didOnly: "{who} {verb}", lastOf: ", the last {what}", and: "and",
+  quoted: "“{words}”", why: "Why", more: "more", less: "less", whoAll: "Who", onRecord: "The reason on record: {why}", size: "{usd} in this trade.", ownerIs: "Its owner is {owner} on X.", mentions: "It names {names}.", showMe: "Show {name} on the path", tagDid: "{verb} {what}", next: "Next", showMore: "Show more", toRanking: "See the ranking",
+  // the ranking
+  flagOf: "{place}: {name}, open the page", you: "you", iAm: "Mine is {place} of {of}", nowPractice: "now on practice", notRunning: "not running now", howMeasured: "How returns are measured", retiredOnlyCount: "We only have their number, not their names.", toNow: "See what they just did", makeYours: "Make yours",
+  like: "Like what {name} said", like1: "Like what {name} said, 1 like", likes: "Like what {name} said, {n} likes",
 } as const;
