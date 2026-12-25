@@ -71,10 +71,11 @@ describe("the way out an owner really has", () => {
   });
 
   it("the agent answers the question the same way", () => {
-    const entry = conceptsFor("how do I get my money out?").find((c) => c.term === "recovery");
+    const entry = conceptsFor("how do I get my money out?").find((c) => c.aliases.includes("recovery"));
     assert.ok(entry, "the question has an entry");
+    assert.match(entry.plain, /“Take money out” \(\/withdraw\)/);
     assert.match(entry.plain, /If you were shown a recovery key when you made the agent, that key is the owner/);
-    assert.match(entry.plain, /If you were not, the wallet you sign in with is the owner: use Withdraw on the Me page/);
+    assert.match(entry.plain, /If you were not, the wallet you sign in with is the owner: sign in the way you always do and sign there/);
   });
 
   it("a kill that was only half done says to delete the permission there, not that this revokes it for good", () => {
