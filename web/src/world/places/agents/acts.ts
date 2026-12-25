@@ -4,6 +4,7 @@
  * in. Practice comes only when nobody did anything real. Pure.
  */
 import type { NewsPerson, NewsRow, PracticeFold } from "../../logic/news-rows";
+import { UNNAMED } from "../../logic/shared-name";
 import { breaths } from "./speak";
 
 export interface Act {
@@ -11,8 +12,8 @@ export interface Act {
   coin: { tag: string; seed: string } | null; practice: boolean;
 }
 export const flat = (rows: readonly (NewsRow | PracticeFold)[]): NewsRow[] => rows.flatMap((r) => (r.kind === "practice" ? r.rows : [r]));
-/** The letters on the coin: "a coin called NVDA" is still NVDA, and one without a name has none. */
-export const tagOf = (label: string): string => (label === "a coin with no name" ? "?" : label.split(" ").at(-1)!);
+/** The letters on the coin: "a coin called NVDA" is still NVDA, and one whose name we lack has none. */
+export const tagOf = (label: string): string => (label === UNNAMED ? "?" : label.split(" ").at(-1)!);
 
 export function actOf(row: NewsRow, most: number): Act | null {
   const who = row.people.length === 1 ? row.people[0]! : null; if (!who?.slug) return null;

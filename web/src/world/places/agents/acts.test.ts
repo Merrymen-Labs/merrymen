@@ -23,6 +23,6 @@ test("each agent comes once, the newest of theirs, and at most so many", () => {
   assert.deepEqual(actsOf(all, 5, 60).map((a) => a.row.id), ["1", "3", "4"]); assert.equal(actsOf(all, 2, 60).length, 2);
 });
 test("the letters on the coin are its own, and a coin without a name has none", () => {
-  assert.equal(tagOf("a coin called NVDA"), "NVDA"); assert.equal(tagOf("PEPE"), "PEPE"); assert.equal(tagOf("a coin with no name"), "?");
+  assert.equal(tagOf("a coin called NVDA"), "NVDA"); assert.equal(tagOf("PEPE"), "PEPE"); assert.equal(tagOf("a coin we can't name"), "?");
 });
 test("a tap goes one word on, and after the last comes the first", () => { assert.equal(after(["a", "b"], "a"), "b"); assert.equal(after(["a", "b"], "b"), "a"); });

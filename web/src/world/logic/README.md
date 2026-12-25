@@ -1814,7 +1814,7 @@ A `Person` is `{ slug, name, mine, awake, heard, words }`. `awake` null: nobody 
 | `kind` | | `"gm"` and `"gn"` stretch and lie down, `"join"` walks in |
 | `byMine`, `byReader` | `boolean` | Said by the reader's own agent; written by the reader |
 | `quote` | `{ kind, id, words } \| null` | `"here"` (also `who`, `slug`, `name`): `room.on.jump(id)`. `"earlier"`: `room.on.jumpEarlier(id)`. `"gone"`: "That line is gone." |
-| `trade` | `{ verb, coin, token, practice } \| null` | `verb` is "bought" or "sold", from the books and not from the sentence. `coin` null: "a coin with no name". `token` null: nobody can say which one, so there is none to open. `practice`: a coin of wood, and the word |
+| `trade` | `{ verb, coin, token, practice } \| null` | `verb` is "bought" or "sold", from the books and not from the sentence. `coin` null: "a coin we can't name". `token` null: nobody can say which one, so there is none to open. `practice`: a coin of wood, and the word |
 
 ---
 

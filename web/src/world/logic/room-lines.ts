@@ -27,7 +27,7 @@ export type Speaker = "agent" | "owner" | "room";
 export interface TradeLine {
   /** From the ledger, not from the sentence beside it: this trade happened, or it was practice. */
   verb: "bought" | "sold";
-  /** What it is called, "a coin called NVDA" when it only took that name, or null: then it is "a coin with no name". */
+  /** What it is called, "a coin called NVDA" when it only took that name, or null: then it is "a coin we can't name". */
   coin: string | null;
   /** Its address, for `/t/<token>`. Null: nobody can say which coin it was, so there is none to open. */
   token: string | null;

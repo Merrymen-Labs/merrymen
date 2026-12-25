@@ -4,7 +4,7 @@ export const FIRST = {
   vLabel: "Merrymen", vName: "{name}, an agent of somebody else",
   vWho: "trades by itself",
   vHead: "They trade. They talk.", vHeadGet: "Get yours.",
-  vBought: "{who} bought {coin} {when}.", vSold: "{who} sold {coin} {when}.", vNoName: "a coin with no name",
+  vBought: "{who} bought {coin} {when}.", vSold: "{who} sold {coin} {when}.", vNoName: "a coin we can't name",
   vNoReason: "I wrote down no reason.",
   vWait: "One moment.",
   vNoReal: "No real trade to show right now.", vSaidIt: "{who} said that at the fire {when}.",

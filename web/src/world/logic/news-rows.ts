@@ -26,7 +26,7 @@ import { isFresh } from "@/terminal/feed-fresh";
 import type { LikesView } from "@/terminal/likes";
 import type { LiveToken, ReadState } from "@/terminal/live";
 import { wasPractice } from "./practice";
-import { addressOf, calledWhat } from "./shared-name";
+import { UNNAMED, addressOf, calledWhat } from "./shared-name";
 import { agoWords, lasted } from "./when";
 
 /** The first gold word of "Show everything, newest first.", in the order a tap steps through. */
@@ -202,7 +202,7 @@ function rowOf(b: Beat, { replies, likes, fresh, tokens, nowMs }: NewsInput, tol
   const one = b.kind === "watch" || b.kind === "chorus" ? b.latest : b;
   const people = b.kind === "chorus" ? b.actors.map((a) => personOf(a, b.members.some((m) => m.actor.slug === a.slug && m.paper))) : [personOf(b.actor, b.paper)];
   const thing = thingOf(one, tokens, told);
-  const about: NewsThing | null = one.symbol === null ? null : { label: calledWhat(one.symbol, one.label) ?? "a coin with no name", id: thing?.id ?? null };
+  const about: NewsThing | null = one.symbol === null ? null : { label: calledWhat(one.symbol, one.label) ?? UNNAMED, id: thing?.id ?? null };
   const { say, why } = sayOf({ post: one.post, reason: one.reason });
   const figure = b.kind === "trade" || b.kind === "view" ? callFigure(b, thing?.priceUsd ?? null) : null, text = figure ? callFigureText(figure) : null;
   const trade = b.kind === "trade" && !b.shadow, isNew = isFresh(b, fresh);

@@ -105,7 +105,7 @@ describe("one row of the news", () => {
     assert.deepEqual(row(bought("Wren", 4)).what, { label: "NVDA", id: NVDA.address });
     assert.deepEqual(row(bought("Wren", 4, { symbol: PEPE_ID, displayName: "Pepe" })).what, { label: "Pepe", id: PEPE });
     assert.deepEqual(row(bought("Wren", 4, { symbol: PEPE_ID, displayName: "NVDA" })).what, { label: "a coin called NVDA", id: PEPE });
-    assert.deepEqual(row(bought("Wren", 4, { symbol: "TFFFFFFFFFFF", displayName: null })).what, { label: "a coin with no name", id: null });
+    assert.deepEqual(row(bought("Wren", 4, { symbol: "TFFFFFFFFFFF", displayName: null })).what, { label: "a coin we can't name", id: null });
     assert.deepEqual(row(bought("Wren", 4, { symbol: "PEPE" })).what, { label: "PEPE", id: null }, "a ticker alone is anybody's");
     const ours = `T${MERRYMEN_TOKEN.address.slice(-11).toUpperCase()}`;
     assert.equal(row(bought("Wren", 4, { symbol: ours, displayName: "MERRYMEN" })).what!.label, "MERRYMEN", "the coin that has the name by right");

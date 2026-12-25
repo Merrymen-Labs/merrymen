@@ -8,7 +8,7 @@ export const HILLS = {
   state: "{name} · {word}", asOf: "That was {when}.",
   dayMore: "{usd} more than this time yesterday.", dayLess: "{usd} less than this time yesterday.", dayEven: "The same as this time yesterday.", dayNote: "Money you added or took out counts too.",
   costOf: "cost {usd}", costAbout: "cost about {usd}", costUnknown: "cost not known", worthUnread: "worth not read", oldPrice: "an old price", priceFrom: "price from {when}",
-  noName: "A coin with no name", kept: "Kept for thinking",
+  noName: "A coin we can't name", kept: "Kept for thinking",
   sell: "Sell", sellOf: "Sell {coin}", held: "What I hold, one by one",
 
   // the rule that sells it: first what is said once for all of them, then what is said beside one

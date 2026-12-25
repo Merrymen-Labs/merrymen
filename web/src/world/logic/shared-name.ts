@@ -53,7 +53,7 @@ export const TAKEN: readonly KnownName[] = [
  * What a trade was about, as the page may say it. The books know a launched
  * coin as `T` and the end of its address, beside the name its maker chose. One
  * that took the name of a stock, an official coin or money is "a coin called
- * NVDA", never NVDA. Null: it has no name.
+ * NVDA", never NVDA. Null: nobody told us its name.
  */
 export function calledWhat(symbol: string | null, name: string | null): string | null {
   const plain = plainName(name), end = symbol && DERIVED_ID.test(symbol.toUpperCase()) ? symbol.slice(1).toLowerCase() : null;
@@ -62,6 +62,9 @@ export function calledWhat(symbol: string | null, name: string | null): string |
   const key = nameKey(plain);
   return TAKEN.some((k) => k.key === key && !k.id.endsWith(end)) ? `a coin called ${plain}` : plain;
 }
+
+/** What to call one whose name we do not have. Whoever launched it gave it a name: it is we who lack it, so nothing is said about the coin. */
+export const UNNAMED = "a coin we can't name";
 
 /** What stands where the yes button would be. */
 export const SHARED_NAME = "Another coin has this name. I will not risk the wrong one.";
