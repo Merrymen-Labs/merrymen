@@ -49,7 +49,7 @@ const code = (src: string) =>
 /** What the screen knows and what it draws: two files, read as one. */
 const AGENT = raw("../world/logic/useTalk.ts") + raw("./screens/Agent.tsx");
 const AGENT_CODE = code(AGENT);
-const NOTE = code(raw("./EnergyNote.tsx"));
+const NOTE = code(raw("../world/logic/useEnergyNote.ts") + raw("./EnergyNote.tsx"));
 
 const ACCOUNT = "0x1234567890abcdef1234567890abcdef12345678";
 const NOW = 1_790_500_000;
