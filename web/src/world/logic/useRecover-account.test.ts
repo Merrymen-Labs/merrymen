@@ -41,13 +41,17 @@ let context: Record<string, unknown>;
 /** What a self-hosted site answers to a withdrawal it makes itself, and what it was sent. */
 let selfHosted: () => Response | Promise<Response>;
 let posted: Record<string, unknown>[];
+/** What the site answers to the opening read, and every request there was, of any kind. */
+let opening: () => Response | Promise<Response>;
+let net: { method: string; url: string; all: string }[];
 let holds: Partial<BrowserPlan>;
 const realFetch = globalThis.fetch;
 
 beforeEach(() => {
   page = testDom();
-  looked = []; tickets = []; asked = []; holds = {}; posted = [];
+  looked = []; tickets = []; asked = []; holds = {}; posted = []; net = [];
   context = { hasStoredKey: false, hasBundler: false, clientSide: true };
+  opening = () => json(context);
   selfHosted = () => json({}, 500);
   challenge = () => json({}, 503);
   chain.state.down = false;
@@ -55,8 +59,9 @@ beforeEach(() => {
   const rpc = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    net.push({ method: init?.method ?? "GET", url, all: `${url} ${JSON.stringify(init?.headers ?? {})} ${String(init?.body ?? "")}`.toLowerCase() });
     if (url === "/api/recover") {
-      if (init?.method !== "POST") return json(context);
+      if (init?.method !== "POST") return opening();
       posted.push(JSON.parse(String(init.body)) as Record<string, unknown>);
       return selfHosted();
     }
@@ -219,6 +224,21 @@ describe("the old panel, on the same logic", () => {
     assert.match(text(), /This account is empty/);
   });
 
+  it("does not call an account empty that its own install could not look at", async () => {
+    context = { hasStoredKey: true, hasBundler: true, chainId: 4663, error: "the chain did not answer" };
+    await draw({ privyOwner: null });
+    assert.doesNotMatch(text(), /This account is empty/);
+    assert.match(text(), /Nothing found — but the account could not be read\. That is NOT a zero/);
+  });
+
+  it("keeps the key it was handed to itself when the site does not answer", async () => {
+    opening = () => Promise.reject(new TypeError("Failed to fetch"));
+    await draw({ privyOwner: null, initialOwnerKey: LEGACY_KEY });
+    await page.click("check what's in it");
+    assert.match(text(), /couldn't reach the recovery service/);
+    assert.deepEqual(net.map((r) => r.method), ["GET", "GET"]);
+  });
+
   it("asks for the recovery key when the account was made with one, although an email sign-in is connected", async () => {
     await draw({ server: { ...server, owner: legacy.address, binding: { version: "legacy-wallet-owner-v1" } } });
     assert.ok(page.container.querySelector('input[placeholder^="owner key"]'));
@@ -244,8 +264,6 @@ describe("what a new drawing is told instead of working it out", () => {
   const site = { hosted: true, address: me.address };
   const byKey = { smartAccount: ACCOUNT, chainId: 4663, owner: legacy.address };
   const told = () => [api.openError, api.askForKey, api.canLook];
-  /** The opening read does not answer. */
-  const lost = () => { const rest = globalThis.fetch; globalThis.fetch = (async (i: RequestInfo | URL, init?: RequestInit) => { if (String(i) === "/api/recover" && init?.method !== "POST") throw new TypeError("Failed to fetch"); return rest(i, init); }) as typeof fetch; };
 
   it("a sign-in may look at once, and nobody is asked for a key", async () => {
     await open({ server, session: site });
@@ -274,17 +292,32 @@ describe("what a new drawing is told instead of working it out", () => {
     assert.deepEqual(told(), [null, false, false]);
   });
 
-  it("when the opening read failed on a site for many: its sentence, no key box and no look, whatever was typed", async () => {
-    lost();
-    await open({ server: byKey, session: site, privyOwner: null, initialOwnerKey: LEGACY_KEY });
+  it("when the opening read got no answer: its sentence, no key box and no look, whatever was typed, until it is asked again", async () => {
+    opening = () => Promise.reject(new TypeError("Failed to fetch"));
+    await open({ server: byKey, privyOwner: null, initialOwnerKey: LEGACY_KEY });
     assert.deepEqual(told(), ["couldn't reach the recovery service", false, false]);
-    assert.deepEqual(posted, []);
+    context = { hasStoredKey: false, hasBundler: true };
+    opening = () => json(context);
+    await act(async () => { await api.expand(); });
+    assert.deepEqual([api.phase, ...told()], ["form", null, true, true]);
+    await act(async () => { await api.expand(); });
+    assert.equal(net.length, 2, "an answer is not asked for twice");
+  });
+
+  it("a site for many needs no opening read: whoever is signed in there, or signed out, looks although it is down", async () => {
+    opening = () => Promise.reject(new TypeError("Failed to fetch"));
+    await open({ server, session: site });
+    assert.deepEqual([...told(), net.length], [null, false, true, 0]);
+    await page.remount(createElement(Probe, { privyOwner: null, planFn, ask, session: { hosted: true, address: null } }));
+    await act(async () => { await api.expand(); });
+    assert.deepEqual([...told(), net.length], [null, true, false, 0]);
   });
 
   it("a balance an own install could not read is not an empty account", async () => {
     context = { hasStoredKey: true, hasBundler: true, chainId: 4663, error: "the chain did not answer" };
     await open({ privyOwner: null, server: null, session: { hosted: false, address: null } });
     assert.deepEqual(told(), ["the chain did not answer", false, false]);
+    assert.deepEqual([api.empty, api.blind, api.unreadable], [false, true, ["the account"]]);
   });
 
   it("an own install is told the key, also where this browser has one saved", async () => {
@@ -297,6 +330,149 @@ describe("what a new drawing is told instead of working it out", () => {
     assert.equal(api.canLook, true);
     await look();
     assert.deepEqual([posted.length, api.known, api.askForKey], [1, true, false]);
+  });
+});
+
+describe("who is told a recovery key", () => {
+  const theirs = { smartAccount: ACCOUNT, chainId: 4663, owner: legacy.address, grantTokens: [HANK] };
+  const secret = LEGACY_KEY.slice(2).toLowerCase();
+  const leaked = () => net.filter((r) => r.all.includes(secret)).map((r) => `${r.method} ${r.url}`);
+  /** The ways in which nobody answers. Some of them look like an answer. */
+  const silence: Record<string, () => Response | Promise<Response>> = {
+    "no connection": () => Promise.reject(new TypeError("Failed to fetch")),
+    "the host's own error": () => json({ status: "error", code: 502, message: "Application failed to respond" }, 502),
+    "an error in the shape of an answer": () => json({ hasStoredKey: false, hasBundler: true }, 500),
+    "a page": () => new Response("<!doctype html><p>Back soon", { status: 200 }),
+    "nothing": () => json(null),
+    "something else": () => json({ ok: true }),
+  };
+  /** Every press there is, also the ones no drawing offers just now. */
+  const pressAll = async () => {
+    await act(async () => { api.setTo(DEST); });
+    for (const press of [() => api.check(), () => void api.checkPasted(), () => api.recover(), () => void api.sweep()]) { await act(async () => { press(); }); await act(async () => {}); }
+  };
+
+  it("nobody, while nothing has said whose machine this is: the question is asked again, without it", async () => {
+    for (const [how, answer] of Object.entries(silence)) {
+      net = []; opening = answer;
+      await page.remount(createElement(Probe, { privyOwner: null, planFn, ask, server: theirs, initialOwnerKey: LEGACY_KEY }));
+      await act(async () => { await api.expand(); });
+      await pressAll();
+      assert.deepEqual([leaked(), [...new Set(net.map((r) => `${r.method} ${r.url}`))]], [[], ["GET /api/recover"]], how);
+      assert.deepEqual([api.busy, api.known, api.unsure], [null, false, false], how);
+    }
+    assert.deepEqual([looked, posted], [[], []]);
+    await act(async () => { api.check(); });
+    assert.equal(api.error, "couldn't reach the recovery service.");
+  });
+
+  it("nor a site for many, whatever it answers and whatever was typed: the browser looks and signs by itself", async () => {
+    for (const [how, answer] of [...Object.entries(silence), ["an install's answer", () => json({ hasStoredKey: false, hasBundler: true })] as const]) {
+      net = []; looked = []; opening = answer; challenge = () => json({ nonce: "n", message: "m" });
+      save({ ...theirs, demoOwnerPrivateKey: LEGACY_KEY, caps: {} });
+      await page.remount(createElement(Probe, { privyOwner: null, planFn, ask, server: theirs, session: { hosted: true, address: me.address }, initialOwnerKey: LEGACY_KEY }));
+      await act(async () => { await api.expand(); });
+      await act(async () => {});
+      asked = [];
+      await send();
+      assert.deepEqual([asked, net, api.error], [[], [], "check what's in it first."], how);
+      await look();
+      assert.deepEqual(looked.map((w) => w.ownerKey), [LEGACY_KEY], how);
+      await send();
+      assert.deepEqual(net.map((r) => `${r.method} ${r.url}`), ["GET /api/recover/ticket", "POST /api/recover/ticket"], how);
+      assert.deepEqual([leaked(), posted], [[], []], how);
+    }
+  });
+
+  it("asked again, it turns out to be one for many: the browser goes on, with a key and with a sign-in", async () => {
+    for (const [props, how] of [[{ privyOwner: null, server: theirs, initialOwnerKey: LEGACY_KEY }, LEGACY_KEY], [{ privyOwner: signedIn, server }, undefined]] as const) {
+      net = []; looked = []; opening = silence["no connection"]!;
+      await page.remount(createElement(Probe, { planFn, ask, ...props }));
+      await act(async () => { await api.expand(); });
+      opening = () => json(context);
+      await look();
+      assert.deepEqual([looked.map((w) => [w.smartAccount, w.ownerKey]), leaked(), posted, api.busy, api.known, api.error], [[[ACCOUNT, how]], [], [], null, true, null]);
+    }
+  });
+
+  it("one that does not know the account says so, and the button comes back", async () => {
+    opening = silence["no connection"]!;
+    await open({ privyOwner: null });
+    opening = () => json(context);
+    await look();
+    assert.match(api.error ?? "", /doesn't hold that wallet/);
+    assert.deepEqual([api.busy, looked], [null, []]);
+  });
+
+  it("one's own install, once it said so; and what it was told for the look goes with the send, whatever is typed meanwhile", async () => {
+    selfHosted = () => json({ smartAccount: ACCOUNT, ownerAddress: legacy.address, explorer: "https://e", chainId: 46630, balances: [{ symbol: "USDG", amount: "20" }] });
+    opening = silence["no connection"]!;
+    await open({ privyOwner: null });
+    context = { hasStoredKey: false, hasBundler: true };
+    opening = () => json(context);
+    await act(async () => { api.setOwnerKey(` ${LEGACY_KEY} `); api.setChainId(46630); });
+    await look();
+    assert.deepEqual([posted, api.known, api.canSubmit], [[{ mode: "plan", ownerKey: LEGACY_KEY, chainId: 46630 }], true, true]);
+    await act(async () => { api.setOwnerKey(KEY); api.setChainId(4663); });
+    await send();
+    assert.deepEqual(posted[1], { mode: "sweep", to: DEST, ownerKey: LEGACY_KEY, chainId: 46630 });
+  });
+
+  it("nor is an install that stores one: its own look is the answer, also where the login has said that it is one's own", async () => {
+    context = { hasStoredKey: true, hasBundler: true, smartAccount: ACCOUNT, chainId: 4663, balances: [{ symbol: "USDG", amount: "20" }] };
+    selfHosted = () => json({ txHash: "0xabc", to: DEST, smartAccount: ACCOUNT, explorer: "https://e", balances: [] });
+    for (const session of [null, { hosted: false, address: null }]) {
+      posted = []; opening = silence["no connection"]!;
+      await page.remount(createElement(Probe, { privyOwner: null, planFn, ask, session, initialOwnerKey: LEGACY_KEY }));
+      await act(async () => { await api.expand(); });
+      opening = () => json(context);
+      await look();
+      assert.deepEqual([posted, api.known, api.busy, api.error], [[], true, null, null]);
+      await send();
+      assert.deepEqual(posted, [{ mode: "sweep", to: DEST }]);
+    }
+  });
+
+  it("an install that is known to be one's own by its login, and does not answer the opening read", async () => {
+    opening = silence["no connection"]!;
+    selfHosted = () => json({ smartAccount: ACCOUNT, ownerAddress: legacy.address, explorer: "https://e", chainId: 4663, balances: [] });
+    await open({ privyOwner: null, session: { hosted: false, address: null }, initialOwnerKey: LEGACY_KEY });
+    await look();
+    assert.equal(posted.length, 1);
+  });
+
+  it("what was learned stays: a login that is being read again does not send the key anywhere", async () => {
+    const at = { privyOwner: null, planFn, ask, server: theirs };
+    opening = silence["no connection"]!;
+    await open({ ...at, initialOwnerKey: LEGACY_KEY });
+    assert.equal(api.clientSide, false);
+    // The account has been read, and says what this is although the opening read never did.
+    await page.render(createElement(Probe, { ...at, session: { hosted: true, address: null } }));
+    await act(async () => {});
+    await look();
+    await page.render(createElement(Probe, { ...at, session: null }));
+    assert.equal(api.clientSide, true);
+    await send();
+    assert.deepEqual([leaked(), posted], [[], []]);
+    assert.ok(net.some((r) => r.url === "/api/recover/ticket"), "it asks the site's challenge, as a browser does");
+  });
+
+  it("a machine that turns out to be one for many while the question is open is not told either", async () => {
+    context = { hasStoredKey: false, hasBundler: true };
+    selfHosted = () => json({ smartAccount: ACCOUNT, ownerAddress: legacy.address, explorer: "https://e", chainId: 4663, balances: [] });
+    let answer!: (yes: boolean) => void, times = 0;
+    const at = { privyOwner: null, planFn, server: theirs, ask: () => { times++; return new Promise<boolean>((r) => { answer = r; }); } };
+    await open({ ...at, initialOwnerKey: LEGACY_KEY });
+    await look();
+    await send();
+    await page.render(createElement(Probe, { ...at, session: { hosted: true, address: null } }));
+    await act(async () => { answer(true); });
+    assert.deepEqual(posted.map((b) => b.mode), ["plan"]);
+    assert.match(api.error ?? "", /nothing was sent/);
+    assert.deepEqual([api.busy, api.unsure], [null, false]);
+    await look();
+    await send();
+    assert.deepEqual([looked.length, times], [1, 2], "looked at again by the browser, it may be asked again");
   });
 });
 

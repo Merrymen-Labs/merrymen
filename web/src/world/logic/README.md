@@ -2389,13 +2389,13 @@ const { account } = useOwner(), session = account?.session ?? null;
 <TakeOut key={session?.address ?? "visitor"} />   // the only key it may have
 
 const r = useRecover({ wallet: "spot", privyOwner: usePrivyOwner(), session, server: knownAccount(account), ask });
-useEffect(() => { void r.expand(); }, []);        // opening reads, it signs nothing
+useEffect(() => { void r.expand(); }, []);        // opening reads, it signs nothing. Again is Try again
 ```
 
 | Takes | Type | What it is |
 |---|---|---|
 | `privyOwner` | `PrivyOwner \| null` | The email or X wallet connected here |
-| `session` | `{ hosted, address } \| null` | Who is signed in. Always pass it: a permission saved in this browser then counts only when it is theirs |
+| `session` | `{ hosted, address } \| null` | Who is signed in, and whether this is a site for many. Always pass it: a permission saved in this browser then counts only when it is theirs, and on a site for many nothing has to be read before the way out opens |
 | `server` | an account or null | What the server names **for this very wallet**: `knownAccount(account)` from `who-signs.ts`. That is the permission in force or, after a stop, the account that had the last one, with coins to look for. Null is "nobody could name one", never "you have none": the account is worked out from the sign-in then. It is only the newest one, so never say that this is all there is. For Perps it is another account read, see `usePerpsGrant` |
 | `wallet` | `"spot" \| "perps"` | `/withdraw?wallet=perps` is the second |
 | `alsoLook` | `string[]` | Coins to look for besides the known ones, by address: "A coin is missing? Paste its address." It counts for the next look |
@@ -2419,7 +2419,7 @@ Under each of them, small: "I have a recovery key". It is the same page with `pr
 | Name | Type | What it is |
 |---|---|---|
 | `phase` | `"closed" \| "reading" \| "form" \| "result"` | |
-| `openError` | `string \| null` | The first read did not answer. Then this sentence and Try again (mount it anew), and nothing else: no "empty", no figures |
+| `openError` | `string \| null` | The first read did not answer. Then this sentence and Try again (`expand()`), and nothing else: no "empty", no figures |
 | `askForKey`, `keySavedHere` | `boolean` | Draw the key box; the key saved here is used |
 | `canLook`, `check`, `checkBlocked` | `boolean`, `() => void`, `boolean` | A look may start; it; off while busy. A look signs nothing, so it may start by itself, once |
 | `busy` | `null \| "checking" \| "sweeping"` | What is under way. Nothing is typed meanwhile |
@@ -2435,6 +2435,8 @@ Under each of them, small: "I have a recovery key". It is the same page with `pr
 | `needsGas` | `boolean` | No ETH to pay for it. No bow: the whole address with Copy, and Look again (`check`) |
 | `chainId`, `setChainId`, `activeChain`, `MAINNET`, `TESTNET` | | The network, for experts. It counts only where nothing names the account |
 | `chainExplorer` | `string \| null` | Where to look things up: `{chainExplorer}/address/…`, `/tx/…`. Use this one, not `explorer` |
+
+**Who is told a key.** Only an install of one's own, after it has said that it is one, and then the same key for the look and for the send. On a site for many the browser looks and signs by itself, and the key is in no request. While nobody has answered, a press asks who this is, without the key. Do not send it anywhere from a drawing.
 
 What an agent's launch vault holds is not part of this look and does not leave with it. Name it under "Not in this bag", from its own read.
 

@@ -65,6 +65,8 @@ export interface Ctx {
   detail?: string;
   /** Hosted: the server cannot sweep, the browser must. */
   clientSide?: boolean;
+  /** Nobody answered. This is the hook's own placeholder and says nothing about the server or the account. */
+  lost?: true;
 }
 export interface PlanRes {
   smartAccount: string;
@@ -240,16 +242,38 @@ export function useRecover({
     return yes;
   }
 
-  async function expand() {
-    setOpen(true);
-    if (ctx || loadingCtx) return;
-    setLoadingCtx(true);
+  /**
+   * WHOSE MACHINE ANSWERS. A site for many holds no owner key and is never sent
+   * one: there the browser does the work itself. An install of one's own is told
+   * the key, once it is known to be one. It is one or the other for good, so
+   * what was learned stays, also while the account is being read again.
+   */
+  const site = useRef<"many" | "own" | null>(null);
+  if (ctx?.clientSide === true || session?.hosted === true) site.current = "many";
+  else if (site.current === null && (session?.hosted === false || (ctx && !ctx.lost))) site.current = "own";
+
+  /** The opening read. It carries nothing, and only an answer that says what is stored there counts as one. */
+  async function readCtx(): Promise<Ctx> {
+    let read: Ctx = { hasStoredKey: false, hasBundler: false, lost: true, error: "couldn't reach the recovery service" };
     try {
       const r = await fetch(walletUrl("/api/recover", wallet));
-      setCtx((await r.json()) as Ctx);
+      const answer = (await r.json()) as Ctx | null;
+      if (r.ok && typeof answer?.hasStoredKey === "boolean") read = answer;
     } catch {
-      setCtx({ hasStoredKey: false, hasBundler: false, error: "couldn't reach the recovery service" });
+      /* nobody answered */
     }
+    setCtx(read);
+    return read;
+  }
+
+  /** Opens it, and reads again where the last read got no answer. */
+  async function expand() {
+    setOpen(true);
+    if ((ctx && !ctx.lost) || loadingCtx) return;
+    // A site for many stores no key and would only say so. It is known already, so nobody waits for it, or for a site that is down.
+    if (site.current === "many") return setCtx({ hasStoredKey: false, hasBundler: false, clientSide: true });
+    setLoadingCtx(true);
+    await readCtx();
     setLoadingCtx(false);
   }
 
@@ -349,6 +373,7 @@ export function useRecover({
       setError(
         "this browser doesn't hold that wallet, so it can't withdraw here. Use `merrymen recover` on the machine with your key.",
       );
+      setBusy(null);
       return;
     }
     setBusy("checking");
@@ -405,6 +430,8 @@ export function useRecover({
 
   async function sweepInBrowser() {
     setError(null);
+    // Nobody sends what nobody has looked at.
+    if (!known) return setError("check what's in it first.");
     if (!isAddr(to)) {
       setError("enter a valid destination address (0x + 40 hex).");
       return;
@@ -481,22 +508,37 @@ export function useRecover({
     setBusy(null);
   }
 
+  /** What one's own install was told for the look. What was shown is what is sent. */
+  const told = useRef<{ ownerKey: string; chainId: number } | null>(null);
   async function checkPasted() {
     setError(null);
+    // Nobody has said yet what this server is. Ask that again, without the key, before anything carries one.
+    if (site.current !== "own" || ctx?.lost) {
+      setBusy("checking");
+      const now = await readCtx();
+      if (now.clientSide || site.current === "many") return checkInBrowser();
+      const unknown = now.lost && site.current !== "own";
+      if (unknown) setError("couldn't reach the recovery service.");
+      // Its own look at the key it holds is the answer.
+      if (unknown || now.hasStoredKey) return setBusy(null);
+    }
     if (!isKey(ownerKey)) {
       setError("that isn't a 32-byte owner key (0x + 64 hex chars).");
+      setBusy(null);
       return;
     }
     setBusy("checking");
+    const what = { ownerKey: ownerKey.trim(), chainId };
     try {
       const r = await fetch(walletUrl("/api/recover", wallet), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "plan", ownerKey: ownerKey.trim(), chainId }),
+        body: JSON.stringify({ mode: "plan", ...what }),
       });
       const j = (await r.json()) as PlanRes;
       if (!r.ok || j.error) setError(j.error ?? "couldn't read that wallet.");
       else {
+        told.current = what;
         setPlan(j);
         setUnsure(false);
       }
@@ -508,7 +550,7 @@ export function useRecover({
 
   // HOSTED: the server told us it cannot sweep. Do it here instead of showing
   // its refusal as though the user had done something wrong.
-  const clientSide = ctx?.clientSide === true;
+  const clientSide = site.current === "many";
 
   // Balances/addresses come from the pasted-key plan if present, else the GET ctx.
   const balances = plan?.balances ?? ctx?.balances ?? [];
@@ -552,7 +594,8 @@ export function useRecover({
   // "Empty" is a CLAIM, and it may only be made when everything was actually
   // read. Saying an account is empty because an RPC blinked is how somebody
   // concludes their money is gone.
-  const unreadable = (ctx?.unreadable ?? plan?.unreadable ?? []) as string[];
+  // A look that failed altogether read nothing at all.
+  const unreadable = (ctx?.unreadable ?? plan?.unreadable ?? (ctx?.hasStoredKey && ctx.error && !plan ? ["the account"] : [])) as string[];
   /**
    * The ETH leg, formatted once for both the dialog and the screen.
    *
@@ -576,6 +619,8 @@ export function useRecover({
 
   async function sweep() {
     setError(null);
+    // Nobody sends what nobody has looked at.
+    if (!known) return setError("check what's in it first.");
     if (!isAddr(to)) {
       setError("enter a valid destination address (0x + 40 hex).");
       return;
@@ -618,13 +663,16 @@ export function useRecover({
     ) {
       return;
     }
+    // The key goes along with what it opened, so whose machine this is counts here once more. And without the key the server
+    // would empty the wallet it stores itself, which is not the one that was looked at.
+    if (plan && (site.current !== "own" || !told.current)) {
+      going.current = false;
+      setError("nothing was sent. Check what's in it again first.");
+      return;
+    }
     setBusy("sweeping");
     try {
-      const body: Record<string, unknown> = { mode: "sweep", to: normalizeAddr(to) };
-      if (plan) {
-        body.ownerKey = ownerKey.trim();
-        body.chainId = chainId;
-      }
+      const body = { mode: "sweep", to: normalizeAddr(to), ...(plan ? told.current : {}) };
       const r = await fetch(walletUrl("/api/recover", wallet), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -668,10 +716,10 @@ export function useRecover({
   const addressUnfinished = to.trim().length > 0 && !isAddr(to);
 
   // ── What a new drawing must not work out for itself ─────────────────────────
-  /** The opening read failed, in its own words, and nobody has looked since. What was not read is not empty: say this, claim nothing. */
+  /** The opening read failed, in its own words, and nobody has looked since. What was not read is not empty: say this, claim nothing. `expand` asks again. */
   const openError = ctx?.error && !clientSide && !plan ? ctx.error : null;
-  /** On a site for many, nothing is looked at and no key is asked for until that read has answered. */
-  const shut = openError !== null && session?.hosted === true;
+  /** Nothing is looked at, and no key is asked for, before somebody has said what this server is and what it stores. */
+  const shut = !clientSide && !!ctx?.lost;
   /** Where the browser does the work, the key saved here is used. An install of one's own does it itself, and is told the key. */
   const keySavedHere = clientSide && keyHere !== "";
   /** Draw the key box: only a recovery key can open this account, and there is none to use. */
