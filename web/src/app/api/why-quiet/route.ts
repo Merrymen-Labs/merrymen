@@ -14,9 +14,9 @@ import { isHostedMode } from "@merrymen/core";
 import { readAgentEnergy } from "@/lib/agent-energy";
 import { tenantOf } from "@/lib/auth";
 import { withReadDb } from "@/lib/ledger";
-import { accountsIn, LOCAL, readOwnAgent, type Asker } from "@/lib/own-agent";
+import { LOCAL, readOwnAgent, type Asker } from "@/lib/own-agent";
 import { NO_STORE_HEADERS, perRouteLimiter, walletNotSupported } from "@/lib/route-guard";
-import { readWhyQuiet, whyWithoutLedger } from "@/lib/services/why-quiet";
+import { reasonsOf } from "@/lib/services/why-quiet";
 
 export const dynamic = "force-dynamic";
 
@@ -35,17 +35,9 @@ export async function GET(req: Request) {
   try {
     const agent = await readOwnAgent(asker);
     const now = Math.floor(Date.now() / 1000);
-    const account = agent.grant?.smartAccount ?? null;
-    const energy = await readAgentEnergy(account);
-    const question = {
-      tenant: asker, account, chainId: agent.grant?.chainId ?? null, grantedAt: agent.grant?.grantedAt ?? null, expiresAt: agent.grant?.expiresAt ?? null,
-      settings: agent.settings, ownKey: agent.ownKey, ownMachine: asker === LOCAL, now,
-      energySpent: !!energy && energy.gated && energy.level !== "full" && energy.spent && now < energy.resetsAt,
-    };
-    const answer = await withReadDb(
-      async (db) => (db ? readWhyQuiet(db, { ...question, accounts: await accountsIn(db, agent) }) : whyWithoutLedger(question)),
-      "spot",
-    );
+    const energy = await readAgentEnergy(agent.grant?.smartAccount ?? null);
+    const energySpent = !!energy && energy.gated && energy.level !== "full" && energy.spent && now < energy.resetsAt;
+    const [answer] = await withReadDb((db) => reasonsOf(db, agent, { energySpent, now }), "spot");
     return NextResponse.json(answer, { headers: NO_STORE_HEADERS });
   } catch {
     console.warn("[why-quiet] the records could not be read");

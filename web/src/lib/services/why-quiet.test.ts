@@ -12,7 +12,7 @@ import { renderWhy, type Why } from "../../../../worker/src/strategies/reasons";
 import { TRENCH_FEED_DOWN_NOTICE, TRENCH_NOTHING_PASSES_NOTICE } from "../../../../worker/src/trencher-brain";
 import { WHY_CODES, why, type WhyQuiet } from "../why-quiet";
 import { projectSettings } from "./settings-view";
-import { readWhyQuiet, whyWithoutLedger, type QuietQuestion } from "./why-quiet";
+import { readReasons, whyWithoutLedger, type QuietQuestion } from "./why-quiet";
 
 const HOUR = 3600;
 const DAY = 24 * HOUR;
@@ -35,11 +35,13 @@ beforeEach(() => {
 });
 
 const settings = (over: Record<string, unknown> = {}) => projectSettings({ liveTradingEnabled: true, paperTradingEnabled: false, strategy: "steady-basket", ...over });
-const ask = (over: Partial<QuietQuestion> = {}): Promise<WhyQuiet> =>
-  readWhyQuiet(db, {
+const all = (over: Partial<QuietQuestion> = {}): Promise<WhyQuiet[]> =>
+  readReasons(db, {
     tenant: OWNER_A, account: ACCOUNT_A, accounts: [ACCOUNT_A], chainId: 4663, grantedAt: SIGNED, expiresAt: ENDS,
     settings: settings(), energySpent: false, ownKey: false, ownMachine: false, now: NOW, ...over,
   });
+/** The one a screen shows. */
+const ask = async (over: Partial<QuietQuestion> = {}): Promise<WhyQuiet> => (await all(over))[0]!;
 
 type Row = Record<string, string | number | null>;
 /** A worker that reported half a minute ago, trading for real, with money and a fresh valuation. */
@@ -294,6 +296,27 @@ test("on an owner's own machine there is no Merrymen to fix it", async () => {
   }
 });
 
+test("the first reason hides no other: a quiet hunt beside a reached loss limit", async () => {
+  const codes = async (over: Partial<QuietQuestion> = {}) => (await all(over)).map((r) => r.code);
+  running();
+  event(renderWhy({ code: "breaker-tripped", limitBps: 2_000 }), NOW - HOUR);
+  assert.deepEqual(await codes({ settings: settings({ strategy: "trencher" }) }), ["new-coins-off", "loss-stop", "nothing-recorded"]);
+  // What the worker itself reports comes along, whatever its owner has switched.
+  it.ledger.exec("UPDATE agents SET live_blocker = 'dead-policy'");
+  assert.deepEqual(await codes({ settings: settings({ strategy: "trencher" }) }), ["new-coins-off", "dead-policy", "loss-stop", "nothing-recorded"]);
+  // A thinking service that fails does not end the list either.
+  it.ledger.exec("UPDATE agents SET live_blocker = NULL");
+  event("strategist driver failed: timeout", NOW - 60);
+  idle({ code: "holding-unread", holdings: 1 }, NOW - 120);
+  assert.deepEqual((await codes()).slice(1), ["thinking-failed", "coin-unread", "nothing-recorded"]);
+});
+
+test("what was written under an earlier permission is not told about a new one", async () => {
+  running({ status: "expired", live_blocker: "no-cash" }, NOW - HOUR);
+  event(renderWhy({ code: "breaker-tripped", limitBps: 2_000 }), NOW - HOUR);
+  assert.deepEqual((await all({ grantedAt: NOW - 60 })).map((r) => r.code), ["just-signed"]);
+});
+
 test("an own machine that has never run has only its permission to go by", () => {
   const q = { account: ACCOUNT_A as string | null, grantedAt: NOW - 60, expiresAt: ENDS as number | null, ownMachine: true, now: NOW };
   assert.equal(whyWithoutLedger(q).code, "just-signed");
@@ -304,7 +327,7 @@ test("an own machine that has never run has only its permission to go by", () =>
 
 test("records that cannot be read are an error, never a reason", async () => {
   const broken: Db = { ...db, prepare: () => { throw new Error("the database went away"); } };
-  await assert.rejects(readWhyQuiet(broken, {
+  await assert.rejects(readReasons(broken, {
     tenant: OWNER_A, account: ACCOUNT_A, accounts: [ACCOUNT_A], chainId: 4663, grantedAt: SIGNED, expiresAt: ENDS,
     settings: settings(), energySpent: false, ownKey: false, ownMachine: false, now: NOW,
   }));

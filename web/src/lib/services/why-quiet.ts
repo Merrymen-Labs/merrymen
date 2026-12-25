@@ -1,8 +1,11 @@
 /**
- * WHY THIS AGENT IS QUIET, as one reason (why-quiet.ts holds the list).
+ * WHY THIS AGENT IS QUIET, as reasons an owner can read (why-quiet.ts holds
+ * the list). The first is the one a screen shows. The rest are for a question
+ * the first does not answer: "I am not looking for new coins" explains a quiet
+ * day and refuses no order, and a reached loss limit behind it does.
  *
  * Nothing new is decided here. inactivity.ts picks the cause, attention.ts
- * says what needs whom, and this names the one reason a screen shows:
+ * says what needs whom, and this puts them in order:
  *
  *  1. What stops the agent altogether, as the diagnosis ranks it. Where the
  *     two services differ (a permission the worker could not start with, or
@@ -20,6 +23,7 @@
  */
 import type { Db } from "../../../../worker/src/db";
 import { spellings } from "../../../../worker/src/mcp/notify";
+import { accountsIn, LOCAL, type OwnAgent } from "../own-agent";
 import { why, type WhyCode, type WhyQuiet } from "../why-quiet";
 import { OPENINGS, standing, type Said } from "../why-quiet-said";
 import { readAgentAttention, type AttentionItem } from "./attention";
@@ -64,12 +68,23 @@ export interface QuietFacts extends Pick<QuietQuestion, "chainId" | "energySpent
   lastHold: number | null;
 }
 
+/** What holds now for an owner's own agent, the best explanation first. `db` is null on an own machine that has no ledger yet. */
+export async function reasonsOf(db: Db | null, agent: OwnAgent, o: { energySpent: boolean; now: number }): Promise<WhyQuiet[]> {
+  const { grant } = agent;
+  const question = {
+    tenant: agent.asker, account: grant?.smartAccount ?? null, chainId: grant?.chainId ?? null,
+    grantedAt: grant?.grantedAt ?? null, expiresAt: grant?.expiresAt ?? null,
+    settings: agent.settings, ownKey: agent.ownKey, ownMachine: agent.asker === LOCAL, ...o,
+  };
+  return db ? readReasons(db, { ...question, accounts: await accountsIn(db, agent) }) : [whyWithoutLedger(question)];
+}
+
 /** Throws when the ledger cannot be read: unread is never "nothing recorded". */
-export async function readWhyQuiet(db: Db, q: QuietQuestion): Promise<WhyQuiet> {
+export async function readReasons(db: Db, q: QuietQuestion): Promise<WhyQuiet[]> {
   const inputs = await readInactivityInputs(db, { ...q, windowSec: DAY });
   const attention = await readAgentAttention(db, { ...q, slug: "-", links: { grant: null, deposit: null, settings: null } });
   const floor = Math.max(q.now - SAID_BACK, q.grantedAt ?? 0);
-  return judge({
+  return reasons({
     ...q,
     hadOne: q.accounts.length > 0,
     inputs,
@@ -108,10 +123,13 @@ async function readOwnWords(db: Db, account: string, floor: number): Promise<Pic
   };
 }
 
-/** The one reason. Pure. */
-export function judge(f: QuietFacts): WhyQuiet {
+/** Never empty: what it did with its time is always one. Pure. */
+export function reasons(f: QuietFacts): WhyQuiet[] {
   const say = (code: WhyCode, when?: Parameters<typeof why>[2]) => why(code, f.ownMachine, when);
-  return whatStopsIt(f, say) ?? whatIsSwitchedOff(f, say) ?? whatHoldsBuying(f, say) ?? whatItDid(f, say);
+  const stops = whatStopsIt(f, say);
+  // No agent, or a permission its worker has yet to take up: what else is written is about an earlier one.
+  if (!f.inputs.account || !pickedUp(f)) return stops;
+  return [...stops, ...whatIsSwitchedOff(f, say), ...whatHoldsBuying(f, say), whatItDid(f, say)];
 }
 
 type Say = (code: WhyCode, when?: Parameters<typeof why>[2]) => WhyQuiet;
@@ -135,38 +153,43 @@ const RAIL: Readonly<Record<string, WhyCode>> = {
   "not-armed": "getting-ready",
 };
 
-function whatStopsIt(f: QuietFacts, say: Say): WhyQuiet | null {
+function whatStopsIt(f: QuietFacts, say: Say): WhyQuiet[] {
   const { inputs: i, diagnosis: dx } = f;
-  if (!i.account) return f.hadOne ? say("stopped", { since: i.killAt }) : say("never-signed");
-  // While its books are checked nothing its owner signs or sends would help, so nothing else is said.
-  if (about(f, "recovery-hold")) return say("held-for-check");
+  if (!i.account) return [f.hadOne ? say("stopped", { since: i.killAt }) : say("never-signed")];
+  const all: WhyQuiet[] = [];
+  // While its books are checked nothing its owner signs or sends would help, so that is said before all else.
+  if (about(f, "recovery-hold")) all.push(say("held-for-check"));
   const failed = about(f, "arm-error");
-  if (failed) return say("could-not-start", { since: failed.started_at });
+  if (failed) all.push(say("could-not-start", { since: failed.started_at }));
   const { grantedAt, expiresAt } = i.permission;
-  if (expiresAt !== null && expiresAt <= f.now) return say("permission-ended", { since: expiresAt });
-  if (about(f, "worker-stale")?.key.includes(":since-")) return say("not-picked-up", { since: grantedAt });
-  if (!pickedUp(f)) return say("just-signed", { since: grantedAt });
+  if (expiresAt !== null && expiresAt <= f.now) all.push(say("permission-ended", { since: expiresAt }));
+  if (about(f, "worker-stale")?.key.includes(":since-")) all.push(say("not-picked-up", { since: grantedAt }));
+  if (!pickedUp(f)) return [...all, say("just-signed", { since: grantedAt })];
 
-  const cause = dx.primary;
-  if (checked(f, cause.category)?.status !== "blocking") return null;
-  const kinds: Partial<Record<CauseKind, () => WhyQuiet | null>> = {
-    not_permitted: () => i.agentRow?.status === "killed" ? say("stopped", { since: i.killAt }) : say("permission-ended", { since: cause.since }),
-    worker_not_reporting: () => say("silent", { since: cause.since }),
-    paused: () => say("paused", { since: cause.since }),
+  const kinds: Partial<Record<CauseKind, (cause: { since: number | null }) => WhyQuiet | null>> = {
+    not_permitted: (cause) => i.agentRow?.status === "killed" ? say("stopped", { since: i.killAt }) : say("permission-ended", { since: cause.since }),
+    worker_not_reporting: (cause) => say("silent", { since: cause.since }),
+    paused: (cause) => say("paused", { since: cause.since }),
     unfunded: () => unfunded(f, say),
     consent_off: () => consentOff(i.settings, say),
     live_rail_blocked: () => {
       const rule = i.agentRow?.live_blocker;
       return rule ? say(RAIL[rule] ?? "blocked") : null;
     },
-    missing_data: () => {
+    missing_data: (cause) => {
       const c = checked(f, "market_data")!;
       const old = Number(c.observed.last_valuation_age_s) > Number(c.threshold?.last_valuation_within_s);
       return old ? say("prices-unread", { since: cause.since }) : say("coins-unread", { since: failing(f, "coins")?.started_at });
     },
     provider_failure: () => notThinking(f, say),
   };
-  return kinds[cause.kind]?.() ?? null;
+  // The diagnosis picks one cause. What else blocks comes after it, but not a failing thinking service: an agent may trade beside one.
+  const also = dx.checks.filter((c) => c.category !== dx.primary.category && c.category !== "provider");
+  for (const cause of [dx.primary, ...also]) {
+    const found = cause.kind && checked(f, cause.category)?.status === "blocking" ? kinds[cause.kind]?.(cause) : null;
+    if (found) all.push(found);
+  }
+  return all;
 }
 
 /** The worker has taken up the permission now in force: attention.ts `adopted`. */
@@ -198,44 +221,46 @@ const notThinking = (f: QuietFacts, say: Say) =>
 
 // ── 2 ──
 
-function whatIsSwitchedOff(f: QuietFacts, say: Say): WhyQuiet | null {
+function whatIsSwitchedOff(f: QuietFacts, say: Say): WhyQuiet[] {
   const row = f.inputs.agentRow;
   const rule = row?.live_blocker ?? null;
   // Theirs to lift, whichever way the owner's own switch stands.
-  if (rule === "rollout-hold" || rule === "real-trading-not-open" || rule === "sells-only") return say(rule);
+  if (rule === "rollout-hold" || rule === "real-trading-not-open" || rule === "sells-only") return [say(rule)];
   // The worker trading for real is newer than any switch we read.
-  if (row?.mode === "live" && rule === null) return null;
+  if (row?.mode === "live" && rule === null) return [];
   const wanted = f.inputs.settings?.liveTradingEnabled;
-  if (wanted === false || (wanted === undefined && rule === "live-not-enabled")) return say("live-not-enabled");
+  if (wanted === false || (wanted === undefined && rule === "live-not-enabled")) return [say("live-not-enabled")];
   // Switched on, and the worker has yet to notice.
-  return rule === "live-not-enabled" || rule === "not-armed" ? say("getting-ready") : null;
+  return rule === "live-not-enabled" || rule === "not-armed" ? [say("getting-ready")] : [];
 }
 
 // ── 3 ──
 
-function whatHoldsBuying(f: QuietFacts, say: Say): WhyQuiet | null {
+function whatHoldsBuying(f: QuietFacts, say: Say): WhyQuiet[] {
   const i = f.inputs;
+  const all: WhyQuiet[] = [];
   const trip = about(f, "breaker");
-  if (trip) return say(i.breaker?.by === "contract" ? "own-breaker" : "loss-stop", { since: trip.started_at });
+  if (trip) all.push(say(i.breaker?.by === "contract" ? "own-breaker" : "loss-stop", { since: trip.started_at }));
   const day = about(f, "daily-cap");
-  if (day) return say("day-spent", { since: day.started_at });
+  if (day) all.push(say("day-spent", { since: day.started_at }));
   const count = about(f, "ops-cap");
-  if (count) return say("trades-spent", { since: count.started_at });
+  if (count) all.push(say("trades-spent", { since: count.started_at }));
 
   const cash = i.liveFunding && i.liveFunding.cash_usdg !== null ? { at: i.liveFunding.at, usdg: i.liveFunding.cash_usdg } : null;
   const told = standing(f.said, { now: f.now, assetMode: i.settings ? i.settings.assetMode : undefined, cash });
   // It bought, or looked and held, since: then the line is no longer its newest word.
   const word = told && told.at >= Math.max(f.lastBuy ?? 0, f.lastHold ?? 0) ? told : null;
-  if (word && (word.code === "day-spent" || word.code === "trades-spent")) return say(word.code, { at: word.at });
-  if (f.energySpent) return say("energy-spent");
+  const limit = word?.code === "day-spent" || word?.code === "trades-spent";
+  if (word && limit) all.push(say(word.code, { at: word.at }));
+  if (f.energySpent) all.push(say("energy-spent"));
 
   // Failing now, and nothing has worked since the last failure.
   const unread = failing(f, "market");
-  if (unread && (i.events.market_unreadable.last_at ?? 0) > (i.valuation?.at ?? 0)) return say("prices-unread", { since: unread.started_at });
+  if (unread && (i.events.market_unreadable.last_at ?? 0) > (i.valuation?.at ?? 0)) all.push(say("prices-unread", { since: unread.started_at }));
   const failed = Math.max(i.events.provider_failure.last_at ?? 0, i.decisions.brain_failure_last_at ?? 0);
-  if (failing(f, "brain", "model") && failed > Math.max(f.lastBuy ?? 0, f.lastHold ?? 0, word?.at ?? 0)) return notThinking(f, say);
-  if (!word) return null;
-  return word.code === "thinking-failed" && f.ownKey ? say("own-key-failing", { at: word.at }) : say(word.code, { at: word.at });
+  if (failing(f, "brain", "model") && failed > Math.max(f.lastBuy ?? 0, f.lastHold ?? 0, word?.at ?? 0)) all.push(notThinking(f, say));
+  if (word && !limit) all.push(say(word.code === "thinking-failed" && f.ownKey ? "own-key-failing" : word.code, { at: word.at }));
+  return all;
 }
 
 // ── 4 ──

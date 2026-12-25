@@ -171,3 +171,65 @@ Signed in, always about the asker's own agent (own machine: the agent there). Ne
 | 401 | `signed-out` | ask to sign in |
 | 429 | `why-too-often` | more than 10 in a minute; keep the last answer |
 | 503 | `why-unread` | "I can't read my records right now." Keep the last answer |
+
+---
+
+## `GET /api/eligible?addresses=0x…,0x…`: can my agent buy this coin?
+
+One to twenty coins by their addresses, with commas between them. Signed in, always about the asker's own agent (own machine: the agent there). Never stored by the browser. Ask once when the coin opens, for all the coins on the screen in one request, and again after the owner signed or changed something. Not on a timer.
+
+```json
+{ "asOf": 1798038000,
+  "coins": {
+    "0x1111111111111111111111111111111111111111": {
+      "can": "no", "code": "not-allowed", "whose": "owner", "fix": "list-and-sign",
+      "say": "You haven't allowed me to touch this one." },
+    "0x2222222222222222222222222222222222222222": {
+      "can": "yes", "code": "ready", "whose": "nobody", "fix": null,
+      "say": "I can buy this. Size, daily limit and price are checked again when I try." } } }
+```
+
+- The keys are the addresses **in lower case**. The order of the request is not kept.
+- `say` is one sentence, ready to show. It is the first thing that stands in the way; there may be more behind it, so ask again after a fix.
+- `can: "yes"` is not a promise. The worker and the chain judge every order again. `"unknown"` means nothing we could read forbids it and something could not be read: keep the button to ask. `"no"` means an order would be turned back now.
+- It is about an order **the owner gives**. What the agent finds by itself may go another way: that is `only-by-myself`.
+- A day's spent energy is not in here. It holds back what the agent starts by itself, never an order.
+- When the coin index does not answer within four seconds, coins get `not-checked`. That is common while the index refuses us, and it is never "no".
+
+`fix` is the one button, null when there is nothing for the owner to press:
+
+| fix | what the button does |
+|---|---|
+| `sign` | sign a new permission |
+| `list-and-sign` | put the coin on the list of own coins (`customTokens`), **then** sign. In that order: a signature covers the list as it is when signed |
+| `list` | put it on the list of own coins. The permission covers it already |
+| `basket` | put the stock in the basket (`basketSymbols`). Say that the agent then also buys it by itself |
+| `asset-mode` | the switch for stocks, coins or both (`assetMode`) |
+| `real-trading` | the switch for trading with real money (`liveTradingEnabled`) |
+| `money` | show where to send it: ETH for the network's fees when it is `no-gas`, USDG when it is `no-cash` |
+| `telegram` | it was paused there, and `/resume` there ends it |
+| `own-breaker` | the stop contract the owner set up themselves, to be reset by them |
+
+The codes, in the order they are looked for:
+
+| code | can |
+|---|---|
+| `my-energy`, `my-dollars` | no: not something to buy |
+| from `/api/why-quiet`, said first: `never-signed`, `stopped`, `permission-ended`, `dead-policy`, `wrong-chain`, `grant-too-wide`, `held-for-check`, `rollout-hold`, `real-trading-not-open`, `sells-only`, `no-executor`, `could-not-start`, `not-picked-up`, `silent`, `prices-unread`, `blocked` | no, for every coin |
+| `no-way-out`, `halted`, `shared-name` | no: nothing the owner signs would change it |
+| `old-permission`, `not-in-basket` | no: a stock |
+| `not-allowed`, `only-by-myself`, `not-signed-yet`, `not-on-list` | no: a coin |
+| `told-stocks-only`, `told-coins-only` | no: the owner's own word |
+| `no-trusted-price` | no: the pool is smaller than this owner's agent asks for |
+| from `/api/why-quiet`, said last: `no-gas`, `no-cash`, `both-off`, `live-not-enabled`, `paused`, `own-breaker`, `coin-unread`, `loss-stop`, `day-spent`, `trades-spent`, `first-money-checked`, `just-signed`, `getting-ready` | no, for every coin, for now |
+| `not-checked` | unknown |
+| `ready` | yes |
+
+`CanBuy`, `Fix` and `COIN_CODES` are in `web/src/lib/can-buy.ts`, which a screen may import.
+
+| status | code | what to do |
+|---|---|---|
+| 400 | `addresses-not-right` | none, more than twenty, or one that is not an address |
+| 401 | `signed-out` | the first line is "Connect your wallet", not a reason |
+| 429 | `eligible-too-often` | more than 20 in a minute; keep the last answer |
+| 503 | `eligible-unread` | "I could not check." Never "you haven't allowed me" |

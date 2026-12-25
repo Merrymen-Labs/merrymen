@@ -13,7 +13,7 @@
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { grantPurpose, type StoredGrant } from "@merrymen/core";
+import { grantPurpose, SETTINGS_DEFAULTS, type StoredGrant } from "@merrymen/core";
 import { getGrantStore } from "@merrymen/grant-store";
 import { purposeHome } from "@merrymen/home";
 import { getIdentityStore } from "@merrymen/identity-store";
@@ -35,6 +35,8 @@ export interface OwnAgent {
   settings: SettingsView | null;
   /** The agent thinks with a key its owner brought. */
   ownKey: boolean;
+  /** The smallest pool, in dollars, whose price this agent trusts (worker settings.ts): the owner's own, or the default. */
+  poolFloorUsdg: number;
 }
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
@@ -51,7 +53,12 @@ export async function readOwnAgent(asker: Asker): Promise<OwnAgent> {
     accounts: withCurrent(mine, earlier),
     settings: projectSettings(raw),
     ownKey: typeof raw?.llmApiKey === "string" && raw.llmApiKey.trim() !== "",
+    poolFloorUsdg: poolFloor(raw?.minPoolLiquidityUsdg),
   };
+}
+
+function poolFloor(own: unknown): number {
+  return typeof own === "number" && own >= 0 && own <= 100_000_000 ? own : SETTINGS_DEFAULTS.minPoolLiquidityUsdg;
 }
 
 /**
