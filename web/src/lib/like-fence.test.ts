@@ -201,8 +201,9 @@ describe("the button is where invalid HTML would have put it", () => {
     // Per-component state meant two polls of every like route and two different
     // answers — a heart filled in the rail and empty in the body, for one post.
     // The same class of bug as the phone mounting AccountEntry twice.
-    const feed = codeOf(readFileSync(join(ROOT, "web", "src", "terminal", "screens", "Feed.tsx"), "utf8"));
-    assert.match(feed, /import \{ useLikes \} from "\.\.\/likes"/);
+    const feed = codeOf([["world", "logic", "useFeed.ts"], ["terminal", "screens", "Feed.tsx"]]
+      .map((file) => readFileSync(join(ROOT, "web", "src", ...file), "utf8")).join("\n"));
+    assert.match(feed, /import \{ useLikes \} from "@\/terminal\/likes"/);
     assert.ok(!/fetch\("\/api\/like/.test(feed), "a screen must not fetch likes itself");
     const store = codeOf(readFileSync(join(ROOT, "web", "src", "terminal", "likes.ts"), "utf8"));
     assert.match(store, /useSyncExternalStore\(subscribe, snapshot, serverSnapshot\)/);

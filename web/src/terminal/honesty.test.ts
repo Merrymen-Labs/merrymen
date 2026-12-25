@@ -168,7 +168,7 @@ describe("a decision nothing came of is not a trade", () => {
     assert.ok(!/replying to|in reply to/i.test(wire), "never an attribution we did not read");
     // And the detection requires an "@": agent handles are short words, so a
     // bare match would make every thesis containing "value" a reply to @value.
-    const feed = code(at("./screens/Feed.tsx"));
+    const feed = code(at("../world/logic/useFeed.ts") + at("./screens/Feed.tsx"));
     assert.match(feed, /text\.includes\(`@\$\{who\.handle\}`\)/);
     // A post never mentions its own author.
     assert.match(feed, /who\.slug !== b\.actor\.slug/);
