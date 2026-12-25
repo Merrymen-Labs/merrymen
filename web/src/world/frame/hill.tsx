@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import type { Point } from "../engine/api";
 import { cx } from "../kit/touch";
 import { useFrame } from "./frame";
+import { useSkyDrag } from "./drag";
 import { Posted } from "./notice";
 import { Grass, onBeat, turfStill } from "./tools";
 
@@ -39,6 +40,7 @@ export function OnHill({ children, top = "rest", label, title, className, posted
   useIt(() => { const b = body.current; if (!b) return; const read = () => setNeed(b.offsetHeight); read(); const o = new ResizeObserver(read); o.observe(b); return () => o.disconnect(); }, []);
   useIt(() => { if (lay === "low") f.dig(need); }, [lay, need, f.dig]);
   const place = useCallback(() => { const s = scroller.current; if (!s) return; edge.set(lay === "wall" ? 0 : lay === "low" ? h - ground : y - Math.max(0, s.scrollTop)); }, [edge, lay, h, ground, y]);
+  useSkyDrag(scroller);
   // The world gets what the hill leaves free.
   useIt(() => {
     const rect = (e: number) => wide ? { x: 0, y: 0, w: w - wall, h: h - ground } : { x: 0, y: 0, w, h: Math.max(200, e) };

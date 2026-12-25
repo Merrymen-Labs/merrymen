@@ -58,7 +58,7 @@
 .mw :is(.s-tool-n, .s-slip-n, .s-one-n, .s-air-w, .s-measure .mw-notch, .s-insky) { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 /* ── the finger on the picture ────────────────────────────────────────── */
-.s-pull { position: absolute; left: 0; top: 0; right: var(--wall); bottom: 0; z-index: 4; touch-action: pan-y pinch-zoom; } .s-pull[data-pulls] { cursor: grabbing; }
+.s-pull { position: absolute; left: 0; top: 0; right: var(--wall); bottom: 0; z-index: 4; touch-action: pinch-zoom; /* up and down: frame/drag.ts */ } .s-pull[data-pulls] { cursor: grabbing; }
 
 /* ── the rope: one writes on it, and his things hang from it ──────────── */
 .s-rope { position: relative; margin: -4px -22px 6px; user-select: none; -webkit-user-select: none; }

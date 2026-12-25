@@ -41,7 +41,7 @@ html:has(.f), body:has(.f) { margin: 0; height: 100%; overflow: hidden; overscro
 .fsky-hold { position: absolute; left: 0; right: 0; top: -40vh; height: 180vh; z-index: 0; }
 .f > .fbeat { z-index: 1; } .f > .fbeat.front { z-index: 4; }
 .fworld { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; opacity: 0; transition: opacity .45s ease-out; pointer-events: none; } .fworld[data-ready] { opacity: 1; }
-.fglass { position: absolute; inset: 0; z-index: 3; touch-action: manipulation; }
+.fglass { position: absolute; inset: 0; z-index: 3; touch-action: pinch-zoom; /* up and down is given to the hill (drag.ts) */ }
 
 /* The picture of a place that stands there until the country itself is drawn (before.tsx). It lies in the piece of the
    window the engine will fill. `--u` is one body length there, `--x` and `--b` the point the camera looks at, from the
