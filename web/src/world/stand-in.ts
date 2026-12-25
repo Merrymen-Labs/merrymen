@@ -54,7 +54,7 @@ async function answerOf(s: Server, url: string, init?: RequestInit): Promise<Res
   return null;
 }
 /** Opens the app at an address. */
-export async function open(at: string, server: Server = {}, o: { wide?: boolean; height?: number; solana?: boolean; perps?: boolean; /** What this browser kept from an earlier visit. */ before?: (w: Window) => void } = {}) {
+export async function open(at: string, server: Server = {}, o: { wide?: boolean; height?: number; solana?: boolean; perps?: boolean; /** What this browser kept from an earlier visit. */ before?: (w: Window) => void; /** Something smaller than the whole app, for a test that asks what the house knows and not what it draws. */ app?: ComponentType<{ solana: boolean; perps: boolean }> } = {}) {
   const page = testDom(), win = page.dom.window, w = win as unknown as Record<string, unknown>, names = ["fetch", "ResizeObserver", "IntersectionObserver", "history", "location", "sessionStorage", "KeyboardEvent", "CustomEvent", "HTMLAnchorElement", "Image"], was = new Map(names.map((n) => [n, Object.getOwnPropertyDescriptor(globalThis, n)])), clock = Date.now, warn = console.warn, sent: Sent[] = [], ears = new Set<() => void>(); let now = NOW, side = server, out = 0;
   page.dom.reconfigure({ url: `https://app.example.test${at}` }); w.innerWidth = o.wide ? 1440 : 390; w.innerHeight = o.height ?? (o.wide ? 900 : 844);
   // It moves nothing, and knows its own size.
@@ -77,7 +77,7 @@ export async function open(at: string, server: Server = {}, o: { wide?: boolean;
   const left: string[] = [], place = win.location as unknown as Record<symbol, { _locationObjectNavigate(u: Address, how?: object): void }>, inner = place[Object.getOwnPropertySymbols(place).find((k) => k.description === "impl")!]!, real = inner._locationObjectNavigate.bind(inner);
   inner._locationObjectNavigate = (u, how) => { const to = `/${u.path.join("/")}${u.query ? `?${u.query}` : ""}`; if (u.fragment !== null && to === win.location.pathname + win.location.search) real(u, how); else left.push(`${to}${u.fragment ? `#${u.fragment}` : ""}`); };
   o.before?.(win as unknown as Window);
-  const { WorldApp } = await import("./WorldApp") as unknown as { WorldApp: ComponentType<{ solana: boolean; perps: boolean; seen: "phone" | "wide" }> };
+  const WorldApp = (o.app ?? (await import("./WorldApp")).WorldApp) as unknown as ComponentType<{ solana: boolean; perps: boolean; seen: "phone" | "wide" }>;
   function Routed() { const href = useSyncExternalStore((f) => { ears.add(f); return () => { ears.delete(f); }; }, () => win.location.pathname + win.location.search), u = new URL(href, win.location.href); return h(PathnameContext.Provider, { value: u.pathname }, h(SearchParamsContext.Provider, { value: new URLSearchParams(u.search) as never }, h(WorldApp, { solana: !!o.solana, perps: !!o.perps, seen: o.wide ? "wide" : "phone" }))); }
   const { container } = page;
   /** Until every answer is in and the page has stopped changing. */

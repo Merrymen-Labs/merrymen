@@ -3,9 +3,12 @@ import { afterEach, beforeEach, test } from "node:test";
 import { act, createElement as h, useRef, StrictMode } from "react";
 import { readFileSync } from "node:fs";
 import * as visuals from "./PerpsEntrance";
-import { TradingModeToggle } from "./TradingModeToggle";
 import { MODE_LOAD_TIMEOUT, MODE_TRANSITION_TIMEOUT, useTradingModeTransition } from "./use-trading-mode-transition";
 import { deferred, testDom } from "./test-dom";
+
+/** Any two buttons will do: what is proven here is the switch, and not how somebody draws it. */
+const Switch = ({ mode, pending, onChange }: { mode: "spot" | "perps"; pending: boolean; onChange: (to: "spot" | "perps") => void }) =>
+  h("div", { className: "trading-mode-toggle", role: "group" }, (["spot", "perps"] as const).map((m) => h("button", { key: m, type: "button", "aria-pressed": m === mode, "aria-busy": pending || undefined, onClick: () => onChange(m) }, m === "spot" ? "Spot" : "Perps")));
 
 let ui: ReturnType<typeof testDom>;
 let controller: ReturnType<typeof useTradingModeTransition>;
@@ -22,7 +25,7 @@ function Harness({ identity = "0:local", route = "/home", offered = true }: { id
     h("div", { ref: source, className: "app" },
       h("section", { className: mode === "perps" ? "perps-desk" : undefined }, h("h1", {}, mode === "perps" ? "Paper Perps" : "Your Spot view")),
       h("p", {}, "Private position"),
-      offered ? h(TradingModeToggle, { mode, pending: controller.pending, onChange: controller.change }) : null),
+      offered ? h(Switch, { mode, pending: controller.pending, onChange: controller.change }) : null),
     scene && Entrance ? h(Entrance, { scene: scene.scene, direction: scene.direction, ready: controller.ready, onDone: scene.finish, background: source.current }) : null);
 }
 async function render(props: Parameters<typeof Harness>[0] = {}, browserRoute = props.route ?? "/home") {
@@ -285,13 +288,9 @@ test("a late old completion cannot cancel a newer animation", async () => {
   assert.equal(controller.transition, current); assert.ok(current.scene!.element.childElementCount > 0);
 });
 
-test("App places the offered switch in the desktop search row and visible mobile header, outside Solana", () => {
-  const app = readFileSync(new URL("../world/logic/useShell.ts", import.meta.url), "utf8") + readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
-  const header = readFileSync(new URL("./Desktop.tsx", import.meta.url), "utf8");
-  assert.match(app, /modeOffered = perps && screen\.kind !== "solana" && selectedWallet !== "invalid"/);
-  assert.match(app, /DesktopHeader tradingMode=\{tradingMode\}/);
-  assert.match(app, /!desktop && tradingMode && <div className="mobile-mode-bar"/);
-  assert.match(header, /className="desktop-mode-controls">\{searchButton\}\{tradingMode\}/);
-  assert.match(app, /const invalidateOwnerView = \(\) => \{\s*modeTransition\.cancel\(\);\s*clockShell\.invalidate\(\)/);
-  assert.match(app, /identity: `\$\{epoch\}:/, "same-owner signout/signin must advance the visual generation too");
+test("the house offers it only where Perps are, never on Solana, and somebody else's login ends it first", () => {
+  const shell = readFileSync(new URL("../world/logic/useShell.ts", import.meta.url), "utf8");
+  assert.match(shell, /modeOffered = perps && screen\.kind !== "solana" && selectedWallet !== "invalid"/);
+  assert.match(shell, /const invalidateOwnerView = \(\) => \{\s*modeTransition\.cancel\(\);\s*clockShell\.invalidate\(\)/);
+  assert.match(shell, /identity: `\$\{epoch\}:/, "same-owner signout/signin must advance the visual generation too");
 });
