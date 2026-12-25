@@ -108,6 +108,10 @@ export const ASK = {
   qEarns: "How does Merrymen earn?",
   aEarns: "From you, today, not at all. It writes down its fees and collects none of them.",
   bEarns: "That is 0.5% of each trade and 10% of new profit. You would have to sign again before any of it could be collected.",
+  // While the house asks a price, these answer the two above in place of what stands there.
+  priceWeek: "My first week costs nothing.", priceDays: "My first {free} days cost nothing.", priceThen: "After that I cost {usd} for {days} days, whether I trade or not, and nothing renews by itself.", priceNow: "I cost {usd} for {days} days, whether I trade or not, and nothing renews by itself.",
+  priceFor: "It pays for my looking, thinking and talking. It doesn't make my trades better, and the network takes its own fee for every one.",
+  priceEarns: "From one price: {usd} for {days} days. It takes nothing from a trade and nothing from a gain.", priceEarnsWhy: "It earns no more when I trade more.",
   qBegin: "How much do I need?",
   aBegin: "There's no minimum. But one of my buys is about $2.50, so with less I hardly ever buy.",
   bBegin: "Each trade costs a network fee as well, and on small buys that fee weighs a lot. Take only what you can lose.",

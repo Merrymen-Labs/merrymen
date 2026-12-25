@@ -10,6 +10,7 @@ import { postOf, sayOf } from "@/lib/post-line";
 import { messageOf } from "@/terminal/groupchat";
 import { answer, REAL } from "../../logic/ahead";
 import { roomLines, type RoomLine } from "../../logic/room-lines";
+import { readOffer, type PlanOffer } from "../../logic/plan";
 import { addressOf, calledWhat, plainName } from "../../logic/shared-name";
 import { msOf } from "../../logic/when";
 
@@ -65,4 +66,7 @@ export const useFire = () => useRead("/api/groupchat?limit=20", readFire, NO_FIR
 export type Opening = "trade" | "exits-only" | "paper" | "observe" | "held" | "unknown";
 const LEVELS: ReadonlySet<string> = new Set<Opening>(["trade", "exits-only", "paper", "observe", "held", "unknown"]);
 export const readOpening = (b: unknown): Opening => { const l = (b as { level?: unknown } | null)?.level; return typeof l === "string" && LEVELS.has(l) ? (l as Opening) : "unknown"; };
-export function useOpening(): Opening | null { const r = useRead<Opening>("/api/opening", readOpening, "unknown"); return r.state === "unread" ? null : r.value; }
+/** The same answer names what one costs, while the house asks a price (logic/plan.ts). Null: it asks none, or nobody has said so yet. */
+type Today = { opening: Opening; offer: PlanOffer | null };
+const readToday = (b: unknown): Today => ({ opening: readOpening(b), offer: readOffer(b) }), NO_WORD: Today = { opening: "unknown", offer: null };
+export function useToday(): { opening: Opening | null; offer: PlanOffer | null } { const r = useRead<Today>("/api/opening", readToday, NO_WORD); return { opening: r.state === "unread" ? null : r.value.opening, offer: r.value.offer }; }

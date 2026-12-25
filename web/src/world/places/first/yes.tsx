@@ -13,6 +13,7 @@ import { TRENCHER_FACTORY } from "@/lib/trencher-permission";
 import { Aside, Art, Bow, Fold, Gold, Paper, Quill, Say as Head, type ArtName } from "../../kit";
 import { INITIAL_CAPS, type Create } from "../../logic/useCreate";
 import { shortDay } from "../../logic/at";
+import { freeAs, type PlanOffer } from "../../logic/plan";
 import { useWords, type Say } from "../../words";
 import { dollars, listFault, LIST_MOST } from "./kept";
 import type { Opening } from "./others";
@@ -30,10 +31,10 @@ function named(say: Say<typeof FIRST>, list: readonly string[]): string {
   let n = list.length; while (n > 1 && as(n).length > LINE) n--; return as(n);
 }
 
-export function Yes({ c, name, number, day, dayIsTheirs, list, ready, opening, nowMs, onDay, onNot }: {
+export function Yes({ c, name, number, day, dayIsTheirs, list, ready, opening, offer = null, nowMs, onDay, onNot }: {
   c: Hand; name: string; number: number; day: number; /** They wrote it themselves; otherwise it is five times one buy. */ dayIsTheirs: boolean;
   /** The things on their list, by name; null is new coins. */ list: string[] | null;
-  /** The wallet would sign exactly what is written here. */ ready: boolean; opening: Opening | null; nowMs: number; onDay: (day: number | null) => void; onNot: () => void;
+  /** The wallet would sign exactly what is written here. */ ready: boolean; opening: Opening | null; /** What one costs, while the house asks a price. */ offer?: PlanOffer | null; nowMs: number; onDay: (day: number | null) => void; onNot: () => void;
 }): ReactNode {
   const say = useWords("first", FIRST), date = shortDay(nowMs + days * DAY_MS), usd = dollars(number), fault = listFault({ list, lost: [] }), told = c.error && faultWords(say, c.error);
   /** Nobody is asked to say yes to this: there is no vault for it, or the list has nothing on it, or too much. */
@@ -56,6 +57,7 @@ export function Yes({ c, name, number, day, dayIsTheirs, list, ready, opening, n
         {list && !list.length ? null : <p>{list ? say("yLoseListWhy", { list: list.join(", ") }) : say("yLoseWhy")}</p>}<p><Gold small href="/create#coins">{say(list ? "yRepick" : "yPick")}</Gold></p>
       </Line>
     </ul></Paper></div>
+    {offer ? <p className="fi-small fi-price">{priceOf(say, offer)}</p> : null}
     <div className="fi-yes"><Bow onDraw={c.goLive} disabled={!!barred || changing} busy={!barred && !changing && !ready} why={barred ?? (changing ? say("yDayFirst") : undefined)}>{say("yBow", { name })}</Bow><Aside onPress={onNot}>{say("yNot")}</Aside></div>
     <div className="fi-fold"><Fold label={say("yExact")}><dl className="fi-exact">
       <Pair k={say("yXLimits")} v={say("yXLimitsV", { buy: usd, day: dollars(day), fall, ops })} /><Pair k={say("yXWho")} v={say("yWho", { usd, date, fall })} />
@@ -63,6 +65,11 @@ export function Yes({ c, name, number, day, dayIsTheirs, list, ready, opening, n
       <Pair k={say("yXPass")} v={say("yXPassV", { days })} /><Pair k={say("yXChain")} v={say("yXChainV")} />
     </dl><p className="fi-small">{say("yXKey")}</p><Energy c={c} /></Fold></div>
   </>;
+}
+/** What it costs, before anybody says yes to it. */
+function priceOf(say: Say<typeof FIRST>, o: PlanOffer): string {
+  const free = freeAs(o.freeDays), then = { usd: dollars(o.price), days: o.days };
+  return free === "none" ? say("yPriceNow", then) : `${say(free === "week" ? "yPriceWeek" : "yPriceDays", { free: o.freeDays })} ${say("yPriceThen", then)}`;
 }
 /** One truth. Its gold word opens, right under it, what explains it. */
 function Line({ art, say, word, open, onOpen, children }: { art: ArtName; say: (gold: ReactNode) => ReactNode; word: string; open: boolean; onOpen: () => void; children: ReactNode }) {

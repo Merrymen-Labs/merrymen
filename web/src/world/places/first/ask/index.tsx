@@ -11,12 +11,14 @@ import { InSky, OnHill } from "../../../frame/hill";
 import { HornArt } from "../../../frame/row";
 import { babble, Bubble, Fold, Gold, Plate, Quill, ready, Say, silence } from "../../../kit";
 import { Touch } from "../../../kit/touch";
-import { useWords } from "../../../words";
+import { useWords, type Say as Speak } from "../../../words";
+import { freeAs, type PlanOffer } from "../../../logic/plan";
 import { LINE, onWriting } from "../../home/talk/arrive";
 import { useField, useKeyboard } from "../../home/talk/room";
 import { Beside } from "../beside";
 import { LYING, useFront, useLarge } from "../front";
 import type { Opening } from "../others";
+import { dollars } from "../kept";
 import { short } from "../short";
 import { useOnce, type Drawn } from "../stand";
 import { askHref, askOf } from "./address";
@@ -28,11 +30,17 @@ import { ASK } from "./words";
 
 /** What somebody asked in their own words. It stays on this page and never goes into the address. */
 type Own = { words: string; id: Id | null; close: Id[] };
+/** The two answers that depend on whether the house asks a price. Null: it asks none, and they read as they stand in the book. */
+function pricedOf(say: Speak<typeof ASK>, id: Id | null, o: PlanOffer | null): { a: string; b: string } | null {
+  if (!o || (id !== "cost" && id !== "earns")) return null; const free = freeAs(o.freeDays), price = { usd: dollars(o.price), days: o.days };
+  if (id === "earns") return { a: say("priceEarns", price), b: say("priceEarnsWhy") };
+  return { a: free === "none" ? say("priceNow", price) : `${say(free === "week" ? "priceWeek" : "priceDays", { free: o.freeDays })} ${say("priceThen", price)}`, b: say("priceFor") };
+}
 const LONGEST = 160, HELP = BOOK.help.go!;
 
-export default function Ask({ opening, step, drawn, seed, onGoOn }: { opening: Opening | null; step: Step; drawn: Drawn; /** Whose voice. */ seed: string | number; onGoOn: () => void }): ReactNode {
+export default function Ask({ opening, offer = null, step, drawn, seed, onGoOn }: { opening: Opening | null; /** What one costs, while the house asks a price. */ offer?: PlanOffer | null; step: Step; drawn: Drawn; /** Whose voice. */ seed: string | number; onGoOn: () => void }): ReactNode {
   const say = useWords("ask", ASK), { here, go, wide, low, w, h, world, calm } = useFrame(), [own, setOwn] = useState<Own | null>(null), [turn, setTurn] = useState(0), [text, setText] = useState(""), [all, setAll] = useState(false), asked = useRef(new Set<Id>());
-  const none = !!own && own.id === null, id = none ? null : pageOf(askOf(here.open)), { a, b } = none ? ({ a: "aNone", b: "bNone" } as const) : answerOf(id, opening), words = say(a);
+  const none = !!own && own.id === null, id = none ? null : pageOf(askOf(here.open)), { a, b } = none ? ({ a: "aNone", b: "bNone" } as const) : answerOf(id, opening), price = pricedOf(say, id, offer), words = price?.a ?? say(a), under = price?.b ?? say(b);
   useEffect(() => { if (id) asked.current.add(id); }, [id]);
 
   // ── what one could ask next ── While somebody writes, what they seem to mean lies there already.
@@ -63,15 +71,15 @@ export default function Ask({ opening, step, drawn, seed, onGoOn }: { opening: O
   // Where there is no paper for it, it is said all the same.
   useEffect(() => (flat ? babble(words, { seed, patience: 1.6, onEnd: () => world.say("me", null) }) : undefined), [flat, words, seed, turn, world]);
   // With sound on, what lies there to be asked next is fetched before it is asked.
-  useEffect(() => ready([words, ...slips.map((x) => say(answerOf(x, opening).a))]), [words, slips, say, opening]);
+  useEffect(() => ready([words, ...slips.map((x) => pricedOf(say, x, offer)?.a ?? say(answerOf(x, opening).a))]), [words, slips, say, opening, offer]);
   const bubble = <Bubble tail={beside ? "right" : "down"} at={beside ? 30 : undefined} seed={seed} whole silent small={beside} onEnd={still}>{words}</Bubble>, link = none ? HELP : id ? BOOK[id].go : null;
   return <>
     {wide ? <Beside id={`${turn}:${a}`} seed={seed} answer={still}>{words}</Beside> : flat ? null : <InSky className={`fi-sky fi-sky-ask${beside ? " fi-sky-left" : ""}${up ? " is-under" : ""}`}><h1 className="fi-asked" key={question}>{question}</h1><div className="fi-answer" key={`${turn}:${a}`}>{bubble}</div></InSky>}
     <OnHill label={say("label")} title="" top={top} className="fi fi-asks">
       <div ref={ref} tabIndex={-1} className="fi-front fi-mid fi-ask-page" data-flat={flat ? "" : undefined}>
-        <p className="mw-sr" role="status">{`${question} ${words} ${say(b)}`}</p>
+        <p className="mw-sr" role="status">{`${question} ${words} ${under}`}</p>
         {wide || flat ? <Say as="h1" size={wide ? "l" : "m"}>{question}</Say> : null}{flat ? <p className="fi-said">{words}</p> : null}
-        <p className="fi-more-of-it"><span>{say(b)}{link ? <> <Gold href={link.href}>{say(link.word)}</Gold></> : null}</span></p>
+        <p className="fi-more-of-it"><span>{under}{link ? <> <Gold href={link.href}>{say(link.word)}</Gold></> : null}</span></p>
         {none && own!.close.length ? <p className="fi-near">{say("near")}</p> : null}
         {/* What is pressed here does not take the caret away before it is pressed: else it would move from under the finger. */}
         <div ref={slipsOf} className="fi-slips" key={`${turn}:${id}`} onMouseDown={(e) => { if (writing) e.preventDefault(); }}>{slips.map((x, i) => <Slip key={x} at={i} onPress={() => ask(x)}>{say(questionOf(x))}</Slip>)}</div>
