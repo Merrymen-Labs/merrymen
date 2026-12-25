@@ -34,8 +34,10 @@ export class Puppet {
 
   /** From here on he is moved from here. */
   take() { const r = this.root; this.mode = "stand"; this.yaw = this.yawTo = r.rotation.y; for (const s of [this.tx, this.tz, this.flat]) s.jump(0); this.off.set(0, 0, 0); this.pin("feet"); this.was.copy(r.position); this.v.set(0, 0, 0); this.speedNow.set(0, 0, 0); }
-  /** And here he is his own again, upright. */
-  give() { const r = this.root; r.rotation.set(0, wrap(this.yaw), 0, "XYZ"); r.scale.setScalar(1); }
+  /** And here he is his own again, upright; if he stands, exactly where his feet are. */
+  give() { const r = this.root; if (this.mode === "stand" && this.by === "feet") { this.off.set(0, 0, 0); r.position.set(this.p.x, this.p.y + 0.5, this.p.z); } r.rotation.set(0, wrap(this.yaw), 0, "XYZ"); r.scale.setScalar(1); }
+  /** A hair beside his place: he is put right without anybody seeing it. */
+  ease(x: number, z: number) { this.off.x += this.p.x - x; this.off.z += this.p.z - z; this.p.x = x; this.p.z = z; }
   get still() { return this.mode === "stand" && this.tx.to === 0 && this.tz.to === 0 && this.flat.to === 0 && Math.abs(this.tx.x) + Math.abs(this.tz.x) + Math.abs(this.flat.x) < 0.012 && this.off.lengthSq() < 1e-5 && Math.abs(wrap(this.yawTo - this.yaw)) < 0.03; }
   /** A point of him, in the world. */
   spot(by: By, out: Vector3) { const r = this.root; return out.copy(this.pins[by]).multiply(r.scale).applyQuaternion(r.quaternion).add(r.position); }

@@ -21,7 +21,7 @@ import { tradesOf } from "../../logic/sentence";
 import { useWords } from "../../words";
 import { SHOW } from "../../words-show";
 import { short, useLines, whenWords } from "./lines";
-import { mayPlay } from "./play/rules";
+import { useMayPlay } from "./play/may";
 import { amountOf, told } from "./said";
 import { stepsOf, stoodOn } from "./steps";
 import { useVisitor, Visit } from "./visit";
@@ -139,7 +139,7 @@ function Sky({ worth, say, nowMs }: { worth: ReturnType<typeof worthOf>; say: Wo
 
 /** Touched, he answers with his whole body, and for a moment two things can be done with him. While something is wrong nobody pokes him. */
 function Him({ say }: { say: Words }) {
-  const [on, setOn] = useState(0), left = useRef<ReturnType<typeof setTimeout>>(undefined), { go, world, locked } = useFrame(), { s, stop } = useNow(), may = mayPlay({ s, locked: locked !== null, stopping: stop.phase !== "idle", acting: false });
+  const [on, setOn] = useState(0), left = useRef<ReturnType<typeof setTimeout>>(undefined), { go, world } = useFrame(), { may } = useMayPlay();
   useEffect(() => { world.toys(may ? "poke" : null); return () => world.toys(null); }, [world, may]);
   useTouched((id) => { if (id !== "me") { setOn(0); return false; } clearTimeout(left.current); setOn((n) => n + 1); left.current = setTimeout(() => setOn(0), 5000); return true; });
   useEffect(() => () => clearTimeout(left.current), []); if (!on) return null;

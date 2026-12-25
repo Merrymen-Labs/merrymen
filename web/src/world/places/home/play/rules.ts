@@ -3,12 +3,19 @@
  * never while what happened is being shown, and never while anything is wrong with the account: then the picture says that
  * and nothing else. Pure, so that Home and the page for playing keep the same rule.
  */
-import type { ToyName } from "../../../engine/api";
+import type { ToyName, ToyNews } from "../../../engine/api";
 import { isWell, type Sentence } from "../../../logic/sentence";
+import { PLAY } from "./words";
 
-export type Moment = { s: Sentence; /** A signature, a wallet, a question that must be answered. */ locked: boolean; stopping: boolean; acting: boolean };
-export const mayPlay = ({ s, locked, stopping, acting }: Moment): boolean => !locked && !stopping && !acting && (isWell(s) || s.kind === "visitor");
+export type Moment = { s: Sentence; /** A signature, a wallet, a question that must be answered. */ locked: boolean; stopping: boolean; /** Something that happened is being shown, or was a moment ago. */ acting: boolean; /** The agent has asked its owner something, and nobody has answered. */ asked: boolean };
+export const mayPlay = ({ s, locked, stopping, acting, asked }: Moment): boolean => !locked && !stopping && !acting && !asked && (isWell(s) || s.kind === "visitor");
 /** Something is wrong, and worth saying; not only that the page is still being read, or that an act is on. */
-export const comesFirst = ({ s, locked, stopping }: Moment): boolean => locked || stopping || !(isWell(s) || s.kind === "visitor" || s.kind === "reading");
+export const comesFirst = ({ s, locked, stopping, asked }: Moment): boolean => locked || stopping || asked || !(isWell(s) || s.kind === "visitor" || s.kind === "reading");
 /** The toys that stand on the page as words, in this order. */
 export const WORDS = ["poke", "stroke", "tickle", "lift", "throw"] as const satisfies readonly ToyName[];
+
+export type Key = keyof typeof PLAY;
+/** What is said to a piece of news. The big one is not lifted, he lifts. */
+export function lineOf(n: ToyNews): Key | null {
+  if (n.is === "tired" || n.is === "no") return n.is; const is = { on: "On", over: "Over", caught: "Caught" }[n.is], big = `${n.toy}Big${is}`, key = n.big && big in PLAY ? big : `${n.toy}${is}`; return key in PLAY ? (key as Key) : null;
+}

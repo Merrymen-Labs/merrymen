@@ -11,6 +11,7 @@ export const PLAY = {
   liftBigOn: "My turn. Up you go.", liftBigOver: "Nobody lifts me.",
   tired: "Enough of that one for a minute.",
   no: "Not that one again yet. Pick another.",
+  soon: "I'll be right with you.",
   unseen: "You cannot see me here, but I felt that.",
   // While something serious is on the page.
   later: "Not now. Something else comes first.", show: "Show me",

@@ -148,7 +148,7 @@ export class Drawn implements World {
     const d = drawn(look); try { const g = new Actor(this.stage.gl, await theBody(d.body), { body: d.body, dyes: d.dyes, face: d.face, worn: d.worn } as ConstructorParameters<typeof Actor>[2], this.stage.light, { lite: !this.tools.wide(), dye: this.tools.wide() ? 1024 : 512, face: this.tools.wide() ? 512 : 256, seed: look.seed % 97 }); g.headSize = HEAD; g.wind.set(0.7, 0, 0.1); return g; } catch { return null; }
   }
   private begin() {
-    const me = this.me!, home = new Vector3(...this.stand.at), { a } = this.now!; this.way?.end(); this.way = null; this.walks.clear(); this.keep?.clear(); me.root.position.copy(home); me.root.rotation.y = this.stand.yaw; this.see0 = "you"; this.still = 0; this.told2.clear();
+    const me = this.me!, home = new Vector3(...this.stand.at), { a } = this.now!; this.way?.end(); this.way = null; this.walks.clear(); this.keep?.clear(); void me.also(null); /* a hand that still waves */ me.root.position.copy(home); me.root.rotation.y = this.stand.yaw; this.see0 = "you"; this.still = 0; this.told2.clear();
     let film: Film | null = null; const calm = this.calm;
     const s: Scene = { me, guest: this.guest, stage: this.stage, film: () => film!, wide: this.tools.wide(), home, yaw: this.stand.yaw, beat: (b) => { if (!this.held) this.o.onBeat?.(b); }, talk: (w) => this.say("me", w), see: (at) => { this.see0 = at === "you" ? at : at.clone(); }, shot: (x) => this.stage.look(x), homeShot: () => this.corners.get("home")!.shot(""), hold: (t) => { this.still = t; }, alone: (t) => { this.alone = t; }, points: this.told2 as Scene["points"] };
     // Somebody who asked for less movement gets the last pose and the words.

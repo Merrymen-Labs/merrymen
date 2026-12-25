@@ -27,7 +27,7 @@ export type Host = {
   stand(): { at: [number, number, number]; yaw: number }; shot(): Shot; wide(): boolean; calm(): boolean;
   /** The oak is under this finger. */
   oak(x: number, y: number): boolean;
-  sound(name: string): void; news(n: ToyNews): void; /** He is his own again. */ over(): void;
+  sound(name: string): void; news(n: ToyNews): void; /** He is his own again. */ over(): void; /** The clock on the wall, in seconds: a gesture is as long as it was, however slow the pictures are. */ now?(): number;
 };
 type Doing = ToyName | "tired" | "touched";
 const V = new Vector3(), W = new Vector3(), N = new Vector3(), TOP = new Vector3(0, 0.075, 0.02);
@@ -61,8 +61,9 @@ export class Toys {
   private get big() { return this.h.me.body.name === "john"; }
 
   // ── the finger ────────────────────────────────────────────────────────
-  finger(kind: "down" | "move" | "up" | "off", x: number, y: number, t = performance.now() / 1000) {
-    const f = this.f; f.mute = 0; if (kind !== "off") { f.x = x; f.y = y; f.left = 2.5; } if (kind === "down") { f.down = true; f.led = false; this.unlead(); } if (kind === "move" && !f.down) f.mouse = true;
+  private wall() { return this.h.now?.() ?? performance.now() / 1000; }
+  finger(kind: "down" | "move" | "up" | "off", x: number, y: number, t = this.wall()) {
+    const f = this.f; f.mute = 0; if (kind !== "off") { f.x = x; f.y = y; f.left = 2.5; } if (kind === "down") { f.down = true; const held = f.led && this.body.mode === "held"; this.unlead(); if (held) this.letGo(null); /* the small light had him: it lets go when a real finger comes */ } if (kind === "move" && !f.down) f.mouse = true;
     // A finger that is lifted is gone: he looks after it for a moment, and then at you. A mouse is still there.
     if (kind === "up" || kind === "off") { f.down = false; if (!f.mouse) f.left = 0.5; } if (!this.may) { this.read.off(); return; }
     this.over = this.zone(x, y); if (!this.read.down || kind === "down") this.base.copy(this.own ? V.copy(this.body.p).setY(this.body.floor + 0.5) : this.h.me.root.position); const u = this.unit, m = this.h.stage.onPage(V.copy(this.base)), X = (x - m.x) / u, Y = (m.y - y) / u, means = kind === "down" ? this.read.press(t, X, Y, this.over) : kind === "move" ? this.read.move(t, X, Y, this.over) : kind === "up" ? this.read.release(t) : this.read.off(); if (means) this.hear(means, t);
@@ -134,13 +135,13 @@ export class Toys {
   step(dt: number) {
     this.t += dt; this.feel(dt); this.dust.step(dt); this.h.me.root.updateMatrixWorld(); if (this.fly.visible) this.fly.position.copy(this.led).setZ(this.led.z + 0.05); if (this.calmed && !this.calmed(dt)) this.calmed = null;
     if (this.gone) { this.body.step(dt); if ((this.gone.left -= dt) <= 0) this.give(); return; }
-    const m = this.may ? this.read.tick(performance.now() / 1000) : null; if (m) this.hear(m, performance.now() / 1000);
+    const now = this.wall(), m = this.may ? this.read.tick(now) : null; if (m) this.hear(m, now);
     // On a page that scrolls, a finger that begins to scroll never says that it has left.
     if (this.what === "touched" && this.may === "poke" && this.t - this.touchedAt > 0.6) this.leave(); if (!this.own) return;
     const w = this.what, film = this.film; film?.step(dt); if (film && this.film === film && film.over) this.film = null; this.live?.(dt); this.body.step(dt);
     if (w && w !== "tired" && w !== "touched" && this.what === w && this.patience.spend(w, dt, this.t)) { this.enough(w); return; }
     if (this.film || this.live) return; if (this.what && this.what !== "touched") { this.told(); this.what = null; }
-    if (this.what || !this.body.still) return; const s = this.h.stand().at, self = this; if (Math.hypot(s[0] - this.body.p.x, s[2] - this.body.p.z) > 0.03) this.run((function* (): Script { yield* self.back(); })()); else { this.give(); this.h.over(); }
+    if (this.what || !this.body.still) return; const s = this.h.stand().at, self = this, far = Math.hypot(s[0] - this.body.p.x, s[2] - this.body.p.z); if (far > 0.03) this.run((function* (): Script { yield* self.back(); })()); else if (far > 1e-4) this.body.ease(s[0], s[2]); else { this.give(); this.h.over(); }
   }
 
   // ── he has had enough ─────────────────────────────────────────────────
@@ -261,7 +262,7 @@ export class Toys {
     me.feel("shock"); h.sound("cloth"); me.play("air", { soft: 0.07, from: 0.2 }); this.side = -this.side; const side = this.side;
     if (led) { const o = body.p.clone(); this.lead((q) => { const up = clamp(q / 0.5), e = 1 - (1 - up) ** 3; if (q > (thrown ? 1.25 : 3.4)) { this.f.led = false; this.unlead(); this.letGo(thrown ? { x: side * 4.2, y: 2.2 } : null); } const swing = thrown ? (q > 0.8 ? -side * 0.16 + side * ((q - 0.8) / 0.45) ** 2 * 0.5 : -side * 0.16 * clamp((q - 0.4) / 0.4)) : Math.sin(Math.max(0, q - 0.6) * 4.4) * 0.13 * clamp((3 - q) / 0.6); return N.set(o.x + swing, o.y + e * (h.wide() ? 0.42 : 0.3), this.depth); }); }
     this.live = (dt) => {
-      t += dt; if (!this.f.led) this.ray(this.depth, this.at);
+      t += dt; if (!this.f.led) { if (!this.f.down) { this.letGo(null); return; } /* nobody holds him any more */ this.ray(this.depth, this.at); }
       // The place where he was taken slides up to the finger, so in the end he hangs from it.
       const drag = Math.exp(-dt * 1.4); this.rel.x *= Math.exp(-dt * 7); this.rel.y *= drag; body.pull.copy(this.at).add(this.rel).setZ(this.depth); if (!led) body.pull.y += 0.05; this.keepIn(body.pull); me.tug = { of: wren ? "tip" : "hood", at: T2.copy(body.p).setY(body.p.y + 0.3), much: 0.85 };
       const v = this.body.flying, fast = Math.hypot(v.x, v.y); wild += ((fast > 0.75 || t < 0.9 ? 1 : 0.32) - wild) * (1 - Math.exp(-dt * 5)); bored = fast > 0.75 ? 0 : bored + dt; body.yawTo = clamp(v.x * 0.22, -0.7, 0.7) + 0.12; body.turnBy = 7;
