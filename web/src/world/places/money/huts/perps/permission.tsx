@@ -32,6 +32,8 @@ const STOPS: Partial<Record<Key, number[]>> = { perTradeUsdg: [10, 25, 50, 100, 
 function Paper({ offered, signer }: { offered: boolean; signer: Parameters<typeof usePerpsGrant>[0]["signer"] }) {
   const say = useWords("perps-back", PERPS_BACK), front = useWords("perps", PERPS), g = usePerpsGrant({ offered, signer }), o = useOwner(), { lock } = useFrame(), { nowMs } = useNow(), now = nowMs || Date.now();
   useEffect(() => (g.busy ? lock(say("hold")) : undefined), [g.busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A stop holds this page wherever it was pressed. Its fold opens with it and stays open, so that its answer is read here too.
+  const [stopOpen, setStopOpen] = useState(g.stopPending); useEffect(() => { if (g.stopPending) setStopOpen(true); }, [g.stopPending]);
   const ends = typeof g.saved?.expiresAt === "number" ? g.saved.expiresAt * 1000 : null, inside = !!g.account && !g.signedOut;
   const title = ends === null ? say("permitNew") : say(ends <= now ? "permitEnded" : "permitHeld", { day: day(ends, now) });
   return <>
@@ -46,7 +48,7 @@ function Paper({ offered, signer }: { offered: boolean; signer: Parameters<typeo
       {inside && <Terms g={g} offered={offered} signer={!!signer} />}
       {g.message && <Note>{g.message}</Note>}
       {inside && g.saved && <Fold label={say("permitWhere")}><Address value={g.saved.smartAccount} label={say("permitAccount")} /><Address value={g.saved.owner} label={say("permitOwner")} /></Fold>}
-      {(g.account || g.readError) && !g.signedOut && <Fold label={say("stopTitle")}><StopAllPart session={g.account?.session ?? null} onSend={g.stopSent} /></Fold>}
+      {(g.account || g.readError) && !g.signedOut && <Fold label={say("stopTitle")} open={stopOpen}><StopAllPart session={g.account?.session ?? null} onSend={g.stopSent} /></Fold>}
       <Golds>{offered && <Gold href="/perps">{say("noDepositBack")}</Gold>}<Gold href="/withdraw?wallet=perps">{say("out")}</Gold></Golds>
     </OnHill>
   </>;

@@ -23,7 +23,9 @@ export function PerpsRules({ say, offered }: { say: Speak; offered: boolean }) {
 }
 function Rules({ s, say, offered }: { s: Got; say: Speak; offered: boolean }) {
   const { ours, busy } = s; if (s.accountError) return <Trouble onRetry={s.reload} busy={busy} retry={say("again")}>{s.accountError}</Trouble>; if (s.signedOut) return <p className="s-means">{say("perps_signin")}</p>;
-  if (!ours) return s.account && s.message ? <Trouble onRetry={s.reload} busy={busy} retry={say("again")}>{s.message}</Trouble> : s.offOnly ? <><p className="s-means">{say("perps_offOnly")}</p><Plate onPress={() => void s.save(false)} busy={busy}>{say("perps_close")}</Plate></> : <p className="s-means" role="status">{say("reading")}</p>;
+  // Not offered here and not read: the door can be shut all the same, and why they were not read stands beside it, never in its place.
+  const off = s.offOnly ? <><p className="s-means">{say("perps_offOnly")}</p><Plate onPress={() => void s.save(false)} busy={busy}>{say("perps_close")}</Plate></> : null;
+  if (!ours) return s.account && s.message ? <><Trouble onRetry={s.reload} busy={busy} retry={say("again")}>{s.message}</Trouble>{off}</> : off ?? <p className="s-means" role="status">{say("reading")}</p>;
   const v = ours.values, on = v.perpsEnabled === true, kept = (k: NumericKey) => Number(v[k] ?? SETTINGS_DEFAULTS[k]), keptMarkets = [...(v.perpsMarkets ?? SETTINGS_DEFAULTS.perpsMarkets)].sort().join(), figures = FIELDS.filter(([k]) => s.text[k] !== undefined && Number(s.text[k]) !== kept(k)).length, dirty = figures + ([...s.markets].sort().join() !== keptMarkets ? 1 : 0) + (s.driver !== (v.perpsDriver ?? SETTINGS_DEFAULTS.perpsDriver) ? 1 : 0), odd = !["perp-trend", "manual"].includes(s.driver);
   return <div className="s-step">
     <Flip on={on} onFlip={(to) => void s.save(to)} busy={busy} disabled={!on && !offered} why={offered ? undefined : say("perps_out")} label={say("perps_l")} hint={say("perps_lh")} />

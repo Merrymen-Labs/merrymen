@@ -1,10 +1,10 @@
 /**
  * WHAT EACH PART OF THE PRACTICE PERPS DESK HAS TO SAY, as one word each.
  *
- * terminal/perps-desk.test.ts holds what the desk does and sends, through the
- * old screen. This holds the words a new drawing goes by. Two of them carry
- * money: a book the worker has not told, or that could not be read, is never
- * "empty", and neither is a record that could not be read.
+ * What the desk does and sends is held on the drawn pages, by
+ * places/money/huts/perps/states.test.ts. This holds the words a drawing goes
+ * by. Two of them carry money: a book the worker has not told, or that could
+ * not be read, is never "empty", and neither is a record that could not be read.
  */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

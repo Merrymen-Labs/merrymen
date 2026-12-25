@@ -115,7 +115,9 @@ export function useStopAll({ session: confirmed, onSend, onDone }: {
   const mountedAt = useRef(currentStopFence().generation);
   const [review, setReview] = useState<StopAllSession | null>(null);
   const [sending, setSending] = useState(false);
-  const [message, setMessage] = useState("");
+  /** What was last said, and to which login (null: to whoever is here). A page that stays open must not say one login's answer to the next. */
+  const [message, setSaid] = useState<{ to: string | null; text: string }>({ to: null, text: "" });
+  const setMessage = (text: string) => setSaid({ to: null, text });
   const inFlight = useRef(false);
   const mounted = useRef(true);
   const current = useRef(login);
@@ -139,10 +141,12 @@ export function useStopAll({ session: confirmed, onSend, onDone }: {
       return;
     }
     inFlight.current = true; setSending(true); setMessage("");
-    // Shown here, and kept with the answer for a screen remounted meanwhile.
+    // Shown here, and kept with the answer for a screen remounted meanwhile. It is about the login that was
+    // reviewed. Where this read the login itself, a refusal reads it again, and it stays to be read then too:
+    // that somebody else is signed in is often what it says.
     let answer = "";
-    const say = (text: string) => { answer = text; if (mounted.current) setMessage(text); };
     let cleared = false;
+    const say = (text: string) => { answer = text; if (mounted.current) setSaid({ to: onFallback.current && !cleared ? null : loginOf(reviewed), text }); };
     // THE FENCE GOES UP BEFORE ANYTHING IS SENT, whatever the answer will be.
     rememberLocalPerps();
     setFence({ pending: fence.pending + 1, generation: fence.generation + 1, answer: null });
@@ -200,7 +204,7 @@ export function useStopAll({ session: confirmed, onSend, onDone }: {
   // Hosted, the orchestrator also removes the agents' memory; a self-hosted kill
   // removes the permissions and leaves local history where it is.
   const hosted = session?.hosted !== false;
-  const shown = message || (stops.answer && stops.answer.login === login && stops.answer.generation > mountedAt.current ? stops.answer.text : "");
+  const shown = (message.to === null || message.to === login ? message.text : "") || (stops.answer && stops.answer.login === login && stops.answer.generation > mountedAt.current ? stops.answer.text : "");
 
   /** What a screen draws, in the order the old one asked. */
   const phase: "signed-out" | "checking" | "failed" | "ready" | "review" =

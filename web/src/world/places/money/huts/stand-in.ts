@@ -59,10 +59,11 @@ export async function open(at: string, o: Opening = {}) {
     const url = new URL(String(input instanceof Request ? input.url : input), "https://app.example.test"), method = init?.method ?? "GET", body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : null;
     sent.push({ url: `${url.pathname}${url.search}`, method, body }); const f = server[`${method} ${url.pathname}`]; if (!f) throw new TypeError("Failed to fetch"); return f({ path: url.pathname, method, body, q: url.searchParams });
   }) as typeof fetch;
-  const { default: Huts } = await import("./index") as { default: ComponentType }, u = new URL(at, "https://app.example.test"), perps = o.perps !== false, solana = o.solana !== false;
+  const { default: Huts } = await import("./index") as { default: ComponentType }, perps = o.perps !== false, solana = o.solana !== false;
   const shown = (more?: Standing) => shellOf({ signedIn: o.signedIn !== false, ...o.standing, ...more, shell: { modeOffered: perps, ...o.standing?.shell, ...more?.shell } }); let shell = shown();
-  const tree = () => h(PathnameContext.Provider, { value: u.pathname }, h(SearchParamsContext.Provider, { value: u.searchParams as never }, h(Framed, { solana, perps, children: h(OwnerIs, { shell, children: h(NewsIs, { value: { missed: 0, moved: null, wanted: null, seen() {} } }, h(NowIs, { value: nowOf(shell, Date.now()) }, h(Huts))) }) })));
-  const settle = () => act(async () => { for (let i = 0; i < 16 || (page.container.querySelector("[aria-busy=true]") && i < 400); i++) await new Promise((r) => setImmediate(r)); });
+  // A gold word that leads to another page of the huts really goes there: the address decides what is drawn, as in the app.
+  let drawn = ""; const where = () => page.dom.window.location.pathname + page.dom.window.location.search, tree = () => { drawn = where(); const u = new URL(drawn, "https://app.example.test"); return h(PathnameContext.Provider, { value: u.pathname }, h(SearchParamsContext.Provider, { value: u.searchParams as never }, h(Framed, { solana, perps, children: h(OwnerIs, { shell, children: h(NewsIs, { value: { missed: 0, moved: null, wanted: null, seen() {} } }, h(NowIs, { value: nowOf(shell, Date.now()) }, h(Huts))) }) }))); };
+  const quiet = () => act(async () => { for (let i = 0; i < 16 || (page.container.querySelector("[aria-busy=true]") && i < 400); i++) await new Promise((r) => setImmediate(r)); }), settle = async () => { await quiet(); if (where() !== drawn) { await page.render(tree()); await quiet(); } };
   await page.render(tree()); await settle();
   const text = () => (page.container.textContent ?? "").replace(/\s+/g, " ").trim(), tidy = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
   const find = (words: string | RegExp) => [...page.container.querySelectorAll<HTMLElement>("button,a,[role=button],[role=checkbox],[role=switch],[role=radio],[role=tab],input[type=checkbox]")].find((e) => [e.getAttribute("aria-label"), e.textContent, (e as HTMLInputElement).labels?.[0]?.textContent].some((t) => (typeof words === "string" ? tidy(t) === words : words.test(tidy(t))))) ?? null;
@@ -80,8 +81,8 @@ export async function open(at: string, o: Opening = {}) {
     become: async (next: Standing) => { shell = shown(next); await page.render(tree()); await settle(); },
     /** One step back, as the browser does it. */
     back: async () => { await act(async () => { page.dom.window.history.back(); for (let i = 0; i < 20; i++) { mock.timers.tick(5); await new Promise((r) => setImmediate(r)); } }); await settle(); },
-    /** Another page of the same hut, as a gold word opens it. */
-    go: async (hash: string) => { await act(async () => { page.dom.window.location.hash = hash; page.dom.window.dispatchEvent(new page.dom.window.Event("hashchange")); }); await settle(); },
+    /** Another page of the same hut, as a gold word opens it; or, with a whole address, another page altogether. */
+    go: async (to: string) => { await act(async () => { const w = page.dom.window; if (to.startsWith("#")) w.location.hash = to; else w.history.pushState(null, "", to); w.dispatchEvent(new w.Event("hashchange")); }); await settle(); },
     later: async (ms: number) => { await act(async () => { mock.timers.tick(ms); }); await page.render(tree()); await settle(); },
     done: async () => { await page.close(); Reflect.deleteProperty(globalThis, "sessionStorage"); all.fetch = was.fetch; all.ResizeObserver = was.ResizeObserver; all.history = was.history; console.warn = was.warn; mock.timers.reset(); deafnessForTest(1); signer.reset(); privy.reset(); },
   };

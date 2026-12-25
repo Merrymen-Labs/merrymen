@@ -3,6 +3,7 @@
  * STOPPING EVERYTHING A LOGIN RUNS: the agent, Perps and Solana. Two touches: the first opens the whole paragraph with the
  * login in it, the second sends it, once. No server switch and no unread wallet takes it away.
  */
+import { useStay } from "../../../../frame/frame";
 import { OnHill } from "../../../../frame/hill";
 import { StopNow } from "../../../../frame/stop-board";
 import { Address, Aside, Gold, Mist, Note, Plate, Say, Why } from "../../../../kit";
@@ -17,6 +18,8 @@ const DEAF_MS = 700;
 
 export function StopAllPart(props: Props) {
   const say = useWords("perps-back", PERPS_BACK), s = useStopAll(props), who = s.session?.address ?? null;
+  // Whoever sent it reads how it ended: until then nothing leads away from here.
+  useStay(s.sending, say("stopSending"));
   return <div className="hut-stopall">
     {s.shown && <Note>{s.shown}</Note>}
     {s.phase === "checking" ? <Mist>{say("stopChecking")}</Mist>

@@ -38,7 +38,7 @@ export function Thing({ id, tent, one, why, next, perps, solana }: { id: ThingId
   return <>
     {one && <Head {...one} say={say} />}{why && <p className="s-why">{why}</p>}{next}
     {open && said.includes(open) && !OPEN_BODY.has(open) && <Under key={open} id={open} say={say}><Control id={open} say={say} /></Under>}
-    {tent ? <Body id={id} say={say} perps={perps} /> : null}
+    {tent || id === "perps" ? <Body id={id} say={say} perps={perps} /> : null}
     {id === "account" ? <Account say={say} /> : id === "bell" ? <Bell say={say} /> : tent && !parts ? <Monologue ids={rest.filter((x) => !OPEN_BODY.has(x))} tent={tent} say={say} /> : null}
     {tent && id === "me" ? <div className="s-lines s-lines-on"><PictureLine say={say} /></div> : null}
     {tent && parts ? parts.map((p) => { const ids = p.ids.filter((x) => rest.includes(x)); return ids.length ? <section key={p.title} className="s-part" aria-label={say(p.title)}><PartTitle>{say(p.title)}</PartTitle>{p.title === "p_fomo" && tent.form.fomoFleetOnly ? <p className="s-means">{say("fomo_fleet")}</p> : null}<Monologue ids={ids} tent={tent} say={say} /></section> : null; }) : null}

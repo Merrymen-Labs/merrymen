@@ -1,9 +1,9 @@
 /**
  * THE PERPS SETTINGS: what a drawing may stand on.
  *
- * terminal/perps-desk.test.ts holds the saves, through the old page. This holds
- * what the drawing asks first: whose settings these are, and whether the way
- * off is still there when nothing else is.
+ * What a drawing asks first: whose settings these are, and whether the way off
+ * is still there when nothing else is. And what each save sends: a risk limit
+ * never switches trading on again, on needs what was read, off needs nothing.
  */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -91,6 +91,45 @@ describe("the Perps settings a drawing may stand on", () => {
     assert.equal(reads, before + 1);
     assert.deepEqual(now.markets, ["BTC-PERP"], "what is saved is what stands again");
     assert.deepEqual(puts, []);
+  });
+});
+
+describe("what a save of the Perps settings sends", () => {
+  it("a limit or a market says nothing about new trades; on names what was read, off does not wait for it", async () => {
+    await open();
+    await act(async () => { now.typeField("perpsMaxLeverage", "3"); });
+    await act(async () => { await now.save(); }); await settle();
+    await act(async () => { await now.save(true); }); await settle();
+    await act(async () => { await now.save(false); }); await settle();
+    assert.deepEqual(puts, [
+      { owner: OWNER, perpsMarkets: ["BTC-PERP"], perpsMaxLeverage: 3 },
+      { owner: OWNER, perpsEnabled: true, expectedVersion: "version-1", perpsDriver: "perp-trend" },
+      { owner: OWNER, perpsEnabled: false },
+    ]);
+  });
+
+  it("where Perps is not offered, off is still sent", async () => {
+    await open(false);
+    await act(async () => { await now.save(false); }); await settle();
+    assert.deepEqual(puts, [{ owner: OWNER, perpsEnabled: false }]);
+  });
+
+  it("a page that was closed while it asked who is signed in switches nothing on", async () => {
+    await open();
+    const who = deferred<void>(), ask = globalThis.fetch;
+    globalThis.fetch = async (input, init) => { if (String(input).startsWith("/api/auth/session")) await who.promise; return ask(input, init); };
+    await act(async () => { void now.save(true); }); await settle();
+    await ui.render(null);
+    await act(async () => who.resolve()); await settle();
+    assert.deepEqual(puts, []);
+  });
+
+  it("another login meanwhile: nothing is sent", async () => {
+    await open();
+    tenant = OTHER;
+    await act(async () => { await now.save(true); }); await settle();
+    assert.deepEqual(puts, []);
+    assert.match(now.message, /account changed/);
   });
 });
 

@@ -39,7 +39,9 @@ const RESTS = [480, 444, 415] as const, restOf = (h: number, low: 0 | 1 | 2) => 
 
 export function Front({ phase, look, mine }: { phase: Phase; look: Look | null; mine: MyLook }) {
   const say = useWords("settings", SETTINGS), f = useFrame(), { here, world, go, wide, w, h, wall } = f, { setChatDraft } = useOwner(), tent = useMaybeTent(), calm = useCalm(), offered = useOffered(), perps = offered.perps, solana = !!offered.solana;
-  const things = useMemo(() => THING_IDS.filter((id) => (id === "perps" ? perps : id === "solana" ? solana : true)), [perps, solana]), at = openOf(here.open), index = Math.max(0, things.indexOf(at.thing)), names = useMemo(() => things.map((id) => say(`${id}_sky` as Word)), [things, say]);
+  // Perps hangs on the rope where it is offered. Where it no longer is, whoever comes for it by its address finds it all the same: new trades can always be switched off.
+  const [came] = useState(() => openOf(here.open).thing === "perps");
+  const things = useMemo(() => THING_IDS.filter((id) => (id === "perps" ? perps || came : id === "solana" ? solana : true)), [perps, came, solana]), at = openOf(here.open), index = Math.max(0, things.indexOf(at.thing)), names = useMemo(() => things.map((id) => say(`${id}_sky` as Word)), [things, say]);
   const [reel] = useState(() => new Reel(things.length, index)); reel.calm = calm;
   const [text, setText] = useState(""), [writes, setWrites] = useState(false), [paper, setPaper] = useState({ on: false, only: false }), input = useRef<HTMLInputElement>(null);
 
@@ -103,7 +105,7 @@ function Room({ hold, thing, phase, tent, one, perps, solana, left, next: first1
   let body: ReactNode;
   if (phase.kind === "reading" && (!free || (thing === "me" && !one))) body = <Mist>{say("reading")}</Mist>;
   else if (phase.kind === "out" && thing === "me") body = <><Say as="h1" size="l">{say.with("me_out", { v: <Gold href="/wardrobe">{say("me_outV")}</Gold>, connect: <Gold href="/create">{say("outConnect")}</Gold> })}</Say>{first1}</>;
-  else if (phase.kind === "unread" && !free) body = <Trouble onRetry={phase.retry} retry={say("again")}>{say("unread")}</Trouble>;
+  else if (phase.kind === "unread" && !free && /* its rules are read by themselves */ thing !== "perps") body = <Trouble onRetry={phase.retry} retry={say("again")}>{say("unread")}</Trouble>;
   else if (phase.kind === "out" && !free) body = <><Say as="h1" size="l">{say.with("outH", { v: <Gold href="/create">{say("outConnect")}</Gold> })}</Say><Why>{say("outWhy")}</Why></>;
   else {
     const why = !tent ? null : stoppedAgent ? say("stoppedWhy") : s.kind === "silent" ? say("silentWhy") : account && account.status.exists === false && thing !== "me" && thing !== "bell" ? say.with("noneWhy", { v: <Gold small href="/create">{say("noneMeet")}</Gold> }) : null;

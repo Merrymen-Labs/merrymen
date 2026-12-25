@@ -117,6 +117,35 @@ describe("the press", () => {
   });
 });
 
+/** A page is not always drawn anew when somebody else signs in, in this tab or in another one. */
+describe("whose answer it is", () => {
+  it("what one login was told is not said to the next, also when they came while it was on its way", async () => {
+    for (const early of [true, false]) {
+      const wait = deferred<Response>();
+      answer = () => wait.promise;
+      await page.remount(createElement(Probe, { session: hosted(ME) }));
+      await act(async () => { api.openReview(); });
+      await act(async () => { void api.stop(); });
+      if (early) await mount(hosted(THEM));
+      await act(async () => { wait.resolve(json({ ok: true })); });
+      if (!early) { assert.match(api.shown, /^Stop request accepted/); await mount(hosted(THEM)); }
+      assert.deepEqual([api.shown, api.phase], ["", "ready"], `early=${early}`);
+      await mount(hosted(ME));
+      assert.match(api.shown, /^Stop request accepted/, "it is still theirs");
+    }
+  });
+  it("where it read the login itself, a refusal stays to be read by whoever is here now", async () => {
+    await mount(null);
+    await act(async () => { api.openReview(); });
+    login = () => json({ hosted: true, address: THEM });
+    answer = () => json({ error: "The signed-in account changed. Check the account before stopping it." }, 409);
+    await act(async () => { await api.stop(); });
+    assert.deepEqual([api.shown, api.session?.address], ["The signed-in account changed. Check the account before stopping it.", THEM]);
+    await act(async () => { api.openReview(); });
+    assert.deepEqual([api.shown, api.review], ["", hosted(THEM)]);
+  });
+});
+
 /**
  * The stop names no wallet, so it stopped every one. Each browser slot is
  * archived first (its owner key kept, lib/session.ts clearGrant) and only then
@@ -172,7 +201,7 @@ describe("when each board is dead", () => {
     assert.match(hill, /if \(all\.sending\) return <Say as="h2">\{say\("sending"\)\}<\/Say>;/);
     assert.match(hill, /<StopNow onPress=\{\(\) => void all\.stop\(\)\}/);
     assert.match(hut, /<Plate small onPress=\{s\.openReview\} disabled=\{s\.reviewBlocked\}>/);
-    assert.match(hut, /<Red onPress=\{\(\) => void s\.stop\(\)\} busy=\{s\.stopBlocked\}>/);
+    assert.match(hut, /<StopNow deafMs=\{DEAF_MS\} busy=\{s\.stopBlocked\} onPress=\{\(\) => void s\.stop\(\)\}>/);
     assert.match(hut, /<Aside onPress=\{s\.closeReview\} disabled=\{s\.stopBlocked\}>/);
     for (const drawing of [hill, hut]) assert.equal([...drawing.matchAll(/\.stop\(\)/g)].length, 1, "one press sends it");
   });
