@@ -132,14 +132,18 @@ class WebMirrorTest {
     assertNull(liveHoldOf(null))
   }
 
-  /** The one warning the web's Settings words itself: real money switched off, the positions left unmanaged. */
-  @Test fun theRealPositionsWarningMatchesTheWebSettings() {
-    val src = sibling("web/src/world/places/settings/words.ts")
+  /**
+   * The one warning that is not in live-trading-words.ts: real money switched
+   * off, the positions left unmanaged. Both phones say it word for word, out of
+   * the book the iPhone's copy is exported from (ios-native/Signing/export-copy.mjs).
+   */
+  @Test fun theRealPositionsWarningMatchesTheSharedBook() {
+    val src = sibling("web/src/lib/messages/en.ts")
     assumeTrue("web/ is not beside this checkout", src != null)
-    val web = Regex("""\breal_leave: "([^"]+)",""").find(src!!)?.groupValues?.get(1) ?: error("no warning in the web's Settings")
+    fun said(key: String) = Regex(""""settings\.text\.$key": "([^"]+)"""").find(src!!)?.groupValues?.get(1) ?: error("no $key in en.ts")
+    val book = said("ifYourAgentHolds") to said("inPaperModeIt")
     for (hold in LiveHold.entries + null) {
-      val (lead, body) = liveNote(saved = true, ticked = false, hold = hold)
-      assertEquals("a hold changes nothing about it", web, "$lead $body")
+      assertEquals("a hold changes nothing about it", book, liveNote(saved = true, ticked = false, hold = hold))
     }
   }
 

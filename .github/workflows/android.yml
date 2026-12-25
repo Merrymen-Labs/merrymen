@@ -9,7 +9,7 @@ on:
       - "web/src/lib/live-blocker.ts"
       - "web/src/lib/live-trading-words.ts"
       - "web/src/lib/chat-commands.ts"
-      - "web/src/world/places/settings/words.ts"
+      - "web/src/lib/messages/en.ts"
       - "worker/src/thesis-policy.ts"
       - "packages/core/src/risk-level.ts"
   push:
@@ -20,7 +20,7 @@ on:
       - "web/src/lib/live-blocker.ts"
       - "web/src/lib/live-trading-words.ts"
       - "web/src/lib/chat-commands.ts"
-      - "web/src/world/places/settings/words.ts"
+      - "web/src/lib/messages/en.ts"
       - "worker/src/thesis-policy.ts"
       - "packages/core/src/risk-level.ts"
 

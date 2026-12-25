@@ -78,6 +78,13 @@ describe("what a machine of one's own may be made to do is said before it is swi
   it("and at Merrymen there is nothing of it", async () => { await open("/settings#computer"); assert.doesNotMatch(p.text(), /remote control|Free-form shell|touch this computer/); });
 });
 it("the one budget that no loss stop watches says so before it is switched on", async () => { await open("/settings#scout"); assert.match(p.text(), /My loss stop can't protect this money\./); });
+// Shut over coins bought for real, nobody sells them any more, at a loss or at a gain. Whoever learns that afterwards
+// believed that somebody was watching.
+it("the lock on real money is shut only after a question, and what that leaves behind is read before the yes", async () => {
+  await house.store(OWNER_A, { strategy: "even-keel", liveTradingEnabled: true }); await open("/settings#real-money"); await p.press("Stop trading with real money"); assert.equal(p.puts().length, 0);
+  for (const part of [/things you bought with real money/, /no stop loss, no take profit, no sales/, /nothing is sold, but nobody watches them until you turn real money back on/, /To get out of one, sell it first and switch afterwards/]) assert.match(p.text(), part);
+  await p.press("Leave it on"); assert.equal(p.puts().length, 0); await p.press("Stop trading with real money"); await p.press("Shut it"); assert.deepEqual(p.puts(), [{ liveTradingEnabled: false, owner: OWNER_A }]); assert.equal((await house.stored()).liveTradingEnabled, false);
+});
 
 /** docs/tg-groups.md */
 describe("Telegram groups", () => {
