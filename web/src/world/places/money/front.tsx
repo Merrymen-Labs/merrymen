@@ -47,7 +47,7 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
   return <>
     {/* The number stands in the sky where the window is as high as the phone. Where the bars of a browser take their part he and the chest need all of the picture, and the number is the first line of the hill: the stylesheet decides, so that it is right before anything was measured. */}
     {worth && !rest && <InSky className="mny-sky">{number}<p className="mw-air mny-under">{about}</p></InSky>}
-    {who === "own" && !f.low && !rest && <><Pin at="chest" up={-0.26} dx={46} keep={6} else={{ x: 0.6, y: 0.94 }}><Label big={usd(dollars)} small={say("dollars")} /></Pin><Pin at="eth" up={-0.18} dx={-8} keep={6} else={{ x: 0.2, y: 0.94 }}><Label big={ethText(wei)} small={say("fees")} low={noFee} /></Pin></>}
+    {who === "own" && !f.low && !rest && <><Pin at="chest" up={-0.26} dx={6} keep={6} else={{ x: 0.5, y: 0.94 }}><Label grows big={usd(dollars)} small={say("dollars")} /></Pin><Pin at="eth" up={-0.18} dx={-8} keep={6} else={{ x: 0.2, y: 0.94 }}><Label big={ethText(wei)} small={say("fees")} low={noFee} /></Pin></>}
     <OnHill label={say("title")} className="mny mny-front">
       {worth && !rest && <div className="mny-here"><div>{number}<p>{about}</p></div>{who === "own" && <p className="mny-pockets"><span><b>{usd(dollars)}</b> {say("dollars")}</span><span data-low={noFee || undefined}><b>{ethText(wei)}</b> {say("fees")}</span></p>}</div>}
       {rest ? <><Say size="m">{say("rest")}</Say><More who={who} /></> : who === "reading" ? <Mist>{say("reading")}</Mist>
@@ -76,5 +76,5 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
 /** The way out, for whoever has no open chest in front of them. */
 const SIDE: Partial<Record<Who, "out" | "haveKey" | "hadOne">> = { unread: "out", out: "haveKey", none: "hadOne", perps: "hadOne" };
 
-/** A paper label tied to a thing in the picture. */
-const Label = ({ big, small, low }: { big: string; small: string; low?: boolean }) => <div><span className="mny-label" data-low={low || undefined}><b>{big}</b><i>{small}</i></span></div>;
+/** A paper label tied to a thing in the picture. One that grows does it to the right, away from its neighbour: "11,40 US$" is longer than "$11.40". */
+const Label = ({ big, small, low, grows }: { big: string; small: string; low?: boolean; grows?: boolean }) => <div className={grows ? "mny-grows" : undefined}><span className="mny-label" data-low={low || undefined}><b>{big}</b><i>{small}</i></span></div>;

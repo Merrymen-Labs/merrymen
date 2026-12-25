@@ -16,11 +16,11 @@
 .mw .hut :is(section, div)[tabindex="-1"]:focus-visible { outline: none; box-shadow: none; }
 .hut-plank-box { padding-top: 22px; }
 .hut-plank { position: relative; display: grid; place-items: center; width: max-content; max-width: 124px; padding: 7px 15px 13px; transform: rotate(-1.4deg); transform-origin: 50% -20px; animation: hut-hang 5.4s ease-in-out infinite alternate; }
-.hut-plank b { position: relative; text-align: center; text-wrap: balance; font: 400 23px/.98 var(--big); color: var(--ink); } .hut-plank-strings { position: absolute; left: 0; bottom: calc(100% - 7px); overflow: visible; }
+.hut-plank b { position: relative; text-align: center; text-wrap: balance; font: 800 calc(23px / var(--big-k)) / .98 var(--big); color: var(--ink); } .hut-plank-strings { position: absolute; left: 0; bottom: calc(100% - 7px); overflow: visible; }
 .f[data-wide] .hut-plank-box:not([data-small]) .hut-plank { max-width: 200px; padding: 11px 24px 18px; } .f[data-wide] .hut-plank-box:not([data-small]) .hut-plank b { font-size: 36px; }
 @keyframes hut-hang { from { transform: rotate(-2.4deg); } to { transform: rotate(1.6deg); } }
 
-.hut-golds { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 30px; margin: 18px 0 0; font: 400 24px/1.3 var(--big); }
+.hut-golds { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 30px; margin: 18px 0 0; font: 800 calc(24px / var(--big-k)) / 1.3 var(--big); }
 .hut-golds-s { margin-top: 8px; font-size: 22px; } .hut-golds-q { margin-top: 22px; font: 600 17px/1.4 var(--say); }
 .hut-boards { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 14px; margin: 16px 0 4px; }
 .hut-line { margin: 8px auto 0; max-width: 34em; font: 500 17px/1.4 var(--say); color: var(--soft); text-wrap: pretty; }
@@ -42,7 +42,7 @@
 .hut-tag { white-space: nowrap; font: 600 15px/1.15 var(--say); color: var(--ink); background: #fff3dc; border: 2.6px solid var(--ink); border-radius: 8px 11px 7px 12px/11px 7px 12px 8px; padding: 4px 9px 5px; }
 .hut-tag-gone { left: 10px; top: auto; bottom: 20px; background: #ffc3c0; } .hut-tag-price { left: auto; right: 10px; top: auto; bottom: 20px; }
 .hut-tag-in { background: #ffe2a6; } .hut-tag-stop { background: #fff1d6; }
-.hut-tag-now { display: grid; justify-items: center; gap: 0; padding: 5px 13px 7px; will-change: transform; } .hut-tag-now i { font-style: normal; color: #4a3b56; } .hut-tag-now b { font: 400 30px/.95 var(--big); }
+.hut-tag-now { display: grid; justify-items: center; gap: 0; padding: 5px 13px 7px; will-change: transform; } .hut-tag-now i { font-style: normal; color: #4a3b56; } .hut-tag-now b { font: 800 calc(30px / var(--big-k)) / .95 var(--big); }
 .hut-tag-now[data-what] { background: #efe4ff; border-style: dashed; }
 .hut-pull { margin: 6px 22px 0; font: 500 16px/1.35 var(--say); color: var(--aside); min-height: 1.35em; }
 .hut-blade { transform-box: fill-box; transform-origin: 50% 100%; animation: hut-wind 3.1s ease-in-out infinite alternate; } .hut-blade-1 { animation-delay: -1.1s; } .hut-blade-2 { animation-delay: -2s; }
@@ -56,7 +56,7 @@
 .hut-far { position: absolute; left: 0; top: 0; white-space: nowrap; font: 600 14px/1.15 var(--say); color: #fff6e6; text-shadow: 0 0 4px #1c1240, 0 0 4px #1c1240, 0 1px 3px #1c1240; }
 .hut-hour { position: absolute; bottom: 17px; white-space: nowrap; font: 600 14px/1 var(--say); color: #ffe9c9; text-shadow: 0 0 3px #4c1f08, 0 0 3px #4c1f08, 0 1px 2px #4c1f08; }
 .hut-market > .mw-words { margin-top: 4px; } .hut .mw-words { justify-content: safe center; } .hut .mw-fold { text-align: center; }
-.hut-all { margin-top: 6px; } .hut-all h3 { margin: 16px 0 0; font: 400 21px/1.2 var(--big); color: var(--on); } .hut-all p { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; margin: 2px 0 0; }
+.hut-all { margin-top: 6px; } .hut-all h3 { margin: 16px 0 0; font: 800 calc(21px / var(--big-k)) / 1.2 var(--big); color: var(--on); } .hut-all p { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; margin: 2px 0 0; }
 .hut-told { margin-top: 14px; }
 
 /* what happened: one path down the page, and what lies beside it */
@@ -64,7 +64,7 @@
 .hut-path { position: relative; margin-top: 18px; text-align: start; } .hut-path-top { display: block; width: 56px; height: 56px; margin: 0 0 2px -9px; }
 .hut-path::before { content: ""; position: absolute; left: 18px; top: 52px; bottom: 30px; width: 0; border-left: 4px dotted #8f74b5; }
 .hut-path .mw-ruled { display: none; } .hut-path .mw-row-art { position: relative; } .hut-path .mw-row-art svg { position: relative; } .hut-path .mw-row-art::before { content: ""; position: absolute; inset: -5px -5px; border-radius: 50% 46% 52% 48%; background: var(--hill); }
-.hut-day { position: relative; margin: 10px 0 0; padding-inline-start: 46px; font: 400 23px/1.2 var(--big); color: var(--on); }
+.hut-day { position: relative; margin: 10px 0 0; padding-inline-start: 46px; font: 800 calc(23px / var(--big-k)) / 1.2 var(--big); color: var(--on); }
 /* its numbers, its permission, no deposit, stop all */
 .hut-rows, .hut-addr { margin-top: 14px; text-align: start; } .hut-addr { text-align: center; }
 .hut-lamp { display: grid; justify-items: center; margin: 6px 0 2px; } .hut-lamp[data-lit] svg { filter: drop-shadow(0 0 12px #ffc93caa); animation: hut-lit 3.4s ease-in-out infinite alternate; } .hut-lamp:not([data-lit]) svg { filter: grayscale(.8) brightness(.7); }
@@ -89,7 +89,7 @@
 .hut-bar-pole { transform: rotate(-24deg); transition: transform .62s var(--spring); } .hut-bar-in[data-down] .hut-bar-pole { transform: rotate(0deg); }
 .hut-bar[data-down] .hut-bar-in:not([data-down]) .hut-bar-pole { transform: rotate(-15deg); transition-duration: .12s; }
 .hut-bar-b { position: absolute; left: 50%; bottom: 0; translate: -50% 0; display: grid; place-items: center; min-height: 58px; padding: 9px 22px 16px; width: max-content; max-width: calc(100% - 20px); transition: transform .3s var(--quick); } .hut-bar[data-down] .hut-bar-b { transform: translateY(4px); }
-.hut-bar-l { position: relative; font: 400 24px/1.08 var(--big); color: var(--ink); text-wrap: balance; }
+.hut-bar-l { position: relative; font: 800 calc(24px / var(--big-k)) / 1.08 var(--big); color: var(--ink); text-wrap: balance; }
 .hut-halted { margin-top: 10px; }
 .hut-entries { margin: 18px auto 0; max-width: 440px; text-align: start; } .hut-entries .hut-line, .hut-entries .hut-said, .hut-entries .mw-aside-box { text-align: center; }
 .hut-ask { outline: 0; } .hut-ask { margin-bottom: 14px; } .hut-ask-acc { margin: 10px 0 0; } .hut-ask-acc .mw-address-v { font-size: 15px; line-height: 1.5; }
@@ -124,14 +124,14 @@
 @keyframes hut-wave-a { to { transform: translateX(52px); } } @keyframes hut-wave-b { to { transform: translateX(64px); } } @keyframes hut-wave-c { to { transform: translateX(58px); } }
 .hut-glow ellipse { transform-box: fill-box; transform-origin: 50% 50%; animation: hut-glow 2.3s ease-in-out infinite alternate; } .hut-glow ellipse:nth-child(even) { animation-delay: -1.2s; } @keyframes hut-glow { from { transform: scaleX(.82); } to { transform: scaleX(1.12); } }
 .hut-ford-tag { top: 16px; display: grid; justify-items: center; max-width: 46%; padding: 4px 11px 6px; } .hut-ford-tag[data-where="left"] { left: 10px; } .hut-ford-tag[data-where="right"] { left: auto; right: 10px; }
-.hut-ford-tag b { font: 400 22px/1.02 var(--big); overflow: hidden; text-overflow: ellipsis; max-width: 100%; } .hut-ford-tag i { font-style: normal; color: #4a3b56; font-size: 14px; } .hut-ford-tag s { font-size: 14px; color: #7a5a66; }
+.hut-ford-tag b { font: 800 calc(22px / var(--big-k)) / 1.02 var(--big); overflow: hidden; text-overflow: ellipsis; max-width: 100%; } .hut-ford-tag i { font-style: normal; color: #4a3b56; font-size: 14px; } .hut-ford-tag s { font-size: 14px; color: #7a5a66; }
 .hut-ford-new { animation: hut-pop .5s var(--spring) backwards; } @keyframes hut-pop { from { transform: translateY(14px) scale(.5) rotate(-6deg); opacity: 0; } }
 .hut-trade-sol { margin-top: 2px; } .hut-trade-sol .mw-words { gap: 14px; -webkit-mask-image: none; mask-image: none; } .hut-amount { max-width: 300px; margin: 14px auto 0; } .hut-form .hut-boards { margin-top: 8px; } .hut-offer { margin-top: 16px; display: grid; justify-items: center; gap: 2px; } .hut-offer > * { max-width: 100%; } .hut-secs { font-variant-numeric: tabular-nums; } .hut-fine { font-size: 15px; margin-top: 10px; }
 .hut-brought { margin-top: 20px; } .hut-reach { margin-top: 22px; display: grid; justify-items: center; gap: 8px; } .hut-reach .mny-strap { width: 100%; max-width: 440px; } .hut-ends { display: grid; grid-template-columns: auto auto; gap: 12px; align-items: center; text-align: start; } .hut-ends .hut-line { margin: 0; }
-.hut-others { margin-top: 22px; } .hut-others h2 { margin: 0; font: 400 23px/1.2 var(--big); color: var(--on); } .hut-lot { margin-top: 4px; } .hut-lot p { margin-block: 4px; }
+.hut-others { margin-top: 22px; } .hut-others h2 { margin: 0; font: 800 calc(23px / var(--big-k)) / 1.2 var(--big); color: var(--on); } .hut-lot { margin-top: 4px; } .hut-lot p { margin-block: 4px; }
 .hut-lot .mw-address { justify-items: center; text-align: center; } .hut-front .mw-fold { margin-top: 12px; }
 /* by itself: the shares on a seesaw */
-.hut-saw { position: relative; margin: 6px auto 0; width: min(100%, 360px); } .hut-saw > svg { display: block; width: 100%; height: auto; overflow: visible; } .hut-saw figcaption { display: flex; justify-content: space-between; margin: 2px 2px 4px; } .hut-saw figcaption b { min-width: 104px; text-align: center; font: 400 21px/1.1 var(--big); color: var(--on); }
+.hut-saw { position: relative; margin: 6px auto 0; width: min(100%, 360px); } .hut-saw > svg { display: block; width: 100%; height: auto; overflow: visible; } .hut-saw figcaption { display: flex; justify-content: space-between; margin: 2px 2px 4px; } .hut-saw figcaption b { min-width: 104px; text-align: center; font: 800 calc(21px / var(--big-k)) / 1.1 var(--big); color: var(--on); }
 .hut-saw-pup { position: absolute; left: 50%; top: 53.5%; width: 0; height: 0; } .hut-saw-pup .hut-pup-in { bottom: 0; } .hut-saw-pup[data-live] { animation: hut-rock 3.2s ease-in-out infinite alternate; transform-origin: 0 0; }
 .hut-saw-rock[data-live] { transform-box: view-box; transform-origin: 170px 112px; animation: hut-rock 3.2s ease-in-out infinite alternate; } @keyframes hut-rock { from { transform: rotate(-1.6deg); } to { transform: rotate(1.6deg); } }
 .hut-row-coin svg { display: block; } .hut-mid { text-align: center; padding: 0; margin-top: 24px; }
@@ -141,7 +141,7 @@
 .hut-auto .mw-bow, .hut-offer .hut-secs + .mw-bow { margin-top: 18px; } .hut-permit .mw-why + .hut-note { margin-top: 16px; }
 /* The way out names whole addresses, also inside a sentence of the engine: they break where the page ends. */
 .hut-way-out { overflow-wrap: anywhere; } .hut-way-out > .hut-note:first-child { margin: 16px auto 14px; max-width: 34em; }
-.hut-part { margin-top: 24px; } .hut-part h2 { margin: 0; font: 400 24px/1.15 var(--big); color: var(--on); text-wrap: balance; } .hut-part .mw-words { gap: 0; } .hut-part .mw-word { font-size: calc(23px / var(--big-k)); padding-inline: 8px; }
+.hut-part { margin-top: 24px; } .hut-part h2 { margin: 0; font: 800 calc(24px / var(--big-k)) / 1.15 var(--big); color: var(--on); text-wrap: balance; } .hut-part .mw-words { gap: 0; } .hut-part .mw-word { font-size: calc(23px / var(--big-k)); padding-inline: 8px; }
 .hut-code { font: 500 15px/1.5 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; color: var(--num); }
 .hut-moth-box { position: relative; display: block; width: 132px; height: 104px; margin: 34px auto 0; } .hut-moth { position: absolute; left: 44px; top: -12px; animation: hut-moth 5.2s ease-in-out infinite alternate; overflow: visible; } .hut-moth-w { transform-origin: 23.5px 20px; animation: hut-wing .22s ease-in-out infinite alternate; }
 @keyframes hut-moth { 0% { transform: translate(0, 0) rotate(-8deg); } 35% { transform: translate(26px, -14px) rotate(10deg); } 70% { transform: translate(-18px, -20px) rotate(-14deg); } 100% { transform: translate(12px, 4px) rotate(6deg); } } @keyframes hut-wing { from { transform: scaleX(1); } to { transform: scaleX(.42); } }

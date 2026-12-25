@@ -11,6 +11,8 @@
   --ground:var(--hill);--on:var(--cream);--soft:#e6dcf3;--quiet:var(--lilac);--word:var(--gold);--aside:#ffe3a0;--rule:var(--ink);--up:var(--green);--down:var(--rose);
   --big:var(--font-rakkas,"Rakkas"),var(--font-shantell,"Shantell Sans"),serif;
   --say:var(--font-shantell,"Shantell Sans"),ui-rounded,system-ui,sans-serif;
+  /* The big words ask for heavy letters, and Rakkas has one weight only: it is never thickened by the browser, other scripts have a heavy one of their own. */
+  font-synthesis-weight:none;
   /* the fallback letters are wider than Rakkas: what is worked out for Rakkas is divided by this */
   --big-k:1;--big-max:92px;--say-l:clamp(30px,8.5vw,40px);--say-m:clamp(26px,7.2vw,33px);--say-s:clamp(22px,6vw,26px);
   /* from the top of a letter's box to its foot, in ems: where the dots go */

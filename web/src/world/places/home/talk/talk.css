@@ -74,7 +74,7 @@
 
 /* a clean hill, and what can be asked */
 .t-clean { text-align: center; padding-top: 14px; } .t-clean .mw-say { margin-inline: auto; } .t-clean .mw-why { margin: 8px auto 0; }
-.t-ideas { text-align: center; padding-bottom: 8px; } .t-ideas section { margin-top: 14px; } .t-ideas h2 { margin: 0; font: 400 24px/1.1 var(--big); color: var(--cream); } .t-ideas ul { list-style: none; margin: 5px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 7px 20px; } .t-ideas .mw-gold { font-size: 16.5px; } .t-ideas-how { margin: 8px auto 0; max-width: 24em; font-size: 15px; color: var(--quiet); text-wrap: balance; }
+.t-ideas { text-align: center; padding-bottom: 8px; } .t-ideas section { margin-top: 14px; } .t-ideas h2 { margin: 0; font: 800 calc(24px / var(--big-k)) / 1.1 var(--big); color: var(--cream); } .t-ideas ul { list-style: none; margin: 5px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 7px 20px; } .t-ideas .mw-gold { font-size: 16.5px; } .t-ideas-how { margin: 8px auto 0; max-width: 24em; font-size: 15px; color: var(--quiet); text-wrap: balance; }
 
 /* being heard */
 .t-stage { position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none; padding: 2px 22px 0; text-align: center; } .t-stage .mw-say { margin-inline: auto; } .t-stage .mw-why { margin: 9px auto 0; max-width: 24em; text-wrap: balance; } .t-stage-do { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 14px; margin-top: 14px; }
