@@ -14,7 +14,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 const PAGE = "../../web/src/world/places/settings/";
@@ -31,7 +31,7 @@ const PRESSED: Readonly<Record<string, readonly string[]>> = { hunt: ["hunt_bow"
 const namesOf = (line: string) => [`${line}_n`, `${line}_l`, `${line}_on`, ...(PRESSED[line] ?? [])].map((k) => SETTINGS[k]).filter((n): n is string => !!n);
 const under = (thing: string) => Object.keys(LINES).filter((line) => LINES[line]!.thing === thing).flatMap(namesOf);
 
-const WHERE = ["worker/src", "cli", "packages/core/src", "web/src/lib", "web/src/mcp", "web/src/app", "web/src/terminal", "web/src/world", "README.md", "strategies/README.md", "docs/mcp", "plugins"];
+const WHERE = ["worker/src", "cli", "packages/core/src", "web/src/lib", "web/src/mcp", "web/src/app", "web/src/terminal", "web/src/world", "README.md", "strategies/README.md", "docs/mcp", "docs/fomo.md", "docs/perps.md", "docs/telegram-web-creation.md", "docs/tg-groups.md", "docs/x-posting.md", "plugins"];
 /**
  * The catalogue is part of what the phones' apps carry, so its places stay as
  * those apps call them (ios-native/Signing/sources.json holds the file). What
@@ -42,7 +42,7 @@ const ROOT = new URL("../../", import.meta.url);
 /** Without comments: those are for us, and some tell what a place used to be called. */
 const visible = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[\s;{(,])\/\/[^\n]*/g, "$1").replace(/["'`]\s*\+\s*["'`]/g, "").replace(/\\u2192/g, "→").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const SAID = execFileSync("git", ["ls-files", "-z", "-co", "--exclude-standard", "--", ...WHERE], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 26 })
-  .split("\0").filter((f) => /\.(tsx?|mjs|js|md)$/.test(f) && !/\.test\.|^web\/.*\.md$|^web\/src\/lib\/messages\//.test(f) && !THEIRS.has(f))
+  .split("\0").filter((f) => /\.(tsx?|mjs|js|md)$/.test(f) && !/\.test\.|^web\/.*\.md$|^web\/src\/lib\/messages\//.test(f) && !THEIRS.has(f) && existsSync(new URL(f, ROOT)))
   .flatMap((file) => [...visible(readFileSync(new URL(file, ROOT), "utf8")).matchAll(/Settings → /g)].map((m) => ({ file, rest: m.input!.slice(m.index + m[0].length, m.index + m[0].length + 120), before: m.input!.slice(Math.max(0, m.index - 120), m.index) })))
   // ChatGPT has Settings of its own.
   .filter(({ before }) => !/ChatGPT[^.]{0,40}$/.test(before));

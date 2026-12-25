@@ -1071,7 +1071,7 @@ are recorded beside the constants in `packages/core/src/perps.ts`.
     with the Lighter key only, and never remove a stop from an open position.**
 
     *The Perps half of the kill* (`worker/src/perps-kill.ts`, on main from slice
-    2) is called beside the Solana half of every kill path: "Kill all agents"
+    2) is called beside the Solana half of every kill path: “Stop all of mine”
     (`DELETE /api/grants`, `delete-agent`, hosted and self-hosted, which the
     phone apps' Stop sends too), the orchestrator's `honourKill` for a hosted
     Telegram /kill or a recorded one, the self-hosted Telegram /kill, and
@@ -1470,7 +1470,7 @@ funded, authorized or receiving a healthy live feed.
 ### Autonomous operation after setup
 
 The owner enables perpetuals and chooses an automatic producer in **Settings →
-Perpetuals**. The default trend rule needs no model provider. The `strategist`
+Perps**. The default trend rule needs no model provider. The `strategist`
 producer needs the LLM strategist and a configured model; `manual` produces no
 automatic entries. Real-money use additionally needs the owner's live consent,
 regional attestation, funding/gas and a signed permission that carries the
@@ -1697,7 +1697,7 @@ The concrete internal-pilot policy and unresolved deployment evidence live in
   the Spot agent's: a Perps worker runs no bot. A Perps-only owner's kill paths
   are the web and the phones until then.
 - Start over (`/api/grants/discard`) revokes both wallets' grants and resets
-  the Spot paper book, but does not stop the Solana strategy. "Kill all agents"
+  the Spot paper book, but does not stop the Solana strategy. “Stop all of mine”
   is the control that stops everything.
 
 ## Slice 5 PR 1 test inventory (D17)

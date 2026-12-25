@@ -1,7 +1,7 @@
 # Telegram bot creation from the web
 
-Hosted Settings → Telegram has a **Create Telegram bot** button (Home has the
-same flow as **Set up Telegram**). It opens a private chat with the Merrymen
+Hosted Settings → Telegram has a **Make my bot** button (a note on Home leads
+there). It opens a private chat with the Merrymen
 manager. The user starts that chat and approves the bot name in Telegram.
 The manager offers the usual creation button and a second **Create my bot on
 iPhone or iPad** link. The link opens Telegram's create-bot screen directly;
@@ -76,7 +76,7 @@ touches trading records, wallets, tenant settings or existing Telegram links.
 `docs/migrations/2026-10-05-telegram-managed.sql` is the same schema in its
 Postgres spelling, kept for review; applying it is harmless but not needed.
 
-**The manager's webhook.** Before Settings shows **Create Telegram bot**, the
+**The manager's webhook.** Before Settings shows **Make my bot**, the
 web service runs a readiness probe:
 
 1. the tables exist (or are made);

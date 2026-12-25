@@ -558,6 +558,7 @@ async function onboard() {
 ${bold(`  ${c.arrow} ride out`)}
   1. ${bold("merrymen start")} — opens the tavern (the app) at http://localhost:3100 + looses the worker
   2. at ${bold("/create")}, make your agent — its wallet is on Robinhood Chain (4663, real funds)
+     ${dim("an app built without wallet sign-in can't make one; it can bring back an old wallet: /you#old-wallet")}
   3. send it ETH (gas) + USDG (capital) from your own wallet: ${bold("/deposit")} shows where to
      ${dim("the test network (46630) instead: renew at /grant, “Sign it for the test network instead”,")}
      ${dim("then gas from the sheriff's vault: https://faucet.testnet.chain.robinhood.com")}

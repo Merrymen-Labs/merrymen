@@ -565,8 +565,8 @@ Brain likes it and every trencher limit allows it) or says why it is passing.
 It never posts trade alerts, errors, sizes, prices or P&L. This is **not** the
 group chat room above, which is the public web room. Rules and design:
 [`docs/tg-groups.md`](tg-groups.md). Owners turn it on or off, turn coin looks
-on or off and pick how chatty it is in Settings → Telegram → Telegram groups
-(and on the iOS Telegram screen).
+on or off and pick how chatty it is in Settings → Telegram, from “Telegram
+groups” down (and on the iOS Telegram screen).
 
 Unlike the room and X, group lines are written **inside each child**: the
 child is what long-polls the owner's bot, and the orchestrator never calls
@@ -809,7 +809,7 @@ it off; the full plan, settings and runbooks are in
   ("Operator runbooks"). Every Solana process installs the stdio guard before it
   prints, and URL redaction treats `helius-rpc.com`, `helius.xyz`, `rpcpool.com`
   and `syndica.io` as keyed hosts, so a provider key does not reach these logs.
-- **Robinhood kills and the Solana tables.** "Kill all agents" and Telegram
+- **Robinhood kills and the Solana tables.** “Stop all of mine” and Telegram
   `/kill` also stop the tenant's Solana strategy. They first look
   `solana_wallet_bindings` (and its `strategy_json` column) up read-only in the
   catalog. On a database where Solana was never used, which is production today,
@@ -917,7 +917,7 @@ nothing, but the next Deploy Latest Commit for any other change ships every
 slice already on main, so each
 one is built to be safe alone with perps off.
 
-- **Every kill already reaches a Perps wallet** (slice 2). "Kill all agents",
+- **Every kill already reaches a Perps wallet** (slice 2). “Stop all of mine”,
   the phone apps' Stop (both through `DELETE /api/grants`), a hosted Telegram
   /kill, `merrymen kill` and Start over revoke the tenant's Perps grant beside
   its Spot grant (and, all but Start over, its Solana strategy), and report the

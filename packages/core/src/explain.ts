@@ -575,10 +575,10 @@ export const CONCEPTS: readonly Concept[] = [
   },
   {
     term: "“Stop” and its five seconds",
-    aliases: ["stop", "kill switch", "kill", "kill all agents", "stop my agent", "stop it", "how do i stop", "merrymen kill", "five seconds", "emergency stop", "red rope", "the rope", "keep going"],
+    aliases: ["stop", "kill switch", "kill", "stop my agent", "stop it", "how do i stop", "merrymen kill", "five seconds", "emergency stop", "red rope", "the rope", "keep going"],
     plain: "The red “Stop” hangs at the top right of every page. One touch, then five seconds in which “Keep going” takes it back; “Stop now” doesn't wait for them. Then our service throws the trading permission away, and from its next check on your Merryman buys nothing and sells nothing; a trade already sent may still go through. Nothing is sold for it, and your money stays where it is. Its own stop-loss is off too, so what it holds can rise or fall. Starting again takes a signature and may cost a small network fee.",
     because: "the five seconds are counted in the browser, then the stored permission is deleted and the worker drops the agent at its next pass; the server never held an owner key, so there is none to lose.",
-    confusable: "Stopping does not end the old key on the chain. “End it on the chain” does that, on the permission page under “End or throw away” (/grant#permission-security), for a little ETH. And coins in the launch vault can only be sold by your Merryman, so “Sell first” if you want out of those.",
+    confusable: "It stops your Merryman only: with a Perps or a Solana account beside it, “Stop all of mine” ends all three. And a stop does not end the old key on the chain: “End it on the chain” does, for a little ETH. Both stand on the permission page under “End or throw away” (/grant#permission-security). Coins in the launch vault can only be sold by your Merryman, so “Sell first” if you want out of those.",
     evidence: "web/src/world/logic/useStop.ts (stop-mark), web/src/world/logic/stop-mark.ts (COUNT_MS), web/src/world/logic/stop-words.ts (what), web/src/app/api/grants/route.ts (DELETE)",
   },
   {
@@ -591,8 +591,8 @@ export const CONCEPTS: readonly Concept[] = [
   },
   {
     term: "“End it on the chain”, “Discard & start over”, “Stop all of mine”",
-    aliases: ["discard", "start over", "end it on the chain", "end or throw away", "revoke", "revoke on chain", "cancel the key", "delete my agent", "delete my account", "throw away", "stop all", "stop everything"],
-    plain: "“End or throw away” (/grant#permission-security) stands on the permission page and under Money, on a phone behind “More” there. It has four ways and says what each one leaves behind. “Stop”: it trades no more, but the key it had would still work until it ends. “End it on the chain”: the old key is dead as well, and that costs a little ETH. “Discard & start over”: our service and this browser forget the permission, and you begin again. “Stop all of mine”: Spot, Perps and Solana of this login in one go. None of them sells or sends anything, so take your money out first if you want to leave (/withdraw).",
+    aliases: ["discard", "start over", "end it on the chain", "end or throw away", "revoke", "revoke on chain", "cancel the key", "delete my agent", "delete my account", "throw away", "stop all", "stop everything", "kill all agents", "stop all agents"],
+    plain: "“End or throw away” (/grant#permission-security) stands on the permission page and under Money, on a phone behind “More” there. It has four ways and says what each one leaves behind. “Stop”: it trades no more, but the key it had would still work until it ends. “End it on the chain”: the old key is dead as well, and that costs a little ETH. “Discard & start over”: our service and this browser forget the permission, and you begin again. “Stop all of mine”: Spot, Perps and Solana of this login in one go, and what they remember is lost. None of them sells or sends anything, so take your money out first if you want to leave (/withdraw).",
     because: "deleting the permission stops our software, revoking it on the chain makes every copy of the old key useless, and only the second one needs a transaction.",
     evidence: "web/src/world/places/money/end.tsx (enStop, enChain, enThrow, enAll), web/src/lib/permission-revocation.ts",
   },
