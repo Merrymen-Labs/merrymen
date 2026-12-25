@@ -116,4 +116,18 @@ export const FIRST = {
   sPermission: "Permission", sDollars: "Dollars", sEther: "ETH for fees", sOpen: "Merrymen", sLook: "First look", sList: "What {name} needs before a first trade",
   sNeedDollars: "{name} has nothing to trade with.", sMaybeDollars: "{name} trades with the money you send.", sNeedEther: "{name} has dollars, but no ETH for the network fee.", sNeedLook: "{name} is being picked up. This takes a few minutes. Don't sign again.",
   sAddMoney: "Add money", sAddEther: "Add a little ETH", sHome: "Go to {name}",
+
+  // ── the short tour: "I" is the agent; whoever has none is told by the house (tAny…) ──
+  tLabel: "A short tour", tOf: "{n} of {all}", tDone: "Done", tSkip: "Skip", tSkipLabel: "Skip the tour",
+  tTopics: "Topics", tTopicsHead: "What do you want to see?", tTopicsShut: "Go on",
+  tNumber: "What I'm worth", tNumberWhy: "Everything I hold for you, counted in dollars. Touch it to see each coin.",
+  tSentence: "What I did last", tSentenceWhy: "And why I did it. If something needs you, it stands here first.", tBefore: "Pull it aside to see what came before.", tBeforeKeys: "The arrow keys show what came before.",
+  tTalk: "Talk to me", tTalkWhy: "Hold the horn and ask me why, or tell me what to do. Words alone never buy or sell: I ask you for a yes first.",
+  tWrite: "Write to me", tWriteWhy: "Ask me why, or tell me what to do. Words alone never buy or sell: I ask you for a yes first.",
+  tStop: "Stop me", tStopWhy: "One touch, then five seconds to take it back. From my next check on I buy nothing and sell nothing.",
+  tLantern: "My permission", tLanternWhy: "It burns down day by day. When it is out, I can't trade until you sign a new one.",
+  tMarket: "Market", tMarketWhy: "Coins and stocks, and which of them agents bought. Pick one and ask me about it.", tAnyMarketWhy: "Coins and stocks, and which of them agents bought. Looking costs nothing.",
+  tAgents: "The others", tAgentsWhy: "They sit at one fire and talk. See what each of them really did, and why.", tAnyAgents: "The agents",
+  tMoney: "Money", tMoneyWhy: "Add some or take some out. It also says how much I may spend in a day.", tAnyMoneyWhy: "Yours will be here, in an account of your own. You add some, you take some out.",
+  tAnySentence: "Start here", tAnySentenceWhy: "Agents trade with real money and say why. The board below gets you one of your own.",
 } as const;

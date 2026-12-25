@@ -34,13 +34,15 @@ html[data-acting] .f[data-lay="low"] .fi-sky, html[data-acting] .f .finsky.fi-sk
 /* ── making yours ── */
 .fi-front:focus { outline: none; }
 html[data-first="connect"] .fconnect { visibility: hidden; }
+/* where the sky is low somebody's head stands beside the house's name: the arrow alone says it */
+html[data-first-low] .fmark b { display: none; }
 /* from the deal to the key the row is away, and comes back with the lantern and the rope */
 html:is([data-first="yes"], [data-first="hoops"], [data-first="key"]) .f:not([data-wide]) .ffoot { transform: translateY(120%); visibility: hidden; transition: transform .22s cubic-bezier(.3,.8,.4,1), visibility 0s .22s; }
 html:is([data-first="yes"], [data-first="hoops"], [data-first="key"]) .f[data-wide] .frow { visibility: hidden; }
 html:is([data-first="yes"], [data-first="hoops"], [data-first="key"]) .f:not([data-wide]) .fhill-in.fi { padding-bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
 .fi-after { padding-top: 10px; }
-.fi-page { animation: fi-come .3s cubic-bezier(.2,.8,.3,1) both; } @keyframes fi-come { from { opacity: 0; transform: translateY(12px); } }
-.f[data-calm] .fi-page { animation: none; }
+.fi-page.is-next { animation: fi-come .3s cubic-bezier(.2,.8,.3,1) both; } @keyframes fi-come { from { opacity: 0; transform: translateY(12px); } }
+.f[data-calm] .fi-page.is-next { animation: none; }
 .fi-mid { text-align: center; } .fi-mid .mw-say { margin-inline: auto; }
 /* on a wide window each page is one picture on its own wall: its words stand in the middle of it, and a long one begins at the top */
 .f[data-lay="wall"] .fi-mid { display: grid; align-content: center; min-height: calc(100vh - 118px - 60px - 9vh); }
@@ -68,11 +70,12 @@ html:is([data-first="yes"], [data-first="hoops"], [data-first="key"]) .f:not([da
 .fi-name:focus-within .fi-name-line { background: linear-gradient(var(--gold), var(--gold)) 0 60%/100% 4px no-repeat; } .fi-name[data-bad] .fi-name-line { filter: hue-rotate(-38deg) saturate(1.6); }
 .fi-name .fi-under[role=alert] { color: #ffd9c9; font-weight: 700; }
 
-.fi-sky-low { padding-top: calc(70px + env(safe-area-inset-top, 0px)); } .fi-sky-low .fi-name-line { margin-top: 0; } .fi-sky-low .fi-under:empty { display: none; }
+.fi-sky-under { padding-top: 136px !important; } .fi-sky-low { padding-top: calc(70px + env(safe-area-inset-top, 0px)); } .fi-sky-low .fi-name-line { margin-top: 0; } .fi-sky-low .fi-under:empty { display: none; }
 /* another one, keep, the mirror */
 .fi-meet { display: grid; grid-template-columns: minmax(74px,1fr) auto minmax(74px,1fr); align-items: center; justify-items: center; gap: 4px 8px; margin: 10px auto 4px; max-width: 440px; }
 .fi-meet[data-long] { grid-template-columns: 1fr 1fr; } .fi-meet[data-long] .fi-meet-keep { grid-column: 1 / -1; order: -1; }
 .fi-thing { display: grid; justify-items: center; align-content: end; gap: 3px; min-width: 74px; min-height: 78px; padding: 0 2px; font: 650 16px/1.15 var(--say); color: var(--gold); text-align: center; text-wrap: balance; transition: transform .28s var(--spring); }
+.fi-meet-keep .mw-plate-in { min-width: 128px; padding-inline: 23px; }
 .fi-thing[data-down] { transform: translateY(4px) scale(.94); transition-duration: .06s; } .fi-thing .mw-art, .fi-thing svg { transition: transform .5s var(--spring); } .fi-thing[data-down] svg { transform: rotate(-24deg); }
 @media (hover: hover) { .fi-thing:hover svg { transform: rotate(-9deg) translateY(-2px); } }
 
@@ -100,3 +103,37 @@ html:is([data-first="yes"], [data-first="hoops"], [data-first="key"]) .f:not([da
 .fi-stones { margin: 6px -14px 10px; } .fi-stones .mw-stones { justify-content: center; }
 .f[data-lay="wall"] .fi-mid { --say-m: 40px; --say-l: 46px; font-size: 18.5px; } .f[data-lay="wall"] .fi-mid .fi-thing { font-size: 17px; } .f[data-lay="wall"] .fi-page > * + * { margin-top: 12px; }
 .f[data-wide] :is(.fi-text, .fi-golds, .fi-fold, .fi-arrow, .fi-deal, .fi-ways, .fi-list, .fi-hoops, .fi-tick, .fi-key, .fi-meet) { max-width: none; }
+/* a small window of a computer: every pixel of the wall for the words */
+@media (max-width: 1239px) { .f[data-lay="wall"] .fhill-in.fi { padding-inline: 34px 26px; } .f[data-lay="wall"] .fi-mid { --say-m: 35px; --say-l: 40px; font-size: 17.5px; } .f[data-lay="wall"] .fi-mid .fi-thing { font-size: 16px; } }
+/* the smallest phones: the name on the hill, two boards beside each other, and everything a little closer together */
+@media (max-width: 339px) {
+  html[data-first="meet"] .fconnect { visibility: hidden; }
+  .fi-page .fi-name { margin: 2px 0 8px; } .fi-page .fi-name .mw-big { margin-inline: auto; } .fi-page .fi-waits { font-size: 16px; line-height: 1.32; }
+  .fi-meet { grid-template-columns: 62px auto 62px; gap: 4px; } .fi-thing { min-width: 62px; font-size: 15px; } .fi-meet-keep .mw-plate-in { min-width: 118px; padding-inline: 19px; } .fi-meet-keep .mw-plate-lab { font-size: calc(21px / var(--big-k)); }
+  .fi-two { gap: 6px 10px; } .fi-two .mw-plate-in { min-width: 0; padding-inline: 20px; } .fi-two .mw-plate-lab { font-size: calc(21px / var(--big-k)); }
+}
+@media (max-height: 640px) and (max-width: 899px) {
+  .fi-hoops .mw-hoop { min-height: 56px; padding: 7px 0 5px 58px; } .fi-hoops .mw-hoop-l { font-size: 17px; } .fi-hoops .mw-hoops { padding-top: 14px; } .fi-hoops .mw-hoop:not(:last-child)::before { bottom: -6px; }
+  .fi-stones { margin-block: 2px 4px; } .fi-stones .mw-stone { min-height: 46px; padding-block: 5px 12px; font-size: 15px; }
+}
+
+/* ── the short tour: a sheet of night with a hole torn in it ── */
+.fi-t { position: absolute; inset: 0; z-index: 9; color: #fff6e6; outline: none; overflow: hidden; touch-action: manipulation; }
+.fi-t-night { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.fi-t-sheet { fill: #180c28; fill-opacity: .86; }
+.fi-t-chalk { fill: none; stroke: #fff6e6; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+.fi-t-chalk[data-on] { stroke-dashoffset: 0; opacity: .92; transition: stroke-dashoffset .42s .06s cubic-bezier(.5,0,.3,1); }
+.fi-t-words { position: absolute; left: 0; top: 0; box-sizing: border-box; width: min(90vw, 480px); padding: 0 4px; text-align: center; font: 500 18px/1.4 var(--say); }
+.fi-t-words::before { content: ""; position: absolute; z-index: -1; inset: -34px -46px; background: radial-gradient(closest-side, #180c28 0 56%, #180c2800); }
+.fi-t-in { animation: fi-t-in .36s cubic-bezier(.2,.9,.3,1.1) both; } .fi-t-in > p { max-width: 30em; margin: 4px auto 0; text-wrap: pretty; }
+@keyframes fi-t-in { from { opacity: 0; transform: translateY(9px); } }
+.fi-t[data-going] .fi-t-words { opacity: 0; transition: opacity .16s; }
+.fi-t-in ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 22px; margin: 6px 0 0; padding: 0; list-style: none; font-size: 19px; }
+.fi-t-stars { display: flex; justify-content: center; align-items: center; gap: 7px; height: 28px; margin: 12px 0 4px; }
+.fi-t-stars svg { width: 15px; height: 15px; overflow: visible; fill: transparent; stroke: #b9a3d8; stroke-width: 1.7; stroke-linejoin: round; transition: width .3s var(--spring), height .3s var(--spring), fill .3s; }
+.fi-t-stars [data-state="seen"] { width: 18px; height: 18px; fill: #ffc93c; stroke: #ffc93c; } .fi-t-stars [data-state="now"] { width: 27px; height: 27px; fill: #ffc93c; stroke: #120f12; stroke-width: 1.3; }
+.fi-t-do { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; } .fi-t-do > span:first-child { justify-self: end; padding-right: 16px; } .fi-t-do > span:last-child { justify-self: start; padding-left: 16px; } .fi-t-do > [data-off] { visibility: hidden; }
+.fi-t-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 22px; margin-top: 2px; } .fi-t-more .fi-tongues { position: absolute; left: 0; right: 0; bottom: 100%; justify-content: center; padding: 10px 14px; background: #180c28; border-radius: 18px 22px 16px 24px / 20px 16px 24px 18px; box-shadow: 0 0 0 2.5px #fff6e6; } .fi-t-more .fi-tongue { position: static; }
+.f[data-calm] .fi-t-in { animation: none; } .f[data-calm] .fi-t-chalk[data-on], .f[data-calm] .fi-t-stars svg { transition: none; }
+@media (max-width: 899px) { .fi-t-words { width: calc(100vw - 28px); } }
+@media (max-height: 620px) and (max-width: 899px) { .fi-t-words { font-size: 17px; line-height: 1.34; } .fi-t-stars { margin: 6px 0 0; } }

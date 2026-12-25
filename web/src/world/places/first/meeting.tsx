@@ -47,11 +47,12 @@ export function Says({ m, wide }: { m: Meeting; wide: boolean }): ReactNode {
 }
 
 /** The hill under them. `waits` is said before anybody is asked for a mail or for money. */
-export function Meet({ m, opening, forgets, onKeep, onHave }: { m: Meeting; opening: Opening | null; forgets: boolean; onKeep: () => void; onHave: (() => void) | null }): ReactNode {
+export function Meet({ m, field, opening, forgets, onKeep, onHave }: { m: Meeting; /** The smallest phones have no sky for a name: it stands here. */ field: ReactNode; opening: Opening | null; forgets: boolean; onKeep: () => void; onHave: (() => void) | null }): ReactNode {
   const say = useWords("first", FIRST), { wide } = useFrame(), name = m.one?.name.trim() ?? "", long = [...name].length > (wide ? 13 : 9);
   return <>
-    <Say size="l">{say("mHead")}</Say>
-    <Waits opening={opening} else={say("mWhy")} />
+    <Say size={field ? "m" : "l"}>{say("mHead")}</Say>
+    {field}
+    <Waits opening={opening} else={field ? "" : say("mWhy")} />
     <div className="fi-meet" data-long={long ? "" : undefined}>
       <Thing art="die" sound="knock" onPress={m.another}>{say("mAnother")}</Thing>
       <div className="fi-meet-keep"><Plate small={long && !wide} onPress={onKeep} busy={!m.one}>{name ? say("mKeep", { name }) : say("mKeepNobody")}</Plate></div>

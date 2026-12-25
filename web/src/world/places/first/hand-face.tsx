@@ -2,7 +2,8 @@
 /**
  * THE FACE GOES WITH THEM. Whoever was met before there was an account gets their face on the server as soon as they have
  * an address there. Only the agent that was made in this browser on that visit is dressed: a face somebody only looked at
- * never ends up on an agent they already had, and one that was dressed since keeps its clothes.
+ * never ends up on an agent they already had, and one that was dressed since keeps its clothes. It lives in WorldApp, once:
+ * the address often comes only after they have left the first visit.
  */
 import { useEffect, useRef } from "react";
 import { useOwner } from "../../frame/frame";

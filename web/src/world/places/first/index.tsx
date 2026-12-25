@@ -5,7 +5,7 @@
  * the last: only the words change. Each page has an address (/create#number), so Back goes back, and what was said is
  * kept in this browser, so a reload, a phone call or a closed tab loses nothing. An address opens a page and does nothing.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { isPrivyOwned } from "@/lib/session";
 import { privyEnabled } from "@/lib/privy-client";
 import { useFrame, useOwner } from "../../frame/frame";
@@ -21,7 +21,6 @@ import { Connect } from "./connect";
 import { Decide, Who, type Answer } from "./decide";
 import { Ending } from "./ending";
 import { useFront } from "./front";
-import { HandFace } from "./hand-face";
 import { askedOf, dayOf, loadKept, NOTHING, saveKept, type Asked, type Kept } from "./kept";
 import { TheKey } from "./key";
 import { Meet, Says, useMeeting } from "./meeting";
@@ -43,16 +42,19 @@ const BARE: ReadonlySet<View> = new Set<View>(["yes", "hoops", "key"]);
 /** The pages that speak of an agent they already have. That one stands there, and not the one who was only met. */
 const THEIRS: ReadonlySet<View> = new Set<View>(["exists", "stopped", "resume"]);
 const STEPS: ReadonlySet<string> = new Set<Asked>(["meet", "connect", "number", "yes", "coins"]);
+/** True only while the page still is what the server sent. The server knows no storage, so the first drawing here must not know it either; on the way from another page it is read at once. */
+const never = () => () => {}, useSent = () => useSyncExternalStore(never, () => false, () => true);
+const metBefore = (all: Kept) => !!draftLook() && (all.step !== "meet" || !!all.made);
 /** How long the landed arrow is looked at before the next page comes. */
 const LANDED_MS = 2600, GRACE_MS = 4000;
 
 export default function First(): ReactNode {
-  const say = useWords("first", FIRST), { here, go, lock, wide, calm, world } = useFrame(), o = useOwner(), opening = useOpening(), who = useSignedIn();
+  const say = useWords("first", FIRST), { here, go, lock, wide, w, calm, world } = useFrame(), o = useOwner(), opening = useOpening(), who = useSignedIn();
   useQuiet(true, "first visit");
 
   // ── what this browser remembers ──
-  const [kept, setKept] = useState<Kept | null>(null), [face, setFace] = useState(false), [forgets, setForgets] = useState(false), k = kept ?? NOTHING, keep = useCallback((p: Partial<Kept>) => setKept((was) => ({ ...(was ?? NOTHING), ...p })), []);
-  useEffect(() => { const all = loadKept(); setFace(!!draftLook() && (all.step !== "meet" || !!all.made)); setKept(all); }, []);
+  const sent = useSent(), [kept, setKept] = useState<Kept | null>(() => (sent ? null : loadKept())), [face, setFace] = useState(() => !!kept && metBefore(kept)), [forgets, setForgets] = useState(false), k = kept ?? NOTHING, keep = useCallback((p: Partial<Kept>) => setKept((was) => ({ ...(was ?? NOTHING), ...p })), []);
+  useEffect(() => { if (kept) return; const all = loadKept(); setFace(metBefore(all)); setKept(all); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (kept) setForgets(!saveKept(kept)); }, [kept]);
   const number = k.number, day = dayOf(k);
 
@@ -71,7 +73,7 @@ export default function First(): ReactNode {
   const [mine, setMine] = useState<string | null>(null), coming = useWalletComing(), session = o.account?.session.address ?? null, [grace, setGrace] = useState(true);
   useEffect(() => { setGrace(true); const t = setTimeout(() => setGrace(false), GRACE_MS); return () => clearTimeout(t); }, [session, coming]);
   const account = c.grant?.smartAccount ?? null, moment = useMoment(c), stopped = o.owner.kind === "stopped-stored" || o.owner.kind === "stopped-removed";
-  const now = !kept ? "reading" : viewOf({ phase: c.phase, busy: c.busy, stopped, checking: o.owner.kind === "checking", waitForSigner: coming || grace, face, asked: askedOf(here.open), kept: k,
+  const now = viewOf({ phase: c.phase, busy: c.busy, stopped, checking: o.owner.kind === "checking", waitForSigner: coming || grace, face, asked: askedOf(here.open), kept: k,
     grant: c.grant && account ? { account, armed: c.armed, backedUp: mine === account || putAway(account), ownKey: !!c.grant.demoOwnerPrivateKey && !isPrivyOwned(c.grant) } : null });
   // The arrow is seen landing before the page about the key comes.
   const signing = useRef(false), [landing, setLanding] = useState(false); if (c.busy) signing.current = true;
@@ -83,7 +85,7 @@ export default function First(): ReactNode {
   const told = useRef(false); useEffect(() => { if (landing && !told.current) { told.current = true; o.refreshAccount(); void world.act({ key: `signed:${account}`, kind: "renewed", line: say("hHeadDone"), at: Date.now() }); } }, [landing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The address says which page stands there, so Back and a reload find it again. Whoever is already on their way out is not called back by it.
-  useEffect(() => { if (!STEPS.has(view)) return; if (kept && kept.step !== view) keep({ step: view as Asked }); if (here.open !== view && !window.location.search && window.location.pathname === "/create") go(`/create#${view}`, { replace: true }); }, [view, here.open, kept, keep, go]);
+  useEffect(() => { if (!kept || !STEPS.has(view)) return; if (kept.step !== view) keep({ step: view as Asked }); if (here.open !== view && !window.location.search && window.location.pathname === "/create") go(`/create#${view}`, { replace: true }); }, [view, here.open, kept, keep, go]);
   useEffect(() => { const root = document.documentElement; root.dataset.first = view; return () => { delete root.dataset.first; }; }, [view]);
   useEffect(() => (c.busy ? lock(say("hLock")) : undefined), [c.busy, lock, say]);
   useEffect(() => { if (!c.busy) return; const guard = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener("beforeunload", guard); return () => window.removeEventListener("beforeunload", guard); }, [c.busy]);
@@ -102,7 +104,7 @@ export default function First(): ReactNode {
   const signedOut = () => o.invalidateOwnerView(), whoLine = <Who onDone={signedOut} />, list = useMemo(() => (listed ? [...STOCKS.filter((t) => basket.includes(t.symbol)).map((t) => t.name), ...c.wizardTokens.filter((t) => basket.includes(t.symbol)).map((t) => t.symbol)] : null), [listed, basket, c.wizardTokens]);
   const page = (): ReactNode => {
     switch (view) {
-      case "meet": return <Meet m={m} opening={opening} forgets={forgets} onKeep={keepOne} onHave={signedIn ? null : () => { setBack(true); to("connect"); }} />;
+      case "meet": return <Meet m={m} field={tiny ? named : null} opening={opening} forgets={forgets} onKeep={keepOne} onHave={signedIn ? null : () => { setBack(true); to("connect"); }} />;
       case "connect": case "no-signer": return view === "no-signer" && !privyEnabled() ? <Decide view="no-signer" name={theirs} busy={o.accountBusy} onRetry={o.refreshAccount} onFresh={() => go("/create", { load: true })} onSignedOut={signedOut} /> : <Connect name={shown} back={back && !face} signer={view === "no-signer"} onDone={o.invalidateOwnerView} onMeet={() => { setBack(false); to("meet"); }} />;
       case "number": return <One name={shown} number={number} day={day} coins={!listed} opening={opening} onNumber={(n) => keep({ number: n, day: null })} onNext={() => to("yes")} onLater={later} />;
       case "yes": return number === null || day === null ? null : <Yes c={c} name={shown} number={number} day={day} dayIsTheirs={k.day !== null} list={list} ready={heard} opening={opening} nowMs={Date.now()} onDay={(d) => keep({ day: d })} onNot={() => to("number")} />;
@@ -113,19 +115,24 @@ export default function First(): ReactNode {
       default: return <Decide view={view as Answer} name={theirs} busy={o.accountBusy} onRetry={o.refreshAccount} onFresh={() => go("/create", { load: true })} onSignedOut={signedOut} />;
     }
   };
+  // A page comes in when a step follows another. The first one of a visit just stands there: somebody may be reading it since the server sent it.
+  const stood = useRef(view), follows = useRef(false); if (stood.current !== view) { follows.current = stood.current !== "reading"; stood.current = view; }
   // A new page starts at its top, and whoever listens to it hears it from the beginning.
   const was = useRef<View | null>(null); useEffect(() => { const first = was.current === null || was.current === "reading"; was.current = view; if (first || view === "reading") return; const e = ref.current; e?.closest(".fhill")?.scrollTo({ top: 0 }); e?.focus({ preventScroll: true }); }, [view, ref]);
   const inSky = THEIRS.has(view) ? theirs : view === "connect" || view === "key" || view === "stones" || landing ? shown : null;
-  const small = !wide && edge < 400, sky = meet ? (m.one ? <InSky className={small ? "fi-sky fi-sky-name fi-sky-low" : "fi-sky fi-sky-name"}><NameField field={field} tag={m.one.n} size={wide ? 150 : small ? 58 : 92} value={m.one.name} onChange={(n) => { setNameless(false); m.rename(n); }} onDone={m.named} label={say("mName")} empty={say("mName")} hint={small ? null : say("mTap")} error={nameless ? say("mNoName") : null} /></InSky> : null)
+  // How much sky there is: a low one takes smaller letters, and on the smallest phones the name stands on the hill. Where the lantern and the rope hang, it hangs under them or not at all.
+  const small = !wide && edge < 400, tiny = !wide && w < 340, hangs = !!c.grant, big = wide ? (w < 1240 ? 118 : 150) : 88, skyOf = small ? "fi-sky fi-sky-name fi-sky-low" : wide && hangs ? "fi-sky fi-sky-name fi-sky-under" : "fi-sky fi-sky-name";
+  const named = meet && m.one ? <NameField field={field} tag={m.one.n} size={wide ? big : tiny ? 50 : small ? 58 : 92} value={m.one.name} onChange={(n) => { setNameless(false); m.rename(n); }} onDone={m.named} label={say("mName")} empty={say("mName")} hint={small ? null : say("mTap")} error={nameless ? say("mNoName") : null} /> : null;
+  const sky = meet ? (named && !tiny ? <InSky className={skyOf}>{named}</InSky> : null)
     : view === "number" || (wide && (view === "yes" || view === "coins" || (view === "hoops" && !landing))) ? <NumberSky number={number} wide={wide} side={!wide && edge < 330} />
-    : inSky && (wide || edge > 290) ? <InSky className={small ? "fi-sky fi-sky-name fi-sky-low" : "fi-sky fi-sky-name"}><Big tone="name" size={wide ? 150 : small ? 58 : 88} label={inSky}>{inSky}</Big></InSky> : null;
+    : inSky && (wide || (edge > 290 && !(small && hangs))) ? <InSky className={skyOf}><Big tone="name" size={small ? 58 : big} label={inSky}>{inSky}</Big></InSky> : null;
+  const low = !wide && edge < 330; useEffect(() => { const root = document.documentElement; root.toggleAttribute("data-first-low", low); return () => root.removeAttribute("data-first-low"); }, [low]);
   return <>
     {sky}
     {meet ? <Says m={m} wide={wide} /> : null}
     {THEIRS.has(view) ? null : <Still look={m.one?.look ?? null} name={shown} drawn={m.drawn} />}
     {m.clouds}
-    <OnHill label={say(LABEL[view] ?? "mLabel")} title="" top={top} className="fi"><div ref={ref} tabIndex={-1} className="fi-front fi-mid" data-view={view}><div className="fi-page" key={view}>{page()}{view === "number" && wide ? whoLine : null}</div></div>{view === "number" && !wide ? <div className="fi-mid fi-after">{whoLine}</div> : null}</OnHill>
-    <HandFace />
+    <OnHill label={say(LABEL[view] ?? "mLabel")} title="" top={top} className="fi"><div ref={ref} tabIndex={-1} className="fi-front fi-mid" data-view={view}><div className={follows.current ? "fi-page is-next" : "fi-page"} key={view}>{page()}{view === "number" && wide ? whoLine : null}</div></div>{view === "number" && !wide ? <div className="fi-mid fi-after">{whoLine}</div> : null}</OnHill>
   </>;
 }
 const LABEL: Partial<Record<View, keyof typeof FIRST>> = { connect: "cLabel", number: "nLabel", yes: "yLabel", coins: "oLabel", hoops: "hLabel", key: "kLabel", stones: "sLabel" };

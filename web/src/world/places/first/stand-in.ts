@@ -5,6 +5,8 @@
 import "../../kit/test-window";
 import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { act, createElement as h, type ComponentType, type ReactNode } from "react";
+import { hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { testDom } from "@/terminal/test-dom";
 import { Framed, OwnerIs } from "../../frame/frame";
 import { deafnessForTest } from "../../kit/calm";
@@ -27,8 +29,15 @@ export type Sent = { url: string; method: string; body: unknown };
 const safe = (s: string): unknown => { try { return JSON.parse(s); } catch { return s; } };
 export const settle = (turns = 5) => act(async () => { for (let i = 0; i < turns; i++) await new Promise((r) => setTimeout(r, 0)); });
 
-/** Draws `Page` at an address. `answer` is asked for every request; what it does not know fails like a lost line. */
-export async function open(at: string, Page: ComponentType, standing: Standing = {}, o: { wide?: boolean; answer?: (url: string, init?: RequestInit) => Response | Promise<Response> | null; before?: () => void } = {}) {
+/** Does something as a server does it: there is no window, no storage and no address with a hash. */
+function asServer<T>(f: () => T): T {
+  const all = ["window", "document", "navigator", "localStorage", "sessionStorage", "location", "history"], was = all.map((n) => [n, Object.getOwnPropertyDescriptor(globalThis, n)] as const);
+  for (const n of all) Object.defineProperty(globalThis, n, { configurable: true, writable: true, value: undefined });
+  try { return f(); } finally { for (const [n, d] of was) { if (d) Object.defineProperty(globalThis, n, d); else Reflect.deleteProperty(globalThis, n); } }
+}
+
+/** Draws `Page` at an address. `answer` is asked for every request; what it does not know fails like a lost line. With `sent` the server draws it first and the browser wakes it up, as on the first page of a visit. */
+export async function open(at: string, Page: ComponentType, standing: Standing = {}, o: { wide?: boolean; answer?: (url: string, init?: RequestInit) => Response | Promise<Response> | null; before?: () => void; sent?: boolean } = {}) {
   const page = testDom(), w = page.dom.window as unknown as Record<string, unknown>, all = globalThis as unknown as Record<string, unknown>, names = ["fetch", "ResizeObserver", "history", "location", "sessionStorage", "PointerEvent", "KeyboardEvent"], was = new Map(names.map((n) => [n, Object.getOwnPropertyDescriptor(globalThis, n)])), date = Date.now, sent: Sent[] = [];
   page.dom.reconfigure({ url: `https://app.example.test${at}` });
   w.innerWidth = o.wide ? 1440 : 390; w.innerHeight = o.wide ? 900 : 844; w.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
@@ -39,17 +48,19 @@ export async function open(at: string, Page: ComponentType, standing: Standing =
   put("fetch", (async (input: RequestInfo | URL, init?: RequestInit) => { const url = String(input instanceof Request ? input.url : input); sent.push({ url, method: init?.method ?? "GET", body: typeof init?.body === "string" ? safe(init.body) : init?.body ?? null }); const r = await o.answer?.(url, init); if (!r) throw new TypeError("Failed to fetch"); return r; }) as typeof fetch);
   o.before?.();
   const u = new URL(at, "https://app.example.test"); let shell = shellOf(standing);
-  const tree = (): ReactNode => h(PathnameContext.Provider, { value: u.pathname }, h(SearchParamsContext.Provider, { value: u.searchParams as never }, h(Framed, { solana: false, perps: false, children: h(OwnerIs, { shell, children: h(Page) }) })));
-  await page.render(tree()); await settle();
-  const text = () => (page.container.textContent ?? "").replace(/\s+/g, " ").trim();
-  const find = (words: string | RegExp) => [...page.container.querySelectorAll<HTMLElement>("button,a,[role=button],[role=checkbox],[role=switch],[role=radio]")].find((e) => [e.getAttribute("aria-label"), e.textContent].some((t) => { const s = (t ?? "").replace(/\s+/g, " ").trim(); return typeof words === "string" ? s === words : words.test(s); })) ?? null;
+  const tree = (): ReactNode => h(PathnameContext.Provider, { value: u.pathname }, h(SearchParamsContext.Provider, { value: u.searchParams as never }, h(Framed, { solana: false, perps: false, seen: o.wide ? "wide" : "phone", children: h(OwnerIs, { shell, children: h(Page) }) })));
+  // `html` is what can be read on the page before any script has run; `broken` is what the browser could not keep of it.
+  let woken: Root | null = null, html = "", container = page.container; const broken: string[] = [], draw = async () => { if (woken) await act(async () => { woken!.render(tree()); }); else await page.render(tree()); await settle(); }; let page0: Element | null = null;
+  if (o.sent) { html = asServer(() => renderToString(tree())); container = page.dom.window.document.createElement("div"); page.dom.window.document.body.append(container); container.innerHTML = html; html = (container.textContent ?? "").replace(/\s+/g, " ").trim(); page0 = container.querySelector(".fi-page"); await act(async () => { woken = hydrateRoot(container, tree(), { onRecoverableError: (e) => broken.push(String(e)) }); }); await settle(); } else await draw();
+  const text = () => (container.textContent ?? "").replace(/\s+/g, " ").trim();
+  const find = (words: string | RegExp) => [...container.querySelectorAll<HTMLElement>("button,a,[role=button],[role=checkbox],[role=switch],[role=radio]")].find((e) => [e.getAttribute("aria-label"), e.textContent].some((t) => { const s = (t ?? "").replace(/\s+/g, " ").trim(); return typeof words === "string" ? s === words : words.test(s); })) ?? null;
   return {
-    ...page, sent, text, find,
+    ...page, container, sent, text, find, html, broken, page0,
     /** What was asked of a server that could change anything. */
     asked: () => sent.filter((s) => s.method !== "GET"),
     press: async (words: string | RegExp) => { const e = find(words); if (!e) throw new Error(`nothing to press called ${words} in: ${text()}`); await act(async () => { e.click(); }); await settle(); },
-    become: async (next: Standing) => { shell = shellOf(next); await page.render(tree()); await settle(); },
-    redraw: async () => { await page.render(tree()); await settle(); },
-    done: async () => { await page.close(); for (const [n, d] of was) { if (d) Object.defineProperty(globalThis, n, d); else Reflect.deleteProperty(globalThis, n); } Date.now = date; deafnessForTest(1); },
+    become: async (next: Standing) => { shell = shellOf(next); await draw(); },
+    redraw: draw,
+    done: async () => { if (woken) await act(async () => { woken!.unmount(); }); await page.close(); for (const [n, d] of was) { if (d) Object.defineProperty(globalThis, n, d); else Reflect.deleteProperty(globalThis, n); } Date.now = date; deafnessForTest(1); },
   };
 }
