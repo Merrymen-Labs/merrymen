@@ -100,7 +100,7 @@ export function Mirror({ phase, mine }: { phase: Phase; mine: MyLook }) {
       </>}
     </OnHill>
     {!reading && spot !== "face" && <Pin at="me" up={-0.9}><Ring say={say} x={deg} seen={seen} onTurn={turnBy} /></Pin>}
-    {line && <Pin at="me" dx={wide ? 190 : 116} dy={wide ? -30 : f.low === 2 ? 46 : -6} keep={10} else={{ x: 0.66, y: 0.4 }}><Bubble key={line.n} small tail="left" seed={who ?? ""} leaving={line.going}>{line.text}</Bubble></Pin>}
+    {line && <Pin at="me" className="s-said" dx={wide ? 190 : 116} dy={wide ? -30 : f.low === 2 ? (f.h < 480 ? -12 : f.w < 345 ? 12 : 26) : -6} keep={10} else={{ x: 0.66, y: 0.4 }}><Bubble key={line.n} small tail="left" seed={who ?? ""} leaving={line.going}>{line.text}</Bubble></Pin>}
     {tent && <Keeper />}
   </>;
 }
