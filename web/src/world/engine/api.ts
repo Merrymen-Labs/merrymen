@@ -10,6 +10,14 @@ import type { Move } from "./moves";
 
 /** Home is the land, the market is up in the oak, the fire is to the left, the money is under the grass, his tent is to the right. */
 export type PlaceId = "home" | "market" | "agents" | "money" | "settings";
+/**
+ * How low the window is. Most phones: the bars of the browser leave an iPhone about 664 of its 844. 0 is high enough for
+ * words over his head; 1 is low, he stands beside them; 2 is very low, he stands between the lantern and the rope.
+ * The style sheets ask the same two questions in the same words, so the picture and the page always agree.
+ */
+export type Low = 0 | 1 | 2;
+export const LOW = "(max-width: 899px) and (max-height: 800px)", LOWEST = "(max-width: 899px) and (max-height: 600px)";
+export const lowOf = (): Low => (typeof window === "undefined" || !window.matchMedia ? 0 : window.matchMedia(LOWEST).matches ? 2 : window.matchMedia(LOW).matches ? 1 : 0);
 
 /** What he is like while nothing happens. The page picks it from the state of his account, never from a price. */
 export type Pose =

@@ -6,7 +6,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { goTo, isScreenPath } from "@/terminal/navigate";
-import type { World } from "../engine/api";
+import { lowOf, type Low, type World } from "../engine/api";
 import { FollowWith, useCalm } from "../kit";
 import { hereOf, upFrom, type Here } from "../logic/place";
 import type { Shell } from "../logic/useShell";
@@ -26,6 +26,8 @@ export type Frame = {
   sent: boolean;
   /** "phone": the hill rises from below. A wide window has two shapes: "low" on Home's front page, the whole evening with the hill along its foot; "wall" everywhere else, the hill beside the world. */
   lay: "phone" | "low" | "wall";
+  /** How low a phone's window is: 0 as high as the phone, 1 what the bars of a browser leave of it (most of them), 2 very low. On Home he stands beside the number then (`side` of his shot), at seven or at five and a half tenths of the width. */
+  low: Low;
   /** On a wide window: how much of its right side the hill takes, and how much of its foot belongs to the page. Both 0 on a phone. */
   wall: number; ground: number;
   here: Here;
@@ -63,10 +65,10 @@ const useHash = () => useSyncExternalStore(listen, () => window.location.hash, (
 const grown = (f: () => void) => { window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); };
 /** The window, as "390x844": one string, so that nobody is redrawn for nothing. The server can only guess, by the kind of machine that asks. */
 export type Seen = "phone" | "wide";
-const useWindow = (seen: Seen) => { const s = useSyncExternalStore(grown, () => `${window.innerWidth}x${window.innerHeight}`, () => (seen === "wide" ? "1440x900x" : "390x844x")).split("x"); return [Number(s[0]), Number(s[1]), s.length > 2] as const; };
+const useWindow = (seen: Seen) => { const s = useSyncExternalStore(grown, () => `${window.innerWidth}x${window.innerHeight}x${lowOf()}`, () => (seen === "wide" ? "1440x900x0x" : "390x844x0x")).split("x"); return [Number(s[0]), Number(s[1]), s.length > 3, Number(s[2]) as Low] as const; };
 
 export function Framed({ solana, perps, seen = "phone", children }: { solana: boolean; perps: boolean; seen?: Seen; children: ReactNode }) {
-  const path = usePathname() ?? "/", query = useSearchParams()?.toString() ?? "", hash = useHash(), calm = useCalm(), [w, h, sent] = useWindow(seen), wide = w >= WIDE;
+  const path = usePathname() ?? "/", query = useSearchParams()?.toString() ?? "", hash = useHash(), calm = useCalm(), [w, h, sent, low] = useWindow(seen), wide = w >= WIDE;
   const here = useMemo(() => hereOf(path, hash, query, { solana, perps }), [path, hash, query, solana, perps]);
   const offered = useMemo(() => ({ solana, perps }), [solana, perps]);
   const lay = !wide ? "phone" as const : here.place === "home" && (here.page === "" || here.page === "stop") ? "low" as const : "wall" as const, wall = lay === "wall" ? Math.round(Math.min(520, Math.max(400, w * 0.37))) : 0, ground = lay === "wall" ? 112 : lay === "low" ? Math.round(Math.min(312, Math.max(256, h * 0.316))) : 0;
@@ -87,6 +89,6 @@ export function Framed({ solana, perps, seen = "phone", children }: { solana: bo
   const lock = useCallback((why: string) => { const k = Symbol(); locks.current.set(k, why); setLocked(why); return () => { locks.current.delete(k); setLocked([...locks.current.values()].at(-1) ?? null); }; }, []);
   const onTouch = useCallback((f: Touched) => { ears.current.unshift(f); return () => { ears.current = ears.current.filter((x) => x !== f); }; }, []);
   const touched = useCallback<Touched>((...a) => { for (const f of ears.current) if (f(...a)) return true; return false; }, []);
-  const frame = useMemo<Frame>(() => ({ wide, calm, w, h, sent, lay, wall, ground, here, offered, world: door, go, back, lock, locked, tell, onTouch, touched, edge, memory }), [wide, calm, w, h, sent, lay, wall, ground, here, offered, door, go, back, lock, locked, tell, onTouch, touched, edge, memory]);
+  const frame = useMemo<Frame>(() => ({ wide, calm, w, h, sent, lay, low, wall, ground, here, offered, world: door, go, back, lock, locked, tell, onTouch, touched, edge, memory }), [wide, calm, w, h, sent, lay, low, wall, ground, here, offered, door, go, back, lock, locked, tell, onTouch, touched, edge, memory]);
   return <FrameCtx.Provider value={frame}><FollowWith follow={(href) => { if (href.startsWith("#")) return false; go(href); }}>{children}<p ref={said} className="mw-sr" role="status" aria-live="polite" /></FollowWith></FrameCtx.Provider>;
 }

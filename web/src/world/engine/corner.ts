@@ -4,14 +4,14 @@
  */
 import type { Group, Object3D, Vector3 } from "three";
 import type { Actor } from "./actor";
-import type { Facts, Seat } from "./api";
+import type { Facts, Low, Seat } from "./api";
 import type { Mood } from "./face";
 import type { Move } from "./moves";
 import type { Shot, Stage } from "./stage";
 import type { Land } from "./scenery/land";
 
 export type Stand = { at: [number, number, number]; /** Which way he faces: 0 looks at you, positive turns him to your right. */ yaw: number; does: Move; mood?: Mood; /** What he looks at; you, if nothing is said. */ sees?: Vector3 | null };
-export type Tools = { stage: Stage; land: Land; /** The piece of the window is broader than it is high. */ wide: () => boolean; calm: () => boolean };
+export type Tools = { stage: Stage; land: Land; /** The piece of the window is broader than it is high. */ wide: () => boolean; low: () => Low; calm: () => boolean };
 
 export interface Corner {
   readonly group: Group;

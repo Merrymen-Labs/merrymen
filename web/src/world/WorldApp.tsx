@@ -5,8 +5,8 @@
  * the chat, his face, the stop).
  */
 import dynamic from "next/dynamic";
-import { useEffect, useMemo } from "react";
-import { WiredProvider } from "@/components/WiredProvider";
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { WiredContext, WiredProvider } from "@/components/WiredProvider";
 import { ConnectPlate, Lantern, Mark, Rope } from "./frame/corners";
 import { Broken, Fence } from "./frame/fence";
 import { Framed, OwnerIs, useFrame, useOwner, type Seen } from "./frame/frame";
@@ -23,6 +23,7 @@ import { showsStocks } from "./logic/stock-reads";
 import { useShell } from "./logic/useShell";
 import { useAgentsHref } from "./places/agents/last-word";
 import { HandFace } from "./places/first/hand-face";
+import TourCall from "./places/first/tour-call";
 import { Middle, useHoldToTalk } from "./places/home/talk/Middle";
 import { Speak, useWords, wholly, type Tongue } from "./words";
 import { WORLD } from "./words-world";
@@ -56,18 +57,29 @@ function House({ solana, perps, stranger }: { solana: boolean; perps: boolean; s
   // While somebody writes on a phone, the row is out of the way.
   useEffect(() => { const root = document.documentElement, on = () => { const t = document.activeElement as HTMLElement | null; root.toggleAttribute("data-typing", !!t?.matches("input:not([type=checkbox],[type=radio],[type=range]),textarea,[contenteditable]")); }; document.addEventListener("focusin", on); document.addEventListener("focusout", on); return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", on); root.removeAttribute("data-typing"); }; }, []);
   return (
-    <OwnerIs shell={shell}><WiredProvider tenant={shell.account?.session.hosted ? shell.account.session.address : null}><NowIs value={now}><Player>
+    <OwnerIs shell={shell}><Wires tenant={shell.account?.session.hosted ? shell.account.session.address : null}><NowIs value={now}><Player>
       <div className="mw f" data-place={here.place} data-page={here.page} data-wide={wide || undefined} data-lay={lay} data-calm={calm || undefined} style={(sent && wide ? { "--wall": lay === "wall" ? "clamp(400px,37vw,520px)" : "0px", "--floor": lay === "wall" ? "112px" : "clamp(256px,31.6svh,312px)" } : { "--wall": `${wall}px`, "--floor": `${ground}px` }) as React.CSSProperties}>
         <Fence name="him" at={at}><Him /><HandFace /></Fence>
         <Fence name="stage" at={at}><Stage grey={now.s.how.grey && here.place === "home"} words={{ got: say("got"), sold: say("sold"), sent: say("sent") }} /></Fence>
         <Fence name={here.place} at={at} broken={(again) => <Broken again={again} />}><Place /></Fence>
         <Fence name="row" at={at}><Foot /></Fence>
         <Fence name="corners" at={at}><Corners /></Fence>
+        <Fence name="tour" at={at}><TourCall /></Fence>
         <Fence name="stop" at={at} broken={(again) => <Broken again={again} />}><StopHill /></Fence>
       </div>
-    </Player></NowIs></WiredProvider></OwnerIs>
+    </Player></NowIs></Wires></OwnerIs>
   );
 }
+
+/** Whom his agent listens to. The one who reads that starts anew with every login, and so does everything inside it: so it stands beside the app and hands its answer over, and the country is not built a second time when the account has been read. */
+type Heeds = React.ContextType<typeof WiredContext>;
+function Wires({ tenant, children }: { tenant: string | null; children: ReactNode }) {
+  const nobody = useContext(WiredContext), [got, setGot] = useState<{ tenant: string | null; it: Heeds } | null>(null);
+  // Made once for each login: were it made anew with every answer, the two would feed each other for ever.
+  const beside = useMemo(() => { const hand = (it: Heeds) => setGot({ tenant, it }); return <WiredProvider tenant={tenant}><Hand to={hand} /></WiredProvider>; }, [tenant]);
+  return <>{beside}<WiredContext.Provider value={got && got.tenant === tenant ? got.it : nobody}>{children}</WiredContext.Provider></>;
+}
+function Hand({ to }: { to: (it: Heeds) => void }) { const it = useContext(WiredContext); useEffect(() => to(it), [it, to]); return null; }
 
 function Foot() {
   const { mineSlug, stoppedAgent } = useOwner(), say = useWords("world", WORLD), agents = useAgentsHref(), onHold = useHoldToTalk(), words = useMemo(() => ({ market: say("market"), agents: say("agents"), money: say("money"), settings: say("settings"), home: say("home"), row: say("row") }), [say]);

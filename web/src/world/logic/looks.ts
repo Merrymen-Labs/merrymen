@@ -4,7 +4,7 @@
  * was never dressed grows a face from the public address, the same one for every visitor (`lookOf`). Rows ask for the
  * faces they draw, a page's worth at a time, and never wait for them: the grown face stands there until the chosen one comes.
  */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { keptLook, lookOf, type Look } from "../look";
 
 const MOST = 60, FRESH_MS = 5 * 60_000, AGAIN_MS = 60_000;
@@ -33,9 +33,18 @@ export function useLooks(slugs: readonly (string | null | undefined)[]): (slug: 
 
 const LOCAL = "merryman.look.v1:", DRAFT = "draft";
 const read = (slug: string): Look | null => { try { const s = localStorage.getItem(LOCAL + slug); return s ? keptLook(JSON.parse(s), slug) : null; } catch { return null; } };
+/** What each agent of the owner wears, as this browser knows it: one answer for the figure, his face in the row and the mirror. */
+const own = new Map<string, Look>(); let putting = 0, changed = 0;
 const write = (slug: string, look: Look) => { try { localStorage.setItem(LOCAL + slug, JSON.stringify(look)); } catch { /* it is worn until the page closes */ } };
-/** The one being dressed before there is an agent. */
-export const draftLook = () => read(DRAFT), keepDraft = (look: Look) => { write(DRAFT, look); tell(); };
+/** The one being dressed before there is an agent. The same object as long as nothing was changed. */
+let drafted: [string, Look] | null = null;
+export function draftLook(): Look | null {
+  let s: string | null = null; try { s = localStorage.getItem(LOCAL + DRAFT); } catch { return drafted?.[1] ?? null; } if (!s) return null;
+  if (drafted?.[0] !== s) { const look = read(DRAFT); if (!look) return null; drafted = [s, look]; } return drafted![1];
+}
+export const keepDraft = (look: Look) => { write(DRAFT, look); tell(); };
+/** The same, and it is heard when it changes. */
+export const useDraftLook = (): Look | null => useSyncExternalStore(hear, draftLook, () => null);
 
 /** "server": everybody sees it. "here": only this browser does, for now. */
 export type Worn = "server" | "here";
@@ -45,16 +54,18 @@ export type MyLook = { look: Look | null; /** Chosen by the owner, or grown from
  * account. Null while nobody knows yet whose agent this is.
  */
 export function useMyLook(seed: string | null, owner: string | null): MyLook {
-  const [mine, setMine] = useState<{ seed: string; look: Look | null } | null>(null);
+  const n = useSyncExternalStore(hear, () => turn, () => 0);
   useEffect(() => {
-    if (!seed) { setMine(null); return; } let off = false; setMine({ seed, look: read(seed) });
-    void fetch("/api/look", { cache: "no-store" }).then(async (r) => { if (!r.ok || off) return; const b = (await r.json()) as { slug?: string | null; look?: unknown }; if (off || (b.slug && b.slug !== seed)) return; if (b.look) { const look = keptLook(b.look, seed); write(seed, look); setMine({ seed, look }); } }).catch(() => {});
+    if (!seed) return; let off = false; if (!own.has(seed)) { const kept = read(seed); if (kept) { own.set(seed, kept); tell(); } }
+    // An answer that was asked for before something new was put on tells what was worn before.
+    const asked = changed, busy = putting > 0;
+    void fetch("/api/look", { cache: "no-store" }).then(async (r) => { if (!r.ok || off) return; const b = (await r.json()) as { slug?: string | null; look?: unknown }; if (off || busy || putting || asked !== changed || (b.slug && b.slug !== seed) || !b.look) return; const look = keptLook(b.look, seed); write(seed, look); own.set(seed, look); tell(); }).catch(() => {});
     return () => { off = true; };
   }, [seed]);
   const wear = useCallback(async (look: Look): Promise<Worn> => {
-    if (!seed) { keepDraft(look); return "here"; } write(seed, look); setMine({ seed, look }); known.set(seed, { look, at: Date.now() }); tell();
-    try { const r = await fetch("/api/look", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ owner, look }) }); return r.ok ? "server" : "here"; } catch { return "here"; }
+    if (!seed) { keepDraft(look); return "here"; } write(seed, look); own.set(seed, look); known.set(seed, { look, at: Date.now() }); changed++; putting++; tell();
+    try { const r = await fetch("/api/look", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ owner, look }) }); return r.ok ? "server" : "here"; } catch { return "here"; } finally { putting--; }
   }, [seed, owner]);
-  const now = mine && mine.seed === seed ? mine.look : null;
+  void n; const now = seed ? own.get(seed) ?? null : null;
   return useMemo(() => ({ look: seed ? now ?? lookOf(seed) : null, chosen: !!now, wear }), [seed, now, wear]);
 }

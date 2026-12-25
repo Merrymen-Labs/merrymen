@@ -4,7 +4,7 @@
  * translated whole or not at all. The server sends only the one language that is read, so nobody waits for the other
  * nine, and what it renders first is what stays.
  */
-import { createContext, Fragment, useContext, useMemo, type ReactNode } from "react";
+import { createContext, Fragment, isValidElement, useContext, useMemo, type ReactNode } from "react";
 
 export type Vars = Record<string, string | number>;
 /** `place.key` → words. Null is English. */
@@ -17,9 +17,20 @@ export function wholly<T extends Record<string, string>>(tongue: Tongue, place: 
   if (!tongue) return en; const own = {} as Record<string, string>; for (const k of Object.keys(en)) { const v = tongue[`${place}.${k}`]; if (!v?.trim()) return en; own[k] = v; } return own as T;
 }
 export const fill = (words: string, vars?: Vars) => vars ? words.replace(/\{(\w+)\}/g, (all, k: string) => (k in vars ? String(vars[k]) : all)) : words;
-/** The same with pieces of page in the holes: a gold word in the middle of a sentence stands where the language wants it. */
+const MARK = /^[.,:;!?…、。，：；！？)”’»]+/;
+/**
+ * The same with pieces of page in the holes: a gold word in the middle of a sentence stands where the language wants it.
+ * It is a small box of its own, and beside a box a line may break: so the full stop or the comma after it is held to it,
+ * or it would stand alone on the next line.
+ */
 export function fillWith(words: string, vars: Record<string, ReactNode>): ReactNode[] {
-  const out: ReactNode[] = []; let last = 0, n = 0; for (const m of words.matchAll(/\{(\w+)\}/g)) { if (!(m[1]! in vars)) continue; if (m.index > last) out.push(words.slice(last, m.index)); out.push(<Fragment key={n++}>{vars[m[1]!]}</Fragment>); last = m.index + m[0].length; } if (last < words.length) out.push(words.slice(last)); return out;
+  const out: ReactNode[] = []; let last = 0, n = 0;
+  for (const m of words.matchAll(/\{(\w+)\}/g)) {
+    if (!(m[1]! in vars)) continue; if (m.index > last) out.push(words.slice(last, m.index)); const it = vars[m[1]!]; last = m.index + m[0].length;
+    const mark = isValidElement(it) && it.type !== Fragment ? words.slice(last).match(MARK)?.[0] : undefined; if (mark) last += mark.length;
+    out.push(mark ? <span key={n++} className="mw-glue">{it}{mark}</span> : <Fragment key={n++}>{it}</Fragment>);
+  }
+  if (last < words.length) out.push(words.slice(last)); return out;
 }
 
 export type Say<T> = ((key: keyof T & string, vars?: Vars) => string) & { with: (key: keyof T & string, vars: Record<string, ReactNode>) => ReactNode[] };

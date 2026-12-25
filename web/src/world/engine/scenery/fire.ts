@@ -229,8 +229,8 @@ class Fire implements Corner {
   private over(w: number, h: number): Shot { const px = Math.min(w / 4.55, h / 1.62), foot = Math.min(46, h * 0.09); return { at: [MX, BASE + 0.2, -0.4], tall: h / px, pitch: 0.3, low: 1 - (foot + px * 0.42) / h }; }
   /** One flag for each. How far it stands from the chalk is its return, in the picture exactly as in the numbers. */
   private plant() {
-    const f = this.field; for (const c of [...f.children]) { f.remove(c); (c as Mesh).geometry.dispose(); (c as unknown as { material: { dispose(): void } }).material.dispose(); } for (const q of this.row) this.points.delete(q.id); for (const k of [...this.points.keys()]) if (k.startsWith("mark:")) this.points.delete(k); this.row = []; const all = this.flags; if (!all?.length) { this.floor.uField.value.w = 0; return; }
-    const g = this.t.stage.goal, q = this.over(g.w, g.h), dist = q.tall / 2 / Math.tan(rad(14)), sin = Math.sin(q.pitch!), cos = Math.cos(q.pitch!), one = 0.34; const sizes = all.map((a) => Math.abs(a.ret)).sort((a, b) => a - b), most = sizes[sizes.length - 1]!, usual = sizes[Math.floor((sizes.length - 1) * 0.85)]!, want = most <= usual * 1.7 ? most : usual;
+    const f = this.field; for (const c of [...f.children]) { f.remove(c); (c as Mesh).geometry.dispose(); (c as unknown as { material: { dispose(): void } }).material.dispose(); } for (const q of this.row) this.points.delete(q.id); for (const k of [...this.points.keys()]) if (k.startsWith("mark:")) this.points.delete(k); this.row = []; const all = this.flags; if (!all) { this.floor.uField.value.w = 0; return; }
+    const g = this.t.stage.goal, q = this.over(g.w, g.h), dist = q.tall / 2 / Math.tan(rad(14)), sin = Math.sin(q.pitch!), cos = Math.cos(q.pitch!), one = 0.34; const sizes = all.map((a) => Math.abs(a.ret)).sort((a, b) => a - b), most = sizes[sizes.length - 1] ?? 0, usual = sizes[Math.floor((sizes.length - 1) * 0.85)] ?? 0, /* where nobody is ranked yet the field is mown and marked all the same, and waits for its first flag */ want = !all.length ? 0.05 : most <= usual * 1.7 ? most : usual;
     // Straight, never bent: five equal steps to each side. Whoever is further out stands on the last one and leans outwards.
     const steps = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50]; this.step1 = steps.find((k) => k * 5 >= want) ?? 100; this.ends = this.step1 * 5; this.floor.uField.value.set(MX, dist, one, 1); this.floor.uEye.value.set(q.at[1], q.at[2], sin, cos);
     const across = (v: number, z: number) => MX + ((v / this.step1) * one * (dist - ((high(MX, z) - q.at[1]) * sin + (z - q.at[2]) * cos))) / dist, rows = Math.min(all.length, this.t.wide() ? 8 : 6), s = new Shape(0.001);
@@ -241,7 +241,7 @@ class Fire implements Corner {
       const top = new Vector3(x + Math.sin(-lean) * tall, y + tall + 0.06, z); this.row.push({ id: a.id, x, z, v: a.ret, top }); this.points.set(a.id, top);
     });
     for (let k = -5; k <= 5; k++) { const z = 0.78, v = Math.round(k * this.step1 * 1000) / 10; this.points.set(`mark:${v}`, new Vector3(across(k * this.step1, z), high(MX, z), z)); }
-    this.solid(s, f, { ink: 1.1, hour: this.open }); this.grown.jump(0.02); this.grown.to = 1;
+    if (all.length) this.solid(s, f, { ink: 1.1, hour: this.open }); this.grown.jump(0.02); this.grown.to = 1;
   }
 
   // ── who is here ───────────────────────────────────────────────────────

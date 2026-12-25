@@ -56,6 +56,8 @@ html[lang|=ko] .mw{word-break:keep-all}html[lang|=ja] .mw :is(.mw-say,.mw-plate-
 /* the finger gets 44 px, the eye only the word */
 .mw-gold::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 .mw-dots{background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--gold) 78%,transparent) 0 42%,transparent 46%) 0 var(--dot-y)/.24em .1em repeat-x}
+/* the full stop after a gold word stays with it; a long word may still break inside */
+.mw-glue{white-space:nowrap}.mw-glue>*{white-space:normal}
 .mw-gold-s{font-weight:650}.mw-gold-s .mw-dots{background-size:.32em .13em}
 @media(hover:hover){.mw-gold:hover .mw-dots{background-image:radial-gradient(circle at 50% 50%,var(--gold) 0 42%,transparent 46%);background-size:.34em .12em}}
 .mw-gold[data-down]{transform:translateY(.07em) scale(1.04,.88);transition-duration:.07s}
