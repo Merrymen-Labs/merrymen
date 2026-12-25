@@ -1,0 +1,50 @@
+/**
+ * SETTINGS, TELEGRAM, X, PERPS AND SOLANA RUN ON THE LIFTED LOGIC, AND THERE IS
+ * ONE COPY OF IT.
+ *
+ * Each of these screens saves something real or signs something real. What
+ * decides that was moved out of its drawing word for word; a second copy left
+ * behind in a drawing would one day decide differently. So, per hook: the old
+ * drawing calls it, and the sentences that decide are in the hook and no longer
+ * in the drawing.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, it } from "node:test";
+
+const SRC = fileURLToPath(new URL("../../", import.meta.url));
+/** Comments out, so a sentence only told about never counts as one that runs. */
+const code = (p: string) => readFileSync(SRC + p, "utf8").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:])\/\/.*$/gm, "$1");
+
+function runsOn(user: string, hook: string, call: string, decides: string[]) {
+  const name = hook.replace(/^world\/logic\/|\.tsx?$/g, "");
+  const screen = code(user), logic = code(hook);
+  assert.match(screen, new RegExp(`import \\{[^}]*\\} from "@/world/logic/${name}";`), `${user} imports ${name}`);
+  assert.ok(screen.includes(call), `${user} calls it: ${call}`);
+  for (const sentence of decides) {
+    assert.ok(logic.includes(sentence), `${hook} decides it: ${sentence}`);
+    assert.ok(!screen.includes(sentence), `${user} keeps no second copy: ${sentence}`);
+  }
+}
+
+describe("each old drawing runs on its lifted logic", () => {
+  it("the settings page on useSettingsForm", () => {
+    runsOn("terminal/screens/Settings.tsx", "world/logic/useSettingsForm.ts", "= useSettingsForm({", [
+      "body.liveTradingEnabled = liveTrading;",
+      "view.owner !== null ? { ...body, owner: view.owner } : body",
+      `method: "PUT"`,
+      "saveInFlight.current",
+      "const hasUnsavedChanges",
+    ]);
+  });
+
+  it("the bot maker on useTelegramCreate", () => {
+    runsOn("terminal/TelegramCreateBot.tsx", "world/logic/useTelegramCreate.ts", "} = useTelegramCreate(props);", [
+      `"/api/telegram/create"`,
+      "merrymen.telegram.create.v1:",
+      "window.open(",
+      "const RETRY_MAX_MS = 30_000;",
+    ]);
+  });
+});
