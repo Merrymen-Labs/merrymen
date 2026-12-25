@@ -92,10 +92,13 @@ describe("paying for an agent, over the wire", () => {
   });
   it("the record cannot be read at all: the same", async () => { await pay(); blind = true; assert.deepEqual(await pay(), { kind: "unsure" }); assert.equal(paid(), 1); });
   it("paid elsewhere longer ago than the record goes, and this page's answer is from before that: the server is asked once more, and nothing is signed", async () => {
-    await pay(); late = 1; for (const now of [1, null]) { counted = now; assert.equal((await pay(1, true)).kind, "gone"); assert.deepEqual([paid(), sent.length], [1, 1], String(now)); }
+    await pay(); late = 1; for (const now of [1, null]) { counted = now; assert.equal((await pay(1, true)).kind, "unsure"); assert.deepEqual([paid(), sent.length], [1, 1], String(now)); }
   });
   it("turned back that long ago, and the server says now that it counted none: the number is paid once", async () => {
     turns = true; await pay(); turns = false; late = 1; counted = 0; assert.equal((await pay(1, true)).kind, "gone"); assert.equal(paid(), 1);
+  });
+  it("turned back that long ago, and the server cannot say just now: nothing is signed, and nobody says that it went", async () => {
+    turns = true; await pay(); turns = false; late = 1; counted = null; assert.deepEqual(await pay(1, true), { kind: "unsure" }); assert.deepEqual([paid(), sent.length], [0, 1]);
   });
   it("too few dollars, or no ETH: nothing is handed over", async () => {
     dollars = PRICE - 1n; assert.deepEqual(await pay(), { kind: "none", why: "dollars" }); dollars = PRICE; ether = 0n; assert.deepEqual(await pay(), { kind: "none", why: "ether" }); assert.equal(sent.length, 0);

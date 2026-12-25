@@ -113,7 +113,7 @@ describe("paying for an agent", () => {
   });
   it("used too long ago to be seen: signed again only when the server has read every payment since", async () => {
     const c = new Chain(); await payOnce(c.till(1, { turn: true }), PRICE); c.age(numberKey(1));
-    assert.deepEqual(await payOnce(c.till(1), PRICE, false), { kind: "gone", tx: null });
+    assert.deepEqual(await payOnce(c.till(1), PRICE, false), { kind: "unsure" });
     assert.deepEqual([c.paid, c.signed], [0, 1]);
     assert.equal((await payOnce(c.till(1), PRICE, true)).kind, "gone");
     assert.equal(c.paid, 1);

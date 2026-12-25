@@ -87,7 +87,7 @@ export async function payOnce(t: Till, price: bigint, fresh = false): Promise<Pa
   if (past.kind === "unknown") return { kind: "unsure" };
   // `fresh` came with the page, and a page can sleep longer than the record goes back: paid from another device meanwhile,
   // this number would be paid twice. So the server is asked once more, now, and only its no lets this be signed.
-  if (past.kind === "old" && !(fresh && (await t.unpaid().catch(() => false)))) return { kind: "gone", tx: null };
+  if (past.kind === "old" && !(fresh && (await t.unpaid().catch(() => false)))) return { kind: "unsure" };
   if (dollars < price) return { kind: "none", why: "dollars" };
   if (ether === 0n) return { kind: "none", why: "ether" };
   /** Nobody said what became of ours, or another one took its place: the record is asked once more. */
