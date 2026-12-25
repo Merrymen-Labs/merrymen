@@ -21,6 +21,7 @@ import { FaceWith, Said, SAID } from "./kit";
 import { shortDay } from "./logic/at";
 import { useShell } from "./logic/useShell";
 import { useAgentsHref } from "./places/agents/last-word";
+import { HandFace } from "./places/first/hand-face";
 import { Middle, useHoldToTalk } from "./places/home/talk/Middle";
 import { Speak, useWords, wholly, type Tongue } from "./words";
 import { WORLD } from "./words-world";
@@ -56,7 +57,7 @@ function House({ solana, perps, stranger }: { solana: boolean; perps: boolean; s
   return (
     <OwnerIs shell={shell}><WiredProvider tenant={shell.account?.session.hosted ? shell.account.session.address : null}><NowIs value={now}><Player>
       <div className="mw f" data-place={here.place} data-page={here.page} data-wide={wide || undefined} data-lay={lay} data-calm={calm || undefined} style={(sent && wide ? { "--wall": lay === "wall" ? "clamp(400px,37vw,520px)" : "0px", "--floor": lay === "wall" ? "112px" : "clamp(256px,31.6svh,312px)" } : { "--wall": `${wall}px`, "--floor": `${ground}px` }) as React.CSSProperties}>
-        <Fence name="him" at={at}><Him /></Fence>
+        <Fence name="him" at={at}><Him /><HandFace /></Fence>
         <Fence name="stage" at={at}><Stage grey={now.s.how.grey && here.place === "home"} words={{ got: say("got"), sold: say("sold"), sent: say("sent") }} /></Fence>
         <Fence name={here.place} at={at} broken={(again) => <Broken again={again} />}><Place /></Fence>
         <Fence name="row" at={at}><Foot /></Fence>
@@ -74,10 +75,10 @@ function Foot() {
 
 /** The lantern burns as long as the permission does. The rope hangs from the signature on, and says "Stopped" only when an account read found nothing left to stop. */
 function Corners() {
-  const { account, mine, stoppedAgent } = useOwner(), { stop, nowMs } = useNow(), say = useWords("world", WORLD), grant = account?.status.grant, until = grant?.expiresAt ? grant.expiresAt * 1000 : null, left = until === null ? null : Math.max(0, Math.ceil((until - nowMs) / 86_400_000));
-  const name = mine?.name ?? stoppedAgent?.name ?? say("mine"), going = stop.phase === "sending" || stop.phase === "accepted";
+  const { account, mine, stoppedAgent } = useOwner(), { go } = useFrame(), { stop, nowMs } = useNow(), say = useWords("world", WORLD), grant = account?.status.grant, until = grant?.expiresAt ? grant.expiresAt * 1000 : null, /* the clock here ticks once a minute, so a permission of thirty days signed just now must not read as thirty-one */ left = until === null ? null : until <= nowMs ? 0 : Math.max(1, Math.ceil((until - nowMs - 120_000) / 86_400_000));
+  const name = mine?.name ?? stoppedAgent?.name ?? say("mine"), going = stop.phase === "sending" || stop.phase === "accepted", /* his permission is being signed at this moment: a stop would be about the old one, so the rope opens the page that says so */ wait = stop.renewing && !going && stop.phase !== "counting";
   return <>
     {grant ? <Lantern left={left} whole={30} state={left === null ? "unknown" : left <= 0 ? "dark" : left <= 3 ? "low" : "lit"} word={left === null ? say("permission") : left <= 0 ? say("over") : say(left === 1 ? "day" : "days", { n: left })} until={until === null ? say("unread") : left ? say("until", { date: shortDay(until) }) : shortDay(until)} href="/grant" /> : <Mark />}
-    {stop.offered ? <Rope word={say(going ? "stopping" : "stop")} label={say("stopLabel", { name })} dead={going} onRing={stop.phase === "counting" ? stop.now : stop.start} /> : stoppedAgent ? <Rope word={say("stopped")} label={say("stopped")} dead onRing={() => {}} /> : account && account.session.hosted && !account.session.address ? <ConnectPlate>{say("connect")}</ConnectPlate> : null}
+    {stop.offered ? <Rope word={say(going ? "stopping" : wait ? "wait" : "stop")} label={say(wait ? "waitLabel" : "stopLabel", { name })} dead={going} pale={going || wait} onRing={stop.phase === "counting" ? stop.now : wait ? () => go("/home#stop") : stop.start} /> : stoppedAgent ? <Rope word={say("stopped")} label={say("stopped")} dead onRing={() => {}} /> : account && account.session.hosted && !account.session.address ? <ConnectPlate>{say("connect")}</ConnectPlate> : null}
   </>;
 }

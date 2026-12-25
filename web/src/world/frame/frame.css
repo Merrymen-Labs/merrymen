@@ -44,21 +44,29 @@ html:has(.f), body:has(.f) { margin: 0; height: 100%; overflow: hidden; overscro
    window the engine will fill. `--u` is one body length there, `--x` and `--b` the point the camera looks at, from the
    left and from below: the same sums as in engine/scenery, so nothing jumps when the one takes over from the other. */
 .fbefore { position: absolute; left: 0; right: 0; top: 0; height: 56svh; z-index: 3; overflow: hidden; container-type: size; pointer-events: none; }
-.f[data-place="market"] .fbefore { height: 34.4svh; } .f[data-wide] .fbefore { right: var(--wall); bottom: var(--floor); height: auto; }
+.fbefore[data-view="market"] { height: 34.4svh; } .fbefore[data-view="field"] { height: 37.4svh; } .fbefore[data-view="coin"] { height: 51svh; } .fbefore[data-view="alone"] { height: 63.6svh; } .f[data-wide] .fbefore { right: var(--wall); bottom: var(--floor); height: auto; }
 .fbefore[data-gone] { opacity: 0; transition: opacity .35s .45s; }
 .fbefore img { --w: var(--sw); --p: var(--sx); --l: var(--sy); --x: 50cqw; position: absolute; left: calc(var(--x) - var(--p) * var(--u)); bottom: calc(var(--b) - var(--l) * var(--u)); width: calc(var(--w) * var(--u)); height: auto; max-width: none; }
-.f[data-place="home"] .fbefore img { --u: max(clamp(148px, (100cqh - 20px - max(36cqh, var(--words, 25svh))) / 1.09, 312px), 100cqw / 2.79); --b: calc(15px + var(--u) * .5); }
-.f[data-place="market"] .fbefore img { --u: clamp(86px, 46cqh, 150px); --x: clamp(56px, 20cqw, 80px); --b: min(26px + max(0px, 100cqh - 300px) * .36, 104px); }
-.f[data-place="agents"] .fbefore img { --u: max(min(100cqw / 2.6, 205px, (100cqh - 16px) / 1.2), 100cqw / 3.39); --b: calc(20px + var(--u) * .5); }
-.f[data-place="money"] .fbefore img { --u: max(min(42cqh, 100cqw / 2.26), 100cqw / 3.28); --b: calc(18px + var(--u) * .5); }
-.f[data-place="settings"] .fbefore img { --u: max(min(56cqh, 100cqw / 2.08), 100cqw / 2.58); --b: calc(15px + var(--u) * .5); }
+.fbefore[data-view="home"] img { --u: max(clamp(148px, (100cqh - 20px - max(36cqh, var(--words, 25svh))) / 1.09, 312px), 100cqw / 2.79); --b: calc(15px + var(--u) * .5); }
+.fbefore[data-view="market"] img { --u: clamp(86px, 46cqh, 150px); --x: clamp(56px, 20cqw, 80px); --b: min(26px + max(0px, 100cqh - 300px) * .36, 104px); }
+.fbefore[data-view="agents"] img { --u: max(min(100cqw / 2.78, 205px, (100cqh - 16px) / 1.2), 100cqw / 3.39); --b: calc(20px + var(--u) * .5); }
+.fbefore[data-view="money"] img { --u: max(min(42cqh, 100cqw / 2.26), 100cqw / 3.28); --b: calc(18px + var(--u) * .5); }
+.fbefore[data-view="settings"] img { --u: max(min(56cqh, 100cqw / 2.08), 100cqw / 2.58); --b: calc(15px + var(--u) * .5); }
+.fbefore[data-view="coin"] img { --u: max(clamp(62px, 24.5cqh, 96px), 100cqw / 7.24); --b: 60cqh; }
+.fbefore[data-view="alone"] img { --u: max(100cqh / 3.01, 100cqw / 2.1); --b: calc(min(44px, 14cqh) + var(--u) * .5); }
+.fbefore[data-view="path"] img { --u: max(min(100cqw / 2, 100cqh / 1.62), 100cqw / 2.5); --b: calc(min(34px, 12cqh) + var(--u) * .5); }
+.fbefore[data-view="field"] img { --u: 100cqw / 4.55; --b: calc(min(46px, 9cqh) + var(--u) * .42); }
 @media (min-width: 900px) {
   .fbefore img { --w: var(--lw); --p: var(--lx); --l: var(--ly); }
-  .f[data-place="home"] .fbefore img { --u: max(372px, 100cqw / 5.16); --b: 250px; }
-  .f[data-place="market"] .fbefore img { --u: clamp(120px, 27.5cqh, 225px); --x: max(150px, 23.5cqw); --b: min(26.5cqh, 230px); }
-  .f[data-place="agents"] .fbefore img { --u: max(min(300px, (100cqh - 16px) / 1.2), 100cqw / 4.66); --b: calc(84px + var(--u) * .55); }
-  .f[data-place="money"] .fbefore img { --u: max(min(38cqh, 100cqw / 3.1), 100cqw / 3.38); --b: calc(74px + var(--u) * .5); }
-  .f[data-place="settings"] .fbefore img { --u: max(min(46cqh, 100cqw / 2.5), 100cqw / 2.79); --b: calc(84px + var(--u) * .5); }
+  .fbefore[data-view="home"] img { --u: max(372px, 100cqw / 5.16); --b: 250px; }
+  .fbefore[data-view="market"] img { --u: clamp(120px, 27.5cqh, 225px); --x: max(150px, 23.5cqw); --b: min(26.5cqh, 230px); }
+  .fbefore[data-view="agents"] img { --u: max(min(100cqw / 3.93, 300px, (100cqh - 16px) / 1.2), 100cqw / 4.66); --b: calc(84px + var(--u) * .55); }
+  .fbefore[data-view="money"] img { --u: max(min(38cqh, 100cqw / 3.1), 100cqw / 3.38); --b: calc(74px + var(--u) * .5); }
+  .fbefore[data-view="settings"] img { --u: max(min(46cqh, 100cqw / 2.5), 100cqw / 2.79); --b: calc(84px + var(--u) * .5); }
+  .fbefore[data-view="coin"] img { --u: max(clamp(100px, 17cqh, 150px), 100cqw / 9.33); --b: 60cqh; }
+  .fbefore[data-view="alone"] img { --u: max(100cqh / 3.12, 100cqw / 3.2); --b: calc(min(120px, 14cqh) + var(--u) * .5); }
+  .fbefore[data-view="path"] img { --u: max(100cqh / 2.84, 100cqw / 3.05); --b: calc(min(96px, 12cqh) + var(--u) * .5); }
+  .fbefore[data-view="field"] img { --u: max(100cqh / 4.6, 100cqw / 4.55); }
 }
 @media (max-width: 899px) and (max-height: 480px) { .fbefore { display: none; } }
 
@@ -98,7 +106,7 @@ html[data-acting] .f:not([data-wide]) .finsky { z-index: 2; } html[data-beat] .f
 /* the strip of evening that stays when the hill has covered everything */
 .fband { position: fixed; left: 0; right: 0; top: 0; z-index: 1; height: calc(86px + env(safe-area-inset-top, 0px)); background: linear-gradient(#33347f, #6b4296); transform: translateY(-120%); transition: transform .26s cubic-bezier(.2, .8, .3, 1); pointer-events: none; } .fband[data-on] { transform: none; pointer-events: auto; }
 .fband svg { position: absolute; left: 0; top: 100%; margin-top: -1px; width: 100%; height: 20px; overflow: visible; } .fband path { fill: #6b4296; } .fband svg::after { content: none; }
-.fband-t { position: absolute; left: 92px; right: 104px; bottom: 6px; min-height: 44px; font: 400 22px/1 var(--big); color: var(--num); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fband-t { position: absolute; left: 142px; right: 104px; bottom: 6px; min-height: 44px; font: 400 22px/1 var(--big); color: var(--num); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ── the row ──────────────────────────────────────────────────────────── */
 .ffoot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; height: var(--row); padding-bottom: env(safe-area-inset-bottom, 0px); transition: transform .22s cubic-bezier(.3, .8, .4, 1); pointer-events: none; }

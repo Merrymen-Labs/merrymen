@@ -111,7 +111,7 @@ export class Drawn implements World {
   }
   /** The camera is there first; he comes into the picture from where he was: running, climbing or falling. */
   private arrive(from: PlaceId, spot: string, soon: boolean) {
-    const c = this.corners.get(this.place)!, me = this.me, s = (this.stand = c.stand(spot)), moved = from !== this.place || !soon; this.frameIt(this.calm); this.stage.hurry(moved ? 10 : 6); this.film?.end(); if (from === this.place && this.toybox?.own) { void this.toybox.leaveAll().then(() => this.settle()); return; } /* only the page has changed: he comes to his feet and goes back by himself */ this.toybox?.give(); this.way?.end(); this.way = null; /* or the last walk goes on pulling him to where he no longer goes */ this.walks.clear(); if (!me) return;
+    const c = this.corners.get(this.place)!, me = this.me, s = (this.stand = c.stand(spot)), moved = from !== this.place || !soon; this.frameIt(this.calm || !this.shown); /* the first picture of all stands: nobody flies through a country they have not seen yet */ this.stage.hurry(moved ? 10 : 6); this.film?.end(); if (from === this.place && this.toybox?.own) { void this.toybox.leaveAll().then(() => this.settle()); return; } /* only the page has changed: he comes to his feet and goes back by himself */ this.toybox?.give(); this.way?.end(); this.way = null; /* or the last walk goes on pulling him to where he no longer goes */ this.walks.clear(); if (!me) return;
     const to = new Vector3(...s.at), root = me.root;
     if (this.calm) { root.position.copy(to); root.rotation.y = s.yaw; c.enter?.(me, spot); this.settle(true); me.still(); return; }
     const self = this, tall = Math.abs(ROUGH[from][1] - ROUGH[this.place][1]) > 3, sign = Math.sign(to.x - root.position.x) || 1;
