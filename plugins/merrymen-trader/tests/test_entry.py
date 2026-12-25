@@ -309,13 +309,15 @@ class Network(unittest.TestCase):
 
     def setUp(self):
         self.calls, self.sleeps = [], []
-        self._open, self._sleep = entry._open_url, entry._sleep
+        self._open, self._sleep, self._now = entry._open_url, entry._sleep, entry.utc_now
         entry._sleep = lambda s: self.sleeps.append(s)
+        # The day of the saved bars, whatever the day is that this runs on: Yahoo keeps them for about 60 days only.
+        entry.utc_now = lambda: DT(2026, 10, 19, 14, 15)
         with open(TSLA) as fh:
             self.body = fh.read()
 
     def tearDown(self):
-        entry._open_url, entry._sleep = self._open, self._sleep
+        entry._open_url, entry._sleep, entry.utc_now = self._open, self._sleep, self._now
 
     def answers(self, *codes):
         seq = list(codes)
