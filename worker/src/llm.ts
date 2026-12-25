@@ -26,6 +26,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { llmProviderById, type LlmProviderInfo } from "../../packages/core/src/index";
+import { modelHosts, onTheHouse } from "./model-hosts";
 import { inTime, modelWaitMs } from "./model-wait";
 import type { ResolvedConfig } from "./settings";
 import { redactSecrets } from "./telegram/agent";
@@ -42,6 +43,8 @@ export interface LlmCreds {
   model: string;
   /** Does this brain accept images (screen vision)? */
   vision: boolean;
+  /** Asked on the house's own key: the host that stands in when this one refuses, if there is one (model-hosts.ts). */
+  house?: { second: LlmCreds | null };
 }
 
 /** Pick the key for a selected provider: groq/anthropic reuse their classic
@@ -79,6 +82,11 @@ function credsFromProvider(p: LlmProviderInfo, cfg: ResolvedConfig): LlmCreds | 
 
 /** Which brain (if any) is armed. Explicit selection wins; else legacy auto. */
 export function resolveLlm(cfg: ResolvedConfig): LlmCreds | null {
+  const creds = credsOf(cfg);
+  return creds && onTheHouse(creds);
+}
+
+function credsOf(cfg: ResolvedConfig): LlmCreds | null {
   const selected = llmProviderById(cfg.llmProvider);
   if (selected) {
     const built = credsFromProvider(selected, cfg);
@@ -351,7 +359,7 @@ function anthropicStructuredReply(creds: LlmCreds, res: Anthropic.Message): Reco
  * before acting. Transport and incomplete structured-output failures throw.
  */
 export async function llmToolCall(creds: LlmCreds, opts: ToolCallOpts): Promise<Record<string, unknown>> {
-  return inTime(creds.provider, modelWaitMs(creds), undefined, (signal) => toolCall(creds, opts, signal));
+  return modelHosts.ask(creds, (host, ms) => inTime(host.provider, ms, undefined, (signal) => toolCall(host, opts, signal)));
 }
 
 type ToolCallOpts = { system: string; messages: ChatMsg[]; tool: ToolSpec; maxTokens?: number };
@@ -462,7 +470,7 @@ export interface AgentTurn {
 
 /** One model turn: text and/or tool calls. Throws on transport error. */
 export async function llmAgentTurn(creds: LlmCreds, opts: AgentTurnOpts): Promise<AgentTurn> {
-  return inTime(creds.provider, modelWaitMs(creds), undefined, (signal) => agentTurn(creds, opts, signal));
+  return modelHosts.ask(creds, (host, ms) => inTime(host.provider, ms, undefined, (signal) => agentTurn(host, opts, signal)));
 }
 
 type AgentTurnOpts = { system: string; messages: AgentMsg[]; tools: ToolSpec[]; maxTokens?: number };
@@ -640,7 +648,7 @@ function temperatureOf(t: number | undefined): number {
 }
 
 export async function llmText(creds: LlmCreds, opts: TextOpts): Promise<string> {
-  return inTime(creds.provider, modelWaitMs(creds), opts.signal, (signal) => plainText(creds, { ...opts, signal }));
+  return modelHosts.ask(creds, (host, ms) => inTime(host.provider, ms, opts.signal, (signal) => plainText(host, { ...opts, signal })), opts.signal);
 }
 
 type TextOpts = { system: string; prompt: string; maxTokens?: number; signal?: AbortSignal; temperature?: number; reasoning?: "off" };
@@ -786,9 +794,17 @@ function streamError(creds: LlmCreds, e: { message?: unknown; code?: unknown }):
  * An error that arrives mid-stream is thrown too — half a reply is not a reply.
  */
 export async function llmTextStream(creds: LlmCreds, opts: StreamOpts, onText: (piece: string) => void): Promise<string> {
+  let begun = false;
+  const pass = (piece: string) => {
+    begun = true;
+    onText(piece);
+  };
   // The time begins anew with every piece: what the owner watches being written is not late.
-  return inTime(creds.provider, modelWaitMs(creds), opts.signal, (signal, still) =>
-    textStream(creds, { ...opts, signal }, onText, still),
+  return modelHosts.ask(
+    creds,
+    (host, ms) => inTime(host.provider, ms, opts.signal, (signal, still) => textStream(host, { ...opts, signal }, pass, still)),
+    opts.signal,
+    () => begun,
   );
 }
 

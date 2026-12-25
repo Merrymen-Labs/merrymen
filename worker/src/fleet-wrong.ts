@@ -31,7 +31,10 @@ export const WRONG_WHY = {
   /** Who pays the network for it. */
   "fee-payer": ["unreachable", "refused", "own-eth", "no-eth"],
   "coin-data": ["on-reserve", "plan", "key", "limit", "unreachable"],
+  /** The language model a worker asks itself, on the house's key. */
   model: ["on-reserve", "billing", "key", "limit", "unreachable", "missing"],
+  /** The one behind the Brain, which has a key of its own; or the Brain. */
+  brain: ["on-reserve", "billing", "key", "limit", "unreachable", "missing"],
   telegram: ["not-polling", "revoked"],
   /** Workers that should run and do not. */
   agents: ["down", "crashing"],
@@ -66,11 +69,13 @@ export const USES = {
   chain: ["house", "reserve", "public", "none"],
   coinData: ["paid", "public", "chain", "none"],
   model: ["first", "second", "none"],
+  brain: ["first", "second", "none"],
 } as const;
 export interface Uses {
   chain?: (typeof USES)["chain"][number];
   coinData?: (typeof USES)["coinData"][number];
   model?: (typeof USES)["model"][number];
+  brain?: (typeof USES)["brain"][number];
   /** Whole percent of the fleet's volume. */
   diskUsedPct?: number;
 }
@@ -96,6 +101,7 @@ function usesOf(v: unknown): Uses {
   if (has(USES.chain, u.chain)) out.chain = u.chain;
   if (has(USES.coinData, u.coinData)) out.coinData = u.coinData;
   if (has(USES.model, u.model)) out.model = u.model;
+  if (has(USES.brain, u.brain)) out.brain = u.brain;
   if (typeof u.diskUsedPct === "number" && Number.isInteger(u.diskUsedPct) && u.diskUsedPct >= 0 && u.diskUsedPct <= 100) out.diskUsedPct = u.diskUsedPct;
   return out;
 }
@@ -202,7 +208,7 @@ export function gather(agents: ReadonlyArray<ReturnType<typeof outsideOf>>): Wro
     return { what, level: RUNS_ON.has(why) ? "watch" : levelOf(e.n, agents.length), since: e.since, why, n: e.n };
   });
   const uses: Record<string, string> = {};
-  for (const key of ["chain", "coinData", "model"] as const) {
+  for (const key of Object.keys(USES)) {
     const said = new Map([...used].filter(([k]) => k.startsWith(`${key}\n`)).map(([k, n]) => [k.slice(key.length + 1), n]));
     if (said.size > 0) uses[key] = most(said);
   }

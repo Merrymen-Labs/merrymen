@@ -95,6 +95,9 @@ describe("what all agents say, as one list", () => {
   it("says what most of them use", () => {
     const uses = (chain: "house" | "public") => ({ wrong: [], uses: { chain } });
     assert.deepEqual(gather([uses("house"), uses("public"), uses("public")]).uses, { chain: "public" });
+    // Everything there is more than one of, also what is added later.
+    const all = Object.fromEntries(Object.entries(USES).map(([k, v]) => [k, v[0]]));
+    assert.deepEqual(gather([{ wrong: [], uses: all }]).uses, all);
   });
 });
 

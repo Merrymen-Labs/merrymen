@@ -750,6 +750,26 @@ script itself: no npm and no `sh -c` on the start path.
   is deleted when the disk is full, so that sales, stops and heartbeats can still
   be written, and made again when there is room. Never delete an agent's
   `merrymen.db` to make room: its journal is nowhere else.
+- **The language model:** a host that refuses the bill, the key or the model is
+  left alone for ten minutes, one that answers nothing for one minute from the
+  second time on and longer each time after that; until then an agent hears the
+  same reason at once. Stops, exits, take-profits and the owner's orders need no
+  model. One call is waited for 60 seconds (`MERRYMEN_MODEL_WAIT_MS`), a tick
+  never longer than 20. A second host stands in while the first one refuses, if
+  you name one. It is asked the same questions, so choose one you would trust
+  with the first one's:
+
+  | Var | Where | Value |
+  |---|---|---|
+  | `MERRYMEN_LLM_SECOND_URL` | orchestrator, and web for the chat | an OpenAI-compatible address, `https://…/v1` |
+  | `MERRYMEN_LLM_SECOND_KEY` | the same | its key |
+  | `MERRYMEN_LLM_SECOND_MODEL` | the same | a model that can call tools |
+  | `BRAIN_LLM_SECOND_BASE_URL` | Brain | the same kind of address |
+  | `BRAIN_LLM_SECOND_API_KEY` | Brain | a key of its own, not one of the fleet's |
+  | `BRAIN_LLM_SECOND_DEEP_MODEL`, `BRAIN_LLM_SECOND_QUICK_MODEL` *(optional)* | Brain | the names `BRAIN_DEEP_MODEL` and `BRAIN_QUICK_MODEL` have there, when they differ |
+
+  Only agents that think on the house's key use them. An owner's own key is
+  never left alone and never replaced, and their questions go nowhere else.
 - **What is wrong right now** is written with every heartbeat, in the column
   `wrong` of `fleet_heartbeat`, and once per change in the log as `wrong| …`.
 
