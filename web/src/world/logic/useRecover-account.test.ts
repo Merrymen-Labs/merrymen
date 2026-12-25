@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { act, createElement } from "react";
 import { privateKeyToAccount } from "viem/accounts";
-import { explorerFor } from "@merrymen/core";
+import { chainForId, explorerFor } from "@merrymen/core";
 import { derivingChain } from "@/lib/canonical-wall-fixture";
 import type { BrowserPlan, BrowserWallet } from "@/lib/recover-client";
 import { json, testDom } from "@/terminal/test-dom";
@@ -200,6 +200,91 @@ describe("an account made with a recovery key", () => {
   });
 });
 
+describe("a recovery key that nothing else knows", () => {
+  const own = async (chainId = 4663) => (await accountOfSigner(legacy, chainId, "spot")).smartAccount;
+  const everywhere = () => net.filter((r) => r.all.includes(LEGACY_KEY.slice(2))).map((r) => `${r.method} ${r.url}`);
+  const visitor = { privyOwner: null, server: null, session: { hosted: true, address: null } };
+
+  it("opens the account it owns, in a browser that has never seen it, and stays here", async () => {
+    await open({ ...visitor, alsoLook: [WIF] });
+    assert.deepEqual([api.hand, api.askForKey], [{ hand: "key", account: null }, true]);
+    await act(async () => { api.setOwnerKey(`  ${LEGACY_KEY} `); });
+    await look();
+    const mine = await own();
+    assert.deepEqual(looked.map((w) => [w.smartAccount, w.ownerKey, w.ownerAccount, w.chainId, w.grantTokens]), [[mine, LEGACY_KEY, undefined, 4663, [WIF]]]);
+    assert.deepEqual([api.smartAccount, api.fromKey, api.fromSignIn, api.error], [mine, true, false, null]);
+    challenge = () => json({ nonce: "n", message: "m" });
+    await send();
+    assert.deepEqual([tickets.length, asked.length], [1, 1]);
+    assert.ok(net.length > 3, "the chain was asked for the address, and the site for its challenge");
+    assert.deepEqual(everywhere(), []);
+    assert.equal(localStorage.length, 0);
+  });
+
+  it("on the network that was chosen", async () => {
+    await open({ ...visitor, initialOwnerKey: LEGACY_KEY });
+    await act(async () => { api.setChainId(46630); });
+    await look();
+    const there = new URL(chainForId(46630).rpcUrls.default.http[0]!).host;
+    assert.deepEqual([...new Set(net.map((r) => new URL(r.url).host))], [there], "asked there, and nowhere else");
+    assert.deepEqual(looked.map((w) => [w.smartAccount, w.chainId]), [[await own(46630), 46630]]);
+  });
+
+  it("is asked for by whoever says they have one, also signed in with email, and opens its own account and not theirs", async () => {
+    save({ ...server, caps: {} });
+    for (const privyOwner of [signedIn, null]) {
+      looked = [];
+      await page.remount(createElement(Probe, { planFn, ask, privyOwner, server, session: { hosted: true, address: me.address }, byKey: true }));
+      await act(async () => { await api.expand(); });
+      await act(async () => {});
+      assert.deepEqual([api.hand?.hand, api.privyOwner, api.askForKey, api.canLook], ["key", null, true, false]);
+      await act(async () => { api.setOwnerKey(LEGACY_KEY); });
+      await look();
+      assert.deepEqual(looked.map((w) => [w.smartAccount, w.ownerKey, w.grantTokens]), [[await own(), LEGACY_KEY, undefined]]);
+    }
+  });
+
+  it("and theirs with all its coins, when the server's account was made with that very key", async () => {
+    await open({ byKey: true, server: { smartAccount: ACCOUNT, chainId: 4663, owner: legacy.address.toLowerCase(), grantTokens: [HANK] }, session: { hosted: true, address: me.address } });
+    await act(async () => { api.setOwnerKey(LEGACY_KEY); });
+    await look();
+    assert.deepEqual([looked.map((w) => [w.smartAccount, w.grantTokens]), api.fromKey], [[[ACCOUNT, [HANK]]], false]);
+  });
+
+  it("without that wish the account the server names stays the one that is meant: another key does not open it", async () => {
+    await open({ server: { smartAccount: ACCOUNT, chainId: 4663, owner: ELSEWHERE }, privyOwner: null, initialOwnerKey: LEGACY_KEY });
+    await look();
+    assert.deepEqual(looked.map((w) => w.smartAccount), [ACCOUNT], "the engine is the one to refuse it, by name");
+  });
+
+  it("is asked for although one's own install stores another one, and that one is told", async () => {
+    context = { hasStoredKey: true, hasBundler: true, smartAccount: ELSEWHERE, chainId: 4663, balances: [{ symbol: "USDG", amount: "20" }] };
+    selfHosted = () => json({ smartAccount: ACCOUNT, ownerAddress: legacy.address, explorer: "https://e", chainId: 4663, balances: [] });
+    await open({ byKey: true, privyOwner: null, server: null, session: { hosted: false, address: null } });
+    assert.deepEqual([api.askForKey, api.known, api.smartAccount, api.balances], [true, false, undefined, []]);
+    await act(async () => { api.setOwnerKey(LEGACY_KEY); });
+    await look();
+    await send();
+    assert.deepEqual(posted, [{ mode: "plan", ownerKey: LEGACY_KEY, chainId: 4663 }, { mode: "sweep", to: DEST, ownerKey: LEGACY_KEY, chainId: 4663 }]);
+  });
+
+  it("that is none says so, and a chain that does not answer is an error without the key in it", async () => {
+    await open(visitor);
+    for (const typed of ["0x1234", `0x${"0".repeat(64)}`, `0x${"f".repeat(64)}`]) {
+      await act(async () => { api.setOwnerKey(typed); });
+      await look();
+      assert.deepEqual([api.error, api.busy, looked], ["that isn't a 32-byte owner key (0x + 64 hex chars).", null, []], typed);
+    }
+    chain.state.down = true;
+    await act(async () => { api.setOwnerKey(LEGACY_KEY); });
+    await look();
+    for (let i = 0; i < 100 && api.busy; i++) await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    assert.ok(api.error);
+    assert.ok(!api.error.toLowerCase().includes(LEGACY_KEY.slice(2)));
+    assert.deepEqual([api.known, api.busy, looked.length], [false, null, 0]);
+  });
+});
+
 describe("the old panel, on the same logic", () => {
   const draw = async (props: Partial<RecoverOptions>) => {
     await page.render(createElement(RecoverPanelView, { privyOwner: signedIn, planFn, ...props }));
@@ -214,6 +299,15 @@ describe("the old panel, on the same logic", () => {
     assert.match(text(), /worked out from your sign-in\. A coin you added yourself may be missing here\./);
     assert.match(text(), /Nothing at the account this sign-in owns\./);
     assert.doesNotMatch(text(), /This account is empty/);
+  });
+
+  it("and so for a key that nothing else knows", async () => {
+    holds = { balances: [] };
+    await draw({ privyOwner: null, initialOwnerKey: LEGACY_KEY });
+    await page.click("check what's in it");
+    assert.match(text(), /worked out from your key\. A coin you added yourself may be missing here\./);
+    assert.match(text(), /Nothing at the account this key owns\./);
+    assert.doesNotMatch(text(), /This account is empty|sign-in owns/);
   });
 
   it("claims neither about an account the server names", async () => {

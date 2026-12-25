@@ -1,5 +1,6 @@
 /**
- * THE ACCOUNT A SIGN-IN OWNS, worked out from its wallet alone.
+ * THE ACCOUNT A SIGN-IN OWNS, worked out from its wallet alone. Or the one a
+ * recovery key opens, when nothing else names it.
  *
  * For an owner who has stopped, in a browser that saved nothing: neither the
  * server nor this page can name the account then, but its address follows from
@@ -21,6 +22,7 @@ export async function accountOfSigner(
   signer: LocalAccount,
   chainId: number,
   wallet: GrantPurpose,
+  who = "that sign-in",
 ): Promise<{ smartAccount: Address; owner: Address }> {
   const chain = chainForId(chainId);
   const publicClient = createPublicClient({ chain, transport: http() });
@@ -36,6 +38,6 @@ export async function accountOfSigner(
     plugins: { sudo: ecdsaValidator },
   });
   // A zero address would be shown as an empty account, and money sent to it is gone.
-  assertDerivedAccount(account.address, "that sign-in does not derive an account");
+  assertDerivedAccount(account.address, `${who} does not derive an account`);
   return { smartAccount: account.address, owner: signer.address };
 }

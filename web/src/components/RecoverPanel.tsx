@@ -44,7 +44,7 @@ export function RecoverPanelView(props: RecoverOptions) {
     open, ctx, loadingCtx, ownerKey, setOwnerKey, chainId, setChainId, plan, to, setTo, busy, result, error,
     expand, checkInBrowser, sweepInBrowser, checkPasted, sweep, clientSide, balances, classHoldings, classVault,
     smartAccount, explorer, activeChain, canSubmit, known, unreadable, ethLeg, empty, blind,
-    privyOwner, fromSignIn,
+    privyOwner, fromSignIn, fromKey,
   } = useRecover(props);
 
   return (
@@ -166,14 +166,14 @@ export function RecoverPanelView(props: RecoverOptions) {
                 </p>
               )}
 
-              {fromSignIn && (
+              {(fromSignIn || fromKey) && (
                 <p className="recover-sub">
-                  This account was worked out from your sign-in. A coin you added yourself may be missing here.
+                  This account was worked out from your {fromKey ? "key" : "sign-in"}. A coin you added yourself may be missing here.
                 </p>
               )}
 
               {empty ? (
-                <p className="recover-sub">{fromSignIn ? "Nothing at the account this sign-in owns." : "This account is empty — nothing to recover."}</p>
+                <p className="recover-sub">{fromSignIn ? "Nothing at the account this sign-in owns." : fromKey ? "Nothing at the account this key owns." : "This account is empty — nothing to recover."}</p>
               ) : blind ? (
                 /* NOT "empty". Every balance read failed, which is a different
                    fact — and telling someone their account is empty because an

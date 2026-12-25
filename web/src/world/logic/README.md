@@ -2398,6 +2398,7 @@ useEffect(() => { void r.expand(); }, []);        // opening reads, it signs not
 | `session` | `{ hosted, address } \| null` | Who is signed in, and whether this is a site for many. Always pass it: a permission saved in this browser then counts only when it is theirs, and on a site for many nothing has to be read before the way out opens |
 | `server` | an account or null | What the server names **for this very wallet**: `knownAccount(account)` from `who-signs.ts`. That is the permission in force or, after a stop, the account that had the last one, with coins to look for. Null is "nobody could name one", never "you have none": the account is worked out from the sign-in then. It is only the newest one, so never say that this is all there is. For Perps it is another account read, see `usePerpsGrant` |
 | `wallet` | `"spot" \| "perps"` | `/withdraw?wallet=perps` is the second |
+| `byKey` | `boolean` | "I have a recovery key": the one typed now says which account this is, whoever is signed in and whatever is saved here |
 | `alsoLook` | `string[]` | Coins to look for besides the known ones, by address: "A coin is missing? Paste its address." It counts for the next look |
 | `ask` | `(words) => boolean \| Promise<boolean>` | Your "Say it back", see below. Without it the browser's own box asks |
 
@@ -2412,7 +2413,7 @@ The door is open to everybody: a stopped owner, a new browser, a visitor with a 
 | `"connect"` | They are signed in with us, and their wallet is not here | "Connect once more, so I can sign." Never a key box. Say it only when `usePrivy().ready` and `useWallets().ready` are both true |
 | `"other-sign-in"` | The account belongs to another email or X | Name both, offer either |
 
-Under each of them, small: "I have a recovery key". It is the same page with `privyOwner: null`, mounted anew.
+Under each of them, small: "I have a recovery key". It is the same page with `byKey: true`, mounted anew: `hand` is `"key"` then, with a box to type it in, also for somebody who is signed in with email.
 
 **Returns: the look**
 
@@ -2424,14 +2425,14 @@ Under each of them, small: "I have a recovery key". It is the same page with `pr
 | `canLook`, `check`, `checkBlocked` | `boolean`, `() => void`, `boolean` | A look may start; it; off while busy. A look signs nothing, so it may start by itself, once |
 | `busy` | `null \| "checking" \| "sweeping"` | What is under way. Nothing is typed meanwhile |
 | `known` | `boolean` | It was looked at. From here on no key box and no network choice: another account is a new mount |
-| `smartAccount`, `fromSignIn` | `string \| undefined`, `boolean` | Which account, whole. `fromSignIn`: it was worked out from the sign-in, so "A coin you added yourself may be missing here." |
+| `smartAccount`, `fromSignIn`, `fromKey` | `string \| undefined`, `boolean` twice | Which account, whole. `fromSignIn`, `fromKey`: nobody named it, it was worked out from the sign-in or from the key, so "A coin you added yourself may be missing here." |
 | `balances` | `{ symbol, amount }[]` | What lies in the account |
 | `classHoldings`, `classVault` | `{ token, symbol, amount }[]`, address or null | What lies in a separate vault and leaves with this press. The vault is emptied into the account first, then the account: two transactions |
 | `otherVaults` | the same, by vault | What lies in yet another vault. **Not in this bag.** Afterwards, once more |
 | `classVaults` | each with `note` | Draw every `note` that is there |
 | `ethLeg` | `{ recoverable, reserve } \| null` | ETH that goes, ETH that stays to pay for it |
 | `unreadable` | `string[]` | What could not be read, **also beside balances**: "I couldn't read {names}. That is not zero." |
-| `empty`, `blind` | `boolean` | Everything was read and there is nothing; or nothing was found and something could not be read. Only `empty` may say "This account is empty.", and only without `openError`. With `fromSignIn`: "Nothing at the account this sign-in owns." |
+| `empty`, `blind` | `boolean` | Everything was read and there is nothing; or nothing was found and something could not be read. Only `empty` may say "This account is empty.", and only without `openError`. With `fromSignIn`: "Nothing at the account this sign-in owns." With `fromKey`: "Nothing at the account this key owns." |
 | `needsGas` | `boolean` | No ETH to pay for it. No bow: the whole address with Copy, and Look again (`check`) |
 | `chainId`, `setChainId`, `activeChain`, `MAINNET`, `TESTNET` | | The network, for experts. It counts only where nothing names the account |
 | `chainExplorer` | `string \| null` | Where to look things up: `{chainExplorer}/address/…`, `/tx/…`. Use this one, not `explorer` |

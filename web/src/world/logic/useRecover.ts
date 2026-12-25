@@ -9,6 +9,8 @@
 import { walletUrl } from "@/lib/wallet-param";
 import { explorerFor, type GrantPurpose } from "@merrymen/core";
 import { useEffect, useRef, useState } from "react";
+import type { LocalAccount } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
 import { listSavedWallets, loadGrant } from "@/lib/session";
 import { isAddr, normalizeAddr } from "@/lib/address";
 import { planFromBrowser, sweepFromBrowser, redact, type BrowserWallet } from "@/lib/recover-client";
@@ -17,7 +19,7 @@ import { privyEnabled } from "@/lib/privy-client";
 import { trustedSavedGrant } from "@/lib/saved-grant-binding";
 import { accountOfSigner } from "./account-of-signer";
 import { mayHaveGone } from "./may-have-gone";
-import { whoSigns, type KnownAccount } from "./who-signs";
+import { whoSigns, type Hand, type KnownAccount } from "./who-signs";
 
 export interface Balance {
   symbol: string;
@@ -112,6 +114,14 @@ export interface SweepRes {
 }
 
 const isKey = (v: string) => /^0x[0-9a-fA-F]{64}$/.test(v.trim());
+/** Whose key this is, or null when it is none: 64 digits are not always one. */
+const ownerOf = (key: string) => {
+  try {
+    return isKey(key) ? privateKeyToAccount(key.trim() as `0x${string}`) : null;
+  } catch {
+    return null;
+  }
+};
 export const MAINNET = 4663;
 export const TESTNET = 46630;
 const NONE: readonly string[] = [];
@@ -129,6 +139,7 @@ export function useRecover({
   planFn = planFromBrowser,
   server = null,
   session = null,
+  byKey = false,
   alsoLook = NONE,
   ask = (words) => window.confirm(words),
 }: {
@@ -154,6 +165,11 @@ export function useRecover({
    * in this browser counts only when it is theirs (trustedSavedGrant).
    */
   session?: { hosted: boolean; address: string | null } | null;
+  /**
+   * "I have a recovery key": the one typed here says which account this is,
+   * whoever is signed in and whatever is saved or stored.
+   */
+  byKey?: boolean;
   /** Coins to look for besides the known ones, by contract address. */
   alsoLook?: readonly string[];
   /**
@@ -195,7 +211,7 @@ export function useRecover({
     // `session` is a new object on every account read; `login` is what it says.
   }, [open, login, wallet]); // eslint-disable-line react-hooks/exhaustive-deps
   const savedHere = () => (login === null || (savedKnown && trust?.theirs) ? loadGrant(wallet) : null);
-  const whose = () =>
+  const whose = (): Hand => byKey ? { hand: "key", account: null } :
     whoSigns({
       server, saved: savedHere(), signIn: signedIn?.account.address ?? null,
       session: privyEnabled() && !!session?.address,
@@ -210,8 +226,8 @@ export function useRecover({
   })();
   /** The wallet that was looked at. What was shown is what is sent. */
   const [looked, setLooked] = useState<BrowserWallet | null>(null);
-  /** Nothing named this account: it was worked out from the sign-in, so coins the owner added by hand may be missing. */
-  const [fromSignIn, setFromSignIn] = useState(false);
+  /** Nothing named this account: it was worked out from the sign-in, or from the key, so coins the owner added by hand may be missing. */
+  const [workedOutFrom, setWorkedOutFrom] = useState<null | "sign-in" | "key">(null);
   /** A press failed, and the money may have gone all the same. Stays until somebody has looked again. */
   const [unsure, setUnsure] = useState(false);
   /** The account has no ETH, and sending costs a little: nothing can leave until some arrives. */
@@ -258,7 +274,8 @@ export function useRecover({
     try {
       const r = await fetch(walletUrl("/api/recover", wallet));
       const answer = (await r.json()) as Ctx | null;
-      if (r.ok && typeof answer?.hasStoredKey === "boolean") read = answer;
+      if (r.ok && typeof answer?.hasStoredKey === "boolean")
+        read = byKey ? { hasStoredKey: false, hasBundler: answer.hasBundler, clientSide: answer.clientSide } : answer;
     } catch {
       /* nobody answered */
     }
@@ -335,7 +352,8 @@ export function useRecover({
     if (!saved) {
       // Not saved here, but the server names the account it should open. The
       // engine refuses any key that opens another one.
-      const named = server?.smartAccount as `0x${string}` | undefined;
+      const theirs = !byKey || ownerOf(key)?.address.toLowerCase() === server?.owner?.toLowerCase();
+      const named = (theirs ? server?.smartAccount : undefined) as `0x${string}` | undefined;
       if (!named) return null;
       const chain = server?.chainId ?? chainId;
       return { purpose: wallet, smartAccount: named, ownerKey: key as `0x${string}`, chainId: chain, grantTokens: coins(named, chain) };
@@ -349,26 +367,33 @@ export function useRecover({
     };
   }
 
-  /** Nothing names the account, so it is the one this sign-in's wallet owns. */
-  async function workedOut(owner: PrivyOwner): Promise<BrowserWallet> {
-    const { smartAccount: account } = await accountOfSigner(owner.account, chainId, wallet);
-    return { purpose: wallet, smartAccount: account, ownerAccount: owner.account, chainId, grantTokens: coins(account, chainId) };
+  /** Nothing names the account, so it is the one this sign-in's wallet, or this key, owns. */
+  async function workedOut(owner: LocalAccount, key?: `0x${string}`): Promise<BrowserWallet> {
+    const { smartAccount: account } = await accountOfSigner(owner, chainId, wallet, key && "that key");
+    return { purpose: wallet, smartAccount: account, ...(key ? { ownerKey: key } : { ownerAccount: owner }), chainId, grantTokens: coins(account, chainId) };
   }
 
   async function checkInBrowser() {
     setError(null);
-    let w = null as BrowserWallet | null;
-    const unnamed = privyOwner && !whose().account && !ctx?.smartAccount;
-    if (unnamed) {
+    const signIn = privyOwner && !whose().account && !ctx?.smartAccount ? privyOwner.account : null;
+    let w = signIn ? null : browserWallet();
+    const key = (ownerKey.trim() || keyHere) as `0x${string}`;
+    const own = signIn ?? (w ? null : ownerOf(key));
+    if (own) {
       setBusy("checking");
       try {
-        w = await workedOut(privyOwner);
+        w = await workedOut(own, signIn ? undefined : key);
       } catch (e) {
-        setError(redact(e));
+        setError(redact(e, key));
         setBusy(null);
         return;
       }
-    } else w = browserWallet();
+    }
+    if (!w && ownerKey.trim()) {
+      setError("that isn't a 32-byte owner key (0x + 64 hex chars).");
+      setBusy(null);
+      return;
+    }
     if (!w) {
       setError(
         "this browser doesn't hold that wallet, so it can't withdraw here. Use `merrymen recover` on the machine with your key.",
@@ -413,7 +438,7 @@ export function useRecover({
         unreadable: b.unreadable,
       } as unknown as PlanRes);
       setLooked(w);
-      setFromSignIn(!!unnamed);
+      setWorkedOutFrom(signIn ? "sign-in" : own ? "key" : null);
       setNeedsGas(b.needsGas);
       setUnsure(false);
       // The one thing that stops a sweep dead, said BEFORE they press it.
@@ -712,6 +737,7 @@ export function useRecover({
   const recover = () => void (clientSide ? sweepInBrowser() : sweep());
   const checkBlocked = busy !== null;
   const recoverBlocked = busy !== null || !canSubmit || !isAddr(to);
+  const fromSignIn = workedOutFrom === "sign-in", fromKey = workedOutFrom === "key";
   /** Something is typed, and it is not an address yet. */
   const addressUnfinished = to.trim().length > 0 && !isAddr(to);
 
@@ -732,6 +758,6 @@ export function useRecover({
     expand, checkInBrowser, sweepInBrowser, checkPasted, sweep, clientSide, balances, classHoldings, classVault,
     classVaults, otherVaults, smartAccount, explorer, activeChain, canSubmit, known, unreadable, ethLeg, empty, blind,
     check, recover, checkBlocked, recoverBlocked, addressUnfinished, hand, privyOwner,
-    keySavedHere, fromSignIn, unsure, needsGas, chainExplorer, openError, askForKey, canLook,
+    keySavedHere, fromSignIn, fromKey, unsure, needsGas, chainExplorer, openError, askForKey, canLook,
   };
 }
