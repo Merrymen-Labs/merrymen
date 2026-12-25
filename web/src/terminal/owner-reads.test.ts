@@ -68,6 +68,25 @@ describe("useOwnBookRead", () => {
     assert.equal(seen, null);
   });
 
+  it("signing out on the owner's page takes the figures in that very render", async () => {
+    // A figure that only an effect clears is painted for one more frame, which
+    // `act` alone hides: so what each commit drew is read before any effect runs.
+    const painted: (number | null | undefined)[] = [];
+    function Page({ slug }: { slug: string | null }) {
+      const own = useOwnBookRead(slug, 0);
+      React.useLayoutEffect(() => { painted.push(own?.figures?.equityUsdg); });
+      return null;
+    }
+    await ui.render(React.createElement(Page, { slug: "alice" }));
+    await answer("alice", json(book(1_125)));
+    assert.equal(painted.at(-1), 1_125);
+    painted.length = 0;
+    await ui.render(React.createElement(Page, { slug: null }));
+    await settle();
+    assert.ok(painted.length > 0);
+    assert.deepEqual([...new Set(painted)], [undefined], "the first commit already shows none");
+  });
+
   it("no slug, no read", async () => {
     await ui.render(React.createElement(Probe, { slug: null, refresh: 0 }));
     await settle();

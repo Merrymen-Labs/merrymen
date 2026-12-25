@@ -97,7 +97,7 @@ function Page({ agent, look, isMine, low, tight, deeds, posts, nowMs, summary, f
     {low && <h1 className="ag-name"><Name name={agent.name} size={tight ? 60 : 72} /></h1>}
     {failed && <p className="ag-warn" role="status">{say(summary ? "partly" : "older")} <Gold small onPress={retry}>{say("retry")}</Gold></p>}
     <Head as={low ? "h2" : "h1"} size="m">{how}</Head>
-    <p className="ag-small ag-facts">{isMine && <span>{say("othersSee")}</span>}{facts && <span>{`${facts[0]!.toUpperCase()}${facts.slice(1)}`}.</span>}{called && <span>{say("calledIt", { name: called })}</span>}{does && <span className="ag-wood">{does}</span>}{x && <span>{glue(say.with("ownerIs", { owner: <Gold small href={x}>{agent.owner}</Gold> }))}</span>}</p>
+    <p className="ag-small ag-facts">{isMine && <span>{say(p.own ? "othersSeeLess" : "othersSee")}</span>}{facts && <span>{`${facts[0]!.toUpperCase()}${facts.slice(1)}`}.</span>}{called && <span>{say("calledIt", { name: called })}</span>}{does && <span className="ag-wood">{does}</span>}{x && <span>{glue(say.with("ownerIs", { owner: <Gold small href={x}>{agent.owner}</Gold> }))}</span>}</p>
     {!isMine && <Listen slug={slug} name={agent.name} look={look} />}
 
     <section className="ag-part ag-return" aria-label={plain(p.returnLabel)}>

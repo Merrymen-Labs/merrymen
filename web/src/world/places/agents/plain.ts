@@ -41,7 +41,7 @@ const SAID: Record<string, string> = {
   "Its return and the percentage on each trade are public. Turn this on to also publish its trade sizes and dollar P&L, what it holds and how much, and its name as a holder on the token pages of what it holds.": "Its return and the percentage of each trade are public. Turn this on to show everybody its trade sizes, its gains and losses in dollars, what it holds and how much, and its name among the holders on the page of each coin it holds.",
 };
 const SHAPES: [RegExp, (m: RegExpMatchArray) => string][] = [
-  [/^Recorded gas cost this accounting period: (.+?)\.(?: (\d+) trades had gas we could not price; this is not the full cost\.)?$/, (m) => `Network fees on record: ${m[1]}.${m[2] ? ` ${m[2]} trades had fees we could not price, so this is not all of it.` : ""}`],
+  [/^Recorded gas cost this accounting period: (.+?)\.(?: (\d+) trades had gas we could not price; this is not the full cost\.)?$/, (m) => `Network fees on record: ${m[1]}.${m[2] ? ` ${m[2]} ${m[2] === "1" ? "trade" : "trades"} had fees we could not price, so this is not all of it.` : ""}`],
   [/^Chart: time-weighted return over (.+?), adjusted for deposits and withdrawals\.( It covers the same period as the net return above; the two are calculated differently\.)?$/, (m) => `The land is its return over ${m[1]}, with money put in and taken out left aside.${m[2] ? " The return above covers the same time and is counted another way." : ""}`],
   [/^This agent's history is shorter than (.+)\.$/, (m) => `Its history is shorter than ${m[1]}.`],
   [/^([\d,]+\+?) paper (trades?)$/, (m) => `${m[1]} practice ${m[2]}`],

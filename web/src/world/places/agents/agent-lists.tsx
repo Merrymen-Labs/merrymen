@@ -9,6 +9,7 @@ import { sizeText, swapRowsOfProfile, type SwapRow } from "@/terminal/swaps";
 import { usd } from "@/lib/format";
 import { pctBps } from "@/terminal/live";
 import { Art, Fold, Gold, Row, Rows, Say as Head } from "../../kit";
+import { exactly } from "../../logic/at";
 import { coinHref } from "../../logic/place";
 import { calledWhat } from "../../logic/shared-name";
 import type { useAgentProfile } from "../../logic/useAgentProfile";
@@ -38,7 +39,7 @@ export function Trades({ p, tokens, nowMs }: { p: Profile; tokens: readonly Live
   const say = useWords("agents", AGENTS), [long, setLong] = useState(FIRST), rows = useMemo(() => (p.recentTrades ? swapRowsOfProfile(p.recentTrades) : []), [p.recentTrades]), [open, ...rest] = p.tradeNotes.filter((x) => /private|only you/i.test(x)).concat(p.tradeNotes.filter((x) => !/private|only you/i.test(x))), privacy = open && /private|only you/i.test(open) ? open : null, notes = privacy ? rest : p.tradeNotes;
   const did = (r: SwapRow) => say(r.side === "buy" ? "bought" : r.side === "sell" ? "sold" : "swapped"), line = (r: SwapRow) => {
     const name = calledWhat(r.symbol, r.displayName), size = sizeText(r, p.showMoney), money = p.showMoney && r.realizedUsd !== null && Number.isFinite(r.realizedUsd) ? `${r.realizedUsd >= 0 ? "+" : "−"}${usd(Math.abs(r.realizedUsd))}` : null, won = r.side === "sell" && r.realizedBps !== null;
-    return <Row key={r.id} title={`${did(r)[0]!.toUpperCase()}${did(r).slice(1)} ${name ?? say("noNameCoin")}`} under={<>{r.at !== null ? agoWords(r.at * 1000, nowMs) : say("noTime")}{r.paper && <>, <span className="ag-wood">{say("practice")}</span></>}{size && `, ${size}`}</>} href={linkOf(tokens, r.symbol)} art={<Coin name={name} wood={r.paper} />} right={won ? (r.paper ? <span className="ag-wood">{pctBps(r.realizedBps!)}</span> : pctBps(r.realizedBps!)) : undefined} rightUnder={won ? money ?? undefined : undefined} tone={won && !r.paper ? (r.realizedBps! < 0 ? "less" : r.realizedBps! > 0 ? "more" : undefined) : undefined} />;
+    return <Row key={r.id} title={`${did(r)[0]!.toUpperCase()}${did(r).slice(1)} ${name ?? say("noNameCoin")}`} under={<>{r.at !== null ? <time dateTime={new Date(r.at * 1000).toISOString()} title={exactly(r.at * 1000)}>{agoWords(r.at * 1000, nowMs)}</time> : say("noTime")}{r.paper && <>, <span className="ag-wood">{say("practice")}</span></>}{size && `, ${size}`}</>} href={linkOf(tokens, r.symbol)} art={<Coin name={name} wood={r.paper} />} right={won ? (r.paper ? <span className="ag-wood">{pctBps(r.realizedBps!)}</span> : pctBps(r.realizedBps!)) : undefined} rightUnder={won ? money ?? undefined : undefined} tone={won && !r.paper ? (r.realizedBps! < 0 ? "less" : r.realizedBps! > 0 ? "more" : undefined) : undefined} />;
   };
   return <Part title={say("trades")}>{p.tradesPhase === "unread" ? <p className="ag-long" role="status">{say("tradesUnread")}</p> : p.tradesPhase === "loading" ? <p className="ag-long">{say("lookingUp")}</p> : !rows.length ? <p className="ag-long">{say("tradesNone")}</p> : <>
     {privacy && <p className="ag-small">{plain(privacy)}</p>}<Rows label={say("trades")}>{rows.slice(0, long).map(line)}</Rows>
