@@ -49,6 +49,7 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { merrymenHome } from "@merrymen/home";
+import { connectPgClient, keptPgClient, type PgClientLike, type PgConnect } from "../../../worker/src/pg-kept";
 import { TOUR_VERSION } from "./tour-version";
 
 // v2 retains existing records. Later revisions have their own namespace in
@@ -106,40 +107,23 @@ export class FileTourStore implements TourStore {
 
 // ── postgres backend ─────────────────────────────────────────────────────────
 
-interface PgClientLike {
-  query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
-}
-
 /**
- * Postgres for the hosted deploy. `pg` is imported at RUNTIME only
- * (webpackIgnore) so the file backend builds with it absent — the same shape as
- * PgLikeStore, and for the same reason.
+ * Postgres for the hosted deploy, on one connection that is replaced when it
+ * dies (pg-kept.ts): the same shape as PgLikeStore, and for the same reason.
  */
 export class PgTourStore implements TourStore {
-  private ready: Promise<PgClientLike> | null = null;
-  constructor(private url: string, private version = TOUR_VERSION, private connect?: () => Promise<PgClientLike>) {}
-  private async client(): Promise<PgClientLike> {
-    if (!this.ready) {
-      this.ready = (async () => {
-        if (this.connect) return this.connect();
-        // @ts-expect-error pg has no types here (runtime-only); webpackIgnore stops the bundler resolving it
-        const pg = (await import(/* webpackIgnore: true */ "pg")) as unknown as {
-          Client: new (c: { connectionString: string }) => PgClientLike & { connect(): Promise<void> };
-        };
-        const c = new pg.Client({ connectionString: this.url });
-        await c.connect();
-        // One row per owner, and the tenant IS the key — so a second dismissal
-        // cannot make a second row, and there is no count to grow unbounded.
-        await c.query(
-          `CREATE TABLE IF NOT EXISTS tour_seen (
-             tenant TEXT PRIMARY KEY,
-             done_at BIGINT NOT NULL
-           )`,
-        );
-        return c;
-      })().catch(error => { this.ready = null; throw error; });
-    }
-    return this.ready;
+  private readonly client: () => Promise<PgClientLike>;
+  constructor(url: string, private version = TOUR_VERSION, connect: PgConnect = connectPgClient) {
+    this.client = keptPgClient(() => connect(url), async (c) => {
+      // One row per owner, and the tenant IS the key — so a second dismissal
+      // cannot make a second row, and there is no count to grow unbounded.
+      await c.query(
+        `CREATE TABLE IF NOT EXISTS tour_seen (
+           tenant TEXT PRIMARY KEY,
+           done_at BIGINT NOT NULL
+         )`,
+      );
+    });
   }
   async done(tenant: `0x${string}`): Promise<boolean> {
     const c = await this.client();

@@ -33,6 +33,7 @@ import path from "node:path";
 import { writeFileAtomicSync } from "./atomic-write";
 import { withSettingsFileLock } from "./settings-file-lock";
 import { merrymenHome } from "./home";
+import { connectPgClient, watchPgClient, type PgClientLike, type PgConnect } from "./pg-kept";
 import { openSecret, requireDek, sealSecret, storeDek } from "./store-crypto";
 import { isGrantPurpose, type GrantPurpose, type MerrymenSettings } from "../../packages/core/src/index";
 
@@ -196,6 +197,14 @@ export interface SettingsStore {
   put(tenant: `0x${string}`, settings: MerrymenSettings): Promise<void>;
   /** A tenant's settings, or null if none stored. */
   get(tenant: `0x${string}`): Promise<MerrymenSettings | null>;
+  /**
+   * MANY TENANTS' SETTINGS IN ONE READ, for a page that shows many agents: one
+   * question instead of one for each. A tenant with nothing stored is null. A
+   * tenant whose settings are there and could not be opened is NOT IN THE MAP,
+   * so a caller cannot take "unread" for "never chose". Throws when the store
+   * itself cannot be read.
+   */
+  getMany(tenants: readonly `0x${string}`[]): Promise<Map<`0x${string}`, MerrymenSettings | null>>;
   /** Every tenant that has stored settings. */
   listTenants(): Promise<`0x${string}`[]>;
   /** Forget a tenant's settings (on kill). */
@@ -347,6 +356,9 @@ export interface VersionedSettings {
 const recordText = (tenant: `0x${string}`, settings: MerrymenSettings): string =>
   JSON.stringify({ tenant, sealed: seal(settings), updatedAt: Math.floor(Date.now() / 1000) } satisfies StoredSettingsRecord, null, 2);
 
+/** The tenants asked for (getMany), each once and as they are stored. */
+const lowered = (tenants: readonly `0x${string}`[]) => [...new Set(tenants.map((t) => t.toLowerCase() as `0x${string}`))];
+
 /** A file's text, or null when there is none. Anything but ENOENT throws: an unreadable file is not an absent one. */
 function readTextOrNull(file: string): string | null {
   try {
@@ -391,6 +403,14 @@ export class FileSettingsStore implements SettingsStore {
     }
     const rec = JSON.parse(raw) as StoredSettingsRecord;
     return unseal(rec.sealed);
+  }
+  async getMany(tenants: readonly `0x${string}`[]): Promise<Map<`0x${string}`, MerrymenSettings | null>> {
+    const out = new Map<`0x${string}`, MerrymenSettings | null>();
+    await Promise.all(lowered(tenants).map(async (t) => {
+      // One that will not open is left out, as the interface says.
+      try { out.set(t, await this.get(t)); } catch { /* unread */ }
+    }));
+    return out;
   }
   async listTenants(): Promise<`0x${string}`[]> {
     try {
@@ -920,9 +940,7 @@ function pgTenant(v: unknown): `0x${string}` | null {
   return v === null || v === undefined ? null : claimKey("tenant", String(v));
 }
 
-export interface PgClientLike {
-  query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
-}
+export type { PgClientLike, PgConnect } from "./pg-kept";
 
 /**
  * CREATE TABLE IF NOT EXISTS, SAFE AGAINST A SECOND SERVICE DOING THE SAME.
@@ -970,19 +988,6 @@ async function addColumnIfAbsent(c: PgClientLike, ddl: string): Promise<void> {
   }
 }
 
-/** Opens the connection. pg in production; a test passes a stand-in. */
-export type PgConnect = (url: string) => Promise<PgClientLike>;
-
-async function connectPg(url: string): Promise<PgClientLike> {
-  // @ts-expect-error pg has no types here (runtime-only); webpackIgnore stops the bundler resolving it
-  const pg = (await import(/* webpackIgnore: true */ "pg")) as unknown as {
-    Client: new (c: { connectionString: string }) => PgClientLike & { connect(): Promise<void> };
-  };
-  const c = new pg.Client({ connectionString: url });
-  await c.connect();
-  return c;
-}
-
 /**
  * Postgres backend for the multi-service hosted deploy. `pg` is imported at
  * RUNTIME only (webpackIgnore) so the file backend builds with it absent; the DEK
@@ -1020,7 +1025,7 @@ export class PgSettingsStore implements SettingsStore {
   constructor(
     private url: string,
     readonly wallet: GrantPurpose,
-    private connect: PgConnect = connectPg,
+    private connect: PgConnect = connectPgClient,
   ) {
     if (!isGrantPurpose(wallet)) throw new Error("Unrecognised wallet purpose");
     this.table = WALLET_SETTINGS_TABLE[wallet];
@@ -1030,14 +1035,20 @@ export class PgSettingsStore implements SettingsStore {
   /**
    * The one connection, opened and nothing more: no table is made on it here.
    * A failed open is forgotten, so the next call opens afresh; concurrent
-   * first callers share one attempt.
+   * first callers share one attempt. ONE THAT DIED LATER IS FORGOTTEN TOO
+   * (watchPgClient): kept, a single restart of Postgres failed every settings
+   * read of this process until somebody restarted it.
    */
   private connection(): Promise<PgClientLike> {
     if (!this.opened) {
-      const started = (this.opened = this.connect(this.url));
-      started.catch(() => {
-        if (this.opened === started) this.opened = null;
-      });
+      const forget = () => {
+        if (this.opened !== started) return;
+        this.opened = null;
+        this.ready = null; // its tables were made on this very connection
+      };
+      const started: Promise<PgClientLike> = this.connect(this.url).then((c) => watchPgClient(c, forget));
+      this.opened = started;
+      started.catch(forget);
     }
     return this.opened;
   }
@@ -1157,6 +1168,22 @@ export class PgSettingsStore implements SettingsStore {
     if (!c) return null;
     const { rows } = await c.query(`SELECT sealed FROM ${this.table} WHERE tenant = $1`, [tenant.toLowerCase()]);
     return rows[0] ? unseal(String(rows[0].sealed)) : null;
+  }
+  async getMany(tenants: readonly `0x${string}`[]): Promise<Map<`0x${string}`, MerrymenSettings | null>> {
+    const asked = lowered(tenants);
+    const out = new Map<`0x${string}`, MerrymenSettings | null>(asked.map((t) => [t, null]));
+    const c = asked.length ? await this.reading() : null;
+    if (!c) return out;
+    const { rows } = await c.query(`SELECT tenant, sealed FROM ${this.table} WHERE tenant = ANY($1)`, [asked]);
+    for (const r of rows) {
+      const tenant = String(r.tenant) as `0x${string}`;
+      try {
+        out.set(tenant, unseal(String(r.sealed)));
+      } catch {
+        out.delete(tenant);
+      }
+    }
+    return out;
   }
   async listTenants(): Promise<`0x${string}`[]> {
     const c = await this.reading();
