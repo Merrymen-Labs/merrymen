@@ -21,18 +21,22 @@ export interface OwnPlan {
   freeDays: number;
   /** Where a payment goes, and in which token. */
   payTo: string;
+  /** How many payments were counted so far. The next one bears the number after it, and one number is paid once (web/src/lib/plan-pay.ts). */
+  paid: number;
+  /** The payments were read within the hour: what was sent before that is counted. */
+  fresh: boolean;
   /** The last payment that was counted. */
   last: { txHash: string; at: number; usd: number } | null;
 }
 
 export async function ownPlan(db: Db | null, s: PlanSettings, owner: string, now: number): Promise<OwnPlan> {
   const said = { price: usd(s.priceUsd6), days: s.days, freeDays: s.freeDays, payTo: s.addresses[0]! };
-  if (!db || !(await planTablesThere(db))) return { state: "unread", until: null, credit: 0, last: null, ...said };
+  if (!db || !(await planTablesThere(db))) return { state: "unread", until: null, credit: 0, paid: 0, fresh: false, last: null, ...said };
   const [o] = await planStandings(db, s, owner, now);
   const last = o!.last ? { txHash: o!.last.txHash, at: o!.last.at, usd: usd(o!.last.usd6) } : null;
-  const { state, until, creditUsd6 } = o!.standing;
-  if (state === "resting" && !(await paymentsRead(db, s, now))) return { state: "unread", until: null, credit: usd(creditUsd6), last, ...said };
-  return { state, until, credit: usd(creditUsd6), last, ...said };
+  const { state, until, creditUsd6 } = o!.standing, paid = o!.payments.length, fresh = await paymentsRead(db, s, now);
+  if (state === "resting" && !fresh) return { state: "unread", until: null, credit: usd(creditUsd6), paid, fresh, last, ...said };
+  return { state, until, credit: usd(creditUsd6), paid, fresh, last, ...said };
 }
 
 export interface FleetPlan {
