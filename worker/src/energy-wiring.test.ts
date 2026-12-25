@@ -105,11 +105,11 @@ describe("the forks that start NEW autonomous work ask", () => {
   it("THE CLASS EXITS NEVER ASK", () => {
     const at = CODE.indexOf("const exits = await proposeClassExits();");
     const loop = CODE.slice(at, CODE.indexOf("const entries: Tick", at));
-    assert.doesNotMatch(loop, /claimEntry|energy/i);
+    assert.doesNotMatch(loop, /claimEntry|claimBuy|buysWait|buysClosed|energy/i);
   });
 
   it("the Snapshot carries the hint only while enforcing", () => {
-    assert.match(CODE, /energy: buysWait\(\) \? \{ entriesLeft: 0 \} : energyNow\.enforce \? \{ entriesLeft: energyNow\.entries\.left \?\? 0 \} : null,/);
+    assert.match(CODE, /energy: waits \? \{ entriesLeft: 0, waits: BUYS_WAIT_WHY\[waits\] \} : energyNow\.enforce \? \{ entriesLeft: energyNow\.entries\.left \?\? 0 \} : null,/);
   });
 
   it("and the Brain's own entry review is braked by the same fact", () => {
@@ -123,7 +123,7 @@ describe("the forks that start NEW autonomous work ask", () => {
  * processIntentLocked) and may say "energy"; what must never appear there is
  * anything that could WITHHOLD an owner's order: the plan, a claim, a refund.
  */
-const GATE = /\benergyNow\b|\benergyWithheld\b|\bclaimEntry\b|\bclaimReview\b|\brefundEntry\b|\bwithholdEntry\b|\btellEnergySpent\b|\bclaimEnergy(For|Notice)?\b|\bgetEnergyDay\b/;
+const GATE = /\benergyNow\b|\benergyWithheld\b|\bclaimEntry\b|\bclaimBuy\b|\bbuysClosed\b|\bclaimReview\b|\brefundEntry\b|\bwithholdEntry\b|\btellEnergySpent\b|\bclaimEnergy(For|Notice)?\b|\bgetEnergyDay\b/;
 
 describe("THE OWNER'S PATHS ARE UNTOUCHED BY THE GATE", () => {
   for (const name of ["submitChatTrade", "submitChatTransfer", "runQueuedCommand", "processIntentLocked"]) {

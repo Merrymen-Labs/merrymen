@@ -239,7 +239,7 @@ import { ownWayOut } from "./own-way-out";
 import { archiveCurrentGrant, grantExpired, grantFilePath, grantKey, loadArmableGrant, loadGrantFile } from "./grant";
 import { hostedKillFromChat } from "./kill-request";
 import { TRADEABLE_CHAIN_ID } from "./preflight";
-import { SELLS_ONLY_FOR_ROOM_NOTICE, SELLS_ONLY_NOTICE, execModeOf, executionBlockerNotice, liveBlockerText, publishedBlocker, publishedMode, sellsOnlyForFeesNotice, type ExecMode, type RefuseRule } from "./exec-mode";
+import { BUYS_WAIT_WHY, SELLS_ONLY_FOR_ROOM_NOTICE, SELLS_ONLY_NOTICE, execModeOf, executionBlockerNotice, liveBlockerText, publishedBlocker, publishedMode, sellsOnlyForFeesNotice, type ExecMode, type RefuseRule } from "./exec-mode";
 import { RailAccount } from "./rail-account";
 import { limitsFromGrant } from "./limits";
 import {
@@ -15459,6 +15459,7 @@ async function main() {
         },
       ]),
     );
+    const waits = buysWait();
     const snap: Snapshot = {
       cashUsdg: balances.cashUsdg,
       vaultUsdg: balances.vaultUsdg,
@@ -15500,8 +15501,8 @@ async function main() {
       // agent may still start on its own. A hint the strategist reads so it
       // does not pay for a window that could only buy; the rule is the hard
       // filter below. Null — not limited — whenever the gate is not enforcing.
-      // None while its buys wait for a reason of ours.
-      energy: buysWait() ? { entriesLeft: 0 } : energyNow.enforce ? { entriesLeft: energyNow.entries.left ?? 0 } : null,
+      // None while its buys wait for a reason of ours, and then it says which.
+      energy: waits ? { entriesLeft: 0, waits: BUYS_WAIT_WHY[waits] } : energyNow.enforce ? { entriesLeft: energyNow.entries.left ?? 0 } : null,
       // And what it will refuse to BUY at all (`asset-allowlist`, `no-exit`),
       // from the very limits checkPolicy judges — so a leg the key cannot sell
       // back is skipped, not proposed and refused every tick (entry-gates.ts).
