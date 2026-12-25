@@ -68,7 +68,7 @@ export class Body {
   /** Which of this body's bones each bone of the library is. */
   readonly map: number[];
 
-  constructor(readonly name: BodyName, file: ArrayBuffer, readonly paint: Texture, readonly parts: Texture, readonly moves: Moves) {
+  constructor(readonly name: BodyName, file: ArrayBuffer, /** Larger once a wide window has asked for it. */ public paint: Texture, readonly parts: Texture, readonly moves: Moves) {
     const { n, full, lite } = shapes(file); this.full = full; this.lite = lite;
     this.names = n.names; this.par = n.par; this.face = n.face; this.swing = n.swing; this.ref = n.ref;
     this.pos = new Float32Array(n.pos.flat());
@@ -84,24 +84,7 @@ export class Body {
   at(bone: string): number { const i = this.index.get(bone); if (i === undefined) throw new Error(`${this.name} has no bone called ${bone}`); return i; }
 }
 
-/** Pictures come through an image element: the content policy lets those load and refuses a fetched blob. */
-export function picture(url: string, colour: boolean): Promise<Texture> {
-  return new Promise((ok, no) => {
-    const im = new Image();
-    im.decoding = "async";
-    im.onload = () => {
-      const t = new Texture(im);
-      t.flipY = false; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = colour ? 4 : 1;
-      if (colour) t.colorSpace = SRGBColorSpace;
-      t.needsUpdate = true;
-      ok(t);
-    };
-    im.onerror = () => no(new Error("a picture did not arrive"));
-    im.src = url;
-  });
-}
-export async function bytes(url: string): Promise<ArrayBuffer> {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error("a file did not arrive");
-  return r.arrayBuffer();
+/** Paint, or the map of its parts, as the graphics card takes it. */
+export function sheet(im: ImageBitmap | HTMLImageElement, colour: boolean): Texture {
+  const t = new Texture(im); t.flipY = false; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = colour ? 4 : 1; if (colour) t.colorSpace = SRGBColorSpace; t.needsUpdate = true; return t;
 }

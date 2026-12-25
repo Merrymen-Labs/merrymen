@@ -13,7 +13,7 @@ const box = (g: BufferGeometry) => new Box3().setFromBufferAttribute(g.getAttrib
 test("a body stays within what a phone can carry", () => {
   for (const n of NAMES) {
     const b = realBody(n); assert.ok(b.full.index!.count / 3 <= 26_000, `${n}: ${b.full.index!.count / 3} triangles`); assert.ok(b.lite.index!.count / 3 <= 8_000, `${n}: ${b.lite.index!.count / 3} triangles in the light one`);
-    assert.ok(weighs(`${n}.bin`) <= 350 * KB, `${n}.bin`); assert.ok(weighs(`${n}-lite.bin`) <= 120 * KB, `${n}-lite.bin`); assert.ok(weighs(`${n}.webp`) <= 280 * KB, `${n}.webp`); assert.ok(weighs(`${n}-parts.webp`) <= 40 * KB, `${n}-parts.webp`);
+    assert.ok(weighs(`${n}.bin`) <= 350 * KB, `${n}.bin`); assert.ok(weighs(`${n}-lite.bin`) <= 120 * KB, `${n}-lite.bin`); assert.ok(weighs(`${n}.webp`) <= 280 * KB, `${n}.webp`); assert.ok(weighs(`${n}-parts.webp`) <= 40 * KB, `${n}-parts.webp`); assert.ok(weighs(`${n}-s.webp`) <= 125 * KB && weighs(`${n}-s.webp`) < weighs(`${n}.webp`) * 0.75, `${n}-s.webp: what a phone is sent`);
   }
   assert.ok(weighs("moves.bin") <= 240 * KB, "every movement there is, once");
   // The painted world, for those who can least afford to wait.

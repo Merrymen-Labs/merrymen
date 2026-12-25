@@ -156,7 +156,7 @@ function shadeOn(o: Order, pieces: { ix: ArrayLike<number>; at: Float32Array }[]
 export function pageReader(): Reader {
   const kept = new WeakMap<object, Map<number, Pix>>(), c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true })!;
   return (picture, side) => {
-    const im = picture as HTMLImageElement, art = typeof HTMLImageElement !== "undefined" && im instanceof HTMLImageElement, had = art ? kept.get(im)?.get(side) : undefined; if (had) return had;
+    const im = picture as HTMLImageElement, art = (typeof HTMLImageElement !== "undefined" && im instanceof HTMLImageElement) || (typeof ImageBitmap !== "undefined" && picture instanceof ImageBitmap), had = art ? kept.get(im)?.get(side) : undefined; if (had) return had;
     c.width = c.height = side; g.clearRect(0, 0, side, side); g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, side, side); const p: Pix = { w: side, h: side, d: g.getImageData(0, 0, side, side).data }; if (art) { let k = kept.get(im); if (!k) kept.set(im, (k = new Map())); k.set(side, p); } return p;
   };
 }
