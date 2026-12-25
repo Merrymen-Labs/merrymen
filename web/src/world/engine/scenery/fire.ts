@@ -194,15 +194,24 @@ class Fire implements Corner {
     return { at: [CX + (l + r) / 2, BASE + 0.42, FZ], tall: g.h / px, pitch: 0.27, low: 1 - (foot + px * (wide ? 0.55 : 0.5)) / g.h };
   }
   stand(at: string): Stand {
-    const spot = (["path", "page", "field"].includes(at) ? at : "") as Spot, moved = spot !== this.spot || !this.me; this.spot = spot; this.place(); let s: Stand;
-    // Somebody else's page or news: yours waits where nobody looks, and is not drawn.
-    const away = (x: number, z: number): Stand => { const q = this.shot(spot), half = (q.tall * this.t.stage.goal.w) / this.t.stage.goal.h / 2 + 0.7; return { at: [x + half, 0.5 + high(x + half, z), z], yaw: -0.6, does: "idle", mood: "calm" }; }, mine = !this.asked.length || !!this.asked[0]!.mine;
-    if (spot === "path") { const x = PX + 0.24, z = 0.16; s = mine ? { at: [x, 0.5 + high(x, z), z], yaw: -0.1, does: "idle", mood: "bright" } : away(PX, z); }
-    else if (spot === "page") { const rests = this.asked[0]?.doing === "asleep", z = rests ? -0.52 : -0.12; s = mine ? { at: [GX, 0.5 + high(GX, z), z], yaw: 0.06, does: rests ? "sit" : "idle", mood: rests ? "sleep" : "calm" } : away(GX, z); }
-    else if (spot === "field") { const g = this.t.stage.goal, q = this.over(g.w, g.h), z = 0.3, dist = q.tall / 2 / Math.tan(rad(14)), half = ((q.tall * g.w) / g.h / 2) * (dist - (z - q.at[2]) * Math.cos(q.pitch!) - 0.3 * Math.sin(q.pitch!)) / dist, x = MX - half + 0.25; s = { at: [x, 0.5 + high(x, z), z], yaw: 0.85, does: "idle", mood: "calm", sees: this.watch.set(MX, 0.7, -1.4) }; }
-    else { const [x, z, yaw] = this.places[0]!, X = CX + x, Z = FZ + z; s = { at: [X, 0.5 + high(X, Z), Z], yaw: rad(yaw), does: "sit", mood: "calm", sees: this.mySees }; }
+    const spot = (["path", "page", "field"].includes(at) ? at : "") as Spot, moved = spot !== this.spot || !this.me; this.spot = spot; this.place(); const s = (this.last = this.where()), me = this.me; if (me) me.root.visible = this.ours;
     // From one of the four places to the next is a long walk. Its last steps are enough.
-    const me = this.me; if (me) me.root.visible = mine || spot === "field" || spot === ""; if (me && moved && spot !== "") this.free(); if (me && moved) { const [x, y, z] = s.at, dx = x - me.root.position.x; if (Math.abs(dx) > 2.6) { me.root.position.set(x - Math.sign(dx) * 1.35, y, z); me.still(); } } return s;
+    if (me && moved && spot !== "") this.free(); if (me && moved) { const [x, y, z] = s.at, dx = x - me.root.position.x; if (Math.abs(dx) > 2.6) { me.root.position.set(x - Math.sign(dx) * 1.35, y, z); me.still(); } } return s;
+  }
+  private last: Stand | null = null;
+  /** Is somebody of the owner's own in this picture? Whoever only visits has no agent, and nobody may stand in for one. */
+  private get ours() { const a = this.asked, own = a.some((s) => s.mine); return this.spot === "field" ? own : this.spot === "" ? !a.length || own : !a.length || !!a[0]!.mine; }
+  private where(): Stand {
+    // Somebody else's page or news, or a visitor's fire: yours waits where nobody looks, and is not drawn.
+    const spot = this.spot, ours = this.ours, away = (x: number, z: number): Stand => { const q = this.shot(spot), half = (q.tall * this.t.stage.goal.w) / this.t.stage.goal.h / 2 + 0.7; return { at: [x + half, 0.5 + high(x + half, z), z], yaw: -0.6, does: "idle", mood: "calm" }; };
+    if (spot === "path") { const x = PX + 0.24, z = 0.16; return ours ? { at: [x, 0.5 + high(x, z), z], yaw: -0.1, does: "idle", mood: "bright" } : away(PX, z); }
+    if (spot === "page") { const rests = this.asked[0]?.doing === "asleep", z = rests ? -0.52 : -0.12; return ours ? { at: [GX, 0.5 + high(GX, z), z], yaw: 0.06, does: rests ? "sit" : "idle", mood: rests ? "sleep" : "calm" } : away(GX, z); }
+    if (spot === "field") { if (!ours) return away(MX, 0.3); const g = this.t.stage.goal, q = this.over(g.w, g.h), z = 0.3, dist = q.tall / 2 / Math.tan(rad(14)), half = ((q.tall * g.w) / g.h / 2) * (dist - (z - q.at[2]) * Math.cos(q.pitch!) - 0.3 * Math.sin(q.pitch!)) / dist, x = MX - half + 0.25; return { at: [x, 0.5 + high(x, z), z], yaw: 0.85, does: "idle", mood: "calm", sees: this.watch.set(MX, 0.7, -1.4) }; }
+    if (!ours) return away(CX, FZ); const [x, z, yaw] = this.places[0]!, X = CX + x, Z = FZ + z; return { at: [X, 0.5 + high(X, Z), Z], yaw: rad(yaw), does: "sit", mood: "calm", sees: this.mySees };
+  }
+  /** Who sits here was only said after the picture stood: yours appears, or goes, without a word. */
+  private yours() {
+    const me = this.me, s = this.last; if (!me || !s || me.root.visible === this.ours) return; me.root.visible = this.ours; Object.assign(s, this.where()); me.root.position.set(...s.at); me.root.rotation.y = s.yaw; me.play(s.does, { soft: 0.01 }); me.feel(s.mood ?? "calm"); me.still();
   }
   private readonly watch = new Vector3();
   /** Yours puts everything out of their hands, because they are going somewhere. */
@@ -232,8 +241,8 @@ class Fire implements Corner {
   /** At the fire everybody who is named has a seat. On the path and on the rise the first one stands there alone. */
   cast(seats: Seat[]) { this.asked = seats; this.place(); }
   private place() {
-    if (this.spot === "path" || this.spot === "page") { const one = this.asked[0], q = this.solo; if (!one || one.mine) { if (q) this.end(q); this.solo = null; if (one) this.mine = one.id; return; } const key = this.spot; if (q && q.seat.id === one.id && q.place === (key === "path" ? -1 : -2)) { q.seat = one; this.mood(q); return; } if (q) this.end(q); this.solo = this.alone(one, key); if (this.me) { this.me.root.position.x += 6; this.me.root.visible = false; } return; }
-    if (this.solo) { this.end(this.solo); this.solo = null; } if (this.spot === "") this.seat();
+    if (this.spot === "path" || this.spot === "page") { const one = this.asked[0], q = this.solo; if (!one || one.mine) { if (q) this.end(q); this.solo = null; if (one) this.mine = one.id; this.yours(); return; } const key = this.spot; if (q && q.seat.id === one.id && q.place === (key === "path" ? -1 : -2)) { q.seat = one; this.mood(q); return; } if (q) this.end(q); this.solo = this.alone(one, key); if (this.me) { this.me.root.position.x += 6; this.me.root.visible = false; } return; }
+    if (this.solo) { this.end(this.solo); this.solo = null; } if (this.spot === "") this.seat(); this.yours();
   }
   private alone(seat: Seat, where: "path" | "page"): Guest { const path = where === "path", x = path ? PX + 0.24 : GX, z = path ? 0.16 : seat.doing === "asleep" ? -0.52 : -0.12, g = this.make(seat, path ? -1 : -2, new Vector3(x, 0.5 + high(x, z), z), path ? -0.1 : 0.06, false); this.points.set(seat.id, g.top); this.touch.set(seat.id, g.hips); return g; }
   private seat() {
@@ -317,7 +326,7 @@ class Fire implements Corner {
 
   // ── coming and going ──────────────────────────────────────────────────
   enter(me: Actor, spot: string) {
-    this.me = me; const u = this.t.stage.light.u; this.kept ??= { sun: u.uSun.value.clone(), lit: u.uLit.value.clone(), shade: u.uShade.value.clone(), to: u.uRimTo.value.clone(), rim: u.uRim.value.clone() }; this.t.stage.look({ ...this.shot(spot), eager: 6 }); const g = this.guests.get(this.mine); if (g) this.mood(g);
+    this.me = me; const u = this.t.stage.light.u; this.kept ??= { sun: u.uSun.value.clone(), lit: u.uLit.value.clone(), shade: u.uShade.value.clone(), to: u.uRimTo.value.clone(), rim: u.uRim.value.clone() }; this.t.stage.look({ ...this.shot(spot), eager: 6 }); const g = this.guests.get(this.mine); if (g) this.mood(g); me.root.visible = this.ours;
   }
   leave() { this.hush(); this.due = null; this.put(); const g = this.guests.get(this.mine); if (g) { g.scarf?.removeFromParent(); g.scarf = null; } this.free(); if (this.me) this.me.root.visible = true; this.me = null; const u = this.t.stage.light.u, k = this.kept; if (k) { u.uSun.value.copy(k.sun); u.uLit.value.copy(k.lit); u.uShade.value.copy(k.shade); u.uRimTo.value.copy(k.to); u.uRim.value.copy(k.rim); this.kept = null; } }
 

@@ -6,11 +6,11 @@
  * throws a long shadow away from it, and it breathes.
  */
 import {
-  AddEquation, BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, Points, ShaderMaterial, Vector3, Vector4,
+  AddEquation, BackSide, BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, Points, ShaderMaterial, Vector2, Vector3, Vector4,
 } from "three";
 import { Light } from "../ink";
 import { Air, BUMPS, LIGHTS, OUT, TONE } from "../paper";
-import { noise, seeded, type Shape } from "../shape";
+import { noise, seeded, Shape } from "../shape";
 import type { Stage } from "../stage";
 import { blend } from "./land";
 
@@ -268,4 +268,135 @@ export function dusk(air: Air, w: number, h: number, o: { sky: [at: number, colo
         float h1 = uHill + 0.42 * bumps(vec2(p.x * 0.42 + 3.0, 1.0)) + 0.05 * bumps(vec2(p.x * 5.0, 2.0)), h2_ = uHill - 0.18 + 0.38 * bumps(vec2(p.x * 0.6 + 9.0, 4.0)) + 0.09 * bumps(vec2(p.x * 7.0, 5.0)); c = mix(c, uH1, 1.0 - smoothstep(h1 - 0.012, h1 + 0.012, p.y)); c = mix(c, uH2, 1.0 - smoothstep(h2_ - 0.012, h2_ + 0.012, p.y));
         float g = dot(c, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor = vec4(mix(c, vec3(g), uGrey), 1.0); ${OUT} }` });
   const mesh = new Mesh(g, m); mesh.frustumCulled = false; return mesh;
+}
+
+// ── the market's sky ──────────────────────────────────────────────────────
+/** How far a lantern or a kite of width 1 reaches over and under its middle. */
+export const REACH: [up: number, down: number][] = [[0.56, 0.62], [0.68, 0.74], [0.64, 0.66], [0.6, 0.68], [0.52, 1.18]];
+export const KITE = 4;
+const PAPER = "#ffffff", LACQUER = "#4a2740", SILK = "#00ff00";
+/** Four shapes of lantern and a kite, each one wide. White is paper and takes the pattern; pure green is silk in the second colour; the rest is what it looks like. */
+export function skyThing(k: number): BufferGeometry {
+  const s = new Shape(0), tassel = (y: number, r = 1) => { s.sway = 0; s.down(0, y, 0).ball(0.03 * r, "#ffd27a", 7, 5).up(); s.rope([[0, y, 0], [0, y - 0.07, 0], [0, y - 0.15, 0]], (t) => 0.012 + 0.022 * t, SILK, 6, 4); };
+  if (k === 0 || k === 1) {
+    const H = k ? 0.56 : 0.44, R = k ? 0.4 : 0.5, n = k ? 9 : 7, line: [number, number][] = []; for (let i = 0; i <= n * 2; i++) { const t = i / (n * 2); line.push([R * Math.sin(Math.PI * (0.125 + 0.75 * t)) ** (k ? 0.5 : 0.78) * (i % 2 ? 1 : 0.95), (t * 2 - 1) * H]); }
+    s.pot(line, PAPER, 22); s.down(0, H - 0.012, 0).pot([[R * 0.62, 0], [R * 0.6, 0.05], [R * 0.4, 0.07], [0, 0.075]], LACQUER, 14).up(); s.down(0, -H + 0.012, 0).pot([[0, -0.075], [R * 0.4, -0.07], [R * 0.6, -0.05], [R * 0.62, 0]], LACQUER, 14).up(); s.rope([[-0.07, H + 0.05, 0], [-0.05, H + 0.11, 0], [0.05, H + 0.11, 0], [0.07, H + 0.05, 0]], 0.012, LACQUER, 5, 8); tassel(-H - 0.06);
+  } else if (k === 2) {
+    s.pot([[0.27, -0.46], [0.3, -0.38], [0.37, -0.18], [0.46, 0.06], [0.5, 0.24], [0.47, 0.39], [0.36, 0.5], [0.18, 0.565], [0, 0.58]], PAPER, 18); s.down(0, -0.475, 0).pot([[0.25, 0], [0.285, 0], [0.285, 0.035], [0.25, 0.035], [0.25, 0]], LACQUER, 18).up();
+    s.rope([[-0.26, -0.46, 0], [0, -0.475, 0], [0.26, -0.46, 0]], 0.01, LACQUER, 5, 6); s.down(0, -0.47, 0).pot([[0, -0.02], [0.05, 0.0], [0.06, 0.04], [0.03, 0.1], [0, 0.17]], "#fff0a8", 8).up(); s.rope([[0, -0.47, 0], [0, -0.56, 0], [0, -0.64, 0]], 0.01, LACQUER, 5, 3);
+  } else if (k === 3) {
+    // Six panes in a frame.
+    const ring: [number, number][] = [[0.2, -0.46], [0.5, -0.1], [0.5, 0.14], [0.24, 0.47]], at = (i: number, j: number): Point => { const a = (i / 6) * 6.28318 + 0.5236, [r, y] = ring[j]!; return [Math.sin(a) * r, y, Math.cos(a) * r]; };
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) { const [a, b, c, d] = [at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)]; s.sheet(1, 1, (u, v) => [0, 1, 2].map((q) => (a[q]! * (1 - u) + b[q]! * u) * (1 - v) + (c[q]! * (1 - u) + d[q]! * u) * v) as Point, PAPER); s.rope([a, [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2], c], 0.013, LACQUER, 4, 2); s.rope([a, [(a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2], b], 0.013, LACQUER, 4, 2); }
+    s.down(0, 0.46, 0).pot([[0.26, 0], [0.25, 0.04], [0.12, 0.09], [0, 0.1]], LACQUER, 6).up(); s.down(0, -0.47, 0).pot([[0, -0.05], [0.14, -0.04], [0.22, 0], [0.2, 0.02]], LACQUER, 6).up(); tassel(-0.52);
+  } else {
+    const M: Point = [0, 0.12, 0.05], T: Point = [0, 0.5, -0.01], B: Point = [0, -0.62, -0.01], L: Point = [-0.5, 0.12, -0.07], R: Point = [0.5, 0.12, -0.07];
+    const pane = (end: Point, side: Point, tone: string) => { s.sheet(5, 5, (u, v) => { const q = u * (1 - v); return [0, 1, 2].map((i) => (M[i]! + (end[i]! - M[i]!) * v) * (1 - q) + side[i]! * q) as Point; }, tone); };
+    pane(T, L, PAPER); pane(T, R, SILK); pane(B, L, SILK); pane(B, R, PAPER); s.rope([T, M, B], 0.011, LACQUER, 5, 6); s.rope([L, [-0.25, 0.12, 0.0], M, [0.25, 0.12, 0.0], R], 0.011, LACQUER, 5, 8);
+    const sway = (p: Vector3) => Math.min(1, Math.max(0, (-0.6 - p.y) * 1.9)), tail = (t: number): Point => [0.05 * Math.sin(t * 7), -0.62 - t * 0.54, 0]; s.sheet(1, 9, (u, v) => { const [x, y] = tail(v); return [x + (u - 0.5) * 0.024, y, 0]; }, LACQUER, { sway });
+    for (const [t, c] of [[0.32, SILK], [0.64, PAPER], [0.97, SILK]] as const) { const [x, y] = tail(t); for (const e of [-1, 1]) s.sheet(1, 1, (u, v) => [x + e * u * 0.105, y + (v - 0.5) * (0.02 + u * 0.12) + u * 0.018, 0.006], c, { sway }); }
+  }
+  return s.geometry();
+}
+/** What one thing in the sky is painted with. `uBurn` is how brightly it burns, 0 to 1. */
+export function skyPaint(light: Light, air: Air, o: { kite: boolean; colours: [string, string, string]; cut: number; seed: number }) {
+  const own = { uA: { value: new Color(o.colours[0]) }, uB: { value: new Color(o.colours[1]) }, uC: { value: new Color(o.colours[2]) }, uCut: { value: o.cut }, uN: { value: 4 + (o.seed % 4) }, uTurn: { value: ((o.seed >>> 3) % 63) / 10 }, uBurn: { value: 0 }, uKite: { value: o.kite ? 1 : 0 }, uPhase: { value: ((o.seed >>> 7) % 63) / 10 }, uFly: { value: 1 }, uWide: { value: 1.25 } };
+  const FLOWN = /* glsl */ `attribute float aSway; uniform float uTime, uPhase, uFly; vec3 flown(vec3 p) { float k = aSway * uFly, t = uTime * 2.4 + uPhase - p.y * 5.0; return p + vec3(sin(t) * 0.12, 0.0, cos(t * 0.8) * 0.08) * k; }`;
+  const fill = new ShaderMaterial({ uniforms: { ...light.u, ...air.u, ...own }, vertexColors: true, side: DoubleSide,
+    vertexShader: /* glsl */ `${FLOWN} varying vec3 vN, vE, vC, vL, vW; void main(){ vC = color; vL = position; vec4 w = modelMatrix * vec4(flown(position), 1.0); vW = w.xyz; vN = mat3(modelMatrix) * normal; vE = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: /* glsl */ `${TONE} uniform vec3 uA, uB, uC, uRim, uRimTo; uniform float uCut, uN, uTurn, uBurn, uKite, uTime, uPhase; varying vec3 vN, vE, vC, vL, vW;
+      float hard(float x) { float w = fwidth(x) * 0.8 + 1e-5; return smoothstep(-w, w, x); }
+      // Six ways to cut paper, counted and turned by the address.
+      float cutOut(vec3 p) {
+        float a = uKite > 0.5 ? p.x * 3.4 + 0.4 : atan(p.x, p.z) + uTurn, v = uKite > 0.5 ? p.y * 0.9 : p.y;
+        if (uCut < 0.5) return hard(sin(a * uN));
+        if (uCut < 1.5) { vec2 q = vec2(a * uN / 6.28318, v * uN * 0.62); q.x += 0.5 * mod(floor(q.y), 2.0); q = fract(q) - 0.5; return hard(0.36 - abs(q.x) * 1.25 - abs(q.y) * abs(q.y) * 1.9); }
+        if (uCut < 2.5) return hard(sin(v * (13.0 + uN * 2.0) + sin(a * 4.0) * 1.25) - 0.1);
+        if (uCut < 3.5) { vec2 q = vec2(a * uN / 6.28318 * 1.6, v * uN * 0.95); q.x += 0.5 * mod(floor(q.y), 2.0); return hard(0.29 - length(fract(q) - 0.5)); }
+        float b = mod(a + 1.0472, 2.0944) - 1.0472; vec2 q = vec2(b * 0.46, v); if (uKite > 0.5) q = vec2(p.x, v) * 1.0; float d = length(q), e = atan(q.y, q.x) + 1.5708;
+        if (uCut < 4.5) { float n = uN + 1.0, s = abs(fract(e / 6.28318 * n + 0.5) - 0.5) * 2.0; return hard(mix(0.36, 0.15, s) - d); }
+        return hard(sin(d * 34.0 + 0.8)) * hard(0.38 - d);
+      }
+      void main(){
+        vec3 n = normalize(vN), e = normalize(vE); if (dot(n, e) < 0.0) n = -n; float paper = step(0.98, min(vC.r, min(vC.g, vC.b))), silk = step(0.98, vC.g) * step(vC.r, 0.02) * step(vC.b, 0.02);
+        float cutIt = cutOut(vL), edge = uKite > 0.5 ? 0.0 : smoothstep(0.30, 0.34, abs(vL.y) * 0.84); vec3 sheet = mix(mix(uA, uB, cutIt * 0.86), uC, edge * 0.8), c = mix(mix(vC, uB, silk), sheet, paper); float glows = max(paper, silk * uKite);
+        float l = dot(n, uSun), a = smoothstep(-0.06, 0.12, l); vec3 day = mix(c * uShade, c * uLit * 0.94, a) + uBackCol * c * max(dot(n, uBack), 0.0) * 0.5 + uRim * pow(1.0 - max(dot(n, e), 0.0), 2.5) * smoothstep(0.0, 0.5, dot(n, uRimTo)) * 0.35; day *= mix(1.0, 0.66, glows * (1.0 - uBurn));
+        // From inside: palest low in the middle, where the flame is, deep at the edge.
+        float f = max(dot(n, e), 0.0), core = uKite > 0.5 ? 1.0 - smoothstep(0.0, 0.62, length(vL.xy - vec2(0.0, 0.08))) : smoothstep(0.45, 1.0, f) * (1.0 - smoothstep(0.0, 0.62, abs(vL.y + 0.10))); float flick = 1.0 + 0.05 * sin(uTime * 9.0 + uPhase) * sin(uTime * 5.3 + uPhase * 2.0);
+        vec3 hot = c * (0.66 + 0.80 * core) + vec3(1.0, 0.62, 0.22) * (0.10 + 0.42 * core * core) * (0.4 + dot(c, vec3(0.33))); vec3 o = mix(day, hot * flick, uBurn * glows); if (vC.r > 0.98 && vC.g > 0.8 && paper < 0.5) o = mix(day * 0.7, vec3(1.0, 0.86, 0.45), uBurn);
+        o = mix(o, uHaze, smoothstep(uFog.x, uFog.y, length(vE)) * uFog.z * 0.4); float g = dot(o, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor = vec4(mix(o, vec3(g), uGrey), 1.0); ${OUT} }` });
+  const line = new ShaderMaterial({ uniforms: { ...light.u, ...air.u, ...own }, side: BackSide,
+    vertexShader: /* glsl */ `${FLOWN} attribute vec3 aSoft; uniform vec2 uPx; uniform float uWide; void main(){ vec4 v = modelViewMatrix * vec4(flown(position), 1.0), p = projectionMatrix * v; vec3 n = mat3(projectionMatrix) * mat3(modelViewMatrix) * aSoft; p.xy += normalize(n.xy + 1e-5) * uWide / uPx * 2.0 * p.w; p.z += 0.0004 * p.w; gl_Position = p; }`,
+    fragmentShader: /* glsl */ `uniform vec3 uInk; uniform float uGrey; void main(){ gl_FragColor = vec4(uInk, 1.0); ${OUT} }` });
+  return { fill, line, burn: own.uBurn, fly: own.uFly };
+}
+
+/** The strings of everything in the sky, in one draw: from a thing down to the rail, or up to the bough it hangs from. */
+export class Strings {
+  readonly mesh: Mesh; readonly from: Vector4[]; readonly to: Vector4[];
+  constructor(air: Air, light: Light, readonly most: number) {
+    const N = 12, pos: number[] = [], ix: number[] = []; for (let i = 0; i < most; i++) for (let k = 0; k <= N; k++) { const a = pos.length / 3; pos.push(i, k / N, -1, i, k / N, 1); if (k < N) ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(ix); this.from = Array.from({ length: most }, () => new Vector4(0, 0, 0, 0)); this.to = Array.from({ length: most }, () => new Vector4(0, 0, 0, 0));
+    this.mesh = new Mesh(g, new ShaderMaterial({ uniforms: { uTime: air.u.uTime, uPx: light.u.uPx, uFrom: { value: this.from }, uTo: { value: this.to } }, ...OVER, side: DoubleSide,
+      vertexShader: /* glsl */ `uniform float uTime; uniform vec2 uPx; uniform vec4 uFrom[${most}], uTo[${most}]; varying float vA; void main(){ int i = int(position.x + 0.5); float t = position.y; vec4 a = uFrom[i], b = uTo[i]; vA = a.w * (0.95 - 0.35 * t); vec3 p = mix(a.xyz, b.xyz, t); float s = sin(3.14159 * t); p.x += s * (b.w + 0.018 * sin(uTime * 1.1 + float(i) * 2.1 + t * 4.0)); vec4 q = projectionMatrix * viewMatrix * vec4(p, 1.0); q.x += position.z * 0.72 / uPx.x * 2.0 * q.w; gl_Position = a.w < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : q; }`,
+      fragmentShader: `varying float vA; void main(){ gl_FragColor = vec4(vec3(1.0, 0.86, 0.78) * vA * 0.62, vA * 0.62); }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
+  }
+}
+
+/**
+ * High up, the evening goes on below: towers of cloud lit by a sun that is already under them, hills like islands in the
+ * mist. The quad lies on the horizon and always goes along with the eye. It is painted from the front to the back, so
+ * that whatever is covered costs nothing. `uGlowAt` is the sun's place on the quad.
+ */
+export function cloudsea(air: Air, o: { w: number; up: number; down: number }) {
+  const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array([-o.w / 2, -o.down, 0, o.w / 2, -o.down, 0, o.w / 2, o.up, 0, -o.w / 2, o.up, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  const tone = (n: string, all: string[]) => Object.fromEntries(all.map((c, i) => [`${n}${i}`, { value: new Color(c) }]));
+  const m = new ShaderMaterial({ uniforms: { ...air.u, uAside: { value: 0 }, uGlowAt: { value: new Vector2(1.4, -2.3) }, uRise: { value: 1 }, ...tone("uNear", ["#a9528c", "#7f3a80", "#542868"]), ...tone("uAway", ["#58408a", "#3f2b6e", "#2b1d54"]), ...tone("uHot", ["#ffb07c", "#ff8a70", "#cf6286"]), ...tone("uCool", ["#9468ac", "#6c4794", "#46306f"]), uEmber: { value: new Color("#ff9a5e") }, uHill: { value: new Color("#4a2768") } }, ...OVER, side: DoubleSide,
+    vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `${BUMPS} uniform float uTime, uGrey, uAside, uRise; uniform vec2 uGlowAt; uniform vec3 uNear0, uNear1, uNear2, uAway0, uAway1, uAway2, uHot0, uHot1, uHot2, uCool0, uCool1, uCool2, uEmber, uHill; varying vec2 vP;
+      // A bank of round heads: how deep inside it a place lies. Big heads carry small ones.
+      float bank(vec2 p, float size, float seed, float tall) { float d = -9.0; for (int s = 0; s < 2; s++) { float w = s == 0 ? size : size * 0.46, c = floor(p.x / w); for (int k = -1; k <= 1; k++) { float i = c + float(k), a = h2(vec2(i, seed + float(s) * 7.0)), b = h2(vec2(i + 31.0, seed)); float r = w * (0.62 + 0.34 * a), top = tall * (0.25 + 0.75 * h2(vec2(floor((i + 0.5) * w / (size * 2.4)), seed + 3.0))) + (b - 0.5) * w * 0.7 + (s == 0 ? 0.0 : w * 0.55); vec2 q = p - vec2((i + 0.5 + (b - 0.5) * 0.5) * w, top - r); d = max(d, r - length(vec2(q.x, q.y < 0.0 ? q.y * 0.18 : q.y))); } } return max(d, tall * 0.12 - size * (0.42 + 0.10 * sin(p.x * 1.7 / size + seed)) - p.y); }
+      vec4 o; void under(vec3 c, float a) { float k = (1.0 - o.a) * a; o.rgb += c * k; o.a += k; }
+      void main(){ vec2 p = vP; p.y += (1.0 - uRise) * 5.0; o = vec4(0.0); vec2 sun = uGlowAt - p; float far = length(sun * vec2(0.62, 1.0)), warm = 1.0 - smoothstep(1.2, 7.4, far), side = smoothstep(1.0, 9.0, abs(p.x - uGlowAt.x + 1.6));
+        for (int n = 0; n < 3; n++) { int i = 2 - n; float f = float(i);
+          // Hills between the banks, with pines on their backs.
+          if (i < 2) { float x = p.x + uAside * (0.09 + 0.05 * f) + f * 40.0, h = (i == 0 ? -0.95 : -1.85) + (i == 0 ? 0.75 : 0.9) * bumps(vec2(x * (i == 0 ? 0.42 : 0.33) + 5.0, f)); if (p.y < h + 0.6) { float cell = x * (i == 0 ? 4.6 : 3.4), id = floor(cell), t = h2(vec2(id, 9.0 + f)), pine = max(0.0, 1.0 - abs(fract(cell) - 0.5) * (3.0 + 3.0 * fract((p.y - h) * 7.0))) * step(0.45, t) * (0.16 + 0.26 * t); vec3 c = mix(uHill * (i == 0 ? 1.0 : 0.62), i == 0 ? mix(uAway0, uEmber, warm * 0.75) : mix(uAway1, uHot1, warm * 0.55), smoothstep(0.0, 1.5, h - p.y) * 0.85); under(c, 1.0 - smoothstep(-0.012, 0.012, p.y - h - pine)); if (o.a > 0.995) break; } }
+          float size = i == 0 ? 2.1 : i == 1 ? 2.6 : 3.4, tall = (i == 0 ? 3.4 : i == 1 ? 1.7 : 0.6) * (0.38 + 0.82 * side); vec2 q = vec2(p.x + uAside * (0.06 + 0.05 * f) + uTime * (0.010 + 0.007 * f) + f * 13.0, p.y + (i == 0 ? 1.35 : i == 1 ? 2.1 : 3.1)); if (q.y > tall + size) continue; float d = bank(q, size, 3.0 + f * 5.0, tall); vec2 out1 = vec2(dFdx(d), dFdy(d)); if (d < -0.05) continue;
+          // The sun stands low: only edges that turn towards it catch the light.
+          float facing = max(0.0, dot(-normalize(out1 + 1e-6), normalize(sun))), rim = (0.022 + 0.23 * facing * facing) * (0.55 + 0.45 * warm), soft = d + (bumps(q * 2.6) - 0.5) * 0.10 * facing;
+          vec3 near1 = i == 0 ? uNear0 : i == 1 ? uNear1 : uNear2, away = i == 0 ? uAway0 : i == 1 ? uAway1 : uAway2, hot = i == 0 ? uHot0 : i == 1 ? uHot1 : uHot2, cool = i == 0 ? uCool0 : i == 1 ? uCool1 : uCool2, body = mix(away, near1, warm), edge = mix(cool, hot, smoothstep(0.1, 0.75, warm));
+          vec3 c = mix(body, edge, (1.0 - smoothstep(rim * 2.1 + 0.05, rim * 2.1 + 0.11, soft)) * 0.36); c = mix(c, edge, 1.0 - smoothstep(rim, rim + 0.028, soft)); vec3 haze = mix(i == 0 ? uNear0 : i == 1 ? uAway0 : uAway1, i == 0 ? uEmber : i == 1 ? uHot2 : uNear1, warm); c = mix(c, haze, smoothstep(0.0, i == 0 ? 2.0 : 2.4, tall * 0.42 - q.y) * (0.88 - 0.10 * f)); under(c, smoothstep(0.0, 0.03, d)); if (o.a > 0.995) break; }
+        // What shines up through the gaps is light and no paint.
+        vec3 shine = uEmber * vec3(1.0, 0.62, 0.95) * warm * warm * 0.34 * (1.0 - o.a); vec3 c = o.rgb / max(o.a, 1e-4); float g = dot(c, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor = vec4(mix(c, vec3(g), uGrey), 1.0); ${OUT} gl_FragColor = vec4(gl_FragColor.rgb * o.a + shine * (1.0 - uGrey), o.a); }` });
+  const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = -3; return mesh;
+}
+
+/** Swifts, far out over the clouds. They beat their wings, then glide. */
+export function swifts(air: Air, n: number, o: { at: Point; wide: number; size: number; seed?: number }) {
+  const r = seeded(o.seed ?? 9), g = new InstancedBufferGeometry(), k = new Float32Array(n * 4), q = new Float32Array(n * 4); g.setAttribute("position", new BufferAttribute(new Float32Array([0, 0, 0.32, 0.055, 0, 0.06, 0, 0, -0.24, -0.055, 0, 0.06, 0.11, 0, -0.46, 0.012, 0, -0.3, -0.11, 0, -0.46, -0.012, 0, -0.3, ...[1, -1].flatMap((e) => [e * 0.02, 0, 0.17, e * 0.02, 0, -0.01, e * 0.4, 0, 0.23, e * 0.42, 0, 0.09, e, 0, -0.24])]), 3)); g.setIndex([0, 1, 2, 0, 2, 3, 2, 4, 5, 2, 6, 7, ...[8, 13].flatMap((q) => [q, q + 1, q + 2, q + 1, q + 3, q + 2, q + 2, q + 3, q + 4])]);
+  for (let i = 0; i < n; i++) { k.set([r() * 6.28, 0.5 + r() * 0.5, r() * 9, 0.6 + r() * 0.6], i * 4); q.set([(r() - 0.5) * 1.6, (r() - 0.5) * 1.6, (r() - 0.5) * 3, r()], i * 4); } g.setAttribute("iK", new InstancedBufferAttribute(k, 4)); g.setAttribute("iQ", new InstancedBufferAttribute(q, 4)); g.instanceCount = n;
+  const m = new ShaderMaterial({ uniforms: { ...air.u, uAt: { value: new Vector3(...o.at) }, uSpan: { value: o.wide }, uSize: { value: o.size } }, side: DoubleSide,
+    vertexShader: /* glsl */ `uniform float uTime, uSpan, uSize; uniform vec3 uAt; attribute vec4 iK, iQ; void main(){ float t = uTime * 0.16 * iK.w + iK.x, u = t + 0.02; vec3 c = uAt + vec3(cos(t) * uSpan * iK.y + iQ.x, sin(t * 2.0 + iK.z) * 0.35 + iQ.y, sin(t) * 1.6 + iQ.z), d = uAt + vec3(cos(u) * uSpan * iK.y + iQ.x, sin(u * 2.0 + iK.z) * 0.35 + iQ.y, sin(u) * 1.6 + iQ.z) - c; d = normalize(d); d.z *= 0.35; d = normalize(d); vec3 up = normalize(vec3(0.0, 0.62, 0.8)); vec3 s = normalize(cross(up, d)); up = normalize(cross(d, s) + s * 0.45 * sin(t)); s = normalize(cross(up, d));
+      float beat = sin(uTime * 13.0 * iK.w + iK.z) * smoothstep(-0.2, 0.3, sin(uTime * 0.9 + iK.z)); vec3 p = c + (s * position.x * (1.0 - 0.18 * abs(beat)) + d * position.z + up * abs(position.x) * (0.16 + 0.42 * beat)) * uSize; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
+    fragmentShader: /* glsl */ `uniform float uGrey; void main(){ gl_FragColor = vec4(mix(vec3(0.105, 0.045, 0.16), vec3(0.07), uGrey), 1.0); ${OUT} }` });
+  const mesh = new Mesh(g, m); mesh.frustumCulled = false; return mesh;
+}
+/** Light round every thing in the sky, in one draw. The places change with every picture, so they are written in by hand. */
+export class Glows {
+  readonly mesh: Mesh; private readonly at: BufferAttribute; private readonly c: BufferAttribute; private readonly q = new Color();
+  constructor(air: Air, most: number, hard = 2.1) { this.mesh = halos(air, Array.from({ length: most }, () => ({ x: 0, y: -99, z: 0, size: 0.001, colour: "#ffffff" })), hard); const g = this.mesh.geometry; this.at = g.getAttribute("iAt") as BufferAttribute; this.c = g.getAttribute("iC") as BufferAttribute; this.mesh.renderOrder = -1; }
+  put(i: number, x: number, y: number, z: number, size: number, colour: Color, much: number) { this.at.setXYZW(i, x, y, z, size); this.q.copy(colour).multiplyScalar(much); this.c.setXYZW(i, this.q.r, this.q.g, this.q.b, 0.05); }
+  done() { this.at.needsUpdate = true; this.c.needsUpdate = true; }
+}
+/** Planks round the tree. They run towards you; every one is a little shorter, higher or older than the next. */
+export function deck(s: Shape, x0: number, x1: number, y: number, back: number, front: number, seed = 3) {
+  const r = seeded(seed), rough = s.rough; s.rough = 0.002; for (let x = x0, i = 0; x < x1 - 0.05; i++) { const w = Math.min(x1 - x, 0.17 + r() * 0.07), a = back - r() * 0.05, b = front + r() * 0.07, tone = ["#a5654a", "#9a5c48", "#b5714e", "#8d5346"][Math.floor(r() * 4)]!, grain = r() * 40;
+    s.down(x + w / 2, y - 0.03 + r() * 0.008, (a + b) / 2, (r() - 0.5) * 0.008, 0, (r() - 0.5) * 0.02).box(w - 0.014, 0.06, b - a, ((p: Vector3, n: Vector3) => (n.y > 0.5 ? blend(tone, "#7a4640", ss(noise(p.x * 34 + grain, p.z * 1.7 + grain), 0.15, 0.4) * 0.55) : n.z > 0.5 ? "#7a4a42" : "#5d3440")) as unknown as string, 5).up(); for (const z of [a + 0.07, b - 0.08]) s.down(x + w / 2 - 0.045, y + 0.003, z).ball(0.0085, "#4a2a3c", 5, 3).up(); x += w; }
+  s.rough = rough; return s;
+}
+/** Posts with round heads and two ropes between them, through these places. */
+export function railing(s: Shape, at: Point[], high: number, o: { sag?: number; ropes?: number[]; wrap?: boolean } = {}) {
+  const top: Point[] = []; for (const [i, [x, y, z]] of at.entries()) { s.down(x, y - 0.04, z, 0.012 * Math.sin(i * 3), 0, 0.02 * Math.sin(i * 5)).stick(0.036, 0.03, high + 0.05, "#80506a", 9, 2).down(0, high + 0.075, 0).ball(0.044, "#a5654a", 9, 7).up().up(); top.push([x, y + high, z]); if (o.wrap !== false) for (const q of o.ropes ?? [0.96, 0.5]) for (const e of [-0.012, 0.004, 0.02]) s.down(x, y + high * q + e, z).pot([[0.034, -0.008], [0.043, 0], [0.034, 0.008]], "#e0b98c", 9).up(); }
+  for (let i = 1; i < at.length; i++) for (const q of o.ropes ?? [0.96, 0.5]) { const a = at[i - 1]!, b = at[i]!, sag = o.sag ?? 0.05; s.rope(Array.from({ length: 7 }, (_, k) => { const t = k / 6; return [a[0] + (b[0] - a[0]) * t, a[1] + high * q + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t] as Point; }), 0.0135, ((p: Vector3) => (Math.sin(p.x * 190 + p.z * 190) > 0.2 ? "#e6c398" : "#b98a68")) as unknown as string, 6, 26); }
+  return top;
 }
