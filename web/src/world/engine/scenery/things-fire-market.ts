@@ -306,24 +306,24 @@ export function skyPaint(light: Light, air: Air, o: { kite: boolean; colours: [s
     vertexShader: /* glsl */ `${FLOWN} varying vec3 vN, vE, vC, vL, vW; void main(){ vC = color; vL = position; vec4 w = modelMatrix * vec4(flown(position), 1.0); vW = w.xyz; vN = mat3(modelMatrix) * normal; vE = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `${TONE} uniform vec3 uA, uB, uC, uRim, uRimTo; uniform float uCut, uN, uTurn, uBurn, uKite, uTime, uPhase; varying vec3 vN, vE, vC, vL, vW;
       float hard(float x) { float w = fwidth(x) * 0.8 + 1e-5; return smoothstep(-w, w, x); }
-      // Six ways to cut paper, counted and turned by the address.
+      // Six ways to cut paper, counted and turned by the address. A kite is four plain fields with a hem, as on its row in the list.
       float cutOut(vec3 p) {
-        float a = uKite > 0.5 ? p.x * 3.4 + 0.4 : atan(p.x, p.z) + uTurn, v = uKite > 0.5 ? p.y * 0.9 : p.y;
+        if (uKite > 0.5) return 0.0; float a = atan(p.x, p.z) + uTurn, v = p.y;
         if (uCut < 0.5) return hard(sin(a * uN));
         if (uCut < 1.5) { vec2 q = vec2(a * uN / 6.28318, v * uN * 0.62); q.x += 0.5 * mod(floor(q.y), 2.0); q = fract(q) - 0.5; return hard(0.36 - abs(q.x) * 1.25 - abs(q.y) * abs(q.y) * 1.9); }
         if (uCut < 2.5) return hard(sin(v * (13.0 + uN * 2.0) + sin(a * 4.0) * 1.25) - 0.1);
         if (uCut < 3.5) { vec2 q = vec2(a * uN / 6.28318 * 1.6, v * uN * 0.95); q.x += 0.5 * mod(floor(q.y), 2.0); return hard(0.29 - length(fract(q) - 0.5)); }
-        float b = mod(a + 1.0472, 2.0944) - 1.0472; vec2 q = vec2(b * 0.46, v); if (uKite > 0.5) q = vec2(p.x, v) * 1.0; float d = length(q), e = atan(q.y, q.x) + 1.5708;
+        float b = mod(a + 1.0472, 2.0944) - 1.0472; vec2 q = vec2(b * 0.46, v); float d = length(q), e = atan(q.y, q.x) + 1.5708;
         if (uCut < 4.5) { float n = uN + 1.0, s = abs(fract(e / 6.28318 * n + 0.5) - 0.5) * 2.0; return hard(mix(0.36, 0.15, s) - d); }
         return hard(sin(d * 34.0 + 0.8)) * hard(0.38 - d);
       }
       void main(){
         vec3 n = normalize(vN), e = normalize(vE); if (dot(n, e) < 0.0) n = -n; float paper = step(0.98, min(vC.r, min(vC.g, vC.b))), silk = step(0.98, vC.g) * step(vC.r, 0.02) * step(vC.b, 0.02);
-        float cutIt = cutOut(vL), edge = uKite > 0.5 ? 0.0 : smoothstep(0.30, 0.34, abs(vL.y) * 0.84); vec3 sheet = mix(mix(uA, uB, cutIt * 0.86), uC, edge * 0.8), c = mix(mix(vC, uB, silk), sheet, paper); float glows = max(paper, silk * uKite);
+        float cutIt = cutOut(vL), edge = uKite > 0.5 ? 0.0 : smoothstep(0.30, 0.34, abs(vL.y) * 0.84); vec3 sheet = mix(mix(uA, uB, cutIt * 0.86), uC, edge * 0.8), c = mix(mix(vC, uB, silk), sheet, paper); float glows = max(paper, silk * uKite); if (uKite > 0.5 && vL.y > -0.6) c = mix(c, uC, hard(abs(vL.x) * 2.0 + sqrt(abs(vL.y - 0.12) / (vL.y > 0.12 ? 0.38 : 0.74)) - 0.885) * glows * 0.85);
         float l = dot(n, uSun), a = smoothstep(-0.06, 0.12, l); vec3 day = mix(c * uShade, c * uLit * 0.94, a) + uBackCol * c * max(dot(n, uBack), 0.0) * 0.5 + uRim * pow(1.0 - max(dot(n, e), 0.0), 2.5) * smoothstep(0.0, 0.5, dot(n, uRimTo)) * 0.35; day *= mix(1.0, 0.66, glows * (1.0 - uBurn));
         // From inside: palest low in the middle, where the flame is, deep at the edge.
         float f = max(dot(n, e), 0.0), core = uKite > 0.5 ? 1.0 - smoothstep(0.0, 0.62, length(vL.xy - vec2(0.0, 0.08))) : smoothstep(0.45, 1.0, f) * (1.0 - smoothstep(0.0, 0.62, abs(vL.y + 0.10))); float flick = 1.0 + 0.05 * sin(uTime * 9.0 + uPhase) * sin(uTime * 5.3 + uPhase * 2.0);
-        vec3 hot = c * (0.66 + 0.80 * core) + vec3(1.0, 0.62, 0.22) * (0.10 + 0.42 * core * core) * (0.4 + dot(c, vec3(0.33))); vec3 o = mix(day, hot * flick, uBurn * glows); if (vC.r > 0.98 && vC.g > 0.8 && paper < 0.5) o = mix(day * 0.7, vec3(1.0, 0.86, 0.45), uBurn);
+        vec3 hot = c * (0.66 + 0.80 * core) + vec3(1.0, 0.62, 0.22) * (0.10 + 0.42 * core * core) * (0.4 + dot(c, vec3(0.33))); vec3 o = mix(day, hot * flick, uBurn * glows * (1.0 - 0.62 * uKite)); if (vC.r > 0.98 && vC.g > 0.8 && paper < 0.5) o = mix(day * 0.7, vec3(1.0, 0.86, 0.45), uBurn);
         o = mix(o, uHaze, smoothstep(uFog.x, uFog.y, length(vE)) * uFog.z * 0.4); float g = dot(o, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor = vec4(mix(o, vec3(g), uGrey), 1.0); ${OUT} }` });
   const line = new ShaderMaterial({ uniforms: { ...light.u, ...air.u, ...own }, side: BackSide,
     vertexShader: /* glsl */ `${FLOWN} attribute vec3 aSoft; uniform vec2 uPx; uniform float uWide; void main(){ vec4 v = modelViewMatrix * vec4(flown(position), 1.0), p = projectionMatrix * v; vec3 n = mat3(projectionMatrix) * mat3(modelViewMatrix) * aSoft; p.xy += normalize(n.xy + 1e-5) * uWide / uPx * 2.0 * p.w; p.z += 0.0004 * p.w; gl_Position = p; }`,

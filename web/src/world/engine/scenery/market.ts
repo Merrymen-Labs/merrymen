@@ -117,7 +117,7 @@ class Market implements Corner {
 
   /** Who hangs where. In page pixels first, because names need their room there; then in the world. */
   private layout() {
-    const { w, h, y: top, wide, px, foot, him } = this.size; this.room = `${w}|${h}|${top}`; const all = [...this.kites.values()].filter((k) => !k.going).sort((a, b) => a.place - b.place), known = all.filter((k) => k.what.up !== null), rows = !this.lit || !known.length, sizes = wide ? [58, 78, 100] : [42, 54, 68], NH = wide ? 26 : 22;
+    const { w, h, y: top, wide, px, foot, him } = this.size; this.room = `${w}|${h}|${top}`; const all = [...this.kites.values()].filter((k) => !k.going).sort((a, b) => a.place - b.place), known = all.filter((k) => k.what.up !== null), rows = !this.lit || !known.length, /* a few in a large sky may be larger */ most = all.length <= (wide ? 7 : 3) ? 1.3 : 1, sizes = wide ? [58, 78, 100] : [42, 54, 68], NH = wide ? 26 : 22;
     // The room for a name is as wide as its tag is in small bold letters. Whatever is not lit has no name.
     const letters = (k: Kite) => (this.lit && !k.blank ? clamp(k.what.tag.length * 7.6 + 8, 54, wide ? 124 : 114) : 0), zone: Box = [wide ? 26 : 4, wide ? 34 : Math.max(6, 50 - top), w - (wide ? 26 : 4), h - (wide ? 40 : 32)];
     const closed: Box[] = [[him - px * 0.3, h - foot - px * 0.57, him + px * 0.27, h + 99], [-99, h - foot - px * 0.13, him + px * 0.56, h + 99], [-99, -99, him - px * 0.3, h + 99]];
@@ -143,10 +143,10 @@ class Market implements Corner {
     let done: Put[] = [], line = h * 0.5, cords: number[] = []; const edges = closed.filter((c) => c[1] < 0 && c[3] < h * 0.6).map((c) => c[3] + 2);
     if (rows) {
       // Rows that mean nothing, on cords. Neighbours hang a little higher and lower. Whoever finds no room even then is in the list.
-      const gap = wide ? 34 : 8, room = wide ? 18 : 6; for (const y0 of wide ? [h * 0.13] : [Math.max(zone[1], 30 - top), Math.max(zone[1], ...edges) - 6]) for (let k = 1; k > 0.6; k *= 0.94) {
+      const gap = wide ? 34 : 8, room = wide ? 18 : 6, n0 = all.length, full = !wide ? 6 : n0 <= 3 ? 3 : Math.ceil(n0 / (n0 <= 10 ? 2 : 3)); for (const y0 of wide ? [h * (n0 <= 3 ? 0.24 : n0 <= 10 ? 0.17 : 0.13), h * 0.13] : [Math.max(zone[1], 30 - top), Math.max(zone[1], ...edges) - 6]) for (let k = most; k > 0.6; k *= 0.94) {
         const out: Put[] = [], strung: number[] = []; let wait = all.map((q) => one(q, k, true)); for (let y = y0; wait.length && y < zone[3]; ) {
           // In a narrow place the narrow ones go first.
-          let best: One[] = [], xs: number[] = []; for (const order of [wait, [...wait].sort((a, b) => a.r - a.l - b.r + b.l)]) for (let n = Math.min(order.length, wide ? 5 : 6); n > best.length; n--) { const who = order.slice(0, n), ys = who.map((o, i) => y + room + (i % 2) * room + o.u), at: number[] = []; if (Math.max(...who.map((o, i) => ys[i]! + o.d)) <= zone[3] && beside(who, ys, gap, at) === n) { best = who; xs = at; } }
+          let best: One[] = [], xs: number[] = []; for (const order of [wait, [...wait].sort((a, b) => a.r - a.l - b.r + b.l)]) for (let n = Math.min(order.length, full); n > best.length; n--) { const who = order.slice(0, n), ys = who.map((o, i) => y + room + (i % 2) * room + o.u), at: number[] = []; if (Math.max(...who.map((o, i) => ys[i]! + o.d)) <= zone[3] && beside(who, ys, gap, at) === n) { best = who; xs = at; } }
           if (!best.length) { y += 10; continue; } if (strung.length < 3) strung.push(y); let low = y; best.forEach((o, i) => { const at = y + room + (i % 2) * room + o.u; low = Math.max(low, at + o.d); out.push({ k: o.q, x: xs[i]!, y: at, wide: o.s, name: o.nw ? name(o.q, o.s, o.nw, 1) : null, own: o.own }); }); wait = wait.filter((o) => !best.includes(o)); y = low + (wide ? 30 : 5); if (strung.length === 3) break;
         }
         if (out.length > done.length) { done = out; cords = strung; } if (done.length === all.length) break;
@@ -192,7 +192,7 @@ class Market implements Corner {
         }
       };
       // First as large as they may be, and all with their names. Then smaller. Then the last of the page's list do without a name in the sky.
-      const rope0 = a + (b - a) * share; for (let n = all.length; !done.length && n >= 0; n--) { const named = new Set(all.slice(0, n)); for (let k = 1; !done.length && k > (n ? 0.58 : 0.25); k *= 0.93) { for (const e of wide ? [0, -0.09, 0.09] : [0]) if (!done.length) { line = a + (b - a) * clamp(share + e, 0.16, 0.86); done = attempt(k, line, named, false) ?? []; } if (!done.length) { line = rope0; done = shelves(k, rope0, named) ?? []; } if (!done.length && wide) done = attempt(k, rope0, named, true) ?? []; } }
+      const rope0 = a + (b - a) * share; for (let n = all.length; !done.length && n >= 0; n--) { const named = new Set(all.slice(0, n)); for (let k = most; !done.length && k > (n ? 0.58 : 0.25); k *= 0.93) { for (const e of wide ? [0, -0.09, 0.09] : [0]) if (!done.length) { line = a + (b - a) * clamp(share + e, 0.16, 0.86); done = attempt(k, line, named, false) ?? []; } if (!done.length) { line = rope0; done = shelves(k, rope0, named) ?? []; } if (!done.length && wide) done = attempt(k, rope0, named, true) ?? []; } }
       // The rope hangs between the last one that rose and the first one that fell.
       let high = zone[1], low = zone[3]; for (const p of done) { const up = p.k.what.up; if (up === null) continue; if (up >= 0) high = Math.max(high, p.y + (up ? 5 : 0)); else low = Math.min(low, p.y - 5); } line = high <= low ? clamp(line, high, low) : (high + low) / 2; loosen(done, line); cords.push(line);
     }
@@ -243,7 +243,7 @@ class Market implements Corner {
       const [up, down] = REACH[k.shape]!; k.mid.set(x, y, k.z); k.name.set(k.x.x + k.nx, k.y.x - k.ny, k.z); const f = this.strings.from[k.n]!, to = this.strings.to[k.n]!;
       if (k.hangs) { f.set(x, y + up * wide * 0.96, k.z, shown && !k.out ? 1 : 0); const rope = this.lit && k.what.up === null && this.cords === 1 ? y + 6 : this.over(y); to.set(x, rope, this.cords ? -1.95 : k.z, 0); }
       else { const q = YAW + 0.62 - ((k.n * 0.618) % 1) * 1.5; f.set(x + (kite ? 0 : 0), y - (kite ? -0.1 : down - 0.12) * wide, k.z + (kite ? 0.03 : 0), shown && !k.out ? 1 : 0); to.set(STEM.x + Math.sin(q + 0.55) * (R - 0.05), FLOOR + RAIL, STEM.z + Math.cos(q + 0.55) * (R - 0.05), 0.10); }
-      this.glows.put(k.n, x, y - 0.04 * wide, k.z - 0.06, wide * (0.95 + 0.75 * k.much.value), k.colour, shown ? 0.62 * k.much.value * k.much.value : 0);
+      this.glows.put(k.n, x, y - 0.04 * wide, k.z - 0.06, wide * (0.95 + 0.75 * k.much.value), k.colour, shown ? (k.shape === KITE ? 0.24 : 0.62) * k.much.value * k.much.value : 0);
     }
     this.glows.done(); shown = this.cords > 0 && near; for (let i = 0; i < 3; i++) { const m = this.ropes[i]!, on = shown && i < this.cords ? (this.points.has("line") ? 0.92 : 0.4) : 0; this.ropeA[i]! += (on - this.ropeA[i]!) * Math.min(1, dt * 3); m.position.set(0.9, this.ropeY[i]!.step(dt), -1.95); (m.material as ShaderMaterial).uniforms.uA!.value = this.ropeA[i]; m.visible = this.ropeA[i]! > 0.01; }
     // Where they look: from lantern to lantern, now and then at you; over the list, down at it.
