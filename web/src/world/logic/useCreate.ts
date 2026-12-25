@@ -37,6 +37,7 @@ import { CAP_FIELD, parseAmount } from "@/lib/parse-amount";
 import type { TierView } from "@/app/api/tier/route";
 import { loadTier, newAgentQualifies } from "@/terminal/tier";
 import { approveMcpCreateSetup, declineMcpCreateSetup, loadMcpCreateReview, mcpSetupRequest, type McpCreateReview } from "@/terminal/mcp-create-setup";
+import { handedOver } from "./handed-over";
 import { leftOutKeys } from "./settings-save";
 import { coinFault, type CoinFault } from "./coin-fault";
 import { because, CreateError, faultOf, SETUP_STATUS, type CreateFault } from "./create-fault";
@@ -335,8 +336,9 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
       // owner typed, and `Number("10,50")` is NaN while `Number("1.000")` is 1.
       const mintOptions={caps:{...INITIAL_CAPS,perTradeUsdg:perTrade.value,dailyUsdg:perDay.value},chainId:4663,extraTokens:[...((settings.values.customTokens??[]) as CustomToken[]),...wizardTokens].filter(isValidCustomToken) as CustomToken[],v4AdapterAddress:address(settings.values.v4AdapterAddress),ponsAdapterAddress:pons,ponsClassVaultFactory:address(settings.values.ponsClassVaultFactory),...(strategy==="trencher"?{trencherFactory:TRENCHER_FACTORY as `0x${string}`} : {}),hostedAs:account?.session.hosted ? account.session.address as `0x${string}` : undefined,onStatus:setStatus};
       const result=await createPrivyOwnedWallet(privyOwner.account,privyOwner.did,mintOptions);
-      setGrant(result.local);setArmed(result.handoff.ok);setStep(isPrivyOwned(result.local)?"fund":"backup");setStatus("");
-      if(!result.handoff.ok)setError(result.handoff.error?{why:"said",words:result.handoff.error}:{why:"notTaken"});
+      const handoff=await handedOver(result.local,result.handoff);
+      setGrant(result.local);setArmed(handoff.ok);setStep(isPrivyOwned(result.local)?"fund":"backup");setStatus("");
+      if(!handoff.ok)setError(handoff.error?{why:"said",words:handoff.error}:{why:"notTaken"});
     }catch(e){setStatus("");setError(faultOf(e));}
     finally{inFlight.current=false;setBusy(false);}
   }

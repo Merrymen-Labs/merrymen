@@ -58,6 +58,7 @@ import { fetchAccountForSession, sameAccountSession } from "@/terminal/account-s
 import { canStart } from "@/lib/can-start";
 import { usePrivyOwner } from "@/terminal/usePrivyOwner";
 import { RESIGN_ANCHOR, SIGNED_IN_EVENT, SIGNED_IN_RELOAD_KEY, shouldJumpToResign, shouldReloadAfterSignIn } from "@/lib/resign-anchor";
+import { handedOver } from "./handed-over";
 import { CAP_FIELDS, PRESETS } from "./grant-presets";
 import { readBalances } from "./read-funding";
 import { renewalBegins, stopOn } from "./renewal-on";
@@ -747,9 +748,10 @@ export function useSpotGrant({ onAccountChanged, ask }: {
       if (chainId === MAINNET && !privyOwner) {
         throw new Error("New mainnet wallets require your signed-in embedded owner wallet. Sign in to create one; existing recovery keys can still restore their original wallets.");
       }
-      const { local: g, handoff } = chainId === MAINNET
+      const { local: g, handoff: said } = chainId === MAINNET
         ? await createPrivyOwnedWallet(privyOwner!.account, privyOwner!.did, options)
         : await createAgentWallet(options);
+      const handoff = await handedOver(g, said);
       setGrant(g);
       // Take the ARMED state from what the server actually said. This used to be
       // left at whatever the mount-time fetch found — which is `false` on a first
@@ -859,7 +861,8 @@ export function useSpotGrant({ onAccountChanged, ask }: {
       }
       const revocation = await revokeFromBrowser({ ownerKey, smartAccount: expectedAccount, chainId: selectedChain }, setStatus);
       crossing.assertCurrent();
-      const { local: g, handoff } = await restoreAgentWallet(ownerKey, { ...options, minimumValidationNonce: revocation.validNonceFrom });
+      const { local: g, handoff: said } = await restoreAgentWallet(ownerKey, { ...options, minimumValidationNonce: revocation.validNonceFrom });
+      const handoff = await handedOver(g, said);
       // They just pasted the owner key, so it's demonstrably backed up — skip the
       // backup gate and drop them straight into the funded/manage view.
       localStorage.setItem(BACKUP_KEY, "1");
@@ -1210,10 +1213,11 @@ export function useSpotGrant({ onAccountChanged, ask }: {
       // TWO OWNERS, ONE CONTROL. Everything above — the fresh settings, the
       // selected chain, the current caps, the adapter verification — is shared;
       // only where the signature comes from differs.
-      const { local: g, handoff } =
+      const { local: g, handoff: said } =
         resignBy === "privy"
           ? await createPrivyOwnedWallet(privyOwner!.account, privyOwner!.did, { ...options, minimumValidationNonce: revocation.validNonceFrom })
           : await restoreAgentWallet(grant.demoOwnerPrivateKey as `0x${string}`, { ...options, minimumValidationNonce: revocation.validNonceFrom });
+      const handoff = await handedOver(g, said);
       setGrant(g);
       // Same correction as create/restore: report what the server said, so a
       // renewed key that the server refused doesn't read as a renewed agent.

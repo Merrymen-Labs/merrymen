@@ -23,6 +23,7 @@ import { requestJson } from "@/terminal/request-json";
 import { usePerpsAccount } from "@/terminal/usePerpsAccount";
 import type { PrivyOwner } from "@/terminal/usePrivyOwner";
 import { currentStopFence, rememberStopped, useStopFence, wasStopped } from "./useStopAll";
+import { handedOver } from "./handed-over";
 
 /**
  * A new Perps wallet's limits. The lifetime is the shared monthly default, and
@@ -154,7 +155,8 @@ export function usePerpsGrant({ offered, signer }: { offered: boolean; signer: P
       // The mint saves and hands off once its beforeCommit passes: from then on a stop may race it.
       const result = await createPrivyOwnedWallet(ownerSigner, signer.did, { ...options, minimumValidationNonce });
       assertCurrent();
-      if (mounted.current) { setSaved(result.local); setMessage(result.handoff.ok ? "Permission activated. Open Perps settings to enable or adjust entries." : result.handoff.error ?? "Your signed permission is saved, but activation was not confirmed. Review and retry activation below."); setAck(false); refresh(); }
+      const handoff = await handedOver(result.local, result.handoff, walletUrl("/api/grants", "perps"));
+      if (mounted.current) { setSaved(result.local); setMessage(handoff.ok ? "Permission activated. Open Perps settings to enable or adjust entries." : handoff.error ?? "Your signed permission is saved, but activation was not confirmed. Review and retry activation below."); setAck(false); refresh(); }
     } catch (error) {
       if (mounted.current && currentIdentity.current === startingIdentity && authorityGeneration.current === startedGeneration && !voidedByStop()) setMessage(`${stopped ? "The old Perps permission was stopped. Its saved recovery record was kept. " : ""}${error instanceof Error ? error.message : "The permission could not be activated."}`);
       else if (mounted.current && currentIdentity.current === startingIdentity && voidedByStop() && handing) { setMessage(STOP_RACE); refresh(); }
