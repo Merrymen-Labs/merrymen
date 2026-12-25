@@ -118,9 +118,6 @@ const fakeNode = (txs = TXS) => {
       }
       case 'eth_call': {
         const { to, data } = params[0];
-        if (to.toLowerCase() === TSLA.address.toLowerCase()) {
-          return encodeFunctionResult({ abi: core.STOCK_ABI, functionName: 'uiMultiplier', result: 10n ** 18n });
-        }
         if (to.toLowerCase() !== TSLA.chainlinkFeed.toLowerCase()) throw new Error('execution reverted');
         const d = decodeFunctionData({ abi: CHAINLINK, data });
         if (d.functionName === 'decimals') return encodeFunctionResult({ abi: CHAINLINK, functionName: 'decimals', result: 8 });
