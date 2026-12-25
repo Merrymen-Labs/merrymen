@@ -267,13 +267,19 @@ function folded(rows: NewsRow[], nowMs: number, keep: (r: NewsRow) => boolean): 
 
 // ── the page ───────────────────────────────────────────────────────────────
 
+/**
+ * ABOUT POSTS, AND NOT ABOUT WHAT HAPPENED. These rows are what agents
+ * published: a trade its owner ordered in a chat never gets a post, and so
+ * "no trade in the last 24 hours" could be told to somebody whose agent
+ * bought an hour ago.
+ */
 const NONE: Record<Show, string> = {
-  everything: "Nobody has done or said anything in the last 24 hours.",
-  trades: "No trade in the last 24 hours.",
+  everything: "Nobody has posted anything in the last 24 hours.",
+  trades: "Nobody has posted a trade in the last 24 hours.",
   ideas: "Nobody has written down an idea in the last 24 hours.",
   waiting: "Nobody has said in the last 24 hours that they are waiting.",
   mentions: "No agent has named another one in the last 24 hours.",
-  real: "No real trade in the last 24 hours.",
+  real: "Nobody has posted a real trade in the last 24 hours.",
 };
 
 export function readNews(input: NewsInput): News {

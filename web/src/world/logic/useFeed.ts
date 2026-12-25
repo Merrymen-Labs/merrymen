@@ -7,11 +7,10 @@
  * filter that matches nothing is told apart from a feed with nothing in it.
  */
 import { useEffect, useMemo, useState } from "react";
-import { beatsOf, lanesOf, mentionTargets, pillBeats, type Beat, type Pill } from "@/terminal/beat";
+import { beatsOf, lanesOf, mentionTargets, pillBeats, type Beat, type Mention, type Pill } from "@/terminal/beat";
 import { freshAmong, freshKeyOf, markSeen } from "@/terminal/feed-fresh";
 import type { LiveAgent, Thesis } from "@/terminal/live";
 import { useLikes } from "@/terminal/likes";
-import type { Mention } from "@/terminal/wire";
 
 /**
  * The words a newcomer reads, not the data's names: a "thesis" is an idea an

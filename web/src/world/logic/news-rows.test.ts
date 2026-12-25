@@ -259,13 +259,13 @@ describe("when the news has nothing to show", () => {
   it("tells not read, refused and a quiet day apart", () => {
     assert.deepEqual(empty([], { read: "unread" }), ["unread", "Looking up…", null]);
     assert.deepEqual(empty([], { read: "unreadable" }), ["refused", "We cannot read what they did right now. That is our trouble. It does not mean that nobody did anything.", null]);
-    assert.deepEqual(empty([]), ["quiet", "Nobody has done or said anything in the last 24 hours.", null]);
-    assert.deepEqual(empty([], { show: "real" }), ["quiet", "Nobody has done or said anything in the last 24 hours.", null]);
+    assert.deepEqual(empty([]), ["quiet", "Nobody has posted anything in the last 24 hours.", null]);
+    assert.deepEqual(empty([], { show: "real" }), ["quiet", "Nobody has posted anything in the last 24 hours.", null]);
   });
 
   it("says that only the filter has nothing, and offers what there is", () => {
-    assert.deepEqual(empty([practised("Tuck", 1)], { show: "real" }), ["filtered", "No real trade in the last 24 hours.", { words: "Show practice too", show: "trades" }]);
-    assert.deepEqual(empty([post("Tuck", 1)], { show: "real" }), ["filtered", "No real trade in the last 24 hours.", { words: "Show everything", show: "everything" }]);
+    assert.deepEqual(empty([practised("Tuck", 1)], { show: "real" }), ["filtered", "Nobody has posted a real trade in the last 24 hours.", { words: "Show practice too", show: "trades" }]);
+    assert.deepEqual(empty([post("Tuck", 1)], { show: "real" }), ["filtered", "Nobody has posted a real trade in the last 24 hours.", { words: "Show everything", show: "everything" }]);
     assert.deepEqual(empty([post("Tuck", 1)], { show: "waiting" }), ["filtered", "Nobody has said in the last 24 hours that they are waiting.", { words: "Show everything", show: "everything" }]);
   });
 
