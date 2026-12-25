@@ -1,9 +1,16 @@
+/**
+ * WHO SIGNS IN, AND WITH WHAT PROOF. The real page and the real logic behind it; only the sign-in service, the wallet it
+ * hands out and the way to the server are made up. The last part asks the four places where the new app signs somebody in.
+ */
 import assert from "node:assert/strict";
 import Module, { createRequire } from "node:module";
 import { afterEach, before, beforeEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
-import React, { act } from "react";
-import { deferred, json, testDom } from "./test-dom";
+import React, { act, type FunctionComponent } from "react";
+import { deferred, json, testDom } from "@/terminal/test-dom";
+
+// Which of the two ways in a build has is read once, when it is loaded: so before that.
+process.env.NEXT_PUBLIC_PRIVY_APP_ID ??= "cmtestapp0000000000000000"; process.env.NEXT_PUBLIC_MERRYMEN_PRIVY_BETA ??= "1";
 
 const owner = `0x${"1".repeat(40)}`;
 const outsider = `0x${"2".repeat(40)}`;
@@ -14,7 +21,10 @@ type Wallet = {
   getEthereumProvider: () => Promise<{ request: (input: unknown) => Promise<string> }>;
 };
 type Call = { url: string; init?: RequestInit };
-let PrivySignIn: typeof import("./PrivySignIn").PrivySignIn;
+let KnownSignIn: typeof import("./SignIn").KnownSignIn;
+const PLACES = ["outside the app", "on the first visit", "on Money", "at the door of a hut"] as const;
+type Its = FunctionComponent<{ onDone: () => void }>;
+let signIns: Record<(typeof PLACES)[number], Its>;
 let startTimeout: number;
 let ui: ReturnType<typeof testDom>;
 let ready: boolean;
@@ -62,9 +72,13 @@ function wallet(address = owner, walletClientType = "privy"): Wallet {
   };
 }
 
-const render = () => ui.render(React.createElement(PrivySignIn, { onDone }));
+const render = () => ui.render(React.createElement(KnownSignIn, { onDone }));
 const posts = () => requests.filter(({ init }) => init?.method === "POST");
-const primary = () => ui.container.querySelector<HTMLButtonElement>("button.flow-primary")!;
+const buttons = () => Array.from(ui.container.querySelectorAll("button"));
+/** A press that does nothing: the new boards stay readable for everybody, so they say it instead of using `disabled`. */
+const dead = (button: HTMLButtonElement) => button.getAttribute("aria-disabled") === "true";
+/** The board, not a small word beside it. */
+const primary = () => ui.container.querySelector<HTMLButtonElement>("button.mw-plate")!;
 const drain = () => act(async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); });
 async function advance(ms: number) {
   await act(async () => { mock.timers.tick(ms); });
@@ -72,17 +86,14 @@ async function advance(ms: number) {
 }
 
 before(() => {
-  // Render the production component and request-json implementation. Only the
-  // Privy/browser wallet boundary and HTTP transport are faked; this never
-  // contacts Privy, creates a real wallet, or signs with a real private key.
-  const path = fileURLToPath(new URL("./PrivySignIn.tsx", import.meta.url));
-  // Its logic lives beside the new world; both files are the component here.
-  const logic = fileURLToPath(new URL("../world/logic/usePrivySignIn.ts", import.meta.url));
+  // Only the boundary to the sign-in service and the browser wallet, and HTTP, are made up. Nothing here contacts the
+  // service, creates a real wallet, or signs with a real key.
+  const logic = fileURLToPath(new URL("../../logic/usePrivySignIn.ts", import.meta.url));
   const require = createRequire(import.meta.url);
   const loader = Module as unknown as { _load: (id: string, parent: { filename?: string }, isMain: boolean) => unknown };
   const load = loader._load;
   const intercepted = mock.method(loader, "_load", function (this: typeof loader, id: string, parent: { filename?: string }, isMain: boolean) {
-    if (parent?.filename === path || parent?.filename === logic) {
+    if (parent?.filename === logic) {
       if (id === "@privy-io/react-auth") return {
         usePrivy: () => ({ ready, authenticated, login, logout, getAccessToken, createWallet, user, error: privyError }),
         useWallets: () => ({ ready: walletsReady, wallets }),
@@ -95,18 +106,26 @@ before(() => {
         useModalStatus: () => ({ isOpen: modalOpen }),
         getEmbeddedConnectedWallet: (list: Wallet[]) => list.find((item) => item.walletClientType === "privy") ?? null,
       };
-      if (id === "./HostedControls") return require(fileURLToPath(new URL("./request-json.ts", import.meta.url)));
       // The real Privy-only reset runs against jsdom's storage and cookies;
       // only the reload, which jsdom cannot perform, is counted instead.
       if (id === "@/terminal/privy-reset") return {
-        ...require(fileURLToPath(new URL("./privy-reset.ts", import.meta.url))),
+        ...(load.call(this, id, parent, isMain) as object),
         reloadPage: () => { reloads++; },
       };
     }
     return load.call(this, id, parent, isMain);
   });
-  try { ({ PrivySignIn, PRIVY_START_TIMEOUT_MS: startTimeout } = require(path)); }
-  finally { intercepted.mock.restore(); }
+  try {
+    ({ PRIVY_START_TIMEOUT_MS: startTimeout } = require(logic));
+    const outside = require("./SignIn.tsx") as typeof import("./SignIn"); KnownSignIn = outside.KnownSignIn;
+    const { Connect } = require("../first/connect.tsx") as typeof import("../first/connect");
+    signIns = {
+      "outside the app": outside.SignIn,
+      "on the first visit": ({ onDone }) => React.createElement(Connect, { name: "Robin", back: false, signer: false, onDone, onMeet: null }),
+      "on Money": (require("../money/sign-in.tsx") as typeof import("../money/sign-in")).SignIn,
+      "at the door of a hut": (require("../money/huts/sign-in.tsx") as typeof import("../money/huts/sign-in")).SignIn,
+    };
+  } finally { intercepted.mock.restore(); }
 });
 
 beforeEach(() => {
@@ -198,7 +217,7 @@ describe("Privy sign-in wallet provisioning and proof", () => {
     await advance(1_000);
     assert.equal(creations, 0);
     assert.equal(requests.length, 0);
-    assert.equal(primary().disabled, true);
+    assert.equal(dead(primary()), true);
     walletsReady = true;
     connectOwner();
     await render();
@@ -252,7 +271,7 @@ describe("Privy sign-in wallet provisioning and proof", () => {
       assert.equal(creations, 0);
       assert.equal(posts().length, 0);
       assert.ok(ui.container.querySelector('[role="alert"]'));
-      assert.equal(primary().disabled, false);
+      assert.equal(dead(primary()), false);
     });
   }
 
@@ -265,7 +284,7 @@ describe("Privy sign-in wallet provisioning and proof", () => {
     await render();
     await drain();
     assert.equal(completed, 1, "the creation result identifies the owner before linkedAccounts updates");
-    await ui.remount(React.createElement(PrivySignIn, { onDone }));
+    await ui.remount(React.createElement(KnownSignIn, { onDone }));
     await drain();
     assert.equal(creations, 1, "a successful first-wallet creation remains shared across mounts");
     assert.equal(completed, 2);
@@ -273,7 +292,7 @@ describe("Privy sign-in wallet provisioning and proof", () => {
 
   it("creates only once through StrictMode effect replay", async () => {
     create = async () => ({ address: owner });
-    const strict = () => React.createElement(React.StrictMode, null, React.createElement(PrivySignIn, { onDone }));
+    const strict = () => React.createElement(React.StrictMode, null, React.createElement(KnownSignIn, { onDone }));
     await ui.render(strict());
     await drain();
     assert.equal(creations, 1);
@@ -314,8 +333,8 @@ describe("Privy sign-in wallet provisioning and proof", () => {
     await advance(10_000);
     assert.equal(creations, 1);
     assert.match(ui.container.querySelector('[role="alert"]')?.textContent ?? "", /wallet|creat/i);
-    assert.equal(primary().disabled, false);
-    assert.ok(Array.from(ui.container.querySelectorAll("button")).some((b) => b.textContent === "Start over" && !b.disabled));
+    assert.equal(dead(primary()), false);
+    assert.ok(buttons().some((b) => b.textContent === "Start over" && !dead(b)));
     await advance(10_000);
     assert.equal(creations, 1, "failure must wait for the owner's deliberate retry");
     create = never;
@@ -330,7 +349,7 @@ describe("Privy sign-in wallet provisioning and proof", () => {
     await advance(120_000);
     assert.equal(creations, 1);
     assert.ok(ui.container.querySelector('[role="alert"]'), "the owner must not remain stranded on Creating your wallet");
-    assert.equal(primary().disabled, false);
+    assert.equal(dead(primary()), false);
     assert.equal(completed, 0);
     assert.equal(posts().length, 0);
   });
@@ -341,11 +360,11 @@ describe("Privy sign-in wallet provisioning and proof", () => {
     await render();
     await advance(10_000);
     assert.equal(creations, 1);
-    await ui.remount(React.createElement(PrivySignIn, { onDone }));
+    await ui.remount(React.createElement(KnownSignIn, { onDone }));
     await advance(10_000);
     assert.equal(creations, 1, "remounting cannot begin a second wallet creation");
     await advance(120_000);
-    assert.equal(primary().disabled, false);
+    assert.equal(dead(primary()), false);
     await ui.click(primary().textContent!.trim());
     await drain();
     assert.equal(creations, 1, "retry must rejoin creation when the SDK has not resolved it");
@@ -363,7 +382,7 @@ describe("Privy sign-in wallet provisioning and proof", () => {
       assert.equal(ui.container.querySelector('[role="group"]')?.getAttribute("aria-label"), "Sign-in options");
       await ui.click(label);
       assert.deepEqual(loginOptions, [{ loginMethods: [method] }]);
-      assert.equal(primary().disabled, true);
+      assert.equal(dead(primary()), true);
       assert.match(ui.container.querySelector('[role="status"]')?.textContent ?? "", /Complete verification/);
       assert.equal(creations, 0);
       assert.equal(requests.length, 0);
@@ -377,7 +396,7 @@ describe("Privy sign-in wallet provisioning and proof", () => {
     assert.equal(logins, 1);
     assert.equal(primary().textContent, "Waiting for sign-in…");
     await act(async () => { loginError("exited_auth_flow"); });
-    assert.equal(primary().disabled, false);
+    assert.equal(dead(primary()), false);
     assert.equal(creations, 0);
     assert.equal(requests.length, 0);
     await ui.click("Continue with X");
@@ -386,7 +405,7 @@ describe("Privy sign-in wallet provisioning and proof", () => {
 
   it("starts Android X directly and still requires the existing owner proof after authentication", async () => {
     authenticated = false;
-    await ui.render(React.createElement(PrivySignIn, { onDone, directX: true }));
+    await ui.render(React.createElement(KnownSignIn, { onDone, directX: true }));
     await ui.click("Continue with X");
     assert.deepEqual(oauthOptions, [{ provider: "twitter" }]);
     assert.deepEqual(loginOptions, [], "no redundant provider-choice modal");
@@ -395,7 +414,7 @@ describe("Privy sign-in wallet provisioning and proof", () => {
     assert.equal(completed, 0);
     authenticated = true;
     connectOwner();
-    await ui.render(React.createElement(PrivySignIn, { onDone, directX: true }));
+    await ui.render(React.createElement(KnownSignIn, { onDone, directX: true }));
     await drain();
     assert.equal(signatures.length, 1);
     assert.equal(posts().length, 1);
@@ -405,7 +424,7 @@ describe("Privy sign-in wallet provisioning and proof", () => {
   it("keeps email in the standard modal on Android and recovers failed direct X initialization", async () => {
     authenticated = false;
     oauthStart = async () => { throw new Error("provider unavailable"); };
-    await ui.render(React.createElement(PrivySignIn, { onDone, directX: true }));
+    await ui.render(React.createElement(KnownSignIn, { onDone, directX: true }));
     await ui.click("Continue with X");
     await drain();
     assert.match(ui.container.textContent ?? "", /Sign-in didn't finish/);
@@ -431,7 +450,7 @@ describe("Privy sign-in wallet provisioning and proof", () => {
     await ui.click("Start over");
     await render();
     assert.equal(logouts, 1);
-    assert.equal(primary().disabled, false);
+    assert.equal(dead(primary()), false);
     assert.equal(completed, 0);
   });
 
@@ -442,7 +461,7 @@ describe("Privy sign-in wallet provisioning and proof", () => {
     await drain();
     assert.equal(signatures.length, 1);
     assert.match(ui.container.querySelector('[role="alert"]')?.textContent ?? "", /declined|sign/i);
-    assert.equal(primary().disabled, false);
+    assert.equal(dead(primary()), false);
     await render();
     await advance(10_000);
     assert.equal(signatures.length, 1, "a rejected proof must not immediately prompt for another signature");
@@ -464,7 +483,7 @@ describe("Privy sign-in wallet provisioning and proof", () => {
     assert.equal(signatures.length, 1);
     await advance(120_000);
     assert.ok(ui.container.querySelector('[role="alert"]'));
-    assert.equal(primary().disabled, false);
+    assert.equal(dead(primary()), false);
     await act(async () => { delayed.resolve("0xlate-signature"); });
     await drain();
     assert.equal(posts().length, 0);
@@ -479,7 +498,7 @@ describe("Privy sign-in wallet provisioning and proof", () => {
     await drain();
     assert.equal(posts().length, 1);
     assert.equal(signatures.length, 1);
-    assert.equal(primary().disabled, false);
+    assert.equal(dead(primary()), false);
     assert.match(ui.container.querySelector('[role="alert"]')?.textContent ?? "", /expired/i);
     assert.equal(completed, 0);
     sign = async () => "0xretried-signature";
@@ -545,7 +564,7 @@ describe("Privy sign-in wallet provisioning and proof", () => {
 });
 
 describe("Privy start-up that never becomes ready", () => {
-  const buttons = () => Array.from(ui.container.querySelectorAll("button")).map((b) => ({ text: b.textContent?.trim(), disabled: b.disabled }));
+  const said = () => buttons().map((b) => ({ text: b.textContent?.trim(), disabled: dead(b) }));
   const wayOut = [{ text: "Try again", disabled: false }, { text: "Reset sign-in", disabled: false }];
 
   it("shows Privy's start-up error and a way out instead of Loading forever", async () => {
@@ -555,7 +574,7 @@ describe("Privy start-up that never becomes ready", () => {
     await render();
     await drain();
     assert.match(ui.container.querySelector('[role="alert"]')?.textContent ?? "", /Sign-in couldn’t start: Origin not allowed/);
-    assert.deepEqual(buttons(), wayOut);
+    assert.deepEqual(said(), wayOut);
     assert.equal(tokens, 0, "nothing may be proven before Privy is ready");
     assert.equal(requests.length, 0);
     assert.equal(creations, 0);
@@ -565,14 +584,14 @@ describe("Privy start-up that never becomes ready", () => {
     ready = false;
     await render();
     await advance(startTimeout - 1);
-    assert.deepEqual(buttons(), [{ text: "Loading…", disabled: true }]);
+    assert.deepEqual(said(), [{ text: "Loading…", disabled: true }]);
     await advance(1);
     assert.match(ui.container.querySelector('[role="status"]')?.textContent ?? "", /taking longer than usual/);
-    assert.deepEqual(buttons(), wayOut);
+    assert.deepEqual(said(), wayOut);
     ready = true;
     authenticated = false;
     await render();
-    assert.deepEqual(buttons().map(({ text }) => text), ["Continue with email", "Continue with X"], "a late start still signs in normally");
+    assert.deepEqual(said().map(({ text }) => text), ["Continue with email", "Continue with X"], "a late start still signs in normally");
   });
 
   it("tries again by reloading, without clearing anything", async () => {
@@ -585,7 +604,7 @@ describe("Privy start-up that never becomes ready", () => {
     assert.equal(reloads, 1);
     assert.equal(localStorage.getItem("privy:refresh_token"), JSON.stringify("kept"));
     assert.match(document.cookie, /privy-session=t/);
-    assert.ok(buttons().every(({ disabled }) => disabled), "one restart at a time");
+    assert.ok(said().every(({ disabled }) => disabled), "one restart at a time");
   });
 
   it("resets only Privy's saved sign-in, keeps stored grants and their owner keys, then reloads", async () => {
@@ -608,5 +627,40 @@ describe("Privy start-up that never becomes ready", () => {
     assert.equal(localStorage.getItem("privy:refresh_token"), null);
     assert.equal(document.cookie, "merrymen-theme=dark");
     assert.equal(logouts, 0, "Privy is not running, so the reset cannot wait on its logout");
+  });
+});
+
+/** Four pages sign somebody in, each in its own words. What the signature is, and that a reset leaves the money's keys alone, all four say. */
+describe("wherever the new app signs somebody in", () => {
+  let before: unknown;
+  beforeEach(() => { before = globalThis.ResizeObserver; globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver; });
+  afterEach(() => { globalThis.ResizeObserver = before as typeof ResizeObserver; });
+  const everywhere = (what: string, look: (its: Its) => Promise<void>) => { for (const place of PLACES) it(`${what} (${place})`, () => look(signIns[place])); };
+
+  everywhere("the signature is called what it is, a proof that allows no trading, and nothing is done before it is given", async (its) => {
+    connectOwner(); sign = never;
+    await ui.render(React.createElement(its, { onDone })); await drain();
+    assert.equal(signatures.length, 1);
+    const told = ui.container.querySelector('[role="status"]')?.textContent ?? "";
+    assert.match(told, /signature/); assert.match(told, /(allows no|does not allow) trading/);
+    assert.ok(buttons().filter((b) => b.classList.contains("mw-plate")).every(dead), "a second press must not ask for a second signature");
+    assert.equal(posts().length, 0); assert.equal(completed, 0);
+  });
+  everywhere("a start that failed says why, and resetting the sign-in leaves the agents and their keys", async (its) => {
+    ready = false; privyError = new Error("Failed to fetch");
+    const grant = JSON.stringify({ smartAccount: owner, demoOwnerPrivateKey: `0x${"b".repeat(64)}` });
+    localStorage.setItem("merrymen.grant.v1", grant); localStorage.setItem("privy:token", JSON.stringify("access"));
+    await ui.render(React.createElement(its, { onDone })); await drain();
+    const text = ui.container.textContent ?? "";
+    assert.match(text, /couldn[’']t start: Failed to fetch/); assert.match(text, /Your agents and their saved keys stay\./);
+    await ui.click(buttons().map((b) => b.textContent!.trim()).find((t) => /^Reset sign/.test(t))!);
+    assert.equal(reloads, 1); assert.equal(localStorage.getItem("privy:token"), null); assert.equal(localStorage.getItem("merrymen.grant.v1"), grant);
+  });
+  everywhere("a refused signature is said, and asked for again only by a press", async (its) => {
+    connectOwner(); sign = async () => { if (signatures.length > 1) return "0xsecond"; throw new Error("Signature was declined."); };
+    await ui.render(React.createElement(its, { onDone })); await drain(); await advance(10_000);
+    assert.equal(signatures.length, 1); assert.match(ui.container.querySelector('[role="alert"]')?.textContent ?? "", /declined|sign/i); assert.equal(posts().length, 0);
+    await ui.click("Try again"); await drain();
+    assert.equal(signatures.length, 2); assert.equal(posts().length, 1); assert.equal(completed, 1);
   });
 });
