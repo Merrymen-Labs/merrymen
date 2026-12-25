@@ -8,7 +8,7 @@ import { CASH, STOCK_TOKENS, isEnergyReserveToken } from "@merrymen/core";
 import { readOrder } from "@/lib/order-state";
 import type { DiscoveryRow } from "@/lib/read-discoveries";
 import { seedSources, type LiveToken } from "@/terminal/live";
-import { mayAsk, readMarket, type AnyRow, type Market } from "../../logic/market-rows";
+import { mayAsk, readMarket, type AnyRow, type CoinRow, type Market } from "../../logic/market-rows";
 import { addressOf, plainName, sharedWith, type SharedWith } from "../../logic/shared-name";
 import { msOf } from "../../logic/when";
 
@@ -20,9 +20,11 @@ export function coinAt(id: string, tokens: readonly LiveToken[]): { id: string; 
 }
 
 /** What the server found out about a coin that is in none of our lists, as one of our rows. */
-export function rowOfOne(coin: DiscoveryRow | null, nowMs: number): AnyRow | null {
-  if (!coin) return null; const body = { rows: [coin], fresh: [], scanned: 1, fetchedAt: Math.floor(nowMs / 1000), indexUnreachable: false }, empty = seedSources();
-  return readMarket({ sources: { ...empty, discoveries: { ...empty.discoveries, body: body as unknown as typeof empty.discoveries.body, read: "ok" } }, nowMs }).trending.rows[0] ?? null;
+export function rowOfOne(coin: DiscoveryRow | null, nowMs: number): AnyRow | null { return coin ? rowsOf([coin], nowMs)[0] ?? null : null; }
+/** The same for many: whoever hands us coins in the shape of the index gets our own rows, in the order they came. */
+export function rowsOf(coins: readonly DiscoveryRow[], nowMs: number): CoinRow[] {
+  const body = { rows: coins, fresh: [], scanned: coins.length, fetchedAt: Math.floor(nowMs / 1000), indexUnreachable: false }, empty = seedSources();
+  return readMarket({ sources: { ...empty, discoveries: { ...empty.discoveries, body: body as unknown as typeof empty.discoveries.body, read: "ok" } }, nowMs }).trending.rows;
 }
 
 /** Can we say today what is in our lists of coins? Not while the index refuses, nobody looked, or all we have is an older answer. */

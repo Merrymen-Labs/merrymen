@@ -66,7 +66,7 @@ export const COIN = {
   tradesNote: "Trades of everybody in the pool, not my own. Some may be missing.", poolNote: "What the index says is in the pool is no promise of the price you get.", curveNote: "On a launch curve part of the reserve is only on paper. It is no price you could sell at.",
 
   // the scout
-  scout: "The scout's opinion", scoutSure: "{n} of 10", scoutSureSaid: "The scout is {n} of 10 sure.", scoutNote: "An opinion, not a trade.",
+  scout: "The scout's opinion", scoutSureSaid: "The scout is {n} of 5 sure.", scoutNote: "An opinion, not a trade. 5 of 5 means look here first, not buy more.",
 
   // on from here
   next: "Next: {coin}", before: "Before: {coin}", list: "The list", near: "Others in this list", back: "Back",

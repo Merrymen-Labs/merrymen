@@ -12,6 +12,7 @@ import { agoInFull, agoWords, ageWords } from "../../logic/when";
 import type { Say } from "../../words";
 import { change, changeSaid, DASH, ends, endsSaid, many, price, short, tone } from "./figures";
 import { Lantern, type Light } from "./lantern";
+import { lit } from "./seek";
 import type { MARKET } from "./words";
 
 export type Words = Say<typeof MARKET>;
@@ -34,29 +35,31 @@ export function Line({ id, href, onPress, said, art, name, by, warn, right, way,
     {children}<Ruled seed={seedOf(id)} />
   </li>;
 }
+/** A name in which the letters somebody typed are underlined. */
+export function Lit({ text, q }: { text: string; q?: string }) { const at = q ? lit(text, q) : null; return at ? <>{at[0]}<mark className="mk-lit">{at[1]}</mark>{at[2]}</> : <>{text}</>; }
 /** A figure in its column. `why`: the one the list is sorted by. */
 const Fig = ({ children, why, last, quiet }: { children: ReactNode; why?: boolean; last?: boolean; quiet?: boolean }) => <span className="mk-fig" data-why={why || undefined} data-last={last || undefined} data-quiet={quiet || undefined}>{children}</span>;
 
 /** What the columns are, said once over the rows instead of on every one. The ear hears it with each row. */
 export function Heads({ cols, last, why }: { cols: string[]; last: string; why?: number }) { return <p className="mk-heads" aria-hidden="true">{cols.map((c, i) => <Fig key={c} why={i === why}>{c}</Fig>)}<Fig last>{last}</Fig></p>; }
 
-export const CoinLine = memo(function CoinLine({ row, order, span, light, nowMs, say, current }: { row: CoinRow; order: Order; span: Span; light: Light; nowMs: number; say: Words; current?: boolean }) {
+export const CoinLine = memo(function CoinLine({ row, order, span, light, nowMs, say, current, q, more }: { row: CoinRow; order: Order; span: Span; light: Light; nowMs: number; say: Words; current?: boolean; q?: string; more?: ReactNode }) {
   const f = row.spans[span], twin = twinOf(row, say), age = twin ?? ageWords(row.bornAtMs, nowMs), name = row.label ?? say("noName"), byBuyers = order === "buyers";
-  return <Line id={row.id} href={coinHref(row.id)} current={current} art={<Lantern seed={row.id} size={34} light={light} />} name={name} by={age} warn={!!twin} right={change(f.change)} way={tone(f.change)}
+  return <Line id={row.id} href={coinHref(row.id)} current={current} art={<Lantern seed={row.id} size={34} light={light} />} name={<Lit text={name} q={q} />} by={age} warn={!!twin} right={change(f.change)} way={tone(f.change)}
     said={say("rowCoin", { name: row.name ?? say("noName"), age: age ?? say("ageUnknown"), change: changeSaid(f.change, ears(say)), span: say(SPAN_WORD[span]), value: short(row.fdvUsd), pool: row.onCurve ? say("rowCurve") : say("rowPool", { pool: short(row.poolUsd) }), traded: short(f.traded), buyers: many(f.buyers), address: endsSaid(row.id) })}
-    under={<><Fig>{short(row.fdvUsd)}</Fig><Fig quiet={row.onCurve}>{row.onCurve ? say("curve") : short(row.poolUsd)}</Fig><Fig why={byBuyers || order === "traded"}>{byBuyers ? many(f.buyers) : short(f.traded)}</Fig><Fig last>{ends(row.id)}</Fig></>} />;
+    under={<><Fig>{short(row.fdvUsd)}</Fig><Fig quiet={row.onCurve}>{row.onCurve ? say("curve") : short(row.poolUsd)}</Fig><Fig why={byBuyers || order === "traded"}>{byBuyers ? many(f.buyers) : short(f.traded)}</Fig><Fig last>{ends(row.id)}</Fig></>}>{more}</Line>;
 });
 
-export const LaunchLine = memo(function LaunchLine({ row, light, nowMs, say, current }: { row: LaunchRow; light: Light; nowMs: number; say: Words; current?: boolean }) {
+export const LaunchLine = memo(function LaunchLine({ row, light, nowMs, say, current, q }: { row: LaunchRow; light: Light; nowMs: number; say: Words; current?: boolean; q?: string }) {
   const twin = twinOf(row, say), age = twin ?? ageWords(row.bornAtMs, nowMs), name = row.label ?? say("noName"), way = row.progress === null ? DASH : `${row.progress}%`;
-  return <Line id={row.id} href={coinHref(row.id)} current={current} art={<Own picture={row.picture} seed={row.id} light={light} />} name={name} by={age} warn={!!twin} right={way}
+  return <Line id={row.id} href={coinHref(row.id)} current={current} art={<Own picture={row.picture} seed={row.id} light={light} />} name={<Lit text={name} q={q} />} by={age} warn={!!twin} right={way}
     said={say("rowLaunch", { name: row.name && row.name !== row.symbol ? `${name}, ${row.name}` : name, age: age ?? say("ageUnknown"), way, addresses: many(row.addresses), trades: many(row.trades), address: endsSaid(row.id) })}
     under={<><span className="mk-who">{say("freshUnder", { addresses: many(row.addresses), trades: many(row.trades) })}</span><Fig last>{ends(row.id)}</Fig></>} />;
 });
 
-export const StockLine = memo(function StockLine({ row, nowMs, say, current }: { row: StockRow; nowMs: number; say: Words; current?: boolean }) {
+export const StockLine = memo(function StockLine({ row, nowMs, say, current, q }: { row: StockRow; nowMs: number; say: Words; current?: boolean; q?: string }) {
   const when = row.priceUsd === null ? say("priceUnread") : row.priceAtMs === null ? say("priceNoTime") : nowMs - row.priceAtMs < 60_000 ? say("priceNow") : say("priceFrom", { ago: agoWords(row.priceAtMs, nowMs) }), name = row.name ?? row.symbol;
-  return <Line id={row.id} href={coinHref(row.id)} current={current} art={<Lantern seed={row.id} kind="stock" size={31} light={row.today === null ? 0 : 2} />} name={name} by={row.symbol} right={price(row.priceUsd)}
+  return <Line id={row.id} href={coinHref(row.id)} current={current} art={<Lantern seed={row.id} kind="stock" size={31} light={row.today === null ? 0 : 2} />} name={<Lit text={name} q={q} />} by={<Lit text={row.symbol} q={q} />} right={price(row.priceUsd)}
     said={say("rowStock", { name, symbol: row.symbol, price: price(row.priceUsd), when: row.priceUsd !== null && row.priceAtMs !== null && nowMs - row.priceAtMs >= 60_000 ? say("priceFrom", { ago: agoInFull(row.priceAtMs, nowMs) }) : when, today: row.halted === true ? say("halted") : row.today === null ? say("unread") : say("today", { change: changeSaid(row.today, ears(say)) }) })}
     under={<><Fig quiet>{row.halted === true ? say("halted") : when}</Fig><span className="mk-fig" data-last data-way={tone(row.today)}>{row.today === null ? say("todayUnread") : say("today", { change: change(row.today) })}</span></>} />;
 });

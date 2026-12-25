@@ -7,11 +7,10 @@ import { Art, Words as EdgeWords } from "../../kit";
 import { Touch } from "../../kit/touch";
 import { sortRows, spansFor, SPANS, type AnyRow, type Order, type Span } from "../../logic/market-rows";
 import { useWords } from "../../words";
-import { heaps } from "./figures";
-import type { Light } from "./lantern";
 import { Bought, Fresh, Refused, Starred, Stocks, Trending, type At } from "./lists";
 import { SPAN_WORD } from "./rows";
 import { Sky, SKY, type Above, type Thing } from "./Sky";
+import { thingsOf, upOf } from "./things";
 import { LISTS, useMarket, type ListId } from "./useMarket";
 import { MARKET } from "./words";
 import { leaveTrail } from "./trail";
@@ -31,11 +30,7 @@ export function Front({ list }: { list: ListId }) {
   const pick = (next: Partial<typeof sort>) => { sorted = { ...sort, span, ...next }; setSort(sorted); };
 
   const sky = useMemo((): { things: Thing[]; lit: boolean; above: Above | null } => {
-    const upOf = (r: AnyRow, over: Span) => (r.kind === "stock" ? r.today : r.spans[over].change);
-    const of = (rows: readonly AnyRow[], over: Span, less = 0): Thing[] => {
-      const some = rows.slice(0, (wide ? SKY.wide : rows.slice(0, SKY.phone).some((r) => upOf(r, over) !== null) ? SKY.phone : SKY.rows) - less), size = heaps(some.map((r) => (r.kind === "launch" ? r.trades : r.spans[over].traded)), 2), light = heaps(some.map((r) => (r.kind === "launch" ? r.addresses : r.spans[over].buyers)), 1);
-      return some.map((r, i) => { const up = upOf(r, over); return { id: r.id, name: r.label ?? say("noName"), tag: r.label ?? "", seed: r.id, kind: r.kind === "stock" ? "stock" : "coin", up: up === null ? null : up / 100, size: size[i]! as 1 | 2 | 3, light: (r.kind === "stock" ? 2 : light[i]!) as Light, mine: !!holds(r.id) }; });
-    };
+    const of = (rows: readonly AnyRow[], over: Span, less = 0) => thingsOf(rows.slice(0, (wide ? SKY.wide : rows.slice(0, SKY.phone).some((r) => upOf(r, over) !== null) ? SKY.phone : SKY.rows) - less), over, holds, say("noName"));
     const rope = (over: string): Above => ({ up: say("above"), over, short: say("ropeUp"), down: say("ropeDown") }), over = (s: Span) => rope(say("aboveSpan", { span: say(SPAN_WORD[s]) })), today = rope(say("aboveToday")), known = (l: ListId) => !["unread", "refused", "no-scan"].includes(market[l].state.kind), priced = market.stocks.rows.filter((r) => r.priceUsd !== null);
     if (list === "fresh") return { things: of(market.fresh.rows, "h1"), lit: known(list), above: null };
     if (list === "stocks") return { things: of(priced, "h24"), lit: known(list), above: today };

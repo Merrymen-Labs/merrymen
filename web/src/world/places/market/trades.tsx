@@ -9,6 +9,7 @@ import { tokenActivity } from "../../logic/token-activity";
 import { agoInFull, agoWords } from "../../logic/when";
 import type { CoinPage } from "../../logic/useCoin";
 import type { CoinWords } from "./facts";
+import { Sure } from "./sure";
 import { price, short } from "./figures";
 
 const MOST = 12, FEW = 5, RECORD = "https://robinhoodchain.blockscout.com/tx/";
@@ -35,6 +36,6 @@ export function Trades({ coin, curve, nowMs, say }: { coin: CoinPage; curve: boo
 export function Scout({ opinion, say }: { opinion: NonNullable<CoinRow["opinion"]>; say: CoinWords }) {
   const n = opinion.conviction;
   return <section className="mk-sec mk-scout" aria-label={say("scout")}><Paper title={say("scout")} seed={17}>
-    {n === null ? null : <p className="mk-sure"><span aria-hidden="true">{say.with("scoutSure", { n: <b key="n">{n}</b> })}</span><span className="mw-sr">{say("scoutSureSaid", { n })}</span></p>}
+    {n === null ? null : <p className="mk-sure-p"><Sure n={n} said={say("scoutSureSaid", { n })} /></p>}
     <p>{opinion.reason}</p><p className="mk-scout-n">{say("scoutNote")}</p></Paper></section>;
 }
