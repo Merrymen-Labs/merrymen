@@ -35,10 +35,10 @@ export function Player({ children }: { children: ReactNode }) {
   const room = useRoomNews({ slug: mineSlug, on: front }), look = useLooks([room.answer?.by.slug]); d.face = (by) => (by.slug ? look(by.slug) : lookOf(by.name));
   const thought = useMemo(() => (why?.code === "looked-and-held" && why.at !== null ? { atMs: why.at * 1000, say: why.say } : null), [why]);
   const facts = useMemo(() => ({
-    trades: feed ? tradesOf(feed) : null, landed: feed?.landed ?? null, kind: s.kind, endsIn, thought, room: { read: room.read, answer: room.answer },
+    trades: feed ? tradesOf(feed) : null, landed: feed?.landed ?? null, kind: s.kind, practising: autonomy.state === "paper", endsIn, thought, room: { read: room.read, answer: room.answer },
     put: feed ? { net: feed.netContributionsUsdg, known: feed.contributionsKnown === true, landed: feed.landed, energy: feed.trades.flatMap((t) => (t.op === "energy" && t.key ? [t.key] : [])), atMs: Date.now() } : null,
     grantedAt: granted === null ? null : granted * 1000, heardAt: heard === null ? null : heard * 1000, silentSince: silent === null ? null : silent * 1000,
-  }), [feed, s.kind, endsIn, thought, granted, heard, silent, room.read, room.answer]);
+  }), [feed, s.kind, autonomy.state, endsIn, thought, granted, heard, silent, room.read, room.answer]);
   useEffect(() => { d.hear({ ...facts, nowMs: Date.now() }); }, [d, facts, owner]);
 
   // ── when he may ──
@@ -60,7 +60,7 @@ export function Player({ children }: { children: ReactNode }) {
   // ── what pages may ask ──
   const late = useRef<ReturnType<typeof setTimeout>>(undefined);
   const show = useMemo<Show>(() => ({
-    again: (t) => { d.again(t); if (!now.current.front) now.current.go("/home"); }, glance: (t) => { clearTimeout(late.current); late.current = setTimeout(() => d.again(t, true), 350); },
+    again: (t) => { d.again(t); if (!now.current.front) now.current.go("/home"); }, glance: (t) => { clearTimeout(late.current); if (t) late.current = setTimeout(() => d.again(t, true), 350); },
     kept: (line) => d.kept(line), came: (usd) => d.came(usd), ordered: (id) => d.ordered(id), quiet: (w) => d.quiet(w),
   }), [d]);
   const { wanted } = useOwnerNews({ owner: account?.session.address ?? null, on: status?.exists === true && here.place === "home" });

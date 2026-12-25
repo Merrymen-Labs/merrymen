@@ -7,8 +7,8 @@ import type { OwnerTrade } from "../logic/owner-feed";
 export type Show = {
   /** One trade once more, from its first picture, tagged with its own time. Never with the bell. */
   again(trade: OwnerTrade): void;
-  /** Somebody leafs back to this one: he acts it short, tagged with its time. */
-  glance(trade: OwnerTrade): void;
+  /** Somebody leafs back to this one: he acts it short, tagged with its time. Null: they are back at now, and what was about to begin does not. */
+  glance(trade: OwnerTrade | null): void;
   /** The server gave back exactly what was saved: he nods. The whole sentence, "From my next look: $10 at most on one buy." */
   kept(line: string): void;
   /** Dollars that arrived in his account, read from the chain. Money in is not profit. */

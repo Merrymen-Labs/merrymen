@@ -17,7 +17,7 @@ import { clock, day, when } from "../../logic/at";
 import { moreOrLess, type OwnerTrade } from "../../logic/owner-feed";
 import { agentHref, coinHref, tradeHref } from "../../logic/place";
 import { REFUSED, refusedKey, remedyFor } from "../../logic/refusals";
-import { tradesOf } from "../../logic/sentence";
+import { isWell, tradesOf } from "../../logic/sentence";
 import { useWords } from "../../words";
 import { SHOW } from "../../words-show";
 import { short, useLines, whenWords } from "./lines";
@@ -39,9 +39,11 @@ export default function Front() {
   // ── what was before ──
   const older = useMemo(() => { const all = tradesOf(feed), i = s.trade ? all.findIndex((t) => t.key === s.trade!.key) : -1; return all.slice(i + 1); }, [feed, s.trade]);
   const [at, setAt] = useState<string | null>(null), i = at ? older.findIndex((t) => t.key === at) : -1, past = i < 0 ? null : older[i]!;
-  const leaf = (by: 1 | -1) => { const t = older[(past ? i : -1) + by] ?? null; if (by === 1 && !t) return false; if (by === -1 && !past) return false; setAt(t?.key ?? null); if (t) show.glance(t); return true; };
-  // What he acts out is what the page says, from the first picture on; and when he is done it stays, also if it is not the last thing that happened.
-  const shown = act?.trade ?? null; useEffect(() => { if (shown) setAt(older.some((t) => t.key === shown.key) ? shown.key : null); }, [playing?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  const leaf = (by: 1 | -1) => { const t = older[(past ? i : -1) + by] ?? null; if (by === 1 && !t) return false; if (by === -1 && !past) return false; setAt(t?.key ?? null); show.glance(t); return true; }, toNow = () => { setAt(null); show.glance(null); };
+  // What is wrong with him stands at once, also when it happens while an older trade is open: nothing may cover "My permission ended" and the bow that renews it.
+  const well = isWell(s); useEffect(() => { if (!well) toNow(); }, [s.kind, well]); // eslint-disable-line react-hooks/exhaustive-deps
+  // What he acts out is what the page says, from the first picture on; and when he is done it stays, also if it is not the last thing that happened. While something is wrong only what was asked for stays: any other trade has a line of its own there.
+  const shown = act?.trade ?? null; useEffect(() => { if (shown) setAt((well || playing!.replay) && older.some((t) => t.key === shown.key) ? shown.key : null); }, [playing?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── words ──
   const timeOf = (ms: number | null) => whenWords(ms, nowMs, say);
@@ -91,7 +93,7 @@ export default function Front() {
       <div className="home-do">
         {s.kind === "stopped" ? <Start /> : doing()}
         {last && <Gold small href={last.id === null ? "/home#trades" : tradeHref(String(last.id))}>{say(last.outcome === "paper" ? "lastP" : "last", { what: say(last.side === "sell" ? "lastSold" : last.side === "buy" ? "lastBought" : "lastTraded", { coin: last.symbol ?? last.name ?? say("aCoin"), when: last.atMs === null ? say("someTime") : when(last.atMs, nowMs) }) })}</Gold>}
-        {past && !isNow && <Gold small onPress={() => setAt(null)}>{say("backToNow")}</Gold>}
+        {past && !isNow && <Gold small onPress={toNow}>{say("backToNow")}</Gold>}
         {(told_ || s.kind === "quiet" || s.kind === "no-trades") && !last && !answer && <Gold small href="/home#trades">{say("allTrades")}</Gold>}
       </div>
     </OnHill>

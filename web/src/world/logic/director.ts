@@ -9,7 +9,7 @@
 import type { Act } from "../engine/api";
 import type { Look as Face } from "../look";
 import type { OwnerTrade } from "./owner-feed";
-import { actOf, AWAY_MS, isShort, itemOf, line, look, next, PEEK_MS, played, recall, toldNow, type Item, type Look, type Memory } from "./show";
+import { actOf, AWAY_MS, inTrouble, isShort, itemOf, line, look, next, PEEK_MS, played, recall, toldNow, type Item, type Look, type Memory } from "./show";
 
 export const SHOW_KEY = "merrymen.show.v1:";
 /** Somebody who has just come home sees him arrive first. */
@@ -28,7 +28,7 @@ export class Director {
   snap: Snap = EMPTY;
   private readonly ears = new Set<() => void>(); private readonly quiets = new Map<symbol, string>(); private readonly orders = new Set<number>(); private readonly peeked = new Set<string>();
   private owner: string | null = null; private mem: Memory | null = null; private waiting: Item[] = []; private again0: { item: Item; short: boolean } | null = null;
-  private place: "home" | "talk" | "away" = "away"; private n = 0; private ended = -Infinity; private peekAt = -Infinity; private ticked = -Infinity; private back = 0; private since = 0; private overAt: number | null = null; private cameAt = -Infinity;
+  private place: "home" | "talk" | "away" = "away"; private n = 0; private ended = -Infinity; private peekAt = -Infinity; private ticked = -Infinity; private back = 0; private since = 0; private overAt: number | null = null; private cameAt = -Infinity; private trouble = false;
 
   constructor(private readonly hand: Hand, private readonly drawer: Drawer, private readonly now: () => number) {}
 
@@ -41,7 +41,7 @@ export class Director {
     if (owner === this.owner) return; this.cut(); this.owner = owner; this.mem = owner ? recall(this.drawer.get(SHOW_KEY + owner)) : null; this.waiting = []; this.again0 = null; this.orders.clear(); this.peeked.clear(); this.back = this.now() + 90_000; this.tell({ ...EMPTY, moved: this.mem?.moved ?? null });
   }
   hear(r: Look) {
-    if (!this.owner) return; const { mem, items, silent } = look(this.mem, r, this.orders); if (!mem) return;
+    if (!this.owner) return; this.trouble = inTrouble(r); const { mem, items, silent } = look(this.mem, r, this.orders); if (!mem) return;
     // Another window of the same browser may have told some of it.
     const told = new Set(recall(this.drawer.get(SHOW_KEY + this.owner))?.told ?? []), on = this.snap.playing?.item.key, l = line(this.waiting.filter((i) => !told.has(i.key)), items.filter((i) => i.key !== on && !told.has(i.key)), r.nowMs < this.back);
     this.waiting = l.waiting; this.mem = toldNow({ ...mem, told: [...new Set([...mem.told, ...told])] }, [...silent, ...l.counted]); this.keep(); this.tell({ missed: this.snap.missed + l.counted.length, moved: this.mem.moved });
@@ -73,7 +73,7 @@ export class Director {
     const ready = () => { if (this.hand.here()) return true; this.since ||= now; return now - this.since > 9000; };
     if (this.place !== "away" && now - this.cameAt < ARRIVE_MS) return;
     if (this.again0) { if (this.place === "away" || !ready()) return; const a = this.again0; this.again0 = null; this.play(a.item, true, a.short); return; }
-    const n = next(this.waiting, { nowMs: now, endedMs: this.ended, peekedMs: this.peekAt, peeked: this.peeked, at: this.place, quiet: this.quiets.size > 0 }); if (!n) return;
+    const n = next(this.waiting, { nowMs: now, endedMs: this.ended, peekedMs: this.peekAt, peeked: this.peeked, at: this.place, quiet: this.quiets.size > 0, trouble: this.trouble }); if (!n) return;
     if ("peek" in n) { this.peeked.add(n.peek.key); this.peekAt = now; this.tell({ peek: n.peek }); return; }
     if (ready()) this.play(n.play, false, isShort(this.mem, n.play));
   }

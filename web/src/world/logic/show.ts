@@ -59,6 +59,8 @@ export interface Look {
   trades: OwnerTrade[] | null; landed: number | null; put: Put | null;
   /** The one sentence that is true now (sentence.ts). */
   kind: Kind;
+  /** He is at work, if only in practice, whatever keeps real money back. */
+  practising?: boolean;
   grantedAt: number | null; heardAt: number | null; silentSince: number | null;
   /** Days left, when it is time to say so. */
   endsIn: number | null;
@@ -167,9 +169,15 @@ export function line(waiting: readonly Item[], more: readonly Item[], back: bool
   return { waiting: all.filter((i) => i.rank !== 2 || i === one), counted: trades.filter((i) => i !== one).map((i) => i.key) };
 }
 
-/** What may start now. `home`: he stands in the picture with nothing else on the page. */
-export function next(waiting: readonly Item[], s: { nowMs: number; endedMs: number; peekedMs: number; peeked: ReadonlySet<string>; at: "home" | "talk" | "away"; quiet: boolean }): { play: Item } | { peek: Item } | null {
-  if (s.quiet || !waiting.length) return null;
+/** Something is wrong with him, or nobody can say how he is: then that is what the page has to say. Whoever practises meanwhile is at work, and has news. */
+export const inTrouble = (r: Pick<Look, "kind" | "practising">): boolean => !WELL.has(r.kind) && !r.practising;
+/**
+ * What may start now. `home`: he stands in the picture with nothing else on the page. `trouble`: a trade from before would
+ * stand over "My permission ended" and take the bow that renews it with it, so trades, talk and thoughts wait until he is
+ * well again. What is wrong, what you asked for and money that came do not wait.
+ */
+export function next(all: readonly Item[], s: { nowMs: number; endedMs: number; peekedMs: number; peeked: ReadonlySet<string>; at: "home" | "talk" | "away"; quiet: boolean; trouble?: boolean }): { play: Item } | { peek: Item } | null {
+  const waiting = s.trouble ? all.filter((i) => i.rank <= 1 || i.rank === 3) : all; if (s.quiet || !waiting.length) return null;
   if (s.at !== "away") { const it = waiting.find((i) => s.at === "home" || i.rank === 1); return it && (it.rank <= 1 || s.nowMs - s.endedMs >= GAP_MS) ? { play: it } : null; }
   // Thoughts, and what he only says about himself, wait until somebody is with him.
   const it = waiting.find((i) => !s.peeked.has(i.key) && i.rank <= 3 && i.kind !== "stopped"); return it && s.nowMs - s.peekedMs >= PEEK_GAP_MS ? { peek: it } : null;
