@@ -22,7 +22,9 @@ import { describe, it } from "node:test";
 const SIGNOUT = readFileSync(new URL("./SignOut.tsx", import.meta.url), "utf8");
 const APP = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
 const WALLET = readFileSync(new URL("./screens/Wallet.tsx", import.meta.url), "utf8");
-const PRIVY = readFileSync(new URL("./PrivySignIn.tsx", import.meta.url), "utf8");
+/** The sign-in: what it knows and proves, then what it draws. */
+const PRIVY = readFileSync(new URL("../world/logic/usePrivySignIn.ts", import.meta.url), "utf8")
+  + readFileSync(new URL("./PrivySignIn.tsx", import.meta.url), "utf8");
 
 /** Comments stripped — this repo explains its refusals where it makes them. */
 const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");

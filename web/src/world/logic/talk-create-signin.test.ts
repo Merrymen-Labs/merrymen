@@ -68,6 +68,18 @@ describe("each old screen runs on its lifted logic", () => {
     assert.doesNotMatch(given, /\bcreate\b/);
   });
 
+  it("the email and X sign-in on usePrivySignIn", () => {
+    runsOn("terminal/PrivySignIn.tsx", "world/logic/usePrivySignIn.ts", "} = usePrivySignIn({ onDone, directX });", [
+      "createPrivyWalletOnce(",
+      "getEmbeddedConnectedWallet(",
+      '"personal_sign"',
+      '"/api/auth/privy"',
+      "clearPrivySignIn(",
+      "initOAuth(",
+      "cancelAttempt(",
+    ]);
+  });
+
   it("the wallet sign-in on useWalletSignIn", () => {
     runsOn("terminal/HostedControls.tsx", "world/logic/useWalletSignIn.ts", "=useWalletSignIn({onDone});", [
       `method:"personal_sign"`,

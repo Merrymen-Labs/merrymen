@@ -206,7 +206,7 @@ describe("the beta flag is separate from the credentials", () => {
 
 describe("the client picks the embedded wallet deliberately", () => {
   it("it never indexes into useWallets()", () => {
-    const src = codeOf("web/src/terminal/PrivySignIn.tsx");
+    const src = codeOf("web/src/world/logic/usePrivySignIn.ts") + codeOf("web/src/terminal/PrivySignIn.tsx");
     assert.match(src, /getEmbeddedConnectedWallet\(/);
     assert.ok(
       !/wallets\[0\]/.test(src),

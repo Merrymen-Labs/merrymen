@@ -76,11 +76,13 @@ before(() => {
   // Privy/browser wallet boundary and HTTP transport are faked; this never
   // contacts Privy, creates a real wallet, or signs with a real private key.
   const path = fileURLToPath(new URL("./PrivySignIn.tsx", import.meta.url));
+  // Its logic lives beside the new world; both files are the component here.
+  const logic = fileURLToPath(new URL("../world/logic/usePrivySignIn.ts", import.meta.url));
   const require = createRequire(import.meta.url);
   const loader = Module as unknown as { _load: (id: string, parent: { filename?: string }, isMain: boolean) => unknown };
   const load = loader._load;
   const intercepted = mock.method(loader, "_load", function (this: typeof loader, id: string, parent: { filename?: string }, isMain: boolean) {
-    if (parent?.filename === path) {
+    if (parent?.filename === path || parent?.filename === logic) {
       if (id === "@privy-io/react-auth") return {
         usePrivy: () => ({ ready, authenticated, login, logout, getAccessToken, createWallet, user, error: privyError }),
         useWallets: () => ({ ready: walletsReady, wallets }),
@@ -96,7 +98,7 @@ before(() => {
       if (id === "./HostedControls") return require(fileURLToPath(new URL("./request-json.ts", import.meta.url)));
       // The real Privy-only reset runs against jsdom's storage and cookies;
       // only the reload, which jsdom cannot perform, is counted instead.
-      if (id === "./privy-reset") return {
+      if (id === "@/terminal/privy-reset") return {
         ...require(fileURLToPath(new URL("./privy-reset.ts", import.meta.url))),
         reloadPage: () => { reloads++; },
       };
