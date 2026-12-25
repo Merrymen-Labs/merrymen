@@ -93,6 +93,20 @@ describe("real money and the hunt have a bow of their own", () => {
   it("a bow that was not kept leaves nothing in the ribbon, where an ordinary Keep would do it", async () => {
     await open(); write = () => json({ errors: ["no"] }, 500); assert.equal(await drawn(() => tent!.alone("liveTradingEnabled", true)), false); assert.equal(tent!.changes.length, 0); assert.ok(tent!.bad.length); write = null; await put("buyPerTickUsdg", 10); await act(async () => { tent!.keep(); }); await settle(); assert.ok(!("liveTradingEnabled" in sent[1]!)); assert.notEqual((await stored(OWNER_A)).liveTradingEnabled, true);
   });
+  it("the ribbon stays out of a bow of its own: it never asks to keep or undo real money, and never says that something waits", async () => {
+    await open(); const states = new Set<string>(), waits = new Set<string | null>(); 
+    let got: boolean | null = null; await act(async () => { void tent!.alone("liveTradingEnabled", true).then((v) => { got = v; }); }); for (let i = 0; i < 200 && got === null; i++) { states.add(tent!.state); waits.add(tent!.waits); await settle(6); } states.add(tent!.state); await settle(); states.add(tent!.state);
+    assert.equal(got, true); assert.deepEqual([...states], ["none"]); assert.deepEqual([...waits], [null]); assert.equal(nods.length, 1); assert.deepEqual(tent!.bad, []); await put("buyPerTickUsdg", 10); assert.equal(tent!.state, "open", "the next change waits in the ribbon as ever");
+  });
+  it("a part of the hunt that the server did not take is named under its bow", async () => {
+    unknown = ["trencherFastEnabled"]; await open(); assert.equal(await drawn(() => tent!.hunt()), false); assert.equal(tent!.state, "none"); assert.equal(tent!.bad.length, 2); assert.match(tent!.bad[0]!, /left out/); assert.deepEqual(nods, []);
+    // The rest of it was taken, and with it the lock: that is said, and he can be made to look.
+    assert.equal((await stored(OWNER_A)).liveTradingEnabled, true); assert.match(tent!.bad[1]!, /may already trade with real money/); assert.equal(tent!.f.saved.liveTradingEnabled === true, false); await act(async () => { tent!.lookAgain!(); }); await settle(); assert.equal(tent!.f.saved.liveTradingEnabled, true); assert.deepEqual(tent!.bad, []); assert.equal(tent!.lookAgain, null);
+  });
+  it("a lock that was turned while nobody could read it back is looked at again before anything is said about it", async () => {
+    await open(); write = () => { read = () => json({}, 503); return json({ ok: true }); }; assert.equal(await drawn(() => tent!.alone("liveTradingEnabled", true)), false); assert.match(tent!.bad[0]!, /couldn.t read it back/); assert.deepEqual(nods, []); assert.equal(tent!.changes.length, 0);
+    await getSettingsStore("spot").put(OWNER_A, { strategy: "even-keel", buyPerTickUsdg: 25, liveTradingEnabled: true }); read = null; await act(async () => { tent!.lookAgain!(); }); await settle(); assert.equal(tent!.f.saved.liveTradingEnabled, true); assert.deepEqual(tent!.bad, []);
+  });
   it("the hunt sends the whole of what belongs to it, and is kept only when all of it came back", async () => {
     await open(); assert.equal(await drawn(() => tent!.hunt()), true); assert.equal(sent.length, 1); const { owner, tickSeconds, ...rest } = sent[0]!; assert.equal(owner, OWNER_A); assert.equal(Number(tickSeconds), 15); assert.deepEqual(rest, { strategy: "trencher", assetMode: "crypto", officialCoinsEnabled: true, discoveryEnabled: true, trencherFastEnabled: true, liveTradingEnabled: true, trencherLiveEnabled: true });
   });

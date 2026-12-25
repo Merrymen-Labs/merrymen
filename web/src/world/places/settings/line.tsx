@@ -10,6 +10,7 @@ import { cx } from "../../kit/touch";
 import { useFrame } from "../../frame/frame";
 import type { Speak } from "./figures";
 import { hasOldName } from "./find";
+import { glide } from "./glide";
 import { useMaybeTent } from "./form";
 import { isWay, WAYS, wayReads } from "./reads";
 import { lineHref, lineOf, thingHref, type LineId } from "./table";
@@ -41,13 +42,11 @@ export function Line({ id, tale, say, quiet, children, href, press, unkept }: { 
 /** What unfolds under a sentence: the thing that changes it, what it does, and what the old page called it. */
 export function Under({ id, say, children, bare }: { id: LineId; say: Speak; children: ReactNode; bare?: boolean }) {
   const el = useRef<HTMLDivElement>(null), { calm, wide } = useFrame(), tent = useMaybeTent(), l = lineOf(id), means = MEANS.has(id) ? say(`${id}_m` as Word) : "";
-  // What unfolds comes into view, and never so far that its own sentence, or the title over it, slides away under the strip.
+  // What unfolds comes into view while it unfolds, and never so far that its own sentence, or the title over it, slides away under the strip.
   useEffect(() => {
-    const t = setTimeout(() => {
-      const e = el.current, s = e?.closest(".fhill"); if (!e || !s) return; const line = e.closest(".s-line") ?? e.closest(".s-room")?.querySelector("h1"), title = line && !line.previousElementSibling ? line.closest(".s-part")?.querySelector(".s-part-h") : null;
-      const top = (title ?? line ?? e).getBoundingClientRect().top, bottom = e.getBoundingClientRect().bottom, sky = wide ? 26 : 134, floor = window.innerHeight - (wide ? 40 : 190); if (top >= sky && bottom <= floor) return;
-      const by = top < sky ? top - sky : Math.min(bottom - floor, top - sky); if (by) s.scrollBy({ top: by, behavior: calm ? "auto" : "smooth" });
-    }, calm ? 0 : 340); return () => clearTimeout(t);
+    const e = el.current, s = e?.closest<HTMLElement>(".fhill"); if (!e || !s) return; const line = e.closest(".s-line") ?? e.closest(".s-room")?.querySelector("h1"), title = line && !line.previousElementSibling ? line.closest(".s-part")?.querySelector(".s-part-h") : null;
+    const top = (title ?? line ?? e).getBoundingClientRect().top, bottom = e.getBoundingClientRect().top + (e.firstElementChild?.scrollHeight ?? 0), tall = window.innerHeight, sky = wide ? 26 : Math.max(112, Math.min(134, tall * 0.2)), /* the ribbon will want its room as soon as something is changed */ floor = tall - (wide ? 40 : tall < 700 ? 168 : 190); if (top >= sky && bottom <= floor) return;
+    glide(top < sky ? top - sky : Math.min(bottom - floor, top - sky), calm, s);
   }, [id, calm, wide]);
   const way = tent ? wayOf(tent.f.v) : null, waits = l.dial && way !== null && !wayReads(way, l.dial);
   return <div className="s-under" id={`s-${id}`} ref={el}><div className="s-under-in">

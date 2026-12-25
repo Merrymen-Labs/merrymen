@@ -9,7 +9,7 @@ import { Bow, Gold, YesCard } from "../../../kit";
 import { cx } from "../../../kit/touch";
 import { useFrame } from "../../../frame/frame";
 import { useTent } from "../form";
-import { lookUp } from "../scene";
+import { lookUp } from "../glide";
 import { Alone } from "./alone";
 
 export function Gate() {

@@ -9,7 +9,7 @@ import { liveTradingWords } from "@/lib/live-trading-words";
 import { Bow, Fold, Gold } from "../../../kit";
 import { useFrame, useOwner } from "../../../frame/frame";
 import { useTent } from "../form";
-import { lookUp } from "../scene";
+import { lookUp } from "../glide";
 import { Alone } from "./alone";
 
 export function Hunt() {

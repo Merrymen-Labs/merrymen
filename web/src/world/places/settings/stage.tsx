@@ -25,7 +25,7 @@ export const SkyWord = memo(function SkyWord({ text, land }: { text: string; lan
 export function SkyWords({ reel, names }: { reel: Reel; names: readonly string[] }) {
   const box = useRef<HTMLDivElement>(null), { w, wall } = useFrame(), [near, setNear] = useState(() => reel.round(reel.x)), [landed, setLanded] = useState(() => reel.round(reel.x)), gap = Math.max(300, (w - wall) * 0.92), all = names.length;
   useEffect(() => reel.hear((x, v) => {
-    const i = reel.round(x); setNear(i); if (Math.abs(reel.off(i, x)) < 0.12 && Math.abs(v) < 5) setLanded(i);
+    const i = reel.round(x); setNear(i); if (!reel.isHeld && i === reel.to && Math.abs(reel.off(i, x)) < 0.12 && Math.abs(v) < 5) setLanded(i);
     for (const el of box.current?.children ?? []) { const d = reel.off(Number((el as HTMLElement).dataset.i), x), a = Math.abs(d), s = (el as HTMLElement).style; s.transform = `translate3d(${(d * gap).toFixed(1)}px,${(a * a * 26).toFixed(1)}px,0) rotate(${(d * 7).toFixed(2)}deg)`; s.opacity = String(Math.max(0, 1 - a * 1.25)); s.visibility = a > 0.85 ? "hidden" : "visible"; }
   }), [reel, gap, names, near]);
   // The present one stands last: it is the one that says how far down the words reach.

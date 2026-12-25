@@ -13,10 +13,10 @@ export const SETTINGS = {
   title: "Settings", bar: "My things", thing: "{name}, {n} of {all}",
 
   // The field
-  ask: "Find a setting, or tell me what to change", askShort: "Find it, or tell me what to change", askLabel: "Find a setting, or tell me what to change", askClear: "Put the quill away", found: "{n} found", foundOne: "1 found", nothing: "I didn't find that.", soAlready: "It is like that already.", nothingAsk: "Ask me in words",
+  ask: "Find a setting, or tell me what to change", askShort: "Find it, or tell me what to change", askTiny: "Find a setting", askLabel: "Find a setting, or tell me what to change", askClear: "Put the quill away", found: "{n} found", foundOne: "1 found", nothing: "I didn't find that.", soAlready: "It is like that already.", nothingAsk: "Ask me in words",
   tryOne: "You could say", ex1: "each buy $20, stop loss 8%", ex2: "only trade stocks", ex3: "message me once an hour",
   was: "was {v}", willBe: "will be {v}", askTitle: "This is what I would change", linkTitle: "Somebody asks for this", linkWhy: "Check each one before approving — anyone can make a link like this, and nothing changes until you tap Approve.",
-  approve: "Approve", approving: "Saving", dontChange: "Leave it as it is", askRefused: "I left this out: {phrase}. {reason}", askOnlyLeftOut: "Nothing to approve here.",
+  approve: "Approve", approving: "Saving", dontChange: "Leave it as it is", paperWaits: "{way} doesn't use this. It waits until I trade another way.", askRefused: "I left this out: {phrase}. {reason}", askOnlyLeftOut: "Nothing to approve here.",
 
   go_putin: "Put money in", go_takeout: "Take money out", go_renew: "Renew my permission", go_limits: "The limits you signed", go_wallets: "Your wallets and keys", go_ledger: "Everything I did", go_stop: "Stop me", goThere: "It is kept elsewhere",
 
@@ -26,7 +26,7 @@ export const SETTINGS = {
 
   // Keeping
   undo: "Undo", saving: "Saving…", kept: "Kept. I follow it from my next look.", keptLine: "From my next look: {line}", keptMany: "From my next look: {n} things are new.", keptLaterLine: "Once I trade again: {line}", keptLaterMany: "Once I trade again: {n} things are new.",
-  keptNote: "I follow it from my next look.", keptLaterNote: "I follow it once I trade again.", keptBut: "But not this one: {names}.", keptNot: "The server left out: {names}.", unsure: "It was accepted, but I couldn't read it back. Look again before you rely on it.", 
+  keptBut: "But not this one: {names}.", keptNot: "The server left out: {names}.", unsure: "It was accepted, but I couldn't read it back. Look again before you rely on it.", unsureHunt: "It was accepted, but I couldn't check all of it. I may already trade with real money.", lookAgain: "Look again", 
   putBack: "Put it back", first: "Keep or undo your {n} changes first.", first1: "Keep or undo your 1 change first.", waiting: "This waits for the change you have not kept.", badFigure: "I can't read that figure.", finishBot: "Finish or cancel Telegram setup before saving other settings.",
   left: "You left {n} changes here.", left1: "You left 1 change here.", unkept: "not kept yet",
 
@@ -36,7 +36,7 @@ export const SETTINGS = {
   guard: "This changes a check that stops buys at a manipulated price.",
 
   // Face and name
-  me_only: "I have {look}.", me_out: "You can already {v}. Most of the rest opens when you {connect}.", me_outV: "choose my face", tried: "I left this one at the mirror. {wear}, or {old}?", tried_wear: "Wear it", tried_old: "back to the old one", me_s: "I'm {name}, with {look}.", me_noname: "I have {name} yet, and {look}.", me_nameless: "no name", me_look: "{hair} hair and a {coat} coat", me_unread: "I'm {name}.",
+  me_only: "I have {look}.", me_out: "You can already {v}. Most of the rest opens when you {connect}.", me_outV: "choose my face", tried: "I left this one at the mirror. {wear}, or {old}?", tried_wear: "Wear it", tried_old: "back to the old one", me_s: "I'm {name}, with {look}.", me_noname: "I have {name} yet, and {look}.", me_nameless: "no name", me_look: "{hair}\u00a0hair and a\u00a0{coat}\u00a0coat", me_unread: "I'm {name}.",
   name_n: "My name", name_s: "I'm called {v}.", name_m: "Telegram, my posts on X and every public page call me that.", name_o: "agent name", name_rule: "1 to 24 letters, figures or spaces, starting with a letter or a figure.", name_f: "My name",
   look_n: "My face and my clothes", look_s: "I wear {v}.", 
   picture_n: "A picture instead of my face", picture_s0: "Lists show {v}.", picture_s1: "Lists show {v} instead of my face.", picture_v0: "my face", picture_v1: "your picture", picture_m: "Everybody sees them. The choice of a picture is the change; nothing waits for Keep.", picture_f: "Choose a picture", banner_f: "Choose a banner", picture_down: "Take it down", picture_busy: "Hanging it up", picture_none: "A picture needs an agent it belongs to. Meet yours first.",
@@ -123,7 +123,7 @@ export const SETTINGS = {
   connect_n: "Connect an assistant", connect_s: "You can {v} to me.", connect_v: "connect Claude or another assistant", connect_go: "Connect an assistant", downloads_n: "Files and alerts from an assistant", downloads_s: "A file it made for you opens {v}.", downloads_v: "from its own link", downloads_m: "Alerts are ended in the assistant that set them.",
 
   // Standing orders
-  orders_n: "What I always keep in mind", orders_s0: "You gave me {v}.", orders_v0: "no standing orders", orders_s1: "You told me: {v}", orders_f: "What should I always keep in mind?", orders_ph: "In your own words", orders_m: "Used as private chat preferences. My trading research never sees the words, and this does not change trading limits or the model.", orders_o: "research and conversation brief",
+  orders_n: "What I always keep in mind", orders_s0: "You gave me {v}.", orders_v0: "no\u00a0standing orders", orders_s1: "You told me: {v}", orders_f: "What should I always keep in mind?", orders_ph: "In your own words", orders_m: "Used as private chat preferences. My trading research never sees the words, and this does not change trading limits or the model.", orders_o: "research and conversation brief",
 
   // New coins
   hunt_n: "Hunt new coins", hunt_s1: "I {v} with real money.", hunt_v1: "hunt new coins", hunt_sH: "I {v} once Merrymen's lock is open.", hunt_sS: "I {v} again once I may buy.", hunt_sU: "I {v} with real money, if Merrymen's lock is open.", hunt_sP: "I hunt new coins {v}.", hunt_vP: "without real money", hunt_s0: "I {v}.", hunt_v0: "don't hunt new coins", hunt_bow: "Hunt with real money", hunt_try: "Only set it up", hunt_o: "Trencher",

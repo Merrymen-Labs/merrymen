@@ -25,6 +25,7 @@ import { Slips } from "./look/slips";
 import { keepTried, triedBy } from "./look/tried";
 import { Turning } from "./look/turning";
 import { fetchBody, throwAt, useWhirl } from "./look/whirl";
+import { LYING } from "./glide";
 import { scene } from "./scene";
 import { Pull, SkyWord } from "./stage";
 import { PictureLine } from "./things/me";
@@ -90,7 +91,7 @@ export function Mirror({ phase, mine }: { phase: Phase; mine: MyLook }) {
     {f.locked ? null : <Pull onGrab={() => { saw(); turning.grab(performance.now()); goOn(); }} onDrag={(dx, t) => turning.drag(dx, t)} onDrop={() => { turning.drop(performance.now()); goOn(); }} />}
     {whirling}{reading ? null : <Ledge><Die say={say} thrown={thrown} stuck={stuck} onThrow={die} onBack={past.length ? () => goTo(past.at(-1)!, past.slice(0, -1)) : null} />{other ? <Signpost say={say} busy={busy} onWear={() => void wear()} onOld={() => { if (his) goTo(his, []); }} /> : null}</Ledge>}
     <div className="s-air" ref={air} aria-hidden="true" />
-    <OnHill label={say("me_sky")} title={name || say("meShort")} top={wide ? "half" : f.low === 2 ? 392 : 426} className="s s-mirror">
+    <OnHill label={say("me_sky")} title={name || say("meShort")} top={wide ? "half" : f.h < 480 ? Math.max(392, LYING(f.h)) : f.low === 2 ? 392 : 426} className="s s-mirror">
       <h1 className="mw-sr">{say("me_sky")}</h1>
       {reading ? phase.kind === "unread" ? <Why>{say("mir_unread")}</Why> : <Mist>{say("mir_reading")}</Mist> : <>
         <Slips look={look} slip={slip} pins={pins} thrown={thrown} onSlip={setSlip} onPin={pin} say={say} />

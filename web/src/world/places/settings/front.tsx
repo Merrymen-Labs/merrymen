@@ -4,7 +4,7 @@
  * how it is set, and the golden words in it change it on the spot. The other things hang from a rope: pull it, pull the
  * picture, tap a tool, or write on the rope what you look for.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useCalm, Gold, Mist, Say, Trouble, Why } from "../../kit";
 import { cx } from "../../kit/touch";
 import { useFrame, useOwner, useTouched } from "../../frame/frame";
@@ -21,11 +21,12 @@ import { Keeper } from "./keeper";
 import { OpenLine, useDoor } from "./line";
 import { Reel } from "./reel";
 import { Rope, type Tool } from "./rope";
-import { lookedAway, scene } from "./scene";
+import { lookedAway, lookUp, LYING, sinks } from "./glide";
+import { scene } from "./scene";
 import { Pull, SkyWords } from "./stage";
 import { lineHref, LINES, openOf, THING_IDS, thingHref, THINGS, type LineId, type ThingId } from "./table";
-import { first, lookWords, saidIn, type First } from "./tell";
-import { OPEN_BODY, Thing } from "./thing";
+import { first, lookWords, type First } from "./tell";
+import { Thing } from "./thing";
 import { hasLine } from "./has";
 import { StillThere } from "./things/me";
 import { SETTINGS, type Word } from "./words";
@@ -33,8 +34,8 @@ import { SETTINGS, type Word } from "./words";
 /** What the present build offers beside the ordinary wallet. */
 export const useOffered = () => useFrame().offered;
 
-/** How high the hill stands, in a high window and in the two low ones: his first sentence is to be seen whole, and he as well. While something is being changed it stands higher. */
-const RESTS = [480, 444, 415] as const, OPENED = [404, 404, 372] as const;
+/** How high the hill stands, in a high window and in the two low ones: his first sentence is to be seen whole, and he as well. */
+const RESTS = [480, 444, 415] as const, restOf = (h: number, low: 0 | 1 | 2) => (low === 1 ? /* two lines of what he says are seen over the row of places */ Math.min(RESTS[1], ((h - 316) * 844) / h) : RESTS[low]);
 
 export function Front({ phase, look, mine }: { phase: Phase; look: Look | null; mine: MyLook }) {
   const say = useWords("settings", SETTINGS), f = useFrame(), { here, world, go, wide, w, h, wall } = f, tent = useMaybeTent(), calm = useCalm(), offered = useOffered(), perps = offered.perps, solana = !!offered.solana;
@@ -44,14 +45,21 @@ export function Front({ phase, look, mine }: { phase: Phase; look: Look | null; 
 
   // The rope and the address say the same: a pull ends in an address, an address pulls the rope.
   const now = useRef({ index, things }); now.current = { index, things };
-  useEffect(() => { reel.onStop = (i) => { const id = now.current.things[i]; if (id && i !== now.current.index) go(thingHref(id), { replace: true }); }; return () => { reel.onStop = () => {}; }; }, [reel, go]);
+  const goTo = useCallback((i: number) => { const id = now.current.things[i]; if (!id) return; world.go("settings", THINGS[id].spot); scene(world, { front: THINGS[id].spot }); }, [world]);
+  useEffect(() => { reel.onStop = (i) => { goTo(i); const id = now.current.things[i]; if (id && i !== now.current.index) go(thingHref(id), { replace: true }); }; return () => { reel.onStop = () => {}; }; }, [reel, go, goTo]);
+  // While a finger still pulls, he already goes to what comes to the front, as soon as it stays there for a moment.
+  useEffect(() => { let at = reel.to, t: ReturnType<typeof setTimeout> | undefined; const off = reel.hear((x) => { const i = reel.isHeld ? reel.round(x) : reel.to; if (i === at) return; at = i; clearTimeout(t); if (reel.isHeld) t = setTimeout(() => goTo(i), 90); }); return () => { off(); clearTimeout(t); }; }, [reel, goTo]);
   useEffect(() => { if (reel.to !== index && !reel.isHeld) reel.go(index); }, [index, reel]); useEffect(() => () => reel.end(), [reel]);
+  // His sentence is about the thing in front: while a finger pulls that away, the sentence steps back.
+  const room = useRef<HTMLDivElement>(null); useEffect(() => reel.hear((x) => { const e = room.current; if (e) e.style.opacity = reel.isHeld ? String(Math.max(0.18, 1 - Math.abs(reel.off(now.current.index, x)) * 1.5)) : ""; }), [reel]);
   const spot = THINGS[things[index]!].spot; useEffect(() => { world.go("settings", spot); }, [world, spot]);
 
   // The gate knows both locks only when both were read.
   const locks = useMemo<[boolean | null, boolean | null]>(() => (tent ? [tent.f.saved.liveTradingEnabled === true, tent.f.theirs] : [null, null]), [tent?.f.saved.liveTradingEnabled, tent?.f.theirs]); useEffect(() => { scene(world, { front: spot }); }, [world, spot]);
   // Whoever drew the bow far down the page is brought up first, and then sees the locks spring.
-  useEffect(() => { if (wide || !lookedAway()) { scene(world, { locks }); return; } const t = setTimeout(() => scene(world, { locks }), 420); return () => clearTimeout(t); }, [world, wide, locks]);
+  useEffect(() => { const first = wide ? 0 : lookedAway(); if (!first) { scene(world, { locks }); return; } const t = setTimeout(() => scene(world, { locks }), first); return () => clearTimeout(t); }, [world, wide, locks]);
+  // Another thing comes to the front: the whole picture comes back with it, unless one of its lines lies open and brings itself into sight.
+  const quiet = useRef(calm), seen = useRef(index); quiet.current = calm; useEffect(() => sinks(() => quiet.current, wide), [wide]); useEffect(() => { if (seen.current === index) return; seen.current = index; f.tell(say("thing", { name: say(`${things[index]!}Short` as Word), n: index + 1, all: things.length })); if (!at.line) lookUp(quiet.current); }, [index, at.line]);
 
   // ── looking for something ─────────────────────────────────────────────────
   const has = useCallback((id: LineId) => hasLine(id, { hosted: tent?.f.hosted ?? true, fomo: tent?.form.fomoOn === true, fleetOnly: tent?.form.fomoFleetOnly === true, perps, solana, phase: phase.kind }), [tent?.f.hosted, tent?.form.fomoOn, tent?.form.fomoFleetOnly, perps, solana, phase.kind]);
@@ -70,10 +78,10 @@ export function Front({ phase, look, mine }: { phase: Phase; look: Look | null; 
   }; window.addEventListener("keydown", on, true); return () => window.removeEventListener("keydown", on, true); }, [reel, f.locked]);
 
   // He is touched: the thing he stands at opens. A lock, an arrow, a bell have their own way.
-  const width = Math.min(640, wide ? wall - 84 : w) , thing = things[index]!; useTouched((id) => { if (!id) return false; if (id === "me") { go("/wardrobe"); return true; } const head = THINGS[thing].head[0]; if (!head) return false; if (thing === "me" || thing === "perps" || thing === "solana") return false; go(lineHref(head)); return true; });
+  const width = wide ? Math.min(640, wall - 84) : h < 480 ? Math.min(900, w) - 270 : Math.min(640, w), thing = things[index]!; useTouched((id) => { if (!id) return false; if (id === "me") { go("/wardrobe"); return true; } const head = THINGS[thing].head[0]; if (!head) return false; if (thing === "me" || thing === "perps" || thing === "solana") return false; go(lineHref(head)); return true; });
   const tools: Tool[] = things.map((id) => ({ id, art: THINGS[id].art, name: say(`${id}Short` as Word), href: thingHref(id), marked: tent ? tent.changes.some((c) => { const l = lineForKey(c.key); return l !== null && LINES[l].thing === id; }) : false, shut: phase.kind === "out" && id !== "me" && id !== "bell" && id !== "account" }));
   const one: First | null = tent ? first(thing, tent.f, say) : thing === "me" && look ? { word: "me_only", golds: { look: { text: lookWords(look, say), line: "look", href: "/wardrobe" } } } : null;
-  const head = at.line !== null && (saidIn(one).includes(at.line) || OPEN_BODY.has(at.line) || at.line === "sound" || at.line === "language"), top = asks || writes ? ("full" as const) : (head ? OPENED : RESTS)[f.low];
+  const lies = !wide && h < 480, top = asks || writes ? ("full" as const) : lies ? LYING(h) : restOf(h, f.low);
   const pull = Math.max(180, (w - wall) * 0.58), who = useWho(phase);
   return <OpenLine value={at.line}>
     <InSky className={cx("s-insky", spot === "" && "s-before", !wide && (asks || writes) && "s-hush")}><SkyWords reel={reel} names={names} /></InSky>
@@ -81,15 +89,15 @@ export function Front({ phase, look, mine }: { phase: Phase; look: Look | null; 
     <OnHill label={say("title")} title={say(thing === "birds" ? "birdsTop" : (`${thing}Short` as Word))} top={top} className="s">
       <Rope reel={reel} tools={tools} width={width} tight={writes || !!text} dim={found} label={say("bar")}><AskLine text={text} setText={setText} say={say} onOpen={open1} onFocus={setWrites} inputRef={input} /></Rope>
       {tent && <Teller text={text} onPaper={(on, only) => setPaper((p) => (p.on === on && p.only === only ? p : { on, only }))} took={took} away={away} />}
-      {asks || writes ? <div className="s-found">{text.trim() ? paper.on ? null : hits.length ? <Found hits={hits} so={so} say={say} now={(id) => nowSaid(id, tent)} /> : <><Say as="p" size="s">{say("nothing")}</Say><Gold href="/chat">{say("nothingAsk")}</Gold><Examples say={say} pick={setText} /></> : paper.on ? null : <Examples say={say} pick={(t) => { setText(t); input.current?.focus(); }} />}</div>
-        : <Room key={thing} thing={thing} phase={phase} tent={tent} one={one} perps={perps} solana={solana} left={left?.by === thing ? left.say : null} next={thing === "me" ? <StillThere who={who} mine={mine} say={say} /> : null} />}
+      {asks || writes ? <div className="s-found">{text.trim() ? paper.on ? null : hits.length ? <Found hits={hits} so={so} say={say} now={(id) => nowSaid(id, tent)} /> : <><Say as="p" size="s">{say("nothing")}</Say><p className="s-none"><Gold href="/chat">{say("nothingAsk")}</Gold></p><Examples say={say} pick={setText} /></> : paper.on ? null : <Examples say={say} pick={(t) => { setText(t); input.current?.focus(); }} />}</div>
+        : <Room key={thing} hold={room} thing={thing} phase={phase} tent={tent} one={one} perps={perps} solana={solana} left={left?.by === thing ? left.say : null} next={thing === "me" ? <StillThere who={who} mine={mine} say={say} /> : null} />}
     </OnHill>
     {tent && <Keeper />}
   </OpenLine>;
 }
 
 /** What he says about the thing in front of him, and what follows below it. */
-function Room({ thing, phase, tent, one, perps, solana, left, next: first1 }: { thing: ThingId; phase: Phase; tent: Tent | null; one: First | null; perps: boolean; solana: boolean; /** What the server did not take of the last change, in its own words. */ left: string | null; /** A question that waits for an answer: it comes right after his first sentence. */ next: ReactNode }) {
+function Room({ hold, thing, phase, tent, one, perps, solana, left, next: first1 }: { hold: RefObject<HTMLDivElement | null>; thing: ThingId; phase: Phase; tent: Tent | null; one: First | null; perps: boolean; solana: boolean; /** What the server did not take of the last change, in its own words. */ left: string | null; /** A question that waits for an answer: it comes right after his first sentence. */ next: ReactNode }) {
   const say = useWords("settings", SETTINGS), door = useDoor(), { s } = useNow(), { stoppedAgent, account } = useOwner(), free = thing === "me" || thing === "bell" || thing === "account";
   const shut = useRef(door.shut); shut.current = door.shut; useEffect(() => { const on = () => shut.current(); document.addEventListener("s-shut", on); return () => document.removeEventListener("s-shut", on); }, []);
   let body: ReactNode;
@@ -101,5 +109,5 @@ function Room({ thing, phase, tent, one, perps, solana, left, next: first1 }: { 
     const why = !tent ? null : stoppedAgent ? say("stoppedWhy") : s.kind === "silent" ? say("silentWhy") : account && account.status.exists === false && thing !== "me" && thing !== "bell" ? say.with("noneWhy", { v: <Gold small href="/create">{say("noneMeet")}</Gold> }) : null;
     body = <Thing id={thing} tent={tent} one={one} why={why} next={first1} perps={perps} solana={solana} />;
   }
-  return <div className="s-room">{body}{left && <p className="s-means s-guard" role="alert">{left}</p>}</div>;
+  return <div className="s-room" ref={hold}>{body}{left && <p className="s-means s-guard" role="alert">{left}</p>}</div>;
 }

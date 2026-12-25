@@ -15,14 +15,16 @@ import { useTellHim } from "../../logic/useTellHim";
 import { figureText, type Speak } from "./figures";
 import { already, find, indexOf, lineForKey, type Entry } from "./find";
 import { nameOf, useTent, type Tent } from "./form";
+import { wayReads } from "./reads";
 import { lineOf, type LineId } from "./table";
-import { plainly, tell } from "./tell";
+import { plainly, tell, WAY_WORD, wayOf } from "./tell";
+import type { Word } from "./words";
 
 /** The line itself. The text belongs to whoever draws it. */
 export function AskLine({ text, setText, say, onOpen, onFocus, inputRef }: { text: string; setText(t: string): void; say: Speak; onOpen(): void; onFocus(on: boolean): void; inputRef: React.RefObject<HTMLInputElement | null> }) {
-  const { w, wide } = useFrame(), short = !wide && w < 460;
+  const { w, h, wide, wall } = useFrame(), hint = wide ? (wall < 480 ? "askTiny" : "ask") : h < 480 ? "askTiny" : w < 460 ? "askShort" : "ask";
   return <form className="s-ask" role="search" onSubmit={(e) => { e.preventDefault(); onOpen(); }}>
-    <input ref={inputRef} className="s-ask-in" type="text" enterKeyHint="search" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={300} value={text} placeholder={say(short ? "askShort" : "ask")} aria-label={say("askLabel")} onChange={(e) => { play("scratch"); setText(e.target.value); }} onFocus={() => onFocus(true)} onBlur={() => onFocus(false)} />
+    <input ref={inputRef} className="s-ask-in" type="text" enterKeyHint="search" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={300} value={text} placeholder={say(hint)} aria-label={say("askLabel")} onChange={(e) => { play("scratch"); setText(e.target.value); }} onFocus={() => onFocus(true)} onBlur={() => onFocus(false)} />
     {text ? <Touch className="s-ask-x" label={say("askClear")} onPress={() => { setText(""); inputRef.current?.focus(); }}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 5C9 9 14 14 20 20M20 4C15 9 9 14 4 20" /></svg></Touch> : <svg className="s-ask-f" viewBox="28 -36 78 124" aria-hidden="true"><Feather /></svg>}
   </form>;
 }
@@ -41,12 +43,13 @@ export function Examples({ say, pick }: { say: Speak; pick(t: string): void }) {
 }
 
 /** One change on paper: the old one is crossed out while one looks, an arrow flies over, the new one stands in ink. */
-function Flight({ name, was, will, warn, i, say }: { name: string; was: string; will: string; warn: string | null; i: number; say: Speak }) {
+function Flight({ name, was, will, warn, waits, i, say }: { name: string; was: string; will: string; warn: string | null; /** What it waits for, when the way of trading does not read it. */ waits: string | null; i: number; say: Speak }) {
   return <li className="s-fly" style={{ "--i": i } as React.CSSProperties}>
     <span className="s-fly-n">{name}</span>
     <span className="mw-sr">{say("was", { v: was })}, {say("willBe", { v: will })}</span><span className="s-fly-r" aria-hidden="true"><s className="s-was">{was}<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path d="M2 13C24 6 48 14 98 7" pathLength={1} /></svg></s>
       <svg className="s-fly-a" viewBox="0 0 74 22" aria-hidden="true"><path d="M3 12C22 8 42 14 62 11" /><path d="M54 4L66 11L55 18" /><path d="M4 5L10 12L4 19M12 6L17 12L12 18" /></svg><b className="s-will">{will}</b></span>
     {warn && <span className="s-fly-w">{warn}</span>}
+    {waits && <span className="s-fly-w s-fly-q">{waits}</span>}
   </li>;
 }
 
@@ -64,10 +67,13 @@ export function Teller({ text, onPaper, took, away }: { text: string; onPaper(on
   // A word that is found and also means nothing to change is no reason for a paper: only a change, a link, or something it had to leave out of a change.
   const shown = t.proposed && (rows.length > 0 || fromLink || t.refused.some((r) => /\d|\bon\b|\boff\b/i.test(r.phrase))); useEffect(() => { onPaper(shown, shown && !text); }, [shown, !text]);
   useEffect(() => { if (t.saved) { const kept = asked.current.filter((r) => t.applied.includes(`${r.label}: ${r.afterText}`)), keys = kept.map((r) => r.key), line = tent.nods(kept.map((r) => ({ key: r.key, from: t.current[r.key], to: r.after }))); hear(line); show.kept(line); took(keys, t.error); } }, [t.saved]);
-  if (!shown) return null; const value = (key: string, v: unknown, plain: string) => { const id = lineForKey(key), fig = id ? lineOf(id).figure : undefined; return fig && typeof v === "number" ? figureText(fig, v, say) : plain; };
+  if (!shown) return null;
+  // The way of trading that will be the way when this is kept. A dial it does not read is kept all the same, and says that it waits.
+  const way = wayOf({ ...f.saved, ...Object.fromEntries(rows.map((r) => [r.key, r.after])) }), waits = (key: string) => { const id = lineForKey(key), dial = id ? lineOf(id).dial : undefined, w = WAY_WORD[way]; return dial && w && !wayReads(way, dial) ? say("paperWaits", { way: say(`o_${w}` as Word) }) : null; };
+  const value = (key: string, v: unknown, plain: string) => { const id = lineForKey(key), fig = id ? lineOf(id).figure : undefined; return fig && typeof v === "number" ? figureText(fig, v, say) : plain; };
   return <div className="s-paper"><Paper title={fromLink ? say("linkTitle") : say("askTitle")} live="polite" seed={9}>
     {fromLink && <p className="s-paper-p">{say("linkWhy")}</p>}
-    {rows.length > 0 && <ul className="s-flights">{rows.map((r, i) => <Flight key={r.key} i={i} say={say} name={nameOf(r.key, say) === r.key ? r.label : nameOf(r.key, say)} was={value(r.key, t.current[r.key], r.beforeText)} will={value(r.key, r.after, r.afterText)} warn={riskWarning(r.risk, r.after)} />)}</ul>}
+    {rows.length > 0 && <ul className="s-flights">{rows.map((r, i) => <Flight key={r.key} i={i} say={say} name={nameOf(r.key, say) === r.key ? r.label : nameOf(r.key, say)} was={value(r.key, t.current[r.key], r.beforeText)} will={value(r.key, r.after, r.afterText)} warn={riskWarning(r.risk, r.after)} waits={waits(r.key)} />)}</ul>}
     {t.refused.map((r, i) => <p key={i} className="s-paper-p">{say("askRefused", { phrase: r.phrase, reason: r.reason })}</p>)}
     {!rows.length && <p className="s-paper-p">{say("askOnlyLeftOut")}</p>}
     {t.error && <p className="s-paper-p s-bad" role="alert">{t.error}</p>}
