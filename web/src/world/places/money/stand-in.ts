@@ -14,6 +14,7 @@ import { readOwnerFeed } from "../../logic/owner-feed";
 import { sentenceOf } from "../../logic/sentence";
 import type { Shell } from "../../logic/useShell";
 import { deafnessForTest } from "../../kit/calm";
+import { nameOf, tap, typed } from "../../kit/test-hand";
 
 export const ME = "0x3f5CE5FBFe3E9af3971dD833D26bA9b5C936f0bE", BOX = "0x7a1F2b9C4d5E6f708192A3b4C5d6E7f8091a2B3c", NOW = Date.UTC(2027, 0, 13, 13, 0), DAY = 86_400_000;
 const sec = (ms: number) => Math.floor(ms / 1000);
@@ -46,34 +47,41 @@ export function shellOf(s: Standing = {}): Shell {
     perpsWallet: "none", modeOffered: false, epoch: 0, setChatDraft() {}, ...s.shell,
   } as unknown as Shell;
 }
-export function nowOf(shell: Shell): Now {
+export function nowOf(shell: Shell, nowMs = NOW): Now {
   const feed = readOwnerFeed(shell.sources.feed.body as never), a = shell.account, stop = { phase: "idle", left: 0, acceptedAt: null, error: null, note: null, askedAt: null, offered: a?.status.exists === true, start() {}, now() {}, keepGoing() {} };
-  const s = sentenceOf({ nowMs: NOW, account: a, accountFailed: shell.accountFailed, owner: shell.owner.kind, autonomy: shell.autonomy, silentSince: null, checked: !!shell.recovery, stop: stop as never, feed, books: shell.portfolioRead, why: null });
-  return { s, feed, why: null, stop: stop as never, nowMs: NOW, checked: !!shell.recovery, simulated: shell.autonomy.simulated === true, owner: ME.toLowerCase() };
+  const s = sentenceOf({ nowMs, account: a, accountFailed: shell.accountFailed, owner: shell.owner.kind, autonomy: shell.autonomy, silentSince: null, checked: !!shell.recovery, stop: stop as never, feed, books: shell.portfolioRead, why: null });
+  return { s, feed, why: null, stop: stop as never, nowMs, checked: !!shell.recovery, simulated: shell.autonomy.simulated === true, owner: ME.toLowerCase() };
 }
 
 export type Sent = { url: string; method: string; body: unknown };
 /** Opens an address of this place. `answer` is asked for every request; what it does not know fails like a lost line. */
 export async function open(at: string, standing: Standing = {}, o: { wide?: boolean; answer?: (url: string, init?: RequestInit) => Response | Promise<Response> | null } = {}) {
-  const page = testDom(), w = page.dom.window as unknown as Record<string, unknown>, all = globalThis as unknown as Record<string, unknown>, was = { fetch: all.fetch, ResizeObserver: all.ResizeObserver, date: Date.now, history: all.history }, sent: Sent[] = [];
+  const page = testDom(), w = page.dom.window as unknown as Record<string, unknown>, all = globalThis as unknown as Record<string, unknown>, was = { fetch: all.fetch, ResizeObserver: all.ResizeObserver, date: Date.now, history: all.history }, sent: Sent[] = []; let now = NOW;
   page.dom.reconfigure({ url: `https://app.example.test${at}` });
   w.innerWidth = o.wide ? 1440 : 390; w.innerHeight = o.wide ? 900 : 844; w.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
-  class Watch { observe() {} unobserve() {} disconnect() {} } all.ResizeObserver = w.ResizeObserver = Watch; all.history = page.dom.window.history; Date.now = () => NOW; deafnessForTest(0);
+  class Watch { observe() {} unobserve() {} disconnect() {} } all.ResizeObserver = w.ResizeObserver = Watch; all.history = page.dom.window.history; Date.now = () => now; deafnessForTest(0); Object.defineProperty(globalThis, "sessionStorage", { configurable: true, writable: true, value: page.dom.window.sessionStorage });
   const proto = page.dom.window.HTMLElement.prototype as unknown as Record<string, unknown>; proto.animate = () => ({ finished: Promise.resolve(), cancel() {} }); proto.scrollTo = () => {}; proto.scrollIntoView = () => {};
   (page.dom.window.HTMLCanvasElement.prototype as unknown as Record<string, unknown>).getContext = () => new Proxy({}, { get: (_, k) => (k === "measureText" ? () => ({ width: 8 }) : () => {}), set: () => true });
   all.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => { const url = String(input instanceof Request ? input.url : input); sent.push({ url, method: init?.method ?? "GET", body: typeof init?.body === "string" ? safe(init.body) : init?.body ?? null }); const r = await o.answer?.(url, init); if (!r) throw new TypeError("Failed to fetch"); return r; }) as typeof fetch;
   const { default: Money } = await import("./index") as { default: ComponentType }, u = new URL(at, "https://app.example.test");
   let shell = shellOf(standing), news: News = { missed: 0, moved: null, wanted: null, seen() {}, ...standing.news };
-  const tree = () => h(PathnameContext.Provider, { value: u.pathname }, h(SearchParamsContext.Provider, { value: u.searchParams as never }, h(Framed, { solana: false, perps: false, children: h(OwnerIs, { shell, children: h(NewsIs, { value: news }, h(NowIs, { value: nowOf(shell) }, h(Money))) }) })));
+  const tree = () => h(PathnameContext.Provider, { value: u.pathname }, h(SearchParamsContext.Provider, { value: u.searchParams as never }, h(Framed, { solana: false, perps: false, children: h(OwnerIs, { shell, children: h(NewsIs, { value: news }, h(NowIs, { value: nowOf(shell, now) }, h(Money))) }) })));
   await page.render(tree()); await settle();
+  const find = (words: string | RegExp) => [...page.container.querySelectorAll<HTMLElement>("button,a,[role=button],[role=checkbox],[role=switch],[role=radio]")].find((e) => [e.getAttribute("aria-label"), e.textContent].some((t) => { const s = (t ?? "").replace(/\s+/g, " ").trim(); return typeof words === "string" ? s === words : words.test(s); })) ?? null;
   const text = () => (page.container.textContent ?? "").replace(/\s+/g, " ").trim();
   return {
     ...page, sent, text,
     /** Another standing for the same open page. */
     become: async (next: Standing) => { shell = shellOf(next); news = { ...news, ...next.news }; await page.render(tree()); await settle(); },
+    /** The clock goes on by this much; the page notices with the next thing it is told. */
+    later: (ms: number) => { now += ms; },
     /** A button or link by its words, or by what a screen reader calls it. */
-    find: (words: string | RegExp) => [...page.container.querySelectorAll<HTMLElement>("button,a,[role=button],[role=checkbox],[role=switch],[role=radio]")].find((e) => [e.getAttribute("aria-label"), e.textContent].some((t) => { const s = (t ?? "").replace(/\s+/g, " ").trim(); return typeof words === "string" ? s === words : words.test(s); })) ?? null,
-    done: async () => { await page.close(); all.fetch = was.fetch; all.ResizeObserver = was.ResizeObserver; all.history = was.history; Date.now = was.date; deafnessForTest(1); },
+    find,
+    /** Presses it. It has to be there. */
+    tap: async (words: string | RegExp) => { const e = find(words); if (!e) throw new Error(`nothing to press called ${words}: ${text()}`); await tap(page.dom, e); await settle(); },
+    /** Writes into the field with this name. */
+    write: async (label: string | RegExp, words: string) => { const e = [...page.container.querySelectorAll<HTMLInputElement>("input,textarea")].find((i) => { const n = nameOf(i) || i.labels?.[0]?.textContent?.trim() || ""; return typeof label === "string" ? n === label : label.test(n); }); if (!e) throw new Error(`no field called ${label}`); await typed(page.dom, e, words); await settle(); },
+    done: async () => { await page.close(); Reflect.deleteProperty(globalThis, "sessionStorage"); all.fetch = was.fetch; all.ResizeObserver = was.ResizeObserver; all.history = was.history; Date.now = was.date; deafnessForTest(1); },
   };
 }
 const safe = (s: string): unknown => { try { return JSON.parse(s); } catch { return s; } };

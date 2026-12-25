@@ -1,22 +1,19 @@
 "use client";
 /** WHAT IS THERE, WHAT MAY BE DONE WITH IT, AND THE TWO THINGS SOMEBODY COMES HERE FOR: put money in, take money out. */
-import { useEffect, useState, type ReactNode } from "react";
 import { usd } from "@/lib/format";
 import { realCashOf } from "@/terminal/account-read";
 import { energyView } from "@/terminal/energy-view";
 import { workerSilentSince } from "@/terminal/worker-stale";
-import { useFrame, useOwner, useTouched, useWorld } from "../../frame/frame";
+import { useFrame, useOwner, useTouched } from "../../frame/frame";
 import { InSky, OnHill, Pin } from "../../frame/hill";
-import { useGuest } from "../../frame/him";
 import { useNow } from "../../frame/now";
 import { useNews } from "../../frame/show";
-import { Art, Big, Gold, Mist, Plate, Say, Trouble, Why } from "../../kit";
-import { draftLook } from "../../logic/looks";
+import { Big, Gold, Mist, Plate, Say, Trouble, Why } from "../../kit";
 import { moreOrLess, spentToday } from "../../logic/owner-feed";
-import { lookOf, type Look } from "../../look";
 import { useWords } from "../../words";
 import { HOME } from "../home/words";
 import { worthOf } from "../home/worth";
+import { Boards, Golds, Line, useAgentName } from "./bits";
 import { Checked } from "./checked";
 import { amount, clock, day, when } from "./figures";
 import { Limits } from "./limits";
@@ -27,16 +24,11 @@ import type { Who } from "./who";
 import { MONEY } from "./words";
 
 export function Front({ who, more }: { who: Who; more: boolean }) {
-  const say = useWords("money", MONEY), home = useWords("home", HOME), world = useWorld(), f = useFrame(), o = useOwner(), { s, feed, nowMs, simulated, checked } = useNow(), { moved, seen } = useNews();
-  const status = o.account?.status, name = o.stoppedAgent?.name ?? o.mine?.name ?? "", had = who === "own" || who === "check" || who === "stopped";
+  const say = useWords("money", MONEY), home = useWords("home", HOME), f = useFrame(), o = useOwner(), { s, feed, nowMs, simulated, checked } = useNow(), { moved, seen } = useNews();
+  const status = o.account?.status, name = useAgentName(), had = who === "own" || who === "check" || who === "stopped";
   const { dollars, wei } = pocketsOf(status), belt = beltOf(o.perDay, dayOf(status), spentToday(feed, nowMs)), wall = wallOf(status, nowMs), stand = who === "own" ? standOf(s.kind) : null, quiet = workerSilentSince(status);
-  const last = o.stoppedBook?.figures?.equityUsdg ?? null, worth = had ? worthOf({ kind: who === "own" ? s.kind : who === "check" ? "check" : "stopped", equity: o.mine?.equity ?? null, simulated, realCash: realCashOf(o.account), paperLabel: o.autonomy.moneyLabel, feed, moved: moreOrLess(feed, { simulated, moneyCheck: checked }), stopped: o.stoppedBook?.figures ?? null }) : null;
+  const worth = had ? worthOf({ kind: who === "own" ? s.kind : who === "check" ? "check" : "stopped", equity: o.mine?.equity ?? null, simulated, realCash: realCashOf(o.account), paperLabel: o.autonomy.moneyLabel, feed, moved: moreOrLess(feed, { simulated, moneyCheck: checked }), stopped: o.stoppedBook?.figures ?? null }) : null;
 
-  // The chest is as full as the pocket, or as it was when somebody last looked. Nothing read, and it lies under a cloth.
-  const shown = who === "own" ? dollars : who === "stopped" ? last : who === "out" || who === "none" || who === "perps" ? 0 : null, open = who === "own" || who === "stopped", eth = who === "own" && wei !== null ? Number(wei) / 1e18 : who === "own" || had ? null : 0;
-  useEffect(() => { world.data("chest", { open, dollars: shown, eth }); }, [world, open, shown, eth]);
-  // Where nobody has an agent yet, the one they were dressing sits there; before that, somebody.
-  const nobody = who === "out" || who === "none", [guest, setGuest] = useState<Look | null>(null); useEffect(() => setGuest(nobody ? draftLook() ?? lookOf("") : null), [nobody]); useGuest(guest);
   useTouched((id) => { const to = who !== "own" ? null : id === "chest" ? "/deposit" : id === "eth" ? "/deposit#ether" : id === "belt" || id === "wall" ? "/limits" : null; if (!to) return false; f.go(to); return true; });
 
   // On a small screen the picture is too low for paper labels: the same two figures stand in the hill then.
@@ -80,7 +72,3 @@ const SIDE: Partial<Record<Who, "out" | "haveKey" | "hadOne">> = { unread: "out"
 
 /** A paper label tied to a thing in the picture. */
 const Label = ({ big, small, low }: { big: string; small: string; low?: boolean }) => <div><span className="mny-label" data-low={low || undefined}><b>{big}</b><i>{small}</i></span></div>;
-const Boards = ({ children }: { children: ReactNode }) => <div className="mny-two">{children}</div>;
-export const Golds = ({ children }: { children: ReactNode }) => <p className="mny-golds">{children}</p>;
-/** Something small that wants an eye, with its own picture beside it. */
-const Line = ({ art, children }: { art: "warning" | "coin" | "lamp" | "bowl"; children: ReactNode }) => <div className="mny-note"><Art name={art} size={34} /><p>{children}</p></div>;
