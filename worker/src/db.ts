@@ -257,7 +257,15 @@ export interface PgWaits {
 const clientLimitMs = (statementMs: number) => statementMs + Math.min(5_000, statementMs);
 /** exec() in a process with limits: long enough for any index build, but not for ever. */
 const SCHEMA_LIMIT_MS = 15 * 60_000;
-const pgWaits: PgWaits = { connectMs: 15_000, statementMs: null, quietMs: null, max: null };
+/**
+ * ONE SET OF LIMITS FOR THE PROCESS, WHICH IS NOT ONE FOR EACH COPY OF THIS
+ * FILE. The web server is compiled in layers, and the code that runs once at
+ * its start has a copy of its own: limits said there would be unknown to every
+ * page. So they hang on the process. (Pools do not: a Db is known by its class,
+ * and each copy has its own.)
+ */
+const pgWaits = ((globalThis as Record<symbol, unknown>)[Symbol.for("merrymen.postgres-waits")] ??=
+  { connectMs: 15_000, statementMs: null, quietMs: null, max: null } satisfies PgWaits) as PgWaits;
 
 /** Said once at a process's start: a pool that is already open keeps the limits it was opened with. */
 export function setPgWaits(waits: Partial<PgWaits>): void {
