@@ -100,12 +100,12 @@ export function liveBlockerText(rule: RefuseRule): string {
     case "not-armed":
       return "your trading key is not active yet — the agent has no permission to trade with";
     case "dead-policy":
-      return "this trading key was signed before a fix and cannot reach the chain; renew it on the wallet page, where revoking old permissions requires network fees";
+      return "this trading key was signed before a fix and cannot reach the chain; renew it on the permission page (/grant), where revoking old permissions requires network fees";
     case "grant-too-wide":
       return (
         "this key's permission set is too wide to install on-chain — its first operation would cost more " +
         "gas than we will sign for, so it can never reach the chain. Re-signing on the web seals a narrower permission " +
-        "set that usually fits; if it is still too large, drop a token or a venue. Revoking old permissions " +
+        "set that usually fits; if it is still too large, take out coins you added yourself (/settings#token). Revoking old permissions " +
         "requires network fees"
       );
     case "no-executor":
@@ -125,7 +125,7 @@ export function liveBlockerText(rule: RefuseRule): string {
       //
       // So this says only what is true either way. Whether anything is being
       // simulated is carried by `mode`, which every caller already has.
-      return "live trading is off, so no real orders are placed — turn it on in Settings when you want it to trade for real";
+      return "live trading is off, so no real orders are placed — turn on “Trade with real money” in Settings → Real money when you want it to trade for real";
     case "real-trading-not-open":
       // NAMES WHOSE MOVE IT IS, and rules out the two an owner would otherwise
       // try. Like the case above it reaches an agent that simulates and one that
