@@ -9,7 +9,6 @@ import { InSky, OnHill, Pin } from "../../frame/hill";
 import { Aside, Big, Bubble, Face, Fold, Gold, Plate, Say, Why } from "../../kit";
 import { draftLook, useLooks } from "../../logic/looks";
 import { agentHref, coinHref, HREF } from "../../logic/place";
-import { useLanguagePicker } from "../../logic/useLanguagePicker";
 import { agoInFull } from "../../logic/when";
 import { lookOf, type Look } from "../../look";
 import { useWords } from "../../words";
@@ -19,8 +18,9 @@ import { useFire, useReal, type Real } from "./others";
 import { fetchBody, usePoof } from "./poof";
 import { Still, useDrawn, useOnce, useStands } from "./stand";
 import { short } from "./short";
+import { Tongues } from "./tongues";
+import { showMeAround } from "./tour-call";
 import { FIRST } from "./words";
-import { SUPPORTED } from "@/lib/locale";
 
 /** One of our own, for when no real agent can be read. */
 const OURS = " merrymen", OUR_LOOK = lookOf("merrymen");
@@ -66,8 +66,8 @@ export default function Visitor() {
     {clouds}
     <OnHill label={say("vLabel")} title="" top={top} className="fi">
       {wide && asking ? <Questions back={() => setAsking(false)} /> : <>
-        <div ref={ref} className="fi-front">
-          <div data-tour="sentence"><Say size={(wide && w < 1240) || (low && w < 350) ? "s" : wide ? "l" : "m"}><span className="fi-line">{say("vHead")}</span> <span className="fi-line">{say("vHeadGet")}</span></Say></div>
+        <div ref={ref} className="fi-front" data-tour="sentence">
+          <Say size={(wide && w < 1240) || (low && w < 350) ? "s" : wide ? "l" : "m"}><span className="fi-line">{say("vHead")}</span> <span className="fi-line">{say("vHeadGet")}</span></Say>
           {news}
           <p className="fi-terms">{say("vTerms")}</p>
           {board}
@@ -99,10 +99,10 @@ function Questions({ back }: { back?: () => void }) {
 }
 
 function Foot({ ask }: { ask?: () => void }): ReactNode {
-  const say = useWords("first", FIRST), l = useLanguagePicker();
+  const say = useWords("first", FIRST);
   return <footer className="fi-foot"><p>
     {ask ? <Gold small onPress={ask}>{say("vAsk")}</Gold> : null}
-    <span ref={(e) => { l.box.current = e as unknown as HTMLDivElement; }} className="fi-tongue"><Gold small onPress={l.toggle} expanded={l.open} label={`${say("vTongue")}: ${l.current.endonym}`}>{l.current.endonym}</Gold>{l.open ? <span className="fi-tongues" role="group" aria-label={say("vTongue")}>{SUPPORTED.map((s) => <Gold key={s.tag} small current={s.tag === l.tag} onPress={() => l.choose(s.tag)}><span lang={s.tag}>{s.endonym}</span></Gold>)}</span> : null}</span>
+    <Gold small onPress={showMeAround}>{say("vShow")}</Gold><Tongues />
     <Gold small href="/terms">{say("vTerm")}</Gold><Gold small href="/privacy">{say("vPrivacy")}</Gold>
   </p></footer>;
 }

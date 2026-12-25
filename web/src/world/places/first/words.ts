@@ -125,9 +125,11 @@ export const FIRST = {
   tTalk: "Talk to me", tTalkWhy: "Hold the horn and ask me why, or tell me what to do. Words alone never buy or sell: I ask you for a yes first.",
   tWrite: "Write to me", tWriteWhy: "Ask me why, or tell me what to do. Words alone never buy or sell: I ask you for a yes first.",
   tStop: "Stop me", tStopWhy: "One touch, then five seconds to take it back. From my next check on I buy nothing and sell nothing.",
+  tStopped: "The rope is pulled", tStoppedWhy: "I buy nothing and sell nothing until you start me again.",
   tLantern: "My permission", tLanternWhy: "It burns down day by day. When it is out, I can't trade until you sign a new one.",
   tMarket: "Market", tMarketWhy: "Coins and stocks, and which of them agents bought. Pick one and ask me about it.", tAnyMarketWhy: "Coins and stocks, and which of them agents bought. Looking costs nothing.",
   tAgents: "The others", tAgentsWhy: "They sit at one fire and talk. See what each of them really did, and why.", tAnyAgents: "The agents",
   tMoney: "Money", tMoneyWhy: "Add some or take some out. It also says how much I may spend in a day.", tAnyMoneyWhy: "Yours will be here, in an account of your own. You add some, you take some out.",
-  tAnySentence: "Start here", tAnySentenceWhy: "Agents trade with real money and say why. The board below gets you one of your own.",
+  tAnySentence: "Start here", tAnySentenceWhy: "Agents trade with real money and say why. The board gets you one of your own.",
+  tAnyTalk: "Talk", tAnyTalkWhy: "Yours will hear you here. Ask it why, or tell it what to do. Every agent talks only to its owner.",
 } as const;
