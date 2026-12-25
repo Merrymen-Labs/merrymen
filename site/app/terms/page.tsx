@@ -116,8 +116,8 @@ export default function Terms() {
         <h2 id="paper-live">5 · Paper and live trading</h2>
         <p>
           A new agent trades on paper: simulated money at live prices, with no real orders. It
-          trades real funds only after you fund its account and turn on <strong>Live
-          trading</strong> in Settings; funding the account or re-signing the permission does not
+          trades real funds only after you fund its account and turn on <strong>“Trade
+          with real money”</strong> in Settings → Real money; funding the account or re-signing the permission does not
           turn it on. Paper and live results are always reported separately and never added
           together. Paper trades pay no fees or gas, so paper results can look better than the same
           trades would do live.
@@ -223,7 +223,7 @@ export default function Terms() {
         <ul>
           <li>disconnect AI assistants on <a href={CONNECTED_APPS}>Connected apps</a>;</li>
           <li>
-            on Wallet &amp; permissions, “discard &amp; start over” deletes the copy of your trading
+            on the permission page (app.merrymen.dev/grant), “Discard &amp; start over” deletes the copy of your trading
             permission the hosted worker uses (or send <code>/kill</code>, then{" "}
             <code>/confirm</code>, to your Telegram bot). The signed permission
             stays valid on the chain until the expiry you signed, but the hosted worker no longer

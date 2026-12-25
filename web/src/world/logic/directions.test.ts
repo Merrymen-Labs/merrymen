@@ -8,6 +8,9 @@
  * the old app may stand in a sentence. "Settings → …" is held in worker/src/settings-places.test.ts, and the words the
  * agent explains in packages/core/src/explain.test.ts.
  *
+ * The website is read too. It has pages of its own, so there an address is one of the app's only with the app's name in
+ * front of it; without, it has to be a page of the website, and what stands behind its # an id on that page.
+ *
  * What fails here is a sentence to mend. The lists below grow only when a page learns to open something new.
  */
 import assert from "node:assert/strict";
@@ -25,8 +28,8 @@ import { LINES, openOf } from "../places/settings/table";
 import { SETTINGS } from "../places/settings/words";
 import { hereOf } from "./place";
 
-const ROOT = new URL("../../../../", import.meta.url), APP = new URL("web/src/app/", ROOT), read = (file: string) => readFileSync(new URL(file, ROOT), "utf8");
-const CODE = ["worker/src", "cli", "packages/core/src", "web/src/lib", "web/src/mcp", "web/src/app", "web/src/terminal", "web/src/world"], PAPER = ["README.md", "strategies/README.md", "docs/mcp", "plugins"];
+const ROOT = new URL("../../../../", import.meta.url), APP = new URL("web/src/app/", ROOT), SITE = new URL("site/app/", ROOT), read = (file: string) => readFileSync(new URL(file, ROOT), "utf8");
+const CODE = ["worker/src", "cli", "packages/core/src", "web/src/lib", "web/src/mcp", "web/src/app", "web/src/terminal", "web/src/world", "site/app", "site/components"], PAPER = ["README.md", "strategies/README.md", "docs/mcp", "plugins"];
 /** Read by nobody who has this app before them: the old look's book (the iPhone app takes a line from it), and a page that only tests open. */
 const NOT_SAID = /\.test\.|\.d\.ts$|stand-in|test-dom|^web\/src\/lib\/messages\/|^web\/src\/terminal\/test-wallet\.ts$/;
 
@@ -37,8 +40,8 @@ const none = (lines: readonly string[]) => assert.ok(!lines.length, `${lines.len
 /** `link`: it is given to something that goes there (href, appLink), so it is an address even where it is one bare word. */
 type Said = { file: string; line: number; text: string; link: boolean };
 /** A hole in a sentence: the app's own address stays one, anything else is some word nobody here knows. */
-const OURS = /^(?:esc\()?(?:d\.)?(?:appBase|dashboardBase|partnerAppOrigin)\(\)\)?$/, OURS_HERE = /^worker\/src\/telegram\/(?:reads|notifier|energy-alert|tg-groups\/(?:handler|coins))\.ts$/;
-const hole = (code: string, file: string) => (OURS.test(code) || (OURS_HERE.test(file) && /^(?:esc\()?base\b/.test(code)) ? "https://app.merrymen.dev" : "·");
+const OURS = /^(?:esc\()?(?:d\.)?(?:appBase|dashboardBase|partnerAppOrigin)\(\)\)?$/, ON_SITE = /^site\//, OURS_HERE = /^worker\/src\/telegram\/(?:reads|notifier|energy-alert|tg-groups\/(?:handler|coins))\.ts$/;
+const hole = (code: string, file: string) => (OURS.test(code) || (OURS_HERE.test(file) && /^(?:esc\()?base\b/.test(code)) || (ON_SITE.test(file) && /^(?:HOSTED_)?APP$/.test(code)) ? "https://app.merrymen.dev" : "·");
 const goes = (node: ts.Node): boolean => { const up = node.parent; return (ts.isJsxAttribute(up) && up.name.getText() === "href") || (ts.isPropertyAssignment(up) && up.name.getText() === "href") || (ts.isCallExpression(up) && /(?:^|\.)(?:appLink|go)$/.test(up.expression.getText())); };
 function saidIn(file: string): Said[] {
   if (file.endsWith(".md")) return read(file).split("\n").map((text, i) => ({ file, line: i + 1, text, link: false }));
@@ -63,12 +66,12 @@ const SAID = FILES.flatMap(saidIn);
 
 /** ── AN ADDRESS ─────────────────────────────────────────────────────────────────────────────────────────────────── */
 /** Is there a page file for it? A folder in brackets stands for any one word, one in round brackets for none. */
-function routed(path: string): boolean {
+function routed(path: string, root = APP): boolean {
   const down = (dir: URL, rest: readonly string[]): boolean => {
     if (!rest.length && ["page.tsx", "route.ts", "route.tsx"].some((f) => existsSync(new URL(f, dir)))) return true;
     return readdirSync(dir, { withFileTypes: true }).some((d) => d.isDirectory() && (/^\(.+\)$/.test(d.name) ? down(new URL(`${d.name}/`, dir), rest) : rest.length > 0 && (d.name === rest[0] || /^\[.+\]$/.test(d.name)) && down(new URL(`${encodeURIComponent(d.name)}/`, dir), rest.slice(1))));
   };
-  return down(APP, path.split("/").filter(Boolean));
+  return down(root, path.split("/").filter(Boolean));
 }
 /** What a page opens by a #, and the file that reads it: a word that file has lost opens nothing any more. */
 const PARTS: Record<string, { in: string; words: readonly string[] }> = {
@@ -98,21 +101,28 @@ function lost(address: string): string | null {
   const opens = at === "settings/" ? o.ask || o.line !== null || o.thing !== "me" || here.open === "me" : at === "home/create" ? askedOf(here.open) !== null || askOf(here.open) !== undefined : at === "money/account" && PARTS["money/"]!.words.slice(2).includes(here.open) ? true : PARTS[at]?.words.includes(here.open);
   return opens ? null : `nothing there opens at #${here.open}`;
 }
+/** What is wrong with an address of the website, or null. */
+function lostOnSite(address: string): string | null {
+  const [, path = "", hash = ""] = /^([^?#]*)(?:\?[^#]*)?(#.*)?$/.exec(address)!;
+  if (!routed(path, SITE)) return "no page of the website has this address";
+  return !hash || read(`site/app${path.replace(/\/$/, "")}/page.tsx`).includes(`id="${hash.slice(1)}"`) ? null : `nothing there has the id ${hash.slice(1)}`;
+}
+// A word nobody here knows can be anything where one is due (/t/·, #trade-·), and says nothing where it is all there is (#·).
+const whole = (path: string, search = "", hash = ""): string => `${path.replace(/·/g, "x")}${search.replace(/·/g, "x")}${hash === "#·" ? "" : hash.replace(/·/g, "x")}`;
+/** Those with the app's own name in front. */
+const named = (text: string): string[] => [...text.matchAll(/(?:https:\/\/app\.merrymen\.dev|(?:http:\/\/)?localhost:3100)((?:\/(?:[\w-]+|·))*)(\?[\w=&%.·-]+)?(#[\w·-]+)?/g)].filter((m) => !/^\.\w/.test(text.slice(m.index + m[0].length)) /* a file, not a page */).map((m) => whole(m[1] || "/", m[2], m[3]));
 /** The addresses in a sentence: with our own name in front, with a # or an account behind, or given to something that goes there. */
 function addressesIn({ text, link }: Pick<Said, "text" | "link">): string[] {
-  // A word nobody here knows can be anything where one is due (/t/·, #trade-·), and says nothing where it is all there is (#·).
-  const whole = (path: string, search = "", hash = "") => `${path.replace(/·/g, "x")}${search.replace(/·/g, "x")}${hash === "#·" ? "" : hash.replace(/·/g, "x")}`;
-  if (link) { if (/\.\w+$/.test(text)) return []; const m = /^(\/(?:[\w-]+(?:\/(?:[\w-]+|·))*)?)(\?[^#]*)?(#.*)?$/.exec(text); return m ? [whole(m[1]!, m[2], m[3])] : []; }
-  const ours = [...text.matchAll(/(?:https:\/\/app\.merrymen\.dev|(?:http:\/\/)?localhost:3100)((?:\/(?:[\w-]+|·))*)(\?[\w=&%.·-]+)?(#[\w·-]+)?/g)].filter((m) => !/^\.\w/.test(text.slice(m.index + m[0].length)) /* a file, not a page */).map((m) => whole(m[1] || "/", m[2], m[3]));
+  if (link && !text.startsWith("http")) { if (/\.\w+$/.test(text)) return []; const m = /^(\/(?:[\w-]+(?:\/(?:[\w-]+|·))*)?)(\?[^#]*)?(#.*)?$/.exec(text); return m ? [whole(m[1]!, m[2], m[3])] : []; }
   const bare = [...text.matchAll(/(?<![\w./:}%)\]·-])(\/[a-z][a-z-]*(?:\/(?:[\w-]+|·))*)(\?[\w=&%.·-]+)?(#[\w·-]+)?/g)].filter((m) => m[3] || /[?&](?:wallet|for)=/.test(m[2] ?? "")).map((m) => whole(m[1]!, m[2], m[3]));
-  return [...ours, ...bare].filter((a) => !/^\/(?:api|mcp)\//.test(a));
+  return [...named(text), ...bare].filter((a) => !/^\/(?:api|mcp)\//.test(a));
 }
 
 test("every address in a sentence, a link or a document opens its page, and the part of it that stands behind the #", () => {
-  const all = SAID.flatMap((s) => addressesIn(s).map((address) => ({ ...s, address })));
+  const all = SAID.flatMap((s) => addressesIn(s).map((address) => ({ ...s, address, sites: ON_SITE.test(s.file) && !named(s.text).includes(address) })));
   const kinds = new Set(all.map((a) => a.address)); assert.ok(all.length > 400 && kinds.size > 90, `${all.length} addresses read, ${kinds.size} different ones`);
-  for (const f of ["worker/src/telegram/kill-confirm.ts", "cli/bin.mjs", "packages/core/src/explain.ts", "web/src/lib/live-blocker.ts", "web/src/mcp/tools/agents.ts", "README.md"]) assert.ok(all.some((a) => a.file === f), `none read in ${f}`);
-  none(all.flatMap((a) => { const why = lost(a.address); return why ? [`${a.file}:${a.line} ${a.address}: ${why}`] : []; }));
+  for (const f of ["worker/src/telegram/kill-confirm.ts", "cli/bin.mjs", "packages/core/src/explain.ts", "web/src/lib/live-blocker.ts", "web/src/mcp/tools/agents.ts", "README.md", "site/app/page.tsx", "site/app/docs/page.tsx", "site/components/Footer.tsx"]) assert.ok(all.some((a) => a.file === f), `none read in ${f}`);
+  none(all.flatMap((a) => { const why = a.sites ? lostOnSite(a.address) : lost(a.address); return why ? [`${a.file}:${a.line} ${a.address}: ${why}`] : []; }));
 });
 
 test("a # is known here only as long as the page's own file reads it", () => {
@@ -125,6 +135,9 @@ test("an address that leads nowhere is found, and so is a part no page opens", (
   for (const good of ["/", "/home#trade-7", "/home#start", "/grant?chain=4663#resign", "/grant#permission-security", "/settings#trencher-mode", "/settings?x=x#proposal", "/create#ask-lose", "/create#number", "/t/0xabc", "/a/x", "/you#merrymen", "/withdraw?wallet=perps", "/create?for=perps", "/lookup", "/connect/setup/x", "/connect/app#request", "/limits"]) assert.equal(lost(good), null, good);
   for (const bad of ["/wallet", "/explore", "/desk", "/grant/new", "/grant#security", "/settings#custom-tokens", "/settings#advanced", "/home#wallet", "/markets#trending-now", "/perps#desk", "/perps?wallet=solana", "/create#wallet", "/you#withdraw", "/connect/app#x"]) assert.ok(lost(bad), bad);
   assert.deepEqual(addressesIn({ text: "open https://app.merrymen.dev/grant#resign, or go to /settings#telegram. See https://example.org/a/b#c and docs/x.md#y", link: false }), ["/grant#resign", "/settings#telegram"]);
+  for (const good of ["/", "/docs#wallet", "/#install", "/#features", "/privacy"]) assert.equal(lostOnSite(good), null, good);
+  for (const bad of ["/grant", "/settings#telegram", "/docs#wallets", "/#nowhere"]) assert.ok(lostOnSite(bad), bad);
+  assert.deepEqual(addressesIn({ text: "https://app.merrymen.dev/create#ask", link: true }), ["/create#ask"]); assert.deepEqual(addressesIn({ text: "https://example.org/a", link: true }), []);
   assert.deepEqual(addressesIn({ text: "/deposit", link: true }), ["/deposit"]); assert.deepEqual(addressesIn({ text: "/t/·", link: true }), ["/t/x"]); assert.deepEqual(addressesIn({ text: "open https://app.merrymen.dev/wallet) now", link: false }), ["/wallet"]);
 });
 
@@ -138,7 +151,7 @@ test("a bare /word in a sentence is a page of the app or a command of the bot", 
   assert.ok(COMMANDS.size > 60, `${COMMANDS.size} commands read`);
   const all = SAID.filter((s) => !s.link && /\s/.test(s.text.trim())).flatMap((s) => [...s.text.matchAll(/(?:^|[\s(“"'‘>*`])\/([a-z][a-z_-]{1,30})(?![\w/$-]|[.:]\w)(?=$|[\s).,;:!?"'”’<*`#])/g)].map((m) => ({ ...s, word: m[1]! })));
   assert.ok(all.length > 300, `${all.length} of them read`);
-  none(all.filter(({ word }) => !COMMANDS.has(word) && !THEIRS.has(word) && lost(`/${word}`)).map((s) => `${s.file}:${s.line} /${s.word}`));
+  none(all.filter(({ file, word }) => !COMMANDS.has(word) && !THEIRS.has(word) && lost(`/${word}`) && !(ON_SITE.test(file) && !lostOnSite(`/${word}`)) && !file.startsWith("site/app/api/") /* the desk for builders names what the partner API answers to */).map((s) => `${s.file}:${s.line} /${s.word}`));
 });
 
 /** ── MONEY → … ──────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -186,10 +199,11 @@ const MAY: readonly (readonly [file: RegExp, name: RegExp, why: string])[] = [
   [/^worker\/src\/(index|orchestrator|fomo-child|chain-gap-booking|telegram-hold)\.ts$/, /scout budget|dashboard/i, "lines for whoever runs the server, and the name of a kind of setting"],
   [/^worker\/src\/telegram\/(service|settings-chat|interpreter)\.ts$|^worker\/src\/telegram\/tg-groups\/(coins|desk)\.ts$/, /dashboard/i, "the name of a kind of setting, and what the model is told about it"],
   [/^packages\/core\/src\/site-scan\.ts$/, /dashboard/i, "a word on other people's sites"],
+  [/^site\/components\/PrivacyPolicyDoc\.tsx$/, /wallet & permissions|wallet screen|dashboard/i, "the privacy policy: only the owner changes its words"],
   [/^cli\/(build|pack|prepublish|publish)[\w-]*\.mjs$/, /dashboard/i, "lines for whoever builds the package"],
 ];
-/** The old name in a sentence, or null. Somebody else's dashboard (Pimlico's, Groq's) is no page of ours. */
-const oldName = (text: string): { name: string; now: string } | null => { for (const [name, now] of GONE) { const m = name.exec(text.replace(/dashboard\.\w+\.\w+/g, "").replace(/\b(?:Pimlico|Privy|Railway|Helius|Alchemy|Groq)(?:'s|’s)? dashboard\b/gi, "")); if (m) return { name: m[0], now }; } return null; };
+/** The old name in a sentence, or null. Somebody else's dashboard (Pimlico's, Groq's) is no page of ours, and the website's page that shows what an account holds has had the address /dashboard for long. */
+const oldName = (text: string): { name: string; now: string } | null => { for (const [name, now] of GONE) { const m = name.exec(text.replace(/dashboard\.\w+\.\w+|^\/dashboard$/g, "").replace(/\b(?:Pimlico|Privy|Railway|Helius|Alchemy|Groq)(?:'s|’s)? dashboard\b/gi, "")); if (m) return { name: m[0], now }; } return null; };
 test("no sentence calls a place by its old name", () => {
   none(SAID.flatMap((s) => { const old = oldName(s.text); return old && !MAY.some(([file, name]) => file.test(s.file) && name.test(old.name)) ? [`${s.file}:${s.line} "${old.name}" is now ${old.now}`] : []; }));
   for (const bad of ["Open Wallet & permissions", "on the wallet page", "Withdraw on the Me page", "press Kill all agents", "turn on Live trading in Settings", "see the dashboard", "in Advanced settings"]) assert.ok(oldName(bad), bad);
