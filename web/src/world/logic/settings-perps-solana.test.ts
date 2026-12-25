@@ -122,4 +122,23 @@ describe("each old drawing runs on its lifted logic", () => {
       "const paced = pacedAnswer(e);",
     ]);
   });
+
+  it("the Solana account itself on useSolanaDesk", () => {
+    runsOn("terminal/SolanaScreen.tsx", "world/logic/useSolanaDesk.ts", "} = useSolanaDesk({ onSignedIn });", [
+      "if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };",
+      "intent: { ...intent, minOutAmount: preview.quote.minOutAmount }",
+      "const REVIEW_SIGN_WINDOW_MS = 45_000;",
+      "if (!pageTrustsVaultProgram(programId)) throw new Error(SOLANA_UNRELEASED_PROGRAM);",
+      "if (!pending.sent && savedNothing(e)) {",
+      "const cannotPlace = busy || !!receipt || !quoteFresh || mode !== binding?.requestedMode;",
+    ]);
+  });
+
+  it("the choice of a language on useLanguagePicker", () => {
+    runsOn("terminal/LanguagePicker.tsx", "world/logic/useLanguagePicker.ts", "} = useLanguagePicker();", [
+      "setLocale(next);",
+      "useEffect(() => setTag(currentLocale()), []);",
+      `if (e.key === "Escape") setOpen(false);`,
+    ]);
+  });
 });

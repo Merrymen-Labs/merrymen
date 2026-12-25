@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { Languages } from "lucide-react";
 
-import { SUPPORTED, currentLocale, setLocale, type LocaleTag } from "@/lib/locale";
-import { useT } from "@/lib/i18n";
+import { SUPPORTED } from "@/lib/locale";
+import { useLanguagePicker } from "@/world/logic/useLanguagePicker";
 
 /**
  * THE CONTROL THAT HAS TO BE FINDABLE WITHOUT READING THE APP.
@@ -29,39 +28,7 @@ import { useT } from "@/lib/i18n";
  * what it covers is better than one that implies more than it does.
  */
 export function LanguagePicker() {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  const [tag, setTag] = useState<LocaleTag>("en");
-  const box = useRef<HTMLDivElement | null>(null);
-
-  // Read after mount: the boot script in the layout has already corrected
-  // `html[lang]` by now, and reading it during render would disagree with what
-  // the server sent.
-  useEffect(() => setTag(currentLocale()), []);
-
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [open]);
-
-  const choose = (next: LocaleTag) => {
-    setLocale(next);
-    setTag(next);
-    setOpen(false);
-  };
-
-  const current = SUPPORTED.find((l) => l.tag === tag) ?? SUPPORTED[0];
+  const { t, open, tag, box, choose, current, toggle } = useLanguagePicker();
 
   return (
     <div className="lang-picker" ref={box}>
@@ -74,7 +41,7 @@ export function LanguagePicker() {
         // eye reading it. Translated like everything else — a blind reader in
         // Bangkok has the same problem as a sighted one and fewer ways round it.
         aria-label={t("lang.choose")}
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggle}
       >
         <Languages size={14} aria-hidden />
         <span>{current.endonym}</span>
