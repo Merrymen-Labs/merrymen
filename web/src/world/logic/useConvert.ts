@@ -23,11 +23,10 @@ import {
 } from "@/lib/deposit-math";
 import { ROBINHOOD_CHAIN_ID, relayDeepLink, requestRelayPrice, type DepositQuote } from "@/lib/relay-deposit";
 import { isSourceAddress, readSourceBalance } from "@/lib/source-balance";
-import { usd as formatUsd } from "@/lib/format";
-import { currentLocale } from "@/lib/locale";
+import { decimalSeparator, usd as formatUsd } from "@/lib/format";
 
 /** Does this page write one and a half with a comma? */
-const commas = () => (1.5).toLocaleString(currentLocale()).includes(",");
+const commas = () => decimalSeparator() === ",";
 type BalanceRead = { key: string; value: bigint | null; done: boolean };
 type QuoteState =
   | { key: string; status: "loading" }
