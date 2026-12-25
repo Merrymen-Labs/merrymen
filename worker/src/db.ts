@@ -205,16 +205,61 @@ export function translateSchema(sql: string): string {
  *  runtime-only dependency — no `@types/pg`, nothing to resolve at build. Mirrors
  *  grant-store.ts's PgClientLike. */
 interface PgQueryable {
-  query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>;
+  query(sql: string | PgStatement, params?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>;
+}
+/** pg's own form for a statement with a limit of its own (its `query_timeout`, in milliseconds). */
+interface PgStatement {
+  text: string;
+  values?: unknown[];
+  query_timeout?: number;
 }
 interface PgPoolLike extends PgQueryable {
   connect(): Promise<PgClientLike>;
+  on?(event: "error", listener: (e: unknown) => void): unknown;
+  on?(event: "connect", listener: (client: PgClientLike) => void): unknown;
 }
 interface PgClientLike extends PgQueryable {
   /** Back to the pool; given an error, the pool closes the connection instead (pg-pool's release(err)). */
   release(err?: Error): void;
   on?(event: "error", listener: (e: unknown) => void): unknown;
   removeListener?(event: "error", listener: (e: unknown) => void): unknown;
+}
+
+/**
+ * HOW LONG THIS PROCESS WAITS FOR POSTGRES. A server that refuses is an error
+ * and always was; one that takes the call and never answers was a wait without
+ * an end, and whatever stood behind it (a page, the whole fleet's pass) waited
+ * with it.
+ *
+ *  - `connectMs`: getting a connection, a new one or a turn when all are out.
+ *    For every process, since nobody can use a connection that never comes.
+ *  - `statementMs`: one statement, and OFF until a process asks for it at its
+ *    start: a tool that copies or counts a whole ledger may rightly take
+ *    minutes. The server is told the limit too, so a statement that is merely
+ *    slow is ended there and its connection stays good; the client's own limit
+ *    comes a few seconds later, for a server that no longer answers at all.
+ *    exec() is not held to it: schema and index builds take the time they take,
+ *    up to SCHEMA_LIMIT_MS.
+ *  - `max`: connections at most (pg's own default is 10).
+ */
+export interface PgWaits {
+  connectMs: number;
+  statementMs: number | null;
+  max: number | null;
+}
+const clientLimitMs = (statementMs: number) => statementMs + Math.min(5_000, statementMs);
+/** exec() in a process with limits: long enough for any index build, but not for ever. */
+const SCHEMA_LIMIT_MS = 15 * 60_000;
+const pgWaits: PgWaits = { connectMs: 15_000, statementMs: null, max: null };
+
+/** Said once at a process's start: a pool that is already open keeps the limits it was opened with. */
+export function setPgWaits(waits: Partial<PgWaits>): void {
+  for (const [name, value] of Object.entries(waits) as [keyof PgWaits, number | null | undefined][]) {
+    if (value === undefined) continue;
+    if (value === null ? name === "connectMs" : !Number.isSafeInteger(value) || value <= 0)
+      throw new Error(`not a limit for Postgres: ${name}`);
+    (pgWaits as unknown as Record<string, number | null>)[name] = value;
+  }
 }
 
 /** Params sqlite bound loosely, made safe for pg's stricter serializer: bigints as
@@ -230,30 +275,57 @@ class PgDb implements Db {
     /** For a connection pinned from a pool (sessionLock), the pool's own Db: see rootDb. */
     readonly root?: PgDb,
     private readonly transactionScoped = false,
+    /** The statement limit this pool was opened with (PgWaits), or null for none. */
+    private readonly statementMs: number | null = null,
   ) {}
+  /** One statement, with the client's own limit when the pool has one. */
+  private ask(on: PgQueryable, text: string, params?: unknown[], limitMs?: number) {
+    return this.statementMs === null
+      ? on.query(text, params)
+      : on.query({ text, ...(params ? { values: params } : {}), query_timeout: limitMs ?? clientLimitMs(this.statementMs) });
+  }
   prepare(sql: string): Stmt {
     const text = translateQuery(sql);
-    const q = this.q;
+    const ask = (params: unknown[]) => this.ask(this.q, text, coerceParams(params));
     return {
       async run(...params) {
-        const r = await q.query(text, coerceParams(params));
+        const r = await ask(params);
         // The store never reads lastInsertRowid (verified), so 0 is a safe stand-in
         // rather than an extra RETURNING round-trip on every insert.
         return { changes: r.rowCount ?? 0, lastInsertRowid: 0 };
       },
       async get(...params) {
-        const r = await q.query(text, coerceParams(params));
-        return r.rows[0];
+        return (await ask(params)).rows[0];
       },
       async all(...params) {
-        const r = await q.query(text, coerceParams(params));
-        return r.rows;
+        return (await ask(params)).rows;
       },
     };
   }
   async exec(sql: string): Promise<void> {
     // exec carries only DDL here (schema + ALTERs), so it takes the schema dialect.
-    await this.q.query(translateSchema(sql));
+    const text = translateSchema(sql);
+    // Inside a transaction the limits are the caller's own (its SET LOCAL).
+    if (this.statementMs === null || this.transactionScoped) {
+      await this.ask(this.q, text, undefined, SCHEMA_LIMIT_MS);
+      return;
+    }
+    // The server's limit is lifted for this one statement, on this one
+    // connection, and is back before anybody else gets it.
+    const own = this.root ? null : await (this.q as PgPoolLike).connect();
+    const on = own ?? this.q;
+    let broken: Error | undefined;
+    try {
+      await this.ask(on, "SET statement_timeout = 0");
+      await this.ask(on, text, undefined, SCHEMA_LIMIT_MS);
+    } finally {
+      try {
+        await this.ask(on, "RESET statement_timeout");
+      } catch (e) {
+        broken = e instanceof Error ? e : new Error(String(e));
+      }
+      own?.release(broken);
+    }
   }
   async tx<T>(fn: (db: Db) => Promise<T>): Promise<T> {
     if (this.transactionScoped) throw new Error("nested transactions are not supported");
@@ -268,32 +340,36 @@ class PgDb implements Db {
       if (this.lockedTransactionRunning) throw new Error("nested or concurrent transactions are not supported");
       this.lockedTransactionRunning = true;
       try {
-        await this.q.query("BEGIN");
-        const out = await fn(new PgDb(this.q, undefined, true));
-        await this.q.query("COMMIT");
+        await this.ask(this.q, "BEGIN");
+        const out = await fn(new PgDb(this.q, undefined, true, this.statementMs));
+        await this.ask(this.q, "COMMIT");
         return out;
       } catch (error) {
-        try { await this.q.query("ROLLBACK"); } catch { /* original error wins */ }
+        try { await this.ask(this.q, "ROLLBACK"); } catch { /* original error wins */ }
         throw error;
       } finally {
         this.lockedTransactionRunning = false;
       }
     }
     const client = await pool.connect();
+    let broken: Error | undefined;
     try {
-      await client.query("BEGIN");
-      const out = await fn(new PgDb(client, undefined, true));
-      await client.query("COMMIT");
+      await this.ask(client, "BEGIN");
+      const out = await fn(new PgDb(client, undefined, true, this.statementMs));
+      await this.ask(client, "COMMIT");
       return out;
     } catch (e) {
       try {
-        await client.query("ROLLBACK");
-      } catch {
-        /* the transaction may already be gone */
+        await this.ask(client, "ROLLBACK");
+      } catch (rollback) {
+        // The caller gets its own error, not this one. But a connection that
+        // could not say it rolled back may still have the transaction open, or
+        // a statement nobody waits for any more: closed, never pooled.
+        broken = rollback instanceof Error ? rollback : new Error(String(rollback));
       }
       throw e;
     } finally {
-      client.release();
+      client.release(broken);
     }
   }
   /** withAdvisoryLock's Postgres half: see there. */
@@ -305,7 +381,7 @@ class PgDb implements Db {
       const client = await pool.connect();
       let got = false;
       try {
-        const r = await client.query("SELECT pg_try_advisory_lock($1::int, $2::int) AS ok", [cls, key]);
+        const r = await this.ask(client, "SELECT pg_try_advisory_lock($1::int, $2::int) AS ok", [cls, key]);
         got = r.rows[0]?.ok === true;
       } catch (e) {
         // Closed, not pooled: the lock may have been taken before the answer was lost.
@@ -329,11 +405,11 @@ class PgDb implements Db {
     const quiet = () => {};
     client.on?.("error", quiet);
     try {
-      return await fn(new PgDb(client, this));
+      return await fn(new PgDb(client, this, false, this.statementMs));
     } finally {
       let broken: Error | undefined;
       try {
-        await client.query("SELECT pg_advisory_unlock($1::int, $2::int)", [cls, key]);
+        await this.ask(client, "SELECT pg_advisory_unlock($1::int, $2::int)", [cls, key]);
       } catch (e) {
         broken = e instanceof Error ? e : new Error(String(e));
       }
@@ -523,7 +599,14 @@ export function resetPgPoolsForTest(): void {
 async function openPgDb(url: string): Promise<Db> {
   // @ts-expect-error pg has no types here (runtime-only); webpackIgnore stops the bundler resolving it
   const pg = (await import(/* webpackIgnore: true */ "pg")) as unknown as {
-    Pool: new (c: { connectionString: string; max?: number }) => PgPoolLike;
+    Pool: new (c: {
+      connectionString: string;
+      max?: number;
+      connectionTimeoutMillis?: number;
+      statement_timeout?: number;
+      keepAlive?: boolean;
+      keepAliveInitialDelayMillis?: number;
+    }) => PgPoolLike;
     types: { setTypeParser(oid: number, fn: (v: string) => unknown): void };
   };
   // int8 (oid 20) defaults to a JS string in node-postgres; sqlite returned a
@@ -531,6 +614,36 @@ async function openPgDb(url: string): Promise<Db> {
   // is well within 2^53, so Number is exact and keeps the store's read code — which
   // does arithmetic and comparisons on these — unchanged.
   pg.types.setTypeParser(20, (v) => (v === null ? null : Number(v)));
-  const pool = new pg.Pool({ connectionString: url });
-  return new PgDb(pool);
+  const { connectMs, statementMs, max } = pgWaits;
+  const pool = new pg.Pool({
+    connectionString: url,
+    connectionTimeoutMillis: connectMs,
+    ...(statementMs === null ? {} : { statement_timeout: statementMs }),
+    ...(max === null ? {} : { max }),
+    // A peer that vanished without a word (a host gone, a route cut) is found
+    // out by the kernel instead of being waited for.
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10_000,
+  });
+  // A CONNECTION THAT DIES IS WEATHER, NOT THE END OF THE PROCESS. The pool
+  // drops an idle connection the server closed (a restart, a failover, a
+  // reaper) and says so with an 'error' event, which without a listener is an
+  // uncaught exception: one restart of Postgres ended every process that had
+  // merely asked it something before. The next statement opens a new one.
+  pool.on?.("error", (e) => sayDropped(e));
+  // And one that dies while somebody holds it: the pool takes its own listener
+  // off for as long as it is out. Its statements fail by themselves; this only
+  // keeps the event from ending the process.
+  pool.on?.("connect", (client) => { client.on?.("error", () => {}); });
+  return new PgDb(pool, undefined, false, statementMs);
+}
+
+/** Said at most once a minute, by its code alone: a driver's message can carry a host or a role. */
+let droppedSaidAt = 0;
+function sayDropped(e: unknown): void {
+  const now = Date.now();
+  if (now - droppedSaidAt < 60_000) return;
+  droppedSaidAt = now;
+  const code = (e as { code?: unknown } | null)?.code;
+  console.error(`[db] Postgres closed an idle connection (${typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? code : "no code"}); the next statement opens a new one`);
 }
