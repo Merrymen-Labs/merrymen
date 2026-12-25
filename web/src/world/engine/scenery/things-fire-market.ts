@@ -6,7 +6,7 @@
  * throws a long shadow away from it, and it breathes.
  */
 import {
-  AddEquation, BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, Points, ShaderMaterial, Vector2, Vector3, Vector4,
+  AddEquation, BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, Points, ShaderMaterial, Vector3, Vector4,
 } from "three";
 import { Light } from "../ink";
 import { Air, BUMPS, LIGHTS, OUT, TONE } from "../paper";
@@ -26,19 +26,21 @@ export function hour(stage: Stage): Hour {
 }
 
 /** How many people, logs and stones may throw a shadow at once. */
-export const THROWN = 14;
+export const THROWN = 14, POOLS = 4;
 /**
  * The ground of the clearing: patches of night meadow, trodden earth with fallen leaves, and the firelight on it. The
  * light is painted: five colours with an edge between them, and the edges are never still. `uSeat` holds who stands in
  * that light (where, how broad, how dark), `uLog` the logs that lie on the ground (where, which way, half as long).
  */
 export function glade(h: Hour, o: { trod: string; patches: [string, string, string]; dust: [string, string]; /** From the outermost ring to the innermost. */ hot: [string, string, string, string, string] }) {
-  const own = { uSeat: { value: Array.from({ length: THROWN }, () => new Vector4()) }, uLog: { value: Array.from({ length: 5 }, () => new Vector4(0, 99, 0, 0)) }, uFire: { value: new Vector4(0, 0, 3, 1) }, uClear: { value: new Vector4(0, 0, 1, 1) }, uHot: { value: o.hot.map((c) => new Color(c)) }, /* The rings below are the firelight here, so the lamp of the air must not shine twice. */ uLamp: { value: new Vector4(0, 0, 0, 0.001) } };
+  const own = { uSeat: { value: Array.from({ length: THROWN }, () => new Vector4()) }, uLog: { value: Array.from({ length: 5 }, () => new Vector4(0, 99, 0, 0)) }, /* Lanterns on their poles: where, how far, how bright. */ uPool: { value: Array.from({ length: POOLS }, () => new Vector4(0, 99, 1, 0)) }, /* The mown field: the middle of it, how far the eye is, how broad one step of the scale is, on; and how the eye looks at it. */ uField: { value: new Vector4(0, 7, 0.5, 0) }, uEye: { value: new Vector4(0, 0, 0, 1) }, uFire: { value: new Vector4(0, 0, 3, 1) }, uClear: { value: new Vector4(0, 0, 1, 1) }, uHot: { value: o.hot.map((c) => new Color(c)) }, /* The rings below are the firelight here, so the lamp of the air must not shine twice. */ uLamp: { value: new Vector4(0, 0, 0, 0.001) } };
   const m = new ShaderMaterial({
     uniforms: { ...h.light.u, ...h.air.u, ...own, uA: { value: new Color(o.patches[0]) }, uB: { value: new Color(o.patches[1]) }, uC: { value: new Color(o.patches[2]) }, uD: { value: new Color(o.dust[0]) }, uE: { value: new Color(o.dust[1]) } }, side: DoubleSide,
     vertexShader: /* glsl */ `varying vec3 vN, vW, vE; varying float vFar; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = mat3(modelMatrix) * normal; vE = cameraPosition - w.xyz; vec4 v = viewMatrix * w; vFar = -v.z; gl_Position = projectionMatrix * v; }`,
-    fragmentShader: /* glsl */ `${TONE} ${BUMPS} #define N ${THROWN}
-      uniform float uTime; uniform vec3 uA, uB, uC, uD, uE, uHot[5]; uniform vec4 uSeat[N], uLog[5], uFire, uClear; varying vec3 vN, vW, vE; varying float vFar;
+    fragmentShader: /* glsl */ `${TONE} ${BUMPS}
+      #define N ${THROWN}
+      #define POOLS ${POOLS}
+      uniform float uTime; uniform vec3 uA, uB, uC, uD, uE, uHot[5]; uniform vec4 uSeat[N], uLog[5], uPool[POOLS], uFire, uClear, uField, uEye; varying vec3 vN, vW, vE; varying float vFar;
       ${o.trod}
       float thrown(vec2 p) {
         vec2 f = p - uFire.xy; float s = 0.0;
@@ -54,11 +56,17 @@ export function glade(h: Hour, o: { trod: string; patches: [string, string, stri
         vec3 c = mix(uA, uB, smoothstep(0.42 - soft, 0.42 + soft, k + (grain - 0.5) * 0.05)); c = mix(c, uC, smoothstep(0.62 - soft, 0.62 + soft, k + (grain - 0.5) * 0.07)); c = mix(c, mix(uB, uC, 0.55), far * 0.7);
         float d = trod(p) + (bumps(p * vec2(6.0, 7.0)) - 0.5) * 0.24 + (bumps(p * vec2(17.0, 19.0)) - 0.5) * 0.10, q = 1.0 - smoothstep(0.98 - soft, 1.0 + soft, d), rim = smoothstep(0.88, 0.98, d) * q;
         float s = bumps(p * vec2(2.3, 4.3) + 4.0) * 0.7 + bumps(p * vec2(6.1, 11.0) + 2.0) * 0.3, worn = smoothstep(0.5 - soft, 0.5 + soft, s) * 0.55 + smoothstep(0.66 - soft, 0.66 + soft, s) * 0.45; vec3 dust = mix(uD, uE, worn); dust = mix(dust, uD * 0.8, rim * 0.8); c = mix(c * (1.0 - 0.2 * (smoothstep(1.25, 1.0, d) - q)), dust, q);
+        // The field is mown in stripes that stand straight in the picture: one stripe is one step of the scale. Chalk marks nothing gained and nothing lost.
+        float vd = uField.y - ((vW.y - uEye.x) * uEye.z + (p.y - uEye.y) * uEye.w), x1 = (p.x - uField.x) * uField.y / vd, mown = uField.w * smoothstep(-3.96, -3.84, p.y + (k - 0.5) * 0.3) * (1.0 - smoothstep(6.0, 6.04, abs(x1) / uField.z + (grain - 0.5) * 0.05));
+        if (mown > 0.0) { float q2 = abs(fract(x1 / uField.z * 0.5 + 0.25) - 0.5) * 4.0, sf = 0.003 + vFar * 0.0006, warm = smoothstep(0.6, -3.8, p.y); vec3 m = mix(vec3(0.050, 0.026, 0.128), vec3(0.082, 0.045, 0.180), smoothstep(0.95, 1.05, q2 + (grain - 0.5) * 0.10)); m = mix(m, m * vec3(1.9, 1.35, 1.25), warm * 0.8) * (0.96 + 0.14 * step(0.6, bumps(p * vec2(10.0, 44.0))));
+          float n1 = abs(x1) / uField.z, tick = 1.0 - smoothstep(0.005, 0.005 + sf, abs(fract(n1 + 0.5) - 0.5) * uField.z), last = step(4.5, n1) * step(n1, 5.5); m = mix(m, vec3(0.80, 0.68, 0.80), tick * step(0.5, n1) * mix(0.16 * step(0.4, fract(p.y * 2.6)), 0.62, last));
+          float chalk = 1.0 - smoothstep(0.017, 0.017 + sf * 1.4, abs(x1) + (bumps(p * vec2(26.0, 14.0)) - 0.5) * 0.010); m = mix(m, vec3(0.97, 0.90, 0.84), chalk * (0.80 + 0.20 * step(0.3, bumps(p * vec2(34.0, 40.0))))); c = mix(c, m, mown); }
         vec2 f = (p - uFire.xy) * vec2(1.0, 1.08); float r = length(f), k1 = uTime * 0.55; vec2 n = f / max(r, 1e-3); float wob = (bumps(n * 1.7 + vec2(7.0 + k1, 3.0 - k1)) - 0.5) * 0.17 + (bumps(n * 5.6 + vec2(1.0 - k1 * 1.6, 9.0 + k1 * 1.4)) - 0.5) * 0.08, z = r / uFire.z + wob * (0.3 + 0.7 * r / uFire.z) + (s - 0.5) * 0.05 - (uFire.w - 1.0) * 0.22, g = soft * 0.5;
         // Between the stones the light gets out in broad rays.
         float ray = smoothstep(0.35, 0.65, bumps(n * 4.7 + 20.0)) * (1.0 - smoothstep(0.12, 0.42, z)) * 0.05; z += ray;
         float t = thrown(p); vec3 hot = uHot[0]; float e = 1.0 - smoothstep(0.93 - g, 0.93 + g, z); hot = mix(hot, uHot[1], 1.0 - smoothstep(0.70 - g, 0.70 + g, z)); hot = mix(hot, uHot[2], 1.0 - smoothstep(0.50 - g, 0.50 + g, z)); hot = mix(hot, uHot[3], 1.0 - smoothstep(0.32 - g, 0.32 + g, z)); hot = mix(hot, uHot[4], 1.0 - smoothstep(0.19 - g, 0.19 + g, z));
-        vec3 lit = mix(hot * vec3(0.52, 0.5, 0.74), hot, q) * (0.93 + 0.14 * worn); c = mix(c, lit, e * (1.0 - 0.92 * t)); c *= 1.0 - 0.34 * t;
+        vec3 lit = mix(hot * vec3(0.48, 0.47, 0.86), hot, q) * (0.93 + 0.14 * worn); c = mix(c, lit, e * (1.0 - 0.92 * t)); c *= 1.0 - 0.34 * t;
+        for (int i = 0; i < POOLS; i++) { vec4 l = uPool[i]; if (l.w < 0.01) continue; vec2 g2 = (p - l.xy) * vec2(1.0, 1.15); float z2 = length(g2) / l.z + (bumps(g2 / max(length(g2), 1e-3) * 2.3 + vec2(l.x, uTime * 0.4)) - 0.5) * 0.16 + (s - 0.5) * 0.08; vec3 h3 = mix(uHot[0], uHot[1], 1.0 - smoothstep(0.62 - g, 0.62 + g, z2)); h3 = mix(h3, uHot[2], 1.0 - smoothstep(0.36 - g, 0.36 + g, z2)); c = mix(c, mix(h3 * vec3(0.46, 0.46, 0.98), h3, max(q, mown)) * (0.93 + 0.14 * worn), (1.0 - smoothstep(0.95 - g, 0.95 + g, z2)) * l.w * (1.0 - 0.8 * t) * 0.85); }
         vec2 w = fallen(p * vec2(3.1, 3.4)); vec2 w2 = fallen(p * vec2(5.3, 5.9) + 9.0); float on = max(w.x, w2.x * 0.8) * (1.0 - smoothstep(6.0, 12.0, vFar)); c = mix(c, c * mix(vec3(0.62, 0.55, 0.72), vec3(1.5, 1.12, 0.9), step(0.55, w.x > 0.0 ? w.y : w2.y)), on);
         gl_FragColor = vec4(aired(c, vFar, 1.0), 1.0); ${OUT} }`,
   });
@@ -87,19 +95,19 @@ export function trunk(s: Shape, o: Trunk) {
 }
 /** A pine far off: ragged skirts, one on the other, flat as a silhouette; its foot stands in the mist. */
 export function pine(s: Shape, x: number, y: number, z: number, h: number, dark: string, mist: string, seed = 1) {
-  const r = seeded(seed), n = 5, tone = ((k: number) => (p: Vector3) => blend(dark, mist, ss(k + p.y / h, 0.5, 0.02) * 0.85)) as unknown as (k: number) => string, rough = s.rough; s.rough = 0;
-  s.down(x, y, z); s.stick(h * 0.026, h * 0.016, h * 0.24, tone(0), 5);
-  for (let k = 0; k < n; k++) { const w = h * (0.205 - k * 0.033) * (0.9 + r() * 0.2), up = h * (0.1 + k * 0.168), tall = h * 0.26, sides = 8, turn = r() * 3; s.down(0, up, 0, (r() - 0.5) * 0.06, turn, (r() - 0.5) * 0.06); s.pot([[w, 0], [w * 0.62, tall * 0.3], [w * 0.3, tall * 0.66], [0.002, tall]], tone(up / h), sides); s.up(); }
+  const r = seeded(seed), n = 7, rough = s.rough, tone = (k: number) => ((p: Vector3) => blend(dark, mist, ss(k + p.y / h, 0.55, 0.02) * 0.85)) as unknown as string; s.rough = 0; s.down(x, y, z, 0, r() * 6, (r() - 0.5) * 0.05); s.stick(h * 0.024, h * 0.012, h * 0.3, tone(0), 5);
+  for (let k = 0; k < n; k++) { const q = k / (n - 1), w = h * (0.052 + 0.128 * (1 - q) ** 0.9) * (0.9 + r() * 0.2), tall = h * (0.2 - 0.05 * q), up = h * (0.12 + 0.745 * q ** 0.94), cols = 13, jag = Array.from({ length: cols }, () => 0.72 + r() * 0.42), at = (i: number) => jag[i % cols]!;
+    s.down((r() - 0.5) * h * 0.012, up, 0, (r() - 0.5) * 0.08, 0, (r() - 0.5) * 0.08).sheet(cols, 2, (u, v) => { const i = Math.round(u * cols), g = at(i), a = u * 6.28318, d = w * (v < 0.6 ? v * 0.86 : g); return [Math.cos(a) * d, tall * (1 - v) - (v > 0.6 ? (g - 0.72) * w * 0.55 : 0), Math.sin(a) * d]; }, tone(up / h)).up(); }
   s.rough = rough; return s.up();
 }
 /** A log to sit on. It lies across the way somebody on it looks, with the saw's rings at both ends. */
 export function log(s: Shape, x: number, y: number, z: number, yaw: number, long: number, r: number, seed = 1, tones: [string, string, string] = ["#4a2b45", "#744552", "#8f5a58"]) {
   const q = seeded(seed), rough = s.rough; s.rough = 0; s.down(x, y + r * 0.84, z, 0, yaw, (q() - 0.5) * 0.03);
   const skin = ((_: Vector3, n: Vector3) => (n.y > 0.72 ? tones[2] : n.y > -0.1 ? tones[1] : tones[0])) as unknown as string, dents = Array.from({ length: 5 }, () => [(q() - 0.5) * r * 0.08, (q() - 0.5) * r * 0.1]);
-  s.rope(Array.from({ length: 5 }, (_, i) => [(i / 4 - 0.5) * long, dents[i]![0], dents[i]![1]] as Point), (t) => r * (1 + 0.035 * Math.sin(t * 9 + seed)), skin, 18, 8);
+  s.rope(Array.from({ length: 5 }, (_, i) => [(i / 4 - 0.5) * long, dents[i]![0], dents[i]![1]] as Point), (t) => r * (1 + 0.035 * Math.sin(t * 9 + seed)), skin, 15, 6);
   strokes(s, Math.round(long * 34), seed + 5, [tones[0], "#5b3448", tones[0], "#a86f62"], (a, k, off) => [(k - 0.5) * long, Math.cos(a) * (r * 1.035 + off), Math.sin(a) * (r * 1.035 + off)], { long: [0.05, 0.2], wide: 0.17, half: 0.72 });
   const rings = ((p: Vector3) => { const k = Math.hypot(p.x, p.z) / r; return k > 0.86 ? tones[0] : Math.abs(((k * 4.6) % 1) - 0.5) < 0.13 ? "#b97c62" : "#e0a984"; }) as unknown as string;
-  for (const e of [-1, 1]) s.down(e * long * 0.5, 0, 0, 0, 0, -e * Math.PI / 2).pot([[r * 1.02, -0.012], [r * 1.02, 0.004], [r * 0.87, 0.012], [r * 0.7, 0.012], [r * 0.62, 0.012], [r * 0.52, 0.012], [r * 0.42, 0.012], [r * 0.3, 0.012], [r * 0.2, 0.012], [0, 0.012]], rings, 18).up();
+  for (const e of [-1, 1]) s.down(e * long * 0.5, 0, 0, 0, 0, -e * Math.PI / 2).pot([[r * 1.02, -0.012], [r * 1.02, 0.004], [r * 0.87, 0.012], [r * 0.68, 0.012], [r * 0.6, 0.012], [r * 0.42, 0.012], [r * 0.34, 0.012], [0, 0.012]], rings, 15).up();
   // The stump of a branch.
   s.down((q() - 0.5) * long * 0.5, r * 0.5, r * 0.55, 0.95, 0, (q() - 0.5) * 0.5).stick(r * 0.26, r * 0.2, r * 0.62, tones[1], 9).down(0, r * 0.62, 0).pot([[r * 0.2, 0], [r * 0.12, 0.003], [0, 0.004]], "#e0a984", 9).up().up();
   s.rough = rough; return s.up();
@@ -109,7 +117,7 @@ export function firebed(s: Shape, x: number, y: number, z: number, ring: number)
   const r = seeded(12); s.down(x, y, z);
   for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283 + 0.4; s.down(Math.cos(a) * ring * 0.55, 0.035, Math.sin(a) * ring * 0.55, 0, -a, 0).down(0, 0, 0, 0, 0, 1.2).stick(0.04, 0.026, ring * 0.9, i % 2 ? "#4b2938" : "#6d3f42", 8).up().up(); }
   for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.75; s.down(Math.cos(a) * ring * 0.7, 0, Math.sin(a) * ring * 0.6, Math.sin(a) * -0.95, 0, Math.cos(a) * 0.95).stick(0.034, 0.024, ring * 0.98, ((p: Vector3) => (p.y > ring * 0.55 ? "#2a1626" : "#75454a")) as unknown as string, 8, 3).up(); }
-  const m = Math.round(ring * 46); for (let i = 0; i < m; i++) { const a = (i / m) * 6.283 + r() * 0.12, q = 0.036 + r() * 0.022; s.down(Math.cos(a) * ring, q * 0.5, Math.sin(a) * ring, r() * 0.5, r() * 6, 0, 1.2, 0.82, 1).ball(q, ["#5f4c80", "#76628f", "#4d3b70"][i % 3]!, 9, 7).up(); }
+  const m = Math.round(ring * 46); for (let i = 0; i < m; i++) { const a = (i / m) * 6.283 + r() * 0.12, q = 0.036 + r() * 0.022; s.down(Math.cos(a) * ring, q * 0.5, Math.sin(a) * ring, r() * 0.5, r() * 6, 0, 1.2, 0.82, 1).ball(q, ["#5f4c80", "#76628f", "#4d3b70"][i % 3]!, 8, 6).up(); }
   return s.up();
 }
 /** A cord from tree to tree that hangs under its own weight. Returns where along it things can hang. */
@@ -119,15 +127,43 @@ export function cord(s: Shape, a: Point, b: Point, sag: number, n: number, colou
 
 /** A paper lantern: ribs of split bamboo, darker where the caps are, brightest low in the middle where the candle stands. */
 export function paperLight(s: Shape, x: number, y: number, z: number, k: number, paper: string, edge: string, o: { long?: number; cord?: number; sides?: number } = {}) {
-  const long = o.long ?? 1, n = 7, rough = s.rough; s.rough = 0; s.down(x, y, z, 0, 0, 0, k); const H = 0.092 * long, line: [number, number][] = [];
+  const long = o.long ?? 1, n = 6, rough = s.rough; s.rough = 0; s.down(x, y, z, 0, 0, 0, k); const H = 0.092 * long, line: [number, number][] = [];
   for (let i = 0; i <= n * 2; i++) { const t = i / (n * 2), a = Math.sin(Math.PI * (0.13 + 0.74 * t)); line.push([0.086 * a ** 0.72 * (i % 2 ? 1 : 0.935), (t * 2 - 1) * H]); }
-  s.pot(line, ((p: Vector3) => { const v = p.y / H, rib = Math.abs((((v + 1) / 2) * n) % 1 - 0) < 0.02; return blend(edge, paper, (rib ? 0.55 : 1) * ss(1 - Math.abs(v + 0.22) * 0.92, 0.12, 0.72)); }) as unknown as string, o.sides ?? 14);
+  s.pot(line, ((p: Vector3) => { const v = p.y / H, rib = Math.abs((((v + 1) / 2) * n) % 1 - 0) < 0.02; return blend(edge, paper, (rib ? 0.55 : 1) * ss(1 - Math.abs(v + 0.22) * 0.92, 0.12, 0.72)); }) as unknown as string, o.sides ?? 11);
   s.down(0, H - 0.004, 0).stick(0.036, 0.031, 0.02, "#3a2036", 10).up(); s.down(0, -H - 0.016, 0).stick(0.03, 0.036, 0.02, "#3a2036", 10).up(); s.rope([[0, -H - 0.014, 0], [0.004, -H - 0.055, 0], [0, -H - 0.085, 0]], 0.0045, edge, 5, 4);
   if (o.cord) s.rope([[0, H + 0.01, 0], [0.004, H + 0.01 + o.cord * 0.5, 0], [0, H + 0.01 + o.cord, 0]], 0.0045, "#2b1a33", 4, 3); s.rough = rough; return s.up();
 }
 /** A little flag that hangs from a cord by its broad side. */
 export function flag(s: Shape, x: number, y: number, z: number, size: number, colour: string, turn = 0) {
   const w = s.sway; s.sway = 0; s.down(x, y, z, 0, turn, 0).sheet(2, 4, (u, v) => [(u - 0.5) * size * 0.72 * (1 - v) + 0.0001, -v * size, 0.014 * Math.sin(v * 3)], ((p: Vector3) => (p.y > -size * 0.16 ? blend(colour, "#fff6e6", 0.4) : colour)) as unknown as string, { sway: (p) => -p.y * 0.4 }).up(); s.sway = w; return s;
+}
+
+/** A scarf pulled up over the mouth. In the head's own measure: from under the nose to the breastbone, tied at the back. */
+export function muffler(s: Shape, colour: string, hem: string) {
+  const w = s.rough; s.rough = 0;
+  s.sheet(20, 5, (u, v) => { const a = (u - 0.5) * 4.7, c = Math.cos(a), f = Math.max(0, c), top = 0.021 - 0.012 * (1 - f), low = -0.024 - 0.05 * f ** 3, r = 1 + 0.06 * Math.sin(v * 3.1) + 0.05 * v * f; return [Math.sin(a) * 0.0575 * r, top + (low - top) * v, 0.006 + c * (0.0625 * (c > 0 ? 1 : 0.86)) * r + v * f * 0.012]; }, ((p: Vector3) => (p.y < -0.052 || (p.y > -0.003 && p.y < 0.004) ? hem : colour)) as unknown as string);
+  s.down(0.012, 0.0, -0.053, 0.4, 0, 0.3).ball(0.013, colour, 8, 6).up(); s.rope([[0.012, -0.004, -0.058], [0.03, -0.03, -0.072], [0.034, -0.07, -0.074]], (t) => 0.007 + 0.007 * t, colour, 5, 6); s.rope([[0.01, -0.004, -0.058], [0.004, -0.034, -0.076], [0.01, -0.06, -0.08]], (t) => 0.006 + 0.006 * t, hem, 5, 6); s.rough = w; return s;
+}
+/** A mug of something hot, held by its body. */
+export function mug(s: Shape) { const w = s.rough; s.rough = 0; s.pot([[0, -0.03], [0.026, -0.03], [0.03, -0.022], [0.031, 0.03], [0.027, 0.032], [0.025, 0.018], [0, 0.017]], ((p: Vector3) => (p.y > 0.01 && Math.hypot(p.x, p.z) < 0.0262 ? "#7a3f2b" : p.y > 0.018 && p.y < 0.026 ? "#ffe0a6" : "#6f8fb0")) as unknown as string, 12); s.rope([[0.028, 0.02, 0], [0.05, 0.016, 0], [0.05, -0.012, 0], [0.028, -0.016, 0]], 0.005, "#6f8fb0", 5, 8); s.rough = w; return s; }
+/** A stick to stir the fire with: held at its end, pointing along z, its tip aglow. */
+export function poker(s: Shape, long = 0.66) { s.rope([[0, 0, -0.05], [0.006, 0.008, long * 0.3], [-0.006, -0.004, long * 0.7], [0, 0.004, long]], (t) => 0.0115 * (1 - t * 0.35), ((p: Vector3) => (p.z > long * 0.93 ? "#ffb45a" : p.z > long * 0.78 ? "#2a1626" : "#6b4246")) as unknown as string, 6, 9); return s; }
+/** What somebody carves: a small bird that is not finished yet. */
+export function carving(s: Shape) { const w = s.rough; s.rough = 0.001; s.down(0, 0, 0, 0, 0, 0, 1.15, 0.8, 0.72).ball(0.03, "#d9a577", 8, 6).up(); s.down(0.03, 0.021, 0).ball(0.016, "#e6b98c", 7, 5).up(); s.down(0.046, 0.021, 0, 0, 0, -1.5).stick(0.006, 0.001, 0.014, "#8a5a4a", 5).up(); s.down(-0.032, 0.006, 0, 0, 0, 1.2).stick(0.014, 0.006, 0.045, "#c08a60", 6).up(); s.rough = w; return s; }
+export function blade(s: Shape) { s.stick(0.007, 0.007, 0.045, "#6b4246", 6); s.down(0, 0.045, 0).sheet(1, 3, (u, v) => [(u - 0.5) * 0.017 * (1 - v * v), v * 0.052, 0], "#d6dbea").up(); return s; }
+
+/** A signpost at a fork: two arrows without a word on them, because words belong to the page, and an arm for a lantern. */
+export function signpost(s: Shape, x: number, y: number, z: number) {
+  const wood = ["#6b4246", "#8a5a50"], arrow = (at: number, turn: number, long: number, tone: string, seed: number) => { const r = seeded(seed); s.down(0, at, 0, 0, turn, (r() - 0.5) * 0.12).plate((o) => { o.moveTo(-0.12, -0.075); o.lineTo(long - 0.1, -0.08); o.lineTo(long, 0.002); o.lineTo(long - 0.1, 0.08); o.lineTo(-0.12, 0.07); o.lineTo(-0.09, 0.0); o.closePath(); }, 0.03, tone, 0.005, 2); for (let i = 0; i < 5; i++) { const u = -0.06 + r() * (long - 0.2), v = (r() - 0.5) * 0.1, l = 0.08 + r() * 0.1; s.sheet(1, 3, (a, b) => [u + b * l, v + (a - 0.5) * 0.007 * Math.sin(b * 3.1), 0.0372], "#5a3640"); } for (const [u, v] of [[-0.02, 0.035], [-0.02, -0.035], [0.02, 0.0]] as const) s.down(u, v, 0.036).ball(0.007, "#2c1a2c", 6, 4).up(); s.up(); };
+  s.down(x, y, z, 0, 0, 0.035); s.stick(0.05, 0.04, 1.32, ((p: Vector3, n: Vector3) => blend(wood[0]!, wood[1]!, ss(0.5 + 0.5 * noise(Math.atan2(n.x, n.z) * 2.2, p.y * 3), 0.4, 0.6))) as unknown as string, 9, 7); s.down(0, 1.32, 0).stick(0.046, 0.004, 0.06, wood[1]!, 9).up();
+  arrow(1.06, 0.3, 0.52, "#a8745c", 3); arrow(0.84, Math.PI - 0.42, 0.44, "#96634f", 5); s.rope([[0, 1.2, 0], [-0.13, 1.25, 0.02], [-0.25, 1.22, 0.04]], (t) => 0.018 - t * 0.008, wood[0]!, 6, 6);
+  const r = seeded(4); for (let i = 0; i < 7; i++) { const a = r() * 6.28; s.down(Math.cos(a) * 0.075, 0.02, Math.sin(a) * 0.06, r(), r() * 6, 0, 1.2, 0.8, 1).ball(0.03 + r() * 0.025, ["#5f4c80", "#76628f", "#4d3b70"][i % 3]!, 7, 5).up(); } return s.up();
+}
+/** A crooked pole beside the way with a lantern on its end. Returns where the light hangs. */
+export function crook(s: Shape, x: number, y: number, z: number, side: number, h = 1.05): Point { s.rope([[x, y - 0.05, z], [x - side * 0.02, y + h * 0.5, z], [x + side * 0.01, y + h * 0.92, z], [x + side * 0.1, y + h * 1.03, z], [x + side * 0.19, y + h * 0.97, z]], (t) => 0.02 * (1 - t * 0.5), "#5a3a4a", 6, 14); return [x + side * 0.19, y + h * 0.95, z]; }
+/** Where somebody walked: the soles of two boots, one after the other. */
+export function prints(s: Shape, along: (k: number) => Point, n: number, colour: string) {
+  const w = s.rough; s.rough = 0; for (let i = 0; i < n; i++) { const a = along(i / n), b = along((i + 0.5) / n), yaw = Math.atan2(b[0] - a[0], b[2] - a[2]), side = (i % 2 ? 1 : -1) * 0.052, x = a[0] + Math.cos(yaw) * side, z = a[2] - Math.sin(yaw) * side; s.down(x, a[1] + 0.007, z, 0, yaw + side * 2.2, 0); for (const [dz, rx, rz] of [[0.032, 0.027, 0.04], [-0.034, 0.021, 0.022]] as const) s.down(0, 0, dz, 0, 0, 0, rx, 1, rz).pot([[1, 0], [0, 0.002]], colour, 9).up(); s.up(); } s.rough = w; return s;
 }
 
 // ── light ─────────────────────────────────────────────────────────────────
@@ -165,6 +201,19 @@ export class Lamps {
     for (let i = 0; i < this.most; i++) { const on = i < this.awake ? 1 : 0, big = i < n ? 1 : 0, a = this.k[i * 4]!, b = this.k[i * 4 + 1]!; if (Math.abs(a - on) > 0.002 || Math.abs(b - big) > 0.002) { const q = Math.min(1, dt * 2.6); this.k[i * 4] = a + (on - a) * q; this.k[i * 4 + 1] = b + (big - b) * q; moved = true; } if (this.k[i * 4 + 1]! > 0.01) last = i + 1; }
     if (moved) (g.getAttribute("iK") as BufferAttribute).needsUpdate = true; g.instanceCount = last;
   }
+}
+
+/** The bubble at a sleeper's nose: it swells and shrinks with their breath, and bursts when it is touched. */
+export class Bubbles {
+  readonly mesh: Mesh; private readonly at: BufferAttribute;
+  constructor(air: Air, private readonly most: number) {
+    const g = QUAD(), n = new InstancedBufferAttribute(new Float32Array(most * 4), 4); g.setAttribute("iAt", (this.at = n as unknown as BufferAttribute)); g.instanceCount = most;
+    this.mesh = new Mesh(g, new ShaderMaterial({ uniforms: { uGrey: air.u.uGrey }, ...OVER, side: DoubleSide,
+      vertexShader: `attribute vec4 iAt; varying vec2 vP; void main(){ vP = position.xy; vec4 v = viewMatrix * vec4(iAt.xyz, 1.0); v.xy += position.xy * iAt.w; gl_Position = iAt.w > 0.0005 ? projectionMatrix * v : vec4(2.0, 2.0, 2.0, 1.0); }`,
+      fragmentShader: `uniform float uGrey; varying vec2 vP; void main(){ float d = length(vP); if (d > 1.0) discard; float rim = smoothstep(0.70, 0.86, d), shine = 1.0 - smoothstep(0.16, 0.22, length((vP - vec2(-0.34, 0.38)) * vec2(1.0, 1.35))); float a = 0.22 + 0.55 * rim; vec3 c = mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.96, 0.92), rim) * a; c = mix(c, vec3(1.0), shine); a = max(a, shine); float g = dot(c, vec3(0.3, 0.6, 0.1)); a *= 1.0 - smoothstep(0.94, 1.0, d); gl_FragColor = vec4(mix(c, vec3(g), uGrey) * (1.0 - smoothstep(0.94, 1.0, d)), a); }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
+  }
+  put(i: number, x: number, y: number, z: number, r: number) { if (i < this.most) this.at.setXYZW(i, x, y, z, r); }
+  done(n: number) { for (let i = n; i < this.most; i++) this.at.setW(i, 0); this.at.needsUpdate = true; }
 }
 
 /** Sparks that fly out of the fire when somebody pokes it. */
@@ -211,22 +260,12 @@ export function dusk(air: Air, w: number, h: number, o: { sky: [at: number, colo
   const m = new ShaderMaterial({ uniforms: { ...air.u, uSky: { value: o.sky.map(([, c]) => new Color(c)) }, uAt: { value: o.sky.map(([a]) => a) }, uGlow: { value: new Vector4(o.glow.x, o.glow.y, o.glow.reach, 1) }, uGlowCol: { value: new Color(o.glow.colour) }, uCl: { value: new Color(o.cloud[0]) }, uCh: { value: new Color(o.cloud[1]) }, uH1: { value: new Color(o.hills[0]) }, uH2: { value: new Color(o.hills[1]) }, uHill: { value: o.hill }, uStars: { value: o.stars } }, side: DoubleSide,
     vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `${BUMPS} uniform vec3 uSky[${n}], uGlowCol, uCl, uCh, uH1, uH2; uniform float uAt[${n}], uTime, uGrey, uHill, uStars; uniform vec4 uGlow; varying vec2 vP;
-      float cloud(vec2 p) { return bumps(vec2(p.x * 0.34 + uTime * 0.012, p.y * 1.7)) * 0.62 + bumps(vec2(p.x * 1.05 - uTime * 0.018, p.y * 5.2)) * 0.27 + bumps(vec2(p.x * 3.4, p.y * 9.0)) * 0.11; }
+      float cloud(vec2 p) { return bumps(vec2(p.x * 0.27 + uTime * 0.010, p.y * 2.1)) * 0.80 + bumps(vec2(p.x * 1.3 - uTime * 0.012, p.y * 2.9 + 7.0)) * 0.14 + bumps(vec2(p.x * 4.2, p.y * 6.0)) * 0.06; }
       void main(){ vec2 p = vP; float y = p.y + (bumps(p * vec2(0.3, 0.9)) - 0.5) * 0.7; vec3 c = uSky[0]; for (int i = 1; i < ${n}; i++) c = mix(c, uSky[i], smoothstep(uAt[i - 1], uAt[i], y));
         float s = length((p - uGlow.xy) * vec2(0.6, 1.0)) / uGlow.z + (bumps(p * vec2(1.3, 2.0)) - 0.5) * 0.12; c = mix(c, uGlowCol, (1.0 - smoothstep(0.15, 1.0, s)) * 0.85);
-        float k = cloud(p), low = cloud(p - vec2(0.0, 0.07)), in1 = smoothstep(uHill + 0.2, uHill + 0.9, p.y) * (1.0 - smoothstep(uHill + 2.6, uHill + 4.6, p.y)), body = smoothstep(0.555, 0.575, k) * in1; c = mix(c, mix(uCh, uCl, smoothstep(0.02, -0.03, low - k)), body * 0.62);
+        float k = cloud(p), low = cloud(p - vec2(0.0, 0.07)), in1 = smoothstep(uHill + 0.2, uHill + 0.9, p.y) * (1.0 - smoothstep(uHill + 2.6, uHill + 4.6, p.y)), body = smoothstep(0.60, 0.615, k) * in1; c = mix(c, mix(uCh, uCl, smoothstep(0.02, -0.03, low - k)), body * 0.62);
         vec2 q = p * 2.6, i = floor(q), f = fract(q) - 0.5; float r = h2(i + 0.7); vec2 at = (vec2(h2(i + 4.0), h2(i + 9.0)) - 0.5) * 0.7; float tw = 0.65 + 0.35 * sin(uTime * (0.8 + r) + r * 40.0); c += vec3(0.95, 0.9, 1.0) * (1.0 - smoothstep(0.018, 0.034 + 0.016 * r, length(f - at))) * step(0.62, r) * smoothstep(uStars, uStars + 1.6, p.y) * tw * 0.8 * (1.0 - body);
         float h1 = uHill + 0.42 * bumps(vec2(p.x * 0.42 + 3.0, 1.0)) + 0.05 * bumps(vec2(p.x * 5.0, 2.0)), h2_ = uHill - 0.18 + 0.38 * bumps(vec2(p.x * 0.6 + 9.0, 4.0)) + 0.09 * bumps(vec2(p.x * 7.0, 5.0)); c = mix(c, uH1, 1.0 - smoothstep(h1 - 0.012, h1 + 0.012, p.y)); c = mix(c, uH2, 1.0 - smoothstep(h2_ - 0.012, h2_ + 0.012, p.y));
         float g = dot(c, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor = vec4(mix(c, vec3(g), uGrey), 1.0); ${OUT} }` });
-  const mesh = new Mesh(g, m); mesh.frustumCulled = false; return mesh;
-}
-
-/** Night behind the trees: a wash over far hills and sky, darker above, and the last light lying in the mist. */
-export function wash(air: Air, w: number, h: number, bands: [at: number, colour: string, much: number][]) {
-  const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array([-w / 2, 0, 0, w / 2, 0, 0, w / 2, h, 0, -w / 2, h, 0]), 3)); g.setAttribute("uv", new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
-  const n = bands.length, cols = bands.map(([, c, a]) => { const q = new Color(c); return new Vector4(q.r, q.g, q.b, a); });
-  const m = new ShaderMaterial({ uniforms: { ...air.u, uBand: { value: cols }, uAt: { value: bands.map((b) => b[0]) }, uSun: { value: new Vector2(0.7, 0.2) }, uGold: { value: new Vector4(1, 0.5, 0.35, 0) } }, ...OVER, side: DoubleSide,
-    vertexShader: `varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */ `${BUMPS} uniform vec4 uBand[${n}], uGold; uniform float uAt[${n}], uTime, uGrey; uniform vec2 uSun; varying vec2 vU; void main(){ float y = vU.y + (bumps(vec2(vU.x * 9.0 + uTime * 0.01, vU.y * 3.0)) - 0.5) * 0.03; vec4 c = uBand[0]; for (int i = 1; i < ${n}; i++) c = mix(c, uBand[i], smoothstep(uAt[i - 1], uAt[i], y)); float s = 1.0 - smoothstep(0.0, 0.34, length((vU - uSun) * vec2(1.6, 1.0))); c.rgb = mix(c.rgb, uGold.rgb, s * uGold.a); float g = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor = vec4(mix(c.rgb, vec3(g), uGrey), 1.0); ${OUT} gl_FragColor = vec4(gl_FragColor.rgb * c.a, c.a); }` });
   const mesh = new Mesh(g, m); mesh.frustumCulled = false; return mesh;
 }
