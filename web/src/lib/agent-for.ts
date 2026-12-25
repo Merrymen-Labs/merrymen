@@ -59,14 +59,23 @@ export async function hostedAgentFor(req: Request, wallet: GrantPurpose): Promis
   const tenant = tenantOf(req);
   if (!tenant) return null;
   try {
-    const grant = await getGrantStore(wallet).get(tenant);
-    if (!grant || grantPurpose(grant) !== wallet) return null;
-    return (grant.smartAccount as `0x${string}`) ?? null;
+    return await accountOf(tenant, wallet);
   } catch {
     // An unreadable store is "we cannot tell", and the honest render of that is
     // an empty panel — never someone else's rows.
     return null;
   }
+}
+
+/**
+ * The same for a tenant whose session was already checked, for a page that has
+ * to tell "has no agent" from "could not be read": this one THROWS when the
+ * store cannot be read, and null means that there is no agent.
+ */
+export async function accountOf(tenant: `0x${string}`, wallet: GrantPurpose): Promise<`0x${string}` | null> {
+  const grant = await getGrantStore(wallet).get(tenant);
+  if (!grant || grantPurpose(grant) !== wallet) return null;
+  return (grant.smartAccount as `0x${string}`) ?? null;
 }
 
 /**

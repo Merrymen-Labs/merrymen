@@ -365,3 +365,21 @@ The state every screen reads already (`account.status`); only what is new in it 
 - Real money only. An agent that practises keeps its limits in practice too, and that is not counted here: these say what was really spent.
 - All four are `null` together when we could not read them: a dash and no belt, never "$0". They are as old as `workerAliveAt`, so beside `workerStale: true` say from when they are.
 - No agent, a stopped one or an older server: the four are not there at all. Read that like `null`.
+
+---
+
+## What was not read, and what is late
+
+No page waits longer than two seconds for one of these answers. What could not be read by then is said, never guessed.
+
+**`GET /api/grants`** asks its parts side by side: the chain for the balances, the ledger for the rest.
+
+- `balances.cashUsdg`, `ethWei`, `vaultUsdg` are each `null` when the chain did not say. `balancesAt` is when the three were read (seconds), at most a quarter of a minute ago; `null` when one of them is missing.
+- 503 `agent-unread` with `ownerFacing: true`: nobody could say whether there is an agent at all. That is never `exists: false`. Keep what is on the screen and ask again after `Retry-After`.
+
+**`GET /api/feed`** is one agent's book: all of it, or none of it.
+
+- `source: "none"`: it could not be read (or nobody is signed in). Its lists are empty because nothing was asked, and `landed`, `gasUsdg` and the deposits are `null`. Never "I haven't traded yet".
+- `landed: 0` is only ever a count: nothing has landed. `null` beside `source: "sqlite"`: this ledger is too old to count it.
+- `readAgoS`, only where the answer is late: a newer reading could not be had, and this is the last good one, so many seconds old, sixty at most. Say "as it was half a minute ago", or nothing, but not "now".
+- `equity` is the last day and one point before it, enough for the worth now and the change since yesterday. A longer curve is on the agent's own page.
