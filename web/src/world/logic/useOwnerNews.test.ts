@@ -11,7 +11,8 @@ const coin = (n: number, watched = false) => ({
   token: `0x${String(n).repeat(40)}`, symbol: `COIN${n}`, decimals: 18, indexLabel: "", conviction: 3, reason: "a reason", onCurve: false,
   priceUsd: 1, fdvUsd: 1, volume24hUsd: 1, buyers24h: 1, watched,
 });
-const answer = (why: string, count = 0) => json({ why, covered: 0, proposals: Array.from({ length: count }, (_, n) => coin(n + 1, n === 0)) });
+/** `tenant` is the login it is about; an older server names none. */
+const answer = (why: string, count = 0, tenant?: string) => json({ tenant, why, covered: 0, proposals: Array.from({ length: count }, (_, n) => coin(n + 1, n === 0)) });
 const originalFetch = globalThis.fetch;
 let ui: ReturnType<typeof testDom>;
 let asked: string[];
@@ -105,6 +106,9 @@ describe("how many coins the agent asks for", () => {
       ["nothing at all", () => json(null), null],
       ["not data", () => new Response("<html>", { headers: { "content-type": "text/html" } }), null],
       ["no connection", () => { throw new TypeError("offline"); }, null],
+      ["about another login, signed in from another tab", () => answer("ok", 2, B), null],
+      ["none for another login", () => answer("all-covered", 0, B), null],
+      ["about this login, however it is written", () => answer("ok", 2, A.toUpperCase().replace("0X", "0x")), 2],
       ["no permission yet", () => answer("no-grant"), 0],
       ["nothing it would ask for", () => answer("nothing-vetted"), 0],
       ["all of them covered already", () => answer("all-covered"), 0],

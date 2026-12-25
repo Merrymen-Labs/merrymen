@@ -108,7 +108,8 @@ export function useProposals({ owner }: {
     let alive = true;
     fetch("/api/proposals", { cache: "no-store" })
       .then((r) => (r.ok ? (r.json() as Promise<ProposalsResponse>) : Promise.reject(new Error(String(r.status)))))
-      .then((body) => alive && setState({ kind: "ok", body }))
+      // Their coins are not this owner's, whoever is signed in by now (lib/order-owner.ts).
+      .then((body) => alive && setState(ownerMismatch(body.tenant, owner) ? { kind: "failed" } : { kind: "ok", body }))
       .catch(() => alive && setState({ kind: "failed" }));
     return () => {
       alive = false;

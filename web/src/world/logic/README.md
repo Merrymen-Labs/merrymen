@@ -14,7 +14,7 @@ For whoever draws the new ones. Each hook is the working half of an old screen, 
 - Words in quotes are today's. Yours may be shorter, but must say the same thing at the same moment: what stands before a press here stands before that press there. Nobody is "he" on the new screens: use the name, or "I".
 - "Off while `busy`" means a real `disabled`.
 - **Whose setting it is.** A hook that saves a setting takes `owner: string | null` and names it in the save. Hand it `account?.session.address ?? null`: the login the screen is drawn for. Another tab can sign somebody else in; then the server saves nothing and `error` says so. Null is somebody's own machine, where nobody signs in. It is also all you have before `account` is read, so draw nothing that saves before that. When the login changes, the hook starts afresh by itself.
-- "Saved" and "added" are true only when the server took all of it. What it left out was not saved, and `error` names it: "Not saved: the server left out "agent name"."
+- "Saved" and "added" are true only when the server took all of it. What it left out was not saved, and a sentence names it: "Not saved: the server left out "agent name"." It is in `error`. In the talk the agent says it instead of "Done", `useSettingsForm` has it in `errors`, `usePerpsSettings` in `message`.
 - Each file exports the type of what it returns (`Talk`, `Create`, …), so the whole object can be handed down.
 
 | You draw | You need |
@@ -54,7 +54,7 @@ One component for every card. No React inside, so call it on each drawing. `chat
 5. `confirm` runs from a person's press on that button and from nothing else: no effect, no timer, no end of an animation, no voice, no key held down.
 6. Do not take the card away on the press. The controller clears it when there is an answer. It stays when nothing was sent or the order was refused, so that asking again is one tap. The next message clears it too.
 
-**What is true when.** "Placed" is said when the order exists, not when it is filled. How it ended comes later as a line of its own with a receipt (`lineFacts` below). On the press no coin lands, no figure changes and nobody cheers. An answer that got lost is said as unknown, and the card goes. The controller belongs to the app and follows the order even when the talk is closed. "Take me there" is a full page load, on purpose.
+**What is true when.** "Placed" is said when the order exists, not when it is filled. How it ended comes later as a line of its own with a receipt (`lineFacts` below). On the press no coin lands, no figure changes and nobody cheers. An answer that got lost is said as unknown, and the card goes. What the server left out of a setting is named instead of "Done", and that card goes too: the same yes would get the same answer. The controller belongs to the app and follows the order even when the talk is closed. "Take me there" is a full page load, on purpose.
 
 ---
 
@@ -298,7 +298,7 @@ What `status` says on the way, and so which hoop is really passed. Say it in you
 | (`grant` is set) `armed` true | stored. Only now has the arrow landed |
 | (`grant` is set) `armed` false | signed and kept here, not stored |
 
-When it goes wrong before that, `grant` stays null and `error` says why. Show that sentence and add nothing of your own, least of all "nothing was signed": that is true only where the sentence says it, and the answers may be saved already.
+If the server leaves out any of those answers, nothing is signed, and `error` names which. When it goes wrong before that, `grant` stays null and `error` says why. Show that sentence and add nothing of your own, least of all "nothing was signed": that is true only where the sentence says it, and the answers may be saved already.
 
 **Must stay mounted** from the first step to the last, in the place, never keyed by `step`, never inside a sheet that can leave. (`/connect/setup` keys it by the setup and the account. That is right.) While `busy`, and in `"backup"`, the place is not left without a question. The steps may animate; the component that holds the hook may not go with them.
 
@@ -376,7 +376,7 @@ The hook reads `?propose=…` once, as it is mounted. So the page that link open
 
 ### `useProposals`: coins the agent asks for
 
-`useProposals({ owner: string | null })`. Mount it once. Without an owner it reads nothing and has nothing: on somebody's own machine no coins are proposed.
+`useProposals({ owner: string | null })`. Mount it once. Without an owner it reads nothing and has nothing: on somebody's own machine no coins are proposed. The answer names the login it is about (`tenant`). One about another login, signed in from another tab, is dropped: "nothing".
 
 | Returns | Type | What it is |
 |---|---|---|
@@ -405,7 +405,7 @@ The hook reads `?propose=…` once, as it is mounted. So the page that link open
 
 | Returns | Type | What it is |
 |---|---|---|
-| `wanted` | `number \| null` | How many coins the agent asks for: as many as `left` has when `useProposals` first reads its list. **Null is not none:** not read yet, refused, or nobody could look. Say nothing about coins then |
+| `wanted` | `number \| null` | How many coins the agent asks for: as many as `left` has when `useProposals` first reads its list. **Null is not none:** not read yet, refused, about another login, or nobody could look. Say nothing about coins then |
 
 - Call it once, high up, where it stays. It asks when it is first on, then at most once a minute, and never for a tab nobody looks at. Off keeps the last number, and on again asks no sooner.
 - A coin that was added and still waits for a signature counts. For up to a minute after an add it can be more than `left`.
@@ -650,7 +650,7 @@ Draw `numError[key]` beside its field. In `errors` the same sentence begins with
 
 `symbols` (`basketSymbols`), `tokens` (`customTokens`), `tgEnabled`, `tgControl`, `tgTransfer`, `tgNotify`, `tgGroups`, `tgGroupCoins`, `tgChattiness`, `virtualsEnabled`, `deskEnabled`, `xPublicWalletIntro`, `xTokenAddresses`, `xTradeResults`, `scoutEnabled`, `classSnipe`, `liveTrading`, `assetMode`, `discoveryEnabled`, `fomoData`, `fomoMonitoring`, `fomoFollow`, `trencherLive`, `trencherFast`, `officialCoins`, `allowlist`, `pcEnabled`, `caps`, `shellList`, `appList`, `agentEnabled`, `agentAutoShell`.
 
-Undo is `setDraft({})`, `setNumError({})` and each of their setters with `null`. `hasUnsavedChanges` is today's own answer. It does not count the three X switches, so do not hang the ribbon on it.
+Undo is `setDraft({})`, `setNumError({})` and each of their setters with `null`. `hasUnsavedChanges` says whether any of these waits.
 
 **Saving**
 
@@ -658,8 +658,9 @@ Undo is `setDraft({})`, `setNumError({})` and each of their setters with `null`.
 |---|---|---|
 | `save(options?)` | `() => Promise<void>` | Keep. `{ startTrencher: true }` and `{ moveBot: true }` are below. Never hand it the click event: `onClick={() => void form.save()}` |
 | `status` | `string \| null` | `"saving…"`, then `"Changes saved"` for four seconds, then null |
-| `errors` | `string[]` | Why nothing was kept, or that it could not be checked. All of them, as written, `role="alert"`, beside the button |
-| `settingsVerified` | `boolean` | It was saved **and** read back; false again from the next Keep on. Only this may say "Kept" |
+| `errors` | `string[]` | Why nothing was kept, what the server left out, or that it could not be checked. All of them, as written, `role="alert"`, beside the button |
+| `settingsVerified` | `boolean` | All of it was saved **and** read back; false again from the next Keep on. Only this may say "Kept" |
+| `leftOut` | `string[]` | The settings, by key, that the server did not take of the last save. Empty: it took them all, or nothing was kept, or it could not be read back. Else the rest was kept and read back: `settingsVerified` is false, nothing waits any more, `view` shows what the server holds, and `errors` names what is missing. "Kept" may be said of the rest only beside that |
 | `botClaimed`, `keepBotThere()` | `string \| null`, function | A question, not an error: another agent has this bot. "Move it here" is `save({ moveBot: true })`; "Keep it there" is `keepBotThere()`, which takes the token out of the form and leaves the other changes |
 | `botMoved` | `boolean` | It answers this agent now and nobody is linked yet: "send it /link with the code" |
 | `telegramCreating` | `boolean` | A bot is being made: Keep is off, "Finish or cancel Telegram setup before saving other settings." |
@@ -670,8 +671,8 @@ Undo is `setDraft({})`, `setNumError({})` and each of their setters with `null`.
 2. A figure that cannot be read stops it. Nothing is sent, `errors` names each one.
 3. One request with everything that waits, and with `owner`. If another wallet signed in meanwhile, the server refuses it and nothing is kept.
 4. `errors` from the server: nothing was kept, not even the good ones. The ribbon stays.
-5. Accepted: the settings are read again. Only then `view` changes, `status` is "Changes saved", the ribbon empties and `onSaved` runs.
-6. Accepted, but the reading failed: `errors` says so, in today's words. The changes stay on screen. Never say "not saved" here.
+5. Accepted: the settings are read again. Only then `view` changes, the ribbon empties and `onSaved` runs. `status` is "Changes saved" if the server took all of it, else null: `errors` and `leftOut` say what it did not take.
+6. Accepted, but the reading failed: `errors` says so, in today's words, after what was left out. The changes stay on screen. Never say "not saved" here.
 
 **Keep to this**
 
@@ -891,7 +892,7 @@ The limits for one buy, for a day, for the loss and for how long are in the sign
 - Whatever is not in the request stays as it is. `""` puts a figure, a text or a secret back to nothing.
 - On merrymen.dev the keys of "own machine only" are taken out first and are not named in the answer. (`telegramAgentMaxSteps` is stored there and does nothing.) The list is `HOSTED_FORBIDDEN_SETTING_FIELDS` in `packages/core/src/settings.ts`.
 - One bad value and nothing is kept: `errors` has a sentence for each. 409: another wallet is signed in, or the bot belongs to another agent. 503: somebody else is saving; try again.
-- `ignored` in the answer names keys nobody took. The hook does not hand it out.
+- `ignored` in the answer names keys nobody took. The hook reads it: `leftOut`.
 - The agent goes by the new settings from its next look on, not at once.
 - `SETTINGS_CATALOG` in `packages/core/src/settings-catalog.ts` has for most keys a short label, the words people use for it, its range, what 0 means, and who may change it (`route`: `"chat"` from the talk or Telegram, `"dashboard"` only on a page). Search in it for "Find a setting", and in the tables here for the rest: `agentBrief`, `discoveryFocus`, the AI provider and its models, the three X switches, `xVoice`, the addresses, the lists of the computer and the keys of an own machine are not in it.
 
@@ -1070,9 +1071,9 @@ There is no single phase. Draw, in this order, whatever holds:
 | `driver`, `setDriver` | `string`, function | `"perp-trend"` "Deterministic trend rules", `"manual"` "Manual — no automatic entries". Any other saved one is shown as "Unsupported stored driver" and cannot be chosen |
 | `markets`, `toggleMarket(key, on)` | `string[]`, function | "Markets the worker may open", out of `LIGHTER_MARKETS_V1` |
 | `text`, `typeField(key, typed)` | what was typed, function | In the field stands `text[key] ?? String(ours.values[key] ?? SETTINGS_DEFAULTS[key])` |
-| `message` | `string` | Why it was not saved, or what was |
+| `message` | `string` | Why it was not saved, what the server left out, or what was saved |
 
-After every save that was taken the settings are read again. Two things follow. `message` is emptied together with the old reading, so keep the last sentence yourself if it is to be read. And figures that were typed but not saved are gone after `save(true)` and `save(false)`: keep "Enable entries" away while `Object.keys(text).length > 0`, or say it before. Never keep "Switch entries off" away.
+After every save that was taken the settings are read again. Two things follow. `message` is emptied together with the old reading, so keep the last sentence yourself if it is to be read. (What the server left out is still there after it, until the next save or Reload.) And figures that were typed but not saved are gone after `save(true)` and `save(false)`: keep "Enable entries" away while `Object.keys(text).length > 0`, or say it before. Never keep "Switch entries off" away.
 
 The ten figures are `FIELDS` (`[key, words]`), their limits `PERPS_NUM_BOUNDS` (`@merrymen/core`):
 

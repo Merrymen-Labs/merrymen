@@ -75,6 +75,12 @@ export interface Proposal {
 }
 
 export interface ProposalsResponse {
+  /**
+   * Hosted only: the login this answers, null when nobody is signed in. Another
+   * tab can sign somebody else in, and the screen that asked must not take
+   * their coins for its own.
+   */
+  tenant?: `0x${string}` | null;
   proposals: Proposal[];
   /**
    * Why there are none, when there are none. "The scout picked nothing" and
@@ -93,20 +99,23 @@ export interface ProposalsResponse {
   covered: number;
 }
 
-function answer(why: ProposalsResponse["why"], proposals: Proposal[] = [], covered = 0) {
-  return NextResponse.json({ proposals, why, covered } satisfies ProposalsResponse, {
-    headers: { "Cache-Control": "private, no-store" },
-  });
-}
+/** Whatever is answered says whom it is about. On somebody's own machine there is nobody to name. */
+const answering =
+  (about: Pick<ProposalsResponse, "tenant">) =>
+  (why: ProposalsResponse["why"], proposals: Proposal[] = [], covered = 0) =>
+    NextResponse.json({ ...about, proposals, why, covered } satisfies ProposalsResponse, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
 
 export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
   // Self-hosted has one operator whose settings file IS the answer; there is no
   // tenant to look a grant up by, and the /settings screen is one click away.
-  if (!isHostedMode()) return answer("signed-out");
+  if (!isHostedMode()) return answering({})("signed-out");
 
   const tenant = tenantOf(req);
+  const answer = answering({ tenant });
   if (!tenant) return answer("signed-out");
 
   let grant;

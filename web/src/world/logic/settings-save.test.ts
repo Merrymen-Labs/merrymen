@@ -63,7 +63,7 @@ beforeEach(async () => {
     const url = String(input), method = init?.method ?? "GET";
     const body = init?.body ? (JSON.parse(String(init.body)) as Stored) : null;
     sent.push({ url, method, body });
-    if (url === "/api/proposals") return json({ why: "ok", covered: 0, proposals: [coin(1), coin(2)] });
+    if (url === "/api/proposals") return json({ tenant: signedIn, why: "ok", covered: 0, proposals: [coin(1), coin(2)] });
     assert.equal(url, "/api/settings");
     const as = signedIn;
     if (method === "GET") {
@@ -173,6 +173,16 @@ describe("two tabs, two logins", () => {
         globalThis.fetch = asked;
       }
     }
+  });
+
+  it("coins proposed to another login are not shown as this owner's", async () => {
+    signedIn = OWNER_B; // in the other tab, before this page read them
+    await open(SAVES[2]!.draw, OWNER_A);
+    assert.deepEqual(sent.map((s) => s.url), ["/api/proposals"]);
+    assert.equal(said(), "");
+    signedIn = OWNER_A;
+    await open(SAVES[2]!.draw, OWNER_A);
+    assert.match(said(), /COIN1/);
   });
 
   it("the level of another login is not shown as this owner's", async () => {
