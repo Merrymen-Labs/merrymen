@@ -1,9 +1,10 @@
 # Market feed recovery and account-specific decision research
 
 CoinGecko Pro remains the preferred indexed source when its key is configured.
-A transient outage or HTTP 429 can use GeckoTerminal's separately available
-public API. Credentials are never sent to the public origin. Authentication
-refusals, malformed data and a failed coordination store do not trigger fallback.
+An outage, an HTTP 429 and a refused plan or key all use GeckoTerminal's separately
+available public API, which is offered to everybody without either. Credentials are
+never sent to the public origin. Malformed data and a failed coordination store do
+not trigger fallback.
 
 Each provider has its own shared cache, pacing and cooldown. Public requests are
 spaced at least 6.5 seconds apart; Pro defaults to the existing 3-second spacing
@@ -72,19 +73,32 @@ fallback, every public request stays at least 6.5 seconds from the last.
 **Plan refusals are latched.** On the Pro lane, a 401, or a client error
 whose body carries CoinGecko error code 10005 ("you may not have access to
 this endpoint"), stops requests to that endpoint family (the path with ids
-and the query removed) for one hour, fleet-wide. A latched read reports
-`plan-restricted` and does not fall back to the public API. Each latch is
-logged once, by endpoint family only. 429s and 5xx responses are never
+and the query removed) for one hour, fleet-wide. Meanwhile the public index
+answers for it, as it does during an outage or a rate limit: the pool lists, a
+coin's own pools, candles and trades. (CoinGecko's main API has no public twin;
+those reads report `plan-restricted`.) Each latch is logged once, by endpoint
+family only. 429s and 5xx responses are never
 latched, and neither is a 403 without that body: CoinGecko also answers 403
 when its server blocks access for a moment (a firewall rule, a shared egress
 address), so a bare 403 is cached for five seconds like any other failure
-and asked again. A revoked
+and asked again; the public index answers for that one too. A revoked
 or mistyped key latches each family it touches in the same way, so the log
 names every refused endpoint within a few minutes. Latches belong to the key
 that was refused (stored as a short sha256 fingerprint, never the key), so
 fixing or rotating `MERRYMEN_COINGECKO_PRO_API_KEY` and restarting asks
 every endpoint again at once. A plan upgrade under the same key takes effect
 when the hour runs out.
+
+**On the public index the fleet asks for less.** It answers about ten requests
+a minute, for all agents together. While it is the only source that answers,
+the tape is the first two pages of the trending list and the first page of the
+top and the new pools, then the pages of two single coins a minute in turn, so
+that the candles and the trades of a review still get a slot; those two may
+wait 20 seconds instead of 5. What a coin must pass, how old a page may be and
+what makes a review blind are the same as on the paid plan. The heartbeat says
+`coin-data on-reserve` and `coinData: public` for as long as it lasts; when no
+source answers it says `plan`, `key`, `limit` or `unreachable`, and no new coin
+is bought. Coins that are held are priced from the chain and sold as ever.
 
 Once either pacing variable is set on web, its chart reads on the Pro key go
 through web's shared lane on its default row: they are paced and respect the

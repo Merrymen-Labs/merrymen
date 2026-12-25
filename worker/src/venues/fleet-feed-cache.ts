@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -9,7 +9,7 @@ export interface FeedResult {
   failure?: string;
   observedAt?: number;
   retryAfterMs?: number;
-  provider?: "coingecko-pro" | "geckoterminal-public";
+  provider?: (typeof FEED_SOURCES)[number];
   /** Safe primary diagnostic when a separate public source was consulted. */
   primaryFailure?: string;
 }
@@ -145,6 +145,9 @@ export interface FeedCacheOptions {
  * (FeedCacheOptions.credential), so a fixed or rotated key is asked afresh on
  * its first request. A plan upgrade under the SAME key takes effect when the
  * hour runs out.
+ *
+ * MEANWHILE THE PUBLIC INDEX IS ASKED (geckoterminal.ts PUBLIC_MAY_HELP), so
+ * a plan that has run out makes the coin data slower and not empty.
  */
 export const PLAN_LATCH_MS = 3_600_000;
 
@@ -179,6 +182,39 @@ export function credentialFingerprint(secret: string): string {
 const latchLine = (family: string, failure: string | undefined) =>
   `[gecko] coingecko-pro refused ${family} (${failure ?? "refused"}); not asking that endpoint again for 1h`;
 
+/** Where pages come from; each has a directory of its name under the fleet home. */
+export const FEED_SOURCES = ["coingecko-pro", "geckoterminal-public"] as const;
+/** The one file of a shared lane, in that directory. */
+const FEED_CACHE_FILE = "gecko-feed-cache.sqlite";
+/** A page is good for a minute. It is kept this long after, and then it is nobody's. */
+const PAGE_KEPT_MS = 10 * 60_000;
+/** How often one process clears away, and how much at a time: a page of candles is a quarter of a megabyte at most, and the lane must not wait for it. */
+const FORGET_EVERY_MS = 60_000, FORGET_ROWS = 200;
+/** A file that holds nothing but the last minutes is far below this; one above it is from before pages were forgotten. */
+export const FEED_CACHE_MAX_BYTES = 64 * 1024 * 1024;
+
+/**
+ * A FILE OF OLD PAGES IS THROWN AWAY WHOLE, and with it the room it took: a
+ * deleted row gives its place to the next one, never back to the disk. Only
+ * where nobody has the file open (the supervisor asks for it at its start,
+ * before any worker runs). What is lost is copies of public pages that were
+ * good for a minute, the pace and the cooldowns. Returns the bytes given back.
+ */
+export function dropOverlongFeedCaches(fleetHome: string, maxBytes = FEED_CACHE_MAX_BYTES, sources: readonly string[] = FEED_SOURCES): number {
+  let given = 0;
+  for (const source of sources) {
+    const file = path.join(fleetHome, source, FEED_CACHE_FILE);
+    let size: number;
+    try { size = statSync(file).size; } catch { continue; }
+    if (size <= maxBytes) continue;
+    try {
+      for (const f of [file, `${file}-journal`, `${file}-wal`, `${file}-shm`]) rmSync(f, { force: true });
+      given += size;
+    } catch { /* it stays, and is asked again at the next start */ }
+  }
+  return given;
+}
+
 export interface FeedCache {
   get<T extends FeedResult>(key: string, request: () => Promise<T>, unavailable: (reason: string) => T, deadlineMs?: number, options?: FeedGetOptions): Promise<T>;
   close(): void;
@@ -192,13 +228,14 @@ export class FleetFeedCache implements FeedCache {
   private credential: string;
   private priorityRow: boolean;
   private log: (line: string) => void;
+  private forgotAt = 0;
   constructor(home: string, private spacingMs = 6500, private clock: FeedClock = REAL_FEED_CLOCK, options: FeedCacheOptions = {}) {
     this.latchRefusals = options.latchRefusals === true;
     this.credential = options.credential ?? "";
     this.priorityRow = options.priorityRow === true;
     this.log = options.log ?? (line => console.warn(line));
     mkdirSync(home, { recursive: true });
-    this.db = new DatabaseSync(path.join(home, "gecko-feed-cache.sqlite"));
+    this.db = new DatabaseSync(path.join(home, FEED_CACHE_FILE));
     // Row 1 is the default pacing row every existing caller has always used;
     // row 2 is the evidence row (see FeedLane). Additive: an older process on
     // the same file keeps using row 1 and never reads row 2 or the latch.
@@ -215,6 +252,21 @@ export class FleetFeedCache implements FeedCache {
       CREATE TABLE IF NOT EXISTS plan_refusal (family TEXT NOT NULL, credential TEXT NOT NULL, until_ms REAL NOT NULL, PRIMARY KEY (family, credential));`);
   }
   close() { this.db.close(); }
+
+  /**
+   * PAGES NOBODY CAN USE ANY MORE ARE FORGOTTEN. There is a page for every pool
+   * anybody ever looked at, and none was ever taken away: the file grew with
+   * every coin that came along until the disk was full, and the disk is the one
+   * the agents' books are on. Never one that somebody is fetching now.
+   */
+  private forget(now: number): void {
+    if (now - this.forgotAt < FORGET_EVERY_MS) return;
+    this.forgotAt = now;
+    try {
+      this.db.prepare("DELETE FROM pages WHERE key IN (SELECT key FROM pages WHERE expires<? AND lease_until<? LIMIT ?)").run(now - PAGE_KEPT_MS, now, FORGET_ROWS);
+      this.db.prepare("DELETE FROM plan_refusal WHERE until_ms<?").run(now - PAGE_KEPT_MS);
+    } catch { /* another process has the file: the next minute, or that one, does it */ }
+  }
 
   private latched(family: string | undefined, now: number): boolean {
     if (!family) return false;
@@ -282,6 +334,7 @@ export class FleetFeedCache implements FeedCache {
         // Never change the observation timestamp on a cache hit.
         this.db.prepare("UPDATE pages SET payload=?,expires=?,lease_until=0 WHERE key=? AND lease=?")
           .run(JSON.stringify(result), result.failed ? at + 5000 : (result.observedAt ?? now) + 60_000, key, lease);
+        this.forget(at);
         return result;
       } finally {
         this.db.prepare("UPDATE pages SET lease_until=0 WHERE key=? AND lease=?").run(key, lease);

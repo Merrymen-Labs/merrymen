@@ -43,13 +43,14 @@ describe("the forks that start NEW autonomous work ask", () => {
   it("THE BRAIN WAKE GUARD is closed while today's reviews are paced or spent", () => {
     assert.match(
       CODE,
-      /cfg\.brainUrl && cfg\.brainToken && !bookIncomplete && plan\.brain && energyNow\.reviews\.open\) \{/,
+      /cfg\.brainUrl && cfg\.brainToken && !bookIncomplete && \(fastTrencher \|\| !reviewWasOpen\) && plan\.brain && energyNow\.reviews\.open\) \{/,
     );
   });
 
   it("BOTH runShadow calls claim the review between the trigger and the paid call", () => {
     const trench = CODE.indexOf("return runShadow(brainConfig, inputs,");
-    const regular = CODE.indexOf(": await runShadow(", trench);
+    // Asked beside the loop (model-wait.ts Aside); claimed all the same.
+    const regular = CODE.indexOf(": await review.ask(async () => runShadow(", trench);
     assert.ok(trench > 0 && regular > trench);
     assert.match(CODE.slice(trench, trench + 1200), /admit: claimReview,/);
     assert.match(CODE.slice(regular, regular + 600), /admit: claimReview \}/);
@@ -81,7 +82,7 @@ describe("the forks that start NEW autonomous work ask", () => {
     const decided = loop.indexOf("await ensureDecision(");
     assert.ok(withheld > 0 && decided > withheld, "withheld with `continue` BEFORE any decision row exists");
     assert.match(loop, /if \(!tradeConsumesSnapshot\(facts\?\.status\)\) await refundEntry\(energyClaim\);/);
-    assert.match(loop, /await processIntent\(intent, equityUsdg, !bookIncomplete\);/, "exits keep the path they always had");
+    assert.match(loop, /\} else \{[^}]*const facts = await processIntentReporting\(intent, equityUsdg, !bookIncomplete\);\s*strategy\.carriedOut\?\.\(intent, facts\?\.status \?\? null\);\s*\}/, "exits go out without a claim, and the strategy hears what came of them");
   });
 
   it("THE CLASS ENTRIES: the same filter, and the gate is told when entries are closed", () => {

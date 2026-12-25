@@ -112,7 +112,7 @@ describe("an order that names its coin by address is done with that coin or not 
     assert.match(order, /const coin = orderToken\(cmd\.args\);\s*const asked = \{[\s\S]*\.\.\.\("token" in coin && coin\.token \? \{ token: coin\.token \} : \{\}\),/);
     const trade = CODE.slice(CODE.indexOf("async function submitChatTrade"), CODE.indexOf("async function submitChatTransfer"));
     const asks = trade.indexOf("const other = anotherCoin(named, token, asked.token);");
-    assert.ok(asks > trade.indexOf("resolveOrderToken(symbol, watchTokens)"), "against what the watch set answers the symbol with");
+    assert.ok(asks > trade.indexOf('resolveOrderToken(symbol, watchTokens, side === "sell" ? asked.token : null)'), "against what the watch set answers the symbol with");
     assert.match(trade.slice(asks), /^const other = anotherCoin\(named, token, asked\.token\);\s*if \(other\) return no\(other\);/);
     for (const later of ["unreadHoldingOrder(", "submitChatCurveTrade(side, named, token", 'if (side === "buy") {', "readPositionRaw("]) assert.ok(trade.indexOf(later) > asks, `${later} comes after it`);
   });
@@ -147,7 +147,7 @@ describe("the receipt says what the ledger says", () => {
     // somebody else's landed trade as the verdict on its own refusal. Cleared,
     // run and read inside the serialising chain.
     const fn = CODE.slice(CODE.indexOf("function processIntentReporting"), CODE.indexOf("async function processIntentLocked"));
-    assert.match(fn, /lastTradeOutcome = null;\s*\n\s*await processIntentLocked/);
+    assert.match(fn, /lastTradeOutcome = null;\s*\n\s*await homeFirst\(intent, \(\) => processIntentLocked\(/);
     assert.match(fn, /return lastTradeOutcome;/);
     assert.match(fn, /intentChain\.then\(step, step\)/);
     // And nothing reads the global straight after an await any more.
@@ -164,7 +164,7 @@ describe("the receipt says what the ledger says", () => {
     // asked for", so a full liquidation was annotated as though it had been
     // trimmed — asked and actual are now both passed and the direction derived.
     const submit = CODE.slice(CODE.indexOf("async function submitChatTrade"), CODE.indexOf("async function submitChatTransfer"));
-    assert.match(submit, /if \(!partial\) sold = Number\(pos\.valueUsdg\) \/ 1e6;/);
+    assert.match(submit, /if \(sale\.all\) sold = Number\(sale\.notionalUsdg\) \/ 1e6;/);
     // `named` is the symbol as the watch set spells it (energy-buy.ts resolveOrderToken).
     assert.match(submit, /sayTradeOutcome\(outcome, side, named, usdgAmount, sold \?\? usdgAmount\)/);
     const curve = CODE.slice(CODE.indexOf("async function submitChatCurveTrade"), CODE.indexOf("function sayTradeOutcome"));

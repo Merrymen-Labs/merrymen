@@ -20,6 +20,7 @@
  * nothing at exactly the moment it mattered.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { makeLlmStrategist } from "./strategy";
@@ -75,7 +76,7 @@ const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
   ...over,
 });
 
-const build = (stopLossBps: number, driver: { name: string; propose: () => Promise<unknown> }) =>
+const build = (stopLossBps: number, driver: { name: string; propose: () => Promise<unknown> }, now = () => 1_000_000) =>
   makeLlmStrategist({
     driver: driver as never,
     universe: {
@@ -89,7 +90,7 @@ const build = (stopLossBps: number, driver: { name: string; propose: () => Promi
     },
     stopLossBps,
     decisionIntervalMs: 30 * 60_000,
-    now: () => 1_000_000,
+    now,
   });
 
 const tickOf = async (s: ReturnType<typeof build>, sn: Snapshot) => {
@@ -226,6 +227,54 @@ describe("it does not sell the same thing twice", () => {
   });
 });
 
+describe("a sale that did not happen is asked for again", () => {
+  /** Ticks a minute apart, each sale answered with the next of these words; the minutes in which the stop sold. */
+  const minutesOf = async (minutes: number, said: (string | null | undefined)[]) => {
+    let at = 0;
+    const s = build(2_000, spyDriver().driver, () => at * 60_000), sold: number[] = [];
+    for (; at <= minutes; at++) {
+      const [sale] = (await tickOf(s, snap({ holdings: held() }))).intents;
+      if (!sale) continue;
+      sold.push(at);
+      const word = said.length > 1 ? said.shift() : said[0];
+      if (word !== undefined) s.carriedOut!(sale, word);
+    }
+    return sold;
+  };
+
+  it("REFUSED, TURNED BACK OR NEVER SENT: the next tick, and then a little later each time", async () => {
+    for (const word of ["rejected", "reverted", null]) {
+      assert.deepEqual(await minutesOf(110, [word]), [0, 1, 3, 8, 18, 38, 68, 98], String(word));
+    }
+  });
+
+  it("ONE THAT IS OUT IS LEFT ALONE until the chain has been asked about it", async () => {
+    for (const word of ["submitted", "landed", undefined]) {
+      assert.deepEqual(await minutesOf(13, [word]), [0, 6, 12], String(word));
+    }
+    assert.deepEqual(await minutesOf(9, ["rejected", "submitted"]), [0, 1, 7], "refused, then out");
+  });
+
+  it("the loop says what became of every sale", () => {
+    const loop = readFileSync(new URL("../index.ts", import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
+    assert.match(loop, /const facts = await processIntentReporting\(intent, equityUsdg, !bookIncomplete\);\s*strategy\.carriedOut\?\.\(intent, facts\?\.status \?\? null\);/);
+    assert.match(loop, /if \(!stamped\.ok\) \{[^}]*if \(!entry\) strategy\.carriedOut\?\.\(intent, null\);[^}]*continue;/);
+    assert.match(loop, /suppressedIntents\.close\(key, revertVerdict\.rule, bringsHome\(intent, limits, lastHeldLegs\)\)/);
+  });
+
+  it("only the sale itself is answered for", async () => {
+    let at = 0;
+    const s = build(2_000, spyDriver().driver, () => at);
+    const [sale] = (await tickOf(s, snap({ holdings: held() }))).intents;
+    s.carriedOut!({ ...sale! }, "rejected");
+    at = 60_000;
+    assert.equal((await tickOf(s, snap({ holdings: held() }))).intents.length, 0, "somebody else's sale of the same coin");
+    s.carriedOut!(sale!, "rejected");
+    at = 120_000;
+    assert.equal((await tickOf(s, snap({ holdings: held() }))).intents.length, 1);
+  });
+});
+
 /**
  * THE LEVEL IS NOW THE POSITION'S, THE PERMISSION IS STILL THE OWNER'S.
  *
@@ -330,7 +379,7 @@ describe("the ceiling this strategy never had", () => {
       ],
     ]);
 
-  const withTp = (stopBps: number, takeProfitBps: number, driver: { name: string; propose: () => Promise<unknown> }) =>
+  const withTp = (stopBps: number, takeProfitBps: number, driver: { name: string; propose: () => Promise<unknown> }, now = () => 1_000_000) =>
     makeLlmStrategist({
       driver: driver as never,
       universe: {
@@ -343,8 +392,19 @@ describe("the ceiling this strategy never had", () => {
       stopLossBps: stopBps,
       takeProfitBps,
       decisionIntervalMs: 30 * 60_000,
-      now: () => 1_000_000,
+      now,
     });
+
+  it("a profit that was not taken is taken at the next tick", async () => {
+    let at = 0;
+    const s = withTp(2_500, 2_000, spyDriver().driver, () => at), gain = () => snap({ holdings: up(12_500_000n) });
+    const [sale] = (await tickOf(s, gain())).intents;
+    s.carriedOut!(sale!, "reverted");
+    at = 60_000;
+    assert.equal((await tickOf(s, gain())).intents.length, 1);
+    at = 120_000;
+    assert.equal((await tickOf(s, gain())).intents.length, 0, "this one is out");
+  });
 
   it("TAKES A PROFIT AT THE LEVEL THE OWNER SET", async () => {
     // `takeProfitBps` was saved in settings, shown in the UI, and described by

@@ -25,6 +25,7 @@
  * shadow-mode guarantee rather than a flag someone could flip.
  */
 import { onchainIdIn, onchainIdsIn, type PortfolioSnapshot } from "../../packages/core/src/index";
+import { outside, WRONG_WHY } from "./fleet-wrong";
 import { strategyTermsWire, type StrategyTerms } from "./strategy-terms";
 
 /**
@@ -391,6 +392,20 @@ export interface DecideDeps {
  * the moment this function starts reshaping them there are two NAV
  * implementations again.
  */
+/**
+ * WHICH HOST THE BRAIN THINKS ON, and what is wrong with it, for the heartbeat
+ * (fleet-wrong.ts). It says so beside every decision (server.py _model_host);
+ * an older Brain does not, and then nothing is said here either.
+ */
+function hearModelHost(said: unknown): void {
+  const { in_use: inUse, trouble } = (said && typeof said === "object" ? said : {}) as { in_use?: unknown; trouble?: unknown };
+  if (inUse !== "first" && inUse !== "second" && inUse !== "none") return;
+  outside.uses({ brain: inUse });
+  if (inUse === "first") outside.well("brain");
+  else if (inUse === "second") outside.wrong("brain", "on-reserve");
+  else outside.wrong("brain", WRONG_WHY.brain.find((why) => why === trouble) ?? "unreachable");
+}
+
 export async function decide(cfg: BrainConfig, args: DecideArgs, deps: DecideDeps = {}): Promise<BrainResult> {
   if (!cfg.url || !cfg.token) {
     // FAIL CLOSED. An unconfigured Brain is not a Brain that says hold; it is a
@@ -439,12 +454,15 @@ export async function decide(cfg: BrainConfig, args: DecideArgs, deps: DecideDep
     });
   } catch (e) {
     clearTimeout(timer);
+    hearModelHost({ in_use: "none" });
     return { ok: false, kind: "unreachable", detail: e instanceof Error ? e.message : String(e) };
   }
 
   if (!res.ok && res.status !== 200) {
     clearTimeout(timer);
     void res.body?.cancel().catch(() => {});
+    // 429 is its one run for each agent, and a 4xx is about this request.
+    if (res.status >= 500 || res.status === 401) hearModelHost({ in_use: "none", trouble: res.status === 401 ? "key" : "unreachable" });
     // A 422 WHILE CARRYING THE TERMS is the build skew the probe exists for —
     // /health said yes and /v1/decide is an older build. Off at once; this
     // review is lost (no retry: see the header), the next one is not.
@@ -464,6 +482,7 @@ export async function decide(cfg: BrainConfig, args: DecideArgs, deps: DecideDep
     clearTimeout(timer);
   }
 
+  hearModelHost(payload.model_host);
   if (payload.ok === false && payload.refusal) {
     const r = payload.refusal as { reason?: string; detail?: string; cost?: BrainCost };
     return {

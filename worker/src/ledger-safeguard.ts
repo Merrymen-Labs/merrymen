@@ -23,17 +23,104 @@ function present(file: string): boolean {
   try { lstatSync(file); return true; }
   catch (e) { if ((e as { code?: unknown }).code === "ENOENT") return false; throw refuse(); }
 }
-/** Cold/rebuilt sources must be diagnosed BEFORE advancing any cursor. */
-export async function assertLedgerSourceContinuity(child: Db, shared: Db, tenant: string): Promise<void> {
-  for (const [table, stamp] of [["events", "created_at"], ["posts", "created_at"], ["trades", "created_at"],
-    ["equity", "at"], ["flows", "at"], ["fee_accruals", "at"]] as const) {
+/** The tables the copy moves a cursor through, each with the column that dates a row and that nothing rewrites. */
+const CURSORED = [["events", "created_at"], ["posts", "created_at"], ["trades", "created_at"],
+  ["equity", "at"], ["flows", "at"], ["fee_accruals", "at"]] as const;
+
+/**
+ * THE BOOK ANSWERED, AND IT IS NOT THE ONE THE CURSORS POINT INTO. Never a
+ * read that failed: that one says nothing about the book, and asking again may.
+ */
+export class LedgerNotContinuous extends Error {
+  constructor() { super(refuse().message); this.name = "LedgerNotContinuous"; }
+}
+
+/** The last row copied from one table: its id in the book, and when the book says it was written. */
+export interface CopyWitness { table: string; id: number; stamp: string }
+
+/** Cold/rebuilt sources must be diagnosed BEFORE advancing any cursor. Returns the rows that vouched for the book. */
+export async function assertLedgerSourceContinuity(child: Db, shared: Db, tenant: string): Promise<CopyWitness[]> {
+  const witnesses: CopyWitness[] = [];
+  for (const [table, stamp] of CURSORED) {
     const mark = await shared.prepare("SELECT last_id, last_stamp FROM mirror_state WHERE tenant = ? AND table_name = ?")
       .get(tenant, table) as { last_id?: unknown; last_stamp?: unknown } | undefined;
     if (!mark || String(mark.last_id) === "0") continue;
-    if (!/^\d+$/.test(String(mark.last_id)) || !Number.isSafeInteger(Number(mark.last_id)) || mark.last_stamp === null || mark.last_stamp === undefined) throw refuse();
+    if (!/^\d+$/.test(String(mark.last_id)) || !Number.isSafeInteger(Number(mark.last_id)) || mark.last_stamp === null || mark.last_stamp === undefined) throw new LedgerNotContinuous();
     const row = await child.prepare(`SELECT ${stamp} AS source_stamp FROM ${table} WHERE id = ?`).get(Number(mark.last_id)) as { source_stamp?: unknown } | undefined;
-    if (!row || String(row.source_stamp) !== String(mark.last_stamp)) throw refuse();
+    if (!row || String(row.source_stamp) !== String(mark.last_stamp)) throw new LedgerNotContinuous();
+    witnesses.push({ table, id: Number(mark.last_id), stamp: String(row.source_stamp) });
   }
+  return witnesses;
+}
+
+/**
+ * WHAT A COPY WRITES DOWN BEFORE ITS FIRST ROW, so that one cut off half way
+ * can be judged by whoever finds it: the file it reads (its inode; the device
+ * number changes when a volume is attached to another host) and the rows that
+ * vouched for the book a moment ago.
+ */
+export function pendingCopyRecord(book: string, witnesses: readonly CopyWitness[]): string {
+  return JSON.stringify({ version: 2, state: "pending-mirror", book, witnesses: witnesses.map((w) => [w.table, w.id, w.stamp]) });
+}
+
+/** The record above, read back whole or not at all. Any other marker (an older build's, a lost book's) is null. */
+function readPendingCopy(text: string): { book: string; witnesses: CopyWitness[] } | null {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { return null; }
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const { version, state, book, witnesses } = raw as Record<string, unknown>;
+  if (version !== 2 || state !== "pending-mirror" || typeof book !== "string" || !/^\d+$/.test(book) || !Array.isArray(witnesses)) return null;
+  const out: CopyWitness[] = [];
+  for (const w of witnesses) {
+    if (!Array.isArray(w) || w.length !== 3) return null;
+    const [table, id, stamp] = w as unknown[];
+    if (!CURSORED.some(([t]) => t === table) || out.some((o) => o.table === table) || !Number.isSafeInteger(id) || Number(id) <= 0 || typeof stamp !== "string") return null;
+    out.push({ table: String(table), id: Number(id), stamp });
+  }
+  return { book, witnesses: out };
+}
+
+/** Whether a marker's text is a record this build can judge a cut-off copy by. */
+export function holdsPendingCopy(text: string): boolean {
+  return readPendingCopy(text) !== null;
+}
+
+/** Why an unfinished copy stays unproven, in one word. */
+export type CopyDoubt = "no-record" | "other-file" | "rows-missing" | "cursor-behind";
+
+/**
+ * A COPY WAS CUT OFF AND NOBODY IS LEFT WHO KNOWS HOW FAR IT CAME. The book
+ * and the shared tables do, and they are compared, never guessed at.
+ *
+ * Each table's rows go up in one transaction with the cursor that counts them
+ * (ledger-mirror.ts), so whenever the copy ended, the shared side holds whole
+ * batches and the next copy goes on where they stop. What has to be shown is
+ * that the book is still the one that was being copied: the same file; every
+ * row that vouched for it before the copy began is in it, unchanged; no cursor
+ * has gone back; and every row the cursors name NOW is in it too. Null means
+ * all of that holds. A read that fails throws, and decides nothing.
+ *
+ * Asked only under the tenant's healthy lease and with none of its processes
+ * running, so neither side moves while it is compared.
+ */
+export async function interruptedCopyDoubt(o: { marker: string; book: string; child: Db; shared: Db; tenant: string }): Promise<CopyDoubt | null> {
+  const pending = readPendingCopy(o.marker);
+  if (!pending) return "no-record";
+  if (pending.book !== o.book) return "other-file";
+  for (const w of pending.witnesses) {
+    const stamp = CURSORED.find(([t]) => t === w.table)![1];
+    const row = await o.child.prepare(`SELECT ${stamp} AS source_stamp FROM ${w.table} WHERE id = ?`).get(w.id) as { source_stamp?: unknown } | undefined;
+    if (!row || String(row.source_stamp) !== w.stamp) return "rows-missing";
+    const now = await o.shared.prepare("SELECT last_id FROM mirror_state WHERE tenant = ? AND table_name = ?").get(o.tenant, w.table) as { last_id?: unknown } | undefined;
+    if (!now || !(Number(now.last_id) >= w.id)) return "cursor-behind";
+  }
+  try {
+    await assertLedgerSourceContinuity(o.child, o.shared, o.tenant);
+  } catch (e) {
+    if (e instanceof LedgerNotContinuous) return "rows-missing";
+    throw e;
+  }
+  return null;
 }
 
 /**

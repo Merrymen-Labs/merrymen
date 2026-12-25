@@ -1,6 +1,6 @@
 import { fileTelegramPerpsPort } from "./perps/telegram-bridge";
 import { createLocalPerpsPort } from "./perps/telegram-local";
-import { EVIDENCE_BUDGET_MS, brainEvidence, readPoolEvidence } from "./venues/pool-evidence";
+import { EVIDENCE_BUDGET_MS, brainEvidence, evidenceBudgetMs, readPoolEvidence } from "./venues/pool-evidence";
 import { upsertRefusal, type RefusalRow } from "./venues/refusal-rows";
 import { errorText } from "./redact-urls";
 import { guardStdio } from "./redact-stdio";
@@ -31,7 +31,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { grantTrencher, TRENCHER_VAULT_ABI } from "../../packages/core/src/trencher-vault";
 import { DISCOVERY_SLICE, TrencherPoolCache, discoverTrencherUniverse, regularEntryPools } from "./trencher-discovery";
 import { buildTrencherCalls, checkTrencherCalls, verifyTrencherCustody } from "./venues/trencher-vault";
-import { chainRead, resetRpcMeters, rpcSummaryLines } from "./rpc-meter";
+import { chainRead, readFirst, resetRpcMeters, rpcSummaryLines } from "./rpc-meter";
 import { runShadowComparison, shadowEnabledFor, shadowLine } from "./reconcile-shadow";
 import { transferBudgetRefusal } from "./transfer-budget";
 import {
@@ -86,6 +86,7 @@ import {
   type CircleTier,
   type GrantPurpose,
   type PriceQuote,
+  type StockToken,
   type StoredGrant,
 } from "../../packages/core/src/index";
 import { fetchRialtoQuote, resolveRialtoRouter } from "./venues/rialto";
@@ -107,10 +108,13 @@ import {
   type ExecuteHooks,
   type ExecutionResult,
 } from "./executor";
-import { createSponsor, sponsorWillQuote, type Sponsor } from "./paymaster";
+import { createSponsor } from "./paymaster";
+import { FeeSponsor, bringsHome, nobodyPays, paidItself, sponsorSaidNo } from "./fee-payer";
+import { outside } from "./fleet-wrong";
+import { Aside } from "./model-wait";
 import { fillFromDeltas, netTokenDeltas, slippageBpsAgainst, type ReceiptLog } from "./fills";
 import { belowFloorBps, checkDelivery, describeDelivery } from "./delivery";
-import { classifyRevert, suppressionKey, suppressionLegs } from "./revert";
+import { ClosedTrades, classifyRevert, suppressionKey, suppressionLegs } from "./revert";
 import { bookAddresses, custodyAddressesOf, provenanceCurves, strandedBasisSymbols, unreadHeldOnRecord } from "./custody";
 import { SponsorRefused } from "./paymaster";
 import { DROP_PROOF_CONFIRMATIONS, findDroppedOps, findOrphanOps, resolveSubmittedOps, type RawLog, type ReconcileChain } from "./inflight-reconcile";
@@ -132,7 +136,8 @@ import { expiredResetLine, howLate, isExpired, queuedCommandIds, runTickCommand,
 import { recoveryCommandRefused } from "./recovery-command-barrier";
 import { expiredOrderReceipt, ledgerFactsOf, orderExpiryHooks, orderReceipt, orderSubject, type LedgerFacts, type OrderVerdict } from "./order-receipt";
 import { COMMAND_WAKE_EVERY_MS, createCommandClock, createLiveTrades, createOrderInFlight, drainOnTick, drainOnUnreadTick, livePeaksStale, tickPlan, tickRatchets, writeHeartbeat, type MarkBook } from "./command-wake";
-import { ADMISSION_LEVEL_ENV, DRAIN_INTENT_CHAIN_MS, DrainingRefused, admissionFor, admissionFrom, admissionRefusal, drainIntentChain, ownerPerpExitRefusal, realMoneyAdmitted, type RealPast } from "./worker-admission";
+import { ADMISSION_LEVEL_ENV, DRAIN_INTENT_CHAIN_MS, DrainingRefused, admissionFor, admissionFrom, admissionRefusal, drainIntentChain, levelWhile, ownerPerpExitRefusal, realMoneyAdmitted, type AdmissionLevel, type RealPast } from "./worker-admission";
+import { buysWaitForRoom } from "./disk-watch";
 import { closeStore } from "./store";
 import { CoalescedRefresh } from "./coalesced-refresh";
 import {
@@ -231,7 +236,7 @@ import { ownWayOut } from "./own-way-out";
 import { archiveCurrentGrant, grantExpired, grantFilePath, grantKey, loadArmableGrant, loadGrantFile } from "./grant";
 import { hostedKillFromChat } from "./kill-request";
 import { TRADEABLE_CHAIN_ID } from "./preflight";
-import { SELLS_ONLY_NOTICE, execModeOf, executionBlockerNotice, liveBlockerText, publishedBlocker, publishedMode, type ExecMode, type RefuseRule } from "./exec-mode";
+import { SELLS_ONLY_FOR_ROOM_NOTICE, SELLS_ONLY_NOTICE, execModeOf, executionBlockerNotice, liveBlockerText, publishedBlocker, publishedMode, type ExecMode, type RefuseRule } from "./exec-mode";
 import { RailAccount } from "./rail-account";
 import { limitsFromGrant } from "./limits";
 import {
@@ -252,6 +257,7 @@ import { llmText, resolveLlm } from "./llm";
 import { applyPaperIntent, paperBookPositions, type PaperPosition } from "./paper";
 import { checkPolicy, perpsWalletRefusal, type AgentLimits, type AgentState, type ScoutContext, type TradeIntent } from "./policy";
 import { entryGateLatch, entryGatesOf } from "./entry-gates";
+import { HeldOffList } from "./held-off-list";
 import { refusedBuys } from "./refused-buys";
 // ── ENERGY: how much a low-energy agent may still do on its own today ──────
 // The contract is core energy.ts; the pure throttle is energy.ts; the owner's
@@ -378,6 +384,7 @@ import { startVirtualsStreamer } from "./virtuals-streamer";
 import { createStateRef, ensureLinkCode, retireLegacyCode } from "./telegram/state";
 import { makeChatTally, telegramLog } from "./telegram/poll-rules";
 import { readPositionRaw } from "./telegram/reads";
+import { saleOf, type Held } from "./sell-order";
 import { formatDepth, formatNoDepth } from "./telegram/depth-format";
 import { bestCashPool } from "./venues/pool-price";
 import { readPoolDepth } from "./venues/depth";
@@ -671,6 +678,7 @@ import {
   setTrenchEntry,
   upgradeTrenchEntry,
   setPositions,
+  heldTokens,
   type TradeRow,  knownCurves,
 } from "./store";
 import { quoteDecimalsOf, readCurveReserves, readCurveThreshold } from "./venues/pons";
@@ -848,6 +856,36 @@ async function main() {
     c.officialCoinsEnabled ? officialCoinsFor(robinhoodChain.id) : [];
   const officialCoins = () => officialCoinsIn(cfg);
   let watchTokens = watchTokensFor(cfg.basketSymbols, cfg.customTokens, officialCoins());
+  /** What the book holds and the list no longer names: watched beside it, and only ever sold. */
+  const beside = new HeldOffList(watchTokensFor(STOCK_TOKENS.map((t) => t.symbol), [], officialCoinsFor(robinhoodChain.id)), (address) =>
+    readFirst(() => mainnetClient().readContract({ address, abi: erc20Abi, functionName: "decimals" })).then(Number),
+  );
+  const onlySold = () => (beside.tokens.length > 0 ? { exitOnly: beside.tokens.map((t) => t.address).sort() } : {});
+  /** `list` is what the settings name now, `found` what the route for new coins trades beside it. */
+  async function watchList(list: StockToken[], found: StockToken[] = []): Promise<void> {
+    const a = active, paper = paperActive();
+    if (!a) return;
+    const held = await heldTokens(a.agentId, paper ? "paper" : "live").catch((e) => {
+      console.error(`[watch] the book did not say what it holds: ${errorText(e)}`);
+      return null;
+    });
+    // With real money the vault for new coins says itself what lies in it
+    // (`found`). The account would answer zero for those, and close their cost.
+    const { left, letGo } = await beside.look([...list, ...found], paper || !held ? held : held.filter((h) => h.symbol !== trencherSymbol(h.token ?? "")));
+    if (active !== a) return;
+    watchTokens = [...list, ...found, ...beside.tokens];
+    const only = onlySold();
+    if (only.exitOnly?.join() !== a.limits.exitOnly?.join()) {
+      const limits = limitsFromGrant(a.grant, [...list, ...beside.tokens], provenanceCurves(await knownCurves(), await classPositionCurves(a.agentId)));
+      a.limits = { ...limits, ...(a.limits.knownTrencherAssets ? { knownTrencherAssets: a.limits.knownTrencherAssets } : {}), ...only };
+      console.log(`[watch] held and not on the list: ${beside.tokens.map((t) => t.symbol).join(", ") || "nothing any more"}`);
+    }
+    // Said for what the owner had on their list, not for what the route for new
+    // coins has stopped looking at.
+    const names = (tokens: StockToken[]) => tokens.filter((t) => t.symbol !== trencherSymbol(t.address)).map((t) => t.symbol).join(", ");
+    if (names(left)) await addEvent(a.agentId, "ok", `No longer on your list and still held: ${names(left)}. I keep watching it until it is sold, and I buy no more of it.`);
+    if (names(letGo)) await addEvent(a.agentId, "warn", `${names(letGo)} has not answered for a whole day, so I can no longer say how much of it you hold. It is off your list, and I no longer count it or wait for it.`);
+  }
 
   // ── paper trading plumbing ────────────────────────────────────────────
   /**
@@ -943,8 +981,10 @@ async function main() {
    * "unavailable" and nothing is reported.
    */
   let fomoBroker: FomoBroker | null = null;
-  /** Did the gas sponsor quote at arm? null when this agent has no sponsored flow configured. */
-  let fomoSponsorQuoted: boolean | null = null;
+  /** The armed account's gas sponsor, and whether it quotes (fee-payer.ts). Null when this agent has no sponsored flow configured. */
+  let feeSponsor: FeeSponsor | null = null;
+  /** When the owner was last told that nobody can pay for a sale (ms). A sale is tried every tick, and it is one trouble. */
+  let nobodyPaysSaidAt = -Infinity;
   /** When this tick's prices were read (ms), for the follow freshness checks. */
   let fomoPricesAt: number | null = null;
   /**
@@ -1043,7 +1083,7 @@ async function main() {
       // (quarantined, curve and class cost) is spent from the same budget the
       // follow ceiling draws on. Unknown until the tick has computed it.
       scoutHeldCost6: lastQuarantinedKnown ? lastQuarantinedUsdg : null,
-      sponsorship: { sponsoredFlow: gasSponsored(), available: fomoSponsorQuoted },
+      sponsorship: { sponsoredFlow: gasSponsored(), available: feeSponsor?.quotes ?? null },
       perTrade6: lim ? lim.perTradeUsdg : null,
       dailyHeadroom6: lim ? (lim.dailyUsdg > spent ? lim.dailyUsdg - spent : 0n) : null,
       vault: !!(active && grantTrencher(active.grant) && lim?.trencherVault),
@@ -1283,6 +1323,8 @@ async function main() {
   const bootAdmission = admissionFrom(process.env[ADMISSION_LEVEL_ENV], isHostedMode());
   let admission = bootAdmission;
   console.log(`[admission] level ${admission.level} — ${admission.why}`);
+  /** What it may start right now: with the disk short of room, an agent that trades only sells. */
+  const levelNow = (): AdmissionLevel => levelWhile(admission.level, buysWaitForRoom(merrymenHome(), !!process.env.MERRYMEN_FLEET_HOME));
   /**
    * Which rail this agent is on, asked in ONE place.
    *
@@ -1711,6 +1753,16 @@ async function main() {
    * below that used to make sponsorship unreachable.
    */
   const gasSponsored = () => cfg.sponsorGasEnabled && !!cfg.bundlerApiKey;
+  /** While the sponsor of the armed account does not quote, it is asked again now and then. Nothing waits for its answer. */
+  function askSponsorAgain(): void {
+    const was = feeSponsor, armed = active;
+    if (!was || !armed) return;
+    void was.askAgain().then(async (quotesAgain) => {
+      if (!quotesAgain || feeSponsor !== was) return;
+      console.log("[live] the gas sponsor quotes again: it pays the network fees from now on");
+      await addEvent(armed.agentId, "ok", "The network fees of your agent are paid by us again.");
+    }).catch((e) => console.error(`[live] asking the gas sponsor again failed: ${errorText(e)}`));
+  }
   function paperPriceOf(
     token: `0x${string}`,
   ): { priceUsd: number; stale: boolean; source: PriceQuote["source"] } | null {
@@ -3634,6 +3686,7 @@ async function main() {
           watchTokens,
           provenanceCurves(await knownCurves(), await classPositionCurves(active.agentId)),
         );
+        await watchList(watchTokens);
         await addEvent(active.agentId, "ok", `settings applied — strategy ${strategy.name}, venue ${next.swapVenue}`);
       }
       stratKey = nextStrat;
@@ -3675,9 +3728,10 @@ async function main() {
    *
    * suppressionKey (kind + token pair) -> the RevertClass that closed it, so a
    * refusal names itself in the tape instead of looking like a strategy that
-   * quietly stopped proposing. Cleared at every arm.
+   * quietly stopped proposing. Cleared at every arm; what brings money home is
+   * closed for a while only (revert.ts ClosedTrades).
    */
-  const suppressedIntents = new Map<string, string>();
+  const suppressedIntents = new ClosedTrades();
   /**
    * The same idea WITH AN EXPIRY, for what our own checks refuse before
    * signing (GasRefused, SponsorRefused): a buy refused that way is not
@@ -5961,6 +6015,15 @@ async function main() {
   const tickBook = createTickBook();
   let nextBrainReviewAt: number | null = null;
   let nextMarketReviewAt: number | null = null;
+  /** Did this tick place an order of the Brain's? Then its holdings are out of date for the strategy. Reset by every tick. */
+  let brainOrderAccepted = false;
+  /**
+   * A REVIEW BESIDE THE LOOP. The tick that asks waits a moment and goes on to
+   * the stops, the exits and the owner's orders; a later tick acts on the
+   * answer, by what `act` checks then (model-wait.ts Aside).
+   */
+  const review = new Aside<ShadowOutcome>();
+  let lateReview: { armed: ActiveAgent; askedAt: number; act: (outcome: ShadowOutcome) => Promise<void> } | null = null;
   let quietReview: (() => Promise<void>) | null = null;
   let reviewPreparationMs = 0;
   const marketReviewClocks = new Map<string, MarketReviewClock>();
@@ -7922,46 +7985,51 @@ async function main() {
     // chain id is stamped from the grant, so a testnet grant can never reach a
     // mainnet sponsor. Absent unless the house turned it on AND there is a key
     // to build it from.
-    let sponsor: Sponsor | undefined =
+    const payer =
       cfg.sponsorGasEnabled && cfg.bundlerApiKey
-        ? createSponsor({
-            url: pimlicoPaymasterUrl(grant.chainId, cfg.bundlerApiKey),
-            policyId: cfg.sponsorshipPolicyId,
-          })
-        : undefined;
+        ? new FeeSponsor(
+            createSponsor({
+              url: pimlicoPaymasterUrl(grant.chainId, cfg.bundlerApiKey),
+              policyId: cfg.sponsorshipPolicyId,
+            }),
+            {
+              sender: grant.smartAccount as `0x${string}`,
+              entryPoint: ENTRYPOINT.v07 as `0x${string}`,
+              chainId: grant.chainId,
+            },
+          )
+        : null;
 
-    // ASKED ONCE, BEFORE ANY TRADE — see sponsorWillQuote.
+    // ASKED BEFORE ANY TRADE — see sponsorWillQuote.
     //
-    // A sponsor refusal is NOT a fallback: the trade books `rejected` with
+    // A sponsor refusal is NOT a fallback for a buy: it books `rejected` with
     // `reject_rule: sponsor-refused` and nothing is sent. So an unfunded
     // deposit or an exhausted policy would not degrade an agent to
-    // self-paying — it would stop it trading entirely, and the agents that
+    // self-paying — it would stop it buying entirely, and the agents that
     // breaks are the ones that currently WORK, because they are the ones
     // holding ETH. Turning the switch on would then be strictly worse than
     // leaving it off, which is not a switch anybody can safely operate.
     //
-    // Asking here makes it the opposite: no quote, no sponsorship, and the
-    // agent runs exactly as it does today.
-    if (sponsor) {
-      const quote = await sponsorWillQuote(sponsor, {
-        sender: grant.smartAccount as `0x${string}`,
-        entryPoint: ENTRYPOINT.v07 as `0x${string}`,
-        chainId: grant.chainId,
-      });
+    // Asking here makes it the opposite: while there is no quote there is no
+    // sponsorship, and the agent runs exactly as it does without one
+    // (createAgentExecutor's sponsorQuotes). Asked again now and then
+    // (askSponsorAgain), so that a bad minute at the arm is not the whole
+    // session's.
+    if (payer) {
+      const quote = await payer.ask();
       if (!quote.ok) {
-        sponsor = undefined;
-        console.log(`[live] gas sponsor will not quote — self-paying this session: ${quote.why ?? "no reason given"}`);
+        console.log(`[live] gas sponsor will not quote — self-paying until it does: ${quote.why ?? "no reason given"}`);
         await addEvent(
           await ensureAgent(grant),
           "warn",
           `Gas sponsorship is switched on but the sponsor would not quote, so this agent pays its own ` +
-            `fees this session — exactly as it did before. That is ours to fix, not yours.`,
+            `fees until it does — exactly as it did before. That is ours to fix, not yours.`,
         );
       }
     }
-    // A follow entry planned on sponsored gas is DROPPED when the sponsor did
+    // A follow entry planned on sponsored gas is DROPPED while the sponsor does
     // not quote — never moved onto the owner's own gas (fomo-child.ts gateEntry).
-    fomoSponsorQuoted = cfg.sponsorGasEnabled && cfg.bundlerApiKey ? !!sponsor : null;
+    feeSponsor = payer;
     const agentId = await ensureAgent(grant);
 
     // THE PEAK COMES BACK IMMEDIATELY AFTER THE ROW EXISTS, and before anything
@@ -8087,7 +8155,7 @@ async function main() {
           serializedGrant: grant.serialized,
           bundlerUrl,
           rpcUrl: rpc,
-          sponsor,
+          ...(payer ? { sponsor: payer.sponsor, sponsorQuotes: () => payer.quotes } : {}),
           firstEnable,
           // SAID OUT LOUD, ONCE PER ARM. The re-derivation is a defence in
           // depth, and when the chain will not answer it we arm anyway rather
@@ -8107,7 +8175,7 @@ async function main() {
         });
         console.log(
           `[worker] executor live — smart account ${executor.address} on chain ${chain.id}` +
-            (sponsor ? " · gas sponsored" : " · self-paying gas"),
+            (payer?.quotes ? " · gas sponsored" : " · self-paying gas"),
         );
         lastArmFailure = null;
       } catch (e) {
@@ -8480,11 +8548,14 @@ async function main() {
       // curve can age out from under a position the agent is still holding —
       // and for a class position that means the mirror refusing its own exit.
       // See provenanceCurves, including why a partial list is worse than none.
-      limits: limitsFromGrant(
-        grant,
-        watchTokens,
-        provenanceCurves(await knownCurves(), await classPositionCurves(agentId)),
-      ),
+      limits: {
+        ...limitsFromGrant(
+          grant,
+          watchTokens,
+          provenanceCurves(await knownCurves(), await classPositionCurves(agentId)),
+        ),
+        ...onlySold(),
+      },
       // Read once here, with every other grant-derived bound, because deciding
       // it per-tick would re-parse a serialized signature that cannot change.
       deadPolicy,
@@ -9286,7 +9357,7 @@ async function main() {
    * a landed install is the end of that reason, so those holds are dropped
    * here rather than waited out.
    */
-  async function installKeyAlone(agentId: string, executor: AgentExecutor): Promise<void> {
+  async function installKeyAlone(agentId: string, executor: AgentExecutor, forASale: boolean): Promise<void> {
     // A worker on its way out installs nothing: the install is an operation of
     // its own, with gas, and the next process tries again (worker-admission.ts
     // DrainingRefused). Before the half-hour mark is set, so it is not owed one.
@@ -9312,6 +9383,8 @@ async function main() {
       beforeBroadcast: () => {
         if (draining) throw new DrainingRefused();
       },
+      // The sale that waits for this key does not wait for the sponsor either.
+      ...(forASale ? { ownGas: (e) => sponsorSaidNo(e.rule) } : {}),
     }, agentId, executor);
     if (landed) execBackoff.clearRule("enable-too-wide", "this key's permissions are installed");
   }
@@ -9379,11 +9452,14 @@ async function main() {
    */
   const liveTrades = createLiveTrades();
   let intentChain: Promise<unknown> = Promise.resolve();
+  /** What brings money home reads the chain before whatever this process is scouting (rpc-meter.ts `readFirst`). */
+  const homeFirst = <T>(intent: TradeIntent, run: () => T): T =>
+    active && bringsHome(intent, active.limits, lastHeldLegs) ? readFirst(run) : run();
   function processIntent(intent: TradeIntent, equityUsdg: bigint, equityKnown = true): Promise<void> {
     return liveTrades.run(() => {
       const run = intentChain.then(
-        () => processIntentLocked(intent, equityUsdg, equityKnown),
-        () => processIntentLocked(intent, equityUsdg, equityKnown),
+        () => homeFirst(intent, () => processIntentLocked(intent, equityUsdg, equityKnown)),
+        () => homeFirst(intent, () => processIntentLocked(intent, equityUsdg, equityKnown)),
       );
       // The chain must never hold a rejection, or the next waiter inherits it.
       intentChain = run.catch(() => {});
@@ -9442,7 +9518,7 @@ async function main() {
     const step = async () => {
       return unlessLate(notAfterMs, Date.now, async () => {
         lastTradeOutcome = null;
-        await processIntentLocked(intent, equityUsdg, equityKnown);
+        await homeFirst(intent, () => processIntentLocked(intent, equityUsdg, equityKnown));
         return lastTradeOutcome;
       });
     };
@@ -9661,10 +9737,10 @@ async function main() {
     // Before checkPolicy on purpose. A tenant that is not admitted is not
     // trading, and that is the fact the tape and the owner need — not which
     // cap the trade would also have met.
-    const admissionRule = admissionRefusal({ level: admission.level, draining }, intent, limits, lastHeldLegs);
+    const admissionRule = admissionRefusal({ level: levelNow(), draining }, intent, limits, lastHeldLegs);
     if (admissionRule) {
       // Counted, not read — one line per refusal, as the policy's own.
-      console.log(`[admission] REFUSED ${intent.kind}: ${admissionRule} (level ${admission.level}${draining ? ", draining" : ""})`);
+      console.log(`[admission] REFUSED ${intent.kind}: ${admissionRule} (level ${levelNow()}${draining ? ", draining" : ""})`);
       // A PERP INTENT IS REFUSED WITHOUT A `trades` ROW: that table is the
       // public tape, and nothing perp reaches it (docs/perps.md "the trades
       // boundary", rule 17). The answer still reaches an owner's order through
@@ -10267,6 +10343,10 @@ async function main() {
     // Whether the pre-broadcast row is actually in the ledger. Declared out here
     // with sim, and for the same reason: the path that reads it is the catch.
     let submittedRow = false;
+    // Does it bring money home? Then it goes out on the account's own ETH when
+    // the sponsor refuses, and this is where that refusal is kept (fee-payer.ts).
+    const home = bringsHome(intent, limits, lastHeldLegs);
+    const fee: { refused: SponsorRefused | null } = { refused: null };
     try {
       let exec: ExecutionResult;
       /**
@@ -10328,6 +10408,7 @@ async function main() {
           submittedRow = wrote;
           if (!wrote) throw new NotRecorded(userOpHash);
         },
+        ...(home ? { ownGas: (e) => { fee.refused = e; sponsorSaidNo(e.rule); } } : {}),
       };
       const send = (calls: Call[]) => executor.execute(calls, submitHooks);
       // Fill economics for cost basis. Computed from the pre-trade quote here as
@@ -11604,6 +11685,12 @@ async function main() {
       }
 
       const txHash = exec.txHash;
+      if (exec.gasPayer === "sponsor") outside.well("fee-payer");
+      else if (fee.refused) {
+        outside.wrong("fee-payer", "own-eth");
+        await addEvent(agentId, "warn", paidItself(intent.kind)).catch(() => {});
+      }
+      nobodyPaysSaidAt = -Infinity;
       // AN ENERGY PURCHASE IS NEVER A FILL. It is capital leaving the trading
       // book (energy-settle.ts), booked as a flow below — a fill and a basis
       // for it as well would count the same USDG twice, once as the flow and
@@ -11830,7 +11917,10 @@ async function main() {
         // the owner's return — on the public scoreboard among other places — so
         // writing a sponsored cost there understates every sponsored user's
         // performance by money they did not spend.
-        ...(gasSponsored()
+        //
+        // THE OPERATION SAYS WHO PAID, and not the setting: with sponsorship on,
+        // a sale that the sponsor refused is paid by the account itself.
+        ...((exec.gasPayer ?? (gasSponsored() ? "sponsor" : "owner")) === "sponsor"
           ? { sponsored_gas_wei: exec.gasWei.toString() }
           : {
               gas_wei: exec.gasWei.toString(),
@@ -12000,7 +12090,19 @@ async function main() {
 
       if (e instanceof GasRefused) {
         releaseBudget();
-        await addEvent(agentId, "warn", `${intent.kind} refused before signing: ${msg.slice(0, 300)}`);
+        // NOBODY CAN PAY: who usually does will not, and the account has too
+        // little ETH. For what brings money home that is said in plain words,
+        // once an hour: it is tried every tick, and the rows below count those.
+        const nobody = e.rule === "prefund-short" && (fee.refused !== null || feeSponsor?.quotes === false);
+        if (nobody) {
+          outside.wrong("fee-payer", "no-eth");
+          console.log(`[gas] nobody pays for this ${intent.kind}: the sponsor does not, and the account holds too little ETH`);
+        }
+        if (!nobody || !home) await addEvent(agentId, "warn", `${intent.kind} refused before signing: ${msg.slice(0, 300)}`);
+        else if (Date.now() - nobodyPaysSaidAt > 3_600_000) {
+          nobodyPaysSaidAt = Date.now();
+          await addEvent(agentId, "err", nobodyPays(intent.kind, active.grant.smartAccount, chainForId(active.grant.chainId).name));
+        }
         await recordTrade({
           agent_id: agentId,
           kind: intent.kind,
@@ -12019,7 +12121,7 @@ async function main() {
         // The wall fits, only not with this trade beside it: install it alone,
         // so the next trade is an ordinary operation. Still inside this
         // intent's lock, so nothing else signs with this key meanwhile.
-        if (e.rule === "enable-too-wide") await installKeyAlone(agentId, executor);
+        if (e.rule === "enable-too-wide") await installKeyAlone(agentId, executor, home);
         return;
       }
 
@@ -12038,6 +12140,7 @@ async function main() {
       // from a fixed three-word vocabulary.
       if (e instanceof SponsorRefused) {
         releaseBudget();
+        sponsorSaidNo(e.rule);
         await addEvent(
           agentId,
           "warn",
@@ -12198,11 +12301,13 @@ async function main() {
         // Shared with the READ site above — see suppressionLegs. Fixing this
         // derivation here alone is what silently disabled curve suppression.
         const key = suppressionKey(intent.kind, ...suppressionLegs(intent));
-        suppressedIntents.set(key, revertVerdict.rule);
+        const again = suppressedIntents.close(key, revertVerdict.rule, bringsHome(intent, limits, lastHeldLegs));
         await addEvent(
           agentId,
           "warn",
-          `${intent.kind} ${revertVerdict.rule} — not retried again until the next arm, because retrying cannot fix it`,
+          again === null
+            ? `${intent.kind} ${revertVerdict.rule} — not retried again until the next arm, because retrying cannot fix it`
+            : `${intent.kind} ${revertVerdict.rule} — I try this sale again in ${again} minutes`,
         );
       }
       // WHAT THE REVERT COST, AND WHO PAID IT. A reverted operation still burns
@@ -12314,7 +12419,7 @@ async function main() {
     // Null means trading for real — never "we did not check". The admission level
     // is asked too: it refuses orders the rail knows nothing about.
     const verdict = execMode();
-    const blocking = publishedBlocker(verdict, admission.level);
+    const level = levelNow(), blocking = publishedBlocker(verdict, level);
     // THE PUBLISHED MODE IS THE VERDICT, and it has to be derived from it rather
     // than worked out again beside it.
     //
@@ -12379,7 +12484,7 @@ async function main() {
         blocking === null
           ? `[live] trading for real — every leg available`
           : blocking === "sells-only"
-            ? `[live] trading for real — sells only (level ${admission.level})`
+            ? `[live] trading for real — sells only (${level === admission.level ? `level ${level}` : "the disk is short of room"})`
             : `[live] NOT LIVE — blocked by ${blocking}`,
       );
       void addEvent(
@@ -12394,7 +12499,7 @@ async function main() {
         blocking === null
           ? "trading for real — every leg of the live rail is available"
           : blocking === "sells-only"
-            ? SELLS_ONLY_NOTICE
+            ? level === admission.level ? SELLS_ONLY_NOTICE : SELLS_ONLY_FOR_ROOM_NOTICE
           : blocking === "live-not-enabled"
             ? // NOT A WARNING, and the level above is "ok" for it. This is the
               // agent reporting that it is doing what it was told.
@@ -12467,7 +12572,7 @@ async function main() {
     // tickPlan, where a test runs it) rather than a flag tested inline.
     const plan = tickPlan(commandTick ? "command" : nominationTick ? "nomination" : "regular");
     const tickStartedAt = Date.now();
-    let brainOrderAccepted = false;
+    brainOrderAccepted = false;
     const fastTrencher = cfg.strategy === "trencher" && cfg.trencherFastEnabled;
     const trenchContext = fastTrencher && active ? `${active.agentId}:${paperActive() ? "paper" : "live"}:${active.grant.grantedAt}:${cfg.brainUrl}` : "";
     // A NEW CONTEXT ENDS EVERY REVIEW IN FLIGHT, so every nomination waiting on
@@ -12492,6 +12597,7 @@ async function main() {
     heartbeat();
 
     await refreshConfig();
+    askSponsorAgain();
     const armed = await syncGrant();
     await observeRailAccount();
     await keepRealBooks();
@@ -12513,21 +12619,15 @@ async function main() {
       const discovered = autoTrench.tokens.filter(t=>!addresses.has(t.address.toLowerCase())&&!symbols.has(t.symbol)&&!isEnergyReserveToken(t.address));
       // A PAPER POSITION OUTLIVES THE TAPE THAT FOUND IT. Live keeps a held coin
       // in the universe through the vault's own `tokens()`; paper holds nothing
-      // in the vault, so a coin that left the qualified tape vanished from
-      // watchTokens and its position was orphaned — never valued, never exited.
-      // Carried only while the paper book still holds it. Entry-neutral: buys
-      // still need tape qualification, and a held symbol is never re-entered.
-      if (paperActive()) {
-        const seen = new Set(discovered.map(t=>t.address.toLowerCase()));
-        for (const t of watchTokens) {
-          const a = t.address.toLowerCase();
-          if (addresses.has(a) || symbols.has(t.symbol) || seen.has(a) || t.kind !== "memecoin") continue;
-          if ((await getBasis(active.agentId, "paper", t.symbol)).qtyRaw > 0n) { discovered.push(t); seen.add(a); }
-        }
-      }
-      watchTokens=[...base,...discovered];
-      active.limits.knownTrencherAssets=[...new Set([...autoTrench.tokens.map(t=>t.address), ...discovered.map(t=>t.address)])];
-    } else { autoTrench=null; autoTrenchBalances.clear(); }
+      // in the vault, and there the coin is kept by the practice book.
+      const route = autoTrench.tokens;
+      await watchList(base, discovered);
+      if (paperActive()) discovered.push(...beside.tokens.filter(t=>t.kind==="memecoin"));
+      if (active) active.limits.knownTrencherAssets=[...new Set([...route.map(t=>t.address), ...discovered.map(t=>t.address)])];
+    } else {
+      autoTrench=null; autoTrenchBalances.clear();
+      await watchList(watchTokensFor(cfg.basketSymbols,cfg.customTokens,officialCoins()));
+    }
 
     const market = await readMarketSafety();
     const marketObservedAt = Math.floor(Date.now() / 1000);
@@ -12628,7 +12728,7 @@ async function main() {
 
     // Pool TWAPs for the feedless tokens land BEFORE anything reads a price, so
     // positions, equity, paper fills and the strategy all see the same map.
-    await mergePoolPrices(market.prices, agentId);
+    await readFirst(() => mergePoolPrices(market.prices, agentId));
 
     // Feed prices land BEFORE the book read so paper valuation uses this tick's px.
     lastPrices = market.prices;
@@ -12766,9 +12866,11 @@ async function main() {
           // that would have SOLD it, all waiting on a price that is never
           // coming. Practice mode is where an owner is meant to find out how
           // this behaves, so it is the worst place to hang.
-          const known = watchTokens.find((t) => t.symbol === p.symbol);
-          if (known && known.chainlinkFeed === null) unpricedByDesign.push(p.symbol);
-          else missingPrice.push(p.symbol);
+          //
+          // And one that is watched only because it is held waits for no price
+          // either: it is carried at what was paid (held-off-list.ts).
+          if (beside.waitsForPrice(p.token, watchTokens)) missingPrice.push(p.symbol);
+          else unpricedByDesign.push(p.symbol);
           continue;
         }
         // `shares` is split-invariant, so it IS the raw balance in 18dp terms and
@@ -12810,7 +12912,7 @@ async function main() {
       const classRows = classVaultAddr ? await classPositions(agentId) : [];
       const classUnread: string[] = classRows === null ? ["class"] : [];
 
-      const [bal, posRead, classRead] = await Promise.all([
+      const [bal, posRead, classRead] = await readFirst(() => Promise.all([
         readAccountBalances(client, grant.smartAccount),
         readPositions(client, grant.smartAccount, watchTokens, market.prices),
         classVaultAddr && classRows
@@ -12838,7 +12940,7 @@ async function main() {
               ] as `0x${string}`[],
             )
           : Promise.resolve({ balances: new Map<string, bigint>(), unread: classUnread }),
-      ]);
+      ]));
       balances = bal;
       positions = posRead.positions;
       missingPrice = posRead.missingPrice;
@@ -12852,7 +12954,7 @@ async function main() {
         // WHOLE read when any one row failed, and every Trencher agent with one
         // unreadable coin held the tick: no exit on anything. A failed row is
         // now per token, in custodyRead.unreadBalances, like the account's.
-        const custodyRead = await readPositions(client,vault,watchTokens,market.prices);
+        const custodyRead = await readFirst(() => readPositions(client,vault,watchTokens,market.prices));
         autoTrenchBalances = new Map(custodyRead.balances);
         // A coin whose ACCOUNT row failed is held at an unknown size, so the
         // vault half alone must not seed its basis (unread-held.ts strips it
@@ -12931,7 +13033,13 @@ async function main() {
         posRead.readFailed ||= custodyRead.readFailed;
         posRead.unreadBalances.push(...custodyRead.unreadBalances);
       }
+      // What is watched only because it is held waits for no price: without one
+      // it is carried at what was paid (held-off-list.ts).
+      const waits = (symbol: string) => !beside.tokens.some((t) => t.symbol === symbol);
+      unpricedByDesign.push(...missingPrice.filter((s) => !waits(s)));
+      missingPrice = missingPrice.filter(waits);
       unreadPositions = [...new Set(posRead.unreadBalances)];
+      if (!posRead.readFailed) beside.heard(watchTokens, unreadPositions);
       // WHICH OF THOSE THE BOOKS SAY WE HOLD, and each leaves the book WHOLE —
       // before `lastUnpricedSymbols` and the quarantine see it. Never a partial
       // balance (the vault half of a coin whose account row failed would be
@@ -13506,7 +13614,9 @@ async function main() {
         // WATCHING a token reads as the token being GONE, and the sweep deletes
         // the basis — and the floor — of a position the owner still holds. See
         // strandedBasisSymbols.
-        watched: watchTokens.map((t) => t.symbol),
+        // Nor is what is watched only because its cost is open (held-off-list.ts):
+        // the address it was bought at is the best on record, not a certainty.
+        watched: watchTokens.map((t) => t.symbol).filter((s) => !beside.tokens.some((t) => t.symbol === s)),
         // AND WHAT IT ASKED ABOUT BUT DID NOT HEAR BACK. A failed balance row is
         // not a zero; only a zero may close a basis. See strandedBasisSymbols.
         unread: unreadPositions,
@@ -14243,13 +14353,33 @@ async function main() {
     // skipped, so the reason it was skipped is filed (decision-funnel.ts):
     // `book-incomplete` in particular was a silence that lasted as long as
     // one holding's cost stayed unknown.
+    //
+    // FIRST, A REVIEW THAT HAS COME BACK SINCE ITS TICK WENT ON. Acted on only
+    // for the account it was asked for, on a whole book, and while it is young:
+    // five minutes later it is about another market.
+    const reviewWasOpen = lateReview !== null;
+    if (lateReview && plan.brain) {
+      try {
+        const came = review.late();
+        if (!came) nextBrainReviewAt = Math.floor(Date.now() / 1000) + 20;
+        else {
+          const { armed, askedAt, act } = lateReview;
+          lateReview = null;
+          if (armed === active && !bookIncomplete && Date.now() - askedAt < 5 * 60_000) await act(came.value);
+          else console.log(`[${short(agentId)}] [brain] an answer that came too late to act on is left aside`);
+        }
+      } catch (e) {
+        lateReview = null;
+        console.log(`[${short(agentId)}] [brain] skipped (${e instanceof Error ? e.message : String(e)})`);
+      }
+    }
     if (fastTrencher) funnel.block(trenchReviewBlock({ brainConfigured: !!(cfg.brainUrl && cfg.brainToken), bookIncomplete, brainTick: plan.brain, reviewsOpen: energyNow.reviews.open }));
     // NEVER ON A PERPS WALLET'S WORKER. The Brain reviews tokens and its live
     // mode submits Spot buys; both of its variables accept `all`, so a fleet- or
     // machine-wide value would otherwise have the Perps wallet spend its perp
     // collateral on tokens. The hosted child is not even given the variables
     // (orchestrator.ts childEnv); this is the worker's own refusal.
-    if (cfg.workerWallet !== "perps" && (fastTrencher || shadowBrainEnabledFor(agentId) || brainLiveEnabledFor(agentId)) && cfg.brainUrl && cfg.brainToken && !bookIncomplete && plan.brain && energyNow.reviews.open) {
+    if (cfg.workerWallet !== "perps" && (fastTrencher || shadowBrainEnabledFor(agentId) || brainLiveEnabledFor(agentId)) && cfg.brainUrl && cfg.brainToken && !bookIncomplete && (fastTrencher || !reviewWasOpen) && plan.brain && energyNow.reviews.open) {
       try {
         const epochNow = await getAgentEpoch(agentId);
         const netContrib = await durableNetContributions(agentId);
@@ -14791,7 +14921,7 @@ async function main() {
               const reviewStartedAt = Date.now();
               const costRead = costContext ? entryCostResearch(costContext) : Promise.resolve(null);
               // The legs' hard backstop below, and a second's slack for the clock.
-              const legsMaxMs = EVIDENCE_BUDGET_MS + 2000;
+              const legsMs = evidenceBudgetMs(), legsMaxMs = legsMs + 2000;
               // Asked now, beside the cost quotes and the candle and trade legs,
               // and given up at their budget: it never holds the review past it.
               // Only while the tape row is sure to be current when the legs are
@@ -14829,7 +14959,7 @@ async function main() {
                 // clocks, which is a fault rather than a slow feed.
                 let timer: ReturnType<typeof setTimeout> | undefined;
                 const evidence = await Promise.race([
-                  readPoolEvidence(tape.poolId, focus.token, EVIDENCE_BUDGET_MS).catch(() => null),
+                  readPoolEvidence(tape.poolId, focus.token, legsMs).catch(() => null),
                   new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), legsMaxMs); }),
                 ]).finally(() => { if (timer) clearTimeout(timer); });
                 // The compact copy (pool-evidence.ts brainEvidence): the manager
@@ -14937,8 +15067,9 @@ async function main() {
               }).then(outcome => { if (flowLensRefused(Boolean(flow?.lens), outcome)) flowLensProbe.invalidate(); tgNoteReview(focus.token, outcome); return outcome; }); },
               m => console.log(`[trencher] ${m}`));
           }
-          const outcome: ShadowOutcome = fastTrencher ? { ran: false, why: "Trencher Brain review runs off the trading tick", nextReviewAt: Math.floor(Date.now() / 1000) + 60, trigger: { fire: false, reason: null, detail: "background review", candidates: [] } } : await runShadow(
-            { url: cfg.brainUrl, token: cfg.brainToken, timeoutMs: 90_000 },
+          const host = { url: cfg.brainUrl, token: cfg.brainToken, timeoutMs: 90_000 };
+          const answered: { value: ShadowOutcome } | null = fastTrencher ? { value: { ran: false, why: "Trencher Brain review runs off the trading tick", nextReviewAt: Math.floor(Date.now() / 1000) + 60, trigger: { fire: false, reason: null, detail: "background review", candidates: [] } } } : await review.ask(async () => runShadow(
+            host,
             inputs,
             (m) => console.log(`[${short(agentId)}] ${m}`),
             // The coin's name when the focus is a discovered coin; a stock has
@@ -14946,147 +15077,156 @@ async function main() {
             // And the review is claimed against today's energy — refused, it
             // returns nextReviewAt null, never a past deadline to spin on.
             { ...reviewRecord({ displayName: await decisionName(agentId, focus.symbol) }), admit: claimReview },
-          );
-          nextBrainReviewAt = outcome.nextReviewAt;
-          if (!outcome.ran) console.log(`[${short(agentId)}] [brain] asleep — ${outcome.why}`);
-          // WHICH QUESTION WAS ASKED. "Should I trim what I hold" and "is this
-          // worth opening" produce the same words in a decision row and are
-          // entirely different observations, so the trace has to say which.
-          else {
-            // WHAT IT WAS ASKED, AND WHAT IT HAD TO ANSWER WITH. A run that
-            // reports no-data because the oracle refused and one that reports
-            // it because nobody asked look identical in a decision row, and
-            // they are the two states this whole exercise exists to separate.
-            const series = technicalSeries
-              ? `${technicalSeries.series.points} rounds over ` +
-                `${Math.round(technicalSeries.series.spanSec / 3600)}h`
-              : history.read
-                ? "no rounds published for this feed"
-                : "the feed history could not be read";
-            // WHICH KIND OF NOTHING, in the line an operator actually reads.
-            // `not-fetched` is our own gap and must never be quietly reported
-            // as an absence of news; the age says whether a "quiet window" was
-            // measured minutes or hours ago.
-            const fetched = research.news.fetchedAt;
-            const newsAge = fetched > 0 ? `${Math.round((Date.now() / 1000 - fetched) / 60)}m old` : "never fetched";
-            console.log(
-              `[${short(agentId)}] [brain] about ${focusLabel(focus)} · technical: ${series} · ` +
-                `news: ${desk.coverage} (${desk.itemCount} story/stories, ${newsAge})`,
-            );
-          }
-          // ── AND, FOR AN AGENT THE OWNER NAMED, IT MAY ACT ────────────────
-          //
-          // THE ONE CALL SITE. brain-shadow.ts was built on "execution is
-          // disconnected by ABSENCE, not by a flag... a future version that
-          // connects execution has to ADD an import, which is a reviewable act".
-          // This is that act, and it keeps the property rather than spending it:
-          // the shadow modules still import nothing executable, and neither does
-          // brain-live.ts — it returns three scalars. The connection lives HERE,
-          // in the file where every other execution decision already lives, and
-          // goes through `submitChatTrade`, the SAME wall-checked path an owner's
-          // own typed order takes. There is no second execution path and no
-          // bypass flag anywhere.
-          //
-          // GATED ON ITS OWN ALLOWLIST, DEFAULTING TO NOBODY. Reusing
-          // MERRYMEN_BRAIN_SHADOW would have turned every agent enrolled to be
-          // WATCHED into one that SPENDS, retroactively, for owners who agreed
-          // to the first thing and were never asked about the second.
-          //
-          // BOUNDED BY THE CEILING THAT ALREADY BOUNDS MODEL-DRIVEN TRADES on
-          // this agent — `llmMaxActionUsdg`, min'd against the sealed per-trade
-          // cap exactly as the strategist's own ceiling is. min() can only
-          // tighten; nothing here can raise what an agent may spend.
-          // `result.ok` first: a refused, unreachable or malformed run carries
-          // no decision at all, and a run that could not happen must never be
-          // read as one that decided nothing.
-          // WHAT THE ANALYSTS HAD, kept for the fill that may follow.
-          //
-          // Recorded whatever the verdict was — a hold that becomes a buy two
-          // ticks later was still reasoned from this material — and recorded
-          // outside the live arm, so a shadow agent's grades are ready the day
-          // its owner turns execution on.
-          //
-          // A lens is kept only if it ANSWERED. `no-data`, `parse-failed` and
-          // the other failure arms are absent rather than zero: four broken
-          // analysts must not read as a considered view of thin evidence.
-          if (outcome.ran && outcome.result.ok) {
-            const dd = outcome.result.decision;
-            // The kind the ledger recorded, not the Brain's: a hold on a stale
-            // mark is kept private, so it must not defer the public review.
-            if (publishesAView(dd, { name: cfg.agentName || "Merryman", source: inputs.decisionSource }, inputs.market)) {
-              reviewClock(agentId).noteDecision(Math.floor(Date.now() / 1000));
+          ));
+          const act = async (outcome: ShadowOutcome): Promise<void> => {
+            if (!active) return;
+            nextBrainReviewAt = outcome.nextReviewAt;
+            if (!outcome.ran) console.log(`[${short(agentId)}] [brain] asleep — ${outcome.why}`);
+            // WHICH QUESTION WAS ASKED. "Should I trim what I hold" and "is this
+            // worth opening" produce the same words in a decision row and are
+            // entirely different observations, so the trace has to say which.
+            else {
+              // WHAT IT WAS ASKED, AND WHAT IT HAD TO ANSWER WITH. A run that
+              // reports no-data because the oracle refused and one that reports
+              // it because nobody asked look identical in a decision row, and
+              // they are the two states this whole exercise exists to separate.
+              const series = technicalSeries
+                ? `${technicalSeries.series.points} rounds over ` +
+                  `${Math.round(technicalSeries.series.spanSec / 3600)}h`
+                : history.read
+                  ? "no rounds published for this feed"
+                  : "the feed history could not be read";
+              // WHICH KIND OF NOTHING, in the line an operator actually reads.
+              // `not-fetched` is our own gap and must never be quietly reported
+              // as an absence of news; the age says whether a "quiet window" was
+              // measured minutes or hours ago.
+              const fetched = research.news.fetchedAt;
+              const newsAge = fetched > 0 ? `${Math.round((Date.now() / 1000 - fetched) / 60)}m old` : "never fetched";
+              console.log(
+                `[${short(agentId)}] [brain] about ${focusLabel(focus)} · technical: ${series} · ` +
+                  `news: ${desk.coverage} (${desk.itemCount} story/stories, ${newsAge})`,
+              );
             }
-            const answered = (dd.analyst_views ?? [])
-              .filter((v) => v.direction === "buy" || v.direction === "sell" || v.direction === "hold")
-              .filter((v) => Number.isFinite(v.evidence_strength))
-              .map((v) => ({ lens: v.lens, evidenceStrength: v.evidence_strength }));
-            brainGrade.set(dd.symbol, {
-              evidence: answered,
-              economics: dd.economics ?? null,
-              at: Math.floor(Date.now() / 1000),
-            });
-          }
-          if (plan.kind !== "nomination" && !fastTrencher && outcome.ran && outcome.result.ok && brainLiveEnabledFor(agentId) && !isPaused()) {
-            const d = outcome.result.decision;
-            const ceiling = Math.min(cfg.llmMaxActionUsdg, Number(active.limits.perTradeUsdg) / 1e6);
-            const want = orderFromDecision(d, { maxUsdg: ceiling, minUsdg: BRAIN_MIN_TRADE_USDG });
-            // A BRAIN BUY IS A NEW TRADE THIS AGENT STARTS ON ITS OWN, so it is
-            // claimed against today's energy HERE — at the one Brain call site,
-            // never inside submitChatTrade, which is also the owner's path and
-            // must not know energy exists. A sell is never claimed. Withheld:
-            // console only and no refusal row — a withheld buy is account
-            // state, and a `rejected` row would put it on the public tape.
-            const energyClaim = want.ok && want.order.side === "buy" ? await claimEntry() : null;
-            if (!want.ok) {
-              // A hold has no execution outcome. A proposed order refused by
-              // sizing or a gate still belongs in its original decision's history.
-              if (d.action !== "hold") await recordDecisionRefusal(d.decision_id, agentId, want.why);
-              console.log(`[${short(agentId)}] [brain] not acting — ${want.why}`);
-            } else if (energyClaim && !energyClaim.ok) {
-              // THE DECISION ROW IS ALREADY WRITTEN, and this leaves it with no
-              // outcome — accepted, not overlooked. runShadow persisted the BUY
-              // before this line could run, and the only per-decision history
-              // this repo has, recordDecisionRefusal, writes a `rejected` trade
-              // row: the public tape, which an energy refusal must never reach.
-              // There is no private equivalent to write instead. The gap is
-              // narrow: with entries closed the review is held to tokens already
-              // held (energyEntriesClosed above), so this arm is a buy-more of a
-              // held position, or a claim that lost to the plan read at the top
-              // of the tick. The owner hears it through today's energy notice
-              // (withholdEntry); the console line names the order.
-              console.log(`[${short(agentId)}] [brain] not acting — energy: today's new trades are used up (${want.order.side} ${want.order.symbol})`);
-              await withholdEntry(agentId);
-            } else {
-              const o = want.order;
-              console.log(`[${short(agentId)}] [brain] acting — ${o.side} ${o.usdgAmount} USDG ${o.symbol}`);
-              // SOURCE "brain", NEVER "chat". Filing this as chat would put the
-              // owner's name on a decision they did not make, in the one table
-              // the public feed reads for attribution — and brain-shadow.ts
-              // refuses the mirror image of that for the same reason.
-              // ONE DECISION, CARRIED. `persist` already wrote the pre-trade
-              // thesis under d.decision_id, so the id travels with the order and
-              // ensureDecision reuses it — the trade, the fill and the outcome
-              // all attach to the row that holds the belief. Without this the
-              // executor minted a second decision and the thesis was orphaned.
-              const r = await submitChatTrade(o.side, o.symbol, o.usdgAmount, {
-                source: "brain",
-                reason: d.thesis?.slice(0, 500) || `brain decided to ${o.side} ${o.symbol}`,
-                decisionId: d.decision_id,
-                provenance: "brain",
+            // ── AND, FOR AN AGENT THE OWNER NAMED, IT MAY ACT ────────────────
+            //
+            // THE ONE CALL SITE. brain-shadow.ts was built on "execution is
+            // disconnected by ABSENCE, not by a flag... a future version that
+            // connects execution has to ADD an import, which is a reviewable act".
+            // This is that act, and it keeps the property rather than spending it:
+            // the shadow modules still import nothing executable, and neither does
+            // brain-live.ts — it returns three scalars. The connection lives HERE,
+            // in the file where every other execution decision already lives, and
+            // goes through `submitChatTrade`, the SAME wall-checked path an owner's
+            // own typed order takes. There is no second execution path and no
+            // bypass flag anywhere.
+            //
+            // GATED ON ITS OWN ALLOWLIST, DEFAULTING TO NOBODY. Reusing
+            // MERRYMEN_BRAIN_SHADOW would have turned every agent enrolled to be
+            // WATCHED into one that SPENDS, retroactively, for owners who agreed
+            // to the first thing and were never asked about the second.
+            //
+            // BOUNDED BY THE CEILING THAT ALREADY BOUNDS MODEL-DRIVEN TRADES on
+            // this agent — `llmMaxActionUsdg`, min'd against the sealed per-trade
+            // cap exactly as the strategist's own ceiling is. min() can only
+            // tighten; nothing here can raise what an agent may spend.
+            // `result.ok` first: a refused, unreachable or malformed run carries
+            // no decision at all, and a run that could not happen must never be
+            // read as one that decided nothing.
+            // WHAT THE ANALYSTS HAD, kept for the fill that may follow.
+            //
+            // Recorded whatever the verdict was — a hold that becomes a buy two
+            // ticks later was still reasoned from this material — and recorded
+            // outside the live arm, so a shadow agent's grades are ready the day
+            // its owner turns execution on.
+            //
+            // A lens is kept only if it ANSWERED. `no-data`, `parse-failed` and
+            // the other failure arms are absent rather than zero: four broken
+            // analysts must not read as a considered view of thin evidence.
+            if (outcome.ran && outcome.result.ok) {
+              const dd = outcome.result.decision;
+              // The kind the ledger recorded, not the Brain's: a hold on a stale
+              // mark is kept private, so it must not defer the public review.
+              if (publishesAView(dd, { name: cfg.agentName || "Merryman", source: inputs.decisionSource }, inputs.market)) {
+                reviewClock(agentId).noteDecision(Math.floor(Date.now() / 1000));
+              }
+              const answered = (dd.analyst_views ?? [])
+                .filter((v) => v.direction === "buy" || v.direction === "sell" || v.direction === "hold")
+                .filter((v) => Number.isFinite(v.evidence_strength))
+                .map((v) => ({ lens: v.lens, evidenceStrength: v.evidence_strength }));
+              brainGrade.set(dd.symbol, {
+                evidence: answered,
+                economics: dd.economics ?? null,
+                at: Math.floor(Date.now() / 1000),
               });
-              brainOrderAccepted = tradeConsumesSnapshot(r.executionStatus);
-              // No trade came of it (refused, or never sent): the claim goes back.
-              if (!brainOrderAccepted) await refundEntry(energyClaim);
-              await addEvent(agentId, r.ok ? "ok" : "warn", `brain: ${r.line}`);
             }
-          } else if (plan.kind !== "nomination" && !fastTrencher && outcome.ran && outcome.result.ok && outcome.result.decision.action !== "hold") {
-            // SAID, NOT SILENT. A Brain BUY on an agent outside the live
-            // allowlist (or paused) is a thought by design, but it used to leave
-            // no line at all — Gary logged 8 of 8 `[brain] BUY NVDA` on
-            // 2026-09-26 with nothing after them, which reads exactly like a
-            // decision the executor lost.
-            const why = isPaused() ? "the agent is paused" : "Brain orders are not enabled for this agent (shadow only)";
-            console.log(`[${short(agentId)}] [brain] not acting — ${why}`);
+            if (plan.kind !== "nomination" && !fastTrencher && outcome.ran && outcome.result.ok && brainLiveEnabledFor(agentId) && !isPaused()) {
+              const d = outcome.result.decision;
+              const ceiling = Math.min(cfg.llmMaxActionUsdg, Number(active.limits.perTradeUsdg) / 1e6);
+              const want = orderFromDecision(d, { maxUsdg: ceiling, minUsdg: BRAIN_MIN_TRADE_USDG });
+              // A BRAIN BUY IS A NEW TRADE THIS AGENT STARTS ON ITS OWN, so it is
+              // claimed against today's energy HERE — at the one Brain call site,
+              // never inside submitChatTrade, which is also the owner's path and
+              // must not know energy exists. A sell is never claimed. Withheld:
+              // console only and no refusal row — a withheld buy is account
+              // state, and a `rejected` row would put it on the public tape.
+              const energyClaim = want.ok && want.order.side === "buy" ? await claimEntry() : null;
+              if (!want.ok) {
+                // A hold has no execution outcome. A proposed order refused by
+                // sizing or a gate still belongs in its original decision's history.
+                if (d.action !== "hold") await recordDecisionRefusal(d.decision_id, agentId, want.why);
+                console.log(`[${short(agentId)}] [brain] not acting — ${want.why}`);
+              } else if (energyClaim && !energyClaim.ok) {
+                // THE DECISION ROW IS ALREADY WRITTEN, and this leaves it with no
+                // outcome — accepted, not overlooked. runShadow persisted the BUY
+                // before this line could run, and the only per-decision history
+                // this repo has, recordDecisionRefusal, writes a `rejected` trade
+                // row: the public tape, which an energy refusal must never reach.
+                // There is no private equivalent to write instead. The gap is
+                // narrow: with entries closed the review is held to tokens already
+                // held (energyEntriesClosed above), so this arm is a buy-more of a
+                // held position, or a claim that lost to the plan read at the top
+                // of the tick. The owner hears it through today's energy notice
+                // (withholdEntry); the console line names the order.
+                console.log(`[${short(agentId)}] [brain] not acting — energy: today's new trades are used up (${want.order.side} ${want.order.symbol})`);
+                await withholdEntry(agentId);
+              } else {
+                const o = want.order;
+                console.log(`[${short(agentId)}] [brain] acting — ${o.side} ${o.usdgAmount} USDG ${o.symbol}`);
+                // SOURCE "brain", NEVER "chat". Filing this as chat would put the
+                // owner's name on a decision they did not make, in the one table
+                // the public feed reads for attribution — and brain-shadow.ts
+                // refuses the mirror image of that for the same reason.
+                // ONE DECISION, CARRIED. `persist` already wrote the pre-trade
+                // thesis under d.decision_id, so the id travels with the order and
+                // ensureDecision reuses it — the trade, the fill and the outcome
+                // all attach to the row that holds the belief. Without this the
+                // executor minted a second decision and the thesis was orphaned.
+                const r = await submitChatTrade(o.side, o.symbol, o.usdgAmount, {
+                  source: "brain",
+                  reason: d.thesis?.slice(0, 500) || `brain decided to ${o.side} ${o.symbol}`,
+                  decisionId: d.decision_id,
+                  provenance: "brain",
+                });
+                brainOrderAccepted = tradeConsumesSnapshot(r.executionStatus);
+                // No trade came of it (refused, or never sent): the claim goes back.
+                if (!brainOrderAccepted) await refundEntry(energyClaim);
+                await addEvent(agentId, r.ok ? "ok" : "warn", `brain: ${r.line}`);
+              }
+            } else if (plan.kind !== "nomination" && !fastTrencher && outcome.ran && outcome.result.ok && outcome.result.decision.action !== "hold") {
+              // SAID, NOT SILENT. A Brain BUY on an agent outside the live
+              // allowlist (or paused) is a thought by design, but it used to leave
+              // no line at all — Gary logged 8 of 8 `[brain] BUY NVDA` on
+              // 2026-09-26 with nothing after them, which reads exactly like a
+              // decision the executor lost.
+              const why = isPaused() ? "the agent is paused" : "Brain orders are not enabled for this agent (shadow only)";
+              console.log(`[${short(agentId)}] [brain] not acting — ${why}`);
+            }
+          };
+          if (answered) await act(answered.value);
+          else {
+            lateReview = { armed: active, askedAt: Date.now(), act };
+            nextBrainReviewAt = Math.floor(Date.now() / 1000) + 20;
+            console.log(`[${short(agentId)}] [brain] still thinking; the tick goes on, and a later one takes the answer`);
           }
         }
       } catch (e) {
@@ -15545,6 +15685,7 @@ async function main() {
         whyCode: w?.code,
       });
       if (!stamped.ok) {
+        if (!entry) strategy.carriedOut?.(intent, null);
         fomoChild.settleEntry(followGate, null, intent.decisionId);
         await refundEntry(energyClaim);
         tgSettleGroupEntry(groupEntry, intent.decisionId, null);
@@ -15574,7 +15715,9 @@ async function main() {
         // A sale that empties a coin bought through a group may earn one
         // "out of that one" line once its row lands (tgNoteTradeRow).
         tgWatchExit(intent, w, positions);
-        await processIntent(intent, equityUsdg, !bookIncomplete);
+        const facts = await processIntentReporting(intent, equityUsdg, !bookIncomplete);
+        // A sale that did not go out is asked for again (Strategy.carriedOut).
+        strategy.carriedOut?.(intent, facts?.status ?? null);
       }
     }
 
@@ -16162,6 +16305,34 @@ async function main() {
     return { source: "chat", reason: `owner asked to ${side} ${usdgAmount} USDG ${symbol} in chat` };
   }
 
+  /**
+   * The vault this coin is sold through, and how much of it lies there; null
+   * when it lies in the account. The same answer the hunt's own exits get
+   * (trenchOpen): real money by what the vault was read to hold, pretend money
+   * by the coin having come in that way, since the vault itself holds none.
+   */
+  function vaultOf(token: string): { address: `0x${string}`; raw: bigint } | null {
+    if (!active || !autoTrench || !grantTrencher(active.grant)) return null;
+    const a = token.toLowerCase(), raw = paperActive() ? 0n : (autoTrenchBalances.get(a) ?? 0n);
+    const cameThatWay = paperActive() && !baseTokenAddress(a) && !!active.limits.knownTrencherAssets?.some((k) => k.toLowerCase() === a);
+    return raw > 0n || cameThatWay ? { address: autoTrench.custody.vault, raw } : null;
+  }
+
+  /**
+   * A COIN THAT IS HELD AND THAT NOBODY CAN PRICE has no row to size a sale
+   * from, and no price is a reason to sell it, not to refuse. How much there is
+   * comes from the chain; it is carried at what was paid for it, as in the
+   * strategies' exits. Null when the last tick did not find it held.
+   */
+  async function unpricedHolding(symbol: string, token: `0x${string}`, vaultRaw: bigint, want: bigint): Promise<Held | null> {
+    if (!active || paperActive() || !lastUnpricedSymbols.has(symbol)) return null;
+    const raw = vaultRaw > 0n ? vaultRaw : await active.client
+      .readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [active.grant.smartAccount as `0x${string}`] })
+      .catch(() => 0n);
+    const { costUsdg } = await getBasis(active.agentId, "live", symbol);
+    return raw > 0n ? { rawBalance: raw, valueUsdg: costUsdg > 0n ? costUsdg : want } : null;
+  }
+
   async function submitChatTrade(
     side: "buy" | "sell",
     symbol: string,
@@ -16206,7 +16377,7 @@ async function main() {
       // by name left them no manual exit and told them "I never sell it" about
       // a coin they held. A fixed sentence for the reserve, never "add it in
       // /settings": adding it would not help, and it is never in the watch set.
-      const resolved = resolveOrderToken(symbol, watchTokens);
+      const resolved = resolveOrderToken(symbol, watchTokens, side === "sell" ? asked.token : null);
       if (resolved.kind === "reserve") return no(ENERGY_NOT_AN_ORDER);
       if (!active) return no("no agent armed — sign its permission in the app first (/grant).");
       // THE BOOK THIS ORDER IS JUDGED AGAINST, before anything is sized — the
@@ -16256,19 +16427,25 @@ async function main() {
         const raw = usdg(usdgAmount);
         intent = { kind: "swap", target: router, sellToken: CASH.USDG as `0x${string}`, buyToken: token, sellAmountRaw: raw, notionalUsdg: raw };
       } else {
-        const pos = readPositionRaw(active.agentId, named, usdg);
-        if (!pos) return no(`you don't hold any ${named}.`);
-        const want = usdg(usdgAmount);
-        const partial = want < pos.valueUsdg;
-        const sellRaw = partial ? (pos.rawBalance * want) / pos.valueUsdg : pos.rawBalance;
-        const notional = partial ? want : pos.valueUsdg;
-        if (sellRaw === 0n) return no(`${named} amount rounds to zero shares.`);
+        const want = usdg(usdgAmount), vault = vaultOf(token);
+        const pos = readPositionRaw(active.agentId, named, usdg) ?? (await unpricedHolding(named, token, vault?.raw ?? 0n, want));
+        const sale = pos && saleOf(want, pos, vault?.raw ?? 0n);
+        if (!sale) return no(`you don't hold any ${named}.`);
+        if (sale.sellAmountRaw === 0n) return no(`${named} amount rounds to zero shares.`);
         // AN OVER-ASK IS CLAMPED, AND THE REPLY HAS TO SAY SO. It used to clamp
         // silently and then quote the amount asked for: "submitted sell 500 USDG
         // NVDA" for a 12 USDG position, a claim the ledger will never support —
         // the trade row carries 12. Same rule as everywhere else here.
-        if (!partial) sold = Number(pos.valueUsdg) / 1e6;
-        intent = { kind: "swap", target: router, sellToken: token, buyToken: CASH.USDG as `0x${string}`, sellAmountRaw: sellRaw, notionalUsdg: notional };
+        if (sale.all) sold = Number(sale.notionalUsdg) / 1e6;
+        intent = {
+          kind: "swap",
+          // What lies in the vault leaves through the vault, as it came.
+          ...(vault ? { target: vault.address, custody: "trencher" as const } : { target: router }),
+          sellToken: token,
+          buyToken: CASH.USDG as `0x${string}`,
+          sellAmountRaw: sale.sellAmountRaw,
+          notionalUsdg: sale.notionalUsdg,
+        };
       }
       // THE DECISION THIS ORDER ALREADY BELONGS TO, when something decided it
       // before execution. Stamped on the intent so ensureDecision VERIFIES and
@@ -16507,7 +16684,7 @@ async function main() {
     live: execMode().mode === "live",
     paused: isPaused(),
     workerAliveSec: 0, // the worker itself is answering, so it's alive
-    admission: { level: admission.level, draining },
+    admission: { level: levelNow(), draining },
     grant: active
       ? {
           perTradeUsdg: active.grant.caps.perTradeUsdg,
@@ -16612,7 +16789,7 @@ async function main() {
   const tgFomoPort = createTgFomoPort(() => fomoBroker, {
     // The owner's moves offer /buy only where /buy would resolve: the same
     // ticker shape /buy parses and the same watch-set resolution it uses.
-    buyable: (symbol) => /^[A-Za-z]{1,6}$/.test(symbol) && resolveOrderToken(symbol, watchTokens).kind === "token",
+    buyable: (symbol) => /^[A-Za-z]{1,6}$/.test(symbol) && resolveOrderToken(symbol, watchTokens.filter((t) => !beside.tokens.includes(t))).kind === "token",
     tailsAvailable: () => !fomoOff && fomoTailsState() === "on",
     // A coin's measured facts for a room that asks what happened to it
     // (docs/tg-groups.md "A coin's facts, on request"): GeckoTerminal's public

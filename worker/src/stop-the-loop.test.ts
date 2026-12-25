@@ -331,7 +331,8 @@ describe("A5 — the meter is a seam, not a policy", () => {
     // send once, never re-send — are why a lost operation is recoverable, and a
     // retrying transport underneath them would silently undo that.
     const code = strip(at("./executor.ts"));
-    assert.match(code, /bundlerTransport: metered\(http\(opts\.bundlerUrl\), "bundler"\)/);
+    // `bundlerSeen` hears how each request ended, for the heartbeat; it has no say in it.
+    assert.match(code, /bundlerTransport: metered\(http\(opts\.bundlerUrl\), "bundler", bundlerSeen\)/);
     assert.doesNotMatch(code, /retryCount/, "no retry may be configured on any transport here");
   });
 
@@ -345,7 +346,11 @@ describe("A5 — the meter is a seam, not a policy", () => {
     // read on its own, and the governor is asserted separately below.
     const code = strip(at("./rpc-meter.ts"));
     const meter = code.slice(code.indexOf("export function metered("), code.indexOf("const BATCH_SIZE"));
-    assert.match(meter, /return await \(inner\.request/, "the result must be forwarded untouched");
+    assert.match(
+      meter,
+      /const answer = await \(inner\.request[\s\S]{0,120}?tell\(told, null\);\s*return answer;/,
+      "the result must be forwarded untouched",
+    );
     assert.match(meter, /throw e;/, "the error must be rethrown, not swallowed");
     assert.doesNotMatch(meter, /setTimeout|sleep|await new Promise/, "a meter must not delay anything");
   });

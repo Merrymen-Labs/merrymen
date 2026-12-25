@@ -220,8 +220,8 @@ describe("the orchestrator retries a running child's seed", () => {
 
   it("EVERY RECONCILE PASS, FOR EVERY RUNNING CHILD", () => {
     const rec = body("reconcile");
-    const loop = rec.slice(rec.indexOf("for (const tenant of children.keys()) {"));
-    assert.match(loop.slice(0, loop.indexOf("\n  }\n")), /await retryEnergySeed\(tenant as `0x\$\{string\}`\);/);
+    const loop = rec.slice(rec.indexOf("for (const tenant of children.keys()) try {"));
+    assert.match(loop.slice(0, loop.indexOf("\n  } catch (e) {\n")), /await retryEnergySeed\(tenant as `0x\$\{string\}`\);/);
   });
 
   it("only while the marker stands, as a retry, for the running child's own account", () => {

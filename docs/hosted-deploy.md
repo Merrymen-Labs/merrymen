@@ -218,6 +218,8 @@ Look for one `[gecko] coingecko-pro fleet lane: 800 ms spacing …` line per
 child and one `local lane: 2600 ms` line on web. A `[gecko] coingecko-pro
 refused <family> … for 1h` line means that endpoint is not on the plan, or the
 key is wrong; latches are per key, so a corrected key and a restart clear them.
+Until then the free public index answers in its place, with fewer pages: the
+heartbeat's list says `coin-data on-reserve`.
 
 ### Decision research for chosen accounts (optional; nobody by default)
 
@@ -761,6 +763,56 @@ script itself: no npm and no `sh -c` on the start path.
   budget to end 5s before Railway's SIGKILL; a time set only in the service
   settings is not visible to the orchestrator. The next start logs whether the
   last stop was clean.
+- **When something it needs does not answer:** one agent's fault is said as an
+  `[alert]` line and the others have their turn; the desks that ask other
+  machines (news, perps feed, announcements) are waited for one minute and then
+  left behind. A statement to Postgres is waited for 90 seconds
+  (`MERRYMEN_PG_STATEMENT_MS`, in milliseconds; `0` waits as long as it takes),
+  and while the database is silent it is asked once and not by everybody in turn.
+  A second clock beside the main loop writes the heartbeat, restarts workers
+  that hang and honours `FLEET_HALT` even while a pass stands still. A pass in
+  which nothing moved for ten minutes ends in the same drain as a stop and exit
+  70, so the platform starts the service again; at most once in six hours
+  (`ops/stuck-restart.json` under `MERRYMEN_HOME`), and never in the middle of a
+  repair an operator asked for.
+- **The disk:** `[alert] the disk is filling` from 80% used, `nearly full` from
+  90%: make the volume larger, which loses nothing. Below 768 MB (a tenth of a
+  volume smaller than that) agents that trade only sell, by themselves, until
+  there is room again. `ops/room-kept-back` holds 256 MB for the last moment; it
+  is deleted when the disk is full, so that sales, stops and heartbeats can still
+  be written, and made again when there is room. Never delete an agent's
+  `merrymen.db` to make room: its journal is nowhere else.
+- **The chain's read addresses:** a read the configured one will not serve goes
+  to your reserves (`MERRYMEN_RPC_MAINNET_RESERVE`, `MERRYMEN_RPC_TESTNET_RESERVE`
+  on the orchestrator: up to three `https://…` addresses with commas between
+  them, each with its key in the address), then to the chain's own public one. A
+  reserve is asked which chain it is for before anything is read from it. What an
+  agent needs to sell is read before what it scouts. The calls to addresses you
+  pay for are counted: more than 6,000 an hour for each agent, or than
+  `MERRYMEN_RPC_HOURLY_BUDGET` for the whole fleet (`0` for no limit to report),
+  is said as an `[alert]` line and in the heartbeat; nothing is held back for it.
+- **The language model:** a host that refuses the bill, the key or the model is
+  left alone for ten minutes, one that answers nothing for one minute from the
+  second time on and longer each time after that; until then an agent hears the
+  same reason at once. Stops, exits, take-profits and the owner's orders need no
+  model. One call is waited for 60 seconds (`MERRYMEN_MODEL_WAIT_MS`), a tick
+  never longer than 20. A second host stands in while the first one refuses, if
+  you name one. It is asked the same questions, so choose one you would trust
+  with the first one's:
+
+  | Var | Where | Value |
+  |---|---|---|
+  | `MERRYMEN_LLM_SECOND_URL` | orchestrator, and web for the chat | an OpenAI-compatible address, `https://…/v1` |
+  | `MERRYMEN_LLM_SECOND_KEY` | the same | its key |
+  | `MERRYMEN_LLM_SECOND_MODEL` | the same | a model that can call tools |
+  | `BRAIN_LLM_SECOND_BASE_URL` | Brain | the same kind of address |
+  | `BRAIN_LLM_SECOND_API_KEY` | Brain | a key of its own, not one of the fleet's |
+  | `BRAIN_LLM_SECOND_DEEP_MODEL`, `BRAIN_LLM_SECOND_QUICK_MODEL` *(optional)* | Brain | the names `BRAIN_DEEP_MODEL` and `BRAIN_QUICK_MODEL` have there, when they differ |
+
+  Only agents that think on the house's key use them. An owner's own key is
+  never left alone and never replaced, and their questions go nowhere else.
+- **What is wrong right now** is written with every heartbeat, in the column
+  `wrong` of `fleet_heartbeat`, and once per change in the log as `wrong| …`.
 
 1. **web** — new service from this repo. Leave `MERRYMEN_START` unset → runs the Next dashboard. Set the web env above, then add the custom domain (`app.merrymen.dev`) and follow its DNS record.
 2. **orchestrator** — a second service from the same repo. Set `MERRYMEN_START=start:orchestrator`. Set the orchestrator env above. It needs **no public domain**.

@@ -26,14 +26,16 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 process.env.MERRYMEN_HOME = mkdtempSync(path.join(tmpdir(), "merrymen-rpc-failover-"));
 delete process.env.MERRYMEN_FLEET_HOME;
 
-const { chainRead, chainReadRpc, resetGovernorForTest, resetRpcMeters, resetRpcMetersForTest, rpcSummaryLines } = await import("./rpc-meter");
+const { LastHour, chainRead, chainReadRpc, resetGovernorForTest, resetRpcMeters, resetRpcMetersForTest, rpcSummaryLines } = await import("./rpc-meter");
 const { classifyRpcError: sweepRefusal } = await import("./chain-capital");
 const { classifyRpcError } = await import("./rpc-error");
-const { DOWN_HOLD_MS, ERROR_HOLD_MS, endpointKey, failoverEndpoints, holdFor, verdictFor } = await import("./rpc-failover");
+const { DOWN_HOLD_MS, ERROR_HOLD_MS, endpointKey, failoverEndpoints, holdFor, readReserves, verdictFor } = await import("./rpc-failover");
+const { outside } = await import("./fleet-wrong");
 
 const HOUSE = "http://127.0.0.1:9/v2/SECRETKEY123";
 const PUBLIC = "http://127.0.0.1:9/public";
 const OTHER_PUBLIC = "http://127.0.0.1:9/other-chain";
+const RESERVE = "http://127.0.0.1:9/v3/RESERVEKEY456";
 const chain = defineChain({
   id: 4663, name: "stub", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   rpcUrls: { default: { http: [PUBLIC] } },
@@ -43,6 +45,9 @@ const otherChain = defineChain({
   rpcUrls: { default: { http: [OTHER_PUBLIC] } },
 });
 const MONTHLY = "Monthly capacity limit exceeded. Visit https://dashboard.alchemy.com/settings/billing to upgrade your scaling policy for continued service.";
+
+/** What an endpoint says its chain is. */
+let chainSaid = "0x1237";
 
 type Behaviour = "ok" | "quota" | "429" | "401" | "500" | "400" | "dead" | "hang" | "endless-quota" | "500-unreadable" | "too-many";
 /** What happened to the bodies of the two streaming behaviours. */
@@ -58,7 +63,7 @@ let skew = 0;
 
 function answer(body: unknown): Response {
   const calls = (Array.isArray(body) ? body : [body]) as { id: number; method: string }[];
-  const one = (c: { id: number; method: string }) => ({ jsonrpc: "2.0", id: c.id, result: c.method === "eth_getCode" ? "0x" : "0x10" });
+  const one = (c: { id: number; method: string }) => ({ jsonrpc: "2.0", id: c.id, result: c.method === "eth_getCode" ? "0x" : c.method === "eth_chainId" ? chainSaid : "0x10" });
   return new Response(JSON.stringify(Array.isArray(body) ? calls.map(one) : one(calls[0]!)), { headers: { "content-type": "application/json" } });
 }
 
@@ -148,6 +153,7 @@ describe("the verdicts", () => {
     assert.deepEqual(failoverEndpoints(undefined, PUBLIC), [PUBLIC]);
     assert.deepEqual(failoverEndpoints(`${PUBLIC}/`, PUBLIC), [`${PUBLIC}/`], "the same endpoint spelled twice is one endpoint");
     assert.deepEqual(failoverEndpoints(undefined, undefined), []);
+    assert.deepEqual(failoverEndpoints(HOUSE, PUBLIC, [RESERVE, HOUSE]), [HOUSE, RESERVE, PUBLIC], "the operator's reserves between the two");
   });
 
   it("an endpoint's written name gives nothing of its URL away", () => {
@@ -262,6 +268,123 @@ describe("a house RPC that will not serve", () => {
     } finally {
       Math.random = realRandom;
     }
+  });
+});
+
+describe("a reserve the operator names", () => {
+  const NAME = "MERRYMEN_RPC_MAINNET_RESERVE";
+  const chainWord = () => outside.report().wrong.find((w) => w.what === "chain")?.why ?? "well";
+  const inUse = () => outside.report().uses.chain;
+  beforeEach(() => { process.env[NAME] = RESERVE; chainSaid = "0x1237"; outside.well("chain"); });
+  afterEach(() => { delete process.env[NAME]; });
+
+  it("ANSWERS BEFORE THE PUBLIC ONE while the configured one refuses, and the heartbeat says so", async () => {
+    behaviour.set(HOUSE, "quota");
+    const c = house();
+    for (let i = 0; i < 4; i++) assert.equal(await readBlock(c), 16n);
+    assert.deepEqual([count(HOUSE), count(PUBLIC)], [1, 0], "the configured one is asked once and left alone");
+    assert.equal(count(RESERVE), 5, "one question for its chain, once, and the four reads");
+    assert.deepEqual([chainWord(), inUse()], ["on-reserve", "reserve"]);
+    assert.match(warnings.join("\n"), /is unavailable \(its quota for the period is spent\) — reading from a reserve instead/);
+    assert.match(rpcSummaryLines().find((l) => l.startsWith("[rpc:failover]")) ?? "", /4 request\(s\) in \d+s served by a reserve — /);
+
+    skew = DOWN_HOLD_MS + 1;
+    behaviour.set(HOUSE, "ok");
+    await readBlock(c);
+    assert.deepEqual([chainWord(), inUse()], ["well", "house"], "and it is the first again by itself");
+  });
+
+  it("when the reserve refuses too, the chain's own is asked", async () => {
+    behaviour.set(HOUSE, "quota"); behaviour.set(RESERVE, "401");
+    const c = house();
+    assert.equal(await readBlock(c), 16n);
+    assert.equal(await readBlock(c), 16n);
+    assert.equal(count(PUBLIC), 2);
+    assert.equal(inUse(), "public");
+  });
+
+  it("ONE FOR ANOTHER CHAIN IS NEVER READ FROM, not once", async () => {
+    behaviour.set(HOUSE, "quota");
+    chainSaid = "0x1";
+    const c = house();
+    for (let i = 0; i < 3; i++) assert.equal(await readBlock(c), 16n);
+    assert.equal(count(RESERVE), 1, "it was asked which chain it is for, and nothing else");
+    assert.equal(count(PUBLIC), 3);
+    const line = warnings.find((w) => w.includes("is for chain 1"));
+    assert.ok(line?.includes(NAME));
+    assert.ok(!warnings.join("").includes("RESERVEKEY456"), "and its key is in no line");
+  });
+
+  it("one that does not say its chain is asked again later, and the read goes on without it", async () => {
+    behaviour.set(HOUSE, "quota"); behaviour.set(RESERVE, "dead");
+    const c = house();
+    await readBlock(c); await readBlock(c);
+    assert.equal(count(RESERVE), 1);
+    behaviour.set(RESERVE, "ok");
+    skew = ERROR_HOLD_MS + 1;
+    await readBlock(c);
+    assert.equal(count(RESERVE), 3, "its chain, and the read");
+  });
+
+  it("the lists of the two chains are apart, and what cannot be used is counted and not repeated", () => {
+    assert.deepEqual(readReserves(46630, { [NAME]: RESERVE }).urls, []);
+    assert.deepEqual(readReserves(1, { [NAME]: RESERVE }).urls, []);
+    const r = readReserves(4663, { [NAME]: "http://far.invalid/k1, https://user:pw@far.invalid, nonsense https://a.invalid/x,https://b.invalid https://c.invalid https://d.invalid" });
+    assert.deepEqual(r.urls, ["https://a.invalid/x", "https://b.invalid/", "https://c.invalid/"]);
+    assert.equal(r.unusable, 4);
+    process.env[NAME] = "http://far.invalid/SECRETKEY9";
+    house(); house();
+    assert.equal(warnings.length, 1, "said once");
+    assert.ok(warnings[0]!.includes(NAME) && !warnings[0]!.includes("SECRETKEY9"));
+  });
+
+  it("MERRYMEN_RPC_FAILOVER=off asks no reserve either", async (t) => {
+    process.env.MERRYMEN_RPC_FAILOVER = "off";
+    t.after(() => { delete process.env.MERRYMEN_RPC_FAILOVER; });
+    behaviour.set(HOUSE, "quota");
+    await assert.rejects(readBlock(house()));
+    assert.deepEqual([count(RESERVE), count(PUBLIC)], [0, 0]);
+  });
+});
+
+describe("what the heartbeat hears of the chain", () => {
+  const chainWord = () => outside.report().wrong.find((w) => w.what === "chain")?.why ?? "well";
+  beforeEach(() => { outside.well("chain"); });
+
+  it("one refusal that another endpoint took over is not trouble", async () => {
+    const c = house();
+    await readBlock(c);
+    behaviour.set(HOUSE, "429");
+    assert.equal(await readBlock(c), 16n);
+    assert.deepEqual([chainWord(), outside.report().uses.chain], ["well", "house"]);
+  });
+
+  it("a minute in which nobody answered is, and the first answer ends it", async () => {
+    behaviour.set(HOUSE, "dead"); behaviour.set(PUBLIC, "dead");
+    const c = house();
+    for (let i = 0; i < 4; i++) await assert.rejects(readBlock(c));
+    assert.equal(chainWord(), "well", "four failures in one moment are one moment");
+    skew = 61_000;
+    await assert.rejects(readBlock(c));
+    assert.deepEqual([chainWord(), outside.report().uses.chain], ["unreadable", "none"]);
+    behaviour.clear();
+    skew += ERROR_HOLD_MS + 1;
+    await readBlock(c);
+    assert.equal(chainWord(), "well");
+  });
+
+  it("EVERY CALL TO AN ADDRESS SOMEBODY PAYS FOR IS COUNTED, for an hour, and the chain's own is not", async () => {
+    const c = house();
+    await Promise.all([readBlock(c), c.getCode({ address: `0x${"1".repeat(40)}` }), c.getGasPrice()]);
+    assert.equal(count(HOUSE), 1, "one request");
+    assert.equal(outside.report().uses.chainReads, 3, "three calls: what a provider bills");
+    behaviour.set(HOUSE, "quota");
+    await readBlock(c);
+    assert.equal(outside.report().uses.chainReads, 4, "the refused one too, the public one not");
+    const hour = new LastHour();
+    assert.equal(hour.add(5, 0), 5);
+    assert.equal(hour.add(1, 59 * 60_000), 6);
+    assert.equal(hour.add(1, 61 * 60_000), 2);
   });
 });
 

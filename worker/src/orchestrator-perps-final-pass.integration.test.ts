@@ -364,7 +364,7 @@ describe("wiring no reconcile() pass reaches", () => {
   });
 
   it("the main loop refreshes the fleet feed, and the drain stops it before children are signalled", () => {
-    assert.match(source, /\n\s+await refreshPerpsFeed\(\);/);
+    assert.match(source, /\n\s+await steps\.run\("the perps feed", async \(\) => \{ await refreshPerpsFeed\(\); \}, STEP_WAIT_MS\);/);
     assert.match(source, /onDrainBeforeChildren\("perps feed",/);
   });
 });

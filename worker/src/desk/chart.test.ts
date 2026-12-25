@@ -10,7 +10,7 @@ const HOUR = 3600;
 
 /** A coin whose price goes by `drift` an hour, with a wave in it, so that it has levels to name. */
 async function coin(name: string, drift: number): Promise<CoinMeasure> {
-  const bars = [];
+  const bars: Awaited<ReturnType<DeskReads["hourly"]>>["bars"] = [];
   let p = 0.0098;
   for (let i = 0; i < 168; i++) {
     const open = p;

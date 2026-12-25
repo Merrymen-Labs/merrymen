@@ -62,7 +62,7 @@ describe("the room's key never reaches a child", () => {
 });
 
 describe("the pass is started, never awaited, and only when the fleet is not halted", () => {
-  it("startGroupChatPass() is called once, as a bare statement, after `await runNewsPass();` in the not-halted branch", () => {
+  it("startGroupChatPass() is called once, as a bare statement, after the news step in the not-halted branch", () => {
     const loop = fn("runOrchestrator");
     const sites = callsTo(AST, "startGroupChatPass");
     assert.equal(sites.length, 1, "one call site");
@@ -79,7 +79,7 @@ describe("the pass is started, never awaited, and only when the fleet is not hal
       "inside the else of `if (haltRequested())`, so FLEET_HALT silences the room too",
     );
 
-    const news = branch.statements.findIndex((s) => s.getText() === "await runNewsPass();");
+    const news = branch.statements.findIndex((s) => /^await steps\.run\("the news", async \(\) => \{ await runNewsPass\(\); \}, STEP_WAIT_MS\);$/.test(s.getText()));
     assert.ok(news >= 0, "the news pass is in the same branch");
     assert.ok(news < branch.statements.indexOf(stmt), "after the news pass, so the mirror has landed the fills the room calls");
   });

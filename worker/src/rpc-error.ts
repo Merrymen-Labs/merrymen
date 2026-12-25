@@ -259,6 +259,22 @@ export function classifyRpcError(e: unknown): RpcErrorVerdict {
   return { kind: "other", retryable: false, detail };
 }
 
+/**
+ * WHOSE TROUBLE IS IT, for a service we pay for (the bundler, the sponsor of
+ * the network fees): it `refused` us (the key, the plan, an unpaid bill), it is
+ * `unreachable` (away, too slow, asked too often), or null: it answered, and
+ * what it said is about the operation and not about us.
+ */
+export function serviceTrouble(e: unknown): "refused" | "unreachable" | null {
+  const { kind } = classifyRpcError(e);
+  if (kind === "quota-exhausted") return "refused";
+  const err = e as { status?: unknown; cause?: { status?: unknown } } | null;
+  const status = Number(err?.status ?? err?.cause?.status);
+  if ([401, 402, 403, 404, 410].includes(status)) return "refused";
+  if (status >= 400 && status < 500 && status !== 408 && status !== 429) return null;
+  return kind === "transport" || kind === "timeout" || kind === "rate-limited" || kind === "declined" ? "unreachable" : null;
+}
+
 /** Base delay for the nth retry (0-indexed), exponential and jittered. */
 export function backoffMs(attempt: number, baseMs = 500, capMs = 30_000): number {
   const exp = Math.min(capMs, baseMs * 2 ** Math.max(0, attempt));
