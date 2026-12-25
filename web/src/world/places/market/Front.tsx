@@ -14,6 +14,7 @@ import { SPAN_WORD } from "./rows";
 import { Sky, SKY, type Above, type Thing } from "./Sky";
 import { LISTS, useMarket, type ListId } from "./useMarket";
 import { MARKET } from "./words";
+import { leaveTrail } from "./trail";
 
 const IDS = Object.keys(LISTS) as ListId[];
 /** How they last sorted it, for as long as the tab is open. */
@@ -44,6 +45,8 @@ export function Front({ list }: { list: ListId }) {
     // Coins without a price stay up there unlit, among the stocks that have one.
     const dark = DARK.slice(0, wide ? 3 : 2); return priced.length ? { things: [...of(priced, "h24", dark.length), ...dark], lit: true, above: today } : { things: [], lit: false, above: null };
   }, [list, market, coins, span, wide, holds, say]);
+
+  useEffect(() => { leaveTrail(list === "trending" ? coins.map((r) => r.id) : list === "bought" ? [...market.bought.rows.map((r) => r.id), ...market.bought.coins.flatMap((c) => c.id ?? [])] : market[list].rows.map((r) => r.id)); }, [list, coins, market]);
 
   const at: At = { market, nowMs, say };
   return <>

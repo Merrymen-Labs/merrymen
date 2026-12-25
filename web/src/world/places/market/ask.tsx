@@ -1,0 +1,77 @@
+"use client";
+/**
+ * CAN MY AGENT BUY IT? One sentence, one remedy, and then the ask. Nothing here buys: the bow puts a question on the yes
+ * card, and only a yes on that card sends an order. There is no ask by a name that something else has, from an old
+ * price, or for what is in none of our lists.
+ */
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useFrame, useOwner } from "../../frame/frame";
+import { Arrow, Bow, Face, Gold, Plate, Quill, Say } from "../../kit";
+import { amount } from "../../logic/amount";
+import { useLooks } from "../../logic/looks";
+import { SHARED_NAME } from "../../logic/shared-name";
+import { OrderCard, OrderReceipt } from "../../parts/order";
+import { cents, storiesIn } from "../../parts/order-facts";
+import { setting } from "../home/hills/may-sell";
+import { remedyOf, useCanBuy, usePutOn } from "./can";
+import { sizesUpTo, type NoAsk } from "./coin-read";
+import type { CoinWords } from "./facts";
+
+const LOCAL: Record<Exclude<NoAsk, "shared">, Parameters<CoinWords>[0]> = { energy: "whyEnergy", dollars: "whyDollars", unlisted: "whyUnlisted", old: "whyOld", price: "whyPrice", ticker: "whyTicker", watch: "whyWatch" };
+/** What no server has to be asked for. */
+const CERTAIN = new Set<NoAsk>(["energy", "dollars", "shared"]);
+/** When each coin was last asked for in this visit, so that the receipt of another one of the same name never stands here. */
+const askedAt = new Map<string, number>();
+
+export function Ask({ id, coin, may, stock, halted, slug, say }: { id: string; /** What a person calls it, or null. */ coin: string | null; may: { symbol: string | null; why: NoAsk | null }; /** Its ticker on our own list of stocks. */ stock: string | null; halted: boolean; slug: string | null; say: CoinWords }) {
+  const o = useOwner(), { go } = useFrame(), { account, chat } = o, session = account?.session ?? null, exists = account?.status.exists === true || !!o.mine, owner = !account ? null : session?.hosted ? session.address : "here";
+  const name = o.mine?.name ?? o.stoppedAgent?.name ?? say("yourAgent"), had = exists || !!o.stoppedAgent, { can, again } = useCanBuy(id, had ? owner : null), look = useLooks([slug]);
+  const who = !account ? "unread" : owner === null ? "out" : !had ? "none" : "agent";
+  const talk = () => { o.setChatDraft(coin ? say("aboutText", { coin, address: id }) : say("aboutNoName", { address: id })); go("/agent"); }, about = <p className="mk-about"><Gold small onPress={talk}>{say("about", { name })}</Gold></p>;
+  const head = <Say as="h2" size="s">{say(who === "agent" ? "can" : "canAny", { name })}</Say>;
+  if (who === "unread") return <section className="mk-can"><div className="mk-can-say">{head}<p>{say("looking")}</p></div></section>;
+  if (who !== "agent") return <section className="mk-can"><div className="mk-can-say">{head}<p>{say(who === "out" ? "out" : "noAgent")} <Gold href="/create">{say("connect")}</Gold></p></div></section>;
+
+  const said = can.is === "said" ? can.can : null, certain = may.why !== null && CERTAIN.has(may.why), open = may.symbol !== null && !halted && (can.is === "unread" || (said !== null && said.can !== "no"));
+  const local = may.why === null ? null : may.why === "shared" ? SHARED_NAME : say(LOCAL[may.why]);
+  const words: ReactNode = certain ? local : halted ? say("whyHalted") : can.is === "wait" || can.is === "out" ? say("looking") : can.is === "unread" ? <>{say("notChecked")} {open ? `${say("onAsk")} ` : ""}<Gold small onPress={again}>{say("again")}</Gold></> : <>{said!.say}{said!.can !== "no" && local ? ` ${local}` : ""}</>;
+  return <section className="mk-can" aria-label={say("can", { name })}>
+    <div className="mk-can-say" data-face="">{slug ? <Face slug={slug} look={look(slug)} size={58} /> : null}<div>{head}<p role="status">{words}</p></div></div>
+    {said && said.can === "no" && !certain && !halted ? <Remedy can={said} id={id} owner={owner === "here" ? null : owner} stock={stock} href={o.resignHref} again={again} say={say} /> : null}
+    {open && may.symbol ? <HowMuch id={id} symbol={may.symbol} coin={coin} name={name} say={say} /> : null}
+    <Receipts id={id} symbol={may.symbol} />
+    {about}
+  </section>;
+}
+
+/** One gold word or one plate: whatever would change the answer. */
+function Remedy({ can, id, owner, stock, href, again, say }: { can: Parameters<typeof remedyOf>[0]; id: string; owner: string | null; stock: string | null; href: string; again: () => void; say: CoinWords }) {
+  const { chat } = useOwner(), what = remedyOf(can, href), sign = can.fix === "list-and-sign", it = usePutOn(owner, () => { chat.refreshSettings(); if (!sign) again(); });
+  if (it.put) return <p className="mk-fix" role="status">{say(what?.do === "basket" ? "allowedBasket" : sign ? "allowed" : "allowedList")} {sign ? <Gold href={href}>{say("fixSign")}</Gold> : null}</p>;
+  if (!what) return null; if (what.do === "go") return <p className="mk-fix"><Gold href={what.href}>{say(what.word)}</Gold></p>;
+  if (what.do === "unread") return <p className="mk-fix">{say("tokenUnread")} <Gold small onPress={again}>{say("again")}</Gold></p>;
+  const press = () => { if (what.do === "list") it.press({ coin: { symbol: what.coin.symbol, address: id, decimals: what.coin.decimals } }); else if (stock) it.press({ basket: stock }); };
+  return <div className="mk-fix"><Plate onPress={press} busy={it.busy}>{it.busy ? say("allowing") : say(what.do === "basket" ? "allowBasket" : "allow")}</Plate>{sign ? <p className="mk-small">{say("allowNote")}</p> : null}{it.error !== null ? <p className="mk-fix-no" role="alert">{it.error || say("notAllowed")}</p> : null}</div>;
+}
+
+/** The loved row of numbers over an arrow, and the bow that asks. */
+function HowMuch({ id, symbol, coin, name, say }: { id: string; symbol: string; coin: string | null; name: string; say: CoinWords }) {
+  const o = useOwner(), { chat } = o, asked = useRef(false); useEffect(() => { if (asked.current || (chat.ceiling !== null && chat.settings !== null)) return; asked.current = true; chat.refreshSettings(); }, [chat]);
+  // Both limits hold: what one order from here may be, and what was signed for one trade. Nought is "no limit", null is "not read".
+  const signed = o.perTrade, most = chat.ceiling === null ? null : chat.ceiling === 0 ? signed ?? 0 : signed ? Math.min(chat.ceiling, signed) : chat.ceiling, usual = Number(setting(chat.settings, "buyPerTickUsdg")), { sizes, start } = useMemo(() => sizesUpTo(most, Number.isFinite(usual) ? usual : null), [most, usual]);
+  const [picked, pick] = useState<number | null | undefined>(undefined), much = picked === undefined ? start : picked, [typed, type] = useState("");
+  const p = chat.proposal, open = p?.id === "buy" && String(p.args.address ?? "").toLowerCase() === id; if (open || (p && chat.confirming && p.id === "buy")) return <div className="mk-card"><OrderCard /></div>;
+  const ask = () => { if (much === null) return; askedAt.set(id, Date.now()); chat.setProposal({ id: "buy", args: { symbol, usdgAmount: cents(much), address: id, name: coin ?? symbol } }); };
+  return <div className="mk-ask">
+    {sizes.length ? <Arrow value={much} stops={sizes} onChange={pick} format={amount} label={say("howMuch")} min={0.01} max={most ? most : undefined} />
+      : <Quill short value={typed} onChange={(t) => { type(t); const n = Number(t.replace(",", ".")); pick(t.trim() && Number.isFinite(n) && n >= 0.01 ? n : null); }} label={say("howMuch")} inputMode="decimal" max={9} />}
+    <Bow onDraw={ask} disabled={much === null} why={much === null ? say("noAmount") : undefined} deafMs={340}>{much === null ? say("askNone", { name }) : say("ask", { name, usd: amount(much) })}</Bow>
+    <p className="mk-small">{say("askSaid")}</p>
+  </div>;
+}
+
+/** What became of an order that was asked for on this page. */
+function Receipts({ id, symbol }: { id: string; symbol: string | null }) {
+  const { chat } = useOwner(), story = useMemo(() => storiesIn(chat.messages).at(-1) ?? null, [chat.messages]), at = askedAt.get(id);
+  return at !== undefined && story?.asked && story.placed && (story.placed.at ?? 0) >= at - 1000 && story.asked.coin.toUpperCase() === symbol ? <OrderReceipt /> : null;
+}

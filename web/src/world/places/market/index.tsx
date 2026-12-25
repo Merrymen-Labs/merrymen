@@ -5,12 +5,13 @@ import { useFrame, useOwner } from "../../frame/frame";
 import { useGuest } from "../../frame/him";
 import { draftLook } from "../../logic/looks";
 import { lookOf, type Look } from "../../look";
+import { Coin } from "./Coin";
 import { Front } from "./Front";
 import { listOf } from "./useMarket";
 
 export default function Market() {
   const { here } = useFrame(); useSomebody();
-  return <Front list={listOf(here.open ?? "")} />;
+  return here.page === "coin" ? <Coin id={here.id ?? ""} /> : <Front list={listOf(here.open ?? "")} />;
 }
 
 /** Whoever has no agent yet sees the one they were dressing leaning on the rail; before that, somebody. */
