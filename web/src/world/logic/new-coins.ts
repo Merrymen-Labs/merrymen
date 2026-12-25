@@ -21,7 +21,7 @@ export interface NewCoins {
 export const NEW_COIN_VAULT = "the vault for new coins";
 /** And its past: which coins it gave back to the account, when a way out broke off after that step. */
 export const NEW_COIN_PAST = "what the vault for new coins gave back";
-export const ofNewCoins = (label: string) => label === NEW_COIN_VAULT || label.endsWith(` in ${NEW_COIN_VAULT}`);
+export const ofNewCoins = (label: string) => label === NEW_COIN_VAULT || label === NEW_COIN_PAST || label.endsWith(` in ${NEW_COIN_VAULT}`);
 
 /**
  * Where to look for it: the vault that a permission of this very account names,

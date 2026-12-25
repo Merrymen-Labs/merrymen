@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -46,8 +46,10 @@ class Chain {
   /** What is said to lie in the account, where that is not the truth. Null: no answer. */
   says: (token: string, truth: bigint) => bigint | null = (_, truth) => truth;
   /** What the vaults wrote down when they gave something back, and whether anybody lets it be read. */
-  past: { vault: string; token: string; raw: bigint }[] = [];
-  deaf = false;
+  past: { vault: string; token: string; raw: bigint; block?: bigint }[] = [];
+  /** True: of nobody. An address: of this one. */
+  deaf: boolean | string = false;
+  head = 1n;
   /** Whether the relay in front of the bundler carries a vault's `recover`. */
   relayed = true;
   ops: { to: string; data: Hex; value: bigint }[][] = [];
@@ -159,10 +161,12 @@ const server = createServer((req, res) => {
         case "eth_getBalance": return ok(hex(chain.eth));
         case "eth_gasPrice": return ok(hex(10n ** 9n));
         case "eth_getLogs": {
-          if (chain.deaf) return no("this range is too wide", undefined, -32602);
+          const q = params[0] as { address: string; fromBlock: Hex; toBlock: Hex }, from = BigInt(q.fromBlock), to = BigInt(q.toBlock);
+          if (chain.deaf === true || chain.deaf === q.address.toLowerCase() || to - from >= 10_000_000n) return no("this range is too wide", undefined, -32602);
           const at = (params[0] as { address: string }).address.toLowerCase(), hash = `0x${"ab".repeat(32)}`;
-          return ok(chain.past.filter((p) => p.vault === at).map((p, i) => ({ address: at, topics: [at === NEW_VAULT ? toEventSelector("Recovered(address,uint256)") : CLASS_SWEPT_TOPIC, word("address", p.token)], data: word("uint256", p.raw), blockNumber: "0x1", blockHash: hash, transactionHash: hash, transactionIndex: "0x0", logIndex: hex(BigInt(i)), removed: false })));
+          return ok(chain.past.filter((p) => p.vault === at && (p.block ?? 1n) >= from && (p.block ?? 1n) <= to).map((p, i) => ({ address: at, topics: [at === NEW_VAULT ? toEventSelector("Recovered(address,uint256)") : CLASS_SWEPT_TOPIC, word("address", p.token)], data: word("uint256", p.raw), blockNumber: "0x1", blockHash: hash, transactionHash: hash, transactionIndex: "0x0", logIndex: hex(BigInt(i)), removed: false })));
         }
+        case "eth_blockNumber": return ok(hex(chain.head));
         case "eth_getBlockByNumber": return ok({ number: "0x1", baseFeePerGas: "0x1", timestamp: "0x1", hash: `0x${"ef".repeat(32)}` });
         default: return ok("0x1");
       }
@@ -379,6 +383,37 @@ describe("a way out that broke off after a vault's step", () => {
   });
 });
 
+describe("what is on no list and was shown", () => {
+  it("IS NAMED when the past it was found in cannot be read at the press, whichever vault's past that is", async () => {
+    for (const vault of [NEW_VAULT, CLASS_VAULT]) {
+      chain = new Chain().put(coin(1), ACCOUNT, 700n).put(USDG, ACCOUNT, 9n);
+      chain.past.push({ vault, token: coin(1), raw: 700n });
+      const shown = (await planRecovery({ ...base, newCoinVault: { vault: NEW_VAULT } })).balances.map((b) => b.symbol);
+      assert.deepEqual(shown, ["USDG", shortAddress(coin(1))]);
+      chain.deaf = vault;
+      const done = await fetchAll({ shown });
+      assert.deepEqual([done.skipped.map((s) => s.symbol), done.nativeSweptWei, chain.of(USDG, HOME), chain.of(coin(1), ACCOUNT)], [[shortAddress(coin(1))], 0n, 9n, 700n]);
+    }
+  });
+
+  it("dollars that were spent since the look are not said to be there, though that past cannot be read", async () => {
+    chain = new Chain().put(coin(1), NEW_VAULT, 700n);
+    chain.deaf = true;
+    const done = await fetchAll({ shown: ["USDG"] });
+    assert.deepEqual([nowhere(), done.skipped], [[], []]);
+    assert.ok(done.nativeSweptWei > 0n);
+  });
+
+  it("is still known a hundred days later, and a coin that was only traded there is not asked for", async () => {
+    chain = new Chain().put(coin(1), ACCOUNT, 700n).put(coin(2), ACCOUNT, 5n);
+    chain.head = 88_000_000n;
+    chain.past.push({ vault: NEW_VAULT, token: coin(1), raw: 700n, block: 2_000_000n }, { vault: NEW_VAULT, token: coin(2), raw: 5n, block: 78_000_000n });
+    const plan = await planRecovery({ ...base, newCoinVault: { vault: NEW_VAULT } });
+    assert.deepEqual([plan.balances.map((b) => b.symbol).sort(), plan.unreadable], [[shortAddress(coin(1)), shortAddress(coin(2))].sort(), []]);
+    assert.match(readFileSync(new URL("./recover.ts", import.meta.url), "utf8"), /passed\.push\(\.\.\.scan\.events\.filter\(\(e\) => e\.kind === "swept"\)/);
+  });
+});
+
 describe("the look after the vaults' steps", () => {
   /** The first answer is the truth, and the next ones come from an address that is some blocks behind. */
   const behind = (token: string, arrived: bigint, before: bigint, times: number) => {
@@ -401,7 +436,15 @@ describe("the look after the vaults' steps", () => {
     chain.says = behind(coin(1), 700n, 0n, 99);
     const done = await fetchAll();
     assert.deepEqual([nowhere(), done.skipped.map((s) => s.symbol), done.nativeSweptWei], [[`${coin(1)}@${ACCOUNT.toLowerCase()}`], [shortAddress(coin(1))], 0n]);
-    assert.match(done.skipped[0]!.reason, /your account does not show it yet\. Take money out once more for it/);
+    assert.match(done.skipped[0]!.reason, /^it has left the vault, but your account does not show it yet\. Take money out once more for it/);
+  });
+
+  it("nor does a part of it stay without a word", async () => {
+    chain = new Chain().put(USDG, NEW_VAULT, 50n).put(USDG, ACCOUNT, 20n);
+    chain.says = behind(USDG, 70n, 20n, 99);
+    const done = await fetchAll();
+    assert.deepEqual([chain.of(USDG, HOME), chain.of(USDG, ACCOUNT), done.nativeSweptWei, done.skipped.map((s) => s.symbol)], [20n, 50n, 0n, ["USDG"]]);
+    assert.match(done.skipped[0]!.reason, /^a part of it has left the vault/);
   });
 
   it("DOLLARS THAT ARE READ AFTER ALL GO, and then nothing is said to stay for them", async () => {

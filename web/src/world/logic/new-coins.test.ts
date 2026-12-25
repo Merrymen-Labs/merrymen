@@ -46,7 +46,7 @@ describe("what was found", () => {
     const engine = readFileSync(new URL("../../../../worker/src/recover.ts", import.meta.url), "utf8");
     assert.ok(engine.includes(`unreadable.push("${NEW_COIN_VAULT}")`) && engine.includes(`unreadable.push(\`\${symbol} in ${NEW_COIN_VAULT}\`)`));
     assert.ok(engine.includes(`const GAVE_BACK = "${NEW_COIN_PAST}"`) && engine.includes("unreadable.push(GAVE_BACK)"));
-    assert.deepEqual([NEW_COIN_VAULT, `USDG in ${NEW_COIN_VAULT}`, "USDG", "class vault", "ETH"].map(ofNewCoins), [true, true, false, false, false]);
+    assert.deepEqual([NEW_COIN_VAULT, NEW_COIN_PAST, `USDG in ${NEW_COIN_VAULT}`, "USDG", "class vault", "ETH"].map(ofNewCoins), [true, true, true, false, false, false], "the ETH of an account may leave although nobody could read that vault's past");
   });
 });
 
