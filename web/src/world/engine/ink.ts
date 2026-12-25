@@ -76,7 +76,7 @@ export class Light {
     uShade: { value: new Color("#a897d6") },
     /** The line of light on the far side. */
     uRimTo: { value: new Vector3(0.7, 0.35, -0.62).normalize() },
-    uRim: { value: new Color("#ffb27a") },
+    uRim: { value: new Color("#ffb070") },
     uInk: { value: new Color("#1a1020") },
     /** Everything is washed a little towards this: evening, night, a lamp. */
     uAir: { value: new Vector4(1, 0.5, 0.35, 0) },
@@ -190,8 +190,8 @@ export function skinInk(body: Body, dye: Dye, face: Texture | null, light: Light
           if (!on && hair > 0.5 && vB.z > uFaceZ - 0.012) { vec3 r = normalize(vB - uFaceEye); if (r.z < -0.35) { vec3 p = vB + r * ((uFaceZ - vB.z) / r.z); q = vec2((p.x - uFace.x) / uFace.z + 0.5, (uFace.y - p.y) / uFace.w); much = uSee; } }
           if (much > 0.0 && inside(q)) { vec4 f = texture2D(tFace, q); vec3 fc = f.rgb / max(f.a, 0.004); o = mix(o, fc * fc * mix(mix(uShade, vec3(1.0, 0.82, 0.8), 0.5), vec3(1.04, 1.02, 1.0), lit), f.a * much); }
         }
-        float edge = 1.0 - max(dot(n, e), 0.0), rim = smoothstep(0.52, 0.62, edge * (0.55 + 0.75 * max(dot(n, uRimTo), 0.0))) * smoothstep(-0.05, 0.3, dot(n, uRimTo));
-        o = mix(o, o * 0.45 + uRim * (0.35 + 0.65 * sqrt(max(c, 0.0))), rim * (on ? 0.45 : 0.75 * (1.0 - ball * (1.0 - smoothstep(0.55, 0.8, 1.0 - dot(from, normalize(uFaceEye - vB)))))));
+        float edge = 1.0 - max(dot(n, e), 0.0), rim = smoothstep(0.43, 0.52, edge * (0.5 + 0.85 * max(dot(n, uRimTo), 0.0))) * smoothstep(-0.05, 0.3, dot(n, uRimTo));
+        o = mix(o, o * 0.42 + uRim * (0.42 + 0.68 * sqrt(max(c, 0.0))), rim * (on ? 0.5 : 0.85 * (1.0 - ball * (1.0 - smoothstep(0.55, 0.8, 1.0 - dot(from, normalize(uFaceEye - vB)))))));
         // Bright colours lean over instead of burning out.
         float top = max(max(o.r, o.g), o.b); if (top > 0.8) { float to = 0.8 + 0.2 * (1.0 - exp((0.8 - top) / 0.2)); float x = (top - to) * 0.24; o = o * to / top + x * vec3(0.15 * step(o.r, o.b), o.r > o.b ? 0.9 : 0.6, 0.3); }
         o = mix(o, uAir.rgb, uAir.a);

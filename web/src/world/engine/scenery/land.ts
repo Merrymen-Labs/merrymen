@@ -5,7 +5,8 @@
  */
 import { Color, Group, Mesh, Vector3, type Object3D } from "three";
 import type { Light } from "../ink";
-import { Air, field, flame, foliage, glow, inkLine, meadow, paint, sparks } from "../paper";
+import { Air, field, flame, foliage, glow, inkLine, meadow, paint, petals, sparks, type Blade } from "../paper";
+import { flowers, hatch, hearth, lantern, pennant, tent } from "../props";
 import { noise, seeded, Shape } from "../shape";
 
 const ss = (x: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -30,6 +31,10 @@ export const trodden = (x: number, z: number) => 1 - ss(Math.abs(z - way(x)) / w
 const TURF: [string, string, string] = ["#4f3380", "#66408a", "#834a90"], DUST: [string, string] = ["#dba695", "#f6d9b6"];
 export function turf(x: number, z: number): string { const k = 0.5 + 0.5 * noise(x * 0.5 + 3, z * 0.7), far = ss(-z, 1, 9); return blend(blend(TURF[0], TURF[2], k * 0.8 + 0.1), "#8b4f94", far * 0.55); }
 
+/** The doors down to the money: behind the path, a step to the right. */
+export const HATCH: [number, number] = [0.56, -0.66];
+const dim = (m: Mesh, k: number) => { (m.material as unknown as { uniforms: { uMuch: { value: number } } }).uniforms.uMuch.value = k; return m; };
+
 export type Spot = { id: string; at: Vector3; r: number };
 
 export class Land {
@@ -37,7 +42,7 @@ export class Land {
   readonly spots: Spot[] = [];
   /** Things that are moved so that they stand well in a narrow picture and in a wide one. */
   private oakG!: Group; private fireG!: Group; private tentG!: Group;
-  private readonly lights: Object3D[] = []; private readonly fires: Mesh[] = []; private readonly blades: Mesh[] = [];
+  private readonly fires: Mesh[] = []; private readonly blades: Mesh[] = [];
   private readonly parts: { g: Group; x0: number; x1: number; y0: number }[] = [];
   constructor(private readonly light: Light, readonly air: Air) {
     this.hills(); this.floor(); this.earth(); this.oak(); this.afar(); this.near();
@@ -71,27 +76,25 @@ export class Land {
     const s = new Shape(0), X0 = -14, X1 = 14, Z0 = -11.6;
     s.sheet(110, 34, (u, v) => { const x = X0 + (X1 - X0) * u, z = EDGE + (Z0 - EDGE) * (v ** 1.7); return [x, ground(x, z), z]; }, "#ffffff");
     const m = new Mesh(s.geometry(), field(this.light, this.air, { path: PATH, patches: TURF, dust: DUST })); m.renderOrder = -4; this.group.add(m);
-    // Blades: thick where he lives, thin along the way, none on the path.
-    const lay = (x0: number, x1: number, much: number, seed: number) => {
-      const r = seeded(seed), out: Parameters<typeof meadow>[2] = [];
-      for (let i = 0; i < much; i++) {
-        const near = r(), z = EDGE - 0.02 - (near ** 1.9) * 7.5, x = x0 + r() * (x1 - x0), k = trodden(x, z); if (r() < k * 1.25 || (k > 0.35 && r() < 0.9)) continue;
-        // It grows in clumps with calm ground between them, and only some clumps stand where the last light gets to.
-        const clump = noise(x * 1.5 + 11, z * 1.9), front = ss(z, 0.7, EDGE); if (clump < -0.12 && r() < 0.86 - front * 0.5) continue; if (Math.hypot((x + 0.62) / 0.3, (z - 0.92) / 0.3) < 1) continue;
-        const gold = ss(noise(x * 0.42 - 3, z * 0.5 + 1), -0.15, 0.55), base = turf(x, z), t = r(), h = (0.07 + 0.13 * r()) * (1 - k * 0.6) * (1 + front * 0.5) * (1 + ss(-z, 1, 6) * 0.5) * (0.72 + 0.55 * ss(clump, -0.1, 0.6));
-        const tip = t < 0.975 ? blend(blend(base, "#d77fae", 0.38 + r() * 0.2), "#ffbd7e", gold * (0.35 + 0.55 * t)) : "#8fd9b6";
-        out.push({ x, y: ground(x, z) - 0.008, z, h, w: 0.017 + r() * 0.017 + (z < -2 ? 0.014 : 0), root: blend(base, "#2f1b57", 0.22), tip });
+    // Grass grows in tufts, and tufts in patches with calm ground between them. A blade begins in the colour of the
+    // ground it stands on, so only its lit end is seen: that is how a meadow is painted.
+    const lay = (x0: number, x1: number, tufts: number, seed: number) => {
+      const r = seeded(seed), out: Blade[] = [];
+      for (let i = 0; i < tufts; i++) {
+        const near = r(), z = EDGE - 0.03 - near ** 1.7 * 8, x = x0 + r() * (x1 - x0), k = trodden(x, z); if (k > 0.3 || r() < k * 2) continue;
+        const patch = noise(x * 0.9 + 11, z * 1.3), front = ss(z, 0.75, EDGE), rim = ss(k, 0.02, 0.2); if (patch < -0.05 && r() < 0.8 - front * 0.7 - rim * 0.3) continue; if (Math.hypot((x - HATCH[0]) / 0.42, (z - HATCH[1]) / 0.34) < 1) continue;
+        const gold = ss(noise(x * 0.42 - 3, z * 0.5 + 1), -0.2, 0.5), base = turf(x, z), deep = ss(front, 0.25, 1), n = 4 + Math.floor(r() * 4), tall = (0.075 + 0.085 * r()) * (1 - rim * 0.45) * (1 + front * 0.75) * (1 + ss(-z, 1.5, 7) * 0.7) * (0.75 + 0.5 * ss(patch, -0.1, 0.6)), wide = 0.016 + front * 0.006 + ss(-z, 1.5, 6) * 0.014;
+        const lit = blend(blend(base, "#e08aa6", 0.42), "#ffc286", gold * 0.62), tip = blend(lit, "#3d2560", deep * 0.72), root = blend(base, "#38205c", 0.06 + deep * 0.6);
+        for (let j = 0; j < n; j++) { const q = n > 1 ? (j / (n - 1) - 0.5) * 2 : 0, a = q >= 0 ? 0 : Math.PI, bx = x + q * 0.026 + (r() - 0.5) * 0.012, bz = z + (r() - 0.5) * 0.03; out.push({ x: bx, y: ground(bx, bz) - 0.006, z: bz, h: tall * (1 - 0.34 * Math.abs(q)) * (0.82 + r() * 0.3), w: wide * (0.8 + r() * 0.4), turn: a + (r() - 0.5) * 1.3, lean: Math.abs(q) * 0.72 + r() * 0.16, root, tip: blend(tip, r() < 0.5 ? lit : base, r() * 0.28) }); }
       }
       const g = new Group(); g.add(meadow(this.light, this.air, out)); this.blades.push(g.children[0] as Mesh); this.group.add(g); this.parts.push({ g, x0, x1, y0: -3 });
     };
-    lay(-3.6, 3.6, 5200, 21); lay(-13, -3.6, 5600, 22); lay(3.6, 13, 5600, 23);
-    // Small flowers and stones where the eye rests.
-    const f = new Shape(0.003), r = seeded(77);
-    for (let i = 0; i < 90; i++) {
-      const x = (r() - 0.5) * 25, z = EDGE - 0.08 - r() ** 1.5 * 3.4; if (trodden(x, z) > 0.12) continue; const h = 0.09 + r() * 0.12, y = ground(x, z), col = ["#fff3dc", "#ffc93c", "#ff9fb8", "#c7b6ff"][Math.floor(r() * 4)]!;
-      f.sway = 0; f.down(x, y, z, 0, r() * 6, 0); f.stick(0.004, 0.003, h, "#3f6b5c", 4); for (let k = 0; k < 5; k++) f.down(Math.cos(k * 1.2566) * 0.014, h + 0.003, Math.sin(k * 1.2566) * 0.014, 0.4, -k * 1.2566, 0.35).ball(0.0125, col, 5, 4).up(); f.down(0, h + 0.008, 0).ball(0.009, "#ffb13c", 5, 4).up(); f.up();
-    }
-    for (let i = 0; i < 46; i++) { const x = (r() - 0.5) * 25, z = 0.36 * (r() < 0.5 ? -1 : 1) * (1 + r() * 0.7), q = 0.02 + r() * 0.045; if (z > 1.3) continue; f.down(x, ground(x, z) + q * 0.2, z, r() * 3, r() * 3, 0, 1, 0.68, 1).ball(q, blend("#8c78a8", "#d8c2cf", r()), 7, 5).up(); }
+    lay(-3.6, 3.6, 1500, 21); lay(-13, -3.6, 1500, 22); lay(3.6, 13, 1500, 23);
+    // Families of small flowers and a few stones, where the eye rests.
+    const wild = new Shape(0), r = seeded(77), kinds: [string, string][] = [["#fff3dc", "#ffb13c"], ["#ffd66b", "#e8783c"], ["#ffb3c4", "#fff0d8"], ["#d3c4ff", "#ffd66b"]];
+    for (let i = 0; i < 74; i++) { const x = (r() - 0.5) * 25, z = i % 3 ? -0.55 - r() ** 1.4 * 2.6 : 0.5 + r() * 0.5, c = kinds[Math.floor(r() * 4)]!; if (trodden(x, z) > 0.05 || Math.hypot(x - HATCH[0], z - HATCH[1]) < 0.36) continue; flowers(wild, x, z, ground, { n: 3 + Math.floor(r() * 5), colour: c[0], heart: c[1], seed: i + 3, size: 0.62 + r() * 0.42 }); }
+    this.solid(wild, this.group, { shadow: false });
+    const f = new Shape(0.003); for (let i = 0; i < 40; i++) { const x = (r() - 0.5) * 25, z = 0.36 * (r() < 0.5 ? -1 : 1) * (1 + r() * 0.6), q = 0.016 + r() * 0.034; if (z > 1.3) continue; f.down(x, ground(x, z) + q * 0.2, z, r() * 3, r() * 3, 0, 1.15, 0.66, 1).ball(q, blend("#8c78a8", "#d8c2cf", r()), 7, 5).up(); }
     this.solid(f, this.group, { ink: 1.1, shadow: false });
   }
 
@@ -109,55 +112,52 @@ export class Land {
     this.solid(s, g, { fog: 0 }); this.parts.push({ g, x0: -14, x1: 14, y0: 0 });
   }
 
-  /** The oak that goes up to the market. Seen from home it stands behind, to the right, its lanterns lit. */
+  /** The oak that goes up to the market. Its lanterns are lit from the first evening on. */
   private oak() {
     const g = (this.oakG = new Group()); this.group.add(g);
-    const s = new Shape(0.012), bark = (p: Vector3) => blend("#4b2c50", "#8a5560", 0.5 + 0.5 * noise(Math.atan2(p.x, p.z) * 3.2, p.y * 1.4)), y0 = 0;
-    s.rope([[0, y0 - 0.1, 0], [0.03, 0.8, 0.02], [-0.05, 1.7, 0], [0.05, 2.7, -0.02], [0, 4, 0], [0.05, 6.2, 0], [0, 8.4, 0]], (t) => 0.27 - t * 0.11 + 0.16 * Math.exp(-t * 26), bark as unknown as string, 11, 40);
-    for (const [a, l] of [[0.4, 0.5], [1.9, 0.42], [3.3, 0.55], [4.7, 0.46]] as const) s.rope([[Math.cos(a) * 0.14, y0 + 0.16, Math.sin(a) * 0.14], [Math.cos(a) * 0.32, y0 + 0.03, Math.sin(a) * 0.32], [Math.cos(a) * l, y0 - 0.05, Math.sin(a) * l]], (t) => 0.075 * (1 - t * 0.6), "#5b3657", 6, 7);
-    const limb = (y: number, a: number, l: number, up: number) => s.rope([[0, y, 0], [Math.cos(a) * l * 0.45, y + up * 0.35, Math.sin(a) * l * 0.45], [Math.cos(a) * l, y + up, Math.sin(a) * l]], (t) => 0.085 * (1 - t * 0.7), "#6b4159", 6, 8);
-    limb(2.0, 2.7, 1.25, 0.45); limb(2.35, 0.5, 1.2, 0.5); limb(2.7, 4.4, 1.1, 0.55); limb(3.1, 1.5, 0.9, 0.5);
-    this.solid(s, g, { ink: 1.3, shadow: false });
-    const leaf = { dark: "#3a2163", mid: "#8a3f7c", light: "#ff9d6a" };
+    const s = new Shape(0.01), bark = (p: Vector3) => blend("#4a2b52", "#9a5f62", ss(0.5 + 0.5 * noise(Math.atan2(p.x, p.z) * 3.4, p.y * 1.3), 0.35, 0.6));
+    s.rope([[0, -0.12, 0], [0.05, 0.6, 0.02], [-0.05, 1.35, 0], [0.04, 2.05, -0.03], [0.02, 2.95, 0]], (t) => 0.27 - t * 0.13 + 0.2 * Math.exp(-t * 15), bark as unknown as string, 12, 34);
+    for (const [a, l] of [[0.5, 0.56], [1.7, 0.44], [2.8, 0.58], [4.4, 0.4], [5.6, 0.5]] as const) s.rope([[Math.cos(a) * 0.2, 0.13, Math.sin(a) * 0.2], [Math.cos(a) * 0.36, 0.03, Math.sin(a) * 0.36], [Math.cos(a) * l, -0.06, Math.sin(a) * l]], (t) => 0.085 * (1 - t * 0.7), "#6b4059", 7, 8);
+    // A limb leaves from the side of the trunk and is thick where it leaves, or it looks stuck on.
+    const limb = (y: number, a: number, l: number, up: number) => { const c = Math.cos(a), z = Math.sin(a); s.rope([[c * 0.05, y - 0.16, z * 0.05], [c * l * 0.4, y + up * 0.22, z * l * 0.4], [c * l * 0.76, y + up * 0.62, z * l * 0.76], [c * l, y + up, z * l]], (t) => (0.075 * (1 - t * 0.68) + 0.1 * Math.exp(-t * 7)) * ss(t, -0.04, 0.12), "#80506a", 7, 12); };
+    limb(2.02, 0.12, 1.3, 0.62); limb(1.86, 2.95, 1.25, 0.72); limb(2.42, 5.9, 1.05, 0.72); limb(2.45, 3.5, 0.95, 0.8); limb(2.6, 1.6, 0.7, 0.6);
+    this.solid(s, g, { ink: 1.4, shadow: false });
     g.add(foliage(this.light, this.air, [
-      { x: -1.15, y: 2.65, z: 0.35, r: 0.62 }, { x: -0.5, y: 3.05, z: 0.55, r: 0.66 }, { x: 0.25, y: 2.95, z: 0.6, r: 0.62 }, { x: 1.05, y: 2.95, z: 0.3, r: 0.68 }, { x: 0.55, y: 3.6, z: 0.25, r: 0.82 }, { x: -0.4, y: 3.75, z: 0.05, r: 0.84 }, { x: 1.3, y: 3.6, z: -0.15, r: 0.66 }, { x: -1.15, y: 3.35, z: -0.1, r: 0.66 },
-    ], { seed: 4, per: 40, size: 0.44, ...leaf, through: 0.5 }));
-    // Lanterns hang where the market is.
-    const lamp = new Shape(0.002), put: [number, number, number, string][] = [[-1.12, 2.02, 0.55, "#ffb347"], [-0.52, 2.3, 0.95, "#ff8f6b"], [0.98, 2.26, 0.72, "#ffd36b"]];
-    for (const [x, y, z, c] of put) { lamp.down(x, y, z); lamp.rope([[0, 0.10, 0], [0.01, 0.42, -0.03]], 0.004, "#2b1a33", 4, 3); lamp.pot([[0.02, -0.095], [0.062, -0.07], [0.078, 0], [0.062, 0.07], [0.02, 0.095]], c, 10); lamp.up(); const l = glow(this.air, c, 0.42, { flicker: 0.08 }); (l.material as unknown as { uniforms: { uMuch: { value: number } } }).uniforms.uMuch.value = 0.42; l.position.set(x, y, z); g.add(l); }
-    this.solid(lamp, g, { ink: 1.1, glow: 0.75 });
-    this.spots.push({ id: "market", at: new Vector3(), r: 0.8 }); this.parts.push({ g, x0: -1.5, x1: 5, y0: -3 });
+      { x: -1.3, y: 2.72, z: 0.2, r: 0.56 }, { x: -0.72, y: 2.98, z: 0.5, r: 0.6 }, { x: 0.02, y: 3.02, z: 0.62, r: 0.6 }, { x: 0.78, y: 2.94, z: 0.46, r: 0.62 }, { x: 1.38, y: 2.72, z: 0.12, r: 0.56 }, { x: 0.98, y: 3.46, z: 0.1, r: 0.72 }, { x: 0.22, y: 3.72, z: 0.2, r: 0.8 }, { x: -0.62, y: 3.56, z: 0.05, r: 0.74 }, { x: -1.22, y: 3.18, z: -0.15, r: 0.58 }, { x: 0.3, y: 4.1, z: -0.2, r: 0.52 },
+    ], { seed: 4, per: 34, size: 0.5, dark: "#3b2166", mid: "#8c3f7e", light: "#f58f6a", through: 0.34 }));
+    const lamp = new Shape(0.001), put: [number, number, number, string, number][] = [[-1.0, 1.98, 0.5, "#ffb347", 1.1], [-0.48, 2.2, 0.8, "#ff8f7b", 0.85], [0.62, 2.12, 0.74, "#ffe08a", 1], [1.2, 2.02, 0.4, "#ff9f5c", 1.15]];
+    for (const [x, y, z, c, k] of put) { lantern(lamp, x, y, z, c, k); const l = dim(glow(this.air, c, 0.5 * k, { flicker: 0.08 }), 0.4); l.position.set(x, y, z); g.add(l); }
+    this.solid(lamp, g, { ink: 1.1, glow: 0.62 });
+    this.spots.push({ id: "market", at: new Vector3(), r: 0.8 }); this.parts.push({ g, x0: -5, x1: 2, y0: -3 });
   }
 
-  /** Far off: a fire with somebody at it, and a lit tent. */
+  /** Far off: a fire with room round it, and a lit tent. */
   private afar() {
     const f = (this.fireG = new Group()), t = (this.tentG = new Group()); this.group.add(f, t);
-    const s = new Shape(0.01); for (let i = 0; i < 5; i++) s.down(0, 0.03, 0, 0, i * 1.2566, 0).down(0.09, 0, 0, 0, 0, 1.25).stick(0.028, 0.02, 0.2, "#4b2c40", 6).up().up(); this.solid(s, f, { ink: 0.9 });
-    const fl = flame(this.air, 0.36); fl.position.y = 0.03; f.add(fl); this.fires.push(fl);
-    const dim = (m: Mesh, k: number) => { (m.material as unknown as { uniforms: { uMuch: { value: number } } }).uniforms.uMuch.value = k; return m; };
-    const l = dim(glow(this.air, "#ff8a3c", 1.1, { flicker: 0.16, hard: 2.2 }), 0.42); l.position.set(0, 0.2, -0.05); f.add(l);
-    f.add(sparks(this.air, Array.from({ length: 9 }, () => ({ x: 0, y: 0.1, z: 0, size: 0.05, colour: "#ffb04a", kind: "ember" as const }))));
-    const q = new Shape(0.006); q.down(0, 0, 0, 0, -0.5, 0, 0.92);
-    q.sheet(8, 6, (u, v) => { const a = (v - 0.5) * 2; return [a * 0.52, 0.86 * (1 - Math.abs(a) ** 1.08), (u - 0.5) * 1.05]; }, (p) => (Math.floor((p.z + 0.6) * 5) % 2 ? "#e8b48f" : "#c8776f")); q.up(); this.solid(q, t, { ink: 0.9 });
-    const tl = dim(glow(this.air, "#ffbf6b", 0.75, { flicker: 0.05 }), 0.45); tl.position.set(-0.2, 0.3, 0.5); t.add(tl);
+    this.solid(hearth(new Shape(0.004)), f, { ink: 0.9 });
+    const fl = flame(this.air, 0.46); fl.position.y = 0.03; f.add(fl); this.fires.push(fl);
+    const l = dim(glow(this.air, "#ff8a3c", 1.25, { flicker: 0.14, hard: 2.4 }), 0.4); l.position.set(0, 0.22, -0.05); f.add(l);
+    f.add(sparks(this.air, Array.from({ length: 9 }, () => ({ x: 0, y: 0.16, z: 0, size: 0.05, colour: "#ffb04a", kind: "ember" as const }))));
+    const q = new Shape(0.004); q.down(0, 0, 0, 0, -0.62, 0); tent(q); pennant(q, 0, 1.08, 0.62, "#ffc93c", 0.26); q.up(); this.solid(q, t, { ink: 1.1 });
+    const tl = dim(glow(this.air, "#ffbf6b", 0.62, { flicker: 0.05 }), 0.55); tl.position.set(-0.24, 0.3, 0.3); t.add(tl);
     this.spots.push({ id: "agents", at: new Vector3(), r: 0.6 }, { id: "settings", at: new Vector3(), r: 0.7 }); this.parts.push({ g: f, x0: -4, x1: 5, y0: -3 }, { g: t, x0: -4, x1: 5, y0: -3 });
   }
   /** Puts the oak, the far fire and the far tent where this picture has room for them. `half` says how far one sees to the side at a depth. */
   compose(half: (behind: number) => number) {
     const slim = half(0) < 1, set = (g: Group, id: string, x: number, z: number, k: number, up: number, side = 0) => { g.position.set(x, ground(x, z), z); g.scale.setScalar(k); const s = this.spots.find((q) => q.id === id)!; s.at.set(x + side * k, g.position.y + up * k, z); };
-    if (slim) { set(this.oakG, "market", half(6.2) * 0.66, -6.2, 0.52, 2.8); set(this.fireG, "agents", -half(5.4) * 0.7, -5.4, 1, 0.25); set(this.tentG, "settings", half(3.9) * 0.74, -3.9, 0.62, 0.4); }
-    else { set(this.oakG, "market", Math.min(1.75, half(2.9) * 0.8), -2.9, 1, 2.55, -0.45); set(this.fireG, "agents", -Math.min(2.2, half(5.2) * 0.62), -5.2, 1, 0.25); set(this.tentG, "settings", Math.min(1.5, half(6.4) * 0.2), -6.4, 0.9, 0.4); }
+    if (slim) { set(this.oakG, "market", -half(6.6) * 0.74, -6.6, 0.37, 3.2); set(this.fireG, "agents", -half(3.6) * 0.56, -3.6, 0.7, 0.25); set(this.tentG, "settings", half(4.2) * 0.72, -4.2, 0.72, 0.45); }
+    else { set(this.oakG, "market", -half(2.7) * 0.74, -2.7, 1, 2.1, 0.6); set(this.fireG, "agents", -half(4.6) * 0.26, -4.6, 1.05, 0.25); set(this.tentG, "settings", half(4.4) * 0.66, -4.4, 1, 0.45); }
+    const f = this.fireG.position; this.air.u.uLamp.value.set(f.x, f.y + 0.3, f.z, 2.1 * this.fireG.scale.x);
   }
 
-  /** Fireflies, and a hatch in the grass with gold light in its cracks. */
+  /** Fireflies, petals, and the doors down to the money with gold light in their cracks. */
   private near() {
     const g = new Group(); this.group.add(g); const r = seeded(31);
-    g.add(sparks(this.air, Array.from({ length: 26 }, () => ({ x: (r() - 0.5) * 7, y: 0.2 + r() * 1.5, z: -3.4 + r() * 4.4, size: 0.035 + r() * 0.03, colour: r() < 0.7 ? "#ffe08a" : "#b6ffce", kind: "fly" as const }))));
-    const hx = -0.62, hz = 0.86, hy = ground(hx, hz), s = new Shape(0.004); s.down(hx, hy + 0.012, hz, 0.06, 0.22, 0);
-    for (let i = 0; i < 4; i++) s.down((i - 1.5) * 0.086, 0.012, 0).box(0.076, 0.024, 0.26, blend("#8a5a3c", "#b57b4b", (i * 0.37) % 1), 2).up();
-    for (const z of [-0.085, 0.085]) s.down(0, 0.03, z).box(0.36, 0.014, 0.03, "#4a3040").up(); s.down(0.1, 0.045, 0.02).rope([[-0.03, 0, 0], [-0.02, 0.035, 0], [0.02, 0.035, 0], [0.03, 0, 0]], 0.007, "#3a2a38", 5, 8).up(); s.up(); this.solid(s, g, { ink: 1.3, shadow: true });
-    const l = glow(this.air, "#ffb23c", 0.42, { flicker: 0.05, hard: 1.7 }); l.position.set(hx, hy + 0.03, hz + 0.02); (l.material as unknown as { uniforms: { uMuch: { value: number } } }).uniforms.uMuch.value = 0.5; g.add(l);
-    this.spots.push({ id: "money", at: new Vector3(hx, hy, hz), r: 0.26 }); this.parts.push({ g, x0: -4, x1: 4, y0: -3 });
+    g.add(sparks(this.air, Array.from({ length: 24 }, () => ({ x: (r() - 0.5) * 7, y: 0.2 + r() * 1.4, z: -3.4 + r() * 4, size: 0.03 + r() * 0.03, colour: r() < 0.8 ? "#ffe08a" : "#ffc4d4", kind: "fly" as const }))));
+    g.add(petals(this.light, this.air, { n: 46, box: [6.4, 2.6, 4.4], at: [0, -0.1, -1.1], size: 0.0165, colours: ["#ff9fb8", "#ffc1a0", "#f7809a", "#ffe0c4"] }));
+    const [hx, hz] = HATCH, hy = ground(hx, hz), s = new Shape(0.003); s.down(hx, hy, hz, 0, -0.16, 0); hatch(s); s.up(); this.solid(s, g, { ink: 1.3, shadow: true });
+    const l = dim(glow(this.air, "#ffb23c", 0.46, { flicker: 0.05, hard: 1.7 }), 0.42); l.position.set(hx, hy + 0.1, hz + 0.06); g.add(l);
+    this.spots.push({ id: "money", at: new Vector3(hx, hy + 0.08, hz), r: 0.28 }); this.parts.push({ g, x0: -4, x1: 4, y0: -3 });
   }
 
   /** Only what the camera can see is drawn. */

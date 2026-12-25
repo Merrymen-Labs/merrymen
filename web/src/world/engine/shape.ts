@@ -44,6 +44,8 @@ export class Shape {
   /** A stick: thinner or thicker at one end, open or closed. */
   stick(r0: number, r1: number, h: number, paint: Paint, sides = 8, rows = 1) { return this.add(new CylinderGeometry(r1, r0, h, sides, rows).translate(0, h / 2, 0), paint); }
   ball(r: number, paint: Paint, w = 10, h = 8) { return this.add(new SphereGeometry(r, w, h), paint); }
+  /** A very small ball that bends with what it stands on. */
+  bud(r: number, paint: Paint, sway: number) { return this.add(new SphereGeometry(r, 6, 4), paint, { rough: 0, sway }); }
   /** Turned on a wheel: [radius, height] pairs from the bottom up. */
   pot(line: [number, number][], paint: Paint, sides = 14) { return this.add(new LatheGeometry(line.map(([x, y]) => new Vector2(x, y)), sides), paint); }
   /** Rope, root, branch: through these points. */

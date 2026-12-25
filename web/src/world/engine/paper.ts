@@ -6,7 +6,7 @@
  * All of it shares the people's light, so a lamp or an evening changes everything at once.
  */
 import {
-  AdditiveBlending, BackSide, BufferAttribute, CanvasTexture, Color, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, OneFactor, OneMinusSrcAlphaFactor, Points, BufferGeometry, ShaderMaterial, SRGBColorSpace, Vector2, Vector3, Vector4, ZeroFactor,
+  BackSide, BufferAttribute, CanvasTexture, Color, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, OneFactor, OneMinusSrcAlphaFactor, Points, BufferGeometry, ShaderMaterial, SRGBColorSpace, Vector3, Vector4, ZeroFactor,
   type Side,
 } from "three";
 import { SHADOW, type Light } from "./ink";
@@ -158,28 +158,28 @@ export function foliage(light: Light, air: Air, tufts: Tuft[], o: { seed?: numbe
 }
 
 /** Blades of grass: they lean with the wind, step out of the way of feet, and carry the last light on their tips. */
-export function meadow(light: Light, air: Air, blades: { x: number; y: number; z: number; h: number; w: number; root: string | Color; tip: string | Color }[], o: { fog?: number; bend?: number } = {}) {
+export type Blade = { x: number; y: number; z: number; h: number; w: number; root: string | Color; tip: string | Color; /** Which way it leans, and how much of the way: 0 to 1. */ turn?: number; lean?: number };
+export function meadow(light: Light, air: Air, blades: Blade[], o: { fog?: number; bend?: number } = {}) {
   const r = seeded(11), n = blades.length, at = new Float32Array(n * 3), k = new Float32Array(n * 4), a = new Float32Array(n * 3), b = new Float32Array(n * 3), c = new Color();
-  blades.forEach((q, i) => { at.set([q.x, q.y, q.z], i * 3); k.set([q.h, q.w, r() * 6.283, r()], i * 4); c.set(q.root as string).toArray(a, i * 3); c.set(q.tip as string).toArray(b, i * 3); });
-  const g = new InstancedBufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, -0.36, 0.5, 0, 0.36, 0.5, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]);
+  blades.forEach((q, i) => { at.set([q.x, q.y, q.z], i * 3); k.set([q.h, q.w, q.turn ?? r() * 6.283, q.lean ?? r()], i * 4); c.set(q.root as string).toArray(a, i * 3); c.set(q.tip as string).toArray(b, i * 3); });
+  const g = new InstancedBufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array([-0.34, 0, 0, 0.34, 0, 0, -0.5, 0.36, 0, 0.5, 0.36, 0, -0.3, 0.74, 0, 0.3, 0.74, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]);
   g.setAttribute("iAt", new InstancedBufferAttribute(at, 3)); g.setAttribute("iK", new InstancedBufferAttribute(k, 4)); g.setAttribute("iRoot", new InstancedBufferAttribute(a, 3)); g.setAttribute("iTip", new InstancedBufferAttribute(b, 3)); g.instanceCount = n;
   const m = new ShaderMaterial({
     uniforms: { ...light.u, ...air.u, uFogMost: { value: o.fog ?? 1 }, uBend: { value: o.bend ?? 1 } }, side: DoubleSide,
     vertexShader: /* glsl */ `${SWAY} uniform vec4 uFeet[3]; uniform float uBend; uniform mat4 uShadowM; attribute vec3 iAt, iRoot, iTip; attribute vec4 iK; varying vec3 vA, vB, vW; varying float vT, vFar, vG; varying vec4 vS;
-      void main(){ vec3 w = (modelMatrix * vec4(iAt, 1.0)).xyz; float t = position.y, a = iK.z; vec3 lean = vec3(cos(a), 0.0, sin(a)) * (0.10 + 0.28 * iK.w) * iK.x; float h = iK.x;
+      void main(){ vec3 w = (modelMatrix * vec4(iAt, 1.0)).xyz; float t = position.y, a = iK.z; vec3 lean = vec3(cos(a), 0.0, sin(a)) * (0.06 + 0.62 * iK.w) * iK.x; float h = iK.x;
         for (int i = 0; i < 3; i++) { vec3 d = w - uFeet[i].xyz; float r = uFeet[i].w, k = r > 0.0 ? 1.0 - smoothstep(r * 0.35, r, length(d.xz)) : 0.0; k *= 1.0 - smoothstep(0.1, 0.5, abs(d.y)); lean += normalize(vec3(d.x, 0.0, d.z) + 1e-4) * k * h * 1.1; h *= 1.0 - 0.55 * k; }
         float g = 0.5 + 0.5 * sin(uTime * 1.25 - w.x * 0.9 - w.z * 0.6 + sin(w.z * 1.7) * 0.6); vG = g; lean += (uWind * (0.35 + 0.65 * g) + vec3(sin(uTime * 3.1 + iK.z * 3.0), 0.0, cos(uTime * 2.7 + iK.z)) * 0.10 * length(uWind)) * h * 0.85 * uBend;
         vec3 p = w + lean * t * t + vec3(0.0, h * t * (1.0 - 0.25 * dot(lean, lean) / max(h * h, 1e-4) * t), 0.0); vec3 side = normalize(cross(cameraPosition - w, vec3(0.0, 1.0, 0.0))); p += side * position.x * iK.y;
         vA = iRoot; vB = iTip; vT = t; vW = p; vec4 v = viewMatrix * vec4(p, 1.0); vFar = -v.z; vS = uShadowM * vec4(w + vec3(0.0, 0.02, 0.0), 1.0); gl_Position = projectionMatrix * v; }`,
     fragmentShader: /* glsl */ `${TONE} ${SHADOW} uniform float uFogMost; varying vec3 vA, vB, vW; varying float vT, vFar, vG; varying vec4 vS;
-      void main(){ float s = mix(0.42, 1.0, sunlit(vS)); vec3 c = mix(vA, vB, smoothstep(0.1, 1.0, vT)); vec3 to = uLamp.xyz - vW; float k = clamp(1.0 - length(to) / uLamp.w, 0.0, 1.0); k *= k;
+      void main(){ float s = mix(0.42, 1.0, sunlit(vS)); vec3 c = mix(vA, vB, smoothstep(0.05, 0.85, vT)); vec3 to = uLamp.xyz - vW; float k = clamp(1.0 - length(to) / uLamp.w, 0.0, 1.0); k *= k;
         vec3 o = c * mix(uShade, vec3(1.0), s) + uBackCol * vT * vT * (0.10 + 0.22 * vG) * s + c * uLampCol * k * (0.35 + 0.65 * vT); gl_FragColor = vec4(aired(o, vFar, uFogMost), 1.0); ${OUT} }`,
   });
   const mesh = new Mesh(g, m); mesh.frustumCulled = false; return mesh;
 }
 
 const LIGHTS = { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor, depthWrite: false, transparent: true } as const;
-export { AdditiveBlending };
 export type Spark = { x: number; y: number; z: number; size: number; colour: string; kind?: "fly" | "ember" | "dust" | "still" };
 /** Fireflies, embers, dust in a beam: soft points of light that wander by themselves. */
 export function sparks(air: Air, all: Spark[]) {
@@ -199,6 +199,23 @@ export function sparks(air: Air, all: Spark[]) {
   const pts = new Points(g, m); pts.frustumCulled = false; return pts;
 }
 
+/** Petals the wind has taken from somewhere: they cross the picture, turning over and over, and come round again. */
+export function petals(light: Light, air: Air, o: { n?: number; box: [number, number, number]; at: [number, number, number]; size?: number; colours: string[] }) {
+  const r = seeded(17), n = o.n ?? 30, k = new Float32Array(n * 4), q = new Float32Array(n * 4), col = new Float32Array(n * 3), c = new Color();
+  for (let i = 0; i < n; i++) { k.set([r(), r(), r(), r()], i * 4); q.set([r(), r(), r(), 0.6 + r() * 0.8], i * 4); c.set(o.colours[Math.floor(r() * o.colours.length)]!).toArray(col, i * 3); }
+  const g = new InstancedBufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array([0, -1, 0, 0.5, -0.35, 0.2, 0.52, 0.35, 0.22, 0.2, 1, 0.05, 0, 0.8, 0, -0.2, 1, 0.05, -0.52, 0.35, 0.22, -0.5, -0.35, 0.2]), 3)); g.setIndex([0, 1, 7, 1, 2, 7, 2, 6, 7, 2, 3, 4, 2, 4, 6, 4, 5, 6]);
+  g.setAttribute("iK", new InstancedBufferAttribute(k, 4)); g.setAttribute("iQ", new InstancedBufferAttribute(q, 4)); g.setAttribute("iCol", new InstancedBufferAttribute(col, 3)); g.instanceCount = n;
+  const m = new ShaderMaterial({ uniforms: { ...light.u, ...air.u, uBox: { value: new Vector3(...o.box) }, uAt: { value: new Vector3(...o.at) }, uSize: { value: o.size ?? 0.02 } }, side: DoubleSide,
+    vertexShader: /* glsl */ `uniform float uTime, uSize; uniform vec3 uBox, uAt, uWind; attribute vec4 iK, iQ; attribute vec3 iCol; varying vec3 vC; varying float vL, vFar;
+      mat3 about(vec3 a, float t){ float c = cos(t), s = sin(t); vec3 k = a * (1.0 - c); return mat3(k.x * a.x + c, k.x * a.y + s * a.z, k.x * a.z - s * a.y, k.y * a.x - s * a.z, k.y * a.y + c, k.y * a.z + s * a.x, k.z * a.x + s * a.y, k.z * a.y - s * a.x, k.z * a.z + c); }
+      void main(){ float t = uTime * (0.7 + 0.6 * iK.w) + iQ.y * 40.0; vec3 u = iK.xyz; u.x = fract(u.x + uTime * (0.035 + 0.03 * iK.w) * (0.4 + 1.6 * length(uWind))); u.y = fract(u.y - uTime * (0.012 + 0.014 * iQ.x));
+        vec3 p = uAt + (u - vec3(0.5, 0.0, 0.5)) * uBox + vec3(sin(t * 0.9), sin(t * 1.7) * 0.45, cos(t * 1.1)) * 0.16; vec3 ax = normalize(vec3(iQ.x - 0.5, 0.7, iQ.z - 0.5));
+        float edge = smoothstep(0.0, 0.06, u.x) * smoothstep(1.0, 0.94, u.x) * smoothstep(0.0, 0.05, u.y) * smoothstep(1.0, 0.9, u.y); mat3 R = about(ax, t * 2.3) * about(vec3(1.0, 0.0, 0.0), t * 1.7); vec3 n = R * vec3(0.0, 0.0, 1.0);
+        vL = 0.5 + 0.5 * abs(n.z); vC = iCol; vec4 v = viewMatrix * vec4(p + R * position * uSize * iQ.w * edge, 1.0); vFar = -v.z; gl_Position = projectionMatrix * v; }`,
+    fragmentShader: /* glsl */ `${TONE} varying vec3 vC; varying float vL, vFar; void main(){ vec3 o = vC * mix(uShade * 0.9, vec3(1.08), smoothstep(0.62, 0.7, vL)); gl_FragColor = vec4(aired(o, vFar, 0.5), 1.0); ${OUT} }` });
+  const mesh = new Mesh(g, m); mesh.frustumCulled = false; return mesh;
+}
+
 /** A round glow that always faces you. */
 export function glow(air: Air, colour: string, size: number, o: { flicker?: number; hard?: number } = {}) {
   const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -216,7 +233,8 @@ export function flame(air: Air, size: number, o: { cards?: number } = {}) {
     fragmentShader: /* glsl */ `uniform float uTime, uSeed, uMuch, uGrey; uniform vec3 uWind; varying vec2 vP;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + 1.0), f.x), f.y); }
-      float tongue(vec2 p, float w, float t){ p.x += uWind.x * 0.25 * p.y * p.y; float k = n(vec2(p.x * 2.6, p.y * 2.3 - t * 2.4)) - 0.5 + (n(vec2(p.x * 6.0, p.y * 5.0 - t * 4.6)) - 0.5) * 0.45; p.x += k * 0.75 * p.y; float y = clamp(p.y, 0.0, 1.2); float shape = w * pow(max(1.0 - y, 0.0), 0.72) * (0.55 + 1.35 * smoothstep(-0.02, 0.24, y)) * 0.72; return shape - abs(p.x) + k * 0.10 * y; }
+      float tongue(vec2 p, float w, float t){ float y = clamp(p.y, 0.0, 1.1); p.x += uWind.x * 0.22 * y * y; float slow = n(vec2(p.x * 1.3 + 3.0, y * 1.7 - t * 1.9)) - 0.5, quick = n(vec2(p.x * 3.6, y * 4.2 - t * 4.1)) - 0.5; p.x += (slow * 0.95 + quick * 0.30) * y * (0.35 + y);
+        float body = pow(max(1.0 - y, 0.0), 0.85) * (0.62 + 1.05 * smoothstep(-0.05, 0.22, y)) * smoothstep(-0.05, 0.05, p.y), crown = 0.16 * smoothstep(0.25, 0.7, y) * (n(vec2(p.x * 4.4 + 9.0, y * 1.2 - t * 1.6)) - 0.42); return w * body * 0.66 + crown * (1.0 - y) - abs(p.x); }
       void main(){ float t = uTime + uSeed; vec2 p = vP; float a = tongue(p, 0.86, t); if (a < 0.0) discard;
         vec3 c = vec3(0.85, 0.16, 0.12); c = mix(c, vec3(1.0, 0.42, 0.10), step(0.05, a)); c = mix(c, vec3(1.0, 0.76, 0.22), step(0.0, tongue(p * vec2(1.35, 1.28), 0.80, t * 1.07 + 3.0))); c = mix(c, vec3(1.0, 0.97, 0.80), step(0.0, tongue(p * vec2(1.9, 1.8), 0.74, t * 1.15 + 7.0)));
         float g = dot(c, vec3(0.3, 0.6, 0.1)); c = mix(c, vec3(g), uGrey); gl_FragColor = vec4(c, 1.0); }` });
@@ -231,4 +249,3 @@ export function card(air: Air, tex: CanvasTexture, w: number, h: number, o: { fo
     fragmentShader: `uniform sampler2D tPic; uniform float uFade, uFogMost, uGrey; uniform vec3 uHaze, uFog; varying vec2 vU; varying float vFar; void main(){ vec4 t = texture2D(tPic, vU); float a = t.a * uFade; if (a < 0.004) discard; vec3 c = t.rgb; c = mix(c, uHaze, smoothstep(uFog.x, uFog.y, vFar) * uFog.z * uFogMost); float g = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(c, vec3(g), uGrey); gl_FragColor = vec4(c, 1.0); ${OUT} gl_FragColor = vec4(gl_FragColor.rgb * a, a); }` });
   const mesh = new Mesh(g, m); mesh.frustumCulled = false; return mesh;
 }
-export const px = new Vector2();
