@@ -53,13 +53,13 @@ describe("all of it", () => {
 
 describe("the agent's own fee", () => {
   const priced = (look: (p: Page) => void | Promise<void>, standing: Standing) => from("eth", async (p) => { await p.write("ETH", "0.05"); await wait(600); await look(p); }, {}, standing);
-  it("is asked for beside the price where the agent has none, and leads to where it is sent", () => priced((p) => { has(p, "Then about $2 of ETH, for the network fees."); assert.equal(p.find("Add a little")!.getAttribute("href"), "/deposit#ether"); }, holds("0")));
-  it("where nobody could read it, that is what is said, and not that it is empty", () => priced((p) => { has(p, "I can't read whether there is ETH for the fees. Without any I can't trade."); hasNot(p, "Then about $2 of ETH"); }, holds(null)));
+  it("is asked for beside the price where the agent has none, and leads to where it is sent", () => priced((p) => { has(p, "Then about $6 of ETH, for the network fees."); assert.equal(p.find("Add a little")!.getAttribute("href"), "/deposit#ether"); }, holds("0")));
+  it("where nobody could read it, that is what is said, and not that it is empty", () => priced((p) => { has(p, "I can't read whether there is ETH for the fees. Without any I can't trade."); hasNot(p, "Then about $6 of ETH"); }, holds(null)));
   it("is no question where there is some, or where the house pays", async () => {
     for (const s of [holds("1200000000000000"), holds("0", { gasSponsored: true })]) await priced((p) => { hasNot(p, "for the network fees", "ETH for the fees"); assert.equal(p.find("Add a little"), null); }, s);
   });
   it("is left in the wallet by all of it, so the same wallet can still send it", () => from("eth", async (p) => {
-    await all(p); await p.tap("Max"); await wait(600); const n = Number(field(p, "ETH").value); assert.ok(n < 0.998 && n > 0.996, `about two dollars less than 0.998: ${n}`);
+    await all(p); await p.tap("Max"); await wait(600); const n = Number(field(p, "ETH").value); assert.ok(n < 0.996 && n > 0.993, `about six dollars less than 0.998: ${n}`);
   }, {}, holds("0")));
   it("and where it can't be priced nothing is filled in, rather than spend it", () => from("eth", async (p) => { await all(p); await p.tap("Max"); assert.equal(field(p, "ETH").value, ""); has(p, "Couldn't price your agent's gas top-up, so Max can't set it aside. Type an amount instead."); }, { relay: "refuse" }, holds("0")));
 });

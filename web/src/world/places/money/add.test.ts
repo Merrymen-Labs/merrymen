@@ -30,7 +30,7 @@ describe("the address", () => {
   }));
   it("on the test network there is no such coin to compare with", () => add("/deposit#usdg", { status: { grant: { smartAccount: BOX, chainId: 46630, expiresAt: NOW / 1000 + 864000, grantedAt: NOW / 1000, caps: {} } } }, (p) => { has(p, "Test dollars only"); assert.equal(p.find("Is it the right USDG?"), null); }));
   it("is not called copied where it was not", () => add("/deposit#usdg", {}, async (p) => { await p.tap("Copy the address"); has(p, "Not copied. Select the address above instead."); hasNot(p, "Copied.", "is in", "just came in"); }));
-  it("for ETH it says ETH, and how much is enough", () => add("/deposit#ether", {}, async (p) => { await p.tap("Robinhood Chain"); has(p, "ETH only, on Robinhood Chain.", "About $2 is enough to start.", ...fours); }));
+  it("for ETH it says ETH, and how much is enough", () => add("/deposit#ether", {}, async (p) => { await p.tap("Robinhood Chain"); has(p, "ETH only, on Robinhood Chain.", "About $6 is enough to start: the first trade costs the most.", ...fours); }));
 });
 describe("money that came", () => {
   it("is said exactly and once, and nothing is told before it is there", () => add("/deposit#usdg", { feed: { landed: 0 }, status: cash(0) }, async (p) => {
@@ -44,7 +44,7 @@ describe("money that came", () => {
     p.later(30_000); await p.become({ status: cash(36.2), feed: { trades: [{ ...bought(9, 24.8, -20_000), fill_side: "sell" }] } }); has(p, "more cash than before", "I traded meanwhile, so I can't say how much of it you sent."); hasNot(p, "just came in", "It is in the chest.");
   }));
   it("a balance nobody could read is our gap and not an empty chest", () => add("/deposit#usdg", {}, async (p) => { await p.become({ status: { balances: null } }); has(p, "I can't read the balance just now.", "That is our gap, not your money."); }));
-  it("without a fee the second pocket comes next", () => add("/deposit#usdg", { feed: { landed: 0 }, status: cash(0, "0") }, async (p) => { await p.become({ feed: { landed: 0 }, status: cash(25, "0") }); has(p, "Now about $2 of ETH, for the road."); assert.ok(p.find("Add a little ETH")); }));
+  it("without a fee the second pocket comes next", () => add("/deposit#usdg", { feed: { landed: 0 }, status: cash(0, "0") }, async (p) => { await p.become({ feed: { landed: 0 }, status: cash(25, "0") }); has(p, "Now about $6 of ETH, for the road."); assert.ok(p.find("Add a little ETH")); }));
 });
 describe("ETH through Relay", () => {
   it("one question, then what arrives at least, the whole address and where it is signed", () => add("/deposit#from-eth", {}, async (p) => {

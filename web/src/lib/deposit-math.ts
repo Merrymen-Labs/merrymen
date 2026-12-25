@@ -168,7 +168,7 @@ export function reserveLine(source: DepositSource, reserve: bigint, agentGas: bi
     ? `Max keeps ${amount(reserve)} so your wallet stays open and can pay its next fee`
     : `Max keeps ${amount(reserve)} on ${source.network} so this wallet can pay its next fee`;
   // null: the agent needs gas and Relay has not priced the source asset yet.
-  if (agentGas === null) return `${own}, and sets aside about $2 of ${source.asset} for your agent's gas.`;
+  if (agentGas === null) return `${own}, and sets aside about $6 of ${source.asset} for your agent's gas.`;
   return agentGas > 0n ? `${own}, and sets aside ${amount(agentGas)} for your agent's gas.` : `${own}.`;
 }
 
@@ -201,8 +201,14 @@ export function usdMicrosOf(text: string | null | undefined): bigint | null {
   return parseAmount(`${match[1]}.${(match[2] ?? "").slice(0, 6)}`, 6);
 }
 
-/** About two dollars of gas for the agent, as agreed. */
-export const AGENT_GAS_USD_MICROS = 2_000_000n;
+/**
+ * About six dollars of gas for the agent. The very first trade also opens the
+ * account on the chain and was measured at about five dollars, the ones after
+ * it at 40 to 80 cents (worker/src/execution-cost.ts). It was two dollars
+ * before, and an owner who did as they were told could not pay for a first
+ * trade. Asked for only where Merrymen does not pay the fees itself.
+ */
+export const AGENT_GAS_USD_MICROS = 6_000_000n;
 
 /**
  * About `usdMicros` worth of the source asset, given a quote that priced

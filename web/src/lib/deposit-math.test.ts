@@ -143,13 +143,13 @@ describe("the agent's own gas on Robinhood Chain", () => {
     assert.deepEqual(agentGasOf(null, true), { kind: "sponsored" });
   });
 
-  it("sizes about two dollars of the source asset from the quote's own price, rounded up", () => {
-    // 0.02 ETH priced at $35.921563 → $2 is 0.0011134…, rounded UP to 0.001114 ETH.
+  it("sizes about six dollars of the source asset from the quote's own price, rounded up", () => {
+    // 0.02 ETH priced at $35.921563 → $6 is 0.0033406…, rounded UP to 0.003341 ETH.
     const eth = amountForUsd(base, 20_000_000_000_000_000n, "35.921563");
-    assert.equal(eth, 1_114_000_000_000_000n);
-    // 0.25 SOL priced at $18.639957 → $2 is 0.02682…, rounded UP to 0.0269 SOL.
+    assert.equal(eth, 3_341_000_000_000_000n);
+    // 0.25 SOL priced at $18.639957 → $6 is 0.08047…, rounded UP to 0.0805 SOL.
     const s = amountForUsd(sol, 250_000_000n, "18.639957");
-    assert.equal(s, 26_900_000n);
+    assert.equal(s, 80_500_000n);
     assert.equal(amountForUsd(base, 20_000_000_000_000_000n, null), null);
     assert.equal(amountForUsd(base, 20_000_000_000_000_000n, "0"), null);
     assert.equal(amountForUsd(base, 0n, "35.9"), null);

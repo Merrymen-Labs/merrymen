@@ -38,9 +38,9 @@ export function Quick({ c, made }: Step) {
         ["Trading limits", `${usdFixed(INITIAL_CAPS.perTradeUsdg, 0)} per trade · ${usdFixed(INITIAL_CAPS.dailyUsdg, 0)} per day · ${INITIAL_CAPS.maxDrawdownPct}% drawdown · ${INITIAL_CAPS.maxOpsPerDay} operations/day`],
         ["Permission", RENEWAL], ["Network", "Robinhood Chain"]]} /></details>
       <p className="o-quiet">Approve the wallet prompts to finish. Your signing wallet keeps ownership; keep access to your sign-in account.</p>
-      {!TRENCHER_FACTORY && <p role="status" className="o-oops">Trencher&apos;s verified trading vault is not configured on this installation. You can choose another strategy below.</p>}
+      {!TRENCHER_FACTORY && <p role="status" className="o-oops">New coins can&apos;t be traded here yet. You can choose another way below.</p>}
     </div>
-    <Paper className="o-live"><p>Going live gives it permission to make real-money trades. They also need money in the account and, on the hosted app, Merrymen to have opened real trading for it. Every entry needs an AI review and must pass your limits. Memecoins can lose all their value.</p></Paper>
+    <Paper className="o-live"><p>It buys and sells by itself with real money, inside these limits, until you stop it or its permission ends. An AI has to say yes to every buy.</p><p>It starts once there is money in its account and Merrymen has opened real trading for it.</p><p>Memecoins can fall to nothing. You can lose all of it.</p></Paper>
     <div className="o-acts"><Bow busy={c.busy} disabled={!TRENCHER_FACTORY} onDraw={made(c.goLive)}>{c.busy ? "Setting up your merryman…" : "Go live with real money"}</Bow></div>
     <div className="o-acts"><Aside disabled={c.busy} onPress={c.customise}>Customise strategy and limits</Aside><Aside disabled={c.busy || !TRENCHER_FACTORY} onPress={made(c.startPractising)}>Start practising</Aside></div>
   </>;
@@ -100,7 +100,7 @@ export function Limits({ c, assistant, made, retrying, onRefresh, onSignedIn }: 
     <div className="o-part"><Pegs label="Start with" shown disabled={busy} value={paper ? "paper" : "live"} onPick={(id) => c.setPaper(id === "paper")} options={[{ id: "live", label: "Real money" }, { id: "paper", label: "Practice first" }]} />
       <p className="o-quiet">{paper ? "Pretend money at live market prices, and no real orders. You can switch to real money any time in Settings, without a new signature." : "It can place real orders with the money you put in, within these limits. You can switch it to practice any time in Settings."}</p>
       {!paper && <Tick checked={c.ack} disabled={busy} onChange={c.setAck}>I understand this agent can trade real funds.</Tick>}</div>
-    {!c.privyOwner && <div className="o-part"><Beside art="key"><p>Your protected signing wallet is not ready. {waits ? "You can review or decline this setup now. " : ""}Creating the agent requires that wallet. {PRIVY_BETA ? "Sign in with the same account you connected to your assistant, then wait for its wallet to become ready." : "Protected wallet sign-in is not enabled on this installation."}</p></Beside>
+    {!c.privyOwner && <div className="o-part"><Beside art="key"><p>The wallet that signs for you is not ready. {waits ? "You can review or decline this setup now. " : ""}The agent can&apos;t be made without it. {PRIVY_BETA ? "Sign in with the same account you connected to your assistant, then wait for its wallet to become ready." : "Whoever runs this copy of Merrymen has not switched on the sign-in that makes one."}</p></Beside>
       {PRIVY_BETA && <SignIn onDone={onSignedIn} />}<div className="o-acts"><Again retrying={retrying} onRetry={onRefresh} /><Aside href="/grant">Permission</Aside></div></div>}
     <div className="o-acts"><Bow busy={busy} disabled={!c.privyOwner} onDraw={made(c.createAsChosen)}>{createLabel(c, assistant)}</Bow>{waits && <Plate small busy={busy} onPress={() => void c.declineSetup()}>Decline setup</Plate>}</div>
     {!assistant && <div className="o-acts"><Aside disabled={busy} onPress={c.back}>Back</Aside></div>}

@@ -195,7 +195,7 @@ describe("what the page offers for a saved bot", () => {
   beforeEach(saved);
   it("linked: one way into the chat, without a code, in a window of its own, and what can be said there", async () => {
     says = () => status({ botUsername: "Merrymen_TestBot", ownerId: 42 }); await open(); const a = p.find("Open @Merrymen_TestBot")!; assert.equal(a.getAttribute("href"), "https://t.me/Merrymen_TestBot"); assert.equal(a.getAttribute("target"), "_blank"); assert.match(a.getAttribute("rel") ?? "", /noreferrer/);
-    assert.match(p.text(), /\/pause stops buying and \/resume starts it again/); assert.ok(p.find("My bot, and the code"), "and a way to change it"); assert.deepEqual(wrote(), []);
+    assert.match(p.text(), /\/pause stops me from buying and from selling, also when a coin falls, until you send \/resume/); assert.ok(p.find("My bot, and the code"), "and a way to change it"); assert.deepEqual(wrote(), []);
   });
   // The name comes from outside: what is no bot's name must not lead anybody anywhere.
   const NAMES = [null, "", "not_a_bot_name", "@merrymen_testbot", "https://t.me/otherbot", "otherbot?start=payload", "otherbot/path", `${"a".repeat(30)}bot`];

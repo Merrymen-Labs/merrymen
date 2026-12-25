@@ -62,7 +62,7 @@ export const FIRST = {
 
   // ── one number ──
   nLabel: "One number", nHead: "How much may {name} spend at once?", nSky: "at most, on one buy", nSkyLabel: "{usd} at most on one buy", nSkyNone: "No amount chosen yet",
-  nWhy: "You pay nothing now. You can sign another number later.", nOther: "another amount", nDay: "And {day} at most in one day.",
+  nWhy: "You pay nothing now. You can sign another number later.", nOther: "another amount", nDay: "And {day} at most in one day.", nNew: "One new coin never gets more than $5 at once.",
   nArrow: "The most for one buy", nNext: "Next", nPick: "Choose an amount first.",
   nTiny: "{name} buys new coins for about $2.50 each. With less than that it will hardly ever buy.",
   nHeld: "Merrymen has not opened real trading for new agents yet.", nHeldWhy: "Sign later, and none of its 30 days is wasted.", nLater: "Keep {name}, sign later",

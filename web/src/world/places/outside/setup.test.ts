@@ -115,7 +115,7 @@ async function chooseStrategy(strategy: string) {
 describe("a new agent, made on a page outside the app", () => {
   it("starts live with one explicit action, puts Trencher into the first permission, and skips the nonexistent Privy key backup", async () => {
     await mount();
-    assert.match(text(), /real-money trades/);
+    assert.match(text(), /buys and sells by itself with real money/); assert.match(text(), /You can lose all of it\./);
     assert.match(text(), /\$2.50/);
     assert.match(text(), /\$5 per buy · \$25 per 24 hours/);
     assert.match(text(), /\$10 per trade · \$50 per day · 5% drawdown · 24 operations\/day/);
@@ -280,7 +280,7 @@ describe("a new agent, made on a page outside the app", () => {
   it("keeps another strategy available when the verified Trencher deployment is missing", async () => {
     factory = undefined;
     await mount();
-    assert.match(text(), /verified trading vault is not configured/);
+    assert.match(text(), /New coins can.t be traded here yet/);
     await ui.click("Go live with real money");
     assert.equal(writes.length, 0); assert.equal(mints.length, 0);
     await chooseStrategy("steady-basket");

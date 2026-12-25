@@ -292,7 +292,7 @@ describe("From ETH", () => {
     assert.match(text(), /That leaves less than 0\.002 ETH in this wallet for its next fee\./);
   });
 
-  it("asks for about $2 of ETH for the agent's fees only when its ETH reads zero, and says when it couldn't read it", async () => {
+  it("asks for about $6 of ETH for the agent's fees only when its ETH reads zero, and says when it couldn't read it", async () => {
     for (const [ethWei, expect] of [["0", /Your agent has no ETH/], [null, /We couldn't read your agent's ETH just now/], ["5", null]] as const) {
       await ui.remount(view({ balances: { ethWei, cashUsdg: "0", vaultUsdg: "0" } }));
       await tab("From ETH");
@@ -304,7 +304,7 @@ describe("From ETH", () => {
       const link = new URL(gas()!.querySelector("a")!.href);
       assert.equal(link.searchParams.get("toCurrency"), "0x0000000000000000000000000000000000000000");
       assert.equal(link.searchParams.get("toAddress"), AGENT);
-      assert.equal(link.searchParams.get("amount"), "0.001114");
+      assert.equal(link.searchParams.get("amount"), "0.003341");
     }
   });
 
@@ -313,16 +313,16 @@ describe("From ETH", () => {
     await tab("From ETH");
     await ui.click("Base");
     await settle();
-    assert.match(text(), /Max keeps 0\.0003 ETH on Base so this wallet can pay its next fee, and sets aside about \$2 of ETH for your agent's gas\./);
+    assert.match(text(), /Max keeps 0\.0003 ETH on Base so this wallet can pay its next fee, and sets aside about \$6 of ETH for your agent's gas\./);
     await ui.click("Max");
     await settle();
-    // Priced from Relay first (1 ETH less the reserve), then 0.001114 ETH set aside.
+    // Priced from Relay first (1 ETH less the reserve), then 0.003341 ETH set aside.
     const probe = calls.find((c) => c.url === "https://api.relay.link/price")!;
     assert.equal(probe.body.amount, "999700000000000000");
-    assert.equal(amount().value, "0.998586");
-    assert.match(text(), /and sets aside 0\.001114 ETH for your agent's gas\./);
+    assert.equal(amount().value, "0.996359");
+    assert.match(text(), /and sets aside 0\.003341 ETH for your agent's gas\./);
     await settle(450);
-    assert.equal(new URL(gas()!.querySelector("a")!.href).searchParams.get("amount"), "0.001114", "the top-up asked for is the one set aside");
+    assert.equal(new URL(gas()!.querySelector("a")!.href).searchParams.get("amount"), "0.003341", "the top-up asked for is the one set aside");
   });
 
   it("says so when it can't price the agent's top-up, rather than spend it", async () => {
@@ -341,7 +341,7 @@ describe("From ETH", () => {
     await ui.click("Robinhood Chain");
     await typeInto(amount(), "0.02");
     await settle(450);
-    assert.match(gas()!.textContent!, /Also send about 0\.001114 ETH \(about \$2\) straight to the same address on Robinhood Chain\./);
+    assert.match(gas()!.textContent!, /Also send about 0\.003341 ETH \(about \$6\) straight to the same address on Robinhood Chain\./);
     assert.match(text(), /Relay swap on Robinhood Chain: ETH → USDG/);
   });
 

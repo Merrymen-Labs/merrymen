@@ -8,7 +8,7 @@ import { CAP_FIELD } from "@/lib/parse-amount";
 import { InSky } from "../../frame/hill";
 import { Arrow, Big, Gold, Plate, Say } from "../../kit";
 import { useWords } from "../../words";
-import { dollars, MOST, PLANNED } from "./kept";
+import { dollars, MOST, NEW_MOST, PLANNED } from "./kept";
 import type { Opening } from "./others";
 import { FIRST } from "./words";
 
@@ -27,7 +27,7 @@ export function One({ name, number, day, coins, opening, onNumber, onNext, onLat
   return <>
     <Say size="m">{say("nHead", { name })}</Say>
     <div className="fi-arrow"><Arrow value={number} stops={[...STOPS]} onChange={onNumber} format={dollars} label={say("nArrow")} min={CAP_FIELD.min} max={MOST} other={own} />{own ? null : <p className="fi-other"><Gold small onPress={() => setOwn(true)}>{say("nOther")}</Gold></p>}</div>
-    <p className="fi-text" role="status">{ready ? say("nDay", { day: dollars(day) }) : say("nWhy")}</p>
+    <p className="fi-text" role="status">{ready ? say("nDay", { day: dollars(day) }) : say("nWhy")}{ready && coins && number > NEW_MOST ? ` ${say("nNew")}` : null}</p>
     {tiny ? <p className="fi-text fi-warn" role="status">{say("nTiny", { name })}</p> : null}
     {shut ? <p className="fi-text fi-waits">{opening === "exits-only" ? say("nSells") : opening === "unknown" ? say("nUnknown") : <><b>{say("nHeld")}</b> {say("nHeldWhy")}</>}</p> : null}
     <div className="fi-two"><Plate onPress={onNext} disabled={!ready} label={ready ? undefined : `${say("nNext")}. ${say("nPick")}`}>{say("nNext")}</Plate>{shut && opening !== "unknown" ? <Gold onPress={onLater}>{say("nLater", { name })}</Gold> : null}</div>

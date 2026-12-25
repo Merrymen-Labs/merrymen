@@ -396,7 +396,7 @@ it("an authenticated owner without a protected signer can review and decline, bu
   setupResponse=pendingSetup();signerReady=false;
   await ui.render(combinedScreen());
   assert.match(ui.container.textContent!,/Little Robin/);
-  assert.match(ui.container.textContent!,/protected signing wallet is not ready/);
+  assert.match(ui.container.textContent!,/wallet that signs for you is not ready/);
   const create=Array.from(ui.container.querySelectorAll("button")).find(b=>b.textContent==="Approve and create live agent")!;
   assert.ok(create);assert.equal(create.getAttribute("aria-disabled"),"true");
   await act(async()=>{create.click();});

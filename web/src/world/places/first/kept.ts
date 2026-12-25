@@ -81,3 +81,5 @@ export const MOST = Math.floor((CAP_FIELD.max / PER_DAY) * 100) / 100;
 export const dollars = (n: number): string => usdFixed(n, Number.isInteger(n) ? 0 : 2);
 /** What one entry into a new coin is planned at (worker, TRENCHER_FAST). Below it such an agent hardly ever buys. */
 export const PLANNED = 2.5;
+/** What the vault for new coins lets through at once, whatever was signed (contracts, TrencherVault: $5 a buy, $25 a day). */
+export const NEW_MOST = 5;

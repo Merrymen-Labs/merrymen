@@ -190,7 +190,7 @@ export function usd(text: string | null): string {
 
 /**
  * THE AGENT'S OWN FEES. A converted deposit is USDG, and USDG cannot pay for a
- * trade (live-blocker.ts, `no-gas`). So the panel asks for about $2 of ETH, but
+ * trade (live-blocker.ts, `no-gas`). So the panel asks for about $6 of ETH, but
  * only where the agent's ETH reads zero. Where that read failed, it says it
  * could not tell and offers the same top-up, rather than ask for money that may
  * already be there or keep quiet about a stall that may be coming.
