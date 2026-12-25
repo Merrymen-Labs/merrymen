@@ -63,7 +63,7 @@ const useWindow = () => { const s = useSyncExternalStore(grown, () => `${window.
 export function Framed({ solana, perps, children }: { solana: boolean; perps: boolean; children: ReactNode }) {
   const path = usePathname() ?? "/", query = useSearchParams()?.toString() ?? "", hash = useHash(), calm = useCalm(), [w, h] = useWindow(), wide = w >= WIDE;
   const here = useMemo(() => hereOf(path, hash, query, { solana, perps }), [path, hash, query, solana, perps]);
-  const lay = !wide ? "phone" as const : here.place === "home" && here.page === "" ? "low" as const : "wall" as const, wall = lay === "wall" ? Math.round(Math.min(520, Math.max(400, w * 0.37))) : 0, ground = lay === "wall" ? 112 : lay === "low" ? Math.round(Math.min(330, Math.max(262, h * 0.345))) : 0;
+  const lay = !wide ? "phone" as const : here.place === "home" && (here.page === "" || here.page === "stop") ? "low" as const : "wall" as const, wall = lay === "wall" ? Math.round(Math.min(520, Math.max(400, w * 0.37))) : 0, ground = lay === "wall" ? 112 : lay === "low" ? Math.round(Math.min(312, Math.max(256, h * 0.316))) : 0;
   const [door] = useState(() => new Door()), [edge] = useState(() => new Edge()), [memory] = useState(() => ({ down: new Map<string, number>(), back: false }));
   const [locked, setLocked] = useState<string | null>(null), locks = useRef(new Map<symbol, string>()), said = useRef<HTMLParagraphElement>(null), ears = useRef<Touched[]>([]);
   // Our own steps in this visit. Without one, Back must not leave the app: it goes up instead.

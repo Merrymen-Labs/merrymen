@@ -13,7 +13,7 @@ const EDGE = (seed: number, y: number, amp: number) => {
   }
   return d + "V1000H0Z";
 };
-const BANDS: [number, number, number, string][] = [[1, 210, 16, "#6b4296"], [4, 385, 20, "#c4568a"], [2.2, 545, 16, "#f58268"], [5.1, 680, 12, "#ffc05e"]];
+const BANDS: [number, number, number, string][] = [[1, 264, 12, "#6b4296"], [4, 385, 20, "#c4568a"], [2.2, 545, 16, "#f58268"], [5.1, 680, 12, "#ffc05e"]];
 const CLOUDS: [string, number, number][] = [
   ["M22 78c-16 0-20-22-4-27-2-20 24-29 36-14 8-24 46-24 52 2 14-9 34 0 32 18 18 2 16 21 0 21z", 172, 84],
   ["M14 50c-14-1-13-19 3-19 1-17 27-20 34-6 10-10 30-4 30 10 14-1 16 15 2 15z", 106, 56],
