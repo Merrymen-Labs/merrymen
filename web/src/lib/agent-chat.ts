@@ -844,21 +844,26 @@ const json = (body: unknown, status: number) =>
  */
 export async function agentReplyResponse(
   body: AgentChatBody,
-  how: { stream: boolean; signal?: AbortSignal },
+  /** `said` hears every word the owner is shown, as far as it has come: so that it may be said out loud too (lib/speak-said.ts). */
+  how: { stream: boolean; signal?: AbortSignal; said?: (text: string) => void },
   options: AgentChatOptions = {},
 ): Promise<Response> {
+  const heard = <T extends { reply?: string | null }>(result: T): T => {
+    if (result.reply) how.said?.(result.reply);
+    return result;
+  };
   if (!how.stream) {
-    const result = await generateAgentReply(body, options, how.signal);
+    const result = heard(await generateAgentReply(body, options, how.signal));
     return json(result, result.why === "empty" ? 400 : 200);
   }
   let prepared: Prepared;
   try { prepared = prepareAgentReply(body, options); }
   catch (error) {
     const fallback = recoveryFallback(options, how.signal);
-    if (fallback) return json(fallback, 200);
+    if (fallback) return json(heard(fallback), 200);
     throw error;
   }
-  if ("early" in prepared) return json(prepared.early, prepared.early.why === "empty" ? 400 : 200);
+  if ("early" in prepared) return json(heard(prepared.early), prepared.early.why === "empty" ? 400 : 200);
   const { creds, request, fomo } = prepared;
   // The owner closing the chat stops the provider too — nobody is reading.
   const stop = new AbortController();
@@ -883,6 +888,7 @@ export async function agentReplyResponse(
           // Only ever APPENDED: a screen that would rewrite what is already
           // shown sends nothing more, and `done` settles it.
           if (visible.length > shown.length && visible.startsWith(shown)) {
+            how.said?.(visible);
             send(sseEvent("text", { t: visible.slice(shown.length) }));
             shown = visible;
           }
@@ -890,19 +896,19 @@ export async function agentReplyResponse(
         if (fomo) {
           // The footer, and no proposal: shown as one more appended piece when
           // it extends what is on screen, and settled by `done` either way.
-          const done = finishFomoReply(full.trim(), fomo);
+          const done = heard(finishFomoReply(full.trim(), fomo));
           const final = done.reply ?? "";
           if (final.length > shown.length && final.startsWith(shown)) send(sseEvent("text", { t: final.slice(shown.length) }));
           send(sseEvent("done", done));
         } else {
           const result = finishReply(full.trim(), options.fomoSettings === true);
-          send(sseEvent("done", result.reply ? result : recoveryFallback(options, stop.signal) ?? result));
+          send(sseEvent("done", heard(result.reply ? result : recoveryFallback(options, stop.signal) ?? result)));
         }
       } catch (e) {
         const fallback = fomo ? (stop.signal.aborted ? null : { reply: fomo.fallback }) : recoveryFallback(options, stop.signal);
         // A Fomo turn's deterministic answer, or the hold's, replaces whatever
         // half arrived: `done` is the only final reply.
-        if (fallback) send(sseEvent("done", fallback));
+        if (fallback) send(sseEvent("done", heard(fallback)));
         else {
           const { reply: _none, ...failed } = failedReply(e, options, creds, stop.signal);
           send(sseEvent("error", failed));

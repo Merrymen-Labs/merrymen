@@ -16,6 +16,8 @@ import { fomoEnabledFor } from "@/lib/fomo-switch";
 import { withReadDb } from "@/lib/ledger";
 import { readFleetRecoveryView, type FleetRecoveryView } from "../../../../../worker/src/fleet-recovery";
 import { walletNotSupported } from "@/lib/route-guard";
+import { speakSetup } from "@/lib/speak";
+import { noteSaid } from "@/lib/speak-said";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +52,8 @@ export async function POST(req: Request) {
   // the one JSON answer it always got. See agentReplyResponse for what may be
   // shown before the reply is complete — nothing of a command marker, ever.
   const stream = /text\/event-stream/i.test(req.headers.get("accept") ?? "");
+  // What is answered here may be said out loud, where a voice is switched on: noted for that, in memory and nowhere else.
+  const said = speakSetup(process.env).speaker ? (text: string) => noteSaid(tenant?.toLowerCase() ?? "local", text) : undefined;
 
   // THE RECOVERY HOLD, BEFORE ANYTHING IS ANSWERED. Resolve the account and
   // recovery scope from the same authenticated grant. Browser state and older
@@ -82,7 +86,7 @@ export async function POST(req: Request) {
   // deterministic answer as the reply when there is no model or it fails.
   const fomoTurn = await fomoChatTurn(body, { tenant, now: Date.now(), hosted }).catch(() => null);
   if (fomoTurn && "factualReply" in fomoTurn) {
-    return agentReplyResponse(body, { stream, signal: req.signal }, { factualReply: fomoTurn.factualReply, factualSource: "research", recovery });
+    return agentReplyResponse(body, { stream, signal: req.signal, said }, { factualReply: fomoTurn.factualReply, factualSource: "research", recovery });
   }
   const fomo = fomoTurn && "fomo" in fomoTurn ? fomoTurn.fomo : null;
 
@@ -115,5 +119,5 @@ export async function POST(req: Request) {
   } catch { /* Missing preferences do not change account or recovery authority. */ }
   // `hosted` so a failed model call can say whether it ran on the house's key
   // (agent-chat.ts onHouseAccount): ours to fix, or the owner's.
-  return agentReplyResponse(body, { stream, signal: req.signal }, { energy, factualReply, fomo, recovery, fomoSettings, hosted, agentBrief });
+  return agentReplyResponse(body, { stream, signal: req.signal, said }, { energy, factualReply, fomo, recovery, fomoSettings, hosted, agentBrief });
 }
