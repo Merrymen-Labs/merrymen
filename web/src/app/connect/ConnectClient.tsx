@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   FundingPanel,
-  SignIn,
   requestJson,
   type AccountState,
 } from "@/terminal/HostedControls";
@@ -11,6 +10,7 @@ import { CreateAgent } from "@/terminal/screens/CreateAgent";
 import { fetchAccountForSession, readAccountForSession } from "@/terminal/account-session";
 import { loadGrant, type Grant } from "@/lib/session";
 import { Outside } from "@/world/places/outside/Outside";
+import { SignIn } from "@/world/places/outside/SignIn";
 import { Beside, Thing } from "@/world/places/outside/parts";
 import type { Who } from "@/world/places/outside/pictures";
 import type { ArtName } from "@/world/kit/art";
@@ -219,6 +219,7 @@ export function ConnectClient() {
 
   return (
     <Outside
+      about="App connection"
       first="Your agent, in your apps"
       title={linked ? "You’re connected." : revoked ? "Access is disconnected." : "Bring your agent along."}
       who={who}

@@ -31,7 +31,7 @@ before(() => {
   const loader = Module as unknown as { _load: (id: string, parent: { filename?: string }, isMain: boolean) => unknown };
   const load = loader._load;
   const intercepted = mock.method(loader, "_load", function (this: typeof loader, id: string, parent: { filename?: string }, isMain: boolean) {
-    if (parent?.filename === file && id === "@/terminal/HostedControls") return {
+    if (parent?.filename === file && id === "@/world/places/outside/SignIn") return {
       SignIn: ({ onDone }: { onDone: () => void }) => React.createElement("button", { onClick: () => { signedIn = true; onDone(); } }, "Finish test sign-in"),
     };
     if (parent?.filename && signOut.includes(parent.filename)) {

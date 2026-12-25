@@ -10,7 +10,7 @@
  * funds or changes the agent.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SignIn } from "@/terminal/HostedControls";
+import { SignIn } from "@/world/places/outside/SignIn";
 import { SignOut } from "@/terminal/SignOut";
 import { Outside } from "@/world/places/outside/Outside";
 import { Beside } from "@/world/places/outside/parts";

@@ -67,6 +67,8 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 /* a bow stands in the middle, and so does whatever may be done instead */
 .o-acts:has(.mw-bow){justify-content:center}
 .o-form{margin:22px 0 24px}
+/* signing in: two boards, and under them what is happening right now */
+.o-sign{margin:0 0 8px}.o-sign .o-acts{margin-top:14px;gap:16px 18px}.o-sign .o-acts+*{margin-top:16px}.o-sign-line{color:var(--quiet);font-size:16px;line-height:1.4}.o-sign>.mw-aside-box{margin-left:-14px}.o-sign+.mw-paper{margin-top:26px}
 .o-quiet{color:var(--quiet)}
 /* somebody else's button that is only a second choice here */
 .o .o-out{padding-inline:2px;text-decoration:underline wavy 1.7px;text-underline-offset:6px}.o .o-out:disabled{color:var(--quiet);cursor:default}
@@ -77,6 +79,12 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 /* an amount may have eighteen digits behind the point, and all of them are shown */
 .o-in .mw-row-n{white-space:normal;overflow-wrap:anywhere}
 .o-part{margin-top:34px}.o-part>:last-child{margin-bottom:0}
+/* what is written on a paper: things by their drawings, changes one under the other, words somebody wants to post */
+.o-in .mw-paper .o-thing :is(dt,.o-thing-t){color:var(--ink)}.o-in .mw-paper .mw-note{margin:12px -4px 20px}.o-in .mw-paper .o-quiet{font-size:16px;line-height:1.36}.o-in .mw-paper .o-small{margin:22px 0 0;font-size:15px}
+.o-kind{display:inline-block}.o-kind::first-letter{text-transform:uppercase}.o-in .mw-paper .mw-tag{margin:0 0 9px}
+.o-in .mw-paper .mw-rows{margin:10px 0 18px}
+.o-pairs{margin:2px 0 14px 30px}.o-pairs>div{display:flex;flex-wrap:wrap;gap:0 10px;margin:0 0 7px}.o-pairs dt{color:var(--quiet)}.o-pairs dt::after{content:":"}.o-pairs dd{margin:0;min-width:0;font-weight:650;overflow-wrap:anywhere}
+.o-post{margin:14px 0 18px;font-weight:600;font-size:19px;line-height:1.36;white-space:pre-wrap;overflow-wrap:anywhere}
 /* boxes to tick, each with what it means under its name */
 .o-ticks{margin:14px 0;padding:0;list-style:none}.o-ticks>li{margin:0 0 14px}.o-ticks strong{font-weight:750}.o-ticks .mw-tag{margin-left:3px}
 .o-own{display:block}
