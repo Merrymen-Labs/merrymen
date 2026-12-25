@@ -45,13 +45,13 @@ export function Still({ res, nameOf, onAgain }: { res: SweepRes; nameOf: NameOf;
   const say = useWords("money", MONEY), left = res.skipped ?? [], called = (label: string) => { const w = unreadName(label, nameOf); return "word" in w ? say(w.word) : w.coin; };
   return <Page say={say("still")} why={say(left.length ? "stillWhy" : "stillNone")}>
     {left.length > 0 && <ul className="mny-whys">{left.map((s, i) => { const why = whyStuck(s.reason); return <li key={i}><b translate="no">{called(s.symbol)}</b> {why ? <span translate="no">{why}</span> : say("noReason")}</li>; })}</ul>}
-    <Boards><Plate onPress={onAgain}>{say("lookAgain")}</Plate></Boards><Golds><Gold href="/money">{say("back")}</Gold></Golds><Exactly words={left.map((s) => `${s.symbol}: ${s.reason}`)} /></Page>;
+    <Boards><Plate onPress={onAgain}>{say("lookAgain")}</Plate></Boards><Golds><Gold href="/money">{say("toMoney")}</Gold></Golds><Exactly words={left.map((s) => `${s.symbol}: ${s.reason}`)} /></Page>;
 }
 /** The answer got lost on the way. Nobody sends twice before somebody has looked. */
 export function Unsure({ chain, busy, error, onLook }: { chain: string | null; busy: boolean; error: string | null; onLook: () => void }) {
   const say = useWords("money", MONEY), [looked, setLooked] = useState(false), look = () => { setLooked(true); onLook(); };
   return <Page say={say("unsure")} why={say("unsureWhy")}>
-    <Boards>{chain ? <Plate href={chain}>{say("lookChain")}</Plate> : null}</Boards><Golds><Gold busy={busy} onPress={look}>{say("lookIn")}</Gold><Gold href="/money">{say("back")}</Gold></Golds>
+    <Boards>{chain ? <Plate href={chain}>{say("lookChain")}</Plate> : null}</Boards><Golds><Gold busy={busy} onPress={look}>{say("lookIn")}</Gold><Gold href="/money">{say("toMoney")}</Gold></Golds>
     {looked && !busy && error && <p className="mny-told mny-told-no" role="alert">{say("noLook")}</p>}{error && <Exactly words={[error]} />}</Page>;
 }
 export function NotSent({ error, busy, onTry, onLook, onBack }: { error: string; busy: boolean; onTry: () => void; onLook: () => void; onBack: () => void }) {

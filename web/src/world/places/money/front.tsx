@@ -14,7 +14,7 @@ import { moreOrLess, spentToday } from "../../logic/owner-feed";
 import { useWords } from "../../words";
 import { HOME } from "../home/words";
 import { worthOf } from "../home/worth";
-import { Boards, Golds, Line, useAgentName } from "./bits";
+import { Back, Boards, Golds, Line, useAgentName } from "./bits";
 import { Checked } from "./checked";
 import { amount, clock, day, when } from "./figures";
 import { Limits } from "./limits";
@@ -65,7 +65,7 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
           {spent !== null && <Line art="bowl">{home("nEnergy", { time: when(spent, nowMs) })} <Gold small href="/money#energy">{home("nEnergyMore")}</Gold></Line>}
           {!stand?.void && <Limits belt={belt} wall={wall} quietAt={quiet === null ? null : quiet * 1000} nowMs={nowMs} />}
         </>}
-      {rest ? <Golds><Gold href="/money">{say("back")}</Gold></Golds> : who !== "reading" && <><Golds>{SIDE[who] && <Gold href="/withdraw">{say(SIDE[who])}</Gold>}{who === "perps" && o.modeOffered && <Gold href="/perps">{say("myPerps")}</Gold>}{had || who === "none" || who === "perps" ? <Gold href="/you">{say("account")}</Gold> : null}{!f.wide && <Gold href="/money#more">{say("more")}</Gold>}</Golds>
+      {rest ? <Golds><Back /></Golds> : who !== "reading" && <><Golds>{SIDE[who] && <Gold href="/withdraw">{say(SIDE[who])}</Gold>}{who === "perps" && o.modeOffered && <Gold href="/perps">{say("myPerps")}</Gold>}{had || who === "none" || who === "perps" ? <Gold href="/you">{say("account")}</Gold> : null}{!f.wide && <Gold href="/money#more">{say("more")}</Gold>}</Golds>
         {f.wide && <More who={who} />}</>}
     </OnHill>
   </>;

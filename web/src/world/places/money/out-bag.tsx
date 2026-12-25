@@ -5,7 +5,7 @@ import { Address, Art, Gold, Plate, Quill, Row, Rows, Say, Why } from "../../kit
 import { useWords } from "../../words";
 import { AddressSheet } from "./address-sheet";
 import { noteWord, unreadName, type Bag, type Thing } from "./bag";
-import { Boards, Golds, Line } from "./bits";
+import { Back, Boards, Golds, Line } from "./bits";
 import { CoinFace } from "./coins";
 import { amount } from "./figures";
 import type { Recover } from "./out-door";
@@ -44,8 +44,8 @@ export function InIt({ r, bag, name, nameOf, dust, whole, onWhere, onAsk, onAgai
   const missing = onLook && <Missing onLook={onLook} looked={looked} busy={r.checkBlocked} />, oops = r.error && !r.needsGas ? <Line art="warning">{say("noLook")} {r.error}</Line> : null;
   if (nothing) return <>{on}
     <Say>{say(r.fromSignIn ? "nothingSignIn" : r.fromKey ? "nothingKey" : dust ? "onlyDust" : "accountEmpty")}</Say>{dust && <Why>{say("onlyDustWhy")}</Why>}{mine}<Stays bag={bag} name={name} nameOf={nameOf} onAsk={onAsk} onAgain={onAgain} />{(r.fromSignIn || r.fromKey) && <Why quiet>{say("mayMiss")}</Why>}{missing}
-    <Golds>{!byKey && <Gold onPress={onKey}>{say("haveKey")}</Gold>}<Gold href="/lookup">{say("lookup")}</Gold><Gold href="/money">{say("back")}</Gold></Golds></>;
-  if (r.blind) return <>{on}<Say>{say("blindSay")}</Say><Stays bag={bag} name={name} nameOf={nameOf} onAsk={onAsk} />{mine}<Boards><Plate busy={r.checkBlocked} onPress={onAgain}>{say("lookAgain")}</Plate></Boards><Golds><Gold href="/money">{say("back")}</Gold></Golds></>;
+    <Golds>{!byKey && <Gold onPress={onKey}>{say("haveKey")}</Gold>}<Gold href="/lookup">{say("lookup")}</Gold><Back /></Golds></>;
+  if (r.blind) return <>{on}<Say>{say("blindSay")}</Say><Stays bag={bag} name={name} nameOf={nameOf} onAsk={onAsk} />{mine}<Boards><Plate busy={r.checkBlocked} onPress={onAgain}>{say("lookAgain")}</Plate></Boards><Golds><Back /></Golds></>;
   return <>{on}
     <Say size="m">{say("canSend")}</Say>{oops}
     <Rows label={say("canSend")}>{bag.goes.map(row)}{bag.eth && <Row art={<Face coin="ETH" />} title={say("eth")} right={<><small>{say("aboutN")} </small><Amount n={bag.eth.goes} /></>} under={say("ethStays", { n: bag.eth.stays })} />}</Rows>
@@ -56,7 +56,7 @@ export function InIt({ r, bag, name, nameOf, dust, whole, onWhere, onAsk, onAgai
       <Say size="m">{say("noGas")}</Say><AddressSheet value={r.smartAccount} name={say("address")} only={say("etherOnly", { network: say(r.activeChain === 4663 ? "netReal" : "netTest") })} /><Boards><Plate busy={r.checkBlocked} onPress={onAgain}>{say("lookAgain")}</Plate></Boards></>
       : <><Why>{say("noHalf")}</Why><Boards><Plate onPress={onWhere} disabled={!r.canSubmit} why={say("noBundler")}>{say("whereTo")}</Plate></Boards>{!r.canSubmit && <Golds><Gold small href="/settings">{say("toSettings")}</Gold></Golds>}</>}
     {mine}{(r.fromSignIn || r.fromKey) && <Why quiet>{say("mayMiss")}</Why>}{missing}
-    <Golds>{below}<Gold href="/money">{say("back")}</Gold></Golds>
+    <Golds>{below}<Back /></Golds>
   </>;
 }
 

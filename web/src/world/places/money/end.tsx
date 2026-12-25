@@ -16,7 +16,7 @@ import { MAINNET } from "../../logic/useSpotGrant";
 import type { useStopAll } from "../../logic/useStopAll";
 import { useWords } from "../../words";
 import type { Asked } from "./asking";
-import { Boards, Golds, Line, useAgentName, useFromTop } from "./bits";
+import { Back, Boards, Golds, Line, useAgentName, useFromTop } from "./bits";
 import { CONSENT } from "./consents";
 import { BEGUN, endingAfter, type Ending } from "./ending";
 import { Signer } from "./hand";
@@ -63,7 +63,7 @@ export function End(p: EndProps) {
     at === "all" ? <AllOfMine all={all} taken={taken} deafMs={DEAF_MS} onClose={close} />
       : at === "chain" ? <Chain g={g} held={held} ending={ending} back={back} />
       : at === "throw" ? <Throw {...p} held={held} back={back} onChain={() => setWay("chain")} />
-      : who === "out" ? <><Say>{say("pmOut")}</Say><Why>{say("signInSame")}</Why><SignIn onDone={g.tryAccountAgain} /><Golds><Gold href="/money">{say("back")}</Gold></Golds></>
+      : who === "out" ? <><Say>{say("pmOut")}</Say><Why>{say("signInSame")}</Why><SignIn onDone={g.tryAccountAgain} /><Golds><Back /></Golds></>
       : who === "reading" ? <Mist>{say("reading")}</Mist>
       : <>{who === "unread" ? <Trouble onRetry={g.tryAccountAgain} retry={say("retry")}>{say("pmFailed")}</Trouble>
         : has ? <><Say>{say("en")}</Say><Why>{held ? <>{say("enHeld", { name })} </> : null}{say("enWhy")}</Why></> : <><Say>{say("enNothing")}</Say><Why>{say("enNothingWhy")}</Why></>}
@@ -72,7 +72,7 @@ export function End(p: EndProps) {
           {has && row("key", say("enChain"), say("enChainWhy"), () => setWay("chain"))}
           {has && (!held || g.grant) && row("fire", say("enThrow"), say("enThrowWhy"), () => setWay("throw"))}
           {allRow}
-        </Rows><Golds><Gold href="/withdraw">{say("out")}</Gold><Gold href="/money">{say("back")}</Gold></Golds></>
+        </Rows><Golds><Gold href="/withdraw">{say("out")}</Gold><Back /></Golds></>
   }</div></OnHill>;
 }
 
@@ -91,7 +91,7 @@ function Chain({ g, held, ending: e, back }: { g: SpotGrant; held: boolean; endi
   if (g.securityBusy) { const word = hoopWord(g.securityMessage, 2); return <><Say>{say("enBusy")}</Say><Why>{say(!g.securityMessage ? "enFirst" : word ?? "hoPreparing")}</Why>{steps}<Why quiet>{say("rnStay")}</Why></>; }
   const wrong = g.securityError && <p className="mny-told mny-told-no" role="alert">{g.securityError}</p>;
   if (e?.end === "done") return <><div role="status"><Say>{say("enDone")}</Say></div><Why>{say("enDoneWhy", { network })}</Why>{steps}{wrong}<Boards><Plate href="/grant#renew">{say("startAgain")}</Plate></Boards>
-    <Golds>{e.tx && <Gold href={`${explorerFor(grant.chainId)}/tx/${e.tx}`}>{say("onChain")}</Gold>}<Gold href="/withdraw">{say("out")}</Gold><Gold href="/money">{say("back")}</Gold></Golds></>;
+    <Golds>{e.tx && <Gold href={`${explorerFor(grant.chainId)}/tx/${e.tx}`}>{say("onChain")}</Gold>}<Gold href="/withdraw">{say("out")}</Gold><Gold href="/money">{say("toMoney")}</Gold></Golds></>;
   // The fee is paid from the account, so it is the account that is looked at; what nobody read is not said.
   const here = g.funding && !g.fundingUnread ? g.funding.gasWei : o.account?.status.grant?.chainId === grant.chainId ? pocketsOf(o.account.status).wei : null;
   // After one that didn't get through nobody needs to read again what it does: what holds now, why, and the same bow.
@@ -112,7 +112,7 @@ function Throw({ g, asked, thrown, held, back, onChain }: EndProps & { held: boo
   const say = useWords("money", MONEY), o = useOwner(), { offered } = useFrame(), { simulated } = useNow(), [anyway, setAnyway] = useState(false), grant = g.grant;
   // Our service lets go of the login's Perps wallet in the same breath and leaves Solana alone (api/grants/discard): both are said before the bow.
   const perps = o.perpsWallet !== "none" && (offered.perps || !!o.perpsWallet);
-  if (thrown) return <><div role="status"><Say>{say("enThrown")}</Say></div><Why>{g.startOverNote ?? say("enThrownWhy")}</Why><Boards><Plate href="/create">{say("siOver")}</Plate></Boards><Golds><Gold href="/withdraw">{say("out")}</Gold><Gold href="/money">{say("back")}</Gold></Golds></>;
+  if (thrown) return <><div role="status"><Say>{say("enThrown")}</Say></div><Why>{g.startOverNote ?? say("enThrownWhy")}</Why><Boards><Plate href="/create">{say("siOver")}</Plate></Boards><Golds><Gold href="/withdraw">{say("out")}</Gold><Gold href="/money">{say("toMoney")}</Gold></Golds></>;
   if (g.discarding) return <><Say>{say("enThrowing")}</Say><Why quiet>{say("rnStay")}</Why></>;
   // The hook's own question, whole and in its own words: its last sentence is what is asked, the rest is what to know before.
   if (asked) { const parts = asked.words.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean); return <YesCard title={parts.at(-1)!} lines={parts.slice(0, -1)} yes={say("enYes")} no={say("enKeep")} onYes={() => asked.answer(true)} onNo={() => asked.answer(false)} deafMs={900} />; }

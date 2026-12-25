@@ -11,7 +11,7 @@ import { useOwner } from "../../frame/frame";
 import { Address, Fold, Gold, Mist, Paper, Pegs, Plate, Quill, Say, Trouble, Why } from "../../kit";
 import { useConvert } from "../../logic/useConvert";
 import { useWords } from "../../words";
-import { Boards, Golds, Line } from "./bits";
+import { Back, Boards, Golds, Line } from "./bits";
 import { MONEY } from "./words";
 
 const SOL: readonly SourceId[] = ["sol-solana"];
@@ -24,7 +24,7 @@ export function Convert({ coin, agent, name, onLeave }: { coin: "eth" | "sol"; a
   // Nobody is given a network they did not name: the wrong one is a link to an empty wallet.
   const [at, setAt] = useState<SourceId | null>(coin === "sol" ? "sol-solana" : null), [all, setAll] = useState(false), { source, priced } = c;
   const wrong = c.amountInvalid ? say("amountOdd") : c.tooMuch ? say("amountMuch") : c.intoReserve ? say("amountRest", { rest: formatAmount(c.reserve, source.decimals, source.inputDecimals), coin: what }) : undefined;
-  const golds = <Golds><Gold href="/deposit">{say("otherWay")}</Gold><Gold href="/money">{say("back")}</Gold></Golds>;
+  const golds = <Golds><Gold href="/deposit">{say("otherWay")}</Gold><Back /></Golds>;
   if (!at) return <>
     <Say size="m">{say("whereIsIt", { coin: what })}</Say><Why>{say("turnsToo")}</Why>
     <div className="mny-ask"><Pegs label={say("whereIsIt", { coin: what })} value={at} onPick={(id) => { setAt(id as SourceId); c.setSourceId(id as SourceId); }} options={ETH_SOURCES.map((id) => ({ id, label: DEPOSIT_SOURCES[id].network }))} /></div>{golds}

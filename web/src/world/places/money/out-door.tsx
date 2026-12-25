@@ -6,7 +6,7 @@ import { Address, Fold, Gold, Mist, Pegs, Plate, Quill, Say, Trouble, Why } from
 import { MAINNET, TESTNET, type useRecover } from "../../logic/useRecover";
 import { useSignOut } from "../../logic/useSignOut";
 import { useWords } from "../../words";
-import { Boards, Golds } from "./bits";
+import { Back, Boards, Golds } from "./bits";
 import type { Handed } from "./key-over";
 import { SignIn } from "./sign-in";
 import { MONEY } from "./words";
@@ -22,7 +22,7 @@ export function Door({ r, ready, byKey, handed, visitor, onKey, entering, onEnte
 }) {
   const say = useWords("money", MONEY), o = useOwner(), [signing, setSigning] = useState(false), [late, setLate] = useState(false), hand = r.hand;
   useEffect(() => { const t = setTimeout(() => setLate(true), SOON_MS); return () => clearTimeout(t); }, []);
-  const back = <Gold href="/money">{say("back")}</Gold>, key = !byKey && <Gold onPress={() => onKey(true)}>{say("haveKey")}</Gold>, done = () => { setSigning(false); o.refreshAccount(); };
+  const back = <Back />, key = !byKey && <Gold onPress={() => onKey(true)}>{say("haveKey")}</Gold>, done = () => { setSigning(false); o.refreshAccount(); };
   if (r.openError) return <><Trouble onRetry={() => void r.expand()} busy={r.loadingCtx} retry={say("retry")}>{say("cantOpen")} {r.openError}</Trouble><Golds>{back}</Golds></>;
   if (r.phase === "reading" || r.phase === "closed" || !hand) return <><Mist>{say("reading")}</Mist><Golds>{back}</Golds></>;
   // One place in the page for both, so that it stays the same one while the sign-in changes what is known around it.

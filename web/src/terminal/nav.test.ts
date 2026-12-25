@@ -208,9 +208,14 @@ describe("closing Add money goes back to the page it was opened over", () => {
     const { open } = await import("@/world/stand-in"), cold = await open("/deposit");
     try { await cold.tap("Back"); await cold.settle(); assert.equal(cold.at(), "/money"); } finally { await cold.done(); }
   });
-  it("and opened from a coin, back to that coin", { todo: "the word on the page is a link to /money (places/money/add.tsx and out.tsx); useFrame().back knows the way" }, async () => {
-    const { open, PEPE } = await import("@/world/stand-in"), over = await open(`/t/${PEPE}`);
-    try { await over.go("/deposit"); await over.tap("Back"); await over.settle(); assert.equal(over.at(), `/t/${PEPE}`); } finally { await over.done(); }
+  it("and opened from a coin that nobody has the dollars for, back to that coin", async () => {
+    const { json, open, PEPE } = await import("@/world/stand-in"), poor = { can: "no", code: "no-cash", say: "There are no dollars in it to buy with.", fix: "money" };
+    const over = await open(`/t/${PEPE}`, { answer: (url) => (url.startsWith("/api/eligible") ? json({ coins: { [PEPE]: poor } }) : null) });
+    try { await over.tap("Add money"); assert.equal(over.at(), "/deposit"); await over.tap("Back"); await over.settle(); assert.equal(over.at(), `/t/${PEPE}`); } finally { await over.done(); }
+  });
+  it("Take money out, opened from what the agent holds, goes back to that", async () => {
+    const { open } = await import("@/world/stand-in"), over = await open("/home#holdings");
+    try { await over.tap("Take money out"); assert.equal(over.at(), "/withdraw"); await over.tap("Back"); await over.settle(); assert.equal(over.at(), "/home#holdings"); } finally { await over.done(); }
   });
 });
 

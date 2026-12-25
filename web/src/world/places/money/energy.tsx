@@ -11,7 +11,7 @@ import { useNow } from "../../frame/now";
 import { Address, Gold, Plate, Say, Why } from "../../kit";
 import { useEnergyNote } from "../../logic/useEnergyNote";
 import { useWords } from "../../words";
-import { Boards, Golds, Line, useFromTop } from "./bits";
+import { Back, Boards, Golds, Line, useFromTop } from "./bits";
 import { Bowl } from "./bowl";
 import { amount, when } from "./figures";
 import type { Who } from "./who";
@@ -22,7 +22,7 @@ export function Energy({ who }: { who: Who }) {
   return <OnHill label={say("egTitle")} className="mny">
     {e && view.kind !== "none" ? <Bowled view={view} remedies={energyRemedies(e, grant?.chainId)} account={grant?.smartAccount ?? null} resets={when(e.resetsAt * 1000, nowMs)} held={realTradingHeld(status?.liveBlocker)} cost={e.estimateUsdg} />
       : <Quiet who={who} reported={!!e && nowMs / 1000 < e.resetsAt} />}
-    <Golds>{who !== "out" && <Gold href="/money#merrymen">{say("token")}</Gold>}<Gold href="/money">{say("back")}</Gold></Golds>
+    <Golds>{who !== "out" && <Gold href="/money#merrymen">{say("token")}</Gold>}<Back /></Golds>
   </OnHill>;
 }
 /** No bowl where nothing is limited. That nothing was reported is another thing, and is said as that. */

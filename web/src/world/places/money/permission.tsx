@@ -13,7 +13,7 @@ import { spentToday } from "../../logic/owner-feed";
 import { useWords } from "../../words";
 import { HOME } from "../home/words";
 import { allowedBy, type Allowed } from "./allowed";
-import { Boards, Golds, Line, useAgentName, useFromTop } from "./bits";
+import { Back, Boards, Golds, Line, useAgentName, useFromTop } from "./bits";
 import { Stonework, Strap } from "./drawn";
 import { day } from "./figures";
 import { Signer } from "./hand";
@@ -40,10 +40,10 @@ export function Permission({ g, steps, who, wallets }: { g: SpotGrant; steps: Re
     // What is being signed, and how it ended, stays: no other reading takes it away.
     busy ? <Next g={g} steps={steps} name={name} picked={picked} onPick={setPicked} edit={edit} onEdit={() => setEdit(true)} onBack={back} />
       : who === "out" ? <Hand say="pmOut"><SignIn onDone={g.tryAccountAgain} /></Hand>
-      : g.phase === "failed" || who === "unread" ? <>{g.error && <p className="mny-told mny-told-no" role="alert">{g.error}</p>}<Trouble onRetry={g.tryAccountAgain} retry={say("retry")}>{say("pmFailed")}</Trouble>{wallets}<Golds><Gold href="/withdraw">{say("out")}</Gold><Gold href="/money">{say("back")}</Gold></Golds></>
+      : g.phase === "failed" || who === "unread" ? <>{g.error && <p className="mny-told mny-told-no" role="alert">{g.error}</p>}<Trouble onRetry={g.tryAccountAgain} retry={say("retry")}>{say("pmFailed")}</Trouble>{wallets}<Golds><Gold href="/withdraw">{say("out")}</Gold><Back /></Golds></>
       : who === "reading" || (g.phase === "checking" && (who === "stopped" || view === "next")) ? <Mist>{say("reading")}</Mist>
-      : who === "none" || who === "perps" ? <><Say>{say("pmNone")}</Say><Boards><Plate href="/create">{say("meet")}</Plate></Boards><Golds><Gold href="/you#old-wallet">{say("hadOne")}</Gold><Gold href="/money">{say("back")}</Gold></Golds></>
-      : !g.grant && who === "stopped" ? <><Say>{say("pmStopped", { name })}</Say><Boards><Plate href="/home">{say("startAgain")}</Plate></Boards><Golds><Gold href="/withdraw">{say("out")}</Gold><Gold href="/you#old-wallet">{say("oldWallet")}</Gold><Gold href="/money">{say("back")}</Gold></Golds></>
+      : who === "none" || who === "perps" ? <><Say>{say("pmNone")}</Say><Boards><Plate href="/create">{say("meet")}</Plate></Boards><Golds><Gold href="/you#old-wallet">{say("hadOne")}</Gold><Back /></Golds></>
+      : !g.grant && who === "stopped" ? <><Say>{say("pmStopped", { name })}</Say><Boards><Plate href="/home">{say("startAgain")}</Plate></Boards><Golds><Gold href="/withdraw">{say("out")}</Gold><Gold href="/you#old-wallet">{say("oldWallet")}</Gold><Back /></Golds></>
       : view === "next" ? <Next g={g} steps={steps} name={name} picked={picked} onPick={setPicked} edit={edit} onEdit={() => setEdit(true)} onBack={back} />
       : <Facts g={g} who={who} onNext={to} />
   }</OnHill>;
@@ -55,7 +55,7 @@ function Next(p: Parameters<typeof Renewal>[0]) {
   if (grant && !g.backedUp && !g.desynced && !g.renewing && !g.renewed && !isPrivyOwned(grant) && grant.demoOwnerPrivateKey) return <KeepIt g={g} />;
   return <Signer g={g} need="hdSign" back={<Gold onPress={p.onBack}>{say("back")}</Gold>}><Renewal {...p} /></Signer>;
 }
-const Hand = ({ say: word, children }: { say: "pmOut"; children: ReactNode }) => { const say = useWords("money", MONEY); return <><Say>{say(word)}</Say><Why>{say("signInSame")}</Why>{children}<Golds><Gold href="/money">{say("back")}</Gold></Golds></>; };
+const Hand = ({ say: word, children }: { say: "pmOut"; children: ReactNode }) => { const say = useWords("money", MONEY); return <><Say>{say(word)}</Say><Why>{say("signInSame")}</Why>{children}<Golds><Back /></Golds></>; };
 
 function Facts({ g, who, onNext }: { g: SpotGrant; who: Who; onNext: (at: "renew" | "limits", cap?: Cap) => void }) {
   const say = useWords("money", MONEY), home = useWords("home", HOME), o = useOwner(), { s, feed, nowMs } = useNow(), status = o.account?.status, grant = status?.grant ?? g.grant; if (!grant) return <Mist>{say("reading")}</Mist>;
@@ -79,6 +79,6 @@ function Facts({ g, who, onNext }: { g: SpotGrant; who: Who; onNext: (at: "renew
 
     {g.uncoveredNames.length > 0 && <Line art="warning">{say("pmMissing", { names: g.uncoveredNames.join(", ") })}</Line>}
     {g.watchedNotTraded.length > 0 && <Line art="basket">{say("pmWatched", { names: g.watchedNotTraded.join(", ") })} <Gold small href="/settings#trading-basket">{say("pmBasket")}</Gold></Line>}
-    <Golds><Gold href="/grant#permission-security">{say("end")}</Gold><Gold href="/you#keys">{say("keys")}</Gold><Gold href="/money">{say("back")}</Gold></Golds>
+    <Golds><Gold href="/grant#permission-security">{say("end")}</Gold><Gold href="/you#keys">{say("keys")}</Gold><Back /></Golds>
   </>;
 }

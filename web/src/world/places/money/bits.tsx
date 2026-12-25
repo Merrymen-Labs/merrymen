@@ -1,14 +1,16 @@
 "use client";
 /** WHAT EVERY PAGE OF THIS PLACE IS MADE OF: boards beside each other, gold words under them, and one small thing with its picture. */
 import { useEffect, useRef, type ReactNode } from "react";
-import { useOwner } from "../../frame/frame";
-import { Art, type ArtName } from "../../kit";
+import { useFrame, useOwner } from "../../frame/frame";
+import { Art, Gold, type ArtName } from "../../kit";
 import { cx } from "../../kit/touch";
 import { useWords } from "../../words";
 import { MONEY } from "./words";
 
 export const Boards = ({ children }: { children: ReactNode }) => <div className="mny-two">{children}</div>;
 export const Golds = ({ children }: { children: ReactNode }) => <p className="mny-golds">{children}</p>;
+/** One step back: to the coin, the note or the page this was opened from. Whoever came straight here lands at the front of the place. */
+export function Back() { const say = useWords("money", MONEY), f = useFrame(); return <Gold onPress={f.back}>{say("back")}</Gold>; }
 /** Something small that wants an eye, with its own picture beside it. `sways`: it is still going on. */
 export function Line({ art, children, sways, live }: { art: ArtName; children: ReactNode; sways?: boolean; live?: boolean }) {
   return <div className={cx("mny-note", sways && "mny-sways")} role={live ? "status" : undefined}><Art name={art} size={34} /><p>{children}</p></div>;

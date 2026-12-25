@@ -6,7 +6,7 @@ import { useWorld } from "../../frame/frame";
 import { Address, Gold, Mist, Paper, Pegs, Plate, Say, Trouble, Why } from "../../kit";
 import { useWords } from "../../words";
 import { AddressSheet } from "./address-sheet";
-import { Boards, Golds, Line } from "./bits";
+import { Back, Boards, Golds, Line } from "./bits";
 import { ethText } from "./pockets";
 import { useTopUp } from "./top-up";
 import { MONEY } from "./words";
@@ -19,8 +19,8 @@ export function Ether({ agent, name, network, converts, wei, sponsored, chain }:
   // Trading only ever takes from this pocket, so more in it than at the first look is somebody's ETH that came.
   const had = useRef<bigint | null>(null); if (had.current === null && wei !== null) had.current = wei; const came = had.current !== null && wei !== null && wei > had.current;
   useEffect(() => { if (came) { world.hold("drop:eth"); world.hold(null); } }, [came, world]);
-  if (came) return <><div role="status"><Say size="m">{say("etherIn")}</Say></div><Why>{say("etherNow", { eth: ethText(wei) })}</Why><Boards><Plate href="/home">{say("takeHome")}</Plate></Boards><Golds><Gold href="/money">{say("back")}</Gold></Golds></>;
-  const source = from ? DEPOSIT_SOURCES[from] : null, there = wei !== null && wei > 0n ? ` ${say("etherNow", { eth: ethText(wei) })}` : "", golds = <Golds>{from && converts ? <Gold onPress={() => { setGone(false); setFrom(null); }}>{say("elsewhere")}</Gold> : <Gold href="/deposit">{say("moreDollars")}</Gold>}<Gold href="/money">{say("back")}</Gold></Golds>;
+  if (came) return <><div role="status"><Say size="m">{say("etherIn")}</Say></div><Why>{say("etherNow", { eth: ethText(wei) })}</Why><Boards><Plate href="/home">{say("takeHome")}</Plate></Boards><Golds><Back /></Golds></>;
+  const source = from ? DEPOSIT_SOURCES[from] : null, there = wei !== null && wei > 0n ? ` ${say("etherNow", { eth: ethText(wei) })}` : "", golds = <Golds>{from && converts ? <Gold onPress={() => { setGone(false); setFrom(null); }}>{say("elsewhere")}</Gold> : <Gold href="/deposit">{say("moreDollars")}</Gold>}<Back /></Golds>;
   if (!from) return <>
     <Say size="m">{say(sponsored ? "feePaidShort" : "etherSay")}</Say><Why>{say(sponsored ? "feePaidWhy" : wei === 0n ? "noFee" : "etherWhy")}{there}</Why>
     <div className="mny-ask"><Pegs shown label={say("whereIsIt", { coin: say("eth") })} value={null} onPick={(id) => setFrom(id as SourceId)} options={FROM.map((id) => ({ id, label: id === "sol-solana" ? say("onlySol") : DEPOSIT_SOURCES[id].network }))} /></div>{golds}

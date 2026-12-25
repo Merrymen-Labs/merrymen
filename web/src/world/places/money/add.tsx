@@ -21,7 +21,7 @@ import { useWords } from "../../words";
 import { HOME } from "../home/words";
 import { AddressSheet } from "./address-sheet";
 import { Arrived, ArrivedSky, OnTheWay } from "./arrived";
-import { Boards, Golds, Line, useAgentName, useEvery, useFromTop } from "./bits";
+import { Back, Boards, Golds, Line, useAgentName, useEvery, useFromTop } from "./bits";
 import { ANY, cameOf, isIn, isStraight, movedByTrade, sureOf } from "./came";
 import { Coin } from "./coins";
 import { Convert } from "./convert";
@@ -47,7 +47,7 @@ export function Add({ who, open }: { who: Who; open: string | null }) {
       : who === "stopped" ? <><Say>{say("addStopped", { name })}</Say><Boards><Plate href="/home">{say("startAgain")}</Plate></Boards></>
       : who === "check" ? <><Say size="m">{say("wait")}</Say><Why>{say("noAddress")}</Why></>
       : <><Say>{say("nothing")}</Say><Boards><Plate href="/create">{say("meet")}</Plate></Boards></>}
-    {who !== "reading" && <Golds>{(who === "stopped" || who === "unread" || who === "check") && <Gold href="/withdraw">{say("out")}</Gold>}{who === "out" && <Gold href="/withdraw">{say("haveKey")}</Gold>}<Gold href="/money">{say("back")}</Gold></Golds>}
+    {who !== "reading" && <Golds>{(who === "stopped" || who === "unread" || who === "check") && <Gold href="/withdraw">{say("out")}</Gold>}{who === "out" && <Gold href="/withdraw">{say("haveKey")}</Gold>}<Back /></Golds>}
   </OnHill>;
 }
 
@@ -82,7 +82,7 @@ function Ways({ agent, chainId, who, open }: { agent: string; chainId: number; w
           {waiting && <>
             <OnTheWay alone came={still!} straight={false} chain={chain} />
             {needsFee && <Line art="lamp">{say("roadToo")} <Gold small href="/deposit#ether">{say("noFeeAct")}</Gold></Line>}
-            <Golds><Gold onPress={stopWatching}>{say("notSigned")}</Gold><Gold href="/money">{say("back")}</Gold></Golds></>}
+            <Golds><Gold onPress={stopWatching}>{say("notSigned")}</Gold><Back /></Golds></>}
           {/* What was typed is still there for whoever comes back without having signed. */}
           {converting && <div hidden={waiting}><Convert key={way} coin={way === "eth" ? "eth" : "sol"} agent={agent} name={name} onLeave={startWatch} /></div>}
           {!waiting && !converting && (way === "ether" ? <Ether agent={agent} name={name} network={network} converts={converts} wei={wei} sponsored={sponsored} chain={chain} />
@@ -92,7 +92,7 @@ function Ways({ agent, chainId, who, open }: { agent: string; chainId: number; w
               <AddressSheet value={agent} name={name} only={say(converts ? "usdgOnly" : "usdgTest", { network })} not={say("usdgOther")} />
               {sponsored ? <Why quiet>{say("feePaid")}</Why> : needsFee ? <Line art="lamp">{say("roadToo")} <Gold small href="/deposit#ether">{say("noFeeAct")}</Gold></Line> : null}
               <Private agent={agent} chainId={chainId} on={who !== "check"} />
-              <Golds><Gold href="/deposit">{say("otherWay")}</Gold><Gold href="/money">{say("back")}</Gold></Golds></>
+              <Golds><Gold href="/deposit">{say("otherWay")}</Gold><Back /></Golds></>
             : way === "none" ? <None agent={agent} name={name} />
             : <Start first={first} fresh={dollars === 0 && !!feed && feed.measured === null && feed.landed === 0} poor={needsFee && (dollars ?? 0) > 0} converts={converts} />)}
         </>}
@@ -112,7 +112,7 @@ const WAIT: Record<Extract<First, { kind: "wait" }>["why"], [keyof typeof HOME, 
   held: ["held", "heldWhy"], "not-open": ["notOpen", "notOpenWhy"], "sells-only": ["sellsOnly", null], "no-executor": ["noExecutor", "noExecutorWhy"], "switched-off": ["switchedOff", "switchedOffWhy"], check: ["check", "checkWhy"],
 };
 function Before({ first, onAnyway }: { first: NonNullable<First>; onAnyway: () => void }) {
-  const say = useWords("money", MONEY), home = useWords("home", HOME), f = useFrame(), o = useOwner(), { s, nowMs } = useNow(), golds = <Golds><Gold onPress={onAnyway}>{say("anyway")}</Gold><Gold href="/money">{say("back")}</Gold></Golds>;
+  const say = useWords("money", MONEY), home = useWords("home", HOME), f = useFrame(), o = useOwner(), { s, nowMs } = useNow(), golds = <Golds><Gold onPress={onAnyway}>{say("anyway")}</Gold><Back /></Golds>;
   if (first.kind === "stand") {
     const { stand } = first; return <><Say size="m">{stand.say === "ended" && s.atMs !== null ? home("ended", { day: day(s.atMs, nowMs) }) : home(stand.say === "ended" ? "endedSome" : stand.say)}</Say><Why>{home(stand.why)}</Why>
       <Boards><Plate onPress={() => f.go(o.resignHref)}>{home(stand.act === "chain" ? "signChain" : "renew")}</Plate></Boards>{golds}</>;
@@ -129,7 +129,7 @@ function Start({ first, fresh, poor, converts }: { first: First; /** Nothing eve
     {poor ? <p className="mny-or">{say("orDollars")}</p> : <Say size="m">{say(fresh ? "doYou" : "whatHave")}</Say>}
     <div className="mny-coins"><Coin has="usdg" name={say("usdg")} under={say("usdgIs")} href="/deposit#usdg" />{converts && <><Coin has="eth" name={say("eth")} under={say("ethIs")} href="/deposit#from-eth" /><Coin has="sol" name={say("sol")} under={say("solIs")} href="/deposit#from-sol" /></>}</div>
     <Why quiet>{say(converts ? "turns" : "whereTest")}</Why>
-    <Golds><Gold href="/deposit#none-yet">{say(fresh ? "noneYet" : "noneNow")}</Gold>{!poor && converts && <Gold href="/deposit#ether">{say("onlyFees")}</Gold>}{energy && <Gold href="/money#energy">{say("forThinking")}</Gold>}<Gold href="/money">{say("back")}</Gold></Golds>
+    <Golds><Gold href="/deposit#none-yet">{say(fresh ? "noneYet" : "noneNow")}</Gold>{!poor && converts && <Gold href="/deposit#ether">{say("onlyFees")}</Gold>}{energy && <Gold href="/money#energy">{say("forThinking")}</Gold>}<Back /></Golds>
   </>;
 }
 
@@ -139,7 +139,7 @@ function None({ agent, name }: { agent: string; name: string }) {
   const ask = async () => { try { if (navigator.share) { await navigator.share({ text }); setAsked(true); return; } } catch (e) { if ((e as { name?: string } | null)?.name === "AbortError") return; } await copy(); };
   return <><Say size="m">{say("noneSay")}</Say><Why>{say("noneWhy")}</Why><Boards><Plate onPress={() => void ask()}>{say("askSome")}</Plate></Boards>
     <p className="mny-told" role="status">{done ? say("askCopied") : asked ? say("asked") : ""}</p>
-    <Why quiet>{say("noneRisk")}</Why><Golds><Gold href="/deposit">{say("haveSome")}</Gold><Gold href="/money">{say("back")}</Gold></Golds></>;
+    <Why quiet>{say("noneRisk")}</Why><Golds><Gold href="/deposit">{say("haveSome")}</Gold><Back /></Golds></>;
 }
 
 /** From a private balance, where this build offers it. The words are its own. */
