@@ -4,14 +4,14 @@
  * Opening any of this sends nothing and signs nothing. The money leaves only from its owner's own wallet.
  */
 import { useEffect, useRef, useState } from "react";
-import { explorerFor } from "@merrymen/core";
+import { CASH, explorerFor } from "@merrymen/core";
 import { arrivalOf } from "@/lib/deposit-arrival";
 import { useT } from "@/lib/i18n";
 import { useFrame, useOwner } from "../../frame/frame";
 import { OnHill } from "../../frame/hill";
 import { useNow } from "../../frame/now";
 import { useNews, useQuiet, useShow } from "../../frame/show";
-import { Fold, Gold, Mist, Plate, Say, Trouble, Why } from "../../kit";
+import { Address, Fold, Gold, Mist, Plate, Say, Trouble, Why } from "../../kit";
 import { fundingNotices } from "../../logic/fundingNotices";
 import type { OwnerFeed } from "../../logic/owner-feed";
 import { useArrivalWatch } from "../../logic/useArrivalWatch";
@@ -91,6 +91,7 @@ function Ways({ agent, chainId, who, open }: { agent: string; chainId: number; w
               {still ? <OnTheWay came={still} straight={!relay} chain={chain} /> : converts && agentUsdg === null ? <Line art="warning">{say("unreadCash")} {say("unreadCashWhy")}</Line> : null}
               <AddressSheet value={agent} name={name} only={say(converts ? "usdgOnly" : "usdgTest", { network })} not={say("usdgOther")} />
               {sponsored ? <Why quiet>{say("feePaid")}</Why> : needsFee ? <Line art="lamp">{say("roadToo")} <Gold small href="/deposit#ether">{say("noFeeAct")}</Gold></Line> : null}
+              {converts && <Fold label={say("whichUsdg")}><div className="mny-fold mny-which"><p>{say("whichUsdgWhy")}</p><Address value={CASH.USDG} label={say("usdgOwn")} /></div></Fold>}
               <Private agent={agent} chainId={chainId} on={who !== "check"} />
               <Golds><Gold href="/deposit">{say("otherWay")}</Gold><Back /></Golds></>
             : way === "none" ? <None agent={agent} name={name} />

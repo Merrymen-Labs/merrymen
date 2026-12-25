@@ -30,7 +30,7 @@ export const MONEY = {
   noneYet: "No, none yet", noneNow: "None just now", onlyFees: "ETH for fees", forThinking: "$MERRYMEN for my thinking", otherWay: "Another way",
   // the address
   usdgHere: "Send USDG here.", addressOf: "{name}'s address", qr: "Picture code of {name}'s address", qrLarger: "Picture code of {name}'s address. Make it larger.", qrSmaller: "Picture code of {name}'s address. Make it smaller.", copyAddress: "Copy the address", copied: "Copied. Paste it where you send from.", copyNo: "Not copied. Select the address above instead.",
-  usdgOnly: "USDG only, on {network}.", usdgTest: "Test dollars only, on {network}.", usdgOther: "USDC and USDT are different coins.", stuck: "On any other network it is not my address. What is sent there is stuck, and no new permission brings it back.",
+  usdgOnly: "USDG only, on {network}.", usdgTest: "Test dollars only, on {network}.", usdgOther: "USDC and USDT are different coins.", whichUsdg: "Is it the right USDG?", whichUsdgWhy: "Where you send from, the coin should carry this address. It is only there to compare. Never send anything to it.", usdgOwn: "The address of USDG itself", stuck: "On any other network it is not my address. What is sent there is stuck, and no new permission brings it back.",
   // on its way, and in
   watching: "Watching for it.", afterSign: "It usually takes a minute after you sign on Relay.", notSigned: "I didn't sign", onRelay: "Look on Relay",
   part: "Some came: {usd}.", partWhy: "That is less than promised.", notYet: "Nothing yet.", late: "If you signed, find your request on Relay. One that didn't work is paid back.", lateStraight: "If you sent it, look whether it left.",

@@ -25,6 +25,10 @@ describe("the address", () => {
   it("stands whole and in fours, with the coin, the network and what goes wrong elsewhere", () => add("/deposit#usdg", {}, (p) => {
     has(p, ...fours, "USDG only, on Robinhood Chain.", "USDC and USDT are different coins.", "On any other network it is not my address. What is sent there is stuck", "Watching for it."); assert.ok(p.container.querySelector("svg[aria-label*='Picture code'], [role=img][aria-label*='Picture code'], [aria-label*='Picture code']")); assert.deepEqual(p.sent, [], "an address that lies open sends nothing");
   }));
+  it("the coin's own address stands apart, to compare and not to send to", () => add("/deposit#usdg", {}, async (p) => {
+    const own = CASH.USDG.slice(2).match(/.{4}/g)!; hasNot(p, own.join("")); await p.tap("Is it the right USDG?"); has(p, ...own, "The address of USDG itself", "It is only there to compare. Never send anything to it."); has(p, ...fours);
+  }));
+  it("on the test network there is no such coin to compare with", () => add("/deposit#usdg", { status: { grant: { smartAccount: BOX, chainId: 46630, expiresAt: NOW / 1000 + 864000, grantedAt: NOW / 1000, caps: {} } } }, (p) => { has(p, "Test dollars only"); assert.equal(p.find("Is it the right USDG?"), null); }));
   it("is not called copied where it was not", () => add("/deposit#usdg", {}, async (p) => { await p.tap("Copy the address"); has(p, "Not copied. Select the address above instead."); hasNot(p, "Copied.", "is in", "just came in"); }));
   it("for ETH it says ETH, and how much is enough", () => add("/deposit#ether", {}, async (p) => { await p.tap("Robinhood Chain"); has(p, "ETH only, on Robinhood Chain.", "About $2 is enough to start.", ...fours); }));
 });

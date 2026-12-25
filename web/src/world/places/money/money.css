@@ -55,7 +55,7 @@
 .mny-back-to { margin: 18px 0 2px; font: 600 15px/1.3 var(--say); color: var(--quiet); } .mny-back .mw-address-l, .mw-receipt .mny-back-to + .mw-address .mw-address-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .mny-real { width: fit-content; margin: 16px 0 0; font: 400 22px/1.2 var(--big); background: linear-gradient(transparent 68%, var(--gold) 68% 94%, transparent 94%); }
 .mny-signing { display: grid; justify-items: center; gap: 4px; padding: 26px 0 34px; text-align: center; }
-.mny-fold p { margin: 0 0 8px; font: 500 16px/1.4 var(--say); color: var(--soft); } .mny-raw { overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.mny-which .mw-address { margin-top: 2px; } .mny-fold p { margin: 0 0 8px; font: 500 16px/1.4 var(--say); color: var(--soft); } .mny-raw { overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 .mny-sways .mw-art-in, .mny-sways > :first-child { transform-origin: 50% 0; animation: mny-sway 2.6s ease-in-out infinite alternate; }
 @keyframes mny-sway { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
 @media (prefers-reduced-motion: reduce) { .mny-sways > :first-child { animation: none; } } html[data-calm] .mny-sways > :first-child { animation: none; }
