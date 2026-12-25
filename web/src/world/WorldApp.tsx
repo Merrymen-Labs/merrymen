@@ -10,12 +10,14 @@ import { ConnectPlate, Lantern, Mark, Rope } from "./frame/corners";
 import { Framed, OwnerIs, useFrame, useOwner } from "./frame/frame";
 import { Him } from "./frame/him";
 import { NowIs, useNow, useNowOf } from "./frame/now";
+import { Peek, Player, usePeeking } from "./frame/player";
 import { Row } from "./frame/row";
 import { Stage } from "./frame/stage";
 import { StopHill } from "./frame/stop-hill";
 import { shortDay } from "./logic/at";
 import { useShell } from "./logic/useShell";
 import { useAgentsHref } from "./places/agents/last-word";
+import { Middle, useHoldToTalk } from "./places/home/talk/Middle";
 import { useWords, type Tongue, Speak } from "./words";
 import { WORLD } from "./words-world";
 import "./world.css";
@@ -26,6 +28,7 @@ import "./places/agents/agents.css";
 import "./places/money/money.css";
 import "./places/settings/settings.css";
 import "./places/first/first.css";
+import "./places/home/talk/talk.css";
 
 // Each place is its own piece of script. The other four are fetched as soon as the first page rests, so that a tap opens them at once.
 const LOAD = { home: () => import("./places/home"), market: () => import("./places/market"), agents: () => import("./places/agents"), money: () => import("./places/money"), settings: () => import("./places/settings"), first: () => import("./places/first") };
@@ -44,7 +47,7 @@ function House({ solana, perps }: { solana: boolean; perps: boolean }) {
   // While somebody writes on a phone, the row is out of the way.
   useEffect(() => { const root = document.documentElement, on = () => { const t = document.activeElement as HTMLElement | null; root.toggleAttribute("data-typing", !!t?.matches("input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable]")); }; document.addEventListener("focusin", on); document.addEventListener("focusout", on); return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", on); root.removeAttribute("data-typing"); }; }, []);
   return (
-    <OwnerIs shell={shell}><NowIs value={now}>
+    <OwnerIs shell={shell}><NowIs value={now}><Player>
       <div className="mw f" data-place={here.place} data-page={here.page} data-wide={wide || undefined} data-lay={lay} data-calm={calm || undefined} style={{ "--wall": `${wall}px`, "--floor": `${ground}px` } as React.CSSProperties}>
         <Him />
         <Stage grey={now.s.how.grey && here.place === "home"} words={{ got: say("got"), sold: say("sold"), sent: say("sent") }} />
@@ -53,13 +56,13 @@ function House({ solana, perps }: { solana: boolean; perps: boolean }) {
         <Corners />
         <StopHill />
       </div>
-    </NowIs></OwnerIs>
+    </Player></NowIs></OwnerIs>
   );
 }
 
 function Foot() {
-  const { mineSlug, stoppedAgent } = useOwner(), say = useWords("world", WORLD), agents = useAgentsHref(), words = useMemo(() => ({ market: say("market"), agents: say("agents"), money: say("money"), settings: say("settings"), home: say("home"), row: say("row") }), [say]);
-  return <div className="ffoot"><Row words={words} middle={null} face={{ slug: mineSlug ?? stoppedAgent?.slug ?? null }} agentsHref={agents} /></div>;
+  const { mineSlug, stoppedAgent } = useOwner(), say = useWords("world", WORLD), agents = useAgentsHref(), onHold = useHoldToTalk(), words = useMemo(() => ({ market: say("market"), agents: say("agents"), money: say("money"), settings: say("settings"), home: say("home"), row: say("row") }), [say]);
+  return <div className="ffoot" data-peek={usePeeking() || undefined}><Peek /><Row words={words} middle={<Middle />} face={{ slug: mineSlug ?? stoppedAgent?.slug ?? null, onHold }} agentsHref={agents} /></div>;
 }
 
 /** The lantern burns as long as the permission does. The rope hangs from the signature on, and says "Stopped" only when an account read found nothing left to stop. */

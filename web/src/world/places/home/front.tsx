@@ -10,46 +10,50 @@ import { realCashOf } from "@/terminal/account-read";
 import { useFrame, useOwner, useTouched } from "../../frame/frame";
 import { InSky, OnHill, Pin } from "../../frame/hill";
 import { useNow } from "../../frame/now";
-import { useShow } from "../../frame/show";
-import { Big, Bow, Gold, Plate, Say, Stones, Why } from "../../kit";
+import { useActing, useShow } from "../../frame/show";
+import { Big, Bow, Gold, Plate, Say, Stones, Tag, Why } from "../../kit";
 import { amount } from "../../logic/amount";
-import { clock, day, nights, when } from "../../logic/at";
+import { clock, day, when } from "../../logic/at";
 import { moreOrLess, type OwnerTrade } from "../../logic/owner-feed";
 import { coinHref, tradeHref } from "../../logic/place";
 import { REFUSED, refusedKey, remedyFor } from "../../logic/refusals";
 import { tradesOf } from "../../logic/sentence";
 import { useWords } from "../../words";
-import { amountOf, JUST_NOW_MS, told } from "./said";
+import { SHOW } from "../../words-show";
+import { short, useLines, whenWords } from "./lines";
+import { amountOf, told } from "./said";
 import { stepsOf, stoodOn } from "./steps";
 import { HOME } from "./words";
 import { worthOf } from "./worth";
 
 const Notes = dynamic(() => import("./notes"), { ssr: false }), Start = dynamic(() => import("./start"), { ssr: false });
 
-/** A made-up name can be as long as its maker likes. */
-const short = (s: string) => (s.length > 14 ? `${s.slice(0, 13)}…` : s);
-
 export default function Front() {
-  const o = useOwner(), { s, feed, why, stop, nowMs, simulated, checked } = useNow(), { world, go } = useFrame(), say = useWords("home", HOME), no = useWords("refused", REFUSED), show = useShow();
+  const o = useOwner(), { s, feed, why, stop, nowMs, simulated, checked } = useNow(), { world, go } = useFrame(), say = useWords("home", HOME), no = useWords("refused", REFUSED), acts = useWords("show", SHOW), show = useShow(), lines = useLines(), playing = useActing(), act = playing?.item ?? null;
   useEffect(() => { world.go("home", ""); }, [world]);
 
   // ── what was before ──
   const older = useMemo(() => { const all = tradesOf(feed), i = s.trade ? all.findIndex((t) => t.key === s.trade!.key) : -1; return all.slice(i + 1); }, [feed, s.trade]);
   const [at, setAt] = useState<string | null>(null), i = at ? older.findIndex((t) => t.key === at) : -1, past = i < 0 ? null : older[i]!;
   const leaf = (by: 1 | -1) => { const t = older[(past ? i : -1) + by] ?? null; if (by === 1 && !t) return false; if (by === -1 && !past) return false; setAt(t?.key ?? null); if (t) show.glance(t); return true; };
+  // What he acts out is what the page says, from the first picture on; and when he is done it stays, also if it is not the last thing that happened.
+  const shown = act?.trade ?? null; useEffect(() => { if (shown) setAt(older.some((t) => t.key === shown.key) ? shown.key : null); }, [playing?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── words ──
-  const timeOf = (ms: number | null) => { if (ms === null) return say("someTime"); if (nowMs - ms < JUST_NOW_MS) return say("now"); const n = nights(ms, nowMs); return n <= 0 ? say("at", { time: clock(ms) }) : n === 1 ? when(ms, nowMs) : say("on", { day: when(ms, nowMs) }); };
+  const timeOf = (ms: number | null) => whenWords(ms, nowMs, say);
   const coinOf = (t: OwnerTrade): ReactNode => { const name = t.symbol ?? t.name; return !name ? say("aCoin") : t.token ? <Gold href={coinHref(t.token)}>{short(name)}</Gold> : short(name); };
   const trade = (t: OwnerTrade): { head: ReactNode; under: ReactNode; remedy: ReturnType<typeof remedyFor> } => {
     const d = told(t), paid = amountOf(t), coin = coinOf(t), usdOf = paid === null ? null : t.id === null ? amount(paid) : <Gold href={tradeHref(String(t.id))}>{amount(paid)}</Gold>;
-    const head = say.with(d.head, { what: usdOf ? <>{say.with("of", { usd: usdOf, coin })}</> : coin, coin, when: timeOf(t.atMs) }), rule = d.refused ? refusedKey(d.rule) : null;
+    const head = say.with(d.head, { what: usdOf ? <>{say.with("of", { usd: usdOf, coin })}</> : coin, coin, when: timeOf(t.atMs) }), rule = d.refused ? refusedKey(d.rule) : null, first = act?.first === true && shown === t;
     const made = d.made?.key === "cost" ? <>{say.with("cost", { more: <b>{say(d.made.way, { usd: amount(d.made.usd) })}</b> })} </> : d.made ? `${say(d.made.key)} ` : null;
+    // The loss stop is how he is, not one order that was turned back; leafed back to, it is that order again.
+    if (d.refused && d.rule === "drawdown-breaker" && t.key === s.trade?.key) return { head: acts("lossStop"), under: acts("lossStopWhy"), remedy: null };
+    if (first) return { head: acts.with("first", { what: usdOf ? <>{say.with("of", { usd: usdOf, coin })}</> : coin }), under: `${acts("firstWhy")}${d.reason ? ` ${d.reason}` : ""}`, remedy: null };
     return { head, under: d.refused ? (rule ? no(rule) : say("noRule")) : <>{made}{d.reason ?? (d.why ? say(d.why) : null)}</>, remedy: d.refused ? remedyFor(d.rule) : null };
   };
-  const told_ = past ?? (s.trade || null), line = told_ ? trade(told_) : null;
+  const own = act && !act.trade ? lines.own(act) : null, told_ = shown ?? past ?? (s.trade || null), line = told_ ? trade(told_) : null;
   const headOf = (): ReactNode => {
-    if (line) return line.head;
+    if (own) return own.head; if (line) return line.head;
     switch (s.kind) {
       case "ended": return s.atMs === null ? say("endedSome") : say("ended", { day: day(s.atMs, nowMs) });
       case "silent": return s.atMs === null ? say("silentSome") : say("silent", { when: when(s.atMs, nowMs) });
@@ -60,28 +64,29 @@ export default function Front() {
   };
   const quietWhy = why && (s.kind === "quiet" || s.kind === "no-trades") ? <>{why.say}{why.code !== "nothing-recorded" && (why.since !== null || why.at !== null) ? <> <span className="home-dim">{say(why.since !== null ? "whySince" : "whyAt", { when: when((why.since ?? why.at)! * 1000, nowMs) })}</span></> : null}</> : null;
   const sellsOnly = o.autonomy.rule === "sells-only" && !past;
-  const under: ReactNode = sellsOnly ? say("sellsOnly") : line ? line.under : quietWhy ?? (WHYS[s.kind] ? say(WHYS[s.kind]!) : null);
+  const under: ReactNode = own ? own.under : sellsOnly ? say("sellsOnly") : line ? line.under : quietWhy ?? (WHYS[s.kind] ? say(WHYS[s.kind]!) : null);
 
   // ── the number ──
   const worth = worthOf({ kind: s.kind, equity: o.mine?.equity ?? null, simulated, realCash: realCashOf(o.account), paperLabel: o.autonomy.moneyLabel, feed, moved: moreOrLess(feed, { simulated, moneyCheck: checked }), stopped: o.stoppedBook?.figures ?? null });
   const steps = stepsOf({ kind: s.kind, status: o.account?.status ?? null, autonomy: o.autonomy, tradedBefore: feed === null || feed.landed !== 0 || tradesOf(feed).length > 0 });
 
   const sideways = useSideways(leaf); useKeys(leaf);
-  const last = !past && s.last ? s.last : null, key = past?.key ?? `${s.kind}:${s.trade?.key ?? s.atMs ?? ""}`;
+  const isNow = !told_ || told_.key === s.trade?.key, last = isNow && s.last ? s.last : null, key = own ? `act:${act!.key}` : told_?.key ?? `${s.kind}:${s.atMs ?? ""}`;
   return <>
     <Sky worth={worth} say={say} nowMs={nowMs} />
-    <Him say={say} />
+    {!playing && <Him say={say} />}
     <OnHill label={say("label")} top="rest" className="home">
       <div className="home-said" ref={sideways} role="group" aria-label={say("sentence")} key={key}>
+        {playing?.replay && shown?.atMs ? <div className="home-when"><Tag tone="quiet">{when(shown.atMs, nowMs)}</Tag></div> : null}
         <Say as="h1">{headOf()}</Say>
         {under ? <Why lines={2}>{under}</Why> : null}
       </div>
       {steps?.some((x) => x.state !== "done") && <div className="home-steps"><Stones label={say("stones")} at={stoodOn(steps)} items={steps.map((x) => ({ id: x.id, label: say(x.word), state: x.state, ...(x.href && x.state !== "done" ? { onPress: () => go(x.href!) } : {}) }))} /></div>}
-      {!past && <Notes />}
+      {isNow && <Notes />}
       <div className="home-do">
         {s.kind === "stopped" ? <Start /> : doing()}
         {last && <Gold small href={last.id === null ? "/home#trades" : tradeHref(String(last.id))}>{say(last.outcome === "paper" ? "lastP" : "last", { what: say(last.side === "sell" ? "lastSold" : "lastBought", { coin: last.symbol ?? last.name ?? say("aCoin"), when: last.atMs === null ? say("someTime") : when(last.atMs, nowMs) }) })}</Gold>}
-        {past && <Gold small onPress={() => setAt(null)}>{say("backToNow")}</Gold>}
+        {past && !isNow && <Gold small onPress={() => setAt(null)}>{say("backToNow")}</Gold>}
         {(told_ || s.kind === "quiet" || s.kind === "no-trades") && !last && <Gold small href="/home#trades">{say("allTrades")}</Gold>}
       </div>
     </OnHill>

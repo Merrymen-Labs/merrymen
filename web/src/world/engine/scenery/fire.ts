@@ -152,7 +152,7 @@ class Fire implements Corner {
     g.add(sparks(air, Array.from({ length: 26 }, () => ({ x: CX, y: BASE + 0.3, z: FZ, size: 0.05, colour: "#ff9a3c", kind: "ember" as const })))); g.add(this.burst.mesh);
     // Two cords with paper lanterns and small flags, from tree to tree.
     const c = new Shape(0.001), p = new Shape(0.001), hung: Halo[] = [], tones: [string, string][] = [["#ffd38a", "#de7a3c"], ["#ffcdb0", "#cf7a72"], ["#ffe9ae", "#d99440"], ["#f3cdf2", "#9d6bbd"]], hang = (x: number, y: number, z: number, i: number, k: number) => { const [paper, edge] = tones[i % 4]!, q = y - 0.2 * k; paperLight(p, x, q, z, k, paper, edge, { long: i % 3 === 1 ? 1.35 : 1, cord: 0.09 }); hung.push({ x, y: q - 0.02, z, size: 0.36 * k, colour: "#ff9a4a", much: 0.5, flick: 0.07 }); };
-    cord(c, [CX - 2.3, 3.05, FZ - 1.35], [CX + 2.2, 3.12, FZ - 1.6], 0.5, 13).forEach(([x, y, z], i) => { if (i % 4 === 1) hang(x, y, z, i, 1 + (i % 3) * 0.1); else flag(c, x, y, z, 0.13, ["#d99a4e", "#b0568a", "#6f8fb0", "#e6c08a"][i % 4]!); });
+    cord(c, [CX - 2.3, 3.05, FZ - 1.35], [CX + 2.2, 3.12, FZ - 1.6], 0.5, 13).forEach(([x, y, z], i) => { if (i === 2 || i === 5 || i === 9) hang(x, y, z, i, 1 + (i % 3) * 0.1); else flag(c, x, y, z, 0.13, ["#d99a4e", "#b0568a", "#6f8fb0", "#e6c08a"][i % 4]!); });
     cord(c, [CX - 1.7, 3.1, FZ - 3.1], [CX + 2.7, 3.2, FZ - 3], 0.42, 5).forEach(([x, y, z], i) => { if (i % 2 === 0) hang(x, y, z, i + 2, 0.92); });
     this.solid(c, g); this.solid(p, g, { ink: 1.1, glow: 0.42 }); g.add(halos(air, hung));
   }
@@ -275,7 +275,7 @@ class Fire implements Corner {
   private fetch(dt: number) {
     this.rest -= dt; if (this.loading || this.rest > 0) return; const s = this.solo, g = s?.state === "asked" ? s : this.spot === "" ? [...this.guests.values()].find((q) => !q.me && q.state === "asked") : undefined; if (!g) return; this.loading = true; const d = drawn(g.seat.look), alone = g.place < 0, first = this.t0 < 4 || !this.seen, wide = this.t.wide();
     void theBody(d.body).then((body) => {
-      if (g.state !== "asked") return; const big = alone || (wide && Math.abs(this.places[g.place]![1]) < 0.3), a = (g.actor = new Actor(this.t.stage.gl, body, { body: d.body, dyes: d.dyes, face: d.face } as ConstructorParameters<typeof Actor>[2], g.light, { lite: !alone, dye: alone ? 1024 : 512, face: big ? 512 : 256, seed: g.seat.look.seed % 97, ink: 1 })); a.headSize = HEAD; a.wind.set(0.45, 0, 0.1); a.face.weight = alone ? 1 : 1.35; this.group.add(a.root);
+      if (g.state !== "asked") return; const big = alone || (wide && Math.abs(this.places[g.place]![1]) < 0.3), a = (g.actor = new Actor(this.t.stage.gl, body, { body: d.body, dyes: d.dyes, face: d.face, worn: d.worn } as ConstructorParameters<typeof Actor>[2], g.light, { lite: !alone, dye: alone ? 1024 : 512, face: big ? 512 : 256, seed: g.seat.look.seed % 97, ink: 1 })); a.headSize = HEAD; a.wind.set(0.45, 0, 0.1); a.face.weight = alone ? 1 : 1.35; this.group.add(a.root);
       if (g.place === -1) { g.way = [-2.6, -1.9, -1.2, -0.5].map((z) => [trail(z) + 0.1, z] as [number, number]); g.way.push([g.at.x, g.at.z]); const p = g.way.shift()!; a.root.position.set(p[0], 0.5 + high(p[0], p[1]), p[1]); a.play("walk", { soft: 0.01 }); g.state = "coming"; }
       // Whoever was here before you came sits here already. Only later ones walk in.
       else if (first || alone) { a.root.position.copy(g.at); a.root.rotation.y = g.yaw; g.sat = !alone || g.seat.doing === "asleep"; a.play(g.sat ? "sit" : "idle", { soft: 0.01, from: g.r() * 3 }); g.state = "here"; }

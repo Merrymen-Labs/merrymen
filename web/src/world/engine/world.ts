@@ -45,7 +45,11 @@ export class Drawn implements World {
     this.tools = { stage: this.stage, land: this.land, wide: () => this.stage.goal.w > 700, calm: () => this.calm };
     this.add("home", new Home(this.tools)); this.stand = this.corners.get("home")!.stand("");
     canvas.addEventListener("webglcontextlost", this.lost); document.addEventListener("visibilitychange", this.wake); this.wake();
+    // Where nobody is known, the country stands there without anybody.
+    setTimeout(() => { if (!this.off && !this.wearing) this.ready(); }, 1500);
   }
+  private shown = false;
+  private ready() { if (this.shown) return; this.shown = true; this.o.onReady?.(); }
   get calm() { return this.o.calm?.() ?? false; }
   private readonly lost = (e: Event) => { e.preventDefault(); this.o.onLost?.("context"); };
   private add(id: PlaceId, c: Corner) { this.corners.set(id, c); c.group.visible = false; this.stage.scene.add(c.group); for (const [k, v] of this.told) c.tell?.(k, v as never); if (this.seats.length) c.cast?.([...this.seats]); }
@@ -62,11 +66,11 @@ export class Drawn implements World {
   }
   private async dress(look: Look | null) {
     const mine = this.wearing, d = drawn(look ?? lookOf("")); let body; try { body = await theBody(d.body); } catch { if (mine === this.wearing) { this.wearing = "?"; this.o.onLost?.("art"); } return; } if (this.off || mine !== this.wearing) return;
-    const wear = { body: d.body, dyes: d.dyes, face: d.face } as ConstructorParameters<typeof Actor>[2];
+    const wear = { body: d.body, dyes: d.dyes, face: d.face, worn: d.worn } as ConstructorParameters<typeof Actor>[2];
     if (this.me && this.me.body === body) { this.me.wear(wear); return; }
-    this.keep?.clear(); const old = this.me, me = new Actor(this.stage.gl, body, wear, this.stage.light, { dye: this.tools.wide() ? 2048 : 1024, seed: (look?.seed ?? 1) % 97, lite: this.level > 1 });
+    this.held = false; this.film?.end(); this.way?.end(); this.keep?.clear(); const old = this.me, me = new Actor(this.stage.gl, body, wear, this.stage.light, { dye: this.tools.wide() ? 2048 : 1024, seed: (look?.seed ?? 1) % 97, lite: this.level > 1 });
     me.headSize = HEAD; me.wind.set(0.7, 0, 0.1); me.root.traverse((q) => q.layers.enable(1)); me.root.position.copy(old ? old.root.position : new Vector3(...this.stand.at)); me.root.rotation.y = old ? old.root.rotation.y : this.stand.yaw;
-    if (old) { this.corners.get(this.place)?.leave?.(old); old.dispose(); } this.me = me; this.keep = new Keep(this.stage, me); this.stage.scene.add(me.root); this.corners.get(this.place)?.enter?.(me, this.spot); this.settle(true); me.still(); if (!old) this.o.onReady?.();
+    if (old) { this.corners.get(this.place)?.leave?.(old); old.dispose(); } this.me = me; this.keep = new Keep(this.stage, me); this.stage.scene.add(me.root); this.corners.get(this.place)?.enter?.(me, this.spot); this.settle(true); me.still(); this.ready();
   }
   /** Back to what he does by himself. */
   private settle(now = false) {

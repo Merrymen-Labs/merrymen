@@ -35,5 +35,4 @@ export function told(t: OwnerTrade): Told {
   if (t.outcome === "dropped") return { ...base, head: "dropped", why: "droppedWhy", reason: null };
   return { ...base, head: "sentOff", why: "sentWhy", reason: null };
 }
-/** What changed hands: what a sale brought in, or what a buy was for. Null where it was not recorded. */
-export const amountOf = (t: OwnerTrade): number | null => (t.side === "sell" ? t.cashUsdg ?? t.sizeUsdg : t.sizeUsdg);
+export { amountOf } from "../../logic/show";

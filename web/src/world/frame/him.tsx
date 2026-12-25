@@ -6,7 +6,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { How, Pose } from "../engine/api";
-import { useMyLook } from "../logic/looks";
+import { draftLook, useMyLook } from "../logic/looks";
 import { howElsewhere } from "../logic/sentence";
 import { lookOf, type Look } from "../look";
 import { useFrame, useOwner } from "./frame";
@@ -30,12 +30,13 @@ export const howOf = (account: How | null, want: Pose | null): How => account &&
 const LAST = "merrymen.last.agent";
 const lastHere = () => { try { return localStorage.getItem(LAST); } catch { return null; } };
 
-/** The hand itself, once in the house. While nobody knows whose agent this is, nobody is drawn. */
+/** The hand itself, once in the house. While nobody knows whose agent this is, nobody is drawn; where it is known that there is none, the one somebody has begun to make stands there, or one of ours. */
 export function Him() {
-  const { account, mineSlug, stoppedAgent } = useOwner(), { s, owner } = useNow(), { here, world } = useFrame(), { pose: want, guest } = useAsked(), [before] = useState(lastHere);
+  const { account, mineSlug, stoppedAgent, owner: whose } = useOwner(), { s, owner } = useNow(), { here, world } = useFrame(), { pose: want, guest } = useAsked(), [before] = useState(lastHere);
   const visitor = !!account && account.session.hosted && !account.session.address, found = mineSlug ?? stoppedAgent?.slug ?? (account && !account.session.hosted ? account.status.grant?.smartAccount ?? null : null);
   useEffect(() => { try { if (found) localStorage.setItem(LAST, found); else if (visitor) localStorage.removeItem(LAST); } catch { /* then he is found anew each time */ } }, [found, visitor]);
-  const { look: own } = useMyLook(found ?? (visitor ? null : before), owner), nobody = s.kind === "unreached", { pose, grey } = howOf(here.place === "home" ? s.how : howElsewhere(s), want);
-  useEffect(() => { const look = guest ?? own ?? (nobody ? lookOf("") : null); if (look) world.him(look, grey ? { pose, grey } : { pose }); }, [world, guest, own, nobody, pose, grey]);
+  const none = !!account && !found && (whose.kind === "none" || whose.kind === "perps-only"), [draft] = useState(() => draftLook() ?? lookOf(""));
+  const { look: own } = useMyLook(found ?? (visitor || none ? null : before), owner), nobody = s.kind === "unreached", { pose, grey } = howOf(here.place === "home" ? s.how : howElsewhere(s), want);
+  useEffect(() => { const look = guest ?? own ?? (none ? draft : nobody ? lookOf("") : null); if (look) world.him(look, grey ? { pose, grey } : { pose }); }, [world, guest, own, none, draft, nobody, pose, grey]);
   return null;
 }

@@ -1,7 +1,7 @@
 /* Home: the number, the sentence, the why. Loaded by WorldApp. */
 .home { text-align: center; } .f:not([data-wide]) .home { padding-bottom: calc(var(--row) + 6px); } .home .mw-say { margin-inline: auto; } .home .mw-why { margin: 8px auto 0; } .home .mw-why:not([data-long]) .mw-why-in { text-wrap: balance; } .home .mw-why b { color: var(--on); }
 .home-said { touch-action: pan-y; will-change: transform; padding: 2px 0; }
-.home-dim { color: var(--quiet); }
+.home-dim { color: var(--quiet); } .home-when { position: absolute; left: 0; right: 0; top: -25px; display: flex; justify-content: center; pointer-events: none; } .home-said { position: relative; }
 .home-do { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 30px; margin-top: 8px; min-height: 44px; } .home-do > .mw-bow-box, .home-do > .mw-plate-box { flex-basis: 100%; display: flex; justify-content: center; } .home-do > .mw-gold { padding: 9px 0; }
 .home-steps { margin: 8px -14px 0; } .home-steps .mw-stones { gap: 0 5px; padding-bottom: 2px; } .home-steps .mw-stone { min-height: 45px; padding: 5px 13px 11px 31px; font-size: 14px; } .home-steps .mw-stone[data-state=missing]:not(.mw-stone-at) { padding-inline: 15px; } .home-steps .mw-stone-m { left: 11px; top: calc(50% - 13px); width: 17px; height: 17px; }
 .home-start { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; } .home-start .mw-why { margin-top: 0; } .home-row { margin: 0; padding: 8px 0; }
