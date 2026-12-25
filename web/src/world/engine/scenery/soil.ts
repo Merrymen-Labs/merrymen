@@ -243,7 +243,8 @@ class Soil implements Corner {
   shot(spot: string): Shot {
     const p = PLACES[this.of(spot)], g = this.tools.stage.goal, wide = this.tools.wide();
     // A phone on its side is as wide as a wall and lower than any window: the floor lies at the foot of the picture there, or one looks under it.
-    const room = wide && g.h > 420, i = room ? 1 : 0, unit = Math.min(g.h * p.tall[i]!, g.w / p.need[i]!), foot = room ? 74 : 18, tall = g.h / unit, pitch = wide ? 0.09 : 0.085, low = (g.h - foot - unit * (0.5 + (p.up ?? 0))) / g.h, yaw = p.turn ?? 0;
+    // The first still picture of the front is this many of him wide and always covers the window. With him any smaller here, the page would zoom out when the living one takes its place; but never so large that he or the lid reaches up to the lantern.
+    const room = wide && g.h > 420, i = room ? 1 : 0, least = this.of(spot) === "" && wide === room ? Math.min(g.w / (room ? 3.38 : 3.24), g.h * (room ? 0.5 : 0.56)) : 0, unit = Math.max(Math.min(g.h * p.tall[i]!, g.w / p.need[i]!), least), foot = room ? 74 : 18, tall = g.h / unit, pitch = wide ? 0.09 : 0.085, low = (g.h - foot - unit * (0.5 + (p.up ?? 0))) / g.h, yaw = p.turn ?? 0;
     // Where the torn edge must hang so that it ends at a given line of the page.
     const line = this.of(spot) === "" ? (wide ? 30 : Math.min(204, g.h * 0.5)) : wide ? 6 : 4, d = tall / 0.49866, cy = Y + Math.sin(pitch) * d, cz = Math.cos(pitch) * d, q = ((low * g.h - line) * tall) / (g.h * d), fy = -Math.sin(pitch), fz = -Math.cos(pitch), ry = fy + q * Math.cos(pitch), rz = fz - q * Math.sin(pitch), far = (EDGE + 0.12 - cz) / rz; this.browY.to = cy + far * ry; this.brow.position.x = p.c; if (this.tools.calm()) this.browY.jump();
     return { at: [p.c, Y, 0], tall, yaw, pitch, low, eager: 4.6 };
