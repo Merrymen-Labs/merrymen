@@ -1409,3 +1409,254 @@ describe("the funded wallet's re-sign control", () => {
     if (purpose === "perps") assert.match(ui.container.textContent!, /A Perps wallet is not renewed from this screen\. Nothing was stopped or signed\./);
   });
 });
+
+/**
+ * A STOP AND A NEW PERMISSION DO NOT CROSS (world/logic/renewal-on.ts). The hook
+ * itself is pressed here, as any drawing presses it, so that nothing rests on a
+ * button being dead.
+ */
+describe("a stop and a new permission do not cross", () => {
+  type Hook = ReturnType<typeof import("../world/logic/useSpotGrant")["useSpotGrant"]>;
+  type StopAll = ReturnType<typeof import("../world/logic/useStopAll")["useStopAll"]>;
+  const logic = createRequire(import.meta.url);
+  let useSpotGrant: typeof import("../world/logic/useSpotGrant")["useSpotGrant"];
+  let gates: typeof import("../world/logic/renewal-on");
+  let marks: typeof import("../world/logic/stop-mark");
+  let all: typeof import("../world/logic/useStopAll");
+  let hook: Hook, stopAll: StopAll, posted: number;
+  /** What the server says to a grant that is handed over again (re-arming). */
+  let rearmed: () => Response | Promise<Response>;
+  const Page = () => { hook = useSpotGrant({}); return null; };
+  const All = () => { stopAll = all.useStopAll({ session: { hosted: false, address: null } }); return null; };
+  const settle = () => act(async () => { for (let i = 0; i < 40; i++) await Promise.resolve(); await new Promise(r => setImmediate(r)); });
+  const press = async (what: () => unknown) => { await act(async () => { void what(); }); await settle(); };
+  const typed = (value: string) => ({ target: { value } }) as React.ChangeEvent<HTMLInputElement>;
+  /** Somebody touches the rope in another tab: all this tab can see of it is the mark. */
+  const askedElsewhere = (at = Date.now()) => marks.writeMark({ account: address, session: grant.sessionKeyAddress, chainId: 4663, at });
+  const WAIT = /^A stop is on its way, so nothing was signed\. Try again once it is through, or taken back\.$/;
+  const STOPPED_FIRST = /A stop was asked for meanwhile, so no new permission was started\.$/;
+
+  before(() => {
+    ({ useSpotGrant } = logic("../world/logic/useSpotGrant") as typeof import("../world/logic/useSpotGrant"));
+    gates = logic("../world/logic/renewal-on") as typeof gates;
+    marks = logic("../world/logic/stop-mark") as typeof marks;
+    all = logic("../world/logic/useStopAll") as typeof all;
+  });
+  beforeEach(() => {
+    posted = 0;
+    rearmed = () => json({ ok: true });
+    activeGrant = { ...grant, serialized: "signed" };
+    renew = async () => ({ local: { ...activeGrant, sessionKeyAddress: `0x${"8".repeat(40)}` }, handoff: { ok: true } });
+    const fetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      if (String(input) === "/api/grants" && init?.method === "POST") { posted++; return rearmed(); }
+      return fetch(input, init);
+    };
+  });
+  afterEach(() => { all.resetStopFenceForTest(); assert.deepEqual([gates.renewalOn(), gates.stopOn()], [false, false], "no gate stays shut behind a test"); });
+
+  /** Every way into a running permission, made ready up to its last press. */
+  const presses = {
+    renew: async () => { await press(() => hook.setRenewalAck(true)); return () => hook.renewKey(); },
+    restore: async () => {
+      await press(() => hook.switchWallet());
+      await press(() => hook.typeRestoreKey(typed(grant.demoOwnerPrivateKey!)));
+      await press(() => hook.checkOwnerKey());
+      await press(() => { hook.setMainnetAck(true); hook.setRestoreRevocationAck(true); });
+      return () => hook.onRestore();
+    },
+    "switch on again": async () => () => hook.reArm(),
+    create: async () => {
+      privyOwner = { account: privateKeyToAccount(`0x${"7".repeat(64)}`), did: "did:privy:another" };
+      await press(() => { hook.switchWallet(); hook.setMainnetAck(true); });
+      return () => hook.onCreate();
+    },
+  } as const;
+  const open = async (way: keyof typeof presses) => { await ui.render(React.createElement(Page)); return presses[way](); };
+  const nothing = () => assert.deepEqual([stopCalls, revokeCalls, mintCalls, posted], [0, 0, 0, 0]);
+  /** What each way does once nothing stands in it: stops, revocations, signatures, hand-overs. */
+  const does = { renew: [1, 1, 1, 0], restore: [1, 1, 1, 0], "switch on again": [0, 0, 0, 1], create: [0, 0, 1, 0] } as const;
+
+  for (const way of Object.keys(presses) as (keyof typeof presses)[]) {
+    it(`${way}: the rope waits from the press until it is over`, async () => {
+      const wait = deferred<void>();
+      if (way === "switch on again") rearmed = async () => { await wait.promise; return json({ ok: true }); };
+      else if (way === "create") { const sign = renew; renew = async options => { await wait.promise; return sign(options); }; }
+      else stop = () => wait.promise;
+      const go = await open(way);
+      assert.equal(gates.renewalOn(), false, "getting ready holds nothing up");
+      await press(go);
+      assert.equal(gates.renewalOn(), true);
+      await press(() => wait.resolve());
+      assert.equal(gates.renewalOn(), false);
+      assert.deepEqual([stopCalls, revokeCalls, mintCalls, posted], does[way]);
+    });
+
+    it(`${way}: nothing begins while a stop counts or waits for its answer, here or in another tab, nor while every agent is being stopped`, async () => {
+      const go = await open(way);
+      const over = gates.stopBegins();
+      try { await press(go); } finally { over(); }
+      nothing(); assert.match(hook.error ?? "", WAIT);
+      askedElsewhere(Date.now() - 34_000);
+      await press(go);
+      nothing(); assert.match(hook.error ?? "", WAIT);
+      assert.deepEqual([hook.status, hook.renewing, hook.reArming], [null, false, false]);
+      // Taken back over there: nothing stands in the way any more.
+      marks.clearMark();
+      await press(go);
+      assert.deepEqual([stopCalls, revokeCalls, mintCalls, posted], does[way]);
+    });
+  }
+
+  it("nor while every agent is being stopped, and afterwards it can", async () => {
+    const go = await open("renew");
+    await ui.render(React.createElement(React.Fragment, null, React.createElement(Page), React.createElement(All)));
+    await press(() => hook.setRenewalAck(true));
+    const answer = deferred<Response>();
+    const fetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => init?.method === "DELETE" ? answer.promise : fetch(input, init);
+    await press(() => stopAll.openReview());
+    await press(() => stopAll.stop());
+    assert.equal(all.currentStopFence().pending, 1);
+    await press(() => hook.renewKey());
+    nothing(); assert.match(hook.error ?? "", WAIT);
+    await press(() => answer.resolve(json({ error: "It is still running." }, 503)));
+    await press(() => hook.renewKey());
+    assert.equal(mintCalls, 1);
+    void go;
+  });
+
+  it("a stop that was asked for long ago holds nothing up: its answer is overdue, and it can only ever end the old permission", async () => {
+    const go = await open("renew");
+    askedElsewhere(Date.now() - 36_000);
+    await press(go);
+    assert.equal(mintCalls, 1);
+    assert.equal(hook.renewed, true);
+  });
+
+  for (const [how, end] of [
+    ["refused before anything", () => { preflight = async () => { throw new Error("no"); }; }],
+    ["not stopped", () => { stop = async () => { throw new Error("no"); }; }],
+    ["not revoked", () => { revoke = async () => { throw new Error("no"); }; }],
+    ["not signed", () => { renew = async () => { throw new Error("no"); }; }],
+    ["not taken by the server", () => { renew = async () => ({ local: activeGrant, handoff: { ok: false, error: "no" } }); }],
+  ] as const) it(`a renewal that is ${how} lets go of the rope all the same`, async () => {
+    end();
+    const go = await open("renew");
+    await press(go);
+    assert.match(hook.error ?? "", /no$/);
+    assert.equal(gates.renewalOn(), false);
+  });
+
+  it("a page that is left in the middle lets go of the rope, and a stop asked for then wins", async () => {
+    const receipt = deferred<unknown>();
+    revoke = () => receipt.promise;
+    const go = await open("renew");
+    await press(go);
+    assert.equal(gates.renewalOn(), true);
+    await ui.render(null);
+    assert.equal(gates.renewalOn(), false);
+    askedElsewhere();
+    await press(() => receipt.resolve({ transactionHash: `0x${"4".repeat(64)}`, validNonceFrom: 9 }));
+    assert.deepEqual([revokeCalls, mintCalls], [1, 0]);
+  });
+
+  it("stopping and revoking from this very page hold the rope as well", async () => {
+    for (const revoking of [false, true]) {
+      const wait = deferred<void>();
+      stop = () => wait.promise;
+      await ui.remount(React.createElement(Page));
+      await press(() => hook.setRevokeAck(true));
+      await press(() => hook.stopOrRevoke(revoking));
+      assert.equal(gates.renewalOn(), true);
+      await press(() => wait.resolve());
+      assert.equal(gates.renewalOn(), false);
+    }
+  });
+
+  describe("somebody asks for a stop in the middle", () => {
+    it("before anything was changed: this attempt changes nothing", async () => {
+      for (const way of ["renew", "restore"] as const) {
+        preflight = async () => { askedElsewhere(); };
+        fundingCheck = async () => { if (way === "restore") askedElsewhere(); };
+        await ui.remount(null);
+        marks.clearMark();
+        const before = storageSnapshot();
+        const go = await open(way);
+        await press(go);
+        nothing();
+        marks.clearMark();
+        assert.deepEqual(storageSnapshot(), before);
+        assert.match(hook.error ?? "", STOPPED_FIRST);
+      }
+    });
+
+    it("while the old permission is being revoked: nothing new is signed", async () => {
+      for (const way of ["renew", "restore"] as const) {
+        revokeCalls = 0; mintCalls = 0;
+        revoke = async () => { askedElsewhere(); return { transactionHash: `0x${"4".repeat(64)}`, validNonceFrom: 9 }; };
+        await ui.remount(null);
+        marks.clearMark();
+        const go = await open(way);
+        await press(go);
+        assert.deepEqual([revokeCalls, mintCalls, hook.renewed], [1, 0, false]);
+        assert.match(hook.error ?? "", STOPPED_FIRST);
+      }
+      assert.match(hook.error ?? "", /^A stop was asked for/);
+    });
+
+    it("while the owner signs: the signer asks once more, and nothing is saved or sent", async () => {
+      for (const way of ["renew", "restore", "create"] as const) {
+        renew = async options => { askedElsewhere(); options.assertCurrent!(); throw new Error("the signer went on"); };
+        await ui.remount(null);
+        marks.clearMark();
+        const go = await open(way);
+        await press(go);
+        assert.match(hook.error ?? "", STOPPED_FIRST, way);
+      }
+    });
+
+    it("signed and kept in this browser, but not sent: the reason is the stop, not the connection", async () => {
+      for (const way of ["renew", "restore", "create"] as const) {
+        // As postGrant answers when its own last check refuses (lib/session.ts).
+        renew = async options => {
+          askedElsewhere();
+          try { options.assertCurrent!(); } catch { return { local: activeGrant, handoff: { ok: false, error: "couldn't reach the server to hand over the grant" } }; }
+          throw new Error("the signer went on");
+        };
+        await ui.remount(null);
+        marks.clearMark();
+        const go = await open(way);
+        await press(go);
+        assert.match(hook.error ?? "", STOPPED_FIRST, way);
+        assert.equal(hook.serverArmed, false);
+      }
+    });
+
+    it("sent already: nobody can say which came first, and it says that", async () => {
+      for (const way of ["renew", "restore", "create"] as const) {
+        renew = async options => { options.assertCurrent!(); askedElsewhere(); return { local: activeGrant, handoff: { ok: true } }; };
+        await ui.remount(null);
+        marks.clearMark();
+        const go = await open(way);
+        await press(go);
+        assert.match(hook.error ?? "", /^A stop was asked for while this permission was on its way to the server, so it may be running\./, way);
+      }
+    });
+
+    it("every agent is stopped from elsewhere in this tab: the same", async () => {
+      renew = async options => {
+        const fetch = globalThis.fetch;
+        globalThis.fetch = async (input, init) => init?.method === "DELETE" ? json({ ok: true }) : fetch(input, init);
+        await stopAll.stop();
+        options.assertCurrent!();
+        throw new Error("the signer went on");
+      };
+      await ui.render(React.createElement(React.Fragment, null, React.createElement(Page), React.createElement(All)));
+      await press(() => { hook.setRenewalAck(true); stopAll.openReview(); });
+      await press(() => hook.renewKey());
+      assert.match(hook.error ?? "", STOPPED_FIRST);
+      assert.equal(all.currentStopFence().pending, 0, "it was answered long before, and still counts");
+    });
+  });
+});

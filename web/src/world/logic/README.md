@@ -2213,6 +2213,7 @@ The two pockets of the Money page are not in here: they are `account.status.bala
 | `askedAt`, `acceptedAt` | `number \| null` | ms: the first touch, and the service's yes |
 | `error` | `string \| null` | A whole sentence, only in `"failed"` |
 | `note` | `string \| null` | Something could not be kept in this browser. Show it in every phase in which it is there |
+| `renewing` | `boolean` | The permission page is at work, so no press begins a stop: `STOP.renewing` |
 | `start` | `() => void` | The rope, first touch. Counts five seconds, then sends |
 | `now` | `() => void` | Stop now, Try again, and the button of a hill that was opened by a word. Sends at once |
 | `keepGoing` | `() => void` | Keep going, and Sell first (then open the holdings). Nothing is sent |
@@ -2232,7 +2233,7 @@ The two pockets of the Money page are not in here: they are `account.status.bala
 - "Stopped" is said in `"stopped"` and nowhere else. An account read that did not answer changes nothing here, so change nothing on the page either.
 - An agent that was stopped on an earlier visit is not in here: `phase` is `"idle"` and `offered` false. Take it from `stoppedAgent` of `useShell`.
 - The count sends by itself when the page is hidden, left or closed. Nothing on the page may hold it back: no pause, no movement it waits for. The big digits are `aria-hidden`; say the question once.
-- The rope is dead in `"sending"`, `"accepted"` and `"stopped"`, and while `useSpotGrant` has `renewing` or `securityBusy` (the permission place has to tell the shell): a renewal stops the agent itself and then switches it on again with the new permission.
+- The rope is dead in `"sending"`, `"accepted"` and `"stopped"`, and while `renewing`: the permission page stops the agent itself then, or switches it on again with a new permission. The hook refuses by itself; `useRenewing()` in `renewal-on.ts` says the same where `useStop` is not at hand. A count that is running goes on, and *Stop all of mine* works all the while.
 - What was asked is written down at the first touch. After a closed page the hook comes back in `"unknown"` by itself, as long as that very permission is live.
 - It stops the agent and removes nothing: name, memory and money stay.
 
@@ -2281,7 +2282,9 @@ The bow is deaf for a second after it appears. Beside it stands *Take money out*
 
 **Leaving.** While `renewing || securityBusy || status !== null` a signature is on its way: closing is refused with "Wait, I'm signing.", and a `beforeunload` of yours asks (the hook has none). When the tab comes back to the front the hook reads the account again: `phase` is `"checking"` for a moment and the fields show the signed limits again. While `renewing`, keep drawing `status` and `error`, whatever `phase` says.
 
-**After the rope.** This hook does not hear the shell's stop. When `useStop` reaches `"stopped"` while the place is open, call `tryAccountAgain()`.
+**A stop comes first.** While one counts or waits for its answer, here or in another tab, `renewKey`, `onRestore`, `onCreate` and `reArm` begin nothing. One that is asked for in the middle of them keeps the new permission from being started. Either way `error` says so: show it beside each of these presses.
+
+**After the rope.** This hook does not hear that the shell's stop is through. When `useStop` reaches `"stopped"` while the place is open, call `tryAccountAgain()`.
 
 | `phase` | Draw |
 |---|---|

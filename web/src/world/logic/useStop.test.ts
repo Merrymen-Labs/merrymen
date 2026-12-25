@@ -9,6 +9,7 @@ import { act, createElement } from "react";
 import type { AccountState } from "@/terminal/account-state";
 import { json, testDom } from "@/terminal/test-dom";
 import { fill } from "../words";
+import { renewalBegins, stopOn } from "./renewal-on";
 import { STOP } from "./stop-words";
 import { STOP_MARK, useStop, type Stop } from "./useStop";
 
@@ -249,6 +250,65 @@ describe("sent once, whatever ends the count", () => {
     await read(live());
     await press(rope.now);
     assert.deepEqual([sent.length, rope.phase, markNow()?.at], [1, "accepted", START]);
+  });
+});
+
+describe("a stop and a new permission do not cross", () => {
+  it("while the permission page is at work no press begins a stop, and it says so; after it the rope works", async () => {
+    await read(live());
+    const over = renewalBegins();
+    try {
+      await settle();
+      assert.equal(rope.renewing, true);
+      for (const touch of [rope.start, rope.now]) await press(touch);
+      await pass(60_000);
+      assert.deepEqual([rope.phase, calls, markNow()], ["idle", [], null]);
+    } finally { await act(async () => { over(); }); }
+    assert.equal(rope.renewing, false);
+    await press(rope.now);
+    assert.deepEqual([sent, rope.phase], [[STOP_ME], "accepted"]);
+  });
+
+  it("Try again waits for it too, and what was asked stays said", async () => {
+    mark();
+    await read(live());
+    const over = renewalBegins();
+    try {
+      await press(rope.now);
+      assert.deepEqual([rope.phase, rope.askedAt, sent.length, markNow()?.at], ["unknown", START - 86_400_000, 0, START - 86_400_000]);
+    } finally { await act(async () => { over(); }); }
+    await press(rope.now);
+    assert.equal(sent.length, 1);
+  });
+
+  it("a count that is running already is never held up by it", async () => {
+    await read(live());
+    await press(rope.start);
+    const over = renewalBegins();
+    try {
+      await pass(5_000);
+      assert.deepEqual([sent, rope.phase], [[STOP_ME], "accepted"]);
+    } finally { await act(async () => { over(); }); }
+  });
+
+  it("nothing can be signed from the touch to the answer, and at once again after it", async () => {
+    let yes!: (r: Response) => void;
+    answer = () => new Promise<Response>((r) => { yes = r; });
+    await read(live());
+    assert.equal(stopOn(), false);
+    await press(rope.start);
+    assert.equal(stopOn(), true);
+    await pass(5_000);
+    assert.deepEqual([rope.phase, stopOn()], ["sending", true]);
+    await press(() => yes(json({ ok: true })));
+    assert.deepEqual([rope.phase, stopOn()], ["accepted", false]);
+    await read(none()); await read(live({ sessionKeyAddress: NEW_KEY }));
+    await press(rope.start);
+    await press(rope.keepGoing);
+    assert.equal(stopOn(), false, "taken back");
+    await press(rope.start);
+    await ui.render(null);
+    assert.equal(stopOn(), false, "a page that is gone holds nothing up; the mark does, for as long as an answer may take");
   });
 });
 

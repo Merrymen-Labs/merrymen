@@ -26,6 +26,8 @@ export const STOP = {
   oldKeyEnd: "End it on the chain",
   unknown: "I don't know if your stop reached the server.",
   again: "Try again",
+  /** `renewing`: the permission page is at work, and no press begins a stop. */
+  renewing: "My permission is being changed right now. You can stop me as soon as that is through.",
   /** With Perps or Solana beside it. */
   onlyThis: "This stops {name} only.",
   stopAll: "Stop all of mine",

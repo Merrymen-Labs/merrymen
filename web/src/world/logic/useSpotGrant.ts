@@ -60,6 +60,9 @@ import { canStart } from "@/lib/can-start";
 import { usePrivyOwner } from "@/terminal/usePrivyOwner";
 import { RESIGN_ANCHOR, SIGNED_IN_EVENT, SIGNED_IN_RELOAD_KEY, shouldJumpToResign, shouldReloadAfterSignIn } from "@/lib/resign-anchor";
 import { CAP_FIELDS, PRESETS } from "./grant-presets";
+import { renewalBegins, stopOn } from "./renewal-on";
+import { stopAskedLately, stopAskedSince } from "./stop-mark";
+import { currentStopFence } from "./useStopAll";
 
 const BACKUP_KEY = "merrymen.grant.backedup.v1";
 export const TESTNET = robinhoodTestnet.id; // 46630 — the sandbox
@@ -433,6 +436,7 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
     // refusal every single time, so the desync panel's only escape button could
     // never work on the hosted service no matter how correct the grant was.
     const { demoOwnerPrivateKey: _ownerKey, ...g } = stored;
+    if (stopComesFirst()) return;
     setReArming(true);
     setError(null);
     try {
@@ -599,6 +603,8 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
       setError("Sign in with your wallet first — a hosted agent is linked to the wallet you sign in with.");
       return;
     }
+    if (stopComesFirst()) return;
+    const crossing = watchForStop();
     setStatus("starting…");
     try {
       await verifyCurrentAccount();
@@ -624,6 +630,7 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
         ponsAdapterAddress: await verifiedAdapter(ponsAdapter, chainId, setStatus),
         ponsClassVaultFactory: classFactory,
         hostedAs: session.hosted ? (session.address ?? undefined) : undefined,
+        assertCurrent: crossing.assertCurrent,
       };
       if (chainId === MAINNET && !privyOwner) {
         throw new Error("New mainnet wallets require your signed-in embedded owner wallet. Sign in to create one; existing recovery keys can still restore their original wallets.");
@@ -641,6 +648,7 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
       setServerArmed(handoff.ok);
       if (handoff.ok) onAccountChanged?.();
       if (!handoff.ok) setError(handoff.error ?? "the server refused this grant");
+      crossing.say(handoff.ok);
       setStatus(null);
     } catch (e) {
       setStatus(null);
@@ -679,6 +687,8 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
   /** Invalidate earlier permissions before restoring an owner-authorized grant. */
   async function onRestore() {
     if (status !== null || !preview || !restoreRevocationAck || createBlocked) return;
+    if (stopComesFirst()) return;
+    const crossing = watchForStop();
     const ownerKey = restoreKey.trim() as `0x${string}`;
     const expectedAccount = preview.smartAccount as `0x${string}`;
     const selectedChain = chainId;
@@ -709,7 +719,9 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
         ponsClassVaultFactory: classFactory,
         hostedAs: session?.hosted ? (session.address ?? undefined) : undefined,
         expectAccount: expectedAccount,
+        assertCurrent: crossing.assertCurrent,
       };
+      crossing.assertCurrent();
       // The preview account is immutable for this operation; a changed input
       // cannot revoke one wallet and then sign for another.
       if (previousGrant) {
@@ -730,6 +742,7 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
         await revokeFromBrowser({ ownerKey, smartAccount: expectedAccount, chainId: previousGrant.chainId }, setStatus);
       }
       const revocation = await revokeFromBrowser({ ownerKey, smartAccount: expectedAccount, chainId: selectedChain }, setStatus);
+      crossing.assertCurrent();
       const { local: g, handoff } = await restoreAgentWallet(ownerKey, { ...options, minimumValidationNonce: revocation.validNonceFrom });
       // They just pasted the owner key, so it's demonstrably backed up — skip the
       // backup gate and drop them straight into the funded/manage view.
@@ -745,6 +758,7 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
       setServerArmed(handoff.ok);
       if (handoff.ok) onAccountChanged?.();
       if (!handoff.ok) setError(handoff.error ?? "the server refused this grant");
+      crossing.say(handoff.ok);
       setStatus(null);
     } catch (e) {
       setStatus(null);
@@ -761,6 +775,35 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
     setReplacementRequired(grant ? needsPermissionReplacement(grant) : false);
   }, [grant]);
   const [securityBusy, setSecurityBusy] = useState(false);
+  /** Something here ends in a running permission, or ends one. The rope waits for it (renewal-on.ts). */
+  const signing = status !== null || renewing || securityBusy || reArming;
+  useEffect(() => (signing ? renewalBegins() : undefined), [signing]);
+  /**
+   * A STOP COMES FIRST, whoever asked for it and in whichever tab. What is
+   * signed over one that still counts, or waits for its answer, would trade on
+   * after it: so nothing begins then, and nothing that began before is handed
+   * over once somebody has asked for a stop.
+   */
+  function stopComesFirst(): boolean {
+    if (!stopOn() && !stopAskedLately() && currentStopFence().pending === 0) return false;
+    setError("A stop is on its way, so nothing was signed. Try again once it is through, or taken back.");
+    return true;
+  }
+  function watchForStop() {
+    const began = Date.now(), stops = currentStopFence().generation;
+    const asked = () => stopAskedSince(began) || currentStopFence().generation !== stops;
+    const first = "A stop was asked for meanwhile, so no new permission was started.";
+    let held = false;
+    return {
+      /** Handed to the signer too, which asks before it saves the new permission and again before it sends it. */
+      assertCurrent: () => { if (asked()) { held = true; throw new Error(first); } },
+      /** Once the server has answered: whether it was kept back here, or a stop crossed it on the way. */
+      say: (handedOver: boolean) => {
+        if (held) setError(first);
+        else if (handedOver && asked()) setError("A stop was asked for while this permission was on its way to the server, so it may be running. Check, and stop again if you want it stopped.");
+      },
+    };
+  }
   const [securityMessage, setSecurityMessage] = useState<string | null>(null);
   const [securityError, setSecurityError] = useState<string | null>(null);
   const [revokeAck, setRevokeAck] = useState(false);
@@ -847,6 +890,8 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
   async function renewKey() {
     if (!grant || !resignBy || renewing || securityBusy || !renewalAck || capsInputInvalid ||
         (chainId === MAINNET && grant.chainId !== MAINNET && !mainnetAck)) return;
+    if (stopComesFirst()) return;
+    const crossing = watchForStop();
     let stopped = false;
     let revoked = false;
     let preflightPassed = false;
@@ -990,6 +1035,7 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
         // the preflight below and in the mint (which spreads these options).
         previousGrant,
         localGrants,
+        assertCurrent: crossing.assertCurrent,
       };
       // Check the canonical replacement before any persistent mutation, stop,
       // or revocation. This produces no key/signature to reuse after revoking.
@@ -998,6 +1044,7 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
         options,
       );
       preflightPassed = true;
+      crossing.assertCurrent();
       // Invalidate first: a new grant signed before this receipt would carry
       // the old enable nonce and be invalidated along with the old permission.
       // Preserve only public recovery inputs for an adopted second-browser grant.
@@ -1009,6 +1056,7 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
       let revocation = await revokeFromBrowser(ownerWallet(), setStatus);
       if (chainId !== grant.chainId) revocation = await revokeFromBrowser(ownerWallet(chainId), setStatus);
       revoked = true;
+      crossing.assertCurrent();
       // TWO OWNERS, ONE CONTROL. Everything above — the fresh settings, the
       // selected chain, the current caps, the adapter verification — is shared;
       // only where the signature comes from differs.
@@ -1021,6 +1069,7 @@ export function useSpotGrant({ onAccountChanged }: { onAccountChanged?: () => vo
       // renewed key that the server refused doesn't read as a renewed agent.
       setServerArmed(handoff.ok);
       if (!handoff.ok) setError(handoff.error ?? "the server refused the renewed grant");
+      crossing.say(handoff.ok);
       if (handoff.ok) renewalFocus.current = "complete";
       setRenewed(handoff.ok);
       setRenewalAck(false);

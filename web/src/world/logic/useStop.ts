@@ -19,6 +19,9 @@
  * opening says so for as long as that very permission is live.
  *
  * Mounted once, by the shell, so no hill or place that closes can end a count.
+ *
+ * NOT WHILE THE PERMISSION PAGE IS AT WORK (renewal-on.ts): that ends in a new
+ * permission, and a stop begun meanwhile would be about the old one.
  */
 import { useEffect, useRef, useState } from "react";
 import { markPermissionForReplacement } from "@/lib/permission-replacement";
@@ -27,14 +30,12 @@ import { loadGrant } from "@/lib/session";
 import { stopAgentForReplacement } from "@/lib/stop-agent";
 import { fetchAccountForSession } from "@/terminal/account-session";
 import type { AccountState } from "@/terminal/account-state";
+import { renewalOn, stopBegins, useRenewing } from "./renewal-on";
+import { ANSWER_MS, clearMark, COUNT_MS, readMark, writeMark, type Asked } from "./stop-mark";
 
+export { STOP_MARK } from "./stop-mark";
 export type StopPhase = "idle" | "counting" | "sending" | "accepted" | "stopped" | "unknown" | "failed";
 export type Stop = ReturnType<typeof useStop>;
-
-export const STOP_MARK = "merrymen.stop.asked";
-const COUNT_MS = 5_000;
-/** After this long without an answer nobody can say whether it arrived. */
-const ANSWER_MS = 30_000;
 
 const NOT_READ = "I couldn't check your account, so nothing was stopped. Try again.";
 const SIGNED_OUT = "You're signed out here, so nothing was stopped. Connect, then stop me.";
@@ -44,8 +45,6 @@ const NOT_KEPT = "Browser recovery details could not be saved. Keep this page op
 
 type Session = AccountState["session"];
 type Permission = { smartAccount?: string; chainId?: number; sessionKeyAddress?: string };
-/** The one permission a stop is about. `login` is missing until a read has said who is signed in. */
-interface Asked { account: string; session: string | null; chainId: number; at: number; login?: string }
 interface Shown { phase: StopPhase; left: number; askedAt: number | null; acceptedAt: number | null; error: string | null; note: string | null }
 const QUIET: Shown = { phase: "idle", left: 0, askedAt: null, acceptedAt: null, error: null, note: null };
 
@@ -56,17 +55,6 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const isIt = (p: Permission | null | undefined, asked: Asked): boolean =>
   !!p?.smartAccount && same(p.smartAccount, asked.account) && p.chainId === asked.chainId &&
   (!p.sessionKeyAddress || !asked.session || same(p.sessionKeyAddress, asked.session));
-
-function readMark(): Asked | null {
-  try {
-    const m = JSON.parse(localStorage.getItem(STOP_MARK) ?? "null") as Partial<Asked> | null;
-    if (typeof m?.account !== "string" || typeof m.chainId !== "number" || typeof m.at !== "number") return null;
-    return { account: m.account, session: typeof m.session === "string" ? m.session : null, chainId: m.chainId, at: m.at, ...(typeof m.login === "string" ? { login: m.login } : {}) };
-  } catch { return null; }
-}
-// A browser that keeps nothing still stops: the mark only serves the next opening.
-function writeMark(asked: Asked) { try { localStorage.setItem(STOP_MARK, JSON.stringify(asked)); } catch { /* said nowhere, stops nothing */ } }
-function clearMark() { try { localStorage.removeItem(STOP_MARK); } catch { /* nothing was kept */ } }
 
 /** The request went out and may have arrived: no answer came, or the service itself could not tell. A refusal says something else. */
 class Unanswered extends Error {}
@@ -103,6 +91,9 @@ export function useStop({ account, refreshAccount }: {
   const timers = useRef<{ send?: ReturnType<typeof setTimeout>; tick?: ReturnType<typeof setInterval> }>({});
   const latest = useRef({ account, refreshAccount });
   latest.current = { account, refreshAccount };
+  const renewing = useRenewing();
+  const underWay = shown.phase === "counting" || shown.phase === "sending";
+  useEffect(() => (underWay ? stopBegins() : undefined), [underWay]);
 
   const show = (next: Partial<Shown> & { phase: StopPhase }) => { phase.current = next.phase; setShown({ ...QUIET, askedAt: asked.current?.at ?? null, ...next }); };
   /** The same stop, one step on: when it was accepted and what could not be kept stay said. */
@@ -112,6 +103,7 @@ export function useStop({ account, refreshAccount }: {
 
   function ask(counting: boolean) {
     if (phase.current !== "idle" && phase.current !== "unknown" && phase.current !== "failed") return;
+    if (renewalOn()) return;
     const seen = latest.current.account;
     if (seen && !seen.status.exists) return;
     // What is live, as the server said it; before its first answer, what this browser holds.
@@ -229,6 +221,8 @@ export function useStop({ account, refreshAccount }: {
     ...shown,
     /** There is something to stop here. */
     offered: account ? account.status.exists : savedHere,
+    /** The permission page is at work: `start` and `now` begin nothing until that is through (`STOP.renewing`). */
+    renewing,
     /** The first touch on the rope: counts to nought, then sends. */
     start: () => ask(true),
     /** Stop now, and Try again: sends at once. */
