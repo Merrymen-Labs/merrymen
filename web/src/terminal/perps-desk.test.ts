@@ -35,6 +35,8 @@ before(async () => {
   Object.assign(globalThis, { window: boot.window, document: boot.window.document });
   ({ testDom, json, deferred } = await import("./test-dom"));
   const walletPath = fileURLToPath(new URL("./PerpsWallet.tsx", import.meta.url));
+  // Signing, renewing and activating are the lifted hook's: it is what the stand-ins below must reach.
+  const grantPath = fileURLToPath(new URL("../world/logic/usePerpsGrant.ts", import.meta.url));
   const stopPath = fileURLToPath(new URL("./StopAllAgents.tsx", import.meta.url));
   const loader = Module as unknown as { _load: (id: string, parent: { filename?: string }, isMain: boolean) => unknown };
   const load = loader._load;
@@ -49,8 +51,8 @@ before(async () => {
       if (wallet === "perps" && localGrant) { archived.push(localGrant); localGrant = null; }
     } };
     if (parent.filename === stopPath && id === "../lib/permission-replacement") return { markPermissionForReplacement: (stopped: Grant) => events.push(`journal-${stopped.sessionKeyAddress}`) };
-    if (parent.filename === walletPath) {
-      if (id === "../lib/session") return {
+    if (parent.filename === grantPath) {
+      if (id === "@/lib/session") return {
         loadGrant: () => localGrant,
         localGrantsSnapshot: () => ({ current: localGrant, archived }),
         sameGrantPermission: (a: Grant, b: Grant) => a?.smartAccount === b?.smartAccount && a?.sessionKeyAddress === b?.sessionKeyAddress,
@@ -66,10 +68,10 @@ before(async () => {
           events.push("handoff"); return { ok: true };
         },
       };
-      if (id === "../lib/saved-grant-binding") return { loadRecoveryGrants: () => [], trustedSavedGrant: async () => true, saveRecoveryGrant: () => events.push("save-recovery") };
-      if (id === "../lib/permission-replacement") return { needsPermissionReplacement: () => false, markPermissionForReplacement: () => events.push("mark") };
-      if (id === "../lib/stop-agent") return { stopAgentForReplacement: async (...args: unknown[]) => { events.push("stop"); if (stopWait) await stopWait.promise; assert.deepEqual(args, ["perps", OWNER, ACCOUNT, grant().sessionKeyAddress]); } };
-      if (id === "../lib/revoke-client") return { assertRevocationFunded: async () => events.push("funding-preflight"), revokeFromBrowser: async (wallet: { purpose: string; smartAccount: string; ownerAccount: { address: string } }) => { assert.equal(wallet.purpose, "perps"); assert.equal(wallet.smartAccount, ACCOUNT); assert.equal(wallet.ownerAccount.address, OWNER); events.push("revoke"); return { validNonceFrom: 1 }; } };
+      if (id === "@/lib/saved-grant-binding") return { loadRecoveryGrants: () => [], trustedSavedGrant: async () => true, saveRecoveryGrant: () => events.push("save-recovery") };
+      if (id === "@/lib/permission-replacement") return { needsPermissionReplacement: () => false, markPermissionForReplacement: () => events.push("mark") };
+      if (id === "@/lib/stop-agent") return { stopAgentForReplacement: async (...args: unknown[]) => { events.push("stop"); if (stopWait) await stopWait.promise; assert.deepEqual(args, ["perps", OWNER, ACCOUNT, grant().sessionKeyAddress]); } };
+      if (id === "@/lib/revoke-client") return { assertRevocationFunded: async () => events.push("funding-preflight"), revokeFromBrowser: async (wallet: { purpose: string; smartAccount: string; ownerAccount: { address: string } }) => { assert.equal(wallet.purpose, "perps"); assert.equal(wallet.smartAccount, ACCOUNT); assert.equal(wallet.ownerAccount.address, OWNER); events.push("revoke"); return { validNonceFrom: 1 }; } };
     }
     return load.call(this, id, parent, main);
   });

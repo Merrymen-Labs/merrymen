@@ -57,4 +57,34 @@ describe("each old drawing runs on its lifted logic", () => {
       "Post on X as ${handle}?",
     ]);
   });
+
+  it("the Perps desk on usePerpsDesk", () => {
+    runsOn("terminal/PerpsScreen.tsx", "world/logic/usePerpsDesk.ts", "} = usePerpsDesk({ state });", [
+      "submitPerpsAction(review.account, review.action)",
+      `"/api/perps/activity?market=all&book=paper"`,
+      `"/api/paper-reset"`,
+      "status.grant?.smartAccount ?? state.account?.session.address",
+    ]);
+  });
+
+  it("the Perps permission on usePerpsGrant", () => {
+    runsOn("terminal/PerpsWallet.tsx", "world/logic/usePerpsGrant.ts", "} = usePerpsGrant({ offered, signer });", [
+      "createPrivyOwnedWallet(",
+      "stopAgentForReplacement(",
+      "revokeFromBrowser(",
+      "saveRecoveryGrant(saved); markPermissionForReplacement(saved);",
+      "retryGrantHandoff(",
+      "needsPermissionReplacement(",
+      "const DEFAULT_CAPS",
+    ]);
+  });
+
+  it("the Perps settings on usePerpsSettings", () => {
+    runsOn("terminal/PerpsSettings.tsx", "world/logic/usePerpsSettings.ts", "} = usePerpsSettings({ offered });", [
+      `method: "PUT"`,
+      "body.expectedVersion = settings!.version;",
+      "body.perpsEnabled = enabled;",
+      "settings.owner?.toLowerCase() === owner?.toLowerCase()",
+    ]);
+  });
 });
