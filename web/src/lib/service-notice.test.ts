@@ -275,7 +275,8 @@ describe("tradingPaused is wording", () => {
         if (entry === "node_modules" || entry.startsWith(".")) continue;
         const full = path.join(dir, entry);
         if (statSync(full).isDirectory()) walk(full);
-        else if (/\.(ts|tsx|mjs|js)$/.test(entry) && !/\.test\.(ts|tsx)$/.test(entry)) files.push(full);
+        // Neither a test nor what a test puts together by hand (no-fixtures.test.ts proves that nothing else uses those).
+        else if (/\.(ts|tsx|mjs|js)$/.test(entry) && !/\.test\.(ts|tsx)$|^(stand-in[\w-]*|test-[\w-]+)\.ts$/.test(entry)) files.push(full);
       }
     };
     for (const dir of ["web/src", "worker/src", "packages", "sdk", "browser"]) {
@@ -283,30 +284,29 @@ describe("tradingPaused is wording", () => {
       try { if (statSync(full).isDirectory()) walk(full); } catch { /* not in this checkout */ }
     }
     assert.ok(files.length > 100, `only ${files.length} source files found — the walk is broken`);
+    // What the old look drew is opened by no route and is on its way out; the names go with it.
+    const OLD = ["web/src/terminal/App.tsx", "web/src/terminal/ServiceNotice.tsx"];
     const readers = files
       .filter((f) => /service-notice|MERRYMEN_SERVICE_NOTICE/.test(readFileSync(f, "utf8")))
       .map((f) => path.relative(root, f))
+      .filter((f) => !OLD.includes(f))
       .sort();
     assert.deepEqual(readers, [
       "web/src/app/api/service-notice/route.ts",
       "web/src/lib/service-notice.ts",
-      "web/src/terminal/App.tsx",
-      "web/src/terminal/ServiceNotice.tsx",
-      // The new app: one hook reads it, and Home's note says it.
+      // One hook reads it, and Home's note says it.
       "web/src/world/logic/note.ts",
       "web/src/world/logic/useServiceNotice.ts",
     ]);
     // The note may only say the notice: its title, its date, its revision. Whether trading is paused stays wording.
     assert.doesNotMatch(readFileSync(path.join(root, "web/src/world/logic/note.ts"), "utf8"), /tradingPaused/);
-    // App.tsx may only mount the banner and load its stylesheet — no prop,
-    // so nothing in the shell can hand the notice to anything else.
-    const app = readFileSync(path.join(root, "web/src/terminal/App.tsx"), "utf8");
-    const lines = app.split("\n").filter((l) => /service-notice|ServiceNotice/.test(l)).map((l) => l.trim());
-    assert.deepEqual(lines, [
-      'import { ServiceNotice } from "./ServiceNotice";',
-      'import "./service-notice.css";',
-      "<ServiceNotice />",
-    ]);
+    // And whoever is handed it by the hook draws it. Nothing that decides something, asks a server or diagnoses may.
+    const handed = files
+      .filter((f) => /\buseServiceNotice\b/.test(readFileSync(f, "utf8")))
+      .map((f) => path.relative(root, f))
+      .filter((f) => f !== "web/src/world/logic/useServiceNotice.ts");
+    assert.ok(handed.length > 0, "somebody says it");
+    for (const f of handed) assert.match(f, /^web\/src\/world\/(places|frame|parts)\/.*\.tsx$|^web\/src\/world\/WorldApp\.tsx$/, `${f} is no page, so it has no business with the operator's sentence`);
   });
 });
 
@@ -325,9 +325,10 @@ describe("the check's own source hides nothing", () => {
       "web/src/lib/service-notice.test.ts",
       "web/src/app/api/service-notice/route.ts",
       "web/src/app/api/service-notice/route.test.ts",
-      "web/src/terminal/ServiceNotice.tsx",
-      "web/src/terminal/ServiceNotice.test.ts",
-      "web/src/terminal/service-notice.css",
+      "web/src/world/logic/useServiceNotice.ts",
+      "web/src/world/logic/useServiceNotice.test.ts",
+      "web/src/world/places/home/notes.tsx",
+      "web/src/world/places/home/notice.test.ts",
     ];
     const offenders = files.flatMap((f) => {
       const source = readFileSync(path.join(process.cwd(), f), "utf8");
