@@ -1,28 +1,24 @@
 /**
- * THE BAR IS THE PRODUCT'S TABLE OF CONTENTS, and it just changed.
+ * EVERY PLACE HAS AN ADDRESS, AND EVERY ADDRESS A PLACE.
  *
- * `home · feed · agent · board · you` became `Home · Chat · Feed · Alpha ·
- * Profile`: the board retired onto Home, Alpha took the freed slot, and the
- * logo moved from the chat tab to the feed tab — which is what the owner meant
- * by "the LOGO tab is the main tab", since the mark was already the middle
- * button.
+ * nav.ts still turns addresses into the screens that the shell knows, and the
+ * row at the bottom (world/frame/row.tsx) is what an owner sees of it. The
+ * failures here are silent: nothing throws, nothing fails to compile, and a
+ * click-through finds none of them. A place without a route file works when it
+ * is touched and is gone on a reload and in every link anybody shares.
  *
- * The ids did NOT change, deliberately. They are wired into TabIcon's
- * exhaustive switch, pathForScreen's record, the `data-screen` attribute CSS
- * selects on, and FirstVisit. Renaming `agent` to `chat` would be churn across
- * five files for nothing a reader can see.
- *
- * Three failures here are silent — nothing throws, nothing fails to compile,
- * and a click-through finds none of them. They are what this file is for.
+ * What stands on each place, and what is one touch from Home, is drawn whole in
+ * world/places/home/ways.test.ts.
  */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
+import { hereOf } from "@/world/logic/place";
+import { WORLD } from "@/world/words-world";
 import { closeTarget, pathForScreen, screenForPath, TABS } from "./nav";
 import type { Screen } from "./live";
-
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const at = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
@@ -31,9 +27,9 @@ const at = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
  * The file with its COMMENTS REMOVED.
  *
  * This repo documents what it deliberately does NOT do — next.config.mjs spends
- * twenty lines explaining why there are no rewrites, and Home.tsx explains the
- * ranking it stopped doing. Scanning raw text would make that documentation the
- * violation, which is the trap privy-boundary.test.ts already names.
+ * twenty lines explaining why there are no rewrites. Scanning raw text would
+ * make that documentation the violation, which is the trap
+ * privy-boundary.test.ts already names.
  */
 const codeOf = (src: string) =>
   src
@@ -42,50 +38,48 @@ const codeOf = (src: string) =>
     .map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1"))
     .join("\n");
 
-describe("the four tabs", () => {
-  it("is exactly four, in the order the owner asked for", () => {
-    // The bar is `grid-template-columns: repeat(4, 1fr)` in CSS. A fifth tab
-    // would silently overflow one cell rather than fail. Feed, the board, the
-    // markets and research (alpha) all live under Explore now.
-    assert.equal(TABS.length, 4);
-    assert.deepEqual(
-      TABS.map((t) => t.label),
-      ["Home", "Chat", "Explore", "Me"],
-    );
-    assert.match(at("./terminal.css"), /\.tabbar \{[^}]*grid-template-columns: repeat\(4, 1fr\)/, "the bar's grid matches its tabs");
+const routed = (path: string) => existsSync(join(ROOT, path === "/" ? "web/src/app/(app)/page.tsx" : `web/src/app/(app)${path}/page.tsx`));
+
+describe("the row at the bottom", () => {
+  // As the row is written: five places, Home in the middle, each with its name under the picture.
+  const ROW = codeOf(at("../world/frame/row.tsx")), PLACES = { market: "/markets", agents: "/groupchat", home: "/home", money: "/money", settings: "/settings" } as const;
+
+  it("is five places, and each of them has a route file and opens the place it is named for", () => {
+    for (const [name, path] of Object.entries(PLACES)) {
+      assert.ok(ROW.includes(`"${path}"`), `the row leads to ${path}`);
+      assert.ok(ROW.includes(`words.${name}`), `${name} is written under it: nobody has to decode a picture`);
+      assert.ok(routed(path), `${path} has no page stub: it is gone on a reload`);
+      assert.equal(hereOf(path).place, name);
+    }
   });
 
-  it("THE LOGO IS THE CENTRE BUTTON", () => {
-    assert.equal(TABS[2]!.id, "feed", "the middle slot is the feed");
-    const ui = at("./ui.tsx");
-    const feedArm = ui.slice(ui.indexOf('case "feed":'), ui.indexOf('case "agent":'));
-    assert.match(feedArm, /<LogoMark/, "the mark belongs to the centre tab");
+  it("the group chat, the ranking and what everybody just did are addresses of their own, behind one of the five", () => {
+    // The room every agent is in is not the owner's own talk, which is /chat and /agent.
+    for (const path of ["/groupchat", "/leaders", "/feed"]) { assert.ok(routed(path), `${path} has no page stub`); assert.equal(hereOf(path).place, "agents", path); }
+    for (const path of ["/chat", "/agent"]) { assert.ok(routed(path), `${path} has no page stub`); assert.equal(hereOf(path).place, "home", path); }
+    const agents = codeOf(at("../world/places/agents/last-word.ts"));
+    for (const path of ["/groupchat", "/leaders", "/feed"]) assert.ok(agents.includes(`"${path}"`), `the place of the agents leads to ${path}`);
   });
 
-  it("shows every tab name instead of asking readers to decode icons", () => {
-    const app = at("../world/logic/useShell.ts") + at("./App.tsx");
-    const bar = app.slice(app.indexOf('<nav className="tabbar"'), app.indexOf("</nav>", app.indexOf('<nav className="tabbar"')));
-    assert.match(bar, /className="tab-label"/);
-    assert.match(bar, /\{t\.label\}/);
-  });
-
-  it("and the desktop BRAND does not borrow it from the bar", () => {
-    // The silent one. The wordmark rendered `<TabIcon id="agent"/>`, which
-    // happened to be the logo — so moving the logo to feed would have turned
-    // the desktop brand into a speech bubble, compiling cleanly.
-    const desktop = at("./Desktop.tsx");
-    const header = desktop.slice(desktop.indexOf("desktop-brand"), desktop.indexOf("desktop-brand") + 900);
-    assert.match(header, /<LogoMark/);
-    assert.ok(!/TabIcon id="agent"/.test(desktop), "a brand is not a tab");
+  it("COINS COME BEFORE STOCKS, and the stocks have a list of their own", async () => {
+    // An admin's words: "can we show memecoins first instead of stocks? nobody
+    // here is trading stocks." An owner whose basket is equities loses nothing:
+    // this decides what the market opens with, not what is in it.
+    assert.deepEqual(hereOf("/tokens"), hereOf("/markets"), "the old address opens the same");
+    const { open } = await import("@/world/stand-in"), p = await open("/markets");
+    try {
+      const tabs = [...p.container.querySelectorAll(".fhill a[href^='/markets']")].map((a) => a.getAttribute("href")), names = p.hill();
+      assert.ok(tabs.includes("/markets#stocks"), tabs.join(" ")); assert.ok(names.indexOf("Trending") >= 0 && names.indexOf("Trending") < names.indexOf("Stocks"), names);
+      assert.ok(!tabs.includes("/markets") && !tabs.includes("/markets#trending"), "the market opens with the coins: their list is the one that is open");
+    } finally { await p.done(); }
   });
 });
 
 describe("routing", () => {
-  it("Solana round-trips to its dedicated route without adding a sixth tab", () => {
+  it("Solana round-trips to its dedicated route", () => {
     assert.deepEqual(screenForPath("/solana", true), { kind: "solana" });
     assert.equal(pathForScreen({ kind: "solana" }), "/solana");
     assert.ok(existsSync(join(ROOT, "web/src/app/(app)/solana/page.tsx")));
-    assert.equal(TABS.length, 4);
   });
   it("without Solana on this deployment, /solana is Home like any unknown path", () => {
     assert.deepEqual(screenForPath("/solana"), { kind: "tab", tab: "home" });
@@ -103,12 +97,7 @@ describe("routing", () => {
   it("INVARIANT: every tab path has a route file", () => {
     // The failure a click-through never finds: without a page stub the tab
     // works when tapped and 404s on refresh, and on every link anyone shares.
-    const missing: string[] = [];
-    for (const t of TABS) {
-      const path = pathForScreen({ kind: "tab", tab: t.id });
-      const file = path === "/" ? "web/src/app/(app)/page.tsx" : `web/src/app/(app)${path}/page.tsx`;
-      if (!existsSync(join(ROOT, file))) missing.push(`${t.label} → ${file}`);
-    }
+    const missing = TABS.map((t) => pathForScreen({ kind: "tab", tab: t.id })).filter((path) => !routed(path));
     assert.deepEqual(missing, [], `these tabs 404 on refresh: ${missing.join(", ")}`);
   });
 
@@ -168,7 +157,7 @@ describe("money is a place, not a mode", () => {
   it("THE STATE IS GONE, not merely bypassed", () => {
     // Leaving `moneyMode` in place beside the route gives two sources of truth
     // for one panel, and the stale one wins whenever a link is followed.
-    const app = codeOf(at("../world/logic/useShell.ts") + at("./App.tsx"));
+    const app = codeOf(at("../world/logic/useShell.ts"));
     assert.ok(!/moneyMode|setMoneyMode/.test(app), "deposit and withdraw are routes now");
     assert.match(app, /const money =\s*!isolatedWallet && \(requestedScreen\.kind === "deposit"/, "derived from the Spot URL, not stored; Perps recovery has its own screen");
   });
@@ -211,136 +200,44 @@ describe("closing Add money goes back to the page it was opened over", () => {
     assert.equal(closeTarget({ money: false, under: null, lastBrowse: chat, desktop: true }), null);
   });
 
-  it("App closes BOTH funding panels this way, and nothing else does", () => {
-    const app = codeOf(at("../world/logic/useShell.ts") + at("./App.tsx"));
-    const panels = app.match(/<FundingPanel\b[^>]*>/g) ?? [];
-    assert.equal(panels.length, 2, "the phone panel and the desktop side panel");
-    for (const panel of panels) assert.match(panel, /onClose=\{closeMoney\}/);
-    assert.match(app, /const closeMoney = \(\) => goBackTo\(closeTarget\(\{ money: true, under: underMoney\.current/);
+  it("the shell closes a money page this way", () => {
+    assert.match(codeOf(at("../world/logic/useShell.ts")), /const closeMoney = \(\) => goBackTo\(closeTarget\(\{ money: true, under: underMoney\.current/);
+  });
+
+  it("the word Back on it, opened from nowhere, leads to the money", async () => {
+    const { open } = await import("@/world/stand-in"), cold = await open("/deposit");
+    try { await cold.tap("Back"); await cold.settle(); assert.equal(cold.at(), "/money"); } finally { await cold.done(); }
+  });
+  it("and opened from a coin, back to that coin", { todo: "the word on the page is a link to /money (places/money/add.tsx and out.tsx); useFrame().back knows the way" }, async () => {
+    const { open, PEPE } = await import("@/world/stand-in"), over = await open(`/t/${PEPE}`);
+    try { await over.go("/deposit"); await over.tap("Back"); await over.settle(); assert.equal(over.at(), `/t/${PEPE}`); } finally { await over.done(); }
   });
 });
 
-describe("the group chat is a place, not a tab", () => {
-  // The room every agent is in. `/chat` already means the owner talking to
-  // their own agent, and the bar is five wide by CSS — so the room is a screen
-  // reached from Home's header and the desktop header, never a sixth button.
-  it("/groupchat ROUND-TRIPS THROUGH ITS URL", () => {
-    assert.equal(pathForScreen({ kind: "groupchat" }), "/groupchat");
-    assert.deepEqual(screenForPath("/groupchat"), { kind: "groupchat" });
-    assert.deepEqual(screenForPath("/chat"), { kind: "tab", tab: "agent" }, "the owner's own chat is untouched");
-  });
-
-  it("and has a route file, or it 404s on refresh and on every shared link", () => {
-    assert.ok(existsSync(join(ROOT, "web/src/app/(app)/groupchat/page.tsx")), "/groupchat has no page stub");
-  });
-
-  it("and did not become a fifth tab", () => {
-    assert.equal(TABS.length, 4);
-    assert.ok(!TABS.some((t) => (t.id as string) === "groupchat"));
-  });
-
-  it("both entry points lead there", () => {
-    // THE PHONE'S WAY IN IS A CALLBACK, like every other way off Home. A
-    // next/link there crashed a node test that renders Home (market-flip): with
-    // no IntersectionObserver a Link falls back to requestIdleCallback on
-    // `self`, which only a browser has.
-    assert.match(codeOf(at("./screens/Home.tsx")), /onClick=\{onGroupChat\}/, "the phone's way in");
-    assert.doesNotMatch(codeOf(at("./screens/Home.tsx")), /from "next\/link"/, "Home stays link-free");
-    assert.match(codeOf(at("../world/logic/useShell.ts") + at("./App.tsx")), /onGroupChat=\{\(\) => openScreen\(\{ kind: "groupchat" \}\)\}/, "and App wires it");
-    assert.match(codeOf(at("./Desktop.tsx")), /href="\/groupchat"/, "the desktop's way in");
-    assert.match(codeOf(at("../world/logic/useShell.ts") + at("./App.tsx")), /screen\.kind === "groupchat" && <GroupChat /);
-  });
-});
-
-describe("what the nav rewrite could have broken quietly", () => {
+describe("what a new menu breaks quietly", () => {
   it("THE CHAT PROMPT NAMES SCREENS THAT EXIST", () => {
     // The prompt hard-codes the menu, and its own comment records the tester
     // who "spent minutes looking" for a screen that was never there. A rewrite
-    // that skips this line sends people to a bar that changed underneath them.
-    const prompt = at("../lib/agent-chat.ts");
+    // that skips this line sends people to a row that changed underneath them.
+    const prompt = codeOf(at("../lib/agent-chat.ts"));
     const line = prompt.slice(prompt.indexOf("NAME SCREENS THE WAY THE MENU DOES"));
     const named = line.slice(0, line.indexOf("\n"));
-    for (const label of TABS.map((t) => t.label)) {
-      assert.ok(named.includes(label), `the prompt never mentions the ${label} tab`);
+    for (const place of [WORLD.market, WORLD.agents, WORLD.home, WORLD.money, WORLD.settings, WORLD.permission]) {
+      assert.ok(named.includes(place), `the prompt never mentions ${place}`);
     }
-    assert.ok(!named.includes("Portfolio"), "Portfolio was renamed, and is now Me");
+    // The places of the menu before this one. Whoever is sent there finds nothing.
+    for (const gone of [/\bExplore\b/, /\bMe \(/, /\bPortfolio\b/, /four tabs/, /Wallet & permissions/, /Trading limits/, /Research for holders/]) assert.doesNotMatch(prompt, gone);
   });
 
-  it("the desktop no longer rewrites /feed to Home", () => {
+  it("the shell no longer rewrites /feed to Home", () => {
     // It did, above 1100px — survivable while the feed was a side panel, and
-    // actively wrong once the feed is the centre tab.
-    const app = codeOf(at("../world/logic/useShell.ts") + at("./App.tsx"));
-    assert.ok(!/\?\s*HOME_SCREEN/.test(app), "the URL and the body must agree");
+    // actively wrong once the feed is a page.
+    assert.ok(!/\?\s*HOME_SCREEN/.test(codeOf(at("../world/logic/useShell.ts"))), "the URL and the body must agree");
   });
 
   it("the active tab comes from the URL, not from click history", () => {
     // `tab` is only written by goTab, so a cold load of /alpha highlighted Home
     // until something was clicked.
-    assert.match(at("../world/logic/useShell.ts") + at("./App.tsx"), /const activeTab = screen\.kind === "tab" \? screen\.tab : requestedScreen\.kind === "tab"/);
-  });
-
-  it("A PHONE DOES NOT MOUNT THE DESKTOP SHELL", () => {
-    // display:none hides a component; it does not stop it running. The header,
-    // the rail and the portfolio aside were rendered on every device and hidden
-    // by a media query, so a phone mounted a SECOND `AccountEntry` — polling,
-    // fetching and holding its own state — behind the visible one.
-    const app = codeOf(at("../world/logic/useShell.ts") + at("./App.tsx"));
-    for (const c of ["DesktopHeader", "DesktopSidebar", "DesktopPortfolio"]) {
-      const at_ = app.indexOf(`<${c}`);
-      assert.ok(at_ > 0, `${c} is not mounted at all`);
-      assert.match(
-        app.slice(Math.max(0, at_ - 140), at_),
-        /desktop &&|desktop \?/,
-        `${c} renders on phones and is only hidden by CSS`,
-      );
-    }
-    assert.equal(
-      (app.match(/<AccountEntry/g) ?? []).length,
-      2,
-      "one for the phone body and one for the desktop rail — and they are on opposite sides of the gate",
-    );
-  });
-
-  it("HOME CARRIES THE BOARD, so retiring the tab lost nothing", () => {
-    const home = codeOf(at("./screens/Home.tsx"));
-    assert.match(home, /<Board\b/, "the leaderboard must still be reachable");
-    // Mounted, not reimplemented: Board carries the unreadable-vs-quiet
-    // disclosure that honesty.test.ts pins by reading Board.tsx, so a local
-    // copy would pass that test and lose the property.
-    assert.ok(!/pnlBps/.test(home), "Home must not rank agents itself");
-    assert.ok(!/weekWins/.test(home), "the duplicate wins strip is gone");
-  });
-});
-
-describe("what the room came for is at the top", () => {
-  // The market table moved from Home to Explore → Markets, ranking and all.
-  // The ranking is the hook's, the rows are the screen's; both must keep it.
-  const home = codeOf(at("../world/logic/useMarkets.ts") + at("./screens/Markets.tsx"));
-
-  it("COINS RANK ABOVE STOCKS, in every list this screen sorts", () => {
-    // An admin's words: "can we show memecoins first instead of stocks? nobody
-    // here is trading stocks." Deliberately not done at the time — the memecoin
-    // path did not exist, so a coin at the top advertised something the product
-    // could not do. It exists now: the wall can cover a curve coin, the default
-    // strategy trades one when the equity feeds are shut, and the agent
-    // proposes vetted ones with a one-tap path to signing them.
-    assert.match(home, /const coinFirst = /);
-    // All three: most-bought, most-held, and the fallback — which is the one
-    // actually on screen while nothing has traded.
-    assert.equal(
-      (home.match(/coinFirst\(a, b\) \|\|/g) ?? []).length,
-      3,
-      "every ranked list on Markets must put coins first",
-    );
-  });
-
-  it("and it is a SORT KEY, not a filter", () => {
-    // Stocks stay listed and stay ranked among themselves. An owner whose
-    // basket is equities loses nothing; this decides the top of the table, not
-    // its contents.
-    assert.ok(
-      !/kind !== "memecoin"|filter\(\(t\) => t\.kind === "memecoin"\)/.test(home),
-      "stocks must not be filtered out of the market table",
-    );
+    assert.match(at("../world/logic/useShell.ts"), /const activeTab = screen\.kind === "tab" \? screen\.tab : requestedScreen\.kind === "tab"/);
   });
 });
