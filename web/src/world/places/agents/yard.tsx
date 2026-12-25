@@ -64,7 +64,7 @@ function WayRow({ way: w, yard: y, open, onPress }: { way: Way; yard: Yard; open
   return <li className="mw-row ag-y-way" data-way={w.key} data-flagged={w.dollars === null ? undefined : flagId(w.key)} data-open={open || undefined}>
     <Touch className="mw-row-in" onPress={onPress} expanded={open} controls={id}>
       <span className="mw-row-art"><svg className="ag-y-flag" viewBox="-7 -54 50 60" aria-hidden="true" focusable="false" strokeLinejoin="round" strokeLinecap="round"><path d="M0 2V-46" stroke={INK} strokeWidth={6.4} /><path d="M0 2V-46" stroke="#e8cfae" strokeWidth={2.8} /><Cloth cloth={cloth} accent={accent} /></svg></span>
-      <span className="mw-row-lr"><span className="mw-row-l"><span className="mw-row-t">{say(NAMES[w.key].name)}</span><span className="mw-row-u">{w.dollars === null ? say("noFigure") : w.ahead !== null && y.flippers !== null ? say("ahead", { n: count(w.ahead), of: count(y.flippers) }) : say("aheadNot")}</span></span>
+      <span className="mw-row-lr"><span className="mw-row-l"><span className="mw-row-t">{say(NAMES[w.key].name)}</span><span className="mw-row-u">{w.dollars === null ? say("noFigure") : w.ahead !== null && w.trades !== 0 && y.flippers !== null ? say("ahead", { n: count(w.ahead), of: count(y.flippers) }) : say("aheadNot")}</span></span>
         <span className="mw-row-r">{w.dollars !== null && <span className="mw-row-n">{usd(w.dollars)}</span>}<span className="ag-y-rings">{holds?.every((h) => h !== null) && <span className="mw-sr">{say("passed", { n: holds.filter(Boolean).length })}</span>}<Rings holds={holds} /></span></span></span>
     </Touch>
     {open && <div id={id} className="ag-y-in">
