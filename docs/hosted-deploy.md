@@ -252,6 +252,28 @@ The owner reads the reason on the agent's page.
 | `MERRYMEN_THRIFT` | orchestrator (children inherit it) | on | `0` turns all of it off for every Trencher |
 | `MERRYMEN_TRENCHER_BUY_USDG` | orchestrator (children inherit it) | `2.5` | dollars of one fast purchase, at most `5`. With the savings on, `5` means one purchase a day instead of two. The app's pages say $2.50: change their words with it |
 
+### The proving ground (off by default)
+
+Ways of trading memecoins, tried on paper at the chain's own prices. Every four
+minutes it looks once at all the pools worth trading and asks every way what it
+buys and sells; each way stands beside 1,000 coin-flippers that buy at the same
+moments, and once a week a gate with four questions says whether it has shown
+anything. The ways and their numbers are `worker/src/proving/rules.ts`, each
+with the day it was written; a changed rule begins again as a new way.
+
+It runs in a process of its own beside the agents, of about 80 MB. That process
+is handed no wallet, no key and no database address, and a fault in it ends it
+alone. It reads the chain through an address of its own, one question a second at
+most, about 1,000 a day, and it stops at 3,000. The first start reads for about a
+quarter of an hour before its first look; a restart goes on where it was. Its
+four tables (`proving_*`) take a few megabytes. `GET /api/proving` is all of it
+that anybody can read, and the web service needs nothing set for it.
+
+| Var | Service | Default | What it does |
+|---|---|---|---|
+| `MERRYMEN_PROVING` | orchestrator | off | `1` starts it |
+| `MERRYMEN_PROVING_RPC` | orchestrator | a free public address | where it reads the chain. Not the agents' address: its questions would count against theirs |
+
 ### The Bitquery lane (optional; off without its key)
 
 DEX flow for a coin over 5, 15 and 60 minutes, the venue split, the largest
