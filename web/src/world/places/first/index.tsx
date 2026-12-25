@@ -51,7 +51,7 @@ const metBefore = (all: Kept) => !!draftLook() && (all.step !== "meet" || !!all.
 const LANDED_MS = 2600, GRACE_MS = 4000;
 
 export default function First(): ReactNode {
-  const say = useWords("first", FIRST), { here, go, lock, wide, low, w, h, calm, world } = useFrame(), o = useOwner(), opening = useOpening(), who = useSignedIn();
+  const say = useWords("first", FIRST), { here, go, lock, wide, low, w, h, sent: guessed, calm, world } = useFrame(), o = useOwner(), opening = useOpening(), who = useSignedIn();
   useQuiet(true, "first visit");
 
   // ── what this browser remembers ──
@@ -136,7 +136,7 @@ export default function First(): ReactNode {
     {meet && !(beside && !tiny) ? <Says m={m} /> : null}
     {THEIRS.has(view) ? (m.drawn === "painted" ? <StillTheirs name={theirs ?? ""} drawn={m.drawn} /> : null) : <Still look={m.one?.look ?? null} name={shown} drawn={m.drawn} />}
     {m.clouds}
-    <OnHill label={say(LABEL[view] ?? "mLabel")} title="" top={top} className="fi"><div ref={ref} tabIndex={-1} className="fi-front fi-mid" data-view={view}><div className={follows.current ? "fi-page is-next" : "fi-page"} key={view}>{page()}{view === "number" && wide ? whoLine : null}</div></div>{view === "number" && !wide ? <div className="fi-mid fi-after">{whoLine}</div> : null}</OnHill>
+    <OnHill label={say(LABEL[view] ?? "mLabel")} title="" top={top} className={guessed && meet ? "fi fi-sent fi-sent-meet" : "fi"}><div ref={ref} tabIndex={-1} className="fi-front fi-mid" data-view={view}><div className={follows.current ? "fi-page is-next" : "fi-page"} key={view}>{page()}{view === "number" && wide ? whoLine : null}</div></div>{view === "number" && !wide ? <div className="fi-mid fi-after">{whoLine}</div> : null}</OnHill>
   </>;
 }
 const LABEL: Partial<Record<View, keyof typeof FIRST>> = { connect: "cLabel", number: "nLabel", yes: "yLabel", coins: "oLabel", hoops: "hLabel", key: "kLabel", stones: "sLabel" };

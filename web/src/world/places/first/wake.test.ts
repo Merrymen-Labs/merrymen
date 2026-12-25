@@ -4,8 +4,10 @@
  */
 import "./stand-in-wallet";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
 import { json, open, trade, type Standing } from "./stand-in";
+import { edgeAbove } from "./front";
 import First from "./index";
 import Visitor from "./visitor";
 import { FIRST_KEY, type Kept } from "./kept";
@@ -49,5 +51,23 @@ describe("whoever comes from another page of the app", () => {
 describe("what the server sent of Home for a stranger", () => {
   it("has the real words and the board, and keeps them", async () => {
     page = await open("/home", Visitor, {}, { sent: true, answer }); assert.match(page.html, /They trade\./); assert.match(page.html, /Get my own/); assert.deepEqual(page.broken, []); assert.match(page.text(), /They trade\. They talk\. Get yours\./);
+  });
+});
+
+describe("how high the hill of a page stands that a server sent for no window in particular", () => {
+  // The stylesheet's own rules, read as a browser reads them: later ones win where their condition holds.
+  const css = readFileSync(new URL("./first.css", import.meta.url), "utf8"), from = css.indexOf("before the first script has run"), rules = css.slice(from, css.indexOf("the short tour:", from));
+  const holds = (whens: string, w: number, h: number) => whens.split(",").some((when) => [...when.matchAll(/\((max|min)-(width|height): (\d+)px\)/g)].every(([, side, what, px]) => { const now = what === "width" ? w : h; return side === "max" ? now <= +px! : now >= +px!; }));
+  const need = (page: "home" | "meet", w: number, h: number) => { let last = ""; for (const part of rules.split("@media ").slice(1)) { const at = part.indexOf("{"); if (!holds(part.slice(0, at), w, h)) continue; const it = new RegExp(`fi-sent-${page}\\) \\{ --fi-need: ([^;]+);`).exec(part.slice(at)); if (it) last = it[1]!; } return [...last.matchAll(/([\d.]+)(px|vw)/g)].reduce((sum, [, n, unit]) => sum + (unit === "px" ? +n! : (+n! * w) / 100), 0); };
+  const brow = (page: "home" | "meet", w: number, h: number) => Math.max(Math.min(0.597 * h, h - need(page, w, h)), Math.min(0.597 * h, 190, Math.max(160, 0.285 * h)));
+  it("is where front.ts puts it as soon as the window is known, so nothing moves under a finger", () => {
+    // The height of the words and the board as they were measured on these phones, still reading.
+    for (const [w, h, front] of [[390, 664, 217], [390, 844, 225], [375, 667, 215], [375, 553, 215], [360, 640, 213], [360, 740, 213], [412, 915, 229], [430, 932, 232], [430, 740, 224], [320, 568, 229]] as const) assert.ok(Math.abs(brow("home", w, h) - edgeAbove(front, h, 44, 128)) <= 8, `Home on ${w}x${h}: ${brow("home", w, h)} and ${edgeAbove(front, h, 44, 128)}`);
+    for (const [w, h, front] of [[390, 664, 208], [390, 844, 208], [375, 667, 207], [375, 553, 239], [360, 640, 206], [360, 740, 206], [430, 740, 212], [430, 932, 212], [320, 568, 236]] as const) assert.ok(Math.abs(brow("meet", w, h) - edgeAbove(front, h)) <= 8, `the meeting on ${w}x${h}: ${brow("meet", w, h)} and ${edgeAbove(front, h)}`);
+  });
+  it("is said by the page itself until it is awake, and only by the two pages that a stranger is sent", async () => {
+    page = await open("/home", Visitor, {}, { sent: true, answer }); assert.match(page.markup, /fi-sent fi-sent-home/); assert.equal(page.container.querySelector(".fi-sent"), null); await page.done();
+    page = await open("/create", First, {}, { sent: true, answer }); assert.match(page.markup, /fi-sent fi-sent-meet/); assert.equal(page.container.querySelector(".fi-sent"), null); await page.done();
+    page = await open("/create", First, { reading: true }, { sent: true, answer }); assert.doesNotMatch(page.markup, /fi-sent/);
   });
 });

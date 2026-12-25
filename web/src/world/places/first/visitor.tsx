@@ -33,7 +33,7 @@ const sameOne = (a: { slug: string | null; name: string }, b: { slug: string | n
 function useMinutes(): number { const [n, set] = useState(() => Date.now()); useEffect(() => { const id = setInterval(() => set(Date.now()), 20_000); return () => clearInterval(id); }, []); return n; }
 
 export default function Visitor() {
-  const say = useWords("first", FIRST), { wide, low: shape, w, h, world } = useFrame(), { account, owner } = useOwner(), signedIn = !!account?.session.address, now = useMinutes();
+  const say = useWords("first", FIRST), { wide, low: shape, w, h, sent, world } = useFrame(), { account, owner } = useOwner(), signedIn = !!account?.session.address, now = useMinutes();
   const real = useReal(), fire = useFire(), drawn = useDrawn(), [at, setAt] = useState(0), [poof, clouds] = usePoof(), { ref, top, edge } = useFront(44, QUILL);
   // Whoever is looked at stays as they are: a new read changes those who wait their turn, and brings more behind them.
   const [seen, setSeen] = useState<Real[]>([]), shown = useRef(0); shown.current = at; useEffect(() => { if (real.value.length) setSeen((was) => [...was.map((r, i) => (i === shown.current % was.length ? r : real.value.find((x) => sameOne(x, r)) ?? r)), ...real.value.filter((x) => !was.some((r) => sameOne(x, r)))]); }, [real.value]);
@@ -68,7 +68,7 @@ export default function Visitor() {
     {said && who && !beside ? <Beside id={who.name} seed={who.slug ?? who.name} drawn={drawn} tight={tight && !shape}>{said}</Beside> : null}
     <Still look={look} name={who?.name ?? ""} drawn={drawn} />
     {clouds}
-    <OnHill label={say("vLabel")} title="" top={top} className="fi">
+    <OnHill label={say("vLabel")} title="" top={top} className={sent ? "fi fi-sent fi-sent-home" : "fi"}>
       {wide && asking ? <Questions back={() => setAsking(false)} /> : <>
         <div ref={ref} className="fi-front" data-tour="sentence">
           <Say size={(wide && w < 1240) || (tight && w < 350) ? "s" : wide ? "l" : "m"}><span className="fi-line">{say("vHead")}</span> <span className="fi-line">{say("vHeadGet")}</span></Say>

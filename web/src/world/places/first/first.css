@@ -126,7 +126,7 @@ html[data-first-bare] .f:not([data-wide]) .fhill-in.fi { padding-bottom: calc(26
   .fhill-in.fi { max-width: none; padding-inline: max(24px, env(safe-area-inset-left, 0px)) max(24px, env(safe-area-inset-right, 0px)); } .fi-sky-side .mw-big { --big-max: 46px !important; } .fpin > .fi-say-left.fi-say-low { max-width: calc(56vw - 76px); }
   .f:not([data-wide]) .fi-front[data-tour] { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 28px; padding-top: 0; text-align: left; } .fi-front[data-tour] > * { grid-column: 1; } .f:not([data-wide]) .fi-front[data-tour] > :is(.mw-say, .fi-news, .fi-terms, .fi-small) { margin: 0 0 3px; max-width: none; }
   .f:not([data-wide]) .fi-front[data-tour] > .fi-board { grid-column: 2; grid-row: 1 / span 4; flex-direction: column; align-self: center; margin: 0; }
-  .fi-front.fi-mid .fi-text { max-width: 640px; } .fi-front.fi-mid .fi-two { margin-block: 6px 2px; } .fi-page:has(> .fi-name) { display: grid; grid-template-columns: minmax(0, 1fr) max-content; column-gap: 30px; align-items: center; } .fi-page:has(> .fi-name) > * { grid-column: 1; } .fi-page:has(> .fi-name) > .fi-meet { grid-column: 2; grid-row: 1 / span 5; }
+  .fi-front.fi-mid .fi-text { max-width: 640px; } .fi-front.fi-mid .fi-two { margin-block: 6px 2px; } .fi-page:is(:has(> .fi-name), .fi-sent-meet *) { display: grid; grid-template-columns: minmax(0, 1fr) max-content; column-gap: 30px; align-items: center; } .fi-page:is(:has(> .fi-name), .fi-sent-meet *) > * { grid-column: 1; } .fi-page:is(:has(> .fi-name), .fi-sent-meet *) > .fi-meet { grid-column: 2; grid-row: 1 / span 5; }
 }
 /* the same on a wider phone, and any wide window that is very low: the words begin at the top of their wall, their name is small over their head */
 @media (min-width: 900px) and (max-height: 559px) {
@@ -153,6 +153,25 @@ html[data-first-bare] .f:not([data-wide]) .fhill-in.fi { padding-bottom: calc(26
 @media (max-height: 640px) and (max-width: 899px) {
   .fi-stones { margin-block: 2px 4px; } .fi-stones .mw-stone { min-height: 46px; padding-block: 5px 12px; font-size: 15px; }
 }
+
+/* ── before the first script has run ──
+   The server sends a page for no window in particular. These are the heights that front.ts gives the hill as soon as it
+   knows its window, so the board stands above the row from the first moment and nothing moves when the page wakes up:
+   what the row, the words and the board need (measured), never more than what is left for somebody to stand in. */
+@media (max-width: 899px) {
+  .f:has(.fi-sent-home) { --fi-need: calc(299px + 15.7vw); } .f:has(.fi-sent-meet) { --fi-need: calc(300px + 7vw); }
+  .f:has(.fi-sent) { --fi-brow: max(min(59.7svh, 100svh - var(--fi-need)), min(59.7svh, 190px, max(160px, 28.5svh))); }
+  .f:has(.fi-sent) .fhill-hole { height: var(--fi-brow) !important; } .f:has(.fi-sent) .fhill-land { min-height: calc(100svh - var(--fi-brow)) !important; } .f:has(.fi-sent) .fbefore { height: var(--fi-brow); }
+}
+@media (max-width: 400px) and (min-height: 735px), (max-width: 899px) and (min-height: 745px) { .f:has(.fi-sent-home) { --fi-need: calc(343px + 15.7vw); } }
+@media (max-width: 899px) and (min-height: 801px) { .f:has(.fi-sent-home) { --fi-need: calc(351px + 15.7vw); } }
+@media (max-width: 899px) and (max-height: 600px) { .f:has(.fi-sent-meet) { --fi-need: 357px; } }
+@media (max-width: 349px) { .f:has(.fi-sent-home) { --fi-need: 371px; } .f:has(.fi-sent-meet) { --fi-need: 354px; } }
+@media (max-width: 899px) and (max-height: 479px) { .f:has(.fi-sent-home) { --fi-brow: max(140px, min(59.7svh, 100svh - 235px)); } .f:has(.fi-sent-meet) { --fi-brow: max(140px, min(59.7svh, 100svh - 160px)); } }
+@media (max-width: 799px) and (max-height: 479px) { .f:has(.fi-sent-meet) { --fi-brow: 140px; } }
+/* the first picture of the land is not as tall as the sky of a tall phone: its tree fades into the evening there; and the grass that came with the page reaches to the other side of a phone on its side */
+@media (max-width: 899px) { .f:has(.fhill-in.fi) .fbefore[data-view="home"] img { -webkit-mask-image: linear-gradient(#0000, #000 17%); mask-image: linear-gradient(#0000, #000 17%); } }
+@media (min-width: 461px) and (max-width: 899px) { .f:has(.fi-sent) svg.fturf { transform: scaleX(2); transform-origin: 0 0; } }
 
 /* ── the short tour: a sheet of night with a hole torn in it ── */
 .fi-t { position: absolute; inset: 0; z-index: 9; color: #fff6e6; outline: none; overflow: hidden; touch-action: manipulation; }

@@ -53,12 +53,12 @@ export async function open(at: string, Page: ComponentType, standing: Standing =
   const u = new URL(at, "https://app.example.test"); let shell = shellOf(standing);
   const tree = (): ReactNode => h(PathnameContext.Provider, { value: u.pathname }, h(SearchParamsContext.Provider, { value: u.searchParams as never }, h(Framed, { solana: false, perps: false, seen: o.wide ? "wide" : "phone", children: h(OwnerIs, { shell, children: h(Page) }) })));
   // `html` is what can be read on the page before any script has run; `broken` is what the browser could not keep of it.
-  let woken: Root | null = null, html = "", container = page.container; const broken: string[] = [], draw = async () => { if (woken) await act(async () => { woken!.render(tree()); }); else await page.render(tree()); await settle(); }; let page0: Element | null = null;
-  if (o.sent) { html = asServer(() => renderToString(tree())); container = page.dom.window.document.createElement("div"); page.dom.window.document.body.append(container); container.innerHTML = html; html = (container.textContent ?? "").replace(/\s+/g, " ").trim(); page0 = container.querySelector(".fi-page"); await act(async () => { woken = hydrateRoot(container, tree(), { onRecoverableError: (e) => broken.push(String(e)) }); }); await settle(); } else await draw();
+  let woken: Root | null = null, html = "", markup = "", container = page.container; const broken: string[] = [], draw = async () => { if (woken) await act(async () => { woken!.render(tree()); }); else await page.render(tree()); await settle(); }; let page0: Element | null = null;
+  if (o.sent) { html = markup = asServer(() => renderToString(tree())); container = page.dom.window.document.createElement("div"); page.dom.window.document.body.append(container); container.innerHTML = html; html = (container.textContent ?? "").replace(/\s+/g, " ").trim(); page0 = container.querySelector(".fi-page"); await act(async () => { woken = hydrateRoot(container, tree(), { onRecoverableError: (e) => broken.push(String(e)) }); }); await settle(); } else await draw();
   const text = () => (container.textContent ?? "").replace(/\s+/g, " ").trim();
   const find = (words: string | RegExp) => [...container.querySelectorAll<HTMLElement>("button,a,[role=button],[role=checkbox],[role=switch],[role=radio]")].find((e) => [e.getAttribute("aria-label"), e.textContent].some((t) => { const s = (t ?? "").replace(/\s+/g, " ").trim(); return typeof words === "string" ? s === words : words.test(s); })) ?? null;
   return {
-    ...page, container, sent, text, find, html, broken, page0,
+    ...page, container, sent, text, find, html, markup, broken, page0,
     /** What was asked of a server that could change anything. */
     asked: () => sent.filter((s) => s.method !== "GET"),
     press: async (words: string | RegExp) => { const e = find(words); if (!e) throw new Error(`nothing to press called ${words} in: ${text()}`); await act(async () => { e.click(); }); await settle(); },
