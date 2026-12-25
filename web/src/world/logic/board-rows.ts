@@ -3,12 +3,14 @@
  *
  * What a row on the board says about an agent, moved word for word out of the
  * old Board: its place, its return or why there is none, what it has done, and
- * the frozen line of a retired account.
+ * the frozen line of a retired account. Below them, `readRanking` puts the rows
+ * into the groups of the new page and sets the ranked ones on one scale.
  */
 import { performanceOf } from "@/terminal/agent-performance";
 import type { BoardRow } from "@/terminal/board-order";
-import { money, pctBps, type LiveAgent, type RetiredAgent } from "@/terminal/live";
-import { shortDateTime } from "@/lib/format";
+import { money, pctBps, type LiveAgent, type ReadState, type RetiredAgent } from "@/terminal/live";
+import { strategyName } from "@/terminal/strategy";
+import { count, shortDateTime } from "@/lib/format";
 import { unrankedShort } from "@/lib/rank-pnl";
 
 // ONE LINE ON PURPOSE: captions.test.ts reads this file as text, so a
@@ -93,4 +95,120 @@ export function tradeLine(agent: LiveAgent): string {
   if (landed > 0) return `${landed} operation${landed === 1 ? "" : "s"}`;
   if (paper > 0) return `${paper} on paper`;
   return "No trades yet";
+}
+
+// ── the page: groups, a scale and a last line ──────────────────────────────
+
+export interface RankingRow extends ReturnType<typeof rankOf> {
+  mine: boolean;
+  /** Practice money made this return, or would make it: it is never shown without the word. */
+  practice: boolean;
+  /** "Steady basket". Null: nobody told us how it trades. */
+  how: string | null;
+  /** The owner's name on X, only when they proved that it is theirs. */
+  owner: string | null;
+  /** "31 trades, 4 practice trades" */
+  trades: string;
+  /** Its page can be opened. */
+  opens: boolean;
+}
+
+export interface RankingGroup {
+  id: "ranked" | "shown" | "none";
+  caption: string;
+  rows: RankingRow[];
+}
+
+export interface RetiredRow extends ReturnType<typeof retiredOf> {
+  slug: string | null;
+  name: string;
+  practice: boolean;
+}
+
+/** One flag for each ranked agent, as far from the 0% line as its return, on a straight scale from 0 (left) to 1. */
+export interface Strip {
+  /** `label`: the first three and the reader's own have their name on them. */
+  flags: { slug: string; name: string; place: number; bps: number; mine: boolean; label: boolean; x: number }[];
+  marks: { words: string; x: number }[];
+}
+
+export interface Ranking {
+  /** "refused": asked, and we could not be told. "empty": told, and nobody is listed. */
+  state: "unread" | "refused" | "empty" | "ready";
+  /** What stands where the strip would be, or "" when it is there. */
+  words: string;
+  /** Null: nobody is ranked, or nobody could tell us. */
+  strip: Strip | null;
+  /** Those with somebody in them, in the order of the page. */
+  groups: RankingGroup[];
+  /** The count is the server's; the rows are as many as it sent. Null: none, or it could not tell. */
+  retired: { caption: string; rows: RetiredRow[] } | null;
+  /** "6 agents, 31 trades with real money, 412 practice trades." */
+  foot: string | null;
+}
+
+const some = (n: number, one: string) => `${count(n)} ${one}${n === 1 ? "" : "s"}`;
+const realOf = (a: LiveAgent) => a.liveFills ?? a.landed ?? 0;
+const practiceOf = (a: LiveAgent) => a.paperFills ?? a.filledPaper ?? 0;
+
+function rankingRow(row: BoardRow, mineSlug: string | null | undefined, nowSec: number): RankingRow {
+  const line = rankOf(row, nowSec), { a, performance } = line, real = realOf(a), practice = practiceOf(a);
+  return {
+    ...line,
+    mine: a.slug === mineSlug,
+    // The return belongs to the book it was measured on, whatever the agent does today.
+    practice: performance.book === null ? a.mode === "paper" : performance.book === "paper",
+    how: a.glance.known === false ? null : strategyName(a.glance.id),
+    owner: a.ownerVerified === true ? a.owner : null,
+    trades: [real > 0 ? some(real, "trade") : "", practice > 0 ? some(practice, "practice trade") : ""].filter(Boolean).join(", ") || "No trades yet",
+    opens: a.profileAvailable !== false,
+  };
+}
+
+/** Even steps of 1, 2 or 5 that reach the furthest return, and at least one of them on either side of 0. */
+function stripOf(rows: readonly RankingRow[], returns: readonly number[]): Strip {
+  const low = Math.min(0, ...returns), high = Math.max(0, ...returns), rough = (high - low || 4_000) / 4;
+  const ten = 10 ** Math.floor(Math.log10(rough)), step = [1, 2, 5, 10].map((n) => n * ten).find((s) => s >= rough) ?? rough;
+  const from = Math.min(-1, Math.floor(low / step)), to = Math.max(1, Math.ceil(high / step));
+  const x = (bps: number) => (bps / step - from) / (to - from);
+  return {
+    flags: rows.map((r, i) => ({ slug: r.a.slug, name: r.a.name, place: i + 1, bps: returns[i]!, mine: r.mine, label: i < 3 || r.mine, x: x(returns[i]!) })),
+    marks: Array.from({ length: to - from + 1 }, (_, i) => {
+      const at = from + i, pct = Number(((Math.abs(at) * step) / 100).toPrecision(6));
+      return { words: `${at > 0 ? "+" : at < 0 ? "−" : ""}${pct}%`, x: x(at * step) };
+    }),
+  };
+}
+
+const CAPTIONS: Record<RankingGroup["id"], string> = { ranked: "Ranked, real money", shown: "Shows a return, not ranked", none: "No return yet" };
+
+/** `rows`, `folded`, `mineSlug` and `nowSec` are what `useBoard` returns; `read` and `retiredAgents` are `live.reads.board` and `live.retiredAgents`. */
+export function readRanking({ rows, folded, mineSlug, nowSec, read, retiredAgents }: {
+  rows: readonly BoardRow[];
+  folded: number;
+  mineSlug?: string | null;
+  nowSec: number;
+  read: ReadState;
+  retiredAgents: readonly RetiredAgent[];
+}): Ranking {
+  const nothing = { strip: null, groups: [], retired: null, foot: null };
+  if (read === "unread") return { state: "unread", words: "Looking up…", ...nothing };
+  if (read === "unreadable") return { state: "refused", words: "We cannot read the ranking right now. That is our trouble.", ...nothing };
+
+  const all = rows.map((r) => ({ ret: r.ret, row: rankingRow(r, mineSlug, nowSec) }));
+  const groupOf = (r: (typeof all)[number]): RankingGroup["id"] => (r.ret !== null ? "ranked" : r.row.displayedReturn !== null ? "shown" : "none");
+  const groups = (["ranked", "shown", "none"] as const)
+    .map((id) => ({ id, caption: CAPTIONS[id], rows: all.filter((r) => groupOf(r) === id).map((r) => r.row) }))
+    .filter((g) => g.rows.length > 0);
+  const ranked = all.filter((r) => r.ret !== null);
+  const total = (of: (a: LiveAgent) => number) => rows.reduce((n, r) => n + of(r.agent), 0);
+
+  return {
+    state: rows.length ? "ready" : "empty",
+    words: ranked.length ? "" : rows.length ? "Nobody has a ranked real return yet." : folded > 0 ? "No agent is running right now." : "Nobody has traded yet.",
+    strip: ranked.length ? stripOf(ranked.map((r) => r.row), ranked.map((r) => r.ret!)) : null,
+    groups,
+    retired: folded > 0 ? { caption: `Retired accounts (${count(folded)})`, rows: retiredAgents.map((r) => ({ ...retiredOf(r), slug: r.slug, name: r.name, practice: r.book === "paper" })) } : null,
+    foot: rows.length ? `${some(rows.length, "agent")}, ${some(total(realOf), "trade")} with real money, ${some(total(practiceOf), "practice trade")}.` : null,
+  };
 }
