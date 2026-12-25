@@ -6,7 +6,7 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 
 export const SAID = {
-  more: "more", less: "less", on: "On", off: "Off", unread: "not read yet", wait: "One moment.", reading: "Reading",
+  more: "more", less: "less", on: "On", off: "Off", unread: "not read yet", wait: "One moment.", slow: "This is taking longer than usual.", reading: "Reading",
   copy: "Copy", copied: "Copied", notCopied: "Not copied. Select it instead.", retry: "Try again", away: "Put away",
   other: "Another amount", badNumber: "I can't read that as a number.", tooSmall: "{x} at least.", tooBig: "{x} at most.", which: "Which one do you mean?",
   send: "Send", left: "{x} left", take: "Take out {x}", add: "Add one", full: "{x} of {y}. That is all it holds.", held: "{x} of {y}",

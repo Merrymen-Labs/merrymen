@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement as h, useState } from "react";
+import { act, createElement as h, useState } from "react";
 import { testDom } from "@/terminal/test-dom";
+import { SLOW_MS } from "./late";
 import { Mist, Note, Paper, Tag, Trouble } from "./paper";
 import { Receipt } from "./receipt";
 import { YesCard } from "./yes-card";
@@ -50,6 +51,15 @@ test("not read yet and could not be read are two different things, both said alo
     await d.render(h(Mist, null)); assert.equal(d.container.querySelector('[role="status"]')!.textContent, "One moment."); await d.render(h(Trouble, { onRetry: () => { n++; }, children: "I can't read my settings just now." })); assert.ok(d.container.querySelector('[role="alert"]')); await d.click("Try again"); assert.equal(n, 1); await d.render(h(Trouble, { onRetry: () => { n++; }, busy: true, children: "No." })); await d.click("Try again"); assert.equal(n, 1);
     await d.render(h(Said, { words: { wait: "Un momento." }, children: h(Mist, null) })); assert.equal(d.container.textContent, "Un momento.");
   } finally { await d.close(); }
+});
+
+test("what is read for a long time says so, once, and starts anew with the next thing that is read", async () => {
+  const d = testDom(), realSet = globalThis.setTimeout; let due: (() => void)[] = []; try {
+    globalThis.setTimeout = ((f: () => void, ms?: number) => (ms === SLOW_MS ? (due.push(f), 0) : realSet(f, ms))) as typeof setTimeout;
+    await d.render(h(Mist, null)); assert.equal(d.container.textContent, "One moment."); assert.equal(due.length, 1);
+    await act(async () => { due.splice(0).forEach((f) => f()); }); assert.equal(d.container.textContent, "One moment.This is taking longer than usual."); assert.equal(d.container.querySelectorAll('[role="status"]').length, 1);
+    await d.render(h(Mist, { key: "next", children: "Reading the chain." })); assert.equal(d.container.textContent, "Reading the chain.");
+  } finally { globalThis.setTimeout = realSet; await d.close(); }
 });
 
 test("paper with a title is a group, a tag is only its words, and a face without a name is not read out", async () => {

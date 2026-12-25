@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { useCalm } from "./calm";
 import { seedOf, sheet, useSize } from "./hand";
+import { useLate } from "./late";
 import { useSaid } from "./said";
 import { play } from "./sound";
 import { Touch, cx, plain } from "./touch";
@@ -39,8 +40,8 @@ export function Tag({ children, tone = "plain" }: { children: ReactNode; tone?: 
 
 /** Not read yet. Fog, never a number that might be wrong. */
 export function Mist({ children }: { children?: ReactNode }) {
-  const said = useSaid();
-  return <div className="mw-mist" role="status"><svg className="mw-fog" viewBox="0 0 440 92" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><path className="mw-fog-c" d="M66 58C64 44 82 38 92 45C96 28 126 25 133 42C144 33 163 38 164 51C178 45 190 53 186 62C182 70 80 72 66 58Z" /><path className="mw-fog-a" d="M150 74C146 58 168 48 182 57C186 34 226 28 237 50C250 38 278 43 280 60C296 51 316 60 312 73C306 84 166 86 150 74Z" /><path className="mw-fog-b" d="M266 52C264 41 280 34 290 41C296 26 322 26 328 41C340 34 356 40 356 52C366 50 376 55 373 61C366 68 276 66 266 52Z" /></svg><p>{children ?? said("wait")}</p></div>;
+  const said = useSaid(), late = useLate();
+  return <div className="mw-mist" role="status"><svg className="mw-fog" viewBox="0 0 440 92" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><path className="mw-fog-c" d="M66 58C64 44 82 38 92 45C96 28 126 25 133 42C144 33 163 38 164 51C178 45 190 53 186 62C182 70 80 72 66 58Z" /><path className="mw-fog-a" d="M150 74C146 58 168 48 182 57C186 34 226 28 237 50C250 38 278 43 280 60C296 51 316 60 312 73C306 84 166 86 150 74Z" /><path className="mw-fog-b" d="M266 52C264 41 280 34 290 41C296 26 322 26 328 41C340 34 356 40 356 52C366 50 376 55 373 61C366 68 276 66 266 52Z" /></svg><p>{children ?? said("wait")}</p>{late ? <p className="mw-mist-late">{said("slow")}</p> : null}</div>;
 }
 /** It could not be read. Said plainly, with the one thing that may help. */
 export function Trouble({ children, onRetry, busy, retry }: { children: ReactNode; onRetry?: () => void; busy?: boolean; retry?: string }) {

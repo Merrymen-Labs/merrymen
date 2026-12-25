@@ -16,7 +16,7 @@ export const HOME = {
   noReason: "I wrote down no reason.", noRule: "No reason was recorded.",
   sellsOnly: "For now I may only sell. Opening buying is Merrymen's to do. Nothing for you to sign or send.",
 
-  reading: "One moment.",
+  reading: "One moment.", readingLong: "This is taking longer than usual. An agent does not need this page open to work.",
   unreached: "I can't reach Merrymen just now.", unreadMine: "I couldn't read your account just now.", unreachedWhy: "That is a gap in reading, not a loss. I try again by myself.",
   check: "Trading is paused while my books are checked.", checkWhy: "Merrymen is doing this. Nothing for you to sign or send.",
   sending: "Sending your stop.", stopping: "Stop accepted at {time}.", stoppingWhy: "It takes hold at the next check. A trade already sent may still go through.",

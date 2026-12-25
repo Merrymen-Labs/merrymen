@@ -161,7 +161,7 @@ button.mw-big-tap[data-down]{transform:translateY(.05em) scale(1.02,.95);transit
 .mw-mist{position:relative;display:grid;place-items:center;width:100%;padding-top:84px;color:var(--soft);font-weight:600;text-align:center}
 .mw-fog{position:absolute;left:0;top:0;width:100%;height:92px;overflow:visible}.mw-fog path{stroke:var(--ink);stroke-width:2.4;animation:mw-drift 7s ease-in-out infinite alternate}.mw-fog .mw-fog-a{fill:#6d5491}.mw-fog .mw-fog-b{fill:#5b437c;animation-duration:9.5s;animation-direction:alternate-reverse}.mw-fog .mw-fog-c{fill:#4c3569;animation-duration:12s}
 @keyframes mw-drift{from{transform:translateX(-16px)}to{transform:translateX(18px)}}
-.mw-mist p{position:relative;margin:0;padding:2px 18px 6px}
+.mw-mist p{position:relative;margin:0;padding:2px 18px 6px}.mw-mist .mw-mist-late{padding-top:0;font-size:.92em;opacity:.86}
 .mw-trouble{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;color:var(--soft)}.mw-trouble p{margin:0;max-width:26em;text-wrap:balance}
 .mw-trouble-art{width:132px;height:47px;overflow:visible;margin-bottom:2px}.mw-end-a,.mw-end-b{transform-box:fill-box;animation:mw-dangle 2.6s ease-in-out infinite alternate}.mw-end-a{transform-origin:0 0}.mw-end-b{transform-origin:100% 0;animation-duration:3.1s}
 @keyframes mw-dangle{from{transform:rotate(-5deg)}to{transform:rotate(7deg)}}
