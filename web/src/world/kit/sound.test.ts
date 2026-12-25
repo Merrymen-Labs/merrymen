@@ -26,6 +26,12 @@ test("nothing is heard until the owner asks for it, and then the choice is kept 
   } finally { await page.close(); }
 });
 
+test("a browser that keeps nothing, or throws when it is asked, has no sound and says that the choice was not kept", async () => {
+  const page = await testDom(), made = engine(), was = Object.getOwnPropertyDescriptor(globalThis, "localStorage"), no = () => { throw new Error("denied"); }, put = (d: PropertyDescriptor) => Object.defineProperty(globalThis, "localStorage", { configurable: true, ...d }); try {
+    touch(page.dom); for (const d of [{ get: no }, { value: { getItem: no, setItem: no, removeItem: no } }, { value: undefined }, { value: { getItem: () => null, setItem: no, removeItem: no } }]) { put(d); assert.equal(isSoundOn(), false); assert.equal(setSound(true), false); assert.equal(setSound(false), false); assert.equal(isSoundOn(), false); assert.equal(play("bell"), false); } assert.equal(made.started, 0);
+  } finally { if (was) Object.defineProperty(globalThis, "localStorage", was); else delete (globalThis as Record<string, unknown>).localStorage; await page.close(); }
+});
+
 test("never before somebody touched the page, not even when it is on", async () => {
   const page = await testDom(), made = engine(); try {
     touch(page.dom, false); page.dom.window.localStorage.setItem("merrymen.sound", "on"); for (const n of NAMES) assert.equal(play(n), false); assert.equal(made.engines, 0);

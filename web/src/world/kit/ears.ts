@@ -4,12 +4,14 @@
  * before), and never before a first touch: a browser makes no sound until then, and a page that tries is a rude page.
  */
 import { useSyncExternalStore } from "react";
-import { SOUND_KEY, readSoundOn, writeSoundOn } from "@/terminal/chime";
 
-const store = () => globalThis.localStorage, heard = new Set<() => void>();
-export const isSoundOn = () => readSoundOn(store);
+const SOUND_KEY = "merrymen.sound", heard = new Set<() => void>();
+/** In a private window, where data of sites is blocked and in some previews a browser throws instead of answering. Then it is as if nothing had been chosen. */
+function stored<T>(f: (s: Storage) => T, none: T): T { try { const s = globalThis.localStorage as Storage | undefined; return s ? f(s) : none; } catch { return none; } }
+/** Only an explicit yes is one. */
+export const isSoundOn = () => stored((s) => s.getItem(SOUND_KEY) === "on", false);
 /** False when the choice could not be kept. */
-export function keepSound(on: boolean): boolean { const kept = writeSoundOn(on, store); for (const f of [...heard]) f(); return kept; }
+export function keepSound(on: boolean): boolean { const kept = stored((s) => { if (on) s.setItem(SOUND_KEY, "on"); else s.removeItem(SOUND_KEY); return true; }, false); for (const f of [...heard]) f(); return kept; }
 export function onSoundChange(f: () => void) { heard.add(f); const g = (e: StorageEvent) => { if (e.key === SOUND_KEY || e.key === null) f(); }; globalThis.window?.addEventListener?.("storage", g); return () => { heard.delete(f); globalThis.window?.removeEventListener?.("storage", g); }; }
 export function useSound(): boolean { return useSyncExternalStore(onSoundChange, isSoundOn, () => false); }
 
