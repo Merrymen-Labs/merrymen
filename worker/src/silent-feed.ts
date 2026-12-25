@@ -17,7 +17,7 @@
  * answered is ended earlier (snapshot.ts, `unreadable`), and a stock with
  * nothing on record waits as before.
  */
-import type { PriceQuote, StockToken } from "@merrymen/core";
+import type { PriceQuote, StockToken } from "../../packages/core/src/index";
 
 export async function withLastSaid(
   prices: ReadonlyMap<string, PriceQuote>,
