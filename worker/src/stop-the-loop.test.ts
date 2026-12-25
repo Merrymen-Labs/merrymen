@@ -281,7 +281,7 @@ describe("A5 — the meter is a seam, not a policy", () => {
     // every site spells the wrapper out.
     for (const [file, n] of [
       ["./snapshot.ts", 2],
-      ["./index.ts", 1],
+      ["./index.ts", 2], // the agent's client, and the chain's own node for what moved over a stop
       ["./executor.ts", 2],
       ["./circle.ts", 1],
     ] as const) {

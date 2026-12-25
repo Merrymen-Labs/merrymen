@@ -146,9 +146,9 @@ export function scalePrice(human: number, decimals: number): bigint {
  * and shift by the decimal difference between the two sides.
  *
  * NOTE the unit: this is the value of one WHOLE ERC-20 token (10^decimals raw
- * units) — the market's own unit. Chainlink instead quotes per ERC-8056 UI
- * SHARE, which is why a Chainlink price is multiplied by uiMultiplier and a pool
- * price must not be. Conflating them double-counts a stock split.
+ * units) — the market's own unit, and the unit of a Robinhood Chainlink feed
+ * too. Neither is multiplied by uiMultiplier: that would count a stock split
+ * twice (worker/src/positions.ts, valuationMultiplierFor).
  */
 export function tickToPrice(args: {
   tick: number;

@@ -335,6 +335,17 @@ export function wroteSince(earlierLanded: readonly (string | null)[], settledHer
  * the floor) to take it in. Whatever else the margin takes in is either on the
  * books with an identity, and left out, or a transfer no flow row names, which
  * the one-transfer rule has to account for like any other.
+ *
+ * ACROSS A STOP. A hosted start infers nothing: a balance that moved while no
+ * worker ran is no evidence of what moved it (bootstrap-state.ts). Its receipts
+ * are. So the same reader is asked for the blocks since the reading that start
+ * is measured from, whose first one the last look left beside it
+ * (`receiptsFrom`), and every capital transfer in them that no flow row names
+ * is booked when TOGETHER they are the change, to the micro-USDG (deposit-scan.ts
+ * bookReceiptsTogether). A stop is long enough for an owner to move money more
+ * than once, the window is read whole, and one transfer too many or too few, or
+ * a trade nobody knows the cost of, shows in the sum. Else nothing is booked,
+ * and contributions read as unknown, as they always did.
  */
 
 /** Blocks below the baseline's head a window reaches: the cash-to-head gap of a slow tick, at ~10 blocks a second. */
@@ -348,6 +359,34 @@ export const RECEIPT_FLOOR_SKEW_BLOCKS = 120n;
  */
 export const RECEIPT_MAX_WINDOW_BLOCKS = 36_000n;
 
+/**
+ * The longest stop a start looks back over: thirty days at ~10 blocks a second.
+ * It is not the running look's hour, because it is asked once a start and not
+ * once a trade, and nothing of the agent's own was traded in it.
+ */
+export const RECEIPT_STOP_MAX_BLOCKS = 26_000_000n;
+/**
+ * How many blocks one of its requests asks for: the most the chain's public
+ * node takes for one account's transfers, which it answers in under a second.
+ * A node that takes fewer says so, and is asked for half (getLogsAdaptive).
+ */
+export const RECEIPT_STOP_SPAN = 10_000_000n;
+/** What that search may ask, and how long it may take in all (deposit-scan.ts askingAtMost). */
+export const RECEIPT_STOP_ASKS = { calls: 40, ms: 20_000 } as const;
+
+/**
+ * THE FIRST BLOCK THE RECEIPT OF A LATER CHANGE CAN LIE IN, once a look has set
+ * a baseline: the lower end of `receiptWindow`, pure. Null while the block of
+ * that look, or the floor, is not known. A look leaves it for the next worker
+ * beside its cash (store.ts CashLook), so that money which came or went while
+ * none ran is looked for from there.
+ */
+export function receiptsFrom(a: { baselineHead: bigint | null; floor: bigint | null }): bigint | null {
+  if (a.baselineHead === null || a.floor === null) return null;
+  const margin = a.baselineHead + 1n - RECEIPT_MARGIN_BLOCKS;
+  return a.floor + 1n > margin ? a.floor + 1n : margin;
+}
+
 /** The blocks a look's receipt is looked for in, or why there are none. */
 export type ReceiptWindow = { fromBlock: bigint; toBlock: bigint } | { none: string };
 
@@ -360,9 +399,8 @@ export type ReceiptWindow = { fromBlock: bigint; toBlock: bigint } | { none: str
 export function receiptWindow(a: { baselineHead: bigint | null; floor: bigint | null; head: bigint | null }): ReceiptWindow {
   if (a.head === null) return { none: "the chain head could not be read" };
   if (a.floor === null) return { none: "no look has yet placed where earlier inference ends" };
-  if (a.baselineHead === null) return { none: "the baseline's block is not known" };
-  const margin = a.baselineHead + 1n - RECEIPT_MARGIN_BLOCKS;
-  const fromBlock = a.floor + 1n > margin ? a.floor + 1n : margin;
+  const fromBlock = receiptsFrom(a);
+  if (fromBlock === null) return { none: "the baseline's block is not known" };
   if (fromBlock > a.head) return { none: "the change is too close to a start or to a flow booked by inference" };
   if (a.head - fromBlock + 1n > RECEIPT_MAX_WINDOW_BLOCKS) {
     return { none: `blocks ${fromBlock}..${a.head} are wider than one look reads` };

@@ -12,6 +12,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { onchainIdIn } from "../../../packages/core/src/ids";
+import { sayBrain } from "../cost-meter";
 import type { TgDeskStance, TgDeskThinkRequest, TgDeskThought } from "../telegram/tg-groups/types";
 
 export interface BrainDeskConfig {
@@ -107,7 +108,8 @@ export async function askBrainDesk(cfg: BrainDeskConfig, req: TgDeskThinkRequest
       await res.body?.cancel().catch(() => {});
       return null;
     }
-    const payload = JSON.parse(await readBounded(res, MAX_BYTES)) as { ok?: unknown; analysis?: unknown };
+    const payload = JSON.parse(await readBounded(res, MAX_BYTES)) as { ok?: unknown; analysis?: unknown; cost?: unknown; refusal?: { cost?: unknown } };
+    sayBrain("talks", payload.cost ?? payload.refusal?.cost);
     return payload.ok === true ? parseDeskAnalysis(payload.analysis) : null;
   } catch {
     return null;

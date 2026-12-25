@@ -51,6 +51,6 @@ describe("the flat price in the house", () => {
     assert.equal(code.split("planGateNow(").length - 1, 1);
     assert.equal(code.split("atRest(").length - 1, 1);
     const at = code.indexOf("energyNow = atRest(energyNow, planGateNow(merrymenHome()));");
-    assert.ok(at > code.indexOf("await refreshEnergy(agentId, grant") && at < code.indexOf("const entriesBraked = ") && at < code.indexOf("const energyClaim = entry ? await claimEntry() : null;"));
+    assert.ok(at > code.indexOf("await refreshEnergy(agentId, grant") && at < code.indexOf("const entriesBraked = ") && at < code.indexOf("const energyClaim = entry ? await claimBuy() : null;"));
   });
 });

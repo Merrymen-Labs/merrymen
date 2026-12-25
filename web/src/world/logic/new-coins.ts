@@ -42,6 +42,10 @@ export const newCoinsFound = (found: BrowserPlan["newCoinVault"]): NewCoins | nu
     holdings: found.holdings.map((h) => ({ token: h.address, symbol: h.symbol, amount: h.amount, ...(h.note ? { note: h.note } : {}) })),
   };
 
+/** What its owner was shown there goes along with the press: the engine leaves the ETH beside a coin that it cannot find again, because fetching it is paid with that ETH. */
+export const withShown = (w: BrowserWallet, shown: NewCoins["holdings"]): BrowserWallet =>
+  w.newCoinVault ? { ...w, newCoinVault: { ...w.newCoinVault, shown: shown.map((h) => h.token) } } : w;
+
 /**
  * NOTHING THAT WAS SHOWN GOES MISSING WITHOUT A WORD. The engine looks once more
  * when it sends. What it cannot read then stays where it is, and it names the

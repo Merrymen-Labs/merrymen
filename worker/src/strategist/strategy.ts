@@ -1008,8 +1008,9 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
           brake?.code === "holding-unread" ? "a held coin's balance could not be read"
           : brake?.code === "funding-unproved" ? "the first deposit is still being checked"
           : "the drawdown breaker is tripped";
-        // And without a brake: the day's energy, or an agent that rests because it is not paid for (plan/gate.ts).
-        const closed = (snap.energy?.entriesLeft ?? 0) < 0 ? "it is not paid for, so it opens nothing new" : "today's energy for new trades is used up";
+        // And without a brake: a reason of ours, an agent that rests because it is not paid for (plan/gate.ts), or the day's energy.
+        const closed = snap.energy?.waits ??
+          ((snap.energy?.entriesLeft ?? 0) < 0 ? "it is not paid for, so it opens nothing new" : "today's energy for new trades is used up");
         note(
           "ok",
           perpWithheld === 0

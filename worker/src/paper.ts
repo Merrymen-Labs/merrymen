@@ -26,20 +26,16 @@ export interface PaperPosition {
   symbol: string;
   token: `0x${string}`;
   /**
-   * SPLIT-INVARIANT shares — the paper equivalent of a raw ERC-20 balance.
+   * Shares AT MULTIPLIER 1.0, a unit of this book only. The tradeable quantity
+   * today is `shares × multiplier`, and a holding is bought, marked and sold by
+   * the same multiplier.
    *
-   * Real Stock Token balances never rebase: a corporate action moves
-   * uiMultiplier() instead, and the reference price moves the opposite way, so
-   * value is unchanged (see positions.ts). The paper book has to hold the same
-   * invariant or it breaks the moment a stock splits — the oracle price halves,
-   * a UI-share count doesn't, and the book reports a 50% loss on an event that
-   * cost nobody anything. Paper equity feeds the drawdown breaker, so that is
-   * not a display bug; it would retire an agent over a stock split.
-   *
-   * So this number is shares AT MULTIPLIER 1.0, and the tradeable quantity today
-   * is `shares × multiplier`. Every token in the registry currently sits at
-   * exactly 1.0, which is why existing books carry over unchanged — the two
-   * readings only diverge after the first real split.
+   * The unit was chosen for a reference price that moves against the multiplier,
+   * so that a split would change nothing here. The feeds' price does not move:
+   * it is of one whole token and counts a split already (positions.ts). So this
+   * is not the number of tokens a wallet would hold, and on the day a multiplier
+   * moves the mark moves with it; what a holding gained or lost between two such
+   * days is right. Another unit would mean converting every stored book once.
    */
   shares: number;
 }
@@ -237,9 +233,8 @@ export function applyPaperIntent(
  * Mark-to-market the paper book at live prices.
  *
  * `multiplierOf` is optional so existing callers keep compiling, and absent it
- * every multiplier reads as 1.0 — correct for every token in the registry today,
- * and identical to the old behaviour. Pass it and a split becomes value-neutral
- * here too: the multiplier rises by the same factor the price falls.
+ * every multiplier reads as 1.0. Pass the one the shares were bought with: they
+ * are counted in that unit (`PaperPosition.shares`).
  */
 export function paperEquityUsdg(
   book: PaperBook,

@@ -203,12 +203,15 @@ async def decide(req: DecideRequest, authorization: str | None = Header(default=
         result = await graph.run(req)
 
     elapsed = round(time.monotonic() - started, 3)
+    # EVERY RUN, WITH WHAT IT SPENT: one that ended in a refusal has often paid
+    # for most of its calls.
+    refused = result if isinstance(result, Refusal) else None
+    persist_usage(
+        RunBudget.spent(req.run_id, req.agent_id, req.tier, result.cost, started),
+        outcome=f"refused:{refused.reason}" if refused else "decision",
+        detail=refused.detail if refused else "",
+    )
     if isinstance(result, Refusal):
-        persist_usage(
-            RunBudget(req.run_id, req.agent_id, req.tier, TIERS[req.tier]),
-            outcome=f"refused:{result.reason}",
-            detail=result.detail,
-        )
         return JSONResponse(
             status_code=200,
             content={"ok": False, "refusal": result.model_dump(), "seconds": elapsed, "model_host": _model_host()},

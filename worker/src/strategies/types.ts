@@ -227,8 +227,11 @@ export interface Snapshot {
    *
    * BELOW ZERO there is no room either, and energy is not the reason: nobody
    * has paid for the agent, so it rests (plan/gate.ts AT_REST).
+   *
+   * `waits`, while buys wait for a reason of ours: that reason in words, and
+   * then it is neither of the two (exec-mode.ts BUYS_WAIT_WHY).
    */
-  energy?: { entriesLeft: number } | null;
+  energy?: { entriesLeft: number; waits?: string } | null;
   /**
    * WHAT THE WALL WILL REFUSE TO BUY, read before anything is proposed: the
    * allowed and sellable lists checkPolicy judges `asset-allowlist` and

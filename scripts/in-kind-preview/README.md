@@ -90,8 +90,9 @@ Valuation runs only for the kinds a reviewer must read: the candidates,
   and successor-round proof as the receipt gas preview. It is reported as a
   **candidate**. Only WETH and the registered stock tokens have a feed among
   the kinds that are reviewed. Native ETH is `fuel` and is never valued.
-  A stock token uses today's ERC-8056 multiplier, and the report says so. A
-  weekend-stale stock round gives no V1.
+  A stock token's feed quotes one whole token and counts its splits already, so
+  its ERC-8056 multiplier is not applied. A weekend-stale stock round gives no
+  V1.
 - **V2: the equity step.** V2 compares the funded book's last mark before the
   movement with its first mark after it. Paper marks are ignored. It is
   labelled **"estimate, never bookable"**. That interval also contains price

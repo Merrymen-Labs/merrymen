@@ -76,8 +76,9 @@ describe("NEW BUYS WAIT WHILE THERE IS STILL ROOM TO SELL", () => {
 
   it("asked where every order enters, and said to the owner and in the status by the same answer", () => {
     const src = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
-    assert.match(src, /const levelNow = \(\)[^=]*=> levelWhile\(admission\.level, buysWaitForRoom\(merrymenHome\(\), !!process\.env\.MERRYMEN_FLEET_HOME\)\);/);
-    assert.match(src, /admissionRefusal\(\{ level: levelNow\(\), draining \}/);
+    assert.match(src, /const buysWait = \(perp = false\)[^=]*=>\s*buysWaitForRoom\(merrymenHome\(\), !!process\.env\.MERRYMEN_FLEET_HOME\) \? "room"/);
+    assert.match(src, /const levelNow = \(perp = false\)[^=]*=> levelWhile\(admission\.level, buysWait\(perp\) !== null\);/);
+    assert.match(src, /admissionRefusal\(\{ level: levelNow\(perpIntent\), draining \}/);
     assert.match(src, /publishedBlocker\(verdict, level\)/);
     assert.match(src, /admission: \{ level: levelNow\(\), draining \}/);
   });

@@ -51,9 +51,11 @@ export function secondHost(env: Env = process.env): LlmCreds | null {
   return { provider: "second", transport: "openai", baseUrl, apiKey: env.MERRYMEN_LLM_SECOND_KEY?.trim() ?? "", model, vision: false };
 }
 
-/** Marks what is asked on one of the house's own keys (llm.ts resolveLlm); anything else is given back as it came. */
+/** Marks what is asked on one of the house's own keys (llm.ts resolveLlm), which the house pays for too; anything else is given back as it came. */
 export function onTheHouse(creds: LlmCreds, env: Env = process.env): LlmCreds {
-  return creds.apiKey && HOUSE_KEYS.some((name) => env[name]?.trim() === creds.apiKey) ? { ...creds, house: { second: secondHost(env) } } : creds;
+  return creds.apiKey && HOUSE_KEYS.some((name) => env[name]?.trim() === creds.apiKey)
+    ? { ...creds, house: { second: secondHost(env) }, bill: { what: "talks" } }
+    : creds;
 }
 
 /** What a refusal says of the host, in the heartbeat's words. No word: it was about this one question. */

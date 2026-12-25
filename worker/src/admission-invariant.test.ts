@@ -352,8 +352,8 @@ describe("THE GATE IS THE FIRST THING THE FUNNEL ASKS", () => {
     assert.ok(gate > 0, "processIntentLocked must call admissionRefusal");
     assert.match(
       BODY,
-      // levelNow is `admission` or less: it only sells while the disk is short of room (disk-watch.ts).
-      /const admissionRule = admissionRefusal\(\{ level: levelNow\(\), draining \}, intent, limits, lastHeldLegs\);/,
+      // levelNow is `admission` or less: it only sells while buys wait for a reason of ours (disk-watch.ts, fee-cap.ts).
+      /const admissionRule = admissionRefusal\(\{ level: levelNow\(perpIntent\), draining \}, intent, limits, lastHeldLegs\);/,
     );
     assert.equal((BODY.match(/admissionRefusal\(/g) ?? []).length, 1, "asked once");
   });

@@ -106,17 +106,18 @@ describe("the web app's page discloses the class vault", () => {
   it("reads the holdings and the vault address", () => {
     assert.match(LOGIC_CODE, /classHoldings/, "the page must ask for the vault's contents");
     assert.match(LOGIC_CODE, /classVault/, "and for the vault address");
-    assert.match(code(BAG), /\bvault: things\(r\.classHoldings\)/, "and what is found there is kept apart from what the account holds");
+    assert.match(code(BAG), /\bvault = things\(r\.classHoldings\), fresh = things\(r\.newCoinVault\?\.holdings \?\? \[\]\)/, "and what is found in either vault is kept apart from what the account holds");
+    assert.match(code(BAG), /\bgoes: things\(r\.balances\), vault, fresh,/);
   });
 
   it("cannot call an account with a funded vault 'empty' — nor 'blind'", () => {
     // Two claims, both of which were made from `balances` alone. `blind` matters
     // as much as `empty`: an unreadable label plus a readable vault is not
     // "nothing found".
-    const emptyLine = /const empty = known && balances\.length === 0 && classHoldings\.length === 0/;
-    const blindLine = /const blind = known && balances\.length === 0 && classHoldings\.length === 0/;
-    assert.match(LOGIC_CODE, emptyLine, "empty must count the vault");
-    assert.match(LOGIC_CODE, blindLine, "and so must blind");
+    // Both ask one question, and it counts both vaults.
+    assert.match(LOGIC_CODE, /const nothing = balances\.length === 0 && classHoldings\.length === 0 && newCoins\.length === 0;/, "what lies in either vault is something");
+    assert.match(LOGIC_CODE, /const empty = known && nothing\b/, "empty must count the vault");
+    assert.match(LOGIC_CODE, /const blind = known && nothing\b/, "and so must blind");
   });
 
   it("puts the three headings in the question, not a flat list", () => {
@@ -140,7 +141,9 @@ describe("the web app's page discloses the class vault", () => {
     // An owner must be told why this money was not in the balance list, beside the list and on the paper.
     assert.match(WORDS, /\bvaultSay: "In a separate vault of yours"/);
     assert.match(WORDS, /\bvaultWhy: "It is emptied into the account first\. That makes two transactions\."/);
-    assert.match(code(LIST), /say\("vaultSay"\)[\s\S]*bag\.vault\.map\(row\)[\s\S]*say\("vaultWhy"\)/);
-    assert.match(code(PAPER), /say\("fromVault"\)[\s\S]*<Things list=\{bag\.vault\} \/>[\s\S]*bag\.vault\.length > 0 && <p className="mny-stay">\{say\("vaultWhy"\)\}/);
+    assert.match(WORDS, /\bvaultsWhy: "What lies in a vault goes into the account first\. That makes \{n\} transactions\."/);
+    assert.match(code(LIST), /say\("vaultSay"\)[\s\S]*bag\.vault\.map\(row\)[\s\S]*bag\.steps > 1 && <Why quiet>\{say\(bag\.steps === 2 \? "vaultWhy" : "vaultsWhy", \{ n: bag\.steps \}\)\}/);
+    assert.match(code(PAPER), /say\("fromVault"\)[\s\S]*<Things list=\{bag\.vault\} \/>[\s\S]*bag\.steps > 1 && <p className="mny-stay">\{say\("vaultsWhy", \{ n: bag\.steps \}\)\}/);
+    assert.match(code(BAG), /\bsteps: stepsOut\(vault\.length, fresh\.length\)/);
   });
 });

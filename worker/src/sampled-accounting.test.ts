@@ -63,6 +63,6 @@ describe("the tick's wiring", () => {
     assert.match(INDEX, /ratchet\.riskPeak\(usdgNum\(peakBasis\)/);
     assert.match(INDEX, /accrueAboveHwm\(peakBasis, highWaterMarkUsdg/);
     // A held look still observes the breaker: on the same figure.
-    assert.match(INDEX, /breakerObservationUsdg: heldBreakerObservationUsdg\(\{[\s\S]{0,400}?equityUsdg: peakBasis,/);
+    assert.match(INDEX, /breakerObservationUsdg: capitalPeakDirty \? undefined : heldBreakerObservationUsdg\(\{[\s\S]{0,400}?equityUsdg: peakBasis,/);
   });
 });

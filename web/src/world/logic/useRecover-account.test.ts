@@ -587,6 +587,7 @@ describe("the vault for new coins", () => {
     await open({ privyOwner: null, server: null });
     await send();
     assert.ok(asked[0]!.includes(`VAULT FOR NEW COINS ${VAULT}\n  7 ${NEW}`), asked[0]);
+    assert.deepEqual(posted, [{ mode: "sweep", to: DEST, newCoins: [HANK] }], "it hears what its owner was shown there");
     assert.deepEqual(api.result?.skipped?.map((l) => l.symbol), [NEW]);
   });
 

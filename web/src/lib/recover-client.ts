@@ -66,7 +66,7 @@ export interface BrowserWallet {
   /** Addresses the grant covers, used as the sweep list. */
   grantTokens?: readonly string[];
   /** Where the vault for new coins is found: the one a permission names, or the factory that knows it. Absent: nobody looks there. */
-  newCoinVault?: { vault?: string | null; factory?: string | null };
+  newCoinVault?: { vault?: string | null; factory?: string | null; /** The tokens its owner was shown there. Only a send asks for them. */ shown?: readonly string[] };
 }
 
 /**

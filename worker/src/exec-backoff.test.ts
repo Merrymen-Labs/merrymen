@@ -470,7 +470,7 @@ describe("WHERE THE WORKER ASKS", () => {
     const skip = loop.search(/if \(entry && !intent\.decisionId && liveHold\(intent\)\) \{\s*refusedToday\.note\(intent, null, Math\.floor\(Date\.now\(\) \/ 1000\)\);\s*continue;\s*\}/);
     assert.ok(entry > 0 && skip > entry, "asked of the entry test's answer, never of an exit");
     assert.ok(skip < loop.indexOf("tgClaimGroupEntry(intent)"), "before the group claim");
-    assert.ok(skip < loop.indexOf("await claimEntry()"), "before the energy claim");
+    assert.ok(skip < loop.indexOf("await claimBuy()"), "before the energy claim");
     assert.ok(skip < loop.indexOf("await ensureDecision("), "before any decision row");
   });
 
@@ -479,7 +479,7 @@ describe("WHERE THE WORKER ASKS", () => {
     const loop = CODE.slice(at, CODE.indexOf("\n    }\n", at));
     const skip = loop.indexOf(SKIP);
     assert.ok(skip > loop.indexOf("const entry = countsAsEntry("));
-    assert.ok(skip < loop.indexOf("await claimEntry()") && skip < loop.indexOf("await ensureDecision("));
+    assert.ok(skip < loop.indexOf("await claimBuy()") && skip < loop.indexOf("await ensureDecision("));
     const exits = CODE.slice(CODE.indexOf("const exits = await proposeClassExits();"), at);
     assert.doesNotMatch(exits, /execBackoff/);
   });

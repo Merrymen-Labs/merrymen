@@ -143,11 +143,11 @@ describe("readPositions — a held holding is never silently valued at zero", ()
     assert.deepEqual(r.missingPrice, ["AAPL"]);
   });
 
-  it("a HELD token whose multiplier read reverts is flagged, not mispriced at 1.0", async () => {
+  it("a HELD token whose multiplier does not read is worth the same, and holds nothing up: its price is of one token", async () => {
     const prices = new Map([["AAPL", px(200)]]);
     const r = await readPositions(client([good(5n * ONE), bad()]), ACCT, [AAPL], prices);
-    assert.deepEqual(r.positions, []);
-    assert.deepEqual(r.missingPrice, ["AAPL"]);
+    assert.deepEqual(r.positions.map((p) => p.valueUsdg), [1_000_000_000n]);
+    assert.deepEqual(r.missingPrice, []);
   });
 
   it("a zero-balance token is not held — absent from both lists (not a coverage gap)", async () => {
@@ -237,9 +237,9 @@ describe("readPositions — one failed balance row among good ones", () => {
     assert.deepEqual(r.unpricedByDesign, []);
   });
 
-  it("a failed MULTIPLIER on a held token is still a missing price, not an unread balance", async () => {
+  it("a missing PRICE of a held token is a missing price, not an unread balance", async () => {
     // The balance answered, so the holding is known; only its valuation is not.
-    const r = await readPositions(client([good(5n * ONE), bad()]), ACCT, [AAPL], new Map([["AAPL", px(200)]]));
+    const r = await readPositions(client([good(5n * ONE), good(ONE)]), ACCT, [AAPL], new Map());
     assert.deepEqual(r.unreadBalances, []);
     assert.deepEqual(r.missingPrice, ["AAPL"]);
   });
@@ -290,8 +290,8 @@ describe("readPositions — balances, every row that answered", () => {
     assert.equal(r.readFailed, false);
   });
 
-  it("a held Stock Token whose multiplier failed is a missing price AND a balance — it is held, only unvalued", async () => {
-    const r = await readPositions(client([good(5n * ONE), bad()]), ACCT, [AAPL], new Map([["AAPL", px(200)]]));
+  it("a held Stock Token without a price is a missing price AND a balance — it is held, only unvalued", async () => {
+    const r = await readPositions(client([good(5n * ONE), good(ONE)]), ACCT, [AAPL], new Map());
     assert.deepEqual(r.missingPrice, ["AAPL"]);
     assert.equal(r.balances.get(AAPL.address.toLowerCase()), 5n * ONE);
   });
@@ -419,17 +419,18 @@ describe("readPositions — memecoins are not ERC-8056", () => {
 });
 
 /**
- * Chainlink quotes USD per ERC-8056 UI SHARE; a Uniswap pool quotes USD per
- * WHOLE ERC-20 TOKEN, which already reflects any split — the market repriced.
- * Multiplying a pool price by uiMultiplier therefore counts the split twice.
+ * A feed and a pool both quote USD per WHOLE ERC-20 TOKEN, which already
+ * reflects any split. Multiplying either by uiMultiplier counts the split twice.
  */
-describe("readPositions — a pool price is per raw token, so the multiplier must not apply", () => {
+describe("readPositions — every price is per raw token, so the multiplier must not apply", () => {
   const SPLIT = 2n * 10n ** 18n; // uiMultiplier after a 2-for-1
 
-  it("applies the multiplier to a Chainlink price", () => {
-    // 100 raw × 2.0 shares/raw × $10/share = $2,000
-    const r = positionValueUsdg({ rawBalance: 100n * ONE, uiMultiplier: SPLIT, price8: usd(10) });
-    assert.equal(r, 2_000_000_000n);
+  it("a feed's price is of one token, its splits counted: Sandisk, read on the chain on 25 December 2026", async () => {
+    // Its multiplier stood at 8.0, its feed at $697.08, and a pool paid $701.22 for one token.
+    const held = async (price8: bigint, source: PriceQuote["source"]) => (await readPositions(client([good(2n * ONE), good(8n * ONE)]), ACCT, [tok("SNDK", "0x00000000000000000000000000000000000000c3")], new Map([["SNDK", { price8, stale: false, source }]]))).positions[0]!;
+    const feed = await held(usd(697.08), "chainlink"), pool = await held(usd(701.22), "pool");
+    assert.deepEqual([feed.valueUsdg, pool.valueUsdg], [1_394_160_000n, 1_402_440_000n], "two tokens, by either of them");
+    assert.equal(feed.uiMultiplier, 8n * ONE, "the multiplier itself is kept, for whoever shows it");
   });
 
   it("does NOT apply it to a pool price — the pool already repriced the raw token", async () => {
@@ -456,23 +457,14 @@ describe("readPositions — a pool price is per raw token, so the multiplier mus
 });
 
 describe("valuationMultiplierFor — the unit each price source implies", () => {
-  const SPLIT = 2n * 10n ** 18n; // uiMultiplier after a 2-for-1
-
-  it("chainlink applies the ERC-8056 multiplier; pool and broker do not", () => {
-    assert.equal(valuationMultiplierFor("chainlink", SPLIT), SPLIT);
-    assert.equal(valuationMultiplierFor("pool", SPLIT), ONE);
-    assert.equal(valuationMultiplierFor("broker", SPLIT), ONE);
+  it("each of them quotes the unit it counts in, after every split: nothing is multiplied once more", () => {
+    for (const source of ["chainlink", "pool", "broker", "curve", "v4", "sampled"] as const) assert.equal(valuationMultiplierFor(source), ONE, source);
   });
 
-  it("a broker quote after a 2-for-1 split must NOT double-count (the hazard the old ternary had)", () => {
-    // Broker share counts are already split-adjusted and the broker price is per
-    // that share. The pre-refactor code (`source === "pool" ? 1e18 : uiMultiplier`)
-    // dropped every non-pool source into the Chainlink arm — so a broker quote
-    // would have inherited the multiplier and read 2x after a split, ratcheting
-    // a phantom high-water mark and eventually tripping the breaker.
+  it("a broker's share is counted by the broker, and its price is of that share", () => {
     const value = positionValueUsdg({
       rawBalance: ONE, // 1 share as the broker counts it
-      uiMultiplier: valuationMultiplierFor("broker", SPLIT), // SPLIT=2.0 must be ignored
+      uiMultiplier: valuationMultiplierFor("broker"),
       price8: usd(250), // post-split per-share price
     });
     assert.equal(value, 250_000_000n, "$250, not the double-counted $500");

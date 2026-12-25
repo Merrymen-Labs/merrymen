@@ -132,6 +132,7 @@ import { livenessAlertLine, telegramLivenessVerdict } from "./telegram-liveness"
 import { isTransientDbError, makePgDb, setPgWaits, tablePresent, translateSchema, withAdvisoryLock, type Db, type PgWaits } from "./db";
 import { FleetSteps } from "./fleet-steps";
 import { DiskReserve, DiskWatch } from "./disk-watch";
+import { FleetCosts, meterPosition } from "./cost-meter";
 import { dropOverlongFeedCaches } from "./venues/fleet-feed-cache";
 import { appLink } from "./app-address";
 import { BOOTSTRAP_FILE, BOOTSTRAP_SCHEMA_VERSION, type TenantBootstrapState } from "./bootstrap-state";
@@ -12680,6 +12681,9 @@ export function mirrorLedgersForTest(): Promise<void> { return mirrorLedgers(); 
  */
 let mirrorLoopsInHand = 0;
 
+/** What each agent costs us (cost-meter.ts), carried up beside its ledger and said once a day. */
+const fleetCosts = new FleetCosts(meterPosition(), (line) => log(line));
+
 async function mirrorLedgers(): Promise<void> {
   const url = process.env.DATABASE_URL;
   // Held tenants count: their Telegram is published below, and a fleet whose
@@ -12785,6 +12789,7 @@ async function mirrorLedgers(): Promise<void> {
       try {
         const r = await mirrorRunningLedger(tenant, handle.db, shared);
         sourceConfirmed = true;
+        await fleetCosts.carry(tenant, handle.db, shared);
         // The link code and any chat the owner just linked. Not part of the
         // ledger — it is a file, not a table — but it needs the same ferry and
         // the same lease: only the replica that owns this child may speak for it.
@@ -12956,6 +12961,7 @@ async function mirrorLedgers(): Promise<void> {
     itsOwnFault(tenant, "the copy of its bot's state", e);
   }
   mirrorLoopsInHand -= 1;
+  await fleetCosts.sayYesterday(shared);
 
   // What the fleet has been thinking about, for the news desk to prioritise.
   // Read here because the shared handle is already open and because this table

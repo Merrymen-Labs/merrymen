@@ -4,16 +4,22 @@
  * out: the engine is the real one, from the plan to the signed operation.
  */
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { after, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeErrorResult, erc20Abi, parseAbi, type Address, type Hex } from "viem";
 import { CASH, PONS_CLASS_VAULT_FACTORY, PONS_CLASS_VAULT_FACTORY_V2, TRENCHER_VAULT_ABI, robinhoodChain, shortAddress } from "../../packages/core/src/index";
 import { ownerFromPrivateKey, planRecovery, recoverFunds } from "./recover";
 
 const ACCOUNT = "0x05a198A677Fbcd8f5c168d397Fa7ef5eB6D65487" as Address;
 const HOME = `0x${"8e".repeat(20)}` as Address;
-const OWNER = ownerFromPrivateKey(`0x${"27".repeat(32)}`);
+const KEY = `0x${"27".repeat(32)}` as Hex, OWNER = ownerFromPrivateKey(KEY);
 const CLASS_FACTORY = (PONS_CLASS_VAULT_FACTORY_V2[robinhoodChain.id] ?? PONS_CLASS_VAULT_FACTORY[robinhoodChain.id])!.toLowerCase();
 const CLASS_VAULT = `0x${"c1".repeat(20)}`, NEW_VAULT = `0x${"f4".repeat(20)}`, NEW_FACTORY = `0x${"fa".repeat(20)}`;
 const USDG = CASH.USDG.toLowerCase(), coin = (n: number) => `0x${(0xabc000 + n).toString(16).padStart(40, "0")}`;
@@ -31,6 +37,9 @@ class Chain {
   shy = new Set<string>();
   sly = new Set<string>();
   owner: string = ACCOUNT;
+  /** Contracts that do not answer, and those of which it is said that there is none. */
+  mute = new Set<string>();
+  gone = new Set<string>();
   /** Whether the relay in front of the bundler carries a vault's `recover`. */
   relayed = true;
   ops: { to: string; data: Hex; value: bigint }[][] = [];
@@ -99,6 +108,7 @@ class Chain {
   /** Null for a call that is turned back. */
   call(to: string, data: string): Hex | { sender: true } | null {
     const arg = () => `0x${data.slice(34, 74)}`.toLowerCase();
+    if (this.mute.has(to)) return null;
     switch (data.slice(0, 10)) {
       case "0x9b249f69": return { sender: true };
       case "0x35567e1a": return word("uint256", 0n);
@@ -135,7 +145,7 @@ const server = createServer((req, res) => {
         case "eth_supportedEntryPoints": return ok(["0x0000000071727De22E5E9d8BAf0edAc6f37da032"]);
         case "pimlico_getUserOperationGasPrice": return ok(Object.fromEntries(["slow", "standard", "fast"].map((k) => [k, { maxFeePerGas: "0x2", maxPriorityFeePerGas: "0x1" }])));
         case "eth_chainId": return ok(hex(BigInt(robinhoodChain.id)));
-        case "eth_getCode": return ok([NEW_VAULT, NEW_FACTORY].includes(String(params[0]).toLowerCase()) ? "0xfe" : "0x");
+        case "eth_getCode": { const at = String(params[0]).toLowerCase(); return ok([NEW_VAULT, NEW_FACTORY].includes(at) && !chain.gone.has(at) ? "0xfe" : "0x"); }
         case "eth_getBalance": return ok(hex(chain.eth));
         case "eth_gasPrice": return ok(hex(10n ** 9n));
         case "eth_getLogs": return ok([]);
@@ -212,6 +222,59 @@ describe("the vault for new coins", () => {
     const done = await fetchAll({ extraTokens: Array.from({ length: 7 }, (_, i) => ({ address: coin(i), symbol: "" })) });
     assert.deepEqual([nowhere(), chain.ops.length, done.balances.length], [[`${coin(3)}@${ACCOUNT.toLowerCase()}`], 1, 7]);
     assert.match(done.skipped[0]!.reason, /turns back every operation it is part of, .* still in your account/);
+  });
+});
+
+describe("read when it was shown, and not when it is sent", () => {
+  const seen = { vault: NEW_VAULT, shown: [coin(1)] };
+  const ways: [string, (c: Chain) => unknown][] = [
+    ["THE VAULT SAYS NOTHING", (c) => c.mute.add(NEW_VAULT)],
+    ["THE COIN IN IT SAYS NOTHING", (c) => c.mute.add(coin(1))],
+    ["SOMEBODY SAYS THAT THERE IS NO VAULT", (c) => c.gone.add(NEW_VAULT)],
+  ];
+  for (const [how, fails] of ways) it(`${how}: the rest goes home, and the ETH that fetches it stays with it`, async () => {
+    chain = new Chain().put(coin(1), NEW_VAULT, 700n).put(USDG, ACCOUNT, 9n);
+    fails(chain);
+    const done = await fetchAll({ newCoinVault: seen });
+    assert.deepEqual([nowhere(), chain.of(USDG, HOME), done.nativeSweptWei], [[`${coin(1)}@${NEW_VAULT}`], 9n, 0n]);
+    assert.match(done.unreadable.join(), /the vault for new coins$/);
+    // Where the account holds nothing but that ETH, nothing is sent, and nobody hears that there is nothing.
+    const none = await fetchAll({ newCoinVault: seen });
+    assert.deepEqual([none.txHash, chain.ops.length], [null, 1]);
+    assert.match(none.unreadable.join(), /the vault for new coins$/);
+    // It is read again: all of it goes home, and the ETH with it.
+    chain.mute.clear();
+    chain.gone.clear();
+    const again = await fetchAll({ newCoinVault: seen });
+    assert.deepEqual([nowhere(), chain.of(coin(1), HOME)], [[], 700n]);
+    assert.ok(again.nativeSweptWei > 0n);
+  });
+
+  it("whoever was shown nothing there was told that nobody could look: the ETH goes, as they were told", async () => {
+    for (const newCoinVault of [{ vault: NEW_VAULT }, { vault: NEW_VAULT, shown: [] }, { vault: NEW_VAULT, shown: [coin(2)] }]) {
+      chain = new Chain().put(coin(1), NEW_VAULT, 700n);
+      chain.mute.add(coin(1));
+      assert.ok((await fetchAll({ newCoinVault })).nativeSweptWei > 0n);
+    }
+  });
+
+  it("THE COMMAND LINE hands on what it showed, and says what it could not read", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "recover-cli-")), cli = fileURLToPath(new URL("./recover-cli.ts", import.meta.url));
+    const run = async (more: Record<string, string>) => {
+      const env = { PATH: process.env.PATH, MERRYMEN_HOME: home, MERRYMEN_RPC_MAINNET: url, MERRYMEN_BUNDLER_URL: url, MERRYMEN_RECOVER_OWNER_KEY: KEY, MERRYMEN_RECOVER_EXPECT: ACCOUNT, MERRYMEN_RECOVER_NEW_COIN_VAULT: NEW_VAULT, ...more } as NodeJS.ProcessEnv;
+      const { stdout, stderr } = await promisify(execFile)(process.execPath, ["--import", "tsx", cli, "sweep", HOME, String(robinhoodChain.id)], { env, cwd: path.dirname(cli) });
+      return { said: stderr, ...(JSON.parse(stdout.split("__RESULT__")[1]!) as { ok: boolean; txHash: string | null; nativeSweptWei: string }) };
+    };
+    try {
+      chain = new Chain().put(coin(1), NEW_VAULT, 700n).put(USDG, ACCOUNT, 9n);
+      chain.mute.add(NEW_VAULT);
+      const first = await run({ MERRYMEN_RECOVER_NEW_COINS: `${coin(1)},` });
+      assert.deepEqual([first.ok, !!first.txHash, first.nativeSweptWei, chain.of(USDG, HOME)], [true, true, "0", 9n]);
+      assert.match(first.said, /could not be read this time, so it was left where it is: the vault for new coins\./);
+      chain.mute.clear();
+      const second = await run({ MERRYMEN_RECOVER_NEW_COINS: coin(1) });
+      assert.deepEqual([nowhere(), BigInt(second.nativeSweptWei) > 0n, /could not be read/.test(second.said)], [[], true, false]);
+    } finally { rmSync(home, { recursive: true, force: true }); }
   });
 });
 

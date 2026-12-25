@@ -54,6 +54,7 @@ type ReceiptLog = import("./fills").ReceiptLog;
 type RawLog = import("./inflight-reconcile").RawLog;
 type ReconcileChain = import("./inflight-reconcile").ReconcileChain;
 type Settlement = import("./flow-inference").Settlement;
+type Look = import("./store").CashLook;
 
 const ACCOUNT = "0x00000000000000000000000000000000000e0e07";
 const OWNER = "0x00000000000000000000000000000000000000ff";
@@ -226,29 +227,32 @@ const take = () => {
   return out;
 };
 
-/** index.ts record(): the inferred flow, then both peaks with it. */
-async function record(deltaUsdg: bigint): Promise<void> {
+/** index.ts record(): the inferred flow, both peaks and the reading it was found in, in one booking. */
+async function record(deltaUsdg: bigint, look: Look): Promise<void> {
   if (deltaUsdg === 0n) return;
   const out = deltaUsdg < 0n;
   const amount = out ? -deltaUsdg : deltaUsdg;
-  assert.equal(await store.addFlow({ agentId: ACCOUNT, direction: out ? "out" : "in", amountUsdg: Number(amount) / 1e6, source: "inferred", mode: "live" }), true);
-  await store.adjustAgentHwm(ACCOUNT, Number(deltaUsdg) / 1e6);
+  const booking = await store.bookUnloggedFlow({ agentId: ACCOUNT, direction: out ? "out" : "in", amountUsdg: Number(amount) / 1e6, source: "inferred", mode: "live" }, look);
+  assert.equal(booking.kind, "booked");
 }
 
 /**
  * The tick's live accounting with the scan off: index.ts reconcileFlows'
  * steady-state branch, then what tickRatchets lets the tick write — the fee and
  * the live mark (accrueAboveHwm against the persisted peak) and the equity row.
- * `equity` defaults to cash: a book of only USDG.
+ * `equity` defaults to cash: a book of only USDG. A `command` check is one that
+ * answers an owner's order: it looks at the cash like any other, and writes no
+ * equity row (tickPlan).
  */
-async function tick(cash: bigint, equity = cash): Promise<"hold" | "explained" | "infer" | "resume-clean" | "resume-with-drift"> {
+async function tick(cash: bigint, equity = cash, kind: "regular" | "command" = "regular"): Promise<"hold" | "explained" | "infer" | "resume-clean" | "resume-with-drift"> {
   const readAt = nowSec(); // index.ts cashReadAtSec: the balance read, before the ledger's
   const listedAt = nowSec();
   const opsInFlight = opsHoldInference(await store.listSubmittedOps(ACCOUNT), {
     epoch: await store.getAgentEpoch(ACCOUNT),
     nowSec: listedAt,
   });
-  if (proc.lastCash === null) return firstLook(cash, equity, readAt, listedAt, opsInFlight);
+  const look = { cashUsdg6: cash, readAt };
+  if (proc.lastCash === null) return firstLook(cash, equity, readAt, listedAt, opsInFlight, kind);
   const l = lookAtCash({
     baselineUsdg: proc.lastCash,
     since: proc.since,
@@ -263,14 +267,15 @@ async function tick(cash: bigint, equity = cash): Promise<"hold" | "explained" |
   if (l.unread.length > 0) proc.doubted = true;
   let held = true;
   if (l.verdict.action !== "hold") {
-    if (l.verdict.action === "infer") await record(l.verdict.deltaUsdg);
+    if (l.verdict.action === "infer") await record(l.verdict.deltaUsdg, look);
     proc.lastCash = cash;
     proc.since = listedAt;
     proc.unattributed = false;
     proc.snapshot = proc.writes;
+    if (!opsInFlight) await store.keepCashLook(ACCOUNT, look);
     held = opsInFlight;
   }
-  await ratchet(cash, equity, held, readAt);
+  await ratchet(cash, equity, held, readAt, kind);
   return l.verdict.action;
 }
 
@@ -279,19 +284,21 @@ async function tick(cash: bigint, equity = cash): Promise<"hold" | "explained" |
  * durable reads, then the self-hosted look against the last durable reading
  * (legacy-local) or the hosted resume's drift against its anchor.
  */
-async function firstLook(cash: bigint, equity: bigint, readAt: number, listedAt: number, opsInFlight: boolean): Promise<"hold" | "explained" | "infer" | "resume-clean" | "resume-with-drift"> {
+async function firstLook(cash: bigint, equity: bigint, readAt: number, listedAt: number, opsInFlight: boolean, kind: "regular" | "command" = "regular"): Promise<"hold" | "explained" | "infer" | "resume-clean" | "resume-with-drift"> {
+  const look = { cashUsdg6: cash, readAt };
   if (opsInFlight) {
-    await ratchet(cash, equity, true, readAt);
+    await ratchet(cash, equity, true, readAt, kind);
     return "hold";
   }
   const prior = proc.anchor ? null : await store.lastKnownCashReading(ACCOUNT);
   const earlierLanded = prior === null ? [] : await store.landedOpsBetween(ACCOUNT, prior.at, proc.startedSec + 1);
+  const ownMoved = proc.anchor ? (await store.ownCashMovedSince(ACCOUNT, proc.anchor.observedAt, proc.queued)) ?? 0n : 0n;
   const settled = take();
   let out: "explained" | "infer" | "resume-clean" | "resume-with-drift" = "explained";
   if (proc.anchor) {
     const shift = attributeSettlements(settled, proc.anchor.observedAt);
     if (shift.unread.length > 0) proc.doubted = true;
-    const plan = planFirstObservation({ licence: "resume", equityUsdg: equity, cashUsdg: cash, anchorCashUsdg: proc.anchor.cashUsdg + shift.shiftUsdg6, materialDriftUsdg: 10_000n });
+    const plan = planFirstObservation({ licence: "resume", equityUsdg: equity, cashUsdg: cash, anchorCashUsdg: proc.anchor.cashUsdg + shift.shiftUsdg6 + ownMoved, materialDriftUsdg: 10_000n });
     if (plan.action === "resume-with-drift") proc.doubted = true;
     out = plan.action as "resume-clean" | "resume-with-drift";
   } else if (prior !== null) {
@@ -305,14 +312,15 @@ async function firstLook(cash: bigint, equity: bigint, readAt: number, listedAt:
       writesInInterval: proc.writes > 0 || wroteSince(earlierLanded, proc.queued),
     });
     if (l.unread.length > 0) proc.doubted = true;
-    if (l.verdict.action === "infer") await record(l.verdict.deltaUsdg);
+    if (l.verdict.action === "infer") await record(l.verdict.deltaUsdg, look);
     out = l.verdict.action as "explained" | "infer";
   }
   proc.lastCash = cash;
   proc.since = listedAt;
   proc.unattributed = false;
   proc.snapshot = proc.writes;
-  await ratchet(cash, equity, false, readAt);
+  await store.keepCashLook(ACCOUNT, look);
+  await ratchet(cash, equity, false, readAt, kind);
   return out;
 }
 
@@ -334,8 +342,8 @@ async function heldCashBaseline(): Promise<bigint | null> {
  * held observation, the risk period's observation, the fee and the mark, the
  * breaker's lift, and the (flagged, when held) equity row.
  */
-async function ratchet(cash: bigint, equity: bigint, held: boolean, readAt: number): Promise<void> {
-  const ratchet = tickRatchets(tickPlan("regular"), {
+async function ratchet(cash: bigint, equity: bigint, held: boolean, readAt: number, kind: "regular" | "command" = "regular"): Promise<void> {
+  const ratchet = tickRatchets(tickPlan(kind), {
     incomplete: false,
     curveMarked: 0,
     held,
@@ -348,7 +356,10 @@ async function ratchet(cash: bigint, equity: bigint, held: boolean, readAt: numb
   const accrual = accrueAboveHwm(equity, mark, proc.doubted ? 0 : FEE_BPS);
   const after = await ratchet.accrue(accrual, mark, async () => {
     proc.fees.push(accrual.feeUsdg);
-    await store.setAgentHwm(ACCOUNT, Number(accrual.newHwmUsdg) / 1e6);
+    assert.equal(await store.addFeeAccrual(ACCOUNT, {
+      profitUsdg: Number(accrual.profitUsdg) / 1e6, feeUsdg: Number(accrual.feeUsdg) / 1e6,
+      hwmBeforeUsdg: Number(mark) / 1e6, hwmAfterUsdg: Number(accrual.newHwmUsdg) / 1e6,
+    }), "booked");
   });
   proc.lift = ratchet.breakerLift(proc.lift, mark, after);
   await ratchet.equityRow(({ flowsHeld }) =>
@@ -481,7 +492,7 @@ const transferRow = { kind: "transfer", target: OWNER, sell_token: null, buy_tok
 
 /** A live agent with 100 USDG contributed on record, both peaks at 100, cash 100. */
 async function freshAgent(): Promise<void> {
-  for (const t of ["agents", "flows", "journal", "risk_periods", "trades", "equity", "fee_accruals"]) {
+  for (const t of ["agents", "flows", "journal", "risk_periods", "trades", "equity", "cash_looks", "fee_accruals"]) {
     try {
       exec(`DELETE FROM ${t}`);
     } catch {
@@ -1003,18 +1014,19 @@ describe("a restart's reading is dated by when its cash was read", () => {
     assert.equal(await store.getNetContributionsUsdg(ACCOUNT), 90);
     assert.equal(await peak(), 90);
     assert.deepEqual(proc.fees, [], "and no fee on the owner's own 10");
-    // Because the reading is dated by its read (T0−1), not its insert (T0).
+    // Because the reading is dated by its read (T0−1), not its insert (T0) —
+    // seen again without what this process has since read itself.
     exec("DELETE FROM equity WHERE at <> ?", T0);
+    exec("DELETE FROM cash_looks");
     assert.deepEqual(await store.lastKnownCashReading(ACCOUNT), { cashUsdg: 100, at: T0 - 1 });
   });
 
   it("THE SAME WINDOW, EXECUTOR'S PATH: a transfer it booked mid-tick is a write after the reading, so the downtime is explained, not inferred", async () => {
     const op = await midTickTransfer();
     const tx = `0x${"ab".repeat(32)}`;
-    // recordTrade(landed) + addFlow('transfer-intent') + adjustAgentHwm(−10), as index.ts's transfer arm does.
+    // The flow and both peaks, then recordTrade(landed), as index.ts's transfer arm does.
+    assert.equal((await store.bookUnloggedFlow({ agentId: ACCOUNT, direction: "out", amountUsdg: 10, source: "transfer-intent", txHash: tx, mode: "live" })).kind, "booked");
     exec("UPDATE trades SET status = 'landed', tx_hash = ? WHERE user_op_hash = ?", tx, op);
-    assert.equal(await store.addFlow({ agentId: ACCOUNT, direction: "out", amountUsdg: 10, source: "transfer-intent", txHash: tx, mode: "live" }), true);
-    await store.adjustAgentHwm(ACCOUNT, -10);
     restart(T0 + 20); // stopped before the next tick's row
     assert.equal(await tick(90n * U), "explained", "landedOpsBetween from the read finds the row");
     assert.equal(flowsBy("transfer-intent", "out"), 1);
