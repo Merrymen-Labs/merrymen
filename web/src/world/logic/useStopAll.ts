@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { clearGrant, loadGrant } from "@/lib/session";
 import { markPermissionForReplacement } from "@/lib/permission-replacement";
 import { requestJson } from "@/terminal/request-json";
+import { answered } from "./stop-mark";
 
 /** The signed-in login, as the Perps account read reports it (AccountState.session). */
 export type StopAllSession = { hosted: boolean; address: string | null };
@@ -73,7 +74,7 @@ export function resetStopFenceForTest() { fence = NO_STOPS; stoppedKeys.clear();
  * has one, and this asks the session route itself while it has none). One
  * reviewed press sends it once, bound to the login that was reviewed
  * (expectedTenant: the server refuses another). A lost or unconfirmed answer
- * is reported and never retried. A stop already pending never disables
+ * is reported and never retried, and one that takes half a minute is lost. A stop already pending never disables
  * another. Renders nothing for a signed-out visitor.
  */
 export function useStopAll({ session: confirmed, onSend, onDone }: {
@@ -143,10 +144,11 @@ export function useStopAll({ session: confirmed, onSend, onDone }: {
       onSend?.();
       let res: Response;
       try {
-        res = await fetch("/api/grants", {
-          method: "DELETE", headers: { "Content-Type": "application/json" },
+        // It outlives the page, and half a minute without a word is a lost answer: nobody stands before "Sending" for ever.
+        res = await answered(fetch("/api/grants", {
+          method: "DELETE", headers: { "Content-Type": "application/json" }, keepalive: true,
           body: JSON.stringify({ purpose: "delete-agent", ...(reviewed.hosted ? { expectedTenant: reviewed.address } : {}) }),
-        });
+        }));
       } catch {
         say(`The stop response was not received, so it is not known whether it reached the server. ${UNCONFIRMED}`);
         recheck();

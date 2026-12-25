@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { act, createElement } from "react";
 import { deferred, json, testDom } from "@/terminal/test-dom";
+import { ANSWER_MS } from "./stop-mark";
 import { STOP } from "./stop-words";
 import * as lifted from "./useStopAll";
 
@@ -106,6 +107,25 @@ describe("the press", () => {
     assert.match(api.shown, /it is not known whether it reached the server/);
     assert.deepEqual(await stop(() => json({})), ["onSend", "sent"]);
     assert.match(api.shown, /could not be confirmed/);
+  });
+
+  it("half a minute without a word is a lost answer: it says so, the stop can be asked for again, and it was sent to outlive the page", async () => {
+    const real = globalThis.setTimeout, waited: (() => void)[] = [], late = deferred<Response>(); let outlives: unknown;
+    const send = globalThis.fetch; globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => { outlives = init?.keepalive; return send(input, init); }) as typeof fetch;
+    answer = () => late.promise;
+    globalThis.setTimeout = ((f: () => void, ms?: number, ...rest: unknown[]) => { if (ms === ANSWER_MS) { waited.push(f); return 0; } return (real as (...a: unknown[]) => unknown)(f, ms, ...rest); }) as never;
+    try {
+      await mount(hosted(ME));
+      await act(async () => { api.openReview(); });
+      await act(async () => { void api.stop(); });
+      assert.deepEqual([api.sending, api.shown, lifted.currentStopFence().pending, outlives, waited.length], [true, "", 1, true, 1]);
+      await act(async () => { waited[0]!(); });
+      assert.match(api.shown, /^The stop response was not received, so it is not known whether it reached the server\./);
+      assert.deepEqual([api.sending, api.stopBlocked, api.phase, lifted.currentStopFence().pending, sent.length], [false, false, "ready", 0, 1]);
+      // One that comes after that is not told as an answer to anything: what is live is read again, and says it.
+      await act(async () => { late.resolve(json({ ok: true })); });
+      assert.match(api.shown, /not known whether it reached the server/);
+    } finally { globalThis.setTimeout = real; }
   });
 
   it("another login closes the question and sends nothing", async () => {
