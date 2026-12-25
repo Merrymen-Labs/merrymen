@@ -37,7 +37,8 @@ before(async () => {
   const walletPath = fileURLToPath(new URL("./PerpsWallet.tsx", import.meta.url));
   // Signing, renewing and activating are the lifted hook's: it is what the stand-ins below must reach.
   const grantPath = fileURLToPath(new URL("../world/logic/usePerpsGrant.ts", import.meta.url));
-  const stopPath = fileURLToPath(new URL("./StopAllAgents.tsx", import.meta.url));
+  // Stopping every agent, and the tab's one fence, are that lifted hook's too.
+  const stopPath = fileURLToPath(new URL("../world/logic/useStopAll.ts", import.meta.url));
   const loader = Module as unknown as { _load: (id: string, parent: { filename?: string }, isMain: boolean) => unknown };
   const load = loader._load;
   const hook = mock.method(loader, "_load", function (this: typeof loader, id: string, parent: { filename?: string }, main: boolean) {
@@ -45,12 +46,12 @@ before(async () => {
     if (id === "./HostedControls") return { PRIVY_BETA: false, SignIn: () => React.createElement("p", null, "Sign in") };
     if (id === "./usePrivyOwner") return { usePrivyOwner: () => signer };
     // As session.ts's clearGrant: the slot is archived, then emptied.
-    if (parent.filename === stopPath && id === "../lib/session") return { loadGrant: (wallet: string) => wallet === "perps" ? localGrant : null, clearGrant: (wallet: string) => {
+    if (parent.filename === stopPath && id === "@/lib/session") return { loadGrant: (wallet: string) => wallet === "perps" ? localGrant : null, clearGrant: (wallet: string) => {
       if (clearThrows === wallet) throw new Error("storage refused");
       events.push(`clear-${wallet}`);
       if (wallet === "perps" && localGrant) { archived.push(localGrant); localGrant = null; }
     } };
-    if (parent.filename === stopPath && id === "../lib/permission-replacement") return { markPermissionForReplacement: (stopped: Grant) => events.push(`journal-${stopped.sessionKeyAddress}`) };
+    if (parent.filename === stopPath && id === "@/lib/permission-replacement") return { markPermissionForReplacement: (stopped: Grant) => events.push(`journal-${stopped.sessionKeyAddress}`) };
     if (parent.filename === grantPath) {
       if (id === "@/lib/session") return {
         loadGrant: () => localGrant,
