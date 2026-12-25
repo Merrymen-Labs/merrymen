@@ -82,6 +82,10 @@ export interface World {
   poke(kind: "down" | "move" | "up" | "tap", x: number, y: number): string | null;
   /** Somebody or something is held, and follows the finger, until null. */
   hold(id: string | null): void;
+  /** At the fire: this one stands up and holds the coin out, until somebody else does or it is null. */
+  show(id: string, coin: { tag: string; seed: string } | null, practice?: boolean): void;
+  /** At the fire: this one was touched, and looks up. */
+  touch(id: string): void;
   /** The film of the present act: 0 its first picture, 1 its last. */
   scrub(t: number): void;
   /** Holds everything still while something serious is on the page. Returns how to go on. */

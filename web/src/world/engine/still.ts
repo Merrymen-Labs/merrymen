@@ -28,6 +28,8 @@ export class Painted implements World {
   each(f: () => void) { this.subs.add(f); f(); return () => { this.subs.delete(f); }; }
   poke() { return null; }
   hold() {}
+  show() {}
+  touch() {}
   scrub() {}
   pause() { return () => {}; }
   room(rect: { x: number; y: number; w: number; h: number }) { this.rect = rect; this.paint(); }

@@ -29,6 +29,8 @@ export class Door implements World {
   each(f: () => void) { this.after.add(f); return () => { this.after.delete(f); }; }
   poke(kind: "down" | "move" | "up" | "tap", x: number, y: number) { return this.inner?.poke(kind, x, y) ?? null; }
   hold(id: string | null) { this.inner?.hold(id); }
+  show(id: string, coin: { tag: string; seed: string } | null, practice?: boolean) { this.inner?.show(id, coin, practice); }
+  touch(id: string) { this.inner?.touch(id); }
   scrub(t: number) { this.inner?.scrub(t); }
   pause(why: string) { const key = Symbol(why), r = { why, go: this.inner?.pause(why) ?? null }; this.rests.set(key, r); return () => { if (this.rests.delete(key)) r.go?.(); }; }
   room(rect: { x: number; y: number; w: number; h: number }, now = false) { this.rect = rect; this.inner?.room(rect, now); }
