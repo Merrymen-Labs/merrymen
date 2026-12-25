@@ -10,13 +10,14 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { encodeProposalLink } from "@merrymen/core";
-import { json, openHouse, OWNER_A, settle, type Answer, type House, type Standing, type Tentative } from "./stand-in";
+import { OWNER_CHANGED_SETTING } from "@/lib/order-owner";
+import { json, openHouse, OWNER_A, OWNER_B, settle, type Answer, type House, type Standing, type Tentative } from "./stand-in";
 
 let house: House, p: Tentative;
 const BEFORE = { strategy: "steady-basket", liveTradingEnabled: false, customTokens: [], buyPerTickUsdg: 25, strategistStopLossBps: 0 };
 before(async () => { house = await openHouse(); });
 after(() => house.close());
-beforeEach(() => house.store(OWNER_A, BEFORE));
+beforeEach(async () => { await house.store(OWNER_A, BEFORE); await house.store(OWNER_B, { strategy: "even-keel" }); });
 afterEach(() => p.done());
 
 const open = async (at = "/settings", answer?: Answer, standing: Standing = {}) => { p = await house.open(at, standing, answer); };
@@ -40,7 +41,15 @@ describe("a sentence", () => {
   it("whose part the server left out is not told as if all of it held", async () => {
     await open("/settings", async (url, init) => { if (url !== "/api/settings" || init?.method !== "PUT") return null; const { strategistStopLossBps: _left, ...rest } = JSON.parse(String(init.body)); await house.settings(url, { ...init, body: JSON.stringify(rest) }); return json({ ok: true, ignored: ["strategistStopLossBps"] }); });
     await say("make each buy $20 and stop loss at 8%"); await p.press("Approve"); assert.equal(p.puts().length, 1); assert.match(p.text(), /stop loss at/); assert.match(p.text(), /left out/); assert.doesNotMatch(p.nods.join(" "), /8%/); assert.equal((await house.stored()).buyPerTickUsdg, 20);
+    await say("each buy $30"); assert.doesNotMatch(p.text(), /left out/, "asked for something else, that sentence is gone");
   });
+  it("left out as a whole is a refusal: what was asked for stays, and can be approved again", async () => {
+    let old = true; await open("/settings", (url, init) => (old && url === "/api/settings" && init?.method === "PUT" ? json({ ok: true, ignored: ["buyPerTickUsdg"] }) : null)); await say("each buy $20"); await p.press("Approve"); assert.match(p.text(), /Not saved: the server left out/); assert.deepEqual(p.nods, []); assert.deepEqual(rows(), ["One buy: $25 → $20"]); old = false; await settle(1200); await p.press("Approve"); assert.equal((await house.stored()).buyPerTickUsdg, 20); assert.equal(paper(), null);
+  });
+  it("approved while another login is at this browser: neither of the two is changed, and it says so", async () => {
+    await open(); await say("each buy $20"); const was = [await house.stored(), await house.stored(OWNER_B)]; p.another(OWNER_B); await p.press("Approve"); assert.equal(p.puts().length, 1); assert.ok(p.text().includes(OWNER_CHANGED_SETTING)); assert.deepEqual([await house.stored(), await house.stored(OWNER_B)], was); assert.deepEqual(p.nods, []);
+  });
+  it("on a machine of one's own it names nobody", async () => { await open("/settings", undefined, { hosted: false }); await say("each buy $20"); await p.press("Approve"); assert.deepEqual(p.puts(), [{ buyPerTickUsdg: 20 }]); });
 });
 
 describe("the agent's link lands here", () => {

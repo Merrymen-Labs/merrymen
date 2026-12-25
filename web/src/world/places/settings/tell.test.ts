@@ -18,7 +18,7 @@ const words = (t: Tale | null) => (t ? plainly(t, say) : "");
 
 it("every line has a sentence with its golden word, whatever the values are", () => {
   /** These say theirs where they are drawn, from what they read themselves. */
-  const own: LineId[] = ["picture", "level", "xposting", "apps", "sound", "calm", "language", "perps", "signin"];
+  const own: LineId[] = ["picture", "xposting", "apps", "sound", "calm", "language", "perps", "signin"];
   for (const v of [{}, turned]) for (const id of LINE_IDS) { const t = tell(id, facts(v), say); if (own.includes(id)) { assert.equal(t, null, id); continue; } assert.ok(t, id); assert.match((SETTINGS as Record<string, string>)[t.word]!, /\{v\}/, `${id}: ${t.word} has no golden word`); assert.ok(words(t).length > 4); assert.ok(!/undefined|NaN|null|\{|\}/.test(words(t)), words(t)); }
 });
 it("every thing has a first sentence in every way of trading, except those that say theirs themselves", () => {

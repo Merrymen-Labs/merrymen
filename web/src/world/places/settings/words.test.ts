@@ -35,13 +35,13 @@ it("no English is written into a drawing: words are kept where they can be trans
 it("every word is used, so that nobody translates what nobody reads", () => {
   const code = all.filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && f !== "words.ts").map(source).join("\n"), spoken = new Set([...code.matchAll(/["'`](\w+)["'`]/g)].map((m) => m[1]!));
   /** Names that are put together: a line's sentences, a thing's names, the parts of a face. */
-  const made = [/_(sky|n|m|s|f|l|o|h|s0|s1|sN|sP|v0|v1|vN)$/, /^\w+Short$/, /^o_/, /^[wd]_/, /^k_/, /^pp_/, /^go_/, /^level_p/, /^perps_[sv](\d|H|U|None)$/, /^mir_(b|h|e|s|w|m|c|p|x)_/, /^mir_new\d$/, /^c_/, /^buys_/, /^tg_/];
+  const made = [/_(sky|n|m|s|f|l|o|h|s0|s1|sN|sP|v0|v1|vN)$/, /^\w+Short$/, /^o_/, /^[wd]_/, /^k_/, /^pp_/, /^go_/, /^level_/, /^perps_[sv](\d|H|U|None)$/, /^mir_(b|h|e|s|w|m|c|p|x)_/, /^mir_new\d$/, /^c_/, /^buys_/, /^tg_/];
   const unused = Object.keys(SETTINGS).filter((k) => !spoken.has(k) && !made.some((r) => r.test(k))); assert.deepEqual(unused, []);
 });
 it("every word that is put together out of parts is there: a sentence never breaks into its own name", () => {
   const code = all.filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && f !== "words.ts").map(source).join("\n"), has = (k: string) => assert.ok(k in SETTINGS, k);
   for (const id of LINE_IDS) has(`${id}_n`); for (const t of THING_IDS) { has(`${t}_sky`); has(`${t}Short`); has(t); } for (const id of MEANS) has(`${id}_m`); for (const id of LINE_IDS) if (hasOldName(id)) has(`${id}_o`); for (const e of Object.keys(ELSEWHERE)) has(`go_${e}`);
-  for (const id of WAY_IDS) { const w = WAY_WORD[id]!; for (const p of ["o", "w", "d", "buys"]) has(`${p}_${w}`); } for (const p of ["careful", "balanced", "bold"]) has(`level_p${p}`); for (const s of ["0", "1", "H", "U", "None"]) { has(`perps_s${s}`); has(`perps_v${s}`); } for (const [k] of FIELDS) has(`pp_${k}`);
+  for (const id of WAY_IDS) { const w = WAY_WORD[id]!; for (const p of ["o", "w", "d", "buys"]) has(`${p}_${w}`); } for (const p of ["careful", "balanced", "bold"]) { has(`level_p${p}`); has(`level_${p}`); } for (const s of ["0", "1", "H", "U", "None"]) { has(`perps_s${s}`); has(`perps_v${s}`); } for (const [k] of FIELDS) has(`pp_${k}`);
   for (const m of code.matchAll(/<Plain field="(\w+)"/g)) has(`k_${m[1]}`); for (const m of code.matchAll(/say\(`k_\$\{k\}`\)/g)) assert.ok(m); for (const k of ["bundlerApiKey", "bundlerUrl", "rpcMainnet", "rpcTestnet", "bitqueryApiKey", "merrymenToken", "fomoApiKey", "rialtoApiKey", "telegramTranscribeKey"]) has(`k_${k}`);
   for (const id of LINE_IDS) if (lineOf(id).figure) has(`${id}_n`);
 });

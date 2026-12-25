@@ -144,3 +144,5 @@ export const LEVEL_WRITES = [
  */
 export const levelChanges = (way: string | null | undefined): (typeof LEVEL_WRITES)[number][] =>
   LEVEL_WRITES.filter((key) => key === "slippageBps" || key === "maxImpactBps" || wayReads(way, key));
+/** Neither a size nor an exit of this way goes by the level: "I'm careful" would promise something about trades that have sizes of their own. */
+export const onlyGuards = (way: string | null | undefined): boolean => levelChanges(way).length <= 2;

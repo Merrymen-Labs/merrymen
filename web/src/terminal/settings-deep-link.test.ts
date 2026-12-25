@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import { afterEach, before, beforeEach, describe, it } from "node:test";
 import { JSDOM } from "jsdom";
-import React, { act } from "react";
+import { act } from "react";
 import { goTo } from "./navigate";
 
 // A LINK INTO THE APP CHANGES THE ADDRESS AND NOTHING ELSE. The Telegram agent
 // answers "turn on launchpad buying" with an Open Settings button to
 // /settings#launchpad-buying, and the strip links to /settings#telegram. What
 // such an address opens on the page is walked through, with the whole app and
-// its history, in world/places/settings/address.test.ts; here are the two that
-// move it: `goTo`, which the new app's own links go through, and `Link`.
+// its history, in world/places/settings/address.test.ts; here is what moves it:
+// `goTo`, which every link of the app goes through.
 
 let testDom: typeof import("./test-dom").testDom;
-let Link: typeof import("./Link").default;
 let ui: ReturnType<typeof testDom>;
 let heard: HashChangeEvent[];
 
@@ -23,7 +22,6 @@ before(async () => {
   g.document = boot.window.document;
   try {
     ({ testDom } = await import("./test-dom"));
-    ({ default: Link } = await import("./Link"));
   } finally {
     Reflect.deleteProperty(g, "window");
     Reflect.deleteProperty(g, "document");
@@ -40,16 +38,9 @@ afterEach(() => ui.close());
 
 const at = () => ui.dom.window.location.pathname + ui.dom.window.location.hash;
 const entries = () => ui.dom.window.history.length;
-/** The two ways an address is moved: both have to keep every promise below. */
-const WAYS: Record<string, (href: string) => Promise<void>> = {
-  "goTo, as the app's own links go": async (href) => { await act(async () => { goTo(href); }); },
-  "a click on a Link": async (href) => {
-    await ui.render(React.createElement(Link, { id: "jump", href }, "Go"));
-    await act(async () => { ui.container.querySelector<HTMLAnchorElement>("#jump")!.click(); });
-  },
-};
+const follow = async (href: string) => { await act(async () => { goTo(href); }); };
 
-for (const [way, follow] of Object.entries(WAYS)) describe(way, () => {
+describe("goTo, as the app's own links go", () => {
   it("to another setting on the page that is open: the page is told, and each is one step in the history", async () => {
     ui.dom.window.history.replaceState(null, "", "/settings");
     const before = entries();

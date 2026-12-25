@@ -2,6 +2,7 @@
  * WHICH SENTENCE HE SAYS, AND THE GOLDEN WORD IN IT. Out of what stands (typed over saved over default) and nothing
  * else: no fetching, no drawing, so every state can be asked for in a test. What was not read is never told as "off".
  */
+import { levelOf, type RiskLevel, type RiskSettings } from "@merrymen/core";
 import type { Look } from "../../look";
 import type { LiveHold } from "@/lib/live-trading-words";
 import type { TelegramRow } from "@/terminal/agent-status";
@@ -37,6 +38,8 @@ export interface Facts {
 const num = (f: Facts, key: string): number => Number(f.v[key] ?? 0);
 const yes = (f: Facts, key: string): boolean => f.v[key] === true;
 const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : []);
+/** The level whose six numbers are all set, or none of them when somebody set one by hand. */
+export const levelNow = (v: Readonly<Record<string, unknown>>): RiskLevel | null => levelOf(v as Partial<RiskSettings>);
 export const wayOf = (v: Readonly<Record<string, unknown>>): string => (typeof v.strategy === "string" && v.strategy ? v.strategy : "steady-basket");
 /** A quote of his standing orders that ends at a word. */
 export const opening = (text: string, most = 64): string => { const flat = text.replace(/\s+/g, " ").trim(); return flat.length <= most ? flat : `${flat.slice(0, most).replace(/[\s,.;:]+\S*$/, "")}…`; };
@@ -73,6 +76,7 @@ export function tell(line: LineId, f: Facts, say: Speak): Tale | null {
     case "basket": { const names = strings(f.v.basketSymbols); return names.length > 4 ? { word: "basket_sN", gold: say("basket_vN", { n: names.length }) } : { word: "basket_s", gold: list(names, say) }; }
     case "token": { const own = (Array.isArray(f.v.customTokens) ? f.v.customTokens : []) as { symbol: string }[]; return own.length ? { word: "token_s1", gold: own.length > 3 ? say("basket_vN", { n: own.length }) : list(own.map((t) => t.symbol), say) } : { word: "token_s0", gold: say("token_v0") }; }
     case "chats": { const n = Array.isArray(f.v.telegramAllowlist) ? f.v.telegramAllowlist.length : 0; return n === 0 ? { word: "chats_s0", gold: say("chats_v0") } : { word: "chats_s1", gold: n === 1 ? say("chats_v1") : say("chats_vN", { n }) }; }
+    case "level": { const at = levelNow(f.v); return at ? { word: "level_s", gold: say(`level_${at}` as Word) } : { word: "level_s0", gold: say("level_hand") }; }
     case "every": { const n = num(f, "telegramNotifyEveryMin"); return n > 0 ? { word: "every_s", gold: say("every_v", { n }) } : { word: "every_s0", gold: say("every_v0") }; }
     case "digest": return { word: "digest_s", gold: hourText(f.hosted ? hereHour(num(f, "telegramDigestHour"), f.offsetMin) : num(f, "telegramDigestHour")) };
     case "chatty": { const k = String(f.v.telegramGroupsChattiness ?? "normal"); return { word: "chatty_s", gold: say(k === "quiet" ? "chatty_quiet" : k === "chatty" ? "chatty_chatty" : "chatty_normal") }; }

@@ -9,9 +9,9 @@ import { Arrow, Flip, Gold, Pegs, Quill } from "../../kit";
 import { figureText, keptOf, notchText, shownOf } from "./figures";
 import { useTent } from "./form";
 import { unreadable } from "./keep";
-import { isWay, levelChanges, WAYS } from "./reads";
+import { isWay, onlyGuards, WAYS } from "./reads";
 import { lineOf, type LineId } from "./table";
-import { wayOf } from "./tell";
+import { levelNow, wayOf } from "./tell";
 import type { Word } from "./words";
 
 /** A figure: pulled along the arrow, or written beside it. Its zero, where zero means something of its own, is a word. */
@@ -35,9 +35,8 @@ export function ContractLine({ id }: { id: LineId }) { const { form, f, put, bus
 
 /** How bold he is: one of three belts, or none of them when somebody set the six by hand. */
 export function Level() {
-  const { f, put, busy, say } = useTent(), way = wayOf(f.v), moves = levelChanges(way), now = levelNow(f.v), all = useMemo(() => (["careful", "balanced", "bold"] as const).map((id) => ({ id, label: say(`level_p${id}`) })), [say]);
+  const { f, put, busy, say } = useTent(), way = wayOf(f.v), now = levelNow(f.v), all = useMemo(() => (["careful", "balanced", "bold"] as const).map((id) => ({ id, label: say(`level_p${id}`) })), [say]);
   return <><Pegs options={all} value={now} label={say("level_n")} disabled={busy} onPick={(id) => { const to = RISK_PROFILES[id as RiskLevel].settings as unknown as Record<string, number>; for (const [key, v] of Object.entries(to)) put(key, v); }} />
-    {!now && <p className="s-means">{say("level_s").replace("{v}", say("level_hand"))}</p>}<p className="s-means">{moves.length <= 2 ? say("level_only") : say("level_m")}</p><p className="s-means">{say("level_two")}</p></>;
+    <p className="s-means">{onlyGuards(way) ? say("level_only") : say("level_m")}</p><p className="s-means">{say("level_two")}</p></>;
 }
-export function levelNow(v: Readonly<Record<string, unknown>>): RiskLevel | null { for (const id of ["careful", "balanced", "bold"] as const) { const to = RISK_PROFILES[id].settings as unknown as Record<string, number>; if (Object.entries(to).every(([k, n]) => Number(v[k]) === n)) return id; } return null; }
 

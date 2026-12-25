@@ -17,8 +17,8 @@
  * so he added the token, saved, re-signed, and still had an agent that traded
  * only stocks, having done everything he was told.
  *
- * `Proposals.tsx` had always done both in one click. This is that, for the
- * manual path, with the choice left visible rather than assumed — because the
+ * A yes to a coin the agent asks for had always done both in one click
+ * (world/logic/useProposals.ts). This is that, for the manual path, with the choice left visible rather than assumed — because the
  * rule it respects is deliberate: "a token added to be tracked must not start
  * being bought on its own" (strategies/registry.ts). That protects an owner from
  * the PLATFORM widening what gets bought. A person typing forty-two hex
