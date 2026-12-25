@@ -4594,12 +4594,24 @@ async function main() {
     // judged against a reading that is already out of date: the next check reads
     // both sides again.
     if (scan?.writesAtRead !== undefined && scan.writesAtRead !== ledgerWrites) return "held";
+    // ...AND ONE THAT LANDS WHILE THIS CHECK READS THE CHAIN is the next check's
+    // to find: the interval it opens is counted from here, not from this look's
+    // end, where its row is already written and its money is not in this cash.
+    const writesAtLook = ledgerWrites;
     // WHAT THIS LOOK LEAVES FOR THE NEXT ONE, whoever takes it (store.ts
     // CashLook): written with the money it books, or at its end when it books
     // none. Only ever a reading whose whole change is explained.
     const look = scan?.cashReadAt === undefined ? undefined : { cashUsdg6: cashUsdg, readAt: scan.cashReadAt };
-    /** The same, with where the receipt of whatever moves after it can lie. */
-    const lookFrom = (head: bigint | null) => look && { ...look, receiptsFrom: receiptsFrom({ baselineHead: head, floor: receiptFloor }) };
+    /**
+     * The same, with where the receipt of whatever moves after it can lie. NONE
+     * ONCE THE BOOKS ARE IN DOUBT: this cash then holds money nobody could
+     * explain, and a start that took it as explained would forget the doubt and
+     * charge a fee on the owner's own deposit. (One's own install books what it
+     * cannot explain, so there its look always goes with the booking.)
+     */
+    const lookFrom = (head: bigint | null) =>
+      (accounting.contributionsDoubted && accounting.openingBalanceLicence !== "self-hosted-local" ? undefined : look) &&
+      { ...look!, receiptsFrom: receiptsFrom({ baselineHead: head, floor: receiptFloor }) };
     const record = async (
       deltaUsdg: bigint,
       why: string,
@@ -5206,7 +5218,7 @@ async function main() {
     lastCashUsdg = cashUsdg;
     baselineSince = listedAt;
     baselineUnattributed = false;
-    ledgerWritesAtSnapshot = ledgerWrites;
+    ledgerWritesAtSnapshot = writesAtLook;
     // The next receipt window starts from this look's head (less its margin).
     // A head that did not read keeps the older one: a lower start only widens
     // the window, and the floor still bounds it.

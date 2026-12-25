@@ -401,7 +401,7 @@ describe("what moved while no worker ran, by all its receipts together", () => {
     await assert.rejects(together(chain([came, went]), 30_000_000n), /no room for the second/);
     exec("DROP TRIGGER fail_second");
     assert.deepEqual(stood, [["booked", 50_000_000n]]);
-    assert.equal(await store.lastKnownCashReading(ACCOUNT), null, "the reading goes with the last of them");
+    assert.deepEqual(await store.lastKnownCashReading(ACCOUNT), { cashUsdg: Number(LOOK.cashUsdg6) / 1e6 + 20, at: LOOK.readAt }, "the money as it was before what is still to be booked");
     assert.equal(await peak(), 150);
     assert.equal((await together(chain([came, went]), -20_000_000n)).kind, "booked");
     assert.deepEqual(stood, [["booked", -20_000_000n]]);

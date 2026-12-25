@@ -87,7 +87,7 @@ export function worker(o) {
   let capitalPeakDirty = false;
   const admission = { level: "trade" };
   const accounting = { openingBalanceLicence: o.hosted ? "resume" : "self-hosted-local", contributionsKnown: true, contributionsDoubted: false, why: "" };
-  const doubtContributions = (why) => { accounting.contributionsKnown = false; accounting.why = why; };
+  const doubtContributions = (why) => { accounting.contributionsKnown = false; accounting.contributionsDoubted = true; accounting.why = why; };
   const setTruth = () => { accounting.contributionsKnown = true; accounting.why = ""; };
   const readInitialCapital = null, bookInitialCapital = null;
   let initialCapitalLicence = null;
@@ -193,14 +193,18 @@ function account() {
 /**
  * `widest`: the most blocks the address in use takes in one question; `own`: the
  * chain's own node is asked for transfers over a stop, and takes them all;
- * `silent`: how many questions about transfers go unanswered.
+ * `silent`: how many questions about transfers go unanswered; `meanwhile`: what
+ * lands while the next of them is under way.
  */
-const CHAIN = { widest: null as bigint | null, own: false, silent: 0, asked: 0, head: 1_000_000n, logs: [] as { address: string; topics: string[]; data: string; blockNumber: bigint; transactionHash: string; logIndex: number }[] };
+const CHAIN = { widest: null as bigint | null, own: false, silent: 0, asked: 0, meanwhile: null as (() => Promise<void>) | null, head: 1_000_000n, logs: [] as { address: string; topics: string[]; data: string; blockNumber: bigint; transactionHash: string; logIndex: number }[] };
 type Account = ReturnType<typeof account>;
 
 type Asked = { address: string; fromBlock: bigint; toBlock: bigint; topics: (string | string[] | null)[] };
 const wideLogs = async (a: Asked) => {
   CHAIN.asked += 1;
+  const during = CHAIN.meanwhile;
+  CHAIN.meanwhile = null;
+  await during?.();
   if (CHAIN.silent > 0) { CHAIN.silent -= 1; throw new Error("the node has no answer"); }
   return CHAIN.logs.filter((l) => eq(l.address, a.address) && l.blockNumber >= a.fromBlock && l.blockNumber <= a.toBlock &&
     a.topics.every((t, i) => t === null || t === undefined || [t].flat().some((x) => eq(x, l.topics[i] ?? "0x"))));
@@ -464,6 +468,45 @@ describe("what the last look settled is where the next worker starts", () => {
       }
       assert.deepEqual(await a.money(), { put: 100, peak: 100, fees: [] });
     }
+  });
+
+  it("hosted, a check that could not explain the money leaves no reading that says it did", async () => {
+    for (const later of [0, 50]) {
+      const a = await running(true);
+      // A ledger from before readings were kept: the equity row alone.
+      db.prepare("DELETE FROM cash_looks WHERE agent_id = ?").run(a.on.id);
+      await a.stopped(1, 500);
+      await a.restart();
+      await a.tick({ order: true }); // it looks, doubts, and writes no mark
+      assert.equal(a.p.accounting.contributionsKnown, false);
+      const looks = () => (db.prepare("SELECT COUNT(*) AS n FROM cash_looks WHERE agent_id = ?").get(a.on.id) as { n: number }).n;
+      assert.equal(looks(), 0);
+      if (later) {
+        // Nor does a deposit that is booked by its receipt in the same process.
+        a.on.owner(later);
+        await a.tick({ order: true });
+        assert.equal((await a.money()).put, 100 + later, "what can be explained is booked");
+        assert.equal(looks(), 0, "with no reading beside it");
+      }
+      await a.restart();
+      await a.ticks(2);
+      assert.equal(a.p.accounting.contributionsKnown, false, "the next start doubts as well");
+      assert.equal(a.warned().length, 1);
+      assert.deepEqual((await a.money()).fees, []);
+    }
+  });
+
+  it("hosted, a worker that ends between two receipts of one stop leaves the rest to the next", async () => {
+    const a = await running(true);
+    await a.stopped(1, 50, 20);
+    await a.restart();
+    db.exec("CREATE TRIGGER ends BEFORE INSERT ON flows WHEN NEW.amount_usdg = 20 BEGIN SELECT RAISE(ABORT, 'ended'); END");
+    try { await a.tick(); } finally { db.exec("DROP TRIGGER ends"); }
+    assert.equal((await a.money()).put, 150, "the first stands");
+    await a.restart();
+    await a.ticks(2);
+    known(a, "the rest is found alone");
+    assert.deepEqual(await a.money(), { put: 170, peak: 170, fees: [] });
   });
 
   const doubts = async (a: Awaited<ReturnType<typeof agent>>, why: string) => {
@@ -873,6 +916,34 @@ describe("an order that lands after a check has read the money", () => {
       await a.ticks(3);
       assert.deepEqual(await a.money(), { put: put + 200, peak: put + 200, fees: [] }, `${what}, then a deposit`);
     }
+  });
+
+  it("nor when it lands while the check reads the chain", async () => {
+    for (const [what, order, put] of [
+      ["a buy", (a: Awaited<ReturnType<typeof agent>>) => a.buy(25), 150],
+      ["a transfer home", (a: Awaited<ReturnType<typeof agent>>) => a.sendHome(30), 120],
+    ] as const) {
+      const a = await agent();
+      a.on.owner(100);
+      await a.ticks(2);
+      a.on.owner(50);
+      CHAIN.meanwhile = () => order(a);
+      await a.tick();
+      assert.equal(CHAIN.meanwhile, null, "it landed while the check read the receipts");
+      await a.ticks(3);
+      assert.equal((await a.money()).put, put, what);
+      if (what === "a buy") assert.deepEqual((await a.money()).fees, [], what);
+    }
+    // And with nothing to book: a purchase whose row is written while the head is asked for.
+    const b = await agent();
+    b.on.owner(100);
+    await b.ticks(3);
+    let bought: Promise<void> | null = null;
+    await b.tick({ duringLook: () => { bought ??= b.buy(25); } });
+    await bought;
+    assert.ok(bought, "it landed during the look");
+    await b.ticks(3);
+    assert.deepEqual(await b.money(), { put: 100, peak: 100, fees: [] });
   });
 
   it("nor while the agent practises", async () => {

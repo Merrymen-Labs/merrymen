@@ -176,9 +176,9 @@ export async function bookInferredReceipt(
  *
  * In the order they happened, each with both peaks in a transaction of its own.
  * `afterEach` hears of one as soon as it stands, with what it moved, so a look
- * that is asked again asks for the rest only. The cash reading goes with the
- * last: a worker that ends before it starts from the older one, and there one
- * already booked is no longer part of the sum, so nothing is booked twice.
+ * that is asked again asks for the rest only. Each leaves a cash reading with
+ * it, the money less what is still to be booked: a worker that ends between two
+ * of them starts from there, and finds the rest by the receipts that are left.
  */
 export async function bookReceiptsTogether(
   scan: Parameters<typeof findTransferFlows>[0],
@@ -205,7 +205,15 @@ export async function bookReceiptsTogether(
       why: `${flows.length} capital transfer(s) in ${blocksOf(scan)} moved ${sum} micro-USDG, and the change is ${accounting.deltaUsdg6}`,
     };
   }
-  for (const [i, flow] of flows.entries()) {
+  let left = sum;
+  for (const flow of flows) {
+    left -= moved(flow);
+    // EACH LEAVES THE CASH WITHOUT WHAT IS STILL TO BE BOOKED, and where to look
+    // for it: a worker that ends between two of them finds the rest on its next
+    // start, and not the whole change with a part of it already on the books.
+    const look = accounting.look && (flow === flows.at(-1)
+      ? accounting.look
+      : { ...accounting.look, cashUsdg6: accounting.look.cashUsdg6 - left, receiptsFrom: scan.fromBlock });
     const booked = await bookCapitalFlow({
       agentId: accounting.agentId,
       direction: flow.direction,
@@ -216,7 +224,7 @@ export async function bookReceiptsTogether(
       logIndex: flow.logIndex,
       mode: "live",
       chainId: scan.chainId,
-    }, i === flows.length - 1 ? accounting.look : undefined);
+    }, look);
     if (booked.kind === "refused") return { kind: "unmatched", why: `the receipt ${flow.txHash} could not be booked: ${booked.why}` };
     await accounting.afterEach({ kind: booked.kind, flow }, moved(flow));
   }

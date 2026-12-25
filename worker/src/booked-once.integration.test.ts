@@ -429,7 +429,7 @@ describe("index.ts, in the order that lets a process end anywhere", () => {
     assert.match(flows, /const look = scan\?\.cashReadAt === undefined \? undefined : \{ cashUsdg6: cashUsdg, readAt: scan\.cashReadAt \};/);
     // And with it, where the receipt of whatever moves after it can lie: above
     // every block an inferred booking may stand for, this look's own included.
-    assert.match(flows, /const lookFrom = \(head: bigint \| null\) => look && \{ \.\.\.look, receiptsFrom: receiptsFrom\(\{ baselineHead: head, floor: receiptFloor \}\) \};/);
+    assert.match(flows, /const lookFrom = \(head: bigint \| null\) =>\s*\(accounting\.contributionsDoubted && accounting\.openingBalanceLicence !== "self-hosted-local" \? undefined : look\) &&\s*\{ \.\.\.look!, receiptsFrom: receiptsFrom\(\{ baselineHead: head, floor: receiptFloor \}\) \};/);
     assert.match(flows, /await bookUnloggedFlow\(\{[\s\S]{0,600}?\}, lookFrom\(receiptHead\)\);/);
     assert.equal(flows.match(/flowBookedForTx: \(txHash\) => hasFlowForTx\(agentId, txHash\),\s*look: lookFrom\(head\),/g)?.length, 2);
     assert.match(flows, /await bookInitialCapital\(agentId, capital, look\);/);
