@@ -130,7 +130,7 @@ export class Painted implements World {
       if (v.y > 0) { page(); const g = p.createLinearGradient(0, v.y, 0, v.y + Math.min(90, h * v.k * 0.3)); g.addColorStop(0, "#000"); g.addColorStop(1, "rgba(0,0,0,0)"); p.globalCompositeOperation = "destination-out"; p.fillStyle = g; p.fillRect(0, v.y - 1, W, Math.min(90, h * v.k * 0.3) + 1); p.globalCompositeOperation = "source-over"; }
       const s = this.shown; if (s && s.name === v.name) this.people(p, s.all, im, inside);
     }
-    page(); this.o.onSky?.({ sunX: r.x + r.w * 0.67, sunY: r.y + r.h * 0.52, up: L.up, down: L.down, side: 0 }); for (const f of [...this.subs]) f();
+    page(); const sun = v.still.sun; this.o.onSky?.({ sunX: sun ? v.x + sun[0] * v.k : r.x + r.w * 0.67, sunY: sun ? v.y + sun[1] * v.k : r.y + r.h * 0.52, up: L.up, down: L.down, side: 0 }); for (const f of [...this.subs]) f();
     if (this.shown?.all.some((q) => q.came)) requestAnimationFrame(() => { if (!this.off) this.draw(); });
   }
   private people(p: CanvasRenderingContext2D, all: readonly Here[], land: HTMLImageElement, inside: () => void) {
