@@ -272,8 +272,8 @@ class Soil implements Corner {
     })());
   }
   private carried: (() => void) | null = null; private flare = 0; private onRope = false;
-  /** A finger touched something: it answers. */
-  poke(id: string) { if (id === "chest") { this.hop.v += 1.1; this.flare = Math.max(this.flare, 0.5); } else if (id === "eth") this.purseK.v += 5; else if (id === "basket") this.basketS.push(3, 1); else if (id === "keys") this.keyS.push(5); else if (id === "mole") { this.moleK.to = 0; this.moleIn = 8; } else for (const l of this.lanterns) l.sw.push(2.4); }
+  /** A finger is on something: it answers. `drop:usd`, `drop:eth` and `drop:coin` let a sack fall, see `drop`. */
+  poke(id: string) { if (id.startsWith("drop:")) this.drop(id.slice(5) as "usd"); else if (id === "chest") { this.hop.v += 1.1; this.flare = Math.max(this.flare, 0.5); } else if (id === "eth") this.purseK.v += 5; else if (id === "basket") this.basketS.push(3, 1); else if (id === "keys") this.keyS.push(5); else if (id === "mole") { this.moleK.to = 0; this.moleIn = 8; } else for (const l of this.lanterns) l.sw.push(2.4); }
 
   /** What he does when he has come to a place. */
   private *acts(me: Actor): Script {
