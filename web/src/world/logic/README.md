@@ -877,3 +877,201 @@ The limits for one buy, for a day, for the loss and for how long are in the sign
 - `ignored` in the answer names keys nobody took. The hook does not hand it out.
 - The agent goes by the new settings from its next look on, not at once.
 - `SETTINGS_CATALOG` in `packages/core/src/settings-catalog.ts` has for most keys a short label, the words people use for it, its range, what 0 means, and who may change it (`route`: `"chat"` from the talk or Telegram, `"dashboard"` only on a page). Search in it for "Find a setting", and in the tables here for the rest: `agentBrief`, `discoveryFocus`, the AI provider and its models, the three X switches, `xVoice`, the addresses, the lists of the computer and the keys of an own machine are not in it.
+
+---
+
+### The Perps hut: which picture, and when
+
+It is a practice account of its own: simulated money, a wallet beside the first one, a permission that cannot spend on the chain. Say that once, on the plank over the door ("Paper", with "Simulated trading. No real funds are used."). `offered` is the `perps` that the app is given by the server. The address chooses the picture (`place.ts` knows them all), and today this is asked in this order:
+
+| Address | Picture | While Perps is not offered |
+|---|---|---|
+| `/withdraw?wallet=perps` | getting money out: `useRecover` for `"perps"`. "The paper book holds simulated funds. If real assets reached this separate account, recover them with its owner wallet. Recovery remains available when paper Perps is switched off." | **the same, always** |
+| `/grant?wallet=perps`, `/create?for=perps` | the permission: `usePerpsGrant` | the same picture; it signs nothing, and Stop still works |
+| `/settings?wallet=perps` | `usePerpsSettings` | the same picture; only "Switch entries off" works |
+| `/deposit?wallet=perps` | "No deposit needed. Real-money perpetual trading and funding are not enabled. Your practice book uses simulated USDG." | the same |
+| everything else | the desk: `usePerpsDesk` | "Perps is not available here", and the way to `/withdraw?wallet=perps` |
+
+The code of an invited person is a page of its own, `/perps/join`. "Get money out of Perps" is on every one of these pictures.
+
+---
+
+### `usePerpsDesk`: the Perps desk
+
+`usePerpsDesk({ state })`. `state` is `usePerpsAccount()` (`terminal/usePerpsAccount`): who this is, their Perps wallet and the worker's report, read every 30 seconds while the page can be seen. Call that one above, and the desk under a `key`:
+
+```tsx
+function PerpsHut() {
+  const state = usePerpsAccount();
+  return <>
+    <Desk key={perpsDeskKey(state)} state={state} />
+    {(state.account || state.error) && <StopAll session={state.account?.session ?? null} onDone={state.refresh} />}
+  </>;
+}
+```
+
+Both halves matter. With the key, one wallet's question and answer never stand over another's. And what stops all agents (`useStopAll`) is drawn outside it, because its own refresh starts the desk anew and its answer would be lost.
+
+| `phase` | Draw |
+|---|---|
+| `"checking"` | shapes, "Checking connection" |
+| `"unread"` | `error`, `role="alert"`, and Refresh (`refresh`, off while `busy`). No figure, no book: a failed reading clears what was there |
+| `"signed-out"` | signing in (`onDone` is `refresh`). "Sign in to manage your account. Trading access is approved by an administrator." "Have an access code?" goes to `/perps/join` |
+| `"needs-setup"` | "Request access" to `/perps/join`, "Already approved? Set up wallet" to `/create?for=perps` |
+| `"connected"` | the account and the book |
+
+**The account** (only when `hasAccount`)
+
+| Name | Type | What it is |
+|---|---|---|
+| `report` | `PerpsReport \| null` | The worker's own words. Null: every figure below is "Not reported", never 0 |
+| `report.collateralMicro`, `report.openNotionalMicro` | text of millionths, or null | Draw through `perpsMoney(…)` from `terminal/perps-client`, which knows null |
+| `report.stopsMissing` | `number` | Positions without a stop. More than 0 is bad news |
+| `report.entriesHalted` | `boolean` | "Close all has halted new entries. An explicit practice reset is required to start a new book." |
+| `report.incident` | `boolean` | "The worker reports an incident. Review its status before changing the book.", `role="alert"` |
+| `report.blocker` | `string \| null` | "Entry status: …" |
+| `report.mode`, `report.venueReadAt`, `report.protectAt` | text, two times in ms or null | Behind a fold: "Worker rail", "Venue report", "Protection checked". Null is "not reported" |
+| `account.status` | | "Worker heartbeat": `heartbeatUnread` "could not be read"; else `workerAliveAt`, seconds, null "not reported". `workerStale === true`: "This worker is overdue; its report may be stale." |
+| `accountKey` | `string \| null` | The Perps account's address, whole |
+
+**The book:** `bookPhase`
+
+| `bookPhase` | Draw |
+|---|---|
+| `"loading"` | "Loading the worker's report…" |
+| `"not-said"` | "The worker has not reported its book yet. This does not mean there are no positions." |
+| `"unreadable"` | "The book could not be read. Positions and balances are unknown." |
+| `"empty"` | "No positions in this report." |
+| `"positions"` | `report.positions`: `market`, `side`, `baseAmount`, `leverage` (null "Unknown"), `entryPrice`, `markPrice`, `marginMicro`, `unrealizedMicro`, `stopTrigger`, `liqPrice`. A null is "Not reported" |
+
+**What was recorded:** `activityPhase` is `"failed"` (`data.activityError`), `"loading"`, `"unreadable"` ("Activity could not be read. An empty list would not be evidence of no trades."), `"empty"` ("No recorded fills or funding in the last 30 days.") or `"items"`. An item of `data.activity.items` is a fill (`timeMs`, `market`, `effect`, `side`, `sizeExact`, `priceExact`, `feeMicro`, `realizedMicro`) or funding (`paymentMicro`). Under the list, when they hold: `data.activity.unknownRows` "… rows could not be interpreted.", `data.activity.truncated` "Only the latest activity is shown." `ledgerView`, `setLedgerView`: which of the two lists is open.
+
+**The market**
+
+| Name | Type | What it is |
+|---|---|---|
+| `market`, `setMarket`, `symbol` | `"BTC-PERP"`, function, `"BTC"` | One of `LIGHTER_MARKETS_V1` (`@merrymen/core`) |
+| `windowKey`, `setWindow`, `windowLabel` | `"24h" \| "7d" \| "30d"`, function, `"24H"` | |
+| `chartPhase` | `"failed" \| "shown" \| "unavailable" \| "loading"` | `"failed"`: `data.chartError`. `"unavailable"`: "Market history is unavailable while your account is being verified." |
+| `chart` | `ChartResponse \| null` | For `usePerpsChart({ data: chart })`. Only of this market and this window |
+| `summary` | `{ last, high, low, changePct } \| null` | "Last candle", "24H window change", "Window high", "Window low". `last` is a candle that is over: never call it the price now |
+
+**Closing, and starting over**
+
+| Name | Type | What it is |
+|---|---|---|
+| `askClose(market)`, `askCloseAll()`, `askReset()` | functions | Each only opens the question. Off while `actionsBlocked`. Only when `hasAccount` |
+| `review` | `{ account, action } \| null` | The question. `action.kind` is `"close"` (with `market`), `"close-all"` (with `unread`) or `"reset"` |
+| `reviewPanel` | ref | On the element that holds the question, with `tabIndex={-1}`, `role="region"` and a name. The focus goes there by itself |
+| `confirm()`, `cancelReview()` | functions | "Confirm practice action" and "Cancel", both off while `sending` ("Sending…") |
+| `message` | `string` | What to say now, `role="status"` |
+| `command` | `{ id, state, kind } \| null` | What was asked for. Show the `id`: "Command reference" |
+
+1. The question comes whole before the press, with the address `review.account.status.grant?.smartAccount`.
+   - close: "Close X?", "The worker attempts the exit using its current book and prices. This is a request, not a guaranteed fill."
+   - close all: "Close all practice positions and halt entries?", the same sentence, and when `action.unread` also "The report is unreadable. Close all asks the worker to close every book it holds; this build supports paper only." It stays possible when the book cannot be read.
+   - start over: "Reset this practice book?", "This starts a new simulated accounting epoch, clears practice positions and lifts the Close-all entry halt. Recorded history remains. It does not change your Spot book or enable live trading."
+2. `confirm()` reads the account again, compares it with the one in the question, and sends once. A lost answer is said as unknown ("It may still run."). Never offer it a second time by yourself.
+3. Then the worker is asked every five seconds, and `message` follows: queued, running, done with its own words, or expired. "Queued" is not "closed". A position goes when a later `report` no longer has it, never on the press.
+
+---
+
+### `usePerpsGrant`: the Perps permission
+
+`usePerpsGrant({ offered, signer })`. `signer` is the wallet that signs, or null. A hook cannot be called sometimes, so it takes two small components:
+
+```tsx
+const Permission = (p: { offered: boolean }) => PRIVY_BETA ? <WithPrivy {...p} /> : <Paper {...p} signer={null} />;
+const WithPrivy = (p: { offered: boolean }) => <Paper {...p} signer={usePrivyOwner()} />;
+```
+
+`PRIVY_BETA` is in `terminal/HostedControls`, `usePrivyOwner` in `terminal/usePrivyOwner`.
+
+There is no single phase. Draw, in this order, whatever holds:
+
+| When | Draw |
+|---|---|
+| always | "A separate account owned by your protected signing wallet. This paper permission cannot spend on-chain. No deposit or live trading is required.", and the way to `/perps/join`: "Your invitation requests access; an administrator must approve it." |
+| `!offered` | "Paper Perps creation and renewal are disabled on this server. Withdrawal and recovery remain available." Fields and buttons are there, and off |
+| `reading && !account` | "Checking your wallet…" |
+| `readError` | the sentence, `role="alert"` |
+| `signedOut` | signing in, `onDone` is `refresh`. Nothing below it but the way out |
+| `account && !signedOut && !signer` | "Your protected signing wallet is not ready." and "Sign in with the account that owns this wallet and wait for it to become ready.", without `PRIVY_BETA` "Protected wallet sign-in is not configured on this installation." |
+| `saved` | its account (`saved.smartAccount`), its owner, "Permission expires …" (`saved.expiresAt`, seconds) |
+| `account && !signedOut` | the five limits, `RENEW_EVERY_TIP` (`@merrymen/core`), the monthly offer, the box, the button |
+| `retryOffered` | "Retry saved permission activation": `activate()`, off while `cannotActivate` |
+| `stopPending` | "A stop is waiting for its answer. Creating, renewing and activating a permission resume when it arrives." |
+| `status`, `message` | both `role="status"`. `status` is the step it is at, `message` how it ended |
+| always | the way to `/withdraw?wallet=perps` |
+| `account \|\| readError` | what stops all agents, with `onSend={stopSent}`: from that press on, the key shown here is not offered again |
+
+| Name | Type | What it is |
+|---|---|---|
+| `caps`, `typeCap(key, typed)` | text per limit, function | Off while `busy \|\| !offered` |
+| `CAP_FIELDS` | `[key, words, least, most][]` | `perTradeUsdg` 1 to 100,000 (starts at 25), `dailyUsdg` 1 to 100,000 (100), `expiryDays` 1 to 90 (30), `maxDrawdownPct` 1 to 50 (10), `maxOpsPerDay` 1 to 10,000 (48). When renewing they start as they were signed |
+| `offerMonthly`, `monthlyNote`, `monthlyChosen`, `renewMonthly()` | `boolean`, `string`, `boolean`, function | Only when the signed one is shorter than a month. The press changes the days in the field and nothing else; off while `busy \|\| !offered \|\| monthlyChosen` |
+| `ack`, `setAck` | `boolean`, function | The box. First: "I understand this is simulated trading and my sign-in controls the separate Perps wallet." Renewing: "I want to replace this Perps permission with the limits above. Recovery access stays with the same owner." |
+| `sign()`, `cannotSign`, `busy` | function, `boolean`, `boolean` | One button: "Create Perps wallet", with `saved` "Renew Perps permission", while it runs "Working…" |
+| `savedRead` | `boolean` | This browser's own copy was looked for. Until then `cannotSign` holds: a first one is not made before we know that there is none |
+
+**What `sign()` does, in this order.** `status` names the steps as they come; show those words, make up none:
+
+1. It asks whether practice Perps is offered here, reads the account again and checks the five limits.
+2. The wallet that signs must own what is saved, and what is saved must be what the server has.
+3. Renewing: the new permission is tried out, and the fee for ending the old one is looked for, before anything is stopped. Then the first questions once more.
+4. The old one is copied for getting money out and marked as replaced, then stopped, then ended on the chain, where it needs that.
+5. Only now the new one is signed, saved and handed over, and before the handing over everything is asked again.
+
+- A stop pressed anywhere in this tab ends it at once. So does another login, another wallet or leaving the page.
+- If it fails after step 4, `message` begins with "The old Perps permission was stopped. Its saved recovery record was kept." Show all of it.
+- "Permission activated" is said by `message` and by nothing else. It may also say that the permission is signed and saved but its activation is not confirmed; then `retryOffered`.
+- Never take this component away, and never give it a new `key`, while `busy`. Hold the page with the frame's `lock(…)`.
+
+---
+
+### `usePerpsSettings`: the Perps settings
+
+`usePerpsSettings({ offered })`. A store of its own, not the pack's, and each press saves at once.
+
+| When, in this order | Draw |
+|---|---|
+| always | "Settings apply only to your Perps wallet. Leverage magnifies simulated gains and losses. The signed grant remains an additional limit." |
+| `accountError` | the sentence, `role="alert"` |
+| `signedOut` | signing in, `onDone` is `refresh` |
+| `!account && !accountError` | "Loading your account…" |
+| `offOnly` | only "Switch entries off": Perps is not offered and the settings did not read, and the way off is still there |
+| `ours` | the settings. Null: none are shown, also not somebody else's |
+| `message` | `role="status"` |
+| always | "Reload settings": `reload()`, off while `busy` |
+
+| Name | Type | What it is |
+|---|---|---|
+| `ours.values` | what was saved | `perpsEnabled`: "New entries: enabled" or "off". `perpsDriver`: which rules |
+| `save(true)` | function | "Enable entries". Off while `busy \|\| !offered \|\| ours.values.perpsEnabled === true`. Sends the switch and the chosen rules, nothing typed |
+| `save(false)` | function | "Switch entries off". Off **only** while `busy`. Whatever else is broken, this stays |
+| `save()` | function | "Save risk settings": the markets, the rules if changed and the figures that were typed. Off while `busy \|\| !offered`. "Saving risk settings never switches entries back on. Close all's halt is lifted only by an explicit practice reset." |
+| `driver`, `setDriver` | `string`, function | `"perp-trend"` "Deterministic trend rules", `"manual"` "Manual — no automatic entries". Any other saved one is shown as "Unsupported stored driver" and cannot be chosen |
+| `markets`, `toggleMarket(key, on)` | `string[]`, function | "Markets the worker may open", out of `LIGHTER_MARKETS_V1` |
+| `text`, `typeField(key, typed)` | what was typed, function | In the field stands `text[key] ?? String(ours.values[key] ?? SETTINGS_DEFAULTS[key])` |
+| `message` | `string` | Why it was not saved, or what was |
+
+After every save that was taken the settings are read again. Two things follow. `message` is emptied together with the old reading, so keep the last sentence yourself if it is to be read. And figures that were typed but not saved are gone after `save(true)` and `save(false)`: keep "Enable entries" away while `Object.keys(text).length > 0`, or say it before. Never keep "Switch entries off" away.
+
+The ten figures are `FIELDS` (`[key, words]`), their limits `PERPS_NUM_BOUNDS` (`@merrymen/core`):
+
+| Key | Today's words | Default · allowed |
+|---|---|---|
+| `perpsMaxLeverage` | "Maximum leverage" | 2 · 1 to 10 |
+| `perpsPerTradeUsdg` | "Maximum opening notional (USDG)" | 25 · 10 to 100,000 |
+| `perpsMaxOpenNotionalUsdg` | "Total open notional limit (USDG)" | 50 · 10 to 100,000, not less than one trade |
+| `perpsMaxCollateralUsdg` | "Collateral limit (USDG)" | 30 · 5 to 100,000 |
+| `perpsMaxOpensPerDay` | "Maximum opens per day" | 4 · 1 to 50 |
+| `perpsStopLossPct` | "Stop distance (% of price)" | 5 · 1 to 25 |
+| `perpsTakeProfitPct` | "Take-profit distance (%; zero means none)" | 0, none · 0 to 500 |
+| `perpsLiqBufferPct` | "Liquidation buffer (% of entry)" | 2 · 1 to 50 |
+| `perpsMaxSlippageBps` | "Maximum slippage (basis points)" | 50 · 5 to 300 |
+| `perpsStopSlipBps` | "Stop slippage (basis points)" | 200 · 50 to 450 |
+
+`perpsEnabled` is off, `perpsMarkets` are BTC-PERP and ETH-PERP, `perpsDriver` is `perp-trend` until somebody saves something else.
+
+**The server** (`PUT /api/settings?wallet=perps`) takes only these keys and names every other one in `ignored`. Switching off is never refused, even when the rest of the same save is. Switching on is refused when the settings were changed meanwhile (`expectedVersion`), without an administrator's yes, and after a stop. The hook knows all of it; what comes back is `message`.
