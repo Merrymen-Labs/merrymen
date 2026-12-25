@@ -44,6 +44,11 @@ const knownServerModules = new Set([
   // What signs a one-time challenge and a recovery ticket: node:crypto, read by
   // lib/auth and lib/recovery-ticket for the routes under app/api.
   path.join(SRC, "lib", "relay-secret.ts"),
+  // How often one caller may ask, for the routes under app/api: node:net and the
+  // session. What a page says about it is in lib/pace-words.ts.
+  path.join(SRC, "lib", "pace.ts"),
+  // Begins the coin list on a new server, for /api/health and /api/version.
+  path.join(SRC, "lib", "begin-list.ts"),
   // Async server-page wrapper: next/headers cookies and the hosted gate are
   // evaluated on the server before rendering the separate client children.
   path.join(SRC, "pilot", "PilotPage.tsx"),

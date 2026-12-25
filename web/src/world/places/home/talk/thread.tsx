@@ -5,6 +5,7 @@
  * button or an order. Either side may write in any language, whatever the page is in: `dir="auto"` keeps their order.
  */
 import { Fragment, memo, useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { SLOW_TALK } from "@/lib/pace-words";
 import type { ChatMessage } from "@/terminal/account";
 import { useOwner } from "../../../frame/frame";
 import { useNow } from "../../../frame/now";
@@ -54,7 +55,7 @@ export function Thinking({ name }: { name: string }) {
 const LOST: Record<string, Key> = { timeout: "lostSlow", "cut-off": "lostCut", network: "lostNet", server: "lostServer", unreadable: "lostUnread" };
 /** An answer that never came. Asked again are questions; an order that got no answer is never one of these. */
 function Lost({ m, onAgain, small }: { m: ChatMessage; onAgain?: () => void; small?: boolean }) {
-  const say = useWords("talk", HOMETALK), kind = m.failed ?? "server", head = kind === "no-llm" ? "noMind" : kind === "signed-out" ? "lapsed" : "lost", why = kind === "no-llm" ? say("noMindWhy") : kind === "signed-out" ? say("lapsedWhy") : LOST[kind] ? say(LOST[kind]!) : m.text;
+  const say = useWords("talk", HOMETALK), kind = m.failed ?? "server", fast = m.text === SLOW_TALK, head = fast ? "tooFast" : kind === "no-llm" ? "noMind" : kind === "signed-out" ? "lapsed" : "lost", why = fast ? say("tooFastWhy") : kind === "no-llm" ? say("noMindWhy") : kind === "signed-out" ? say("lapsedWhy") : LOST[kind] ? say(LOST[kind]!) : m.text;
   if (small) return <p className="t-line">{say(head)} {why}</p>;
   return <div className="t-answer"><Say as="p" size="l">{say(head)}</Say><Why>{why}</Why><p className="t-do">
     {kind === "no-llm" ? <Gold href="/settings#ai">{say("mind")}</Gold> : kind === "signed-out" ? <Gold href="/create">{say("signIn")}</Gold> : null}

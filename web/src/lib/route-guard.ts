@@ -32,6 +32,7 @@ export const NO_STORE_HEADERS = Object.freeze({ "Cache-Control": "private, no-st
  */
 export function perRouteLimiter(perMinute: number, now: () => number = Date.now) {
   const seen = new Map<string, number[]>();
+  let sweptAt = 0;
   return (key: string): { ok: true } | { ok: false; retryAfterSec: number } => {
     const t = now();
     const log = (seen.get(key) ?? []).filter((x) => x > t - 60_000);
@@ -41,8 +42,11 @@ export function perRouteLimiter(perMinute: number, now: () => number = Date.now)
     }
     log.push(t);
     seen.set(key, log);
-    // Bounded: a caller that went away is forgotten on its next miss or never.
-    if (seen.size > 10_000) {
+    // Bounded: callers that went away are let go of together, a few times a
+    // minute at most. Looking through ten thousand of them on every request
+    // would be the dearest part of it.
+    if (seen.size > 10_000 && t - sweptAt >= 15_000) {
+      sweptAt = t;
       for (const [k, v] of seen) if (!v.some((x) => x > t - 60_000)) seen.delete(k);
     }
     return { ok: true };

@@ -22,6 +22,7 @@ import { autonomyOf, LLM_PROVIDERS, SETTINGS_DEFAULTS, STOCK_TOKENS } from "@mer
 import type { SettingsView } from "@/app/api/settings/route";
 import { agentReplyResponse, type AgentChatBody } from "@/lib/agent-chat";
 import { sseEvent } from "@/lib/chat-stream";
+import { SLOW_DOWN, SLOW_ORDER, SLOW_TALK } from "@/lib/pace-words";
 import { Framed, OwnerIs } from "../world/frame/frame";
 import { NowIs } from "../world/frame/now";
 import { deafnessForTest } from "../world/kit/calm";
@@ -404,7 +405,7 @@ describe("when the reply does not come", () => {
   });
 
   it("AN ERROR THE ROUTE SENT AS JSON IS STILL THE SERVER'S, not a garbled answer", async () => {
-    for (const status of [500, 429]) {
+    for (const status of [500, 503]) {
       routes["POST /api/chat"] = () => json({ error: "boom" }, status);
       await ui.render(h());
       await settle();
@@ -412,6 +413,16 @@ describe("when the reply does not come", () => {
       await until(() => asked(`status ${status}?`).length === 1 && /My answer didn't get through\./.test(newest()), String(status));
       assert.doesNotMatch(text(), /boom|garbled|can't read/);
     }
+  });
+
+  it("MORE IN A MINUTE THAN THE TALK TAKES IS SAID AS THAT: what it was and when to ask again, never a number or a code", async () => {
+    routes["POST /api/chat"] = () => json({ error: SLOW_TALK, code: SLOW_DOWN }, 429);
+    await ui.render(h());
+    await settle();
+    await typeAndSend("one more?");
+    await until(() => asked("one more?").length === 1 && /That was a lot at once\.\s*Ask me again in a minute\./.test(newest()), "said");
+    assert.doesNotMatch(text(), /429|slow-down|didn't get through|lost my thread/);
+    assert.match(newest(), /Ask again/, "and the same question can be asked again with one touch");
   });
 
   it("A REJECTED KEY IS SAID AS ONE — no transcript, and nothing to ask again that cannot answer", async () => {
@@ -877,6 +888,19 @@ describe("an order's answer reaches the owner wherever they are", () => {
     await yes();
     await until(() => /That didn't go through: you already have an order waiting/.test(text()), "the refusal");
     assert.equal(buttons(YES).length, 1, "one press to ask again — never automatic");
+  });
+
+  it("MORE ORDERS IN A MINUTE THAN ARE TAKEN: the thread says that nothing was ordered, whole and alone, and the card stays", async () => {
+    routes["POST /api/chat"] = () => json({ reply: "Placing.", command: { id: "buy", args: { symbol: "TSLA", usdgAmount: 5 } } });
+    routes["POST /api/orders"] = () => json({ error: SLOW_ORDER, code: SLOW_DOWN }, 429);
+    await ui.render(h());
+    await settle();
+    await typeAndSend("buy");
+    await until(() => buttons(YES).length === 1, "the card");
+    await yes();
+    await until(() => /That was a lot at once\.\s*Nothing was ordered\. Ask me again in a minute\./.test(text()), "the refusal");
+    assert.doesNotMatch(text(), /didn't go through|429|slow-down/);
+    assert.equal(buttons(YES).length, 1);
   });
 
   it("A REFUSED SETTING IS NEVER CALLED DONE, and the route's reason is said", async () => {

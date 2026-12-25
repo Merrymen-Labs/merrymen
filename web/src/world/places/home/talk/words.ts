@@ -20,6 +20,7 @@ export const HOMETALK = {
   open: "Tell me what to do, or ask me anything.", openNot: "I'm not trading right now. Ask me why.", thinking: "{name} is thinking", stillThinking: "Still thinking.",
   copyLine: "Copy this answer", fix: "fix", fixLabel: "Put these words back on the line", askedAgain: "Ask again", signIn: "Sign in", mind: "Choose my mind", saidYes: "You said yes.",
   lost: "I lost my thread.", lostSlow: "I took too long to answer.", lostCut: "My answer broke off, and half an answer is none.", lostNet: "The connection dropped before my answer came.", lostServer: "My answer didn't get through.", lostUnread: "An answer came that I can't read.",
+  tooFast: "That was a lot at once.", tooFastWhy: "Ask me again in a minute.",
   noMind: "I have no mind to think with yet.", noMindWhy: "Choose one in Settings, then ask me again.", lapsed: "I can't hear you.", lapsedWhy: "Your sign-in has run out. Sign in, then ask me once more.",
   didBuy: "Bought {amount} of {coin}.", didSell: "Sold {amount} of {coin}.", didBuySome: "Bought {coin}.", didSellSome: "Sold {coin}.", inPractice: "In practice: {what}", openIt: "Open this trade", moreTrades: "and {n} more",
   spokenYes: "Touch the bow. I don't take a spoken yes.", writtenYes: "Touch the bow. I don't take a written yes.", leftIt: "All right. I left it.",
@@ -60,7 +61,7 @@ export const HOMETALK = {
   checked: "Trading is paused while my books are checked. I can't take an order now.", noAgent: "There is nobody here to do it yet. {make}.", make: "Make your agent",
   ended: "My permission has ended, so I can't place this. {renew}.", renew: "Renew it", stoppedNow: "I'm stopped. I can't place this until you start me again.",
   practice: "This is practice. No real money moves.", quietNow: "I've been quiet for a while. If I don't pick this up in time, it expires and nothing is sent.",
-  seeking: "Which {coin} do you mean?", seekWait: "I'm looking it up.", seekLost: "I couldn't look it up. Nothing was placed.", seekNone: "I can't find a coin of that name. Give me its address, or look in {market}.", seekNotMine: "I found it, but the permission you signed doesn't let me touch it.",
+  seeking: "Which {coin} do you mean?", seekWait: "I'm looking it up.", seekLost: "I couldn't look it up. Nothing was placed.", seekFast: "That was a lot at once. Nothing was ordered. Ask me again in a minute.", seekNone: "I can't find a coin of that name. Give me its address, or look in {market}.", seekNotMine: "I found it, but the permission you signed doesn't let me touch it.",
   changeOne: "I would change this.", changeMany: "I would change these {n}.", changeThere: "Nothing changes until you say yes there.", wasUnread: "not read yet", sameNow: "It is set like that already.",
 
   // ── the receipt ───────────────────────────────────────────────────────────

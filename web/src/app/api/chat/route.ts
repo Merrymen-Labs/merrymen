@@ -15,11 +15,16 @@ import { fomoChatTurn } from "@/lib/fomo-chat";
 import { fomoEnabledFor } from "@/lib/fomo-switch";
 import { withReadDb } from "@/lib/ledger";
 import { readFleetRecoveryView, type FleetRecoveryView } from "../../../../../worker/src/fleet-recovery";
+import { steadyPace } from "@/lib/pace";
+import { SLOW_TALK } from "@/lib/pace-words";
 import { walletNotSupported } from "@/lib/route-guard";
 import { speakSetup } from "@/lib/speak";
 import { noteSaid } from "@/lib/speak-said";
 
 export const dynamic = "force-dynamic";
+
+/** Each message is an answer from a model. One takes some seconds, so whoever reads them asks ten a minute at the most; twenty leaves room for a double click and a second window. */
+const pace = steadyPace({ owner: 20, words: SLOW_TALK });
 
 export async function POST(req: Request) {
   const walletRefused = walletNotSupported(req);
@@ -29,6 +34,8 @@ export async function POST(req: Request) {
   if (hosted && !tenant) {
     return NextResponse.json({ reply: null, why: "not signed in" }, { status: 401 });
   }
+  const slow = pace(req, tenant);
+  if (slow) return slow;
   let body: AgentChatBody;
   try {
     body = await req.json() as AgentChatBody;

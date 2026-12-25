@@ -5,9 +5,9 @@
  * that does not work is worse than none — so this is a real query over the two
  * things this product has pages for.
  *
- * NO SESSION READ, like every other public reader here, which is what keeps it
- * cacheable. It is deliberately NOT `force-dynamic`: the answer depends only on
- * the query string, so two people typing the same letters get the same bytes.
+ * THE ANSWER KNOWS NOTHING ABOUT WHO ASKS, like that of every other public
+ * reader here: two people typing the same letters get the same bytes. The
+ * session is looked at for the pace alone, to count its owner as one person.
  *
  * WHAT IT WILL NOT RETURN: a smart account. An agent is addressed by its slug,
  * which is exactly why the slug exists, and the account is an address the
@@ -18,6 +18,7 @@ import { withReadDb } from "@/lib/ledger";
 import { readAgentSearchWindow } from "@/lib/agent-search";
 import { getIdentityStore } from "@merrymen/identity-store";
 import { sharedMarket } from "@/lib/market";
+import { steadyPace } from "@/lib/pace";
 import { walletNotSupported } from "@/lib/route-guard";
 
 /**
@@ -43,6 +44,9 @@ export interface SearchHit {
   sub: string | null;
 }
 
+/** One question for each letter typed. Four a second, a whole minute long, is more than a hand writes; from one address several people write at once. */
+const pace = steadyPace({ owner: 240, address: 900 });
+
 /** Enough to fill a dropdown; more is a list nobody reads. */
 const LIMIT = 8;
 
@@ -53,6 +57,8 @@ export async function GET(req: Request) {
   // Two characters, because one matches most of the universe and the work is
   // wasted on a query nobody has finished typing.
   if (q.length < 2) return NextResponse.json({ hits: [] satisfies SearchHit[] });
+  const slow = pace(req);
+  if (slow) return slow;
 
   const hits: SearchHit[] = [];
 

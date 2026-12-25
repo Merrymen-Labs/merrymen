@@ -158,11 +158,18 @@ import {
   type PerpsWalletOrder,
 } from "@/lib/order-state";
 import { perpsStoodDownBook, perpsWalletRefused, perpsWorkersRun } from "@/lib/perps-enabled";
+import { steadyPace } from "@/lib/pace";
+import { SLOW_ORDER } from "@/lib/pace-words";
 import { walletUnknown } from "@/lib/route-guard";
 import { readWalletParam } from "@/lib/wallet-param";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** One order waits at a time (placeRecoveryCheckedOrder), so nobody can place more than a few a minute; twenty is far above that. */
+const buying = steadyPace({ owner: 20, words: SLOW_ORDER });
+/** A count of its own, so that no number of purchases ever stands in the way of a sale; and one a second, for whoever sells coin after coin to get out. */
+const selling = steadyPace({ owner: 60, words: SLOW_ORDER });
 
 const agentFor = (req: Request, wallet: GrantPurpose) => (isHostedMode() ? hostedAgentFor(req, wallet) : diskAgent(wallet));
 
@@ -307,6 +314,9 @@ export async function POST(req: Request) {
     : readOrder(body);
   if ("error" in read) return NextResponse.json({ error: read.error }, { status: 400 });
   const order = read.order;
+  // Closing a Perps position is never counted: it can only ever reduce, and nothing may stand before it.
+  const slow = isPerpExitPurpose(order.purpose) ? null : (order.side === "sell" ? selling : buying)(req);
+  if (slow) return slow;
 
   // The owner's own ceiling on a typed order. The setting is named for the
   // Telegram surface because that is the surface that existed when it was

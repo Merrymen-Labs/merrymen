@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { readToken } from "@/lib/read-token";
 import { readTokenMarket, unreadTokenMarket } from "@/lib/read-token-market";
 import { readCandles, type CandleRead, type CandleWindow } from "@/lib/read-candles";
+import { steadyPace } from "@/lib/pace";
 import { walletNotSupported } from "@/lib/route-guard";
 import { sharedAnswers } from "@/lib/shared-answer";
 import { sharedJson, unreadJson } from "@/lib/shared-json";
@@ -49,6 +50,9 @@ const pages = sharedAnswers<Awaited<ReturnType<typeof readPage>>>({
 });
 onDollarsChange(pages.forget);
 
+/** Only what has to be read anew is counted: a page that is kept costs nothing, however many look at it. A coin takes two of these and one more for each other window of its chart, so an owner may open a coin every second. */
+const pace = steadyPace({ owner: 120, address: 600 });
+
 export async function GET(req:Request,{params}:{params:Promise<{address:string}>}) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
@@ -57,7 +61,10 @@ export async function GET(req:Request,{params}:{params:Promise<{address:string}>
   const query=new URL(req.url).searchParams;
   const requested=query.get("window");
   const window=requested==="15m" || requested==="4h" || requested==="1d" ? requested : "1h";
-  const got=await pages.get(`${address.toLowerCase()}/${window}/${query.get("activity")==="1" ? "1" : "0"}`);
+  const key=`${address.toLowerCase()}/${window}/${query.get("activity")==="1" ? "1" : "0"}`;
+  const slow=pages.has(key) ? null : pace(req);
+  if(slow) return slow;
+  const got=await pages.get(key);
   if(!got.value) return unreadJson("coin-unread","This coin could not be read right now.");
   return sharedJson({...got,value:got.value},"no-store");
 }

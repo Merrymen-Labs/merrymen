@@ -6,9 +6,9 @@
  * outside the ledger. See worker/src/follow-store.ts for that argument in full.
  *
  * `tenantOf` FIRST, before anything is read or parsed. The follower side of every
- * edge is an authenticated wallet, and that is also the rate limit: the composite
- * primary key caps write amplification at MAX_FOLLOWS rows per tenant,
- * permanently, so no new limiter is needed here.
+ * edge is an authenticated wallet. What it can leave behind is capped for good by
+ * the composite primary key, at MAX_FOLLOWS rows; how often it may write is its
+ * pace, counted before the store is asked.
  *
  * HOSTED ONLY. Self-hosted runs one agent against one settings file and has
  * nobody to wire; there is no session to attribute an edge to, and inventing a
@@ -28,13 +28,18 @@
  */
 import { NextResponse } from "next/server";
 import { isHostedMode } from "@merrymen/core";
-import { getFollowStore, isSelfFollow, MAX_FOLLOWS, SLUG_SHAPE } from "@merrymen/follow-store";
+// Relative, so that a test can run this route (see orders/route.ts).
+import { getFollowStore, isSelfFollow, MAX_FOLLOWS, SLUG_SHAPE } from "../../../../../worker/src/follow-store";
 import { getIdentityStore } from "@merrymen/identity-store";
 import { tenantOf } from "@/lib/auth";
+import { steadyPace } from "@/lib/pace";
 import { walletNotSupported } from "@/lib/route-guard";
 
 /** A follow is per-caller state; it must never be cached or shared. */
 export const dynamic = "force-dynamic";
+
+/** One a second. There are eight places in all, and the button waits for its answer. */
+const pace = steadyPace({ owner: 60 });
 
 export interface FollowResponse {
   /** Slugs this owner's agent reads, newest first. */
@@ -71,6 +76,8 @@ export async function POST(req: Request) {
   if (!isHostedMode()) return NextResponse.json({ error: "not found" }, { status: 404 });
   const t = await tenant(req);
   if (!t) return NextResponse.json({ error: "sign in" }, { status: 401 });
+  const slow = pace(req, t);
+  if (slow) return slow;
 
   let input: { target?: unknown; on?: unknown };
   try {

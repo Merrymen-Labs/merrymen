@@ -183,6 +183,8 @@ export function sharedAnswer<T>(rules: SharedRules<T>): SharedAnswer<T> {
  */
 export function sharedAnswers<T>(rules: Omit<SharedRules<T>, "read"> & { read(key: string): Promise<T>; max: number }): {
   get(key: string): Promise<Shared<T>>;
+  /** Is this subject among those that are kept? Then asking for it starts one reading at the most, whoever asks. */
+  has(key: string): boolean;
   forget(): void;
   size(): number;
 } {
@@ -196,6 +198,7 @@ export function sharedAnswers<T>(rules: Omit<SharedRules<T>, "read"> & { read(ke
       if (kept.size > rules.max) kept.delete(kept.keys().next().value as string);
       return one.get();
     },
+    has: (key) => kept.has(key),
     forget: () => { for (const one of kept.values()) one.forget(); kept.clear(); },
     size: () => kept.size,
   };

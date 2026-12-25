@@ -8,6 +8,7 @@ For whoever builds the new screens. One part per address: what to send, what com
 - "Hosted" is merrymen.dev. "Own machine" is a self-hosted install: nobody signs in there, and the one agent is the one on the disk.
 - A refusal is `{ "error": "a sentence", "code": "a-code" }`. Choose your words by `code`; `error` is there for people who read the answer raw.
 - `Retry-After` is in seconds, on every 429 and on a 503 that passes by itself.
+- 429 `slow-down`: more in a minute than a person asks for. The talk, signing in, orders, looking a coin up, search, prices and pictures from outside, a coin's page, reading another agent and likes keep such a pace; each route says its number and why. `error` is a sentence to show as it is, and for an order it says that nothing was ordered. Buying and selling are counted apart, so a sale never waits for purchases.
 - `null` always means "we could not read it" or "it was never recorded". It is never a zero. Draw a dash.
 - `?wallet=perps` is refused with 400 `wallet-not-supported` everywhere below.
 - Times are whole seconds since 1970 unless a line says otherwise.
