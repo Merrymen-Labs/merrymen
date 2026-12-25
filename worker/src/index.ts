@@ -107,7 +107,9 @@ import {
   type ExecuteHooks,
   type ExecutionResult,
 } from "./executor";
-import { createSponsor, sponsorWillQuote, type Sponsor } from "./paymaster";
+import { createSponsor } from "./paymaster";
+import { FeeSponsor, bringsHome, nobodyPays, paidItself, sponsorSaidNo } from "./fee-payer";
+import { outside } from "./fleet-wrong";
 import { fillFromDeltas, netTokenDeltas, slippageBpsAgainst, type ReceiptLog } from "./fills";
 import { belowFloorBps, checkDelivery, describeDelivery } from "./delivery";
 import { classifyRevert, suppressionKey, suppressionLegs } from "./revert";
@@ -943,8 +945,10 @@ async function main() {
    * "unavailable" and nothing is reported.
    */
   let fomoBroker: FomoBroker | null = null;
-  /** Did the gas sponsor quote at arm? null when this agent has no sponsored flow configured. */
-  let fomoSponsorQuoted: boolean | null = null;
+  /** The armed account's gas sponsor, and whether it quotes (fee-payer.ts). Null when this agent has no sponsored flow configured. */
+  let feeSponsor: FeeSponsor | null = null;
+  /** When the owner was last told that nobody can pay for a sale (ms). A sale is tried every tick, and it is one trouble. */
+  let nobodyPaysSaidAt = -Infinity;
   /** When this tick's prices were read (ms), for the follow freshness checks. */
   let fomoPricesAt: number | null = null;
   /**
@@ -1043,7 +1047,7 @@ async function main() {
       // (quarantined, curve and class cost) is spent from the same budget the
       // follow ceiling draws on. Unknown until the tick has computed it.
       scoutHeldCost6: lastQuarantinedKnown ? lastQuarantinedUsdg : null,
-      sponsorship: { sponsoredFlow: gasSponsored(), available: fomoSponsorQuoted },
+      sponsorship: { sponsoredFlow: gasSponsored(), available: feeSponsor?.quotes ?? null },
       perTrade6: lim ? lim.perTradeUsdg : null,
       dailyHeadroom6: lim ? (lim.dailyUsdg > spent ? lim.dailyUsdg - spent : 0n) : null,
       vault: !!(active && grantTrencher(active.grant) && lim?.trencherVault),
@@ -1713,6 +1717,16 @@ async function main() {
    * below that used to make sponsorship unreachable.
    */
   const gasSponsored = () => cfg.sponsorGasEnabled && !!cfg.bundlerApiKey;
+  /** While the sponsor of the armed account does not quote, it is asked again now and then. Nothing waits for its answer. */
+  function askSponsorAgain(): void {
+    const was = feeSponsor, armed = active;
+    if (!was || !armed) return;
+    void was.askAgain().then(async (quotesAgain) => {
+      if (!quotesAgain || feeSponsor !== was) return;
+      console.log("[live] the gas sponsor quotes again: it pays the network fees from now on");
+      await addEvent(armed.agentId, "ok", "The network fees of your agent are paid by us again.");
+    }).catch((e) => console.error(`[live] asking the gas sponsor again failed: ${errorText(e)}`));
+  }
   function paperPriceOf(
     token: `0x${string}`,
   ): { priceUsd: number; stale: boolean; source: PriceQuote["source"] } | null {
@@ -7924,46 +7938,51 @@ async function main() {
     // chain id is stamped from the grant, so a testnet grant can never reach a
     // mainnet sponsor. Absent unless the house turned it on AND there is a key
     // to build it from.
-    let sponsor: Sponsor | undefined =
+    const payer =
       cfg.sponsorGasEnabled && cfg.bundlerApiKey
-        ? createSponsor({
-            url: pimlicoPaymasterUrl(grant.chainId, cfg.bundlerApiKey),
-            policyId: cfg.sponsorshipPolicyId,
-          })
-        : undefined;
+        ? new FeeSponsor(
+            createSponsor({
+              url: pimlicoPaymasterUrl(grant.chainId, cfg.bundlerApiKey),
+              policyId: cfg.sponsorshipPolicyId,
+            }),
+            {
+              sender: grant.smartAccount as `0x${string}`,
+              entryPoint: ENTRYPOINT.v07 as `0x${string}`,
+              chainId: grant.chainId,
+            },
+          )
+        : null;
 
-    // ASKED ONCE, BEFORE ANY TRADE — see sponsorWillQuote.
+    // ASKED BEFORE ANY TRADE — see sponsorWillQuote.
     //
-    // A sponsor refusal is NOT a fallback: the trade books `rejected` with
+    // A sponsor refusal is NOT a fallback for a buy: it books `rejected` with
     // `reject_rule: sponsor-refused` and nothing is sent. So an unfunded
     // deposit or an exhausted policy would not degrade an agent to
-    // self-paying — it would stop it trading entirely, and the agents that
+    // self-paying — it would stop it buying entirely, and the agents that
     // breaks are the ones that currently WORK, because they are the ones
     // holding ETH. Turning the switch on would then be strictly worse than
     // leaving it off, which is not a switch anybody can safely operate.
     //
-    // Asking here makes it the opposite: no quote, no sponsorship, and the
-    // agent runs exactly as it does today.
-    if (sponsor) {
-      const quote = await sponsorWillQuote(sponsor, {
-        sender: grant.smartAccount as `0x${string}`,
-        entryPoint: ENTRYPOINT.v07 as `0x${string}`,
-        chainId: grant.chainId,
-      });
+    // Asking here makes it the opposite: while there is no quote there is no
+    // sponsorship, and the agent runs exactly as it does without one
+    // (createAgentExecutor's sponsorQuotes). Asked again now and then
+    // (askSponsorAgain), so that a bad minute at the arm is not the whole
+    // session's.
+    if (payer) {
+      const quote = await payer.ask();
       if (!quote.ok) {
-        sponsor = undefined;
-        console.log(`[live] gas sponsor will not quote — self-paying this session: ${quote.why ?? "no reason given"}`);
+        console.log(`[live] gas sponsor will not quote — self-paying until it does: ${quote.why ?? "no reason given"}`);
         await addEvent(
           await ensureAgent(grant),
           "warn",
           `Gas sponsorship is switched on but the sponsor would not quote, so this agent pays its own ` +
-            `fees this session — exactly as it did before. That is ours to fix, not yours.`,
+            `fees until it does — exactly as it did before. That is ours to fix, not yours.`,
         );
       }
     }
-    // A follow entry planned on sponsored gas is DROPPED when the sponsor did
+    // A follow entry planned on sponsored gas is DROPPED while the sponsor does
     // not quote — never moved onto the owner's own gas (fomo-child.ts gateEntry).
-    fomoSponsorQuoted = cfg.sponsorGasEnabled && cfg.bundlerApiKey ? !!sponsor : null;
+    feeSponsor = payer;
     const agentId = await ensureAgent(grant);
 
     // THE PEAK COMES BACK IMMEDIATELY AFTER THE ROW EXISTS, and before anything
@@ -8089,7 +8108,7 @@ async function main() {
           serializedGrant: grant.serialized,
           bundlerUrl,
           rpcUrl: rpc,
-          sponsor,
+          ...(payer ? { sponsor: payer.sponsor, sponsorQuotes: () => payer.quotes } : {}),
           firstEnable,
           // SAID OUT LOUD, ONCE PER ARM. The re-derivation is a defence in
           // depth, and when the chain will not answer it we arm anyway rather
@@ -8109,7 +8128,7 @@ async function main() {
         });
         console.log(
           `[worker] executor live — smart account ${executor.address} on chain ${chain.id}` +
-            (sponsor ? " · gas sponsored" : " · self-paying gas"),
+            (payer?.quotes ? " · gas sponsored" : " · self-paying gas"),
         );
         lastArmFailure = null;
       } catch (e) {
@@ -9288,7 +9307,7 @@ async function main() {
    * a landed install is the end of that reason, so those holds are dropped
    * here rather than waited out.
    */
-  async function installKeyAlone(agentId: string, executor: AgentExecutor): Promise<void> {
+  async function installKeyAlone(agentId: string, executor: AgentExecutor, forASale: boolean): Promise<void> {
     // A worker on its way out installs nothing: the install is an operation of
     // its own, with gas, and the next process tries again (worker-admission.ts
     // DrainingRefused). Before the half-hour mark is set, so it is not owed one.
@@ -9314,6 +9333,8 @@ async function main() {
       beforeBroadcast: () => {
         if (draining) throw new DrainingRefused();
       },
+      // The sale that waits for this key does not wait for the sponsor either.
+      ...(forASale ? { ownGas: (e) => sponsorSaidNo(e.rule) } : {}),
     }, agentId, executor);
     if (landed) execBackoff.clearRule("enable-too-wide", "this key's permissions are installed");
   }
@@ -10269,6 +10290,10 @@ async function main() {
     // Whether the pre-broadcast row is actually in the ledger. Declared out here
     // with sim, and for the same reason: the path that reads it is the catch.
     let submittedRow = false;
+    // Does it bring money home? Then it goes out on the account's own ETH when
+    // the sponsor refuses, and this is where that refusal is kept (fee-payer.ts).
+    const home = bringsHome(intent, limits, lastHeldLegs);
+    const fee: { refused: SponsorRefused | null } = { refused: null };
     try {
       let exec: ExecutionResult;
       /**
@@ -10330,6 +10355,7 @@ async function main() {
           submittedRow = wrote;
           if (!wrote) throw new NotRecorded(userOpHash);
         },
+        ...(home ? { ownGas: (e) => { fee.refused = e; sponsorSaidNo(e.rule); } } : {}),
       };
       const send = (calls: Call[]) => executor.execute(calls, submitHooks);
       // Fill economics for cost basis. Computed from the pre-trade quote here as
@@ -11606,6 +11632,12 @@ async function main() {
       }
 
       const txHash = exec.txHash;
+      if (exec.gasPayer === "sponsor") outside.well("fee-payer");
+      else if (fee.refused) {
+        outside.wrong("fee-payer", "own-eth");
+        await addEvent(agentId, "warn", paidItself(intent.kind)).catch(() => {});
+      }
+      nobodyPaysSaidAt = -Infinity;
       // AN ENERGY PURCHASE IS NEVER A FILL. It is capital leaving the trading
       // book (energy-settle.ts), booked as a flow below — a fill and a basis
       // for it as well would count the same USDG twice, once as the flow and
@@ -11832,7 +11864,10 @@ async function main() {
         // the owner's return — on the public scoreboard among other places — so
         // writing a sponsored cost there understates every sponsored user's
         // performance by money they did not spend.
-        ...(gasSponsored()
+        //
+        // THE OPERATION SAYS WHO PAID, and not the setting: with sponsorship on,
+        // a sale that the sponsor refused is paid by the account itself.
+        ...((exec.gasPayer ?? (gasSponsored() ? "sponsor" : "owner")) === "sponsor"
           ? { sponsored_gas_wei: exec.gasWei.toString() }
           : {
               gas_wei: exec.gasWei.toString(),
@@ -12002,7 +12037,19 @@ async function main() {
 
       if (e instanceof GasRefused) {
         releaseBudget();
-        await addEvent(agentId, "warn", `${intent.kind} refused before signing: ${msg.slice(0, 300)}`);
+        // NOBODY CAN PAY: who usually does will not, and the account has too
+        // little ETH. For what brings money home that is said in plain words,
+        // once an hour: it is tried every tick, and the rows below count those.
+        const nobody = e.rule === "prefund-short" && (fee.refused !== null || feeSponsor?.quotes === false);
+        if (nobody) {
+          outside.wrong("fee-payer", "no-eth");
+          console.log(`[gas] nobody pays for this ${intent.kind}: the sponsor does not, and the account holds too little ETH`);
+        }
+        if (!nobody || !home) await addEvent(agentId, "warn", `${intent.kind} refused before signing: ${msg.slice(0, 300)}`);
+        else if (Date.now() - nobodyPaysSaidAt > 3_600_000) {
+          nobodyPaysSaidAt = Date.now();
+          await addEvent(agentId, "err", nobodyPays(intent.kind, active.grant.smartAccount, chainForId(active.grant.chainId).name));
+        }
         await recordTrade({
           agent_id: agentId,
           kind: intent.kind,
@@ -12021,7 +12068,7 @@ async function main() {
         // The wall fits, only not with this trade beside it: install it alone,
         // so the next trade is an ordinary operation. Still inside this
         // intent's lock, so nothing else signs with this key meanwhile.
-        if (e.rule === "enable-too-wide") await installKeyAlone(agentId, executor);
+        if (e.rule === "enable-too-wide") await installKeyAlone(agentId, executor, home);
         return;
       }
 
@@ -12040,6 +12087,7 @@ async function main() {
       // from a fixed three-word vocabulary.
       if (e instanceof SponsorRefused) {
         releaseBudget();
+        sponsorSaidNo(e.rule);
         await addEvent(
           agentId,
           "warn",
@@ -12494,6 +12542,7 @@ async function main() {
     heartbeat();
 
     await refreshConfig();
+    askSponsorAgain();
     const armed = await syncGrant();
     await observeRailAccount();
     await keepRealBooks();

@@ -74,14 +74,26 @@ function statFor(m: Meter, method: string): MethodStat {
   return s;
 }
 
+function tell(told: ((error: unknown) => void) | undefined, error: unknown): void {
+  try {
+    told?.(error);
+  } catch {
+    // What a listener does with it is no part of the request.
+  }
+}
+
 /**
  * Wrap a viem transport so every request is counted.
  *
  * `label` separates the read RPC from the bundler, because they are different
  * providers with different quotas and conflating them would hide which one is
  * under pressure.
+ *
+ * `told` hears how each request ended (null: it was answered), and changes
+ * nothing, not even by failing: the executor says from it whether the bundler
+ * works.
  */
-export function metered(transport: Transport, label: string): Transport {
+export function metered(transport: Transport, label: string, told?: (error: unknown) => void): Transport {
   return ((opts) => {
     const inner = transport(opts);
     const m = meterFor(label);
@@ -99,8 +111,11 @@ export function metered(transport: Transport, label: string): Transport {
           // FORWARDED UNTOUCHED. No retry, no queue, no transformation of the
           // result or of the error — a meter that changed an outcome would be
           // measuring itself.
-          return await (inner.request as (a: unknown, o?: unknown) => Promise<unknown>)(args, reqOpts);
+          const answer = await (inner.request as (a: unknown, o?: unknown) => Promise<unknown>)(args, reqOpts);
+          tell(told, null);
+          return answer;
         } catch (e) {
+          tell(told, e);
           m.errors += 1;
           s.errors += 1;
           const kind = classifyRpcError(e).kind;

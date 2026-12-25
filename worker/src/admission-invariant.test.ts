@@ -560,7 +560,10 @@ describe("AND DRAINING IS ASKED AGAIN AT EACH BROADCAST — a signal can land mi
     assert.match(fn.slice(first), /^\s*if \(draining\) return;\s*if \(!realMoneyAdmitted\(admission\.level\)\) return;/, "installKeyAlone's first two statements");
     assert.match(fn, /beforeBroadcast: \(\) => \{\s*if \(draining\) throw new DrainingRefused\(\);\s*\}/);
     const booking = codeOf(readFileSync(path.join(HERE, "key-install-accounting.ts"), "utf8"));
-    const hook = booking.indexOf("executor.installKey({ onSubmitted: async (hash, op) => {");
+    // (Told who may pay for it first; the broadcast's own hook stands beside that.)
+    const call = booking.indexOf("executor.installKey({");
+    const hook = booking.indexOf("onSubmitted: async (hash, op) => {", call);
+    assert.ok(call > 0 && hook < booking.indexOf("deps.addTrade(", call), "the hook belongs to this very call");
     assert.ok(hook > 0);
     const asked = booking.indexOf("deps.beforeBroadcast?.();", hook);
     assert.ok(asked > hook && asked < booking.indexOf("recorded = await deps.addTrade(", hook), "asked before the install's pre-broadcast row");
