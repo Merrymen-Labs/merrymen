@@ -75,7 +75,7 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 /* who is signed in, and the way to be somebody else */
 .o-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 20px}.o-line+*{margin-top:12px}
 .o-in code:not([class]){font-weight:700}
-.o-in :is(.mw-paper,.mw-note){max-width:600px;margin-inline:0}.o-in>*+.mw-paper,.o-in>*+.mw-note,.o-part>.mw-note{margin-top:20px}
+.o-in :is(.mw-paper,.mw-note){max-width:600px;margin-inline:0}.o-in>*+.mw-paper,.o-in>*+.mw-note,.o-part>.mw-note{margin-top:20px}.o-in .mw-paper+p{margin-top:20px}
 /* an amount may have eighteen digits behind the point, and all of them are shown */
 .o-in .mw-row-n{white-space:normal;overflow-wrap:anywhere}
 .o-part{margin-top:34px}.o-part>:last-child{margin-bottom:0}
@@ -93,12 +93,20 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 .o-way summary{min-height:56px}.o-way summary h3{margin:0;font-size:calc(23px/var(--big-k));color:var(--num)}.o-way-in{padding:0 0 18px 30px}.o-way-in>:last-child{margin-bottom:0}.o-more{margin-top:8px}
 .o-command{margin:0 0 18px}.o-command pre{margin:0 0 6px}.o-copy{display:inline-flex;align-items:center;gap:8px;min-height:32px}.o-copy-note{display:block;margin-top:4px;color:var(--soft);font-size:16px}
 .o-steps{margin:22px 0 18px}.o-steps li{margin:0 0 9px;padding-left:4px}.o-steps li::marker{color:var(--gold);font-family:var(--big);font-weight:800}
-.o .o-file{font-size:calc(21px/var(--big-k));overflow-wrap:anywhere}.o-in>section+.o-quiet{margin-top:24px}
+.o .o-file{font-size:calc(21px/var(--big-k));overflow-wrap:anywhere}.o-in>section+.o-quiet{margin-top:24px}.o-in>.o-part:first-child{margin-top:0}.o-in .mw-quill+.mw-quill{margin-top:14px}.o .o-sums .mw-quill{margin-top:0}
 .o-address{display:block;margin:0 0 9px;font-size:21px;font-weight:700;user-select:all;-webkit-user-select:all}
 .o-robots{color:var(--quiet);font-size:16px}.o-robots h2{font-size:calc(20px/var(--big-k))}.o-in li{overflow-wrap:anywhere}
 /* a line to write on, for what must go in letter by letter: no keyboard corrects it */
 .o-write{margin:14px 0 10px}.o-write label{display:block;margin:14px 0 0;font-weight:650}.o .o-write input{display:block;width:100%;max-width:440px}.o-write>.mw-bow-box,.o-write>.o-acts{margin-top:22px}.o-wait{min-height:1.4em}.o-wait:empty{margin:0}
 .o-acts.o-acts-row{justify-content:flex-start;margin-top:10px;gap:10px 22px}.o-asked{margin-top:16px;scroll-margin:24px}.o-asked:focus{outline:none;box-shadow:none}.o-after{margin-top:34px}.o-in .mw-trouble+*{margin-top:26px}.o-first{text-wrap:balance}.o-in .mw-row code{overflow-wrap:anywhere}.o-in .mw-row-t code{font-size:17px}.o-in>.mw-note+*{margin-top:20px}
+/* making an agent: the letter of an assistant, the face, one question at a time */
+.o-in .o-from{margin:0 0 2px;color:#5b4680;font-size:16px;font-weight:650}.o-in .o-prepared{margin-bottom:26px}.o-in .mw-stones{margin-bottom:20px}
+.o-facts{margin:16px 0 14px}.o-in .mw-paper .o-pairs dt{color:#5b4680}.o-in details>.o-facts{margin-left:0}
+.o-dress{display:flex;align-items:center;gap:10px 22px;margin:4px 0 14px}.o-dress>:first-child{flex:none}.o-ready{margin:0;min-width:0;text-wrap:balance;font-family:var(--big);font-weight:800;font-synthesis:none;font-size:calc(27px/var(--big-k));line-height:1.05;color:var(--num)}
+.o-sums{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0 18px}.o-sums>*{flex:1 1 140px;max-width:220px}.o .o-sums .mw-quill-l{max-width:none;white-space:nowrap}.o .o-sums .mw-ink-text{font-family:var(--big);font-weight:800;font-synthesis:none;font-size:calc(38px/var(--big-k));line-height:1.1}
+.o-choices{margin:26px 0 22px;padding:0;border:0;min-width:0}.o .o-choice{display:flex;align-items:flex-start;gap:4px;margin:0;padding:11px 0 13px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 8'%3E%3Cpath d='M-4 4C30 1.8 70 6 120 4S200 2 244 4' fill='none' stroke='%236b4296' stroke-width='3'/%3E%3C/svg%3E") 0 100%/240px 8px repeat-x;cursor:pointer}.o-choice strong{font-family:var(--big);font-weight:800;font-synthesis:none;font-size:calc(22px/var(--big-k));line-height:1.15}.o-choice[data-on] strong{color:var(--gold)}.o-choice small{display:block;font-size:16px;line-height:1.36;color:var(--soft)}
+.o-picks{display:flex;flex-wrap:wrap;gap:0 9px;margin:0 0 16px}.o-picks .mw-touch{min-height:44px;min-width:44px}.o-picks .mw-tag{font-size:16px}
+.o-signing{margin-top:8px}.o .o-live{margin:28px 0 8px}.o-live .mw-bow-box{margin-top:6px}.o-qr{display:block;width:148px;margin:0 0 12px}.o-qr svg{display:block}
 /* boxes to tick, each with what it means under its name */
 .o-ticks{margin:14px 0;padding:0;list-style:none}.o-ticks>li{margin:0 0 14px}.o-ticks strong{font-weight:750}.o-ticks .mw-tag{margin-left:3px}
 .o-own{display:block}

@@ -1,17 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  FundingPanel,
-  requestJson,
-  type AccountState,
-} from "@/terminal/HostedControls";
-import { CreateAgent } from "@/terminal/screens/CreateAgent";
+import { requestJson, type AccountState } from "@/terminal/HostedControls";
 import { fetchAccountForSession, readAccountForSession } from "@/terminal/account-session";
 import { loadGrant, type Grant } from "@/lib/session";
+import { Fund } from "@/world/places/outside/Fund";
 import { Outside } from "@/world/places/outside/Outside";
+import { Setup, type Sky } from "@/world/places/outside/Setup";
 import { SignIn } from "@/world/places/outside/SignIn";
-import { Beside, Thing } from "@/world/places/outside/parts";
+import { Asked, Beside, Thing } from "@/world/places/outside/parts";
 import type { Who } from "@/world/places/outside/pictures";
 import type { ArtName } from "@/world/kit/art";
 import { Bow } from "@/world/kit/bow";
@@ -84,6 +81,7 @@ export function ConnectClient() {
   const [showSetup, setShowSetup] = useState(false);
   const [showFunding, setShowFunding] = useState(false);
   const [removeConfirm, setRemoveConfirm] = useState(false);
+  const [sky, setSky] = useState<Sky>(null);
   const requestVersion = useRef(0);
   const accountReadVersion = useRef(0);
 
@@ -214,27 +212,29 @@ export function ConnectClient() {
   const step = connection?.status === "linked" ? 3 : !connection?.signed_in ? 0 : !connection.has_agent || showSetup ? 1 : 2;
 
   const linked = connection?.status === "linked", revoked = connection?.status === "revoked";
-  const who: Who = linked ? "thumb" : revoked ? "wave" : !connection && !loading ? "palms" : "holdout";
+  // While an agent is being made, what is asked right now stands in the sky, and this page steps back behind it.
+  const above: Sky = !setup ? null : showFunding && account ? { title: "Add money", who: "holdout" } : sky;
+  const who: Who = above?.who ?? (linked ? "thumb" : revoked ? "wave" : !connection && !loading ? "palms" : "holdout");
   const stones = ["Sign in", "Your agent", "Allow access"];
 
   return (
     <Outside
       about="App connection"
-      first="Your agent, in your apps"
-      title={linked ? "You’re connected." : revoked ? "Access is disconnected." : "Bring your agent along."}
+      first={above ? undefined : "Your agent, in your apps"}
+      title={above?.title ?? (linked ? "You’re connected." : revoked ? "Access is disconnected." : "Bring your agent along.")}
       who={who}
       long={setup}
       foot={<p>Built on Merrymen. Controlled by you.</p>}
     >
-      {connection && <Beside art="letter" name={appName}>{connection.name || "Merrymen connection"}</Beside>}
-      <p>{linked
+      {connection && !setup && <Beside art="letter" name={appName}>{connection.name || "Merrymen connection"}</Beside>}
+      {!setup && <p>{linked
         ? `${appName} can now use the access you approved. Return to that app to continue.`
         : revoked
           ? `${appName} no longer has access through this connection. Your Merrymen agent remains yours.`
           : connection
             ? `${appName} wants to connect with your Merrymen agent. Review the access, then decide.`
-            : "Connect an app to your agent with access you choose."}</p>
-      {connection && !revoked && (
+            : "Connect an app to your agent with access you choose."}</p>}
+      {connection && !revoked && !setup && (
         <Stones
           label="Connection progress"
           at={stones[step] ?? null}
@@ -268,8 +268,8 @@ export function ConnectClient() {
         </>}
 
         {setup && (showFunding && account
-          ? <><FundingPanel mode="deposit" account={account} onClose={finishSetup} /><div className="o-acts"><Plate busy={loading} onPress={finishSetup}>Continue to app access</Plate></div></>
-          : <><p className="o-quiet">Setting up your agent for {appName}. You’ll review app access next.</p><CreateAgent account={account} onRefresh={refreshAccount} onSignedIn={onSignedIn} onBack={() => setShowSetup(false)} onDone={finishSetup} onFund={openFunding} /></>)}
+          ? <><Fund account={account} /><div className="o-acts"><Plate busy={loading} onPress={finishSetup}>Continue to app access</Plate></div></>
+          : <><p className="o-quiet">Setting up your agent for {appName}. You’ll review app access next.</p><Setup account={account} onRefresh={refreshAccount} onSignedIn={onSignedIn} onBack={() => setShowSetup(false)} onDone={finishSetup} onFund={openFunding} onSky={setSky} /></>)}
 
         {pending && connection.signed_in && connection.has_agent && !showSetup && <>
           <h2>Connect to {appName}?</h2>
@@ -287,7 +287,7 @@ export function ConnectClient() {
           <p>The connection is ready. Switch back to your original app {connection.scopes.includes("chat:agents") ? "to talk with your agent or check its status." : "to check your agent’s status."}</p>
           <p className="o-quiet">Connection access is separate from trading. Your agent’s actual readiness and trading mode are shown in Merrymen.</p>
           {removeConfirm
-            ? <YesCard
+            ? <Asked><YesCard
                 title={`Remove ${appName}’s access?`}
                 lines={["Your agent will remain in Merrymen."]}
                 yes={busy ? "Disconnecting…" : "Disconnect app"}
@@ -295,7 +295,7 @@ export function ConnectClient() {
                 busy={busy}
                 onYes={() => disconnect()}
                 onNo={() => setRemoveConfirm(false)}
-              />
+              /></Asked>
             : <div className="o-acts">
                 <Plate href="/agent">View your agent</Plate>
                 <Aside onPress={() => setRemoveConfirm(true)}>Disconnect app</Aside>

@@ -10,7 +10,7 @@ import { fullDateTime } from "@/lib/format";
 import { installLinks } from "@/mcp/install-links";
 import { Outside } from "@/world/places/outside/Outside";
 import { SignIn } from "@/world/places/outside/SignIn";
-import { Beside } from "@/world/places/outside/parts";
+import { Asked, Beside } from "@/world/places/outside/parts";
 import { Bow } from "@/world/kit/bow";
 import { Mist, Paper, Tag, Trouble } from "@/world/kit/paper";
 import { Pegs } from "@/world/kit/pegs";
@@ -205,12 +205,12 @@ export function AppsClient() {
                 {c.recent.length > 0 && <details><summary>Recent activity</summary><ul className="o-lately">{c.recent.map((r, i) => <li key={i}>{when(r.at)} · {r.action.replace(/^tool:/, "")} · {r.outcome}</li>)}</ul></details>}
                 {confirm !== c.id && <Aside onPress={() => setConfirm(c.id)}>Disconnect</Aside>}
               </Beside>
-              {confirm === c.id && <YesCard
+              {confirm === c.id && <Asked><YesCard
                 title={`Disconnect ${c.clientName ?? "this app"}?`}
                 lines={["It will stop working immediately, and anything it prepared that you have not approved yet is cancelled."]}
                 yes={busy === c.id ? "Disconnecting…" : "Disconnect"} no="Keep" busy={busy === c.id}
                 onYes={() => void revoke(c.id, c.clientName ?? c.clientHost ?? "this app")} onNo={() => setConfirm(null)}
-              />}
+              /></Asked>}
             </li>
           ))}</ul>}
 
