@@ -80,6 +80,15 @@ describe("each old screen runs on its lifted logic", () => {
     ]);
   });
 
+  it("the offer of a name on useName", () => {
+    runsOn("terminal/NameChip.tsx", "world/logic/useName.ts", "} = useName({ name, nameSource, slug });", [
+      "agentNameForSlug(",
+      "KEEP_KEY(",
+      '"/api/settings"',
+      'nameSource !== "settings"',
+    ]);
+  });
+
   it("the wallet sign-in on useWalletSignIn", () => {
     runsOn("terminal/HostedControls.tsx", "world/logic/useWalletSignIn.ts", "=useWalletSignIn({onDone});", [
       `method:"personal_sign"`,
