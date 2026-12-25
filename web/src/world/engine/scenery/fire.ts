@@ -197,7 +197,7 @@ class Fire implements Corner {
     for (const q of this.guests.values()) { if (q.state === "going" || q.state === "gone") continue; const x = P[q.place]![0]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); if (q.seat.doing !== "asleep") { a0 = Math.min(a0, x); a1 = Math.max(a1, x); } }
     // Few who are awake: closer. Those who sleep may sit nearer to the edge of the picture, but it cuts nobody in two.
     // Until somebody says who sits here the whole ring is seen, on the same spot as before the engine came. So nobody zooms to and fro.
-    const [l, r] = !this.said || this.same > 0 || !this.me ? (wide ? RING_BROAD : RING_NARROW) as [number, number] : [a0 + (x0 - a0) * 0.85, a1 + (x1 - a1) * 0.85], room = r - l + (wide ? 1.05 : 0.68), px = Math.min(g.w / room, wide ? 300 : 205, (g.h - 16) / 1.2), foot = wide ? 84 : 20;
+    const [l, r] = !this.said || this.same > 0 || !this.me ? (wide ? RING_BROAD : RING_NARROW) as [number, number] : [a0 + (x0 - a0) * 0.85, a1 + (x1 - a1) * 0.85], room = r - l + (wide ? 1.05 : 0.68), px = Math.min(g.w / room, wide ? Math.max(300, g.w / 4.66) : Math.max(205, g.w / 3.39), (g.h - 16) / 1.2), foot = wide ? 84 : 20; // never smaller than the painted picture that stood there first is wide
     return { at: [CX + (l + r) / 2, BASE + 0.42, FZ], tall: g.h / px, pitch: 0.27, low: 1 - (foot + px * (wide ? 0.55 : 0.5)) / g.h };
   }
   stand(at: string): Stand {

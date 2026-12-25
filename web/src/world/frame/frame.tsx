@@ -76,11 +76,11 @@ export function Framed({ solana, perps, seen = "phone", children }: { solana: bo
   const offered = useMemo(() => ({ solana, perps }), [solana, perps]);
   const lay = !wide ? "phone" as const : here.place === "home" && (here.page === "" || here.page === "stop") ? "low" as const : "wall" as const, wall = lay === "wall" ? Math.round(Math.min(520, Math.max(400, w * 0.37))) : 0, ground = lay === "wall" ? 112 : lay === "low" ? groundOf(h, sent ? 0 : deep) : 0;
   const [door] = useState(() => new Door()), [edge] = useState(() => new Edge()), [memory] = useState(() => ({ down: new Map<string, number>(), back: false }));
-  const [locked, setLocked] = useState<string | null>(null), locks = useRef(new Map<symbol, string>()), said = useRef<HTMLParagraphElement>(null), ears = useRef<Touched[]>([]);
+  const [locked, setLocked] = useState<string | null>(null), locks = useRef(new Map<symbol, string>()), said = useRef<HTMLParagraphElement>(null), quiet = useRef<ReturnType<typeof setTimeout>>(undefined), ears = useRef<Touched[]>([]);
   // Our own steps in this visit. Without one, Back must not leave the app: it goes up instead.
   const steps = useRef(0), now = useRef(here); now.current = here;
-  useEffect(() => { const back = () => { memory.back = true; steps.current = Math.max(0, steps.current - 1); }; window.addEventListener("popstate", back); return () => window.removeEventListener("popstate", back); }, [memory]);
-  const tell = useCallback((words: string) => { const p = said.current; if (!p) return; p.textContent = ""; requestAnimationFrame(() => { p.textContent = words; }); }, []);
+  useEffect(() => { const back = () => { memory.back = true; steps.current = Math.max(0, steps.current - 1); }; window.addEventListener("popstate", back, true); return () => window.removeEventListener("popstate", back, true); }, [memory]);
+  const tell = useCallback((words: string) => { const p = said.current; if (!p) return; p.textContent = ""; clearTimeout(quiet.current); requestAnimationFrame(() => { p.textContent = words; }); quiet.current = setTimeout(() => { p.textContent = ""; }, 9000); /* heard once: whoever reads the page later, or signs in later, does not find it still standing there */ }, []);
   const go = useCallback((href: string, how: { replace?: boolean; load?: boolean } = {}) => {
     const why = [...locks.current.values()].at(-1); if (why) { tell(why); return; }
     // A renewal always starts from a page that was really loaded: nothing of an earlier signature is left in it.

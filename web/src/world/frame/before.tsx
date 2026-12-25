@@ -38,13 +38,15 @@ export function Before({ there }: { there: boolean }) {
   useEffect(() => { if (!there) { setOver(false); return; } const t = setTimeout(() => setOver(true), 1100); return () => clearTimeout(t); }, [there]);
   // It ends where the hill begins, wherever the words let that be.
   useIt(() => { const e = el.current; if (!e) return; if (wide) { e.style.height = ""; return; } const put = (y: number) => { if (y > 0) e.style.height = `${Math.max(200, y)}px`; }; put(edge.y); return edge.hear(put); }, [wide, edge, over]);
+  // One that does not come leaves the evening's own colours, never the sign for a broken picture. It may have failed before this was awake.
+  useIt(() => { const i = el.current?.querySelector("img"); if (i?.complete && !i.naturalWidth) i.style.display = "none"; }, [view]);
   if (over) return null;
   return (
     <div className="fbefore" ref={el} data-view={view} data-gone={there || undefined} aria-hidden="true">
       <picture key={view}>
         <source media={`(min-width: ${WIDE}px)`} srcSet={l.src} width={l.px[0]} height={l.px[1]} />
         {m && <source media={LOW} srcSet={m.src} width={m.px[0]} height={m.px[1]} />}
-        <img src={s.src} alt="" width={s.px[0]} height={s.px[1]} fetchPriority="high" decoding="async" draggable={false} style={{ "--sw": s.wide, "--sx": s.at, "--sy": s.low, "--lw": l.wide, "--lx": l.at, "--ly": l.low, ...(m ? { "--mw": m.wide, "--mx": m.at, "--my": m.low } : {}) } as CSSProperties} />
+        <img src={s.src} alt="" width={s.px[0]} height={s.px[1]} fetchPriority="high" decoding="async" draggable={false} onError={(e) => { e.currentTarget.style.display = "none"; }} style={{ "--sw": s.wide, "--sx": s.at, "--sy": s.low, "--lw": l.wide, "--lx": l.at, "--ly": l.low, ...(m ? { "--mw": m.wide, "--mx": m.at, "--my": m.low } : {}) } as CSSProperties} />
       </picture>
     </div>
   );
