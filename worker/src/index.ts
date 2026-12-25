@@ -132,7 +132,8 @@ import { expiredResetLine, howLate, isExpired, queuedCommandIds, runTickCommand,
 import { recoveryCommandRefused } from "./recovery-command-barrier";
 import { expiredOrderReceipt, ledgerFactsOf, orderExpiryHooks, orderReceipt, orderSubject, type LedgerFacts, type OrderVerdict } from "./order-receipt";
 import { COMMAND_WAKE_EVERY_MS, createCommandClock, createLiveTrades, createOrderInFlight, drainOnTick, drainOnUnreadTick, livePeaksStale, tickPlan, tickRatchets, writeHeartbeat, type MarkBook } from "./command-wake";
-import { ADMISSION_LEVEL_ENV, DRAIN_INTENT_CHAIN_MS, DrainingRefused, admissionFor, admissionFrom, admissionRefusal, drainIntentChain, ownerPerpExitRefusal, realMoneyAdmitted, type RealPast } from "./worker-admission";
+import { ADMISSION_LEVEL_ENV, DRAIN_INTENT_CHAIN_MS, DrainingRefused, admissionFor, admissionFrom, admissionRefusal, drainIntentChain, levelWhile, ownerPerpExitRefusal, realMoneyAdmitted, type AdmissionLevel, type RealPast } from "./worker-admission";
+import { buysWaitForRoom } from "./disk-watch";
 import { closeStore } from "./store";
 import { CoalescedRefresh } from "./coalesced-refresh";
 import {
@@ -230,7 +231,7 @@ import { ownWayOut } from "./own-way-out";
 import { archiveCurrentGrant, grantExpired, grantFilePath, grantKey, loadArmableGrant, loadGrantFile } from "./grant";
 import { hostedKillFromChat } from "./kill-request";
 import { TRADEABLE_CHAIN_ID } from "./preflight";
-import { SELLS_ONLY_NOTICE, execModeOf, executionBlockerNotice, liveBlockerText, publishedBlocker, publishedMode, type ExecMode, type RefuseRule } from "./exec-mode";
+import { SELLS_ONLY_FOR_ROOM_NOTICE, SELLS_ONLY_NOTICE, execModeOf, executionBlockerNotice, liveBlockerText, publishedBlocker, publishedMode, type ExecMode, type RefuseRule } from "./exec-mode";
 import { RailAccount } from "./rail-account";
 import { limitsFromGrant } from "./limits";
 import {
@@ -1282,6 +1283,8 @@ async function main() {
   const bootAdmission = admissionFrom(process.env[ADMISSION_LEVEL_ENV], isHostedMode());
   let admission = bootAdmission;
   console.log(`[admission] level ${admission.level} — ${admission.why}`);
+  /** What it may start right now: with the disk short of room, an agent that trades only sells. */
+  const levelNow = (): AdmissionLevel => levelWhile(admission.level, buysWaitForRoom(merrymenHome(), !!process.env.MERRYMEN_FLEET_HOME));
   /**
    * Which rail this agent is on, asked in ONE place.
    *
@@ -9660,10 +9663,10 @@ async function main() {
     // Before checkPolicy on purpose. A tenant that is not admitted is not
     // trading, and that is the fact the tape and the owner need — not which
     // cap the trade would also have met.
-    const admissionRule = admissionRefusal({ level: admission.level, draining }, intent, limits, lastHeldLegs);
+    const admissionRule = admissionRefusal({ level: levelNow(), draining }, intent, limits, lastHeldLegs);
     if (admissionRule) {
       // Counted, not read — one line per refusal, as the policy's own.
-      console.log(`[admission] REFUSED ${intent.kind}: ${admissionRule} (level ${admission.level}${draining ? ", draining" : ""})`);
+      console.log(`[admission] REFUSED ${intent.kind}: ${admissionRule} (level ${levelNow()}${draining ? ", draining" : ""})`);
       // A PERP INTENT IS REFUSED WITHOUT A `trades` ROW: that table is the
       // public tape, and nothing perp reaches it (docs/perps.md "the trades
       // boundary", rule 17). The answer still reaches an owner's order through
@@ -12313,7 +12316,7 @@ async function main() {
     // Null means trading for real — never "we did not check". The admission level
     // is asked too: it refuses orders the rail knows nothing about.
     const verdict = execMode();
-    const blocking = publishedBlocker(verdict, admission.level);
+    const level = levelNow(), blocking = publishedBlocker(verdict, level);
     // THE PUBLISHED MODE IS THE VERDICT, and it has to be derived from it rather
     // than worked out again beside it.
     //
@@ -12378,7 +12381,7 @@ async function main() {
         blocking === null
           ? `[live] trading for real — every leg available`
           : blocking === "sells-only"
-            ? `[live] trading for real — sells only (level ${admission.level})`
+            ? `[live] trading for real — sells only (${level === admission.level ? `level ${level}` : "the disk is short of room"})`
             : `[live] NOT LIVE — blocked by ${blocking}`,
       );
       void addEvent(
@@ -12393,7 +12396,7 @@ async function main() {
         blocking === null
           ? "trading for real — every leg of the live rail is available"
           : blocking === "sells-only"
-            ? SELLS_ONLY_NOTICE
+            ? level === admission.level ? SELLS_ONLY_NOTICE : SELLS_ONLY_FOR_ROOM_NOTICE
           : blocking === "live-not-enabled"
             ? // NOT A WARNING, and the level above is "ok" for it. This is the
               // agent reporting that it is doing what it was told.
@@ -16506,7 +16509,7 @@ async function main() {
     live: execMode().mode === "live",
     paused: isPaused(),
     workerAliveSec: 0, // the worker itself is answering, so it's alive
-    admission: { level: admission.level, draining },
+    admission: { level: levelNow(), draining },
     grant: active
       ? {
           perTradeUsdg: active.grant.caps.perTradeUsdg,

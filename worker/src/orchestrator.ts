@@ -131,6 +131,7 @@ import { linksToPromote } from "./telegram/link";
 import { livenessAlertLine, telegramLivenessVerdict } from "./telegram-liveness";
 import { isTransientDbError, makePgDb, setPgWaits, tablePresent, translateSchema, withAdvisoryLock, type Db, type PgWaits } from "./db";
 import { FleetSteps } from "./fleet-steps";
+import { DiskReserve, DiskWatch } from "./disk-watch";
 import { dropOverlongFeedCaches } from "./venues/fleet-feed-cache";
 import { BOOTSTRAP_FILE, BOOTSTRAP_SCHEMA_VERSION, type TenantBootstrapState } from "./bootstrap-state";
 import { deriveBootstrapAccounting } from "./bootstrap-source";
@@ -9485,13 +9486,31 @@ const wrongSince = new WrongSince();
 let wrongSeeded = false, wrongSaid = "";
 
 /**
+ * THE FLEET'S OWN DISK (disk-watch.ts). Made at the first look: the home is
+ * named by the environment. Room is kept back only on a volume of the fleet's
+ * own, and only while the fleet runs.
+ */
+let diskWatch: DiskWatch | null = null, ownVolume = false;
+function disk(): DiskWatch {
+  return (diskWatch ??= new DiskWatch(merrymenHome(), new DiskReserve(path.join(shutdownReceiptDir(merrymenHome()), "room-kept-back")), log));
+}
+function lookAtTheDisk(): void {
+  disk().look(ownVolume && !haltRequested());
+}
+/** Another disk for a test: `statfs` is what it says of itself. */
+export function setDiskWatchForTest(watch: DiskWatch | null): void {
+  diskWatch = watch;
+}
+
+/**
  * WHAT IS WRONG RIGHT NOW (fleet-wrong.ts), as far as this process can tell:
  * what its agents have met outside, and what only it can see. Words and
  * numbers, never whose agent it is; the log above names those.
  */
 function fleetWrongNow(nowSec: number): WrongList {
   const said = gather([...children.keys()].map((t) => outsideOf(childBeat(t))));
-  const own: Wrong[] = [];
+  const own: Wrong[] = [], room = disk().report();
+  if (room.state !== "ok") own.push({ what: "disk", level: room.buysWait || room.state === "full" ? "bad" : "watch", since: room.since, why: room.state });
   const down = haltRequested() ? [] : workersDown.look((t) => workerUp(t, nowSec), nowSec);
   if (down.length > 0) {
     own.push({
@@ -9516,7 +9535,7 @@ function fleetWrongNow(nowSec: number): WrongList {
   if (still && still.ms >= STILL_MS) {
     own.push({ what: "step", level: still.ms >= STEP_BAD_AFTER_SEC * 1000 ? "bad" : "watch", since: nowSec - Math.round(still.ms / 1000), why: "still" });
   }
-  return { list: wrongSince.keep(together([own, said.list]), nowSec), uses: said.uses };
+  return { list: wrongSince.keep(together([own, said.list]), nowSec), uses: room.usedPct === null ? said.uses : { ...said.uses, diskUsedPct: room.usedPct } };
 }
 
 /** One beat. Throws to the clock, which says so once; a fleet it cannot read is still a beat. */
@@ -14410,6 +14429,7 @@ let stuckSaidAt = 0;
 export function besideTheLoop(exit: (code: number) => void = (code) => process.exit(code)): void {
   if (stopping) return;
   startFleetHeartbeat();
+  lookAtTheDisk();
   const still = steps.still();
   if (!still || still.ms < STILL_MS) return;
   try {
@@ -14495,6 +14515,7 @@ export async function runOrchestrator(): Promise<void> {
   // A new mounted home first writes its own durable halt. No child, holder,
   // accounting repair or ordinary writer may precede this preparation.
   const persistent = preparePersistentHomeForHandover();
+  ownVolume = persistent !== null;
   if (persistent?.handoverState === "held") log("persistent home awaits verified original-book and memory handover; fleet remains halted");
   // Validate the complete operator list before any diagnosis, mutation or
   // child starts. A malformed entry must never silently drop from a hold.
@@ -14516,6 +14537,7 @@ export async function runOrchestrator(): Promise<void> {
   // grown into a big file (fleet-feed-cache.ts).
   const thrownAway = dropOverlongFeedCaches(merrymenHome());
   if (thrownAway > 0) log(`old copies of public coin pages are thrown away: ${Math.round(thrownAway / 1_048_576)} MB of the disk are free again`);
+  lookAtTheDisk();
   // Fomo's switches, decided and said ONCE AT BOOT: under FLEET_HALT nothing
   // spawns and no pass runs, and the operator should still read whether it
   // is on (docs/fomo.md). Reads the environment and logs; nothing else.

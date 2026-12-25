@@ -122,6 +122,10 @@ export function publishedBlocker(v: ExecMode, level: AdmissionLevel): RefuseRule
 export const SELLS_ONLY_NOTICE =
   "trading for real, sells only: Merrymen has not opened buying for this agent yet — that is ours to do, so there is nothing for you to sign or send";
 
+/** The same agent on a day when Merrymen has no room to write more down (disk-watch.ts). */
+export const SELLS_ONLY_FOR_ROOM_NOTICE =
+  "trading for real, sells only for now: Merrymen is short of room for its records and starts no new buys until there is more — that is ours to do, so there is nothing for you to sign or send";
+
 /** The refusal's fill claim must come from the same verdict as execution. */
 export function executionBlockerNotice(v: ExecMode): string {
   if (v.mode === "live") return "trading for real — every leg of the live rail is available";

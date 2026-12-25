@@ -28,12 +28,13 @@ for (const key of Object.keys(process.env)) if (key.startsWith("RAILWAY_")) dele
 process.env.MERRYMEN_STORE_DEK = Buffer.alloc(32, 43).toString("base64");
 
 const {
-  adoptChildForTest, childHome, fleetStepsForTest, reconcile, setFleetHeartbeatDbForTest, setKillConfirmForTest, setLeaseAcquireForTest,
+  adoptChildForTest, besideTheLoop, childHome, fleetStepsForTest, reconcile, setDiskWatchForTest, setFleetHeartbeatDbForTest, setKillConfirmForTest, setLeaseAcquireForTest,
   setSpawnForTest, watchdog, writeOrchestratorHeartbeatForTest,
 } = await import("./orchestrator");
 const { getGrantStore } = await import("./grant-store");
 const { readFleetHeartbeats, writeFleetHeartbeat } = await import("./fleet-heartbeat");
 const { wrapSqlite } = await import("./db");
+const { DiskReserve, DiskWatch } = await import("./disk-watch");
 
 const said: string[] = [];
 const realLog = console.log;
@@ -126,4 +127,30 @@ it("WHAT THE AGENTS HAVE MET OUTSIDE is one entry for all of them, and a step th
   await steps.run("the running set", () => {});
   await writeOrchestratorHeartbeatForTest();
   assert.deepEqual((await now()).list.filter((e) => e.what === "step"), []);
+});
+
+it("A DISK THAT FILLS UP IS IN THE LIST LONG BEFORE IT IS FULL, looked at beside the loop, and how much is used with every beat", async () => {
+  let freeGiB = 20;
+  const blocks = (gib: number) => gib * 262_144;
+  setDiskWatchForTest(new DiskWatch(fleet, new DiskReserve(path.join(fleet, "ops", "kept")), (l) => said.push(l), undefined,
+    () => ({ bsize: 4096, blocks: blocks(50), bfree: blocks(freeGiB), bavail: blocks(freeGiB), files: 1e6, ffree: 9e5 })));
+  const beat = async () => {
+    ahead += 61_000;
+    besideTheLoop(() => assert.fail("no exit"));
+    assert.equal(await writeOrchestratorHeartbeatForTest(), true);
+    const { list, uses } = await now();
+    return [list.filter((w) => w.what === "disk").map((w) => [w.level, w.why]), uses.diskUsedPct];
+  };
+  try {
+    assert.deepEqual(await beat(), [[], 60]);
+    freeGiB = 9;
+    assert.deepEqual(await beat(), [[["watch", "filling"]], 82]);
+    freeGiB = 0.5;
+    assert.deepEqual(await beat(), [[["bad", "nearly-full"]], 99]);
+    assert.ok(said.some((l) => /new buys wait in the whole fleet/.test(l)));
+    freeGiB = 0.1;
+    assert.deepEqual(await beat(), [[["bad", "full"]], 100]);
+  } finally {
+    setDiskWatchForTest(null);
+  }
 });
