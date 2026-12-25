@@ -26,7 +26,7 @@ export const HOME = {
   late: "I haven't picked up my new permission.", lateWhy: "Merrymen has to fix this. Don't sign again.",
   old: "I need a new permission.", oldWhy: "The one I have was signed before a fix and can't reach the chain. Sending money doesn't fix that. Renewing takes a signature and a small network fee.",
   chain: "My permission is for another network.", chainWhy: "I trade on Robinhood Chain, so I need one for there. A new one doesn't bring back money that was sent on the other network.",
-  wide: "My permission covers too much.", wideWhy: "The chain won't take one this big. A new one usually fits. If it doesn't, take some coins off my list first.",
+  wide: "My permission covers too much.", wideWhy: "The chain won't take one this big. A new one usually fits. If it doesn't, take out some of the coins you added first.",
   silent: "I've been quiet since {when}.", silentSome: "I've gone quiet.", silentWhy: "I may not be buying or selling, not even by my sell rules. Merrymen has to fix this.",
   held: "Merrymen is holding my orders back.", heldWhy: "That is theirs to lift. Nothing for you to sign or send.",
   notOpen: "I'm not trading real money yet.", notOpenWhy: "Merrymen still has to open that for me. Nothing for you to sign or send.",

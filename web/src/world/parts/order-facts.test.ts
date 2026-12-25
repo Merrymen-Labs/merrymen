@@ -3,24 +3,23 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { commandFor, type CommandArg } from "@/lib/chat-commands";
-import { usd } from "@/lib/format";
 import type { ChatMessage } from "@/terminal/account";
 import { orderAnswer, unansweredLine } from "@/terminal/order-follow";
 import type { Market } from "../logic/market-rows";
 import { knownAs, TAKEN, type KnownName } from "../logic/shared-name";
 import { HOMETALK } from "../places/home/talk/words";
 import { sayOf } from "../words";
-import { askedIn, asTitle, besides, cents, endingOf, heldIn, isUnderWay, LONG_GONE_MS, meantByCalled, noteYes, NOT_KNOWN_PLACED, ON_A_CURVE, plainEnd, SAME_AGAIN, saleOf, saleRest, storiesIn, thingOf, wholeOf, within, type Held } from "./order-facts";
+import { askedIn, asTitle, asWritten, besides, cents, endingOf, heldIn, isUnderWay, LONG_GONE_MS, meantByCalled, noteYes, NOT_KNOWN_PLACED, ON_A_CURVE, plainEnd, SAME_AGAIN, saleOf, saleRest, storiesIn, thingOf, wholeOf, within, type Held } from "./order-facts";
 
 const src = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8"), say = sayOf(HOMETALK), words = (id: string, args: Record<string, CommandArg>) => commandFor(id)!.say(args);
 const PEPE = `0x12ab${"0".repeat(32)}ef00`, OTHER = `0x99ab${"0".repeat(32)}ef11`, WORKER = src("../../../../worker/src/index.ts");
 
 // ── the question ─────────────────────────────────────────────────────────────
-test("the card's own words for a buy and a sale are the registry's, letter for letter", () => {
-  const buy = words("buy", { symbol: "pepe", usdgAmount: 5 }), sell = words("sell", { symbol: "pepe", usdgAmount: 5 }), v = { coin: "PEPE", amount: usd(5) };
-  assert.equal(`${say("askBuy", v)} ${say("fineBuy")}`, buy);
+test("the card's own words for a buy and a sale are the registry's, as a page writes them", () => {
+  const buy = words("buy", { symbol: "pepe", usdgAmount: 5 }), sell = words("sell", { symbol: "pepe", usdgAmount: 5 }), v = { coin: "PEPE", amount: "$5" };
+  assert.equal(`${say("askBuy", v)} ${say("fineBuy")}`, asWritten(buy));
   assert.ok(sell.includes(ON_A_CURVE), "the registry still says what a coin on its curve does"); const [head, rest] = asTitle(sell);
-  assert.equal(say("askSell", v), head); assert.equal(`${say("moreThanHeld")} ${say("fineSell")}`, saleRest(rest, false)); assert.equal(say("fineSell"), saleRest(rest, true));
+  assert.equal(say("askSell", v), asWritten(head)); assert.equal(`${say("moreThanHeld")} ${say("fineSell")}`, asWritten(saleRest(rest, false))); assert.equal(say("fineSell"), asWritten(saleRest(rest, true)));
 });
 test("when the registry's sentence changes, all of it is shown", () => { assert.equal(saleRest("Something new. I'll place it.", false), "Something new. I'll place it."); assert.equal(saleRest("Something new. I'll place it.", true), "Something new. I'll place it."); });
 test("every question has a short title, and nothing of the sentence is lost under it", () => {
@@ -29,6 +28,7 @@ test("every question has a short title, and nothing of the sentence is lost unde
     const cmd = commandFor(id); assert.ok(cmd, id); const whole = cmd.say(args), [head, rest] = asTitle(whole); assert.equal(letters(head + rest), letters(whole), id); assert.ok(head.length <= 90, `${id}: ${head}`);
   }
 });
+test("on a card whole dollars carry no cents, cents that are there stay, and no dash stands for a comma", () => assert.deepEqual(["Spend $10.00 buying PEPE.", "Spend $1,250.00 of $2,000.00.", "Spend $10.50 buying PEPE.", "It costs $0.0010 now, $3.001 before.", "I'll place it — my key's limits still decide."].map(asWritten), ["Spend $10 buying PEPE.", "Spend $1,250 of $2,000.", "Spend $10.50 buying PEPE.", "It costs $0.0010 now, $3.001 before.", "I'll place it. My key's limits still decide."]));
 test("a dot inside a figure ends no title", () => assert.deepEqual(asTitle("Spend $5.00 buying PEPE. I'll place it."), ["Spend $5.00 buying PEPE.", "I'll place it."]));
 
 // ── how much ─────────────────────────────────────────────────────────────────

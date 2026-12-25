@@ -70,6 +70,8 @@ describe("the list of trades", () => {
   }));
   it("an empty one says so", async () => {
     await at("/home#trades", { trades: [], landed: 0 }, (p) => assert.ok(p.hill().startsWith(home("never")), p.hill())); await at("/home#trades", { trades: [], landed: 4 }, (p) => assert.ok(p.hill().startsWith(home("noTrades")), p.hill()));
+    // Practice is not among what landed: an agent that practises may have done so ten days ago.
+    const p = await open("/home#trades", { feed: { trades: [], landed: 0 }, status: { mode: "paper", liveBlocker: "live-not-enabled" } }); try { assert.ok(p.hill().startsWith(home("noTrades")), p.hill()); } finally { await p.done(); }
   });
 });
 

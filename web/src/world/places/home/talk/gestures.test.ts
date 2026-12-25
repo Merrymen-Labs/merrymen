@@ -23,10 +23,12 @@ class Recorder {
 let ui: ReturnType<typeof testDom>, posted: string[], tracks: Track[], on: boolean, holdFace: () => void; const originalFetch = globalThis.fetch;
 const agent = { name: "Robin", slug: "0123456789abcdef" };
 function Row() { holdFace = useHoldToTalk(); return h("div", {}, h("button", { id: "face" }, "Home"), h("textarea", { id: "field" }), h(Middle)); }
-const page = (mine: unknown = agent, what: ReactNode = h(Row)): ReactNode => h(Speak, { tongue: null, children: h(Framed, { solana: false, perps: false, children: h(OwnerIs, { shell: { mine, mineSlug: "0123456789abcdef", chat: { proposal: null, sending: false } } as never, children: h(NowIs, { value: { s: { kind: "quiet" } } as never }, what) }) }) });
+/** What is known of an owner without an agent: that there is none, or not yet. */
+let owner = "live";
+const page = (mine: unknown = agent, what: ReactNode = h(Row)): ReactNode => h(Speak, { tongue: null, children: h(Framed, { solana: false, perps: false, children: h(OwnerIs, { shell: { mine, owner: { kind: owner }, mineSlug: "0123456789abcdef", chat: { proposal: null, sending: false } } as never, children: h(NowIs, { value: { s: { kind: "quiet" } } as never }, what) }) }) });
 
 beforeEach(async () => {
-  ui = testDom(); posted = []; tracks = []; on = true; localStorage.setItem("merrymen.voice", "Groq"); ui.dom.window.history.replaceState(null, "", "/home");
+  ui = testDom(); posted = []; tracks = []; on = true; owner = "live"; localStorage.setItem("merrymen.voice", "Groq"); ui.dom.window.history.replaceState(null, "", "/home");
   Object.defineProperty(ui.dom.window.navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => { const t: Track = { stopped: false, onended: null, stop() { this.stopped = true; } }; tracks.push(t); return { getTracks: () => [t], getAudioTracks: () => [t] }; } } }); Object.defineProperty(ui.dom.window.navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 (Macintosh) Safari/605" });
   (globalThis as { MediaRecorder?: unknown }).MediaRecorder = Recorder; ui.dom.window.HTMLElement.prototype.setPointerCapture = () => {};
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => { const url = String(input), method = init?.method ?? "GET"; if (method !== "GET") { posted.push(url); return json({ text: "how are you" }); } return url === "/api/voice" ? json({ on, why: on ? null : "voice-off", service: "Groq", maxSeconds: 30, maxBytes: 1_500_000, types: ["audio/mp4"] }) : json({}, 404); }) as typeof fetch;
@@ -34,7 +36,7 @@ beforeEach(async () => {
 });
 afterEach(async () => { resetEarForTest(); await ui.close(); globalThis.fetch = originalFetch; Reflect.deleteProperty(globalThis, "MediaRecorder"); });
 
-const draw = async (mine: unknown = agent) => { await ui.render(page(mine)); await wait(20); }, horn = () => ui.container.querySelector<HTMLButtonElement>(".t-horn"), quill = () => ui.container.querySelector<HTMLButtonElement>(".t-write")!, at = () => ui.dom.window.location.pathname, heard = () => ear.now().kind;
+const draw = async (mine: unknown = agent) => { await ui.render(page(mine)); await wait(20); }, horn = () => ui.container.querySelector<HTMLButtonElement>(".t-horn"), quill = () => ui.container.querySelector<HTMLButtonElement>(".t-write")!, at = () => ui.dom.window.location.pathname + ui.dom.window.location.hash, heard = () => ear.now().kind;
 /** Until the microphone is open, and then long enough for a word: a busy machine is late with everything. */
 const listens = async () => { for (let i = 0; i < 200 && heard() !== "listening"; i++) await wait(10); await wait(420); };
 const quiet = () => { assert.deepEqual(posted, [], "nothing was sent"); assert.ok(tracks.every((t) => t.stopped), "and the microphone is off"); };
@@ -60,7 +62,10 @@ describe("the horn", () => {
   });
   it("the first time, what happens to a voice is read before anything is heard", async () => { localStorage.clear(); resetEarForTest(); await draw(); await pointer(ui.dom, horn()!, "pointerdown", { kind: "touch" }); await wait(420); await pointer(ui.dom, horn()!, "pointerup", { kind: "touch" }); await wait(20); assert.equal(heard(), "consent"); assert.equal(tracks.length, 0); assert.equal(at(), "/agent"); quiet(); });
   it("is not there where nobody can be heard: then the quill is the big thing", async () => { on = false; await draw(); assert.equal(horn(), null); assert.ok(quill().classList.contains("is-big")); await tap(ui.dom, quill()); assert.equal(at(), "/agent"); });
-  it("without an agent it only leads to the talk, and opens no microphone", async () => { await draw(null); await pointer(ui.dom, horn()!, "pointerdown"); await wait(420); await pointer(ui.dom, horn()!, "pointerup"); await wait(20); assert.equal(at(), "/agent"); assert.equal(tracks.length, 0); quiet(); });
+  for (const [kind, to] of [["none", "/create#ask"], ["perps-only", "/create#ask"], ["checking", "/agent"], ["stopped-stored", "/agent"]] as const) it(`without an agent (${kind}) it only leads to ${to}, and opens no microphone`, async () => {
+    owner = kind; await draw(null); await pointer(ui.dom, horn()!, "pointerdown"); await wait(420); await pointer(ui.dom, horn()!, "pointerup"); await wait(20); assert.equal(at(), to); assert.equal(tracks.length, 0); quiet();
+    await act(async () => { ui.dom.window.history.replaceState(null, "", "/home"); }); await key(ui.dom, ui.dom.window.document.body, "keydown", "w"); await wait(10); assert.equal(at(), to, "and so does W");
+  });
 });
 
 describe("his face, and the keys", () => {

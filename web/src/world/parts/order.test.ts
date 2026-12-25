@@ -67,10 +67,10 @@ const orders = () => sent.filter((s) => s.url === "/api/orders"), all = (): Sent
 
 describe("a yes", () => {
   it("nothing is sent before it, and it sends exactly what stands on the card, once", async () => {
-    await ask(buy()); assert.match(text(), /Spend \$5\.00 buying PEPE\./); assert.match(text(), /0x12ab…ef00/); assert.match(text(), /\$0\.0000123, read 40s ago/); assert.match(text(), /pool \$84/); assert.match(text(), /may slip 1% at most/); assert.match(text(), /limits still decide/);
+    await ask(buy()); assert.match(text(), /Spend \$5 buying PEPE\./); assert.match(text(), /0x12ab…ef00/); assert.match(text(), /\$0\.0000123, read 40s ago/); assert.match(text(), /pool \$84/); assert.match(text(), /may slip 1% at most/); assert.match(text(), /limits still decide/);
     assert.deepEqual(sent, [], "a question that is only read places nothing");
     await press(bow()); assert.deepEqual(orders(), [{ method: "POST", url: "/api/orders", body: { side: "buy", symbol: "PEPE", usdgAmount: 5, token: PEPE, owner: OWNER } }], "the coin that stands on the card, by its address, and nothing the server does not ask for");
-    assert.equal(card(), null); assert.match(text(), /You asked me to buy \$5\.00 of PEPE\./); assert.match(text(), /Placed, not bought\./); assert.doesNotMatch(text(), /Bought/);
+    assert.equal(card(), null); assert.match(text(), /You asked me to buy \$5 of PEPE\./); assert.match(text(), /Placed, not bought\./); assert.doesNotMatch(text(), /Bought/);
   });
   it("two quick presses are one order", async () => {
     let let_go!: () => void; const slow = new Promise<void>((r) => { let_go = r; }); routes["POST /api/orders"] = async () => { await slow; return json({ id: ID, state: "queued", expiresInMs: 600_000 }); };
@@ -81,7 +81,7 @@ describe("a yes", () => {
     await key(ui.dom, bow()!, "keydown", "Enter", true); await key(ui.dom, bow()!, "keyup", "Enter"); await wait(60); assert.deepEqual(orders(), [], "nor does one that is only still held");
   });
   it("a finger that is down while the question becomes another one says yes to neither", async () => {
-    await ask(buy()); await pointer(ui.dom, bow()!, "pointerdown"); await act(async () => { chat.setProposal(buy(20)); }); await pointer(ui.dom, bow()!, "pointerup"); await pointer(ui.dom, bow()!, "click"); await wait(200); assert.deepEqual(orders(), []); assert.match(text(), /Spend \$20\.00/);
+    await ask(buy()); await pointer(ui.dom, bow()!, "pointerdown"); await act(async () => { chat.setProposal(buy(20)); }); await pointer(ui.dom, bow()!, "pointerup"); await pointer(ui.dom, bow()!, "click"); await wait(200); assert.deepEqual(orders(), []); assert.match(text(), /Spend \$20 buying/);
   });
   it("Not now, and Escape, send nothing and put the question away", async () => {
     await ask(buy()); await press(words("Not now")); assert.equal(card(), null); await act(async () => { chat.setProposal(buy(6)); }); await wait(400); await key(ui.dom, bow()!, "keydown", "Escape"); await wait(20); assert.equal(card(), null); assert.deepEqual(sent, []);
@@ -96,7 +96,7 @@ describe("a yes", () => {
     await ask(buy(), { chainId: 46630 }); await press(bow()); assert.deepEqual(orders()[0]!.body, { side: "buy", symbol: "PEPE", usdgAmount: 5, owner: OWNER });
   });
   it("energy is asked for in the registry's own words, with its mark, and the dollars that stand there", async () => {
-    await ask({ id: "get-energy", args: { usdgAmount: 3 } }); assert.match(title(), /Spend up to \$3\.00/); await press(bow()); assert.deepEqual(orders()[0]!.body, { side: "buy", symbol: "MERRYMEN", usdgAmount: 3, purpose: "energy", owner: OWNER });
+    await ask({ id: "get-energy", args: { usdgAmount: 3 } }); assert.match(title(), /Spend up to \$3 of/); await press(bow()); assert.deepEqual(orders()[0]!.body, { side: "buy", symbol: "MERRYMEN", usdgAmount: 3, purpose: "energy", owner: OWNER });
   });
 });
 
@@ -112,7 +112,7 @@ describe("no yes is drawn", () => {
   it("to sell a name that two of theirs have, and taking it out stands there", async () => { await none(sell(), { positions: [held("PEPE", PEPE, 5.6), held("PEPE", OTHER, 3)] }, /Another coin has this name/); assert.equal(words("Take money out").getAttribute("href"), "/withdraw"); assert.equal(has("Half"), false, "no amount would change that"); });
   it("to sell what the worker would not sell on a word", async () => { await none({ id: "sell", args: { symbol: "MOSS", address: OTHER, usdgAmount: 2 } }, { positions: [held("MOSS", OTHER, 4)] }, /isn't on my list of coins/); });
   it("for more than was signed for one trade, until it is less", async () => {
-    await none(buy(20), { perTrade: 10 }, /over the \$10 you signed for one trade/); await press(words("Make it $10")); await wait(380); assert.match(text(), /Spend \$10\.00/); await press(bow()); assert.equal(orders()[0]!.body!.usdgAmount, 10);
+    await none(buy(20), { perTrade: 10 }, /over the \$10 you signed for one trade/); await press(words("Make it $10")); await wait(380); assert.match(text(), /Spend \$10 buying/); await press(bow()); assert.equal(orders()[0]!.body!.usdgAmount, 10);
   });
   it("for more than one order from here may be; that limit can be raised", async () => { await none(buy(40), {}, /over your limit of \$25 for an order from here/); assert.equal(words("Raise the limit").getAttribute("href"), "/settings#chatsize"); });
   it("of a halted stock, to buy it", () => none({ id: "buy", args: { symbol: "NVDA", usdgAmount: 5 } }, { tokens: [{ symbol: "NVDA", address: NVDA, priceUsd: 141, priceUpdatedAt: Math.floor(Date.now() / 1000), paused: true, rialtoLiquid: true }] }, /halted right now/));
@@ -139,7 +139,7 @@ describe("a sale", () => {
   it("a written amount is read with a comma or a point; what can't be read changes nothing, and a field that closes gives the caret back", async () => {
     const line = () => ui.container.querySelector<HTMLInputElement>(".t-another textarea, .t-another input")!; await ask(sell()); await press(words("Another amount")); assert.equal(ui.dom.window.document.activeElement, line(), "the caret is in it at once");
     for (const bad of ["0", "some", "1.2.3"]) { await typed(ui.dom, line(), bad); await wait(10); await key(ui.dom, line(), "keydown", "Enter"); await wait(20); assert.match(text(), /I can't read that as an amount\./, bad); assert.ok(line(), "the field stays"); }
-    await typed(ui.dom, line(), "2,5"); await wait(10); await key(ui.dom, line(), "keydown", "Enter"); await wait(420); assert.match(title(), /Sell \$2\.50 of PEPE/); assert.equal(line(), null); assert.equal(ui.dom.window.document.activeElement, ui.dom.window.document.body); assert.deepEqual(sent, []);
+    await typed(ui.dom, line(), "2,5"); await wait(10); await key(ui.dom, line(), "keydown", "Enter"); await wait(420); assert.match(title(), /Sell \$2\.50 of PEPE/); assert.equal(line(), null); assert.ok(!ui.dom.window.document.activeElement?.matches("input, textarea"), "nobody is writing any more: the caret went to the card"); assert.deepEqual(sent, []);
   });
   it("more than one order may be is said before the yes", async () => { await ask(sell(null, {}), { positions: [held("PEPE", PEPE, 60)] }); assert.match(text(), /Your chat limit is \$25, so this sells \$25 of \$60\./); await press(bow()); assert.equal(orders()[0]!.body!.usdgAmount, 25); });
   it("a coin on its launch curve goes whole, and nobody is offered half of it", async () => {
@@ -158,10 +158,10 @@ describe("what became of it", () => {
   it("bought is said with what the chain has, and its proof", async () => { await ended({ state: "done", result: "✅ bought 4.98 USDG of PEPE. It is on your tape.", receipt: receipt("filled", { usdgActual: 4.98, txHash: HASH }) }); assert.match(text(), /Bought \$4\.98 of PEPE\./); const proof = [...ui.container.querySelectorAll("a")].find((a) => a.href.includes(HASH)); assert.ok(proof, "the proof can be opened"); });
   it("turned back is not broken, with its reason and what helps", async () => { await ended({ state: "done", result: "🧱 refused. Nothing was sent and nothing was spent. (daily-cap)", receipt: receipt("refused", { rejectRule: "daily-cap" }) }); assert.match(text(), /Turned back\./); assert.match(text(), /Nothing was bought\./); assert.doesNotMatch(text(), /fail|daily-cap/i); });
   it("one that ran out of time sent nothing", async () => { await ended({ state: "expired", result: null }); assert.match(text(), /Nothing was sent\./); assert.match(text(), /ran out/); });
-  it("practice is never drawn as done", async () => { await ended({ state: "done", result: "📝 simulated buy 5.00 USDG of PEPE instead of trading for real (live-not-enabled). Your money did not move." }); assert.match(text(), /That was practice\./); assert.match(text(), /only pretended to buy \$5\.00 of PEPE/); assert.doesNotMatch(text(), /Bought/); });
+  it("practice is never drawn as done", async () => { await ended({ state: "done", result: "📝 simulated buy 5.00 USDG of PEPE instead of trading for real (live-not-enabled). Your money did not move." }); assert.match(text(), /That was practice\./); assert.match(text(), /only pretended to buy \$5 of PEPE/); assert.doesNotMatch(text(), /Bought/); });
   it("when the placing got no answer, nobody says that it failed, nothing is sent again, and it says where to look", async () => {
     routes["POST /api/orders"] = () => { throw new TypeError("connection lost"); }; routes["GET /api/orders"] = () => json({ id: null, state: null }); await ask(buy()); await press(bow()); await wait(120);
-    assert.equal(orders().length, 1); assert.equal(card(), null, "the card is gone: another press could be a second order"); assert.match(text(), /You asked me to buy \$5\.00 of PEPE\./); assert.match(text(), /I don't know if it was placed\./); assert.match(text(), /Look at your trades before you ask again\./); assert.doesNotMatch(text(), /fail|didn't go through/i); assert.equal(words("Your trades").getAttribute("href"), "/home#trades");
+    assert.equal(orders().length, 1); assert.equal(card(), null, "the card is gone: another press could be a second order"); assert.match(text(), /You asked me to buy \$5 of PEPE\./); assert.match(text(), /I don't know if it was placed\./); assert.match(text(), /Look at your trades before you ask again\./); assert.doesNotMatch(text(), /fail|didn't go through/i); assert.equal(words("Your trades").getAttribute("href"), "/home#trades");
   });
   it("refused at the door: the reason stands on the card, and the question stays", async () => { routes["POST /api/orders"] = () => json({ error: "another order is still open" }, 409); await ask(buy()); await press(bow()); await wait(60); assert.match(text(), /That didn't go through: another order is still open/); assert.ok(card()); assert.equal(orders().length, 1); });
   it("it stands there again after the page was closed, and can be put away", async () => {
@@ -177,7 +177,7 @@ describe("a setting, a place, a name nobody looked up", () => {
   it("a place is only gone to", async () => { await ask({ id: "open-deposit", args: {} }); assert.equal(bow(), null); await press(words("Take me there")); assert.deepEqual(sent, []); assert.equal(chat.proposal, null); });
   it("a name is looked up first, places nothing, and becomes a question about one coin", async () => {
     routes["POST /api/snipe"] = () => json({ outcome: "resolved", target: { symbol: "PEPE", address: PEPE }, usdgAmount: 5, say: "Found it." }); await ask({ id: "snipe", args: { query: "pepe", usdgAmount: 5 } }); assert.deepEqual(orders(), []); assert.equal(sent.length, 1); assert.deepEqual(sent[0]!.body, { query: "pepe", usdgAmount: 5, owner: OWNER });
-    assert.match(text(), /Spend \$5\.00 buying PEPE\./); assert.match(text(), /0x12ab…ef00/); await press(bow()); assert.deepEqual(orders()[0]!.body, { side: "buy", symbol: "PEPE", usdgAmount: 5, token: PEPE, owner: OWNER });
+    assert.match(text(), /Spend \$5 buying PEPE\./); assert.match(text(), /0x12ab…ef00/); await press(bow()); assert.deepEqual(orders()[0]!.body, { side: "buy", symbol: "PEPE", usdgAmount: 5, token: PEPE, owner: OWNER });
   });
   it("a name that means more than one coin, or none, never gets a yes", async () => {
     for (const outcome of ["ambiguous", "not-found", "needs-signature"]) { routes["POST /api/snipe"] = () => json({ outcome, say: "Hm.", target: { symbol: "PEPE", address: PEPE } }); await ask({ id: "snipe", args: { query: "pepe", usdgAmount: 5 } }); assert.equal(bow(), null, outcome); await act(async () => { chat.setProposal(null); }); }

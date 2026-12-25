@@ -34,7 +34,7 @@ type Words = ReturnType<typeof useWords<typeof HILLS>>;
 function Open() {
   const say = useWords("hills", HILLS), home = useWords("home", HOME), o = useOwner(), { go } = useFrame(), { feed, nowMs, checked } = useNow(), [show, setShow] = useState<Show>("all"), all = useMemo(() => feed?.trades ?? [], [feed]); useAtHome();
   const n = countOf(all), days = useMemo(() => daysOf(shown(all, show), nowMs), [all, show, nowMs]), list = useGlide<HTMLDivElement>(show), top = useTop();
-  if (!all.length) return <OnHill label={say("tradesLabel")} top={top} className="hl"><Say>{checked ? say("noneSaved") : home(feed?.landed === 0 ? "never" : "noTrades")}</Say>{checked && <Why>{say("noneSavedWhy")}</Why>}
+  if (!all.length) return <OnHill label={say("tradesLabel")} top={top} className="hl"><Say>{checked ? say("noneSaved") : home(feed?.landed === 0 && !o.autonomy.simulated ? "never" : "noTrades")}</Say>{checked && <Why>{say("noneSavedWhy")}</Why>}
     <div className="hl-do"><Gold onPress={() => { o.setChatDraft(home("askWhyText")); go("/agent"); }}>{home("askWhy")}</Gold></div></OnHill>;
 
   const many = (k: number) => <b key="n" className="hl-nb">{say(k === 1 ? "trade1" : "trades", { n: k })}</b>, orders = (k: number) => say(k === 1 ? "back1" : "backs", { n: k }).replace(" ", "\u00a0"), full = feed?.full === true, least = full || checked;

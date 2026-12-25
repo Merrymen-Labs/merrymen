@@ -32,6 +32,7 @@ describe("an open chest", () => {
     const dry = { ethWei: "0", cashUsdg: "11400000", vaultUsdg: "0" };
     await front({ status: { balances: dry } }, (p) => { has(p, "I can't pay the network fee without a little ETH. Dollars won't do."); assert.equal(p.find("Add a little")?.getAttribute("href"), "/deposit#ether"); });
     await front({ status: { balances: dry, gasSponsored: true } }, (p) => hasNot(p, "I can't pay the network fee"));
+    await front({ rule: "live-not-enabled", status: { mode: "paper", balances: dry }, equity: 1014 }, (p) => hasNot(p, "I can't pay the network fee"));
   });
   it("money that left is said, with the time it was noticed and the way to stop", () => front({ news: { moved: { usd: 4.2, way: "out", atMs: NOW - 60_000 } } }, (p) => { has(p, "that $4.20 left the account. If that wasn't you, stop me and look now."); assert.ok(p.find("stop me")); }));
   it("practice money is not called what it looks after", () => front({ rule: "live-not-enabled", status: { mode: "paper" }, equity: 1014 }, (p) => { has(p, "real money here", "$1,014.00", "not real money"); hasNot(p, "what Robin looks after"); }));

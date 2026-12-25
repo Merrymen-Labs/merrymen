@@ -15,21 +15,24 @@ import { cx, Touch } from "../../../kit/touch";
 import { ear, useVoice } from "../../../logic/useVoice";
 import { useWords } from "../../../words";
 import { noteQuestion } from "../../../parts/order";
+import { askHref } from "../../first/ask/address";
 import { readyToWrite } from "./arrive";
 import { Hold, HornButton, isOpen, noTap, type Ended } from "./horn";
 import { useNet } from "./way";
 import { HOMETALK } from "./words";
 
 export const TALK = "/agent";
+/** Who listens: the owner's own agent, and before there is one, whoever is about to be theirs (first/ask). While the books are read, or closed, it is the talk itself that says so. */
+export const talkAt = (o: { mine: unknown; owner: { kind: string } }): string => (!o.mine && (o.owner.kind === "none" || o.owner.kind === "perps-only") ? askHref() : TALK);
 /** In a field a letter is a letter. */
 const writing = (t: EventTarget | null) => t instanceof Element && !!t.closest("input,textarea,select,[contenteditable]");
 
 export function Middle() {
-  const { go, w, wide } = useFrame(), { mine } = useOwner(), say = useWords("talk", HOMETALK), voice = useVoice(), [going, setGoing] = useState(false), [over, setOver] = useState(false), narrow = w <= 340, name = mine?.name ?? say("me"), open = isOpen(voice.state);
+  const { go, w, wide } = useFrame(), o = useOwner(), { mine } = o, to = talkAt(o), say = useWords("talk", HOMETALK), voice = useVoice(), [going, setGoing] = useState(false), [over, setOver] = useState(false), narrow = w <= 340, name = mine?.name ?? say("me"), open = isOpen(voice.state);
   // The talk is fetched while the first page rests, so that it is there when the finger lets go.
   useEffect(() => { const t = setTimeout(() => void import("./index").catch(() => {}), 1200); return () => clearTimeout(t); }, []);
   usePose(open ? "listen" : null); useQuiet(open || voice.state.kind === "getting", "horn");
-  const write = () => { readyToWrite(); go(TALK); };
+  const write = () => { readyToWrite(); go(to); };
   const end = (how: Ended) => { if (how === "sent" || how === "ask") go(TALK); else if (how === "tap") { if (mine && voice.tapTalks) { ear.start("tap"); if (ear.now().kind === "consent") go(TALK); } else write(); } };
   return <span className="t-mid" data-horn={voice.canHear || undefined} data-narrow={narrow || undefined}>
     {voice.canHear ? <Swell going={going} /> : null}
@@ -67,25 +70,25 @@ export function useSecondsLeft(maxSeconds: number): number | null {
  * enough: he comes, and listens until the finger leaves. It also hears T held down (talk) and W (write).
  */
 export function useHoldToTalk(): () => void {
-  const { here, go } = useFrame(), { mine, chat } = useOwner(), front = here.place === "home" && here.page === "", now = useRef({ front, go, mine }); now.current = { front, go, mine };
+  const { here, go } = useFrame(), o = useOwner(), { mine, chat } = o, to = talkAt(o), front = here.place === "home" && here.page === "", now = useRef({ front, go, mine, to }); now.current = { front, go, mine, to };
   const finger = useRef<{ id: number; x: number; y: number } | null>(null), hold = useRef<{ by: number | "key"; it: Hold } | null>(null);
   // How old a question is counts from when it was put, also while the page with its card is not open.
   useNet(chat); useEffect(() => { noteQuestion(chat.proposal); }, [chat.proposal]);
 
-  const end = useCallback((how: Ended) => { if (typeof hold.current?.by === "number") noTap(finger.current === null); hold.current = null; const { front, go } = now.current; if (how === "tap") { readyToWrite(); go(TALK); } else if ((how === "sent" || how === "ask") && front) go(TALK); }, []);
+  const end = useCallback((how: Ended) => { if (typeof hold.current?.by === "number") noTap(finger.current === null); hold.current = null; const { front, go, to } = now.current; if (how === "tap") { readyToWrite(); go(to); } else if ((how === "sent" || how === "ask") && front) go(to); }, []);
   const begin = useCallback((by: number | "key", at?: { x: number; y: number }) => { const it = new Hold({ kind: by === "key" ? "new" : "held", ...at, onEnd: end }); hold.current = it.over ? null : { by, it }; }, [end]);
   useEffect(() => {
     const down = (e: PointerEvent) => { if (e.isPrimary) finger.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; };
     const mine = (e: PointerEvent) => (hold.current?.by === e.pointerId ? hold.current.it : null), move = (e: PointerEvent) => mine(e)?.move(e.clientX, e.clientY), up = (e: PointerEvent) => { if (finger.current?.id === e.pointerId) finger.current = null; mine(e)?.up(); }, lost = (e: PointerEvent) => { if (finger.current?.id === e.pointerId) finger.current = null; mine(e)?.cancel(); };
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || writing(e.target)) return; const k = e.key.toLowerCase();
-      if (k === "w" && !e.repeat) { e.preventDefault(); readyToWrite(); now.current.go(TALK); return; }
+      if (k === "w" && !e.repeat) { e.preventDefault(); readyToWrite(); now.current.go(now.current.to); return; }
       if (k !== "t") return; e.preventDefault(); if (e.repeat || hold.current) return;
-      if (!now.current.mine) { now.current.go(TALK); return; } if (!now.current.front) now.current.go(TALK); if (isOpen(ear.now())) { ear.finish(); return; } begin("key");
+      if (!now.current.mine) { now.current.go(now.current.to); return; } if (!now.current.front) now.current.go(now.current.to); if (isOpen(ear.now())) { ear.finish(); return; } begin("key");
     };
     const keyUp = (e: KeyboardEvent) => { if (e.key.toLowerCase() === "t" && hold.current?.by === "key") hold.current.it.up(); }, blur = () => { if (hold.current?.by === "key") hold.current.it.cancel(); };
     window.addEventListener("pointerdown", down, true); window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", lost); window.addEventListener("keydown", key); window.addEventListener("keyup", keyUp); window.addEventListener("blur", blur);
     return () => { hold.current?.it.cancel(); window.removeEventListener("pointerdown", down, true); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", lost); window.removeEventListener("keydown", key); window.removeEventListener("keyup", keyUp); window.removeEventListener("blur", blur); };
   }, [begin]);
-  return useCallback(() => { const f = finger.current, { go, mine } = now.current; go(TALK); if (mine && f && !hold.current) begin(f.id, f); }, [begin]);
+  return useCallback(() => { const f = finger.current, { go, mine, to } = now.current; go(to); if (mine && f && !hold.current) begin(f.id, f); }, [begin]);
 }

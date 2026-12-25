@@ -26,7 +26,7 @@ export const HOMETALK = {
   waitBuy: "I can't wait for a price yet. I can buy now, or not at all.", waitSell: "I can't wait for a price yet. I can sell now, or not at all. My sell rules, for all I hold, are in Settings.",
   laterBuy: "I can't wait for another day yet. I can buy now, or not at all.", laterSell: "I can't wait for another day yet. I can sell now, or not at all.",
   reading: "Finding your agent…", unread: "I couldn't read who I am.", unreadWhy: "Trying again by itself.", tryNow: "Try now",
-  signedOut: "Make yours, then talk to me.", signedOutWhy: "Every agent talks only to its owner.", makeYours: "Make yours", stopped: "I'm stopped.", stoppedWhy: "Start me again and we can talk.", startAgain: "Start again",
+  signedOut: "Make yours, then talk to me.", signedOutWhy: "Every agent talks only to its owner.", makeYours: "Make yours", askFirst: "Ask anything first", stopped: "I'm stopped.", stoppedWhy: "Start me again and we can talk.", startAgain: "Start again",
 
   // ── what to ask ───────────────────────────────────────────────────────────
   askWhat: "What can I ask?", askMore: "What else can I ask?", askLess: "That's enough", askNote: "Touch one and it stands on the line. You send it.",

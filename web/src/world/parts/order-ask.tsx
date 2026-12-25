@@ -27,7 +27,7 @@ import { HOMETALK } from "../places/home/talk/words";
 import { useCanBuy } from "../places/market/can";
 import { useWords } from "../words";
 import { useCopied } from "./copied";
-import { asTitle, cents, heldIn, isUnderWay, meantByCalled, noteYes, saleOf, saleRest, storiesIn, thingOf, wholeOf, within, type Side, type Thing } from "./order-facts";
+import { asTitle, asWritten, cents, heldIn, isUnderWay, meantByCalled, noteYes, saleOf, saleRest, storiesIn, thingOf, wholeOf, within, type Side, type Thing } from "./order-facts";
 import { ageOf, agoOf, shortOf, useCardComes, useClock } from "./order-lib";
 
 /** After this long a question is old: the price it was asked at has moved. */
@@ -70,8 +70,8 @@ export function Ask({ p, cmd, quiet }: { p: Proposal; cmd: ChatCommand; quiet: b
   const called = thing && !/^a coin called /.test(thing.called) ? thing.called : thing?.symbol ?? "", coin = called.toUpperCase();
   const all = side === "sell" && (thing?.curve === true || (worth !== null && real && amount >= worth - 0.005));
   const [asked, more] = asTitle(cmd.say(thing ? { ...p.args, symbol: called } : p.args)), english = say("yes") === HOMETALK.yes;
-  const question = side && !real ? say(side === "buy" ? "howMuchBuy" : "howMuchSell", { coin }) : all ? (worth === null ? say("askAllUnread", { coin }) : say("askAll", { coin, worth: inWords(worth) })) : english || !side ? asked : say(side === "buy" ? "askBuy" : "askSell", { coin, amount: inWords(amount) });
-  const rest = side === "sell" ? (english ? saleRest(more, whole || all) : whole || all ? say("fineSell") : `${say("moreThanHeld")} ${say("fineSell")}`) : side === "buy" && !english ? say("fineBuy") : more;
+  const question = side && !real ? say(side === "buy" ? "howMuchBuy" : "howMuchSell", { coin }) : all ? (worth === null ? say("askAllUnread", { coin }) : say("askAll", { coin, worth: inWords(worth) })) : english || !side ? asWritten(asked) : say(side === "buy" ? "askBuy" : "askSell", { coin, amount: inWords(amount) });
+  const rest = side === "sell" ? (english ? asWritten(saleRest(more, whole || all)) : whole || all ? say("fineSell") : `${say("moreThanHeld")} ${say("fineSell")}`) : side === "buy" && !english ? say("fineBuy") : asWritten(more);
   const box = useCardComes(say("cardOpen", { question }), quiet);
 
   // ── what forbids a yes ──

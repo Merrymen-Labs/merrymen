@@ -19,7 +19,7 @@ import { HOMETALK } from "../places/home/talk/words";
 import { HOME } from "../places/home/words";
 import { useWords } from "../words";
 import { useCopied } from "./copied";
-import { besides, endingOf, isLost, plainEnd, storiesIn, type Ending, type Story } from "./order-facts";
+import { asWritten, besides, endingOf, isLost, plainEnd, storiesIn, type Ending, type Story } from "./order-facts";
 import { shortOf, useClock } from "./order-lib";
 import { useHelp } from "./what-helps";
 
@@ -67,7 +67,7 @@ function whyOf(story: Story, e: Ending, say: Words, no: ReturnType<typeof useWor
     // The chain knows it and turned it back, or it never got there, or nobody can say which.
     case "failed": { const rule = refusedKey(e.receipt?.rejectRule); return `${rule ? `${no(rule)} ` : ""}${say(more.dropped ? "neverThere" : e.receipt?.txHash ? "feePaid" : "feeMaybe")}`; }
     case "expired": return say("notPicked"); case "sent": return say("sentWait");
-    case "practice": { const rule = refusedKey(e.rule); return `${story.asked ? say(side === "sell" ? "pretendSold" : "pretendBought", { amount: story.asked.amount, coin: story.asked.coin }) : say("pretended")}${rule ? ` ${no(rule)}` : ""}`; }
+    case "practice": { const rule = refusedKey(e.rule); return `${story.asked ? say(side === "sell" ? "pretendSold" : "pretendBought", { amount: asWritten(story.asked.amount), coin: story.asked.coin }) : say("pretended")}${rule ? ` ${no(rule)}` : ""}`; }
     case "unknown": return `${say(e.how === "lost" ? "lostPlacedWhy" : e.how === "running" ? "endRunning" : e.how === "waits" ? "endWaits" : "endSilent")} ${say("lookFirst")}`;
     default: return "";
   }
@@ -86,7 +86,7 @@ function Told({ story, onAway }: { story: Story; onAway?: () => void }) {
   useEffect(() => { if (row === null || e.is !== "filled" || !seenOpen.has(story.id) || shown.has(story.id)) return; shown.add(story.id); ordered(row); }, [row, e.is, ordered, story.id]);
 
   const { asked, placed } = story, rule = e.is === "refused" ? e.receipt?.rejectRule : e.is === "practice" ? e.rule : null, fix = useHelp(remedyFor(rule), addressOf(story)), why = whyOf(story, e, say, no), since = open && placed?.at ? Math.max(0, Math.floor((now - placed.at) / 1000)) : null;
-  const lines: { t: string; text: ReactNode }[] = asked ? [{ t: "", text: say(asked.side === "buy" ? "askedBuy" : "askedSell", { amount: asked.amount, coin: asked.coin }) }] : []; const head = headOf(story, e, say); lines.push({ t: "", text: <span key={head} className="t-told">{head}</span> });
+  const lines: { t: string; text: ReactNode }[] = asked ? [{ t: "", text: say(asked.side === "buy" ? "askedBuy" : "askedSell", { amount: asWritten(asked.amount), coin: asked.coin }) }] : []; const head = headOf(story, e, say); lines.push({ t: "", text: <span key={head} className="t-told">{head}</span> });
   const at = story.end ? story.end.atMs : placed?.at ?? null, tail: ReactNode[] = [];
   if (at !== null && !open) tail.push(<span key="at">{clock(at)}</span>);
   if (hash) tail.push(<span key="hash" className="mw-num"><Gold small href={`${explorerFor(account?.status.grant?.chainId ?? MERRYMEN_TOKEN.chainId)}/tx/${hash}`} label={say("openProof")}>{shortOf(hash)}</Gold></span>, <Gold key="copy" small label={say("copyProof")} onPress={copy.copy}>{say(copy.is || "copy")}</Gold>);
@@ -104,6 +104,6 @@ function Told({ story, onAway }: { story: Story; onAway?: () => void }) {
 export function OrderLine({ id }: { id: string }) {
   const say = useWords("talk", HOMETALK), no = useWords("refused", REFUSED), { chat } = useOwner(), { feed } = useNow(), story = useMemo(() => storiesIn(chat.messages).find((s) => s.id === id) ?? null, [chat.messages, id]); if (!story) return null;
   const e = endingOf(story, Date.now()), head = headOf(story, e, say), row = rowOf(feed, story.end?.receipt?.txHash), at = story.end?.atMs ?? story.placed?.at ?? null, why = e.is === "open" ? "" : whyOf(story, e, say, no);
-  const what = story.asked && e.is !== "filled" ? say(story.asked.side === "buy" ? "askedBuy" : "askedSell", { amount: story.asked.amount, coin: story.asked.coin }) : null;
+  const what = story.asked && e.is !== "filled" ? say(story.asked.side === "buy" ? "askedBuy" : "askedSell", { amount: asWritten(story.asked.amount), coin: story.asked.coin }) : null;
   return <p className="t-line t-did">{at !== null ? <span className="t-when">{clock(at)} </span> : null}{what ? `${what} ` : null}{row !== null ? <Gold small href={tradeHref(String(row))} label={`${head} ${say("openIt")}`}>{head}</Gold> : head}{why ? ` ${why}` : null}</p>;
 }

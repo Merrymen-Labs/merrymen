@@ -137,6 +137,9 @@ export function asTitle(sentence: string): [string, string] {
   return [`${m[1]}.`, `${m[2]![0]!.toUpperCase()}${m[2]!.slice(1)}${rest ? ` ${rest}` : ""}`];
 }
 
+/** The registry's sentence written as a page writes: whole dollars without cents, and a new sentence where it has a dash. Nothing else of it changes. */
+export const asWritten = (sentence: string): string => sentence.replace(/(\$[\d,]*\d)\.00(?!\d)/g, "$1").replace(/ [—–] (\p{L})/gu, (_, first: string) => `. ${first.toUpperCase()}`);
+
 /** What the registry says of every sale, because it cannot know which coin is still on its launch curve. */
 export const ON_A_CURVE = ", and if it is a coin on a bonding curve I have to sell the whole position — I'll tell you which happened";
 /** The same without what this card has read to be otherwise. A sale of a whole holding is told by the card itself. */
