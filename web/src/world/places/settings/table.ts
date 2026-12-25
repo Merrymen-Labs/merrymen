@@ -96,7 +96,7 @@ export const LINES = {
   launches: { thing: "coins", keys: ["classSnipeEnabled"], art: "kite" },
   launchsize: { thing: "coins", keys: ["classPerEntryUsdg"], art: "dollar", figure: usd(0, 1_000_000, [0, 5, 10, 25, 50], "zNothing") },
   launchmax: { thing: "coins", keys: ["classMaxPositions"], art: "bowl", figure: count(0, 1000, [0, 1, 3, 5, 10], "zNoLimit") },
-  launchhold: { thing: "coins", keys: ["classMaxHoldSec"], art: "sun", figure: { unit: "sec", per: 1, min: 60, max: 2_592_000, stops: [1800, 3600, 10_800, 21_600, 86_400, 259_200], decimals: 0 } },
+  launchhold: { thing: "coins", keys: ["classMaxHoldSec"], art: "sun", figure: { unit: "min", per: 60, min: 1, max: 43_200, stops: [30, 60, 180, 360, 1440, 4320], decimals: 0 } },
   launchexit: { thing: "coins", keys: ["classExitAtGraduationPct"], art: "flag", figure: { unit: "pct", per: 1, min: 1, max: 100, stops: [50, 70, 85, 95, 100], decimals: 0 } },
   fomo: { thing: "coins", keys: ["fomoDataAccess"], art: "question", fomo: true },
   fomowatch: { thing: "coins", keys: ["fomoMonitoringEnabled"], art: "glass", fomo: true },
@@ -178,8 +178,8 @@ export const OLD: Readonly<Record<string, LineId | "ask">> = {
 export type Open = { thing: ThingId; line: LineId | null; ask: boolean };
 /** What an address opens: a thing at rest, one of its lines, or the field. Anything unknown is the front, never an empty tent. */
 export function openOf(hash: string | null | undefined): Open {
-  const id = (hash ?? "").replace(/^#/, "").toLowerCase(), old = OLD[id]; if (old === "ask") return { thing: "me", line: null, ask: true };
-  const bare = id.replace(/-$/, ""), line = old ?? (bare in LINES && (bare !== id || !(THING_IDS as readonly string[]).includes(id)) ? (bare as LineId) : null); if (line) return { thing: LINES[line].thing, line, ask: false };
+  const id = (hash ?? "").replace(/^#/, "").toLowerCase(), old = Object.hasOwn(OLD, id) ? OLD[id] : undefined; if (old === "ask") return { thing: "me", line: null, ask: true };
+  const bare = id.replace(/-$/, ""), line = old ?? (Object.hasOwn(LINES, bare) && (bare !== id || !(THING_IDS as readonly string[]).includes(id)) ? (bare as LineId) : null); if (line) return { thing: LINES[line].thing, line, ask: false };
   // A thing and its first line may share a name: the thing at rest is what a person who walks there means.
   return { thing: (THING_IDS as readonly string[]).includes(id) ? (id as ThingId) : "me", line: null, ask: false };
 }

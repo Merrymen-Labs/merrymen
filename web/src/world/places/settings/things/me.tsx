@@ -2,19 +2,35 @@
 /** HIS NAME, and a picture that lists show instead of his face. A picture is hung up at once: choosing it is the change. */
 import { useState } from "react";
 import { AGENT_NAME_RE, normalizeAgentName } from "@/lib/agent-name-rule";
-import { Art, Gold, Quill } from "../../../kit";
+import { Art, Face, Gold, Quill } from "../../../kit";
 import { useOwner } from "../../../frame/frame";
+import { useShow } from "../../../frame/show";
+import type { MyLook } from "../../../logic/looks";
 import { useAgentImage } from "../../../logic/useAgentImage";
 import { useTent } from "../form";
 import { Line } from "../line";
 import { unreadable } from "../keep";
+import { keepTried, useTried } from "../look/tried";
 import type { Speak } from "../figures";
 
-/** His name. One that he had before the rule came stays allowed; a new one has to follow it. */
-export function NameField({ big }: { big?: boolean }) {
-  const { form, f, put, busy, say } = useTent(), kept = String(f.saved.agentName ?? ""), bad = form.numError.agentName, [text, setText] = useState(() => String(f.v.agentName ?? "")), good = (t: string) => AGENT_NAME_RE.test(normalizeAgentName(t)) || normalizeAgentName(t) === kept;
+/** His name as it is being written. One that he had before the rule came stays allowed; a new one has to follow it. */
+export function useNameWriting(): { shown: string; write: (t: string) => void; bad: boolean; busy: boolean; say: Speak } {
+  const { form, f, put, busy, say } = useTent(), kept = String(f.saved.agentName ?? ""), bad = !!form.numError.agentName, [text, setText] = useState(() => String(f.v.agentName ?? "")), good = (t: string) => AGENT_NAME_RE.test(normalizeAgentName(t)) || normalizeAgentName(t) === kept;
   const shown = bad ? text : normalizeAgentName(text) === String(f.v.agentName ?? "") ? text : String(f.v.agentName ?? "");
-  return <Quill short={!big} value={shown} onChange={(t) => { setText(t); if (good(t)) put("agentName", normalizeAgentName(t)); else unreadable(form, "agentName", say("name_rule")); }} label={say("name_f")} max={24} autoComplete="off" disabled={busy} error={bad ? say("name_rule") : undefined} />;
+  return { shown, bad, busy, say, write: (t) => { setText(t); if (good(t)) put("agentName", normalizeAgentName(t)); else unreadable(form, "agentName", say("name_rule")); } };
+}
+export const NAME_MAX = 24;
+export function NameField({ big }: { big?: boolean }) {
+  const { shown, write, bad, busy, say } = useNameWriting();
+  return <Quill short={!big} value={shown} onChange={write} label={say("name_f")} max={NAME_MAX} autoComplete="off" disabled={busy} error={bad ? say("name_rule") : undefined} />;
+}
+
+/** The one that was tried on and not worn. It still stands at the mirror, and here one says what becomes of it. */
+export function StillThere({ who, mine, say }: { who: string | null; mine: MyLook; say: Speak }) {
+  const t = useTried(who), show = useShow(), [busy, setBusy] = useState(false), [note, setNote] = useState<string | null>(null);
+  const wear = async () => { if (!t || busy) return; setBusy(true); const r = await mine.wear(t.look); keepTried(null); setBusy(false); if (r === "server") show.kept(say("mir_worn_all")); else setNote(say("mir_worn_here")); };
+  if (!t) return note && <p className="s-means" role="status">{note}</p>;
+  return <div className="s-tried"><span className="s-tried-a"><Face slug={who ?? ""} look={t.look} size={62} /></span><p className="s-means">{say.with("tried", { wear: <Gold onPress={() => void wear()} busy={busy}>{say("tried_wear")}</Gold>, old: <Gold onPress={() => keepTried(null)}>{say("tried_old")}</Gold> })}</p></div>;
 }
 
 /** A frame on a nail. The picture hangs in it, or his own face looks out of it. */

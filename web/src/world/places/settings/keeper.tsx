@@ -4,6 +4,6 @@ import { Gold, Ribbon } from "../../kit";
 import { useTent } from "./form";
 
 export function Keeper() {
-  const { state, changes, form, notes, keep, undo, putBack, say } = useTent(); if (state === "none") return null; const bad = Object.keys(form.numError).length > 0;
-  return <div className="s-keeper" data-state={state}><Ribbon count={Math.max(1, changes.length)} state={state} onKeep={keep} onUndo={undo} note={state === "open" ? (bad ? Object.values(form.numError)[0] : undefined) : state === "saving" ? undefined : <>{notes.map((n, i) => <span key={i} className="s-keeper-n">{n} </span>)}{state === "kept" && putBack ? <Gold small onPress={putBack}>{say("putBack")}</Gold> : null}</>} /></div>;
+  const { state, changes, form, notes, keep, undo, putBack, found, say } = useTent(); if (state === "none") return null; const bad = Object.keys(form.numError).length > 0;
+  return <div className="s-keeper" data-state={state}><Ribbon count={Math.max(1, changes.length)} state={state} onKeep={keep} onUndo={undo} note={state === "open" ? (bad ? Object.values(form.numError)[0] : found ? say(found === 1 ? "left1" : "left", { n: found }) : undefined) : state === "saving" ? undefined : <>{notes.map((n, i) => <span key={i} className="s-keeper-n">{n} </span>)}{state === "kept" && putBack ? <Gold small onPress={putBack}>{say("putBack")}</Gold> : null}</>} /></div>;
 }

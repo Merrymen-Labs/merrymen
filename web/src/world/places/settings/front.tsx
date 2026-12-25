@@ -10,8 +10,10 @@ import { useFrame, useOwner, useTouched } from "../../frame/frame";
 import { InSky, OnHill } from "../../frame/hill";
 import { useNow } from "../../frame/now";
 import { useWords } from "../../words";
+import type { MyLook } from "../../logic/looks";
 import type { Look } from "../../look";
 import { lineForKey } from "./find";
+import { useWho } from "./face";
 import { AskLine, Examples, Found, nowSaid, Teller, useFound } from "./field";
 import { useMaybeTent, type Phase, type Tent } from "./form";
 import { Keeper } from "./keeper";
@@ -24,13 +26,14 @@ import { lineHref, LINES, openOf, THING_IDS, thingHref, THINGS, type LineId, typ
 import { first, lookWords, saidIn, type First } from "./tell";
 import { OPEN_BODY, Thing } from "./thing";
 import { hasLine } from "./has";
+import { StillThere } from "./things/me";
 import { SETTINGS, type Word } from "./words";
 
 /** What the present build offers beside the ordinary wallet. */
-export const useOffered = () => (useFrame() as ReturnType<typeof useFrame> & { offered?: { solana?: boolean; perps?: boolean } }).offered ?? {};
+export const useOffered = () => useFrame().offered;
 
-export function Front({ phase, look }: { phase: Phase; look: Look | null }) {
-  const say = useWords("settings", SETTINGS), f = useFrame(), { here, world, go, wide, w, h, wall } = f, tent = useMaybeTent(), calm = useCalm(), offered = useOffered(), { modeOffered } = useOwner(), perps = offered.perps ?? modeOffered, solana = !!offered.solana;
+export function Front({ phase, look, mine }: { phase: Phase; look: Look | null; mine: MyLook }) {
+  const say = useWords("settings", SETTINGS), f = useFrame(), { here, world, go, wide, w, h, wall } = f, tent = useMaybeTent(), calm = useCalm(), offered = useOffered(), perps = offered.perps, solana = !!offered.solana;
   const things = useMemo(() => THING_IDS.filter((id) => (id === "perps" ? perps : id === "solana" ? solana : true)), [perps, solana]), at = openOf(here.open), index = Math.max(0, things.indexOf(at.thing)), names = useMemo(() => things.map((id) => say(`${id}_sky` as Word)), [things, say]);
   const [reel] = useState(() => new Reel(things.length, index)); reel.calm = calm;
   const [text, setText] = useState(""), [writes, setWrites] = useState(false), [paper, setPaper] = useState({ on: false, only: false }), input = useRef<HTMLInputElement>(null);
@@ -65,31 +68,32 @@ export function Front({ phase, look }: { phase: Phase; look: Look | null }) {
   const tools: Tool[] = things.map((id) => ({ id, art: THINGS[id].art, name: say(`${id}Short` as Word), href: thingHref(id), marked: tent ? tent.changes.some((c) => { const l = lineForKey(c.key); return l !== null && LINES[l].thing === id; }) : false, shut: phase.kind === "out" && id !== "me" && id !== "bell" && id !== "account" }));
   const one: First | null = tent ? first(thing, tent.f, say) : thing === "me" && look ? { word: "me_only", golds: { look: { text: lookWords(look, say), line: "look", href: "/wardrobe" } } } : null;
   const head = at.line !== null && (saidIn(one).includes(at.line) || OPEN_BODY.has(at.line) || at.line === "sound" || at.line === "language"), top = asks || writes ? ("full" as const) : head ? 404 : 480;
-  const pull = Math.max(180, (w - wall) * 0.58);
+  const pull = Math.max(180, (w - wall) * 0.58), who = useWho(phase);
   return <OpenLine value={at.line}>
     <InSky className="s-insky"><SkyWords reel={reel} names={names} /></InSky>
     {f.locked ? null : <Pull onGrab={() => reel.grab()} onDrag={(dx, t) => reel.drag(dx / pull, t)} onDrop={() => reel.drop(1)} onTap={(p) => { if (p < 0.16) reel.step(-1); else if (p > 0.84) reel.step(1); }} />}
     <OnHill label={say("title")} title={say(thing === "birds" ? "birdsTop" : (`${thing}Short` as Word))} top={top} className="s">
       <Rope reel={reel} tools={tools} width={width} tight={writes || !!text} dim={found} label={say("bar")}><AskLine text={text} setText={setText} say={say} onOpen={open1} onFocus={setWrites} inputRef={input} /></Rope>
       {tent && <Teller text={text} onPaper={(on, only) => setPaper((p) => (p.on === on && p.only === only ? p : { on, only }))} took={took} away={away} />}
-      {asks || writes ? <div className="s-found">{text.trim() ? hits.length ? <Found hits={hits} say={say} now={(id) => nowSaid(id, tent)} /> : paper.on ? null : <><Say as="p" size="s">{say("nothing")}</Say><Gold href="/chat">{say("nothingAsk")}</Gold><Examples say={say} pick={setText} /></> : paper.on ? null : <Examples say={say} pick={(t) => { setText(t); input.current?.focus(); }} />}</div>
-        : <Room key={thing} thing={thing} phase={phase} tent={tent} one={one} perps={perps} solana={solana} left={left?.by === thing ? left.say : null} />}
+      {asks || writes ? <div className="s-found">{text.trim() ? paper.on ? null : hits.length ? <Found hits={hits} say={say} now={(id) => nowSaid(id, tent)} /> : <><Say as="p" size="s">{say("nothing")}</Say><Gold href="/chat">{say("nothingAsk")}</Gold><Examples say={say} pick={setText} /></> : paper.on ? null : <Examples say={say} pick={(t) => { setText(t); input.current?.focus(); }} />}</div>
+        : <Room key={thing} thing={thing} phase={phase} tent={tent} one={one} perps={perps} solana={solana} left={left?.by === thing ? left.say : null} below={thing === "me" ? <StillThere who={who} mine={mine} say={say} /> : null} />}
     </OnHill>
     {tent && <Keeper />}
   </OpenLine>;
 }
 
 /** What he says about the thing in front of him, and what follows below it. */
-function Room({ thing, phase, tent, one, perps, solana, left }: { thing: ThingId; phase: Phase; tent: Tent | null; one: First | null; perps: boolean; solana: boolean; /** What the server did not take of the last change, in its own words. */ left: string | null }) {
+function Room({ thing, phase, tent, one, perps, solana, left, below }: { thing: ThingId; phase: Phase; tent: Tent | null; one: First | null; perps: boolean; solana: boolean; /** What the server did not take of the last change, in its own words. */ left: string | null; below: ReactNode }) {
   const say = useWords("settings", SETTINGS), door = useDoor(), { s } = useNow(), { stoppedAgent, account } = useOwner(), free = thing === "me" || thing === "bell" || thing === "account";
   const shut = useRef(door.shut); shut.current = door.shut; useEffect(() => { const on = () => shut.current(); document.addEventListener("s-shut", on); return () => document.removeEventListener("s-shut", on); }, []);
   let body: ReactNode;
-  if (phase.kind === "reading" && !free) body = <Mist>{say("reading")}</Mist>;
+  if (phase.kind === "reading" && (!free || (thing === "me" && !one))) body = <Mist>{say("reading")}</Mist>;
+  else if (phase.kind === "out" && thing === "me") body = <><Say as="h1" size="l">{say.with("me_out", { v: <Gold href="/wardrobe">{say("me_outV")}</Gold>, connect: <Gold href="/create">{say("outConnect")}</Gold> })}</Say></>;
   else if (phase.kind === "unread" && !free) body = <Trouble onRetry={phase.retry} retry={say("again")}>{say("unread")}</Trouble>;
   else if (phase.kind === "out" && !free) body = <><Say as="h1" size="l">{say.with("outH", { v: <Gold href="/create">{say("outConnect")}</Gold> })}</Say><Why>{say("outWhy")}</Why></>;
   else {
     const why = !tent ? null : stoppedAgent ? say("stoppedWhy") : s.kind === "silent" ? say("silentWhy") : account && account.status.exists === false && thing !== "me" && thing !== "bell" ? say.with("noneWhy", { v: <Gold small href="/create">{say("noneMeet")}</Gold> }) : null;
     body = <Thing id={thing} tent={tent} one={one} why={why} perps={perps} solana={solana} />;
   }
-  return <div className="s-room">{body}{left && <p className="s-means s-guard" role="alert">{left}</p>}</div>;
+  return <div className="s-room">{body}{below}{left && <p className="s-means s-guard" role="alert">{left}</p>}</div>;
 }

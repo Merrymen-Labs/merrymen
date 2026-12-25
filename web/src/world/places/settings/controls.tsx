@@ -6,19 +6,20 @@
 import { useMemo, type ReactNode } from "react";
 import { RISK_PROFILES, type RiskLevel } from "@merrymen/core";
 import { Arrow, Flip, Gold, Pegs, Quill } from "../../kit";
-import { figureText, keptOf, pulledText, shownOf } from "./figures";
+import { figureText, keptOf, notchText, shownOf } from "./figures";
 import { useTent } from "./form";
 import { unreadable } from "./keep";
-import { levelChanges } from "./reads";
+import { isWay, levelChanges, WAYS } from "./reads";
 import { lineOf, type LineId } from "./table";
 import { wayOf } from "./tell";
 import type { Word } from "./words";
 
 /** A figure: pulled along the arrow, or written beside it. Its zero, where zero means something of its own, is a word. */
 export function Measure({ id }: { id: LineId }) {
-  const { form, f, put, busy, say } = useTent(), l = lineOf(id), fig = l.figure!, key = l.keys[0]!, stops = useMemo(() => fig.stops.filter((s) => s > 0), [fig]), kept = Number(f.v[key] ?? 0), bad = key in form.numError;
-  return <div className="s-measure"><Arrow value={bad ? null : shownOf(fig, kept)} stops={stops} label={say(`${id}_n` as Word)} min={fig.min} max={fig.max} decimals={fig.decimals ?? 2} other disabled={busy} format={(n) => pulledText(fig, n, say)} onChange={(v) => (v === null ? unreadable(form, key, say("badFigure")) : put(key, keptOf(fig, v)))} />
-    {fig.zero && <p className="s-zero"><Gold current={!bad && kept === 0} onPress={() => put(key, 0)} busy={busy}>{figureText(fig, 0, say)}</Gold></p>}{ZERO[id] && kept === 0 ? <p className="s-means s-zeros">{say(ZERO[id]!)}</p> : null}</div>;
+  const { form, f, put, busy, say } = useTent(), l = lineOf(id), fig = l.figure!, key = l.keys[0]!, stops = useMemo(() => fig.stops.filter((s) => s > 0), [fig]), kept = Number(f.v[key] ?? 0), bad = key in form.numError, way = wayOf(f.v);
+  return <div className="s-measure"><Arrow value={bad ? null : shownOf(fig, kept)} stops={stops} label={say(`${id}_n` as Word)} min={fig.min} max={fig.max} decimals={fig.decimals ?? 2} other disabled={busy} format={(n) => notchText(fig, n, say)} onChange={(v) => (v === null ? unreadable(form, key, say("badFigure")) : put(key, keptOf(fig, v)))} />
+    {fig.unit === "sec" || fig.unit === "min" ? <p className="s-means s-unit">{say(fig.unit === "sec" ? "inSec" : "inMin")}</p> : null}
+    {fig.zero && <p className="s-zero"><Gold current={!bad && kept === 0} onPress={() => put(key, 0)} busy={busy}>{figureText(fig, 0, say)}</Gold></p>}{id === "profit" && isWay(way) && WAYS[way].sells === "up" ? <p className="s-means s-zeros">{say("profit_only")}</p> : ZERO[id] && kept === 0 ? <p className="s-means s-zeros">{say(ZERO[id]!)}</p> : null}</div>;
 }
 /** What a zero does where that is easily missed. */
 const ZERO: Partial<Record<LineId, Word>> = { profit: "profit_m", impact: "impact_m", scoutall: "scout_zero", launchsize: "launches_zero" };

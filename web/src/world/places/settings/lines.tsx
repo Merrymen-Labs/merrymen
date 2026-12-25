@@ -25,7 +25,7 @@ import { SETTINGS } from "./words";
 export function Control({ id, say }: { id: LineId; say: Speak }): ReactNode {
   switch (id) {
     case "level": return <Level />; case "name": return <NameField />; case "picture": return <Pictures say={say} />; case "way": return <Way />; case "basket": return <List />; case "token": return <OwnCoins />;
-    case "assets": return <Assets />; case "official": return <Official />; case "scout": return <Scout />; case "groups": return <Groups />; case "scan": return <Scan />;
+    case "assets": return <Assets />; case "official": return <Official />; case "scout": return <Scout />; case "groups": return <Groups />; case "scan": return <Scan />; case "notify": return <Notify />;
     case "chats": return <Chats />; case "every": return <Every />; case "digest": return <Hour />; case "chatty": return <Choice id={id} of={CHATTY} />; case "xvoice": return <Choice id={id} of={VOICE} />; case "focus": return <Choice id={id} of={FOCUS} />;
     case "ai": return <Ai />; case "aikey": return <AiKey />; case "model": return <Model />; case "holder": return <Holder />;
     case "sound": return <Sounds say={say} />; case "calm": return <Calm say={say} />; case "language": return <Languages say={say} />;
@@ -41,6 +41,7 @@ function Assets() { const { f, say } = useTent(); return <><Choice id="assets" o
 function Official() { const { f, form, say } = useTent(); return <><Turn id="official" />{f.v.officialCoinsEnabled === true ? <p className="s-means">{form.listedCoins.length ? say("official_m1", { list: list(form.listedCoins, say) }) : say("official_m0")}</p> : null}</>; }
 /** The one budget that no loss stop watches: what that means stands there whole, before and after. */
 function Scout() { const { say } = useTent(); return <><p className="s-means s-guard">{say("scout_warn")}</p><Turn id="scout" /><Zero of="scoutBudgetUsdg" on="scoutEnabled" say={say("scout_zero")} /></>; }
+function Notify() { const { f, say } = useTent(); return <><Turn id="notify" />{f.v.telegramNotifyEnabled === false ? <p className="s-means s-guard">{say("notify_off")}</p> : null}</>; }
 function Scan() { const { f, say } = useTent(); return <><Turn id="scan" />{f.hosted ? null : <p className="s-means">{say("scan_own")}</p>}</>; }
 function Groups() { const { form, say } = useTent(), all = form.tg?.canReadAllGroupMessages, join = form.tg?.canJoinGroups; return <><Turn id="groups" />{join === false ? <p className="s-means s-guard">{say("groups_none")}</p> : <p className="s-means">{say(all === true ? "groups_all" : all === false ? "groups_some" : "groups_steps")}</p>}</>; }
 

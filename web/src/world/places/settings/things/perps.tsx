@@ -18,7 +18,8 @@ const RULES: Record<NumericKey, { art: ArtName; stops: readonly number[]; unit: 
 type Got = ReturnType<typeof usePerpsSettings>;
 export function PerpsRules({ say, offered }: { say: Speak; offered: boolean }) {
   const s = usePerpsSettings({ offered }), { ours, busy } = s, head = (word: Word, gold: Word) => <Head word={word} golds={{ v: { text: say(gold), line: "perps", href: "/perps" } }} say={say} />;
-  return <>{ours ? (ours.values.perpsEnabled === true ? head("perps_s1", "perps_v1") : head("perps_s0", "perps_v0")) : head("perps_sH", "perps_vH")}<div className="s-body"><Rules s={s} say={say} offered={offered} /></div></>;
+  const how = !ours ? (s.accountError || (s.account && !s.signedOut && s.message) ? "U" : "H") : s.account?.status.exists === false ? "None" : ours.values.perpsEnabled === true ? "1" : "0";
+  return <>{head(`perps_s${how}`, `perps_v${how}`)}<div className="s-body"><Rules s={s} say={say} offered={offered} /></div></>;
 }
 function Rules({ s, say, offered }: { s: Got; say: Speak; offered: boolean }) {
   const { ours, busy } = s; if (s.accountError) return <Trouble onRetry={s.reload} busy={busy} retry={say("again")}>{s.accountError}</Trouble>; if (s.signedOut) return <p className="s-means">{say("perps_signin")}</p>;

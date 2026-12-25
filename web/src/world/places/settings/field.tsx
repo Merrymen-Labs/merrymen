@@ -38,10 +38,10 @@ export function Examples({ say, pick }: { say: Speak; pick(t: string): void }) {
 }
 
 /** One change on paper: the old one is crossed out while one looks, an arrow flies over, the new one stands in ink. */
-function Flight({ name, was, will, warn, i }: { name: string; was: string; will: string; warn: string | null; i: number }) {
+function Flight({ name, was, will, warn, i, say }: { name: string; was: string; will: string; warn: string | null; i: number; say: Speak }) {
   return <li className="s-fly" style={{ "--i": i } as React.CSSProperties}>
     <span className="s-fly-n">{name}</span>
-    <span className="s-fly-r"><s className="s-was">{was}<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path d="M2 13C24 6 48 14 98 7" pathLength={1} /></svg></s>
+    <span className="mw-sr">{say("was", { v: was })}, {say("willBe", { v: will })}</span><span className="s-fly-r" aria-hidden="true"><s className="s-was">{was}<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path d="M2 13C24 6 48 14 98 7" pathLength={1} /></svg></s>
       <svg className="s-fly-a" viewBox="0 0 74 22" aria-hidden="true"><path d="M3 12C22 8 42 14 62 11" /><path d="M54 4L66 11L55 18" /><path d="M4 5L10 12L4 19M12 6L17 12L12 18" /></svg><b className="s-will">{will}</b></span>
     {warn && <span className="s-fly-w">{warn}</span>}
   </li>;
@@ -64,7 +64,7 @@ export function Teller({ text, onPaper, took, away }: { text: string; onPaper(on
   if (!shown) return null; const value = (key: string, v: unknown, plain: string) => { const id = lineForKey(key), fig = id ? lineOf(id).figure : undefined; return fig && typeof v === "number" ? figureText(fig, v, say) : plain; };
   return <div className="s-paper"><Paper title={fromLink ? say("linkTitle") : say("askTitle")} live="polite" seed={9}>
     {fromLink && <p className="s-paper-p">{say("linkWhy")}</p>}
-    {rows.length > 0 && <ul className="s-flights">{rows.map((r, i) => <Flight key={r.key} i={i} name={nameOf(r.key, say) === r.key ? r.label : nameOf(r.key, say)} was={value(r.key, t.current[r.key], r.beforeText)} will={value(r.key, r.after, r.afterText)} warn={riskWarning(r.risk, r.after)} />)}</ul>}
+    {rows.length > 0 && <ul className="s-flights">{rows.map((r, i) => <Flight key={r.key} i={i} say={say} name={nameOf(r.key, say) === r.key ? r.label : nameOf(r.key, say)} was={value(r.key, t.current[r.key], r.beforeText)} will={value(r.key, r.after, r.afterText)} warn={riskWarning(r.risk, r.after)} />)}</ul>}
     {t.refused.map((r, i) => <p key={i} className="s-paper-p">{say("askRefused", { phrase: r.phrase, reason: r.reason })}</p>)}
     {!rows.length && <p className="s-paper-p">{say("askOnlyLeftOut")}</p>}
     {t.error && <p className="s-paper-p s-bad" role="alert">{t.error}</p>}

@@ -26,6 +26,8 @@ const EXTRA: Partial<Record<LineId, string>> = {
   language: "language english español espanol français francais português portugues deutsch русский tiếng việt ไทย 中文 日本語 한국어 translate", tour: "tour help tutorial guide show me around", perps: "perps perpetual leverage futures long short", solana: "solana sol jupiter", signin: "sign in login email account wallet owner", leave: "sign out log out logout disconnect leave",
   practice: "paper practice simulated pretend demo test money", practicemoney: "paper balance practice pretend money", selftest: "test path self test try real transaction check", venue: "uniswap rialto venue swap", chats: "allowlist chat id allowed chats", xvoice: "voice tone style dry", computer: "pc control screenshots shell remote computer agent mode",
 };
+/** What is meant by a word that several lines know: whoever types "claude" wants to let it talk to him. */
+const MEANT: Partial<Record<LineId, string>> = { connect: "claude chatgpt gemini cursor codex", loss: "stop loss", profit: "take profit", practice: "paper", tour: "help" };
 /** Catalogue entries that no line keeps, and the line they are found under. */
 export const UNDER: Readonly<Record<string, LineId>> = { perTradeCap: "signed", dailyCap: "signed", drawdownBreaker: "signed", expiry: "signed", xPosting: "xposting" };
 /** Which line answers for a catalogue key. */
@@ -42,7 +44,7 @@ const ENTRIES = new Map<string, CatalogEntry>(SETTINGS_CATALOG.map((e) => [e.key
 export function indexOf(say: Speak, has: (id: LineId) => boolean): Entry[] {
   const out: Entry[] = []; for (const id of LINE_IDS) {
     if (!has(id)) continue; const l: Line = lineOf(id), name = say(`${id}_n` as Word), old = `${id}_o` as Word, cat = l.keys.map((k) => ENTRIES.get(k)).concat(Object.entries(UNDER).filter(([, at]) => at === id).map(([k]) => ENTRIES.get(k))).filter((e): e is CatalogEntry => !!e), many = id === "level" || id === "hunt";
-    out.push({ id, line: id, thing: l.thing, art: l.art, href: lineHref(id), name, fields: [[flat(name), 9], [flat(OLD_NAMES.has(old) ? say(old) : ""), 7], ...(many ? [] : cat.map((e): [string, number] => [flat(e.label), 7])), ...(many ? [] : cat.flatMap((e) => e.words.map((w): [string, number] => [flat(w), 8]))), [flat(EXTRA[id] ?? ""), 5], ...(many ? [] : cat.map((e): [string, number] => [flat(e.help), 1])), [flat(say(l.thing)), 2]] });
+    out.push({ id, line: id, thing: l.thing, art: l.art, href: lineHref(id), name, fields: [[flat(name), 9], [flat(MEANT[id] ?? ""), 10], [flat(OLD_NAMES.has(old) ? say(old) : ""), 7], ...(many ? [] : cat.map((e): [string, number] => [flat(e.label), 7])), ...(many ? [] : cat.flatMap((e) => e.words.map((w): [string, number] => [flat(w), 8]))), [flat(EXTRA[id] ?? ""), 5], ...(many ? [] : cat.map((e): [string, number] => [flat(e.help), 1])), [flat(say(l.thing)), 2]] });
   }
   for (const id of Object.keys(ELSEWHERE) as ElseId[]) { const e = ELSEWHERE[id], name = say(`go_${id}` as Word); out.push({ id, line: null, thing: null, art: e.art, href: e.href, name, fields: [[flat(name), 8], [flat(e.words), 5]] }); } return out;
 }

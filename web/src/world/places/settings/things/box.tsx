@@ -9,7 +9,7 @@ import { useWriting } from "../writing";
 import { KeyHole } from "./mind";
 import type { Word } from "../words";
 
-export function Venue() { const { f, put, busy, say } = useTent(); return <Pegs options={[{ id: "uniswap", label: "Uniswap" }, { id: "rialto", label: "Rialto" }]} value={String(f.v.swapVenue ?? "uniswap")} label={say("venue_n")} disabled={busy} onPick={(v) => put("swapVenue", v)} />; }
+export function Venue() { const { f, put, busy, say } = useTent(); return <Pegs options={[{ id: "uniswap", label: "Uniswap" }, { id: "rialto", label: "Rialto", disabled: f.hosted && f.v.swapVenue !== "rialto", why: say("venue_only") }]} value={String(f.v.swapVenue ?? "uniswap")} label={say("venue_n")} disabled={busy} onPick={(v) => put("swapVenue", v)} />; }
 
 /** The worker is asked to try the whole path once. It may send a real transaction, so there is a yes before it. */
 type Probe = { state: "none" | "queued" | "running" | "done"; id?: string; result?: string | null };

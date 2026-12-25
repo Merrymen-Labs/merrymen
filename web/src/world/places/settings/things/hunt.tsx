@@ -19,7 +19,7 @@ export function Hunt() {
       {!gate && <p className="s-oath"><strong>{w.beforeSave.lead}</strong> {w.beforeSave.rest}</p>}
       {agentDown ? <p className="s-means s-guard">{say(agentDown === "recovery" ? "hunt_recovery" : "hunt_down")}</p> : null}
       <Bow busy={works} disabled={busy || !!waits} why={waits ?? undefined} onDraw={() => void go()}>{works ? say("hunt_working") : say("hunt_bow")}</Bow>
-      {f.v.strategy === "trencher" ? null : <p className="s-more"><Gold small busy={busy} onPress={form.prepareTrencher}>{say("hunt_try")}</Gold></p>}</>}
+      {f.v.strategy === "trencher" ? (s.strategy === "trencher" ? null : <p className="s-means" role="status">{say("hunt_setup")}</p>) : <p className="s-more"><Gold small busy={busy} onPress={form.prepareTrencher}>{say("hunt_try")}</Gold></p>}</>}
     {went || (at && !agentDown) ? <p className="s-means" role="status">{say.with("hunt_sign", { v: <Gold small href="/grant#resign">{say("hunt_signV")}</Gold> })}</p> : null}
     <Alone />
     <Fold label={say("hunt_how")}>{(["hunt_h1", "hunt_h2", "hunt_h3", "hunt_h4", "hunt_h5"] as const).map((k) => <p key={k} className="s-means">{say(k)}</p>)}</Fold>

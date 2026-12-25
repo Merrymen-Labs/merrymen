@@ -20,10 +20,16 @@ export const shownOf = (f: Figure, kept: number): number => kept / f.per;
 export const keptOf = (f: Figure, shown: number): number => Math.round(shown * f.per * 1e6) / 1e6;
 export function figureText(f: Figure, kept: number, say: Speak): string {
   if (kept === 0 && f.zero) return say(f.zero);
-  switch (f.unit) { case "usd": return money(kept, say); case "big": return big(kept, say); case "pct": return percent(shownOf(f, kept), say); case "min": return long(kept * 60, say); case "sec": return long(kept, say); default: return plain(kept); }
+  switch (f.unit) { case "usd": return money(kept, say); case "big": return big(kept, say); case "pct": return percent(shownOf(f, kept), say); case "min": return long(shownOf(f, kept) * 60, say); case "sec": return long(kept, say); default: return plain(kept); }
 }
 /** The same for a figure that somebody pulls just now, in shown units. */
 export const pulledText = (f: Figure, shown: number, say: Speak): string => figureText(f, keptOf(f, shown), say);
+/** The same as short as it can be said, for the notches of an arrow, where six of them stand side by side: "$25K", "15 s", "6 h". */
+export function notchText(f: Figure, shown: number, say: Speak): string {
+  if (f.unit === "sec" || f.unit === "min") { const s = f.unit === "min" ? shown * 60 : shown, short = (n: number, word: "s" | "m" | "h" | "d") => say(`${word}Short`, { n: plain(n, 1) }); return s >= 86_400 && s % 43_200 === 0 ? short(s / 86_400, "d") : s >= 3600 && s % 1800 === 0 ? short(s / 3600, "h") : s >= 120 && s % 30 === 0 ? short(s / 60, "m") : short(s, "s"); }
+  if ((f.unit === "usd" || f.unit === "big") && shown >= 10_000) return say("usd", { n: shown >= 1e9 ? `${plain(shown / 1e9)}B` : shown >= 1e6 ? `${plain(shown / 1e6)}M` : `${plain(shown / 1e3)}K` });
+  return pulledText(f, shown, say);
+}
 
 /** "QQQ, NVDA and TSLA". */
 export function list(names: readonly string[], say: Speak): string { return names.length < 2 ? names[0] ?? "" : say("and", { a: names.slice(0, -1).join(say("comma")), b: names.at(-1)! }); }

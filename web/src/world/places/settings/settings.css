@@ -6,7 +6,7 @@
 .finsky.s-insky { z-index: 2; }
 /* In a wide window the lantern hangs to its left and the rope to its right. */
 .f[data-wide] .finsky.s-insky { padding-left: 208px; padding-right: 156px; }
-.s-sky { display: grid; overflow: visible; } .s-skyw { grid-area: 1/1; min-width: 0; will-change: transform; } .s-skyw:not([data-near]) { height: 0; }
+.s-sky { display: grid; overflow: visible; } .s-skyw { grid-area: 1/1; min-width: 0; will-change: transform; } .s-skyw:not([data-near]) { height: 0; visibility: hidden; }
 .s-word { max-width: 1100px; margin: 0 auto; } .s-word .mw-big-tap { display: block; line-height: .84; } .s-word .mw-big-in { display: inline-block; }
 .s-ltr { display: inline-block; white-space: pre; transform-origin: 50% 88%; }
 .s-word[data-land] .s-ltr { animation: s-land .62s var(--spring) both; animation-delay: calc(var(--i) * 26ms); }
@@ -26,8 +26,9 @@
 .s-ask-f { position: absolute; right: 0; bottom: -7px; width: 40px; height: 62px; overflow: visible; transform-origin: 30% 100%; transform: rotate(10deg); transition: transform .5s var(--spring); pointer-events: none; } .s-ask:focus-within .s-ask-f { transform: rotate(-14deg) translate(-4px, -3px); }
 .s-ask-x { position: absolute; right: -8px; bottom: -4px; width: 44px; height: 48px; display: grid; place-items: center; } .s-ask-x path { fill: none; stroke: var(--gold); stroke-width: 3.6; stroke-linecap: round; } .s-ask-x[data-down] { transform: scale(.86) rotate(12deg); }
 .s-hang { position: relative; height: 104px; touch-action: pan-y; cursor: grab; overflow: hidden; margin-top: -6px; padding-top: 0; } .s-hang:active { cursor: grabbing; }
-.s-rope-line { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; } .s-rope-line path { fill: none; stroke-linecap: round; } .s-rope-ink { stroke: var(--ink); stroke-width: 7; } .s-rope-in { stroke: #e6c48f; stroke-width: 3.4; } .s-rope-tw { stroke: #a8814e; stroke-width: 3.4; stroke-dasharray: 2 6; }
-.s-tools { list-style: none; margin: 0; padding: 0; } .s-tool { position: absolute; left: 0; top: 7px; width: 0; height: 90px; will-change: transform; }
+.s-rope-line { position: absolute; left: 50%; top: 0; pointer-events: none; overflow: visible; } .s-rope-line path { fill: none; stroke-linecap: round; } .s-rope-ink { stroke: var(--ink); stroke-width: 7; } .s-rope-in { stroke: #e6c48f; stroke-width: 3.4; } .s-rope-tw { stroke: #a8814e; stroke-width: 3.4; stroke-dasharray: 2 6; }
+/* Towards the ends of the rope the things sink into the dusk. */
+.s-tools { list-style: none; margin: 0; padding: 0; position: absolute; inset: 0; -webkit-mask: linear-gradient(90deg, #0000 1%, #000 46px, #000 calc(100% - 46px), #0000 99%); mask: linear-gradient(90deg, #0000 1%, #000 46px, #000 calc(100% - 46px), #0000 99%); } .s-tool { position: absolute; left: 50%; top: 7px; width: 0; height: 90px; will-change: transform; }
 .s-tool-t { position: absolute; left: -38px; top: 0; width: 76px; height: 92px; text-align: center; }
 .s-swing { position: absolute; left: 50%; top: 0; width: 0; height: 0; transform: rotate(var(--sw, 0deg)); }
 .s-cord { position: absolute; left: -10px; top: -5px; overflow: visible; } .s-cord path { fill: none; stroke: var(--ink); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; } .s-cord { filter: none; } .s-cord path + path { stroke: #e6c48f; stroke-width: 2.6; }
@@ -54,6 +55,9 @@
 .s-later { margin-top: 14px; }
 .mw-w:has(> .s-long) { display: inline; } .s-long .mw-gold { display: inline; } .s-long .mw-dots { -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 
+/* The one that was tried on looks out from behind the sentence that asks about it. */
+.s-tried { display: flex; align-items: center; gap: 12px; text-align: left; margin-top: 10px; animation: s-unfold .42s cubic-bezier(.2, .9, .25, 1) both; } .s-tried-a { flex: none; transform: rotate(-5deg); animation: s-peep 5s ease-in-out infinite; transform-origin: 50% 100%; } @keyframes s-peep { 0%, 70%, 100% { transform: rotate(-5deg); } 78% { transform: rotate(6deg) translateY(-3px); } 88% { transform: rotate(-2deg); } }
+
 /* what unfolds under a sentence */
 .s-under { display: grid; width: 100%; animation: s-unfold .42s cubic-bezier(.2, .9, .25, 1) both; } .s-under-in { overflow: clip; overflow-clip-margin: 26px; min-height: 0; padding: 12px 0 14px; display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; }
 @keyframes s-unfold { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; } }
@@ -76,6 +80,8 @@
 /* ── the ribbon ───────────────────────────────────────────────────────── */
 .s-keeper { position: absolute; z-index: 6; left: 10px; right: 10px; bottom: calc(var(--row) - 4px); pointer-events: none; } .s-keeper > * { pointer-events: auto; } .f[data-wide] .s-keeper { left: auto; right: 22px; width: calc(var(--wall) - 44px); bottom: 22px; }
 .s-keeper-n { display: inline; } html[data-typing] .f:not([data-wide]) .s-keeper { bottom: 6px; }
+/* Kept: the ribbon rises, and what he says about it stands in the room it leaves. */
+.f:not([data-wide]) .s-keeper { transition: transform .5s var(--spring); } .f:not([data-wide]) .s-keeper[data-state="kept"] { transform: translateY(-62px); } html[data-calm] .f .s-keeper { transition: none; }
 .fhill-in.s { padding-bottom: calc(var(--row) + 110px); }
 
 /* ── a thing that needs no unfolding ──────────────────────────────────── */
@@ -122,3 +128,74 @@
 
 html[data-calm] .mw :is(.s-ltr, .s-under, .s-was path, .s-fly-a, .s-will, .s-lock-b, .s-t3 path, .s-dialog, .s-hung-f) { animation: none !important; } html[data-calm] .mw :is(.s-lock-u, .s-hung-f, .s-app-k, .s-taste, .s-tag span, .s-line-a, .s-ask-f) { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .mw :is(.s-ltr, .s-under, .s-was path, .s-fly-a, .s-will, .s-lock-b, .s-t3 path, .s-dialog, .s-hung-f) { animation: none !important; } .mw :is(.s-lock-u, .s-hung-f, .s-app-k, .s-taste, .s-tag span, .s-line-a, .s-ask-f) { transition: none !important; } }
+
+/* ══ BEFORE THE MIRROR: his name in the sky, the line with his six parts, the palette, the die ══ */
+
+/* ── the name is the field ────────────────────────────────────────────── */
+.s-name { position: relative; } .s-name-box { position: relative; } .s-name .s-name-drawn { pointer-events: none; }
+.s-name .s-ltr { animation: s-land .5s var(--spring) both; animation-delay: calc(var(--i) * 18ms); } .s-name:focus-within .s-ltr { animation-delay: 0ms; }
+.s-name[data-empty] .s-name-drawn { opacity: .4; }
+.s-name-in { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; border: 0; background: none; text-align: center; color: transparent; -webkit-text-fill-color: transparent; text-shadow: none; caret-color: var(--gold); outline: none; appearance: none; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+.s-name-in::selection { background: color-mix(in srgb, var(--gold) 45%, transparent); color: transparent; } .mw .s-name .s-name-in:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
+.s-name-m { margin: 0 auto; width: fit-content; max-width: 320px; font-size: 15px; font-weight: 700; color: #ffd9c9; text-shadow: 0 1px 0 rgba(18, 15, 18, .8), 0 0 7px rgba(18, 15, 18, .7); text-align: center; }
+.s-name-line { position: relative; display: block; width: 128px; height: 12px; margin: 0 auto; pointer-events: none; background: radial-gradient(circle at 50% 50%, var(--gold) 0 40%, transparent 46%) 0 60%/10px 4px repeat-x; filter: drop-shadow(0 1px 1px rgba(18, 15, 18, .8)); } .s-name-line svg { position: absolute; right: -22px; bottom: 0; transform-origin: 20% 90%; }
+.s-name:focus-within .s-name-line { background: linear-gradient(var(--gold), var(--gold)) 0 60%/100% 4px no-repeat; } .s-name:focus-within .s-name-line svg { animation: s-write .7s ease-in-out infinite alternate; } @keyframes s-write { from { transform: rotate(-9deg) translateX(-3px); } to { transform: rotate(7deg) translateX(5px); } }
+.s-name[data-bad] .s-name-line { display: none; } .s-name[data-bad] .s-name-drawn { animation: s-no .34s ease-in-out; } @keyframes s-no { 25% { transform: translateX(-6px); } 60% { transform: translateX(5px); } }
+.s-namely { transition: transform .42s var(--spring), visibility 0s; } .s-namely[data-away] { transform: translateY(-240px) rotate(-3deg); visibility: hidden; transition: transform .3s cubic-bezier(.5, 0, .9, .5), visibility 0s .3s; }
+
+/* ── the whirl, and what is thrown at him ─────────────────────────────── */
+.s-air { position: absolute; inset: 0; z-index: 8; pointer-events: none; overflow: clip; }
+.s-whirl { position: absolute; left: 0; top: 0; z-index: 4; width: 0; height: 0; pointer-events: none; } .s-whirl > svg { position: absolute; overflow: visible; } .s-whirl path { transition: fill .12s linear; } .s-whirl b { position: absolute; left: -13px; width: 26px; height: 26px; } .s-whirl b svg { display: block; overflow: visible; }
+.s-wob { transform-origin: 120px 160px; animation: s-wob .12s ease-in-out infinite alternate; } @keyframes s-wob { from { transform: translateX(-5px) rotate(-1.6deg); } to { transform: translateX(5px) rotate(1.6deg); } }
+.s-run { fill: none; stroke-linecap: round; stroke-dasharray: 34 58 10 64; animation: s-run .24s linear infinite; } .s-run-2 { stroke-dasharray: 16 74 40 36; animation-duration: .2s; } @keyframes s-run { to { stroke-dashoffset: -166; } }
+.s-thrown { position: absolute; will-change: transform; } .s-thrown > * { display: block; } .s-splat { position: absolute; width: 0; height: 0; } .s-splat i { position: absolute; left: -6px; top: -6px; border-radius: 46% 54% 58% 42%; border: 2px solid var(--ink); }
+
+/* ── the line with the six parts ──────────────────────────────────────── */
+.s-mirror { padding-bottom: 40px; }
+.s-slips { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: -10px -14px 2px; } .s-slips-cord { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; } .s-slips-cord path { fill: none; stroke-linecap: round; }
+.s-slip { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.s-peg { position: relative; z-index: 2; width: 46px; height: 38px; margin-bottom: -15px; display: grid; place-items: start center; } .s-peg-a { overflow: visible; transform: rotate(11deg); transform-origin: 50% 26%; transition: transform .42s var(--spring); } .s-slip:nth-child(odd) .s-peg-a { transform: rotate(-9deg); } .mw .s-slip[data-held] .s-peg-a { transform: rotate(0) translateY(2px) scale(1.16); }
+.s-slip-t { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 0 0 4px; transform-origin: 50% 0; }
+.s-slip-a { display: grid; place-items: center; width: 60px; height: 56px; transform-origin: 50% 0; transform: scale(.9) rotate(var(--tilt, -2deg)); transition: transform .5s var(--spring); } .s-slip:nth-child(even) .s-slip-a { --tilt: 3deg; } .s-gear { display: block; overflow: visible; }
+.s-slip-n { font-size: 14.5px; font-weight: 700; line-height: 1.15; color: var(--lilac); transition: color .2s; white-space: nowrap; } .s-slip.is-on .s-slip-n { color: var(--gold); } .s-slip.is-on .s-slip-a { transform: scale(1.12) rotate(0); } .s-slip-t[data-down] .s-slip-a { transform: scale(1.02, .9); transition-duration: .07s; }
+@media (hover: hover) { .s-slip-t:hover .s-slip-a { transform: rotate(-6deg) scale(1.02); } .s-slip.is-on .s-slip-t:hover .s-slip-a { transform: rotate(4deg) scale(1.12); } .s-peg:hover .s-peg-a { transform: rotate(0) scale(1.1); } }
+
+/* ── what one can choose from ─────────────────────────────────────────── */
+.s-choices { display: grid; gap: 8px; justify-items: center; min-height: 128px; margin: 0 -14px; animation: s-lay .34s var(--spring) both; } @keyframes s-lay { from { transform: translateY(-14px) rotate(-1deg) scale(.97); opacity: 0; } 50% { opacity: 1; } }
+.s-pieces { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; margin: 0; font-size: 18px; }
+.s-pickrow { display: grid; justify-items: center; } .s-one { position: relative; display: grid; justify-items: center; align-content: start; transition: transform .42s var(--spring); } .s-one[data-down] { transform: scale(.9); transition-duration: .07s; }
+.s-pickrow[data-kind="paint"] { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); width: 100%; } .s-pickrow[data-kind="paint"] .s-one { height: 46px; width: 100%; } .s-dab { overflow: visible; display: block; transition: transform .42s var(--spring); } .s-one.is-his .s-dab { transform: scale(1.14); }
+.s-brush { transform-origin: 20px 24px; animation: s-dip .5s var(--spring) both; } @keyframes s-dip { from { transform: translate(14px, -26px) rotate(26deg); opacity: 0; } 30% { opacity: 1; } }
+.s-palette { position: relative; width: 100%; padding: 13px 13px 15px; box-sizing: border-box; } .s-palette > svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.s-pickrow[data-kind="thing"] { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 6px 0; width: 100%; } .s-one-n { font-size: 13.5px; font-weight: 700; line-height: 1.1; color: var(--soft); text-align: center; margin-top: 2px; } .s-one.is-his .s-one-n { color: var(--gold); }
+.s-pickrow[data-kind="thing"] .s-one.is-his { transform: translateY(-3px); } .s-pickrow[data-kind="thing"] .s-one > svg { transition: transform .45s var(--spring); } .s-pickrow[data-kind="thing"] .s-one.is-his > svg { transform: scale(1.16) rotate(-4deg); }
+.s-pickrow[data-kind="who"] { grid-template-columns: repeat(3, auto); gap: 0 14px; } .s-pickrow[data-kind="who"] .s-one > :first-child { transition: transform .45s var(--spring); transform: scale(.88); } .s-pickrow[data-kind="who"] .s-one.is-his > :first-child { transform: scale(1.06); }
+/* Seven in a row hang on two heights, so that no name touches the next. */
+.s-pickrow[data-many] .s-one-n { white-space: nowrap; font-size: 13px; } .s-pickrow[data-many] .s-one:nth-child(even) { top: 15px; } .s-pickrow[data-many] { padding-bottom: 15px; }
+.s-choices .s-means { text-align: center; } .s-mirror-more { margin-top: 16px; }
+/* On the wall there is room for bigger things. */
+.f[data-wide] .s-slip-a { width: 78px; height: 74px; } .f[data-wide] .s-slip-n { font-size: 17px; } .f[data-wide] .s-slips { margin-bottom: 14px; } .f[data-wide] .s-choices { gap: 14px; min-height: 230px; align-content: start; } .f[data-wide] .s-choices .s-pieces { font-size: 21px; gap: 0 22px; }
+.f[data-wide] .s-one-n { font-size: 16px; margin-top: 4px; } .f[data-wide] .s-pickrow[data-kind="thing"] { gap: 16px 0; } .f[data-wide] .s-pickrow[data-kind="who"] { gap: 0 8px; } .f[data-wide] .s-pickrow[data-kind="paint"] .s-one { height: 60px; } .f[data-wide] .s-palette { padding: 20px 20px 22px; } .f[data-wide] .s-mirror-more { margin-top: 26px; }
+/* A small phone: the same things, closer together, so that what one chooses from is not under the row of places. */
+@media (max-height: 640px) {
+  .f:not([data-wide]) .s-slip-a { width: 52px; height: 46px; } .f:not([data-wide]) .s-slip-a > * { scale: .86; transform-origin: 50% 0; } .f:not([data-wide]) .s-slip-n { font-size: 13px; }
+  .f:not([data-wide]) .s-choices { min-height: 104px; gap: 4px; } .f:not([data-wide]) .s-choices .s-pieces { font-size: 16px; gap: 0 13px; } .f:not([data-wide]) .s-palette { padding: 9px 11px 12px; } .f:not([data-wide]) .s-pickrow[data-kind="paint"] .s-one { height: 37px; } .f:not([data-wide]) .s-dab { width: 37px; height: 37px; }
+  .f:not([data-wide]) .s-pickrow[data-kind="who"] .s-one > :first-child { margin: -8px 0 -6px; scale: .84; } .f:not([data-wide]) .s-mirror-more { margin-top: 10px; }
+}
+
+/* ── what stands in the grass ─────────────────────────────────────────── */
+.s-ledge { position: absolute; left: 0; right: var(--wall); top: 0; height: 0; z-index: 4; pointer-events: none; will-change: transform; } .s-ledge > * { position: absolute; bottom: 0; pointer-events: auto; } .s-ledge[inert] { visibility: hidden; }
+.s-air-w { font: 800 17px/1.1 var(--say); color: var(--gold); white-space: nowrap; -webkit-text-stroke: 5px var(--air); paint-order: stroke fill; }
+.s-throw { left: 12px; bottom: -9px !important; display: flex; flex-direction: column; align-items: center; gap: 6px; } .s-die { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 76px; } .s-die-a { display: block; line-height: 0; transform-origin: 50% 62%; } .s-die-n { font-size: 18px; } .s-die[data-down] .s-die-a { transform: scale(1.08, .86) translateY(5px); }
+.s-dust { position: absolute; left: 50%; bottom: 4px; width: 74px; height: 16px; margin-left: -37px; opacity: 0; background: radial-gradient(closest-side, #ffe9c9, transparent) 0 0/24px 14px, radial-gradient(closest-side, #ffe9c9, transparent) 50% 2px/22px 12px, radial-gradient(closest-side, #ffe9c9, transparent) 100% 0/24px 14px; background-repeat: no-repeat; }
+.s-back { display: flex; flex-direction: column; align-items: center; min-width: 64px; animation: s-plate .45s var(--spring) both; } .s-back .s-air-w { font-size: 14.5px; color: var(--cream); -webkit-text-stroke-width: 4px; }
+.s-post { right: 8px; bottom: -16px !important; display: flex; flex-direction: column; align-items: center; padding-bottom: 30px; transform-origin: 50% 100%; animation: s-post .62s var(--spring) both; } @keyframes s-post { from { transform: translateY(150px) rotate(9deg); } } .s-post-w { position: absolute; left: 50%; bottom: 0; margin-left: -10px; height: calc(100% + 12px); } .s-post-1, .s-post-2 { position: relative; } .s-post-1 { transform: rotate(-1.4deg); } .s-post-2 { transform: rotate(1.8deg); margin-top: -5px; }
+.f[data-wide] .s-throw { left: 46px; bottom: 6px !important; } .f[data-wide] .s-post { right: 40px; bottom: -4px !important; }
+html[data-typing] .f:not([data-wide]) .s-ledge { visibility: hidden; } @keyframes s-plate { from { transform: translateY(30px) rotate(7deg) scale(.7); opacity: 0; } 40% { opacity: 1; } }
+/* The ring on the ground: he can be turned. */
+.fpin > .s-ring { position: relative; width: 150px; transform: translate(-50%, -50%); pointer-events: none; transition: opacity .5s; outline: none; animation: s-ring 2.6s ease-in-out 1.4s 3 both; } .s-ring svg { display: block; width: 100%; overflow: visible; } .s-ring path { fill: none; stroke-linecap: round; stroke-linejoin: round; } .s-ring-i { stroke: var(--ink); stroke-width: 10; } .s-ring-g { stroke: var(--gold); stroke-width: 4.6; }
+.s-ring[data-seen] { opacity: 0; } .s-ring:focus-visible { opacity: 1; filter: drop-shadow(0 0 6px var(--gold)); } .f[data-wide] .fpin > .s-ring { width: 260px; } @keyframes s-ring { 0%, 100% { transform: translate(-50%, -50%) rotate(0); } 30% { transform: translate(-50%, -50%) scaleX(.9) rotate(-3deg); } 65% { transform: translate(-50%, -50%) scaleX(1.06) rotate(3deg); } }
+.s-trick { margin: 0 0 14px; text-align: center; font-size: 18px; } .f[data-wide] .s-trick { text-align: left; } .s-trick-m { color: var(--lilac); font-size: 15px; }
+
+html[data-calm] .mw :is(.s-name .s-ltr, .s-choices, .s-brush, .s-name-line svg, .s-name-drawn, .s-back, .s-post, .s-ring) { animation: none !important; } html[data-calm] .mw :is(.s-namely, .s-slip-a, .s-peg-a, .s-one, .s-dab, .s-one *) { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .mw :is(.s-name .s-ltr, .s-choices, .s-brush, .s-name-line svg, .s-name-drawn, .s-back, .s-post, .s-ring) { animation: none !important; } .mw :is(.s-namely, .s-slip-a, .s-peg-a, .s-one, .s-dab, .s-one *) { transition: none !important; } }
