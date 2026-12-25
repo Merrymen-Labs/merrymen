@@ -30,6 +30,8 @@
  * A READING THAT NEVER ENDS HOLDS NOBODY. After `hangMs` it counts as failed
  * and another may start; if it ends later all the same, its answer is dropped.
  */
+import { BUSY_MS, silence } from "./within";
+
 export interface SharedRules<T> {
   /** One reading. It is told nothing about who asked. */
   read(): Promise<T>;
@@ -43,6 +45,12 @@ export interface SharedRules<T> {
   keepMs: number;
   /** The longest anybody waits for a reading. */
   waitMs?: number;
+  /**
+   * Only our own database can make this reading late. Then whoever has nothing
+   * else to look at waits on while it goes on answering others, and is not
+   * told "could not be read" by a database that is only busy (within.ts).
+   */
+  ours?: boolean;
   /** After this long a reading counts as failed. */
   hangMs?: number;
   now?: () => number;
@@ -79,6 +87,10 @@ async function atMost(work: Promise<unknown>, ms: number): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<void>((done) => { timer = setTimeout(done, ms); });
   try { await Promise.race([work, limit]); } finally { clearTimeout(timer); }
+}
+
+async function untilOver(work: Promise<unknown>, limit: ReturnType<typeof silence>): Promise<void> {
+  try { await Promise.race([work, limit.over]); } finally { limit.stop(); }
 }
 
 export function sharedAnswer<T>(rules: SharedRules<T>): SharedAnswer<T> {
@@ -138,15 +150,17 @@ export function sharedAnswer<T>(rules: SharedRules<T>): SharedAnswer<T> {
 
   return {
     async get() {
-      const until = performance.now() + waitMs;
+      const began = performance.now();
       for (;;) {
         const have = standing();
         if (have.state === "fresh") return have;
         const reading = start();
         if (have.state === "stale") return have;
-        const asked = era;
-        await atMost(reading, Math.max(0, until - performance.now()));
-        if (asked === era || performance.now() >= until) return standing();
+        const asked = era, patient = rules.ours === true && have.state === "unread";
+        const left = Math.max(0, (patient ? BUSY_MS : waitMs) - (performance.now() - began));
+        if (patient) await untilOver(reading, silence(waitMs, left));
+        else await atMost(reading, left);
+        if (asked === era || performance.now() - began >= (patient ? BUSY_MS : waitMs)) return standing();
       }
     },
     forget() {

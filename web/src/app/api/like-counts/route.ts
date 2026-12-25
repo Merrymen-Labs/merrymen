@@ -91,6 +91,7 @@ const counts = sharedAnswer<LikeCountsResponse>({
   freshMs: 10_000,
   staleMs: 30_000,
   keepMs: 5 * 60_000,
+  ours: true,
 });
 
 export async function GET(req: Request) {

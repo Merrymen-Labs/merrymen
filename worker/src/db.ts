@@ -19,6 +19,7 @@
  * transaction would scatter across connections and never commit as a unit).
  */
 import { DatabaseSync } from "node:sqlite";
+import { postgresAnswered } from "./pg-heard";
 
 export interface RunResult {
   changes: number;
@@ -308,6 +309,7 @@ class Hearing {
     try {
       const answer = await asked;
       this.quietUntil = 0;
+      postgresAnswered();
       return answer;
     } catch (e) {
       if (this.quietMs !== null && isSilence(e)) this.quietUntil = Date.now() + this.quietMs;

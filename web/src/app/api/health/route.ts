@@ -32,6 +32,7 @@ const health = sharedAnswer<HealthRead>({
   staleMs: KEEP_MS,
   keepMs: KEEP_MS,
   hangMs: 5_000,
+  ours: true,
 });
 
 export async function GET(req: Request) {

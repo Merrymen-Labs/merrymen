@@ -43,6 +43,8 @@ const pages = sharedAnswers<Awaited<ReturnType<typeof readPage>>>({
   staleMs: 30_000,
   keepMs: 2 * 60_000,
   waitMs: 2_500,
+  // What it asks outside has limits of its own, so only our own database can be late here.
+  ours: true,
   max: 300,
 });
 onDollarsChange(pages.forget);

@@ -14,6 +14,7 @@ import { after, before, mock, test } from "node:test";
 import { ACCOUNT_A, ACCOUNT_B, grantOf, insert, insertAgent, insertHolding, openTestInstall, OWNER_A, OWNER_B, OWNER_NONE, type TestInstall } from "@/lib/route-testing";
 import { equityDayAgo } from "@/terminal/live";
 import { getGrantStore, resetGrantStoreForTest } from "../../../../../worker/src/grant-store";
+import { postgresAnswered } from "../../../../../worker/src/pg-heard";
 import type { FeedResponse } from "./route";
 
 let it: TestInstall;
@@ -170,6 +171,19 @@ test("a ledger from before the count says that it was not counted, and keeps the
     assert.deepEqual([feed.landed, feed.gasUsdg], [null, null]);
   } finally {
     it.ledger.exec("ALTER TABLE trades RENAME COLUMN was_called_so TO user_op_hash");
+  }
+});
+
+test("a database that is busy with others is waited for: nobody's book is called unreadable because many came at once", async () => {
+  const store = getGrantStore("spot"), real = store.get.bind(store);
+  const slow = mock.method(store, "get", async (who: `0x${string}`) => { await new Promise((done) => setTimeout(done, 2_600)); return real(who); });
+  const others = setInterval(postgresAnswered, 20);
+  try {
+    const { feed } = await ask(OWNER_B);
+    assert.deepEqual([feed.source, feed.landed, feed.equity.at(-1)?.equity_usdg], ["sqlite", 1, 30]);
+  } finally {
+    clearInterval(others);
+    slow.mock.restore();
   }
 });
 

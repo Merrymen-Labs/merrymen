@@ -52,6 +52,7 @@ const pages = sharedAnswers<object>({
   staleMs: 30_000,
   keepMs: 10 * 60_000,
   waitMs: 1_900,
+  ours: true,
   max: 400,
 });
 onDollarsChange(pages.forget);

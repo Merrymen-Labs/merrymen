@@ -22,7 +22,7 @@ import { orNotYet } from "@/lib/not-yet";
 import { walletNotSupported } from "@/lib/route-guard";
 import { sharedAnswers } from "@/lib/shared-answer";
 import { ownJson } from "@/lib/shared-json";
-import { budget, within } from "@/lib/within";
+import { budget, whileItAnswers, within } from "@/lib/within";
 import type { Db } from "../../../../../worker/src/db";
 
 /**
@@ -237,7 +237,7 @@ async function unreadFeed(tenant: `0x${string}` | null, ms: number): Promise<Fee
   };
 }
 
-/** What an owner waits for their book, before they are told that it could not be read. */
+/** How long the database may say nothing to anybody before an owner is told that their book could not be read. */
 const WAIT_MS = 1_500;
 /** An answer older than this was not read for the one who asked, and says how old it is. */
 const LATE_MS = 2_000;
@@ -262,6 +262,7 @@ const feeds = sharedAnswers<FeedResponse>({
   staleMs: 0,
   keepMs: 60_000,
   waitMs: WAIT_MS,
+  ours: true,
   hangMs: 15_000,
   max: 200,
 });
@@ -284,8 +285,8 @@ export async function GET(req: Request) {
   if (isHostedMode() && !tenant) return ownJson(await unreadFeed(null, left()));
   try {
     // A store that cannot be read has not said that there is no agent.
-    const account = tenant ? await within(left(), accountOf(tenant, "spot"), late) : null;
-    const got = await within(left(), feeds.get(`${tenant ?? ""}|${account ?? ""}`), late);
+    const account = tenant ? await whileItAnswers(WAIT_MS, accountOf(tenant, "spot"), late) : null;
+    const got = await feeds.get(`${tenant ?? ""}|${account ?? ""}`);
     if (got.value && got.state !== "unread") {
       return ownJson(got.ageMs < LATE_MS ? got.value : { ...got.value, readAgoS: Math.round(got.ageMs / 1_000) });
     }

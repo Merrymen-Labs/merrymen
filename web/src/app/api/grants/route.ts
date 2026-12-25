@@ -49,7 +49,7 @@ import { readLastAccount, type LastAccount } from "@/lib/last-account";
 import { LOCAL, type Asker } from "@/lib/own-agent";
 import { readAgentPerps } from "@/lib/agent-perps";
 import { sharedAnswers, type Shared } from "@/lib/shared-answer";
-import { budget, OUTSIDE_MS, within } from "@/lib/within";
+import { budget, OUTSIDE_MS, whileItAnswers, within } from "@/lib/within";
 import { perpsCreationAllowed, perpsWalletRefused } from "@/lib/perps-enabled";
 import { NO_STORE_HEADERS, walletUnknown } from "@/lib/route-guard";
 import { assertIndependentWallets, getGrantStore, GrantReplacementConflict, GrantWalletConflict } from "@merrymen/grant-store";
@@ -1250,10 +1250,10 @@ export async function GET(req: Request) {
   if (wallet === null) return walletUnknown("Nothing was read.");
   let grant: StoredGrant;
   const hostedTenant = isHostedMode() ? tenantOf(req) : undefined;
-  const left = budget();
+  let left = budget();
   /** For an owner without a permission in force. Best effort: what cannot be read is not said. */
   const lastKnown = async (asker: Asker): Promise<Pick<AgentStatus, "last">> => {
-    const last = wallet === "spot" ? await within(left(), readLastAccount(asker), () => null) : null;
+    const last = wallet === "spot" ? await whileItAnswers(left(), readLastAccount(asker), () => null) : null;
     return last ? { last } : {};
   };
   const perpsUnread = () => NextResponse.json(
@@ -1270,7 +1270,7 @@ export async function GET(req: Request) {
     let g: StoredGrant | null;
     if (wallet === "spot") {
       try {
-        g = await within(left(), getGrantStore("spot").get(hostedTenant), () => { throw new Error("too late"); });
+        g = await whileItAnswers(left(), getGrantStore("spot").get(hostedTenant), () => { throw new Error("too late"); });
       } catch {
         return spotUnread();
       }
@@ -1282,7 +1282,7 @@ export async function GET(req: Request) {
       // rather than turning a Spot read into a 503.
       if (!g) {
         let stopped = false;
-        try { stopped = (await within(left(), getGrantStore("spot").storedGrantOwner(hostedTenant), () => null)) !== null; } catch { /* unverified: not said */ }
+        try { stopped = (await whileItAnswers(left(), getGrantStore("spot").storedGrantOwner(hostedTenant), () => null)) !== null; } catch { /* unverified: not said */ }
         if (stopped) return statusResponse({ exists: false, tenant: hostedTenant, stored: true, ...(await lastKnown(hostedTenant)) });
       }
     } else {
@@ -1290,7 +1290,7 @@ export async function GET(req: Request) {
       // is "could not read", never "no Perps wallet": that answer would hide
       // a wallet the owner may need to stop.
       try {
-        g = await within(left(), getGrantStore("perps").get(hostedTenant), () => { throw new Error("too late"); });
+        g = await whileItAnswers(left(), getGrantStore("perps").get(hostedTenant), () => { throw new Error("too late"); });
         // A RECORD THE STORE HOLDS BUT WILL NOT SHOW is not "no Perps
         // wallet" to the same-owner rule, which still holds a Spot grant to
         // it: said as `stored` (AgentStatus). Read as the Spot put reads it
@@ -1301,7 +1301,7 @@ export async function GET(req: Request) {
         // So does one whose owner is not the login (perps-owner), which a reader comparing the tenant
         // would otherwise take for the login's own.
         if (!g) {
-          const owner = await within(left(), getGrantStore("perps").storedGrantOwner(hostedTenant), () => { throw new Error("too late"); });
+          const owner = await whileItAnswers(left(), getGrantStore("perps").storedGrantOwner(hostedTenant), () => { throw new Error("too late"); });
           if (owner !== null) {
             if (owner.toLowerCase() !== hostedTenant.toLowerCase()) return perpsUnread();
             return statusResponse({ exists: false, tenant: hostedTenant, stored: true });
@@ -1356,28 +1356,31 @@ export async function GET(req: Request) {
   // after the other, a chain that did not answer held up everything our own
   // ledger knew, and the owner looked at a page that said nothing. A part that
   // did not come in time is null, which every reader takes for "not read".
+  // The chain has its two seconds from here on. Our own database is waited for
+  // as long as it goes on answering anybody (within.ts, whileItAnswers).
+  left = budget();
   const account = grant.smartAccount;
   const nowSec = Math.floor(Date.now() / 1000);
   const heartbeat = heartbeatOf(hostedTenant !== undefined, wallet, account);
   const recoveryUnread = Symbol("unread");
   const [held, told, energy, day, tick, recovery] = await Promise.all([
     within<Shared<{ balances: GrantBalances; at: number }>>(left(OUTSIDE_MS), balancesOf.get(`${grant.chainId}:${account}`), () => ({ value: null, ageMs: 0, state: "unread" })),
-    within(left(), heartbeat, () => NO_HEARTBEAT),
+    whileItAnswers(left(), heartbeat, () => NO_HEARTBEAT),
     // ENERGY IS READ ON ITS OWN, not with the heartbeat's row. That one is asked
     // only when there is no heartbeat file, and self-hosted there always is one —
     // so a column read there would never reach a self-hosted owner at all. The
     // report is the child's own and lives only on the agents row, on both
     // deployments. Best effort: an unreadable report is null, never an error.
     // A Perps wallet has no energy to report: its wall carries no energy buy (D5).
-    wallet === "spot" ? within(left(), readAgentEnergy(account), () => null) : null,
+    wallet === "spot" ? whileItAnswers(left(), readAgentEnergy(account), () => null) : null,
     // THE DAY, of this account and no other. Best effort like energy: unread is
     // null and the status still answers. A Perps day has its own rules and its
     // own report, so a Perps answer says none of this.
-    wallet === "spot" ? within(left(), readDaySpending(account, nowSec), () => DAY_UNREAD) : null,
+    wallet === "spot" ? whileItAnswers(left(), readDaySpending(account, nowSec), () => DAY_UNREAD) : null,
     // Never heard from is null whatever the tick, so that costs no settings read.
-    within(left(), heartbeat.then((h) => (h.workerAliveAt === null ? null : tickSecondsFor(hostedTenant, wallet))), () => null),
+    whileItAnswers(left(), heartbeat.then((h) => (h.workerAliveAt === null ? null : tickSecondsFor(hostedTenant, wallet))), () => null),
     hostedTenant
-      ? within<FleetRecoveryView | null | typeof recoveryUnread>(
+      ? whileItAnswers<FleetRecoveryView | null | typeof recoveryUnread>(
           left(),
           heartbeat.then((h) => withReadDb((db) => {
             if (!db) throw new Error("Hosted recovery ledger is unavailable.");
@@ -1433,5 +1436,5 @@ export async function GET(req: Request) {
   // Null is "not said or unreadable", never an empty book. Paper fields only:
   // nothing in this build reads a venue, a key, a stand-down or a recovery.
   const { grant: _denylisted, energy: _noEnergy, ...shared } = status;
-  return statusResponse({ ...shared, grant: publicGrantView(grant), perps: await within(left(), readAgentPerps(grant.smartAccount), () => null) });
+  return statusResponse({ ...shared, grant: publicGrantView(grant), perps: await whileItAnswers(left(), readAgentPerps(grant.smartAccount), () => null) });
 }

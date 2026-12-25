@@ -53,7 +53,7 @@ export function thesesMemo<R extends { source: string }>(
 ): { get(): Promise<R>; shared: SharedAnswer<R> } {
   // Nothing between fresh and due: a poll ten seconds after the last one is
   // given a new reading, not the last one's.
-  const shared = sharedAnswer<R>({ read, ok: (r) => r.source !== "none", freshMs, staleMs: freshMs, keepMs: KEEP_MS, now });
+  const shared = sharedAnswer<R>({ read, ok: (r) => r.source !== "none", freshMs, staleMs: freshMs, keepMs: KEEP_MS, ours: true, now });
   onDollarsChange(shared.forget);
   return {
     shared,

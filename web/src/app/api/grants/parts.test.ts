@@ -15,6 +15,7 @@ import { after, before, beforeEach, mock, test } from "node:test";
 import { encodeAbiParameters, encodeFunctionResult, multicall3Abi } from "viem";
 import { ACCOUNT_A, grantOf, insertAgent, openTestInstall, OWNER_A, OWNER_B, OWNER_NONE, type TestInstall } from "@/lib/route-testing";
 import { getGrantStore } from "../../../../../worker/src/grant-store";
+import { postgresAnswered } from "../../../../../worker/src/pg-heard";
 
 type Call = { id: number; method: string };
 let it: TestInstall;
@@ -65,8 +66,8 @@ beforeEach((t) => {
   clock = (t as { mock: typeof mock }).mock.timers;
   clock.enable({ apis: ["Date"], now: (start += 60_000) });
 });
-/** Every test begins a minute after the one before it. */
-let start = Date.now(), clock: typeof mock.timers;
+/** Every test begins a minute after the one before it, and on a whole second, since ages are told in whole ones. */
+let start = Math.floor(Date.now() / 1_000) * 1_000, clock: typeof mock.timers;
 
 type Body = Record<string, unknown> & { balances?: { ethWei: string | null; cashUsdg: string | null; vaultUsdg: string | null } };
 async function ask(as: `0x${string}` | null = OWNER_A): Promise<{ status: number; ms: number; body: Body; headers: Headers }> {
@@ -144,6 +145,20 @@ test("when nobody can say whether there is an agent, the answer is that, in time
     } finally {
       store.mock.restore();
     }
+  }
+});
+
+test("a database that is busy with others is waited for: nobody is told that their agent could not be read because many came at once", async () => {
+  const store = getGrantStore("spot"), real = store.get.bind(store);
+  const slow = mock.method(store, "get", async (who: `0x${string}`) => { await new Promise((done) => setTimeout(done, 2_600)); return real(who); });
+  const others = setInterval(postgresAnswered, 20);
+  try {
+    const { status, body } = await ask();
+    assert.equal(status, 200);
+    assert.deepEqual([body.exists, body.balances], [true, { ethWei: "10000000000000000", cashUsdg: "5000000", vaultUsdg: "0" }], "and the chain still has its own two seconds");
+  } finally {
+    clearInterval(others);
+    slow.mock.restore();
   }
 });
 

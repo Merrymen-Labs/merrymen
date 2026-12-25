@@ -26,11 +26,11 @@ export function boardAnswers(from: {
 } = {}) {
   const board = sharedAnswer<Board>({
     read: from.board ?? (() => readBoard()), ok: (b) => b.whole && known(b.body),
-    freshMs: 30_000, staleMs: 150_000, keepMs: HOUR, hangMs: 60_000,
+    freshMs: 30_000, staleMs: 150_000, keepMs: HOUR, hangMs: 60_000, ours: true,
   });
   const directory = sharedAnswer<AgentDirectory>({
     read: from.directory ?? (() => readAgentDirectory()), ok: known,
-    freshMs: 10_000, staleMs: 60_000, keepMs: HOUR,
+    freshMs: 10_000, staleMs: 60_000, keepMs: HOUR, ours: true,
   });
   return {
     forget: board.forget,

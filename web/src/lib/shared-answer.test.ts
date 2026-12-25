@@ -1,6 +1,7 @@
 /** One public answer for everybody: read once, kept a little, and honest about its age. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { postgresAnswered } from "../../../worker/src/pg-heard";
 import { sharedAnswer, sharedAnswers, type SharedRules } from "./shared-answer";
 
 /** A reading a test can hold open, and a clock it can move. */
@@ -107,6 +108,23 @@ test("nobody waits longer than `waitMs`, and the slow reading serves whoever ask
   await settle();
   assert.deepEqual(await b.answer.get(), { value: "slow, and good", ageMs: 3_000, state: "fresh" }, "its age counts from when it began");
   assert.equal(b.reads, 1);
+});
+
+test("our own database, busy with others, is waited for by those who have nothing else to look at", async () => {
+  const b = bench({ ours: true });
+  const others = setInterval(postgresAnswered, 5);
+  try {
+    b.next = () => new Promise<string>((done) => setTimeout(done, 400, "late, and good"));
+    assert.deepEqual(await b.answer.get(), { value: "late, and good", ageMs: 0, state: "fresh" });
+    b.later(20_000);
+    b.next = () => new Promise<string>(() => {});
+    assert.equal((await b.answer.get()).state, "old", "whoever has an older answer is given that one, soon");
+  } finally {
+    clearInterval(others);
+  }
+  const c = bench({ ours: true });
+  c.next = () => new Promise<string>(() => {});
+  assert.equal((await c.answer.get()).state, "unread", "one that says nothing to anybody is not waited for");
 });
 
 test("a reading that never ends is given up, another starts, and what it says late is dropped", async () => {

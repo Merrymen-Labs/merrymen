@@ -1,7 +1,8 @@
 /** Nobody waits longer than this. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { budget, within } from "./within";
+import { postgresAnswered } from "../../../worker/src/pg-heard";
+import { budget, whileItAnswers, within } from "./within";
 
 const never = new Promise<string>(() => {});
 const soon = <T,>(value: T, ms = 5) => new Promise<T>((done) => setTimeout(done, ms, value));
@@ -30,6 +31,26 @@ test("a failure is a failure, in time; afterwards it is nobody's news", async ()
 
 test("an answer that cannot be given without it says so by throwing", async () => {
   await assert.rejects(within(5, never, () => { throw new Error("too late"); }), /too late/);
+});
+
+test("a database that is only busy is waited for, one that says nothing is not, and nobody waits for ever", async () => {
+  const began = performance.now();
+  assert.equal(await whileItAnswers(60, never, () => "silent"), "silent");
+  assert.ok(performance.now() - began < 2_000);
+  const others = setInterval(postgresAnswered, 5);
+  try {
+    assert.equal(await whileItAnswers(60, soon("read", 400), () => "silent"), "read", "answers went on coming back to others");
+    assert.equal(await whileItAnswers(60, never, () => "silent", 300), "silent");
+  } finally {
+    clearInterval(others);
+  }
+});
+
+test("a process that had no time to look has not heard a silence", async () => {
+  const work = soon("read", 320);
+  const got = whileItAnswers(60, work, () => "silent");
+  for (const until = performance.now() + 300; performance.now() < until;) { /* busy with somebody else's page */ }
+  assert.equal(await got, "read");
 });
 
 test("the parts of one page share one wait, and none is left with nothing", async () => {
