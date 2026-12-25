@@ -15,6 +15,7 @@ import type { Kind, Touch } from "../../../logic/sentence";
 import type { Talk } from "../../../logic/useTalk";
 import { useWords } from "../../../words";
 import { HOME } from "../words";
+import { noFeeKey, unreachedKey } from "../worth";
 import { HOMETALK } from "./words";
 
 type Key = keyof typeof HOME;
@@ -36,7 +37,7 @@ export function InTheWay({ t }: { t: Talk }) {
   if (s.kind === "ended") add("ended", s.atMs === null ? home("endedSome") : home("ended", { day: day(s.atMs, nowMs) }), fix);
   else if (s.kind === "silent") add("silent", s.atMs === null ? home("silentSome") : home("silent", { when: when(s.atMs, nowMs) }), home("silentWhy"));
   else if (s.kind === "stopping") add("stopping", s.atMs === null ? home("sending") : home("stopping", { time: clock(s.atMs) }));
-  else if (is) add(s.kind, home(is[0]), helps ?? (is[1] ? home(is[1]) : null));
+  else if (is) add(s.kind, home(s.kind === "no-fee" ? noFeeKey(o.account) : s.kind === "unreached" ? unreachedKey(o.banner) : is[0]), helps ?? (is[1] ? home(is[1]) : null));
   // The talk's own verdicts, for the moment in which Home has not caught up with them.
   else if (t.renewal) add("ended", home("endedSome"), <Gold small onPress={sign}>{home("renew")}</Gold>);
   else if (t.recovery) add("check", home("check"), home("checkWhy"));

@@ -10,14 +10,14 @@ import { energyView, workerSaysFull } from "@/terminal/energy-view";
 import { resignPromptApplies } from "@/terminal/resign-prompt-state";
 import { isCircleStrategyId } from "@/terminal/strategy";
 import { useFrame, useOwner } from "../../frame/frame";
+import { Posted, useNotice } from "../../frame/notice";
 import { useNow } from "../../frame/now";
 import { useNews } from "../../frame/show";
-import { Gold, Note as Sheet } from "../../kit";
+import { Gold } from "../../kit";
 import { Touch } from "../../kit/touch";
 import { amount } from "../../logic/amount";
 import { clock, when } from "../../logic/at";
 import { notesOf, warningOf, type Note } from "../../logic/note";
-import { useServiceNotice } from "../../logic/useServiceNotice";
 import { onItsWay } from "../../logic/sentence";
 import { useWords } from "../../words";
 import { HOME } from "./words";
@@ -26,8 +26,10 @@ import { HOME } from "./words";
 const AWAY = "merrymen.notes.away.v1", NEW = "2027";
 const kept = (): string[] => { try { const a = JSON.parse(localStorage.getItem(AWAY) ?? "[]"); return Array.isArray(a) ? a.filter((x): x is string => typeof x === "string") : []; } catch { return []; } };
 
+const UNREAD = { all: "nUnreached", mine: "nUnreadMine", market: "nUnreadMarket", both: "nUnreadBoth" } as const;
+
 export default function Notes() {
-  const o = useOwner(), { s, feed, nowMs, owner } = useNow(), { missed, moved, wanted, seen } = useNews(), { go } = useFrame(), say = useWords("home", HOME), { notice, putAway } = useServiceNotice(), status = o.account?.status;
+  const o = useOwner(), { s, feed, nowMs, owner } = useNow(), { missed, moved, wanted, seen } = useNews(), { go } = useFrame(), say = useWords("home", HOME), { notice } = useNotice(), status = o.account?.status;
   const [away, setAway] = useState<string[]>([]), [open, setOpen] = useState(false), [telegram, setTelegram] = useState<"link" | "refused" | "setup" | null>(null), [lock, setLock] = useState<{ need: number; have: number } | null>(null);
   useEffect(() => { setAway(kept()); }, []);
 
@@ -50,14 +52,14 @@ export default function Notes() {
     energyBackAt: spent.kind !== "none" && spent.spent && energy ? energy.resetsAt * 1000 : null, warning: warning && { text: warning.text, atMs: warning.atMs }, missed, moved, telegram, fresh: exists ? NEW : null,
   }, nowMs, new Set(away)), [s.kind, o.banner, notice, feed, o.autonomy.expiresSoon, exists, status?.grant?.grantedAt, wanted, lock, spent.kind, energy, warning, missed, moved, telegram, away, nowMs]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const put = (n: Note) => { if (n.kind === "notice") putAway(); if (n.kind === "missed" || n.kind === "came" || n.kind === "left") seen(n.kind); const next = [...away.filter((k) => k !== n.key), n.key].slice(-60); setAway(next); try { localStorage.setItem(AWAY, JSON.stringify(next)); } catch { /* for this visit only */ } };
+  const put = (n: Note) => { if (n.kind === "missed" || n.kind === "came" || n.kind === "left") seen(n.kind); const next = [...away.filter((k) => k !== n.key), n.key].slice(-60); setAway(next); try { localStorage.setItem(AWAY, JSON.stringify(next)); } catch { /* for this visit only */ } };
   if (!notes.length) return null; const first = notes[0]!, rest = notes.slice(1);
   const renew = <Gold small onPress={() => go(o.resignHref)}>{say("renew")}</Gold>;
   const words = (n: Note): ReactNode => {
     switch (n.kind) {
-      case "unreached": return <><Again at={o.banner?.nextAt ?? null} busy={o.accountBusy} say={say} /> <Gold small busy={o.accountBusy} onPress={o.refreshAccount}>{say("retry")}</Gold>{n.atMs ? <span className="home-dim"> {say("nOld", { time: when(n.atMs, nowMs) })}</span> : null}</>;
+      case "unreached": return <>{say(UNREAD[n.what ?? "all"])} <Again at={o.banner?.nextAt ?? null} busy={o.banner?.inFlight ?? false} say={say} /> <Gold small busy={o.banner?.inFlight ?? false} onPress={o.clockShell.retryFailing}>{say("retry")}</Gold>{n.atMs ? <span className="home-dim"> {say("nOld", { time: when(n.atMs, nowMs) })}</span> : null}</>;
       case "left": return say.with("nLeft", { time: clock(n.atMs!), usd: <b>{amount(n.usd!)}</b>, stop: <Gold small onPress={() => go("/home#stop")}>{say("nLeftStop")}</Gold> });
-      case "notice": return n.text;
+      case "notice": return null;
       case "sent": return say("nSent", { coin: n.trade?.symbol ?? n.trade?.name ?? say("aCoin") });
       case "ending": return say.with(n.n === 0 ? "nEnding0" : n.n === 1 ? "nEnding1" : "nEnding", { n: n.n!, renew });
       case "old-rules": return say.with("nOldRules", { renew });
@@ -71,7 +73,7 @@ export default function Notes() {
       case "new": return say.with("nNew", { go: <Gold small onPress={() => { put(n); window.dispatchEvent(new Event("merrymen:tour")); }}>{say("nNewGo")}</Gold> });
     }
   };
-  const row = (n: Note, more?: ReactNode) => n.kind === "notice" ? <li key={n.key}><Sheet onAway={() => put(n)} awayLabel={say("nAway")}><b>{say("nNotice", { title: n.text ?? "" })}</b>{notice?.it.body ? <> {notice.it.body}</> : null}{more}</Sheet></li>
+  const row = (n: Note, more?: ReactNode) => n.kind === "notice" ? <li key={n.key}><Posted more={more} /></li>
     : <li key={n.key} data-kind={n.kind}><p>{words(n)}{more}</p>{n.away && <Touch className="home-x" label={say("nAway")} sound="paper" onPress={() => put(n)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4.5L15.5 16M15.8 4L4.6 15.6" /></svg></Touch>}</li>;
   return <ul className="home-notes" data-open={open || undefined}>{row(first, rest.length ? <> <Gold small expanded={open} label={open ? say("nFewer") : say("nMoreLabel", { n: rest.length })} onPress={() => setOpen(!open)}>{open ? say("nFewer") : say("nMore", { n: rest.length })}</Gold></> : null)}{open && rest.map((n) => row(n))}</ul>;
 }
@@ -79,5 +81,5 @@ export default function Notes() {
 /** Seconds until it is tried again. It counts by itself: nobody else is drawn anew for it. */
 function Again({ at, busy, say }: { at: number | null; busy: boolean; say: ReturnType<typeof useWords<typeof HOME>> }) {
   const [, tick] = useState(0); useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(id); }, []);
-  const left = at === null ? 0 : Math.ceil((at - Date.now()) / 1000); return <>{busy || left <= 0 ? say("nUnreachedNow") : say("nUnreached", { n: left })}</>;
+  const left = at === null ? 0 : Math.ceil((at - Date.now()) / 1000); return <>{busy || left <= 0 ? say("nAgainNow") : say("nAgain", { n: left })}</>;
 }

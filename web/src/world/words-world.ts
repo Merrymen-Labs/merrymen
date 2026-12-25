@@ -3,6 +3,7 @@ export const WORLD = {
   market: "Market", agents: "Agents", money: "Money", settings: "Settings", home: "Home", row: "Places",
   stop: "Stop", stopping: "Stopping", stopped: "Stopped", stopLabel: "Stop {name}", mine: "my agent", wait: "Wait", waitLabel: "Stop {name}: one moment", connect: "Connect",
   day: "{n} day", days: "{n} days", until: "to {date}", over: "ended", permission: "Permission", unread: "not read yet",
+  notice: "Merrymen says: {title}", noticeAt: "Written {time}", noticeAway: "Put away", paused: "Trading paused",
   broke: "This page didn't open.", brokeWhy: "Your money is where it was.",
   got: "Got it!", sold: "Sold!", sent: "Sent",
 } as const;

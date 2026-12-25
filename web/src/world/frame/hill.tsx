@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import type { Point } from "../engine/api";
 import { cx } from "../kit/touch";
 import { useFrame } from "./frame";
+import { Posted } from "./notice";
 import { Grass, onBeat, turfStill } from "./tools";
 
 /** "rest": as low as its words allow, so that he gets the room. "half" and "full" are the same height on every page. A number is page pixels from the top on a phone 844 high. */
@@ -22,13 +23,15 @@ export function edgeFor(top: Top, h: number, need: number, sent = false): number
 /** A part of the window, in the stylesheet's own words: right on every phone, also before anybody measured this one. */
 const part = (k: number) => `${(k * 100).toFixed(2)}svh`;
 
-export function OnHill({ children, top = "rest", label, title, className }: {
+export function OnHill({ children, top = "rest", label, title, className, posted = true }: {
   children: ReactNode; top?: Top;
   /** What a screen reader calls this page. */
   label: string;
   /** Written in the strip of sky that is left when the hill has covered everything. Without it the label stands there. */
   title?: string;
   className?: string;
+  /** What Merrymen says to everybody stands here first. Not where the page says it itself. */
+  posted?: boolean;
 }) {
   const f = useFrame(), { wide, lay, calm, h, w, sent, wall, ground, edge, here, memory, world } = f, scroller = useRef<HTMLDivElement>(null), hill = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null);
   const [need, setNeed] = useState(0), y = wide ? 0 : edgeFor(top, h, need, sent), key = `${here.place}/${here.page}/${here.id ?? ""}`, was = useRef<string | null>(null), shown = useRef(edge.y || y), guessed = useRef(sent);
@@ -62,7 +65,7 @@ export function OnHill({ children, top = "rest", label, title, className }: {
       <div className="fhill-hole" style={{ height: sent ? part(y / h) : y }} aria-hidden="true" />
       <main className="fhill-land" ref={hill} style={{ minHeight: lay === "low" ? "var(--floor)" : wide ? "100%" : sent ? part(1 - y / h) : h - y }} aria-label={label} {...down}>
         {lay === "wall" ? <Torn /> : <Turf />}
-        <div className={cx("fhill-in", className)} ref={body}>{children}</div>
+        <div className={cx("fhill-in", className)} ref={body}>{posted && <Posted />}{children}</div>
       </main>
       <Band title={title ?? label} up={() => scroller.current?.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" })} />
     </div>

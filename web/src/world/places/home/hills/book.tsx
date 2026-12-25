@@ -6,6 +6,7 @@ import { OnHill } from "../../../frame/hill";
 import { Mist, Plate, Say, Why } from "../../../kit";
 import { useWords } from "../../../words";
 import { HOME } from "../words";
+import { unreachedKey } from "../worth";
 import { HILLS } from "./words";
 
 /** Whoever could only not be read is never sent away as a newcomer. */
@@ -29,6 +30,6 @@ export function Shut({ book, label }: { book: Exclude<Book, "open">; label: stri
     {book === "reading" ? <Mist>{home("reading")}</Mist>
       : book === "visitor" ? <><Say>{say("closedVisitor")}</Say><div className="hl-do"><Plate href="/create">{say("signIn")}</Plate></div></>
       : book === "none" ? <><Say>{say("closedNone")}</Say><div className="hl-do"><Plate href="/create">{say("make")}</Plate></div></>
-      : <><Say>{home(book)}</Say><Why>{home(book === "unread" ? "unreadWhy" : "unreachedWhy")}</Why><div className="hl-do"><Plate busy={o.accountBusy} onPress={o.refreshAccount}>{home("retry")}</Plate></div></>}
+      : <><Say>{home(book === "unread" ? book : unreachedKey(o.banner))}</Say><Why>{home(book === "unread" ? "unreadWhy" : "unreachedWhy")}</Why><div className="hl-do"><Plate busy={o.accountBusy} onPress={book === "unread" ? o.refreshAccount : o.clockShell.retryFailing}>{home("retry")}</Plate></div></>}
   </OnHill>;
 }

@@ -28,7 +28,7 @@ import { useVisitor, Visit } from "./visit";
 import { Wind } from "./wind";
 import { useHelp } from "../../parts/what-helps";
 import { HOME } from "./words";
-import { worthOf } from "./worth";
+import { noFeeKey, unreachedKey, worthOf } from "./worth";
 
 const Notes = dynamic(() => import("./notes"), { ssr: false }), Start = dynamic(() => import("./start"), { ssr: false });
 
@@ -65,6 +65,8 @@ export default function Front() {
       case "silent": return s.atMs === null ? say("silentSome") : say("silent", { when: when(s.atMs, nowMs) });
       case "stopping": return s.atMs !== null && stop.phase === "accepted" ? say("stopping", { time: clock(s.atMs) }) : say("sending");
       case "quiet": return say.with("quiet", { when: s.atMs === null ? say("someTime") : <Gold href="/home#trades">{when(s.atMs, nowMs)}</Gold> });
+      case "unreached": return say(unreachedKey(o.banner));
+      case "no-fee": return say(noFeeKey(o.account));
       default: return say(HEADS[s.kind] ?? "reading");
     }
   };
@@ -82,7 +84,7 @@ export default function Front() {
     <Sky worth={worth} say={say} nowMs={nowMs} />
     {!playing && <Him say={say} />}
     {answer && visitor === "here" && <Visit key={playing!.n} answer={answer} />}
-    <OnHill label={say("label")} top="rest" className="home">
+    <OnHill label={say("label")} top="rest" className="home" posted={!isNow}>
       <div className="home-said" ref={sideways} role="group" aria-label={say("sentence")} key={key}>
         {playing?.replay && shown?.atMs ? <div className="home-when"><Tag tone="quiet">{when(shown.atMs, nowMs)}</Tag></div> : null}
         <Say as="h1">{headOf()}</Say>
@@ -106,7 +108,7 @@ export default function Front() {
     if (told_) return <>{help ? <Gold small href={help[1]}>{say(help[0])}</Gold> : null}{told_.key && told_.outcome !== "pending" && told_.outcome !== "unknown" ? <Gold small onPress={() => show.again(told_)}>{say("again")}</Gold> : null}</>;
     switch (s.touch) {
       case "ask": return <Gold small onPress={() => { o.setChatDraft(say("askWhyText")); go("/agent"); }}>{say("askWhy")}</Gold>;
-      case "retry": return <Plate small busy={o.accountBusy} onPress={o.refreshAccount}>{say("retry")}</Plate>;
+      case "retry": return <Plate small busy={o.accountBusy || o.banner?.inFlight} onPress={o.clockShell.retryFailing}>{say("retry")}</Plate>;
       case "renew": return <Bow small onDraw={() => go(o.resignHref)}>{say("renew")}</Bow>;
       case "chain": return <Bow small onDraw={() => go(o.resignHref)}>{say("signChain")}</Bow>;
       case "smaller": return <><Bow small onDraw={() => go(o.resignHref)}>{say("renew")}</Bow><Gold small href="/settings#trading-basket">{say("fewer")}</Gold></>;
@@ -120,7 +122,7 @@ export default function Front() {
 }
 
 type Key = keyof typeof HOME; type Words = ReturnType<typeof useWords<typeof HOME>>;
-const HEADS: Partial<Record<string, Key>> = { reading: "reading", unreached: "unreached", check: "check", stopped: "stopped", picked: "picked", "picked-late": "late", old: "old", chain: "chain", wide: "wide", held: "held", "not-open": "notOpen", "no-executor": "noExecutor", "switched-off": "switchedOff", "no-money": "noMoney", "no-fee": "noFee", unread: "unread", "no-trades": "noTrades", never: "never" };
+const HEADS: Partial<Record<string, Key>> = { reading: "reading", check: "check", stopped: "stopped", picked: "picked", "picked-late": "late", old: "old", chain: "chain", wide: "wide", held: "held", "not-open": "notOpen", "no-executor": "noExecutor", "switched-off": "switchedOff", "no-money": "noMoney", unread: "unread", "no-trades": "noTrades", never: "never" };
 const WHYS: Partial<Record<string, Key>> = { unreached: "unreachedWhy", check: "checkWhy", stopping: "stoppingWhy", stopped: "stoppedWhy", ended: "endedWhy", picked: "pickedWhy", "picked-late": "lateWhy", old: "oldWhy", chain: "chainWhy", wide: "wideWhy", silent: "silentWhy", held: "heldWhy", "not-open": "notOpenWhy", "no-executor": "noExecutorWhy", "switched-off": "switchedOffWhy", "no-money": "noMoneyWhy", "no-fee": "noFeeWhy", unread: "unreadWhy", never: "neverWhy" };
 
 /** The number in the sky, and what kind of number it is. */

@@ -25,14 +25,16 @@ export interface Note {
   /** Telegram's next step. */
   step?: "link" | "refused" | "setup";
   need?: number; have?: number;
+  /** What could not be read: nothing answered at all, or the owner's own, or the market, or something of both. */
+  what?: "all" | "mine" | "market" | "both";
   /** It can be put away. What stands in the way of trading cannot: it goes when it is no longer so. */
   away: boolean;
 }
 
 export interface NoteFacts {
   sentence: Kind;
-  /** A read is failing now: when it is tried again, and how old the oldest thing on the page is. */
-  outage: { nextAt: number; lastOkAt: number | null } | null;
+  /** A read is failing now: when it is tried again, how old the oldest thing on the page is, which half fails, and whether anything answers at all. */
+  outage: { nextAt: number; lastOkAt: number | null; unreachable: boolean; failed: { account: boolean; market: boolean } } | null;
   notice: { it: ServiceNotice; revision: string } | null;
   sent: OwnerTrade | null;
   /** Whole days until the permission ends, once core says it is soon. */
@@ -79,7 +81,9 @@ export function warningOf<W extends Warned>(all: readonly W[], feeIsThere: boole
 
 export function notesOf(f: NoteFacts, nowMs: number, away: ReadonlySet<string> = new Set()): Note[] {
   const out: Note[] = [], add = (n: Note | false | null | undefined | 0 | "") => { if (n && !away.has(n.key)) out.push(n); }, permission = !ABOUT_PERMISSION.has(f.sentence), well = !TROUBLE.has(f.sentence);
-  add(f.outage && f.sentence !== "unreached" && { kind: "unreached", key: "unreached", atMs: f.outage.lastOkAt, away: false });
+  // Where only the market could not be read, what the owner has is as it stands: that goes behind everything about their money.
+  const unread = f.outage && f.sentence !== "unreached" ? (f.outage.unreachable ? "all" : f.outage.failed.account ? (f.outage.failed.market ? "both" : "mine") : "market") : null;
+  add(unread && unread !== "market" && { kind: "unreached", key: "unreached", what: unread, atMs: f.outage!.lastOkAt, away: false });
   add(f.moved?.way === "out" && { kind: "left", key: `left:${f.moved.atMs}`, usd: f.moved.usd, atMs: f.moved.atMs, away: true });
   add(f.notice && { kind: "notice", key: `notice:${f.notice.revision}`, text: f.notice.it.title, atMs: Date.parse(f.notice.it.updatedAt), away: true });
   add(f.sent && f.sentence !== "stopped" && { kind: "sent", key: `sent:${f.sent.key ?? f.sent.atMs}`, trade: f.sent, atMs: f.sent.atMs, away: false });
@@ -89,6 +93,7 @@ export function notesOf(f: NoteFacts, nowMs: number, away: ReadonlySet<string> =
   add(well && f.lock && { kind: "lock", key: "lock", need: f.lock.need, have: f.lock.have, away: false });
   add(well && f.energyBackAt !== null && { kind: "energy", key: "energy", atMs: f.energyBackAt, away: false });
   add(f.warning && f.warning.text && (f.warning.atMs === null || nowMs - f.warning.atMs < WARNING_MS) && f.sentence !== "stopped" && { kind: "warning", key: keyOf(f.warning), text: f.warning.text, atMs: f.warning.atMs, away: true });
+  add(unread === "market" && { kind: "unreached", key: "unreached", what: unread, away: false });
   add(f.missed > 0 && { kind: "missed", key: `missed:${f.missed}`, n: f.missed, away: true });
   add(f.moved?.way === "in" && { kind: "came", key: `came:${f.moved.atMs}`, usd: f.moved.usd, atMs: f.moved.atMs, away: true });
   add(well && f.telegram && { kind: "telegram", key: `telegram:${f.telegram}`, step: f.telegram, away: true });

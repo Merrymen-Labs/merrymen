@@ -11,6 +11,7 @@ import { ConnectPlate, Lantern, Mark, Rope } from "./frame/corners";
 import { Broken, Fence } from "./frame/fence";
 import { Framed, OwnerIs, useFrame, useOwner, type Seen } from "./frame/frame";
 import { Him } from "./frame/him";
+import { NoticeIs } from "./frame/notice";
 import { NowIs, useNow, useNowOf } from "./frame/now";
 import { Peek, Player, usePeeking } from "./frame/player";
 import { Portrait } from "./frame/Portrait";
@@ -57,7 +58,7 @@ function House({ solana, perps, stranger }: { solana: boolean; perps: boolean; s
   // While somebody writes on a phone, the row is out of the way.
   useEffect(() => { const root = document.documentElement, on = () => { const t = document.activeElement as HTMLElement | null; root.toggleAttribute("data-typing", !!t?.matches("input:not([type=checkbox],[type=radio],[type=range]),textarea,[contenteditable]")); }; document.addEventListener("focusin", on); document.addEventListener("focusout", on); return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", on); root.removeAttribute("data-typing"); }; }, []);
   return (
-    <OwnerIs shell={shell}><Wires tenant={shell.account?.session.hosted ? shell.account.session.address : null}><NowIs value={now}><Player>
+    <OwnerIs shell={shell}><Wires tenant={shell.account?.session.hosted ? shell.account.session.address : null}><NowIs value={now}><NoticeIs><Player>
       <div className="mw f" data-place={here.place} data-page={here.page} data-wide={wide || undefined} data-lay={lay} data-calm={calm || undefined} style={(sent && wide ? { "--wall": lay === "wall" ? "clamp(400px,37vw,520px)" : "0px", "--floor": lay === "wall" ? "112px" : "clamp(256px,31.6svh,312px)" } : { "--wall": `${wall}px`, "--floor": `${ground}px` }) as React.CSSProperties}>
         <Fence name="him" at={at}><Him /><HandFace /></Fence>
         <Fence name="stage" at={at}><Stage grey={now.s.how.grey && here.place === "home"} words={{ got: say("got"), sold: say("sold"), sent: say("sent") }} /></Fence>
@@ -67,7 +68,7 @@ function House({ solana, perps, stranger }: { solana: boolean; perps: boolean; s
         <Fence name="tour" at={at}><TourCall /></Fence>
         <Fence name="stop" at={at} broken={(again) => <Broken again={again} />}><StopHill /></Fence>
       </div>
-    </Player></NowIs></Wires></OwnerIs>
+    </Player></NoticeIs></NowIs></Wires></OwnerIs>
   );
 }
 

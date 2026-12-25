@@ -169,3 +169,7 @@ html[data-typing] .f:not([data-wide]) .ffoot { transform: translateY(120%); }
 @media (prefers-reduced-motion: reduce) { .fstop, .fstop-n { animation: none; } }
 @media (max-height: 520px) { .fstop { max-height: calc(100% - 60px); } .mw-stopnow { min-height: 64px; font-size: 28px; } }
 .f:not([data-wide]) .fbroken, .f:not([data-wide]) .fbroken .mw-say { text-align: center; }
+/* what Merrymen says to everybody, before anything else on a page */
+.fhill-in > .mw-note:first-child { margin-bottom: 16px; }
+.fposted-t { white-space: pre-line; } .fposted-w { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; } .fposted-w time { font-size: 15px; color: var(--quiet); }
+.mw-note-in > .mw-tag { margin: 0 0 3px; }

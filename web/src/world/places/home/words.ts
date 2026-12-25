@@ -17,7 +17,7 @@ export const HOME = {
   sellsOnly: "For now I may only sell. Opening buying is Merrymen's to do. Nothing for you to sign or send.",
 
   reading: "One moment.",
-  unreached: "I can't reach Merrymen just now.", unreachedWhy: "That is a gap in reading, not a loss. I try again by myself.",
+  unreached: "I can't reach Merrymen just now.", unreadMine: "I couldn't read your account just now.", unreachedWhy: "That is a gap in reading, not a loss. I try again by myself.",
   check: "Trading is paused while my books are checked.", checkWhy: "Merrymen is doing this. Nothing for you to sign or send.",
   sending: "Sending your stop.", stopping: "Stop accepted at {time}.", stoppingWhy: "It takes hold at the next check. A trade already sent may still go through.",
   stopped: "Stopped. I buy nothing and sell nothing.", stoppedWhy: "My own stop-loss is off too. What I hold can rise or fall.",
@@ -33,7 +33,7 @@ export const HOME = {
   noExecutor: "I can't send orders.", noExecutorWhy: "That is Merrymen's to fix.",
   switchedOff: "Real trading is switched off.", switchedOffWhy: "I place no real orders until you turn it on.",
   noMoney: "I have nothing to trade with.", noMoneyWhy: "Send dollars and I start by myself.",
-  noFee: "I have dollars, but no ETH for the network fee.", noFeeWhy: "Every trade pays a small fee in ETH.",
+  noFee: "I have dollars, but no ETH for the network fee.", noFeeBare: "I have no ETH for the network fee.", noFeeWhy: "Every trade pays a small fee in ETH.",
   unread: "I can't read my books just now.", unreadWhy: "That is a gap in reading, not a loss.",
   quiet: "Nothing new since {when}.", whySince: "Since {when}.", whyAt: "Noticed {when}.", noTrades: "No trades in the last 7 days.", never: "I haven't traded yet.", neverWhy: "Looking. It may take minutes or days.",
 
@@ -45,9 +45,8 @@ export const HOME = {
 
   stones: "What I need before my first trade", stonePermission: "Permission", stoneDollars: "Dollars", stoneEther: "ETH for fees", stoneOpen: "Merrymen", stoneLook: "First look",
 
-  nUnreached: "I can't reach Merrymen. Trying again in {n} s.", nUnreachedNow: "I can't reach Merrymen. Trying again now.", nOld: "What you see was read at {time}.",
+  nUnreached: "I can't reach Merrymen.", nUnreadMine: "I couldn't read your account.", nUnreadMarket: "I couldn't read the market.", nUnreadBoth: "I couldn't read everything.", nAgain: "I try again in {n} s.", nAgainNow: "I'm trying again now.", nOld: "What you see was read at {time}.",
   nLeft: "I noticed at {time} that {usd} left the account. If that wasn't you, {stop} and look now.", nLeftStop: "stop me",
-  nNotice: "Merrymen says: {title}", nPaused: "Trading paused",
   nSent: "{coin}: sent, waiting on the chain.",
   nEnding: "My permission ends in {n} days. {renew}", nEnding1: "My permission ends tomorrow. {renew}", nEnding0: "My permission ends today. {renew}",
   nOldRules: "My permission was made under old rules. {renew}",
