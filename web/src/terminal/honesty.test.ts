@@ -36,6 +36,8 @@ const asTrade = (b: Beat | undefined): Extract<Beat, { kind: "trade" }> => {
 import { lastLine, ledgerSeconds, readStateOf, seedLive, tradeOutcome, type LiveAgent, type Thesis } from "./live";
 import { stampOf, whyLine } from "./why";
 import { entryCaveat } from "./bars";
+import type { ProfileAgent } from "./profile-view";
+import { HISTORY_WORDS, historyOf } from "@/world/logic/useAgentProfile";
 
 const at = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 /** Source with comments removed — these files describe at length what they will not do. */
@@ -317,20 +319,27 @@ describe("a growth curve is not raw equity", () => {
     // steps up the moment the owner funds the account… so drawn raw it shows a
     // book springing into existence at full value." The terminal profile fell
     // back to the leaderboard row, whose curve is exactly that.
-    const src = at("./screens/Profile.tsx");
-    const gate = src.indexOf("curveKind");
-    const draw = src.indexOf("<PerformanceChart"); // the USE, not the import on line 1
+    // The check is what the page knows (useAgentProfile); the page may draw
+    // only what it let through.
+    const src = code(at("./screens/Profile.tsx"));
+    const gate = src.indexOf('history === "ready"');
+    const draw = src.indexOf("<ProfileChart");
     assert.ok(gate > 0, "the profile must check which quantity the curve is");
     assert.ok(draw > gate, "and it must check before it draws");
+    assert.equal(src.split("<ProfileChart").length, 2, "drawn in one place, behind the check");
+    assert.ok(src.indexOf("<PerformanceChart") > src.indexOf("function ProfileChart"), "the line itself only inside it");
+    const row = { curve: [1, 1.1], contributionsEvidenced: true } as ProfileAgent;
+    assert.equal(historyOf({ ...row, curveKind: "equity" }, "live"), "not-yet", "raw equity is refused");
+    assert.equal(historyOf(row, "live"), "not-yet", "and so is a curve that does not say what it is");
+    assert.equal(historyOf({ ...row, curveKind: "growth" }, "live"), "ready");
+    assert.equal(historyOf({ ...row, curveKind: "growth" }, "paper"), "paper", "a paper book borrows no live line");
   });
 
   it("INVARIANT: and only when the deposits divided out were evidenced", () => {
-    const src = at("./screens/Profile.tsx");
-    const gate = src.indexOf("contributionsEvidenced");
-    const draw = src.indexOf("<PerformanceChart"); // the USE, not the import on line 1
-    assert.ok(gate > 0, "EquityLine's gate must exist on the screen that replaced it");
-    assert.ok(draw > gate, "and it must precede the draw");
-    assert.match(src, /inferred from balance changes/, "the refusal keeps EquityLine's words");
+    const agent = { curve: [1, 1.1], curveKind: "growth", contributionsEvidenced: false } as ProfileAgent;
+    assert.equal(historyOf(agent, "live"), "inferred", "EquityLine's gate must exist on the screen that replaced it");
+    assert.match(at("./screens/Profile.tsx"), /\{HISTORY_WORDS\[history\]\}/, "and the refusal is said where the line would be");
+    assert.match(HISTORY_WORDS.inferred, /inferred from balance changes/, "the refusal keeps EquityLine's words");
   });
 
   it("INVARIANT: the leaderboard row is labelled as equity, so the chart refuses it", () => {
@@ -385,9 +394,9 @@ describe("must-have before a public UI", () => {
     // folding them would re-arm the +2643.3% incident — so both must show.
     const src = at("./screens/Profile.tsx");
     const landed = src.indexOf("Completed operations");
-    const paper = src.indexOf("filledPaper");
-    assert.ok(landed > 0 && paper > 0, "both counters must be rendered");
-    assert.match(src, /paper trades/, "and the paper one says what it is");
+    const paper = src.indexOf("{paperTrades} paper trades");
+    assert.ok(landed > 0 && paper > 0, "both counters must be rendered, and the paper one says what it is");
+    assert.match(at("../world/logic/useAgentProfile.ts"), /const paperTrades = .*filledPaper;/, "from its own count");
   });
 
   it("INVARIANT: the price axis cannot render a real price as $0.00", () => {

@@ -96,7 +96,16 @@ describe("the oracle chart says what its axis is", () => {
 });
 
 describe("the agent profile says what its return is net of", () => {
-  const PAGE = at("../../terminal/screens/Profile.tsx");
+  // The sentences are what the page knows; it draws every one of them, right under the return.
+  const PAGE = at("../../world/logic/useAgentProfile.ts");
+
+  it("prints every note, and prints them under the figure", () => {
+    const page = at("../../terminal/screens/Profile.tsx");
+    const figure = page.indexOf("{returnWords}");
+    const said = page.indexOf('{notes.map((words) => <p key={words} className="public-empty">{words}</p>)}');
+    assert.ok(figure > 0 && said > figure);
+    assert.ok(page.indexOf('className="public-strategy"') > said, "before the next section begins");
+  });
 
   it("keeps the unpriced-gas caveat inline with the figure", () => {
     // A fill whose gas could not be priced contributes nothing to the sum and

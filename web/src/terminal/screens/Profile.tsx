@@ -1,42 +1,20 @@
 import { PerformanceChart } from "../DitherChart";
 import { Boundary } from "../Boundary";
-import { useEffect, useState } from "react";
 import { Empty, NameBlock } from "../ui";
 import { ArrowLeft } from "lucide-react";
-import {
-  ageOf,
-  money,
-  pctBps,
-  pctPts,
-  type LiveToken,
-  type Thesis,
-} from "../live";
+import { ageOf, money, pctBps, type LiveToken, type Thesis } from "../live";
 import { strategyName } from "../strategy";
 import { Coin, Switch } from "../ui";
 import { Merryman } from "@/merryman/Merryman";
-import { useOutfit } from "@/merryman/wardrobe-store";
-import { faceSeed } from "@/lib/agent-avatar";
 import { Allocation } from "../studio";
-import { unrankedLabel } from "@/lib/rank-pnl";
-import { performanceOf } from "../agent-performance";
-import { useAgentImageSrc } from "../agent-image-state";
 import { WireButton } from "@/components/WireButton";
 import { fullDateTime } from "@/lib/format";
-import { useNow } from "../clock";
-import {
-  chartWindows,
-  defaultWindow,
-  growthWindow,
-  saveBook,
-  statsParts,
-  topTradeFigures,
-  type ChartWindow,
-  type OwnBookView,
-  type ProfileAgent,
-} from "../profile-view";
+import { topTradeFigures, type ProfileAgent } from "../profile-view";
 import { SwapsTable } from "../SwapsTable";
 import { swapRowsOfProfile } from "../swaps";
-import { useOwnBookRead } from "../owner-reads";
+import { HISTORY_WORDS, useAgentProfile, useProfileMerryman } from "@/world/logic/useAgentProfile";
+import { useBookSwitch } from "@/world/logic/useBookSwitch";
+import { useGrowthChart } from "@/world/logic/useGrowthChart";
 
 export function Profile({
   agent,
@@ -77,71 +55,11 @@ export function Profile({
   isMine?: boolean;
   activityError?: string;
 }) {
-  const [showAll, setShowAll] = useState(false);
-  /**
-   * MOST AGENTS HAVE NO BANNER, and that is not a failure to report.
-   *
-   * The image route answers 404 when nothing was uploaded, so the header
-   * renders the plain bar it always had. Hiding on error rather than probing
-   * first keeps this to zero extra requests for the common case: the <img>
-   * either paints or removes itself.
-   */
-  const [bannerOk, setBannerOk] = useState(true);
-  const banner = useAgentImageSrc(agent.slug, "banner");
-  useEffect(() => setBannerOk(true), [banner]);
-  const posts = theses
-    .filter((t) => t.slug === agent.slug || (!t.slug && t.name === agent.name))
-    .sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
-  const g = agent.glance;
-  /**
-   * THE OWNER'S OWN FIGURES, on the owner's own page of a private book.
-   *
-   * The public read withholds a private book's money from everyone, so the
-   * owner's own sizes, dollars and current value come from their
-   * session-checked read (profile-view.ts fetchOwnBook). Asked for only here,
-   * and the server decides whether this session owns the slug. Re-read
-   * whenever the public read is.
-   */
-  const own = useOwnBook(isMine && agent.publicBook === false ? agent.slug : null, agent.recentTrades);
-  const performance = performanceOf(agent, Math.floor(useNow(60_000) / 1000), own?.figures);
-  const displayPnl = performance.bps;
-  // A book's own trades, where the server counted them: a paper book whose
-  // only simulated activity was transfers has made no paper trades, however
-  // many operations `filledPaper` counts. A book that is not paper now still
-  // has its paper history counted the same way (`paperFills`, the board row's
-  // own count); only an older server that sends neither falls back.
-  const paperTrades = performance.book === "paper" && performance.fills !== null ? performance.fills : agent.paperFills ?? agent.filledPaper;
-  const positions =
-    g.legs?.map((l) => ({
-      symbol: l.symbol,
-      detail: `${l.weight}% allocation`,
-    })) ??
-    g.open?.map((l) => ({
-      symbol: l.symbol,
-      detail: `${pctPts(l.pnlPct)} return`,
-    })) ??
-    g.parked?.map((symbol) => ({ symbol, detail: "Held" })) ??
-    [];
-  const mentioned = [
-    ...new Set(posts.flatMap((t) => (t.symbol ? [t.symbol] : []))),
-  ];
-  const recentTrades = own?.recentTrades ?? agent.recentTrades;
-  const topTrades = own?.topTrades ?? agent.topTrades;
-  /**
-   * DOLLARS ON THIS PAGE: a published book, or the owner's own view — the
-   * spec's rule. One rule for every figure on it, TOP TRADES and Buys & sells
-   * alike, so neither leans on the server alone. On the owner's view the money
-   * comes only from the owner's read; the public lists carry none.
-   */
-  const showMoney = agent.publicBook === true || own !== null;
-  const stats = statsParts({
-    tradeCount: agent.tradeCount,
-    tradeCountFloor: agent.tradeCountFloor,
-    avgHoldSec: agent.avgHoldSec,
-    joinedAt: agent.joinedAt,
-    paper: agent.mode === "paper",
-    gasless: agent.gasless,
-  });
+  const {
+    showAll, bannerOk, banner, posts, g, performance, displayPnl, paperTrades, positions, mentioned, recentTrades,
+    topTrades, showMoney, stats, toggleAll, bannerFailed, visiblePosts, returnLabel, returnWords, notes, history,
+    topTradesPhase, tradesPhase, tradeNotes, noPositions,
+  } = useAgentProfile({ agent, theses, isMine });
   /*
    * THE HANDLE AND THE OWNER WERE THE SAME STRING, PRINTED TWICE.
    *
@@ -155,7 +73,7 @@ export function Profile({
       {bannerOk && banner && (
         // eslint-disable-next-line @next/next/no-img-element -- our own origin,
         // already bounded server-side; next/image would add a loader for nothing.
-        <img className="public-agent-banner" src={banner} alt="" onError={() => setBannerOk(false)} />
+        <img className="public-agent-banner" src={banner} alt="" onError={bannerFailed} />
       )}
       <header className="public-agent-id">
         <button
@@ -199,12 +117,12 @@ export function Profile({
       <section className="public-performance" aria-label="Agent performance">
         <div className="public-performance-numbers">
           <div>
-            <span className="account-label">{performance.book === "paper" ? "Paper return" : performance.book === "live" || !agent.performance ? "Net return on contributed capital" : "Return"}</span>
+            <span className="account-label">{returnLabel}</span>
             <strong
               title={performance.title}
               className={`public-return ${performance.state !== null || displayPnl == null || displayPnl === 0 ? "" : displayPnl < 0 ? "down" : "up"}${performance.state !== null ? " performance-state" : ""}`}
             >
-              {performance.state ?? `${performance.estimated && displayPnl != null ? "≈ " : ""}${pctBps(displayPnl)}`}
+              {returnWords}
             </strong>
             {performance.pnl !== null && <small className="profile-pnl">{performance.pnl} P&L</small>}
             {performance.note !== null && <small className="performance-note">{performance.note}</small>}
@@ -232,45 +150,14 @@ export function Profile({
             )}
           </div>
         </div>
-        {/* A STATE ALREADY SAYS WHAT THE MISSING FIGURE MEANS, in the
-            figure's own place (performanceOf); these sentences explain a
-            figure, or the lack of one nothing more specific accounts for. */}
-        {displayPnl == null && performance.state === null && <p className="public-empty">{performance.book === "paper" ? "Paper return is unavailable until the recorded balance, holdings and fills can be reconciled." : agent.performance ? "Return unavailable." : agent.unrankedWhy ? unrankedLabel(agent.unrankedWhy) : "Return unavailable."}</p>}
-        {performance.book === "paper" && displayPnl != null && performance.state === null && <p className="public-empty">Change in paper equity since the first recorded valuation of the paper book in this accounting period. Switching between paper and live does not reset that baseline.</p>}
-        {performance.gasIncomplete && <p className="public-empty">{performance.estimated ? "Approximate: some gas costs are not on record yet, so the exact return may be slightly lower." : "Some gas costs are not on record yet."}</p>}
-        {/* This summary includes the whole epoch, which can extend beyond a
-            held return's measured cutoff. Dollars still require publication. */}
-        {performance.book !== "paper" && displayPnl != null && agent.gas && (agent.gasless === true
-          ? <p className="public-empty">Recorded trades this accounting period were all sponsored.</p>
-          : agent.publicBook === true && (!agent.performance || agent.performance.publicBook === true)
-            && agent.gas.usdg !== null && Number.isFinite(agent.gas.usdg)
-            ? <p className="public-empty">Recorded gas cost this accounting period: {money(agent.gas.usdg)}.{agent.gas.unpricedTrades > 0 && <> {agent.gas.unpricedTrades} trades had gas we could not price; this is not the full cost.</>}</p>
-            : null)}
-        {/* THE GATE, BEFORE THE DRAW.
-            Two things have to be true before a line goes under the words
-            "Performance history": it must be the growth index (deposits divided
-            out) and not raw equity, and the flows divided out of it must have
-            been read from the chain rather than inferred from balance changes.
-            `EquityLine.tsx` has refused on the second for months; this screen
-            replaced it without carrying the refusal, so a failed profile fetch
-            fell back to the leaderboard's raw `equity_usdg` and drew a book
-            springing into existence at full value. */}
-        {performance.book === "paper" ? null : (agent.performance && performance.book === null) || agent.curveKind !== "growth" ? (
-          <p className="public-empty">
-            Performance history isn’t available yet.
-          </p>
-        ) : agent.contributionsEvidenced === false ? (
-          <p className="public-empty">
-            The deposits and withdrawals on record for this agent are inferred from balance changes
-            rather than read from the chain, so they cannot be divided out of its equity — and a
-            growth figure computed over them would not be its doing. The return is not published
-            until the capital behind it is evidenced.
-          </p>
-        ) : agent.curve.length > 1 ? (
+        {/* What a missing or qualified figure means, and whether its history may
+            be drawn at all: both decided in useAgentProfile, in this order. */}
+        {notes.map((words) => <p key={words} className="public-empty">{words}</p>)}
+        {history === "paper" ? null : history === "ready" ? (
           <ProfileChart agent={agent} displayPnl={displayPnl} />
         ) : (
           <p className="public-empty">
-            Performance history isn’t available yet.
+            {HISTORY_WORDS[history]}
           </p>
         )}
       </section>
@@ -284,15 +171,12 @@ export function Profile({
       {/* TOP TRADES, by return and never by dollars — a dollar ranking ranks
           position size and would leak the sizes a private book hides. Absent
           entirely on the leaderboard fallback, which never read them. */}
-      {topTrades !== undefined && (
+      {topTradesPhase !== "absent" && topTrades !== undefined && (
         <section className="public-section" aria-label="Top trades">
           <div className="public-section-heading"><h2>Top trades</h2><span>{agent.mode === "paper" ? "Paper sells, by return" : "Closed sells, by return"}</span></div>
-          {/* UNREAD covers a list whose costs could not be checked, too — a
-              coin traded more often than one replay reads (profile-trades.ts
-              readTopTrades) — which a retry does not cure, so this promises none. */}
-          {!own?.topTrades && agent.topTradesRead === false ? (
+          {topTradesPhase === "unread" ? (
             <p role="status" className="public-empty">Top trades could not be loaded.</p>
-          ) : topTrades.length === 0 ? (
+          ) : topTradesPhase === "none" ? (
             <Empty compact title="No closed trades yet" />
           ) : (
             <ol className="profile-top-trades">
@@ -326,7 +210,7 @@ export function Profile({
             Dollars only on a published book or the owner's own view: the
             server withholds a private book's sizes, and the table refuses to
             print one it was handed. */}
-        {!own?.recentTrades && agent.activityRead === false ? <p role="status" className="public-empty">Trade history could not be loaded. Retrying shortly.</p> : recentTrades === undefined ? <p className="public-empty">Loading trade history…</p> : <>
+        {tradesPhase === "unread" ? <p role="status" className="public-empty">Trade history could not be loaded. Retrying shortly.</p> : tradesPhase === "loading" || recentTrades === undefined ? <p className="public-empty">Loading trade history…</p> : <>
           <SwapsTable
             rows={swapRowsOfProfile(recentTrades)}
             tokens={tokens}
@@ -334,18 +218,7 @@ export function Profile({
             emptyTitle="No completed buys or sells recorded in this trading period."
             onToken={onToken}
           />
-          {recentTrades.length > 0 && agent.publicBook === false && (own?.recentTrades
-            ? <p className="public-empty">Only you can see the sizes and dollar figures here. Visitors see percentages.</p>
-            : <p className="public-empty">Trade sizes are private.</p>)}
-          {recentTrades.length > 0 && <p className="public-empty">This list shows swaps. The completed-operations total also includes other executed actions.</p>}
-          {recentTrades.length > 0 && <p className="public-empty">Sale P&L compares proceeds with the cost of the quantity sold, before gas.</p>}
-          {/* A SELL LISTED WITH NO RETURN IS NOT SILENT. Its cost was an
-              estimate, or could not be checked at all (profile-trades.ts): the
-              row stays, its figure does not, and this says which kind of
-              absence it is — not a zero, not a list that forgot. */}
-          {recentTrades.some((t) => t.action === "sell" && t.realizedPnlBps === null) && (
-            <p className="public-empty">A sale with no return is one whose cost could not be confirmed.</p>
-          )}
+          {tradeNotes.map((words) => <p key={words} className="public-empty">{words}</p>)}
         </>}
       </section>
       <section className="public-section">
@@ -378,7 +251,7 @@ export function Profile({
             );
           })
         ) : (
-          <p className="public-empty">{agent.publicBook === false ? "This agent keeps its positions private." : agent.holdingsRead === false ? "Public holdings are unavailable right now." : "No current positions reported."}</p>
+          <p className="public-empty">{noPositions}</p>
         )}
         {positions.length === 0 && mentioned.length > 0 && (
           <div className="public-mentioned">
@@ -414,7 +287,7 @@ export function Profile({
           <Empty compact title="No published decisions in the last 30 days."/>
         )}
         <div className="public-activity">
-          {posts.slice(0, showAll ? undefined : 4).map((post, i) => {
+          {visiblePosts.map((post, i) => {
             const token = tokens.find(
               (t) => t.symbol?.toUpperCase() === post.symbol?.toUpperCase(),
             );
@@ -466,7 +339,7 @@ export function Profile({
             type="button"
             className="public-more"
             aria-expanded={showAll}
-            onClick={() => setShowAll((v) => !v)}
+            onClick={toggleAll}
           >
             {showAll ? "Show less" : `View all ${posts.length} updates`}{" "}
             <span aria-hidden>{showAll ? "↑" : "↓"}</span>
@@ -488,23 +361,18 @@ export function Profile({
  * longer name. See profile-view.ts, where each of those rules is tested.
  */
 function ProfileChart({ agent, displayPnl }: { agent: ProfileAgent; displayPnl: number | null }) {
-  const nowSec = Math.floor(useNow(60_000) / 1000);
-  const [picked, setPicked] = useState<ChartWindow | null>(null);
-  const points = agent.growthPoints;
-  if (!points) {
+  const chart = useGrowthChart({ agent });
+  if (chart.phase === "plain") {
     // A server from before the windows: draw what it sent, and say only what
     // is known about it.
     return (
       <div className="public-chart" aria-label={`Performance history. Reported return ${pctBps(displayPnl)}.`}>
-        <Boundary label="profile-chart"><PerformanceChart values={agent.curve} height={88} /></Boundary>
-        <p className="public-empty">Chart: time-weighted return over the displayed history, adjusted for deposits and withdrawals. Its period and calculation differ from the net return above.</p>
+        <Boundary label="profile-chart"><PerformanceChart values={chart.values} height={88} /></Boundary>
+        <p className="public-empty">{chart.words}</p>
       </div>
     );
   }
-  const windows = chartWindows(points, agent.growthComplete, nowSec);
-  const active = picked ?? defaultWindow(points, agent.growthComplete, nowSec);
-  const slice = growthWindow(points, active, nowSec, agent.growthComplete);
-  const words = windows.find((w) => w.id === active)!.words;
+  const { windows, active, slice, setPicked, whyNot, says } = chart;
   return (
     <div className="public-chart" aria-label={`Performance history. Reported return ${pctBps(displayPnl)}.`}>
       <div className="profile-chart-windows" role="group" aria-label="Chart period">
@@ -514,7 +382,7 @@ function ProfileChart({ agent, displayPnl }: { agent: ProfileAgent; displayPnl: 
             type="button"
             aria-pressed={w.id === active}
             disabled={!w.available}
-            title={w.available ? undefined : w.id === "ALL" ? "Only the most recent part of this period was read." : `This agent's history does not reach back ${w.words.replace("the last ", "")}.`}
+            title={whyNot(w)}
             onClick={() => setPicked(w.id)}
           >
             {w.id}
@@ -525,80 +393,34 @@ function ProfileChart({ agent, displayPnl }: { agent: ProfileAgent; displayPnl: 
         <>
           <Boundary label="profile-chart"><PerformanceChart values={slice.values} height={88} /></Boundary>
           <p className="public-empty">
-            Chart: time-weighted return over {words}, adjusted for deposits and withdrawals.
-            {active === "ALL" ? " It covers the same period as the net return above; the two are calculated differently." : ""}
+            {says}
           </p>
         </>
       ) : (
         <p className="public-empty">
-          {slice.state === "empty" ? `No readings in ${words}.` : slice.state === "partial" ? "Only the most recent part of this period was read." : `This agent's history is shorter than ${words.replace("the last ", "")}.`}
+          {says}
         </p>
       )}
     </div>
   );
 }
 
-/**
- * The owner's own view of their private book, or null.
- *
- * Asked for only while `slug` is set — the page sets it on the owner's own page
- * of a private book — and again whenever `refreshKey` changes, which is the
- * public read refreshing. Null while it is out and on any failure: the page
- * then shows the public figures, which carry no money. Never another slug's
- * answer. The same read a stopped owner's card makes (owner-reads.ts).
- */
-function useOwnBook(slug: string | null, refreshKey: unknown): OwnBookView | null {
-  return useOwnBookRead(slug, refreshKey) ?? null;
-}
-
-/**
- * THE OWNER'S SWITCH FOR THE PUBLIC BOOK.
- *
- * THIS IS THE CONSENT, so it names everything the flag publishes — every
- * reader of `publicBook`, not only this page's figures: trade sizes and dollar
- * P&L (this page, and the feed), what the agent holds and how much (this page's
- * Positions), and its name as a holder on the page of every token it holds
- * (read-token.ts). It used to say only "trade sizes and dollar P&L" and that
- * "percentages are public either way", which undersold the holdings on the one
- * control that decides them.
- *
- * Off by default and off until the owner says otherwise. What it shows is what
- * the SERVER last read, moved only after a save the server confirmed; a save
- * that failed, or that an older server silently dropped, says so here instead
- * of leaving a switch that moved over a page that did not.
- */
+/** The owner's switch for the public book: the consent, its words and its rules live in useBookSwitch. */
 function BookSwitch({ on, onChanged }: { on: boolean; onChanged?: () => void }) {
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [saved, setSaved] = useState<boolean | null>(null);
-  // Once the page's own read agrees with the save, the read is the truth again.
-  useEffect(() => { if (saved === on) setSaved(null); }, [on, saved]);
-  const shown = saved ?? on;
-  const change = async (next: boolean) => {
-    if (saving) return;
-    setSaving(true);
-    setError("");
-    const r = await saveBook(next);
-    setSaving(false);
-    if (!r.ok) { setError(r.message); return; }
-    setSaved(next);
-    onChanged?.();
-  };
+  const { error, shown, toggle, words, label } = useBookSwitch({ on, onChanged });
   return (
     <section className="profile-book" aria-label="Public book">
       <div>
         <strong>Public book</strong>
         <small>
-          {shown
-            ? "Anyone can see this agent's trade sizes and dollar P&L, what it holds and how much, and its name as a holder on the token pages of what it holds. Its return and the percentage on each trade are public either way."
-            : "Its return and the percentage on each trade are public. Turn this on to also publish its trade sizes and dollar P&L, what it holds and how much, and its name as a holder on the token pages of what it holds."}
+          {words}
         </small>
         {error && <small role="alert" className="profile-book-error">{error}</small>}
       </div>
       <Switch
         on={shown}
-        onChange={saving ? () => {} : (next) => void change(next)}
-        label="Publish this agent's book: its trade sizes and dollar P&L, what it holds and how much, and its name as a holder on token pages"
+        onChange={toggle}
+        label={label}
       />
     </section>
   );
@@ -606,8 +428,7 @@ function BookSwitch({ on, onChanged }: { on: boolean; onChanged?: () => void }) 
 
 /** The public page's merryman: head and shoulders, his published mode only. */
 function ProfileMerryman({ name, slug, mode }: { name: string; slug: string; mode: string | null | undefined }) {
-  const { outfit } = useOutfit(slug, faceSeed(name, slug));
-  const clip = mode === "live" ? "scout" : mode === "paper" ? "aim" : "idle";
+  const { outfit, clip } = useProfileMerryman({ name, slug, mode });
   return (
     <div className="profile-merryman">
       <Merryman outfit={outfit} base={clip} framing="portrait" ground={false} label={`${name}'s merryman`} />

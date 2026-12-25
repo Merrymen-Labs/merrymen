@@ -34,7 +34,8 @@ const at = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
  */
 const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
 
-const PAGE = at("../../../../terminal/screens/Profile.tsx");
+/** The page, and what it knows: the words under the return moved beside it. */
+const PAGE = at("../../../../world/logic/useAgentProfile.ts") + at("../../../../terminal/screens/Profile.tsx");
 const READ = at("../../../../lib/read-agent.ts");
 const READ_CODE = code(READ);
 const GROWTH = at("../../../../lib/growth-index.ts");
