@@ -169,6 +169,8 @@ export const NOT_KNOWN_PLACED = "I couldn't confirm that order reached my key";
 export const lostId = (m: ChatMessage) => `lost:${m.id}`, isLost = (id: string) => id.startsWith("lost:");
 
 const SAID = { running: unansweredLine({ state: "running" }), waits: unansweredLine({ state: "queued" }), nothing: unansweredLine(null), expired: orderAnswer({ state: "expired" }), closed: orderAnswer({ state: "done" }) };
+/** Asked for twice within a minute it is one order, and saying so ends nothing (logic/confirmWith.ts). */
+export const SAME_AGAIN = ["That exact order is already queued", "I already had that one queued"] as const;
 /** Only the newest lines are kept, so the end of an order can be there without its beginning. */
 const isEnd = (text: string) => /^(?:📝|🏹|✅|🧱|↩️|🤔|⏳)/u.test(text) || Object.values(SAID).includes(text.trim());
 
@@ -185,7 +187,7 @@ export function storiesIn(messages: readonly ChatMessage[]): Story[] {
     if (!m.order) { if (m.text.startsWith(NOT_KNOWN_PLACED)) all.set(lostId(m), { id: lostId(m), asked: yesBefore(m.at), placed: m, end: { text: m.text, receipt: null, atMs: m.at } }); continue; }
     const { id, receipt } = m.order, had = all.get(id);
     if (!had) { all.set(id, receipt || isEnd(m.text) ? { id, asked: null, placed: null, end: { text: m.text, receipt: receipt ?? null, atMs: m.at } } : { id, asked: askedIn(m.text) ?? yesBefore(m.at), placed: m, end: null }); continue; }
-    had.end = { text: m.text, receipt: receipt ?? null, atMs: m.at };
+    if (receipt || !SAME_AGAIN.some((t) => m.text.includes(t))) had.end = { text: m.text, receipt: receipt ?? null, atMs: m.at };
   }
   return [...all.values()];
 }

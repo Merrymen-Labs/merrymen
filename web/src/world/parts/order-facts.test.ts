@@ -10,7 +10,7 @@ import type { Market } from "../logic/market-rows";
 import { knownAs, TAKEN, type KnownName } from "../logic/shared-name";
 import { HOMETALK } from "../places/home/talk/words";
 import { sayOf } from "../words";
-import { askedIn, asTitle, besides, cents, endingOf, heldIn, isUnderWay, LONG_GONE_MS, meantByCalled, noteYes, NOT_KNOWN_PLACED, ON_A_CURVE, plainEnd, saleOf, saleRest, storiesIn, thingOf, wholeOf, within, type Held } from "./order-facts";
+import { askedIn, asTitle, besides, cents, endingOf, heldIn, isUnderWay, LONG_GONE_MS, meantByCalled, noteYes, NOT_KNOWN_PLACED, ON_A_CURVE, plainEnd, SAME_AGAIN, saleOf, saleRest, storiesIn, thingOf, wholeOf, within, type Held } from "./order-facts";
 
 const src = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8"), say = sayOf(HOMETALK), words = (id: string, args: Record<string, CommandArg>) => commandFor(id)!.say(args);
 const PEPE = `0x12ab${"0".repeat(32)}ef00`, OTHER = `0x99ab${"0".repeat(32)}ef11`, WORKER = src("../../../../worker/src/index.ts");
@@ -71,15 +71,20 @@ test("a coin the books only know by its address is sold by the name the worker k
 const T0 = 1_760_000_000_000, line = (id: string, text: string, order?: ChatMessage["order"], at: number | null = T0): ChatMessage => ({ id, role: "agent", at, text, ...(order ? { order } : {}) });
 const receipt = (status: "filled" | "refused" | "failed" | "expired", more = {}) => ({ status, side: "buy", symbol: "PEPE", token: null, usdgActual: null, txHash: null, rejectRule: null, ...more }) as NonNullable<NonNullable<ChatMessage["order"]>["receipt"]>;
 test("what was asked is read from our own line, for every command that places an order", () => {
-  const placed = (id: string, args: Record<string, CommandArg>) => `Placed — ${commandFor(id)!.placed!(args)}`, args = { symbol: "pepe", usdgAmount: 5 };
-  // The sentence in front of it is confirmWith's. It is taken from there, so that a change of it is noticed here.
-  assert.match(src("../logic/confirmWith.ts"), /Placed[^`"]*— \$\{/);
+  // The sentence around it is confirmWith's. It has to stand there in these words, so that a change of it is noticed here.
+  const around = ["Placed it — ", " It is with my key now; the limits you signed decide whether it goes through, and I will tell you which."] as const, args = { symbol: "pepe", usdgAmount: 5 }, placed = (id: string, a: Record<string, CommandArg>) => around.join(commandFor(id)!.placed!(a));
+  assert.ok(src("../logic/confirmWith.ts").includes(`\`${around[0]}\${(cmd.placed ?? cmd.say)(proposal.args)}${around[1]}\``), "confirmWith still says it in these words");
   assert.deepEqual(askedIn(placed("buy", args)), { side: "buy", amount: "$5.00", coin: "PEPE" }); assert.deepEqual(askedIn(placed("sell", args)), { side: "sell", amount: "$5.00", coin: "PEPE" }); assert.equal(askedIn(placed("get-energy", args))?.side, "buy");
 });
 test("an order is one story: placed, and then how it ended", () => {
   const start = line("a", "Placed — a buy of PEPE for $5.00.", { id: "o1" }), [s] = storiesIn([start]); assert.equal(s!.end, null); assert.deepEqual(endingOf(s!, T0), { is: "open" }); assert.ok(isUnderWay(s, T0));
   const [d] = storiesIn([start, line("b", "✅ bought 4.98 USDG of PEPE. It is on your tape.", { id: "o1", receipt: receipt("filled", { usdgActual: 4.98 }) }, T0 + 9000)]); assert.equal(endingOf(d!, T0).is, "filled"); assert.equal(d!.asked?.amount, "$5.00"); assert.ok(!isUnderWay(d, T0));
   assert.deepEqual(endingOf(s!, T0 + LONG_GONE_MS + 1), { is: "unknown", how: "silent" }, "one that nobody follows any more is not open for ever"); assert.ok(!isUnderWay(s, T0 + LONG_GONE_MS + 1)); assert.ok(!isUnderWay(undefined, T0));
+});
+test("the same order asked for twice is one order, still under way", () => {
+  for (const words of SAME_AGAIN) assert.ok(src("../logic/confirmWith.ts").includes(words), words);
+  const start = line("a", "Placed it — a buy of PEPE for $5.00.", { id: "o1" }), again = line("b", "That exact order is already queued — I have not placed a second one.", { id: "o1" }, T0 + 4000), all = storiesIn([start, again]);
+  assert.equal(all.length, 1); assert.equal(all[0]!.end, null); assert.equal(all[0]!.asked?.coin, "PEPE"); assert.ok(isUnderWay(all[0], T0 + 5000)); assert.equal(endingOf(storiesIn([again, line("c", "you don't hold any PEPE.", { id: "o1" })])[0]!, T0).is, "unknown", "the worker's own words end it, whatever they are");
 });
 test("an order nobody can say of whether it was placed is neither failed nor bought, and still names what was asked", () => {
   assert.ok(src("../logic/confirmWith.ts").includes(`text: "${NOT_KNOWN_PLACED} — `), "confirmWith still says it in these words");

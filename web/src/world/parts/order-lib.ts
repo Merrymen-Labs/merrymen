@@ -22,9 +22,14 @@ export function agoOf(atMs: number, nowMs: number): string {
 }
 export const shortOf = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
 
+/** While a card is still finding out what it says, it grows. For so long it is kept in view, and then never moved again under a hand. */
+const GROWS_MS = 1800;
 /** A card is said aloud and brought into view, and while it is there nothing is acted out over it. */
 export function useCardComes(words: string, quiet: boolean): RefObject<HTMLDivElement | null> {
-  const box = useRef<HTMLDivElement>(null), { tell } = useFrame(); useQuiet(true, "yes card");
-  useEffect(() => { tell(words); if (!quiet) box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const box = useRef<HTMLDivElement>(null), { tell, calm } = useFrame(); useQuiet(true, "yes card");
+  useEffect(() => {
+    tell(words); const el = box.current; if (quiet || !el) return; const see = () => el.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" }); see();
+    if (typeof ResizeObserver === "undefined") return; const eye = new ResizeObserver(see); eye.observe(el); const rest = () => { clearTimeout(stop); eye.disconnect(); removeEventListener("wheel", rest); removeEventListener("pointerdown", rest, true); }, stop = setTimeout(rest, GROWS_MS); addEventListener("wheel", rest, { passive: true }); addEventListener("pointerdown", rest, true); return rest;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return box;
 }

@@ -17,6 +17,7 @@ import { amount as inWords } from "../logic/amount";
 import { confirmWith } from "../logic/confirmWith";
 import { readMarket } from "../logic/market-rows";
 import { coinHref } from "../logic/place";
+import { useKeptIndex } from "../logic/useKeptIndex";
 import { msOf } from "../logic/when";
 import { holdingsOf } from "../places/home/hills/holding";
 import { listedIn, noSale, setting, type NoSale } from "../places/home/hills/may-sell";
@@ -40,13 +41,13 @@ const NO_SALE: Partial<Record<NoSale, readonly [why: keyof typeof HILLS, help?: 
 
 export function Ask({ p, cmd, quiet }: { p: Proposal; cmd: ChatCommand; quiet: boolean }) {
   const say = useWords("talk", HOMETALK), hill = useWords("hills", HILLS), o = useOwner(), { account, autonomy, chat, clockShell, sources } = o, { s } = useNow(), now = useClock(1000), { confirm } = confirmWith(chat);
-  const side: Side | null = p.id === "sell" ? "sell" : p.id === "buy" ? "buy" : null, held = useMemo(() => heldIn(sources.feed.body), [sources.feed.body]), grant = account?.status.grant, own = chat.settings?.values?.customTokens;
+  const side: Side | null = p.id === "sell" ? "sell" : p.id === "buy" ? "buy" : null, held = useMemo(() => heldIn(sources.feed.body), [sources.feed.body]), grant = account?.status.grant, own = chat.settings?.values?.customTokens, index = useKeptIndex(sources.discoveries.body);
   // Every name we know, so that a shared one can be told: the lists, what is held, and what the owner put on their own list.
   const thing = useMemo<Thing | null>(() => {
     if (!side) return null; const mine = held ?? [], listed = Array.isArray(own) ? (own as { symbol?: unknown; address?: string }[]) : NOTHING;
-    const market = readMarket({ sources, mine: [...mine.map((h) => ({ token: h.token, names: [h.symbol, h.called] })), ...listed.map((t) => ({ token: t?.address, names: [t?.symbol] }))], grant, nowMs: Date.now() });
+    const market = readMarket({ sources, kept: index, mine: [...mine.map((h) => ({ token: h.token, names: [h.symbol, h.called] })), ...listed.map((t) => ({ token: t?.address, names: [t?.symbol] }))], grant, nowMs: Date.now() });
     return thingOf({ args: p.args, side, market, held: mine, coinsAtMs: msOf((sources.discoveries.body as { fetchedAt?: unknown } | null)?.fetchedAt) });
-  }, [side, held, sources, grant, own, p.args]);
+  }, [side, held, sources, index, grant, own, p.args]);
 
   const amount = Number(p.args.usdgAmount), real = Number.isFinite(amount) && amount >= 0.01, worth = thing?.held?.worthUsd ?? null, whole = side === "sell" && thing?.curve !== false, ceiling = chat.ceiling;
   const ask = (args: Record<string, string | number | boolean>) => chat.setProposal({ id: p.id, args: { ...p.args, ...args } });
@@ -75,15 +76,19 @@ export function Ask({ p, cmd, quiet }: { p: Proposal; cmd: ChatCommand; quiet: b
   const holding = useMemo(() => (side === "sell" && thing ? holdingsOf(sources.feed.body)?.find((h) => (thing.id ? h.token === thing.id : h.symbol.toUpperCase() === thing.symbol.toUpperCase())) ?? null : null), [side, thing, sources.feed.body]);
   const kept = holding && account?.status.exists && grant ? NO_SALE[noSale(holding, { practice: autonomy.simulated, listed: listedIn(chat.settings), signed: grant, hunts: (o.mine?.mode ?? setting(chat.settings, "strategy")) === "trencher" }) ?? "worthless"] ?? null : null;
   const lastOrder = useMemo(() => storiesIn(chat.messages).at(-1), [chat.messages]);
-  const signed = o.perTrade && o.perTrade > 0 ? o.perTrade : null, over = side === "buy" && real ? (ceiling !== null && ceiling > 0 && amount > ceiling + 0.004 && !(signed !== null && signed < ceiling) ? "chat" : signed !== null && amount > signed + 0.004 ? "signed" : ceiling !== null && ceiling > 0 && amount > ceiling + 0.004 ? "chat" : null) : null;
+  // Two limits hold for what is spent: the one signed for a trade, and the one for an order from here. The lower one is named, because only that amount goes.
+  const signed = o.perTrade && o.perTrade > 0 ? o.perTrade : null, overChat = side !== "sell" && real && ceiling !== null && ceiling > 0 && amount > ceiling + 0.004, overSigned = side === "buy" && real && signed !== null && amount > signed + 0.004, over = overSigned && (!overChat || signed < ceiling!) ? "signed" : overChat ? "chat" : null;
   const again = () => { clockShell.refreshReads("market", "discoveries"); chat.setProposal({ id: p.id, args: { ...p.args } }); }, less = (to: number) => <Gold small onPress={() => ask({ usdgAmount: cents(to) })}>{say("makeIt", { limit: inWords(cents(to)) })}</Gold>;
-  const dead: ReactNode = chat.confirming ? null
+  // No amount and no waiting changes anything about these, so then nothing on the card offers one.
+  const never: ReactNode = chat.confirming ? null
     : s.kind === "check" || o.recovery ? say("checked")
     : s.kind === "stopping" || s.kind === "stopped" ? say("stoppedNow")
     : account && !account.status.exists ? say.with("noAgent", { make: <Gold small href="/create">{say("make")}</Gold> })
     : autonomy.rule === "expired" ? say.with("ended", { renew: <Gold small href={o.resignHref}>{say("renew")}</Gold> })
     : thing?.shared ? <>{say("shared")} {side === "sell" ? <Gold small href="/withdraw">{say("takeOut")}</Gold> : say.with("sharedOpen", { market: <Gold small href="/markets">{say("market")}</Gold> })}</>
     : kept ? <>{hill(kept[0])} {kept[1] ? <><Gold small href={kept[1][1]}>{hill(kept[1][0])}</Gold> </> : null}<Gold small href="/withdraw">{say("takeOut")}</Gold></>
+    : null;
+  const dead: ReactNode = chat.confirming || never ? never
     : open ? (real ? say.with("keepIt", { keep: <Gold small onPress={() => setWriting(null)}>{say("keep", { amount: inWords(amount) })}</Gold> }) : say("noAmount"))
     : over === "signed" ? say.with("limitSigned", { limit: inWords(signed), less: less(signed!) })
     : over === "chat" ? say.with("limitBuy", { limit: inWords(ceiling), less: less(ceiling!), raise: <Gold small href="/settings#chatsize">{say("raise")}</Gold> })
@@ -100,14 +105,14 @@ export function Ask({ p, cmd, quiet }: { p: Proposal; cmd: ChatCommand; quiet: b
 
   const copy = useCopied(thing?.id ?? ""), lines: ReactNode[] = [];
   if (thing) lines.push(<WhichCoin key="which" thing={thing} title={question} now={now} copy={copy} onRead={() => clockShell.refreshReads("market", "discoveries")} />);
-  if (side === "sell") lines.push(<Holding key="held" thing={thing} read={held !== null} amount={real ? amount : null} whole={whole} all={all} ceiling={ceiling} writing={writing !== null} onAmount={(usdgAmount) => { setWriting(null); ask({ usdgAmount }); }} onWrite={() => setWriting("")} />);
-  if (!open && autonomy.simulated) lines.push(<b key="practice">{say("practice")}</b>); if (!open && (side || rest)) lines.push(<span key="fine" className="t-fine">{side ? <Slip /> : null} {rest}</span>);
+  if (side === "sell") lines.push(<Holding key="held" thing={thing} read={held !== null} amount={real ? amount : null} whole={whole} all={all} ceiling={ceiling} choice={!never} writing={writing !== null} onAmount={(usdgAmount) => { setWriting(null); ask({ usdgAmount }); }} onWrite={() => setWriting("")} />);
+  if (!open && !never && autonomy.simulated) lines.push(<b key="practice">{say("practice")}</b>); if (!open && !never && (side || rest)) lines.push(<span key="fine" className="t-fine">{side ? <Slip /> : null} {rest}</span>);
 
   return <div ref={box} className="t-card" data-weighty="">
     <YesCard title={question} lines={lines} warn={warn} yes={say(chat.confirming ? "doing" : "yes")} no={say("no")} busy={chat.confirming} onYes={() => { noteYes({ side: side ?? "buy", amount: usd(amount), coin: String(p.args.symbol ?? MERRYMEN_TOKEN.symbol) }); return confirm(); }} onNo={() => chat.setProposal(null)}
       dead={dead ? <>{dead} <PutAway /></> : undefined}>
       {copy.is === "notCopied" && thing?.id ? <Address value={thing.id} label={say("byHand")} copy={false} /> : null}
-      {open ? <Another value={writing ?? ""} onChange={setWriting} most={side === "sell" ? ceiling : null} onAmount={(usdgAmount) => ask({ usdgAmount })} /> : null}
+      {open && !never ? <Another value={writing ?? ""} onChange={setWriting} most={side === "sell" ? ceiling : null} onAmount={(usdgAmount) => ask({ usdgAmount })} /> : null}
     </YesCard>
   </div>;
 }
@@ -128,7 +133,7 @@ function WhichCoin({ thing, title, now, copy, onRead }: { thing: Thing; title: s
   const where = thing.curve === true ? say("onCurve") : thing.poolUsd !== null ? say("pool", { pool: compactUsd(thing.poolUsd) }) : stock || !thing.id ? null : say("poolUnread");
   return <span className="t-which">
     {name ? <span><b>{name}</b></span> : null}
-    {thing.id ? <span className="t-which-id"><span><span className="mw-num" translate="no">{shortOf(thing.id)}</span> <Gold small label={say("copyAddress", { coin: thing.called })} onPress={copy.copy}>{say(copy.is || "copy")}</Gold></span>{where ? <> <span>· {where}</span></> : null}</span> : null}
+    {thing.id ? <span className="t-which-id"><span><span className="mw-num" translate="no">{shortOf(thing.id)}</span> <Gold small label={say("copyAddress", { coin: thing.called })} onPress={copy.copy}>{say(copy.is || "copy")}</Gold></span>{where ? <> <span>{where}</span></> : null}</span> : null}
     <span>{thing.priceUsd === null ? say("priceUnread") : thing.priceAtMs === null ? say("priceNoTime", { price: coinPrice(thing.priceUsd) }) : say("price", { price: coinPrice(thing.priceUsd), ago: agoOf(thing.priceAtMs, now) })}</span>
     {age !== null && age > PRICE_OLD_MS && !stock ? <span>{say.with("oldPrice", { again: <Gold small onPress={onRead}>{say("readAgain")}</Gold> })}</span> : null}
   </span>;
@@ -141,8 +146,9 @@ function Slip() {
 }
 
 /** What is held, and how much of it: all, half or another amount. A coin that can only go whole has no choice. */
-function Holding({ thing, read, amount, whole, all, ceiling, writing, onAmount, onWrite }: { thing: Thing | null; read: boolean; amount: number | null; whole: boolean; all: boolean; ceiling: number | null; writing: boolean; onAmount: (usdg: number) => void; onWrite: () => void }) {
+function Holding({ thing, read, amount, whole, all, ceiling, choice, writing, onAmount, onWrite }: { thing: Thing | null; read: boolean; amount: number | null; whole: boolean; all: boolean; ceiling: number | null; choice: boolean; writing: boolean; onAmount: (usdg: number) => void; onWrite: () => void }) {
   const say = useWords("talk", HOMETALK), worth = thing?.held?.worthUsd ?? null;
+  if (!choice) return <>{worth === null ? say(read && !thing?.held ? "holdsNone" : "holdsUnread") : say(thing?.held?.old ? "holdsOld" : "holds", { worth: inWords(worth) })}</>;
   if (whole) return <>{thing?.curve === true ? say("wholeOnly") : worth === null ? say("wholeMaybeUnread") : say("wholeMaybe", { worth: inWords(worth) })}</>;
   if (worth === null) return <>{say(read && !thing?.held ? "holdsNone" : "holdsUnread")}</>;
   const half = cents(worth / 2), limited = ceiling !== null && ceiling > 0 && worth > ceiling + 0.004 && amount !== null && amount >= ceiling - 0.005;

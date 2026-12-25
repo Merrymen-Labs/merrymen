@@ -84,9 +84,11 @@
 html[data-typing] .f:not([data-wide]) .t-dock { padding-bottom: 8px; }
 
 /* ── the one yes card and its receipt ─────────────────────────────────── */
-.t-card { margin: 12px 0 4px; text-align: start; scroll-margin: 8px 0; } .t-card b { font-weight: 750; }
+.t-card { margin: 12px 0 4px; text-align: start; scroll-margin: 100px 0 calc(var(--row) + 14px); } .f[data-wide] .t-card { scroll-margin: 90px 0 30px; } .t-card b { font-weight: 750; }
 .t-place { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 26px; margin: 14px 0 6px; }
 .t-which, .t-which > span, .t-much, .t-much > span, .t-was, .t-was > span { display: block; } .t-which > span + span { margin-top: 1px; }
+/* Two things with a dot between them, and no dot where the second one begins a line of its own: there it falls outside. */
+.t-which .t-which-id { display: flex; flex-wrap: wrap; overflow-x: clip; } .t-which-id > span { padding-inline-end: .86em; } .t-which-id > span + span { position: relative; margin-inline-start: -.86em; padding-inline: .86em 0; } .t-which-id > span + span::before { content: "·"; position: absolute; inset-inline-start: .3em; }
 .t-which-id > span { white-space: nowrap; } .t-which .mw-address, .t-receipt .mw-address { margin: 4px 0 6px; }
 .t-much-pick { margin: 5px 0 6px; } .t-much-pick .mw-gold { margin-inline-end: 20px; } .t-card .t-much-pick .mw-gold[aria-current] .mw-dots { background: linear-gradient(var(--gold), var(--gold)) 0 .16em/100% 1.08em no-repeat; box-shadow: 0 0; padding: 0 .28em; margin: 0 -.28em; border-radius: .3em .5em .34em .46em; }
 .t-another { margin: 6px 0 0; } .t-fine { display: block; margin-top: 8px; font-size: 15.5px; line-height: 1.34; color: var(--soft); } .t-away { display: block; margin-top: 7px; }
