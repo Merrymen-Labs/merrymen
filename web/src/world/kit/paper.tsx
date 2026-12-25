@@ -1,0 +1,55 @@
+"use client";
+/** PAPER: the torn sheet that holds a question, the strip that says something to everybody, the small label. */
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCalm } from "./calm";
+import { seedOf, sheet, useSize } from "./hand";
+import { useSaid } from "./said";
+import { play } from "./sound";
+import { Touch, cx, plain } from "./touch";
+
+/** A torn sheet as large as what is written on it. The tear shows the white inside of the paper. */
+export function Sheet({ w, h, seed, head, depth, tint = "#fff3dc" }: { w: number; h: number; seed: number; head?: boolean; depth?: number; tint?: string }) {
+  if (!w || !h) return null; const s = sheet(w, h, seed, { head, depth });
+  return <svg className="mw-art" viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden="true" focusable="false">
+    <path d={s.fibre} transform="translate(3 6)" fill="#120f12" opacity={0.34} /><path d={s.fibre} fill="#fff" stroke="#120f12" strokeWidth={3.2} strokeLinejoin="round" /><path className="mw-face" d={s.skin} fill={tint} />
+  </svg>;
+}
+
+export function Paper({ children, title, id, label, role, className, live, seed, sheetRef }: { children: ReactNode; title?: ReactNode; id?: string; label?: string; role?: string; className?: string; live?: "polite" | "off"; seed?: number; sheetRef?: Ref<HTMLDivElement> }) {
+  const own = useId(), [ref, { w, h }] = useSize<HTMLDivElement>(), n = seed ?? seedOf(plain(title) || "paper") % 40;
+  return <div ref={sheetRef} id={id} role={role ?? (title ? "group" : undefined)} aria-labelledby={title ? own : undefined} aria-label={title ? undefined : label} aria-live={live} className={cx("mw-paper", !w && "mw-undrawn", className)}>
+    <div ref={ref} className="mw-paper-in"><Sheet w={w} h={h} seed={n} />{title ? <p id={own} className="mw-paper-title">{title}</p> : null}{children}</div>
+  </div>;
+}
+
+/** A strip of paper that says one thing. `onAway` lets it be thrown into the fire: it is gone when it has burnt, not before. */
+export function Note({ children, tone = "plain", onAway, awayLabel }: { children: ReactNode; tone?: "plain" | "warn"; onAway?: () => void; awayLabel?: string }) {
+  const said = useSaid(), calm = useCalm(), [ref, { w, h }] = useSize<HTMLDivElement>(), [going, setGoing] = useState(false), away = useRef(onAway); away.current = onAway;
+  useEffect(() => { if (!going) return; const t = setTimeout(() => away.current?.(), calm ? 200 : 460); return () => clearTimeout(t); }, [going, calm]);
+  return <div ref={ref} className={cx("mw-note", tone === "warn" && "mw-warn", !w && "mw-undrawn")} data-going={going ? "" : undefined} role={tone === "warn" ? "alert" : "status"}>
+    <Sheet w={w} h={h} seed={seedOf(plain(children)) % 40} depth={4} tint={tone === "warn" ? "#ffe2a6" : "#fff3dc"} />
+    {tone === "warn" && <svg className="mw-note-mark" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><path d="M14 2.500C15 2 16.500 2.300 17.400 4L28 23.500C29 25.600 27.800 27 25.700 27L4.300 26.600C2 26.500 1.300 24.900 2.300 23Z" fill="#ffc93c" stroke="#120f12" strokeWidth={2.6} strokeLinejoin="round" /><path d="M15.200 10L14.800 17.600M14.900 22L15 22.200" stroke="#120f12" strokeWidth={3.2} strokeLinecap="round" /></svg>}
+    <div className="mw-note-in">{children}</div>
+    {onAway && <Touch label={awayLabel ?? said("away")} className="mw-note-away" sound="paper" onPress={() => { if (!going) { setGoing(true); if (!calm) play("whoosh"); } }}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5.500 6C9 9.500 14 14 18.600 18.700M18.300 5.400C14.500 9.700 10 14 5.700 18.300" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" /></svg></Touch>}
+  </div>;
+}
+
+/** A small paper label. It says what a thing is, once. */
+export function Tag({ children, tone = "plain" }: { children: ReactNode; tone?: "plain" | "gold" | "warn" | "quiet" }) { return <span className={cx("mw-tag", tone !== "plain" && `mw-tag-${tone}`)}><span>{children}</span></span>; }
+
+/** Not read yet. Fog, never a number that might be wrong. */
+export function Mist({ children }: { children?: ReactNode }) {
+  const said = useSaid();
+  return <div className="mw-mist" role="status"><svg className="mw-fog" viewBox="0 0 440 92" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><path className="mw-fog-c" d="M66 58C64 44 82 38 92 45C96 28 126 25 133 42C144 33 163 38 164 51C178 45 190 53 186 62C182 70 80 72 66 58Z" /><path className="mw-fog-a" d="M150 74C146 58 168 48 182 57C186 34 226 28 237 50C250 38 278 43 280 60C296 51 316 60 312 73C306 84 166 86 150 74Z" /><path className="mw-fog-b" d="M266 52C264 41 280 34 290 41C296 26 322 26 328 41C340 34 356 40 356 52C366 50 376 55 373 61C366 68 276 66 266 52Z" /></svg><p>{children ?? said("wait")}</p></div>;
+}
+/** It could not be read. Said plainly, with the one thing that may help. */
+export function Trouble({ children, onRetry, busy, retry }: { children: ReactNode; onRetry?: () => void; busy?: boolean; retry?: string }) {
+  const said = useSaid();
+  return <div className="mw-trouble" role="alert"><svg viewBox="0 0 96 34" className="mw-trouble-art" aria-hidden="true" focusable="false">
+    <path d="M3 9L22 5L24 27L5 25Z" fill="#ff7a59" stroke="#120f12" strokeWidth={3} strokeLinejoin="round" /><ellipse cx="4.500" cy="17" rx="2.600" ry="8.200" fill="#fff1d6" stroke="#120f12" strokeWidth={2.6} transform="rotate(-4 4.500 17)" />
+    <path d="M93 9L74 5L72 27L91 25Z" fill="#ff7a59" stroke="#120f12" strokeWidth={3} strokeLinejoin="round" /><ellipse cx="91.500" cy="17" rx="2.600" ry="8.200" fill="#fff1d6" stroke="#120f12" strokeWidth={2.6} transform="rotate(4 91.500 17)" />
+    <g className="mw-end-a"><path d="M23 16C30 22 36 24 42 19" fill="none" stroke="#fff1d6" strokeWidth={2.6} strokeLinecap="round" /></g><g className="mw-end-b"><path d="M73 16C67 24 60 26 54 21" fill="none" stroke="#fff1d6" strokeWidth={2.6} strokeLinecap="round" /></g></svg>
+    <p>{children}</p>{onRetry && <Touch onPress={onRetry} busy={busy} className="mw-gold mw-gold-s"><span className="mw-dots">{retry ?? said("retry")}</span></Touch>}
+  </div>;
+}
+
