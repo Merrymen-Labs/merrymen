@@ -9,7 +9,7 @@ import { LAND, PEOPLE, type Film, type Land, type Who } from "./pictures";
 const per = (part: number, whole: number) => `${((part / whole) * 100).toFixed(2)}%`;
 /** Where a film stands in a country, for a phone (`s`) and for a wide window (`l`). The stylesheet picks one of the two. */
 function spot(k: "s" | "l", land: Land, x: number, y: number, w: number, h: number) { return { [`--${k}x`]: per(x, land.w), [`--${k}y`]: per(y, land.h), [`--${k}w`]: per(w, land.w), [`--${k}h`]: per(h, land.h) }; }
-const person = (f: Film) => { const at = (k: "s" | "l", c: Land) => spot(k, c, c.w / 2 + f.x * c.unit, c.h - c.foot + f.y * c.unit, f.w * c.unit, f.h * c.unit); return { ...at("s", LAND.s), ...at("l", LAND.l), "--n": f.n } as CSSProperties; };
+const person = (f: Film) => { const at = (k: "s" | "l", c: Land) => spot(k, c, c.w / 2 + f.x * c.unit, c.h - c.foot + f.y * c.unit, f.w * c.unit, f.h * c.unit); return { ...at("s", LAND.s), ...at("l", LAND.l), "--n": f.n, "--a": (f.w / f.h).toFixed(4) } as CSSProperties; };
 const fires = { ...spot("s", LAND.s, LAND.s.fire.x, LAND.s.fire.y, LAND.s.fire.w, LAND.s.fire.h), ...spot("l", LAND.l, LAND.l.fire.x, LAND.l.fire.y, LAND.l.fire.w, LAND.l.fire.h), "--n": LAND.s.fire.n } as CSSProperties;
 /** From this width on the wide picture is used. The stylesheet has the same number. */
 const WIDE = "(min-width: 560px)";

@@ -29,7 +29,7 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 
 /* ── the page's own name, in the sky ──────────────────────────────────── */
 .o-head{position:relative;z-index:1;padding:calc(66px + env(safe-area-inset-top,0px)) 18px 0;text-align:center}
-.o-title{margin:0;font-family:var(--big);font-weight:800;font-synthesis:none;font-size:clamp(30px,calc(var(--f)*1vw/var(--big-k)),92px);line-height:.9;letter-spacing:-.012em;color:var(--num);text-wrap:balance;overflow-wrap:break-word;text-shadow:.011em .007em 0 var(--edge),.022em .014em 0 var(--edge),.033em .021em 0 var(--edge),.044em .028em 0 var(--edge),.055em .035em 0 var(--edge)}
+.o-title{margin:0;font-family:var(--big);font-weight:800;font-synthesis:none;font-size:clamp(18px,calc(var(--f)*1vw/var(--big-k)),92px);line-height:.9;letter-spacing:-.012em;color:var(--num);text-wrap:balance;overflow-wrap:break-word;text-shadow:.011em .007em 0 var(--edge),.022em .014em 0 var(--edge),.033em .021em 0 var(--edge),.044em .028em 0 var(--edge),.055em .035em 0 var(--edge)}
 .o-first{margin:0 0 7px;font-size:16px;line-height:1.25;color:var(--num)}
 
 /* ── the country ──────────────────────────────────────────────────────── */
@@ -121,9 +121,11 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 .o-strung{margin:22px 0 0;padding:0;list-style:none}.o-strung>li{position:relative;padding-bottom:18px}.o-strung .o-thing{margin:0}.o-strung .o-thing-b>*{margin:0 0 9px}
 .o-strung>li::before{content:"";position:absolute;left:15px;top:46px;bottom:2px;width:16px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='44' fill='none' stroke-linecap='round'%3E%3Cpath d='M4 -7L8 0C12 7 12 15 8 22C4 29 4 37 8 44L12 51' stroke='%23120f12' stroke-width='6.4'/%3E%3Cpath d='M4 -7L8 0C12 7 12 15 8 22C4 29 4 37 8 44L12 51' stroke='%23fff6e6' stroke-width='2.6'/%3E%3C/svg%3E") repeat-y 50% 0/16px 44px}
 .o-strung>li:last-child::before{bottom:34px}.o-strung .mw-yes{margin:12px 0 6px}
-.o-tags{display:flex;flex-wrap:wrap;gap:8px 9px;padding:0;list-style:none}.o-lately{margin:0;padding:0 0 0 18px;font-size:16px;color:var(--soft)}
+.o-tags{display:flex;flex-wrap:wrap;gap:8px 9px;padding:0;list-style:none}.o-tags>li{max-width:100%}.o-tags .mw-tag{white-space:normal}.o-lately{margin:0;padding:0 0 0 18px;font-size:16px;color:var(--soft)}
 .o-token{display:block;margin:4px 0 8px;font-weight:700;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 
+/* the smallest windows, or a phone zoomed to twice the size: the corner's words take a line of their own */
+@media(max-width:300px){.o-top{flex-wrap:wrap;gap:0}.o-about{flex:1 0 100%;text-align:left;margin-top:-4px}.o-head:not(:only-child){padding-top:calc(88px + env(safe-area-inset-top,0px))}}
 /* a tablet: the wide picture, not taller than half a window */
 @media(min-width:560px){
   .o-land{margin-top:-60px;min-height:min(50vw,430px)}.o-box{width:100%;width:max(100cqw,148.4cqh);aspect-ratio:920/620}
@@ -135,19 +137,23 @@ html:has(.o),body:has(.o){margin:0;min-height:100%;background:#2c1a3f}
 @media(min-width:900px),(min-width:640px) and (max-height:500px){
   .o{--wall:min(540px,42vw)}.o[data-long]{--wall:min(700px,52vw)}
   .o-sky{position:fixed;height:auto;bottom:0;right:var(--wall)}.o .fsky-sun{left:66%;top:36%;width:min(26vw,330px)}
-  .o-head{position:fixed;left:0;top:0;right:var(--wall);padding:clamp(70px,12.5vh,132px) 5vw 0;text-align:left}
+  .o-head{position:fixed;z-index:3;left:0;top:0;right:var(--wall);padding:clamp(70px,12.5vh,132px) 5vw 0;text-align:left;pointer-events:none}
   .o-title{font-size:clamp(36px,min(calc(var(--g)*(100vw - var(--wall))/100/var(--big-k)),17vh),150px)}
   .o-first{font-size:18px}
   .o-land{position:fixed;left:0;right:var(--wall);bottom:0;top:0;min-height:0;margin:0;overflow:hidden}
   .o-box{width:max(100%,calc(74vh*920/620))}
+  /* whoever stands there never grows into the words over them, however low the window is: their feet stay where they are */
+  .o-who{--most:50vh;left:calc(var(--lx) + var(--lw)*.5);top:auto;bottom:calc(100% - var(--ly) - var(--lh));width:auto;height:min(var(--lh),var(--most));aspect-ratio:var(--a);transform:translateX(-50%)}
   .o-hill{margin:0 0 0 auto;width:var(--wall);min-height:100vh}
   .o-turf{display:none}.o-wall{display:block;position:fixed;top:-20px;right:calc(var(--wall) - 19px)}
   .o-in{max-width:none;padding:clamp(40px,11vh,112px) clamp(26px,3.4vw,52px) 50px clamp(30px,3.6vw,56px)}.o[data-short] .o-in{display:flex;flex-direction:column;justify-content:center;padding-block:40px 12vh}
   .o-top{position:fixed;left:26px;top:20px;right:calc(var(--wall) + 34px)}.o-mark{font-size:21px}.o-about{font-size:16px}
   .o-petal{top:-10%}
 }
-/* a phone on its side */
-@media(min-width:640px) and (max-height:500px){.o-head{padding-top:calc(50px + env(safe-area-inset-top,0px));padding-left:calc(26px + env(safe-area-inset-left,0px))}.o-title{font-size:min(calc(var(--g)*(100vw - var(--wall))/100/var(--big-k)),13.5vh)}.o-top{top:4px;left:calc(20px + env(safe-area-inset-left,0px))}.o-box{width:max(100%,calc(70vh*920/620))}.o-in{padding-block:26px 24px}.o[data-short] .o-in{padding-block:20px}}
+/* less high than most: the name takes fewer lines, so that it ends above whoever stands there */
+@media(min-width:900px) and (max-height:800px){.o-title{font-size:clamp(34px,min(calc(var(--l)*(100vw - var(--wall))/100/var(--big-k)),17vh),150px)}}
+/* a phone on its side, or a window as low as one: here the name reaches down to the tree, so it gets an edge */
+@media(min-width:640px) and (max-height:500px){.o-head{padding-top:calc(50px + env(safe-area-inset-top,0px));padding-left:calc(26px + env(safe-area-inset-left,0px))}.o-title{font-size:min(calc(var(--l)*(100vw - var(--wall))/100/var(--big-k)),13.5vh);-webkit-text-stroke:6px var(--air);paint-order:stroke fill}.o-first{font-size:15px}.o-who{--most:46vh}.o-top{top:4px;left:calc(20px + env(safe-area-inset-left,0px))}.o-box{width:max(100%,calc(70vh*920/620))}.o-in{padding-block:26px 24px}.o[data-short] .o-in{padding-block:20px}}
 @media(prefers-reduced-motion:reduce){.o *,.o *::before{animation:none!important}.o-petal,.o-fly{display:none}}
 html[data-calm] .o *{animation:none!important}html[data-calm] :is(.o-petal,.o-fly){display:none}
 @media print{.o-sky,.o-land,.o-turf,.o-wall{display:none}}
