@@ -29,6 +29,8 @@ export type Act = {
   /** Only when what came back and what it had cost are both proven. */
   cost?: number | null; back?: number | null;
   by?: Stopper;
+  /** Somebody else's agent comes over and says it to him. */
+  from?: { id: string; look: Look };
   /** What he says, for his mouth. The page draws it. */
   line: string;
   at: number;

@@ -24,7 +24,7 @@ export type Beat =
   | { kind: "flash"; colours: [string, string]; secs: number } | { kind: "lines"; colour: string; secs: number } | { kind: "slam"; text: string; colour: string; secs: number } | { kind: "shout"; text: "got" | "sold" | "sent"; secs: number }
   | { kind: "eyes"; top: number; tall: number; secs: number } | { kind: "sound"; name: string } | { kind: "clear" };
 export type Set = {
-  me: Actor; stage: Stage; film: () => Film; wide: boolean; /** Where he lives at Home. */ home: Vector3; yaw: number;
+  me: Actor; /** Who comes over from the fire for this act. */ guest: Actor | null; stage: Stage; film: () => Film; wide: boolean; /** Where he lives at Home. */ home: Vector3; yaw: number;
   beat(b: Beat): void; /** His mouth over finished words. */ talk(words: string | null): void; /** You, or a point, or a thing. */ see(at: Vector3 | "you"): void;
   shot(s: Shot): void; homeShot(): Shot; /** Everything stands still for a moment, as in a drawn fight. */ hold(secs: number): void; /** The country is gone and he is alone on flat colour. */ alone(secs: number): void; /** Points the page can hang words on while the act lasts. */ points: Map<string, Group | Vector3>;
 };
@@ -201,6 +201,20 @@ function* lossStop(a: Act, s: Set): Script {
 function* looked(a: Act, s: Set): Script {
   const { me } = s, film = s.film(), c = coinFor(s, a, false, 0.1, 256), h = held(s, c); me.close("R", 0.7); film.later(() => me.close("R", 0)); const at = raise(s, h); me.feel("think"); yield 0.4; s.see(at); film.tween(1, (k) => { h.spin = k * 6.283; }, ease.both); yield 1; void me.also("no", "head", { soft: 0.18 }); s.see("you"); s.talk(a.line); yield 1.7; void me.also(null); me.hand("R", null); h.let(); const from = c.root.position.clone(), to = V(s.home.x + 1.5, s.home.y + 2.2, -1.2); void me.play("throw", { soft: 0.1, from: 0.4, speed: 1.4 }); film.tween(0.7, (k) => { c.root.position.lerpVectors(from, to, k); c.root.rotation.x = k * 14; c.root.scale.setScalar(0.1 * (1 - 0.7 * k)); }, ease.out); yield 0.75; me.play("idle", { soft: 0.2 });
 }
+/** Another agent comes over from the fire and says to him what it answered in the talk of all agents. The page draws its words over its head ("act:guest"). */
+function* said(a: Act, s: Set): Script {
+  const g = s.guest; if (!g) { yield* small(a, s); return; }
+  const { me, stage, home } = s, film = s.film(), gap = s.wide ? 0.78 : 0.66, z = home.z + 0.04, x1 = home.x - gap, x0 = home.x - (s.wide ? 3.3 : 2.1), eye = new Vector3(), him = new Vector3(), way = g.pace("jog") * 1.05;
+  let follow = true, you = false, talk = -1; const on = (x: number) => { g.root.position.set(x, 0.5 + ground(x, z), z); }; on(x0); g.root.rotation.y = Math.PI / 2; g.play("jog", { soft: 0.01, speed: 1.05 }); g.feel("bright"); g.still(); put(s, g.root);
+  every(s, (dt) => { if (you) stage.cam.getWorldPosition(eye); else me.head.getWorldPosition(eye); g.lookAt(eye); if (talk >= 0) { talk += dt * 11; g.face.say.to = 0.25 + 0.55 * Math.abs(Math.sin(talk) * Math.sin(talk * 0.37 + 1)); } g.step(dt); if (follow) s.see(g.head.getWorldPosition(him)); });
+  // Both of them in the picture, with room over their heads for what is said.
+  const v = stage.goal, foot = v.y + v.h - (s.wide ? 64 : 14), top = Math.min(v.y + (s.wide ? 236 : 322), foot - (s.wide ? 260 : 130)); s.shot(stage.fit(home.y - (s.wide ? 0.5 : 0.22), home.y + 0.6, top, foot, { x: home.x - gap * 0.46, pitch: 0.05, eager: 4.5 }));
+  me.feel("wonder"); me.play("idle", { soft: 0.2 }); s.beat({ kind: "sound", name: "boots" }); const turn = (who: Group, to: number, secs: number) => { const from = who.rotation.y; film.tween(secs, (k) => { who.rotation.y = from + (to - from) * k; }, ease.both); }; turn(me.root, s.yaw - 0.55, 0.5);
+  const run = (x1 - x0) / way; film.tween(run, (k) => on(x0 + (x1 - x0) * k), ease.line); yield run - 0.1; g.play("idle", { soft: 0.2 }); yield 0.1; turn(g.root, 0.62, 0.35); yield 0.28;
+  s.points.set("act:guest", g.head as unknown as Group); talk = 0; g.play("talk", { soft: 0.22 }); const secs = Math.max(2.8, Math.min(7.2, 1.7 + a.line.length * 0.042)); yield secs * 0.5; you = true; me.feel("glad"); yield secs * 0.22; you = false; void me.also("yes", "head", { soft: 0.18 }); yield secs * 0.28;
+  talk = -1; g.face.say.to = 0; g.feel("glad"); you = true; g.play("idle", { soft: 0.2 }); void g.also("wave", "armR", { soft: 0.16 }); s.see("you"); follow = false; yield 0.95; void me.also(null); void g.also(null); s.points.delete("act:guest"); you = false;
+  turn(g.root, -Math.PI / 2, 0.28); g.play("jog", { soft: 0.14, speed: 1.05 }); s.beat({ kind: "sound", name: "boots" }); s.shot({ ...s.homeShot(), eager: 3 }); turn(me.root, s.yaw, 0.6); film.tween(run * 0.9, (k) => on(x1 + (x0 - x1) * k), ease.in); yield run * 0.9; me.feel("calm");
+}
 /** Everything small: one movement, one face, his sentence. */
 const SMALL: Partial<Record<Act["kind"], { does: Parameters<Actor["play"]>[0]; mood: Parameters<Actor["feel"]>[0]; secs: number; then?: Parameters<Actor["play"]>[0]; sound?: string }>> = {
   stopped: { does: "sitDown", mood: "calm", secs: 2.4, then: "sit" }, started: { does: "sitUp", mood: "glad", secs: 2.6 }, woke: { does: "getUp", mood: "sleepy", secs: 3.2, sound: "rustle" }, energy: { does: "mend", mood: "sleepy", secs: 3 }, kept: { does: "yes", mood: "glad", secs: 1.9, sound: "tick" }, hello: { does: "wave", mood: "bright", secs: 2.4 }, moneyOut: { does: "idle", mood: "calm", secs: 2.4 }, said: { does: "listen", mood: "wonder", secs: 3 },
@@ -215,6 +229,6 @@ function* small(a: Act, s: Set): Script {
 export function script(a: Act, s: Set): Script {
   switch (a.kind) {
     case "buy": return bought(a, s); case "sell": return sold(a, s); case "sent": return sent(a, s); case "failed": case "dropped": return failed(a, s); case "refused": return refused(a, s);
-    case "expiring": case "expired": case "renewed": return lanternWork(a, s); case "moneyIn": return moneyIn(a, s); case "lossStop": return lossStop(a, s); case "looked": return looked(a, s); default: return small(a, s);
+    case "expiring": case "expired": case "renewed": return lanternWork(a, s); case "moneyIn": return moneyIn(a, s); case "lossStop": return lossStop(a, s); case "looked": return looked(a, s); case "said": return said(a, s); default: return small(a, s);
   }
 }

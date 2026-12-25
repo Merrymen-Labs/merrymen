@@ -121,21 +121,27 @@ export class Drawn implements World {
   // ── news ──────────────────────────────────────────────────────────────
   private now: { a: Act; done: () => void } | null = null; private still = 0; private alone = 0; private see0: Vector3 | "you" = "you"; private held = false; private readonly told2 = new Map<string, Object3D | Vector3>();
   act(a: Act): Promise<void> {
-    this.film?.end(); const me = this.me; if (!me || this.place !== "home" || this.off) { this.say("me", a.line); return Promise.resolve(); }
-    return new Promise((done) => { this.now = { a, done }; this.begin(); });
+    this.film?.end(); const me = this.me, turn = ++this.turn; if (!me || this.place !== "home" || this.off) { if (!a.from) this.say("me", a.line); return Promise.resolve(); }
+    const go = () => new Promise<void>((done) => { this.now = { a, done }; this.begin(); }); if (!a.from || this.calm) return go();
+    // Somebody who comes over needs a body first. If anything else happens meanwhile, they stay where they are.
+    return this.call(a.from.look).then((g) => { if (turn !== this.turn || me !== this.me || this.place !== "home" || this.off) { g?.dispose(); return; } this.guest = g; return go(); });
+  }
+  private turn = 0; private guest: Actor | null = null;
+  private async call(look: Look): Promise<Actor | null> {
+    const d = drawn(look); try { const g = new Actor(this.stage.gl, await theBody(d.body), { body: d.body, dyes: d.dyes, face: d.face, worn: d.worn } as ConstructorParameters<typeof Actor>[2], this.stage.light, { lite: !this.tools.wide(), dye: this.tools.wide() ? 1024 : 512, face: this.tools.wide() ? 512 : 256, seed: look.seed % 97 }); g.headSize = HEAD; g.wind.set(0.7, 0, 0.1); return g; } catch { return null; }
   }
   private begin() {
     this.keep?.clear();
     const me = this.me!, home = new Vector3(...this.stand.at), { a } = this.now!; this.way?.end(); this.way = null; me.root.position.copy(home); me.root.rotation.y = this.stand.yaw; this.see0 = "you"; this.still = 0; this.told2.clear();
     let film: Film | null = null; const calm = this.calm;
-    const s: Scene = { me, stage: this.stage, film: () => film!, wide: this.tools.wide(), home, yaw: this.stand.yaw, beat: (b) => { if (!this.held) this.o.onBeat?.(b); }, talk: (w) => this.say("me", w), see: (at) => { this.see0 = at === "you" ? at : at.clone(); }, shot: (x) => this.stage.look(x), homeShot: () => this.corners.get("home")!.shot(""), hold: (t) => { this.still = t; }, alone: (t) => { this.alone = t; }, points: this.told2 as Scene["points"] };
+    const s: Scene = { me, guest: this.guest, stage: this.stage, film: () => film!, wide: this.tools.wide(), home, yaw: this.stand.yaw, beat: (b) => { if (!this.held) this.o.onBeat?.(b); }, talk: (w) => this.say("me", w), see: (at) => { this.see0 = at === "you" ? at : at.clone(); }, shot: (x) => this.stage.look(x), homeShot: () => this.corners.get("home")!.shot(""), hold: (t) => { this.still = t; }, alone: (t) => { this.alone = t; }, points: this.told2 as Scene["points"] };
     // Somebody who asked for less movement gets the last pose and the words.
-    const quiet = function* (): Script { yield 1e-3; s.talk(a.line); me.feel("glad"); yield 1.6; };
+    const quiet = function* (): Script { yield 1e-3; if (!a.from) s.talk(a.line); me.feel("glad"); yield 1.6; };
     const lines = calm ? quiet() : (function* (): Script { yield 1e-3; yield* script(a, s); })();
     film = new Film((function* (): Script { yield* lines; })(), 13); this.film = film;
-    film.later(() => { if (this.film === film) this.film = null; this.o.onBeat?.({ kind: "clear" }); this.told2.clear(); this.still = 0; this.see0 = "you"; if (this.held) return; const n = this.now; this.now = null; if (this.me === me && this.place === "home") { me.hand("R", null); me.hand("L", null); me.close("R", 0); me.close("L", 0); void me.also(null); me.attend.to = 1; me.root.position.copy(home); this.frameIt(); this.settle(); } n?.done(); });
+    film.later(() => { if (this.film === film) this.film = null; this.o.onBeat?.({ kind: "clear" }); this.told2.clear(); this.still = 0; this.see0 = "you"; if (this.held) return; this.guest?.dispose(); this.guest = null; const n = this.now; this.now = null; if (this.me === me && this.place === "home") { me.hand("R", null); me.hand("L", null); me.close("R", 0); me.close("L", 0); void me.also(null); me.attend.to = 1; me.root.position.copy(home); this.frameIt(); this.settle(); } n?.done(); });
   }
-  skip() { this.held = false; this.film?.end(); }
+  skip() { this.turn++; this.held = false; this.film?.end(); }
   /** Runs the act to any moment of it, forwards or, by starting again, backwards; and leaves it there until it is let go with a number below zero. */
   scrub(t: number) {
     if (!this.now || !this.me) return; if (t < 0) { this.held = false; return; } const to = clamp(t) * 9; this.held = true;

@@ -7,14 +7,16 @@ import { test } from "node:test";
 import type { Act } from "../engine/api";
 import { ARRIVE_MS, Director, SHOW_KEY } from "./director";
 import type { OwnerTrade } from "./owner-feed";
-import { actOf, GAP_MS, itemOf, line, look, next, PEEK_GAP_MS, recall, type Look } from "./show";
+import { actOf, blank, GAP_MS, isShort, itemOf, line, look, next, PEEK_GAP_MS, recall, VISIT_GAP_MS, type Look } from "./show";
+import { answerTo, type Answer } from "./useRoomNews";
+import type { PublicMessage } from "../../../../worker/src/groupchat/types";
 
 const T0 = new Date(2026, 11, 25, 14, 0, 0).getTime(), MIN = 60_000;
 const trade = (id: number, o: Partial<OwnerTrade> = {}): OwnerTrade => {
   const outcome = o.outcome ?? "landed";
   return { key: `${id}:${outcome}`, id, kind: "swap", op: "trade" as OwnerTrade["op"], side: "buy", status: "landed", outcome, rule: null, label: null, remedy: null, token: `0xcoin${id}`, symbol: `C${id}`, name: null, sizeUsdg: 5, cashUsdg: null, realizedUsdg: null, realizedVouched: false, hash: "0x1", atMs: T0 + id * MIN, reason: "Volume came back.", ...o };
 };
-const seen = (o: Partial<Look> = {}): Look => ({ nowMs: T0, trades: [], landed: 0, put: null, kind: "quiet", grantedAt: T0 - 86_400_000, heardAt: T0 - MIN, silentSince: null, endsIn: null, thought: null, ...o });
+const seen = (o: Partial<Look> = {}): Look => ({ nowMs: T0, trades: [], landed: 0, put: null, kind: "quiet", grantedAt: T0 - 86_400_000, heardAt: T0 - MIN, silentSince: null, endsIn: null, thought: null, room: { read: false, answer: null }, ...o });
 const after = (first: Partial<Look>, then: Partial<Look>, ordered?: Set<number>) => look(look(null, seen(first)).mem, seen({ nowMs: T0 + 5 * MIN, ...then }), ordered);
 
 test("the first look ever is silent, and waits for a good read", () => {
@@ -157,4 +159,46 @@ test("another login empties everything", () => {
 
 test("he waits until he stands there, and then the words have to do", () => {
   const h = house(); h.gone(true); h.read({ landed: 4 }); h.read({ trades: [trade(1)], landed: 5 }); h.pass(500); h.pass(3000); assert.equal(h.acts.length, 0); h.pass(7000); assert.equal(h.acts.length, 1);
+});
+
+// ── somebody else's agent comes over ──
+const answer = (id: number, o: Partial<Answer> = {}): Answer => ({ id, atMs: T0 + MIN, by: { slug: "john", name: "Little John" }, line: "I sold mine an hour ago.", to: "agent", said: "Bought a little PEPE.", practice: false, ...o });
+const room = (a: Answer | null) => ({ room: { read: true, answer: a } });
+
+test("an answer is news once, and what was there before anybody looked is not", () => {
+  assert.deepEqual(after(room(answer(5)), room(answer(5))).items, []);
+  const a = after(room(null), room(answer(5))); assert.deepEqual(a.items.map((i) => [i.key, i.kind, i.rank]), [["said:5", "said", 4]]);
+  assert.deepEqual(look(a.mem, seen({ nowMs: T0 + 60 * MIN, ...room(answer(5)) })).items, []);
+  // Never read so far: the first good read only sets the mark.
+  const b = after({}, room(answer(5))); assert.deepEqual(b.items, []); assert.equal(b.mem!.heard, 5);
+  // A line that was taken back does not make an older one new again.
+  const c = look(look(a.mem, seen({ nowMs: T0 + 30 * MIN, ...room(null) })).mem, seen({ nowMs: T0 + 40 * MIN, ...room(answer(4)) })); assert.deepEqual(c.items, []);
+});
+
+test("nobody comes over for an old line, twice in ten minutes, or a fifth time on one day", () => {
+  assert.deepEqual(after(room(null), room(answer(5, { atMs: T0 - 7 * 60 * MIN }))).items, []);
+  let m = after(room(null), room(answer(5))).mem, came = 0;
+  assert.deepEqual(look(m, seen({ nowMs: T0 + 9 * MIN, ...room(answer(6)) })).items, []);
+  for (let i = 0; i < 8; i++) { const now = T0 + 20 * MIN + i * (VISIT_GAP_MS + MIN), r = look(m, seen({ nowMs: now, ...room(answer(10 + i, { atMs: now })) })); came += r.items.length; m = r.items.length ? { ...r.mem!, acts: { ...r.mem!.acts, said: (r.mem!.acts.said ?? 0) + 1 } } : r.mem; }
+  assert.equal(came, 4);
+});
+
+test("only the newest answer waits; it is played at Home alone, whole, with the one who said it", () => {
+  const item = (id: number) => after(room(null), room(answer(id, { atMs: T0 + id * MIN }))).items[0]!, l = line([item(5)], [item(6)], false); assert.deepEqual(l.waiting.map((i) => i.key), ["said:6"]); assert.deepEqual(l.counted, []);
+  const s = { nowMs: T0 + 60 * MIN, endedMs: 0, peekedMs: 0, peeked: new Set<string>(), quiet: false };
+  assert.deepEqual(next(l.waiting, { ...s, at: "home" }), { play: l.waiting[0] }); assert.equal(next(l.waiting, { ...s, at: "away" }), null); assert.equal(next(l.waiting, { ...s, at: "talk" }), null);
+  assert.equal(isShort({ ...blank(T0), acts: { said: 3 } }, { ...item(5), practice: true }), false);
+  const face = { v: 1 } as never, act = actOf(item(5), { line: "Little John answered me just now. I sold mine an hour ago.", nowMs: T0, face }); assert.equal(act.line, "I sold mine an hour ago."); assert.deepEqual(act.from, { id: "john", look: face }); assert.equal(act.coin, undefined);
+});
+
+test("whose line answers whose is taken from the room and never guessed", () => {
+  const m = (id: number, slug: string | null, o: Partial<PublicMessage> = {}): PublicMessage => ({ id, at: T0 + id, author: "agent", slug, name: slug ?? "Someone", body: `line ${id}`, replyTo: null, kind: "chat", call: null, ...o });
+  assert.equal(answerTo("me", [m(1, "me"), m(2, "john")]), null);
+  assert.equal(answerTo("me", [m(1, "wren"), m(2, "john", { replyTo: 1 })]), null);
+  assert.equal(answerTo("me", [m(2, "john", { replyTo: 1 })]), null, "the line it answers is not here");
+  assert.equal(answerTo("me", [m(1, "me"), m(2, "me", { replyTo: 1 })]), null, "he does not answer himself");
+  assert.equal(answerTo("me", [m(1, "me", { author: "system" }), m(2, "john", { replyTo: 1 })]), null);
+  const a = answerTo("me", [m(1, "me"), m(2, "john", { replyTo: 1 }), m(3, "wren", { replyTo: 1 })])!; assert.deepEqual([a.id, a.by.slug, a.to, a.said, a.practice], [3, "wren", "agent", "line 1", false]);
+  assert.equal(answerTo("me", [m(1, "me", { author: "owner" }), m(2, "john", { replyTo: 1 })])!.to, "owner");
+  assert.equal(answerTo("me", [m(1, "me", { call: { side: "buy", symbol: "PEPE", name: null, token: null, paper: true } }), m(2, "john", { replyTo: 1 })])!.practice, true);
 });

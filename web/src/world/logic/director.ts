@@ -7,6 +7,7 @@
  * is cut off; it comes back afterwards if hardly anything of it was seen.
  */
 import type { Act } from "../engine/api";
+import type { Look as Face } from "../look";
 import type { OwnerTrade } from "./owner-feed";
 import { actOf, AWAY_MS, isShort, itemOf, line, look, next, PEEK_MS, played, recall, toldNow, type Item, type Look, type Memory } from "./show";
 
@@ -22,6 +23,8 @@ const EMPTY: Snap = { playing: null, peek: null, missed: 0, moved: null };
 export class Director {
   /** The sentence he says, for his mouth and for a screen reader. The page sets it. */
   words: (it: Item, replay: boolean) => string = () => "";
+  /** What somebody else's agent looks like. The page sets it. */
+  face: (by: { slug: string | null; name: string }) => Face | null = () => null;
   snap: Snap = EMPTY;
   private readonly ears = new Set<() => void>(); private readonly quiets = new Map<symbol, string>(); private readonly orders = new Set<number>(); private readonly peeked = new Set<string>();
   private owner: string | null = null; private mem: Memory | null = null; private waiting: Item[] = []; private again0: { item: Item; short: boolean } | null = null;
@@ -79,7 +82,7 @@ export class Director {
     if (!replay && this.mem) { this.mem = played(toldNow(this.mem, [item.key]), item.kind); this.keep(); } this.tell({ playing: p, peek: null });
     // What is said about a trade stays on the page. Everything else has to be readable while it is there.
     const least = item.trade && !item.first ? 0 : 2400 + text.length * 50, over = () => { if (this.snap.playing !== p) return; this.overAt = Math.max(this.now(), now + least); if (this.overAt <= this.now()) this.finish(); };
-    this.hand.act(actOf(item, { line: text, short, replay, nowMs: now })).then(over, over);
+    this.hand.act(actOf(item, { line: text, short, replay, nowMs: now, face: item.answer ? this.face(item.answer.by) : null })).then(over, over);
   }
   private finish() { this.overAt = null; this.ended = this.now(); this.tell({ playing: null }); }
   /** Ends what plays. `unseen`: something serious came in between, so what had hardly begun comes back. */

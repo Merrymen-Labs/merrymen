@@ -12,14 +12,16 @@ import { Framed, OwnerIs, useFrame, useOwner } from "./frame/frame";
 import { Him } from "./frame/him";
 import { NowIs, useNow, useNowOf } from "./frame/now";
 import { Peek, Player, usePeeking } from "./frame/player";
+import { Portrait } from "./frame/Portrait";
 import { Row } from "./frame/row";
 import { Stage } from "./frame/stage";
 import { StopHill } from "./frame/stop-hill";
+import { FaceWith, Said, SAID } from "./kit";
 import { shortDay } from "./logic/at";
 import { useShell } from "./logic/useShell";
 import { useAgentsHref } from "./places/agents/last-word";
 import { Middle, useHoldToTalk } from "./places/home/talk/Middle";
-import { useWords, type Tongue, Speak } from "./words";
+import { Speak, useWords, wholly, type Tongue } from "./words";
 import { WORLD } from "./words-world";
 import "./world.css";
 import "./frame/frame.css";
@@ -36,7 +38,8 @@ const LOAD = { home: () => import("./places/home"), market: () => import("./plac
 const PLACES: Record<keyof typeof LOAD, React.ComponentType> = { home: dynamic(LOAD.home), market: dynamic(LOAD.market), agents: dynamic(LOAD.agents), money: dynamic(LOAD.money), settings: dynamic(LOAD.settings), first: dynamic(LOAD.first) };
 
 export function WorldApp({ solana = false, perps = false, tongue = null }: { solana?: boolean; perps?: boolean; tongue?: Tongue }) {
-  return <Speak tongue={tongue}><Framed solana={solana} perps={perps}><House solana={solana} perps={perps} /></Framed></Speak>;
+  const own = useMemo(() => wholly(tongue, "kit", SAID), [tongue]);
+  return <Speak tongue={tongue}><Said words={own}><FaceWith draw={Portrait}><Framed solana={solana} perps={perps}><House solana={solana} perps={perps} /></Framed></FaceWith></Said></Speak>;
 }
 
 function House({ solana, perps }: { solana: boolean; perps: boolean }) {

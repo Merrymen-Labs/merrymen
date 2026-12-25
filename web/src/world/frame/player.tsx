@@ -9,7 +9,10 @@ import { workerSilentSince } from "@/terminal/worker-stale";
 import { cx, Touch } from "../kit/touch";
 import { Director } from "../logic/director";
 import { tradesOf } from "../logic/sentence";
+import { useLooks } from "../logic/looks";
 import { useOwnerNews } from "../logic/useOwnerNews";
+import { useRoomNews } from "../logic/useRoomNews";
+import { lookOf } from "../look";
 import { useLines } from "../places/home/lines";
 import { useFrame, useOwner } from "./frame";
 import { useNow } from "./now";
@@ -20,7 +23,7 @@ const drawer = { get(key: string) { try { return localStorage.getItem(key); } ca
 const busy = () => document.hidden || document.documentElement.hasAttribute("data-typing") || document.activeElement?.tagName === "IFRAME" || !!document.querySelector("dialog[open],[role=dialog]");
 
 export function Player({ children }: { children: ReactNode }) {
-  const { account, autonomy } = useOwner(), { s, feed, why, stop, owner, nowMs } = useNow(), { here, go, world, locked, tell } = useFrame(), lines = useLines(), front = here.place === "home" && here.page === "";
+  const { account, autonomy, mineSlug } = useOwner(), { s, feed, why, stop, owner, nowMs } = useNow(), { here, go, world, locked, tell } = useFrame(), lines = useLines(), front = here.place === "home" && here.page === "";
   const [d] = useState(() => new Director({ act: (a) => world.act(a), skip: () => world.skip(), here: () => world.headAt("me") !== null }, drawer, () => Date.now()));
   const snap = useSyncExternalStore(d.hearIt, () => d.snap, () => d.snap), status = account?.status, now = useRef({ lines, front, go, nowMs }); now.current = { lines, front, go, nowMs };
   d.words = (it) => now.current.lines.aloud(it, Math.max(now.current.nowMs, it.atMs ?? 0));
@@ -29,12 +32,13 @@ export function Player({ children }: { children: ReactNode }) {
   useEffect(() => { d.sit(owner); }, [d, owner]);
   useEffect(() => { d.at(front ? "home" : here.place === "home" && here.page === "talk" ? "talk" : "away"); }, [d, front, here.place, here.page]);
   const silent = workerSilentSince(status), endsIn = autonomy.expiresSoon?.days ?? null, granted = status?.grant?.grantedAt ?? null, heard = status?.workerAliveAt ?? null;
+  const room = useRoomNews({ slug: mineSlug, on: front }), look = useLooks([room.answer?.by.slug]); d.face = (by) => (by.slug ? look(by.slug) : lookOf(by.name));
   const thought = useMemo(() => (why?.code === "looked-and-held" && why.at !== null ? { atMs: why.at * 1000, say: why.say } : null), [why]);
   const facts = useMemo(() => ({
-    trades: feed ? tradesOf(feed) : null, landed: feed?.landed ?? null, kind: s.kind, endsIn, thought,
+    trades: feed ? tradesOf(feed) : null, landed: feed?.landed ?? null, kind: s.kind, endsIn, thought, room: { read: room.read, answer: room.answer },
     put: feed ? { net: feed.netContributionsUsdg, known: feed.contributionsKnown === true, landed: feed.landed, energy: feed.trades.flatMap((t) => (t.op === "energy" && t.key ? [t.key] : [])), atMs: Date.now() } : null,
     grantedAt: granted === null ? null : granted * 1000, heardAt: heard === null ? null : heard * 1000, silentSince: silent === null ? null : silent * 1000,
-  }), [feed, s.kind, endsIn, thought, granted, heard, silent]);
+  }), [feed, s.kind, endsIn, thought, granted, heard, silent, room.read, room.answer]);
   useEffect(() => { d.hear({ ...facts, nowMs: Date.now() }); }, [d, facts, owner]);
 
   // ── when he may ──

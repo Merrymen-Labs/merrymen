@@ -6,6 +6,7 @@
 import { useMemo } from "react";
 import { amount } from "../../logic/amount";
 import { clock, nights, when } from "../../logic/at";
+import { excerpt } from "@/terminal/groupchat";
 import type { OwnerTrade } from "../../logic/owner-feed";
 import { REFUSED, refusedKey } from "../../logic/refusals";
 import type { Item } from "../../logic/show";
@@ -23,7 +24,7 @@ export function whenWords(ms: number | null, nowMs: number, say: Say<typeof HOME
 export type Line = { head: string; under: string | null };
 export type Lines = {
   /** Null: the page's own sentence says it already ("Stopped. I buy nothing and sell nothing."). */
-  own(it: Item): Line | null;
+  own(it: Item, nowMs: number): Line | null;
   /** The same for every act, in one string. */
   aloud(it: Item, nowMs: number): string;
   /** A few words for the tag. */
@@ -34,8 +35,9 @@ export function useLines(): Lines {
   const say = useWords("home", HOME), no = useWords("refused", REFUSED), show = useWords("show", SHOW);
   return useMemo(() => {
     const coin = (t: OwnerTrade) => short(t.symbol ?? t.name ?? say("aCoin")), what = (t: OwnerTrade) => { const paid = amountOf(t); return paid === null ? coin(t) : say("of", { usd: amount(paid), coin: coin(t) }); };
-    const own = (it: Item): Line | null => {
+    const own = (it: Item, nowMs: number): Line | null => {
       switch (it.kind) {
+        case "said": { const a = it.answer; return a ? { head: show(a.to === "owner" ? "saidYou" : "saidMe", { name: short(a.by.name), when: whenWords(a.atMs, nowMs, say) }), under: `${show(a.to === "owner" ? "youSaid" : "iSaid", { line: excerpt(a.said, 96) })}${a.practice ? ` ${show("saidPractice")}` : ""}` } : null; }
         case "lossStop": return { head: show("lossStop"), under: show("lossStopWhy") };
         case "expiring": return { head: it.days === undefined || it.days > 1 ? show("ending", { n: it.days ?? 0 }) : show(it.days === 1 ? "ending1" : "ending0"), under: null };
         case "renewed": return { head: show("renewed"), under: null };
@@ -53,12 +55,12 @@ export function useLines(): Lines {
       return [head, first ? show("firstWhy") : null, made, d.reason ?? (d.why ? say(d.why) : null)].filter(Boolean).join(" ");
     };
     return {
-      own, aloud: (it, nowMs) => { const o = own(it); return o ? [o.head, o.under].filter(Boolean).join(" ") : it.trade ? trade(it.trade, nowMs, !!it.first) : it.kind === "stopped" ? say("stopped") : it.kind === "expired" ? show("peekEnded") : ""; },
+      own, aloud: (it, nowMs) => { const o = own(it, nowMs); return it.answer && o ? `${o.head} ${it.answer.line}` : o ? [o.head, o.under].filter(Boolean).join(" ") : it.trade ? trade(it.trade, nowMs, !!it.first) : it.kind === "stopped" ? say("stopped") : it.kind === "expired" ? show("peekEnded") : ""; },
       tag: (it) => {
         const t = it.trade; switch (it.kind) {
           case "buy": return show(it.practice ? "peekBuyP" : "peekBuy", { what: what(t!) }); case "sell": return show(it.practice ? "peekSellP" : "peekSell", { what: what(t!) });
           case "sent": return show("peekSent", { what: coin(t!) }); case "failed": return show("peekFailed", { what: coin(t!) }); case "dropped": return show("peekDropped", { what: coin(t!) }); case "refused": return show("peekRefused", { what: coin(t!) });
-          case "expired": return show("peekEnded"); default: return (own(it)?.head ?? "").replace(/\.$/, "");
+          case "expired": return show("peekEnded"); default: return (own(it, it.atMs ?? 0)?.head ?? "").replace(/\.$/, "");
         }
       },
     };

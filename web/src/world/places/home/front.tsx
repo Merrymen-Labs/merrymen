@@ -15,7 +15,7 @@ import { Big, Bow, Gold, Plate, Say, Stones, Tag, Why } from "../../kit";
 import { amount } from "../../logic/amount";
 import { clock, day, when } from "../../logic/at";
 import { moreOrLess, type OwnerTrade } from "../../logic/owner-feed";
-import { coinHref, tradeHref } from "../../logic/place";
+import { agentHref, coinHref, tradeHref } from "../../logic/place";
 import { REFUSED, refusedKey, remedyFor } from "../../logic/refusals";
 import { tradesOf } from "../../logic/sentence";
 import { useWords } from "../../words";
@@ -23,6 +23,7 @@ import { SHOW } from "../../words-show";
 import { short, useLines, whenWords } from "./lines";
 import { amountOf, told } from "./said";
 import { stepsOf, stoodOn } from "./steps";
+import { useVisitor, Visit } from "./visit";
 import { HOME } from "./words";
 import { worthOf } from "./worth";
 
@@ -51,9 +52,9 @@ export default function Front() {
     if (first) return { head: acts.with("first", { what: usdOf ? <>{say.with("of", { usd: usdOf, coin })}</> : coin }), under: `${acts("firstWhy")}${d.reason ? ` ${d.reason}` : ""}`, remedy: null };
     return { head, under: d.refused ? (rule ? no(rule) : say("noRule")) : <>{made}{d.reason ?? (d.why ? say(d.why) : null)}</>, remedy: d.refused ? remedyFor(d.rule) : null };
   };
-  const own = act && !act.trade ? lines.own(act) : null, told_ = shown ?? past ?? (s.trade || null), line = told_ ? trade(told_) : null;
+  const own = act && !act.trade ? lines.own(act, nowMs) : null, answer = act?.answer ?? null, visitor = useVisitor(answer ? playing!.n : null), told_ = shown ?? past ?? (s.trade || null), line = told_ ? trade(told_) : null;
   const headOf = (): ReactNode => {
-    if (own) return own.head; if (line) return line.head;
+    if (answer) return acts.with(answer.to === "owner" ? "saidYou" : "saidMe", { name: answer.by.slug ? <Gold href={agentHref(answer.by.slug)}>{short(answer.by.name)}</Gold> : short(answer.by.name), when: timeOf(answer.atMs) }); if (own) return own.head; if (line) return line.head;
     switch (s.kind) {
       case "ended": return s.atMs === null ? say("endedSome") : say("ended", { day: day(s.atMs, nowMs) });
       case "silent": return s.atMs === null ? say("silentSome") : say("silent", { when: when(s.atMs, nowMs) });
@@ -64,7 +65,7 @@ export default function Front() {
   };
   const quietWhy = why && (s.kind === "quiet" || s.kind === "no-trades") ? <>{why.say}{why.code !== "nothing-recorded" && (why.since !== null || why.at !== null) ? <> <span className="home-dim">{say(why.since !== null ? "whySince" : "whyAt", { when: when((why.since ?? why.at)! * 1000, nowMs) })}</span></> : null}</> : null;
   const sellsOnly = o.autonomy.rule === "sells-only" && !past;
-  const under: ReactNode = own ? own.under : sellsOnly ? say("sellsOnly") : line ? line.under : quietWhy ?? (WHYS[s.kind] ? say(WHYS[s.kind]!) : null);
+  const under: ReactNode = answer && visitor === "none" ? <>“{answer.line}”{answer.practice ? ` ${acts("saidPractice")}` : null}</> : own ? own.under : sellsOnly ? say("sellsOnly") : line ? line.under : quietWhy ?? (WHYS[s.kind] ? say(WHYS[s.kind]!) : null);
 
   // ── the number ──
   const worth = worthOf({ kind: s.kind, equity: o.mine?.equity ?? null, simulated, realCash: realCashOf(o.account), paperLabel: o.autonomy.moneyLabel, feed, moved: moreOrLess(feed, { simulated, moneyCheck: checked }), stopped: o.stoppedBook?.figures ?? null });
@@ -75,6 +76,7 @@ export default function Front() {
   return <>
     <Sky worth={worth} say={say} nowMs={nowMs} />
     {!playing && <Him say={say} />}
+    {answer && visitor === "here" && <Visit key={playing!.n} answer={answer} />}
     <OnHill label={say("label")} top="rest" className="home">
       <div className="home-said" ref={sideways} role="group" aria-label={say("sentence")} key={key}>
         {playing?.replay && shown?.atMs ? <div className="home-when"><Tag tone="quiet">{when(shown.atMs, nowMs)}</Tag></div> : null}
@@ -87,13 +89,14 @@ export default function Front() {
         {s.kind === "stopped" ? <Start /> : doing()}
         {last && <Gold small href={last.id === null ? "/home#trades" : tradeHref(String(last.id))}>{say(last.outcome === "paper" ? "lastP" : "last", { what: say(last.side === "sell" ? "lastSold" : "lastBought", { coin: last.symbol ?? last.name ?? say("aCoin"), when: last.atMs === null ? say("someTime") : when(last.atMs, nowMs) }) })}</Gold>}
         {past && !isNow && <Gold small onPress={() => setAt(null)}>{say("backToNow")}</Gold>}
-        {(told_ || s.kind === "quiet" || s.kind === "no-trades") && !last && <Gold small href="/home#trades">{say("allTrades")}</Gold>}
+        {(told_ || s.kind === "quiet" || s.kind === "no-trades") && !last && !answer && <Gold small href="/home#trades">{say("allTrades")}</Gold>}
       </div>
     </OnHill>
   </>;
 
   /** The one thing to touch. What signs is a bow; what leads somewhere is a board; the rest are words. */
   function doing(): ReactNode {
+    if (answer) return <Gold small href="/groupchat">{acts("saidAll")}</Gold>;
     if (told_) { const r = line?.remedy, [word, href] = r ? REMEDY[r] : []; return <>{word && href ? <Gold small href={href}>{say(word)}</Gold> : null}{told_.key && told_.outcome !== "pending" ? <Gold small onPress={() => show.again(told_)}>{say("again")}</Gold> : null}</>; }
     switch (s.touch) {
       case "ask": return <Gold small onPress={() => { o.setChatDraft(say("askWhyText")); go("/agent"); }}>{say("askWhy")}</Gold>;
