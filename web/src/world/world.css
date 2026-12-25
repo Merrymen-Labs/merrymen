@@ -18,6 +18,8 @@
   --spring:linear(0,.21 7%,.62 16%,.95 26%,1.115 36%,1.12 43%,1.04 55%,.985 67%,.985 77%,1.003 90%,1);--quick:cubic-bezier(.2,1.7,.4,1);
   color:var(--on);font:500 17px/1.38 var(--say);font-variation-settings:"INFM" 18,"BNCE" 0;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%;
 }
+/* a phone from before iOS 17.2 knows no curve drawn point by point, and would leave out every movement that names one */
+@supports not (transition-timing-function:linear(0,1)){.mw{--spring:cubic-bezier(.25,1.4,.45,1)}}
 @media(min-width:900px){.mw{--big-max:112px;--say-l:44px;--say-m:35px;--say-s:27px}}
 /* Rakkas has only Latin letters. Where another script is read, the big words are heavy Shantell, or the reader's own heavy letters. */
 :is(html[lang|=ru],html[lang|=vi]) .mw{--big:var(--font-shantell,"Shantell Sans"),system-ui,sans-serif;--big-k:1.4;--bow-max:25px;--dot-big:1.17em;--say-l:clamp(25px,7vw,34px);--say-m:clamp(22px,6vw,28px);--say-s:clamp(19px,5.2vw,23px)}

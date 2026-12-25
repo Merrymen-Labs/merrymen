@@ -27,6 +27,9 @@ export function setCalm(on: boolean): boolean {
   show(); for (const f of [...heard]) f(); return kept;
 }
 
+/** A way of moving that is drawn point by point, `linear(…)`, came with iOS 17.2; a phone that does not know it refuses the whole movement. There the thing goes the `plain` way. */
+export const curve = (drawn: string, plain: string): string => { try { return globalThis.CSS?.supports?.("transition-timing-function", drawn) ? drawn : plain; } catch { return plain; } };
+
 let slow = 1;
 /** A test that is about something else need not wait a second for every bow: 0 opens all ears at once, 1 is how it is. */
 export function deafnessForTest(k: number) { slow = k; }
