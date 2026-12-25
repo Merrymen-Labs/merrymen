@@ -722,7 +722,7 @@ export function useRecover({
     }
     setBusy("sweeping");
     try {
-      const body = { mode: "sweep", to: normalizeAddr(to), ...(plan ? told.current : {}) };
+      const body = { mode: "sweep", to: normalizeAddr(to), ...(plan ? told.current : {}), ...(newCoins.length ? { newCoins: newCoins.map((h) => h.token) } : {}) };
       leaveOut(smartAccount, normalizeAddr(to));
       const r = await fetch(walletUrl("/api/recover", wallet), {
         method: "POST",

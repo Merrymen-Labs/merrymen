@@ -2,7 +2,8 @@
  * THE WHOLE WAY OUT, walked as a browser walks it: the look, the owner's
  * signature, the ticket from the real route, each operation through the real
  * relay, and a small chain that carries out what arrives there. Every part has
- * its own tests; this holds them together.
+ * its own tests; this holds them together. An install of one's own does the same
+ * without a browser: its route looks, signs and sends.
  */
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
@@ -20,8 +21,8 @@ const BATCH = [{ type: "tuple[]", components: [{ name: "to", type: "address" }, 
 const word = (type: "address" | "uint256" | "address[]", v: unknown) => encodeAbiParameters([{ type }] as never, [v] as never);
 const realFetch = globalThis.fetch, g = globalThis as { window?: unknown };
 
-/** What lies where, what the account has for fees, which coins do not let themselves be moved, and every operation that arrived. */
-let lies: Map<string, bigint>, eth: bigint, stuck: Set<string>, ops: { to: string; value: bigint; data: Hex }[][];
+/** What lies where, what the account has for fees, which coins do not let themselves be moved, which contracts do not answer, and every operation that arrived. */
+let lies: Map<string, bigint>, eth: bigint, stuck: Set<string>, mute: Set<string>, ops: { to: string; value: bigint; data: Hex }[][];
 const at = (token: string, who: string) => `${token}@${who}`.toLowerCase(), of = (token: string, who: string) => lies.get(at(token, who)) ?? 0n;
 
 const legs = (callData: Hex) => {
@@ -55,6 +56,7 @@ function answer(method: string, params: unknown[]): object {
   switch (method) {
     case "eth_call": {
       const { to, data } = params[0] as { to: string; data: Hex }, here = to.toLowerCase(), arg = `0x${data.slice(34, 74)}`;
+      if (mute.has(here)) return no();
       if (here === ENTRYPOINT.v07.toLowerCase()) return data.startsWith("0x9b249f69") ? no(undefined, 3, encodeErrorResult({ abi: ENTRY, errorName: "SenderAddressResult", args: [ACCOUNT_A] })) : { result: word("uint256", 0n) };
       if (here === FACTORY) {
         const said = { cash: CASH.USDG, bridge: CASH.WETH, router: UNISWAP.swapRouter02, poolFactory: UNISWAP.v3Factory, vaultFor: VAULT, deploy: null }[decodeFunctionData({ abi: TRENCHER_FACTORY_ABI, data }).functionName];
@@ -87,7 +89,7 @@ function answer(method: string, params: unknown[]): object {
 }
 
 let install: TestInstall, ticket: typeof import("@/app/api/recover/ticket/route"), bundler: typeof import("@/app/api/bundler/[chainId]/route");
-let client: typeof import("@/lib/recover-client"), newCoins: typeof import("./new-coins");
+let client: typeof import("@/lib/recover-client"), newCoins: typeof import("./new-coins"), own: typeof import("@/app/api/recover/route");
 const disk = () => path.join(install.home, "grant.json");
 const permission = { ...grantOf(ACCOUNT_A), grantFeatures: [GRANT_TRENCHER], trencherVaultAddress: VAULT as string, trencherFactoryAddress: FACTORY as string };
 
@@ -95,13 +97,13 @@ before(async () => {
   // Read once, when the module loads.
   process.env.NEXT_PUBLIC_TRENCHER_FACTORY = FACTORY; process.env.NEXT_PUBLIC_TRENCHER_FACTORY_CODE_HASH = keccak256(CODE);
   ticket = await import("@/app/api/recover/ticket/route"); bundler = await import("@/app/api/bundler/[chainId]/route");
-  client = await import("@/lib/recover-client"); newCoins = await import("./new-coins");
+  client = await import("@/lib/recover-client"); newCoins = await import("./new-coins"); own = await import("@/app/api/recover/route");
 });
 after(() => { delete process.env.NEXT_PUBLIC_TRENCHER_FACTORY; delete process.env.NEXT_PUBLIC_TRENCHER_FACTORY_CODE_HASH; });
 beforeEach(async () => {
   install = await openTestInstall(["MERRYMEN_BUNDLER_API_KEY", "MERRYMEN_PUBLIC_ORIGIN"]);
   install.hosted(false); process.env.MERRYMEN_BUNDLER_API_KEY = "a-key-for-this-test";
-  lies = new Map(); eth = 10n ** 17n; stuck = new Set(); ops = [];
+  lies = new Map(); eth = 10n ** 17n; stuck = new Set(); mute = new Set(); ops = [];
   g.window = { location: { origin: SITE } };
   let cookie = "";
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -118,9 +120,10 @@ beforeEach(async () => {
 });
 afterEach(() => { globalThis.fetch = realFetch; delete g.window; install.close(); });
 
+const left = () => [...lies].filter(([k, n]) => n > 0n && !k.endsWith(`@${HOME}`)).map(([k]) => k);
+
 describe("the whole way out", () => {
   const wallet = (saved: Parameters<typeof newCoins.newCoinsAt>[2][number]) => ({ smartAccount: ACCOUNT_A, ownerKey: KEY, chainId: 4663, newCoinVault: newCoins.newCoinsAt(ACCOUNT_A, 4663, [saved]) });
-  const left = () => [...lies].filter(([k, n]) => n > 0n && !k.endsWith(`@${HOME}`)).map(([k]) => k);
 
   it("what lies in the vault for new coins goes into the account, and from there home with everything else", async () => {
     writeFileSync(disk(), JSON.stringify(permission));
@@ -154,5 +157,59 @@ describe("the whole way out", () => {
     for (let i = 0; i < 45; i++) lies.set(at(coin(i), VAULT), 5n);
     const gone = await client.sweepFromBrowser(wallet(permission), HOME);
     assert.deepEqual([left(), ops.map((o) => o.length), gone.skipped], [[], [20, 20, 5, 46], []]);
+  });
+
+  it("what was shown there and cannot be read when it is sent keeps the ETH that fetches it, and both come the next time", async () => {
+    writeFileSync(disk(), JSON.stringify(permission));
+    lies.set(at(coin(1), VAULT), 700n).set(at(USDG, ACCOUNT_A), 9n);
+    const w = wallet(permission), shown = newCoins.newCoinsFound((await client.planFromBrowser(w)).newCoinVault)!, send = () => client.sweepFromBrowser(newCoins.withShown(w, shown.holdings), HOME);
+    mute.add(VAULT);
+    const gone = await send();
+    assert.deepEqual([left(), of(USDG, HOME), gone.nativeSweptWei], [[at(coin(1), VAULT)], 9n, 0n]);
+    mute.clear();
+    assert.ok((await send()).nativeSweptWei > 0n);
+    assert.deepEqual([left(), of(coin(1), HOME)], [[], 700n]);
+  });
+});
+
+describe("an install of one's own", () => {
+  const ask = async (body?: object, wallet = "spot") => {
+    const url = `${SITE}/api/recover?wallet=${wallet}`;
+    return (await (body ? own.POST(new Request(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })) : own.GET(new Request(url)))).json() as Promise<Record<string, unknown> & { newCoinVault?: { vault: string } | null }>;
+  };
+  const holding = { vault: VAULT, note: null, holdings: [{ token: coin(1), symbol: shortAddress(coin(1)), amount: "0.0000007" }] };
+
+  it("shows what lies in the vault for new coins at every look, and brings it home with the rest", async () => {
+    writeFileSync(disk(), JSON.stringify({ ...permission, demoOwnerPrivateKey: KEY }));
+    lies.set(at(coin(1), VAULT), 700n).set(at(USDG, ACCOUNT_A), 20_000_000n);
+    const first = await ask(), again = await ask({ mode: "plan" });
+    assert.deepEqual([first.hasStoredKey, first.newCoinVault, first.unreadable, again.newCoinVault], [true, holding, [], holding]);
+    const gone = await ask({ mode: "sweep", to: HOME, newCoins: [coin(1)] });
+    assert.deepEqual([left(), of(coin(1), HOME), of(USDG, HOME), gone.skipped, ops.length], [[], 700n, 20_000_000n, [], 2]);
+    assert.equal((await ask()).newCoinVault && left().length, 0);
+  });
+
+  it("with a key that was typed, after a stop: the factory knows whose vault it is", async () => {
+    rmSync(disk(), { force: true });
+    lies.set(at(coin(1), VAULT), 700n);
+    const key = { ownerKey: KEY, chainId: 4663 };
+    assert.equal((await ask({ mode: "plan", ...key })).newCoinVault?.vault?.toLowerCase(), VAULT);
+    await ask({ mode: "sweep", to: HOME, ...key });
+    assert.deepEqual([left(), of(coin(1), HOME)], [[], 700n]);
+  });
+
+  it("what was shown there and cannot be read when it is sent keeps the ETH that fetches it", async () => {
+    writeFileSync(disk(), JSON.stringify({ ...permission, demoOwnerPrivateKey: KEY }));
+    lies.set(at(coin(1), VAULT), 700n).set(at(USDG, ACCOUNT_A), 9n);
+    mute.add(VAULT);
+    const gone = await ask({ mode: "sweep", to: HOME, newCoins: [coin(1), "0x12", null] });
+    assert.deepEqual([left(), of(USDG, HOME), gone.nativeSweptWei, gone.unreadable], [[at(coin(1), VAULT)], 9n, "0", [newCoins.NEW_COIN_VAULT]]);
+    // Nobody was shown anything there: the ETH goes, as it was said.
+    assert.notEqual((await ask({ mode: "sweep", to: HOME })).nativeSweptWei, "0");
+  });
+
+  it("a Perps wallet has none and the test network has none: nobody looks, and nothing is said of it", async () => {
+    writeFileSync(disk(), JSON.stringify({ ...permission, demoOwnerPrivateKey: KEY }));
+    for (const said of [await ask({ mode: "plan", ownerKey: KEY, chainId: 46630 }), await ask({ mode: "plan", ownerKey: KEY, chainId: 4663 }, "perps")]) assert.deepEqual([typeof said.smartAccount, "newCoinVault" in said], ["string", false]);
   });
 });

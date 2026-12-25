@@ -6,7 +6,7 @@ import path from "node:path";
 import { decodeFunctionData, encodeErrorResult, getAddress, keccak256, parseAbi, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { ownerFromPrivateKey, planRecovery, recoverFunds } from "../../../worker/src/recover";
-import { chainForId } from "@merrymen/core";
+import { chainForId, GRANT_TRENCHER } from "@merrymen/core";
 import { GET as ticketGet, POST as ticketPost } from "../app/api/recover/ticket/route";
 import { GET as recoverGet, POST as recoverPost } from "../app/api/recover/route";
 import { mintTicket, readTicket, recoveryChallengeMessage } from "./recovery-ticket";
@@ -72,6 +72,33 @@ it("Perps recovery challenges and tickets work paper-off, but cannot replay a Sp
     const token = minted.headers.get("set-cookie")!.match(/merrymen_recovery=([^;]+)/)![1]; assert.equal(readTicket(token)?.purpose ?? "spot", wallet);
     assert.equal((await ticketPost(req(wallet, payload))).status, 401, "single use after successful mint");
   }
+});
+it("an install that was made for no factory of new-coin vaults looks for none, and says nothing of one", async () => {
+  const vault = `0x${"7a".repeat(20)}`, derived = globalThis.fetch, to: string[] = [], word = (n: bigint) => `0x${n.toString(16).padStart(64, "0")}`;
+  globalThis.fetch = async (url, init) => {
+    const one = async (req: { id: number; method: string; params: { to: string; data: string }[] }) => {
+      if (req.method === "eth_chainId") return { jsonrpc: "2.0", id: req.id, result: "0x1237" };
+      if (req.method !== "eth_call") return { jsonrpc: "2.0", id: req.id, result: req.method === "eth_getLogs" ? [] : "0x1" };
+      to.push(req.params[0].to.toLowerCase());
+      if (req.params[0].data.startsWith("0x9b249f69")) return (await derived(url, { ...init, body: JSON.stringify(req) })).json();
+      return { jsonrpc: "2.0", id: req.id, result: word(req.params[0].data.startsWith("0x70a08231") ? 7n : 0n) };
+    };
+    const value = JSON.parse(String(init?.body));
+    return Response.json(Array.isArray(value) ? await Promise.all(value.map(one)) : await one(value));
+  };
+  try {
+    const say = async (body?: object) => {
+      const url = "http://localhost/api/recover";
+      return (await (body ? recoverPost(new Request(url, { method: "POST", body: JSON.stringify(body) })) : recoverGet(new Request(url)))).json() as Promise<Record<string, unknown>>;
+    };
+    const { smartAccount } = await say({ mode: "plan", ownerKey: KEY, chainId: 4663 }) as { smartAccount: string };
+    writeFileSync(path.join(home, "grant.json"), JSON.stringify({ smartAccount, chainId: 4663, demoOwnerPrivateKey: KEY, grantFeatures: [GRANT_TRENCHER], trencherVaultAddress: vault, trencherFactoryAddress: `0x${"f4".repeat(20)}` }));
+    for (const said of [await say(), await say({ mode: "plan" })]) {
+      assert.deepEqual([said.smartAccount, said.error, "newCoinVault" in said], [smartAccount, undefined, false]);
+      assert.ok((said.balances as { symbol: string }[]).some((b) => b.symbol === "USDG"), "the account itself is read as ever");
+    }
+    assert.ok(to.length > 0 && !to.includes(vault));
+  } finally { globalThis.fetch = derived; rmSync(path.join(home, "grant.json"), { force: true }); }
 });
 it("paper-off local recovery uses Perps home and never the Spot owner key; hosted refuses keys before parsing", async () => {
   mkdirSync(path.join(home, "accounts/perps"), { recursive: true });
