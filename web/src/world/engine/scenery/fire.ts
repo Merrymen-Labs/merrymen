@@ -50,6 +50,8 @@ type Place = [x: number, z: number, yaw: number];
 const NARROW: Place[] = [[-1.05, 0.36, 46], [-0.8, -0.46, 40], [-0.34, -0.92, 18], [0.34, -0.92, -18], [0.8, -0.46, -40], [1.05, 0.36, -46]];
 const BROAD: Place[] = [[-1.74, 0.46, 46], [-1.52, -0.24, 48], [-1.14, -0.76, 36], [-0.72, -1.06, 24], [-0.29, -1.18, 9], [0.33, -1.18, -10], [0.78, -1.03, -25], [1.22, -0.68, -38], [1.66, 0.1, -50]];
 /** Which places fill first, so that few people sit together. */
+/** From where to where the picture goes while nobody is named. This is the ring in the picture that stands there before the engine (frame.css, `agents`): one is changed with the other. */
+const RING_NARROW = [-1.05, 1.05], RING_BROAD = [-1.546, 1.334];
 const FILL_NARROW = [3, 2, 4, 1, 5], FILL_BROAD = [5, 4, 3, 6, 2, 7, 8, 1];
 /** Logs: where, which way somebody on it looks, how long. */
 const LOGS_NARROW: [number, number, number, number][] = [[-1.13, 0.27, 46, 0.6], [-0.65, -0.78, 32, 1.04], [0.65, -0.78, -32, 1.04], [1.13, 0.27, -46, 0.6]];
@@ -182,19 +184,24 @@ class Fire implements Corner {
 
   // ── how it is looked at ───────────────────────────────────────────────
   private get places() { return this.t.wide() ? BROAD : NARROW; }
+  /** Has anybody said who sits at the fire, since somebody came here? */
+  private said = false; private gone = false;
+  /** How long the picture has to stay the one that stood here before the engine did, and whether that ever was so. */
+  private same = 0; private once = false;
   shot(at: string): Shot {
-    const spot = (this.spot = (["path", "page", "field"].includes(at) ? at : "") as Spot), g = this.t.stage.goal, wide = this.t.wide();
+    const spot = (["path", "page", "field"].includes(at) ? at : "") as Spot; if (spot !== this.spot) { this.said = false; this.spot = spot; } const g = this.t.stage.goal, wide = this.t.wide();
     if (spot === "path") { const px = Math.min(g.w / (wide ? 3.05 : 2.0), g.h / 1.62), foot = Math.min(wide ? 96 : 34, g.h * 0.12); return { at: [PX - (wide ? 0.05 : 0.08), BASE + 0.5, 0.1], tall: g.h / px, pitch: 0.19, low: 1 - (foot + px * 0.5) / g.h }; }
     if (spot === "page") { const px = Math.min(g.w / (wide ? 3.2 : 2.1), g.h / 1.7), y = high(GX, -0.1), foot = Math.min(wide ? 120 : 44, g.h * 0.14); return { at: [GX, y + 0.5, -0.1], tall: g.h / px, pitch: 0.1, low: 1 - (foot + px * 0.5) / g.h }; }
     if (spot === "field") return this.over(g.w, g.h);
     const P = this.places; let x0 = Math.min(P[0]![0], -0.4), x1 = 0.4, a0 = x0, a1 = x1;
     for (const q of this.guests.values()) { if (q.state === "going" || q.state === "gone") continue; const x = P[q.place]![0]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); if (q.seat.doing !== "asleep") { a0 = Math.min(a0, x); a1 = Math.max(a1, x); } }
     // Few who are awake: closer. Those who sleep may sit nearer to the edge of the picture, but it cuts nobody in two.
-    const l = a0 + (x0 - a0) * 0.85, r = a1 + (x1 - a1) * 0.85, room = r - l + (wide ? 1.05 : 0.68), px = Math.min(g.w / room, wide ? 300 : 205, (g.h - 16) / 1.2), foot = wide ? 84 : 20;
+    // Until somebody says who sits here the whole ring is seen, on the same spot as before the engine came. So nobody zooms to and fro.
+    const [l, r] = !this.said || this.same > 0 || !this.me ? (wide ? RING_BROAD : RING_NARROW) as [number, number] : [a0 + (x0 - a0) * 0.85, a1 + (x1 - a1) * 0.85], room = r - l + (wide ? 1.05 : 0.68), px = Math.min(g.w / room, wide ? 300 : 205, (g.h - 16) / 1.2), foot = wide ? 84 : 20;
     return { at: [CX + (l + r) / 2, BASE + 0.42, FZ], tall: g.h / px, pitch: 0.27, low: 1 - (foot + px * (wide ? 0.55 : 0.5)) / g.h };
   }
   stand(at: string): Stand {
-    const spot = (["path", "page", "field"].includes(at) ? at : "") as Spot, moved = spot !== this.spot || !this.me; this.spot = spot; this.place(); const s = (this.last = this.where()), me = this.me; if (me) me.root.visible = this.ours;
+    const spot = (["path", "page", "field"].includes(at) ? at : "") as Spot, moved = spot !== this.spot || !this.me; if (spot !== this.spot || this.gone) this.said = false; if (this.gone) this.same = 0; this.gone = false; this.spot = spot; this.place(); const s = (this.last = this.where()), me = this.me; if (me) me.root.visible = this.ours;
     // From one of the four places to the next is a long walk. Its last steps are enough.
     if (me && moved && spot !== "") this.free(); if (me && moved) { const [x, y, z] = s.at, dx = x - me.root.position.x; if (Math.abs(dx) > 2.6) { me.root.position.set(x - Math.sign(dx) * 1.35, y, z); me.still(); } } return s;
   }
@@ -239,7 +246,7 @@ class Fire implements Corner {
 
   // ── who is here ───────────────────────────────────────────────────────
   /** At the fire everybody who is named has a seat. On the path and on the rise the first one stands there alone. */
-  cast(seats: Seat[]) { this.asked = seats; this.place(); }
+  cast(seats: Seat[]) { this.asked = seats; this.gone = false; if (this.spot === "") this.said = seats.length > 0; this.place(); }
   private place() {
     if (this.spot === "path" || this.spot === "page") { const one = this.asked[0], q = this.solo; if (!one || one.mine) { if (q) this.end(q); this.solo = null; if (one) this.mine = one.id; this.yours(); return; } const key = this.spot; if (q && q.seat.id === one.id && q.place === (key === "path" ? -1 : -2)) { q.seat = one; this.mood(q); return; } if (q) this.end(q); this.solo = this.alone(one, key); if (this.me) { this.me.root.position.x += 6; this.me.root.visible = false; } return; }
     if (this.solo) { this.end(this.solo); this.solo = null; } if (this.spot === "") this.seat(); this.yours();
@@ -252,7 +259,7 @@ class Fire implements Corner {
     for (const g of [...this.guests.values()]) if (!g.me && g.state !== "going" && g.state !== "gone") { const s = want.get(g.seat.id); if (s) { g.seat = s; this.mood(g); } else this.bye(g); }
     const taken = new Set([...this.guests.values()].filter((g) => !g.me && g.state !== "going" && g.state !== "gone").map((g) => g.place)), free = fill.filter((i) => !taken.has(i));
     for (const s of others) { const g = this.guests.get(s.id); if (g && (g.state === "going" || g.state === "gone")) this.end(g); if (!this.guests.has(s.id)) { const p = free.shift(); if (p !== undefined) this.add(s, p, false); } }
-    if (this.me && this.spot === "") this.t.stage.look({ ...this.shot(""), eager: 3 });
+    if (this.me && this.spot === "") this.t.stage.look({ ...this.shot(""), eager: 3 }, this.t.calm());
   }
   private make(seat: Seat, place: number, at: Vector3, yaw: number, me: boolean): Guest {
     const light = hour(this.t.stage).light, n = [...seat.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7); light.u.uInk.value.copy(this.h.light.u.uInk.value); const busy = new Set([...this.guests.values()].map((g) => g.habit)), list: Habit[] = ["warm", "mug", "stir", "carve"], near = at.distanceTo(this.fire) < 1.32, first = list.map((_, i) => list[(i + n) % 4]!).filter((h) => h !== "stir" || near), habit = first.find((h) => !busy.has(h)) ?? (n % 3 ? "warm" : "mug");
@@ -326,13 +333,16 @@ class Fire implements Corner {
 
   // ── coming and going ──────────────────────────────────────────────────
   enter(me: Actor, spot: string) {
-    this.me = me; const u = this.t.stage.light.u; this.kept ??= { sun: u.uSun.value.clone(), lit: u.uLit.value.clone(), shade: u.uShade.value.clone(), to: u.uRimTo.value.clone(), rim: u.uRim.value.clone() }; this.t.stage.look({ ...this.shot(spot), eager: 6 }); const g = this.guests.get(this.mine); if (g) this.mood(g); me.root.visible = this.ours;
+    // Whoever opens this address sees a finished picture first, and it fades for a moment while the engine already draws. Only then may the camera come closer.
+    if (!this.once) { this.once = true; const q = this.shot(spot), { stage } = this.t; if (!this.t.calm() && Math.abs(stage.tall - q.tall) < 0.01 && Math.abs(stage.spotY - q.at[1]) < 0.01) this.same = 1; /* the camera did not fly here, it stood here */ } this.gone = false;
+    this.me = me; const u = this.t.stage.light.u; this.kept ??= { sun: u.uSun.value.clone(), lit: u.uLit.value.clone(), shade: u.uShade.value.clone(), to: u.uRimTo.value.clone(), rim: u.uRim.value.clone() }; this.t.stage.look({ ...this.shot(spot), eager: 6 }, this.t.calm()); const g = this.guests.get(this.mine); if (g) this.mood(g); me.root.visible = this.ours;
   }
-  leave() { this.hush(); this.due = null; this.put(); const g = this.guests.get(this.mine); if (g) { g.scarf?.removeFromParent(); g.scarf = null; } this.free(); if (this.me) this.me.root.visible = true; this.me = null; const u = this.t.stage.light.u, k = this.kept; if (k) { u.uSun.value.copy(k.sun); u.uLit.value.copy(k.lit); u.uShade.value.copy(k.shade); u.uRimTo.value.copy(k.to); u.uRim.value.copy(k.rim); this.kept = null; } }
+  /** Also when only the body is another one. So a visit is over once somebody comes back, not here. */
+  leave() { this.gone = true; this.hush(); this.due = null; this.put(); const g = this.guests.get(this.mine); if (g) { g.scarf?.removeFromParent(); g.scarf = null; } this.free(); if (this.me) this.me.root.visible = true; this.me = null; const u = this.t.stage.light.u, k = this.kept; if (k) { u.uSun.value.copy(k.sun); u.uLit.value.copy(k.lit); u.uShade.value.copy(k.shade); u.uRimTo.value.copy(k.to); u.uRim.value.copy(k.rim); this.kept = null; } }
 
   // ── every picture ─────────────────────────────────────────────────────
   step(dt: number, t: number) {
-    const { stage } = this.t, cam = stage.cam.position.x, wide = this.t.wide(); this.t0 += dt; if (wide !== this.was) this.arrange(wide); this.fetch(dt);
+    const { stage } = this.t, cam = stage.cam.position.x, wide = this.t.wide(); this.t0 += dt; if (wide !== this.was) this.arrange(wide); if (this.same > 0 && (this.same -= dt) <= 0 && this.me && this.spot === "") stage.look({ ...this.shot(""), eager: 3 }); this.fetch(dt);
     const front = stage.half(0) + 0.5, slope = (stage.half(8) - stage.half(0)) / 8; for (const p of this.parts) { const w = front + slope * p.deep; p.g.visible = p.x1 > cam - w && p.x0 < cam + w; }
     this.air(dt, t, cam, wide); this.lamps.step(dt); const fire = Math.abs(cam - CX) < 3.4 + front; let i = 0, z = 0;
     const talk = this.speaking, voice = talk ? this.who(talk.id) : undefined, a = this.body(voice); if (talk && voice && a) { talk.t += dt; const o = mouth(talk.words, talk.t); if (!talk.own) a.face.say.to = voice.seat.doing === "quiet" ? 0 : Math.max(0, o); if (o < 0 && talk.t > talk.words.length * PACE + 0.7) { if (a.playing === "sitTalk") a.play("sit", { soft: 0.35 }); else if (a.playing === "talk") a.play("idle", { soft: 0.35 }); } }
