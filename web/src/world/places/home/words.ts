@@ -45,6 +45,7 @@ export const HOME = {
 
   stones: "What I need before my first trade", stonePermission: "Permission", stoneDollars: "Dollars", stoneEther: "ETH for fees", stoneOpen: "Merrymen", stoneLook: "First look",
 
+  nHeld: "I'm not trading right now: my records couldn't be put back after a server update. Nothing was traded or lost, and there is nothing for you to sign.",
   nUnreached: "I can't reach Merrymen.", nUnreadMine: "I couldn't read your account.", nUnreadMarket: "I couldn't read the market.", nUnreadBoth: "I couldn't read everything.", nAgain: "I try again in {n} s.", nAgainNow: "I'm trying again now.", nOld: "What you see was read at {time}.",
   nLeft: "I noticed at {time} that {usd} left the account. If that wasn't you, {stop} and look now.", nLeftStop: "stop me",
   nSent: "{coin}: sent, waiting on the chain.",

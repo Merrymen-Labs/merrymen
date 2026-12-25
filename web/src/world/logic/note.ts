@@ -11,7 +11,7 @@ import type { Waiting } from "@/terminal/chat-controller";
 import type { OwnerTrade } from "./owner-feed";
 import type { Kind } from "./sentence";
 
-export type NoteKind = "unreached" | "left" | "notice" | "sent" | "answered" | "short" | "ending" | "old-rules" | "wanted" | "lock" | "energy" | "warning" | "missed" | "came" | "name" | "telegram" | "new";
+export type NoteKind = "unreached" | "held" | "left" | "notice" | "sent" | "answered" | "short" | "ending" | "old-rules" | "wanted" | "lock" | "energy" | "warning" | "missed" | "came" | "name" | "telegram" | "new";
 export interface Note {
   kind: NoteKind;
   /** The same note has the same key, so one that was put away stays away. */
@@ -39,6 +39,8 @@ export interface NoteFacts {
   sentence: Kind;
   /** A read is failing now: when it is tried again, how old the oldest thing on the page is, which half fails, and whether anything answers at all. */
   outage: { nextAt: number; lastOkAt: number | null; unreachable: boolean; failed: { account: boolean; market: boolean } } | null;
+  /** Trading is held because the records could not be put back after a server update. Whoever has no working bot hears it nowhere else. */
+  held: boolean;
   notice: { it: ServiceNotice; revision: string } | null;
   sent: OwnerTrade | null;
   /** What was asked for in the talk and came while somebody looked elsewhere. */
@@ -96,6 +98,8 @@ export function notesOf(f: NoteFacts, nowMs: number, away: ReadonlySet<string> =
   // Where only the market could not be read, what the owner has is as it stands: that goes behind everything about their money.
   const unread = f.outage && f.sentence !== "unreached" ? (f.outage.unreachable ? "all" : f.outage.failed.account ? (f.outage.failed.market ? "both" : "mine") : "market") : null;
   add(unread && unread !== "market" && { kind: "unreached", key: "unreached", what: unread, atMs: f.outage!.lastOkAt, away: false });
+  // A money check says it itself, and with its own words; somebody who stopped has nothing that could be held.
+  add(f.held && !NOBODY.has(f.sentence) && f.sentence !== "check" && f.sentence !== "stopped" && f.sentence !== "stopping" && { kind: "held", key: "held", away: false });
   add(f.moved?.way === "out" && { kind: "left", key: `left:${f.moved.atMs}`, usd: f.moved.usd, atMs: f.moved.atMs, away: true });
   add(f.notice && { kind: "notice", key: `notice:${f.notice.revision}`, text: f.notice.it.title, atMs: Date.parse(f.notice.it.updatedAt), away: true });
   add(f.sent && f.sentence !== "stopped" && { kind: "sent", key: `sent:${f.sent.key ?? f.sent.atMs}`, trade: f.sent, atMs: f.sent.atMs, away: false });
