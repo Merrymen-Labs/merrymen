@@ -220,12 +220,13 @@ export const isUnderWay = (story: Story | undefined, nowMs: number): boolean => 
 
 /**
  * What the worker's own line says beyond its receipt (sayTradeOutcome in worker/src/index.ts, heldReply in
- * worker/src/exec-backoff.ts): that a sale took everything, that an order was dropped before it reached the chain,
- * and after how many minutes asking again can help.
+ * worker/src/exec-backoff.ts): that a sale took everything, or what is still held in the other place, that an order was
+ * dropped before it reached the chain, and after how many minutes asking again can help.
  */
-export function besides(text: string): { all: "more" | "less" | null; dropped: boolean; again: number | null } {
+export function besides(text: string): { all: "more" | "less" | null; rest: number | null; dropped: boolean; again: number | null } {
   const minutes = Number(/, retry after (\d+)m\b/.exec(text)?.[1]);
-  return { all: text.includes("(all of it — MORE than") ? "more" : text.includes("(that was all of it — less than") ? "less" : null, dropped: / was dropped before it reached the chain\./.test(text), again: Number.isFinite(minutes) && minutes > 0 ? minutes : null };
+  const rest = Number(/, and about (\d+\.\d\d) USDG of it is still held\./.exec(text)?.[1]);
+  return { rest: Number.isFinite(rest) && rest > 0 ? rest : null, all: text.includes("(all of it — MORE than") ? "more" : text.includes("(that was all of it — less than") ? "less" : null, dropped: / was dropped before it reached the chain\./.test(text), again: Number.isFinite(minutes) && minutes > 0 ? minutes : null };
 }
 /** What the worker said, without the little picture in front of it and the name of a rule behind it. */
 export const plainEnd = (text: string) => text.replace(/^\P{L}+/u, "").replace(/\s*\([a-z0-9]+(?:-[a-z0-9]+)*\)\.?$/, "").replace(/^./u, (c) => c.toUpperCase()).trim();

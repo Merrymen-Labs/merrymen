@@ -16503,6 +16503,8 @@ async function main() {
     symbol: string,
     asked: number,
     actual: number = asked,
+    /** What of the coin is still held in the other place (sell-order.ts), in USDG. */
+    rest = 0,
   ): OrderReply {
     const size = `${actual.toFixed(2)} USDG`;
     const what = `${side} ${size} of ${symbol}`;
@@ -16514,6 +16516,8 @@ async function main() {
     const off = Math.abs(actual - asked) >= 0.01;
     const note = !off
       ? ""
+      : rest >= 0.01
+        ? ` (less than the ${asked.toFixed(2)} you asked for: one sale takes what lies in one place, and about ${rest.toFixed(2)} USDG of it is still held. Ask again to sell that)`
       : actual < asked
         ? ` (that was all of it — less than the ${asked.toFixed(2)} you asked for)`
         : ` (all of it — MORE than the ${asked.toFixed(2)} you asked for: a bonding curve sells whole)`;
@@ -16607,12 +16611,12 @@ async function main() {
   /**
    * A COIN THAT IS HELD AND THAT NOBODY CAN PRICE has no row to size a sale
    * from, and no price is a reason to sell it, not to refuse. How much there is
-   * comes from the chain; it is carried at what was paid for it, as in the
+   * comes from the chain, in the vault and in the account; it is carried at what was paid for it, as in the
    * strategies' exits. Null when the last tick did not find it held.
    */
   async function unpricedHolding(symbol: string, token: `0x${string}`, vaultRaw: bigint, want: bigint): Promise<Held | null> {
     if (!active || paperActive() || !lastUnpricedSymbols.has(symbol)) return null;
-    const raw = vaultRaw > 0n ? vaultRaw : await active.client
+    const raw = vaultRaw + await active.client
       .readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [active.grant.smartAccount as `0x${string}`] })
       .catch(() => 0n);
     const { costUsdg } = await getBasis(active.agentId, "live", symbol);
@@ -16708,7 +16712,7 @@ async function main() {
       let intent: TradeIntent;
       // The size ACTUALLY sent, when it is not the size asked for. Null means the
       // two agree and the reply can quote the owner back to themselves.
-      let sold: number | null = null;
+      let sold: number | null = null, rest = 0;
       if (side === "buy") {
         const raw = usdg(usdgAmount);
         intent = { kind: "swap", target: router, sellToken: CASH.USDG as `0x${string}`, buyToken: token, sellAmountRaw: raw, notionalUsdg: raw };
@@ -16723,6 +16727,7 @@ async function main() {
         // NVDA" for a 12 USDG position, a claim the ledger will never support —
         // the trade row carries 12. Same rule as everywhere else here.
         if (sale.all) sold = Number(sale.notionalUsdg) / 1e6;
+        if (sale.all) rest = Number(sale.restUsdg) / 1e6;
         intent = {
           kind: "swap",
           // What lies in the vault leaves through the vault, as it came.
@@ -16748,7 +16753,7 @@ async function main() {
       if (outcome?.status === "late") return { ...no(outcome.line), verdict: { kind: "late" } };
       // WHAT THE LEDGER SAYS, NOT WHAT WE HOPED. `sold` is the amount actually
       // sent, which is not always the amount asked for — see the clamp above.
-      return { ...sayTradeOutcome(outcome, side, named, usdgAmount, sold ?? usdgAmount), ...orderHeldReply(intent, outcome), executionStatus: outcome?.status, verdict: verdictOf(outcome) };
+      return { ...sayTradeOutcome(outcome, side, named, usdgAmount, sold ?? usdgAmount, rest), ...orderHeldReply(intent, outcome), executionStatus: outcome?.status, verdict: verdictOf(outcome) };
     });
   }
 

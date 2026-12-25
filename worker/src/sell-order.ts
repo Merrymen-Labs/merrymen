@@ -17,8 +17,10 @@ export interface Sale {
   notionalUsdg: bigint;
   /** Where it leaves from. */
   from: "vault" | "account";
-  /** Less than was asked for is there: all of it goes. */
+  /** Less than was asked for lies where it leaves from: all that lies there goes. */
   all: boolean;
+  /** And what of the holding then still lies in the other place, at the same worth. */
+  restUsdg: bigint;
 }
 
 /** `vaultRaw` is what of the holding lies in the vault. Null when there is nothing to sell. */
@@ -33,5 +35,6 @@ export function saleOf(wantUsdg: bigint, held: Held, vaultRaw: bigint): Sale | n
     notionalUsdg: part ? wantUsdg : value,
     from: inVault ? "vault" : "account",
     all: !part,
+    restUsdg: part ? 0n : held.valueUsdg - value,
   };
 }

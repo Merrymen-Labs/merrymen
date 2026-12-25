@@ -1880,6 +1880,12 @@ async function postGrant(grant: Grant, assertCurrent?: () => void): Promise<Gran
       body: JSON.stringify(grant),
     });
     if (res.ok) return { ok: true };
+    // A 5xx THE ROUTE DID NOT WRITE is nobody's answer: a gateway's page, or the
+    // host's own JSON. The grant may be kept all the same (it is stored before
+    // the agent is named), so it is told like a line that dropped, and
+    // handedOver asks the server what it holds. The route's own refusals
+    // always carry `error`.
+    if (res.status >= 500 && typeof ((await res.clone().json().catch(() => null)) as { error?: unknown } | null)?.error !== "string") throw new Error("unanswered");
     return { ok: false, error: await refusalOfResponse(res) };
   } catch {
     // A genuine network failure, as opposed to a refusal. Still not fatal — the

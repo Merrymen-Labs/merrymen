@@ -62,7 +62,7 @@ function headOf(story: Story, e: Ending, say: Words): string {
 function whyOf(story: Story, e: Ending, say: Words, no: ReturnType<typeof useWords<typeof REFUSED>>): string {
   const side = story.end?.receipt?.side ?? story.asked?.side ?? null, more = besides(story.end?.text ?? ""), nothing = say(side === "buy" ? "nothingBought" : side === "sell" ? "nothingSold" : "nothingMoved");
   switch (e.is) {
-    case "filled": return side === "sell" && more.all ? say(more.all === "more" ? "soldWhole" : "soldAllThere") : "";
+    case "filled": return side !== "sell" ? "" : more.rest !== null ? say("soldPart", { amount: amount(more.rest) }) : more.all ? say(more.all === "more" ? "soldWhole" : "soldAllThere") : "";
     case "refused": { const rule = refusedKey(e.receipt?.rejectRule); return `${rule ? no(rule) : plainEnd(story.end!.text)} ${nothing}${more.again !== null ? ` ${say("againIn", { n: more.again })}` : ""}`; }
     // The chain knows it and turned it back, or it never got there, or nobody can say which.
     case "failed": { const rule = refusedKey(e.receipt?.rejectRule); return `${rule ? `${no(rule)} ` : ""}${say(more.dropped ? "neverThere" : e.receipt?.txHash ? "feePaid" : "feeMaybe")}`; }

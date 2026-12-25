@@ -545,7 +545,7 @@ describe("WHERE THE WORKER ASKS", () => {
 
   it("BOTH ORDER PATHS say when to ask again after their OWN refusal started a hold", () => {
     const swap = body("submitChatTrade");
-    assert.match(swap, /\.\.\.sayTradeOutcome\(outcome, side, named, usdgAmount, sold \?\? usdgAmount\), \.\.\.orderHeldReply\(intent, outcome\),/);
+    assert.match(swap, /\.\.\.sayTradeOutcome\(outcome, side, named, usdgAmount, sold \?\? usdgAmount, rest\), \.\.\.orderHeldReply\(intent, outcome\),/);
     const curveOrder = body("submitChatCurveTrade");
     assert.match(curveOrder, /\.\.\.sayTradeOutcome\(outcome, side, symbol, usdgAmount, actual\), \.\.\.orderHeldReply\(intent, outcome\),/);
     const reply = body("orderHeldReply");
