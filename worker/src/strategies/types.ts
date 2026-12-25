@@ -224,6 +224,9 @@ export interface Snapshot {
    *
    * Absent or NULL means NOT LIMITED — full energy, the gate off or observing,
    * a fixture. That is not zero and must not be treated as zero.
+   *
+   * BELOW ZERO there is no room either, and energy is not the reason: nobody
+   * has paid for the agent, so it rests (plan/gate.ts AT_REST).
    */
   energy?: { entriesLeft: number } | null;
   /**

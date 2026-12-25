@@ -236,6 +236,9 @@ import {
 } from "./personal-memory-ferry";
 import { storeDek } from "./store-crypto";
 import { writePeersForChild } from "./peer-files";
+import { PLAN_WORD_ENV, writePlanWord } from "./plan/gate";
+import { PlanPass } from "./plan/pass";
+import { PLAN_ENV, planBootLine, planSettingsOf } from "./plan/settings";
 import { materializeOwnOutcomeLearning } from "./orchestrator-own-learning";
 import { decisionResearchBootLine, decisionResearchEnabledFor } from "./decision-research";
 import { writeResearchForChild } from "./research-files";
@@ -1280,6 +1283,10 @@ export function childEnv(tenant: string, opts: { tgGroupsOff?: boolean; flowBrok
   // Never a Perps worker's: it asks nothing about tokens.
   delete env[FLOW_BROKER_ENV];
   if (opts.flowBroker && key?.purpose !== "perps") env[FLOW_BROKER_ENV] = "1";
+  // THE FLAT PRICE IS THE HOUSE'S (plan/settings.ts): a worker gets one word about its own agent, in its home, and
+  // is told here whether there is one to look for. With the plan off or watching there is none, and it asks nobody.
+  for (const k of [...PLAN_ENV, PLAN_WORD_ENV]) delete env[k];
+  if (planSettingsOf(process.env).mode === "on") env[PLAN_WORD_ENV] = "1";
   /**
    * WHERE THE CHILDREN AGREE WITH EACH OTHER.
    *
@@ -9516,6 +9523,23 @@ export function setFleetHeartbeatDbForTest(db: Db | null): void {
  */
 const fleetHeartbeat = heartbeatClock({ beat: writeOrchestratorHeartbeat, mayCreate: true, log: (line) => log(line) });
 
+/** The flat price's pass (plan/pass.ts); null while the plan is off, and then nobody is asked anything. */
+let flatPrice: PlanPass | null = null;
+export function startFlatPrice(): PlanPass | null {
+  const settings = planSettingsOf(process.env);
+  const line = planBootLine(settings);
+  if (line) log(line);
+  flatPrice = settings.mode === "off" ? null : new PlanPass({
+    settings,
+    db: () => makePgDb(process.env.DATABASE_URL!),
+    rpc: chainReadRpc(process.env.MERRYMEN_RPC_MAINNET ?? "https://rpc.mainnet.chain.robinhood.com", robinhoodChain, { label: "plan", timeoutMs: 30_000 }),
+    owners: () => [...children.keys()].map(workerOwner),
+    tell: (owner, word) => { for (const key of children.keys()) if (workerOwner(key) === owner) writePlanWord(childHome(key), word); },
+    log,
+  });
+  return flatPrice;
+}
+
 function startFleetHeartbeat(): void {
   if (stopping || (!process.env.DATABASE_URL && !fleetHeartbeatDbForTest)) return;
   void fleetHeartbeat.tick();
@@ -14601,6 +14625,7 @@ export async function runOrchestrator(): Promise<void> {
   // Which smart accounts get the extra decision research, said once: the
   // allowlist is public addresses, and nothing else shows who is on it.
   log(decisionResearchBootLine());
+  startFlatPrice();
   // Now, while no worker has them open: copies of public coin pages that have
   // grown into a big file (fleet-feed-cache.ts).
   const thrownAway = dropOverlongFeedCaches(merrymenHome());
@@ -14719,6 +14744,7 @@ export async function runOrchestrator(): Promise<void> {
         telegramLiveness();
       });
       await steps.run("the ledger copies", async () => { await mirrorLedgers(); });
+      if (flatPrice) await steps.run("the flat price", async () => { await flatPrice!.run(); }, STEP_WAIT_MS);
       // CALLED HOME DURING THIS PASS: nothing after the mirror is started.
       // The drain can now run for most of a minute rather than a second, and
       // what follows includes a shared-ledger writer that holds no lease

@@ -258,6 +258,7 @@ import { llmText, resolveLlm } from "./llm";
 import { applyPaperIntent, paperBookPositions, type PaperPosition } from "./paper";
 import { checkPolicy, perpsWalletRefusal, type AgentLimits, type AgentState, type ScoutContext, type TradeIntent } from "./policy";
 import { entryGateLatch, entryGatesOf } from "./entry-gates";
+import { atRest, planGateNow } from "./plan/gate";
 import { HeldOffList } from "./held-off-list";
 import { refusedBuys } from "./refused-buys";
 // ── ENERGY: how much a low-energy agent may still do on its own today ──────
@@ -13810,6 +13811,8 @@ async function main() {
     } catch (e) {
       console.error(`[${short(agentId)}] [energy] could not decide this tick — keeping the last plan:`, e);
     }
+    // AND WHETHER IT IS PAID FOR (plan/gate.ts): one more reason to open nothing new, and never one against a sale.
+    energyNow = atRest(energyNow, planGateNow(merrymenHome()));
 
     // A CURVE-VALUED POSITION MAY NOT RATCHET ANY HIGH-WATER MARK.
     //
