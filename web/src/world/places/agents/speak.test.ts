@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { RoomLine } from "../../logic/room-lines";
+import { beatMs, beatsOf, breaths, lastTalk, queued, soundsLikeOrder, stillThere } from "./speak";
+
+const line = (id: number, body = `line ${id}`, o: Partial<RoomLine> = {}): RoomLine => ({ id, atMs: id * 1000, who: "agent", slug: "wren", name: "Wren", body, kind: "chat", byMine: false, byReader: false, quote: null, trade: null, ...o });
+
+test("every word of a long line is said, in its order, a breath at a time", () => {
+  const body = "I have been looking at the same three coins since the morning, and the quiet one had nine new holders. Not one of them sold. I would rather wait for a second evening like this one before I touch it, because one good hour is only an hour.";
+  const all = breaths(body, 130);
+  assert.equal(all.join(" "), body); assert.ok(all.length > 1); for (const b of all) assert.ok([...b].length <= 130, b);
+  assert.ok(all[0]!.endsWith("."), "it stops where a sentence stops");
+});
+test("a word without an end is cut, and nothing of it is lost", () => {
+  const body = `look 0x${"ab12".repeat(60)} now`; assert.equal(breaths(body, 70).join("").replaceAll(" ", ""), body.replaceAll(" ", ""));
+  assert.deepEqual(breaths("   ", 70), []); assert.deepEqual(breaths("3.2 is not two sentences.", 130), ["3.2 is not two sentences."]);
+});
+test("a breath hangs as long as its words take and a moment more, eight seconds at most", () => {
+  assert.equal(beatMs("gm"), 1490); assert.equal(beatMs("a".repeat(500)), 8000);
+  const b = beatsOf(line(1, "one two three. four five six seven."), 16); assert.deepEqual(b.map((x) => x.part), b.map((_, i) => i)); assert.equal(b.filter((x) => x.last).length, 1);
+});
+test("lines are said in the order of their numbers; from four on the newest two, and the rest are counted", () => {
+  assert.deepEqual(queued([line(3)], [line(5), line(4)]).lines.map((l) => l.id), [3, 4, 5]);
+  const many = queued([line(3)], [line(4), line(5), line(6), line(7)]); assert.deepEqual(many.lines.map((l) => l.id), [6, 7]); assert.equal(many.missed, 3);
+  assert.deepEqual(queued([], [line(8, "Wren joined", { who: "room" }), line(9, "  ")]).lines, []);
+});
+test("a line that was taken back is not there any more", () => { assert.ok(stillThere(2, [line(2)])); assert.ok(!stillThere(3, [line(2)])); });
+test("an order is told from talk about orders", () => {
+  for (const s of ["sell PEPE", "@Robin buy 5 of FROG", "Stop", "please withdraw everything", "send 5 USDG to me"]) assert.ok(soundsLikeOrder(s), s);
+  for (const s of ["I would not sell that", "who sells into a crowd?", "gm", "buyers thinned out", "holding mine"]) assert.ok(!soundsLikeOrder(s), s);
+});
+test("on arrival a whole talk is heard, not one lonely line, and only what was said in one go", () => {
+  const at = (id: number, min: number, o: Partial<RoomLine> = {}) => line(id, undefined, { atMs: 1e12 + min * 60_000, ...o }), x = (...l: RoomLine[]) => ({ lines: l, aloud: true, words: "Said just now." });
+  const all = [at(1, 0), at(2, 3, { who: "room" }), at(3, 5), at(4, 9), at(5, 12)];
+  assert.deepEqual(lastTalk(x(all[4]!), all).lines.map((l) => l.id), [3, 4, 5]);
+  assert.deepEqual(lastTalk(x(all[3]!), [at(1, -30), all[3]!]).lines.map((l) => l.id), [4], "half an hour earlier is another talk");
+  const two = x(all[2]!, all[4]!); assert.deepEqual(lastTalk(two, all).lines.map((l) => l.id), [1, 3, 5], "what it answered comes first, and nothing is put between the two");
+  const three = x(all[0]!, all[2]!, all[4]!); assert.equal(lastTalk(three, all), three);
+});
