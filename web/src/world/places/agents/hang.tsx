@@ -7,7 +7,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Point } from "../../engine/api";
 import { useFrame } from "../../frame/frame";
-import { Bubble, Gold } from "../../kit";
+import { Bubble, Gold, type Body } from "../../kit";
 import { clamp, f1, INK, useSize } from "../../kit/hand";
 
 export type HangProps = {
@@ -15,7 +15,7 @@ export type HangProps = {
   /** Everybody whose face it must leave free when it hangs over nobody. */ over?: readonly string[];
   /** Whoever sits there too. The paper hangs above their faces as well, and its tail grows as long as it must. */ beside?: readonly string[];
   quiet?: boolean; /** The page has it read out, with the name of who said it. */ silent?: boolean; leaving?: boolean; small?: boolean; /** Nobody sits beside them: on a wide window the paper may be wider. */ broad?: boolean; person?: boolean; onAway: () => void; /** Stands on its corner when all of it was said. */ again?: { word: string; press: () => void } | null;
-  /** The coin they speak of, on the other corner. */ coin?: ReactNode;
+  /** The coin they speak of, on the other corner. */ coin?: ReactNode; /** Whose voice is heard, for whoever has sound on: that of the body that speaks. */ voice?: Body;
 };
 /** The kit's own tail is as long as a thumb. This one reaches down past the others to whoever speaks. */
 function Tail({ at, wide, len, bye }: { at: number; wide: number; len: number; bye?: boolean }) {
@@ -25,7 +25,7 @@ function Tail({ at, wide, len, bye }: { at: number; wide: number; len: number; b
   return <svg className="ag-tail" width={1} height={1} data-bye={bye || undefined} aria-hidden="true" focusable="false"><g><path d={from ? `${side}L${X(36)} -6L${X(9)} -9L${X(6)} -30Z` : d(-4)} fill="#fffaf0" /><path d={from ? side : d(-1)} fill="none" stroke={INK} strokeWidth={3.6} strokeLinejoin="round" strokeLinecap="round" /></g></svg>;
 }
 
-export function Hang({ id, over, beside, name, when, ink, words, seed, quiet, silent, leaving, small, broad, person, onAway, again, coin }: HangProps) {
+export function Hang({ id, over, beside, name, when, ink, words, seed, quiet, silent, leaving, small, broad, person, onAway, again, coin, voice }: HangProps) {
   const el = useRef<HTMLDivElement>(null), [ref, size] = useSize<HTMLDivElement>(), { world, w, h, wall, ground, wide, edge } = useFrame(), [tail, setTail] = useState<{ at: number; on: boolean; tight?: boolean; /** So much higher than usual. */ up?: number }>({ at: 60, on: false }), [done, setDone] = useState(""), all = useRef(over), others = useRef(beside); all.current = over; others.current = beside;
   useLayoutEffect(() => {
     const e = el.current; if (!e || !size.w) return; const p: Point = { x: 0, y: 0, in: false, unit: 0 }, W = w - wall, side = wide ? 26 : 12, top = wide ? 96 : Math.min(112, h * 0.17); let last = "", hung: number | null = null;
@@ -55,7 +55,7 @@ export function Hang({ id, over, beside, name, when, ink, words, seed, quiet, si
   const left = free ? [thing, more] : share > 0.68 ? [thing, more] : share < 0.32 ? [] : more && !thing ? (share > 0.5 ? [more] : []) : thing && !more ? (share > 0.5 ? [thing] : []) : [thing], right = [thing, more].filter((b) => b && !left.includes(b));
   const long = tail.on && !person && (tail.up ?? 0) > 6;
   return <div ref={el} className="ag-hang" data-person={person || undefined} data-tight={tail.tight || undefined} data-long={long || undefined} data-broad={broad || undefined} style={{ visibility: "hidden", "--ag-at": `${tail.at}px` } as CSSProperties}>
-    <div ref={ref} className="ag-hang-in"><Bubble key={seed} tail={tail.on && !person && !long ? "down" : "none"} at={tail.at} seed={name} quiet={quiet || person} silent={silent} small={small} leaving={leaving} onEnd={() => setDone(seed)} onAway={onAway}>{words}</Bubble>{long && <Tail key={`${seed}.t`} at={tail.at} wide={size.w} len={17 + tail.up!} bye={leaving} />}
+    <div ref={ref} className="ag-hang-in"><Bubble key={seed} tail={tail.on && !person && !long ? "down" : "none"} at={tail.at} seed={name} voice={voice} quiet={quiet || person} silent={silent} small={small} leaving={leaving} onEnd={() => setDone(seed)} onAway={onAway}>{words}</Bubble>{long && <Tail key={`${seed}.t`} at={tail.at} wide={size.w} len={17 + tail.up!} bye={leaving} />}
       <span className="ag-tag" style={{ "--ink-of": ink } as CSSProperties} data-bye={leaving || undefined} aria-hidden="true"><b>{name}</b>{when && <i>{when}</i>}</span>
       {left.some(Boolean) && <span className="ag-under ag-under-l" style={{ width: free ? size.w - 26 : Math.max(0, near - 26) }}>{left}</span>}
       {right.length > 0 && <span className="ag-under ag-under-r" style={{ left: near + 13 }}>{right}</span>}

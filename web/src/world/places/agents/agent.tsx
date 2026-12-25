@@ -144,5 +144,5 @@ function Voice({ slug, id, name, look, rows, tight, roomy, asleep, nowMs }: { sl
   useEffect(() => { if (!on || !words) return; const last = part >= pieces.length - 1; if (last && !tight) return; const t = setTimeout(() => (last ? setBye(true) : setPart(part + 1)), beatMs(words) + (last ? 3600 : 400)); return () => clearTimeout(t); }, [on, words, part, pieces.length, tight]);
   useTouched((who) => { if (who === null || (who !== slug && who !== "me") || !all.length || asleep) return; world.touch(id); next(); return true; });
   if (!on || !it || !words) return null;
-  return <Hang id={id} name={name} when={agoInFull(it.atMs, nowMs)} ink={inkOf(look)} words={words} seed={`${it.key}.${part}`} quiet={!it.own} small={fine || w < 350} broad onAway={next} coin={it.coin ? <Gold small href={coinHref(it.coin.id)}>{say("seeOne", { name: tagOf(it.coin.label) })}</Gold> : null} again={all.length > 1 ? { word: say("before"), press: next } : null} />;
+  return <Hang id={id} name={name} when={agoInFull(it.atMs, nowMs)} ink={inkOf(look)} voice={look.body} words={words} seed={`${it.key}.${part}`} quiet={!it.own} small={fine || w < 350} broad onAway={next} coin={it.coin ? <Gold small href={coinHref(it.coin.id)}>{say("seeOne", { name: tagOf(it.coin.label) })}</Gold> : null} again={all.length > 1 ? { word: say("before"), press: next } : null} />;
 }
