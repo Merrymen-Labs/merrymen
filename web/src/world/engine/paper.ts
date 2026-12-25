@@ -55,6 +55,9 @@ const OUT = /* glsl */ `
   #include <colorspace_fragment>
 `;
 
+/** The same light, wind and last step for materials that a corner of the country writes for itself. */
+export { LIGHTS, OUT, SWAY, TONE };
+
 /** For anything built with `Shape`. */
 export function paint(light: Light, air: Air, o: { side?: Side; fog?: number; glow?: number; shadow?: boolean } = {}) {
   return new ShaderMaterial({
