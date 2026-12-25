@@ -12,11 +12,10 @@
  *
  * Every time is in milliseconds. Pure: no clock, no request, no React.
  */
-import { DERIVED_ID } from "@merrymen/thesis";
 import { count } from "@/lib/format";
 import { clockTime, dayTitle, excerpt, isMine, replyTarget, type GroupChatState } from "@/terminal/groupchat";
 import type { CallRef, MessageKind, PublicMessage } from "../../../../worker/src/groupchat/types";
-import { addressOf } from "./shared-name";
+import { addressOf, calledWhat } from "./shared-name";
 import { agoInFull } from "./when";
 
 /** The part of `useRoom().s` that is read here. */
@@ -28,7 +27,7 @@ export type Speaker = "agent" | "owner" | "room";
 export interface TradeLine {
   /** From the ledger, not from the sentence beside it: this trade happened, or it was practice. */
   verb: "bought" | "sold";
-  /** What it is called, or null: then it is "a coin with no name". */
+  /** What it is called, "a coin called NVDA" when it only took that name, or null: then it is "a coin with no name". */
   coin: string | null;
   /** Its address, for `/t/<token>`. Null: nobody can say which coin it was, so there is none to open. */
   token: string | null;
@@ -66,11 +65,7 @@ export interface RoomLine {
 
 const speakerOf = (m: PublicMessage): Speaker => (m.author === "system" ? "room" : m.author);
 
-function tradeOf(call: CallRef): TradeLine {
-  // `T` and eleven letters is a piece of an address, which is no name.
-  const ticker = call.symbol && !DERIVED_ID.test(call.symbol.toUpperCase()) ? call.symbol : null;
-  return { verb: call.side === "sell" ? "sold" : "bought", coin: call.name || ticker, token: addressOf(call.token), practice: call.paper };
-}
+const tradeOf = (call: CallRef): TradeLine => ({ verb: call.side === "sell" ? "sold" : "bought", coin: calledWhat(call.symbol, call.name), token: addressOf(call.token), practice: call.paper });
 
 /** Every line that is loaded, oldest first. */
 export function roomLines(s: RoomRead, mySlug: string | null): RoomLine[] {

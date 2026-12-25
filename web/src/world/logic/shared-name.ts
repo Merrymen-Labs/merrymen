@@ -8,6 +8,7 @@
  * coin in our lists. Everything is told apart by its address. Pure.
  */
 import { CASH, MERRYMEN_TOKEN, OFFICIAL_COINS, STOCK_TOKENS } from "@merrymen/core";
+import { DERIVED_ID } from "@merrymen/thesis";
 
 /** "official" is an official coin, our own token, or money itself. */
 export type SharedWith = "stock" | "official" | "mine" | "coin";
@@ -47,6 +48,20 @@ export const TAKEN: readonly KnownName[] = [
   ...knownAs(CASH.USDG, "official", ["USDG"]),
   ...knownAs(CASH.WETH, "official", ["WETH", "ETH"]),
 ];
+
+/**
+ * What a trade was about, as the page may say it. The books know a launched
+ * coin as `T` and the end of its address, beside the name its maker chose. One
+ * that took the name of a stock, an official coin or money is "a coin called
+ * NVDA", never NVDA. Null: it has no name.
+ */
+export function calledWhat(symbol: string | null, name: string | null): string | null {
+  const plain = plainName(name), end = symbol && DERIVED_ID.test(symbol.toUpperCase()) ? symbol.slice(1).toLowerCase() : null;
+  if (end === null) return plain ?? plainName(symbol);
+  if (plain === null || DERIVED_ID.test(plain.toUpperCase())) return null;
+  const key = nameKey(plain);
+  return TAKEN.some((k) => k.key === key && !k.id.endsWith(end)) ? `a coin called ${plain}` : plain;
+}
 
 /** What stands where the yes button would be. */
 export const SHARED_NAME = "Another coin has this name. I will not risk the wrong one.";

@@ -11,8 +11,8 @@ const MINUTE = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
 /** A server's seconds, in milliseconds. Null for anything that is not a time. */
 export const msOf = (seconds: unknown): number | null => (typeof seconds === "number" && Number.isFinite(seconds) ? seconds * 1000 : null);
 
-/** Whole units, never rounded up: 119 minutes are 1 h. */
-function lasted(ms: number): string {
+/** "4 min", "3 h", "2 days". Whole units, never rounded up: 119 minutes are 1 h. */
+export function lasted(ms: number): string {
   const whole = (unit: number) => Math.floor(ms / unit);
   if (ms < HOUR) return `${whole(MINUTE)} min`;
   if (ms < 2 * DAY) return `${whole(HOUR)} h`;

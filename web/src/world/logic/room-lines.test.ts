@@ -54,6 +54,7 @@ describe("a line of the room", () => {
     assert.deepEqual(trade({ side: "sell", paper: true, name: null }), { verb: "sold", coin: "FROG", token: COIN.toLowerCase(), practice: true });
     assert.deepEqual(trade({ name: null, symbol: "T0000000000A1", token: null }), { verb: "bought", coin: "T0000000000A1", token: null, practice: false }, "thirteen letters are a ticker");
     assert.deepEqual(trade({ name: null, symbol: "T000000000A1", token: "FROG" }), { verb: "bought", coin: null, token: null, practice: false }, "a piece of an address is no name, and a name is no address");
+    assert.equal(trade({ name: "NVDA", symbol: "T000000000A1" })!.coin, "a coin called NVDA", "it only took that name");
     assert.equal(lines([line(1)])[0]!.trade, null);
   });
 });
