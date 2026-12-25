@@ -17,12 +17,14 @@ import { LYING, useFront } from "./front";
 import { loadKept } from "./kept";
 import { useFire, useReal, type Real } from "./others";
 import { fetchBody, usePoof } from "./poof";
-import { Still, useDrawn, useOnce, useStands } from "./stand";
+import { useDrawn, useOnce, useStands } from "./stand";
 import { short } from "./short";
 import { Tongues } from "./tongues";
 import { showMeAround } from "./tour-call";
 import { FIRST } from "./words";
 
+/** The terms and the rest that is about the house stand on its own site. */
+export const SITE = "https://merrymen.dev";
 /** One of our own, for when no real agent can be read. */
 const OURS = " merrymen", OUR_LOOK = lookOf("merrymen");
 function useLate(ms: number): boolean { const [late, set] = useState(false); useEffect(() => { const t = setTimeout(() => set(true), ms); return () => clearTimeout(t); }, [ms]); return late; }
@@ -45,7 +47,7 @@ export default function Visitor() {
   const wanted = useMemo(() => (who ? faceOf(who) : ours ? OUR_LOOK : null), [whose, looks]); // eslint-disable-line react-hooks/exhaustive-deps
   const [there, setThere] = useState<{ whose: string; look: Look } | null>(null), look = there?.look ?? null;
   useEffect(() => { if (!wanted || !whose) return; const come = () => setThere({ whose, look: wanted }); if (there?.whose === OURS && whose !== OURS && drawn === "drawn") void poof(wanted.body, come); else come(); }, [wanted, whose]); // eslint-disable-line react-hooks/exhaustive-deps
-  useStands(look, one ? "talk" : real.state === "failed" && !who ? "shrug" : "you"); useEffect(() => { if (next && drawn === "drawn") { const t = setTimeout(() => void fetchBody(faceOf(next).body), 2500); return () => clearTimeout(t); } }, [next?.key, drawn]); // eslint-disable-line react-hooks/exhaustive-deps
+  useStands(look, one ? "talk" : (real.state === "failed" || real.state === "unreached") && !who ? "shrug" : "you"); useEffect(() => { if (next && drawn === "drawn") { const t = setTimeout(() => void fetchBody(faceOf(next).body), 2500); return () => clearTimeout(t); } }, [next?.key, drawn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // In a low window they stand to the side, with their name and what they say beside them; where there is hardly any sky, their name stands in the sentence alone. What was made smaller stays so until there is clearly room again.
   const cramped = useRef(false), tight = !wide && (shape > 0 || edge < (cramped.current ? 376 : 352)); cramped.current = tight; const beside = !wide && shape === 1 && edge >= 236, named = !!who && (beside || !tight);
@@ -59,14 +61,13 @@ export default function Visitor() {
   const coinName = (r: Real) => (r.coin ? short(r.coin, 16) : say("vNoName"));
   const news = one ? <p className="fi-news">{say.with(one.side === "buy" ? "vBought" : "vSold", {
     who: one.slug ? <Gold href={agentHref(one.slug)}>{short(one.name, 24)}</Gold> : <b>{short(one.name, 24)}</b>, coin: one.token ? <Gold href={coinHref(one.token)}>{coinName(one)}</Gold> : <b>{coinName(one)}</b>, when: agoInFull(one.atMs, now),
-  })}</p> : real.state === "ready" ? <p className="fi-news">{who && line && !named ? <>{say.with("vSaidIt", { who: line.slug ? <Gold href={agentHref(line.slug)}>{short(line.name, 24)}</Gold> : <b>{short(line.name, 24)}</b>, when: agoInFull(line.atMs, now) })} </> : null}{say("vNoReal")}</p> : real.state === "failed" ? <p className="fi-news" role="alert">{say("vUnread")} <Gold onPress={real.again} busy={real.busy}>{say("vTry")}</Gold></p> : <p className="fi-news" role="status">{say("vWait")}</p>;
+  })}</p> : real.state === "ready" ? <p className="fi-news">{who && line && !named ? <>{say.with("vSaidIt", { who: line.slug ? <Gold href={agentHref(line.slug)}>{short(line.name, 24)}</Gold> : <b>{short(line.name, 24)}</b>, when: agoInFull(line.atMs, now) })} </> : null}{say("vNoReal")}</p> : real.state === "failed" || real.state === "unreached" ? <p className="fi-news" role="alert">{say(real.state === "failed" ? "vUnreadList" : "vUnread")} <Gold onPress={real.again} busy={real.busy}>{say("vTry")}</Gold></p> : <p className="fi-news" role="status">{say("vWait")}</p>;
   const board = <div className="fi-board" data-low={tight ? "" : undefined}><Plate href="/create" small={tight || flat}>{mine ? say("vGoOn", { name: mine }) : say(signedIn ? "vMake" : "vGet")}</Plate>{next ? <Aside onPress={another}>{say("vAnother")}</Aside> : null}</div>;
   const heard = one ? line : null;
 
   return <>
     {who && named ? <InSky className={beside ? "fi-sky fi-sky-left" : "fi-sky"}><Called name={who.name} size={wide ? (flat ? 62 : 138) : beside ? 64 : 84} label={say("vName", { name: who.name })} /><p className="fi-under mw-air">{one ? say("vWho") : line ? say("vFire", { when: agoInFull(line.atMs, now) }) : null}</p>{beside && said ? <Under id={who.name} seed={who.slug ?? who.name}>{said}</Under> : null}</InSky> : null}
-    {said && who && !beside ? <Beside id={who.name} seed={who.slug ?? who.name} drawn={drawn} tight={tight && !shape}>{said}</Beside> : null}
-    <Still look={look} name={who?.name ?? ""} drawn={drawn} />
+    {said && who && !beside ? <Beside id={who.name} seed={who.slug ?? who.name} tight={tight && !shape}>{said}</Beside> : null}
     {clouds}
     <OnHill label={say("vLabel")} title="" top={top} className={sent ? "fi fi-sent fi-sent-home" : "fi"}>
       {wide && asking ? <Questions back={() => setAsking(false)} /> : <>
@@ -107,6 +108,6 @@ function Foot({ ask }: { ask?: () => void }): ReactNode {
   return <footer className="fi-foot"><p>
     {ask ? <Gold small onPress={ask}>{say("vAsk")}</Gold> : null}
     <Gold small onPress={showMeAround}>{say("vShow")}</Gold><Tongues />
-    <Gold small href="/terms">{say("vTerm")}</Gold><Gold small href="/privacy">{say("vPrivacy")}</Gold>
+    <Gold small href={`${SITE}/terms`}>{say("vTerm")}</Gold><Gold small href={`${SITE}/privacy`}>{say("vPrivacy")}</Gold>
   </p></footer>;
 }

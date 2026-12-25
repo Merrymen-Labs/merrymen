@@ -10,7 +10,7 @@ import { FIRST } from "./words";
 type Answers = { theses?: unknown; room?: unknown };
 const page = async <T>(a: Answers, look: (p: Awaited<ReturnType<typeof open>>) => T | Promise<T>, s: Standing = {}, o: { wide?: boolean; height?: number; before?: () => void } = {}) => {
   const { default: Visitor } = await import("./visitor");
-  const p = await open("/home", Visitor, s, { ...o, answer: (url) => (url.startsWith("/api/theses") ? (a.theses === undefined ? null : json(a.theses)) : url.startsWith("/api/groupchat") ? (a.room === undefined ? null : json(a.room)) : null) });
+  const p = await open("/home", Visitor, s, { ...o, answer: (url) => (url.startsWith("/api/theses") ? (a.theses === undefined ? null : typeof a.theses === "number" ? new Response("{}", { status: a.theses }) : json(a.theses)) : url.startsWith("/api/groupchat") ? (a.room === undefined ? null : json(a.room)) : null) });
   try { assert.doesNotMatch(p.text(), /\{\w+\}|undefined|NaN|\[object/); return await look(p); } finally { await p.done(); }
 };
 const real = (...t: object[]) => ({ source: "ledger", theses: t }), room = (...m: object[]) => ({ source: "ledger", start: true, cursor: 7, messages: m });
@@ -34,9 +34,12 @@ describe("the page", () => {
   }));
   it("a trade that did not land, or was practice, is nobody's news", () => page({ theses: real(trade({ outcome: "filled", paper: true }), trade({ slug: "wren", name: "Wren", outcome: "refused" })), room: room() }, (p) => { assert.ok(p.text().includes(FIRST.vNoReal)); assert.doesNotMatch(p.text(), /Shogun|Wren|PEPE|bought|sold/); }));
   it("where nobody traded, whoever spoke last stands there and claims no trade", () => page({ theses: real(), room: room(said()) }, (p) => { assert.match(p.text(), /Tuck/); assert.match(p.text(), /At the fire, 12 minutes ago/); assert.ok(p.text().includes(FIRST.vNoReal)); assert.doesNotMatch(p.text(), /trades by itself|bought|sold/); }));
+  it("we answered and only that list could not be read: it says what is missing, and nothing about us", async () => {
+    for (const theses of [{ source: "none", theses: [] }, 503]) await page({ theses, room: room(said()) }, async (p) => { assert.ok(p.text().includes(FIRST.vUnreadList), p.text()); assert.doesNotMatch(p.text(), /can't reach|No real trade/); assert.ok(p.find("Get my own")); const before = p.sent.length; await p.press("Look again"); assert.ok(p.sent.length > before); });
+  });
   it("nobody answers: it says so, offers to try again, and the board stays", () => page({}, async (p) => {
     assert.ok(p.text().includes(FIRST.vUnread)); assert.ok(p.find("Get my own")); assert.ok(p.text().includes(FIRST.vTerms)); assert.doesNotMatch(p.text(), /No real trade/, "not being able to look is not an answer");
-    const before = p.sent.length; await p.press("Try now"); assert.ok(p.sent.length > before);
+    const before = p.sent.length; await p.press("Look again"); assert.ok(p.sent.length > before);
   }));
   it("the next one is somebody else, and comes back round", () => page({ theses: real(trade(), trade({ slug: "wren", name: "Wren", action: "sell", symbol: "FROG", reason: "Buyers thinned out, so I took the money." })), room: room() }, async (p) => { await p.press("another one"); assert.match(p.text(), /Wren sold FROG/); assert.doesNotMatch(p.text(), /Shogun/); await p.press("another one"); assert.match(p.text(), /Shogun bought PEPE/); }));
   it("a coin or an agent without an address opens nothing", () => page({ theses: real(trade({ slug: null, token: null })), room: room() }, (p) => { assert.equal(p.find("Shogun"), null); assert.equal(p.find("PEPE"), null); assert.match(p.text(), /Shogun bought PEPE/); }));

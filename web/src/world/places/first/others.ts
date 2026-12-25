@@ -45,12 +45,13 @@ export function readFire(body: unknown): RoomLine[] | null {
 }
 
 const MINUTE = 60_000;
-type Read<T> = { state: "unread" | "failed" | "ready"; value: T };
+/** "failed": we answered, and just this could not be read. "unreached": nothing answered at all. */
+type Read<T> = { state: "unread" | "failed" | "unreached" | "ready"; value: T };
 /** Reads an address when the page opens and once a minute while somebody looks. What was read before stays when a later read fails. */
 function useRead<T>(address: string, read: (body: unknown) => T | null, empty: T): Read<T> & { again(): void; busy: boolean } {
   const [at, set] = useState<Read<T>>({ state: "unread", value: empty }), [busy, setBusy] = useState(false), [n, setN] = useState(0);
   useEffect(() => {
-    let off = false; const go = async () => { setBusy(true); let value: T | null = null; try { const r = await fetch(address, { headers: { accept: "application/json" } }); value = r.ok ? read(await r.json()) : null; } catch { value = null; } if (off) return; setBusy(false); set((was) => (value !== null ? { state: "ready", value } : was.state === "ready" ? was : { state: "failed", value: was.value })); };
+    let off = false; const go = async () => { setBusy(true); let value: T | null = null, answered = false; try { const r = await fetch(address, { headers: { accept: "application/json" } }); answered = true; value = r.ok ? read(await r.json()) : null; } catch { value = null; } if (off) return; setBusy(false); set((was) => (value !== null ? { state: "ready", value } : was.state === "ready" ? was : { state: answered ? "failed" : "unreached", value: was.value })); };
     void go(); const id = setInterval(() => { if (document.visibilityState === "visible") void go(); }, MINUTE); return () => { off = true; clearInterval(id); };
   }, [address, read, n]);
   return { ...at, busy, again: useCallback(() => setN((x) => x + 1), []) };

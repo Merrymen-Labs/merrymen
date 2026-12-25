@@ -3,7 +3,6 @@
 .fi-poof > * { position: absolute; left: 0; top: 0; will-change: transform; }
 .fi-poof svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .fi-poof > b { width: 26px; height: 26px; margin: -13px 0 0 -13px; }
-.fi-still { filter: drop-shadow(0 5px 0 #120f12); }
 .fi-under { margin: 2px 0 0; font-size: 15px; line-height: 1.2; color: var(--soft); }
 .fpin > .fi-say { transform: translate(0, -50%); width: max-content; max-width: min(268px, calc((100vw - var(--wall, 0px)) / 2 - 56px)); text-align: left; } .fpin > .fi-say-low { max-width: calc(50vw - 38px); font-size: 15px; } .fi-say-low .mw-bubble { font-size: 15px; line-height: 1.28; } .fi-say-left .mw-bubble-p, .fi-say-under .mw-bubble-p { text-wrap: pretty; }
 .fpin > .fi-say-left { transform: translate(-100%, -50%); max-width: calc(70vw - 58px); } .fpin > .fi-say-left.fi-say-low { max-width: calc(56vw - 56px); }

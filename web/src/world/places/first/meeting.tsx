@@ -43,7 +43,7 @@ export function useMeeting({ name, on, keepName }: { name: string | null; on: bo
 /** What they say. `under`: in a low window their name stands on their left, and the paper hangs under it. */
 export function Says({ m, under }: { m: Meeting; under?: boolean }): ReactNode {
   const { one, words, drawn } = m; if (!one || !words || drawn === "waiting") return null; const id = `${one.n}:${words}`;
-  return under ? <Under id={id} seed={one.look.seed}>{words}</Under> : <Beside id={id} seed={one.look.seed} drawn={drawn}>{words}</Beside>;
+  return under ? <Under id={id} seed={one.look.seed}>{words}</Under> : <Beside id={id} seed={one.look.seed}>{words}</Beside>;
 }
 
 /** The hill under them. `waits` is said before anybody is asked for a mail or for money. */

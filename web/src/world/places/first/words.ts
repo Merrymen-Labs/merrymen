@@ -8,7 +8,7 @@ export const FIRST = {
   vNoReason: "I wrote down no reason.",
   vWait: "One moment.",
   vNoReal: "No real trade to show right now.", vSaidIt: "{who} said that at the fire {when}.",
-  vUnread: "We can't reach Merrymen.", vTry: "Try now",
+  vUnread: "We can't reach Merrymen.", vUnreadList: "I can't show the last trades right now.", vTry: "Look again",
   vTerms: "Real money. You set the most for one buy. You can lose all of it.",
   vGet: "Get my own", vMake: "Make mine", vGoOn: "Go on with {name}", vAnother: "another one",
   vPerps: "You have a Perps wallet. {go}", vPerpsGo: "My Perps",
