@@ -71,6 +71,12 @@ describe("bringing back an old wallet", () => {
   const opened = async (p: Page) => { await p.write(KEYFIELD, KEY); await p.tap("Take a look"); await settle(8); };
   it("half a key can't be looked at, and says how long a whole one is", () => old({}, async (p) => { await p.write(KEYFIELD, "0x1234"); await p.tap("Take a look"); assert.deepEqual(signing.did, []); assert.ok(toldBy(p.find("Take a look")!).length > 3); nothing(p); }));
   it("looking signs nothing and sends the key nowhere", async () => { when(LOOK); await old({}, async (p) => { await opened(p); assert.deepEqual(signing.did, ["look 4663"]); assert.equal(writes(p).length, 0); assert.ok(!JSON.stringify(p.sent).includes(KEY.slice(2, 12))); has(p, ...fours(OTHER), "$3 and 0.0009 ETH are in it."); }); });
+  it("what is in it and could not be read is called that, and not empty; only a look that came back with nothing says so", async () => {
+    when(() => { LOOK(); signing.funds = async () => { throw new Error("no answer"); }; }); await old({}, async (p) => {
+      await opened(p); has(p, "I couldn't read what is in it. That does not mean it is empty."); hasNot(p, "No dollars and no ETH in it."); signing.funds = async () => ({ gasWei: 0n, usdgUnits: 0n, usdg: 0 });
+      await p.tap("Look again"); await settle(6); has(p, "No dollars and no ETH in it. Coins would not show here."); hasNot(p, "I couldn't read what is in it."); assert.deepEqual(signing.did, ["look 4663", "look 4663"]); assert.equal(writes(p).length, 0);
+    });
+  });
   it("a login that has another account now signs nothing here: our service would refuse it, so no bow is drawn and what has to go first is named", async () => {
     when(LOOK); await old({}, async (p) => {
       await opened(p); has(p, "Robin has another account now, and we keep one for each login."); hasNot(p, "moves into this one", CONSENT.realFunds, "So these are the ones you sign now"); assert.ok(!p.find("Bring it back")); assert.equal(p.container.querySelector(".mw-bow"), null);
@@ -79,6 +85,12 @@ describe("bringing back an old wallet", () => {
   });
   it("its money still comes out with the key alone: the key goes along in the memory of the tab, not in the address", async () => { when(LOOK); await old({}, async (p) => { await opened(p); await p.tap("Take its money out"); assert.equal(p.dom.window.location.pathname, "/withdraw"); assert.ok(!p.dom.window.location.href.includes(KEY.slice(2, 12))); assert.equal(writes(p).length, 0); assert.ok(!JSON.stringify(p.sent).includes(KEY.slice(2, 12))); }); });
   it("the key of the present account: it is said whose it is, and the bow is drawn", async () => { when(() => { LOOK(); signing.look = async () => ({ smartAccount: BOX, owner: KEY_OWNER }); }); await old({}, async (p) => { await opened(p); has(p, "That is Robin's account."); hasNot(p, "has another account now"); assert.ok(p.find("Bring it back")); assert.equal(writes(p).length, 0); }); });
+  it("the present account, signed for the test network and brought back for the real one: the fee is due on both, each stands there with the whole address, and test ETH has its tap", async () => {
+    when(() => { LOOK(); signing.look = async () => ({ smartAccount: BOX, owner: KEY_OWNER }); }); await old({ status: { grant: { ...GRANT, chainId: 46630 } } }, async (p) => {
+      await p.tap("For experts"); await p.tap("Robinhood Chain"); await opened(p); assert.deepEqual(signing.did, ["look 4663"]); has(p, "It is ended on both networks, and each costs a little ETH of its own. Money doesn't move between them.", restoreConsent([46630, 4663]), CONSENT.realFunds);
+      const to = [...p.container.querySelectorAll(".mny-fees .mny-to")]; assert.equal(to.length, 2); for (const t of to) assert.ok(t.textContent!.replace(/\s/g, "").toLowerCase().includes(BOX.toLowerCase()), t.textContent!); assert.deepEqual(to.map((t) => t.querySelector("a")?.getAttribute("href") ?? null), ["https://faucet.testnet.chain.robinhood.com", null]); assert.equal(writes(p).length, 0);
+    }, { grant: { ...GRANT, chainId: 46630 } });
+  });
   it("on somebody's own machine the agent moves over, and what lies in the present account stays there", async () => { when(LOOK); await old({ hosted: false }, async (p) => { await opened(p); has(p, "Robin moves into this one.", "What lies in the account you have now stays there."); assert.equal(p.find("Take it out")?.getAttribute("href"), "/withdraw"); }, { hosted: false }); });
   it("our service says no because it keeps another account this browser knows nothing of: nothing was signed, and the way out is named", async () => {
     when(LOOK); await clear(async (p) => {

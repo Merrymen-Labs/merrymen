@@ -68,8 +68,18 @@ describe("said before the bow", () => {
     has(p, "The limits stay. It runs for 30 days more."); await p.tap(/^The most on one buy:/); await p.tap("$25"); await p.tap(/^It ends by itself after:/); await p.tap("60 days"); has(p, "This changes", "On one buy: $10, then $25", "It runs: 30 days, then 60 days"); hasNot(p, "In one day:", "The limits stay");
     has(p, "The account itself keeps to this. Your money doesn't move when it ends."); await p.tap(/^The most in one day:/); has(p, "Our software keeps to this."); nothing(p);
   }, at));
+  it("who keeps to each number, the account itself or only our software; and what a higher loss limit lets happen", () => paper({}, async (p) => {
+    for (const [touch, says] of [[/^The most on one buy:/, MONEY.kpWall], [/^The most in one day:/, MONEY.kpBelt], [/^It ends by itself after:/, MONEY.kpDays], [/^Buy nothing more this far below my best:/, MONEY.kpLoss]] as const) { await p.tap(touch); has(p, says); }
+    // Raised after a loss, it wins nothing back: an owner must not take it for a cure.
+    assert.match(MONEY.kpLoss, /^Our software keeps to this\. I can still sell then\. A higher number lets more be lost before I stop buying\. It wins nothing back\.$/); nothing(p);
+  }, at));
   it("more on one buy than in a whole day is said, in plain words", () => paper({}, async (p) => { await p.tap(/^The most on one buy:/); await p.tap("$200"); has(p, "That is more on one buy than in a whole day, so the day decides."); }, at));
   it("the fee, and the whole address it is paid from", () => paper({}, (p) => { has(p, "Ending the old one costs a little ETH, also where Merrymen pays for my trades.", "There is 0.0012 ETH here now.", ...BOX.slice(2).match(/.{4}/g)!); }, at));
+  it("from one network to the other: the fee is due on both, each stands there with the whole address to send it to, and test ETH has its tap", () => paper({ status: { grant: { ...GRANT, chainId: 46630 } } }, async (p) => {
+    const one = "Ending the old one costs a little ETH"; has(p, one, MONEY.rnFaucet); await p.tap(/^Sign it for Robinhood Chain/); has(p, "It is ended on both networks, and each costs a little ETH of its own. Money doesn't move between them."); hasNot(p, one);
+    const to = [...p.container.querySelectorAll(".mny-to")].map((e) => e.textContent!.replace(/\s/g, "")); assert.equal(to.length, 2); for (const t of to) assert.ok(t.toLowerCase().includes(BOX.toLowerCase()), t);
+    assert.deepEqual([...p.container.querySelectorAll(".mny-to a")].map((a) => a.getAttribute("href")), ["https://faucet.testnet.chain.robinhood.com"]); assert.ok(p.container.querySelector(".mny-to")!.querySelector("a"), "the tap stands at the test network, which is ended first");
+  }, { ...at, grant: { ...GRANT, chainId: 46630 } }));
   it("no ETH read is not no ETH", async () => { await paper({ status: { balances: null } }, (p) => { has(p, "Ending the old one costs a little ETH"); hasNot(p, "ETH here"); }, at); await paper({ status: { balances: { ethWei: "0", cashUsdg: "11400000", vaultUsdg: "0" } } }, (p) => has(p, "There is no ETH here yet."), at); });
   it("a key that was made here and that nobody wrote down comes first", () => paper({}, async (p) => {
     has(p, "First keep your recovery key.", MONEY.kyWhy, CONSENT.saved); hasNot(p, KEY, KEY.slice(2, 6).repeat(2)); assert.ok(!p.find("Sign it")); await p.tap("Go on"); has(p, "First keep your recovery key."); assert.equal(p.dom.window.localStorage.getItem("merrymen.grant.backedup.v1"), null);

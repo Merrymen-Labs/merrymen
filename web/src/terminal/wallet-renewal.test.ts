@@ -3,7 +3,7 @@ import Module, { createRequire } from "node:module";
 import { afterEach, before, beforeEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import React, { act } from "react";
-import { bindingMessage, buildCallPermissions, firstEnableEnvelope, wallShape, wallSignable, type GrantCaps, type StoredGrant } from "@merrymen/core";
+import { bindingMessage, buildCallPermissions, firstEnableEnvelope, isWallTooWide, wallShape, wallSignable, type GrantCaps, type StoredGrant } from "@merrymen/core";
 import type { MintOptions, SavedWallet } from "@/lib/session";
 import { JSDOM } from "jsdom";
 import { privateKeyToAccount } from "viem/accounts";
@@ -52,7 +52,8 @@ let mintCalls = 0;
 let activeGrant = grant;
 let storedGrantAvailable = true;
 let privyOwner: PrivyOwner | null = null;
-let Wallet: typeof import("./screens/Wallet").default;
+/** The smallest page with every control of the hook (test-wallet.ts). What the real one says is held in world/places/money. */
+let Wallet: typeof import("./test-wallet").default;
 const logic = createRequire(import.meta.url);
 type SpotGrant = typeof import("../world/logic/useSpotGrant")["useSpotGrant"];
 let useSpotGrant: SpotGrant;
@@ -75,18 +76,16 @@ before(async () => {
   Reflect.deleteProperty(globalThis, "window");
   Reflect.deleteProperty(globalThis, "document");
   boot.window.close();
-  // Load the actual screen and its click handler. Only wallet/RPC boundaries
+  // Load the actual hooks, with a page to press them on. Only wallet/RPC boundaries
   // are replaced: this test must not sign a permission or contact a chain.
-  const walletPath = fileURLToPath(new URL("./screens/Wallet.tsx", import.meta.url));
-  // The screen draws; what it knows and does lives in its hooks. The same
-  // boundaries are replaced wherever one of these three asks for them.
+  const walletPath = fileURLToPath(new URL("./test-wallet.ts", import.meta.url));
+  // The page only draws. The same boundaries are replaced wherever one of these three asks for them.
   const walletFiles = [walletPath, ...["useSpotGrant.ts", "useSavedWalletRow.ts"]
     .map(file => fileURLToPath(new URL(`../world/logic/${file}`, import.meta.url)))];
   const loader = Module as unknown as { _load: (id: string, parent: { filename?: string }, isMain: boolean) => unknown };
   const load = loader._load;
   const intercepted = mock.method(loader, "_load", function (this: typeof loader, id: string, parent: { filename?: string }, isMain: boolean) {
     if (parent?.filename && walletFiles.includes(parent.filename)) {
-      if (id === "next/link") return ({ children, ...props }: React.ComponentProps<"a">) => React.createElement("a", props, children);
       if (id === "@/terminal/usePrivyOwner") return { usePrivyOwner: () => privyOwner };
       if (id === "@/lib/trencher-permission") return { TRENCHER_FACTORY: trencherFactory };
       if (id === "@/lib/verified-adapter") return { verifiedAdapter: async () => undefined };
@@ -366,8 +365,6 @@ describe("the funded wallet's re-sign control", () => {
     await ui.render(React.createElement(Wallet));
     await acknowledge("I authorize revoking");
     assert.equal(renewalInput("drawdown limit").value, "5");
-    assert.match(ui.container.querySelector("#resign")!.textContent!, /at or above/);
-    assert.match(ui.container.querySelector("#resign")!.textContent!, /Raising it allows a larger loss/);
     assert.equal(signedCaps, undefined, "loading the form never signs");
     await ui.click("revoke earlier permissions & re-sign");
     assert.deepEqual(signedCaps, grant.caps);
@@ -605,8 +602,8 @@ describe("the funded wallet's re-sign control", () => {
     const alert = panel.querySelector('[role="alert"]');
     assert.ok(alert, "the renewal refusal must be visible in the active renewal panel");
     assert.ok(alert.textContent?.includes(tooWide));
-    assert.equal(alert.querySelector("a")?.getAttribute("href"), "/settings");
-    assert.match(alert.textContent!, /Review custom tokens/);
+    // The way to the coins that make it too long stands beside every drawing of this refusal: too-wide-remedy.test.ts.
+    assert.ok(isWallTooWide(alert.textContent!), "and is recognised as the one that fewer coins mend");
     assert.match(ui.container.textContent!, /71\.58/);
     assert.match(alert.textContent!, /kept your existing permission unchanged/i);
     assert.equal(preflightCalls, 1);
@@ -708,7 +705,6 @@ describe("the funded wallet's re-sign control", () => {
     assert.match(panel.querySelector('[role="status"]')?.textContent ?? "", /Permission renewed/);
     assert.doesNotMatch(panel.textContent!, /checking your permission/);
     assert.equal(panel.querySelector("fieldset"), null);
-    assert.equal(panel.querySelector('a[href="/chat"]')?.textContent, "View agent status");
     assert.equal(mintCalls, 1);
     assert.equal(revokeCalls, 1);
   });
@@ -967,11 +963,8 @@ describe("the funded wallet's re-sign control", () => {
     await ui.render(React.createElement(Wallet));
     const funding = ui.container.querySelector("[data-renewal-funding]")!;
     assert.ok(funding.textContent?.includes(address), "revocation funding names the exact smart account");
-    assert.match(funding.textContent!, /Robinhood Chain testnet \(46630\).*testnet ETH/);
-    assert.match(funding.textContent!, /Robinhood Chain \(4663\).*ETH/);
-    assert.match(funding.textContent!, /Balances do not move between networks/);
-    assert.match(funding.textContent!, /AA21.*fund the named network and retry/);
-    assert.equal(funding.querySelector("a")?.getAttribute("href"), "https://faucet.testnet.chain.robinhood.com");
+    // What the page says about each network and where test ETH comes from: world/places/money/permission.test.ts.
+    assert.match(funding.textContent!, /\(46630\).*\(4663\)/, "the network it leaves first, then the one it goes to");
     await acknowledge("I authorize revoking");
     await ui.click("move to Robinhood Chain & re-sign");
     assert.equal(revokeCalls, 0);
@@ -1028,12 +1021,8 @@ describe("the funded wallet's re-sign control", () => {
     const input = await enterRestoreKey();
     await ui.click("check this wallet");
     const funding = ui.container.querySelector("[data-restore-funding]")!;
-    assert.match(funding.textContent!, /both networks.*starting with the current network/);
-    assert.ok(funding.textContent?.includes(address));
-    assert.match(funding.textContent!, /Robinhood Chain testnet \(46630\).*testnet ETH/);
-    assert.match(funding.textContent!, /Robinhood Chain \(4663\).*ETH/);
-    assert.match(funding.textContent!, /AA21.*fund the named network and retry/);
-    assert.ok(funding.querySelector("a")?.href.includes("faucet"));
+    // The account, both fees and the tap for test ETH, as the page shows them: world/places/money/account.test.ts.
+    assert.match(funding.textContent!, /both networks.*\(46630\).*\(4663\)/, "the current network first");
     await acknowledge("I understand — real funds");
     await acknowledge("I understand restore first stops");
     await ui.click("Restore & arm 0x1111…1111");
@@ -1094,7 +1083,7 @@ describe("the funded wallet's re-sign control", () => {
     await enterRestoreKey();
     await ui.click("check this wallet");
     await acknowledge("I understand restore first stops");
-    const testnet = [...ui.container.querySelectorAll("button.chain-card")].find(b => b.textContent?.includes("Testnet (46630)")) as HTMLButtonElement;
+    const testnet = [...ui.container.querySelectorAll("button.chain-card")].find(b => b.textContent === "network 46630") as HTMLButtonElement;
     await act(async () => { testnet.click(); });
     assert.equal(ui.container.querySelector(".restore-preview"), null);
     const ack = [...ui.container.querySelectorAll("label")].find(l => l.textContent?.includes("I understand restore first stops"))!.querySelector("input")!;
@@ -1193,7 +1182,7 @@ describe("the funded wallet's re-sign control", () => {
       assert.equal(recovery.demoSessionPrivateKey, undefined);
       assert.equal(recovery.demoOwnerPrivateKey, undefined);
     } else {
-      assert.match(ui.container.textContent!, /Use switch to another wallet below and paste the key in/);
+      assert.match(ui.container.textContent!, /does not hold the owner key/);
       assert.equal(revokeCalls, 0);
       assert.equal(mintCalls, 0);
     }
@@ -2137,32 +2126,6 @@ describe("coming back to the page, closing it, and throwing a wallet away", () =
       assert.equal(hook.funding?.usdg, 5);
       await press(() => late.resolve({ gasWei: 1n, usdgUnits: 71_580_000n, usdg: 71.58 }));
       assert.deepEqual([hook.funding?.usdg, hook.fundingUnread], [5, false]);
-    });
-
-    it("of a key that is being checked is called unread, not empty, on the old screen too", async () => {
-      readBalances = async () => { throw new Error("no answer"); };
-      await ui.render(React.createElement(Wallet));
-      await ui.click("switch to another wallet");
-      await enterRestoreKey();
-      await ui.click("check this wallet");
-      const said = ui.container.querySelector(".restore-preview")!.textContent!;
-      assert.match(said, /which holdscouldn't be read/);
-      assert.match(said, /We couldn't read what this account holds just now\. That does not mean it is empty\./);
-      assert.doesNotMatch(said, /This account is empty/);
-      readBalances = async () => empty;
-      await ui.click("check this wallet");
-      assert.match(ui.container.querySelector(".restore-preview")!.textContent!, /This account is empty on this chain\./);
-    });
-
-    it("of a wallet that is only saved here is called unread as well", async () => {
-      readBalances = async () => { throw new Error("no answer"); };
-      savedWallets = [{ smartAccount: address, owner: address, chainId: 4663, ownerKey: grant.demoOwnerPrivateKey as `0x${string}`, current: true }];
-      account = () => json({ error: "down" }, 503);
-      await ui.render(React.createElement(Wallet));
-      await settle();
-      const said = ui.container.querySelector(".sw-bal")!.textContent!;
-      assert.match(said, /couldn't read the balance/);
-      assert.doesNotMatch(said, /nothing here/);
     });
   });
 });
