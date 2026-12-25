@@ -1174,7 +1174,7 @@ Another wallet, on another chain, for SOL against USDG. It opens only where the 
 | Name | Type | What it is |
 |---|---|---|
 | `limitsFolded`, `limitsSummary(binding.limits)`, `changeLimits()` | `boolean`, `string`, function | True: one line and "Change limits". False: the form |
-| `usage`, `dailyRaw`, `usedShare` | `{ usedRaw, trades } \| null`, `bigint`, 0 to 100 | "Last 24 hours: … of … USDG traded · … of … trades." |
+| `usage`, `dailyRaw`, `usedShare` | `{ usedRaw, trades } \| null`, `bigint`, 0 to 100 | "Last 24 hours: … of … USDG traded · … of … trades." `usage` null: not readable, draw neither line nor bar |
 | `limitsExpired`, `pressRenew` | `boolean`, function | "Your limits expired at {`utcMinute(binding.limits.expiresAtMs)`}. Trading resumes once they are renewed.", "Renew for 7 days". Practice only |
 | `perTrade`, `daily`, `ops`, `drawdown`, `duration`, each with its `set…` | text | "USDG per trade" 10, "USDG per 24 hours" 50, "Trades per 24 hours" 20 (1 to 96), "Maximum drawdown (%)" 20 (0.01 to 100), "Permission duration (hours)" 168 (up to 168; real money starts at 24) |
 | `perTradeSol`, `dailySol`, each with its `set…` | text | Only while `mode === "live"`: "SOL sold per trade" 0.1, "SOL sold per 24 hours" 0.5 |
@@ -1210,14 +1210,14 @@ Below the hours: "Solana permissions last at most 168 hours (7 days): the Solana
 | When, in this order | Draw |
 |---|---|
 | `registration` | "The permission you signed" (`registration.limits`), "Keep this page open while finalization completes. Retry activation with the existing registration.", and the button "Finish permission registration" |
-| `review` | the review: "Review before your wallet opens: the prepared permission encodes these limits" (`review.limits`), the fee (`review.terms.priorityFeeLamports`; "0" is "It carries no priority fee"), what the wallet must hold (`review.requiredLamports`) and holds (`review.ownerLamports`), and "Nothing has been signed yet. Sign within about N seconds, or register again to prepare a new one." Buttons "Sign permission with my wallet" (`pressSign`, off while `cannotSign()`) and "Discard prepared permission" (`discardReview`, off while `busy`) |
+| `review` | the review: "Review before your wallet opens: the prepared permission encodes these limits" (`review.limits`), then the fee, `review.terms.priorityFeeLamports`: "It carries a priority fee of … SOL (at most … SOL), paid by your owner wallet with the signature fee so it lands under congestion.", for `"0"` "It carries no priority fee: your owner wallet pays only the network signature fee."; then `review.requiredLamports` and `review.ownerLamports`: "To send it your owner wallet must hold at least … SOL (it holds … SOL), including rent for any vault and token accounts it opens."; and "Nothing has been signed yet. Sign within about N seconds, or register again to prepare a new one." Buttons "Sign permission with my wallet" (`pressSign`, off while `cannotSign()`) and "Discard prepared permission" (`discardReview`, off while `busy`) |
 | else | "Your wallet will be asked to sign these saved limits" (`binding.limits`), and the button "Register bounded trading permission" |
 | `!registration && !review && reviewLapsed` | "The prepared permission was not signed in time, so it was discarded. Nothing was signed. Register again to prepare a new one." |
 | `!registration && binding.limits && registerBlock()` | that sentence: why it cannot be registered now |
 
 - The first and the third button are one: `pressRegister`, off while `cannotRegister()`. With a `registration` it sends **the same signed bytes** again and never signs a second time. `cannotRegister` and `cannotSign` are functions: call them on every drawing.
 - The seconds: `Math.max(1, Math.round((review.deadline - Date.now()) / 1000))`. The hook redraws every second while `review` is there.
-- Limits as sentences: "… USDG per trade and … USDG per 24 hours", "… SOL sold per trade and … SOL sold per 24 hours", "At most … trades per 24 hours", "Expires …" (`permissionExpiry(limits.expiresAtMs)`), and "The …% maximum drawdown is enforced by the Merrymen trading service, not by the on-chain permission."
+- Limits as sentences: "… USDG per trade and … USDG per 24 hours", "… SOL sold per trade and … SOL sold per 24 hours", "At most … trades per 24 hours", "Expires …" (`permissionExpiry(limits.expiresAtMs)`) "(in about … hours)", and "The …% maximum drawdown is enforced by the Merrymen trading service, not by the on-chain permission."
 - What is reviewed was read out of the bytes, and the wallet signs exactly those bytes. So nothing on the page may change between the review and the signature.
 - While `registration` is there this component must stay: the bytes and the key of the session live in it and nowhere else. Hold the page with the frame's `lock(…)`.
 
@@ -1225,7 +1225,7 @@ Below the hours: "Solana permissions last at most 168 hours (7 days): the Solana
 
 ### `useSolanaOwnerActions`: revoke and withdraw
 
-What the owner's own wallet can do to the vault: end every session, get the money out, switch buying on again. Drawn while `ownerControls` of the desk is true; that can be a practice account too, as long as something of its live time is left. Its own component, `key={`owner-${signer.did}`}`.
+What the owner's own wallet can do to the vault: end every session, get the money out, switch buying on again. Drawn while `ownerControls` of the desk is true; that can be a practice account too, as long as something of its live time is left. Its own component, ``key={`owner-${signer.did}`}``.
 
 It takes the desk's `ownerActions` as it is: `useSolanaOwnerActions(ownerActions)`. `recoveryOffer` of the desk only chooses one sentence below.
 
@@ -1279,7 +1279,7 @@ It takes the desk's `ownerActions` as it is: `useSolanaOwnerActions(ownerActions
 
 ### `useSolanaAutomation`: trading by itself on Solana
 
-It keeps a share of the account in wrapped SOL and trades back to it. Its own component, `key={`strategy-${signer.did}`}`, whenever there is a `binding`.
+It keeps a share of the account in wrapped SOL and trades back to it. Its own component, ``key={`strategy-${signer.did}`}``, whenever there is a `binding`.
 
 `useSolanaAutomation({ binding, api, refresh, workerOnline })`, all four from the desk.
 
@@ -1303,7 +1303,7 @@ It keeps a share of the account in wrapped SOL and trades back to it. Its own co
 
 ### `useSolanaRecovery`: the owner key
 
-The card with which someone gets their money out if Merrymen is not there any more. Drawn only while `recoveryCard` of the desk is there, as its own component, `key={`recovery-${signer.did}`}`.
+The card with which someone gets their money out if Merrymen is not there any more. Drawn only while `recoveryCard` of the desk is there, as its own component, ``key={`recovery-${signer.did}`}``.
 
 `useSolanaRecovery({ programId: recoveryCard.programId, exportKey: signer.exportKey })`
 
