@@ -13,8 +13,8 @@ const card = (o: Partial<Parameters<typeof YesCard>[0]> = {}) => h(YesCard, { ti
 
 test("the yes card is one group with its question as its name, and both answers are deaf at first", async () => {
   const d = testDom(); let y = 0, n = 0; try {
-    await d.render(card({ onYes: () => { y++; }, onNo: () => { n++; }, warn: "This coin is three hours old." })); const g = d.container.querySelector('[role="group"]')!; assert.equal(nameOf(g), "Buy Pepe?"); assert.match(g.textContent!, /Spend \$5\..*three hours old/s);
-    await d.click("Yes, do it"); await d.click("Not now"); assert.deepEqual([y, n], [0, 0]); await wait(70); await d.click("Yes, do it"); assert.deepEqual([y, n], [1, 0]); await d.click("Not now"); assert.deepEqual([y, n], [1, 1]);
+    await d.render(card({ onYes: () => { y++; }, onNo: () => { n++; }, warn: "This coin is three hours old.", deafMs: 400 })); const g = d.container.querySelector('[role="group"]')!; assert.equal(nameOf(g), "Buy Pepe?"); assert.match(g.textContent!, /Spend \$5\..*three hours old/s);
+    await d.click("Yes, do it"); await d.click("Not now"); assert.deepEqual([y, n], [0, 0]); await wait(440); await d.click("Yes, do it"); assert.deepEqual([y, n], [1, 0]); await d.click("Not now"); assert.deepEqual([y, n], [1, 1]);
   } finally { await d.close(); }
 });
 

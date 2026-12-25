@@ -2,7 +2,7 @@
 /** PAPER SLIPS ON A LINE, one held out to you: choose one. The chosen one hangs lower, in gold, and swings when it is taken. */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { stepIn } from "./edge-words";
-import { cut, f1, seedOf, useSize } from "./hand";
+import { cut, f1, onSize, seedOf, useSize } from "./hand";
 import { play } from "./sound";
 import { cx, there, useReason, yields } from "./touch";
 
@@ -31,7 +31,7 @@ export function Pegs({ options, value, onPick, label, shown, disabled, why }: { 
       let d = ""; for (const [y, xs] of rows) { const Y = y + 13; let px = -16; d += `M${px} ${f1(Y - 5)}`; for (const x of xs.sort((a, b) => a - b)) { const sag = Math.min(9, (x - px) * 0.045); d += `Q${f1((px + x) / 2)} ${f1(Y + sag)} ${f1(x)} ${f1(Y)}`; px = x; } d += `Q${f1((px + w + 16) / 2)} ${f1(Y + Math.min(7, (w - px) * 0.04))} ${f1(w + 16)} ${f1(Y - 5)}`; }
       setLine((o) => (o.d === d && o.w === w && o.h === h ? o : { w, h, d }));
     };
-    read(); if (typeof ResizeObserver === "undefined") return; const o = new ResizeObserver(read); o.observe(el); return () => o.disconnect();
+    read(); return onSize(el, read);
   }, [options, value]);
 
   const off = options.map((o) => !!(disabled || o.disabled)), at = options.findIndex((o) => o.id === value), stop = at >= 0 && !off[at] ? at : Math.max(0, off.indexOf(false));

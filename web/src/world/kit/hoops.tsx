@@ -5,7 +5,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useCalm } from "./calm";
-import { Bounce, f1, move, rest } from "./hand";
+import { Bounce, f1, move, onSize, rest } from "./hand";
 import { useSaid } from "./said";
 import { play } from "./sound";
 import { plain, there } from "./touch";
@@ -25,7 +25,7 @@ export function Hoops({ steps, label }: { steps: { label: ReactNode; state: Hoop
     const el = list.current; if (!el) return;
     const read = (settled: boolean) => { const li = el.querySelectorAll<HTMLElement>(":scope>li"), one = li[Math.min(at, li.length - 1)]; if (!one) return; y.current.to = one.offsetTop + RING + (over ? 44 : -23); if (settled || calm || was.current === null || was.current < 0) { y.current.jump(); paint(); } else move(tick.current); };
     const moved = was.current !== at; read(!moved); if (moved && was.current !== null && at > was.current && !calm) play("whoosh"); was.current = at;
-    if (typeof ResizeObserver === "undefined") return; const o = new ResizeObserver(() => read(y.current.still)); o.observe(el); return () => o.disconnect();
+    return onSize(el, () => read(y.current.still));
   }, [at, over, calm, steps.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = tick.current; return () => rest(t); }, []);
   const now = at >= 0 && at < steps.length ? steps[at]! : over ? steps[steps.length - 1]! : null;

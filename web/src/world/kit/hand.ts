@@ -2,7 +2,7 @@
  * THE HAND THAT DRAWS EVERYTHING HERE: no two corners alike, no line quite straight, and the same thing always
  * drawn the same way twice (a seed, never chance), so nothing flickers when a page is drawn again.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 
 export const INK = "#120f12";
 
@@ -86,14 +86,18 @@ function beat(t: number) {
 export function move(m: Mover) { if (typeof requestAnimationFrame !== "function") return; movers.add(m); if (ticking) return; ticking = true; requestAnimationFrame((t) => { last = t - 16; beat(t); }); }
 export function rest(m: Mover) { movers.delete(m); }
 
+/** Again whenever the box changes, and when the letters themselves arrive: what was measured before was measured on other letters. */
+export function onSize(el: Element, read: () => void): () => void {
+  const o = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read), letters = el.ownerDocument.fonts as FontFaceSet | undefined;
+  o?.observe(el); letters?.addEventListener("loadingdone", read); return () => { o?.disconnect(); letters?.removeEventListener("loadingdone", read); };
+}
 /** How big a thing came out on the page. 0 until it is known (on the server, and in a test, it stays 0). */
 export function useSize<T extends Element>(): [RefObject<T | null>, { w: number; h: number }] {
   const ref = useRef<T>(null), [size, set] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
     const el = ref.current as unknown as HTMLElement | null; if (!el) return;
     const read = () => { const w = Math.round(el.offsetWidth || 0), h = Math.round(el.offsetHeight || 0); set((s) => (s.w === w && s.h === h ? s : { w, h })); };
-    read(); if (typeof ResizeObserver === "undefined") return;
-    const o = new ResizeObserver(read); o.observe(el); return () => o.disconnect();
+    read(); return onSize(el, read);
   }, []);
   return [ref, size];
 }
@@ -105,7 +109,12 @@ export function useAwake(): boolean { const [on, set] = useState(false); useEffe
 /** How wide each letter of the big face is, in ems: a word can then be fitted to its box before it is drawn. */
 const WIDE: Record<string, number> = {};
 for (const [w, letters] of [[0.6, "0"], [0.33, "1<>J×"], [0.51, "2hpq"], [0.5, "35b"], [0.62, "4P"], [0.56, "68Z"], [0.48, "7gy~"], [0.55, "9SL"], [0.17, " ’"], [0.25, "!l"], [0.19, "\""], [0.59, "#T"], [0.49, "$o"], [0.76, "%"], [0.73, "&HU"], [0.1, "'"], [0.28, "()j"], [0.21, "*,"], [0.36, "+="], [0.38, "-"], [0.22, ".:;·"], [0.39, "/rs\\"], [0.42, "?_"], [0.88, "@"], [0.67, "AV"], [0.64, "BXY"], [0.61, "C"], [0.71, "DOQ"], [0.57, "E"], [0.53, "F"], [0.66, "G"], [0.34, "I−t"], [0.7, "K"], [0.89, "M"], [0.74, "Nw"], [0.69, "R"], [1.04, "W"], [0.43, "ac"], [0.52, "dknu"], [0.45, "e"], [0.31, "f"], [0.27, "i"], [0.78, "m"], [0.47, "v"], [0.46, "x"], [0.4, "z"], [0.29, "“”"], [0.58, "–"], [0.68, "…"]] as const) for (const c of letters) WIDE[c] = w;
-/** Letters the big face does not have fall to the heavy hand face, or to the reader's own. */
-export function widthOf(text: string): number {
-  let n = 0; for (const c of text) { const k = c.codePointAt(0)!; n += WIDE[c] ?? WIDE[c.normalize("NFD")[0]!] ?? (k >= 0x2e80 ? 1 : k >= 0x0e00 && k < 0x0e80 ? 0.6 : 0.72); } return n;
+/** Letters the big face does not have come from another one, and are as wide there as they are: Cyrillic from the heavy hand face, the rest from the reader's own. */
+const other = (c: string) => { const k = c.codePointAt(0)!; return k >= 0x0e00 && k < 0x0e80 ? 0.42 : k >= 0xac00 && k < 0xd7b0 ? 0.9 : k >= 0x2e80 ? 1 : 0.68; };
+/** In two parts, for the stylesheet: `n` is made of letters of the big face, which grow by `--big-k` where another face stands in for it; `m` is made of all the others. */
+export function wideOf(text: string): { n: number; m: number } {
+  let n = 0, m = 0; for (const c of text) { const w = WIDE[c] ?? WIDE[c.normalize("NFD")[0]!]; if (w === undefined) m += /\p{M}/u.test(c) ? 0 : other(c); else n += w; } return { n, m };
 }
+export function widthOf(text: string): number { const { n, m } = wideOf(text); return n + m; }
+/** The same as style: `calc(var(--n)*var(--big-k) + var(--m))` is how many ems it takes. */
+export const wideStyle = (text: string, least = 0) => { const { n, m } = wideOf(text); return { "--n": Math.max(least - m, n).toFixed(2), "--m": m.toFixed(2) } as CSSProperties; };

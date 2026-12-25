@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement as h, Fragment } from "react";
+import { act, createElement as h, Fragment } from "react";
 import { testDom } from "@/terminal/test-dom";
-import { widthOf } from "./hand";
+import { widthOf, wideOf } from "./hand";
 import { Big, Gold, Say, Why } from "./say";
 import { Aside, Plate } from "./plate";
 import { Address, inFours } from "./address";
@@ -44,7 +44,13 @@ test("a sentence keeps its spaces, and a full stop stays with the gold word befo
   const d = testDom(); try {
     await d.render(h(Say, null, "I bought ", h(Gold, { key: 1, onPress: () => {}, children: "$5" }), " of ", h(Gold, { key: 2, onPress: () => {}, children: "Pepe" }), ".")); const s = d.container.querySelector("h1")!; assert.equal(s.textContent, "I bought $5 of Pepe."); const last = [...s.querySelectorAll(".mw-w")].at(-1)!; assert.equal(last.textContent, "Pepe."); assert.ok(last.querySelector("button"));
     await d.render(h(Say, { as: "h2", children: "今天早上我买了五美元的佩佩。" })); assert.equal(d.container.querySelector("h2")!.querySelector(".mw-w"), null, "letters without spaces stay free to break");
+    await d.render(h(Say, null, "今朝、", h(Gold, { key: 1, onPress: () => {}, children: "PEPE" }), "を買いました。")); assert.equal(d.container.querySelector("h1")!.textContent, "今朝、PEPEを買いました。"); assert.equal(d.container.querySelector(".mw-hold")!.textContent, "PEPEを", "but not between a drawn word and what belongs to it"); assert.equal(d.container.querySelector("button")!.textContent, "PEPE");
+    await d.render(h(Say, null, h(Gold, { key: 1, onPress: () => {}, children: "PEPE" }), "에서 샀어요.")); assert.equal(d.container.querySelector(".mw-hold")!.textContent, "PEPE에서"); assert.equal(d.container.querySelector("h1")!.textContent, "PEPE에서 샀어요.");
   } finally { await d.close(); }
+});
+
+test("letters the big face does not have are measured apart, because they do not grow with it", () => {
+  assert.deepEqual(wideOf("Buy $5").m, 0); assert.equal(wideOf("取引をまかせる").n, 0); assert.equal(wideOf("取引をまかせる").m, 7); const ru = wideOf("Да, 5 $"); assert.ok(ru.m > 1 && ru.n > 0.5, "a sign and a figure are the big face in every language"); assert.equal(widthOf("Да, 5 $"), ru.n + ru.m); assert.ok(Math.abs(widthOf("giao dịch") - widthOf("giao dich")) < 0.001, "a mark over a letter takes no room");
 });
 
 test("a long sentence is written smaller, never cut", async () => {
@@ -54,6 +60,12 @@ test("a long sentence is written smaller, never cut", async () => {
 test("a reason that is folded says that there is more, and opens", async () => {
   const d = testDom(); Object.defineProperties(d.dom.window.HTMLElement.prototype, { scrollHeight: { configurable: true, get: () => 90 }, clientHeight: { configurable: true, get: () => 46 } }); try {
     await d.render(h(Why, { lines: 2, children: "A long reason." })); const b = d.container.querySelector("button")!; assert.equal(b.textContent, "more"); assert.equal(b.getAttribute("aria-expanded"), "false"); await d.click("more"); assert.equal(d.container.querySelector("button")!.textContent, "less"); assert.equal(d.container.querySelector("[data-fold]"), null);
+  } finally { await d.close(); }
+});
+
+test("what was measured on other letters is measured again when the real ones arrive", async () => {
+  const d = testDom(); let high = 46; const { HTMLElement: El, EventTarget: Target, Event: Ev } = d.dom.window, fonts = new Target(); Object.defineProperties(El.prototype, { scrollHeight: { configurable: true, get: () => high }, clientHeight: { configurable: true, get: () => 46 } }); Object.defineProperty(d.dom.window.document, "fonts", { configurable: true, value: fonts }); try {
+    await d.render(h(Why, { lines: 2, children: "A reason that fits in two lines of the letters that came first." })); assert.equal(d.container.querySelector("button"), null); high = 70; await act(async () => { fonts.dispatchEvent(new Ev("loadingdone")); }); assert.equal(d.container.querySelector("button")!.textContent, "more");
   } finally { await d.close(); }
 });
 

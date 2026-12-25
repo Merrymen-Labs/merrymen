@@ -7,7 +7,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { useCalm } from "./calm";
-import { Bounce, clamp, f1, move, rest, ruled, useLatest } from "./hand";
+import { Bounce, clamp, f1, move, onSize, rest, ruled, useLatest } from "./hand";
 import { useSaid } from "./said";
 import { play } from "./sound";
 import { Touch, cx } from "./touch";
@@ -45,7 +45,7 @@ export function Quill({ value, onChange, label, placeholder, max, lines, secret,
     if (!h.seen || latest.current.calm) { h.seen = !!wide; h.x.jump(); h.y.jump(); h.r.jump(); paint(); return; } h.r.v += kick; move(tick.current);
   };
   useLayoutEffect(() => { aim(); }); useEffect(() => { const t = tick.current; return () => rest(t); }, []);
-  useEffect(() => { const f = el.current; if (!f || typeof ResizeObserver === "undefined") return; const o = new ResizeObserver(() => aim()); o.observe(f); return () => o.disconnect(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const f = el.current; return f ? onSize(f, () => aim()) : undefined; }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const said1 = (f: Field) => { if (disabled) return; const t = f.value; at.current.text = t; mark(f); if (secret) setCount([...t].length); play("scratch"); onChange(t); aim(((t.length % 3) - 1) * 70 + 24); };
   const length = secret ? count : [...value].length, left = max ? max - length : null, empty = secret ? count === 0 : value.trim() === "", send = () => { if (!onSend || empty || disabled || busy) return; play("whoosh"); onSend(); };

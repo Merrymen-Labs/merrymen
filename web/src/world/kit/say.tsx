@@ -2,7 +2,7 @@
 /** WHAT IS SAID IN BIG LETTERS: the number, the sentence, its reason, and the gold words in it that can be touched. */
 import { Children, Fragment, isValidElement, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useCalm } from "./calm";
-import { widthOf } from "./hand";
+import { onSize, widthOf, wideOf } from "./hand";
 import { useSaid } from "./said";
 import { Touch, cx, plain } from "./touch";
 
@@ -22,13 +22,13 @@ export function Big({ children, onPress, label, tone = "money", roll, size }: { 
   const calm = useCalm(), text = children, money = tone === "money", [was, setWas] = useState<{ now: string; old: string | null; n: number }>({ now: text, old: null, n: 0 });
   if (was.now !== text) setWas({ now: text, old: roll && !calm ? was.now : null, n: was.n + 1 });
   useEffect(() => { if (was.old === null) return; const t = setTimeout(() => setWas((w) => ({ ...w, old: null })), 900); return () => clearTimeout(t); }, [was]);
-  const letters = [...text], old = was.now === text && was.old !== null ? [...was.old] : null, wide = letters.reduce((s, c) => s + (money ? cell(c) : widthOf(c)) - 0.012, 0) + 0.08;
+  const letters = [...text], old = was.now === text && was.old !== null ? [...was.old] : null, { n: known, m: strange } = wideOf(text), wide = (money ? letters.reduce((s, c) => s + cell(c), 0) : known) - letters.length * 0.012 + 0.08;
   const drawn = <span className="mw-big-in" aria-hidden="true">{money ? letters.map((c, i) => {
     // Units stay under units: compare from the right.
     const before = old?.[i + old.length - letters.length], turned = old !== null && before !== undefined && before !== c && /\d/.test(c) && /\d/.test(before);
     return <span key={`${letters.length - i}.${turned ? was.n : 0}`} className={/\d/.test(c) ? "mw-n" : /[.,:]/.test(c) ? "mw-p" : undefined} data-was={turned ? before : undefined} style={turned ? ({ "--i": letters.length - i } as CSSProperties) : undefined}><span>{c}</span></span>;
   }) : text}</span>;
-  const style = { "--n": wide.toFixed(3), ...(size ? { "--big-max": `${size}px` } : {}) } as CSSProperties;
+  const style = { "--n": wide.toFixed(3), "--m": money ? 0 : strange.toFixed(2), ...(size ? { "--big-max": `${size}px` } : {}) } as CSSProperties;
   return <div className={cx("mw-big", money ? "mw-money" : "mw-name")} style={style}>{onPress ? <Touch onPress={onPress} label={label} className="mw-big-tap">{drawn}</Touch> : <p className="mw-big-tap"><span className="mw-sr">{label}</span>{drawn}</p>}</div>;
 }
 
@@ -42,9 +42,14 @@ function pieces(node: ReactNode): Piece[] {
     return [{ word: true, node: c, made: true }];
   });
 }
+/** The same for letters written without spaces: the little word after a drawn one (を, は, 를) stays on its line. */
+const TAIL = /^[\p{P}\p{Script=Hiragana}\p{Script=Hangul}]{1,4}/u;
+function clung(node: ReactNode): ReactNode {
+  const out: ReactNode[] = []; Children.toArray(node).forEach((c, i, all) => { const t = typeof c === "string" && i > 0 && typeof all[i - 1] !== "string" ? TAIL.exec(c)?.[0] : undefined; if (!t) { out.push(c); return; } out[out.length - 1] = <span key={`t${i}`} className="mw-hold">{all[i - 1]}{t}</span>; out.push((c as string).slice(t.length)); }); return out;
+}
 /** A full stop never starts a line: what touches a drawn word stays with it. `all` makes every word a thing of its own. */
 function together(node: ReactNode, all: boolean): ReactNode {
-  if (CLOSE.test(plain(node))) return node; const out: ReactNode[] = []; let run: Piece[] = [], n = 0;
+  if (CLOSE.test(plain(node))) return clung(node); const out: ReactNode[] = []; let run: Piece[] = [], n = 0;
   const flush = () => { if (!run.length) return; const k = out.length, kids = run.map((p, i) => <Fragment key={i}>{p.node}</Fragment>); out.push(all || (run.length > 1 && run.some((p) => p.made)) ? <span key={k} className="mw-w" style={{ "--i": n } as CSSProperties}>{kids}</span> : <Fragment key={k}>{kids}</Fragment>); n++; run = []; };
   for (const p of pieces(node)) if (p.word) run.push(p); else { flush(); out.push(" "); } flush(); return out;
 }
@@ -60,7 +65,7 @@ export function Why({ children, lines, quiet, id }: { children: ReactNode; lines
   const said = useSaid(), ref = useRef<HTMLDivElement>(null), [open, setOpen] = useState(false), [long, setLong] = useState(false);
   useLayoutEffect(() => {
     const el = ref.current; if (!el || !lines) return; const look = () => { if (!el.hasAttribute("data-open")) setLong(el.scrollHeight - el.clientHeight > 3); };
-    look(); if (typeof ResizeObserver === "undefined") return; const o = new ResizeObserver(look); o.observe(el); return () => o.disconnect();
+    look(); return onSize(el, look);
   }, [lines, children]);
   return <div className={cx("mw-why", quiet && "mw-quiet")}>
     <div ref={ref} id={id} className="mw-why-in" data-open={open ? "" : undefined} style={lines && !open ? ({ "--lines": lines } as CSSProperties) : undefined} data-fold={lines && !open ? "" : undefined}

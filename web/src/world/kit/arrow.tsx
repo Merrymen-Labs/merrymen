@@ -9,7 +9,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { parseAmount } from "@/lib/parse-amount";
 import { useCalm } from "./calm";
-import { Bounce, clamp, f1, move, rest, useLatest, useSize, widthOf } from "./hand";
+import { Bounce, clamp, f1, move, rest, useLatest, useSize, wideOf } from "./hand";
 import { useSaid } from "./said";
 import { play } from "./sound";
 import { buzz, cx, useReason, yields } from "./touch";
@@ -69,10 +69,10 @@ export function Arrow({ value, stops, onChange, format, label, min, max, other, 
   // Changed from outside (a notch, a reset): what was typed before no longer stands.
   useEffect(() => { if (read && (read.ok ? value !== read.value : value !== null)) setAsked(null); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   const wrong = !read || read.ok || read.reason === "empty" ? null : read.reason === "out-of-range" ? said(tooSmall(asked!, rule) ? "tooSmall" : "tooBig", format(tooSmall(asked!, rule) ? read.min : read.max)) : read.reason === "ambiguous" ? said("which") : said("badNumber");
-  const wide = Math.max(0.6, ...stops.map((s) => widthOf(format(s)))) * Math.max(1, n), over = !disabled && offs.some(Boolean), first = offs.indexOf(false);
+  const wide = stops.map((s) => wideOf(format(s))).reduce((a, b) => (b.n + b.m > a.n + a.m ? b : a), { n: 0.6, m: 0 }), over = !disabled && offs.some(Boolean), first = offs.indexOf(false);
 
   return <div className={cx("mw-arrow-box", disabled && "mw-off")}>
-    <div ref={(el) => { ref.current = el; box.current = el; }} className="mw-arrow" role="radiogroup" aria-label={label} aria-describedby={id} aria-disabled={disabled || undefined} style={{ "--n": wide.toFixed(2), gridTemplateColumns: `repeat(${Math.max(1, n)},1fr)` } as CSSProperties} onKeyDown={onKey} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClickCapture={(e) => { if (it.current.eat) { it.current.eat = false; e.stopPropagation(); e.preventDefault(); } }}>
+    <div ref={(el) => { ref.current = el; box.current = el; }} className="mw-arrow" role="radiogroup" aria-label={label} aria-describedby={id} aria-disabled={disabled || undefined} style={{ "--n": (wide.n * Math.max(1, n)).toFixed(2), "--m": (wide.m * Math.max(1, n)).toFixed(2), gridTemplateColumns: `repeat(${Math.max(1, n)},1fr)` } as CSSProperties} onKeyDown={onKey} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClickCapture={(e) => { if (it.current.eat) { it.current.eat = false; e.stopPropagation(); e.preventDefault(); } }}>
       <svg className="mw-art" viewBox={`0 0 ${w} 86`} width={w} height={86} aria-hidden="true" focusable="false"><g ref={body} fill="none" strokeLinecap="round" strokeLinejoin="round">
         <path d={`M${x0} 62H${x1}`} stroke="#120f12" strokeWidth={13} /><path d={`M${x0} 62H${x1}`} stroke="#a8703c" strokeWidth={6.5} /><path d={`M${x0 + 14} 60.6H${x1 - 10}`} stroke="#c98f55" strokeWidth={1.8} />
         <g ref={gold} style={{ opacity: 0 }}><path d="M0 0H100" vectorEffect="non-scaling-stroke" stroke="#ffc93c" strokeWidth={6.5} /></g>

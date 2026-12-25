@@ -16,27 +16,29 @@ test("it is one ordinary button, named by its own words and nothing else", async
 
 test("it hears nothing until it is strung, and then fires once for one press", async () => {
   const d = testDom(); let n = 0; try {
-    await d.render(h(Bow, { onDraw: () => { n++; }, deafMs: 60, children: "Yes" }));
+    await d.render(h(Bow, { onDraw: () => { n++; }, deafMs: 300, children: "Yes" }));
     await tap(d.dom, one(d.container)); assert.equal(n, 0, "a tap that came too early"); await d.click("Yes"); assert.equal(n, 0, "a screen reader's press that came too early");
-    await wait(90); await tap(d.dom, one(d.container)); assert.equal(n, 1); await wait(200); assert.equal(n, 1, "the click after the release is the same press");
+    await wait(340); await tap(d.dom, one(d.container)); assert.equal(n, 1); await wait(200); assert.equal(n, 1, "the click after the release is the same press");
   } finally { await d.close(); }
 });
 
 test("a finger that came down before it was ready did not mean it, however late it is lifted", async () => {
   const d = testDom(); let n = 0; try {
-    await d.render(h(Bow, { onDraw: () => { n++; }, deafMs: 60, children: "Yes" })); await pointer(d.dom, one(d.container), "pointerdown"); await wait(90); await pointer(d.dom, one(d.container), "pointerup"); await pointer(d.dom, one(d.container), "click"); await wait(180); assert.equal(n, 0);
+    await d.render(h(Bow, { onDraw: () => { n++; }, deafMs: 300, children: "Yes" })); await pointer(d.dom, one(d.container), "pointerdown"); await wait(340); await pointer(d.dom, one(d.container), "pointerup"); await pointer(d.dom, one(d.container), "click"); await wait(180); assert.equal(n, 0);
   } finally { await d.close(); }
 });
 
 test("new words make it deaf again", async () => {
-  const d = testDom(); let n = 0; const draw = (t: string) => d.render(h(Bow, { onDraw: () => { n++; }, deafMs: 60, children: t })); try {
-    await draw("Buy $5"); await wait(90); await draw("Buy $50"); await d.click("Buy $50"); assert.equal(n, 0); await wait(90); await d.click("Buy $50"); assert.equal(n, 1);
+  const d = testDom(); let n = 0; const draw = (t: string) => d.render(h(Bow, { onDraw: () => { n++; }, deafMs: 300, children: t })); try {
+    await draw("Buy $5"); await wait(340); await draw("Buy $50"); await d.click("Buy $50"); assert.equal(n, 0); await wait(340); await d.click("Buy $50"); assert.equal(n, 1);
   } finally { await d.close(); }
 });
 
 test("words that change under the finger are not what the finger said yes to", async () => {
   const d = testDom(); let n = 0; const draw = (t: string) => d.render(h(Bow, { onDraw: () => { n++; }, deafMs: 60, children: t })); try {
     await draw("Buy $5"); await wait(90); await pointer(d.dom, one(d.container), "pointerdown"); await draw("Buy $50"); await pointer(d.dom, one(d.container), "pointerup"); await pointer(d.dom, one(d.container), "click"); await wait(180); assert.equal(n, 0);
+    await pointer(d.dom, one(d.container), "pointerdown"); await draw("Buy $500"); await wait(90); await pointer(d.dom, one(d.container), "pointerup"); await pointer(d.dom, one(d.container), "click"); await wait(180); assert.equal(n, 0, "however long it stays down");
+    await key(d.dom, one(d.container), "keydown", "Enter"); await draw("Buy $5000"); await wait(90); await key(d.dom, one(d.container), "keyup", "Enter"); assert.equal(n, 0, "nor a key that is held"); await key(d.dom, one(d.container), "keydown", "Enter"); await key(d.dom, one(d.container), "keyup", "Enter"); assert.equal(n, 1, "and the next press is meant");
   } finally { await d.close(); }
 });
 

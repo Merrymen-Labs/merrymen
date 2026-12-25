@@ -8,7 +8,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { useCalm, useDeaf } from "./calm";
-import { Bounce, clamp, f1, move, rest, useLatest, useSize, widthOf } from "./hand";
+import { Bounce, clamp, f1, move, rest, useLatest, useSize, wideStyle } from "./hand";
 import { play } from "./sound";
 import { buzz, cx, plain, useReason } from "./touch";
 
@@ -17,7 +17,7 @@ const INKED = { fill: "none", strokeLinecap: "round", strokeLinejoin: "round" } 
 type Parts = Record<"limbL" | "limbR" | "nockL" | "nockR" | "halfL" | "halfR" | "arc" | "arrow", SVGGElement | null>;
 
 export function Bow({ children, onDraw, busy, disabled, why, deafMs = 1000, tone = "hill", small }: { children: ReactNode; onDraw: () => void | Promise<void>; busy?: boolean; disabled?: boolean; why?: ReactNode; deafMs?: number; tone?: "hill" | "paper"; small?: boolean }) {
-  const calm = useCalm(), text = plain(children), deaf = useDeaf(deafMs, `${text}|${!!disabled}|${!!busy}`), [ref, { w: w0, h: h0 }] = useSize<HTMLButtonElement>(), { id, reason } = useReason(disabled, why);
+  const calm = useCalm(), text = plain(children), words = `${text}|${!!disabled}|${!!busy}`, deaf = useDeaf(deafMs, words), [ref, { w: w0, h: h0 }] = useSize<HTMLButtonElement>(), { id, reason } = useReason(disabled, why);
   const w = w0 || 264, h = h0 || (small ? 66 : 74), y = h - (small ? 10 : 12), m = w / 2, g = small ? 9 : 11, l = small ? 9 : 11, r = w - l, fat = small ? 0.8 : 1;
   const parts = useRef<Parts>({ limbL: null, limbR: null, nockL: null, nockR: null, halfL: null, halfR: null, arc: null, arrow: null });
   const now = useLatest({ onDraw, deaf, busy: !!busy, off: !!disabled, calm, w, y, m, g, l, r, small });
@@ -28,7 +28,7 @@ export function Bow({ children, onDraw, busy, disabled, why, deafMs = 1000, tone
     // A string pressed quite flat would not be drawn at all, so nothing is ever scaled to nothing.
     const some = (v: number) => (Math.abs(v) < 0.004 ? 0.004 : v), set = (k: keyof Parts, v: string, o?: number) => { const el = P[k]; if (!el) return; el.setAttribute("transform", v); if (o !== undefined) el.style.opacity = String(Math.round(o * 100) / 100); };
     set("limbL", `rotate(${(-turn).toFixed(2)} ${q.m} ${q.g})`); set("nockL", `rotate(${(-turn).toFixed(2)} ${q.m} ${q.g})`); set("limbR", `rotate(${turn.toFixed(2)} ${q.m} ${q.g})`); set("nockR", `rotate(${turn.toFixed(2)} ${q.m} ${q.g})`);
-    const held = s.down || q.busy || q.deaf, x = lx + (rx - lx) * s.at.x, n = (v: number) => v.toFixed(4);
+    const held = ((s.down || q.busy) && !q.calm) || q.deaf, x = lx + (rx - lx) * s.at.x, n = (v: number) => v.toFixed(4);
     set("halfL", `matrix(${n(some((x - lx) / 100))} ${n(p / 100)} 0 1 ${f1(lx)} ${f1(ly)})`, held && !q.off ? 1 : 0); set("halfR", `matrix(${n(some((rx - x) / 100))} ${n(-p / 100)} 0 1 ${f1(rx)} ${f1(ly)})`, held && !q.off ? 1 : 0);
     // Let go, a string is a wave. Without an owner's leave it hangs loose.
     set("arc", `matrix(${n((rx - lx) / 100)} 0 0 ${n(some((q.off ? 9 : p) / 10))} ${f1(lx)} ${f1(ly)})`, held && !q.off ? 0 : 1);
@@ -51,6 +51,8 @@ export function Bow({ children, onDraw, busy, disabled, why, deafMs = 1000, tone
     const s = it.current; s.down = false; s.pull.to = 0; if (shot) { s.pull.w = 62; s.pull.z = 0.07; s.fly = 0; s.pull.x = Math.max(16, s.pull.x); play("twang", 0.8); buzz(12); } else { s.pull.w = 20; s.pull.z = 0.8; }
     const el = ref.current; if (el) { delete el.dataset.down; if (shot) { el.dataset.shot = ""; setTimeout(() => { delete el.dataset.shot; }, 440); } } wake();
   };
+  // Words that change under a finger or a held key are not what it said yes to, however long it then stays down.
+  const read = useRef(words); useLayoutEffect(() => { if (read.current === words) return; read.current = words; const s = it.current; if (s.from === 1 || s.key) { s.from = -1; s.key = ""; loose(false); } });
   const ready = () => { const q = now.current; return !q.off && !q.busy && !q.deaf && !it.current.locked; };
   const fire = () => {
     const s = it.current; clearTimeout(s.owed); s.owed = 0; if (!ready()) return; s.locked = true; const t = Date.now(), open = () => { setTimeout(() => { s.locked = false; }, Math.max(0, 700 - (Date.now() - t))); };
@@ -88,15 +90,15 @@ export function Bow({ children, onDraw, busy, disabled, why, deafMs = 1000, tone
 
   const wood = (d: string) => <><path d={d} {...INKED} stroke="#120f12" strokeWidth={15 * fat} /><path d={d} {...INKED} stroke="#a8703c" strokeWidth={8 * fat} /><path d={d} {...INKED} stroke="#c98f55" strokeWidth={2.6 * fat} /></>;
   // One limb, seen from the grip to the nock. The other is the same limb in a mirror.
-  const limb = (k: 1 | -1) => { const X = (v: number) => f1(k > 0 ? l + v : r - v), s = small ? 13 : 20; return { end: `M${X(-5)} ${y - 15 * fat}C${X(-9)} ${y - 4} ${X(-2)} ${y + 3} ${X(5)} ${y - 9}`, arch: `C${X(s)} ${small ? 14 : 21} ${X(w * (small ? 0.2 : 0.23))} ${small ? 5 : 6} ${f1(m)} ${g}` }; }, A = limb(1), B = limb(-1), left = A.end + A.arch, right = B.end + B.arch;
+  const limb = (k: 1 | -1) => { const X = (v: number) => f1(k > 0 ? l + v : r - v), s = small ? 13 : 20; return { end: `M${X(-5)} ${y - 15 * fat}C${X(-9)} ${y - 4} ${X(-2)} ${y + 3} ${X(5)} ${y - 9}`, arch: `C${X(s)} ${small ? 14 : 21} ${X(w * (small ? 0.2 : 0.23))} ${small ? 5 : 6} ${f1(m)} ${g}`, down: `C${X(w * (small ? 0.2 : 0.23))} ${small ? 5 : 6} ${X(s)} ${small ? 14 : 21} ${X(5)} ${y - 9}` }; }, A = limb(1), B = limb(-1), left = A.end + A.arch, right = B.end + B.arch;
   const cord = (d: string, c?: string) => <><path className={c} d={d} {...INKED} vectorEffect="non-scaling-stroke" stroke="#120f12" strokeWidth={7} /><path className={c} d={d} {...INKED} vectorEffect="non-scaling-stroke" stroke="#ffc93c" strokeWidth={3.4} /></>;
   const part = (k: keyof Parts) => (el: SVGGElement | null) => { parts.current[k] = el; };
   return <div className={cx("mw-bow-box", small && "mw-bow-small")} data-tone={tone}>
     <button ref={ref} type="button" className="mw-bow" aria-disabled={disabled || busy || undefined} aria-busy={busy || undefined} aria-describedby={id} data-deaf={deaf && !disabled && !busy ? "" : undefined} data-off={disabled ? "" : undefined} data-busy={busy ? "" : undefined}
-      style={{ "--n": Math.max(1, widthOf(text)).toFixed(2), "--deaf": `${deafMs}ms` } as CSSProperties} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClick={onClick} onKeyDown={onKeyDown} onKeyUp={onKeyUp}
+      style={{ ...wideStyle(text, 1), "--deaf": `${deafMs}ms` } as CSSProperties} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClick={onClick} onKeyDown={onKeyDown} onKeyUp={onKeyUp}
       onBlur={() => { const s = it.current; if (s.key) { s.key = ""; loose(false); } }} onContextMenu={(e) => { if (it.current.from === 1) { it.current.far = true; e.preventDefault(); } }}>
       <svg className="mw-bow-art" viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden="true" focusable="false">
-        <path className="mw-bow-fill" d={`M${l} ${y}L${l + 5} ${y - 9}${A.arch}L${r - 5} ${y - 9}L${r} ${y}ZM${r - 5} ${y - 9}${B.arch}L${l + 5} ${y - 9}Z`} fill="#ffc93c" />
+        <path className="mw-bow-fill" d={`M${l} ${y}L${l + 5} ${y - 9}${A.arch}${B.down}L${r} ${y}Z`} fill="#ffc93c" />
         <g ref={part("limbL")}>{wood(left)}</g><g ref={part("limbR")}>{wood(right)}</g>
         <g ref={part("arrow")} style={{ opacity: 0 }}><path d="M0 -2V-82" stroke="#120f12" strokeWidth={8.5} strokeLinecap="round" /><path d="M0 -2V-82" stroke="#c98f55" strokeWidth={3.6} strokeLinecap="round" /><path d="M-1.5 -5L-8 -1V-14L-1.5 -22Z" fill="#e8394a" stroke="#120f12" strokeWidth={2.6} strokeLinejoin="round" /><path d="M1.5 -5L8 -1V-14L1.5 -22Z" fill="#fff6e6" stroke="#120f12" strokeWidth={2.6} strokeLinejoin="round" /><path d="M0 -102L8 -79L0 -84L-8 -79Z" fill="#dfe6ee" stroke="#120f12" strokeWidth={3} strokeLinejoin="round" /></g>
         <g ref={part("arc")} className="mw-cord">{cord("M0 0Q50 20 100 0")}</g><g ref={part("halfL")} className="mw-cord">{cord("M0 0H100", "mw-half")}</g><g ref={part("halfR")} className="mw-cord">{cord("M0 0H-100", "mw-half")}</g>
