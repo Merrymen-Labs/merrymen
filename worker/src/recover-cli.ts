@@ -51,8 +51,9 @@ async function main() {
   const cfg = resolveConfig();
   const chain = chainForId(chainId);
   const rpcUrl = chainId === robinhoodChain.id ? cfg.rpcMainnet : cfg.rpcTestnet;
-  // The vault for new coins, by the wallet's own permission (cli/bin.mjs).
-  const newCoinVault = purpose === "spot" ? { vault: process.env.MERRYMEN_RECOVER_NEW_COIN_VAULT, factory: process.env.MERRYMEN_RECOVER_NEW_COIN_FACTORY } : undefined;
+  // The vault for new coins, by the wallet's own permission, and for a sweep what its owner was shown there (cli/bin.mjs).
+  const shown = (process.env.MERRYMEN_RECOVER_NEW_COINS ?? "").split(",").filter(Boolean);
+  const newCoinVault = purpose === "spot" ? { vault: process.env.MERRYMEN_RECOVER_NEW_COIN_VAULT, factory: process.env.MERRYMEN_RECOVER_NEW_COIN_FACTORY, shown } : undefined;
 
   try {
     if (mode === "plan") {
@@ -187,6 +188,7 @@ async function main() {
       say("  left behind (they refused to transfer):");
       for (const sk of res.skipped) say(`    • ${sk.symbol}: ${sk.reason}`);
     }
+    if (res.unreadable.length) say(`  could not be read this time, so it was left where it is: ${res.unreadable.join(", ")}. Run this again for it.`);
     if (res.nativeSweptWei > 0n) {
       say(`  ✓ also swept ${(Number(res.nativeSweptWei) / 1e18).toFixed(6)} ETH ` +
           `(${(Number(res.nativeReservedWei) / 1e18).toFixed(6)} left to pay for this op)`);

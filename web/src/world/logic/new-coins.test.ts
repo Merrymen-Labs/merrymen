@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { GRANT_TRENCHER } from "@merrymen/core";
 import { TRENCHER_FACTORY } from "@/lib/trencher-permission";
-import { NEW_COIN_VAULT, newCoinsAt, newCoinsFound, ofNewCoins, withUnlooked, type NewCoins } from "./new-coins";
+import { NEW_COIN_VAULT, newCoinsAt, newCoinsFound, ofNewCoins, withShown, withUnlooked, type NewCoins } from "./new-coins";
 
 const ACCOUNT = `0x${"a1".repeat(20)}`, ELSEWHERE = `0x${"b2".repeat(20)}`, VAULT = `0x${"f4".repeat(20)}`, OTHER = `0x${"f5".repeat(20)}`, FACTORY = `0x${"fa".repeat(20)}`;
 const names = (vault: string, more = {}) => ({ smartAccount: ACCOUNT, chainId: 4663, grantFeatures: [GRANT_TRENCHER], trencherVaultAddress: vault, trencherFactoryAddress: FACTORY, ...more });
@@ -50,6 +50,13 @@ describe("what was found", () => {
 });
 
 describe("what was shown and could not be looked for when it was sent", () => {
+  it("is told to the engine by its tokens, and only where somebody looks at all", () => {
+    const wallet = { smartAccount: ACCOUNT as `0x${string}`, chainId: 4663 }, at = { vault: VAULT, factory: FACTORY };
+    assert.deepEqual(withShown({ ...wallet, newCoinVault: at }, [{ token: ELSEWHERE, symbol: "A", amount: "1" }]).newCoinVault, { ...at, shown: [ELSEWHERE] });
+    assert.deepEqual(withShown({ ...wallet, newCoinVault: at }, []).newCoinVault, { ...at, shown: [] });
+    assert.deepEqual(withShown(wallet, []), wallet);
+  });
+
   const shown: NewCoins = { vault: VAULT, note: null, holdings: [{ token: ELSEWHERE, symbol: "0xb2b2…b2b2", amount: "5" }, { token: OTHER, symbol: "USDG", amount: "2" }] };
   const left = (unreadable?: string[], skipped?: { symbol: string; reason: string }[], was: NewCoins | null | undefined = shown) => withUnlooked({ txHash: "0x1", unreadable, skipped }, was).skipped;
 

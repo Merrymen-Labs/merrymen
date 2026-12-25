@@ -1289,6 +1289,8 @@ function runRecoverChild(mode, { ownerKey, to, chainId, expect, purpose, newCoin
       // Where this wallet's new coins lie, as its permission names it.
       MERRYMEN_RECOVER_NEW_COIN_VAULT: newCoinVault?.vault ?? "",
       MERRYMEN_RECOVER_NEW_COIN_FACTORY: newCoinVault?.factory ?? "",
+      // And which ones its owner was shown there: where one cannot be read again, the ETH that fetches it stays.
+      MERRYMEN_RECOVER_NEW_COINS: (newCoinVault?.shown ?? []).join(","),
     };
     const child = toolSpawn(localBin("tsx"), [RECOVER_CLI, mode, to, String(chainId)], { cwd: ROOT, env });
     let out = "";
@@ -1531,7 +1533,7 @@ async function recover() {
   }
 
   console.log(dim("\n  signing the recovery op with your owner key…\n"));
-  const done = await runRecoverChild("sweep", { ownerKey, to, chainId, expect, purpose, newCoinVault });
+  const done = await runRecoverChild("sweep", { ownerKey, to, chainId, expect, purpose, newCoinVault: { ...newCoinVault, shown: newCoins.map((h) => h.token) } });
   if (done.result?.ok && done.result.txHash) {
     const base = EXPLORER[chainId] ?? EXPLORER[4663];
     console.log(`\n  ${green("✓")} ${bold("recovered.")} ${list} → ${to}`);

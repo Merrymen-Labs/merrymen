@@ -176,7 +176,7 @@ export interface RecoverPlan {
    * it into the account first. `vault` is null when it could not be found out,
    * and `note` says what the list may be missing.
    */
-  newCoinVault?: { vault: Address | null; holdings: TokenBalance[]; note: string | null } | null;
+  newCoinVault?: { vault: Address | null; holdings: TokenBalance[]; note: string | null; /** The coins there whose balance did not come back. */ unread?: Address[] } | null;
 }
 
 export interface RecoverResult extends RecoverPlan {
@@ -790,10 +790,11 @@ export async function planRecovery(opts: {
       newCoinVault = { vault: null, holdings: [], note: found.why };
       unreadable.push("the vault for new coins");
     } else {
-      for (const symbol of found.unread) unreadable.push(`${symbol} in the vault for new coins`);
+      for (const { symbol } of found.unread) unreadable.push(`${symbol} in the vault for new coins`);
       newCoinVault = {
         vault: found.vault,
-        note: found.unread.length > 0 ? `could not read ${found.unread.join(", ")} there, so this list may be short` : null,
+        note: found.unread.length > 0 ? `could not read ${found.unread.map((c) => c.symbol).join(", ")} there, so this list may be short` : null,
+        unread: found.unread.map((c) => c.token),
         holdings: found.coins.map((c) => ({
           symbol: c.symbol,
           address: c.token,
@@ -940,8 +941,12 @@ export async function recoverFunds(opts: {
    * Where to look for the vault for new coins (as in planRecovery). What lies
    * there is brought into the account before the transfers. A coin that cannot
    * be is left where it is and named in `skipped`; it stops nothing else.
+   *
+   * `shown`: the tokens its owner was shown there. When nobody can say any more
+   * whether one of them is there, the ETH stays with it, because fetching it is
+   * paid with that ETH. Left out, or empty: the owner was shown none.
    */
-  newCoinVault?: NewCoinVaultAt;
+  newCoinVault?: NewCoinVaultAt & { shown?: readonly string[] };
   /** How long a step that was sent is waited for, milliseconds. */
   waitMs?: number;
 }): Promise<RecoverResult> {
@@ -994,6 +999,10 @@ export async function recoverFunds(opts: {
   // positions was told their account was empty by the one command that exists
   // to get money out.
   const newCoins = plan.newCoinVault?.vault ? plan.newCoinVault : null;
+  // SHOWN, AND NOW NOBODY CAN SAY whether it is there. A vault that was read a
+  // moment ago does not cease to be, so "there is none" is no answer either.
+  const unheard = (opts.newCoinVault?.shown ?? []).filter((t) => !newCoins || newCoins.unread?.some((u) => u.toLowerCase() === t.toLowerCase()));
+  if (unheard.length > 0 && plan.newCoinVault === null) plan.unreadable.push("the vault for new coins");
   if (plan.balances.length === 0 && nativeSweptWei === 0n && plan.classHoldings.length === 0 && !newCoins?.holdings.length) {
     return { ...plan, txHash: null, to: opts.to, skipped: [], nativeSweptWei: 0n, nativeReservedWei };
   }
@@ -1047,7 +1056,7 @@ export async function recoverFunds(opts: {
     publicClient.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [who] }).then((v) => v as bigint, () => null);
   const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
   /** Something is left that another try can bring, and that try is paid with this ETH: it stays. */
-  let keepGas = false;
+  let keepGas = unheard.length > 0;
 
   /**
    * What became of an operation that was sent, null when nobody could say in

@@ -37,7 +37,7 @@ export interface VaultCoin {
 export type NewCoinVault =
   | { kind: "none" }
   /** `unread`: tokens the vault lists whose balance did not come back. */
-  | { kind: "read"; vault: Address; coins: VaultCoin[]; unread: string[] }
+  | { kind: "read"; vault: Address; coins: VaultCoin[]; unread: Pick<VaultCoin, "token" | "symbol">[] }
   | { kind: "unread"; why: string };
 
 const addressOf = (a: string | null | undefined): Address | null =>
@@ -59,11 +59,11 @@ export async function readNewCoinVault(
     const listed = await client.readContract({ address: vault, abi: TRENCHER_VAULT_ABI, functionName: "tokens" });
     // The dollar is in no list of the vault's: it is there only when a sale left it behind.
     const tokens = [...new Set([CASH.USDG as string, ...listed].map((t) => t.toLowerCase()))] as Address[];
-    const coins: VaultCoin[] = [], unread: string[] = [];
+    const coins: VaultCoin[] = [], unread: Pick<VaultCoin, "token" | "symbol">[] = [];
     const look = async (token: Address) => {
       const cash = token === CASH.USDG.toLowerCase(), symbol = cash ? "USDG" : shortAddress(token);
       const raw = await client.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [vault] }).catch(() => null);
-      if (raw === null) return void unread.push(symbol);
+      if (raw === null) return void unread.push({ token, symbol });
       if (raw === 0n) return;
       const said = cash ? USDG_DECIMALS : await client.readContract({ address: token, abi: erc20Abi, functionName: "decimals" }).then(Number, () => null);
       coins.push({ token, symbol, raw, decimals: said !== null && Number.isInteger(said) && said >= 0 && said <= 36 ? said : null });

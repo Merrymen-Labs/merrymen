@@ -19,7 +19,7 @@ import { trustedSavedGrant } from "@/lib/saved-grant-binding";
 import { accountOfSigner } from "./account-of-signer";
 import { forgetOut, leaveOut } from "./left-out";
 import { mayHaveGone } from "./may-have-gone";
-import { newCoinsAt, newCoinsFound, ofNewCoins, withUnlooked, type NewCoins } from "./new-coins";
+import { newCoinsAt, newCoinsFound, ofNewCoins, withShown, withUnlooked, type NewCoins } from "./new-coins";
 import { whoSigns, type Hand, type KnownAccount } from "./who-signs";
 
 export interface Balance {
@@ -539,7 +539,7 @@ export function useRecover({
             }
           : undefined;
       leaveOut(smartAccount, normalizeAddr(to));
-      const r = await sweepFromBrowser(w, normalizeAddr(to) as `0x${string}`, approvedClass);
+      const r = await sweepFromBrowser(withShown(w, newCoins), normalizeAddr(to) as `0x${string}`, approvedClass);
       forgetOut(smartAccount);
       setResult(withUnlooked(r as unknown as SweepRes, newCoinVault));
     } catch (e) {
