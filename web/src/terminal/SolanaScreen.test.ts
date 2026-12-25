@@ -111,7 +111,7 @@ async function register() {
 }
 const field = (label: string) => [...ui.container.querySelectorAll("label")].find((item) => item.textContent?.startsWith(label))!.querySelector("input")!.value;
 let SolanaScreen: typeof import("./SolanaScreen").SolanaScreen, screen: typeof import("./SolanaScreen");
-const recoveryPath = fileURLToPath(new URL("./SolanaRecovery.tsx", import.meta.url));
+const recoveryPath = fileURLToPath(new URL("../world/logic/useSolanaRecovery.ts", import.meta.url));
 let testDom: typeof import("./test-dom").testDom, json: typeof import("./test-dom").json, deferred: typeof import("./test-dom").deferred;
 let ui: ReturnType<typeof testDom>;
 let state: ReturnType<typeof initial>;
@@ -126,7 +126,7 @@ let signerDid = "did:privy:alice";
 let signerAuthenticated = true, signerLogin: string | null = "email (james@example.com)", walletSignOuts = 0;
 /** The fixture wallet's address: null until create() makes one, as Privy shows a new wallet on a later render. */
 let signerAddress: string | null = OWNER, createCount = 0;
-/** The release pin SolanaRecovery reads (SOLANA_VAULT_RELEASES); undefined reads the real one. */
+/** The release pin useSolanaRecovery reads (SOLANA_VAULT_RELEASES); undefined reads the real one. */
 let releases: Array<{ programId: string; sha256: string }> | undefined;
 let respond: (path: string, body: Record<string, unknown> | undefined) => Promise<Response>;
 const originalFetch = globalThis.fetch;
@@ -151,7 +151,7 @@ before(async () => {
   const original = loader._load;
   const intercept = mock.method(loader, "_load", function (this: typeof loader, id: string, parent: { filename?: string }, isMain: boolean) {
     // The recovery card's release pin, as a test sets it.
-    if (parent?.filename === recoveryPath && id === "../../../packages/core/src/solana-live") {
+    if (parent?.filename === recoveryPath && id === "../../../../packages/core/src/solana-live") {
       const real = original.call(this, id, parent, isMain) as Record<string, unknown>;
       const pinned = { ...real };
       Object.defineProperty(pinned, "SOLANA_VAULT_RELEASES", { enumerable: true, get: () => releases ?? Reflect.get(real, "SOLANA_VAULT_RELEASES") });
@@ -294,7 +294,7 @@ test("registration and the deposit address are offered only for a program the pa
 });
 
 test("the page trusts a released program, and the local test program only outside a production build", async () => {
-  const recovery = createRequire(import.meta.url)(recoveryPath) as typeof import("./SolanaRecovery");
+  const recovery = createRequire(import.meta.url)(recoveryPath) as typeof import("../world/logic/useSolanaRecovery");
   const OTHER = base58Encode(new Uint8Array(32).fill(77)), pin = [{ programId: OTHER, sha256: "ab".repeat(32) }];
   assert.equal(recovery.pageTrustsVaultProgram(OTHER, [], false), false);
   assert.equal(recovery.pageTrustsVaultProgram(OTHER, pin, true), true);
@@ -2436,12 +2436,12 @@ test("for a program no release lists, step 2 offers only the read-only plan, whi
   });
 });
 test("the card's release pin is the one the recovery tool trusts by default", async () => {
-  const recovery = createRequire(import.meta.url)(recoveryPath) as typeof import("./SolanaRecovery");
+  const recovery = createRequire(import.meta.url)(recoveryPath) as typeof import("../world/logic/useSolanaRecovery");
   // The card imports SOLANA_VAULT_RELEASES from core by type (solanaVaultReleases): a renamed pin fails
   // to compile. The tool must trust that very array, not a copy of its own.
   const core = createRequire(import.meta.url)("../../../packages/core/src/solana-live") as typeof import("../../../packages/core/src/solana-live");
   assert.equal(TOOL_RELEASES, core.SOLANA_VAULT_RELEASES, "the tool trusts core's pin, the one the card reads");
-  assert.match(readFileSync(recoveryPath, "utf8"), /^import \{ SOLANA_VAULT_RELEASES \} from "\.\.\/\.\.\/\.\.\/packages\/core\/src\/solana-live";$/m,
+  assert.match(readFileSync(recoveryPath, "utf8"), /^import \{ SOLANA_VAULT_RELEASES \} from "\.\.\/\.\.\/\.\.\/\.\.\/packages\/core\/src\/solana-live";$/m,
     "the card reads the pin by a typed import, never by name");
   // The real pin (no test override): what the page offers to sign for is exactly what the tool signs for.
   assert.deepEqual(recovery.solanaVaultReleases(), TOOL_RELEASES);

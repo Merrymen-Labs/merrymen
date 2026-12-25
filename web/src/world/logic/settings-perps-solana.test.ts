@@ -87,4 +87,21 @@ describe("each old drawing runs on its lifted logic", () => {
       "settings.owner?.toLowerCase() === owner?.toLowerCase()",
     ]);
   });
+
+  it("what the wallet is asked to sign on Solana, on solana-permission", () => {
+    runsOn("terminal/SolanaPermission.tsx", "world/logic/solana-permission.ts", "permissionExpiry(limits.expiresAtMs)", [
+      "message.header.numSignerAccounts !== 1",
+      "export const OWNER_MAX_PRIORITY_FEE_LAMPORTS = 1_000_000n;",
+      "export const OWNER_DEFAULT_UNITS_PER_INSTRUCTION = 200_000n;",
+      "terms.perTradeUsdg === limits.perTradeUsdg",
+    ]);
+  });
+
+  it("the owner key's copy and the trusted vault programs on useSolanaRecovery", () => {
+    runsOn("terminal/SolanaRecovery.tsx", "world/logic/useSolanaRecovery.ts", "} = useSolanaRecovery({ programId, exportKey });", [
+      "NEXT_PUBLIC_MERRYMEN_SOLANA_OWNER_KEY_EXPORT",
+      "if (inFlight.current || !understood) return;",
+      "programId === SOLANA_VAULT_LOCAL_TEST_PROGRAM",
+    ]);
+  });
 });

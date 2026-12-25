@@ -35,7 +35,7 @@ import type { SolanaPaperMarket } from "../../../worker/src/solana-paper-service
 import { solanaResponse } from "../lib/solana-api";
 import { SqlSolanaBindingStore } from "../lib/solana-binding-store";
 import { checkPreparedOwnerTransaction, refusedByServer, type OwnerRequest } from "./SolanaOwnerActions";
-import { checkPreparedPermission, OWNER_DEFAULT_UNITS_PER_INSTRUCTION, OWNER_MAX_PRIORITY_FEE_LAMPORTS, type PreparedPermission } from "./SolanaPermission";
+import { checkPreparedPermission, OWNER_DEFAULT_UNITS_PER_INSTRUCTION, OWNER_MAX_PRIORITY_FEE_LAMPORTS, type PreparedPermission } from "../world/logic/solana-permission";
 import { RequestError } from "./request-json";
 
 const TENANT = "0x1111111111111111111111111111111111111111";

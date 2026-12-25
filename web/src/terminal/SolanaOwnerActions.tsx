@@ -9,7 +9,7 @@ import { displaySolanaAmount, displaySolanaAmountOrNull, solanaUnits } from "../
 import { RequestError } from "./request-json";
 import { solanaSignInRefusal, type SolanaSignInRefusal } from "../lib/solana-sign-in";
 import type { SolanaApi } from "./SolanaAutomation";
-import { OWNER_MAX_PRIORITY_FEE_LAMPORTS, readOwnerPaidTransaction, secondsUntil, type OwnerPaidInstruction } from "./SolanaPermission";
+import { OWNER_MAX_PRIORITY_FEE_LAMPORTS, readOwnerPaidTransaction, secondsUntil, type OwnerPaidInstruction } from "@/world/logic/solana-permission";
 
 const WSOL = "So11111111111111111111111111111111111111112";
 type ActionResult = { signature: string; status: "pending" | "finalized" | "failed" };
