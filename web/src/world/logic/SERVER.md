@@ -57,3 +57,29 @@ Nothing reaches the agent from here. Show the words, then send them through `/ap
 What leaves for the company: the sound, and a line of spelling help with our own words and the names of the coins this agent holds. No address, no amount, no owner. Merrymen keeps one number per owner per day and nothing else. What the company keeps is the company's own rule: say who it is, and do not promise for them.
 
 If a page ever wants to play the recording back, our content policy blocks `blob:` sound today.
+
+---
+
+## `GET /api/opening`: what a new agent is allowed today
+
+Anybody may ask, signed out too. The same answer for everybody; a browser may keep it for 30 seconds.
+
+```json
+{ "level": "paper", "asOf": 1766650000, "why": null }
+```
+
+| level | what a new agent may do | what to say before somebody pays in |
+|---|---|---|
+| `trade` | everything its owner allows | nothing: hide the waiting line |
+| `exits-only` | sell only, so for a new one: nothing yet | the waiting line |
+| `paper` | practice only | the waiting line |
+| `observe` | look and think, start nothing | the waiting line |
+| `held` | it is not started at all | the waiting line |
+| `unknown` | we do not know | the waiting line. Never "it is open" |
+
+The waiting line is SPEC 3.3's "New ones wait until Merrymen opens real trading for them. We can't give a date."
+
+- `asOf` is when the machine that runs the agents last said so (it speaks once a minute). Null on an own machine, where the answer is that machine's own setting.
+- `why` comes only with `unknown`: `no-word` (nothing said in the last ten minutes), `unread` (we could not look), `not-understood`.
+- It is about NEW agents. What an existing one may do is in its own status: `/api/grants` and `/api/why-quiet`.
+- There is no error answer besides the wallet one; a question we cannot answer is `unknown` with status 200.
