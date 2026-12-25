@@ -466,10 +466,13 @@ A value nobody can read turns the plan `off`, and the log names the variable.
   the orchestrator that is less than an hour old; when payments could not be
   read for an hour, nobody rests.
 - **Turning it on:** 1. `watch` on `orchestrator`, deploy it; the log says
-  `plan: watch …`. 2. Send one payment and look at
-  `GET /api/ops/plan?who=1` (the operator's token, as for the heartbeat): it
-  shows who would be paid until when. 3. Set the start day and `on` on
-  `orchestrator`, then the same on `web`.
+  `plan: watch …`. Then the same on `web`: no owner sees anything, and
+  `GET /api/ops/plan` has something to answer with. 2. Send one payment by hand
+  and look at `GET /api/ops/plan?who=1` (the operator's token, as for the
+  heartbeat): it shows who would be paid until when. 3. Set the start day and
+  `on` on `orchestrator`, then the same on `web`. 4. Before you tell anybody, pay
+  once in the app yourself: for a new agent the button is there from its first
+  real buy on, for others in the last ten days.
 - **Turning it off:** `web` first, then `orchestrator`. Workers started without
   it ask nobody. What was paid stays on the books, and the days of the pause are
   added when it is on again.
