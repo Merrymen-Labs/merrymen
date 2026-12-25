@@ -32,7 +32,7 @@ describe("the leaderboard explains its two refusals", () => {
 
   it("is drawn on the page, under its own heading", () => {
     assert.equal(AGENTS.howMeasured, "How returns are measured");
-    assert.match(BOARD, /<Fold label=\{say\("howMeasured"\)\}><p[^>]*>\{HOW_RETURNS_ARE_MEASURED\}<\/p><\/Fold>/);
+    assert.match(BOARD, /<Fold label=\{say\("howMeasured"\)\}><p[^>]*><Spoken>\{HOW_RETURNS_ARE_MEASURED\}<\/Spoken><\/p><\/Fold>/);
   });
 
   it("distinguishes no-deposit from never-filled in words", () => {

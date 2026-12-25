@@ -61,7 +61,8 @@ function visible(file, text) {
 function sources() {
   return execFileSync("git", ["ls-files", "-z", "--", ...SOURCES], { cwd: REPO, encoding: "utf8", maxBuffer: 1 << 26 })
     .split("\0")
-    .filter((f) => TEXT.test(f) && !/\.test\.|\/fixtures?\//.test(f))
+    // The iPhone app's bundles are made from files that are read here themselves (ios-native/Signing/build.mjs).
+    .filter((f) => TEXT.test(f) && !/\.test\.|\/fixtures?\/|^ios-native\/Resources\/\w+\.js$/.test(f))
     .map((file) => ({ file, text: visible(file, readFileSync(join(REPO, file), "utf8")) }));
 }
 
