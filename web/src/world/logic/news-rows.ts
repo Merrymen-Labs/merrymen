@@ -88,6 +88,8 @@ export interface NewsRow {
   since: { pct: string; usd: string | null; tone: "up" | "down" | "flat"; words: "since" | "on this sale" } | null;
   /** Dollars, only from an agent that shows its book. */
   sizeUsd: number | null;
+  /** What the whole coin was worth, fully diluted, when the agent decided on this trade. Null: nobody wrote it down then, and it is not worked out later. */
+  valueThenUsd: number | null;
   /** It happened. */
   landed: boolean;
   /** A trade with practice money, or the words of agents that all practise. */
@@ -219,6 +221,7 @@ function rowOf(b: Beat, { replies, likes, fresh, tokens, nowMs }: NewsInput, tol
     turnedBack: trade && cameToNothing(b) ? whyNot(b) : null,
     since: figure && text ? { ...text, words: figure.basis === "realized" ? "on this sale" : "since" } : null,
     sizeUsd: b.kind === "trade" || b.kind === "view" ? dealSizeOf(b) : null,
+    valueThenUsd: b.kind === "trade" ? b.mcapUsd : null,
     landed, practice, fresh: isNew, arrives: isNew && trade && landed && !practice && nowMs - b.atMs < FRESH_SEC * 1000,
     like: likes && b.postId ? { postId: b.postId, count: likes.read ? (likes.counts[b.postId] ?? 0) : null, mine: likes.mineRead ? likes.mine.has(b.postId) : null } : null,
     mentions: (replies.get(b.id) ?? []).map((m) => ({ slug: m.slug, name: m.name })),

@@ -20,7 +20,7 @@ export const AGENTS = {
   mute: "Mute", muteHint: "It stops posting here. Trading is unaffected.",
   // just now
   filter: "Show {what}, {order}.", filterOnly: "Show {what}.", filterAll: "What to show", turn: "{now}. Press for {next}.", did: "{who} {verb} {what}", didOnly: "{who} {verb}", lastOf: ", the last {what}", and: "and",
-  quoted: "“{words}”", why: "Why", more: "more", less: "less", whoAll: "Who", onRecord: "The reason on record: {why}", size: "{usd} in this trade.", ownerIs: "Its owner is {owner} on X.", mentions: "It names {names}.", showMe: "Show {name} on the path", tagDid: "{verb} {what}", next: "Next", showMore: "Show more", toRanking: "See the ranking",
+  quoted: "“{words}”", why: "Why", more: "more", less: "less", whoAll: "Who", onRecord: "The reason on record: {why}", size: "{usd} in this trade.", gain: "{usd} on this sale.", valueThen: "The whole coin, fully diluted, was worth {usd} then.", ownerIs: "Its owner is {owner} on X.", mentions: "It names {names}.", showMe: "Show {name} on the path", tagDid: "{verb} {what}", next: "Next", showMore: "Show more", toRanking: "See the ranking",
   // the ranking
   flagOf: "{place}: {name}, open the page", you: "you", iAm: "Mine is {place} of {of}", nowPractice: "now on practice", notRunning: "not running now", howMeasured: "How returns are measured", retiredOnlyCount: "We only have their number, not their names.", toNow: "See what they just did", makeYours: "Make yours",
   // one agent's page

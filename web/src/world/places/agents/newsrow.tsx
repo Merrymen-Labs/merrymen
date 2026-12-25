@@ -9,6 +9,7 @@ import type { NewsRow, NewsThing } from "../../logic/news-rows";
 import { agentHref, coinHref } from "../../logic/place";
 import type { Look } from "../../look";
 import { useWords } from "../../words";
+import { short as whole } from "../market/figures";
 import { tagOf } from "./acts";
 import { Flame } from "./flame";
 import { glue, listed } from "./glue";
@@ -24,7 +25,9 @@ export function Names({ people, more = false }: { people: readonly { slug: strin
 export type NewsLineProps = { row: NewsRow; faceOf: (slug: string) => Look; mine: string | null; /** On the path right now. */ now?: boolean; /** Nothing around it says that this was practice. */ sayPractice?: boolean; /** On its own page: neither its face nor its name again. */ alone?: boolean; /** What the others call it, where several bear its name. */ called?: string | null; /** There is room for that name on the small line; else it stands in what opens. */ roomy?: boolean; onLike: ((postId: string, on: boolean) => void) | null; likeWords: string; onShow?: (id: string) => void };
 export const NewsLine = memo(function NewsLine({ row: r, faceOf, mine, now, sayPractice, alone, called, roomy, onLike, likeWords, onShow }: NewsLineProps) {
   const say = useWords("agents", AGENTS), [open, setOpen] = useState(false), [cannot, setCannot] = useState(false), id = useId(), crowd = r.people.length > 1, told = r.words && `${crowd ? `${say("says", { name: r.wordsBy })}: ` : ""}${r.own ? say("quoted", { words: r.words }) : r.words}`, [text, short] = useShort(told || null, open), cut = short !== null, one = r.people[0]!, x = crowd ? null : xProfileUrl(one.owner), byName = !!called && !crowd && !alone && !roomy;
-  const who = one.slug && !crowd ? <Gold href={agentHref(one.slug)}>{r.who}</Gold> : <b>{r.who}</b>, coin = r.kind === "trade" && r.landed && r.what ? tagOf(r.what.label) : null, more = cut || crowd || !!r.why || r.mentions.length > 0 || (!!x && !alone) || r.sizeUsd !== null || byName;
+  // Dollars only from an open book. How big the coin was then is nobody's secret, but it is said only where it was written down then.
+  const sums = [r.sizeUsd !== null ? say("size", { usd: money(r.sizeUsd) }) : "", r.since?.usd ? say("gain", { usd: r.since.usd }) : "", r.valueThenUsd !== null ? say("valueThen", { usd: whole(r.valueThenUsd) }) : ""].filter(Boolean);
+  const who = one.slug && !crowd ? <Gold href={agentHref(one.slug)}>{r.who}</Gold> : <b>{r.who}</b>, coin = r.kind === "trade" && r.landed && r.what ? tagOf(r.what.label) : null, more = cut || crowd || !!r.why || r.mentions.length > 0 || (!!x && !alone) || sums.length > 0 || byName;
   const face = <><Face slug={one.slug} look={faceOf(one.slug)} size={54} mood={now ? "talk" : undefined} />{coin && <span className="ag-w-coin"><Art name={r.practice ? "woodCoin" : "coin"} size={25} text={coin.slice(0, 1).toUpperCase()} /></span>}</>;
   // On its own page nobody needs to be named again: "Bought PEPE.", "Waiting on NVDA.", and what it only wrote is its words alone.
   const bare = r.verb.replace(/^is /, ""), deed = `${bare[0]!.toUpperCase()}${bare.slice(1)}`, only = !!alone && r.kind === "idea" && !r.what && !!r.words, sign = r.kind === "trade" ? (!r.landed ? "question" : r.practice ? "woodCoin" : "coin") : r.kind === "cash" ? "sack" : r.kind === "waiting" ? "glass" : "note";
@@ -37,7 +40,7 @@ export const NewsLine = memo(function NewsLine({ row: r, faceOf, mine, now, sayP
       {open && <div id={id} className="ag-w-more">
         {r.why && <p>{say("onRecord", { why: r.why })}</p>}
         {crowd && <p><Names people={r.people} /></p>}
-        {r.sizeUsd !== null && <p>{say("size", { usd: money(r.sizeUsd) })}</p>}
+        {sums.length > 0 && <p>{sums.join(" ")}</p>}
         {r.mentions.length > 0 && <p>{glue(say.with("mentions", { names: <Names people={r.mentions} /> }))}</p>}
         {byName && <p>{say("calledIt", { name: called! })}</p>}
         {x && !alone && <p>{say.with("ownerIs", { owner: <Gold small href={x}>{one.owner}</Gold> })}</p>}
