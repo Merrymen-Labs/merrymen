@@ -31,7 +31,7 @@ const FIRST = 12, MOST = 200, NONE: never[] = [], SCAN = "https://robinhoodchain
 let kept = "", open = false;
 
 export function Find() {
-  const say = useWords("find", FIND), names = useWords("market", MARKET), { world, wide, go, memory, tell } = useFrame(), { mineSlug, clockShell } = useOwner();
+  const say = useWords("find", FIND), names = useWords("market", MARKET), { world, wide, go, back, memory, tell } = useFrame(), { mineSlug, clockShell } = useOwner();
   const [q, setQ] = useState(() => (memory.back || open ? kept : "")), [long, setLong] = useState<Group[]>([]), page = useRef<HTMLDivElement>(null), query = q.trim(), idle = query === "", field = () => page.current?.querySelector("input");
   const { here, nowMs, holds, found, close, first, stars, starred, busy, priced, knows, coinsWait, coinsOut, agentsWait, agentsOut } = useFound(query);
   useEffect(() => { kept = q; setLong([]); }, [q]);
@@ -49,6 +49,8 @@ export function Find() {
     if (e.key === "ArrowDown" && (at === line || i >= 0)) to(rows[i + 1]); else if (e.key === "ArrowUp" && i >= 0) to(rows[i - 1] ?? line);
     // On a phone Enter only puts the keyboard away, so that what was found can be seen; a whole address opens.
     else if (e.key === "Enter" && at === line) { e.preventDefault(); if (first && (matchMedia("(pointer: fine)").matches || addressesIn(query).length)) { kept = q; go(first.href); } else line?.blur(); }
+    // Escape leaves a page from everywhere but a line somebody writes on. This page is that line: what is written goes first, then the page.
+    else if (e.key === "Escape" && at === line) { e.preventDefault(); if (q) setQ(""); else back(); }
     else if (i >= 0 && line && e.key.length === 1 && e.key !== " ") line.focus({ preventScroll: true });
   };
 

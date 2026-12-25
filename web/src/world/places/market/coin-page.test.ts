@@ -9,8 +9,10 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { act } from "react";
 import { STOCK_TOKENS } from "@merrymen/core";
 import { json, NOW, open, PEPE, sec, type Server } from "../../stand-in";
+import { wait } from "../../kit/test-hand";
 import { sayOf } from "../../words";
 import { DASH } from "./figures";
 import { COIN } from "./words-coin";
@@ -46,9 +48,22 @@ const server = (t: Told = {}): Server => ({
     return null;
   },
 });
-const at = async (told: Told, look: (p: Page) => void | Promise<void>, where = `/t/${PEPE}`) => { const p = await open(where, server(told)); try { await look(p); } finally { await p.done(); } };
+const at = async (told: Told, look: (p: Page) => void | Promise<void>, where = `/t/${PEPE}`, before?: (w: Window) => void) => { const p = await open(where, server(told), { before }); try { await look(p); } finally { await p.done(); } };
 /** On the whole page: what hangs in the sky and what stands on the hill. */
 const has = (p: Page, words: string) => assert.ok(p.text().includes(words), `“${words}” is missing in: ${p.text()}`), not = (p: Page, words: string | RegExp) => assert.ok(typeof words === "string" ? !p.text().includes(words) : !words.test(p.text()), `${words} stands in: ${p.text()}`);
+
+describe("the price itself", () => {
+  it("a new reading that moved it turns over the digits that changed, and only those; the first one and one that moved nothing turn nothing", async () => {
+    // Every half minute digits changed in place, and nothing said that they had moved. The window of these tests asks for less motion, so nothing turns in it until it stops asking.
+    let less = true;
+    await at({}, async (p) => {
+      const digits = () => p.container.querySelector(".mk-price [aria-hidden]")!.textContent, turning = () => [...p.container.querySelectorAll(".mk-price [data-was]")].map((e) => `${e.getAttribute("data-was")}>${e.textContent}`);
+      const again = async (priceUsd: number, minutes: number) => { p.now(server({ lists: lists({ fetchedAt: AT + minutes * 60, rows: [coin({ priceUsd })] }), coin: coin({ priceUsd }) })); p.later(minutes * 60_000); const asked = p.sent.length; less = false; await act(async () => { document.dispatchEvent(new p.dom.window.Event("visibilitychange")); }); for (let i = 0; i < 60 && !turning().length; i++) await wait(5); less = true; assert.ok(p.sent.length > asked, "it was read again"); };
+      const first = digits(); assert.deepEqual(turning(), []); await again(0.0000123, 5); assert.deepEqual([digits(), turning()], [first, []]);
+      await again(0.0000129, 10); assert.notEqual(digits(), first); assert.deepEqual(turning(), ["3>9"]);
+    }, undefined, (w) => { const was = w.matchMedia.bind(w); w.matchMedia = (q) => (/reduce/.test(q) ? { ...was(q), matches: less } : was(q)); });
+  });
+});
 
 describe("the figures under the price", () => {
   it("what all of it is worth is called fully diluted, never the market cap; nothing here says four hours; buyers and sellers are people and not dollars", () => at({}, (p) => {
