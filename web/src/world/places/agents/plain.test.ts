@@ -20,6 +20,12 @@ test("nothing on a profile is said in the old words", () => {
   for (const w of Object.values(HISTORY_WORDS)) assert.doesNotMatch(plain(w), OLD);
   for (const w of statsParts({ tradeCount: 9, tradeCountFloor: true, avgHoldSec: 7000, joinedAt: 1_700_000_000, paper: true, gasless: false }).concat(statsParts({ tradeCount: 1, tradeCountFloor: false, avgHoldSec: null, joinedAt: null, paper: false, gasless: true }))) assert.doesNotMatch(plain(w), OLD);
 });
+test("network fees that could not be read are said to be so, never as nothing paid", () => {
+  const open = agent({ publicBook: true, gas: { usdg: null, unpricedTrades: 0 } }), notes = returnNotes(open, performanceOf(open, 1_700_000_100)).map(plain);
+  assert.deepEqual(notes, ["Its network fees could not be read just now."]);
+  // A book that keeps its dollars to itself has no such figure to begin with, and says nothing of it.
+  const closed = agent({ publicBook: false, gas: { usdg: null, unpricedTrades: 0 } }); assert.deepEqual(returnNotes(closed, performanceOf(closed, 1_700_000_100)), []);
+});
 test("figures and times come through untouched", () => {
   assert.equal(plain("Recorded gas cost this accounting period: $0.21. 2 trades had gas we could not price; this is not the full cost."), "Network fees on record: $0.21. 2 trades had fees we could not price, so this is not all of it.");
   assert.equal(plain("Chart: time-weighted return over the last 7 days, adjusted for deposits and withdrawals."), "The land is its return over the last 7 days, with money put in and taken out left aside.");

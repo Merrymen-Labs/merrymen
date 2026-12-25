@@ -81,7 +81,7 @@ export const AGENTS = {
   pSomebodyElsePays: "somebody else pays its network fees",
   pEverybodyCanSee: "Everybody can see its trade sizes, its gains and losses in dollars, what it holds and how much, and its name among the holders on the page of each coin it holds. Its return and the percentage of each trade are public either way.",
   pItsReturnAnd: "Its return and the percentage of each trade are public. Turn this on to show everybody its trade sizes, its gains and losses in dollars, what it holds and how much, and its name among the holders on the page of each coin it holds.",
-  pfees: "Network fees on record: {sum}.",
+  pfees: "Network fees on record: {sum}.", pfeesUnread: "Its network fees could not be read just now.",
   pfeesNot1: "1 trade had fees we could not price, so this is not all of it.",
   pfeesNot: "{n} trades had fees we could not price, so this is not all of it.",
   pland: "The land is its return over {time}, with money put in and taken out left aside.",

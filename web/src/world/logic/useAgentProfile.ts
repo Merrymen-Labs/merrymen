@@ -72,9 +72,10 @@ export function returnNotes(agent: ProfileAgent, performance: ReturnType<typeof 
   // held return's measured cutoff. Dollars still require publication.
   if (performance.book !== "paper" && displayPnl != null && agent.gas) {
     if (agent.gasless === true) out.push("Recorded trades this accounting period were all sponsored.");
-    else if (agent.publicBook === true && (!agent.performance || agent.performance.publicBook === true)
-            && agent.gas.usdg !== null && Number.isFinite(agent.gas.usdg))
-      out.push(`Recorded gas cost this accounting period: ${money(agent.gas.usdg)}.${agent.gas.unpricedTrades > 0 ? ` ${agent.gas.unpricedTrades} trades had gas we could not price; this is not the full cost.` : ""}`);
+    else if (agent.publicBook === true && (!agent.performance || agent.performance.publicBook === true))
+      // An open book always has this figure, so without one it was not read.
+      out.push(agent.gas.usdg === null || !Number.isFinite(agent.gas.usdg) ? "Gas costs could not be read just now."
+        : `Recorded gas cost this accounting period: ${money(agent.gas.usdg)}.${agent.gas.unpricedTrades > 0 ? ` ${agent.gas.unpricedTrades} trades had gas we could not price; this is not the full cost.` : ""}`);
   }
   return out;
 }

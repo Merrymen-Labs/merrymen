@@ -1090,6 +1090,7 @@
  "agents.pEverybodyCanSee": "Todo el mundo puede ver los tamaños de sus operaciones, sus ganancias y pérdidas en dólares, qué tiene y cuánto, y su nombre entre quienes tienen cada moneda en la página de esa moneda. Su rendimiento y el porcentaje de cada operación son públicos igualmente.",
  "agents.pItsReturnAnd": "Su rendimiento y el porcentaje de cada operación son públicos. Actívalo para mostrar a todos los tamaños de sus operaciones, sus ganancias y pérdidas en dólares, qué tiene y cuánto, y su nombre entre quienes tienen cada moneda en la página de esa moneda.",
  "agents.pfees": "Comisiones de red registradas: {sum}.",
+ "agents.pfeesUnread": "No se pudieron leer sus comisiones de red ahora mismo.",
  "agents.pfeesNot1": "1 operación tuvo comisiones que no pudimos valorar, así que esto no es todo.",
  "agents.pfeesNot": "{n} operaciones tuvieron comisiones que no pudimos valorar, así que esto no es todo.",
  "agents.pland": "El terreno es su rendimiento en {time}, sin contar el dinero puesto o sacado.",

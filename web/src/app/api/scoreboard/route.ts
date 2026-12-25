@@ -32,7 +32,7 @@ export interface ScoreboardAgent {
   hwm_usdg: number;
   accrued_fee_usdg: number;
   equity: ScoreboardEquityPoint[];
-  /** Equity − contributions − gas. Null when contributions are unknown. */
+  /** Equity − contributions − gas. Null when contributions or gas are unknown. */
   pnl_usdg: number | null;
   /**
    * Why that P&L is null when flows are on record but cannot be summed
@@ -40,9 +40,13 @@ export interface ScoreboardAgent {
    * for records that contradict each other. Null otherwise.
    */
   contributions_withheld: "review" | "unread" | null;
-  /** Gas charged against that figure, and settled operations (landed or reverted) whose gas could not be priced. */
-  gas_usdg: number;
-  gas_unpriced_trades: number;
+  /**
+   * Gas charged against that figure, and settled operations (landed or
+   * reverted) whose gas could not be priced. Both null when they could not be
+   * read: a cost nobody could look up is not a cost of nothing.
+   */
+  gas_usdg: number | null;
+  gas_unpriced_trades: number | null;
   /**
    * Deepest peak-to-trough in this epoch. NULL when there is no equity history
    * to measure — an epoch with no rows has no drawdown, and publishing 0.00%
@@ -205,8 +209,8 @@ export async function GET(req: Request) {
       // which burns gas too, was never charged at all. It now counts what the
       // profile and the board charge (readOperationCounts, gasAt), over the
       // whole run as before.
-      let gasUsdg = 0;
-      let gasUnpriced = 0;
+      let gasUsdg: number | null = null;
+      let gasUnpriced: number | null = null;
       try {
         const row = (await db
           .prepare(
@@ -219,7 +223,7 @@ export async function GET(req: Request) {
         gasUsdg = row?.usdg ?? 0;
         gasUnpriced = row?.unpriced ?? 0;
       } catch {
-        /* gas_usdg arrives with a worker migration */
+        // Unread, or a ledger from before gas was written down: null either way.
       }
 
       // THE DRAWDOWN, COMPUTED OVER THE WHOLE EPOCH — not over `equity`, which
@@ -315,9 +319,10 @@ export async function GET(req: Request) {
         equity,
         // Net of gas, like every other surface. Gas leaves in ETH and never
         // touched equity, so without subtracting it a published figure
-        // overstates performance by the whole trading cost.
+        // overstates performance by the whole trading cost. With the gas
+        // unread there is no figure to publish.
         pnl_usdg:
-          latestEquity === null || contributed === null ? null : latestEquity - contributed - gasUsdg,
+          latestEquity === null || contributed === null || gasUsdg === null ? null : latestEquity - contributed - gasUsdg,
         contributions_withheld: contributionsWithheld,
         gas_usdg: gasUsdg,
         gas_unpriced_trades: gasUnpriced,

@@ -358,6 +358,25 @@ test("a return is the newest MEASURED mark over the flows booked by then, while 
   } finally { raw.close(); }
 });
 
+test("network fees whose record could not be read are unread: no sum of nothing, and nobody is said to have paid them", async () => {
+  const { raw, db } = await ledger();
+  try {
+    await mark(db, T0, 100);
+    await fill(db, { side: "buy", coin: "CASH", qty: "1", at: T0 + 1, sponsored: true });
+    const read = (await profileOf(db, identity, true))!;
+    assert.deepEqual([read.tradesRead, read.gas.usdg, read.gasless], [true, 0, true]);
+    // The one statement that counts the operations and their gas is turned down; everything else is answered.
+    const denied = Object.assign(Object.create(db) as Db, {
+      prepare: (sql: string) => {
+        if (/AS paper_fills/.test(sql)) throw new Error("canceling statement due to statement timeout");
+        return db.prepare(sql);
+      },
+    });
+    const unread = (await profileOf(denied, identity, true))!;
+    assert.deepEqual([unread.tradesRead, unread.gas.usdg, unread.gasless], [false, null, false]);
+  } finally { raw.close(); }
+});
+
 test("profile and leaderboard publish the same held/as-of headline and only the owner's opted-in aggregate dollars", async () => {
   const { raw, db } = await ledger();
   try {

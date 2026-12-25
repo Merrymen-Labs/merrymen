@@ -844,7 +844,8 @@ export async function profileOf(
     paperFills,
     refused,
     tokensTouched,
-    gas: { usdg: publicBook ? gasUsdg : null, unpricedTrades },
+    // Unread is no cost anybody knows, never a cost of nothing.
+    gas: { usdg: publicBook && tradesRead ? gasUsdg : null, unpricedTrades },
     funded: onRecord !== null,
     contributionsEvidenced: contributionsKnown === true,
     flowsWithTx,
@@ -877,6 +878,6 @@ export async function profileOf(
     // owner gas at all (index.ts), so any priced or unpriced cost beside the
     // claim means the two disagree — and "every trade sponsored" printed over
     // "net of $0.40 in gas" would be a contradiction on one screen.
-    gasless: gasless && gasUsdg === 0 && unpricedTrades === 0,
+    gasless: tradesRead && gasless && gasUsdg === 0 && unpricedTrades === 0,
   };
 }

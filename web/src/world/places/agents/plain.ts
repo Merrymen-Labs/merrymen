@@ -19,7 +19,7 @@ const SAID: Record<string, keyof typeof AGENTS> = {
   "return unavailable": "pItsReturnCould", "gas cost not yet fully recorded": "pSomeNetworkFees", "return under review": "pItsReturnIs",
   "Change in paper equity since the first recorded valuation of the paper book in this accounting period. Switching between paper and live does not reset that baseline.": "pCountedFromIts",
   "Approximate: some gas costs are not on record yet, so the exact return may be slightly lower.": "pRoughlySomeNetwork",
-  "Some gas costs are not on record yet.": "pSomeNetworkFees",
+  "Some gas costs are not on record yet.": "pSomeNetworkFees", "Gas costs could not be read just now.": "pfeesUnread",
   "Recorded trades this accounting period were all sponsored.": "pSomebodyElsePaid",
   // how it was measured
   "Paper portfolio": "pPracticeMoney", "Live portfolio": "pRealMoney", "Book unavailable portfolio": "pWeCouldNot",
