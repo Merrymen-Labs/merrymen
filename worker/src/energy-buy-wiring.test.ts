@@ -67,7 +67,7 @@ function energyArm(): string {
 describe("WHO CAN REACH THE BUY", () => {
   it("submitChatTrade resolves BY ADDRESS against the watch set, and refuses the reserve before the book or anything else", () => {
     const trade = body("submitChatTrade");
-    const resolve = trade.indexOf("const resolved = resolveOrderToken(symbol, watchTokens);");
+    const resolve = trade.indexOf("const resolved = resolveOrderToken(symbol, watchTokens, side === \"sell\" ? asked.token : null);");
     const refuse = trade.indexOf('if (resolved.kind === "reserve") return no(ENERGY_NOT_AN_ORDER);');
     assert.ok(resolve > 0 && refuse > resolve, "resolved first, then the reserve refused");
     for (const later of ["if (!active)", "tickBook.judge(side)", "curveFor(", "ensureDecision("]) {

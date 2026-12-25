@@ -381,6 +381,7 @@ import { startVirtualsStreamer } from "./virtuals-streamer";
 import { createStateRef, ensureLinkCode, retireLegacyCode } from "./telegram/state";
 import { makeChatTally, telegramLog } from "./telegram/poll-rules";
 import { readPositionRaw } from "./telegram/reads";
+import { saleOf, type Held } from "./sell-order";
 import { formatDepth, formatNoDepth } from "./telegram/depth-format";
 import { bestCashPool } from "./venues/pool-price";
 import { readPoolDepth } from "./venues/depth";
@@ -16262,6 +16263,34 @@ async function main() {
     return { source: "chat", reason: `owner asked to ${side} ${usdgAmount} USDG ${symbol} in chat` };
   }
 
+  /**
+   * The vault this coin is sold through, and how much of it lies there; null
+   * when it lies in the account. The same answer the hunt's own exits get
+   * (trenchOpen): real money by what the vault was read to hold, pretend money
+   * by the coin having come in that way, since the vault itself holds none.
+   */
+  function vaultOf(token: string): { address: `0x${string}`; raw: bigint } | null {
+    if (!active || !autoTrench || !grantTrencher(active.grant)) return null;
+    const a = token.toLowerCase(), raw = paperActive() ? 0n : (autoTrenchBalances.get(a) ?? 0n);
+    const cameThatWay = paperActive() && !baseTokenAddress(a) && !!active.limits.knownTrencherAssets?.some((k) => k.toLowerCase() === a);
+    return raw > 0n || cameThatWay ? { address: autoTrench.custody.vault, raw } : null;
+  }
+
+  /**
+   * A COIN THAT IS HELD AND THAT NOBODY CAN PRICE has no row to size a sale
+   * from, and no price is a reason to sell it, not to refuse. How much there is
+   * comes from the chain; it is carried at what was paid for it, as in the
+   * strategies' exits. Null when the last tick did not find it held.
+   */
+  async function unpricedHolding(symbol: string, token: `0x${string}`, vaultRaw: bigint, want: bigint): Promise<Held | null> {
+    if (!active || paperActive() || !lastUnpricedSymbols.has(symbol)) return null;
+    const raw = vaultRaw > 0n ? vaultRaw : await active.client
+      .readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [active.grant.smartAccount as `0x${string}`] })
+      .catch(() => 0n);
+    const { costUsdg } = await getBasis(active.agentId, "live", symbol);
+    return raw > 0n ? { rawBalance: raw, valueUsdg: costUsdg > 0n ? costUsdg : want } : null;
+  }
+
   async function submitChatTrade(
     side: "buy" | "sell",
     symbol: string,
@@ -16306,7 +16335,7 @@ async function main() {
       // by name left them no manual exit and told them "I never sell it" about
       // a coin they held. A fixed sentence for the reserve, never "add it in
       // /settings": adding it would not help, and it is never in the watch set.
-      const resolved = resolveOrderToken(symbol, watchTokens);
+      const resolved = resolveOrderToken(symbol, watchTokens, side === "sell" ? asked.token : null);
       if (resolved.kind === "reserve") return no(ENERGY_NOT_AN_ORDER);
       if (!active) return no("no agent armed — sign a grant in the dashboard first.");
       // THE BOOK THIS ORDER IS JUDGED AGAINST, before anything is sized — the
@@ -16356,19 +16385,25 @@ async function main() {
         const raw = usdg(usdgAmount);
         intent = { kind: "swap", target: router, sellToken: CASH.USDG as `0x${string}`, buyToken: token, sellAmountRaw: raw, notionalUsdg: raw };
       } else {
-        const pos = readPositionRaw(active.agentId, named, usdg);
-        if (!pos) return no(`you don't hold any ${named}.`);
-        const want = usdg(usdgAmount);
-        const partial = want < pos.valueUsdg;
-        const sellRaw = partial ? (pos.rawBalance * want) / pos.valueUsdg : pos.rawBalance;
-        const notional = partial ? want : pos.valueUsdg;
-        if (sellRaw === 0n) return no(`${named} amount rounds to zero shares.`);
+        const want = usdg(usdgAmount), vault = vaultOf(token);
+        const pos = readPositionRaw(active.agentId, named, usdg) ?? (await unpricedHolding(named, token, vault?.raw ?? 0n, want));
+        const sale = pos && saleOf(want, pos, vault?.raw ?? 0n);
+        if (!sale) return no(`you don't hold any ${named}.`);
+        if (sale.sellAmountRaw === 0n) return no(`${named} amount rounds to zero shares.`);
         // AN OVER-ASK IS CLAMPED, AND THE REPLY HAS TO SAY SO. It used to clamp
         // silently and then quote the amount asked for: "submitted sell 500 USDG
         // NVDA" for a 12 USDG position, a claim the ledger will never support —
         // the trade row carries 12. Same rule as everywhere else here.
-        if (!partial) sold = Number(pos.valueUsdg) / 1e6;
-        intent = { kind: "swap", target: router, sellToken: token, buyToken: CASH.USDG as `0x${string}`, sellAmountRaw: sellRaw, notionalUsdg: notional };
+        if (sale.all) sold = Number(sale.notionalUsdg) / 1e6;
+        intent = {
+          kind: "swap",
+          // What lies in the vault leaves through the vault, as it came.
+          ...(vault ? { target: vault.address, custody: "trencher" as const } : { target: router }),
+          sellToken: token,
+          buyToken: CASH.USDG as `0x${string}`,
+          sellAmountRaw: sale.sellAmountRaw,
+          notionalUsdg: sale.notionalUsdg,
+        };
       }
       // THE DECISION THIS ORDER ALREADY BELONGS TO, when something decided it
       // before execution. Stamped on the intent so ensureDecision VERIFIES and

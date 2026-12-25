@@ -454,4 +454,13 @@ describe("resolveOrderToken — the reserve by address, a lookalike like any coi
     assert.deepEqual(resolveOrderToken("TSLA", [TSLA]), { kind: "token", address: TSLA.address, symbol: "TSLA" });
     assert.deepEqual(resolveOrderToken("NVDA", [TSLA]), { kind: "unknown" });
   });
+
+  it("A SALE IS OF THE COIN THAT WAS POINTED AT, whatever it is called here; the reserve stays the reserve", () => {
+    const found = { symbol: "T57F813C4571", address: CLONE }, watch = [{ symbol: "PEPE", address: `0x${"d".repeat(40)}` }, found];
+    for (const said of ["PEPE", "T57F813C4571", "SOMETHING"]) {
+      assert.deepEqual(resolveOrderToken(said, watch, CLONE.toUpperCase().replace("0X", "0x")), { kind: "token", address: CLONE, symbol: found.symbol });
+    }
+    for (const none of [null, undefined, "", `0x${"e".repeat(40)}`]) assert.equal((resolveOrderToken("PEPE", watch, none) as { symbol: string }).symbol, "PEPE");
+    assert.deepEqual(resolveOrderToken("PEPE", [...watch, { symbol: "MM", address: MERRYMEN_TOKEN.address }], MERRYMEN_TOKEN.address), { kind: "reserve" });
+  });
 });
