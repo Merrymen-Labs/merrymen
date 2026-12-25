@@ -14,6 +14,7 @@ import { useFeed } from "../../logic/useFeed";
 import { useWords } from "../../words";
 import { flat, tagOf } from "./acts";
 import { breathOf, brow } from "./air";
+import { useCalled } from "./called";
 import { Edge } from "./edge";
 import { Filter } from "./filter";
 import { Hang } from "./hang";
@@ -40,9 +41,9 @@ export function Now() {
   const bring = useCallback((rowId: string) => { walk.bring(rowId); document.querySelector<HTMLElement>(".fhill")?.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); }, [calm, walk.bring]);
   useTouched((who) => { if (who === null || (who !== id && who !== "me")) return; world.touch(id ?? who); walk.next(); return true; });
 
-  const row = (r: NewsRow, sayPractice: boolean) => <NewsLine key={r.id} row={r} faceOf={look} mine={mineSlug ?? null} now={act?.row.id === r.id} sayPractice={sayPractice} onLike={feed.likes?.onLike ?? null} likeWords={news.likeWords} onShow={bring} />;
+  const called = useCalled(live.agents), row = (r: NewsRow, sayPractice: boolean) => <NewsLine key={r.id} row={r} roomy={wide} called={r.people[0] ? called(r.people[0].slug, r.people[0].name) : null} faceOf={look} mine={mineSlug ?? null} now={act?.row.id === r.id} sayPractice={sayPractice} onLike={feed.likes?.onLike ?? null} likeWords={news.likeWords} onShow={bring} />;
   const allPractice = news.rows.length > 0 && news.words.startsWith("These are practice"), deed = act ? (act.row.what ? say("tagDid", { verb: act.row.verb, what: tagOf(act.row.what.label) }) : act.row.verb) : "", target = act?.row.what?.id;
-  const bits = act && (target || act.practice) ? <>{target && <Gold small href={coinHref(target)}>{say("seeOne", { name: tagOf(act.row.what!.label) })}</Gold>}{act.practice && act.coin && <i>{say("practice")}</i>}</> : null;
+  const bits = act && (target || (act.practice && act.coin)) ? <>{target && <Gold small href={coinHref(target)}>{say("seeOne", { name: tagOf(act.row.what!.label) })}</Gold>}{act.practice && act.coin && <i>{say("practice")}</i>}</> : null;
   return <>
     {act && id && arrived && words && <Hang key={act.row.id} id={id} name={act.who.name} when={deed} ink={inkOf(look(act.who.slug))} words={words} seed={`${act.row.id}.${walk.part}`} quiet={!act.own} small={w < 350 || (!wide && h <= 800)} onAway={walk.next} coin={bits} again={walk.many > 1 ? { word: say("next"), press: walk.next } : null} />}
     {act && id && arrived && !words && <Tagged id={id}><Gold href={agentHref(act.who.slug)}>{act.who.name}</Gold><i>{deed}</i>{act.practice && <i className="ag-wood">{say("practice")}</i>}</Tagged>}

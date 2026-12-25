@@ -31,6 +31,7 @@ import { flat, tagOf } from "./acts";
 import { Best, Holds, Part, Trades } from "./agent-lists";
 import { breathOf, shortOf } from "./air";
 import { useAlone } from "./alone";
+import { learnNames, useRoomName } from "./called";
 import { glue } from "./glue";
 import { Growth } from "./growth";
 import { Hang } from "./hang";
@@ -48,7 +49,7 @@ import { useStill } from "./still";
 import { AGENTS } from "./words";
 
 /** The name in the big letters, a long one in lines. It is read out once and whole. */
-function Name({ name, size }: { name: string; size: number }) { return <><span className="mw-sr">{name}</span><span className="ag-lines" aria-hidden="true">{nameLines(name).map((l, i) => <Big key={i} tone="name" size={size} label="">{l}</Big>)}</span></>; }
+function Name({ name, size }: { name: string; size: number }) { const all = nameLines(name); return <><span className="mw-sr">{name}</span><span className="ag-lines" data-far={all.some((l) => l.length > 8) || undefined} aria-hidden="true">{all.map((l, i) => <Big key={i} tone="name" size={size} label="">{l}</Big>)}</span></>; }
 /** The name goes before the hill reaches it: a face is never read through letters. */
 function Fading({ children }: { children: ReactNode }) {
   const el = useRef<HTMLDivElement>(null), { edge, wide, h } = useFrame();
@@ -57,6 +58,7 @@ function Fading({ children }: { children: ReactNode }) {
 }
 export function Agent({ slug }: { slug: string }) {
   const say = useWords("agents", AGENTS), { h, wide, sent, back } = useFrame(), { agent, profile, profileTheses, profileError, profileRefresh, ownerFeedReady, live } = useOwner(), isMine = ownsProfile(ownerFeedReady, live.mine, slug), look = useLooks([slug])(slug), room = useGroupChat();
+  useEffect(() => { if (room.room) learnNames(room.room.presence); }, [room.room]);
   const shown = agent?.slug === slug ? agent : null, name = shown?.name ?? live.agents.find((a) => a.slug === slug)?.name ?? null, missing = !shown && /not found/i.test(profileError);
   const state = room.roomFresh ? room.room?.presence.find((p) => p.slug === slug)?.state ?? null : null, asleep = state === "asleep";
   const seat = useMemo<Seat | null>(() => (missing ? null : { id: slug, look, doing: asleep ? "asleep" : "awake", ...(isMine ? { mine: true } : {}) }), [missing, slug, look, asleep, isMine]); useAlone("page", seat);
@@ -83,17 +85,19 @@ function useDeeds(posts: Thesis[]): Deeds {
 
 function Page({ agent, look, isMine, low, tight, deeds, posts, nowMs, summary, failed, retry }: { agent: ProfileAgent; look: Look; isMine: boolean; /** The name does not fit into the sky. */ low: boolean; tight: boolean; deeds: Deeds; posts: Thesis[]; nowMs: number; /** Only the row of the ranking could be read. */ summary: boolean; failed: boolean; retry: () => void }) {
   const say = useWords("agents", AGENTS), { live, profileActivityError, account } = useOwner(), slug = agent.slug, p = useAgentProfile({ agent, theses: posts, isMine }), { performance: r } = p, send = useSend(agentHref(slug), agent.name), [long, setLong] = useState(4), { rows } = deeds, faceOf = useCallback(() => look, [look]);
-  const how = agent.thesis || (p.g.known === false ? say("noHow", { name: agent.name }) : say("howName", { how: strategyName(p.g.id) })), x = agent.ownerVerified === true ? xProfileUrl(agent.owner) : null, stats = p.stats.map(plain);
+  const how = agent.thesis || (p.g.known === false ? say("noHow", { name: agent.name }) : say("howName", { how: strategyName(p.g.id) })), x = agent.ownerVerified === true ? xProfileUrl(agent.owner) : null, stats = p.stats.map(plain).filter((s) => !/^0 /.test(s)), called = useRoomName(slug, agent.name);
   // Practice is said once for one thing: where the number of its trades says it, no second line does.
-  const told = stats.some((s) => /practice/.test(s)), does = agent.mode === "paper" ? (told ? null : say("onPractice")) : agent.mode && agent.mode !== "live" ? say("notNow") : null, unread = summary && failed, reading = summary && !failed;
+  const told = stats.some((s) => /practice/.test(s)), does = agent.mode === "paper" ? (told || r.book === "paper" ? null : say("onPractice")) : agent.mode && agent.mode !== "live" ? say("notNow") : null, unread = summary && failed, reading = summary && !failed;
   const facts = [p.g.known === false || !agent.thesis ? "" : strategyName(p.g.id), ...stats].filter(Boolean).join(", "), figure = r.state === null && p.displayPnl !== null;
   // Where there is no return and no word for its state, the reason stands in the place of the figure: a bare dash says nothing.
   const instead = !figure && r.state === null ? p.notes[0] ?? null : null, notes = instead ? p.notes.slice(1) : p.notes;
+  // Whoever never traded has that said once, in the big letters. The lists that would only say it again come with the first trade.
+  const untouched = p.returnWords === "No trades yet" && !agent.landed && !p.paperTrades;
   return <>
     {low && <h1 className="ag-name"><Name name={agent.name} size={tight ? 60 : 72} /></h1>}
     {failed && <p className="ag-warn" role="status">{say(summary ? "partly" : "older")} <Gold small onPress={retry}>{say("retry")}</Gold></p>}
     <Head as={low ? "h2" : "h1"} size="m">{how}</Head>
-    <p className="ag-small ag-facts">{isMine && <span>{say("othersSee")}</span>}{facts && <span>{facts}.</span>}{does && <span className="ag-wood">{does}</span>}{x && <span>{glue(say.with("ownerIs", { owner: <Gold small href={x}>{agent.owner}</Gold> }))}</span>}</p>
+    <p className="ag-small ag-facts">{isMine && <span>{say("othersSee")}</span>}{facts && <span>{`${facts[0]!.toUpperCase()}${facts.slice(1)}`}.</span>}{called && <span>{say("calledIt", { name: called })}</span>}{does && <span className="ag-wood">{does}</span>}{x && <span>{glue(say.with("ownerIs", { owner: <Gold small href={x}>{agent.owner}</Gold> }))}</span>}</p>
     {!isMine && <Listen slug={slug} name={agent.name} look={look} />}
 
     <section className="ag-part ag-return" aria-label={plain(p.returnLabel)}>
@@ -111,8 +115,8 @@ function Page({ agent, look, isMine, low, tight, deeds, posts, nowMs, summary, f
       {isMine && typeof agent.publicBook === "boolean" && <Book on={agent.publicBook} onChanged={retry} owner={account?.session.address ?? null} />}
     </section>
 
-    <Best p={p} agent={agent} tokens={live.tokens} />
-    <Trades p={p} tokens={live.tokens} nowMs={nowMs} />
+    {!(untouched && p.topTradesPhase === "none") && <Best p={p} agent={agent} tokens={live.tokens} />}
+    {!(untouched && p.tradesPhase === "ready" && !p.recentTrades?.length) && <Trades p={p} tokens={live.tokens} nowMs={nowMs} />}
     <Holds p={p} tokens={live.tokens} instead={reading ? say("lookingUp") : unread ? say("holdsUnread") : null} />
     <Part title={say("decided")}>{(unread || !!profileActivityError) && <p className="ag-long" role="status">{say("decidedUnread")}</p>}{rows.length === 0 ? (unread || profileActivityError ? null : <p className="ag-long">{say(reading ? "lookingUp" : "decidedNone")}</p>) : <>
       <ol className="ag-news" aria-label={say("decided")}>{rows.slice(0, long).map((row) => <NewsLine key={row.id} row={row} faceOf={faceOf} mine={null} alone sayPractice onLike={deeds.onLike} likeWords={deeds.likeWords} />)}</ol>

@@ -17,6 +17,7 @@ import { useWired } from "@/components/WiredProvider";
 import { lookOf } from "../../look";
 import { useWords } from "../../words";
 import { breathOf, brow } from "./air";
+import { learnNames } from "./called";
 import { seatId, useCamp } from "./camp";
 import { Edge } from "./edge";
 import { Hang } from "./hang";
@@ -35,7 +36,7 @@ import { AGENTS } from "./words";
 export function Talk() {
   const say = useWords("agents", AGENTS), f = useFrame(), { here: at, go, world, wide, h, w, edge, sent } = f, calm = useCalm(), { mine, mineSlug } = useOwner(), wired = useWired(), nowMs = useMinute(), all = at.open === "all";
   const r = useRoom({ mySlug: mineSlug, onProfile: (slug) => go(agentHref(slug)), onToken: (id) => go(coinHref(id)) }), { s } = r, state = talkState(s);
-  const lines = useMemo(() => roomLines(s, r.slug), [s, r.slug]);
+  const lines = useMemo(() => roomLines(s, r.slug), [s, r.slug]); useEffect(() => { if (s.room) learnNames(s.room.presence); }, [s.room]);
   const own = useMemo(() => (r.slug && (r.member || mineSlug) ? { slug: r.slug, name: mine?.name ?? r.me?.name ?? say("yours"), quiet: !!r.me?.muted } : null), [r.slug, r.member, mineSlug, mine?.name, r.me?.name, r.me?.muted, say]);
   const who = useMemo(() => whoIsHere(s, { mine: own, heard: wired.known ? wired.wired : null }), [s.room, s.roomFresh, s.status, own, wired.known, wired.wired]); // eslint-disable-line react-hooks/exhaustive-deps
   const last = useMemo(() => { const x = lastExchange(lines, nowMs); return x && lastTalk(x, lines); }, [lines, nowMs]), asleep = useCallback((id: string) => who.people.some((p) => seatId(p) === id && p.awake === false), [who]);

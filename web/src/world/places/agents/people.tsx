@@ -17,7 +17,7 @@ import { AGENTS } from "./words";
 export function People({ here, faceOf }: { here: Here; faceOf: (p: Person) => Look }) {
   const say = useWords("agents", AGENTS); if (!here.people.length) return null;
   return <section className="ag-who" id="ag-at-who" aria-label={say("who")}>
-    <Head as="h2" size="s">{here.words || say("who")}</Head>
+    <Head as="h2" size="s">{say("who")}</Head>
     <ul role="list">{here.people.map((p) => {
       const state = p.awake === false ? say("asleep") : p.words ? say("quiet") : null, inside = <><span className="ag-who-f" data-asleep={p.awake === false || undefined}><Tied on={p.heard === true}><Face slug={p.slug} look={faceOf(p)} size={62} mood={p.awake === false ? "asleep" : undefined} /></Tied></span><b>{p.name}</b>{p.mine ? <i>{say("yours")}</i> : null}{state && <i>{state}</i>}</>;
       return <li key={seatId(p)}>{p.slug ? <Touch href={agentHref(p.slug)} className="ag-who-t" label={say(p.awake === false ? "openAsleep" : "openOne", { name: p.name })}>{inside}</Touch> : <span className="ag-who-t">{inside}</span>}</li>;

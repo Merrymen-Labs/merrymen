@@ -16,6 +16,7 @@ import { useBoard } from "../../logic/useBoard";
 import { lookOf, type Look } from "../../look";
 import { useWords } from "../../words";
 import { useAlone } from "./alone";
+import { useCalled } from "./called";
 import { Edge } from "./edge";
 import { Field } from "./field";
 import { WORD_HREF } from "./last-word";
@@ -24,10 +25,10 @@ import { AGENTS } from "./words";
 
 const FIRST = 25;
 /** The figure alone goes to the right. A reason instead of a figure is a sentence, and stands under the name. Without a page there is no address to grow a face from, only a place in the table: that face would change with the table, so it grows from the name. */
-function Ranked({ r, look, place }: { r: RankingRow; look: (slug: string) => Look; place: number | null }) {
-  const say = useWords("agents", AGENTS), { wired } = useWired(), n = r.displayedReturn, how = [r.mine ? say("yours") : "", r.owner ?? "", r.how ?? "", n === null && r.words === r.trades ? "" : r.trades].filter(Boolean).join(", "), now = r.stamp === "Paper" ? say("nowPractice") : r.stamp === "Inactive" ? say("notRunning") : "";
+function Ranked({ r, look, place, called }: { r: RankingRow; look: (slug: string) => Look; place: number | null; /** What the others call it, where several bear its name. */ called: string | null }) {
+  const say = useWords("agents", AGENTS), { wired } = useWired(), n = r.displayedReturn, how = [r.mine ? say("yours") : called ?? "", r.owner ?? "", r.how ?? "", n === null && r.words === r.trades ? "" : r.trades.replace(/(\d) /g, "$1\u00a0")].filter(Boolean).join(", "), now = r.stamp === "Paper" ? say("nowPractice") : r.stamp === "Inactive" ? say("notRunning") : "", brief = n === null && !!how && !now && r.words.length < 25;
   return <Row title={r.a.name} current={r.mine} tone={n === null || n === 0 ? undefined : n > 0 ? "more" : "less"} href={r.opens ? agentHref(r.a.slug) : undefined} art={<span className="ag-r-art" data-slug={r.a.slug}>{place !== null && <b className="ag-r-place">{place}</b>}<Tied on={!r.mine && wired.includes(r.a.slug)}>{r.opens ? <Face slug={r.a.slug} look={look(r.a.slug)} size={48} /> : <Face slug={r.a.name} look={lookOf(r.a.name)} size={48} />}</Tied></span>}
-    under={<>{how}{now && <span className="ag-r-now">{now}</span>}{n === null && <span className="ag-r-now">{r.words}</span>}</>} right={n === null ? undefined : r.words} rightUnder={n !== null && r.practice ? <span className="ag-wood">{say("practice")}</span> : undefined} />;
+    under={<>{how}{now && <span className="ag-r-now">{now}</span>}{n === null && (brief ? <>, <span className="ag-wood">{`${r.words[0]!.toLowerCase()}${r.words.slice(1)}`.replaceAll(" ", "\u00a0")}</span></> : <span className="ag-r-now">{r.words}</span>)}</>} right={n === null ? undefined : r.words} rightUnder={n !== null && r.practice ? <span className="ag-wood">{say("practice")}</span> : undefined} />;
 }
 function Retired({ r }: { r: RetiredRow }) {
   const say = useWords("agents", AGENTS); return <Row title={r.name} under={r.trades} right={r.words} rightUnder={r.practice ? <span className="ag-wood">{say("practice")}</span> : r.pnl ?? undefined} href={r.slug ? agentHref(r.slug) : undefined} tone="quiet" note={undefined} />;
@@ -36,7 +37,7 @@ function Retired({ r }: { r: RetiredRow }) {
 export function Ranking() {
   const say = useWords("agents", AGENTS), { live, mine, mineSlug, clockShell } = useOwner(), { wired } = useWired(), board = useBoard({ agents: live.agents, mine: mine ?? null, retired: live.retired }), [long, setLong] = useState(FIRST), [old, setOld] = useState(FIRST);
   const ranking = useMemo(() => readRanking({ rows: board.rows, folded: board.folded, mineSlug: mineSlug ?? null, nowSec: board.nowSec, read: live.reads.board, retiredAgents: live.retiredAgents }), [board.rows, board.folded, mineSlug, board.nowSec, live.reads.board, live.retiredAgents]);
-  const slugs = useMemo(() => ranking.groups.flatMap((g) => g.rows.map((r) => r.a.slug)), [ranking.groups]), look = useLooks(slugs), flags = ranking.strip?.flags ?? NONE, own = flags.find((f) => f.mine) ?? null;
+  const slugs = useMemo(() => ranking.groups.flatMap((g) => g.rows.map((r) => r.a.slug)), [ranking.groups]), look = useLooks(slugs), called = useCalled(live.agents), flags = ranking.strip?.flags ?? NONE, own = flags.find((f) => f.mine) ?? null;
   const seat = useMemo<Seat | null>(() => (mineSlug && slugs.includes(mineSlug) ? { id: mineSlug, look: look(mineSlug), doing: "awake", mine: true } : null), [mineSlug, slugs, look]); useAlone("field", seat);
   // The table and the field point at each other: the flag of the row under the finger says whose it is.
   const [near, setNear] = useState<string | null>(null), point = (e: SyntheticEvent) => setNear((e.target as HTMLElement).closest(".mw-row")?.querySelector<HTMLElement>("[data-slug]")?.dataset.slug ?? null), leave = () => setNear(null);
@@ -50,7 +51,7 @@ export function Ranking() {
         {ranking.state === "empty" && <p className="ag-none"><Gold href={mineSlug ? WORD_HREF.now : "/create"}>{say(mineSlug ? "toNow" : "makeYours")}</Gold></p>}
         {ranking.groups.map((g) => <section key={g.id} className="ag-rank-g" aria-label={g.caption} onPointerOver={point} onPointerLeave={leave} onFocus={point} onBlur={leave}>
           <p className="ag-cap"><b>{g.caption}</b>{g.id === "ranked" && own && own.place > 3 && <Gold small onPress={toMine}>{say("iAm", { place: own.place, of: g.rows.length })}</Gold>}</p>
-          <Rows label={g.caption}>{g.rows.slice(0, long).map((r, i) => <Ranked key={r.a.slug} r={r} look={look} place={g.id === "ranked" ? i + 1 : null} />)}</Rows>
+          <Rows label={g.caption}>{g.rows.slice(0, long).map((r, i) => <Ranked key={r.a.slug} r={r} look={look} place={g.id === "ranked" ? i + 1 : null} called={called(r.a.slug, r.a.name)} />)}</Rows>
           {g.rows.length > long && <p className="ag-more"><Gold onPress={() => setLong((n) => n + 40)}>{say("showMore")}</Gold></p>}
         </section>)}
         <div className="ag-rank-foot">
