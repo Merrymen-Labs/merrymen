@@ -19,6 +19,7 @@ import { trustedSavedGrant } from "@/lib/saved-grant-binding";
 import { accountOfSigner } from "./account-of-signer";
 import { forgetOut, leaveOut } from "./left-out";
 import { mayHaveGone } from "./may-have-gone";
+import { newCoinsAt, newCoinsFound, ofNewCoins, withUnlooked, type NewCoins } from "./new-coins";
 import { whoSigns, type Hand, type KnownAccount } from "./who-signs";
 
 export interface Balance {
@@ -60,6 +61,8 @@ export interface Ctx {
     note: string | null;
     holdings: ClassHolding[];
   }[];
+  /** The vault for new coins. Absent: nobody looked there. Null: there is none. */
+  newCoinVault?: NewCoins | null;
   /** Labels whose balance could not be READ. Never conflate with "not held". */
   unreadable?: string[];
   error?: string;
@@ -92,6 +95,8 @@ export interface PlanRes {
     note: string | null;
     holdings: ClassHolding[];
   }[];
+  /** The vault for new coins. Absent: nobody looked there. Null: there is none. */
+  newCoinVault?: NewCoins | null;
   /** The ETH leg: what would move, and what stays to pay for the move. */
   nativeRecoverableWei?: string;
   nativeReserveWei?: string;
@@ -241,6 +246,8 @@ export function useRecover({
     const once = all.filter((a, i) => all.findIndex((b) => b.toLowerCase() === a.toLowerCase()) === i);
     return once.length ? once : own;
   };
+  /** Where this account's vault for new coins is found. A Perps wallet has none. */
+  const newCoinsOf = (account: string, chain: number) => (wallet === "spot" ? newCoinsAt(account, chain, [server, savedHere()]) : undefined);
   /**
    * ONE WITHDRAWAL AT A TIME, from the question until it is known how it ended.
    * The browser's own box stopped the page while it was open; a question drawn
@@ -336,6 +343,7 @@ export function useRecover({
         ownerAccount: privyOwner.account,
         chainId: chain,
         grantTokens: coins(account, chain, own),
+        newCoinVault: newCoinsOf(account, chain),
       };
     }
     const key = ownerKey.trim() || keyHere;
@@ -358,7 +366,7 @@ export function useRecover({
       const named = (theirs ? server?.smartAccount : undefined) as `0x${string}` | undefined;
       if (!named) return null;
       const chain = server?.chainId ?? chainId;
-      return { purpose: wallet, smartAccount: named, ownerKey: key as `0x${string}`, chainId: chain, grantTokens: coins(named, chain) };
+      return { purpose: wallet, smartAccount: named, ownerKey: key as `0x${string}`, chainId: chain, grantTokens: coins(named, chain), newCoinVault: newCoinsOf(named, chain) };
     }
     return {
       purpose: wallet,
@@ -366,13 +374,14 @@ export function useRecover({
       ownerKey: key as `0x${string}`,
       chainId: saved.chainId ?? chainId,
       grantTokens: coins(saved.smartAccount, saved.chainId ?? chainId, (saved as { grantTokens?: string[] }).grantTokens),
+      newCoinVault: newCoinsOf(saved.smartAccount, saved.chainId ?? chainId),
     };
   }
 
   /** Nothing names the account, so it is the one this sign-in's wallet, or this key, owns. */
   async function workedOut(owner: LocalAccount, key?: `0x${string}`): Promise<BrowserWallet> {
     const { smartAccount: account } = await accountOfSigner(owner, chainId, wallet, key && "that key");
-    return { purpose: wallet, smartAccount: account, ...(key ? { ownerKey: key } : { ownerAccount: owner }), chainId, grantTokens: coins(account, chainId) };
+    return { purpose: wallet, smartAccount: account, ...(key ? { ownerKey: key } : { ownerAccount: owner }), chainId, grantTokens: coins(account, chainId), newCoinVault: newCoinsOf(account, chainId) };
   }
 
   async function checkInBrowser() {
@@ -430,6 +439,8 @@ export function useRecover({
         // AND THE WHOLE BOOK. Carrying only the primary vault here is the same
         // defect the comment above describes, one version later.
         classVaults: b.classVaults,
+        // And what lies in the vault for new coins, which the same press brings along.
+        newCoinVault: newCoinsFound(b.newCoinVault),
         // THE ETH LEG. It moves on every recovery and was in neither
         // classHoldings nor balances, so the confirmation listed the tokens and
         // silently omitted it.
@@ -486,11 +497,13 @@ export function useRecover({
      * disclosed less was the one hosted owners actually use.
      *
      * Class holdings come FIRST, matching the server path and the order of
-     * operations: the vault is emptied into the account, then everything moves.
+     * operations: the vault is emptied into the account, then the one for new
+     * coins, then everything moves.
      */
     const list =
       [
         ...classHoldings.map((h) => `${h.amount} ${h.symbol}`),
+        ...newCoins.map((h) => `${h.amount} ${h.symbol}`),
         ...balances.map((b) => `${b.amount} ${b.symbol}`),
       ].join(", ") || "the balance";
     // SAID BEFORE THE PRESS, not discovered after. One approval covers one
@@ -528,7 +541,7 @@ export function useRecover({
       leaveOut(smartAccount, normalizeAddr(to));
       const r = await sweepFromBrowser(w, normalizeAddr(to) as `0x${string}`, approvedClass);
       forgetOut(smartAccount);
-      setResult(r as unknown as SweepRes);
+      setResult(withUnlooked(r as unknown as SweepRes, newCoinVault));
     } catch (e) {
       setError(redact(e, w.ownerKey));
       if (mayHaveGone(e)) setUnsure(true);
@@ -607,6 +620,10 @@ export function useRecover({
   const otherVaults = classVaults.filter(
     (v) => v.holdings.length > 0 && v.vault.toLowerCase() !== (classVault ?? "").toLowerCase(),
   );
+  /** The vault for new coins, as this look found it. Undefined: nobody looked there, and that is not "nothing is there". */
+  const newCoinVault = plan ? plan.newCoinVault : ctx?.newCoinVault;
+  /** What lies in it, and leaves with this press. */
+  const newCoins = newCoinVault?.holdings ?? [];
   const smartAccount = plan?.smartAccount ?? ctx?.smartAccount;
   const explorer = plan?.explorer ?? ctx?.explorer;
   const activeChain = plan?.chainId ?? ctx?.chainId ?? chainId;
@@ -644,8 +661,10 @@ export function useRecover({
   })();
 
   // A vault holding is something to recover, so it cannot be "empty" either.
-  const empty = known && balances.length === 0 && classHoldings.length === 0 && unreadable.length === 0;
-  const blind = known && balances.length === 0 && classHoldings.length === 0 && unreadable.length > 0;
+  const nothing = balances.length === 0 && classHoldings.length === 0 && newCoins.length === 0;
+  const empty = known && nothing && unreadable.length === 0;
+  // The ETH of an account may leave although nobody could look into its vault for new coins. The page says so beside it.
+  const blind = known && nothing && unreadable.length > 0 && !(ethLeg && unreadable.every(ofNewCoins));
 
   async function sweep() {
     setError(null);
@@ -662,6 +681,11 @@ export function useRecover({
     if (classHoldings.length) {
       lines.push("CLASS VAULT" + (classVault ? ` ${classVault}` : ""));
       for (const h of classHoldings) lines.push(`  ${h.amount} ${h.symbol}`);
+      lines.push("");
+    }
+    if (newCoins.length) {
+      lines.push("VAULT FOR NEW COINS" + (newCoinVault?.vault ? ` ${newCoinVault.vault}` : ""));
+      for (const h of newCoins) lines.push(`  ${h.amount} ${h.symbol}`);
       lines.push("");
     }
     if (balances.length) {
@@ -682,10 +706,6 @@ export function useRecover({
       );
     }
     lines.push("DESTINATION", `  ${normalizeAddr(to)}`);
-    const list =
-      [...classHoldings.map((h) => `${h.amount} ${h.symbol}`), ...balances.map((b) => `${b.amount} ${b.symbol}`)].join(
-        ", ",
-      ) || "the balance";
     if (
       !(await answered(
         `Sweep:\n\n${lines.join("\n")}\n\nThis is real and irreversible. The account keeps a little ETH to pay for gas.`,
@@ -717,7 +737,7 @@ export function useRecover({
         going.current = false;
       } else {
         forgetOut(smartAccount);
-        setResult(j);
+        setResult(withUnlooked(j, newCoinVault));
       }
     } catch {
       setError("couldn't reach the recovery service.");
@@ -766,7 +786,7 @@ export function useRecover({
   return {
     phase, open, ctx, loadingCtx, ownerKey, setOwnerKey, chainId, setChainId, plan, to, setTo, busy, result, error,
     expand, checkInBrowser, sweepInBrowser, checkPasted, sweep, clientSide, balances, classHoldings, classVault,
-    classVaults, otherVaults, smartAccount, explorer, activeChain, canSubmit, known, unreadable, ethLeg, empty, blind,
+    classVaults, otherVaults, newCoinVault, newCoins, smartAccount, explorer, activeChain, canSubmit, known, unreadable, ethLeg, empty, blind,
     check, recover, checkBlocked, recoverBlocked, addressUnfinished, hand, privyOwner,
     keySavedHere, fromSignIn, fromKey, unsure, needsGas, chainExplorer, openError, askForKey, canLook,
   };

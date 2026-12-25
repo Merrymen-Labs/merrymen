@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { act, createElement } from "react";
 import { privateKeyToAccount } from "viem/accounts";
-import { chainForId, explorerFor } from "@merrymen/core";
+import { chainForId, explorerFor, GRANT_TRENCHER } from "@merrymen/core";
 import { derivingChain } from "@/lib/canonical-wall-fixture";
 import type { BrowserPlan, BrowserWallet } from "@/lib/recover-client";
 import { json, testDom } from "@/terminal/test-dom";
@@ -515,6 +515,85 @@ describe("who is told a recovery key", () => {
     await look();
     await send();
     assert.deepEqual([looked.length, times], [1, 2], "looked at again by the browser, it may be asked again");
+  });
+});
+
+describe("the vault for new coins", () => {
+  const VAULT = `0x${"f4".repeat(20)}`, FACTORY = `0x${"fa".repeat(20)}`, NEW = "0xabc0…0001";
+  const names = { grantFeatures: [GRANT_TRENCHER], trencherVaultAddress: VAULT, trencherFactoryAddress: FACTORY };
+  const holding = { vault: VAULT as `0x${string}`, note: null, holdings: [{ symbol: NEW, address: HANK as `0x${string}`, raw: 700n, decimals: 9, amount: "0.0000007" }] };
+  const at = () => looked.map((w) => w.newCoinVault && w.newCoinVault.vault);
+
+  it("is looked for where the permission names it, the server's or this browser's own, and by its factory after a stop", async () => {
+    await open({ server: { ...server, ...names } });
+    await look();
+    save({ smartAccount: ACCOUNT, owner: me.address, chainId: 4663, caps: {}, ...names });
+    await page.remount(createElement(Probe, { privyOwner: signedIn, planFn, ask, server }));
+    await act(async () => { await api.expand(); });
+    await look();
+    localStorage.clear();
+    await page.remount(createElement(Probe, { privyOwner: signedIn, planFn, ask, server: null }));
+    await act(async () => { await api.expand(); });
+    await look();
+    assert.deepEqual(at(), [VAULT, VAULT, undefined]);
+    assert.ok(looked.every((w) => w.newCoinVault && "factory" in w.newCoinVault), "whoever names none asks the factory");
+  });
+
+  it("with a key too, typed or worked out; not on the test network, and not for Perps", async () => {
+    const theirs = { smartAccount: ACCOUNT, chainId: 4663, owner: legacy.address, ...names };
+    await open({ server: theirs, privyOwner: null, initialOwnerKey: LEGACY_KEY });
+    await look();
+    save({ ...theirs, demoOwnerPrivateKey: LEGACY_KEY, caps: {} });
+    await page.remount(createElement(Probe, { privyOwner: null, planFn, ask, server: null, session: { hosted: false, address: null }, initialOwnerKey: LEGACY_KEY }));
+    await act(async () => { await api.expand(); });
+    await look();
+    assert.deepEqual(at(), [VAULT, VAULT]);
+    looked = [];
+    for (const props of [{ server: { ...server, ...names, chainId: 46630 } }, { server: { ...server, ...names }, wallet: "perps" as const }]) {
+      await page.remount(createElement(Probe, { privyOwner: signedIn, planFn, ask, session: { hosted: true, address: me.address }, ...props }));
+      await act(async () => { await api.expand(); });
+      await act(async () => {});
+      await look();
+    }
+    assert.deepEqual(looked.map((w) => [w.chainId, w.purpose, w.newCoinVault]), [[46630, "spot", undefined], [4663, "perps", undefined]]);
+  });
+
+  it("what lies in it is something to take out, and the question names it", async () => {
+    holds = { newCoinVault: holding, balances: [] };
+    const words: string[] = [];
+    await open({ server, ask: async (w) => { words.push(w); return false; } });
+    await look();
+    assert.deepEqual([api.empty, api.blind, api.newCoinVault], [false, false, { vault: VAULT, note: null, holdings: [{ token: HANK, symbol: NEW, amount: "0.0000007" }] }]);
+    await send();
+    assert.ok(words[0]!.includes(`0.0000007 ${NEW}`));
+  });
+
+  it("one that could not be read is no empty account, and holds the ETH of the account back from nobody", async () => {
+    holds = { newCoinVault: { vault: null, holdings: [], note: "no answer" }, balances: [], unreadable: ["the vault for new coins"] };
+    await open({ server });
+    await look();
+    assert.deepEqual([api.empty, api.blind], [false, true]);
+    holds = { ...holds, nativeRecoverableWei: 10n ** 15n };
+    await look();
+    assert.deepEqual([api.empty, api.blind, !!api.ethLeg], [false, false, true]);
+    holds = { ...holds, unreadable: ["the vault for new coins", "USDG"] };
+    await look();
+    assert.equal(api.blind, true, "a coin of the account itself is another matter");
+  });
+
+  it("an install of one's own that looked there is asked about it the same way, and what it could not look for when it sent is named", async () => {
+    context = { hasStoredKey: true, hasBundler: true, smartAccount: ACCOUNT, chainId: 4663, balances: [{ symbol: "USDG", amount: "20" }], newCoinVault: { vault: VAULT, note: null, holdings: [{ token: HANK, symbol: NEW, amount: "7" }] } };
+    selfHosted = () => json({ txHash: "0xabc", to: DEST, smartAccount: ACCOUNT, explorer: "https://e", balances: [{ symbol: "USDG", amount: "20" }], skipped: [], unreadable: ["the vault for new coins"] });
+    await open({ privyOwner: null, server: null });
+    await send();
+    assert.ok(asked[0]!.includes(`VAULT FOR NEW COINS ${VAULT}\n  7 ${NEW}`), asked[0]);
+    assert.deepEqual(api.result?.skipped?.map((l) => l.symbol), [NEW]);
+  });
+
+  it("and one that says nothing about it has not looked there", async () => {
+    context = { hasStoredKey: true, hasBundler: true, smartAccount: ACCOUNT, chainId: 4663, balances: [] };
+    await open({ privyOwner: null, server: null });
+    assert.deepEqual([api.newCoinVault, api.newCoins, api.empty], [undefined, [], true]);
   });
 });
 
