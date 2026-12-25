@@ -9,7 +9,7 @@ function written(ms: number, o: Intl.DateTimeFormatOptions): string {
   const l = displayLocale(), key = l + JSON.stringify(o); let f = made.get(key); if (!f) made.set(key, (f = new Intl.DateTimeFormat(l === "en" ? "en-GB" : l, { numberingSystem: "latn", ...o }))); return f.format(ms);
 }
 /** Nights between two times, by the reader's own midnight. */
-function nights(from: number, to: number): number { const day = (ms: number) => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }; return Math.round((day(to) - day(from)) / 86_400_000); }
+export function nights(from: number, to: number): number { const day = (ms: number) => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }; return Math.round((day(to) - day(from)) / 86_400_000); }
 
 /** "14:10" */
 export const clock = (ms: number): string => written(ms, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });

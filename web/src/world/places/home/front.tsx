@@ -1,0 +1,153 @@
+"use client";
+/**
+ * HOME. What it is worth, what happened last, why, and the one thing to do, if there is one. Exactly one sentence is true
+ * enough to stand here alone; which one is decided in logic/sentence.ts, and what it means for the picture too.
+ */
+import dynamic from "next/dynamic";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { usd } from "@/lib/format";
+import { realCashOf } from "@/terminal/account-read";
+import { useFrame, useOwner, useTouched } from "../../frame/frame";
+import { InSky, OnHill, Pin } from "../../frame/hill";
+import { useNow } from "../../frame/now";
+import { useShow } from "../../frame/show";
+import { Big, Bow, Gold, Plate, Say, Stones, Why } from "../../kit";
+import { amount } from "../../logic/amount";
+import { clock, day, nights, when } from "../../logic/at";
+import { moreOrLess, type OwnerTrade } from "../../logic/owner-feed";
+import { coinHref, tradeHref } from "../../logic/place";
+import { REFUSED, refusedKey, remedyFor } from "../../logic/refusals";
+import { tradesOf } from "../../logic/sentence";
+import { useWords } from "../../words";
+import { amountOf, JUST_NOW_MS, told } from "./said";
+import { stepsOf, stoodOn } from "./steps";
+import { HOME } from "./words";
+import { worthOf } from "./worth";
+
+const Notes = dynamic(() => import("./notes"), { ssr: false }), Start = dynamic(() => import("./start"), { ssr: false });
+
+/** A made-up name can be as long as its maker likes. */
+const short = (s: string) => (s.length > 14 ? `${s.slice(0, 13)}…` : s);
+
+export default function Front() {
+  const o = useOwner(), { s, feed, why, stop, nowMs, simulated, checked } = useNow(), { world, go } = useFrame(), say = useWords("home", HOME), no = useWords("refused", REFUSED), show = useShow();
+  useEffect(() => { world.go("home", ""); }, [world]);
+
+  // ── what was before ──
+  const older = useMemo(() => { const all = tradesOf(feed), i = s.trade ? all.findIndex((t) => t.key === s.trade!.key) : -1; return all.slice(i + 1); }, [feed, s.trade]);
+  const [at, setAt] = useState<string | null>(null), i = at ? older.findIndex((t) => t.key === at) : -1, past = i < 0 ? null : older[i]!;
+  const leaf = (by: 1 | -1) => { const t = older[(past ? i : -1) + by] ?? null; if (by === 1 && !t) return false; if (by === -1 && !past) return false; setAt(t?.key ?? null); if (t) show.glance(t); return true; };
+
+  // ── words ──
+  const timeOf = (ms: number | null) => { if (ms === null) return say("someTime"); if (nowMs - ms < JUST_NOW_MS) return say("now"); const n = nights(ms, nowMs); return n <= 0 ? say("at", { time: clock(ms) }) : n === 1 ? when(ms, nowMs) : say("on", { day: when(ms, nowMs) }); };
+  const coinOf = (t: OwnerTrade): ReactNode => { const name = t.symbol ?? t.name; return !name ? say("aCoin") : t.token ? <Gold href={coinHref(t.token)}>{short(name)}</Gold> : short(name); };
+  const trade = (t: OwnerTrade): { head: ReactNode; under: ReactNode; remedy: ReturnType<typeof remedyFor> } => {
+    const d = told(t), paid = amountOf(t), coin = coinOf(t), usdOf = paid === null ? null : t.id === null ? amount(paid) : <Gold href={tradeHref(String(t.id))}>{amount(paid)}</Gold>;
+    const head = say.with(d.head, { what: usdOf ? <>{say.with("of", { usd: usdOf, coin })}</> : coin, coin, when: timeOf(t.atMs) }), rule = d.refused ? refusedKey(d.rule) : null;
+    const made = d.made?.key === "cost" ? <>{say.with("cost", { more: <b>{say(d.made.way, { usd: amount(d.made.usd) })}</b> })} </> : d.made ? `${say(d.made.key)} ` : null;
+    return { head, under: d.refused ? (rule ? no(rule) : say("noRule")) : <>{made}{d.reason ?? (d.why ? say(d.why) : null)}</>, remedy: d.refused ? remedyFor(d.rule) : null };
+  };
+  const told_ = past ?? (s.trade || null), line = told_ ? trade(told_) : null;
+  const headOf = (): ReactNode => {
+    if (line) return line.head;
+    switch (s.kind) {
+      case "ended": return s.atMs === null ? say("endedSome") : say("ended", { day: day(s.atMs, nowMs) });
+      case "silent": return s.atMs === null ? say("silentSome") : say("silent", { when: when(s.atMs, nowMs) });
+      case "stopping": return s.atMs !== null && stop.phase === "accepted" ? say("stopping", { time: clock(s.atMs) }) : say("sending");
+      case "quiet": return say.with("quiet", { when: s.atMs === null ? say("someTime") : <Gold href="/home#trades">{when(s.atMs, nowMs)}</Gold> });
+      default: return say(HEADS[s.kind] ?? "reading");
+    }
+  };
+  const quietWhy = why && (s.kind === "quiet" || s.kind === "no-trades") ? <>{why.say}{why.code !== "nothing-recorded" && (why.since !== null || why.at !== null) ? <> <span className="home-dim">{say(why.since !== null ? "whySince" : "whyAt", { when: when((why.since ?? why.at)! * 1000, nowMs) })}</span></> : null}</> : null;
+  const sellsOnly = o.autonomy.rule === "sells-only" && !past;
+  const under: ReactNode = sellsOnly ? say("sellsOnly") : line ? line.under : quietWhy ?? (WHYS[s.kind] ? say(WHYS[s.kind]!) : null);
+
+  // ── the number ──
+  const worth = worthOf({ kind: s.kind, equity: o.mine?.equity ?? null, simulated, realCash: realCashOf(o.account), paperLabel: o.autonomy.moneyLabel, feed, moved: moreOrLess(feed, { simulated, moneyCheck: checked }), stopped: o.stoppedBook?.figures ?? null });
+  const steps = stepsOf({ kind: s.kind, status: o.account?.status ?? null, autonomy: o.autonomy, tradedBefore: feed === null || feed.landed !== 0 || tradesOf(feed).length > 0 });
+
+  const sideways = useSideways(leaf); useKeys(leaf);
+  const last = !past && s.last ? s.last : null, key = past?.key ?? `${s.kind}:${s.trade?.key ?? s.atMs ?? ""}`;
+  return <>
+    <Sky worth={worth} say={say} nowMs={nowMs} />
+    <Him say={say} />
+    <OnHill label={say("label")} top="rest" className="home">
+      <div className="home-said" ref={sideways} role="group" aria-label={say("sentence")} key={key}>
+        <Say as="h1">{headOf()}</Say>
+        {under ? <Why lines={2}>{under}</Why> : null}
+      </div>
+      {steps?.some((x) => x.state !== "done") && <div className="home-steps"><Stones label={say("stones")} at={stoodOn(steps)} items={steps.map((x) => ({ id: x.id, label: say(x.word), state: x.state, ...(x.href && x.state !== "done" ? { onPress: () => go(x.href!) } : {}) }))} /></div>}
+      {!past && <Notes />}
+      <div className="home-do">
+        {s.kind === "stopped" ? <Start /> : doing()}
+        {last && <Gold small href={last.id === null ? "/home#trades" : tradeHref(String(last.id))}>{say(last.outcome === "paper" ? "lastP" : "last", { what: say(last.side === "sell" ? "lastSold" : "lastBought", { coin: last.symbol ?? last.name ?? say("aCoin"), when: last.atMs === null ? say("someTime") : when(last.atMs, nowMs) }) })}</Gold>}
+        {past && <Gold small onPress={() => setAt(null)}>{say("backToNow")}</Gold>}
+        {(told_ || s.kind === "quiet" || s.kind === "no-trades") && !last && <Gold small href="/home#trades">{say("allTrades")}</Gold>}
+      </div>
+    </OnHill>
+  </>;
+
+  /** The one thing to touch. What signs is a bow; what leads somewhere is a board; the rest are words. */
+  function doing(): ReactNode {
+    if (told_) { const r = line?.remedy, [word, href] = r ? REMEDY[r] : []; return <>{word && href ? <Gold small href={href}>{say(word)}</Gold> : null}{told_.key && told_.outcome !== "pending" ? <Gold small onPress={() => show.again(told_)}>{say("again")}</Gold> : null}</>; }
+    switch (s.touch) {
+      case "ask": return <Gold small onPress={() => { o.setChatDraft(say("askWhyText")); go("/agent"); }}>{say("askWhy")}</Gold>;
+      case "retry": return <Plate small busy={o.accountBusy} onPress={o.refreshAccount}>{say("retry")}</Plate>;
+      case "renew": return <Bow small onDraw={() => go(o.resignHref)}>{say("renew")}</Bow>;
+      case "chain": return <Bow small onDraw={() => go(o.resignHref)}>{say("signChain")}</Bow>;
+      case "smaller": return <><Bow small onDraw={() => go(o.resignHref)}>{say("renew")}</Bow><Gold small href="/settings#trading-basket">{say("fewer")}</Gold></>;
+      case "turn-on": return <Plate small href="/settings#real-money">{say("turnOn")}</Plate>;
+      case "add-money": return <Plate small href="/deposit">{say("addMoney")}</Plate>;
+      case "add-ether": return <Plate small href="/deposit#ether">{say("addEther")}</Plate>;
+      case "where": return <Gold small href="/money">{say("where")}</Gold>;
+      default: return s.kind === "never" ? <Gold small onPress={() => { o.setChatDraft(say("firstBuyText")); go("/agent"); }}>{say("firstBuy")}</Gold> : null;
+    }
+  }
+}
+
+type Key = keyof typeof HOME; type Words = ReturnType<typeof useWords<typeof HOME>>;
+const HEADS: Partial<Record<string, Key>> = { reading: "reading", unreached: "unreached", check: "check", stopped: "stopped", picked: "picked", "picked-late": "late", old: "old", chain: "chain", wide: "wide", held: "held", "not-open": "notOpen", "no-executor": "noExecutor", "switched-off": "switchedOff", "no-money": "noMoney", "no-fee": "noFee", unread: "unread", "no-trades": "noTrades", never: "never" };
+const WHYS: Partial<Record<string, Key>> = { unreached: "unreachedWhy", check: "checkWhy", stopping: "stoppingWhy", stopped: "stoppedWhy", ended: "endedWhy", picked: "pickedWhy", "picked-late": "lateWhy", old: "oldWhy", chain: "chainWhy", wide: "wideWhy", silent: "silentWhy", held: "heldWhy", "not-open": "notOpenWhy", "no-executor": "noExecutorWhy", "switched-off": "switchedOffWhy", "no-money": "noMoneyWhy", "no-fee": "noFeeWhy", unread: "unreadWhy", never: "neverWhy" };
+const REMEDY: Record<NonNullable<ReturnType<typeof remedyFor>>, [Key, string]> = { permission: ["signNew", "/grant"], ether: ["addEther", "/deposit#ether"], money: ["addMoney", "/deposit"], "turn-on": ["turnOn", "/settings#real-money"], coins: ["addCoin", "/settings#trading-basket"] };
+
+/** The number in the sky, and what kind of number it is. */
+function Sky({ worth, say, nowMs }: { worth: ReturnType<typeof worthOf>; say: Words; nowMs: number }) {
+  const { go } = useFrame(); if (!worth) return null; const { usd: n, under: u } = worth, text = n === null ? "–" : usd(n), open = () => go("/home#holdings");
+  const label = n === null ? say("worthNone") : say(u?.kind === "practice" ? "worthReal" : u?.kind === "recorded" ? "worthOld" : "worth", { usd: text });
+  return <InSky className="home-sky">
+    <Big label={label} onPress={open} roll>{text}</Big>
+    {u && <p className="home-under mw-air">{
+      u.kind === "hold" ? <Gold small onPress={open}>{say("hold")}</Gold>
+      : u.kind === "moved" ? <><span>{u.way === "even" ? say.with("even", { same: <Gold small onPress={open}>{say("same")}</Gold> }) : say.with("moreThan", { more: <Gold small onPress={open}>{say(u.way, { usd: amount(u.usd) })}</Gold> })}</span> <span>{say("feesApart")}</span></>
+      : u.kind === "recorded" ? (n === null || u.atMs === null ? say("neverRecorded") : say(u.paper ? "lastPractice" : "lastRecorded", { when: when(u.atMs, nowMs) }))
+      : u.kind === "cash" ? say("realHere")
+      : <><span>{say("realHere")}</span><br /><Gold small onPress={open}>{say("paper", { label: u.label, usd: usd(u.paper) })}</Gold></>
+    }</p>}
+  </InSky>;
+}
+
+/** Touched, he looks up, and for a moment two things can be done with him. */
+function Him({ say }: { say: Words }) {
+  const [on, setOn] = useState(0), left = useRef<ReturnType<typeof setTimeout>>(undefined), { go } = useFrame();
+  useTouched((id) => { if (id !== "me") { setOn(0); return false; } clearTimeout(left.current); setOn((n) => n + 1); left.current = setTimeout(() => setOn(0), 5000); return true; });
+  useEffect(() => () => clearTimeout(left.current), []); if (!on) return null;
+  return <><Pin at="me:chest" dx={-104} dy={26} keep={8} className="home-tap"><span className="mw-air"><Gold small onPress={() => go("/home#look")}>{say("look")}</Gold></span></Pin><Pin at="me:chest" dx={104} dy={26} keep={8} className="home-tap"><span className="mw-air"><Gold small onPress={() => go("/home#play")}>{say("play")}</Gold></span></Pin></>;
+}
+
+/** The sentence is pulled aside: what was before comes from the left, as a page is turned back. It follows the finger. */
+function useSideways(turn: (by: 1 | -1) => boolean) {
+  const now = useRef(turn), { calm } = useFrame(), quiet = useRef(calm); now.current = turn; quiet.current = calm; const off = useRef<(() => void) | null>(null);
+  return useMemo(() => (el: HTMLDivElement | null) => {
+    off.current?.(); off.current = null; if (!el) return; let a: { x: number; y: number; mine: boolean | null } | null = null, by = 0;
+    const put = (x: number) => { by = x; el.style.transform = x ? `translateX(${x.toFixed(1)}px) rotate(${(x * 0.012).toFixed(2)}deg)` : ""; el.style.opacity = x ? String(1 - Math.min(0.75, Math.abs(x) / 260)) : ""; };
+    const start = (e: TouchEvent) => { a = e.touches.length === 1 ? { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY, mine: null } : null; };
+    const move = (e: TouchEvent) => { if (!a) return; const x = e.touches[0]!.clientX - a.x, y = e.touches[0]!.clientY - a.y; if (a.mine === null && Math.hypot(x, y) > 9) a.mine = Math.abs(x) > Math.abs(y) * 1.4; if (!a.mine) return; e.preventDefault(); put(x * 0.62); };
+    const end = () => { const was = by, mine = a?.mine; a = null; if (!mine) return; const went = Math.abs(was) > 46 && now.current(was > 0 ? 1 : -1); put(0); if (!went && !quiet.current) el.animate([{ transform: `translateX(${was}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,1.5,.4,1)" }); };
+    el.addEventListener("touchstart", start, { passive: true }); el.addEventListener("touchmove", move, { passive: false }); el.addEventListener("touchend", end); el.addEventListener("touchcancel", end);
+    off.current = () => { el.removeEventListener("touchstart", start); el.removeEventListener("touchmove", move); el.removeEventListener("touchend", end); el.removeEventListener("touchcancel", end); };
+  }, []);
+}
+function useKeys(turn: (by: 1 | -1) => boolean) {
+  const now = useRef(turn); now.current = turn;
+  useEffect(() => { const on = (e: KeyboardEvent) => { if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight") || (e.target as HTMLElement | null)?.closest("input,textarea,select,[contenteditable],[role=slider],[role=radiogroup],[role=dialog]")) return; if (now.current(e.key === "ArrowLeft" ? 1 : -1)) e.preventDefault(); }; window.addEventListener("keydown", on); return () => window.removeEventListener("keydown", on); }, []);
+}

@@ -30,6 +30,7 @@ export class Painted implements World {
   hold() {}
   show() {}
   touch() {}
+  catch() { return Promise.resolve(); }
   scrub() {}
   pause() { return () => {}; }
   room(rect: { x: number; y: number; w: number; h: number }) { this.rect = rect; this.paint(); }

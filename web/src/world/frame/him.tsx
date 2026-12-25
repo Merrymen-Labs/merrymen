@@ -4,9 +4,13 @@
  * the wall); only while nothing is wrong may a page say what he does there (`usePose`). Where nobody is signed in, or a
  * page is about somebody else, that one stands there instead (`useGuest`).
  */
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { How, Pose } from "../engine/api";
-import type { Look } from "../look";
+import { useMyLook } from "../logic/looks";
+import { howElsewhere } from "../logic/sentence";
+import { lookOf, type Look } from "../look";
+import { useFrame, useOwner } from "./frame";
+import { useNow } from "./now";
 
 type Asked = { pose: Pose | null; guest: Look | null };
 let asked: Asked = { pose: null, guest: null }; const poses: symbol[] = [], poseOf = new Map<symbol, Pose>(), guests: symbol[] = [], guestOf = new Map<symbol, Look>(), ears = new Set<() => void>();
@@ -21,3 +25,17 @@ export function useGuest(look: Look | null) { useAsking(guests, guestOf, look); 
 export function useAsked(): Asked { return useSyncExternalStore(hear, () => asked, () => NOBODY); }
 /** What his account says goes before what a page would like. */
 export const howOf = (account: How | null, want: Pose | null): How => account && (account.pose !== "you" || account.grey) ? account : { pose: want ?? "you" };
+
+/** Whose agent stood here last, so that somebody who comes back sees their own at once and never a stranger who turns into him. */
+const LAST = "merrymen.last.agent";
+const lastHere = () => { try { return localStorage.getItem(LAST); } catch { return null; } };
+
+/** The hand itself, once in the house. While nobody knows whose agent this is, nobody is drawn. */
+export function Him() {
+  const { account, mineSlug, stoppedAgent } = useOwner(), { s, owner } = useNow(), { here, world } = useFrame(), { pose: want, guest } = useAsked(), [before] = useState(lastHere);
+  const visitor = !!account && account.session.hosted && !account.session.address, found = mineSlug ?? stoppedAgent?.slug ?? (account && !account.session.hosted ? account.status.grant?.smartAccount ?? null : null);
+  useEffect(() => { try { if (found) localStorage.setItem(LAST, found); else if (visitor) localStorage.removeItem(LAST); } catch { /* then he is found anew each time */ } }, [found, visitor]);
+  const { look: own } = useMyLook(found ?? (visitor ? null : before), owner), nobody = s.kind === "unreached", { pose, grey } = howOf(here.place === "home" ? s.how : howElsewhere(s), want);
+  useEffect(() => { const look = guest ?? own ?? (nobody ? lookOf("") : null); if (look) world.him(look, grey ? { pose, grey } : { pose }); }, [world, guest, own, nobody, pose, grey]);
+  return null;
+}

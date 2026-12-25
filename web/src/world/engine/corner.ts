@@ -4,7 +4,7 @@
  */
 import type { Group, Object3D, Vector3 } from "three";
 import type { Actor } from "./actor";
-import type { Facts } from "./api";
+import type { Facts, Seat } from "./api";
 import type { Mood } from "./face";
 import type { Move } from "./moves";
 import type { Shot, Stage } from "./stage";
@@ -24,6 +24,14 @@ export interface Corner {
   leave?(me: Actor): void;
   tell?<K extends keyof Facts>(what: K, facts: Facts[K]): void;
   step(dt: number, t: number): void;
+  /** Who is here. A corner that is fetched late hears it as soon as it stands. */
+  cast?(seats: Seat[]): void;
+  /** A finger or a pointer is on this one: it swings, or looks up. */
+  poke?(id: string): void;
+  /** This one stands up and holds the coin out. */
+  show?(id: string, coin: { tag: string; seed: string } | null, practice: boolean): void;
+  /** He leaps and catches this one. Always ends. */
+  catch?(id: string): Promise<void>;
   /** Points the page can hang words on, by name. */
   readonly points: Map<string, Object3D | Vector3>;
   /** What a finger may touch: by name, where, how far round. */

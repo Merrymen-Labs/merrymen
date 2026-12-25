@@ -19,12 +19,12 @@ export class Home implements Corner {
   readonly group = new Group(); readonly box = { x: 0, y: 0.8, w: 3.4, h: 2.4 };
   readonly points = new Map<string, Object3D | Vector3>(); readonly touch = new Map<string, { at: Object3D | Vector3; r: number }>();
   constructor(private readonly t: Tools) { for (const s of t.land.spots) { this.points.set(s.id, s.at); this.touch.set(s.id, { at: s.at, r: s.r }); } }
-  /** He is always the same height on the page, whatever room there is, with his boots just above the hill. */
+  /** He fills the room between the words in the sky and the hill, with his boots just above it, and is never small nor a giant. */
   shot(spot: string): Shot {
-    const { h } = this.t.stage.goal, wide = this.t.wide();
+    const { h } = this.t.stage.goal, wide = this.t.wide(), feet = h - 15, tall = Math.min(312, Math.max(148, (feet - Math.max(this.t.stage.words, h * 0.36) - 5) / 1.09));
     if (spot === "glass") return wide ? { at: [0, 0.5, 0], tall: h / 372, pitch: 0.09, low: 0.8, eager: 6 } : { at: [0, 0.5, 0], tall: h / 276, pitch: 0.085, low: Math.min(0.94, 1 - 154 / h + 0.17), eager: 6 };
     if (spot === "talk") return wide ? { at: [0, 0.62, 0], tall: h / 560, pitch: 0.06, low: 0.6 } : { at: [0, 0.68, 0], tall: h / 400, pitch: 0.05, low: 1 - 118 / h };
-    return wide ? { at: [0, 0.5, 0], tall: h / 372, pitch: 0.09, low: 1 - 250 / h } : { at: [0, 0.5, 0], tall: h / 276, pitch: 0.085, low: 1 - 154 / h };
+    return wide ? { at: [0, 0.5, 0], tall: h / 372, pitch: 0.09, low: 1 - 250 / h } : { at: [0, 0.5, 0], tall: h / tall, pitch: 0.085, low: (feet - tall / 2) / h };
   }
   stand(): Stand { return { at: [0, 0.5 + ground(0, 0), 0], yaw: 0.3, does: "idle" }; }
   step() { /* the land moves by itself */ }

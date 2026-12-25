@@ -92,6 +92,9 @@ button.mw-big-tap[data-down]{transform:translateY(.05em) scale(1.02,.95);transit
 .mw-why{position:relative;color:var(--soft);max-width:36em}.mw-why-in{text-wrap:pretty}.mw-why p{margin:0}.mw-why p+p{margin-top:.35em}
 .mw-quiet{color:var(--quiet)}
 .mw-why-in[data-fold]{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--lines);overflow:hidden;padding-inline:6px;margin-inline:-6px}
+/* The word "more" stands at the end of the last line that shows, and the line gives way to it: a reason costs no height it does not need. */
+.mw-why[data-long] .mw-why-in{-webkit-mask:linear-gradient(#000,#000) 0 0/100% calc(100% - 1lh) no-repeat,linear-gradient(90deg,#000 calc(100% - var(--more) - 30px),transparent calc(100% - var(--more) - 6px)) 0 100%/100% 1lh no-repeat;mask:linear-gradient(#000,#000) 0 0/100% calc(100% - 1lh) no-repeat,linear-gradient(90deg,#000 calc(100% - var(--more) - 30px),transparent calc(100% - var(--more) - 6px)) 0 100%/100% 1lh no-repeat}
+.mw-why[data-long]>.mw-gold{position:absolute;right:0;bottom:0;line-height:inherit}
 .mw-why b,.mw-why strong{font-weight:700;color:var(--on)}
 
 /* ── the bow ──────────────────────────────────────────────────────────── */

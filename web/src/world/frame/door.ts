@@ -9,6 +9,7 @@ import type { Look } from "../look";
 export class Door implements World {
   private inner: World | null = null; private stop: (() => void) | null = null;
   private at: [PlaceId, string] = ["home", ""]; private who: [Look | null, How] | null = null; private seats: Seat[] | null = null; private facts = new Map<keyof Facts, unknown>(); private rect: { x: number; y: number; w: number; h: number } | null = null;
+  private acting = 0;
   private readonly after = new Set<() => void>(); private readonly rests = new Map<symbol, { why: string; go: (() => void) | null }>();
   get live() { return this.inner?.live ?? false; }
   get open() { return this.inner !== null; }
@@ -20,7 +21,8 @@ export class Door implements World {
   close() { this.stop?.(); this.stop = null; this.inner?.dispose(); this.inner = null; }
   go(place: PlaceId, spot = "") { this.at = [place, spot]; this.inner?.go(place, spot); }
   him(look: Look | null, how: How) { this.who = [look, how]; this.inner?.him(look, how); }
-  act(a: Act) { return this.inner?.act(a) ?? Promise.resolve(); }
+  /** While he acts he may come to the front of the screen: the words in the sky step behind him. */
+  act(a: Act) { const p = this.inner?.act(a) ?? Promise.resolve(), root = document.documentElement; this.acting++; root.setAttribute("data-acting", ""); const over = () => { if (--this.acting <= 0) { this.acting = 0; root.removeAttribute("data-acting"); } }; p.then(over, over); return p; }
   skip() { this.inner?.skip(); }
   cast(seats: Seat[]) { this.seats = seats; this.inner?.cast(seats); }
   data<K extends keyof Facts>(what: K, facts: Facts[K]) { this.facts.set(what, facts); this.inner?.data(what, facts); }
@@ -31,6 +33,7 @@ export class Door implements World {
   hold(id: string | null) { this.inner?.hold(id); }
   show(id: string, coin: { tag: string; seed: string } | null, practice?: boolean) { this.inner?.show(id, coin, practice); }
   touch(id: string) { this.inner?.touch(id); }
+  catch(id: string) { return this.inner?.catch(id) ?? Promise.resolve(); }
   scrub(t: number) { this.inner?.scrub(t); }
   pause(why: string) { const key = Symbol(why), r = { why, go: this.inner?.pause(why) ?? null }; this.rests.set(key, r); return () => { if (this.rests.delete(key)) r.go?.(); }; }
   room(rect: { x: number; y: number; w: number; h: number }, now = false) { this.rect = rect; this.inner?.room(rect, now); }

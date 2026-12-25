@@ -26,6 +26,8 @@ export class Stage {
     this.shadow = new Shadow(o.shadow ?? 1024); this.scene.add(this.near);
   }
   size(w: number, h: number, ratio = this.ratio) { if (w === this.W && h === this.H && ratio === this.ratio) return; this.W = w; this.H = h; this.ratio = ratio; this.gl.setPixelRatio(ratio); this.gl.setSize(w, h, false); }
+  /** How far down the page the words in the sky reach. */
+  words = 0;
   /** The free piece of the window changed: a hill rose, a keyboard came. */
   free(rect: Rect, now = false) { for (const k of ["x", "y", "w", "h"] as const) { const s = this.r[k]; s.to = Math.max(k === "w" || k === "h" ? 40 : 0, rect[k]); if (now) s.jump(); } }
   look(shot: Shot, now = false) {

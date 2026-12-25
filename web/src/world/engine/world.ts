@@ -48,7 +48,7 @@ export class Drawn implements World {
   }
   get calm() { return this.o.calm?.() ?? false; }
   private readonly lost = (e: Event) => { e.preventDefault(); this.o.onLost?.("context"); };
-  private add(id: PlaceId, c: Corner) { this.corners.set(id, c); c.group.visible = false; this.stage.scene.add(c.group); for (const [k, v] of this.told) c.tell?.(k, v as never); }
+  private add(id: PlaceId, c: Corner) { this.corners.set(id, c); c.group.visible = false; this.stage.scene.add(c.group); for (const [k, v] of this.told) c.tell?.(k, v as never); if (this.seats.length) c.cast?.([...this.seats]); }
 
   // ── the page asks ─────────────────────────────────────────────────────
   room(rect: Rect, now = false) {
@@ -138,7 +138,7 @@ export class Drawn implements World {
     if (!this.film || this.film.t > to) { const f = this.film; this.film = null; f?.end(); this.begin(); } for (let i = 0; i < 400 && this.film && (this.film as Film).t < to; i++) this.tick(1 / 45);
   }
   cast(seats: Seat[]) { this.seats.splice(0, this.seats.length, ...seats); for (const c of this.corners.values()) (c as unknown as { cast?: (s: Seat[]) => void }).cast?.(seats); }
-  data<K extends keyof Facts>(what: K, facts: Facts[K]) { this.told.set(what, facts); for (const c of this.corners.values()) c.tell?.(what, facts); }
+  data<K extends keyof Facts>(what: K, facts: Facts[K]) { this.told.set(what, facts); if (what === "words") { const y = Number(facts) || 0; if (Math.abs(y - this.stage.words) > 1.5) { this.stage.words = y; this.frameIt(!this.seen); } return; } for (const c of this.corners.values()) c.tell?.(what, facts); }
   say(id: string, words: string | null) {
     if (id === "me") { this.talk = words ? { left: Math.min(9, 0.5 + words.length * 0.045), phase: 0 } : null; const me = this.me; if (!words && me) me.face.say.to = 0; }
     for (const c of this.corners.values()) (c as unknown as { say?: (id: string, w: string | null) => void }).say?.(id, words);
@@ -161,9 +161,10 @@ export class Drawn implements World {
     if (kind === "move") { this.finger = { x, y, left: 2.5 }; } return best;
   }
   private finger: { x: number; y: number; left: number } | null = null;
-  hold(id: string | null) { void id; }
-  show(id: string, coin: { tag: string; seed: string } | null, practice = false) { (this.corners.get("agents") as unknown as { show?: (id: string, c: typeof coin, p: boolean) => void } | undefined)?.show?.(id, coin, practice); }
-  touch(id: string) { (this.corners.get("agents") as unknown as { poke?: (id: string) => void } | undefined)?.poke?.(id); }
+  hold(id: string | null) { if (id) this.corners.get(this.place)?.poke?.(id); }
+  show(id: string, coin: { tag: string; seed: string } | null, practice = false) { this.corners.get("agents")?.show?.(id, coin, practice); }
+  touch(id: string) { this.corners.get("agents")?.poke?.(id); }
+  catch(id: string) { return this.corners.get(this.place)?.catch?.(id) ?? Promise.resolve(); }
   pause(why: string) { const k = Symbol(why); this.holds.add(k); return () => { this.holds.delete(k); }; }
   dispose() {
     this.off = true; cancelAnimationFrame(this.raf); document.removeEventListener("visibilitychange", this.wake); this.canvas.removeEventListener("webglcontextlost", this.lost); this.film?.end(); this.me?.dispose(); this.subs.clear();

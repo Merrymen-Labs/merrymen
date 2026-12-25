@@ -50,6 +50,8 @@ export type Facts = {
   flags: { id: string; look: Look; ret: number }[];
   /** Who has a light between the trees. */
   lights: { awake: number; asleep: number };
+  /** How far down the page the words in the sky reach, in pixels: he keeps his head below them. */
+  words: number;
   /** The buried chest. Null is not read: its lid stays shut and nothing is counted. */
   chest: { open: boolean; dollars: number | null; eth: number | null };
   /** The bag he packs: what goes, what stays. */
@@ -84,12 +86,14 @@ export interface World {
   each(f: () => void): () => void;
   /** A finger on the picture. Answers what lies under it, if anything does. */
   poke(kind: "down" | "move" | "up" | "tap", x: number, y: number): string | null;
-  /** Somebody or something is held, and follows the finger, until null. */
+  /** A finger or a pointer rests on this one, until null. */
   hold(id: string | null): void;
   /** At the fire: this one stands up and holds the coin out, until somebody else does or it is null. */
   show(id: string, coin: { tag: string; seed: string } | null, practice?: boolean): void;
   /** At the fire: this one was touched, and looks up. */
   touch(id: string): void;
+  /** At the market: he leaps and catches this one. Always ends, at once where nothing is drawn. */
+  catch(id: string): Promise<void>;
   /** The film of the present act: 0 its first picture, 1 its last. */
   scrub(t: number): void;
   /** Holds everything still while something serious is on the page. Returns how to go on. */

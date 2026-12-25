@@ -1,0 +1,40 @@
+/**
+ * THE BIG NUMBER, and the one line under it that says what kind of number it is. Real money and practice are never one
+ * figure; what nobody read is a dash, never a zero; what was counted earlier carries its date.
+ */
+import type { MoreOrLess, OwnerFeed } from "../../logic/owner-feed";
+import type { Kind } from "../../logic/sentence";
+
+export interface WorthFacts {
+  kind: Kind;
+  /** The live worth: practice money when `simulated`. */
+  equity: number | null;
+  simulated: boolean;
+  /** Dollars that are really in the account, read from the chain. */
+  realCash: number | null;
+  /** Core's own words for the practice money. */
+  paperLabel: string;
+  feed: OwnerFeed | null;
+  moved: MoreOrLess;
+  /** A stopped agent's own book: what it was worth when it was last counted. */
+  stopped: { equityUsdg: number | null; equityAt: number | null; book: "live" | "paper" | null } | null;
+}
+export type Under =
+  | { kind: "moved"; way: "more" | "less" | "even"; usd: number }
+  | { kind: "hold" }
+  /** Nothing was ever written down: the dollars the chain itself shows. */
+  | { kind: "cash" }
+  | { kind: "practice"; label: string; paper: number | null }
+  | { kind: "recorded"; atMs: number | null; paper: boolean };
+export interface Worth { usd: number | null; under: Under | null }
+
+export function worthOf(f: WorthFacts): Worth | null {
+  if (f.kind === "visitor" || f.kind === "reading") return f.equity === null || f.kind === "visitor" ? null : { usd: f.equity, under: null };
+  const last = f.feed?.measured ?? null, recorded = (): Worth => ({ usd: last?.equityUsdg ?? null, under: { kind: "recorded", atMs: last?.atMs ?? null, paper: false } });
+  if (f.kind === "stopped") { const b = f.stopped; return b ? { usd: b.equityUsdg, under: { kind: "recorded", atMs: b.equityUsdg === null || b.equityAt === null ? null : b.equityAt * 1000, paper: b.book === "paper" } } : null; }
+  // While the books are counted no figure of today is shown: the last one that was written down, with its day.
+  if (f.kind === "check") return recorded();
+  if (f.simulated) return { usd: f.realCash, under: { kind: "practice", label: f.paperLabel, paper: f.equity } };
+  if (f.equity === null) return f.kind === "unreached" ? null : last?.equityUsdg == null && f.realCash !== null ? { usd: f.realCash, under: { kind: "cash" } } : recorded();
+  return { usd: f.equity, under: f.moved.usdg === null ? { kind: "hold" } : { kind: "moved", way: f.moved.way, usd: Math.abs(f.moved.usdg) } };
+}

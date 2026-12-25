@@ -1,11 +1,15 @@
 "use client";
-import { OnHill, InSky } from "../../frame/hill";
-import { useFrame, useWorld } from "../../frame/frame";
-import { Big, Gold, Say, Why } from "../../kit";
-import { useEffect } from "react";
-import { lookFrom } from "../../look";
+/** HOME and the hills that rise from it. The address says which one; each is fetched when it is first opened. */
+import dynamic from "next/dynamic";
+import { useFrame } from "../../frame/frame";
+import { useNow } from "../../frame/now";
+import Front from "./front";
+
+const Talk = dynamic(() => import("./talk")), Hills = dynamic(() => import("./hills")), Visitor = dynamic(() => import("../first/visitor"));
+
 export default function Home() {
-  const world = useWorld(), { here } = useFrame();
-  useEffect(() => { world.go("home", ""); world.him(lookFrom(1), { pose: "you" }); }, [world]);
-  return <><InSky><Big label="Worth">$21.40</Big></InSky><OnHill label="Home" top={here.page ? "half" : "rest"}><Say as="h1">Bought <Gold href="#">$5</Gold> of <Gold href="#">PEPE</Gold> just now.</Say><Why>Volume came back after two flat days, and I still had room under the day's limit.</Why></OnHill></>;
+  const { here } = useFrame(), { s } = useNow();
+  if (here.page === "talk") return <Talk />;
+  if (here.page === "holdings" || here.page === "trades" || here.page === "trade" || here.page === "wants") return <Hills />;
+  return s.kind === "visitor" ? <Visitor /> : <Front />;
 }

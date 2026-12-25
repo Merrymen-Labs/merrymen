@@ -25,7 +25,7 @@ const PATHS: Record<string, Omit<Here, "open">> = {
   "/settings": at("settings"), "/wardrobe": at("settings", "face"),
 };
 /** What a # opens where it does more than scroll: a hill of its own. */
-const OPENS: Record<string, string> = { "home#holdings": "holdings", "home#trades": "trades", "home#wants": "wants", "home#look": "look", "home#play": "play", "talk#trades": "trades", "permission#permission-security": "end" };
+const OPENS: Record<string, string> = { "home#holdings": "holdings", "home#trades": "trades", "home#wants": "wants", "home#play": "play", "home#stop": "stop", "talk#trades": "trades", "permission#permission-security": "end" };
 const LATE = /^#(trade|wish)-(.{1,200})$/;
 
 const plain = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
@@ -46,6 +46,7 @@ export function hereOf(path: string, hash = "", search = "", offered: { solana?:
   if (clean.startsWith("/t/")) return { ...at("market", "coin", plain(clean.slice(3))), open };
   if (clean.startsWith("/a/")) return { ...at("agents", "agent", plain(clean.slice(3))), open };
   const found = PATHS[clean] ?? PATHS["/"]!, late = LATE.exec(hash);
+  if (found.place === "home" && open === "look") return { ...at("settings", "face"), open: null };
   if (late && found.place === "home") return { place: "home", page: late[1] === "wish" ? "wants" : "trade", id: plain(late[2]!), open: null };
   const more = open && OPENS[`${found.page || found.place}#${open}`]; return more ? { ...found, page: more, open: null } : { ...found, open };
 }

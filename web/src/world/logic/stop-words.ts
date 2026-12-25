@@ -9,6 +9,9 @@ export const STOP = {
   what: "I buy nothing and sell nothing after this. My own stop-loss is off too, and you can't sell through me until you start again. Starting again takes a signature and may cost a small network fee. Nothing is sold.",
   now: "Stop now",
   keepGoing: "Keep going",
+  /** Where nobody knows the name. */
+  me: "me",
+  allRight: "All right",
   sellFirst: "Sell first",
   vault: "{coins} coins are in the launch vault. From here, only {name} can sell them.",
   vaultOne: "1 coin is in the launch vault. From here, only {name} can sell it.",
@@ -38,4 +41,10 @@ export const START = {
   number: "This does not cancel my older permission on the chain.",
   /** connect */
   connect: "Connect once more, so I can sign.",
+  other: "Other numbers",
+  numbers: "Those two numbers don't work together.",
+  unread: "I couldn't read your account.",
+  signing: "Signing.",
+  signed: "Signed. I'm picking it up now.",
+  notStored: "Signed, but our service didn't take it yet.",
 } as const;

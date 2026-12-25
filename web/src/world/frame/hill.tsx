@@ -86,7 +86,9 @@ function Band({ title, up }: { title: string; up: () => void }) {
 
 /** Words in the sky, behind him: the number, a name, a price. It moves away with the world when the hill rises. */
 export function InSky({ children, className, style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
-  const el = useRef<HTMLDivElement>(null), { edge, wide, h } = useFrame();
+  const el = useRef<HTMLDivElement>(null), { edge, wide, h, world } = useFrame();
+  // The picture hears how far down these words reach, so that nobody stands before them.
+  useIt(() => { const e = el.current; if (!e || wide) return; const read = () => { const last = e.lastElementChild; world.data("words", last ? Math.round(last.getBoundingClientRect().bottom - e.getBoundingClientRect().top) : 0); }; read(); const o = new ResizeObserver(read); o.observe(e); for (const c of e.children) o.observe(c); return () => { o.disconnect(); world.data("words", 0); }; }, [wide, h, world]);
   useEffect(() => { const e = el.current; if (!e) return; const rest = Math.min(230, h * 0.27), see = (y: number) => { const k = wide ? 0 : Math.max(0, Math.min(1, (rest - y) / 90)); e.style.opacity = String(1 - k); e.style.transform = k ? `translateY(${(-k * 34).toFixed(1)}px)` : ""; e.toggleAttribute("inert", k > 0.9); }; see(edge.y || h); return edge.hear(see); }, [edge, wide, h]);
   return <div ref={el} className={cx("finsky", className)} style={style}>{children}</div>;
 }

@@ -1,1 +1,20 @@
-/* home */
+/* Home: the number, the sentence, the why. Loaded by WorldApp. */
+.home { text-align: center; } .f:not([data-wide]) .home { padding-bottom: calc(var(--row) + 6px); } .home .mw-say { margin-inline: auto; } .home .mw-why { margin: 8px auto 0; } .home .mw-why:not([data-long]) .mw-why-in { text-wrap: balance; } .home .mw-why b { color: var(--on); }
+.home-said { touch-action: pan-y; will-change: transform; padding: 2px 0; }
+.home-dim { color: var(--quiet); }
+.home-do { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 30px; margin-top: 8px; min-height: 44px; } .home-do > .mw-bow-box, .home-do > .mw-plate-box { flex-basis: 100%; display: flex; justify-content: center; } .home-do > .mw-gold { padding: 9px 0; }
+.home-steps { margin: 8px -14px 0; } .home-steps .mw-stones { gap: 0 5px; padding-bottom: 2px; } .home-steps .mw-stone { min-height: 45px; padding: 5px 13px 11px 31px; font-size: 14px; } .home-steps .mw-stone[data-state=missing]:not(.mw-stone-at) { padding-inline: 15px; } .home-steps .mw-stone-m { left: 11px; top: calc(50% - 13px); width: 17px; height: 17px; }
+.home-start { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; } .home-start .mw-why { margin-top: 0; } .home-row { margin: 0; padding: 8px 0; }
+
+.home-sky .mw-big { max-width: 350px; margin: 0 auto; }
+.home-under > span { white-space: nowrap; }
+.home-under { margin: 7px auto 0; font-size: 14px; line-height: 1.32; max-width: 354px; color: var(--num); text-wrap: balance; }
+.home-tap { font-size: 16px; white-space: nowrap; }
+
+.home-notes { list-style: none; margin: 9px 0 0; padding: 0; display: grid; gap: 4px; } .home-notes li { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; } .home-notes p { margin: 0; font: 550 15px/1.34 var(--say); color: #f3e6ff; text-wrap: balance; } .home-notes .mw-gold { font-weight: 700; } .home-notes b { color: var(--on); }
+.home-x { flex: none; width: 44px; height: 36px; margin-right: -12px; display: grid; place-items: center; opacity: .75; } .home-x svg { width: 15px; height: 15px; } .home-x path { fill: none; stroke: var(--lilac); stroke-width: 3; stroke-linecap: round; }
+
+/* the whole evening: the number in the free sky on his left, the words along the foot of the window */
+.f[data-lay="low"] .home, .f[data-lay="low"] .home .mw-say { text-align: left; margin-inline: 0; } .f[data-lay="low"] .home .mw-why { margin-left: 0; margin-right: 0; } .f[data-lay="low"] :is(.home-do, .home-notes li, .home-start) { justify-content: flex-start; align-items: center; } .f[data-lay="low"] .home-start { align-items: flex-start; } .f[data-lay="low"] .home-do > :is(.mw-bow-box, .mw-plate-box) { flex-basis: auto; }
+.f[data-lay="low"] .home-sky { right: auto; left: max(3vw, calc(50vw - 640px)); width: min(35vw, 520px); padding-top: 21vh; } .f[data-lay="low"] .home-sky .mw-big { --big-max: 150px; max-width: none; } .f[data-lay="low"] .home-under { font-size: 17px; max-width: 420px; }
+@media (max-height: 640px) { .home-under { margin-top: 3px; } }

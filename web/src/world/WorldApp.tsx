@@ -8,9 +8,14 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo } from "react";
 import { ConnectPlate, Lantern, Mark, Rope } from "./frame/corners";
 import { Framed, OwnerIs, useFrame, useOwner } from "./frame/frame";
+import { Him } from "./frame/him";
+import { NowIs, useNow, useNowOf } from "./frame/now";
 import { Row } from "./frame/row";
 import { Stage } from "./frame/stage";
+import { StopHill } from "./frame/stop-hill";
+import { shortDay } from "./logic/at";
 import { useShell } from "./logic/useShell";
+import { useAgentsHref } from "./places/agents/last-word";
 import { useWords, type Tongue, Speak } from "./words";
 import { WORLD } from "./words-world";
 import "./world.css";
@@ -31,34 +36,38 @@ export function WorldApp({ solana = false, perps = false, tongue = null }: { sol
 }
 
 function House({ solana, perps }: { solana: boolean; perps: boolean }) {
-  const shell = useShell({ solana, perps }), { here, wide, lay, wall, ground, calm, back, go } = useFrame(), say = useWords("world", WORLD);
+  const shell = useShell({ solana, perps }), { here, wide, lay, wall, ground, calm, back, go } = useFrame(), say = useWords("world", WORLD), agents = useAgentsHref(), now = useNowOf(shell, here.place === "home" && here.page === "");
   const Place = PLACES[here.place === "home" && here.page === "create" ? "first" : here.place];
   useEffect(() => { const t = setTimeout(() => { for (const load of Object.values(LOAD)) void load().catch(() => {}); }, 4000); return () => clearTimeout(t); }, []);
   // The keyboard gets everything: 1 to 5 are the places, Esc goes back. Never while somebody is writing.
-  useEffect(() => { const on = (e: KeyboardEvent) => { if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return; const t = e.target as HTMLElement | null; if (t?.closest("input,textarea,select,[contenteditable]")) return; if (e.key === "Escape") { if (here.page) { e.preventDefault(); back(); } return; } const to = ({ 1: "/home", 2: "/markets", 3: "/groupchat", 4: "/money", 5: "/settings", "/": "/search" } as Record<string, string>)[e.key]; if (to && !e.shiftKey) { e.preventDefault(); go(to); } }; window.addEventListener("keydown", on); return () => window.removeEventListener("keydown", on); }, [here.page, back, go]);
+  useEffect(() => { const on = (e: KeyboardEvent) => { if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return; const t = e.target as HTMLElement | null; if (t?.closest("input,textarea,select,[contenteditable]")) return; if (e.key === "Escape") { if (here.page) { e.preventDefault(); back(); } return; } const to = ({ 1: "/home", 2: "/markets", 3: agents, 4: "/money", 5: "/settings", "/": "/search" } as Record<string, string>)[e.key]; if (to && !e.shiftKey) { e.preventDefault(); go(to); } }; window.addEventListener("keydown", on); return () => window.removeEventListener("keydown", on); }, [here.page, back, go, agents]);
   // While somebody writes on a phone, the row is out of the way.
   useEffect(() => { const root = document.documentElement, on = () => { const t = document.activeElement as HTMLElement | null; root.toggleAttribute("data-typing", !!t?.matches("input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable]")); }; document.addEventListener("focusin", on); document.addEventListener("focusout", on); return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", on); root.removeAttribute("data-typing"); }; }, []);
   return (
-    <OwnerIs shell={shell}>
-      <div className="mw f" data-place={here.place} data-page={here.page} data-wide={wide || undefined} data-lay={lay} data-calm={calm || undefined} style={{ "--wall": `${wall}px`, "--ground": `${ground}px` } as React.CSSProperties}>
-        <Stage words={{ got: say("got"), sold: say("sold"), sent: say("sent") }} />
+    <OwnerIs shell={shell}><NowIs value={now}>
+      <div className="mw f" data-place={here.place} data-page={here.page} data-wide={wide || undefined} data-lay={lay} data-calm={calm || undefined} style={{ "--wall": `${wall}px`, "--floor": `${ground}px` } as React.CSSProperties}>
+        <Him />
+        <Stage grey={now.s.how.grey && here.place === "home"} words={{ got: say("got"), sold: say("sold"), sent: say("sent") }} />
         <Place />
         <Foot />
         <Corners />
+        <StopHill />
       </div>
-    </OwnerIs>
+    </NowIs></OwnerIs>
   );
 }
 
 function Foot() {
-  const { account, mineSlug } = useOwner(), say = useWords("world", WORLD), words = useMemo(() => ({ market: say("market"), agents: say("agents"), money: say("money"), settings: say("settings"), home: say("home"), row: say("row") }), [say]); void account;
-  return <div className="ffoot"><Row words={words} middle={null} face={{ slug: mineSlug }} /></div>;
+  const { mineSlug, stoppedAgent } = useOwner(), say = useWords("world", WORLD), agents = useAgentsHref(), words = useMemo(() => ({ market: say("market"), agents: say("agents"), money: say("money"), settings: say("settings"), home: say("home"), row: say("row") }), [say]);
+  return <div className="ffoot"><Row words={words} middle={null} face={{ slug: mineSlug ?? stoppedAgent?.slug ?? null }} agentsHref={agents} /></div>;
 }
 
+/** The lantern burns as long as the permission does. The rope hangs from the signature on, and says "Stopped" only when an account read found nothing left to stop. */
 function Corners() {
-  const { account, stoppedAgent } = useOwner(), say = useWords("world", WORLD), grant = account?.status.grant, until = grant?.expiresAt ? grant.expiresAt * 1000 : null, left = until === null ? null : Math.max(0, Math.ceil((until - Date.now()) / 86_400_000));
+  const { account, mine, stoppedAgent } = useOwner(), { stop, nowMs } = useNow(), say = useWords("world", WORLD), grant = account?.status.grant, until = grant?.expiresAt ? grant.expiresAt * 1000 : null, left = until === null ? null : Math.max(0, Math.ceil((until - nowMs) / 86_400_000));
+  const name = mine?.name ?? stoppedAgent?.name ?? say("mine"), going = stop.phase === "sending" || stop.phase === "accepted";
   return <>
-    {grant ? <Lantern left={left} whole={30} state={left === null ? "unknown" : left <= 0 ? "dark" : left <= 3 ? "low" : "lit"} word={left === null ? "–" : say(left === 1 ? "day" : "days", { n: left })} href="/grant" /> : <Mark />}
-    {account?.status.exists ? <Rope word={say("stop")} label={say("stopLabel")} onRing={() => {}} /> : stoppedAgent ? <Rope word={say("stopped")} label={say("stopped")} dead onRing={() => {}} /> : account && !account.session.address ? <ConnectPlate>{say("connect")}</ConnectPlate> : null}
+    {grant ? <Lantern left={left} whole={30} state={left === null ? "unknown" : left <= 0 ? "dark" : left <= 3 ? "low" : "lit"} word={left === null ? say("permission") : left <= 0 ? say("over") : say(left === 1 ? "day" : "days", { n: left })} until={until === null ? say("unread") : left ? say("until", { date: shortDay(until) }) : shortDay(until)} href="/grant" /> : <Mark />}
+    {stop.offered ? <Rope word={say(going ? "stopping" : "stop")} label={say("stopLabel", { name })} dead={going} onRing={stop.phase === "counting" ? stop.now : stop.start} /> : stoppedAgent ? <Rope word={say("stopped")} label={say("stopped")} dead onRing={() => {}} /> : account && account.session.hosted && !account.session.address ? <ConnectPlate>{say("connect")}</ConnectPlate> : null}
   </>;
 }
