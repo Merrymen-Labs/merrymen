@@ -6,10 +6,9 @@
  */
 import { useRef } from "react";
 import { displaySolanaAmount, displaySolanaAmountOrNull } from "@/lib/solana-amounts";
-import { SOLANA_LIVE_NOT_OPEN } from "@/lib/solana-live-caps";
 import { OnHill } from "../../../../frame/hill";
-import { Address, Art, Aside, Bow, Fold, Gold, Hoops, Paper, Plate, Say, Why } from "../../../../kit";
-import { OWNER_MAX_PRIORITY_FEE_LAMPORTS, permissionExpiry } from "../../../../logic/solana-permission";
+import { Address, Art, Aside, Bow, Fold, Gold, Hoops, Paper, Plate, Say } from "../../../../kit";
+import { OWNER_MAX_PRIORITY_FEE_LAMPORTS, permissionExpiry, secondsUntil } from "../../../../logic/solana-permission";
 import { FEE_PAYER_LEVELS, type SolanaDesk } from "../../../../logic/useSolanaDesk";
 import { SOLANA_UNRELEASED_PROGRAM } from "../../../../logic/useSolanaRecovery";
 import { useWords } from "../../../../words";
@@ -28,7 +27,8 @@ export function Permit({ d }: { d: SolanaDesk }) {
   const go = <>
     {reg && <p className="hut-line hut-loud">{say("finishWhy")}</p>}
     {!reg && d.reviewLapsed && <p className="hut-said" role="status">{say("lapsedWhy")}</p>}
-    {blocked && blocked !== SOLANA_LIVE_NOT_OPEN && <NoteLine art="gate">{blocked}</NoteLine>}
+    {/* Why the board below is dead, always: here nobody can sign who does not trade real money anyway. */}
+    {blocked && <NoteLine art="gate">{blocked}</NoteLine>}
     {live?.programId && !d.programTrusted && <NoteLine art="gate">{SOLANA_UNRELEASED_PROGRAM}</NoteLine>}
     <div className="hut-boards"><Plate onPress={d.pressRegister} busy={d.busy} disabled={d.cannotRegister() && !d.busy}>{say(reg ? "finish" : ready ? "prepareNew" : "prepare")}</Plate></div>
     {!reg && !d.cannotRegister() && <p className="hut-line hut-quiet">{say("prepareWhy")}</p>}
@@ -63,11 +63,11 @@ function Bounds({ limits, title }: { limits: Limits; title: string }) {
 }
 /** The fee and what the wallet must hold, both read out of the prepared bytes or named by the server, the seconds left, and the bow. */
 function Review({ d }: { d: SolanaDesk }) {
-  const say = useWords("solana-back", SOLANA_BACK), r = d.review!, fee = displaySolanaAmountOrNull(r.terms.priorityFeeLamports, 9), need = displaySolanaAmountOrNull(r.requiredLamports, 9), held = displaySolanaAmountOrNull(r.ownerLamports, 9), n = Math.max(1, Math.round((r.deadline - Date.now()) / 1000));
+  const say = useWords("solana-back", SOLANA_BACK), r = d.review!, fee = displaySolanaAmountOrNull(r.terms.priorityFeeLamports, 9), need = displaySolanaAmountOrNull(r.requiredLamports, 9), held = displaySolanaAmountOrNull(r.ownerLamports, 9);
   return <section className="hut-offer" aria-label={say("permitSee")}>
     <p className="hut-line">{r.terms.priorityFeeLamports === "0" || !fee ? say("feeNone") : say("fee", { fee, most: displaySolanaAmount(OWNER_MAX_PRIORITY_FEE_LAMPORTS.toString(), 9) })}</p>
     {need && <p className="hut-line">{held ? say("needs", { need, held }) : say("needsOnly", { need })}</p>}
-    <p className="hut-line hut-loud hut-secs" role="timer">{say("notSigned", { n })}</p>
+    <p className="hut-line hut-loud hut-secs" role="timer">{say("notSigned", { time: secondsUntil(r.deadline) })}</p>
     <Bow onDraw={d.pressSign} busy={d.busy} disabled={d.cannotSign() && !d.busy}>{say("sign")}</Bow>
     <Aside onPress={d.discardReview} disabled={d.busy}>{say("discard")}</Aside>
   </section>;

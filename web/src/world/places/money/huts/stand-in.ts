@@ -21,7 +21,7 @@ export const HUT = "0x5B2e9C7d1F3a4E60718293aBcD4e5F6071829304", HOUR = 3_600_00
 
 // ── the wallet of Solana ──
 type Wallet = { ready: boolean; authenticated: boolean; did: string | null; address: string | null; ambiguous: boolean; login: string | null };
-const SOL_OWNER = "7nYBvJ3xQd4mW6kPzTqLr2sUeHc9aFgX5tVbRjKoMn1D", HERE: Wallet = { ready: true, authenticated: true, did: "did:privy:t", address: SOL_OWNER, ambiguous: false, login: "X (@robin)" }, ears = new Set<() => void>(); let wallet = HERE;
+const SOL_OWNER = "2wtc4GDwK6rFWPgucYKfaadKjVvwn6K1N8ojdS2GAbYt", HERE: Wallet = { ready: true, authenticated: true, did: "did:privy:t", address: SOL_OWNER, ambiguous: false, login: "X (@robin)" }, ears = new Set<() => void>(); let wallet = HERE;
 const signed = (bytes: Uint8Array) => { const b = Uint8Array.from(bytes); b.fill(7, 1, 65); return b; };
 export const signer = {
   /** What it was asked to do, in order: "sign" is a signature under a transaction. */

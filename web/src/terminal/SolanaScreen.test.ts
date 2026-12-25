@@ -1,3 +1,10 @@
+/**
+ * THE SOLANA ACCOUNT: what is sent, what is signed, what is kept and what is refused, whatever happens on the way. The four
+ * hooks behind it (`useSolanaDesk`, `useSolanaOwnerActions`, `useSolanaAutomation`, `useSolanaRecovery`) are pressed here
+ * through the smallest page with all their controls (test-solana.ts), which is no page of the app: `name: value` in these
+ * cases is what a hook holds, everything else is a hook's or the server's own sentence. What an owner reads on the real pages,
+ * and that those press the same hooks, is held in world/places/money/huts/solana/{states,real}.test.ts.
+ */
 import assert from "node:assert/strict";
 import Module, { createRequire } from "node:module";
 import { afterEach, before, beforeEach, test, mock } from "node:test";
@@ -12,7 +19,6 @@ import { buildCreateSolanaSessionInstruction, buildInitializeSolanaVaultInstruct
   buildWithdrawSolanaNativeInstruction, buildWithdrawSolanaVaultInstruction, deriveSolanaAta, deriveSolanaVaultAddress, SOLANA_ASSOCIATED_TOKEN_PROGRAM,
   SOLANA_CLASSIC_TOKEN_PROGRAM, SOLANA_SYSTEM_PROGRAM, SOLANA_VAULT_LOCAL_TEST_PROGRAM, SOLANA_WRAPPED_SOL_MINT } from "../../../packages/core/src/solana-live";
 import { JSDOM } from "jsdom";
-import { runSolanaRecoverCommand } from "../../../worker/src/solana-recover-command";
 import { SOLANA_VAULT_RELEASES as TOOL_RELEASES, solanaRecoveryProgramTrust } from "../../../worker/src/solana-recover";
 import { SOLANA_OTHER_SIGN_IN, SOLANA_SIGN_IN_MISMATCH } from "../lib/solana-sign-in";
 import { SOLANA_LIVE_PER_TRADE_BELOW_MINIMUM, SOLANA_REGISTERED_AFTER_REVOKE } from "../../../packages/core/src/solana";
@@ -110,7 +116,7 @@ async function register() {
   if ([...ui.container.querySelectorAll("button")].some((item) => item.textContent === "Sign permission with my wallet")) await press("Sign permission with my wallet");
 }
 const field = (label: string) => [...ui.container.querySelectorAll("label")].find((item) => item.textContent?.startsWith(label))!.querySelector("input")!.value;
-let SolanaScreen: typeof import("./SolanaScreen").SolanaScreen, desk: typeof import("../world/logic/useSolanaDesk");
+let TestSolana: typeof import("./test-solana").default, desk: typeof import("../world/logic/useSolanaDesk"), actions: typeof import("../world/logic/useSolanaOwnerActions");
 const recoveryPath = fileURLToPath(new URL("../world/logic/useSolanaRecovery.ts", import.meta.url));
 const deskPath = fileURLToPath(new URL("../world/logic/useSolanaDesk.ts", import.meta.url));
 let testDom: typeof import("./test-dom").testDom, json: typeof import("./test-dom").json, deferred: typeof import("./test-dom").deferred;
@@ -138,7 +144,7 @@ function initial(mode: "paper" | "live" = "paper") {
 }
 /**
  * A paper account that registered a live permission before (a session on record): the only kind of paper account the
- * owner controls show for (SolanaScreen ownerControls), as on the server, which reads live vault state only for such accounts.
+ * owner controls show for (useSolanaDesk's ownerControls), as on the server, which reads live vault state only for such accounts.
  */
 function wentLiveBefore() { Object.assign(state.runtime.live, { session: OWNER }); }
 before(async () => {
@@ -147,7 +153,6 @@ before(async () => {
   const boot = new JSDOM("<!doctype html><p></p>", { pretendToBeVisual: true });
   Object.assign(globalThis as Record<string, unknown>, { window: boot.window, document: boot.window.document });
   ({ testDom, json, deferred } = await import("./test-dom"));
-  const path = fileURLToPath(new URL("./SolanaScreen.tsx", import.meta.url));
   const loader = Module as unknown as { _load: (id: string, parent: { filename?: string }, isMain: boolean) => unknown };
   const original = loader._load;
   const intercept = mock.method(loader, "_load", function (this: typeof loader, id: string, parent: { filename?: string }, isMain: boolean) {
@@ -157,12 +162,6 @@ before(async () => {
       const pinned = { ...real };
       Object.defineProperty(pinned, "SOLANA_VAULT_RELEASES", { enumerable: true, get: () => releases ?? Reflect.get(real, "SOLANA_VAULT_RELEASES") });
       return pinned;
-    }
-    if (parent?.filename === path) {
-      if (id === "./SolanaScreen.css") return {};
-      if (id === "@/lib/privy-client") return { privyEnabled: () => true };
-      // A sign-in that finishes when pressed, as PrivySignIn does once its proof lands.
-      if (id === "./HostedControls") return { SignIn: ({ onDone }: { onDone: () => void }) => React.createElement("button", { type: "button", onClick: onDone }, "Sign in") };
     }
     // The wallet sign-in, where the desk's logic asks for it.
     if (parent?.filename === deskPath && id === "@/terminal/useSolanaOwner") return { useSolanaOwner: () => ({
@@ -175,7 +174,7 @@ before(async () => {
     return original.call(this, id, parent, isMain);
   });
   const load = createRequire(import.meta.url);
-  try { ({ SolanaScreen } = load(path)); desk = load(deskPath); }
+  try { TestSolana = load(fileURLToPath(new URL("./test-solana.ts", import.meta.url))).default; desk = load(deskPath); actions = load(fileURLToPath(new URL("../world/logic/useSolanaOwnerActions.ts", import.meta.url))); }
   finally { intercept.mock.restore(); }
 });
 beforeEach(() => {
@@ -190,12 +189,12 @@ beforeEach(() => {
   };
 });
 afterEach(async () => { globalThis.fetch = originalFetch; await ui.close(); });
-const render = () => ui.render(React.createElement(SolanaScreen));
+const render = () => ui.render(React.createElement(TestSolana));
 const button = (text: string) => [...ui.container.querySelectorAll("button")].find((item) => item.textContent?.trim() === text)!;
 
 test("saved live consent cannot masquerade as active trading before program registration", async () => {
   state = initial("live"); await render();
-  assert.match(ui.container.textContent!, /Live trading is not active yet/);
+  assert.doesNotMatch(ui.container.textContent!, /ready: yes/);
   assert.match(ui.container.textContent!, /Deploy and verify the vault program/);
   assert.equal(button("Register bounded trading permission").disabled, true);
   assert.equal(button("Preview trade").disabled, true);
@@ -230,7 +229,7 @@ test("an uncertain paper response retries the same request ID instead of creatin
   await render(); await ui.click("Preview trade"); await ui.click("Place trade"); await ui.click("Place trade");
   assert.equal(trades.length, 2); assert.deepEqual(trades[0], trades[1]);
   assert.equal("owner" in trades[0]!, false); assert.equal("tenant" in trades[0]!, false);
-  assert.match(ui.container.textContent!, /Trade recorded/);
+  assert.match(ui.container.textContent!, /receipt: paper/);
   assert.equal(button("Place trade").disabled, true);
   await ui.click("Start a new trade"); await ui.click("Preview trade"); await ui.click("Place trade");
   assert.equal(trades.length, 3);
@@ -275,25 +274,25 @@ test("registration and the deposit address are offered only for a program the pa
   Object.assign(state.runtime.live, { ready: true, canExit: true, vault: await deriveSolanaVaultAddress(OTHER, OWNER), cashTokenAccount: await depositFor(OTHER) });
   // A fresh page each time: the pin is fixed at build time, and the page derives the address once per program.
   const mount = async () => {
-    await ui.remount(React.createElement(SolanaScreen));
+    await ui.remount(React.createElement(TestSolana));
     // Address derivation is asynchronous (WebCrypto); let it settle.
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
   };
   await mount();
-  assert.match(ui.container.textContent!, /not a released Merrymen vault program/);
+  assert.match(ui.container.textContent!, /program trusted: no/);
   assert.equal(button("Register bounded trading permission").disabled, true);
-  assert.ok(!ui.container.textContent!.includes("Fund the Solana vault"));
+  assert.doesNotMatch(ui.container.textContent!, /deposit to:/);
   assert.equal(calls.some((call) => call.path === "setup"), false);
   // Once the pin lists it, both are offered.
   releases = [{ programId: OTHER, sha256: "ab".repeat(32) }];
   await mount();
-  assert.ok(!ui.container.textContent!.includes("not a released Merrymen vault program"));
-  assert.match(ui.container.textContent!, /Fund the Solana vault/);
+  assert.match(ui.container.textContent!, /program trusted: yes/);
+  assert.match(ui.container.textContent!, /deposit to: /);
   assert.equal(button("Register bounded trading permission").disabled, false);
   // A deposit address that is not the bound owner's vault of that program is never shown.
   Object.assign(state.runtime.live, { cashTokenAccount: await depositFor(PROGRAM) });
   await mount();
-  assert.ok(!ui.container.textContent!.includes("Fund the Solana vault"));
+  assert.doesNotMatch(ui.container.textContent!, /deposit to:/);
 });
 
 test("the page trusts a released program, and the local test program only outside a production build", async () => {
@@ -312,7 +311,7 @@ test("a delayed response from the previous identity never populates a new accoun
   await render();
   signerDid = "did:privy:bob"; await render();
   await act(async () => { old.resolve(json(state)); });
-  assert.ok(!ui.container.textContent!.includes("Solana trading mode"));
+  assert.ok(!ui.container.textContent!.includes(OWNER) && !ui.container.querySelector("input"), "nothing of the former account");
   assert.match(ui.container.textContent!, /Set up my account/);
 });
 
@@ -321,7 +320,7 @@ const timesSaid = (text: string) => ui.container.textContent!.split(text).length
 test("a status answer that another sign-in verified this account's wallet offers no wallet to create or verify, and names the way back", async () => {
   respond = async (path) => { if (path === "status") return json({ error: SOLANA_OTHER_SIGN_IN }, 403); throw new Error("Unexpected fixture route"); };
   await render(); await settle();
-  assert.equal(timesSaid(SOLANA_OTHER_SIGN_IN), 1, "said once, in the wallet card");
+  assert.equal(timesSaid(SOLANA_OTHER_SIGN_IN), 1, "said once");
   assert.equal(button("Set up my account"), undefined);
   assert.ok(button("Refresh account"), "a refresh is still offered");
   // Still that answer on a refresh: still no wallet offered.
@@ -331,7 +330,7 @@ test("a status answer that another sign-in verified this account's wallet offers
   respond = async (path) => { if (path === "status") return json(state); throw new Error("Unexpected fixture route"); };
   signerDid = "did:privy:bob"; await render(); await settle();
   assert.equal(timesSaid(SOLANA_OTHER_SIGN_IN), 0);
-  assert.ok(ui.container.textContent!.includes(OWNER) && /Verified wallet connected/.test(ui.container.textContent!));
+  assert.ok(ui.container.textContent!.includes(`wallet: ${OWNER}, the proven one`));
 });
 /** The status route's answer while the session and the wallet sign-in are different logins (solana-auth.ts). */
 const mismatchAnswer = (loginHasAccount: boolean) => json({ error: SOLANA_SIGN_IN_MISMATCH, ownerFacing: true,
@@ -340,9 +339,9 @@ test("a session and a wallet sign-in of different logins: both are named, and no
   respond = async (path) => { if (path === "status") return mismatchAnswer(false); throw new Error("Unexpected fixture route"); };
   await render(); await settle();
   const text = ui.container.textContent!;
-  assert.match(text, /Two different sign-ins/);
-  assert.match(text, /signed in to Merrymen with X \(@jamesc\), but this browser's wallet sign-in is email \(james@example\.com\)/);
-  assert.match(text, /starts a new, empty Merrymen account for email \(james@example\.com\)\. The account you're signed in to now stays as it is/);
+  assert.match(text, /refused: mismatch/);
+  assert.match(text, /account: X \(@jamesc\)/); assert.match(text, /wallet login: email \(james@example\.com\)/);
+  assert.match(text, /the other login: starts empty/);
   assert.ok(!text.includes(SOLANA_SIGN_IN_MISMATCH), "the bare refusal is not what the page says");
   assert.equal(button("Set up my account"), undefined, "no wallet is offered for the wrong login");
   assert.equal(walletSignOuts, 0); assert.equal(button("Sign in"), undefined, "no sign-in runs by itself");
@@ -350,20 +349,20 @@ test("a session and a wallet sign-in of different logins: both are named, and no
   await press("Sign in with X");
   assert.equal(walletSignOuts, 1);
   await render(); await settle();
-  assert.match(ui.container.textContent!, /Your Merrymen account signs in with X \(@jamesc\)\./);
+  assert.match(ui.container.textContent!, /signs in with: X \(@jamesc\)/);
   assert.ok(button("Sign in"));
   // The right login now: the account opens.
   signerAuthenticated = true; signerDid = "did:privy:james-x";
   respond = async (path) => { if (path === "status") return json(state); throw new Error("Unexpected fixture route"); };
   await render(); await settle();
-  assert.ok(!/Two different sign-ins/.test(ui.container.textContent!));
+  assert.doesNotMatch(ui.container.textContent!, /refused:/);
   assert.ok(ui.container.textContent!.includes(OWNER));
 });
 test("keeping the wallet sign-in's login finishes its sign-in, then reads that account", async () => {
   let switched = false;
   respond = async (path) => { if (path === "status") return switched ? json(state) : mismatchAnswer(true); throw new Error("Unexpected fixture route"); };
   await render(); await settle();
-  assert.match(ui.container.textContent!, /opens the Merrymen account of email \(james@example\.com\), everywhere on the site/);
+  assert.match(ui.container.textContent!, /wallet login: email \(james@example\.com\)/); assert.match(ui.container.textContent!, /the other login: has an account/);
   await press("Use this wallet sign-in instead");
   assert.equal(walletSignOuts, 0, "the wallet sign-in is kept");
   assert.equal(button("Sign in with X"), undefined, "one choice at a time");
@@ -372,13 +371,13 @@ test("keeping the wallet sign-in's login finishes its sign-in, then reads that a
   const reads = calls.filter((call) => call.path === "status").length;
   await press("Sign in");
   assert.equal(calls.filter((call) => call.path === "status").length, reads + 1, "read afresh once");
-  assert.ok(!/Two different sign-ins/.test(ui.container.textContent!));
+  assert.doesNotMatch(ui.container.textContent!, /refused:/);
   assert.ok(ui.container.textContent!.includes(OWNER));
 });
 test("a sign-in that finishes on the screen resets the whole shell, which mounts the screen again; the screen does not read twice", async () => {
   let resets = 0;
   respond = async (path) => { if (path === "status") return mismatchAnswer(true); throw new Error("Unexpected fixture route"); };
-  await ui.render(React.createElement(SolanaScreen, { onSignedIn: () => { resets++; } })); await settle();
+  await ui.render(React.createElement(TestSolana, { onSignedIn: () => { resets++; } })); await settle();
   await press("Use this wallet sign-in instead");
   const reads = calls.filter((call) => call.path === "status").length;
   await press("Sign in");
@@ -387,12 +386,12 @@ test("a sign-in that finishes on the screen resets the whole shell, which mounts
   // The same for a session that was missing: the shell learns of the new owner at once.
   await ui.close(); ui = testDom(); resets = 0;
   respond = async (path) => { if (path === "status") return json({ error: "Sign in before opening your Solana account.", ownerFacing: true, signIn: { problem: "signed-out" } }, 401); throw new Error("Unexpected fixture route"); };
-  await ui.render(React.createElement(SolanaScreen, { onSignedIn: () => { resets++; } })); await settle();
+  await ui.render(React.createElement(TestSolana, { onSignedIn: () => { resets++; } })); await settle();
   await press("Sign in");
   assert.equal(resets, 1);
-  // And the shell passes exactly that reset, keying the screen to its session epoch so it mounts again.
-  const app = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
-  assert.match(app, /<SolanaScreen key=\{epoch\} onSignedIn=\{invalidateOwnerView\}\/>/);
+  // And the hut passes exactly that reset, keyed to the session's epoch so that all of it mounts again.
+  const hut = readFileSync(new URL("../world/places/money/huts/solana/hut.tsx", import.meta.url), "utf8");
+  assert.match(hut, /<Desk key=\{epoch\} \/>/); assert.match(hut, /useSolanaDesk\(\{ onSignedIn: o\.invalidateOwnerView \}\)/);
 });
 test("an action refused for a different login shows the same choice, not a bare error", async () => {
   respond = async (path) => {
@@ -401,7 +400,7 @@ test("an action refused for a different login shows the same choice, not a bare 
     throw new Error("Unexpected fixture route");
   };
   await render(); await press("Set up my account");
-  assert.match(ui.container.textContent!, /Two different sign-ins/);
+  assert.match(ui.container.textContent!, /refused: mismatch/);
   assert.ok(button("Sign in with X") && button("Use this wallet sign-in instead"));
   assert.equal(calls.filter((call) => call.path === "bind").length, 0, "nothing was signed or posted");
 });
@@ -412,23 +411,23 @@ test("no Merrymen session in this browser: the sign-in finishes on the page, the
     return session ? json(state) : json({ error: "Sign in before opening your Solana account.", ownerFacing: true, signIn: { problem: "signed-out", account: null, loginHasAccount: false } }, 401);
   };
   await render(); await settle();
-  assert.match(ui.container.textContent!, /Finish signing in/);
+  assert.match(ui.container.textContent!, /refused: signed-out/);
   assert.ok(!ui.container.textContent!.includes("Sign in before opening your Solana account."), "a way forward, not the bare refusal");
   session = true; await press("Sign in");
-  assert.ok(!/Finish signing in/.test(ui.container.textContent!));
+  assert.doesNotMatch(ui.container.textContent!, /refused:/);
   assert.ok(ui.container.textContent!.includes(OWNER));
 });
 test("an expired wallet sign-in offers to sign in again, from the server's answer or a missing token", async () => {
   respond = async (path) => { if (path === "status") return json({ error: "Your sign-in expired. Sign in again.", ownerFacing: true, signIn: { problem: "expired" } }, 401); throw new Error("Unexpected fixture route"); };
   await render(); await settle();
-  assert.match(ui.container.textContent!, /Your wallet sign-in on this browser has expired/);
+  assert.match(ui.container.textContent!, /refused: expired/);
   await press("Sign in again");
   assert.equal(walletSignOuts, 1);
   // A refusal that only looks like one, without its code, stays a plain error.
   await ui.close(); ui = testDom(); signerAuthenticated = true;
   respond = async (path) => { if (path === "status") return json({ error: "Your sign-in expired. Sign in again.", ownerFacing: true, signIn: { problem: "nonsense" } }, 401); throw new Error("Unexpected fixture route"); };
   await render(); await settle();
-  assert.ok(!/has expired/.test(ui.container.textContent!));
+  assert.doesNotMatch(ui.container.textContent!, /refused:/);
   assert.match(ui.container.textContent!, /Your sign-in expired\. Sign in again\./);
 });
 test("a verify the bind route refuses as another sign-in's stops offering create and verify, and names the way back", async () => {
@@ -454,13 +453,12 @@ test("a verify the bind route refuses as another sign-in's stops offering create
   assert.match(ui.container.textContent!, /already bound to another account/);
   assert.ok(button("Set up my account"));
 });
-test("the live permission card names a revocation signed beside the owner transaction", async () => {
+test("a revocation signed beside the owner transaction is held as its own, and both are waited for", async () => {
   state = initial("live"); state.runtime.live.programId = PROGRAM;
   ownerTransaction("withdraw-sig", "pending", "withdraw"); revokeBeside("revoke-sig", "pending");
   await render();
-  assert.match(ui.container.textContent!, /Owner transaction: pending\. View owner transaction Revocation signed beside it: pending\. View revocation/);
-  const link = [...ui.container.querySelectorAll("a")].find((item) => item.textContent === "View revocation")!;
-  assert.equal(link.getAttribute("href"), "https://solscan.io/tx/revoke-sig");
+  // The page links each of them by its own signature (real.test.ts).
+  assert.match(ui.container.textContent!, /server's waiting: withdraw, /); assert.match(ui.container.textContent!, /server's revocation: waiting/);
 });
 test("owner recovery stays available in paper mode and retries exact signed bytes", async () => {
   state.runtime.live.programId = PROGRAM; wentLiveBefore();
@@ -482,7 +480,7 @@ test("owner recovery stays available in paper mode and retries exact signed byte
   assert.equal(signCount, 1);
   await press("Check existing owner transaction");
   assert.equal(signCount, 1); assert.deepEqual(submissions, ["AQID", "AQID"]);
-  assert.match(ui.container.textContent!, /Owner transaction: finalized/);
+  assert.match(ui.container.textContent!, /owner transaction: finalized/);
 });
 
 test("autonomous strategy is disabled by default and saves explicit bounded settings", async () => {
@@ -500,17 +498,13 @@ test("autonomous strategy is disabled by default and saves explicit bounded sett
   await ui.click("Save autonomous strategy");
   assert.deepEqual(saved, { revision: 0, strategy: { enabled: false, targetSolBps: 5000, rebalanceBps: 500, tradeUsdgRaw: "1000000", intervalSeconds: 60 } });
   assert.equal(signCount, 0);
-  // Paper strategies have no minimum; a live one says its 1 USDG minimum beside the fields.
-  assert.doesNotMatch(ui.container.textContent!, /set at least 1 USDG per strategy trade/);
-  state = initial("live"); await ui.click("Refresh account");
-  assert.match(ui.container.textContent!, /Each live trade must be worth at least 1 USDG, so set at least 1 USDG per strategy trade/);
 });
 test("a paced answer is a wait wherever it is read: the first status load, owner controls and the strategy, never a failure", async () => {
   const PACED = "Your Solana account was refreshed too often. Try again in 3 seconds.";
   const paced = () => json({ error: PACED, ownerFacing: true }, 429);
   const alerts = () => [...ui.container.querySelectorAll('[role="alert"]')].map((item) => item.textContent);
-  const notices = () => [...ui.container.querySelectorAll('[role="status"].solana-notice')].map((item) => item.textContent);
-  const card = (heading: string) => [...ui.container.querySelectorAll(".solana-card")].find((item) => item.querySelector("h2")?.textContent === heading)!;
+  const notices = () => [...ui.container.querySelectorAll('[role="status"].notice')].map((item) => item.textContent);
+  const part = (name: "owner" | "strategy") => ui.container.querySelector(`[data-${name}]`)!;
   const fresh = async () => { await ui.close(); ui = testDom(); calls = []; };
   // The first status read of the page.
   let statusAnswer: () => Response = paced;
@@ -519,7 +513,7 @@ test("a paced answer is a wait wherever it is read: the first status load, owner
   assert.deepEqual(alerts(), []); assert.deepEqual(notices(), [PACED]);
   statusAnswer = () => json(state);
   await ui.click("Refresh account");
-  assert.deepEqual(notices(), []); assert.match(ui.container.textContent!, /Saved preference: paper/);
+  assert.deepEqual(notices(), []); assert.match(ui.container.textContent!, /saved mode: paper/);
   // Checking the server's pending owner record.
   await fresh(); state = initial("live"); state.runtime.live.programId = PROGRAM;
   Object.assign(state.runtime.live, { ownerTransaction: { signature: "withdraw-sig", status: "pending", kind: "withdraw" } });
@@ -528,24 +522,24 @@ test("a paced answer is a wait wherever it is read: the first status load, owner
   statusAnswer = paced;
   await press("Check owner transaction");
   assert.deepEqual(alerts(), []);
-  assert.equal(card("Owner controls").querySelector('[role="status"].solana-notice')?.textContent, PACED);
+  assert.equal(part("owner").querySelector('[role="status"].notice')?.textContent, PACED);
   // Any other failure still reads as one.
   statusAnswer = () => json({ error: "Solana is temporarily unavailable.", ownerFacing: true }, 503);
   await press("Check owner transaction");
-  assert.deepEqual(alerts(), ["Solana is temporarily unavailable."]); assert.equal(card("Owner controls").querySelector(".solana-notice"), null);
+  assert.deepEqual(alerts(), ["Solana is temporarily unavailable."]); assert.equal(part("owner").querySelector(".notice"), null);
   // Preparing an owner transaction: nothing was prepared, so there is nothing to review or sign.
   await fresh(); state = initial("live"); state.runtime.live.programId = PROGRAM;
   respond = async (path) => { if (path === "status") return json(state); if (path === "owner") return json({ error: "Too many Solana owner requests. Try again in 5 seconds.", ownerFacing: true }, 429); throw new Error("Unexpected fixture route"); };
   await render(); await press("Withdraw to my wallet");
   assert.deepEqual(alerts(), []);
-  assert.equal(card("Owner controls").querySelector('[role="status"].solana-notice')?.textContent, "Too many Solana owner requests. Try again in 5 seconds.");
-  assert.doesNotMatch(ui.container.textContent!, /Review before your wallet opens/); assert.equal(signCount, 0);
+  assert.equal(part("owner").querySelector('[role="status"].notice')?.textContent, "Too many Solana owner requests. Try again in 5 seconds.");
+  assert.doesNotMatch(ui.container.textContent!, /to sign: /); assert.equal(signCount, 0);
   // Saving the strategy.
   await fresh(); state = initial();
   respond = async (path) => { if (path === "status") return json(state); if (path === "strategy") return json({ error: "Too many Solana strategy changes. Try again in 9 seconds.", ownerFacing: true }, 429); throw new Error("Unexpected fixture route"); };
   await render(); await press("Set up automation"); await press("Save autonomous strategy");
   assert.deepEqual(alerts(), []);
-  assert.equal(card("Autonomous rebalancing").querySelector('[role="status"].solana-notice')?.textContent, "Too many Solana strategy changes. Try again in 9 seconds.");
+  assert.equal(part("strategy").querySelector('[role="status"].notice')?.textContent, "Too many Solana strategy changes. Try again in 9 seconds.");
 });
 test("resuming buys requires a separate owner signature without changing trading limits", async () => {
   state.runtime.live.programId = PROGRAM; wentLiveBefore();
@@ -561,7 +555,6 @@ test("resuming buys requires a separate owner signature without changing trading
   await render(); await ownerPress("Ask wallet to resume buys");
   assert.equal(signCount, 1);
   assert.equal(calls.some((call) => call.path === "settings"), false);
-  assert.match(ui.container.textContent!, /drawdown still exceeds your limit/);
 });
 
 test("enabled automation reports a missing worker separately from saved consent", async () => {
@@ -576,16 +569,7 @@ test("enabled automation reports a missing worker separately from saved consent"
   assert.ok(!ui.container.textContent!.includes("Waiting for Solana worker"));
 });
 
-test("unknown fees from proven expired submissions are not presented as zero fees", async () => {
-  state = initial("live");
-  Object.assign(state.runtime.live, { book: { realizedPnlUsdgRaw: "0", networkFeesLamports: "0", unresolvedFeeCount: 1, reservedUnknownFeeLamports: "10000" } });
-  await render();
-  assert.match(ui.container.textContent!, /Network fees are incomplete for 1 expired submission/);
-  assert.match(ui.container.textContent!, /recorded fee total excludes unknown fees/);
-  assert.match(ui.container.textContent!, /Reserved fee allowance: 0\.00001 SOL/);
-});
-
-test("live buying breaker leaves authenticated exits available and displays actual accounting", async () => {
+test("live buying breaker leaves authenticated exits available", async () => {
   state = initial("live");
   Object.assign(state.runtime.live, { canExit: true, balances: { slot: 123, cashUsdg: "123456789", wsolRaw: "1200000000" },
     book: { realizedPnlUsdgRaw: "-1500001", networkFeesLamports: "5000" } });
@@ -594,8 +578,6 @@ test("live buying breaker leaves authenticated exits available and displays actu
   assert.equal(button("Preview trade").disabled, true);
   await ui.click("Sell");
   assert.equal(button("Preview trade").disabled, false);
-  assert.match(ui.container.textContent!, /123\.456789 USDG/); assert.match(ui.container.textContent!, /1\.2 wrapped SOL/);
-  assert.match(ui.container.textContent!, /-1\.500001 USDG/); assert.match(ui.container.textContent!, /0\.000005 SOL/);
 });
 
 test("live limits carry the owner's SOL sell bounds in lamports; paper limits do not", async () => {
@@ -608,7 +590,6 @@ test("live limits carry the owner's SOL sell bounds in lamports; paper limits do
     throw new Error("Unexpected fixture route");
   };
   await render();
-  assert.match(ui.container.textContent!, /Sales are limited to 0\.25 SOL per trade and 1 SOL per 24 hours/);
   const consent = ui.container.querySelector("input[type=checkbox]") as HTMLInputElement;
   await act(async () => { consent.click(); });
   await ui.click("Save Solana mode and limits");
@@ -623,7 +604,7 @@ test("live limits carry the owner's SOL sell bounds in lamports; paper limits do
   assert.equal(signCount, 0);
 });
 
-test("the live limits say the 1 USDG live minimum beside the fields, and a per-trade limit under it is refused before anything is sent", async () => {
+test("a live per-trade limit under the 1 USDG live minimum is refused before anything is sent; paper has no minimum", async () => {
   state = initial("live");
   state.binding.limits = { ...limits, perTradeWsol: "250000000", dailyWsol: "1000000000" } as typeof limits;
   const saved: Array<Record<string, unknown>> = [];
@@ -633,7 +614,6 @@ test("the live limits say the 1 USDG live minimum beside the fields, and a per-t
     throw new Error("Unexpected fixture route");
   };
   await render();
-  assert.match(ui.container.textContent!, /Each live trade must be worth at least 1 USDG; only a sale of your whole SOL position may be smaller/);
   const consent = ui.container.querySelector("input[type=checkbox]") as HTMLInputElement;
   await act(async () => { consent.click(); });
   await type("USDG per trade", "0.99");
@@ -643,26 +623,17 @@ test("the live limits say the 1 USDG live minimum beside the fields, and a per-t
   await type("USDG per trade", "1");
   await ui.click("Save Solana mode and limits");
   assert.equal((saved[0]!.limits as Record<string, unknown>).perTradeUsdg, "1000000");
-  // Paper mode has no minimum and says none.
+  // Paper mode has no minimum.
   state = initial("paper");
   await ui.click("Refresh account");
   const paperRadio = [...ui.container.querySelectorAll("input[type=radio]")][0] as HTMLInputElement;
   await act(async () => { paperRadio.click(); });
-  assert.doesNotMatch(ui.container.textContent!, /Each live trade must be worth at least 1 USDG/);
   await type("USDG per trade", "0.5");
   await ui.click("Save Solana mode and limits");
   assert.equal((saved[1]!.limits as Record<string, unknown>).perTradeUsdg, "500000");
 });
 
-test("wrapped SOL sent by someone else is shown held aside, not as trading performance", async () => {
-  state = initial("live");
-  Object.assign(state.runtime.live, { canExit: true, balances: { slot: 9, cashUsdg: "90000000", wsolRaw: "50000001" },
-    book: { realizedPnlUsdgRaw: "0", networkFeesLamports: "10000", quarantinedWsolRaw: "1" } });
-  await render();
-  assert.match(ui.container.textContent!, /0\.000000001 wrapped SOL arrived outside your recorded trades\. It is held aside/);
-});
-
-test("the live card shows the saved limits and signed expiry, and unsaved edits block registration", async () => {
+test("the form holds the saved limits and the signed expiry's hours, and unsaved edits block registration", async () => {
   state = initial("live"); state.runtime.live.programId = PROGRAM;
   const saved = liveLimits(); state.binding.limits = saved;
   respond = async (path, body) => {
@@ -672,18 +643,13 @@ test("the live card shows the saved limits and signed expiry, and unsaved edits 
   };
   await render();
   const text = () => ui.container.textContent!;
-  // The duration is the saved one, not a 24-hour default; the expiry is the instant signed on chain.
+  // The duration is the saved one, not a 24-hour default.
   assert.equal(field("Permission duration"), "168");
-  assert.match(text(), /Your wallet will be asked to sign these saved limits/);
-  assert.match(text(), /10 USDG per trade and 50 USDG per 24 hours/);
-  assert.match(text(), /0\.25 SOL sold per trade and 1 SOL sold per 24 hours/);
-  assert.ok(text().includes(`Expires ${new Date(Math.floor(saved.expiresAtMs / 1000) * 1000).toISOString().slice(0, 19).replace("T", " ")} UTC`));
   assert.equal(button("Register bounded trading permission").disabled, false);
   // Lower the per-trade limit without saving: the page must not offer to sign the old 10 USDG.
   await type("USDG per trade", "1");
   assert.equal(button("Register bounded trading permission").disabled, true);
   assert.match(text(), /The form has unsaved changes/);
-  assert.match(text(), /10 USDG per trade/);
   await type("USDG per trade", "10");
   await type("Permission duration", "24");
   assert.equal(button("Register bounded trading permission").disabled, true);
@@ -746,7 +712,7 @@ test("a refused owner submission discards the stale signed bytes and leaves Revo
   assert.equal(signCount, 2);
   const owner = calls.filter((call) => call.path === "owner").map((call) => call.body!.stage === "prepare" ? `prepare:${call.body!.action}` : "submit");
   assert.deepEqual(owner, ["prepare:withdraw", "submit", "prepare:revoke", "submit"]);
-  assert.match(ui.container.textContent!, /Owner transaction: finalized/);
+  assert.match(ui.container.textContent!, /owner transaction: finalized/);
 });
 
 type ServerOwnerRecord = { signature: string; status: string; kind?: string; revoke?: { signature: string; status: string; kind?: string; revokeAgain?: boolean } | null } | null;
@@ -811,7 +777,7 @@ test("signed bytes the server never saved, next to a different pending server re
   await ui.click("Refresh account");
   let text = ui.container.textContent!;
   assert.equal(button("Revoke all Solana sessions").disabled, false);
-  assert.match(text, /Your request to resume buys is awaiting final confirmation on Solana\. Until it is final, or its blockhash expires \(usually within a few minutes\), the server prepares no other withdrawal, resume request or permission; revoking stays available and is prepared beside it\./);
+  assert.match(text, /server's waiting: resume-buys, the server prepares no other withdrawal, resume request or permission; revoking stays available and is prepared beside it/);
   assert.match(text, /A signed withdrawal has no confirmed outcome yet\. Check it before signing another withdrawal or resume request\. Revoking stays available: it is prepared beside the server's pending request to resume buys above\./);
   assert.equal(button("Check existing owner transaction").disabled, false);
   // That device then revoked beside it: now Revoke waits too, and the page never promises it.
@@ -820,7 +786,7 @@ test("signed bytes the server never saved, next to a different pending server re
   text = ui.container.textContent!;
   assert.equal(button("Revoke all Solana sessions").disabled, true);
   assert.doesNotMatch(text, /Revoking stays available/);
-  assert.match(text, /Your revocation is awaiting final confirmation on Solana\. Until it is final, or its blockhash expires \(usually within a few minutes\), the server prepares no other owner transaction, a revocation included\./);
+  assert.match(text, /server's revocation: waiting/);
   assert.match(text, /A signed withdrawal has no confirmed outcome yet\. Check it before signing another withdrawal or resume request\. Revoking waits for the server's pending revocation above: it can be prepared once that is final or expired\./);
   // Once the revocation landed, its record is kept beside the resume request: Revoke waits for that to resolve, and the page says why.
   revokeBeside("other-device-revoke", "finalized");
@@ -828,7 +794,7 @@ test("signed bytes the server never saved, next to a different pending server re
   text = ui.container.textContent!;
   assert.equal(button("Revoke all Solana sessions").disabled, true);
   assert.doesNotMatch(text, /Revoking stays available/);
-  assert.match(text, /Your request to resume buys is awaiting final confirmation on Solana\. Until it is final, or its blockhash expires \(usually within a few minutes\), the server prepares no other owner transaction: your revocation beside it already landed, so every session it covered is revoked, and no permission has registered since\./);
+  assert.match(text, /server's waiting: resume-buys, the server prepares no other owner transaction: your revocation beside it already landed, so every session it covered is revoked, and no permission has registered since/);
   assert.match(text, /Your revocation beside the server's pending request to resume buys above already landed; you can revoke again once that resolves\./);
   // A permission registered on Solana after that revocation is live (the server says revokeAgain): Revoke is available beside it again.
   revokeBeside("other-device-revoke", "finalized", { revokeAgain: true });
@@ -872,12 +838,12 @@ test("while the server holds a submitted withdrawal every other owner action wai
   assert.equal(signCount, 2);
   assert.deepEqual(ownerCalls(), ["prepare:withdraw", "submit", "prepare:revoke", "submit"]);
   assert.match(text(), /A signed revocation is awaiting final confirmation on Solana\. Until it is final or expired, no other owner transaction can be prepared, a revocation included/);
-  assert.match(text(), /Your withdrawal is awaiting final confirmation on Solana\. Until it is final, or its blockhash expires \(usually within a few minutes\), the server prepares no other owner transaction, and the revocation beside it is pending too\./);
+  assert.match(text(), /server's waiting: withdraw, the server prepares no other owner transaction, and the revocation beside it is pending too/);
   for (const name of ["Revoke all Solana sessions", "Ask wallet to resume buys", "Withdraw to my wallet", "Withdraw native SOL"]) assert.equal(button(name).disabled, true, name);
   // Both finalize; the check reads that, and the actions come back.
   ownerTransaction("withdraw-sig", "finalized", "withdraw"); revokeBeside("revoke-sig", "finalized");
   await press("Check existing owner transaction");
-  assert.doesNotMatch(text(), /awaiting final confirmation/);
+  assert.doesNotMatch(text(), /server's (waiting|stuck|own|revocation)|awaiting final confirmation/);
   for (const name of ["Revoke all Solana sessions", "Ask wallet to resume buys", "Withdraw to my wallet", "Withdraw native SOL"]) assert.equal(button(name).disabled, false, name);
 });
 
@@ -896,27 +862,27 @@ test("a Revoke pressed before the page knew of a pending owner transaction is re
   const text = () => ui.container.textContent!;
   assert.equal(signCount, 0, "the wallet never opened");
   assert.match(text(), /Refresh the pending owner transaction before preparing another\./);
-  assert.match(text(), /Your revocation is awaiting final confirmation on Solana\. Until it is final, or its blockhash expires \(usually within a few minutes\), the server prepares no other owner transaction, a revocation included/);
+  assert.match(text(), /server's waiting: revoke, the server prepares no other owner transaction, a revocation included/);
   assert.equal(button("Revoke all Solana sessions").disabled, true);
   // A record this page has no bytes for is checked by reading the server's status.
   ownerTransaction("revoke-elsewhere-sig", "failed", "revoke");
   await ui.click("Check owner transaction");
-  assert.doesNotMatch(text(), /awaiting final confirmation on Solana/);
+  assert.doesNotMatch(text(), /server's (waiting|stuck|own|revocation)/);
   assert.equal(button("Revoke all Solana sessions").disabled, false);
   // A pending permission registration does not hold Revoke back: the revocation is prepared beside it.
   ownerTransaction("permission-sig", "pending", "session");
   await ui.click("Refresh account");
-  assert.match(text(), /Your trading permission is awaiting final confirmation on Solana\. Until it is final, or its blockhash expires \(usually within a few minutes\), the server prepares no other withdrawal, resume request or permission; revoking stays available and is prepared beside it\./);
+  assert.match(text(), /server's waiting: session, the server prepares no other withdrawal, resume request or permission; revoking stays available and is prepared beside it/);
   assert.equal(button("Revoke all Solana sessions").disabled, false);
   // A revocation beside it landed: the server keeps that record (no second press overwrites it), so Revoke waits for the permission to resolve.
   revokeBeside("revoke-beside-sig", "finalized");
   await ui.click("Refresh account");
-  assert.match(text(), /Your trading permission is awaiting final confirmation on Solana\. Until it is final, or its blockhash expires \(usually within a few minutes\), the server prepares no other owner transaction: your revocation beside it already landed, so every session it covered is revoked, and no permission has registered since\./);
+  assert.match(text(), /server's waiting: session, the server prepares no other owner transaction: your revocation beside it already landed, so every session it covered is revoked, and no permission has registered since/);
   assert.equal(button("Revoke all Solana sessions").disabled, true);
   // The permission itself landed after the revocation and is live on Solana while the providers still disagree about it: Revoke works again.
   revokeBeside("revoke-beside-sig", "finalized", { revokeAgain: true });
   await ui.click("Refresh account");
-  assert.match(text(), /revoking stays available and is prepared beside it\./);
+  assert.match(text(), /server's waiting: session, the server prepares no other withdrawal, resume request or permission; revoking stays available and is prepared beside it/);
   assert.equal(button("Revoke all Solana sessions").disabled, false);
   // The permission resolved (it registered after the revocation): Revoke is available again, in the main slot.
   ownerTransaction("permission-sig", "finalized", "session"); revokeBeside("revoke-beside-sig", "finalized");
@@ -925,7 +891,8 @@ test("a Revoke pressed before the page knew of a pending owner transaction is re
   // An unknown kind from the server is named plainly, never looked up on the prototype.
   ownerTransaction("odd-sig", "pending", "constructor");
   await ui.click("Refresh account");
-  assert.match(text(), /Your owner transaction is awaiting final confirmation on Solana/);
+  assert.match(text(), /server's waiting: constructor, /);
+  assert.equal(actions.kindName("constructor"), "owner transaction"); assert.equal(actions.kindName("withdraw"), "withdrawal");
   assert.deepEqual(ownerCalls(), ["prepare:revoke"]);
 });
 
@@ -948,7 +915,7 @@ test("a 4xx on a re-check of accepted withdrawal bytes keeps them and reports th
     throw new Error("Unexpected fixture route");
   };
   await render(); await ownerPress("Withdraw to my wallet");
-  assert.match(ui.container.textContent!, /Owner transaction: pending/);
+  assert.match(ui.container.textContent!, /owner transaction: pending/);
   await press("Check existing owner transaction");
   const text = ui.container.textContent!;
   assert.doesNotMatch(text, /not accepted|discarded/);
@@ -959,7 +926,7 @@ test("a 4xx on a re-check of accepted withdrawal bytes keeps them and reports th
   (state.runtime.live as { ownerTransaction?: { status: string } }).ownerTransaction!.status = "finalized";
   await press("Check existing owner transaction");
   assert.doesNotMatch(ui.container.textContent!, /not accepted|discarded/);
-  assert.match(ui.container.textContent!, /Owner transaction: finalized/);
+  assert.match(ui.container.textContent!, /owner transaction: finalized/);
   assert.equal([...ui.container.querySelectorAll("button")].some((item) => item.textContent === "Check existing owner transaction"), false);
   assert.equal(signCount, 1);
   assert.deepEqual(ownerCalls(), ["prepare:withdraw", "submit", "submit", "submit"]);
@@ -987,9 +954,8 @@ test("a 4xx after an unknown outcome clears bytes the server holds no record of,
   const text = ui.container.textContent!;
   assert.doesNotMatch(text, /not accepted/);
   assert.match(text, /expired before submission\. The server holds no record of this signed withdrawal, so it was cleared and cannot be resent/);
-  // Its own transaction link, so the owner can see whether an earlier attempt landed.
-  const link = [...ui.container.querySelectorAll("a")].find((item) => item.textContent === "Check this withdrawal on Solana")!;
-  assert.equal(link.getAttribute("href"), `https://solscan.io/tx/${base58Encode(signature)}`);
+  // Its own signature is kept, so the owner can see on Solana whether an earlier attempt landed.
+  assert.ok(text.includes(`let go: ${base58Encode(signature)}`));
   assert.equal(button("Withdraw to my wallet").disabled, false);
   assert.equal(calls.filter((call) => call.path === "status").length, 2, "the server's record was read before clearing");
 });
@@ -1017,7 +983,7 @@ test("a revocation saved beside a pending withdrawal is found in the server's re
   assert.doesNotMatch(text, /no record|not accepted|discarded|cleared/);
   assert.match(text, /just recorded\. The server holds this signed revocation and still records it as awaiting confirmation, so it was kept/);
   await press("Check existing owner transaction");
-  assert.match(ui.container.textContent!, /Owner transaction: finalized/);
+  assert.match(ui.container.textContent!, /owner transaction: finalized/);
   assert.equal(signCount, 1); assert.deepEqual(ownerCalls(), ["prepare:revoke", "submit", "submit", "submit"]);
 });
 
@@ -1032,7 +998,7 @@ test("withdrawals made outside Merrymen are recorded by their signatures, read b
   };
   await render();
   assert.equal(button("Record these withdrawals").disabled, true, "nothing to record yet");
-  const box = [...ui.container.querySelectorAll("label")].find((item) => item.textContent?.startsWith("Withdrawal transaction signatures"))!.querySelector("textarea")!;
+  const box = ui.container.querySelector("textarea")!;
   const setter = Object.getOwnPropertyDescriptor(ui.dom.window.HTMLTextAreaElement.prototype, "value")!.set!;
   await act(async () => { setter.call(box, ` ${first}\n${second}, `); box.dispatchEvent(new ui.dom.window.Event("input", { bubbles: true })); });
   await press("Record these withdrawals");
@@ -1091,7 +1057,7 @@ test("a first owner submission refused without notSaved is decided by the server
   assert.doesNotMatch(ui.container.textContent!, /not accepted|discarded|cleared/);
   assert.match(ui.container.textContent!, /just recorded\. The server holds this signed withdrawal and still records it as awaiting confirmation, so it was kept/);
   await press("Check existing owner transaction");
-  assert.match(ui.container.textContent!, /Owner transaction: finalized/);
+  assert.match(ui.container.textContent!, /owner transaction: finalized/);
   assert.equal(signCount, 1); assert.deepEqual(ownerCalls(), ["prepare:withdraw", "submit", "submit"]);
   // The server's record cannot be read: kept, and the next refusal is a retry.
   await ui.close(); ui = testDom(); state = initial(); state.runtime.live.programId = PROGRAM; wentLiveBefore(); calls = []; submits = 0; record = "unreadable"; statusUp = true;
@@ -1406,13 +1372,13 @@ test("a previewed minimum expires with its quote and the trade needs a new previ
       throw new Error("Unexpected fixture route");
     };
     await render(); await ui.click("Preview trade");
-    assert.match(ui.container.textContent!, /Minimum received: 0\.00995 wrapped SOL/);
+    assert.match(ui.container.textContent!, /at least: 0\.00995 wrapped SOL/);
     assert.equal(button("Place trade").disabled, false);
     // The page re-renders when the quote's lifetime has passed (its timer fires a millisecond after).
     await act(async () => { mock.timers.tick(lifetime + 1); });
     // Its minimum is no longer offered and nothing can be traded on it.
-    assert.ok(!ui.container.textContent!.includes("Minimum received"));
-    assert.match(ui.container.textContent!, /This quote expired\. Preview again/);
+    assert.doesNotMatch(ui.container.textContent!, /at least: /);
+    assert.match(ui.container.textContent!, /quote: ran out/);
     assert.equal([...ui.container.querySelectorAll("button")].some((item) => item.textContent === "Place trade"), false);
     assert.equal(trades.length, 0);
     await ui.click("Preview trade"); await ui.click("Place trade");
@@ -1430,10 +1396,10 @@ test("a quote's time left is said in whole seconds, and one second is never \"1 
     throw new Error("Unexpected fixture route");
   };
   await render(); await ui.click("Preview trade");
-  assert.match(ui.container.textContent!, /This quote is valid for about 20 seconds\. The trade is quoted again/);
+  assert.match(ui.container.textContent!, /quote holds: 20 seconds/);
   lifetime = 1_000;
   await ui.click("Preview trade");
-  assert.match(ui.container.textContent!, /This quote is valid for about 1 second\. The trade is quoted again/);
+  assert.match(ui.container.textContent!, /quote holds: 1 second(?!s)/);
 }));
 test("a trade carries the minimum of its own preview, and nothing is sent without a current preview of exactly that trade", async () => {
   state.runtime.paper = paper;
@@ -1453,7 +1419,7 @@ test("a trade carries the minimum of its own preview, and nothing is sent withou
   // A different amount drops the preview: its minimum belonged to another trade.
   await type("USDG to spend", "2");
   assert.equal([...ui.container.querySelectorAll("button")].some((item) => item.textContent === "Place trade"), false);
-  assert.doesNotMatch(ui.container.textContent!, /Minimum received/);
+  assert.doesNotMatch(ui.container.textContent!, /at least: /);
   assert.equal(trades.length, 0);
   // The new amount's own preview, and its own minimum, travel with its trade.
   minimum = "19900000";
@@ -1517,22 +1483,22 @@ test("a paced preview or trade (429) is a wait, not a failure: nothing more is s
   const alert = () => ui.container.querySelector('[role="alert"]')?.textContent ?? null;
   await render(); await ui.click("Preview trade");
   assert.equal(alert(), null);
-  assert.equal(ui.container.querySelector(".solana-notice[role=status]")?.textContent, "Too many Solana previews. Try again in 3 seconds.");
+  assert.equal(ui.container.querySelector(".notice[role=status]")?.textContent, "Too many Solana previews. Try again in 3 seconds.");
   assert.equal(calls.filter((call) => call.path === "intent").length, 1);
   pacePreview = false;
   await ui.click("Preview trade");
-  assert.equal(ui.container.querySelector(".solana-notice")?.textContent ?? null, null, "the next request clears the wait");
+  assert.equal(ui.container.querySelector(".notice")?.textContent ?? null, null, "the next request clears the wait");
   await ui.click("Place trade");
   assert.equal(alert(), null);
-  assert.match(ui.container.querySelector(".solana-notice[role=status]")!.textContent!, /^Too many Solana trade requests\. This request was not processed/);
+  assert.match(ui.container.querySelector(".notice[role=status]")!.textContent!, /^Too many Solana trade requests\. This request was not processed/);
   assert.equal(trades.length, 1);
   // The preview the owner saw is still there, to try again with the same request and minimum.
-  assert.match(ui.container.textContent!, /Minimum received: 0\.00995 wrapped SOL/);
+  assert.match(ui.container.textContent!, /at least: 0\.00995 wrapped SOL/);
   assert.equal(button("Place trade").disabled, false);
   paceTrade = false;
   await ui.click("Place trade");
   assert.equal(trades.length, 2); assert.deepEqual(trades[1], trades[0]);
-  assert.match(ui.container.textContent!, /Trade recorded/);
+  assert.match(ui.container.textContent!, /receipt: paper/);
 });
 const PRICE_MOVED = "The price moved. Preview again; nothing was sent.";
 test("the page's price-moved and too-small sentences, and its write-off slippage, are the server's own", async () => {
@@ -1562,8 +1528,8 @@ test("a price-moved refusal drops the stale preview and offers the fresh minimum
   // Nothing went wrong and nothing was sent: no alert, and the refused minimum is never offered again.
   assert.equal(alert(), null);
   assert.equal([...ui.container.querySelectorAll("button")].some((item) => item.textContent === "Place trade"), false);
-  assert.match(ui.container.textContent!, /The price moved, so nothing was sent\. The current quote guarantees at least 0\.009 wrapped SOL, below the 0\.00995 wrapped SOL you previewed\./);
-  assert.doesNotMatch(ui.container.textContent!, /Minimum received/);
+  assert.match(ui.container.textContent!, /moved to: 0\.009 wrapped SOL/); assert.match(ui.container.textContent!, /moved from: 0\.00995 wrapped SOL/);
+  assert.doesNotMatch(ui.container.textContent!, /at least: /);
   // Nothing more is sent until the owner clicks.
   await settle();
   assert.equal(trades.length, 1);
@@ -1575,14 +1541,14 @@ test("a price-moved refusal drops the stale preview and offers the fresh minimum
   const [first, second] = trades.map((trade) => trade.intent as Record<string, unknown>);
   assert.equal(second!.minOutAmount, "9000000");
   assert.deepEqual({ ...second, minOutAmount: undefined }, { ...first, minOutAmount: undefined });
-  assert.match(ui.container.textContent!, /Trade recorded/);
+  assert.match(ui.container.textContent!, /receipt: paper/);
   // If it moves again, the server refuses again, and the next fresh minimum is offered against the one just refused.
   await ui.click("Start a new trade"); await ui.click("Preview trade");
   answers = [moved("9500000"), moved("9400000")];
   await ui.click("Place trade"); await ui.click("Place trade at the new minimum");
   assert.equal(trades.length, 4);
   assert.equal((trades[3]!.intent as { minOutAmount: string }).minOutAmount, "9500000");
-  assert.match(ui.container.textContent!, /guarantees at least 0\.0094 wrapped SOL, below the 0\.0095 wrapped SOL you previewed/);
+  assert.match(ui.container.textContent!, /moved to: 0\.0094 wrapped SOL/); assert.match(ui.container.textContent!, /moved from: 0\.0095 wrapped SOL/);
   assert.equal(trades.length, 4);
 });
 test("a price-moved refusal without a usable fresh minimum offers nothing to trade: preview again", async () => {
@@ -1602,9 +1568,9 @@ test("a price-moved refusal without a usable fresh minimum offers nothing to tra
     await ui.click("Preview trade"); await ui.click("Place trade");
     const buttons = [...ui.container.querySelectorAll("button")].map((item) => item.textContent);
     assert.ok(!buttons.some((text) => text?.startsWith("Place trade")), JSON.stringify(value));
-    assert.doesNotMatch(ui.container.textContent!, /Minimum received|new minimum|guarantees at least/);
+    assert.doesNotMatch(ui.container.textContent!, /at least: |new minimum|moved to: /);
     assert.equal(ui.container.querySelector('[role="alert"]')?.textContent ?? null, null);
-    assert.equal(ui.container.querySelector(".solana-notice")?.textContent, PRICE_MOVED);
+    assert.equal(ui.container.querySelector(".notice")?.textContent, PRICE_MOVED);
   }
   assert.equal(trades.length, 11);
 });
@@ -1623,7 +1589,7 @@ test("a fresh minimum expires like a preview, and is then never sent", async () 
     assert.ok([...ui.container.querySelectorAll("button")].some((item) => item.textContent === "Place trade at the new minimum"));
     await act(async () => { mock.timers.tick(20_001); });
     assert.equal([...ui.container.querySelectorAll("button")].some((item) => item.textContent?.startsWith("Place trade")), false);
-    assert.match(ui.container.textContent!, /This quote expired\. Preview again/);
+    assert.match(ui.container.textContent!, /quote: ran out/);
     assert.equal(trades.length, 1);
   } finally { mock.timers.reset(); }
 });
@@ -1663,11 +1629,11 @@ test("a paper lot is offered for write-off only after the market answers its who
   await type("Wrapped SOL to sell", "0.000000005");
   await ui.click("Preview trade");
   assert.equal(ui.container.querySelector('[role="alert"]')?.textContent ?? null, null);
-  assert.match(ui.container.querySelector(".solana-notice")!.textContent!, /No route buys back this whole lot, so it cannot be sold\. Nothing was sent or recorded/);
-  assert.match(text(), /Wrapped SOL: 0\.000000005No route buys back this whole lot: the market quotes nothing for it, so it cannot be sold\./);
+  assert.match(ui.container.querySelector(".notice")!.textContent!, /No route buys back this whole lot, so it cannot be sold\. Nothing was sent or recorded/);
+  assert.ok(text().includes(`lot: 0.000000005 of ${OWNER}nobody buys: all of it`));
   // Nothing is sent until the owner confirms, and "Keep it" sends nothing.
   await ui.click("Write off…");
-  assert.match(text(), /Write off this whole lot of 0\.000000005 wrapped SOL\? It is booked at zero: removed from your portfolio at no value, which frees its position slot\. This cannot be undone\./);
+  assert.match(text(), /to write off: asked/);
   assert.equal(writeOffs.length, 0);
   await ui.click("Keep it");
   assert.equal(hasButton("Write off at zero"), false); assert.equal(hasButton("Write off…"), false);
@@ -1688,14 +1654,14 @@ test("a paper lot is offered for write-off only after the market answers its who
   writeOff = () => json({ error: "Too many Solana paper requests. Nothing was changed. Try again in 4 seconds.", ownerFacing: true }, 429);
   await ui.click("Write off…"); await ui.click("Write off at zero");
   assert.equal(ui.container.querySelector('[role="alert"]')?.textContent ?? null, null);
-  assert.equal(ui.container.querySelector(".solana-notice")!.textContent, "Too many Solana paper requests. Nothing was changed. Try again in 4 seconds.");
+  assert.equal(ui.container.querySelector(".notice")!.textContent, "Too many Solana paper requests. Nothing was changed. Try again in 4 seconds.");
   assert.equal(hasButton("Write off at zero"), true);
   // Written off: the portfolio is read again, and the lot is gone.
   writeOff = () => { state.runtime.paper = { ...paper, positions: [{ mint: OWNER, decimals: 9, amountRaw: "5", costBasisUsdgRaw: "1" }] } as never; return json({ paper: state.runtime.paper, writtenOff: { mint: BONK } }); };
   await ui.click("Write off at zero");
   assert.deepEqual(writeOffs.at(-1), { mint: BONK });
   assert.doesNotMatch(text(), new RegExp(BONK));
-  assert.match(ui.container.querySelector(".solana-notice")!.textContent!, /written off at zero/);
+  assert.match(ui.container.querySelector(".notice")!.textContent!, /written off at zero/);
 });
 test("the write-off offer holds only for the exact lot the market answered: a changed lot is offered nothing until checked again", async () => {
   state.runtime.paper = { ...paper, positions: [{ mint: BONK, decimals: 5, amountRaw: "1200", costBasisUsdgRaw: "2" }] } as never;
@@ -1719,7 +1685,7 @@ test("the write-off offer holds only for the exact lot the market answered: a ch
   assert.equal(hasButton("Write off at zero"), true);
   await grow("1400");
   assert.equal(hasButton("Write off…"), false); assert.equal(hasButton("Write off at zero"), false);
-  assert.doesNotMatch(ui.container.textContent!, /Write off this whole lot/);
+  assert.doesNotMatch(ui.container.textContent!, /to write off: /);
   assert.equal(calls.some((call) => call.path === "paper/write-off"), false);
 });
 test("a booked write-off says so and shows the lot gone, even when the status read after it is paced or never arrives", async () => {
@@ -1761,32 +1727,20 @@ test("a booked write-off says so and shows the lot gone, even when the status re
     assert.equal(calls.at(-1)!.path, "status", label);
     // The success is said first, the failed read after it, and nothing reads as a failure.
     assert.equal(ui.container.querySelector('[role="alert"]')?.textContent ?? null, null, label);
-    assert.equal(ui.container.querySelector(".solana-notice")!.textContent,
+    assert.equal(ui.container.querySelector(".notice")!.textContent,
       `The lot was written off at zero and removed from your portfolio. Your account could not be read again just now: ${failure}`, label);
     // The lot is gone from the portfolio, with nothing left to check or write off.
     assert.doesNotMatch(ui.container.textContent!, new RegExp(BONK), label);
-    assert.match(ui.container.textContent!, /Portfolio Paper1000 USDGNo open positions\./, label);
+    assert.match(ui.container.textContent!, /cash: 1000 USDG/, label); assert.doesNotMatch(ui.container.textContent!, /lot: /, label);
     assert.equal(hasButton("Check for write-off"), false, label);
     assert.equal(hasButton("Write off…"), false, label); assert.equal(hasButton("Write off at zero"), false, label);
   }
 });
-test("with expired saved limits the paper card says a lot can be checked for write-off only after saving new ones", async () => {
-  const expired = Date.UTC(2025, 0, 2, 9, 30, 0);
+test("with expired saved limits a lot can still be asked about: the server decides, and the page says what it needs", async () => {
   state.runtime.paper = { ...paper, positions: [{ mint: BONK, decimals: 5, amountRaw: "1200", costBasisUsdgRaw: "2" }] } as never;
-  const NOTE = "Your saved limits expired at 2025-01-02 09:30:00 UTC. Checking a lot for write-off previews selling all of it, which needs current limits: save new limits above, then check it.";
-  const notes = () => [...ui.container.querySelectorAll('[role="status"]')].map((item) => item.textContent).filter((text) => /expired|write-off/.test(text ?? ""));
-  // Current limits: no note.
+  state.binding.limits = { ...limits, expiresAtMs: Date.UTC(2025, 0, 2, 9, 30, 0) }; state.runtime.limits = state.binding.limits;
   await render();
-  assert.deepEqual(notes(), []);
-  // Expired: said once, next to the lots, and the check stays available (the server decides).
-  state.binding.limits = { ...limits, expiresAtMs: expired }; state.runtime.limits = state.binding.limits;
-  await ui.click("Refresh account");
-  assert.deepEqual(notes(), [NOTE]);
-  assert.equal(hasButton("Check for write-off"), true);
-  // No lot held: nothing to check, so no note.
-  state.runtime.paper = { ...paper, positions: [] } as never;
-  await ui.click("Refresh account");
-  assert.deepEqual(notes(), []);
+  assert.equal(hasButton("Check for write-off"), true); assert.equal(button("Check for write-off").disabled, false);
 });
 test("a lot a route still buys is never offered for write-off", async () => {
   state.runtime.paper = { ...paper, positions: [{ mint: BONK, decimals: 5, amountRaw: "1200", costBasisUsdgRaw: "2" }] } as never;
@@ -1797,7 +1751,7 @@ test("a lot a route still buys is never offered for write-off", async () => {
   };
   await render(); await ui.click("Check for write-off");
   assert.equal(hasButton("Write off…"), false);
-  assert.equal(ui.container.querySelector(".solana-notice")!.textContent, "A route still buys this whole lot back, so it is not dust and cannot be written off.");
+  assert.equal(ui.container.querySelector(".notice")!.textContent, "A route still buys this whole lot back, so it is not dust and cannot be written off.");
   assert.equal(calls.some((call) => call.path === "paper/write-off"), false);
 });
 test("a quote that is already past its expiry never offers a trade, whatever the device clock says", async () => {
@@ -1809,7 +1763,7 @@ test("a quote that is already past its expiry never offers a trade, whatever the
     throw new Error("Unexpected fixture route");
   };
   await render(); await ui.click("Preview trade");
-  assert.match(ui.container.textContent!, /This quote expired/);
+  assert.match(ui.container.textContent!, /quote: ran out/);
   assert.equal(calls.some((call) => call.body?.action === "trade"), false);
 });
 
@@ -1845,7 +1799,7 @@ function liveVault() {
   state = initial("live");
   Object.assign(state.runtime.live, { programId: PROGRAM, vault: "Vau1tAddress1111111111111111111111111111111", balances: { slot: 9, cashUsdg: "0", wsolRaw: "0" } });
 }
-const exportCard = () => [...ui.container.querySelectorAll(".solana-card")].find((item) => [...item.querySelectorAll("button")].some((b) => b.textContent === "Export owner key with Privy"));
+const exportCard = () => ui.container.querySelector("[data-recovery]");
 async function withExportFlag(value: string | undefined, run: () => Promise<void>) {
   const before = process.env[EXPORT_FLAG];
   if (value === undefined) delete process.env[EXPORT_FLAG]; else process.env[EXPORT_FLAG] = value;
@@ -1870,19 +1824,16 @@ test("with export turned on, it is offered only to the bound owner of a vault th
     respond = async (path) => { if (path === "status") return json(state); throw new Error("Unexpected fixture route"); };
     liveVault(); await ui.click("Refresh account");
     const card = exportCard()!;
-    assert.ok(card.textContent!.includes(`Vault program: ${PROGRAM}`));
-    assert.ok(card.textContent!.includes("Vault: Vau1tAddress1111111111111111111111111111111"));
-    assert.ok(card.textContent!.includes(`Owner wallet: ${OWNER}`));
-    assert.match(card.textContent!, /Anyone who has this key controls your owner wallet and everything in your vault/);
-    assert.match(card.textContent!, /Merrymen never sees it and will never ask for it/);
-    assert.match(card.textContent!, /any app or person offering to recover your funds/);
+    assert.ok(card.textContent!.includes(`program: ${PROGRAM}`));
+    assert.ok(card.textContent!.includes("vault: Vau1tAddress1111111111111111111111111111111"));
+    assert.ok(card.textContent!.includes(`owner: ${OWNER}`));
     // Export needs an explicit acknowledgement each time.
     assert.equal(button("Export owner key with Privy").disabled, true);
-    const acknowledge = [...card.querySelectorAll("label")].find((item) => item.textContent?.includes("anyone with this key can take my funds"))!.querySelector("input")!;
+    const acknowledge = [...card.querySelectorAll("label")].find((item) => item.textContent === "I understand")!.querySelector("input")!;
     await act(async () => { acknowledge.click(); });
     await ui.click("Export owner key with Privy");
     assert.equal(exportCount, 1);
-    assert.match(ui.container.textContent!, /export window is closed/);
+    assert.match(ui.container.textContent!, /window: closed/);
     assert.equal(button("Export owner key with Privy").disabled, true, "acknowledged again before another export");
     assert.equal(signCount, 0);
     // Never for a different connected wallet.
@@ -1891,52 +1842,21 @@ test("with export turned on, it is offered only to the bound owner of a vault th
     assert.equal(!!exportCard(), false);
   });
 });
-test("the export card never names a merrymen command that cli/bin.mjs does not register", async () => {
-  const cli = readFileSync(fileURLToPath(new URL("../../../cli/bin.mjs", import.meta.url)), "utf8");
-  await withExportFlag("1", async () => {
-    liveVault(); await render();
-    const text = exportCard()!.textContent!;
-    for (const [, command] of text.matchAll(/merrymen ([a-z][a-z0-9-]*)/g)) assert.ok(cli.includes(`case "${command}"`), `merrymen ${command} is not a registered command`);
-  });
-});
-
-test("the live card shows warnings, the fee payer's level and the runtime's setup and refund blockers", async () => {
-  state = initial("live");
-  const refund = "Someone sent USDG to your vault's next swap account. The vault returns it to your own USDG token account, which is closed or not safe to use (it has a delegate or close authority, or is frozen). Reopen your USDG token account in your wallet, or withdraw a little USDG here, which opens it. Buying is paused until then; exits remain available.";
-  Object.assign(state.runtime.live, { programId: PROGRAM, blockers: ["Live Solana trading needs the same answer from two independent RPC providers.", "The fee payer warning threshold is misconfigured.", refund],
-    warnings: ["The shared network fee payer is low (0.01 SOL; operators are alerted below 0.02 SOL). Trading continues."],
-    feePayer: { lamports: "10000000", exitMinimumLamports: "2044280", buyMinimumLamports: "2084280", lowLamports: "20000000", level: "low" } });
-  await render();
-  const text = ui.container.textContent!;
-  assert.ok(text.includes("Live Solana trading needs the same answer from two independent RPC providers."));
-  assert.ok(text.includes("The fee payer warning threshold is misconfigured."));
-  assert.ok(text.includes(refund));
-  assert.match(text, /The shared network fee payer is low \(0\.01 SOL; operators are alerted below 0\.02 SOL\)\. Trading continues\./);
-  assert.match(text, /Shared network fee payer: low; trading continues and operators are alerted \(0\.01 SOL\)/);
-  assert.ok(ui.container.querySelector("[aria-label=Warnings]"));
-  // A malformed or unknown fee payer answer hides that line; it never blanks the screen.
-  Object.assign(state.runtime.live, { feePayer: { lamports: "-5", level: "drained" }, warnings: [] });
-  await ui.click("Refresh account");
-  assert.doesNotMatch(ui.container.textContent!, /Shared network fee payer/);
-  assert.match(ui.container.textContent!, /Owner controls/);
-});
-
 test("owner controls show the owner wallet's SOL against what revoke and withdraw need, and the recoverable SOL", async () => {
   state.runtime.live.programId = PROGRAM;
   Object.assign(state.runtime.live, { ownerWallet: { lamports: "500000", revokeLamports: "895880", withdrawLamports: "2934280" },
     recoverable: { nativeLamports: "1500000000", unsyncedWsolLamports: "250000000" } });
   await render();
   const text = () => ui.container.textContent!;
-  assert.match(text(), /Your owner wallet holds 0\.0005 SOL and pays the network fees of these transactions\. To revoke it must hold at least 0\.00089588 SOL; to withdraw, up to 0\.00293428 SOL/);
-  assert.match(text(), /Merrymen adds a priority fee only from SOL beyond that, and this page signs none above 0\.001 SOL/);
-  assert.match(text(), /That is too little to revoke\. Send SOL to your owner wallet now/);
-  assert.match(text(), /The vault account holds 1\.5 SOL above its rent reserve/);
-  assert.match(text(), /0\.25 SOL was sent to the vault's wrapped SOL account without being wrapped/);
+  assert.match(text(), /owner wallet: 0\.0005 SOL, to revoke 0\.00089588, to withdraw 0\.00293428/);
+  assert.match(text(), /too little to revoke: yes/);
+  assert.match(text(), /above rent: 1\.5/);
+  assert.match(text(), /not wrapped: 0\.25/);
   Object.assign(state.runtime.live, { ownerWallet: { lamports: "900000", revokeLamports: "895880", withdrawLamports: "2934280" }, recoverable: { nativeLamports: "0", unsyncedWsolLamports: "0" } });
   await ui.click("Refresh account");
   assert.doesNotMatch(text(), /too little to revoke/);
-  assert.doesNotMatch(text(), /without being wrapped/);
-  assert.match(text(), /The vault account holds 0 SOL above its rent reserve/);
+  assert.doesNotMatch(text(), /not wrapped: 0\./);
+  assert.match(text(), /above rent: 0(?!\.)/);
 });
 
 test("Withdraw native SOL prepares the runtime's withdraw-sol in lamports, and shows what the owner wallet must hold", async () => {
@@ -1958,12 +1878,12 @@ test("Withdraw native SOL prepares the runtime's withdraw-sol in lamports, and s
   signedBytes = () => wallet.promise;
   await ownerPress("Withdraw native SOL");
   assert.equal(signCount, 1);
-  assert.match(ui.container.textContent!, /The prepared native SOL withdrawal needs your owner wallet to hold at least 0\.00090588 SOL \(it holds 0\.01 SOL\): its network fee, a priority fee of 0\.00001 SOL so it lands under congestion/);
+  assert.match(ui.container.textContent!, /needs: 0\.00090588 SOL, holds 0\.01/); assert.match(ui.container.textContent!, /fee: 0\.00001 SOL/);
   wallet.resolve(Uint8Array.from([1, 2, 3])); await settle();
-  assert.match(ui.container.textContent!, /Owner transaction: finalized/);
+  assert.match(ui.container.textContent!, /owner transaction: finalized/);
   assert.deepEqual(calls.filter((call) => call.path === "owner").map((call) => call.body!.stage), ["prepare", "submit"]);
 });
-const COST = /needs your owner wallet to hold at least/;
+const COST = /needs: /;
 test("the owner-controls cost line describes only the action in flight: gone once it finishes, and after a refused prepare", async () => {
   state.runtime.live.programId = PROGRAM; wentLiveBefore();
   let prepare: (body: Record<string, unknown>) => Promise<Response> = async (body) =>
@@ -1978,10 +1898,10 @@ test("the owner-controls cost line describes only the action in flight: gone onc
   const wallet = deferred<Uint8Array>();
   signedBytes = () => wallet.promise;
   await ownerPress("Revoke all Solana sessions");
-  assert.match(ui.container.textContent!, /The prepared revocation needs your owner wallet to hold at least 0\.00090588 SOL \(it holds 0\.01 SOL\)/);
+  assert.match(ui.container.textContent!, /needs: 0\.00090588 SOL, holds 0\.01/);
   // The revocation completes: the line no longer describes anything the server is asking for.
   wallet.resolve(Uint8Array.from([1, 2, 3])); await settle();
-  assert.match(ui.container.textContent!, /Owner transaction: finalized/);
+  assert.match(ui.container.textContent!, /owner transaction: finalized/);
   assert.doesNotMatch(ui.container.textContent!, COST);
   // A withdrawal the server refuses to prepare never shows the revocation's cost again.
   prepare = async () => refusal("Refresh the pending owner transaction before preparing another.");
@@ -1993,7 +1913,7 @@ test("the owner-controls cost line describes only the action in flight: gone onc
   signedBytes = () => Promise.reject(new Error("The owner closed the wallet."));
   await ownerPress("Withdraw to my wallet");
   assert.match(ui.container.textContent!, /The owner closed the wallet\./);
-  assert.match(ui.container.textContent!, /The prepared withdrawal needs your owner wallet to hold at least 0\.00293428 SOL/);
+  assert.match(ui.container.textContent!, /needs: 0\.00293428 SOL/);
   assert.equal(signCount, 2);
   await press("Discard");
   assert.doesNotMatch(ui.container.textContent!, COST);
@@ -2017,32 +1937,32 @@ test("every owner action is reviewed before the wallet opens: what it does, its 
   await render();
   await type("Amount to withdraw", "2.5"); await type("Native SOL to withdraw", "0.75");
   for (const [label, effect] of [
-    ["Revoke all Solana sessions", /the prepared revocation revokes every trading session of your vault, and nothing else\./],
-    ["Ask wallet to resume buys", /the prepared request to resume buys turns your vault's buying back on, with its existing limits, and nothing else\./],
-    ["Withdraw to my wallet", /the prepared withdrawal withdraws 2\.5 USDG from your vault to your own USDG token account, and nothing else\./],
-    ["Withdraw native SOL", /the prepared native SOL withdrawal withdraws 0\.75 SOL from your vault to your owner wallet, and nothing else\./],
+    ["Revoke all Solana sessions", /to sign: revokes every trading session of your vault/],
+    ["Ask wallet to resume buys", /to sign: turns your vault's buying back on, with its existing limits/],
+    ["Withdraw to my wallet", /to sign: withdraws 2\.5 USDG from your vault to your own USDG token account/],
+    ["Withdraw native SOL", /to sign: withdraws 0\.75 SOL from your vault to your owner wallet/],
   ] as const) {
     const before = submits();
     await press(label);
     // Prepared and checked, nothing signed: the owner sees what it does and costs first. A revocation too: one extra click.
     assert.equal(signCount, 0, label); assert.equal(submits(), before, label);
-    assert.match(text(), /Review before your wallet opens/, label);
+    assert.match(text(), /to sign: /, label);
     assert.match(text(), effect, label);
-    if (label === "Ask wallet to resume buys") assert.match(text(), /It carries no priority fee: your owner wallet pays only the network fee\./);
-    else assert.match(text(), /It carries a priority fee of 0\.00001 SOL \(at most 0\.001 SOL\), paid by your owner wallet with the network fee so it lands under congestion\./, label);
-    assert.match(text(), /needs your owner wallet to hold at least 0\.00090588 SOL \(it holds 0\.01 SOL\)/, label);
-    assert.match(text(), /Nothing has been signed yet\. Sign within about 45 seconds/, label);
+    if (label === "Ask wallet to resume buys") assert.match(text(), /fee: none/);
+    else assert.match(text(), /fee: 0\.00001 SOL/, label);
+    assert.match(text(), /needs: 0\.00090588 SOL, holds 0\.01/, label);
+    assert.match(text(), /left: 45 seconds/, label);
     // Discard sends nothing and signs nothing.
     await press("Discard");
-    assert.doesNotMatch(text(), /Review before your wallet opens/, label);
+    assert.doesNotMatch(text(), /to sign: /, label);
     assert.equal(signCount, 0, label); assert.equal(submits(), before, label);
   }
   // Signing the reviewed bytes opens the wallet once and submits them.
   await press("Revoke all Solana sessions");
   await press("Sign with my wallet");
   assert.equal(signCount, 1); assert.equal(submits(), 1);
-  assert.match(text(), /Owner transaction: finalized/);
-  assert.doesNotMatch(text(), /Review before your wallet opens/);
+  assert.match(text(), /owner transaction: finalized/);
+  assert.doesNotMatch(text(), /to sign: /);
 });
 test("a reviewed owner transaction not signed in time is discarded without opening the wallet", async () => {
   state.runtime.live.programId = PROGRAM; wentLiveBefore();
@@ -2055,15 +1975,15 @@ test("a reviewed owner transaction not signed in time is discarded without openi
     };
     // press settles on the real clock (WebCrypto and the prepare request), so a slow runner still shows the review.
     await render(); await press("Withdraw to my wallet");
-    assert.match(ui.container.textContent!, /Review before your wallet opens/);
+    assert.match(ui.container.textContent!, /to sign: /);
     await act(async () => { mock.timers.tick(30_000); });
-    assert.match(ui.container.textContent!, /Sign within about 15 seconds/);
+    assert.match(ui.container.textContent!, /left: 15 seconds/);
     // At the very end it says one second, never "1 seconds".
     await act(async () => { mock.timers.tick(14_000); });
-    assert.match(ui.container.textContent!, /Sign within about 1 second, or start it again/);
+    assert.match(ui.container.textContent!, /left: 1 second(?!s)/);
     await act(async () => { mock.timers.tick(1_000); });
-    assert.doesNotMatch(ui.container.textContent!, /Review before your wallet opens/);
-    assert.match(ui.container.textContent!, /The prepared withdrawal was not signed in time, so it was discarded\. Nothing was signed\./);
+    assert.doesNotMatch(ui.container.textContent!, /to sign: /);
+    assert.match(ui.container.textContent!, /ran out: withdrawal/);
     assert.equal([...ui.container.querySelectorAll("button")].some((item) => item.textContent === "Sign with my wallet"), false);
     assert.equal(signCount, 0);
     assert.equal(calls.some((call) => call.body?.stage === "submit"), false);
@@ -2079,14 +1999,14 @@ test("a click on Sign with my wallet after the review's deadline, before its tim
     throw new Error("Unexpected fixture route");
   };
   await render(); await press("Withdraw to my wallet");
-  assert.match(ui.container.textContent!, /Review before your wallet opens/);
+  assert.match(ui.container.textContent!, /to sign: /);
   // One millisecond before the deadline the review can still be signed: the check is the deadline itself.
   const shownAt = Date.now();
   mock.timers.setTime(shownAt + 44_999);
   signedBytes = () => Promise.reject(new Error("The owner closed the wallet."));
   await press("Sign with my wallet");
   assert.equal(signCount, 1);
-  assert.match(ui.container.textContent!, /Review before your wallet opens/);
+  assert.match(ui.container.textContent!, /to sign: /);
   // At the deadline the clock has passed it but the review's timer has not run (setTime fires no timer), so the button is still there.
   mock.timers.setTime(shownAt + 45_000);
   signedBytes = () => Uint8Array.from([1, 2, 3]);
@@ -2094,8 +2014,8 @@ test("a click on Sign with my wallet after the review's deadline, before its tim
   assert.equal(signCount, 1, "the wallet never opened");
   assert.equal(calls.some((call) => call.body?.stage === "submit"), false);
   assert.match(ui.container.querySelector('[role="alert"]')!.textContent!, /^This prepared withdrawal was not signed in time, so it was discarded\. Nothing was signed\. Start it again to prepare a new one\.$/);
-  assert.doesNotMatch(ui.container.textContent!, /Review before your wallet opens/);
-  assert.match(ui.container.textContent!, /The prepared withdrawal was not signed in time, so it was discarded\. Nothing was signed\./);
+  assert.doesNotMatch(ui.container.textContent!, /to sign: /);
+  assert.match(ui.container.textContent!, /ran out: withdrawal/);
   assert.equal([...ui.container.querySelectorAll("button")].some((item) => item.textContent === "Sign with my wallet"), false);
 }));
 
@@ -2163,7 +2083,7 @@ test("owner transaction bytes that do anything but what the owner asked never re
     assert.match(text(), refusedWith, name);
     assert.equal(signCount, 0, name);
     assert.equal(calls.some((call) => call.body?.stage === "submit"), false, name);
-    assert.doesNotMatch(text(), /needs your owner wallet to hold/, name);
+    assert.doesNotMatch(text(), COST, name);
   }
   // What the server really builds is signed: the fee shown is the one decoded from the bytes, not the server's claim.
   answer = async (body) => ({ transactionBase64: await ownerBytes(body, priorityFee(200_000, 50_000n)), requiredLamports: "905880" });
@@ -2171,7 +2091,7 @@ test("owner transaction bytes that do anything but what the owner asked never re
   signedBytes = () => wallet.promise;
   await ownerPress("Revoke all Solana sessions");
   assert.equal(signCount, 1);
-  assert.match(text(), /The prepared revocation needs your owner wallet to hold at least 0\.00090588 SOL: its network fee, a priority fee of 0\.00001 SOL so it lands under congestion/);
+  assert.match(text(), /fee: 0\.00001 SOL/); assert.match(text(), /needs: 0\.00090588 SOL/);
   wallet.resolve(Uint8Array.from([1, 2, 3])); await settle();
   signedBytes = () => Uint8Array.from([1, 2, 3]);
   // A wrapped SOL withdrawal that first wraps native SOL sent to the vault's wrapped SOL account.
@@ -2214,11 +2134,11 @@ test("a permission's priority fee is shown from its bytes, with what the owner w
   await render(); await press("Register bounded trading permission");
   const text = () => ui.container.textContent!;
   assert.equal(signCount, 0, "the wallet has not opened");
-  assert.match(text(), /Review before your wallet opens/);
-  assert.match(text(), /It carries a priority fee of 0\.00001 SOL \(at most 0\.001 SOL\), paid by your owner wallet/);
-  assert.match(text(), /your owner wallet must hold at least 0\.00991588 SOL \(it holds 0\.05 SOL\), including rent for any vault and token accounts it opens/);
-  assert.match(text(), /10 USDG per trade and 50 USDG per 24 hours/);
-  assert.match(text(), /Nothing has been signed yet/);
+  assert.match(text(), /to sign: /);
+  assert.match(text(), /fee: 10000(?!\d)/, "in lamports, read out of the bytes");
+  assert.match(text(), /needs: 9915880(?!\d)/);
+  assert.match(text(), /to sign: 10 USDG a trade · 50 USDG a day/);
+  assert.match(text(), /left: 45 seconds/);
   assert.equal(calls.some((call) => call.body?.stage === "submit"), false);
   await press("Sign permission with my wallet");
   assert.equal(signCount, 1);
@@ -2246,11 +2166,11 @@ test("a reviewed permission not signed in time is discarded without opening the 
     throw new Error("Unexpected fixture route");
   };
   await render(); await press("Register bounded trading permission");
-  assert.match(ui.container.textContent!, /It carries no priority fee/);
+  assert.match(ui.container.textContent!, /fee: 0(?!\.)/);
   const now = Date.now;
   Date.now = () => now() + 46_000;
   try { await press("Sign permission with my wallet"); } finally { Date.now = now; }
-  assert.match(ui.container.textContent!, /was not signed in time, so it was discarded\. Nothing was signed/);
+  assert.match(ui.container.textContent!, /permission: ran out/);
   assert.equal(signCount, 0);
   assert.equal(calls.some((call) => call.body?.stage === "submit"), false);
   assert.equal(button("Register bounded trading permission").disabled, false);
@@ -2268,13 +2188,13 @@ test("the review's time left to sign counts down while it is open", async () => 
   mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: Date.now() });
   try {
     await render(); await press("Register bounded trading permission");
-    assert.match(ui.container.textContent!, /Sign within about 45 seconds/);
+    assert.match(ui.container.textContent!, /left: 45 seconds/);
     // Ten seconds on, the page says so without anyone touching it (each one-second tick re-renders it).
     await act(async () => { mock.timers.tick(10_000); });
-    assert.match(ui.container.textContent!, /Sign within about 35 seconds/);
+    assert.match(ui.container.textContent!, /left: 35 seconds/);
     // At the very end it says one second, never "1 seconds".
     await act(async () => { mock.timers.tick(34_000); });
-    assert.match(ui.container.textContent!, /Sign within about 1 second, or register again/);
+    assert.match(ui.container.textContent!, /left: 1 second(?!s)/);
     assert.equal(signCount, 0);
   } finally { mock.timers.reset(); }
 });
@@ -2298,7 +2218,7 @@ async function reviewEndingIn(leftMs: number) {
   };
   await render(); await press("Register bounded trading permission");
   await act(async () => { mock.timers.tick(45_000 - leftMs); });
-  assert.match(ui.container.textContent!, /Nothing has been signed yet/);
+  assert.match(ui.container.textContent!, /left: \d+ seconds?/);
   return progress;
 }
 /** Runs `body` with the page's setTimeout, setInterval and Date on the test's clock. */
@@ -2306,7 +2226,7 @@ async function onTestClock(body: () => Promise<void>) {
   mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: Date.now() });
   try { await body(); } finally { mock.timers.reset(); }
 }
-const LAPSED = /not signed in time|Nothing was signed/;
+const LAPSED = /not signed in time|Nothing was signed|permission: ran out/;
 test("a review whose deadline passes while the wallet is open never says nothing was signed, and the signed permission is submitted", () => onTestClock(async () => {
   const progress = await reviewEndingIn(300);
   const wallet = deferred<Uint8Array>();
@@ -2320,7 +2240,7 @@ test("a review whose deadline passes while the wallet is open never says nothing
   wallet.resolve(Uint8Array.from([1, 2, 3]));
   await settle();
   assert.equal(progress.submits, 1); assert.equal(progress.activated, true);
-  assert.match(ui.container.textContent!, /Registered permission ready/);
+  assert.match(ui.container.textContent!, /ready: yes/);
   assert.doesNotMatch(ui.container.textContent!, LAPSED);
 }));
 test("a wallet that refuses after the review's deadline leaves the review lapsed; before it, the review stays to sign again", () => onTestClock(async () => {
@@ -2333,7 +2253,7 @@ test("a wallet that refuses after the review's deadline leaves the review lapsed
   refuse(new Error("The owner closed the wallet."));
   await settle();
   assert.match(ui.container.textContent!, /The owner closed the wallet\./);
-  assert.match(ui.container.textContent!, /The prepared permission was not signed in time, so it was discarded\. Nothing was signed/);
+  assert.match(ui.container.textContent!, /permission: ran out/);
   assert.equal([...ui.container.querySelectorAll("button")].some((item) => item.textContent === "Sign permission with my wallet"), false);
   assert.equal(progress.submits, 0);
   // Refused well before the deadline: the same review stays, and signing it again submits once.
@@ -2342,100 +2262,26 @@ test("a wallet that refuses after the review's deadline leaves the review lapsed
   signedBytes = () => Promise.reject(new Error("The owner closed the wallet."));
   await press("Sign permission with my wallet");
   assert.doesNotMatch(ui.container.textContent!, LAPSED);
-  assert.match(ui.container.textContent!, /Nothing has been signed yet/);
+  assert.match(ui.container.textContent!, /left: \d+ seconds?/);
   signedBytes = () => Uint8Array.from([1, 2, 3]);
   await press("Sign permission with my wallet");
   assert.equal(signCount, 2); assert.equal(progress.submits, 1); assert.equal(progress.activated, true);
 }));
-/** The `merrymen solana-recover` command the card shows, as the arguments a shell passes. */
-function cardCommand(text: string): string[] {
-  const shown = text.match(/merrymen solana-recover (--program \S+ [^\n]*?)(?=The key goes|Nothing is signed|Use --rpc|$)/)?.[1];
-  assert.ok(shown, text);
-  return shown.trim().split(/\s+/);
-}
-/** What the card tells the owner to run first: the RPC goes in the environment, never on a command line. */
-const RECOVER_RPC_READ = "read -rs MERRYMEN_SOLANA_RECOVER_RPC; export MERRYMEN_SOLANA_RECOVER_RPC";
-const RECOVER_RPC_PUBLIC_ONLY = "Use --rpc <https-url> instead only for a public URL with no API key in it.";
-/**
- * Runs the real tool on `args` offline: no answer ever comes from the RPC,
- * so it stops at its first chain read, or refuses before it. A generated
- * test key stands in on standard input. The environment is always explicit
- * (by default the RPC as the card's read -rs line leaves it), so a
- * MERRYMEN_SOLANA_RECOVER_RPC in the developer's own shell changes nothing.
- */
-async function runTool(args: string[], list: readonly { programId: string; sha256: string }[],
-  env: Record<string, string | undefined> = { MERRYMEN_SOLANA_RECOVER_RPC: "https://rpc.example.test" }) {
-  const reads: string[] = [];
-  const fetch = (async (url: unknown) => { reads.push(String(url)); throw new Error("offline"); }) as typeof globalThis.fetch;
-  const key = base58Encode(crypto.getRandomValues(new Uint8Array(32)));
-  const stdin = Object.assign((async function* () { yield key; })(), { isTTY: false });
-  const error = await runSolanaRecoverCommand(args, { releases: list, fetch, stdin, env, sleep: async () => {}, log: () => {}, warn: () => {} })
-    .then(() => null, (e: unknown) => e as Error);
-  return { reads: reads.length, error };
-}
-const NOT_RELEASED = /is not a released Merrymen vault program/;
-test("for a released program, step 2 names the signing command with the key on standard input and the pinned hash, and the tool accepts it", async () => {
+test("the card holds the hash of a released program out of its own pin, never the one a status names, and none for any other program", async () => {
   await withExportFlag("1", async () => {
-    const pin = [{ programId: PROGRAM, sha256: "ab".repeat(32) }];
-    releases = pin;
-    // A hash in the status answer is never shown: the tool checks its own pin, not the server.
-    liveVault(); Object.assign(state.runtime.live, { programSha256: "cd".repeat(32) });
-    await render();
-    const text = exportCard()!.textContent!;
-    assert.ok(text.includes(`Step 2: recover without Merrymen`));
-    assert.ok(text.includes(RECOVER_RPC_READ), text);
-    assert.ok(text.includes(`merrymen solana-recover --program ${PROGRAM} --key-file - --send`), text);
-    assert.ok(text.includes(RECOVER_RPC_PUBLIC_ONLY), text);
-    // No provider URL on a command line: it would stay in shell history and ps.
-    assert.doesNotMatch(text, /solana-recover --program \S+ --rpc|Replace <https-url>/);
-    assert.match(text, /The key goes in on standard input \(--key-file -\), for example pbpaste \| merrymen solana-recover … on a Mac/);
-    assert.match(text, /Never type the key into the command itself/);
-    assert.ok(text.includes(`--owner ${OWNER} in place of --key-file - --send: nothing is signed or sent`));
-    assert.ok(text.includes(`Vault program: ${PROGRAM}`));
-    assert.ok(text.includes(`Released program binary SHA-256: ${"ab".repeat(32)}`));
-    assert.doesNotMatch(text, /cdcdcdcd/);
-    assert.match(text, /after checking that program's deployed binary against its released hash, built into the tool/);
-    // Never the escape hatch the tool tells owners to refuse.
-    assert.doesNotMatch(text, /unlisted-program|program-sha256/);
-    // The tool's own program check passes on exactly these arguments, with the same pin: it goes on to read the chain.
-    const args = cardCommand(text);
-    assert.deepEqual(args, ["--program", PROGRAM, "--key-file", "-", "--send"]);
-    assert.deepEqual(solanaRecoveryProgramTrust({ programId: PROGRAM, send: true, releases: pin }), { listed: true, sha256: "ab".repeat(32) });
-    const run = await runTool(args, pin);
-    assert.ok(run.reads > 0, "past the program check, at its first RPC read");
-    assert.doesNotMatch(run.error?.message ?? "", NOT_RELEASED);
-    // The RPC comes from the environment the read -rs line sets: without it the tool asks for it and reads nothing.
-    const unset = await runTool(args, pin, {});
-    assert.equal(unset.reads, 0); assert.match(unset.error!.message, /^Set MERRYMEN_SOLANA_RECOVER_RPC /);
-    // The same command against a tool with no release refuses before reading anything: why it is shown only for a listed program.
-    const unreleased = await runTool(args, []);
-    assert.equal(unreleased.reads, 0); assert.match(unreleased.error!.message, NOT_RELEASED);
-  });
-});
-test("for a program no release lists, step 2 offers only the read-only plan, which the tool accepts, and no hash", async () => {
-  await withExportFlag("1", async () => {
-    // Today's pin (none released), then a pin that lists another program.
+    // Today's pin (none released), a pin that lists another program, and a pin whose hash is no hash.
     for (const pin of [undefined, [{ programId: OWNER, sha256: "ab".repeat(32) }], [{ programId: PROGRAM, sha256: "AB".repeat(32) }]]) {
-      releases = pin;
-      liveVault(); Object.assign(state.runtime.live, { programSha256: "ab".repeat(32) });
-      await render();
-      const text = exportCard()!.textContent!;
-      assert.ok(text.includes("Step 2: check your vault without Merrymen"), JSON.stringify(pin));
-      assert.match(text, /This vault program is not a released Merrymen vault program yet, so the Merrymen command-line tool does not sign for it/);
-      assert.ok(text.includes(RECOVER_RPC_READ), text);
-      assert.ok(text.includes(`merrymen solana-recover --program ${PROGRAM} --owner ${OWNER}`), text);
-      assert.ok(text.includes(`Nothing is signed or sent. ${RECOVER_RPC_PUBLIC_ONLY}`), text);
-      assert.doesNotMatch(text, /solana-recover --program \S+ --rpc|Replace <https-url>/);
-      assert.doesNotMatch(text, /--send|--key-file|SHA-256|released hash|unlisted-program|program-sha256/);
-      // Step 1 still keeps the owner's offline copy of the key.
+      releases = pin; liveVault(); Object.assign(state.runtime.live, { programSha256: "ab".repeat(32) });
+      await render(); assert.doesNotMatch(exportCard()!.textContent!, /sha: /, JSON.stringify(pin));
+      // The offline copy of the key is offered all the same.
       assert.ok(button("Export owner key with Privy"));
-      const args = cardCommand(text);
-      assert.deepEqual(args, ["--program", PROGRAM, "--owner", OWNER]);
-      const run = await runTool(args, TOOL_RELEASES);
-      assert.ok(run.reads > 0, "the plan is accepted and reads the chain");
-      assert.doesNotMatch(run.error?.message ?? "", NOT_RELEASED);
       await ui.close(); ui = testDom();
     }
+    releases = [{ programId: PROGRAM, sha256: "ab".repeat(32) }];
+    liveVault(); Object.assign(state.runtime.live, { programSha256: "cd".repeat(32) });
+    await render();
+    assert.ok(exportCard()!.textContent!.includes(`sha: ${"ab".repeat(32)}`)); assert.doesNotMatch(exportCard()!.textContent!, /cdcdcdcd/);
+    assert.deepEqual(solanaRecoveryProgramTrust({ programId: PROGRAM, send: true, releases }), { listed: true, sha256: "ab".repeat(32) });
   });
 });
 test("the card's release pin is the one the recovery tool trusts by default", async () => {
@@ -2479,7 +2325,7 @@ test("the recovery card waits for the status, and shows only for a live binding'
     await ui.click("Refresh account");
     assert.equal(!!exportCard(), false);
     // Paper with a live session still registered, or back to paper after trading live (a live book): no card
-    // either, the stricter owner decision (SolanaScreen's recoveryVault). Revoke and withdraw stay in owner controls.
+    // either, the stricter owner decision (useSolanaDesk's recoveryVault). Revoke and withdraw stay in owner controls.
     Object.assign(state.runtime.live, { session: "Sess1onKey111111111111111111111111111111111" });
     await ui.click("Refresh account");
     assert.equal(!!exportCard(), false);
@@ -2504,9 +2350,10 @@ test("the recovery card waits for the status, and shows only for a live binding'
 
 const UNAVAILABLE = "Owner transaction confirmation is unavailable.";
 // A stuck withdrawal never holds back the revocation; a stuck revocation holds back everything.
-const STUCK = /Until it does, the server prepares no other withdrawal, resume request or permission; revoking stays available and is prepared beside it, and this may not resolve by itself\./;
-const STUCK_REVOKE = /Until it does, the server prepares no other owner transaction, a revocation included, and this may not resolve by itself\./;
-const USUAL = /usually within a few minutes/;
+const STUCK = /server's stuck: withdraw, the server prepares no other withdrawal, resume request or permission; revoking stays available and is prepared beside it/;
+const STUCK_REVOKE = /server's stuck: revoke, the server prepares no other owner transaction, a revocation included/;
+/** The page says "usually within a few minutes" for these, and only for these. */
+const USUAL = /server's waiting: /;
 test("a pending owner record the server cannot settle says so plainly, never 'a few minutes', and names a recovery path only when the page shows one", async () => {
   // The page reacts to the server's exact words.
   const runtime = readFileSync(fileURLToPath(new URL("../../../worker/src/solana-app-runtime.ts", import.meta.url)), "utf8");
@@ -2517,10 +2364,8 @@ test("a pending owner record the server cannot settle says so plainly, never 'a 
   liveVault(); pendingRecord("stuck-sig");
   state.runtime.live.blockers = [UNAVAILABLE, "An owner transaction is awaiting final confirmation."];
   await render();
-  assert.match(text(), /Your withdrawal is awaiting final confirmation, and the server cannot read its outcome from Solana right now\./);
   assert.match(text(), STUCK); assert.doesNotMatch(text(), USUAL);
-  assert.match(text(), /Check it again later\. If it stays this way, Merrymen has to fix how the server reads Solana: nothing on this page can settle it\./);
-  assert.doesNotMatch(text(), /solana-recover|owner key card|recovery tool/);
+  assert.match(text(), /help: none/, "no recovery path is named where the page shows none");
   assert.equal(button("Revoke all Solana sessions").disabled, false, "a stuck withdrawal never holds back the revocation");
   assert.equal(button("Ask wallet to resume buys").disabled, true);
   assert.equal(button("Check owner transaction").disabled, false);
@@ -2532,13 +2377,11 @@ test("a pending owner record the server cannot settle says so plainly, never 'a 
   const now = Date.now;
   Date.now = () => now() + 5 * 60_000;
   try { await press("Check owner transaction"); } finally { Date.now = now; }
-  assert.match(text(), /Your withdrawal has been awaiting final confirmation for over 5 minutes, well past the minute or so its blockhash lasts: the server has not been able to settle its outcome\./);
   assert.match(text(), STUCK); assert.doesNotMatch(text(), USUAL);
   assert.equal(button("Revoke all Solana sessions").disabled, false);
   // A revocation the server cannot settle holds back everything, another revocation included.
   pendingRecord("stuck-revoke", "revoke"); state.runtime.live.blockers = [UNAVAILABLE];
   await press("Check owner transaction");
-  assert.match(text(), /Your revocation is awaiting final confirmation, and the server cannot read its outcome from Solana right now\./);
   assert.match(text(), STUCK_REVOKE); assert.equal(button("Revoke all Solana sessions").disabled, true);
   state.runtime.live.blockers = ["An owner transaction is awaiting final confirmation."];
   // A different pending record starts its own clock.
@@ -2548,16 +2391,15 @@ test("a pending owner record the server cannot settle says so plainly, never 'a 
   await ui.close(); ui = testDom();
   // With key export on, the page points to the recovery card's step 2: the signing command for a released program, the plan otherwise.
   await withExportFlag("1", async () => {
-    for (const [pin, pointer] of [[[{ programId: PROGRAM, sha256: "ab".repeat(32) }], /Step 2 of the owner key card below revokes every session and withdraws your vault with your offline owner key, without this server\./],
-      [[], /Step 2 of the owner key card below shows your vault and its session without this server\./]] as const) {
+    for (const [pin, pointer] of [[[{ programId: PROGRAM, sha256: "ab".repeat(32) }], /help: send/],
+      [[], /help: plan/]] as const) {
       releases = [...pin];
       // A hash in the status answer never turns the plan into the signing command: only the pin decides.
       liveVault(); pendingRecord("stuck-sig"); state.runtime.live.blockers = [UNAVAILABLE];
       Object.assign(state.runtime.live, { programSha256: "ab".repeat(32) });
       await render();
       assert.match(text(), pointer); assert.ok(exportCard());
-      if (!pin.length) assert.doesNotMatch(text(), /SHA-256|--send|--key-file|offline owner key/);
-      assert.doesNotMatch(text(), /Merrymen has to fix/);
+      if (!pin.length) assert.doesNotMatch(text(), /sha: /);
       await ui.close(); ui = testDom();
     }
   });
@@ -2570,7 +2412,7 @@ const liveSwitch = () => [...ui.container.querySelectorAll("label")].find((item)
 /** The live rollout as status reports it. */
 const access = (onList: boolean, misconfigured = false) => ({ onList, misconfigured, caps: misconfigured ? null : { ...SOLANA_LIVE_CAP_DEFAULTS } });
 
-test("off the live list a paper account sees only its limits, with no mode switch and no word about live; on it the page names the caps and refuses a live limit above one before sending anything", async () => {
+test("off the live list a paper account has only its limits and no mode switch; on it the caps are in force and a live limit above one is refused before sending anything", async () => {
   const runtime = state.runtime as typeof state.runtime & { liveAccess?: ReturnType<typeof access> };
   runtime.liveAccess = access(false);
   const saved: Array<Record<string, unknown>> = [];
@@ -2580,13 +2422,12 @@ test("off the live list a paper account sees only its limits, with no mode switc
     throw new Error("Unexpected fixture route");
   };
   await render();
-  // Paper is all this account can do: nothing to choose, nothing said about live, and its limits saved as just that.
+  // Paper is all this account can do: nothing to choose, and its limits saved as just that. That nothing is said about live is the page's (states.test.ts).
   assert.equal(!!liveSwitch(), false, "no live switch");
   assert.equal(ui.container.querySelectorAll("input[type=radio]").length, 0, "no mode switch at all");
-  assert.ok(!ui.container.textContent!.includes(SOLANA_LIVE_NOT_OPEN));
-  assert.ok(ui.container.textContent!.includes("Trading limits")); assert.ok(!ui.container.textContent!.includes("Saved preference"));
+  assert.doesNotMatch(ui.container.textContent!, /saved mode: /);
   // Saved limits fold to one line, and the form opens only when asked for.
-  assert.match(ui.container.textContent!, /Trading limits10 USDG a trade · 50 USDG a day · 20 trades a day · 20% maximum drawdown · until \d{4}-\d\d-\d\d \d\d:\d\d UTC/);
+  assert.match(ui.container.textContent!, /limits: 10 USDG a trade · 50 USDG a day · 20 trades a day · 20% maximum drawdown · until \d{4}-\d\d-\d\d \d\d:\d\d UTC/);
   assert.equal(button("Save limits"), undefined);
   await press("Change limits");
   assert.ok(button("Save limits"));
@@ -2597,7 +2438,7 @@ test("off the live list a paper account sees only its limits, with no mode switc
   runtime.liveAccess = access(true); await press("Refresh account");
   assert.ok(!ui.container.textContent!.includes(SOLANA_LIVE_NOT_OPEN));
   await act(async () => { liveSwitch()!.click(); });
-  assert.match(ui.container.textContent!, /Live limits on this platform are at most 10 USDG per trade, 25 USDG per 24 hours, 0\.1 SOL sold per trade and 0\.25 SOL sold per 24 hours\./);
+  assert.match(ui.container.textContent!, /caps: in force/);
   await act(async () => { (ui.container.querySelector("input[type=checkbox]") as HTMLInputElement).click(); });
   // The saved paper limits allow 50 USDG a day: above the 25 USDG live cap.
   for (const daily of ["50", "25.5"]) {
@@ -2636,7 +2477,7 @@ test("with no limits saved, the paper form starts at paper's own defaults and ch
   assert.deepEqual(["USDG per trade", "USDG per 24 hours"].map(field), ["10", "40"], "typed limits are never replaced");
   // A server that reports no caps: live starts at the default caps (a fresh page).
   delete runtime.liveAccess;
-  await ui.remount(React.createElement(SolanaScreen));
+  await ui.remount(React.createElement(TestSolana));
   await act(async () => { liveSwitch()!.click(); });
   assert.deepEqual(["USDG per trade", "USDG per 24 hours", "SOL sold per trade", "SOL sold per 24 hours"].map(field), ["10", "25", "0.1", "0.25"]);
 });
@@ -2659,7 +2500,7 @@ test("an account that went live and is off the list keeps its live switch for ex
   assert.equal(!!liveSwitch(), true, "live mode stays offered: it is how its exits are sold");
   assert.equal(button("Register bounded trading permission").disabled, true);
   assert.ok(ui.container.textContent!.includes(SOLANA_LIVE_PAUSED));
-  assert.doesNotMatch(ui.container.textContent!, /Live limits on this platform/, "no caps to fit: it cannot register while off the list");
+  assert.doesNotMatch(ui.container.textContent!, /caps: in force/, "no caps to fit: it cannot register while off the list");
   assert.equal(button("Preview trade").disabled, true, "no buy");
   await ui.click("Sell");
   assert.equal(button("Preview trade").disabled, false, "a sale back to USDG");
@@ -2703,10 +2544,8 @@ test("an account that went live and later chose paper keeps its live switch off 
   await render();
   assert.equal(!!liveSwitch(), true, "live mode stays offered: it is how its exits are sold");
   assert.ok(ui.container.textContent!.includes(SOLANA_LIVE_PAUSED));
-  assert.doesNotMatch(ui.container.textContent!, /Live limits on this platform/, "no caps: it cannot register while off the list");
+  assert.doesNotMatch(ui.container.textContent!, /caps: in force/, "no caps: it cannot register while off the list");
   await act(async () => { liveSwitch()!.click(); });
-  // Live limits bound sales too: the program charges a sale's proceeds to the same USDG limits.
-  assert.match(ui.container.textContent!, /Sales back to USDG count against these USDG limits as buys do, and against the SOL sold limits/);
   await act(async () => { (ui.container.querySelector("input[type=checkbox]") as HTMLInputElement).click(); });
   await press("Save Solana mode and limits");
   assert.equal(saved.length, 1, ui.container.textContent!);
@@ -2725,21 +2564,21 @@ test("the deposit address is offered only while the account may buy: exits-only 
   const vault = await deriveSolanaVaultAddress(PROGRAM, OWNER);
   Object.assign(state.runtime.live, { session: OWNER, ready: true, canExit: true, blockers: [], vault, cashTokenAccount: await deriveSolanaAta(vault, SOLANA_USDG_MINT, TOKEN_2022_PROGRAM) });
   const mount = async () => {
-    await ui.remount(React.createElement(SolanaScreen));
+    await ui.remount(React.createElement(TestSolana));
     // Address derivation is asynchronous (WebCrypto); let it settle.
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
   };
-  const paused = "Buying is paused for this account, so no deposit address is shown";
+  const paused = "deposit: paused";
   await mount();
-  assert.match(ui.container.textContent!, /Fund the Solana vault/); assert.ok(!ui.container.textContent!.includes(paused));
+  assert.match(ui.container.textContent!, /deposit to: /); assert.ok(!ui.container.textContent!.includes(paused));
   // Taken off the list after going live: exits-only, so no deposit address, and the page says why.
   runtime.liveAccess = access(false); Object.assign(state.runtime.live, { ready: false, canExit: true, blockers: [SOLANA_LIVE_PAUSED] });
   await mount();
-  assert.ok(!ui.container.textContent!.includes("Fund the Solana vault")); assert.ok(ui.container.textContent!.includes(paused));
+  assert.doesNotMatch(ui.container.textContent!, /deposit to:/); assert.ok(ui.container.textContent!.includes(paused));
   // On the list while the web and the worker run different settings: buying waits, and so does the deposit address.
   runtime.liveAccess = access(true); Object.assign(state.runtime.live, { blockers: [SOLANA_LIVE_ROLLOUT_DIFFERS] });
   await mount();
-  assert.ok(!ui.container.textContent!.includes("Fund the Solana vault")); assert.ok(ui.container.textContent!.includes(paused));
+  assert.doesNotMatch(ui.container.textContent!, /deposit to:/); assert.ok(ui.container.textContent!.includes(paused));
 });
 
 test("on the list, while the server says the registered permission allows more than the caps, the page leaves a live save above them to the server, and still asks for limits within them before a new permission", async () => {
@@ -2832,7 +2671,6 @@ function freshAccount(options: { failSettingsOnce?: string } = {}) {
 test("one press sets a new account up: wallet, one signature, a week of default paper limits and a 1,000 USDG portfolio, then one status read", async () => {
   signerAddress = null; freshAccount();
   await render();
-  assert.match(ui.container.textContent!, /a paper portfolio of 1,000 USDG/);
   const started = Date.now();
   await press("Set up my account"); await settle();
   assert.equal(createCount, 1, "the wallet is created first, and once");
@@ -2845,8 +2683,8 @@ test("one press sets a new account up: wallet, one signature, a week of default 
   assert.ok(Math.abs(Number(saved.expiresAtMs) - (started + 168 * 3_600_000)) < 60_000, "paper limits last a week");
   assert.deepEqual(calls[4]!.body, { initialCashRaw: "1000000000" });
   assert.equal(button("Set up my account"), undefined);
-  assert.match(ui.container.textContent!, /Wallet ownership.*Verified wallet connected/);
-  assert.match(ui.container.textContent!, /Portfolio Paper1000 USDGNo open positions\./);
+  assert.ok(ui.container.textContent!.includes(`wallet: ${OWNER}, the proven one`));
+  assert.match(ui.container.textContent!, /cash: 1000 USDG/); assert.doesNotMatch(ui.container.textContent!, /lot: /);
   assert.equal(signCount, 0, "verifying signs a message, never a transaction");
 });
 
@@ -2854,12 +2692,12 @@ test("a setup stopped part way carries on from the step that failed, and never v
   freshAccount({ failSettingsOnce: "These limits could not be saved." });
   await render(); await press("Set up my account");
   assert.match(ui.container.textContent!, /These limits could not be saved\./);
-  // What it did save shows: the verified wallet, and the portfolio card finishes the rest in one press.
-  assert.match(ui.container.textContent!, /Verified wallet connected/);
+  // What it did save shows: the verified wallet, and one press finishes the rest.
+  assert.ok(ui.container.textContent!.includes(`wallet: ${OWNER}, the proven one`));
   calls = [];
   await press("Create portfolio");
   assert.deepEqual(calls.map((call) => call.path), ["settings", "paper", "status"]);
-  assert.match(ui.container.textContent!, /Portfolio Paper1000 USDG/);
+  assert.match(ui.container.textContent!, /cash: 1000 USDG/);
   assert.equal(createCount, 0, "the fixture wallet already existed");
 });
 
@@ -2874,14 +2712,13 @@ test("paper limits that ran out renew as they were, for a week, in one press, an
     throw new Error("Unexpected fixture route");
   };
   await render();
-  assert.match(ui.container.textContent!, /Your limits expired at \d{4}-\d\d-\d\d \d\d:\d\d UTC\. Trading resumes once they are renewed\./);
   const started = Date.now();
   await press("Renew for 7 days");
   assert.equal(saved.length, 1); assert.equal(saved[0]!.mode, "paper"); assert.equal(saved[0]!.liveConsent, false);
   const renewed = saved[0]!.limits as typeof limits;
   assert.deepEqual({ ...renewed, expiresAtMs: 0 }, { ...limits, expiresAtMs: 0 }, "the same limits");
   assert.ok(Math.abs(renewed.expiresAtMs - (started + 168 * 3_600_000)) < 60_000, "for another week");
-  assert.match(ui.container.textContent!, /Trading limits10 USDG a trade · 50 USDG a day · 20 trades a day · 20% maximum drawdown · until /);
+  assert.match(ui.container.textContent!, /limits: 10 USDG a trade · 50 USDG a day · 20 trades a day · 20% maximum drawdown · until /);
   assert.equal(button("Save limits"), undefined);
   await press("Change limits");
   assert.ok(button("Save limits"));
@@ -2924,46 +2761,20 @@ test("the trade form's quick amounts and Sell all only fill the field: nothing i
   const WRAPPED = "So11111111111111111111111111111111111111112";
   state.runtime.paper = { ...paper, positions: [{ mint: WRAPPED, decimals: 9, amountRaw: "667234567", costBasisUsdgRaw: "60000000" }] } as never;
   await render();
-  const pressed = () => [...ui.container.querySelectorAll(".solana-segment button")].map((item) => `${item.textContent}:${item.getAttribute("aria-pressed")}`);
-  assert.deepEqual(pressed(), ["Buy:true", "Sell:false"]);
-  assert.match(ui.container.textContent!, /Cash: 1000 USDG/);
+  const side = () => /side: (buy|sell)/.exec(ui.container.textContent!)?.[1];
+  assert.equal(side(), "buy");
+  assert.match(ui.container.textContent!, /can spend: 1000 USDG/);
   await ui.click("Max"); assert.equal(field("USDG to spend"), "10");
   await ui.click("50%"); assert.equal(field("USDG to spend"), "5");
   await ui.click("25%"); assert.equal(field("USDG to spend"), "2.5");
-  await ui.click("Sell"); assert.deepEqual(pressed(), ["Buy:false", "Sell:true"]);
-  assert.match(ui.container.textContent!, /Holding: 0\.667234567 wrapped SOL/);
+  await ui.click("Sell"); assert.equal(side(), "sell");
+  assert.match(ui.container.textContent!, /can spend: 0\.667234567 wrapped SOL/);
   await ui.click("All"); assert.equal(field("Wrapped SOL to sell"), "0.667234567");
   await ui.click("50%"); assert.equal(field("Wrapped SOL to sell"), "0.333617283");
   // From the portfolio: one press fills a sale of the whole holding, whichever side the form was on.
   await ui.click("Buy"); await ui.click("Sell all");
-  assert.deepEqual(pressed(), ["Buy:false", "Sell:true"]); assert.equal(field("Wrapped SOL to sell"), "0.667234567");
+  assert.equal(side(), "sell"); assert.equal(field("Wrapped SOL to sell"), "0.667234567");
   assert.deepEqual(calls.map((call) => call.path), ["status"]);
-});
-
-test("the dock keeps every card, the wallet's address and the refresh one press away; a wallet that is not the verified one comes first", async () => {
-  const copied: string[] = [];
-  const clipboard = () => Object.defineProperty(ui.dom.window.navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
-  const dock = () => [...ui.container.querySelectorAll(".solana-dock button")].map((item) => item.textContent);
-  const titles = () => [...ui.container.querySelectorAll("h2")].map((item) => item.textContent ?? "");
-  clipboard(); await render();
-  assert.deepEqual(dock(), ["Portfolio", "Trade", "Limits", "Automation", "Wallet", "So11…1112", "Refresh account"]);
-  for (const id of ["solana-book", "solana-trade", "solana-limits", "solana-automation", "solana-wallet"]) assert.ok(ui.container.querySelector(`#${id}`), id);
-  assert.equal([...ui.container.querySelectorAll("button")].filter((item) => item.textContent === "Refresh account").length, 1);
-  // What is traded and the form that trades it come before the settings and the wallet.
-  assert.deepEqual(titles(), ["Portfolio Paper", "Trade USDG ↔ wrapped SOL", "Solana trading mode", "Autonomous rebalancing", "Wallet ownership"]);
-  // The short address copies the whole one, and so does the wallet card's own button.
-  await press("So11…1112"); assert.deepEqual(copied, [OWNER]); assert.ok(button("Copied"));
-  await press("Copy address"); assert.deepEqual(copied, [OWNER, OWNER]);
-  assert.equal(ui.container.querySelector<HTMLAnchorElement>("#solana-wallet a")!.href, `https://solscan.io/account/${OWNER}`);
-  // A browser that refuses the clipboard is told so; nothing claims a copy.
-  await ui.close(); ui = testDom(); await render();
-  await press("Copy address");
-  assert.ok(button("Not copied. Select it instead")); assert.equal(button("Copied"), undefined);
-  // A connected wallet that is not the verified one: its card comes first, and the dock offers no address to copy.
-  await ui.close(); ui = testDom(); signerAddress = "Other11111111111111111111111111111111111111"; await render();
-  assert.equal(titles()[0], "Wallet ownership");
-  assert.deepEqual(dock(), ["Portfolio", "Trade", "Limits", "Automation", "Wallet", "Refresh account"]);
-  assert.match(ui.container.textContent!, /Connect the exact embedded wallet shown above/);
 });
 
 test("a paper-only account sees what it used of its 24-hour limits beside them, and its result line", async () => {
@@ -2974,29 +2785,16 @@ test("a paper-only account sees what it used of its 24-hour limits beside them, 
     { requestId: "a", side: "buy", createdAtMs: now - 60_000, notionalUsdgRaw: "10000000" }, { requestId: "b", side: "sell", createdAtMs: now - 120_000, notionalUsdgRaw: "2500000" },
     { requestId: "c", side: "buy", createdAtMs: now - 26 * 3_600_000, notionalUsdgRaw: "40000000" }] } as never;
   await render();
-  assert.match(ui.container.textContent!, /Last 24 hours: 12\.5 of 50 USDG traded · 2 of 20 trades\./);
-  assert.equal(ui.container.querySelector("progress.solana-meter")!.getAttribute("value"), "25");
-  assert.deepEqual([...ui.container.querySelectorAll(".solana-stats span")].map((item) => item.textContent), ["Started with 1000 USDG", "Realized P&L -0.25 USDG"]);
+  assert.match(ui.container.textContent!, /used: 12\.5 of 50 USDG, 2 of 20 trades, 25%/);
+  assert.deepEqual([...ui.container.querySelectorAll(".stat")].map((item) => item.textContent), ["Started with 1000 USDG", "Realized P&L -0.25 USDG"]);
 });
 
-test("the strategy card folds to its status: a saved strategy in one line, its fields one press away", async () => {
+test("a saved strategy stays closed to its status: its fields are one press away", async () => {
   Object.assign(state.binding, { strategy: { enabled: true, targetSolBps: 5000, rebalanceBps: 500, tradeUsdgRaw: "1000000", intervalSeconds: 60 } });
   await render();
-  assert.match(ui.container.textContent!, /Keeps 50% in wrapped SOL, in trades of up to 1 USDG, checked every 60 seconds\./);
   assert.match(ui.container.textContent!, /Waiting for Solana worker/);
   assert.equal(button("Save autonomous strategy"), undefined);
   await ui.click("Change strategy");
   assert.ok(button("Save autonomous strategy"));
 });
 
-test("the Solana screen cannot be pushed wider than the app's body by its own dock", () => {
-  // In the app the screen is a flex item of a column body and centred with auto margins, which sizes it to fit its content.
-  // The dock is a row of buttons that does not wrap: without a stated width and a zero minimum, a phone's page became as wide
-  // as that row and scrolled sideways. jsdom lays nothing out, so this pins the rule itself.
-  const css = readFileSync(new URL("./SolanaScreen.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  // Every declaration made on the screen itself, whichever block states it.
-  const screenRule = [...css.matchAll(/(?:^|\})\s*\.solana-screen\s*\{([^}]*)(?=\})/g)].map((match) => match[1]).join(";").replace(/\s+/g, "");
-  assert.match(screenRule, /(^|;)width:100%/); assert.match(screenRule, /(^|;)min-width:0/); assert.match(screenRule, /(^|;)box-sizing:border-box/);
-  const dockRule = (/\.solana-dock\s*\{([^}]*)\}/.exec(css)?.[1] ?? "").replace(/\s+/g, "");
-  assert.match(dockRule, /overflow-x:auto/, "the dock scrolls inside the screen rather than widening it");
-});

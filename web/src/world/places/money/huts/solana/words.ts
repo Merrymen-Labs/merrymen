@@ -106,7 +106,7 @@ export const SOLANA_BACK = {
   toSign: "Your wallet will be asked to sign these saved limits.", toSignNow: "What your wallet would sign.", toSignNew: "A new permission would carry these saved limits.", anew: "Sign a new one", prepareNew: "Prepare a new one", signedLimits: "The permission you signed.",
   feeNone: "It carries no priority fee: your owner wallet pays only the network signature fee.", fee: "It carries a priority fee of {fee} SOL (at most {most} SOL), paid by your owner wallet with the signature fee so it lands under congestion.",
   needs: "To send it your owner wallet must hold at least {need} SOL (it holds {held} SOL), including rent for any vault and token accounts it opens.", needsOnly: "To send it your owner wallet must hold at least {need} SOL, including rent for any vault and token accounts it opens.",
-  notSigned: "Nothing has been signed yet. Sign within about {n} seconds, or start again.",
+  notSigned: "Nothing has been signed yet. Sign within about {time}, or start again.",
   prepare: "Prepare the permission", prepareWhy: "First I show you exactly what your wallet would sign. Nothing is signed by this.", sign: "Sign it with my wallet", discard: "Throw it away", finish: "Go on with it", finishWhy: "Keep this page open while the chain settles it. Going on sends the very same signature again, never a new one.",
   lapsedWhy: "The prepared permission was not signed in time, so it was thrown away. Nothing was signed.",
   hold: "You signed something here, and this page holds it. Leaving now would lose it.",
@@ -156,6 +156,7 @@ export const SOLANA_OUT = {
   revokeWaits: "Your revocation is on its way. Until the chain has settled it, or its time runs out (usually within a few minutes), the server prepares no other owner transaction, a revocation included.",
   check: "Look what became of it", view: "Look it up on Solana", cleared: "Look this {action} up on Solana",
   rPending: "It is on its way. Sent is not out yet.", rFinal: "It is through. The chain has settled it.", rFailed: "It didn't go through. Nothing moved.", rOther: "The last word on it: {status}.",
+  last: "Signed last: {kind}.", lastBeside: "Signed beside it: {kind}.",
 } as const;
 
 /** An offline copy of the owner key: only where the server's builder switched it on. What it says about the key is said word for word. */

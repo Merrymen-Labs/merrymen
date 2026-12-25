@@ -28,7 +28,10 @@ export function Review({ a, card }: { a: SolanaOwnerActionsState; card: RefObjec
 
 /** Signed here, or saved on the server from another day: what it is, what it holds up, and how to look again. */
 export function OnItsWay({ a, d }: { a: SolanaOwnerActionsState; d: SolanaDesk }) {
-  const say = useWords("solana-out", SOLANA_OUT), s = a.serverPending, blind = d.ownerActions.confirmationUnavailable === true, help = d.recoveryOffer, end = a.result?.status;
+  const say = useWords("solana-out", SOLANA_OUT), s = a.serverPending, blind = d.ownerActions.confirmationUnavailable === true, help = d.recoveryOffer;
+  const ended = (status: string) => (status === "pending" ? say("rPending") : status === "finalized" ? say("rFinal") : status === "failed" ? say("rFailed") : say("rOther", { status }));
+  // Whoever signed something and left hears here how it ended, until something new is signed. What still waits is told above.
+  const last = a.result || a.pending ? null : d.live?.ownerTransaction ?? null, told = (word: "last" | "lastBeside", kind: string, r: { signature: string; status: string } | null | undefined) => r && r.status !== "pending" && <p className={`hut-line ${r.status === "finalized" ? "hut-quiet" : "hut-loud"}`}>{say(word, { kind })} {ended(r.status)} <Gold small href={tx(r.signature)}>{say("view")}</Gold></p>;
   return <>
     {s && a.serverPendingPhase === "stuck" && <NoteLine art="warning">{blind ? say("stuckBlind", { kind: kindName(s.kind) }) : say("stuck", { kind: kindName(s.kind), n: OWNER_PENDING_STUCK_MS / 60_000 })} {say("stuckHolds", { holds: a.holds(s.kind) })} {say(help === "send" ? "helpSend" : help === "plan" ? "helpPlan" : "helpNone")} {help && <><Gold small href="/solana#key">{say("key")}</Gold> </>}<Gold small href={tx(s.signature)}>{say("view")}</Gold></NoteLine>}
     {s && a.serverPendingPhase === "waiting" && <NoteLine art="again">{say("waits", { kind: kindName(s.kind), holds: a.holds(s.kind) })} <Gold small href={tx(s.signature)}>{say("view")}</Gold></NoteLine>}
@@ -36,6 +39,7 @@ export function OnItsWay({ a, d }: { a: SolanaOwnerActionsState; d: SolanaDesk }
     {a.pending && <><p className="hut-line hut-loud" role="status">{a.pendingSays}</p><div className="hut-boards"><Plate onPress={() => a.run(a.pending!.action)} busy={a.busy} disabled={a.cannotAct && !a.busy}>{say("check")}</Plate></div></>}
     {a.anyServerPending && !a.pending && <div className="hut-boards"><Plate small onPress={a.check} busy={a.busy} disabled={a.cannotAct && !a.busy}>{say("check")}</Plate></div>}
     {a.cleared && !a.pending && <Golds small><Gold small href={tx(a.cleared.signature)}>{say("cleared", { action: ACTION_NAMES[a.cleared.action] })}</Gold></Golds>}
-    {a.result && <div role="status"><p className="hut-line hut-loud">{end === "pending" ? say("rPending") : end === "finalized" ? say("rFinal") : end === "failed" ? say("rFailed") : say("rOther", { status: end ?? "" })}</p><Golds small><Gold small href={tx(a.result.signature)}>{say("view")}</Gold></Golds></div>}
+    {a.result && <div role="status"><p className="hut-line hut-loud">{ended(a.result.status)}</p><Golds small><Gold small href={tx(a.result.signature)}>{say("view")}</Gold></Golds></div>}
+    {told("last", kindName(last?.kind), last)}{told("lastBeside", kindName("revoke"), last?.revoke)}
   </>;
 }
