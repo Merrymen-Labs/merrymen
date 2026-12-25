@@ -1,6 +1,6 @@
-# The logic behind the old screens
+# The logic behind the pages
 
-For whoever draws the new ones. Each hook is the working half of an old screen, moved here word for word, and the old screen still runs on it. You call the hook and draw. What the server answers is in `SERVER.md`.
+For whoever draws a page. Each hook is the working half of one: what it reads, and what its buttons do. You call the hook and draw. What the server answers is in `SERVER.md`.
 
 ## Talk, create, sign-in
 
@@ -29,8 +29,7 @@ For whoever draws the new ones. Each hook is the working half of an old screen, 
 | "tell your agent how to work" | [`useTellHim`](#usetellhim-change-settings-in-your-own-words) |
 | coins the agent asks for | [`useProposals`](#useproposals-coins-the-agent-asks-for) |
 | a note that coins wait for an answer | [`useOwnerNews`](#useownernews-how-many-coins-wait-for-an-answer) |
-| Telegram and its next step | [`useTelegramSetup`, `useTurnOnTelegram`](#usetelegramsetup-and-useturnontelegram-telegrams-next-step) |
-| a name, a picture, the picture of a sale | [`useName`](#usename-an-agent-without-a-name-of-its-own), [`useAgentImage`](#useagentimage-a-picture-for-the-agent), [`usePnlCard`](#usepnlcard-the-picture-of-a-sale) |
+| a picture, the picture of a sale | [`useAgentImage`](#useagentimage-a-picture-for-the-agent), [`usePnlCard`](#usepnlcard-the-picture-of-a-sale) |
 | the tour | [`useTour`](#usetour-the-short-tour) |
 
 ---
@@ -404,65 +403,6 @@ The hook reads `?propose=…` once, as it is mounted. So the page that link open
 
 ---
 
-### `useTelegramSetup` and `useTurnOnTelegram`: Telegram's next step
-
-`useTelegramSetup({ hasAgent: boolean, recovery?: FleetRecoveryView | null, agentDown?: AgentDown | null })`. `recovery` is `mine.recovery`, `agentDown` comes out of `useShell`. One for the whole place; it asks the server again by itself while a step waits for somebody else (every 4 seconds, for 15 minutes at most, and when the tab is looked at again).
-
-| Returns | Type | What it is |
-|---|---|---|
-| `phase` | `"nothing" \| "paused" \| "usual"` | No agent; a recovery hold; everything else |
-| `row` | `TelegramRow` | Where Telegram stands: the table below |
-| `held` | `string \| null` | Their trading is held, and why. Said first, whatever `row` says |
-| `createFor`, `hasBot`, `creating`, `setCreating`, `reread` | `string \| null`, `boolean` twice, setter, `() => Promise<void>` | For the box that makes a bot: below |
-| `owner`, `ownerRead`, `refreshTg` | `string \| null`, `boolean`, `() => Promise<boolean>` | For `useTurnOnTelegram` |
-| `savedUnlinked`, `bot`, `recovering` | `string \| null`, `{ label, detail }`, `FleetRecoveryView \| null` | For "paused" |
-| `trencher` | `TrencherRow` | How the Trencher strategy is set. A reading of the settings, not of what is happening |
-| `tg`, `settings`, `waiting` | | What the rest was made from |
-
-**"usual", by `row.kind`.** The words are in the catalogue as `strip.tg.…`.
-
-| `row.kind` | Say | Offer |
-|---|---|---|
-| `"unread"` | "checking…". Never "not connected" | nothing |
-| `createFor` is not null (whatever the kind) | not set up, or starting up | **the box that makes a bot** |
-| `"no-token"` | not set up | `/settings#telegram` |
-| `"off"` | saved, switched off | "Turn on Telegram", only when `ownerRead` |
-| `"unverified"` | Telegram has not confirmed the bot | `/settings#telegram` |
-| `"elsewhere"` | another agent has this bot. **No code** | `/settings#telegram` |
-| `"unlinked"`, no `linkCode`, `agentDown` set | saved, and what it waits for: `t(downWhy(agentDown), { bot })`. Promise no next try | `/grant#resign` only when `"expired"` |
-| `"unlinked"`, no `linkCode` | starting up; `row.linkPending` picks the sentence | nothing to press |
-| `"unlinked"` with `linkCode` | ready | the code: below |
-| `"held"` | trading is held, `row.reason` | the code if `!row.linked && row.linkCode` |
-| `"not-listening"` | `row.why`: `"revoked"`, `"conflict"` or `"stale"`, with `row.lastOkAt` | a new token when revoked; the code if there is one, with "works when the bot is heard again" |
-| `"linked"` | connected as @bot | `openBotHref(row.botUsername)`, a link without a code; null means no link |
-
-**The code** is a key to this agent's chat. Draw together: the link `linkHref(row.botUsername, row.linkCode)` (null while the bot's name is not known, or cannot be a bot's: then only the text), the literal `/link CODE` as text that is never translated, and the warning `strip.tg.codeWarning`. Never the code without its warning, never in a picture to share, never spoken.
-
-**The box that makes a bot** is `useTelegramCreate` (its own part of this page) with `owner={createFor}`, `hasBot`, `onActiveChange={setCreating}`, `onConnected={reread}`, `onIntentMissing={reread}`. `createFor` stays set until the box says it is done, even when the bot is already there. So: draw the box as long as `createFor` is not null, always the same one, and never let an animation or a change of `row` replace it.
-
-**"paused":** the recovery notice first. Then the box if `createFor`; otherwise `bot.label`, with "Turn on Telegram" for `"off"` and `ownerRead`, or the sentence `strip.tg.recoveryWhy` with `savedUnlinked`, or `bot.detail`. And "Trading paused". Nothing else is offered.
-
-**`useTurnOnTelegram({ owner, refresh })`** returns `busy: boolean`, `error: string | null`, `turnOn: () => Promise<void>`. Call it in the button's own component with `refresh={refreshTg}`. It writes that one setting. Not to be drawn before `ownerRead`.
-
----
-
-### `useName`: an agent without a name of its own
-
-`useName({ name: string, nameSource: "settings" | "ledger" | "fallback" | null, slug: string | null, owner: string | null })`: `mine.name`, `mine.nameSource ?? null`, `mine.slug`.
-
-| Returns | Type | What it is |
-|---|---|---|
-| `phase` | `"nothing" \| "saved" \| "offer"` | "nothing" is the usual answer: draw nothing at all |
-| `suggestion` | `string \| null` | The name offered. Null: offer only "Choose my own" |
-| `save` | `(name: string) => Promise<void>` | Press: `save(suggestion)` |
-| `keepIt` | `() => void` | "Keep the name", remembered in this browser |
-| `state` | `{ kind: "offer" } \| { kind: "saving" } \| { kind: "saved", name } \| { kind: "error", why }` | Off while "saving"; show `why` |
-| `keep` | `boolean` | Already inside `phase` |
-
-An offer, never something done for them. "Choose my own" goes to Settings.
-
----
-
 ### `useAgentImage`: a picture for the agent
 
 `useAgentImage({ kind: "avatar" | "banner", slug: string | null })`.
@@ -497,7 +437,7 @@ Say before the press that choosing a file **is** the change, and that everybody 
 | `tryAgain` | `() => void` | With `error` |
 | `outcome` | `string` | What the last press came to. Its `role="status"` is there from the start, empty |
 
-The picture lives in memory only. Do not store it, do not send it anywhere. Say with it what it shows: the realized result of this sale, in USDG, and for a part of a holding only that part. Printing needs page rules of its own: today's are in `terminal/profile.css` and work because the window hangs directly under `body`.
+The picture lives in memory only. Do not store it, do not send it anywhere. Say with it what it shows: the realized result of this sale, in USDG, and for a part of a holding only that part. Printing needs page rules of its own: they work only where the window hangs directly under `body`.
 
 ---
 
@@ -664,7 +604,6 @@ Undo is `setDraft({})`, `setNumError({})` and each of their setters with `null`.
 5. Real money: the words are `liveWords.state`, `liveWords.hint`, and, while it is on but not kept, `liveWords.beforeSave` (`{ lead, rest }`). They know what Merrymen itself holds back. `liveHold` says which hold it is.
 6. Mount `useTellHim` as soon as the form is ready: `values={view.values}`, `defaults={view.defaults}`, `owner={view.owner}`, `symbols={proposalSymbols}`, `hosted={view.owner !== null}`, `liveHold`, `fomo={fomoOn}`, `onApplied={retry}`. `retry` reads everything again and keeps what waits.
 7. The addresses other places link to: `#proposal`, `#trencher-mode`, `#trencher-setup`, `#agent-settings`, `#trading-basket`, `#launchpad-buying`, `#telegram`, `#telegram-groups`, `#telegram-privacy-mode`, `#x-posting`. When the form is ready, and whenever the hash changes, the hook opens a `<details>` around the element with that id and scrolls to it. Keep the ids, or answer the hash yourself.
-8. What stood on the old page besides: `SetupChecklist` on top ("Finish setting up"; it reads for itself, and `lib/can-start` `setupStep` decides), the picture and the banner (`useAgentImage`), the wallet that holds $MERRYMEN (`useHolderLink`).
 9. The rest of what it returns (`setView`, `loadTelegram`, `saveInFlight`, `statusTimer`, `telegramCreateActive`, `settingsOwner`, `formShown` and the other raw setters) is its own. Leave it alone.
 
 **Telegram in the pack.** `tg` is the last word about the bot or null (not read: never "no token"). In this order:
@@ -672,7 +611,7 @@ Undo is `setDraft({})`, `setNumError({})` and each of their setters with `null`.
 1. `useTelegramCreate` when `hosted === true`, with `owner={view.owner}`, `hasBot={view.telegramBotToken.set}`, `disabled={status === "saving…"}`, `onActiveChange={telegramCreateChanged}`, `onAvailableChange={setTelegramCreateAvailable}`, `onConnected={telegramCreateConnected}`, `onIntentMissing={telegramCreateMissing}`.
 2. `telegramLaunchNote.text`, only if `telegramLaunchNote.owner === view.owner?.toLowerCase()`.
 3. `telegramListening(telegramRow(tg), t)` (exported here; `telegramRow` from `terminal/agent-status`): why the bot is not heard, or null.
-4. The code, if there is `tg.linkCode`, by the rules of [`useTelegramSetup`](#usetelegramsetup-and-useturnontelegram-telegrams-next-step). No code: `tg.botElsewhere` → `settings.tg.elsewhere`; else a saved token and `agentDown !== null` → `settings.tg.recovery` / `expired` (with a link to `/grant#resign`) / `notRunning` (stopped) / `notStarted`; else `tg.linkPending && tg.enabled` → `settings.tg.pickingUp`; else a saved token → "No link code yet. Your agent makes one once it is running with this token set."; else "Your link code appears here once a bot is connected."
+4. The code, if there is `tg.linkCode`, by the rules of `places/settings/things/telegram.tsx`. No code: `tg.botElsewhere` → `settings.tg.elsewhere`; else a saved token and `agentDown !== null` → `settings.tg.recovery` / `expired` (with a link to `/grant#resign`) / `notRunning` (stopped) / `notStarted`; else `tg.linkPending && tg.enabled` → `settings.tg.pickingUp`; else a saved token → "No link code yet. Your agent makes one once it is running with this token set."; else "Your link code appears here once a bot is connected."
 5. "Connect an existing bot": the token. Open by itself when a token is saved, when `hosted === false`, or when `telegramCreateAvailable === false`. The token is off while `telegramCreating`. "Test connection" is `testTelegram()`, its answer `tgTest ?? telegramLabel(telegramRow(tg))`.
 6. Groups: `tg?.canReadAllGroupMessages` is `true`, `false` or not known, with a sentence for each; `canJoinGroups === false` has one more.
 
@@ -701,7 +640,7 @@ Which way holds is `form.v("strategy") || form.d.strategy`: the one chosen, kept
 
 ### Every setting
 
-Everything the old page could change, and what never had a control there. Words in quotes are today's.
+Everything that can be changed, and what had no control before. Words in quotes are today's.
 
 - **In the form:** "text" is `v(key)` with `set(key)`, "figure" is `v(key)` with `setNum(key)`, "secret" and "address" as in the table above. Two names are what you read and what you call. "none": the hook has no switch for it; the row says who does.
 - **Default:** what holds while nothing was saved. `d[key]` has it.
@@ -746,7 +685,7 @@ The limits for one buy, for a day, for the loss and for how long are in the sign
 | `gapEnterBudgetUsdg` | figure | "gap budget": "weekend-gap: total USDG deployed per gap window." | 75 USDG · 1 to 1,000,000 | Weekend Gap |
 | `idleFloorUsdg` | figure | "idle cash floor": "cash kept liquid; the excess sweeps to the Morpho vault." | 50 USDG · 0 to 1,000,000 | Steady Basket. It still buys with this cash |
 | `takeProfitBps` | figure | "take profit" | 0, never sells · 0 to 1,000,000 bps | Steady Basket: "this is the only exit this strategy has, so at 0 it only ever buys". The AI Strategist |
-| `strategistStopLossBps` | figure; no control on the old page | "stop loss at" (catalogue) | 0, off · 0 to 10,000 bps | The AI Strategist only |
+| `strategistStopLossBps` | figure; first given a control here | "stop loss at" (catalogue) | 0, off · 0 to 10,000 bps | The AI Strategist only |
 | `telegramMaxActionUsdg` | figure | "chat trade ceiling": "Max USDG per chat-triggered trade — beneath your grant caps." | 25 USDG · 1 to 100,000 | Orders from Telegram and from the app, whatever the way of trading. It has no "no limit" |
 
 **Telegram**
@@ -803,7 +742,7 @@ The limits for one buy, for a day, for the loss and for how long are in the sign
 | `classPerEntryUsdg` | figure | "per entry (USDG)": "Spent on a single class entry. 0 means nothing is bought, whatever the switch says." | 0, buys nothing · 0 to 1,000,000 | On with 0: "The class route is on but the size is 0, so nothing will be bought." |
 | `classMaxPositions` | figure | "max open positions": "How many class positions may be held at once. 0 = no limit beyond the scout budget." | 0, no limit · 0 to 1,000 | |
 | `classMaxHoldSec` | figure | "maximum holding time (seconds)": "attempt an exit after this duration, even when a market price is unavailable. Quotes, liquidity and signed limits still apply." | 21,600, six hours · 60 to 2,592,000 | |
-| `classExitAtGraduationPct` | figure; no control on the old page | "sell launch coins at % to graduation" (catalogue) | 85 · 1 to 100 | Sold before the coin leaves the launchpad |
+| `classExitAtGraduationPct` | figure; first given a control here | "sell launch coins at % to graduation" (catalogue) | 85 · 1 to 100 | Sold before the coin leaves the launchpad |
 | `fomoDataAccess` | `fomoDataVal`, `setFomoData` | "answer Fomo questions" | **on** | The three only while `fomoOn === true`. "Data comes from FOMO API (fomoapi.io), an independent service that is not affiliated with fomo.family. Lookups only read; nothing here buys or posts on its own." |
 | `fomoMonitoringEnabled` | `fomoMonitoringVal`, `setFomoMonitoring` | "watch the Fomo trader cohort" | off | Off and locked while `fomoFleetOnly`: "Watching the trader cohort and acting on Fomo research run only on the hosted service. On this install Fomo answers the questions you ask, and nothing more." |
 | `fomoFollowEnabled` | `fomoFollowVal`, `setFomoFollow` | "act on Fomo research" | off | As above. "Not copy trading. A trader buying is a reason to research, not an instruction: Brain decides, sizes stay inside your scout budget and per-token limit, and every cap, permission and the live-trading switch still apply." |
@@ -823,17 +762,17 @@ The limits for one buy, for a day, for the loss and for how long are in the sign
 | Key | In the form | Today's words | Default · allowed | Read by, and what to say |
 |---|---|---|---|---|
 | `slippageBps` | figure | "max slippage": "vs the pre-trade quote." | 100 bps · 1 to 1,000 | Every trade |
-| `maxImpactBps` | figure; no control on the old page | "max price impact" (catalogue) | 300 bps · 0 to 10,000 | Every trade. 0 is no guard. Any change: "This changes a check that stops buys at a manipulated price." |
+| `maxImpactBps` | figure; first given a control here | "max price impact" (catalogue) | 300 bps · 0 to 10,000 | Every trade. 0 is no guard. Any change: "This changes a check that stops buys at a manipulated price." |
 | `minPoolLiquidityUsdg` | figure | "minimum pool depth (USD)": "Minimum liquidity required to use a token's price. Lower values accept more price-manipulation risk." | 25,000 · 0 to 100,000,000 | Prices of coins. 0 is no floor. The same warning |
 | `maxPriceDivergenceBps` | figure | "max spot-vs-average gap (bps)": "Maximum difference between the current and average pool price. 100 bps = 1%." | 500 bps · 10 to 10,000 | The same warning |
 | `classMinDepthUsdg` | figure | "minimum curve depth (USDG)": "Real money raised into the curve, excluding the virtual seed it opens with. Below this, an entry is refused." | 250 · 0 to 10,000,000 | Launchpad buying. The same warning |
-| `memecoinMinFdvUsd` | figure; no control on the old page | "smallest coin size I'll buy" (catalogue) | 0, no limit · 0 to 1,000,000,000,000 | Coins found by scanning |
+| `memecoinMinFdvUsd` | figure; first given a control here | "smallest coin size I'll buy" (catalogue) | 0, no limit · 0 to 1,000,000,000,000 | Coins found by scanning |
 | `tickSeconds` | figure | "Market check interval": "An active book is reviewed at least every five minutes, subject to available reads and budget." | 60 seconds · 15 to 3,600 | Every way. Above 300 it still looks every 300 |
 | `perfFeeBps` | figure | "performance fee": "Calculated on new peak profits. Fees are recorded but not collected." | 1,000 bps · 0 to 5,000 | The book |
 | `paperTradingEnabled` | **none**: `useTellHim` can | "practice mode" (catalogue) | **on** | What happens while real money is off: practising, or no orders at all. `liveWords` already knows |
-| `paperStartUsdg` | figure; no control on the old page | "practice starting balance" (catalogue) | 1,000 · 1 to 10,000,000 | The practice book |
+| `paperStartUsdg` | figure; first given a control here | "practice starting balance" (catalogue) | 1,000 · 1 to 10,000,000 | The practice book |
 | `deskEnabled` | `deskEnabledVal`, `setDeskEnabled` | "research before deciding": "the strategist looks things up before it commits", "off — one shot from a fixed set of numbers" | off | The AI Strategist. "it costs up to a few model calls per window instead of one" |
-| `deskMaxSteps` | figure; no control on the old page | "research steps per decision" (catalogue) | 4 · 1 to 12 | The AI Strategist |
+| `deskMaxSteps` | figure; first given a control here | "research steps per decision" (catalogue) | 4 · 1 to 12 | The AI Strategist |
 | `swapVenue` | text (`\|\| d.swapVenue`) | "swap venue": "Rialto requires an integrator key." | `uniswap` · `uniswap`, `rialto` | Where a swap goes. Rialto needs that key and a permission that names it, and the ones signed here do not: with real money it refuses. The key cannot be saved hosted: do not offer Rialto there |
 | `ponsClassVaultFactory` | text | "Class vault factory contract" | the one of this chain · an address | Launchpad buying. "Setting this alone changes nothing: it has to be sealed by updating trading permissions" and "Changing it after you hold a position points your agent at a DIFFERENT, empty vault — sell and sweep first." The whole sentence is `t("settings.hint.ponsClassVaultFactory")` |
 | `breakerAddress` | text | "breaker contract": "BreakerRegistry contract on your wallet's network." | none · an address | The loss stop |
@@ -852,7 +791,7 @@ The limits for one buy, for a day, for the loss and for how long are in the sign
 | `virtualsApiKey` | secret | "Virtuals API key" | none | Virtuals |
 | `bitqueryApiKey` | secret | "bitquery api key": "Required for token discovery unless you use a Merry Circle token." | none | Finding new coins |
 | `merrymenToken` | secret, link `${MERRYMEN_GATEWAY_ORIGIN}/claim` | "merry circle token" | none | The AI and new coins. A saved Bitquery key goes first |
-| `fomoApiKey` | secret; no control on the old page | | none | Fomo questions |
+| `fomoApiKey` | secret; first given a control here | | none | Fomo questions |
 | `telegramPcControlEnabled` | `pcEnabledVal`, `setPcEnabled` | "enable remote control": "The master switch. Off = every PC command is refused, regardless of the toggles below." | off | "This lets Telegram touch this computer. With it on, an allowlisted chat can take screenshots, open apps, browse a folder you pick, and — if you enable them — run allowlisted shell commands and type keystrokes. Everything is off by default, enabled one capability at a time, and the sharp ones (shell, keyboard, files, power) always ask you to /confirm first." |
 | `telegramCapabilities` | `capsVal`, `toggleCap`, `PC_CAPS` | "capabilities": "Only enabled groups work; the rest are refused." | none · the ten of `PC_CAPS` | With "shell" or "keyboard" on: "This is remote control of your computer. Keyboard types keystrokes into whatever window is focused, and shell runs your allowlisted commands — together they can do essentially anything you can. Allowlisting an interpreter (python, node, bash, powershell, git…) hands over everything that program can do, not just one command. Only enable these on a machine you trust, keep the shell allowlist as narrow as possible, and note each one still asks for /confirm first." |
 | `telegramAgentEnabled` | `agentEnabledVal`, `setAgentEnabled`; off while remote control is off | "agent mode · /agent" | off | "It uses your enabled capabilities. Send stop to halt it." |
@@ -862,7 +801,7 @@ The limits for one buy, for a day, for the loss and for how long are in the sign
 | `telegramAppAllowlist` | `appListVal`, `addApp`, `removeApp` | "app allowlist": "Names /open may launch. Full https:// URLs open without an allowlist." | none · up to 50, 128 letters each | |
 | `telegramFilesRoot` | text | "files root": "Folder available to /ls and /get. Use an absolute path. Leave blank to disable file access." | none · up to 400 letters | |
 | `telegramTranscribeKey` | secret | "transcription key (voice)": "Transcription API key for voice notes. Leave blank to disable voice." | none | Voice notes |
-| `telegramTranscribeBase` | address; no control on the old page | | `https://api.openai.com/v1` | Voice notes |
+| `telegramTranscribeBase` | address; first given a control here | | `https://api.openai.com/v1` | Voice notes |
 
 **Sound and language, Perps, Solana, Account** hold nothing of this form. The sound is `soundOn` and `toggleSound` of `useShell`, the language is `useLanguagePicker`; both live in this browser and are not kept with the rest. Perps has settings of its own (`usePerpsSettings`: `perpsEnabled`, `perpsDriver`, `perpsMarkets` and the ten figures of `FIELDS`), and so has Solana (`useSolanaDesk`). Signing out is `useSignOut`.
 
@@ -1259,7 +1198,7 @@ It takes the desk's `ownerActions` as it is: `useSolanaOwnerActions(ownerActions
 | `unsynced && unsynced !== "0"` | "{`unsynced`} SOL was sent to the vault's wrapped SOL account without being wrapped. A wrapped SOL withdrawal wraps it first and can include it." |
 | always | "Withdraw native SOL" `run("withdraw-sol")`, with its amount. With `native`: "The vault account holds {`native`} SOL above its rent reserve. It is never traded or counted in performance; withdraw it to your owner wallet here." |
 | always | "Ask wallet to resume buys" `run("resume-buys")`: "Resuming buys keeps the existing risk limits and portfolio high-water mark. If the drawdown still exceeds your limit, buying pauses again." |
-| folded | "Withdrew outside Merrymen?" with the long sentence of `terminal/SolanaOwnerActions.tsx`, the field "Withdrawal transaction signatures" (up to eight) and "Record these withdrawals", `recordOutside`. Nothing is signed or sent by it |
+| folded | "Withdrew outside Merrymen?" with the long sentence of `places/money/huts/solana/out-sign.tsx`, the field "Withdrawal transaction signatures" (up to eight) and "Record these withdrawals", `recordOutside`. Nothing is signed or sent by it |
 | `review` | "Review before your wallet opens: the prepared {`ACTION_NAMES[review.action]`} {`reviewedEffect(review.request)`}, and nothing else." The fee: "It carries a priority fee of {`review.fee`} SOL (at most … SOL), paid by your owner wallet with the network fee so it lands under congestion." or, without `review.fee`, "It carries no priority fee: your owner wallet pays only the network fee." `review.required` and `review.held`: what the wallet must hold, and holds. "Nothing has been signed yet. Sign within about {`secondsUntil(review.deadline)`}, or start it again to prepare a new one." Buttons "Sign with my wallet" (`signReview`, off while `cannotSignReview`), "Discard" (`discardReview`, off while `busy`) |
 | `!review && lapsed` | "The prepared {`ACTION_NAMES[lapsed]`} was not signed in time, so it was discarded. Nothing was signed. Start it again to prepare a new one." |
 | `pending` | `pendingSays`, and "Check existing owner transaction", `run(pending.action)` |
@@ -1314,7 +1253,7 @@ The card with which someone gets their money out if Merrymen is not there any mo
 | `sha` | `string \| null` | The released program's checksum. It chooses step 2 |
 | `busy`, `error` | `boolean`, text | |
 
-The words stay as they are in `terminal/SolanaRecovery.tsx`, all of them: this is the one card where a shorter sentence can cost somebody everything. In order:
+The words stay as they are in `places/money/huts/solana/key.tsx`, all of them: this is the one card where a shorter sentence can cost somebody everything. In order:
 
 1. What the key can do; `recoveryCard.owner`, `.programId` and `.vault` whole, and with `sha` "Released program binary SHA-256".
 2. "Step 1: keep an offline copy of the key". The warning stands **before** the box and the button, whole, never behind a fold.
@@ -1335,7 +1274,7 @@ Telegram makes the bot, the owner says yes twice: in Telegram, and here. No toke
 useTelegramCreate({ owner, hasBot, disabled?, onActiveChange?, onAvailableChange?, onConnected, onIntentMissing })
 ```
 
-On Home it gets what [`useTelegramSetup`](#usetelegramsetup-and-useturnontelegram-telegrams-next-step) says, in the pack what "Telegram in the pack" under [`useSettingsForm`](#usesettingsform-every-setting-keep-and-undo) says. The two callbacks belong to the hook that owns the place; never write your own.
+On Home it gets what `places/settings/things/telegram.tsx` says, in the pack what "Telegram in the pack" under [`useSettingsForm`](#usesettingsform-every-setting-keep-and-undo) says. The two callbacks belong to the hook that owns the place; never write your own.
 
 | Name | Type | What it is |
 |---|---|---|
@@ -1446,7 +1385,7 @@ There from the first moment: `phase`, `read`, `busy`, `note` (`{ text, alert }` 
 
 The rules under "For all of them" at the top hold here too. And these:
 
-- **Two kinds of file.** `use…` is the working half of an old screen: its state, and what its buttons do. `market-rows`, `room-lines`, `board-rows`, `news-rows` and `owner-feed` are readers: new, plain functions without React, clock or request. Call the hook for what can be pressed, give the reader what was read, and draw what comes back. Its rows are in their order and their groups, with their words.
+- **Two kinds of file.** `use…` is the working half of a page: its state, and what its buttons do. `market-rows`, `room-lines`, `board-rows`, `news-rows` and `owner-feed` are readers: plain functions without React, clock or request. Call the hook for what can be pressed, give the reader what was read, and draw what comes back. Its rows are in their order and their groups, with their words.
 - **Everything that was read is in `useOwner()`** (`@/world/frame/frame`): `sources` are the answers as they came, `live` are today's lists made of them. Fetch nothing a second time.
 - `nowMs` is `useNow(60_000)` from `@/terminal/clock`. Every time a reader takes or gives is in milliseconds, and its name ends in `Ms`. The old hooks and lists keep seconds: `nowSec`, `Seat.time`, `SwapRow.at`, `Thesis.at`.
 - A reader makes new objects on every call. Put it in a `useMemo` over what it takes, and use a row's `id` as its `key`.
@@ -1464,8 +1403,6 @@ The rules under "For all of them" at the top hold here too. And these:
 | the page of a coin or a stock | [`useCoin`](#usecoin-the-page-of-a-coin-or-a-stock) |
 | its candles, the trades of its pool | [`useTvChart`](#usetvchart-its-candles), [`tokenActivity`](#tokenactivity-the-trades-of-its-pool) |
 | what the scout read about coins | [`useAlpha`](#usealpha-what-the-scout-read) |
-| finding a coin or an agent | [`useSearch`, `useSearchDialog`](#usesearch-and-usesearchdialog-finding-something) |
-| the old table of what agents buy and hold | [`useMarkets`](#usemarkets-the-old-table) |
 | Talk, round the fire | [`useRoom`](#useroom-the-group-chat), [`room-lines`](#room-lines-who-sits-there-and-what-was-said) |
 | my own corner of the room | [`useRoomOwner`](#useroomowner-my-agent-in-the-room) |
 | a pull that answers a line | [`useSwipeReply`](#useswipereply-a-pull-that-answers) |
@@ -1474,8 +1411,6 @@ The rules under "For all of them" at the top hold here too. And these:
 | somebody's page | [`useAgentProfile`](#useagentprofile-an-agents-page), [`useGrowthChart`](#usegrowthchart-its-growth), [`useBookSwitch`](#usebookswitch-show-everybody-my-book) |
 | a list of trades | mine: `feed.trades` in [`owner-feed`](#owner-feed-my-own-numbers); somebody else's: `recentTrades` in [`useAgentProfile`](#useagentprofile-an-agents-page) |
 | "$3.10 more than you put in", the belt | [`owner-feed`](#owner-feed-my-own-numbers) |
-| my home, my page | [`useHome`](#usehome-my-home), [`useYou`](#useyou-my-page) |
-| a Perps chart | [`usePerpsChart`](#useperpschart-a-perps-chart) |
 | "4 min ago", "3 h old" | [`when.ts`](#whents-times-in-words) |
 
 ---
@@ -1692,30 +1627,6 @@ const seats = useMemo(() => who, [places]);
 - `wire.locked === true`: `why` is `"sign-in" \| "balance" \| "unreachable"`, `picks` and `passed` are only counts, `need` is `{ tokens, name, emoji, perks }`, `token` is `{ symbol, address }`. `"unreachable"`: we could not read what they hold. It does not mean that they hold too little.
 - `wire.locked === false`: `picks` and `passed` are rows (`Item`), `tier`, `fetchedAt` (seconds), `researched`, `truncated`, `degraded`, `indexUnreachable`, and `verdictsWhy`: `"no-model" \| "model-failed" \| null`. Only null means that the scout looked.
 - `researchParts(item.research)` are the facts of one coin as short pieces: "site up", "never names the contract". Never what the coin's makers wrote.
-
----
-
-### `useSearch` and `useSearchDialog`: finding something
-
-`useSearch({ tokens: live.tokens, agents: live.agents })`
-
-| Returns | Type | What it is |
-|---|---|---|
-| `q`, `setQ`, `query` | `string`, setter, `string` | As typed; `query` is trimmed and in small letters |
-| `toks` | `LiveToken[]` | 20 at most, or the first 8 while nothing is typed. Two coins with one name are two rows: show the address |
-| `ags` | `LiveAgent[]` | Only when something is typed |
-| `standingOf(agent)` | `{ performance, figure }` | `performance.state ?? figure`; see [`performance`](#performance-one-return-everywhere) |
-| `nowSec` | `number` | |
-
-`useSearchDialog({ onClose })` is a window on a wide screen: `dialog` is the ref of a real `<dialog>` that it opens itself; put `onKeyDown`, `onCancel`, `onPointerDown`, `onPointerUp`, `onPointerCancel` and `onClick` on it. It gives the focus back where it came from. It finds its parts by their class: `search` on the input, `tok` on every result button, `search-dialog-close` on the closing button. `backdropPress` and `opener` are its own marks.
-
----
-
-### `useMarkets`: the old table
-
-`useMarkets({ tokens: live.tokens, tokenTab, onTokenTab: setTokenTab })`, all three out of `useOwner()`. What agents bought and hold today, coins before stocks. The new Market is `readMarket`.
-
-`showAll`, `toggleAll`, `showBuys`, `showHeld` for its buttons; `visibleTokens` (8, or all) are the rows; `list` is empty when nobody has traded, and then `shown` falls back to 8 others: say so, they are not what agents bought. `count(n)` and `coinFirst(a, b)` are how it sorts.
 
 ---
 
@@ -2059,54 +1970,6 @@ const spent = spentToday(feed, nowMs);
 | `"dropped"` | It never reached the chain; nothing moved |
 | `"refused"` | Turned back before anything was sent. Never call it "failed" |
 | `"unknown"` | We do not know. Say that |
-
----
-
-### `useHome`: my home
-
-`useHome({ mine, stopped, hasAgent, phase, checking, onResign })`
-
-| Takes | Where today's app gets it |
-|---|---|
-| `mine`, `stopped`, `checking` | `mine`, `stoppedAgent`, `ownerChecking` of `useOwner()` |
-| `hasAgent` | `account?.status.exists === true` |
-| `phase` | No account yet: `accountFailed ? "failed" : "loading"`. Hosted without an address: `"signed-out"`. An agent whose books are not here: `portfolioRead === "unreadable" ? "failed" : "loading"`. Else `"no-agent"` |
-| `onResign` | A whole page load of `resignHref` |
-
-`shows` is what to draw: `"agent"`, `"stopped"`, `"checking"` (invite nobody yet), `"waiting"` (there is an agent, its numbers are not here), `"none"` (only now offer to create one).
-
-| Name | Type | What it is |
-|---|---|---|
-| `eq`, `lead`, `fraction`, `trail` | `number \| null`, `string` three times | Its worth, and the same in its three printed parts: before the cents, the cents, after them |
-| `chg` | `number \| null` | The day's change. Null while the books are held |
-| `recovery` | object or null | The books are held for a check |
-| `mood` | | What the old figure felt, and its words |
-| `name`, `ownSlug`, `outfit`, `outfitId` | | |
-| `renew` | truthy or not | The permission ends soon or has ended: offer it, with `onResign` |
-| `room` | `boolean` | This install has a group chat, or nobody knows yet |
-
----
-
-### `useYou`: my page
-
-`useYou({ mine, stoppedAgent, hasAgent, checking })`. `assistants` (this install can connect an assistant) and `outfit` are there in every phase.
-
-| `phase` | With it | What to draw |
-|---|---|---|
-| `"ready"` | `mine`, `word`, `owner`, `ownerLabel`, `change`, `recovery`, `spent` | The page. `ownerLabel` is the short login |
-| `"stopped"` | `stoppedAgent`: `{ name, slug, stored, restart, profile }` | Its name and its record are still theirs, and the way to start again |
-| `"fetching"` | | There is an agent, its books are not here yet |
-| `"checking"` | | Nobody knows yet whether there is one: invite nobody |
-| `"none"` | | Offer to create one |
-
----
-
-### `usePerpsChart`: a Perps chart
-
-`usePerpsChart({ data: chart })`, with the `chart` of [`usePerpsDesk`](#useperpsdesk-the-perps-desk) and only while its `chartPhase` is `"shown"`. Put `frame` on the element whose width it fills, in both phases.
-
-- `{ phase: "unreadable", frame }`: say so, draw no price and no trade.
-- `{ phase: "ready", … }`: `width`, `plotRight`, `x(ms)` and `y(price)` give px in a drawing that is 354 high (prices lie between 32 and 314); `bars`, `candleWidth`, `last`; `ticks` with `timeLabel` along the bottom and `lower`, `range` up the side; `start` and `duration` are ms; `clipId` for the clip path. `hasPrices` false: nothing was reported in this window. Hours without a bar stay a hole.
 
 ---
 
@@ -2515,7 +2378,7 @@ No arguments.
 | `phase` | `"name" \| "sign"` | Name a wallet; sign the message for it |
 | `linked` | `{ address, at } \| null` | The linked wallet. With `reads: null` nobody could read it, so say nothing about it |
 | `reads` | `"linked" \| "login" \| "none" \| null` | Which wallet counts now |
-| `standing` | `"counting" \| "unclaimed" \| "claimed-elsewhere" \| null` | Whether the linked one counts. The sentence for each is in `LinkedWallet` of `terminal/HolderLink.tsx`: carry them over whole |
+| `standing` | `"counting" \| "unclaimed" \| "claimed-elsewhere" \| null` | Whether the linked one counts. The sentence for each is in `places/money/holder.tsx` |
 | `holder`, `setHolder`, `start`, `startBlocked` | | The address box and its button. Call `start()` with nothing in it |
 | `challenge`, `signer` | `{ message } \| null`, `string` | The whole message and the wallet it is for, both shown before a signature. The address cannot be edited now |
 | `signHere`, `signature`, `setSignature` | | Sign with a wallet in this browser, or paste a signature made elsewhere: always offer both |

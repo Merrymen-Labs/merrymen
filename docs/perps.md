@@ -1757,7 +1757,7 @@ contract; their absence is intentional:
 | `web/src/app/api/settings/perps-only.test.ts` | `web/src/app/api/settings/dual-purpose.test.ts` and `perps.test.ts`: a dedicated Perps wallet replaces switching a Spot wallet into a Perps strategy. |
 | `web/src/lib/session-minimal-perps.test.ts` | `web/src/lib/dedicated-perps-wall.test.ts`, `session-wallets.test.ts` and `packages/core/src/wall-perps-only.test.ts`: signed purpose and index 1 replace the old creation flag; D5 keeps the paper wall empty. |
 | `web/src/lib/account-purpose.test.ts` | `web/src/lib/wallet-param.test.ts` and `session-wallets.test.ts`: `?wallet=` is the transport selector; signed purpose remains authority. The helper, route guard and real reset route now refuse differently cased selector keys instead of falling back to Spot. |
-| `web/src/lib/kill-answer-purpose.test.ts` | `web/src/lib/stop-agent.test.ts`, `web/src/components/kill-switch.test.ts`, and grants `dual-purpose.test.ts` / `kill-perps.test.ts`: a kill reaches both wallets; the old per-wallet-kill expectation is dropped. Renewal stops remain separate. |
+| the kill's answer names its purpose | `web/src/lib/stop-agent.test.ts` and grants `dual-purpose.test.ts` / `kill-perps.test.ts`: a kill reaches both wallets; the old per-wallet-kill expectation is dropped. Renewal stops remain separate. |
 
 Partial-file and whole-file deferrals are explicit:
 

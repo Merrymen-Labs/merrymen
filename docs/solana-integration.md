@@ -1301,7 +1301,7 @@ on the server. The page applies the pin itself, never the server's status
 answer: it registers a permission (initialize and create_session) and shows a
 USDG deposit address (which it derives itself for the bound owner) only for a
 listed program, or for the local test program in a build that is not a
-production build (`pageTrustsVaultProgram` in `web/src/terminal/SolanaRecovery.tsx`).
+production build (`pageTrustsVaultProgram` in `web/src/world/logic/useSolanaRecovery.ts`).
 So a production build registers nothing until a release is pinned.
 
 ## Build, CI and release
@@ -1553,7 +1553,7 @@ says where to change it. Superseded choices are listed under the current one.
 | Bytes signed after the page window | Submitted; the server decides | Discard | `SolanaPermission.tsx` |
 | Stuck pending owner record | Page says so after 5 min of its own reads or the server's unavailable blocker | Server-provided age | `OWNER_PENDING_STUCK_MS` |
 | Owner key card scope | Live binding only (never paper), whole card behind the flag | Show for paper with a live book; show step 2 without the flag | `SolanaScreen.tsx` `recoveryVault` |
-| Card step 2 for an unlisted program | Read-only `--owner` plan only | Hide the card; name `--unlisted-program` (rejected) | `SolanaRecovery.tsx` |
+| Card step 2 for an unlisted program | Read-only `--owner` plan only | Hide the card; name `--unlisted-program` (rejected) | `places/money/huts/solana/key.tsx` |
 | Card hash source | The pin only, never the server | Fall back to the server's hash (rejected) | same |
 | Release-pin refusal and the card | Status names the program and vault; read-only plan | Command in the blocker text | `status()` |
 | Browser owner-transaction check | Strict per-action instruction list | Fee only | `SolanaPermission.tsx` |
