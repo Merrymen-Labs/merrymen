@@ -48,6 +48,14 @@ for (const name of NAMES) test(`something real happens while somebody plays with
     assert.equal(L.toys.start(toy), false, `${why}: it began again`); L.toys.finger("down", 195, 380); L.run(0.4); L.toys.finger("up", 195, 380); assert.equal(L.toys.own, false, `${why}: a finger still plays`); L.dispose();
   }
 });
+for (const name of NAMES) test(`asked for one thing after another, wherever ${name} is just then: always in the picture, but for the race`, () => {
+  // Every toy again in the first moment in which he can be asked, which is far from his place; and all of them mixed, by a rule, so that a fault can be found again.
+  for (const wide of [false, true]) for (const plan of [...TOYS.filter((t) => t !== "race"), "mixed"] as const) {
+    const L = land(name, { wide }), all = TOYS.filter((t) => t !== "race"), free = () => !L.toys.own || (L.toys as unknown as { easy: boolean }).easy; let away = 0, most = 0, next = 0, n = 0, seed = 7; const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    L.run(plan === "mixed" ? 60 : 24, () => { if (plan === "mixed" ? L.is.t >= next : free()) { if (L.toys.start(plan === "mixed" ? all[Math.floor(dice() * all.length)]! : plan)) n++; next = L.is.t + 0.3 + dice() * 3.4; } away = L.seen() ? 0 : away + 1 / 60; most = Math.max(most, away); });
+    assert.ok(most < 0.1, `${plan}, ${name}${wide ? ", wide" : ", phone"}: nobody saw him for ${most.toFixed(2)} s`); assert.ok(n > 1, `${plan}: only once`); L.run(9); L.whole(`${plan} again and again`); L.dispose();
+  }
+});
 test("who asks twice waits for the same thing, and whoever does not play is home at once", async () => { const L = land("wren"); let n = 0; await L.toys.leaveAll(); L.toys.start("throw"); L.run(1.6); const a = L.toys.leaveAll(), b = L.toys.leaveAll(); assert.equal(a, b); void a.then(() => { n++; }); void b.then(() => { n++; }); L.run(0.3); await breath(); assert.equal(n, 2); L.whole("twice"); });
 
 test("nothing begins until the page says that it may, and at Home only the poke", () => {

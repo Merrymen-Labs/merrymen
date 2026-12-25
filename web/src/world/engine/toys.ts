@@ -82,7 +82,7 @@ export class Toys {
   private readonly base = new Vector3();
   private zone(x: number, y: number): Zone {
     const { me, stage } = this.h, u = this.unit; me.root.updateMatrixWorld(); let q = stage.onPage(me.head.localToWorld(V.copy(TOP))); if (Math.hypot((x - q.x) / u / 0.17, (y - q.y) / u / 0.2) < 1) return "head";
-    q = stage.onPage(V.copy(me.root.position)); const bx = (x - q.x) / u, by = (q.y - y) / u, near = this.t - this.poked < 1.6 ? 0.46 : 0.21; /* he has just jumped away: a near miss is one too */ if (Math.abs(bx) < near && by > -0.56 && by < 0.34) return "body"; if (this.h.oak(x, y)) return "oak"; return by > 0.42 ? "sky" : Math.abs(bx) < 0.4 ? "near" : "far";
+    q = stage.onPage(V.copy(me.root.position)); const bx = (x - q.x) / u, by = (q.y - y) / u, near = this.t - this.poked < 1.6 ? 0.46 : 0.21; /* he has just jumped away: a near miss is one too */ if (Math.abs(bx) < near && by > -0.56 && by < 0.34) return "body"; if (by > -0.2 && this.h.oak(x, y)) return "oak"; /* the crown and the trunk: what lies at its foot is ground to walk on */ return by > 0.42 ? "sky" : Math.abs(bx) < 0.4 ? "near" : "far";
   }
   /** Where the finger is in the world, on a plane that stands before him. */
   private ray(z: number, out: Vector3) { const s = this.h.stage, r = s.rect; out.set(((this.f.x - r.x) / r.w) * 2 - 1, 1 - ((this.f.y - r.y) / r.h) * 2, 0.5).unproject(s.cam).sub(s.cam.position); return out.multiplyScalar((z - s.cam.position.z) / out.z).add(s.cam.position); }
@@ -278,7 +278,8 @@ export class Toys {
   }
   /** It was too much: he rolls away from it, gets up out of breath and comes back. */
   private rollOff(way: number) {
-    const { me } = this.h, { body, h } = this, self = this; this.run((function* (): Script {
+    const { me } = this.h, { body, h } = this, self = this; /* from the edge of the picture back into it */ if (way * (body.p.x - h.stand().at[0]) > 0.2) way = -way;
+    this.run((function* (): Script {
       me.feel("laugh"); body.yawTo = way * 1.35; body.turnBy = 16; me.play("roll", { soft: 0.1, from: 0.12, speed: 1.12 }); self.widen(way); h.sound("rustle"); yield 0.12; body.slide(way * (h.wide() ? 1 : 0.62), 0.85); body.yawTo = way * 1.35; body.turnBy = 16; h.sound("leaf"); yield 0.3; self.puff(5, 0.2); yield 0.55; body.yawTo = way * 0.3; body.turnBy = 6;
       yield 0.18; yield* self.breath(); me.feel("sly"); yield* self.back(); me.feel("glad"); yield 0.1;
     })());

@@ -139,11 +139,11 @@ function Sky({ worth, say, nowMs }: { worth: ReturnType<typeof worthOf>; say: Wo
 
 /** Touched, he answers with his whole body, and for a moment two things can be done with him. While something is wrong nobody pokes him. */
 function Him({ say }: { say: Words }) {
-  const [on, setOn] = useState(0), left = useRef<ReturnType<typeof setTimeout>>(undefined), { go, world, wide } = useFrame(), { may } = useMayPlay();
+  const [on, setOn] = useState(0), left = useRef<ReturnType<typeof setTimeout>>(undefined), { go, world, wide, low, w } = useFrame(), { may } = useMayPlay(), dy = /* in a low window the line under the number lies beside his chest */ low ? 80 : 26, tight = /* and on a very small one beside all of him: both words on his other side then */ low === 2 && w < 500, cls = `home-tap${tight ? " home-tight" : ""}`;
   useEffect(() => { world.toys(may ? "poke" : null); return () => world.toys(null); }, [world, may]);
   useTouched((id) => { if (id !== "me") { setOn(0); return false; } clearTimeout(left.current); setOn((n) => n + 1); left.current = setTimeout(() => setOn(0), 5000); return true; });
   useEffect(() => () => clearTimeout(left.current), []); if (!on) return null;
-  return <><Pin at="me:chest" dx={wide ? -146 : -118} dy={26} keep={8} className="home-tap"><span className="mw-air"><Gold small onPress={() => go("/home#look")}>{say("look")}</Gold></span></Pin><Pin at="me:chest" dx={wide ? 112 : 96} dy={26} keep={8} className="home-tap"><span className="mw-air"><Gold small onPress={() => go("/home#play")}>{say("play")}</Gold></span></Pin></>;
+  return <><Pin at="me:chest" dx={tight ? 98 : wide ? -146 : -118} dy={tight ? 70 : dy} keep={8} className={cls}><span className="mw-air"><Gold small onPress={() => go("/home#look")}>{say("look")}</Gold></span></Pin><Pin at="me:chest" dx={tight ? 98 : wide ? 112 : 96} dy={tight ? 106 : dy} keep={8} className={cls}><span className="mw-air"><Gold small onPress={() => go("/home#play")}>{say("play")}</Gold></span></Pin></>;
 }
 
 /** The sentence is pulled aside: what was before comes from the left, as a page is turned back. It follows the finger. */

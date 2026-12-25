@@ -22,7 +22,7 @@ export default function Play() {
   const { world, h, tell } = useFrame(), { s } = useNow(), say = useWords("play", PLAY), { may, first, asked } = useMayPlay();
   const [line, setLine] = useState<Key | null>(null), later = useRef<ReturnType<typeof setTimeout>>(undefined), guest = useMemo(() => (s.kind === "visitor" ? draftLook() ?? lookOf("") : null), [s.kind]); useGuest(guest);
   useEffect(() => { world.go("home", "play"); }, [world]);
-  useEffect(() => { world.toys(may ? "all" : null); return () => world.toys(null); }, [world, may]);
+  useEffect(() => { world.toys(may ? "all" : null); if (!may) { clearTimeout(later.current); setLine(null); /* the toy is over, and nobody will say so */ } return () => world.toys(null); }, [world, may]);
 
   // What he says stands on the page; his mouth and the little noise only go with it.
   const speak = (key: Key, secs = 4.2) => { clearTimeout(later.current); setLine(key); const words = say(key); world.say("me", words); babble(words); tell(words); later.current = setTimeout(() => setLine(null), secs * 1000); }, spoken = useRef(speak); spoken.current = speak;

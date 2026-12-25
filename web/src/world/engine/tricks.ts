@@ -54,7 +54,7 @@ export function* acorn(k: Kit, led: boolean): Script {
     if (now === "glass") {
       // Tock. For a moment it sticks; then it goes down, a little at a time, as things do on glass.
       const e = clamp((s - 0.62) / 1.55), fall = clamp(e ** 1.6 + 0.03 * Math.sin(e * 26) * e * (1 - e) * 4), flat = Math.exp(-s * 9) * Math.cos(s * 34); pane(u + 0.012 * Math.sin(e * 9), v0 + (1.12 - v0) * fall, p); r.quaternion.copy(stage.cam.quaternion); r.rotateZ(0.6 + 0.35 * Math.sin(e * 8) * e + Math.exp(-s * 7) * 0.5 * Math.sin(s * 28)); r.scale.set(1 + 0.4 * flat, 1 - 0.28 * flat, 0.62);
-      const b = burst.root, q = clamp(s / 0.09); pane(u, v0, b.position); b.position.lerp(stage.cam.position, 0.03); b.quaternion.copy(stage.cam.quaternion); b.scale.setScalar(0.35 + 0.75 * q); b.visible = s < 0.2; if (e >= 1) { r.visible = false; to("gone"); }
+      const b = burst.root, q = clamp(s / 0.09); pane(u, v0, b.position); b.position.lerp(stage.cam.position, /* from behind the nut */ -0.06); b.quaternion.copy(stage.cam.quaternion); b.scale.setScalar(0.6 + 0.56 * q); b.visible = s < 0.2; if (e >= 1) { r.visible = false; to("gone"); }
     } else r.scale.setScalar(size);
   });
   me.feel("wonder"); k.look(tree); body.yawTo = tree.x < body.p.x ? -0.12 : 0.6; if (led) { const a = body.p.clone().add(V.set(-0.25, 0.75, 0.2)); k.lead((t) => W.lerpVectors(a, tree, soft(t / 0.5))); yield 0.5; k.unlead(); }
