@@ -46,6 +46,12 @@ describe("somebody who stopped an agent is told that it is stopped, with one way
     await at("/agent", server, (p) => { says(p, /I'm stopped/); never(p, NEWCOMER); assert.ok(leads(p).includes("/home#start")); });
     await at("/money", server, (p) => { says(p, "hako merry", /stopped/); never(p, NEWCOMER); });
   });
+  it("a last count that still waited to be checked says so beside it, and one that was checked does not", async () => {
+    for (const where of ["/home", "/money"]) for (const book of ["live", "paper"] as const) {
+      await at(where, stopped(() => counted({ ...BOOK, book, held: true })), (p) => says(p, "$1,000.00", /last recorded, 18 November 2026[^a-z]*, waiting to be checked/));
+      await at(where, stopped(() => counted({ ...BOOK, book })), (p) => { says(p, /last recorded, 18 November 2026/); never(p, /waiting to be checked/); });
+    }
+  });
   it("the number is nobody's guess: none while it is unread, a dash for one that was never written down", async () => {
     await at("/home", stopped(() => json({ error: "Agent not found" }, 404), { stored: true }), (p) => { says(p, home("stopped")); never(p, /\$\d/); });
     await at("/home", stopped(() => counted(null)), (p) => { says(p, home("stopped")); never(p, /\$\d/); });

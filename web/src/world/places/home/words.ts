@@ -4,7 +4,7 @@ export const HOME = {
   worth: "{usd}. What I hold.", worthReal: "{usd}. Real money here.", worthOld: "{usd}, last recorded.", worthNone: "Not read yet.",
   hold: "what I hold",
   moreThan: "{more} than you put in,", more: "{usd} more", less: "{usd} less", even: "{same} as you put in,", same: "The same", feesApart: "before network fees",
-  realHere: "real money here", lastRecorded: "last recorded, {when}", lastPractice: "practice, last recorded, {when}", neverRecorded: "never recorded", paper: "{label}: {usd}",
+  realHere: "real money here", lastRecorded: "last recorded, {when}", lastPractice: "practice, last recorded, {when}", lastRecordedHeld: "last recorded, {when}, waiting to be checked", lastPracticeHeld: "practice, last recorded, {when}, waiting to be checked", neverRecorded: "never recorded", paper: "{label}: {usd}",
 
   of: "{usd} of {coin}", aCoin: "a coin", now: "just now", at: "at {time}", on: "on {day}", someTime: "some time ago",
   bought: "Bought {what} {when}.", boughtP: "Practice: bought {what} {when}.", sold: "Sold {what} {when}.", soldP: "Practice: sold {what} {when}.", traded: "Traded {what} {when}.", tradedP: "Practice: traded {what} {when}.",

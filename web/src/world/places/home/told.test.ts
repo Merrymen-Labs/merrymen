@@ -43,6 +43,7 @@ test("while the books are checked no figure of today stands there", () => assert
 test("somebody who only looks, and somebody still being read, get no number", () => { assert.equal(worthOf(facts({ kind: "visitor" })), null); assert.equal(worthOf(facts({ kind: "reading", equity: null })), null); assert.deepEqual(worthOf(facts({ kind: "reading" })), { usd: 21.4, under: null }); });
 test("a stopped agent shows its own last count, with its date in seconds turned to a day, and says when that was practice", () => {
   assert.deepEqual(worthOf(facts({ kind: "stopped", stopped: { equityUsdg: 7, equityAt: NOW / 1000, book: "live" } })), { usd: 7, under: { kind: "recorded", atMs: NOW, paper: false } });
+  assert.deepEqual(worthOf(facts({ kind: "stopped", stopped: { equityUsdg: 7, equityAt: NOW / 1000, book: "live", held: true } })), { usd: 7, under: { kind: "recorded", atMs: NOW, paper: false, held: true } }, "and when that count still waited to be checked");
   assert.deepEqual(worthOf(facts({ kind: "stopped", stopped: { equityUsdg: 1000, equityAt: null, book: "paper" } })), { usd: 1000, under: { kind: "recorded", atMs: null, paper: true } });
   assert.deepEqual(worthOf(facts({ kind: "stopped", stopped: { equityUsdg: null, equityAt: 5, book: null } })), { usd: null, under: { kind: "recorded", atMs: null, paper: false } });
   assert.equal(worthOf(facts({ kind: "stopped", stopped: null })), null);

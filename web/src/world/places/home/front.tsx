@@ -29,7 +29,7 @@ import { useVisitor, Visit } from "./visit";
 import { Wind } from "./wind";
 import { useHelp } from "../../parts/what-helps";
 import { HOME } from "./words";
-import { noFeeKey, unreachedKey, worthOf } from "./worth";
+import { noFeeKey, recordedAs, unreachedKey, worthOf } from "./worth";
 
 const Notes = dynamic(() => import("./notes"), { ssr: false }), Start = dynamic(() => import("./start"), { ssr: false });
 
@@ -136,7 +136,7 @@ function Sky({ worth, say, nowMs }: { worth: ReturnType<typeof worthOf>; say: Wo
     {u && <p className="home-under mw-air">{
       u.kind === "hold" ? <Gold small onPress={open}>{say("hold")}</Gold>
       : u.kind === "moved" ? <><span>{u.way === "even" ? say.with("even", { same: <Gold small onPress={open}>{say("same")}</Gold> }) : say.with("moreThan", { more: <Gold small onPress={open}>{say(u.way, { usd: amount(u.usd) })}</Gold> })}</span> <span>{say("feesApart")}</span></>
-      : u.kind === "recorded" ? (n === null || u.atMs === null ? say("neverRecorded") : say(u.paper ? "lastPractice" : "lastRecorded", { when: when(u.atMs, nowMs) }))
+      : u.kind === "recorded" ? (n === null || u.atMs === null ? say("neverRecorded") : say(recordedAs(u), { when: when(u.atMs, nowMs) }))
       : u.kind === "cash" ? say("realHere")
       : <><span>{say("realHere")}</span><br /><Gold small onPress={open}>{say("paper", { label: u.label, usd: usd(u.paper) })}</Gold></>
     }</p>}
