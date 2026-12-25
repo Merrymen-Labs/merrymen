@@ -1,17 +1,23 @@
 /* The burrow: two pockets, a belt, a wall, and the papers that lie there. Every class begins with mny-. */
 .finsky.mny-sky { padding-inline: 22px; }
-/* On a phone words stand in the middle, as everywhere; on a wall and on a phone that lies on its side they begin at the left. Sheets, rows and lists always begin at the left. */
+/* On a phone words stand in the middle, as everywhere; on a wall they begin at the left. Sheets, rows and lists always begin at the left. */
 .mny { text-align: center; } .mny :is(.mw-say, .mw-why) { margin-inline: auto; } .mny :is(.mw-paper, .mw-receipt, .mny-note) :is(.mw-say, .mw-why) { margin-inline: 0; }
-:is(.f[data-wide], .f[data-lay="low"]) .mny { text-align: start; } :is(.f[data-wide], .f[data-lay="low"]) .mny :is(.mw-say, .mw-why) { margin-inline: 0; } :is(.f[data-wide], .f[data-lay="low"]) .mny :is(.mny-two, .mny-golds, .mny-pockets) { justify-content: flex-start; } :is(.f[data-wide], .f[data-lay="low"]) .mny :is(.mny-side, .mny-or) { text-align: start; }
+.f[data-wide] .mny { text-align: start; } .f[data-wide] .mny :is(.mw-say, .mw-why) { margin-inline: 0; } .f[data-wide] .mny :is(.mny-two, .mny-golds) { justify-content: flex-start; } .f[data-wide] .mny :is(.mny-side, .mny-or) { text-align: start; }
 .mny > .mw-say:first-child, .mny > div:first-child > .mw-say:first-child, .mny-stand:first-child, .mny-check { margin-top: 8px; }
 .mny-under { margin: 2px 0 0; font-size: 17px; line-height: 1.3; color: var(--num); }
 .mny-label { display: grid; justify-items: center; gap: 1px; padding: 6px 12px 7px; background: #fff3dc; color: var(--ink); border: 3px solid var(--ink); border-radius: 9px 12px 8px 13px/12px 8px 13px 9px; transform: rotate(-1.6deg); white-space: nowrap; font: 600 14px/1.15 var(--say); }
 .mny-label b { font: 400 22px/1 var(--big); } .mny-label i { font-style: normal; color: #4a3b56; } .mny-label[data-low] { background: #ffe2a6; }
 .mny-two { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px; margin: 6px 0 2px; }
-@media (max-width: 359px) { .mny-two .mw-plate-s .mw-plate-in { padding-inline: 12px; } .mny-two .mw-plate-s .mw-plate-lab { font-size: calc(19px / var(--big-k)); } .mny-two { gap: 8px; margin-inline: -6px; } }
-.mny-pockets { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px; margin: 4px 0 8px; font: 600 15px/1.3 var(--say); color: var(--soft); } .mny-pockets:first-child { margin-top: 12px; } .mny-pockets span { white-space: nowrap; } .mny-pockets b { font: 400 22px/1.1 var(--big); color: var(--num); } .mny-pockets [data-low] b { color: var(--gold); }
+@media (max-width: 389px) { .mny-two .mw-plate-s .mw-plate-in { padding-inline: 12px; } .mny-two .mw-plate-s .mw-plate-lab { font-size: calc(19px / var(--big-k)); } .mny-two { gap: 8px; margin-inline: -6px; } }
+.mny-here { display: none; } .mny-pockets { display: grid; gap: 3px; margin: 0; font: 600 14px/1.25 var(--say); color: var(--soft); } .mny-pockets span { white-space: nowrap; } .mny-pockets b { font: 400 21px/1.1 var(--big); color: var(--num); } .mny-pockets [data-low] b { color: var(--gold); }
+/* a low window, which is what the bars of a browser leave of most phones: he and the chest have the picture to themselves */
+@media (max-width: 899px) and (max-height: 800px) {
+  .finsky.mny-sky { display: none; } .mny-here { display: flex; align-items: center; justify-content: center; gap: 6px 22px; margin: 10px 0 14px; text-align: start; } .mny-here > div { flex: 0 1 auto; min-width: 0; width: min(172px, 50%); } .mny-here > div:only-child { width: auto; display: flex; align-items: center; gap: 16px; } .mny-here > div:only-child .mw-big { flex: none; width: 150px; }
+  .mny-here .mw-big { --big-max: 56px; } .mny-here > div > p { margin: 1px 0 0; font: 550 14px/1.3 var(--say); color: var(--soft); text-wrap: balance; }
+}
+@media (max-width: 899px) and (max-height: 600px) { .mny-here { gap: 6px 14px; margin: 8px 0 8px; } .mny-here .mw-big { --big-max: 48px; } .mny-here > div > p { font-size: 13px; } }
 .mny-golds { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 30px; margin: 14px 0 0; font: 400 22px/1.3 var(--big); }
-.mny-one { margin: 0; }
+.mny-one { margin: 0; } .mny .mw-trouble { overflow-wrap: anywhere; }
 .mny-stand { margin-bottom: 12px; } .mny-stand .mny-two { margin-top: 12px; }
 .mny-note { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; margin: 10px 0; } .mny-note, .mny-goes, .mny-costs, .mny-fold, .mny-code, .mny-more { text-align: start; } .mny-note p { margin: 0; font: 500 17px/1.4 var(--say); color: var(--soft); } .mny-note b { color: var(--num); font-weight: 600; }
 .mny > .mw-say + .mny-note { margin: 4px 0 0; grid-template-columns: 28px 1fr; gap: 9px; } .mny > .mw-say + .mny-note svg { width: 28px; height: 28px; } .mny > .mw-say + .mny-note + .mny-code { margin-top: 10px; }
@@ -54,11 +60,11 @@
 @keyframes mny-sway { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
 @media (prefers-reduced-motion: reduce) { .mny-sways > :first-child { animation: none; } } html[data-calm] .mny-sways > :first-child { animation: none; }
 /* the permission: a wall, a belt, and the next one with its numbers */
-.mny-half { margin: 26px 0 0; } .mny-half > .mw-say { margin-top: 8px; } .mny-half .mny-stones, .mny-half .mny-strap { max-width: 420px; margin-inline: auto; } :is(.f[data-wide], .f[data-lay="low"]) .mny-half :is(.mny-stones, .mny-strap) { margin-inline: 0; }
+.mny-half { margin: 26px 0 0; } .mny-half > .mw-say { margin-top: 8px; } .mny-half .mny-stones, .mny-half .mny-strap { max-width: 420px; margin-inline: auto; } .f[data-wide] .mny-half :is(.mny-stones, .mny-strap) { margin-inline: 0; }
 .mny-was { margin: 12px 0 0; font: 500 16px/1.4 var(--say); color: var(--quiet); }
 .mny-list { margin: 0 0 12px; padding: 0; list-style: none; text-align: start; font: 500 17px/1.4 var(--say); color: var(--soft); } .mny-list li { padding: 6px 0; }
 .mny-next:focus { outline: none; } .mny-next .mw-tick, .mny-next .mw-flip { text-align: start; }
-.mny-sheet { margin: 16px auto 6px; } .mny-terms { margin: 0; font: 800 var(--say-m)/1.24 var(--big); font-synthesis: none; text-wrap: pretty; } .mny-terms .mw-gold { font: inherit; } .mny-touch { margin: 10px 0 0; font: 500 15px/1.3 var(--say); color: var(--quiet); } :is(.f[data-wide], .f[data-lay="low"]) .mny-sheet { margin-inline: 0; }
+.mny-sheet { margin: 16px auto 6px; } .mny-terms { margin: 0; font: 800 var(--say-m)/1.24 var(--big); font-synthesis: none; text-wrap: pretty; } .mny-terms .mw-gold { font: inherit; } .mny-touch { margin: 10px 0 0; font: 500 15px/1.3 var(--say); color: var(--quiet); } .f[data-wide] .mny-sheet { margin-inline: 0; }
 .mny-pick { margin: 14px -10px 0; padding: 10px 10px 0; border-top: 2px dashed var(--rule); } .mny-pick-l { margin: 0 0 2px; font: 600 17px/1.3 var(--say); color: var(--on); }
 .mny-edit { margin: 14px 0 0; } .mny-really { margin: 18px 0 0; }
 .mny-changes { margin: 12px 0 0; } .mny-changes ul { margin: 4px 0 0; padding: 0; list-style: none; font: 400 21px/1.24 var(--big); color: var(--num); } .mny-changes li { padding: 4px 0; }

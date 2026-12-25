@@ -241,7 +241,9 @@ class Soil implements Corner {
   // ── what the world asks ───────────────────────────────────────────────
   private of(spot: string): Spot { return (SPOTS as readonly string[]).includes(spot) ? (spot as Spot) : ""; }
   shot(spot: string): Shot {
-    const p = PLACES[this.of(spot)], g = this.tools.stage.goal, wide = this.tools.wide(), i = wide ? 1 : 0, unit = Math.min(g.h * p.tall[i]!, g.w / p.need[i]!), foot = wide ? 74 : 18, tall = g.h / unit, pitch = wide ? 0.09 : 0.085, low = (g.h - foot - unit * (0.5 + (p.up ?? 0))) / g.h, yaw = p.turn ?? 0;
+    const p = PLACES[this.of(spot)], g = this.tools.stage.goal, wide = this.tools.wide();
+    // A phone on its side is as wide as a wall and lower than any window: the floor lies at the foot of the picture there, or one looks under it.
+    const room = wide && g.h > 420, i = room ? 1 : 0, unit = Math.min(g.h * p.tall[i]!, g.w / p.need[i]!), foot = room ? 74 : 18, tall = g.h / unit, pitch = wide ? 0.09 : 0.085, low = (g.h - foot - unit * (0.5 + (p.up ?? 0))) / g.h, yaw = p.turn ?? 0;
     // Where the torn edge must hang so that it ends at a given line of the page.
     const line = this.of(spot) === "" ? (wide ? 30 : Math.min(204, g.h * 0.5)) : wide ? 6 : 4, d = tall / 0.49866, cy = Y + Math.sin(pitch) * d, cz = Math.cos(pitch) * d, q = ((low * g.h - line) * tall) / (g.h * d), fy = -Math.sin(pitch), fz = -Math.cos(pitch), ry = fy + q * Math.cos(pitch), rz = fz - q * Math.sin(pitch), far = (EDGE + 0.12 - cz) / rz; this.browY.to = cy + far * ry; this.brow.position.x = p.c; if (this.tools.calm()) this.browY.jump();
     return { at: [p.c, Y, 0], tall, yaw, pitch, low, eager: 4.6 };
