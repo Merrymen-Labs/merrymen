@@ -137,6 +137,31 @@ describe("each old screen runs on its lifted logic", () => {
     ]);
   });
 
+  it("Telegram's next step on useTelegramSetup", () => {
+    runsOn("terminal/AgentStrip.tsx", "world/logic/useTelegramSetup.ts", "} = useTelegramSetup({ hasAgent, recovery, agentDown });", [
+      '"/api/telegram"',
+      '"/api/settings"',
+      "telegramRow(",
+      "pausedRecovery(",
+      "setInterval(",
+      '"visibilitychange"',
+      "https://t.me/",
+    ]);
+    // The box that makes a bot stays while a setup is under way, also once its
+    // token has landed: it still has to finish and forget what it stored.
+    assert.match(code("world/logic/useTelegramSetup.ts"), /const createFor = owner && \(row\.kind === "no-token" \|\| creating\) \? owner : null;/);
+    assert.match(code("terminal/AgentStrip.tsx"), /if \(createFor\) \{/);
+    // A held account keeps its own wording, whatever its bot says.
+    assert.match(code("world/logic/useTelegramSetup.ts"), /const phase = !hasAgent \? "nothing" as const : recovering \? "paused" as const : "usual" as const;/);
+  });
+
+  it("and turning a saved bot on, on useTurnOnTelegram", () => {
+    runsOn("terminal/AgentStrip.tsx", "world/logic/useTurnOnTelegram.ts", "} = useTurnOnTelegram({ owner, refresh });", [
+      "telegramEnabled: true, owner",
+      'method: "PUT"',
+    ]);
+  });
+
   it("the wallet sign-in on useWalletSignIn", () => {
     runsOn("terminal/HostedControls.tsx", "world/logic/useWalletSignIn.ts", "=useWalletSignIn({onDone});", [
       `method:"personal_sign"`,

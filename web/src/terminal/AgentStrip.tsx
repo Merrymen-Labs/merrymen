@@ -25,24 +25,10 @@
  * and links the bot; it is not a second copy of any setting, and everything
  * else about Telegram is still changed in Settings.
  *
- * ── WHY IT FETCHES ITS OWN DATA ──────────────────────────────────────────
+ * ── WHERE THE READING IS ─────────────────────────────────────────────────
  *
- * `SetupChecklist` — the existing quiet status strip — does the same, and it
- * keeps `Home` a pure presentational component fed by the shell. Threading two
- * more request shapes through `App` to reach one card would spread knowledge
- * of Telegram across three files to save a request the screen makes once.
- *
- * NEITHER FETCH IS ALLOWED TO BREAK THE SCREEN. A failure leaves the row
- * unread, which renders as "checking…" and never as "not connected" — the
- * distinction the settings screen currently gets wrong, and the reason
- * `agent-status.ts` exists.
- *
- * ── AND WHY NEW VISITORS NEVER SEE IT ────────────────────────────────────
- *
- * `hasAgent` comes from the server's `exists`. Somebody who has not created an
- * agent has no bot to connect and no strategy to run, and a status card about
- * an agent that does not exist is noise on the one screen that should be
- * telling them to make one — which Home already does, in its own empty state.
+ * This is the drawing. The reads, the step the owner is on and why a visitor
+ * without an agent sees none of it are in world/logic/useTelegramSetup.ts.
  *
  * ── THE WORDS ────────────────────────────────────────────────────────────
  *
@@ -59,27 +45,16 @@
  * element under a lead-in line, and every message here stays plain text.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "./Link";
 import { useT } from "@/lib/i18n";
 import { shortDateTime } from "@/lib/format";
-import { heldNotice, telegramRow, trencherRow, type AgentDown, type TelegramRow, type TrencherRow } from "./agent-status";
-import type { TelegramStatus } from "@/app/api/telegram/route";
+import type { AgentDown, TelegramRow, TrencherRow } from "./agent-status";
 import type { FleetRecoveryView } from "../../../worker/src/fleet-recovery";
 import { RecoveryNotice } from "./RecoveryNotice";
 import { TelegramCreateBot } from "./TelegramCreateBot";
-import { pausedRecovery, recoveryTelegram, type RecoveryFunds } from "./recovery-view";
-
-interface SettingsShape {
-  /** Hosted: the signed-in tenant the values were read for. Null self-hosted. */
-  owner?: string | null;
-  values?: { strategy?: string | null; trencherLiveEnabled?: boolean | null; assetMode?: string | null };
-}
-
-/** How often Home re-reads Telegram while a step is waiting on the agent or on Telegram. */
-const TG_POLL_MS = 4000;
-/** And for how long, so a tab left open does not poll forever. */
-const TG_POLL_FOR_MS = 15 * 60_000;
+import type { RecoveryFunds } from "./recovery-view";
+import { downWhy, linkHref, openBotHref, useTelegramSetup } from "@/world/logic/useTelegramSetup";
+import { useTurnOnTelegram } from "@/world/logic/useTurnOnTelegram";
 
 export function AgentStrip({ hasAgent, recovery, funds, agentDown = null }: {
   hasAgent: boolean;
@@ -89,88 +64,9 @@ export function AgentStrip({ hasAgent, recovery, funds, agentDown = null }: {
   agentDown?: AgentDown | null;
 }) {
   const t = useT();
-  const [tg, setTg] = useState<TelegramStatus | null>(null);
-  const [settings, setSettings] = useState<SettingsShape["values"] | null>(null);
-  const [owner, setOwner] = useState<string | null>(null);
-  /**
-   * Has /api/settings answered, so `owner` is a reading and not a default?
-   * Null before then means "not read"; after, it means self-hosted. The one
-   * write here, Turn on Telegram, waits for it: sent without an owner, the
-   * route would apply it to whichever wallet the session holds by then.
-   */
-  const [ownerRead, setOwnerRead] = useState(false);
-  /** True while Home's one Telegram button is mid-setup (TelegramCreateBot's onActiveChange). */
-  const [creating, setCreating] = useState(false);
-  const live = useRef(true);
-  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const { phase, row, recovering, held, bot, savedUnlinked, trencher, owner, ownerRead, hasBot, createFor, setCreating, refreshTg, reread } = useTelegramSetup({ hasAgent, recovery, agentDown });
+  if (phase === "nothing") return null;
 
-  /**
-   * RE-READ TELEGRAM. Resolves true only when a status landed, so the one
-   * button's "bot connected" step can tell a refresh that worked from one
-   * that didn't. A failure leaves the last reading in place.
-   */
-  const refreshTg = useCallback(async (): Promise<boolean> => {
-    try {
-      const r = await fetch("/api/telegram");
-      if (!r.ok) return false;
-      const s = (await r.json()) as TelegramStatus;
-      if (live.current && s) setTg(s);
-      return !!s;
-    } catch { return false; }
-  }, []);
-
-  useEffect(() => {
-    if (!hasAgent) return;
-    // BEST EFFORT, BOTH OF THEM. A rejected promise or a non-ok response
-    // leaves the state null, which reads as "unread" and prints "checking…".
-    // Nothing here may throw into the home screen's render.
-    void refreshTg();
-    void fetch("/api/settings")
-      .then((r) => (r.ok ? (r.json() as Promise<SettingsShape>) : null))
-      .then((s) => {
-        if (!live.current || !s) return;
-        if (s.values) setSettings(s.values);
-        setOwner(typeof s.owner === "string" && /^0x[0-9a-f]{40}$/i.test(s.owner) ? s.owner : null);
-        setOwnerRead(true);
-      })
-      .catch(() => {});
-  }, [hasAgent, refreshTg]);
-
-  const row = telegramRow(tg);
-  const recovering = pausedRecovery(recovery);
-
-  /**
-   * THE ONE BUTTON'S LATER STEPS WAIT ON SOMEBODY ELSE: the agent picking the
-   * bot up and minting its link code, then the owner pressing Start in
-   * Telegram. Re-read while either is pending, and when the owner comes back
-   * to this tab from Telegram, so the button moves on without a reload.
-   *
-   * NOT WHILE THE AGENT IS DOWN WITH NO CODE: nothing will mint one, so there
-   * is nothing to wait for. App re-reads /api/grants on its own clock, and
-   * when the agent runs `agentDown` clears and this starts again. A recovery
-   * hold is such a time whatever `agentDown` says: the held tenant runs no
-   * worker, and the recovery listener links no new chat. Each re-read here is
-   * a live getMe with the owner's token, for a code that would never come.
-   */
-  const waiting = hasAgent && row.kind === "unlinked" && !((agentDown !== null || recovering !== null) && row.linkCode === null);
-  useEffect(() => {
-    if (!waiting) return;
-    const until = Date.now() + TG_POLL_FOR_MS;
-    const timer = setInterval(() => { if (Date.now() > until) clearInterval(timer); else void refreshTg(); }, TG_POLL_MS);
-    const back = () => { if (document.visibilityState === "visible") void refreshTg(); };
-    document.addEventListener("visibilitychange", back);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", back); };
-  }, [waiting, refreshTg]);
-
-  if (!hasAgent) return null;
-
-  const held = heldNotice(tg, row);
-  const bot = recoveryTelegram(tg);
-  // A bot saved while held that nobody has linked: it has no code, and none
-  // comes until the agent resumes (see `waiting`). Said, not left at "Replies
-  // are not confirmed", which reads as a fault to look into.
-  const savedUnlinked = (row.kind === "unlinked" || (row.kind === "held" && !row.linked)) && row.linkCode === null
-    ? (row.botUsername ? `@${row.botUsername}` : "Your bot") : null;
   return (
     <section className="agent-strip" aria-label={t("strip.aria")}>
       {recovering ? <>
@@ -179,8 +75,8 @@ export function AgentStrip({ hasAgent, recovery, funds, agentDown = null }: {
             one button for the two steps that only save it: create one, or
             turn a saved one on. Every other state keeps the recovery wording,
             which says honestly what a held agent does with its bot. */}
-        {owner && (row.kind === "no-token" || creating)
-          ? <TelegramLine row={row} owner={owner} ownerRead={ownerRead} creating={creating} onCreating={setCreating} refresh={refreshTg} />
+        {createFor
+          ? <TelegramLine row={row} owner={owner} ownerRead={ownerRead} createFor={createFor} hasBot={hasBot} onCreating={setCreating} reread={reread} refresh={refreshTg} />
           : <Row tone="warn" label="Telegram" value={bot.label}
               action={row.kind === "off" && ownerRead ? <TurnOnTelegram owner={owner} refresh={refreshTg} />
                 : savedUnlinked !== null ? <span className="mm-hint">{t("strip.tg.recoveryWhy", { bot: savedUnlinked })}</span>
@@ -188,8 +84,8 @@ export function AgentStrip({ hasAgent, recovery, funds, agentDown = null }: {
         <Row tone="quiet" label="Trencher" value="Trading paused"/>
       </> : <>
         {held !== null ? <HeldLine reason={held} /> : null}
-        <TelegramLine row={row} owner={owner} ownerRead={ownerRead} creating={creating} onCreating={setCreating} refresh={refreshTg} agentDown={agentDown} />
-        <TrencherLine row={trencherRow(settings)} />
+        <TelegramLine row={row} owner={owner} ownerRead={ownerRead} createFor={createFor} hasBot={hasBot} onCreating={setCreating} reread={reread} refresh={refreshTg} agentDown={agentDown} />
+        <TrencherLine row={trencher} />
       </>}
     </section>
   );
@@ -227,23 +123,25 @@ function HeldLine({ reason }: { reason: string }) {
  * mounted while a setup is in flight even after the token lands, so it can
  * finish and forget its stored setup before the row moves on.
  */
-function TelegramLine({ row, owner, ownerRead, creating, onCreating, refresh, agentDown = null }: {
+function TelegramLine({ row, owner, ownerRead, createFor, hasBot, onCreating, reread, refresh, agentDown = null }: {
   row: TelegramRow;
   owner: string | null;
-  /** See AgentStrip's ownerRead: Turn on Telegram waits for it. */
+  /** See useTelegramSetup's ownerRead: Turn on Telegram waits for it. */
   ownerRead: boolean;
-  creating: boolean;
+  createFor: string | null;
+  hasBot: boolean;
   onCreating: (active: boolean) => void;
+  /** The same re-read, which throws when nothing landed. */
+  reread: () => Promise<void>;
   refresh: () => Promise<boolean>;
   /** See AgentStrip's agentDown: only the unlinked row with no code reads it. */
   agentDown?: AgentDown | null;
 }) {
   const t = useT();
-  if (owner && (row.kind === "no-token" || creating)) {
-    const reread = async () => { if (!(await refresh())) throw new Error("Telegram status unavailable"); };
+  if (createFor) {
     return (
       <Row tone="quiet" label="Telegram" value={row.kind === "no-token" ? t("strip.tg.notSetUp") : t("strip.tg.startingUp")}
-        action={<TelegramCreateBot compact owner={owner} hasBot={row.kind !== "no-token" && row.kind !== "unread"}
+        action={<TelegramCreateBot compact owner={createFor} hasBot={hasBot}
           onActiveChange={onCreating} onConnected={reread} onIntentMissing={reread} />}
       />
     );
@@ -310,7 +208,7 @@ function TelegramLine({ row, owner, ownerRead, creating, onCreating, refresh, ag
        */
       if (!row.linkCode && agentDown !== null) {
         const bot = row.botUsername ? `@${row.botUsername}` : "Your bot";
-        const why = agentDown === "expired" ? "strip.tg.expiredWhy" : agentDown === "stopped" ? "strip.tg.notRunningWhy" : agentDown === "recovery" ? "strip.tg.recoveryWhy" : "strip.tg.notStartedWhy";
+        const why = downWhy(agentDown);
         return (
           <Row tone="warn" label="Telegram" value={t("strip.tg.savedNotRunning")}
             action={
@@ -389,20 +287,20 @@ function TelegramLine({ row, owner, ownerRead, creating, onCreating, refresh, ag
         />
       );
     }
-    case "linked":
+    case "linked": {
+      const openBot = openBotHref(row.botUsername);
       return (
         <Row tone="ok" label="Telegram"
           value={row.botUsername ? t("strip.tg.connectedAs", { bot: row.botUsername }) : t("strip.tg.connected")}
           action={<>
-            {/* The same username rule as Settings and TelegramCreateBot. A
-                linked chat only needs its bot URL, never another bearer code. */}
-            {typeof row.botUsername === "string" && /^[A-Za-z0-9_]{2,29}bot$/i.test(row.botUsername) ? (
-              <a className="mm-btn primary agent-strip-open-bot" href={`https://t.me/${row.botUsername}`} target="_blank" rel="noopener noreferrer">Open my bot</a>
+            {openBot ? (
+              <a className="mm-btn primary agent-strip-open-bot" href={openBot} target="_blank" rel="noopener noreferrer">Open my bot</a>
             ) : null}
             <Link href="/settings#telegram">{t("strip.tg.manage")}</Link>
           </>}
         />
       );
+    }
   }
 }
 
@@ -413,12 +311,11 @@ function TelegramLine({ row, owner, ownerRead, creating, onCreating, refresh, ag
  */
 function LinkCode({ code, botUsername, primary = false }: { code: string; botUsername: string | null; primary?: boolean }) {
   const t = useT();
+  const href = linkHref(botUsername, code);
   return (
     <>
-      {botUsername ? (
-        // Carries the code into the chat instead of asking somebody
-        // to retype it, the way the mobile client already does.
-        <a className={primary ? "mm-btn primary" : undefined} href={`https://t.me/${botUsername}?start=${code}`} target="_blank" rel="noreferrer">
+      {href ? (
+        <a className={primary ? "mm-btn primary" : undefined} href={href} target="_blank" rel="noreferrer">
           {primary ? "Open my bot" : t("strip.tg.open")}
         </a>
       ) : null}
@@ -432,33 +329,9 @@ function LinkCode({ code, botUsername, primary = false }: { code: string; botUse
   );
 }
 
-/**
- * A SAVED BOT THAT IS SWITCHED OFF, turned on from here: the one setting this
- * press changes, for the owner Settings was read for (the route refuses a
- * different signed-in wallet), then the row re-reads what the server says.
- */
+/** A SAVED BOT THAT IS SWITCHED OFF, turned on from here (world/logic/useTurnOnTelegram.ts). */
 function TurnOnTelegram({ owner, refresh }: { owner: string | null; refresh: () => Promise<boolean> }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function turnOn() {
-    if (busy) return;
-    setBusy(true); setError(null);
-    try {
-      const r = await fetch("/api/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(owner ? { telegramEnabled: true, owner } : { telegramEnabled: true }),
-      });
-      if (!r.ok) {
-        const body = (await r.json().catch(() => null)) as { errors?: unknown } | null;
-        const first = Array.isArray(body?.errors) && typeof body.errors[0] === "string" ? body.errors[0] : null;
-        throw new Error(first ?? "Couldn't turn Telegram on. Try again.");
-      }
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : "Couldn't turn Telegram on. Try again.");
-    } finally { setBusy(false); }
-  }
+  const { busy, error, turnOn } = useTurnOnTelegram({ owner, refresh });
   return (
     <>
       <button type="button" className="mm-btn primary" disabled={busy} onClick={() => void turnOn()}>{busy ? "Turning on…" : "Turn on Telegram"}</button>
