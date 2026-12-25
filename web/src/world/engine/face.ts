@@ -45,6 +45,8 @@ export type FaceLook = {
   lashes: number;
   mark?: "freckles" | "scar" | "plaster" | "stripes" | "beauty" | "leaf" | "dots" | "";
   paint?: string;
+  /** The colour of a short beard along the jaw. */
+  beard?: string;
 };
 
 const PX = 512;
@@ -73,6 +75,7 @@ export class Face {
     const f = body.face, top = f.chin + SPAN - 0.004;
     this.box = new Vector4(f.cx, top, SPAN, SPAN);
     this.k = px / SPAN;
+    this.jaw = { x: (f.cx - this.box.x + SPAN / 2) * this.k, y: (top - f.chin) * this.k, a: f.a * this.k, h: (f.eye - f.chin) * this.k };
     const X = (x: number) => (x - f.cx) * this.k + px / 2, Y = (y: number) => (top - y) * this.k;
     // His left eye is on the right of the picture.
     this.eye = { l: [X(f.eL[0]), Y((f.eL[1] + f.eR[1]) / 2)], r: [X(f.eR[0]), Y((f.eL[1] + f.eR[1]) / 2)], m: [X(f.cx), Y(f.m[1])] }; this.nose = Y(f.nose);
@@ -93,6 +96,7 @@ export class Face {
     if (key === this.was || (!now && this.sinceDraw < 0.022)) return;
     this.was = key; this.sinceDraw = 0; this.draw(); this.texture.needsUpdate = true;
   }
+  private readonly jaw: { x: number; y: number; a: number; h: number };
   redraw() { this.was = ""; }
   /** Heavier lines for when he stands far off: 1 close by, up to about 1.8 when he is a thumbnail. */
   weight = 1;
@@ -110,6 +114,7 @@ export class Face {
       if (v.blush > 0.3) { g.strokeStyle = `rgba(196,48,52,${0.62 * clamp(v.blush * 1.5 - 0.4)})`; g.lineWidth = 4 * u; g.beginPath(); for (let i = -1; i < 2; i++) { g.moveTo(e[0] + s * 24 * u + i * 15 * u + 5 * u, e[1] + 62 * u); g.lineTo(e[0] + s * 24 * u + i * 15 * u - 5 * u, e[1] + 80 * u); } g.stroke(); }
     }
     soft(m0, this.nose + 4 * u, 46 * u, 20 * u, "255,98,84", 0.12 + 0.2 * clamp(v.blush));
+    if (L.beard) this.beard(g, u, L.beard);
     this.marks(g, u, L);
     this.tip(g, u);
     this.mouth(g, u, v);
@@ -117,6 +122,14 @@ export class Face {
     this.eyebrow(g, u, v, 1); this.eyebrow(g, u, v, -1);
     if (v.sweat > 0.05) { const x = this.eye.l[0] + 92 * u, y = this.eye.l[1] - 58 * u + 14 * u * v.sweat; g.globalAlpha = clamp(v.sweat); g.fillStyle = "#c9edff"; g.strokeStyle = L.line; g.lineWidth = 4.5 * u; g.beginPath(); g.moveTo(x, y - 28 * u); g.quadraticCurveTo(x + 20 * u, y + 2 * u, x + 12 * u, y + 15 * u); g.quadraticCurveTo(x, y + 26 * u, x - 12 * u, y + 15 * u); g.quadraticCurveTo(x - 20 * u, y + 2 * u, x, y - 28 * u); g.fill(); g.stroke(); g.globalAlpha = 1; }
     void m1;
+  }
+  /** Short and close: down from the ear, along the jaw, and a tuft under the lip. Its upper edge is a row of small strokes. */
+  private beard(g: CanvasRenderingContext2D, u: number, colour: string) {
+    const J = this.jaw, edge: P[] = [[0.99, 1.12], [0.93, 0.86], [0.845, 0.6], [0.72, 0.4], [0.55, 0.265], [0.38, 0.19], [0.22, 0.165], [0.13, 0.2], [0.06, 0.262], [0, 0.275]], at = (x: number, t: number): P => [J.x + x * J.a, J.y - t * J.h];
+    const inner: P[] = []; for (const s of [1, -1]) { const row = s > 0 ? edge : [...edge].reverse().slice(1); for (const [x, t] of row) inner.push([x * s, t]); }
+    const path = (lift: number) => { g.beginPath(); const [x0, y0] = at(1.2, 1.12); g.moveTo(x0, y0); inner.forEach(([x, t], i) => { const [qx, qy] = at(x, t); const n = inner[i + 1]; g.lineTo(qx, qy - lift); if (!n) return; const [nx, ny] = at(n[0], n[1]); for (let k = 1; k < 4; k++) { const m = k / 4, tooth = (k % 2 ? 5.5 : -1.5) * u; g.lineTo(qx + (nx - qx) * m, qy + (ny - qy) * m - lift - tooth); } }); g.lineTo(...at(-1.2, 1.12)); g.lineTo(...at(-1.2, -0.3)); g.lineTo(...at(1.2, -0.3)); g.closePath(); };
+    g.fillStyle = shade(colour, 0.36); path(3.2 * u); g.fill(); g.fillStyle = colour; path(0); g.fill();
+    g.strokeStyle = shade(colour, 0.3); g.globalAlpha = 0.5; g.lineWidth = 2.4 * u; g.beginPath(); for (const [x, t, dx, dt] of [[0.3, 0.1, -0.03, 0.09], [-0.3, 0.1, 0.03, 0.09], [0.1, 0.05, -0.01, 0.11], [-0.12, 0.06, 0.01, 0.1], [0.58, 0.2, 0.03, 0.1], [-0.6, 0.22, -0.03, 0.1], [0.83, 0.5, 0.02, 0.13], [-0.83, 0.5, -0.02, 0.13]] as const) { g.moveTo(...at(x, t)); g.lineTo(...at(x + dx, t + dt)); } g.stroke(); g.globalAlpha = 1;
   }
   /** The nose is a touch of shade under its tip and one light on it. Any more and he looks old. */
   private tip(g: CanvasRenderingContext2D, u: number) {
