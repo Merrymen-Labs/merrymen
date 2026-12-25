@@ -5,8 +5,8 @@
  * go to Wallet & permissions to re-sign — and it lands on the Backup step with
  * MAINNET selected. Re-sign back to testnet and the chat then says "This
  * agent's permission is for a different network than the one trading happens
- * on… funds sent here will sit unused." The tester found the trigger himself:
- * it happens after "discard & start over".
+ * on… funds sent here will sit unused." The tester found the trigger, too: it
+ * happens after "discard & start over".
  *
  * THREE THINGS COMBINED, and each is defensible alone.
  *
@@ -28,16 +28,19 @@
  * state that decides what it seals must not survive a "start over".
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { EN } from "@/lib/messages/en";
+import { KEY, KEY_OWNER, signing } from "../world/places/money/stand-in-signing";
+import { GRANT, settle } from "../world/places/money/stand-in";
+import { has, hasNot, nothing, OTHER, paper, when, type Page } from "../world/places/money/stand-in-papers";
+import { CONSENT } from "../world/places/money/consents";
+import { toldBy } from "../world/kit/test-hand";
 
-/** The screen's hook decides what a signature seals; SCREEN is the drawing that asks. */
+/** What a signature seals is decided here, and nowhere in a drawing. */
 const SRC = readFileSync(new URL("../world/logic/useSpotGrant.ts", import.meta.url), "utf8");
-const SCREEN = readFileSync(new URL("./screens/Wallet.tsx", import.meta.url), "utf8");
-/** The wizard, the same way: what it knows and mints, then what it draws. */
-const CREATE = readFileSync(new URL("../world/logic/useCreate.ts", import.meta.url), "utf8")
-  + readFileSync(new URL("./screens/CreateAgent.tsx", import.meta.url), "utf8");
+/** What a new agent is made with. */
+const CREATE = readFileSync(new URL("../world/logic/useCreate.ts", import.meta.url), "utf8");
+const ON_TEST = { ...GRANT, chainId: 46630 }, TO_REAL = "Sign it for Robinhood Chain, where I trade", box = (p: Page, words: string | RegExp) => p.find(words) as HTMLInputElement | null;
 
 /** The body of a named function, so a rule cannot be matched from a neighbour. */
 const fn = (name: string): string => {
@@ -93,63 +96,55 @@ describe("the re-sign button's promise reaches the screen it opens", () => {
     );
   });
 
-  it("but a URL still cannot sign anything", () => {
+  it("but a URL still cannot sign anything", () => paper({ status: { grant: ON_TEST } }, async (p) => {
     // It PRE-SELECTS and nothing more. The move stays an explicit ticked
-    // checkbox, the mainnet acknowledgement stays required, and the button still
-    // renames itself — otherwise a link would be able to walk somebody onto
-    // real money, which is a worse bug than the one being fixed.
-    assert.match(
-      SCREEN,
-      /disabled=\{renewing \|\| securityBusy \|\| !renewalAck \|\| capsInputInvalid \|\| \(chainId === MAINNET && grant\.chainId !== MAINNET && !mainnetAck\)\}/,
-      "fee consent, cap validation, operation locking and real-funds acknowledgment must survive",
-    );
-    assert.match(SCREEN, /checked=\{chainId !== grant\.chainId\}/, "and the move stays visible as a tick");
-  });
+    // checkbox, the mainnet acknowledgement stays required, and the change is
+    // written out — otherwise a link would be able to walk somebody onto real
+    // money, which is a worse bug than the one being fixed.
+    assert.equal(box(p, TO_REAL)!.checked, true, "the move stays visible as a tick"); has(p, "Network: The test network, then Robinhood Chain", CONSENT.toReal); assert.equal(box(p, CONSENT.toReal)!.checked, false); assert.equal(box(p, CONSENT.renew)!.checked, false); nothing(p);
+    await p.tap("Sign it"); nothing(p); await p.tap(CONSENT.renew); await p.tap("Sign it"); nothing(p); assert.match(toldBy(p.find("Sign it")!), /Tick the box about real money first\./);
+    await p.tap(TO_REAL); hasNot(p, "then Robinhood Chain", CONSENT.toReal); assert.equal(box(p, TO_REAL)!.checked, false, "and it can be taken back");
+  }, { at: "/grant?chain=4663#resign", grant: ON_TEST }));
 
-  it("and an unrecognised chain in the URL is ignored, not trusted", () => {
+  it("and an unrecognised chain in the URL is ignored, not trusted", async () => {
     // It is input. The fallback is the behaviour that was already correct.
     assert.match(SRC, /id === MAINNET \|\| id === TESTNET \? id : null/);
+    for (const wrong of ["1", "4663x", "", "-46630"]) await paper({ status: { grant: ON_TEST } }, (p) => { assert.equal(box(p, TO_REAL)!.checked, false, wrong); hasNot(p, "then Robinhood Chain"); }, { at: `/grant?chain=${wrong}#resign`, grant: ON_TEST });
   });
 });
 
 describe("the chain a hosted owner cannot use says so before they pick it", () => {
-  it("THE PRACTICE CARD WARNS ON THE HOSTED SERVICE", () => {
-    // The worker trades Robinhood Chain, so a hosted key signed for the sandbox
-    // cannot trade at all. That was only discoverable afterwards, from the chat.
-    assert.match(SCREEN, /Not for this service — your agent trades Robinhood Chain/);
-  });
-
-  it("AND SO DOES THE MOVE-TO-TESTNET CHECKBOX", () => {
-    assert.match(SCREEN, /on this service it cannot be used for anything/);
-  });
-
-  it("and both point at the thing that DOES give practice", () => {
-    // Paper trading is a setting on the same chain, needs no signature, and is
-    // what the owner meant. Naming it is the difference between a refusal and
-    // an answer.
-    assert.equal((SCREEN.match(/paper trading/gi) ?? []).length >= 2, true);
+  // The worker trades Robinhood Chain, so a hosted key signed for the sandbox
+  // cannot trade at all. That was only discoverable afterwards, from the chat.
+  const NO_USE = "I can't trade there, and this service can't use it for anything.";
+  it("THE MOVE TO THE TEST NETWORK SAYS IT, and stands behind a word for experts", () => paper({}, async (p) => {
+    hasNot(p, "test network"); await p.tap("Edit signed limits"); await p.tap("For experts"); const move = box(p, /^Sign it for the test network instead/)!;
+    assert.equal(move.checked, false); assert.ok(p.text().includes(`Sign it for the test network instead. ${NO_USE}`), p.text()); nothing(p);
+  }, { at: "/grant#renew" }));
+  it("AND SO DOES THE CHOICE WHERE AN OLD WALLET IS BROUGHT BACK", () => {
+    when(() => { signing.look = async () => ({ smartAccount: OTHER, owner: KEY_OWNER }); });
+    return paper({ status: { exists: false, grant: undefined } }, async (p) => {
+      hasNot(p, "The test network"); await p.tap("For experts"); await settle(2); has(p, "The test network", NO_USE);
+      await p.write("Your recovery key", KEY); await p.tap("Take a look"); await settle(8); assert.deepEqual(signing.did, ["look 4663"], "the network an agent trades on is the one that stands there first");
+    }, { at: "/you#old-wallet", grant: null });
   });
 });
 
 describe("and the wizard stops reading like a network choice", () => {
-  it("PAPER MODE SAYS IT IS A SETTING, NOT A CHAIN", () => {
-    // READ FROM THE CATALOGUE, because that is where the product's words are
-    // now. The claim is unchanged — an owner asking for practice must not be
-    // sent looking for a different network — but the sentence moved into
-    // `en.ts` when the wizard became translatable, and asserting against the
-    // component would now pass only while nobody translated it.
-    //
-    // This is also the sentence every translation reviewer was asked about by
-    // name, for the same reason: a reader who thinks they must migrate
-    // somewhere will not switch at all.
-    assert.match(EN["mode.paperNote"], /This is a setting, not a different network/);
-    assert.match(EN["mode.paperNote"], /stays on Robinhood Chain either way/);
-    assert.match(CREATE, /t\("mode\.paperNote"\)/, "and the wizard must actually render it");
+  const pages = ["first", "outside"].flatMap((d) => (readdirSync(new URL(`../world/places/${d}/`, import.meta.url)) as string[]).filter((f) => f.endsWith(".tsx")).map((f) => [`${d}/${f}`, readFileSync(new URL(`../world/places/${d}/${f}`, import.meta.url), "utf8")] as const));
+  it("PRACTICE SAYS IT IS A SETTING, NOT A CHAIN", () => {
+    // An owner asking for practice must not be sent looking for a different
+    // network: somebody who thinks they must migrate somewhere will not switch
+    // at all. Which words stand on the page: places/outside/setup.test.ts.
+    const [, steps] = pages.find(([f]) => f === "outside/setup-steps.tsx")!;
+    assert.match(steps, /Pretend money at live market prices, and no real orders\. You can switch to real money any time in Settings, without a new signature\./);
+    assert.match(steps, /\["Network", "Robinhood Chain"\]/, "the network stands beside it, whichever of the two is chosen");
   });
 
-  it("and the wizard still mints on the one chain it always did", () => {
+  it("and whoever makes an agent still mints on the one chain it always did", () => {
     // The fix is in the words, not the behaviour: creation has never had a
     // chain choice, and adding one here would be a new way to get this wrong.
-    assert.match(CREATE, /chainId:4663/);
+    assert.match(CREATE, /const mintOptions=\{[^\n]*chainId:4663/); assert.doesNotMatch(CREATE, /46630|setChainId/);
+    for (const [f, src] of pages) assert.doesNotMatch(src, /46630|setChainId|moveChain|TESTNET/, `${f} offers another network`);
   });
 });

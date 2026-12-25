@@ -60,6 +60,7 @@ describe("still on its way, failed, and read", () => {
     const first = sayOf(FIRST); await at({ status: { exists: false } }, async (p) => {
       p.now({ status: null }); p.later(5 * 60_000); await act(async () => { p.dom.window.document.dispatchEvent(new p.dom.window.Event("visibilitychange")); }); await p.settle();
       has(p, first("dFailed")); has(p, first("dFailedWhy")); assert.ok(p.find(first("dTry"))); assert.equal(p.container.querySelector(".mw-bow"), null); not(p, first("dReading")); not(p, first("nHead")); assert.deepEqual(p.asked(), []);
+      const from = p.sent.length; p.now({ answer: waits("/api/grants") }); await tap(p.dom, p.find(first("dTry"))!); await wait(30); assert.equal(p.find(first("dTry"))!.getAttribute("aria-busy"), "true"); await tap(p.dom, p.find(first("dTry"))!); await wait(30); assert.equal(p.sent.slice(from).filter((x) => x.url === "/api/grants").length, 1);
     }, "/create");
   });
 });
