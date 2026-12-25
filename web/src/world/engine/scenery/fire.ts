@@ -281,7 +281,7 @@ class Fire implements Corner {
   /** The next one who has no body yet gets one. One at a time, so that nothing stutters. */
   private fetch(dt: number) {
     this.rest -= dt; if (this.loading || this.rest > 0) return; const s = this.solo, g = s?.state === "asked" ? s : this.spot === "" ? [...this.guests.values()].find((q) => !q.me && q.state === "asked") : undefined; if (!g) return; this.loading = true; const d = drawn(g.seat.look), alone = g.place < 0, first = this.t0 < 4 || !this.seen, wide = this.t.wide();
-    void theBody(d.body).then((body) => {
+    void theBody(d.body, !alone).then((body) => {
       if (g.state !== "asked") return; const big = alone || (wide && Math.abs(this.places[g.place]![1]) < 0.3), a = (g.actor = new Actor(this.t.stage.gl, body, { body: d.body, dyes: d.dyes, face: d.face, worn: d.worn } as ConstructorParameters<typeof Actor>[2], g.light, { lite: !alone, dye: alone ? 1024 : 512, face: big ? 512 : 256, seed: g.seat.look.seed % 97, ink: 1 })); a.headSize = HEAD; a.wind.set(0.45, 0, 0.1); a.face.weight = alone ? 1 : 1.35; this.group.add(a.root);
       if (g.place === -1) { g.way = [-2.6, -1.9, -1.2, -0.5].map((z) => [trail(z) + 0.1, z] as [number, number]); g.way.push([g.at.x, g.at.z]); const p = g.way.shift()!; a.root.position.set(p[0], 0.5 + high(p[0], p[1]), p[1]); a.play("walk", { soft: 0.01 }); g.state = "coming"; }
       // Whoever was here before you came sits here already. Only later ones walk in.

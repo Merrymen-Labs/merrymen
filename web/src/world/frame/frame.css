@@ -57,6 +57,8 @@ html:has(.f), body:has(.f) { margin: 0; height: 100%; overflow: hidden; overscro
 .fbefore[data-view="agents"] img { --u: max(min(100cqw / 2.78, 205px, (100cqh - 16px) / 1.2), 100cqw / 3.39); --b: calc(20px + var(--u) * .5); }
 .fbefore[data-view="money"] img { --u: max(min(42cqh, 100cqw / 2.26), 100cqw / 3.28); --b: calc(18px + var(--u) * .5); }
 .fbefore[data-view="settings"] img { --u: max(min(56cqh, 100cqw / 2.08), 100cqw / 2.58); --b: calc(15px + var(--u) * .5); }
+@media (max-width: 899px) and (max-height: 800px) { .fbefore[data-view="settings"] { height: 52.61svh; } .fbefore[data-view="settings"] img { --u: max(min(52cqh, 100cqw / 2.08), 100cqw / 2.58); } .f[data-page="face"] .fbefore[data-view="settings"] { height: 50.47svh; } }
+@media (max-width: 899px) and (max-height: 600px) { .fbefore[data-view="settings"] { height: 49.17svh; } .fbefore[data-view="settings"] img { --u: min(max(48cqh, min(100cqw / 2.58, 56cqh)), 100cqw / 2.08); } .f[data-page="face"] .fbefore[data-view="settings"] { height: 46.45svh; } }
 .fbefore[data-view="coin"] img { --u: max(clamp(62px, 24.5cqh, 96px), 100cqw / 7.24); --b: 60cqh; }
 .fbefore[data-view="alone"] img { --u: max(100cqh / 3.01, 100cqw / 2.1); --b: calc(min(44px, 14cqh) + var(--u) * .5); }
 .fbefore[data-view="path"] img { --u: max(min(100cqw / 2, 100cqh / 1.62), 100cqw / 2.5); --b: calc(min(34px, 12cqh) + var(--u) * .5); }

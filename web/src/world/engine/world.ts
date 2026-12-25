@@ -74,10 +74,10 @@ export class Drawn implements World {
     const key = look ? JSON.stringify(look) : ""; if (key !== this.wearing) { this.wearing = key; void this.dress(look); } else if (!same && !this.way) this.settle(); /* whoever is on the way does it when they are there */
   }
   private async dress(look: Look | null) {
-    const mine = this.wearing, d = drawn(look ?? lookOf("")); let body; try { body = await theBody(d.body); } catch { if (mine === this.wearing) { this.wearing = "?"; this.o.onLost?.("art"); } return; } if (this.off || mine !== this.wearing) return;
+    const mine = this.wearing, d = drawn(look ?? lookOf("")), lite = this.far; let body; try { body = await theBody(d.body, lite); } catch { if (mine === this.wearing) { this.wearing = "?"; this.o.onLost?.("art"); } return; } if (this.off || mine !== this.wearing) return;
     const wear = { body: d.body, dyes: d.dyes, face: d.face, worn: d.worn } as ConstructorParameters<typeof Actor>[2];
     if (this.me && this.me.body === body) { this.me.wear(wear); return; }
-    const from = this.coming && this.me ? this.me.root.position.x : null; /* somebody else is on the path already when it is known who really lives here */ this.held = false; this.film?.end(); this.way?.end(); this.walks.clear(); this.keep?.clear(); this.toybox?.dispose(); this.toybox = null; this.job?.dispose(); this.job = null; const old = this.me, me = new Actor(this.stage.gl, body, wear, this.stage.light, { dye: this.tools.wide() ? 2048 : 1024, seed: (look?.seed ?? 1) % 97, lite: this.level > 1 });
+    const from = this.coming && this.me ? this.me.root.position.x : null; /* somebody else is on the path already when it is known who really lives here */ this.held = false; this.film?.end(); this.way?.end(); this.walks.clear(); this.keep?.clear(); this.toybox?.dispose(); this.toybox = null; this.job?.dispose(); this.job = null; const old = this.me, me = new Actor(this.stage.gl, body, wear, this.stage.light, { dye: this.tools.wide() ? 2048 : 1024, seed: (look?.seed ?? 1) % 97, lite });
     me.headSize = HEAD; me.wind.set(0.7, 0, 0.1); me.root.traverse((q) => q.layers.enable(1)); me.root.position.copy(old ? old.root.position : new Vector3(...this.stand.at)); me.root.rotation.y = old ? old.root.rotation.y : this.stand.yaw;
     if (old) { this.corners.get(this.place)?.leave?.(old); old.dispose(); } this.me = me; this.keep = new Keep(this.stage, me); this.toybox = this.box(me); this.job = new Idle({ me, stage: this.stage, land: this.corners.get("home")!.group, stand: () => this.stand, over: () => this.settle() }); this.stage.scene.add(me.root); this.corners.get(this.place)?.enter?.(me, this.spot); this.settle(true); me.still(); const first = !this.shown && this.corners.has(this.place); this.ready(); if ((first || from !== null) && GLAD.has(this.pose) && this.place === "home" && !this.spot && !this.how.grey && !this.calm) this.comes(me, from);
   }
@@ -116,7 +116,7 @@ export class Drawn implements World {
   }
   /** The camera is there first; he comes into the picture from where he was: running, climbing or falling. */
   private arrive(from: PlaceId, spot: string, soon: boolean) {
-    const c = this.corners.get(this.place)!, me = this.me, s = (this.stand = c.stand(spot)), moved = from !== this.place || !soon; this.frameIt(this.calm || !this.shown); /* the first picture of all stands: nobody flies through a country they have not seen yet */ this.stage.hurry(moved ? 10 : 6); this.film?.end(); this.job?.end(); if (from === this.place && this.toybox?.own) { void this.toybox.leaveAll().then(() => this.settle()); return; } /* only the page has changed: he comes to his feet and goes back by himself */ this.toybox?.give(); this.way?.end(); this.way = null; /* or the last walk goes on pulling him to where he no longer goes */ this.walks.clear(); if (!me) return;
+    const c = this.corners.get(this.place)!, me = this.me, s = (this.stand = c.stand(spot)), moved = from !== this.place || !soon; this.frameIt(this.calm || !this.shown); /* the first picture of all stands: nobody flies through a country they have not seen yet */ this.stage.hurry(moved ? 10 : 6); this.film?.end(); this.job?.end(); if (from === this.place && this.toybox?.own) { void this.toybox.leaveAll().then(() => this.settle()); return; } /* only the page has changed: he comes to his feet and goes back by himself */ this.toybox?.give(); this.way?.end(); this.way = null; /* or the last walk goes on pulling him to where he no longer goes */ this.walks.clear(); if (!me) return; this.come();
     const to = new Vector3(...s.at), root = me.root;
     if (this.calm) { root.position.copy(to); root.rotation.y = s.yaw; c.enter?.(me, spot); this.settle(true); me.still(); return; }
     const self = this, tall = Math.abs(ROUGH[from][1] - ROUGH[this.place][1]) > 3, sign = Math.sign(to.x - root.position.x) || 1;
@@ -135,6 +135,9 @@ export class Drawn implements World {
     })();
     this.way = new Film(steps, 5); this.way.later(() => { if (me !== this.me) return; root.position.copy(to); this.way = null; this.settle(); });
   }
+  /** On a phone, and wherever pictures come slowly, he has a third of the triangles; before the glass he has them all. */
+  private get far() { return this.spot !== "glass" && (!this.tools.wide() || this.level > 1); }
+  private come() { const me = this.me; if (!me || (this.tools.wide() && this.level < 2)) return; if (this.far) { me.detail(false); return; } void theBody(me.body.name).then(() => { if (me === this.me && !this.far) me.detail(true); }, () => { /* the light one does as well */ }); }
   /** Something that goes on every picture until it says it is done. */
   private along(f: (dt: number) => boolean) { const it = { over: false, f }; this.walks.add(it); return it; }
   private readonly walks = new Set<{ over: boolean; f: (dt: number) => boolean }>();
@@ -150,7 +153,7 @@ export class Drawn implements World {
   }
   private turn = 0; private guest: Actor | null = null;
   private async call(look: Look): Promise<Actor | null> {
-    const d = drawn(look); try { const g = new Actor(this.stage.gl, await theBody(d.body), { body: d.body, dyes: d.dyes, face: d.face, worn: d.worn } as ConstructorParameters<typeof Actor>[2], this.stage.light, { lite: !this.tools.wide(), dye: this.tools.wide() ? 1024 : 512, face: this.tools.wide() ? 512 : 256, seed: look.seed % 97 }); g.headSize = HEAD; g.wind.set(0.7, 0, 0.1); return g; } catch { return null; }
+    const d = drawn(look); try { const g = new Actor(this.stage.gl, await theBody(d.body, !this.tools.wide()), { body: d.body, dyes: d.dyes, face: d.face, worn: d.worn } as ConstructorParameters<typeof Actor>[2], this.stage.light, { lite: !this.tools.wide(), dye: this.tools.wide() ? 1024 : 512, face: this.tools.wide() ? 512 : 256, seed: look.seed % 97 }); g.headSize = HEAD; g.wind.set(0.7, 0, 0.1); return g; } catch { return null; }
   }
   private begin() {
     const me = this.me!, home = new Vector3(...this.stand.at), { a } = this.now!; this.way?.end(); this.way = null; this.walks.clear(); this.job?.end(); this.keep?.clear(); void me.also(null); /* a hand that still waves */ me.root.position.copy(home); me.root.rotation.y = this.stand.yaw; this.see0 = "you"; this.still = 0; this.told2.clear();
@@ -266,7 +269,7 @@ export class Drawn implements World {
     stage.draw(); this.seen++; if (this.seen === 2) this.thin(); this.after(); if (this.due && !--this.due) this.o.onReady?.();
   }
   private after() {
-    const s = this.sky, st = this.stage; st.onPage(SUN, this.p2); s.sunX = this.p2.x; s.sunY = this.p2.y; s.up = clamp((st.spotY - 1.2) / 6.4); s.down = clamp((-st.spotY - 0.4) / 3); s.side = st.cam.position.x; this.o.onSky?.(s); for (const f of this.subs) f();
+    const s = this.sky, st = this.stage; st.onPage(SUN, this.p2); s.sunX = this.p2.x; s.sunY = this.p2.y; s.up = clamp((st.spotY - 1.2) / 6.4); s.down = clamp((-st.spotY - 0.4) / 3); s.side = st.cam.position.x; if (this.shown || this.corners.has(this.place)) this.o.onSky?.(s); /* until the land of this page is here the camera only guesses, and the sun would slide up and down again */ for (const f of this.subs) f();
   }
 }
 export { ground };
