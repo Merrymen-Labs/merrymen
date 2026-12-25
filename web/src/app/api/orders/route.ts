@@ -172,7 +172,7 @@ const agentFor = (req: Request, wallet: GrantPurpose) => (isHostedMode() ? hoste
  * hosted and self-hosted (perpsStoodDownBook).
  */
 const perpsStoodDown = (what: string) =>
-  perpsWalletRefused(`${what} ${perpsStoodDownBook(isHostedMode())} Kill all agents still stops it.`);
+  perpsWalletRefused(`${what} ${perpsStoodDownBook(isHostedMode())} “Stop all of mine” (/grant#permission-security) still stops it.`);
 
 /**
  * The primary key for this order, in this minute.
@@ -323,7 +323,7 @@ export async function POST(req: Request) {
   const ceiling = await ceilingFor(req, isHostedMode(), wallet);
   if (ceiling > 0 && order.usdgAmount > ceiling) {
     return NextResponse.json(
-      { error: `${order.usdgAmount} USDG is over your ${ceiling} USDG limit for a chat order. Raise it in Settings if you mean it.` },
+      { error: `${order.usdgAmount} USDG is over your ${ceiling} USDG limit for a chat order. Raise “One order from a chat” in Settings → How much if you mean it.` },
       { status: 400 },
     );
   }

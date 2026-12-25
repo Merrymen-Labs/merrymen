@@ -132,7 +132,7 @@ async function bundlerUrl(chainId: number): Promise<string | undefined> {
 
 const NO_BUNDLER = () => isHostedMode()
   ? "this deployment has no bundler configured"
-  : "this install has no bundler: add your Pimlico key in Settings, then try again";
+  : "this install has no bundler: add your Pimlico key in Settings → For experts, then try again";
 
 /**
  * Also the exact address used, whatever it is: on an owner's own install it may

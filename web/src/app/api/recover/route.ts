@@ -235,7 +235,7 @@ export async function POST(req: Request) {
     const bundlerUrl = installBundlerUrl(settings, chainId);
     if (!bundlerUrl) {
       return json(
-        { error: "recovery needs a bundler — add a free Pimlico key in Settings, then try again" },
+        { error: "recovery needs a bundler — add a free Pimlico key in Settings → For experts, then try again" },
         { status: 400 },
       );
     }
