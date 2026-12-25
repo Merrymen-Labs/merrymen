@@ -1080,7 +1080,7 @@ The ten figures are `FIELDS` (`[key, words]`), their limits `PERPS_NUM_BOUNDS` (
 
 ### The Solana hut: which hook does what
 
-Another wallet, on another chain, for SOL against USDG. It opens only where the app was given `solana`; without it the address leads Home and the server refuses every `/api/solana` request, so there is nothing to draw. It also needs the protected sign-in: ask `privyEnabled()` (`lib/privy-client`) first, else "Protected wallet sign-in must be configured before using Solana."
+Another wallet, on another chain, for SOL against USDG. It opens only where the app was given `solana`. Without it `/solana` is a page that does not exist (inside the app `hereOf` leads Home), and the server refuses every `/api/solana` request, so there is nothing to draw. It also needs the protected sign-in: ask `privyEnabled()` (`lib/privy-client`) first, else "Protected wallet sign-in must be configured before using Solana."
 
 | Piece | Hook | Drawn when | `key` |
 |---|---|---|---|
