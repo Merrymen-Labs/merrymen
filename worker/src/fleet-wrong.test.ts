@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { gather, OutsideView, outsideOf, together, USES, WRONG_WHY, wrongJson, wrongOf, WrongSince, type Wrong, type WrongList } from "./fleet-wrong";
+import { gather, OutsideView, outsideOf, readsBudget, together, USES, WRONG_WHY, wrongJson, wrongOf, WrongSince, type Wrong, type WrongList } from "./fleet-wrong";
 
 const T = 1_800_000_000;
 const row = (w: unknown) => ({ role: "orchestrator", beat_at: T, wrong: typeof w === "string" ? w : JSON.stringify(w) });
@@ -95,6 +95,9 @@ describe("what all agents say, as one list", () => {
   it("says what most of them use", () => {
     const uses = (chain: "house" | "public") => ({ wrong: [], uses: { chain } });
     assert.deepEqual(gather([uses("house"), uses("public"), uses("public")]).uses, { chain: "public" });
+    // What was read of the chain is a sum, and nothing when nobody counts it.
+    assert.equal(gather([{ wrong: [], uses: { chainReads: 1_500 } }, { wrong: [], uses: {} }, { wrong: [], uses: { chainReads: 700 } }]).uses.chainReads, 2_200);
+    assert.deepEqual([wrongOf(row({ v: 1, at: T, list: [], uses: { chainReads: -1 } }))!.uses, wrongOf(row({ v: 1, at: T, list: [], uses: { chainReads: "9" } }))!.uses], [{}, {}]);
     // Everything there is more than one of, also what is added later.
     const all = Object.fromEntries(Object.entries(USES).map(([k, v]) => [k, v[0]]));
     assert.deepEqual(gather([{ wrong: [], uses: all }]).uses, all);
@@ -125,4 +128,12 @@ it("SINCE WHEN is kept over a restart of whoever writes it, and over a moment in
   const late = new WrongSince();
   late.seed([down(T)], T);
   assert.equal(late.keep([down(T + 9_000)], T + 9_000)[0]!.since, T + 9_000, "a row that is hours old says nothing of now");
+});
+
+it("the chain reads of an hour have a budget: so many for each agent, or what the operator says", () => {
+  assert.equal(readsBudget(10, {}), 60_000);
+  assert.equal(readsBudget(0, {}), null, "nobody runs, nothing is expected");
+  assert.equal(readsBudget(10, { MERRYMEN_RPC_HOURLY_BUDGET: "250000" }), 250_000);
+  assert.equal(readsBudget(10, { MERRYMEN_RPC_HOURLY_BUDGET: "0" }), null);
+  assert.equal(readsBudget(10, { MERRYMEN_RPC_HOURLY_BUDGET: "much" }), 60_000);
 });

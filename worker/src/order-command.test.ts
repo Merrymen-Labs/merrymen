@@ -147,7 +147,7 @@ describe("the receipt says what the ledger says", () => {
     // somebody else's landed trade as the verdict on its own refusal. Cleared,
     // run and read inside the serialising chain.
     const fn = CODE.slice(CODE.indexOf("function processIntentReporting"), CODE.indexOf("async function processIntentLocked"));
-    assert.match(fn, /lastTradeOutcome = null;\s*\n\s*await processIntentLocked/);
+    assert.match(fn, /lastTradeOutcome = null;\s*\n\s*await homeFirst\(intent, \(\) => processIntentLocked\(/);
     assert.match(fn, /return lastTradeOutcome;/);
     assert.match(fn, /intentChain\.then\(step, step\)/);
     // And nothing reads the global straight after an await any more.

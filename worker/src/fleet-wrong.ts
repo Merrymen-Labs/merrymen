@@ -78,6 +78,8 @@ export interface Uses {
   brain?: (typeof USES)["brain"][number];
   /** Whole percent of the fleet's volume. */
   diskUsedPct?: number;
+  /** Chain reads of the last hour at addresses somebody pays for (rpc-meter.ts); of one agent, or of all of them. */
+  chainReads?: number;
 }
 
 export interface WrongList {
@@ -103,6 +105,7 @@ function usesOf(v: unknown): Uses {
   if (has(USES.model, u.model)) out.model = u.model;
   if (has(USES.brain, u.brain)) out.brain = u.brain;
   if (typeof u.diskUsedPct === "number" && Number.isInteger(u.diskUsedPct) && u.diskUsedPct >= 0 && u.diskUsedPct <= 100) out.diskUsedPct = u.diskUsedPct;
+  if (typeof u.chainReads === "number" && Number.isSafeInteger(u.chainReads) && u.chainReads >= 0) out.chainReads = u.chainReads;
   return out;
 }
 
@@ -207,7 +210,8 @@ export function gather(agents: ReadonlyArray<ReturnType<typeof outsideOf>>): Wro
     const why = most(e.words);
     return { what, level: RUNS_ON.has(why) ? "watch" : levelOf(e.n, agents.length), since: e.since, why, n: e.n };
   });
-  const uses: Record<string, string> = {};
+  const uses: Record<string, string | number> = {};
+  if (agents.some((a) => a.uses.chainReads !== undefined)) uses.chainReads = agents.reduce((n, a) => n + (a.uses.chainReads ?? 0), 0);
   for (const key of Object.keys(USES)) {
     const said = new Map([...used].filter(([k]) => k.startsWith(`${key}\n`)).map(([k, n]) => [k.slice(key.length + 1), n]));
     if (said.size > 0) uses[key] = most(said);
@@ -227,6 +231,21 @@ export function together(lists: ReadonlyArray<readonly Wrong[]>): Wrong[] {
   }
   const order = Object.keys(WRONG_WHY);
   return [...by.values()].sort((a, b) => (a.level === b.level ? order.indexOf(a.what) - order.indexOf(b.what) : a.level === "bad" ? -1 : 1));
+}
+
+/** Four times what a healthy agent asks the chain in an hour. */
+const READS_AN_AGENT_HOUR = 6_000;
+
+/**
+ * HOW MANY CHAIN READS AN HOUR ARE EXPECTED of the whole fleet, at the addresses
+ * somebody pays for: `MERRYMEN_RPC_HOURLY_BUDGET`, or so many for each agent. A
+ * plan for a month has been spent in days before, and the first sign of it was
+ * that the reads stopped. Null (the setting is 0, or nobody runs) says nothing.
+ */
+export function readsBudget(agents: number, env: Record<string, string | undefined> = process.env): number | null {
+  const said = env.MERRYMEN_RPC_HOURLY_BUDGET?.trim(), n = said ? Number(said) : NaN;
+  if (Number.isFinite(n) && n >= 0) return n === 0 ? null : n;
+  return agents > 0 ? agents * READS_AN_AGENT_HOUR : null;
 }
 
 /** The list for the log: which thing, how it is wrong, how many say so. The times are left out, so that it is the same line while it is the same trouble. */

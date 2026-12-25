@@ -20,12 +20,16 @@
  * It is also the seam. When the limiter arrives it goes here, and no call site
  * changes.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
+import { setMaxListeners } from "node:events";
 import { createPublicClient, http, type Chain, type Transport } from "viem";
+import { outside } from "./fleet-wrong";
 import { DECLINED_MARKER, QUOTA_MARKER, classifyRpcError, saysQuotaExhausted, type RpcErrorKind } from "./rpc-error";
 import { merrymenHome } from "./home";
 import { clearCooldown, publishCooldown, readCooldown } from "./rpc-cooldown";
 import {
   DEFAULT_LIMITS,
+  FIRST_LIMITS,
   adoptShared,
   begin,
   decide,
@@ -34,7 +38,7 @@ import {
   shouldPublish,
   type GovernorState,
 } from "./rpc-governor";
-import { PRIMARY_BUDGET_MS, endpointKey, failoverEndpoints, holdFor, transportUrl, verdictFor, type EndpointVerdict } from "./rpc-failover";
+import { ERROR_HOLD_MS, PRIMARY_BUDGET_MS, endpointKey, failoverEndpoints, holdFor, readReserves, transportUrl, verdictFor, type EndpointVerdict } from "./rpc-failover";
 
 interface MethodStat {
   calls: number;
@@ -132,6 +136,32 @@ export function metered(transport: Transport, label: string, told?: (error: unkn
   }) as Transport;
 }
 
+/** Is what runs now a sale, or the look at the market that decides about one? */
+const cannotWait = new AsyncLocalStorage<true>();
+
+/**
+ * READS THAT GO FIRST. A process scouts, prices and sells through one queue
+ * (rpc-governor.ts), and whoever asks last waits longest: a sale that asks
+ * twenty things one after the other then waits behind the scouting twenty
+ * times. What is read inside `run` is asked at `FIRST_LIMITS` instead, in
+ * requests of its own, and sits out a pause the endpoint asked for rather than
+ * giving up at it. Nothing else about a read changes.
+ */
+export const readFirst = <T>(run: () => T): T => cannotWait.run(true, run);
+
+/** Its own signal is what gives a call its own batch: viem collects by it. It never fires. */
+const FIRST = new AbortController().signal;
+setMaxListeners(0, FIRST);
+
+/** What goes first never shares a request with what can wait: a batch is held back as one. */
+function ownBatch(transport: Transport): Transport {
+  return ((opts) => {
+    const inner = transport(opts);
+    const ask = inner.request as (a: unknown, o?: { signal?: AbortSignal }) => Promise<unknown>;
+    return { ...inner, request: (args: unknown, o?: { signal?: AbortSignal }) => ask(args, cannotWait.getStore() ? { signal: FIRST, ...o } : o) };
+  }) as Transport;
+}
+
 /**
  * HOW MANY LOGICAL CALLS TRAVEL IN ONE HTTP REQUEST.
  *
@@ -178,7 +208,7 @@ const BATCH_WAIT_MS = 20;
  */
 export function chainRead(url: string | undefined, label = "read", limits: { timeoutMs?: number } = {}): Transport {
   const transport = metered(
-    http(url, {
+    ownBatch(http(url, {
       // viem's own 10s unless a caller says otherwise: an operator scan asks
       // for a whole account history in one eth_getLogs.
       ...(limits.timeoutMs === undefined ? {} : { timeout: limits.timeoutMs }),
@@ -305,7 +335,7 @@ export function chainRead(url: string | undefined, label = "read", limits: { tim
           throw e;
         }
       },
-    }),
+    })),
     label,
   );
   /**
@@ -313,8 +343,8 @@ export function chainRead(url: string | undefined, label = "read", limits: { tim
    *
    * Registered here because this is the one place that knows which chain the
    * client is for: viem hands the transport the client's `chain`, and the
-   * fallback is that chain's own default endpoint — never another chain's, and
-   * never a URL from configuration. See rpc-failover.ts.
+   * fallback is that chain's own default endpoint, after the reserves the
+   * operator names for that chain — never another chain's. See rpc-failover.ts.
    */
   return ((opts: Parameters<Transport>[0]) => {
     const chainDefault = opts?.chain?.rpcUrls.default.http[0];
@@ -328,7 +358,11 @@ export function chainRead(url: string | undefined, label = "read", limits: { tim
       // viem normalizes URLs before fetching (including a root trailing slash)
       // and moves Basic credentials into a header. Register that same URL.
       const primary = transportUrl(configured);
-      const next = off ? [primary] : failoverEndpoints(primary, chainDefault && transportUrl(chainDefault));
+      const open = chainDefault && transportUrl(chainDefault);
+      const reserves = off ? [] : reservesFor(opts?.chain?.id, primary);
+      const next = off ? [primary] : failoverEndpoints(primary, open, reserves);
+      if (primary === open) endpointFor(primary).kind = "public";
+      else if (open && next.includes(open)) endpointFor(open).kind = "public";
       const prior = routes.get(primary);
       // ONE URL, TWO CHAINS is a misconfiguration, and its fallback would be
       // whichever chain registered last. Ambiguity gets no fallback at all —
@@ -359,6 +393,58 @@ export function chainReadRpc(
   return (method, params) => client.request({ method, params } as never) as Promise<unknown>;
 }
 
+/** Once for each chain: an address in the settings that cannot be used. */
+const toldUnusable = new Set<string>();
+
+/** The operator's reserves for this chain, each of them yet to say that it is for it. */
+function reservesFor(chainId: number | undefined, primary: string): string[] {
+  const { urls, unusable, name } = readReserves(chainId);
+  if (unusable > 0 && !toldUnusable.has(name)) {
+    toldUnusable.add(name);
+    console.warn(`[rpc] ${unusable} address(es) in ${name} cannot be used: https only, without a name and password, three at most`);
+  }
+  return urls.filter((url) => {
+    if (url === primary) return false;
+    const ep = endpointFor(url);
+    // One address in the lists of two chains is wrong for one of them.
+    if (ep.kind === "reserve" && ep.chainId !== chainId) return false;
+    if (ep.kind !== "reserve") Object.assign(ep, { kind: "reserve", chainId, unproven: true });
+    return !ep.wrongChain;
+  });
+}
+
+/**
+ * A RESERVE SAYS WHICH CHAIN IT IS FOR before it is asked anything else. One
+ * for another chain would answer every question, and wrongly, so it leaves every
+ * route for good. One that does not answer now is asked again later.
+ */
+async function rightChain(ep: Endpoint): Promise<boolean> {
+  if (!ep.unproven) return true;
+  let said: unknown = null;
+  try {
+    const res = await fetch(ep.url, {
+      method: "POST", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(3_000),
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }),
+    });
+    const body = await bodyPrefix(res);
+    if (res.ok) said = (JSON.parse(body) as { result?: unknown }).result;
+  } catch {
+    // Not now.
+  }
+  if (typeof said !== "string" || !/^0x[0-9a-f]{1,12}$/i.test(said)) {
+    ep.downUntil = Date.now() + ERROR_HOLD_MS;
+    return false;
+  }
+  if (Number(said) === ep.chainId) {
+    ep.unproven = false;
+    return true;
+  }
+  ep.wrongChain = true;
+  for (const [url, route] of routes) routes.set(url, route.filter((u) => u !== ep.url));
+  console.warn(`[rpc] a reserve read RPC is for chain ${Number(said)} and not for ${ep.chainId}: it is not used. Check ${readReserves(ep.chainId).name}`);
+  return false;
+}
+
 /**
  * ONE HTTP REQUEST, GOVERNED — AND SENT WHERE IT WILL BE SERVED.
  *
@@ -377,9 +463,10 @@ export function chainReadRpc(
  * 2026-09-28 and every child was blind for days while the chain's own public
  * endpoint served normally. So a request the configured endpoint will not
  * serve — quota spent, key refused, rate-limited, 5xx, unreachable, too slow —
- * is sent to the chain's public endpoint instead (rpc-failover.ts says which,
- * and why only that one). Each endpoint has its own governor and its own shared
- * breaker file, so one refusing never stops the fleet asking the other.
+ * is sent to the next one instead: the operator's reserves, then the chain's
+ * public endpoint (rpc-failover.ts says which, and why only those). Each
+ * endpoint has its own governor and its own shared breaker file, so one refusing
+ * never stops the fleet asking the other.
  *
  * A REQUEST IS SENT TO AN ENDPOINT AT MOST ONCE. Moving a refused request to a
  * DIFFERENT endpoint is the point; sending it back into the one that refused
@@ -397,9 +484,10 @@ async function governedFetch(input: string | URL | Request, init?: RequestInit):
     // the only way to find out it has recovered — and it is what one endpoint
     // alone always did.
     if (!last && ep.downUntil > Date.now()) continue;
+    if (!(await rightChain(ep))) continue;
     // A breaker that is open on an endpoint with somewhere else to go is a
     // reason to go there, not a refusal. On the last one it declines, as before.
-    if (!(await admit(ep, !last))) continue;
+    if (!(await admit(ep, !last, init?.signal))) continue;
     let refused = false;
     let retryAfterMs: number | null = null;
     let verdict: EndpointVerdict = "answer";
@@ -413,6 +501,7 @@ async function governedFetch(input: string | URL | Request, init?: RequestInit):
         headers.delete("proxy-authorization");
         headers.delete("cookie");
       }
+      if (ep.kind !== "public") outside.uses({ chainReads: paidFor.add(callsIn(init?.body), Date.now()) });
       res = await fetch(ep.url, { ...init, headers, ...(i > 0 ? { credentials: "omit" as const } : {}), signal: last ? init?.signal : budgeted(init?.signal) });
       if (res.status === 429 || res.status === 503) {
         refused = true;
@@ -431,24 +520,66 @@ async function governedFetch(input: string | URL | Request, init?: RequestInit):
       if (refused) publishIfNew(ep);
     }
     if (res === null) {
+      if (last) nobodyServed();
       // viem's own deadline passed: the request is over, wherever it would go.
       if (last || init?.signal?.aborted) throw failure;
-      markDown(ep, i, "error", "unreachable or too slow");
+      markDown(ep, i, "error", "unreachable or too slow", route[i + 1]);
       continue;
     }
     if (verdict === "answer" || last) {
-      if (i > 0) failover.served += 1;
+      if (i > 0) failover[ep.kind === "reserve" ? "reserve" : "served"] += 1;
       else if (verdict === "answer" && res.ok) markUp(ep);
+      if (res.ok) servedBy(ep, endpointFor(route[0]!));
+      else if (verdict !== "answer") nobodyServed();
       return res;
     }
     // Refused, down or broken, with somewhere else to go: this request moves on
     // — and lets go of the answer it is not using, or its connection stays
     // tied up until the collector gets round to it.
     discard(res);
-    if (holdFor(verdict) > 0) markDown(ep, i, verdict, verdict === "down" ? downReason(res.status) : `HTTP ${res.status}`);
+    if (holdFor(verdict) > 0) markDown(ep, i, verdict, verdict === "down" ? downReason(res.status) : `HTTP ${res.status}`, route[i + 1]);
   }
-  // Unreachable: the last endpoint always returns or throws.
+  // The last endpoint returns or throws, unless it is a reserve that is no help.
+  nobodyServed();
   throw new Error(`${DECLINED_MARKER}: not sent — no endpoint to send it to`);
+}
+
+/** How many calls a request carries: what a provider counts, and bills. */
+const callsIn = (body: unknown): number => (typeof body === "string" ? Math.max(1, body.split('"jsonrpc":').length - 1) : 1);
+
+/** The calls of the last hour, in steps of five minutes. */
+export class LastHour {
+  private readonly steps = new Map<number, number>();
+  add(n: number, nowMs: number): number {
+    const step = Math.floor(nowMs / 300_000);
+    this.steps.set(step, (this.steps.get(step) ?? 0) + n);
+    let all = 0;
+    for (const [at, k] of this.steps) if (at <= step - 12 || at > step) this.steps.delete(at); else all += k;
+    return all;
+  }
+  forget(): void { this.steps.clear(); }
+}
+/** To an address somebody pays for: the operator's own and their reserves, not the chain's. */
+const paidFor = new LastHour();
+
+/** Nothing has been served since then, and so many requests have ended without an answer. */
+let blind: { since: number; n: number } | null = null;
+/** One refusal is noise at these endpoints, and a minute without a single answer is not. */
+const BLIND_AFTER_MS = 60_000;
+
+/** For the heartbeat (fleet-wrong.ts): who answers now. A request that only stepped aside for one refusal says nothing. */
+function servedBy(ep: Endpoint, first: Endpoint): void {
+  blind = null;
+  if (ep !== first && first.downSince === null) return;
+  outside.uses({ chain: ep.kind });
+  if (ep === first) outside.well("chain");
+  else outside.wrong("chain", "on-reserve");
+}
+function nobodyServed(): void {
+  blind = { since: blind?.since ?? Date.now(), n: (blind?.n ?? 0) + 1 };
+  if (blind.n < 3 || Date.now() - blind.since < BLIND_AFTER_MS) return;
+  outside.uses({ chain: "none" });
+  outside.wrong("chain", "unreadable");
 }
 
 /** The configured endpoint's share of viem's deadline, when there is a fallback to hand the rest to. */
@@ -531,6 +662,12 @@ interface Endpoint {
   downSince: number | null;
   /** Why, in words safe to log. */
   downWhy: string | null;
+  /** Whose it is: the operator's first choice, one they named to stand in, or the chain's own. */
+  kind: "house" | "reserve" | "public";
+  /** Of a reserve: the chain it was named for, whether it has yet to say so itself, and whether it said another. */
+  chainId?: number;
+  unproven?: boolean;
+  wrongChain?: boolean;
 }
 
 const LIMITS = DEFAULT_LIMITS;
@@ -543,12 +680,12 @@ const endpoints = new Map<string, Endpoint>();
  */
 const routes = new Map<string, string[]>();
 /** HTTP requests a fallback served since the last summary. */
-const failover = { served: 0, since: Date.now() };
+const failover = { served: 0, reserve: 0, since: Date.now() };
 
 function endpointFor(url: string): Endpoint {
   let ep = endpoints.get(url);
   if (!ep) {
-    ep = { url, key: endpointKey(url), state: freshState(Date.now()), sharedSeen: { until: null, at: 0 }, downUntil: 0, downSince: null, downWhy: null };
+    ep = { url, key: endpointKey(url), state: freshState(Date.now()), sharedSeen: { until: null, at: 0 }, downUntil: 0, downSince: null, downWhy: null, kind: "house" };
     endpoints.set(url, ep);
   }
   return ep;
@@ -561,7 +698,7 @@ function endpointFor(url: string): Endpoint {
  * Position in the route is what an operator needs: the configured endpoint,
  * or a fallback.
  */
-function markDown(ep: Endpoint, position: number, verdict: EndpointVerdict, why: string): void {
+function markDown(ep: Endpoint, position: number, verdict: EndpointVerdict, why: string, next?: string): void {
   const now = Date.now();
   ep.downUntil = Math.max(ep.downUntil, now + holdFor(verdict));
   ep.downWhy = why;
@@ -569,7 +706,7 @@ function markDown(ep: Endpoint, position: number, verdict: EndpointVerdict, why:
   ep.downSince = now;
   const who = position === 0 ? "the configured read RPC" : `read fallback #${position}`;
   console.warn(
-    `[rpc] ${who} is unavailable (${why}) — reading from the chain's public RPC instead; ` +
+    `[rpc] ${who} is unavailable (${why}) — reading from ${next && endpointFor(next).kind === "reserve" ? "a reserve" : "the chain's public RPC"} instead; ` +
       `asking it again in ${Math.round(holdFor(verdict) / 1000)}s`,
   );
 }
@@ -609,18 +746,29 @@ function publishIfNew(ep: Endpoint): void {
  *
  * `canSkip`: there is another endpoint to try. Then an open breaker answers
  * false — go there — instead of declining the request outright.
+ *
+ * WHAT GOES FIRST (`readFirst`) is paced faster, and at the last endpoint it
+ * waits the pause out for as long as its caller does: one sale's one request
+ * rebuilds no burst, and a sale that gives up at a pause of a second is lost for
+ * a whole tick.
  */
-async function admit(ep: Endpoint, canSkip: boolean): Promise<boolean> {
+async function admit(ep: Endpoint, canSkip: boolean, signal?: AbortSignal | null): Promise<boolean> {
+  const first = cannotWait.getStore() === true, pace = first ? FIRST_LIMITS : LIMITS;
   for (;;) {
     const now = Date.now();
     ep.state = adoptShared(ep.state, shared(ep, now), now, LIMITS);
-    const d = decide(ep.state, now, LIMITS);
+    const d = decide(ep.state, now, pace);
     if (d.act === "send") {
-      ep.state = begin(ep.state, now, LIMITS);
+      ep.state = begin(ep.state, now, pace);
       return true;
     }
     if (d.act === "refuse") {
       if (canSkip) return false;
+      if (first && signal && !signal.aborted) {
+        await new Promise((r) => setTimeout(r, Math.min(d.ms, 250)));
+        continue;
+      }
+      nobodyServed();
       // THE MARKER, NOT THE WORDS. This message used to say "Too Many
       // Requests", so `classifyRpcError` filed every request the breaker
       // declined as one the ENDPOINT had refused. The meter then reported 93%
@@ -649,6 +797,10 @@ export function resetGovernorForTest(): void {
   // Routes too: they are registered when a client is built, so a case builds
   // its clients after this — and must not inherit a previous case's route.
   routes.clear();
+  toldUnusable.clear();
+  paidFor.forget();
+  blind = null;
+  failover.reserve = 0;
   failover.served = 0;
   failover.since = Date.now();
 }
@@ -689,11 +841,12 @@ export function rpcSummaryLines(): string[] {
   // reads and the quota line above never fires — so the fleet could run on the
   // chain's public endpoint for a month with nobody knowing the house one had
   // stopped. This line is how they find out, every window it is happening.
-  if (failover.served > 0) {
+  if (failover.served + failover.reserve > 0) {
     const secs = Math.max(1, Math.round((Date.now() - failover.since) / 1000));
     const why = [...endpoints.values()].map((e) => e.downWhy).find((w): w is string => !!w);
+    const by = [[failover.served, "the chain's public RPC"], [failover.reserve, "a reserve"]] as const;
     out.push(
-      `[rpc:failover] ${failover.served} request(s) in ${secs}s served by the chain's public RPC` +
+      `[rpc:failover] ${by.filter(([n]) => n > 0).map(([n, who]) => `${n} request(s) in ${secs}s served by ${who}`).join(" and ")}` +
         (why ? ` — the configured read RPC is unavailable: ${why}` : " — the configured read RPC refused or failed them"),
     );
   }
@@ -714,6 +867,7 @@ export function resetRpcMeters(): void {
     m.byMethod.clear();
   }
   failover.served = 0;
+  failover.reserve = 0;
   failover.since = Date.now();
 }
 

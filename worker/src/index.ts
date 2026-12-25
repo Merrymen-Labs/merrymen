@@ -31,7 +31,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { grantTrencher, TRENCHER_VAULT_ABI } from "../../packages/core/src/trencher-vault";
 import { DISCOVERY_SLICE, TrencherPoolCache, discoverTrencherUniverse, regularEntryPools } from "./trencher-discovery";
 import { buildTrencherCalls, checkTrencherCalls, verifyTrencherCustody } from "./venues/trencher-vault";
-import { chainRead, resetRpcMeters, rpcSummaryLines } from "./rpc-meter";
+import { chainRead, readFirst, resetRpcMeters, rpcSummaryLines } from "./rpc-meter";
 import { runShadowComparison, shadowEnabledFor, shadowLine } from "./reconcile-shadow";
 import { transferBudgetRefusal } from "./transfer-budget";
 import {
@@ -9412,11 +9412,14 @@ async function main() {
    */
   const liveTrades = createLiveTrades();
   let intentChain: Promise<unknown> = Promise.resolve();
+  /** What brings money home reads the chain before whatever this process is scouting (rpc-meter.ts `readFirst`). */
+  const homeFirst = <T>(intent: TradeIntent, run: () => T): T =>
+    active && bringsHome(intent, active.limits, lastHeldLegs) ? readFirst(run) : run();
   function processIntent(intent: TradeIntent, equityUsdg: bigint, equityKnown = true): Promise<void> {
     return liveTrades.run(() => {
       const run = intentChain.then(
-        () => processIntentLocked(intent, equityUsdg, equityKnown),
-        () => processIntentLocked(intent, equityUsdg, equityKnown),
+        () => homeFirst(intent, () => processIntentLocked(intent, equityUsdg, equityKnown)),
+        () => homeFirst(intent, () => processIntentLocked(intent, equityUsdg, equityKnown)),
       );
       // The chain must never hold a rejection, or the next waiter inherits it.
       intentChain = run.catch(() => {});
@@ -9475,7 +9478,7 @@ async function main() {
     const step = async () => {
       return unlessLate(notAfterMs, Date.now, async () => {
         lastTradeOutcome = null;
-        await processIntentLocked(intent, equityUsdg, equityKnown);
+        await homeFirst(intent, () => processIntentLocked(intent, equityUsdg, equityKnown));
         return lastTradeOutcome;
       });
     };
@@ -12689,7 +12692,7 @@ async function main() {
 
     // Pool TWAPs for the feedless tokens land BEFORE anything reads a price, so
     // positions, equity, paper fills and the strategy all see the same map.
-    await mergePoolPrices(market.prices, agentId);
+    await readFirst(() => mergePoolPrices(market.prices, agentId));
 
     // Feed prices land BEFORE the book read so paper valuation uses this tick's px.
     lastPrices = market.prices;
@@ -12871,7 +12874,7 @@ async function main() {
       const classRows = classVaultAddr ? await classPositions(agentId) : [];
       const classUnread: string[] = classRows === null ? ["class"] : [];
 
-      const [bal, posRead, classRead] = await Promise.all([
+      const [bal, posRead, classRead] = await readFirst(() => Promise.all([
         readAccountBalances(client, grant.smartAccount),
         readPositions(client, grant.smartAccount, watchTokens, market.prices),
         classVaultAddr && classRows
@@ -12899,7 +12902,7 @@ async function main() {
               ] as `0x${string}`[],
             )
           : Promise.resolve({ balances: new Map<string, bigint>(), unread: classUnread }),
-      ]);
+      ]));
       balances = bal;
       positions = posRead.positions;
       missingPrice = posRead.missingPrice;
@@ -12913,7 +12916,7 @@ async function main() {
         // WHOLE read when any one row failed, and every Trencher agent with one
         // unreadable coin held the tick: no exit on anything. A failed row is
         // now per token, in custodyRead.unreadBalances, like the account's.
-        const custodyRead = await readPositions(client,vault,watchTokens,market.prices);
+        const custodyRead = await readFirst(() => readPositions(client,vault,watchTokens,market.prices));
         autoTrenchBalances = new Map(custodyRead.balances);
         // A coin whose ACCOUNT row failed is held at an unknown size, so the
         // vault half alone must not seed its basis (unread-held.ts strips it

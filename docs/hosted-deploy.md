@@ -750,6 +750,15 @@ script itself: no npm and no `sh -c` on the start path.
   is deleted when the disk is full, so that sales, stops and heartbeats can still
   be written, and made again when there is room. Never delete an agent's
   `merrymen.db` to make room: its journal is nowhere else.
+- **The chain's read addresses:** a read the configured one will not serve goes
+  to your reserves (`MERRYMEN_RPC_MAINNET_RESERVE`, `MERRYMEN_RPC_TESTNET_RESERVE`
+  on the orchestrator: up to three `https://…` addresses with commas between
+  them, each with its key in the address), then to the chain's own public one. A
+  reserve is asked which chain it is for before anything is read from it. What an
+  agent needs to sell is read before what it scouts. The calls to addresses you
+  pay for are counted: more than 6,000 an hour for each agent, or than
+  `MERRYMEN_RPC_HOURLY_BUDGET` for the whole fleet (`0` for no limit to report),
+  is said as an `[alert]` line and in the heartbeat; nothing is held back for it.
 - **The language model:** a host that refuses the bill, the key or the model is
   left alone for ten minutes, one that answers nothing for one minute from the
   second time on and longer each time after that; until then an agent hears the

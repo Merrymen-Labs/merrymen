@@ -7,7 +7,7 @@
  */
 
 import { createPublicClient, http, parseAbi, type PublicClient } from "viem";
-import { chainRead } from "./rpc-meter";
+import { chainRead, readFirst } from "./rpc-meter";
 import {
   CASH,
   CHAINLINK_ABI,
@@ -156,7 +156,10 @@ export async function readMarketSafety(): Promise<MarketSafety> {
   // written — so a busy provider read as a dead worker and the orchestrator
   // SIGKILLed a process that was working. 14.6% of ticks died that way, and
   // every death fed the restart loop that caused the rate limiting.
-  const [block, pausedResults, feedResults] = await Promise.all([
+  //
+  // Asked before whatever the same process is scouting (`readFirst`): every stop
+  // and every exit of this tick waits for it.
+  const [block, pausedResults, feedResults] = await readFirst(() => Promise.all([
     mainnet.getBlock({ blockTag: "latest" }).catch(() => null),
     mainnet
       .multicall({
@@ -173,7 +176,7 @@ export async function readMarketSafety(): Promise<MarketSafety> {
         ),
       })
       .catch(() => null),
-  ]);
+  ]));
 
   const now = Math.floor(Date.now() / 1000);
 

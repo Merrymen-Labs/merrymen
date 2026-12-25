@@ -48,7 +48,7 @@ import { redactUrls } from "./redact-urls";
 import { chainReadRpc } from "./rpc-meter";
 import { commitOf, heartbeatClock, heartbeatCounts, lastShutdownOf, readFleetHeartbeats, writeFleetHeartbeat, type FleetSnapshot, type HeartbeatCounts, type LastShutdown } from "./fleet-heartbeat";
 import { WorkersDown } from "./fleet-down";
-import { gather, levelOf, outsideOf, together, wrongLine, WrongSince, type Wrong, type WrongList } from "./fleet-wrong";
+import { gather, levelOf, outside, outsideOf, readsBudget, together, wrongLine, WrongSince, type Wrong, type WrongList } from "./fleet-wrong";
 import { recoveryCommandRefused, writeRecoveryCommandBarrier } from "./recovery-command-barrier";
 import { repairHistoricalFills } from "./history-fill-repair";
 import { makeConductor, type Conductor, type RosterMember } from "./groupchat/conductor";
@@ -9527,7 +9527,7 @@ const STEPS_THAT_COUNT: ReadonlySet<string> = new Set([
 /** A step that failed once is tried again on the next pass; owners notice what has not worked for a few. */
 const STEP_BAD_AFTER_SEC = 3 * 60;
 const wrongSince = new WrongSince();
-let wrongSeeded = false, wrongSaid = "";
+let wrongSeeded = false, wrongSaid = "", readsOver = false;
 
 /**
  * THE FLEET'S OWN DISK (disk-watch.ts). Made at the first look: the home is
@@ -9552,7 +9552,7 @@ export function setDiskWatchForTest(watch: DiskWatch | null): void {
  * numbers, never whose agent it is; the log above names those.
  */
 function fleetWrongNow(nowSec: number): WrongList {
-  const said = gather([...children.keys()].map((t) => outsideOf(childBeat(t))));
+  const said = gather([...children.keys()].map((t) => outsideOf(childBeat(t)))), mine = outside.report();
   const own: Wrong[] = [], room = disk().report();
   if (room.state !== "ok") own.push({ what: "disk", level: room.buysWait || room.state === "full" ? "bad" : "watch", since: room.since, why: room.state });
   const down = haltRequested() ? [] : workersDown.look((t) => workerUp(t, nowSec), nowSec);
@@ -9580,7 +9580,19 @@ function fleetWrongNow(nowSec: number): WrongList {
   if (still && still.ms >= STILL_MS) {
     own.push({ what: "step", level: still.ms >= STEP_BAD_AFTER_SEC * 1000 ? "bad" : "watch", since: nowSec - Math.round(still.ms / 1000), why: "still" });
   }
-  return { list: wrongSince.keep(together([own, said.list]), nowSec), uses: room.usedPct === null ? said.uses : { ...said.uses, diskUsedPct: room.usedPct } };
+  // What this process itself has met outside, after what its agents say of the same thing.
+  const later: Wrong[] = mine.wrong.map((w) => ({ ...w, level: "watch" }));
+  const chainReads = (said.uses.chainReads ?? 0) + (mine.uses.chainReads ?? 0), budget = readsBudget(children.size);
+  const over = budget !== null && chainReads > budget * (readsOver ? 0.9 : 1);
+  if (over) later.push({ what: "chain", level: "watch", since: nowSec, why: "over-budget" });
+  if (over && !readsOver) {
+    log(`[alert] ${chainReads} chain reads in the last hour at the addresses we pay for; ${budget} are expected of ${children.size} agent(s) (MERRYMEN_RPC_HOURLY_BUDGET). A plan for a month is spent early like this: look at the [rpc:read] lines for who asks so much`);
+  }
+  readsOver = over;
+  return {
+    list: wrongSince.keep(together([own, said.list, later]), nowSec),
+    uses: { ...said.uses, ...(chainReads > 0 ? { chainReads } : {}), ...(room.usedPct === null ? {} : { diskUsedPct: room.usedPct }) },
+  };
 }
 
 /** One beat. Throws to the clock, which says so once; a fleet it cannot read is still a beat. */
