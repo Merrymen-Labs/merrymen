@@ -63,6 +63,10 @@ test("a small remark gives way to a sentence, and a sentence nobody recorded get
   let letters = 0; babble("Nobody has ever said this!", { pace: 0.05, onSyllable: () => { letters++; } }); await wait(500); assert.equal(e.heard.length, n, "somebody was heard only just now"); assert.ok(letters >= 5, "it is written all the same");
 });
 
+test("a laugh that is on its way is not pushed aside by the small sound for a sentence nobody recorded", async () => {
+  const { e } = await start(); await ready(); utter("giggle"); babble("Nobody has ever said this!", { pace: 0.05 }); await wait(400); assert.deepEqual(names(), ["giggle"]);
+});
+
 test("somebody nobody has heard for a while lets out one small sound with a new sentence, and only one", async () => {
   const { e } = await start(); await ready(); babble("Nobody has ever said this!", { pace: 0.05 }); await wait(500); assert.deepEqual(names(), ["oh"]);
 });

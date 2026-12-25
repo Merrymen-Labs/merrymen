@@ -40,7 +40,7 @@ export function speaker(body: Body) { if (body === who) return; if (who) hush();
 /** A sound without a word: a laugh, a yell, a sigh. `hit`: in so many seconds it bursts, and the breath before that comes earlier. `idle`: nobody asked for it, so it is soft, gives way, and is not made for an empty chair. True when it will be heard. */
 export function utter(name: Utter, o: { hit?: number; body?: Body; idle?: boolean } = {}): boolean {
   if (o.idle && performance.now() - touchedAt > THERE_MS) return false;
-  const p = may(), body = o.body ?? who, x = p && engine(); if (!p || !x || !body) return false; if (x.state === "running") return p.utter(body, name, o); if (o.idle) return false;
+  const p = may(), body = o.body ?? who, x = p && engine(); if (!p || !x || !body) return false; if (x.state === "running") { const will = p.utter(body, name, o); if (will) heardAt = performance.now(); return will; } if (o.idle) return false;
   const asked = performance.now(); try { void x.resume().then(() => { if (x.state === "running" && performance.now() - asked < 180 && !must()) p.utter(body, name, o); }, () => undefined); } catch { /* it stays quiet */ } return false;
 }
 /** The first sign of life, a moment after somebody has switched sound on: as soon as there is a voice. */
