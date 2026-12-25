@@ -364,7 +364,7 @@
  "Earlier permissions on {a} are revoked on-chain. Transaction: {b}. Your wallet and withdrawal access are kept.",
  "Could not confirm this action. Your wallet was kept.",
  "A Perps wallet is not renewed from this screen. Nothing was stopped or signed.",
- "Close or recover your Trencher vault positions and cash before removing or changing this permission. Your current key has not been replaced.",
+ "There are still coins or dollars in your launch vault. Sell them or take the money out first. Your permission has not been changed.",
  "The verified Trencher deployment is unavailable; your existing permission has not been replaced.",
  "Could not refresh your trading settings. Retry when settings are available.",
  "Earlier permissions were revoked, but a replacement was not activated.",

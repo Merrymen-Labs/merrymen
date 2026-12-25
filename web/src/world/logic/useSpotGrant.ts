@@ -1104,7 +1104,7 @@ export function useSpotGrant({ onAccountChanged, ask }: {
             client.readContract({address:priorTrencher.vault,abi:TRENCHER_VAULT_ABI,functionName:"tokens"}),
             client.readContract({address:CASH.USDG,abi:erc20Abi,functionName:"balanceOf",args:[priorTrencher.vault]}),
           ]);
-          if (held.length || cash > 0n) throw new Error("Close or recover your Trencher vault positions and cash before removing or changing this permission. Your current key has not been replaced.");
+          if (held.length || cash > 0n) throw new Error("There are still coins or dollars in your launch vault. Sell them or take the money out first. Your permission has not been changed.");
         }
       }
       if (autonomousTrencher && !TRENCHER_FACTORY) throw new Error("The verified Trencher deployment is unavailable; your existing permission has not been replaced.");

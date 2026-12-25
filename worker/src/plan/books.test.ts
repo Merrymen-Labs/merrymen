@@ -61,7 +61,7 @@ describe("a payment for the agent, in the books", () => {
     const flows = all<{ direction: string; amount_usdg: number; source: string; tx_hash: string }>("SELECT direction, amount_usdg, source, tx_hash FROM flows ORDER BY id");
     assert.deepEqual(flows.map((f) => [f.direction, f.amount_usdg, f.source, f.tx_hash]), [["in", 100, "chain-log", IN.transactionHash], ["out", 15, "chain-log", PAID.transactionHash]]);
     assert.equal(await store.getNetContributionsUsdg(ACCOUNT), 85);
-    assert.deepEqual(paymentOf({ ...PAID, address: PLAN_TOKEN, topics: [...PAID.topics] as string[] }, [PLAN]), { txHash: PAID.transactionHash, logIndex: 2, account: ACCOUNT, paidTo: PLAN, amountRaw: 15_000_000n, block: 100 });
+    assert.deepEqual(paymentOf({ ...PAID, address: PLAN_TOKEN, topics: [...PAID.topics] as string[], blockNumber: "0x64", logIndex: "0x2" }, [PLAN]), { txHash: PAID.transactionHash, logIndex: 2, account: ACCOUNT, paidTo: PLAN, amountRaw: 15_000_000n, block: 100 });
   });
 
   it("does not trip the loss brake, and a real loss of the same size does", async () => {

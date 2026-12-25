@@ -1,5 +1,5 @@
 /**
- * WHAT A NEW AGENT IS ALLOWED TODAY: `{ level, asOf, why }`.
+ * WHAT A NEW AGENT IS ALLOWED TODAY: `{ level, asOf, why }`, and what one costs, `plan`, only while the house asks a flat price.
  *
  * Asked before anybody signs in, so that nobody is told "it will trade for
  * real" by a page that cannot know. It reads no session and is the same for
@@ -11,6 +11,7 @@ import { NextResponse } from "next/server";
 import { isHostedMode } from "@merrymen/core";
 import { withReadDb } from "@/lib/ledger";
 import { openingFrom, openingHere, openingUnread, type Opening } from "@/lib/opening";
+import { offerPart } from "@/lib/plan-answer";
 import { walletNotSupported } from "@/lib/route-guard";
 import { PART_MS, tooLate, whileItAnswers } from "@/lib/within";
 import { readFleetHeartbeats } from "../../../../../worker/src/fleet-heartbeat";
@@ -31,11 +32,11 @@ export async function GET(req: Request) {
       opening = await whileItAnswers(PART_MS, withReadDb(async (db) => openingFrom(db ? await readFleetHeartbeats(db, Math.floor(Date.now() / 1000)) : []), "spot"), tooLate);
     } catch {
       return NextResponse.json(
-        { ...openingUnread, error: "What a new agent may do today could not be read. Try again in a moment.", code: "opening-unread" },
+        { ...openingUnread, ...offerPart(), error: "What a new agent may do today could not be read. Try again in a moment.", code: "opening-unread" },
         { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "5" } },
       );
     }
   }
   // An answer nobody had is not kept: the next visitor asks again.
-  return NextResponse.json(opening, { headers: { "Cache-Control": opening.level === "unknown" ? "no-store" : CACHE } });
+  return NextResponse.json({ ...opening, ...offerPart() }, { headers: { "Cache-Control": opening.level === "unknown" ? "no-store" : CACHE } });
 }

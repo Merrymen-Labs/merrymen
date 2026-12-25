@@ -11,6 +11,7 @@ import { edgeAbove } from "./front";
 import First from "./index";
 import Visitor from "./visitor";
 import { FIRST_KEY, type Kept } from "./kept";
+import { FIRST } from "./words";
 
 let page: Awaited<ReturnType<typeof open>> | null = null; afterEach(async () => { await page?.done(); page = null; });
 const answer = (url: string) => (url.includes("/api/opening") ? json({ level: "observe", asOf: 0, why: "held" }) : url.includes("/api/theses") ? json({ source: "sqlite", theses: [trade()] }) : null);
@@ -29,7 +30,9 @@ describe("what the server sent of the first visit", () => {
     const p = await first("/create", {}, kept({ step: "connect" })); assert.match(p.html, /Here is yours\./); assert.match(p.text(), /Connect, so Ember stays yours\./); assert.deepEqual(p.broken, []); assert.equal(now().className, "fi-page is-next"); assert.equal(step(), "connect");
   });
   it("gives way to the page that the address names", async () => {
-    const p = await first("/create#connect", {}, kept({ step: "meet" })); assert.match(p.text(), /Connect, so Ember stays yours\./); assert.equal(step(), "connect"); assert.deepEqual(p.broken, []);
+    const p = await first("/create#connect", {}, kept({ step: "number" })); assert.match(p.text(), /Connect, so Ember stays yours\./); assert.equal(step(), "connect"); assert.deepEqual(p.broken, []); await p.done();
+    // They only looked at Ember and kept nobody: no name is put into their mouth.
+    const q = await first("/create#connect", {}, kept({ step: "meet" })); assert.ok(q.text().includes(FIRST.cHeadAny)); assert.doesNotMatch(q.text(), /Ember/); assert.equal(step(), "connect"); assert.deepEqual(q.broken, []);
   });
   it("says one moment to whoever has a login, until it is known what they have, and the page that follows just stands there", async () => {
     const p = await first("/create", { reading: true }, kept({ step: "number" })); assert.match(p.html, /One moment\./); assert.doesNotMatch(p.html, /Here is yours/); assert.equal(now().className, "fi-page"); assert.equal(step(), "number"); assert.deepEqual(p.broken, []);
@@ -45,6 +48,22 @@ describe("what the server sent of the first visit", () => {
 describe("whoever comes from another page of the app", () => {
   it("finds the page where they were at once, without the first one in between", async () => {
     page = await open("/create", First, {}, { answer, before: kept({ step: "connect" }) }); assert.match(page.text(), /Connect, so Ember stays yours\./); assert.equal(now().className, "fi-page"); assert.equal(step(), "connect");
+  });
+});
+
+describe("whoever comes in by the board with Connect on it", () => {
+  const HAS: Standing = { signedIn: true, status: { exists: true }, owner: "found" }, where = () => window.location.pathname + window.location.hash;
+  it("finds the way in at once, for those who were here before and for those who were not", async () => {
+    page = await open("/create#connect", First, {}, { answer }); assert.ok(page.text().includes(FIRST.cHeadAny)); assert.ok(page.find(FIRST.cEmail) ?? page.find(FIRST.cWallet), "the way in itself"); assert.doesNotMatch(page.text(), /Welcome back|stays yours|Here is yours/); await page.press(FIRST.cMeet); assert.match(page.text(), /Here is yours\./);
+  });
+  it("is brought home when one is there already, and is not told that they have one", async () => {
+    page = await open("/create#connect", First, {}, { answer }); await page.become({ reading: true }); assert.match(page.text(), /One moment\./); await page.become(HAS); assert.equal(where(), "/home"); assert.doesNotMatch(page.text(), /You already have/);
+  });
+  it("is told so when they had met another one here: it is not theirs, and nothing is lost", async () => {
+    page = await open("/create#connect", First, {}, { answer, before: kept({ step: "connect" }) }); await page.become(HAS); assert.match(page.text(), /You already have one\./); assert.equal(window.location.pathname, "/create");
+  });
+  it("is told so as well at the address of the first visit, when they were signed in before", async () => {
+    page = await open("/create", First, HAS, { answer }); assert.match(page.text(), /You already have one\./); assert.equal(window.location.pathname, "/create");
   });
 });
 

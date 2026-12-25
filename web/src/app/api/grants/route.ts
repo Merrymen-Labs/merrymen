@@ -44,6 +44,7 @@ import { checkCanonicalWall, type WallVerdict } from "@/lib/canonical-wall";
 import { privyTokenOf, verifyPrivyToken } from "@/lib/privy";
 import { withReadDb } from "@/lib/ledger";
 import { readAgentEnergy } from "@/lib/agent-energy";
+import { ownPart, type OwnPlan } from "@/lib/plan-answer";
 import { DAY_UNREAD, readDaySpending, type DaySpending } from "@/lib/day-spending";
 import { readLastAccount, type LastAccount } from "@/lib/last-account";
 import { LOCAL, type Asker } from "@/lib/own-agent";
@@ -223,6 +224,8 @@ export interface AgentStatus {
    * never as a balance of 0 that sends somebody to buy what they already hold.
    */
   energy?: EnergyStatus | null;
+  /** Hosted, Spot, and only while the house asks a flat price per agent (plan-answer.ts): paid until when. */
+  plan?: OwnPlan;
   /**
    * THE LAST 24 HOURS AS THE DAY'S LIMITS COUNT THEM (lib/day-spending.ts):
    * real money only, landed and still on its way told apart. Spot only.
@@ -248,7 +251,7 @@ export interface AgentStatus {
  *   null when not said or unreadable, never an empty book.
  * - no `energy`: a Perps wallet buys none (its paper wall is empty, D5).
  */
-export interface PerpsWalletStatus extends Omit<AgentStatus, "grant" | "energy"> {
+export interface PerpsWalletStatus extends Omit<AgentStatus, "grant" | "energy" | "plan"> {
   grant?: PublicGrantView;
   perps?: PerpsReport | null;
 }
@@ -1363,7 +1366,7 @@ export async function GET(req: Request) {
   const nowSec = Math.floor(Date.now() / 1000);
   const heartbeat = heartbeatOf(hostedTenant !== undefined, wallet, account);
   const recoveryUnread = Symbol("unread");
-  const [held, told, energy, day, tick, recovery] = await Promise.all([
+  const [held, told, energy, day, tick, recovery, plan] = await Promise.all([
     within<Shared<{ balances: GrantBalances; at: number }>>(left(OUTSIDE_MS), balancesOf.get(`${grant.chainId}:${account}`), () => ({ value: null, ageMs: 0, state: "unread" })),
     whileItAnswers(left(), heartbeat, () => NO_HEARTBEAT),
     // ENERGY IS READ ON ITS OWN, not with the heartbeat's row. That one is asked
@@ -1389,6 +1392,8 @@ export async function GET(req: Request) {
           () => recoveryUnread,
         )
       : null,
+    // Without a flat price this is empty at once and reads nothing.
+    wallet === "spot" && hostedTenant ? ownPart(hostedTenant, async (work, late) => await whileItAnswers(left(), work, late)) : {},
   ]);
   // The one part an answer cannot do without: whether this agent is held.
   if (recovery === recoveryUnread) {
@@ -1419,6 +1424,7 @@ export async function GET(req: Request) {
     energy,
     ...(day ?? {}),
     ...(hostedTenant ? { recovery } : {}),
+    ...plan,
   };
   if (wallet === "spot") return statusResponse(status);
 

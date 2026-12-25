@@ -35,7 +35,7 @@ export function useCoinNames(asked: readonly { label: string; address?: string }
   return (label, address) => {
     if (label === "vault") return { name: say("savings"), own: false }; if (!ADDRESSY.test(label)) return { name: label, own: false };
     // What could not be read is named by the ends of its address alone.
-    const id = addressOf(address) ?? [...books.keys()].find((k) => short(k) === label.toLowerCase()); if (!id) return { name: label, own: false };
+    const id = addressOf(address ?? asked.find((a) => a.label === label)?.address) ?? [...books.keys()].find((k) => short(k) === label.toLowerCase()); if (!id) return { name: label, own: false };
     const known = books.get(id); return known ? { name: known, own: false } : said[id] ? { name: said[id]!, own: true } : { name: label, own: false };
   };
 }

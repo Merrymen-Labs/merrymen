@@ -35,7 +35,7 @@ function trencher(coins: Candidate[], over: Partial<TrencherDeps> & { bought?: n
 test("a coin nothing speaks against is bought, and with the savings off so is one they would leave alone", async () => {
   const fine = trencher([coin(1)]);
   const { intents, idle } = await fine.tick();
-  assert.deepEqual(intents.map((i) => [i.kind, "buyToken" in i ? i.buyToken : null, i.notionalUsdg]), [["swap", at(1), 2_500_000n]]);
+  assert.deepEqual(intents.map((i) => [i.kind, "buyToken" in i ? i.buyToken : null, "notionalUsdg" in i ? i.notionalUsdg : null]), [["swap", at(1), 2_500_000n]]);
   assert.equal(idle, undefined);
   const hours = coin(2, { ageSec: 3 * 3_600, poolFee: 10_000 });
   assert.equal((await trencher([hours], { off: true, bought: 40, network: null }).tick()).intents.length, 1);

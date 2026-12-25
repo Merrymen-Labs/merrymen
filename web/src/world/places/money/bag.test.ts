@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { bagOf, endedWord, exact, noteWord, pictureOf, saidOf, unreadName, whyStuck } from "./bag";
+import { bagOf, endedWord, exact, noteWord, onceMore, pictureOf, saidOf, stuckWord, unreadName, whyStuck } from "./bag";
 import { NOTHING_LEFT } from "../../logic/may-have-gone";
 import { ownName, short } from "./names";
 import { cleaned, whereOf } from "./pay";
@@ -24,7 +24,21 @@ describe("may it say all", () => {
     ["a vault's past is not complete", { classVaults: [{ vault: "0x1", version: 1, note: "3 of this vault's own log entries could not be decoded by this build, so its history is incomplete — update before trusting this list", holdings: [] }] } as Partial<Look>, none],
     ["the launch vault holds coins", {}, { state: "holds", coins: 2, usdg: 0 }], ["the launch vault could not be read", {}, { state: "unread" }], ["nobody has looked there yet", {}, { state: "reading" }],
   ];
+  const inLaunch = (vault: string | null, unreadable: string[] = []) => ({ newCoinVault: { vault, note: null, holdings: vault ? [{ token: "0x2", symbol: "FROG", amount: "9" }] : [] }, unreadable }) as Partial<Look>;
+  not.push(["nobody could find the launch vault", inLaunch(null, ["the vault for new coins"]), none], ["one coin in it could not be read", inLaunch("0x1", ["PEPE in the vault for new coins"]), none]);
   for (const [why, more, launch] of not) it(`not while ${why}`, () => assert.equal(bagOf(look(more), launch).all, false));
+});
+
+describe("what lies in the launch vault", () => {
+  const coins = (n: number) => Array.from({ length: n }, (_, i) => ({ token: `0x${i}`, symbol: `C${i}`, amount: "1.50" })), of = (n: number, more: Partial<Look> = {}) => bagOf(look({ newCoinVault: { vault: "0x1", note: null, holdings: coins(n) }, ...more } as Partial<Look>), { state: "holds", coins: 3, usdg: 1 });
+  it("goes along, and what the page read by itself no longer counts", () => { const b = of(2); assert.deepEqual([b.fresh.map((t) => [t.coin, t.n]), b.goes.length, b.launch.state, b.all, b.steps], [[["C0", "1.5"], ["C1", "1.5"]], 1, "none", true, 2]); });
+  it("one that could not be found is one line, and not a coin nobody could read as well", () => { const b = bagOf(look({ newCoinVault: { vault: null, note: "no answer", holdings: [] }, unreadable: ["the vault for new coins", "PEPE"] } as Partial<Look>), none); assert.deepEqual([b.launch.state, b.unread, b.fresh], ["unread", ["PEPE"], []]); });
+  it("there is none: nothing is said; nobody looked: what the page read stands", () => { assert.equal(bagOf(look({ newCoinVault: null } as Partial<Look>), { state: "holds", coins: 3, usdg: 1 }).launch.state, "none"); assert.equal(bagOf(look(), { state: "holds", coins: 3, usdg: 1 }).launch.state, "holds"); });
+  it("so many transactions, as the engine makes them", () => {
+    const engine = readFileSync(new URL("../../../../../worker/src/recover.ts", import.meta.url), "utf8"); assert.match(engine, /const MOST_LEGS = 60;/); assert.match(engine, /const MOST_BACK = 20;/);
+    assert.equal(bagOf(look(), none).steps, 1); assert.deepEqual([1, 20, 21, 45].map((n) => of(n).steps), [2, 2, 3, 4]); assert.equal(of(3, { classHoldings: [{ token: "0x9", symbol: "GRUB", amount: "1" }] } as Partial<Look>).steps, 3);
+  });
+  it("a coin that lies in both places is one disc in the picture", () => { const p = pictureOf(bagOf(look({ balances: [{ symbol: "FROG", address: "0x0", amount: "1" }], newCoinVault: { vault: "0x1", note: null, holdings: coins(2) } } as unknown as Partial<Look>), none)); assert.deepEqual(p.goes.map((d) => d.id), ["0x0", "0x1", "eth"]); });
 });
 
 describe("the engine's remarks", () => {
@@ -34,7 +48,7 @@ describe("the engine's remarks", () => {
     }
   });
   it("and one that nobody foresaw is shown as it is, not swallowed", () => assert.deepEqual(noteWord("the coin charges a tax on every transfer"), { text: "the coin charges a tax on every transfer" }));
-  it("what could not be read has a name", () => { for (const [label, key] of [["ETH", "uEth"], ["gas price", "uFee"], ["vault value", "uSavings"], ["class vault factory 0xabc", "uVault"], ["class vault", "uVault"], ["the account", "uAccount"]] as const) assert.deepEqual(unreadName(label), { word: key }); assert.deepEqual(unreadName("PEPE"), { coin: "PEPE" }); });
+  it("what could not be read has a name", () => { for (const [label, key] of [["ETH", "uEth"], ["gas price", "uFee"], ["vault value", "uSavings"], ["class vault factory 0xabc", "uVault"], ["class vault", "uVault"], ["the account", "uAccount"]] as const) assert.deepEqual(unreadName(label), { word: key }); assert.deepEqual(unreadName("PEPE"), { coin: "PEPE" }); assert.deepEqual(unreadName("the vault for new coins"), { word: "uLaunch" }); assert.deepEqual(unreadName("PEPE in the vault for new coins"), { word: "uLaunchCoin", coin: "PEPE" }); });
 });
 
 describe("why it didn't go", () => {
@@ -43,8 +57,16 @@ describe("why it didn't go", () => {
     assert.equal(whyStuck("the following reason: paused."), "paused"); assert.equal(whyStuck("it would not move"), "it would not move");
   });
   it("no reason is no reason, and nothing is made up", () => { for (const r of ['The contract function "transfer" reverted with the following signature: 0x3ee5aeb5', "execution reverted", "", "the following reason: 0x"]) assert.equal(whyStuck(r), null); });
+  it("the engine's own reasons are said in our words: it can come next time, or it doesn't let itself be moved", () => {
+    const engine = readFileSync(new URL("../../../../../worker/src/recover.ts", import.meta.url), "utf8"), at = "It is still in the vault 0x7a1f2b9c4d5e6f708192a3b4c5d6e7f8091a2b3c.";
+    for (const [reason, word] of [["this coin does not let itself be moved out of the vault. ", "stuckNo"], ["this coin does not let itself be moved: the chain turned it back, operation 0xabc. ", "stuckNo"], ["it turns back every operation it is part of, so the rest goes without it. It is still in your account.", "stuckNo"], ["the vault for new coins did not give it back (this relay only carries withdrawals). Take money out once more for it. ", "stuckLater"], ["one operation moves 60 tokens at most. It is still in your account: take money out once more for it.", "stuckLater"], ["it has left the vault, but your account does not show it yet. Take money out once more for it.", "stuckLater"], ["the vault sweep did not go through: busy. Your tokens are still in that vault — rerun this command.", "stuckLater"]] as const) {
+      assert.deepEqual(stuckWord(reason + at), { word }, reason); assert.equal(onceMore(reason), word === "stuckLater"); assert.ok(MONEY[word].length > 10);
+    }
+    for (const words of ["does not let itself be moved out of the vault", "does not let itself be moved: ", "turns back every operation it is part of", "Take money out once more for it.", "take money out once more for it.", "rerun this command."]) assert.ok(engine.includes(words), words);
+    assert.deepEqual([stuckWord("it would not move"), stuckWord("execution reverted")], [{ text: "it would not move" }, { word: "noReason" }]);
+  });
   it("a try that ended early says that nothing went to that address, and never that nothing moved at all", () => {
-    for (const [error, key] of [["recovery UserOp reverted on-chain: 0xabc", "chainNo"], ["refusing to continue: the class vault sweep you approved failed (timed out). The account sweep has NOT been attempted, so nothing has moved. Your tokens are still in the vault.", "vaultNo"]] as const) {
+    for (const [error, key] of [["recovery UserOp reverted on-chain: 0xabc", "chainNo"], ["refusing to continue: the class vault sweep you approved failed (timed out). The account sweep has NOT been attempted, so nothing has moved. Your tokens are still in the vault.", "vaultNo"], ["a first step was sent, operation 0xabc, and no answer has come yet. Nothing has left your account and nothing else was sent. Open recovery again in a few minutes.", "vaultNo"]] as const) {
       const w = endedWord(error); assert.equal(w?.say, key); assert.ok(NOTHING_LEFT.some((start) => error.startsWith(start)), "only what the careful list knows"); assert.match(`${MONEY[w!.say]} ${MONEY[w!.why]}`, /Nothing went to that address/); assert.doesNotMatch(`${MONEY[w!.say]} ${MONEY[w!.why]}`, /nothing (has )?moved|still in the vault/i);
     }
     assert.equal(endedWord("the site would not issue a recovery ticket"), null);

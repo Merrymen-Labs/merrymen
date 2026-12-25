@@ -5,11 +5,11 @@ import { formatEther } from "viem";
 import { Address, Art, Fold, Gold, Plate, Receipt, Say, Why } from "../../kit";
 import type { SweepRes } from "../../logic/useRecover";
 import { useWords } from "../../words";
-import { endedWord, exact, saidOf, unreadName, whyStuck } from "./bag";
+import { endedWord, exact, onceMore, saidOf, stuckWord } from "./bag";
 import { Boards, Golds, Line } from "./bits";
 import { clock } from "./figures";
 import type { NameOf } from "./names";
-import { Amount } from "./out-bag";
+import { Amount, useCalled } from "./out-bag";
 import { MONEY } from "./words";
 
 /** The ETH that went along. Only the way through this browser says it, and it is the settled figure. */
@@ -23,17 +23,18 @@ export function Signing() {
 export function Gone({ res, nameOf, atMs, explorer, trades, more, onMore, onStop }: {
   res: SweepRes; nameOf: NameOf; atMs: number; explorer: string | null; /** The agent is still at work. */ trades: boolean; /** Another vault waits for its own turn. */ more: boolean; onMore: () => void; onStop: () => void;
 }) {
-  const say = useWords("money", MONEY), left = (res.skipped ?? []).map((l) => { const w = unreadName(l.symbol, nameOf); return "word" in w ? say(w.word) : w.coin; }), eth = etherOf(res), tx = explorer && res.txHash ? `${explorer}/tx/${res.txHash}` : undefined;
+  const say = useWords("money", MONEY), called = useCalled(nameOf), eth = etherOf(res), tx = explorer && res.txHash ? `${explorer}/tx/${res.txHash}` : undefined;
+  const left = res.skipped ?? [], next = left.filter((l) => onceMore(l.reason)), never = left.filter((l) => !onceMore(l.reason)), names = (of: typeof left) => [...new Set(of.map((l) => called(l.symbol)))].join(", "), again = more || next.length > 0;
   return <>
     <div role="status"><Say>{say("gone")}</Say></div>
     <Receipt state="done" label={say("gone")} lines={[{ t: clock(atMs), text: say(tx ? "onChain" : "goneShort"), href: tx }]}>
       <p className="mny-back-to">{say("goneTo")}</p><Address value={res.to} label={say("goneTo")} copy={false} />
       {(res.balances.length > 0 || eth) && <ul className="mny-goes">{(res.balances as { symbol: string; amount: string; address?: string }[]).map((b, i) => <li key={i}><span translate="no">{nameOf(b.symbol, b.address).name}</span><Amount n={exact(b.amount)} /></li>)}{eth && <li><span>{say("eth")}</span><Amount n={eth} /></li>}</ul>}
     </Receipt>
-    {left.length > 0 && <Line art="box">{say("leftBehind", { names: left.join(", ") })}</Line>}
-    {more && <><Why>{say("moreVault")}</Why><Boards><Plate onPress={onMore}>{say("again2")}</Plate></Boards></>}
+    {never.length > 0 && <Line art="box">{say("leftBehind", { names: names(never) })}</Line>}{next.length > 0 && <Line art="box">{say("nextTime", { names: names(next) })}</Line>}
+    {more && <Why>{say("moreVault")}</Why>}{again && <Boards><Plate onPress={onMore}>{say("again2")}</Plate></Boards>}
     {trades && <Why>{say.with("mayTrade", { stop: <Gold small onPress={onStop}>{say("leftStop")}</Gold> })}</Why>}
-    {more ? <Golds><Gold href="/money">{say("toMoney")}</Gold></Golds> : <Boards><Plate href="/money">{say("toMoney")}</Plate></Boards>}
+    {again ? <Golds><Gold href="/money">{say("toMoney")}</Gold></Golds> : <Boards><Plate href="/money">{say("toMoney")}</Plate></Boards>}<Exactly words={left.map((s) => `${s.symbol}: ${s.reason}`)} />
   </>;
 }
 
@@ -42,9 +43,9 @@ function Exactly({ words }: { words: readonly string[] }) { const say = useWords
 const Page = ({ say: title, why, children }: { say: string; why: ReactNode; children: ReactNode }) => <><div role="alert"><Say>{title}</Say><Why>{why}</Why></div>{children}</>;
 /** Not one coin let itself be moved, or there was none left. */
 export function Still({ res, nameOf, onAgain }: { res: SweepRes; nameOf: NameOf; onAgain: () => void }) {
-  const say = useWords("money", MONEY), left = res.skipped ?? [], called = (label: string) => { const w = unreadName(label, nameOf); return "word" in w ? say(w.word) : w.coin; };
-  return <Page say={say("still")} why={say(left.length ? "stillWhy" : "stillNone")}>
-    {left.length > 0 && <ul className="mny-whys">{left.map((s, i) => { const why = whyStuck(s.reason); return <li key={i}><b translate="no">{called(s.symbol)}</b> {why ? <span translate="no">{why}</span> : say("noReason")}</li>; })}</ul>}
+  const say = useWords("money", MONEY), left = res.skipped ?? [], called = useCalled(nameOf), why = !left.length ? "stillNone" : left.some((s) => onceMore(s.reason)) ? "stillLater" : "stillWhy";
+  return <Page say={say("still")} why={say(why)}>
+    {left.length > 0 && <ul className="mny-whys">{left.map((s, i) => { const w = stuckWord(s.reason); return <li key={i}><b translate="no">{called(s.symbol)}</b> {"word" in w ? say(w.word) : <span translate="no">{w.text}</span>}</li>; })}</ul>}
     <Boards><Plate onPress={onAgain}>{say("lookAgain")}</Plate></Boards><Golds><Gold href="/money">{say("toMoney")}</Gold></Golds><Exactly words={left.map((s) => `${s.symbol}: ${s.reason}`)} /></Page>;
 }
 /** The answer got lost on the way. Nobody sends twice before somebody has looked. */

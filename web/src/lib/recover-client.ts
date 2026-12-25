@@ -65,6 +65,8 @@ export interface BrowserWallet {
   chainId: number;
   /** Addresses the grant covers, used as the sweep list. */
   grantTokens?: readonly string[];
+  /** Where the vault for new coins is found: the one a permission names, or the factory that knows it. Absent: nobody looks there. */
+  newCoinVault?: { vault?: string | null; factory?: string | null };
 }
 
 /**
@@ -186,6 +188,7 @@ export async function planFromBrowser(w: BrowserWallet): Promise<BrowserPlan> {
     // fails loudly instead of sweeping a stranger's empty account.
     expectedSmartAccount: w.smartAccount,
     extraTokens: grantExtraTokens(w.grantTokens),
+    newCoinVault: w.newCoinVault,
   })) as RecoverPlan;
   return { ...plan, needsGas: plan.gasWei === 0n };
 }
@@ -225,6 +228,7 @@ export async function sweepFromBrowser(
     to,
     expectedSmartAccount: w.smartAccount,
     extraTokens: grantExtraTokens(w.grantTokens),
+    newCoinVault: w.newCoinVault,
     ...(approvedClass
       ? {
           approvedClass: { ...approvedClass, destination: to },

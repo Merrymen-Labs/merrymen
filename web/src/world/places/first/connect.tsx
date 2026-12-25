@@ -18,13 +18,14 @@ import { FIRST } from "./words";
 export function Connect({ name, back, signer, onDone, onMeet }: { name: string; /** They said that they have one already. */ back: boolean; /** Signed in, but the wallet that signs is not in this browser: the same way in brings it. */ signer: boolean; onDone: () => void; onMeet: (() => void) | null }): ReactNode {
   const say = useWords("first", FIRST), done = () => { announceSignedIn(); onDone(); };
   return <>
-    <Say size="m">{signer ? say("dSigner") : back || !name ? say("cHeadBack") : say("cHead", { name })}</Say>
-    {privyEnabled() ? <WithPrivy onDone={done} back={back || signer} why={say(signer ? "dSignerWhy" : back ? "cWhyBack" : "cWhy")} onMeet={signer ? null : onMeet} /> : <><WithWallet onDone={done} />{onMeet ? <Back onMeet={onMeet} /> : null}</>}
+    <Say size="m">{signer ? say("dSigner") : back ? say("cHeadBack") : !name ? say("cHeadAny") : say("cHead", { name })}</Say>
+    {privyEnabled() ? <WithPrivy onDone={done} back={back || signer} why={say(signer ? "dSignerWhy" : back ? "cWhyBack" : !name ? "cWhyAny" : "cWhy")} onMeet={signer ? null : onMeet} met={back || !!name} /> : <><WithWallet onDone={done} />{onMeet ? <Back onMeet={onMeet} met={back || !!name} /> : null}</>}
     {signer ? <p className="fi-golds"><Gold small href="/grant">{say("dPermission")}</Gold></p> : null}
   </>;
 }
 
-function Back({ onMeet }: { onMeet: () => void }) { const say = useWords("first", FIRST); return <p className="fi-golds"><Gold small onPress={onMeet}>{say("vBack")}</Gold></p>; }
+/** Back to the one they met. Whoever came straight to this page has met nobody yet, and is asked over. */
+function Back({ onMeet, met }: { onMeet: () => void; met: boolean }) { const say = useWords("first", FIRST); return <p className="fi-golds"><Gold small onPress={onMeet}>{say(met ? "vBack" : "cMeet")}</Gold></p>; }
 /** While something is going on, the page stays as high as it was before: the hill lies still under the words that change on it. */
 function Hold({ on, children }: { on: boolean; children: ReactNode }): ReactNode {
   const ref = useRef<HTMLDivElement>(null), high = useRef(0), least = on ? high.current : 0;
@@ -35,7 +36,7 @@ const Line = ({ children }: { children: ReactNode }) => <p className="fi-text">{
 /** What is happening right now, said when it changes. */
 const Now = ({ children }: { children: ReactNode }) => <div className="fi-now" role="status" aria-live="polite">{children ? <p>{children}</p> : null}</div>;
 
-function WithPrivy({ onDone, back, why, onMeet }: { onDone: () => void; back: boolean; why: string; onMeet: (() => void) | null }) {
+function WithPrivy({ onDone, back, why, onMeet, met }: { onDone: () => void; back: boolean; why: string; onMeet: (() => void) | null; met: boolean }) {
   const say = useWords("first", FIRST), s = usePrivySignIn({ onDone }), [way, setWay] = useState<"email" | "x" | null>(null);
   if (s.start === "loading") return <><Line>{why}</Line><div className="fi-two"><Plate disabled>{say("cEmail")}</Plate><Plate disabled>{say("cX")}</Plate></div><Now>{say("cStarting")}</Now></>;
   if (s.start === "stuck") return <>
@@ -54,7 +55,7 @@ function WithPrivy({ onDone, back, why, onMeet }: { onDone: () => void; back: bo
     {s.canStartOver ? <div className="fi-one"><Aside disabled={s.phase === "resetting"} onPress={() => void s.startOver()}>{say("cOver")}</Aside></div> : null}
     </Hold>
     {s.choosing && !back ? <div className="fi-fold"><Fold label={say("cQHave")}><Why>{say("cAHave")}</Why></Fold></div> : null}
-    {s.choosing && onMeet ? <Back onMeet={onMeet} /> : null}
+    {s.choosing && onMeet ? <Back onMeet={onMeet} met={met} /> : null}
   </>;
 }
 

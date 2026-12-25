@@ -19,6 +19,8 @@ export const NOTHING_LEFT = [
   "this owner controls ",
   "refusing to recover: ",
   "refusing to continue: the class vault sweep you approved failed",
+  // and while it still brings coins out of a vault into the account
+  "a first step was sent, operation ",
   "refusing to sweep: ",
   // the chain took it and refused it
   "recovery UserOp reverted on-chain: ",

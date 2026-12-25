@@ -13,8 +13,8 @@ export const STOP = {
   me: "me",
   allRight: "All right",
   sellFirst: "Sell first",
-  vault: "{coins} coins are in the launch vault. From here, only {name} can sell them.",
-  vaultOne: "1 coin is in the launch vault. From here, only {name} can sell it.",
+  vault: "{coins} coins are in the launch vault. Taking money out brings them along.",
+  vaultOne: "1 coin is in the launch vault. Taking money out brings it along.",
   /** The same hill, opened by the word: nothing counts, the button decides. */
   ask: "Stop {name}?",
   sending: "Sending your stop.",

@@ -28,7 +28,7 @@ const PICS: Record<View, { s: Pic; l: Pic; m?: Pic }> = {
   path: { s: { src: new URL("./art/path-s.webp", import.meta.url).href, wide: 2.505, at: 1.253, low: 0.623, px: [852, 918] }, l: { src: new URL("./art/path-l.webp", import.meta.url).href, wide: 3.05, at: 1.525, low: 0.71, px: [1400, 1308] } },
   field: { s: { src: new URL("./art/field-s.webp", import.meta.url).href, wide: 4.549, at: 2.275, low: 0.569, px: [1392, 1078] }, l: { src: new URL("./art/field-l.webp", import.meta.url).href, wide: 4.55, at: 2.275, low: 0.569, px: [1400, 1428] } },
 };
-const VIEWS: Record<string, View> = { "market/coin": "coin", "agents/agent": "alone", "agents/now": "path", "agents/ranking": "field" };
+const VIEWS: Record<string, View> = { "market/coin": "coin", "agents/agent": "alone", "agents/now": "path", "agents/ranking": "field", "agents/yard": "field" };
 const viewOf = (h: Here): View => VIEWS[`${h.place}/${h.page}`] ?? h.place;
 const useIt = typeof window === "undefined" ? useEffect : useLayoutEffect;
 

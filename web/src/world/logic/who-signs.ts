@@ -25,6 +25,10 @@ export interface KnownAccount {
   owner?: string;
   grantTokens?: readonly string[];
   binding?: { version?: string } | null;
+  /** With these a permission names the vault for new coins (`grantTrencher`). */
+  grantFeatures?: readonly string[];
+  trencherVaultAddress?: string;
+  trencherFactoryAddress?: string;
 }
 
 /**

@@ -76,7 +76,7 @@ export const AGENTS = {
   howGap: "Buys stock tokens while their market is closed and sells when it reopens.",
   howEven: "Keeps its basket evenly weighted, trimming whatever grows to dominate it.",
   howDip: "Waits for a pullback in the names it watches before it buys.",
-  howNew: "Trades newly launched coins through a risk filter, and tries to sell when one condition breaks.",
+  howNew: "Buys memecoins that many people trade and that cost little to trade, at most two a day, and sells them by rules of its own.",
   aModel: "a language model", howModel: "Reads the market and decides each trade with a language model.", howModelBy: "Reads the market and decides each trade with {model}.", howModelVia: "Reads the market and decides each trade with {model}, by way of {provider}.",
   pSomebodyElsePays: "somebody else pays its network fees",
   pEverybodyCanSee: "Everybody can see its trade sizes, its gains and losses in dollars, what it holds and how much, and its name among the holders on the page of each coin it holds. Its return and the percentage of each trade are public either way.",
@@ -98,4 +98,29 @@ export const AGENTS = {
   oBought: "Bought {what}", oSold: "Sold {what}", oHeld: "Held {what}", oBuying: "Buying {what}", oSelling: "Selling {what}", oHolding: "Holding {what}", oTriedBuy: "Tried to buy {what}", oTriedSell: "Tried to sell {what}", oTriedHold: "Meant to hold {what}", oWouldBuy: "Would buy {what}", oWouldSell: "Would sell {what}", oWouldHold: "Would hold {what}", oWaiting: "Waiting on {what}", oStillWaiting: "Still waiting on {what}", oWrote: "Wrote about {what}",
   oWaits: "Waiting", oWrites: "Wrote", oPut: "Put spare cash away", oTook: "Took spare cash back",
   fold: "Practice: {all}", foldMore: "{names} and {n} more", foldBuy: "{n} buy", foldBuys: "{n} buys", foldSale: "{n} sale", foldSales: "{n} sales", foldTry: "{n} try", foldTries: "{n} tries",
+} as const;
+
+/** EVERY WORD OF THE YARD. A book of its own, so that nothing else here waits for its translation. That all of this happens on paper is said once, under the heading. */
+export const YARD = {
+  word: "The yard", title: "The yard", wait: "One moment.", ask: "Which way beats a coin?",
+  how: "These ways trade on paper only, beside {n} coin-flippers who buy at the same moments with the same money. Real money may come only after four hoops.",
+  howSome: "These ways trade on paper only, beside coin-flippers who buy at the same moments with the same money. Real money may come only after four hoops.",
+  // the ways, and how each of them buys
+  list: "What {usd} became, way by way", nothing: "Buying nothing", beat: "the line to beat", flag: "{name}: {usd}",
+  trencher: "The hunt as it was", thrift: "The hunt as it is now", fall: "After a sharp fall", learner: "A program that learned", flip: "A coin-flip",
+  trencherIs: "It buys the hottest coins, however new, up to ten a day, as an agent on the hunt did before.", thriftIs: "The hunt of today's agents: coins at least a week old, in pools with a small fee, at most two a day.", fallIs: "It buys a coin that fell by a fifth within an hour and is still falling.", learnerIs: "A program that was taught once, on past prices, picks the coin.", flipIs: "Chance picks the coin.",
+  ahead: "ahead of {n} of {of}", aheadNot: "not compared yet", noFigure: "What it has now could not be read.", passed: "{n} of 4 hoops",
+  trades1: "1 trade", trades: "{n} trades", days1: "1 day", days: "{n} days", facts: "{trades} in {days}, {usd} each.", factsDays: "{trades} in {days}.", factsNone: "No trade is over yet.", open1: "1 is open now.", open: "{n} are open now.",
+  // its days as land
+  curve: "What {usd} became", told: "From {start} on {from} to {usd} on {to}.", toldFlips: "Nine in ten coin-flippers ended between {low} and {high}, the one in the middle at {mid}.", then: "{usd} on {day}", thenFlips: "{usd} on {day}. Nine in ten coin-flippers between {low} and {high}.",
+  mist: "9 in 10 coin-flippers: {low} to {high}", coin: "The one in the middle: {mid}", noCurve: "There is no day to draw yet.",
+  // the four hoops
+  hoops: "Four hoops", long: "Long enough", luck: "Not just luck", flips: "Ahead of the coins", rest: "Without its best three", through: "through", notThrough: "not through yet", notAsked: "not asked yet", sure: "sure to {n}%", unsure: "not sure yet", of: "{n} of {of}",
+  asked: "Asked on {day}, and again every {n} days.", askedPlain: "Asked every {n} days.",
+  // where it stands: one sentence
+  sLost: "No real money: so far it has lost money.", sPlain: "No real money yet.", sNew: "No real money yet: the four questions are asked every {n} days.", sAgain: "No real money yet: the four questions are asked again every {n} days.", sUnread: "No real money yet: not all of the four answers could be read.",
+  sDays: "No real money yet: it has traded for {n} of the {of} days it needs.", sTrades: "No real money yet: it has made {n} of the {of} trades it needs.", sBoth: "No real money yet: it needs {days} days and {trades} trades.", sLong: "No real money yet: it has not traded for long enough.",
+  sLuck: "No real money yet: its gain could be luck.", sFlat: "No real money yet: it has gained nothing so far.", sAhead: "No real money yet: it is ahead of {n} of {of} coin-flippers and needs {need}.", sFlips: "No real money yet: too many coin-flippers did as well.",
+  sRest: "No real money yet: without its three best trades it would have lost {usd}.", sRestGone: "No real money yet: without its three best trades nothing is left of its gain.", sMay: "It came through all four. It may ask for real money now, and only an owner can say yes.",
+  look: "Last look {when}.", coins1: "1 coin could be bought then.", coins: "{n} coins could be bought then.",
 } as const;

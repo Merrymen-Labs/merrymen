@@ -2255,18 +2255,17 @@ Under each of them, small: "I have a recovery key". It is the same page with `by
 | `smartAccount`, `fromSignIn`, `fromKey` | `string \| undefined`, `boolean` twice | Which account, whole. `fromSignIn`, `fromKey`: nobody named it, it was worked out from the sign-in or from the key, so "A coin you added yourself may be missing here." |
 | `balances` | `{ symbol, amount }[]` | What lies in the account |
 | `classHoldings`, `classVault` | `{ token, symbol, amount }[]`, address or null | What lies in a separate vault and leaves with this press. The vault is emptied into the account first, then the account: two transactions |
+| `newCoins`, `newCoinVault` | `{ token, symbol, amount, note? }[]`; `{ vault, note, holdings }`, null or undefined | What lies in the vault for new coins and leaves with this press too: into the account first, twenty coins to a transaction. `newCoinVault` null: there is none. Its `vault` null: nobody could find out, "I couldn't look there". Undefined: nobody looked (Perps, the test network, an own install that doesn't say), so read it yourself and name it under "Not in this bag" |
 | `otherVaults` | the same, by vault | What lies in yet another vault. **Not in this bag.** Afterwards, once more |
 | `classVaults` | each with `note` | Draw every `note` that is there |
 | `ethLeg` | `{ recoverable, reserve } \| null` | ETH that goes, ETH that stays to pay for it |
 | `unreadable` | `string[]` | What could not be read, **also beside balances**: "I couldn't read {names}. That is not zero." |
-| `empty`, `blind` | `boolean` | Everything was read and there is nothing; or nothing was found and something could not be read. Only `empty` may say "This account is empty.", and only without `openError`. With `fromSignIn`: "Nothing at the account this sign-in owns." With `fromKey`: "Nothing at the account this key owns." |
+| `empty`, `blind` | `boolean` | Everything was read and there is nothing; or nothing was found and something could not be read. (Where only the vault for new coins could not be read, the ETH of the account may still go: neither of the two.) Only `empty` may say "This account is empty.", and only without `openError`. With `fromSignIn`: "Nothing at the account this sign-in owns." With `fromKey`: "Nothing at the account this key owns." |
 | `needsGas` | `boolean` | No ETH to pay for it. No bow: the whole address with Copy, and Look again (`check`) |
 | `chainId`, `setChainId`, `activeChain`, `MAINNET`, `TESTNET` | | The network, for experts. It counts only where nothing names the account |
 | `chainExplorer` | `string \| null` | Where to look things up: `{chainExplorer}/address/…`, `/tx/…`. Use this one, not `explorer` |
 
 **Who is told a key.** Only an install of one's own, after it has said that it is one, and then the same key for the look and for the send. On a site for many the browser looks and signs by itself, and the key is in no request. While nobody has answered, a press asks who this is, without the key. Do not send it anywhere from a drawing.
-
-What an agent's launch vault holds is not part of this look and does not leave with it. Name it under "Not in this bag", from its own read.
 
 **Returns: the send**
 
@@ -2283,10 +2282,10 @@ What an agent's launch vault holds is not part of this look and does not leave w
 | Afterwards | Say |
 |---|---|
 | `busy === "sweeping"` | "Signing." We are not told when it is sent, so do not draw a second step. Up to a minute |
-| `result.txHash` | "Gone to {whole address}" with `result.balances`, the link, and `result.skipped` by name: they stayed |
+| `result.txHash` | "Gone to {whole address}" with `result.balances`, the link, and `result.skipped` by name: they stayed. A `reason` with "Take money out once more for it" is one that can come next time: offer that. The others don't let themselves be moved |
 | `result.txHash === null` | "**Nothing moved.** Every coin refused to be sent. It is all still here.", with each `skipped[].reason` |
 | `error && unsure` | "I don't know if it went. **Look before you try again**", the account on the chain, and Look again. No bow until then |
-| `error && !unsure` | `error`, "Nothing was sent." |
+| `error && !unsure` | `error`, "Nothing was sent." With "a first step was sent, operation …": nothing has left the account, coins of a vault are on their way into it. Look again in a few minutes |
 
 It is sent once. After a send that went, or for `otherVaults`, mount it anew.
 
