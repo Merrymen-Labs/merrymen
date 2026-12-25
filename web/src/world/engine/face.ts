@@ -123,11 +123,22 @@ export class Face {
     if (v.sweat > 0.05) { const x = this.eye.l[0] + 92 * u, y = this.eye.l[1] - 58 * u + 14 * u * v.sweat; g.globalAlpha = clamp(v.sweat); g.fillStyle = "#c9edff"; g.strokeStyle = L.line; g.lineWidth = 4.5 * u; g.beginPath(); g.moveTo(x, y - 28 * u); g.quadraticCurveTo(x + 20 * u, y + 2 * u, x + 12 * u, y + 15 * u); g.quadraticCurveTo(x, y + 26 * u, x - 12 * u, y + 15 * u); g.quadraticCurveTo(x - 20 * u, y + 2 * u, x, y - 28 * u); g.fill(); g.stroke(); g.globalAlpha = 1; }
     void m1;
   }
-  /** Short and close: down from the ear, along the jaw, and a tuft under the lip. Its upper edge is a row of small strokes. */
+  /** Short and close: down from the ear, along the jaw, and a tuft under the lip. Its upper edge is a row of small tufts. */
   private beard(g: CanvasRenderingContext2D, u: number, colour: string) {
     const J = this.jaw, edge: P[] = [[0.99, 1.12], [0.93, 0.86], [0.845, 0.6], [0.72, 0.4], [0.55, 0.265], [0.38, 0.19], [0.22, 0.165], [0.13, 0.2], [0.06, 0.262], [0, 0.275]], at = (x: number, t: number): P => [J.x + x * J.a, J.y - t * J.h];
     const inner: P[] = []; for (const s of [1, -1]) { const row = s > 0 ? edge : [...edge].reverse().slice(1); for (const [x, t] of row) inner.push([x * s, t]); }
-    const path = (lift: number) => { g.beginPath(); const [x0, y0] = at(1.2, 1.12); g.moveTo(x0, y0); inner.forEach(([x, t], i) => { const [qx, qy] = at(x, t); const n = inner[i + 1]; g.lineTo(qx, qy - lift); if (!n) return; const [nx, ny] = at(n[0], n[1]); for (let k = 1; k < 4; k++) { const m = k / 4, tooth = (k % 2 ? 5.5 : -1.5) * u; g.lineTo(qx + (nx - qx) * m, qy + (ny - qy) * m - lift - tooth); } }); g.lineTo(...at(-1.2, 1.12)); g.lineTo(...at(-1.2, -0.3)); g.lineTo(...at(1.2, -0.3)); g.closePath(); };
+    // the edge as one line with a length, and tufts laid along it that lean towards the chin
+    const line = inner.map(([x, t]) => at(x, t)), run = [0]; for (let i = 1; i < line.length; i++) run.push(run[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+    const whole = run[run.length - 1], on = (s: number): P => { let i = 1; while (i < run.length - 1 && run[i] < s) i++; const f = (s - run[i - 1]) / (run[i] - run[i - 1]); return [line[i - 1][0] + (line[i][0] - line[i - 1][0]) * f, line[i - 1][1] + (line[i][1] - line[i - 1][1]) * f]; };
+    const wide = [1.1, 0.75, 1.25, 0.85, 1.05, 0.7, 1.15, 0.9, 0.8], sum = wide.reduce((a, b) => a + b, 0) * 2, cuts = [0]; for (const w of [...wide, ...[...wide].reverse()]) cuts.push(cuts[cuts.length - 1] + (w / sum) * whole);
+    const path = (lift: number) => {
+      g.beginPath(); g.moveTo(...at(1.2, 1.12)); g.lineTo(line[0][0], line[0][1] - lift);
+      for (let i = 0; i + 1 < cuts.length; i++) {
+        const [a, b] = [on(cuts[i]), on(cuts[i + 1])], left = i < wide.length, k = left ? 0.86 : 0.14, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, high = (5 + 7 * wide[left ? i : cuts.length - 2 - i]) * u, n: P = [dy / l, -dx / l].map((v) => v * (dx > 0 ? 1 : -1)) as P, tip: P = [a[0] + dx * k + n[0] * high, a[1] + dy * k + n[1] * high - lift], low: P = [a[0] + dx * 0.5 - n[0] * high * 0.12, a[1] + dy * 0.5 - n[1] * high * 0.12 - lift];
+        if (left) { g.quadraticCurveTo(...low, ...tip); g.lineTo(b[0], b[1] - lift); } else { g.lineTo(...tip); g.quadraticCurveTo(...low, b[0], b[1] - lift); }
+      }
+      g.lineTo(...at(-1.2, 1.12)); g.lineTo(...at(-1.2, -0.3)); g.lineTo(...at(1.2, -0.3)); g.closePath();
+    };
     g.fillStyle = shade(colour, 0.36); path(3.2 * u); g.fill(); g.fillStyle = colour; path(0); g.fill();
     g.strokeStyle = shade(colour, 0.3); g.globalAlpha = 0.5; g.lineWidth = 2.4 * u; g.beginPath(); for (const [x, t, dx, dt] of [[0.3, 0.1, -0.03, 0.09], [-0.3, 0.1, 0.03, 0.09], [0.1, 0.05, -0.01, 0.11], [-0.12, 0.06, 0.01, 0.1], [0.58, 0.2, 0.03, 0.1], [-0.6, 0.22, -0.03, 0.1], [0.83, 0.5, 0.02, 0.13], [-0.83, 0.5, -0.02, 0.13]] as const) { g.moveTo(...at(x, t)); g.lineTo(...at(x + dx, t + dt)); } g.stroke(); g.globalAlpha = 1;
   }

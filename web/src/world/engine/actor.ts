@@ -24,11 +24,16 @@ export type Side = "L" | "R";
 export type Look = { body: "robin" | "wren" | "john"; dyes: Dyes; face: FaceLook; worn?: readonly WornWord[] };
 type Play = { f: Frames; t: number; speed: number; done?: () => void; over: boolean };
 type Part = "arms" | "armL" | "armR" | "head" | "top";
-type Hang = { name: string; bone: number; len: number; dir: [number, number, number]; k: number; d: number; g: number; r: number; tail: Float64Array; was: Float64Array; thigh: number; fwd: number; back: number; trunk: boolean; soft: number; /** Hangs down the whole back. */ long: boolean };
+type Hang = { name: string; bone: number; len: number; dir: [number, number, number]; k: number; d: number; g: number; r: number; tail: Float64Array; was: Float64Array; thigh: number; fwd: number; back: number; trunk: boolean; soft: number; /** Hangs down the whole back. */ long: boolean; /** The side of the thigh it keeps to. */ out: [number, number, number] };
 
 const ID = new Matrix4(), Y = new Vector3(0, 1, 0);
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion(), q2 = new Quaternion(), m1 = new Matrix4();
 const a3 = new Float32Array(3), b3 = new Float32Array(3), a4 = new Float32Array(4), b4 = new Float32Array(4), c4 = new Float32Array(4);
+
+/** How high a head stands in the picture, in points of the page: `h` the page, `lens` the camera's, `far` how far away it is in the head's own measure. */
+const headOn = (h: number, lens: number, far: number) => (0.16 * h * lens) / (2 * Math.max(far, 0.1));
+/** And how heavy the lines of its face are then: 1 close by, 1.75 where a head is no bigger than a thumbnail. */
+export const faceLines = (head: number) => 1 + 0.75 * clamp((52 - head) / 32);
 
 /** The bones are posed here and handed to the graphics card as they are, so the library must not pose them again. */
 class OwnBones extends Skeleton { override update() { /* filled in by Actor.step */ } }
@@ -84,12 +89,12 @@ export class Actor {
     this.dye = new Dye(o.dye ?? 1024); this.dye.mix(gl, body, look.dyes);
     this.face = new Face(body, look.face, o.face ?? 512, o.seed ?? 1); this.face.settle();
     this.front = fringe(gl, body, this.dye, this.face.box); this.ink = skinInk(body, this.dye, this.face.texture, light, this.face.box, this.front.texture); this.ink.line.uniforms.uWide!.value = o.ink ?? 1;
-    this.skel = new OwnBones(body.names.map(() => new Bone()), body.names.map(() => new Matrix4())); this.skel.computeBoneTexture();
+    this.wears = look; this.tint(look); this.skel = new OwnBones(body.names.map(() => new Bone()), body.names.map(() => new Matrix4())); this.skel.computeBoneTexture();
     const g = o.lite ? body.lite : body.full;
     this.mesh = new SkinnedMesh(g, this.ink.fill); this.line = new SkinnedMesh(g, this.ink.line);
     for (const m of [this.mesh, this.line]) { m.bindMode = "detached"; m.bind(this.skel, ID); m.frustumCulled = false; }
     // Hair before the face lets it show through, so the paint has to know where it is being looked at from.
-    this.mesh.onBeforeRender = (_g, _s, cam) => { if (cam instanceof PerspectiveCamera) (this.ink.own.uFaceEye.value as Vector3).setFromMatrixPosition(cam.matrixWorld).applyMatrix4(m1.multiplyMatrices(this.root.matrixWorld, this.headM).invert()); };
+    this.mesh.onBeforeRender = (_g, _s, cam) => { if (!(cam instanceof PerspectiveCamera)) return; const eye = (this.ink.own.uFaceEye.value as Vector3).setFromMatrixPosition(cam.matrixWorld).applyMatrix4(m1.multiplyMatrices(this.root.matrixWorld, this.headM).invert()); this.near = Math.max(this.near, headOn(light.u.uPx.value.y, cam.projectionMatrix.elements[5]!, eye.distanceTo(v1.set(body.face.cx, body.face.eye, body.face.z)))); };
     this.root.add(this.mesh, this.line, this.grip.L, this.grip.R, this.head, this.chest, this.hips);
 
     // which bones an arm, a head or the whole top half takes with it, the spine sharing the difference
@@ -114,7 +119,10 @@ export class Actor {
       const bones = body.names.map((x, i) => [x, i] as const).filter(([x]) => x.replace(/\d+$/, "") === c.b).map(([, i]) => i);
       bones.forEach((b, i) => {
         const a = v2.fromArray(body.pos, b * 3), e = i + 1 < bones.length ? v3.fromArray(body.pos, bones[i + 1]! * 3) : v3.fromArray(c.tip), d = e.clone().sub(a), s = c.b.includes("L") && !c.b.startsWith("hair") ? "L" : "R", skirt = /^(coat|skirt)/.test(c.b), F = /F[LR]$/.test(c.b), S = /S[LR]$/.test(c.b);
-        this.chains.push({ name: c.b, bone: b, len: d.length(), dir: d.normalize().toArray() as [number, number, number], k: c.k * 0.62, d: c.d, g: c.g * 0.62, r: c.r, tail: new Float64Array(3), was: new Float64Array(3), thigh: skirt && c.b !== "skirtB" ? at[`thigh${s}`]! : -1, fwd: i ? 0 : F ? 0.86 : S ? 0.34 : 0.1, back: i ? 0 : F ? 0.25 : S ? 0.28 : 0.72, trunk: /^(tail|cape|scarf|tip|hood)/.test(c.b), soft: /^hair/.test(c.b) ? 0.35 : 1, long: c.b === "tail" && bones.length > 2 });
+        const leg = skirt ? new Vector3().fromArray(body.pos, at[`shin${s}`]! * 3).sub(v1.fromArray(body.pos, at[`thigh${s}`]! * 3)).normalize() : Y, open = c.b.startsWith("coat"), out = s === "L" ? 1 : -1;
+        // An open coat makes way to the side when a knee comes forward; a closed tunic is lifted by it.
+        const side = new Vector3(S ? out : F && open ? 0.8 * out : 0, 0, S ? 0 : F ? (open ? 0.2 : 1) : -1); side.addScaledVector(leg, -side.dot(leg)).normalize();
+        this.chains.push({ name: c.b, bone: b, len: d.length(), dir: d.normalize().toArray() as [number, number, number], k: c.k * 0.62, d: c.d, g: c.g * 0.62, r: c.r, tail: new Float64Array(3), was: new Float64Array(3), thigh: skirt && c.b !== "skirtB" ? at[`thigh${s}`]! : -1, fwd: i ? 0 : F ? (open ? 0.86 : 1) : S ? (open ? 0.34 : 0.8) : 0.1, back: i ? 0 : F ? 0.25 : S ? 0.28 : 0.72, trunk: /^(tail|cape|scarf|tip|hood)/.test(c.b), soft: /^hair/.test(c.b) ? 0.35 : 1, long: c.b === "tail" && bones.length > 2, out: side.toArray() as [number, number, number] });
       });
     }
     this.base = { f: body.fitted.get("idle"), t: this.clock, speed: 1, over: false };
@@ -158,10 +166,13 @@ export class Actor {
   /** A small turn of one bone on top of whatever he does: a head that leans into a hand, a bow. In radians: forwards, about himself, to his right. It comes and goes on a spring. */
   bend(bone: string, x: number, y = 0, z = 0, w = 9) { let b = this.bends.get(bone); if (!b) this.bends.set(bone, (b = { x: new Spring(0), y: new Spring(0), z: new Spring(0) })); b.x.to = x; b.y.to = y; b.z.to = z; b.x.w = b.y.w = b.z.w = w; b.x.z = b.y.z = b.z.z = 0.72; }
   private readonly bends = new Map<string, Record<"x" | "y" | "z", Spring>>();
-  wear(look: Look) {
-    this.dye.mix(this.gl, this.body, look.dyes);
-    const t = this.body.ref[2]!, tips = this.ink.own.uTips.value as Color; if (look.dyes.tips) tips.set(look.dyes.tips); else tips.setRGB(t[1] / 255, t[2] / 255, t[3] / 255, SRGBColorSpace);
-    this.face.look = look.face; this.face.redraw(); this.face.step(0, true); this.worn.wear(look.worn ?? [], look.dyes); }
+  wear(look: Look) { this.wears = look; this.dye.mix(this.gl, this.body, look.dyes); this.tint(look); this.face.look = look.face; this.face.redraw(); this.face.step(0, true); this.worn.wear(look.worn ?? [], look.dyes); }
+  /** What they have on now. */
+  wears: Look;
+  /** The tips of the hair shine in their own colour. */
+  private tint(look: Look) { const t = this.body.ref[2]!, tips = this.ink.own.uTips.value as Color; if (look.dyes.tips) tips.set(look.dyes.tips); else tips.setRGB(t[1] / 255, t[2] / 255, t[3] / 255, SRGBColorSpace); }
+  /** All of the triangles, or a third of them: for somebody who comes near, or steps back. */
+  detail(all: boolean) { this.mesh.geometry = this.line.geometry = all ? this.body.full : this.body.lite; }
   /** A white (or any) flash over the whole of him, 0 to 1. */
   flash(much: number, colour?: string) { this.ink.own.uFlash.value = much; if (colour) (this.ink.own.uFlashCol.value as Color).set(colour); }
   /** Everything hangs still, as if he had stood here a while. Call after putting him somewhere new. */
@@ -213,9 +224,11 @@ export class Actor {
       out[b * 4] = b4[0]!; out[b * 4 + 1] = b4[1]!; out[b * 4 + 2] = b4[2]!; out[b * 4 + 3] = b4[3]!;
     }
     for (let k = 0; k < 3; k++) { fade(this.hOffX, this.hOffV, k); const x = this.hb[k]! + this.hOffX[k]!; if (idt) this.hVel[k] = (x - this.hOut[k]!) * idt; this.hOut[k] = x; }
+    // The lines of a face grow with the distance, or there would be nothing left of them.
+    if (dt > 0 && this.near > 0) { const w = faceLines(this.near); this.near = 0; if (Math.abs(w - this.face.weight) > 0.07) { this.face.weight = w; this.face.redraw(); } }
     this.pose(dt); this.face.step(dt); this.worn.step(dt);
   }
-  private begun = false; private readonly want = new Float32Array(52 * 4);
+  private begun = false; private readonly want = new Float32Array(52 * 4); /** How high the head stood in the last picture, in points of the page. */ private near = 0;
 
   private pose(dt: number) {
     const { body, loc, wq, wp, out, map, at, n } = this, pos = body.pos, par = body.par, hs = this.headSize;
@@ -325,6 +338,7 @@ export class Actor {
       a4.set(wq.subarray(p * 4, p * 4 + 4));
       if (c.thigh >= 0) { toArc(a3, 0, loc, c.thigh * 4); const w = a3[0]! < 0 ? c.fwd : c.back; for (let k = 0; k < 3; k++) a3[k]! *= w; fromArc(c4, 0, a3, 0); mul(b4, 0, a4, 0, c4, 0); a4.set(b4); }
       a3[0] = c.dir[0]; a3[1] = c.dir[1]; a3[2] = c.dir[2]; turn(a3, 0, a4, 0); const dx = a3[0]!, dy = a3[1]!, dz = a3[2]!, L = c.len * (this.big[p] ? this.headSize : 1), ox = wp[i * 3]!, oy = wp[i * 3 + 1]!, oz = wp[i * 3 + 2]!;
+      let outX = 0, outY = 0, outZ = 0; if (c.thigh >= 0) { a3[0] = c.out[0]; a3[1] = c.out[1]; a3[2] = c.out[2]; turn(a3, 0, wq, c.thigh * 4); outX = a3[0]!; outY = a3[1]!; outZ = a3[2]!; }
       const T = c.tail, W = c.was;
       if (fresh) { v1.set(ox + dx * L, oy + dy * L, oz + dz * L).applyMatrix4(M); T[0] = W[0] = v1.x; T[1] = W[1] = v1.y; T[2] = W[2] = v1.z; }
       v1.set(T[0]!, T[1]!, T[2]!).applyMatrix4(inv); let x = v1.x, y = v1.y, z = v1.z; v1.set(W[0]!, W[1]!, W[2]!).applyMatrix4(inv); let px = v1.x, py = v1.y, pz = v1.z;
@@ -336,7 +350,11 @@ export class Actor {
         x = ox + ex * L; y = oy + ey * L; z = oz + ez * L;
         const push = (A: number, B2: number, r: number) => { const ax = wp[A * 3]!, ay = wp[A * 3 + 1]!, az = wp[A * 3 + 2]!, bx = wp[B2 * 3]! - ax, by = wp[B2 * 3 + 1]! - ay, bz = wp[B2 * 3 + 2]! - az, t = clamp(((x - ax) * bx + (y - ay) * by + (z - az) * bz) / (bx * bx + by * by + bz * bz)), qx = x - ax - bx * t, qy = y - ay - by * t, qz = z - az - bz * t, q = Math.hypot(qx, qy, qz); if (q < r && q > 1e-5) { const k = r / q - 1; x += qx * k; y += qy * k; z += qz * k; ex = x - ox; ey = y - oy; ez = z - oz; l = Math.hypot(ex, ey, ez) || 1; x = ox + (ex / l) * L; y = oy + (ey / l) * L; z = oz + (ez / l) * L; } };
         if (br && c.thigh < 0) { const b = this.b0, u = this.b1, bx = x - b.x, by = y - b.y, bz = z - b.z, t = bx * u.x + by * u.y + bz * u.z, qx = bx - u.x * t, qy = by - u.y * t, qz = bz - u.z * t, q = Math.hypot(qx, qy, qz) || 1e-4; if (q < br.r) { const k = 1 - q / br.r, out = (k * br.r * 0.2) / q; x += qx * out + this.b2.x * h * k; y += qy * out + this.b2.y * h * k; z += qz * out + this.b2.z * h * k; ex = x - ox; ey = y - oy; ez = z - oz; l = Math.hypot(ex, ey, ez) || 1; x = ox + (ex / l) * L; y = oy + (ey / l) * L; z = oz + (ez / l) * L; } }
-        if (c.thigh >= 0) push(c.thigh, c.thigh + 1, 0.05 + c.r); else if (c.trunk) push(at.spine!, at.neck!, 0.055 + c.r + (c.long ? bulk : 0));
+        // A step may not carry a thigh through the cloth: each panel stays on its own side of it.
+        if (c.thigh >= 0) for (let again = 0; again < 2; again++) {
+          const A = c.thigh * 3, B2 = A + 3, r = 0.05 + c.r, ax = wp[A]!, ay = wp[A + 1]!, az = wp[A + 2]!, bx = wp[B2]! - ax, by = wp[B2 + 1]! - ay, bz = wp[B2 + 2]! - az, t = clamp(((x - ax) * bx + (y - ay) * by + (z - az) * bz) / (bx * bx + by * by + bz * bz)), qx = x - ax - bx * t, qy = y - ay - by * t, qz = z - az - bz * t, far = qx * outX + qy * outY + qz * outZ, wide = qx * qx + qy * qy + qz * qz - far * far; if (wide >= r * r) break;
+          const need = Math.sqrt(r * r - wide) - far; if (need <= 0) break; ex = x + outX * need - ox; ey = y + outY * need - oy; ez = z + outZ * need - oz; l = Math.hypot(ex, ey, ez) || 1; x = ox + (ex / l) * L; y = oy + (ey / l) * L; z = oz + (ez / l) * L;
+        } else if (c.trunk) push(at.spine!, at.neck!, 0.055 + c.r + (c.long ? bulk : 0));
       }
       if (tug && !fresh && c.name === tug.of) { const b = this.b3, ex = b.x - ox, ey = b.y - oy, ez = b.z - oz, l = Math.hypot(ex, ey, ez) || 1, k = tug.much; x += (ox + (ex / l) * L - x) * k; y += (oy + (ey / l) * L - y) * k; z += (oz + (ez / l) * L - z) * k; }
       v1.set(x, y, z).applyMatrix4(M); T[0] = v1.x; T[1] = v1.y; T[2] = v1.z; v1.set(px, py, pz).applyMatrix4(M); W[0] = v1.x; W[1] = v1.y; W[2] = v1.z;

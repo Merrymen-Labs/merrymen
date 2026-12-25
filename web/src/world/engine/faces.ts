@@ -31,7 +31,7 @@ class Painter {
   }
   private async sit(name: BodyName): Promise<Sitter> {
     // The big paint is made for somebody who fills the window. Here a quarter of it is plenty, and a phone has the memory.
-    const whole = await theBody(name), [paint, parts] = await Promise.all([smaller(whole.paint, 1024), smaller(whole.parts, 512)]), copies = new Map<BufferGeometry, BufferGeometry>(), body = Object.create(whole) as Body, lite = copy(whole.lite, copies);
+    const whole = await theBody(name, true), [paint, parts] = await Promise.all([smaller(whole.paint, 1024), smaller(whole.parts, 512)]), copies = new Map<BufferGeometry, BufferGeometry>(), body = Object.create(whole) as Body, lite = copy(whole.lite, copies);
     Object.defineProperties(body, { paint: { value: paint }, parts: { value: parts }, lite: { value: lite }, full: { value: lite } });
     const a = new Actor(this.gl, body, { body: name, dyes: {}, face: { iris: "#888888", brow: "#222222", line: "#1b1013", cut: 0.5, slant: 0.3, size: 1, thick: 1, lashes: 0.2 } }, this.light, { lite: true, dye: 1024, face: 512, ink: 1 }); a.headSize = HEAD;
     // The card gets its programs while the page goes on.
