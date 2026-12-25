@@ -6,7 +6,6 @@
 import { useState } from "react";
 import { CASH } from "@merrymen/core";
 import { DEPOSIT_SOURCES, ETH_SOURCES, formatAmount, type SourceId } from "@/lib/deposit-math";
-import { useT } from "@/lib/i18n";
 import { etaText, usdgText } from "@/lib/relay-deposit";
 import type { AccountState } from "@/terminal/account-state";
 import { QrCode } from "@/terminal/QrCode";
@@ -22,6 +21,8 @@ import { useArrival, useArrivalWatch } from "../../logic/useArrivalWatch";
 import { usd, useConvert } from "../../logic/useConvert";
 import { useCopyAddress } from "../../logic/useCopyAddress";
 import { useGloamFunding } from "../../logic/useGloamFunding";
+import { useWords } from "../../words";
+import { GLOAM } from "../../words-gloam";
 import { Facts } from "./setup-parts";
 
 type Way = "usdg" | "eth" | "sol";
@@ -96,8 +97,8 @@ function Watched({ watch, current, onDone }: { watch: Parameters<typeof useArriv
 
 /** From a private balance, where this build offers it. The words are its own. */
 function Private({ address, chainId }: { address: string; chainId: number }) {
-  const t = useT(), { href, status, copyAddress, copyBlocked } = useGloamFunding({ address, chainId }); if (!href) return null;
-  return <section><h3>{t("fund.gloam.title")}</h3><p>{t("fund.gloam.body")}</p><p>{t("fund.gloam.public")}</p><p>{t("fund.gloam.beta")}</p><p>{t("fund.gloam.steps")}</p><p>{t("fund.gloam.unchanged")}</p>
-    <div className="o-acts"><Plate small busy={copyBlocked} onPress={() => void copyAddress()}>{t(status === "copying" ? "fund.gloam.copying" : "fund.gloam.copy")}</Plate><Aside href={href}>{t("fund.gloam.open")}</Aside></div>
-    {status === "copied" && <p role="status">{t("fund.gloam.copied")}</p>}{status === "failed" && <div role="alert"><p>{t("fund.gloam.copyFailed")}</p><p><code>{address}</code></p></div>}</section>;
+  const say = useWords("gloam", GLOAM), { href, status, copyAddress, copyBlocked } = useGloamFunding({ address, chainId }); if (!href) return null;
+  return <section><h3>{say("title")}</h3><p>{say("body")}</p><p>{say("public")}</p><p>{say("beta")}</p><p>{say("steps")}</p><p>{say("unchanged")}</p>
+    <div className="o-acts"><Plate small busy={copyBlocked} onPress={() => void copyAddress()}>{say(status === "copying" ? "copying" : "copy")}</Plate><Aside href={href}>{say("open")}</Aside></div>
+    {status === "copied" && <p role="status">{say("copied")}</p>}{status === "failed" && <div role="alert"><p>{say("copyFailed")}</p><p><code>{address}</code></p></div>}</section>;
 }

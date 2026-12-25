@@ -6,7 +6,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CASH, explorerFor } from "@merrymen/core";
 import { arrivalOf } from "@/lib/deposit-arrival";
-import { useT } from "@/lib/i18n";
 import { useFrame, useOwner } from "../../frame/frame";
 import { OnHill } from "../../frame/hill";
 import { useNow } from "../../frame/now";
@@ -18,6 +17,7 @@ import { useArrivalWatch } from "../../logic/useArrivalWatch";
 import { useCopy } from "../../logic/useCopy";
 import { useGloamFunding } from "../../logic/useGloamFunding";
 import { useWords } from "../../words";
+import { GLOAM } from "../../words-gloam";
 import { HOME } from "../home/words";
 import { AddressSheet } from "./address-sheet";
 import { Arrived, ArrivedSky, OnTheWay } from "./arrived";
@@ -145,10 +145,10 @@ function None({ agent, name }: { agent: string; name: string }) {
 
 /** From a private balance, where this build offers it. The words are its own. */
 function Private({ agent, chainId, on }: { agent: string; chainId: number; on: boolean }) {
-  const t = useT(), { href, status, copyAddress, copyBlocked } = useGloamFunding({ address: agent, chainId }); if (!href || !on) return null;
-  return <Fold label={t("fund.gloam.title")}><div className="mny-fold">
-    <p>{t("fund.gloam.body")}</p><p>{t("fund.gloam.public")}</p><p>{t("fund.gloam.beta")}</p><p>{t("fund.gloam.steps")}</p><p>{t("fund.gloam.unchanged")}</p>
-    <Boards><Plate small onPress={() => void copyAddress()} busy={copyBlocked}>{t(status === "copying" ? "fund.gloam.copying" : "fund.gloam.copy")}</Plate><Plate small href={href}>{t("fund.gloam.open")}</Plate></Boards>
-    {status === "copied" && <p role="status">{t("fund.gloam.copied")}</p>}{status === "failed" && <div role="alert"><p>{t("fund.gloam.copyFailed")}</p><p className="mny-raw">{agent}</p></div>}
+  const say = useWords("gloam", GLOAM), { href, status, copyAddress, copyBlocked } = useGloamFunding({ address: agent, chainId }); if (!href || !on) return null;
+  return <Fold label={say("title")}><div className="mny-fold">
+    <p>{say("body")}</p><p>{say("public")}</p><p>{say("beta")}</p><p>{say("steps")}</p><p>{say("unchanged")}</p>
+    <Boards><Plate small onPress={() => void copyAddress()} busy={copyBlocked}>{say(status === "copying" ? "copying" : "copy")}</Plate><Plate small href={href}>{say("open")}</Plate></Boards>
+    {status === "copied" && <p role="status">{say("copied")}</p>}{status === "failed" && <div role="alert"><p>{say("copyFailed")}</p><p className="mny-raw">{agent}</p></div>}
   </div></Fold>;
 }

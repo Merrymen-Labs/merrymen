@@ -65,6 +65,13 @@ describe("what money cannot mend", () => {
     await add("/deposit#usdg", { rule: "real-trading-not-open" }, (p) => { has(p, "Wait with the money."); hasNot(p, ...fours); });
     await add("/deposit#usdg", { rule: "dead-policy" }, (p) => { has(p, "I need a new permission."); assert.ok(p.find("Renew it")); hasNot(p, ...fours); });
   });
+  it("while the books are checked it says to wait, whose job that is, and shows no address before somebody asks for it", async () => {
+    const recovery = { tradingPaused: true, state: "checking", history: "available", memory: "preserved", lastVerifiedHeartbeatAt: null }, checked = { recovery, status: { recovery } };
+    for (const at of ["/deposit", "/deposit#usdg", "/deposit#from-eth"]) await add(at, checked, async (p) => {
+      has(p, "Wait with the money.", "Trading is paused while my books are checked.", "Merrymen is doing this. Nothing for you to sign or send."); hasNot(p, ...fours, "What do you have?", "Where is your ETH?"); assert.equal(p.sent.length, 0);
+      await p.tap("Send it anyway"); if (at === "/deposit#usdg") has(p, ...fours, "USDG only, on Robinhood Chain."); else hasNot(p, "Wait with the money.");
+    });
+  });
   it("money that came while something holds trading back only lies there", () => add("/deposit#usdg", { rule: "rollout-hold", feed: { landed: 0 }, status: cash(0) }, async (p) => { await p.tap("Send it anyway"); await p.become({ rule: "rollout-hold", feed: { landed: 0 }, status: cash(25) }); has(p, "It lies there until I may trade."); hasNot(p, "I trade with it"); }));
 });
 describe("somebody without an agent is shown no address", () => {
