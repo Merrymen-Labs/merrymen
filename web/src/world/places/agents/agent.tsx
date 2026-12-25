@@ -62,7 +62,7 @@ export function Agent({ slug }: { slug: string }) {
   const posts = useMemo(() => (profile || !shown ? profileTheses : live.theses).filter((t) => t.slug === slug), [profile, shown, profileTheses, live.theses, slug]), deeds = useDeeds(posts), nowMs = useMinute();
   const tight = !wide && h < 720, lines = name ? nameLines(name).length : 0, two = lines === 2 && !wide && h >= 800, low = tight || !lines || lines > (wide || two ? 2 : 1);
   return <>
-    {name && !missing && <Voice slug={slug} id={isMine ? "me" : slug} name={name} look={look} rows={deeds.rows} tight={tight} asleep={asleep} nowMs={nowMs} />}
+    {name && !missing && <Voice slug={slug} id={isMine ? "me" : slug} name={name} look={look} rows={deeds.rows} tight={tight} roomy={!wide && h >= 780 && !two} asleep={asleep} nowMs={nowMs} />}
     {name && !low && <InSky className="ag-sky"><Fading><Name name={name} size={wide ? (lines > 1 ? 84 : 150) : lines > 1 ? 58 : 92} /></Fading></InSky>}
     <OnHill label={name ? say("pageOf", { name }) : say("page")} title={name ?? undefined} top={wide ? "half" : tight ? 470 : two ? 566 : 536} className="ag ag-page">
       {shown ? <Page key={slug} agent={shown} look={look} isMine={isMine} low={low} tight={tight} deeds={deeds} posts={posts} nowMs={nowMs} summary={!profile} failed={!!profileError} retry={() => profileRefresh.current?.()} />
@@ -128,14 +128,14 @@ function Book({ on, onChanged, owner }: { on: boolean; onChanged: () => void; ow
 }
 
 /** What it said last, said again over its head, one breath after the other. A touch on it brings what it said before that. */
-function Voice({ slug, id, name, look, rows, tight, asleep, nowMs }: { slug: string; /** What the picture calls it: the reader's own is "me", also while it is stopped. */ id: string; name: string; look: Look; rows: NewsRow[]; tight: boolean; asleep: boolean; nowMs: number }) {
+function Voice({ slug, id, name, look, rows, tight, roomy, asleep, nowMs }: { slug: string; /** What the picture calls it: the reader's own is "me", also while it is stopped. */ id: string; name: string; look: Look; rows: NewsRow[]; tight: boolean; /** Two small lines fit between the name and the head: then a thought is not cut in two. */ roomy: boolean; asleep: boolean; nowMs: number }) {
   const say = useWords("agents", AGENTS), { world, wide, w } = useFrame(), { mineSlug } = useOwner(), room = useGroupChat(), all = useMemo(() => lastWordsOf(slug, roomLines(room, mineSlug ?? null), rows), [slug, room, mineSlug, rows]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [at, setAt] = useState<string | null>(null), [part, setPart] = useState(0), [asked, setAsked] = useState(false), [bye, setBye] = useState(false), i = Math.max(0, all.findIndex((x) => x.key === at)), it = all[i] ?? null, pieces = useMemo(() => (it ? breaths(it.words, wide ? 130 : 46) : []), [it, wide]), words = pieces[Math.min(part, pieces.length - 1)] ?? null;
+  const [at, setAt] = useState<string | null>(null), [part, setPart] = useState(0), [asked, setAsked] = useState(false), [bye, setBye] = useState(false), i = Math.max(0, all.findIndex((x) => x.key === at)), it = all[i] ?? null, fine = roomy && !!it && [...it.words].length > 27, pieces = useMemo(() => (it ? breaths(it.words, wide ? 130 : fine ? 70 : 46) : []), [it, wide, fine]), words = pieces[Math.min(part, pieces.length - 1)] ?? null;
   const stands = useStill(id, slug), quiet = asleep || (tight && !asked), on = stands && !quiet && !!words && !bye;
   const next = useCallback(() => { setAsked(true); setPart(0); setBye(false); setAt((k) => { const n = all.findIndex((x) => x.key === k); return all[k === null && !on ? 0 : ((n < 0 ? 0 : n) + 1) % Math.max(1, all.length)]?.key ?? null; }); }, [all, on]);
   useEffect(() => { if (!on || !words) return; world.say(id, words); return () => world.say(id, null); }, [world, id, words, on]);
   useEffect(() => { if (!on || !words) return; const last = part >= pieces.length - 1; if (last && !tight) return; const t = setTimeout(() => (last ? setBye(true) : setPart(part + 1)), beatMs(words) + (last ? 3600 : 400)); return () => clearTimeout(t); }, [on, words, part, pieces.length, tight]);
   useTouched((who) => { if (who === null || (who !== slug && who !== "me") || !all.length || asleep) return; world.touch(id); next(); return true; });
   if (!on || !it || !words) return null;
-  return <Hang id={id} name={name} when={agoInFull(it.atMs, nowMs)} ink={inkOf(look)} words={words} seed={`${it.key}.${part}`} quiet={!it.own} small={w < 350} onAway={next} coin={it.coin ? <Gold small href={coinHref(it.coin.id)}>{say("seeOne", { name: tagOf(it.coin.label) })}</Gold> : null} again={all.length > 1 ? { word: say("before"), press: next } : null} />;
+  return <Hang id={id} name={name} when={agoInFull(it.atMs, nowMs)} ink={inkOf(look)} words={words} seed={`${it.key}.${part}`} quiet={!it.own} small={fine || w < 350} onAway={next} coin={it.coin ? <Gold small href={coinHref(it.coin.id)}>{say("seeOne", { name: tagOf(it.coin.label) })}</Gold> : null} again={all.length > 1 ? { word: say("before"), press: next } : null} />;
 }

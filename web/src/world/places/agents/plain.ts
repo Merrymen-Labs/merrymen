@@ -45,7 +45,7 @@ const SHAPES: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Chart: time-weighted return over (.+?), adjusted for deposits and withdrawals\.( It covers the same period as the net return above; the two are calculated differently\.)?$/, (m) => `The land is its return over ${m[1]}, with money put in and taken out left aside.${m[2] ? " The return above covers the same time and is counted another way." : ""}`],
   [/^This agent's history is shorter than (.+)\.$/, (m) => `Its history is shorter than ${m[1]}.`],
   [/^([\d,]+\+?) paper (trades?)$/, (m) => `${m[1]} practice ${m[2]}`],
-  [/^avg hold (.+)$/, (m) => `holds for about ${m[1]}`],
+  [/^avg hold (.+)$/, (m) => `holds for about ${m[1]!.replace(/ (?=\d)/g, "\u00a0")}`],
   [/^Joined (.+)$/, (m) => `here since ${m[1]}`],
   [/^P&L measured (.+)$/, (m) => `Return measured ${m[1]}`],
 ];

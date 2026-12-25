@@ -19,7 +19,7 @@ test("nothing on a profile is said in the old words", () => {
 test("figures and times come through untouched", () => {
   assert.equal(plain("Recorded gas cost this accounting period: $0.21. 2 trades had gas we could not price; this is not the full cost."), "Network fees on record: $0.21. 2 trades had fees we could not price, so this is not all of it.");
   assert.equal(plain("Chart: time-weighted return over the last 7 days, adjusted for deposits and withdrawals."), "The land is its return over the last 7 days, with money put in and taken out left aside.");
-  assert.equal(plain("1,204+ paper trades"), "1,204+ practice trades"); assert.equal(plain("avg hold 7h 12m"), "holds for about 7h 12m");
+  assert.equal(plain("1,204+ paper trades"), "1,204+ practice trades"); assert.equal(plain("avg hold 7h 12m"), "holds for about 7h\u00a012m");
 });
 test("a sentence nobody foresaw is shown as it came", () => { assert.equal(plain("Something new."), "Something new."); });
 test("what an open book shows is said whole in the words of this place, whichever way it stands", () => {
