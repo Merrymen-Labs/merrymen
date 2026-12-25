@@ -33,6 +33,7 @@ test("practice money is never the big number: that one is the real cash, or a da
   assert.deepEqual(worthOf(facts({ simulated: true, equity: 1000, realCash: null })), { usd: null, under: { kind: "practice", label: "Practice money", paper: 1000 } });
 });
 test("a number nobody can read now is the last one that was written down, with its day, and never a zero", () => {
+  const held = worthOf(facts({ kind: "check", simulated: true, equity: 1000 }))!.under; assert.equal(held?.kind === "recorded" && held.paper, true, "practice says so while its books are counted");
   assert.deepEqual(worthOf(facts({ kind: "unread", equity: null })), { usd: 20, under: { kind: "recorded", atMs: NOW - DAY, paper: false } });
   assert.deepEqual(worthOf(facts({ kind: "unread", equity: null, feed: feed(null, null), realCash: 11.4 })), { usd: 11.4, under: { kind: "cash" } });
   assert.deepEqual(worthOf(facts({ kind: "unread", equity: null, feed: null, realCash: null })), { usd: null, under: { kind: "recorded", atMs: null, paper: false } });

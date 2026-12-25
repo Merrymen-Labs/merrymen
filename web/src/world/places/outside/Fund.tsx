@@ -68,7 +68,7 @@ function Convert(props: Parameters<typeof useConvert>[0]) {
   return <div className="o-part">
     {props.sources.length > 1 && <Pegs label={`Where your ${source.asset} is`} shown value={c.sourceId} onPick={(id) => c.setSourceId(id as SourceId)} options={props.sources.map((id) => ({ id, label: DEPOSIT_SOURCES[id].network }))} />}
     <Quill label={`Amount of ${source.asset} on ${source.network}`} inputMode="decimal" placeholder="0.0" value={c.amountText} onChange={c.setAmountText} error={wrong} />
-    <Quill label="Wallet you're sending from (optional, for Max)" placeholder={source.family === "evm" ? "0x…" : "Your Solana address"} value={c.fromText} onChange={c.setFromText} error={c.maxError || undefined} />
+    <Quill code label="Wallet you're sending from (optional, for Max)" placeholder={source.family === "evm" ? "0x…" : "Your Solana address"} value={c.fromText} onChange={c.setFromText} error={c.maxError || undefined} />
     <div className="o-acts"><Plate small busy={c.maxBusy} disabled={c.maxBlocked} onPress={() => void c.onMax()}>Max</Plate></div>
     <p className="o-quiet">{c.balanceText} {c.reserveText}</p>
     {c.intoReserve && <p role="status" className="o-quiet">That leaves less than {formatAmount(c.reserve, source.decimals, source.inputDecimals)} {source.asset} in this wallet for its next fee.</p>}

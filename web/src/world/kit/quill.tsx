@@ -20,10 +20,11 @@ const REST = ruled(1500, 2, 1.5, 6), LIVE = ruled(1500, 5, 1.7, 6);
 export type QuillProps = {
   value: string; onChange: (value: string) => void; label: string; placeholder?: string; max?: number; /** Grows up to so many lines. */ lines?: number; secret?: boolean; onSend?: () => void; error?: ReactNode; disabled?: boolean; why?: ReactNode;
   inputMode?: "text" | "decimal" | "numeric" | "email" | "tel" | "url" | "search"; /** The label is only for the ear. */ quiet?: boolean; short?: boolean; id?: string; name?: string; autoComplete?: string; autoFocus?: boolean; sendLabel?: string; busy?: boolean; hint?: ReactNode; onBlur?: () => void; onFocus?: () => void;
+  /** An address, a ticker, a name on X: written as it stands, so the phone neither makes a capital of it nor corrects it. What begins with 0x is one by itself. */ code?: boolean;
 };
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
-export function Quill({ value, onChange, label, placeholder, max, lines, secret, onSend, error, disabled, why, inputMode, quiet, short, id, name, autoComplete, autoFocus, sendLabel, busy, hint, onBlur, onFocus }: QuillProps) {
+export function Quill({ value, onChange, label, placeholder, max, lines, secret, onSend, error, disabled, why, inputMode, quiet, short, id, name, autoComplete, autoFocus, sendLabel, busy, hint, onBlur, onFocus, code }: QuillProps) {
   const said = useSaid(), calm = useCalm(), auto = useId(), own = id ?? auto, many = !!lines && lines > 1 && !secret, el = useRef<Field>(null), end = useRef<HTMLElement>(null), pen = useRef<HTMLSpanElement>(null), [count, setCount] = useState(0);
   const at = useRef({ start: 0, end: 0, top: 0, left: 0, text: value, prop: value }), hand = useRef({ x: new Bounce(0, 0, 17, 0.6), y: new Bounce(0, 0, 20, 0.7), r: new Bounce(0, 0, 15, 0.36), on: false, seen: false }), latest = useLatest({ calm, value });
 
@@ -52,7 +53,7 @@ export function Quill({ value, onChange, label, placeholder, max, lines, secret,
   // How much room is left belongs to the field and is read with it. Told by itself it would talk over every letter.
   const told = [error ? `${own}-e` : "", hint ? `${own}-h` : "", near ? `${own}-c` : "", disabled && why ? `${own}-w` : ""].filter(Boolean).join(" ") || undefined;
   const common = {
-    id: own, name, className: "mw-ink-text", placeholder, maxLength: max, inputMode, autoFocus, "aria-label": quiet ? label : undefined, "aria-invalid": error ? true : undefined, "aria-describedby": told, "aria-disabled": disabled || undefined, readOnly: disabled || undefined, enterKeyHint: onSend ? ("send" as const) : undefined,
+    id: own, name, className: "mw-ink-text", placeholder, maxLength: max, inputMode, autoFocus, "aria-label": quiet ? label : undefined, "aria-invalid": error ? true : undefined, "aria-describedby": told, "aria-disabled": disabled || undefined, readOnly: disabled || undefined, ...(code || placeholder?.startsWith("0x") ? { autoCapitalize: "off", autoCorrect: "off", spellCheck: false } : {}), enterKeyHint: onSend ? ("send" as const) : undefined,
     onSelect: noted, onKeyUp: noted, onScroll: (e: SyntheticEvent<Field>) => { noted(e); aim(); }, onFocus: () => { hand.current.on = true; aim(90); onFocus?.(); }, onBlur: () => { hand.current.on = false; aim(-60); onBlur?.(); },
     onKeyDown: (e: React.KeyboardEvent<Field>) => { if (e.key !== "Enter" || !onSend || e.shiftKey || e.altKey || e.nativeEvent.isComposing || e.keyCode === 229) return; e.preventDefault(); send(); },
   };

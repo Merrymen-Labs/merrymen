@@ -36,9 +36,9 @@ export interface Worth { usd: number | null; under: Under | null }
 
 export function worthOf(f: WorthFacts): Worth | null {
   if (f.kind === "visitor" || f.kind === "reading") return f.equity === null || f.kind === "visitor" ? null : { usd: f.equity, under: null };
-  const last = f.feed?.measured ?? null, recorded = (): Worth => ({ usd: last?.equityUsdg ?? null, under: { kind: "recorded", atMs: last?.atMs ?? null, paper: false } });
+  const last = f.feed?.measured ?? null, recorded = (): Worth => ({ usd: last?.equityUsdg ?? null, under: { kind: "recorded", atMs: last?.atMs ?? null, paper: f.simulated } });
   if (f.kind === "stopped") { const b = f.stopped; return b ? { usd: b.equityUsdg, under: { kind: "recorded", atMs: b.equityUsdg === null || b.equityAt === null ? null : b.equityAt * 1000, paper: b.book === "paper" } } : null; }
-  // While the books are counted no figure of today is shown: the last one that was written down, with its day.
+  // While the books are counted no figure of today is shown: the last one that was written down, with its day, and as practice where it was that.
   if (f.kind === "check") return recorded();
   if (f.simulated) return { usd: f.realCash, under: { kind: "practice", label: f.paperLabel, paper: f.equity } };
   if (f.equity === null) return f.kind === "unreached" ? null : last?.equityUsdg == null && f.realCash !== null ? { usd: f.realCash, under: { kind: "cash" } } : recorded();

@@ -13,7 +13,6 @@ import { performanceFromWire } from "@/terminal/agent-performance";
 import { usePathname, useSearchParams } from "next/navigation";
 import { requestJson, type AccountState } from "@/terminal/HostedControls";
 import { stockReads } from "./stock-reads";
-import type { SidebarSection } from "@/terminal/Desktop";
 import { useEffect, useMemo, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { autonomyOf } from "@merrymen/core";
 import { pausedRecovery, recoveryAutonomy, recoveryFunds } from "@/terminal/recovery-view";
@@ -92,7 +91,7 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
     setEpoch((e) => e + 1);
   };
   const [sidebarSection, setSidebarSection] =
-    useState<SidebarSection>("markets");
+    useState<"markets" | "agents" | "feed" | "board">("markets");
   /**
    * Is the floating chat open? DESKTOP ONLY, and it is deliberately not a screen.
    *

@@ -76,7 +76,7 @@ export function Market({ c }: Step) {
     {assetMode !== "stocks" && <section className="o-part"><h2>Coins</h2>
       {wizardTokens.length === 0 ? <p className="o-quiet">None yet. Paste a contract address below to add one — it will be covered by the permission you sign next, with no second signature needed.</p>
         : <Picks label="Coins" on={c.basket} onPick={c.toggleBasket} all={wizardTokens.map((t) => ({ id: t.address, label: t.symbol }))} />}
-      <Quill label="Symbol" value={newCoin.symbol} max={12} placeholder="CATE" onChange={(symbol) => setNewCoin((n) => ({ ...n, symbol }))} />
+      <Quill code label="Symbol" value={newCoin.symbol} max={12} placeholder="CATE" onChange={(symbol) => setNewCoin((n) => ({ ...n, symbol }))} />
       <Quill label="Contract address" value={newCoin.address} placeholder="0x…" onChange={(address) => setNewCoin((n) => ({ ...n, address }))} />
       <Quill short label="Decimals" inputMode="numeric" value={newCoin.decimals} onChange={(decimals) => setNewCoin((n) => ({ ...n, decimals }))} />
       <div className="o-acts"><Plate small onPress={c.addCoin}>add coin</Plate></div>

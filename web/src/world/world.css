@@ -152,7 +152,8 @@ button.mw-big-tap[data-down]{transform:translateY(.05em) scale(1.02,.95);transit
 @keyframes mw-burn{30%{transform:translateY(-10px) rotate(3deg) scale(.97);opacity:1}100%{transform:translate(30px,130px) rotate(26deg) scale(.16);opacity:0}}
 .mw-note-in{flex:1;min-width:0}.mw-note-in p{margin:0}.mw-note-mark{flex:none;width:27px;height:27px}
 .mw-note-away{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:-4px 0 -6px}.mw-note-away svg{width:21px;height:21px;transition:transform .3s var(--quick)}.mw-note-away[data-down] svg{transform:scale(.72) rotate(12deg)}
-.mw-tag{display:inline-block;vertical-align:middle;white-space:nowrap;font:750 14px/1.3 var(--say);font-variation-settings:inherit;letter-spacing:0;color:var(--ink);text-shadow:none}
+.mw-tag{display:inline-block;vertical-align:middle;max-width:100%;white-space:nowrap;font:750 14px/1.3 var(--say);font-variation-settings:inherit;letter-spacing:0;color:var(--ink);text-shadow:none}
+@media(max-width:359px){.mw-tag{white-space:normal}}
 .mw-tag>span{display:block;background:var(--paper);border:2.6px solid var(--ink);border-radius:4px 9px 5px 8px/7px 4px 9px 5px;padding:1px 9px 2px;transform:rotate(-1.6deg)}
 .mw-tag-gold>span{background:var(--gold)}.mw-tag-warn>span{background:#ffe2a6;transform:rotate(1.4deg)}.mw-tag-quiet>span{background:#d9cbec}
 
@@ -213,7 +214,7 @@ html .mw .mw-word:not([aria-selected=true]) .mw-dots{background:none;text-decora
 @keyframes mw-held{0%{transform:translateY(46px) rotate(-3deg) scale(.92);opacity:0}30%{opacity:1}}
 .mw-yes-lines{font-weight:550;line-height:1.36}.mw-yes-lines p{margin:0 0 5px}.mw-yes-lines b,.mw-yes-lines strong{font-weight:750}
 .mw-yes-warn{display:flex;gap:9px;align-items:flex-start;margin:9px 0 0;font-weight:650;line-height:1.32}.mw-yes-warn svg{flex:none;width:25px;height:25px;margin-top:-1px}
-.mw-yes-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:12px;align-items:start;margin-top:16px}
+.mw-yes-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:12px;align-items:start;max-width:520px;margin:16px auto 0}
 .mw-yes-two>*{width:100%}.mw-yes-two .mw-plate,.mw-yes-two .mw-plate-in{width:100%}.mw-yes-two .mw-plate-in{min-height:64px}
 .mw-yes-dead{margin:14px 0 2px;font-weight:650}
 
@@ -268,7 +269,7 @@ html .mw .mw-word:not([aria-selected=true]) .mw-dots{background:none;text-decora
 .mw-quill-w:focus-within .mw-ink-live{transform:none}
 .mw-wrong .mw-ink-rest,.mw-wrong .mw-ink-live{color:var(--down)}
 :is(.mw-paper,.mw-note,.mw-receipt) .mw-ink-rest{color:var(--ink)}
-.mw-pen{position:absolute;left:0;bottom:5px;width:35px;height:67px;pointer-events:none;transform-origin:2px 65px;will-change:transform}.mw-pen svg{display:block;width:35px;height:67px;overflow:visible}
+.mw-pen{position:absolute;left:0;bottom:5px;width:35px;height:67px;pointer-events:none;transform-origin:2px 65px;will-change:transform}.mw-pen:not([style*="translate"]){visibility:hidden}.mw-pen svg{display:block;width:35px;height:67px;overflow:visible}
 .mw-quill-many .mw-pen{bottom:auto;top:-22px}/* a smaller pen where there are lines above it to read */.mw-quill-many .mw-pen svg{transform:scale(.78);transform-origin:2px 65px}
 .mw-quill-short .mw-ink-text,.mw-quill-short .mw-quill-twin{font-size:24px;font-weight:700}
 .mw-quill-u{display:flex;justify-content:space-between;gap:12px;min-height:0}.mw-quill-u p{margin:5px 0 0}

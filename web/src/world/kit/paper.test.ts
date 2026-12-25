@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement as h } from "react";
+import { createElement as h, useState } from "react";
 import { testDom } from "@/terminal/test-dom";
 import { Mist, Note, Paper, Tag, Trouble } from "./paper";
 import { Receipt } from "./receipt";
@@ -56,5 +56,14 @@ test("paper with a title is a group, a tag is only its words, and a face without
   const d = testDom(); try {
     await d.render(h(Paper, { title: "Was, will be", children: "x" })); assert.equal(nameOf(d.container.querySelector('[role="group"]')!), "Was, will be"); await d.render(h(Tag, { children: "Practice" })); assert.equal(d.container.textContent, "Practice");
     await d.render(h(Face, { slug: "robin", size: 40 })); assert.equal(d.container.querySelector("[aria-hidden]")!.getAttribute("style"), "width: 40px; height: 40px;"); await d.render(h(FaceWith, { draw: () => h("b", null, "drawn"), children: h(Face, { slug: null, size: 40, label: "Hob" }) })); assert.equal(nameOf(d.container.querySelector('[role="img"]')!), "Hob"); assert.equal(d.container.textContent, "drawn");
+  } finally { await d.close(); }
+});
+
+test("whoever goes by keyboard is taken to the question when their button is gone, and back when it is answered; a focus that is somewhere stays there", async () => {
+  const d = testDom(); try {
+    const Row = () => { const [asks, setAsks] = useState(false); return h("div", { className: "row" }, asks ? card({ onNo: () => setAsks(false) }) : h("button", { type: "button", onClick: () => setAsks(true) }, "Stop it")); };
+    await d.render(h("div", null, h("input", { "aria-label": "elsewhere" }), h(Row))); const on = () => d.dom.window.document.activeElement as HTMLElement | null, press = () => [...d.container.querySelectorAll("button")].find((b) => b.textContent === "Stop it")!;
+    press().focus(); await d.click("Stop it"); await wait(80); assert.ok(on()?.classList.contains("mw-yes"), "the card has the focus"); await d.click("Not now"); await wait(20); assert.equal(on()?.textContent, "Stop it", "and the place it stood in has it again");
+    d.container.querySelector("input")!.focus(); await d.click("Stop it"); await wait(80); assert.equal(on()?.getAttribute("aria-label"), "elsewhere");
   } finally { await d.close(); }
 });
