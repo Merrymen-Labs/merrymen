@@ -23,6 +23,11 @@
  * being bought on its own" (strategies/registry.ts). That protects an owner from
  * the PLATFORM widening what gets bought. A person typing forty-two hex
  * characters is not the platform.
+ *
+ * The form itself, with the choice in words, the three things that must be true
+ * and what a kept change sends, is pressed in world/places/settings/coins.test.ts.
+ * That a new signature changes nothing for a coin outside the basket is said on
+ * the permission page: world/places/money/permission.test.ts.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -68,7 +73,7 @@ describe("an unset basket is the default basket, not an empty one", () => {
 });
 
 describe("the settings screen writes both gates", () => {
-  const settings = code(src("../world/logic/useSettingsForm.ts") + src("./screens/Settings.tsx"));
+  const settings = code(src("../world/logic/useSettingsForm.ts"));
 
   it("ADDING A TOKEN ALSO SELECTS IT — the write that never happened", () => {
     // EXECUTED, not matched. The first version of this asserted that
@@ -110,32 +115,6 @@ describe("the settings screen writes both gates", () => {
     // The rule at strategies/registry.ts is deliberate and stays: what changed
     // is that the owner can now see and decline it, in the place they added the
     // token, rather than hunting an unselected chip among twenty-five stocks.
-    assert.match(settings, /tradeNewToken/, "there is a control");
-    assert.match(settings, /useState\(true\)/, "defaulted on — it is what they came to do");
-    assert.match(src("./screens/Settings.tsx"), /Trade this one too/, "and it says so in words");
-  });
-});
-
-describe("the copy stops promising things it cannot deliver", () => {
-  it("SETTINGS NAMES ALL THREE STEPS, not two", () => {
-    // It said "Save your tokens, then update trading permissions to enable
-    // trading them" — which omits the basket, the one gate that was invisible.
-    const hint = src("./screens/Settings.tsx");
-    assert.match(hint, /in your trading basket/i);
-    assert.match(hint, /only means .+watch this/i, "and says what adding alone does");
-  });
-
-  it("AND THE WALLET STOPS SAYING A SIGNATURE FIXES A SELECTION PROBLEM", () => {
-    // "Re-signing fixes it: same wallet, same funds, same caps, free and
-    // instant." True for coverage. False for a token that is not in the basket,
-    // where the grant will cover it and no strategy will ever propose it.
-    const wallet = src("./screens/Wallet.tsx");
-    assert.match(wallet, /watchedNotTraded/, "the two cases are told apart");
-    assert.match(wallet, /a signature won&apos;t do it/i, "and the second one says so");
-  });
-
-  it("and the class-route hint points where the control actually is", () => {
-    const settings = src("../world/logic/useSettingsForm.ts") + src("./screens/Settings.tsx");
-    assert.doesNotMatch(settings, /turn on the class route below/, "it is above, in another block");
+    assert.match(settings, /tradeNewToken, setTradeNewToken\] = useState\(true\)/, "defaulted on — it is what they came to do");
   });
 });

@@ -11,6 +11,8 @@ import { describe, it } from "node:test";
  * create screen, a promise ("covered by the permission you sign") that was
  * false for exactly this one address. Both token-add forms refuse it, with the
  * two ways energy actually arrives, BEFORE the token reaches the draft list.
+ *
+ * The one in Settings is also pressed: world/places/settings/coins.test.ts.
  */
 const read = (p: string) =>
   readFileSync(new URL(p, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
@@ -33,8 +35,9 @@ describe("the token-add forms refuse the energy reserve", () => {
   });
 
   it("neither refusal talks about price", () => {
-    for (const p of ["../world/logic/useSettingsForm.ts", "./screens/Settings.tsx", "../world/logic/useCreate.ts", "./screens/CreateAgent.tsx"]) {
+    for (const p of ["../world/logic/useSettingsForm.ts", "../world/logic/useCreate.ts"]) {
       const src = read(p);
+      assert.ok(src.includes("your agent's energy, not a coin it trades"), `${p} holds the refusal`);
       for (const line of src.split("\n").filter((l) => l.includes("your agent's energy, not a coin it trades"))) {
         assert.doesNotMatch(line, /\bprice\b|\breturns\b|\bprofit/i, `${p}: ${line.trim()}`);
       }
