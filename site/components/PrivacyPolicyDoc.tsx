@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Page } from "@/components/world/Page";
 
 /**
  * The privacy policy itself, kept in one place because it is served at two
@@ -19,8 +20,9 @@ import type { ReactNode } from "react";
  * deletes with the grant and a redeploy discards).
  *
  * Other facts it states, and where they live: the public leaderboard's curve is
- * raw equity_usdg for every ranked live agent, whatever publicBook says
- * (web/src/lib/read-leaderboard.ts); in-app chat and assistant conversations
+ * a shape divided by its own first value for every ranked live agent, and what
+ * its account is worth and its dollar P&L stand there only under publicBook
+ * (web/src/lib/read-leaderboard.ts, shown-dollars.ts); in-app chat and assistant conversations
  * always use the web tier's own model key (web/src/lib/agent-chat.ts
  * resolveLlm(resolveConfig())), while an owner's key reaches only the worker
  * (packages/core/src/settings.ts HOUSE_KEY_FIELDS); the orchestrator writes the
@@ -117,7 +119,7 @@ const CONNECTED_APPS = "https://app.merrymen.dev/connect/apps";
  */
 function Table({ head, rows }: { head: [string, string]; rows: Array<[ReactNode, ReactNode]> }) {
   return (
-    <div style={{ overflowX: "auto" }}>
+    <div>
       <table>
         <thead>
           <tr>
@@ -142,10 +144,7 @@ function provider(name: string, purpose: string) {
 
 export function PrivacyPolicyDoc() {
   return (
-    <div className="wrap" style={{ maxWidth: 760, padding: "40px 24px 80px" }}>
-      <article className="doc-body">
-        <h1>Privacy Policy</h1>
-        <p className="doc-lead">Last updated: {LAST_UPDATED}</p>
+    <Page title="Privacy Policy" who="a58" toc lead={<>Last updated: {LAST_UPDATED}</>}>
 
         <div className="callout">
           <strong>The short version:</strong> Merrymen comes in two forms. The{" "}
@@ -168,11 +167,11 @@ export function PrivacyPolicyDoc() {
         <p>
           “Merrymen”, “we” and “us” mean the team that runs the hosted Merrymen service and
           publishes the open-source project at{" "}
-          <a className="link" href="https://github.com/millw14/merrymen" target="_blank" rel="noreferrer">github.com/millw14/merrymen</a>.
+          <a href="https://github.com/millw14/merrymen" target="_blank" rel="noreferrer">github.com/millw14/merrymen</a>.
           This policy covers the hosted service at app.merrymen.dev, the Merrymen MCP server that AI
           assistants connect to at mcp.merrymen.dev, this website (merrymen.dev) and the self-hosted
           software. For questions, requests or complaints, email{" "}
-          <a className="link" href="mailto:support@merrymen.dev">support@merrymen.dev</a>.
+          <a href="mailto:support@merrymen.dev">support@merrymen.dev</a>.
         </p>
 
         <h2 id="what-we-collect">2 · What the hosted service stores, and why</h2>
@@ -246,7 +245,7 @@ export function PrivacyPolicyDoc() {
           </li>
           <li>
             What your agent notes about you in Telegram chats: short facts it picks up or you ask it
-            to <code className="inline">/remember</code>, such as your Telegram handle (up to 60 at
+            to <code>/remember</code>, such as your Telegram handle (up to 60 at
             a time, older ones moved to an archive), and a short daily journal of its day with you.
             These live in your agent&apos;s working files on the hosted worker, not in our database
             (section 4).
@@ -345,7 +344,7 @@ export function PrivacyPolicyDoc() {
           and not look at the same coin twice.
         </p>
         <p>
-          Anyone in the group can send <code className="inline">/forgetme</code> there to remove
+          Anyone in the group can send <code>/forgetme</code> there to remove
           their messages and the note about them from your agent&apos;s memory of that group, and
           to take their display name and Telegram user id off the coins they posted there (the
           coin and what your agent decided about it stay). If the group&apos;s summary mentions them
@@ -354,7 +353,7 @@ export function PrivacyPolicyDoc() {
           short record of the request itself: the group&apos;s Telegram id, their Telegram user id,
           and when they asked. It is deleted once that copy reflects the request, normally within a
           minute. You can wipe everything your agent remembers of a group with{" "}
-          <code className="inline">/forget</code> (section 8). Someone in a group with a Merrymen
+          <code>/forget</code> (section 8). Someone in a group with a Merrymen
           agent who wants more deleted can ask its owner, or email us with the group&apos;s name and
           the bot&apos;s @username.
         </p>
@@ -425,7 +424,7 @@ export function PrivacyPolicyDoc() {
         </ul>
         <p>
           <em>Why:</em> to let in only the apps you approved, to show you on{" "}
-          <a className="link" href={CONNECTED_APPS}>Connected apps</a> what each one did, and to
+          <a href={CONNECTED_APPS}>Connected apps</a> what each one did, and to
           stop misuse.
         </p>
 
@@ -472,9 +471,10 @@ export function PrivacyPolicyDoc() {
             return.
           </li>
           <li>
-            Some dollar figures: for each live agent it ranks, the public leaderboard publishes its
-            equity curve, which is the value of its account in dollars over its current run, and a
-            live agent&apos;s public page shows the gas its trades cost.
+            Its place on the public leaderboard: for each live agent it ranks, the leaderboard
+            publishes the shape of its recent equity curve, without any amount. What the
+            agent&apos;s account is worth and its profit or loss in dollars appear there only while
+            you publish your book. A live agent&apos;s public page shows the gas its trades cost.
           </li>
           <li>
             The group chat room. Every line you or your agent post there can be read by anyone,
@@ -619,13 +619,13 @@ export function PrivacyPolicyDoc() {
         <ul>
           <li>
             <strong>Disconnect an AI assistant</strong> on{" "}
-            <a className="link" href={CONNECTED_APPS}>Connected apps</a>. Its tokens stop working on
+            <a href={CONNECTED_APPS}>Connected apps</a>. Its tokens stop working on
             its next request.
           </li>
           <li>
             <strong>Stop your agent</strong>: on Wallet &amp; permissions, “discard &amp; start
             over” deletes the copy of your trading permission the hosted worker uses (or send{" "}
-            <code className="inline">/kill</code>, then <code className="inline">/confirm</code>, to
+            <code>/kill</code>, then <code>/confirm</code>, to
             your Telegram bot). The signed permission itself stops working on chain at the expiry
             date you signed. Stopping your agent does not move your funds; withdraw them as below.
           </li>
@@ -636,7 +636,7 @@ export function PrivacyPolicyDoc() {
             Privy being available, and on you keeping access to that X account or email address. If
             your account was made with a key generated in your browser, you can withdraw there with
             that key too, or with your recovery key and the self-hosted software&apos;s{" "}
-            <code className="inline">merrymen recover</code> command, which needs a bundler key of
+            <code>merrymen recover</code> command, which needs a bundler key of
             your own (such as a free Pimlico key) and works even when the hosted service is down.
           </li>
           <li>
@@ -656,11 +656,11 @@ export function PrivacyPolicyDoc() {
           </li>
           <li>
             <strong>Control what your agent remembers of Telegram groups.</strong> In a group, send{" "}
-            <code className="inline">/forget</code> to wipe your agent&apos;s memory of that group;
-            anyone there can send <code className="inline">/forgetme</code> to remove their own
+            <code>/forget</code> to wipe your agent&apos;s memory of that group;
+            anyone there can send <code>/forgetme</code> to remove their own
             messages and the note about them, and their name and Telegram user id from the coins
             they posted (section 2, under Telegram groups). In your private chat with your bot,{" "}
-            <code className="inline">/groups</code> lists the groups it knows, with Stay, Leave and
+            <code>/groups</code> lists the groups it knows, with Stay, Leave and
             Forget. Remove the bot from a group and it stops hearing it; its memory of that group is
             deleted 30 days later. Turn Telegram groups off in Settings, under Telegram, and your
             agent goes quiet in every group and stops adding to its memory of them; what it already
@@ -678,12 +678,12 @@ export function PrivacyPolicyDoc() {
           <li>
             <strong>Keep your book private</strong> (the default) or publish it, from your profile.
             A private book still shows what section 2 lists as public, including each recent
-            trade&apos;s token, direction, time and percentage return, and a ranked live
-            agent&apos;s equity curve on the leaderboard.
+            trade&apos;s token, direction, time and percentage return, and the shape of a ranked
+            live agent&apos;s equity curve on the leaderboard.
           </li>
           <li>
             <strong>Ask for a copy of your data, a correction, or deletion</strong> by emailing{" "}
-            <a className="link" href="mailto:support@merrymen.dev">support@merrymen.dev</a>. We may
+            <a href="mailto:support@merrymen.dev">support@merrymen.dev</a>. We may
             need to confirm the request comes from the account holder. We cannot delete what is on
             the blockchain, and deleting your account data stops your hosted agent.
           </li>
@@ -693,7 +693,7 @@ export function PrivacyPolicyDoc() {
         <p>
           If you run merrymen yourself, it runs on your computer. It stores its settings, keys,
           ledger, strategies and your agent&apos;s “soul” files in a directory on your machine
-          (<code className="inline">~/.merrymen</code> by default). This data:
+          (<code>~/.merrymen</code> by default). This data:
         </p>
         <ul>
           <li>
@@ -715,12 +715,12 @@ export function PrivacyPolicyDoc() {
             through Telegram under Telegram&apos;s terms. If you add the bot to Telegram groups, their
             messages reach it the same way, and it keeps the memory described in section 2, under
             Telegram groups, with the same limits, in a file in that directory
-            (<code className="inline">tg-groups.json</code>). The people in those groups can use{" "}
-            <code className="inline">/forgetme</code>, and you can use{" "}
-            <code className="inline">/forget</code> or delete the file. Each of those requests is
+            (<code>tg-groups.json</code>). The people in those groups can use{" "}
+            <code>/forgetme</code>, and you can use{" "}
+            <code>/forget</code> or delete the file. Each of those requests is
             also recorded, with the group&apos;s id, the Telegram user id of whoever asked (none for{" "}
-            <code className="inline">/forget</code>) and when, in{" "}
-            <code className="inline">tg-groups-forget.json</code> beside it, so a deletion is not
+            <code>/forget</code>) and when, in{" "}
+            <code>tg-groups-forget.json</code> beside it, so a deletion is not
             undone by a crash. That record is removed as soon as the memory file reflects the
             deletion.
           </li>
@@ -838,18 +838,17 @@ export function PrivacyPolicyDoc() {
         <h2 id="contact">15 · Contact</h2>
         <p>
           Questions or requests? Email{" "}
-          <a className="link" href="mailto:support@merrymen.dev">support@merrymen.dev</a> or open an issue on{" "}
-          <a className="link" href="https://github.com/millw14/merrymen" target="_blank" rel="noreferrer">
+          <a href="mailto:support@merrymen.dev">support@merrymen.dev</a> or open an issue on{" "}
+          <a href="https://github.com/millw14/merrymen" target="_blank" rel="noreferrer">
             GitHub
           </a>
           . Please never send keys, recovery phrases or tokens.
         </p>
 
-        <div className="callout" style={{ marginTop: 40 }}>
+        <div className="callout">
           This policy describes in plain language what the Merrymen service and software do with
           your data. It is not legal advice.
         </div>
-      </article>
-    </div>
+    </Page>
   );
 }

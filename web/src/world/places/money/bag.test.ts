@@ -60,6 +60,10 @@ describe("where it may go", () => {
   const ME = "0x3f5CE5FBFe3E9af3971dD833D26bA9b5C936f0bE", BOX = "0x7a1f2b9c4d5e6f708192a3b4c5d6e7f8091a2b3c", known = { account: BOX, coins: [USDG, null, undefined] };
   it("a whole address, however it was written", () => { for (const a of [ME, ME.toLowerCase(), `  ${ME}\n`]) assert.equal(whereOf(a, known), "ok"); assert.equal(whereOf(cleaned(`0x${ME.slice(2).toUpperCase()}`), known), "ok"); });
   it("nothing, half of one, one letter wrong", () => { assert.equal(whereOf("  ", known), "none"); assert.equal(whereOf("0x3f5C", known), "part"); assert.equal(whereOf("robin.eth", known), "part"); assert.equal(whereOf(ME.slice(0, -1) + "F", known), "typo"); assert.equal(whereOf(ME.replace("CE5", "cE5"), known), "typo"); });
+  it("nor what belongs to nobody: nought, where coins are burnt, a program of the chain, a vault of their own", () => {
+    for (const a of [`0x${"0".repeat(40)}`, `0x${"0".repeat(39)}1`, `0x${"0".repeat(36)}dEaD`, `0x${"f".repeat(40)}`, "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE", "0x0000000071727De22E5E9d8BAf0edAc6f37da032", "0xcaf681a66d020601342297493863e78c959e5cb2"]) assert.equal(whereOf(a, known), "nobodys", a);
+    assert.equal(whereOf(ME, { ...known, vaults: [undefined, ME.toLowerCase()] }), "nobodys"); assert.equal(whereOf(ME, known), "ok");
+  });
   it("neither where it already is nor a coin", () => { assert.equal(whereOf(BOX, known), "own"); assert.equal(whereOf(USDG, known), "coin"); });
   it("what was typed is never changed into something else", () => { assert.equal(cleaned("0x12"), "0x12"); assert.equal(cleaned(ME), ME); });
 });

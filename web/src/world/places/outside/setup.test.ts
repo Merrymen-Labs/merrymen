@@ -105,8 +105,7 @@ async function type(input: HTMLInputElement, value: string) {
   await act(async () => { setter.call(input, value); input.dispatchEvent(new ui.dom.window.Event("input", { bubbles: true })); });
 }
 const field = (label: string) => ui.dom.window.document.getElementById([...ui.container.querySelectorAll("label")].find(node => node.textContent?.startsWith(label))!.htmlFor) as HTMLInputElement;
-/** "I understand this agent can trade real funds." */
-const understood = () => act(async () => { ui.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+const understood = () => act(async () => { const box = ui.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!; assert.equal(box.closest("label")?.textContent?.trim(), "I understand this agent can trade real funds."); box.click(); });
 async function chooseStrategy(strategy: string) {
   await ui.click("Customise strategy and limits");
   await act(async () => { ui.container.querySelector<HTMLInputElement>(`input[value="${strategy}"]`)!.click(); });
@@ -116,7 +115,7 @@ async function chooseStrategy(strategy: string) {
 describe("a new agent, made on a page outside the app", () => {
   it("starts live with one explicit action, puts Trencher into the first permission, and skips the nonexistent Privy key backup", async () => {
     await mount();
-    assert.match(text(), /real-money trades/);
+    assert.match(text(), /buys and sells by itself with real money/); assert.match(text(), /You can lose all of it\./);
     assert.match(text(), /\$2.50/);
     assert.match(text(), /\$5 per buy · \$25 per 24 hours/);
     assert.match(text(), /\$10 per trade · \$50 per day · 5% drawdown · 24 operations\/day/);
@@ -226,8 +225,8 @@ describe("a new agent, made on a page outside the app", () => {
 
   it("signs nothing for an agent that would not run as chosen: what the server left out is named, and the press can be repeated", async () => {
     for (const [press, ignored, said] of [
-      ["Start practising", ["liveTradingEnabled", "trencherLiveEnabled"], /Only part of that was saved: the server left out "live trading \(real money\)" and "let trencher trade for real"\. Nothing was signed\. Reload the page and try again\./],
-      ["Go live with real money", ["tickSeconds"], /Only part of that was saved: the server left out "how often it checks the market \(seconds\)"\. Nothing was signed\./],
+      ["Start practising", ["liveTradingEnabled", "trencherLiveEnabled"], /Not everything was saved: our service left out "live trading \(real money\)" and "let trencher trade for real"\. Nothing was signed\. Reload this page and try again\./],
+      ["Go live with real money", ["tickSeconds"], /Not everything was saved: our service left out "how often it checks the market \(seconds\)"\. Nothing was signed\./],
     ] as const) {
       saveResponse = () => Response.json({ ok: true, ignored });
       await ui.remount(screen()); await ui.click(press);
@@ -281,7 +280,7 @@ describe("a new agent, made on a page outside the app", () => {
   it("keeps another strategy available when the verified Trencher deployment is missing", async () => {
     factory = undefined;
     await mount();
-    assert.match(text(), /verified trading vault is not configured/);
+    assert.match(text(), /New coins can.t be traded here yet/);
     await ui.click("Go live with real money");
     assert.equal(writes.length, 0); assert.equal(mints.length, 0);
     await chooseStrategy("steady-basket");

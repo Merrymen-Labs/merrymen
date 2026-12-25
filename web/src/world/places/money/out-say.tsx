@@ -1,7 +1,7 @@
 "use client";
 /** WHERE IT GOES, AND ALL OF IT SAID BACK before the bow. Everything the question names stands on this paper, whole. */
 import { useEffect, useRef, type ReactNode } from "react";
-import { CASH } from "@merrymen/core";
+import { CASH, grantTrencher } from "@merrymen/core";
 import { normalizeAddr } from "@/lib/address";
 import { useOwner } from "../../frame/frame";
 import { Address, Bow, Gold, Paper, Pegs, Plate, Quill, Say, Tick, Why } from "../../kit";
@@ -15,11 +15,11 @@ import { cleaned, whereOf, type Where } from "./pay";
 import { MONEY } from "./words";
 
 export type Whose = { kind: "own" | "exchange" | null; /** The box "They told me yes". */ told: boolean };
-const WHY: Record<Exclude<Where, "ok">, keyof typeof MONEY> = { none: "needAddress", part: "notFull", typo: "typo", own: "isHere", coin: "isCoin" };
+const WHY: Record<Exclude<Where, "ok">, keyof typeof MONEY> = { none: "needAddress", part: "notFull", typo: "typo", own: "isHere", coin: "isCoin", nobodys: "isNobodys" };
 
 export function Whither({ r, whose, onWhose, onBack }: { r: Recover; whose: Whose; onWhose: (w: Whose) => void; onBack: () => void }) {
   const say = useWords("money", MONEY), o = useOwner(), { kind, told } = whose;
-  const w = whereOf(r.to, { account: r.smartAccount, coins: [CASH.USDG, CASH.WETH, r.classVault, ...r.classHoldings.map((h) => h.token), ...(o.account?.status.grant?.grantTokens ?? [])] }), ask = kind === "exchange" && !told;
+  const w = whereOf(r.to, { account: r.smartAccount, coins: [CASH.USDG, CASH.WETH, ...r.classHoldings.map((h) => h.token), ...(o.account?.status.grant?.grantTokens ?? [])], vaults: [r.classVault, ...r.classVaults.map((v) => v.vault), o.account?.status.grant && grantTrencher(o.account.status.grant)?.vault] }), ask = kind === "exchange" && !told;
   const why = ask ? say("askThem") : w === "ok" ? null : say(WHY[w]), field = useRef<HTMLDivElement>(null);
   useEffect(() => { if (kind) field.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }, [kind]);
   return <>

@@ -2,11 +2,10 @@
 /**
  * SIGNING IN WITH A WALLET IN THIS BROWSER, WITHOUT ITS DRAWING.
  *
- * Moved word for word out of the old hosted controls. The original login, and
- * still the ONLY way an existing owner proves their tenant: connect, read the
- * server's challenge, sign exactly that text, hand the signature back. Whoever
- * draws it passes an `onDone` that also announces the sign-in
- * (lib/resign-anchor.ts), as HostedControls' SignIn does.
+ * The original login, and still the ONLY way an existing owner proves their
+ * tenant: connect, read the server's challenge, sign exactly that text, hand
+ * the signature back. Whoever draws it passes an `onDone` that also announces
+ * the sign-in (lib/resign-anchor.ts), as every SignIn in world/places does.
  */
 import { useState } from "react";
 import { toHex } from "viem";

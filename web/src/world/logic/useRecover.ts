@@ -2,9 +2,8 @@
 
 /**
  * TAKING THE MONEY OUT, WITHOUT ITS DRAWING: opening, finding the account,
- * reading what is in it, the question before the press, and the send. Moved
- * word for word, in its order, out of components/RecoverPanel.tsx, which now
- * draws from this hook. See README.md, "Money, permission, stop".
+ * reading what is in it, the question before the press, and the send. See
+ * README.md, "Money, permission, stop".
  */
 import { walletUrl } from "@/lib/wallet-param";
 import { explorerFor, type GrantPurpose } from "@merrymen/core";
@@ -18,6 +17,7 @@ import type { PrivyOwner } from "@/terminal/usePrivyOwner";
 import { privyEnabled } from "@/lib/privy-client";
 import { trustedSavedGrant } from "@/lib/saved-grant-binding";
 import { accountOfSigner } from "./account-of-signer";
+import { forgetOut, leaveOut } from "./left-out";
 import { mayHaveGone } from "./may-have-gone";
 import { whoSigns, type Hand, type KnownAccount } from "./who-signs";
 
@@ -110,6 +110,8 @@ export interface SweepRes {
   /** Held, but refused to transfer. Non-empty means nothing was swept. */
   skipped?: { symbol: string; reason: string }[];
   unreadable?: string[];
+  /** The ETH that went along: a number from the browser's own engine, its digits from a server. */
+  nativeSweptWei?: bigint | string;
   error?: string;
 }
 
@@ -523,11 +525,14 @@ export function useRecover({
               tokens: classHoldings.map((h) => h.token as `0x${string}`),
             }
           : undefined;
+      leaveOut(smartAccount, normalizeAddr(to));
       const r = await sweepFromBrowser(w, normalizeAddr(to) as `0x${string}`, approvedClass);
+      forgetOut(smartAccount);
       setResult(r as unknown as SweepRes);
     } catch (e) {
       setError(redact(e, w.ownerKey));
       if (mayHaveGone(e)) setUnsure(true);
+      else forgetOut(smartAccount);
       going.current = false;
     }
     setBusy(null);
@@ -698,6 +703,7 @@ export function useRecover({
     setBusy("sweeping");
     try {
       const body = { mode: "sweep", to: normalizeAddr(to), ...(plan ? told.current : {}) };
+      leaveOut(smartAccount, normalizeAddr(to));
       const r = await fetch(walletUrl("/api/recover", wallet), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -707,8 +713,12 @@ export function useRecover({
       if (!r.ok || j.error) {
         setError(j.error ?? "recovery failed.");
         if (mayHaveGone(j.error)) setUnsure(true);
+        else forgetOut(smartAccount);
         going.current = false;
-      } else setResult(j);
+      } else {
+        forgetOut(smartAccount);
+        setResult(j);
+      }
     } catch {
       setError("couldn't reach the recovery service.");
       setUnsure(true);

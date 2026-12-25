@@ -22,7 +22,8 @@ export interface AgentSearchRow {
  *
  * The catalogue is asked first (perps-wallets.ts), so a fleet that has never
  * had a Perps wallet sends no failing statement. A table that is there and
- * cannot be read throws: the caller answers no agent hits rather than risk one.
+ * cannot be read throws: the caller says that the agents could not be read
+ * rather than risk one.
  */
 export async function readAgentSearchWindow(db: Pick<Db, "prepare">): Promise<AgentSearchRow[]> {
   const notPerps = (await tablePresent(db, "perps_wallets"))

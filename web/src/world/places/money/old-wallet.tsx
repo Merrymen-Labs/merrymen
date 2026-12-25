@@ -12,7 +12,7 @@ import { Address, Bow, Fold, Gold, Hoops, Mist, Paper, Pegs, Plate, Quill, Say, 
 import { useFrame, useOwner } from "../../frame/frame";
 import { PRESETS, sameCaps } from "../../logic/grant-presets";
 import { MAINNET, TESTNET } from "../../logic/useSpotGrant";
-import { useWords } from "../../words";
+import { useWords, Spoken } from "../../words";
 import { Boards, Golds, Line, useAgentName } from "./bits";
 import type { Brought } from "./brought";
 import { CONSENT, restoreConsent } from "./consents";
@@ -36,7 +36,7 @@ export function OldWallet({ g, who, brought }: { g: SpotGrant; who: Who; brought
   const leave = g.keepCurrentWallet; useEffect(() => () => leave(), []); // eslint-disable-line react-hooks/exhaustive-deps
   if (on) return <Coming brought={brought} status={g.status} name={name} />;
   if (ended?.how === "back") return <div role="status"><Say>{say("owDone")}</Say><Why>{say("rnDoneWhy")}</Why><Boards><Plate href="/home">{say("takeHome")}</Plate></Boards><Golds><Gold href="/grant">{say("owTo")}</Gold></Golds></div>;
-  if (ended?.how === "refused") return <><Say>{say("fa4")}</Say><Steps at={4} broken name={name} /><p className="mny-told mny-told-no" role="alert">{ended.error}</p><Boards><Plate href="/grant">{say("owTo")}</Plate></Boards>{back}</>;
+  if (ended?.how === "refused") return <><Say>{say("fa4")}</Say><Steps at={4} broken name={name} /><p className="mny-told mny-told-no" role="alert"><Spoken>{ended.error}</Spoken></p><Boards><Plate href="/grant">{say("owTo")}</Plate></Boards>{back}</>;
   if (who === "out") return <><Say>{say("oldWallet")}</Say><Why>{say("owSign")}</Why><SignIn onDone={o.refreshAccount} /><Golds><Gold href="/withdraw">{say("out")}</Gold><Gold href="/you">{say("back")}</Gold></Golds></>;
   if (g.phase === "checking") return <><Mist>{say("reading")}</Mist>{back}</>;
   return <>{ended && <Fell ended={ended} name={name} />}{g.preview ? <Bring g={g} name={name} brought={brought} /> : <WhichKey g={g} />}</>;
@@ -46,7 +46,7 @@ function Steps({ at, broken, name }: { at: number; broken?: boolean; name: strin
 function Coming({ brought, status, name }: { brought: Brought; status: string | null; name: string }) { const say = useWords("money", MONEY), word = hoopWord(status, brought.at); return <><Say>{say("owBusy")}</Say><Why>{word ? say(word) : status ?? say("reading")}</Why><Steps at={brought.at} name={name} /><Why quiet>{say("rnStay")}</Why></>; }
 /** Which step broke is shown only where it is known, and what still holds stands under it. */
 function Fell({ ended, name }: { ended: Extract<Brought["ended"], { how: "broke" }>; name: string }) {
-  const say = useWords("money", MONEY); return <div className="mny-fell" role="alert"><Say>{say(ended.at === null ? "owNot" : ended.at >= 3 ? "fa3" : "fa2")}</Say>{ended.at !== null && <Steps at={ended.at} broken name={name} />}<p className="mny-told mny-told-no">{ended.error}</p>{isWallTooWide(ended.error) && <Why>{say("faWide")} <Gold small href="/settings#token">{say("faCoins")}</Gold></Why>}{ended.at === null && <Why>{say("owNew")}{ended.error.startsWith(CHANGED) && <> {say.with("owMay", { drop: <Drop /> })}</>}</Why>}</div>;
+  const say = useWords("money", MONEY); return <div className="mny-fell" role="alert"><Say>{say(ended.at === null ? "owNot" : ended.at >= 3 ? "fa3" : "fa2")}</Say>{ended.at !== null && <Steps at={ended.at} broken name={name} />}<p className="mny-told mny-told-no"><Spoken>{ended.error}</Spoken></p>{isWallTooWide(ended.error) && <Why>{say("faWide")} <Gold small href="/settings#token">{say("faCoins")}</Gold></Why>}{ended.at === null && <Why>{say("owNew")}{ended.error.startsWith(CHANGED) && <> {say.with("owMay", { drop: <Drop /> })}</>}</Why>}</div>;
 }
 
 /** How our service says no to a stop that names another account than the one it keeps. */
@@ -57,7 +57,7 @@ function WhichKey({ g }: { g: SpotGrant }) {
   const say = useWords("money", MONEY), text = g.restoreKey.trim(), whole = /^0x[0-9a-fA-F]{64}$/.test(text), look = () => void g.checkOwnerKey(), here = g.savedWallets.some((w) => w.ownerKey);
   return <><Say>{say("owSay")}</Say><Why>{say("owWhy")}</Why>
     <Quill value={g.restoreKey} onChange={(t) => g.typeRestoreKey({ target: { value: t } } as never)} label={say("keyLabel")} secret autoComplete="off" disabled={g.previewing} why={say("looking")} onSend={whole ? look : undefined} sendLabel={say("look")} hint={say(g.session?.hosted === false ? "keyInstall" : "keyStays")} />
-    {g.error && <p className="mny-told mny-told-no" role="alert">{g.error}</p>}
+    {g.error && <p className="mny-told mny-told-no" role="alert"><Spoken>{g.error}</Spoken></p>}
     <Boards><Plate disabled={!whole} why={say(text ? "keyShort" : "keyNone")} busy={g.previewing} onPress={look}>{say("look")}</Plate></Boards><Why quiet>{say("owMail")}</Why>
     <div className="mny-fold"><Fold label={say("experts")}><Pegs label={say("whichNet")} shown value={String(g.chainId)} disabled={g.previewing} why={say("looking")} onPick={(id) => { g.setChainId(Number(id)); g.setMainnetAck(false); }} options={[{ id: String(MAINNET), label: say("netReal") }, { id: String(TESTNET), label: say("netTest"), hint: say(g.session?.hosted ? "rnToTestHosted" : "netTestWhy") }]} /></Fold></div>
     <Golds>{here && <Gold href="/you#keys">{say("kKeptAll")}</Gold>}<Gold href="/withdraw">{say("owOnlyOut")}</Gold><Gold href="/you">{say("back")}</Gold></Golds></>;

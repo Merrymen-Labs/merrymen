@@ -133,8 +133,8 @@ describe("energyAlert — what it says", () => {
     assert.doesNotMatch(a.text, /\/getenergy|\/buy/);
   });
 
-  it("the only button is a link to the desk — nothing that buys", () => {
-    assert.deepEqual(a.keyboard, [[{ text: "⚡ Open my desk", url: `${PUBLIC}/agent` }]]);
+  it("the only button is a link to the chat on Home — nothing that buys", () => {
+    assert.deepEqual(a.keyboard, [[{ text: "⚡ Talk to me in the app", url: `${PUBLIC}/agent` }]]);
     for (const row of a.keyboard ?? []) {
       for (const b of row) assert.ok(!("callbackData" in b), "a callback button is an action; this alert has none");
     }
@@ -148,10 +148,10 @@ describe("energyAlert — what it says", () => {
     const paper = energyAlert(inputs({ buy: "paper" }), PUBLIC, NOW)!.text;
     assert.match(paper, /Paper mode/);
     assert.doesNotMatch(paper, /send USDG/, "practising, it will not spend real USDG on it");
-    assert.match(paper, /or turn on Live trading first/);
+    assert.match(paper, /or turn on “Trade with real money” first/);
     const held = energyAlert(inputs({ buy: "paper" }, { energyLiveHeld: true }), PUBLIC, NOW)!.text;
     assert.match(held, /Paper mode/);
-    assert.doesNotMatch(held, /Live trading/, "a switch that would not open the purchase");
+    assert.doesNotMatch(held, /Live trading|Trade with real money/, "a switch that would not open the purchase");
     const resign = energyAlert(inputs({ buy: "resign" }), PUBLIC, NOW)!.text;
     assert.match(resign, /renew my permission/);
     assert.match(resign, /revocation requires network fees/);
@@ -247,7 +247,7 @@ describe("through the real notifier", () => {
       assert.match(String(sent.text), /Merrymen app chat \(not here\)/);
       const rows = (sent.reply_markup as { inline_keyboard: Array<Array<Record<string, unknown>>> }).inline_keyboard;
       assert.ok(rows.flat().every((b) => b.callback_data === undefined), "no inline button that acts");
-      assert.deepEqual(rows, [[{ text: "⚡ Open my desk", url: `${PUBLIC}/agent` }]]);
+      assert.deepEqual(rows, [[{ text: "⚡ Talk to me in the app", url: `${PUBLIC}/agent` }]]);
       assert.ok(state.firedAlerts["energy:2026-09-21"] !== undefined, "the day's key is recorded");
 
       mock.timers.tick(15_000); // the next pass, fifteen seconds on

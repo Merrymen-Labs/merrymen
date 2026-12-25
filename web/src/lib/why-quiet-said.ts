@@ -65,6 +65,11 @@ const LINES: ReadonlyArray<{ is: RegExp; code: WhyCode; stands(line: Said, still
   // Both count a trailing day, so a day after the last buy they cannot be true.
   { is: /^nothing bought\W+(?:today's buying budget is spent|too little of today's buying budget is left)/, code: "day-spent", stands: today },
   { is: /^nothing bought\W+the number of trades (?:allowed|the signed key allows) in 24 hours is used up/, code: "trades-spent", stands: today },
+  // The hunt's savings (worker thrift.ts): the day's buys are done, or the trade itself costs too much.
+  { is: /^nothing bought\W+I buy at most (?:one coin|\d+ coins) in 24 hours/, code: "savings-day", stands: today },
+  { is: /^nothing bought\W+the network takes too much of a small trade/, code: "savings-network", stands: today },
+  { is: /^nothing bought\W+I can't (?:count what I bought in the last 24 hours|read what the network charges)/, code: "savings-unread", stands: today },
+  { is: /^nothing bought\W+the coins that passed my other checks are too new or cost too much/, code: "savings-coins", stands: today },
   { is: /^nothing bought\W+(?:I|it) can't read the balance of /, code: "coin-unread", stands: today },
   { is: /^nothing bought yet\W+(?:my|its) first deposit is still being checked/, code: "first-money-checked", stands: within(HOUR) },
   // The permission is what it is until a new one is signed, and only lines since then are read.

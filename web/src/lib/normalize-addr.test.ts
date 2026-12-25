@@ -15,18 +15,18 @@ import { readFileSync } from "node:fs";
  * than guessed at. A normaliser that got clever here would send funds somewhere
  * nobody typed.
  *
- * The rule lives in its own module rather than inside the panel precisely so it
- * can be tested without a browser — the component is "use client", the rule is
- * pure. The last assertion still reads source, the panel's logic in
- * world/logic/useRecover.ts, because what it checks is a property OF the panel:
- * that the confirm dialog shows the same address the operation will pay.
+ * The rule lives in its own module so it can be tested without a browser. The
+ * last assertions read source, because what they check is a property of the
+ * question itself: it names the address the operation will pay. The same is
+ * pasted, read back and paid on the drawn page in
+ * world/places/money/out.test.ts.
  */
 
 import { isAddr, normalizeAddr } from "./address";
 
 /** Where the question is worded and the sweep is sent, and what draws it. */
 const SRC = readFileSync(new URL("../world/logic/useRecover.ts", import.meta.url), "utf8");
-const DRAWING = readFileSync(new URL("../components/RecoverPanel.tsx", import.meta.url), "utf8");
+const DRAWING = readFileSync(new URL("../world/places/money/out-say.tsx", import.meta.url), "utf8");
 const REAL = "0x7060B218E0B11F37450A8835664fa748dB1FcC1E";
 const BARE = "7060B218E0B11F37450A8835664fa748dB1FcC1E";
 
@@ -79,7 +79,7 @@ describe("what it must NOT quietly accept", () => {
   });
 });
 
-describe("the confirm dialog shows the address that will be paid", () => {
+describe("what is said back shows the address that will be paid", () => {
   it("uses the normalised value, not the raw input", () => {
     // Otherwise the prompt says one thing and the operation does another — which
     // on an irreversible transfer is the worst possible place for a mismatch.
@@ -89,5 +89,9 @@ describe("the confirm dialog shows the address that will be paid", () => {
       "the confirm text must show the normalised destination",
     );
     assert.match(SRC, /Sweep \$\{list\} to \$\{normalizeAddr\(to\)\}/);
+    // The paper before the bow: one address, the normalised one, whole.
+    assert.match(DRAWING, /\bto = normalizeAddr\(r\.to\);/);
+    assert.match(DRAWING, /<Address value=\{to\} label=\{say\("toThis"\)\} copy=\{false\} \/>/);
+    assert.doesNotMatch(DRAWING, /value=\{r\.to\} label=\{say\("toThis"\)\}/);
   });
 });

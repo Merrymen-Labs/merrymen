@@ -2,9 +2,9 @@
  * SIGNING OUT HAS TO END BOTH SESSIONS, OR IT ENDS NEITHER.
  *
  * The button POSTed `/api/auth/logout` and stopped there. That clears the
- * SERVER cookie and leaves Privy authenticated in the browser — and
- * `PrivySignIn`'s prove-on-authenticated effect fires immediately, re-proves,
- * and mints a fresh session. Reported verbatim: "I signed out and it forcefully
+ * SERVER cookie and leaves Privy authenticated in the browser, and the sign-in's
+ * prove-on-authenticated effect fires immediately, re-proves, and mints a fresh
+ * session. Reported verbatim: "I signed out and it forcefully
  * signed me back in."
  *
  * There is no way out of that loop from the UI, which also means no way to sign
@@ -23,9 +23,8 @@ import { describe, it } from "node:test";
 const SIGNOUT = readFileSync(new URL("../world/logic/useSignOut.ts", import.meta.url), "utf8")
   + readFileSync(new URL("./SignOut.tsx", import.meta.url), "utf8");
 const place = (path: string) => readFileSync(new URL(`../world/places/${path}`, import.meta.url), "utf8");
-/** The sign-in: what it knows and proves, then what it draws. */
-const PRIVY = readFileSync(new URL("../world/logic/usePrivySignIn.ts", import.meta.url), "utf8")
-  + readFileSync(new URL("./PrivySignIn.tsx", import.meta.url), "utf8");
+/** The sign-in: what it knows and proves. Every page that signs somebody in draws from this one. */
+const PRIVY = readFileSync(new URL("../world/logic/usePrivySignIn.ts", import.meta.url), "utf8");
 
 /** Comments stripped — this repo explains its refusals where it makes them. */
 const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");

@@ -24,6 +24,8 @@ export const shortDay = (ms: number): string => written(ms, { day: "numeric", mo
 export function when(ms: number, nowMs: number): string {
   const n = ago(ms, nowMs); if (n === 0) return clock(ms); const d = Math.abs(n) === 1 ? new Intl.RelativeTimeFormat(displayLocale(), { numeric: "auto" }).format(-n, "day") : day(ms, nowMs); return `${d}, ${clock(ms)}`;
 }
+/** How long a permission still lasts, as a person counts it: its last day is today, the one before it tomorrow. Core counts whole days and rounds up, which is right for saying when it is soon, and never lets a last day be today. */
+export const byNight = <A extends { expiresSoon: { days: number } | null }>(a: A, endMs: number | null, nowMs: number): A => (a.expiresSoon === null || endMs === null ? a : { ...a, expiresSoon: { ...a.expiresSoon, days: Math.max(0, nights(nowMs, endMs)) } });
 /** Is it today, by the reader's own midnight? */
 export const isToday = (ms: number, nowMs: number): boolean => ago(ms, nowMs) === 0;
 /** With seconds and the year: the time of a trade as its record has it. */

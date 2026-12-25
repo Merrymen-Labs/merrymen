@@ -3,10 +3,12 @@
  *
  * A trade is a throw: to buy he throws dollars into the sky and a coin comes down; to sell, the coin goes up and dollars
  * come down. What was not bought never comes down. A sale that made money and one that lost some are the same act, second
- * by second, and only the two piles in his hands differ, each as tall as its amount. Every word stands on the page before
- * he moves; here there is only the picture.
+ * by second, and only the two piles in his hands differ, each as tall as its amount, and the breath he lets out when he has
+ * seen them. Every word stands on the page before he moves; here there is only the picture.
  */
 import { Color, Group, Mesh, PerspectiveCamera, Vector3 } from "three";
+import { relief } from "../voice/small";
+import type { Utter } from "../voice/types";
 import type { Actor } from "./actor";
 import type { Act } from "./api";
 import { Coin, coinColours } from "./coin";
@@ -22,7 +24,11 @@ import type { Shot, Stage } from "./stage";
 /** What the page draws for an act: colours and letters behind him, letters in front, the paper edges round his eyes. */
 export type Beat =
   | { kind: "flash"; colours: [string, string]; secs: number } | { kind: "lines"; colour: string; secs: number } | { kind: "slam"; text: string; colour: string; secs: number } | { kind: "shout"; text: "got" | "sold" | "sent"; secs: number }
-  | { kind: "eyes"; top: number; tall: number; secs: number } | { kind: "sound"; name: string } | { kind: "clear" };
+  | { kind: "eyes"; top: number; tall: number; secs: number } | { kind: "sound"; name: string } | { kind: "clear" }
+  /** He lets something out, without a word. Null: what he did by himself is over, and so is what was heard of it. `hit`: in so many seconds it bursts. `idle`: nobody asked him for it. */
+  | { kind: "voice"; name: Utter | null; hit?: number; idle?: boolean }
+  /** He opens his mouth for the sentence that stands on the page. */
+  | { kind: "line"; text: string };
 export type Set = {
   me: Actor; /** Who comes over from the fire for this act. */ guest: Actor | null; stage: Stage; film: () => Film; wide: boolean; /** Where he lives at Home. */ home: Vector3; yaw: number;
   beat(b: Beat): void; /** His mouth over finished words. */ talk(words: string | null): void; /** You, or a point, or a thing. */ see(at: Vector3 | "you"): void;
@@ -30,6 +36,7 @@ export type Set = {
 };
 
 const G = 9.6, V = (x: number, y: number, z: number) => new Vector3(x, y, z), W = new Vector3();
+const cry = (s: Set, name: Utter) => s.beat({ kind: "voice", name });
 /** Where he stands on the page: between these two lines, whatever the window. A high phone keeps its number over his head; a low one has no room for both, so he comes up in front of it. */
 const lines = (s: Set) => { const g = s.stage.goal; return s.wide ? { top: g.y + g.h - 250 - 372 * 1.06, foot: g.y + g.h - 64, full: g.y + 26 } : { top: g.y + Math.min(214, Math.max(46, g.h - 262)), foot: g.y + g.h - 12, full: g.y + 14 }; };
 const solid = (s: Set, shape: Shape, ink = 1.4) => { const g = shape.geometry(), a = new Mesh(g, paint(s.stage.light, s.stage.air, { shadow: true })), b = new Mesh(g, inkLine(s.stage.light, s.stage.air, ink)), q = new Group(); q.add(a, b); q.traverse((o) => { o.frustumCulled = false; }); s.film().later(() => { q.removeFromParent(); g.dispose(); a.material.dispose(); b.material.dispose(); }); return q; };
@@ -80,7 +87,7 @@ function* eyes(s: Set, colour: string): Script {
 function* leap(s: Set, c: Coin, from: Vector3, size: number, slam: { text: string; colour: string; flash: [string, string] }): Generator<number | (() => boolean), ReturnType<typeof held>, void> {
   const { me, stage } = s, root = me.root, y0 = root.position.y, l = lines(s), film = s.film(), high = 1.02, up = Math.sqrt((2 * high) / G), top = V(s.home.x - 0.15, y0 + high + 0.54, 0.16);
   me.feel("bright"); void me.play("jumpUp", { soft: 0.05, speed: 1.7 }); s.see(from); stage.look({ ...stage.fit(y0 - 0.55, y0 + high + 0.86, l.full + 10, l.foot + 30, { x: s.home.x + 0.1, pitch: -0.07, roll: -0.05, eager: 9 }) }); yield 0.17;
-  s.beat({ kind: "sound", name: "boots" }); const p = dust(s); p.puff(feet(s), { n: 9, out: 0.34, up: 0.07, size: 0.07, secs: 0.5 }); me.play("air", { soft: 0.07 }); me.hand("R", top, 1); me.close("R", 0.1);
+  s.beat({ kind: "sound", name: "boots" }); cry(s, "hup"); const p = dust(s); p.puff(feet(s), { n: 9, out: 0.34, up: 0.07, size: 0.07, secs: 0.5 }); me.play("air", { soft: 0.07 }); me.hand("R", top, 1); me.close("R", 0.1);
   c.root.visible = true; c.root.scale.setScalar(size * 0.4); c.root.position.copy(from); const t = new Trail("#fff1c2", 0.055, 14); put(s, t.mesh); let on = true; every(s, () => t.step(on ? c.root.position : null, stage.cam.position));
   film.tween(up, (k) => { const q = 1 - (1 - k) ** 2; root.position.y = y0 + high * q; c.root.position.lerpVectors(from, top, k * k * (3 - 2 * k)); c.root.scale.setScalar(size * (0.4 + 0.6 * k)); c.root.rotation.set(0.2, (1 - k) * 15, 0.15); root.rotation.y = s.yaw + (1 - k) * -6.283 * (k > 0 ? 1 : 0); }, ease.line);
   yield up; on = false;
@@ -139,6 +146,7 @@ function* sold(a: Act, s: Set): Script {
   // Seen from the front his right hand is on the left: first the cost, then what came back, as one reads.
   const left = both ? pile(Math.round((a.cost! / most) * N), -0.2, "act:cost") : null, right = pile(both ? Math.round((a.back! / most) * N) : 9, both ? 0.2 : -0.2, "act:back"); yield 0.3; s.see("you");
   if (left) { film.tween(0.75, (k) => left.grow(k), ease.line); s.beat({ kind: "sound", name: "tick" }); s.see(left.root.position); yield 0.85; s.see(right.root.position); } film.tween(0.75, (k) => right.grow(k), ease.line); s.beat({ kind: "sound", name: "tick" }); yield 0.65;
+  const glad = relief(a, N); if (glad) cry(s, glad);
   s.see("you"); s.talk(a.line); yield 1.9; void me.also("yes", "head", { soft: 0.15 }); yield 0.7; void me.also(null); const p0 = right.root.scale.x; film.tween(0.3, (k) => { for (const p of [left, right]) p?.root.scale.setScalar(Math.max(1e-4, p0 * (1 - k))); }, ease.in); s.beat({ kind: "sound", name: "rustle" }); yield 0.32; me.hand("R", null); me.hand("L", null); yield* back(s);
 }
 /** Gone up, and nothing has come down yet. */
@@ -148,7 +156,7 @@ function* sent(a: Act, s: Set): Script {
 /** What went up comes down again as it was. */
 function* failed(a: Act, s: Set): Script {
   const { me, stage } = s, film = s.film(), c = coinFor(s, a, true, 0.085, 256), sky = up(s), l = lines(s), y = me.root.position.y, hand = V(s.home.x - 0.2, y + 0.56, 0.2); c.root.position.copy(sky); s.stage.scene.add(c.root); s.see(sky); me.feel("wonder"); stage.look(stage.fit(y - 0.5, sky.y + 0.1, l.full, l.foot, { x: s.home.x, pitch: 0.02, eager: 6 })); me.hand("R", hand, 1); film.later(() => me.hand("R", null)); yield 0.35;
-  film.tween(0.62, (k) => { c.root.position.lerpVectors(sky, hand, k); c.root.rotation.set(k * 9, 0.4, k * 3); }, ease.in); yield 0.6; me.close("R", 0.6); s.beat({ kind: "sound", name: "dull" }); stage.shake(0.25); const h = held(s, c); me.feel("worry"); s.shot({ ...s.homeShot(), eager: 5 }); const at = raise(s, h); me.play("idle", { soft: 0.2 }); s.see(at); yield 0.7;
+  film.tween(0.62, (k) => { c.root.position.lerpVectors(sky, hand, k); c.root.rotation.set(k * 9, 0.4, k * 3); }, ease.in); yield 0.6; me.close("R", 0.6); s.beat({ kind: "sound", name: "dull" }); cry(s, "oh"); stage.shake(0.25); const h = held(s, c); me.feel("worry"); s.shot({ ...s.homeShot(), eager: 5 }); const at = raise(s, h); me.play("idle", { soft: 0.2 }); s.see(at); yield 0.7;
   s.see("you"); s.talk(a.line); void me.also("no", "head", { soft: 0.2 }); yield a.kind === "dropped" ? 1.4 : 2.4; void me.also(null); yield* bag(s, c, h); me.play("idle", { soft: 0.2 });
 }
 
@@ -157,23 +165,23 @@ function* refused(a: Act, s: Set): Script {
   const { me, stage } = s, film = s.film(), root = me.root, by = a.by ?? "belt", c = coinFor(s, a, true, 0.07, 128), y = root.position.y, h = held(s, c); me.close("R", 0.4); film.later(() => me.close("R", 0)); me.feel("sly"); s.see(up(s)); void me.play("throw", { soft: 0.1, from: 0.1, speed: 1.1 });
   const speak = function* (secs: number): Script { s.see("you"); s.talk(a.line); yield secs; }, calm = () => { me.feel("calm"); };
   if (by === "wall") {
-    const g = solid(s, wall(new Shape(0.004))); g.position.set(s.home.x - 0.06, y - 1.75, 0.34); g.rotation.y = 0.12; put(s, g); yield 0.22; film.tween(0.2, (k) => { g.position.y = y - 1.75 + 0.98 * k; }, ease.out); yield 0.19; stage.shake(0.9); s.beat({ kind: "sound", name: "stone" }); dust(s).puff(V(s.home.x, y - 0.46, 0.45), { n: 12, out: 0.6, up: 0.05, size: 0.08 });
+    const g = solid(s, wall(new Shape(0.004))); g.position.set(s.home.x - 0.06, y - 1.75, 0.34); g.rotation.y = 0.12; put(s, g); yield 0.22; film.tween(0.2, (k) => { g.position.y = y - 1.75 + 0.98 * k; }, ease.out); yield 0.19; stage.shake(0.9); s.beat({ kind: "sound", name: "stone" }); cry(s, "whoa"); dust(s).puff(V(s.home.x, y - 0.46, 0.45), { n: 12, out: 0.6, up: 0.05, size: 0.08 });
     me.play("startle", { soft: 0.05, speed: 1.2 }); me.feel("shock"); yield 0.55; calm(); away(s, h, c); me.play("lean", { soft: 0.25 }); yield* speak(2.9); film.tween(0.45, (k) => { g.position.y = y - 0.77 - 1 * k; }, ease.in); yield 0.35;
   } else if (by === "gate") {
-    const g = solid(s, gate(new Shape(0.004).down(0.78, 0, 0))), x = s.home.x - 0.54; g.scale.setScalar(0.68); g.position.set(x, y - 0.5, 0.36); put(s, g); film.tween(0.4, (k) => { g.rotation.y = -1.7 * (1 - k); }, ease.in); yield 0.4; away(s, h, c); stage.shake(0.5); s.beat({ kind: "sound", name: "wood" }); me.play("fold", { soft: 0.22 }); calm(); yield* speak(3.1); film.tween(0.5, (k) => { g.position.y = y - 0.5 - 0.9 * k; }, ease.in); yield 0.4;
+    const g = solid(s, gate(new Shape(0.004).down(0.78, 0, 0))), x = s.home.x - 0.54; g.scale.setScalar(0.68); g.position.set(x, y - 0.5, 0.36); put(s, g); film.tween(0.4, (k) => { g.rotation.y = -1.7 * (1 - k); }, ease.in); yield 0.4; away(s, h, c); stage.shake(0.5); s.beat({ kind: "sound", name: "wood" }); cry(s, "hmm"); me.play("fold", { soft: 0.22 }); calm(); yield* speak(3.1); film.tween(0.5, (k) => { g.position.y = y - 0.5 - 0.9 * k; }, ease.in); yield 0.4;
   } else if (by === "belt") {
     // The rope round his waist goes to a peg in the ground, and it is as long as he was told it may be.
     yield 0.3; const peg = V(s.home.x - 1.25, ground(s.home.x - 1.25, 0.1) + 0.05, 0.1), r = new Trail("#e8b070", 0.024, 12); r.mesh.renderOrder = 0; put(s, r.mesh); const at = new Vector3(), q = new Vector3(); let slack = 0.4; every(s, () => { me.hips.getWorldPosition(at); at.y += 0.02; const way: Vector3[] = []; for (let i = 0; i < 12; i++) { const k = i / 11; way.push(q.lerpVectors(at, peg, k).clone().setY(at.y + (peg.y - at.y) * k - Math.sin(Math.PI * k) * slack * 0.3)); } (r as unknown as { way: Vector3[] }).way = way; r.step(way.shift()!, stage.cam.position); });
-    film.tween(0.3, (k) => { root.position.x = s.home.x + 0.34 * k; slack = 0.4 * (1 - k); }, ease.in); me.play("jog", { soft: 0.08 }); yield 0.3; s.beat({ kind: "sound", name: "creak" }); stage.shake(0.4); me.play("startle", { soft: 0.04, speed: 1.1 }); me.feel("shock"); film.tween(0.35, (k) => { root.position.x = s.home.x + 0.34 * (1 - k); slack = 0.35 * k; }, ease.out); away(s, h, c); yield 0.55; calm(); me.play("ponder", { soft: 0.25 }); yield* speak(2.8);
+    film.tween(0.3, (k) => { root.position.x = s.home.x + 0.34 * k; slack = 0.4 * (1 - k); }, ease.in); me.play("jog", { soft: 0.08 }); yield 0.3; s.beat({ kind: "sound", name: "creak" }); cry(s, "oof"); stage.shake(0.4); me.play("startle", { soft: 0.04, speed: 1.1 }); me.feel("shock"); film.tween(0.35, (k) => { root.position.x = s.home.x + 0.34 * (1 - k); slack = 0.35 * k; }, ease.out); away(s, h, c); yield 0.55; calm(); me.play("ponder", { soft: 0.25 }); yield* speak(2.8);
   } else if (by === "smoke") {
-    const coin = coinFor(s, a, false, 0.12, 256), sky = up(s), hand = V(s.home.x - 0.18, y + 0.5, 0.26); yield 0.45; c.root.visible = false; coin.root.position.copy(sky); stage.scene.add(coin.root); s.see(sky); me.hand("R", hand, 1); film.later(() => me.hand("R", null)); film.tween(0.7, (k) => { coin.root.position.lerpVectors(sky, hand, k); coin.root.rotation.y = k * 9; }, ease.in); yield 0.68; coin.root.visible = false; const p = dust(s); p.puff(hand, { n: 16, out: 0.22, up: 0.18, size: 0.09, secs: 1.1, rise: 0.34, colours: ["#e6dcf6", "#c9b8e6", "#a893cf"] }); s.beat({ kind: "sound", name: "leaf" }); me.close("R", 0.9); me.feel("wonder"); yield 0.5; open(s); yield* speak(2.8);
+    const coin = coinFor(s, a, false, 0.12, 256), sky = up(s), hand = V(s.home.x - 0.18, y + 0.5, 0.26); yield 0.45; c.root.visible = false; coin.root.position.copy(sky); stage.scene.add(coin.root); s.see(sky); me.hand("R", hand, 1); film.later(() => me.hand("R", null)); film.tween(0.7, (k) => { coin.root.position.lerpVectors(sky, hand, k); coin.root.rotation.y = k * 9; }, ease.in); yield 0.68; coin.root.visible = false; const p = dust(s); p.puff(hand, { n: 16, out: 0.22, up: 0.18, size: 0.09, secs: 1.1, rise: 0.34, colours: ["#e6dcf6", "#c9b8e6", "#a893cf"] }); s.beat({ kind: "sound", name: "leaf" }); me.close("R", 0.9); me.feel("wonder"); cry(s, "huh"); yield 0.5; open(s); yield* speak(2.8);
   } else if (by === "nail") {
     const coin = coinFor(s, a, false, 0.13, 256), at = V(s.home.x + 0.24, ground(s.home.x + 0.24, 0.34) + 0.17, 0.34); coin.root.position.copy(at); coin.root.rotation.set(-0.35, 0, -0.08); stage.scene.add(coin.root); const n = new Shape(0.001); n.down(0, 0, 0, 1.05, 0, 0).stick(0.014, 0.014, 0.12, "#8a8fa3", 7).down(0, 0.12, 0).stick(0.036, 0.036, 0.014, "#c4c9da", 9).up().up(); const g = solid(s, n, 1.2); g.position.copy(at).add(V(0.008, 0.098, 0.0)); g.scale.setScalar(0.8); put(s, g);
-    c.root.visible = false; s.see(at); me.feel("bright"); void me.play("pickup", { soft: 0.12, speed: 1.1 }); yield 0.8; s.beat({ kind: "sound", name: "knock" }); film.tween(0.5, (k) => { coin.root.position.x = at.x + Math.sin(k * 40) * 0.012 * (1 - k); }, ease.line); me.feel("shock"); yield 0.6; me.play("no", { soft: 0.2 }); me.feel("firm"); yield* speak(2.8);
+    c.root.visible = false; s.see(at); me.feel("bright"); void me.play("pickup", { soft: 0.12, speed: 1.1 }); yield 0.8; s.beat({ kind: "sound", name: "knock" }); cry(s, "huh"); film.tween(0.5, (k) => { coin.root.position.x = at.x + Math.sin(k * 40) * 0.012 * (1 - k); }, ease.line); me.feel("shock"); yield 0.6; me.play("no", { soft: 0.2 }); me.feel("firm"); yield* speak(2.8);
   } else if (by === "bag") {
-    yield 0.25; c.root.visible = false; const l = solid(s, leaf(new Shape(0)), 1); put(s, l); l.position.set(s.home.x + 0.12, y + 0.05, 0.32); open(s); me.feel("worry"); film.tween(1.6, (k) => { l.position.set(s.home.x + 0.12 + Math.sin(k * 9) * 0.1, y + 0.08 - 0.56 * k, 0.36); l.rotation.set(Math.sin(k * 11) * 0.8, k * 4, Math.cos(k * 8) * 0.7); }, ease.line); s.beat({ kind: "sound", name: "leaf" }); s.see(l.position); yield 1.1; yield* speak(2.9);
+    yield 0.25; c.root.visible = false; const l = solid(s, leaf(new Shape(0)), 1); put(s, l); l.position.set(s.home.x + 0.12, y + 0.05, 0.32); open(s); me.feel("worry"); cry(s, "oh"); film.tween(1.6, (k) => { l.position.set(s.home.x + 0.12 + Math.sin(k * 9) * 0.1, y + 0.08 - 0.56 * k, 0.36); l.rotation.set(Math.sin(k * 11) * 0.8, k * 4, Math.cos(k * 8) * 0.7); }, ease.line); s.beat({ kind: "sound", name: "leaf" }); s.see(l.position); yield 1.1; yield* speak(2.9);
   } else {
-    yield 0.25; away(s, h, c); const p = dust(s), f = (x: number, yy: number, z: number, n = 7) => p.puff(V(s.home.x + x, y + yy, z), { n, out: 0.42, up: 0.05, size: 0.15, secs: 3.4, rise: 0.05, flat: true, colours: ["#d9cbea", "#c6b3de", "#b7a0d4"] }); f(-0.5, -0.36, 0.42); f(0.5, -0.32, 0.36); s.beat({ kind: "sound", name: "whoosh" }); void me.play("peer", { soft: 0.16 }); me.feel("wonder"); yield 0.4; f(0, -0.4, 0.46); f(-0.7, 0.05, -0.5, 6); yield 0.35; f(0.65, 0, -0.5, 6); f(0.1, -0.34, 0.5); yield 0.45; yield* speak(2.6); void me.also("no", "head"); yield 0.5; void me.also(null);
+    yield 0.25; away(s, h, c); const p = dust(s), f = (x: number, yy: number, z: number, n = 7) => p.puff(V(s.home.x + x, y + yy, z), { n, out: 0.42, up: 0.05, size: 0.15, secs: 3.4, rise: 0.05, flat: true, colours: ["#d9cbea", "#c6b3de", "#b7a0d4"] }); f(-0.5, -0.36, 0.42); f(0.5, -0.32, 0.36); s.beat({ kind: "sound", name: "whoosh" }); void me.play("peer", { soft: 0.16 }); me.feel("wonder"); cry(s, "hmm"); yield 0.4; f(0, -0.4, 0.46); f(-0.7, 0.05, -0.5, 6); yield 0.35; f(0.65, 0, -0.5, 6); f(0.1, -0.34, 0.5); yield 0.45; yield* speak(2.6); void me.also("no", "head"); yield 0.5; void me.also(null);
   }
   s.see("you"); me.play("idle", { soft: 0.25 }); yield 0.2;
 }
@@ -183,23 +191,23 @@ function* lanternWork(a: Act, s: Set): Script {
   const { me } = s, film = s.film(), r = me.root.position, g = solid(s, lamp(new Shape(0.001)), 1.3), fire = glow(s.stage.air, "#ffe6a8", 0.12, { flicker: 0.2, hard: 5 }), on = glow(s.stage.air, "#ffb347", 0.5, { flicker: 0.12, hard: 1.8 }); for (const m of [on, fire]) { g.add(m); m.position.set(0, -0.182, 0.06); } film.later(() => { on.removeFromParent(); fire.removeFromParent(); });
   const u = (m: Mesh) => (m.material as unknown as { uniforms: { uMuch: { value: number } } }).uniforms.uMuch, lit = (k: number) => { u(on).value = k; u(fire).value = Math.min(1, k * 1.6); }; g.scale.setScalar(1.35); put(s, g); const at = new Vector3(), was = me.grip.R.getWorldPosition(new Vector3()), to = V(r.x - 0.27, r.y + 0.17, r.z + 0.16), hand = was.clone(); let swing = 0.5;
   me.close("R", 0.9); film.later(() => { me.close("R", 0); me.hand("R", null); }); film.tween(0.45, (k) => { hand.lerpVectors(was, to, k); me.hand("R", hand, Math.min(1, k * 1.5)); }, ease.both); every(s, (dt) => { me.grip.R.getWorldPosition(at); g.position.copy(at); g.position.y -= 0.01; swing *= Math.exp(-dt * 1.2); g.rotation.z = Math.sin(film.t * 5.2) * swing * 0.4; });
-  if (a.kind === "renewed") { lit(0); me.feel("wonder"); yield 0.6; s.beat({ kind: "sound", name: "flint" }); film.tween(0.5, (k) => lit(k * 0.9), ease.back); me.feel("glad"); s.see("you"); s.talk(a.line); yield 1.9; }
-  else if (a.kind === "expiring") { film.tween(1.4, (k) => lit(0.9 - 0.55 * k)); me.feel("worry"); yield 0.7; s.see("you"); s.talk(a.line); yield 2.8; }
-  else { lit(0.4); me.feel("worry"); yield 0.8; film.tween(0.35, (k) => lit(0.4 * (1 - k))); s.beat({ kind: "sound", name: "leaf" }); dust(s).puff(V(g.position.x, g.position.y - 0.2, g.position.z + 0.05), { n: 4, out: 0.04, up: 0.1, size: 0.035, secs: 1.2, rise: 0.3, colours: ["#d9cbea", "#b7a0d4"] }); yield 0.6; me.feel("sad"); s.see("you"); s.talk(a.line); yield 2.6; }
+  if (a.kind === "renewed") { lit(0); me.feel("wonder"); yield 0.6; s.beat({ kind: "sound", name: "flint" }); cry(s, "aha"); film.tween(0.5, (k) => lit(k * 0.9), ease.back); me.feel("glad"); s.see("you"); s.talk(a.line); yield 1.9; }
+  else if (a.kind === "expiring") { film.tween(1.4, (k) => lit(0.9 - 0.55 * k)); me.feel("worry"); cry(s, "hmm"); yield 0.7; s.see("you"); s.talk(a.line); yield 2.8; }
+  else { lit(0.4); me.feel("worry"); yield 0.8; film.tween(0.35, (k) => lit(0.4 * (1 - k))); s.beat({ kind: "sound", name: "leaf" }); dust(s).puff(V(g.position.x, g.position.y - 0.2, g.position.z + 0.05), { n: 4, out: 0.04, up: 0.1, size: 0.035, secs: 1.2, rise: 0.3, colours: ["#d9cbea", "#b7a0d4"] }); cry(s, "oh"); yield 0.6; me.feel("sad"); s.see("you"); s.talk(a.line); yield 2.6; }
   me.play("idle", { soft: 0.25 });
 }
 /** Something heavy lands beside him. It is yours, not something he has earned. */
 function* moneyIn(a: Act, s: Set): Script {
   const { me, stage } = s, film = s.film(), g = solid(s, sack(new Shape(0.004)), 1.6), y = me.root.position.y, at = V(s.home.x - 0.43, ground(s.home.x - 0.43, 0.12), 0.12); g.position.set(at.x, y + 2.4, at.z); put(s, g); s.see(g.position); me.feel("wonder"); yield 0.15; film.tween(0.48, (k) => { g.position.y = y + 2.4 - (y + 2.4 - at.y) * k; g.rotation.z = (1 - k) * 0.5; }, ease.in); yield 0.47;
-  stage.shake(1); s.beat({ kind: "sound", name: "thud" }); dust(s).puff(V(at.x, at.y + 0.03, at.z + 0.1), { n: 14, out: 0.6, up: 0.06, size: 0.09 }); film.tween(0.4, (k) => { g.scale.set(1 + 0.16 * Math.sin(k * 9) * (1 - k), 1 - 0.2 * Math.sin(k * 9) * (1 - k), 1); }, ease.line); void me.play("startle", { soft: 0.05, speed: 1.3 }); me.feel("shock"); yield 0.6; me.feel("glad"); void me.play("reach", { soft: 0.2 }); yield 0.6; s.see("you"); s.talk(a.line); me.play("talk", { soft: 0.25 }); yield 2.7; film.tween(0.3, (k) => g.scale.setScalar(Math.max(1e-3, 1 - k)), ease.in); yield 0.3; me.play("idle", { soft: 0.2 });
+  stage.shake(1); s.beat({ kind: "sound", name: "thud" }); cry(s, "whoa"); dust(s).puff(V(at.x, at.y + 0.03, at.z + 0.1), { n: 14, out: 0.6, up: 0.06, size: 0.09 }); film.tween(0.4, (k) => { g.scale.set(1 + 0.16 * Math.sin(k * 9) * (1 - k), 1 - 0.2 * Math.sin(k * 9) * (1 - k), 1); }, ease.line); void me.play("startle", { soft: 0.05, speed: 1.3 }); me.feel("shock"); yield 0.6; me.feel("glad"); void me.play("reach", { soft: 0.2 }); yield 0.6; s.see("you"); s.talk(a.line); me.play("talk", { soft: 0.25 }); yield 2.7; film.tween(0.3, (k) => g.scale.setScalar(Math.max(1e-3, 1 - k)), ease.in); yield 0.3; me.play("idle", { soft: 0.2 });
 }
 /** The bow goes onto his back: he buys nothing more, and he can still sell. */
 function* lossStop(a: Act, s: Set): Script {
-  const { me } = s, film = s.film(), g = solid(s, bow(new Shape(0.0015)), 1.3); film.later(lend(g, me.grip.L)); me.close("L", 0.9); film.later(() => me.close("L", 0)); me.play("holdout", { soft: 0.2 }); me.feel("firm"); s.see(g.getWorldPosition(W).clone()); yield 0.9; s.beat({ kind: "sound", name: "creak" }); void me.play("putback", { soft: 0.15 }); yield 0.55; me.close("L", 0); film.later(lend(g, me.chest, [0.02, 0.02, -0.16], [0, 0, 0.75])); yield 0.6; me.play("fold", { soft: 0.25 }); s.see("you"); me.feel("calm"); s.talk(a.line); yield 2.7; me.play("idle", { soft: 0.25 });
+  const { me } = s, film = s.film(), g = solid(s, bow(new Shape(0.0015)), 1.3); film.later(lend(g, me.grip.L)); me.close("L", 0.9); film.later(() => me.close("L", 0)); me.play("holdout", { soft: 0.2 }); me.feel("firm"); s.see(g.getWorldPosition(W).clone()); yield 0.9; s.beat({ kind: "sound", name: "creak" }); cry(s, "sigh"); void me.play("putback", { soft: 0.15 }); yield 0.55; me.close("L", 0); film.later(lend(g, me.chest, [0.02, 0.02, -0.16], [0, 0, 0.75])); yield 0.6; me.play("fold", { soft: 0.25 }); s.see("you"); me.feel("calm"); s.talk(a.line); yield 2.7; me.play("idle", { soft: 0.25 });
 }
 /** He held a coin against the light and gave it back to the evening. */
 function* looked(a: Act, s: Set): Script {
-  const { me } = s, film = s.film(), c = coinFor(s, a, false, 0.1, 256), h = held(s, c); me.close("R", 0.7); film.later(() => me.close("R", 0)); const at = raise(s, h); me.feel("think"); yield 0.4; s.see(at); film.tween(1, (k) => { h.spin = k * 6.283; }, ease.both); yield 1; void me.also("no", "head", { soft: 0.18 }); s.see("you"); s.talk(a.line); yield 1.7; void me.also(null); me.hand("R", null); h.let(); const from = c.root.position.clone(), to = V(s.home.x + 1.5, s.home.y + 2.2, -1.2); void me.play("throw", { soft: 0.1, from: 0.4, speed: 1.4 }); film.tween(0.7, (k) => { c.root.position.lerpVectors(from, to, k); c.root.rotation.x = k * 14; c.root.scale.setScalar(0.1 * (1 - 0.7 * k)); }, ease.out); yield 0.75; me.play("idle", { soft: 0.2 });
+  const { me } = s, film = s.film(), c = coinFor(s, a, false, 0.1, 256), h = held(s, c); me.close("R", 0.7); film.later(() => me.close("R", 0)); const at = raise(s, h); me.feel("think"); cry(s, "hmm"); yield 0.4; s.see(at); film.tween(1, (k) => { h.spin = k * 6.283; }, ease.both); yield 1; void me.also("no", "head", { soft: 0.18 }); s.see("you"); s.talk(a.line); yield 1.7; void me.also(null); me.hand("R", null); h.let(); const from = c.root.position.clone(), to = V(s.home.x + 1.5, s.home.y + 2.2, -1.2); void me.play("throw", { soft: 0.1, from: 0.4, speed: 1.4 }); film.tween(0.7, (k) => { c.root.position.lerpVectors(from, to, k); c.root.rotation.x = k * 14; c.root.scale.setScalar(0.1 * (1 - 0.7 * k)); }, ease.out); yield 0.75; me.play("idle", { soft: 0.2 });
 }
 /** Another agent comes over from the fire and says to him what it answered in the talk of all agents. The page draws its words over its head ("act:guest"). */
 function* said(a: Act, s: Set): Script {
@@ -216,13 +224,13 @@ function* said(a: Act, s: Set): Script {
   turn(g.root, -Math.PI / 2, 0.28); g.play("jog", { soft: 0.14, speed: 1.05 }); s.beat({ kind: "sound", name: "boots" }); s.shot({ ...s.homeShot(), eager: 3 }); turn(me.root, s.yaw, 0.6); film.tween(run * 0.9, (k) => on(x1 + (x0 - x1) * k), ease.in); yield run * 0.9; me.feel("calm");
 }
 /** Everything small: one movement, one face, his sentence. */
-const SMALL: Partial<Record<Act["kind"], { does: Parameters<Actor["play"]>[0]; mood: Parameters<Actor["feel"]>[0]; secs: number; then?: Parameters<Actor["play"]>[0]; sound?: string }>> = {
-  stopped: { does: "sitDown", mood: "calm", secs: 2.4, then: "sit" }, started: { does: "sitUp", mood: "glad", secs: 2.6 }, woke: { does: "getUp", mood: "sleepy", secs: 3.2, sound: "rustle" }, energy: { does: "mend", mood: "sleepy", secs: 3 }, kept: { does: "yes", mood: "glad", secs: 1.9, sound: "tick" }, hello: { does: "wave", mood: "bright", secs: 2.4 }, moneyOut: { does: "idle", mood: "calm", secs: 2.4 }, said: { does: "listen", mood: "wonder", secs: 3 },
+const SMALL: Partial<Record<Act["kind"], { does: Parameters<Actor["play"]>[0]; mood: Parameters<Actor["feel"]>[0]; secs: number; then?: Parameters<Actor["play"]>[0]; sound?: string; cry?: Utter }>> = {
+  stopped: { does: "sitDown", mood: "calm", secs: 2.4, then: "sit" }, started: { does: "sitUp", mood: "glad", secs: 2.6, cry: "hup" }, woke: { does: "getUp", mood: "sleepy", secs: 3.2, sound: "rustle", cry: "yawn" }, energy: { does: "mend", mood: "sleepy", secs: 3 }, kept: { does: "yes", mood: "glad", secs: 1.9, sound: "tick" }, hello: { does: "wave", mood: "bright", secs: 2.4 }, moneyOut: { does: "idle", mood: "calm", secs: 2.4 }, said: { does: "listen", mood: "wonder", secs: 3 },
 };
 function* small(a: Act, s: Set): Script {
   const m = SMALL[a.kind]; if (!m) return; const { me } = s; s.see("you"); me.feel(m.mood); void me.play(m.does, { soft: 0.18, again: true });
   if (m.does === "sitDown") { const g = solid(s, seat(), 1.2), x = me.root.position.x + SEAT[0], z = me.root.position.z + SEAT[2]; g.position.set(x, -9, z); put(s, g); s.film().tween(0.3, (k) => { g.position.y = ground(x, z) - 0.02 - 0.36 * (1 - k); }, ease.back); }
-  if (m.sound) s.beat({ kind: "sound", name: m.sound }); yield 0.35; s.talk(a.line); yield m.secs - 0.35; me.feel(a.kind === "woke" ? "glad" : m.mood); me.play(m.then ?? "idle", { soft: 0.28 }); yield 0.2;
+  if (m.sound) s.beat({ kind: "sound", name: m.sound }); if (m.cry) cry(s, m.cry); yield 0.35; s.talk(a.line); yield m.secs - 0.35; me.feel(a.kind === "woke" ? "glad" : m.mood); me.play(m.then ?? "idle", { soft: 0.28 }); yield 0.2;
 }
 
 /** The script for a piece of news. Unknown ones are only said. */

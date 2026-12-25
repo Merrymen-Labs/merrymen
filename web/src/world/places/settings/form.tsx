@@ -11,10 +11,11 @@ import { telegramRow } from "@/terminal/agent-status";
 import { useOwner } from "../../frame/frame";
 import { useShow } from "../../frame/show";
 import { useMyLook } from "../../logic/looks";
+import { UNHEARD } from "../../logic/settings-save";
 import { useSettingsForm } from "../../logic/useSettingsForm";
 import { useTelegramCreate, type TelegramCreate } from "../../logic/useTelegramCreate";
 import type { Look } from "../../look";
-import { useWords } from "../../words";
+import { useSpoken, useWords } from "../../words";
 import type { Speak } from "./figures";
 import { changesOf, missed, put as putInto, savedOf, SECRETS, standing, undo as undoAll, type Change, type Form } from "./keep";
 import { LINE_IDS, LINES, type LineId } from "./table";
@@ -76,24 +77,24 @@ export function Tented({ children }: { children: (phase: Phase, look: Look | nul
   const shell = useOwner(), { account, mineSlug, stoppedAgent, chat, agentDown } = shell, status = account?.status, session = account?.session ?? null, slug = mineSlug ?? stoppedAgent?.slug ?? (session && !session.hosted ? status?.grant?.smartAccount ?? null : null);
   const read = useSettingsForm({ slug: mineSlug ?? null, onSaved: chat.refreshSettings, agentDown, liveBlocker: status?.liveBlocker ?? null }), out = (session !== null && session.hosted && !session.address) || (read.ready && read.view.owner === ""), form: Form | null = read.ready && !out ? read : null;
   const mine = useMyLook(slug, session?.address ?? null), exists = status?.exists === true, opening = useOpen(form !== null && !!session?.address && status !== undefined && !exists);
-  const theirs = exists ? status.liveBlocker === "sells-only" ? false : !realTradingHeld(status.liveBlocker) : status ? opening : null, tent = useKeeping(form, { theirs, blocker: status?.liveBlocker ?? null, look: mine.look, later: !!stoppedAgent || agentDown !== null });
+  const theirs = exists ? status.liveBlocker === "sells-only" ? false : !realTradingHeld(status.liveBlocker) : status ? opening : null, tent = useKeeping(form, { theirs, blocker: status?.liveBlocker ?? null, look: mine.look, later: !!stoppedAgent || agentDown !== null, down: agentDown !== null });
   const phase: Phase = out ? { kind: "out" } : form ? { kind: "ready" } : !read.ready && read.loadError ? { kind: "unread", retry: read.retry } : { kind: "reading" };
   return <Ctx.Provider value={tent}>{children(phase, mine.look, mine)}</Ctx.Provider>;
 }
 
 const NONE: Change[] = [], nobody = () => {};
-function useKeeping(form: Form | null, { theirs, blocker, look, later }: { theirs: boolean | null; blocker: string | null; look: Look | null; later: boolean }): Tent | null {
-  const say = useWords("settings", SETTINGS), show = useShow(), now = useRef(form); now.current = form;
+function useKeeping(form: Form | null, { theirs, blocker, look, later, down }: { theirs: boolean | null; blocker: string | null; look: Look | null; later: boolean; down: boolean }): Tent | null {
+  const say = useWords("settings", SETTINGS), spoken = useSpoken(), show = useShow(), now = useRef(form); now.current = form;
   const changes = useMemo(() => (form ? changesOf(form) : NONE), [form]), saving = form?.status === "saving…", busy = saving || !!form?.telegramCreating;
-  const [after, setAfter] = useState<{ kind: "kept" | "failed"; notes: string[]; unsure?: boolean } | null>(null), [old, setOld] = useState<Change[] | null>(null), sent = useRef<{ changes: Change[]; line: string } | null>(null), lone = useRef(false), [solo, setSolo] = useState(false), [found, setFound] = useState(0);
+  const [after, setAfter] = useState<{ kind: "kept" | "failed"; notes: string[]; unsure?: boolean } | null>(null), [old, setOld] = useState<Change[] | null>(null), sent = useRef<{ changes: Change[]; line: string; view: Form["view"] | undefined } | null>(null), lone = useRef(false), [solo, setSolo] = useState(false), [found, setFound] = useState(0);
 
   const maker = useTelegramCreate({ owner: form?.view.owner ?? null, hasBot: form?.view.telegramBotToken.set ?? false, disabled: saving, onActiveChange: form?.telegramCreateChanged, onAvailableChange: form?.setTelegramCreateAvailable, onConnected: form?.telegramCreateConnected ?? nobody, onIntentMissing: form?.telegramCreateMissing ?? nobody });
 
   const f = useMemo<Facts | null>(() => (form ? {
-    v: standing(form), saved: { ...form.view.defaults, ...Object.fromEntries(Object.entries(form.view.values).filter(([, v]) => v !== null && v !== undefined)) } as Record<string, unknown>, hosted: form.view.owner !== null, hold: liveHoldOf(blocker), theirs, telegram: telegramRow(form.tg),
+    v: standing(form), saved: { ...form.view.defaults, ...Object.fromEntries(Object.entries(form.view.values).filter(([, v]) => v !== null && v !== undefined)) } as Record<string, unknown>, hosted: form.view.owner !== null, hold: liveHoldOf(blocker), theirs, telegram: telegramRow(form.tg), deaf: down && form.tg?.listening?.state !== "live",
     secrets: form.view as unknown as Facts["secrets"], listed: form.listedCoins, mind: { name: form.prov?.label ?? form.llmProviderVal, model: form.providerModelVal || null, own: form.prov?.label ?? form.llmProviderVal, needsKey: form.providerNeedsKey, keyField: form.providerKeyField },
     look, offsetMin: new Date().getTimezoneOffset(),
-  } : null), [form, theirs, blocker, look]);
+  } : null), [form, theirs, blocker, look, down]);
 
   /** What he nods to: the one or two sentences that changed, as they are now, or how many. */
   const lineOfChange = (cs: readonly Change[]) => {
@@ -104,9 +105,11 @@ function useKeeping(form: Form | null, { theirs, blocker, look, later }: { their
   // A save is over when the form says so, and it was kept when it was read back for the same owner. When the server left a part of it out, the form names that part and the rest was kept.
   useEffect(() => {
     const s = sent.current; if (!s || !form || saving) return;
-    if (form.settingsVerified || form.leftOut.length) { sent.current = null; const not = missed(s.changes, form.view), names = [...new Set(not.map((k) => nameOf(k, say)))], done = s.changes.filter((c) => !not.includes(c.key));
+    // Nobody answered, and what was read since is what was asked for: then it was kept. A key says nothing about itself, so of that nobody can tell.
+    const unheard = form.errors.includes(UNHEARD), looked = unheard && form.view !== s.view, found = looked && !s.changes.some((c) => SECRETS.has(c.key)) && !missed(s.changes, form.view).length;
+    if (found || form.settingsVerified || form.leftOut.length) { sent.current = null; if (found) undoAll(form); const not = missed(s.changes, form.view), names = [...new Set(not.map((k) => nameOf(k, say)))], done = s.changes.filter((c) => !not.includes(c.key));
       setAfter({ kind: done.length ? "kept" : "failed", notes: not.length ? [say(done.length ? "keptBut" : "keptNot", { names: names.join(say("comma")) })] : [] }); setOld(done.length && !not.length && !lone.current && !done.some((c) => SECRETS.has(c.key)) ? done : null); if (done.length) show.kept(not.length ? lineOfChange(done) : s.line); }
-    else if (form.errors.length || form.botClaimed || Object.keys(form.numError).length) { sent.current = null; setAfter({ kind: "failed", unsure: form.errors.some((e) => e.startsWith("Your save was accepted")), notes: form.errors.map((e) => { if (e.startsWith("Your save was accepted")) return say(e.includes("Live Trencher") ? "unsureHunt" : "unsure"); const at = e.indexOf(":"), key = at > 0 ? e.slice(0, at) : ""; return lineFor(key) ? `${nameOf(key, say)}: ${e.slice(at + 1).trim()}` : e; }) }); }
+    else if (form.errors.length || form.botClaimed || Object.keys(form.numError).length) { sent.current = null; setAfter({ kind: "failed", unsure: (unheard && !looked) || form.errors.some((e) => e.startsWith("Your save was accepted")), notes: form.errors.map((e) => { if (e.startsWith("Your save was accepted")) return say(e.includes("Live Trencher") ? "unsureHunt" : "unsure"); const at = e.indexOf(":"), key = at > 0 ? e.slice(0, at) : ""; return lineFor(key) ? `${nameOf(key, say)}: ${e.slice(at + 1).trim()}` : spoken(e); }) }); }
   }, [saving, form?.settingsVerified, form?.leftOut, form?.errors, form?.botClaimed, form?.numError, form?.view]);
   useEffect(() => { if (after?.kind !== "kept") return; const t = setTimeout(() => setAfter(null), old ? 10_000 : 4500); return () => clearTimeout(t); }, [after, old]);
   // Read again, it is known how it stands: the doubt goes.
@@ -121,7 +124,7 @@ function useKeeping(form: Form | null, { theirs, blocker, look, later }: { their
 
   const put = useCallback((key: string, value: unknown) => { if (now.current && now.current.status !== "saving…") putInto(now.current, key, value); }, []);
   if (!form || !f) return null;
-  const begin = (cs: Change[], line: string, alone = false) => { sent.current = { changes: cs, line }; lone.current = alone; setAfter(null); setOld(null); };
+  const begin = (cs: Change[], line: string, alone = false) => { sent.current = { changes: cs, line, view: now.current?.view }; lone.current = alone; setAfter(null); setOld(null); };
   const keep = () => { if (busy || (!changes.length && !Object.keys(form.numError).length)) return; begin(changes, lineOfChange(changes)); setFound(0); void form.save(); };
   const move = () => { if (busy) return; begin(changes, lineOfChange(changes)); void form.save({ moveBot: true }); };
   const undo = () => { undoAll(form); setFound(0); setAfter(null); setOld(null); };

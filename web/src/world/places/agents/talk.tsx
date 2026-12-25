@@ -15,7 +15,7 @@ import { lastExchange, roomLines, talkState, whoIsHere, type RoomLine } from "..
 import { useRoom } from "../../logic/useRoom";
 import { useWired } from "@/components/WiredProvider";
 import { lookOf } from "../../look";
-import { useWords } from "../../words";
+import { useWords, Spoken } from "../../words";
 import { breathOf, brow } from "./air";
 import { learnNames } from "./called";
 import { seatId, useCamp } from "./camp";
@@ -88,20 +88,20 @@ export function Talk() {
   const quietly = exchange && !exchange.aloud ? exchange : null, first = heard.fresh ? exchange?.lines[0]?.id ?? null : null;
 
   return <>
-    {b && !all && <Hang key={b.line.id} id={person ? null : seatId(b.line)} over={person ? heads : undefined} beside={heads} person={person} name={b.line.byReader ? say("youSaid") : b.line.name} when={ago} again={!heard.more && exchange?.aloud && exchange.lines.some((l) => l.id === b.line.id) ? { word: say("again"), press: again } : null} coin={trade?.token ? <><Gold small href={coinHref(trade.token)}>{trade.coin ? say("seeOne", { name: trade.coin }) : say("seeCoin")}</Gold>{trade.practice && <i>{say("practice")}</i>}</> : trade?.practice ? <i>{say("practice")}</i> : null} ink={person ? "#fff1d6" : inkOf(b.line.slug ? faceOf(b.line) : lookOf(b.line.name))} words={b.words} seed={`${b.line.id}.${b.part}`} quiet={heard.quiet || asleep(seatId(b.line))} silent leaving={heard.leaving} small={h < 640 || w < 350} onAway={heard.next} />}
+    {b && !all && <Hang key={b.line.id} id={person ? null : seatId(b.line)} over={person ? heads : undefined} beside={heads} person={person} name={b.line.byReader ? say("youSaid") : b.line.name} when={ago} again={!heard.more && exchange?.aloud && exchange.lines.some((l) => l.id === b.line.id) ? { word: say("again"), press: again } : null} coin={trade?.token ? <><Gold small href={coinHref(trade.token)}>{trade.coin ? say("seeOne", { name: trade.coin }) : say("seeCoin")}</Gold>{trade.practice && <i>{say("practice")}</i>}</> : trade?.practice ? <i>{say("practice")}</i> : null} ink={person ? "#fff1d6" : inkOf(b.line.slug ? faceOf(b.line) : lookOf(b.line.name))} voice={person ? undefined : (b.line.slug ? faceOf(b.line) : lookOf(b.line.name)).body} words={b.words} seed={`${b.line.id}.${b.part}`} quiet={heard.quiet || asleep(seatId(b.line))} silent leaving={heard.leaving} small={h < 640 || w < 350} onAway={heard.next} />}
     {tagged && !all && <Tagged id={seatId(tagged)}>{tagged.mine ? <Gold onPress={() => { setTag(null); toPart("mine"); }}>{tagged.name}</Gold> : tagged.slug ? <Gold href={agentHref(tagged.slug)}>{tagged.name}</Gold> : <b>{tagged.name}</b>}<i>{tagged.words || (tagged.mine ? say("yours") : tagged.awake ? say("isAwake") : "")}</i></Tagged>}
     <OnHill label={all ? say("allTitle") : say("talk")} title={all ? say("allTitle") : say("talk")} top={all ? "full" : (down0 / h) * 844} className={sent ? "ag ag-talk ag-sent" : "ag ag-talk"}>
       <div ref={top} className="ag-top" onPointerDown={() => setFinger(true)} onPointerUp={() => setFinger(false)} onPointerCancel={() => setFinger(false)} onPointerLeave={() => setFinger(false)}>
         {!all && <Edge value="talk" />}
         {state.kind === "unread" ? <Mist>{state.words}</Mist> : state.kind === "refused" ? <Trouble onRetry={retry}>{state.words}</Trouble> : state.kind === "empty" ? <><Head as="h2" size="m">{state.words}</Head><p className="ag-soft">{say("emptyWhy")}</p></> : all ? <>
-          <p className="ag-row ag-back"><Gold small href="/groupchat">{say("toFire")}</Gold><span>{who.words}</span></p>
-          {state.kind === "old" && <p className="ag-soft">{state.words}</p>}
+          <p className="ag-row ag-back"><Gold small href="/groupchat">{say("toFire")}</Gold><span><Spoken>{who.words}</Spoken></span></p>
+          {state.kind === "old" && <p className="ag-soft"><Spoken>{state.words}</Spoken></p>}
           <p className="ag-earlier">{s.start ? say("start") : s.loadingEarlier ? say("loading") : <>{s.earlierFailed && <>{say("earlierFailed")} </>}<Gold small onPress={r.earlier}>{say(s.earlierFailed ? "retry" : "earlier")}</Gold></>}</p>
           <ol className="ag-play ag-play-all" aria-label={say("play")}>{r.items.map((it) => { if (it.type === "day") return <li key={it.key} className="ag-day"><span>{it.label}</span></li>; const l = byId.get(it.message.id); return l ? row(l, { time: clock(l.atMs), quoted: true, key: it.key }) : it.type === "line" ? row({ id: it.message.id, atMs: it.message.at, who: "owner", slug: it.message.slug, name: it.message.name, body: it.message.body, kind: "chat", byMine: false, byReader: true, quote: null, trade: null }, { pending: true, key: it.key }) : null; })}</ol>
         </> : <>
-          {state.kind === "old" && <p className="ag-soft">{state.words}</p>}
-          <p className="ag-row ag-when"><Gold small onPress={() => toPart("who")}>{who.awake === 0 && who.asleep ? say("allAsleep") : who.words || say("who")}</Gold><Gold small href="/groupchat#all">{say("readAll")}</Gold></p>
-          {quietly && <p className="ag-said">{nowMs - quietly.lines.at(-1)!.atMs < 86_400_000 ? quietly.words : say("lastSaid", { when: when(quietly.lines.at(-1)!.atMs, nowMs) })}</p>}
+          {state.kind === "old" && <p className="ag-soft"><Spoken>{state.words}</Spoken></p>}
+          <p className="ag-row ag-when"><Gold small onPress={() => toPart("who")}>{who.awake === 0 && who.asleep ? say("allAsleep") : who.words ? <Spoken>{who.words}</Spoken> : say("who")}</Gold><Gold small href="/groupchat#all">{say("readAll")}</Gold></p>
+          {quietly && <p className="ag-said">{nowMs - quietly.lines.at(-1)!.atMs < 86_400_000 ? <Spoken>{quietly.words}</Spoken> : say("lastSaid", { when: when(quietly.lines.at(-1)!.atMs, nowMs) })}</p>}
           <Roll tall={wide || (bare && !mute) ? null : bare ? "one" : Math.max(46, space)} least={wide || flat || (bare && !mute) ? 0 : space + 12} at={s.pending.length ? null : heard.landing ?? (b && !heard.quiet ? b.line.id : first ?? last1)} label={say("lines")}>{front.map((l) => row(l))}{s.pending.map((p) => <li key={p.clientId} className="ag-l ag-l-owner"><div className="ag-l-in"><span className="ag-l-face"><OwnerMark /></span><div className="ag-l-body"><span className="ag-b">{p.body}</span> <span className="ag-time">{say("sending")}</span></div></div></li>)}</Roll>
           {heard.missed > 0 && <p className="ag-row"><span>{heard.missed === 1 ? say("missed1") : say("missed", { n: heard.missed })}</span></p>}
           <People here={who} faceOf={faceOf} />

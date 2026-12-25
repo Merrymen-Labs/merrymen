@@ -42,6 +42,7 @@
 .mk-fig { flex: 0 0 62px; white-space: nowrap; min-width: 0; } .mk-fig[data-last] { flex: 1; text-align: end; color: var(--quiet); } .mk-fig[data-last][data-way="more"] { color: var(--up); } .mk-fig[data-last][data-way="less"] { color: var(--down); }
 .mk-fig[data-why] { color: var(--on); font-weight: 750; } .mk-fig[data-quiet] { color: var(--quiet); }
 .mk-heads { position: relative; margin: 8px 0 -2px; padding-inline-start: 51px; font-size: 13.5px; color: var(--quiet); } .mk-heads .mk-fig[data-why] { color: var(--soft); font-weight: 700; }
+/* "146 тыс. $", "2,3 M $": in other languages a sum is longer than "$146K". */ :root:not([lang^="en"]) :is(.mk-under, .mk-heads) { font-size: 13.5px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:not([data-last]) { flex-basis: 62px; } /* its sign stands behind it, and must not run into the number after it */ :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:nth-child(2):not([data-last]) { flex-basis: 78px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:nth-child(3):not([data-last]) { flex-basis: 55px; } @media (max-width: 350px) { :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:not([data-last]) { flex-basis: 61px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:nth-child(2):not([data-last]) { flex-basis: 72px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:nth-child(3):not([data-last]) { flex-basis: 47px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-heads .mk-fig[data-last] { visibility: hidden; } }
 .mk-heads-2 { justify-content: space-between; gap: 10px; padding-inline-start: 0; }
 .f[data-lay="wall"] .mk-fig:not([data-last]) { flex-basis: 78px; }
 .mk-row > .mw-ruled { margin-top: -3px; }
@@ -53,7 +54,7 @@
 .mk-title .mk-own { width: 36px; height: 36px; flex: none; } .mk-title .mk-own svg { width: 30px; height: 30px; }
 .mk-own img { width: 38px; height: 38px; object-fit: cover; border: 2px solid var(--ink); border-radius: 47% 53% 50% 50% / 52% 48% 53% 47%; background: var(--hill2); } .mk-title .mk-own img { width: 34px; height: 34px; }
 
-.mk-who { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; } .mk-faces { display: flex; flex: none; } .mk-faces > * + * { margin-inline-start: -8px; }
+.mk-who { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; } .mk-who:not(:has(*)) { display: block; text-overflow: ellipsis; } .mk-faces { display: flex; flex: none; } .mk-faces > * + * { margin-inline-start: -8px; }
 .mk-whom { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mk-whom i { font-style: normal; color: var(--quiet); }
 .mk-who + .mk-fig[data-last] { flex: none; padding-inline-start: 8px; }
 
@@ -82,6 +83,10 @@
 .mk-rope { position: absolute; left: 0; width: 100%; height: 16px; opacity: .85; }
 .mk-hung { position: absolute; display: grid; justify-items: center; transform: translate(-50%, -42%); text-decoration: none; }
 
+/* Between the narrowest phones and the usual ones the three figures and the address would not fit side by side. */
+@media (min-width: 351px) and (max-width: 382px) {
+  .mk-row-in { grid-template-columns: 36px minmax(0, 1fr) auto; column-gap: 8px; } .mk-heads { padding-inline-start: 44px; } .mk-under { font-size: 14px; } .mk-heads { font-size: 13px; } .mk-fig { flex-basis: 57px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:not([data-last]) { flex-basis: 58px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:nth-child(2):not([data-last]) { flex-basis: 68px; } :root:not([lang^="en"]) .f:not([data-lay="wall"]) .mk-fig:nth-child(3):not([data-last]) { flex-basis: 46px; } :root:not([lang^="en"]) :is(.mk-under, .mk-heads) { font-size: 12.5px; }
+}
 @media (max-width: 350px) {
   .mk-row-in { grid-template-columns: minmax(0, 1fr) auto; } .mk-art { display: none; } .mk-under { grid-column: 1 / 3; } .mk-heads { padding-inline-start: 0; }
   .mk-name { font-size: calc(21px / var(--big-k)); } .mk-by { font-size: 13px; } .mk-under { font-size: 14px; } .mk-fig { flex-basis: 57px; }
@@ -112,6 +117,7 @@
 
 /* the same prices as candles, on paper */
 .mk-candles { position: absolute; left: 10px; right: 10px; top: 48px; bottom: 24px; --up: #2f8a35; --down: #c8325a; --faint: #66527c; font-family: var(--say); } .f[data-wide] .mk-candles { left: 46px; right: 46px; top: 0; bottom: 30px; }
+.mk-by { margin: 2px 0 0; font-size: 13px; color: var(--soft); text-align: center; } .f[data-wide] .mk-by { text-align: left; } .mk-by a { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
 .mk-candles-in { position: absolute; inset: 15px 10px 13px; } .mk-candle-faces { position: absolute; left: 10px; top: 15px; pointer-events: none; } .mk-candle-faces > * { position: absolute; left: 0; top: 0; }
 
 /* ── how far back, on the torn edge ── */
@@ -139,6 +145,8 @@
 .mk-ask { margin-top: 12px; display: grid; justify-items: center; gap: 4px; } .mk-ask > .mw-arrow-box, .mk-ask > :first-child { width: 100%; }
 .mk-card { margin-top: 14px; } .mk-about { margin: 12px 0 0; } .mk-ask ~ .mk-about { text-align: center; }
 .mk-small { margin: 0; text-wrap: balance; font-size: 14.5px; line-height: 1.4; color: var(--quiet); } .mk-ask .mk-small { text-align: center; } .mk-plainly { margin: 6px 0 0; font-size: 16.5px; line-height: 1.4; font-weight: 600; color: var(--soft); }
+.mk-spans { width: 100%; margin: 2px 0 8px; border-collapse: collapse; font: 550 15px/1.25 var(--say); color: var(--soft); } .mk-spans :is(th, td) { padding: 8px 0 8px 8px; text-align: end; white-space: nowrap; } .mk-spans :is(th, td):first-child { padding-left: 0; text-align: start; } .mk-spans thead :is(th, td) { padding-block: 0 4px; font-size: 13.5px; } .mk-spans tbody tr { border-top: 2px dotted color-mix(in srgb, var(--soft) 34%, transparent); } .mk-spans tbody th { font-weight: 600; } .mk-spans tbody td { color: var(--num); font-weight: 650; } .mk-spans td[data-way="more"] { color: var(--up); } .mk-spans td[data-way="less"] { color: var(--down); }
+[data-enlarged] .mk-spans { display: block; overflow-x: auto; }
 .mk-address { position: relative; } .mk-share { position: absolute; right: 74px; top: 0; min-height: 40px; display: flex; align-items: center; } .mk-address .mw-address { gap: 0 12px; } .mk-address .mw-address-c { min-height: 40px; }
 .mk-address .mw-address-v { font-size: 16px; letter-spacing: .01em; line-height: 1.4; text-wrap: balance; } .mk-address .mw-four { margin-inline-end: .34em; } .mk-whose > * + * { margin-top: 8px; } .mk-whose .mw-note { text-wrap: pretty; } .mk-told { margin: 0; font-weight: 650; color: var(--aside); }
 /* What a stock's token stands for and who has it. What a maker wrote: in quotes, folded away, every link as the place it leads to. */

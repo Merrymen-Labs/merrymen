@@ -22,6 +22,7 @@ import { autonomyOf, LLM_PROVIDERS, SETTINGS_DEFAULTS, STOCK_TOKENS } from "@mer
 import type { SettingsView } from "@/app/api/settings/route";
 import { agentReplyResponse, type AgentChatBody } from "@/lib/agent-chat";
 import { sseEvent } from "@/lib/chat-stream";
+import { SLOW_DOWN, SLOW_ORDER, SLOW_TALK } from "@/lib/pace-words";
 import { Framed, OwnerIs } from "../world/frame/frame";
 import { NowIs } from "../world/frame/now";
 import { deafnessForTest } from "../world/kit/calm";
@@ -33,9 +34,12 @@ import { Talker } from "../world/places/home/talk/talker";
 import { resetWayForTest } from "../world/places/home/talk/way";
 import { Speak } from "../world/words";
 import { seedSources, type LiveMine, type Thesis } from "./live";
+import { leftYes } from "../world/logic/left-yes";
+import { useLeftYes } from "../world/logic/useLeftYes";
 import { ownerOfChatKey, useChatController, type ChatController } from "./chat-controller";
 import { chatKeyFor } from "./chat-store";
 import { MAX_MESSAGES, tradeKeyOf } from "./chat-thread";
+import { ACT_ANSWER_MS } from "./order-follow";
 import { deferred, json, testDom } from "./test-dom";
 
 const KEY = "merrymen.chat.self";
@@ -140,6 +144,7 @@ interface HarnessProps {
   /** The settings form beside the talk. */
   settingsForm?: boolean;
 }
+const soon = () => new Promise<void>((r) => setTimeout(r, 1));
 function Harness(p: HarnessProps) {
   const chatKey = p.chatKey === undefined ? KEY : p.chatKey;
   const c = useChatController({
@@ -151,6 +156,7 @@ function Harness(p: HarnessProps) {
   });
   chat = c;
   carryOut = confirmWith(c).confirm;
+  useLeftYes(c, chatKey, soon);
   const owner = ownerOfChatKey(chatKey);
   const shell = {
     chat: c,
@@ -403,7 +409,7 @@ describe("when the reply does not come", () => {
   });
 
   it("AN ERROR THE ROUTE SENT AS JSON IS STILL THE SERVER'S, not a garbled answer", async () => {
-    for (const status of [500, 429]) {
+    for (const status of [500, 503]) {
       routes["POST /api/chat"] = () => json({ error: "boom" }, status);
       await ui.render(h());
       await settle();
@@ -411,6 +417,16 @@ describe("when the reply does not come", () => {
       await until(() => asked(`status ${status}?`).length === 1 && /My answer didn't get through\./.test(newest()), String(status));
       assert.doesNotMatch(text(), /boom|garbled|can't read/);
     }
+  });
+
+  it("MORE IN A MINUTE THAN THE TALK TAKES IS SAID AS THAT: what it was and when to ask again, never a number or a code", async () => {
+    routes["POST /api/chat"] = () => json({ error: SLOW_TALK, code: SLOW_DOWN }, 429);
+    await ui.render(h());
+    await settle();
+    await typeAndSend("one more?");
+    await until(() => asked("one more?").length === 1 && /That was a lot at once\.\s*Ask me again in a minute\./.test(newest()), "said");
+    assert.doesNotMatch(text(), /429|slow-down|didn't get through|lost my thread/);
+    assert.match(newest(), /Ask again/, "and the same question can be asked again with one touch");
   });
 
   it("A REJECTED KEY IS SAID AS ONE — no transcript, and nothing to ask again that cannot answer", async () => {
@@ -861,7 +877,7 @@ describe("an order's answer reaches the owner wherever they are", () => {
     await until(() => /Turned back\./.test(newest()), "the snipe's answer");
     assert.ok(calls.some((c) => c.method === "GET" && c.url === `/api/orders?id=${ORDER_ID}`), "it asked about THAT order");
     assert.doesNotMatch(text(), /lands on your trades/);
-    assert.match(newest(), /You asked me to buy \$5\.00 of PEPE\./);
+    assert.match(newest(), /You asked me to buy \$5 of PEPE\./);
     assert.match(newest(), /Nothing was bought\./);
     assert.match(kept(), /refused: over your daily cap/, "the worker's own words are in the thread");
   });
@@ -876,6 +892,19 @@ describe("an order's answer reaches the owner wherever they are", () => {
     await yes();
     await until(() => /That didn't go through: you already have an order waiting/.test(text()), "the refusal");
     assert.equal(buttons(YES).length, 1, "one press to ask again — never automatic");
+  });
+
+  it("MORE ORDERS IN A MINUTE THAN ARE TAKEN: the thread says that nothing was ordered, whole and alone, and the card stays", async () => {
+    routes["POST /api/chat"] = () => json({ reply: "Placing.", command: { id: "buy", args: { symbol: "TSLA", usdgAmount: 5 } } });
+    routes["POST /api/orders"] = () => json({ error: SLOW_ORDER, code: SLOW_DOWN }, 429);
+    await ui.render(h());
+    await settle();
+    await typeAndSend("buy");
+    await until(() => buttons(YES).length === 1, "the card");
+    await yes();
+    await until(() => /That was a lot at once\.\s*Nothing was ordered\. Ask me again in a minute\./.test(text()), "the refusal");
+    assert.doesNotMatch(text(), /didn't go through|429|slow-down/);
+    assert.equal(buttons(YES).length, 1);
   });
 
   it("A REFUSED SETTING IS NEVER CALLED DONE, and the route's reason is said", async () => {
@@ -996,6 +1025,50 @@ describe("an answer that never came back is not a refusal", () => {
     assert.equal(buttons(YES).length, 0, "no one-tap repeat of an order that may exist");
     assert.equal(asksWhatIsOpen(), 1, "it asked once what is open on the key");
     assert.equal(count("POST", "/api/orders"), 1);
+  });
+
+  it("AN ANSWER THAT NEVER COMES IS WAITED FOR HALF A MINUTE, and then it is an answer that was lost", async () => {
+    const real = AbortSignal.timeout, waited: number[] = [];
+    AbortSignal.timeout = (ms: number) => { waited.push(ms); return ms === ACT_ANSWER_MS ? real.call(AbortSignal, 5) : real.call(AbortSignal, ms); };
+    try {
+      routes["GET /api/orders"] = () => json({ state: "none" });
+      await confirmBuy((_, init) => new Promise<Response>((_yes, no) => { const s = init!.signal!; s.addEventListener("abort", () => no(s.reason)); }));
+      await until(() => /I don't know if it was placed\./.test(newest()), "the honest line");
+      assert.ok(waited.includes(30_000)); assert.equal(buttons(YES).length, 0, "the question is gone, and with it the yes");
+      assert.equal(count("POST", "/api/orders"), 1, "nothing is sent again"); assert.equal(asksWhatIsOpen(), 1);
+    } finally { AbortSignal.timeout = real; }
+  });
+
+  it("A PAGE THAT GOES AWAY BEFORE THE ANSWER LEAVES THE ORDER TO THE NEXT ONE, which follows it to its end", async () => {
+    let looks = 0;
+    routes["GET /api/orders"] = (url) =>
+      url.includes("?id=")
+        ? json({ id: ORDER_ID, state: "done", result: "bought 5.00 USDG of TSLA", receipt: FILLED })
+        : ++looks < 2 ? json({ state: "none" }) : json({ id: ORDER_ID, state: "queued", expiresAt: Date.now() + 300_000 });
+    await confirmBuy(() => new Promise<Response>(() => {}));
+    await settle(); await ui.remount(h());
+    await until(() => /Bought \$5 of TSLA\./.test(newest()), "the order's own answer");
+    assert.equal(count("POST", "/api/orders"), 1, "the yes was given once"); assert.equal(buttons(YES).length, 0);
+    const said = chat.messages.length; await ui.remount(h()); await settle(20);
+    assert.equal(chat.messages.length, said, "it was told, and is not told again");
+  });
+
+  it("AND WHERE NOTHING IS OPEN IT SAYS THAT NOBODY KNOWS, what it was, and where to look", async () => {
+    routes["GET /api/orders"] = () => json({ state: "none" });
+    await confirmBuy(() => new Promise<Response>(() => {}));
+    await settle(); await ui.remount(h());
+    await until(() => /I don't know if it was placed\./.test(newest()), "the honest line");
+    assert.match(newest(), /You asked me to buy \$5 of TSLA\./); assert.match(newest(), /Look at your trades before you ask again\./);
+    assert.equal(count("POST", "/api/orders"), 1, "nothing is sent again"); assert.equal(leftYes(null), null);
+  });
+
+  it("an order that was answered leaves nothing to look for", async () => {
+    routes["GET /api/orders"] = (url) => json(url.includes("?id=") ? { id: ORDER_ID, state: "queued" } : { state: "none" });
+    for (const answer of [() => json({ error: "over your limit" }, 400), () => json({ id: ORDER_ID, expiresInMs: 90_000 })]) {
+      await confirmBuy(answer); await until(() => count("POST", "/api/orders") > 0 && leftYes(null) === null, "the answer took it away");
+      await settle(20); const said = chat.messages.length; await ui.remount(h()); await settle(20); assert.equal(chat.messages.length, said); assert.equal(asksWhatIsOpen(), 0);
+      calls = []; localStorage.clear();
+    }
   });
 
   it("AND WHEN AN ORDER IS OPEN ON THE KEY, IT IS FOLLOWED to its answer", async () => {
@@ -1393,10 +1466,10 @@ describe("a confirm places its order for the owner who tapped it, or not at all"
     assert.equal(ownerOfChatKey("merrymen.chat.0xnot-an-address"), null);
   });
 
-  it("A SNIPE'S LOOKUP HAS A DEADLINE; the order itself is never cut short by one", async () => {
+  it("A SNIPE'S LOOKUP HAS A DEADLINE, and the order it leads to has its own", async () => {
     // Bounding the lookup bounds the time between a tap and its order. The
-    // order's own POST is not bounded here: an order whose answer is lost is
-    // looked for (orderLost), and a deadline would only manufacture that.
+    // order's own is longer (ACT_ANSWER_MS), and one that passes it is looked
+    // for (orderLost), like any order whose answer was lost.
     routes["POST /api/chat"] = () => json({ reply: "Going after it.", command: { id: "snipe", args: { query: "pepe", usdgAmount: 5 } } });
     routes["POST /api/snipe"] = () => json(RESOLVED);
     routes["POST /api/orders"] = () => json({ id: ORDER_ID, queued: true, expiresInMs: 300_000 });
@@ -1409,7 +1482,7 @@ describe("a confirm places its order for the owner who tapped it, or not at all"
     await until(() => /Placed, not bought\./.test(newest()), "placed");
     const sent = (path: string) => calls.find((c) => c.method === "POST" && c.url === path)!;
     assert.equal(sent("/api/snipe").deadline, true, "the lookup carries a deadline");
-    assert.equal(sent("/api/orders").deadline, false);
+    assert.equal(sent("/api/orders").deadline, true, "nobody stands before \"Doing it\" for ever");
     // Self-hosted there is one operator and no sign-in: nobody to name.
     assert.equal("owner" in sent("/api/snipe").body!, false);
     assert.equal("owner" in sent("/api/orders").body!, false);

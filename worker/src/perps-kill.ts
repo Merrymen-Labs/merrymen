@@ -131,7 +131,7 @@ export class PerpsPaperNotStopped extends PerpsKillIncomplete {
     this.message =
       `Your Perps wallet's practice perpetuals could NOT be switched off: ${why}.` +
       (revoked ? " Its grant was revoked, so nothing trades on it now;" : " It has no grant, so nothing trades on it now;") +
-      " switch perps off in Settings → Perpetuals before you sign a new permission for it.";
+      " switch perps off in Settings → Perps before you sign a new permission for it.";
     this.name = "PerpsPaperNotStopped";
   }
 }

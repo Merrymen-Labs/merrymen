@@ -10,6 +10,7 @@ import {
   venueHeaders,
   type QuoteDoc,
 } from "@/lib/venue";
+import { steadyPace } from "@/lib/pace";
 import { walletNotSupported } from "@/lib/route-guard";
 
 /**
@@ -38,6 +39,9 @@ import { walletNotSupported } from "@/lib/route-guard";
 /** Quotes move; bars and holder lists move slowly. Seconds, per document. */
 const TTL: Record<string, number> = { quotes: 30, chart: 300, holders: 300 };
 
+/** Opening the market asks for one chart for each of the twenty-five stocks and for two lists of prices. That fits nine times a minute into one owner's pace and more than twenty times into an address's. */
+const pace = steadyPace({ owner: 240, address: 600 });
+
 export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
@@ -58,6 +62,8 @@ export async function GET(req: Request) {
   if (!upstream) {
     return NextResponse.json({ error: "unknown or unsupported venue request" }, { status: 400 });
   }
+  const slow = pace(req);
+  if (slow) return slow;
 
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), VENUE_TIMEOUT_MS);

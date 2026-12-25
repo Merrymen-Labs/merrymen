@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Page } from "@/components/world/Page";
 
 export const metadata: Metadata = {
   title: "Terms of Use",
@@ -40,10 +41,7 @@ const CONNECTED_APPS = "https://app.merrymen.dev/connect/apps";
 
 export default function Terms() {
   return (
-    <div className="wrap" style={{ maxWidth: 760, padding: "40px 24px 80px" }}>
-      <article className="doc-body">
-        <h1>Terms of Use</h1>
-        <p className="doc-lead">Last updated: {LAST_UPDATED}</p>
+    <Page title="Terms of Use" who="a18" toc lead={<>Last updated: {LAST_UPDATED}</>}>
 
         <p>
           Merrymen comes in two forms, and these terms cover both. The <strong>hosted
@@ -117,10 +115,13 @@ export default function Terms() {
 
         <h2 id="paper-live">5 · Paper and live trading</h2>
         <p>
-          A new agent trades on paper: simulated money at live prices, with no real orders. It
-          trades real funds only after you fund its account and turn on <strong>Live
-          trading</strong> in Settings; funding the account or re-signing the permission does not
-          turn it on. Paper and live results are always reported separately and never added
+          An agent you create in the Merrymen app trades real funds: you sign its permission and
+          agree to real trading in the same step, and it places real orders as soon as its account
+          holds funds and we have opened real trading for it. When you set one up with an AI
+          assistant, you choose between real and paper trading on the page where you approve it. Turning
+          off <strong>“Trade with real money”</strong> in Settings → Real money ends real trading: the
+          agent then trades on paper, which is simulated money at live prices with no real orders,
+          until you agree to real trading again. Paper and live results are always reported separately and never added
           together. Paper trades pay no fees or gas, so paper results can look better than the same
           trades would do live.
         </p>
@@ -152,7 +153,7 @@ export default function Terms() {
           You can connect AI assistants, such as Claude, to your account through our MCP server. On
           a Merrymen page, signed in as yourself, you choose which agents an assistant may see and
           what it may do, and you can disconnect it at any time on{" "}
-          <a className="link" href={CONNECTED_APPS}>Connected apps</a>.
+          <a href={CONNECTED_APPS}>Connected apps</a>.
         </p>
         <ul>
           <li>
@@ -196,7 +197,7 @@ export default function Terms() {
           <li>
             <strong>Made with a key generated in your browser.</strong> You can withdraw on
             app.merrymen.dev with that key, or use your recovery key with the self-hosted
-            software&apos;s <code className="inline">merrymen recover</code> command, which needs a
+            software&apos;s <code>merrymen recover</code> command, which needs a
             bundler key of your own (such as a free Pimlico key) and works even when the hosted
             service is unavailable.
           </li>
@@ -223,16 +224,16 @@ export default function Terms() {
         <h2 id="ending">11 · Ending your use</h2>
         <p>You can stop whenever you like:</p>
         <ul>
-          <li>disconnect AI assistants on <a className="link" href={CONNECTED_APPS}>Connected apps</a>;</li>
+          <li>disconnect AI assistants on <a href={CONNECTED_APPS}>Connected apps</a>;</li>
           <li>
-            on Wallet &amp; permissions, “discard &amp; start over” deletes the copy of your trading
-            permission the hosted worker uses (or send <code className="inline">/kill</code>, then{" "}
-            <code className="inline">/confirm</code>, to your Telegram bot). The signed permission
+            on the permission page (app.merrymen.dev/grant), “Discard &amp; start over” deletes the copy of your trading
+            permission the hosted worker uses (or send <code>/kill</code>, then{" "}
+            <code>/confirm</code>, to your Telegram bot). The signed permission
             stays valid on the chain until the expiry you signed, but the hosted worker no longer
             has it;
           </li>
           <li>withdraw your funds as section 8 describes; and</li>
-          <li>email <a className="link" href="mailto:support@merrymen.dev">support@merrymen.dev</a> to have your account data deleted.</li>
+          <li>email <a href="mailto:support@merrymen.dev">support@merrymen.dev</a> to have your account data deleted.</li>
         </ul>
         <p>
           We may suspend or end your access to the hosted service if you break these terms, if the
@@ -263,7 +264,7 @@ export default function Terms() {
         <p>
           <strong>For on-chain trading</strong>, the self-hosted software is non-custodial. It runs
           on your machine, generates and stores keys locally in
-          your <code className="inline">~/.merrymen</code> directory, and interacts with public blockchains directly.
+          your <code>~/.merrymen</code> directory, and interacts with public blockchains directly.
           We never take custody of your private keys or on-chain funds, and we cannot access, freeze,
           reverse, or recover them. You are responsible for:
         </p>
@@ -319,17 +320,16 @@ export default function Terms() {
         <h2 id="contact">19 · Contact</h2>
         <p>
           Questions or issues? Email{" "}
-          <a className="link" href="mailto:support@merrymen.dev">support@merrymen.dev</a> or open an issue on{" "}
-          <a className="link" href="https://github.com/millw14/merrymen" target="_blank" rel="noreferrer">
+          <a href="mailto:support@merrymen.dev">support@merrymen.dev</a> or open an issue on{" "}
+          <a href="https://github.com/millw14/merrymen" target="_blank" rel="noreferrer">
             GitHub
           </a>
-          . Our <a className="link" href="/privacy">privacy policy</a> explains what we store and why.
+          . Our <a href="/privacy">privacy policy</a> explains what we store and why.
         </p>
 
-        <div className="callout" style={{ marginTop: 40 }}>
+        <div className="callout">
           These terms are written in plain language and are not a substitute for legal advice.
         </div>
-      </article>
-    </div>
+    </Page>
   );
 }

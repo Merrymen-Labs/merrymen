@@ -11,6 +11,7 @@ import type { Act, ActKind, Pose, Seat, World } from "./api";
 import { Painted, type Options } from "./still";
 import { MOMENTS } from "./still-folk";
 import { paper, type Sheet } from "./test-body";
+import { breathOf, ownLine } from "../voice/small";
 
 const page = globalThis as unknown as Record<string, unknown>, W = 390, H = 844; let online = true, pictures = true, asked: string[] = [];
 page.window = { innerWidth: W, innerHeight: H, devicePixelRatio: 1 }; page.getComputedStyle = () => ({ getPropertyValue: () => "" }); page.requestAnimationFrame = (f: () => void) => setTimeout(f, 4);
@@ -40,10 +41,11 @@ const coin = { tag: "PEPE", seed: "pepe" }, ACTS: Record<ActKind, Partial<Act>[]
   renewed: [{}], expiring: [{}], expired: [{}], moneyIn: [{ usd: 100 }], moneyOut: [{ usd: 50 }], lossStop: [{}], stopped: [{}], started: [{}], woke: [{}], energy: [{}], kept: [{}], hello: [{}], said: [{ from: { id: "x", look: lookFrom(41) } }, {}],
 } as Record<ActKind, Partial<Act>[]>;
 test("whatever happens is painted as its last moment, once, and ends by itself", async () => {
-  const beats: unknown[] = [], { w } = world({ onBeat: (b) => { beats.push(b); } }); w.go("home"); w.him(me, { pose: "you" }); await people(w); let n = 0;
+  const beats: unknown[] = [], breaths: unknown[] = [], lines: unknown[] = [], { w } = world({ onBeat: (b) => { (b.kind === "voice" ? breaths : b.kind === "line" ? lines : beats).push(b); } }); w.go("home"); w.him(me, { pose: "you" }); await people(w); let n = 0;
   for (const [kind, all] of Object.entries(ACTS)) for (const a of all) {
-    (w as unknown as { shown: null }).shown = null; const before = beats.length, over = w.act({ key: `k${n++}`, kind: kind as ActKind, line: "Something happened.", at: 0, short: false, ...a }); const [who] = await people(w); assert.ok(who!.h > 90, kind);
-    if (kind === "buy") assert.ok(w.headAt("act:coin"), "the page knows where the coin is"); if (kind === "sell" && a.cost) assert.ok(w.headAt("act:cost")!.x < w.headAt("act:back")!.x, "first what it cost, then what came back"); w.skip(); await over; assert.equal(beats.length, before + 1, kind);
+    (w as unknown as { shown: null }).shown = null; breaths.length = lines.length = 0; const before = beats.length, act: Act = { key: `k${n++}`, kind: kind as ActKind, line: "Something happened.", at: 0, short: false, ...a }, over = w.act(act); const [who] = await people(w); assert.ok(who!.h > 90, kind);
+    if (kind === "buy") assert.ok(w.headAt("act:coin"), "the page knows where the coin is"); if (kind === "sell" && a.cost) assert.ok(w.headAt("act:cost")!.x < w.headAt("act:back")!.x, "first what it cost, then what came back"); w.skip(); await over; assert.equal(beats.length, before + 1, kind); const breath = breathOf(act); assert.deepEqual(breaths, breath ? [{ kind: "voice", name: breath }] : [], `${kind}: what is heard with it`);
+    assert.deepEqual(lines, ownLine(act) ? [{ kind: "line", text: act.line }] : [], `${kind}: his own sentence is said once, and nobody else's is`);
   }
   const from = performance.now(); await w.act({ key: "last", kind: "hello", line: "Hello.", at: 0, short: true }); const took = performance.now() - from; assert.ok(took > 1300 && took < 4000, `left alone it ends after ${took.toFixed(0)} ms`); w.dispose();
 });

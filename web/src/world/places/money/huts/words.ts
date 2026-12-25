@@ -152,7 +152,7 @@ export const PERPS_BACK = {
   capNow: "Touch a gold number to change it.", capBetween: "From {least} to {most}.",
   ackNew: "I understand this is simulated trading and my sign-in controls the separate Perps wallet.", ackRenew: "I want to replace this Perps permission with the limits above. Recovery access stays with the same owner.",
   make: "Create Perps wallet", renew: "Renew Perps permission", working: "Working…", month: "Make it a month", retry: "Try to switch it on again", retryWhy: "It is signed and saved here, but the server doesn't have it yet.",
-  signerWaits: "Your protected signing wallet is not ready. Sign in with the account that owns this wallet and wait for it to become ready.", signerNone: "Protected wallet sign-in is not configured on this installation.",
+  signerWaits: "The wallet that signs for you is not ready. Sign in with the account it belongs to, and wait for it.", signerNone: "Whoever runs this copy of Merrymen has not switched on the sign-in that makes one.",
   whyAck: "Tick the box first.", whyWait: "One moment, I'm still looking for what is saved here.",
   stopFirst: "A stop is waiting for its answer. Creating, renewing and activating a permission resume when it arrives.",
   hold: "One moment. You are signing, and leaving now would break it off.", permitAccount: "Its account", permitOwner: "Its owner", permitWhere: "Account and owner",

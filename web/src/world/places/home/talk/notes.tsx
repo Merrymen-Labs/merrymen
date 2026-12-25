@@ -6,6 +6,7 @@
  * the last thing his worker warned of.
  */
 import { useState, type ReactNode } from "react";
+import { count } from "@/lib/format";
 import { useFrame, useOwner } from "../../../frame/frame";
 import { useNow } from "../../../frame/now";
 import { Gold } from "../../../kit";
@@ -13,7 +14,7 @@ import { clock, day, when } from "../../../logic/at";
 import { REFUSED, refusedKey } from "../../../logic/refusals";
 import type { Kind, Touch } from "../../../logic/sentence";
 import type { Talk } from "../../../logic/useTalk";
-import { useWords } from "../../../words";
+import { Spoken, useWords } from "../../../words";
 import { HOME } from "../words";
 import { lackOf, noFeeKey, unreachedKey } from "../worth";
 import { HOMETALK } from "./words";
@@ -41,7 +42,7 @@ export function InTheWay({ t }: { t: Talk }) {
   // The talk's own verdicts, for the moment in which Home has not caught up with them.
   else if (t.renewal) add("ended", home("endedSome"), <Gold small onPress={sign}>{home("renew")}</Gold>);
   else if (t.recovery) add("check", home("check"), home("checkWhy"));
-  else if (t.blocked && !t.blockerIsStale) { const rule = refusedKey(o.account?.status.liveBlocker); add("blocked", rule ? no(rule) : t.blocked.say, t.blocked.resign ? <Gold small onPress={sign}>{say("signAgain")}</Gold> : null); }
+  else if (t.blocked && !t.blockerIsStale) { const rule = refusedKey(o.account?.status.liveBlocker); add("blocked", rule ? no(rule) : <Spoken>{t.blocked.say}</Spoken>, t.blocked.resign ? <Gold small onPress={sign}>{say("signAgain")}</Gold> : null); }
   else if (t.silence) add("silent", home("silentSome"), home("silentWhy"));
 
   // ── what comes on top of it ──
@@ -50,8 +51,8 @@ export function InTheWay({ t }: { t: Talk }) {
   const ends = t.recovery ? null : t.displayedAutonomy.expiresSoon?.days ?? null, renew = <Gold small onPress={sign}>{home("renew")}</Gold>;
   if (ends !== null && !t.renewal) add("ending", home.with(ends === 0 ? "nEnding0" : ends === 1 ? "nEnding1" : "nEnding", { n: ends, renew }));
   if (t.circleLocked && t.tier) {
-    const need = t.tier.needTokens.toLocaleString("en-US"), how = <Gold small href="/money#merrymen">{home("nLockHow")}</Gold>;
-    add("lock", t.tier.why === "unreadable" ? say("lockUnread") : t.tier.tokens === null ? say("lockHaveUnread", { need }) : home("nLock", { need, have: Math.floor(t.tier.tokens).toLocaleString("en-US") }), <>{how} <Gold small href="/settings#agent-settings">{home("nLockOther")}</Gold></>);
+    const need = count(t.tier.needTokens), how = <Gold small href="/money#merrymen">{home("nLockHow")}</Gold>;
+    add("lock", t.tier.why === "unreadable" ? say("lockUnread") : t.tier.tokens === null ? say("lockHaveUnread", { need }) : home("nLock", { need, have: count(Math.floor(t.tier.tokens)) }), <>{how} <Gold small href="/settings#agent-settings">{home("nLockOther")}</Gold></>);
   } else if (t.energyNow.kind !== "none" && !t.recovery) {
     const e = t.energyNow, back = o.account?.status.energy?.resetsAt, more = <Gold small href="/money#energy">{home("nEnergyMore")}</Gold>;
     add("energy", e.spent && back ? home("nEnergy", { time: when(back * 1000, nowMs) }) : say(e.kind === "unread" ? "energyUnread" : "energyLow"), more);

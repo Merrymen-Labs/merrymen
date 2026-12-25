@@ -4,6 +4,7 @@
  * page says in three short lines what this is, what it costs and that all of it can be lost. One board.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { OUR_LOOK } from "../../frame/early";
 import { useFrame, useOwner, useTouched } from "../../frame/frame";
 import { InSky, OnHill } from "../../frame/hill";
 import { Aside, Bubble, Face, Gold, Plate, Say } from "../../kit";
@@ -14,6 +15,7 @@ import { lookOf, type Look } from "../../look";
 import { useWords } from "../../words";
 import { AskMe } from "./ask-me";
 import { askHref } from "./ask/address";
+import { bring } from "./ask/bring";
 import { Slip } from "./ask/slip";
 import { Beside, Called, Under } from "./beside";
 import { LYING, useFront } from "./front";
@@ -28,8 +30,8 @@ import { FIRST } from "./words";
 
 /** The terms and the rest that is about the house stand on its own site. */
 export const SITE = "https://merrymen.dev";
-/** One of our own, for when no real agent can be read. */
-const OURS = " merrymen", OUR_LOOK = lookOf("merrymen");
+/** Nobody's name: one of our own stands there, because no real agent can be read. */
+const OURS = " merrymen";
 function useLate(ms: number): boolean { const [late, set] = useState(false); useEffect(() => { const t = setTimeout(() => set(true), ms); return () => clearTimeout(t); }, [ms]); return late; }
 /** How high the row stands with the quill that leans on it: neither the board nor the first line after it lies under it. */
 const QUILL = 128;
@@ -58,6 +60,9 @@ export default function Visitor() {
   const act = (r: Real, whole: boolean) => void world.act({ key: `first:${r.key}:${whole ? Date.now() : ""}`, kind: r.side, short: !whole, replay: true, coin: { tag: r.coin ?? "?", seed: r.token ?? r.coin ?? r.key }, usd: null, line: said ?? "", at: r.atMs });
   useOnce(one?.key ?? null, drawn, () => { if (one) act(one, false); }); useTouched((id) => { if (id !== "me" || !one || drawn !== "drawn") return; act(one, true); return true; });
   const another = () => { if (!next) return; void poof(faceOf(next).body, () => setAt((n) => n + 1)); };
+
+  // Somebody will want to ask: the answers come once the picture stands, so that a slip is answered at once.
+  useEffect(() => { if (drawn === "waiting") return; const t = setTimeout(() => void bring().catch(() => {}), 2500); return () => clearTimeout(t); }, [drawn]);
 
   const [mine, setMine] = useState<string | null>(null); useEffect(() => { const k = loadKept(); setMine(k.name && k.step !== "meet" && draftLook() ? k.name : null); }, []);
   const coinName = (r: Real) => (r.coin ? short(r.coin, 16) : say("vNoName"));

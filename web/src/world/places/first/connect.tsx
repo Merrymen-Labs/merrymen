@@ -11,7 +11,7 @@ import { announceSignedIn } from "@/lib/resign-anchor";
 import { Aside, Fold, Gold, Plate, Say, Why } from "../../kit";
 import { startReason, usePrivySignIn } from "../../logic/usePrivySignIn";
 import { useWalletSignIn } from "../../logic/useWalletSignIn";
-import { useWords } from "../../words";
+import { useWords, Spoken } from "../../words";
 import { FIRST } from "./words";
 
 /** Everybody else on the page hears of the sign-in first, then this one goes on. */
@@ -46,7 +46,7 @@ function WithPrivy({ onDone, back, why, onMeet }: { onDone: () => void; back: bo
   </>;
   const now = s.phase === "authorising" ? say(way === "x" ? "cAuthX" : way === "email" ? "cAuthEmail" : "cAuth") : s.phase === "provisioning" ? say("cMaking") : s.phase === "proving" ? say("cProving") : s.phase === "resetting" ? say("cResetting") : s.phase === "done" ? say("cDone") : null;
   return <><Hold on={!s.choosing}>
-    {s.error ? <p className="fi-text fi-warn" role="alert">{s.error}</p> : s.choosing ? <Line>{why}</Line> : null}
+    {s.error ? <p className="fi-text fi-warn" role="alert"><Spoken>{s.error}</Spoken></p> : s.choosing ? <Line>{why}</Line> : null}
     {s.choosing
       ? <div className="fi-two" role="group" aria-label={say("cLabel")}><Plate onPress={() => { setWay("email"); s.signInWithEmail(); }}>{say("cEmail")}</Plate><Plate onPress={() => { setWay("x"); s.signInWithX(); }}>{say("cX")}</Plate></div>
       : <div className="fi-two">{s.phase === "error" || s.phase === "idle" ? <Plate onPress={s.continueSignIn}>{say(s.phase === "error" ? "cTry" : "cGoOn")}</Plate> : <Plate busy>{say("cBusy")}</Plate>}</div>}
@@ -61,5 +61,5 @@ function WithPrivy({ onDone, back, why, onMeet }: { onDone: () => void; back: bo
 /** Without Privy the wallet in this browser is the way in, as it always was. */
 function WithWallet({ onDone }: { onDone: () => void }) {
   const say = useWords("first", FIRST), s = useWalletSignIn({ onDone });
-  return <>{s.error ? <p className="fi-text fi-warn" role="alert">{s.error}</p> : <Line>{say("cWalletWhy")}</Line>}<div className="fi-two"><Plate busy={s.busy} onPress={() => void s.signIn()}>{say(s.busy ? "cBusy" : "cWallet")}</Plate></div></>;
+  return <>{s.error ? <p className="fi-text fi-warn" role="alert"><Spoken>{s.error}</Spoken></p> : <Line>{say("cWalletWhy")}</Line>}<div className="fi-two"><Plate busy={s.busy} onPress={() => void s.signIn()}>{say(s.busy ? "cBusy" : "cWallet")}</Plate></div></>;
 }

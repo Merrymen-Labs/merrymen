@@ -31,14 +31,16 @@ export function StopHill() {
 }
 
 function Risen({ asked }: { asked: boolean }) {
-  const { stop } = useNow(), { account, mine, refreshAccount, stoppedAgent } = useOwner(), { back, go, calm, offered, tell, wide, h, ground, edge } = useFrame(), say = useWords("stop", STOP);
+  const { stop } = useNow(), { account, accountFailed, autonomy, mine, refreshAccount, stoppedAgent } = useOwner(), { back, go, calm, offered, tell, wide, h, ground, edge } = useFrame(), say = useWords("stop", STOP);
   const name = mine?.name ?? stoppedAgent?.name ?? say("me"), [closed, setClosed] = useState<string | null>(null), box = useRef<HTMLDivElement>(null), from = useRef<Element | null>(null);
   const [second, setSecond] = useState(false), [taken, setTaken] = useState(false), all = useStopAll({ session: account?.session ?? null, onDone: () => { setTaken(true); refreshAccount(); } });
   // Each answer is read once; what was put away stays away until something else happens.
   const { phase } = stop, key = `${phase}:${stop.askedAt ?? ""}`, moving = phase === "counting" || phase === "sending", again = phase === "unknown" || phase === "failed";
   // The permission is being changed, or was a moment ago and nobody has read the new one yet.
-  const waits = (phase === "idle" || again) && (stop.renewing || (stop.wanted && !stop.offered)), choosing = (phase === "idle" && !waits) || phase === "counting";
-  const up = second || (phase === "idle" ? (asked || stop.wanted) && (stop.offered || waits) : closed !== key || stop.wanted);
+  // Nobody could read the account: this one agent cannot be named to the server, everything of the login can.
+  const blind = phase === "idle" && !account && !!accountFailed && !stop.offered;
+  const waits = !blind && (phase === "idle" || again) && (stop.renewing || (stop.wanted && !stop.offered)), choosing = (phase === "idle" && !waits && !blind) || phase === "counting";
+  const up = second || (phase === "idle" ? (asked || stop.wanted) && (stop.offered || waits || blind) : closed !== key || stop.wanted);
   // When the waiting is over the red board comes by itself.
   const waited = useRef(false); if (!up) waited.current = false; else if (waits) waited.current = true;
   const away = () => { stop.later(); setClosed(key); if (asked) back(); };
@@ -53,14 +55,14 @@ function Risen({ asked }: { asked: boolean }) {
   // Accepted needs no answer: Home says it from here on.
   useEffect(() => { if (phase !== "accepted" || !up) return; const t = setTimeout(() => setClosed(key), 7000); return () => clearTimeout(t); }, [phase, up, key]);
   useEffect(() => { if (!up) return; const on = (e: KeyboardEvent) => { if (e.key !== "Escape") return; e.preventDefault(); e.stopPropagation(); if (second) { if (!all.sending) closeAll(); } else if (moving) stop.keepGoing(); else away(); }; window.addEventListener("keydown", on, true); return () => window.removeEventListener("keydown", on, true); });
-  const head = waits && !again ? say("renewing") : phase === "idle" ? say("ask", { name }) : phase === "sending" ? say("sending") : phase === "accepted" ? say("accepted", { time: clock(stop.acceptedAt ?? Date.now()) }) : phase === "stopped" ? say("stopped") : phase === "unknown" ? say("unknown") : stop.error ?? say("unknown");
-  const more = choosing ? say("what") : phase === "accepted" ? say("acceptedMore") : phase === "stopped" ? say("stoppedMore") : waits && again ? say("renewing") : "";
+  const head = blind ? say("blind") : waits && !again ? say("renewing") : phase === "idle" ? say("ask", { name }) : phase === "sending" ? say("sending") : phase === "accepted" ? say("accepted", { time: clock(stop.acceptedAt ?? Date.now()) }) : phase === "stopped" ? say("stopped") : phase === "unknown" ? say("unknown") : stop.error ?? say("unknown");
+  const more = blind ? say("blindMore") : choosing ? say("what") : phase === "accepted" ? say("acceptedMore") : phase === "stopped" ? say("stoppedMore") : waits && again ? say("renewing") : "";
   const aloud = second ? (all.sending ? say("sending") : all.shown) : `${phase === "counting" ? say("ask", { name }) : head} ${more}`.trim();
   useEffect(() => { if (up && aloud) tell(aloud); }, [up, phase, second, waits, all.sending, all.shown]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!up) return null;
   const go2 = (href: string) => { setClosed(key); go(href); };
   return (
-    <div className="fstop" data-phase={second ? "all" : waits ? "waits" : phase} role="dialog" aria-label={second ? say("allAsk") : waits && !again ? head : say("ask", { name })} ref={box}>
+    <div className="fstop" data-phase={second ? "all" : waits ? "waits" : phase} role="dialog" aria-label={second ? say("allAsk") : blind || (waits && !again) ? head : say("ask", { name })} ref={box}>
       <Turf />
       <div className="fstop-in" key={second ? "all" : "one"}>
         {second ? <AllOfMine all={all} taken={taken} deafMs={DEAF_MS} onClose={closeAll} /> : <>
@@ -69,11 +71,13 @@ function Risen({ asked }: { asked: boolean }) {
           {phase === "stopped" && <Why quiet>{say("oldKey")} <Gold small onPress={() => go2("/grant#permission-security")}>{say("oldKeyEnd")}</Gold></Why>}
           {stop.note && <Why quiet>{stop.note}</Why>}
           {(choosing || again) && !waits && <div className="fstop-do"><StopNow onPress={stop.now} deafMs={waited.current ? DEAF_MS : 0}>{say(again ? "again" : "now")}</StopNow></div>}
-          {waits && <Plate small onPress={openAll}>{say("stopAll")}</Plate>}
+          {(waits || blind) && <Plate small onPress={openAll}>{say("stopAll")}</Plate>}
           <div className="fstop-more">
             {(choosing || again) && !waits && <Aside onPress={() => { stop.keepGoing(); if (asked) back(); }}>{say("keepGoing")}</Aside>}
-            {choosing && <Aside onPress={() => { stop.keepGoing(); go("/home#holdings", { replace: asked }); }}>{say("sellFirst")}</Aside>}
-            {(waits || phase === "accepted" || phase === "stopped") && <Aside onPress={away}>{say("allRight")}</Aside>}
+            {/* Only where a sale on a word is taken: an agent that is silent, out of its permission or held takes none. */}
+            {choosing && (autonomy?.state === "live" || autonomy?.state === "paper") && <Aside onPress={() => { stop.keepGoing(); go("/home#holdings", { replace: asked }); }}>{say("sellFirst")}</Aside>}
+            {blind && <Aside onPress={refreshAccount}>{say("again")}</Aside>}
+            {(waits || blind || phase === "accepted" || phase === "stopped") && <Aside onPress={away}>{say("allRight")}</Aside>}
           </div>
           {/* Whether this login has one of the two is not read for it: a read that fails must never take the button away. */}
           {choosing && (offered.perps || offered.solana) && <p className="fstop-only">{say("onlyThis", { name })} <Gold small onPress={openAll}>{say("stopAll")}</Gold></p>}

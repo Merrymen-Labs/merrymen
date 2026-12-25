@@ -28,12 +28,19 @@ export const STOP = {
   again: "Try again",
   /** `renewing`: the permission page is at work, and no press begins a stop. */
   renewing: "My permission is being changed right now. You can stop me as soon as that is through.",
+  /** The account could not be read. One agent is stopped by what is written there; everything of a login needs none of it. */
+  blind: "I couldn't read your account.",
+  blindMore: "I have to read it to stop one agent. All of them can be stopped without it.",
   /** With Perps or Solana beside it. */
   onlyThis: "This stops {name} only.",
   stopAll: "Stop all of mine",
-  /** The second question (useStopAll.ts): its `question` stands under this whole, then the login it is about. */
+  /** Everything a login runs (useStopAll.ts says which of the two): what the button does, said beside it; then the second question, what goes with it, whole, and the login it is about. `Here` is a machine of one's own. */
+  allWhat: "This ends everything this login runs: trading coins, Perps and Solana. What your agents remember is deleted. Nothing is sold, and no money moves.",
+  allWhatHere: "This ends everything on this machine: trading coins, Perps and Solana. What your agents remember stays. Nothing is sold, and no money moves.",
+  allMeans: "After this nobody looks after what your agents hold: no selling, no stop-loss. Their permissions are taken away, and what they remember is deleted. Signing again does not bring it back. Nothing is sold or closed, no money moves, and their old keys are not cancelled on the chain.",
+  allMeansHere: "After this nobody looks after what your agents hold: no selling, no stop-loss. Their permissions are taken away; what they remember stays. Nothing is sold or closed, no money moves, and their old keys are not cancelled on the chain.",
   allAsk: "Stop everything this login runs?",
-  allAskHere: "Stop everything on this install?",
+  allAskHere: "Stop everything on this machine?",
   allWho: "Signed in as",
   allNow: "Stop all now",
   /** Who is signed in is not known yet, could not be read, or is nobody. */
@@ -62,7 +69,7 @@ export const START = {
   /** connect */
   connect: "Connect once more, so I can sign.",
   /** connect, where the site has no sign-in that brings a wallet along */
-  noSignIn: "I can't sign here. Protected wallet sign-in is not enabled on this installation.",
+  noSignIn: "I can't sign here. This server has no sign-in for wallets switched on.",
   other: "Other numbers",
   numbers: "Those two numbers don't work together.",
 
@@ -73,7 +80,7 @@ export const START = {
   endsWhy: "Renewing it takes a new signature and a small network fee in ETH.",
   /** How I trade, one of these: the way that is on file. */
   hunt: "New coins, about $2.50 each",
-  huntWhy: "Never over $5, or $25 a day.",
+  huntWhy: "At most two a day, and never over $5 at once.",
   steady: "My list, a little at a time",
   gap: "My list, while the stock markets are shut",
   even: "My list, kept at even shares",
@@ -86,19 +93,19 @@ export const START = {
   tiny: "I buy new coins for about $2.50 each. With less than that I hardly ever buy.",
 
   /** The consent, right above the bow. `real` where I hunt new coins, `realList` for every other way. */
-  real: "This gives me permission to make real-money trades. I also need money in my account and, on the hosted app, Merrymen to have opened real trading for me. Every entry needs an AI review and must pass your limits. Memecoins can lose all their value.",
-  realList: "This gives me permission to make real-money trades. I also need money in my account and, on the hosted app, Merrymen to have opened real trading for me. Every trade must pass your limits. You can lose all of it.",
+  real: "This gives me permission to make real-money trades. I also need money in my account, and Merrymen has to have opened real trading for me. Every entry needs an AI review and must pass your limits. Memecoins can lose all their value.",
+  realList: "This gives me permission to make real-money trades. I also need money in my account, and Merrymen has to have opened real trading for me. Every trade must pass your limits. You can lose all of it.",
   yes: "Let me trade real money again",
   notNow: "Not now",
   /** An agent that is not stopped, and where there is none at all: nothing is signed, and the board leads home. */
   runs: "I'm not stopped, so there is nothing to start.",
   nobody: "There is nobody here to start again.",
   home: "Take me home",
-  noVault: "The vault for new coins is not set up on this installation.",
+  noVault: "The vault for new coins is not set up on this server.",
 
   /** What I would lack: `need`, `held` and `n` are $MERRYMEN. */
   circle: "This way of trading won't run yet.",
-  circleHeld: "It needs {need} $MERRYMEN, and your wallet holds {held}. Until you hold enough I read the market, open nothing new and leave my list as it is. Positions in a class vault are still closed by their own exit rules.",
+  circleHeld: "It needs {need} $MERRYMEN. Your wallet and my account hold {held}. Until you hold enough I read the market, open nothing new and leave my list as it is. Positions in a class vault are still closed by their own exit rules.",
   circleUnread: "This way of trading needs $MERRYMEN. We couldn't read how much you hold, so we can't tell whether it will run. That is our read failing, not your wallet.",
   energy: "With less than {n} $MERRYMEN between your wallet and my account I run on about a tenth of a standard day's AI reviews and new trades.",
   energyMore: "Stop-losses, take-profits and your own orders are never limited. My own AI reviews, including of what I hold, are paced along with the rest.",

@@ -13,7 +13,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { HISTORY_WORDS } from "../../logic/useAgentProfile";
 import { json, NOW as MS, open, sec, type Server } from "../../stand-in";
-import { plain } from "./plain";
+import { sayOf } from "../../words";
+import * as inWords from "./plain";
+import { AGENTS } from "./words";
+
+const plain = (s: string) => inWords.plain(s, sayOf(AGENTS));
 
 type Page = Awaited<ReturnType<typeof open>>;
 const NOW = sec(MS), HOUR = 3_600, slugOf = (name: string) => name.toLowerCase().padEnd(16, "0");

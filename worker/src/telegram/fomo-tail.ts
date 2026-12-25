@@ -69,7 +69,7 @@ export function tailReadinessLine(r: FollowReadiness | null | undefined): string
   if (r.mode === "off") return "Following is off, so this tail can only tell you; nothing of theirs reaches a trade.";
   if (r.blockers.length > 0) return `Following can't act right now (${blockerWords(r)}), so this tail can only tell you.`;
   return r.mode === "live"
-    ? "Following is on with real money: with “consider their buys”, each buy counts like one of my tracked traders' buys in my normal review. On its own it can lead at most to a small probe; with another buyer I track on the same coin it can lead to a normal follow entry. Either is sized by my normal rules, inside your scout budget and per-trade limits."
+    ? "Following is on with real money: with “consider their buys”, each buy counts like one of my tracked traders' buys in my normal review. On its own it can lead at most to a small probe; with another buyer I track on the same coin it can lead to a normal follow entry. Either is sized by my normal rules, inside your budget for coins nobody can price and your per-trade limits."
     : "Following is on, on paper: with “consider their buys”, each buy is one signal into my normal review, and any entry would be a paper trade.";
 }
 
@@ -81,7 +81,7 @@ export function tailReadinessLine(r: FollowReadiness | null | undefined): string
  * must not promise notices it will not send, and must not send them past it.
  */
 export const TAIL_MUTED_LINE =
-  "Your “all Telegram messages” setting is off (Settings → Advanced settings → Telegram controls), so I won't send you any of these notices, the end summary included, until you turn it back on.";
+  "“When I write to you” is off (Settings → Telegram), so I won't send you any of these notices, the end summary included, until you turn it back on.";
 
 export interface TailCardInput {
   handle: string;

@@ -4,6 +4,7 @@
  * card, and only a yes on that card sends an order. There is no ask by a name that something else has, from an old
  * price, or for what is in none of our lists.
  */
+import { Spoken } from "../../words";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { grantPonsAdapter } from "@merrymen/core";
 import { useFrame, useOwner } from "../../frame/frame";
@@ -46,10 +47,10 @@ export function Ask({ id, coin, may, stock, halted, curve, slug, say }: { id: st
   // While it is on its curve, a permission that reaches no curve could not buy it, and a curve cannot be practised. A list and a new signature, which costs a fee, would not change that, so neither is offered.
   const grant = account?.status.grant ?? null, practice = o.autonomy.simulated, bent = curve && (practice || (grant !== null && grantPonsAdapter(grant) === null)) && (said ? said.can !== "no" || LISTED.has(said.code) : can.is === "unread");
   const local = may.why === null ? null : may.why === "shared" ? SHARED_NAME : say(LOCAL[may.why]);
-  const words: ReactNode = certain ? local : halted ? say("whyHalted") : bent ? say(practice ? "whyCurveP" : "whyCurve") : no ? said!.say : can.is === "wait" || can.is === "out" ? say("looking") : !runs ? say("whyStopped") : local ?? (can.is === "unread" ? <>{say("notChecked")} {say("onAsk")} <Gold small onPress={again}>{say("again")}</Gold></> : said!.say);
+  const words: ReactNode = certain ? local : halted ? say("whyHalted") : bent ? say(practice ? "whyCurveP" : "whyCurve") : no ? <Spoken>{said!.say}</Spoken> : can.is === "wait" || can.is === "out" ? say("looking") : !runs ? say("whyStopped") : local ?? (can.is === "unread" ? <>{say("notChecked")} {say("onAsk")} <Gold small onPress={again}>{say("again")}</Gold></> : said!.say);
   return <section className="mk-can" aria-label={say("can", { name })}>
     <div className="mk-can-say" data-face="">{slug ? <Face slug={slug} look={look(slug)} size={58} /> : null}<div>{head}<p role="status">{words}</p></div></div>
-    {no && !certain && !halted && !bent ? <Remedy can={said!} id={id} owner={owner === "here" ? null : owner} stock={stock} href={o.resignHref} again={again} say={say} /> : null}
+    {no && !certain && !halted && !bent ? <Remedy can={said!} id={id} owner={owner === "here" ? null : owner} stock={stock} href={/* Whoever was stopped begins again on Home, and signs there. */ o.stoppedAgent && o.account?.status.exists !== true ? "/home#start" : o.resignHref} again={again} say={say} /> : null}
     {open && !bent && may.symbol ? <HowMuch id={id} symbol={may.symbol} coin={coin} name={name} say={say} /> : null}
     <Receipts id={id} />
     {about}

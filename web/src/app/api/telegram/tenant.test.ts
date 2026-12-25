@@ -97,7 +97,7 @@ describe("a hosted request with no session gets nothing", () => {
     // The status object is what GET serialises, and POST answers with a
     // username or a reason. Reading the token into a local to CALL getMe is
     // the point of the route; returning it is the invariant.
-    const status = CODE.slice(CODE.indexOf("const status: TelegramStatus"), CODE.indexOf("return NextResponse.json(status)"));
+    const status = CODE.slice(CODE.indexOf("const status: TelegramStatus"), CODE.indexOf("return ownAnswer(status)"));
     assert.ok(status.length > 100, "the status object moved: re-point this test");
     // hasToken is a BOOLEAN derived from it and is the point of the field; what
     // must never appear is the value itself being assigned to a response key.
@@ -185,7 +185,7 @@ describe("it says only what was measured about the bot (plan §3.1)", () => {
 
   it("THE CODE COMES OUT OF THE DECISION, never straight from the row", () => {
     // A code minted for another bot would not link this one.
-    const status = CODE.slice(CODE.indexOf("const status: TelegramStatus"), CODE.indexOf("return NextResponse.json(status)"));
+    const status = CODE.slice(CODE.indexOf("const status: TelegramStatus"), CODE.indexOf("return ownAnswer(status)"));
     assert.match(CODE, /const seen = telegramListening\(runtime, token, /);
     assert.match(status, /linkCode: seen\.linkCode,/);
     assert.match(status, /linkPending: seen\.linkPending,/);

@@ -6,10 +6,13 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Point } from "../engine/api";
+import { curve } from "../kit/calm";
 import { cx } from "../kit/touch";
 import { useFrame } from "./frame";
 import { useSkyDrag } from "./drag";
 import { Posted } from "./notice";
+import { useWords } from "../words";
+import { WORLD } from "../words-world";
 import { Grass, onBeat, turfStill } from "./tools";
 
 /** "rest": as low as its words allow, so that he gets the room. "half" and "full" are the same height on every page. A number is page pixels from the top on a phone 844 high. */
@@ -20,6 +23,9 @@ export function edgeFor(top: Top, h: number, need: number, sent = false): number
   if (top === "full") return FULL; if (top === "half") return Math.round(h * 0.38); const low = Math.round((typeof top === "number" ? top / 844 : /* where most pages end up once their words are measured */ sent ? 0.56 : LOWEST) * h);
   return typeof top === "number" ? Math.max(FULL, low) : Math.max(Math.min(low, h - need), Math.min(low, 218));
 }
+
+/** How the hill settles at a new height: a little too far, and back. */
+const RISE = () => curve("linear(0,.26 9%,.66 21%,.9 32%,1.02 44%,1.03 55%,1.005 74%,1)", "cubic-bezier(.25,1.15,.4,1)");
 
 /** A part of the window, in the stylesheet's own words: right on every phone, also before anybody measured this one. */
 const part = (k: number) => `${(k * 100).toFixed(2)}svh`;
@@ -34,7 +40,7 @@ export function OnHill({ children, top = "rest", label, title, className, posted
   /** What Merrymen says to everybody stands here first. Not where the page says it itself. */
   posted?: boolean;
 }) {
-  const f = useFrame(), { wide, lay, calm, h, w, sent, wall, ground, edge, here, memory, world } = f, scroller = useRef<HTMLDivElement>(null), hill = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null);
+  const say = useWords("world", WORLD); const f = useFrame(), { wide, lay, calm, h, w, sent, wall, ground, edge, here, memory, world } = f, scroller = useRef<HTMLDivElement>(null), hill = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null);
   const [need, setNeed] = useState(0), y = wide ? 0 : edgeFor(top, h, need, sent), key = `${here.place}/${here.page}/${here.id ?? ""}`, was = useRef<string | null>(null), shown = useRef(edge.y || y), guessed = useRef(sent);
   const laid = useRef<string | null>(null), dug = useRef(ground);
   useIt(() => { const b = body.current; if (!b) return; const read = () => setNeed(b.offsetHeight); read(); const o = new ResizeObserver(read); o.observe(b); return () => o.disconnect(); }, []);
@@ -56,7 +62,7 @@ export function OnHill({ children, top = "rest", label, title, className, posted
     // Along the foot it grows and shrinks with its words.
     const grew = lay === "low" && laid.current === "low" && !woke ? ground - dug.current : 0; if (Math.abs(grew) > 2) el.animate([{ transform: `translateY(${grew}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2,.9,.25,1)" });
     laid.current = lay; dug.current = ground;
-    if (Math.abs(by) > 2 && s.scrollTop < 2) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 460, easing: "linear(0,.26 9%,.66 21%,.9 32%,1.02 44%,1.03 55%,1.005 74%,1)" });
+    if (Math.abs(by) > 2 && s.scrollTop < 2) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 460, easing: RISE() });
     if (come) b.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 230, easing: "cubic-bezier(.2,.8,.3,1)" });
   }, [key, y, lay, sent, ground]);
   // Pulled down from its top, a page that lies open closes: the hill comes along with the finger and goes, or springs back. The long lists by the fire do not: whoever pulls there wants to see what is new.
@@ -67,7 +73,7 @@ export function OnHill({ children, top = "rest", label, title, className, posted
       <div className="fhill-hole" style={{ height: sent ? part(y / h) : y }} aria-hidden="true" />
       <main className="fhill-land" ref={hill} tabIndex={-1} style={{ minHeight: lay === "low" ? "var(--floor)" : wide ? "100%" : sent ? part(1 - y / h) : h - y }} aria-label={label} {...down}>
         {lay === "wall" ? <Torn /> : <Turf />}
-        <div className={cx("fhill-in", className)} ref={body}>{posted && <Posted />}{children}</div>
+        <div className={cx("fhill-in", className)} ref={body}>{posted && <Posted />}{/* Before the scripts a page can be read; without them nothing on it can be pressed, and it says why. */}<noscript><p className="fhill-mute">{say("noScripts")}</p></noscript>{children}</div>
       </main>
       <Band title={title ?? label} up={() => scroller.current?.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" })} />
     </div>

@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { act, createElement as h, type ReactNode } from "react";
 import { STOCK_TOKENS } from "@merrymen/core";
+import { SLOW_DOWN, SLOW_ORDER } from "@/lib/pace-words";
 import { ownerOfChatKey, useChatController, type ChatController, type Proposal } from "@/terminal/chat-controller";
 import { seedSources } from "@/terminal/live";
 import { json, testDom } from "@/terminal/test-dom";
@@ -182,6 +183,10 @@ describe("a setting, a place, a name nobody looked up", () => {
   it("a name that means more than one coin, or none, never gets a yes", async () => {
     for (const outcome of ["ambiguous", "not-found", "needs-signature"]) { routes["POST /api/snipe"] = () => json({ outcome, say: "Hm.", target: { symbol: "PEPE", address: PEPE } }); await ask({ id: "snipe", args: { query: "pepe", usdgAmount: 5 } }); assert.equal(bow(), null, outcome); await act(async () => { chat.setProposal(null); }); }
     assert.deepEqual(orders(), []);
+  });
+  it("too many looked up in a minute: the card says that nothing was ordered and when to ask again, and asks again on a touch", async () => {
+    routes["POST /api/snipe"] = () => json({ error: SLOW_ORDER, code: SLOW_DOWN }, 429); await ask({ id: "snipe", args: { query: "pepe", usdgAmount: 5 } }); assert.equal(bow(), null); assert.match(text(), /That was a lot at once\. Nothing was ordered\. Ask me again in a minute\./); assert.doesNotMatch(text(), /429|slow-down/);
+    routes["POST /api/snipe"] = () => json({ outcome: "resolved", target: { symbol: "PEPE", address: PEPE }, usdgAmount: 5, say: "Found it." }); await press(words("Ask me again")); assert.match(text(), /Spend \$5 buying PEPE\./); assert.deepEqual(orders(), []);
   });
 });
 

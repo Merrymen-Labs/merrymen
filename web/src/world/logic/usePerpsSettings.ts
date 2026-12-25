@@ -36,7 +36,7 @@ export function usePerpsSettings({ offered }: { offered: boolean }) {
   const [markets, setMarkets] = useState<string[]>([]);
   const [driver, setDriver] = useState("perp-trend");
   const [message, setMessage] = useState("");
-  /** What the server left out of the last save, and whose that was. Reading the settings again empties `message`, and a message without settings means that they could not be read. So this is said again once they are, until the next save or Reload. */
+  /** What the server left out of the last save, or that new trades are off, and whose that was. Reading the settings again empties `message`, and a message without settings means that they could not be read. So this is said again once they are, or beside why they were not, until the next save or Reload. */
   const missed = useRef<{ of: string | null; said: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const flight = useRef(false);
@@ -94,8 +94,9 @@ export function usePerpsSettings({ offered }: { offered: boolean }) {
       const kept = await requestJson<{ ignored?: unknown } | null>(walletUrl("/api/settings", "perps"), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       assertCurrent();
       const left = leftOutOf(kept?.ignored, body, NAMES);
-      if (left) missed.current = { of: owner, said: left };
-      setMessage(left ?? (enabled === false ? "New Perps entries switched off. Held positions keep their protective rules." : enabled === true ? "Entries enabled. The worker still applies its risk and signal checks." : "Risk settings saved."));
+      const off = "New Perps entries switched off. Held positions keep their protective rules.";
+      if (left || enabled === false) missed.current = { of: owner, said: left ?? off };
+      setMessage(left ?? (enabled === false ? off : enabled === true ? "Entries enabled. The worker still applies its risk and signal checks." : "Risk settings saved."));
       setRevision(value => value + 1); refresh();
     } catch (error) { if (mounted.current && currentAuthority.current === started && authorityGeneration.current === startedGeneration) setMessage(error instanceof Error ? error.message : "The settings save was not confirmed. Reload before trying again."); }
     finally { flight.current = false; if (mounted.current) setBusy(false); }

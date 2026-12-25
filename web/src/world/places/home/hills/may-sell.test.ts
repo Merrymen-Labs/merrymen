@@ -23,7 +23,11 @@ describe("may this one be sold by a word", () => {
     assert.equal(why({ curve: true }), "curveUnsigned"); assert.equal(why({ curve: true }, { signed: signed(true) }), null);
     assert.equal(why({ curve: true }, { practice: true, signed: null }), "curvePractice"); assert.equal(why({}, { practice: true, signed: null }), null, "practice needs no signature");
   });
-  it("does not say that something is missing when the settings were not read", () => assert.equal(noSale(held(), reach({ listed: null })), null));
+  it("does not say that something is missing when the settings were not read", () => {
+    assert.equal(noSale(held(), reach({ listed: null })), null);
+    assert.equal(noSale(held(), reach({ listed: null, hunts: true })), null, "what is signed for may be asked for");
+    assert.equal(noSale(held(), reach({ listed: null, hunts: true, signed: signed(false, [B]) })), "hunted", "a coin of the hunt is the hunt's, and nobody is sent to sign for it");
+  });
 
   it("the list is the worker's own list, coin for coin", () => {
     const own = [{ symbol: "PEPE", address: A, decimals: 18 }, { symbol: "pepe", address: B, decimals: 18 }, { symbol: "NVDA", address: C, decimals: 18 }, { symbol: "FROG", address: A, decimals: 18 }] as { symbol: string; address: `0x${string}`; decimals: number }[];

@@ -112,7 +112,7 @@ test("no stop tells the owner that their wallet is gone", () => {
     assert.doesNotMatch(said, /destroy/i, `${name}: a stop must not describe itself as destroying anything`);
   }
   // Stopping all of a login says where the money is, before it is sent and after.
-  assert.match(all, /This does not close or sell positions, withdraw assets, or revoke permissions on-chain\./);
+  for (const means of [STOP.allMeans, STOP.allMeansHere]) assert.match(means, /Nothing is sold or closed, no money moves, and their old keys are not cancelled on the chain\./);
   assert.match(all, /Existing assets remain in their accounts\./);
   // And so does each of the other ways to end it (world/places/money/end.test.ts draws them).
   assert.match(MONEY.enStays, /Your money stays, and so does your way to take it out/);

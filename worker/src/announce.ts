@@ -358,7 +358,7 @@ export function personalLine(blocker: string | null): string {
   const said = liveBlockerText(blocker as never) || blocker;
   return (
     `\n\n<b>Your agent, right now:</b> ${esc(said)}` +
-    (!ownerHasRemedy(blocker) ? "" : `\nOpen <b>app.merrymen.dev</b> — the banner on your agent names the button.`)
+    (!ownerHasRemedy(blocker) ? "" : `\nOpen <b>app.merrymen.dev</b> — Home says what it is and has the button for it.`)
   );
 }
 

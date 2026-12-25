@@ -60,7 +60,7 @@ describe("scoutAllows — fails closed", () => {
   it("refuses on a zero budget even when enabled", () => {
     const v = scoutAllows(base, limits({ budgetUsdg: 0n }));
     assert.equal(v.ok, false);
-    assert.match(v.ok === false ? v.reason : "", /set one in \/settings/);
+    assert.match(v.ok === false ? v.reason : "", /“Budget for coins nobody can price” is 0 — set it in Settings → New coins/);
   });
 
   it("allows a buy inside both ceilings", () => {
@@ -70,7 +70,7 @@ describe("scoutAllows — fails closed", () => {
   it("refuses when the PER-TOKEN cap would break", () => {
     const v = scoutAllows({ ...base, spendUsdg: U(26) }, limits());
     assert.equal(v.ok, false);
-    assert.match(v.ok === false ? v.reason : "", /per-token/);
+    assert.match(v.ok === false ? v.reason : "", /over the .+ for one coin nobody can price/);
   });
 
   it("counts what the token ALREADY cost toward its per-token cap", () => {
@@ -78,13 +78,13 @@ describe("scoutAllows — fails closed", () => {
     // not be a way around a cap that a single buy would have hit.
     const v = scoutAllows({ ...base, existingCostUsdg: U(20) }, limits());
     assert.equal(v.ok, false);
-    assert.match(v.ok === false ? v.reason : "", /per-token/);
+    assert.match(v.ok === false ? v.reason : "", /over the .+ for one coin nobody can price/);
   });
 
   it("refuses when the TOTAL budget would break, even if per-token is fine", () => {
     const v = scoutAllows({ ...base, quarantinedUsdg: U(95) }, limits());
     assert.equal(v.ok, false);
-    assert.match(v.ok === false ? v.reason : "", /scout budget/);
+    assert.match(v.ok === false ? v.reason : "", /budget for coins nobody can price/);
   });
 
   it("allows landing exactly ON each ceiling, and refuses one unit past", () => {

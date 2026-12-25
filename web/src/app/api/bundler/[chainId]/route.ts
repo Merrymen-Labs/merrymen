@@ -24,7 +24,10 @@
  *    isRecoveryShape, any ticket holder could push swaps, approvals or arbitrary
  *    contract calls through app.merrymen.dev as a free transaction service on
  *    the house's bundler account. This is the gate that makes the file's first
- *    sentence true.
+ *    sentence true. The steps before a withdrawal pass it too: they empty the
+ *    account's own vaults into the account, and only the vaults the ticket
+ *    names. It stands before the gas estimate as before the send: both are
+ *    asked of the same bundler.
  * 4. NO PAYMASTER, structurally. Recovery never uses one, so any op carrying
  *    paymaster fields is refused outright — which makes house sponsorship
  *    impossible on this path by construction rather than by policy.
@@ -76,7 +79,8 @@ const ALLOWED = new Set([
 const OP_METHODS = new Set(["eth_estimateUserOperationGas", "eth_sendUserOperation"]);
 
 const KNOWN_CHAINS = new Set<number>([robinhoodChain.id, robinhoodTestnet.id]);
-const MAX_BODY = 32 * 1024;
+/** Room for the longest withdrawal the engine builds: sixty tokens and the ETH, whose calls alone take 31,000 characters. */
+const MAX_BODY = 48 * 1024;
 
 /**
  * IS THERE ACTUALLY A PAYMASTER, or just a field set to zero?
@@ -132,7 +136,7 @@ async function bundlerUrl(chainId: number): Promise<string | undefined> {
 
 const NO_BUNDLER = () => isHostedMode()
   ? "this deployment has no bundler configured"
-  : "this install has no bundler: add your Pimlico key in Settings, then try again";
+  : "this install has no bundler: add your Pimlico key in Settings → For experts, then try again";
 
 /**
  * Also the exact address used, whatever it is: on an owner's own install it may
@@ -235,7 +239,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ chainId: strin
     }
 
     const callData = typeof op.callData === "string" ? (op.callData as `0x${string}`) : "0x";
-    const shape = isRecoveryShape(callData, { classVaults: ticket.classVaults });
+    const shape = isRecoveryShape(callData, { classVaults: ticket.classVaults, newCoinVault: ticket.newCoinVault });
     if (!shape.ok && !isPermissionRevocationShape(callData, ticket.smartAccount)) {
       const gloam = isGloamWithdrawalShape(callData, {
         chainId,

@@ -1,14 +1,17 @@
 /** Figures as people write them, and back. What the server keeps in hundredths of a per cent or in seconds is shown in per cent and in hours. */
+import { compactUsd, decimalAmount, usdFixed } from "@/lib/format";
 import type { Say } from "../../words";
 import type { SETTINGS } from "./words";
 import type { Figure } from "./table";
 
 export type Speak = Say<typeof SETTINGS>;
-const plain = (n: number, most = 2) => n.toLocaleString("en-US", { maximumFractionDigits: most });
+const plain = (n: number, most = 2) => decimalAmount(Number(n.toFixed(most)));
 /** "$10", "$2.50", "$25,000". Cents only where there are any, and then both. */
-export const money = (n: number, say: Speak): string => say("usd", { n: Number.isInteger(n) ? plain(n) : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) });
+export const money = (n: number): string => usdFixed(n, Number.isInteger(n) ? 0 : 2);
 /** "$25,000", "$1M", "$2.5M": for sizes of pools and whole coins. */
-export const big = (n: number, say: Speak): string => say("usd", { n: n >= 1e9 ? `${plain(n / 1e9)}B` : n >= 1e6 ? `${plain(n / 1e6)}M` : plain(n) });
+/** 3,500 can be said as "$3.5K" and nothing is lost; 3,570 cannot. */
+const even = (n: number): boolean => Number.isInteger((n * 10) / (n >= 1e9 ? 1e9 : n >= 1e6 ? 1e6 : 1e3));
+export const big = (n: number): string => (n >= 1e6 && even(n) ? compactUsd(n) : money(n));
 export const percent = (n: number, say: Speak): string => say("pct", { n: plain(n) });
 /** Whole hours and days where the seconds make them; "60 seconds" stays seconds, because that is how often he looks. */
 export function long(seconds: number, say: Speak): string {
@@ -20,14 +23,14 @@ export const shownOf = (f: Figure, kept: number): number => kept / f.per;
 export const keptOf = (f: Figure, shown: number): number => Math.round(shown * f.per * 1e6) / 1e6;
 export function figureText(f: Figure, kept: number, say: Speak): string {
   if (kept === 0 && f.zero) return say(f.zero);
-  switch (f.unit) { case "usd": return money(kept, say); case "big": return big(kept, say); case "pct": return percent(shownOf(f, kept), say); case "min": return long(shownOf(f, kept) * 60, say); case "sec": return long(kept, say); default: return plain(kept); }
+  switch (f.unit) { case "usd": return money(kept); case "big": return big(kept); case "pct": return percent(shownOf(f, kept), say); case "min": return long(shownOf(f, kept) * 60, say); case "sec": return long(kept, say); default: return plain(kept); }
 }
 /** The same for a figure that somebody pulls just now, in shown units. */
 export const pulledText = (f: Figure, shown: number, say: Speak): string => figureText(f, keptOf(f, shown), say);
 /** The same as short as it can be said, for the notches of an arrow, where six of them stand side by side: "$25K", "15 s", "6 h". */
 export function notchText(f: Figure, shown: number, say: Speak): string {
   if (f.unit === "sec" || f.unit === "min") { const s = f.unit === "min" ? shown * 60 : shown, short = (n: number, word: "s" | "m" | "h" | "d") => say(`${word}Short`, { n: plain(n, 1) }); return s >= 86_400 && s % 43_200 === 0 ? short(s / 86_400, "d") : s >= 3600 && s % 1800 === 0 ? short(s / 3600, "h") : s >= 120 && s % 30 === 0 ? short(s / 60, "m") : short(s, "s"); }
-  if ((f.unit === "usd" || f.unit === "big") && shown >= 10_000) return say("usd", { n: shown >= 1e9 ? `${plain(shown / 1e9)}B` : shown >= 1e6 ? `${plain(shown / 1e6)}M` : `${plain(shown / 1e3)}K` });
+  if ((f.unit === "usd" || f.unit === "big") && shown >= 10_000 && even(shown)) return compactUsd(shown);
   return pulledText(f, shown, say);
 }
 

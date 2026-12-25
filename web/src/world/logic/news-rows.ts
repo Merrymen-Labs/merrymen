@@ -115,6 +115,8 @@ export interface PracticeFold {
   when: string;
   /** "Practice: Tuck, Ash and 2 more, 6 buys" */
   words: string;
+  /** The same in pieces, for a page in another language. */
+  told: { names: string[]; more: number; buys: number; sales: number; tries: number };
   /** Newest first, to be opened in place. */
   rows: NewsRow[];
 }
@@ -243,7 +245,7 @@ function foldOf(id: string, rows: NewsRow[], nowMs: number): PracticeFold {
   const some = (n: number, one: string, many: string) => (n > 0 ? [`${count(n)} ${n === 1 ? one : many}`] : []);
   const atMs = Math.max(...rows.map((r) => r.atMs));
   return {
-    kind: "practice", id, atMs, when: agoWords(atMs, nowMs), rows,
+    kind: "practice", id, atMs, when: agoWords(atMs, nowMs), rows, told: { names: names.length > 3 ? names.slice(0, 2) : names, more: names.length > 3 ? names.length - 2 : 0, buys, sales, tries },
     words: `Practice: ${[who, ...some(buys, "buy", "buys"), ...some(sales, "sale", "sales"), ...some(tries, "try", "tries")].join(", ")}`,
   };
 }

@@ -542,7 +542,7 @@ export function boundGas(
           `past the ${bounds.absoluteMax} we will sign for a first operation. Refused before signing — nothing ` +
           "was spent. The key can be installed on its own first (executor.ts installKey), leaving the trade for an " +
           "ordinary operation; only if the wall does not fit even alone does a narrower permission set " +
-          "(fewer custom tokens or capabilities) help.",
+          "(fewer of the coins its owner added, /settings#token) help.",
       };
     }
     return {

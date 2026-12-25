@@ -24,6 +24,7 @@ import { readBoundedBytes } from "@/lib/bounded-bytes";
 import { readLooks, saveLook } from "@/lib/look-store";
 import { OWNER_CHANGED_SETTING, ownerMismatch } from "@/lib/order-owner";
 import { NO_STORE_HEADERS, perRouteLimiter, walletNotSupported } from "@/lib/route-guard";
+import { PART_MS, tooLate, whileItAnswers } from "@/lib/within";
 import { checkLook } from "@/world/look";
 
 export const dynamic = "force-dynamic";
@@ -49,7 +50,7 @@ export async function GET(req: Request) {
     return refuse(400, "slugs-not-right", `Name one to ${MOST_AT_ONCE} agents by their public address, with commas between.`);
   }
   try {
-    return NextResponse.json({ looks: await readLooks(slugs) }, { headers: { "Cache-Control": PUBLIC_CACHE } });
+    return NextResponse.json({ looks: await whileItAnswers(PART_MS, readLooks(slugs), tooLate) }, { headers: { "Cache-Control": PUBLIC_CACHE } });
   } catch {
     return unread();
   }
@@ -59,8 +60,8 @@ async function ownLook(req: Request) {
   const who = whoAsks(req);
   if (!who) return refuse(401, "signed-out", "Sign in to see your own agent's look.");
   try {
-    const at = await addressOf(who);
-    return NextResponse.json({ slug: at === THE_ONE_HERE ? null : at, look: at ? ((await readLooks([at]))[at] ?? null) : null }, { headers: NO_STORE_HEADERS });
+    const read = addressOf(who).then(async (at) => ({ slug: at === THE_ONE_HERE ? null : at, look: at ? ((await readLooks([at]))[at] ?? null) : null }));
+    return NextResponse.json(await whileItAnswers(PART_MS, read, tooLate), { headers: NO_STORE_HEADERS });
   } catch {
     return unread();
   }
@@ -84,7 +85,8 @@ export async function PUT(req: Request) {
   if (!checked.ok) return refuse(400, "look-not-right", `That look can't be worn: ${checked.field}. Nothing was changed.`, { field: checked.field });
 
   try {
-    const at = await addressOf(who);
+    // Only this wait may be given up: once a look is on its way to the table, "nothing was changed" is for the table to say.
+    const at = await whileItAnswers(PART_MS, addressOf(who), tooLate);
     if (!at) return refuse(404, "no-agent", "There is no agent to dress yet. Nothing was changed.");
     await saveLook(at, checked.look);
     return NextResponse.json({ slug: at === THE_ONE_HERE ? null : at, look: checked.look }, { headers: NO_STORE_HEADERS });
@@ -111,7 +113,7 @@ async function bodyOf(req: Request): Promise<{ owner?: unknown; look?: unknown }
 
 function unread() {
   console.warn("[look] the looks could not be read");
-  return refuse(503, "look-unread", "The looks could not be read. Try again.");
+  return refuse(503, "look-unread", "The looks could not be read. Try again.", { retryAfterSec: 5 });
 }
 
 function refuse(status: number, code: string, error: string, more: { field?: string; retryAfterSec?: number } = {}) {

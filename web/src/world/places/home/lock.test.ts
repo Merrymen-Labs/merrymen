@@ -48,7 +48,7 @@ describe("a way of trading that is locked", () => {
 describe("See how", () => {
   it("leads to where it is said how many are missing, and where to send them so that they count", async () => {
     const p = await open("/home", server(LOW)); try {
-      await p.tap(home("nLockHow")); assert.equal(p.at(), "/money#merrymen"); const said = p.hill(); assert.match(said, /100,000 \$MERRYMEN between your wallet and my account\. There are 99,999\. 1 are missing\./); assert.match(said, /\$MERRYMEN only, on Robinhood Chain\./); assert.ok(said.replace(/\s/g, "").includes(BOX), said); assert.deepEqual(p.asked().filter((x) => x.method !== "PATCH"), [], "PATCH only asks how a linked wallet stands");
+      await p.tap(home("nLockHow")); assert.equal(p.at(), "/money#merrymen"); const said = p.hill(); assert.match(said, /100,000 \$MERRYMEN between your wallet and my account\. There are 99,999\. Still missing: 1\./); assert.match(said, /\$MERRYMEN only, on Robinhood Chain\./); assert.ok(said.replace(/\s/g, "").includes(BOX), said); assert.deepEqual(p.asked().filter((x) => x.method !== "PATCH"), [], "PATCH only asks how a linked wallet stands");
     } finally { await p.done(); }
   });
   it("on another network no address is shown: what is sent there would not count", async () => { const p = await open("/money#merrymen", server(LOW, { status: { grant: { ...GRANT, chainId: 46630 } } })); try { assert.match(p.hill(), /sent there would not count/); assert.ok(!p.hill().replace(/\s/g, "").includes(BOX)); } finally { await p.done(); } });

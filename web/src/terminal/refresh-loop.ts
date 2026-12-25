@@ -377,8 +377,8 @@ export interface Banner {
  * A CLOCK OFF THE LINE (`outageLine: false`) has no say in any of it. That is
  * the owner's book: a signed-out visitor reads it as unreadable by design, so
  * its failures are not an outage, and its successes are not counted as
- * evidence that the reads that ARE failing were answered. It says what it
- * could not read on its own surface (portfolioReadOf).
+ * evidence that the reads that ARE failing were answered. The pages
+ * that draw that book say themselves what could not be read.
  */
 export function bannerOf(views: readonly ClockView[]): Banner | null {
   const reported = views.filter(

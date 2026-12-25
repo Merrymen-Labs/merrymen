@@ -2,7 +2,7 @@
  * THE STRATEGIST HAS TO SIZE TO THE WALL IT IS BEHIND.
  *
  * A new agent is minted with `perTradeUsdg: 10` sealed into its SIGNATURE
- * (web/src/terminal/screens/CreateAgent.tsx), while `llmMaxActionUsdg` defaults
+ * (web/src/world/logic/useCreate.ts), while `llmMaxActionUsdg` defaults
  * to 50 (packages/core/src/settings.ts). The strategist was told the settings
  * number, proposed the settings number, and every action it produced died at
  * `per-trade-cap` — on every agent minted with the default preset, on every

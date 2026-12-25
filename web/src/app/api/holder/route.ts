@@ -54,7 +54,6 @@
  * moveBarredUntil) — and, the window being rolling, no second phished
  * signature just past midnight can take that way back away.
  */
-import { NextResponse } from "next/server";
 import { recoverMessageAddress } from "viem";
 import { getSettingsStore, type HolderTake } from "@merrymen/settings-store";
 import { effectiveHolder, holderProofMessage, isHolderProof, isHostedMode } from "@merrymen/core";
@@ -64,7 +63,7 @@ import {
   requestOrigin,
   tenantOf,
 } from "@/lib/auth";
-import { walletNotSupported } from "@/lib/route-guard";
+import { ownAnswer, walletNotSupported } from "@/lib/route-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -89,18 +88,18 @@ export async function GET(req: Request) {
   if (walletRefused) return walletRefused;
   const tenant = requireTenant(req);
   if (!tenant) {
-    return NextResponse.json(
+    return ownAnswer(
       { error: isHostedMode() ? "not signed in" : "self-hosted: set holderAddress in settings instead" },
       { status: isHostedMode() ? 401 : 400 },
     );
   }
   const holder = new URL(req.url).searchParams.get("holder")?.trim() ?? "";
   if (!ADDRESS.test(holder)) {
-    return NextResponse.json({ error: "holder must be a 0x address" }, { status: 400 });
+    return ownAnswer({ error: "holder must be a 0x address" }, { status: 400 });
   }
   const origin = requestOrigin(req);
   const nonce = issueChallengeNonce(origin);
-  return NextResponse.json({
+  return ownAnswer({
     origin,
     nonce,
     message: holderProofMessage({ holder, tenant, origin, nonce }),
@@ -119,7 +118,7 @@ export async function POST(req: Request) {
   if (walletRefused) return walletRefused;
   const tenant = requireTenant(req);
   if (!tenant) {
-    return NextResponse.json(
+    return ownAnswer(
       { error: isHostedMode() ? "not signed in" : "self-hosted: set holderAddress in settings instead" },
       { status: isHostedMode() ? 401 : 400 },
     );
@@ -129,17 +128,17 @@ export async function POST(req: Request) {
   try {
     body = (await req.json()) as LinkBody;
   } catch {
-    return NextResponse.json({ error: "body is not JSON" }, { status: 400 });
+    return ownAnswer({ error: "body is not JSON" }, { status: 400 });
   }
 
   const holder = typeof body.holder === "string" ? body.holder.trim() : "";
   const signature = typeof body.signature === "string" ? body.signature.trim() : "";
   const nonce = typeof body.nonce === "string" ? body.nonce : "";
   if (!ADDRESS.test(holder)) {
-    return NextResponse.json({ error: "holder must be a 0x address" }, { status: 400 });
+    return ownAnswer({ error: "holder must be a 0x address" }, { status: 400 });
   }
   if (!/^0x[0-9a-fA-F]+$/.test(signature)) {
-    return NextResponse.json({ error: "signature must be 0x-hex" }, { status: 400 });
+    return ownAnswer({ error: "signature must be 0x-hex" }, { status: 400 });
   }
 
   const origin = requestOrigin(req);
@@ -152,7 +151,7 @@ export async function POST(req: Request) {
    * attempt with a different address.
    */
   const gate = await consumeChallengeNonce(nonce, origin);
-  if (!gate.ok) return NextResponse.json({ error: gate.why }, { status: 400 });
+  if (!gate.ok) return ownAnswer({ error: gate.why }, { status: 400 });
 
   /**
    * THE TENANT IS IN THE SIGNED TEXT, so this signature is worthless to anyone
@@ -166,10 +165,10 @@ export async function POST(req: Request) {
   try {
     recovered = await recoverMessageAddress({ message, signature: signature as `0x${string}` });
   } catch {
-    return NextResponse.json({ error: "could not read that signature" }, { status: 400 });
+    return ownAnswer({ error: "could not read that signature" }, { status: 400 });
   }
   if (recovered.toLowerCase() !== holder.toLowerCase()) {
-    return NextResponse.json(
+    return ownAnswer(
       { error: "that signature is from a different wallet than the one named" },
       { status: 400 },
     );
@@ -189,7 +188,7 @@ export async function POST(req: Request) {
   try {
     claim = await store.takeHolder(wallet, tenant);
   } catch {
-    return NextResponse.json(
+    return ownAnswer(
       // Unreadable is not "free": refuse, as the grants route does.
       { error: "couldn't check whether another account already uses this wallet — nothing was linked, please try again", ownerFacing: true },
       { status: 503 },
@@ -200,7 +199,7 @@ export async function POST(req: Request) {
     // it powers one right now — an account that let it go since the last
     // move does not give that move back.
     const retryAfter = Math.max(1, Math.ceil((claim.movableAt - Date.now()) / 1000));
-    return NextResponse.json(
+    return ownAnswer(
       {
         error:
           (claim.held
@@ -230,7 +229,7 @@ export async function POST(req: Request) {
     // this account already held stays: it may back a stored proof.
     if (claim.from) await store.undoTakeHolder(wallet, tenant, claim.was).catch(() => {});
     else if (claim.fresh) await store.undoTakeHolder(wallet, tenant, null).catch(() => {});
-    return NextResponse.json(
+    return ownAnswer(
       { error: "couldn't save that link just now — nothing changed, please try again", ownerFacing: true },
       { status: 503 },
     );
@@ -259,7 +258,7 @@ export async function POST(req: Request) {
     );
   }
   // `moved` tells the signer it came from another account — never which.
-  return NextResponse.json({ ok: true, holder: wallet, ...(claim.from ? { moved: true } : {}) });
+  return ownAnswer({ ok: true, holder: wallet, ...(claim.from ? { moved: true } : {}) });
 }
 
 /**
@@ -281,7 +280,7 @@ export async function DELETE(req: Request) {
   if (walletRefused) return walletRefused;
   const tenant = requireTenant(req);
   if (!tenant) {
-    return NextResponse.json(
+    return ownAnswer(
       { error: isHostedMode() ? "not signed in" : "self-hosted: set holderAddress in settings instead" },
       { status: isHostedMode() ? 401 : 400 },
     );
@@ -300,12 +299,12 @@ export async function DELETE(req: Request) {
     await store.releaseHolderClaims(tenant);
     await store.put(tenant, rest);
   } catch {
-    return NextResponse.json(
+    return ownAnswer(
       { error: "couldn't unlink that wallet just now — please try again", ownerFacing: true },
       { status: 503 },
     );
   }
-  return NextResponse.json({ ok: true });
+  return ownAnswer({ ok: true });
 }
 
 /**
@@ -334,14 +333,14 @@ export async function PATCH(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
   const tenant = requireTenant(req);
-  if (!tenant) return NextResponse.json({ linked: null, reads: null, proof: null });
+  if (!tenant) return ownAnswer({ linked: null, reads: null, proof: null });
   const store = getSettingsStore("spot");
   let stored: Awaited<ReturnType<typeof store.get>>;
   try {
     stored = await store.get(tenant);
   } catch {
     // Settings that will not read are not "nothing linked": say nothing.
-    return NextResponse.json({ linked: null, reads: null, proof: null });
+    return ownAnswer({ linked: null, reads: null, proof: null });
   }
   const storedProof = stored?.holderProof;
   const proof = isHolderProof(storedProof) ? storedProof : null;
@@ -358,5 +357,5 @@ export async function PATCH(req: Request) {
     reads = null;
     standing = null;
   }
-  return NextResponse.json({ linked: proof, reads, proof: standing });
+  return ownAnswer({ linked: proof, reads, proof: standing });
 }

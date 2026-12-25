@@ -203,7 +203,7 @@ describe("/api/chat injects it on the server", () => {
     assert.match(ROUTE, /ceilingFor\(req, hosted, "spot"\)/);
     // Beside it, the server's own Fomo research context (lib/fomo-chat.ts), never the body's.
     // And whether the deployment is hosted, so a failed call can say it ran on the house's key.
-    assert.match(ROUTE, /agentReplyResponse\(body, \{ stream, signal: req\.signal \}, \{ energy, factualReply, fomo, recovery, fomoSettings, hosted, agentBrief \}\)/);
+    assert.match(ROUTE, /agentReplyResponse\(body, \{ stream, signal: req\.signal, said \}, \{ energy, factualReply, fomo, recovery, fomoSettings, hosted, agentBrief \}\)/);
     assert.match(ROUTE, /const fomoSettings = fomoEnabledFor\(hosted\);/, "the Fomo switches only where the deployment runs Fomo");
   });
 

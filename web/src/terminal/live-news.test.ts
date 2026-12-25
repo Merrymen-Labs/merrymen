@@ -12,7 +12,7 @@ import { act, createElement } from "react";
 
 import { testDom } from "./test-dom";
 import type { ReadState, Thesis } from "./live";
-import { useLiveNews, useSoundPref } from "./live-news";
+import { chimeSide, useLiveNews } from "./live-news";
 
 const NOW_MS = 1_800_000_000_000;
 let n = 0;
@@ -107,41 +107,9 @@ describe("the shell announcing landed trades", () => {
     }
   });
 
-  it("the sound toggle: off by default, remembered when turned on, and a broken storage is simply off", async () => {
-    const t = testDom();
-    const store = new Map<string, string>();
-    const storage = {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => void store.set(k, v),
-      removeItem: (k: string) => void store.delete(k),
-    } as unknown as Storage;
-    let toggle: () => void = () => {};
-    function Sound({ source }: { source: () => Storage | null }) {
-      const [on, flip] = useSoundPref(source);
-      toggle = flip;
-      return createElement("b", null, on ? "on" : "off");
-    }
-    try {
-      await t.render(createElement(Sound, { source: () => storage }));
-      assert.equal(t.container.textContent, "off");
-      await act(async () => toggle());
-      assert.equal(t.container.textContent, "on");
-      assert.equal(store.get("merrymen.sound"), "on");
-      await t.remount(createElement(Sound, { source: () => storage }));
-      assert.equal(t.container.textContent, "on", "remembered on the next visit");
-      await t.remount(
-        createElement(Sound, {
-          source: () => {
-            throw new Error("storage disabled");
-          },
-        }),
-      );
-      assert.equal(t.container.textContent, "off");
-      await act(async () => toggle());
-      assert.equal(t.container.textContent, "on", "and still works for this visit");
-    } finally {
-      await t.close();
-    }
+  it("several at once are one sound, for the newest of them, and an empty read is none", () => {
+    assert.equal(chimeSide([{ ...fill("buy"), at: 1 }, { ...fill("sell"), at: 5 }]), "sell");
+    assert.equal(chimeSide([]), null);
   });
 
   it("an unreadable first answer does not seed: the first READ answer still stays quiet", async () => {

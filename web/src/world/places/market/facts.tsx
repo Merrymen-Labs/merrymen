@@ -1,7 +1,8 @@
 "use client";
 /** WHAT IT IS, RIGHT UNDER ITS PRICE: what all of it is worth, what is in the pool, what was traded, how old it is; who pulls harder; and its address, whole. */
 import type { CSSProperties, ReactNode } from "react";
-import { Address, Gold, Note } from "../../kit";
+import { decimalAmount } from "@/lib/format";
+import { Address, Fold, Gold, Note } from "../../kit";
 import { SPANS, type AnyRow, type Span, type StockRow } from "../../logic/market-rows";
 import type { SharedWith } from "../../logic/shared-name";
 import { lasted } from "../../logic/when";
@@ -29,7 +30,7 @@ function Token({ row, say }: { row: StockRow; say: CoinWords }) {
   const n = row.shares === null ? 1 : Number(row.shares.toFixed(4)), on = row.holders;
   const more = [on === null ? null : on === 1 ? say("thinOne") : say(on < THIN ? "thin" : "onChain", { n: many(on) }), row.tradedUsd === null ? null : say("tradedDay", { usd: short(row.tradedUsd) })].filter(Boolean).join(" ");
   // A split multiplies what a token stands for. Dividends only add a little to it.
-  return <>{n === 1 ? null : <p className="mk-plainly mk-token">{say(n >= 1.25 || n <= 0.8 ? "split" : "dividends", { n: n.toLocaleString("en-US", { maximumFractionDigits: 4 }) })}</p>}{more ? <p className="mk-small mk-token">{more}</p> : null}</>;
+  return <>{n === 1 ? null : <p className="mk-plainly mk-token">{say(n >= 1.25 || n <= 0.8 ? "split" : "dividends", { n: decimalAmount(Number(n.toFixed(4))) })}</p>}{more ? <p className="mk-small mk-token">{more}</p> : null}</>;
 }
 
 export function Facts({ row, holders, nowMs, stood, say }: { row: AnyRow | null; /** How many agents hold it, or null. */ holders: number | null; nowMs: number; stood: Stood | null; say: CoinWords }) {
@@ -47,7 +48,16 @@ export function Facts({ row, holders, nowMs, stood, say }: { row: AnyRow | null;
     <Fact n={row.onCurve ? say("curve") : short(row.poolUsd)} what={say(row.onCurve ? "curveLabel" : row.poolUsd === null ? "poolUnread" : "pool")} quiet={row.onCurve || row.poolUsd === null} />
     <Fact n={short(row.spans[over].traded)} what={say("traded", { span: say(SPAN[over]) })} quiet={row.spans[over].traded === null} />
     {old}
-  </Few><Tug row={row} say={say} /></>;
+  </Few><Tug row={row} say={say} /><Windows row={row} say={say} /></>;
+}
+
+/** The same four windows of time beside each other. A quick hour in a quiet day, or a loud day whose last hour is empty, is seen nowhere else. */
+const TIMES = { m5: "s5Min", h1: "s1H", h6: "s6H", h24: "s24" } as const satisfies Record<Span, keyof typeof COIN>;
+function Windows({ row, say }: { row: Extract<AnyRow, { kind: "coin" }>; say: CoinWords }) {
+  if (!SPANS.some((s) => Object.values(row.spans[s]).some((n) => n !== null))) return null;
+  return <Fold label={say("spans")}><table className="mk-spans"><caption className="mw-sr">{say("spans")}</caption><thead><tr><td />{(["spanChange", "spanTraded", "spanBuyers", "spanSellers"] as const).map((k) => <th key={k} scope="col">{say(k)}</th>)}</tr></thead>
+    <tbody>{SPANS.map((s) => { const f = row.spans[s]; return <tr key={s}><th scope="row">{say(TIMES[s])}</th><td data-way={tone(f.change)}>{change(f.change)}</td><td>{short(f.traded)}</td><td>{many(f.buyers)}</td><td>{many(f.sellers)}</td></tr>; })}</tbody></table>
+    <p className="mk-small">{say("buyersNote")}{row.venue && !row.onCurve ? ` ${say("venue", { venue: row.venue })}` : ""}</p></Fold>;
 }
 
 /** Two ends of one rope: the side with more people has pulled the ribbon over. Counted, not judged. */

@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { clearGrant, loadGrant } from "@/lib/session";
 import { markPermissionForReplacement } from "@/lib/permission-replacement";
 import { requestJson } from "@/terminal/request-json";
+import { answered } from "./stop-mark";
 
 /** The signed-in login, as the Perps account read reports it (AccountState.session). */
 export type StopAllSession = { hosted: boolean; address: string | null };
@@ -61,17 +62,6 @@ function rememberLocalPerps() {
 }
 export function resetStopFenceForTest() { fence = NO_STOPS; stoppedKeys.clear(); }
 
-/** The sentences the owner reads, hosted and on an install of their own. */
-const stopAllWords = (hosted: boolean) => hosted
-  ? {
-      what: "Stops Spot, Perps and Solana for this login. It removes active server permissions and agent memory. It does not withdraw assets or revoke permissions on-chain.",
-      question: "Spot, Perps and Solana for this login will stop managing positions. Active server permissions and agent memory are removed; re-signing does not restore that memory. This does not close or sell positions, withdraw assets, or revoke permissions on-chain.",
-    }
-  : {
-      what: "Stops Spot, Perps and Solana on this install. It removes their active permissions; local agent history is kept. It does not withdraw assets or revoke permissions on-chain.",
-      question: "Spot, Perps and Solana on this install will stop managing positions. Their active permissions are removed; local agent history is kept. This does not close or sell positions, withdraw assets, or revoke permissions on-chain.",
-    };
-
 /**
  * THE LOGIN-WIDE KILL, ON THE PERPS SCREENS. DELETE /api/grants with purpose
  * "delete-agent" and no wallet stops every wallet the login has: Spot, Perps
@@ -84,7 +74,7 @@ const stopAllWords = (hosted: boolean) => hosted
  * has one, and this asks the session route itself while it has none). One
  * reviewed press sends it once, bound to the login that was reviewed
  * (expectedTenant: the server refuses another). A lost or unconfirmed answer
- * is reported and never retried. A stop already pending never disables
+ * is reported and never retried, and one that takes half a minute is lost. A stop already pending never disables
  * another. Renders nothing for a signed-out visitor.
  */
 export function useStopAll({ session: confirmed, onSend, onDone }: {
@@ -115,7 +105,9 @@ export function useStopAll({ session: confirmed, onSend, onDone }: {
   const mountedAt = useRef(currentStopFence().generation);
   const [review, setReview] = useState<StopAllSession | null>(null);
   const [sending, setSending] = useState(false);
-  const [message, setMessage] = useState("");
+  /** What was last said, and to which login (null: to whoever is here). A page that stays open must not say one login's answer to the next. */
+  const [message, setSaid] = useState<{ to: string | null; text: string }>({ to: null, text: "" });
+  const setMessage = (text: string) => setSaid({ to: null, text });
   const inFlight = useRef(false);
   const mounted = useRef(true);
   const current = useRef(login);
@@ -139,10 +131,12 @@ export function useStopAll({ session: confirmed, onSend, onDone }: {
       return;
     }
     inFlight.current = true; setSending(true); setMessage("");
-    // Shown here, and kept with the answer for a screen remounted meanwhile.
+    // Shown here, and kept with the answer for a screen remounted meanwhile. It is about the login that was
+    // reviewed. Where this read the login itself, a refusal reads it again, and it stays to be read then too:
+    // that somebody else is signed in is often what it says.
     let answer = "";
-    const say = (text: string) => { answer = text; if (mounted.current) setMessage(text); };
     let cleared = false;
+    const say = (text: string) => { answer = text; if (mounted.current) setSaid({ to: onFallback.current && !cleared ? null : loginOf(reviewed), text }); };
     // THE FENCE GOES UP BEFORE ANYTHING IS SENT, whatever the answer will be.
     rememberLocalPerps();
     setFence({ pending: fence.pending + 1, generation: fence.generation + 1, answer: null });
@@ -150,10 +144,11 @@ export function useStopAll({ session: confirmed, onSend, onDone }: {
       onSend?.();
       let res: Response;
       try {
-        res = await fetch("/api/grants", {
-          method: "DELETE", headers: { "Content-Type": "application/json" },
+        // It outlives the page, and half a minute without a word is a lost answer: nobody stands before "Sending" for ever.
+        res = await answered(fetch("/api/grants", {
+          method: "DELETE", headers: { "Content-Type": "application/json" }, keepalive: true,
           body: JSON.stringify({ purpose: "delete-agent", ...(reviewed.hosted ? { expectedTenant: reviewed.address } : {}) }),
-        });
+        }));
       } catch {
         say(`The stop response was not received, so it is not known whether it reached the server. ${UNCONFIRMED}`);
         recheck();
@@ -200,16 +195,16 @@ export function useStopAll({ session: confirmed, onSend, onDone }: {
   // Hosted, the orchestrator also removes the agents' memory; a self-hosted kill
   // removes the permissions and leaves local history where it is.
   const hosted = session?.hosted !== false;
-  const shown = message || (stops.answer && stops.answer.login === login && stops.answer.generation > mountedAt.current ? stops.answer.text : "");
+  const shown = (message.to === null || message.to === login ? message.text : "") || (stops.answer && stops.answer.login === login && stops.answer.generation > mountedAt.current ? stops.answer.text : "");
 
   /** What a screen draws, in the order the old one asked. */
   const phase: "signed-out" | "checking" | "failed" | "ready" | "review" =
     session?.hosted && !session.address ? "signed-out" : !ready ? (ownFailed ? "failed" : "checking") : review ? "review" : "ready";
 
-  /** What the button does, said beside it. */
-  const what = stopAllWords(hosted).what;
+  /** What the button does, said beside it. Keys of STOP (stop-words.ts), like the question. */
+  const what = hosted ? "allWhat" as const : "allWhatHere" as const;
   /** The question before the press, for the login under review. Shown whole: hosted, an agent's memory goes for good. */
-  const question = review ? stopAllWords(review.hosted).question : null;
+  const question = !review ? null : review.hosted ? "allMeans" as const : "allMeansHere" as const;
 
   // ── The presses the old drawing wrote inline, and when each button is dead ─
   const openReview = () => { setMessage(""); setFence({ answer: null }); setReview(session); };

@@ -14,7 +14,7 @@ import { AllOfMine } from "../../frame/stop-all";
 import { Address, Art, Bow, Gold, Hoops, Mist, Plate, Row, Rows, Say, Tick, Trouble, Why, YesCard, type ArtName } from "../../kit";
 import { MAINNET } from "../../logic/useSpotGrant";
 import type { useStopAll } from "../../logic/useStopAll";
-import { useWords } from "../../words";
+import { useWords, Spoken } from "../../words";
 import type { Asked } from "./asking";
 import { Back, Boards, Golds, Line, useAgentName, useFromTop } from "./bits";
 import { CONSENT } from "./consents";
@@ -122,7 +122,7 @@ function Throw({ g, asked, thrown, held, back, onChain }: EndProps & { held: boo
   const last = o.stoppedBook?.figures, inside = (g.funding?.usdgUnits ?? 0n) > 0n || (!simulated && ((o.mine?.equity ?? 0) > 0 || (o.mine?.positions?.length ?? 0) > 0)) || (last?.book === "live" && (last.equityUsdg ?? 0) > 0), unread = !inside && (!g.funding || g.fundingUnread);
   if ((inside || unread) && !anyway) return <><Say>{say(inside ? "enMoney" : "enMaybe")}</Say>{unread && <Why>{say("enMaybeWhy")}</Why>}<Why>{say("enMoneyWhy")}</Why><Boards><Plate href="/withdraw">{say("enOutFirst")}</Plate></Boards><Golds><Gold onPress={() => setAnyway(true)}>{say("enAnyway")}</Gold>{back}</Golds></>;
   return <>
-    <Say>{say("enThrow")}</Say>{g.error && <p className="mny-told mny-told-no" role="alert">{g.error}</p>}{g.startOverNote && <p className="mny-told" role="status">{g.startOverNote}</p>}
+    <Say>{say("enThrow")}</Say>{g.error && <p className="mny-told mny-told-no" role="alert"><Spoken>{g.error}</Spoken></p>}{g.startOverNote && <p className="mny-told" role="status">{g.startOverNote}</p>}
     <Leaves><Line art="rope">{say(held ? "enThrowWhy" : "enForget")}{perps && <> {say("enPerpsToo")}</>}{offered.solana && <> {say("enNotSolana")}</>}</Line><Line art="key">{say.with("enCopies", { way: <Gold small onPress={onChain}>{say("enChain")}</Gold> })}</Line>
       <Line art="chest">{isPrivyOwned(grant) ? say("enSame") : <>{say("enOther")} <Gold small href="/you#keys">{say("keys")}</Gold></>}</Line><Line art="letter">{say("enMemory")}</Line></Leaves>
     <Bow busy={g.discardBlocked} onDraw={() => g.discard()}>{say("enThrowDo")}</Bow><Golds>{back}</Golds>

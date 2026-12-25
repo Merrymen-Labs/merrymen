@@ -5,13 +5,13 @@
  */
 import { Address, Bow, Fold, Gold, Plate, Quill, Say, Why } from "../../kit";
 import type { useHolderLink } from "../../logic/useHolderLink";
-import { useWords } from "../../words";
+import { useWords, Spoken } from "../../words";
 import { Boards, Golds } from "./bits";
 import { MONEY } from "./words";
 
 type H = ReturnType<typeof useHolderLink>;
 export function Holder({ h, back, own }: { h: H; back: string; /** One's own machine: the wallet stands in a file. */ own: boolean }) {
-  const say = useWords("money", MONEY), away = <Golds><Gold href={back}>{say("back")}</Gold></Golds>, bad = h.error && <p className="mny-told mny-told-no" role="alert">{h.error}</p>, note = !h.error && h.note && <p className="mny-told" role="status">{h.note}</p>;
+  const say = useWords("money", MONEY), away = <Golds><Gold href={back}>{say("back")}</Gold></Golds>, bad = h.error && <p className="mny-told mny-told-no" role="alert"><Spoken>{h.error}</Spoken></p>, note = !h.error && h.note && <p className="mny-told" role="status">{h.note}</p>;
   if (own) return <><Say>{say("tkOther")}</Say><Why>{say("tkOwn")}</Why>{away}</>;
   if (h.phase === "sign") return <><Say>{say("tkSign")}</Say><Why>{say("tkSignWhy")}</Why><div className="mny-to"><Address value={h.signer} label={say("tkWith")} copy={false} /></div>
     <div className="mny-fold"><Fold label={say("tkMessage")}><p className="mny-raw">{h.challenge!.message}</p><p><Gold small onPress={h.copyMessage}>{say("tkCopy")}</Gold></p></Fold></div>

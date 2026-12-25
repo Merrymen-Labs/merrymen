@@ -26,7 +26,7 @@ import { useBookSwitch } from "../../logic/useBookSwitch";
 import { useFeed } from "../../logic/useFeed";
 import { agoInFull } from "../../logic/when";
 import type { Look } from "../../look";
-import { useWords } from "../../words";
+import { useWords, Spoken } from "../../words";
 import { flat, tagOf } from "./acts";
 import { Best, Holds, Part, Trades } from "./agent-lists";
 import { breathOf, shortOf } from "./air";
@@ -86,7 +86,7 @@ function useDeeds(posts: Thesis[]): Deeds {
 
 function Page({ agent, look, isMine, low, tight, deeds, posts, nowMs, summary, failed, retry }: { agent: ProfileAgent; look: Look; isMine: boolean; /** The name does not fit into the sky. */ low: boolean; tight: boolean; deeds: Deeds; posts: Thesis[]; nowMs: number; /** Only the row of the ranking could be read. */ summary: boolean; failed: boolean; retry: () => void }) {
   const say = useWords("agents", AGENTS), { live, profileActivityError, account } = useOwner(), slug = agent.slug, p = useAgentProfile({ agent, theses: posts, isMine }), { performance: r } = p, send = useSend(agentHref(slug), agent.name), [long, setLong] = useState(4), { rows } = deeds, faceOf = useCallback(() => look, [look]);
-  const how = agent.thesis || (p.g.known === false ? say("noHow", { name: agent.name }) : say("howName", { how: strategyName(p.g.id) })), x = agent.ownerVerified === true ? xProfileUrl(agent.owner) : null, stats = p.stats.map(plain).filter((s) => !/^0 /.test(s)), called = useRoomName(slug, agent.name);
+  const how = (agent.thesis && plain(agent.thesis, say)) || (p.g.known === false ? say("noHow", { name: agent.name }) : say("howName", { how: strategyName(p.g.id) })), x = agent.ownerVerified === true ? xProfileUrl(agent.owner) : null, stats = p.stats.map((s) => plain(s, say)).filter((s) => !/^0 /.test(s)), called = useRoomName(slug, agent.name);
   // Practice is said once for one thing: where the number of its trades says it, no second line does.
   const told = stats.some((s) => /practice/.test(s)), does = agent.mode === "paper" ? (told || r.book === "paper" ? null : say("onPractice")) : agent.mode && agent.mode !== "live" ? say("notNow") : null, unread = summary && failed, reading = summary && !failed;
   const facts = [p.g.known === false || !agent.thesis ? "" : strategyName(p.g.id), ...stats].filter(Boolean).join(", "), figure = r.state === null && p.displayPnl !== null;
@@ -102,18 +102,18 @@ function Page({ agent, look, isMine, low, tight, deeds, posts, nowMs, summary, f
     <Hung slug={slug} look={look} />
     {!isMine && <Listen slug={slug} name={agent.name} look={look} />}
 
-    <section className="ag-part ag-return" aria-label={plain(p.returnLabel)}>
-      <p className={figure ? "ag-fig" : "ag-fig ag-fig-words"} data-tone={figure ? (p.displayPnl! > 0 ? "more" : p.displayPnl! < 0 ? "less" : undefined) : undefined} data-wood={r.book === "paper" || undefined}>{instead ? plain(instead) : p.returnWords}</p>
-      {!instead && <p className="ag-under-fig">{plain(p.returnLabel)}{r.note && `, ${plain(r.note)}`}{r.asOf && `, ${plain(r.asOf)}`}{r.pnl !== null && `. ${say("thatIs", { usd: r.pnl })}`}</p>}
-      {notes.map((words) => <p key={words} className="ag-small">{plain(words)}</p>)}
-      {p.history === "paper" ? null : p.history === "ready" ? <Growth agent={agent} look={look} nowMs={nowMs} /> : <p className="ag-small">{plain(HISTORY_WORDS[p.history])}</p>}
+    <section className="ag-part ag-return" aria-label={plain(p.returnLabel, say)}>
+      <p className={figure ? "ag-fig" : "ag-fig ag-fig-words"} data-tone={figure ? (p.displayPnl! > 0 ? "more" : p.displayPnl! < 0 ? "less" : undefined) : undefined} data-wood={r.book === "paper" || undefined}>{instead ? plain(instead, say) : p.returnWords}</p>
+      {!instead && <p className="ag-under-fig">{plain(p.returnLabel, say)}{r.note && `, ${plain(r.note, say)}`}{r.asOf && `, ${plain(r.asOf, say)}`}{r.pnl !== null && `. ${say("thatIs", { usd: r.pnl })}`}</p>}
+      {notes.map((words) => <p key={words} className="ag-small">{plain(words, say)}</p>)}
+      {p.history === "paper" ? null : p.history === "ready" ? <Growth agent={agent} look={look} nowMs={nowMs} /> : <p className="ag-small">{plain(HISTORY_WORDS[p.history], say)}</p>}
       <dl className="ag-counts">
         {agent.performance && <div><dt>{r.book === "paper" ? say("worthPractice") : say("worth")}</dt><dd>{r.value === "Private" ? say("private") : r.value === "—" ? say("unread") : r.value}</dd>{r.held && <dd className="ag-counts-u">{say("pending")}</dd>}</div>}
         <div><dt>{say("done")}</dt><dd>{count(agent.landed)}</dd></div>
         {!!p.paperTrades && !told && <div><dt>{say("donePractice")}</dt><dd className="ag-wood">{count(p.paperTrades)}</dd></div>}
       </dl>
       {r.ownerOnly && <p className="ag-small">{say("onlyYou")}</p>}
-      {agent.performance && <Fold label={say("measured")}><p className="ag-long">{plainAll(r.title)}</p></Fold>}
+      {agent.performance && <Fold label={say("measured")}><p className="ag-long">{plainAll(r.title, say)}</p></Fold>}
       {isMine && typeof agent.publicBook === "boolean" && <Book on={agent.publicBook} onChanged={retry} owner={account?.session.address ?? null} />}
     </section>
 
@@ -131,7 +131,7 @@ function Page({ agent, look, isMine, low, tight, deeds, posts, nowMs, summary, f
 /** The open book. The whole sentence of what it shows stands here before it can be turned, and it turns only when the server kept it. */
 function Book({ on, onChanged, owner }: { on: boolean; onChanged: () => void; owner: string | null }) {
   const say = useWords("agents", AGENTS), b = useBookSwitch({ on, onChanged, owner });
-  return <div className="ag-book"><Flip on={b.shown} busy={b.saving} onFlip={b.toggle} label={<><span className="mw-sr">{b.label}</span><span aria-hidden="true">{say("openBook")}</span></>} hint={<span className="mw-sr">{plain(b.words)}</span>} /><p className="ag-small" aria-hidden="true">{plain(b.words)}</p>{b.error && <p role="alert" className="ag-warn">{b.error}</p>}</div>;
+  return <div className="ag-book"><Flip on={b.shown} busy={b.saving} onFlip={b.toggle} label={<><span className="mw-sr">{say("openBookLong")}</span><span aria-hidden="true">{say("openBook")}</span></>} hint={<span className="mw-sr">{plain(b.words, say)}</span>} /><p className="ag-small" aria-hidden="true">{plain(b.words, say)}</p>{b.error && <p role="alert" className="ag-warn"><Spoken>{b.error}</Spoken></p>}</div>;
 }
 
 /** What it said last, said again over its head, one breath after the other. A touch on it brings what it said before that. */
@@ -144,5 +144,5 @@ function Voice({ slug, id, name, look, rows, tight, roomy, asleep, nowMs }: { sl
   useEffect(() => { if (!on || !words) return; const last = part >= pieces.length - 1; if (last && !tight) return; const t = setTimeout(() => (last ? setBye(true) : setPart(part + 1)), beatMs(words) + (last ? 3600 : 400)); return () => clearTimeout(t); }, [on, words, part, pieces.length, tight]);
   useTouched((who) => { if (who === null || (who !== slug && who !== "me") || !all.length || asleep) return; world.touch(id); next(); return true; });
   if (!on || !it || !words) return null;
-  return <Hang id={id} name={name} when={agoInFull(it.atMs, nowMs)} ink={inkOf(look)} words={words} seed={`${it.key}.${part}`} quiet={!it.own} small={fine || w < 350} broad onAway={next} coin={it.coin ? <Gold small href={coinHref(it.coin.id)}>{say("seeOne", { name: tagOf(it.coin.label) })}</Gold> : null} again={all.length > 1 ? { word: say("before"), press: next } : null} />;
+  return <Hang id={id} name={name} when={agoInFull(it.atMs, nowMs)} ink={inkOf(look)} voice={look.body} words={words} seed={`${it.key}.${part}`} quiet={!it.own} small={fine || w < 350} broad onAway={next} coin={it.coin ? <Gold small href={coinHref(it.coin.id)}>{say("seeOne", { name: tagOf(it.coin.label) })}</Gold> : null} again={all.length > 1 ? { word: say("before"), press: next } : null} />;
 }

@@ -72,12 +72,19 @@ describe("what a machine of one's own may be made to do is said before it is swi
   it("whole, in as many words, and each switch says how it stands", async () => {
     await own({ strategy: "even-keel" }); await open("/settings#computer", { hosted: false }); assert.match(p.text(), /This lets Telegram touch this computer\./); assert.equal(on("Enable remote control"), "false"); await p.press("Enable remote control"); assert.equal(on("Enable remote control"), "true");
     assert.match(p.text(), /Only enabled groups work; the rest are refused\./); const shell = p.every(/shell/i).find((e) => e.getAttribute("role") === "switch" && !/agent/.test(e.getAttribute("aria-label") ?? e.textContent ?? ""))!; assert.equal(shell.getAttribute("aria-checked"), "false"); assert.doesNotMatch(p.text(), /This is remote control of your computer/);
-    await p.press((shell.getAttribute("aria-label") ?? shell.textContent ?? "").trim()); assert.match(p.text(), /This is remote control of your computer\. .*together they can do essentially anything you can\./); await p.press("Agent mode, /agent"); assert.doesNotMatch(p.text(), /Free-form shell is remote code execution by an AI/);
-    await p.press("Free-form shell for /agent"); assert.match(p.text(), /Free-form shell is remote code execution by an AI\. .*they narrow the damage, they do not prevent it\./); assert.deepEqual(p.puts(), [], "and nothing is on before it is kept");
+    await p.press((shell.getAttribute("aria-label") ?? shell.textContent ?? "").trim()); assert.match(p.text(), /This is remote control of your computer\. .*Together they can do essentially anything you can\./); await p.press("Agent mode, /agent"); assert.doesNotMatch(p.text(), /Free-form shell lets an AI run code/);
+    await p.press("Free-form shell for /agent"); assert.match(p.text(), /Free-form shell lets an AI run code on this computer\. .*they make the damage smaller, they don't prevent it\./); assert.deepEqual(p.puts(), [], "and nothing is on before it is kept");
   });
   it("and at Merrymen there is nothing of it", async () => { await open("/settings#computer"); assert.doesNotMatch(p.text(), /remote control|Free-form shell|touch this computer/); });
 });
-it("the one budget that no loss stop watches says so before it is switched on", async () => { await open("/settings#scout"); assert.match(p.text(), /The drawdown breaker cannot protect this money\./); });
+it("the one budget that no loss stop watches says so before it is switched on", async () => { await open("/settings#scout"); assert.match(p.text(), /My loss stop can't protect this money\./); });
+// Shut over coins bought for real, nobody sells them any more, at a loss or at a gain. Whoever learns that afterwards
+// believed that somebody was watching.
+it("the lock on real money is shut only after a question, and what that leaves behind is read before the yes", async () => {
+  await house.store(OWNER_A, { strategy: "even-keel", liveTradingEnabled: true }); await open("/settings#real-money"); await p.press("Stop trading with real money"); assert.equal(p.puts().length, 0);
+  for (const part of [/things you bought with real money/, /no stop loss, no take profit, no sales/, /nothing is sold, but nobody watches them until you turn real money back on/, /To get out of one, sell it first and switch afterwards/]) assert.match(p.text(), part);
+  await p.press("Leave it on"); assert.equal(p.puts().length, 0); await p.press("Stop trading with real money"); await p.press("Shut it"); assert.deepEqual(p.puts(), [{ liveTradingEnabled: false, owner: OWNER_A }]); assert.equal((await house.stored()).liveTradingEnabled, false);
+});
 
 /** docs/tg-groups.md */
 describe("Telegram groups", () => {

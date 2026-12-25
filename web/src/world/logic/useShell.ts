@@ -19,13 +19,14 @@ import { pausedRecovery, recoveryAutonomy, recoveryFunds } from "@/terminal/reco
 import { workerSilentSince } from "@/terminal/worker-stale";
 import { chatKeyFor } from "@/terminal/chat-store";
 import { useChatController } from "@/terminal/chat-controller";
+import { useLeftYes } from "./useLeftYes";
 import { workerHeardFromOf } from "@/terminal/chat-payload";
 import { agentDownOf } from "@/terminal/agent-status";
 import { chatTape } from "@/terminal/chat-thread";
-import { fetchRead, liveOf, seedSources, tokenById, withQuotes, type LiveSources, type Screen, type Tab, type TokenTab } from "@/terminal/live";
+import { liveOf, seedSources, tokenById, withQuotes, type LiveSources, type Screen, type Tab, type TokenTab } from "@/terminal/live";
 import { useShellClocks } from "@/terminal/live-clocks";
+import { readList } from "@/terminal/coins-read";
 import { terminalWallet } from "@/terminal/perps-navigation";
-import { useTradingModeTransition } from "@/terminal/use-trading-mode-transition";
 import { closeTarget, exploreViewOf, pathForScreen, screenForPath } from "@/terminal/nav";
 import { adoptDraft } from "@/merryman/wardrobe-store";
 import { glanceOfHow, thesisOfHow, type ProfileAgent } from "@/terminal/profile-view";
@@ -34,8 +35,9 @@ import { capsOf, profileShown, realCashOf } from "@/terminal/account-read";
 import { accountFeedRead, feedMatchesAccount, readAccountForSession } from "@/terminal/account-session";
 import { ownBookSlug, ownerStateOf, perpsReadWanted, stoppedOf } from "@/terminal/owner-state";
 import { useOwnBookRead, usePerpsWalletRead } from "@/terminal/owner-reads";
-import { useLiveNews, useSoundPref } from "@/terminal/live-news";
 import { ticksOf } from "@/terminal/ticker";
+import { byNight } from "./at";
+import { useTradeBell } from "./useTradeBell";
 import { goTo } from "@/terminal/navigate";
 
 const desktopSnapshot = () => window.matchMedia("(min-width: 1100px)").matches;
@@ -52,7 +54,6 @@ const SIGNED_OUT: AccountState = { session: { hosted: true, address: null }, sta
 
 export function useShell({ solana = false, perps = false, stranger = false, stocks = true }: { solana?: boolean; perps?: boolean; /** Is a page open on which a stock's price stands? See stock-reads.ts. */ stocks?: boolean; /** The request for this page carried no login: that is the first answer, and the first read confirms it. */ stranger?: boolean }) {
   const bodyRef = useRef<HTMLDivElement>(null);
-  const modeSceneRef = useRef<HTMLDivElement>(null);
   /**
    * THE LATEST ANSWER OF EVERY READ, and the screens drawn from them.
    *
@@ -134,15 +135,6 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
   const screen: Screen = isolatedWallet && requestedScreen.kind === "tab" ? { kind: "perps" } : desktop && money ? (underMoney.current ?? desktopDetail) : requestedScreen;
   const perpsDesk = selectedWallet === "perps" && screen.kind === "perps";
   const modeOffered = perps && screen.kind !== "solana" && selectedWallet !== "invalid";
-  const modeTransition = useTradingModeTransition({
-    identity: `${epoch}:${account?.session.hosted ?? "unknown"}:${account?.session.address?.toLowerCase() ?? "signed-out"}`,
-    route: `${pathname}${searchParams?.size ? `?${searchParams}` : ""}`,
-    mode: selectedWallet === "perps" ? "perps" : "spot",
-    offered: modeOffered,
-    source: modeSceneRef,
-  });
-  const entrance = modeTransition.transition;
-  const Entrance = entrance?.Entrance;
   const [tokenTab, setTokenTab] = useState<TokenTab>("buys");
   // Null until read — `String(caps ?? "")` rendered an unread key as "$0.00 per trade".
   const { perTrade, perDay } = capsOf(account);
@@ -177,6 +169,7 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
     // sign-in and a new agent ask for (refreshAccount, below).
     onOutcome: () => refreshAccount(),
   });
+  useLeftYes(chat, chatKey);
   // The two names the refresh loop and sign-out already clear the chat with.
   const setChatDraft = chat.setDraft;
   const setTurns = (_cleared: []) => chat.clearThread();
@@ -220,7 +213,7 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
   const clockShell = useShellClocks(epoch, (alive) => {
     let firstAccount = true;
     return {
-      fetchRead,
+      fetchRead: readList,
       loadQuotes: stock.quotes,
       loadChanges: stock.changes,
       update: setSources,
@@ -283,7 +276,6 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
    * its grant have both been read. The same reset is used for sign-out.
    */
   const invalidateOwnerView = () => {
-    modeTransition.cancel();
     clockShell.invalidate();
     confirmedSession.current = null;
     setAccount(null);
@@ -293,16 +285,9 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
     setChatDraft("");
   };
 
-  /**
-   * A REAL-MONEY TRADE LANDING, SAID — see live-news.ts.
-   *
-   * A short tone if the reader turned sound on (off by default), and "(3)
-   * merrymen" in the tab title while the tab is hidden, both from the feed
-   * reads above and nothing else: no request of their own, never on the first
-   * read, and never for a hold, a paper fill or a refusal.
-   */
-  const [soundOn, toggleSound] = useSoundPref();
-  useLiveNews({ theses: live.theses, read: live.reads.theses, soundOn });
+  // A REAL TRADE THAT LANDED WHILE THE TAB WAS HIDDEN: "(3) merrymen" in its title, and a bell if sound is on. Both from the
+  // feed read above and nothing else: no request of their own, never on the first read, never for a hold, a paper fill or a refusal.
+  useTradeBell({ theses: live.theses, read: live.reads.theses });
 
   // SEARCH OPENS OVER THE PAGE, not instead of it (SearchDialog). The /search
   // route still renders the full screen for a link that arrives there.
@@ -474,7 +459,7 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
     account?.status.grant?.grantedAt !== undefined && account?.status.workerAliveAt
       ? account.status.grant.grantedAt > account.status.workerAliveAt
       : false;
-  const autonomy = recoveryAutonomy(autonomyOf({
+  const autonomy = byNight(recoveryAutonomy(autonomyOf({
     mode: account?.status.mode ?? null,
     liveBlocker: account?.status.liveBlocker ?? null,
     expired:
@@ -498,7 +483,7 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
       account?.status.grant?.expiresAt !== undefined
         ? Math.ceil((account.status.grant.expiresAt * 1000 - Date.now()) / 86_400_000)
         : null,
-  }), recovery);
+  }), recovery), account?.status.grant?.expiresAt === undefined ? null : account.status.grant.expiresAt * 1000, Date.now());
   // `recoveryFunds` from the same `account` as `recovery`, so the notice never
   // pairs one tenant's hold with another read's account or cash.
   // `workerHeardFrom` from the same answer as the verdict: whether ANY beat
@@ -578,12 +563,12 @@ export function useShell({ solana = false, perps = false, stranger = false, stoc
   const ticks = desktop ? ticksOf(live.tokens, Date.now() / 1000) : [];
 
   return {
-    bodyRef, modeSceneRef, sources, setSources, live, pathname, searchParams, selectedWallet, isolatedWallet,
+    bodyRef, sources, setSources, live, pathname, searchParams, selectedWallet, isolatedWallet,
     requestedScreen, setScreen, account, setAccount, confirmedSession, accountFailed, setAccountFailed, epoch,
     setEpoch, resetLive, sidebarSection, setSidebarSection, chatDocked, setChatDocked, desktop, desktopDetail, money,
-    tab, setTab, underMoney, screen, perpsDesk, modeOffered, modeTransition, entrance, Entrance, tokenTab,
+    tab, setTab, underMoney, screen, perpsDesk, modeOffered, tokenTab,
     setTokenTab, perTrade, perDay, stopped, chatKey, ownerFeedReady, chat, setChatDraft, setTurns, clockShell,
-    banner, accountBusy, refreshAccount, invalidateOwnerView, soundOn, toggleSound, searchOpen, setSearchOpen,
+    banner, accountBusy, refreshAccount, invalidateOwnerView, searchOpen, setSearchOpen,
     openScreen, goTab, activeTab, exploreView, barTab, lastBrowse, browseKey, goBackTo, goBack, closeMoney, token,
     listedAgent, profile, setProfile, profileRefresh, profileTheses, setProfileTheses, profileActivityError,
     setProfileActivityError, profileError, setProfileError, profileSlug, agent, recovery, blockerPredatesGrant,

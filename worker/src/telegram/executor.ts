@@ -201,11 +201,11 @@ export const SETTING_CONFIRM_TTL_SEC = 600;
 function pcRefusal(cmd: Command, deps: CommandDeps): string | null {
   if (!PC_KINDS.has(cmd.kind) || cmd.kind === "pc") return null;
   if (!deps.pcControlEnabled) {
-    return "🔒 PC control is off. Turn on “remote control” for Telegram in the dashboard first.";
+    return "🔒 PC control is off. Turn it on in Settings → For experts → “This computer, from Telegram” first.";
   }
   const group = PC_CAP_OF[cmd.kind];
   if (group && !deps.capabilities.has(group)) {
-    return `🔒 the “${group}” capability is off — enable it in the dashboard to use that.`;
+    return `🔒 the “${group}” capability is off — enable it in Settings → For experts → “This computer, from Telegram” to use that.`;
   }
   return null;
 }
@@ -213,7 +213,7 @@ function pcRefusal(cmd: Command, deps: CommandDeps): string | null {
 export async function executeCommand(cmd: Command, deps: CommandDeps): Promise<string> {
   // Gate trading state-changing commands behind the trading-control switch.
   if (CONTROL_KINDS.has(cmd.kind) && !deps.controlEnabled) {
-    return "🔒 control commands are turned off. Turn on “control” for Telegram in the dashboard to pause, switch strategy, trade, or kill.";
+    return "🔒 control commands are turned off. Turn on “What I may do from a chat” in Settings → Telegram to pause, switch strategy, trade, or kill.";
   }
   // Gate PC commands behind the master switch + per-capability allowlist.
   const refusal = pcRefusal(cmd, deps);
@@ -270,7 +270,7 @@ export async function executeCommand(cmd: Command, deps: CommandDeps): Promise<s
       try { snapshot = await deps.perps.port.read(); } catch { return PERPS_UNREAD; }
       if (snapshot.state !== "ready") return snapshot.state === "absent" ? PERPS_ABSENT : PERPS_UNREAD;
       if (!/^0x[0-9a-f]{40}$/i.test(snapshot.account)) return PERPS_UNREAD;
-      if (!Number.isSafeInteger(snapshot.grantExpiresAt) || snapshot.grantExpiresAt! <= now()) return "The Perps permission is expired or unreadable. Renew it on the Perps desk; no practice exit was sent.";
+      if (!Number.isSafeInteger(snapshot.grantExpiresAt) || snapshot.grantExpiresAt! <= now()) return "The Perps permission is expired or unreadable. Renew it on the Perps page; no practice exit was sent.";
       if (cmd.kind === "close-perp") return await exitPerps("close", snapshot.account, cmd.market);
       deps.setPending({ kind: "flatten-perps", expectedAccount: snapshot.account, expiresAt: now() + CONFIRM_TTL_SEC });
       return `⚠️ <b>Close all practice perpetuals?</b>\nThis requests exits for every paper position and pauses new practice entries until you reset the practice book. No real-money order is signed.\n/confirm within ${CONFIRM_TTL_SEC}s, or /cancel.`;
@@ -299,7 +299,7 @@ export async function executeCommand(cmd: Command, deps: CommandDeps): Promise<s
       let note = "";
       if (ceiling !== undefined && usdg > ceiling) {
         usdg = ceiling;
-        note = ` (clamped to your on-chain per-trade cap of ${ceiling} USDG — raise that by re-signing a grant in the dashboard)`;
+        note = ` (clamped to your on-chain per-trade cap of ${ceiling} USDG — raise that by signing a higher limit at /grant)`;
       }
       deps.setCap(usdg);
       return `🧢 chat per-action ceiling set to ${usdg} USDG${note}.`;
@@ -317,7 +317,7 @@ export async function executeCommand(cmd: Command, deps: CommandDeps): Promise<s
     }
     case "transfer": {
       if (!deps.transferEnabled) {
-        return "🔒 transfers from chat are off. Turn on “allow transfers” for Telegram in the dashboard first.";
+        return "🔒 transfers from chat are off. Turn on “Sending money from a chat” in Settings → Telegram first.";
       }
       if (!deps.grantHasTransfer) {
         // The old text told the owner to DESTROY their grant and re-create the
@@ -326,7 +326,7 @@ export async function executeCommand(cmd: Command, deps: CommandDeps): Promise<s
         // match what checkPolicy says for the same refusal, so the two read
         // alike wherever the owner meets them.
         return "🧱 this wall carries no transfer permission — no withdrawal address was registered when it was signed, so the chain would refuse the send. " + (isHostedMode()
-          ? "Use Withdraw on the Me page: you sign it yourself."
+          ? "Use “Take money out” under Money in the app: you sign it yourself."
           : "Move funds with your owner key: `merrymen recover`.");
       }
       let usdg = cmd.usdg;
@@ -423,9 +423,9 @@ export async function executeCommand(cmd: Command, deps: CommandDeps): Promise<s
     case "set":
       return deps.proposeSetting
         ? deps.proposeSetting(cmd.setting, cmd.value, cmd.changes)
-        : "settings can't be changed from chat on this deployment — use Settings on the dashboard.";
+        : "settings can't be changed from chat on this deployment — use Settings in the app.";
     case "settings":
-      return deps.reads.settings ? deps.reads.settings() : "your settings live on the dashboard, under Settings.";
+      return deps.reads.settings ? deps.reads.settings() : "your settings live in the app, under Settings.";
     case "cancel": {
       const had = deps.getPending() !== null;
       deps.clearPending();
@@ -484,7 +484,7 @@ export async function executeCommand(cmd: Command, deps: CommandDeps): Promise<s
     // ── PC control: dangerous → park for /confirm (vetted at park time) ──────
     case "shell": {
       if (!shellAllowed(cmd.cmd, deps.shellAllowlist)) {
-        return `🔒 “${esc(cmd.cmd)}” isn't in your shell allowlist (or it chains/redirects). Add exact commands in the dashboard.`;
+        return `🔒 “${esc(cmd.cmd)}” isn't in your shell allowlist (or it chains/redirects). Add exact commands in Settings → For experts → “This computer, from Telegram”.`;
       }
       deps.setPending({ kind: "shell", cmd: cmd.cmd, expiresAt: now() + CONFIRM_TTL_SEC });
       return `⚠️ <b>confirm run</b>\n<code>${esc(cmd.cmd)}</code>\n\n/confirm to run (${CONFIRM_TTL_SEC}s) or /cancel.`;

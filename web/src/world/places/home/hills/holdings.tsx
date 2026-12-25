@@ -21,6 +21,7 @@ import { OrderCard, OrderReceipt } from "../../../parts/order";
 import { useWords } from "../../../words";
 import { wordOf } from "@/merryman/mood";
 import { short } from "../lines";
+import { countedNoMore } from "../worth";
 import { change } from "../../market/figures";
 import { Shut, useAtHome, useBook, useTop } from "./book";
 import { listed, share, signed } from "./figures";
@@ -42,7 +43,7 @@ const MOST = { phone: 61, wide: 91 }, FLAGS = 8;
 
 function Open() {
   const o = useOwner(), { s, feed, nowMs, checked, simulated, why } = useNow(), f = useFrame(), top = useTop(), say = useWords("hills", HILLS), standing = useStanding(), { account, chat, mine, autonomy } = o, body = o.sources.feed.body;
-  const stopped = account?.status.exists !== true, past = stopped || checked, rows = body as { equity?: { cash_usdg?: unknown; vault_usdg?: unknown }[] } | null, last = rows?.equity?.at(-1) ?? null;
+  const stopped = account?.status.exists !== true, past = stopped || checked, /* nobody counts it now: what it was is said with its time */ old = past || countedNoMore(s.kind), rows = body as { equity?: { cash_usdg?: unknown; vault_usdg?: unknown }[] } | null, last = rows?.equity?.at(-1) ?? null;
 
   // The books say when a line belongs where; a line that somebody may be reaching for stays where it is.
   const [order, setOrder] = useState<string[]>([]), all = useMemo(() => { const h = holdingsOf(body); return h && inOrder(h, order); }, [body, order]);
@@ -54,7 +55,7 @@ function Open() {
   // ── the way it went ──
   const seen = useMemo(() => seenIn(body), [body]), way = useMemo(() => (past ? null : walkOf(seen, f.wide ? MOST.wide : MOST.phone)), [past, seen, f.wide]), roomy = f.wide ? f.h >= 560 : f.w >= 360 && f.h >= 620;
   const drawn = useInPicture(!!way && roomy), mode = !way ? "none" : roomy && drawn !== "paper" ? "land" : "paper"; useAtHome(mode !== "land");
-  const walk = useWalking(way, { usd: mine?.equity ?? null, atMs: seen.at(-1)?.t ?? null }, nowMs, simulated);
+  const walk = useWalking(way, { usd: mine?.equity ?? null, atMs: (old ? feed?.measured?.atMs : null) ?? seen.at(-1)?.t ?? null, old }, nowMs, simulated);
   const flags = useMemo((): Flags => (way ? (feed?.trades ?? []).filter((t) => t.op === "trade" && t.id !== null && t.atMs !== null && t.atMs >= seen[0]!.t && standsAt(way.line, t.atMs) && (t.outcome === "landed" || t.outcome === "paper")).slice(0, FLAGS).map((t) => ({ t: t.atMs!, id: `trade:${t.id}`, practice: t.outcome === "paper" })) : []), [feed, seen, way]);
 
   // ── the money ──
@@ -64,8 +65,9 @@ function Open() {
   const whole = (key: string, text: string) => <span key={key} className="hl-nb">{text}</span>;
   const parts: ReactNode[] = [...(n.coins ? [whole("coins", say(n.coins === 1 ? "coin1" : "coins", { n: n.coins }))] : []), ...(n.stocks ? [whole("stocks", say(n.stocks === 1 ? "stock1" : "stocks", { n: n.stocks }))] : []), ...(cash !== null && cash >= 0.005 ? [<Gold key="cash" href="/money">{amount(cash)}</Gold>] : []), ...(vaults !== null && vaults >= 0.005 ? [whole("vaults", say("inVaults", { usd: amount(vaults) }))] : [])];
   if (!n.coins && !n.stocks && parts.length) parts.push(whole("none", say("noCoins")));
-  const head = parts.length ? say.with(past ? (paper ? "wasP" : "was") : paper ? "holdsP" : "holds", { list: listed(parts) }) : /* Nothing read is not nothing held. Practice that has only just begun has no books yet. */ cash === null && vaults === null && (past || !simulated) ? say("heldUnread") : say(past ? "wasNone" : paper ? "holdsPNone" : "holdsNone");
-  const moved = !past && !simulated && mine?.chg24 !== null && mine?.chg24 !== undefined && feed?.contributionsKnown === true ? mine.chg24 : null;
+  // Coins that nobody read are not "no coins", however well the dollars beside them were read.
+  const head = all === null ? say("heldUnread") : parts.length ? say.with(old ? (paper ? "wasP" : "was") : paper ? "holdsP" : "holds", { list: listed(parts) }) : /* Nothing read is not nothing held. Practice that has only just begun has no books yet. */ cash === null && vaults === null && (past || !simulated) ? say("heldUnread") : say(past ? "wasNone" : paper ? "holdsPNone" : "holdsNone");
+  const moved = !old && !simulated && mine?.chg24 !== null && mine?.chg24 !== undefined && feed?.contributionsKnown === true ? mine.chg24 : null;
 
   // ── what sells, and what may be sold ──
   // Quiet is not stopped: an order may still be picked up, and its card says that it runs out if it is not.
@@ -82,11 +84,11 @@ function Open() {
   const under = lastKey && all?.some((h) => h.key === lastKey) ? lastKey : null, word = stopped ? null : wordOf(autonomy.state, { recovery: o.recovery !== null, expired: autonomy.rule === "expired", needsOwner: autonomy.needsOwnerAction }), name = mine?.name ?? o.stoppedAgent?.name ?? null;
 
   return <>
-    {mode === "land" && walk ? <WalkLand w={walk} flags={flags} who={o.mineSlug ?? ""} nowMs={nowMs} /> : <Total usd={stopped ? o.stoppedBook?.figures?.equityUsdg ?? seen.at(-1)?.v ?? null : checked ? feed?.measured?.equityUsdg ?? null : mine?.equity ?? real} paper={paper} past={past} atMs={past ? atMs : null} nowMs={nowMs} say={say} />}
+    {mode === "land" && walk ? <WalkLand w={walk} flags={flags} who={o.mineSlug ?? ""} nowMs={nowMs} /> : <Total usd={stopped ? o.stoppedBook?.figures?.equityUsdg ?? seen.at(-1)?.v ?? null : checked ? feed?.measured?.equityUsdg ?? null : mine?.equity ?? real} paper={paper} past={past} atMs={old ? atMs : null} nowMs={nowMs} say={say} />}
     <OnHill label={say("label")} top={top} className="hl hl-hold">
       {name && <p className="hl-state">{word ? say.with("state", { name: <span className="hl-state-n">{name}</span>, word: <span>{word}</span> }) : <span className="hl-state-n">{name}</span>}</p>}
       <Say>{head}</Say>
-      {past && atMs !== null && <p className="hl-as">{say("asOf", { when: when(atMs, nowMs) })}</p>}
+      {old && atMs !== null && <p className="hl-as">{say("asOf", { when: when(atMs, nowMs) })}</p>}
       {standing && <div className="hl-stand"><p><b>{standing.head}</b> {standing.why}</p>{standing.help}</div>}
       {moved !== null && <p className="hl-as"><b>{Math.abs(moved) < 0.005 ? say("dayEven") : say(moved > 0 ? "dayMore" : "dayLess", { usd: amount(Math.round(Math.abs(moved) * 100) / 100) })}</b> {say("dayNote")}</p>}
       {/* Level ground tells nothing that the big number does not. */ mode === "paper" && walk && !walk.way.flat && <WalkPaper w={walk} />}
@@ -120,7 +122,7 @@ const NO: Record<NoSale, readonly [why: Key, help?: readonly [Key, string]]> = {
   worthless: ["noWorth"], unweighed: ["noWeight"], thinking: ["noThinking"], shared: ["sharedName"], oddName: ["noOddName"], hunted: ["noHunted"], unlisted: ["noUnlisted", ["addCoin", "/settings#token"]],
   uncovered: ["noUncovered", ["signNew", "/grant#resign"]], curveUnsigned: ["noUncovered", ["signNew", "/grant#resign"]], curvePractice: ["noCurvePractice"],
 };
-/** Whatever is worth something can leave with the owner's own key. */
+/** Whatever is worth something can leave with the owner's own key. What is practised was never there to leave. */
 const LEAVES = new Set<NoSale>(["unweighed", "shared", "oddName", "hunted", "unlisted", "uncovered", "curveUnsigned"]);
 
 /** One coin. `no` is "still" while something holds everything back: that is said once, over all of them. */
@@ -141,7 +143,7 @@ function Coin({ h, token, say, nowMs, rule, no, wood, open, under }: { h: Holdin
         <p>{h.costUsd === null ? say("costUnknown") : say(h.costSure ? "costOf" : "costAbout", { usd: usd(h.costUsd) })}</p></>}
     </div>
     {no === null && <span className="hl-sell" ref={sell}><Gold onPress={ask} expanded={open} label={say("sellOf", { coin: ends ? `${name}, ${ends}` : name })}>{say("sell")}</Gold></span>}
-    {(why || rule) && <p className="hl-why">{why ? <>{say(why[0])} {help ? <><Gold small href={no === "unlisted" ? listHref(h.token) : help[1]}>{say(help[0])}</Gold> </> : null}{no !== "still" && no && LEAVES.has(no) ? <Gold small href="/withdraw">{say("takeOut")}</Gold> : null}{rule && !SAID.has(rule.key) && no !== "worthless" && no !== "thinking" ? <> {ruleSaid(rule, say)}</> : null}</> : rule ? ruleSaid(rule, say) : null}</p>}
+    {(why || rule) && <p className="hl-why">{why ? <>{say(why[0])} {help ? <><Gold small href={no === "unlisted" ? listHref(h.token) : help[1]}>{say(help[0])}</Gold> </> : null}{no !== "still" && no && !wood && LEAVES.has(no) ? <Gold small href="/withdraw">{say("takeOut")}</Gold> : null}{rule && !SAID.has(rule.key) && no !== "worthless" && no !== "thinking" ? <> {ruleSaid(rule, say)}</> : null}</> : rule ? ruleSaid(rule, say) : null}</p>}
     {(open || under) && <div className="hl-ask">{open ? <OrderCard /> : null}<OrderReceipt /></div>}
     <Ruled seed={seedOf(h.key)} />
   </li>;

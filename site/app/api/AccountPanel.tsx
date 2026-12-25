@@ -156,7 +156,7 @@ export function AccountPanel({ address, plans, state, keys, busy, run, defaultNa
   }); }}>
     <div><h3>Create your developer account</h3><p>One account for this wallet. It holds your plan, usage and credit, and every key you create shares it. Creating it is free and sends no transaction.</p></div>
     <label>Account name<input required maxLength={48} value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Prism Finance" /></label>
-    <button className="dev-primary" disabled={!!busy || !name.trim()}>{busy === "account-create" ? "Creating…" : "Create account ↗"}</button>
+    <button className="dev-primary" disabled={!!busy || !name.trim()}>{busy === "account-create" ? "Creating…" : "Create account"}</button>
   </form>;
 
   const view = state.view, on = plans.billing.mode !== "off";
@@ -213,13 +213,13 @@ export function AccountSummary({ view, plans, keys, busy = "", onRecheck }: { vi
   const starting = waits ? plans.plans.find(p => p.id === plan.renews_into) ?? null : null;
   return <div className="dev-account-summary">
     <div className="dev-account-plan">
-      <span>PLAN</span><strong>{plan.name}</strong>
+      <span>Plan</span><strong>{plan.name}</strong>
       <small>{waits ? `${starting?.name ?? "A paid plan"} starts on your next API request, paid from your credit`
         : `${plan.id === "free" ? "No payment" : plan.ends_at ? `Until ${formatDate(plan.ends_at)}` : ""}${plan.renews_on_next_request ? " · renews on your next API request" : ""}`}</small>
       {selected && plan.selected !== plan.id && !(starting && starting.id === plan.selected) && <small>Next: {selected.name}{view.due_raw ? `${renewBy ? ` from ${formatDate(renewBy)},` : ""} once it is paid` : plan.ends_at ? ` from ${formatDate(plan.ends_at)}` : ""}</small>}
     </div>
     <div className="dev-account-credit">
-      <span>CREDIT</span><strong>{formatTokens(credit, { decimals: 2 })} <small>MERRYMEN</small></strong>
+      <span>Credit</span><strong>{formatTokens(credit, { decimals: 2 })} <small>MERRYMEN</small></strong>
       {credit < 0n ? <><small className="dev-warn">A reversed payment left a shortfall. {toCheck.length > 0 ? "If that transfer still shows in your wallet's activity, check it again: once it is final in its new block, it is credited again. " : ""}Paid plans do not start or renew until the shortfall is covered.</small>
         {toCheck.map(h => <small key={h} className="dev-recheck"><code>{short(h)}</code> {recheck(h, "Check this transaction again")}</small>)}</>
         : !due ? <small>Nothing due</small>
@@ -227,7 +227,7 @@ export function AccountSummary({ view, plans, keys, busy = "", onRecheck }: { vi
           : renewBy ? <small>To renew on {formatDate(renewBy)}: {due}</small> : <small>Due: {due}</small>}
     </div>
     {usage && plans.billing.mode !== "off" && <div className="dev-usage">
-      <div className="dev-usage-head"><span>USAGE</span><span>{group(usage.used)} of {group(usage.limit)} requests{waits ? " until your next request" : usage.resets_at ? ` · resets ${formatDate(usage.resets_at)}` : ""}</span></div>
+      <div className="dev-usage-head"><span>Used</span><span>{group(usage.used)} of {group(usage.limit)} requests{waits ? " until your next request" : usage.resets_at ? ` · resets ${formatDate(usage.resets_at)}` : ""}</span></div>
       <div className="dev-meter" role="progressbar" aria-label="Requests used this period" aria-valuemin={0} aria-valuemax={usage.limit} aria-valuenow={Math.min(usage.used, usage.limit)}><i style={{ width: `${pct}%` }} /></div>
       {!plans.billing.enforced && <small>Counted, not yet enforced: requests past the limit still go through.</small>}
       {usage.by_key.length > 0 && <ul className="dev-usage-keys" aria-label="Requests by key">{usage.by_key.map(k => <li key={k.key_id}><span>{keyName(k.key_id)}</span><code>{group(k.used)}</code></li>)}</ul>}
@@ -236,7 +236,7 @@ export function AccountSummary({ view, plans, keys, busy = "", onRecheck }: { vi
       const amount = BigInt(h.amount_raw), magnitude = amount < 0n ? -amount : amount;
       const sign = h.type === "payment" ? "+" : h.type === "adjustment" ? (amount < 0n ? "−" : "+") : magnitude === 0n ? "" : "−";
       return <li key={`${h.at}-${i}`}><time dateTime={h.at}>{formatDateTime(h.at)}</time><span>{historyLabel(h, plans.plans)}</span><code>{sign}{formatTokens(magnitude, { decimals: 2 })}</code>
-        {h.tx_hash && <a href={`${EXPLORER}/tx/${h.tx_hash}`} target="_blank" rel="noreferrer" aria-label="View transaction on Blockscout">tx ↗</a>}
+        {h.tx_hash && <a href={`${EXPLORER}/tx/${h.tx_hash}`} target="_blank" rel="noreferrer" aria-label="View transaction on Blockscout">tx</a>}
         {h.type === "reversal" && h.tx_hash && toCheck.includes(h.tx_hash) && recheck(h.tx_hash, "Check again")}</li>;
     })}</ul></details>}
   </div>;
@@ -298,7 +298,7 @@ export function WalletPay({ check, amount, busy, balance, onConnect, onSwitch, o
 }) {
   if (!check) return <p className="dev-pay-check" role="status">Checking your browser wallet…</p>;
   if (check.ok) return <div className="dev-pay-wallet">
-    <button className="dev-primary" disabled={!!busy} onClick={onPay}>{busy === "pay" ? "Confirm in your wallet…" : `Pay ${formatTokens(amount, { decimals: 0 })} MERRYMEN with wallet ↗`}</button>
+    <button className="dev-primary" disabled={!!busy} onClick={onPay}>{busy === "pay" ? "Confirm in your wallet…" : `Pay ${formatTokens(amount, { decimals: 0 })} MERRYMEN with wallet`}</button>
     {balance !== null && <small>This wallet holds {formatTokens(balance, { decimals: 2 })} MERRYMEN{balance >= amount ? `; after this payment it holds ${formatTokens(balance - amount, { decimals: 2 })}` : ", less than this payment"}.</small>}
   </div>;
   return <div className="dev-pay-wallet"><p className="dev-pay-check" role="status">{check.message}</p>
@@ -393,8 +393,8 @@ function PaymentPanel({ wallet, amount, treasury, renewBy, reversed, busy, step,
     {shortfall}
     <dl className="dev-pay-details">
       <div><dt>Amount</dt><dd><code>{tokens} MERRYMEN</code><button type="button" aria-label="Copy amount" onClick={() => copy("amount", (amount / 10n ** 18n).toString())}>{copied === "amount" ? "Copied ✓" : "Copy"}</button></dd></div>
-      <div><dt>To (Merrymen payments wallet)</dt><dd><code>{treasury}</code><button type="button" aria-label="Copy Merrymen payments wallet address" onClick={() => copy("treasury", treasury)}>{copied === "treasury" ? "Copied ✓" : "Copy"}</button><a href={`${EXPLORER}/address/${treasury}`} target="_blank" rel="noreferrer">Blockscout ↗</a></dd></div>
-      <div><dt>Token</dt><dd><code>{TOKEN.address}</code><a href={`${EXPLORER}/token/${TOKEN.address}`} target="_blank" rel="noreferrer">$MERRYMEN ↗</a></dd></div>
+      <div><dt>To (Merrymen payments wallet)</dt><dd><code>{treasury}</code><button type="button" aria-label="Copy Merrymen payments wallet address" onClick={() => copy("treasury", treasury)}>{copied === "treasury" ? "Copied ✓" : "Copy"}</button><a href={`${EXPLORER}/address/${treasury}`} target="_blank" rel="noreferrer">Blockscout</a></dd></div>
+      <div><dt>Token</dt><dd><code>{TOKEN.address}</code><a href={`${EXPLORER}/token/${TOKEN.address}`} target="_blank" rel="noreferrer">$MERRYMEN</a></dd></div>
       <div><dt>Network</dt><dd>Robinhood Chain (chain ID 4663) <small>(the transfer also needs a little ETH there for the network fee)</small></dd></div>
       <div><dt>From</dt><dd><code>{wallet}</code> <small>(the wallet you signed in with)</small></dd></div>
     </dl>
@@ -458,7 +458,7 @@ function PaymentWatch({ wallet, watch, spread, minAgeSec, onWaiting, onEnd, onRe
   const tone = watch.phase === "credited" ? "ok" : watch.phase === "failed" ? "bad" : "wait";
   return <div className={`dev-pay-status ${tone}`} role={watch.phase === "failed" ? "alert" : "status"}>
     <p><strong>{watch.phase === "credited" ? "Credited" : watch.phase === "failed" ? "Not credited" : watch.phase === "stalled" ? "Still waiting" : "Checking payment"}</strong> {watch.message || "Checking your payment…"}</p>
-    <p><a href={`${EXPLORER}/tx/${watch.hash}`} target="_blank" rel="noreferrer"><code>{short(watch.hash)}</code> on Blockscout ↗</a>
+    <p><a href={`${EXPLORER}/tx/${watch.hash}`} target="_blank" rel="noreferrer"><code>{short(watch.hash)}</code> on Blockscout</a>
       {watch.phase === "stalled" && !forgetting && <><button className="dev-textlink" onClick={onRetry}>Check again</button><button className="dev-textlink" onClick={() => setForgetting(true)}>Forget this payment</button></>}
       {(watch.phase === "credited" || watch.phase === "failed") && <button className="dev-textlink" onClick={onDismiss}>Dismiss</button>}</p>
     {watch.phase === "stalled" && forgetting && <div className="dev-pay-forget">

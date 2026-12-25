@@ -15,7 +15,7 @@ import { Address, Arrow, Bow, Fold, Gold, Mist, Note, Plate, Say, Tick, Trouble,
 import { amount } from "../../../../logic/amount";
 import { day } from "../../../../logic/at";
 import { CAP_FIELDS, usePerpsGrant, type PerpsGrantState } from "../../../../logic/usePerpsGrant";
-import { useWords } from "../../../../words";
+import { useWords, Spoken } from "../../../../words";
 import { Golds, OnDoor } from "../drawn";
 import { SignIn } from "../sign-in";
 import { PERPS, PERPS_BACK } from "../words";
@@ -32,6 +32,8 @@ const STOPS: Partial<Record<Key, number[]>> = { perTradeUsdg: [10, 25, 50, 100, 
 function Paper({ offered, signer }: { offered: boolean; signer: Parameters<typeof usePerpsGrant>[0]["signer"] }) {
   const say = useWords("perps-back", PERPS_BACK), front = useWords("perps", PERPS), g = usePerpsGrant({ offered, signer }), o = useOwner(), { lock } = useFrame(), { nowMs } = useNow(), now = nowMs || Date.now();
   useEffect(() => (g.busy ? lock(say("hold")) : undefined), [g.busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A stop holds this page wherever it was pressed. Its fold opens with it and stays open, so that its answer is read here too.
+  const [stopOpen, setStopOpen] = useState(g.stopPending); useEffect(() => { if (g.stopPending) setStopOpen(true); }, [g.stopPending]);
   const ends = typeof g.saved?.expiresAt === "number" ? g.saved.expiresAt * 1000 : null, inside = !!g.account && !g.signedOut;
   const title = ends === null ? say("permitNew") : say(ends <= now ? "permitEnded" : "permitHeld", { day: day(ends, now) });
   return <>
@@ -46,7 +48,7 @@ function Paper({ offered, signer }: { offered: boolean; signer: Parameters<typeo
       {inside && <Terms g={g} offered={offered} signer={!!signer} />}
       {g.message && <Note>{g.message}</Note>}
       {inside && g.saved && <Fold label={say("permitWhere")}><Address value={g.saved.smartAccount} label={say("permitAccount")} /><Address value={g.saved.owner} label={say("permitOwner")} /></Fold>}
-      {(g.account || g.readError) && !g.signedOut && <Fold label={say("stopTitle")}><StopAllPart session={g.account?.session ?? null} onSend={g.stopSent} /></Fold>}
+      {(g.account || g.readError) && !g.signedOut && <Fold label={say("stopTitle")} open={stopOpen}><StopAllPart session={g.account?.session ?? null} onSend={g.stopSent} /></Fold>}
       <Golds>{offered && <Gold href="/perps">{say("noDepositBack")}</Gold>}<Gold href="/withdraw?wallet=perps">{say("out")}</Gold></Golds>
     </OnHill>
   </>;
@@ -69,7 +71,7 @@ function Terms({ g, offered, signer }: { g: PerpsGrantState; offered: boolean; s
     <div className="hut-tick"><Tick checked={g.ack} onChange={g.setAck} disabled={off}>{say(g.saved ? "ackRenew" : "ackNew")}</Tick></div>
     {g.stopPending && <p className="hut-said" role="status">{say("stopFirst")}</p>}
     <Bow onDraw={g.sign} busy={g.busy} disabled={g.cannotSign && !g.busy} why={why}>{say(g.busy ? "working" : g.saved ? "renew" : "make")}</Bow>
-    <div role="status" aria-live="polite">{g.status && <p className="hut-said">{g.status}</p>}</div>
+    <div role="status" aria-live="polite">{g.status && <p className="hut-said"><Spoken>{g.status}</Spoken></p>}</div>
     {g.retryOffered && <div className="hut-boards"><p className="hut-line">{say("retryWhy")}</p><Plate small onPress={() => void g.activate()} disabled={g.cannotActivate} busy={g.busy}>{say("retry")}</Plate></div>}
   </div>;
 }

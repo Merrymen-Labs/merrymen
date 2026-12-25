@@ -4,19 +4,35 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Opening merrymen</title>
+  <!-- The first moment of the desktop app, in the evening the app itself plays in. Everything it shows is in this file. -->
   <style>
     :root {color-scheme:dark;}
     * {box-sizing:border-box;}
-    body {margin:0;min-height:100svh;display:grid;place-items:center;padding:24px;background:#080905;color:#e9e9e1;font-family:system-ui,-apple-system,sans-serif;}
-    main {width:100%;max-width:440px;}
-    .brand {font-size:23px;font-weight:600;letter-spacing:-.04em;}
-    h1 {font-size:30px;line-height:1.15;letter-spacing:-.04em;margin:28px 0 16px;font-weight:600;}
-    p {font-size:15px;line-height:1.7;color:#92958a;margin:0;}
-    .bar {margin-top:24px;height:3px;border-radius:3px;background:#272920;overflow:hidden;}
-    .bar i {display:block;height:100%;width:35%;background:#e9e9e1;animation:slide 1.5s ease-in-out infinite;}
-    @keyframes slide {from{transform:translateX(-100%)}to{transform:translateX(390%)}}
-    @media(prefers-reduced-motion:reduce){.bar i{animation:none;width:100%;opacity:.5;}}
+    body {margin:0;height:100vh;overflow:hidden;position:relative;background:linear-gradient(#33347f,#6b4296 34%,#c4568a 58%,#f58268 74%);color:#fff6e6;font-family:ui-rounded,"SF Pro Rounded","Segoe UI",system-ui,-apple-system,sans-serif;}
+    .land {position:absolute;inset:0;width:100%;height:100%;}
+    .brand {position:absolute;left:20px;top:16px;display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;color:#fff1c2;} .brand svg {width:30px;height:20px;fill:currentColor;}
+    [role=status] {position:absolute;left:24px;right:24px;bottom:22px;text-align:center;}
+    h1 {margin:0 0 3px;font-size:23px;line-height:1.15;font-weight:800;} p {margin:0;font-size:14px;line-height:1.4;color:#e9dcf5;}
+    .fire path {transform-box:fill-box;transform-origin:50% 100%;animation:lick .62s ease-in-out infinite alternate;} .fire path + path {animation-duration:.47s;animation-delay:-.2s;} .fire path + path + path {animation-duration:.39s;animation-delay:-.1s;}
+    .glow {animation:glow 1.9s ease-in-out infinite;}
+    @keyframes lick {from {transform:skewX(4deg) scaleY(1);} to {transform:skewX(-6deg) scaleY(1.12);}} @keyframes glow {45% {opacity:.5;}}
+    @media(prefers-reduced-motion:reduce) {* {animation:none !important;}}
   </style>
 </head>
-<body><main><div class="brand">merrymen</div><div role="status"><h1>Opening your workspace.</h1><p>Connecting to your local app…</p></div><div class="bar" aria-hidden="true"><i></i></div></main></body>
+<body>
+  <svg class="land" viewBox="0 0 420 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs><radialGradient id="g"><stop offset="0" stop-color="#ffb04a" stop-opacity=".62"/><stop offset="1" stop-color="#ff8a3c" stop-opacity="0"/></radialGradient></defs>
+    <circle cx="308" cy="118" r="62" fill="#ff9f5e"/><circle cx="308" cy="118" r="52" fill="#ffd3a8" opacity=".5"/>
+    <g fill="#fff6e6"><circle cx="186" cy="30" r="1.6"/><circle cx="238" cy="54" r="1.2"/><circle cx="386" cy="36" r="1.6"/><circle cx="64" cy="78" r="1.2"/><circle cx="142" cy="86" r="1.1"/></g>
+    <path d="M0 158Q46 136 96 150T196 142T300 150T420 138V300H0Z" fill="#75559c"/>
+    <path d="M0 190Q60 172 122 182T240 178T340 184T420 174V300H0Z" fill="#c9688a"/>
+    <ellipse class="glow" cx="210" cy="182" rx="96" ry="58" fill="url(#g)"/>
+    <path d="M0 214L18 211L34 214L52 209L72 212L92 208L112 211L134 207L158 210L180 206L204 209L228 206L250 210L274 207L296 211L318 208L340 212L362 208L384 212L404 209L420 212V300H0Z" fill="#fff6e6" stroke="#120f12" stroke-width="2.4"/>
+    <path d="M0 220L22 216L44 219L66 214L90 217L116 213L140 216L166 212L190 215L214 212L240 216L266 212L292 216L316 213L342 217L366 213L392 217L420 215V300H0Z" fill="#3a2450"/>
+    <g stroke="#120f12" stroke-width="3" stroke-linecap="round"><path d="M186 208L236 196" stroke-width="13"/><path d="M186 208L236 196" stroke="#8a5a34" stroke-width="8"/><path d="M234 208L184 196" stroke-width="13"/><path d="M234 208L184 196" stroke="#a56a3a" stroke-width="8"/></g>
+    <svg class="fire" x="184" y="124" width="52" height="78" viewBox="0 0 75 113" overflow="visible"><path d="M37 2C44 24 70 48 71 80C71 100 56 111 37 111C18 111 3 100 4 80C5 60 24 46 29 27C31 18 33 9 37 2Z" fill="#ff6b1a" stroke="#d92f1c" stroke-width="3"/><path d="M39 32C42 48 58 62 58 84C58 101 49 109 37 109C24 109 16 100 17 86C18 70 35 60 39 32Z" fill="#ffc233"/><path d="M38 60C40 70 49 78 48 91C47 103 43 108 37 108C30 108 26 102 27 92C28 80 37 74 38 60Z" fill="#fff6cf"/></svg>
+  </svg>
+  <div class="brand"><svg viewBox="0 0 940 630" aria-hidden="true"><rect x="280" y="1" width="324" height="47" rx="23.5"/><rect x="403" y="72" width="258" height="49" rx="24.5"/><rect x="138" y="137" width="51" height="54" rx="27"/><rect x="473" y="137" width="227" height="54" rx="27"/><rect x="742" y="137" width="50" height="54" rx="27"/><rect x="64" y="212" width="199" height="48" rx="24"/><rect x="516" y="212" width="204" height="48" rx="24"/><rect x="766" y="212" width="109" height="48" rx="24"/><rect x="0" y="288" width="126" height="48" rx="24"/><rect x="161" y="288" width="582" height="48" rx="24"/><rect x="812" y="288" width="128" height="48" rx="24"/><rect x="64" y="366" width="199" height="47" rx="23.5"/><rect x="518" y="366" width="202" height="47" rx="23.5"/><rect x="766" y="366" width="109" height="47" rx="23.5"/><rect x="138" y="436" width="51" height="48" rx="24"/><rect x="473" y="436" width="227" height="48" rx="24"/><rect x="742" y="436" width="51" height="48" rx="24"/><rect x="403" y="510" width="259" height="48" rx="24"/><rect x="280" y="582" width="324" height="47" rx="23.5"/></svg>merrymen</div>
+  <div role="status"><h1>Lighting the fire.</h1><p>The app on this computer is starting.</p></div>
+</body>
 </html>

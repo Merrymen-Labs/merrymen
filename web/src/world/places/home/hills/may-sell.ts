@@ -32,7 +32,8 @@ export function noSale(h: Holding, r: Reach): NoSale | null {
   if (h.worthUsd < 0.01) return "worthless";
   if (h.shared) return "shared";
   if ("error" in readOrder({ side: "sell", symbol: h.symbol, usdgAmount: h.worthUsd })) return "oddName";
-  if (r.listed && (!h.token || !r.listed.has(h.token))) return r.hunts ? "hunted" : "unlisted";
+  // The list not read, and a coin of the hunt that no signature covers: it is the hunt's, and a new signature would not make it the owner's to sell.
+  if (r.listed ? !h.token || !r.listed.has(h.token) : r.hunts && !r.practice && !covers(r.signed, h.token)) return r.hunts ? "hunted" : "unlisted";
   if (r.practice) return h.curve ? "curvePractice" : null;
   if (!covers(r.signed, h.token)) return "uncovered";
   return h.curve && !grantPonsAdapter(r.signed) ? "curveUnsigned" : null;

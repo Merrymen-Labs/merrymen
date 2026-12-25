@@ -9,23 +9,23 @@ export const COIN = {
   changeIn: "{change} in {span}", changeToday: "{change} today", readAgo: "read {ago}", priceFrom: "price from {ago}", priceAge: "price {age}", priceNoTime: "nobody says from when", oldPrice: "price {age}",
   closeOf: "closed at that, {when}", noPriceYet: "No price yet", priceNotRead: "Price not read", priceNone: "No published price", priceSaid: "{price}, {caption}",
   halted: "trading is halted",
-  s1H: "1 hour", s4H: "4 hours", s1D: "1 day", s5D: "5 days", s1M: "1 month", sALL: "all its time", s24: "24 hours",
+  s5Min: "5 minutes", s1H: "1 hour", s4H: "4 hours", s6H: "6 hours", s1D: "1 day", s5D: "5 days", s1M: "1 month", sALL: "all its time", s24: "24 hours",
 
   // the land
   windows: "How far back", w1H: "1 h", w4H: "4 h", w1D: "1 day", w5D: "5 days", w1M: "1 month", wALL: "all",
-  candles: "Show candles", 
+  candles: "Show candles", candlesBy: "Candles drawn by {maker}.",
   walk: "The price of {coin} over {span}. The arrow keys go along it.", moving: "still moving", movingSaid: "It is still moving.", now: "now",
   barSaid: "{when}. Opened {open}, highest {high}, lowest {low}, closed {close}.",
   landSaid: "Over {span} it went from {first} to {last}, {change}. Highest {high}, lowest {low}.", gap: "Once nobody traded, and there is a hole in the land.", gaps: "{n} times nobody traded, and there are holes in the land.",
   highest: "highest close", lowest: "lowest close", opened: "opened", high: "high", low: "low",
-  landReading: "I'm looking how it went.", landNoPool: "It has no real pool yet, so there are no prices to walk along.", landLimited: "The price index asks us to wait. That is our trouble, not this coin's. Give it a minute.", landUnreadable: "The price index said something we could not read. That is ours to fix.", landUnreached: "We could not reach the price index just now. That is our trouble, not this coin's.", landMismatch: "This pool counts its price for the other side of the pair, so there is no picture of it as {coin}.", landQuiet: "Nobody traded in this time. Look further back.", landNone: "No prices have been written down for this one yet.",
+  landReading: "I'm looking how it went.", landNoPool: "It has no real pool yet, so there are no prices to walk along.", landLimited: "Too many prices were asked for at once. That is our trouble, not this coin's. Give it a minute.", landUnreadable: "The price index said something we could not read. That is ours to fix.", landUnreached: "We could not reach the price index just now. That is our trouble, not this coin's.", landMismatch: "This pool counts its price for the other side of the pair, so there is no picture of it as {coin}.", landQuiet: "Nobody traded in this time. Look further back.", landNone: "No prices have been written down for this one yet.",
   staleChart: "These are the last prices we could read. The index is not answering right now.",
   gotIn: "{name} got in at {price}", gotInAt: "got in at {price}", practice: "practice", estimate: "an estimate", visit: "Visit {name}",
 
   // the facts
   fdv: "fully diluted value", pool: "in the pool", poolUnread: "pool not read", curveLabel: "still on its launch curve", curve: "curve", traded: "traded in {span}", old: "old", oldUnread: "age not known",
   buyersBare: "buyers", sellersBare: "sellers", inSpan: "in {span}", tug: "In {span}: {buyers} buyers and {sellers} sellers.", 
-  buyersNote: "Buyers are addresses. One person can have many.",
+  buyersNote: "Buyers are addresses. One person can have many.", spans: "From 5 minutes to 24 hours", spanChange: "price", spanTraded: "traded", spanBuyers: "buyers", spanSellers: "sellers", venue: "Its pool is on {venue}.",
   launchWay: "{way} of the way to a real pool", launchUnread: "How far it is to a real pool was not read.", wallets: "wallets traded it", tradesMade: "trades so far",
   today: "today", kindFund: "Fund", kindStock: "Stock", kindOf: "on our own list", agentsHold: "agents hold it", agentHolds: "agent holds it", session: "Changes since the last session closed.",
   // A token of a stock need not be one share. Without this a split reads as a leap of the price.

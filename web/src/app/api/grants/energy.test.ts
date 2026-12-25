@@ -1,18 +1,16 @@
 /**
  * /api/grants CARRIES THE WORKER'S ENERGY REPORT, ON BOTH DEPLOYMENTS.
  *
- * The agents row is read inside `if (workerAliveAt === null)` — the branch for
- * "no heartbeat file on this disk". Self-hosted there always IS one (the worker
- * writes it beside this service), so anything read only inside that branch
- * never reaches a self-hosted owner at all. `liveBlocker` gets away with it
- * because the heartbeat file is its self-hosted source; energy has no such
- * file. It lives on the agents row and nowhere else, so its read must sit on
- * its own, after the branch.
+ * The heartbeat is read from the agents row only where there is no heartbeat
+ * file on this disk, and self-hosted there always IS one (the worker writes it
+ * beside this service). `liveBlocker` gets away with being read there because
+ * the heartbeat file is its self-hosted source; energy has no such file. It
+ * lives on the agents row and nowhere else, so it is read on its own.
  *
- * The route itself cannot run here (it needs the grant store, a session and a
- * chain), so its wiring is pinned in the source, and the reader it calls is
- * run against a stub that answers only the right question for the right
- * account, and against the real ledger schema with two tenants on it.
+ * That it arrives is asked of the running route in parts.test.ts. Here are the
+ * wiring as written, and the reader it calls, run against a stub that answers
+ * only the right question for the right account, and against the real ledger
+ * schema with two tenants on it.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -27,17 +25,6 @@ const CODE = ROUTE.replace(/\/\*[\s\S]*?\*\//g, " ")
   .map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1"))
   .join("\n");
 
-/** The index just past the brace that closes the block opened at `from`. */
-function blockEnd(src: string, from: number): number {
-  const open = src.indexOf("{", from);
-  let depth = 0;
-  for (let i = open; i < src.length; i++) {
-    if (src[i] === "{") depth++;
-    else if (src[i] === "}" && --depth === 0) return i + 1;
-  }
-  return -1;
-}
-
 describe("the status carries energy", () => {
   it("AgentStatus DECLARES IT, nullable — not said yet is not zero", () => {
     assert.match(CODE, /energy\?: EnergyStatus \| null;/);
@@ -45,21 +32,12 @@ describe("the status carries energy", () => {
     assert.match(ROUTE, /REPORTED BY THE WORKER, never computed here/);
   });
 
-  it("THE READ SITS OUTSIDE `if (workerAliveAt === null)`, so self-hosted gets it too", () => {
-    const get = CODE.indexOf("export async function GET");
-    assert.ok(get > 0, "the GET handler must exist");
-    const branch = CODE.indexOf("if (workerAliveAt === null)", get);
-    assert.ok(branch > get, "the heartbeat branch must still exist, or this test is guarding nothing");
-    const end = blockEnd(CODE, branch);
-    assert.ok(end > branch, "the branch must close");
-    const read = CODE.indexOf("readAgentEnergy(grant.smartAccount)", get);
-    assert.ok(read > 0, "GET must read the agent's energy for ITS OWN account");
-    assert.ok(read > end, "and not inside the branch that only runs without a heartbeat file");
-    assert.equal(
-      [...CODE.matchAll(/readAgentEnergy\(/g)].length,
-      1,
-      "one read, in one place",
-    );
+  it("IT IS ASKED FOR ONCE, for the grant's own account", () => {
+    // That it reaches an owner with a heartbeat file on this disk too is asked
+    // of the running route: parts.test.ts.
+    assert.match(CODE, /const account = grant\.smartAccount;/);
+    assert.match(CODE, /readAgentEnergy\(account\)/);
+    assert.equal([...CODE.matchAll(/readAgentEnergy\(/g)].length, 1, "one read, in one place");
   });
 
   it("AND IT REACHES THE RESPONSE", () => {

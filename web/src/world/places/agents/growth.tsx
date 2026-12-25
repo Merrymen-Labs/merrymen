@@ -46,7 +46,7 @@ export function Growth({ agent, look, nowMs }: { agent: ProfileAgent; look: Look
       </svg>
       <span className="ag-land-0" data-over={chalk?.over || undefined} style={{ left: chalk?.x ?? 11, top: chalk ? g.zero : h - 32 }} aria-hidden="true">{zero}</span>
       <span className="ag-land-tag" style={{ left: clamp(p.x, half, w - half), top: Math.max(8, p.y - 98) }} data-tone={now.v > 0.00005 ? "more" : now.v < -0.00005 ? "less" : undefined} aria-hidden="true"><b>{words}</b><i>{time ?? say("lastRead")}</i></span>
-    </div> : <p className="ag-long">{chart.phase === "windows" ? plain(chart.says) : null}</p>}
-    {g && <p className="ag-small">{plain(chart.phase === "plain" ? chart.words : chart.says)}</p>}
+    </div> : <p className="ag-long">{chart.phase === "windows" ? plain(chart.says, say) : null}</p>}
+    {g && <p className="ag-small">{plain(chart.phase === "plain" ? chart.words : chart.says, say)}</p>}
   </div>;
 }

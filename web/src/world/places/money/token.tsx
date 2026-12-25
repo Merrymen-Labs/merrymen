@@ -9,6 +9,7 @@ import { energyRemedies } from "@/terminal/energy-view";
 import { isCircleStrategyId } from "@/terminal/strategy";
 import { loadTier } from "@/terminal/tier";
 import type { TierView } from "@/app/api/tier/route";
+import { count } from "@/lib/format";
 import { useFrame, useOwner } from "../../frame/frame";
 import { OnHill } from "../../frame/hill";
 import { Address, Fold, Gold, Mist, Plate, Say, Trouble, Why } from "../../kit";
@@ -20,7 +21,7 @@ import { Holder } from "./holder";
 import { LEVELS, levelOf, Oak } from "./oak";
 import { MONEY } from "./words";
 
-const many = (n: number) => Math.floor(n).toLocaleString("en-US");
+const many = (n: number) => count(Math.floor(n));
 /** `from`: the page they came from, where Back goes. */
 export function Token({ from, open }: { from: "/money" | "/you"; open: string | null }) {
   const say = useWords("money", MONEY), { here } = useFrame(), h = useHolderLink(), [tier, setTier] = useState<TierView | null>(null), [turn, setTurn] = useState(0), other = open === "other-wallet"; useFromTop(here.open ?? "");

@@ -16,7 +16,6 @@ import {
   ownerStateOf,
   ownsProfile,
   perpsReadWanted,
-  stoppedFigure,
   stoppedOf,
   type OwnBookRead,
   type OwnerInputs,
@@ -165,28 +164,5 @@ describe("whose profile this is", () => {
     assert.equal(ownsProfile(false, hako, "hako-merry"), false, "a feed for another session owns nothing here");
     assert.equal(ownsProfile(true, { slug: null }, "hako-merry"), false);
     assert.equal(ownsProfile(true, null, "hako-merry"), false);
-  });
-});
-
-describe("the stopped card's figure", () => {
-  const figures = (over: Record<string, unknown> = {}) => ({
-    recentTrades: null, topTrades: null,
-    figures: { book: "paper" as const, equityUsdg: 1000, equityAt: Date.UTC(2026, 10, 18, 18, 4) / 1000, held: false, pnlUsdg: 0, pnlAt: null, underReview: false, pnlEstimated: false, ...over },
-  });
-  it("nothing while the owner's read is out or was refused", () => {
-    assert.equal(stoppedFigure(undefined), null);
-    assert.equal(stoppedFigure(null), null);
-  });
-  it("the value with its book and date, paper said once in the label", () => {
-    const f = stoppedFigure(figures());
-    assert.equal(f?.label, "Paper value");
-    assert.equal(f?.value, "$1,000.00");
-    assert.match(f?.asOf ?? "", /Nov 18/);
-    assert.equal(stoppedFigure(figures({ book: "live" }))?.label, "Value");
-    assert.equal(stoppedFigure(figures({ held: true }))?.held, true);
-  });
-  it("a value nobody could read is a dash, never $0.00", () => {
-    assert.deepEqual(stoppedFigure(figures({ equityUsdg: null, equityAt: null })), { label: "Paper value", value: "—", asOf: null, held: false });
-    assert.deepEqual(stoppedFigure({ recentTrades: null, topTrades: null, figures: null }), { label: "Value", value: "—", asOf: null, held: false });
   });
 });

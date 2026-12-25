@@ -8,5 +8,7 @@ import type { LocaleTag } from "@/lib/locale";
 import type { Tongue } from "../words";
 
 type Book = () => Promise<{ default: Record<string, string> }>;
-const BOOKS: Partial<Record<LocaleTag, Book>> = {};
+const BOOKS: Partial<Record<LocaleTag, Book>> = {
+  es: () => import("./es.json"),
+};
 export async function tongueOf(tag: LocaleTag): Promise<Tongue> { const open = BOOKS[tag]; return open ? (await open()).default : null; }

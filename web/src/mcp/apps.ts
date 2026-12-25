@@ -1084,7 +1084,7 @@ function renderEligibility(d) {
     row(g, "Basket", count(arr(s.basket, 200).length) + " token(s)", s.basket_defaulted === true ? "default" : null);
     row(g, "Min liquidity", money(s.min_pool_liquidity_usdg));
     row(g, "Max divergence", bps(s.max_price_divergence_bps));
-    row(g, "Scout", s.scout_enabled === true ? "on" : s.scout_enabled === false ? "off" : null, money(s.scout_budget_usdg));
+    row(g, "Coins nobody can price", s.scout_enabled === true ? "on" : s.scout_enabled === false ? "off" : null, money(s.scout_budget_usdg));
     row(g, "Launch buying", s.launch_buying_enabled === true ? "on" : s.launch_buying_enabled === false ? "off" : null);
     row(g, "Permission covers", human(s.grant_tradable_set));
   }

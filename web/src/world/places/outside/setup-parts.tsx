@@ -9,11 +9,13 @@ import { Hoops, type HoopState } from "../../kit/hoops";
 import { Paper } from "../../kit/paper";
 import { Plate } from "../../kit/plate";
 import { draftLook, keepDraft } from "../../logic/looks";
-import { RISK_LABELS, STRATEGIES, riskFigure, type Create } from "../../logic/useCreate";
+import { STRATEGIES, type Create } from "../../logic/useCreate";
 import { keptLook, lookFrom, type Look } from "../../look";
 import { useWords } from "../../words";
+import { statusWords } from "../first/readable";
 import { BEHIND, HOOPS, momentOf, type Moment } from "../first/view";
 import { FIRST } from "../first/words";
+import { RISK_LABELS, riskFigure, WAYS } from "./setup-words";
 
 export function Facts({ rows, label }: { rows: [string, ReactNode][]; label?: string }) {
   return <dl className="o-pairs o-facts" aria-label={label}>{rows.map(([what, is]) => <div key={what}><dt>{what}</dt><dd>{is}</dd></div>)}</dl>;
@@ -25,15 +27,15 @@ export function Again({ retrying, onRetry }: { retrying: boolean; onRetry: () =>
 
 /** The letter of the assistant: whose words these are stands first. */
 export function Prepared({ setup, guide }: { setup: McpCreateReview; /** What the wallet will be asked is said with it. */ guide?: boolean }) {
-  const strategy = STRATEGIES.find((s) => s.id === setup.strategy), risk = Object.entries(setup.riskSettings);
+  const way = WAYS[setup.strategy], held = STRATEGIES.some((s) => s.id === setup.strategy && s.circle), risk = Object.entries(setup.riskSettings);
   return <Paper className="o-prepared">
     <p className="o-from">Prepared with {setup.requestedBy}</p><h2 className="mw-paper-title">{setup.name}</h2>
-    <p><strong>{strategy?.name ?? setup.strategy}{setup.riskLevel ? ` · ${setup.riskLevel} settings` : ""}{setup.basket.length ? ` · ${setup.basket.join(", ")}` : ""}</strong></p>
-    <p>{setup.assetMode === "stocks" ? "Stocks only" : setup.assetMode === "crypto" ? "Crypto only" : "Stocks and crypto"}. {strategy?.description}</p>
+    <p><strong>{way?.name ?? setup.strategy}{setup.riskLevel ? ` · ${setup.riskLevel} settings` : ""}{setup.basket.length ? ` · ${setup.basket.join(", ")}` : ""}</strong></p>
+    <p>{setup.assetMode === "stocks" ? "Stocks only" : setup.assetMode === "crypto" ? "Crypto only" : "Stocks and crypto"}. {way?.does}</p>
     <p>Setup expires {fullDateTime(setup.expiresAt * 1000)}.</p>
     {risk.length > 0 && <details><summary>Review strategy settings</summary><Facts rows={risk.map(([key, value]) => [RISK_LABELS[key] ?? key, riskFigure(key, value)])} /><p>Price-impact safety limits stay unchanged.</p></details>}
     {guide && <p>Your wallet confirms the limits below. Then return to your chat.</p>}
-    {strategy?.circle && <p>This strategy requires a qualifying $MERRYMEN holding. Until you qualify, it opens no new positions. Ask your assistant for a different strategy if you want to start without that requirement.</p>}
+    {held && <p>This strategy requires a qualifying $MERRYMEN holding. Until you qualify, it opens no new positions. Ask your assistant for a different strategy if you want to start without that requirement.</p>}
   </Paper>;
 }
 
@@ -48,7 +50,7 @@ export function Signing({ c, title }: { c: Pick<Create, "status" | "busy" | "arm
   return <section ref={box} tabIndex={-1} className="o-signing o-asked" aria-label={say("hLabel")}>
     <h2>{title}</h2>
     <Hoops label={say("hLabel")} steps={HOOPS.map((h, i) => ({ label: say(WORD[h]), state: (i < behind ? "done" : i > behind ? "todo" : "now") as HoopState }))} />
-    <p role="status" className="o-wait">{c.status || say("hStay")}</p>
+    <p role="status" className="o-wait">{statusWords(say, c.status) || say("hStay")}</p>
   </section>;
 }
 

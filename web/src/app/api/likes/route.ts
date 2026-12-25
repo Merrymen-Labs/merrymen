@@ -14,9 +14,9 @@
  * leak. Folding them together would put a session read in a cacheable response,
  * which is the exact failure `/api/theses` spends its header warning about.
  *
- * `tenantOf` IS THE RATE LIMIT. The composite primary key plus MAX_LIKES caps
- * write amplification per wallet permanently, so no new limiter is needed —
- * the same argument the follow store makes about its own cap.
+ * WHAT ONE WALLET CAN LEAVE BEHIND is capped for good by the composite primary
+ * key and MAX_LIKES; how often it may write is its pace, counted before the
+ * store is asked.
  *
  * HOSTED ONLY. Self-hosted is one operator against one settings file; there is
  * nobody for a like to be attributed to, and a synthetic tenant would put a key
@@ -27,11 +27,15 @@ import { isHostedMode } from "@merrymen/core";
 import { tenantOf } from "@/lib/auth";
 import { getLikeStore, MAX_LIKES } from "@/lib/like-store";
 import { POST_ID_SHAPE } from "@/lib/post-id";
+import { steadyPace } from "@/lib/pace";
 import { walletNotSupported } from "@/lib/route-guard";
 
 /** A like is per-caller state; it must never be cached or shared. */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** Two a second, for whoever goes down a long feed and likes all of it. */
+const pace = steadyPace({ owner: 120 });
 
 export interface LikesResponse {
   /** Post ids this wallet has liked. */
@@ -102,6 +106,8 @@ export async function POST(req: Request) {
   if (!isHostedMode()) return NextResponse.json({ error: "not found" }, { status: 404 });
   const t = tenantOf(req);
   if (!t) return NextResponse.json({ error: "sign in" }, { status: 401 });
+  const slow = pace(req, t);
+  if (slow) return slow;
 
   let input: { postId?: unknown; on?: unknown };
   try {

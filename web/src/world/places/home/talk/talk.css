@@ -43,6 +43,7 @@
 
 /* what was asked: small, in marks, over the answer */
 .t-ask { margin: 0 auto 7px; max-width: 25em; font: 600 16.5px/1.34 var(--say); color: var(--quiet); overflow-wrap: anywhere; text-wrap: balance; animation: t-come .3s var(--spring) both; } .t-ask > span:not(.mw-sr)::before { content: open-quote; } .t-ask > span:not(.mw-sr)::after { content: close-quote; }
+/* A long question is shown by its beginning: what matters here is the answer under it. All of it stands in what was said before. */ .t-ask[data-long] > span:not(.mw-sr) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 @keyframes t-come { from { opacity: 0; transform: translateY(12px); } }
 
 /* the answer: its first sentence comes up out of the hill, the rest is read */

@@ -2,8 +2,7 @@
 
 /**
  * MONEY ON ITS WAY, WITHOUT ITS DRAWING: which deposit the owner left to sign,
- * and what the agent's balance says about it since. Moved word for word out of
- * terminal/DepositWays.tsx, which now draws from here. It asks nobody and moves
+ * and what the agent's balance says about it since. It asks nobody and moves
  * nothing: it compares two readings the page already has. See README.md,
  * "Money, permission, stop".
  */

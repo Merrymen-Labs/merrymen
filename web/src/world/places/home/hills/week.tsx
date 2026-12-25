@@ -14,7 +14,7 @@ import { useWords } from "../../../words";
 import { HILLS } from "./words";
 
 const DAYS = 7, H = 80, GROUND = 54, STAND = 6, LIE = 3;
-interface Arrow { x: number; lean: number; wood: boolean; at: number }
+interface Arrow { x: number; lean: number; wood: boolean; side: OwnerTrade["side"]; at: number }
 interface Column { x: number; stand: Arrow[]; lie: Arrow[]; more: number; name: string; today: boolean }
 
 export function Week({ all, nowMs, show }: { all: readonly OwnerTrade[]; nowMs: number; show: Show }) {
@@ -26,7 +26,7 @@ export function Week({ all, nowMs, show }: { all: readonly OwnerTrade[]; nowMs: 
     return Array.from({ length: DAYS }, (_, i): Column => {
       const ago = DAYS - 1 - i, mine = all.filter((t) => t.atMs !== null && nights(t.atMs, nowMs) === ago), up = mine.filter(wentThrough).reverse(), down = mine.filter(didNot), x = wide * (i + 0.5), seen = up.slice(-STAND), r = (k: number) => dice(i + 3, k), room = Math.min(9.5, (wide - 12) / Math.max(1, seen.length));
       return { x, name: ago ? names.format(noon(ago)) : today, today: ago === 0, more: up.length - seen.length,
-        stand: seen.map((t, j) => ({ x: x + (j - (seen.length - 1) / 2) * room, lean: (r(j + 1) - 0.5) * 34, wood: t.outcome === "paper", at: n++ })), lie: down.slice(0, LIE).map((t, j) => ({ x: x + (i < 4 ? -1 : 1) * (6 + r(j + 21) * 6), lean: (i < 4 ? 1 : -1) * (77 + j * 8 + r(j + 31) * 6), wood: t.outcome === "paper", at: n++ })) };
+        stand: seen.map((t, j) => ({ x: x + (j - (seen.length - 1) / 2) * room, lean: (r(j + 1) - 0.5) * 34, wood: t.outcome === "paper", side: t.side, at: n++ })), lie: down.slice(0, LIE).map((t, j) => ({ x: x + (i < 4 ? -1 : 1) * (6 + r(j + 21) * 6), lean: (i < 4 ? 1 : -1) * (77 + j * 8 + r(j + 31) * 6), wood: t.outcome === "paper", side: t.side, at: n++ })) };
     });
   }, [all, nowMs, w, today]);
   return <div className="hl-week" ref={box as RefObject<HTMLDivElement>} data-show={show} aria-hidden="true">
@@ -43,7 +43,7 @@ export function Week({ all, nowMs, show }: { all: readonly OwnerTrade[]; nowMs: 
 /** Its head is in the ground, or the whole of it lies there. */
 function One({ a, y, lies }: { a: Arrow; y: number; lies?: boolean }) {
   const long = lies ? 27 : 36;
-  return <g transform={`translate(${a.x.toFixed(1)} ${y}) rotate(${a.lean.toFixed(1)})`}><g className={lies ? "hl-arrow hl-arrow-l" : "hl-arrow"} data-wood={a.wood || undefined} style={{ "--i": Math.min(a.at, 24) } as CSSProperties}>
+  return <g transform={`translate(${a.x.toFixed(1)} ${y}) rotate(${a.lean.toFixed(1)})`}><g className={lies ? "hl-arrow hl-arrow-l" : "hl-arrow"} data-wood={a.wood || undefined} data-side={a.side ?? undefined} style={{ "--i": Math.min(a.at, 24) } as CSSProperties}>
     <path d={`M0 0V${-long}`} stroke="#120f12" strokeWidth={6} strokeLinecap="round" /><path className="hl-arrow-s" d={`M0 0V${-long}`} strokeWidth={2.6} strokeLinecap="round" />
     <path className="hl-arrow-f" d={`M0 ${-long + 12}L-6 ${-long + 6}V${-long - 6}L0 ${-long - 1}L6 ${-long - 6}V${-long + 6}Z`} stroke="#120f12" strokeWidth={2.2} strokeLinejoin="round" /><path d={`M0 ${-long + 10}V${-long - 1}`} stroke="#120f12" strokeWidth={1.4} />
   </g></g>;

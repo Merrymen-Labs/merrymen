@@ -4,6 +4,7 @@
  * change: "stop loss 8%" shows what was and what would be, and a bow. Nothing is kept by typing, by Enter, or by a link
  * that opened this page: only by that bow. A link is somebody's suggestion, so it says so.
  */
+import { Spoken } from "../../words";
 import { useEffect, useMemo, useRef } from "react";
 import { riskWarning } from "@merrymen/core";
 import { Art, Bow, Gold, Paper, play, Row, Rows, Say } from "../../kit";
@@ -76,7 +77,7 @@ export function Teller({ text, onPaper, took, away }: { text: string; onPaper(on
     {rows.length > 0 && <ul className="s-flights">{rows.map((r, i) => <Flight key={r.key} i={i} say={say} name={nameOf(r.key, say) === r.key ? r.label : nameOf(r.key, say)} was={value(r.key, t.current[r.key], r.beforeText)} will={value(r.key, r.after, r.afterText)} warn={riskWarning(r.risk, r.after)} waits={waits(r.key)} />)}</ul>}
     {t.refused.map((r, i) => <p key={i} className="s-paper-p">{say("askRefused", { phrase: r.phrase, reason: r.reason })}</p>)}
     {!rows.length && <p className="s-paper-p">{say("askOnlyLeftOut")}</p>}
-    {t.error && <p className="s-paper-p s-bad" role="alert">{t.error}</p>}
+    {t.error && <p className="s-paper-p s-bad" role="alert"><Spoken>{t.error}</Spoken></p>}
     <div className="s-paper-do">{rows.length > 0 && <Bow tone="paper" key={rows.map((r) => `${r.key}${String(r.after)}`).join()} busy={t.status === "applying"} disabled={tent.busy} onDraw={t.approve}>{t.status === "applying" ? say("approving") : say("approve")}</Bow>}
       {t.status === "applying" ? null : <Gold small onPress={() => { dismiss(); away(); }}>{say("dontChange")}</Gold>}</div>
   </Paper></div>;

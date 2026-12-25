@@ -13,7 +13,7 @@ import { Amount } from "./out-bag";
 import { MONEY } from "./words";
 
 /** The ETH that went along. Only the way through this browser says it, and it is the settled figure. */
-const etherOf = (res: SweepRes): string | null => { const wei = (res as { nativeSweptWei?: unknown }).nativeSweptWei; return typeof wei === "bigint" && wei > 0n ? exact(formatEther(wei)) : null; };
+const etherOf = (res: SweepRes): string | null => { const w = res.nativeSweptWei, wei = typeof w === "bigint" ? w : typeof w === "string" && /^[0-9]+$/.test(w) ? BigInt(w) : 0n; return wei > 0n ? exact(formatEther(wei)) : null; };
 
 export function Signing() {
   const say = useWords("money", MONEY);

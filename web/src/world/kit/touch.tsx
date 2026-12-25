@@ -3,7 +3,7 @@
  * WHAT IS UNDER EVERY DRAWN THING: an ordinary button or an ordinary link. It gives way under the finger for long
  * enough to be seen, it never fires when it is off, and when it is off it can still be reached, so its reason is read.
  */
-import { createContext, useContext, useId, useLayoutEffect, useRef, type AnchorHTMLAttributes, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { createContext, useContext, useId, type AnchorHTMLAttributes, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { play, type SoundName } from "./sound";
 
 /** How the app goes somewhere without loading a new page. Without one, a link is simply a link. */
@@ -58,5 +58,3 @@ export function plain(node: ReactNode): string {
   if (node === null || node === undefined || typeof node === "boolean") return ""; if (typeof node === "string" || typeof node === "number" || typeof node === "bigint") return String(node);
   if (Array.isArray(node)) return node.map(plain).join(""); const kids = (node as { props?: { children?: ReactNode } }).props?.children; return kids === undefined ? "" : plain(kids);
 }
-/** Ran once the thing is on the page, and never on the server. */
-export function useOnPage<T extends HTMLElement>(f: (el: T) => void | (() => void)) { const r = useRef<T>(null), g = useRef(f); g.current = f; useLayoutEffect(() => (r.current ? g.current(r.current) ?? undefined : undefined), []); return r; }

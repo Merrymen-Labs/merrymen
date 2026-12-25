@@ -21,8 +21,10 @@ export const moved = (n: number | null): string => (n !== null && n > 0 ? `+${am
 export function price(n: number | null): string {
   if (n === null || !Number.isFinite(n)) return "—";
   if (Math.abs(n) >= 1000) return usdFixed(n, 0);
-  return Math.abs(n) >= 1 ? usdFixed(n, 2) : `$${marketPrice(n)}`;
+  return Math.abs(n) >= 1 ? usdFixed(n, 2) : inDollars(marketPrice(n));
 }
+/** Digits that must stay as they are, with the sign for dollars where the reader's language puts it. */
+export function inDollars(digits: string): string { return usdFixed(0, 0).replace("0", digits); }
 /** How far, in per cent: "20%", "4.9%", "<0.1%". */
 export function per(n: number | null): string {
   if (n === null || !Number.isFinite(n)) return "—";

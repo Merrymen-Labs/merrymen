@@ -713,7 +713,7 @@ test("propose_trade refuses a registry stock outside the agent's basket: the wor
   const { d, run } = await setup({ directory: wideGrant() });
   const r = await run("propose_trade", { side: "buy", token: AAPL, amount_usdg: 10, idempotency_key: "c1-aapl-01" });
   assert.equal(code(r), "unsupported");
-  assert.match(errorOf(r).message, /registry stock token, but not in the agent's basket, so the worker does not watch it and cannot trade it\. The owner can add it to the basket in Settings/);
+  assert.match(errorOf(r).message, /registry stock token, but not in the agent's basket, so the worker does not watch it and cannot trade it\. The owner can add it to the basket \(“My list” in Settings → What I buy\)/);
   assert.equal((d.raw.prepare("SELECT COUNT(*) AS n FROM mcp_proposals").get() as { n: number }).n, 0);
   // A sell of it is refused the same way (it has left the basket, or never was in it).
   assert.equal(code(await run("propose_trade", { side: "sell", token: AAPL, amount_usdg: 5, idempotency_key: "c1-aapl-02" })), "unsupported");

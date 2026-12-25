@@ -13,7 +13,7 @@ import { Big, Gold, Mist, Plate, Say, Trouble, Why } from "../../kit";
 import { moreOrLess, spentToday } from "../../logic/owner-feed";
 import { useWords } from "../../words";
 import { HOME } from "../home/words";
-import { worthOf } from "../home/worth";
+import { recordedAs, worthOf } from "../home/worth";
 import { Back, Boards, Golds, Line, useAgentName } from "./bits";
 import { Checked } from "./checked";
 import { amount, clock, day, when } from "./figures";
@@ -42,7 +42,7 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
   const worthNow = o.mine?.equity ?? null, empty = who === "own" && dollars === 0 && (worthNow === 0 || (worthNow === null && !!feed && feed.measured === null && feed.landed === 0)), /* practice pays no fee, and is told of none */ noFee = who === "own" && !simulated && !stand?.void && wei === 0n && status?.gasSponsored !== true;
   const energy = who === "own" && status?.energy ? energyView(status.energy, nowMs / 1000) : null, spent = energy && energy.kind !== "none" && energy.spent ? status!.energy!.resetsAt * 1000 : null;
   const number = worth && <Big label={worth.usd === null ? home("worthNone") : say("worth", { usd: usd(worth.usd), name })} roll onPress={() => f.go("/home#holdings")}>{worth.usd === null ? "–" : usd(worth.usd)}</Big>;
-  const about = worth && (worth.under?.kind === "recorded" ? worth.usd === null || worth.under.atMs === null ? home("neverRecorded") : home(worth.under.paper ? "lastPractice" : "lastRecorded", { when: when(worth.under.atMs, nowMs) }) : worth.under?.kind === "cash" ? home("realHere") : worth.under?.kind === "practice" ? <><span>{home("realHere")}</span><br /><span>{home("paper", { label: worth.under.label, usd: usd(worth.under.paper) })}</span></> : say("under", { name }));
+  const about = worth && (worth.under?.kind === "recorded" ? worth.usd === null || worth.under.atMs === null ? home("neverRecorded") : home(recordedAs(worth.under), { when: when(worth.under.atMs, nowMs) }) : worth.under?.kind === "cash" ? home("realHere") : worth.under?.kind === "practice" ? <><span>{home("realHere")}</span><br /><span>{home("paper", { label: worth.under.label, usd: usd(worth.under.paper) })}</span></> : say("under", { name }));
   return <>
     {/* The number stands in the sky where the window is as high as the phone. Where the bars of a browser take their part he and the chest need all of the picture, and the number is the first line of the hill: the stylesheet decides, so that it is right before anything was measured. */}
     {worth && !rest && <InSky className="mny-sky">{number}<p className="mw-air mny-under">{about}</p></InSky>}
@@ -58,6 +58,7 @@ export function Front({ who, more }: { who: Who; more: boolean }) {
         : <>
           {moved?.way === "out" && !mineOut && <Line art="warning">{say.with("left", { time: clock(moved.atMs), usd: <b>{amount(moved.usd)}</b>, stop: <Gold small onPress={() => { seen("left"); f.go("/home#stop"); }}>{say("leftStop")}</Gold> })}</Line>}
           {stand ? <div className="mny-stand"><Say size="m">{stand.say === "ended" && s.atMs !== null ? home("ended", { day: day(s.atMs, nowMs) }) : home(stand.say === "ended" ? "endedSome" : stand.say)}</Say><Why lines={2}>{home(stand.why)}</Why>{stand.act && <Boards><Plate onPress={() => f.go(o.resignHref)}>{home(stand.act === "chain" ? "signChain" : "renew")}</Plate>{stand.act === "fewer" && <Gold small href="/settings#token">{home("fewer")}</Gold>}</Boards>}</div> : null}
+          {!stand && o.autonomy.rule === "sells-only" && <div className="mny-stand"><Say size="m">{home("sellsOnly")}</Say></div>}
           {!stand && empty && <Say size="m">{say("empty")}</Say>}
           <Boards><Plate small href="/deposit">{say("add")}</Plate><Plate small href="/withdraw">{say("out")}</Plate></Boards>
           {moved?.way === "in" && <Line art="coin">{home.with("nCame", { usd: <b>{amount(moved.usd)}</b> })}</Line>}

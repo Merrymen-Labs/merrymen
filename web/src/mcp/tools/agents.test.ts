@@ -1,10 +1,10 @@
 /**
  * get_agent_controls tells an owner where each control lives, and an owner
  * asks for the kill switch in an emergency. So every `where` must name a
- * control that exists: each quoted label and each screen on the path is
- * checked against the web app's source and the Telegram bot's command list,
- * and a label nobody mapped here fails too. A renamed button then fails this
- * test instead of sending an owner to look for one that is not there.
+ * control that exists: the way to it is walked on the drawn pages themselves,
+ * the commands are checked against the Telegram bot's list, and a “label” or an
+ * address nobody walks to here fails too. A renamed button then fails this test
+ * instead of sending an owner to look for one that is not there.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -16,12 +16,13 @@ import { ACCOUNT_A, OWNER_A, SLUG_A, connectAs, installFixtures, makeDeps, makeT
 import { ALL_TOOLS } from "./index";
 import { toolInProfile } from "../server";
 import { AGENT_CONTROLS, AGENT_TOOLS, SETTINGS_CONTROL_HERE, SETTINGS_CONTROL_IN_APP } from "./agents";
+import { MONEY } from "@/world/places/money/words";
+import { SETTINGS } from "@/world/places/settings/words";
+import { WORLD } from "@/world/words-world";
 
 const NOW = 1_800_000_000;
 const ROOT = join(import.meta.dirname, "..", "..", "..", "..");
 const source = (path: string) => readFileSync(join(ROOT, path), "utf8");
-/** JSX spells "&" as "&amp;"; either spelling is the same label on screen. */
-const shows = (text: string, label: string) => text.includes(label) || text.includes(label.replaceAll("&", "&amp;"));
 
 let restore: (() => void) | null = null;
 afterEach(() => { restore?.(); restore = null; resetMetricsForTest(); });
@@ -32,13 +33,21 @@ const where = (control: string) => {
   return c.where;
 };
 
-/** Every label quoted in a `where`, and the file that must show it. */
-const QUOTED: Record<string, string> = {
-  "discard & start over": "web/src/terminal/screens/Wallet.tsx",
-  "allow control commands": "web/src/lib/messages/en.ts",
-  "live trading": "web/src/lib/messages/en.ts",
-  "Edit signed limits": "web/src/terminal/HostedControls.tsx",
-};
+/** The ways the `where`s describe: the address opened, what is pressed there, and the “label” that has to be found in the end. */
+const LIMITS = "limits (per trade, per day, drawdown, expiry)";
+const WALKS: ReadonlyArray<{ control: string; at: string; press?: string[]; finds: string }> = [
+  { control: "kill switch", at: "/home#stop", finds: WORLD.stop },
+  { control: "kill switch", at: "/grant", finds: MONEY.end },
+  { control: "kill switch", at: "/grant", press: [MONEY.end], finds: MONEY.enThrow },
+  { control: "kill switch", at: "/grant#permission-security", finds: MONEY.enThrow },
+  { control: "kill switch", at: "/settings#chatmay", finds: SETTINGS.chatmay_l },
+  { control: "pause / resume", at: "/settings#chatmay", finds: SETTINGS.chatmay_l },
+  { control: "live trading on/off", at: "/settings#real-money", finds: SETTINGS.real_on },
+  { control: LIMITS, at: "/grant", finds: MONEY.pmEdit },
+];
+/** Words between “ and ”, and addresses of the app in brackets. */
+const quoted = (said: string) => [...said.matchAll(/“([^”]+)”/g)].map((m) => m[1]!);
+const addresses = (said: string) => [...said.matchAll(/\((\/[^)\s]+)\)/g)].map((m) => m[1]!);
 
 test("get_agent_controls returns the controls list, and the kill switch is where the web app and Telegram put it", async () => {
   const d = await makeTestDb();
@@ -52,12 +61,13 @@ test("get_agent_controls returns the controls list, and the kill switch is where
   assert.deepEqual((r.structuredContent as { controls: unknown }).controls, [...AGENT_CONTROLS.filter((c) => c.control !== "setting changes"), SETTINGS_CONTROL_IN_APP]);
 
   const kill = where("kill switch");
-  assert.ok(kill.includes("Me → Wallet & permissions (/grant) → 'discard & start over'"), kill);
+  assert.ok(kill.includes(`“${WORLD.stop}”, at the top right of every page (/home#stop)`), kill);
+  assert.ok(kill.includes(`“${MONEY.end}” → “${MONEY.enThrow}” (/grant#permission-security)`), kill);
   // Hosted /kill now removes the stored grant (worker/src/kill-request.ts), so it is named as a kill switch again.
   assert.ok(kill.includes("Telegram /kill, then /confirm"), kill);
   assert.ok(!kill.includes("rather than the Telegram kill command"), kill);
   for (const c of AGENT_CONTROLS) {
-    assert.ok(!/dashboard|→ Stop/.test(c.where), `${c.control}: no invented dashboard or Stop button (${c.where})`);
+    assert.ok(!/dashboard|Merrymen → Me\b|Wallet & permissions|Advanced settings/.test(c.where), `${c.control}: no place of the app before this one (${c.where})`);
   }
 });
 
@@ -124,49 +134,47 @@ test("get_agent_controls never names a tool the connection lacks: on the directo
   }
 });
 
-test("every label a control's `where` quotes is on screen in the web app", () => {
+test("every “label” and every address a control's `where` gives is walked to below", () => {
   for (const c of AGENT_CONTROLS) {
-    const quoted = c.where.split("'").filter((_, i) => i % 2 === 1);
-    for (const label of quoted) {
-      const file = QUOTED[label];
-      assert.ok(file, `${c.control}: '${label}' is mapped to the file that shows it`);
-      assert.ok(shows(source(file), label), `${c.control}: '${label}' is in ${file}`);
-    }
+    const ways = WALKS.filter((w) => w.control === c.control);
+    for (const label of quoted(c.where)) assert.ok(ways.some((w) => w.finds === label), `${c.control}: nobody walks to “${label}”`);
+    for (const at of addresses(c.where)) if (at !== "/settings") assert.ok(ways.some((w) => w.at === at), `${c.control}: nobody opens ${at}`);
   }
 });
 
-test("the screens on each path exist and lead where the text says", () => {
-  const you = source("web/src/terminal/screens/You.tsx");
-  const app = source("web/src/terminal/App.tsx");
-  const wallet = source("web/src/terminal/screens/Wallet.tsx");
-  const walletLogic = source("web/src/world/logic/useSpotGrant.ts");
-  const settings = source("web/src/terminal/screens/Settings.tsx");
-  const en = source("web/src/lib/messages/en.ts");
-  const hosted = source("web/src/terminal/HostedControls.tsx");
+test("the pages each way leads over exist, and what the text names stands there", async () => {
+  const { open } = await import("@/world/stand-in"), { openTestInstall, OWNER_A: signedIn } = await import("@/lib/route-testing");
+  // Settings asks the real route, over a store of its own.
+  const install = await openTestInstall(), settings = await import("@/app/api/settings/route");
+  for (const w of WALKS) {
+    const page = await open(w.at, { session: { hosted: true, address: signedIn }, answer: (url, init) => (url === "/api/settings" && (init?.method ?? "GET") === "GET" ? settings.GET(install.request(url, signedIn)) : null) });
+    try {
+      for (const words of w.press ?? []) await page.tap(new RegExp(`^${words}`));
+      const label = w.finds.replace(/[&]/g, "\\$&"), there = page.find(new RegExp(`^${label}`));
+      assert.ok(there, `${w.control}: at ${w.at}${(w.press ?? []).map((p) => ` → ${p}`).join("")} nothing is called “${w.finds}” in: ${page.text()}`);
+      assert.deepEqual(page.asked().filter((q) => q.url.startsWith("/api/grants")), [], `${w.control}: opening ${w.at} stops nothing by itself`);
+    } finally { await page.done(); }
+  }
+  install.close();
+  // The lantern with the days, top left on every page, leads to the permission; and Settings is a place of the row.
+  const home = await open("/home");
+  try {
+    assert.match(home.container.querySelector('a[href="/grant"]')?.textContent ?? "", /^\d+ days/, "the days that are left, and they lead to the permission");
+    assert.equal(home.find(WORLD.settings)?.getAttribute("href"), "/settings");
+  } finally { await home.done(); }
+});
 
-  // Me → Wallet & permissions opens /grant, whose red discard button deletes the stored grant.
-  assert.ok(shows(you, "<strong>Wallet & permissions</strong>"));
-  assert.ok(app.includes(`onStop={() => {window.location.href="/grant";}}`));
-  assert.ok(shows(wallet, `<button className="btn-kill" style={{ padding: "10px 16px" }} onClick={() => void discard()} disabled={working}>`));
+test("what the two ways to end it do is what the text says", () => {
   // Through /api/grants/discard, which removes it as DELETE /api/grants does and
   // queues the paper reset from it (lib/start-over.ts).
+  const walletLogic = source("web/src/world/logic/useSpotGrant.ts");
   assert.ok(walletLogic.includes(`fetch("/api/grants/discard", { method: "POST", keepalive: true,`), "discard sends one keepalive server request");
   assert.ok(walletLogic.includes(`body: JSON.stringify({ expectedTenant: session?.hosted ? session.address : undefined })`), "discard binds the request to the verified hosted tenant");
   const startOver = source("web/src/app/api/grants/discard/route.ts");
   assert.ok(startOver.includes('remove: () => getGrantStore("spot").remove(tenant)') && startOver.includes('remove: () => removeSelfHostedGrant("spot")'), "on both deployments");
-
-  // Me → Trading limits → Edit signed limits goes to /grant; Me → Settings is /settings.
-  assert.ok(you.includes("<strong>Trading limits</strong>"));
-  assert.ok(hosted.includes(`<a className="flow-primary" href="/grant">Edit signed limits</a>`));
-  assert.ok(you.includes(`href="/settings"`) && you.includes("<strong>Settings</strong>"));
-  assert.ok(settings.includes(`t("settings.label.liveTrading")`) && en.includes(`"settings.label.liveTrading": "live trading"`));
-
-  // Settings → Advanced settings → Telegram controls → allow control commands.
-  assert.ok(settings.includes("<summary>Advanced settings</summary>"));
-  assert.ok(settings.includes(`t("settings.section.telegramControls")`) && en.includes(`"settings.section.telegramControls": "Telegram controls"`));
-  assert.ok(settings.includes(`t("settings.label.allowControlCommands")`));
+  // And both Telegram entries say which switch they need.
   for (const c of AGENT_CONTROLS.filter((x) => x.where.includes("Telegram /"))) {
-    assert.ok(c.where.includes("Settings → Advanced settings → Telegram controls → 'allow control commands'"), `${c.control}: says the Telegram switch it needs`);
+    assert.ok(c.where.includes(`only while “${SETTINGS.chatmay_l}” is on, in Settings → ${SETTINGS.birdsShort}`), `${c.control}: says the Telegram switch it needs`);
   }
 });
 

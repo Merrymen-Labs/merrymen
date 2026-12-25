@@ -5,8 +5,10 @@
  * and, while trading is held, the hold process (hold.ts). Both must ask the
  * same question before a kill and say exactly what a kill did, and the hold
  * process may not import the executor, which pulls in the model and the
- * ledger. So the words live here, and import only who may still be written to.
+ * ledger. So the words live here, and import only who may still be written to
+ * and where the app is.
  */
+import { appLink } from "../app-address";
 import { ownerChatAllowed } from "../owner-chat";
 
 /** How long a parked action waits for /confirm (executor.ts re-exports it). */
@@ -57,7 +59,7 @@ function perpsLine(r: KillResult): string {
   if (r.perps === "not-stopped") return `
 ⚠️ Kill incomplete: your Perps wallet's grant could not be revoked and it may still sign. /kill again.`;
   if (r.perps === "paper-not-stopped") return `
-⚠️ Kill incomplete: your Perps wallet has no grant left, so nothing trades on it, but its practice perpetuals could not be switched off. Switch them off in Settings → Perpetuals before you sign a new permission, or /kill again.`;
+⚠️ Kill incomplete: your Perps wallet has no grant left, so nothing trades on it, but its practice perpetuals could not be switched off. Switch them off in Settings → Perps before you sign a new permission, or /kill again.`;
   if (r.perps === "stopped") return `
 Your Perps wallet's grant is revoked too: it can no longer sign anything.`;
   return "";
@@ -92,6 +94,15 @@ export function killPromptText(hosted: boolean, ttlSec = CONFIRM_TTL_SEC): strin
   );
 }
 
+/**
+ * WHERE A KILL IS FINISHED BY HAND, one address and two words that stand there.
+ * Stop is on every page of the app and takes the stored permission away; this
+ * page has it too, beside the one that also begins again.
+ */
+const END_PAGE = "/grant#permission-security";
+const byHand = (): string =>
+  `open ${appLink(END_PAGE)} and press “Discard &amp; start over”. The red “Stop” at the top right of the app ends it too.`;
+
 /** The answer once /confirm has run the kill. */
 export function killDoneText(r: KillResult): string {
   return robinhoodKillText(r) + solanaLine(r) + perpsLine(r);
@@ -110,7 +121,17 @@ function robinhoodKillText(r: KillResult): string {
       `Fix <code>~/.merrymen/grants/</code> (disk space, permissions), then /kill again.`
     );
   }
-  if (!r.ok) return `nothing to kill: ${r.reason ?? "no grant"}`;
+  if (!r.ok) {
+    // Only a missing grant is "nothing to kill". Any other reason is a kill
+    // that did not happen, and what ends every wallet by hand is named: it is
+    // on that page whether or not there is a Spot permission.
+    const why = r.reason ?? "no grant";
+    if (why === "no grant") return `nothing to kill: ${why}`;
+    return (
+      `⚠️ KILL SWITCH — not confirmed: ${why.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\.$/, "")}.\n` +
+      `End it yourself now: open ${appLink(END_PAGE)} and press “Stop all of mine”.`
+    );
+  }
   // HOSTED: say only what THIS agent did. Nothing was archived. The
   // stored grant is deleted by the server a few seconds later, and the
   // server confirms that itself, because only it knows (KILL_DONE_TEXT,
@@ -120,7 +141,7 @@ function robinhoodKillText(r: KillResult): string {
     return (
       `🛑 KILL SWITCH — this agent's copy of the key is gone, and the band stands down on the next tick. ` +
       `The server is deleting your stored grant now. No ✅ will follow: it goes to the chat that first linked this bot, which is no longer on your list.\n` +
-      `To check, open the dashboard in a few minutes. If a permission is still there, revoke it: Me → Wallet &amp; permissions → discard &amp; start over. ` +
+      `To check, open the app in a few minutes. If a permission is still there, end it yourself: ${byHand()} ` +
       `Your funds stay in your smart account.`
     );
   }
@@ -128,7 +149,7 @@ function robinhoodKillText(r: KillResult): string {
     return (
       `🛑 KILL SWITCH — this agent's copy of the key is gone, and the band stands down on the next tick. ` +
       `The server is deleting your stored grant now; you'll get a ✅ in the owner chat when it's done.\n` +
-      `No ✅ within a few minutes? Revoke it in the dashboard: Me → Wallet &amp; permissions → discard &amp; start over. ` +
+      `No ✅ within a few minutes? End it yourself: ${byHand()} ` +
       `Your funds stay in your smart account.`
     );
   }
@@ -136,7 +157,7 @@ function robinhoodKillText(r: KillResult): string {
     return (
       `⚠️ KILL SWITCH — only half done. This agent's copy of the key is gone, but I could not record the kill, ` +
       `so the server may hand the key back on its next pass.\n` +
-      `Delete it yourself in the dashboard: Me → Wallet &amp; permissions → discard &amp; start over.`
+      `End it yourself now: ${byHand()}`
     );
   }
   return (
@@ -144,6 +165,6 @@ function robinhoodKillText(r: KillResult): string {
     (r.archived
       ? `Owner key archived to <code>~/.merrymen/grants/</code> — <code>merrymen recover</code> can still sweep the funds.`
       : `⚠️ nothing could be archived — if this account held funds, check ~/.merrymen/grants/ before re-granting.`) +
-    `\nRe-grant in the dashboard to ride again.`
+    `\nSign a new permission in the app (/grant) to ride again.`
   );
 }

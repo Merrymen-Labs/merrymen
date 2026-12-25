@@ -13,6 +13,7 @@ import { tenantOf } from "@/lib/auth";
 import { LOCAL, readOwnAgent, type Asker } from "@/lib/own-agent";
 import { NO_STORE_HEADERS, perRouteLimiter, walletNotSupported } from "@/lib/route-guard";
 import { readCanBuy } from "@/lib/services/can-buy";
+import { PART_MS, tooLate, whileItAnswers } from "@/lib/within";
 
 export const dynamic = "force-dynamic";
 
@@ -32,10 +33,11 @@ export async function GET(req: Request) {
 
   try {
     const now = Math.floor(Date.now() / 1000);
-    return NextResponse.json({ asOf: now, coins: await readCanBuy(await readOwnAgent(asker), coins, now) }, { headers: NO_STORE_HEADERS });
+    const agent = await whileItAnswers(PART_MS, readOwnAgent(asker), tooLate);
+    return NextResponse.json({ asOf: now, coins: await readCanBuy(agent, coins, now) }, { headers: NO_STORE_HEADERS });
   } catch {
     console.warn("[eligible] the records could not be read");
-    return refuse(503, "eligible-unread", "Your agent's permission or records could not be read. Try again.");
+    return refuse(503, "eligible-unread", "Your agent's permission or records could not be read. Try again.", 5);
   }
 }
 

@@ -14,7 +14,7 @@ import type { Proposal } from "@/terminal/chat-controller";
 import { useOwner } from "../frame/frame";
 import { useNow } from "../frame/now";
 import { Address, Gold, Quill, YesCard } from "../kit";
-import { amount as inWords } from "../logic/amount";
+import { amount as inWords, toTheCent } from "../logic/amount";
 import { confirmWith } from "../logic/confirmWith";
 import { readMarket } from "../logic/market-rows";
 import { coinHref } from "../logic/place";
@@ -70,7 +70,7 @@ export function Ask({ p, cmd, quiet }: { p: Proposal; cmd: ChatCommand; quiet: b
   const called = thing && !/^a coin called /.test(thing.called) ? thing.called : thing?.symbol ?? "", coin = called.toUpperCase();
   const all = side === "sell" && (thing?.curve === true || (worth !== null && real && amount >= worth - 0.005));
   const [asked, more] = asTitle(cmd.say(thing ? { ...p.args, symbol: called } : p.args)), english = say("yes") === HOMETALK.yes;
-  const question = side && !real ? say(side === "buy" ? "howMuchBuy" : "howMuchSell", { coin }) : all ? (worth === null ? say("askAllUnread", { coin }) : say("askAll", { coin, worth: inWords(worth) })) : english || !side ? asWritten(asked) : say(side === "buy" ? "askBuy" : "askSell", { coin, amount: inWords(amount) });
+  const question = side && !real ? say(side === "buy" ? "howMuchBuy" : "howMuchSell", { coin }) : all ? (worth === null ? say("askAllUnread", { coin }) : say("askAll", { coin, worth: inWords(worth) })) : english || !side ? asWritten(asked) : say(side === "buy" ? "askBuy" : "askSell", { coin, amount: toTheCent(amount) });
   const rest = side === "sell" ? (english ? asWritten(saleRest(more, whole || all)) : whole || all ? say("fineSell") : `${say("moreThanHeld")} ${say("fineSell")}`) : side === "buy" && !english ? say("fineBuy") : asWritten(more);
   const box = useCardComes(say("cardOpen", { question }), quiet);
 
@@ -81,7 +81,7 @@ export function Ask({ p, cmd, quiet }: { p: Proposal; cmd: ChatCommand; quiet: b
   const lastOrder = useMemo(() => storiesIn(chat.messages).at(-1), [chat.messages]);
   // Two limits hold for what is spent: the one signed for a trade, and the one for an order from here. The lower one is named, because only that amount goes.
   const signed = o.perTrade && o.perTrade > 0 ? o.perTrade : null, overChat = side !== "sell" && real && ceiling !== null && ceiling > 0 && amount > ceiling + 0.004, overSigned = side === "buy" && real && signed !== null && amount > signed + 0.004, over = overSigned && (!overChat || signed < ceiling!) ? "signed" : overChat ? "chat" : null;
-  const again = () => { clockShell.refreshReads("market", "discoveries"); chat.setProposal({ id: p.id, args: { ...p.args } }); }, less = (to: number) => <Gold small onPress={() => ask({ usdgAmount: cents(to) })}>{say("makeIt", { limit: inWords(cents(to)) })}</Gold>;
+  const again = () => { clockShell.refreshReads("market", "discoveries"); chat.setProposal({ id: p.id, args: { ...p.args } }); }, less = (to: number) => <Gold small onPress={() => ask({ usdgAmount: cents(to) })}>{say("makeIt", { limit: toTheCent(cents(to)) })}</Gold>;
   // No amount and no waiting changes anything about these, so then nothing on the card offers one.
   const never: ReactNode = chat.confirming ? null
     : s.kind === "check" || o.recovery ? say("checked")
@@ -92,9 +92,9 @@ export function Ask({ p, cmd, quiet }: { p: Proposal; cmd: ChatCommand; quiet: b
     : kept ? <>{hill(kept[0])} {kept[1] ? <><Gold small href={kept[1][1]}>{hill(kept[1][0])}</Gold> </> : null}<Gold small href="/withdraw">{say("takeOut")}</Gold></>
     : null;
   const dead: ReactNode = chat.confirming || never ? never
-    : open ? (real ? say.with("keepIt", { keep: <Gold small onPress={() => setWriting(null)}>{say("keep", { amount: inWords(amount) })}</Gold> }) : say("noAmount"))
-    : over === "signed" ? say.with("limitSigned", { limit: inWords(signed), less: less(signed!) })
-    : over === "chat" ? say.with("limitBuy", { limit: inWords(ceiling), less: less(ceiling!), raise: <Gold small href="/settings#chatsize">{say("raise")}</Gold> })
+    : open ? (real ? say.with("keepIt", { keep: <Gold small onPress={() => setWriting(null)}>{say("keep", { amount: toTheCent(amount) })}</Gold> }) : say("noAmount"))
+    : over === "signed" ? say.with("limitSigned", { limit: toTheCent(signed), less: less(signed!) })
+    : over === "chat" ? say.with("limitBuy", { limit: toTheCent(ceiling), less: less(ceiling!), raise: <Gold small href="/settings#chatsize">{say("raise")}</Gold> })
     : side === "buy" && thing?.halted ? say("halted")
     : no ? <>{no.say} {no.fix ? <Gold small href={coinHref(thing!.id!)}>{say("openCoin")}</Gold> : null}</>
     : isUnderWay(lastOrder, now) ? say("oneAtATime")
@@ -125,7 +125,7 @@ export function PutAway() { const say = useWords("talk", HOMETALK), { chat } = u
 
 /** Another amount, written by hand. */
 function Another({ value, onChange, most, onAmount }: { value: string; onChange: (v: string) => void; most: number | null; onAmount: (usdg: number) => void }) {
-  const say = useWords("talk", HOMETALK), read = parseAmount(value.trim().replace(/^\$/, ""), CAP_FIELD), [tried, setTried] = useState(false), box = useRef<HTMLDivElement>(null);
+  const say = useWords("talk", HOMETALK), read = parseAmount(value, CAP_FIELD), [tried, setTried] = useState(false), box = useRef<HTMLDivElement>(null);
   // A field that is taken away with the caret still in it tells nobody, and the page would go on as if somebody wrote.
   useLayoutEffect(() => { const el = box.current; return () => { const a = document.activeElement as HTMLElement | null; if (a && el?.contains(a)) a.blur(); }; }, []);
   return <div ref={box} className="t-another"><Quill short autoFocus value={value} onChange={(v) => { setTried(false); onChange(v); }} label={say("amount")} inputMode="decimal" max={12} sendLabel={say("set")} error={tried && !read.ok ? say("amountBad") : undefined} onSend={() => { if (read.ok) onAmount(within(cents(read.value), most)); else setTried(true); }} /></div>;
@@ -160,6 +160,6 @@ function Holding({ thing, read, amount, whole, all, ceiling, choice, writing, on
   return <span className="t-much">
     <span>{say(thing?.held?.old ? "holdsOld" : "holds", { worth: inWords(worth) })}</span>
     <span className="t-much-pick"><Gold small current={all && !writing} onPress={() => onAmount(within(wholeOf(worth), ceiling))}>{say("all")}</Gold> <Gold small current={!all && !writing && amount !== null && Math.abs(amount - half) < 0.005} onPress={() => onAmount(within(half, ceiling))}>{say("half")}</Gold> <Gold small current={writing} onPress={onWrite}>{say("other")}</Gold></span>
-    {writing ? null : limited ? <span>{say.with("limitSell", { limit: inWords(ceiling), amount: inWords(amount), worth: inWords(worth), raise: <Gold small href="/settings#chatsize">{say("raise")}</Gold> })}</span> : all && amount !== null ? <span>{say("allHow", { amount: inWords(amount) })}</span> : null}
+    {writing ? null : limited ? <span>{say.with("limitSell", { limit: toTheCent(ceiling), amount: toTheCent(amount), worth: inWords(worth), raise: <Gold small href="/settings#chatsize">{say("raise")}</Gold> })}</span> : all && amount !== null ? <span>{say("allHow", { amount: toTheCent(amount) })}</span> : null}
   </span>;
 }

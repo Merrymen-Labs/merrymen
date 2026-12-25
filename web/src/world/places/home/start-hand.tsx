@@ -9,7 +9,7 @@ import { Bow, Gold, Hoops, Say } from "../../kit";
 import { START } from "../../logic/stop-words";
 import type { StartAgain } from "../../logic/useStartAgain";
 import { useWords } from "../../words";
-import { readable } from "../first/readable";
+import { faultWords } from "../first/readable";
 import { useMoment } from "../first/signing";
 import { BEHIND, HOOPS } from "../first/view";
 import { FIRST } from "../first/words";
@@ -26,7 +26,7 @@ export function Hand({ it, home }: { it: StartAgain; /** The way back, once it i
     <div className="fi-hoops"><Hoops label={first("hLabel")} steps={HOOPS.map((h, i) => ({ label: label[h], state: i < behind ? "done" : i > behind ? "todo" : left ? "failed" : "now" }))} /></div>
     {left && <>
       <p className="fi-text">{first("hNotStoredWhy")}</p>
-      {error && <p className="fi-text fi-warn" role="alert">{readable(error, first("hSaidNo"))}</p>}
+      {error && <p className="fi-text fi-warn" role="alert">{faultWords(first, error)}</p>}
       <div className="fi-yes"><Bow onDraw={() => void it.retry()}>{first("hAgain")}</Bow></div>
       <p className="home-row"><Gold small href="/grant">{start("page")}</Gold></p>
     </>}

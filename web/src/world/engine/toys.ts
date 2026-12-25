@@ -8,6 +8,8 @@
  * not said that it may (`may`).
  */
 import { Group, Mesh, Vector3 } from "three";
+import { SMALL } from "../voice/small";
+import type { Utter } from "../voice/types";
 import type { Actor, Side } from "./actor";
 import type { ToyName, ToyNews } from "./api";
 import type { Mood } from "./face";
@@ -30,7 +32,7 @@ export type Host = {
   stand(): { at: [number, number, number]; yaw: number }; shot(): Shot; wide(): boolean; calm(): boolean;
   /** The oak is under this finger; and where its crown is. */
   oak(x: number, y: number): boolean; tree(): Vector3 | null;
-  sound(name: string): void; news(n: ToyNews): void; /** Somebody begins: whatever he was doing by himself is over. */ free?(): void; /** He is his own again. */ over(): void; /** The clock on the wall, in seconds: a gesture is as long as it was, however slow the pictures are. */ now?(): number;
+  sound(name: string): void; /** What he lets out himself, without a word: a laugh, a yell. */ voice?(name: Utter): void; news(n: ToyNews): void; /** Somebody begins: whatever he was doing by himself is over. */ free?(): void; /** He is his own again. */ over(): void; /** The clock on the wall, in seconds: a gesture is as long as it was, however slow the pictures are. */ now?(): number;
 };
 type Doing = ToyName | "tired" | "touched";
 const V = new Vector3(), W = new Vector3(), N = new Vector3(), TOP = new Vector3(0, 0.075, 0.02);
@@ -169,8 +171,8 @@ export class Toys {
   }
 
   // ── he has had enough ─────────────────────────────────────────────────
-  private enough(n: ToyName) { const { h, body } = this; this.read.off(); this.loose(); this.what = "tired"; h.news({ toy: n, is: "tired" }); const self = this; if (body.mode === "held") body.fly(0, 0, 0); this.run((function* (): Script { yield () => body.mode !== "air"; yield* self.back(); yield* self.arms(2.4); })()); }
-  private refuse(n: ToyName) { const { h } = this; h.news({ toy: n, is: "no" }); if (h.calm() || this.what) return; this.take(); this.what = "tired"; const self = this; this.run((function* (): Script { yield* self.arms(1.3); })()); }
+  private enough(n: ToyName) { const { h, body } = this; this.read.off(); this.loose(); this.what = "tired"; h.voice?.("nuh"); h.news({ toy: n, is: "tired" }); const self = this; if (body.mode === "held") body.fly(0, 0, 0); this.run((function* (): Script { yield () => body.mode !== "air"; yield* self.back(); yield* self.arms(2.4); })()); }
+  private refuse(n: ToyName) { const { h } = this; h.voice?.("nuh"); h.news({ toy: n, is: "no" }); if (h.calm() || this.what) return; this.take(); this.what = "tired"; const self = this; this.run((function* (): Script { yield* self.arms(1.3); })()); }
   private *arms(secs: number): Script { const me = this.h.me; me.feel("firm"); me.play("fold", { soft: 0.16 }); me.bend("head", -0.06, 0, 0.06); yield secs * 0.45; me.feel("cross"); yield secs * 0.35; me.feel("sly"); yield secs * 0.2; me.bend("head", 0); me.play("idle", { soft: 0.22 }); yield 0.1; }
   /** For whoever wants less movement: a face and one small, slow pose. He stays where he is, and says so instead of crying out. */
   private calmly(n: ToyName) {
@@ -183,7 +185,7 @@ export class Toys {
     else if (n === "clap") { me.feel("bright"); let t = 0; this.calmPull = (k, dt) => { t += dt; me.bend("head", k * 0.075 * (1 - Math.cos(t * 4.2)), 0, k * 0.05 * Math.sin(t * 2.1), 9); }; }
     else if (n === "acorn" || n === "walk") { me.feel(n === "walk" ? "think" : "wonder"); const s = this.h.stage, far = n === "acorn" ? this.h.tree() : null, x = me.root.position.x; this.looks = far ?? new Vector3((this.had && !this.f.led ? this.at.x : x + 0.8) * 1.4, me.root.position.y + 0.1, me.root.position.z - 0.6); me.bend("head", -0.05, clamp((this.looks.x - s.cam.position.x) * 0.12, -0.2, 0.2), 0, w); }
     else { me.feel("sly"); void me.also("fold", "arms", { soft: 0.4 }); me.bend("head", 0, 0, 0.06, w); }
-    tell("on"); this.patience.spend(n, 2, this.t);
+    if (SMALL[n]) this.h.voice?.(SMALL[n]); tell("on"); this.patience.spend(n, 2, this.t);
     this.calmed = (dt) => { left -= dt; this.calmPull?.(clamp((1.9 - left) / 0.5) * clamp(left / 0.4), dt); if (left > 0) return true; this.uncalm(); me.feel("glad"); tell("over"); return false; };
   }
   private calmPull: ((k: number, dt: number) => void) | null = null;
@@ -217,7 +219,7 @@ export class Toys {
     this.run((function* (): Script {
       if (where === "head") { yield* self.bonk(); }
       else {
-        me.feel("shock"); h.sound("cloth"); body.flat.v = -4; if (where === "boots") { me.play("air", { soft: 0.05, from: 0.1, again: true }); body.fly(s * -0.16, 2.35, -0.3); body.tz.v = -s * 1.4; } else { me.play("startle", { soft: 0.05, from: 0.1, speed: 1.3, again: true }); body.fly(-s * 0.5, 1.6, -0.75); }
+        me.feel("shock"); h.sound("cloth"); h.voice?.(where === "boots" ? "oh" : n > 1 ? "huh" : "hm"); body.flat.v = -4; if (where === "boots") { me.play("air", { soft: 0.05, from: 0.1, again: true }); body.fly(s * -0.16, 2.35, -0.3); body.tz.v = -s * 1.4; } else { me.play("startle", { soft: 0.05, from: 0.1, speed: 1.3, again: true }); body.fly(-s * 0.5, 1.6, -0.75); }
         yield () => body.mode !== "air"; self.unlead(); if (where === "boots") me.play("idle", { soft: 0.1 }); me.feel("wonder");
       }
       if (!again) yield 0.16; self.poked = self.t; if (again) { if (self.pokes >= 2) self.catchIt(); else self.hop(self.press() || -s, where); return; }
@@ -226,14 +228,14 @@ export class Toys {
   }
   /** On the head: both hands go there, and he makes himself small. */
   private *bonk(): Script {
-    const { me } = this.h, { body } = this; this.h.sound("wood"); me.feel("hurt"); me.attend.to = 0.2; body.flat.v = 5.5; body.flat.to = 0.05; body.tz.v += -this.press() * 1.2; const c = new Vector3(), from = this.t; me.bend("spine", 0.14, 0, 0, 16); me.bend("neck", 0.1, 0, 0, 16); me.bend("head", 0.16, 0, 0, 16); me.bend("thighL", -0.3, 0, 0, 16); me.bend("shinL", 0.52, 0, 0, 16); me.bend("footL", -0.2, 0, 0, 16); me.bend("thighR", -0.3, 0, 0, 16); me.bend("shinR", 0.52, 0, 0, 16); me.bend("footR", -0.2, 0, 0, 16);
+    const { me } = this.h, { body } = this; this.h.sound("wood"); this.h.voice?.("ow"); me.feel("hurt"); me.attend.to = 0.2; body.flat.v = 5.5; body.flat.to = 0.05; body.tz.v += -this.press() * 1.2; const c = new Vector3(), from = this.t; me.bend("spine", 0.14, 0, 0, 16); me.bend("neck", 0.1, 0, 0, 16); me.bend("head", 0.16, 0, 0, 16); me.bend("thighL", -0.3, 0, 0, 16); me.bend("shinL", 0.52, 0, 0, 16); me.bend("footL", -0.2, 0, 0, 16); me.bend("thighR", -0.3, 0, 0, 16); me.bend("shinR", 0.52, 0, 0, 16); me.bend("footR", -0.2, 0, 0, 16);
     this.live = () => { const rub = Math.sin((this.t - from) * 17) * 0.012; for (const q of ["L", "R"] as const) { const x = q === "L" ? 1 : -1; me.hand(q, me.head.localToWorld(c.set(x * (0.052 + rub * x), 0.168, 0.03)), 1, 26); } };
     yield 0.62; this.live = null; for (const q of ["L", "R"] as const) me.hand(q, null, 1, 11); for (const b of BENT) me.bend(b, 0, 0, 0, 11); body.flat.to = 0; me.attend.to = 1; this.unlead();
   }
   /** The third one in a row he sees coming: his hand is there first. */
   private catchIt() {
     const { me } = this.h, { h, body } = this, side: Side = this.press() < 0 ? "R" : "L", self = this; this.pokes = 0; this.poked = -9; let held = 0, free = !this.f.down; this.read.kept = !free; this.more = this.waiting = () => { free = true; }; this.easy = false; h.news({ toy: "poke", is: "caught" });
-    me.feel("sly"); h.sound("snap"); body.tz.w = body.tx.w = 16; me.play("idle", { soft: 0.12 });
+    me.feel("sly"); h.sound("snap"); h.voice?.("chuckle"); body.tz.w = body.tx.w = 16; me.play("idle", { soft: 0.12 });
     this.live = (dt) => {
       held += dt; const s = this.press(); me.hand(side, W.copy(this.at).setZ(body.p.z + 0.27), 1, 30); if (held > 0.09) me.close(side, 1); body.tz.to = -s * 0.05; body.tx.to = 0.05; me.bend("spine", 0.06, 0, -s * 0.05, 14); me.bend("head", 0.05, 0, s * 0.07); if (held > 0.45) me.feel("proud");
       if (held > (free ? 1.05 : 4)) { this.live = null; this.loose(); this.run((function* (): Script { self.easy = true; me.feel("wink"); self.told(); yield 0.7; me.feel("glad"); yield* self.back(); })()); }
@@ -242,13 +244,13 @@ export class Toys {
 
   // ── stroke ────────────────────────────────────────────────────────────
   private stroke(led: boolean) {
-    const { me } = this.h, { body } = this; let on = 0, off = 0, left = false; this.waiting = () => { left = true; }; this.more = () => { left = false; }; if (me.playing !== "idle") me.play("idle", { soft: 0.2 }); me.feel("sleep"); this.h.sound("cloth");
+    const { me } = this.h, { body } = this; let on = 0, off = 0, left = false, purr = 0.2; this.waiting = () => { left = true; }; this.more = () => { left = false; }; if (me.playing !== "idle") me.play("idle", { soft: 0.2 }); me.feel("sleep"); this.h.sound("cloth");
     if (led) this.lead((t) => { const c = this.crown(); if (t > 3.3) left = true; return N.set(c.x + Math.sin(t * 2.3) * 0.13, c.y + 0.035 - Math.abs(Math.sin(t * 2.3)) * 0.035, c.z + 0.12); });
     this.live = (dt) => {
       const c = this.crown(), s = clamp((this.at.x - c.x) / 0.15, -1, 1), near = !left && (this.f.led || this.over === "head" || Math.hypot(this.at.x - c.x, this.at.y - c.y) < 0.24); if (near) { on += dt; off = 0; } else off += dt;
       if (near) {
         // His head goes where the hand goes, a little late, and pushes up against it.
-        me.attend.to = 0; me.feel("sleep"); const k = clamp(on / 0.5); me.bend("neck", 0.06, 0, -s * 0.13 * k, 6); me.bend("head", 0.09 - Math.abs(s) * 0.03, -s * 0.1 * k, -s * 0.17 * k, 6); me.bend("upperChest", 0.02, 0, -s * 0.05 * k, 5); me.bend("shoulderL", 0, 0, 0.1 * k + s * 0.05, 5); me.bend("shoulderR", 0, 0, -0.1 * k + s * 0.05, 5);
+        me.attend.to = 0; me.feel("sleep"); if ((purr -= dt) < 0) { purr = 3.8; this.h.voice?.("mmm"); } const k = clamp(on / 0.5); me.bend("neck", 0.06, 0, -s * 0.13 * k, 6); me.bend("head", 0.09 - Math.abs(s) * 0.03, -s * 0.1 * k, -s * 0.17 * k, 6); me.bend("upperChest", 0.02, 0, -s * 0.05 * k, 5); me.bend("shoulderL", 0, 0, 0.1 * k + s * 0.05, 5); me.bend("shoulderR", 0, 0, -0.1 * k + s * 0.05, 5);
         body.tz.w = body.tx.w = 5; body.tz.z = 0.8; body.tz.to = -s * 0.035; body.flat.w = 8; body.flat.z = 0.8; body.flat.to = 0.012 + 0.01 * Math.sin(on * 5.2);
       } else if (off > 0.16) {
         // The hand is gone: one eye opens, he looks for it, and his head goes on asking for a moment.
@@ -261,11 +263,11 @@ export class Toys {
 
   // ── tickle ────────────────────────────────────────────────────────────
   private tickle(led: boolean) {
-    const { me } = this.h, { body, h } = this; let k = 0, wob = 0, sum = 0, out = false, low = false, still = 0, next = 0; this.waiting = () => { out = true; }; me.feel("laugh"); if (led) this.lead((t) => { const r = me.root.position; if (t > 2.9) out = true; return N.set(r.x + 0.1 * Math.sin(t * 19) + 0.05, body.floor + 0.6 + 0.05 * Math.sin(t * 7), r.z + 0.17); });
+    const { me } = this.h, { body, h } = this; let k = 0, wob = 0, sum = 0, out = false, low = false, still = 0, next = 0, ha = 0, laughs = 0; this.waiting = () => { out = true; }; me.feel("laugh"); if (led) this.lead((t) => { const r = me.root.position; if (t > 2.9) out = true; return N.set(r.x + 0.1 * Math.sin(t * 19) + 0.05, body.floor + 0.6 + 0.05 * Math.sin(t * 7), r.z + 0.17); });
     if (me.playing !== "idle") me.play("idle", { soft: 0.12 });
     this.live = (dt) => {
       const rate = this.go.length(); still = rate > 0.5 && !out ? 0 : still + dt; k += ((still < 0.14 ? 1 : 0) - k) * (1 - Math.exp(-dt * (still < 0.14 ? 14 : 5))); wob += dt * (15 + 5 * k); if (k > 0.4) sum += dt; const s = this.press() || 1, a = Math.sin(wob), b = Math.sin(wob * 0.71 + 1), near: Side = s < 0 ? "R" : "L", other: Side = s < 0 ? "L" : "R";
-      if (k > 0.25) { me.feel("laugh"); me.face.say.to = 0.35 + 0.55 * Math.abs(Math.sin(wob * 0.42)); if ((next -= dt) < 0) { next = 0.42; h.sound(low ? "cloth" : "rustle"); } }
+      if (k > 0.25) { me.feel("laugh"); me.face.say.to = 0.35 + 0.55 * Math.abs(Math.sin(wob * 0.42)); if ((next -= dt) < 0) { next = 0.42; h.sound(low ? "cloth" : "rustle"); } if ((ha -= dt) < 0) { ha = 1.15; h.voice?.(laughs++ ? "laugh" : "giggle"); } }
       if (!low && sum > 1.35) { low = true; me.play("crouch", { soft: 0.2 }); body.flat.v += 1.6; }
       // He bends away from it, his hands come to fend it off, his knees come up one after the other.
       body.tz.w = body.tx.w = 21; body.tz.z = 0.55; body.tz.to = k * (s * 0.12 + a * 0.05); body.tx.to = k * (0.03 + b * 0.04); body.flat.to = k * 0.03 * (1 + b); body.yawTo = h.stand().yaw - k * s * 0.22;
@@ -287,7 +289,7 @@ export class Toys {
   private pant() { const self = this, { me } = this.h; this.run((function* (): Script { yield* self.breath(); yield* self.back(); me.feel("glad"); })()); }
   /** Both hands on his knees, his back goes up and down, and he looks up at you from below. */
   private *breath(): Script {
-    const { me } = this.h, { body } = this; this.easy = true; me.puff = 1; me.play("idle", { soft: 0.2 }); me.feel("laugh"); const c = new Vector3(), from = this.t; body.flat.w = 11; body.flat.z = 0.7;
+    const { me } = this.h, { body } = this; this.easy = true; me.puff = 1; me.play("idle", { soft: 0.2 }); me.feel("laugh"); const c = new Vector3(), from = this.t; body.flat.w = 11; body.flat.z = 0.7; this.h.voice?.(this.what === "race" ? "pant" : "gasping");
     this.live = () => {
       const t = this.t - from, k = clamp(t / 0.28) * clamp((1.5 - t) / 0.3), b = Math.sin(t * 9.5), r = me.root; r.updateMatrixWorld(); body.flat.to = k * 0.06; me.bend("spine", k * (0.56 + b * 0.07), 0, 0, 11); me.bend("chest", k * (0.26 + b * 0.08), 0, 0, 11); me.bend("neck", -k * 0.3, 0, 0, 11); me.bend("head", -k * (0.5 + b * 0.05), 0, k * 0.08, 11); me.bend("shoulderL", 0, 0, k * (0.1 + b * 0.1), 11); me.bend("shoulderR", 0, 0, -k * (0.1 + b * 0.1), 11);
       for (const q of ["L", "R"] as const) { const x = q === "L" ? 1 : -1; me.bend(`thigh${q}`, -k * 0.46, 0, 0, 11); me.bend(`shin${q}`, k * 0.8, 0, 0, 11); me.bend(`foot${q}`, -k * 0.34, 0, 0, 11); if (k > 0.05) me.hand(q, r.localToWorld(c.set(x * 0.105, -0.19, 0.16)), k, 13); else me.hand(q, null); }
@@ -298,14 +300,14 @@ export class Toys {
   // ── lift and throw ────────────────────────────────────────────────────
   private lift(led: boolean, thrown: boolean) {
     const { me } = this.h, { body, h } = this, wren = me.body.name === "wren"; let t = 0, bored = 0, run = 0, wild = 1, folded = false; body.hang(); this.depth = h.stand().at[2] - 0.05; if (!led) this.ray(this.depth, this.at); this.rel.copy(body.p).sub(this.at).setZ(0); if (led) this.rel.set(0, 0, 0);
-    me.feel("shock"); h.sound("cloth"); me.play("air", { soft: 0.07, from: 0.2 }); this.side = -this.side; const side = this.side;
+    me.feel("shock"); h.sound("cloth"); h.voice?.("whoa"); me.play("air", { soft: 0.07, from: 0.2 }); this.side = -this.side; const side = this.side;
     if (led) { const o = body.p.clone(); this.lead((q) => { const up = clamp(q / 0.5), e = 1 - (1 - up) ** 3; if (q > (thrown ? 1.25 : 3.4)) { this.f.led = false; this.unlead(); this.letGo(thrown ? { x: side * 4.2, y: 2.2 } : null); } const swing = thrown ? (q > 0.8 ? -side * 0.16 + side * ((q - 0.8) / 0.45) ** 2 * 0.5 : -side * 0.16 * clamp((q - 0.4) / 0.4)) : Math.sin(Math.max(0, q - 0.6) * 4.4) * 0.13 * clamp((3 - q) / 0.6); return N.set(o.x + swing, o.y + e * (h.wide() ? 0.42 : 0.3), this.depth); }); }
     this.live = (dt) => {
       t += dt; if (!this.f.led) { if (!this.f.down) { this.letGo(null); return; } /* nobody holds him any more */ this.ray(this.depth, this.at); }
       // The place where he was taken slides up to the finger, so in the end he hangs from it.
       const drag = Math.exp(-dt * 1.4); this.rel.x *= Math.exp(-dt * 7); this.rel.y *= drag; body.pull.copy(this.at).add(this.rel).setZ(this.depth); if (!led) body.pull.y += 0.05; this.keepIn(body.pull); me.tug = { of: wren ? "tip" : "hood", at: T2.copy(body.p).setY(body.p.y + 0.3), much: 0.85 };
       const v = this.body.flying, fast = Math.hypot(v.x, v.y); wild += ((fast > 0.75 || t < 0.9 ? 1 : 0.32) - wild) * (1 - Math.exp(-dt * 5)); bored = fast > 0.75 ? 0 : bored + dt; body.yawTo = clamp(v.x * 0.22, -0.7, 0.7) + 0.12; body.turnBy = 7;
-      if (bored > 2.3 && !folded) { folded = true; void me.also("fold", "arms", { soft: 0.18 }); me.feel("firm"); } if (folded && bored === 0) { folded = false; void me.also(null, "arms", { soft: 0.1 }); me.feel("shock"); }
+      if (bored > 2.3 && !folded) { folded = true; void me.also("fold", "arms", { soft: 0.18 }); me.feel("firm"); h.voice?.("hmm"); } if (folded && bored === 0) { folded = false; void me.also(null, "arms", { soft: 0.1 }); me.feel("shock"); }
       if (!folded) { if (t > 0.55 && fast < 0.75) me.feel(bored > 1.2 ? "cross" : "worry"); else if (t > 0.3 && fast > 1.6) me.feel(v.y > 1 ? "bright" : "shock"); } me.face.say.to = fast > 1.2 || t < 0.4 ? 0.5 : 0;
       // His feet run, though there is nothing under them.
       run += dt * (6 + 13 * wild); const a = Math.sin(run), k = folded ? 0.12 : 0.35 + 0.65 * wild; me.bend("thighL", -0.18 - 0.62 * k * a, 0, 0, 24); me.bend("shinL", 0.3 + 0.75 * k * Math.max(0, Math.sin(run - 0.9)), 0, 0, 24); me.bend("thighR", -0.18 + 0.62 * k * a, 0, 0, 24); me.bend("shinR", 0.3 + 0.75 * k * Math.max(0, -Math.sin(run - 0.9)), 0, 0, 24); me.bend("footL", 0.45, 0, 0, 12); me.bend("footR", 0.45, 0, 0, 12);
@@ -322,7 +324,7 @@ export class Toys {
     if (by) { this.tossed(by); return; }
     this.run((function* (): Script {
       me.feel("shock"); me.play("air", { soft: 0.06 }); body.fly(clamp(v.x, -1.4, 1.4) * 0.6, clamp(v.y, -2, 1.8) * 0.7, 0); yield () => body.mode !== "air";
-      me.play("land", { soft: 0.05, speed: 1.15 }); me.feel(fall > 0.2 ? "hurt" : "wonder"); yield 0.42; me.feel("glad"); body.yawTo = 0.08; yield 0.3; self.told(); yield* self.bow(); yield* self.back(); me.feel("glad"); yield 0.05;
+      me.play("land", { soft: 0.05, speed: 1.15 }); me.feel(fall > 0.2 ? "hurt" : "wonder"); h.voice?.(fall > 0.2 ? "oof" : "huh"); yield 0.42; me.feel("glad"); body.yawTo = 0.08; yield 0.3; self.told(); yield* self.bow(); yield* self.back(); me.feel("glad"); yield 0.05;
     })());
   }
   /** One hand on his chest, and down: no harm done. */
@@ -336,8 +338,8 @@ export class Toys {
     // However hard he is thrown, he comes down where he can still be seen.
     const secs = (vy + Math.sqrt(vy * vy + 2 * 9.5 * high)) / 9.5, half = h.stage.half(0), room = Math.max(0.3, (h.wide() ? half : half * 1.22 + 0.5) - 0.3 - way * (body.p.x - h.shot().at[0])), vx = way * Math.min(clamp(Math.abs(by.x) * 0.42, 1.1, 2.6), (room * 0.66) / Math.max(0.25, secs));
     this.run((function* (): Script {
-      me.feel(over ? "star" : "shock"); me.face.say.to = 0.8; body.yawTo = way * 1.45; body.turnBy = 17; me.play(over ? "flip" : "air", { soft: 0.07, speed: 0.9 }); h.sound("whoosh"); body.fly(vx, vy, -0.1, over ? -way : 0); self.widen(way); yield () => body.mode !== "air"; me.face.say.to = 0;
-      body.yawTo = way * 1.45; me.play("roll", { soft: 0.07, from: over ? 0.34 : 0.22, speed: 1.12 }); me.feel("hurt"); body.slide(way * Math.min(clamp(Math.abs(vx) * 0.34, 0.4, 0.95), room * 0.34), 0.95); body.yawTo = way * 1.45; h.sound("rustle"); yield 0.16; self.puff(5, 0.22); h.sound("thud"); yield 0.3; self.puff(4, 0.16); yield 0.4; me.feel("cross");
+      me.feel(over ? "star" : "shock"); me.face.say.to = 0.8; body.yawTo = way * 1.45; body.turnBy = 17; me.play(over ? "flip" : "air", { soft: 0.07, speed: 0.9 }); h.sound("whoosh"); h.voice?.("yell"); body.fly(vx, vy, -0.1, over ? -way : 0); self.widen(way); yield () => body.mode !== "air"; me.face.say.to = 0;
+      body.yawTo = way * 1.45; me.play("roll", { soft: 0.07, from: over ? 0.34 : 0.22, speed: 1.12 }); me.feel("hurt"); body.slide(way * Math.min(clamp(Math.abs(vx) * 0.34, 0.4, 0.95), room * 0.34), 0.95); body.yawTo = way * 1.45; h.sound("rustle"); yield 0.16; self.puff(5, 0.22); h.sound("thud"); h.voice?.("oof"); yield 0.3; self.puff(4, 0.16); yield 0.4; me.feel("cross");
       yield 0.12; yield* self.brushOff(way); self.told(); yield* self.back(); me.feel("glad"); yield 0.1;
     })());
   }
@@ -354,16 +356,16 @@ export class Toys {
 
   /** Him you cannot lift. He takes your finger and lifts that instead: for whoever holds on, the whole country sinks. */
   private lifted(led: boolean) {
-    const { me } = this.h, { body, h } = this, s = h.shot(), self = this; let t = 0, out = false, up = 0; this.what = "lift"; this.waiting = this.more = () => { out = true; }; if (led) { this.led.set(body.p.x + 0.12, body.floor + 0.7, body.p.z + 0.2); this.lead(); } else this.ray(body.p.z + 0.2, this.at); const from = this.at.clone(), side: Side = this.press() < 0 ? "R" : "L";
-    me.feel("wonder"); me.play("idle", { soft: 0.12 }); h.sound("cloth"); this.moved = true; const other: Side = side === "L" ? "R" : "L";
+    const { me } = this.h, { body, h } = this, s = h.shot(), self = this; let t = 0, out = false, up = 0, heaved = false; this.what = "lift"; this.waiting = this.more = () => { out = true; }; if (led) { this.led.set(body.p.x + 0.12, body.floor + 0.7, body.p.z + 0.2); this.lead(); } else this.ray(body.p.z + 0.2, this.at); const from = this.at.clone(), side: Side = this.press() < 0 ? "R" : "L";
+    me.feel("wonder"); me.play("idle", { soft: 0.12 }); h.sound("cloth"); h.voice?.("hm"); this.moved = true; const other: Side = side === "L" ? "R" : "L";
     this.live = (dt) => {
       t += dt; const reach = 0.5 + body.floor + 0.66; if (!led) this.ray(body.p.z + 0.2, this.at);
       // First he only stands there and looks at what is pulling at him. Then he takes it, bends his knees, and up it goes.
       if (t < 0.4) { body.flat.to = -0.02; me.bend("spine", -0.05); return; }
       const e = clamp((t - 0.75) / 0.6), k = e * e * (3 - 2 * e), most = clamp(reach - (this.at.y - up), 0, 0.36); up = led ? 0 : most * k; if (led) this.led.set(from.x - (from.x - body.p.x) * 0.3 * k, from.y + k * 0.42, from.z); else if (k > 0) h.stage.look({ ...s, at: [s.at[0], s.at[1] + up, s.at[2]], eager: 12 });
       me.hand(side, W.copy(led ? this.led : this.at).setZ(body.p.z + 0.2), 1, 24); if (t > 0.5) me.close(side, 1); if (t < 0.75) { body.flat.to = 0.075; me.feel("sly"); me.bend("spine", 0.14, 0, 0, 12); me.bend("thighL", -0.3, 0, 0, 12); me.bend("shinL", 0.52, 0, 0, 12); me.bend("thighR", -0.3, 0, 0, 12); me.bend("shinR", 0.52, 0, 0, 12); return; }
-      if (k < 0.1) h.sound("whoosh"); body.flat.to = -0.03 * k; for (const b of ["thighL", "shinL", "thighR", "shinR"] as const) me.bend(b, 0, 0, 0, 12); me.bend("spine", -0.1 * k, 0, 0, 9); me.bend("head", -0.2 * k, 0, 0, 9); me.feel(k > 0.9 ? "proud" : "firm"); if (k > 0.5) me.hand(other, me.root.localToWorld(V.set(other === "L" ? 0.13 : -0.13, 0.02, 0.05)), 1, 10);
-      if (t > (out || led ? 2.3 : 6)) { this.loose(); this.run((function* (): Script { me.feel("wink"); self.told(); yield* self.back(); me.feel("proud"); yield 0.5; me.feel("glad"); })()); }
+      if (!heaved) { heaved = true; h.sound("whoosh"); h.voice?.("strain"); } body.flat.to = -0.03 * k; for (const b of ["thighL", "shinL", "thighR", "shinR"] as const) me.bend(b, 0, 0, 0, 12); me.bend("spine", -0.1 * k, 0, 0, 9); me.bend("head", -0.2 * k, 0, 0, 9); me.feel(k > 0.9 ? "proud" : "firm"); if (k > 0.5) me.hand(other, me.root.localToWorld(V.set(other === "L" ? 0.13 : -0.13, 0.02, 0.05)), 1, 10);
+      if (t > (out || led ? 2.3 : 6)) { this.loose(); this.run((function* (): Script { me.feel("wink"); h.voice?.("chuckle"); self.told(); yield* self.back(); me.feel("proud"); yield 0.5; me.feel("glad"); })()); }
     };
   }
 

@@ -25,6 +25,7 @@ import { CHAT_COMMANDS, commandFor, type CommandArg } from "@/lib/chat-commands"
 import { Framed, OwnerIs } from "../world/frame/frame";
 import { NowIs } from "../world/frame/now";
 import { plain } from "../world/kit/touch";
+import { saysOf } from "../world/logic/command-words";
 import { asTitle } from "../world/parts/order-facts";
 import { OrderCard } from "../world/parts/order";
 import { Speak } from "../world/words";
@@ -67,10 +68,10 @@ const argsFor = (id: string): Record<string, CommandArg> => {
 };
 
 describe("the words on the card are ours", () => {
-  it("every command there is is asked for in the registry's own sentence, and what a mind wrote beside it is not drawn", async () => {
+  it("every command there is is asked for in the registry's own sentence, with the names the pages have now, and what a mind wrote beside it is not drawn", async () => {
     const wrote = "Nothing much, just press it";
     for (const c of CHAT_COMMANDS) {
-      const args = argsFor(c.id), sentence = c.say(args);
+      const args = argsFor(c.id), sentence = saysOf(c, args);
       await draw({ id: c.id, args: { ...args, say: wrote, text: wrote, label: wrote, description: wrote } });
       assert.ok(!text().includes(wrote), `${c.id}: ${text()}`);
       const [title] = asTitle(sentence), place = ui.container.querySelector(".t-place");

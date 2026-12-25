@@ -42,9 +42,10 @@
  *
  * NO ANONYMOUS ROW. A signed-out visitor has no tenant and therefore no row.
  * That is not a gap to paper over with a synthetic id — it is the honest limit
- * of a server-side flag, and the component treats `localStorage` as the layer
- * that is always present. See `web/src/terminal/FirstVisit.tsx`, which asks both
- * and treats EITHER saying "done" as done.
+ * of a server-side flag, and the app that asks treats its own memory as the
+ * layer that is always present. See `ios-native/Sources/TourProgress.swift`,
+ * which asks both and treats EITHER saying "done" as done. The web's own tour
+ * never begins by itself and does not ask here (tour-version.ts).
  */
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";

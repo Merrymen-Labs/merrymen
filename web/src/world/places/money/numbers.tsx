@@ -4,7 +4,7 @@ import { parseAmount } from "@/lib/parse-amount";
 import { Arrow, Gold, Why } from "../../kit";
 import { CAP_FIELDS } from "../../logic/grant-presets";
 import { useWords } from "../../words";
-import { amount } from "./figures";
+import { toTheCent } from "./figures";
 import type { SpotGrant } from "./spot";
 import { MONEY } from "./words";
 
@@ -19,7 +19,7 @@ export const CAPS: Record<Cap, { label: keyof typeof MONEY; keeps: keyof typeof 
 };
 /** A limit as it stands in a sentence. */
 export function capText(k: Cap, n: number, say: Say_): string {
-  return k === "perTradeUsdg" || k === "dailyUsdg" ? amount(n) : k === "expiryDays" ? (n === 1 ? say("rnDay1") : say("rnDays", { n })) : k === "maxDrawdownPct" ? say("rnPct", { n }) : String(n);
+  return k === "perTradeUsdg" || k === "dailyUsdg" ? toTheCent(n) : k === "expiryDays" ? (n === 1 ? say("rnDay1") : say("rnDays", { n })) : k === "maxDrawdownPct" ? say("rnPct", { n }) : String(n);
 }
 /** What a field says right now. Null: nothing that could be signed. */
 export const capNow = (g: Pick<SpotGrant, "capShown">, k: Cap): number | null => { const r = parseAmount(g.capShown(k), CAP_FIELDS[k]); return r.ok ? r.value : null; };

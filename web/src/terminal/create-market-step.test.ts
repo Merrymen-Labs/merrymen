@@ -86,7 +86,7 @@ describe("a coin named in the wizard is covered by the first signature", () => {
   });
 
   it("so whoever names one on the first visit signs once, for what they saved", () => coins(["TSLA"], async (p) => {
-    await add(p, COIN); await p.press(say("oKeep")); assert.ok(p.text().includes("Tesla, TEST"), `the deal names it before anybody signs: ${p.text()}`); assert.deepEqual(p.asked(), []);
+    await add(p, COIN); await p.press(say("oKeep")); assert.ok(p.text().includes("It buys Tesla and TEST."), `the deal names it before anybody signs: ${p.text()}`); assert.deepEqual(p.asked(), []);
     await p.press("Let Moss trade real money"); await settle(20); const [put, ...more] = p.asked(); assert.deepEqual(more, []); const { customTokens, basketSymbols } = put!.body as { customTokens: unknown; basketSymbols: string[] };
     assert.deepEqual(customTokens, [COIN]); assert.deepEqual([...basketSymbols].sort(), ["TEST", "TSLA"]); assert.equal(hand.signed.length, 1); assert.deepEqual(hand.signed[0]!.extraTokens, [COIN]);
   }));

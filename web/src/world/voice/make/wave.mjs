@@ -1,6 +1,6 @@
 // Everything we do to a sound with numbers: read it, measure it, clean it, write it. No packages; ffmpeg only
-// opens and writes the files. Nobody who made these files could hear them, so what is said about a recording
-// in NOTES.md comes from here.
+// opens and writes the files. Nobody who made these files could hear them, so what the list says about a
+// recording comes from here.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

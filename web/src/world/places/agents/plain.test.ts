@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { performanceOf } from "@/terminal/agent-performance";
 import type { ProfileAgent } from "@/terminal/profile-view";
-import { statsParts } from "@/terminal/profile-view";
+import { CHART_WINDOWS, statsParts, thesisOfHow } from "@/terminal/profile-view";
 import { HISTORY_WORDS, returnNotes } from "../../logic/useAgentProfile";
 import { bookWords } from "../../logic/useBookSwitch";
-import { plain, plainAll } from "./plain";
+import { sayOf } from "../../words";
+import * as profile from "./plain";
+import { AGENTS } from "./words";
+
+const say = sayOf(AGENTS), plain = (s: string) => profile.plain(s, say), plainAll = (s: string) => profile.plainAll(s, say);
 
 const OLD = /\b(paper|gas|gasless|equity|capital|contributed|accounting|epoch|P&L|portfolio|reconcil\w*|Chart:)\b|—/i;
 const agent = (o: Record<string, unknown>, p: Record<string, unknown> | null = {}) => ({ slug: "a", name: "A", mode: "live", landed: 1, ...o, ...(p ? { performance: { book: "live", equityUsdg: 10, equityAt: 1_700_000_000, pnlUsdg: 1, pnlBps: 100, pnlAt: 1_700_000_000, publicBook: true, gasComplete: true, held: false, fills: 3, fillsAtMark: 3, lastFillAt: null, funded: true, valuation: "current", ...p } } : {}) }) as unknown as ProfileAgent;
@@ -16,10 +20,23 @@ test("nothing on a profile is said in the old words", () => {
   for (const w of Object.values(HISTORY_WORDS)) assert.doesNotMatch(plain(w), OLD);
   for (const w of statsParts({ tradeCount: 9, tradeCountFloor: true, avgHoldSec: 7000, joinedAt: 1_700_000_000, paper: true, gasless: false }).concat(statsParts({ tradeCount: 1, tradeCountFloor: false, avgHoldSec: null, joinedAt: null, paper: false, gasless: true }))) assert.doesNotMatch(plain(w), OLD);
 });
+test("network fees that could not be read are said to be so, never as nothing paid", () => {
+  const open = agent({ publicBook: true, gas: { usdg: null, unpricedTrades: 0 } }), notes = returnNotes(open, performanceOf(open, 1_700_000_100)).map(plain);
+  assert.deepEqual(notes, ["Its network fees could not be read just now."]);
+  // A book that keeps its dollars to itself has no such figure to begin with, and says nothing of it.
+  const closed = agent({ publicBook: false, gas: { usdg: null, unpricedTrades: 0 } }); assert.deepEqual(returnNotes(closed, performanceOf(closed, 1_700_000_100)), []);
+});
 test("figures and times come through untouched", () => {
   assert.equal(plain("Recorded gas cost this accounting period: $0.21. 2 trades had gas we could not price; this is not the full cost."), "Network fees on record: $0.21. 2 trades had fees we could not price, so this is not all of it.");
   assert.equal(plain("Chart: time-weighted return over the last 7 days, adjusted for deposits and withdrawals."), "The land is its return over the last 7 days, with money put in and taken out left aside.");
   assert.equal(plain("1,204+ paper trades"), "1,204+ practice trades"); assert.equal(plain("avg hold 7h 12m"), "holds for about 7h\u00a012m");
+});
+test("how it goes about it, over which time and what it keeps to itself are said in the words of this place, and read in English as before", () => {
+  const all = [...(["steady-basket", "weekend-gap", "even-keel", "dip-hunter", "trencher"] as const).map((id) => thesisOfHow({ kind: "strategy", name: id })), thesisOfHow({ kind: "model", model: null, provider: null }), thesisOfHow({ kind: "model", model: "glm-5", provider: "Groq" })].filter(Boolean);
+  assert.ok(all.length >= 6, String(all.length)); const known = Object.values(AGENTS) as string[]; const marked = sayOf(Object.fromEntries(Object.keys(AGENTS).map((k) => [k, `<${k}>`])) as unknown as typeof AGENTS);
+  for (const s of all) { assert.match(profile.plain(s, marked), /^<how\w+>$/, s); if (!/ via /.test(s)) /* Whether a sale goes through is for the market to say: here it is tried. */ assert.equal(plain(s), s.replace("it follows", "it watches").replace("leaves the moment one condition breaks", "tries to sell when one condition breaks")); }
+  assert.equal(plain("Reads the market and decides each trade with glm-5 via Groq."), "Reads the market and decides each trade with glm-5, by way of Groq."); assert.ok(known.includes(plain("This agent keeps its positions private.")));
+  for (const w of CHART_WINDOWS) assert.match(profile.plain(`This agent's history is shorter than ${w.words}.`, sayOf({ ...AGENTS, pshorter: "<{time}>", over24H: "a", over7D: "b", over30D: "c", overALL: "d" } as unknown as typeof AGENTS)), /^<[abcd]>$/, w.words);
 });
 test("a sentence nobody foresaw is shown as it came", () => { assert.equal(plain("Something new."), "Something new."); });
 test("what an open book shows is said whole in the words of this place, whichever way it stands", () => {

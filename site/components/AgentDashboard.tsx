@@ -88,8 +88,8 @@ export function AgentDashboard() {
       const msg = e instanceof Error ? e.message : String(e);
       setError(
         msg.includes("timed out") || msg.includes("abort")
-          ? "The explorer didn't answer in time. That happens on accounts holding thousands of airdropped tokens — try again, or check it on the explorer directly."
-          : `Couldn't read the chain — ${msg}`,
+          ? "The explorer didn't answer in time. That happens with accounts that hold thousands of coins nobody asked for. Try again, or look at the account on the explorer itself."
+          : `Couldn't read the chain: ${msg}`,
       );
       setState("error");
     }
@@ -100,7 +100,7 @@ export function AgentDashboard() {
       e.preventDefault();
       const addr = address.trim();
       if (!isAddress(addr)) {
-        setError("That isn't a valid address — it should be 0x followed by 40 hex characters.");
+        setError("That isn't an address. It should be 0x followed by 40 characters.");
         setState("error");
         return;
       }
@@ -123,145 +123,128 @@ export function AgentDashboard() {
   const gasEth = snap ? Number(snap.gasWei) / 1e18 : 0;
 
   return (
-    <div className="dash">
-      <form className="dash-form" onSubmit={submit}>
+    <>
+      <form className="ask" onSubmit={submit}>
         <label className="sr-only" htmlFor="agent-address">
-          Smart-account address
+          Address of the agent&apos;s account
         </label>
         <input
           id="agent-address"
-          className="beta-input"
+          className="field"
           value={address}
           onChange={(e) => {
             setAddress(e.target.value);
             if (state === "error") setState("idle");
           }}
-          placeholder="0x… your merryman's smart-account address"
+          placeholder="0x… the address of its account"
           spellCheck={false}
           autoComplete="off"
           aria-invalid={state === "error"}
         />
-        <button className="btn btn-primary has-box" type="submit" disabled={state === "loading"}>
+        <button className="board" type="submit" disabled={state === "loading"}>
           {state === "loading" ? "Reading…" : "Show me"}
         </button>
       </form>
 
       {state === "error" && error && (
-        <p className="dash-error" role="alert">
+        <p className="wrong" role="alert">
           {error}
         </p>
       )}
 
       {showing && state !== "error" && (
-        <p className="dash-sub">
-          Reading{" "}
-          <a className="link" href={`${EXPLORER}/address/${showing}`} target="_blank" rel="noreferrer">
+        <p className="state">
+          <span className={`dot dot-${state === "loading" ? "loading" : "live"}`} aria-hidden />
+          Read straight from Robinhood Chain:{" "}
+          <a href={`${EXPLORER}/address/${showing}`} target="_blank" rel="noreferrer">
             {showing.slice(0, 10)}…{showing.slice(-8)}
-          </a>{" "}
-          straight from Robinhood Chain. Nothing here passes through a server of ours.
+          </a>
         </p>
       )}
 
       {snap && state === "ready" && (
         <>
-          <div className="dash-top">
-            <div className="dash-figure">
-              <div className="dash-label">holding</div>
-              <div className="dash-big">
-                {formatUsd(p!.pricedUsd)} <span className="dash-unit">USD</span>
-              </div>
-              {/* An unpriced token is not a worthless one, and folding it in at
-                  zero would report a smaller portfolio than the account has. */}
-              {p!.unpricedCount > 0 && (
-                <div className="dash-note">
-                  plus {p!.unpricedCount} token{p!.unpricedCount === 1 ? "" : "s"} the explorer has no
-                  price for — not counted above, not worth nothing
-                </div>
-              )}
+          <div className="sheet">
+            <div>It holds</div>
+            <div className="dash-big">
+              {formatUsd(p!.pricedUsd)} <span className="dash-unit">USD</span>
             </div>
-
-            <div className="dash-chips">
-              <span className={`dash-chip ${snap.deployed ? "" : "dash-chip-warn"}`}>
-                {snap.deployed ? "account deployed" : "not deployed yet"}
-              </span>
-              <span className={`dash-chip ${gasEth === 0 ? "dash-chip-warn" : ""}`}>
-                {gasEth.toFixed(6)} ETH for gas
-              </span>
-            </div>
-          </div>
-
-          {/* Deployment and gas are the two states that look like "broken agent"
-              and are actually "hasn't started" and "can't pay". Worth naming. */}
-          {!snap.deployed && (
-            <p className="dash-hint">
-              This address has no contract code yet. For a smart account that means it has never
-              executed an operation — normal before the first trade. It also looks identical to an
-              ordinary wallet address, so if you expected activity here, check you copied the{" "}
-              <strong>smart account</strong> rather than the owner address.
+            {/* An unpriced token is not a worthless one, and folding it in at
+                zero would report a smaller portfolio than the account has. */}
+            {p!.unpricedCount > 0 && (
+              <p className="small">
+                And {p!.unpricedCount} coin{p!.unpricedCount === 1 ? "" : "s"} the explorer has no
+                price for. They are not in the sum, which does not mean that they are worth nothing.
+              </p>
+            )}
+            <p className="small">
+              {snap.deployed ? "The account is on the chain" : "The account is not on the chain yet"}, with{" "}
+              {gasEth.toFixed(6)} ETH for fees.
             </p>
-          )}
-          {snap.deployed && gasEth === 0 && (
-            <p className="dash-hint">
-              No ETH here. A smart account pays for its own transactions, so it cannot trade — or be
-              swept — until someone sends it a little gas.
-            </p>
-          )}
-
-          <div className="dash-table-wrap">
-            <table className="dash-table">
+            <table>
               <thead>
                 <tr>
-                  <th>token</th>
-                  <th className="num">amount</th>
-                  <th className="num">value</th>
+                  <th scope="col">coin</th>
+                  <th scope="col" className="num">amount</th>
+                  <th scope="col" className="num">value</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={3} className="dash-empty">
-                      No tokens in this account.
-                    </td>
+                    <td colSpan={3}>No coins in this account.</td>
                   </tr>
                 )}
                 {rows.map((h) => (
                   <tr key={h.token}>
                     <td>
-                      <a
-                        className="link"
-                        href={`${EXPLORER}/token/${h.token}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
+                      <a href={`${EXPLORER}/token/${h.token}`} target="_blank" rel="noreferrer">
                         {h.symbol}
                       </a>
                     </td>
                     <td className="num">{formatAmount(h.amount, h.decimals)}</td>
-                    <td className="num">{h.usd === null ? <span className="dash-dim">no price</span> : formatUsd(h.usd)}</td>
+                    <td className="num">{h.usd === null ? "no price" : formatUsd(h.usd)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
 
+          {/* Deployment and gas are the two states that look like "broken agent"
+              and are actually "hasn't started" and "can't pay". Worth naming. */}
+          {!snap.deployed && (
+            <p>
+              Nobody has used this account yet: there is no contract at its address so far. That is
+              normal before the first trade. An ordinary wallet looks the same, so if you expected
+              something here, check that you copied the address of the <strong>account</strong> and
+              not that of your own wallet.
+            </p>
+          )}
+          {snap.deployed && gasEth === 0 && (
+            <p>
+              There is no ETH here. The account pays for its own transactions, so it can neither
+              trade nor be emptied until somebody sends it a little ETH.
+            </p>
+          )}
+
           {hidden > 0 && (
-            <p className="dash-note">
-              {hidden} smaller holding{hidden === 1 ? "" : "s"} not shown — almost always airdropped
-              spam. All of them are on{" "}
-              <a className="link" href={`${EXPLORER}/address/${showing}`} target="_blank" rel="noreferrer">
+            <p className="small">
+              {hidden} smaller holding{hidden === 1 ? " is" : "s are"} not shown, almost always coins
+              nobody asked for. All of them are on{" "}
+              <a href={`${EXPLORER}/address/${showing}`} target="_blank" rel="noreferrer">
                 the explorer
               </a>
               .
             </p>
           )}
 
-          <p className="dash-note">
-            Prices come from the explorer, not from us, and a thin token&apos;s quoted rate can be far
-            from what it would actually sell for. This is what the account holds — for what your
-            agent <em>decided</em>, including the trades its caps refused, open your own dashboard.
+          <p className="small">
+            Prices come from the explorer, not from us, and what it says about a coin that is rarely
+            traded can be far from what it would really sell for. This is what the account holds. What
+            your agent <em>decided</em>, and what its limits refused, stand in your own app.
           </p>
         </>
       )}
-    </div>
+    </>
   );
 }

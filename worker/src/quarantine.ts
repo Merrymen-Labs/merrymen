@@ -104,11 +104,11 @@ export function scoutAllows(
   if (!limits.enabled) {
     return {
       ok: false,
-      reason: "scout mode is off — this token can't be priced, and buying what can't be priced is opt-in",
+      reason: "“Coins nobody can price” is off in Settings → New coins — this token can't be priced, and buying what can't be priced is opt-in",
     };
   }
   if (limits.budgetUsdg <= 0n) {
-    return { ok: false, reason: "scout budget is 0 — set one in /settings before buying unpriceable tokens" };
+    return { ok: false, reason: "“Budget for coins nobody can price” is 0 — set it in Settings → New coins before buying unpriceable tokens" };
   }
   if (args.spendUsdg <= 0n) return { ok: false, reason: "nothing to spend" };
 
@@ -116,14 +116,14 @@ export function scoutAllows(
   if (perToken > limits.perTokenUsdg) {
     return {
       ok: false,
-      reason: `would put ${fmt(perToken)} into one unpriceable token, over the ${fmt(limits.perTokenUsdg)} per-token scout cap`,
+      reason: `would put ${fmt(perToken)} into one unpriceable token, over the ${fmt(limits.perTokenUsdg)} for one coin nobody can price`,
     };
   }
   const total = args.quarantinedUsdg + args.spendUsdg;
   if (total > limits.budgetUsdg) {
     return {
       ok: false,
-      reason: `would take unpriceable holdings to ${fmt(total)}, over the ${fmt(limits.budgetUsdg)} scout budget`,
+      reason: `would take unpriceable holdings to ${fmt(total)}, over the ${fmt(limits.budgetUsdg)} budget for coins nobody can price`,
     };
   }
   return { ok: true };

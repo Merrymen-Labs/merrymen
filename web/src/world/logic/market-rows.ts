@@ -64,6 +64,8 @@ export interface CoinRow extends MarketRow {
   kind: "coin";
   /** It left its launch curve for a real pool. */
   graduated: boolean;
+  /** Where it is traded, as the index names it. Null: it did not say. */
+  venue: string | null;
   /** What the scout wrote. "An opinion, not a trade." Null: look at `Market.scout` before saying that it passed. */
   opinion: { conviction: number | null; reason: string } | null;
 }
@@ -220,6 +222,11 @@ function coinOfPair(name: unknown): string | null {
   return plain && bar > 0 ? plain.slice(0, bar) : plain;
 }
 
+/** "uniswap-v3-robinhood" is Uniswap v3. A name nobody here chose, so it is short and plain. */
+function venueOf(v: unknown): string | null {
+  const name = plainName(v)?.replace(/-robinhood$/i, "").replace(/[-_]+/g, " ").trim().slice(0, 24).trim(); return name ? name[0]!.toUpperCase() + name.slice(1) : null;
+}
+
 const STOCK_IDS = new Set(STOCK_TOKENS.map((t) => t.address.toLowerCase()));
 
 function coinsOf(body: Raw): CoinRow[] {
@@ -234,7 +241,7 @@ function coinsOf(body: Raw): CoinRow[] {
       priceUsd: num(r.priceUsd), fdvUsd: num(r.fdvUsd), poolUsd: num(r.reserveUsd), onCurve: r.onCurve === true,
       bornAtMs: atMs !== null && days !== null ? Math.round(atMs - days * 86_400_000) : null,
       spans: spansOf(r.buckets), sharedName: null,
-      graduated: r.graduated === true, opinion: reason ? { conviction: num(verdict?.conviction), reason } : null,
+      graduated: r.graduated === true, venue: venueOf(r.venue), opinion: reason ? { conviction: num(verdict?.conviction), reason } : null,
     }];
   });
 }

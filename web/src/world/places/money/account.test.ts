@@ -104,10 +104,10 @@ describe("bringing back an old wallet", () => {
       await p.tap(CONSENT.realFunds); await p.tap("Bring it back"); assert.deepEqual(signing.did, ["look 4663"]); await p.tap(restoreConsent([4663])); await settle(6); assert.deepEqual(signing.did, ["look 4663"], "a tick draws nothing");
     });
   });
-  it("one bow: the fee, the stop, the end of the old one, the new one, in that order and once", async () => {
+  it("one bow: the fee, the trial of the new one, the stop, the end of the old one, the new one, in that order and once", async () => {
     when(LOOK); await clear(async (p) => {
       await opened(p); await p.tap(CONSENT.realFunds); await p.tap(restoreConsent([4663])); const bow = p.find("Bring it back")!; await p.tap("Bring it back"); await act(async () => { bow.click(); bow.click(); }); await settle(14);
-      assert.deepEqual(signing.did.filter((d) => d !== "look 4663"), ["fee 4663", "stop", "end 4663", "make"]); assert.equal(signing.made.length, 1); assert.equal(signing.made[0]!.chainId, 4663); has(p, "It is back."); noKey(p); assert.equal(p.find("Your permission")?.getAttribute("href"), "/grant");
+      assert.deepEqual(signing.did.filter((d) => d !== "look 4663"), ["fee 4663", "trial", "stop", "end 4663", "make"]); assert.equal(signing.made.length, 1); assert.equal(signing.made[0]!.chainId, 4663); has(p, "It is back."); noKey(p); assert.equal(p.find("Your permission")?.getAttribute("href"), "/grant");
       assert.ok(!JSON.stringify(p.sent).includes(KEY.slice(2, 12)), "the key never leaves");
     });
   });

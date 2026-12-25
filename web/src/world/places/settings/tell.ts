@@ -26,6 +26,8 @@ export interface Facts {
   /** Merrymen's lock on real money: open, shut, or not read. */
   theirs: boolean | null;
   telegram: TelegramRow;
+  /** The agent is known to be down and nobody has been heard listening to its bot since: whoever is linked gets no answer. */
+  deaf?: boolean;
   secrets: Readonly<Record<string, { set: boolean; hint: string | null } | undefined>>;
   listed: readonly string[];
   /** The AI's name and its own model, and whether it needs a key. */
@@ -117,7 +119,7 @@ export function real(f: Facts, say: Speak): Tale {
 export function telegram(f: Facts, say: Speak): Tale {
   const t = say("telegram_v"); switch (f.telegram.kind) {
     case "unread": return { word: "telegram_sUnread", gold: t }; case "no-token": return { word: "telegram_sNone", gold: t }; case "off": return { word: "telegram_sOff", gold: say("telegram_vOff") };
-    case "elsewhere": return { word: "telegram_sElse", gold: say("telegram_vElse") }; case "linked": return { word: "telegram_sLinked", gold: t };
+    case "elsewhere": return { word: "telegram_sElse", gold: say("telegram_vElse") }; case "linked": return { word: f.deaf ? "telegram_sDeaf" : "telegram_sLinked", gold: t };
     case "unverified": case "held": case "not-listening": return { word: "telegram_sDeaf", gold: t };
     default: return { word: "telegram_sCode", gold: say("telegram_vCode") };
   }
@@ -125,12 +127,12 @@ export function telegram(f: Facts, say: Speak): Tale {
 
 /** How boldly he buys, and when he sells, told by the way he really trades: a stop loss that nothing reads is never said to be set. */
 export function much(f: Facts, say: Speak): First {
-  const way = wayOf(f.v), $ = (key: string) => money(num(f, key), say), pc = (key: string) => percent(num(f, key) / 100, say); if (!isWay(way)) return { word: "much_file", golds: { a: { text: say("much_fileV"), line: "size" } } };
+  const way = wayOf(f.v), $ = (key: string) => money(num(f, key)), pc = (key: string) => percent(num(f, key) / 100, say); if (!isWay(way)) return { word: "much_file", golds: { a: { text: say("much_fileV"), line: "size" } } };
   const up = num(f, "takeProfitBps"), down = num(f, "strategistStopLossBps"), size = { text: $("buyPerTickUsdg"), line: "size" as const };
   switch (WAYS[way].sells) {
     case "up": return up > 0 ? { word: "much_up", golds: { a: size, b: { text: pc("takeProfitBps"), line: "profit" } } } : { word: "much_upNever", golds: { a: size, b: { text: say("much_never"), line: "profit" } } };
     case "both": { const a = { text: $("llmMaxActionUsdg"), line: "aisize" as const }; if (!up && !down) return { word: "much_aiNone", golds: { a, b: { text: say("much_none"), line: "loss" } } }; return { word: "much_ai", golds: { a, b: { text: up && down ? say("much_two", { up: pc("takeProfitBps"), down: pc("strategistStopLossBps") }) : up ? say("much_upOnly", { up: pc("takeProfitBps") }) : say("much_downOnly", { down: pc("strategistStopLossBps") }), line: up ? "profit" : "loss" } } }; }
-    case "own": { const fast = yes(f, "trencherFastEnabled"), h = fast ? HUNT.fast : HUNT.slow; return { word: "much_own", golds: { a: { text: money(huntBuyUsdg(fast, num(f, "llmMaxActionUsdg")), say), line: "fast" }, b: { text: say("much_two", { up: percent(h.upPct, say), down: percent(h.downPct, say) }), line: "fast" } } }; }
+    case "own": { const fast = yes(f, "trencherFastEnabled"), h = fast ? HUNT.fast : HUNT.slow; return { word: "much_own", golds: { a: { text: money(huntBuyUsdg(fast, num(f, "llmMaxActionUsdg"))), line: "fast" }, b: { text: say("much_two", { up: percent(h.upPct, say), down: percent(h.downPct, say) }), line: "fast" } } }; }
     case "open": return { word: "much_gap", golds: { a: { text: $("gapEnterBudgetUsdg"), line: "gap" } } };
     case "trim": return { word: "much_trim", golds: { a: size } };
     default: return { word: "much_dip", golds: { a: size } };

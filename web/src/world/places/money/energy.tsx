@@ -5,6 +5,7 @@
  */
 import { energyRemedies, energyView, type EnergyRemedies, type EnergyView } from "@/terminal/energy-view";
 import { realTradingHeld } from "@/lib/live-trading-words";
+import { count } from "@/lib/format";
 import { useFrame, useOwner } from "../../frame/frame";
 import { OnHill } from "../../frame/hill";
 import { useNow } from "../../frame/now";
@@ -32,7 +33,7 @@ function Quiet({ who, reported }: { who: Who; reported: boolean }) {
 }
 
 function Bowled({ view, remedies, account, resets, held, cost }: { view: Exclude<EnergyView, { kind: "none" }>; remedies: EnergyRemedies; account: string | null; resets: string; /** Merrymen itself holds real trading back, so turning it on would open nothing. */ held: boolean; /** What it would take in dollars now, as the worker said it. */ cost: number | null }) {
-  const say = useWords("money", MONEY), o = useOwner(), f = useFrame(), n = useEnergyNote({ view, remedies, account }), low = view.kind === "low" ? view : null, m = (x: number) => Math.floor(x).toLocaleString("en-US");
+  const say = useWords("money", MONEY), o = useOwner(), f = useFrame(), n = useEnergyNote({ view, remedies, account }), low = view.kind === "low" ? view : null, m = (x: number) => count(Math.floor(x));
   const used = (["reviews", "entries"] as const).flatMap((k) => { const v = low?.[k]; return v && v.used !== null && v.allowed !== null ? [say(k === "reviews" ? "egReviews" : "egEntries", { a: m(v.used), b: m(v.allowed) })] : []; });
   const ask = () => { o.setChatDraft(say("egAskText")); f.go("/agent"); };
   return <>

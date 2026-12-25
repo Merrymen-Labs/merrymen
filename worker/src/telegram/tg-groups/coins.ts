@@ -438,7 +438,7 @@ type StampField = "lastReadyAskAtMs" | "lastReadyNudgeAtMs" | "lastReadyDmAtMs" 
 const TIMED_OUT: unique symbol = Symbol("timed out");
 
 /** The DM reason when the port's readiness could not be read: plain words and a Settings act, like OWNER_REASON's. */
-const NO_PORT_REASON = "I can't look at coins from your groups right now: check Trencher mode in Settings.";
+const NO_PORT_REASON = "I can't look at coins from your groups right now: check “Hunt new coins” in Settings → New coins.";
 
 const SETTINGS_BUTTON = "⚙️ Open Settings";
 

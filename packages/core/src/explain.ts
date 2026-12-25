@@ -344,7 +344,7 @@ export const CONCEPTS: readonly Concept[] = [
   {
     term: "“I'm stopped. My permission is still in this browser.”",
     aliases: ["this wallet isnt active", "wallet isnt active", "desync", "re-arm this wallet", "worker no longer holds its grant", "still in this browser", "dashboard shows no merryman"],
-    plain: "Nothing has happened to your money. This browser still holds the permission you signed, but our service doesn't any more: that is so after a stop on another device or from Telegram, and when our service didn't take a new one. Your Merryman trades nothing until it has one again: Money, “Permission” (/grant), “Renew it”. Taking money out doesn't need that permission.",
+    plain: "Nothing has happened to your money. This browser still holds the permission you signed, but our service doesn't any more: that is so after a stop on another device or from Telegram, and when our service didn't take a new one. Your Merryman trades nothing until it has one again: open the permission page (/grant) and press “Renew it”. Taking money out doesn't need that permission.",
     because: "the page compares the copy in this browser with what the server says it holds, and says so when the first is there and the second is not.",
     confusable: "It does not mean that the account was deleted. The account and what lies in it are on the chain.",
     evidence: "web/src/world/places/money/permission.tsx (pmHeldHere, pmHeldWhy)",
@@ -482,7 +482,7 @@ export const CONCEPTS: readonly Concept[] = [
   {
     term: "“The most on one buy”",
     aliases: ["per trade limit", "per trade", "max per trade", "10 usdg per trade", "trade size", "how much can it spend at once", "biggest trade", "most on one buy", "spend on one trade", "spend per trade", "spend at once"],
-    plain: "The largest amount your Merryman can spend on a single buy. Of your spending limits, this is the one the blockchain itself enforces: it is sealed into the permission you signed, so the account refuses a larger buy outright, whatever our software does. It stands under Money, “Permission” (/grant). Changing it there, with “Edit signed limits”, takes a new signature and a small network fee in ETH.",
+    plain: "The largest amount your Merryman can spend on a single buy. Of your spending limits, this is the one the blockchain itself enforces: it is sealed into the permission you signed, so the account refuses a larger buy outright, whatever our software does. It stands under Money, and a touch on it there, or on the lantern at the top left, opens the permission page (/grant). Changing it there, with “Edit signed limits”, takes a new signature and a small network fee in ETH.",
     because: "the amount is part of the rules inside the signed permission, so the account contract turns an over-size call away before anything of ours is asked.",
     confusable: "It stands beside the most in a day, the number of trades and the loss limit, and those are counted by Merrymen's software. The page says which is which: “The account itself keeps to this.” and “Our software keeps to this.”",
     evidence: "packages/core/src/wall.ts (buildCallPermissions, perTradeUsdg), web/src/world/places/money/numbers.tsx (lbEach, kpWall, kpBelt)",
@@ -490,7 +490,7 @@ export const CONCEPTS: readonly Concept[] = [
   {
     term: "“The most in one day”",
     aliases: ["per day limit", "daily usd", "daily cap", "daily limit", "daily-cap", "$50 a day", "how much can it spend in a day", "spend a day", "spend per day", "spend in a day", "trades per day", "ops cap", "ops-cap", "max ops per day", "spent today", "most in one day"],
-    plain: "The most your Merryman may spend in any 24 hours, and beside it the most trades it may make in that time. Both are counted by merrymen's own software, not by the blockchain: it keeps the running total and stops new buys when it reaches your number. It frees up by itself, bit by bit, as old trades get older than a day, and selling goes on meanwhile. What is used of the day stands under Money, “Permission” (/grant).",
+    plain: "The most your Merryman may spend in any 24 hours, and beside it the most trades it may make in that time. Both are counted by merrymen's own software, not by the blockchain: it keeps the running total and stops new buys when it reaches your number. It frees up by itself, bit by bit, as old trades get older than a day, and selling goes on meanwhile. What is used of the day stands under Money, and again on the permission page (/grant).",
     because: "the worker checks every order against what it spent and did in the last 24 hours, read from the ledger; the chain keeps no such count, so what it holds to by itself is the size of one buy, what may be traded and the end date.",
     confusable: "It is not the same kind of promise as the most on one buy, which the account itself checks. And it is not energy, which paces what your Merryman starts by itself.",
     evidence: "worker/src/policy.ts (checkPolicy, daily-cap, ops-cap), web/src/world/places/money/permission.tsx (pmBelt)",
@@ -521,7 +521,7 @@ export const CONCEPTS: readonly Concept[] = [
   {
     term: "“Renew it” (a new permission for the same account)",
     aliases: ["renew", "renew it", "how do i renew", "renewing", "renewal", "resign", "re-sign", "sign again", "new permission", "new signature", "dont sign again", "being picked up"],
-    plain: "Money, “Permission”, then “Renew it” (/grant#renew). It goes in this order: “First I stop. Then the old one is ended on the chain, and only then you sign the new one.” The account keeps its address and its money. Ending the old one costs a small network fee in ETH out of that account, also where Merrymen pays for trades. If a step doesn't work your Merryman stays stopped, and you can start it again there. Afterwards it says “Being picked up. Don't sign again.”: that takes a few minutes, and a second signature would only cost another fee.",
+    plain: "On the permission page (/grant#renew), which the lantern at the top left opens, press “Renew it”. It goes in this order: “First I stop. Then the old one is ended on the chain, and only then you sign the new one.” The account keeps its address and its money. Ending the old one costs a small network fee in ETH out of that account, also where Merrymen pays for trades. If a step doesn't work your Merryman stays stopped, and you can start it again there. Afterwards it says “Being picked up. Don't sign again.”: that takes a few minutes, and a second signature would only cost another fee.",
     because: "a permission can't be changed once it is signed, so a new one replaces it over the same account; the app revokes the old one on the chain first and shows each step.",
     evidence: "web/src/world/places/money/renewal.tsx (Renewal), web/src/lib/permission-revocation.ts, web/src/world/logic/sentence.ts (picked)",
   },
@@ -560,7 +560,7 @@ export const CONCEPTS: readonly Concept[] = [
   {
     term: "“The key I trade with”",
     aliases: ["session key", "agent key", "trading key", "the key the bot uses", "scoped key", "the key i trade with", "demosessionprivatekey"],
-    plain: "A second key, made together with the permission, that your Merryman trades with. It is weak on purpose: it can only call the contracts on its list, it can put no more than your limit into one buy, and it stops working on the day your permission ends. The most in a day, the number of trades and the loss limit are counted by Merrymen's own software. Its address stands under Money, “Permission” (/grant), where the list of what the account allows opens.",
+    plain: "A second key, made together with the permission, that your Merryman trades with. It is weak on purpose: it can only call the contracts on its list, it can put no more than your limit into one buy, and it stops working on the day your permission ends. The most in a day, the number of trades and the loss limit are counted by Merrymen's own software. Its address stands on the permission page (/grant), where the list of what the account allows opens.",
     because: "a fresh key is made for every permission and wrapped in its rules. If it leaked it would still be held to the list, the size of each buy and the end date, but it could lose money by trading badly inside them.",
     confusable: "It is not your sign-in on this site, and it is not the recovery key.",
     evidence: "web/src/lib/session.ts (mintGrant), web/src/world/places/money/permission.tsx (pmExpert)",
@@ -575,10 +575,10 @@ export const CONCEPTS: readonly Concept[] = [
   },
   {
     term: "“Stop” and its five seconds",
-    aliases: ["stop", "kill switch", "kill", "kill all agents", "stop my agent", "stop it", "how do i stop", "merrymen kill", "five seconds", "emergency stop", "red rope", "the rope", "keep going"],
+    aliases: ["stop", "kill switch", "kill", "stop my agent", "stop it", "how do i stop", "merrymen kill", "five seconds", "emergency stop", "red rope", "the rope", "keep going"],
     plain: "The red “Stop” hangs at the top right of every page. One touch, then five seconds in which “Keep going” takes it back; “Stop now” doesn't wait for them. Then our service throws the trading permission away, and from its next check on your Merryman buys nothing and sells nothing; a trade already sent may still go through. Nothing is sold for it, and your money stays where it is. Its own stop-loss is off too, so what it holds can rise or fall. Starting again takes a signature and may cost a small network fee.",
     because: "the five seconds are counted in the browser, then the stored permission is deleted and the worker drops the agent at its next pass; the server never held an owner key, so there is none to lose.",
-    confusable: "Stopping does not end the old key on the chain. “End it on the chain” does that, under Money, “Permission”, for a little ETH. And coins in the launch vault can only be sold by your Merryman, so “Sell first” if you want out of those.",
+    confusable: "It stops your Merryman only: with a Perps or a Solana account beside it, “Stop all of mine” ends all three. And a stop does not end the old key on the chain: “End it on the chain” does, for a little ETH. Both stand on the permission page under “End or throw away” (/grant#permission-security). Coins in the launch vault can only be sold by your Merryman, so “Sell first” if you want out of those.",
     evidence: "web/src/world/logic/useStop.ts (stop-mark), web/src/world/logic/stop-mark.ts (COUNT_MS), web/src/world/logic/stop-words.ts (what), web/src/app/api/grants/route.ts (DELETE)",
   },
   {
@@ -591,8 +591,8 @@ export const CONCEPTS: readonly Concept[] = [
   },
   {
     term: "“End it on the chain”, “Discard & start over”, “Stop all of mine”",
-    aliases: ["discard", "start over", "end it on the chain", "end or throw away", "revoke", "revoke on chain", "cancel the key", "delete my agent", "delete my account", "throw away", "stop all", "stop everything"],
-    plain: "Money, “Permission”, “End or throw away” (/grant#permission-security) has four ways and says what each one leaves behind. “Stop”: it trades no more, but the key it had would still work until it ends. “End it on the chain”: the old key is dead as well, and that costs a little ETH. “Discard & start over”: our service and this browser forget the permission, and you begin again. “Stop all of mine”: Spot, Perps and Solana of this login in one go. None of them sells or sends anything, so take your money out first if you want to leave (/withdraw).",
+    aliases: ["discard", "start over", "end it on the chain", "end or throw away", "revoke", "revoke on chain", "cancel the key", "delete my agent", "delete my account", "throw away", "stop all", "stop everything", "kill all agents", "stop all agents"],
+    plain: "“End or throw away” (/grant#permission-security) stands on the permission page and under Money, on a phone behind “More” there. It has four ways and says what each one leaves behind. “Stop”: it trades no more, but the key it had would still work until it ends. “End it on the chain”: the old key is dead as well, and that costs a little ETH. “Discard & start over”: our service and this browser forget the permission, and you begin again. “Stop all of mine”: Spot, Perps and Solana of this login in one go, and what they remember is lost. None of them sells or sends anything, so take your money out first if you want to leave (/withdraw).",
     because: "deleting the permission stops our software, revoking it on the chain makes every copy of the old key useless, and only the second one needs a transaction.",
     evidence: "web/src/world/places/money/end.tsx (enStop, enChain, enThrow, enAll), web/src/lib/permission-revocation.ts",
   },
@@ -682,7 +682,7 @@ export const CONCEPTS: readonly Concept[] = [
       "cant find the page",
       "cant find the screen",
     ],
-    plain: "The app was drawn anew: “Everything looks new here. It is still me, and the same money.” Five places stand in the row at the foot of every page: “Market”, “Agents”, “Home”, “Money” and “Settings”. The wallet page is now “Money”, and its permissions are “Permission” there, or behind the lantern at the top left. The feed is “Just now” under “Agents”, and the leaderboard is “Ranking” beside it. Explore is “Market”. The page called Me or You is “My account”, under “Money”. Perps and Solana, where this server offers them, are under “Money”, “More”. Old links and bookmarks still open the right page.",
+    plain: "The app was drawn anew: “Everything looks new here. It is still me, and the same money.” Five places stand in the row at the foot of every page: “Market”, “Agents”, “Home”, “Money” and “Settings”. The wallet page is now “Money”, and the permission has a page of its own (/grant) behind the lantern at the top left. The feed is “Just now” under “Agents”, and the leaderboard is “Ranking” beside it. Explore is “Market”. The page called Me or You is “My account”, under “Money”. Perps and Solana, where this server offers them, are under “Money”, “More”. Old links and bookmarks still open the right page.",
     because: "every address the old app had is still answered, each by the page that took over its work.",
     confusable: "The phone apps keep their own menus and names, so a place may be called something else there.",
     evidence: "web/src/world/logic/place.ts (hereOf), web/src/world/frame/row.tsx, web/src/world/places/money/more.tsx",
@@ -1007,10 +1007,10 @@ export const CONCEPTS: readonly Concept[] = [
   {
     term: "“Hunt new coins” (Trencher)",
     aliases: ["trencher", "autonomous trencher", "the hunt", "hunt", "hunting", "hunt new coins", "new coins", "memecoin strategy", "what is trencher"],
-    plain: "The way of trading most new agents start with: “I look for coins that are hours old and leave them quickly, by rules of my own.” Fixed rules pick from coins that many people trade right now, and an AI has to say yes, afresh, before each buy. Each buy is small, and what it buys it tries to sell again by rules of its own (Settings, “New coins”, “How I leave a new coin”, /settings#fast). They are aims, not promises: “Volatile coins can move beyond exit thresholds before a fill; timing and prices are not guaranteed.” Coins like these can lose all their value.",
+    plain: "The way of trading most new agents start with: “I look for coins that many people are trading right now and leave them quickly, by rules of my own.” Fixed rules pick from coins that are at least a week old and cost little to trade, and an AI has to say yes, afresh, before each buy. Each buy is small, at most two in a day, and what it buys it tries to sell again by rules of its own (Settings, “New coins”, “How I leave a new coin”, /settings#fast). They are aims, not promises: “Volatile coins can move beyond exit thresholds before a fill; timing and prices are not guaranteed.” Coins like these can lose all their value.",
     because: "the rules look at what is traded, by how many different buyers, and how deep the pool is; the review by the AI is asked for one coin at a time, and the exits are looked at every fifteen seconds even while the AI doesn't answer.",
     confusable: "Setting it up forces no trade. On some days nothing passes, and nothing is bought.",
-    evidence: "worker/src/strategies/trencher.ts, web/src/world/places/settings/things/hunt.tsx (hunt_h2), web/src/world/places/settings/words.ts (d_trencher)",
+    evidence: "worker/src/strategies/trencher.ts, worker/src/thrift.ts, web/src/world/places/settings/things/hunt.tsx (hunt_h2), web/src/world/places/settings/words.ts (d_trencher)",
   },
   {
     term: "“This way of trading needs … $MERRYMEN.”",
@@ -1052,7 +1052,7 @@ export const CONCEPTS: readonly Concept[] = [
   {
     term: "“Steady Basket”",
     aliases: ["steady-basket", "steady basket", "dca", "default strategy", "the boring one"],
-    plain: "“I buy the names on my list a little at a time, and sell one when it has gained enough.” There is no AI in it, only fixed rules: every round it spends a set amount (25 USDG unless you changed it) on the stocks and coins of your list, in equal parts. If the day's limit is too small for all of them they take turns, and a different one goes first each day. A name whose price is out of date, or whose trading is paused, waits until that clears, so what you end up with is not always quite even. Money that isn't used can wait in a savings vault. Settings, “How I trade” (/settings#way) and “My list” (/settings#basket).",
+    plain: "“I buy the names on my list a little at a time, and sell one when it reaches the mark you set.” There is no AI in it, only fixed rules: every round it spends a set amount (25 USDG unless you changed it) on the stocks and coins of your list, in equal parts. If the day's limit is too small for all of them they take turns, and a different one goes first each day. A name whose price is out of date, or whose trading is paused, waits until that clears, so what you end up with is not always quite even. Money that isn't used can wait in a savings vault. Settings, “How I trade” (/settings#way) and “My list” (/settings#basket).",
     because: "every name gets its part of the round's amount, a part that would become too small waits, and only what is above the cash it keeps in hand (50 USDG unless you changed it) goes to the vault.",
     confusable: "It is what runs where no way of trading was ever chosen. An agent made in the app starts with the hunt for new coins instead.",
     evidence: "worker/src/strategies/steady-basket.ts (steadyBasketTick), worker/src/strategies/registry.ts (steady-basket), packages/core/src/settings.ts (buyPerTickUsdg, idleFloorUsdg)",

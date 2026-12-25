@@ -209,6 +209,6 @@ export function readRanking({ rows, folded, mineSlug, nowSec, read, retiredAgent
     strip: ranked.length ? stripOf(ranked.map((r) => r.row), ranked.map((r) => r.ret!)) : null,
     groups,
     retired: folded > 0 ? { caption: `Retired accounts (${count(folded)})`, rows: retiredAgents.map((r) => ({ ...retiredOf(r), slug: r.slug, name: r.name, practice: r.book === "paper" })) } : null,
-    foot: rows.length ? `${some(rows.length, "agent")}, ${some(total(realOf), "trade")} with real money, ${some(total(practiceOf), "practice trade")}.` : null,
+    foot: rows.length ? `Agents: ${count(rows.length)}. Trades with real money: ${count(total(realOf))}. Practice trades: ${count(total(practiceOf))}.` : null,
   };
 }

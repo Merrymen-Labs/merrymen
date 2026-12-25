@@ -7,7 +7,7 @@ import { knownAs, TAKEN } from "../../logic/shared-name";
 import { askFor, asksIn, coinAt, letsOf, ownCoins, sizesUpTo, tickerOf } from "./coin-read";
 
 const A = `0x${"a".repeat(40)}`, B = `0x${"b".repeat(40)}`, NVDA = STOCK_TOKENS.find((s) => s.symbol === "NVDA")!;
-const row = (o: Partial<CoinRow> = {}): CoinRow => ({ id: A, kind: "coin", label: "PEPE", name: "PEPE", priceUsd: 0.01, fdvUsd: 1, poolUsd: 1, onCurve: false, bornAtMs: 0, spans: {} as CoinRow["spans"], sharedName: null, graduated: true, opinion: null, ...o });
+const row = (o: Partial<CoinRow> = {}): CoinRow => ({ id: A, kind: "coin", label: "PEPE", name: "PEPE", priceUsd: 0.01, fdvUsd: 1, poolUsd: 1, onCurve: false, bornAtMs: 0, spans: {} as CoinRow["spans"], sharedName: null, graduated: true, venue: null, opinion: null, ...o });
 const market = (rows: AnyRow[], o: Partial<Market> = {}): Market => ({ trending: { state: { kind: "ready" }, rows: rows.filter((r) => r.kind === "coin") }, fresh: { state: { kind: "ready" }, rows: rows.filter((r) => r.kind === "launch") }, stocks: { state: { kind: "ready" }, rows: rows.filter((r) => r.kind === "stock") }, names: [...TAKEN, ...rows.flatMap((r) => knownAs(r.id, "coin", [r.name]))], ...o }) as unknown as Market;
 const ask = (r: AnyRow | null, o: { ticker?: string | null; m?: Market; id?: string; names?: string[] } = {}) => askFor({ market: o.m ?? market(r ? [r] : []), row: r, id: o.id ?? r?.id ?? A, ticker: o.ticker === undefined ? "PEPE" : o.ticker, names: o.names ?? [] });
 

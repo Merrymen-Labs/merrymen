@@ -243,9 +243,9 @@ describe("what a notice says", () => {
   it("readiness: tell-only, one signal into the normal review, or the blocker in plain words", () => {
     const say = (consider: boolean, readiness: FollowReadiness | null) => pass(input([tail([ev(1)], { consider })], { readiness })).notices[0]!.html;
     assert.match(say(false, CAN_ACT), /You asked me to tell you only; I won't trade on it\./);
-    assert.match(say(true, CAN_ACT), /Their buy is one signal into my normal review; I only enter if my own checks and the Brain agree, inside your scout budget\./);
+    assert.match(say(true, CAN_ACT), /Their buy is one signal into my normal review; I only enter if my own checks and the Brain agree, inside your budget for coins nobody can price\./);
     assert.match(say(true, { mode: "live", blockers: [] }), /one signal into my normal review/);
-    assert.match(say(true, { mode: "paper", blockers: ["paused", "scout-off"] }), /following can't act right now \(entries are paused; your scout budget is off or 0\), so this only informs you\./);
+    assert.match(say(true, { mode: "paper", blockers: ["paused", "scout-off"] }), /following can't act right now \(entries are paused; your budget for coins nobody can price is off or 0\), so this only informs you\./);
     assert.match(say(true, { mode: "off", blockers: ["follow-off"] }), /\(following is off\)/);
     assert.match(say(true, { mode: "paper", blockers: ["no-vault"] }), /following can't act right now \(your agent has no Trencher vault, which every follow entry needs\), so this only informs you\./);
     assert.match(say(true, null), /can't tell right now whether following can act/);

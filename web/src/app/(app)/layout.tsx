@@ -6,6 +6,7 @@ import { DEFAULT_LOCALE, LOCALE_COOKIE, normalizeLocale } from "@/lib/locale";
 import { perpsOffered } from "@/lib/perps-enabled";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
 import { solanaEnabled } from "@/lib/solana-enabled";
+import { Named } from "@/world/frame/named";
 import { WorldApp } from "@/world/WorldApp";
 import { tongueOf } from "@/world/tongues";
 
@@ -51,8 +52,11 @@ export default async function AppLayout() {
   const from = await headers(), phone = from.get("sec-ch-ua-mobile") === "?1" || /Android|iPhone|iPod|Mobile/i.test(from.get("user-agent") ?? "");
   const seen = phone ? "phone" : "wide", stranger = isHostedMode() && !jar.has(SESSION_COOKIE);
   return (
-    <Providers locale={locale} solana={solanaEnabled()}>
-      <WorldApp solana={solanaEnabled()} perps={perpsOffered()} tongue={await tongueOf(locale)} seen={seen} stranger={stranger} />
-    </Providers>
+    <>
+      <Named nonce={from.get("x-nonce") ?? undefined} stranger={stranger} light={from.get("save-data") === "on"} />
+      <Providers locale={locale} solana={solanaEnabled()}>
+        <WorldApp solana={solanaEnabled()} perps={perpsOffered()} tongue={await tongueOf(locale)} seen={seen} stranger={stranger} />
+      </Providers>
+    </>
   );
 }

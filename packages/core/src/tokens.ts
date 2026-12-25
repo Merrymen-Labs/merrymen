@@ -123,6 +123,12 @@ export interface PriceQuote {
    */
   liquidityUsdg?: bigint;
   /**
+   * What the coin's own pool keeps of a trade, in millionths (3000 is 0.3 %):
+   * the pool this price was read from, not the USDG/WETH hop beside it. On a
+   * Uniswap v3 price only. Absent is unread, never free.
+   */
+  poolFee?: number;
+  /**
    * On a "sampled" quote only: how much series stands behind it. `ready` is
    * the only thing a buy may be authorised by — an unready series still values
    * a holding, the way a v4 mark does, and never opens one.

@@ -36,7 +36,7 @@ import { stopAgentForReplacement } from "@/lib/stop-agent";
 import { fetchAccountForSession } from "@/terminal/account-session";
 import type { AccountState } from "@/terminal/account-state";
 import { renewalOn, stopBegins, useRenewing } from "./renewal-on";
-import { ANSWER_MS, clearMark, COUNT_MS, readMark, writeMark, type Asked } from "./stop-mark";
+import { answered, clearMark, COUNT_MS, readMark, Unanswered, writeMark, type Asked } from "./stop-mark";
 
 export { STOP_MARK } from "./stop-mark";
 export type StopPhase = "idle" | "counting" | "sending" | "accepted" | "stopped" | "unknown" | "failed";
@@ -64,13 +64,8 @@ const isIt = (p: Permission | null | undefined, asked: Asked): boolean =>
   !!p?.smartAccount && same(p.smartAccount, asked.account) && p.chainId === asked.chainId &&
   (!p.sessionKeyAddress || !asked.session || same(p.sessionKeyAddress, asked.session));
 
-/** The request went out and may have arrived: no answer came, or the service itself could not tell. A refusal says something else. */
-class Unanswered extends Error {}
+/** The request went out and may have arrived, though somebody answered: the service itself could not tell. A refusal says something else. */
 const LOST = /^The service did not confirm the stop request(?:\.| \(5\d\d\)\.)|^The service could not confirm the replacement stop\./;
-const answered = (request: Promise<void>) => new Promise<void>((yes, no) => {
-  const late = setTimeout(() => no(new Unanswered()), ANSWER_MS);
-  request.then(yes, no).finally(() => clearTimeout(late));
-});
 
 async function accountFor(previous: Session | null): Promise<AccountState> {
   const read = await fetchAccountForSession(previous);

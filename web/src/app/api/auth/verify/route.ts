@@ -8,10 +8,14 @@
 import { NextResponse } from "next/server";
 import { isHostedMode } from "@merrymen/core";
 import { SESSION_COOKIE, mintSession, sessionCookieOptions, verifySignedChallenge } from "@/lib/auth";
+import { steadyPace } from "@/lib/pace";
 import { walletNotSupported } from "@/lib/route-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** Each is a signature to check and a nonce to keep. A person needs one or two; an address may be a whole mobile network, so it has three hundred. */
+const pace = steadyPace({ owner: 30, address: 300 });
 
 function originOf(req: Request): string {
   const configured = process.env.MERRYMEN_PUBLIC_ORIGIN;
@@ -23,6 +27,8 @@ export async function POST(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
   if (!isHostedMode()) return new NextResponse("not found", { status: 404 });
+  const slow = pace(req);
+  if (slow) return slow;
   let body: { nonce?: unknown; signature?: unknown };
   try {
     body = (await req.json()) as typeof body;

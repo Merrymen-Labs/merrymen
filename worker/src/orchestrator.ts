@@ -134,6 +134,7 @@ import { FleetSteps } from "./fleet-steps";
 import { DiskReserve, DiskWatch } from "./disk-watch";
 import { FleetCosts, meterPosition } from "./cost-meter";
 import { dropOverlongFeedCaches } from "./venues/fleet-feed-cache";
+import { appLink } from "./app-address";
 import { BOOTSTRAP_FILE, BOOTSTRAP_SCHEMA_VERSION, type TenantBootstrapState } from "./bootstrap-state";
 import { deriveBootstrapAccounting } from "./bootstrap-source";
 import { diagnoseAccounting, diagnosisLines } from "./accounting-diagnosis";
@@ -236,6 +237,9 @@ import {
 } from "./personal-memory-ferry";
 import { storeDek } from "./store-crypto";
 import { writePeersForChild } from "./peer-files";
+import { PLAN_WORD_ENV, writePlanWord } from "./plan/gate";
+import { PlanPass } from "./plan/pass";
+import { PLAN_ENV, planBootLine, planSettingsOf } from "./plan/settings";
 import { materializeOwnOutcomeLearning } from "./orchestrator-own-learning";
 import { decisionResearchBootLine, decisionResearchEnabledFor } from "./decision-research";
 import { writeResearchForChild } from "./research-files";
@@ -1280,6 +1284,10 @@ export function childEnv(tenant: string, opts: { tgGroupsOff?: boolean; flowBrok
   // Never a Perps worker's: it asks nothing about tokens.
   delete env[FLOW_BROKER_ENV];
   if (opts.flowBroker && key?.purpose !== "perps") env[FLOW_BROKER_ENV] = "1";
+  // THE FLAT PRICE IS THE HOUSE'S (plan/settings.ts): a worker gets one word about its own agent, in its home, and
+  // is told here whether there is one to look for. With the plan off or watching there is none, and it asks nobody.
+  for (const k of [...PLAN_ENV, PLAN_WORD_ENV]) delete env[k];
+  if (planSettingsOf(process.env).mode === "on") env[PLAN_WORD_ENV] = "1";
   /**
    * WHERE THE CHILDREN AGREE WITH EACH OTHER.
    *
@@ -8728,9 +8736,9 @@ export function syncPerpsBotBridges(): Promise<void> {
           // Re-read after every awaited request. A renewal or kill may change authority.
           await store.storedGrantOwner(owner);
           const current = await store.get(owner);
-          if (!owned()) return "The service is handing over. No change was confirmed; check the desk.";
+          if (!owned()) return "The service is handing over. No change was confirmed; check the Perps page.";
           if (!current || grantPurpose(current) !== "perps" || current.smartAccount.toLowerCase() !== request.expectedAccount.toLowerCase())
-            return "The Perps permission changed. Nothing was changed; reload the desk.";
+            return "The Perps permission changed. Nothing was changed; reload the Perps page.";
           const botSettings = await getSettingsStore("spot").get(owner);
           const authority = readPerpsBotAuthority(home), asked = request.authority;
           if (!owned() || !authority || !asked || authority.botId !== asked.botId
@@ -8740,7 +8748,7 @@ export function syncPerpsBotBridges(): Promise<void> {
               || (botSettings.telegramControlEnabled !== undefined && botSettings.telegramControlEnabled !== true)
               || typeof botSettings.telegramBotToken !== "string" || tokenTagOf(botSettings.telegramBotToken) !== asked.tokenTag
               || !botSettings.telegramAllowlist?.includes(asked.ownerId))
-            return "The Telegram owner link or controls changed. Nothing was changed; use the desk or ask again after linking.";
+            return "The Telegram owner link or controls changed. Nothing was changed; use the Perps page or ask again after linking.";
           const authorized = () => {
             const latest = readPerpsBotAuthority(home);
             return owned() && latest?.botId === asked.botId && latest.tokenTag === asked.tokenTag
@@ -8752,8 +8760,8 @@ export function syncPerpsBotBridges(): Promise<void> {
             writeKillRequest(home, { smartAccount: current.smartAccount, serialized: `perps-bot:${request.requestId}` }, request.askedAtSec);
             const result = await honourKill(owner, Math.floor(Date.now() / 1000));
             return result.outcome === "revoked" ? "Kill completed: the covered wallet permissions were removed. Paper positions remain frozen."
-              : result.outcome === "superseded" ? "A newer wallet permission replaced the one this kill covered. Check the desk before continuing."
-              : "The kill is recorded but not yet confirmed. Use Kill all agents on the desk if no confirmation arrives.";
+              : result.outcome === "superseded" ? "A newer wallet permission replaced the one this kill covered. Check the Perps page before continuing."
+              : `The kill is recorded but not yet confirmed. If no confirmation arrives, open ${appLink("/grant#permission-security")} and press “Stop all of mine”.`;
           }
           if (request.kind === "pause" || request.kind === "resume") {
             const seat = holders.get(owner);
@@ -8763,7 +8771,7 @@ export function syncPerpsBotBridges(): Promise<void> {
           }
           if (haltRequested() || !perpsSpawnable()
               || operatorHeld(owner) || !children.has(workerKey(owner, "perps")))
-            return "The paper Perps worker is not running. Nothing was queued; check the desk.";
+            return "The paper Perps worker is not running. Nothing was queued; check the Perps page.";
           const settings = await getSettingsStore("perps").get(owner);
           return queuePerpsBotExit({ db: shared, tenant: owner, grant: current, request,
             tickSeconds: settings?.tickSeconds ?? 60, nowMs: Date.now(), mayWrite: authorized });
@@ -9515,6 +9523,23 @@ export function setFleetHeartbeatDbForTest(db: Db | null): void {
  * drives them). The orchestrator is the one writer that creates the table.
  */
 const fleetHeartbeat = heartbeatClock({ beat: writeOrchestratorHeartbeat, mayCreate: true, log: (line) => log(line) });
+
+/** The flat price's pass (plan/pass.ts); null while the plan is off, and then nobody is asked anything. */
+let flatPrice: PlanPass | null = null;
+export function startFlatPrice(): PlanPass | null {
+  const settings = planSettingsOf(process.env);
+  const line = planBootLine(settings);
+  if (line) log(line);
+  flatPrice = settings.mode === "off" ? null : new PlanPass({
+    settings,
+    db: () => makePgDb(process.env.DATABASE_URL!),
+    rpc: chainReadRpc(process.env.MERRYMEN_RPC_MAINNET ?? "https://rpc.mainnet.chain.robinhood.com", robinhoodChain, { label: "plan", timeoutMs: 30_000 }),
+    owners: () => [...children.keys()].map(workerOwner),
+    tell: (owner, word) => { for (const key of children.keys()) if (workerOwner(key) === owner) writePlanWord(childHome(key), word); },
+    log,
+  });
+  return flatPrice;
+}
 
 function startFleetHeartbeat(): void {
   if (stopping || (!process.env.DATABASE_URL && !fleetHeartbeatDbForTest)) return;
@@ -14606,6 +14631,7 @@ export async function runOrchestrator(): Promise<void> {
   // Which smart accounts get the extra decision research, said once: the
   // allowlist is public addresses, and nothing else shows who is on it.
   log(decisionResearchBootLine());
+  startFlatPrice();
   // Now, while no worker has them open: copies of public coin pages that have
   // grown into a big file (fleet-feed-cache.ts).
   const thrownAway = dropOverlongFeedCaches(merrymenHome());
@@ -14724,6 +14750,7 @@ export async function runOrchestrator(): Promise<void> {
         telegramLiveness();
       });
       await steps.run("the ledger copies", async () => { await mirrorLedgers(); });
+      if (flatPrice) await steps.run("the flat price", async () => { await flatPrice!.run(); }, STEP_WAIT_MS);
       // CALLED HOME DURING THIS PASS: nothing after the mirror is started.
       // The drain can now run for most of a minute rather than a second, and
       // what follows includes a shared-ledger writer that holds no lease

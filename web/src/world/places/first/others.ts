@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { postOf, sayOf } from "@/lib/post-line";
 import { messageOf } from "@/terminal/groupchat";
+import { answer, REAL } from "../../logic/ahead";
 import { roomLines, type RoomLine } from "../../logic/room-lines";
 import { addressOf, calledWhat, plainName } from "../../logic/shared-name";
 import { msOf } from "../../logic/when";
@@ -51,13 +52,13 @@ type Read<T> = { state: "unread" | "failed" | "unreached" | "ready"; value: T };
 function useRead<T>(address: string, read: (body: unknown) => T | null, empty: T): Read<T> & { again(): void; busy: boolean } {
   const [at, set] = useState<Read<T>>({ state: "unread", value: empty }), [busy, setBusy] = useState(false), [n, setN] = useState(0);
   useEffect(() => {
-    let off = false; const go = async () => { setBusy(true); let value: T | null = null, answered = false; try { const r = await fetch(address, { headers: { accept: "application/json" } }); answered = true; value = r.ok ? read(await r.json()) : null; } catch { value = null; } if (off) return; setBusy(false); set((was) => (value !== null ? { state: "ready", value } : was.state === "ready" ? was : { state: answered ? "failed" : "unreached", value: was.value })); };
+    let off = false; const go = async () => { setBusy(true); let value: T | null = null, answered = false; try { const r = await answer(address); answered = true; value = r.ok ? read(await r.json()) : null; } catch { value = null; } if (off) return; setBusy(false); set((was) => (value !== null ? { state: "ready", value } : was.state === "ready" ? was : { state: answered ? "failed" : "unreached", value: was.value })); };
     void go(); const id = setInterval(() => { if (document.visibilityState === "visible") void go(); }, MINUTE); return () => { off = true; clearInterval(id); };
   }, [address, read, n]);
   return { ...at, busy, again: useCallback(() => setN((x) => x + 1), []) };
 }
 const NONE: Real[] = [], NO_FIRE: RoomLine[] = [];
-export const useReal = () => useRead("/api/theses?real=1&limit=20", readReal, NONE);
+export const useReal = () => useRead(REAL, readReal, NONE);
 export const useFire = () => useRead("/api/groupchat?limit=20", readFire, NO_FIRE);
 
 /** What a new agent may do today (`/api/opening`). Null: not read yet. Only "trade" lets anybody say that it is open. */

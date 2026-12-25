@@ -1,5 +1,19 @@
 import { fileURLToPath } from "node:url";
 
+/**
+ * THE LARGE ANSWERS, PRESSED ON THE WAY OUT. Next presses what it sends, but it
+ * asks for the type as one word and a route hands it over as a list, so every
+ * JSON answer went out whole: the board was a hundred kilobytes a minute for
+ * each open page. Named here, the type is set before the route runs and is one
+ * word. Only routes that never answer anything but JSON may stand here: what
+ * this says is said of every answer they give, the refusals too. A route may
+ * not press its own answer instead, see src/lib/shared-json.ts.
+ */
+export const JSON_ROUTES = [
+  "/api/theses", "/api/leaderboard", "/api/feed", "/api/market", "/api/discoveries", "/api/like-counts", "/api/scoreboard",
+  "/api/agents/:slug", "/api/agents/:slug/own", "/api/tokens/:address", "/api/groupchat", "/api/settings",
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   devIndicators: false,
@@ -69,7 +83,8 @@ const nextConfig = {
     { source: "/sdk/merrymen-browser.js", headers: [
       { key: "Access-Control-Allow-Origin", value: "*" },
       { key: "Cache-Control", value: "public, max-age=300" },
-    ] }];
+    ] },
+    ...JSON_ROUTES.map((source) => ({ source, headers: [{ key: "Content-Type", value: "application/json" }] }))];
   },
   experimental: {
     externalDir: true,

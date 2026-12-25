@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { Gold, Mist, Plate, Say } from "../../kit";
 import { useSignOut } from "../../logic/useSignOut";
-import { useWords } from "../../words";
+import { Spoken, useWords } from "../../words";
 import { useSignedIn } from "./signed-in";
 import type { View } from "./view";
 import { FIRST } from "./words";
@@ -40,5 +40,5 @@ export function Who({ onDone }: { onDone: () => void }): ReactNode {
 }
 function SignOut({ onDone }: { onDone: () => void }): ReactNode {
   const say = useWords("first", FIRST), [error, setError] = useState(""), { busy, signOut } = useSignOut({ after: onDone, onStart: () => setError(""), onError: setError });
-  return <><Gold small busy={busy} onPress={signOut}>{say(busy ? "dOutBusy" : "dOut2")}</Gold>{error ? <span className="fi-warn" role="alert"> {error}</span> : null}</>;
+  return <><Gold small busy={busy} onPress={signOut}>{say(busy ? "dOutBusy" : "dOut2")}</Gold>{error ? <span className="fi-warn" role="alert"> <Spoken>{error}</Spoken></span> : null}</>;
 }

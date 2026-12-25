@@ -8,15 +8,50 @@
  * the "once only" guard belong to the chat controller.
  */
 import { commandFor, commandPayload } from "@/lib/chat-commands";
+import { SLOW_ORDER } from "@/lib/pace-words";
 import type { ChatController, ConfirmScope } from "@/terminal/chat-controller";
-import { fetchOpenOrder, followWindowMs, routeAnswer, serverPlacedAt, SNIPE_LOOKUP_MS } from "@/terminal/order-follow";
-import { leftOutOf } from "./settings-save";
+import { ACT_ANSWER_MS, fetchOpenOrder, followWindowMs, routeAnswer, serverPlacedAt, SNIPE_LOOKUP_MS } from "@/terminal/order-follow";
+import { leadsTo, saysOf } from "./command-words";
+import { forgetYes, leaveYes } from "./left-yes";
+import { leftOutOf, putSettings, UNHEARD } from "./settings-save";
 
 /** A request that acts, naming the owner it acts for, so the route can refuse anyone else's session (ConfirmScope.owner). */
 const ownedBy = (on: ConfirmScope, payload: Record<string, unknown>) => (on.owner ? { ...payload, owner: on.owner } : payload);
 
 /** An address, as an order names its coin by one. */
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+
+/**
+ * AN ORDER WHOSE PLACING NEVER ANSWERED IS NOT A REFUSAL.
+ *
+ * The connection can drop after the server wrote the row, so nothing here
+ * is known — and the card goes, because tapping it again may be a second
+ * order at a second price. The key is asked, once, what is open on it: an
+ * open order is followed to its answer like any other; otherwise the owner
+ * is told plainly that it is unknown, and where to look.
+ */
+export const orderLost = async (on: ConfirmScope) => {
+  on.setProposal(null);
+  on.say({ role: "owner", text: "✓ Confirmed" });
+  // Asked under the session the browser holds NOW: once the owner has
+  // changed, what is open is somebody else's, and it is not looked for —
+  // and naming the owner who tapped, so a session another tab changed
+  // unseen is refused rather than read as theirs.
+  const open = on.alive() ? await fetchOpenOrder(on.owner) : null;
+  if (open) {
+    on.say({
+      role: "agent",
+      text: "I lost the line while placing that, but there is an order open on my key now — I'll tell you how it ends.",
+      order: { id: open },
+    });
+    on.followOrder(open, null);
+    return;
+  }
+  on.say({
+    role: "agent",
+    text: "I couldn't confirm that order reached my key — the connection dropped before I heard back. Check your trades before asking again.",
+  });
+};
 
 /**
  * `coin` is the address of the one coin the card showed its owner. An order goes out with it, so the agent does it
@@ -52,38 +87,6 @@ export function confirmWith(chat: ChatController, coin?: string | null) {
    */
 
   /**
-   * AN ORDER WHOSE PLACING NEVER ANSWERED IS NOT A REFUSAL.
-   *
-   * The connection can drop after the server wrote the row, so nothing here
-   * is known — and the card goes, because tapping it again may be a second
-   * order at a second price. The key is asked, once, what is open on it: an
-   * open order is followed to its answer like any other; otherwise the owner
-   * is told plainly that it is unknown, and where to look.
-   */
-  const orderLost = async (on: ConfirmScope) => {
-    on.setProposal(null);
-    on.say({ role: "owner", text: "✓ Confirmed" });
-    // Asked under the session the browser holds NOW: once the owner has
-    // changed, what is open is somebody else's, and it is not looked for —
-    // and naming the owner who tapped, so a session another tab changed
-    // unseen is refused rather than read as theirs.
-    const open = on.alive() ? await fetchOpenOrder(on.owner) : null;
-    if (open) {
-      on.say({
-        role: "agent",
-        text: "I lost the line while placing that, but there is an order open on my key now — I'll tell you how it ends.",
-        order: { id: open },
-      });
-      on.followOrder(open, null);
-      return;
-    }
-    on.say({
-      role: "agent",
-      text: "I couldn't confirm that order reached my key — the connection dropped before I heard back. Check your trades before asking again.",
-    });
-  };
-
-  /**
    * Place one order through the ONE channel orders take, and say what is true
    * the moment it exists — placed, not filled — then follow it to its answer.
    *
@@ -103,14 +106,18 @@ export function confirmWith(chat: ChatController, coin?: string | null) {
       });
       return;
     }
+    // Written down as it goes out, and taken away by whatever comes of it: a page that is reloaded or closed before then
+    // leaves it to the next one to look for the order (left-yes.ts).
+    leaveYes(on.owner, payload);
     const placed = await routeAnswer<{ error?: string; id?: string; duplicate?: boolean; expiresAt?: number; expiresInMs?: number }>("/api/orders", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(ownedBy(on, payload)),
-    });
+    }, ACT_ANSWER_MS);
     // A 200 is a row that exists, but one whose id could not be read cannot be
     // followed — so it is looked for, exactly like an answer that was lost.
-    if (!placed || (placed.ok && typeof placed.body?.id !== "string")) return orderLost(on);
+    if (!placed || (placed.ok && typeof placed.body?.id !== "string")) { await orderLost(on); forgetYes(on.owner); return; }
+    forgetYes(on.owner);
     if (!placed.ok) throw new Error(placed.body?.error ?? `that was refused (${placed.status})`);
     const body = placed.body!;
     // THE SERVER'S OWN TIME FOR THE PLACEMENT goes on the line that says it,
@@ -136,7 +143,7 @@ export function confirmWith(chat: ChatController, coin?: string | null) {
     if (!cmd) return;
     try {
       if (cmd.via === "navigate") {
-        window.location.href = cmd.toFor ? cmd.toFor(proposal.args) : cmd.to!;
+        window.location.href = leadsTo(cmd, proposal.args);
         return;
       }
       if (cmd.via === "snipe") {
@@ -237,19 +244,12 @@ export function confirmWith(chat: ChatController, coin?: string | null) {
       // who tapped, like an order: another tab can sign a different wallet in
       // without this one knowing, and the route refuses that session.
       const change = commandPayload(cmd, proposal.args);
-      const put = await routeAnswer<{ errors?: string[]; ignored?: unknown }>("/api/settings", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(ownedBy(on, change)),
-      });
+      const put = await putSettings(ownedBy(on, change));
       // THE WRITE MAY HAVE LANDED. Said as unknown, and the settings are read
       // again so what the model is told catches up whichever it was. A setting
       // is one value, so asking again is safe, and the card stays for that.
       if (!put) {
-        on.say({
-          role: "agent",
-          text: "I couldn't tell whether that change was saved — the connection dropped before I heard back. Asking again is safe: it only sets the same value.",
-        });
+        on.say({ role: "agent", text: UNHEARD });
         on.refreshSettings();
         return;
       }
@@ -262,7 +262,7 @@ export function confirmWith(chat: ChatController, coin?: string | null) {
       // this server would answer the same yes the same way again.
       const missed = leftOutOf(put.body?.ignored, change);
       on.say({ role: "owner", text: "✓ Confirmed" });
-      on.say({ role: "agent", text: missed ?? `Done — ${cmd.say(proposal.args)}` });
+      on.say({ role: "agent", text: missed ?? `Done — ${saysOf(cmd, proposal.args)}` });
       on.setProposal(null);
       // What the model is told about the settings has just changed.
       on.refreshSettings();
@@ -270,8 +270,11 @@ export function confirmWith(chat: ChatController, coin?: string | null) {
       // NEVER A SILENT REFUSAL, and said in the thread where the owner is
       // looking, with the route's own reason — only a body the route wrote
       // reaches here (routeAnswer). The card stays, so asking again is one
-      // tap — and never automatic, because this may be an order.
-      on.say({ role: "agent", text: `That didn't go through: ${e instanceof Error ? e.message : "I could not tell why."}` });
+      // tap — and never automatic, because this may be an order. One reason is
+      // a whole answer by itself and stands alone: too many orders in a minute
+      // (lib/pace.ts), which also says that nothing was ordered.
+      const why = e instanceof Error ? e.message : "I could not tell why.";
+      on.say({ role: "agent", text: why === SLOW_ORDER ? why : `That didn't go through: ${why}` });
     }
   });
 

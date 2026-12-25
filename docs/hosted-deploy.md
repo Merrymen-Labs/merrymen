@@ -235,6 +235,23 @@ guard, grant or exit changes. See
 [`docs/decision-research.md`](decision-research.md#opt-in-decision-evidence).
 Deploy the Brain service from the same commit for the last two.
 
+### The Trencher's savings (on by default)
+
+A small trade in a memecoin loses most of its money to the trade itself. So a
+Trencher leaves a purchase alone when the pool keeps more than 0.3 % of a trade
+or 0.05 % and less, when the coin is younger than seven days, when buying and
+selling again would cost more than 2 % of the purchase in network fees, and
+when it has bought twice in 24 hours. Of the coins that are left it takes the
+one that costs least to trade. The rules are `worker/src/thrift.ts`. They only
+ever leave a purchase alone: a sale never asks them, no limit and no signature
+changes, and a coin the owner orders by word or a launch is not asked either.
+The owner reads the reason on the agent's page.
+
+| Var | Service | Default | What it does |
+|---|---|---|---|
+| `MERRYMEN_THRIFT` | orchestrator (children inherit it) | on | `0` turns all of it off for every Trencher |
+| `MERRYMEN_TRENCHER_BUY_USDG` | orchestrator (children inherit it) | `2.5` | dollars of one fast purchase, at most `5`. With the savings on, `5` means one purchase a day instead of two. The app's pages say $2.50: change their words with it |
+
 ### The Bitquery lane (optional; off without its key)
 
 DEX flow for a coin over 5, 15 and 60 minutes, the venue split, the largest
@@ -319,6 +336,38 @@ is not drawn at all, and writing works as before.
 > With Groq, the same warning as for the room: Groq rations per organization, and
 > an unpaid bill there stops the horn together with everything else that key does.
 
+### Your agent says new sentences out loud (off until you name the company)
+
+The sentences that never change are recorded and lie in the app. They need
+nothing from you. With these variables an owner can hear new ones as well: a
+trade with its reason, an answer in the talk. The voices speak English, so only
+owners who use the app in English are offered it, and each of them switches it on
+in Settings, beside the company's name. Then `web` sends the sentence to that
+company and hands the sound back, and the words stand on the page as before.
+Without the first variable nobody is asked and nothing is sent.
+
+| Var | Value |
+|---|---|
+| `MERRYMEN_SPEAK` | `elevenlabs`: the company that made the three voices. **`web` only.** Unset or anything else: off |
+| `MERRYMEN_SPEAK_KEY` | a key for that company, used for nothing else. It has to come from the workspace in which the three voices are saved, because no other one knows them. Allow it text to speech and nothing more, and give it a monthly limit there |
+| `MERRYMEN_SPEAK_PER_DAY` *(optional)* | letters per UTC day for all owners together, default `100000`. One owner has 3,000 a day and 24 sentences a minute |
+| `MERRYMEN_SPEAK_MODEL` *(optional)* | another model of the same company, default `eleven_v4_turbo` |
+
+> **What an agent tells its owner leaves your server for that company:** the
+> sentence and the number of a voice, without a name, an address or an account.
+> The company keeps it in the history of your account there. Merrymen writes
+> neither the sentence nor its sound to a log or a table; only the count of the
+> day is kept. Say so in your privacy policy before you switch it on.
+>
+> **What it costs:** $0.04 for 1,000 letters in December 2026, so the default
+> stops at about $4 a day. The same sentence is not paid for twice while `web`
+> remembers it.
+>
+> If the company refuses the key or the bill, `web` leaves it alone for five
+> minutes and the app makes its small sounds instead. An answer in the talk is
+> known only to the copy of `web` that gave it, so with several copies some
+> answers stay silent.
+
 ### Energy — the $MERRYMEN gate (off until you turn it on)
 
 An agent whose owner's wallet and own account hold fewer than 100,000 $MERRYMEN
@@ -358,6 +407,50 @@ an operator environment setting, never a tenant settings field.
 > check the Pimlico sponsorship policy admits Uniswap v2 Router02
 > (`0x89e5db8b5aa49aa85ac63f691524311aeb649eba`) before telling owners it works;
 > the policy is not in this repo.
+
+### The flat price (off until you turn it on)
+
+One price per agent for a number of days, paid in USDG by the owner's own
+signature. Nothing is taken from a trade or a gain, and nothing renews by
+itself. An agent nobody has paid for rests: it opens nothing new and asks no
+model about a new coin. Its sales, stops and sell rules, the look at what it
+holds, its owner's own orders, renewing and taking money out go on as before.
+Code: `worker/src/plan/`. Self-hosted never has a price, whatever is set.
+
+Set the same values on **both** `web` and `orchestrator`:
+
+| variable | value |
+|---|---|
+| `MERRYMEN_PLAN` *(optional)* | unset/`off` nothing is read, asked or said · `watch` payments are read and counted, no owner sees or feels anything · `on` owners see the price and unpaid agents rest. Anything else is `off` |
+| `MERRYMEN_PLAN_ADDRESS` | where payments go, on Robinhood Chain. Without a valid one the plan is `off`, said once in the log. To move, put the new address first and keep the old one behind a comma: what is sent there still counts |
+| `MERRYMEN_PLAN_SINCE` | the start day, `2027-02-01` (00:00 UTC). Without one `on` counts as `watch` |
+| `MERRYMEN_PLAN_USD` *(optional)* | the price in dollars, `15` |
+| `MERRYMEN_PLAN_DAYS` *(optional)* | how long one payment lasts, `30` |
+| `MERRYMEN_PLAN_FREE_DAYS` *(optional)* | free days from the first real buy, `7` |
+| `MERRYMEN_PLAN_NOTICE_DAYS` *(optional)* | an agent that existed before the start day is free until then and this many days, `30` |
+
+A value nobody can read turns the plan `off`, and the log names the variable.
+
+- **What counts as paid.** A transfer of USDG to the address, 64 blocks deep,
+  from any account the owner ever had here or from their own wallet. It is
+  counted once, by its transaction and log index. "Paid until" is stored
+  nowhere: it is worked out from `plan_payments`, `plan_prices` and
+  `plan_standstills`. Less than a period stays as credit. A payment made while
+  the price changes counts at the price the owner saw.
+- **Days on which the fleet did not run** for more than an hour are added for
+  everybody, `FLEET_HALT` and a time with the plan off included. To give
+  everybody more days, add a row to `plan_standstills`.
+- **What could not be read counts as paid.** A worker rests only on a word from
+  the orchestrator that is less than an hour old; when payments could not be
+  read for an hour, nobody rests.
+- **Turning it on:** 1. `watch` on `orchestrator`, deploy it; the log says
+  `plan: watch …`. 2. Send one payment and look at
+  `GET /api/ops/plan?who=1` (the operator's token, as for the heartbeat): it
+  shows who would be paid until when. 3. Set the start day and `on` on
+  `orchestrator`, then the same on `web`.
+- **Turning it off:** `web` first, then `orchestrator`. Workers started without
+  it ask nobody. What was paid stays on the books, and the days of the pause are
+  added when it is on again.
 
 ### Posting on X (opt-in per owner; off until the X app is configured)
 
@@ -567,8 +660,8 @@ Brain likes it and every trencher limit allows it) or says why it is passing.
 It never posts trade alerts, errors, sizes, prices or P&L. This is **not** the
 group chat room above, which is the public web room. Rules and design:
 [`docs/tg-groups.md`](tg-groups.md). Owners turn it on or off, turn coin looks
-on or off and pick how chatty it is in Settings → Telegram → Telegram groups
-(and on the iOS Telegram screen).
+on or off and pick how chatty it is in Settings → Telegram, from “Telegram
+groups” down (and on the iOS Telegram screen).
 
 Unlike the room and X, group lines are written **inside each child**: the
 child is what long-polls the owner's bot, and the orchestrator never calls
@@ -875,7 +968,7 @@ it off; the full plan, settings and runbooks are in
   ("Operator runbooks"). Every Solana process installs the stdio guard before it
   prints, and URL redaction treats `helius-rpc.com`, `helius.xyz`, `rpcpool.com`
   and `syndica.io` as keyed hosts, so a provider key does not reach these logs.
-- **Robinhood kills and the Solana tables.** "Kill all agents" and Telegram
+- **Robinhood kills and the Solana tables.** “Stop all of mine” and Telegram
   `/kill` also stop the tenant's Solana strategy. They first look
   `solana_wallet_bindings` (and its `strategy_json` column) up read-only in the
   catalog. On a database where Solana was never used, which is production today,
@@ -983,7 +1076,7 @@ nothing, but the next Deploy Latest Commit for any other change ships every
 slice already on main, so each
 one is built to be safe alone with perps off.
 
-- **Every kill already reaches a Perps wallet** (slice 2). "Kill all agents",
+- **Every kill already reaches a Perps wallet** (slice 2). “Stop all of mine”,
   the phone apps' Stop (both through `DELETE /api/grants`), a hosted Telegram
   /kill, `merrymen kill` and Start over revoke the tenant's Perps grant beside
   its Spot grant (and, all but Start over, its Solana strategy), and report the

@@ -44,7 +44,7 @@ describe("on a machine of one's own", () => {
 
 describe("what each of the three says about itself", () => {
   it("whose data it is, and that a look never buys", async () => { await open(); await p.press(ANSWERS); assert.match(p.text(), /independent service that is not affiliated with fomo\.family\. Lookups only read; nothing here buys or posts on its own\./); });
-  it("acting on it is no copy trading, and every limit still holds", async () => { await open(); await p.press(ACTS); assert.match(p.text(), /Not copy trading\. A trader buying is a reason to research, not an instruction: Brain decides, sizes stay inside your scout budget and per-token limit, and every cap, permission and the live-trading switch still apply\./); });
+  it("acting on it is no copy trading, and every limit still holds", async () => { await open(); await p.press(ACTS); assert.match(p.text(), /Not copy trading\. A trader buying is a reason to research, not an instruction: my Brain decides, sizes stay inside your budget and your most for one coin nobody can price, and every limit, every permission and the switch for real money still apply\./); });
   it("each is kept alone: three permissions, never one", async () => {
     await open(); await p.press(WATCHES); await p.press("Watch Fomo's traders"); await p.press(/^Keep/); assert.deepEqual(p.puts(), [{ fomoMonitoringEnabled: true, owner: OWNER_A }]);
     const now = await house.stored(); assert.equal(now.fomoMonitoringEnabled, true); assert.notEqual(now.fomoFollowEnabled, true, "watching is no leave to act");

@@ -170,9 +170,8 @@ function Verdict({ l }: { l: Lookup }) {
         An agent that has only practised, or was never funded, reads this way too: its account is
         created on the chain with its first real operation. If you were shown
         a <strong>recovery key</strong> when you made the agent, that key is its owner and the wallet
-        you sign in with is not. Look for that key, or open the
-        wallet screen in the same browser profile you created the agent in, where it can still be
-        revealed.
+        you sign in with is not. Look for that key, or open <a href="/you#keys">Keys</a> in the
+        same browser profile you created the agent in, where it can still be revealed.
       </p>
     </Paper>
   );

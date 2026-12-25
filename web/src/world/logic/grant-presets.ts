@@ -68,8 +68,8 @@ export const CAP_FLOOR: Record<keyof GrantCaps, number> = {
  * being signed.
  */
 export const CAP_FIELDS: Record<keyof GrantCaps, AmountField> = {
-  perTradeUsdg: { maxDecimals: 2, min: CAP_FLOOR.perTradeUsdg, max: MAX_USDG_UI },
-  dailyUsdg: { maxDecimals: 2, min: CAP_FLOOR.dailyUsdg, max: MAX_USDG_UI },
+  perTradeUsdg: { maxDecimals: 2, min: CAP_FLOOR.perTradeUsdg, max: MAX_USDG_UI, dollars: true },
+  dailyUsdg: { maxDecimals: 2, min: CAP_FLOOR.dailyUsdg, max: MAX_USDG_UI, dollars: true },
   expiryDays: { maxDecimals: 0, min: CAP_FLOOR.expiryDays, max: 90 },
   maxDrawdownPct: { maxDecimals: 0, min: CAP_FLOOR.maxDrawdownPct, max: 50 },
   maxOpsPerDay: { maxDecimals: 0, min: CAP_FLOOR.maxOpsPerDay, max: 10_000 },

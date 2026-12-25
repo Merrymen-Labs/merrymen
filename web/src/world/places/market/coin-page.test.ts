@@ -75,6 +75,18 @@ describe("the figures under the price", () => {
     const rope = p.container.querySelector(".mk-tug")!; assert.equal(rope.getAttribute("aria-label"), "In 24 hours: 2,100 buyers and 1,700 sellers."); assert.doesNotMatch(rope.textContent!, /\$/);
   }));
 
+  it("the four times the index has stand beside each other for whoever asks, with where it is traded; a time that was not read is a dash and never a nought", async () => {
+    const table = (p: Page) => [...p.container.querySelectorAll(".mk-spans tbody tr")].map((r) => [...r.children].map((c) => c.textContent).join(" | "));
+    await at({}, async (p) => {
+      assert.equal(p.container.querySelector(".mk-spans"), null, "it is folded away until somebody asks"); await p.tap(say("spans"));
+      assert.deepEqual(table(p), ["5 minutes | −1.5% | $900 | 7 | 3", "1 hour | +6% | $21K | 312 | 200", "6 hours | +18% | $90K | 900 | 700", "24 hours | +42% | $310K | 2,100 | 1,700"]); has(p, "Its pool is on Uniswap v3."); has(p, "One person can have many.");
+    });
+    const half = coin({ buckets: { m5: span(null, null, null, null), h1: span(6, 21_000, 312, null), h6: span(null, null, null, null), h24: span(null, null, null, null) }, venue: "" });
+    await at({ lists: lists({ rows: [half] }), coin: half }, async (p) => { await p.tap(say("spans")); assert.deepEqual(table(p).slice(0, 2), [`5 minutes | ${DASH} | ${DASH} | ${DASH} | ${DASH}`, `1 hour | +6% | $21K | 312 | ${DASH}`]); not(p, "Its pool is on"); });
+    const none = coin({ buckets: { m5: span(null, null, null, null), h1: span(null, null, null, null), h6: span(null, null, null, null), h24: span(null, null, null, null) } });
+    await at({ lists: lists({ rows: [none] }), coin: none }, (p) => assert.equal(p.find(say("spans")), null, "nothing was read, so there is nothing to open"));
+  });
+
   it("on a launch curve the reserve is never shown as money in a pool", () => at({ lists: lists({ rows: [coin({ onCurve: true, reserveUsd: 4_100 })] }), coin: coin({ onCurve: true, reserveUsd: 4_100 }), evidence: { trades: { data: [], failed: false, observedAt: NOW } } }, (p) => {
     // A curve that has just begun reports about $4,100 and holds none of it.
     has(p, say("curveLabel")); has(p, say("curveNote")); not(p, /\$4\.1K|\$4,1/);

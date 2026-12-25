@@ -408,7 +408,7 @@ describe("where no Perps worker runs, nothing is queued or read for the Perps wa
         // SELF-HOSTED, NOT "FROZEN": a Perps worker started by hand still
         // keeps what it holds on its stops (perps/lane.test.ts pins it), so
         // the refusal never tells this owner the positions cannot move.
-        assert.match(out.error ?? "", /No Perps order was queued\. Practice perpetuals are not running here, so your Perps wallet takes no orders or resets until they do\. A Perps worker still running on this machine goes on managing the practice positions it holds by their own rules: their stops, take-profits, liquidation and funding\. Kill all agents still stops it\./);
+        assert.match(out.error ?? "", /No Perps order was queued\. Practice perpetuals are not running here, so your Perps wallet takes no orders or resets until they do\. A Perps worker still running on this machine goes on managing the practice positions it holds by their own rules: their stops, take-profits, liquidation and funding\. “Stop all of mine” \(\/grant#permission-security\) still stops it\./);
         assert.doesNotMatch(out.error ?? "", /exactly as|frozen/i);
       }
       assert.equal((await GET(req("orders?wallet=perps&id=x"))).status, 403, String(lever));
@@ -428,7 +428,7 @@ describe("where no Perps worker runs, nothing is queued or read for the Perps wa
         assert.equal(res.status, 403, String(lever));
         const out = (await res.json()) as { code?: string; error?: string };
         assert.equal(out.code, "perps-wallet-not-offered");
-        assert.match(out.error ?? "", /Practice perpetuals are not running here, so your Perps wallet's practice positions stay exactly as they are until they do\. Kill all agents still stops it\./);
+        assert.match(out.error ?? "", /Practice perpetuals are not running here, so your Perps wallet's practice positions stay exactly as they are until they do\. “Stop all of mine” \(\/grant#permission-security\) still stops it\./);
         assert.doesNotMatch(out.error ?? "", /on this machine/);
       }
     }

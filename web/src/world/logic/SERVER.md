@@ -8,6 +8,7 @@ For whoever builds the new screens. One part per address: what to send, what com
 - "Hosted" is merrymen.dev. "Own machine" is a self-hosted install: nobody signs in there, and the one agent is the one on the disk.
 - A refusal is `{ "error": "a sentence", "code": "a-code" }`. Choose your words by `code`; `error` is there for people who read the answer raw.
 - `Retry-After` is in seconds, on every 429 and on a 503 that passes by itself.
+- 429 `slow-down`: more in a minute than a person asks for. The talk, signing in, orders, looking a coin up, search, prices and pictures from outside, a coin's page, reading another agent and likes keep such a pace; each route says its number and why. `error` is a sentence to show as it is, and for an order it says that nothing was ordered. Buying and selling are counted apart, so a sale never waits for purchases.
 - `null` always means "we could not read it" or "it was never recorded". It is never a zero. Draw a dash.
 - `?wallet=perps` is refused with 400 `wallet-not-supported` everywhere below.
 - Times are whole seconds since 1970 unless a line says otherwise.
@@ -58,6 +59,43 @@ What leaves for the company: the sound, and a line of spelling help with our own
 
 If a page ever wants to play the recording back, our content policy blocks `blob:` sound today.
 
+## `GET /api/speak`: can a new sentence be spoken?
+
+Anybody may ask. What was recorded (`voice/`) needs neither this nor the next one.
+
+```json
+{ "on": true, "why": null, "service": "ElevenLabs", "maxLetters": 300 }
+```
+
+- `on: false` comes with `why: "speak-off"` (the usual case), `"speak-not-configured"` (switched on, no key) or `"speak-resting"` (the company refused the key or the bill in the last five minutes; ask again later).
+- Nothing is sent before the owner has said yes beside the name in `service`. `voice/allowed.ts` keeps that yes, in this browser and for this company only. Another company asks anew. Whoever has picked another language is not asked at all: the voices speak English, and there only the sounds without words are heard.
+
+## `POST /api/speak`: one sentence with its sound
+
+Signed in (own machine: nobody). `{ "text": "Bought $5 of PEPE just now.", "figure": "robin" }`, or `john`, or `wren`. The answer is the sound itself (`audio/mpeg`). The header `X-Words` says when each word begins, in milliseconds from the start: one number for every word between two spaces.
+
+A page does not call this. It calls `babble(text, { any: 240 })`: that plays the recording if there is one, asks here if it may, a sentence or two at a time, and makes the small sound otherwise.
+
+The words have to be the agent's own: what it answered in the talk in the last half hour, the reasons of its last 60 decisions, or the app's own sentences with a name, a time or a sum in them. So a new sentence in `places/home/words.ts` or `words-show.ts` can be spoken at once, and one that a page makes up for itself cannot: add its list to `voice/own.ts`.
+
+| status | code | what it means |
+|---|---|---|
+| 400 | `speak-unreadable` | no text, or nobody's voice |
+| 401 | `signed-out` | the page stops asking for ten minutes |
+| 403 | `speak-not-said` | not the agent's own words. The next sentence may be |
+| 413 | `speak-too-long` | over 300 letters |
+| 429 | `speak-too-often` | more than 24 in a minute |
+| 429 | `speak-day-owner`, `speak-day-everyone` | this owner's 3,000 letters for today, or everybody's. `Retry-After` runs to midnight UTC |
+| 502 | `speak-failed` | the company gave no sound |
+| 503 | `speak-off`, `speak-not-configured`, `speak-resting` | as in GET |
+| 503 | `speak-busy` | the company is full, for ten seconds |
+| 503 | `speak-count-unread` | today's count could not be read, so we do not spend |
+| 504 | `speak-slow` | nothing within 12 seconds |
+
+None of these is ever shown. The words stand on the page, and the small sound is heard instead.
+
+What leaves for the company: the sentence and the number of the voice. Merrymen keeps one number per owner per day and nothing else.
+
 ---
 
 ## `GET /api/opening`: what a new agent is allowed today
@@ -80,9 +118,9 @@ Anybody may ask, signed out too. The same answer for everybody; a browser may ke
 The waiting line is SPEC 3.3's "New ones wait until Merrymen opens real trading for them. We can't give a date."
 
 - `asOf` is when the machine that runs the agents last said so (it speaks once a minute). Null on an own machine, where the answer is that machine's own setting.
-- `why` comes only with `unknown`: `no-word` (nothing said in the last ten minutes), `unread` (we could not look), `not-understood`.
+- `why` comes only with `unknown`: `no-word` (nothing said in the last ten minutes), `not-understood`, and `unread` (we could not look) with the 503 below.
 - It is about NEW agents. What an existing one may do is in its own status: `/api/grants` and `/api/why-quiet`.
-- There is no error answer besides the wallet one; a question we cannot answer is `unknown` with status 200.
+- A word that was never said, or that is too old or new to us, is `unknown` with status 200. When we could not look at all it is 503 `opening-unread`, with `unknown` and `unread` in the body as well: keep what the page knew, and ask again.
 
 ---
 
@@ -161,7 +199,7 @@ Signed in, always about the asker's own agent (own machine: the agent there). Ne
 | owner: settings | `both-off`, `live-not-enabled`, `stocks-only`, `new-coins-off`, `nothing-fits`, `own-key-failing`, `own-breaker` |
 | owner: Telegram | `paused` |
 | merrymen | `held-for-check`, `rollout-hold`, `real-trading-not-open`, `sells-only`, `no-executor`, `could-not-start`, `not-picked-up`, `silent`, `prices-unread`, `prices-stuck`, `coins-unread`, `some-coins-unread`, `coin-unread`, `records-late`, `thinking-failed`, `blocked` |
-| nobody: it waits | `just-signed`, `getting-ready`, `first-money-checked`, `loss-stop`, `day-spent`, `trades-spent`, `energy-spent`, `market-shut`, `prices-old`, `fetching-cash`, `waiting-for-chain` |
+| nobody: it waits | `just-signed`, `getting-ready`, `first-money-checked`, `loss-stop`, `day-spent`, `trades-spent`, `energy-spent`, `savings-day`, `savings-network`, `savings-unread`, `savings-coins`, `market-shut`, `prices-old`, `fetching-cash`, `waiting-for-chain` |
 | nobody: what it did | `looked-and-held`, `checks-said-wait`, `undecided`, `nothing-to-do`, `no-coin-passed`, `turned-back`, `no-price`, `did-not-land`, `decided-not-sent`, `traded`, `nothing-recorded` |
 
 `WhyQuiet`, `WhyCode` and `WHY_CODES` are in `web/src/lib/why-quiet.ts`, which a screen may import.
@@ -365,3 +403,34 @@ The state every screen reads already (`account.status`); only what is new in it 
 - Real money only. An agent that practises keeps its limits in practice too, and that is not counted here: these say what was really spent.
 - All four are `null` together when we could not read them: a dash and no belt, never "$0". They are as old as `workerAliveAt`, so beside `workerStale: true` say from when they are.
 - No agent, a stopped one or an older server: the four are not there at all. Read that like `null`.
+
+---
+
+## What was not read, and what is late
+
+No page waits longer than two seconds for one of these answers. What could not be read by then is said, never guessed.
+
+**`GET /api/grants`** asks its parts side by side: the chain for the balances, the ledger for the rest.
+
+- `balances.cashUsdg`, `ethWei`, `vaultUsdg` are each `null` when the chain did not say. `balancesAt` is when the three were read (seconds), at most a quarter of a minute ago; `null` when one of them is missing.
+- 503 `agent-unread` with `ownerFacing: true`: nobody could say whether there is an agent at all. That is never `exists: false`. Keep what is on the screen and ask again after `Retry-After`.
+
+**`GET /api/feed`** is one agent's book: all of it, or none of it.
+
+- `source: "none"`: it could not be read (or nobody is signed in). Its lists are empty because nothing was asked, and `landed`, `gasUsdg` and the deposits are `null`. Never "I haven't traded yet".
+- `landed: 0` is only ever a count: nothing has landed. `null` beside `source: "sqlite"`: this ledger is too old to count it.
+- `readAgoS`, only where the answer is late: a newer reading could not be had, and this is the last good one, so many seconds old, sixty at most. Say "as it was half a minute ago", or nothing, but not "now".
+- `equity` is the last day and one point before it, enough for the worth now and the change since yesterday. A longer curve is on the agent's own page.
+
+**When the database says nothing at all**, each of these is given up after a second and a half of silence, with `Retry-After`. One that is only busy is waited for, eight seconds at most (the trades as a file: thirty).
+
+- An owner's own: 503 `trades-unread`, `why-unread`, `eligible-unread`, `look-unread`, `settings-unread` (with `ownerFacing: true`: its sentence may be shown as it is). Unread settings are never the defaults: do not draw the form with them.
+- For everybody: 503 `opening-unread` and `room-unread`. Both carry their old "not read" beside the code (`level: "unknown"`; `source: "none"` with the cursor that was sent), for a reader who looks at the body alone.
+- `/api/search` gives what it found and says which half it could not look through: `unread: "agents"` or `"tokens"`. When it found nothing and could not look everywhere it is 503 `search-unread`, never an empty list.
+
+**What everybody sees** (`/api/theses`, `/api/market`, `/api/leaderboard`, `/api/like-counts`, an agent's page, a coin's page) is worked out once and handed to everybody.
+
+- `readAgoS` means the same in each of them: the last good one, so many seconds old. Without it the answer is as fresh as it can be.
+- An agent's page may come with `equityRead: false`: the curve was not ready in time. It is there for the next question.
+- A coin's page always says who holds it. `market.read: "unread"` and `candles.state: "refused"` are ours, not the coin's: "could not read the price", never "no market".
+- 503, each with `Retry-After` and to be kept apart from "none": `market-unread`, `coins-unread` (also for the first quarter of a minute after a start), `coin-unread`, `agent-unread`. 404 on an agent's page is only ever an agent that does not exist.

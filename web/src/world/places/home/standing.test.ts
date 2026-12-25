@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { REAL_LABEL, SIMULATED_LABEL } from "@merrymen/core";
-import { BOX, GRANT, MIN, NOW, booked, bought, json, open, sec, type Server } from "../../stand-in";
+import { BOX, GRANT, MIN, NOW, PEPE, booked, bought, json, open, sec, type Server } from "../../stand-in";
 import { sayOf } from "../../words";
 import { HILLS } from "./hills/words";
 import { HOMETALK } from "./talk/words";
@@ -45,6 +45,16 @@ describe("somebody who stopped an agent is told that it is stopped, with one way
     });
     await at("/agent", server, (p) => { says(p, /I'm stopped/); never(p, NEWCOMER); assert.ok(leads(p).includes("/home#start")); });
     await at("/money", server, (p) => { says(p, "hako merry", /stopped/); never(p, NEWCOMER); });
+  });
+  it("on the page of a coin the way back is the same one", () => {
+    const server = stopped(() => counted(BOOK)), no = { can: "no", say: "Stopped. I buy nothing and sell nothing.", fix: "sign", code: "stopped" };
+    return at(`/t/${PEPE}`, { ...server, answer: (url, init) => (url.includes("/api/eligible") ? json({ coins: { [PEPE]: no } }) : server.answer?.(url, init) ?? null) }, (p) => { says(p, no.say); assert.deepEqual(leads(p).filter((h) => /#start|#resign/.test(h)), ["/home#start"]); });
+  });
+  it("a last count that still waited to be checked says so beside it, and one that was checked does not", async () => {
+    for (const where of ["/home", "/money"]) for (const book of ["live", "paper"] as const) {
+      await at(where, stopped(() => counted({ ...BOOK, book, held: true })), (p) => says(p, "$1,000.00", /last recorded, 18 November 2026[^a-z]*, waiting to be checked/));
+      await at(where, stopped(() => counted({ ...BOOK, book })), (p) => { says(p, /last recorded, 18 November 2026/); never(p, /waiting to be checked/); });
+    }
   });
   it("the number is nobody's guess: none while it is unread, a dash for one that was never written down", async () => {
     await at("/home", stopped(() => json({ error: "Agent not found" }, 404), { stored: true }), (p) => { says(p, home("stopped")); never(p, /\$\d/); });
@@ -97,6 +107,10 @@ describe("a worker that stopped reporting is not trading, whatever it said last"
 const until = (days: number, more: Record<string, unknown> = {}) => ({ grant: { ...GRANT, expiresAt: sec(NOW) + days * DAY_S }, ...more });
 
 describe("a permission that has ended, and one that ends soon", () => {
+  it("on its last day it ends today, wherever that is said, and the day before it ends tomorrow", async () => {
+    const hours = (n: number) => ({ status: { grant: { ...GRANT, expiresAt: sec(NOW) + n * 3600 } } }), midnight = (24 * 60 - new Date(NOW).getHours() * 60 - new Date(NOW).getMinutes()) / 60;
+    for (const where of BOTH) { await at(where, hours(midnight / 2), (p) => { says(p, /My permission ends today/); never(p, /ends tomorrow|ends in/); assert.ok(signs(p)); }); await at(where, hours(midnight + 1), (p) => { says(p, /My permission ends tomorrow/); never(p, /ends today|ends in/); }); }
+  });
   it("the renewal stands in the place of what the worker reported last, awake or silent", async () => {
     for (const where of BOTH) for (const status of [until(-1, { mode: "paper", liveBlocker: "no-gas", ...EMPTY }), until(-1, { mode: "paper", liveBlocker: "no-gas", ...EMPTY, workerStale: true, workerAliveAt: sec(NOW) - 6 * 3600 })]) await at(where, { status }, (p) => {
       says(p, /My permission ended/); never(p, home("noFeeBare"), /quiet since/); assert.ok(signs(p));
@@ -150,6 +164,31 @@ describe("while the books are checked", () => {
     await at("/home#holdings", checked({}, LOST), (p) => { says(p, hills("heldUnread"), hills("notRead")); never(p, hills("wasNone"), hills("holdsNone"), /\$0/); });
   });
   it("in the talk it is paused, and says why it is not trading", () => at("/agent", checked(), (p) => { assert.match(word(p), new RegExp(`${talk("stPaused")}$`)); says(p, /I'm not trading right now/, "Why can't you trade?"); }));
+});
+
+// ── how old a number is ───────────────────────────────────────────────────────────────────────────
+describe("a number that nobody counts any more stands there with its time", () => {
+  const pepe = { token: PEPE, symbol: "PEPE", display_symbol: "PEPE", qty: 1, price_usd: 1, value_usdg: 5.6, cost_usdg: 5, price_stale: 0, cost_from_quote: false, price_source: "pool", stop_floor_bps: null };
+  const old = { positions: [pepe], measured: { equityUsdg: 21.4, at: booked(NOW - 30 * 60 * MIN), netContributionsUsdg: 20 } }, WAS = /That was yesterday/, coin = `/t/${PEPE}`, along = () => document.querySelector('[role="slider"]')?.getAttribute("aria-valuetext") ?? "nobody walks";
+  it("silent for a day, or out of its permission: on Home, with the money, in what it holds and on the page of a coin", async () => {
+    for (const status of [{ workerStale: true, workerAliveAt: sec(NOW) - 30 * 3600 }, until(-1)]) {
+      for (const where of ["/home", "/money"]) await at(where, { status, feed: old }, (p) => { says(p, "$21.40", /last recorded, yesterday/); never(p, /more than you put in/); });
+      await at("/home#holdings", { status, feed: old }, (p) => { says(p, /Last recorded: /, WAS); never(p, /I hold /, hills("dayNote")); assert.match(along(), /^\$21\.40, yesterday/, "and so does the number at the end of its way"); });
+      await at(coin, { status, feed: old }, (p) => says(p, /of it\./, WAS));
+    }
+  });
+  it("while it is counted every few seconds no time is needed", async () => {
+    await at("/home", { feed: { positions: [pepe] } }, (p) => { says(p, "$21.40", /more than you put in/); never(p, /last recorded/); });
+    await at("/home#holdings", { feed: { positions: [pepe] } }, (p) => { says(p, /I hold /); never(p, /That was /); assert.equal(along(), "$21.40, now"); }); await at(coin, { feed: { positions: [pepe] } }, (p) => { says(p, /of it\./); never(p, /That was /); });
+  });
+  it("coins that were not read are not \"no coins\", though the dollars beside them were", () => at("/home#holdings", { feed: { positions: null } }, (p) => { says(p, hills("heldUnread"), "$11.40"); never(p, hills("noCoins"), hills("holdsNone")); }));
+  it("what is only practised was never there to be taken out", async () => {
+    const settings = (url: string) => (/\/api\/settings$/.test(url) ? json({ values: { basketSymbols: ["NVDA"], customTokens: [], officialCoinsEnabled: false }, defaults: {} }) : null), ways = (p: Page) => p.container.querySelectorAll(".hl-coin a[href='/withdraw'], .mk-mine a[href='/withdraw']").length;
+    for (const where of ["/home#holdings", coin]) {
+      await at(where, { status: PRACTICE, feed: { ...PRACTISED, positions: [pepe] }, answer: settings }, (p) => { says(p, hills("noUnlisted")); assert.equal(ways(p), 0, p.text()); });
+      await at(where, { feed: { positions: [pepe] }, answer: settings }, (p) => { says(p, hills("noUnlisted")); assert.equal(ways(p), 1, p.text()); });
+    }
+  });
 });
 
 // ── practice ──────────────────────────────────────────────────────────────────────────────────────

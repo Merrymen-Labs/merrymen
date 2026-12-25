@@ -30,6 +30,7 @@ import { guardStdio } from "./redact-stdio";
 import { rmSync, writeFileSync } from "node:fs";
 import { grantTrencher, TRENCHER_VAULT_ABI } from "../../packages/core/src/trencher-vault";
 import { DISCOVERY_SLICE, TrencherPoolCache, discoverTrencherUniverse, regularEntryPools } from "./trencher-discovery";
+import { costToTrade, ThriftDesk, thriftRules } from "./thrift";
 import { buildTrencherCalls, checkTrencherCalls, verifyTrencherCustody } from "./venues/trencher-vault";
 import { chainRead, readFirst, resetRpcMeters, rpcSummaryLines } from "./rpc-meter";
 import { runShadowComparison, shadowEnabledFor, shadowLine } from "./reconcile-shadow";
@@ -233,6 +234,7 @@ import { createPaperOrderExecutor, type OrderExecutor } from "./executor-order";
 import { readHolderStatus, readHolderStatusResult } from "./circle";
 import { CIRCLE_SHORT_CLASS_GATE, circleNote, circleNoteStep, circleStanding, circleStrategyTick, type CircleNoted } from "./circle-gate";
 import { tradeFeeUsdg, accrueAboveHwm, movesOwnMoney } from "./fees";
+import { appLink } from "./app-address";
 import { ownWayOut } from "./own-way-out";
 import { archiveCurrentGrant, grantExpired, grantFilePath, grantKey, loadArmableGrant, loadGrantFile } from "./grant";
 import { hostedKillFromChat } from "./kill-request";
@@ -258,6 +260,7 @@ import { forTrading, llmText, resolveLlm } from "./llm";
 import { applyPaperIntent, paperBookPositions, type PaperPosition } from "./paper";
 import { checkPolicy, perpsWalletRefusal, type AgentLimits, type AgentState, type ScoutContext, type TradeIntent } from "./policy";
 import { entryGateLatch, entryGatesOf } from "./entry-gates";
+import { atRest, planGateNow } from "./plan/gate";
 import { HeldOffList } from "./held-off-list";
 import { refusedBuys } from "./refused-buys";
 // ── ENERGY: how much a low-energy agent may still do on its own today ──────
@@ -646,6 +649,7 @@ import {
   poolKeysFor,
   budgetDayUnrestored,
   getOpsToday,
+  getOwnBuysToday,
   getPaperBook,
   getSpentTodayUsdg,
   getTransferredTodayUsdg,
@@ -1170,7 +1174,7 @@ async function main() {
       // or the grant/custody checks that admit one to the trading universe.
       // Early candidates are read beside them, through the same verification,
       // without the volume screen or the top slice (trencher-discovery.ts).
-      const result = await discoverTrencherUniverse(mainnetClient(), current.grant, freshTrenchTape(), { nominated: new Set(tgNominated), cache: poolCache, early: earlyDiscoverySet(), focus: cfg.discoveryFocus });
+      const result = await discoverTrencherUniverse(mainnetClient(), current.grant, freshTrenchTape(), { nominated: new Set(tgNominated), cache: poolCache, early: earlyDiscoverySet(), focus: cfg.discoveryFocus, thrift: cfg.strategy === "trencher" ? thriftFor(cfg.trencherFastEnabled)?.rules : null });
       if (autoTrenchContext === context && trenchPoolCache === poolCache && active && `${active.agentId}:${active.grant.grantedAt}` === context) {
         autoTrench = result;
         warmHeldNames(coinNames, result);
@@ -1445,6 +1449,8 @@ async function main() {
     // Asked only when GeckoTerminal's page could not be read: its own quota,
     // Robinhood Chain pairs only (venues/dexscreener.ts).
     dexPairs: (a) => readDexTokenPairs(a, { timeoutMs: COIN_LOOK.dexMs }),
+    // A coin the savings would leave alone for its age is too new, not a candidate.
+    minAgeSec: () => Math.max(TRENCHER_FAST.minAgeSec, thriftFor(true)?.rules.minAgeSec ?? 0),
   });
   const tgCoins = createTgCoinsPort({
     // The same `cfg` the tick trades on, read at the moment of asking.
@@ -3480,6 +3486,32 @@ async function main() {
     }
   }
 
+  /**
+   * THE SAVINGS (thrift.ts): the purchases this Trencher leaves alone because
+   * the trade itself costs too much. On, unless the house wrote
+   * MERRYMEN_THRIFT=0; then there is no desk and nothing is left alone.
+   *
+   * One desk a size of purchase, kept for the life of the process: its half
+   * hour has to outlive a change of settings, which builds a new strategy.
+   */
+  const thriftDesks = new Map<bigint, ThriftDesk | null>();
+  function thriftFor(fast: boolean): ThriftDesk | null {
+    const size = (fast ? TRENCHER_FAST : TRENCHER_DEFAULTS).perEntryUsdg;
+    let desk = thriftDesks.get(size);
+    if (desk === undefined) {
+      const rules = thriftRules(process.env, size);
+      desk = rules && new ThriftDesk(rules, size, {
+        bought: async () => (active ? await getOwnBuysToday(active.agentId, budgetRail(), CASH.USDG as string) : null),
+        network: async () => {
+          const one = await oneTradeGasUsdg();
+          return one === null ? null : Number(one);
+        },
+      });
+      thriftDesks.set(size, desk);
+    }
+    return desk;
+  }
+
   function makeStrategy(c: ResolvedConfig): Strategy {
     return buildStrategy(c.strategy, {
       curveLegsNow,
@@ -3510,6 +3542,7 @@ async function main() {
         open: trenchOpen,
         liquidityOf: (token) => lastLiquidityUsd.get(token.toLowerCase()) ?? null,
         unpriceable: () => lastUnpricedSymbols,
+        thrift: thriftFor(c.trencherFastEnabled) ?? undefined,
       },
       usdg6: usdg,
       basketSymbols: c.basketSymbols,
@@ -6344,6 +6377,12 @@ async function main() {
     }
   }
 
+  /** What the network keeps of one trade now, micro-USDG — null when the gas or the ether price did not read (execution-cost.ts). */
+  async function oneTradeGasUsdg(): Promise<bigint | null> {
+    const [gasPriceWei, ethNow] = await Promise.all([currentGasPriceWei(), ethPrice8()]);
+    return expectedTradeGasUsdg({ gasUnits: STEADY_SWAP_GAS_UNITS, gasPriceWei: gasPriceWei ?? 0n, ethPrice8: ethNow.price8 });
+  }
+
   async function ethPrice8(): Promise<{ price8: bigint | null; reason?: string }> {
     const now = Math.floor(Date.now() / 1000);
     if (ethPriceCache && now - ethPriceCache.atSec < ETH_PRICE_TTL_SEC) {
@@ -6722,7 +6761,7 @@ async function main() {
             active.agentId,
             "ok",
             "trencher is running but your asset mode is Stocks only, so it sees no candidates. " +
-              "Switch to All assets or Crypto only in Settings if you want it hunting coins.",
+              "Choose Both or Coins in Settings → What I buy → “Stocks or coins” if you want it hunting coins.",
           );
         }
       }
@@ -6739,14 +6778,14 @@ async function main() {
         trencherRailAnnounced = true;
         console.log(
           "[trencher] live trenching is off, so the candidate feed is empty. " +
-            "Turn on 'let trencher trade for real' in settings to enable it.",
+            "Turn on “Real money in the hunt” in Settings → New coins to enable it.",
         );
         if (active) {
           void addEvent(
             active.agentId,
             "warn",
             "trencher is running but live trenching is off, so it sees no candidates and will never " +
-              "open a position. Turn on 'let trencher trade for real' in settings.",
+              "open a position. Turn on “Real money in the hunt” in Settings → New coins.",
           );
         }
       }
@@ -6766,8 +6805,8 @@ async function main() {
             active.client.readContract({address:autoTrench.custody.vault,abi:TRENCHER_VAULT_ABI,functionName:"windowStart"}),
           ]);
           // Room for one more FAST entry (TRENCHER_FAST.perEntryUsdg) in the
-          // vault's 25 USDG day — not for a $5 one, or the last $2.50 of the
-          // window would go unused.
+          // vault's 25 USDG day — at $2.50 not for a $5 one, or the last $2.50
+          // of the window would go unused.
           autonomousBudget = BigInt(nowSec) >= start+86_400n || spent+TRENCHER_FAST.perEntryUsdg <= 25_000_000n;
         } catch { autonomousBudget = false; autonomousBudgetUnread = true; }
       }
@@ -6878,7 +6917,10 @@ async function main() {
           price8: quote?.price8 ?? 0n, liquidityUsd: lastLiquidityUsd.get(t.address.toLowerCase()) ?? 0,
           // An early pool may not report 24h volume: absent, never 0.
           fdvUsd: p.fdvUsd, ageSec: nowSec - p.createdAt, ...(p.volume24hUsd !== null ? { volume24hUsd: p.volume24hUsd } : {}),
-          heat: trenchHeat(p) });
+          heat: trenchHeat(p),
+          // What the pool its price comes from keeps of a trade; else the one
+          // discovery read on chain. Neither: unread, and never bought as cheap.
+          poolFee: quote?.poolFee ?? autoTrench?.qualified.find(q => q.tokenAddress.toLowerCase() === p.tokenAddress.toLowerCase())?.poolFee ?? null });
       }
       return out;
     }
@@ -6930,6 +6972,7 @@ async function main() {
         fdvUsd: c.fdvUsd,
         ageSec: Math.max(0, nowSec - c.firstSeen),
         price8: quote?.price8 ?? 0n,
+        poolFee: quote?.poolFee ?? null,
       });
     }
     return out;
@@ -7076,7 +7119,7 @@ async function main() {
       await addEvent(
         agentId,
         "ok",
-        `${line} — I can't trade it until you add it in /settings and re-sign at /grant.`,
+        `${line} — I can't trade it until you add it in Settings → What I buy → “A coin by its address” and re-sign at /grant.`,
       );
     }
   }
@@ -7811,7 +7854,7 @@ async function main() {
         agentId,
         "ok",
         `📈 ${res.picks.length} of ${res.scanned} coins worth a look — ${names}. ` +
-          `I can't trade any of them until you add it in /settings and re-sign at /grant.`,
+          `I can't trade any of them until you add it in Settings → What I buy → “A coin by its address” and re-sign at /grant.`,
       );
     } finally {
       trendInFlight = false;
@@ -7873,9 +7916,9 @@ async function main() {
       // discovered only as a refusal.
       const scoutShut = !cfg.scoutEnabled || cfg.scoutBudgetUsdg <= 0;
       const also = scoutShut
-        ? ` You will also need a scout budget: a coin is priced from its own curve, which is good enough to ` +
-          `value a holding but not to authorise buying one, so spending on it is opt-in. Turn on scout mode ` +
-          `and set a budget in /settings — that figure is what you have decided you can afford to lose here.`
+        ? ` You will also need a budget for coins nobody can price: a coin is priced from its own curve, which is good enough to ` +
+          `value a holding but not to authorise buying one, so spending on it is opt-in. Turn on “Coins nobody can price” ` +
+          `and set the budget below it in Settings → New coins — that figure is what you have decided you can afford to lose here.`
         : "";
       console.log(
         `[worker] official coin(s) ${list} postdate this grant — re-sign at /grant to trade them` +
@@ -7888,7 +7931,7 @@ async function main() {
           `signed before — so ${officialNames.length === 1 ? "it stays" : "they stay"} watched but untradable. ` +
           `Coins trade around the clock, which is what lets your agent keep working when the stock market is ` +
           `shut. Re-sign at /grant to turn ${officialNames.length === 1 ? "it" : "them"} on (revocation requires network fees; ` +
-          `the account stays the same), or switch the coin list off in /settings.${also}`,
+          `the account stays the same), or switch “Merrymen's coin list” off in Settings → What I buy.${also}`,
       );
     }
   }
@@ -8154,7 +8197,7 @@ async function main() {
       await addEvent(
         agentId,
         "warn",
-        `bundler URL looks like chain ${mismatch} but the grant is chain ${grant.chainId} — every op will fail; fix the bundler URL in /settings`,
+        `bundler URL looks like chain ${mismatch} but the grant is chain ${grant.chainId} — every op will fail; fix it in Settings → For experts → “Reaching the chain”`,
       );
     }
 
@@ -8278,8 +8321,8 @@ async function main() {
     } else {
       console.log(
         cfg.paperTradingEnabled
-          ? "[worker] PAPER MODE — fills simulate at live oracle prices, nothing signs. Real trades need a Pimlico key and Live trading turned on, both in /settings."
-          : "[worker] no bundler key. Real trades need a Pimlico key and Live trading turned on, both in /settings. Policy + simulation still run.",
+          ? "[worker] PAPER MODE — fills simulate at live oracle prices, nothing signs. Real trades need a Pimlico key (Settings → For experts → “Reaching the chain”) and “Trade with real money” turned on (Settings → Real money)."
+          : "[worker] no bundler key. Real trades need a Pimlico key (Settings → For experts → “Reaching the chain”) and “Trade with real money” turned on (Settings → Real money). Policy + simulation still run.",
       );
       // SAY IT WHERE THE OWNER WILL LOOK, not only on a console nobody is
       // tailing. Without a bundler NOTHING can ever be signed, so every intent
@@ -8294,7 +8337,7 @@ async function main() {
         "warn",
         `no bundler key — this agent CANNOT trade live, and nothing it does will reach the chain. ` +
           `${cfg.paperTradingEnabled ? "Fills below are simulated at live prices." : "Policy and simulation still run."} ` +
-          `Real trades need a Pimlico key and Live trading turned on, both in /settings.`,
+          `Real trades need a Pimlico key (Settings → For experts → “Reaching the chain”) and “Trade with real money” turned on (Settings → Real money).`,
       );
     }
 
@@ -8329,8 +8372,8 @@ async function main() {
         agentId,
         "err",
         "this key was signed before a wall fix and CANNOT trade: it carries a rate-limit policy whose " +
-          "contract has no code on this chain, so every operation fails validation. Open the wallet page " +
-          "to renew; revoking the old permissions requires network fees before signing the replacement. " +
+          "contract has no code on this chain, so every operation fails validation. Renew it " +
+          "at /grant; revoking the old permissions requires network fees before signing the replacement. " +
           "Paper still works meanwhile.",
       );
     }
@@ -11048,7 +11091,7 @@ async function main() {
             agentId,
             "warn",
             `swap venue is Rialto but no Rialto API key is set, so there is no swap calldata to send. ` +
-              `Nothing was traded. Set the key in /settings or switch the venue to Uniswap.`,
+              `Nothing was traded. Set the key in Settings → For experts → “Other keys”, or choose Uniswap there under “Where I swap”.`,
           );
           await recordTrade({
             agent_id: agentId,
@@ -11484,7 +11527,7 @@ async function main() {
             agentId,
             "warn",
             `can't trade ${intent.assetOut.slice(0, 10)}… on its curve — this grant carries no live Pons adapter. ` +
-              `Deploy it, set it in /settings and re-sign at /grant.`,
+              `Deploy it, set it in Settings → For experts → “The adapter for the launchpad” and re-sign at /grant.`,
           );
           // AND LEAVE A ROW, not just an event.
           //
@@ -12395,7 +12438,7 @@ async function main() {
           "warn",
           again === null
             ? `${intent.kind} ${revertVerdict.rule} — not retried again until the next arm, because retrying cannot fix it`
-            : `${intent.kind} ${revertVerdict.rule} — I try this sale again in ${again} minutes`,
+            : `${intent.kind} ${revertVerdict.rule} — I try this sale again in ${again === 1 ? "a minute" : `${again} minutes`}`,
         );
       }
       // WHAT THE REVERT COST, AND WHO PAID IT. A reverted operation still burns
@@ -12603,7 +12646,7 @@ async function main() {
                 ? `Paper mode: simulating fills at live prices and placing no real orders. `
                 : `Live trading is off and paper trading is off too, so nothing is being traded or ` +
                   `simulated. `) +
-              `Turn on Live trading in Settings when you want it to trade your real funds.` +
+              `Turn on “Trade with real money” in Settings → Real money when you want it to trade your real funds.` +
               // AND WHAT WOULD STILL BE IN THE WAY, said NOW rather than as a
               // surprise on the day they switch. Without this the owner turns
               // Live on, lands straight in a red BLOCKED banner, and learns that
@@ -13862,6 +13905,8 @@ async function main() {
     } catch (e) {
       console.error(`[${short(agentId)}] [energy] could not decide this tick — keeping the last plan:`, e);
     }
+    // AND WHETHER IT IS PAID FOR (plan/gate.ts): one more reason to open nothing new, and never one against a sale.
+    energyNow = atRest(energyNow, planGateNow(merrymenHome()));
 
     // A CURVE-VALUED POSITION MAY NOT RATCHET ANY HIGH-WATER MARK.
     //
@@ -14512,12 +14557,7 @@ async function main() {
         // cost it will never pay again. Handing it the marginal figure lets it
         // weigh an edge against a cost, which is the only version of the
         // question that can be answered.
-        const [gasPriceWei, ethNow] = await Promise.all([currentGasPriceWei(), ethPrice8()]);
-        const expectedTradeGasMicro = expectedTradeGasUsdg({
-          gasUnits: STEADY_SWAP_GAS_UNITS,
-          gasPriceWei: gasPriceWei ?? 0n,
-          ethPrice8: ethNow.price8,
-        });
+        const expectedTradeGasMicro = await oneTradeGasUsdg();
         // ONE INSTRUMENT PER RUN — a Brain asked about a whole book at once
         // produces a paragraph, not a decision — but not necessarily a HELD one.
         //
@@ -14549,14 +14589,23 @@ async function main() {
         // would be withheld below, so a review of a coin not held is a paid
         // call that cannot act. Held positions are still reviewed. The same
         // while its buys wait for a reason of ours.
+        //
+        // AND NONE WHILE THE SAVINGS LEAVE EVERY PURCHASE ALONE (thrift.ts): the
+        // day's are done, or the network keeps too much of a small one. The
+        // strategy asks the same desk and tells the owner why.
+        const saving = fastTrencher ? await thriftFor(true)?.day() : undefined;
         const energyEntriesClosed = buysClosed();
-        const entriesBraked = breakerTripped({ drawdown: drawdownNow }) || buysClosed();
+        const entriesBraked = breakerTripped({ drawdown: drawdownNow }) || buysClosed() || !!saving?.no;
         const trenchEligible = fastTrencher && !entriesBraked ? await trenchCandidates() : [];
-        if (fastTrencher && entriesBraked) funnel.block(breakerTripped({ drawdown: drawdownNow }) ? "drawdown-breaker" : buysWait() ? "sells-only" : "entries-energy-spent");
+        if (fastTrencher && entriesBraked) funnel.block(breakerTripped({ drawdown: drawdownNow }) ? "drawdown-breaker" : buysWait() ? "sells-only" : energyEntriesClosed ? "entries-energy-spent" : saving?.no ? `thrift-${saving.no}` : null);
         const trenchHeld = fastTrencher ? new Set((await trenchOpen()).map(p => p.token.toLowerCase())) : new Set<string>();
         // THE SAME FILTER, NOW SAYING WHAT IT REFUSED. Paused by ADDRESS:
         // `pausedTokens` holds lowercased addresses (snapshot.ts) and was asked
         // for a symbol here, which can never match — a paused token passed.
+        // Coins good enough to buy, and those of them the savings left alone:
+        // then "nothing passes the entry checks" is not what happened, and the
+        // strategy says what did.
+        let goodEnough = 0, leftAlone = 0;
         const trenchReviewable = (c: (typeof trenchEligible)[number]): boolean => {
           if (market.pausedTokens.has(c.token.toLowerCase())) {
             funnel.note(c.token, c.symbol, classifyStage({ kind: "candidate-skip", skip: "token-paused" }));
@@ -14564,15 +14613,27 @@ async function main() {
           }
           if (positions.some(p => p.token.toLowerCase() === c.token.toLowerCase())) return false;
           const entry = shouldEnter(c, TRENCHER_FAST, Math.floor(Date.now() / 1000));
-          if (!entry.enter) funnel.note(c.token, c.symbol, classifyStage({ kind: "entry-screen", why: entry.why }));
-          return entry.enter;
+          if (!entry.enter) {
+            funnel.note(c.token, c.symbol, classifyStage({ kind: "entry-screen", why: entry.why }));
+            return false;
+          }
+          goodEnough += 1;
+          const dear = saving?.coin(c) ?? null;
+          if (!dear) return true;
+          leftAlone += 1;
+          funnel.note(c.token, c.symbol, classifyStage({ kind: "candidate-skip", skip: `thrift-${dear}` }));
+          return false;
         };
         // A nominated coin (Telegram groups) is looked at first when it is
         // ELIGIBLE here — the same filter every tape coin passes. The hint
         // moves it up the queue, never onto it (trencher-brain.ts candidate).
-        const trenchCandidate = trenchBrain.candidate(trenchEligible.filter(c => trenchReviewable(c)), tgBook.priority(), cfg.discoveryFocus);
+        //
+        // With the savings on, the coin that costs least to trade is looked at
+        // before the one most talked about.
+        const trenchCandidate = trenchBrain.candidate(trenchEligible.filter(c => trenchReviewable(c)), tgBook.priority(), cfg.discoveryFocus,
+          saving ? (c) => -costToTrade(c, Number(TRENCHER_FAST.perEntryUsdg) / 1e6) : undefined);
         // Fomo research for these entry candidates' next review (fomo-child.ts reportReviewCandidates): research only, never awaited, never a gate.
-        fomoChild.reportReviewCandidates(trenchEligible.filter(c => !market.pausedTokens.has(c.token.toLowerCase()) && shouldEnter(c, TRENCHER_FAST, Math.floor(Date.now() / 1000)).enter).map(c => c.token));
+        fomoChild.reportReviewCandidates(trenchEligible.filter(c => !market.pausedTokens.has(c.token.toLowerCase()) && shouldEnter(c, TRENCHER_FAST, Math.floor(Date.now() / 1000)).enter && !saving?.coin(c)).map(c => c.token));
         const trenchSymbols = new Set(trenchCandidate ? [trenchCandidate.symbol] : []);
         // Braked, "no pool passes the entry checks" would be a false sentence:
         // none was looked at. The strategy's idle reason says why instead, as
@@ -14591,7 +14652,7 @@ async function main() {
         // TrenchNoticeGate: said on change, never per flicker.
         const backoff = fastTrencher ? trenchBrain.backedOffBreakdown() : { holds: 0, blind: 0, noTape: 0 };
         const backedOff = trenchCandidate ? 0 : backoff.holds + backoff.blind + backoff.noTape;
-        if (fastTrencher) trenchNotice(agentId, trenchDeskNotice({ picked: trenchSymbols.size > 0, braked: entriesBraked, backoff, feedDown: trenchFeedDown }));
+        if (fastTrencher) trenchNotice(agentId, trenchDeskNotice({ picked: trenchSymbols.size > 0, braked: entriesBraked || (leftAlone > 0 && leftAlone === goodEnough), backoff, feedDown: trenchFeedDown }));
         const parts = [
           backoff.holds ? `${backoff.holds} held recently with nothing material moved since` : "",
           backoff.blind ? `${backoff.blind} waiting out failed candle and trade reads` : "",
@@ -15966,7 +16027,7 @@ async function main() {
   if (selftest) {
     const armed = await syncGrant();
     if (!armed || !active || !(active as ActiveAgent).executor) {
-      console.error("[selftest] needs a grant AND a bundler key (a Pimlico key in /settings, or MERRYMEN_BUNDLER_API_KEY / MERRYMEN_BUNDLER_URL)");
+      console.error("[selftest] needs a grant AND a bundler key (a Pimlico key in Settings → For experts, or MERRYMEN_BUNDLER_API_KEY / MERRYMEN_BUNDLER_URL)");
       process.exit(1);
     }
     // Say up front when the answer cannot mean what it looks like.
@@ -16125,13 +16186,13 @@ async function main() {
       reason: `owner asked to ${side} ${usdgAmount} USDG of ${symbol} on its bonding curve`,
     },
   ): Promise<OrderReply> {
-    if (!active) return no("no agent armed — sign a grant in the dashboard first.");
+    if (!active) return no("no agent armed — sign its permission in the app first (/grant).");
 
     const adapter = grantPonsAdapter(active.grant);
     if (!adapter) {
       return no(
         `${symbol} trades on a bonding curve, and this grant does not carry the curve adapter. ` +
-        `Add the adapter address in /settings and re-sign at /grant — the address is sealed into the ` +
+        `Add the adapter address in Settings → For experts → “The adapter for the launchpad” and re-sign at /grant — the address is sealed into the ` +
         `signature, so setting it alone changes nothing.`
       );
     }
@@ -16147,7 +16208,7 @@ async function main() {
     if (!sellable.has(token.toLowerCase())) {
       return no(
         `I can't trade ${symbol}: this grant's signature doesn't name it, so the wall would refuse the ` +
-        `trade after paying gas for it. Add ${symbol} in /settings and re-sign at /grant.`
+        `trade after paying gas for it. Add ${symbol} in Settings → What I buy → “A coin by its address” and re-sign at /grant.`
       );
     }
 
@@ -16195,8 +16256,8 @@ async function main() {
       const base = `${symbol} has graduated off its bonding curve, so the curve adapter refuses it by name and its market has moved to a pool. Nothing was sent.`;
       return no(
         v4
-          ? `${base} Its market is on Uniswap v4 now; routing a graduated position through the v4 adapter isn't wired yet, so for now sweep it with your owner key from /grant.`
-          : `${base} Exiting it needs the Uniswap v4 adapter, which this grant doesn't carry — add it in /settings and re-sign at /grant, or sweep the position with your owner key.`,
+          ? `${base} Its market is on Uniswap v4 now; routing a graduated position through the v4 adapter isn't wired yet, so for now the way out is ${ownWayOut()}, signed by you.`
+          : `${base} Exiting it needs the Uniswap v4 adapter, which this grant doesn't carry — add it in Settings → For experts → “The adapter for Uniswap v4” and re-sign at /grant, or take the position out yourself: ${ownWayOut()}.`,
       );
     }
 
@@ -16499,7 +16560,7 @@ async function main() {
       // /settings": adding it would not help, and it is never in the watch set.
       const resolved = resolveOrderToken(symbol, watchTokens, side === "sell" ? asked.token : null);
       if (resolved.kind === "reserve") return no(ENERGY_NOT_AN_ORDER);
-      if (!active) return no("no agent armed — sign a grant in the dashboard first.");
+      if (!active) return no("no agent armed — sign its permission in the app first (/grant).");
       // THE BOOK THIS ORDER IS JUDGED AGAINST, before anything is sized — the
       // latest tick's, as it stated it (order-gate.ts createTickBook
       // and chatOrderGate, where a test runs both). Before the first tick equity
@@ -16516,7 +16577,7 @@ async function main() {
       if (!judged.ok) return no(judged.line);
       if (resolved.kind === "unknown") {
         const known = watchTokens.map((t) => t.symbol).join(", ");
-        return no(`I don't know ${symbol}. I'm watching: ${known || "nothing yet"}. Add it in /settings and re-sign at /grant if you want me trading it.`);
+        return no(`I don't know ${symbol}. I'm watching: ${known || "nothing yet"}. Add it in Settings → What I buy → “A coin by its address” and re-sign at /grant if you want me trading it.`);
       }
       const token = resolved.address;
       // AND ITS NAME AS THE WATCH SET SPELLS IT — the book stores the position
@@ -16587,7 +16648,7 @@ async function main() {
   }
 
   async function submitChatTransfer(to: `0x${string}`, usdgAmount: number): Promise<string> {
-    if (!active) return "no agent armed — sign a grant in the dashboard first.";
+    if (!active) return "no agent armed — sign its permission in the app first (/grant).";
     // A transfer is an exit the breaker exempts, so only the first-tick check
     // applies; the book's latest state is what it goes to the wall with.
     const book = tickBook.latest();
@@ -16650,7 +16711,7 @@ async function main() {
     maxUsdg: number,
     asked: { source: string; reason: string; notAfterMs?: number; practice?: true },
   ): Promise<OrderReply> {
-    if (!active) return no("no agent armed — sign a grant in the dashboard first.");
+    if (!active) return no("no agent armed — sign its permission in the app first (/grant).");
     const { agentId, grant, limits, client } = active;
     // BUY-ONLY. The key has no approve for the reserve anywhere in the wall.
     if (side !== "buy") return no(ENERGY_NO_SELL);
@@ -17007,7 +17068,7 @@ async function main() {
             r.revocation === "queued"
               ? "kill switch (Telegram) — this agent's copy of the key is gone; the server is deleting the stored grant. Funds stay in the smart account."
               : `kill switch (Telegram) — this copy of the key is gone, but the kill could not be recorded (${r.reason}), so the server may restore it. ` +
-                  "Delete it yourself on the web: Me → Wallet & permissions → discard & start over.",
+                  `End it yourself now: open ${appLink("/grant#permission-security")} and press “Discard & start over”. The red “Stop” at the top right of the app ends it too.`,
           );
           return r;
         }

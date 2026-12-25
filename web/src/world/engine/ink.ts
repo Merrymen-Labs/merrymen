@@ -8,6 +8,7 @@
 import {
   AlwaysDepth, BackSide, Color, DepthTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NearestFilter, NoBlending, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, SRGBColorSpace, Vector2, Vector3, Vector4,
   WebGLRenderTarget, type Object3D, type Texture, type WebGLRenderer,
+  type Camera, type Material,
 } from "three";
 import type { Body } from "./body";
 
@@ -18,40 +19,38 @@ const ORDER = ["hair", "tips", "skin", "cloth", "accent", "legs", "light"] as co
 const ONE = new PlaneGeometry(2, 2);
 const FLAT = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
+/** The recipe is the same for everybody, so the card learns it once: learning it stops the page, on a phone for longer than a picture may take. */
+const MIX = new ShaderMaterial({
+  uniforms: { tPaint: { value: null }, tParts: { value: null }, uRef: { value: Array.from({ length: 8 }, () => new Vector4()) }, uCol: { value: Array.from({ length: 8 }, () => new Vector4()) }, uTone: { value: Array.from({ length: 8 }, () => new Color()) } },
+  depthTest: false, depthWrite: false, depthFunc: AlwaysDepth, blending: NoBlending,
+  vertexShader: /* glsl */ `varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tPaint, tParts; uniform vec4 uRef[8], uCol[8]; uniform vec3 uTone[8]; varying vec2 vU;
+    const vec3 L = vec3(0.2126, 0.7152, 0.0722);
+    void main(){
+      vec3 p = texture2D(tPaint, vU).rgb, m = texture2D(tParts, vU).rgb, o = vec3(0.0); float y = dot(p, L);
+      float w[8];
+      w[0] = (1.0-m.r)*(1.0-m.g)*(1.0-m.b); w[1] = m.r*(1.0-m.g)*(1.0-m.b); w[2] = m.r*m.g*(1.0-m.b); w[3] = (1.0-m.r)*m.g*(1.0-m.b);
+      w[4] = (1.0-m.r)*(1.0-m.g)*m.b; w[5] = (1.0-m.r)*m.g*m.b; w[6] = m.r*(1.0-m.g)*m.b; w[7] = m.r*m.g*m.b;
+      for (int i = 0; i < 8; i++) {
+        // The folds are how much lighter or darker the paint is than its own middle, and its streaks are how its colour leaves it; the new colour takes both over.
+        vec3 k = mix(vec3(y / uRef[i].x), p / max(uTone[i], vec3(0.003)), 0.6);
+        k = mix(pow(clamp(k, 0.02, 1.0), vec3(uRef[i].y)), 1.0 + (max(k, 1.0) - 1.0) * uRef[i].z, step(1.0, k));
+        vec3 c = uCol[i].rgb * min(k, 2.6); float over = max(max(c.r, c.g), c.b); if (over > 1.0) c = mix(c / over, vec3(1.0), min(0.6, (over - 1.0) * 0.5));
+        o += w[i] * mix(p, c, uCol[i].a);
+      }
+      gl_FragColor = vec4(sqrt(clamp(o, 0.0, 1.0)), clamp(w[3] * 0.5 + (w[1] + w[2]) * 1.0, 0.0, 1.0));
+    }`,
+});
+const SQUARE = new Mesh(ONE, MIX), ALONE = new Scene(); SQUARE.frustumCulled = false; ALONE.add(SQUARE);
+
 export class Dye {
   readonly target: WebGLRenderTarget;
-  private readonly m: ShaderMaterial;
-  private readonly scene = new Scene();
   constructor(size: number) {
     this.target = new WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 4 });
-    this.m = new ShaderMaterial({
-      uniforms: { tPaint: { value: null }, tParts: { value: null }, uRef: { value: Array.from({ length: 8 }, () => new Vector4()) }, uCol: { value: Array.from({ length: 8 }, () => new Vector4()) }, uTone: { value: Array.from({ length: 8 }, () => new Color()) } },
-      depthTest: false, depthWrite: false, depthFunc: AlwaysDepth, blending: NoBlending,
-      vertexShader: /* glsl */ `varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D tPaint, tParts; uniform vec4 uRef[8], uCol[8]; uniform vec3 uTone[8]; varying vec2 vU;
-        const vec3 L = vec3(0.2126, 0.7152, 0.0722);
-        void main(){
-          vec3 p = texture2D(tPaint, vU).rgb, m = texture2D(tParts, vU).rgb, o = vec3(0.0); float y = dot(p, L);
-          float w[8];
-          w[0] = (1.0-m.r)*(1.0-m.g)*(1.0-m.b); w[1] = m.r*(1.0-m.g)*(1.0-m.b); w[2] = m.r*m.g*(1.0-m.b); w[3] = (1.0-m.r)*m.g*(1.0-m.b);
-          w[4] = (1.0-m.r)*(1.0-m.g)*m.b; w[5] = (1.0-m.r)*m.g*m.b; w[6] = m.r*(1.0-m.g)*m.b; w[7] = m.r*m.g*m.b;
-          for (int i = 0; i < 8; i++) {
-            // The folds are how much lighter or darker the paint is than its own middle, and its streaks are how its colour leaves it; the new colour takes both over.
-            vec3 k = mix(vec3(y / uRef[i].x), p / max(uTone[i], vec3(0.003)), 0.6);
-            k = mix(pow(clamp(k, 0.02, 1.0), vec3(uRef[i].y)), 1.0 + (max(k, 1.0) - 1.0) * uRef[i].z, step(1.0, k));
-            vec3 c = uCol[i].rgb * min(k, 2.6); float over = max(max(c.r, c.g), c.b); if (over > 1.0) c = mix(c / over, vec3(1.0), min(0.6, (over - 1.0) * 0.5));
-            o += w[i] * mix(p, c, uCol[i].a);
-          }
-          gl_FragColor = vec4(sqrt(clamp(o, 0.0, 1.0)), clamp(w[3] * 0.5 + (w[1] + w[2]) * 1.0, 0.0, 1.0));
-        }`,
-    });
-    const q = new Mesh(ONE, this.m);
-    q.frustumCulled = false;
-    this.scene.add(q);
   }
   mix(gl: WebGLRenderer, body: Body, dyes: Dyes) {
-    const u = this.m.uniforms, ref = u.uRef!.value as Vector4[], col = u.uCol!.value as Vector4[], c = new Color();
+    const u = MIX.uniforms, ref = u.uRef!.value as Vector4[], col = u.uCol!.value as Vector4[], c = new Color();
     u.tPaint!.value = body.paint; u.tParts!.value = body.parts;
     for (let i = 0; i < 8; i++) {
       const want = i ? dyes[ORDER[i - 1]!] : undefined, r = body.ref[i]!;
@@ -61,10 +60,10 @@ export class Dye {
       if (want) { c.set(want); col[i]!.set(c.r, c.g, c.b, 1); } else col[i]!.set(0, 0, 0, 0);
     }
     const was = gl.getRenderTarget(), auto = gl.autoClear;
-    gl.autoClear = true; gl.setRenderTarget(this.target); gl.render(this.scene, FLAT); gl.setRenderTarget(was); gl.autoClear = auto;
+    gl.autoClear = true; gl.setRenderTarget(this.target); SQUARE.material = MIX; gl.render(ALONE, FLAT); gl.setRenderTarget(was); gl.autoClear = auto;
   }
   /** The one square goes too: it belongs to everybody, and whoever needs it next sends it to the card again. */
-  dispose() { this.target.dispose(); this.m.dispose(); ONE.dispose(); }
+  dispose() { this.target.dispose(); ONE.dispose(); }
 }
 
 /** The light everything in the world stands in. One object, shared by every material, changed in one place. */
@@ -88,21 +87,28 @@ export class Light {
   };
 }
 
+const FRONT = new ShaderMaterial({
+  side: DoubleSide, uniforms: { uBox: { value: new Vector4() }, uZ: { value: 0 }, uY: { value: 0 }, tDye: { value: null as Texture | null } },
+  vertexShader: /* glsl */ `attribute float aFace; uniform vec4 uBox; varying vec2 vU; varying float vK, vZ, vY;
+    void main(){ vU = uv; vK = aFace; vZ = position.z; vY = position.y; gl_Position = vec4((position.x - uBox.x) / uBox.z * 2.0, (position.y - uBox.y + uBox.w * 0.5) / uBox.w * 2.0, -position.z, 1.0); }`,
+  fragmentShader: /* glsl */ `uniform sampler2D tDye; uniform float uZ, uY; varying vec2 vU; varying float vK, vZ, vY;
+    void main(){ float a = texture2D(tDye, vU).a; if (vK > 0.5 || vZ < uZ || vY < uY || (a > 0.3 && a < 0.7)) discard; gl_FragColor = vec4(1.0); }`,
+});
+/** Has both recipes learned beside the page, before anybody is dressed. Hands back what has to be ready. */
+export function learnInk(gl: WebGLRenderer): Material[] { const rt = gl.getRenderTarget(), t = new WebGLRenderTarget(1, 1), q = new Mesh(ONE, MIX); gl.setRenderTarget(t); gl.compile(q, FLAT, NOWHERE); q.material = FRONT; gl.compile(q, FLAT, NOWHERE); gl.setRenderTarget(rt); t.dispose(); return [MIX, FRONT]; }
+/** The renderer is gone, and what it knew goes with it. */
+export function forgetInk() { MIX.dispose(); FRONT.dispose(); ONE.dispose(); }
+const NOWHERE = new Scene();
+
 /**
  * What stands before a face when it is looked at from the front: fringe, hood, side locks. The shade they throw is
  * this picture slid along the light, which keeps its edge as clean as if it had been drawn there.
  */
 export function fringe(gl: WebGLRenderer, body: Body, dye: Dye, box: Vector4, size = 256): WebGLRenderTarget {
   const t = new WebGLRenderTarget(size, size, { minFilter: LinearFilter, magFilter: LinearFilter });
-  const m = new ShaderMaterial({
-    side: DoubleSide, uniforms: { uBox: { value: box }, uZ: { value: body.face.z - 0.036 }, uY: { value: body.face.eye }, tDye: { value: dye.target.texture } },
-    vertexShader: /* glsl */ `attribute float aFace; uniform vec4 uBox; varying vec2 vU; varying float vK, vZ, vY;
-      void main(){ vU = uv; vK = aFace; vZ = position.z; vY = position.y; gl_Position = vec4((position.x - uBox.x) / uBox.z * 2.0, (position.y - uBox.y + uBox.w * 0.5) / uBox.w * 2.0, -position.z, 1.0); }`,
-    fragmentShader: /* glsl */ `uniform sampler2D tDye; uniform float uZ, uY; varying vec2 vU; varying float vK, vZ, vY;
-      void main(){ float a = texture2D(tDye, vU).a; if (vK > 0.5 || vZ < uZ || vY < uY || (a > 0.3 && a < 0.7)) discard; gl_FragColor = vec4(1.0); }`,
-  });
-  const q = new Mesh(body.full, m), sc = new Scene(), was = gl.getRenderTarget(), bg = gl.getClearColor(new Color()), al = gl.getClearAlpha(), auto = gl.autoClear;
-  q.frustumCulled = false; sc.add(q); gl.autoClear = true; gl.setClearColor(0, 0); gl.setRenderTarget(t); gl.render(sc, FLAT); gl.setRenderTarget(was); gl.setClearColor(bg, al); gl.autoClear = auto; m.dispose();
+  const u = FRONT.uniforms; u.uBox!.value = box; u.uZ!.value = body.face.z - 0.036; u.uY!.value = body.face.eye; u.tDye!.value = dye.target.texture;
+  const q = new Mesh(body.full, FRONT), sc = new Scene(), was = gl.getRenderTarget(), bg = gl.getClearColor(new Color()), al = gl.getClearAlpha(), auto = gl.autoClear;
+  q.frustumCulled = false; sc.add(q); gl.autoClear = true; gl.setClearColor(0, 0); gl.setRenderTarget(t); gl.render(sc, FLAT); gl.setRenderTarget(was); gl.setClearColor(bg, al); gl.autoClear = auto; u.tDye!.value = null;
   return t;
 }
 
@@ -255,6 +261,8 @@ export class Shadow {
     const d = new DepthTexture(size, size);
     this.target = new WebGLRenderTarget(size, size, { minFilter: NearestFilter, magFilter: NearestFilter, depthTexture: d });
   }
+  /** Has the paint for the shadow mixed before it is needed. */
+  mix(gl: WebGLRenderer, m: Mesh, cam: Camera): Material { const was = m.material, rt = gl.getRenderTarget(); m.material = this.material; gl.setRenderTarget(this.target); gl.compile(m, cam); gl.setRenderTarget(rt); m.material = was; return this.material; }
   /** Draws only what stands on the given layer. */
   render(gl: WebGLRenderer, scene: Object3D, light: Light, at: Vector3, size: number, layer: number) {
     const c = this.cam, s = light.u.uSun.value;

@@ -11,13 +11,16 @@
  * IT LIVES ABOVE ANYTHING THAT ANIMATES and is never keyed by a step. A
  * signature, a settings write and the hand-over run in here, and a second copy
  * would not know that the first is still at it (`inFlight`).
+ *
+ * IT SPEAKS NO LANGUAGE. What went wrong has a name (create-fault.ts,
+ * coin-fault.ts) and the page has the words. Only what the library that signs
+ * says about itself goes through `status` as it comes.
  */
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   DEFAULT_BASKET_SYMBOLS,
   DEFAULT_PERMISSION_DAYS,
   ENERGY,
-  isEnergyReserveToken,
   isValidCustomToken,
   type CustomToken,
 } from "@merrymen/core";
@@ -33,10 +36,11 @@ import { fetchAccountForSession } from "@/terminal/account-session";
 import { CAP_FIELD, parseAmount } from "@/lib/parse-amount";
 import type { TierView } from "@/app/api/tier/route";
 import { loadTier, newAgentQualifies } from "@/terminal/tier";
-import { decimalSeparator, usd } from "@/lib/format";
-import { useT } from "@/lib/i18n";
 import { approveMcpCreateSetup, declineMcpCreateSetup, loadMcpCreateReview, mcpSetupRequest, type McpCreateReview } from "@/terminal/mcp-create-setup";
-import { leftOutOf } from "./settings-save";
+import { handedOver } from "./handed-over";
+import { leftOutKeys } from "./settings-save";
+import { coinFault, type CoinFault } from "./coin-fault";
+import { because, CreateError, faultOf, SETUP_STATUS, type CreateFault } from "./create-fault";
 
 /**
  * `circle` MARKS A STRATEGY THE WORKER WILL NOT ACTUALLY RUN FOR A NON-HOLDER.
@@ -57,22 +61,14 @@ import { leftOutOf } from "./settings-save";
  * a strategy nobody buys $MERRYMEN for, and an owner who holds it would find it
  * missing. What was wrong was letting somebody choose it without knowing.
  */
-export const STRATEGIES = [
-  {id:"trencher",name:"Trencher",description:"Find verified memecoin pools, with Brain reviews and automatic exits."},
-  {id:"steady-basket",name:"Steady basket",description:"Buy a little of your selected stocks on a schedule."},
-  {id:"weekend-gap",name:"Weekend gap",description:"Buy selected tokenised stocks while their underlying market is closed, then sell when it reopens."},
-  {id:"even-keel",name:"Even keel",description:"Keep the stocks in your basket evenly weighted.",circle:true},
-  {id:"dip-hunter",name:"Dip hunter",description:"Look for pullbacks in the stocks you follow.",circle:true},
-  {id:"llm-strategist",name:"Strategist",description:"Assess the market with AI and follow its reasoning."},
+export const STRATEGIES:readonly {id:string;circle?:true}[] = [
+  {id:"trencher"},
+  {id:"steady-basket"},
+  {id:"weekend-gap"},
+  {id:"even-keel",circle:true},
+  {id:"dip-hunter",circle:true},
+  {id:"llm-strategist"},
 ];
-export const EXAMPLES:Record<string,string>={
-  "trencher":"For example, assess an active memecoin pool, buy within your limits, and monitor it for an exit. No token addresses to add.",
-  "steady-basket":"For example, buy small amounts of your selected stocks over time instead of buying everything at once.",
-  "weekend-gap":"For example, enter a selected stock after its underlying market closes and exit when its price feed becomes fresh again, within your limits.",
-  "even-keel":"For example, if one stock grows to dominate your basket, adjust positions toward your target weights.",
-  "dip-hunter":"For example, wait for a pullback that matches the strategy before considering an entry.",
-  "llm-strategist":"For example, assess current market information, explain a proposed move, and check it against your limits.",
-};
 /**
  * The first permission a new agent signs. Its lifetime is the shared monthly
  * default (`DEFAULT_PERMISSION_DAYS`) rather than a number of this screen's own:
@@ -80,17 +76,11 @@ export const EXAMPLES:Record<string,string>={
  * default" and seven again on the phone, so the one thing an owner of a working
  * agent had to remember — renew — came round weekly without anyone choosing it.
  *
- * The review copy below is RENDERED FROM THIS, never typed beside it: a review
- * that says "7 days" while the wallet signs thirty is a review of a different
- * permission from the one being signed.
+ * The review copy of every page is RENDERED FROM THIS, never typed beside it: a
+ * review that says "7 days" while the wallet signs thirty is a review of a
+ * different permission from the one being signed.
  */
 export const INITIAL_CAPS: GrantCaps={perTradeUsdg:10,dailyUsdg:50,expiryDays:DEFAULT_PERMISSION_DAYS,maxDrawdownPct:5,maxOpsPerDay:24};
-/** "Lasts 30 days, then you renew it" — how long it runs, and that renewing it is the owner's to do. */
-export const INITIAL_RENEWAL=`Lasts ${INITIAL_CAPS.expiryDays} days, then you renew it`;
-export const STATUS_PROMPT="Check my Merryman's setup and current worker status, then show me what I can manage here.";
-export const RISK_LABELS:Record<string,string>={strategistStopLossBps:"Stop loss",takeProfitBps:"Take profit",buyPerTickUsdg:"Amount per buy",llmMaxActionUsdg:"Maximum AI trade",slippageBps:"Slippage"};
-/** One prepared strategy setting as the owner reads it: a share, or dollars. */
-export const riskFigure=(key:string,value:number)=>key.endsWith("Bps")?`${value/100}%`:usd(value);
 
 /** What stands between the owner and the steps, or "ready" for the steps themselves. */
 export type CreatePhase="loading"|"failed"|"signed-out"|"declined"|"exists"|"resume"|"no-signer"|"checking"|"check-failed"|"invalid"|"ready";
@@ -109,7 +99,6 @@ const backupKept=(grant:Grant):boolean=>{try{return localStorage.getItem(BACKUP_
 const keepBackup=(grant:Grant):void=>{try{localStorage.setItem(BACKUP_KEY(grant),"1");}catch{/* asked again next time */}};
 
 export function useCreate({account,accountFailed=false,assistantProposalId,onRefresh,onBack,onDone}:{account:AccountState|null;accountFailed?:boolean;assistantProposalId?:string;onRefresh:()=>void;onBack:()=>void;onDone:()=>void}) {
-  const t = useT();
   const [step,setStep]=useState<CreateStep>("quick");
   const [name,setName]=useState("My Merryman");
   const [strategy,setStrategy]=useState("trencher");
@@ -132,7 +121,7 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
   /** Coins added in this wizard. Merged LOCALLY into the mint — see create(). */
   const [wizardTokens,setWizardTokens]=useState<CustomToken[]>([]);
   const [newCoin,setNewCoin]=useState({symbol:"",address:"",decimals:"18"});
-  const [coinError,setCoinError]=useState("");
+  const [coinError,setCoinError]=useState<{why:CoinFault;coin:string}|null>(null);
   /**
    * THIS READER STANDING AGAINST THE RULE, not the rule.
    *
@@ -158,7 +147,7 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
   const [busy,setBusy]=useState(false);
   const inFlight=useRef(false);
   const [status,setStatus]=useState("");
-  const [error,setError]=useState("");
+  const [error,setError]=useState<CreateFault|null>(null);
   const [declined,setDeclined]=useState(false);
   const [copied,setCopied]=useState(false);
   const [setupRequest,setSetupRequest]=useState<ReturnType<typeof mcpSetupRequest>|null>(null);
@@ -167,7 +156,7 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
   activeOwner.current=setupOwner;
   const mounted=useRef(false);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
-  const [assistantSetup,setAssistantSetup]=useState<{owner:string;id:string;setup:McpCreateReview|null;error:string}|null>(null);
+  const [assistantSetup,setAssistantSetup]=useState<{owner:string;id:string;setup:McpCreateReview|null;fault:CreateFault|null}|null>(null);
   useEffect(()=>{setSetupRequest(mcpSetupRequest(assistantProposalId===undefined?window.location.search:`?proposal=${encodeURIComponent(assistantProposalId)}`));},[assistantProposalId]);
   useEffect(()=>{
     if(!setupRequest?.id||!setupOwner||grant)return;
@@ -177,10 +166,10 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
     setDeclined(false);
     void loadMcpCreateReview(id,setupOwner).then(setup=>{
       if(!active)return;
-      setAssistantSetup({owner:setupOwner,id,setup,error:""});
+      setAssistantSetup({owner:setupOwner,id,setup,fault:null});
       setName(setup.name);setStrategy(setup.strategy);setAssetMode(setup.assetMode);setBasket(setup.basket);
       setPaper(true);setAck(false);setStep("limits");
-    }).catch(e=>{if(active)setAssistantSetup({owner:setupOwner,id,setup:null,error:e instanceof Error?e.message:"Could not load your assistant's setup."});});
+    }).catch(e=>{if(active)setAssistantSetup({owner:setupOwner,id,setup:null,fault:e instanceof Error?faultOf(e):{why:"setup"}});});
     return()=>{active=false;};
   },[setupRequest,setupOwner,grant]);
   const reviewedSetup=assistantSetup?.owner===setupOwner&&assistantSetup.id===setupRequest?.id?assistantSetup:null;
@@ -243,21 +232,24 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
     if(!grant&&!account.status.exists&&!recovery)return {phase:"checking",reading:"saved-wallet"};
     if(!grant&&recovery?.failed)return {phase:"check-failed"};
     if(!grant&&!setupRequest)return {phase:"checking",reading:"setup"};
-    if(!grant&&(setupRequest?.invalid||reviewedSetup?.error))return {phase:"invalid"};
+    if(!grant&&(setupRequest?.invalid||reviewedSetup?.fault))return {phase:"invalid"};
     if(!grant&&setupRequest?.id&&!reviewedSetup?.setup)return {phase:"checking",reading:"assistant-setup"};
     return {phase:"ready"};
   })();
   const phase=at.phase,reading=at.reading??null;
   // Reading or rejecting a validated pending draft only needs the owner
   // session. Wallet/recovery blockers must not hide that decision from them.
-  const pendingReview=setupRequest?.id?reviewedSetup?.setup?.status==="awaiting_approval"?{kind:"review" as const,setup:reviewedSetup.setup}:reviewedSetup?.error?{kind:"error" as const,message:reviewedSetup.error}:!reviewedSetup?{kind:"loading" as const}:null:null;
+  const pendingReview=setupRequest?.id?reviewedSetup?.setup?.status==="awaiting_approval"?{kind:"review" as const,setup:reviewedSetup.setup}:reviewedSetup?.fault?{kind:"error" as const,fault:reviewedSetup.fault}:!reviewedSetup?{kind:"loading" as const}:null:null;
   /** That draft, where something else stands in the way of the steps; null wherever it is not to be drawn. */
   const blockedReview=phase==="exists"||phase==="resume"||phase==="check-failed"||reading==="saved-wallet"?pendingReview:null;
   async function create(practice=paper, liveConsent=false) {
     if(inFlight.current || busy || grant || !account)return;
-    if(!privyOwner){setError("Your signing wallet is not ready. Sign in with X or email and try again.");return;}
-    if(!name.trim()){setError(t("create.errName"));return;}
-    if(strategy==="trencher"&&!TRENCHER_FACTORY){setError("Trencher's verified trading vault is not configured on this installation. Choose another strategy or try again after setup is complete.");return;}
+    if(!privyOwner){setError({why:"signer"});return;}
+    if(!name.trim()){setError({why:"name"});return;}
+    if(strategy==="trencher"&&!TRENCHER_FACTORY){setError({why:"vault"});return;}
+    // AN EMPTY LIST IS NOT A CHOICE. Saved, it stands for the standard list, which nobody here has seen or picked. So
+    // whichever page asks, nothing is saved and nothing is signed until there is something on it.
+    if(strategy!=="trencher"&&basket.length===0){setError({why:"empty"});return;}
     // WAS `validAmount`, which took a dot decimal and nothing else — while the
     // field above is `inputMode="decimal"`, which renders a COMMA key on a
     // Spanish, German, French, Portuguese, Turkish or Indonesian keyboard. The
@@ -265,75 +257,70 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
     // "Enter positive amounts", which names neither thing that is wrong. On
     // the one screen where somebody bounds their own risk, that is a dead end.
     const perTrade=parseAmount(trade,CAP_FIELD),perDay=parseAmount(day,CAP_FIELD);
-    for(const [labelKey,r] of [["create.labelPerTrade",perTrade],["create.labelPerDay",perDay]] as const){
+    for(const [field,r] of [["trade",perTrade],["day",perDay]] as const){
       if(r.ok)continue;
       // Each refusal names the actual problem, and the ambiguous one names both
       // readings rather than picking one: "1.000" is a thousand in Berlin and
       // one in Boston, and a cap is sealed into a signature that cannot be
       // edited afterwards.
-      //
-      // THE FIELD NAME IS A PLACEHOLDER, not a prefix glued on in front. "Per
-      // trade: enter an amount" is English word order, and several of the
-      // shipped languages put the label somewhere else in the sentence.
-      const label=t(labelKey);
-      setError(r.reason==="ambiguous"?t("create.errAmbiguous",{label,a:r.readings[0]!,b:r.readings[1]!})
-        :r.reason==="out-of-range"?t("create.errRange",{label,min:r.min,max:r.max})
-        // The example is written in the reader's own separator. A hint that
-        // shows a dot to somebody whose keyboard has a comma is the original
-        // bug wearing a helpful expression.
-        :t("create.errAmount",{label,sep:decimalSeparator()}));
+      setError(r.reason==="ambiguous"?{why:"twoWays",field,a:r.readings[0]!,b:r.readings[1]!}
+        :r.reason==="out-of-range"?{why:"range",field,min:r.min,max:r.max}
+        :{why:"amount",field});
       return;
     }
     if(!perTrade.ok||!perDay.ok)return;
-    if(perTrade.value>perDay.value){setError(t("create.errOrder"));return;}
-    if(!practice&&!ack&&!liveConsent){setError(t("create.errAck"));return;}
+    if(perTrade.value>perDay.value){setError({why:"order"});return;}
+    if(!practice&&!ack&&!liveConsent){setError({why:"consent"});return;}
     inFlight.current=true;
-    setPaper(practice);setBusy(true);setError("");
+    setPaper(practice);setBusy(true);setError(null);
     try {
       // The account prop may have been loaded before another tab changed login.
       // Confirm this tenant and its no-agent status before any settings write.
       const current=await fetchAccountForSession(account.session);
       if(current.kind!=="ready"){
         onRefresh();
-        throw new Error("We couldn't confirm your account. Try again after it reloads.");
+        throw because("account");
       }
-      if(current.account.status.exists){throw new Error("An agent is already active. Open your agent instead of creating another wallet.");}
-      if(current.account.session.hosted&&privyOwner.account.address.toLowerCase()!==current.account.session.address?.toLowerCase())throw new Error("Your signing wallet changed. Wait for the wallet for this signed-in account, then try again.");
+      if(current.account.status.exists){throw because("exists");}
+      if(current.account.session.hosted&&privyOwner.account.address.toLowerCase()!==current.account.session.address?.toLowerCase())throw because("wallet");
       // A stop may have removed the server grant while another tab retained
       // its revocation journal. Re-check immediately before any settings write
       // or new signature; the initial UI check is not an authorization cache.
       const saved=await recoverableFor(current.account.session);
-      if(saved){setSavedRecovery({context:savedContext,grant:saved,failed:false});throw new Error("Resume your saved wallet on the Permission page before creating another permission.");}
+      if(saved){setSavedRecovery({context:savedContext,grant:saved,failed:false});throw because("resume");}
       // Recheck expiry, connection standing and owner immediately before the
       // settings write/signature. A loaded setup is not an authorization cache.
       let setup:McpCreateReview|null=null;
       if(setupRequest?.id){
         const review=reviewedSetup?.setup;
-        if(!review||review.owner!==current.account.session.address?.toLowerCase())throw new Error("Review your setup again before signing.");
-        setStatus(review.status==="awaiting_approval"?"Approving your setup…":"Checking your approved setup…");
+        if(!review||review.owner!==current.account.session.address?.toLowerCase())throw because("review");
+        setStatus(review.status==="awaiting_approval"?SETUP_STATUS.approving:SETUP_STATUS.checking);
         setup=await approveMcpCreateSetup(review);
         // Approval can involve a slow request. Do not carry its result across
         // a login change, unmount, or a wallet created in another tab.
         const afterApproval=await fetchAccountForSession(current.account.session);
         if(!mounted.current||activeOwner.current!==review.owner||afterApproval.kind!=="ready"){
           onRefresh();
-          throw new Error("Your signed-in account changed. Review the setup again before signing.");
+          throw because("login");
         }
-        if(afterApproval.account.status.exists)throw new Error("An agent is already active. Open your agent instead of creating another wallet.");
-        if(await recoverableFor(afterApproval.account.session))throw new Error("Resume your saved wallet on the Permission page before creating another permission.");
-        setAssistantSetup({owner:setup.owner,id:setup.id,setup,error:""});
+        if(afterApproval.account.status.exists)throw because("exists");
+        if(await recoverableFor(afterApproval.account.session))throw because("resume");
+        setAssistantSetup({owner:setup.owner,id:setup.id,setup,fault:null});
       }
       const settings=await requestJson<{values:{customTokens?:unknown[];v4AdapterAddress?:string;ponsAdapterAddress?:string;ponsClassVaultFactory?:string}}>("/api/settings");
       const address=(value?:string)=>value&&/^0x[0-9a-fA-F]{40}$/.test(value) ? value as `0x${string}` : undefined;
       const pons=await verifiedAdapter(address(settings.values.ponsAdapterAddress),4663,setStatus);
       // The market answers ride the settings write that was already happening —
       // one round trip, not four.
+      // A coin named here goes before one of that name that was saved earlier, and none is sent twice: after a signature
+      // that was refused, the write before it has already saved this one.
+      const before=((settings.values.customTokens??[]) as CustomToken[]).filter(t=>!wizardTokens.some(w=>w.address.toLowerCase()===t?.address?.toLowerCase()));
       let choices={};
-      const kept:{ignored?:unknown}|null=await requestJson("/api/settings",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(choices={...setup?.riskSettings,owner:account.session.hosted?account.session.address:undefined,agentName:name.trim(),strategy,paperTradingEnabled:true,liveTradingEnabled:!practice,assetMode:strategy==="trencher"?"crypto":assetMode,basketSymbols:strategy==="trencher"?[]:basket,customTokens:[...((settings.values.customTokens??[]) as CustomToken[]),...wizardTokens],...(strategy==="trencher"?{discoveryEnabled:true,officialCoinsEnabled:true,trencherFastEnabled:true,trencherLiveEnabled:!practice,tickSeconds:15}:{})})});
+      const kept:{ignored?:unknown}|null=await requestJson("/api/settings",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(choices={...setup?.riskSettings,owner:account.session.hosted?account.session.address:undefined,agentName:name.trim(),strategy,paperTradingEnabled:true,liveTradingEnabled:!practice,assetMode:strategy==="trencher"?"crypto":assetMode,basketSymbols:strategy==="trencher"?[]:basket,customTokens:[...wizardTokens,...before],...(strategy==="trencher"?{discoveryEnabled:true,officialCoinsEnabled:true,trencherFastEnabled:true,trencherLiveEnabled:!practice,tickSeconds:15}:{})})});
       // NOTHING IS SIGNED FOR AN AGENT THAT WOULD NOT RUN AS CHOSEN. What the
       // server left out was not saved, and practice or real money is among it.
-      const missed=leftOutOf(kept?.ignored,choices);
-      if(missed)throw new Error(`${missed} Nothing was signed. Reload the page and try again.`);
+      const missed=leftOutKeys(kept?.ignored,choices);
+      if(missed.length)throw new CreateError({why:"leftOut",keys:missed});
       /**
        * MERGED LOCALLY, NOT RE-READ — and getting this wrong would silently
        * undo the whole point of the step.
@@ -349,55 +336,56 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
       // owner typed, and `Number("10,50")` is NaN while `Number("1.000")` is 1.
       const mintOptions={caps:{...INITIAL_CAPS,perTradeUsdg:perTrade.value,dailyUsdg:perDay.value},chainId:4663,extraTokens:[...((settings.values.customTokens??[]) as CustomToken[]),...wizardTokens].filter(isValidCustomToken) as CustomToken[],v4AdapterAddress:address(settings.values.v4AdapterAddress),ponsAdapterAddress:pons,ponsClassVaultFactory:address(settings.values.ponsClassVaultFactory),...(strategy==="trencher"?{trencherFactory:TRENCHER_FACTORY as `0x${string}`} : {}),hostedAs:account?.session.hosted ? account.session.address as `0x${string}` : undefined,onStatus:setStatus};
       const result=await createPrivyOwnedWallet(privyOwner.account,privyOwner.did,mintOptions);
-      setGrant(result.local);setArmed(result.handoff.ok);setStep(isPrivyOwned(result.local)?"fund":"backup");setStatus("");
-      if(!result.handoff.ok)setError(result.handoff.error ?? "Your wallet was created, but the service could not activate your agent. Retry activation with this saved permission.");
-    }catch(e){setStatus("");setError(e instanceof Error ? e.message : "Could not create your agent. Try again.");}
+      const handoff=await handedOver(result.local,result.handoff);
+      setGrant(result.local);setArmed(handoff.ok);setStep(isPrivyOwned(result.local)?"fund":"backup");setStatus("");
+      if(!handoff.ok)setError(handoff.error?{why:"said",words:handoff.error}:{why:"notTaken"});
+    }catch(e){setStatus("");setError(faultOf(e));}
     finally{inFlight.current=false;setBusy(false);}
   }
   async function declineSetup(){
     const review=reviewedSetup?.setup;
     if(!review||!account||inFlight.current||busy)return;
-    inFlight.current=true;setBusy(true);setError("");
+    inFlight.current=true;setBusy(true);setError(null);
     try{
       const current=await fetchAccountForSession(account.session);
-      if(current.kind!=="ready"||current.account.session.address?.toLowerCase()!==review.owner)throw new Error("Your signed-in account changed. Reload before deciding this setup.");
+      if(current.kind!=="ready"||current.account.session.address?.toLowerCase()!==review.owner)throw because("loginNo");
       await declineMcpCreateSetup(review);
       if(mounted.current&&activeOwner.current===review.owner)setDeclined(true);
-    }catch(e){setError(e instanceof Error?e.message:"Could not decline this setup. Try again.");}
+    }catch(e){setError(faultOf(e));}
     finally{inFlight.current=false;setBusy(false);}
   }
   async function retryActivation(){
     if(!grant || inFlight.current || busy || !account)return;
     inFlight.current=true;
-    setBusy(true);setError("");
+    setBusy(true);setError(null);
     try{
-      if(needsPermissionReplacement(grant))throw new Error("This permission was selected for revocation. Resume it on the Permission page instead of activating it again.");
+      if(needsPermissionReplacement(grant))throw because("ended");
       const current=await fetchAccountForSession(account.session);
       if(current.kind!=="ready"||!await trustedSavedGrant(grant,current.account.session,window.location.origin)){
-        onRefresh();throw new Error("This saved wallet could not be verified for your current account. Open the Permission page.");
+        onRefresh();throw because("unverified");
       }
-      if(needsPermissionReplacement(grant))throw new Error("This permission is awaiting replacement. Resume it on the Permission page.");
+      if(needsPermissionReplacement(grant))throw because("replaced");
       if(current.account.status.exists){
-        if(!sameGrantPermission(current.account.status.grant,grant))throw new Error("Another permission is active for this account. Reload before continuing.");
+        if(!sameGrantPermission(current.account.status.grant,grant))throw because("another");
         // A lost response can leave this permission durably stored. Match all
         // public bounds/provenance before skipping another handoff or signature.
         setArmed(true);onRefresh();return;
       }
-      if(account.session.hosted&&(!privyOwner||!isPrivyOwned(grant)))throw new Error("Open the Permission page to confirm the signer for this saved wallet.");
+      if(account.session.hosted&&(!privyOwner||!isPrivyOwned(grant)))throw because("whoSigns");
       const handoff=await retryGrantHandoff(grant,account.session.hosted&&privyOwner?{
         ownerSigner:{account:privyOwner.account,binding:"privy-did-owner-v1",did:privyOwner.did},
         tenant:current.account.session.address as `0x${string}`,
         beforeSubmit:async()=>{
-          if(needsPermissionReplacement(grant))throw new Error("This permission is awaiting replacement. Resume it on the Permission page.");
+          if(needsPermissionReplacement(grant))throw because("replaced");
           const latest=await fetchAccountForSession(account.session);
-          if(latest.kind!=="ready"||!await trustedSavedGrant(grant,latest.account.session,window.location.origin))throw new Error("Your signed-in account changed while confirming the wallet. Reload before retrying activation.");
-          if(needsPermissionReplacement(grant))throw new Error("This permission is awaiting replacement. Resume it on the Permission page.");
-          if(latest.account.status.exists&&!sameGrantPermission(latest.account.status.grant,grant))throw new Error("Another permission is active for this account. Reload before continuing.");
+          if(latest.kind!=="ready"||!await trustedSavedGrant(grant,latest.account.session,window.location.origin))throw because("loginRetry");
+          if(needsPermissionReplacement(grant))throw because("replaced");
+          if(latest.account.status.exists&&!sameGrantPermission(latest.account.status.grant,grant))throw because("another");
         },
       }:undefined);
-      if(!handoff.ok)throw new Error(handoff.error??"Could not activate your agent. Your saved permission is ready to retry.");
+      if(!handoff.ok)throw handoff.error?new CreateError({why:"said",words:handoff.error}):because("notTaken");
       setArmed(true);onRefresh();
-    }catch(e){setError(e instanceof Error ? e.message : "Could not activate your agent.");}finally{inFlight.current=false;setBusy(false);}
+    }catch(e){setError(faultOf(e));}finally{inFlight.current=false;setBusy(false);}
   }
   const steps=assistantProposalId?["limits","fund"]:(strategy==="trencher"?["agent","limits","fund"]:["agent","market","limits","fund"]);
   if(grant?.demoOwnerPrivateKey)steps.splice(steps.length-1,0,"backup");
@@ -428,17 +416,15 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
   const goLive=()=>void create(false,true);
   /** The last step's button: practice or real money as chosen there, and real money only with `ack` ticked. */
   const createAsChosen=()=>void create();
-  const createLabel=busy?"Creating your agent…":reviewedSetup?.setup?.status==="awaiting_approval"?(paper?"Approve and create practice agent":"Approve and create live agent"):assistantProposalId?(paper?"Create practice agent":"Create live agent"):"Create agent";
-  const customise=()=>{setError("");setStep("agent");};
-  const submitAgent=(e:FormEvent)=>{e.preventDefault();if(!name.trim()){setError(t("create.errName"));return;}setError("");setStep(strategy==="trencher"?"limits":"market");};
+  const customise=()=>{setError(null);setStep("agent");};
+  const submitAgent=(e:FormEvent)=>{e.preventDefault();if(!name.trim()){setError({why:"name"});return;}setError(null);setStep(strategy==="trencher"?"limits":"market");};
   const toggleBasket=(symbol:string)=>setBasket(b=>b.includes(symbol)?b.filter(s=>s!==symbol):[...b,symbol]);
   const addCoin=()=>{
-    setCoinError("");
+    setCoinError(null);
     const candidate={symbol:newCoin.symbol.trim(),address:newCoin.address.trim(),decimals:Number(newCoin.decimals)};
-    if(!isValidCustomToken(candidate)){setCoinError("Needs a short symbol, a full 0x… address (42 characters) and whole-number decimals.");return;}
-    // $MERRYMEN is energy, never a coin the permission covers (every signer drops it).
-    if(isEnergyReserveToken(candidate.address)){setCoinError("That's $MERRYMEN — your agent's energy, not a coin it trades, so it isn't added here. Once your agent exists, ask it in chat to get its $MERRYMEN, or send it to the agent's account on Robinhood Chain.");return;}
-    if(wizardTokens.some(t=>t.address.toLowerCase()===candidate.address.toLowerCase())){setCoinError("That address is already on the list.");return;}
+    // Its form, its address, its name; and $MERRYMEN is energy, never a coin the permission covers (every signer drops it).
+    const fault=coinFault(candidate,wizardTokens);
+    if(fault){setCoinError({why:fault,coin:candidate.symbol});return;}
     // BOTH WRITES, as everywhere else: added AND selected. The distinction
     // between "know about this" and "trade it" is real, but hiding the
     // second half is what made it a trap.
@@ -446,19 +432,22 @@ export function useCreate({account,accountFailed=false,assistantProposalId,onRef
     setBasket(b=>b.includes(candidate.symbol)?b:[...b,candidate.symbol]);
     setNewCoin({symbol:"",address:"",decimals:"18"});
   };
-  const toLimits=()=>{setError("");setStep("limits");};
+  /** Coins named here before a reload, put back as they were. What could not be added now is not put back. */
+  const restoreCoins=useCallback((coins:readonly {symbol:string;address:string;decimals:number}[])=>setWizardTokens(coins.filter((t,i)=>coinFault(t,coins.slice(0,i))===null) as CustomToken[]),[]);
+  const toLimits=()=>{setError(null);setStep("limits");};
   /** "I understand" for an account whose key the Privy login holds; and "I saved it" for one whose key this browser showed. */
   const confirmPrivyBackup=(grant:Grant)=>{keepBackup(grant);setStep("fund");};
   const confirmKeyBackup=(grant:Grant)=>{keepBackup(grant);setReveal(false);setStep("fund");};
-  const copyStatusPrompt=()=>{void navigator.clipboard?.writeText(STATUS_PROMPT).then(()=>setCopied(true)).catch(()=>setCopied(false));};
+  /** What the owner may say to their assistant to hear how the agent does; the page has the words. */
+  const copyStatusPrompt=(words:string)=>{void navigator.clipboard?.writeText(words).then(()=>setCopied(true)).catch(()=>setCopied(false));};
   const openAgent=()=>{onRefresh();onDone();};
 
   return {
-    t, phase, reading, step, setStep, steps, index, name, setName, strategy, setStrategy, assetMode, setAssetMode, basket, setBasket,
+    phase, reading, step, setStep, steps, index, name, setName, strategy, setStrategy, assetMode, setAssetMode, basket, setBasket,
     wizardTokens, newCoin, setNewCoin, coinError, tier, privyOwner, paper, setPaper, trade, setTrade, day, setDay, ack, setAck,
     backupAck, setBackupAck, reveal, setReveal, grant, armed, busy, status, error, setError, declined, copied, setupRequest,
     reviewedSetup, recovery, blockedReview, declineSetup, retryActivation, circleShort, tokensStayBehind, energyShort, back,
-    startPractising, goLive, createAsChosen, createLabel, customise, submitAgent, toggleBasket, addCoin, toLimits,
+    startPractising, goLive, createAsChosen, customise, submitAgent, toggleBasket, addCoin, restoreCoins, toLimits,
     confirmPrivyBackup, confirmKeyBackup, copyStatusPrompt, openAgent,
   };
 }

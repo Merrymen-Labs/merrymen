@@ -3,6 +3,7 @@
 import { Children, Fragment, isValidElement, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useCalm } from "./calm";
 import { onSize, widthOf, wideOf } from "./hand";
+import { useSpoken } from "../words";
 import { useSaid } from "./said";
 import { Touch, cx, plain } from "./touch";
 
@@ -56,8 +57,8 @@ function together(node: ReactNode, all: boolean): ReactNode {
 
 /** The sentence. Its words come up out of the hill one after the other; a word that changes comes up alone. */
 export function Say({ children, as: As = "h1", size = "l", id }: { children: ReactNode; as?: "h1" | "h2" | "h3" | "p"; size?: "l" | "m" | "s"; id?: string }) {
-  const n = plain(children).length, step = n > 110 ? 2 : n > 70 ? 1 : 0, fit = (["l", "m", "s"] as const)[Math.min(2, ["l", "m", "s"].indexOf(size) + step)];
-  return <As id={id} className={`mw-say mw-say-${fit}`}>{together(children, true)}</As>;
+  const spoken = useSpoken()(children), n = plain(spoken).length, step = n > 110 ? 2 : n > 70 ? 1 : 0, fit = (["l", "m", "s"] as const)[Math.min(2, ["l", "m", "s"].indexOf(size) + step)];
+  return <As id={id} className={`mw-say mw-say-${fit}`}>{together(spoken, true)}</As>;
 }
 
 /** About how wide a word will be, in its own letters' height: the line under it makes room before anything is measured. */
@@ -65,7 +66,7 @@ const wide = (w: string) => Math.min(9, [...w].reduce((n, c) => n + (CLOSE.test(
 
 /** Why. What is longer than `lines` folds, and says that there is more. */
 export function Why({ children, lines, quiet, id }: { children: ReactNode; lines?: number; quiet?: boolean; id?: string }) {
-  const said = useSaid(), ref = useRef<HTMLDivElement>(null), [open, setOpen] = useState(false), [long, setLong] = useState(false);
+  const spoken = useSpoken(), said = useSaid(), ref = useRef<HTMLDivElement>(null), [open, setOpen] = useState(false), [long, setLong] = useState(false);
   useLayoutEffect(() => {
     const el = ref.current; if (!el || !lines) return; const look = () => { if (!el.hasAttribute("data-open")) setLong(el.scrollHeight - el.clientHeight > 3); };
     look(); return onSize(el, look);
@@ -74,7 +75,7 @@ export function Why({ children, lines, quiet, id }: { children: ReactNode; lines
   return <div className={cx("mw-why", quiet && "mw-quiet")} data-long={lines && long && !open ? "" : undefined} style={{ "--more": `${wide(more)}em` } as CSSProperties}>
     <div ref={ref} id={id} className="mw-why-in" data-open={open ? "" : undefined} style={lines && !open ? ({ "--lines": lines } as CSSProperties) : undefined} data-fold={lines && !open ? "" : undefined}
       // Whoever comes along with the Tab key must not land on a word they cannot see.
-      onFocus={(e) => { if (lines && !open && e.target instanceof HTMLElement && e.target.offsetTop + 8 > e.currentTarget.clientHeight && e.currentTarget.clientHeight) setOpen(true); }}>{typeof children === "string" ? children : together(children, false)}</div>
+      onFocus={(e) => { if (lines && !open && e.target instanceof HTMLElement && e.target.offsetTop + 8 > e.currentTarget.clientHeight && e.currentTarget.clientHeight) setOpen(true); }}>{typeof children === "string" ? spoken(children) : together(children, false)}</div>
     {lines && (long || open) ? <Gold small onPress={() => setOpen(!open)} expanded={open}>{open ? said("less") : more}</Gold> : null}
   </div>;
 }

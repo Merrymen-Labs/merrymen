@@ -41,15 +41,16 @@ function Address({ children }: { children: ReactNode }) {
   const at = useSyncExternalStore(listen, () => window.location.pathname + window.location.search), u = new URL(at, "https://app.example.test");
   return h(PathnameContext.Provider, { value: u.pathname }, h(SearchParamsContext.Provider, { value: u.searchParams as never }, children));
 }
-let stands = false, /** Requests that have no answer yet. */ away = 0;
+let stands = false, /** Requests that have no answer yet. */ away = 0, /** What the real routes are still at. It always ends, so it can be waited for; an answer a test holds back is not in it. */ works = 0;
+const atWork = async <T,>(what: Promise<T>): Promise<T> => { works++; try { return await what; } finally { works--; } };
 const real = globalThis.setTimeout;
 /** From now on no time goes by, but for what `pass` lets go by. Set before the page is opened. */
 export const stopClock = (now = Date.UTC(2027, 0, 13, 13)) => { mock.timers.enable({ apis: ["setTimeout", "Date"], now }); stands = true; };
 export const startClock = () => { mock.timers.reset(); stands = false; };
-/** The page goes on living for a moment. While the clock stands, only what waits for an answer goes on. */
+/** The page goes on living for a moment, and on a busy machine for as long as the server is still reading or writing. While the clock stands, only what waits for an answer goes on. */
 export const settle = async (ms = 60) => {
   if (stands) { for (let quiet = 0, i = 0; quiet < 8 && i < 400; i++) { await act(async () => { await new Promise((ok) => real(ok, 1)); await turn(); }); quiet = away ? 0 : quiet + 1; } return; }
-  for (let gone = 0; gone < ms; gone += 6) await act(async () => { await new Promise((ok) => setTimeout(ok, 6)); });
+  for (let gone = 0, quiet = 0; (gone < ms || quiet < 3) && gone < 12_000; gone += 6) { await act(async () => { await new Promise((ok) => setTimeout(ok, 6)); }); quiet = works ? 0 : quiet + 1; }
 };
 export const pass = async (ms: number) => { await act(async () => { mock.timers.tick(ms); }); await settle(); };
 
@@ -69,14 +70,14 @@ export type Tentative = Awaited<ReturnType<typeof drawIt>>;
 /** One throwaway server for a file of tests. */
 export async function openHouse(): Promise<House> {
   const install = await openTestInstall(["MERRYMEN_FOMO_ENABLED"]), route = await import("@/app/api/settings/route"), session = await import("@/app/api/auth/session/route"), who = { is: OWNER_A as `0x${string}` | null };
-  const settings = (url: string, init: RequestInit = {}) => (init.method === "PUT" ? route.PUT : route.GET)(install.request(url, who.is, { method: init.method ?? "GET", headers: { "content-type": "application/json" }, body: init.body as string | undefined }));
+  const settings = (url: string, init: RequestInit = {}) => atWork((init.method === "PUT" ? route.PUT : route.GET)(install.request(url, who.is, { method: init.method ?? "GET", headers: { "content-type": "application/json" }, body: init.body as string | undefined })));
   return {
     install, settings,
     stored: async (owner = OWNER_A) => (await getSettingsStore("spot").get(owner)) as Stored,
     store: async (owner, values) => { await getSettingsStore("spot").put(owner, values as never); },
     open: (at, standing = {}, answer) => {
       const hosted = standing.hosted !== false; install.hosted(hosted); who.is = standing.owner === undefined ? OWNER_A : standing.owner; process.env.MERRYMEN_FOMO_ENABLED = standing.fomo === false ? "0" : "1";
-      return drawIt(at, standing, who, settings, () => session.GET(install.request("/api/auth/session", hosted ? who.is : null)), answer);
+      return drawIt(at, standing, who, settings, () => atWork(Promise.resolve(session.GET(install.request("/api/auth/session", hosted ? who.is : null)))), answer);
     },
     close: () => install.close(),
   };

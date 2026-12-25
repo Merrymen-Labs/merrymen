@@ -36,7 +36,7 @@ recorded:
   a fault), policy refusals by rule (e.g. `daily-cap`), quote failures (e.g.
   `no-route`), execution failures (reverted), data freshness;
 - `what_owner_can_do`: concrete steps such as "re-sign at /grant", "send ETH
-  for gas", "turn on live trading in Settings" — the assistant can't do these
+  for gas", "turn on “Trade with real money” in Settings" — the assistant can't do these
   for you.
 
 Follow up with `list_decisions` (stored explanations and gate outcomes) and
@@ -126,7 +126,7 @@ else — another agent's proposal, or another owner's — is `not_found` to
 `propose_settings_change {changes: {strategistStopLossBps: 800}, idempotency_key}`
 (needs `drafts:write`) returns a before/after diff and an approval link. Only
 settings you could change by chat are allowed; live trading, safety floors,
-custom tokens and Telegram controls stay on the dashboard, and signed limits
+custom tokens and Telegram controls stay with you in Settings, and signed limits
 need a new signature. If a setting changes after the proposal was made, the
 approval refuses rather than overwrite it; ask for a fresh proposal.
 
@@ -138,8 +138,8 @@ approval refuses rather than overwrite it; ask for a fresh proposal.
 - `left_out`: what the draft could not carry, each with `key` and `why`. A
   risk level carries only settings that can be changed by conversation (stop
   loss, take profit, amount per buy, max per AI trade, slippage); the
-  price-impact safety floor (`maxImpactBps`) is left out and stays a
-  dashboard setting.
+  price-impact safety floor (`maxImpactBps`) is left out: only you set it, in
+  Settings → For experts.
 - `diff`: each drafted setting's current value → drafted value, **only when
   an agent is shared with this connection**; otherwise `null`, and the
   assistant never learns your current settings. The approval page always

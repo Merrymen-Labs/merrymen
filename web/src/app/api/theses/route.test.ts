@@ -5,6 +5,7 @@ import ts from "typescript";
 import { NextResponse } from "next/server";
 import { thesesMemo, THESES_CACHE_CONTROL } from "@/lib/theses-memo";
 import type { ReadThesesOptions } from "@/lib/read-theses";
+import { sharedJson } from "@/lib/shared-json";
 import { walletNotSupported } from "@/lib/route-guard";
 
 function handler(readTheses: (options?: ReadThesesOptions) => Promise<unknown>) {
@@ -17,6 +18,7 @@ function handler(readTheses: (options?: ReadThesesOptions) => Promise<unknown>) 
     if (name === "next/server") return { NextResponse };
     if (name === "@/lib/route-guard") return { walletNotSupported };
     if (name === "@/lib/read-theses") return { readTheses };
+    if (name === "@/lib/shared-json") return { sharedJson };
     if (name === "@/lib/theses-memo") return { thesesMemo, THESES_CACHE_CONTROL };
     throw new Error(`Unexpected route dependency: ${name}`);
   };

@@ -3,6 +3,7 @@
  * REAL MONEY: one gate with two locks. The left one is the owner's, the right one Merrymen's. What opening it means
  * stands there whole before the bow, in the same words as ever, and before it is shut again it says what that leaves behind.
  */
+import { Spoken } from "../../../words";
 import { useState } from "react";
 import { liveTradingWords } from "@/lib/live-trading-words";
 import { Bow, Gold, YesCard } from "../../../kit";
@@ -17,8 +18,8 @@ export function Gate() {
   const { wide, calm } = useFrame(), turn = async (to: boolean) => { if (works) return; setWorks(true); const kept = await alone("liveTradingEnabled", to); setWorks(false); setAsks(false); if (kept && !wide) lookUp(calm); };
   return <div className="s-step">
     <div className="s-locks"><Lock open={on} name={say("real_yours")} state={say(on ? "real_open" : "real_shut")} /><Lock open={f.theirs} name={say("real_theirs")} state={say(f.theirs === null ? "real_unread" : f.theirs ? "real_open" : "real_shut")} /></div>
-    <p className="s-gate-s">{w.state}</p><p className="s-means">{w.hint}</p>
-    {!on ? <><p className="s-oath"><strong>{w.beforeSave.lead}</strong> {w.beforeSave.rest}</p><Bow busy={works} disabled={busy || !!waits} why={waits ?? undefined} onDraw={() => void turn(true)}>{works ? say("real_working") : say("real_on")}</Bow></>
+    <p className="s-gate-s"><Spoken>{w.state}</Spoken></p><p className="s-means"><Spoken>{w.hint}</Spoken></p>
+    {!on ? <><p className="s-oath"><strong><Spoken>{w.beforeSave.lead}</Spoken></strong> <Spoken>{w.beforeSave.rest}</Spoken></p><Bow busy={works} disabled={busy || !!waits} why={waits ?? undefined} onDraw={() => void turn(true)}>{works ? say("real_working") : say("real_on")}</Bow></>
       : asks ? <YesCard title={say("real_offQ")} lines={[say("real_leave")]} yes={works ? say("real_working") : say("real_offYes")} no={say("real_keep")} onYes={() => void turn(false)} onNo={() => setAsks(false)} busy={works} disabled={busy || !!waits} why={waits ?? undefined} />
       : <><p className="s-more"><Gold onPress={() => setAsks(true)} busy={busy}>{say("real_offAsk")}</Gold></p><p className="s-means">{say("real_pause")}</p></>}
     <Alone />

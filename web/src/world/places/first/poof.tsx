@@ -26,7 +26,7 @@ const STAR = "M12 1.5L15 8.6L22.6 9.3L16.9 14.3L18.6 21.8L12 17.8L5.4 21.8L7.1 1
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), frames = (n: number) => new Promise<void>((r) => { let k = n; const f = () => (k-- > 0 ? requestAnimationFrame(f) : r()); f(); setTimeout(r, 60 * n + 120); });
 /** The body is fetched before it is needed, so the clouds never wait long. */
-export const fetchBody = (body: BodyWord) => import("../../engine/cast").then((m) => m.theBody(body)).then(() => {}, () => {});
+export const fetchBody = (body: BodyWord) => import("../../engine/cast").then((m) => m.bodyAhead(body)).then(() => {}, () => {});
 
 /**
  * `poof(body, swap)` puts the clouds up, runs `swap` behind them and blows them away. It answers when the new one can be

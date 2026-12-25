@@ -235,7 +235,7 @@ export async function POST(req: Request) {
     const bundlerUrl = installBundlerUrl(settings, chainId);
     if (!bundlerUrl) {
       return json(
-        { error: "recovery needs a bundler — add a free Pimlico key in Settings, then try again" },
+        { error: "recovery needs a bundler — add a free Pimlico key in Settings → For experts, then try again" },
         { status: 400 },
       );
     }
@@ -262,6 +262,8 @@ export async function POST(req: Request) {
       // "Recovered ✓" for it, with a link to /tx/null. On the escape hatch.
       skipped: res.skipped,
       unreadable: res.unreadable,
+      // The ETH that went along. A bigint does not travel in JSON, so it goes as its digits.
+      nativeSweptWei: res.nativeSweptWei.toString(),
     });
   } catch (e) {
     return json({ error: msg(e) }, { status: 500 });

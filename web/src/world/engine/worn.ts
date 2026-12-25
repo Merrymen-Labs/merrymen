@@ -10,6 +10,7 @@ import { WORN, type WornWord } from "../look";
 import type { Body } from "./body";
 import type { Dyes, Light } from "./ink";
 import type { Move } from "./moves";
+import { HIM, MIDDLE } from "./reach";
 import { clamp, Spring } from "./turn";
 import { about, type AirWord } from "./worn-air";
 import * as back from "./worn-back";
@@ -58,8 +59,8 @@ class Piece {
   readonly mesh: Mesh; readonly ink: ShaderMaterial; private readonly lags: Lag[]; private readonly bones: number[]; readonly seen = new Spring(1, 1, 16, 0.72); private readonly tilt = new Quaternion(); private fresh = true; private readonly run: ((x: never) => void) | null;
   constructor(readonly word: WornWord, readonly of: Cutting, private readonly h: Host) {
     this.ink = wornInk(h.light, h.own as never, { glass: of.glass }); const joints = of.joints ?? [];
-    if (ON[word]) { const m = new SkinnedMesh(of.geo, this.ink); m.bindMode = "detached"; m.bind(h.skel, ID); this.mesh = m; } else { this.mesh = new Mesh(of.geo, this.ink); this.mesh.matrixAutoUpdate = false; }
-    this.mesh.frustumCulled = false; if (!of.glass || of.hat || of.side) this.mesh.layers.enable(1); else this.mesh.userData.noShade = true;
+    if (ON[word]) { const m = new SkinnedMesh(of.geo, this.ink); m.bindMode = "detached"; m.bind(h.skel, ID); m.boundingSphere = MIDDLE; this.mesh = m; } else { this.mesh = new Mesh(of.geo, this.ink); this.mesh.matrixAutoUpdate = false; }
+    this.mesh.frustumCulled = false; this.mesh.layers.enable(HIM); if (!of.glass || of.hat || of.side) this.mesh.layers.enable(1); else this.mesh.userData.noShade = true;
     this.lags = joints.some((j) => j.k > 0) ? joints.map((j, i) => new Lag(j, i * 2.1 + word.length)) : []; this.bones = joints.map((j) => Math.max(0, h.body.names.indexOf(j.bone))); this.run = of.live?.() ?? null;
     joints.forEach((j, i) => { if (i < JOINTS) (this.ink.uniforms.uJp!.value as Vector4[])[i]!.set(j.at[0] * cm, j.at[1] * cm, j.at[2] * cm, 1); }); h.root.add(this.mesh);
     // A hat has no shade of its own hair to fear: what is under it is gone, though the sun does not know that.

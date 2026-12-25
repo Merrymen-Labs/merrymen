@@ -309,7 +309,7 @@ async function wallets() {
 
   if (list.length === 0) {
     warn(found.unread.length ? "no readable wallet records; unread files may still contain a recoverable wallet." : "no wallets on this machine yet.");
-    console.log(`  create one at ${bold("http://localhost:3100/grant")}\n`);
+    console.log(`  create one at ${bold("http://localhost:3100/create")}\n`);
     return;
   }
 
@@ -325,7 +325,7 @@ async function wallets() {
   }
   console.log(
     `\n  ${c.gold(c.arrow)} ${dim("sweep funds out:")} ${bold("merrymen recover")}\n` +
-      `  ${c.gold(c.arrow)} ${dim("put one back to work:")} ${bold("http://localhost:3100/grant")} ${dim("→ restore a funded wallet")}\n`,
+      `  ${c.gold(c.arrow)} ${dim("put one back to work:")} ${bold("http://localhost:3100/you#old-wallet")} ${dim("→ “Bring back an old wallet”")}\n`,
   );
 }
 
@@ -374,7 +374,7 @@ async function onboard() {
     `  ${dim("your keys, your limits · every trade simulated first")}\n` +
       `  ${bold("Every step here is optional.")} Press Enter through them all and your band\n` +
       `  rides in ${green("paper mode")} — real live prices, simulated fills, zero funds. Real\n` +
-      `  trades need a Pimlico key and the Live switch in Settings; both can wait.\n\n` +
+      `  trades need a Pimlico key and “Trade with real money” in Settings; both can wait.\n\n` +
       `  Everything you tell me is stashed in ${dim(HOME)} — yours, outside the install.\n` +
       `  Blank answers keep what's saved. Ctrl+C to slip back into the forest anytime.\n`,
   );
@@ -394,7 +394,7 @@ async function onboard() {
   const keep = (has) => dim(has ? ` [saved — blank keeps it]` : ` [blank skips]`);
 
   console.log(bold(`\n  ${c.arrow} 1/4 · a key for real trades`) + dim("  (optional — skip to stay in practice mode)"));
-  console.log(dim("  Real trades need the Live switch in Settings and a free ") + "Pimlico" + dim(" key, which"));
+  console.log(dim("  Real trades need “Trade with real money” in Settings and a free ") + "Pimlico" + dim(" key, which"));
   console.log(dim("  relays your agent's transactions. Grab it at ") + bold("dashboard.pimlico.io") + dim(" → API Keys."));
   console.log(dim("  Paste just the key — we build the right URL for your chain automatically."));
   const bundlerKey = (await p.askSecret(`  Pimlico API key${keep(current.bundlerApiKey || current.bundlerUrl)}: `)).trim();
@@ -540,12 +540,12 @@ async function onboard() {
 
   console.log(bold(`\n  ${c.arrow} a raven to Telegram`) + dim("  (chat with your merryman — optional)"));
   console.log(dim("  Create a bot: message @BotFather in Telegram, send /newbot, copy the token."));
-  console.log(dim("  Then finish linking from the dashboard settings, or leave blank to skip."));
+  console.log(dim("  Then finish linking in Settings → Telegram, or leave blank to skip."));
   const tgToken = (await p.askSecret(`  Telegram bot token${keep(current.telegramBotToken)}: `)).trim();
   if (tgToken) {
     current.telegramBotToken = tgToken;
     current.telegramEnabled = true;
-    ok("telegram enabled — you'll link your chat from the dashboard");
+    ok("telegram enabled — you'll link your chat in Settings → Telegram");
   }
 
   p.close();
@@ -556,11 +556,13 @@ async function onboard() {
 
   console.log(`
 ${bold(`  ${c.arrow} ride out`)}
-  1. ${bold("merrymen start")} — opens the tavern (dashboard) at http://localhost:3100 + looses the worker
-  2. at ${bold("/grant")}, create your agent wallet — pick testnet 46630 (practice) or mainnet 4663 (real funds)
-  3. testnet ${bold("gas")} from the sheriff's vault: ${dim("https://faucet.testnet.chain.robinhood.com")}
+  1. ${bold("merrymen start")} — opens the tavern (the app) at http://localhost:3100 + looses the worker
+  2. at ${bold("/create")}, make your agent — its wallet is on Robinhood Chain (4663, real funds)
+     ${dim("an app built without wallet sign-in can't make one; it can bring back an old wallet: /you#old-wallet")}
+  3. send it ETH (gas) + USDG (capital) from your own wallet: ${bold("/deposit")} shows where to
+     ${dim("the test network (46630) instead: renew at /grant, “Sign it for the test network instead”,")}
+     ${dim("then gas from the sheriff's vault: https://faucet.testnet.chain.robinhood.com")}
      ${dim("gas only — USDG sent to a testnet account is never shown and never traded.")}
-     ${dim("mainnet: send ETH (gas) + USDG (capital) from your own wallet.")}
   4. prove the shot lands: ${bold("merrymen selftest")}
   5. muster check anytime: ${bold("merrymen doctor")} · tune the band: ${dim("http://localhost:3100/settings")}
 
@@ -615,7 +617,7 @@ async function start() {
         if (b.status !== 0) throw new Error("build failed");
       });
     } catch {
-      bad("the tavern won't stand (dashboard build failed) — the worker still runs via `merrymen selftest`.");
+      bad("the tavern won't stand (the app's build failed) — the worker still runs via `merrymen selftest`.");
       process.exit(1);
     }
   }
@@ -724,7 +726,7 @@ async function doctor() {
   const paperOn = s.paperTradingEnabled !== false;
   const hasSigner = !!(s.bundlerApiKey || s.bundlerUrl || process.env.MERRYMEN_BUNDLER_API_KEY || process.env.MERRYMEN_BUNDLER_URL);
   hasSigner
-    ? ok("bundler key configured — real trades also need Live trading on")
+    ? ok("bundler key configured — real trades also need “Trade with real money” on, in Settings → Real money")
     : paperOn
       ? // NOT an ok(). Paper mode works, but "this agent can never trade live" is
         // not a healthy state to report in green — that reassurance is how an
@@ -749,15 +751,15 @@ async function doctor() {
       : "groq";
   hasLlm
     ? ok(`AI brain set (${brainName})`)
-    : warn("no AI provider key — plain-English chat + llm-strategist idle. Pick one in /settings (free: Groq, Google, Cerebras; local: Ollama).");
+    : warn("no AI provider key — plain-English chat + llm-strategist idle. Pick one in /settings#ai (free: Groq, Google, Cerebras; local: Ollama).");
   if (s.telegramBotToken || process.env.MERRYMEN_TELEGRAM_BOT_TOKEN) {
     s.telegramEnabled === false
-      ? warn("Telegram token set but DISABLED — enable it in /settings so the bot answers")
+      ? warn("Telegram token set but DISABLED — enable it in /settings#telegram so the bot answers")
       : Array.isArray(s.telegramAllowlist) && s.telegramAllowlist.length
         ? ok(`Telegram on and linked (${s.telegramAllowlist.length} chat${s.telegramAllowlist.length > 1 ? "s" : ""})`)
-        : warn("Telegram on but nobody linked — send /link <code> from the dashboard to claim it");
+        : warn("Telegram on but nobody linked — send your bot the /link code from /settings#telegram to claim it");
   } else {
-    warn("no Telegram token — chat/control off (optional; add one in /settings)");
+    warn("no Telegram token — chat/control off (optional; add one in /settings#telegram)");
   }
   if (process.platform === "win32") {
     const pol = sh("powershell", ["-NoProfile", "-Command", "Get-ExecutionPolicy"]);
@@ -787,7 +789,7 @@ async function doctor() {
 
   const grant = readJson(GRANT);
   if (!grant) {
-    warn("no grant — sign one at http://localhost:3100/grant");
+    warn("no grant — make an agent and sign one at http://localhost:3100/create");
   } else {
     const left = grant.expiresAt - Math.floor(Date.now() / 1000);
     left > 0
@@ -816,9 +818,9 @@ async function doctor() {
     const tg = await rpcTelegramGetMe(s.telegramBotToken);
     tg ? ok(`telegram: connected as @${tg}`) : bad("telegram: token set but getMe failed — check the token");
   } else if (s.telegramBotToken) {
-    warn("telegram: token set but disabled — enable it in the dashboard");
+    warn("telegram: token set but disabled — enable it in /settings#telegram");
   } else {
-    console.log(`  ${dim("telegram: not configured (optional — set it up in the dashboard)")}`);
+    console.log(`  ${dim("telegram: not configured (optional — set it up in /settings#telegram)")}`);
   }
 
   // auto-start. Installed and running are different facts, and reporting only
@@ -1027,7 +1029,7 @@ async function strategyCmd(sub, name) {
     }
     writeFileSync(file, TEMPLATE(name), "utf8");
     ok(`created ${file}`);
-    console.log(`  edit it, then select "${name}" in /settings or: merrymen onboard`);
+    console.log(`  edit it, then select "${name}" in /settings#way or: merrymen onboard`);
     return;
   }
   if (sub === "backtest") {
@@ -1385,7 +1387,7 @@ async function recover() {
     bad("recovery needs a bundler key — a smart account can only move funds by sending a UserOp.");
     console.log(
       `  Add a free Pimlico key at ${bold("dashboard.pimlico.io")}, paste it into ${bold("merrymen onboard")}\n` +
-        `  (or the dashboard ${dim("/settings")}), then rerun ${bold("merrymen recover")}.`,
+        `  (or into ${dim("/settings#chainkeys")} in the app), then rerun ${bold("merrymen recover")}.`,
     );
     return;
   }
@@ -1683,7 +1685,7 @@ async function update() {
   } else {
     spawnSync("sh", ["-c", "pkill -f 'merrymen/node_modules' 2>/dev/null || true"], { stdio: "ignore" });
   }
-  ok("band called home — any running dashboard/worker stopped");
+  ok("band called home — any running app/worker stopped");
 
   console.log(dim("  fetching the latest from the fletcher…\n"));
   const r =

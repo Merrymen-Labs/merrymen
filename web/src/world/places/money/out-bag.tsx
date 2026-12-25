@@ -2,6 +2,7 @@
 /** WHAT IS IN IT: a line for every coin that leaves, and in the same breath what does not. "Couldn't read" is never "nothing". */
 import { useState, type ReactNode } from "react";
 import { Address, Art, Gold, Plate, Quill, Row, Rows, Say, Why } from "../../kit";
+import { leftOut } from "../../logic/left-out";
 import { useWords } from "../../words";
 import { AddressSheet } from "./address-sheet";
 import { noteWord, saidOf, unreadName, type Bag, type Thing } from "./bag";
@@ -41,13 +42,13 @@ export function InIt({ r, bag, name, nameOf, dust, whole, onWhere, onAsk, onAgai
   const say = useWords("money", MONEY), noted = useNote(), row = (t: Thing) => <Row key={t.key} art={<Face coin={t.coin} />} title={<span translate="no">{t.coin}</span>} right={<Amount n={t.n} />} under={t.own && t.address ? say("ownName", { address: short(t.address) }) : undefined} note={t.note && noted(t.note)} />, two = bag.vault.length > 0;
   // ETH alone is something too. What is only enough for the fee cannot leave, and the page says so.
   const nothing = r.empty && !bag.eth, gasUnread = r.needsGas && bag.unread.some((u) => /^eth$/i.test(u)), mine = whole && r.smartAccount && <><p className="mny-side">{say(r.fromKey ? "fromKey" : r.fromSignIn ? "fromSignIn" : "fromHere")}</p><Address value={r.smartAccount} label={say("address")} copy={false} /></>;
-  const missing = onLook && <Missing onLook={onLook} looked={looked} busy={r.checkBlocked} />, oops = r.error && !r.needsGas ? <Line art="warning">{say("noLook")} {saidOf(r.error, say)}</Line> : null;
+  const sent = leftOut(r.smartAccount), missing = onLook && <Missing onLook={onLook} looked={looked} busy={r.checkBlocked} />, oops = r.error && !r.needsGas ? <Line art="warning">{say("noLook")} {saidOf(r.error, say)}</Line> : null;
   if (nothing) return <>{on}
     <Say>{say(r.fromSignIn ? "nothingSignIn" : r.fromKey ? "nothingKey" : dust ? "onlyDust" : "accountEmpty")}</Say>{dust && <Why>{say("onlyDustWhy")}</Why>}{mine}<Stays bag={bag} name={name} nameOf={nameOf} onAsk={onAsk} onAgain={onAgain} />{(r.fromSignIn || r.fromKey) && <Why quiet>{say("mayMiss")}</Why>}{missing}
     <Golds>{!byKey && <Gold onPress={onKey}>{say("haveKey")}</Gold>}<Gold href="/lookup">{say("lookup")}</Gold><Back /></Golds></>;
   if (r.blind) return <>{on}<Say>{say("blindSay")}</Say><Stays bag={bag} name={name} nameOf={nameOf} onAsk={onAsk} />{mine}<Boards><Plate busy={r.checkBlocked} onPress={onAgain}>{say("lookAgain")}</Plate></Boards><Golds><Back /></Golds></>;
   return <>{on}
-    <Say size="m">{say("canSend")}</Say>{oops}
+    <Say size="m">{say("canSend")}</Say>{sent && <Line art="warning">{say("onItsWay", { to: short(sent) })} <Gold small onPress={onAgain}>{say("lookAgain")}</Gold></Line>}{oops}
     <Rows label={say("canSend")}>{bag.goes.map(row)}{bag.eth && <Row art={<Face coin="ETH" />} title={say("eth")} right={<><small>{say("aboutN")} </small><Amount n={bag.eth.goes} /></>} under={say("ethStays", { n: bag.eth.stays })} />}</Rows>
     {two && <><p className="mny-sub">{say("vaultSay")}</p><Rows label={say("vaultSay")}>{bag.vault.map(row)}</Rows><Why quiet>{say("vaultWhy")}</Why></>}
     {bag.notes.map((n) => <Line key={n} art="warning">{noted(n)}</Line>)}

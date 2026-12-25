@@ -40,7 +40,7 @@ export async function queuePerpsBotExit(o: {
       || !address(o.tenant) || grant.owner.toLowerCase() !== o.tenant.toLowerCase()
       || !Number.isFinite(o.tickSeconds) || o.tickSeconds <= 0
       || grant.smartAccount.toLowerCase() !== r.expectedAccount.toLowerCase()
-      || !Number.isSafeInteger(grant.expiresAt) || grant.expiresAt * 1000 <= nowMs) return "The Perps permission changed or expired. Nothing was queued; reload the desk.";
+      || !Number.isSafeInteger(grant.expiresAt) || grant.expiresAt * 1000 <= nowMs) return "The Perps permission changed or expired. Nothing was queued; reload the Perps page.";
   const read = readPerpExitOrder({ purpose: r.kind === "close" ? "close-perp" : "flatten-perps", side: "sell", symbol: r.kind === "close" ? r.market : "ALL-PERPS", usdgAmount: 0, book: "paper" });
   if (!read || "error" in read) return "That is not a paper Perps exit. Nothing was queued.";
   const id = createHash("sha256").update(JSON.stringify(["telegram-perps-v1", o.tenant.toLowerCase(), r.requestId])).digest("hex");
@@ -49,7 +49,7 @@ export async function queuePerpsBotExit(o: {
   if (!Number.isSafeInteger(expiresAt) || nowMs > expiresAt) return "That exit request expired. Nothing was queued.";
   try {
     return await withFleetRecoveryLock(db, account, async locked => {
-      if (!o.mayWrite()) return "The worker is handing over. Nothing was queued; check the desk.";
+      if (!o.mayWrite()) return "The worker is handing over. Nothing was queued; check the Perps page.";
       if (await readFleetCommandRefusal(locked, account, r.askedAtSec * 1000)) return "The Perps book is held for recovery. Nothing was queued.";
       // Optional legacy table: read before BEGIN so a missing PG table cannot
       // poison the transaction used for queue admission.
@@ -68,15 +68,15 @@ export async function queuePerpsBotExit(o: {
         const reported = reports[0];
         if (reports.length !== 1 || !reported || !sameIdentity(reported, grant) || (reported.mode !== "paper" && reported.mode !== "idle")) return "The Perps practice book has not reported safely. Nothing was queued.";
         const prior = await tx.prepare("SELECT agent_id FROM agent_commands WHERE id = ?").get(id) as { agent_id: string } | undefined;
-        if (prior) return prior.agent_id.toLowerCase() === account ? "This Perps request was already recorded. Check its result on the desk; it was not sent again." : "The request could not be identified safely. Nothing was queued.";
+        if (prior) return prior.agent_id.toLowerCase() === account ? "This Perps request was already recorded. Check its result on the Perps page; it was not sent again." : "The request could not be identified safely. Nothing was queued.";
         const open = await tx.prepare("SELECT created_at, claimed_at, args FROM agent_commands WHERE agent_id = ? AND kind = 'trade' AND done_at IS NULL LIMIT 129").all(account) as Array<{ created_at: number; claimed_at: unknown; args: unknown }>;
-        if (open.length > 128) return "The Perps queue could not be read safely. Nothing was queued; check the desk.";
+        if (open.length > 128) return "The Perps queue could not be read safely. Nothing was queued; check the Perps page.";
         if (open.some(row => holdsSlot({ claimed: row.claimed_at != null, at: Number(row.created_at), expiresAt: orderExpiresAt(row.args) }, nowMs))) return "Another Perps order is still pending. Check its result before asking again.";
-        if (!o.mayWrite()) return "The worker is handing over. Nothing was queued; check the desk.";
+        if (!o.mayWrite()) return "The worker is handing over. Nothing was queued; check the Perps page.";
         await tx.prepare("INSERT INTO agent_commands (id, agent_id, kind, args, created_at) VALUES (?, ?, 'trade', ?, ?)").run(id, account, JSON.stringify({ ...read.order, expiresAt }), r.askedAtSec * 1000);
         if (!o.mayWrite()) throw new Error("The Perps queue lost its writer before commit.");
-        return "Your paper Perps exit was queued. This is not a fill; check the Perps desk for its result.";
+        return "Your paper Perps exit was queued. This is not a fill; check the Perps page for its result.";
       });
     });
-  } catch { return "The Perps queue could not be reached. No execution was confirmed; check the desk before asking again."; }
+  } catch { return "The Perps queue could not be reached. No execution was confirmed; check the Perps page before asking again."; }
 }

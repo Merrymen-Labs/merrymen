@@ -9,7 +9,7 @@ import { Bow, Gold, Hoops, Say } from "../../kit";
 import type { HoopState } from "../../kit/hoops";
 import type { Create } from "../../logic/useCreate";
 import { useWords } from "../../words";
-import { readable } from "./readable";
+import { faultWords } from "./readable";
 import { BEHIND, HOOPS, momentOf, type Moment } from "./view";
 import { FIRST } from "./words";
 
@@ -34,7 +34,7 @@ export function Sign({ c, moment, name }: { c: Signing; moment: Moment; name: st
     <div className="fi-hoops"><Hoops label={say("hLabel")} steps={steps} /></div>
     {left ? <>
       <p className="fi-text">{say("hNotStoredWhy")}</p>
-      {c.error ? <p className="fi-text fi-warn" role="alert">{readable(c.error, say("hSaidNo"))}</p> : null}
+      {c.error ? <p className="fi-text fi-warn" role="alert">{faultWords(say, c.error)}</p> : null}
       <div className="fi-yes"><Bow onDraw={c.retryActivation}>{say("hAgain")}</Bow></div>
       <p className="fi-golds"><Gold small href="/grant">{say("dPermission")}</Gold></p>
     </> : null}

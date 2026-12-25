@@ -10,7 +10,7 @@ import { requestJson } from "@/terminal/request-json";
 import { Address, Fold, Gold, Paper, Plate, Quill, Trouble, Why } from "../../../kit";
 import { useOwner } from "../../../frame/frame";
 import { useNow } from "../../../frame/now";
-import { linkHref, openBotHref } from "../../../logic/useTelegramSetup";
+import { linkHref, openBotHref } from "../../../logic/bot-links";
 import { when } from "../../../logic/at";
 import { Turn } from "../controls";
 import { useTent } from "../form";

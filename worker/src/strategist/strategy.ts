@@ -1008,15 +1008,17 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
           brake?.code === "holding-unread" ? "a held coin's balance could not be read"
           : brake?.code === "funding-unproved" ? "the first deposit is still being checked"
           : "the drawdown breaker is tripped";
+        // And without a brake: the day's energy, or an agent that rests because it is not paid for (plan/gate.ts).
+        const closed = (snap.energy?.entriesLeft ?? 0) < 0 ? "it is not paid for, so it opens nothing new" : "today's energy for new trades is used up";
         note(
           "ok",
           perpWithheld === 0
             ? brake
               ? `strategist: ${withheld} buy proposal(s) withheld — ${braking}; sells still run`
-              : `strategist: ${withheld} buy proposal(s) withheld — today's energy for new trades is used up; sells still run`
+              : `strategist: ${withheld} buy proposal(s) withheld — ${closed}; sells still run`
             : brake
               ? `strategist: ${withheld} new position(s) withheld — ${braking}; sells and perp closes still run`
-              : `strategist: ${withheld} new position(s) withheld — today's energy for new trades is used up; sells and perp closes still run`,
+              : `strategist: ${withheld} new position(s) withheld — ${closed}; sells and perp closes still run`,
         );
       }
       // The symbols are the universe's own — `cannotBuy` is drawn from it —

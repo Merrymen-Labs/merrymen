@@ -1111,28 +1111,28 @@ export function isPerpBlocker(x: unknown): x is PerpBlocker {
 export function perpsBlockerText(b: PerpBlocker): { what: string; remedy: string | null } {
   switch (b) {
     case "perps-off":
-      return { what: "Perpetuals are off for this agent.", remedy: "Turn them on in Settings, under Perpetuals, on the dashboard." };
+      return { what: "Perpetuals are off for this agent.", remedy: "Turn them on in Settings → Perps." };
     case "perps-live-off":
       // Never "paper": a live account does not run a practice perps book beside
       // its real one (rule 14), so saying paper here would describe nothing.
       return {
         what: "Real-money perpetuals are not switched on, so this live account does not trade them.",
-        remedy: "Switch on real perpetuals in Settings, under Perpetuals, on the dashboard.",
+        remedy: "There is no switch for real perpetuals in the app yet.",
       };
     case "account-not-live":
       return {
         what: "Real perpetuals need the account itself to be trading for real, and it is not.",
-        remedy: "Turn on live trading for the account on the dashboard first.",
+        remedy: "Turn on “Trade with real money” in Settings → Real money first.",
       };
     case "perps-not-granted":
       return {
         what: "The permission you signed does not include perpetuals.",
-        remedy: "There is nothing to sign for this today: the wallet page has no perpetuals option.",
+        remedy: "There is nothing to sign for this today: the permission page has no perpetuals option.",
       };
     case "perps-cap-below-min":
       return {
         what: "Your per-trade limit is below the smallest order Lighter accepts on the markets you picked.",
-        remedy: "Choose markets whose minimum fits your existing limits, or use paper trading. You can review your settings and signed permission on the dashboard.",
+        remedy: "Choose markets whose minimum fits your existing limits, or use paper trading. The markets and limits are in Settings → Perps; what you signed is under “Its permission” on the Perps page.",
       };
     case "perps-awaiting-deposit":
       return { what: "Waiting for the first USDG deposit to arrive at Lighter.", remedy: null };
@@ -1152,7 +1152,7 @@ export function perpsBlockerText(b: PerpBlocker): { what: string; remedy: string
     case "perps-grant-expiring":
       return {
         what: "Your signed permission expires within a day, so no new positions are opened. Closes and stops still run.",
-        remedy: "Re-sign the permission on the dashboard.",
+        remedy: "Renew it on the Perps page, under “Its permission”.",
       };
     case "perps-unknown-activity":
       return {
@@ -1162,7 +1162,7 @@ export function perpsBlockerText(b: PerpBlocker): { what: string; remedy: string
     case "perps-entries-halted":
       return {
         what: "New perpetual positions are paused. Closes and stops still run.",
-        remedy: "If you used Close all, Reset practice book on the Perps desk lifts the pause and starts a new practice book. " +
+        remedy: "If you used Close all, “Reset the practice book” on the Perps page lifts the pause and starts a new practice book. " +
           "If you did not, whoever runs the server paused them, and nothing in your Settings changes that.",
       };
     case "breaker-tripped":

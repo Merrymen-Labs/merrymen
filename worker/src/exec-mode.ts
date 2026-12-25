@@ -144,7 +144,7 @@ export function executionBlockerNotice(v: ExecMode): string {
     // WHAT OPENING IT WILL NOT DO, to an owner whose Live trading is off. Told
     // only that Merrymen is about to open real trading, they could take it that
     // their money starts moving that day.
-    (held && v.wouldBlockLive === "live-not-enabled" ? " Live trading itself stays off until you turn it on." : "");
+    (held && v.wouldBlockLive === "live-not-enabled" ? " “Trade with real money” itself stays off until you turn it on." : "");
 }
 
 export interface ExecInputs {

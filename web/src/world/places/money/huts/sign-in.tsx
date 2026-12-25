@@ -8,7 +8,7 @@ import { announceSignedIn } from "@/lib/resign-anchor";
 import { startReason, usePrivySignIn } from "../../../logic/usePrivySignIn";
 import { useWalletSignIn } from "../../../logic/useWalletSignIn";
 import { Aside, Plate } from "../../../kit";
-import { useWords } from "../../../words";
+import { useWords, Spoken } from "../../../words";
 import { DOOR } from "./words";
 
 /** Pages that were opened signed out hear of it first, then this one goes on. */
@@ -30,11 +30,11 @@ function Known({ onDone }: { onDone: () => void }) {
     {s.choosing ? <><div className="hut-boards" role="group" aria-label={say("ways")}><Plate small onPress={s.signInWithEmail}>{say("email")}</Plate><Plate small onPress={s.signInWithX}>{say("x")}</Plate></div><Line>{say("same")}</Line></>
       : <Plate disabled={s.waiting} busy={s.waiting} onPress={s.continueSignIn}>{s.label}</Plate>}
     <div role="status" aria-live="polite">{step && <Line>{say(step)}</Line>}</div>
-    {s.error && <p className="hut-bad" role="alert">{s.error}</p>}
+    {s.error && <p className="hut-bad" role="alert"><Spoken>{s.error}</Spoken></p>}
     {s.canStartOver && <Aside disabled={s.phase === "resetting"} onPress={() => void s.startOver()}>{say("over")}</Aside>}
   </div>;
 }
 function OwnWallet({ onDone }: { onDone: () => void }) {
   const say = useWords("door", DOOR), s = useWalletSignIn({ onDone });
-  return <div className="hut-sign"><Plate busy={s.busy} disabled={s.busy} onPress={() => void s.signIn()}>{say(s.busy ? "waiting" : "wallet")}</Plate><Line>{say("walletWhy")}</Line>{s.error && <p className="hut-bad" role="alert">{s.error}</p>}</div>;
+  return <div className="hut-sign"><Plate busy={s.busy} disabled={s.busy} onPress={() => void s.signIn()}>{say(s.busy ? "waiting" : "wallet")}</Plate><Line>{say("walletWhy")}</Line>{s.error && <p className="hut-bad" role="alert"><Spoken>{s.error}</Spoken></p>}</div>;
 }

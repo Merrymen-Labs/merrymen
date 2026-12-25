@@ -17,6 +17,7 @@
  */
 import type { Db } from "../../../worker/src/db";
 import { distinctTrades, OP_COPY_REACH_SEC, tradeOpKey } from "./distinct-trades";
+import { notThereYet, orNotYet } from "./not-yet";
 import { OP_KEY, readEvidencedSells } from "./profile-trades";
 import { inferredTradeSide } from "../../../worker/src/chat-trades";
 
@@ -201,8 +202,11 @@ export async function readRunEpoch(db: Db, account: string): Promise<number | nu
       | { epoch: number }
       | undefined;
     return row?.epoch ?? 1;
-  } catch {
-    return null;
+  } catch (error) {
+    // Only a ledger without runs is read whole. One that did not answer may
+    // hold several, and their rows must never be added together.
+    if (notThereYet(error)) return null;
+    throw error;
   }
 }
 
@@ -211,8 +215,10 @@ export async function readRunEpoch(db: Db, account: string): Promise<number | nu
  * /api/feed serves them. `nowSec` is passed in so the window is a fact a test
  * can move rather than whatever the clock said.
  *
- * Each half fails on its own and says so with null: an unreadable tape is not
- * a reason to lose the landed count, nor the other way round.
+ * Null is a ledger that has no such table or column yet: an older one, or one
+ * just made. Each half says that for itself, so that a tape nobody could write
+ * is not a reason to lose the count, nor the other way round. A read that
+ * FAILED is neither an empty tape nor a count of nothing: it throws.
  */
 export async function readOwnerTape(
   db: Db,
@@ -220,18 +226,10 @@ export async function readOwnerTape(
   epoch: number | null,
   nowSec: number,
 ): Promise<{ trades: DeskTradeRow[] | null; landed: number | null }> {
-  let trades: DeskTradeRow[] | null = null;
-  let landed: number | null = null;
-  try {
-    trades = await readDeskTrades(db, account, epoch, nowSec - TAPE_WINDOW_SEC);
-  } catch {
-    trades = null;
-  }
-  try {
+  const [trades, landed] = await Promise.all([
+    orNotYet(readDeskTrades(db, account, epoch, nowSec - TAPE_WINDOW_SEC), null),
     // Operations, not rows: a redeploy's re-recorded copies doubled this.
-    landed = await countLandedOps(db, account, epoch);
-  } catch {
-    landed = null;
-  }
+    orNotYet(countLandedOps(db, account, epoch), null),
+  ]);
   return { trades, landed };
 }

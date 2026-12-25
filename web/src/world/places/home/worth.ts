@@ -15,6 +15,8 @@ export function lackOf(account: Parameters<typeof realCashOf>[0], rule: string |
   if (rule === "no-gas") return status.gasSponsored === true || /[1-9]/.test(status.balances?.ethWei ?? "") ? null : "ether";
   return rule === "no-cash" && !((realCashOf(account) ?? 0) > 0) ? "money" : null;
 }
+/** Nobody values what is held while the agent is silent, and nobody does after its permission has ended, its stop or during a check: what was counted last is not of now, and never stands there without its time. */
+export const countedNoMore = (kind: Kind): boolean => kind === "silent" || kind === "ended" || kind === "stopped" || kind === "check";
 /** Nobody answered, or somebody did and only this account could not be read: that is not the same thing to say. */
 export const unreachedKey = (outage: { unreachable: boolean } | null): "unreached" | "unreadMine" => (outage && !outage.unreachable ? "unreadMine" : "unreached");
 
@@ -30,7 +32,7 @@ export interface WorthFacts {
   feed: OwnerFeed | null;
   moved: MoreOrLess;
   /** A stopped agent's own book: what it was worth when it was last counted. */
-  stopped: { equityUsdg: number | null; equityAt: number | null; book: "live" | "paper" | null } | null;
+  stopped: { equityUsdg: number | null; equityAt: number | null; book: "live" | "paper" | null; /** That count still waited to be checked against the chain. */ held?: boolean } | null;
 }
 export type Under =
   | { kind: "moved"; way: "more" | "less" | "even"; usd: number }
@@ -38,16 +40,20 @@ export type Under =
   /** Nothing was ever written down: the dollars the chain itself shows. */
   | { kind: "cash" }
   | { kind: "practice"; label: string; paper: number | null }
-  | { kind: "recorded"; atMs: number | null; paper: boolean };
+  | { kind: "recorded"; atMs: number | null; paper: boolean; /** Written down, but not checked yet: said beside it. */ held?: true };
 export interface Worth { usd: number | null; under: Under | null }
+
+/** The words for a number that was written down some time ago. */
+export const recordedAs = (u: Extract<Under, { kind: "recorded" }>) => (u.paper ? (u.held ? "lastPracticeHeld" : "lastPractice") : u.held ? "lastRecordedHeld" : "lastRecorded");
 
 export function worthOf(f: WorthFacts): Worth | null {
   if (f.kind === "visitor" || f.kind === "reading") return f.equity === null || f.kind === "visitor" ? null : { usd: f.equity, under: null };
   const last = f.feed?.measured ?? null, recorded = (): Worth => ({ usd: last?.equityUsdg ?? null, under: { kind: "recorded", atMs: last?.atMs ?? null, paper: f.simulated } });
-  if (f.kind === "stopped") { const b = f.stopped; return b ? { usd: b.equityUsdg, under: { kind: "recorded", atMs: b.equityUsdg === null || b.equityAt === null ? null : b.equityAt * 1000, paper: b.book === "paper" } } : null; }
+  if (f.kind === "stopped") { const b = f.stopped; return b ? { usd: b.equityUsdg, under: { kind: "recorded", atMs: b.equityUsdg === null || b.equityAt === null ? null : b.equityAt * 1000, paper: b.book === "paper", ...(b.held && b.equityUsdg !== null ? { held: true as const } : {}) } } : null; }
   // While the books are counted no figure of today is shown: the last one that was written down, with its day, and as practice where it was that.
   if (f.kind === "check") return recorded();
   if (f.simulated) return { usd: f.realCash, under: { kind: "practice", label: f.paperLabel, paper: f.equity } };
+  if (countedNoMore(f.kind) && last?.equityUsdg != null) return recorded();
   if (f.equity === null) return f.kind === "unreached" ? null : last?.equityUsdg == null && f.realCash !== null ? { usd: f.realCash, under: { kind: "cash" } } : recorded();
   return { usd: f.equity, under: f.moved.usdg === null ? { kind: "hold" } : { kind: "moved", way: f.moved.way, usd: Math.abs(f.moved.usdg) } };
 }

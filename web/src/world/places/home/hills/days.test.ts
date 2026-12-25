@@ -26,6 +26,11 @@ describe("all trades, day by day", () => {
     const all = [t({ atMs: null }), t(), t({ outcome: "refused" }), t({ outcome: "refused" }), t({ atMs: NOW - 60 * H })], days = daysOf(all, NOW); assert.equal(days.flatMap((d) => d.lines.flatMap((l) => l.all)).length, all.length); assert.equal(days.at(-1)!.nights, null);
     assert.equal(shown(all, "all").length, 5); assert.equal(shown(all, "done").length, 3); assert.equal(shown(all, "turned").length, 2);
   });
+  it("shows only what was bought or only what was sold, and never counts a try as either", () => {
+    const all = [t(), t({ outcome: "paper" }), t({ side: "sell" }), t({ side: null }), t({ outcome: "refused" }), t({ outcome: "reverted", side: "sell" }), t({ outcome: "pending" })];
+    assert.deepEqual(shown(all, "bought").map((x) => [x.side, x.outcome]), [["buy", "landed"], ["buy", "paper"]]); assert.deepEqual(shown(all, "sold").map((x) => [x.side, x.outcome]), [["sell", "landed"]]);
+    assert.equal(shown(all, "done").length, 4, "one whose side was not recorded went through all the same");
+  });
 });
 
 describe("one sale, as two heaps", () => {

@@ -8,6 +8,7 @@
  * takes him calls `end`, and everything he had borrowed is back.
  */
 import { Group, Vector3, type Mesh, type Object3D } from "three";
+import type { Utter } from "../voice/types";
 import type { Actor, Side } from "./actor";
 import { Film, type Script } from "./film";
 import type { Mood } from "./face";
@@ -33,7 +34,7 @@ export class Order {
   wait() { return 12 + 13 * this.dice(); }
 }
 
-type Host = { readonly me: Actor; readonly stage: Stage; /** What stands in the country stays there. */ readonly land: Object3D; stand(): { at: [number, number, number]; yaw: number }; /** It is over by itself, and he is as he was. */ over(): void };
+type Host = { readonly me: Actor; readonly stage: Stage; /** What stands in the country stays there. */ readonly land: Object3D; stand(): { at: [number, number, number]; yaw: number }; /** It is over by itself, and he is as he was. */ over(): void; /** What he lets out while he is busy; null when he stops in the middle. `hit`: in so many seconds it bursts. */ voice?(name: Utter | null, hit?: number): void };
 const BENT = ["spine", "chest", "upperChest", "neck", "head", "shoulderL", "shoulderR", "armL", "armR", "thighL", "thighR", "shinL", "shinR", "footL", "footR"] as const, SIDES = ["L", "R"] as const;
 const V = new Vector3(), W = new Vector3(), soft = (k: number) => { k = clamp(k); return k * k * (3 - 2 * k); };
 /** Where the flower stands: on the path, on your left. When somebody comes too near to it, it ducks. */
@@ -60,7 +61,7 @@ export class Idle {
   /** Somebody comes back after a while: he has been carving, and looks up. Told a second before the first picture. */
   back() { this.end(); this.may = true; this.run(this.carve(true)); }
   /** At once, and without a word: somebody else has him now. */
-  end() { const f = this.film; if (!f) return; this.film = null; f.end(); this.tidy(); this.wait = this.order.wait(); }
+  end() { const f = this.film; if (!f) return; this.film = null; this.h.voice?.(null); f.end(); this.tidy(); this.wait = this.order.wait(); }
   private run(s: Script) { const f = (this.film = new Film(s, 14)); f.later(() => { if (this.film !== f) return; this.film = null; this.tidy(); this.wait = this.order.wait(); this.h.over(); }); }
   private tidy(w = 9) {
     const { me } = this.h; this.live = null; this.sees = null; this.yaw = null; for (const s of [...this.things]) this.drop(s); for (const b of BENT) me.bend(b, 0, 0, 0, w); for (const q of SIDES) { me.hand(q, null, 1, w); me.close(q, 0); } me.face.say.to = 0; me.attend.to = 1;
@@ -134,11 +135,11 @@ export class Idle {
       me.bend("shoulderL", 0, 0, 0.18 + 0.1 * cosy, 8); me.bend("shoulderR", 0, 0, -0.18 - 0.1 * cosy, 8); me.bend("spine", 0.05 + 0.05 * blow - 0.04 * cosy, 0, 0.05 * cosy * Math.sin(t * 3.4), 8); me.bend("head", 0.06 * blow, 0, cosy * (0.1 + 0.06 * Math.sin(t * 3.4)), 8);
       me.face.say.to = blow > 0.7 ? 0.3 : 0; if (blow > 0.85 && (next -= dt) < 0) { next = 0.2; this.dust.puff(this.brow(0, -0.055, 0.06), { n: 2, out: 0.09, up: 0.06, size: 0.026, secs: 0.75, rise: 0.09, colours: BREATH }); }
     });
-    yield 1.2; want = 1; me.feel("sleep"); yield 1.05; want = 0; me.feel("glad"); yield 0.75; want = 2; me.feel("sleep"); yield 1.5; this.live = null; this.tidy(8); me.feel("glad"); yield 0.75;
+    yield 1.2; want = 1; me.feel("sleep"); yield 1.05; want = 0; me.feel("glad"); yield 0.75; want = 2; me.feel("sleep"); this.h.voice?.("mmm"); yield 1.5; this.live = null; this.tidy(8); me.feel("glad"); yield 0.75;
   }
   /** Eyes shut, from one foot to the other, a toe that counts, and notes that go up. */
   private *hum(): Script {
-    const { me, stage } = this.h, notes: { s: Solid; at: Vector3; born: number; way: number }[] = [], tint = ["#ffe08a", "#ffc0cf", "#fff3d6"]; let n = 0; me.feel("sleep");
+    const { me, stage } = this.h, notes: { s: Solid; at: Vector3; born: number; way: number }[] = [], tint = ["#ffe08a", "#ffc0cf", "#fff3d6"]; let n = 0; me.feel("sleep"); this.h.voice?.("hum");
     this.each((t) => {
       const k = soft(t / 0.5) * (1 - soft((t - 4.7) / 0.5)), beat = t * 1.9, a = k * Math.sin(beat * Math.PI), e = me.eye; me.bend("spine", 0.02, 0, a * 0.08, 9); me.bend("chest", 0, 0, a * 0.05, 9); me.bend("neck", 0, 0, -a * 0.07, 9); me.bend("head", 0.02 + 0.04 * Math.abs(a), a * 0.06, -a * 0.13, 9); me.bend("shoulderL", 0, 0, 0.05 * k + a * 0.05, 9); me.bend("shoulderR", 0, 0, -0.05 * k + a * 0.05, 9); me.attend.to = 1 - 0.75 * k; me.bend("footR", beat % 1 < 0.42 && k > 0.5 ? -0.38 : 0, 0, 0, 24); me.face.say.to = 0.1 * k * Math.abs(Math.sin(beat * 2.1));
       if (t > 0.7 + n * 0.86 && n < 4) { const i = n++; notes.push({ s: this.take(sign(stage, (q) => note(q, i % 2 === 1, tint[i % 3]!), 1.1)), at: this.by(-0.12, e.y + 0.02, 0.18, new Vector3()), born: t, way: i % 2 ? 1 : 0.62 }); }
@@ -156,7 +157,7 @@ export class Idle {
       light.root.visible = l < 1.6; light.root.rotation.y = me.root.rotation.y + (1 - sit) * 1.4 * Math.sin(t * 5); light.pulse((0.72 + 0.28 * Math.sin(t * 6.2)) * (l < 0 ? 1 - 0.72 * sit : 1)); /* near to a face its light is small, or nobody sees who sits there */ if (l > 0.95) this.sees = null; else this.at(l < 0 && sit > 0.9 ? this.by(0, e.y - 0.2, 0.55) : p);
       if (t > wipe) { const q = t - wipe; const on = q < 0.62; me.hand("R", on ? this.brow(-0.006 + 0.016 * Math.sin(q * 16), -0.092, 0.034) : null, 1, on ? 16 : 9); me.close("R", on ? 0.7 : 0); me.bend("armR", 0, 0, on ? -0.5 : 0, 12); }
     });
-    yield 3.2; me.feel("hurt"); me.bend("chest", -0.08, 0, 0, 7); me.bend("neck", -0.14, 0, 0, 7); me.face.say.to = 0.55; yield 0.45;
+    yield 3.2; me.feel("hurt"); me.bend("chest", -0.08, 0, 0, 7); me.bend("neck", -0.14, 0, 0, 7); me.face.say.to = 0.55; this.h.voice?.("sneeze", 0.45); yield 0.45;
     // And there it is.
     away = this.t - this.from; me.face.say.to = 1; for (const [b, x] of [["spine", 0.26], ["chest", 0.16], ["neck", 0.18], ["head", 0.24]] as const) me.bend(b, x, 0, 0, 26); me.bend("shoulderL", 0, 0, 0.2, 22); me.bend("shoulderR", 0, 0, -0.2, 22); this.dust.puff(nose, { n: 8, out: 0.2, up: 0.03, size: 0.03, secs: 0.45, colours: BREATH }); yield 0.2; me.face.say.to = 0; for (const b of BENT) me.bend(b, 0, 0, 0, 9); yield 0.18; me.feel("shock"); yield 0.75;
     me.feel("glad"); wipe = this.t - this.from; yield 0.8; me.feel("glad"); yield 0.7;
@@ -167,7 +168,7 @@ export class Idle {
   }
   /** Both arms over his head, and a mouth as wide as it goes. */
   private *yawn(): Script {
-    const { me } = this.h; me.feel("sleepy"); void me.play("stretch", { soft: 0.3 }); this.each((t) => { const k = soft((t - 0.62) / 0.4) * (1 - soft((t - 1.95) / 0.35)); me.face.say.to = k; me.bend("neck", -0.12 * k, 0, 0, 7); me.bend("head", -0.16 * k, 0, 0.06 * k, 7); me.bend("chest", -0.06 * k, 0, 0, 7); me.attend.to = 1 - 0.8 * k; });
+    const { me } = this.h; me.feel("sleepy"); void me.play("stretch", { soft: 0.3 }); this.h.voice?.("yawn"); this.each((t) => { const k = soft((t - 0.62) / 0.4) * (1 - soft((t - 1.95) / 0.35)); me.face.say.to = k; me.bend("neck", -0.12 * k, 0, 0, 7); me.bend("head", -0.16 * k, 0, 0.06 * k, 7); me.bend("chest", -0.06 * k, 0, 0, 7); me.attend.to = 1 - 0.8 * k; });
     yield 0.6; me.feel("sleep"); yield 1.6; me.feel("sleepy"); yield 0.5; this.live = null; me.attend.to = 1; me.play("idle", { soft: 0.28 }); for (const x of [0.14, -0.14, 0.07, 0]) { me.bend("head", 0, x, 0, 24); yield 0.1; } me.feel("glad"); yield 0.7;
   }
   /** A hand over his eyes: what is it like over there, and over there? */

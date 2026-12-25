@@ -1075,26 +1075,26 @@ export const WITHHELD_REJECT_RULES: Readonly<Record<string, { why: string; owner
         "Lighter could not be read, and money was at the venue when it last was, so nothing new is opened until it " +
         "reads again — exits still go out",
       remedy:
-        "Nothing to do if it clears within a few minutes. If it lasts, close your Lighter positions from the Perpetuals " +
-        "panel on the dashboard — closes are never blocked by this.",
+        "Nothing to do if it clears within a few minutes. If it lasts, close your Lighter positions on the Perps " +
+        "page — closes are never blocked by this.",
     },
     // ── the perps rail (exec-mode.ts perpsModeOf) ────────────────────────────
     "perp-not-enabled": {
       why: PERP_WHY,
       owner: "perpetuals are off for this agent, so nothing is opened on Lighter",
-      remedy: "Turn perpetuals on in Settings, under Perpetuals, on the dashboard — chat and Telegram cannot.",
+      remedy: "Turn perpetuals on in Settings → Perps — chat and Telegram cannot.",
     },
     "perp-live-not-enabled": {
       why: PERP_WHY,
       owner:
         "this account trades for real and real-money perpetuals are not switched on, so it does not trade them — a " +
         "live account never runs practice perps beside its real book",
-      remedy: "Switch on real perpetuals in Settings, under Perpetuals, on the dashboard, once you have read what they can lose.",
+      remedy: "There is no switch for real perpetuals in the app yet.",
     },
     "perp-not-granted": {
       why: PERP_WHY,
       owner: "the permission you signed does not include perpetuals",
-      remedy: "There is nothing to sign for this today: the wallet page has no perpetuals option.",
+      remedy: "There is nothing to sign for this today: the permission page has no perpetuals option.",
     },
     "perp-venue-unready": {
       why: PERP_WHY,
@@ -1102,7 +1102,7 @@ export const WITHHELD_REJECT_RULES: Readonly<Record<string, { why: string; owner
         "the agent's Lighter account is not ready yet — its first deposit, account number or trading key is still " +
         "being set up, or Lighter could not be reached",
       remedy:
-        "Nothing to do if it clears within a few minutes. If it lasts, the Perpetuals panel on the dashboard shows which " +
+        "Nothing to do if it clears within a few minutes. If it lasts, the Perps page shows which " +
         "step is waiting.",
     },
     "perp-operator-off": {
@@ -1121,7 +1121,7 @@ export const WITHHELD_REJECT_RULES: Readonly<Record<string, { why: string; owner
     "perp-market-not-allowed": {
       why: PERP_WHY,
       owner: "that perpetual market is not one of the markets you allowed",
-      remedy: "Add it to your perpetual markets in Settings, under Perpetuals, if you want the agent to trade it.",
+      remedy: "Add it to your perpetual markets in Settings → Perps if you want the agent to trade it.",
     },
     "perp-market-inactive": {
       why: PERP_WHY,
@@ -1140,19 +1140,19 @@ export const WITHHELD_REJECT_RULES: Readonly<Record<string, { why: string; owner
     "perp-entries-halted": {
       why: PERP_WHY,
       owner: "new perpetual positions are paused — closes and stops still run",
-      remedy: "If you used Close all, Reset practice book on the Perps desk lifts the pause and starts a new practice book. " +
+      remedy: "If you used Close all, “Reset the practice book” on the Perps page lifts the pause and starts a new practice book. " +
         "If you did not, whoever runs the server paused them, and nothing in your Settings changes that.",
     },
     "perp-grant-expiring": {
       why: PERP_WHY,
       owner: "your signed permission expires within a day, so no new perpetual positions are opened — closes and stops still run",
-      remedy: "Renew the Perps permission on the Perps desk.",
+      remedy: "Renew the Perps permission on the Perps page.",
     },
     // ── what is already there ────────────────────────────────────────────────
     "perp-add-to-position": {
       why: PERP_WHY,
       owner: "there is already a position on that market, and an open never adds to one or flips it",
-      remedy: "Nothing to do. Close the position from the Perpetuals panel first if you want a fresh one.",
+      remedy: "Nothing to do. Close the position on the Perps page first if you want a fresh one.",
     },
     "perp-close-in-flight": {
       why: PERP_WHY,
@@ -1162,12 +1162,12 @@ export const WITHHELD_REJECT_RULES: Readonly<Record<string, { why: string; owner
     "perp-no-position": {
       why: PERP_WHY,
       owner: "there was no position on that market to close",
-      remedy: "Nothing to do — the Perpetuals panel on the dashboard shows what is open.",
+      remedy: "Nothing to do — the Perps page shows what is open.",
     },
     "perp-side-mismatch": {
       why: PERP_WHY,
       owner: "the close named the wrong side of the position, so it was refused rather than read as a new position",
-      remedy: "Close it from the Perpetuals panel on the dashboard, which always names the side held.",
+      remedy: "Close it on the Perps page, which always names the side held.",
     },
     // ── leverage, the stop and the order's shape ─────────────────────────────
     "perp-leverage-unset": {
@@ -1194,7 +1194,7 @@ export const WITHHELD_REJECT_RULES: Readonly<Record<string, { why: string; owner
     "perp-stop-inside-liquidation": {
       why: PERP_WHY,
       owner: "at that leverage Lighter could liquidate the position before its stop fills",
-      remedy: "Lower the leverage or the stop-loss distance in Settings, under Perpetuals, so the stop sits well inside liquidation.",
+      remedy: "Lower the leverage or the stop-loss distance in Settings → Perps so the stop sits well inside liquidation.",
     },
     "perp-order-malformed": {
       why: PERP_WHY,
@@ -1209,29 +1209,29 @@ export const WITHHELD_REJECT_RULES: Readonly<Record<string, { why: string; owner
         "stretched to reach it",
       remedy:
         "Pick a market with a smaller minimum. The per-trade limit in your Perps permission changes only with a new " +
-        "signature on the Perps desk.",
+        "signature on the Perps page.",
     },
     "perp-per-trade-cap": {
       why: PERP_WHY,
       owner: "that position is bigger than the most one perpetual open may be, measured on its full size rather than its margin",
       remedy:
         "Nothing to do if the limit is where you want it. The smaller of your two limits applies: the perpetuals per-trade limit " +
-        "in Settings, or the per-trade limit in your Perps permission, which takes a new signature on the Perps desk to change.",
+        "in Settings → Perps, or the per-trade limit in your Perps permission, which takes a new signature on the Perps page to change.",
     },
     "perp-open-notional-cap": {
       why: PERP_WHY,
       owner: "that would take the total open across your perpetuals past your limit",
-      remedy: "Nothing to do if the limit is where you want it: it frees up when a position closes. The limit is in Settings, under Perpetuals.",
+      remedy: "Nothing to do if the limit is where you want it: it frees up when a position closes. The limit is in Settings → Perps.",
     },
     "perp-collateral-cap": {
       why: PERP_WHY,
       owner: "that would put more USDG at Lighter than the most you allowed there",
-      remedy: "Nothing to do if the limit is where you want it. It is the most-at-Lighter limit in Settings, under Perpetuals.",
+      remedy: "Nothing to do if the limit is where you want it. It is the most-at-Lighter limit in Settings → Perps.",
     },
     "perp-max-opens": {
       why: PERP_WHY,
       owner: "the agent has opened as many perpetual positions in the last 24 hours as you allow",
-      remedy: "Nothing to do — it frees up as the oldest opens age out. The daily opens limit is in Settings, under Perpetuals.",
+      remedy: "Nothing to do — it frees up as the oldest opens age out. The daily opens limit is in Settings → Perps.",
     },
   });
 
@@ -1292,26 +1292,26 @@ export function rejectRuleRemedy(rule: string | null | undefined): string | null
     case "no-exit":
       return "Re-sign your trading permission at /grant so it covers that token — renewal revokes old permissions on-chain and requires network fees.";
     case "asset-allowlist":
-      return "Add the token at /settings, then re-sign your trading permission at /grant to cover it. That costs a small network fee in ETH.";
+      return "Add the token in Settings → What I buy → “A coin by its address”, then re-sign your trading permission at /grant to cover it. That costs a small network fee in ETH.";
     case "dead-policy":
     case "not-armed":
       return "Re-sign your trading permission at /grant — renewal revokes old permissions on-chain and requires network fees.";
     case "grant-too-wide":
-      return "Re-sign at /grant on the web — a new signature there seals a narrower permission set that usually fits; if it is still too large, drop a custom token or a venue. Each re-sign costs a small network fee in ETH.";
+      return "Re-sign at /grant on the web — a new signature there seals a narrower permission set that usually fits; if it is still too large, take out coins you added yourself (/settings#token). Each re-sign costs a small network fee in ETH.";
     // The first operation of a key carries its whole wall plus a trade; this
     // one's wall leaves no room for the trade under what we will sign. The
     // worker now installs the key on its own (index.ts installKeyAlone), so
     // the owner has nothing to do — and re-signing would seal the same wall,
     // which is what the old sentence sent owners to do, over and over.
     case "enable-too-wide":
-      return "No action needed: your agent installs its new permissions on their own first, and the trade goes as an ordinary one on a later tick. If this keeps repeating, re-sign at /grant with fewer custom tokens or capabilities — renewal revokes old permissions on-chain and requires network fees.";
+      return "No action needed: your agent installs its new permissions on their own first, and the trade goes as an ordinary one on a later tick. If this keeps repeating, re-sign at /grant with fewer of the coins you added yourself (/settings#token) — renewal revokes old permissions on-chain and requires network fees.";
     case "no-cash":
       return "Send USDG to the agent's account.";
     // Most often a coin whose only market is a Uniswap v4 pool, on a key that
     // does not carry the v4 adapter. Conditional, because a coin with no pool
     // anywhere gets the same slug and no setting fixes that.
     case "no-route":
-      return "If it trades only on Uniswap v4 and your key doesn't carry the v4 adapter yet, save the V4SelfSwap adapter in /settings and re-sign at /grant so your agent can reach it. That costs a small network fee in ETH.";
+      return "If it trades only on Uniswap v4 and your key doesn't carry the v4 adapter yet, save the V4SelfSwap adapter in Settings → For experts → “The adapter for Uniswap v4” and re-sign at /grant so your agent can reach it. That costs a small network fee in ETH.";
     case "no-gas":
       return "Send a little ETH to the agent's account — every operation pays a fee before it reaches the chain.";
     // The network holds the whole fee limit up front and returns what is not
@@ -1321,7 +1321,7 @@ export function rejectRuleRemedy(rule: string | null | undefined): string | null
     case "wrong-chain":
       return "Re-sign at /grant on Robinhood Chain; the current key is for a different network. The new signature needs a little ETH on both networks.";
     case "live-not-enabled":
-      return "Turn on Live trading in Settings when you want it to trade real funds.";
+      return "Turn on “Trade with real money” in Settings → Real money when you want it to trade real funds.";
     case "asked-in-practice":
       return "Place it again if you want it done with real money.";
     // THE ENERGY BUY'S TWO OWNER ACTIONS, and both of them name the way round
@@ -1333,7 +1333,7 @@ export function rejectRuleRemedy(rule: string | null | undefined): string | null
     case "energy-not-granted":
       return "Re-sign your trading permission at /grant — revocation requires network fees — or send $MERRYMEN to the agent's account on Robinhood Chain directly.";
     case "energy-needs-live":
-      return "Turn on Live trading in Settings, or send $MERRYMEN to the agent's account on Robinhood Chain directly.";
+      return "Turn on “Trade with real money” in Settings → Real money, or send $MERRYMEN to the agent's account on Robinhood Chain directly.";
     case "energy-tax":
     case "energy-too-small":
       return "Send $MERRYMEN to the agent's account on Robinhood Chain directly — it counts the moment it lands.";
@@ -1346,7 +1346,7 @@ export function rejectRuleRemedy(rule: string | null | undefined): string | null
     case "funding-unproved":
       return "Nothing to do. It is checked again at every look, and buys start by themselves within half an hour at most.";
     case "holding-unread":
-      return "Nothing to do if it clears within a few minutes — selling everything else still works. If it lasts, check that coin's token address in /settings, or stop watching it; a coin from your Trencher vault's own token list cannot be unwatched, so contact support.";
+      return "Nothing to do if it clears within a few minutes — selling everything else still works. If it lasts, check that coin's token address in Settings → What I buy → “A coin by its address”, or stop watching it; a coin from your Trencher vault's own token list cannot be unwatched, so contact support.";
     default:
       // The withheld rules carry their remedy beside their owner sentence, so
       // the two cannot be edited apart. Owner register only, like every other

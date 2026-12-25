@@ -370,7 +370,7 @@ test("the held notice names whose move it is, and calls nothing broken", () => {
   for (const paperTradingEnabled of [true, false]) {
     const off = executionBlockerNotice(execModeOf({ ...base, liveTradingEnabled: false, paperTradingEnabled, realMoneyHeld: true }));
     assert.match(off, /^NOT trading for real yet: Merrymen still has to open real trading for this agent/);
-    assert.match(off, / Live trading itself stays off until you turn it on\.$/);
+    assert.match(off, / “Trade with real money” itself stays off until you turn it on\.$/);
   }
   assert.doesNotMatch(practising + idle, /stays off/);
   // The faults keep their own ending.

@@ -25,6 +25,7 @@ const write = async (symbol = COIN.symbol, address = COIN.address) => { await p.
 /** The three things that must be true, as they stand beside the coin. */
 const three = () => [...p.container.querySelectorAll(`article[aria-label="${COIN.symbol}"] .s-t3`)].map((e) => e.textContent);
 
+it("what must be true before such a coin is bought is said, and once", async () => { await open(); assert.equal(p.text().split("Three things have to be true before I buy a coin you added.").length, 2, p.text()); });
 describe("a coin that is added", () => {
   it("IS ALSO PUT ON THE LIST, beside everything that was on it: the write that never happened", async () => {
     await open(); await write(); await p.press("Keep"); assert.deepEqual(p.puts(), [{ customTokens: [COIN], basketSymbols: [...LIST, "CATE"], owner: OWNER_A }]);
@@ -37,6 +38,10 @@ describe("a coin that is added", () => {
   it("and goes on top of a change to the list that isn't kept yet", async () => {
     await open({}, "/settings#basket"); await p.press(new RegExp(`^Take out ${LIST[0]}`)); await p.goto("/settings#token"); await write(); await p.press("Keep");
     assert.deepEqual(p.puts()[0]!.basketSymbols, [...LIST.slice(1), "CATE"]);
+  });
+  it("a coin called like a stock, or like a coin that is there, is refused by name: the list is kept by name, and I would have bought the other one", async () => {
+    await open(); await write(LIST[0]!.toLowerCase()); assert.match(p.text(), new RegExp(`Something else is called ${LIST[0]!.toLowerCase()} here\\. Give this coin another short name\\.`)); assert.deepEqual(three(), []);
+    await write(); await write("cate", "0x00000000000000000000000000000000000000c2"); assert.match(p.text(), /Something else is called cate here\./); await p.press("Keep"); assert.deepEqual(p.puts()[0]!.customTokens, [COIN]);
   });
   it("the same address twice is refused, and nothing is added", async () => { await open(); await write(); await write("CATTO"); assert.match(p.text(), /already/); await p.press("Keep"); assert.deepEqual(p.puts()[0]!.customTokens, [COIN]); });
 });
@@ -58,6 +63,6 @@ describe("what still has to be true before it is bought", () => {
 
 /** $MERRYMEN is the agent's energy. No signature ever covers it as a coin, so a form that took it would promise what can't be. */
 it("$MERRYMEN IS REFUSED BEFORE THE LIST GROWS, with the two ways it really comes, and not a word about its price", async () => {
-  await open(); await write("MERRY", MERRYMEN_TOKEN.address); assert.match(p.text(), /that's \$MERRYMEN — your agent's energy, not a coin it trades/); assert.match(p.text(), /Ask your agent in chat to get its \$MERRYMEN, or send it to the agent's account on Robinhood Chain/);
+  await open(); await write("MERRY", MERRYMEN_TOKEN.address); assert.match(p.text(), /That is \$MERRYMEN\. I think with it and don't trade it, so it isn't added here\./); assert.match(p.text(), /Tell me in the talk to get some, or send it to my account on Robinhood Chain\./);
   assert.doesNotMatch(p.container.querySelector('[role="alert"]')!.textContent ?? "", /\bprice\b|\breturns\b|\bprofit/i); assert.equal(p.find("Keep"), null, "nothing waits to be kept"); assert.deepEqual(three(), []);
 });

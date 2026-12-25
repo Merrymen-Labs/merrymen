@@ -5,18 +5,16 @@
  *
  * Moved word for word out of the old picker. The choice is a cookie of this
  * browser and nothing else: no sign-in, no settings save, because the reader
- * who needs it cannot read the sign-in yet. Why the control is an icon and
- * every language is written in its own name is told in terminal/LanguagePicker.tsx.
+ * who needs it cannot read the sign-in yet. Every
+ * language is written in its own name, because whoever looks for theirs reads no other.
  */
 import { useEffect, useRef, useState } from "react";
 
 import { SUPPORTED, currentLocale, setLocale, type LocaleTag } from "@/lib/locale";
-import { useT } from "@/lib/i18n";
 
 export type LanguagePickerState = ReturnType<typeof useLanguagePicker>;
 
 export function useLanguagePicker() {
-  const t = useT();
   const [open, setOpen] = useState(false);
   const [tag, setTag] = useState<LocaleTag>("en");
   const box = useRef<HTMLDivElement | null>(null);
@@ -53,5 +51,5 @@ export function useLanguagePicker() {
   // From inside the drawing, with the same body.
   const toggle = () => setOpen((o) => !o);
 
-  return { t, open, setOpen, tag, setTag, box, choose, current, toggle };
+  return { open, setOpen, tag, setTag, box, choose, current, toggle };
 }

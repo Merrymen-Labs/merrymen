@@ -72,7 +72,7 @@ export function Talker({ mine }: { mine: LiveMine }) {
 
   // ── him ──
   const came = useMemo(() => { const m = chat.messages.findLast((x) => x.role === "agent" && !x.order); return m && !m.failed && (m.at ?? 0) >= since ? { id: m.id, text: m.text } : null; }, [chat.messages, since]);
-  const talks = useMouth(streaming, came, o.mineSlug), open = isOpen(heard), getting = heard.kind === "getting" || heard.kind === "heard";
+  const talks = useMouth(streaming, came, o.mineSlug, chat.sending), open = isOpen(heard), getting = heard.kind === "getting" || heard.kind === "heard";
   usePose(open ? "listen" : getting ? "up" : talks ? "talk" : thinking ? "think" : null);
   useQuiet(open || getting || writing || chat.sending, "talk");
 

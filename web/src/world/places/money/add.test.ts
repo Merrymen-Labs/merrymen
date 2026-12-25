@@ -25,8 +25,12 @@ describe("the address", () => {
   it("stands whole and in fours, with the coin, the network and what goes wrong elsewhere", () => add("/deposit#usdg", {}, (p) => {
     has(p, ...fours, "USDG only, on Robinhood Chain.", "USDC and USDT are different coins.", "On any other network it is not my address. What is sent there is stuck", "Watching for it."); assert.ok(p.container.querySelector("svg[aria-label*='Picture code'], [role=img][aria-label*='Picture code'], [aria-label*='Picture code']")); assert.deepEqual(p.sent, [], "an address that lies open sends nothing");
   }));
+  it("the coin's own address stands apart, to compare and not to send to", () => add("/deposit#usdg", {}, async (p) => {
+    const own = CASH.USDG.slice(2).match(/.{4}/g)!; hasNot(p, own.join("")); await p.tap("Is it the right USDG?"); has(p, ...own, "The address of USDG itself", "It is only there to compare. Never send anything to it."); has(p, ...fours);
+  }));
+  it("on the test network there is no such coin to compare with", () => add("/deposit#usdg", { status: { grant: { smartAccount: BOX, chainId: 46630, expiresAt: NOW / 1000 + 864000, grantedAt: NOW / 1000, caps: {} } } }, (p) => { has(p, "Test dollars only"); assert.equal(p.find("Is it the right USDG?"), null); }));
   it("is not called copied where it was not", () => add("/deposit#usdg", {}, async (p) => { await p.tap("Copy the address"); has(p, "Not copied. Select the address above instead."); hasNot(p, "Copied.", "is in", "just came in"); }));
-  it("for ETH it says ETH, and how much is enough", () => add("/deposit#ether", {}, async (p) => { await p.tap("Robinhood Chain"); has(p, "ETH only, on Robinhood Chain.", "About $2 is enough to start.", ...fours); }));
+  it("for ETH it says ETH, and how much is enough", () => add("/deposit#ether", {}, async (p) => { await p.tap("Robinhood Chain"); has(p, "ETH only, on Robinhood Chain.", "About $6 is enough to start: the first trade costs the most.", ...fours); }));
 });
 describe("money that came", () => {
   it("is said exactly and once, and nothing is told before it is there", () => add("/deposit#usdg", { feed: { landed: 0 }, status: cash(0) }, async (p) => {
@@ -40,7 +44,7 @@ describe("money that came", () => {
     p.later(30_000); await p.become({ status: cash(36.2), feed: { trades: [{ ...bought(9, 24.8, -20_000), fill_side: "sell" }] } }); has(p, "more cash than before", "I traded meanwhile, so I can't say how much of it you sent."); hasNot(p, "just came in", "It is in the chest.");
   }));
   it("a balance nobody could read is our gap and not an empty chest", () => add("/deposit#usdg", {}, async (p) => { await p.become({ status: { balances: null } }); has(p, "I can't read the balance just now.", "That is our gap, not your money."); }));
-  it("without a fee the second pocket comes next", () => add("/deposit#usdg", { feed: { landed: 0 }, status: cash(0, "0") }, async (p) => { await p.become({ feed: { landed: 0 }, status: cash(25, "0") }); has(p, "Now about $2 of ETH, for the road."); assert.ok(p.find("Add a little ETH")); }));
+  it("without a fee the second pocket comes next", () => add("/deposit#usdg", { feed: { landed: 0 }, status: cash(0, "0") }, async (p) => { await p.become({ feed: { landed: 0 }, status: cash(25, "0") }); has(p, "Now about $6 of ETH, for the road."); assert.ok(p.find("Add a little ETH")); }));
 });
 describe("ETH through Relay", () => {
   it("one question, then what arrives at least, the whole address and where it is signed", () => add("/deposit#from-eth", {}, async (p) => {
@@ -60,6 +64,13 @@ describe("what money cannot mend", () => {
     await add("/deposit", { rule: "rollout-hold" }, async (p) => { has(p, "Wait with the money."); hasNot(p, ...fours); await p.tap("Send it anyway"); has(p, "What do you have?"); });
     await add("/deposit#usdg", { rule: "real-trading-not-open" }, (p) => { has(p, "Wait with the money."); hasNot(p, ...fours); });
     await add("/deposit#usdg", { rule: "dead-policy" }, (p) => { has(p, "I need a new permission."); assert.ok(p.find("Renew it")); hasNot(p, ...fours); });
+  });
+  it("while the books are checked it says to wait, whose job that is, and shows no address before somebody asks for it", async () => {
+    const recovery = { tradingPaused: true, state: "checking", history: "available", memory: "preserved", lastVerifiedHeartbeatAt: null }, checked = { recovery, status: { recovery } };
+    for (const at of ["/deposit", "/deposit#usdg", "/deposit#from-eth"]) await add(at, checked, async (p) => {
+      has(p, "Wait with the money.", "Trading is paused while my books are checked.", "Merrymen is doing this. Nothing for you to sign or send."); hasNot(p, ...fours, "What do you have?", "Where is your ETH?"); assert.equal(p.sent.length, 0);
+      await p.tap("Send it anyway"); if (at === "/deposit#usdg") has(p, ...fours, "USDG only, on Robinhood Chain."); else hasNot(p, "Wait with the money.");
+    });
   });
   it("money that came while something holds trading back only lies there", () => add("/deposit#usdg", { rule: "rollout-hold", feed: { landed: 0 }, status: cash(0) }, async (p) => { await p.tap("Send it anyway"); await p.become({ rule: "rollout-hold", feed: { landed: 0 }, status: cash(25) }); has(p, "It lies there until I may trade."); hasNot(p, "I trade with it"); }));
 });

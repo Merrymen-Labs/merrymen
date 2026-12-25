@@ -32,14 +32,14 @@ export interface Walking {
   slider: { role: "slider"; tabIndex: number; "aria-label": string; "aria-valuemin": number; "aria-valuemax": number; "aria-valuenow": number; "aria-valuetext": string; onKeyDown(e: KeyboardEvent): void; onBlur(): void };
 }
 
-/** `now`: the worth as it stands now, which may be a little newer than the last row. */
-export function useWalking(way: Walk | null, now: { usd: number | null; atMs: number | null }, nowMs: number, practice: boolean): Walking | null {
+/** `now`: the worth as it stands now, which may be a little newer than the last row. `old`: nobody counts it any more, so it has its time, however young. */
+export function useWalking(way: Walk | null, now: { usd: number | null; atMs: number | null; old?: boolean }, nowMs: number, practice: boolean): Walking | null {
   const say = useWords("hills", HILLS), [held, setHeld] = useState<number | null>(null), left = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(left.current), []);
   const put = useCallback((i: number) => { clearTimeout(left.current); if (i >= 0) setHeld(i); }, []), rest = useCallback((ms = STAYS_MS) => { clearTimeout(left.current); left.current = setTimeout(() => setHeld(null), ms); }, []);
   if (!way) return null;
   const n = way.line.length, end = n - 1, at = held !== null && way.line[held] ? held : null, seen = at === null ? way.line[end]! : way.line[at]!, whenOf = (t: number) => when(t, nowMs);
-  const figure = at === null && now.usd !== null ? usd(now.usd) : usd(seen.v), ms = at === null ? now.atMs ?? seen.t : seen.t, fresh = at === null && nowMs - ms < FRESH_MS, said = (t: string) => (practice ? say("inPracticeAt", { when: t }) : t), time = said(fresh ? say("now") : whenOf(ms)), small = said(fresh ? say("now") : tight(ms, nowMs)), step = Math.max(2, Math.round(n / 8));
+  const figure = at === null && now.usd !== null ? usd(now.usd) : usd(seen.v), ms = at === null ? now.atMs ?? seen.t : seen.t, fresh = at === null && !now.old && nowMs - ms < FRESH_MS, said = (t: string) => (practice ? say("inPracticeAt", { when: t }) : t), time = said(fresh ? say("now") : whenOf(ms)), small = said(fresh ? say("now") : tight(ms, nowMs)), step = Math.max(2, Math.round(n / 8));
   const by: Record<string, number> = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -step, PageUp: step, Home: -n, End: n };
   return { way, at, seen, figure, time, small, put, rest, slider: {
     role: "slider", tabIndex: 0, "aria-label": say("walk", { from: whenOf(way.line[0]!.t), to: whenOf(way.line[end]!.t), low: usd(way.low.v), high: usd(way.high.v) }), "aria-valuemin": 0, "aria-valuemax": end, "aria-valuenow": at ?? end, "aria-valuetext": say("walkAt", { usd: figure, when: time }),

@@ -56,20 +56,26 @@ export async function readPaperPerformance(db: Db, account: string, epoch: numbe
     const held = await heldSql(db);
     // All three marks come from one statement, so a concurrently arriving tick
     // cannot give current equity and performance different database snapshots.
-    const row = await db.prepare(`WITH marks AS (
-        SELECT id, equity_usdg, mode, at, ${held.flag()} AS held FROM equity
-        WHERE LOWER(agent_id) = ? AND epoch = ?
-      ), latest AS (
-        SELECT equity_usdg, mode, at, held FROM marks ORDER BY at DESC, id DESC LIMIT 1
+    //
+    // Each is one end of the index and is read as that: gathering the run's
+    // marks first and picking from them read two months of a book to find its
+    // first line and its last. And when the newest mark is not a paper one the
+    // other two are not looked for at all, because a book that has only ever
+    // been real has no first paper mark to find.
+    const run = "FROM equity WHERE LOWER(agent_id) = ? AND epoch = ?";
+    const measured = `${run} AND mode = 'paper' AND ${held.measurable()} AND (SELECT mode FROM latest) = 'paper'`;
+    const whose = [account.toLowerCase(), epoch] as const;
+    const row = await db.prepare(`WITH latest AS (
+        SELECT equity_usdg, mode, at, ${held.flag()} AS held ${run} ORDER BY at DESC, id DESC LIMIT 1
       ), first AS (
-        SELECT equity_usdg FROM marks WHERE mode = 'paper' AND held = 0 ORDER BY at ASC, id ASC LIMIT 1
+        SELECT equity_usdg ${measured} ORDER BY at ASC, id ASC LIMIT 1
       ), measured AS (
-        SELECT equity_usdg, at FROM marks WHERE mode = 'paper' AND held = 0 ORDER BY at DESC, id DESC LIMIT 1
+        SELECT equity_usdg, at ${measured} ORDER BY at DESC, id DESC LIMIT 1
       )
       SELECT latest.equity_usdg AS equity, latest.at AS equity_at, latest.held,
              first.equity_usdg AS start, measured.equity_usdg AS finish, measured.at AS pnl_at
       FROM latest CROSS JOIN first CROSS JOIN measured WHERE latest.mode = 'paper'`)
-      .get(account.toLowerCase(), epoch) as { equity: number; equity_at: number; held: unknown; start: number; finish: number; pnl_at: number } | undefined;
+      .get(...whose, ...whose, ...whose) as { equity: number; equity_at: number; held: unknown; start: number; finish: number; pnl_at: number } | undefined;
     if (!row || Object.values(row).some((value) => value === null || value === undefined)) return null;
     const equityUsdg = Number(row.equity);
     const equityAt = Number(row.equity_at);

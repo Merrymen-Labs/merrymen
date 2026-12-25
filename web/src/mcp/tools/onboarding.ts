@@ -144,7 +144,7 @@ const getMerrymanSetup = defineTool({
       } else if (!fresh || !currentGrantSeen) {
         phase = "awaiting_worker";
         summary = "The permission is stored, but there is no fresh worker report for this permission yet. Activation is not confirmed.";
-        step("check_activation", "Check activation", "Wait for a fresh worker report. If the browser reports a failed activation, retry the saved permission from Wallet & permissions.", links.wallet, false);
+        step("check_activation", "Check activation", "Wait for a fresh worker report. If the browser reports a failed activation, retry the saved permission on the permission page (/grant).", links.wallet, false);
       } else if (status?.status !== "active" && status?.status !== "armed") {
         phase = "blocked";
         summary = "The worker's reported status does not establish a running agent. Inspect the existing wallet and status before changing anything.";
@@ -175,7 +175,7 @@ const getMerrymanSetup = defineTool({
         // the step that offers it is not given beside this one.
         if (rule === "real-trading-not-open") step("real_trading_not_open", "Real trading is not open yet", blockerAdvice(rule)!.say, link("/agent"), false);
         else if (rule === "sells-only") step("sells_only", "Selling only for now", blockerAdvice(rule)!.say, link("/agent"), false);
-        else if (phase !== "live" && !settings?.liveTradingEnabled) step("review_live_mode", "Review practice or live mode", "Practice can continue without real funds. Only the owner can enable live trading in Settings, after reviewing the permission and funding.", links.settings);
+        else if (phase !== "live" && !settings?.liveTradingEnabled) step("review_live_mode", "Review practice or live mode", "Practice can continue without real funds. Only the owner can turn on “Trade with real money” in Settings → Real money, after reviewing the permission and funding.", links.settings);
         if (selected.expiresAt - now <= RENEW_SOON_DAYS * 86_400) step("renew_soon", "Plan permission renewal", `The permission is still valid but expires within ${RENEW_SOON_DAYS} days; renewal remains an owner signature.`, links.wallet);
       }
       if (canDraft) step("propose_settings", "Prepare a settings change", "Changes take effect only after the owner reviews and approves them in Merrymen. Signed limits and live activation are not changed by this tool.", null, false, "propose_settings_change");

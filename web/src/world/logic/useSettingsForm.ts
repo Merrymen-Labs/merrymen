@@ -17,16 +17,16 @@ import { requestJson } from "@/terminal/request-json";
 import { basketAfterAdd, basketNow } from "@/terminal/basket";
 import type { TierView } from "@/app/api/tier/route";
 import { loadTier } from "@/terminal/tier";
-import { isEnergyReserveToken, isValidCustomToken, uncoveredBasketSymbols, type CustomToken, type StoredGrant, type TelegramGroupsChattiness } from "@merrymen/core";
+import { uncoveredBasketSymbols, type CustomToken, type StoredGrant, type TelegramGroupsChattiness } from "@merrymen/core";
+import { coinFault, type CoinFault } from "./coin-fault";
 import type { SettingsView } from "@/app/api/settings/route";
 import type { TelegramStatus } from "@/app/api/telegram/route";
-import type { AgentDown, TelegramRow } from "@/terminal/agent-status";
-import { shortDateTime } from "@/lib/format";
-import type { useT } from "@/lib/i18n";
+import type { AgentDown } from "@/terminal/agent-status";
 import { liveHoldOf, liveTradingWords } from "@/lib/live-trading-words";
 import { unreadableSetting } from "@/lib/parse-amount";
 import { providerChange, providerModelChange, providerModelValue } from "@/lib/settings-llm-model";
-import { leftOutKeys, leftOutOf } from "./settings-save";
+import { ACT_ANSWER_MS, routeAnswer } from "@/terminal/order-follow";
+import { leftOutKeys, leftOutOf, putSettings, UNHEARD, type SettingsAnswer } from "./settings-save";
 
 type Draft = Record<string, string>;
 
@@ -38,41 +38,6 @@ const NAMES: Readonly<Record<string, string>> = {
   xTokenAddresses: "token contract in X posts", xTradeResults: "X posts about completed sales",
   breakerAddress: "breaker contract", ponsAdapterAddress: "Pons curve adapter contract", ponsClassVaultFactory: "class vault factory contract",
 };
-
-/** What each Telegram groups level is called on the page, in core's order. */
-export const CHATTINESS_LABEL = {
-  quiet: "settings.text.chattinessQuiet",
-  normal: "settings.text.chattinessNormal",
-  chatty: "settings.text.chattinessChatty",
-} as const satisfies Record<TelegramGroupsChattiness, string>;
-
-/**
- * WHAT THE PROCESS POLLING THE BOT MEASURED, beside the code it is about.
- *
- * The code is what an owner sends into the bot, so this is where they must
- * learn that nothing is reading it. In the incident behind these states the
- * page said "the bot is listening" and showed a code for days in which
- * nothing polled the bot; the owner sent that code five times and was locked
- * out. Nothing is rendered for a bot being heard, or one we cannot tell about.
- */
-export function telegramListening(row: TelegramRow, t: ReturnType<typeof useT>) {
-  let text: string | null = null;
-  if (row.kind === "held") text = t("settings.tg.held", { reason: row.reason ?? "restore error" });
-  else if (row.kind === "not-listening") {
-    text =
-      row.why === "revoked"
-        ? t("settings.tg.revoked")
-        : row.why === "conflict"
-          ? t("settings.tg.conflict")
-          : row.lastOkAt !== null
-            ? t("settings.tg.notListeningSince", { when: shortDateTime(row.lastOkAt * 1000) })
-            : t("settings.tg.notListeningNever");
-  }
-  if (!text) return null;
-  // The code stays on screen below, and says when it will work.
-  const codeShown = (row.kind === "held" || row.kind === "not-listening") && row.linkCode !== null;
-  return { text, codeShown };
-}
 
 export type SettingsForm = ReturnType<typeof useSettingsForm>;
 
@@ -204,7 +169,7 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
    * so the choice is theirs, made visible, made here, and reversible.
    */
   const [tradeNewToken, setTradeNewToken] = useState(true);
-  const [tokenError, setTokenError] = useState<string | null>(null);
+  const [tokenError, setTokenError] = useState<CoinFault | null>(null);
   // The grant the browser holds, so the basket can say which symbols this
   // signature can actually get back out of. null = none stored yet.
   const [storedGrant, setStoredGrant] = useState<StoredGrant | null>(null);
@@ -480,26 +445,12 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
       symbol: newToken.symbol.trim(),
       address: newToken.address.trim(),
       decimals: Number(newToken.decimals),
-    };
-    if (!isValidCustomToken(candidate)) {
-      setTokenError("needs a short symbol, a full 0x… address (42 chars) and whole-number decimals");
-      return;
-    }
-    // $MERRYMEN IS ENERGY, NOT A COIN TO TRADE. Every signer drops it from the
-    // sealed tokens and the worker never watches it, so adding it here would
-    // only produce a token that can never be covered, whatever gets re-signed.
-    if (isEnergyReserveToken(candidate.address)) {
-      setTokenError(
-        "that's $MERRYMEN — your agent's energy, not a coin it trades, so it isn't added here. " +
-          "Ask your agent in chat to get its $MERRYMEN, or send it to the agent's account on Robinhood Chain.",
-      );
-      return;
-    }
-    const current = tokens ?? (view?.values.customTokens as CustomToken[] | undefined) ?? [];
-    if (current.some((t) => t.address.toLowerCase() === candidate.address.toLowerCase())) {
-      setTokenError(`${candidate.address.slice(0, 10)}… is already in the list`);
-      return;
-    }
+    } as CustomToken; // what it claims to be; the next lines ask whether it is
+    // The four reasons are said on the page, in the reader's language. $MERRYMEN is one of them: every signer drops it from
+    // the sealed tokens and the worker never watches it. A name that is taken is another: the list is kept by name, and an
+    // owner's coin called like a stock would have made the agent buy the stock.
+    const current = tokens ?? (view?.values.customTokens as CustomToken[] | undefined) ?? [], fault = coinFault(candidate, current);
+    if (fault) { setTokenError(fault); return; }
     setTokens([...current, candidate]);
     // THE SECOND WRITE, which never happened here. `Proposals.tsx` has always
     // done both in one click; this screen wrote only `customTokens`, so a token
@@ -523,6 +474,12 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
     const current = tokens ?? (view?.values.customTokens as CustomToken[] | undefined) ?? [];
     setTokens(current.filter((t) => t.address.toLowerCase() !== address.toLowerCase()));
   }
+
+  /** The settings as they stand on the server now, or null when they could not be read. */
+  const readBack = async (): Promise<SettingsView | null> => {
+    const r = await routeAnswer<SettingsView>("/api/settings", {}, ACT_ANSWER_MS);
+    return r?.ok ? r.body : null;
+  };
 
   /** `moveBot`: the owner answered "Move it here" to a bot another agent holds. */
   async function save(opts: { moveBot?: boolean; startTrencher?: boolean } = {}) {
@@ -594,16 +551,21 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
     /** What the server left out of a save it took, by name. */
     let missed: string | null = null;
     try {
-      const res = await fetch("/api/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        // FOR THE WALLET THESE VALUES WERE READ FOR (SettingsView.owner): a
-        // different wallet signed in by another tab since is refused by the
-        // route, not written to. Sent whenever the view names one — "" too,
-        // a form read signed out, which no session is.
-        body: JSON.stringify(view && view.owner !== null ? { ...body, owner: view.owner } : body),
-      });
-      const json = (await res.json()) as { ok?: boolean; errors?: string[]; error?: string; botMoved?: boolean; ignored?: unknown };
+      // FOR THE WALLET THESE VALUES WERE READ FOR (SettingsView.owner): a
+      // different wallet signed in by another tab since is refused by the
+      // route, not written to. Sent whenever the view names one — "" too,
+      // a form read signed out, which no session is.
+      const res = await putSettings(view && view.owner !== null ? { ...body, owner: view.owner } : body);
+      // NOBODY ANSWERED, SO NOBODY KNOWS. What stands there now is read, so that
+      // the page shows it whichever it was. The edits stay where they are.
+      if (!res) {
+        const now = await readBack();
+        if (now && now.owner === view?.owner) setView(now);
+        setErrors([UNHEARD]);
+        setStatus(null);
+        return;
+      }
+      const json: SettingsAnswer = res.body ?? {};
       // ANOTHER AGENT HOLDS THIS BOT. Not an error in the form: a question for
       // the owner, asked beside the button they pressed. Nothing was saved.
       if (res.status === 409 && json.error === "bot_claimed") {
@@ -612,7 +574,7 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
         return;
       }
       if (!res.ok) {
-        setErrors(json.errors ?? ["save failed"]);
+        setErrors(json.errors ?? [/\s/.test(json.error ?? "") ? json.error! : "save failed"]);
         setStatus(null);
         return;
       }
@@ -620,9 +582,8 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
       missed = leftOutOf(json.ignored, body, NAMES);
       // Keep the draft until the server's values can replace it. Otherwise a
       // failed read shows the old settings immediately after claiming a save.
-      const fresh = await fetch("/api/settings");
-      if (!fresh.ok) throw new Error("Settings readback unavailable");
-      const savedView = (await fresh.json()) as SettingsView;
+      const savedView = await readBack();
+      if (!savedView) throw new Error("Settings readback unavailable");
       if (savedView.owner !== view?.owner) throw new Error("Settings owner changed");
       if (opts.startTrencher && (savedView.values.strategy !== "trencher"
         || savedView.values.assetMode !== "crypto" || Number(savedView.values.tickSeconds) !== 15
@@ -698,7 +659,7 @@ export function useSettingsForm({slug, onSaved, agentDown = null, liveBlocker = 
         ? opts.startTrencher
           ? "Your save was accepted, but the saved settings could not be checked. Live Trencher may already be enabled. Reload Settings to confirm; the switches shown here may be out of date."
           : "Your save was accepted, but the saved settings could not be checked. Your edits are still shown. Reload Settings to confirm before renewing permission."
-        : "could not reach the settings API"]);
+        : UNHEARD]);
       setStatus(null);
     } finally {
       saveInFlight.current = false;

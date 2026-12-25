@@ -30,18 +30,30 @@ export function lane(places: number): Lane {
   return Object.assign(enter, { waiting: () => line.length });
 }
 
-/** The same database, every statement of which goes through `through`. A transaction takes one place for as long as it lasts. */
+/**
+ * The same database, every statement of which goes through `through`. A
+ * transaction takes one place for as long as it lasts. One database through one
+ * lane is always the same object, because readers remember by it which columns
+ * a ledger has.
+ */
+const made = new WeakMap<Lane, WeakMap<Db, Db>>();
 export function laneDb(db: Db, through: Lane): Db {
-  return {
-    prepare(sql): Stmt {
-      const stmt = db.prepare(sql);
-      return {
-        run: (...params) => through(() => stmt.run(...params)),
-        get: (...params) => through(() => stmt.get(...params)),
-        all: (...params) => through(() => stmt.all(...params)),
-      };
-    },
-    exec: (sql) => through(() => db.exec(sql)),
-    tx: (fn) => through(() => db.tx(fn)),
-  };
+  let mine = made.get(through);
+  if (!mine) made.set(through, (mine = new WeakMap()));
+  let laned = mine.get(db);
+  if (!laned) mine.set(db, (laned = behind(db, through)));
+  return laned;
 }
+
+const behind = (db: Db, through: Lane): Db => ({
+  prepare(sql): Stmt {
+    const stmt = db.prepare(sql);
+    return {
+      run: (...params) => through(() => stmt.run(...params)),
+      get: (...params) => through(() => stmt.get(...params)),
+      all: (...params) => through(() => stmt.all(...params)),
+    };
+  },
+  exec: (sql) => through(() => db.exec(sql)),
+  tx: (fn) => through(() => db.tx(fn)),
+});

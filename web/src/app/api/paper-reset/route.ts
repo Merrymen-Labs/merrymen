@@ -103,7 +103,7 @@ export async function POST(req: Request) {
     try { body = JSON.parse(read?.ok ? read.text : ""); } catch { /* refused below */ }
     if (typeof body?.expectedAccount !== "string" || body.expectedAccount.toLowerCase() !== agent.toLowerCase()
         || (hosted && (typeof body.expectedTenant !== "string" || body.expectedTenant.toLowerCase() !== tenantOf(req)?.toLowerCase()))) {
-      return NextResponse.json({ error: "The account being reset changed or was not identified. Reload the Perps desk and confirm again. Nothing was reset." }, { status: 409 });
+      return NextResponse.json({ error: "The account being reset changed or was not identified. Reload the Perps page and confirm again. Nothing was reset." }, { status: 409 });
     }
   }
   const deadline = wallet === "perps" ? { expiresAt: Date.now() + (await orderTtlFor(req, hosted, wallet)) } : {};

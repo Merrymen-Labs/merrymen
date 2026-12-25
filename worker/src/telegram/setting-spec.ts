@@ -100,7 +100,7 @@ export const SETTING_SPECS: readonly SettingSpec[] = Object.freeze([
   { key: "officialCoinsEnabled", label: "official coins", kind: "bool", help: "trade the chain's official coins" },
   // min 1, not the resolver's 0: stored 0 means NO LIMIT, so a chat "0" meant
   // as "none" would have removed the ceiling. "No limit" stays a dashboard act.
-  { key: "classMaxPositions", label: "max launch coins held", kind: "int", min: 1, max: 1_000, help: "how many launchpad coins I hold at once (0, set on the dashboard, means no limit)", zero: "no limit" },
+  { key: "classMaxPositions", label: "max launch coins held", kind: "int", min: 1, max: 1_000, help: "how many launchpad coins I hold at once (0, set in the app, means no limit)", zero: "no limit" },
   { key: "classMaxHoldSec", label: "longest launch-coin hold", kind: "hoursAsSec", min: 60, max: 30 * 86_400, help: "sell a launchpad coin after this long" },
   { key: "classExitAtGraduationPct", label: "sell launch coins at % to graduation", kind: "int", min: 1, max: 100, help: "sell before the coin leaves the launchpad" },
   { key: "discoveryEnabled", label: "new-coin scanning", kind: "bool", help: "look for newly launched coins" },
@@ -114,9 +114,9 @@ export const SETTING_SPECS: readonly SettingSpec[] = Object.freeze([
  * Keyed by the pseudo-key the classifier may emit.
  */
 export const DASHBOARD_ONLY: Readonly<Record<string, string>> = Object.freeze({
-  liveTrading: "Switching between practice and real money is only done in Settings on the dashboard, so nobody who gets into this chat can start spending your funds.",
-  memecoinLive: "Letting the memecoin strategy use real money is only switched on in Settings on the dashboard.",
-  scout: "Buying brand-new coins that have no price yet is only switched on in Settings on the dashboard.",
+  liveTrading: "Switching between practice and real money is only done in the app: Settings → Real money → “Trade with real money”, so nobody who gets into this chat can start spending your funds.",
+  memecoinLive: "Letting the memecoin strategy use real money is only switched on in the app: Settings → New coins → “Real money in the hunt”.",
+  scout: "Buying brand-new coins that have no price yet is only switched on in the app: Settings → New coins → “Coins nobody can price”.",
   /**
    * SAYS WHERE, AND WHAT ELSE IT NEEDS. "Only switched on in Settings" sent an
    * owner to a page where nothing was called launchpad anything: the switch sat
@@ -127,13 +127,13 @@ export const DASHBOARD_ONLY: Readonly<Record<string, string>> = Object.freeze({
    * each one for this owner), so the owner is not sent back a second time.
    */
   launchSniping:
-    "I can't switch launchpad buying on or off from chat. It's on the dashboard: Settings → Custom tokens & discovery → tick \"launchpad buying (class route)\". The button below opens it. " +
-    "It only buys once these are set too: scout mode on (just above it), with a scout budget and a \"max per token\" each at least one launch buy; live trading on; and a \"Class vault factory contract\" under Advanced settings → Connections, then your key re-signed. " +
+    "I can't switch launchpad buying on or off from chat. It's in the app: Settings → New coins → “Brand new launches”. The button below opens it. " +
+    "It only buys once these are set too: “Coins nobody can price” on (just above it), with its budget and its most for one coin each at least one launch buy; “Trade with real money” on; and “The vault for launches” in Settings → For experts, then your key re-signed. " +
     "Ask me what's still missing and I'll check.",
-  safetyFloors: "The safety checks that stop me buying at a manipulated price (pool depth, price jumps, price impact) are only changed in Settings on the dashboard.",
-  customTokens: "Adding a token by its address is done in Settings on the dashboard.",
-  aiProvider: "The AI provider and its key are set in Settings on the dashboard.",
-  telegram: "Telegram's own switches (on/off, turning ALL my messages off — including the warnings about your money — who may control me, transfers) are only changed on the dashboard. To get fewer trade messages, ask me to batch them, e.g. \"trade messages once an hour\".",
+  safetyFloors: "The safety checks that stop me buying at a manipulated price (pool depth, price jumps, price impact) are only changed in the app: Settings → For experts.",
+  customTokens: "Adding a token by its address is done in the app: Settings → What I buy → “A coin by its address”.",
+  aiProvider: "The AI provider and its key are set in the app: Settings → My AI.",
+  telegram: "Telegram's own switches (on/off, turning ALL my messages off — including the warnings about your money — who may control me, transfers) are only changed in the app: Settings → Telegram. To get fewer trade messages, ask me to batch them, e.g. \"trade messages once an hour\".",
   /**
    * POSTING ON X, never by text (docs/x-posting.md rule 1). Turning it on
    * means confirming a warning that names the X account the posts will come
@@ -148,7 +148,7 @@ export const DASHBOARD_ONLY: Readonly<Record<string, string>> = Object.freeze({
    * switch — and that a waiting post can be skipped there.
    */
   xPosting:
-    "I can't turn posting on X on or off from chat. That's done only in Settings → Posting on X, on the dashboard or in the app, where you can also skip a post before it goes out. On the dashboard you can also choose what it posts there: the coins it buys, passing thoughts, and how many a day.",
+    "I can't turn posting on X on or off from chat. That's done only in the app: Settings → Telegram → “Posting on X”, where you can also skip a post before it goes out. There you also choose what it posts: the coins it buys, passing thoughts, and how many a day.",
   /**
    * TELEGRAM GROUPS, never by text (docs/tg-groups.md "Settings"): whether it
    * hangs out in groups at all (`telegramGroupsEnabled`), whether it looks at
@@ -167,7 +167,7 @@ export const DASHBOARD_ONLY: Readonly<Record<string, string>> = Object.freeze({
    * reading a refusal about a switch they did not mention.
    */
   telegramGroups:
-    "Telegram groups are switched in Settings → Telegram on the dashboard (or Settings in the app): whether I hang out in groups, whether I look at coins people post there, and how chatty I am. Anyone in a group can talk to me, so none of that changes by text.",
+    "Telegram groups are switched only in the app, in Settings → Telegram: whether I hang out in groups, whether I look at coins people post there, and how chatty I am. Anyone in a group can talk to me, so none of that changes by text.",
   /**
    * FOMO RESEARCH, never by text (docs/fomo.md). The three Fomo permissions —
    * answering Fomo questions, letting the trader cohort route research here,
@@ -177,7 +177,7 @@ export const DASHBOARD_ONLY: Readonly<Record<string, string>> = Object.freeze({
    * and is offered in chat (bounded and expiring).
    */
   fomo:
-    "Fomo research has three switches, all in Settings → Fomo research on the dashboard: answering Fomo questions, letting the watched-trader cohort send research here, and letting that research suggest coins to the memecoin review. I can't change any of them from chat. Asking me about a trader or coin never changes them either. The watched-trader cohort and acting on research run only on the hosted service; a self-hosted install answers questions and does nothing more.",
+    "Fomo research has three switches, all in the app under Settings → New coins: answering Fomo questions, letting the watched-trader cohort send research here, and letting that research suggest coins to the memecoin review. I can't change any of them from chat. Asking me about a trader or coin never changes them either. The watched-trader cohort and acting on research run only on the hosted service; a self-hosted install answers questions and does nothing more.",
   /**
    * PERPETUALS, never by text (docs/perps.md rule 1) — ONE pseudo-key for every
    * `perps*` setting (core PERPS_SETTING_KEYS): the paper switch, the
@@ -197,7 +197,7 @@ export const DASHBOARD_ONLY: Readonly<Record<string, string>> = Object.freeze({
    * commands; until then the reply names only what exists.)
    */
   perps:
-    "Perpetuals (leveraged long and short positions on Lighter) are switched on and off, and all of their limits set, only in Settings → Perpetuals on the dashboard, so nobody who gets into this chat can start leveraged trading or loosen its limits. Switching them off there stops new positions; positions already open keep their stops and close on their own rules.",
+    "Perpetuals (leveraged long and short positions on Lighter) are switched on and off, and all of their limits set, only in the app: Settings → Perps, so nobody who gets into this chat can start leveraged trading or loosen its limits. Switching them off there stops new positions; positions already open keep their stops and close on their own rules.",
 });
 
 /** Limits sealed in the signed permission — a signature is the only way to change them. */

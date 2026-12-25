@@ -686,6 +686,7 @@ describe("failures, in the agent's voice", () => {
     assert.match(line, /the server said 502/);
     assert.doesNotMatch(line, /I answered|garbled/);
     assert.doesNotMatch(failureLine("server"), /said/, "no status is invented");
+    assert.equal(failureLine("server", { status: 429 }), "That was a lot at once. Ask me again in a minute.", "asking too fast is nobody's fault, and is said without its number");
     assert.doesNotMatch(failureLine("unreadable"), /I answered/, "and an unreadable body claims no answer either");
   });
 });

@@ -5,6 +5,7 @@
  * button or an order. Either side may write in any language, whatever the page is in: `dir="auto"` keeps their order.
  */
 import { Fragment, memo, useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { SLOW_TALK } from "@/lib/pace-words";
 import type { ChatMessage } from "@/terminal/account";
 import { useOwner } from "../../../frame/frame";
 import { useNow } from "../../../frame/now";
@@ -16,7 +17,7 @@ import type { OwnerFeed } from "../../../logic/owner-feed";
 import { tradeHref } from "../../../logic/place";
 import { useCopied } from "../../../parts/copied";
 import { OrderLine, OrderReceipt } from "../../../parts/order";
-import { useWords } from "../../../words";
+import { Spoken, useSpoken, useWords } from "../../../words";
 import { answerOf, dayOf, inkOf, plainAnswer, type Piece, type Turn } from "./lines";
 import { wasSpoken } from "./way";
 import { HOMETALK } from "./words";
@@ -54,7 +55,7 @@ export function Thinking({ name }: { name: string }) {
 const LOST: Record<string, Key> = { timeout: "lostSlow", "cut-off": "lostCut", network: "lostNet", server: "lostServer", unreadable: "lostUnread" };
 /** An answer that never came. Asked again are questions; an order that got no answer is never one of these. */
 function Lost({ m, onAgain, small }: { m: ChatMessage; onAgain?: () => void; small?: boolean }) {
-  const say = useWords("talk", HOMETALK), kind = m.failed ?? "server", head = kind === "no-llm" ? "noMind" : kind === "signed-out" ? "lapsed" : "lost", why = kind === "no-llm" ? say("noMindWhy") : kind === "signed-out" ? say("lapsedWhy") : LOST[kind] ? say(LOST[kind]!) : m.text;
+  const say = useWords("talk", HOMETALK), kind = m.failed ?? "server", fast = m.text === SLOW_TALK, head = fast ? "tooFast" : kind === "no-llm" ? "noMind" : kind === "signed-out" ? "lapsed" : "lost", why = fast ? say("tooFastWhy") : kind === "no-llm" ? say("noMindWhy") : kind === "signed-out" ? say("lapsedWhy") : LOST[kind] ? say(LOST[kind]!) : m.text;
   if (small) return <p className="t-line">{say(head)} {why}</p>;
   return <div className="t-answer"><Say as="p" size="l">{say(head)}</Say><Why>{why}</Why><p className="t-do">
     {kind === "no-llm" ? <Gold href="/settings#ai">{say("mind")}</Gold> : kind === "signed-out" ? <Gold href="/create">{say("signIn")}</Gold> : null}
@@ -70,7 +71,7 @@ function didOf(m: ChatMessage, feed: OwnerFeed | null): { side: "buy" | "sell"; 
   const k = /^t:\d+:(buy|sell):([^:]+):([\d.]*):([lp])$/.exec(m.tradeKey ?? ""); return k ? { side: k[1] as "buy" | "sell", coin: k[2]!, usd: k[3] ? Number(k[3]) : null, paper: k[4] === "p", id: null } : null;
 }
 function Did({ m }: { m: ChatMessage }) {
-  const say = useWords("talk", HOMETALK), { feed } = useNow(), d = didOf(m, feed); if (!d) return <p className="t-line">{m.text}</p>;
+  const say = useWords("talk", HOMETALK), { feed } = useNow(), d = didOf(m, feed); if (!d) return <p className="t-line"><Spoken>{m.text}</Spoken></p>;
   const coin = d.coin || say("aCoin"), known = d.usd !== null && Number.isFinite(d.usd), what = say(d.side === "buy" ? (known ? "didBuy" : "didBuySome") : known ? "didSell" : "didSellSome", { amount: amount(d.usd), coin });
   return <p className="t-line t-did">{m.at !== null ? <span className="t-when">{clock(m.at)} </span> : null}<Gold small label={`${what} ${say("openIt")}`} href={d.id === null ? "/home#trades" : tradeHref(String(d.id))}>{d.paper ? say("inPractice", { what }) : what}</Gold></p>;
 }
@@ -97,7 +98,7 @@ function Past({ t }: { t: Turn }) {
 const More = ({ n }: { n: number }) => { const say = useWords("talk", HOMETALK); return <p className="t-line"><Gold small href="/home#trades">{say("moreTrades", { n })}</Gold></p>; };
 /** One line of long ago. Touched, it says when, and can be taken along. */
 function Line({ m, mine }: { m: ChatMessage; mine?: boolean }) {
-  const say = useWords("talk", HOMETALK), [open, setOpen] = useState(false), lines = plainAnswer(m.text).split("\n").filter(Boolean);
+  const say = useWords("talk", HOMETALK), [open, setOpen] = useState(false), spoken = useSpoken(), lines = plainAnswer(mine ? m.text : spoken(m.text)).split("\n").filter(Boolean);
   return <div className={cx("t-line", mine ? "t-yours" : "t-his")} data-open={open || undefined} onClick={(e) => { if (isPlainTouch(e)) setOpen(!open); }}>
     {mine ? <span className="mw-sr">{say("asked", { words: "" })}</span> : null}{lines.map((l, i) => <p key={i} dir="auto">{l}</p>)}<Small m={m} />
   </div>;
@@ -111,7 +112,7 @@ export function Newest({ t, streaming, thinking, fresh, name, onAgain, onFix }: 
   // An answer keeps its place in this row from its first word until it is the last thing said, so nothing of it starts anew.
   if (streaming !== null) all.push(<Answer key={pieces.length} text={streaming} coming fresh />); else if (thinking) all.push(<Thinking key="thinks" name={name} />);
   return <>
-    {t?.ask ? <p className="t-ask"><span className="mw-sr">{say("asked", { words: "" })}</span><span dir="auto">{t.ask.text}</span>{spoken ? <> <Gold small label={say("fixLabel")} onPress={() => onFix(t.ask!.text)}>{say("fix")}</Gold></> : null}</p> : null}
+    {t?.ask ? <p className="t-ask" data-long={t.ask.text.length > 160 || undefined}><span className="mw-sr">{say("asked", { words: "" })}</span><span dir="auto">{t.ask.text}</span>{spoken ? <> <Gold small label={say("fixLabel")} onPress={() => onFix(t.ask!.text)}>{say("fix")}</Gold></> : null}</p> : null}
     {all}
   </>;
 }

@@ -17,6 +17,7 @@ import { withReadDb } from "@/lib/ledger";
 import { LOCAL, readOwnAgent, type Asker } from "@/lib/own-agent";
 import { NO_STORE_HEADERS, perRouteLimiter, walletNotSupported } from "@/lib/route-guard";
 import { reasonsOf } from "@/lib/services/why-quiet";
+import { PART_MS, tooLate, whileItAnswers } from "@/lib/within";
 
 export const dynamic = "force-dynamic";
 
@@ -33,16 +34,20 @@ export async function GET(req: Request) {
   if (!turn.ok) return refuse(429, "why-too-often", "That was asked a lot. Try again in a moment.", turn.retryAfterSec);
 
   try {
-    const agent = await readOwnAgent(asker);
-    const now = Math.floor(Date.now() / 1000);
-    const energy = await readAgentEnergy(agent.grant?.smartAccount ?? null);
-    const energySpent = !!energy && energy.gated && energy.level !== "full" && energy.spent && now < energy.resetsAt;
-    const [answer] = await withReadDb((db) => reasonsOf(db, agent, { energySpent, now }), "spot");
-    return NextResponse.json(answer, { headers: NO_STORE_HEADERS });
+    return NextResponse.json(await whileItAnswers(PART_MS, whyOf(asker), tooLate), { headers: NO_STORE_HEADERS });
   } catch {
     console.warn("[why-quiet] the records could not be read");
-    return refuse(503, "why-unread", "Your agent's records could not be read. Try again.");
+    return refuse(503, "why-unread", "Your agent's records could not be read. Try again.", 5);
   }
+}
+
+async function whyOf(asker: Asker) {
+  const agent = await readOwnAgent(asker);
+  const now = Math.floor(Date.now() / 1000);
+  const energy = await readAgentEnergy(agent.grant?.smartAccount ?? null);
+  const energySpent = !!energy && energy.gated && energy.level !== "full" && energy.spent && now < energy.resetsAt;
+  const [answer] = await withReadDb((db) => reasonsOf(db, agent, { energySpent, now }), "spot");
+  return answer;
 }
 
 function refuse(status: number, code: string, error: string, retryAfterSec?: number) {

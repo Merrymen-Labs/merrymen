@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CanBuy, Fix } from "@/lib/can-buy";
 import { OWNER_CHANGED_SETTING, ownerMismatch } from "@/lib/order-owner";
 import { basketNow, withSymbol } from "@/terminal/basket";
-import { leftOut, ownedBy, useOneOwner } from "../../logic/settings-save";
+import { keepSettings, useOneOwner } from "../../logic/settings-save";
 import { addressOf } from "../../logic/shared-name";
 
 /** `wait`: asked, not answered. `out`: nobody is signed in. `unread`: it could not be read, which is no answer about the coin. */
@@ -65,9 +65,7 @@ export async function putOn(owner: string | null, add: { coin: { symbol: string;
   const own = (s.values?.customTokens ?? []) as { symbol: string; address: string; decimals: number }[];
   const next = "basket" in add ? { basketSymbols: withSymbol(basketNow(s), add.basket) } : own.some((t) => addressOf(t.address) === add.coin.address) ? null : { customTokens: [...own, add.coin] };
   if (!next) return;
-  const put = await fetch("/api/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(ownedBy(owner, next)) });
-  if (!put.ok) { const j = (await put.json().catch(() => null)) as { errors?: string[]; error?: string } | null; throw new Error(j?.errors?.join(" ") ?? j?.error ?? ""); }
-  const missed = await leftOut(put, next); if (missed) throw new Error(missed);
+  await keepSettings(owner, next);
 }
 
 /** The press itself, once at a time, and only for the owner who made it. `error` "" is none; null inside is "nobody said why". */

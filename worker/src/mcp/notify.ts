@@ -290,13 +290,13 @@ export function describeSubscription(kind: NotifyKind, params: NotifyParams): st
 /** What a delivery's last_error_code means, for the owner. */
 export const DELIVERY_ERROR_TEXT: Record<string, string> = {
   no_linked_telegram: "No Telegram chat is linked (or no bot is set up), so there was nowhere to send it.",
-  owner_disabled: "Telegram, or its alerts, are switched off in Settings, so it was not sent.",
-  chat_removed: "Alerts go to the first Telegram chat you linked, and that chat has been removed in Settings, so it was not sent. To get alerts again, send your bot the /link code from that same chat.",
+  owner_disabled: "Telegram, or “When I write to you”, is switched off in Settings → Telegram, so it was not sent.",
+  chat_removed: "Alerts go to the first Telegram chat you linked, and that chat has been removed in Settings → Telegram → “Who may command me”, so it was not sent. To get alerts again, send your bot the /link code from that same chat.",
   unsubscribed: "The subscription was removed before it was sent.",
   rate_limited: "Telegram asked us to slow down; it is retried after the delay Telegram gave.",
   bot_blocked: "The bot is blocked in the chat (or was removed from it).",
   chat_not_found: "Telegram does not know the linked chat any more. Link it again with /link.",
-  bot_token_rejected: "Telegram rejected the bot token. Check the bot in Settings.",
+  bot_token_rejected: "Telegram rejected the bot token. Check the bot in Settings → Telegram.",
   network: "Telegram could not be reached.",
   send_failed: "Telegram refused the message.",
   interrupted: "The sender stopped while this was being sent. It is not retried, so it cannot arrive twice; it may or may not have arrived.",

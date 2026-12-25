@@ -14,6 +14,7 @@
 import { rejectRuleLabel } from "@merrymen/thesis";
 import { usd } from "@/lib/format";
 import type { OrderReceipt } from "@/lib/order-state";
+import { SLOW_TALK } from "@/lib/pace-words";
 import type { LlmFailureKind } from "../../../worker/src/llm-failure";
 import type { ChatFailure, ChatMessage, ChatTurn } from "./account";
 import type { Thesis } from "./live";
@@ -681,6 +682,8 @@ export function failureLine(kind: ChatFailure, facts: FailureFacts = {}): string
     case "network":
       return "I couldn't reach you just now — the connection dropped before my answer arrived. Try again.";
     case "server":
+      // More in a minute than the talk takes (lib/pace.ts): nothing is broken, and asking again at once would not help.
+      if (facts.status === 429) return SLOW_TALK;
       return `I couldn't get an answer through just now${facts.status ? ` (the server said ${facts.status})` : ""}. Try again.`;
     case "unreadable":
     default:

@@ -18,6 +18,7 @@ import { describe, it } from "node:test";
 
 import { ADVISED_RULES, blockerAdvice } from "./live-blocker";
 import { chatStateOf } from "../terminal/chat-payload";
+import { MONEY } from "../world/places/money/words";
 
 /** An agent as the chat screen holds it — only what the state builder reads. */
 const CHAT_MINE = { name: "Robin", equity: 1, moves: [], glance: { id: "steady-basket" } } as never;
@@ -120,12 +121,8 @@ describe("the fact travels from the child to the screen", () => {
     assert.match(mirror, /a\.live_blocker \?\? null/);
   });
 
-  it("and the route hands it to the browser", () => {
-    const route = at("../app/api/grants/route.ts");
-    assert.match(route, /SELECT mode, beat_at, sponsor_gas, live_blocker FROM agents/);
-    assert.match(route, /liveBlocker = row\.live_blocker \?\? null;/);
-    assert.match(route, /\n    liveBlocker,\n/);
-  });
+  // That the route hands it on to the browser is asked of the route itself:
+  // app/api/grants/heartbeat.test.ts.
 });
 
 /**
@@ -342,17 +339,12 @@ describe("the chat is not instructed to deny the switch it now has", () => {
 });
 
 describe("the funding screens warn the chain, not just name it", () => {
-  it("THE DEPOSIT PANEL SAYS STUCK, NEXT TO THE ADDRESS", () => {
+  it("ADD MONEY SAYS STUCK, IN THE SAME BREATH AS THE NETWORK", () => {
     // Reported from X, Oct 2026: $5 funded on ETH mainnet to an agent address.
     // The panel named the chain once in small print beside a big copy button.
-    // Naming is not warning — the stuck-funds sentence sits in the same breath.
-    // The address card moved into DepositWays (its "Send USDG" way) in Nov
-    // 2026, and the warning moved with it: still the same breath.
-    const panel = readFileSync(new URL("../terminal/HostedControls.tsx", import.meta.url), "utf8");
-    assert.match(panel, /<DepositWays\b/);
-    const src = readFileSync(new URL("../terminal/DepositWays.tsx", import.meta.url), "utf8");
-    assert.match(src, /and only there/);
-    assert.match(src, /funds sent there are stuck/);
+    // Naming is not warning. The page itself is drawn and read in
+    // world/places/money/add.test.ts; here the words are held.
+    assert.match(MONEY.stuck, /^On any other network it is not my address\. What is sent there is stuck/);
   });
 
   it("THE PARTNER PROMPT NEVER IMPLIES A RE-SIGN MOVES STUCK FUNDS", () => {

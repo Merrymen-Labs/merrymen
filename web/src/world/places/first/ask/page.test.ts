@@ -1,6 +1,6 @@
 /** Asking them: every question has its page and its answer, nothing that is written leaves this page, and nothing can be started from it. */
 import { hand, privy, SIGNER } from "../stand-in-wallet";
-import { json, open, settle, type Standing } from "../stand-in";
+import { json, largeLetters, open, settle, type Standing } from "../stand-in";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { act } from "react";
@@ -54,9 +54,18 @@ describe("asking them", () => {
   it("whoever came by the quill has the caret in the line, and nobody else gets a keyboard", async () => {
     await visit("/create#ask", { kept: {} }, () => { assert.notEqual(document.activeElement?.id, LINE); }); await visit("/create#ask", { kept: {}, before: () => readyToWrite() }, (p) => { assert.equal(document.activeElement?.id, LINE); assert.equal(p.container.querySelectorAll(`#${LINE}`).length, 1); });
   });
+  it("a phone's keyboard covers neither the line nor what it seems to mean, and a slip can be pressed without the caret leaving first", () => visit("/create#ask", { kept: {}, height: 664 }, async (p) => {
+    const own = window as unknown as { EventTarget: typeof EventTarget; Event: typeof Event; MouseEvent: typeof MouseEvent }, view = new own.EventTarget(); let covers = 0;
+    for (const [k, get] of Object.entries<() => number>({ height: () => 664 - covers, offsetTop: () => 0, scale: () => 1 })) Object.defineProperty(view, k, { get }); Object.defineProperty(window, "visualViewport", { value: view, configurable: true });
+    const line = document.getElementById(LINE)!, risen = () => p.container.querySelector(".fi-sky-ask")!.classList.contains("is-under"), wait = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    await act(async () => { line.focus(); }); await wait(); assert.equal(risen(), false, "a keyboard that is no part of the window covers nothing");
+    covers = 300; await act(async () => { view.dispatchEvent(new own.Event("resize")); }); await wait(); assert.equal(risen(), true);
+    const down = new own.MouseEvent("mousedown", { bubbles: true, cancelable: true }); await act(async () => { slips(p)[0]!.dispatchEvent(down); }); assert.equal(down.defaultPrevented, true); assert.equal(document.activeElement, line);
+    await p.press(slips(p)[0]!.textContent!); await wait(); assert.notEqual(document.activeElement, line); assert.equal(risen(), false); assert.match(at(), /^\/create#ask-/);
+  }));
   it("nothing written, nothing asked", () => visit("/create#ask", { kept: {} }, async (p) => { await write(p, "   "); await p.press(ASK.send); says(p, ASK.aHere); never(p, ASK.aNone); }));
   it("all questions stand in one list, each once", () => visit("/create#ask", { kept: {} }, async (p) => {
-    assert.equal(p.container.querySelector(".fi-all"), null); await p.press(ASK.all); for (const g of [ASK.gMe, ASK.gMoney, ASK.gSafe, ASK.gHouse]) { assert.equal(p.find(g)?.getAttribute("aria-expanded"), "false"); await p.press(g); } const all = [...p.container.querySelectorAll(".fi-all li")].map((e) => e.textContent); assert.equal(new Set(all).size, all.length); for (const id of IDS) if (!["hi", "thanks", "joke"].includes(id)) assert.ok(all.includes(ASK[questionOf(id)]), id); await p.press(ASK.qTax); says(p, ASK.aTax); assert.equal(p.container.querySelector(".fi-all"), null);
+    assert.equal(p.container.querySelector(".fi-all"), null); await p.press(ASK.all); for (const g of [ASK.gMe, ASK.gMoney, ASK.gSafe, ASK.gHouse]) { assert.equal(p.find(g)?.getAttribute("aria-expanded"), "false"); await p.press(g); } const all = [...p.container.querySelectorAll(".fi-all li")].map((e) => e.textContent); assert.equal(new Set(all).size, all.length); for (const id of IDS) if (!["hi", "thanks", "joke", "like", "rude"].includes(id)) assert.ok(all.includes(ASK[questionOf(id)]), id); await p.press(ASK.qTax); says(p, ASK.aTax); assert.equal(p.container.querySelector(".fi-all"), null);
   }));
   it("when it starts to trade is what Merrymen says today, and nothing where nobody could read it", async () => {
     await visit("/create#ask-start", { kept: {}, opening: "trade" }, (p) => { says(p, ASK.aStart); never(p, ASK.aStartHeld, ASK.aStartUnread); });
@@ -70,6 +79,10 @@ describe("asking them", () => {
   it("whoever came straight to a question goes on to their step", () => visit("/create#ask-cost", { kept: { step: "number", number: 25 }, ...SIGNED }, async (p) => { says(p, ASK.aCost); await p.press(ASK.goOn); assert.equal(at(), "/create#number"); says(p, FIRST.nHead.replace("{name}", "Moss")); }));
   it("a question that doesn't exist, or one made up in an address, is the talk itself", async () => { for (const x of ["nothing", "__proto__", "constructor"]) await visit(`/create#ask-${x}`, { kept: {} }, (p) => says(p, ASK.head, ASK.aHere)); });
   it("in the lowest window and beside the picture everything is said too", async () => { await visit("/create#ask-limit", { kept: {}, height: 553 }, (p) => { says(p, ASK.qLimit, ASK.aLimit, ASK.bLimit); assert.equal(p.container.querySelector(".finsky"), null); }); await visit("/create#ask-limit", { kept: {}, wide: true }, (p) => { says(p, ASK.qLimit, ASK.aLimit, ASK.bLimit); assert.equal(slips(p).length, 4); }); });
+  it("with large letters it stands on the hill, where it has room to grow", async () => {
+    const said = (p: Page) => p.container.querySelector(".fi-said")?.textContent ?? null, inTheSky = (p: Page) => !!p.container.querySelector(".fi-sky-ask");
+    await visit("/create#ask-lose", { kept: {}, height: 844 }, (p) => { assert.equal(said(p), null); assert.ok(inTheSky(p)); }); await visit("/create#ask-lose", { kept: {}, height: 844, before: largeLetters }, (p) => { assert.equal(said(p), ASK.aLose); assert.ok(!inTheSky(p)); says(p, ASK.qLose, ASK.bLose); });
+  });
   it("wakes up as the server sent it", () => visit("/create#ask-lose", { sent: true }, (p) => { assert.deepEqual(p.broken, []); says(p, ASK.aLose); }));
 });
 

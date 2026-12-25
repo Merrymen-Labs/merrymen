@@ -57,7 +57,7 @@ describe("where it is said", () => {
     await at("/agent", server(report()), (page) => assert.ok(page.includes(talk("energyLow")), page));
     for (const where of ["/home", "/money"]) await at(where, server(report()), (page) => assert.doesNotMatch(page, THINKING, where));
   });
-  it("not read: that is our reading and not their wallet, and never a number", () => at("/agent", server(report(UNREAD)), (page) => { assert.ok(page.includes(talk("energyUnread")), page); assert.match(talk("energyUnread"), /our reading, not your wallet/); assert.doesNotMatch(page, /\b0 \$MERRYMEN|hold 0|are missing/); }));
+  it("not read: that is our reading and not their wallet, and never a number", () => at("/agent", server(report(UNREAD)), (page) => { assert.ok(page.includes(talk("energyUnread")), page); assert.match(talk("energyUnread"), /our reading, not your wallet/); assert.doesNotMatch(page, /\b0 \$MERRYMEN|hold 0|[Mm]issing/); }));
   it("nowhere, where nothing is limited, nobody has said a thing, or what was said was about yesterday", async () => {
     for (const e of [null, report({ level: "full" }), report({ gated: false, mode: "observe", spent: true }), report(YESTERDAY)]) for (const where of ALL) await at(where, server(e), (page) => assert.doesNotMatch(page, THINKING, `${where} ${JSON.stringify(e)}`));
   });
@@ -79,7 +79,7 @@ describe("one number, one line", () => {
 describe("while the books are checked", () => {
   for (const buy of ["ready", "paper", "resign"]) it(`nobody is sent to buy it, to turn something on or to sign (${buy})`, async () => {
     for (const where of [...ALL, "/money#energy"]) await at(where, server(report({ spent: true, buy }), { status: CHECK, locked: true, log: LOG }), (page, p) => {
-      assert.doesNotMatch(page, THINKING, where); assert.doesNotMatch(page, /are missing|dollars on it|The key I trade with/, where); assert.ok(!page.includes(LOG), where);
+      assert.doesNotMatch(page, THINKING, where); assert.doesNotMatch(page, /[Mm]issing|dollars on it|The key I trade with/, where); assert.ok(!page.includes(LOG), where);
       for (const door of [money("egAsk"), money("egReal"), money("pmRenew"), home("renew"), home("turnOn")]) assert.equal(p.find(door), null, `${where}: ${door}`);
       if (where !== "/money#energy") assert.ok(page.includes(home("check")), page);
     });
@@ -93,7 +93,7 @@ describe("what the page may do", () => {
   }));
   it("the address stands there whole, beside the way to copy it", () => at("/money#energy", server(report({ spent: true })), (page, p) => { assert.ok(page.replace(/\s/g, "").includes(BOX), page); assert.ok(p.find(/copy/i)); }));
   it("none used is none used, and what nobody could read has no line", async () => {
-    await at("/money#energy", server(report({ holderTokens: 0, reviews: { used: 0, allowed: 3 }, entries: { used: 0, allowed: 2 } })), (page) => { assert.match(page, /0 of 3 reviews by the AI/); assert.match(page, /0 of 2 new trades/); assert.match(page, /There are 0\. 100,000 are missing\./); });
+    await at("/money#energy", server(report({ holderTokens: 0, reviews: { used: 0, allowed: 3 }, entries: { used: 0, allowed: 2 } })), (page) => { assert.match(page, /0 of 3 reviews by the AI/); assert.match(page, /0 of 2 new trades/); assert.match(page, /There are 0\. Still missing: 100,000\./); });
     await at("/money#energy", server(report({ reviews: null, entries: { used: 1, allowed: null } })), (page) => assert.doesNotMatch(page, /reviews by the AI|\d of (\d|null|–|—)/));
   });
   it("what it would take in dollars is said only when the worker said it", () => at("/money#energy", server(report({ estimateUsdg: null })), (page, p) => { assert.ok(p.find(money("egAsk"))); assert.doesNotMatch(page, /\$\d/); }));

@@ -454,7 +454,10 @@ describe("a screen may not promise what it can never show", () => {
     // newest 288 equity rows — 19.2 hours at the production tick of 240s. An
     // honest label over a window bug is the most expensive kind of correct.
     const route = at("../app/api/feed/route.ts");
-    const m = route.match(/ORDER BY at DESC, id DESC LIMIT (\d+)/);
+    // The statement that reads the window; the one before it reads only the
+    // newest mark. (That the point a day ago is there at any tick is run in
+    // api/feed/unread.test.ts.)
+    const m = route.match(/AND at > \? ORDER BY at DESC, id DESC LIMIT (\d+)/);
     assert.ok(m, "the equity window must still be bounded");
     const rows = Number(m![1]);
     const worstTickSec = 240;

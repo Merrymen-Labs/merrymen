@@ -82,7 +82,7 @@ export function energyFunding({energy,chainId,liveHeld}:{energy:EnergyStatus|nul
     : remedies.usdg==="ready"
       ? "Send $MERRYMEN on Robinhood Chain to this same address, or send USDG here and ask your agent in chat to get its $MERRYMEN — you confirm the amount first."
       : remedies.usdg==="paper"
-        ? `Send $MERRYMEN on Robinhood Chain to this same address. Your agent is in Paper mode, so it won't spend real USDG on it${liveHeld ? "" : " — turn on Live trading first if you'd rather it got them itself"}.`
+        ? `Send $MERRYMEN on Robinhood Chain to this same address. Your agent is in Paper mode, so it won't spend real USDG on it${liveHeld ? "" : " — turn on “Trade with real money” in Settings first if you'd rather it got them itself"}.`
         : remedies.usdg==="resign"
           ? "Send $MERRYMEN on Robinhood Chain to this same address, or send USDG here, renew your agent's permission (revocation requires network fees — its current key can't buy it), then ask it in chat to get its $MERRYMEN."
           : "Send $MERRYMEN on Robinhood Chain to this same address.";

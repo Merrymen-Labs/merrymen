@@ -9,6 +9,13 @@ export const STOP_MARK = "merrymen.stop.asked";
 export const COUNT_MS = 5_000;
 /** After this long without an answer nobody can say whether it arrived. */
 export const ANSWER_MS = 30_000;
+/** Nobody has answered for that long. */
+export class Unanswered extends Error {}
+/** The answer to a stop, or `Unanswered` once it has taken too long. The request itself is left alone: one that is slow may still arrive, and it should. */
+export const answered = <T>(request: Promise<T>) => new Promise<T>((yes, no) => {
+  const late = setTimeout(() => no(new Unanswered()), ANSWER_MS);
+  request.then(yes, no).finally(() => clearTimeout(late));
+});
 
 /** The one permission a stop is about. `login` is missing until a read has said who is signed in. */
 export interface Asked { account: string; session: string | null; chainId: number; at: number; login?: string }

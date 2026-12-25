@@ -4,7 +4,6 @@
  */
 
 import { readFileSync } from "node:fs";
-import { NextResponse } from "next/server";
 import { homePaths } from "@merrymen/home";
 import { isHostedMode, sameBookAsLatest } from "@merrymen/core";
 import { getSettingsStore } from "@merrymen/settings-store";
@@ -13,13 +12,18 @@ import { tenantOf } from "@/lib/auth";
 import { withReadDb, fmtEpoch } from "@/lib/ledger";
 import { readDeskPositions } from "@/lib/desk-positions";
 import { readOwnerTape, readRunEpoch } from "@/lib/desk-trades";
-import { hostedAgentFor } from "@/lib/agent-for";
-import { identityOf as identityFrom, type FeedIdentity, type IdentitySources } from "@/lib/feed-identity";
+import { accountOf } from "@/lib/agent-for";
+import { IDENTITY_FALLBACK, identityOf as identityFrom, resolveAgentName, type FeedIdentity, type IdentitySources } from "@/lib/feed-identity";
 import { readMeasuredMark } from "@/lib/held-marks";
-import { CapitalFlowsWithheld, netFlows, readDistinctFlows, type FlowRecord } from "@/lib/distinct-flows";
+import { CapitalFlowsWithheld, netFlows, readDistinctFlows } from "@/lib/distinct-flows";
 import { distinctTrades } from "@/lib/distinct-trades";
 import type { FeedMeasured } from "@/lib/feed-pnl";
+import { orNotYet } from "@/lib/not-yet";
 import { walletNotSupported } from "@/lib/route-guard";
+import { sharedAnswers } from "@/lib/shared-answer";
+import { ownJson } from "@/lib/shared-json";
+import { budget, whileItAnswers, within } from "@/lib/within";
+import type { Db } from "../../../../../worker/src/db";
 
 /**
  * Where identity is read from on this deploy — see lib/feed-identity.ts for
@@ -176,230 +180,313 @@ export interface FeedResponse {
    * Gas paid in USDG, and how many settled operations' (landed or reverted)
    * gas could NOT be priced. P&L is equity − contributions − gas; the count is
    * what says whether that is the full gas cost or only the priceable part.
+   * Null when nobody added it up, which is not a cost of nothing.
    */
-  gasUsdg: number;
-  gasUnpricedTrades: number;
-  /** Fills that actually landed. Zero means there is no return to measure. */
-  landed: number;
+  gasUsdg: number | null;
+  gasUnpricedTrades: number | null;
+  /**
+   * Fills that actually landed. Zero means there is no return to measure, and
+   * is only ever a count. Null: they were not counted.
+   */
+  landed: number | null;
   /** The worker's verdict on the denominator: true, false, or null for never assessed. */
   contributionsKnown: boolean | null;
+  /**
+   * Only on an answer that is late: how many seconds ago it was read. A newer
+   * reading could not be had, and this is the last good one.
+   */
+  readAgoS?: number;
 }
 
+/** A book with nothing in it, and nothing said about what was not looked at. */
+const NOTHING: Omit<FeedResponse, "source" | "agent"> = {
+  events: [],
+  equity: [],
+  positions: [],
+  trades: [],
+  financials: null,
+  netContributionsUsdg: null,
+  measured: null,
+  contributionsWithheld: null,
+  gasUsdg: null,
+  gasUnpricedTrades: null,
+  landed: null,
+  contributionsKnown: null,
+};
+
+/** Whose feed this is, on a hosted answer; a page checks it against its own session. */
+const whose = (tenant: `0x${string}` | null) => (isHostedMode() ? { tenant } : {});
+
 /**
- * The empty feed — no ledger, no session, or an unreadable db. Never a leak.
+ * The feed nobody read: no ledger, no session, or a database that did not
+ * answer. Its lists are empty because nothing was asked, and `source: "none"`
+ * is how every client knows not to call that a quiet agent. Never a leak.
  *
  * Takes the tenant because identity resolves per-tenant now: a signed-in owner
  * whose ledger has no rows yet should still see the name and strategy THEY
- * configured, not the house defaults.
+ * configured, not the house defaults. No ledger name was read, so an
+ * unconfigured name here is a fallback and says so.
  */
-async function emptyFeed(tenant: `0x${string}` | null = null): Promise<FeedResponse> {
+async function unreadFeed(tenant: `0x${string}` | null, ms: number): Promise<FeedResponse> {
+  const { strategy, basket } = IDENTITY_FALLBACK;
   return {
     source: "none",
-    ...(isHostedMode() ? { tenant } : {}),
-    events: [],
-    equity: [],
-    positions: [],
-    trades: [],
-    financials: null,
-    // Identity still resolves live from settings. No ledger name was read, so
-    // an unconfigured name here is a fallback and says so.
-    agent: await identityOf(null, tenant),
-    netContributionsUsdg: null,
-    measured: null,
-    contributionsWithheld: null,
-    gasUsdg: 0,
-    gasUnpricedTrades: 0,
-    landed: 0,
-    contributionsKnown: null,
+    ...whose(tenant),
+    ...NOTHING,
+    agent: await within(ms, identityOf(null, tenant), () => ({ ...resolveAgentName(null, false, null), slug: null, strategy, basket })),
   };
 }
+
+/** How long the database may say nothing to anybody before an owner is told that their book could not be read. */
+const WAIT_MS = 1_500;
+/** An answer older than this was not read for the one who asked, and says how old it is. */
+const LATE_MS = 2_000;
+
+/**
+ * AN OWNER'S FEED, READ ONCE however many of their own pages ask in the same
+ * moment. The key begins with the login it is read for, so nothing here can
+ * reach anybody else.
+ *
+ * It is never handed out while a newer reading can be had: `freshMs` is zero,
+ * and a trade or a new name is there with the next question. Only when that
+ * reading is late or fails does the last good one stand in, for a minute, and
+ * a reading that came too late for the one who asked is there for the next.
+ */
+const feeds = sharedAnswers<FeedResponse>({
+  read: (key) => {
+    const [tenant, account] = key.split("|") as [`0x${string}` | "", string];
+    return withReadDb((db) => readFeed(db, tenant || null, account || null), "spot");
+  },
+  ok: (feed) => feed.source !== "none",
+  freshMs: 0,
+  staleMs: 0,
+  keepMs: 60_000,
+  waitMs: WAIT_MS,
+  ours: true,
+  hangMs: 15_000,
+  max: 200,
+});
 
 export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
+  const left = budget(WAIT_MS);
   // HOSTED: the tenant is the SIWE-authenticated wallet, resolved up front. No
   // session → nothing to show. The feed must scope to THIS tenant's agent, never
   // the global "armed or newest" heuristic below (which on a shared ledger is
   // whichever tenant is armed across the whole fleet).
-  let tenant: `0x${string}` | null = null;
+  //
   // THE TENANT IS NOT THE AGENT, and the grant store is the only index that
   // maps one to the other. Resolved here rather than in SQL, because the query
   // this replaced — `WHERE LOWER(owner_address) = <tenant>` — could never match:
   // hosted, `owner_address` is the owner key the BROWSER generated, so it is
-  // never the tenant. It failed closed, and an empty tape is indistinguishable
-  // from a quiet agent.
-  let hostedAgentId: `0x${string}` | null = null;
-  if (isHostedMode()) {
-    tenant = tenantOf(req);
-    // No session: nothing to scope to, so no per-tenant identity either.
-    if (!tenant) return NextResponse.json(await emptyFeed(null));
-    hostedAgentId = await hostedAgentFor(req, "spot");
+  // never the tenant.
+  const tenant = isHostedMode() ? tenantOf(req) : null;
+  if (isHostedMode() && !tenant) return ownJson(await unreadFeed(null, left()));
+  try {
+    // A store that cannot be read has not said that there is no agent.
+    const account = tenant ? await whileItAnswers(WAIT_MS, accountOf(tenant, "spot"), late) : null;
+    const got = await feeds.get(`${tenant ?? ""}|${account ?? ""}`);
+    if (got.value && got.state !== "unread") {
+      return ownJson(got.ageMs < LATE_MS ? got.value : { ...got.value, readAgoS: Math.round(got.ageMs / 1_000) });
+    }
+  } catch {
+    console.warn("[feed] an owner's book could not be read");
   }
+  return ownJson(await unreadFeed(tenant, left()));
+}
 
-  // Reads go through the ledger driver: read-only sqlite (self-hosted) or the
-  // shared Postgres a worker child wrote (hosted). A missing/locked db → null →
-  // an empty feed, never a 500. The SQL below is dialect-neutral: no
-  // datetime('unixepoch') (timestamps are raw epoch, formatted by fmtEpoch) and
-  // no rowid (the tie-break is smart_account, which both backends have).
-  return withReadDb(async (db) => {
-    if (!db) return NextResponse.json(await emptyFeed(tenant));
-    let events: FeedEvent[] = [];
-    let equity: EquityPoint[] = [];
-    /** "paper" | "live" | null — the book the newest equity mark belongs to. */
-    let bookMode: string | null = null;
-    let positions: PositionRow[] = [];
-    let trades: TradeRecord[] = [];
-    let financials: AgentFinancials | null = null;
-    // The ledger's name, or null until it is read — see resolveAgentName.
-    let name: string | null = null;
-    let netContributionsUsdg: number | null = null;
-    let measured: FeedMeasured | null = null;
-    let contributionsWithheld: FeedResponse["contributionsWithheld"] = null;
-    let gasUsdg = 0;
-    let gasUnpricedTrades = 0;
-    // WHOSE numbers these are. Re-granting mints a new smart account and leaves
-    // the old one's rows in the same tables, and every query below used to read
-    // the lot — so two agents' equity curves interleaved and the dashboard's
-    // P&L spanned both. Armed wins, else the newest.
+function late(): never {
+  throw new Error("late");
+}
+
+/**
+ * SELF-HOSTED ONLY: whichever agent the ledger names, armed before not, then
+ * the newest. Hosted this is never asked: on a shared ledger it is some other
+ * customer's book.
+ */
+async function onlyAgent(db: Db): Promise<string | null> {
+  // The tie-break: `status` DEFAULTs to 'armed' so it discriminates less than
+  // it looks, and created_at is whole seconds. smart_account is the final
+  // deterministic key (there is no cross-dialect rowid).
+  const row = (await orNotYet(db
+    .prepare(
+      `SELECT smart_account FROM agents
+        ORDER BY (status = 'armed') DESC, created_at DESC, smart_account DESC LIMIT 1`,
+    )
+    .get(), undefined)) as { smart_account: string } | undefined;
+  return row?.smart_account ?? null;
+}
+
+/** What the ledger keeps of the agent itself. A column an older worker never made is simply absent. */
+interface AgentRow {
+  epoch?: number;
+  name?: string;
+  hwm_usdg?: number;
+  accrued_fee_usdg?: number;
+  contributions_known?: number | null;
+}
+
+/**
+ * ONE AGENT'S BOOK, its parts read side by side.
+ *
+ * Reads go through the ledger driver: read-only sqlite (self-hosted) or the
+ * shared Postgres a worker child wrote (hosted). The SQL is dialect-neutral: no
+ * datetime('unixepoch') (timestamps are raw epoch, formatted by fmtEpoch) and
+ * no rowid.
+ *
+ * IT THROWS WHEN ANY PART COULD NOT BE READ, and the caller says so. Each part
+ * used to swallow its own failure, so a database that was away for a moment
+ * was sent as an agent without trades, holdings or history, and Home told an
+ * owner "I haven't traded yet." A table or column that is not there yet is
+ * another thing (lib/not-yet.ts): that ledger has nothing to say about it.
+ */
+async function readFeed(db: Db | null, tenant: `0x${string}` | null, hostedAccount: string | null): Promise<FeedResponse> {
+  // No ledger file at all: nothing was read.
+  if (!db) return unreadFeed(tenant, WAIT_MS);
+  // WHOSE numbers these are. Re-granting mints a new smart account and leaves
+  // the old one's rows in the same tables, and every query below used to read
+  // the lot — so two agents' equity curves interleaved and the dashboard's
+  // P&L spanned both.
+  const account = tenant ? hostedAccount : await onlyAgent(db);
+  // Nobody has an agent here yet: there is nothing to read, and that is a fact.
+  if (!account) return { source: "sqlite", ...whose(tenant), ...NOTHING, landed: 0, agent: await identityOf(null, tenant) };
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  // The whole row, so that a column an older worker never wrote is missing from
+  // it instead of failing the question.
+  const row = (await orNotYet(db.prepare("SELECT * FROM agents WHERE smart_account = ?").get(account), undefined)) as AgentRow | undefined;
+  // …and to the current RUN of that agent. Everything written before the
+  // accounting was fixed stays epoch 1: no flow records, fills booked off a
+  // slippage floor rather than a receipt, and an equity curve that can hold a
+  // phantom crater from a failed balance read. The first arm after the fix
+  // opens epoch 2. Charting the two together draws a cliff that never
+  // happened — a 200 USDG live book after a 1,000 USDG paper one reads as an
+  // 80% collapse — and every derived figure inherits it. Epoch 1 is kept for
+  // forensics and never mixed into a number anyone is shown.
+  //
+  // A CLAUSE, not a constant: this app can be running against a database an
+  // older worker wrote, where `epoch` does not exist. Every row in one is
+  // epoch 1 by definition, so it is read unfiltered.
+  const epoch = row ? row.epoch ?? null : await readRunEpoch(db, account);
+  const run: Run = epoch === null ? { where: "", args: [] } : { where: " AND epoch = ?", args: [epoch] };
+  const newest = (await orNotYet(
+    db.prepare(`SELECT at, mode FROM equity WHERE agent_id = ?${run.where} ORDER BY at DESC, id DESC LIMIT 1`).get(account, ...run.args),
+    undefined,
+  )) as { at: number; mode: string | null } | undefined;
+
+  const [events, equity, positions, tape, capital, gas, agent] = await Promise.all([
+    readEvents(db, account),
+    newest ? orNotYet(readMarks(db, account, run, newest, nowSec), []) : [],
+    // What each holding is worth, what it cost, the stop it was graded and
+    // whether that cost can be vouched for — see lib/desk-positions.ts.
     //
-    // HOSTED scopes to the tenant's OWN account, never the global heuristic: on a
-    // shared ledger "armed or newest across the fleet" is some other customer's
-    // book. Resolved above, through the grant store.
-    let agentId: string | null = null;
-    if (tenant) {
-      agentId = hostedAgentId;
-    } else {
-      try {
-        const row = (await db
-          .prepare(
-            // The tie-break: `status` DEFAULTs to 'armed' so it discriminates
-            // less than it looks, and created_at is whole seconds. smart_account
-            // is the final deterministic key (there is no cross-dialect rowid).
-            `SELECT smart_account FROM agents
-              ORDER BY (status = 'armed') DESC, created_at DESC, smart_account DESC LIMIT 1`,
-          )
-          .get()) as { smart_account: string } | undefined;
-        agentId = row?.smart_account ?? null;
-      } catch {
-        /* no agents table yet */
-      }
-    }
-    // Every query is scoped to that agent. A ledger with no agent row at all
-    // (an un-armed first run) has nothing to report anyway.
-    const scope = agentId ?? "";
-    // …and to the current RUN of that agent. Everything written before the
-    // accounting was fixed stays epoch 1: no flow records, fills booked off a
-    // slippage floor rather than a receipt, and an equity curve that can hold a
-    // phantom crater from a failed balance read. The first arm after the fix
-    // opens epoch 2. Charting the two together draws a cliff that never
-    // happened — a 200 USDG live book after a 1,000 USDG paper one reads as an
-    // 80% collapse — and every derived figure inherits it. Epoch 1 is kept for
-    // forensics and never mixed into a number anyone is shown.
-    //
-    // A CLAUSE, not a constant: this app can be running against a database an
-    // older worker wrote, where `epoch` does not exist. Referencing a missing
-    // column throws at query time, and the surrounding catch would blank the
-    // whole panel — strictly worse than showing a pre-epoch ledger unfiltered,
-    // since every row in one is epoch 1 by definition.
-    const epoch = await readRunEpoch(db, scope);
-    const epochWhere = epoch === null ? "" : " AND epoch = ?";
-    const epochArg: number[] = epoch === null ? [] : [epoch];
-    // `events` and `positions` are deliberately NOT epoch-filtered below:
-    // neither table has the column, so agent scoping is all they support.
-    try {
-      const rows = (await db
-        .prepare(
-          `SELECT level, message, created_at
-           FROM events WHERE agent_id = ? ORDER BY created_at DESC, id DESC LIMIT 40`,
-        )
-        .all(scope)) as { level: FeedEvent["level"]; message: string; created_at: number }[];
-      events = rows.map((r) => ({ level: r.level, message: r.message, created_at: fmtEpoch(r.created_at) }));
-    } catch {
-      /* table not created yet */
-    }
-    try {
-      /**
-       * ENOUGH ROWS TO REACH BACK A DAY, WHATEVER THE CADENCE.
-       *
-       * This was 288, which is twenty-four hours only if a row lands every
-       * five minutes. Production ticks every 240s (MERRYMEN_TICK_SECONDS), so
-       * 288 rows spans 19.2 hours — and `chg24` needs a point at or before
-       * twenty-four hours ago (terminal/live.ts, equityDayAgo). It never
-       * found one. "Daily change unavailable" on a working, funded account was
-       * not the agent being new: the window the browser was handed could not
-       * reach that far, and the honest label made a window bug look like an
-       * honest silence, which is the most expensive kind of correct.
-       *
-       * 900 rows is 60 hours at the production cadence and 75 at the default
-       * one, so the daily figure survives a slower tick, a gap in the series,
-       * and the fail-closed paths that skip an equity row entirely.
-       */
-      const rows = (await db
-        .prepare(
-          `SELECT cash_usdg, vault_usdg, equity_usdg, at, mode
-           FROM (SELECT * FROM equity WHERE agent_id = ?${epochWhere} ORDER BY at DESC, id DESC LIMIT 900)
-           ORDER BY at ASC, id ASC`,
-        )
-        .all(scope, ...epochArg)) as {
-        cash_usdg: number;
-        vault_usdg: number;
-        equity_usdg: number;
-        at: number;
-        mode: string | null;
-      }[];
-      // ONE SERIES, ONE BOOK. The paper book opens at 1,000 USDG and the funded
-      // one holds what the owner sent, and both write here — so an agent that
-      // practised and then went live had a curve that stepped between two
-      // different books, and `chg24` read the step as a day's performance. An
-      // owner was shown "−$950.17 today" for a book down 2.7 cents.
-      // WHICH BOOK THE WORKER ACTUALLY RAN, from the mark it wrote — not from
-      // what settings say it should be doing. The two disagree for a tick after
-      // an owner flips the switch, and the cost basis below is keyed on it.
-      bookMode = rows.length ? (rows[rows.length - 1]!.mode ?? null) : null;
-      equity = sameBookAsLatest(rows).map((r) => ({
-        cash_usdg: r.cash_usdg,
-        vault_usdg: r.vault_usdg,
-        equity_usdg: r.equity_usdg,
-        at: fmtEpoch(r.at),
-      }));
-    } catch {
-      /* table not created yet */
-    }
-    try {
-      // What each holding is worth, what it cost, the stop it was graded and
-      // whether that cost can be vouched for — see lib/desk-positions.ts.
-      positions = await readDeskPositions(db, scope, bookMode === "paper" ? "paper" : "live");
-    } catch {
-      /* table not created yet */
-    }
+    // WHICH BOOK THE WORKER ACTUALLY RAN, from the mark it wrote — not from
+    // what settings say it should be doing. The two disagree for a tick after
+    // an owner flips the switch, and the cost basis is keyed on it.
+    orNotYet(readDeskPositions(db, account, newest?.mode === "paper" ? "paper" : "live"), []),
     // One row per operation, with the side, the coin and the decision's
     // reason, inside a window as well as a limit — and beside it the count of
     // what landed. See lib/desk-trades.ts.
-    const tape = await readOwnerTape(db, scope, epoch, Math.floor(Date.now() / 1000));
-    trades = (tape.trades ?? []).map((r) => ({
-      ...r,
-      status: r.status as TradeRecord["status"],
-      created_at: fmtEpoch(r.created_at),
-    }));
-    try {
-      const row = (await db
-        .prepare(
-          // SCOPED, and with the SAME tie-break the agent resolution above
-          // uses. This read was neither: it took the newest row by created_at
-          // alone, so on a re-grant the name and high-water mark shown could
-          // belong to a different agent than every other number on the page —
-          // and the HWM is what the drawdown breaker and the fee accrual are
-          // measured against.
-          `SELECT name, hwm_usdg, accrued_fee_usdg FROM agents WHERE smart_account = ?`,
-        )
-        .get(scope)) as ({ name: string } & AgentFinancials) | undefined;
-      if (row) {
-        financials = { hwm_usdg: row.hwm_usdg, accrued_fee_usdg: row.accrued_fee_usdg };
-        if (typeof row.name === "string" && row.name) name = row.name;
-      }
-    } catch {
-      /* columns not migrated yet */
-    }
+    readOwnerTape(db, account, epoch, nowSec),
+    readCapital(db, account, epoch),
+    readGas(db, account, run),
+    // SCOPED to the same agent as every other number here: on a re-grant the
+    // name and high-water mark shown could belong to a different one.
+    identityOf(typeof row?.name === "string" && row.name ? row.name : null, tenant),
+  ]);
+  const known = row?.contributions_known;
+  return {
+    source: "sqlite",
+    ...whose(tenant),
+    events,
+    equity,
+    positions,
+    trades: (tape.trades ?? []).map((r) => ({ ...r, status: r.status as TradeRecord["status"], created_at: fmtEpoch(r.created_at) })),
+    financials: row && row.hwm_usdg !== undefined && row.accrued_fee_usdg !== undefined
+      ? { hwm_usdg: row.hwm_usdg, accrued_fee_usdg: row.accrued_fee_usdg } : null,
+    agent,
+    ...capital,
+    ...gas,
+    // WHAT THE BOOK MAY CLAIM, carried to the one page the owner reads: it
+    // routes through the shared gate, which needs both of these. Null where a
+    // ledger cannot count it: "none ever landed" is said of an agent only
+    // when somebody counted.
+    landed: tape.landed,
+    contributionsKnown: known === null || known === undefined ? null : Number(known) === 1,
+  };
+}
+
+/** The current run as SQL, or nothing for a ledger older than runs. */
+interface Run {
+  where: string;
+  args: number[];
+}
+
+/** Deliberately not limited to the run: neither `events` nor `positions` has the column. */
+async function readEvents(db: Db, account: string): Promise<FeedEvent[]> {
+  const rows = (await orNotYet(db
+    .prepare(
+      `SELECT level, message, created_at
+       FROM events WHERE agent_id = ? ORDER BY created_at DESC, id DESC LIMIT 40`,
+    )
+    .all(account), [])) as { level: FeedEvent["level"]; message: string; created_at: number }[];
+  return rows.map((r) => ({ level: r.level, message: r.message, created_at: fmtEpoch(r.created_at) }));
+}
+
+const DAY_SEC = 86_400;
+/** What the curve reaches back from its newest point: a day, and an hour to spare. */
+const CURVE_SEC = DAY_SEC + 3_600;
+
+/**
+ * THE LAST DAY OF THE BOOK'S WORTH, AND THE POINT A DAY AGO.
+ *
+ * This was the newest 288 rows once, which at the production tick of 240
+ * seconds is 19.2 hours — and `chg24` needs a point at or before twenty-four
+ * hours ago (terminal/live.ts, equityDayAgo). "Daily change unavailable" on a
+ * working, funded account was not the agent being new: it was a window bug that
+ * looked like an honest silence. Then it was 900 rows, sixty hours, three
+ * quarters of which nobody draws, and each of which lies on another page of the
+ * longest table there is: the first owner after a quiet hour waited seconds.
+ *
+ * Now it is asked for as what it is. The window hangs on the newest mark, not
+ * on the clock, so an agent that stopped a week ago still has a worth. Where
+ * the rows do not reach the point a day ago (a tick of a minute, a gap) that
+ * one point is asked for by name, and no further back than three days: worth
+ * from a month ago is not what a day has changed.
+ */
+async function readMarks(db: Db, account: string, run: Run, newest: { at: number; mode: string | null }, nowSec: number): Promise<EquityPoint[]> {
+  type Mark = { cash_usdg: number; vault_usdg: number; equity_usdg: number; at: number; mode: string | null };
+  const columns = "cash_usdg, vault_usdg, equity_usdg, at, mode";
+  const marks = (await db
+    .prepare(`SELECT ${columns} FROM equity WHERE agent_id = ?${run.where} AND at > ? ORDER BY at DESC, id DESC LIMIT 900`)
+    .all(account, ...run.args, newest.at - CURVE_SEC)) as Mark[];
+  // ONE SERIES, ONE BOOK. The paper book opens at 1,000 USDG and the funded
+  // one holds what the owner sent, and both write here — so an agent that
+  // practised and then went live had a curve that stepped between two
+  // different books, and `chg24` read the step as a day's performance. An
+  // owner was shown "−$950.17 today" for a book down 2.7 cents.
+  const series = sameBookAsLatest(marks.reverse());
+  const dayAgo = nowSec - DAY_SEC;
+  if (series.length && series[0]!.at > dayAgo) {
+    const book = series[series.length - 1]!.mode ?? null;
+    const before = (await db
+      .prepare(
+        `SELECT ${columns} FROM equity WHERE agent_id = ?${run.where} AND at <= ? AND at > ?${book === null ? "" : " AND mode = ?"}
+          ORDER BY at DESC, id DESC LIMIT 1`,
+      )
+      .get(account, ...run.args, dayAgo, dayAgo - 2 * DAY_SEC, ...(book === null ? [] : [book]))) as Mark | undefined;
+    if (before) series.unshift(before);
+  }
+  return series.map((r) => ({ cash_usdg: r.cash_usdg, vault_usdg: r.vault_usdg, equity_usdg: r.equity_usdg, at: fmtEpoch(r.at) }));
+}
+
+/** What the owner put in, less what they took out, and the pair a return is measured on. */
+async function readCapital(db: Db, account: string, epoch: number | null): Promise<Pick<FeedResponse, "netContributionsUsdg" | "measured" | "contributionsWithheld">> {
+  // The return's newest measured mark is read on its own, not off the tail of
+  // `equity`: a dropped op holds for 26 hours, and the curve is not always that
+  // far back.
+  const [flows, mark] = await Promise.all([
     // EACH MOVEMENT ONCE (distinct-flows.ts): a carry or a log on record twice
     // is one deposit. Rows that contradict each other throw, and both figures
     // stay null — no return — rather than sum them or pick one, and the
@@ -411,84 +498,42 @@ export async function GET(req: Request) {
     // was in the book's cash and missing from what was subtracted from it —
     // the owner's own money published as profit. The equity reads beside it
     // are unchanged.
-    let flows: FlowRecord[] | null = null;
-    try {
-      flows = await readDistinctFlows(db, scope, epoch);
-      const { n, net } = netFlows(flows);
-      netContributionsUsdg = n === 0 ? null : net;
-    } catch (error) {
-      // Flows arrives with a worker migration (null, never zero), or its rows are withheld.
-      if (error instanceof CapitalFlowsWithheld) contributionsWithheld = error.verdict;
-    }
-    try {
-      // The return's pair: the newest measured mark and what was booked by it.
-      // Read on its own, not off the tail of `equity`: a dropped op holds for
-      // 26 hours, and 900 rows is not always that far back.
-      const m = await readMeasuredMark(db, scope, epoch);
-      if (m && flows) {
-        // The same movements, collapsed over the whole run, then cut off at the mark.
-        const { n, net } = netFlows(flows, m.at);
-        measured = { equityUsdg: m.equity, at: fmtEpoch(m.at), netContributionsUsdg: n === 0 ? null : net };
-      }
-    } catch {
-      /* no equity or flows table yet, or withheld flows: nothing measured, and the page says so */
-    }
-    try {
-      // A DELIBERATE CORRECTION: one row per OPERATION (distinctTrades), and
-      // reverted operations as well as landed ones. This summed raw landed
-      // rows, so a redeploy's re-recorded copy of a paid op charged its gas
-      // twice, and a revert, which burns gas too, was never charged at all. It
-      // now counts what the profile and the board charge (readOperationCounts,
-      // gasAt), over the whole run as before.
-      const row = (await db
-        .prepare(
-          `SELECT COALESCE(SUM(t.gas_usdg), 0) AS usdg,
-                  COUNT(CASE WHEN t.gas_wei IS NOT NULL AND t.gas_usdg IS NULL THEN 1 END) AS unpriced
-             FROM ${distinctTrades(`LOWER(t.agent_id) = LOWER(?)${epochWhere}`)}
-            WHERE t.status IN ('landed', 'reverted')`,
-        )
-        .get(scope, ...epochArg)) as { usdg: number; unpriced: number | null } | undefined;
-      gasUsdg = row?.usdg ?? 0;
-      gasUnpricedTrades = row?.unpriced ?? 0;
-    } catch {
-      /* gas_usdg arrives with a worker migration */
-    }
-    // WHAT THE BOOK MAY CLAIM, carried to the one page the owner reads.
-    //
-    // The /you dashboard computed its own P&L inline with no landed-trade guard
-    // and no quality term — a fifth independent copy of the formula. It needs
-    // both of these to route through the shared gate instead.
-    // An older ledger that cannot count it reads 0, which the gate treats as
-    // nothing to measure.
-    const landed = tape.landed ?? 0;
-    let contributionsKnown: boolean | null = null;
-    try {
-      const row = (await db
-        .prepare("SELECT contributions_known FROM agents WHERE smart_account = ?")
-        .get(scope)) as { contributions_known: number | null } | undefined;
-      contributionsKnown =
-        row?.contributions_known === null || row?.contributions_known === undefined
-          ? null
-          : Number(row.contributions_known) === 1;
-    } catch {
-      /* the column arrives with a worker migration; unknown until it does */
-    }
-    return NextResponse.json({
-      source: "sqlite",
-      ...(isHostedMode() ? { tenant } : {}),
-      events,
-      equity,
-      positions,
-      trades,
-      financials,
-      agent: await identityOf(name, tenant),
-      netContributionsUsdg,
-      measured,
-      contributionsWithheld,
-      gasUsdg,
-      gasUnpricedTrades,
-      landed,
-      contributionsKnown,
-    } satisfies FeedResponse);
-  }, "spot");
+    orNotYet(readDistinctFlows(db, account, epoch), null).catch((error: unknown) => {
+      if (error instanceof CapitalFlowsWithheld) return error;
+      throw error;
+    }),
+    orNotYet(readMeasuredMark(db, account, epoch), null),
+  ]);
+  if (flows instanceof CapitalFlowsWithheld) return { netContributionsUsdg: null, measured: null, contributionsWithheld: flows.verdict };
+  // Flows arrives with a worker migration: null, never zero.
+  if (!flows) return { netContributionsUsdg: null, measured: null, contributionsWithheld: null };
+  const all = netFlows(flows);
+  // The same movements, collapsed over the whole run, then cut off at the mark.
+  const by = mark ? netFlows(flows, mark.at) : null;
+  return {
+    netContributionsUsdg: all.n === 0 ? null : all.net,
+    measured: mark && by ? { equityUsdg: mark.equity, at: fmtEpoch(mark.at), netContributionsUsdg: by.n === 0 ? null : by.net } : null,
+    contributionsWithheld: null,
+  };
+}
+
+/**
+ * A DELIBERATE CORRECTION: one row per OPERATION (distinctTrades), and
+ * reverted operations as well as landed ones. This summed raw landed rows, so
+ * a redeploy's re-recorded copy of a paid op charged its gas twice, and a
+ * revert, which burns gas too, was never charged at all. It now counts what
+ * the profile and the board charge (readOperationCounts, gasAt), over the
+ * whole run as before.
+ */
+async function readGas(db: Db, account: string, run: Run): Promise<Pick<FeedResponse, "gasUsdg" | "gasUnpricedTrades">> {
+  const row = (await orNotYet(db
+    .prepare(
+      `SELECT COALESCE(SUM(t.gas_usdg), 0) AS usdg,
+              COUNT(CASE WHEN t.gas_wei IS NOT NULL AND t.gas_usdg IS NULL THEN 1 END) AS unpriced
+         FROM ${distinctTrades(`LOWER(t.agent_id) = LOWER(?)${run.where}`)}
+        WHERE t.status IN ('landed', 'reverted')`,
+    )
+    .get(account, ...run.args), undefined)) as { usdg: number; unpriced: number | null } | undefined;
+  // gas_usdg arrives with a worker migration; until then nobody added it up.
+  return { gasUsdg: row ? row.usdg ?? 0 : null, gasUnpricedTrades: row ? row.unpriced ?? 0 : null };
 }

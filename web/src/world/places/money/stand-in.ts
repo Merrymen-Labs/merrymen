@@ -27,7 +27,7 @@ export const FEED = { source: "ledger", tenant: ME.toLowerCase(), measured: { eq
 
 type Status = Record<string, unknown>;
 export interface Standing {
-  signedIn?: boolean; hosted?: boolean; failed?: boolean; reading?: boolean;
+  signedIn?: boolean; /** The login's address, where it is not ME. */ as?: string; hosted?: boolean; failed?: boolean; reading?: boolean;
   status?: Status; /** What holds real orders back, in core's word for it. */ rule?: string | null; feed?: Record<string, unknown> | null;
   stopped?: { figures: { book: "live" | "paper" | null; equityUsdg: number | null; equityAt: number | null } } | null | false;
   perpsOnly?: boolean; checking?: boolean; recovery?: Record<string, unknown> | null; equity?: number | null; shell?: Partial<Record<keyof Shell, unknown>>; news?: Partial<News>;
@@ -37,7 +37,7 @@ export const bought = (id: number, usdg: number | null, agoMs: number, status = 
 const LIVE: Status = { exists: true, tenant: ME.toLowerCase(), mode: "live", liveBlocker: null, workerAliveAt: sec(NOW - 20_000), workerStale: false, balances: { ethWei: "1200000000000000", cashUsdg: "11400000", vaultUsdg: "0" }, gasSponsored: false, energy: null, recovery: null, grant: GRANT, spentUsdg: 15, opsToday: 3, pendingUsdg: 0, dayEasesAt: sec(NOW + 5 * 3_600_000) };
 
 export function shellOf(s: Standing = {}): Shell {
-  const signed = s.signedIn !== false, status = signed ? { ...LIVE, ...(s.rule ? { mode: "idle" } : {}), ...s.status } : { exists: false }, account = s.reading || s.failed ? null : { session: { hosted: s.hosted !== false, address: signed ? ME : null }, status };
+  const signed = s.signedIn !== false, status = signed ? { ...LIVE, ...(s.rule ? { mode: "idle" } : {}), ...s.status } : { exists: false }, account = s.reading || s.failed ? null : { session: { hosted: s.hosted !== false, address: signed ? s.as ?? ME : null }, status };
   const g = (status as { grant?: { expiresAt: number; grantedAt: number } }).grant, feedBody = s.feed === undefined ? FEED : s.feed && { ...FEED, ...s.feed };
   const autonomy = autonomyOf({ mode: ((status as { mode?: "live" | "paper" | null }).mode ?? null), liveBlocker: s.rule ?? null, expired: !!g && g.expiresAt * 1000 <= NOW });
   const stopped = s.stopped === undefined || s.stopped === false ? null : { name: "Robin", slug: "robin", stored: true, restart: { href: "/create", label: "Start it again" }, profile: "/a/robin" };

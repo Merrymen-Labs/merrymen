@@ -27,9 +27,6 @@ const ZERO: Partial<Record<LineId, Word>> = { profit: "profit_m", impact: "impac
 /** Yes and no. */
 export function Turn({ id, hint, why, off }: { id: LineId; hint?: ReactNode; off?: boolean; why?: ReactNode }) { const { f, put, busy, say } = useTent(), key = lineOf(id).keys[0]!; return <Flip on={f.v[key] === true} onFlip={(on) => put(key, on)} label={say(`${id}_l` as Word)} hint={hint} disabled={busy || off} why={off ? why : undefined} />; }
 
-/** One of a few. */
-export function OneOf({ id, value, options, onPick }: { id: LineId; value: string; options: readonly { id: string; label: ReactNode; hint?: ReactNode; disabled?: boolean; why?: ReactNode }[]; onPick?: (id: string) => void }) { const { put, busy, say } = useTent(), list = useMemo(() => [...options], [options.map((o) => `${o.id}${String(o.label)}${String(o.hint)}`).join()]); return <Pegs options={list} value={value} label={say(`${id}_n` as Word)} disabled={busy} onPick={onPick ?? ((v) => put(lineOf(id).keys[0]!, v))} />; }
-
 /** An address of a contract, or nothing: the default is then used. */
 export function ContractLine({ id }: { id: LineId }) { const { form, f, put, busy, say } = useTent(), key = lineOf(id).keys[0]!, text = String((form.draft as Record<string, unknown>)[key] ?? f.v[key] ?? ""), wrong = text !== "" && !/^0x[0-9a-fA-F]{40}$/.test(text.trim()); return <Quill value={text} onChange={(t) => put(key, t.trim())} label={say(`${id}_n` as Word)} quiet placeholder={say("address_ph")} max={42} autoComplete="off" disabled={busy} error={wrong ? say("address_bad") : undefined} />; }
 

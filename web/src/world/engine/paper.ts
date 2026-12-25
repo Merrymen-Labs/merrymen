@@ -6,11 +6,12 @@
  * All of it shares the people's light, so a lamp or an evening changes everything at once.
  */
 import {
-  BackSide, BufferAttribute, CanvasTexture, Color, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, OneFactor, OneMinusSrcAlphaFactor, Points, BufferGeometry, ShaderMaterial, SRGBColorSpace, Vector3, Vector4, ZeroFactor,
+  BackSide, Box3, BufferAttribute, CanvasTexture, Color, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, OneFactor, OneMinusSrcAlphaFactor, Points, BufferGeometry, ShaderMaterial, SRGBColorSpace, Vector3, Vector4, ZeroFactor,
   type Side,
 } from "three";
 import { SHADOW, type Light } from "./ink";
-import { seeded } from "./shape";
+import { roomy } from "./reach";
+import { seeded, tint } from "./shape";
 
 /** Weather and hour, shared by everything painted. */
 export class Air {
@@ -157,14 +158,15 @@ export function foliage(light: Light, air: Air, tufts: Tuft[], o: { seed?: numbe
         vec3 o = c * (0.86 + 0.14 * uLit) + uBackCol * (smoothstep(0.35, 0.8, dot(n, uBack) + (t.r - 0.5) * 0.5) * 0.30 + b) * (0.35 + 0.65 * c) + c * uLampCol * k * (0.5 + 0.5 * max(dot(n, to / max(d, 0.001)), 0.0));
         gl_FragColor = vec4(aired(o, vFar, uFogMost), 1.0); ${OUT} }`,
   });
-  const mesh = new Mesh(g, m); mesh.frustumCulled = false; return mesh;
+  const room = new Box3(), out = 1.1 + (o.size ?? 0.62) * 1.8; for (const t of tufts) room.expandByPoint(d.set(t.x, t.y, t.z).addScalar(t.r * out)).expandByPoint(d.addScalar(t.r * out * -2)); room.expandByScalar(0.15);
+  return roomy(new Mesh(g, m), room);
 }
 
 /** Blades of grass: they lean with the wind, step out of the way of feet, and carry the last light on their tips. */
 export type Blade = { x: number; y: number; z: number; h: number; w: number; root: string | Color; tip: string | Color; /** Which way it leans, and how much of the way: 0 to 1. */ turn?: number; lean?: number };
 export function meadow(light: Light, air: Air, blades: Blade[], o: { fog?: number; bend?: number } = {}) {
-  const r = seeded(11), n = blades.length, at = new Float32Array(n * 3), k = new Float32Array(n * 4), a = new Float32Array(n * 3), b = new Float32Array(n * 3), c = new Color();
-  blades.forEach((q, i) => { at.set([q.x, q.y, q.z], i * 3); k.set([q.h, q.w, q.turn ?? r() * 6.283, q.lean ?? r()], i * 4); c.set(q.root as string).toArray(a, i * 3); c.set(q.tip as string).toArray(b, i * 3); });
+  const r = seeded(11), n = blades.length, at = new Float32Array(n * 3), k = new Float32Array(n * 4), a = new Float32Array(n * 3), b = new Float32Array(n * 3), c = new Color(), room = new Box3(), at0 = new Vector3(); let high = 0;
+  blades.forEach((q, i) => { at.set([q.x, q.y, q.z], i * 3); k.set([q.h, q.w, q.turn ?? r() * 6.283, q.lean ?? r()], i * 4); tint(q.root, c).toArray(a, i * 3); tint(q.tip, c).toArray(b, i * 3); room.expandByPoint(at0.set(q.x, q.y, q.z)); high = Math.max(high, q.h); }); room.expandByScalar(high * 1.6);
   const g = new InstancedBufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array([-0.34, 0, 0, 0.34, 0, 0, -0.5, 0.36, 0, 0.5, 0.36, 0, -0.3, 0.74, 0, 0.3, 0.74, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]);
   g.setAttribute("iAt", new InstancedBufferAttribute(at, 3)); g.setAttribute("iK", new InstancedBufferAttribute(k, 4)); g.setAttribute("iRoot", new InstancedBufferAttribute(a, 3)); g.setAttribute("iTip", new InstancedBufferAttribute(b, 3)); g.instanceCount = n;
   const m = new ShaderMaterial({
@@ -179,7 +181,7 @@ export function meadow(light: Light, air: Air, blades: Blade[], o: { fog?: numbe
       void main(){ float s = mix(0.42, 1.0, sunlit(vS)); vec3 c = mix(vA, vB, smoothstep(0.05, 0.85, vT)); vec3 to = uLamp.xyz - vW; float k = clamp(1.0 - length(to) / uLamp.w, 0.0, 1.0); k *= k;
         vec3 o = c * mix(uShade, vec3(1.0), s) + uBackCol * vT * vT * (0.10 + 0.22 * vG) * s + c * uLampCol * k * (0.35 + 0.65 * vT); gl_FragColor = vec4(aired(o, vFar, uFogMost), 1.0); ${OUT} }`,
   });
-  const mesh = new Mesh(g, m); mesh.frustumCulled = false; return mesh;
+  return roomy(new Mesh(g, m), room);
 }
 
 const LIGHTS = { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor, depthWrite: false, transparent: true } as const;
