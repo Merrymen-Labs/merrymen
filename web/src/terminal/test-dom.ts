@@ -3,6 +3,17 @@ import React, { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 /** Fresh DOM per test, with no network or browser profile. */
+/**
+ * How many sums the browser's own crypto is still working on. Addresses and signatures are worked out beside the loop, and
+ * a slow machine takes longer over them than any number of turns: a page has settled only once this is 0.
+ */
+let sums = 0;
+export const sumsAtWork = () => sums;
+for (const name of ["digest", "importKey", "sign", "verify"] as const) {
+  const real = crypto.subtle[name].bind(crypto.subtle) as (...args: unknown[]) => Promise<unknown>;
+  Object.defineProperty(crypto.subtle, name, { configurable: true, writable: true, value: (...args: unknown[]) => { sums++; return real(...args).finally(() => { sums--; }); } });
+}
+
 export function testDom() {
   const dom = new JSDOM('<div id="root"></div>', { url: "https://app.example.test", pretendToBeVisual: true });
   const originals = new Map<string, PropertyDescriptor | undefined>();

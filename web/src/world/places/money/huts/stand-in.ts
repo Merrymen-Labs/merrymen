@@ -8,7 +8,7 @@ import Module from "node:module";
 import { mock } from "node:test";
 import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { act, createElement as h, useSyncExternalStore, type ComponentType } from "react";
-import { json, testDom } from "@/terminal/test-dom";
+import { json, sumsAtWork, testDom } from "@/terminal/test-dom";
 import { Framed, OwnerIs } from "../../../frame/frame";
 import { NowIs } from "../../../frame/now";
 import { NewsIs } from "../../../frame/show";
@@ -64,7 +64,7 @@ export async function open(at: string, o: Opening = {}) {
   const shown = (more?: Standing) => shellOf({ signedIn: o.signedIn !== false, ...o.standing, ...more, shell: { modeOffered: perps, ...o.standing?.shell, ...more?.shell } }); let shell = shown();
   // A gold word that leads to another page of the huts really goes there: the address decides what is drawn, as in the app.
   let drawn = ""; const where = () => page.dom.window.location.pathname + page.dom.window.location.search, tree = () => { drawn = where(); const u = new URL(drawn, "https://app.example.test"); return h(PathnameContext.Provider, { value: u.pathname }, h(SearchParamsContext.Provider, { value: u.searchParams as never }, h(Framed, { solana, perps, children: h(OwnerIs, { shell, children: h(NewsIs, { value: { missed: 0, moved: null, wanted: null, seen() {} } }, h(NowIs, { value: nowOf(shell, Date.now()) }, h(Huts))) }) }))); };
-  const quiet = () => act(async () => { for (let i = 0; i < 16 || (page.container.querySelector("[aria-busy=true]") && i < 400); i++) await new Promise((r) => setImmediate(r)); }), settle = async () => { await quiet(); if (where() !== drawn) { await page.render(tree()); await quiet(); } };
+  const quiet = () => act(async () => { for (let i = 0, still = 0; still < 16 && i < 20_000; i++) { await new Promise((r) => setImmediate(r)); still = sumsAtWork() || (page.container.querySelector("[aria-busy=true]") && i < 400) ? 0 : still + 1; } }), settle = async () => { await quiet(); if (where() !== drawn) { await page.render(tree()); await quiet(); } };
   await page.render(tree()); await settle();
   const text = () => (page.container.textContent ?? "").replace(/\s+/g, " ").trim(), tidy = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
   const find = (words: string | RegExp) => [...page.container.querySelectorAll<HTMLElement>("button,a,[role=button],[role=checkbox],[role=switch],[role=radio],[role=tab],input[type=checkbox]")].find((e) => [e.getAttribute("aria-label"), e.textContent, (e as HTMLInputElement).labels?.[0]?.textContent].some((t) => (typeof words === "string" ? tidy(t) === words : words.test(tidy(t))))) ?? null;

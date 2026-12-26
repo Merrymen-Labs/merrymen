@@ -16,7 +16,7 @@ import { address, appendTransactionMessageInstructions, compileTransaction, crea
   setTransactionMessageFeePayer, setTransactionMessageLifetimeUsingBlockhash, type Blockhash } from "@solana/kit";
 import { base58Encode, CHAINS, SOLANA_USDG_MINT } from "../../../../packages/core/src/ids";
 import { buildCreateSolanaSessionInstruction, deriveSolanaVaultAddress, SOLANA_VAULT_LOCAL_TEST_PROGRAM } from "../../../../packages/core/src/solana-live";
-import { deferred, json, testDom } from "@/terminal/test-dom";
+import { deferred, json, sumsAtWork, testDom } from "@/terminal/test-dom";
 import type { SolanaDesk } from "./useSolanaDesk";
 
 type Body = Record<string, unknown> | undefined;
@@ -81,14 +81,8 @@ afterEach(async () => { mock.timers.reset(); globalThis.fetch = realFetch; await
 
 function Bare() { now = desk.useSolanaDesk({}); return null; }
 const turn = () => act(async () => { await new Promise((resolve) => setImmediate(resolve)); });
-/** Addresses and signatures are worked out beside the loop, and a slow machine takes longer over it than twelve turns: nothing has settled while one is under way. */
-let working = 0;
-for (const name of ["digest", "importKey", "verify"] as const) {
-  const real = crypto.subtle[name].bind(crypto.subtle) as (...args: unknown[]) => Promise<unknown>;
-  Object.defineProperty(crypto.subtle, name, { configurable: true, value: (...args: unknown[]) => { working++; return real(...args).finally(() => { working--; }); } });
-}
 /** Lets a press finish what it started; the vault's address is worked out outside React's own turns. */
-async function settle() { for (let i = 0, still = 0; still < 12 && i < 3_000; i++) { await turn(); still = working > 0 || (now.busy && i < 300) ? 0 : still + 1; } }
+async function settle() { for (let i = 0, still = 0; still < 12 && i < 3_000; i++) { await turn(); still = sumsAtWork() > 0 || (now.busy && i < 300) ? 0 : still + 1; } }
 const draw = async () => { await ui.render(React.createElement(Bare)); await settle(); };
 const press = async (work: () => void) => { await act(async () => { work(); }); await settle(); };
 /** What was asked of the server besides reading the account. */

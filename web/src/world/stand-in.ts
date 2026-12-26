@@ -11,7 +11,7 @@ import Module from "node:module";
 import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { act, createElement as h, useSyncExternalStore, type ComponentType } from "react";
 import { CASH } from "@merrymen/core";
-import { testDom } from "@/terminal/test-dom";
+import { sumsAtWork, testDom } from "@/terminal/test-dom";
 import { deafnessForTest } from "./kit/calm";
 import { nameOf, tap, typed } from "./kit/test-hand";
 
@@ -83,7 +83,7 @@ export async function open(at: string, server: Server = {}, o: { wide?: boolean;
   /** A page of its own comes a moment after the rest, on a slow machine a long one: a hill with nothing on it has not stopped changing. */
   const bare = () => container.querySelector(".fhill")?.textContent?.trim() === "";
   /** Until every answer is in and the page has stopped changing. */
-  const settle = async () => { const began = performance.now(); for (let i = 0, still = 0, last = ""; i < 600 && still < 5; i++) { await act(async () => { await new Promise((r) => setTimeout(r, i < 30 ? 0 : 5)); }); const is = container.innerHTML; still = is === last && !out && !(bare() && performance.now() - began < 5_000) ? still + 1 : 0; last = is; } };
+  const settle = async () => { const began = performance.now(); for (let i = 0, still = 0, last = ""; i < 600 && still < 5; i++) { await act(async () => { await new Promise((r) => setTimeout(r, i < 30 ? 0 : 5)); }); const is = container.innerHTML; still = is === last && !out && !sumsAtWork() && !(bare() && performance.now() - began < 5_000) ? still + 1 : 0; last = is; } };
   await page.render(h(Routed)); await settle();
   const plain = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim(), text = (inside = "") => plain((inside ? container.querySelector(inside) : container)?.textContent);
   const find = (words: string | RegExp) => [...container.querySelectorAll<HTMLElement>("button,a,[role=button],[role=checkbox],[role=switch],[role=radio]")].find((e) => [e.getAttribute("aria-label"), e.textContent].some((t) => { const s = plain(t); return typeof words === "string" ? s === words : words.test(s); })) ?? null;

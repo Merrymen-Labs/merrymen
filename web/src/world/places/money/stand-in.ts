@@ -8,7 +8,7 @@ import { privy } from "./stand-in-privy";
 import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { act, createElement as h, type ComponentType } from "react";
 import { autonomyOf, CASH } from "@merrymen/core";
-import { testDom } from "@/terminal/test-dom";
+import { sumsAtWork, testDom } from "@/terminal/test-dom";
 import { Framed, OwnerIs } from "../../frame/frame";
 import { NowIs, type Now } from "../../frame/now";
 import { NewsIs, type News } from "../../frame/show";
@@ -88,4 +88,4 @@ export async function open(at: string, standing: Standing = {}, o: { wide?: bool
   };
 }
 const safe = (s: string): unknown => { try { return JSON.parse(s); } catch { return s; } };
-export const settle = (turns = 4) => act(async () => { for (let i = 0; i < turns; i++) await new Promise((r) => setTimeout(r, 0)); });
+export const settle = (turns = 4) => act(async () => { for (let i = 0; i < turns || (sumsAtWork() && i < 5_000); i++) await new Promise((r) => setTimeout(r, 0)); });
