@@ -38,6 +38,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { merrymenHome } from "./home";
+import { connectPgClient, keptPgClient, type PgClientLike, type PgConnect } from "./pg-kept";
 
 /**
  * The two kinds, closed.
@@ -145,40 +146,26 @@ export class FileImageStore implements ImageStore {
 
 // ── postgres backend ─────────────────────────────────────────────────────────
 
-interface PgClientLike {
-  query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
-}
-
+/** On one connection that is replaced when it dies (pg-kept.ts). */
 export class PgImageStore implements ImageStore {
-  private ready: Promise<PgClientLike> | null = null;
-  constructor(private url: string) {}
-  private async client(): Promise<PgClientLike> {
-    if (!this.ready) {
-      this.ready = (async () => {
-        // @ts-expect-error pg has no types here (runtime-only); webpackIgnore stops the bundler resolving it
-        const pg = (await import(/* webpackIgnore: true */ "pg")) as unknown as {
-          Client: new (c: { connectionString: string }) => PgClientLike & { connect(): Promise<void> };
-        };
-        const c = new pg.Client({ connectionString: this.url });
-        await c.connect();
-        await c.query(
-          // The CHECK is the same closed union as the TypeScript one. Two
-          // spellings of one rule, and the database's copy is the one that
-          // survives a caller that skipped the type.
-          `CREATE TABLE IF NOT EXISTS agent_image (
-             tenant TEXT NOT NULL,
-             kind TEXT NOT NULL CHECK (kind IN ('avatar', 'banner')),
-             bytes BYTEA NOT NULL,
-             content_type TEXT NOT NULL,
-             sha256 TEXT NOT NULL,
-             updated_at BIGINT NOT NULL,
-             PRIMARY KEY (tenant, kind)
-           )`,
-        );
-        return c;
-      })();
-    }
-    return this.ready;
+  private readonly client: () => Promise<PgClientLike>;
+  constructor(url: string, connect: PgConnect = connectPgClient) {
+    this.client = keptPgClient(() => connect(url), async (c) => {
+      await c.query(
+        // The CHECK is the same closed union as the TypeScript one. Two
+        // spellings of one rule, and the database's copy is the one that
+        // survives a caller that skipped the type.
+        `CREATE TABLE IF NOT EXISTS agent_image (
+           tenant TEXT NOT NULL,
+           kind TEXT NOT NULL CHECK (kind IN ('avatar', 'banner')),
+           bytes BYTEA NOT NULL,
+           content_type TEXT NOT NULL,
+           sha256 TEXT NOT NULL,
+           updated_at BIGINT NOT NULL,
+           PRIMARY KEY (tenant, kind)
+         )`,
+      );
+    });
   }
   async get(tenant: `0x${string}`, kind: ImageKind): Promise<StoredImage | null> {
     const c = await this.client();

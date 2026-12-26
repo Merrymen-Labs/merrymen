@@ -70,13 +70,15 @@ export async function installKeyRecorded(deps: KeyInstallAccounting & {
    * while this install was being estimated and signed.
    */
   beforeBroadcast?(): void;
+  /** May the account pay for it itself, when the sponsor refuses? Set when a sale waits for this key (executor.ts ExecuteHooks.ownGas). */
+  ownGas?(refused: SponsorRefused): void;
 }, agentId: string, executor: AgentExecutor): Promise<boolean> {
   let recorded = false;
   let settled = false;
   let landed = false;
   let said = "failed before anything was sent";
   try {
-    const exec = await executor.installKey({ onSubmitted: async (hash, op) => {
+    const exec = await executor.installKey({ ...(deps.ownGas ? { ownGas: deps.ownGas } : {}), onSubmitted: async (hash, op) => {
       deps.beforeBroadcast?.();
       recorded = await deps.addTrade({
         agent_id: agentId, kind: KEY_INSTALL_KIND, target: CASH.USDG, amount_usdg: 0,
@@ -98,7 +100,7 @@ export async function installKeyRecorded(deps: KeyInstallAccounting & {
     if (e instanceof GasRefused) {
       said = `refused before signing (${e.rule})`;
       await deps.event("warn", `couldn't install this key's permissions on their own either — nothing was signed: ${msg.slice(0, 300)}. ` +
-        `If this repeats, re-sign at /grant with fewer custom tokens or capabilities.`);
+        `If this repeats, re-sign at /grant with fewer of the coins you added yourself (/settings#token).`);
       return landed;
     }
     if (e instanceof NotRecorded || e instanceof SponsorRefused) {

@@ -310,7 +310,7 @@ internal val BLOCKER_ADVICE: Map<String, BlockerAdvice> = mapOf(
     funding = true, resign = false, fault = true,
   ),
   "dead-policy" to BlockerAdvice(
-    "This agent's trading permission was signed before a fix and cannot reach the chain. Funding alone cannot fix it. Renew it on the wallet page; revoking the old permissions requires network fees.",
+    "This agent's trading permission was signed before a fix and cannot reach the chain. Funding alone cannot fix it. Renew it on the permission page (/grant); revoking the old permissions requires network fees.",
     funding = false, resign = true, fault = true,
   ),
   "wrong-chain" to BlockerAdvice(
@@ -318,7 +318,7 @@ internal val BLOCKER_ADVICE: Map<String, BlockerAdvice> = mapOf(
     funding = false, resign = true, fault = true,
   ),
   "grant-too-wide" to BlockerAdvice(
-    "This agent's permission set is too large to install on-chain, so its first operation can never be signed. Renew it on the web wallet page — a new signature there seals a narrower permission set that usually fits; if it is still too large, drop a token or venue. Funding alone cannot fix the oversized permission; revoking it requires network fees.",
+    "This agent's permission set is too large to install on-chain, so its first operation can never be signed. Renew it on the web, on the permission page (/grant) — a new signature there seals a narrower permission set that usually fits; if it is still too large, take out coins you added yourself (/settings#token). Funding alone cannot fix the oversized permission; revoking it requires network fees.",
     funding = false, resign = true, fault = true,
   ),
   "not-armed" to BlockerAdvice(
@@ -326,7 +326,7 @@ internal val BLOCKER_ADVICE: Map<String, BlockerAdvice> = mapOf(
     funding = false, resign = false, fault = false,
   ),
   "live-not-enabled" to BlockerAdvice(
-    "Live trading is off, so this agent places no real orders. Nothing is wrong and nothing needs sending. Turn on Live trading in Settings when you want it to trade your real funds.",
+    "Live trading is off, so this agent places no real orders. Nothing is wrong and nothing needs sending. Turn on “Trade with real money” in Settings → Real money when you want it to trade your real funds.",
     funding = false, resign = false, fault = false,
   ),
   "real-trading-not-open" to BlockerAdvice(

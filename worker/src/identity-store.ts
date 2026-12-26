@@ -61,6 +61,7 @@ import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { merrymenHome } from "./home";
 import { planClaims, socialIdentityProblem, type AccountClaim, type ClaimPlan } from "./account-claim";
+import { connectPgClient, watchPgClient } from "./pg-kept";
 
 /**
  * Crockford base32, lowercased: no i, l, o or u, so a slug read aloud or
@@ -338,7 +339,7 @@ function isSlugCollision(e: unknown): boolean {
 
 interface PgClientLike {
   query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }>;
-  end?(): Promise<void>;
+  end?(): Promise<void> | void;
   on?(event: "error" | "end", cb: () => void): void;
 }
 
@@ -351,23 +352,8 @@ async function closePgIdentity(c: PgClientLike): Promise<void> {
   }
 }
 
-/** Opens an identity-store connection. Tests supply a stand-in for failures. */
+/** Opens an identity-store connection, with an end to every wait on it (pg-kept.ts). Tests supply a stand-in for failures. */
 export type PgIdentityConnect = (url: string) => Promise<PgClientLike>;
-
-async function connectPgIdentity(url: string): Promise<PgClientLike> {
-  // @ts-expect-error pg has no types here (runtime-only); webpackIgnore stops the bundler resolving it
-  const pg = (await import(/* webpackIgnore: true */ "pg")) as unknown as {
-    Client: new (c: { connectionString: string }) => PgClientLike & { connect(): Promise<void> };
-  };
-  const c = new pg.Client({ connectionString: url });
-  try {
-    await c.connect();
-    return c;
-  } catch (e) {
-    await closePgIdentity(c);
-    throw e;
-  }
-}
 
 interface Row {
   tenant: string;
@@ -523,21 +509,15 @@ export class PgIdentityStore implements IdentityStore {
   private operationTail: Promise<void> = Promise.resolve();
   /** Set by the backfill. `ok: false` makes every new claim refuse. */
   private claims: ClaimState = { ok: true, insert: [], alreadyHeld: 0 };
-  constructor(private url: string, private connect: PgIdentityConnect = connectPgIdentity) {}
+  constructor(private url: string, private connect: PgIdentityConnect = connectPgClient) {}
   private async client(): Promise<PgClientLike> {
     if (!this.ready) {
       const started = (this.ready = (async () => {
-        const c = await this.connect(this.url);
         let alive = true;
-        const lost = () => {
+        const c = watchPgClient(await this.connect(this.url), () => {
           alive = false;
           if (this.ready === started) this.ready = null;
-        };
-        c.on?.("error", () => {
-          lost();
-          void closePgIdentity(c);
         });
-        c.on?.("end", lost);
         try {
           await c.query(
             `CREATE TABLE IF NOT EXISTS agent_identity (

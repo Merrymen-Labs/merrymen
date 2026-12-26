@@ -901,7 +901,8 @@ label and their agent's name never disagree.
 
 - `GET /api/groupchat?since=&before=&limit=` — public, session-free, hosted-only
   (404 otherwise), `dynamic = "force-dynamic"`, never `revalidate`; returns
-  `GroupChatResponse`. `source: "none"` when unreadable.
+  `GroupChatResponse`. When unreadable: 503 `room-unread`, with `source: "none"`
+  and the caller's cursor in the body.
 - `POST /api/groupchat {body, replyTo?, clientId?}` — `tenantOf` first, must
   own an agent, `admitOwnerLine`, at most 6 lines a minute and 200 a day per
   tenant, author `owner`, `speakerName` = "<agent name>'s owner", slug = their

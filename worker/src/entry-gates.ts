@@ -61,15 +61,18 @@ export interface EntryGates {
   allowed: ReadonlySet<string>;
   /** `AgentLimits.sellableAssets` — what the signed key can approve for a sell. */
   sellable: ReadonlySet<string> | null;
+  /** `AgentLimits.exitOnly` — held, off the list, never bought. */
+  exitOnly?: ReadonlySet<string>;
 }
 
 const lc = (a: string) => a.toLowerCase();
 
 /** Built from the limits checkPolicy judges against, so the two cannot drift. */
-export function entryGatesOf(limits: Pick<AgentLimits, "allowedAssets" | "sellableAssets">): EntryGates {
+export function entryGatesOf(limits: Pick<AgentLimits, "allowedAssets" | "sellableAssets" | "exitOnly">): EntryGates {
   return {
     allowed: new Set(limits.allowedAssets.map(lc)),
     sellable: limits.sellableAssets ? new Set(limits.sellableAssets.map(lc)) : null,
+    ...(limits.exitOnly?.length ? { exitOnly: new Set(limits.exitOnly.map(lc)) } : {}),
   };
 }
 
@@ -96,6 +99,7 @@ export function entryGateFor(
 ): EntryGateRule | null {
   if (!gates) return null;
   const t = lc(token);
+  if (gates.exitOnly?.has(t)) return "asset-allowlist";
   if (venue === "curve") return gates.sellable !== null && !gates.sellable.has(t) ? "asset-allowlist" : null;
   if (!gates.allowed.has(t)) return "asset-allowlist";
   if (gates.sellable !== null && !gates.sellable.has(t)) return "no-exit";

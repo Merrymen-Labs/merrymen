@@ -17,8 +17,9 @@
  * Kept as a route because it is a public read-only surface other things can
  * poll, and because removing it would break anything already pointed at it.
  */
-import { NextResponse } from "next/server";
 import { readTheses, type FeedThesis } from "@/lib/read-theses";
+import type { Shared } from "@/lib/shared-answer";
+import { sharedJson } from "@/lib/shared-json";
 import { THESES_CACHE_CONTROL, thesesMemo } from "@/lib/theses-memo";
 import { walletNotSupported } from "@/lib/route-guard";
 
@@ -63,16 +64,48 @@ export interface ThesesResponse {
  * it used to ask once a minute. Sharing the read is safe for exactly the reason
  * the caching above is: the answer has no caller in it.
  */
-const theses = thesesMemo(() => readTheses());
-const activity = thesesMemo(() => readTheses({ figures: false }));
+const theses = thesesMemo(() => readTheses()).shared;
+const activity = thesesMemo(async () => ({ ...(await readTheses({ figures: false })), figuresIncluded: false })).shared;
+
+/**
+ * `?real=1`: THE NEWEST REAL TRADES, however long ago, `&limit=` of them and
+ * never more than were read. The feed is one day of everybody, and practice
+ * crowds the few real ones out of it.
+ *
+ * Shared for longer than the feed: a visitor is shown one of them, not a tape,
+ * and where hardly anybody trades the search for them goes far back.
+ */
+const REAL_MOST = 20;
+const REAL_USUAL = 5;
+const REAL_FRESH_MS = 30_000;
+const real = thesesMemo(() => readTheses({ real: true, limit: REAL_MOST }), undefined, REAL_FRESH_MS).shared;
+
+function howMany(asked: string | null): number {
+  return asked !== null && /^[1-9]\d?$/.test(asked) ? Number(asked) : REAL_USUAL;
+}
+
+type Answer = ThesesResponse & { tradesComplete: boolean; figuresIncluded?: boolean };
+/** No reading came back and none is left to stand in: that, and never "nobody said anything". */
+const UNREAD: Answer = { source: "none", theses: [], tradesComplete: false };
+
+async function answerTo(asked: URLSearchParams): Promise<Shared<Answer> & { value: Answer }> {
+  if (asked.get("real") === "1") {
+    const got = await real.get();
+    const all = got.value ?? UNREAD;
+    const newest = all.theses.slice(0, howMany(asked.get("limit")));
+    // Cut to the number asked for is not "these are all there are".
+    return { ...got, value: { ...all, theses: newest, tradesComplete: all.tradesComplete && newest.length === all.theses.length, figuresIncluded: false } };
+  }
+  if (asked.get("view") === "activity") {
+    const got = await activity.get();
+    return { ...got, value: got.value ?? { ...UNREAD, figuresIncluded: false } };
+  }
+  const got = await theses.get();
+  return { ...got, value: got.value ?? UNREAD };
+}
 
 export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
-  const activityOnly = new URL(req.url).searchParams.get("view") === "activity";
-  const r = await (activityOnly ? activity : theses).get();
-  const response = activityOnly ? { ...r, figuresIncluded: false } : r;
-  return NextResponse.json(response satisfies ThesesResponse, {
-    headers: { "Cache-Control": THESES_CACHE_CONTROL },
-  });
+  return sharedJson(await answerTo(new URL(req.url).searchParams), THESES_CACHE_CONTROL);
 }

@@ -295,8 +295,8 @@ function tradeOut(t: ShareTrade, realMoney: boolean): z.infer<typeof SHARE_TRADE
 
 function privacyNote(s: ShareSummary): string {
   if (!s.settingRead) return "Your public-book setting could not be read, so the book is treated as private: no sizes, dollar results or prices, only percentages and counts.";
-  if (s.publicBook) return "Your book is public (Merrymen Settings), so dollar sizes and realized dollars are included.";
-  return "Your book is private, so dollar figures are left out: no sizes, dollar results or prices, only percentages and counts. To include them, make your book public in Merrymen Settings.";
+  if (s.publicBook) return "Your book is public (“Show my dollars” in Settings → Face and name), so dollar sizes and realized dollars are included.";
+  return "Your book is private, so dollar figures are left out: no sizes, dollar results or prices, only percentages and counts. To include them, turn on “Show my dollars” in Settings → Face and name.";
 }
 
 /** For a connection holding social.write: draft_post is registered on it. */

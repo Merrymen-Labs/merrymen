@@ -137,7 +137,7 @@ struct WalletProofScreen: View {
         }
         catch { self.error = error.localizedDescription }
     }
-    /// Mirrors unlinkedNote in web/src/terminal/HolderLink.tsx.
+    /// Mirrors unlinkedNote in web/src/world/logic/useHolderLink.ts.
     static func unlinkedNote(_ reads: String?) -> String {
         switch reads {
         case "login": return "Holder wallet unlinked. Your sign-in wallet is used for your tier."

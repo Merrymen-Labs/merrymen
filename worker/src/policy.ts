@@ -86,6 +86,11 @@ export interface AgentLimits {
   /** Allowed token addresses the agent may hold or trade. */
   allowedAssets: readonly `0x${string}`[];
   /**
+   * Of those, what is still held although the owner's list no longer names it
+   * (held-off-list.ts). It can be sold and never bought.
+   */
+  exitOnly?: readonly string[];
+  /**
    * Token addresses the SIGNED KEY can actually approve for a sell — i.e. what
    * it can get back OUT of. Distinct from allowedAssets, which is only what the
    * owner pointed the agent at.
@@ -905,7 +910,7 @@ function perpRailRefusal(p: PerpPolicyState, limits: AgentLimits): Verdict | nul
         rule: "perp-not-granted",
         detail:
           "the signed permission does not include perpetuals, so nothing can be opened on Lighter for real. " +
-          "There is nothing to sign for this today: the wallet page has no perpetuals option.",
+          "There is nothing to sign for this today: the permission page has no perpetuals option.",
       };
     }
     return null;
@@ -918,7 +923,7 @@ function perpRailRefusal(p: PerpPolicyState, limits: AgentLimits): Verdict | nul
           rule: "perp-live-not-enabled",
           detail:
             "this account trades for real, and real-money perpetuals are not switched on — a live account never " +
-            "runs practice perps beside its real book. Switch them on in Settings, under Perpetuals.",
+            "runs practice perps beside its real book. The app has no switch for them yet.",
         };
       case "perp-not-granted":
         return {
@@ -926,7 +931,7 @@ function perpRailRefusal(p: PerpPolicyState, limits: AgentLimits): Verdict | nul
           rule: "perp-not-granted",
           detail:
             "the signed permission does not include perpetuals, so nothing can be opened on Lighter for real. " +
-            "There is nothing to sign for this today: the wallet page has no perpetuals option.",
+            "There is nothing to sign for this today: the permission page has no perpetuals option.",
         };
       case "perp-venue-unready":
         return {
@@ -965,7 +970,7 @@ function perpRailRefusal(p: PerpPolicyState, limits: AgentLimits): Verdict | nul
   return {
     ok: false,
     rule: "perp-not-enabled",
-    detail: "perpetuals are off for this agent. They are turned on in Settings, under Perpetuals, on the dashboard.",
+    detail: "perpetuals are off for this agent. They are turned on in Settings → Perps.",
   };
 }
 
@@ -1102,7 +1107,7 @@ function checkPerpDeposit(intent: PerpMarginIntent, limits: AgentLimits, state: 
     return {
       ok: false,
       rule: "perp-not-granted",
-      detail: "the signed permission has no deposit to Lighter. There is nothing to sign for this today: the wallet page has no perpetuals option.",
+      detail: "the signed permission has no deposit to Lighter. There is nothing to sign for this today: the permission page has no perpetuals option.",
     };
   }
   const target = (intent as { target?: unknown }).target;
@@ -1172,7 +1177,7 @@ function checkPerpOpen(intent: PerpOrderIntent, limits: AgentLimits, state: Agen
     return {
       ok: false,
       rule: "perp-not-enabled",
-      detail: "perpetuals are off for this agent. They are turned on in Settings, under Perpetuals, on the dashboard.",
+      detail: "perpetuals are off for this agent. They are turned on in Settings → Perps.",
     };
   }
   const rail = perpRailRefusal(p, limits);
@@ -1232,7 +1237,7 @@ function checkPerpOpen(intent: PerpOrderIntent, limits: AgentLimits, state: Agen
     return {
       ok: false,
       rule: "perp-market-not-allowed",
-      detail: `${String(o.market)} is not one of the perpetual markets you allowed in Settings.`,
+      detail: `${String(o.market)} is not one of the perpetual markets you allowed in Settings → Perps.`,
     };
   }
   const m = p.markets.get(o.marketId);
@@ -1685,7 +1690,7 @@ export function checkPolicy(
           rule: "asset-allowlist",
           detail:
             `asset ${unenumerated[0]} is not in the signed grant, so the wall will refuse this ` +
-            `trade. Add it at /settings and re-sign the grant at /grant to cover it.`,
+            `trade. Add it in Settings → What I buy → “A coin by its address” and re-sign the grant at /grant to cover it.`,
         };
       } else if (isClassTrade && unenumerated.length > 1) {
         // A CLASS TRADE MAY LEAVE EXACTLY ONE LEG UN-ENUMERATED — the class
@@ -1748,6 +1753,18 @@ export function checkPolicy(
           `a class trade cannot be judged without the launch feed: its output leg is not in the ` +
           `grant by design, so the curve's provenance is the only thing vouching for it. ` +
           `knownCurves is unreadable, which is not the same as this curve being known.`,
+      };
+    }
+  }
+
+  // WHAT IS ONLY HELD IS ONLY SOLD, at either venue and whoever asks.
+  if ((intent.kind === "swap" || intent.kind === "curve-trade") && limits.exitOnly?.length) {
+    const into = intent.kind === "swap" ? intent.buyToken : intent.assetOut;
+    if (limits.exitOnly.map(lc).includes(lc(into))) {
+      return {
+        ok: false,
+        rule: "asset-allowlist",
+        detail: `${into} is no longer on your list. It is held until it is sold, and no more of it is bought`,
       };
     }
   }
@@ -1887,7 +1904,7 @@ export function checkPolicy(
           rule: "transfer-not-permitted",
           detail:
             "this wall carries no transfer permission — no withdrawal addresses were registered when it was signed. " +
-            "Money leaves by the owner's own signature: Withdraw on the Me page, or `merrymen recover` on your own machine.",
+            "Money leaves by the owner's own signature: “Take money out” under Money in the app, or `merrymen recover` on your own machine.",
         };
       }
       const to = intent.recipient.toLowerCase();

@@ -25,7 +25,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-const WALLET = readFileSync(new URL("./screens/Wallet.tsx", import.meta.url), "utf8");
+/** The settings are read, and every signature made, in the wallet screen's hook. */
+const WALLET = readFileSync(new URL("../world/logic/useSpotGrant.ts", import.meta.url), "utf8");
 
 /**
  * Every optional address this screen can seal into a wall.

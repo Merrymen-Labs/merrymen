@@ -8,6 +8,7 @@ import * as api from "./solana-api";
 import * as auth from "./solana-auth";
 import * as bindings from "./solana-binding-store";
 import { solanaEnabled } from "./solana-enabled";
+import { hereOf } from "@/world/logic/place";
 
 /**
  * SOLANA IS OFF UNTIL A DEPLOYMENT SAYS OTHERWISE.
@@ -104,21 +105,37 @@ describe("the Solana switch", () => {
     }
   });
 
-  it("off: the /solana page is not found; on: it renders the terminal", () => {
+  it("off: the /solana page is not found; on: it opens the app", () => {
     set(undefined);
     assert.throws(() => page(), (error: unknown) => String((error as { digest?: unknown }).digest).includes("404"));
     set("1");
     assert.equal(page(), null);
   });
 
-  it("the terminal shows the network switch only when the server says so", () => {
-    const layout = readFileSync(join(WEB, "app/(app)/layout.tsx"), "utf8");
-    assert.match(layout, /<App\s+solana=\{solanaEnabled\(\)\}\s+perps=\{perpsOffered\(\)\}\s*\/>/);
-    const app = readFileSync(join(WEB, "terminal/App.tsx"), "utf8");
-    assert.match(app, /export function App\(\{ solana = false, perps = false \}/);
-    assert.match(app, /screenForPath\(pathname, solana, perps\)/);
-    assert.match(app, /\{solana && <nav aria-label="Trading networks"/);
-    assert.equal(app.match(/aria-label="Trading networks"/g)?.length, 1, "no second, ungated switch");
+  it("the app has a door to Solana only when the server says so", () => {
+    const read = (file: string) => readFileSync(join(WEB, file), "utf8");
+    assert.match(read("app/(app)/layout.tsx"), /<WorldApp\s+solana=\{solanaEnabled\(\)\}\s+perps=\{perpsOffered\(\)\}\s/);
+    assert.match(read("world/WorldApp.tsx"), /export function WorldApp\(\{ solana = false, perps = false,/);
+    assert.match(read("world/WorldApp.tsx"), /<Framed solana=\{solana\} perps=\{perps\}[ >]/);
+    // The address opens nothing of Solana by itself, and every line that leads to it asks what the server said.
+    assert.match(read("world/logic/useShell.ts"), /screenForPath\(pathname, solana, perps\)/);
+    assert.equal(hereOf("/solana").place, "home");
+    assert.deepEqual([hereOf("/solana", "", "", { solana: true }).place, hereOf("/solana", "", "", { solana: true }).page], ["money", "solana"]);
+    const doors: string[] = [], walk = (dir: string) => {
+      for (const entry of readdirSync(join(WEB, dir), { withFileTypes: true })) {
+        const file = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) walk(file);
+        else if (/\.tsx?$/.test(entry.name) && !/\.test\.|stand-in/.test(entry.name) && /["'`]\/solana["'`]/.test(read(file))) doors.push(file);
+      }
+    };
+    walk("world");
+    // The address table, the hut itself, the line under Money and the thing in Settings, which is left out of its string
+    // of things whole. A new door has to be added here and has to ask.
+    assert.deepEqual(doors.filter((file) => !file.startsWith("world/places/money/huts/")).sort(), ["world/logic/place.ts", "world/places/money/more.tsx", "world/places/settings/lines.tsx", "world/places/settings/tell.ts", "world/places/settings/thing.tsx"]);
+    assert.match(read("world/places/money/more.tsx"), /offered\??\.solana && signed && line\("door", say\("solana"\)/);
+    assert.match(read("world/places/settings/has.ts"), /if \(id === "solana"\) return h\.solana;/);
+    assert.match(read("world/places/settings/front.tsx"), /solana = !!offered\.solana;/);
+    assert.match(read("world/places/settings/front.tsx"), /THING_IDS\.filter\(\(id\) => \(id === "perps" \? perps \|\| came : id === "solana" \? solana : true\)\)/);
   });
 });
 
@@ -212,7 +229,7 @@ describe("Privy's Solana configuration", () => {
     assert.match(accessor, new RegExp(`\\.solanaRpcs\\[([\\w$]+)\\]\\?\\?${defaults}\\?\\.\\[\\1\\]`), "configured RPCs first, then the plugin's defaults");
   });
 
-  it("only the terminal layout turns it on, from the server switch", () => {
+  it("only the app's own layout turns it on, from the server switch", () => {
     assert.match(readFileSync(join(WEB, "app/(app)/layout.tsx"), "utf8"), /<Providers locale=\{locale\} solana=\{solanaEnabled\(\)\}>/);
     const others: string[] = [];
     const walk = (dir: string) => {

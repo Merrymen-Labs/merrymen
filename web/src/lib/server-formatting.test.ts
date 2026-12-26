@@ -30,7 +30,7 @@ import {
  * difference — a flicker, or a warning, on a screen full of money.
  *
  * A COMMON WRONG ANSWER IS "format.ts only runs on the client". It does not.
- * `(app)/layout.tsx` renders `<Providers><App/></Providers>`, `App` carries
+ * `(app)/layout.tsx` renders `<Providers><WorldApp/></Providers>`, `WorldApp` carries
  * `"use client"`, and Next server-renders client components. Every formatter in
  * this app executes on the server on every request.
  *
@@ -46,7 +46,7 @@ import {
  * which is after hydration.
  *
  * Each of those three clauses is pinned below, because each is one edit away
- * from being false: a data prop on `<App/>`, a seeded figure that is 0 rather
+ * from being false: a data prop on `<WorldApp/>`, a seeded figure that is 0 rather
  * than null, or a null check moved below the `Intl` call.
  */
 
@@ -58,16 +58,12 @@ describe("the server tree is handed nothing to format", () => {
     // One prop carrying a balance or a price would be rendered server-side, in
     // whatever locale the server guessed, and then re-rendered on the client in
     // the reader's own. This is the edit that would break everything below it.
-    // Only the explicit Solana and paper-Perps capability booleans are allowed.
-    // Neither carries account data or a figure. Match the complete element so
-    // an added data prop, JSX spread, or substituted value still fails.
-    const layout = read("app/(app)/layout.tsx").replace(
-      /<App\s+solana=\{solanaEnabled\(\)\}\s+perps=\{perpsOffered\(\)\}\s*\/>/,
-      "<App />",
-    );
-    assert.equal(layout.match(/<App\b/g)?.length, 1, "the terminal has exactly one App boundary");
-    assert.match(layout, /<App \/>/, "App may receive only the two server capability flags");
-    assert.ok(!/<App\s+(?!\/)/.test(layout), "an unapproved prop on <App/> would put server data in the tree");
+    // Allowed are the two capability booleans, the book of words in the reader's language,
+    // which kind of machine asks, and whether it came without a login. None of them is a
+    // figure or anybody's data. The whole element is matched, so an added prop, a spread
+    // or another value still fails.
+    const tags = read("app/(app)/layout.tsx").match(/<WorldApp\b[^]*?\/>/g) ?? [];
+    assert.deepEqual(tags, ["<WorldApp solana={solanaEnabled()} perps={perpsOffered()} tongue={await tongueOf(locale)} seen={seen} stranger={stranger} />"], "one app, and nothing else is handed to it");
   });
 
   it("and no route outside that tree formats a figure of its own", () => {

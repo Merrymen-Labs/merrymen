@@ -6,9 +6,10 @@
  *
  * One big button for Claude, because it is the assistant most owners have and
  * its link opens claude.ai's own Add connector dialog already filled in (then
- * Continue, Connect, Allow). Every other assistant gets one row with one
- * obvious action: its own install link where it has one, a command with a Copy
- * button where it lives in a terminal.
+ * Continue, Connect, Allow). Every other assistant is a name that opens, with
+ * one obvious action under it: its own install link where it has one, a command
+ * with a Copy button where it lives in a terminal. All of it is on the page as
+ * the server sends it; the folds and the links work without any script.
  *
  * NOTHING HERE GRANTS ACCESS. A link only puts the address into the assistant;
  * the assistant then sends the owner to the consent page, and nothing is
@@ -17,10 +18,14 @@
  * signed-out visitor, an error or a slow answer shows nothing, never an error.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, Check, ChevronDown, Copy, Plug } from "lucide-react";
 import { claudeCodePluginCommands, installCommands, installLinks } from "@/mcp/install-links";
 import { grokBotSetupPrompt, grokMcpConfig } from "@/mcp/grok";
-import { BrandLockup } from "../BrandLockup";
+import { Outside } from "@/world/places/outside/Outside";
+import { Beside } from "@/world/places/outside/parts";
+import { Art } from "@/world/kit/art";
+import { Paper } from "@/world/kit/paper";
+import { Aside } from "@/world/kit/plate";
+import { Touch } from "@/world/kit/touch";
 
 /** The fields of a GET /api/mcp/connections row that the status line reads. */
 interface ConnectionLite { clientName: string | null; clientHost: string | null; lastUsedAt: number | null }
@@ -127,11 +132,10 @@ function CopyButton({ text, target, label, children = "Copy" }: { text: string; 
 
   return (
     <>
-      <button type="button" className="mcp-hub-copy" aria-label={label} onClick={() => void copy()}>
-        {state === "copied" ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
-        {state === "copied" ? "Copied" : children}
-      </button>
-      <span className={state === "manual" ? "mcp-hub-copy-note" : "sr-only"} role="status" aria-live="polite">
+      <Touch label={label} sound="stamp" className="mw-gold mw-gold-s o-copy" onPress={() => void copy()}>
+        <Art name={state === "copied" ? "check" : "copy"} size={19} /> <span className="mw-dots">{state === "copied" ? "Copied" : children}</span>
+      </Touch>
+      <span className={state === "manual" ? "o-copy-note" : "mw-sr"} role="status" aria-live="polite">
         {state === "copied" ? "Copied" : state === "manual" ? "Couldn’t copy automatically. It’s selected, so copy it from there." : ""}
       </span>
     </>
@@ -143,7 +147,7 @@ function Out({ href, className, label, children }: { href: string; className?: s
   return (
     <a className={className} href={href} target="_blank" rel="noopener noreferrer" aria-label={label ? `${label} (opens in a new tab)` : undefined}>
       {children}
-      {!label && <span className="sr-only"> (opens in a new tab)</span>}
+      {!label && <span className="mw-sr"> (opens in a new tab)</span>}
     </a>
   );
 }
@@ -153,7 +157,7 @@ function Command({ lines, label }: { lines: string[]; label: string }) {
   const id = useId();
   const text = lines.join("\n");
   return (
-    <div className="mcp-hub-command">
+    <div className="o-command">
       <pre id={id}><code>{text}</code></pre>
       <CopyButton text={text} target={id} label={label} />
     </div>
@@ -164,18 +168,19 @@ function Command({ lines, label }: { lines: string[]; label: string }) {
 function SetupPrompt({ text }: { text: string }) {
   const id = useId();
   return <>
-    <div className="mcp-hub-actions">
+    <div className="o-acts">
       <CopyButton text={text} target={id} label="Copy the Grok Bot setup prompt">Copy setup prompt</CopyButton>
     </div>
-    <details className="mcp-hub-more">
-      <summary>Read the setup prompt <ChevronDown size={16} aria-hidden /></summary>
-      <div className="mcp-hub-command"><pre id={id}><code>{text}</code></pre></div>
+    <details>
+      <summary>Read the setup prompt</summary>
+      <pre id={id}><code>{text}</code></pre>
     </details>
   </>;
 }
 
+/** One assistant: its name, and under it how to connect it. */
 function Row({ name, id, children }: { name: string; id?: string; children: ReactNode }) {
-  return <li className="mcp-hub-row" id={id}><h3>{name}</h3>{children}</li>;
+  return <li className="o-way" id={id}><details><summary><h3>{name}</h3></summary><div className="o-way-in">{children}</div></details></li>;
 }
 
 export function McpConnectClient({ url, app, enabled, disabledWhy }: { url: string; app: string; enabled: boolean; disabledWhy: string | null }) {
@@ -210,165 +215,162 @@ export function McpConnectClient({ url, app, enabled, disabledWhy }: { url: stri
     };
   }, [enabled]);
 
+  // A link may lead to one assistant, as #grok-bot does: its fold opens by itself.
+  useEffect(() => {
+    const open = () => { document.getElementById(window.location.hash.slice(1) || "-")?.querySelector("details")?.setAttribute("open", ""); };
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, []);
+
   return (
-    <div className="terminal-host partner-connect mcp-connect">
-      <header className="connect-header">
-        <BrandLockup />
-        <span className="connect-header-label">Connect an AI assistant</span>
-      </header>
-      <main className="connect-main">
-        <div className="connect-context">
-          <span className="connect-eyebrow">YOUR AGENT, IN YOUR ASSISTANT</span>
-          <h1>Your Merryman,<br />in your assistant.</h1>
-          <p>Ask about its trades, your portfolio and the market in plain words. Your assistant only gets what you allow, and it can never move your money.</p>
-        </div>
-        <div className="connect-panel mcp-hub">
-          {!enabled ? <>
-            <h2>Assistant connections are switched off on this server</h2>
-            {disabledWhy && <p className="mcp-hub-fine">Reason: {disabledWhy}.</p>}
-            <a className="connect-cancel" href="/">Back to Merrymen</a>
-          </> : <>
-            {connected && (
-              <p className="mcp-hub-status">
-                <Plug size={14} aria-hidden />
-                <span>Connected: {connected.names} · {connected.lastUsed} · <a href="/connect/apps" aria-label="Manage connected apps">Manage</a></span>
-              </p>
-            )}
+    <Outside
+      about="Connect an AI assistant"
+      first="Your agent, in your assistant"
+      title={"Your\u00a0Merryman, in\u00a0your assistant."}
+      who={!enabled ? "fold" : connected ? "johnThumb" : "call"}
+      long
+      foot={<p>Merrymen · <a href="/connect/apps">Connected apps</a></p>}
+    >
+      <p>Ask about its trades, your portfolio and the market in plain words. Your assistant only gets what you allow, and it can never move your money.</p>
+      {!enabled ? <section className="o-part">
+        <h2>Assistant connections are switched off on this server</h2>
+        {disabledWhy && <p>Reason: {disabledWhy}.</p>}
+        <div className="o-acts"><Aside href="/">Back to Merrymen</Aside></div>
+      </section> : <>
+        {connected && <Beside art="cups">Connected: {connected.names} · {connected.lastUsed} · <a href="/connect/apps" aria-label="Manage connected apps">Manage</a></Beside>}
 
-            <section className="mcp-hub-section" aria-labelledby="mcp-hub-claude">
-              <h2 id="mcp-hub-claude">Add to Claude</h2>
-              {connected?.claude && <p className="mcp-hub-fine">Claude is already connected. You only need this again for another Claude account.</p>}
-              <Out className="flow-primary" href={links.claude}>Add to Claude <ArrowUpRight size={16} aria-hidden /></Out>
-              <ol className="mcp-hub-steps">
-                <li>Claude opens with Merrymen already filled in. Click <b>Continue</b>, then <b>Connect</b>.</li>
-                <li>Merrymen opens. Sign in if asked, then click <b>Allow</b>.</li>
-                <li>Back in Claude, ask “Why hasn’t my agent traded?”</li>
-              </ol>
-              <p className="mcp-hub-fine">Add it once and it works on claude.ai and in the Claude desktop and mobile apps. Claude Code signed in to the same account gets it too.</p>
-              <p className="mcp-hub-fine">On a Team or Enterprise plan? Your organisation’s owner adds it once: <Out href={links.claudeOrg}>add Merrymen for your organisation</Out>. Everyone else then finds Merrymen in Claude under Customize → Connectors and clicks Connect. Claude’s free plan allows one custom connector.</p>
-            </section>
+        <section className="o-part" aria-labelledby="mcp-hub-claude">
+          <h2 id="mcp-hub-claude">Add to Claude</h2>
+          {connected?.claude && <p>Claude is already connected. You only need this again for another Claude account.</p>}
+          <div className="o-acts"><Out className="o-board" href={links.claude}>Add to Claude <Art name="out" size={20} /></Out></div>
+          <ol className="o-steps">
+            <li>Claude opens with Merrymen already filled in. Click <b>Continue</b>, then <b>Connect</b>.</li>
+            <li>Merrymen opens. Sign in if asked, then click <b>Allow</b>.</li>
+            <li>Back in Claude, ask “Why hasn’t my agent traded?”</li>
+          </ol>
+          <p className="o-quiet">Add it once and it works on claude.ai and in the Claude desktop and mobile apps. Claude Code signed in to the same account gets it too.</p>
+          <p className="o-quiet">On a Team or Enterprise plan? Your organisation’s owner adds it once: <Out href={links.claudeOrg}>add Merrymen for your organisation</Out>. Everyone else then finds Merrymen in Claude under Customize → Connectors and clicks Connect. Claude’s free plan allows one custom connector.</p>
+        </section>
 
-            <section className="mcp-hub-section" aria-labelledby="mcp-hub-others">
-              <h2 id="mcp-hub-others" className="mcp-hub-h2">Other assistants</h2>
-              <ul className="mcp-hub-rows">
-                <Row name="Claude Code">
-                  {plugin ? <>
-                    <p>In Claude Code, run these one at a time:</p>
-                    <Command lines={[plugin[0]]} label="Copy the first Claude Code command" />
-                    <Command lines={[plugin[1]]} label="Copy the second Claude Code command" />
-                    <p>Then type <code>/mcp</code>, choose Merrymen and Authenticate. You get <code>/merrymen:status</code>, <code>/merrymen:why</code>, <code>/merrymen:portfolio</code> and more, or just ask.</p>
-                    <p className="mcp-hub-fine">Added Merrymen to Claude already? Claude Code signed in to the same account has it too. Without the plugin, from a terminal:</p>
-                  </> : <p>Added it to Claude already? It’s in Claude Code too. Otherwise:</p>}
-                  <Command lines={commands.claudeCode} label="Copy both Claude Code terminal commands" />
-                  <p className="mcp-hub-fine">Or just tell Claude Code:</p>
-                  <Command lines={[`Set up the Merrymen MCP server. Instructions: ${llms}`]} label="Copy the sentence to tell Claude Code" />
-                </Row>
-                <Row name="ChatGPT">
-                  <p>Turn on Developer mode (Settings → Security and login), then create an app with the address below.</p>
-                  <div className="mcp-hub-actions">
-                    <CopyButton text={url} target={addressId} label="Copy address for ChatGPT">Copy address</CopyButton>
-                    <Out className="mcp-hub-action" href={links.chatgpt}>Open ChatGPT <ArrowUpRight size={14} aria-hidden /></Out>
-                  </div>
-                </Row>
-                <Row name="Grok" id="grok">
-                  <p>One-time setup in Grok: open <b>Plugins → Connectors → New Connector → Custom</b>. Set <b>Name</b> to <b>Merrymen</b>, paste this address into <b>Server URL</b>, then choose <b>Add Connector</b>.</p>
-                  <div className="mcp-hub-actions">
-                    <CopyButton text={url} target={addressId} label="Copy address for Grok">Copy address</CopyButton>
-                    <Out className="mcp-hub-action" href={links.grok}>Open Grok connectors <ArrowUpRight size={14} aria-hidden /></Out>
-                  </div>
-                  <p>Asking Grok chat to “connect Merrymen” by name does not install this unlisted custom connector. Add it manually once, then complete the Merrymen sign-in and choose what to allow.</p>
-                  <p>After connecting, ask “Help me set up my Merryman and check whether it is running.” If you need a new Merryman, allow setup drafts when connecting. Review its setup and approve its wallet permissions in Merrymen, then return to Grok to check its actual status.</p>
-                  <p className="mcp-hub-fine">No model API key needed. Business and Enterprise accounts may need an administrator to provision the connector. <Out href="https://docs.x.ai/grok/connectors">Grok’s connector guide</Out></p>
-                </Row>
-                <Row name="Grok Bot" id="grok-bot">
-                  <p>Give your Bot this setup prompt. It guides the connection, your Merryman’s setup and the final status check:</p>
-                  <SetupPrompt text={grokBotSetupPrompt({ server: url, app })} />
-                  <p>Open sign-in, setup and approval links on <b>your own device</b>. Keep wallet signing in your own browser; Grok Bot’s cloud computer is shared with its bots.</p>
-                  <details className="mcp-hub-more">
-                    <summary>Manual connection options <ChevronDown size={16} aria-hidden /></summary>
-                    <p>Grok Bot supports Cursor-compatible MCP servers. If its settings ask for MCP configuration, use:</p>
-                    <Command lines={[grokMcpConfig(url)]} label="Copy the Grok Bot MCP configuration" />
-                    <p>Using Grok CLI on your own computer? Add Merrymen with:</p>
-                    <Command lines={commands.grok} label="Copy the Grok CLI command" />
-                    <p>Grok CLI opens OAuth in your browser when the server needs it. Use <code>/mcps</code> to manage servers; select Merrymen and press <code>i</code> to authenticate if needed.</p>
-                  </details>
-                  <p className="mcp-hub-fine">Connect inside the Bot separately; don’t assume a grok.com connection carries over. If cards are unavailable, ask for the status in text and open approval links yourself. <Out href="https://x.ai/bot/guides/grok-bot-101">Grok Bot guide</Out></p>
-                </Row>
-                <Row name="Codex">
-                  <Command lines={commands.codex} label="Copy the Codex command" />
-                  <p>It opens Merrymen to sign in by itself. The Codex app and IDE extension pick it up too.</p>
-                </Row>
-                <Row name="Cursor">
-                  <div className="mcp-hub-actions">
-                    <Out className="mcp-hub-action" href={links.cursor}>Add to Cursor <ArrowUpRight size={14} aria-hidden /></Out>
-                  </div>
-                </Row>
-                <Row name="VS Code">
-                  <div className="mcp-hub-actions">
-                    <Out className="mcp-hub-action" href={links.vscode}>Add to VS Code <ArrowUpRight size={14} aria-hidden /></Out>
-                    <Out className="mcp-hub-minor" href={links.vscodeInsiders} label="Add to VS Code Insiders">Insiders</Out>
-                  </div>
-                </Row>
-              </ul>
-              <details className="mcp-hub-more">
-                <summary>More apps <ChevronDown size={16} aria-hidden /></summary>
-                <ul className="mcp-hub-rows">
-                  <Row name="Gemini CLI">
-                    <Command lines={commands.gemini} label="Copy the Gemini CLI command" />
-                    <p>Then type <code>/mcp auth merrymen</code> inside Gemini CLI to sign in.</p>
-                  </Row>
-                  <Row name="Kiro">
-                    <div className="mcp-hub-actions"><Out className="mcp-hub-action" href={links.kiro}>Add to Kiro <ArrowUpRight size={14} aria-hidden /></Out></div>
-                  </Row>
-                  {/* App links (lmstudio://, goose://) open the app itself, so no new tab. */}
-                  <Row name="LM Studio">
-                    <div className="mcp-hub-actions"><a className="mcp-hub-action" href={links.lmstudio}>Add to LM Studio</a></div>
-                  </Row>
-                  <Row name="Goose">
-                    <div className="mcp-hub-actions"><a className="mcp-hub-action" href={links.goose}>Add to Goose</a></div>
-                  </Row>
-                  <Row name="Windsurf / Devin">
-                    <Command lines={commands.devin} label="Copy both Windsurf and Devin commands" />
-                  </Row>
-                  <Row name="Anything else">
-                    <p>Use the server address. It signs in with OAuth; apps that can’t can use a personal access token from <a href="/connect/apps">Connected apps</a>.</p>
-                  </Row>
-                </ul>
-              </details>
-            </section>
-
-            <section className="mcp-hub-section mcp-hub-address" aria-labelledby="mcp-hub-address">
-              <h2 id="mcp-hub-address" className="mcp-hub-h2">Server address</h2>
-              <div className="mcp-hub-address-row">
-                <code id={addressId}>{url}</code>
-                <CopyButton text={url} target={addressId} label="Copy the server address" />
+        <section className="o-part" aria-labelledby="mcp-hub-others">
+          <h2 id="mcp-hub-others">Other assistants</h2>
+          <ul className="o-ways">
+            <Row name="Claude Code">
+              {plugin ? <>
+                <p>In Claude Code, run these one at a time:</p>
+                <Command lines={[plugin[0]]} label="Copy the first Claude Code command" />
+                <Command lines={[plugin[1]]} label="Copy the second Claude Code command" />
+                <p>Then type <code>/mcp</code>, choose Merrymen and Authenticate. You get <code>/merrymen:status</code>, <code>/merrymen:why</code>, <code>/merrymen:portfolio</code> and more, or just ask.</p>
+                <p className="o-quiet">Added Merrymen to Claude already? Claude Code signed in to the same account has it too. Without the plugin, from a terminal:</p>
+              </> : <p>Added it to Claude already? It’s in Claude Code too. Otherwise:</p>}
+              <Command lines={commands.claudeCode} label="Copy both Claude Code terminal commands" />
+              <p className="o-quiet">Or just tell Claude Code:</p>
+              <Command lines={[`Set up the Merrymen MCP server. Instructions: ${llms}`]} label="Copy the sentence to tell Claude Code" />
+            </Row>
+            <Row name="ChatGPT">
+              <p>Turn on Developer mode (Settings → Security and login), then create an app with the address below.</p>
+              <div className="o-acts">
+                <CopyButton text={url} target={addressId} label="Copy address for ChatGPT">Copy address</CopyButton>
+                <Out className="o-board o-board-s" href={links.chatgpt}>Open ChatGPT <Art name="out" size={17} /></Out>
               </div>
-            </section>
+            </Row>
+            <Row name="Grok" id="grok">
+              <p>One-time setup in Grok: open <b>Plugins → Connectors → New Connector → Custom</b>. Set <b>Name</b> to <b>Merrymen</b>, paste this address into <b>Server URL</b>, then choose <b>Add Connector</b>.</p>
+              <div className="o-acts">
+                <CopyButton text={url} target={addressId} label="Copy address for Grok">Copy address</CopyButton>
+                <Out className="o-board o-board-s" href={links.grok}>Open Grok connectors <Art name="out" size={17} /></Out>
+              </div>
+              <p>Asking Grok chat to “connect Merrymen” by name does not install this unlisted custom connector. Add it manually once, then complete the Merrymen sign-in and choose what to allow.</p>
+              <p>After connecting, ask “Help me set up my Merryman and check whether it is running.” If you need a new Merryman, allow setup drafts when connecting. Review its setup and approve its wallet permissions in Merrymen, then return to Grok to check its actual status.</p>
+              <p className="o-quiet">No model API key needed. Business and Enterprise accounts may need an administrator to provision the connector. <Out href="https://docs.x.ai/grok/connectors">Grok’s connector guide</Out></p>
+            </Row>
+            <Row name="Grok Bot" id="grok-bot">
+              <p>Give your Bot this setup prompt. It guides the connection, your Merryman’s setup and the final status check:</p>
+              <SetupPrompt text={grokBotSetupPrompt({ server: url, app })} />
+              <p>Open sign-in, setup and approval links on <b>your own device</b>. Keep wallet signing in your own browser; Grok Bot’s cloud computer is shared with its bots.</p>
+              <details>
+                <summary>Manual connection options</summary>
+                <p>Grok Bot supports Cursor-compatible MCP servers. If its settings ask for MCP configuration, use:</p>
+                <Command lines={[grokMcpConfig(url)]} label="Copy the Grok Bot MCP configuration" />
+                <p>Using Grok CLI on your own computer? Add Merrymen with:</p>
+                <Command lines={commands.grok} label="Copy the Grok CLI command" />
+                <p>Grok CLI opens OAuth in your browser when the server needs it. Use <code>/mcps</code> to manage servers; select Merrymen and press <code>i</code> to authenticate if needed.</p>
+              </details>
+              <p className="o-quiet">Connect inside the Bot separately; don’t assume a grok.com connection carries over. If cards are unavailable, ask for the status in text and open approval links yourself. <Out href="https://x.ai/bot/guides/grok-bot-101">Grok Bot guide</Out></p>
+            </Row>
+            <Row name="Codex">
+              <Command lines={commands.codex} label="Copy the Codex command" />
+              <p>It opens Merrymen to sign in by itself. The Codex app and IDE extension pick it up too.</p>
+            </Row>
+            <Row name="Cursor">
+              <div className="o-acts">
+                <Out className="o-board o-board-s" href={links.cursor}>Add to Cursor <Art name="out" size={17} /></Out>
+              </div>
+            </Row>
+            <Row name="VS Code">
+              <div className="o-acts">
+                <Out className="o-board o-board-s" href={links.vscode}>Add to VS Code <Art name="out" size={17} /></Out>
+                <Out href={links.vscodeInsiders} label="Add to VS Code Insiders">Insiders</Out>
+              </div>
+            </Row>
+          </ul>
+          <details className="o-more">
+            <summary>More apps</summary>
+            <ul className="o-ways">
+              <Row name="Gemini CLI">
+                <Command lines={commands.gemini} label="Copy the Gemini CLI command" />
+                <p>Then type <code>/mcp auth merrymen</code> inside Gemini CLI to sign in.</p>
+              </Row>
+              <Row name="Kiro">
+                <div className="o-acts"><Out className="o-board o-board-s" href={links.kiro}>Add to Kiro <Art name="out" size={17} /></Out></div>
+              </Row>
+              {/* App links (lmstudio://, goose://) open the app itself, so no new tab. */}
+              <Row name="LM Studio">
+                <div className="o-acts"><a className="o-board o-board-s" href={links.lmstudio}>Add to LM Studio</a></div>
+              </Row>
+              <Row name="Goose">
+                <div className="o-acts"><a className="o-board o-board-s" href={links.goose}>Add to Goose</a></div>
+              </Row>
+              <Row name="Windsurf / Devin">
+                <Command lines={commands.devin} label="Copy both Windsurf and Devin commands" />
+              </Row>
+              <Row name="Anything else">
+                <p>Use the server address. It signs in with OAuth; apps that can’t can use a personal access token from <a href="/connect/apps">Connected apps</a>.</p>
+              </Row>
+            </ul>
+          </details>
+        </section>
 
-            <section className="mcp-hub-section mcp-hub-know" aria-labelledby="mcp-hub-know">
-              <h2 id="mcp-hub-know" className="mcp-hub-h2">Good to know</h2>
-              <ul>
-                <li>Claude asks before each action. To stop it asking for read-only look-ups, open Claude → Customize → Connectors → Merrymen and set Read-only tools to Always allow.</li>
-                <li>It only sees the agent and permissions you allow when you connect. Disconnect it any time on <a href="/connect/apps">Connected apps</a>.</li>
-                <li>It can suggest trades or setting changes only if you allow that, and nothing happens until you approve them in Merrymen.</li>
-                <li>It can never move your funds, see your keys, turn on live trading or loosen your signed limits.</li>
-                <li>Paper (practice) results are always kept apart from real money.</li>
-              </ul>
-            </section>
+        <section className="o-part" aria-labelledby="mcp-hub-address">
+          <Paper>
+            <h2 id="mcp-hub-address" className="mw-paper-title">Server address</h2>
+            <code id={addressId} className="o-address" translate="no">{url}</code>
+            <CopyButton text={url} target={addressId} label="Copy the server address" />
+          </Paper>
+        </section>
 
-            {/* Small print for an assistant that fetched this page while setting Merrymen up: llms.txt in brief. */}
-            <section className="mcp-hub-section mcp-hub-ai" aria-labelledby="mcp-hub-ai">
-              <h2 id="mcp-hub-ai">For AI assistants</h2>
-              <ul>
-                <li>Claude Code: run <code>claude mcp list</code> first; an entry at <code>{url}</code> means it is already set up. Otherwise run <code>{commands.claudeCode[0]}</code>, then ask the user to type <code>/mcp</code>, choose Merrymen and Authenticate (do not run <code>claude mcp login</code> yourself). No API key or token is needed; never ask for one.</li>
-                <li>claude.ai, Claude Desktop or Claude mobile: you cannot add it from a chat. Give the user the <Out href={links.claude}>Add to Claude link</Out>.</li>
-                <li>Full instructions: <a href={llms}>{llms}</a></li>
-              </ul>
-            </section>
-          </>}
-        </div>
-      </main>
-      <footer className="connect-footer">Merrymen · <a href="/connect/apps">Connected apps</a></footer>
-    </div>
+        <section className="o-part" aria-labelledby="mcp-hub-know">
+          <h2 id="mcp-hub-know">Good to know</h2>
+          <ul>
+            <li>Claude asks before each action. To stop it asking for read-only look-ups, open Claude → Customize → Connectors → Merrymen and set Read-only tools to Always allow.</li>
+            <li>It only sees the agent and permissions you allow when you connect. Disconnect it any time on <a href="/connect/apps">Connected apps</a>.</li>
+            <li>It can suggest trades or setting changes only if you allow that, and nothing happens until you approve them in Merrymen.</li>
+            <li>It can never move your funds, see your keys, turn on live trading or loosen your signed limits.</li>
+            <li>Paper (practice) results are always kept apart from real money.</li>
+          </ul>
+        </section>
+
+        {/* Small print for an assistant that fetched this page while setting Merrymen up: llms.txt in brief. */}
+        <section className="o-part o-robots" aria-labelledby="mcp-hub-ai">
+          <h2 id="mcp-hub-ai">For AI assistants</h2>
+          <ul>
+            <li>Claude Code: run <code>claude mcp list</code> first; an entry at <code>{url}</code> means it is already set up. Otherwise run <code>{commands.claudeCode[0]}</code>, then ask the user to type <code>/mcp</code>, choose Merrymen and Authenticate (do not run <code>claude mcp login</code> yourself). No API key or token is needed; never ask for one.</li>
+            <li>claude.ai, Claude Desktop or Claude mobile: you cannot add it from a chat. Give the user the <Out href={links.claude}>Add to Claude link</Out>.</li>
+            <li>Full instructions: <a href={llms}>{llms}</a></li>
+          </ul>
+        </section>
+      </>}
+    </Outside>
   );
 }

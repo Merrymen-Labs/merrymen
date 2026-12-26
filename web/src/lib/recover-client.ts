@@ -65,6 +65,8 @@ export interface BrowserWallet {
   chainId: number;
   /** Addresses the grant covers, used as the sweep list. */
   grantTokens?: readonly string[];
+  /** Where the vault for new coins is found: the one a permission names, or the factory that knows it. Absent: nobody looks there. */
+  newCoinVault?: { vault?: string | null; factory?: string | null; /** The tokens its owner was shown there. Only a send asks for them. */ shown?: readonly string[] };
 }
 
 /**
@@ -186,6 +188,7 @@ export async function planFromBrowser(w: BrowserWallet): Promise<BrowserPlan> {
     // fails loudly instead of sweeping a stranger's empty account.
     expectedSmartAccount: w.smartAccount,
     extraTokens: grantExtraTokens(w.grantTokens),
+    newCoinVault: w.newCoinVault,
   })) as RecoverPlan;
   return { ...plan, needsGas: plan.gasWei === 0n };
 }
@@ -212,6 +215,8 @@ export async function sweepFromBrowser(
    * Identity only. The AMOUNT is re-read from the vault before signing.
    */
   approvedClass?: { vault: `0x${string}`; tokens: readonly `0x${string}`[] },
+  /** What its owner was shown in the account, by name. One of them that cannot be read again is named, and the ETH that fetches it stays. */
+  shown?: readonly string[],
 ) {
   // Arms the relay by setting the ticket cookie. Same-origin requests carry it
   // automatically from here, including the ones viem makes inside recoverFunds.
@@ -225,6 +230,8 @@ export async function sweepFromBrowser(
     to,
     expectedSmartAccount: w.smartAccount,
     extraTokens: grantExtraTokens(w.grantTokens),
+    newCoinVault: w.newCoinVault,
+    shown,
     ...(approvedClass
       ? {
           approvedClass: { ...approvedClass, destination: to },

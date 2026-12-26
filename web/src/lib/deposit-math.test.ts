@@ -12,6 +12,7 @@ import {
   reserveFor,
   reserveLine,
   truncateTo,
+  typedAmount,
   usdMicrosOf,
 } from "./deposit-math";
 
@@ -22,6 +23,17 @@ const ETH = 10n ** 18n;
 const SOL = 10n ** 9n;
 
 describe("amounts the owner types", () => {
+  it("reads a comma like the point, because many a keyboard has nothing else", () => {
+    for (const commas of [true, false]) {
+      for (const [text, wei] of [["0,5", ETH / 2n], ["0,05", ETH / 20n], ["0,125", ETH / 8n], [",5", ETH / 2n], ["1,25", (ETH * 5n) / 4n], ["2,", ETH * 2n], ["0.5", ETH / 2n], ["1.5", (ETH * 3n) / 2n]] as const) assert.equal(typedAmount(text, 18, commas), wei, `${text} ${commas}`);
+      for (const text of ["", ",", "1,000.5", "1.000,5", "1,2,3", "-1,5", "0,1234567890123456789"]) assert.equal(typedAmount(text, 18, commas), null, `${text} ${commas}`);
+    }
+  });
+  it("and asks again where a comma could stand for thousands on this page", () => {
+    assert.equal(typedAmount("1,500", 9, false), null); assert.equal(typedAmount("12,345", 9, false), null);
+    assert.equal(typedAmount("1,500", 9, true), 1_500_000_000n, "a page that writes one and a half with a comma means one and a half");
+    assert.equal(typedAmount("1,5000", 9, false), 1_500_000_000n, "nobody writes thousands like that");
+  });
   it("parses decimals exactly into base units", () => {
     assert.equal(parseAmount("1", 18), ETH);
     assert.equal(parseAmount("0.02", 18), 20_000_000_000_000_000n);
@@ -143,13 +155,13 @@ describe("the agent's own gas on Robinhood Chain", () => {
     assert.deepEqual(agentGasOf(null, true), { kind: "sponsored" });
   });
 
-  it("sizes about two dollars of the source asset from the quote's own price, rounded up", () => {
-    // 0.02 ETH priced at $35.921563 → $2 is 0.0011134…, rounded UP to 0.001114 ETH.
+  it("sizes about six dollars of the source asset from the quote's own price, rounded up", () => {
+    // 0.02 ETH priced at $35.921563 → $6 is 0.0033406…, rounded UP to 0.003341 ETH.
     const eth = amountForUsd(base, 20_000_000_000_000_000n, "35.921563");
-    assert.equal(eth, 1_114_000_000_000_000n);
-    // 0.25 SOL priced at $18.639957 → $2 is 0.02682…, rounded UP to 0.0269 SOL.
+    assert.equal(eth, 3_341_000_000_000_000n);
+    // 0.25 SOL priced at $18.639957 → $6 is 0.08047…, rounded UP to 0.0805 SOL.
     const s = amountForUsd(sol, 250_000_000n, "18.639957");
-    assert.equal(s, 26_900_000n);
+    assert.equal(s, 80_500_000n);
     assert.equal(amountForUsd(base, 20_000_000_000_000_000n, null), null);
     assert.equal(amountForUsd(base, 20_000_000_000_000_000n, "0"), null);
     assert.equal(amountForUsd(base, 0n, "35.9"), null);

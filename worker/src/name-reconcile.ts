@@ -99,7 +99,7 @@ export function createNameReconciler(seat: NameSeat) {
       await roster.warn(
         id,
         `Your agent can't be called "${want}": ${named.reason}. It is still called ${seat.getName()} — ` +
-          `choose another name in Settings.`,
+          `choose another name in Settings → Face and name.`,
       );
     }
     return "refused";

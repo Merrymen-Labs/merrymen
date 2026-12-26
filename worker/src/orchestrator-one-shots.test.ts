@@ -47,7 +47,9 @@ describe("every orchestrator one-shot is counted from the commit that adds it", 
     "runHolderClaimsBackfill", "startHistoryRepair", // every boot or pass, on no variable
     "runBuilderPass", "runNewsPass", "startGroupChatPass", "startXPostPass", // every pass, standing features
     "startFleetHeartbeat", // every pass, halted or not, on no variable: the fleet_heartbeat row (fleet-heartbeat.ts)
+    "startFlatPrice", // every pass, a standing feature behind MERRYMEN_PLAN: it reads what was paid for each agent, and is null while that is unset (plan/pass.ts)
     "startFomoPass", // every pass, a standing feature behind its own opt-in (MERRYMEN_FOMO_ENABLED, docs/fomo.md): research only, it places no order
+    "startProving", // once, a standing feature behind MERRYMEN_PROVING: ways of trading on paper, in a process of its own (proving/keeper.ts)
     // MERRYMEN_RESUME_PREVIEW / _APPROVE / _REVOKE: the staged rollout's own admission controls (ledger-resume.ts,
     // docs/fleet-resume.md), idempotent per (tenant, evidence digest) and read every boot like MERRYMEN_FLEET_ROLLOUT.
     // Counted as one-shots, the guard would refuse the very boot that approves the first tenant.

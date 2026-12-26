@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { TrenchBrainReview, TrenchTapeReader, brainNoDecisionNote, fetchTrenchTape, type TrenchBrainOrder, highVolumePools, trenchBrainPersona, trenchScreenReason, trenchBrainSignals, trenchHeat, TRENCH_H1_VOLUME_MIN, HELD_REVIEW_MAX_GAP_MS, NOMINATED_PAGES_MAX, PRIORITY_RETRY_MS, TRENCH_REVIEW_INTERVAL_MS, HoldBackoff, HOLD_BACKOFF, holdReason, isModelHold, materialChange, trenchMaterial, type TrenchMaterial, entryEvidenceBlind, entryMayGoBlind, TRENCH_EVIDENCE_STALE_MS, TRENCH_TAPE_MAX_AGE_MS, TrenchNoticeGate, TRENCH_NOTICE_REPEAT_MS, TRENCH_FEED_DOWN_NOTICE, TRENCH_FEED_OUTAGE_NOTICE, TRENCH_NOTHING_PASSES_NOTICE, trenchDeskNotice, type EarlyLane } from "./trencher-brain";
+import { TrenchBrainReview, TrenchTapeReader, brainNoDecisionNote, fetchTrenchTape, type TrenchBrainOrder, highVolumePools, trenchBrainPersona, trenchScreenReason, trenchBrainSignals, trenchHeat, TRENCH_H1_VOLUME_MIN, HELD_REVIEW_MAX_GAP_MS, NOMINATED_PAGES_MAX, LEAN_COINS_A_MINUTE, PRIORITY_RETRY_MS, TRENCH_REVIEW_INTERVAL_MS, HoldBackoff, HOLD_BACKOFF, holdReason, isModelHold, materialChange, trenchMaterial, type TrenchMaterial, entryEvidenceBlind, entryMayGoBlind, TRENCH_EVIDENCE_STALE_MS, TRENCH_TAPE_MAX_AGE_MS, TrenchNoticeGate, TRENCH_NOTICE_REPEAT_MS, TRENCH_FEED_DOWN_NOTICE, TRENCH_FEED_OUTAGE_NOTICE, TRENCH_NOTHING_PASSES_NOTICE, trenchDeskNotice, type EarlyLane } from "./trencher-brain";
 import { classifyReview } from "./decision-funnel";
 import { chooseFocus } from "./brain-focus";
 import { emptyGeckoBuckets, type GeckoPool } from "./venues/geckoterminal";
@@ -74,6 +74,34 @@ test("fallback feed provenance remains visible without admitting unsafe provider
   assert.deepEqual(result.primaryFailures, ["http-429", "unavailable"]);
   assert.equal(result.pools.length, 1);
   assert.equal(result.observedAt, 1000);
+});
+
+test("on the public index the tape asks for less, lists first and single coins in turn; with the paid one back it asks for all again", async () => {
+  let now = 1_000_000, provider: "coingecko-pro" | "geckoterminal-public" = "geckoterminal-public";
+  let asked: string[] = [];
+  const reader = new TrenchTapeReader(
+    async (feed, opts) => { asked.push(`${feed}:${opts?.page}`); return { failed: false, pools: [], observedAt: now, provider }; }, () => now,
+    async (address) => { asked.push(address.slice(-2)); return address.endsWith("e1") ? { failed: true, pools: [], failure: "http-404" } : { failed: false, pools: [], observedAt: now, provider }; });
+  const coin = (n: number) => `0x${n.toString(16).padStart(40, "0")}`;
+  reader.setNominated([coin(0xa1)]);
+  reader.setEarly([coin(0xe1), coin(0xe2), coin(0xe3)]);
+  const round = async () => { asked = []; now += 60_000; await reader.refresh(); return asked; };
+  assert.equal((await round()).length, 7 + 4, "it learns from the first answer who is answering");
+  const lists = ["trending_pools:1", "pools:1", "new_pools:1", "trending_pools:2"];
+  const seen: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    const r = await round();
+    assert.deepEqual(r.slice(0, 4), lists, "the lists come first");
+    assert.equal(r.length, 4 + LEAN_COINS_A_MINUTE);
+    seen.push(...r.slice(4));
+  }
+  assert.deepEqual(seen, ["a1", "e1", "e2", "e3", "a1", "e1", "e2", "e3"], "every coin has its turn, the one somebody asked for first, and one that cannot be read takes nobody else's");
+  // A fresh nomination is read by itself, and by the same measure.
+  asked = []; await reader.refreshEarly();
+  assert.ok(asked.length <= LEAN_COINS_A_MINUTE);
+  provider = "coingecko-pro";
+  assert.equal((await round()).length, 6, "the first answer of the paid one");
+  assert.equal((await round()).length, 7 + 4);
 });
 
 test("Brain receives short-window momentum and depth in dollars without fabricating missing measurements", () => {
@@ -378,6 +406,32 @@ test("the hint picks the ENTRY candidate only: an overdue held position still wi
     alternate: { lastReviewedAtMs: new Map(), nowMs: 1_000_000, maxGapMs: HELD_REVIEW_MAX_GAP_MS },
   });
   assert.equal(focus?.symbol, "HELD", "never reviewed counts as overdue, and overdue wins");
+});
+
+test("a review that ends in a buy says so at once, while its minute runs; a hold does not", async () => {
+  let now = 1000, told = 0;
+  const review = new TrenchBrainReview(() => now);
+  review.onDecided = () => { told += 1; assert.equal(review.waiting(), true); };
+  assert.equal(review.waiting(), false);
+  review.launch("live", input, TOKEN, async () => { now += 6_000; return answer(); }, () => {});
+  await setImmediate();
+  assert.deepEqual([told, review.waiting()], [1, true]);
+  now += 54_001;
+  assert.equal(review.waiting(), false, "a minute after the question it counts no longer, and nothing is woken for it");
+  review.launch("live", input, ROUTER, async () => { const no = answer(); (no as { result: { decision: { action: string } } }).result.decision.action = "hold"; return no; }, () => {});
+  await setImmediate();
+  assert.deepEqual([told, review.waiting()], [1, false]);
+  now += 30_000;
+  review.onDecided = () => { told += 1; throw new Error("nobody listens"); };
+  review.launch("live", input, TOKEN, async () => answer(), () => {});
+  await setImmediate();
+  assert.equal(told, 2);
+  now += 30_000;
+  review.launch("live", input, TOKEN, async () => answer(), () => {});
+  await setImmediate();
+  assert.equal(told, 3, "and whoever fails to listen stops no later review");
+  assert.ok(review.take("MEME", TOKEN, 1_000_000n, 5));
+  assert.equal(review.waiting(), false, "used once");
 });
 
 test("reset says whether the context changed; a dropped order names its decision", async () => {

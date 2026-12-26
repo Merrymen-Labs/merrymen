@@ -3,31 +3,17 @@
  * return (paper included), then the rows with none to show.
  *
  * With no live return ranked (every live book waiting on its gas cost), the
- * board used to keep the server's order, live books first, and the Home
- * preview's five rows showed no figure while the paper books' returns sat
- * further down. These tests read agents through the real wire mapping, as the
- * app does, and render the real board for the preview.
+ * board used to keep the server's order, live books first, and the first rows
+ * showed no figure while the paper books' returns sat further down. These tests
+ * read agents through the real wire mapping, as the app does. The page that is
+ * drawn from this order is read in world/places/agents/ranking.test.ts.
  */
 import assert from "node:assert/strict";
-import { before, test } from "node:test";
-import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { JSDOM } from "jsdom";
-import { loadLive, pctBps, type LiveAgent } from "./live";
+import { test } from "node:test";
+import { loadLive, type LiveAgent } from "./live";
 import type { AgentPerformance } from "./agent-performance";
 import { boardOrder } from "./board-order";
 
-(globalThis as unknown as { React: typeof React }).React = React;
-let Board: typeof import("./screens/Board").Board;
-
-before(async () => {
-  const boot = new JSDOM("<!doctype html><p></p>");
-  Object.assign(globalThis, { window: boot.window, document: boot.window.document });
-  ({ Board } = await import("./screens/Board"));
-  Reflect.deleteProperty(globalThis, "window"); Reflect.deleteProperty(globalThis, "document"); boot.window.close();
-});
-
-const noop = () => {};
 const NOW = Math.floor(Date.now() / 1000);
 const performance = (over: Partial<AgentPerformance> = {}): AgentPerformance => ({
   book: "live", equityUsdg: 1125, equityAt: NOW - 60, pnlUsdg: 125,
@@ -99,19 +85,4 @@ test("a book that never traded is not sorted as a flat 0.0% among books that tra
   const agents = await read([quiet("Quiet"), paper("Down", -3), paper("Even", 0)]);
   // "Even" traded and broke even: a figure. "Quiet" never traded: No trades yet, after every figure, even a loss.
   assert.deepEqual(names(agents), ["Even", "Down", "Quiet"]);
-});
-
-test("the Home preview's five rows show the paper returns, unnumbered, beside their Paper label", async () => {
-  const agents = await read([
-    gasPending("Shogun"), gasPending("SirSendIt"), gasPending("Vector"), gasPending("Johnny"),
-    quiet("Bullet"), paper("Replyarcweb", 10), paper("Wills", 4.6), paper("Guillermo", -5),
-  ]);
-  const doc = new JSDOM(renderToStaticMarkup(React.createElement(Board, {
-    agents, preview: true, theses: [], mine: null, onProfile: noop, onDesk: noop,
-  }))).window.document;
-  const rows = [...doc.querySelectorAll(".rank")];
-  assert.equal(rows.length, 5, "the preview shows five rows");
-  assert.deepEqual(rows.slice(0, 3).map((r) => r.querySelector(".chg")!.textContent), [pctBps(10), pctBps(4.6), pctBps(-5)]);
-  assert.deepEqual(rows.slice(0, 3).map((r) => r.querySelector(".n")!.textContent), ["—", "—", "—"], "paper returns stay outside the ranking");
-  assert.ok(rows.slice(0, 3).every((r) => /Paper/.test(r.textContent!)), "each says it is a paper book");
 });

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { keccak256, type PublicClient } from "viem";
 import { CASH, UNISWAP, GRANT_TRENCHER, MERRYMEN_TOKEN, type StoredGrant } from "../../packages/core/src/index";
-import { EARLY_VERIFY_MAX, NOMINATED_VERIFY_MAX, discoverTrencherUniverse, regularEntryPools } from "./trencher-discovery";
+import { EARLY_VERIFY_MAX, NOMINATED_VERIFY_MAX, THRIFT_VERIFY_MAX, discoverTrencherUniverse, regularEntryPools } from "./trencher-discovery";
+import { THRIFT } from "./thrift";
 import { earlyEntryPools } from "./early-candidates";
 import { emptyGeckoBuckets, type GeckoPool } from "./venues/geckoterminal";
 
@@ -183,6 +184,31 @@ test("fresh-project preference chooses from screened pools and still verifies ca
     const result = await discoverTrencherUniverse(c.client, grant, [...tape.slice(0, 24), bad], { nowSec, focus: "new-projects" });
     assert.ok(!result.qualified.some(p => p.tokenAddress === fresh.tokenAddress));
   }
+});
+
+test("with the savings on, pools beyond the slice that look cheap and old enough are read too, the deepest first", async (t) => {
+  const prior = process.env.TRENCHER_FACTORY_CODE_HASH;
+  process.env.TRENCHER_FACTORY_CODE_HASH = keccak256("0x6000");
+  t.after(() => { if (prior === undefined) delete process.env.TRENCHER_FACTORY_CODE_HASH; else process.env.TRENCHER_FACTORY_CODE_HASH = prior; });
+  const nowSec = 1_800_000_000, DAY = 86_400;
+  const tape = ranked(20 + 3 + THRIFT_VERIFY_MAX + 2).map((p, i) => ({ ...p, name: `C${i} / USDG 0.3%`, createdAt: nowSec - 8 * DAY, reserveUsd: 1_000 * (i + 1) }) as GeckoPool);
+  Object.assign(tape[20]!, { name: "C20 / USDG 1%", reserveUsd: 9e9 });
+  Object.assign(tape[21]!, { createdAt: nowSec - 7 * DAY + 1, reserveUsd: 9e9 });
+  Object.assign(tape[22]!, { name: "C22 / USDG", reserveUsd: 9e9 });
+  const reads: string[] = [];
+  const c = chain(new Set(tape.map(p => p.tokenAddress.toLowerCase())), reads);
+  tape.forEach(p => c.register(p));
+  const plain = await discoverTrencherUniverse(c.client, grant, tape, { nowSec, thrift: null });
+  assert.equal(plain.qualified.length, 20);
+  assert.equal(plain.qualified[0]!.poolFee, 3_000, "the pool's own fee travels with it");
+  const thrifty = await discoverTrencherUniverse(c.client, grant, tape, { nowSec, thrift: THRIFT });
+  assert.deepEqual(thrifty.qualified.slice(0, 20).map(p => p.tokenAddress), plain.qualified.map(p => p.tokenAddress), "the slice is untouched");
+  // One dear, one a second too young, one whose fee nobody wrote: not read. Of the rest the deepest ten.
+  assert.deepEqual(thrifty.qualified.slice(20).map(p => p.tokenAddress), tape.slice(-THRIFT_VERIFY_MAX).reverse().map(p => p.tokenAddress));
+  assert.ok(thrifty.qualified.every(p => p.early === undefined), "they are regular reads");
+  // A nomination among them is read once.
+  const both = await discoverTrencherUniverse(c.client, grant, tape, { nowSec, thrift: THRIFT, nominated: new Set([tape.at(-1)!.tokenAddress]) });
+  assert.equal(new Set(both.qualified.map(p => p.tokenAddress)).size, both.qualified.length);
 });
 
 test("a nominated pool that fails the canonical factory check is dropped, whoever posted it", async (t) => {
@@ -378,4 +404,16 @@ test("a verify-only coin whose own tape page ranks it INSIDE the slice is still 
   assert.deepEqual(earlyEntryPools(tape, new Set(), { regular: new Set(regular.map(p => p.tokenAddress)), qualified: result.qualified }), []);
   const viaBook = earlyEntryPools(tape, new Set([asked.tokenAddress]), { regular: new Set(regular.map(p => p.tokenAddress)), qualified: result.qualified });
   assert.deepEqual(viaBook.map(p => p.tokenAddress), [asked.tokenAddress]);
+});
+
+test("a contract that uses up the gas of the decimals question costs only itself its place, and a held coin's pass goes on", async (t) => {
+  const prior = process.env.TRENCHER_FACTORY_CODE_HASH; process.env.TRENCHER_FACTORY_CODE_HASH = keccak256("0x6000");
+  t.after(() => { if (prior === undefined) delete process.env.TRENCHER_FACTORY_CODE_HASH; else process.env.TRENCHER_FACTORY_CODE_HASH = prior; });
+  const tape = ranked(4), bad = tape[3]!.tokenAddress.toLowerCase(), c = chain(new Set(tape.map(p => p.tokenAddress.toLowerCase())), []); tape.forEach(p => c.register(p));
+  const base = c.client as any;
+  const burnt = { ...base, readContract: async (a: any) => a.functionName === "tokens" ? [token] : base.readContract(a),
+    multicall: async (p: any) => p.contracts.some((x: any) => x.address.toLowerCase() === bad) ? p.contracts.map(() => ({ status: "failure", error: new Error("out of gas") })) : base.multicall(p) } as unknown as PublicClient;
+  const r = await discoverTrencherUniverse(burnt, grant, tape);
+  assert.deepEqual(r.qualified.map(p => p.tokenAddress), tape.slice(0, 3).map(p => p.tokenAddress));
+  assert.equal(r.tokens[0]!.address, token);
 });

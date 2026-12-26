@@ -10,20 +10,16 @@
  * Keyed on `postId` — a hash of the post's own published fields that does not
  * move with `at`, `said` or the outcome (post-id.ts) — a row keeps its element
  * across refreshes, and a key the page has not seen before is genuinely a post
- * it has not shown. That is what the slide-in is drawn from.
+ * it has not shown. That is what the slide-in is drawn from. That the page
+ * marks what it drew, and marks it with the key it looks up, is read in the
+ * whole app in world/places/agents/arrivals.test.ts.
  */
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import * as React from "react";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, it } from "node:test";
 
 import { beatsOf, fitOf, forgetKeysForTest, lanesOf, matchTwins, pillBeats, type Beat, type FeedRow, type Fit } from "./beat";
 import { forgetSeenForTest, freshAmong, freshKeyOf, isFresh, markSeen } from "./feed-fresh";
 import type { LiveAgent } from "./live";
-import { testDom } from "./test-dom";
-
-(globalThis as unknown as { React: typeof React }).React = React;
 
 const NOW = 1_790_000_000;
 const PID = "c".repeat(32);
@@ -244,17 +240,6 @@ describe("what is new since the page last looked", () => {
 });
 
 describe("the row", () => {
-  it("a fresh row carries wire-new; a seen one does not", async () => {
-    const { Wire } = await import("./wire");
-    const lanes = lanesOf(beatsOf([row(), row({ postId: "e".repeat(32), symbol: "NVDA", head: "buy NVDA 5.00 USDG", at: NOW - 60 })], agents));
-    const beats = lanes.flatMap((l) => (l.kind === "beat" ? [l.beat] : []));
-    const html = renderToStaticMarkup(createElement(Wire, { lanes, tokens: [], fresh: new Set([freshKeyOf(beats[0]!)]) }));
-    const rows = html.split('<div class="wire-beat').slice(1);
-    assert.equal(rows.length, 2);
-    assert.match(rows[0]!, /^[^"]*wire-new/, "the new TSLA row");
-    assert.doesNotMatch(rows[1]!, /^[^"]*wire-new/, "the NVDA row was already on the page");
-  });
-
   it("a watch line moves when the hold it leads with is new, not because it is a summary", () => {
     const hold = (sym: string, pid: string, at: number) =>
       row({ action: "hold", outcome: "view", symbol: sym, head: `hold ${sym}`, sizeUsdg: null, reason: `watching ${sym}`, postId: pid, said: 3, at, unchangedSince: at - 3600 });
@@ -264,12 +249,6 @@ describe("the row", () => {
     assert.equal(isFresh(watch, new Set(["1".repeat(32)])), true, "its latest member is new");
     assert.equal(isFresh(watch, new Set(["2".repeat(32)])), false, "an older member is not what it shows");
     assert.equal(isFresh(watch, new Set()), false);
-  });
-
-  it("no fresh set (an older caller): nothing animates", async () => {
-    const { Wire } = await import("./wire");
-    const html = renderToStaticMarkup(createElement(Wire, { lanes: lanesOf(beatsOf([row()], agents)), tokens: [] }));
-    assert.ok(!html.includes("wire-new"));
   });
 });
 
@@ -588,95 +567,5 @@ describe("the next leg of a post already on screen (CF4)", () => {
     assert.equal(next[0]!.fresh, true);
     const back = read([leg("pending", NOW - 60), leg("landed", NOW - 3000)]);
     assert.equal(back.find((b) => b.outcome === "landed")!.key, first[0]!.key);
-  });
-});
-
-/**
- * THE FEED ITSELF PAIRS THE KEYS (CF5). `useFresh` must build the fresh set
- * with the key `isFresh` looks up — `freshKeyOf`, the fill's time for a
- * landed row — or no landed trade is ever new again. The tests above build
- * the set by hand; this renders <Feed>.
- */
-describe("the rendered feed marks a new fill new (CF5)", () => {
-  beforeEach(() => {
-    forgetKeysForTest();
-    forgetSeenForTest();
-  });
-
-  it("A LANDED ROW WHOSE NEWEST FILL MOVED CARRIES wire-new; the same row unchanged does not", async () => {
-    const { Feed } = await import("./screens/Feed");
-    const render = (theses: FeedRow[]) =>
-      renderToStaticMarkup(
-        createElement(Feed, { theses: theses as never, tokens: [], agents, onToken: () => {}, onProfile: () => {}, onDesk: () => {} }),
-      );
-    const first = [row({ said: 1, at: NOW })];
-    // What the page marked when it drew the first read (the effect a static
-    // render does not run), keyed the way a correct page keys it.
-    markSeen(beatsOf(first, agents).map(freshKeyOf));
-    assert.doesNotMatch(render(first), /wire-new/, "nothing arrived");
-    assert.match(render([row({ said: 2, at: NOW + 3600 })]), /wire-beat[^"]*wire-new/, "the second leg arrived");
-  });
-});
-
-/**
- * THE MARKING HALF, RUN (R3F-2). The render above primes the seen set by hand,
- * because a static render runs no effect — so what the mounted page MARKS after
- * it draws a read was never executed. If that marked the bare ids while the
- * lookup uses `freshKeyOf`, every landed row would read new on every refresh
- * and the whole feed of fills would flash. Here the real <Feed> is mounted and
- * nothing is primed by hand: the page marks what it drew, itself.
- */
-describe("the mounted feed marks what it drew (R3F-2)", () => {
-  let ui: ReturnType<typeof testDom>;
-  const realFetch = globalThis.fetch;
-  beforeEach(() => {
-    forgetKeysForTest();
-    forgetSeenForTest();
-    // The likes store asks the server once; it never answers here.
-    globalThis.fetch = (() => new Promise<Response>(() => {})) as typeof fetch;
-    ui = testDom();
-  });
-  afterEach(async () => {
-    await ui.close();
-    globalThis.fetch = realFetch;
-  });
-
-  const feed = async (theses: FeedRow[]) => {
-    const { Feed } = await import("./screens/Feed");
-    return createElement(Feed, { theses: theses as never, tokens: [], agents, onToken: () => {}, onProfile: () => {}, onDesk: () => {} });
-  };
-  // Symbol -> whether its row carries wire-new.
-  const drawn = () =>
-    new Map(
-      [...ui.container.querySelectorAll(".wire-beat")].map((el) => [
-        ["TSLA", "NVDA", "AAPL"].find((s) => el.textContent?.includes(s)) ?? "?",
-        el.classList.contains("wire-new"),
-      ]),
-    );
-  const fill = row({ said: 1, at: NOW });
-  const nvda = row({ postId: "e".repeat(32), symbol: "NVDA", head: "buy NVDA 5.00 USDG", at: NOW + 60, firstAt: NOW + 60 });
-
-  it("A LANDED ROW ALREADY DRAWN IS NOT NEW WHEN ANOTHER ROW ARRIVES BESIDE IT; the arrival is", async () => {
-    await ui.render(await feed([fill]));
-    assert.deepEqual([...drawn()], [["TSLA", false]], "the first read is the page");
-    await ui.render(await feed([fill, nvda]));
-    assert.deepEqual(drawn(), new Map([["NVDA", true], ["TSLA", false]]));
-    await ui.render(await feed([fill, nvda, row({ postId: "a".repeat(32), symbol: "AAPL", head: "buy AAPL 5.00 USDG", at: NOW + 90, firstAt: NOW + 90 })]));
-    assert.deepEqual(drawn(), new Map([["AAPL", true], ["NVDA", false], ["TSLA", false]]), "what arrived last read is seen now");
-  });
-
-  it("SWITCHING TABS AND BACK REPLAYS NOTHING — a landed row drawn before the feed unmounted is not new", async () => {
-    await ui.render(await feed([fill]));
-    await ui.render(await feed([fill, nvda]));
-    await ui.remount(await feed([fill, nvda]));
-    assert.deepEqual(drawn(), new Map([["NVDA", false], ["TSLA", false]]));
-  });
-
-  it("a new fill of a landed row already drawn is new, once", async () => {
-    await ui.render(await feed([fill, nvda]));
-    await ui.render(await feed([row({ said: 2, at: NOW + 3600 }), nvda]));
-    assert.deepEqual(drawn(), new Map([["TSLA", true], ["NVDA", false]]));
-    await ui.render(await feed([row({ said: 2, at: NOW + 3600 }), nvda, row({ postId: "a".repeat(32), symbol: "AAPL", head: "buy AAPL 5.00 USDG", at: NOW + 90, firstAt: NOW + 90 })]));
-    assert.equal(drawn().get("TSLA"), false, "and drawn once, it is seen");
   });
 });

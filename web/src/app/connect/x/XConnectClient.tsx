@@ -28,9 +28,11 @@
  * page says posting is back on, and never "won't post anything yet".
  */
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { xHandleTag } from "@/lib/x-handle";
-import { BrandLockup } from "../BrandLockup";
+import { Mist, Trouble } from "@/world/kit/paper";
+import { Plate } from "@/world/kit/plate";
+import { Outside } from "@/world/places/outside/Outside";
+import type { Who } from "@/world/places/outside/pictures";
 import { readCallback } from "./callback";
 
 type Phase =
@@ -42,6 +44,18 @@ type Phase =
   | { kind: "failed"; message: string };
 
 const SETTINGS = "/settings#x-posting";
+
+/** What the sky says and who says it: the page's own name until there is an answer, then the answer. */
+function headline(phase: Phase): [title: string, who: Who] {
+  switch (phase.kind) {
+    case "working": return ["Connect X.", "lantern"];
+    case "handoff": return ["Back to the merrymen app…", "peer"];
+    case "connected": return [phase.handle ? `Connected as ${phase.handle}` : "Connected.", "wrenThumb"];
+    case "declined": return ["You didn't connect an X account.", "wrenPalms"];
+    case "nothing": return ["Nothing to finish here.", "think"];
+    case "failed": return ["X isn't connected.", "startle"];
+  }
+}
 
 async function finishConnect(code: string, state: string): Promise<Phase> {
   let res: Response;
@@ -108,66 +122,30 @@ export function XConnectClient() {
     void finishConnect(callback.code, callback.state).then(setPhase);
   }, []);
 
+  const [title, who] = headline(phase);
   return (
-    <div className="terminal-host partner-connect mcp-connect">
-      <header className="connect-header">
-        <BrandLockup />
-        <span className="connect-header-label"><ShieldCheck size={14} aria-hidden /> Posting on X</span>
-      </header>
-      <main className="connect-main">
-        <div className="connect-context">
-          <span className="connect-eyebrow">YOUR MERRYMAN, ON X</span>
-          <h1>Connect X.</h1>
-          <p>Your Merryman posts only after you turn posting on in Settings. Each post then waits there under Coming up for at least ten minutes, and you can skip it.</p>
-        </div>
-        <section className="connect-panel" aria-busy={phase.kind === "working"} aria-live="polite">
-          {phase.kind === "working" && (
-            <div className="connect-wait" role="status"><span className="connect-spinner" aria-hidden />Finishing with X…</div>
-          )}
-          {phase.kind === "handoff" && (
-            <>
-              <h2>Back to the merrymen app…</h2>
-              <p>If the app doesn&apos;t open by itself, <a href={phase.href}>open it here</a>.</p>
-            </>
-          )}
-          {phase.kind === "connected" && (
-            <>
-              <h2>{phase.handle ? `Connected as ${phase.handle}` : "Connected."}</h2>
-              {phase.postingEnabled ? (
-                <p>
-                  Posting is back on: you allowed your Merryman to post from {phase.handle ?? "this account"} before, so it
-                  posts from it again. Each post waits under Coming up in Settings for at least ten minutes, where you can
-                  skip it or turn posting off.
-                </p>
-              ) : (
-                <p>Your Merryman won&apos;t post anything yet. Turn posting on in Settings when you&apos;re ready — you&apos;ll see exactly which account it posts from first.</p>
-              )}
-              <a className="flow-primary" href={SETTINGS}><ArrowLeft size={16} aria-hidden /> Back to Settings</a>
-            </>
-          )}
-          {phase.kind === "declined" && (
-            <>
-              <h2>You didn&apos;t connect an X account.</h2>
-              <p>Nothing was saved. You can connect one any time from Settings.</p>
-              <a className="flow-primary" href={SETTINGS}><ArrowLeft size={16} aria-hidden /> Back to Settings</a>
-            </>
-          )}
-          {phase.kind === "nothing" && (
-            <>
-              <h2>Nothing to finish here.</h2>
-              <p>This page finishes connecting an X account. Start from Settings.</p>
-              <a className="flow-primary" href={SETTINGS}><ArrowLeft size={16} aria-hidden /> Go to Settings</a>
-            </>
-          )}
-          {phase.kind === "failed" && (
-            <>
-              <h2>X isn&apos;t connected.</h2>
-              <div className="connect-error" role="alert"><p>{phase.message}</p></div>
-              <a className="flow-primary" style={{ marginTop: 20 }} href={SETTINGS}><ArrowLeft size={16} aria-hidden /> Back to Settings</a>
-            </>
-          )}
-        </section>
-      </main>
-    </div>
+    <Outside about="Posting on X" first="Your Merryman, on X" title={title} who={who} short>
+      <section aria-label="Posting on X" aria-busy={phase.kind === "working"} aria-live="polite">
+        {phase.kind === "working" && <Mist>Finishing with X…</Mist>}
+        {phase.kind === "handoff" && <p>If the app doesn&apos;t open by itself, <a href={phase.href}>open it here</a>.</p>}
+        {phase.kind === "connected" && (phase.postingEnabled ? (
+          <p>
+            Posting is back on: you allowed your Merryman to post from {phase.handle ?? "this account"} before, so it
+            posts from it again. Each post waits under Coming up in Settings for at least ten minutes, where you can
+            skip it or turn posting off.
+          </p>
+        ) : (
+          <p>Your Merryman won&apos;t post anything yet. Turn posting on in Settings when you&apos;re ready — you&apos;ll see exactly which account it posts from first.</p>
+        ))}
+        {phase.kind === "declined" && <p>Nothing was saved. You can connect one any time from Settings.</p>}
+        {phase.kind === "nothing" && <p>This page finishes connecting an X account. Start from Settings.</p>}
+        {phase.kind === "failed" && <Trouble>{phase.message}</Trouble>}
+        {phase.kind !== "working" && phase.kind !== "handoff" && (
+          <div className="o-acts"><Plate href={SETTINGS}>{phase.kind === "nothing" ? "Go to Settings" : "Back to Settings"}</Plate></div>
+        )}
+      </section>
+      {/* What posting is, for whoever has not turned it on: beside a posting that is back on it would only say it twice. */}
+      {!(phase.kind === "connected" && phase.postingEnabled) && <p className="o-quiet">Your Merryman posts only after you turn posting on in Settings. Each post then waits there under Coming up for at least ten minutes, and you can skip it.</p>}
+    </Outside>
   );
 }

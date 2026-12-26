@@ -60,7 +60,7 @@ test("A WINDOW'S WORTH OF NEWER PERPS WALLETS TAKES NO PLACE IN IT: the older Sp
   }
 });
 
-test("a Perps wallets record that cannot be read throws: the route answers no agent hits rather than risk one", async () => {
+test("a Perps wallets record that cannot be read throws: the route says that the agents were not read rather than risk one", async () => {
   const f = await fixture();
   try {
     await recordPerpsWallet(f.db, { smartAccount: account(1_000), owner: account(9), chainId: 4663, nowSec: NOW });

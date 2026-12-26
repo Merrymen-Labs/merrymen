@@ -25,7 +25,7 @@
  * signer, no eth_sendRawTransaction, and no state-changing call it could make.
  */
 import { decodeFunctionResult, encodeFunctionData, type Hex } from "viem";
-import { CASH, CASH_FEEDS, CHAINLINK_ABI, NATIVE_ASSET, STOCK_ABI, STOCK_TOKENS } from "../../packages/core/src/index.ts";
+import { CASH, CASH_FEEDS, CHAINLINK_ABI, NATIVE_ASSET, STOCK_TOKENS } from "../../packages/core/src/index.ts";
 import { findRoundAt, MAX_ROUND_LAG_SEC, type FeedRound } from "../../worker/src/gas-backfill.ts";
 import { classifyRpcError, type RpcCall } from "../../worker/src/chain-capital.ts";
 
@@ -89,12 +89,10 @@ export interface ExactRound extends FeedRound {
   decimals: number;
 }
 
-/** The three reads valuation needs, all `eth_call` at the latest block. */
+/** The two reads valuation needs, both `eth_call` at the latest block. */
 export interface ValuationReads {
   latestRound(feed: string): Promise<ExactRound | null>;
   round(feed: string, id: bigint): Promise<ExactRound | null>;
-  /** ERC-8056 multiplier, read at HEAD — the chain keeps no history of it. */
-  uiMultiplier(token: string): Promise<bigint | null>;
 }
 
 export function valuationReads(rpc: RpcCall): ValuationReads {
@@ -139,30 +137,23 @@ export function valuationReads(rpc: RpcCall): ValuationReads {
   return {
     latestRound: (feed) => read(feed),
     round: (feed, id) => read(feed, id),
-    uiMultiplier: async (token) => {
-      try {
-        const raw = await call(token, encodeFunctionData({ abi: STOCK_ABI, functionName: "uiMultiplier" }));
-        const m = decodeFunctionResult({ abi: STOCK_ABI, functionName: "uiMultiplier", data: raw }) as bigint;
-        return m > 0n ? m : null;
-      } catch {
-        return null;
-      }
-    },
   };
 }
 
-/** Which registered feed values this asset, and in what unit. Null: no feed, by design. */
-export function feedFor(
-  asset: string,
-): { symbol: string; feed: string; tokenDecimals: number; multiplier: "none" | "erc8056" } | null {
+/**
+ * Which registered feed values this asset. Null: no feed, by design.
+ *
+ * EVERY ONE OF THEM QUOTES ONE WHOLE TOKEN. A stock token's feed counts its
+ * splits and dividends already, so its ERC-8056 multiplier is not applied
+ * (worker/src/positions.ts, valuationMultiplierFor).
+ */
+export function feedFor(asset: string): { symbol: string; feed: string; tokenDecimals: number } | null {
   const a = asset.toLowerCase();
-  if (a === NATIVE_ASSET) return { symbol: "ETH", feed: CASH_FEEDS.ETH_USD, tokenDecimals: 18, multiplier: "none" };
-  if (a === CASH.WETH.toLowerCase()) return { symbol: "WETH", feed: CASH_FEEDS.ETH_USD, tokenDecimals: 18, multiplier: "none" };
+  if (a === NATIVE_ASSET) return { symbol: "ETH", feed: CASH_FEEDS.ETH_USD, tokenDecimals: 18 };
+  if (a === CASH.WETH.toLowerCase()) return { symbol: "WETH", feed: CASH_FEEDS.ETH_USD, tokenDecimals: 18 };
   const stock = STOCK_TOKENS.find((t) => t.address.toLowerCase() === a);
   if (!stock || !stock.chainlinkFeed || stock.kind === "memecoin") return null;
-  // Chainlink stock feeds quote per ERC-8056 UI share, so the multiplier
-  // applies (positions.ts valuationMultiplierFor, "chainlink").
-  return { symbol: stock.symbol, feed: stock.chainlinkFeed, tokenDecimals: stock.decimals ?? 18, multiplier: "erc8056" };
+  return { symbol: stock.symbol, feed: stock.chainlinkFeed, tokenDecimals: stock.decimals ?? 18 };
 }
 
 export type V1Valuation =
@@ -181,8 +172,6 @@ export type V1Valuation =
       lagSec: number;
       /** How the round was proved to still be in force at the movement. */
       boundary: "latest-round" | "successor-published-after";
-      /** ERC-8056 multiplier, read at head; null for ETH and WETH. */
-      multiplier: { raw: string; readAt: "head" } | null;
       /** USDG base units (6dp), floored. Never a float. */
       valueUsdgRaw: string;
       why: string;
@@ -244,16 +233,9 @@ export async function valueAtRoundInForce(args: {
     boundary = "successor-published-after";
   }
 
-  let multiplier = 10n ** 18n;
-  if (source.multiplier === "erc8056") {
-    const m = await args.reads.uiMultiplier(args.asset);
-    if (m === null) return unavailable("the token's ERC-8056 multiplier could not be read");
-    multiplier = m;
-  }
-  // amount (tokenDecimals) × multiplier (1e18) × answer (feedDecimals) → USDG (6dp)
+  // amount (tokenDecimals) × answer (feedDecimals) → USDG (6dp)
   const valueUsdgRaw =
-    (amount * multiplier * round.answer * 10n ** 6n) /
-    (10n ** BigInt(source.tokenDecimals) * 10n ** 18n * 10n ** BigInt(round.decimals));
+    (amount * round.answer * 10n ** 6n) / (10n ** BigInt(source.tokenDecimals) * 10n ** BigInt(round.decimals));
   return {
     basis: "V1",
     status: "candidate",
@@ -266,13 +248,8 @@ export async function valueAtRoundInForce(args: {
     publishedAt: round.updatedAt,
     lagSec,
     boundary,
-    multiplier: source.multiplier === "erc8056" ? { raw: multiplier.toString(), readAt: "head" } : null,
     valueUsdgRaw: valueUsdgRaw.toString(),
-    why:
-      `${source.symbol} at the ${source.feed} round in force (${Math.round(lagSec / 60)} minutes old)` +
-      (source.multiplier === "erc8056"
-        ? " — the ERC-8056 multiplier is today's; a corporate action since the movement would change it"
-        : ""),
+    why: `${source.symbol} at the ${source.feed} round in force (${Math.round(lagSec / 60)} minutes old)`,
   };
 }
 

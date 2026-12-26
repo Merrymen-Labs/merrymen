@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import { Providers } from "@/terminal/Providers";
 import { DEFAULT_LOCALE } from "@/lib/locale";
 import { ApproveClient } from "./ApproveClient";
-import "../../connect.css";
-import "../../mcp-connect.css";
-import "../../setup/[id]/setup.css";
+import "@/world/world.css";
+import "@/world/places/outside/outside.css";
 
 export const metadata: Metadata = {
   title: "Approve a request · merrymen",

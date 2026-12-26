@@ -101,6 +101,15 @@ export function realMoneyAdmitted(level: AdmissionLevel): boolean {
   return level === "exits-only" || level === "trade";
 }
 
+/**
+ * THE LEVEL OF THIS MOMENT. While the disk is short of room (disk-watch.ts), an
+ * agent that trades only sells: what is left is for writing its sales down.
+ * Never more than the level it was given.
+ */
+export function levelWhile(level: AdmissionLevel, buysWait: boolean): AdmissionLevel {
+  return buysWait && level === "trade" ? "exits-only" : level;
+}
+
 /** The level this process runs at, and the sentence its boot line says about why. */
 export interface Admission {
   level: AdmissionLevel;

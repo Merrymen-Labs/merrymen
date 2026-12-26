@@ -148,7 +148,7 @@ describe("the call site derives it and does not work it out again", () => {
     // verdict — if these ever came from different reads they could disagree.
     // The admission level is asked beside it: it refuses orders the rail cannot
     // see, and the one gate that refuses them reads the same variable.
-    assert.match(CODE, /const verdict = execMode\(\);\s*const blocking = publishedBlocker\(verdict, admission\.level\);/);
+    assert.match(CODE, /const verdict = execMode\(\);\s*const level = levelNow\(\), blocking = publishedBlocker\(verdict, level\);/);
     assert.match(CODE, /setAgentMode\(active\.agentId, mode, at, sponsorGas, blocking\)/);
   });
 });

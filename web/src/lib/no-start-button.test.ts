@@ -19,30 +19,41 @@
  * distinction, because the two are one refactor apart.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
+import { stonesOf } from "../world/places/first/ending";
+import { FIRST } from "../world/places/first/words";
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 /** Comments stripped — this codebase argues in prose right next to the code. */
-const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
+const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:])\/\/[^\n]*/g, "$1 ");
 
-const CHECKLIST = strip(read("../terminal/SetupChecklist.tsx"));
-const WALLET = strip(read("../terminal/screens/Wallet.tsx"));
+/** Everything that draws, thinks or speaks in the new world, tests and what they stand on left out. */
+const WORLD = new URL("../world/", import.meta.url);
+const SOURCES = readdirSync(WORLD, { recursive: true, encoding: "utf8" })
+  .filter((path) => /\.tsx?$/.test(path) && !/\.test\.|(^|\/)(stand-in|test-)/.test(path))
+  .map((path) => [path, strip(readFileSync(new URL(path, WORLD), "utf8"))] as const);
 
 describe("arming is automatic, and nothing offers to start an agent", () => {
-  it("the setup checklist offers only CREATE and FUND", () => {
-    // Two steps, both of which the owner genuinely has to do. A third would be
-    // a step the software could have taken itself.
-    assert.match(CHECKLIST, /Create your agent/);
-    assert.match(CHECKLIST, /Add trading funds/);
-    for (const forbidden of [/Start trading/i, /Start agent/i, />\s*Start\s*</]) {
-      assert.ok(!forbidden.test(CHECKLIST), `the checklist must not offer a start action: ${forbidden}`);
-    }
+  it("what is still missing before a first trade is what the owner has to do, and no start", () => {
+    // Everything the software could do itself is not a step of theirs. A stone
+    // named "start" would be one. (The stones and the one board under them are
+    // drawn in world/places/first/pages.test.ts.)
+    const all = stonesOf({ status: { balances: { ethWei: "0", cashUsdg: "0", vaultUsdg: "0" } }, opening: "trade" });
+    assert.deepEqual(all.map((s) => s.id), ["permission", "dollars", "ether", "open", "look"]);
+    assert.match(FIRST.sNeedLook, /is being picked up\. This takes a few minutes\. Don't sign again\./, "and once all is there, nothing is left to press");
+    for (const said of [FIRST.sPermission, FIRST.sDollars, FIRST.sEther, FIRST.sOpen, FIRST.sLook, FIRST.sAddMoney, FIRST.sAddEther, FIRST.sHome]) assert.doesNotMatch(said, /\bstart\b/i);
   });
 
-  it("the wallet screen has no start action either", () => {
-    for (const forbidden of [/Start trading/i, /Start agent/i, /startAgent/, /\/api\/start/]) {
-      assert.ok(!forbidden.test(WALLET), `the wallet must not offer a start action: ${forbidden}`);
+  it("no page has a start action", () => {
+    // "Start again" is another thing: whoever pulled the rope signs a new
+    // permission with it (world/places/home/start.test.ts).
+    for (const [path, src] of SOURCES) {
+      // What owners ask is listed word for word where the answers are looked up; those are their words, not a button.
+      const drawn = path.startsWith("places/first/ask/") ? src.replace(/ways: "[^"]*"/g, "") : src;
+      for (const forbidden of [/["'>]\s*Start trading/i, /["'>]\s*Start (?:your |the )?agent/i, /["'>]\s*Start\s*["'<]/, /startAgent/, /\/api\/start/]) {
+        assert.ok(!forbidden.test(drawn), `${path} must not offer a start action: ${forbidden}`);
+      }
     }
   });
 

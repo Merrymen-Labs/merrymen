@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Providers } from "@/terminal/Providers";
 import { DEFAULT_LOCALE } from "@/lib/locale";
+import "@/world/world.css";
+import "@/world/places/outside/outside.css";
 import { ExportClient } from "./ExportClient";
-import "../../connect.css";
-import "../../mcp-connect.css";
 
 export const metadata: Metadata = {
   title: "Download an export · merrymen",

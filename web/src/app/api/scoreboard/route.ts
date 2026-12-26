@@ -5,7 +5,6 @@
  * with the same weight as landed ones.
  */
 
-import { NextResponse } from "next/server";
 import { isHostedMode, sameBookAsLatest } from "@merrymen/core";
 import { tenantOf } from "@/lib/auth";
 import { withReadDb, fmtEpoch } from "@/lib/ledger";
@@ -13,7 +12,7 @@ import { hostedAgentFor } from "@/lib/agent-for";
 import { readMeasuredMark } from "@/lib/held-marks";
 import { CapitalFlowsWithheld, netFlows, readDistinctFlows } from "@/lib/distinct-flows";
 import { distinctTrades } from "@/lib/distinct-trades";
-import { walletNotSupported } from "@/lib/route-guard";
+import { ownAnswer, walletNotSupported } from "@/lib/route-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +32,7 @@ export interface ScoreboardAgent {
   hwm_usdg: number;
   accrued_fee_usdg: number;
   equity: ScoreboardEquityPoint[];
-  /** Equity − contributions − gas. Null when contributions are unknown. */
+  /** Equity − contributions − gas. Null when contributions or gas are unknown. */
   pnl_usdg: number | null;
   /**
    * Why that P&L is null when flows are on record but cannot be summed
@@ -41,9 +40,13 @@ export interface ScoreboardAgent {
    * for records that contradict each other. Null otherwise.
    */
   contributions_withheld: "review" | "unread" | null;
-  /** Gas charged against that figure, and settled operations (landed or reverted) whose gas could not be priced. */
-  gas_usdg: number;
-  gas_unpriced_trades: number;
+  /**
+   * Gas charged against that figure, and settled operations (landed or
+   * reverted) whose gas could not be priced. Both null when they could not be
+   * read: a cost nobody could look up is not a cost of nothing.
+   */
+  gas_usdg: number | null;
+  gas_unpriced_trades: number | null;
   /**
    * Deepest peak-to-trough in this epoch. NULL when there is no equity history
    * to measure — an epoch with no rows has no drawdown, and publishing 0.00%
@@ -74,18 +77,18 @@ export async function GET(req: Request) {
   let scopeAccount: `0x${string}` | null = null;
   if (isHostedMode()) {
     tenant = tenantOf(req);
-    if (!tenant) return NextResponse.json({ source: "none", agents: [] } satisfies ScoreboardResponse);
+    if (!tenant) return ownAnswer({ source: "none", agents: [] } satisfies ScoreboardResponse);
     // Signed in with no grant yet is an EMPTY board. Leaving the scope null here
     // would fall through to the unscoped query — the customer-list dump.
     scopeAccount = await hostedAgentFor(req, "spot");
-    if (!scopeAccount) return NextResponse.json({ source: "none", agents: [] } satisfies ScoreboardResponse);
+    if (!scopeAccount) return ownAnswer({ source: "none", agents: [] } satisfies ScoreboardResponse);
   }
 
   // Reads go through the ledger driver (read-only sqlite self-hosted, shared
   // Postgres hosted). A missing/locked db → null → an empty board, never a 500.
   // The SQL is dialect-neutral: timestamps are raw epoch formatted by fmtEpoch.
   return withReadDb(async (db) => {
-    if (!db) return NextResponse.json({ source: "none", agents: [] } satisfies ScoreboardResponse);
+    if (!db) return ownAnswer({ source: "none", agents: [] } satisfies ScoreboardResponse);
     let rows: Record<string, unknown>[] = [];
     try {
       rows = (await db
@@ -98,7 +101,7 @@ export async function GET(req: Request) {
         )
         .all(...(scopeAccount ? [scopeAccount.toLowerCase()] : []))) as Record<string, unknown>[];
     } catch {
-      return NextResponse.json({ source: "sqlite", agents: [] } satisfies ScoreboardResponse);
+      return ownAnswer({ source: "sqlite", agents: [] } satisfies ScoreboardResponse);
     }
 
     const agents: ScoreboardAgent[] = await Promise.all(rows.map(async (row) => {
@@ -206,8 +209,8 @@ export async function GET(req: Request) {
       // which burns gas too, was never charged at all. It now counts what the
       // profile and the board charge (readOperationCounts, gasAt), over the
       // whole run as before.
-      let gasUsdg = 0;
-      let gasUnpriced = 0;
+      let gasUsdg: number | null = null;
+      let gasUnpriced: number | null = null;
       try {
         const row = (await db
           .prepare(
@@ -220,7 +223,7 @@ export async function GET(req: Request) {
         gasUsdg = row?.usdg ?? 0;
         gasUnpriced = row?.unpriced ?? 0;
       } catch {
-        /* gas_usdg arrives with a worker migration */
+        // Unread, or a ledger from before gas was written down: null either way.
       }
 
       // THE DRAWDOWN, COMPUTED OVER THE WHOLE EPOCH — not over `equity`, which
@@ -316,9 +319,10 @@ export async function GET(req: Request) {
         equity,
         // Net of gas, like every other surface. Gas leaves in ETH and never
         // touched equity, so without subtracting it a published figure
-        // overstates performance by the whole trading cost.
+        // overstates performance by the whole trading cost. With the gas
+        // unread there is no figure to publish.
         pnl_usdg:
-          latestEquity === null || contributed === null ? null : latestEquity - contributed - gasUsdg,
+          latestEquity === null || contributed === null || gasUsdg === null ? null : latestEquity - contributed - gasUsdg,
         contributions_withheld: contributionsWithheld,
         gas_usdg: gasUsdg,
         gas_unpriced_trades: gasUnpriced,
@@ -327,6 +331,6 @@ export async function GET(req: Request) {
       };
     }));
 
-    return NextResponse.json({ source: "sqlite", agents } satisfies ScoreboardResponse);
+    return ownAnswer({ source: "sqlite", agents } satisfies ScoreboardResponse);
   }, "spot");
 }

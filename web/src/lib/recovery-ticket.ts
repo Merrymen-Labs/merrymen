@@ -87,6 +87,12 @@ export interface Ticket {
    * sends can add to it, which is the property that survives going plural.
    */
   classVaults: readonly `0x${string}`[];
+  /**
+   * The account's vault for new coins, as the SERVER knows it (new-coin-vault.ts),
+   * inside the same signature and for the same reason. Absent when there is
+   * none, or when nobody could say which. Only ever on a Spot ticket.
+   */
+  newCoinVault?: `0x${string}`;
   exp: number;
 }
 
@@ -100,18 +106,25 @@ const NO_VAULT = "none";
  * one and the split is unambiguous.
  */
 const VAULT_SEP = "-";
+const ADDRESS = /^0x[0-9a-f]{40}$/;
 
 /** Stateless: the ticket IS its own proof, so no server-side store to keep or leak. */
 export function mintTicket(t: Omit<Ticket, "exp">, now = Date.now()): string {
   const purpose = t.purpose ?? "spot";
   if (!isGrantPurpose(purpose)) throw new Error("Unrecognised wallet purpose");
+  const newCoins = t.newCoinVault?.toLowerCase();
+  if (newCoins && purpose === "perps") throw new Error("a Perps wallet has no vault for new coins");
+  if (newCoins && !ADDRESS.test(newCoins)) throw new Error("the vault for new coins has no address");
   const exp = now + TICKET_TTL_MS;
   // The vault is INSIDE the signed body. Appending it outside the hmac would
   // let a caller edit which vault their ticket blesses, which is the whole
   // thing this field exists to prevent.
   const vault =
     t.classVaults.length > 0 ? t.classVaults.map((v) => v.toLowerCase()).join(VAULT_SEP) : NO_VAULT;
-  const body = `${t.smartAccount.toLowerCase()}.${t.chainId}.${vault}.${exp}${purpose === "perps" ? ".perps" : ""}`;
+  // The last field says either which wallet this is or which vault for new coins
+  // it has: a word is never an address, and most tickets have neither.
+  const last = purpose === "perps" ? ".perps" : newCoins ? `.${newCoins}` : "";
+  const body = `${t.smartAccount.toLowerCase()}.${t.chainId}.${vault}.${exp}${last}`;
   return `${body}.${hmac(body, relaySecret())}`;
 }
 
@@ -125,8 +138,9 @@ export function readTicket(token: string | undefined | null, now = Date.now()): 
   // for a credential whose meaning changed.
   if (parts.length !== 5 && parts.length !== 6) return null;
   const [account, chain, vault, exp] = parts as [string, string, string, string];
-  const purpose = parts.length === 5 ? "spot" : parts[4];
-  if (purpose !== "spot" && purpose !== "perps") return null;
+  // A SIXTH ONE IS "perps" OR THE VAULT FOR NEW COINS, and nothing else.
+  const last = parts.length === 6 ? parts[4]! : null;
+  if (last !== null && last !== "perps" && !ADDRESS.test(last)) return null;
   const sig = parts.at(-1)!;
   const body = parts.slice(0, -1).join(".");
   let want: Buffer;
@@ -143,7 +157,7 @@ export function readTicket(token: string | undefined | null, now = Date.now()): 
   const chainId = Number(chain);
   if (!Number.isFinite(expMs) || expMs <= now) return null;
   if (!Number.isFinite(chainId)) return null;
-  if (!/^0x[0-9a-f]{40}$/.test(account)) return null;
+  if (!ADDRESS.test(account)) return null;
   // A MALFORMED VAULT IS NOT "NO VAULT". The hmac already proves we wrote it, so
   // anything here that is neither an address list nor the literal absence marker
   // means this codec and its minter disagree — and silently reading that as
@@ -153,14 +167,15 @@ export function readTicket(token: string | undefined | null, now = Date.now()): 
   let classVaults: `0x${string}`[] = [];
   if (vault !== NO_VAULT) {
     const parsed = vault.split(VAULT_SEP);
-    if (parsed.some((v) => !/^0x[0-9a-f]{40}$/.test(v))) return null;
+    if (parsed.some((v) => !ADDRESS.test(v))) return null;
     classVaults = parsed as `0x${string}`[];
   }
   return {
-    ...(purpose === "perps" ? { purpose } : {}),
+    ...(last === "perps" ? { purpose: "perps" as const } : {}),
     smartAccount: account as `0x${string}`,
     chainId,
     classVaults,
+    ...(last !== null && last !== "perps" ? { newCoinVault: last as `0x${string}` } : {}),
     exp: expMs,
   };
 }

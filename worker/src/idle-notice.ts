@@ -62,7 +62,7 @@ export function modeEmptiedFact(mode: AssetMode, legs: (mode: AssetMode) => numb
  * leaking onto a desk. `renderWhy` draws the same line for its own
  * remedy-bearing arms.
  */
-export const MODE_EMPTIED_REMEDY = "Change the mode in Settings, or add something it allows to your basket.";
+export const MODE_EMPTIED_REMEDY = "Change that in Settings → What I buy → “Stocks or coins”, or put something it allows on “My list” there.";
 
 export interface IdleNotice {
   /** The owner sentence now standing, for the next tick's change test. */

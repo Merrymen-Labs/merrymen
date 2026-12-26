@@ -51,6 +51,7 @@ const EVERY: Every = {
     { code: "legs-locked", legs: 3, locked: 1 },
     { code: "legs-locked", legs: 1, locked: 1 },
   ],
+  "trench-saving": (["day-done", "day-unread", "network-dear", "network-unread", "coins"] as const).map((no) => ({ code: "trench-saving" as const, no, max: 2 })),
   "take-profit": [{ code: "take-profit", symbol: "TSLA", gainBps: 2_000, usdgRaw: C, costRaw: B }],
   "stop-floor": [
     { code: "stop-floor", symbol: "TSLA", lossBps: 1_200, usdgRaw: A, costRaw: B },

@@ -52,11 +52,14 @@
  * owner's entire balance sheet — is not in the SELECT at all: absent, rather
  * than filtered.
  */
+import { robinhoodChain } from "@merrymen/core";
 import { DERIVED_ID, basisJoin, basisScope, fillFigures, markFigures, publicationNarrowing } from "@merrymen/thesis";
 import { withReadDb } from "@/lib/ledger";
+import { positionTokenAddress } from "@/lib/position-labels";
 import { postIdOf } from "@/lib/post-id";
 import { PUBLISHABLE_SOURCES, publishableThesis, type PublicThesis, type ThesisRow } from "@/lib/thesis";
 import { readPerpsWallets } from "../../../worker/src/perps-wallets";
+import { nonCashLeg } from "../../../worker/src/token-label";
 import { getIdentityStore } from "@merrymen/identity-store";
 import { getSettingsStore } from "@merrymen/settings-store";
 
@@ -85,6 +88,8 @@ const VIEW_PAIRS = 60;
 const VIEW_DEPTH = 3;
 /** Per lane — a busy view lane cannot take a slot a trade needed. */
 const SHOW = 40;
+/** Real trades read when only those are asked for, before the gate, which may refuse some for their words. */
+const REAL_SCAN = 120;
 
 /**
  * An ACTION is anything that can carry an execution outcome. A vault move was
@@ -105,22 +110,31 @@ const IS_VIEW = "(d.action IS NULL OR d.action = 'hold')";
  */
 const FILLS = fillFigures("t");
 const MARKS = markFigures("d");
+/**
+ * THE TWO TOKENS OF A TRADE, folded as its figures are: one only where every
+ * copy names it and all name the same. Two coins can share a name, and a post
+ * that stands for a trade in each says no address rather than one of the two.
+ */
+const LEGS = ["sell_token", "buy_token"]
+  .map((leg) => `CASE WHEN COUNT(t.${leg}) = COUNT(*) AND MIN(LOWER(t.${leg})) = MAX(LOWER(t.${leg})) THEN MIN(LOWER(t.${leg})) END AS ${leg},`)
+  .join(" ");
 
 /**
  * WHICH OPTIONAL COLUMNS A READ ASKS FOR, richest first.
  *
  * `named` is the coin's name and the handle's proof; `fills` is the trade's
  * evidence columns; `marks` is `decisions.mark_usd`/`mcap_usd`, which the
- * writer's migration adds while this reader deploys beside it. Each attempt
+ * writer's migration adds while this reader deploys beside it; `legs` is the
+ * trade's two tokens, as old as the ledger itself. Each attempt
  * that fails drops what it cannot have and tries again, so the minute between
  * the two deploys costs a post its figures, never the feed its posts.
  */
-type Columns = { named: boolean; fills: boolean; marks: boolean };
+type Columns = { named: boolean; fills: boolean; marks: boolean; legs: boolean };
 const ATTEMPTS: readonly Columns[] = [
-  { named: true, fills: true, marks: true },
-  { named: true, fills: true, marks: false },
-  { named: true, fills: false, marks: false },
-  { named: false, fills: false, marks: false },
+  { named: true, fills: true, marks: true, legs: true },
+  { named: true, fills: true, marks: false, legs: true },
+  { named: true, fills: false, marks: false, legs: false },
+  { named: false, fills: false, marks: false, legs: false },
 ];
 
 // DERIVED, never listed again here. The SQL narrowing is an optimisation and
@@ -147,6 +161,13 @@ const SOURCES: readonly string[] = PUBLISHABLE_SOURCES;
 export type FeedThesis = PublicThesis & {
   /** Null when the agent has no public slug — an unslugged post is not likeable. */
   postId: string | null;
+  /**
+   * The address of what the trade was in, in small letters, from the trade
+   * itself: what tells a coin from another of the same name. Null for a view,
+   * and wherever the trades do not name one. Here and not on `PublicThesis` for
+   * the reason `postId` is: peers and prompts read that one.
+   */
+  token?: string | null;
   /** Current agent mode, not a claim about the mode when an older post was written. */
   trencher?: boolean;
   /**
@@ -194,11 +215,19 @@ export interface ReadThesesOptions {
   limit?: number;
   /** Activity-only readers retain posts/outcomes/IDs but skip historical fill-return enrichment. */
   figures?: boolean;
+  /**
+   * Only trades that landed with real money, newest first, HOWEVER LONG AGO:
+   * what a visitor is shown on a day when nobody traded. No views, no figures,
+   * and no "since": a refusal in between is not among the rows read.
+   */
+  real?: boolean;
 }
 
 /** A group as the query returns it: the row the gate reads, and where it sits. */
 type Group = ThesisRow & {
   x_verified?: number | null;
+  sell_token?: string | null;
+  buy_token?: string | null;
   sym: string;
   /** 1 for the newest group of its (agent, name) in this lane, then 2, 3… */
   in_pair: number;
@@ -235,7 +264,7 @@ export function newestNames(found: readonly { agent_id: string; symbol: string; 
   return new Map([...newest].map(([key, v]) => [key, v.name]));
 }
 
-export async function readTheses(opts: ReadThesesOptions = {}, readDb = withReadDb, identities = () => getIdentityStore().all(), settings = (tenant: `0x${string}`) => getSettingsStore("spot").get(tenant)): Promise<ThesesRead> {
+export async function readTheses(opts: ReadThesesOptions = {}, readDb = withReadDb, identities = () => getIdentityStore().all(), settings: ((tenant: `0x${string}`) => Promise<unknown>) | null = null): Promise<ThesesRead> {
   const limit = Math.min(opts.limit ?? SHOW, 200);
 
   return readDb(async (db): Promise<ThesesRead> => {
@@ -263,7 +292,18 @@ export async function readTheses(opts: ReadThesesOptions = {}, readDb = withRead
     const only = opts.agentSlug ? (accountsFor.get(opts.agentSlug) ?? []) : null;
     if (only !== null && only.length === 0) return { source: "sqlite", theses: [], tradesComplete: true };
 
-    const since = Math.floor(Date.now() / 1000) - (opts.agentSlug ? 30 * WINDOW_SEC : WINDOW_SEC);
+    // NEVER A PERPS WALLET'S AGENT (docs/perps.md rule 17; perps-wallets.ts):
+    // whatever its rows say, an account the orchestrator recorded as a Perps
+    // wallet publishes nothing. A record that cannot be read publishes nothing.
+    let perpsWallets: ReadonlySet<string>;
+    try {
+      perpsWallets = await readPerpsWallets(db);
+    } catch {
+      return { source: "none", theses: [], tradesComplete: false };
+    }
+    const perpsWallet = (r: Group): boolean => perpsWallets.has(String(r.agent_id).toLowerCase());
+
+    const since = opts.real ? 0 : Math.floor(Date.now() / 1000) - (opts.agentSlug ? 30 * WINDOW_SEC : WINDOW_SEC);
     const narrow = publicationNarrowing("d", "t");
     const where: string[] = [
       "a.mode IN ('live', 'paper')",
@@ -288,6 +328,44 @@ export async function readTheses(opts: ReadThesesOptions = {}, readDb = withRead
     if (opts.symbol) {
       where.push("d.symbol = ?");
       args.push(opts.symbol);
+    }
+    // REAL TRADES ARE FOUND FROM THE TRADES, walked back by their own time until
+    // there are enough. Asked of the decisions, "however long ago" would be the
+    // whole ledger. What is found narrows the read below, which then says what a
+    // post is, asks the gate and names the author as it always does.
+    // `landed` is the trade's own record: `mode` is what its agent does today,
+    // and a trade on the test network is not real money.
+    let landed: string[] = [];
+    if (opts.real) {
+      where.push("t.status = 'landed'", "d.action IN ('buy', 'sell')", "a.chain_id = ?");
+      args.push(robinhoodChain.id);
+      if (perpsWallets.size) {
+        where.push(`LOWER(d.agent_id) NOT IN (${[...perpsWallets].map(() => "?").join(", ")})`);
+        args.push(...perpsWallets);
+      }
+      try {
+        const found = (await db
+          .prepare(
+            `SELECT d.id AS id
+               FROM trades t
+               JOIN decisions d ON d.id = t.decision_id
+               JOIN agents a ON a.smart_account = d.agent_id
+              WHERE ${where.join(" AND ")}
+              ORDER BY t.created_at DESC, t.id DESC
+              LIMIT ?`,
+          )
+          .all(...args, REAL_SCAN)) as { id: string }[];
+        landed = found.map((r) => String(r.id));
+      } catch (error) {
+        console.error("[read-theses] ledger read failed", error instanceof Error ? error.name : "unknown");
+        return { source: "none", theses: [], tradesComplete: false };
+      }
+      if (landed.length === 0) return { source: "sqlite", theses: [], tradesComplete: true };
+    }
+    const amongLanded = landed.length ? `d.id IN (${landed.map(() => "?").join(", ")})` : "";
+    if (amongLanded) {
+      where.push(amongLanded);
+      args.push(...landed);
     }
     // THE QUOTE-BOOKED BUYS THIS READ'S SELLS COULD HAVE CLOSED, read once in
     // front of each statement that asks for figures (thesis-policy.ts
@@ -319,6 +397,7 @@ export async function readTheses(opts: ReadThesesOptions = {}, readDb = withRead
               ${cols.named ? "d.display_name AS display_name," : ""}
               ${cols.fills ? FILLS : ""}
               ${cols.marks ? MARKS : ""}
+              ${cols.legs ? LEGS : ""}
               d.size_usdg AS size_usdg,
               d.source AS source, d.reason AS reason, d.dropped_rule AS dropped_rule,
               d.hold_kind AS hold_kind,
@@ -430,7 +509,7 @@ export async function readTheses(opts: ReadThesesOptions = {}, readDb = withRead
     // statement — a pass over every selling account's history on every read,
     // for nothing (R3F-3).
     const viewRead = (all: Columns) => {
-      const cols: Columns = { ...all, fills: false };
+      const cols: Columns = { ...all, fills: false, legs: false };
       return db
         .prepare(
           `SELECT s.* FROM (
@@ -454,17 +533,6 @@ export async function readTheses(opts: ReadThesesOptions = {}, readDb = withRead
         .all(...args, ...args, VIEW_DEPTH, Math.max(VIEW_PAIRS, limit + 20)) as Promise<Group[]>;
     };
 
-    // NEVER A PERPS WALLET'S AGENT (docs/perps.md rule 17; perps-wallets.ts):
-    // whatever its rows say, an account the orchestrator recorded as a Perps
-    // wallet publishes nothing. A record that cannot be read publishes nothing.
-    let perpsWallets: ReadonlySet<string>;
-    try {
-      perpsWallets = await readPerpsWallets(db);
-    } catch {
-      return { source: "none", theses: [], tradesComplete: false };
-    }
-    const perpsWallet = (r: Group): boolean => perpsWallets.has(String(r.agent_id).toLowerCase());
-
     // The gate alone, for counting while paging. The post it builds here is
     // thrown away; `gated` below builds the one that is returned.
     const gate = (r: Group): boolean => !perpsWallet(r) && publishableThesis({ ...r, slug: slugFor.get(String(r.agent_id).toLowerCase()) ?? null }) !== null;
@@ -486,18 +554,18 @@ export async function readTheses(opts: ReadThesesOptions = {}, readDb = withRead
         }
         if (passed >= limit) break;
       }
-      return { rows: out, complete: exhausted && passed <= limit };
+      return { rows: out, complete: exhausted && passed <= limit && landed.length < REAL_SCAN };
     };
 
     let rows: { actions: Group[]; views: Group[]; tradesComplete: boolean } | null = null;
     let named = false;
     const run = async (cols: Columns) => {
       const actions = await readActions(cols);
-      return { actions: actions.rows, tradesComplete: actions.complete, views: await viewRead(cols) };
+      return { actions: actions.rows, tradesComplete: actions.complete, views: opts.real ? [] : await viewRead(cols) };
     };
     for (const cols of ATTEMPTS) {
       try {
-        rows = await run(opts.figures === false ? { ...cols, fills: false } : cols);
+        rows = await run(opts.figures === false || opts.real ? { ...cols, fills: false } : cols);
         named = cols.named;
         break;
       } catch (error) {
@@ -538,11 +606,11 @@ export async function readTheses(opts: ReadThesesOptions = {}, readDb = withRead
                 WHERE d.agent_id IN (${accounts.map(() => "?").join(", ")})
                   AND d.symbol IN (${symbols.map(() => "?").join(", ")})
                   AND d.display_name IS NOT NULL AND d.display_name <> ''
-                  AND d.at > ?
+                  AND d.at > ? ${amongLanded ? `AND ${amongLanded}` : ""}
                 GROUP BY d.agent_id, d.symbol, d.display_name
                 ORDER BY MAX(d.at) DESC, d.display_name`,
             )
-            .all(...accounts, ...symbols, since)) as { agent_id: string; symbol: string; display_name: string; at: number }[];
+            .all(...accounts, ...symbols, since, ...landed)) as { agent_id: string; symbol: string; display_name: string; at: number }[];
           const newest = newestNames(found);
           for (const r of unnamed) {
             const hit = newest.get(`${String(r.agent_id)}|${String(r.symbol)}`);
@@ -571,15 +639,22 @@ export async function readTheses(opts: ReadThesesOptions = {}, readDb = withRead
     // publishes less.
     const bookFor = new Map<string, boolean>();
     const slugs = [...new Set([...rows.actions, ...rows.views].map(r => slugFor.get(String(r.agent_id).toLowerCase())).filter((s): s is string => !!s))];
-    await Promise.all(slugs.map(async slug => {
-      const tenant = tenantFor.get(slug);
-      if (!tenant) return;
+    const said = (slug: string, config: unknown) => {
+      const { strategy, publicBook } = (config ?? {}) as { strategy?: unknown; publicBook?: unknown };
+      modeFor.set(slug, strategy === "trencher");
+      bookFor.set(slug, publicBook === true);
+    };
+    // One question for all of them: a hundred authors were a hundred.
+    // One whose settings do not open is left out. Unknown mode must not
+    // acquire a badge or hide a post.
+    const authors = slugs.flatMap((slug) => { const tenant = tenantFor.get(slug); return tenant ? [{ slug, tenant }] : []; });
+    if (settings) await Promise.all(authors.map(({ slug, tenant }) => settings(tenant).then((config) => said(slug, config)).catch(() => {})));
+    else if (authors.length) {
       try {
-        const config = await settings(tenant);
-        modeFor.set(slug, config?.strategy === "trencher");
-        bookFor.set(slug, (config as { publicBook?: unknown } | null)?.publicBook === true);
-      } catch { /* Unknown mode must not acquire a badge or hide a post. */ }
-    }));
+        const found = await getSettingsStore("spot").getMany(authors.map((a) => a.tenant));
+        for (const { slug, tenant } of authors) if (found.has(tenant.toLowerCase() as `0x${string}`)) said(slug, found.get(tenant.toLowerCase() as `0x${string}`));
+      } catch { /* the same, for everybody */ }
+    }
     const gated = (r: Group, unchangedSince: number | null): FeedThesis | null => {
       if (perpsWallet(r)) return null;
       const slug = slugFor.get(String(r.agent_id).toLowerCase()) ?? null;
@@ -590,6 +665,7 @@ export async function readTheses(opts: ReadThesesOptions = {}, readDb = withRead
         trencher: slug ? modeFor.get(slug) === true : false,
         handleVerified: post.handle !== null && Number(r.x_verified ?? 0) !== 0,
         unchangedSince,
+        token: positionTokenAddress(nonCashLeg(r)),
         postId: postIdOf({
           slug: post.slug,
           action: post.action,
@@ -618,7 +694,7 @@ export async function readTheses(opts: ReadThesesOptions = {}, readDb = withRead
     const actions = rows.actions
       .map((r) => {
         const first = Number(r.first_at ?? r.last_at ?? 0);
-        const unbroken = Number(r.in_pair) === 1 && before(r.next_at, first);
+        const unbroken = !opts.real && Number(r.in_pair) === 1 && before(r.next_at, first);
         return gated(r, unbroken ? first : null);
       })
       .filter((t): t is FeedThesis => t !== null)

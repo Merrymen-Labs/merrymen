@@ -20,17 +20,25 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-const RAW = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
-/** Comments stripped — this file argues at length about what it refuses to do. */
-const CODE = RAW.replace(/\/\*[\s\S]*?\*\//g, " ")
+/** Comments stripped — these files argue at length about what they refuse to do. */
+const codeOf = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, " ")
   .split(/\r?\n/)
   .map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1"))
   .join("\n");
+const CODE = codeOf("./route.ts");
+/** The one reader of a coin's own name. /api/eligible uses it too. */
+const READER = codeOf("../../../lib/token-identity.ts");
 
 describe("identity comes from the chain", () => {
   it("THE SYMBOL IS READ FROM THE CONTRACT, NEVER FROM THE INDEX", () => {
-    assert.match(CODE, /functionName: "symbol"/);
-    assert.match(CODE, /functionName: "decimals"/);
+    assert.match(READER, /functionName: "symbol"/);
+    assert.match(READER, /functionName: "decimals"/);
+    // And the route has it from that reader, for the coin it proposes, and from nowhere else.
+    assert.match(CODE, /import \{ identityOf \} from "@\/lib\/token-identity";/);
+    assert.match(CODE, /const id = await identityOf\(row\.token as `0x\$\{string\}`\);/);
+    assert.match(CODE, /symbol: id\.symbol,/);
+    assert.match(CODE, /decimals: id\.decimals,/);
+    assert.ok(!/createPublicClient|http\(/.test(CODE), "the route reads the chain through nothing else");
     // `row.name` may appear, but only as `indexLabel` — never as the symbol.
     assert.match(CODE, /indexLabel: row\.name/);
     assert.ok(!/symbol: row\.name/.test(CODE), "the index's label must never become identity");
@@ -40,27 +48,29 @@ describe("identity comes from the chain", () => {
     // tokens.ts:127 is /^[A-Za-z0-9._-]{1,16}$/. A symbol that fails it either
     // bricks the grant or is silently dropped from the wall — wall.ts:285-302
     // says so: "a malformed entry either bricks the grant or silently widens it".
-    assert.match(CODE, /replace\(\/\[\^A-Za-z0-9\._-\]\/g, ""\)\.slice\(0, 16\)/);
-    assert.match(CODE, /decimals < 0 \|\| decimals > 36/);
+    assert.match(READER, /replace\(\/\[\^A-Za-z0-9\._-\]\/g, ""\)\.slice\(0, 16\)/);
+    assert.match(READER, /decimals < 0 \|\| decimals > 36/);
   });
 
   it("AN UNREADABLE ERC-20 IS NOT PROPOSABLE — there is no fallback symbol", () => {
     // discovery.ts can name an unreadable token after its address because it is
     // only reporting. This value is about to be sealed into a permission, and a
     // made-up one would be a claim the chain never made.
-    assert.match(CODE, /if \(!symbol \|\| !Number\.isInteger\(decimals\)/);
+    assert.match(READER, /if \(!symbol \|\| !Number\.isInteger\(decimals\)/);
     assert.match(CODE, /if \(!id\) continue;/);
-    assert.ok(!/token\.slice\(0, 10\)/.test(CODE), "no address-shaped stand-in symbol");
+    assert.ok(!/token\.slice\(0, 10\)/.test(CODE + READER), "no address-shaped stand-in symbol");
   });
 
   it("and an RPC failure is not cached as 'this token has no symbol'", () => {
     // The negative cache is set inside the try, on a definite answer. The catch
     // returns without writing one — an outage must not hide a coin for the life
     // of the process.
-    const fn = CODE.slice(CODE.indexOf("async function identityOf("), CODE.indexOf("export interface Proposal"));
+    const from = READER.indexOf("async function identityOf(");
+    assert.ok(from > 0);
+    const fn = READER.slice(from);
     const cat = fn.indexOf("} catch {");
     assert.ok(cat > 0);
-    assert.ok(!/identity\.set/.test(fn.slice(cat)), "a failed read must not be remembered as a verdict");
+    assert.ok(!/identity\.set|keep\(/.test(fn.slice(cat)), "a failed read must not be remembered as a verdict");
   });
 });
 
@@ -70,7 +80,7 @@ describe("it proposes, and decides nothing", () => {
     // them nothing and commits them to nothing.
     for (const write of ["\\.put\\(", "\\.set\\(tenant", "PUT", "POST", "writeFile"]) {
       assert.ok(
-        !new RegExp(write).test(CODE.replace(/identity\.set\(/g, "")),
+        !new RegExp(write).test((CODE + READER).replace(/identity\.set\(/g, "")),
         `the proposal route must not ${write}`,
       );
     }

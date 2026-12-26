@@ -141,7 +141,7 @@ describe("direct Brain execution remains gated separately from Trencher strategy
     const raw = tick();
     const at = raw.indexOf("[brain] acting");
     assert.ok(at > 0, "the acting branch must exist");
-    const block = raw.slice(at, at + 900);
+    const block = raw.slice(at, at + 1_000);
     assert.match(block, /await submitChatTrade\(o\.side, o\.symbol, o\.usdgAmount, \{/);
     for (const fn of FORBIDDEN_CALLS) {
       assert.doesNotMatch(block, new RegExp("\\b" + fn + "\\b"), "the brain path reaches " + fn + " directly");
@@ -154,7 +154,7 @@ describe("direct Brain execution remains gated separately from Trencher strategy
     // decision they did not make, in the table the public feed reads.
     const raw = tick();
     const at = raw.indexOf("[brain] acting");
-    assert.match(raw.slice(at, at + 900), /source: "brain",/);
+    assert.match(raw.slice(at, at + 1_000), /source: "brain",/);
   });
 
   it("and a source that CAN trade is not listed as one that cannot", () => {

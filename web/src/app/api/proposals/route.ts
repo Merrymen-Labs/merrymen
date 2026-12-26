@@ -18,8 +18,9 @@
  * verbatim: "attacker-chosen and could impersonate a real ticker". A symbol is
  * about to be shown to a person AND written into a signed policy allowlist, so
  * it comes from the token's own `symbol()`, sanitised to the charset
- * `isValidCustomToken` will accept. `discovery.ts` states the same rule for the
- * same reason; this is that rule, applied at the point a human decides.
+ * `isValidCustomToken` will accept (lib/token-identity.ts). `discovery.ts` states
+ * the same rule for the same reason; this is that rule, applied at the point a
+ * human decides.
  *
  * PER-CALLER, because "does your grant already cover this" is a question about
  * one tenant. So: `force-dynamic`, no cache, `tenantOf` first. The expensive
@@ -30,17 +31,15 @@
  * IT PROPOSES; IT DOES NOT DECIDE. Nothing here writes settings, touches a
  * grant, or widens anything. It returns a list and the reasoning behind it.
  */
-import { webChainRead } from "@/lib/chain-read";
 import { NextResponse } from "next/server";
 import { isEnergyReserveToken, isHostedMode } from "@merrymen/core";
 import { getGrantStore } from "@merrymen/grant-store";
 import { getSettingsStore } from "@merrymen/settings-store";
-import { createPublicClient, erc20Abi } from "viem";
-import { robinhoodChain } from "@merrymen/core";
 
 import { tenantOf } from "@/lib/auth";
 import { sharedRead } from "@/lib/read-discoveries";
 import { walletNotSupported } from "@/lib/route-guard";
+import { identityOf } from "@/lib/token-identity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -54,52 +53,6 @@ export const dynamic = "force-dynamic";
  * so the cap keeps the ones it argued hardest for.
  */
 const MAX_PROPOSALS = 5;
-
-/**
- * A token's own name for itself, read once and kept.
- *
- * `symbol()` and `decimals()` are immutable for every ERC-20 worth trading, so
- * this is a permanent fact about an address rather than a market reading. Keyed
- * house-wide because it is not per-tenant, and unbounded is fine: an entry is
- * two short strings and the key space is the coins the scout has ever vetted.
- */
-const identity = new Map<string, { symbol: string; decimals: number } | null>();
-
-/** Sanitised to what `isValidCustomToken` accepts — see tokens.ts:127. */
-function sanitizeSymbol(raw: string): string {
-  const cleaned = raw.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 16);
-  return cleaned.length > 0 ? cleaned : "";
-}
-
-async function identityOf(token: `0x${string}`): Promise<{ symbol: string; decimals: number } | null> {
-  const key = token.toLowerCase();
-  if (identity.has(key)) return identity.get(key) ?? null;
-  const client = createPublicClient({ chain: robinhoodChain, transport: webChainRead() });
-  try {
-    const [s, d] = await Promise.all([
-      client.readContract({ address: token, abi: erc20Abi, functionName: "symbol" }) as Promise<string>,
-      client.readContract({ address: token, abi: erc20Abi, functionName: "decimals" }) as Promise<number>,
-    ]);
-    const symbol = typeof s === "string" ? sanitizeSymbol(s) : "";
-    const decimals = Number(d);
-    // NO FALLBACK SYMBOL. `discovery.ts` can afford to name an unreadable token
-    // after its address because it is only reporting. This value is about to be
-    // sealed into a permission allowlist, and a made-up one would be a claim
-    // the chain never made. An unreadable ERC-20 is simply not proposable.
-    if (!symbol || !Number.isInteger(decimals) || decimals < 0 || decimals > 36) {
-      identity.set(key, null);
-      return null;
-    }
-    const answer = { symbol, decimals };
-    identity.set(key, answer);
-    return answer;
-  } catch {
-    // NOT CACHED as a negative: an RPC that would not answer is not a token
-    // that has no symbol, and caching the outage would hide the coin for the
-    // life of the process.
-    return null;
-  }
-}
 
 export interface Proposal {
   token: `0x${string}`;
@@ -122,6 +75,12 @@ export interface Proposal {
 }
 
 export interface ProposalsResponse {
+  /**
+   * Hosted only: the login this answers, null when nobody is signed in. Another
+   * tab can sign somebody else in, and the screen that asked must not take
+   * their coins for its own.
+   */
+  tenant?: `0x${string}` | null;
   proposals: Proposal[];
   /**
    * Why there are none, when there are none. "The scout picked nothing" and
@@ -140,20 +99,23 @@ export interface ProposalsResponse {
   covered: number;
 }
 
-function answer(why: ProposalsResponse["why"], proposals: Proposal[] = [], covered = 0) {
-  return NextResponse.json({ proposals, why, covered } satisfies ProposalsResponse, {
-    headers: { "Cache-Control": "private, no-store" },
-  });
-}
+/** Whatever is answered says whom it is about. On somebody's own machine there is nobody to name. */
+const answering =
+  (about: Pick<ProposalsResponse, "tenant">) =>
+  (why: ProposalsResponse["why"], proposals: Proposal[] = [], covered = 0) =>
+    NextResponse.json({ ...about, proposals, why, covered } satisfies ProposalsResponse, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
 
 export async function GET(req: Request) {
   const walletRefused = walletNotSupported(req);
   if (walletRefused) return walletRefused;
   // Self-hosted has one operator whose settings file IS the answer; there is no
   // tenant to look a grant up by, and the /settings screen is one click away.
-  if (!isHostedMode()) return answer("signed-out");
+  if (!isHostedMode()) return answering({})("signed-out");
 
   const tenant = tenantOf(req);
+  const answer = answering({ tenant });
   if (!tenant) return answer("signed-out");
 
   let grant;

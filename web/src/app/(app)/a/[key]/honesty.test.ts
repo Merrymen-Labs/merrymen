@@ -5,8 +5,17 @@ import { DatabaseSync } from "node:sqlite";
 import { wrapSqlite } from "../../../../../../worker/src/db";
 import { applyLedgerSchema } from "../../../../../../worker/src/store";
 import { readEquityCloses } from "@/lib/equity-closes";
+import { unrankedLabel, type UnrankedWhy } from "@/lib/rank-pnl";
 import { profileOf } from "@/lib/read-agent";
 import { readLeaderboard } from "@/lib/read-leaderboard";
+import type { ProfileAgent } from "@/terminal/profile-view";
+import { performanceOf } from "@/terminal/agent-performance";
+import { returnNotes } from "@/world/logic/useAgentProfile";
+import * as profile from "@/world/places/agents/plain";
+import { AGENTS } from "@/world/places/agents/words";
+import { sayOf } from "@/world/words";
+
+const plain = (s: string) => profile.plain(s, sayOf(AGENTS));
 
 /**
  * WHAT AN AGENT'S PROFILE IS ALLOWED TO SAY ABOUT IT.
@@ -34,7 +43,9 @@ const at = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
  */
 const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
 
-const PAGE = at("../../../../terminal/screens/Profile.tsx");
+/** The page, what it knows (the words under the return live beside it), and the shorter words this place says them in. */
+const PAGE = ["logic/useAgentProfile.ts", "places/agents/agent.tsx", "places/agents/agent-lists.tsx", "places/agents/growth.tsx", "places/agents/plain.ts"]
+  .map((f) => at(`../../../../world/${f}`)).join("\n");
 const READ = at("../../../../lib/read-agent.ts");
 const READ_CODE = code(READ);
 const GROWTH = at("../../../../lib/growth-index.ts");
@@ -105,6 +116,35 @@ describe("a return is published under one rule, not two", () => {
     for (const why of ["no-deposit", "never-filled", "contributions-unevidenced", "quality-unknown"]) {
       assert.ok(RANK.includes(`case "${why}":`), `unrankedLabel must handle ${why}`);
     }
+  });
+
+  it("and still says which one after the page has put it into its own words", () => {
+    // The page no longer prints `unrankedLabel` itself: `plain` gives each of
+    // its sentences a shorter one. Two refusals that came out the same there
+    // would be the old mistake again, one step further on, and a reader whose
+    // deposits cannot be evidenced would read that there are none.
+    const all: Record<UnrankedWhy, true> = {
+      paper: true, inactive: true, "no-deposit": true, "never-filled": true,
+      "contributions-unevidenced": true, "quality-unknown": true, "gas-pending": true, "review-pending": true,
+    };
+    const whys = Object.keys(all) as UnrankedWhy[];
+    const said = whys.map((why) => {
+      // The way the page gets there: the notes of an agent whose return the server refused.
+      const agent = { slug: "a", name: "A", mode: "live", landed: 1, pnlBps: null, unrankedWhy: why } as unknown as ProfileAgent;
+      const notes = returnNotes(agent, performanceOf(agent, 1_700_000_100));
+      assert.equal(notes[0], unrankedLabel(why), "the reason stands first");
+      return plain(notes[0]!);
+    });
+    for (const [i, words] of said.entries()) {
+      assert.notEqual(words, unrankedLabel(whys[i]!), `${whys[i]} is a sentence in the words of this place`);
+      assert.match(words, /^[A-Z].*\.$/);
+    }
+    assert.equal(new Set(said).size, whys.length, said.join(" / "));
+    assert.match(plain(unrankedLabel("no-deposit")), /no deposit/i);
+    assert.match(plain(unrankedLabel("never-filled")), /not traded/i);
+    assert.doesNotMatch(plain(unrankedLabel("contributions-unevidenced")), /no deposit/i);
+    // That this sentence stands where the figure would, and never a bare dash,
+    // is seen on the drawn page: world/places/agents/agent-page.test.ts.
   });
 });
 

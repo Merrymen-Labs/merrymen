@@ -42,21 +42,16 @@ const feed = (opts: { latest: bigint; answer: bigint; decimals?: number; publish
     round: async (_feed: string, id: bigint) => make(id & ((1n << 64n) - 1n)),
   };
 };
-const reads = (f: ReturnType<typeof feed>, multiplier: bigint | null = 10n ** 18n): ValuationReads => ({
-  latestRound: f.latestRound,
-  round: f.round,
-  uiMultiplier: async () => multiplier,
-});
+const reads = (f: ReturnType<typeof feed>): ValuationReads => ({ latestRound: f.latestRound, round: f.round });
 /** Round 99 published 10 minutes before AT, round 100 ten minutes after. */
 const inForce = (answer: bigint) =>
   feed({ latest: 100n, answer, publishedAt: (agg) => AT - 600 - Number(99n - agg) * 1200 });
 
 describe("which feed values which asset", () => {
-  it("ETH and WETH by the ETH/USD feed, a stock token by its own feed and multiplier, a memecoin by nothing", () => {
+  it("ETH and WETH by the ETH/USD feed, a stock token by its own feed, a memecoin by nothing", () => {
     assert.equal(feedFor(NATIVE_ASSET)?.feed, CASH_FEEDS.ETH_USD);
     assert.equal(feedFor(CASH.WETH.toUpperCase().replace("0X", "0x"))?.feed, CASH_FEEDS.ETH_USD);
     assert.equal(feedFor(TSLA.address)?.feed, TSLA.chainlinkFeed);
-    assert.equal(feedFor(TSLA.address)?.multiplier, "erc8056");
     assert.equal(feedFor(PEPE), null);
     const noFeed = STOCK_TOKENS.find((t) => t.chainlinkFeed === null);
     if (noFeed) assert.equal(feedFor(noFeed.address), null);
@@ -78,25 +73,18 @@ describe("V1 — the Chainlink round in force", () => {
     assert.equal(v.roundId, (PHASE | 99n).toString());
     assert.equal(v.lagSec, 600);
     assert.equal(v.boundary, "successor-published-after");
-    assert.deepEqual(v.multiplier, { raw: (10n ** 18n).toString(), readAt: "head" });
-    assert.match(v.why, /multiplier is today's/);
   });
 
-  it("applies a split multiplier, because the stock feed quotes per UI share", async () => {
-    const v = await valueAtRoundInForce({
-      asset: TSLA.address,
-      amountRaw: (10n ** 18n).toString(),
-      at: AT,
-      reads: reads(inForce(100_00000000n), 2n * 10n ** 18n),
-    });
-    assert.equal(v.status === "candidate" && v.valueUsdgRaw, "200000000");
+  it("a feed's price is of one token, its splits counted: Sandisk, whose multiplier stood at 8.0", async () => {
+    const SNDK = STOCK_TOKENS.find((t) => t.symbol === "SNDK")!;
+    const v = await valueAtRoundInForce({ asset: SNDK.address, amountRaw: (10n ** 18n).toString(), at: AT, reads: reads(inForce(697_08000000n)) });
+    assert.equal(v.status === "candidate" && v.valueUsdgRaw, "697080000", "one token at $697.08, as a pool paid for it that day (worker/src/positions.ts)");
   });
 
-  it("native ETH needs no multiplier", async () => {
-    const v = await valueAtRoundInForce({ asset: NATIVE_ASSET, amountRaw: (5n * 10n ** 16n).toString(), at: AT, reads: reads(inForce(4000_00000000n), null) });
+  it("native ETH by the ETH/USD feed", async () => {
+    const v = await valueAtRoundInForce({ asset: NATIVE_ASSET, amountRaw: (5n * 10n ** 16n).toString(), at: AT, reads: reads(inForce(4000_00000000n)) });
     assert.equal(v.status, "candidate");
     assert.equal(v.status === "candidate" && v.valueUsdgRaw, "200000000", "0.05 ETH × $4,000 = 200 USDG");
-    assert.equal(v.status === "candidate" && v.multiplier, null);
   });
 
   it("the latest round, when it was already in force, needs no successor", async () => {
@@ -133,16 +121,14 @@ describe("V1 — the Chainlink round in force", () => {
     assert.match(v.why, /could not prove/);
   });
 
-  it("an unread block time, an unread latest round and an unread multiplier are each their own refusal", async () => {
+  it("an unread block time and an unread latest round are each their own refusal", async () => {
     const noTime = await valueAtRoundInForce({ asset: NATIVE_ASSET, amountRaw: "1", at: undefined, reads: reads(inForce(1n)) });
     assert.match(noTime.why, /block time/);
     const noLatest = await valueAtRoundInForce({
       asset: NATIVE_ASSET, amountRaw: "1", at: AT,
-      reads: { latestRound: async () => null, round: async () => null, uiMultiplier: async () => null },
+      reads: { latestRound: async () => null, round: async () => null },
     });
     assert.match(noLatest.why, /latest round/);
-    const noMultiplier = await valueAtRoundInForce({ asset: TSLA.address, amountRaw: "1", at: AT, reads: reads(inForce(1n), null) });
-    assert.match(noMultiplier.why, /multiplier/);
   });
 });
 

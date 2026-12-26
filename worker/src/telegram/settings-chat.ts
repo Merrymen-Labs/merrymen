@@ -21,6 +21,7 @@ import {
   validStoredSetting,
   type SettingSpec,
 } from "./setting-spec";
+import { inTheApp } from "../setting-places";
 import {
   AGENT_NAME_RE,
   buildProposal,
@@ -252,7 +253,7 @@ export function settingsListText(current: Record<string, unknown>, opts: { inclu
     ...(trencher && opts.includeStrategySummary !== false ? [strategySettingsSummary(current)] : []),
     ...rows,
     "",
-    "You can ask for several at once, or just describe how I should work (“be more careful”, “only trade stocks”, “message me less”) — I'll show you the changes to approve. Anything only the dashboard changes comes with a button that opens it ready to approve.",
+    "You can ask for several at once, or just describe how I should work (“be more careful”, “only trade stocks”, “message me less”) — I'll show you the changes to approve. Anything only the app changes comes with a button that opens it there, ready to approve.",
     "",
     "Your per-trade and daily limits are part of the permission you signed — ask me and I'll send you the button to change them. Changing them takes a new signature and a small network fee in ETH.",
   ].join("\n");
@@ -345,7 +346,7 @@ function rowLine(r: ProposalRow): string {
 }
 
 export function proposeManyChanges(requested: readonly RequestedChange[], ctx: ProposalContext): ManyProposal {
-  const p = buildProposal(requested, ctx.current, { symbols: ctx.allowedSymbols, hosted: ctx.hosted });
+  const p = inTheApp(buildProposal(requested, ctx.current, { symbols: ctx.allowedSymbols, hosted: ctx.hosted }));
   const rows: ProposalRow[] = p.rows.map((r) => {
     if (r.route !== "chat") return r;
     if (r.key === "strategy" && ctx.hosted && !ctx.strategies.includes(String(r.after))) return { ...r, route: "dashboard" };
@@ -377,8 +378,8 @@ export function proposeManyChanges(requested: readonly RequestedChange[], ctx: P
   body.push(
     "",
     rows.some((r) => r.route === "dashboard")
-      ? "Some of these are only changed on the dashboard, so the approval is there: the button opens Settings with them filled in, and nothing changes until you tap Approve."
-      : "Approve them on the dashboard: the button opens Settings with them filled in.",
+      ? "Some of these are only changed in the app, so the approval is there: the button opens Settings with them filled in, and nothing changes until you tap Approve."
+      : "Approve them in the app: the button opens Settings with them filled in.",
   );
   return { kind: "reply", text: body.join("\n"), approve: encodeProposalLink(rows), ...(sign ? { sign } : {}) };
 }

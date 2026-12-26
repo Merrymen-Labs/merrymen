@@ -224,8 +224,14 @@ export interface Snapshot {
    *
    * Absent or NULL means NOT LIMITED — full energy, the gate off or observing,
    * a fixture. That is not zero and must not be treated as zero.
+   *
+   * BELOW ZERO there is no room either, and energy is not the reason: nobody
+   * has paid for the agent, so it rests (plan/gate.ts AT_REST).
+   *
+   * `waits`, while buys wait for a reason of ours: that reason in words, and
+   * then it is neither of the two (exec-mode.ts BUYS_WAIT_WHY).
    */
-  energy?: { entriesLeft: number } | null;
+  energy?: { entriesLeft: number; waits?: string } | null;
   /**
    * WHAT THE WALL WILL REFUSE TO BUY, read before anything is proposed: the
    * allowed and sellable lists checkPolicy judges `asset-allowlist` and
@@ -446,6 +452,14 @@ export interface Strategy {
    * tenant's own strategy file returns, and why one can never publish prose.
    */
   tick(snap: Snapshot): TradeIntent[] | Tick | Promise<TradeIntent[] | Tick>;
+  /**
+   * WHAT BECAME OF A SALE this strategy proposed: the status its row was
+   * written with, or null when nothing was sent and no row says so. Told by the
+   * loop before the next tick, with the very intent the tick returned.
+   *
+   * Optional: a strategy that keeps nothing between ticks has no use for it.
+   */
+  carriedOut?(sale: TradeIntent, status: string | null): void;
 }
 
 /**

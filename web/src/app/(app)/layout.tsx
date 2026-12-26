@@ -1,13 +1,17 @@
-import { cookies } from "next/headers";
+import { isHostedMode } from "@merrymen/core";
+import { cookies, headers } from "next/headers";
 
-import { App } from "@/terminal/App";
 import { Providers } from "@/terminal/Providers";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, normalizeLocale } from "@/lib/locale";
 import { perpsOffered } from "@/lib/perps-enabled";
+import { SESSION_COOKIE } from "@/lib/session-cookie";
 import { solanaEnabled } from "@/lib/solana-enabled";
+import { Named } from "@/world/frame/named";
+import { WorldApp } from "@/world/WorldApp";
+import { tongueOf } from "@/world/tongues";
 
-// The whole terminal mounts here and nowhere else, so this is the one place a
-// provider has to sit for every screen to be inside it. Still a SERVER
+// The whole app mounts here and nowhere else, so this is the one place a
+// provider has to sit for every place in it to be inside it. Still a SERVER
 // component — it imports a client module and passes a client element as
 // children, which does not make this file client code.
 
@@ -26,7 +30,8 @@ import { solanaEnabled } from "@/lib/solana-enabled";
  * Spanish would hand React two different sentences for the same node, and React
  * would resolve that by replacing the text the reader is already looking at.
  *
- * This cookie read only supplies the terminal locale. The root layout now
+ * This cookie read supplies the language, and the one book of words that belongs
+ * to it. The root layout now
  * also reads the request's CSP nonce, so all rendered documents are dynamic.
  * The render reaches no database — `mounted.test.ts` proves that by walking
  * the import graph — so the cost is CPU, not a round trip.
@@ -34,13 +39,24 @@ import { solanaEnabled } from "@/lib/solana-enabled";
  * The `<html lang>` attribute is NOT set from here. It is still written by the
  * inline script in the root layout, before the first paint, so the font stacks
  * resolve without this route group having to be involved.
+ *
+ * THE FIRST PICTURE IS FINISHED HERE. Two more things of the request are read, because without them the first seconds
+ * would be a picture that is thrown away. What kind of machine asks (`seen`) decides whether the page is laid out for a
+ * phone or a wide window; the first script measures and corrects it. And where many people have an agent, a request
+ * without a login cookie comes from nobody (`stranger`): the page says at once what this is, instead of "one moment".
+ * It is only a first answer: the same read as before asks who is signed in, and what it says is what counts.
  */
 export default async function AppLayout() {
   const jar = await cookies();
   const locale = normalizeLocale(jar.get(LOCALE_COOKIE)?.value) ?? DEFAULT_LOCALE;
+  const from = await headers(), phone = from.get("sec-ch-ua-mobile") === "?1" || /Android|iPhone|iPod|Mobile/i.test(from.get("user-agent") ?? "");
+  const seen = phone ? "phone" : "wide", stranger = isHostedMode() && !jar.has(SESSION_COOKIE);
   return (
-    <Providers locale={locale} solana={solanaEnabled()}>
-      <App solana={solanaEnabled()} perps={perpsOffered()} />
-    </Providers>
+    <>
+      <Named nonce={from.get("x-nonce") ?? undefined} stranger={stranger} light={from.get("save-data") === "on"} />
+      <Providers locale={locale} solana={solanaEnabled()}>
+        <WorldApp solana={solanaEnabled()} perps={perpsOffered()} tongue={await tongueOf(locale)} seen={seen} stranger={stranger} />
+      </Providers>
+    </>
   );
 }

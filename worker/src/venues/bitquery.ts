@@ -180,11 +180,11 @@ export function bitqueryHttpHint(status: number, viaGateway: boolean | undefined
   if (viaGateway) {
     if (status === 401) return " — the gateway did not accept your Merry Circle token (unsigned, malformed or past its week); claim a fresh one";
     if (status === 403) return " — the wallet behind your Merry Circle token no longer holds enough $MERRYMEN for the Circle";
-    if (status === 429) return " — the shared holder quota is per-wallet; add your own Bitquery key in /settings to lift it";
+    if (status === 429) return " — the shared holder quota is per-wallet; add your own Bitquery key in Settings → For experts → “Other keys” to lift it";
     if (status === 503) return " — the gateway's discovery is unavailable right now (no Bitquery key there, its shared daily allowance spent, or a balance it could not read); this is not your token";
     return "";
   }
-  if (status === 401 || status === 403) return " — check the API key in /settings";
+  if (status === 401 || status === 403) return " — check the API key in Settings → For experts → “Other keys”";
   return "";
 }
 

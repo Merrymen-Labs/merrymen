@@ -29,11 +29,11 @@ test("the defaults mean a scouted coin cannot be bought", () => {
 test("the paid ranking step is gated on the agent being able to act on it", () => {
   assert.match(
     SRC,
-    /const creds = cfg\.scoutEnabled \? resolveLlm\(cfg\) : null;/,
+    /const creds = cfg\.scoutEnabled \? forTrading\(resolveLlm\(cfg\)\) : null;/,
     "the LLM call must wait until the owner has said they want to trade these",
   );
   assert.equal(
-    /const creds = resolveLlm\(cfg\);\s*\n\s*const res = await discoverTrending/.test(SRC),
+    /const creds = (forTrading\()?resolveLlm\(cfg\)\)?;\s*\n\s*const res = await discoverTrending/.test(SRC),
     false,
     "an ungated resolveLlm here is what drained the shared key",
   );

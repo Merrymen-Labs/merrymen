@@ -129,7 +129,7 @@ describe("an owner's own install can finish a renewal", () => {
   it("says where the key goes when there is none, and sends nothing", async () => {
     const res = await cancelPermission();
     assert.equal(res.status, 503);
-    assert.match(((await res.json()) as { error: string }).error, /add your Pimlico key in Settings/);
+    assert.match(((await res.json()) as { error: string }).error, /add your Pimlico key in Settings → For experts/);
     assert.equal(sentTo.length, 0);
   });
 
@@ -138,7 +138,7 @@ describe("an owner's own install can finish a renewal", () => {
     const answers = (status = 200) => { globalThis.fetch = async (url) => status === 200 ? recoverGet(new Request(`${HERE}${String(url)}`)) : new Response("", { status }); };
     answers();
     for (const wallet of ["spot", "perps"] as const) {
-      await assert.rejects(assertInstallHasBundler(wallet), /This install has no bundler: add your Pimlico key in Settings, then try again\. Nothing was stopped or signed\./);
+      await assert.rejects(assertInstallHasBundler(wallet), /This install has no bundler: add your Pimlico key in Settings → For experts, then try again\. Nothing was stopped or signed\./);
     }
     save({ bundlerApiKey: SAVED });
     await assertInstallHasBundler();

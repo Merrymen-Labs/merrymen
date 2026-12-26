@@ -17,18 +17,15 @@
  * something was measured, and an unread fill price is not a measurement.
  *
  * Every case goes through `beatsOf` from a row in the reader's shape, then the
- * function the row renders with, then the rendered row itself.
+ * function the row is made with. The row itself, as it is drawn, is read in
+ * world/places/agents/newsrow.test.ts, and which coin it is about in
+ * world/logic/news-rows.test.ts.
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import * as React from "react";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 
-import { beatsOf, callFigure, callFigureText, lanesOf, livePriceOf, type FeedRow, type TradeBeat, type ViewBeat } from "./beat";
+import { beatsOf, callFigure, callFigureText, tokenFor, type FeedRow, type TradeBeat, type ViewBeat } from "./beat";
 import type { LiveAgent, LiveToken } from "./live";
-
-(globalThis as unknown as { React: typeof React }).React = React;
 
 const NOW = 1_790_000_000;
 
@@ -81,10 +78,8 @@ const one = (r: FeedRow): TradeBeat | ViewBeat => {
   return b;
 };
 
-async function render(rows: FeedRow[], tokens: LiveToken[]): Promise<string> {
-  const { Wire } = await import("./wire");
-  return renderToStaticMarkup(createElement(Wire, { lanes: lanesOf(beatsOf(rows, agents)), tokens }));
-}
+/** The price a call is measured against: of the one coin its row can mean, and none where that is a guess. */
+const priceOf = (tokens: LiveToken[], symbol: string | null): number | null => tokenFor(tokens, symbol)?.priceUsd ?? null;
 
 describe("a buy is measured from its fill", () => {
   it("live 220 over a 200 fill is +10% since entry", () => {
@@ -172,12 +167,12 @@ describe("a view is measured from the mark its author saw", () => {
 
 describe("the live price is read only when it is unambiguous", () => {
   it("one token with the symbol: its price", () => {
-    assert.equal(livePriceOf([token()], "TSLA"), 220);
-    assert.equal(livePriceOf([token()], "tsla"), 220);
+    assert.equal(priceOf([token()], "TSLA"), 220);
+    assert.equal(priceOf([token()], "tsla"), 220);
   });
 
   it("TWO TOKENS SHARE A TICKER: no price, because one of them is a guess", () => {
-    assert.equal(livePriceOf([token({ id: "0xa" }), token({ id: "0xb", priceUsd: 1 })], "TSLA"), null);
+    assert.equal(priceOf([token({ id: "0xa" }), token({ id: "0xb", priceUsd: 1 })], "TSLA"), null);
   });
 });
 
@@ -192,112 +187,39 @@ describe("a coin is found by its ADDRESS, never by a ticker its deployer chose (
   const spoof = token({ id: "0xdeadbeef00000000000000000000000000000001", symbol: TID, name: TID, priceUsd: 0.5, kind: "memecoin" });
 
   it("A T-ID ROW FINDS ITS OWN COIN by the address its id was minted from", () => {
-    assert.equal(livePriceOf([own], TID), 0.00012);
-    const f = callFigure(one(row({ symbol: TID, displayName: "CASHCAT", entryPriceUsd: 0.0001 })), livePriceOf([own], TID));
+    assert.equal(priceOf([own], TID), 0.00012);
+    const f = callFigure(one(row({ symbol: TID, displayName: "CASHCAT", entryPriceUsd: 0.0001 })), priceOf([own], TID));
     assert.ok(f && Math.abs(f.pct - 20) < 1e-6, "+20% since entry, against its own price");
   });
 
   it("A COIN NAMED AFTER THE ID IS NOT THE COIN — the spoof's $0.50 never becomes +499900%", () => {
-    assert.equal(livePriceOf([own, spoof], TID), 0.00012);
-    assert.equal(livePriceOf([spoof], TID), null);
+    assert.equal(priceOf([own, spoof], TID), 0.00012);
+    assert.equal(priceOf([spoof], TID), null);
   });
 
   it("A MEMECOIN CALLED TSLA NEITHER PRICES A TSLA ROW NOR BLANKS IT", () => {
     const meme = token({ id: "0xmeme", symbol: "TSLA", priceUsd: 0.01, kind: "memecoin" });
-    assert.equal(livePriceOf([token(), meme], "TSLA"), 220, "the stock's price, as if the impostor were not there");
-    assert.equal(livePriceOf([meme], "TSLA"), null, "and never the impostor's");
+    assert.equal(priceOf([token(), meme], "TSLA"), 220, "the stock's price, as if the impostor were not there");
+    assert.equal(priceOf([meme], "TSLA"), null, "and never the impostor's");
   });
 
   it("an ETF is a listed instrument like a stock", () => {
-    assert.equal(livePriceOf([token({ symbol: "SPY", kind: "etf", priceUsd: 500 })], "SPY"), 500);
+    assert.equal(priceOf([token({ symbol: "SPY", kind: "etf", priceUsd: 500 })], "SPY"), 500);
   });
 
   it("two coins whose addresses end alike are a guess, and a guess is no price", () => {
     const twin = token({ id: "0x11111111111111111111111111111e21291018b4", symbol: "OTHER", priceUsd: 3, kind: "memecoin" });
-    assert.equal(livePriceOf([own, twin], TID), null);
-  });
-
-  it("the row measures, draws and links the coin it is about, not the impostor", async () => {
-    // The logo and the click come from the same lookup as the price: the row's
-    // click opens that token, so a ticker match sent readers to the impostor.
-    const html = await render(
-      [row({ symbol: TID, displayName: "CASHCAT", head: `buy CASHCAT (${TID})`, entryPriceUsd: 0.0001 })],
-      [{ ...spoof, logo: "/spoof.png" }, { ...own, logo: "/own.png" }],
-    );
-    assert.match(html, /\+20\.0%/);
-    assert.ok(!/499/.test(html));
-    assert.match(html, /src="\/own\.png"/);
-    assert.ok(!html.includes("/spoof.png"));
-    const stock = await render([row({ entryPriceUsd: 200 })], [token({ id: "0xmeme", kind: "memecoin", logo: "/meme.png", priceUsd: 0.01 }), token({ logo: "/tsla.png" })]);
-    assert.match(stock, /src="\/tsla\.png"/, "a TSLA row draws the listed stock");
-    assert.ok(!stock.includes("/meme.png"), "never the memecoin that took its ticker");
+    assert.equal(priceOf([own, twin], TID), null);
   });
 
   it("an unpriced or missing token has no price", () => {
-    assert.equal(livePriceOf([token({ priceUsd: null })], "TSLA"), null);
-    assert.equal(livePriceOf([], "TSLA"), null);
-    assert.equal(livePriceOf([token()], null), null);
+    assert.equal(priceOf([token({ priceUsd: null })], "TSLA"), null);
+    assert.equal(priceOf([], "TSLA"), null);
+    assert.equal(priceOf([token()], null), null);
   });
 });
 
-describe("the row", () => {
-  it("REGRESSION: the token's 24h change is not printed under a trade", async () => {
-    const html = await render([row({ entryPriceUsd: 200 })], [token({ change24hPct: 9.9 })]);
-    assert.ok(!/class="delta/.test(html), "no 24h Delta");
-    assert.ok(!html.includes("9.9"), "the token's day is not the agent's result");
-    assert.match(html, /\+10\.0%/);
-    assert.match(html, /since entry/);
-  });
-
-  it("an unmeasured trade prints no figure at all", async () => {
-    const html = await render([row()], [token()]);
-    assert.ok(!html.includes("since entry"));
-    assert.ok(!/0\.0%|\b0%/.test(html), "never 0%");
-    assert.match(html, /\$5\.00/, "the size is still there");
-  });
-
-  it("a public sell prints its percent and its dollars", async () => {
-    const html = await render(
-      [row({ action: "sell", head: "sell TSLA 5.00 USDG", realizedPct: 12.5, realizedUsd: 0.62 })],
-      [token()],
-    );
-    assert.match(html, /\+12\.5%/);
-    assert.match(html, /realized/);
-    assert.match(html, /\+\$0\.62/);
-  });
-
-  it("a private sell prints the percent and no dollars", async () => {
-    const html = await render(
-      [row({ action: "sell", head: "sell TSLA 5.00 USDG", realizedPct: -4, realizedUsd: null })],
-      [token()],
-    );
-    assert.match(html, /−4\.0%/u, "a loss takes the house minus");
-    assert.ok(!/[+−-]\$/u.test(html), "no signed dollar figure");
-  });
-
-  it("a view prints since posted", async () => {
-    const html = await render([row({ action: "hold", head: "hold TSLA", outcome: "view", sizeUsdg: null, markUsd: 200 })], [token({ priceUsd: 190 })]);
-    assert.match(html, /−5\.0%/u);
-    assert.match(html, /since posted/);
-  });
-
-  it("A PRIVATE SELL AS AN OLDER SERVER SENT IT — size, percent, no dollars — prints no size beside the percent (FE3)", async () => {
-    // size × pct / (100 + pct) is the dollar P&L the book withheld. The gate
-    // no longer sends the size for a private book (D1); the row does not
-    // trust that alone.
-    const html = await render(
-      [row({ action: "sell", head: "sell TSLA 5.00 USDG", sizeUsdg: 5, realizedPct: -4, realizedUsd: null })],
-      [token()],
-    );
-    assert.match(html, /−4\.0%/u);
-    assert.ok(!/\$5\.00/.test(html), "no size a reader could turn back into dollars");
-  });
-
-  it("a public sell keeps its size beside its dollars", async () => {
-    const html = await render([row({ action: "sell", head: "sell TSLA 5.00 USDG", sizeUsdg: 5, realizedPct: 12.5, realizedUsd: 0.62 })], [token()]);
-    assert.match(html, /<b>\$5\.00<\/b>/);
-  });
-
+describe("the figure in words", () => {
   it("A SIGNED ZERO IS A CLAIM — under half a cent prints $0.00 with no sign (FE8)", () => {
     assert.deepEqual(callFigureText({ basis: "realized", pct: -0.04, usd: -0.004 }), { pct: "−0.04%", usd: "$0.00", tone: "down" });
     assert.equal(callFigureText({ basis: "realized", pct: 0.03, usd: 0.003 }).usd, "$0.00");

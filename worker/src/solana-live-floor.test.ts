@@ -1191,13 +1191,13 @@ async function windowRow(f: Awaited<ReturnType<typeof fixture>>, requestId: stri
     JSON.stringify({ intent: { requestId, inputMint, amountRaw }, signature: `sig-${requestId}` }));
 }
 
-test("sales count against the rolling USDG limit as buys do: after a day of buys at it, status says no trade, exits included, is admitted and points to Withdraw, as admission refuses the sale", async t => {
+test("sales count against the rolling USDG limit as buys do: after a day of buys at it, status says no trade, exits included, is admitted and points to taking the money out, as admission refuses the sale", async t => {
   // The fixture's limits (and caps): 25 USDG per trade, 100 USDG a day. The strategy wants 25% SOL, so it would sell.
   const f = await fixture(t, { cash: 50_000_000n, wsol: 1_000_000_000n, mark: "fair", build: { kind: "fair" }, strategy: { ...rebalance, targetSolBps: 2500 } });
   for (let i = 0; i < 4; i++) await windowRow(f, `buy-${i}`, "finalized", 3_600_000 - i, SOLANA_USDG_MINT, "25000000", "25000000");
   const status = await f.app.status(f.scope);
   assert.deepEqual(status.live.blockers, [SOLANA_STATUS_DAILY_USDG_USED]); assert.equal(status.live.ready, false); assert.equal(status.live.canExit, false);
-  assert.match(SOLANA_STATUS_DAILY_USDG_USED, /Sales back to USDG count against it as buys do.*Withdraw works at any time\.$/);
+  assert.match(SOLANA_STATUS_DAILY_USDG_USED, /Sales back to USDG count against it as buys do.*“Get money out of Solana” works at any time\.$/);
   // What admission does: the sale is refused before anything is sent, and the worker holds instead of trying it.
   await assert.rejects(f.app.trade(f.scope, { mode: "live", intent: manual(SOLANA_WRAPPED_SOL_MINT, "100000000", "exit-after-buys") }), /The Solana rolling daily limit would be exceeded\./);
   assert.deepEqual((await f.agent().tick()).map(r => r.outcome), ["held"]);

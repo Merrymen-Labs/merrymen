@@ -107,12 +107,12 @@ export function clearRestoreBlocked(home: string): void {
 /**
  * The way out an owner is offered: starting practice over. Honoured while held
  * (held-reset.ts), so it is true to say, to an owner whose settings allow it.
- * On the web the only way to ask for it is Start over, which discards the
- * signed key too, hence "sign again".
+ * On the web the only way to ask for it is Discard & start over, which discards
+ * the signed key too, hence "sign again".
  */
 const START_OVER =
   "You can wait for a fix, or start practice over: restart the practice book in the app " +
-  "(on the web, Wallet → Start over, then sign again).";
+  "(on the web, “Discard & start over” at /grant#permission-security, then sign again).";
 /** What an owner the reset would be refused for is told instead. */
 const NOTHING_TO_DO = "You don't need to do anything.";
 

@@ -13,7 +13,7 @@
  *   - it spends its one wake while it could not act, and then never wakes.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
@@ -297,7 +297,7 @@ describe("the tick clock", () => {
     };
   }
   /** A clock whose ticks the test finishes by hand. */
-  function clock(over: { regularDelay?: number } = {}) {
+  function clock(over: { regularDelay?: number; decided?: () => boolean } = {}) {
     const f = fake();
     const log: string[] = [];
     const orders = createOrderInFlight(f.now);
@@ -313,6 +313,7 @@ describe("the tick clock", () => {
       fallbackMs: 240_000,
       inFlight: () => orders.settled(),
       onHold: () => void log.push("hold"),
+      decided: over.decided,
       regular: () =>
         new Promise<number>((resolve, reject) => {
           log.push("regular");
@@ -406,6 +407,77 @@ describe("the tick clock", () => {
     const k = clock();
     assert.equal(k.c.wakeCommand(), false);
     assert.deepEqual(k.log, []);
+  });
+
+  it("A YES IS USED WHEN IT COMES: the next regular tick is brought forward, and it is that one and not one more", async () => {
+    let unused = false;
+    const k = clock({ decided: () => unused, regularDelay: 60_000 });
+    k.c.start(30_000);
+    unused = true;
+    assert.equal(k.c.wakeDecision(), false, "the first tick keeps its place in the fleet's stagger");
+    assert.deepEqual(k.f.pending(), [1_030_000]);
+    k.f.fire();
+    unused = false;
+    await k.finishRegular();
+    k.f.advance(6_000); // the answer comes six seconds after the question
+    unused = true;
+    assert.equal(k.c.wakeDecision(), true);
+    assert.deepEqual([k.log, k.f.pending()], [["regular", "regular"], []], "it runs now, and the one planned for the end of the minute is off the clock");
+    await k.finishRegular();
+    assert.deepEqual([k.log.length, k.f.pending()], [2, [k.f.now() + 60_000]], "a yes the strategy refused is still there, and does not spin the clock");
+  });
+
+  it("nothing left to use, or a clock that has stopped: no tick is moved", async () => {
+    const k = clock({ decided: () => false });
+    k.c.start(0);
+    k.f.fire();
+    await k.finishRegular();
+    const due = k.f.pending();
+    assert.equal(k.c.wakeDecision(), false);
+    assert.deepEqual([k.log, k.f.pending()], [["regular"], due]);
+    const none = clock();
+    none.c.start(0);
+    none.f.fire();
+    await none.finishRegular();
+    assert.equal(none.c.wakeDecision(), false, "a clock that was not told how to look moves nothing");
+    k.c.stop();
+    assert.equal(k.c.wakeDecision(), false);
+  });
+
+  it("a yes that comes while a tick runs is owed to its end, and only if that tick did not use it", async () => {
+    let unused = true;
+    const k = clock({ decided: () => unused });
+    k.c.start(0);
+    k.f.fire();
+    await k.finishRegular();
+    k.f.fire();
+    assert.equal(k.c.wakeDecision(), true);
+    assert.deepEqual(k.log, ["regular", "regular"], "never two at once");
+    await k.finishRegular();
+    assert.deepEqual(k.log, ["regular", "regular", "regular"], "still unused: the next one starts at once");
+    k.c.wakeDecision();
+    unused = false; // this tick's strategy took it
+    await k.finishRegular();
+    assert.deepEqual([k.log.length, k.f.pending()], [3, [k.f.now() + 240_000]]);
+    unused = true;
+    k.c.wakeCommand();
+    k.c.wakeDecision();
+    await k.finishCommand();
+    assert.deepEqual(k.log.slice(3), ["command", "regular"], "after an owner's order the same");
+    await k.finishRegular();
+  });
+
+  it("a yes and a coin named by a group in one tick: the regular one reads both", async () => {
+    const k = clock({ decided: () => true });
+    k.c.start(0);
+    k.f.fire();
+    await k.finishRegular();
+    k.f.fire();
+    k.c.wakeNomination();
+    k.c.wakeDecision();
+    await k.finishRegular();
+    await k.finishRegular();
+    assert.deepEqual([k.log, k.f.pending()], [["regular", "regular", "regular"], [k.f.now() + 240_000]]);
   });
 
   it("verified nominated evidence gets a research tick while the regular cadence stays at its original moment", async () => {
@@ -1149,6 +1221,24 @@ describe("a child is alive while a trade it sent is out", () => {
     assert.equal(heartbeatAtIn(path.dirname(file)), 1_002, "and the watchdog reads its time");
     land();
     await out;
+  });
+
+  it("A BEAT IS WRITTEN OVER THE LAST ONE: the same bytes in the same place, never an empty file, whatever it says", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "beat-")), file = path.join(home, "new", "heartbeat.json");
+    try {
+      const seen: { size: number; ino: number }[] = [];
+      for (const [mode, at] of [["live", 1000], ["idle", 2000], ["x".repeat(1500), 3000], ["paper", 4000]] as const) {
+        writeHeartbeat(file, { mode, sponsorGas: true }, at * 1000);
+        const { size, ino } = statSync(file);
+        seen.push({ size, ino });
+        assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { at, mode, sponsorGas: true });
+        assert.equal(heartbeatAtIn(path.dirname(file)), at, "as the supervisor reads it");
+      }
+      assert.equal(new Set(seen.map((s) => s.ino)).size, 1);
+      assert.deepEqual([seen[0]!.size, seen[1]!.size], [1024, 1024]);
+      assert.ok(seen[2]!.size > 1500 && seen[3]!.size === seen[2]!.size, "it grows for a long one and is never cut");
+      assert.deepEqual(readdirSync(path.dirname(file)), ["heartbeat.json"]);
+    } finally { rmSync(home, { recursive: true, force: true }); }
   });
 
   it("writeHeartbeat is the one shape: `at` in seconds, and a block only when one was read", () => {

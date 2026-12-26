@@ -27,8 +27,9 @@
  * exactly when it mattered.
  *
  * WHAT IT IS NOT. It is not a promise, and it is not a policy. Nothing here
- * refuses a trade; it produces a number, and `checkPolicy` remains the only
- * thing that may reduce or refuse anything.
+ * refuses a trade; it produces a number. What acts on it is the savings, which
+ * leave a purchase alone whose network fee is too large a share of it (thrift.ts),
+ * and `checkPolicy`, the only thing that may reduce or refuse an order.
  *
  * PURE. No chain, no clock, no environment — the caller supplies the two live
  * readings and this does the arithmetic.
@@ -37,20 +38,26 @@
 import { gasCostUsdg } from "./gas-price";
 
 /**
- * Gas a steady-state swap actually costs on chain 4663, in units.
+ * Gas a steady-state trade is CHARGED for on chain 4663, in units: the middle of
+ * a purchase and a sale through an owner's vault, by way of WETH, which is how
+ * most coins trade.
  *
- * MEASURED, not estimated: 526,934 / 509,850 / 510,760 across the canary's
- * three post-deployment swaps, read from the EntryPoint's `actualGasUsed`. The
- * median is used rather than the mean, and the figure is deliberately the
- * WHOLE UserOperation — validation, any batched approval, and the swap — because
- * that is what the account is charged and therefore what a decision has to
- * clear.
+ * MEASURED, not estimated, and not what the transaction used. The EntryPoint
+ * charges a quarter to two fifths more than that: the bundler's own allowance,
+ * and a fine for gas that was reserved and not needed. Four receipts of December
+ * 2026: 806,902 for a purchase and 584,557 for a sale by way of WETH, 692,396 and
+ * 516,936 in one pool. The 676 vault trades before them agree (middle of the
+ * transactions 627,469 and 421,248, and the same extra on top).
+ *
+ * It was 510,760, from the canary's three swaps of August, which went through no
+ * vault. The savings then took 1.7 % of a $2.50 purchase for 1.2 % and let trades
+ * through that cost more than the 2 % they allow (thrift.ts maxNetworkBps).
  *
  * Superseded per-agent as soon as that agent has its own recorded `gas_units`;
  * this is the floor for an account that has not traded yet, and a new account
  * with no history is exactly when a wrong cost estimate does the most damage.
  */
-export const STEADY_SWAP_GAS_UNITS = 510_760n;
+export const STEADY_SWAP_GAS_UNITS = 696_000n;
 
 /**
  * What a trade of this shape should be expected to cost, in micro-USDG.

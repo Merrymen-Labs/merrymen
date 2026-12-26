@@ -177,6 +177,12 @@ export interface CoinLookReaders {
    */
   dexPairs?: (address: string) => Promise<GeckoPool[] | null>;
   /**
+   * How old a coin has to be before it is bought, seconds: the savings' seven
+   * days while they are on (thrift.ts). A younger one is `too-new`. Absent: the
+   * Trencher's own ten minutes.
+   */
+  minAgeSec?: () => number;
+  /**
    * eth_getCode on Robinhood Chain (index.ts: the governed mainnet client).
    * undefined or "0x" = no code. A rejection is a failed read, never "no code".
    */
@@ -437,7 +443,7 @@ export function createCoinLook(d: CoinLookReaders): (address: string) => Promise
   const indexOnly = async (a: string): Promise<CoinLook> => {
     if (!takeFullLook()) return UNKNOWN;
     const found = await indexed(a, true);
-    return found === null ? UNKNOWN : classifyPools(a, found.pools, Math.floor(now() / 1000), found.source);
+    return found === null ? UNKNOWN : classifyPools(a, found.pools, Math.floor(now() / 1000), found.source, d.minAgeSec?.());
   };
 
   /**
@@ -473,7 +479,7 @@ export function createCoinLook(d: CoinLookReaders): (address: string) => Promise
     // tell "no pool" from "the index is down".
     const found = await indexed(a, false);
     if (found === null) return UNKNOWN;
-    if (found.pools.length > 0) return classifyPools(a, found.pools, Math.floor(now() / 1000), found.source);
+    if (found.pools.length > 0) return classifyPools(a, found.pools, Math.floor(now() / 1000), found.source, d.minAgeSec?.());
     if (d.curveFor) {
       // A ledger that cannot be read, or not in time, is "not known here".
       const curve = await within(() => d.curveFor!(a), COIN_LOOK.readMs).catch(() => null);
@@ -507,7 +513,7 @@ export function createCoinLook(d: CoinLookReaders): (address: string) => Promise
       if (joining) return stillHeld(await joining);
       if (!takeFullLook()) return quick;
       const job = indexed(a, true)
-        .then((found) => found ? classifyPools(a, found.pools, Math.floor(now() / 1000), found.source) : UNKNOWN)
+        .then((found) => found ? classifyPools(a, found.pools, Math.floor(now() / 1000), found.source, d.minAgeSec?.()) : UNKNOWN)
         .catch(() => UNKNOWN)
         .then((market) => {
           // Cache the public screen, never held authority: selling the coin
@@ -576,7 +582,7 @@ function busyPools(v3: readonly GeckoPool[], source: CoinLookSource): GeckoPool[
   return highVolumePools(v3.map((p) => (p.buyers24h === null ? { ...p, buyers24h: Number.MAX_SAFE_INTEGER } : p)));
 }
 
-function classifyPools(a: string, mine: readonly GeckoPool[], nowSec: number, source: CoinLookSource): CoinLook {
+function classifyPools(a: string, mine: readonly GeckoPool[], nowSec: number, source: CoinLookSource, minAgeSec = TRENCHER_FAST.minAgeSec): CoinLook {
   const name = displayName(a, mine);
   // A look may be used to answer an explicit research question too. Keep a
   // snapshot of ONE pool's public index figures alongside its classification;
@@ -615,11 +621,12 @@ function classifyPools(a: string, mine: readonly GeckoPool[], nowSec: number, so
     ageSec: nowSec - best.createdAt,
     price8: 1n,
   };
-  if (shouldEnter(c, TRENCHER_FAST, nowSec).enter) return as("candidate");
+  const cfg = { ...TRENCHER_FAST, minAgeSec };
+  if (shouldEnter(c, cfg, nowSec).enter) return as("candidate");
   // Named by WHICH bound refused, in shouldEnter's own order; the prose it
   // returns carries dollar figures and is never repeated.
   if (c.liquidityUsd < TRENCHER_FAST.minLiquidityUsd || c.fdvUsd < TRENCHER_FAST.minFdvUsd) return as("too-thin");
-  if (c.ageSec < TRENCHER_FAST.minAgeSec) return as("too-new");
+  if (c.ageSec < cfg.minAgeSec) return as("too-new");
   return UNKNOWN;
 }
 

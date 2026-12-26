@@ -20,8 +20,9 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import ts from "typescript";
 
-const SRC = readFileSync(new URL("../terminal/screens/Wallet.tsx", import.meta.url), "utf8");
-const AST = ts.createSourceFile("Wallet.tsx", SRC, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+/** discard() lives in the page's hook. That its note is drawn, on the form and after it, is held by world/places/money/end.test.ts. */
+const SRC = readFileSync(new URL("../world/logic/useSpotGrant.ts", import.meta.url), "utf8");
+const AST = ts.createSourceFile("useSpotGrant.ts", SRC, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 
 const all = (root: ts.Node, keep: (n: ts.Node) => boolean): ts.Node[] => {
   const out: ts.Node[] = [];
@@ -84,7 +85,9 @@ describe("Start over", () => {
       const errors: (string | null)[] = [];
       let stored = { smartAccount: "0xoriginal", serialized: "original-signature" };
       const deps: Record<string, unknown> = {
-        discarding: false,
+        working: false,
+        phase: "ready",
+        readAgain: { current: false },
         funding: null,
         grant: null,
         session: { hosted: false, address: null },
@@ -138,7 +141,9 @@ describe("Start over", () => {
         let told = 0;
         const stored = { smartAccount: "0xoriginal", serialized: "original-signature" };
         const deps: Record<string, unknown> = {
-          discarding: false,
+          working: false,
+          phase: "ready",
+          readAgain: { current: false },
           funding: null,
           grant: null,
           session: { hosted: true, address: "0x" + "a".repeat(40) },
@@ -193,10 +198,5 @@ describe("Start over", () => {
     assert.match((await press({ ok: true, paperReset: "no-agent" })).note ?? "", /no reset was queued/);
     // A 503 whose reset was not queued says only its error.
     assert.equal((await page()({ ...incomplete, paperReset: "no-agent" }, 503)).note, null);
-    // And the page draws it, as a status, whichever panel the discard left showing.
-    const shell = SRC.indexOf('<div className="grant-shell">');
-    const drawn = SRC.indexOf('{startOverNote && <p role="status">{startOverNote}</p>}', shell);
-    assert.ok(shell > 0 && drawn > shell, "the note is drawn inside the shell");
-    assert.ok(drawn < SRC.indexOf('id="permission-security"', shell) && drawn < SRC.indexOf("{(!grant || switching) && (", shell), "before any panel");
   });
 });

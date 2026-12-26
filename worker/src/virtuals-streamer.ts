@@ -178,7 +178,7 @@ export function startVirtualsStreamer(deps: VirtualsStreamerDeps): { stop(): voi
     if (!token) {
       if (!warnedThisEpisode) {
         warnedThisEpisode = true;
-        deps.note("warn", "Virtuals: couldn't get a Terminal token (check the API key in /settings) — streaming paused, will retry.");
+        deps.note("warn", "Virtuals: couldn't get a Terminal token (check the API key in Settings → For experts → “Posting to Virtuals”) — streaming paused, will retry.");
       }
       return;
     }

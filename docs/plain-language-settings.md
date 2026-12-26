@@ -10,7 +10,7 @@ Settings. It covers every owner setting the dashboard has.
 |---|---|---|
 | Settings catalog | `packages/core/src/settings-catalog.ts` | Every owner setting: plain names, the words owners use, stored unit and bounds (the same bounds `PUT /api/settings` enforces), where it lives on the page, and how a change to it may be approved. Parses values ("$20", "8%", "once an hour", "8pm"), builds before/after proposals, and reads simple sentences without a model. |
 | Telegram | `worker/src/telegram/{interpreter,settings-chat,service,executor}.ts` | The classifier may return several `key=value` changes in one `set` command. `proposeManyChanges` decides who approves them. |
-| Settings page | `web/src/terminal/SettingsProposal.tsx` | "Tell your agent how to work": a box, an at-a-glance summary, and the proposal panel with Approve. Also where `?propose=…#proposal` links land. |
+| Settings page | `web/src/world/places/settings/field.tsx` | "Find a setting, or tell me what to change": one line to write on, and under it a paper with each change as it was and as it would be, and Approve. Also where `?propose=…#proposal` links land. |
 | Chat | `web/src/lib/chat-commands.ts` (`change-settings`) | Any settings request becomes a card that opens Settings with the changes filled in. |
 
 ## Who approves what
@@ -61,5 +61,5 @@ write such a link. The page therefore:
   is saved by the real route at its bounds and refused one step outside them.
 - `worker/src/telegram/settings-many.test.ts`: who approves what, and the
   service wiring.
-- `web/src/terminal/settings-proposal.test.ts`: the panel on the real page,
+- `web/src/world/places/settings/proposal.test.ts`: the paper on the real page,
   covering typing, the agent's link, forged links, dismiss and a refused save.

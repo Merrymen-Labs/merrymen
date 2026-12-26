@@ -170,9 +170,9 @@ async function trencherState(account: Address): Promise<{ state: string; funded?
     return { state: 'read', vault, factory: TRENCHER_FACTORY, funded, balances };
   } catch { return { state: 'unread' }; }
 }
-export async function withdraw(input: Parameters<typeof recoveryWallet>[0] & { to: Address; approvedClass?: { vault: Address; tokens: Address[] } }) {
+export async function withdraw(input: Parameters<typeof recoveryWallet>[0] & { to: Address; approvedClass?: { vault: Address; tokens: Address[] }; /** The names that stood in the review: one that cannot be read when it is sent is named, and the ETH waits for it. */ shown?: string[] }) {
   if (!/^0x[0-9a-fA-F]{40}$/.test(input.to) || /^0x0{40}$/.test(input.to) || input.to.toLowerCase() === input.smartAccount.toLowerCase()) throw new Error("Choose a valid recipient other than this smart account.");
-  return sweepFromBrowser(recoveryWallet(input), input.to, input.approvedClass);
+  return sweepFromBrowser(recoveryWallet(input), input.to, input.approvedClass, input.shown);
 }
 export async function reconcile(input: Parameters<typeof recoveryWallet>[0] & { hashes: Hex[] }) {
   await getRecoveryTicket(recoveryWallet(input));

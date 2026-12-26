@@ -39,6 +39,7 @@
  */
 
 import type { PerpKey } from "../../../packages/core/src/perps";
+import type { ThriftRefusal } from "../thrift";
 
 /** USDG is 6dp. Two decimals is what every other surface shows. */
 function usdg(raw: bigint): string {
@@ -158,8 +159,10 @@ export type Why =
    * `waits`: a little of the day is left, but too little for an order worth its
    * gas. Never HOW little: the owner is told once per change of sentence, and
    * that figure moves every time an old trade ages out.
+   *
+   * `hunt`: the order is the hunt's own size, which “One buy” does not set.
    */
-  | { code: "budget-spent"; capRaw: bigint; waits?: boolean }
+  | { code: "budget-spent"; capRaw: bigint; waits?: boolean; hunt?: boolean }
   /**
    * TODAY'S TRADE COUNT IS GONE — `budget-spent`'s sibling, for the count
    * rather than the money.
@@ -219,6 +222,16 @@ export type Why =
    * owner's to say — see `publishesIdle`.
    */
   | { code: "funding-unproved" }
+  /**
+   * NOTHING BOUGHT, BECAUSE THE TRADE ITSELF COSTS TOO MUCH (thrift.ts): the
+   * network's fee against a small purchase, the day's purchases done, or no
+   * coin that is old enough and cheap enough to trade.
+   *
+   * NO FIGURE THAT MOVES and no coin named: the idle channel tells the owner
+   * once per change of sentence. `max` is the house's number of purchases in
+   * 24 hours, which does not move.
+   */
+  | { code: "trench-saving"; no: ThriftRefusal | "coins"; max: number; /** The way that is chosen looks only at coins the savings leave alone. */ never?: true }
   /**
    * NOTHING BOUGHT, AND IT IS THE SIGNATURE — every leg that was left to buy
    * is a coin the signed key cannot sell back, so the wall refuses the buy.
@@ -582,9 +595,9 @@ export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
           ? `nothing bought — too little of today's buying budget is left for another order`
           : `nothing bought — today's buying budget is spent`) +
         `. That is the daily limit doing its job, not a fault` +
-        (own ? `: I buy ${usdg(w.capRaw)} USDG a tick, so a small limit is gone quickly. ` : `. `) +
+        (!own ? `. ` : w.hunt ? `: one buy takes ${usdg(w.capRaw)} USDG. ` : `: I buy ${usdg(w.capRaw)} USDG a tick, so a small limit is gone quickly. `) +
         (audience === "owner"
-          ? `Lower the size per tick in settings to spread it across the day. ` +
+          ? (w.hunt ? `` : `Lower “One buy” in Settings → How much to spread it across the day. `) +
             `A new limit at /grant takes a new signature and a small network fee in ETH. `
           : ``) +
         `Selling is never blocked by this`
@@ -622,6 +635,19 @@ export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
         `so that what was put in is on record before anything is bought. ` +
         `This usually takes a few minutes, and half an hour at most`
       );
+    case "trench-saving":
+      switch (w.no) {
+        case "day-done":
+          return `nothing bought — I buy at most ${w.max === 1 ? "one coin" : `${w.max} coins`} in 24 hours, because every trade costs something, and that is done. I can still sell`;
+        case "day-unread":
+          return `nothing bought — I can't count what I bought in the last 24 hours, so I buy nothing until I can. I can still sell`;
+        case "network-dear":
+          return `nothing bought — the network takes too much of a small trade right now. I look again within half an hour, and I can still sell`;
+        case "network-unread":
+          return `nothing bought — I can't read what the network charges, so I don't know what a trade would cost. I can still sell`;
+        default:
+          return `nothing bought — the coins that passed my other checks are too new or cost too much to trade, so I leave them alone${w.never ? ". With fast exits off I look only at coins of a day and younger, so I buy nothing until they are turned on" : " and keep looking"}`;
+      }
     case "legs-locked":
       // NO "selling is never blocked" CLAUSE, unlike its siblings. Those are
       // caps that exempt an exit; this is the key itself, and a key that cannot
@@ -869,7 +895,7 @@ export function renderWhy(w: Why, audience: WhyAudience = "owner"): string {
     case "perp-grant-expiring":
       return (
         `no perp opened — the signed permission has under ${w.withinHours} hours left, less than a position needs` +
-        (own ? `. Renew the Perps permission on the Perps desk to keep going` : ``)
+        (own ? `. Renew the Perps permission on the Perps page to keep going` : ``)
       );
     default: {
       const exhaustive: never = w;
@@ -899,5 +925,7 @@ export function publishesIdle(w: Why): boolean {
   // refusals it stands in for leave the feed (thesis-policy.ts
   // ACCOUNT_HALT_RULES), so the same fact must not walk back in as a view.
   // And a first deposit just made is the owner's news, not the public's.
-  return w.code !== "breaker-tripped" && w.code !== "holding-unread" && w.code !== "funding-unproved";
+  // What a trade costs this agent is its owner's notice: it stands where the
+  // owner reads it, as the newest warning, for as long as it is so.
+  return w.code !== "breaker-tripped" && w.code !== "holding-unread" && w.code !== "funding-unproved" && w.code !== "trench-saving";
 }

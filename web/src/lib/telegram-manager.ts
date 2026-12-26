@@ -102,7 +102,7 @@ export const managerNotices = {
   }),
   /** complete() refused: the agent's settings already hold a bot token (this one or another). */
   alreadyHasBot: (username: string, home: string | null): ManagerNotice => ({
-    text: `Your Merrymen agent already has a Telegram bot, so @${username} wasn't connected. To use @${username} instead, replace the bot in Settings on Merrymen.`,
+    text: `Your Merrymen agent already has a Telegram bot, so @${username} wasn't connected. To use @${username} instead, replace the bot in Settings → Telegram on Merrymen.`,
     buttons: back(home),
   }),
   /** complete() refused: another agent holds the bot. Whose is never said (lib/telegram-claims.ts). */

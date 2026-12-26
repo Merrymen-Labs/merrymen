@@ -90,11 +90,48 @@ interface HeldLease {
 }
 
 /**
+ * THE LOCK SERVER DID NOT ANSWER IN TIME. Not "another replica holds it" (null)
+ * and not a loss: the session is still open, and so is every lock on it. The
+ * caller arms nobody this time and asks again on a later pass.
+ */
+export class LeaseUnansweredError extends Error {
+  constructor() {
+    super("the lease database has not answered yet");
+    this.name = "LeaseUnansweredError";
+  }
+}
+
+/** How long a caller waits for a lock, or for letting one go. */
+export const LEASE_WAIT_MS = 10_000;
+
+/** `p`'s own result if it comes within `ms`; else `late()`, which decides what the caller gets. */
+async function within<T>(p: Promise<T>, ms: number, late: () => T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const out = await Promise.race([
+      p.then((value) => ({ value })),
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ms); }),
+    ]);
+    return out ? out.value : late();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * One SESSION, many independently releasable locks. Session pooling (PgBouncer
  * transaction mode) cannot be used here: a lock must stay on the same backend
  * connection until its tenant is stood down. A failed connection or query
  * invalidates every lease on that session; the orchestrator sees `healthy() ===
  * false` and stops those children before attempting to lease them again.
+ *
+ * A SERVER THAT ANSWERS NOTHING HOLDS UP NOBODY. A caller waits `waitMs` and
+ * goes on; the question stays open on its session. The session is NOT closed
+ * for it: closing it would release the locks of every tenant on it, and stand
+ * down agents that trade perfectly well without this database. If the late
+ * answer turns out to be a lock, it is given back at once, since nobody is
+ * waiting for it any more. A session whose peer is really gone is found out by
+ * its keepalive, and that is a loss like any other.
  *
  * The connector is passed in so the real contention and loss rules can be
  * exercised with two fake Postgres sessions without importing `pg` in tests.
@@ -110,11 +147,24 @@ export class PgTenantLeaseManager {
   private readonly keyOwners = new Map<string, string>();
   /** pg.Client queries must not overlap on one session (pg 9 will reject it). */
   private readonly queryTails = new WeakMap<PgLeaseClient, Promise<void>>();
+  /** Questions whose caller has gone on without the answer. */
+  private overdue = 0;
 
   constructor(
     private readonly makeClient: () => Promise<PgLeaseClient>,
     private readonly onLoss: () => void = () => {},
+    private readonly waitMs: number = LEASE_WAIT_MS,
   ) {}
+
+  /** Is a question still open that its caller stopped waiting for? */
+  get unanswered(): boolean {
+    return this.overdue > 0;
+  }
+
+  private outlived(p: Promise<unknown>): void {
+    this.overdue += 1;
+    void p.catch(() => {}).finally(() => { this.overdue -= 1; });
+  }
 
   private lost(client: PgLeaseClient): void {
     // A late event from an old session must never poison its replacement.
@@ -196,6 +246,9 @@ export class PgTenantLeaseManager {
   async acquire(tenant: `0x${string}`): Promise<TenantLease | null> {
     const id = tenant.toLowerCase();
     const key = leaseKey(id).toString();
+    // One open question on this session answers for the rest: they would only
+    // queue behind it, one full wait after another, tenant by tenant.
+    if (this.unanswered) throw new LeaseUnansweredError();
     // PostgreSQL session locks are reentrant. Asking twice on OUR session
     // would succeed twice, making one release insufficient and leaving a ghost
     // lock. Reserve both tenant and lock key before the first await. Distinct
@@ -203,6 +256,15 @@ export class PgTenantLeaseManager {
     if (this.held.has(id) || this.acquiring.has(id) || this.keyOwners.has(key)) return null;
     this.acquiring.add(id);
     this.keyOwners.set(key, id);
+    const attempt = this.attempt(tenant, id, key);
+    return within(attempt, this.waitMs, () => {
+      // Whatever it still wins is given back; until then the tenant stays reserved.
+      this.outlived(attempt.then((lease) => lease?.release()));
+      throw new LeaseUnansweredError();
+    });
+  }
+
+  private async attempt(tenant: `0x${string}`, id: string, key: string): Promise<TenantLease | null> {
     let acquired = false;
     try {
       const client = await this.client();
@@ -238,7 +300,15 @@ export class PgTenantLeaseManager {
         backend: "postgres",
         healthy: () => state.active && this.current === client && this.connected,
         release: () => {
-          if (!releasePromise) releasePromise = this.release(id, key, state);
+          if (!releasePromise) {
+            const behind = this.unanswered;
+            const letGo = this.release(id, key, state);
+            // The tenant is unprotected from this moment either way
+            // (state.active): the caller only waits to hear it, and not at all
+            // behind a question that is already open.
+            const late = () => this.outlived(letGo);
+            releasePromise = behind ? Promise.resolve().then(late) : within(letGo, this.waitMs, late);
+          }
           return releasePromise;
         },
       };
@@ -280,9 +350,14 @@ export function leaseShard(tenant: string): number {
 export class PgTenantLeaseFleet {
   private readonly shards: PgTenantLeaseManager[];
 
-  constructor(makeClient: (shard: number) => Promise<PgLeaseClient>, onLoss: () => void = () => {}) {
+  constructor(makeClient: (shard: number) => Promise<PgLeaseClient>, onLoss: () => void = () => {}, waitMs: number = LEASE_WAIT_MS) {
     this.shards = Array.from({ length: MAX_LEASE_SESSIONS_PER_PROCESS }, (_, shard) =>
-      new PgTenantLeaseManager(() => makeClient(shard), onLoss));
+      new PgTenantLeaseManager(() => makeClient(shard), onLoss, waitMs));
+  }
+
+  /** Is any session still owing an answer its caller stopped waiting for? */
+  get unanswered(): boolean {
+    return this.shards.some((shard) => shard.unanswered);
   }
 
   acquire(tenant: `0x${string}`): Promise<TenantLease | null> {
@@ -306,12 +381,30 @@ function fleetFor(url: string): PgTenantLeaseFleet {
     // self-hosted install. The import is gated on DATABASE_URL.
     // @ts-expect-error pg has no types here; webpackIgnore stops bundler resolution
     const pg = (await import(/* webpackIgnore: true */ "pg")) as unknown as {
-      Client: new (c: { connectionString: string }) => PgLeaseClient;
+      Client: new (c: {
+        connectionString: string;
+        connectionTimeoutMillis: number;
+        keepAlive: boolean;
+        keepAliveInitialDelayMillis: number;
+      }) => PgLeaseClient;
     };
-    return new pg.Client({ connectionString: url });
+    return new pg.Client({
+      connectionString: url,
+      connectionTimeoutMillis: LEASE_WAIT_MS,
+      // A lease session is idle for hours: without this, a database host that
+      // vanished without a word would leave us believing in locks that no
+      // server holds any more.
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 30_000,
+    });
   }, () => leaseLossHandler?.());
   fleets.set(url, fleet);
   return fleet;
+}
+
+/** For the heartbeat: does the lease database owe us an answer right now? */
+export function leaseDatabaseUnanswered(): boolean {
+  return [...fleets.values()].some((fleet) => fleet.unanswered);
 }
 
 /** The always-granted hold used when there is no shared database to contend over. */

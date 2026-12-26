@@ -66,6 +66,11 @@ const bodyCalls = (root: ts.FunctionDeclaration, name: string) => calls(root, na
 /** Every `for (const … of <expr>)` in `root` whose iterated expression reads `name`. */
 const loopsOver = (root: ts.Node, name: string) =>
   all(root, (n) => ts.isForOfStatement(n) && new RegExp(`\\b${name}\\b`).test(n.expression.getText())) as ts.ForOfStatement[];
+/** What a loop does for each: its block, or the block it tries where one agent's fault stays that agent's (itsOwnFault). */
+const bodyOf = (loop: ts.ForOfStatement | undefined): ts.Block | undefined =>
+  !loop ? undefined : ts.isBlock(loop.statement) ? loop.statement : ts.isTryStatement(loop.statement) ? loop.statement.tryBlock : undefined;
+/** The first thing it does, after telling the second clock that the pass moves (fleet-steps.ts). */
+const firstOf = (block: ts.Block) => block.statements.find((st) => st.getText() !== "steps.moved();")!;
 
 describe("the restore gate holds instead of returning", () => {
   it("THE FAILING BRANCH HANDS THE TENANT TO spawnHolder BEFORE IT RETURNS", () => {
@@ -218,6 +223,9 @@ describe("held tenants reach only the loops they belong in", () => {
       "signalFleetForDrain",
       "spawnChild",
       "spawnHolder",
+      // What a halt and a pass that stands still both do: stop every process
+      // of a tenant, a hold process with the workers. It starts nothing.
+      "standDownEveryProcess",
       // A kill stands every worker it revokes down at once, a hold process
       // included (standDownHolder), before its ✅ can go; it starts nothing.
       "standDownForKill",
@@ -305,16 +313,18 @@ describe("held tenants reach only the loops they belong in", () => {
     // Capacity yielding now has another standDownHolder loop. Select removal
     // by its privacy cleanup, whose ordering is the guarantee under test.
     const kill = loopsOver(fn("reconcile"), "holders").find((l) => calls(l.statement, "forgetTgGroups").length === 1);
-    assert.ok(kill && ts.isBlock(kill.statement));
-    assert.equal(kill.statement.statements[0]!.getText(), "if (wanted.has(tenant) || (held.perpsSeat && perpsBotOwners.has(tenant))) continue;",
+    const killed = bodyOf(kill);
+    assert.ok(kill && killed);
+    assert.equal(firstOf(killed).getText(), "if (wanted.has(tenant) || (held.perpsSeat && perpsBotOwners.has(tenant))) continue;",
       "only a Perps control seat may remain for the Perps roster after its Spot grant is gone");
     const stop = calls(kill.statement, "standDownHolder")[0], forget = calls(kill.statement, "forgetTgGroups")[0];
     assert.ok(stop && forget && stop.getEnd() < forget.getStart(), "stand down before privacy cleanup");
     assert.equal(calls(kill.statement, "rmSync").length, 0, "the holder's home is retained until its writer exits");
     assert.ok(!/finalMirrorBeforeAnchor/.test(kill.statement.getText()), "a held book is never mirrored on the way out");
     const cleanup = loopsOver(fn("reconcile"), "childHomeTenants").find((l) => calls(l.statement, "forgetPersonalMemoryHome").length === 1);
-    assert.ok(cleanup && ts.isBlock(cleanup.statement), "deferred removed-home privacy cleanup");
-    const writerGuard = cleanup.statement.statements[0];
+    const cleaned = bodyOf(cleanup);
+    assert.ok(cleanup && cleaned, "deferred removed-home privacy cleanup");
+    const writerGuard = firstOf(cleaned);
     assert.ok(writerGuard && ts.isIfStatement(writerGuard) && ts.isContinueStatement(writerGuard.thenStatement));
     for (const writer of ["children", "spawning", "exitingChildren", "holders"]) {
       assert.match(writerGuard.expression.getText(), new RegExp(`\\b${writer}\\.has\\(tenant\\)`), `${writer} prevents cleanup`);
@@ -332,10 +342,10 @@ describe("held tenants reach only the loops they belong in", () => {
     // FLEET_HALT, one loop of which the main loop runs in place of a pass, and
     // stop(), which is the drain: every hold process is signalled with the
     // children, and one a handover or stand-down still waits on is finished.
-    const halt = fn("honourFleetHalt").body!.getText();
-    assert.match(halt, /for \(const t of \[\.\.\.holders\.keys\(\)\]\) standDownHolder\(t\);/);
+    assert.equal(calls(fn("honourFleetHalt"), "standDownEveryProcess").length, 1);
+    assert.match(fn("standDownEveryProcess").body!.getText(), /for \(const t of \[\.\.\.holders\.keys\(\)\]\) standDownHolder\(t\);/);
     const run = fn("runOrchestrator").body!.getText();
-    assert.match(run, /if \(haltRequested\(\)\) \{\s*await honourFleetHalt\(\);\s*\} else \{/);
+    assert.match(run, /if \(haltRequested\(\)\) \{\s*await steps\.run\("the fleet halt", async \(\) => \{ await honourFleetHalt\(\); \}\);\s*\} else \{/);
     assert.match(run, /const stop = \(signal: NodeJS\.Signals\) => \{\s*void drainFleet\(signal\);\s*\};/);
     assert.match(fn("drainFleet").body!.getText(), /signalFleet: signalFleetForDrain,/);
     const holdLoop = loopsOver(fn("signalFleetForDrain"), "holders").map((l) => l.statement.getText());
@@ -375,18 +385,19 @@ describe("held tenants reach only the loops they belong in", () => {
 
   it("THE HOLDERS' REFRESH SKIPS A TENANT NO LONGER ELIGIBLE, AND ASKS THE GATE AGAIN", () => {
     const refresh = loopsOver(fn("reconcile"), "holders").find((l) => /writeSettingsForChild/.test(l.statement.getText()));
-    assert.ok(refresh && ts.isBlock(refresh.statement));
-    const first = refresh.statement.statements[0]!;
+    const refreshed = bodyOf(refresh);
+    assert.ok(refresh && refreshed);
+    const first = firstOf(refreshed);
     assert.equal(
       first.getText(),
       "if (!(held.perpsSeat ? perpsBotOwners.has(tenant) : eligible.has(tenant)) || retiringExpired.has(tenant)) continue;",
       "a Spot holder still requires its unexpired eligible grant, and neither holder kind may refresh while retiring",
     );
-    const seat = refresh.statement.statements.find((st): st is ts.IfStatement => ts.isIfStatement(st) && st.expression.getText() === "held.perpsSeat");
+    const seat = refreshed.statements.find((st): st is ts.IfStatement => ts.isIfStatement(st) && st.expression.getText() === "held.perpsSeat");
     assert.ok(seat && ts.isBlock(seat.thenStatement));
     assert.ok(ts.isContinueStatement(seat.thenStatement.statements.at(-1)!));
     assert.ok(seat.getEnd() < calls(refresh.statement, "refreshGrantForChild")[0]!.getStart(), "a control seat cannot refresh a Spot grant or enter its restore-to-trading path");
-    assert.match(refresh.statement.getText(), /if \(stored && stored\.paperTradingEnabled !== true\) \{\s*released\.push\(held\);/);
+    assert.match(refresh.statement.getText(), /if \(stored && stored\.paperTradingEnabled !== true\) \{\s*if \(mayStart\) released\.push\(held\);/);
     // The same test spawnChild's gate makes, or the two would disagree about who is held.
     assert.ok(all(fn("spawnChild"), (n) => ts.isIfStatement(n) && n.expression.getText() === "settings?.paperTradingEnabled === true").length === 1);
   });
@@ -581,7 +592,7 @@ describe("a hold that names no cause", () => {
   it("IS TOLD AS A RETRY: no \"couldn't be restored\", and no reset offered, whatever the settings allow", () => {
     for (const resettable of [true, false]) {
       for (const text of [holdText(UNCLASSIFIED_BLOCK, resettable), holdNoticeText(UNCLASSIFIED_BLOCK, resettable)]) {
-        assert.doesNotMatch(text, /Start over|start practice over|couldn't be restored|wait for a fix|team has been alerted/);
+        assert.doesNotMatch(text, /start over|start practice over|couldn't be restored|wait for a fix|team has been alerted/i);
         assert.match(text, /trying again/);
         assert.match(text, /Nothing was traded or lost\./);
       }
@@ -590,9 +601,9 @@ describe("a hold that names no cause", () => {
 
   it("a named class still offers the reset where it would be honoured, and only there", () => {
     const named = restoreBlockClass("paper fills are newer than the recoverable valuation");
-    assert.match(holdText(named, true), /couldn't be restored after a server update \(trades newer than the last valuation\).*Wallet → Start over/);
-    assert.match(holdNoticeText(named, true), /Wallet → Start over/);
-    assert.doesNotMatch(holdText(named, false), /Start over/);
+    assert.match(holdText(named, true), /couldn't be restored after a server update \(trades newer than the last valuation\).*“Discard & start over” at \/grant#permission-security/);
+    assert.match(holdNoticeText(named, true), /“Discard & start over” at \/grant#permission-security/);
+    assert.doesNotMatch(holdText(named, false), /start over/i);
   });
 });
 

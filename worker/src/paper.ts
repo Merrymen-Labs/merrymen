@@ -26,28 +26,23 @@ export interface PaperPosition {
   symbol: string;
   token: `0x${string}`;
   /**
-   * SPLIT-INVARIANT shares — the paper equivalent of a raw ERC-20 balance.
+   * How much of it, in a unit of this book only: `shares × unit` whole tokens.
    *
-   * Real Stock Token balances never rebase: a corporate action moves
-   * uiMultiplier() instead, and the reference price moves the opposite way, so
-   * value is unchanged (see positions.ts). The paper book has to hold the same
-   * invariant or it breaks the moment a stock splits — the oracle price halves,
-   * a UI-share count doesn't, and the book reports a 50% loss on an event that
-   * cost nobody anything. Paper equity feeds the drawdown breaker, so that is
-   * not a display bug; it would retire an agent over a stock split.
-   *
-   * So this number is shares AT MULTIPLIER 1.0, and the tradeable quantity today
-   * is `shares × multiplier`. Every token in the registry currently sits at
-   * exactly 1.0, which is why existing books carry over unchanged — the two
-   * readings only diverge after the first real split.
+   * The feeds' price is of one whole token and counts every split and dividend
+   * already (positions.ts), so a multiplier that moves changes nothing here: a
+   * holding is bought, marked and sold by the `unit` it was booked with. The
+   * older books were kept in shares at multiplier 1.0, bought and marked by the
+   * live multiplier, and on the day of a split showed a gain nobody had made.
    */
   shares: number;
+  /** Tokens per one of `shares`, fixed when bought: 1 since the feeds' unit is known. Absent on an older holding, until first seen. */
+  unit?: number;
 }
 
 /** ERC-8056's 1.0, as a float for the paper book's arithmetic. */
 const MULTIPLIER_ONE = 1;
 
-/** What `shares` is worth in tradeable units at the live multiplier. */
+/** How many whole tokens `shares` are, at the unit they are kept in. */
 export function paperUiShares(shares: number, multiplier: number): number {
   return shares * (multiplier > 0 ? multiplier : MULTIPLIER_ONE);
 }
@@ -195,13 +190,15 @@ export function applyPaperIntent(
     return { ok: false, reason: `no ERC-8056 multiplier for ${symbol} — paper fill refused`, book, positions };
   }
 
+  const unit = held ? held.unit ?? mul : MULTIPLIER_ONE;
+
   if (buyingStock) {
     if (n > next.cashUsdg) return { ok: false, reason: "paper cash short of the buy", book, positions };
     const uiShares = (n * (1 - slip)) / px.priceUsd; // slippage eats into what you get
-    const shares = uiShares / mul; // store split-invariant
+    const shares = uiShares / unit;
     next.cashUsdg = round6(next.cashUsdg - n);
-    if (held) held.shares += shares;
-    else pos.push({ symbol, token: stockToken, shares });
+    if (held) { held.shares += shares; held.unit = unit; }
+    else pos.push({ symbol, token: stockToken, shares, unit });
     return {
       ok: true,
       book: next,
@@ -217,11 +214,14 @@ export function applyPaperIntent(
 
   // selling stock for USDG
   if (!held || held.shares <= 0) return { ok: false, reason: `no paper ${symbol} to sell`, book, positions };
-  const heldUi = paperUiShares(held.shares, mul);
+  const heldUi = paperUiShares(held.shares, unit);
   const wantUi = n / px.priceUsd;
   const soldUi = Math.min(wantUi, heldUi);
   const proceeds = soldUi * px.priceUsd * (1 - slip);
-  held.shares = round6(held.shares - soldUi / mul);
+  // Nine places, for six drift away from the basis with every part sale; less than a millionth of a share is none.
+  const left = held.shares - soldUi / unit;
+  held.shares = left < 1e-6 ? 0 : Math.round(left * 1e9) / 1e9;
+  held.unit = unit;
   next.cashUsdg = round6(next.cashUsdg + proceeds);
   return {
     ok: true,
@@ -229,7 +229,7 @@ export function applyPaperIntent(
     positions: pos.filter((p) => p.shares > 1e-9),
     receipt: `paper fill: −${soldUi.toFixed(4)} ${symbol} @ $${px.priceUsd.toFixed(2)} (${staleTag})`,
     // Proceeds are net of slippage — the cash that actually landed.
-    fill: { side: "sell", symbol, token: stockToken, shares: soldUi, rawShares: soldUi / mul, priceUsd: px.priceUsd, cashUsdg: round6(proceeds) },
+    fill: { side: "sell", symbol, token: stockToken, shares: soldUi, rawShares: soldUi / unit, priceUsd: px.priceUsd, cashUsdg: round6(proceeds) },
   };
 }
 
@@ -237,9 +237,8 @@ export function applyPaperIntent(
  * Mark-to-market the paper book at live prices.
  *
  * `multiplierOf` is optional so existing callers keep compiling, and absent it
- * every multiplier reads as 1.0 — correct for every token in the registry today,
- * and identical to the old behaviour. Pass it and a split becomes value-neutral
- * here too: the multiplier rises by the same factor the price falls.
+ * every multiplier reads as 1.0. Pass the one the shares were bought with: they
+ * are counted in that unit (`PaperPosition.shares`).
  */
 export function paperEquityUsdg(
   book: PaperBook,
@@ -250,7 +249,7 @@ export function paperEquityUsdg(
   const posValue = positions.reduce((sum, p) => {
     const px = priceUsdOf(p.token);
     if (!px) return sum;
-    const mul = multiplierOf ? multiplierOf(p.token) : MULTIPLIER_ONE;
+    const mul = p.unit ?? (multiplierOf ? multiplierOf(p.token) : MULTIPLIER_ONE);
     const m = mul === null || !Number.isFinite(mul) || mul <= 0 ? MULTIPLIER_ONE : mul;
     return sum + paperUiShares(p.shares, m) * px.priceUsd;
   }, 0);

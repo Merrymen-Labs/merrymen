@@ -76,7 +76,8 @@ export const WINDOW_SECONDS: Record<WindowId, number> = {
  * another timeframe." Advice that is true only for `none` on a short window, and
  * a claim about the token when the truth was a 429 on our side.
  *
- * The Yahoo rail is mapped onto the same vocabulary, so both speak one language.
+ * The Yahoo rail is mapped onto the same vocabulary, so both speak one language:
+ * a stock's chart that nobody could read is `refused` as well.
  */
 export interface BarsRead {
   bars: Bar[];
@@ -113,7 +114,9 @@ export async function loadBars(
       };
     } catch {return { bars: [], state: "refused", reason: "unreachable", stale: false };}
   }
-  const bars = await yahooBars(token.symbol, window);
+  const read = await yahooBars(token.symbol, window);
+  if (read.failed) return { bars: [], state: "refused", reason: read.failed, stale: false };
+  const { bars } = read;
   const multiplier = token.uiMultiplier ?? 1;
   return {
     bars: bars.map((bar) => ({
@@ -123,22 +126,32 @@ export async function loadBars(
       low: bar.low * multiplier,
       close: bar.close * multiplier,
     })),
-    // The equity rail has no state channel of its own: an empty series there is
-    // genuinely "nothing printed in this window", which is `none`.
+    // THE VENUE ANSWERED, and its series is empty: genuinely "nothing printed
+    // in this window", which is `none`. A read that failed has left above. It
+    // used to come through here too, as an empty list like any other, and so
+    // the page said that nobody had traded a stock whose prices WE could not
+    // reach.
     state: bars.length ? "ok" : "none",
     reason: null,
     stale: false,
   };
 }
 
-async function yahooBars(symbol: string, window: WindowId): Promise<Bar[]> {
-  
+/** `failed`: nobody told us, and why. Null with no bars is an answer: there are none. */
+type VenueBars = { bars: Bar[]; failed: null } | { bars: null; failed: "rate-limited" | "unreachable" };
+const nobodyToldUs = (failed: "rate-limited" | "unreachable"): VenueBars => ({ bars: null, failed });
+
+async function yahooBars(symbol: string, window: WindowId): Promise<VenueBars> {
   try {
     const r = await fetch(
       `/api/venue?desk=chart&symbol=${encodeURIComponent(symbol)}&window=${encodeURIComponent(window)}`,
       {signal:AbortSignal.timeout(20000)},
     );
-    if (!r.ok) return [];
+    if (!r.ok) {
+      // Our route passes the venue's own status on in its body (api/venue).
+      const why = (await r.json().catch(() => null)) as { status?: unknown } | null;
+      return nobodyToldUs(why?.status === 429 || r.status === 429 ? "rate-limited" : "unreachable");
+    }
     const j = (await r.json()) as {
       chart?: {
         result?: {
@@ -157,7 +170,7 @@ async function yahooBars(symbol: string, window: WindowId): Promise<Bar[]> {
     const row = j.chart?.result?.[0];
     const ts = row?.timestamp ?? [];
     const q = row?.indicators?.quote?.[0];
-    if (!q || ts.length === 0) return [];
+    if (!q || ts.length === 0) return { bars: [], failed: null };
     const out: Bar[] = [];
     for (let i = 0; i < ts.length; i++) {
       const open = q.open?.[i];
@@ -181,11 +194,11 @@ async function yahooBars(symbol: string, window: WindowId): Promise<Bar[]> {
     const cut = windowSpec(window).cut;
     if (cut && out.length) {
       const end = out[out.length - 1]!.time;
-      return out.filter((b) => b.time >= end - cut);
+      return { bars: out.filter((b) => b.time >= end - cut), failed: null };
     }
-    return out;
+    return { bars: out, failed: null };
   } catch {
-    return [];
+    return nobodyToldUs("unreachable");
   }
 }
 

@@ -17,6 +17,7 @@ import {
   type GeckoPool,
 } from "./geckoterminal";
 import type { FeedResult } from "./fleet-feed-cache";
+import { outside } from "../fleet-wrong";
 
 beforeEach(() => {
   let now = Date.now();
@@ -313,7 +314,7 @@ describe("fetchGeckoPoolsResult separates a refusal from an empty market", () =>
     );
   });
 
-  it("sends Pro credentials only in headers and does not fall back when they are refused", async () => {
+  it("sends Pro credentials only in headers and only to their own origin, also when they are refused", async () => {
     const oldKey = process.env.MERRYMEN_COINGECKO_PRO_API_KEY;
     const oldHome = process.env.MERRYMEN_FLEET_HOME;
     process.env.MERRYMEN_COINGECKO_PRO_API_KEY = "test-private-key";
@@ -321,18 +322,19 @@ describe("fetchGeckoPoolsResult separates a refusal from an empty market", () =>
     let calls = 0;
     try {
       await withFetch((async (url, init) => {
-        calls++;
-        assert.equal(String(url), "https://pro-api.coingecko.com/api/v3/onchain/networks/robinhood/pools?page=2");
-        assert.equal(new Headers(init?.headers).get("x-cg-pro-api-key"), "test-private-key");
+        const paid = ++calls === 1;
+        assert.equal(String(url), paid ? "https://pro-api.coingecko.com/api/v3/onchain/networks/robinhood/pools?page=2" : "https://api.geckoterminal.com/api/v2/networks/robinhood/pools?page=2");
+        assert.equal(new Headers(init?.headers).get("x-cg-pro-api-key"), paid ? "test-private-key" : null);
         assert.equal(init?.redirect, "error");
-        return new Response("refused", { status: 401 });
+        return new Response("refused", { status: paid ? 401 : 503 });
       }) as typeof globalThis.fetch, async () => {
         const result = await fetchGeckoPoolsResult("pools", { page: 2 });
-        assert.equal(result.failure, "http-401");
+        assert.equal(result.primaryFailure, "http-401");
+        assert.equal(result.failure, "http-503");
         assert.equal(result.failed, true);
         assert.ok(!JSON.stringify(result).includes("test-private-key"));
       });
-      assert.equal(calls, 1);
+      assert.equal(calls, 2);
     } finally {
       if (oldKey === undefined) delete process.env.MERRYMEN_COINGECKO_PRO_API_KEY; else process.env.MERRYMEN_COINGECKO_PRO_API_KEY = oldKey;
       if (oldHome === undefined) delete process.env.MERRYMEN_FLEET_HOME; else process.env.MERRYMEN_FLEET_HOME = oldHome;
@@ -577,15 +579,33 @@ describe("bounded public fallback", () => {
     assert.deepEqual(budgets, [30_000, 1000]);
   });
 
-  it("does not consult public for 401/403 or retry a healthy empty market", async () => {
+  it("asks the public index when the key is refused, and never retries a healthy empty market", async () => {
     for (const status of [401, 403, 200]) {
       resetGeckoFeedsForTest();
-      let calls = 0;
-      globalThis.fetch = async () => { calls++; return status === 200 ? Response.json({ data: [] }) : new Response("refused", { status }); };
+      const asked: string[] = [];
+      globalThis.fetch = async (input, init) => {
+        const pro = String(input).startsWith("https://pro-api.coingecko.com/");
+        asked.push(pro ? "paid" : "public");
+        assert.equal(new Headers(init?.headers).get("x-cg-pro-api-key"), pro ? "private-pro-key" : null, "the key goes to its own origin only");
+        return pro && status !== 200 ? new Response("refused", { status }) : Response.json({ data: pro ? [] : [CHUMP] });
+      };
       const result = await fetchGeckoPoolsResult("pools");
+      assert.equal(result.failed, false);
+      assert.deepEqual(asked, status === 200 ? ["paid"] : ["paid", "public"]);
+      assert.equal(result.provider, status === 200 ? "coingecko-pro" : "geckoterminal-public");
+      assert.equal(result.primaryFailure, status === 200 ? undefined : `http-${status}`);
+      assert.equal(result.pools.length, status === 200 ? 0 : 1);
+    }
+  });
+
+  it("a bad request or a page nobody can read is not asked of the public index: it would be the same there", async () => {
+    for (const answer of [() => new Response("what?", { status: 404 }), () => new Response("<html>", { status: 200 }), () => Response.json({ rows: [] })]) {
+      resetGeckoFeedsForTest();
+      let calls = 0;
+      globalThis.fetch = async () => { calls++; return answer(); };
+      const result = await fetchGeckoPoolsResult("pools");
+      assert.equal(result.failed, true);
       assert.equal(result.provider, "coingecko-pro");
-      assert.equal(result.primaryFailure, undefined);
-      assert.equal(result.failed, status !== 200);
       assert.equal(calls, 1);
     }
   });
@@ -680,31 +700,40 @@ describe("the Pro lane's pace, priority and plan latch", () => {
     assert.equal(starts.evidence, t);
   });
 
-  it("CoinGecko's 10005 body is a plan refusal; the endpoint is latched, never retried publicly, and other endpoints still read", async () => {
+  it("CoinGecko's 10005 body is a plan refusal; the endpoint is latched, the public index answers for it meanwhile, and other endpoints still read", async () => {
     const urls: string[] = [];
     const warn = console.warn, lines: string[] = [];
     console.warn = (line: string) => { lines.push(String(line)); };
     globalThis.fetch = (async (input: string | URL | Request) => {
       const url = String(input); urls.push(url);
-      if (url.includes("/trending_pools")) {
+      if (url.startsWith("https://pro-api.coingecko.com/") && url.includes("/trending_pools")) {
         return new Response(JSON.stringify({ status: { error_code: 10005, error_message: "You may not have access to this endpoint" } }), { status: 401, headers: { "content-type": "application/json" } });
       }
       return Response.json({ data: [CHUMP] });
     }) as typeof globalThis.fetch;
     try {
       const first = await fetchGeckoPoolsResult("trending_pools");
-      assert.equal(first.failure, "plan-restricted");
-      assert.equal(first.provider, "coingecko-pro");
-      assert.equal(first.primaryFailure, undefined, "rejected authority never falls back to public");
+      assert.equal(first.failed, false, "a plan that has run out is not a market without coins");
+      assert.equal(first.pools.length, 1);
+      assert.equal(first.provider, "geckoterminal-public");
+      assert.equal(first.primaryFailure, "plan-restricted");
       assert.doesNotMatch(JSON.stringify(first), /You may not|private-pro-key/);
       now += 10_000;
       const page2 = await fetchGeckoPoolsResult("trending_pools", { page: 2 });
-      assert.equal(page2.failure, "plan-restricted");
-      assert.equal(urls.filter(u => u.includes("/trending_pools")).length, 1, "the latched family spends no further requests");
-      assert.equal((await fetchGeckoPoolsResult("new_pools")).failed, false);
+      assert.equal(page2.failed, false);
+      assert.equal(page2.primaryFailure, "plan-restricted");
+      const paid = (part: string) => urls.filter(u => u.startsWith("https://pro-api.coingecko.com/") && u.includes(part)).length;
+      assert.equal(paid("/trending_pools"), 1, "the latched family spends no further requests of the plan");
+      assert.equal((await fetchGeckoPoolsResult("new_pools")).provider, "coingecko-pro", "what the plan covers is read from it");
+      // The hour is over and the plan is paid again: it is asked again by itself.
+      now += 3_600_000;
+      globalThis.fetch = (async (input: string | URL | Request) => { urls.push(String(input)); return Response.json({ data: [CHUMP] }); }) as typeof globalThis.fetch;
+      const back = await fetchGeckoPoolsResult("trending_pools");
+      assert.equal(back.provider, "coingecko-pro");
+      assert.equal(back.primaryFailure, undefined);
       const latchLines = lines.filter(l => /refused networks\/robinhood\/trending_pools/.test(l));
       assert.equal(latchLines.length, 1);
-      assert.ok(urls.every(u => u.startsWith("https://pro-api.coingecko.com/")));
+      assert.ok(urls.every(u => u.startsWith("https://pro-api.coingecko.com/") || u.startsWith("https://api.geckoterminal.com/")));
     } finally { console.warn = warn; }
   });
 
@@ -752,7 +781,8 @@ describe("the Pro lane's pace, priority and plan latch", () => {
     console.warn = () => {};
     const clock = () => ({ now: () => now, sleep: async (ms: number) => { now += ms; } });
     let asked = 0;
-    globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (!String(input).startsWith("https://pro-api.coingecko.com/")) return Response.json({ data: [] });
       asked++;
       return new Headers(init?.headers).get("x-cg-pro-api-key") === "mistyped-pro-key"
         ? new Response("", { status: 401 })
@@ -761,19 +791,19 @@ describe("the Pro lane's pace, priority and plan latch", () => {
     try {
       process.env.MERRYMEN_FLEET_HOME = home;
       process.env.MERRYMEN_COINGECKO_PRO_API_KEY = "mistyped-pro-key";
-      assert.equal((await fetchGeckoPoolsResult("trending_pools")).failure, "http-401");
+      assert.equal((await fetchGeckoPoolsResult("trending_pools")).primaryFailure, "http-401");
       // The operator fixes the key and restarts: same persistent fleet home.
       now += 10_000;
       resetGeckoFeedsForTest(clock());
       process.env.MERRYMEN_COINGECKO_PRO_API_KEY = "fixed-pro-key";
       const fixed = await fetchGeckoPoolsResult("trending_pools", { page: 2 });
-      assert.equal(fixed.failed, false, "not an hour of plan-restricted after the fix");
+      assert.equal(fixed.provider, "coingecko-pro", "not an hour on the reserve after the fix");
       assert.equal(asked, 2);
       // The refused key, back inside the hour, is still latched and asks nothing.
       now += 10_000;
       resetGeckoFeedsForTest(clock());
       process.env.MERRYMEN_COINGECKO_PRO_API_KEY = "mistyped-pro-key";
-      assert.equal((await fetchGeckoPoolsResult("trending_pools", { page: 3 })).failure, "plan-restricted");
+      assert.equal((await fetchGeckoPoolsResult("trending_pools", { page: 3 })).primaryFailure, "plan-restricted");
       assert.equal(asked, 2);
     } finally { console.warn = warn; resetGeckoFeedsForTest(); rmSync(home, { recursive: true, force: true }); }
   });
@@ -813,11 +843,72 @@ describe("geckoRefusal", () => {
     assert.deepEqual(await geckoRefusal(new Response(body, { status: 401 })), { failure: "plan-restricted", retryAfterMs: 0 });
     assert.deepEqual(await geckoRefusal(new Response(body, { status: 403 })), { failure: "plan-restricted", retryAfterMs: 0 });
     assert.deepEqual(await geckoRefusal(new Response("refused", { status: 401 })), { failure: "http-401", retryAfterMs: 0 });
+    assert.deepEqual(await geckoRefusal(new Response("not paid", { status: 402 })), { failure: "plan-restricted", retryAfterMs: 0 }, "an unpaid plan is a refused plan: the public index is asked, and the heartbeat says why");
     assert.deepEqual(await geckoRefusal(new Response(body, { status: 429, headers: { "retry-after": "30" } })), { failure: "http-429", retryAfterMs: 30_000 });
     assert.deepEqual(await geckoRefusal(new Response(body, { status: 500 })), { failure: "http-500", retryAfterMs: 0 });
     // A huge body is not read past the bound and is not a plan refusal.
     assert.equal((await geckoRefusal(new Response(`${"x".repeat(10_000)}${body}`, { status: 401 }))).failure, "http-401");
     // Test doubles without headers or a body still produce a code.
     assert.deepEqual(await geckoRefusal({ status: 429 }), { failure: "http-429", retryAfterMs: 0 });
+  });
+});
+
+describe("which source the coin data comes from is said (fleet-wrong.ts)", () => {
+  const realFetch = globalThis.fetch, realWarn = console.warn;
+  const KEYS = ["MERRYMEN_COINGECKO_PRO_API_KEY", "MERRYMEN_FLEET_HOME"] as const;
+  let saved: Record<string, string | undefined> = {}, now = 0;
+  /** What each source answers: "ok", or a refusal. */
+  let paid: () => Response, pub: () => Response;
+  const ok = () => Response.json({ data: [CHUMP] }), refusal = (status: number, code?: number) => () => new Response(JSON.stringify({ status: { error_code: code } }), { status });
+  beforeEach(() => {
+    saved = Object.fromEntries(KEYS.map(k => [k, process.env[k]]));
+    delete process.env.MERRYMEN_FLEET_HOME;
+    process.env.MERRYMEN_COINGECKO_PRO_API_KEY = "private-pro-key";
+    now = Date.now(); paid = pub = ok; console.warn = () => {};
+    resetGeckoFeedsForTest({ now: () => now, sleep: async ms => { now += ms; } });
+    outside.well("coin-data");
+    globalThis.fetch = (async (input: string | URL | Request) => (String(input).startsWith("https://pro-api.coingecko.com/") ? paid : pub)()) as typeof globalThis.fetch;
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch; console.warn = realWarn;
+    resetGeckoFeedsForTest(); outside.well("coin-data");
+    for (const k of KEYS) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];
+  });
+  const said = () => { const r = outside.report(); return [r.wrong.find(w => w.what === "coin-data")?.why ?? "well", r.uses.coinData]; };
+
+  it("the paid source, then the reserve while the plan is refused, and the paid one again once it has answered for two minutes", async () => {
+    await fetchGeckoPoolsResult("pools");
+    assert.deepEqual(said(), ["well", "paid"]);
+    paid = refusal(401, 10005); now += 61_000;
+    await fetchGeckoPoolsResult("pools");
+    assert.deepEqual(said(), ["on-reserve", "public"]);
+    // One list is covered by the plan and the other is not: while any of it comes from the reserve, that is said.
+    paid = ok; now += 10_000;
+    assert.equal((await fetchGeckoPoolsResult("new_pools")).provider, "coingecko-pro");
+    assert.deepEqual(said(), ["on-reserve", "public"]);
+    now += 121_000;
+    await fetchGeckoPoolsResult("new_pools");
+    assert.deepEqual(said(), ["well", "paid"]);
+  });
+
+  it("when nobody answers, the word is the paid source's; one page that fails beside others that come is no trouble of the source", async () => {
+    paid = refusal(401, 10005); pub = refusal(429);
+    await fetchGeckoPoolsResult("pools");
+    assert.deepEqual(said(), ["plan", "none"]);
+    pub = ok; now += 3_600_000;
+    await fetchGeckoPoolsResult("pools");
+    assert.deepEqual(said(), ["on-reserve", "public"]);
+    pub = refusal(503); now += 70_000;
+    assert.equal((await fetchGeckoPoolsResult("new_pools")).failed, true);
+    assert.deepEqual(said(), ["on-reserve", "public"], "a page came through a minute ago");
+    now += 121_000;
+    assert.equal((await fetchGeckoPoolsResult("new_pools")).failed, true);
+    assert.deepEqual(said(), ["plan", "none"]);
+  });
+
+  it("without a key the public index is the source, and nothing is wrong with that", async () => {
+    delete process.env.MERRYMEN_COINGECKO_PRO_API_KEY;
+    await fetchGeckoPoolsResult("pools");
+    assert.deepEqual(said(), ["well", "public"]);
   });
 });

@@ -26,6 +26,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { recoverMessageAddress } from "viem";
 import { getNonceStore } from "../../../worker/src/auth-nonce-store";
 import { relaySecret } from "./relay-secret";
+import { SESSION_COOKIE } from "./session-cookie";
 import {
   DEFAULT_BINDING_VERSION,
   bindingMessage,
@@ -66,7 +67,7 @@ export const ENFORCE_LEGACY_TWO_PROOF = true;
 const CHALLENGE_TTL_MS = 5 * 60_000;
 /** A session cookie is good for this long before the wallet must re-sign. */
 const SESSION_TTL_MS = 7 * 24 * 60 * 60_000;
-export const SESSION_COOKIE = "mm_session";
+export { SESSION_COOKIE };
 
 function secretOrThrow(): string {
   const s = sessionSecret();

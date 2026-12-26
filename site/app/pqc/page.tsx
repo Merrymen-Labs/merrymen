@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Page } from "@/components/world/Page";
 
 export const metadata: Metadata = {
   title: "Going post-quantum",
@@ -26,7 +27,7 @@ export const metadata: Metadata = {
 const INVENTORY = [
   {
     what: "Your owner key",
-    detail: "The wallet you sign in with. It controls the smart account and can always move the money.",
+    detail: "The wallet you sign in with. It controls the agent's account and can always move the money.",
     today: "ECDSA on secp256k1",
     exposure: "Breakable by a large quantum computer. The most important key to move.",
   },
@@ -64,7 +65,7 @@ const INVENTORY = [
 ];
 
 const SIZES = [
-  { scheme: "ECDSA secp256k1 (today)", standard: "—", key: "33 B", sig: "64–65 B" },
+  { scheme: "ECDSA secp256k1 (today)", standard: "SEC 2", key: "33 B", sig: "64–65 B" },
   { scheme: "ML-DSA-44", standard: "FIPS 204", key: "1,312 B", sig: "2,420 B" },
   { scheme: "Falcon-512 (FN-DSA)", standard: "FIPS 206, being finalised", key: "897 B", sig: "~666 B" },
   { scheme: "SLH-DSA-SHA2-128s", standard: "FIPS 205", key: "32 B", sig: "7,856 B" },
@@ -95,15 +96,8 @@ const PLAN = [
 
 export default function PqcPage() {
   return (
-    <div className="wrap" style={{ maxWidth: 820, padding: "40px 24px 80px" }}>
-      <article className="doc-body">
-        <h1>Going post-quantum</h1>
-        <p className="doc-lead">
-          Your agent&apos;s money sits behind elliptic-curve signatures, like nearly everything on-chain. A
-          large enough quantum computer would break them. This is how merrymen is moving off them, in what
-          order, and what is and isn&apos;t done.
-        </p>
-
+    <Page title="Going post-quantum" who="wren-up" says="A quantum what?" toc
+      lead="Your agent's money sits behind elliptic-curve signatures, like nearly everything on a chain. A large enough quantum computer would break them. This is how merrymen is moving off them, in what order, and what is and isn't done.">
         <h2>What a quantum computer breaks, and what it doesn&apos;t</h2>
         <ul>
           <li>
@@ -128,7 +122,6 @@ export default function PqcPage() {
         </ul>
 
         <h2>Where merrymen uses what today</h2>
-        <div style={{ overflowX: "auto" }}>
         <table>
           <thead>
             <tr>
@@ -151,12 +144,11 @@ export default function PqcPage() {
             ))}
           </tbody>
         </table>
-        </div>
 
         <h2>Why merrymen can move without moving your money</h2>
         <ul>
           <li>
-            <strong>Who may sign is a module.</strong> Every merrymen agent trades from a Kernel smart account (ERC-4337).
+            <strong>Who may sign is a module.</strong> Every merrymen agent trades from a Kernel account (ERC-4337).
             The signer it trusts is a validator plugged into the account, so the account can change it without
             changing its address. Moving off ECDSA should not mean moving your money.
           </li>
@@ -172,14 +164,12 @@ export default function PqcPage() {
         </ul>
 
         <h2>The plan, in order</h2>
-        <div className="gov-list">
+        <div className="cards">
           {PLAN.map((step) => (
-            <div key={step.title} className="gov-item">
-              <span className="gov-tag">{step.status}</span>
-              <div>
-                <div className="gov-title">{step.title}</div>
-                <p className="gov-body">{step.body}</p>
-              </div>
+            <div key={step.title} className="card">
+              <span className="card-kind">{step.status}</span>
+              <h3>{step.title}</h3>
+              <p>{step.body}</p>
             </div>
           ))}
         </div>
@@ -189,7 +179,6 @@ export default function PqcPage() {
           Post-quantum keys and signatures are much larger than ECDSA&apos;s, and on a blockchain every byte is
           paid for:
         </p>
-        <div style={{ overflowX: "auto" }}>
         <table>
           <thead>
             <tr>
@@ -210,7 +199,6 @@ export default function PqcPage() {
             ))}
           </tbody>
         </table>
-        </div>
         <p>
           Checking an ECDSA signature is built into the chain and cheap. Checking a post-quantum one means
           running the algorithm inside a contract, which costs far more gas. Getting that cost to something an
@@ -225,7 +213,7 @@ export default function PqcPage() {
           <li>
             <strong>Keep permissions short-lived.</strong> A shorter expiry is a smaller window for any key to
             be misused, quantum or not. You choose it each time you{" "}
-            <Link className="link" href="/docs#wallet">
+            <Link href="/docs#wallet">
               sign your agent&apos;s permission
             </Link>
             .
@@ -233,7 +221,7 @@ export default function PqcPage() {
           <li>
             <strong>Treat the agent&apos;s account like a hot wallet.</strong> Keep amounts small and the owner
             key backed up, as the{" "}
-            <Link className="link" href="/docs">
+            <Link href="/docs">
               docs
             </Link>{" "}
             already say.
@@ -257,15 +245,14 @@ export default function PqcPage() {
           here when it does.
         </p>
 
-        <div className="callout danger" style={{ marginTop: 32 }}>
+        <div className="callout danger">
           This page describes engineering plans, not guarantees. No system can promise security against
           attacks that don&apos;t exist yet, and nothing here is financial advice. See the{" "}
-          <Link className="link" href="/terms">
+          <Link href="/terms">
             terms
           </Link>
           .
         </div>
-      </article>
-    </div>
+    </Page>
   );
 }

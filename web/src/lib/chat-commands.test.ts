@@ -18,6 +18,8 @@ import { describe, it } from "node:test";
 
 import { CHAT_COMMANDS, COMMAND_IDS, COMMAND_SPEC, commandFor, commandPayload, isComplete, modelArgsFor, splitCommand } from "./chat-commands";
 import { RISK_PROFILES, decodeProposalLink } from "@merrymen/core";
+import { hereOf } from "../world/logic/place";
+import { openOf } from "../world/places/settings/table";
 
 describe("what the model actually says, and what survives it", () => {
   it("A PROPOSAL IS LIFTED OUT AND THE MARKER NEVER REACHES A PERSON", () => {
@@ -241,21 +243,21 @@ describe("a command that takes you somewhere takes you somewhere real", () => {
   });
 
   it("and a fragment target is one the page actually has", () => {
-    // `resign` points at /grant#resign. If the anchor is renamed, the command
-    // lands at the top of a long wallet page with no sign of what it promised.
-    // Each command's anchor is looked for in THE PAGE IT POINTS AT. This read
-    // only Wallet.tsx while every fragment target was on /grant; `change-settings`
-    // points at /settings#proposal, and a path with no mapped source fails here
-    // rather than passing for want of a page to search.
-    const pageSource: Record<string, string> = {
-      "/grant": "../terminal/screens/Wallet.tsx",
-      "/settings": "../terminal/screens/Settings.tsx",
+    // `resign` points at /grant#resign. If what lies open there is renamed, the
+    // command lands on the front of the page with no sign of what it promised.
+    // Each command's address is read the way the app reads it, and then asked of
+    // THE PAGE IT OPENS: `change-settings` points at /settings#proposal, and a
+    // page with no rule here fails rather than passing for want of one.
+    const opens: Record<string, (id: string) => boolean> = {
+      // Drawn and played through in world/places/money/permission.test.ts.
+      "money/permission": (id) => new RegExp(`const OPEN = \\[[^\\]]*"${id}"`).test(readFileSync(new URL("../world/places/money/permission.tsx", import.meta.url), "utf8")),
+      settings: (id) => { const o = openOf(id); return o.ask || o.line !== null; },
     };
     for (const cmd of CHAT_COMMANDS.filter((c) => c.to?.includes("#"))) {
       const [path, id] = cmd.to!.split("#") as [string, string];
-      assert.ok(pageSource[path], `${cmd.id} points at ${path}, which this test has no page source for`);
-      const page = readFileSync(new URL(pageSource[path]!, import.meta.url), "utf8");
-      assert.match(page, new RegExp(`id="${id}"`), `${cmd.id} points at #${id}, which no longer exists`);
+      const here = hereOf(path, `#${id}`), page = [here.place, here.page].filter(Boolean).join("/");
+      assert.ok(opens[page], `${cmd.id} opens ${page}, which this test has no rule for`);
+      assert.ok(here.open && opens[page]!(here.open), `${cmd.id} points at #${id}, which opens nothing there`);
     }
   });
 });
@@ -392,7 +394,7 @@ describe("the two commands that spend money", () => {
     // limits still decide whether it goes through. It is with my key now; …".
     // The card's sentence, prefixed with "Placed it —", promised the act it
     // had just reported and said the limits sentence twice.
-    const agent = readFileSync(join(import.meta.dirname, "../terminal/screens/Agent.tsx"), "utf8");
+    const agent = readFileSync(join(import.meta.dirname, "../world/logic/confirmWith.ts"), "utf8");
     assert.match(agent, /`Placed it — \$\{\(cmd\.placed \?\? cmd\.say\)\(proposal\.args\)\}/);
     for (const id of ["buy", "sell", "get-energy"]) {
       const placed = commandFor(id)!.placed;

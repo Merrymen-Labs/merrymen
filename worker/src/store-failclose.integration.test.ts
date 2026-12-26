@@ -19,7 +19,7 @@ import path from "node:path";
 const HOME = mkdtempSync(path.join(os.tmpdir(), "merrymen-failclose-"));
 process.env.MERRYMEN_HOME = HOME;
 
-const { closeStoreForTest, initStore, addTrade, setAgentHwm, addFeeAccrual } = await import("./store");
+const { closeStoreForTest, ensureAgent, initStore, addTrade, setAgentHwm, addFeeAccrual } = await import("./store");
 
 const A = "0x00000000000000000000000000000000000000a1";
 
@@ -56,11 +56,17 @@ describe("spend writes report success/failure instead of swallowing", () => {
     assert.equal(ok, false, "a dropped money-moving row must report false, not be swallowed");
   });
 
-  it("setAgentHwm and addFeeAccrual report success on a good write", async () => {
-    assert.equal(await setAgentHwm(A, 123.45), true);
+  it("setAgentHwm and addFeeAccrual report what they did", async () => {
+    await ensureAgent({ smartAccount: A, owner: A, sessionKeyAddress: A, serialized: "test", caps: {}, grantedAt: 1, expiresAt: 2_000_000_000, chainId: 4663 } as never);
+    assert.equal(await setAgentHwm(A, 100), true);
     assert.equal(
       await addFeeAccrual(A, { profitUsdg: 10, feeUsdg: 1, hwmBeforeUsdg: 100, hwmAfterUsdg: 110 }),
-      true,
+      "booked",
+    );
+    // A NOT NULL column with nothing in it: the write throws, and says so.
+    assert.equal(
+      await addFeeAccrual(A, { profitUsdg: 10, feeUsdg: null as unknown as number, hwmBeforeUsdg: 110, hwmAfterUsdg: 120 }),
+      "failed",
     );
   });
 });

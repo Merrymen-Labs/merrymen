@@ -122,6 +122,20 @@ export function publishedBlocker(v: ExecMode, level: AdmissionLevel): RefuseRule
 export const SELLS_ONLY_NOTICE =
   "trading for real, sells only: Merrymen has not opened buying for this agent yet — that is ours to do, so there is nothing for you to sign or send";
 
+/** The same agent on a day when Merrymen has no room to write more down (disk-watch.ts). */
+export const SELLS_ONLY_FOR_ROOM_NOTICE =
+  "trading for real, sells only for now: Merrymen is short of room for its records and starts no new buys until there is more — that is ours to do, so there is nothing for you to sign or send";
+
+/** The same agent when we have paid as much of its network fees as we pay in 30 days (fee-cap.ts); `opens` is a day in words. */
+export const sellsOnlyForFeesNotice = (paid: string, opens: string): string =>
+  `trading for real, sells only for now: Merrymen pays your agent's network fees, ${paid} in the last 30 days, and that is as much as it pays for buying — new buys start again about ${opens}. Sales go out and are paid for as always, so there is nothing for you to sign or send`;
+
+/** Why buys wait for a reason of ours, in half a sentence: for a note about one that was held back. */
+export const BUYS_WAIT_WHY = {
+  room: "Merrymen is short of room for its records",
+  fees: "Merrymen has paid as much of its network fees as it pays in 30 days",
+} as const;
+
 /** The refusal's fill claim must come from the same verdict as execution. */
 export function executionBlockerNotice(v: ExecMode): string {
   if (v.mode === "live") return "trading for real — every leg of the live rail is available";
@@ -136,7 +150,7 @@ export function executionBlockerNotice(v: ExecMode): string {
     // WHAT OPENING IT WILL NOT DO, to an owner whose Live trading is off. Told
     // only that Merrymen is about to open real trading, they could take it that
     // their money starts moving that day.
-    (held && v.wouldBlockLive === "live-not-enabled" ? " Live trading itself stays off until you turn it on." : "");
+    (held && v.wouldBlockLive === "live-not-enabled" ? " “Trade with real money” itself stays off until you turn it on." : "");
 }
 
 export interface ExecInputs {

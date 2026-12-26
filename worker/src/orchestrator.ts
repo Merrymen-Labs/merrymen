@@ -46,7 +46,9 @@ import { AUTONOMY_HOLDS_SQL, AUTONOMY_TRADE_FUNNEL_SQL, FLEET_RAILS_SQL, autonom
 import { guardStdio, lineRedactor } from "./redact-stdio";
 import { redactUrls } from "./redact-urls";
 import { chainReadRpc } from "./rpc-meter";
-import { commitOf, heartbeatClock, heartbeatCounts, lastShutdownOf, writeFleetHeartbeat, type FleetSnapshot, type HeartbeatCounts, type LastShutdown } from "./fleet-heartbeat";
+import { commitOf, heartbeatClock, heartbeatCounts, lastShutdownOf, readFleetHeartbeats, writeFleetHeartbeat, type FleetSnapshot, type HeartbeatCounts, type LastShutdown } from "./fleet-heartbeat";
+import { WorkersDown } from "./fleet-down";
+import { gather, levelOf, outside, outsideOf, readsBudget, together, wrongLine, WrongSince, type Wrong, type WrongList } from "./fleet-wrong";
 import { recoveryCommandRefused, writeRecoveryCommandBarrier } from "./recovery-command-barrier";
 import { repairHistoricalFills } from "./history-fill-repair";
 import { makeConductor, type Conductor, type RosterMember } from "./groupchat/conductor";
@@ -104,7 +106,7 @@ import { hostedRecipient, telegramSend } from "./mcp/notify";
 import { getIdentityStore } from "./identity-store";
 import { getSettingsStore } from "./settings-store";
 import { CHAT_SETTABLE, promotedSettings, readChatSettings, type ChatSettings } from "./telegram/chat-settings";
-import { acquireTenantLease as acquireStoreLease, setTenantLeaseLossHandler, type TenantLease } from "./tenant-lease";
+import { acquireTenantLease as acquireStoreLease, leaseDatabaseUnanswered, setTenantLeaseLossHandler, type TenantLease } from "./tenant-lease";
 import { CASH, DEFAULT_BASKET_SYMBOLS, effectiveHolder, energyReserveTokens, grantPurpose, isHostedMode, robinhoodChain, STOCK_TOKENS, type GrantPurpose, type MerrymenSettings, type StoredGrant } from "../../packages/core/src/index";
 import { backfillHolderClaims, childSettingsFor, lastWrittenHolder } from "./holder-claims";
 import {
@@ -127,7 +129,12 @@ import { parseLinkedChatAt, parsePollHealth, tokenTagOf, type PollHealth } from 
 import { conditionAlertTimes } from "./telegram/condition-alert-state";
 import { linksToPromote } from "./telegram/link";
 import { livenessAlertLine, telegramLivenessVerdict } from "./telegram-liveness";
-import { makePgDb, tablePresent, translateSchema, withAdvisoryLock, type Db } from "./db";
+import { isTransientDbError, makePgDb, setPgWaits, tablePresent, translateSchema, withAdvisoryLock, type Db, type PgWaits } from "./db";
+import { FleetSteps } from "./fleet-steps";
+import { DiskReserve, DiskWatch } from "./disk-watch";
+import { FleetCosts, meterPosition } from "./cost-meter";
+import { dropOverlongFeedCaches } from "./venues/fleet-feed-cache";
+import { appLink } from "./app-address";
 import { BOOTSTRAP_FILE, BOOTSTRAP_SCHEMA_VERSION, type TenantBootstrapState } from "./bootstrap-state";
 import { deriveBootstrapAccounting } from "./bootstrap-source";
 import { diagnoseAccounting, diagnosisLines } from "./accounting-diagnosis";
@@ -173,8 +180,8 @@ import { custodyAddressesOf } from "./custody";
 import { scanFleetCapital } from "./chain-capital";
 import { getFollowStore, MAX_FOLLOWS } from "./follow-store";
 import { MIRROR_STATE_DDL, mirrorCountsLine, mirrorTenant, openChildLedger } from "./ledger-mirror";
-import { assertLedgerSourceContinuity } from "./ledger-safeguard";
-import { LEDGER_IMPORT_PENDING_FILE, restoreLedgerImport, registerLedgerSource, registerAttestedGapSource, ensureLedgerResumeSchema, invalidateLedgerImportsUnlessListed } from "./ledger-import";
+import { LedgerNotContinuous, assertLedgerSourceContinuity, holdsPendingCopy, interruptedCopyDoubt, pendingCopyRecord, type CopyDoubt, type CopyWitness } from "./ledger-safeguard";
+import { LEDGER_IMPORT_PENDING_FILE, refusedWhy, restoreLedgerImport, registerLedgerSource, registerAttestedGapSource, ensureLedgerResumeSchema, invalidateLedgerImportsUnlessListed, type LedgerRefusal } from "./ledger-import";
 import {
   ATTESTED_SEED_FILE, CHAIN_CHECK_FRESH_MS, CHAIN_HELD_NEXT, CHAIN_REFUSAL, GAP_WINDOW_SEC, RESUME_USDG, applyResumeApprovals, archiveTenantHome, chainGapCheck, chainRefusal, completeAttestedSeed,
   describeChainFacts, homeBookState, knownChainFacts, moveApproval, parseResumeApprovals, parseResumePreview, parseResumeRevokes, planAttestedSeed, previewLine,
@@ -230,6 +237,9 @@ import {
 } from "./personal-memory-ferry";
 import { storeDek } from "./store-crypto";
 import { writePeersForChild } from "./peer-files";
+import { PLAN_WORD_ENV, writePlanWord } from "./plan/gate";
+import { PlanPass } from "./plan/pass";
+import { PLAN_ENV, planBootLine, planSettingsOf } from "./plan/settings";
 import { materializeOwnOutcomeLearning } from "./orchestrator-own-learning";
 import { decisionResearchBootLine, decisionResearchEnabledFor } from "./decision-research";
 import { writeResearchForChild } from "./research-files";
@@ -244,6 +254,7 @@ import { ORDER_IN_FLIGHT_MS, commandWhereabouts, dropCommandResult, drainCommand
 import { expiredOrderReceipt, type OrderReceipt } from "./order-receipt";
 import { perpExitNeverRanLine, perpExitUnansweredLine } from "./perps/owner-order";
 import { makeMcpBackground } from "./mcp/background";
+import { startProving } from "./proving/keeper";
 import { childProcessBrokerPort, createDirectBroker, serveBrokerRequests } from "./fomo/broker";
 import { answerReadingsPerDay, attachFlowBroker, flowFor, flowRuntimeNow as flowRuntimeFor, type FlowRuntime } from "./orchestrator-flow";
 import { FLOW_BROKER_ENV } from "./flow-broker";
@@ -447,6 +458,9 @@ const gaveUpUntil = new Map<string, { until: number; restarts: number }>();
  * scheduled for, and reconcile steps round it.
  */
 const restartPending = new Map<string, { restarts: number; timer: ReturnType<typeof setTimeout> }>();
+
+/** Who should run here and does not, whatever the reason (fleet-down.ts). Named by each pass, looked at by the watch. */
+const workersDown = new WorkersDown();
 
 /** Drop a tenant's scheduled restart, for a stand-down that wants none. */
 function cancelRestart(tenant: string): void {
@@ -855,6 +869,7 @@ function sayPerpsOnlyHeld(key: string, spotEligible: ReadonlySet<string>): void 
 function scheduleRestart(tenant: `0x${string}`, restarts: number, why: string): void {
   if (stopping) return;
   if (operatorHeld(tenant)) return;
+  workersDown.death(tenant, Math.floor(Date.now() / 1000));
   if (restarts > MAX_RESTARTS) {
     gaveUpUntil.set(tenant, { until: Date.now() + GIVE_UP_COOLOFF_MS, restarts });
     log(
@@ -1270,6 +1285,10 @@ export function childEnv(tenant: string, opts: { tgGroupsOff?: boolean; flowBrok
   // Never a Perps worker's: it asks nothing about tokens.
   delete env[FLOW_BROKER_ENV];
   if (opts.flowBroker && key?.purpose !== "perps") env[FLOW_BROKER_ENV] = "1";
+  // THE FLAT PRICE IS THE HOUSE'S (plan/settings.ts): a worker gets one word about its own agent, in its home, and
+  // is told here whether there is one to look for. With the plan off or watching there is none, and it asks nobody.
+  for (const k of [...PLAN_ENV, PLAN_WORD_ENV]) delete env[k];
+  if (planSettingsOf(process.env).mode === "on") env[PLAN_WORD_ENV] = "1";
   /**
    * WHERE THE CHILDREN AGREE WITH EACH OTHER.
    *
@@ -1327,6 +1346,8 @@ interface Child {
    * `firstBeatGraceSec`.
    */
   firstBeatSec: number;
+  /** The last beat read of it (lastBeatOf). */
+  lastBeat?: number;
 }
 
 /**
@@ -1739,9 +1760,24 @@ async function releaseLease(tenant: string): Promise<void> {
   }
 }
 
-/** Read a child's heartbeat `at` (unix seconds), or null if it hasn't beaten yet. */
-function heartbeatAt(tenant: string): number | null {
-  return heartbeatAtIn(childHome(tenant));
+/** What a child's heartbeat file holds, for what it says of the outside (fleet-wrong.ts outsideOf); null when nothing does. */
+function childBeat(tenant: string): unknown {
+  try {
+    return JSON.parse(readFileSync(path.join(childHome(tenant), "heartbeat.json"), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * When a child last said it was alive (unix seconds), or null if it hasn't yet.
+ * A file that cannot be read says nothing about the child: what was read of it
+ * before still stands, and grows old like any other beat.
+ */
+function lastBeatOf(tenant: string, child: Child): number | null {
+  const beat = heartbeatAtIn(childHome(tenant));
+  if (beat !== null) child.lastBeat = beat;
+  return child.lastBeat ?? null;
 }
 
 /**
@@ -3798,10 +3834,12 @@ async function preparePersistentLedgerForChild(tenant: `0x${string}`, grant: Sto
   if (!volume) return true; // Existing self-hosted operation does not opt into Railway storage.
   try {
     const dek = retirementMemoryStoreForTest ? retirementMemoryStoreForTest.dek : storeDek(), url = process.env.DATABASE_URL;
-    if (!dek || (!url && !retirementMemoryStoreForTest) || leases.get(tenant) !== lease || !lease.healthy()) throw new Error("Unavailable ledger handover authority.");
+    if (!dek) throw notNow("StoreKeyMissing");
+    if (!url && !retirementMemoryStoreForTest) throw notNow("DatabaseNotNamed");
+    if (leases.get(tenant) !== lease || !lease.healthy()) throw notNow("LeaseNotHeld");
     const shared = retirementMemoryStoreForTest?.shared ?? await makePgDb(url!);
     const dialect = retirementMemoryStoreForTest?.dialect ?? "postgres";
-    if (leases.get(tenant) !== lease || !lease.healthy()) throw new Error("Changed ledger handover lease.");
+    if (leases.get(tenant) !== lease || !lease.healthy()) throw notNow("LeaseNotHeld");
     await restoreLedgerImport({ tenant, smartAccount: grant.smartAccount.toLowerCase(), chainId: grant.chainId,
       home: childHome(tenant), volume, shared, dek, lease, dialect });
     // A genuinely new book needs a durable external receipt as well. An empty
@@ -3809,8 +3847,8 @@ async function preparePersistentLedgerForChild(tenant: `0x${string}`, grant: Sto
     await registerLedgerSource({ tenant, smartAccount: grant.smartAccount.toLowerCase(), chainId: grant.chainId,
       home: childHome(tenant), volume, shared, lease, dialect });
     return leases.get(tenant) === lease && lease.healthy() && !ledgerSourceBlocked(childHome(tenant));
-  } catch {
-    log(`[alert] ${tenant}: persistent original book is unconfirmed — retaining the home without starting a worker or holder`);
+  } catch (e) {
+    heldForItsBook(tenant, "persistent original book is unconfirmed", e);
     return false;
   }
 }
@@ -3829,16 +3867,39 @@ let copiesClosed = false;
 /** The drain's final pass has applied the shared ledger schema once (retiredWorkerPass). */
 let drainLedgerSchemaReady = false;
 
+/**
+ * NO COPY WAS BEGUN, AND NOTHING IS IN DOUBT: the shared database did not
+ * answer the questions asked before a copy, or the marker that has to stand
+ * before its first row could not be written. No row was read, no cursor
+ * moved, no marker left. The book is what it was a pass ago, and so is the
+ * agent's right to go on with it: a copy whose rows fail to go up is treated
+ * the same way (mirrorTenant's per-table failures).
+ */
+class CopyNotStarted extends Error {
+  constructor(what: string, cause: unknown) {
+    super(`${what} (${errorKind(cause)})`, { cause });
+    this.name = "CopyNotStarted";
+  }
+}
+
 async function mirrorGuardedLedger(tenant: string, child: Db, shared: Db, home = childHome(tenant), stillOwned?: () => boolean, drainPass = false) {
   return mirrorSerially(tenant, async () => {
     if (copiesClosed && !drainPass) throw new Error("The fleet is being called home; no new ledger copy starts before the next owner's.");
     if (stillOwned && !stillOwned()) throw new Error("Ledger mirror no longer owns the current worker and lease.");
     if (ledgerSourceBlocked(home)) throw new Error("Ledger source is blocked; preserve the home and recover its accounting before rearming.");
-    await receiptSourceAllowsWrite(shared, tenant);
-    // Check the original witnesses BEFORE mirrorTenant can advance any cursor.
-    // Retrying a rebuilt source after that advancement can otherwise erase the
-    // shared position on the second pass, once its rewind evidence is gone.
-    await assertLedgerSourceContinuity(child, shared, tenant);
+    let witnesses: CopyWitness[];
+    try {
+      await receiptSourceAllowsWrite(shared, tenant);
+      // Check the original witnesses BEFORE mirrorTenant can advance any cursor.
+      // Retrying a rebuilt source after that advancement can otherwise erase the
+      // shared position on the second pass, once its rewind evidence is gone.
+      witnesses = await assertLedgerSourceContinuity(child, shared, tenant);
+    } catch (e) {
+      // Only a database that did not answer. An answer that refuses, and
+      // anything nobody can name, stands the worker down as before.
+      if (isTransientDbError(e)) throw new CopyNotStarted("the shared database did not answer", e);
+      throw e;
+    }
     if (stillOwned && !stillOwned()) throw new Error("Ledger mirror ownership changed during its continuity proof.");
     // A PERPS WORKER'S ACCOUNT, AS THIS PROCESS HANDED IT OVER (perpsSlotAccounts):
     // the mirror copies only that account's perp rows, and once the Perps
@@ -3865,7 +3926,19 @@ async function mirrorGuardedLedger(tenant: string, child: Db, shared: Db, home =
       if (stillOwned && !stillOwned()) throw new Error("Ledger mirror ownership changed while its account was read.");
     }
     const marker = path.join(home, LEDGER_SOURCE_BLOCK);
-    writeFileAtomicSync(marker, JSON.stringify({ version: 1, state: "pending-mirror" }), 0o600, { durable: true });
+    // WHAT THE COPY STARTS FROM goes into its marker: if it is cut off here,
+    // the next supervisor can compare instead of refusing for good
+    // (interruptedCopySettled).
+    const book = String(lstatSync(path.join(home, "merrymen.db"), { bigint: true }).ino);
+    try {
+      writeFileAtomicSync(marker, pendingCopyRecord(book, witnesses), 0o600, { durable: true });
+    } catch (e) {
+      // A full disk, most of all. Without its marker no copy may start, and
+      // this one has not. One that did get its name before the failure (the
+      // directory's own flush comes after the rename) stands for no copy.
+      try { rmSync(marker, { force: true }); } catch { /* judged by the next copy, or by interruptedCopySettled */ }
+      throw new CopyNotStarted("its marker cannot be written", e);
+    }
     const report = await mirrorTenant({ tenant, child, shared, ...(account ? { account } : {}) });
     if (stillOwned && !stillOwned()) throw new Error("Ledger mirror ownership changed during its copy; retain the recovery barrier.");
     if (report.restarted && Object.keys(report.restarted).length) {
@@ -3877,6 +3950,112 @@ async function mirrorGuardedLedger(tenant: string, child: Db, shared: Db, home =
     fsyncDirSync(home);
     return report;
   });
+}
+
+/** Why an agent's book is not trusted, in one word, and since when: the log says it whole, the heartbeat counts it. */
+type BookDoubt = CopyDoubt | "unreadable" | Exclude<LedgerRefusal, "lease">;
+const BOOK_DOUBT_SAID: Record<BookDoubt, string> = {
+  "no-record": "its marker holds no record to compare (an older build wrote it, or an operator's repair is under way)",
+  "other-file": "its book is not the file that was being copied",
+  "rows-missing": "its book lacks a row that was already copied",
+  "cursor-behind": "the shared copy has gone back since",
+  "book-lost": "its book is missing, and there is a record that it had one",
+  unreadable: "its book or its marker cannot be read",
+  "other-volume": "its receipt names another disk than the one that is mounted",
+  "other-account": "its receipt, its book and the owner's permission do not name one and the same wallet",
+  "no-identity": "its book does not carry the mark that its receipt names",
+  "strange-rows": "its book holds rows that no worker of this wallet can have written",
+  "not-armed": "its book holds rows from before a first start, and no approval vouches for them",
+  "no-receipt": "the shared record or the disk knows this wallet's trades, and there is no receipt for the book",
+  "no-permission": "the owner's permission is not stored, or cannot be read",
+  "repair-open": "a repair of its receipts was begun and has not been finished",
+  unproven: "a check without a word of its own refused it",
+};
+const copyDoubts = new Map<string, { why: BookDoubt; since: number; askedAt: number }>();
+/** What says nothing of the book: it could not be looked at now. */
+const notNow = (name: string): Error => Object.assign(new Error(name), { name, why: "lease" satisfies LedgerRefusal });
+/** Null: the question could not be asked this time (the database, the lease). That says nothing of the book. */
+function bookDoubtOf(e: unknown): BookDoubt | null {
+  const refused = refusedWhy(e);
+  if (refused) return refused === "lease" ? null : refused;
+  if (e instanceof LedgerNotContinuous) return "rows-missing";
+  if (isTransientDbError(e)) return null;
+  const code = (e as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^(?:ERR_SQLITE|E[A-Z]{3,})/.test(code) ? "unreadable" : "unproven";
+}
+/** An agent that is not started because its book could not be proven: which check it was, by name in the log, and counted in the heartbeat. */
+function heldForItsBook(tenant: string, line: string, e: unknown): void {
+  const why = bookDoubtOf(e), known = copyDoubts.get(tenant);
+  if (why === null) {
+    sayTenantAlert(`book:${tenant}`, `[alert] ${tenant}: ${line} this time (${errorKind(e)}) — it is asked again on the next pass, and nothing is started before`);
+    return;
+  }
+  copyDoubts.set(tenant, { why, since: known?.why === why ? known.since : Math.floor(Date.now() / 1000), askedAt: Date.now() });
+  sayTenantAlert(`book:${tenant}`, `[alert] ${tenant}: ${line} — ${BOOK_DOUBT_SAID[why]}; its home is kept, and neither a worker nor a holder starts`, why);
+}
+/** Nothing changes a doubt by itself, so it is not asked again on every pass. */
+const COPY_DOUBT_RECHECK_MS = 5 * 60_000;
+
+/**
+ * A COPY THE LAST SUPERVISOR NEVER FINISHED, settled before its agent is
+ * passed over. The marker says what the copy started from, and the comparison
+ * (ledger-safeguard.ts interruptedCopyDoubt) says whether the book is still
+ * the one it was made from. Proven, the marker goes and the next copy goes on
+ * where this one stopped. In any doubt it stays, the agent stays stopped, and
+ * the doubt is said by name.
+ *
+ * Only with the tenant's lease in hand and none of its processes running (the
+ * spawn loop, its one caller, has passed over every tenant with one), so
+ * neither side moves meanwhile. A database that does not answer decides
+ * nothing: asked again on the next pass.
+ */
+async function interruptedCopySettled(tenant: `0x${string}`): Promise<boolean> {
+  const home = childHome(tenant), file = path.join(home, LEDGER_SOURCE_BLOCK);
+  const known = copyDoubts.get(tenant);
+  if (known && Date.now() - known.askedAt < COPY_DOUBT_RECHECK_MS) return false;
+  const doubt = (why: BookDoubt): false => {
+    copyDoubts.set(tenant, { why, since: known?.why === why ? known.since : Math.floor(Date.now() / 1000), askedAt: Date.now() });
+    sayTenantAlert(`copy:${tenant}`, `[alert] ${tenant}: its last ledger copy was cut off and cannot be proven whole — ${BOOK_DOUBT_SAID[why]}; it stays stopped, and its book and home are kept`);
+    return false;
+  };
+  if (blockedLedgerHomes.has(home)) return doubt("book-lost");
+  let marker: string;
+  try { marker = readFileSync(file, "utf8"); } catch { return doubt("unreadable"); }
+  if (!holdsPendingCopy(marker)) return doubt(/"missing-live-source"/.test(marker) ? "book-lost" : "no-record");
+  const url = process.env.DATABASE_URL;
+  if (!url && !retirementMemoryStoreForTest) return doubt("no-record");
+  let lease = leases.get(tenant), taken = false;
+  if (!lease) {
+    try { lease = (await acquireTenantLease(tenant)) ?? undefined; }
+    catch (e) { log(`${tenant}: lease attempt failed, its cut-off copy is looked at next pass: ${e instanceof Error ? e.message : String(e)}`); }
+    if (!lease) return false;
+    leases.set(tenant, lease);
+    taken = true;
+  }
+  const handle = openChildLedger(home);
+  let settled = false;
+  try {
+    if (!handle) return doubt("unreadable");
+    const book = String(lstatSync(path.join(home, "merrymen.db"), { bigint: true }).ino);
+    const shared = retirementMemoryStoreForTest?.shared ?? await makePgDb(url!);
+    const why = await mirrorSerially(tenant, () => interruptedCopyDoubt({ marker, book, child: handle.db, shared, tenant }));
+    if (why) return doubt(why);
+    // Nothing between the comparison and here may have moved: the same lease,
+    // still good, and the same marker.
+    if (leases.get(tenant) !== lease || !lease.healthy() || localMemoryWriterPresent(tenant) || readFileSync(file, "utf8") !== marker) return false;
+    rmSync(file);
+    fsyncDirSync(home);
+    copyDoubts.delete(tenant);
+    settled = true;
+    log(`${tenant}: its last ledger copy was cut off; the book is the one it was made from and every copied row is in it — the next copy goes on from there`);
+    return true;
+  } catch (e) {
+    sayTenantAlert(`copy:${tenant}`, `[alert] ${tenant}: its cut-off ledger copy could not be compared this time (${errorKind(e)}) — it stays stopped until it can be`);
+    return false;
+  } finally {
+    handle?.close();
+    if (taken && !settled) await releaseLease(tenant);
+  }
 }
 
 /** Re-arm must pass the same original-cursor check, including after a restart. */
@@ -3891,7 +4070,7 @@ async function ledgerSourceAllowsResume(tenant: string, afterRestore = false): P
   if (!exists && !afterRestore) return true;
   const handle = openChildLedger(home);
   if (exists && !handle) {
-    log(`[alert] ${tenant}: local ledger unreadable — preserving the home without rearming`);
+    heldForItsBook(tenant, "local ledger unreadable", Object.assign(new Error("the book does not open"), { code: "ERR_SQLITE_OPEN" }));
     return false;
   }
   try {
@@ -3904,13 +4083,15 @@ async function ledgerSourceAllowsResume(tenant: string, afterRestore = false): P
       // A genuinely new tenant with no previous cursor may create its first
       // book in the worker; an existing book must prove its witnesses.
       const marks = await shared.prepare("SELECT last_id FROM mirror_state WHERE tenant = ?").all(tenant) as Array<{ last_id?: unknown }>;
-      if (marks.some(mark => String(mark.last_id) !== "0")) throw new Error("Original ledger witnesses are absent.");
+      if (marks.some(mark => String(mark.last_id) !== "0")) throw Object.assign(new Error("Original ledger witnesses are absent."), { why: "book-lost" });
       return !ledgerSourceBlocked(home);
     }
     await mirrorSerially(tenant, () => assertLedgerSourceContinuity(handle.db, shared, tenant));
-    return !ledgerSourceBlocked(home);
-  } catch {
-    log(`[alert] ${tenant}: ledger source continuity is unconfirmed — retaining its home without rearming`);
+    if (ledgerSourceBlocked(home)) return false;
+    copyDoubts.delete(tenant); // this was the last question a start asks of a book
+    return true;
+  } catch (e) {
+    heldForItsBook(tenant, "ledger source continuity is unconfirmed", e);
     return false;
   } finally { handle?.close(); }
 }
@@ -4093,13 +4274,34 @@ function errorKind(e: unknown): string {
  * worker or hold process starts, so the same refusal coming back is new again.
  */
 const TENANT_ALERT_RESAY_MS = 60 * 60_000;
-const tenantAlertSaid = new Map<string, { line: string; at: number }>();
-function sayTenantAlert(tenant: string, line: string): void {
+const tenantAlertSaid = new Map<string, { cause: string; at: number }>();
+/** `cause` is what makes a line the same one again, where the line itself holds something that changes with every try. */
+function sayTenantAlert(tenant: string, line: string, cause = line): void {
   const said = tenantAlertSaid.get(tenant), now = Date.now();
-  if (said?.line === line && now - said.at < TENANT_ALERT_RESAY_MS) return;
-  tenantAlertSaid.set(tenant, { line, at: now });
+  if (said?.cause === cause && now - said.at < TENANT_ALERT_RESAY_MS) return;
+  tenantAlertSaid.set(tenant, { cause, at: now });
   log(line);
 }
+
+/**
+ * ONE AGENT'S FAULT IS THAT AGENT'S. Whatever a pass does for each agent in
+ * turn ends, when it throws, for that agent alone: said once an hour while it
+ * stays the same, and tried again on the next pass. The others' turn comes all
+ * the same, and so does the end of the pass, which is where an owner's stop is
+ * carried out.
+ */
+function itsOwnFault(tenant: string, doing: string, e: unknown): void {
+  // By its kind: a file error names the temporary file it was writing, another one each time.
+  sayTenantAlert(`${doing}:${tenant}`, `[alert] ${tenant}: ${doing} failed — ${e instanceof Error ? e.message : String(e)}; the others go on, and it is tried again on the next pass`, errorKind(e));
+}
+
+/** The supervisor's own steps, each answering for itself, and those of the order ferry, which has a clock of its own (fleet-steps.ts). */
+const steps = new FleetSteps(log);
+const ferrySteps = new FleetSteps(log);
+/** What an operator asked this start to repair, by name: it is waited for to its end, however long that is. */
+const ASKED_REPAIRS = "the repairs asked for";
+/** Test seam: the main loop's steps, so a test can leave one standing. */
+export function fleetStepsForTest(): FleetSteps { return steps; }
 
 /**
  * ATTESTED-GAP ADMISSION, PHASES A AND B (ledger-resume.ts says what and why).
@@ -5394,7 +5596,9 @@ async function spawnChild(tenant: `0x${string}`, restarts = 0): Promise<void> {
     relayChildOutput(proc.stderr, process.stderr, tag);
 
     log(`${tenant} spawn requested (pid ${proc.pid ?? "pending"}) — tick ${tickSeconds}s, watchdog ${staleSec}s`);
-    tenantAlertSaid.delete(tenant);
+    // Its book was proven on the way here: the same refusal later is news again.
+    for (const key of [tenant, `book:${tenant}`, `copy:${tenant}`]) tenantAlertSaid.delete(key);
+    copyDoubts.delete(tenant);
   } catch (e) {
     // AND ANY OTHER THROW IN PREPARATION, the same way as the recovery gates
     // above: this tenant is held, not the fleet. reconcile() awaits this, and
@@ -7514,8 +7718,14 @@ function removeIfPresent(file: string): boolean {
   return present;
 }
 
-/** Bring the running set in line with the store: spawn new tenants, stop killed ones. */
-export async function reconcile(): Promise<void> {
+/**
+ * Bring the running set in line with the store: stop killed ones, spawn new tenants.
+ *
+ * `mayStart` false starts nobody and does everything else: what must be done
+ * before anything starts has not been (the main loop says what), and that is
+ * no reason to leave an owner's stop or a changed setting lying.
+ */
+export async function reconcile(mayStart = true): Promise<void> {
   if (stopping) return;
   // Start before the Spot roster read, which may fail or never return.
   if (perpsSpawnable()) perpsPilotAdmission.start();
@@ -7574,10 +7784,20 @@ export async function reconcile(): Promise<void> {
       sayTenantAlert(`roster:${tenant}`, `[alert] fleet: the grant roster holds ${unsupportedFleetIdLabel(tenant)}, which is not a Robinhood Chain address — ` +
         "this build never leases, starts or arms it (held), and anything running for it is stood down");
     }
-    const kill = await honourKill(lc, nowSec);
-    if (kill.outcome === "revoked") continue;
+    steps.moved();
+    let kill: KillOutcome["outcome"];
+    try {
+      kill = (await honourKill(lc, nowSec)).outcome;
+    } catch (e) {
+      // Not known, which is not "removed": the tenant stays wanted, so nothing
+      // of it is stood down or wiped on a question nobody answered. A request
+      // that is there still keeps it from arming (killPendingFor).
+      itsOwnFault(lc, "its kill request", e);
+      kill = "failed";
+    }
+    if (kill === "revoked") continue;
     // Any kill request at all, carried out or not: never proved new this pass.
-    if (kill.outcome !== "none") newTenantKillSeen.add(lc);
+    if (kill !== "none") newTenantKillSeen.add(lc);
     kept.push(tenant);
   }
   tenants = kept;
@@ -7603,6 +7823,20 @@ export async function reconcile(): Promise<void> {
   tenants = [...tenants, ...perps.keys];
   for (const [key, expiry] of perps.expiries) expiresAtByTenant.set(key, expiry);
   const wanted = new Set(tenants.map((t) => t.toLowerCase()));
+  // Stop (and forget) any running child whose grant is gone — the kill switch.
+  // THE FIRST THING DONE WITH THE LISTING: whatever a start, a copy or a
+  // changed setting further down takes, an owner's stop does not wait for it.
+  for (const tenant of [...children.keys()]) try {
+    if (!wanted.has(tenant)) {
+      log(`${tenant} grant removed — standing it down`);
+      killChild(tenant);
+      // AND THE SEALED COPY OF ITS TELEGRAM GROUPS, which would otherwise
+      // outlive the home it came from. See forgetTgGroups.
+      await forgetTgGroups(tenant);
+    }
+  } catch (e) {
+    itsOwnFault(tenant, "its stand-down", e);
+  }
   // THE NEW-TENANT ROUTE'S RECORD, before anything below asks who is held: a
   // tenant it admitted is in the rollout, and a pass that asked first would
   // stand its running agent down. Shut, it reads nothing and admits nobody.
@@ -7617,10 +7851,11 @@ export async function reconcile(): Promise<void> {
   // with something local to stand down, not only the named ones.
   //
   // Except a tenant no longer wanted, which the rollout always "holds" (it
-  // names nobody removed): that is the kill switch's, below, as it is with no
-  // rollout at all. Stood down here first, the kill switch would skip it, and
-  // with it its "grant removed" line, its groups and its hold alerts. The
-  // accounting hold's own names are stood down here as they always were.
+  // names nobody removed): that is the kill switch's, above for a child and
+  // below for a hold process, as it is with no rollout at all. A hold process
+  // stood down here first would be skipped there, and with it its "grant
+  // removed" line, its groups and its hold alerts. The accounting hold's own
+  // names are stood down here as they always were.
   const standing = new Set([...accountingHolds, ...children.keys(), ...holders.keys(), ...restartPending.keys()]);
   for (const tenant of standing) {
     if (!wanted.has(tenant) && !perpsBotOwners.has(tenant) && !accountingHolds.has(tenant)) continue;
@@ -7789,7 +8024,7 @@ export async function reconcile(): Promise<void> {
   // needs.
   const byNewRoute = (lc: string): boolean => !isPerpsWorkerKey(lc) && newRouteOpen && newTenantRouteOpen(lc, process.env) && !accountingTenantHeld(lc);
   const spotEligible = eligibleToSpawn.filter((t) => !isPerpsWorkerKey(t));
-  const spawnOrder = [
+  const spawnOrder = !mayStart ? [] : [
     ...(newRouteOpen
       ? [...spotEligible.filter((t) => !byNewRoute(t.toLowerCase())), ...spotEligible.filter((t) => byNewRoute(t.toLowerCase()))]
       : spotEligible),
@@ -7797,7 +8032,9 @@ export async function reconcile(): Promise<void> {
   ];
   const newPass: NewTenantPass = { looks: 0, admitted: 0, waiting: 0, onVolume: 0, history: 0, unanswered: 0 };
   let seatsPrepared = false;
-  for (const tenant of spawnOrder) {
+  const shouldRun = new Set<string>();
+  for (const tenant of spawnOrder) try {
+    steps.moved();
     // Spot consumes capacity first, then control seats, then Perps workers.
     if (isPerpsWorkerKey(tenant) && !seatsPrepared) {
       await reconcilePerpsBotSeats(perps.readable, capacityDeferred === 0);
@@ -7817,6 +8054,10 @@ export async function reconcile(): Promise<void> {
       if (isPerpsWorkerKey(lc)) sayPerpsOnlyHeld(lc, spotEligibleOwners);
       continue;
     }
+    // FROM HERE ON IT SHOULD RUN: its permission is good and nobody holds it.
+    // Whichever of the lines below passes over it, for whatever reason, it is
+    // down until its worker beats (fleet-down.ts).
+    if (!unproven && !isPerpsWorkerKey(lc)) shouldRun.add(lc);
     if (retiringExpired.has(lc) || leaseLossDraining.has(lc) || exitingChildren.has(lc)) continue;
     // Keep an owned final-copy lease out of capacity handoffs and spawning.
     // Without a lease, permit acquisition below; spawnChild still refuses,
@@ -7865,7 +8106,10 @@ export async function reconcile(): Promise<void> {
     // whose new book is not registered yet (ledger-resume.ts): spawnChild
     // archives exactly that home, whole, under this lease, before anything
     // else can touch it. The fence still refuses every other blocked home.
-    if (ledgerSourceBlocked(childHome(lc), false) && !resumePendingTenants.has(lc)) continue;
+    //
+    // AND A COPY CUT OFF BY THE LAST SUPERVISOR'S END, OR BY ITS WORKER'S, is
+    // compared first: proven whole, the agent goes on (interruptedCopySettled).
+    if (ledgerSourceBlocked(childHome(lc), false) && !resumePendingTenants.has(lc) && !(await interruptedCopySettled(lc))) continue;
     /**
      * A TENANT THE RESTART POLICY GAVE UP ON IS NOT A TENANT THAT ISN'T RUNNING.
      *
@@ -7931,7 +8175,10 @@ export async function reconcile(): Promise<void> {
       continue;
     }
     await spawnChild(lc, cool?.restarts ?? 0);
+  } catch (e) {
+    itsOwnFault(tenant, "its start", e);
   }
+  if (mayStart) workersDown.meant(shouldRun);
   if (!seatsPrepared) await reconcilePerpsBotSeats(perps.readable, capacityDeferred === 0);
   // A RUNNING PERPS WORKER WHOSE OWNER'S SPOT LEASE IS NOT HERE ANY MORE
   // (perpsAffinityLost): dropped, or taken by another replica, since it
@@ -7988,7 +8235,8 @@ export async function reconcile(): Promise<void> {
   // the retry has really run: one that holdMayLeave turned away looked at
   // nothing, and the press is still owed its early look on the next pass.
   const asked = await heldResetsAsked([...holders.values()].filter((h) => !h.perpsSeat && eligible.has(h.tenant) && !retiringExpired.has(h.tenant)).map((h) => h.smartAccount));
-  for (const held of [...holders.values()]) {
+  for (const held of [...holders.values()]) try {
+    steps.moved();
     if (held.perpsSeat) { pressLeaving(held); continue; }
     // DEFENCE IN DEPTH, and no test can tell it from the accounting-hold check
     // it replaced: everything below that could restore or hand over (retryHold,
@@ -8003,6 +8251,7 @@ export async function reconcile(): Promise<void> {
       pressLeaving(held);
       continue;
     }
+    if (!mayStart) continue;
     // AND ONCE IT HAS, THE HANDOVER IT HELD UP. Decided already: the restore
     // took, or the gate let the tenant go, and spawnChild asks both again.
     if (held.handingBack) {
@@ -8015,6 +8264,8 @@ export async function reconcile(): Promise<void> {
     const early = ask !== undefined && ask !== held.resetSeen;
     if (!eligible.has(held.tenant) || retiringExpired.has(held.tenant) || held.retrying || (!early && Date.now() < held.nextRetryAt)) continue;
     if ((await retryHold(held)) && early) held.resetSeen = ask;
+  } catch (e) {
+    itsOwnFault(held.tenant, "the retry of its restore", e);
   }
   // Refresh every running child's settings.json so a tenant's config change
   // reaches it (the worker re-reads settings.json each tick). Cheap: one small
@@ -8039,6 +8290,11 @@ export async function reconcile(): Promise<void> {
     const bot = held.leaving ? held.leftBot : held.proc && !wanted.has(tenant) ? homeBotKey(tenant) : null;
     if (bot && !seenBots.has(bot)) seenBots.set(bot, tenant);
   }
+  // And a worker told to stop above, or on an earlier pass, that has not gone.
+  for (const tenant of exitingChildren.keys()) {
+    const bot = isPerpsWorkerKey(tenant) ? null : homeBotKey(tenant);
+    if (bot && !seenBots.has(bot)) seenBots.set(bot, tenant);
+  }
   // HELD TENANTS FIRST, and with the same refresh: a chat the owner removes on
   // the dashboard, or a token they change, must reach the hold process as it
   // would a worker, and a held tenant's bot token is as much in use as a
@@ -8058,7 +8314,8 @@ export async function reconcile(): Promise<void> {
   // share for its owner's tenant by hand. It is the only answer when both are
   // linked, or when Telegram gives no answer for longer than that wait.
   const released: Holder[] = [];
-  for (const [tenant, held] of [...holders]) {
+  for (const [tenant, held] of [...holders]) try {
+    steps.moved();
     // NOT WANTED ANY MORE, and stood down below, this pass: its settings are
     // not refreshed, its token claims no bot beyond what its process may
     // still be polling (counted above), and no hold process is started only
@@ -8089,7 +8346,7 @@ export async function reconcile(): Promise<void> {
      * (null) keep the hold: holding trades nothing, and the next pass asks again.
      */
     if (stored && stored.paperTradingEnabled !== true) {
-      released.push(held);
+      if (mayStart) released.push(held);
       continue;
     }
     // AND WHETHER THE PRACTICE RESET IS OFFERED, which the same settings
@@ -8105,8 +8362,11 @@ export async function reconcile(): Promise<void> {
     const late = lateSpawnRefusal(tenant as `0x${string}`, lease);
     if (late) continue;
     await startHolderProcess(held);
+  } catch (e) {
+    itsOwnFault(tenant, "the refresh of its settings and permission", e);
   }
-  for (const tenant of children.keys()) {
+  for (const tenant of children.keys()) try {
+    steps.moved();
     try {
       await writeSettingsForChild(tenant as `0x${string}`, seenBots, holderClaims, botClaims);
     } catch (error) {
@@ -8126,6 +8386,8 @@ export async function reconcile(): Promise<void> {
     // AND ITS TRAILING DAY OF SPENDING, on the same terms: until then its new
     // entries have no headroom.
     await retryBudgetSeed(tenant as `0x${string}`);
+  } catch (e) {
+    itsOwnFault(tenant, "the refresh of its settings and permission", e);
   }
   // HELD TENANTS THE GATE NO LONGER HOLDS, handed back to trading. After the
   // children's refresh and not inside the holders' loop, so the worker each
@@ -8133,26 +8395,18 @@ export async function reconcile(): Promise<void> {
   // the claim its hold made. (This once also kept its own hold's entry in the
   // pass's de-duplication from reading its token as taken; seenBots names the
   // tenant polling each token now, so a tenant is never stripped by itself.)
-  for (const held of released) {
+  for (const held of released) try {
     if (holders.get(held.tenant) !== held || held.retrying || !holdMayLeave(held.tenant)) continue;
     log(`${held.tenant}: practice mode is off, so trading is no longer held — handing the bot back to trading`);
     await handHoldBack(held);
-  }
-  // Stop (and forget) any running child whose grant is gone — the kill switch.
-  for (const tenant of [...children.keys()]) {
-    if (!wanted.has(tenant)) {
-      log(`${tenant} grant removed — standing it down`);
-      killChild(tenant);
-      // AND THE SEALED COPY OF ITS TELEGRAM GROUPS, which would otherwise
-      // outlive the home it came from. See forgetTgGroups.
-      await forgetTgGroups(tenant);
-    }
+  } catch (e) {
+    itsOwnFault(held.tenant, "its way back to trading", e);
   }
   // AND ANY HELD TENANT'S, the same way: its process must exit before cleanup.
   // A Telegram /kill sent to a hold process lands here too, once the
   // order ferry has carried it to the store. Never mirrored first: a held
   // book is exactly the one the mirror must not copy (see `holders`).
-  for (const [tenant, held] of [...holders]) {
+  for (const [tenant, held] of [...holders]) try {
     if (wanted.has(tenant) || (held.perpsSeat && perpsBotOwners.has(tenant))) continue;
     // Stood down on an earlier pass, and still counted only until the process
     // it could not stop has gone (standDownHolder): done already, home and all
@@ -8166,6 +8420,8 @@ export async function reconcile(): Promise<void> {
     // keeps the group memory (it is never published or restored while held),
     // but the grant going takes it. See forgetTgGroups.
     await forgetTgGroups(tenant);
+  } catch (e) {
+    itsOwnFault(tenant, "its stand-down", e);
   }
   /**
    * AND EVERY OTHER HOME OF A TENANT NO LONGER WANTED, running or not.
@@ -8197,6 +8453,7 @@ export async function reconcile(): Promise<void> {
   // Not on a pass whose Perps roster did not read: then every Perps home is
   // wanted (perpsRosterForPass), so none is reached here.
   for (const tenant of [...childHomeTenants(), ...perpsChildHomeKeys()]) {
+    steps.moved();
     if (wanted.has(tenant) || perpsBotOwners.has(tenant) || children.has(tenant) || spawning.has(tenant) || retiringExpired.has(tenant) || exitingChildren.has(tenant) || holders.has(tenant)) continue;
     // Before the await, so no restart timer can start a spawn in this home
     // while its ledger is being read.
@@ -8349,6 +8606,8 @@ async function ferryCommands2(): Promise<void> {
  * tenant, and a directory listing per child for the answers.
  */
 export const ORDER_FERRY_MS = 3_000;
+/** How long one step of that short loop may hold up the next. */
+const FERRY_WAIT_MS = 10_000;
 
 /**
  * ONE FERRY AT A TIME, whichever clock started it.
@@ -8478,9 +8737,9 @@ export function syncPerpsBotBridges(): Promise<void> {
           // Re-read after every awaited request. A renewal or kill may change authority.
           await store.storedGrantOwner(owner);
           const current = await store.get(owner);
-          if (!owned()) return "The service is handing over. No change was confirmed; check the desk.";
+          if (!owned()) return "The service is handing over. No change was confirmed; check the Perps page.";
           if (!current || grantPurpose(current) !== "perps" || current.smartAccount.toLowerCase() !== request.expectedAccount.toLowerCase())
-            return "The Perps permission changed. Nothing was changed; reload the desk.";
+            return "The Perps permission changed. Nothing was changed; reload the Perps page.";
           const botSettings = await getSettingsStore("spot").get(owner);
           const authority = readPerpsBotAuthority(home), asked = request.authority;
           if (!owned() || !authority || !asked || authority.botId !== asked.botId
@@ -8490,7 +8749,7 @@ export function syncPerpsBotBridges(): Promise<void> {
               || (botSettings.telegramControlEnabled !== undefined && botSettings.telegramControlEnabled !== true)
               || typeof botSettings.telegramBotToken !== "string" || tokenTagOf(botSettings.telegramBotToken) !== asked.tokenTag
               || !botSettings.telegramAllowlist?.includes(asked.ownerId))
-            return "The Telegram owner link or controls changed. Nothing was changed; use the desk or ask again after linking.";
+            return "The Telegram owner link or controls changed. Nothing was changed; use the Perps page or ask again after linking.";
           const authorized = () => {
             const latest = readPerpsBotAuthority(home);
             return owned() && latest?.botId === asked.botId && latest.tokenTag === asked.tokenTag
@@ -8502,8 +8761,8 @@ export function syncPerpsBotBridges(): Promise<void> {
             writeKillRequest(home, { smartAccount: current.smartAccount, serialized: `perps-bot:${request.requestId}` }, request.askedAtSec);
             const result = await honourKill(owner, Math.floor(Date.now() / 1000));
             return result.outcome === "revoked" ? "Kill completed: the covered wallet permissions were removed. Paper positions remain frozen."
-              : result.outcome === "superseded" ? "A newer wallet permission replaced the one this kill covered. Check the desk before continuing."
-              : "The kill is recorded but not yet confirmed. Use Kill all agents on the desk if no confirmation arrives.";
+              : result.outcome === "superseded" ? "A newer wallet permission replaced the one this kill covered. Check the Perps page before continuing."
+              : `The kill is recorded but not yet confirmed. If no confirmation arrives, open ${appLink("/grant#permission-security")} and press “Stop all of mine”.`;
           }
           if (request.kind === "pause" || request.kind === "resume") {
             const seat = holders.get(owner);
@@ -8513,7 +8772,7 @@ export function syncPerpsBotBridges(): Promise<void> {
           }
           if (haltRequested() || !perpsSpawnable()
               || operatorHeld(owner) || !children.has(workerKey(owner, "perps")))
-            return "The paper Perps worker is not running. Nothing was queued; check the desk.";
+            return "The paper Perps worker is not running. Nothing was queued; check the Perps page.";
           const settings = await getSettingsStore("perps").get(owner);
           return queuePerpsBotExit({ db: shared, tenant: owner, grant: current, request,
             tickSeconds: settings?.tickSeconds ?? 60, nowMs: Date.now(), mayWrite: authorized });
@@ -8555,11 +8814,15 @@ async function orderFerryLoop(): Promise<void> {
     // home a redeploy discards, so it is carried to the store within seconds
     // (kill-request.ts). Before the halt check on purpose. A fleet halt stops
     // trading, and a kill makes the stop outlive the halt.
-    await honourPendingKills();
+    //
+    // Each step answers for itself and is waited for FERRY_WAIT_MS at most: a
+    // kill the database will not take must not keep a pause, which is a file
+    // on this disk, from reaching the worker it is meant for.
+    await ferrySteps.run("the kills by Telegram", async () => { await honourPendingKills(); }, FERRY_WAIT_MS);
     void syncPerpsBotBridges();
     // And the owner's /pause, onto their Perps worker within the same seconds.
-    mirrorLoginPauses();
-    if (!haltRequested()) await ferryOrdersNow();
+    await ferrySteps.run("the perps pauses", () => { mirrorLoginPauses(); }, FERRY_WAIT_MS);
+    if (!haltRequested()) await ferrySteps.run("the order ferry", async () => { await ferryOrdersNow(); }, FERRY_WAIT_MS);
     await new Promise((r) => setTimeout(r, ORDER_FERRY_MS));
   }
 }
@@ -9262,9 +9525,101 @@ export function setFleetHeartbeatDbForTest(db: Db | null): void {
  */
 const fleetHeartbeat = heartbeatClock({ beat: writeOrchestratorHeartbeat, mayCreate: true, log: (line) => log(line) });
 
+/** The flat price's pass (plan/pass.ts); null while the plan is off, and then nobody is asked anything. */
+let flatPrice: PlanPass | null = null;
+export function startFlatPrice(): PlanPass | null {
+  const settings = planSettingsOf(process.env);
+  const line = planBootLine(settings);
+  if (line) log(line);
+  flatPrice = settings.mode === "off" ? null : new PlanPass({
+    settings,
+    db: () => makePgDb(process.env.DATABASE_URL!),
+    rpc: chainReadRpc(process.env.MERRYMEN_RPC_MAINNET ?? "https://rpc.mainnet.chain.robinhood.com", robinhoodChain, { label: "plan", timeoutMs: 30_000 }),
+    owners: () => [...children.keys()].map(workerOwner),
+    tell: (owner, word) => { for (const key of children.keys()) if (workerOwner(key) === owner) writePlanWord(childHome(key), word); },
+    log,
+  });
+  return flatPrice;
+}
+
 function startFleetHeartbeat(): void {
   if (stopping || (!process.env.DATABASE_URL && !fleetHeartbeatDbForTest)) return;
   void fleetHeartbeat.tick();
+}
+
+/** Steps of a pass that agents and owners wait for. The rest (news, feeds, reports) can be missed for a day. */
+const STEPS_THAT_COUNT: ReadonlySet<string> = new Set([
+  "the fleet halt", ASKED_REPAIRS, "the running set", "the watch over the agents", "the ledger copies", "the owners' orders", "the kills by Telegram", "the order ferry",
+]);
+/** A step that failed once is tried again on the next pass; owners notice what has not worked for a few. */
+const STEP_BAD_AFTER_SEC = 3 * 60;
+const wrongSince = new WrongSince();
+let wrongSeeded = false, wrongSaid = "", readsOver = false;
+
+/**
+ * THE FLEET'S OWN DISK (disk-watch.ts). Made at the first look: the home is
+ * named by the environment. Room is kept back only on a volume of the fleet's
+ * own, and only while the fleet runs.
+ */
+let diskWatch: DiskWatch | null = null, ownVolume = false;
+function disk(): DiskWatch {
+  return (diskWatch ??= new DiskWatch(merrymenHome(), new DiskReserve(path.join(shutdownReceiptDir(merrymenHome()), "room-kept-back")), log));
+}
+function lookAtTheDisk(): void {
+  disk().look(ownVolume && !haltRequested());
+}
+/** Another disk for a test: `statfs` is what it says of itself. */
+export function setDiskWatchForTest(watch: DiskWatch | null): void {
+  diskWatch = watch;
+}
+
+/**
+ * WHAT IS WRONG RIGHT NOW (fleet-wrong.ts), as far as this process can tell:
+ * what its agents have met outside, and what only it can see. Words and
+ * numbers, never whose agent it is; the log above names those.
+ */
+function fleetWrongNow(nowSec: number): WrongList {
+  const said = gather([...children.keys()].map((t) => outsideOf(childBeat(t)))), mine = outside.report();
+  const own: Wrong[] = [], room = disk().report();
+  if (room.state !== "ok") own.push({ what: "disk", level: room.buysWait || room.state === "full" ? "bad" : "watch", since: room.since, why: room.state });
+  const down = haltRequested() ? [] : workersDown.look((t) => workerUp(t, nowSec), nowSec);
+  if (down.length > 0) {
+    own.push({
+      what: "agents", level: levelOf(down.length, workersDown.size), since: down[0]!.since,
+      why: down.filter((d) => d.why === "crashing").length * 2 > down.length ? "crashing" : "down", n: down.length,
+    });
+  }
+  // Of those who should run: an owner who has left since is nobody's trouble.
+  const doubts = [...copyDoubts].filter(([t]) => workersDown.wants(t)).map(([, d]) => d).sort((a, b) => a.since - b.since);
+  if (doubts.length > 0) own.push({ what: "book", level: levelOf(doubts.length, workersDown.size), since: doubts[0]!.since, why: doubts[0]!.why, n: doubts.length });
+  const deaf = [...livenessWatch.values()].filter((w) => w.told.size > 0 && w.deafSince !== undefined);
+  if (deaf.length > 0) {
+    own.push({
+      what: "telegram", level: levelOf(deaf.length, livenessWatch.size), since: Math.min(...deaf.map((w) => w.deafSince!)),
+      why: deaf.every((w) => w.told.has("revoked")) ? "revoked" : "not-polling", n: deaf.length,
+    });
+  }
+  if (leaseDatabaseUnanswered()) own.push({ what: "database", level: "bad", since: nowSec, why: "silent" });
+  for (const { step, why, since } of [...steps.troubles(), ...ferrySteps.troubles()]) {
+    own.push({ what: "step", level: STEPS_THAT_COUNT.has(step) && nowSec - since >= STEP_BAD_AFTER_SEC ? "bad" : "watch", since, why });
+  }
+  const still = steps.still();
+  if (still && still.ms >= STILL_MS) {
+    own.push({ what: "step", level: still.ms >= STEP_BAD_AFTER_SEC * 1000 ? "bad" : "watch", since: nowSec - Math.round(still.ms / 1000), why: "still" });
+  }
+  // What this process itself has met outside, after what its agents say of the same thing.
+  const later: Wrong[] = mine.wrong.map((w) => ({ ...w, level: "watch" }));
+  const chainReads = (said.uses.chainReads ?? 0) + (mine.uses.chainReads ?? 0), budget = readsBudget(children.size);
+  const over = budget !== null && chainReads > budget * (readsOver ? 0.9 : 1);
+  if (over) later.push({ what: "chain", level: "watch", since: nowSec, why: "over-budget" });
+  if (over && !readsOver) {
+    log(`[alert] ${chainReads} chain reads in the last hour at the addresses we pay for; ${budget} are expected of ${children.size} agent(s) (MERRYMEN_RPC_HOURLY_BUDGET). A plan for a month is spent early like this: look at the [rpc:read] lines for who asks so much`);
+  }
+  readsOver = over;
+  return {
+    list: wrongSince.keep(together([own, said.list, later]), nowSec),
+    uses: { ...said.uses, ...(chainReads > 0 ? { chainReads } : {}), ...(room.usedPct === null ? {} : { diskUsedPct: room.usedPct }) },
+  };
 }
 
 /** One beat. Throws to the clock, which says so once; a fleet it cannot read is still a beat. */
@@ -9280,6 +9635,17 @@ async function writeOrchestratorHeartbeat(create: boolean): Promise<boolean> {
     // A beat with no counts is still a beat: the process is alive, and
     // whether it can read the fleet is a separate question the null answers.
   }
+  if (!wrongSeeded) {
+    // Since when: a process that starts anew takes the times from the row the last one left.
+    wrongSeeded = true;
+    try {
+      const last = (await readFleetHeartbeats(shared, nowSec)).find((h) => h.role === "orchestrator");
+      if (last?.wrong) wrongSince.seed(last.wrong.list, last.beatAt);
+    } catch { /* then what is wrong began now */ }
+  }
+  const wrong = fleetWrongNow(nowSec), line = wrongLine(wrong.list);
+  if (line !== wrongSaid) log(`wrong| ${line || "nothing"}`);
+  wrongSaid = line;
   return writeFleetHeartbeat(
     shared,
     {
@@ -9297,6 +9663,7 @@ async function writeOrchestratorHeartbeat(create: boolean): Promise<boolean> {
       rollout: rolloutSummary(lastRolloutCounts),
       counts,
       lastShutdown: boot.lastShutdown,
+      wrong,
     },
     { create },
   );
@@ -12274,6 +12641,10 @@ async function mirrorRunningLedger(tenant: string, child: Db, shared: Db) {
     return await mirrorGuardedLedger(tenant, child, shared, childHome(tenant),
       () => children.get(tenant) === worker && !!lease && leases.get(tenant) === lease && lease.healthy());
   } catch (error) {
+    // NOTHING BEGAN, SO NOTHING IS UNCERTAIN (CopyNotStarted). A Postgres that
+    // restarts or a disk that is full is no reason to stop an agent that may
+    // have to sell: its own book has everything, and the next pass copies it.
+    if (error instanceof CopyNotStarted) throw error;
     // Do not await another mirror here: this pass may still have a queued
     // successor in mirrorSerially. Its pending marker/preflight refuses too.
     // killChild's exit barrier retains the home and this healthy lease.
@@ -12304,11 +12675,14 @@ export function mirrorLedgersForTest(): Promise<void> { return mirrorLedgers(); 
  * the final pass's newer one: stale memory stored, and a forget made in the
  * child's last seconds undone until the next publish.
  *
- * Counted around the loops alone, which hold no `return`. Not in a finally:
- * nothing in them throws by design, and a throw there would end
- * runOrchestrator's loop, and this process, with it.
+ * Counted around the loops alone, which hold no `return`; and every tenant's
+ * turn in them answers for its own faults (itsOwnFault), so nothing leaves
+ * them early.
  */
 let mirrorLoopsInHand = 0;
+
+/** What each agent costs us (cost-meter.ts), carried up beside its ledger and said once a day. */
+const fleetCosts = new FleetCosts(meterPosition(), (line) => log(line));
 
 async function mirrorLedgers(): Promise<void> {
   const url = process.env.DATABASE_URL;
@@ -12377,7 +12751,8 @@ async function mirrorLedgers(): Promise<void> {
     return;
   }
   mirrorLoopsInHand += 1;
-  for (const tenant of [...children.keys()]) {
+  for (const tenant of [...children.keys()]) try {
+    steps.moved();
     // CALLED HOME: no further tenant. The drain settles the one in hand and
     // gives every home its final pass once its child has exited.
     if (stopping) break;
@@ -12414,6 +12789,7 @@ async function mirrorLedgers(): Promise<void> {
       try {
         const r = await mirrorRunningLedger(tenant, handle.db, shared);
         sourceConfirmed = true;
+        await fleetCosts.carry(tenant, handle.db, shared);
         // The link code and any chat the owner just linked. Not part of the
         // ledger — it is a file, not a table — but it needs the same ferry and
         // the same lease: only the replica that owns this child may speak for it.
@@ -12473,7 +12849,9 @@ async function mirrorLedgers(): Promise<void> {
         const counts = mirrorCountsLine(tenant, r);
         if (counts) log(counts);
       } catch (e) {
-        log(`ledger mirror: ${tenant} failed — ${e instanceof Error ? e.message : String(e)}`);
+        // One line an hour, not one a pass: it is every agent's at once.
+        if (e instanceof CopyNotStarted) sayTenantAlert(`mirror:${tenant}`, `[alert] ${tenant}: its ledger is not being copied — ${e.message}; it trades on from its own book, and the copy is tried again every pass`);
+        else log(`ledger mirror: ${tenant} failed — ${e instanceof Error ? e.message : String(e)}`);
       } finally {
         handle.close();
       }
@@ -12538,6 +12916,8 @@ async function mirrorLedgers(): Promise<void> {
       // Optional derived evidence expires quickly; never disrupt the mirror.
       log(`own-learning: ${tenant} could not refresh its outcome evidence`);
     }
+  } catch (e) {
+    itsOwnFault(tenant, "its ledger copy", e);
   }
 
   // HELD TENANTS: THEIR TELEGRAM, AND NOTHING ELSE. The link code the hold
@@ -12547,7 +12927,8 @@ async function mirrorLedgers(): Promise<void> {
   // snapshot tables would copy that emptiness over the checkpoint, positions
   // and cost basis the shared ledger still holds. Under the same lease rule as
   // the loop above: only the replica holding the tenant speaks for it.
-  for (const [tenant, held] of [...holders]) {
+  for (const [tenant, held] of [...holders]) try {
+    steps.moved();
     // Called home, as above: the drain's final pass handles its forgets.
     if (stopping) break;
     const lease = leases.get(tenant.toLowerCase());
@@ -12576,8 +12957,11 @@ async function mirrorLedgers(): Promise<void> {
     if (personalMemoryDekThisPass) {
       await forgetStoredPersonalMemory({ tenant, home: childHome(tenant), shared, dek: personalMemoryDekThisPass, log });
     }
+  } catch (e) {
+    itsOwnFault(tenant, "the copy of its bot's state", e);
   }
   mirrorLoopsInHand -= 1;
+  await fleetCosts.sayYesterday(shared);
 
   // What the fleet has been thinking about, for the news desk to prioritise.
   // Read here because the shared handle is already open and because this table
@@ -12751,6 +13135,8 @@ let groupChatKnobs: GroupChatEnv | null = null;
 
 /** The MCP background tick, built on the first reconcile pass (worker/src/mcp/background.ts). */
 let mcpBackground: (() => void) | null = null;
+/** The proving ground's process, started on the first reconcile pass when MERRYMEN_PROVING=1 (worker/src/proving/keeper.ts). */
+let proving: (() => void) | null = null;
 
 /**
  * WHOSE ALERTS THE CONNECTOR'S BACKGROUND PASS MAY CHECK, or null for everybody
@@ -13422,7 +13808,7 @@ export function watchdog(nowSec = Math.floor(Date.now() / 1000)): void {
   for (const [tenant, child] of children) {
     const ageSec = (Date.now() - child.startedAt) / 1000;
     if (ageSec < WATCHDOG_GRACE_SEC) continue; // give it time to write its first beat
-    const beat = heartbeatAt(tenant);
+    const beat = lastBeatOf(tenant, child);
     // TWO DIFFERENT QUESTIONS. A child that has beaten and gone quiet is judged
     // by the gap; a child that has never beaten is judged by how long it has
     // been alive, against a grace that covers its staggered first tick.
@@ -13462,6 +13848,25 @@ export function watchdog(nowSec = Math.floor(Date.now() / 1000)): void {
       scheduleRestart(tenant as `0x${string}`, rung, "heartbeat stale");
     }
   }
+  sayWhoIsDown(nowSec);
+}
+
+/** Its worker has run for a minute and says so itself: a beat its predecessor left does not count. */
+function workerUp(tenant: string, nowSec: number): boolean {
+  const child = children.get(tenant), beat = child ? lastBeatOf(tenant, child) : null;
+  return !!child && beat !== null && beat * 1000 >= child.startedAt + HEALTHY_RUN_MS && nowSec - beat <= child.staleSec;
+}
+
+function sayWhoIsDown(nowSec: number): void {
+  const down = workersDown.look((t) => workerUp(t, nowSec), nowSec);
+  for (const d of down) {
+    if (copyDoubts.has(d.tenant)) continue; // its own line says why
+    const least = Math.floor((nowSec - d.since) / 60);
+    sayTenantAlert(`down:${d.tenant}`, d.why === "crashing"
+      ? `[alert] ${d.tenant}: its agent does not stay up — its worker has ended ${d.deaths} times inside the last hour`
+      : `[alert] ${d.tenant}: its agent should be running and has not for ${least} minutes (${down.length} of ${workersDown.size} are down)`, d.why);
+  }
+  for (const tenant of workersDown.back(down)) log(`${tenant}: its agent runs again`);
 }
 
 /**
@@ -13479,7 +13884,7 @@ export function watchdog(nowSec = Math.floor(Date.now() / 1000)): void {
  * this exists for, no process polling the bot. The clock starts again only
  * for another bot, or after the lease is lost.
  */
-const livenessWatch = new Map<string, { bot: string; since: number; told: Set<"not-polling" | "revoked"> }>();
+const livenessWatch = new Map<string, { bot: string; since: number; told: Set<"not-polling" | "revoked">; deafSince?: number }>();
 
 /** What a child's settings.json in its home says, as the child reads it; null when there is none. */
 function readChildSettings(tenant: string): MerrymenSettings | null {
@@ -13545,6 +13950,7 @@ export function telegramLiveness(nowSec = Math.floor(Date.now() / 1000)): void {
     const kind = verdict === "revoked" ? "revoked" : "not-polling";
     if (watch.told.has(kind)) continue;
     watch.told.add(kind);
+    watch.deafSince = Math.max(p.okAt ?? 0, watch.since);
     const line = livenessAlertLine(tenant, verdict, { okAt: p.okAt, err: p.err, since: watch.since });
     if (line) log(line);
   }
@@ -13557,6 +13963,12 @@ function haltRequested(): boolean {
   } catch {
     return false;
   }
+}
+
+/** Every process this replica runs for a tenant, told to stop: the workers, and held tenants' hold processes too. */
+function standDownEveryProcess(): void {
+  for (const t of [...children.keys()]) killChild(t);
+  for (const t of [...holders.keys()]) standDownHolder(t);
 }
 
 /**
@@ -13582,10 +13994,7 @@ export async function honourFleetHalt(): Promise<void> {
   const kept = (t: string) => !!holders.get(t)?.leaving || retiringExpired.has(t);
   if (children.size > 0 || [...holders.values()].some((h) => !h.stoodDown) || [...leases.keys()].some((t) => !kept(t))) {
     log("FLEET_HALT present — standing every child down and releasing leases");
-    for (const t of [...children.keys()]) killChild(t);
-    // Held tenants' hold processes too: a halt stands down every process
-    // this replica runs for a tenant, and the leases go below.
-    for (const t of [...holders.keys()]) standDownHolder(t);
+    standDownEveryProcess();
     // Release leases too: if only THIS replica is halted, another may take
     // the tenants over; if the whole fleet is halted, releasing is harmless.
     // BUT NOT ONE WHOSE HOLD PROCESS HAS NOT EXITED: the replica taking it
@@ -13977,11 +14386,15 @@ async function previewStartsPaused(shared: Db, scope: ControlScope, markers: rea
  * revoke names the evidence it withdraws, so it never matches the approval
  * that replaced it.
  * Without a shared database there is nothing to preview or approve.
+ *
+ * False when that database was away: a revoke somebody has set is not to be
+ * passed over because Postgres was restarting in that second. The main loop
+ * asks again and starts nobody until it has been through.
  */
-async function runResumeAdmissionControls(c: { preview: ResumePreviewScope | null; approvals: ReturnType<typeof parseResumeApprovals>; revokes: ResumeRevoke[] }): Promise<void> {
-  if (!c.preview && !c.approvals.length && !c.revokes.length) return;
+async function runResumeAdmissionControls(c: { preview: ResumePreviewScope | null; approvals: ReturnType<typeof parseResumeApprovals>; revokes: ResumeRevoke[] }): Promise<boolean> {
+  if (!c.preview && !c.approvals.length && !c.revokes.length) return true;
   const url = process.env.DATABASE_URL;
-  if (!url && !retirementMemoryStoreForTest) { log("resume controls are set, but there is no shared database to read or record them in — ignored"); return; }
+  if (!url && !retirementMemoryStoreForTest) { log("resume controls are set, but there is no shared database to read or record them in — ignored"); return true; }
   try {
     const shared = retirementMemoryStoreForTest?.shared ?? await makePgDb(url!);
     await ensureLedgerResumeSchema(shared);
@@ -13996,11 +14409,14 @@ async function runResumeAdmissionControls(c: { preview: ResumePreviewScope | nul
     }
     await revokeResumeApprovals(shared, c.revokes, Date.now(), log);
     await applyResumeApprovals(shared, c.approvals, Date.now(), log);
+    return true;
   } catch (e) {
-    log(`[alert] resume controls could not run (${errorKind(e)}) — nothing was approved or revoked by this boot`);
+    const away = isTransientDbError(e);
+    log(`[alert] resume controls could not run (${errorKind(e)}) — nothing was approved or revoked by this boot${away ? "; asked again before anybody starts" : ""}`);
+    return !away;
   }
 }
-export function runResumeAdmissionControlsForTest(env: NodeJS.ProcessEnv): Promise<void> {
+export function runResumeAdmissionControlsForTest(env: NodeJS.ProcessEnv): Promise<boolean> {
   return runResumeAdmissionControls({ preview: parseResumePreview(env[RESUME_PREVIEW_ENV]), approvals: parseResumeApprovals(env[RESUME_APPROVE_ENV]), revokes: parseResumeRevokes(env[RESUME_REVOKE_ENV]) });
 }
 
@@ -14030,6 +14446,104 @@ function assertHostedFleetStart(): void {
   if (refusals.length === 0) return;
   for (const refusal of refusals) log(`refusing to start — ${refusal}`);
   process.exit(EX_CONFIG);
+}
+
+/** How long one statement of this process may take, and how long nobody else asks a Postgres that let one run out (db.ts PgWaits). */
+const FLEET_STATEMENT_MS = 90_000;
+const FLEET_QUIET_MS = 10_000;
+
+/**
+ * THIS PROCESS WAITS FOR POSTGRES WITH A LIMIT, because hundreds of questions
+ * of one pass stand in a row behind each other and the last of them carries
+ * out an owner's stop. MERRYMEN_PG_STATEMENT_MS is another one, in whole
+ * milliseconds from 1000 to an hour, or 0 for none; anything else is said and
+ * is the default.
+ */
+export function fleetPgWaits(env: NodeJS.ProcessEnv): Partial<PgWaits> {
+  const raw = (env.MERRYMEN_PG_STATEMENT_MS ?? "").trim();
+  const asked = /^(0|[1-9][0-9]{3,6})$/.test(raw) ? Number(raw) : null;
+  if (raw && (asked === null || asked > 3_600_000)) log(`[alert] MERRYMEN_PG_STATEMENT_MS is not 0 or a whole number of milliseconds from 1000 to 3600000 — a statement may take ${FLEET_STATEMENT_MS / 1000}s`);
+  else if (asked === 0) return { statementMs: null, quietMs: null };
+  else if (asked !== null) return { statementMs: asked, quietMs: FLEET_QUIET_MS };
+  return { statementMs: FLEET_STATEMENT_MS, quietMs: FLEET_QUIET_MS };
+}
+
+/** How long the loop waits for a step that asks somebody else's machine, before it goes on without it. */
+const STEP_WAIT_MS = 60_000;
+
+/** How often the second clock looks. */
+const BESIDE_MS = 15_000;
+/** After how long without a movement in the step waited for, what can be done without it is done beside it. */
+const STILL_MS = 60_000;
+/** And after how long it is held to be stuck for good. */
+const STUCK_MS = 10 * 60_000;
+/** A process that was stuck starts itself again this often at most, so a fault that comes straight back does not use up the platform's restarts. */
+const STUCK_RESTART_EVERY_MS = 6 * 60 * 60_000;
+const STUCK_RESTART_FILE = "stuck-restart.json";
+/** What it ends with: the platform starts a process again only when it failed. */
+const EX_SOFTWARE = 70;
+
+/** Whether it may start itself again now, written down before it does. A note that cannot be written is a no. */
+export function mayRestartStuck(dir: string, nowMs: number): boolean {
+  const file = path.join(dir, STUCK_RESTART_FILE);
+  try {
+    const at = Number((JSON.parse(readFileSync(file, "utf8")) as { at?: unknown }).at);
+    // One from the future is a clock that was set back: it counts, and so does one nobody can read.
+    if (!(Number.isFinite(at) && nowMs - at >= STUCK_RESTART_EVERY_MS)) return false;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") return false;
+  }
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileAtomicSync(file, JSON.stringify({ at: nowMs }), 0o600, { durable: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+let stuckSaidAt = 0;
+
+/**
+ * A SECOND CLOCK BESIDE THE MAIN LOOP, for the pass that does not come to its
+ * end. Whatever holds the loop up, the beat goes out and says so, a child that
+ * hangs is started again, and a fleet halt stops everybody. Only what is done
+ * without waiting for anything, and what a child's own exit does at any moment
+ * too: no lease is released here and no book is touched, since the loop may be
+ * in the middle of one.
+ *
+ * A step in which nothing has moved for ten minutes is not going to end. The
+ * fleet is called home as for a deploy and this process ends as failed, so the
+ * platform starts it again. Not in the middle of a repair an operator asked
+ * for: that one is only said.
+ */
+export function besideTheLoop(exit: (code: number) => void = (code) => process.exit(code)): void {
+  if (stopping) return;
+  startFleetHeartbeat();
+  lookAtTheDisk();
+  const still = steps.still();
+  if (!still || still.ms < STILL_MS) return;
+  try {
+    if (haltRequested()) {
+      stopFomoPass();
+      pausePerpsFeed();
+      standDownEveryProcess();
+    } else {
+      watchdog();
+      telegramLiveness();
+    }
+  } catch (e) {
+    log(`[alert] beside the loop: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  if (still.ms < STUCK_MS || Date.now() - stuckSaidAt < STUCK_MS) return;
+  stuckSaidAt = Date.now();
+  const what = `[alert] ${still.step}: nothing has moved for ${Math.round(still.ms / 60_000)} minutes`;
+  if (still.step === ASKED_REPAIRS) log(`${what}; it is left to finish, and nobody new starts meanwhile`);
+  else if (!mayRestartStuck(shutdownReceiptDir(merrymenHome()), Date.now())) log(`${what}; this process has started itself again for that within the last hours, so it goes on as it is`);
+  else {
+    log(`${what}; the fleet is called home and this process starts again`);
+    void drainFleet("stuck", { exit: () => exit(EX_SOFTWARE) });
+  }
 }
 
 export async function runOrchestrator(): Promise<void> {
@@ -14092,6 +14606,7 @@ export async function runOrchestrator(): Promise<void> {
   // A new mounted home first writes its own durable halt. No child, holder,
   // accounting repair or ordinary writer may precede this preparation.
   const persistent = preparePersistentHomeForHandover();
+  ownVolume = persistent !== null;
   if (persistent?.handoverState === "held") log("persistent home awaits verified original-book and memory handover; fleet remains halted");
   // Validate the complete operator list before any diagnosis, mutation or
   // child starts. A malformed entry must never silently drop from a hold.
@@ -14107,6 +14622,7 @@ export async function runOrchestrator(): Promise<void> {
         "while it is set, every re-signer is previewed and left to the operator, none approved by this process")
     : `resume auto-paper: off — a re-signed tenant with history waits for an operator's preview and approval, as before`);
   setTenantLeaseLossHandler(standDownLostLeasesNow);
+  setPgWaits(fleetPgWaits(process.env));
   log(`starting — home ${merrymenHome()}, worker ${WORKER_ENTRY}`);
   // Fomo's switches, decided and said ONCE AT BOOT: under FLEET_HALT nothing
   // spawns and no pass runs, and the operator should still read whether it
@@ -14118,6 +14634,12 @@ export async function runOrchestrator(): Promise<void> {
   // Which smart accounts get the extra decision research, said once: the
   // allowlist is public addresses, and nothing else shows who is on it.
   log(decisionResearchBootLine());
+  startFlatPrice();
+  // Now, while no worker has them open: copies of public coin pages that have
+  // grown into a big file (fleet-feed-cache.ts).
+  const thrownAway = dropOverlongFeedCaches(merrymenHome());
+  if (thrownAway > 0) log(`old copies of public coin pages are thrown away: ${Math.round(thrownAway / 1_048_576)} MB of the disk are free again`);
+  lookAtTheDisk();
   // HOW THE LAST ORCHESTRATOR STOPPED, from the receipt its drain wrote
   // (fleet-drain.ts): said once, and moved aside so that a crash of this run
   // is never read as the clean stop of the last.
@@ -14134,7 +14656,7 @@ export async function runOrchestrator(): Promise<void> {
   };
   // THE RESUME PREVIEW AND APPROVALS, halted or not, before any pass can
   // spawn: the preview reads homes no child has touched yet this boot.
-  await runResumeAdmissionControls(resumeControls);
+  let resumeSettled = await runResumeAdmissionControls(resumeControls);
   await runAccountingDiagnosisIfAsked();
   await runGasAuditIfAsked();
   // The cohort report is NOT here. It reads `positions`, which the mirror
@@ -14172,7 +14694,17 @@ export async function runOrchestrator(): Promise<void> {
   // inside it: that loop's pass is only as fast as its slowest step.
   void orderFerryLoop();
 
+  // AND A SECOND CLOCK beside both, for a pass that does not come to its end.
+  // It keeps this process alive on purpose: one whose loop waits for something
+  // that will never come has nothing else to do, would end as if all were
+  // well, and the platform starts nothing again that ended well.
+  setInterval(besideTheLoop, BESIDE_MS);
+
   // The main loop: honour a fleet-halt, else reconcile + watchdog every tick.
+  //
+  // EACH STEP ANSWERS FOR ITSELF (fleet-steps.ts): one that fails is said, and
+  // the others have their turn all the same. What asks somebody else's machine
+  // is waited for STEP_WAIT_MS at most.
   for (;;) {
     if (stopping) return;
     // THE HEARTBEAT, halted or not, and first: a pass that wedges is then a
@@ -14180,7 +14712,7 @@ export async function runOrchestrator(): Promise<void> {
     // awaited — see startFleetHeartbeat.
     startFleetHeartbeat();
     if (haltRequested()) {
-      await honourFleetHalt();
+      await steps.run("the fleet halt", async () => { await honourFleetHalt(); });
     } else {
       /**
        * BEFORE `reconcile()`, AND THAT ORDERING IS THE WHOLE SAFETY OF IT.
@@ -14195,23 +14727,32 @@ export async function runOrchestrator(): Promise<void> {
        * the apply step has no window at all. It is idempotent and returns
        * immediately when the variable is unset, so it costs a healthy fleet one
        * comparison per pass.
+       *
+       * AND IF ONE OF THEM DOES NOT GET THROUGH, NOBODY STARTS in this pass,
+       * for that same reason. The rest of reconcile runs: an owner's stop, a
+       * lost lease and a changed setting do not wait for a repair.
        */
-      await runLiveIntentBackfillIfAsked();
-      await runTenantInspectIfAsked();
-      await runHwmRepairIfAsked();
-      await runEnableClassIfAsked();
-      await runHaltClassEntriesIfAsked();
-      await runResumeClassEntriesIfAsked();
-      await runClassPnlRepairIfAsked();
-      await runCashRowRepairIfAsked();
-      // Before reconcile, so the first settings.json a child is handed
-      // already counts the wallet its holder claim names.
-      await runHolderClaimsBackfill();
-      await reconcile();
-      watchdog();
-      // Beside the watchdog, and nothing like it: this one only speaks.
-      telegramLiveness();
-      await mirrorLedgers();
+      const repaired = await steps.run(ASKED_REPAIRS, async () => {
+        if (!resumeSettled && !(resumeSettled = await runResumeAdmissionControls(resumeControls))) throw new Error("the resume controls still wait for the database");
+        await runLiveIntentBackfillIfAsked();
+        await runTenantInspectIfAsked();
+        await runHwmRepairIfAsked();
+        await runEnableClassIfAsked();
+        await runHaltClassEntriesIfAsked();
+        await runResumeClassEntriesIfAsked();
+        await runClassPnlRepairIfAsked();
+        await runCashRowRepairIfAsked();
+        // Before reconcile, so the first settings.json a child is handed
+        // already counts the wallet its holder claim names.
+        await runHolderClaimsBackfill();
+      });
+      await steps.run("the running set", async () => { await reconcile(repaired === "done"); });
+      await steps.run("the watch over the agents", () => {
+        watchdog();
+        // Beside the watchdog, and nothing like it: this one only speaks.
+        telegramLiveness();
+      });
+      await steps.run("the ledger copies", async () => { await mirrorLedgers(); });
       // CALLED HOME DURING THIS PASS: nothing after the mirror is started.
       // The drain can now run for most of a minute rather than a second, and
       // what follows includes a shared-ledger writer that holds no lease
@@ -14219,9 +14760,10 @@ export async function runOrchestrator(): Promise<void> {
       // jobs — none of them waited for, all of them cut off by the exit.
       if (stopping) return;
       startHistoryRepair();
+      if (flatPrice) await steps.run("the flat price", async () => { await flatPrice!.run(); }, STEP_WAIT_MS);
       // THE PERPS FEED, after the mirror, so what the books hold is this
       // pass's. Never throws; with perps off it does nothing at all.
-      await refreshPerpsFeed();
+      await steps.run("the perps feed", async () => { await refreshPerpsFeed(); }, STEP_WAIT_MS);
       // AFTER the mirror, because the mirror is what tells the desk which
       // symbols the fleet actually holds. Its own TTL decides whether this
       // costs a vendor request; most passes it costs a file write.
@@ -14229,8 +14771,8 @@ export async function runOrchestrator(): Promise<void> {
       // The builder desk runs FIRST and writes nothing — see runBuilderPass.
       // Its answers are materialised by the news pass, which is the file's one
       // writer, so the order here is load-bearing rather than cosmetic.
-      await runBuilderPass();
-      await runNewsPass();
+      await steps.run("the builder desk", async () => { await runBuilderPass(); }, STEP_WAIT_MS);
+      await steps.run("the news", async () => { await runNewsPass(); }, STEP_WAIT_MS);
       // THE GROUP CHAT: after the mirror, so a fill that just landed is a call
       // the room can see, and inside this branch, so FLEET_HALT silences it
       // too. Started, never awaited — see startGroupChatPass.
@@ -14250,6 +14792,9 @@ export async function runOrchestrator(): Promise<void> {
       // for the tenants the rollout admits. With nobody admitted at all (`none`,
       // or a value that cannot be read) nothing here runs either.
       if (rolloutRunsAnyone()) (mcpBackground ??= makeMcpBackground({ shared: () => makePgDb(process.env.DATABASE_URL!), log, rpcUrl: process.env.MERRYMEN_RPC_MAINNET, alertsHeld: mcpAlertsHeld, alertTenants: mcpAlertTenants }))();
+      // THE PROVING GROUND: ways of trading tried on paper, in a process of its
+      // own that is handed no key and no agent. Started once, never awaited.
+      proving ??= startProving({ env: process.env, db: () => makePgDb(process.env.DATABASE_URL!), log, cwd: ROOT, relay: relayChildOutput });
       // AFTER THE MIRROR HAS SETTLED, NOT AT STARTUP, and once.
       //
       // The mirror REPLACES positions per agent, so between a child restarting
@@ -14271,15 +14816,17 @@ export async function runOrchestrator(): Promise<void> {
       // operator who sets the variable and redeploys is watching the log now,
       // and a dry run that appears twenty minutes later reads as nothing having
       // happened. It is idempotent, so running early costs nothing.
-      if (cohortPasses === 1) await runAnnouncementIfAsked();
-      if (cohortPasses === 1) await runTgGroupRecoveryNoticeIfAsked();
-      if (cohortPasses === IDENTITY_AUDIT_AFTER_PASSES) await runIdentityAuditIfAsked();
-      if (cohortPasses === COHORT_VET_AFTER_PASSES) {
+      if (cohortPasses === 1) await steps.run("the announcement", async () => {
+        await runAnnouncementIfAsked();
+        await runTgGroupRecoveryNoticeIfAsked();
+      }, STEP_WAIT_MS);
+      if (cohortPasses === IDENTITY_AUDIT_AFTER_PASSES) await steps.run("the identity audit", async () => { await runIdentityAuditIfAsked(); }, STEP_WAIT_MS);
+      if (cohortPasses === COHORT_VET_AFTER_PASSES) await steps.run("the cohort report", async () => {
         await runCohortVettingIfAsked();
         await runBrainDatasetIfAsked();
-      }
-      await ferryCommands2();
-      await fleetHealth();
+      }, STEP_WAIT_MS);
+      await steps.run("the owners' orders", async () => { await ferryCommands2(); }, STEP_WAIT_MS);
+      await steps.run("the fleet's health", async () => { await fleetHealth(); }, STEP_WAIT_MS);
     }
     await new Promise((r) => setTimeout(r, RECONCILE_MS));
   }

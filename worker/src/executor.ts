@@ -32,6 +32,8 @@ import {
   type UserOpGas,
 } from "./gas-limits";
 import { classifyRevert, withDecodedReasons } from "./revert";
+import { serviceTrouble } from "./rpc-error";
+import { outside } from "./fleet-wrong";
 
 export interface Call {
   to: `0x${string}`;
@@ -398,6 +400,17 @@ export interface ExecuteHooks {
    */
   onSubmitted?(userOpHash: `0x${string}`, op: { nonce: bigint | null }): Promise<void>;
   /**
+   * MAY THE ACCOUNT PAY FOR THIS ONE ITSELF, when a sponsor was to pay and
+   * refuses? Set by the caller for what brings money home: a sale does not wait
+   * for somebody else's bill. Without it the refusal stands, as for a buy.
+   *
+   * A sponsor refuses before anything is signed (SponsorRefused), so the second
+   * try is not a second operation: there has been none. The account's balance
+   * is checked as for any account that pays itself. Told once, with the
+   * refusal, before the second try begins.
+   */
+  ownGas?(refused: SponsorRefused): void;
+  /**
    * The verified Trencher factory, passed ONLY with the batch that deploys this
    * account's vault (index.ts, custody not yet deployed). The deployment's own
    * gas allowance (TRENCHER_DEPLOY_GAS_BOUNDS) applies only when the batch's
@@ -503,6 +516,13 @@ export interface AgentExecutor {
   installKey(hooks?: ExecuteHooks): Promise<ExecutionResult>;
 }
 
+/** Every operation passes the bundler, so every operation knows how it is; the heartbeat's list hears of it. */
+const bundlerSeen = (error: unknown): void => {
+  const trouble = error === null ? null : serviceTrouble(error);
+  if (trouble) outside.wrong("bundler", trouble);
+  else outside.well("bundler");
+};
+
 export async function createAgentExecutor(opts: {
   chain: Chain;
   serializedGrant: string;
@@ -515,6 +535,12 @@ export async function createAgentExecutor(opts: {
    * self-hosted owner still does unless they wire their own.
    */
   sponsor?: Sponsor;
+  /**
+   * Does the sponsor quote at present? Asked at every operation: while it does
+   * not, the account pays itself, as it does without a sponsor, and when it
+   * quotes again nobody has to be armed anew. Absent means that it does.
+   */
+  sponsorQuotes?: () => boolean;
   /**
    * Told when the grant's account could not be RE-DERIVED — a check that could
    * not run, which is a different thing from a check that failed. Passed on to
@@ -564,7 +590,7 @@ export async function createAgentExecutor(opts: {
   // directly, so the account never handles ETH and every `valueLimit: 0n` in
   // the wall is untouched. A sponsored operation faces exactly the policies an
   // unsponsored one does; only the payer changes.
-  const client = createKernelAccountClient({
+  const clientPaidBy = (sponsor: Sponsor | undefined) => createKernelAccountClient({
     account,
     chain: opts.chain,
     // METERED, NEVER MANAGED. This transport carries eth_sendUserOperation. It
@@ -572,14 +598,15 @@ export async function createAgentExecutor(opts: {
     // RPC, and it must never gain retry, queueing or dedupe: the send-edge
     // rules — persist the hash, send once, never re-send — are the whole reason
     // a lost operation is recoverable.
-    bundlerTransport: metered(http(opts.bundlerUrl), "bundler"),
-    ...(opts.sponsor
-      ? { paymaster: opts.sponsor.paymaster, paymasterContext: opts.sponsor.paymasterContext }
+    bundlerTransport: metered(http(opts.bundlerUrl), "bundler", bundlerSeen),
+    ...(sponsor
+      ? { paymaster: sponsor.paymaster, paymasterContext: sponsor.paymasterContext }
       : {}),
     // Without this the SDK calls the ZeroDev-only `zd_getUserOperationGasPrice`,
     // which Pimlico/Alchemy/self-hosted bundlers reject — see worker/src/gas.ts.
     userOperation: userOpGasConfig(publicClient, opts.bundlerUrl),
   });
+  const sponsorPays = clientPaidBy(opts.sponsor), accountPays = opts.sponsor ? clientPaidBy(undefined) : sponsorPays;
 
   /**
    * Has this account ever operated?
@@ -617,7 +644,26 @@ export async function createAgentExecutor(opts: {
   // installKey below passes "install", with calls it built itself.
   const executor = {
     address: account.address,
+    /**
+     * Paid by the sponsor where there is one, and by the account when that one
+     * refuses and the caller allows it (ExecuteHooks.ownGas). Never after a hash
+     * was handed over: from there on an operation exists, and there is one.
+     */
     async execute(calls: Call[], hooks?: ExecuteHooks, mode: "trade" | "install" = "trade"): Promise<ExecutionResult> {
+      if (!opts.sponsor || opts.sponsorQuotes?.() === false) return executor.attempt(undefined, calls, hooks, mode);
+      let handedOver = false;
+      const once: ExecuteHooks = { ...hooks, onSubmitted: async (hash, op) => { handedOver = true; await hooks?.onSubmitted?.(hash, op); } };
+      try {
+        return await executor.attempt(opts.sponsor, calls, once, mode);
+      } catch (e) {
+        if (!(e instanceof SponsorRefused) || handedOver || !hooks?.ownGas) throw e;
+        console.log(`[gas] the sponsor does not pay (${e.rule}): the account pays for this one itself`);
+        hooks.ownGas(e);
+        return executor.attempt(undefined, calls, hooks, mode);
+      }
+    },
+    async attempt(sponsor: Sponsor | undefined, calls: Call[], hooks: ExecuteHooks | undefined, mode: "trade" | "install"): Promise<ExecutionResult> {
+      const client = sponsor ? sponsorPays : accountPays;
       const callData = await account.encodeCalls(calls);
 
       // ── BOUND THE GAS BEFORE SIGNING ANYTHING ───────────────────────
@@ -643,7 +689,7 @@ export async function createAgentExecutor(opts: {
             // of a sponsored op omits the paymaster's own verification and postOp
             // gas, so the three limits we bound would be measured against a
             // different operation than the one that gets signed.
-            ...(opts.sponsor ? { paymaster: opts.sponsor.estimateOnly } : {}),
+            ...(sponsor ? { paymaster: sponsor.estimateOnly } : {}),
             // ── A BALANCE THAT EXISTS ONLY INSIDE THIS SIMULATION ──────────
             //
             // viem sends the estimate with no gas limits at all, so the bundler
@@ -825,7 +871,7 @@ export async function createAgentExecutor(opts: {
       // Only probe a second time when the first succeeded: a null first is
       // already a refusal, and asking again would just be slower.
       const second = first ? await estimate() : null;
-      const bounded = boundGas(first, second, bounds, !!opts.sponsor);
+      const bounded = boundGas(first, second, bounds, !!sponsor);
 
       // SAY WHAT THE NUMBERS WERE.
       //
@@ -943,7 +989,7 @@ export async function createAgentExecutor(opts: {
       //
       // It now runs against the operation we are ABOUT to send rather than a
       // second preparation of it, which is strictly the stronger claim.
-      if (opts.sponsor) assertBoundsHeld(bounded.gas, prepared);
+      if (sponsor) assertBoundsHeld(bounded.gas, prepared);
 
       // ── AND THE REAL BALANCE, WHICH THE OVERRIDE DID NOT CHANGE ──────────
       //
@@ -962,7 +1008,7 @@ export async function createAgentExecutor(opts: {
       //
       // Sponsored operations are skipped: the paymaster pays, and the account's
       // own balance is not what the EntryPoint looks at.
-      if (!opts.sponsor) {
+      if (!sponsor) {
         const preparedFee = prepared.maxFeePerGas;
         const [balance, deposit] = await Promise.all([
           publicClient.getBalance({ address: account.address }).catch(() => null),

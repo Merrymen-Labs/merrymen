@@ -75,7 +75,9 @@ function agent(opts: { liveMark: number; paperBookPeak: number; guard: Guard }) 
       const before = mem.hwm;
       mem.hwm = await ratchet.accrue(accrual, mem.hwm, async () => {
         ledger.fees.push({ profit: accrual.profitUsdg, fee: accrual.feeUsdg, hwmBefore: mem.hwm });
-        // setAgentHwm: a one-way CASE ratchet.
+        // The ledger's peak before the fee and the peak were one write
+        // (setAgentHwm, a one-way CASE ratchet). What keeps the mark right here
+        // is that it is read again, whatever the write refuses.
         if (accrual.newHwmUsdg > ledger.hwm) ledger.hwm = accrual.newHwmUsdg;
       });
       mem.lift = ratchet.breakerLift(mem.lift, before, mem.hwm);
@@ -232,8 +234,11 @@ describe("tick() re-reads the live peaks before anything judges them", () => {
     const fromLedger = sites.filter((s) => s === "usdg((await getAgentFinancials(agentId)).hwmUsdg)");
     const fromPaper = sites.filter((s) => s.startsWith("usdg(await ratchet.paperPeak("));
     const fromAccrual = sites.filter((s) => s.startsWith("await ratchet.accrue("));
+    // The peak a booking left, read in the same transaction (store.ts bookUnloggedFlow).
+    const fromBooking = sites.filter((s) => s === "usdg(booking.hwmUsdg)");
+    assert.equal(fromBooking.length, 1, "one booking hands its own peak back");
     assert.equal(fromPaper.length, 1, "the paper branch is the only paper source");
-    assert.equal(fromLedger.length + fromPaper.length + fromAccrual.length, sites.length, `an unclassified assignment: ${sites.join(" | ")}`);
+    assert.equal(fromLedger.length + fromPaper.length + fromAccrual.length + fromBooking.length, sites.length, `an unclassified assignment: ${sites.join(" | ")}`);
 
     // The paper source marks the book, on the next statement.
     assert.match(CODE, /highWaterMarkUsdg = usdg\(await ratchet\.paperPeak\([^;]*\);\s*markBook = "paper";/);

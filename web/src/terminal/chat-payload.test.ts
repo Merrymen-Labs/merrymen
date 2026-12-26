@@ -73,8 +73,8 @@ test("workerHeardFromOf: only the route's explicit null is 'never'; absent or ma
   }
 });
 
-test("App.tsx feeds the chat through workerHeardFromOf, not a bare null check", () => {
-  const app = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
+test("the shell feeds the chat through workerHeardFromOf, not a bare null check", () => {
+  const app = readFileSync(new URL("../world/logic/useShell.ts", import.meta.url), "utf8");
   assert.match(app, /workerHeardFrom: workerHeardFromOf\(account\.status\)/);
   assert.doesNotMatch(app, /workerAliveAt\s*!=\s*null/, "`!= null` reads an older server's silence as never started");
 });

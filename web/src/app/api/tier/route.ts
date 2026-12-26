@@ -35,7 +35,6 @@
  * on this disk — the same two addresses their worker counts. It used to answer
  * `ok` with no balance at all, which the desk rendered as "you hold 0".
  */
-import { NextResponse } from "next/server";
 import { createPublicClient } from "viem";
 import {
   CIRCLE_TIERS,
@@ -57,7 +56,7 @@ import {
   type BalanceCache,
   type Standing,
 } from "@/lib/merrymen-standing";
-import { walletNotSupported } from "@/lib/route-guard";
+import { ownAnswer, walletNotSupported } from "@/lib/route-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -136,10 +135,10 @@ export async function GET(req: Request) {
     } catch {
       // WHOSE wallet counts could not be read (the proof or the holder
       // claims): an unread standing, every count at its null default.
-      return NextResponse.json(view({ why: "unreadable" }));
+      return ownAnswer(view({ why: "unreadable" }));
     }
     // Signed out. Nothing about anybody's balance is said to nobody.
-    if (!resolved) return NextResponse.json(view({ why: "sign-in" }));
+    if (!resolved) return ownAnswer(view({ why: "sign-in" }));
     // A null address is a wallet another account claims (one wallet powers
     // one agent): only the agent's own account is left to count.
     wallet = resolved.address;
@@ -159,7 +158,7 @@ export async function GET(req: Request) {
     if (!wallet && !countedAgent(null, agent)) {
       // Self-hosted with no wallet named and no mainnet account: there is
       // nothing to read, which is not the same as holding nothing.
-      return NextResponse.json(view({ why: "ok" }));
+      return ownAnswer(view({ why: "ok" }));
     }
     standing = await readStanding({
       client: createPublicClient({ chain: robinhoodChain, transport: webChainRead(rpc) }),
@@ -173,11 +172,11 @@ export async function GET(req: Request) {
   } catch {
     // A fact about our read, not about their wallet — and every count stays
     // null, the combined one and both of its parts.
-    return NextResponse.json(view({ why: "unreadable", wallet, source }));
+    return ownAnswer(view({ why: "unreadable", wallet, source }));
   }
 
   const tier = tierForBalance(standing.raw);
-  return NextResponse.json(
+  return ownAnswer(
     view({
       why: "ok",
       ...standingTokens(standing),

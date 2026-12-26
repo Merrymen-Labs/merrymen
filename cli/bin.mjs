@@ -309,7 +309,7 @@ async function wallets() {
 
   if (list.length === 0) {
     warn(found.unread.length ? "no readable wallet records; unread files may still contain a recoverable wallet." : "no wallets on this machine yet.");
-    console.log(`  create one at ${bold("http://localhost:3100/grant")}\n`);
+    console.log(`  create one at ${bold("http://localhost:3100/create")}\n`);
     return;
   }
 
@@ -325,7 +325,7 @@ async function wallets() {
   }
   console.log(
     `\n  ${c.gold(c.arrow)} ${dim("sweep funds out:")} ${bold("merrymen recover")}\n` +
-      `  ${c.gold(c.arrow)} ${dim("put one back to work:")} ${bold("http://localhost:3100/grant")} ${dim("→ restore a funded wallet")}\n`,
+      `  ${c.gold(c.arrow)} ${dim("put one back to work:")} ${bold("http://localhost:3100/you#old-wallet")} ${dim("→ “Bring back an old wallet”")}\n`,
   );
 }
 
@@ -374,7 +374,7 @@ async function onboard() {
     `  ${dim("your keys, your limits · every trade simulated first")}\n` +
       `  ${bold("Every step here is optional.")} Press Enter through them all and your band\n` +
       `  rides in ${green("paper mode")} — real live prices, simulated fills, zero funds. Real\n` +
-      `  trades need a Pimlico key and the Live switch in Settings; both can wait.\n\n` +
+      `  trades need a Pimlico key and “Trade with real money” in Settings; both can wait.\n\n` +
       `  Everything you tell me is stashed in ${dim(HOME)} — yours, outside the install.\n` +
       `  Blank answers keep what's saved. Ctrl+C to slip back into the forest anytime.\n`,
   );
@@ -394,7 +394,7 @@ async function onboard() {
   const keep = (has) => dim(has ? ` [saved — blank keeps it]` : ` [blank skips]`);
 
   console.log(bold(`\n  ${c.arrow} 1/4 · a key for real trades`) + dim("  (optional — skip to stay in practice mode)"));
-  console.log(dim("  Real trades need the Live switch in Settings and a free ") + "Pimlico" + dim(" key, which"));
+  console.log(dim("  Real trades need “Trade with real money” in Settings and a free ") + "Pimlico" + dim(" key, which"));
   console.log(dim("  relays your agent's transactions. Grab it at ") + bold("dashboard.pimlico.io") + dim(" → API Keys."));
   console.log(dim("  Paste just the key — we build the right URL for your chain automatically."));
   const bundlerKey = (await p.askSecret(`  Pimlico API key${keep(current.bundlerApiKey || current.bundlerUrl)}: `)).trim();
@@ -540,12 +540,12 @@ async function onboard() {
 
   console.log(bold(`\n  ${c.arrow} a raven to Telegram`) + dim("  (chat with your merryman — optional)"));
   console.log(dim("  Create a bot: message @BotFather in Telegram, send /newbot, copy the token."));
-  console.log(dim("  Then finish linking from the dashboard settings, or leave blank to skip."));
+  console.log(dim("  Then finish linking in Settings → Telegram, or leave blank to skip."));
   const tgToken = (await p.askSecret(`  Telegram bot token${keep(current.telegramBotToken)}: `)).trim();
   if (tgToken) {
     current.telegramBotToken = tgToken;
     current.telegramEnabled = true;
-    ok("telegram enabled — you'll link your chat from the dashboard");
+    ok("telegram enabled — you'll link your chat in Settings → Telegram");
   }
 
   p.close();
@@ -556,11 +556,13 @@ async function onboard() {
 
   console.log(`
 ${bold(`  ${c.arrow} ride out`)}
-  1. ${bold("merrymen start")} — opens the tavern (dashboard) at http://localhost:3100 + looses the worker
-  2. at ${bold("/grant")}, create your agent wallet — pick testnet 46630 (practice) or mainnet 4663 (real funds)
-  3. testnet ${bold("gas")} from the sheriff's vault: ${dim("https://faucet.testnet.chain.robinhood.com")}
+  1. ${bold("merrymen start")} — opens the tavern (the app) at http://localhost:3100 + looses the worker
+  2. at ${bold("/create")}, make your agent — its wallet is on Robinhood Chain (4663, real funds)
+     ${dim("an app built without wallet sign-in can't make one; it can bring back an old wallet: /you#old-wallet")}
+  3. send it ETH (gas) + USDG (capital) from your own wallet: ${bold("/deposit")} shows where to
+     ${dim("the test network (46630) instead: renew at /grant, “Sign it for the test network instead”,")}
+     ${dim("then gas from the sheriff's vault: https://faucet.testnet.chain.robinhood.com")}
      ${dim("gas only — USDG sent to a testnet account is never shown and never traded.")}
-     ${dim("mainnet: send ETH (gas) + USDG (capital) from your own wallet.")}
   4. prove the shot lands: ${bold("merrymen selftest")}
   5. muster check anytime: ${bold("merrymen doctor")} · tune the band: ${dim("http://localhost:3100/settings")}
 
@@ -615,7 +617,7 @@ async function start() {
         if (b.status !== 0) throw new Error("build failed");
       });
     } catch {
-      bad("the tavern won't stand (dashboard build failed) — the worker still runs via `merrymen selftest`.");
+      bad("the tavern won't stand (the app's build failed) — the worker still runs via `merrymen selftest`.");
       process.exit(1);
     }
   }
@@ -724,7 +726,7 @@ async function doctor() {
   const paperOn = s.paperTradingEnabled !== false;
   const hasSigner = !!(s.bundlerApiKey || s.bundlerUrl || process.env.MERRYMEN_BUNDLER_API_KEY || process.env.MERRYMEN_BUNDLER_URL);
   hasSigner
-    ? ok("bundler key configured — real trades also need Live trading on")
+    ? ok("bundler key configured — real trades also need “Trade with real money” on, in Settings → Real money")
     : paperOn
       ? // NOT an ok(). Paper mode works, but "this agent can never trade live" is
         // not a healthy state to report in green — that reassurance is how an
@@ -749,15 +751,15 @@ async function doctor() {
       : "groq";
   hasLlm
     ? ok(`AI brain set (${brainName})`)
-    : warn("no AI provider key — plain-English chat + llm-strategist idle. Pick one in /settings (free: Groq, Google, Cerebras; local: Ollama).");
+    : warn("no AI provider key — plain-English chat + llm-strategist idle. Pick one in /settings#ai (free: Groq, Google, Cerebras; local: Ollama).");
   if (s.telegramBotToken || process.env.MERRYMEN_TELEGRAM_BOT_TOKEN) {
     s.telegramEnabled === false
-      ? warn("Telegram token set but DISABLED — enable it in /settings so the bot answers")
+      ? warn("Telegram token set but DISABLED — enable it in /settings#telegram so the bot answers")
       : Array.isArray(s.telegramAllowlist) && s.telegramAllowlist.length
         ? ok(`Telegram on and linked (${s.telegramAllowlist.length} chat${s.telegramAllowlist.length > 1 ? "s" : ""})`)
-        : warn("Telegram on but nobody linked — send /link <code> from the dashboard to claim it");
+        : warn("Telegram on but nobody linked — send your bot the /link code from /settings#telegram to claim it");
   } else {
-    warn("no Telegram token — chat/control off (optional; add one in /settings)");
+    warn("no Telegram token — chat/control off (optional; add one in /settings#telegram)");
   }
   if (process.platform === "win32") {
     const pol = sh("powershell", ["-NoProfile", "-Command", "Get-ExecutionPolicy"]);
@@ -787,7 +789,7 @@ async function doctor() {
 
   const grant = readJson(GRANT);
   if (!grant) {
-    warn("no grant — sign one at http://localhost:3100/grant");
+    warn("no grant — make an agent and sign one at http://localhost:3100/create");
   } else {
     const left = grant.expiresAt - Math.floor(Date.now() / 1000);
     left > 0
@@ -816,9 +818,9 @@ async function doctor() {
     const tg = await rpcTelegramGetMe(s.telegramBotToken);
     tg ? ok(`telegram: connected as @${tg}`) : bad("telegram: token set but getMe failed — check the token");
   } else if (s.telegramBotToken) {
-    warn("telegram: token set but disabled — enable it in the dashboard");
+    warn("telegram: token set but disabled — enable it in /settings#telegram");
   } else {
-    console.log(`  ${dim("telegram: not configured (optional — set it up in the dashboard)")}`);
+    console.log(`  ${dim("telegram: not configured (optional — set it up in /settings#telegram)")}`);
   }
 
   // auto-start. Installed and running are different facts, and reporting only
@@ -1027,7 +1029,7 @@ async function strategyCmd(sub, name) {
     }
     writeFileSync(file, TEMPLATE(name), "utf8");
     ok(`created ${file}`);
-    console.log(`  edit it, then select "${name}" in /settings or: merrymen onboard`);
+    console.log(`  edit it, then select "${name}" in /settings#way or: merrymen onboard`);
     return;
   }
   if (sub === "backtest") {
@@ -1277,13 +1279,20 @@ async function kill() {
  * logged — so it can't leak into `ps` or shell history. Human progress streams
  * from the child's stderr; the one machine result line comes back on stdout.
  */
-function runRecoverChild(mode, { ownerKey, to, chainId, expect, purpose }) {
+function runRecoverChild(mode, { ownerKey, to, chainId, expect, purpose, newCoinVault, shown }) {
   return new Promise((resolve) => {
     const env = {
       ...process.env,
       MERRYMEN_RECOVER_OWNER_KEY: ownerKey,
       MERRYMEN_RECOVER_EXPECT: expect || "",
       MERRYMEN_RECOVER_PURPOSE: purpose ?? "spot",
+      // Where this wallet's new coins lie, as its permission names it.
+      MERRYMEN_RECOVER_NEW_COIN_VAULT: newCoinVault?.vault ?? "",
+      MERRYMEN_RECOVER_NEW_COIN_FACTORY: newCoinVault?.factory ?? "",
+      // And which ones its owner was shown there: where one cannot be read again, the ETH that fetches it stays.
+      MERRYMEN_RECOVER_NEW_COINS: (newCoinVault?.shown ?? []).join(","),
+      // The same for what lies in the account itself, by name.
+      MERRYMEN_RECOVER_SHOWN: JSON.stringify(shown ?? []),
     };
     const child = toolSpawn(localBin("tsx"), [RECOVER_CLI, mode, to, String(chainId)], { cwd: ROOT, env });
     let out = "";
@@ -1328,16 +1337,19 @@ async function recover() {
   let chainId;
   let expect;
   let purpose = "spot";
+  let newCoinVault = null;
 
   // Every wallet on this machine whose owner key we hold: the active grant PLUS
   // every archived one (replaced/killed wallets are kept with their key). A picker
   // across ALL of them lets you recover a wallet that isn't the currently-armed
   // one — e.g. an old funded wallet you switched away from.
-  const candidates = (await localRecoveryWallets()).wallets.filter(({ g }) => /^0x[0-9a-fA-F]{64}$/.test(g.demoOwnerPrivateKey ?? "")).map(({ g, active, purpose }) =>
-    ({ key: g.demoOwnerPrivateKey, account: g.smartAccount, chainId: g.chainId, active, purpose }));
+  const { newCoinsFor, settled } = await import("./recovery-wallets.mjs");
+  const kept = (await localRecoveryWallets()).wallets;
+  const candidates = kept.filter(({ g }) => /^0x[0-9a-fA-F]{64}$/.test(g.demoOwnerPrivateKey ?? "")).map(({ g, active, purpose }) =>
+    ({ key: g.demoOwnerPrivateKey, account: g.smartAccount, chainId: g.chainId, active, purpose, newCoinVault: { vault: g.trencherVaultAddress, factory: g.trencherFactoryAddress } }));
 
   if (candidates.length === 1) {
-    ({ key: ownerKey, account: expect, chainId, purpose } = candidates[0]);
+    ({ key: ownerKey, account: expect, chainId, purpose, newCoinVault } = candidates[0]);
     ok(`recovering ${expect.slice(0, 10)}… on chain ${chainId} ${dim("(owner key read from disk)")}`);
   } else if (candidates.length > 1) {
     console.log(`  ${green("✓")} ${candidates.length} wallets on this machine ${dim("(owner key on disk)")}:`);
@@ -1347,12 +1359,13 @@ async function recover() {
     const pick = (await p.ask(`  which to recover? 1-${candidates.length}, or Enter to paste a different key: `)).trim();
     const idx = Number(pick) - 1;
     if (pick && Number.isInteger(idx) && candidates[idx]) {
-      ({ key: ownerKey, account: expect, chainId, purpose } = candidates[idx]);
+      ({ key: ownerKey, account: expect, chainId, purpose, newCoinVault } = candidates[idx]);
       ok(`using ${expect.slice(0, 10)}… ${dim("(owner key read from disk — never typed)")}`);
     }
   }
 
-  if (!ownerKey) {
+  const typed = !ownerKey;
+  if (typed) {
     warn(candidates.length ? "paste a different owner key to recover another wallet." : "no recoverable owner key could be read — paste the owner key you backed up.");
     console.log(dim("  (input hidden)"));
     ownerKey = (await p.askSecret("  owner private key (0x…): ")).trim();
@@ -1368,6 +1381,15 @@ async function recover() {
     if (purposeAnswer && purposeAnswer !== "1" && purposeAnswer !== "2") { p.close(); bad("unknown wallet; nothing was signed."); return; }
     purpose = purposeAnswer === "2" ? "perps" : "spot";
   }
+  // The permission says where new coins lie. A key alone does not, and neither does a permission from before there was
+  // such a vault: then any other one kept here knows the factory, and the factory knows whose vault is whose.
+  if (purpose === "spot" && !newCoinVault?.vault && !newCoinVault?.factory) newCoinVault = newCoinsFor(kept, chainId);
+  // NOT LOOKED IS NOT "THERE IS NONE", and it is said wherever this could be read as that.
+  const unlooked = purpose === "spot" && chainId === 4663 && !newCoinVault?.vault && !newCoinVault?.factory;
+  const sayUnlooked = () => {
+    warn("I did not look for a vault for new coins: nothing on this machine says where it is.");
+    console.log(dim("  If your agent bought new coins, take them out in the app, on the page Take money out."));
+  };
 
   const s = readJson(SETTINGS) ?? {};
   const hasBundler = !!(
@@ -1381,7 +1403,7 @@ async function recover() {
     bad("recovery needs a bundler key — a smart account can only move funds by sending a UserOp.");
     console.log(
       `  Add a free Pimlico key at ${bold("dashboard.pimlico.io")}, paste it into ${bold("merrymen onboard")}\n` +
-        `  (or the dashboard ${dim("/settings")}), then rerun ${bold("merrymen recover")}.`,
+        `  (or into ${dim("/settings#chainkeys")} in the app), then rerun ${bold("merrymen recover")}.`,
     );
     return;
   }
@@ -1394,7 +1416,7 @@ async function recover() {
   }
 
   console.log(dim("\n  reading what the account holds…\n"));
-  const plan = await runRecoverChild("plan", { ownerKey, to, chainId, expect, purpose });
+  const plan = await runRecoverChild("plan", { ownerKey, to, chainId, expect, purpose, newCoinVault });
   if (!plan.result || plan.result.ok !== true) {
     p.close();
     bad(`couldn't read the account${plan.result?.error ? ` — ${plan.result.error}` : ""}.`);
@@ -1436,6 +1458,8 @@ async function recover() {
         ]
       : []);
   const classHoldings = classVaults.flatMap((v) => v.holdings ?? []);
+  // A third place: the vault the route for new coins buys into.
+  const newCoins = plan.result.newCoinVault?.holdings ?? [];
   // A BALANCE WE COULD NOT READ IS NOT A ZERO, and this is the one place that
   // forgot. The child already refuses to say "empty" when anything was
   // unreadable — recover-cli writes "that is NOT a zero balance. Check the RPC
@@ -1451,7 +1475,7 @@ async function recover() {
   // BEFORE the sweep prompt, so recovery was unreachable for exactly the
   // positions the vault exists to hold. recover.ts:526 already tests all three;
   // this line was the one that did not.
-  if (balances.length === 0 && heldWei === 0n && classHoldings.length === 0) {
+  if (balances.length === 0 && heldWei === 0n && classHoldings.length === 0 && newCoins.length === 0) {
     p.close();
     if (unreadable.length) {
       warn(`could not read ${unreadable.join(", ")} for ${plan.result.smartAccount}.`);
@@ -1460,6 +1484,7 @@ async function recover() {
       return;
     }
     warn(`nothing to recover — ${plan.result.smartAccount} holds no ETH, USDG or tokens.`);
+    if (unlooked) sayUnlooked();
     console.log(dim("  If you expected funds here, check you're using the right owner key and chain."));
     return;
   }
@@ -1468,6 +1493,7 @@ async function recover() {
   if (unreadable.length) {
     warn(`heads up: ${unreadable.join(", ")} could not be read, so there may be more here than this shows.`);
   }
+  if (unlooked) sayUnlooked();
 
   // ── THE DISCLOSURE, BY CUSTODY ──────────────────────────────────────────
   //
@@ -1477,9 +1503,7 @@ async function recover() {
   // comma-separated list cannot see that a whole contract is being drained.
   const accountParts = balances.map((b) => `${b.amount} ${b.symbol}`);
   if (heldWei > 0n) accountParts.push(`${heldEth.toFixed(6)} ETH ${dim("(minus gas)")}`);
-  const classParts = classHoldings.map((h) => `${h.amount} ${h.symbol}`);
-  // Kept for the success line, and now it names everything that moved.
-  const list = [...classParts, ...accountParts].join(", ");
+  const classParts = [...classHoldings, ...newCoins].map((h) => `${h.amount} ${h.symbol}`);
   console.log();
   warn("about to sweep — read this before confirming:");
   // ONE BLOCK PER VAULT, labelled by version. Both are "this account's class
@@ -1494,6 +1518,11 @@ async function recover() {
     console.log(`  ${bold(label)}${v.vault ? ` ${dim(v.vault)}` : ""}`);
     for (const line of parts) console.log(`  ${bold(line)}`);
   }
+  if (newCoins.length) {
+    console.log();
+    console.log(`  ${bold("NEW-COIN VAULT")} ${dim(plan.result.newCoinVault.vault)}`);
+    for (const h of newCoins) console.log(`  ${bold(`${h.amount} ${h.symbol}`)}`);
+  }
   if (accountParts.length) {
     console.log();
     console.log(`  ${bold("SMART ACCOUNT")} ${dim(plan.result.smartAccount)}`);
@@ -1506,7 +1535,7 @@ async function recover() {
   if (plan.result.classNote) console.log(dim(`  note: ${plan.result.classNote}`));
   if (classParts.length) {
     console.log(
-      dim("  the vault is emptied into the account first, then everything moves in a second operation."),
+      dim("  a vault is emptied into the account first, then everything moves in an operation of its own."),
     );
   }
   console.log(dim("  real and irreversible. a little ETH stays behind to pay for this operation.\n"));
@@ -1518,11 +1547,14 @@ async function recover() {
   }
 
   console.log(dim("\n  signing the recovery op with your owner key…\n"));
-  const done = await runRecoverChild("sweep", { ownerKey, to, chainId, expect, purpose });
+  const done = await runRecoverChild("sweep", { ownerKey, to, chainId, expect, purpose, newCoinVault: { ...newCoinVault, shown: newCoins.map((h) => h.token) }, shown: balances.map((b) => b.symbol) });
   if (done.result?.ok && done.result.txHash) {
     const base = EXPLORER[chainId] ?? EXPLORER[4663];
-    console.log(`\n  ${green("✓")} ${bold("recovered.")} ${list} → ${to}`);
+    // What the chain carried out, and not what the look before it had found.
+    const { went, stayed } = settled(done.result);
+    console.log(`\n  ${green("✓")} ${bold("recovered.")} ${went} → ${to}`);
     console.log(`  proof: ${bold(`${base}/tx/${done.result.txHash}`)}\n`);
+    if (stayed) warn(`not everything came along. Still there: ${stayed}. The reasons are above. Run merrymen recover again for what could not be fetched.`);
   } else {
     bad(
       `recovery didn't complete${done.result?.error ? ` — ${done.result.error}` : ""}. ` +
@@ -1672,7 +1704,7 @@ async function update() {
   } else {
     spawnSync("sh", ["-c", "pkill -f 'merrymen/node_modules' 2>/dev/null || true"], { stdio: "ignore" });
   }
-  ok("band called home — any running dashboard/worker stopped");
+  ok("band called home — any running app/worker stopped");
 
   console.log(dim("  fetching the latest from the fletcher…\n"));
   const r =

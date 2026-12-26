@@ -91,16 +91,16 @@ export function createLocalPerpsPort(installHome = merrymenHome()): TelegramPerp
       } catch { return { state: "unread" }; }
     },
     exit: async input => {
-      if (perpsCeilingOf(process.env.MERRYMEN_PERPS) !== "paper") return "Paper Perps is not running. Nothing was queued; check the desk.";
+      if (perpsCeilingOf(process.env.MERRYMEN_PERPS) !== "paper") return "Paper Perps is not running. Nothing was queued; check the Perps page.";
       const authority = readPerpsBotAuthority(installHome), nowMs = Date.now();
       const request = parsePerpsBotRequest({ kind: input.action, expectedAccount: input.expectedAccount, requestId: input.requestId,
         askedAtSec: input.askedAtSec, ...(input.market ? { market: input.market } : {}), ...(authority ? { authority } : {}) }, nowMs);
-      if (!authority || !request || (request.kind !== "close" && request.kind !== "flatten")) return "The current Telegram owner request could not be verified. Nothing was queued; use the desk.";
+      if (!authority || !request || (request.kind !== "close" && request.kind !== "flatten")) return "The current Telegram owner request could not be verified. Nothing was queued; use the Perps page.";
       try {
         return await withLocalStateLock(installHome, async () => {
-          if (!sameAuthority(readPerpsBotAuthority(installHome), authority)) return "The Telegram owner link changed. Nothing was queued; use the desk.";
+          if (!sameAuthority(readPerpsBotAuthority(installHome), authority)) return "The Telegram owner link changed. Nothing was queued; use the Perps page.";
           const grant = readGrant(home);
-          if (!grant || grant.smartAccount.toLowerCase() !== request.expectedAccount.toLowerCase() || grant.expiresAt * 1000 <= Date.now()) return "The Perps permission changed or expired. Nothing was queued; reload the desk.";
+          if (!grant || grant.smartAccount.toLowerCase() !== request.expectedAccount.toLowerCase() || grant.expiresAt * 1000 <= Date.now()) return "The Perps permission changed or expired. Nothing was queued; reload the Perps page.";
           const read = readPerpExitOrder({ purpose: request.kind === "close" ? "close-perp" : "flatten-perps", side: "sell", symbol: request.kind === "close" ? request.market : "ALL-PERPS", usdgAmount: 0, book: "paper" });
           if (!read || "error" in read) return "That is not a paper Perps exit. Nothing was queued.";
           const expiresAt = request.askedAtSec * 1000 + orderTtlMs(tickSeconds(home));
@@ -122,11 +122,11 @@ export function createLocalPerpsPort(installHome = merrymenHome()): TelegramPerp
           // The install lock is shared with HTTP Perps placement and grant writers.
           if (openCommands(home).filter(f => f.kind === undefined || f.kind === "trade").some(f => holdsSlot({ claimed: f.state === "running", at: f.at, expiresAt: f.expiresAt }, Date.now()))) return "Another Perps order is still pending. Check its result before asking again.";
           if (!sameAuthority(readPerpsBotAuthority(installHome), authority) || !parsePerpsBotRequest(request) || perpsCeilingOf(process.env.MERRYMEN_PERPS) !== "paper") return "The Telegram owner request changed or expired. Nothing was queued.";
-          if (!claimOnce(home, id, account, nowMs)) return "This Perps request was already recorded. It was not sent again; check its result on the desk.";
+          if (!claimOnce(home, id, account, nowMs)) return "This Perps request was already recorded. It was not sent again; check its result on the Perps page.";
           writeCommand(home, { id, kind: "trade", at: request.askedAtSec * 1000, account, expiresAt, args: read.order });
-          return "Your paper Perps exit was queued. This is not a fill; check the Perps desk for its result.";
+          return "Your paper Perps exit was queued. This is not a fill; check the Perps page for its result.";
         });
-      } catch { return "The Perps queue could not be reached. No execution was confirmed; check the desk before asking again."; }
+      } catch { return "The Perps queue could not be reached. No execution was confirmed; check the Perps page before asking again."; }
     },
   };
 }

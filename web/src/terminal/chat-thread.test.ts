@@ -13,6 +13,7 @@ import {
   absorbFill,
   amountCeiling,
   capThread,
+  asksAmount,
   chatChips,
   chatTape,
   failureLine,
@@ -479,12 +480,26 @@ describe("chips", () => {
     assert.ok(chatChips(base).length >= 2);
   });
 
+  it("a coin with no name to ask by is not asked about, and that is no reason to ask why it can't trade", () => {
+    // The books know a launched coin by the end of its address, and "Why T3139F043B88?" stood there as a question.
+    const label = (latestCalled: string | null) => chatChips({ ...base, latestSymbol: "T3139F043B88", latestCalled }).map((x) => x.label);
+    assert.deepEqual(label("PEPE"), ["Why PEPE?", "My strategy", "Trading limits"]);
+    assert.deepEqual(label(null), ["My strategy", "Trading limits"]);
+    assert.equal(chatChips({ ...base, latestSymbol: "T3139F043B88", latestCalled: "PEPE" })[0]!.message, "Why did you trade PEPE?");
+  });
+
   it("an agent that is trading is not asked why it can't", () => {
     const c = chatChips({ ...base, latestSymbol: "TSLA" });
     assert.ok(!c.some((x) => x.label === "Why can't you trade?"));
   });
 
   it("AMOUNT CHIPS ANSWER 'HOW MUCH', clamped to the smaller of the sealed cap and the chat ceiling", () => {
+    for (const asks of ["How much?", "Buy TSLA, how much?", "Sure. How much of it shall I sell?", "How much of the $5.00 should go in?", "Shall I? And how much?", "Tell me how much, and I'll ask you once more.", "How much can I spend on it?", "What size would you like?"]) {
+      assert.equal(asksAmount(asks), true, asks);
+    }
+    for (const speaks of [null, "", "That is how much I may spend a day: $25.", "I spent $5.00 today. That's how much a buy may be.", "Want to know how much I spent this week?", "How much did I lose? About $2.", "I can't say how much it will move.", "How big it gets, nobody knows."]) {
+      assert.equal(asksAmount(speaks), false, String(speaks));
+    }
     const c = chatChips({ ...base, lastAgent: "Happy to. How much should I put into CASHCAT?", perTrade: 10, ceiling: 25 });
     assert.deepEqual(c.map((x) => x.label), ["$5.00", "$10.00 (max)"]);
     for (const chip of c) assert.ok(Number(chip.message.replace(/[^0-9.]/g, "")) <= 10);
@@ -671,6 +686,7 @@ describe("failures, in the agent's voice", () => {
     assert.match(line, /the server said 502/);
     assert.doesNotMatch(line, /I answered|garbled/);
     assert.doesNotMatch(failureLine("server"), /said/, "no status is invented");
+    assert.equal(failureLine("server", { status: 429 }), "That was a lot at once. Ask me again in a minute.", "asking too fast is nobody's fault, and is said without its number");
     assert.doesNotMatch(failureLine("unreadable"), /I answered/, "and an unreadable body claims no answer either");
   });
 });

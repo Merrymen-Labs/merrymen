@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Letters for the drawn pictures</title>
+<!--
+  MAKES worker/src/pnl-glyphs.ts, the outlines of the letters on the picture of a sale (worker/src/pnl-card.ts) and on the
+  charts the agents send to Telegram (worker/src/desk/chart.ts).
+
+  Why outlines and no font: sharp draws SVG text with whatever font the machine has, and a server that has none draws a
+  picture without its numbers and calls it a success. Outlines need no font anywhere, and look the same on every machine.
+
+  Why a page and no program: turning a font file into outlines takes a font parser, and a worker that moves money should not
+  get a new dependency for a picture. A browser already has everything: it draws each letter very large, this page walks
+  along the edge and lays curves on it, less than one part in a thousand away from it.
+
+  To use it: open this file in any browser, wait for the text, copy it into worker/src/pnl-glyphs.ts. It needs the
+  network once, for the letters themselves: Rakkas, the app's big letters, and Shantell Sans, the ones it talks with. Both
+  are under the SIL Open Font License.
+-->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rakkas&family=Shantell+Sans:wght@700&display=swap">
+<style>
+  body { margin: 0; padding: 24px; background: #3a2450; color: #fff6e6; font: 16px/1.4 system-ui }
+  h1 { font: 400 44px/1 Rakkas, serif; color: #fff1c2 }
+  textarea { box-sizing: border-box; width: 100%; height: 60vh; border: 0; padding: 12px; background: #fff3dc; font: 12px/1.4 ui-monospace, Menlo, monospace }
+</style>
+<h1>Letters for the drawn pictures</h1>
+<p id="said">Drawing…</p>
+<textarea id="file" readonly aria-label="The file"></textarea>
+<script>
+const EM = 1000;
+const FACES = [
+  { name: "PNL_GLYPHS", font: '400 {}px "Rakkas"', what: "Big words and figures: Rakkas." },
+  { name: "SAY_GLYPHS", font: '700 {}px "Shantell Sans"', what: "Everything small: Shantell Sans." },
+];
+/** Everything a picture can say: the numbers with their signs, and latin for the name of a coin. */
+const CHARSET = "0123456789+-.,%$:/()[]#@&'\"!?*= ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz×–—•·";
+
+// ── the letter, drawn very large ─────────────────────────────
+const SIZE = 1700, LEFT = 350, BASE = 1200, HALF = 0.5;
+function draw(ch, font) {
+  const canvas = document.createElement("canvas"); canvas.width = canvas.height = SIZE;
+  const g = canvas.getContext("2d", { willReadFrequently: true });
+  g.font = font.replace("{}", EM); g.textBaseline = "alphabetic"; g.fillText(ch, LEFT, BASE);
+  const rgba = g.getImageData(0, 0, SIZE, SIZE).data, cover = new Float32Array(SIZE * SIZE);
+  for (let i = 0; i < cover.length; i++) cover[i] = rgba[i * 4 + 3] / 255;
+  return { cover, advance: g.measureText(ch).width };
+}
+/** A letter the font does not have is drawn with whatever comes next: then two different next ones give two pictures. */
+function isOwn(ch, font) {
+  const a = draw(ch, `${font}, monospace`), b = draw(ch, `${font}, cursive`);
+  return a.advance === b.advance && a.cover.every((v, i) => v === b.cover[i]);
+}
+
+// ── its edge, as closed loops of points (marching squares) ───
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], add = (a, b) => [a[0] + b[0], a[1] + b[1]], mul = (a, k) => [a[0] * k, a[1] * k];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1], len = (a) => Math.hypot(a[0], a[1]), unit = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l]; };
+function loops(cover) {
+  const at = (x, y) => cover[y * SIZE + x], from = new Map(), key = (p) => p[0].toFixed(3) + "," + p[1].toFixed(3);
+  const step = (p, q) => { const k = key(p); if (!from.has(k)) from.set(k, []); from.get(k).push([p, q]); };
+  for (let y = 0; y < SIZE - 1; y++) for (let x = 0; x < SIZE - 1; x++) {
+    const a = at(x, y), b = at(x + 1, y), c = at(x + 1, y + 1), d = at(x, y + 1);
+    const kind = (a > HALF ? 8 : 0) | (b > HALF ? 4 : 0) | (c > HALF ? 2 : 0) | (d > HALF ? 1 : 0);
+    if (kind === 0 || kind === 15) continue;
+    const top = [x + (HALF - a) / (b - a), y], right = [x + 1, y + (HALF - b) / (c - b)], foot = [x + (HALF - d) / (c - d), y + 1], left = [x, y + (HALF - a) / (d - a)];
+    // The inside is always on the right hand.
+    const ways = { 1: [[foot, left]], 2: [[right, foot]], 3: [[right, left]], 4: [[top, right]], 5: [[top, left], [foot, right]], 6: [[top, foot]], 7: [[top, left]], 8: [[left, top]], 9: [[foot, top]], 10: [[left, foot], [right, top]], 11: [[right, top]], 12: [[left, right]], 13: [[foot, right]], 14: [[left, foot]] };
+    for (const [p, q] of ways[kind]) step(p, q);
+  }
+  const out = [];
+  for (const list of from.values()) while (list.length) {
+    let [p, q] = list.pop(); const start = key(p), loop = [p];
+    while (key(q) !== start) { loop.push(q); const next = from.get(key(q)); if (!next || !next.length) break; [p, q] = next.pop(); }
+    if (loop.length > 12) out.push(loop);
+  }
+  return out;
+}
+const area = (loop) => loop.reduce((s, a, i) => { const b = loop[(i + 1) % loop.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
+/** Points at even distances, so that a corner can be told from a curve. */
+function even(loop, step) {
+  const out = []; let carry = 0;
+  loop.forEach((a, i) => { const b = loop[(i + 1) % loop.length], d = len(sub(b, a)); let t = carry; while (t < d) { out.push(add(a, mul(sub(b, a), t / d))); t += step; } carry = t - d; });
+  return out;
+}
+function corners(p, reach, sharp) {
+  const n = p.length, turn = p.map((c, i) => Math.acos(Math.max(-1, Math.min(1, dot(unit(sub(c, p[(i - reach + n) % n])), unit(sub(p[(i + reach) % n], c)))))));
+  return p.map((_, i) => i).filter((i) => {
+    if (turn[i] < sharp) return false;
+    for (let k = -reach; k <= reach; k++) { const t = turn[(i + k + n) % n]; if (t > turn[i] || (t === turn[i] && k < 0)) return false; }
+    return true;
+  });
+}
+
+// ── curves along the points, after Philip J. Schneider (Graphics Gems, 1990) ──
+const B0 = (u) => (1 - u) ** 3, B1 = (u) => 3 * u * (1 - u) ** 2, B2 = (u) => 3 * u * u * (1 - u), B3 = (u) => u ** 3;
+const point = (c, u) => add(add(mul(c[0], B0(u)), mul(c[1], B1(u))), add(mul(c[2], B2(u)), mul(c[3], B3(u))));
+function along(d) { const u = [0]; for (let i = 1; i < d.length; i++) u.push(u[i - 1] + len(sub(d[i], d[i - 1]))); const l = u[u.length - 1] || 1; return u.map((x) => x / l); }
+function curve(d, u, t1, t2) {
+  const a = d[0], z = d[d.length - 1]; let c00 = 0, c01 = 0, c11 = 0, x0 = 0, x1 = 0;
+  d.forEach((q, i) => {
+    const A = mul(t1, B1(u[i])), B = mul(t2, B2(u[i])), m = sub(q, add(mul(a, B0(u[i]) + B1(u[i])), mul(z, B2(u[i]) + B3(u[i]))));
+    c00 += dot(A, A); c01 += dot(A, B); c11 += dot(B, B); x0 += dot(A, m); x1 += dot(B, m);
+  });
+  const det = c00 * c11 - c01 * c01, s = len(sub(z, a)); let l1 = det ? (x0 * c11 - x1 * c01) / det : 0, l2 = det ? (c00 * x1 - c01 * x0) / det : 0;
+  if (l1 < s * 1e-3 || l2 < s * 1e-3 || l1 > s * 3 || l2 > s * 3) l1 = l2 = s / 3;
+  return [a, add(a, mul(t1, l1)), add(z, mul(t2, l2)), z];
+}
+function closer(c, p, u) {
+  const q1 = [0, 1, 2].map((i) => mul(sub(c[i + 1], c[i]), 3)), q2 = [0, 1].map((i) => mul(sub(q1[i + 1], q1[i]), 2)), v = 1 - u;
+  const p1 = add(add(mul(q1[0], v * v), mul(q1[1], 2 * u * v)), mul(q1[2], u * u)), p2 = add(mul(q2[0], v), mul(q2[1], u)), d = sub(point(c, u), p), m = dot(p1, p1) + dot(d, p2);
+  return m ? Math.max(0, Math.min(1, u - dot(d, p1) / m)) : u;
+}
+function fit(d, t1, t2, off) {
+  const a = d[0], z = d[d.length - 1];
+  if (d.length <= 2) { const s = len(sub(z, a)) / 3; return [[a, add(a, mul(t1, s)), add(z, mul(t2, s)), z]]; }
+  let u = along(d), c = curve(d, u, t1, t2);
+  const worst = () => d.reduce((w, q, i) => { const e = i && i < d.length - 1 ? len(sub(point(c, u[i]), q)) : 0; return e > w[0] ? [e, i] : w; }, [0, d.length >> 1]);
+  let [w, at] = worst(); if (w < off) return [c];
+  if (w < off * 6) for (let k = 0; k < 12; k++) { u = u.map((x, i) => closer(c, d[i], x)); c = curve(d, u, t1, t2); [w, at] = worst(); if (w < off) return [c]; }
+  const k = Math.max(1, Math.min(6, at, d.length - 1 - at)), mid = unit(sub(d[at - k], d[at + k]));
+  return [...fit(d.slice(0, at + 1), t1, mid, off), ...fit(d.slice(at), mul(mid, -1), t2, off)];
+}
+function outline(loop, off) {
+  const p = even(loop, 2), n = p.length; let cs = corners(p, 9, 0.5); const round = cs.length < 2; if (round) cs = [0, n >> 1];
+  const say = (q) => `${Math.round(q[0] - LEFT)} ${Math.round(q[1] - BASE)}`; let d = "";
+  cs.forEach((a, i) => {
+    const b = cs[(i + 1) % cs.length], run = []; for (let k = a; ; k = (k + 1) % n) { run.push(p[k]); if (k === b && run.length > 1) break; }
+    if (!d) d = `M${say(run[0])}`;
+    const z = run[run.length - 1], dir = unit(sub(z, run[0])), away = Math.max(...run.map((q) => Math.abs((q[0] - run[0][0]) * dir[1] - (q[1] - run[0][1]) * dir[0])));
+    if (away < 0.9 && !round) { d += `L${say(z)}`; return; }
+    const r = Math.min(4, run.length - 1), t1 = round ? unit(sub(p[(a + 3) % n], p[(a - 3 + n) % n])) : unit(sub(run[r], run[0])), t2 = round ? unit(sub(p[(b - 3 + n) % n], p[(b + 3) % n])) : unit(sub(run[run.length - 1 - r], z));
+    for (const c of fit(run, t1, t2, off)) d += `C${say(c[1])} ${say(c[2])} ${say(c[3])}`;
+  });
+  return d + "Z";
+}
+
+// ── the file ─────────────────────────────────────────────────
+async function face({ name, font, what }) {
+  const small = font.replace("{}", 100); await document.fonts.load(small, CHARSET);
+  if (!document.fonts.check(small)) throw new Error(`${small} did not load`);
+  const lines = [], missing = [];
+  for (const ch of CHARSET) {
+    if (!isOwn(ch, font)) { missing.push(ch); continue; }
+    const { cover, advance } = draw(ch, font), d = loops(cover).filter((l) => Math.abs(area(l)) > 30).map((l) => outline(l, 0.8)).join("");
+    lines.push(`  ${JSON.stringify(ch)}: { a: ${Math.round(advance)}, d: ${JSON.stringify(d)} },`);
+  }
+  return { count: lines.length, missing, text: `/** ${what} */\nexport const ${name}: Readonly<Record<string, PnlGlyph>> = Object.freeze({\n${lines.join("\n")}\n});\n` };
+}
+window.made = (async () => {
+  const faces = []; for (const f of FACES) faces.push(await face(f));
+  const file = `// GENERATED by tools/pnl-letters.html: do not edit by hand.
+//
+// The outlines of the letters on the pictures the worker draws, the app's own two faces, so that drawing them never
+// depends on a font being installed where they are drawn. The page says why these are outlines and not text.
+//
+// \`d\` is SVG path data with the baseline at y=0 and the pen starting at x=0, in a ${EM}-unit em square. \`a\` is how far the
+// pen moves on, in the same units.
+
+/** The em square these outlines are drawn in. */
+export const PNL_GLYPH_EM = ${EM};
+
+export interface PnlGlyph {
+  /** Advance width, in em units. */
+  a: number;
+  /** SVG path data, baseline at y=0. */
+  d: string;
+}
+
+${faces.map((f) => f.text).join("\n")}`;
+  document.getElementById("file").value = file;
+  document.getElementById("said").textContent = faces.map((f, i) => `${FACES[i].name}: ${f.count} letters.${f.missing.length ? ` Not in the font, so left out: ${f.missing.join(" ")}` : ""}`).join(" ");
+  return { file, missing: faces.map((f) => f.missing) };
+})();
+window.made.then(() => { window.stood = true; }, (e) => { document.getElementById("said").textContent = String(e.message); });
+</script>

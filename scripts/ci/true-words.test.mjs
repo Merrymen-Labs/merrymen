@@ -61,7 +61,8 @@ function visible(file, text) {
 function sources() {
   return execFileSync("git", ["ls-files", "-z", "--", ...SOURCES], { cwd: REPO, encoding: "utf8", maxBuffer: 1 << 26 })
     .split("\0")
-    .filter((f) => TEXT.test(f) && !/\.test\.|\/fixtures?\//.test(f))
+    // The iPhone app's bundles are made from files that are read here themselves (ios-native/Signing/build.mjs).
+    .filter((f) => TEXT.test(f) && !/\.test\.|\/fixtures?\/|^ios-native\/Resources\/\w+\.js$/.test(f))
     .map((file) => ({ file, text: visible(file, readFileSync(join(REPO, file), "utf8")) }));
 }
 
@@ -84,14 +85,14 @@ const CLAIMS = [
   { said: /only charged on new profit|(merrymen|platform) charges a performance fee/i, why: "0.5% of each live trade is written down too, and neither fee is collected" },
   { said: /at least \\?\$100,000 in daily volume/i, why: "Trencher also takes a coin with $25,000 traded in the last hour" },
   { said: /(Merrymen|dashboard:?|web:?) (→ )?You →/i, why: "the tab is called Me" },
-  { said: /\bprove the wall\b/i, why: "no screen an owner can open has that button", except: ["web/src/components/WallPanel.tsx"] },
+  { said: /\bprove the wall\b/i, why: "no screen an owner can open has that button" },
 ];
 
 const files = sources();
 
 test("the places an owner reads were found", () => {
   assert.ok(files.length > 400, `read ${files.length} files`);
-  for (const must of ["README.md", "site/app/page.tsx", "packages/core/src/explain.ts", "worker/src/strategies/reasons.ts", "web/src/terminal/screens/Settings.tsx", "android-native/app/src/main/java/dev/merrymen/app/ui/Commands.kt"]) {
+  for (const must of ["README.md", "site/app/page.tsx", "packages/core/src/explain.ts", "worker/src/strategies/reasons.ts", "web/src/world/places/settings/words.ts", "web/src/world/places/home/words.ts", "web/src/world/places/money/words.ts", "android-native/app/src/main/java/dev/merrymen/app/ui/Commands.kt"]) {
     assert.ok(files.some((f) => f.file === must), must);
   }
 });

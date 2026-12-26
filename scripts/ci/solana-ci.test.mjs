@@ -531,7 +531,7 @@ describe("solana-paths.mjs", () => {
       "docs/solana-integration.md",
       "docs/hosted-deploy.md",
       "web/src/app/globals.css",
-      "web/src/terminal/SolanaScreen.tsx",
+      "web/src/world/places/money/huts/solana/hut.tsx",
       "contracts/src/TrencherVault.sol",
       "contracts/solanaish.txt",
       "worker/src/trading.ts",

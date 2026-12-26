@@ -27,11 +27,12 @@ before(async () => {
     if (id.endsWith(".css")) return {};
     if (id === "@privy-io/react-auth") return { usePrivy: () => ({}) };
     if (id === "../terminal/usePrivyOwner") return { usePrivyOwner: () => null };
-    if (id === "../terminal/HostedControls") return { PRIVY_BETA: false, SignIn: ({ onDone }: { onDone: () => void }) => React.createElement("button", { onClick: () => { tenant = OWNER; onDone(); } }, "Test sign in") };
+    if (id === "../terminal/HostedControls") return { PRIVY_BETA: false };
+    if (id === "../world/places/outside/SignIn") return { SignIn: ({ onDone }: { onDone: () => void }) => React.createElement("button", { onClick: () => { tenant = OWNER; onDone(); } }, "Test sign in") };
     if (id === "../terminal/SignOut") return { SignOut: ({ onStart, after }: { onStart: () => void; after: () => void }) => React.createElement("button", { onClick: () => { onStart(); tenant = null; after(); } }, "Test sign out") };
     return load.call(this, id, parent, main);
   });
-  try { Join = require("./PilotJoin.tsx").PilotJoinView; Admin = require("./PilotAdmin.tsx").PilotAdmin; }
+  try { Join = require("./PilotJoin.tsx").PilotJoinView; Admin = require("./PilotAdmin.tsx").PilotAdmin; require("../world/kit/calm.ts").deafnessForTest(0); }
   finally { hook.mock.restore(); boot.window.close(); }
 });
 beforeEach(() => {
@@ -164,7 +165,10 @@ test("stale admin revisions show refusal and do not retry or report success", as
 test("an admin list for another tenant is never displayed", async () => {
   admin = true; data.tenant = OTHER; await ui.render(React.createElement(Admin));
   assert.match(ui.container.textContent!, /admin response belongs to an unknown account/);
-  assert.equal(ui.container.querySelector("table"), null);
+  assert.equal(ui.container.querySelector('[aria-label="Owner wallets"]'), null);
+  assert.ok(!ui.container.textContent!.includes(OTHER));
+  data.tenant = OWNER; await ui.click("Refresh access");
+  assert.match(ui.container.querySelector('[aria-label="Owner wallets"]')!.textContent!, new RegExp(OTHER), "the same list is shown to its own administrator");
 });
 
 test("pending owners cannot submit another code and a status refresh reveals later approval without any writes", async () => {

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 import ts from "typescript";
+import { MONEY } from "../world/places/money/words";
 import { refusalMessage } from "./session";
 
 /**
@@ -24,12 +25,17 @@ import { refusalMessage } from "./session";
  */
 
 const SESSION_SRC = readFileSync(new URL("./session.ts", import.meta.url), "utf8");
-const GRANT_PAGE_SRC = readFileSync(new URL("../terminal/screens/Wallet.tsx", import.meta.url), "utf8");
+// What the money pages sign is in their hook; the pages themselves are drawings.
+const GRANT_HOOK_SRC = readFileSync(new URL("../world/logic/useSpotGrant.ts", import.meta.url), "utf8");
+const MONEY_PLACE = new URL("../world/places/money/", import.meta.url);
+const page = (name: string) => readFileSync(new URL(name, MONEY_PLACE), "utf8");
+/** Every drawing of the money place. */
+const GRANT_PAGE_SRC = readdirSync(MONEY_PLACE).filter((name) => name.endsWith(".tsx")).map(page).join("\n");
 const MINT_ARITY: Record<string, number> = { createAgentWallet: 1, restoreAgentWallet: 2, createPrivyOwnedWallet: 3 };
 
 function mintCalls(source: string): ts.CallExpression[] {
   const calls: ts.CallExpression[] = [];
-  const parsed = ts.createSourceFile("Wallet.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const parsed = ts.createSourceFile("page.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   function visit(node: ts.Node) {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && Object.hasOwn(MINT_ARITY, node.expression.text)) calls.push(node);
     ts.forEachChild(node, visit);
@@ -65,13 +71,14 @@ describe("mint entry points take NAMED options", () => {
     // that is still one named object, and it is what keeps a Privy re-sign and
     // an owner-key re-sign on ONE set of conditions rather than two. What must
     // never come back is a bare positional argument list.
-    const calls = mintCalls(GRANT_PAGE_SRC);
+    const calls = mintCalls(GRANT_HOOK_SRC);
+    assert.equal(mintCalls(GRANT_PAGE_SRC).length, 0, "no drawing mints anything itself");
     assert.ok(calls.length >= 4, `expected every mint call site, found ${calls.length}`);
     for (const call of calls) {
       assert.ok(hasNamedOptions(call), `${call.expression.getText()} must take a named options object, not positional args`);
     }
     // And the hoisted one is a real options object, not something reshaped.
-    const hoistedLiteral = GRANT_PAGE_SRC.slice(GRANT_PAGE_SRC.indexOf("const options = {"));
+    const hoistedLiteral = GRANT_HOOK_SRC.slice(GRANT_HOOK_SRC.indexOf("const options = {"));
     assert.match(hoistedLiteral.slice(0, 900), /onStatus: setStatus/);
     assert.match(hoistedLiteral.slice(0, 900), /hostedAs:/);
   });
@@ -100,20 +107,22 @@ describe("mint entry points take NAMED options", () => {
   it("every call site that can be hosted passes hostedAs BY NAME", () => {
     // No hostedAs means no binding means the server refuses the wallet. Naming
     // it is what makes that impossible to do by accident.
-    const named = (GRANT_PAGE_SRC.match(/hostedAs:/g) ?? []).length;
+    const named = (GRANT_HOOK_SRC.match(/hostedAs:/g) ?? []).length;
     assert.equal(named, 3, "all three mint call sites must pass hostedAs by name");
   });
 
   it("no call site passes an adapter where a wallet belongs", () => {
     // The specific corruption: session.address landing in the adapter slot.
-    assert.ok(
-      !/v4AdapterAddress:\s*session/.test(GRANT_PAGE_SRC),
-      "a session wallet must never be passed as an adapter address",
-    );
-    assert.ok(
-      !/ponsAdapterAddress:\s*session/.test(GRANT_PAGE_SRC),
-      "a session wallet must never be passed as an adapter address",
-    );
+    for (const source of [GRANT_HOOK_SRC, GRANT_PAGE_SRC]) {
+      assert.ok(
+        !/v4AdapterAddress:\s*session/.test(source),
+        "a session wallet must never be passed as an adapter address",
+      );
+      assert.ok(
+        !/ponsAdapterAddress:\s*session/.test(source),
+        "a session wallet must never be passed as an adapter address",
+      );
+    }
   });
 });
 
@@ -190,7 +199,7 @@ describe("the backup gate gets the copy with the key", () => {
     // The renew site branches on which owner can sign — an owner key or a Privy
     // embedded wallet — so the destructure sits above the branch rather than on
     // each arm. Matched on the destructure itself for that reason.
-    const sites = [...GRANT_PAGE_SRC.matchAll(/const \{ ([^}]*) \} =\s*\n?\s*(?:await )?(?:chainId|resignBy|createAgentWallet|restoreAgentWallet|createPrivyOwnedWallet)/g)];
+    const sites = [...GRANT_HOOK_SRC.matchAll(/const \{ ([^}]*) \} =\s*\n?\s*(?:await )?(?:chainId|resignBy|createAgentWallet|restoreAgentWallet|createPrivyOwnedWallet)/g)];
     assert.ok(sites.length >= 3, `expected the mint call sites, found ${sites.length}`);
     for (const [, destructured] of sites) {
       assert.match(destructured, /local:/, "a mint result must be read as the LOCAL copy — it is the one with the key");
@@ -202,14 +211,21 @@ describe("the backup gate gets the copy with the key", () => {
     // And every mint entry point that can be reached from this page is covered
     // by the loop above rather than sneaking in under a name it does not check.
     for (const fn of ["createAgentWallet", "restoreAgentWallet", "createPrivyOwnedWallet"]) {
-      assert.ok(GRANT_PAGE_SRC.includes(`${fn}(`), `${fn} is expected on this page`);
+      assert.ok(GRANT_HOOK_SRC.includes(`${fn}(`), `${fn} is expected on this page`);
     }
   });
 
   it("does not claim an external wallet when a key is simply missing", () => {
     // The old fallback explained the absence with something untrue. If the key
     // cannot be read, the honest move is to say so and warn against funding.
-    assert.ok(!/external wallet — no key stored/.test(GRANT_PAGE_SRC));
-    assert.match(GRANT_PAGE_SRC, /couldn't read your owner key/);
+    for (const said of [GRANT_HOOK_SRC, GRANT_PAGE_SRC, JSON.stringify(MONEY)]) assert.ok(!/external wallet — no key stored/.test(said));
+    assert.match(MONEY.hdKey, /that key isn't in this browser/);
+    assert.match(MONEY.hdKeyNone, /don't put money into this account/);
+    // Said together wherever a missing key is met: before renewing or ending,
+    // and among the keys. Drawn whole in places/money/{permission,account}.test.ts.
+    for (const name of ["hand.tsx", "keys.tsx"]) assert.match(page(name), /\{say\("hdKey"\)\}<\/Say><Why>\{say\("hdKeyNone"\)\}/, name);
+    // And the page that asks somebody to write a key down never does it over an empty line.
+    assert.match(page("own-key.tsx"), /if \(!key\) return <><Say>\{say\("kyGone"\)\}/);
+    assert.match(MONEY.kyGone, /couldn't read your recovery key\. Don't put money into this account, and tell us/);
   });
 });

@@ -801,7 +801,7 @@ export async function restorePaperCheckpoint(child:Db, shared:Db, account:string
      */
     const shares=Object.fromEntries(positions.filter(p=>BigInt(String(p.raw_balance))>0n).map(p=>{
       const symbol=String(p.symbol);
-      return [symbol,{token:String(p.token),shares:Number(p.raw_balance)/1e18}];
+      return [symbol,{token:String(p.token),shares:Number(p.raw_balance)/1e18,unit:multiplierOf(symbol)}];
     }));
     const basis=await shared.prepare(`SELECT symbol,qty_raw,cost_usdg FROM cost_basis WHERE LOWER(agent_id)=LOWER(?) AND mode='paper'`).all(account) as Basis[];
     const peak = await paperPeakBasis(shared, account, Number(mark.epoch));

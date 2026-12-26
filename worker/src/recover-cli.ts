@@ -7,6 +7,7 @@
  *   argv:  <plan|sweep> <destination> [chainId]
  *   env:   MERRYMEN_RECOVER_OWNER_KEY   the owner private key (never logged)
  *          MERRYMEN_RECOVER_EXPECT      optional expected smart-account address
+ *          MERRYMEN_RECOVER_SHOWN       for a sweep: what the owner was shown in the account, a JSON list of names
  *
  * Human progress → stderr (streamed live). One machine result line → stdout:
  *   __RESULT__{json}
@@ -18,6 +19,15 @@ import { resolveConfig } from "./settings";
 import { ownerFromPrivateKey, planRecovery, recoverFunds } from "./recover";
 
 const say = (s: string) => process.stderr.write(`${s}\n`);
+/** The names its owner was shown. Nothing that can be read as a list is an empty one: it only ever keeps ETH back. */
+function names(json: string | undefined): string[] {
+  try {
+    const list: unknown = JSON.parse(json || "[]");
+    return Array.isArray(list) ? list.filter((s): s is string => typeof s === "string") : [];
+  } catch {
+    return [];
+  }
+}
 const emit = (obj: unknown) => process.stdout.write(`__RESULT__${JSON.stringify(obj)}\n`);
 
 async function main() {
@@ -51,6 +61,9 @@ async function main() {
   const cfg = resolveConfig();
   const chain = chainForId(chainId);
   const rpcUrl = chainId === robinhoodChain.id ? cfg.rpcMainnet : cfg.rpcTestnet;
+  // The vault for new coins, by the wallet's own permission, and for a sweep what its owner was shown there (cli/bin.mjs).
+  const shown = (process.env.MERRYMEN_RECOVER_NEW_COINS ?? "").split(",").filter(Boolean);
+  const newCoinVault = purpose === "spot" ? { vault: process.env.MERRYMEN_RECOVER_NEW_COIN_VAULT, factory: process.env.MERRYMEN_RECOVER_NEW_COIN_FACTORY, shown } : undefined;
 
   try {
     if (mode === "plan") {
@@ -61,6 +74,7 @@ async function main() {
         rpcUrl,
         expectedSmartAccount: expect,
         extraTokens: purpose === "spot" ? cfg.customTokens : [],
+        newCoinVault,
       });
       say(`  smart account : ${plan.smartAccount}`);
       say(`  owner EOA     : ${plan.ownerAddress}   ${"<- what MetaMask shows when you import the key"}`);
@@ -76,10 +90,10 @@ async function main() {
         // command that exists to get money out.
         // ACROSS EVERY VAULT. Counting only the primary one is how "this
         // account is empty" gets printed over a full second vault.
-        const heldInVaults = plan.classVaults.reduce((n, v) => n + v.holdings.length, 0);
+        const heldInVaults = plan.classVaults.reduce((n, v) => n + v.holdings.length, 0) + (plan.newCoinVault?.holdings.length ?? 0);
         say(
           heldInVaults
-            ? `  holdings      : none in the account itself — but your class vault${plan.classVaults.length > 1 ? "s hold" : " holds"} ${heldInVaults} token(s), listed below. They are recoverable.`
+            ? `  holdings      : none in the account itself — but your vaults hold ${heldInVaults} token(s), listed below. They are recoverable.`
             : plan.unreadable.length
               ? `  holdings      : none found, but ${plan.unreadable.join(", ")} could not be read — that is NOT a zero balance. Check the RPC and rerun.`
               : "  holdings      : none — this account is empty",
@@ -109,6 +123,13 @@ async function main() {
           if (v.note) say(`    NOTE: ${v.note}`);
         }
       }
+      if (plan.newCoinVault) {
+        say(`  new-coin vault: ${plan.newCoinVault.vault ?? "not found out"}`);
+        for (const h of plan.newCoinVault.holdings) say(`    • ${h.amount} ${h.symbol}${h.note ? `  (${h.note})` : ""}`);
+        if (plan.newCoinVault.holdings.length > 0) say("    these go to your account first, then out with everything else — one command");
+        else if (plan.newCoinVault.vault) say("    (empty)");
+        if (plan.newCoinVault.note) say(`    NOTE: ${plan.newCoinVault.note}`);
+      }
       emit({
         ok: true,
         smartAccount: plan.smartAccount,
@@ -131,6 +152,11 @@ async function main() {
           note: v.note,
           holdings: v.holdings.map((h) => ({ token: h.token, symbol: h.symbol, amount: h.amount })),
         })),
+        newCoinVault: plan.newCoinVault && {
+          vault: plan.newCoinVault.vault,
+          note: plan.newCoinVault.note,
+          holdings: plan.newCoinVault.holdings.map((h) => ({ token: h.address, symbol: h.symbol, amount: h.amount })),
+        },
       });
       process.exit(0);
     }
@@ -153,11 +179,13 @@ async function main() {
       to,
       expectedSmartAccount: expect,
       extraTokens: purpose === "spot" ? cfg.customTokens : [],
+      newCoinVault,
+      shown: names(process.env.MERRYMEN_RECOVER_SHOWN),
     });
     if (!res.txHash) {
       // Three different things reach here and they are NOT the same fact.
       if (res.skipped.length) {
-        say("  nothing moved — every token held here refused to transfer:");
+        say("  nothing moved. What is held here, and why it stayed:");
         for (const sk of res.skipped) say(`    • ${sk.symbol}: ${sk.reason}`);
       } else if (res.unreadable.length) {
         say(`  nothing swept, but ${res.unreadable.join(", ")} could not be read — do not treat this as empty.`);
@@ -168,9 +196,10 @@ async function main() {
       process.exit(0);
     }
     if (res.skipped.length) {
-      say("  left behind (they refused to transfer):");
+      say("  left behind, and why:");
       for (const sk of res.skipped) say(`    • ${sk.symbol}: ${sk.reason}`);
     }
+    if (res.unreadable.length) say(`  could not be read this time, so it was left where it is: ${res.unreadable.join(", ")}. Run this again for it.`);
     if (res.nativeSweptWei > 0n) {
       say(`  ✓ also swept ${(Number(res.nativeSweptWei) / 1e18).toFixed(6)} ETH ` +
           `(${(Number(res.nativeReservedWei) / 1e18).toFixed(6)} left to pay for this op)`);
@@ -184,6 +213,8 @@ async function main() {
       balances: res.balances.map((b) => ({ symbol: b.symbol, amount: b.amount })),
       nativeSweptWei: res.nativeSweptWei.toString(),
       nativeReservedWei: res.nativeReservedWei.toString(),
+      skipped: res.skipped,
+      unreadable: res.unreadable,
     });
     process.exit(0);
   } catch (e) {

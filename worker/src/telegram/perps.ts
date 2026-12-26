@@ -20,7 +20,7 @@ export interface TelegramPerpsPort {
 }
 
 export const PERPS_OWNER_ONLY = "Only my linked owner can read or close their practice perpetuals in a private DM. Nothing was sent.";
-export const PERPS_UNREAD = "⚠️ Your practice perpetual book could not be read. Its positions are unknown, not zero. Check the Perps desk.";
+export const PERPS_UNREAD = "⚠️ Your practice perpetual book could not be read. Its positions are unknown, not zero. Check the Perps page.";
 export const PERPS_ABSENT = "No Perps wallet is set up for this login. Paper perpetuals have a separate wallet and book from Spot.";
 
 export function perpMoney(raw: string | null): string {
@@ -40,7 +40,7 @@ export function formatPerps(snapshot: TelegramPerpsSnapshot, nowSec = Math.floor
   const stale = r.venueReadAt !== null && (r.venueReadAt > nowSec * 1000 || nowSec * 1000 - r.venueReadAt > 120_000);
   if (unread) lines.push("⚠️ The current practice book could not be read; positions and balances are unknown.");
   else if (stale) lines.push("⚠️ This is an older or unverified reading; positions may have changed.");
-  if (snapshot.grantExpiresAt !== null && snapshot.grantExpiresAt <= nowSec) lines.push("⚠️ The Perps permission has expired. Renew it on the Perps desk; do not assume the protective loop is running.");
+  if (snapshot.grantExpiresAt !== null && snapshot.grantExpiresAt <= nowSec) lines.push("⚠️ The Perps permission has expired. Renew it on the Perps page; do not assume the protective loop is running.");
   if (r.blocker) {
     const why = perpsBlockerText(r.blocker);
     lines.push(esc(why.what + (why.remedy ? ` ${why.remedy}` : "")));
@@ -88,28 +88,28 @@ export async function requestPerpsExit(port: TelegramPerpsPort, input: Parameter
     return "That practice exit has no current Telegram request to act on. Ask again in your private DM; nothing was sent.";
   }
   try { return await port.exit(input); }
-  catch { return "The practice exit could not be confirmed. Check the Perps desk before asking again; it may already be queued."; }
+  catch { return "The practice exit could not be confirmed. Check the Perps page before asking again; it may already be queued."; }
 }
 
 export function perpsAttention(snapshot: TelegramPerpsSnapshot, nowSec: number): string[] {
   if (snapshot.state === "absent") return [];
-  if (snapshot.state !== "ready") return ["The practice perpetual book could not be read. Positions are unknown, not zero. Check the Perps desk."];
+  if (snapshot.state !== "ready") return ["The practice perpetual book could not be read. Positions are unknown, not zero. Check the Perps page."];
   const lines: string[] = [];
   if (Number.isSafeInteger(snapshot.grantExpiresAt)) {
-    if (snapshot.grantExpiresAt! <= nowSec) lines.push("The Perps permission has expired. Renew it on the Perps desk; do not assume the protective loop is running.");
+    if (snapshot.grantExpiresAt! <= nowSec) lines.push("The Perps permission has expired. Renew it on the Perps page; do not assume the protective loop is running.");
     else if (snapshot.grantExpiresAt! - nowSec <= RENEW_SOON_DAYS * 86_400) {
       // The same three-day window as every Spot reminder (core RENEW_SOON_DAYS).
       const left = snapshot.grantExpiresAt! - nowSec;
       const when = left > 48 * 3_600 ? `in about ${Math.ceil(left / 86_400)} days` : left > 3_600 ? `in about ${Math.ceil(left / 3_600)} hours` : "within the hour";
-      lines.push(`The Perps permission runs out ${when}. Review renewal on the Perps desk.`);
+      lines.push(`The Perps permission runs out ${when}. Review renewal on the Perps page.`);
     }
   }
   const r = parsePerpsReport(snapshot.report);
   if (!r || r.mode === "live" || r.accountIndex !== null || r.venueReadAt === null || r.collateralMicro === null) {
-    return [...lines, "The practice perpetual book could not be read. Positions are unknown, not zero. Check the Perps desk."];
+    return [...lines, "The practice perpetual book could not be read. Positions are unknown, not zero. Check the Perps page."];
   }
-  if (r.venueReadAt > nowSec * 1000 || nowSec * 1000 - r.venueReadAt > 120_000) lines.push("The practice book's latest reading is old or unverified. Its positions may have changed; check the Perps desk.");
-  if (r.stopsMissing > 0) lines.push(`${r.stopsMissing} practice position(s) have no protective stop seen resting at the last reading. Check the Perps desk.`);
+  if (r.venueReadAt > nowSec * 1000 || nowSec * 1000 - r.venueReadAt > 120_000) lines.push("The practice book's latest reading is old or unverified. Its positions may have changed; check the Perps page.");
+  if (r.stopsMissing > 0) lines.push(`${r.stopsMissing} practice position(s) have no protective stop seen resting at the last reading. Check the Perps page.`);
   if (r.blocker) { const b = perpsBlockerText(r.blocker); lines.push(b.what + (b.remedy ? ` ${b.remedy}` : "")); }
   if (r.entriesHalted) lines.push("Close all has halted new practice entries. Only a practice reset clears that halt.");
   return lines;

@@ -6,7 +6,7 @@
  * class trade arrived with action null, the desk kept only buys and sells, and
  * Shogun's CASHCAT and CHUMP round trips read "Trades · 0". The chat tape sent
  * the model action null and symbol null, so "what did you just buy?" had no
- * answer in it, and spentToday never counted a memecoin fill.
+ * answer in it, and the day's spending never counted a memecoin fill.
  *
  * Driven end to end through the two pieces that were wrong: the ledger read the
  * route now uses, and the terminal's mapping of its rows.
@@ -19,9 +19,9 @@ import { STOCK_TOKENS } from "../../../packages/core/src/tokens";
 import { fmtEpoch } from "./ledger";
 import { countLandedOps, readDeskTrades } from "./desk-trades";
 import { mineOf } from "../terminal/live";
-import { positionsOf, spentToday } from "../terminal/account";
+import { positionsOf } from "../terminal/account";
+import { readOwnerFeed, spentToday } from "../world/logic/owner-feed";
 
-// Local noon today, so every row below falls in the same local day spentToday counts.
 const NOW = Math.floor(new Date().setHours(12, 0, 0, 0) / 1000);
 const WEEK = 7 * 86_400;
 
@@ -90,9 +90,11 @@ describe("the owner's desk and chat see every trade the agent made", () => {
       assert.equal(cashcat.reason, "volume doubled on the curve", "the desk shows why, not 'No explanation available.'");
       const refused = trades.find((m) => m.symbol === "CHUMP")!;
       assert.equal(refused.outcomeText !== null && refused.outcomeText !== undefined, true, "and what the wall refused");
-      // The ledger's figures, landed only: 5 + 6 + the stock buy's 4. The
-      // refused 50 moved nothing.
-      assert.equal(spentToday(mine as never, NOW * 1000), 15);
+      // What the belt on Money says the day has used, where the server sends no
+      // figure of its own: the memecoin buy's 5 and the stock buy's 4. The sale
+      // brought money back, and the refused 50 moved nothing.
+      const feed = readOwnerFeed({ trades: rows.map((r) => ({ ...r, created_at: fmtEpoch(r.created_at) })) });
+      assert.deepEqual(spentToday(feed, NOW * 1000), { usdg: 9, atLeast: false });
     } finally {
       raw.close();
     }

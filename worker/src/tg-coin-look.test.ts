@@ -1256,7 +1256,7 @@ describe("index.ts wires the seams in the order that makes them safe", () => {
   it("the group-entry claim comes before the energy claim and before any decision row", () => {
     const group = LOOP.indexOf("const groupEntry = entry ? tgClaimGroupEntry(intent) : null;");
     const skip = LOOP.indexOf("if (groupEntry?.group && !groupEntry.ok) continue;");
-    const energy = LOOP.indexOf("const energyClaim = entry ? await claimEntry() : null;");
+    const energy = LOOP.indexOf("const energyClaim = entry ? await claimBuy() : null;");
     const decided = LOOP.indexOf("await ensureDecision(");
     assert.ok(loopAt > 0 && group > 0 && skip > group && energy > skip && decided > energy);
   });
@@ -1269,7 +1269,7 @@ describe("index.ts wires the seams in the order that makes them safe", () => {
   });
 
   it("the nomination only reorders the review, and the Brain's input is any tape coin's", () => {
-    assert.match(CODE, /trenchBrain\.candidate\(trenchEligible\.filter\([^\n]*\), tgBook\.priority\(\), cfg\.discoveryFocus\);/);
+    assert.match(CODE, /trenchBrain\.candidate\(trenchEligible\.filter\([^\n]*\), tgBook\.priority\(\), cfg\.discoveryFocus,\s+saving \? [^\n]*\);/);
     const inputsAt = CODE.indexOf("const inputs: ShadowInputs = {");
     const launchAt = CODE.indexOf("trenchBrain.launch(trenchContext, inputs");
     assert.ok(inputsAt > 0 && launchAt > inputsAt);
@@ -1300,7 +1300,7 @@ describe("index.ts wires the seams in the order that makes them safe", () => {
     // early path (a follow nomination): the regular autonomous list is built
     // by regularEntryPools, which drops early pools, and the paper list drops
     // verify-only coins. They earn no review slot or ceiling by themselves.
-    assert.match(refresh, /discoverTrencherUniverse\(mainnetClient\(\),\s*current\.grant,\s*freshTrenchTape\(\),\s*\{\s*nominated:\s*new Set\(tgNominated\),\s*cache:\s*poolCache(?:,\s*early:\s*(?:earlyBook\.addresses\(\)|earlyDiscoverySet\(\)))?,\s*focus:\s*cfg\.discoveryFocus\s*\}\)/);
+    assert.match(refresh, /discoverTrencherUniverse\(mainnetClient\(\),\s*current\.grant,\s*freshTrenchTape\(\),\s*\{\s*nominated:\s*new Set\(tgNominated\),\s*cache:\s*poolCache(?:,\s*early:\s*(?:earlyBook\.addresses\(\)|earlyDiscoverySet\(\)))?,\s*focus:\s*cfg\.discoveryFocus(?:,\s*thrift:\s*[^\n]*\.rules : null)?\s*\}\)/);
     assert.match(refresh, /autoTrenchContext === context && trenchPoolCache === poolCache && active/,
       "a result from an old grant or connection cannot replace the current discovery");
   });

@@ -30,6 +30,7 @@ import { NextResponse } from "next/server";
 import { createPublicClient, http, recoverMessageAddress } from "viem";
 import { consumeChallengeNonce, issueChallengeNonce, requestOrigin } from "@/lib/auth";
 import { deriveKernelAccountAddress } from "@/lib/derive-account";
+import { newCoinVaultOf } from "@/lib/new-coin-vault";
 import { mintTicket, recoveryChallengeMessage, TICKET_TTL_MS } from "@/lib/recovery-ticket";
 import {
   isHostedMode,
@@ -143,6 +144,10 @@ export async function POST(req: Request) {
    * nicety, it is what stops a blinking v1 read from hiding a live v2 vault.
    */
   const classVaults: `0x${string}`[] = [];
+  // AND THE VAULT FOR NEW COINS, by the same rules: decided here, from the
+  // permission we hold for this account or from the factory, and a failure names
+  // none. A Perps wallet never has one. Asked beside the class vaults, not after them.
+  const newCoins = wallet === "spot" ? newCoinVaultOf(smartAccount, { chainId, hosted: isHostedMode() }).catch(() => null) : null;
   const chain = chainId === robinhoodChain.id ? robinhoodChain : robinhoodTestnet;
   for (const factory of [PONS_CLASS_VAULT_FACTORY_V2[chainId], PONS_CLASS_VAULT_FACTORY[chainId]]) {
     if (!factory) continue;
@@ -157,6 +162,8 @@ export async function POST(req: Request) {
     }
   }
 
+  const newCoinVault = await newCoins;
+
   // SET AS A COOKIE, not returned for the client to attach.
   //
   // The relay is reached through viem's own http transport inside
@@ -169,7 +176,7 @@ export async function POST(req: Request) {
   // so no other site can cause it to be sent; and short-lived by the ticket's
   // own expiry, which is what actually bounds it.
   const res = NextResponse.json({ smartAccount, expiresInMs: TICKET_TTL_MS }, { headers: NO_STORE_HEADERS });
-  res.cookies.set("merrymen_recovery", mintTicket({ smartAccount, chainId, classVaults, purpose: wallet }), {
+  res.cookies.set("merrymen_recovery", mintTicket({ smartAccount, chainId, classVaults, purpose: wallet, ...(newCoinVault ? { newCoinVault } : {}) }), {
     httpOnly: true,
     // An owner's own dashboard is plain http on their own machine, where not
     // every browser keeps a Secure cookie.

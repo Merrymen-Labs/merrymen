@@ -454,7 +454,7 @@ describe("executeCommand — code disposes", () => {
     // so. The server says it with a ✅ once it is.
     assert.doesNotMatch(done, /destroyed|archived|revoked/);
     assert.match(done, /deleting your stored grant now; you'll get a ✅/);
-    assert.match(done, /No ✅ within a few minutes\? Revoke it in the dashboard/);
+    assert.match(done, /No ✅ within a few minutes\? End it yourself: open https?:\/\/\S+\/grant#permission-security/);
   });
 
   it("a hosted kill whose ✅ has no chat to go to promises none, and says how to check instead", () => {
@@ -462,7 +462,7 @@ describe("executeCommand — code disposes", () => {
     const now = Date.UTC(2026, 11, 24) / 1000;
     const done = killDoneText(withoutConfirmation(queued, [777], { ownerId: 555, linkedAt: now }));
     assert.match(done, /deleting your stored grant now\. No ✅ will follow: it goes to the chat that first linked this bot, which is no longer on your list\./);
-    assert.match(done, /If a permission is still there, revoke it: Me → Wallet &amp; permissions → discard &amp; start over/);
+    assert.match(done, /If a permission is still there, end it yourself: open https?:\/\/\S+\/grant#permission-security and press “Discard &amp; start over”/);
     assert.doesNotMatch(done, /you'll get a ✅/);
     // Nobody first linked it, as far as this bot knows: no chat either.
     assert.equal(withoutConfirmation(queued, [777], { ownerId: null, linkedAt: null }).confirmed, false);
@@ -477,7 +477,7 @@ describe("executeCommand — code disposes", () => {
     await executeCommand({ kind: "kill" }, d);
     const done = await executeCommand({ kind: "confirm" }, d);
     assert.match(done, /only half done/);
-    assert.match(done, /Wallet &amp; permissions → discard &amp; start over/);
+    assert.match(done, /End it yourself now: open https?:\/\/\S+\/grant#permission-security and press “Discard &amp; start over”/);
   });
 
   it("kill is refused at confirm time if control was turned off in between", async () => {

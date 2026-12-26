@@ -4,11 +4,17 @@ import { chartWindows, defaultWindow, growthWindow, thesisOfHow, type ChartWindo
 import { STOCK_TOKENS } from '../../packages/core/src/tokens';
 import { commandFor, commandPayload, isComplete, type CommandArg } from '../../web/src/lib/chat-commands';
 import { seedSources, withRead, liveOf, mineOf } from '../../web/src/terminal/live';
-import { positionsOf, spentToday } from '../../web/src/terminal/account';
+import { positionsOf } from '../../web/src/terminal/account';
 import { telegramRow, trencherRow } from '../../web/src/terminal/agent-status';
 import { resignPromptApplies } from '../../web/src/terminal/resign-prompt-state';
 import { setupStep } from '../../web/src/lib/can-start';
 import { approvable, bookBox, headline, TERMINAL } from '../../web/src/app/connect/approve/[id]/approve-view';
+
+/** Dollars traded since this phone's midnight. Only what landed counts: an unconfirmed trade is not spent yet. */
+function spentToday(moves: { action?: string | null; outcome?: string | null; at?: number | null; sizeUsdg?: number | null }[], now: number): number {
+  const start = new Date(now).setHours(0, 0, 0, 0);
+  return moves.reduce((sum, m) => ((m.action === 'buy' || m.action === 'sell') && m.outcome === 'landed' && m.at != null && m.at * 1000 >= start && m.at * 1000 <= now ? sum + Math.max(0, m.sizeUsdg ?? 0) : sum), 0);
+}
 
 export function overview(json: string): string {
   const { feed, now } = JSON.parse(json);
@@ -16,7 +22,7 @@ export function overview(json: string): string {
   const mine = mineOf(feed, []);
   // The shared tape calls a completed paper fill "landed" too. Its paper
   // flag must be checked separately before comparing usage with a real cap.
-  return JSON.stringify(mine ? { ...mine, positions: positionsOf(mine), spent: spentToday({ ...mine, moves: mine.moves.filter(move => !move.paper) }, now) } : null);
+  return JSON.stringify(mine ? { ...mine, positions: positionsOf(mine), spent: spentToday(mine.moves.filter(move => !move.paper), now) } : null);
 }
 
 export function connections(json: string): string {

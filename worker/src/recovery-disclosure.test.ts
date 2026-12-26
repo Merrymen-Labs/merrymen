@@ -4,9 +4,9 @@
  * The recovery ENGINE has swept the class vault since `recover.ts:591-638`, and
  * `class-owner-recovery.test.ts` pins that. But that file reads `recover.ts` and
  * `recover-cli.ts` — the engine and its JSON wire — and neither is a surface a
- * human ever looks at. The two that are, `cli/bin.mjs` and `RecoverPanel.tsx`,
- * were never asserted on at all, and both were wrong in the same way: they
- * built their disclosure from `balances` alone.
+ * human ever looks at. The two that are, `cli/bin.mjs` and the web app's page for
+ * taking money out, were never asserted on at all, and both were wrong in the
+ * same way: they built their disclosure from `balances` alone.
  *
  * `balances` is what the ACCOUNT holds. A class position lives in a separate
  * PonsClassVault contract, so it is in no entry.
@@ -20,13 +20,13 @@
  * had the account held no USDG — the ordinary case for a book that is purely
  * class positions — `cli/bin.mjs` would have returned "nothing to recover"
  * BEFORE the prompt, making recovery unreachable for exactly the positions the
- * vault exists to hold. `RecoverPanel.tsx` printed "This account is empty".
+ * vault exists to hold. The page printed "This account is empty".
  *
  * These are source-read assertions, in the idiom of
  * `app/settings/honesty.test.ts`: what is being pinned is that these files ASK
- * for the vault at all. Rendering the panel would prove nothing about a
- * `window.confirm` string, and `cli/bin.mjs` is an interactive prompt around a
- * child process.
+ * for the vault at all; `cli/bin.mjs` is an interactive prompt around a child
+ * process. The page itself is drawn with this very account, down to the last
+ * digit, in web/src/world/places/money/out.test.ts.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -36,8 +36,12 @@ import { describe, it } from "node:test";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BIN = readFileSync(path.join(__dirname, "..", "..", "cli", "bin.mjs"), "utf8");
-const PANEL = readFileSync(
-  path.join(__dirname, "..", "..", "web", "src", "components", "RecoverPanel.tsx"),
+const page = (file: string) => readFileSync(path.join(__dirname, "..", "..", "web", "src", "world", "places", "money", file), "utf8");
+/** What is in the account and what lies apart from it, put together once; the list that shows it; the paper before the bow; and the words of both. */
+const BAG = page("bag.ts"), LIST = page("out-bag.tsx"), PAPER = page("out-say.tsx"), WORDS = page("words.ts");
+/** What the page knows and asks before a press; the page itself only draws it. */
+const LOGIC = readFileSync(
+  path.join(__dirname, "..", "..", "web", "src", "world", "logic", "useRecover.ts"),
   "utf8",
 );
 
@@ -48,7 +52,7 @@ const PANEL = readFileSync(
  */
 const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
 const BIN_CODE = code(BIN);
-const PANEL_CODE = code(PANEL);
+const LOGIC_CODE = code(LOGIC);
 
 describe("the CLI prompt discloses the class vault", () => {
   it("reads the holdings off the plan at all", () => {
@@ -78,14 +82,14 @@ describe("the CLI prompt discloses the class vault", () => {
   });
 
   it("the success receipt names everything that moved, vault included", () => {
-    // `list` is reused for the "recovered." line. Built from `balances` alone it
-    // would confirm a sweep of the account while the vault's coins had also
-    // gone, which is the same defect one step later.
-    assert.match(
-      BIN_CODE,
-      /const list = \[\.\.\.classParts, \.\.\.accountParts\]/,
-      "the receipt must include the class holdings",
-    );
+    // The "recovered." line is what the chain carried out, which the engine
+    // sends back: every row of the last operation, and a vault's coins became
+    // such rows when they were brought into the account. The look from before
+    // the sweep would also name what stayed behind.
+    assert.match(BIN_CODE, /const \{ went, stayed \} = settled\(done\.result\)/);
+    assert.match(BIN_CODE, /bold\("recovered\."\)\} \$\{went\}/);
+    assert.doesNotMatch(BIN_CODE, /const list = \[\.\.\.classParts/, "the plan is no receipt");
+    assert.match(readFileSync(new URL("./recover.ts", import.meta.url), "utf8"), /balances: movable,/, "and the engine sends back what moved");
   });
 
   it("the old flattened one-liner is gone", () => {
@@ -98,41 +102,48 @@ describe("the CLI prompt discloses the class vault", () => {
   });
 });
 
-describe("the hosted panel discloses the class vault", () => {
+describe("the web app's page discloses the class vault", () => {
   it("reads the holdings and the vault address", () => {
-    assert.match(PANEL_CODE, /classHoldings/, "the panel must ask for the vault's contents");
-    assert.match(PANEL_CODE, /classVault/, "and for the vault address");
+    assert.match(LOGIC_CODE, /classHoldings/, "the page must ask for the vault's contents");
+    assert.match(LOGIC_CODE, /classVault/, "and for the vault address");
+    assert.match(code(BAG), /\bvault = things\(r\.classHoldings\), fresh = things\(r\.newCoinVault\?\.holdings \?\? \[\]\)/, "and what is found in either vault is kept apart from what the account holds");
+    assert.match(code(BAG), /\bgoes: things\(r\.balances\), vault, fresh,/);
   });
 
   it("cannot call an account with a funded vault 'empty' — nor 'blind'", () => {
     // Two claims, both of which were made from `balances` alone. `blind` matters
     // as much as `empty`: an unreadable label plus a readable vault is not
     // "nothing found".
-    const emptyLine = /const empty = known && balances\.length === 0 && classHoldings\.length === 0/;
-    const blindLine = /const blind = known && balances\.length === 0 && classHoldings\.length === 0/;
-    assert.match(PANEL_CODE, emptyLine, "empty must count the vault");
-    assert.match(PANEL_CODE, blindLine, "and so must blind");
+    // Both ask one question, and it counts both vaults.
+    assert.match(LOGIC_CODE, /const nothing = balances\.length === 0 && classHoldings\.length === 0 && newCoins\.length === 0;/, "what lies in either vault is something");
+    assert.match(LOGIC_CODE, /const empty = known && nothing\b/, "empty must count the vault");
+    assert.match(LOGIC_CODE, /const blind = known && nothing\b/, "and so must blind");
   });
 
-  it("puts the three headings in the confirm dialog, not a flat list", () => {
-    assert.match(PANEL_CODE, /"CLASS VAULT"/, "the vault must be named in the dialog");
-    assert.match(PANEL_CODE, /SMART ACCOUNT \$\{smartAccount/, "and the account");
-    assert.match(PANEL_CODE, /"DESTINATION"/, "and the destination");
+  it("puts the three headings in the question, not a flat list", () => {
+    assert.match(LOGIC_CODE, /"CLASS VAULT"/, "the vault must be named in the question");
+    assert.match(LOGIC_CODE, /SMART ACCOUNT \$\{smartAccount/, "and the account");
+    assert.match(LOGIC_CODE, /"DESTINATION"/, "and the destination");
   });
 
-  it("renders the vault's holdings on screen, keyed by token not symbol", () => {
+  it("shows the vault's holdings in the list and again on the paper before the bow, keyed by token not symbol", () => {
     // A class token's symbol is frequently unreadable and falls back to a short
     // address, which is not unique — two such holdings would collide on a
     // symbol key and React would drop one.
-    assert.match(PANEL_CODE, /classHoldings\.map\(\(h\)/, "the holdings must be rendered");
-    assert.match(PANEL_CODE, /key=\{h\.token\}/, "keyed by token, which is unique");
+    assert.match(code(LIST), /\{bag\.vault\.map\(row\)\}/, "the holdings must be in the list");
+    assert.match(code(PAPER), /<Things list=\{bag\.vault\} \/>/, "and on the paper");
+    assert.match(code(BAG), /const address = b\.token \?\? b\.address/, "known by its token, which is unique");
+    assert.match(code(BAG), /return \{ key: address \?\?/, "and that is the key");
+    for (const source of [LIST, PAPER]) assert.match(code(source), /key=\{t\.key\}/, "in both");
   });
 
-  it("says the vault is a separate contract, because that is why it needs saying", () => {
-    assert.match(
-      PANEL_CODE,
-      /Held in a separate contract, not in the account/,
-      "an owner must be told why this money was not in the balance list",
-    );
+  it("says the vault is a separate one, because that is why it needs saying", () => {
+    // An owner must be told why this money was not in the balance list, beside the list and on the paper.
+    assert.match(WORDS, /\bvaultSay: "In a separate vault of yours"/);
+    assert.match(WORDS, /\bvaultWhy: "It is emptied into the account first\. That makes two transactions\."/);
+    assert.match(WORDS, /\bvaultsWhy: "What lies in a vault goes into the account first\. That makes \{n\} transactions\."/);
+    assert.match(code(LIST), /say\("vaultSay"\)[\s\S]*bag\.vault\.map\(row\)[\s\S]*bag\.steps > 1 && <Why quiet>\{say\(bag\.steps === 2 \? "vaultWhy" : "vaultsWhy", \{ n: bag\.steps \}\)\}/);
+    assert.match(code(PAPER), /say\("fromVault"\)[\s\S]*<Things list=\{bag\.vault\} \/>[\s\S]*bag\.steps > 1 && <p className="mny-stay">\{say\("vaultsWhy", \{ n: bag\.steps \}\)\}/);
+    assert.match(code(BAG), /\bsteps: stepsOut\(vault\.length, fresh\.length\)/);
   });
 });

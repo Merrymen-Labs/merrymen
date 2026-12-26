@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { translate, translatedNamespaces } from "./i18n";
@@ -162,6 +162,13 @@ describe("values go into sentences, never onto the end of them", () => {
 });
 
 describe("the catalogues on disk", () => {
+  it("NO PAGE OF THE WEB LOADS THEM: whoever opens one gets the words of that page, in one language", () => {
+    const src = new URL("../", import.meta.url), all = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
+    const loads = (f: string) => /(?:from|import\()\s*"[^"]*\/(?:i18n|messages(?:\/[^"]*)?)"/.test(readFileSync(new URL(f, src), "utf8"));
+    assert.ok(all.length > 500 && loads("lib/i18n.tsx"), "the look itself works");
+    assert.deepEqual(all.filter((f) => loads(f) && f !== "lib/i18n.tsx" && !f.startsWith("lib/messages/")), []);
+  });
+
   it("every shipped locale has a file, even an empty one", () => {
     for (const { tag } of SUPPORTED) {
       if (tag === DEFAULT_LOCALE) continue;
@@ -239,23 +246,18 @@ describe("a namespace does not ship until its SCREEN is extracted", () => {
   });
 });
 
-describe("the tour has no English left in it", () => {
-  const SRC = readFileSync(new URL("../terminal/FirstVisit.tsx", import.meta.url), "utf8");
-
+describe("the stops of the iPhone app's tour", () => {
   it("EVERY STOP NAMES A KEY THAT EXISTS", () => {
-    const keys = [...SRC.matchAll(/(?:titleKey|copyKey): "([^"]+)"/g)].map((m) => m[1]!);
-    assert.ok(keys.length >= 50, `expected both keys on every stop, found ${keys.length}`);
-    for (const k of keys) assert.ok(k in EN, `${k} is used by a stop and missing from en.ts`);
-  });
-
-  it("and the card's own controls are keyed too", () => {
-    // The way OUT of the tour matters most. A reader who cannot read the card
-    // needs "Skip" in their language more than they need any of the stops.
-    for (const key of ["tour.skip", "tour.next", "tour.finish", "tour.back", "tour.topics"]) {
-      assert.ok(SRC.includes(`t("${key}")`), `${key} is in the catalogue but not used`);
-    }
-    for (const english of ["Skip tour", ">Topics<", "Show me around"]) {
-      assert.ok(!SRC.includes(english), `"${english}" is still hardcoded`);
+    // That app is made from this catalogue and builds its keys out of numbers, so
+    // no compiler would miss one. What the web's own tour shows, and that none of
+    // it is English for good, is world/words.test.ts.
+    const src = readFileSync(new URL("../../../ios-native/Sources/TourOverlay.swift", import.meta.url), "utf8");
+    assert.match(src, /"tour\.stop\\\(String\(format: "%02d", index \+ 1\)\)\.\\\(part\)"/, "the app still builds them this way");
+    const stops = [...src.matchAll(/ForEach\(0\.\.<(\d+)/g)].map((m) => Number(m[1]));
+    assert.deepEqual(stops, [26], "one list of all its stops");
+    for (let i = 1; i <= stops[0]!; i++) for (const part of ["title", "copy"]) {
+      const k = `tour.stop${String(i).padStart(2, "0")}.${part}`;
+      assert.ok(k in EN, `${k} is used by a stop and missing from en.ts`);
     }
   });
 });

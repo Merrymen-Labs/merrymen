@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { MerrymenSettings } from "../../packages/core/src/index";
@@ -55,6 +55,19 @@ describe("FileSettingsStore", () => {
     assert.equal((await store.get(ALICE))!.strategy, "trencher");
     assert.equal((await store.get(BOB))!.strategy, "weekend-gap");
     assert.deepEqual((await store.listTenants()).sort(), [ALICE, BOB].sort());
+  });
+
+  it("reads many at once: nothing stored is null, and what will not open is missing, never null", async () => {
+    const CAROL = "0x00000000000000000000000000000000000000c3" as const, DAVE = "0x00000000000000000000000000000000000000d4" as const;
+    await store.put(ALICE, { strategy: "trencher" });
+    await store.put(BOB, { publicBook: true });
+    writeFileSync(path.join(HOME, "tenant-settings", `${CAROL}.json`), "{ torn");
+    const got = await store.getMany([ALICE, BOB.toUpperCase().replace("0X", "0x") as typeof BOB, BOB, CAROL, DAVE]);
+    assert.deepEqual([...got.keys()].sort(), [ALICE, BOB, DAVE]);
+    assert.equal(got.get(ALICE)!.strategy, "trencher");
+    assert.equal(got.get(BOB)!.publicBook, true);
+    assert.equal(got.get(DAVE), null);
+    rmSync(path.join(HOME, "tenant-settings", `${CAROL}.json`));
   });
 
   it("remove forgets exactly one tenant; get on unknown is null", async () => {

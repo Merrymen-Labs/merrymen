@@ -3,7 +3,19 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { confirmKeyboard, mintNonce, parseConfirmData } from "./buttons";
+import { DASHBOARD_ONLY } from "./setting-spec";
 import { appliedText, proposeSettingChange, resolveSettingName, settingsListText, type ProposalContext } from "./settings-chat";
+
+/**
+ * What the page calls its things, its lines and its switches. The replies below
+ * are held against these and not against a copy, so that a reply and the page
+ * can't come to have two names for one switch again. Reached by names put
+ * together here, so that the worker's type check does not walk into the web
+ * app's drawings.
+ */
+const page = (file: string) => import(new URL(`../../../web/src/world/places/settings/${file}`, import.meta.url).href);
+const { SETTINGS: PAGE } = (await page("words.ts")) as { SETTINGS: Record<string, string> };
+const { openOf } = (await page("table.ts")) as { openOf: (hash: string) => { thing: string; line: string | null } };
 
 const ctx: ProposalContext = {
   current: { buyPerTickUsdg: 25, strategistStopLossBps: 0, telegramNotifyEnabled: true, strategy: "trencher", assetMode: "all", basketSymbols: ["QQQ"] },
@@ -40,23 +52,24 @@ describe("proposeSettingChange — a question, never a change", () => {
     }
   });
 
-  it("the step to real money is dashboard-only, with a Settings button", () => {
-    const p = proposeSettingChange("liveTrading", "on", ctx);
+  it("the step to real money is taken on the page only, and named there, with a Settings button", () => {
+    const p = proposeSettingChange("liveTrading", "on", ctx) as { kind: string; button?: string; text: string };
     assert.equal(p.kind, "reply");
-    assert.equal((p as { button?: string }).button, "dashboard");
-    assert.match((p as { text: string }).text, /dashboard/);
+    assert.equal(p.button, "dashboard");
+    assert.match(p.text, /only done in the app/);
+    assert.ok(p.text.includes(`Settings → ${PAGE.real} → “${PAGE.real_on}”`), p.text);
   });
 
   it("posting on X is dashboard-only: the warning naming the X account is shown there, never in a chat", () => {
     const text =
-      "I can't turn posting on X on or off from chat. That's done only in Settings → Posting on X, on the dashboard or in the app, where you can also skip a post before it goes out. On the dashboard you can also choose what it posts there: the coins it buys, passing thoughts, and how many a day.";
+      `I can't turn posting on X on or off from chat. That's done only in the app: Settings → ${PAGE.birdsShort} → “${PAGE.xposting_n}”, where you can also skip a post before it goes out. There you also choose what it posts: the coins it buys, passing thoughts, and how many a day.`;
     for (const [setting, value] of [["xPosting", "on"], ["post on X", "yes"], ["twitter", "on"], ["tweets", "off"], ["posting on x", "off"], ["posting on x", ""], ["X settings", "change"]] as const) {
       const p = proposeSettingChange(setting, value, ctx);
       assert.deepEqual(p, { kind: "reply", text, button: "dashboard", anchor: "x-posting" }, setting);
     }
   });
 
-  it("the X reply answers an owner trying to STOP posting too: off as well as on, the app as well as the dashboard", () => {
+  it("the X reply answers an owner trying to STOP posting too: off as well as on, and where that is done", () => {
     // The owner most likely to type "tweets off" is one whose Merryman just
     // posted something they did not like; a reply that only says how posting
     // is switched ON reads as if the command worked, or as if it was off.
@@ -64,7 +77,7 @@ describe("proposeSettingChange — a question, never a change", () => {
     assert.equal(p.kind, "reply");
     assert.match(p.text, /\bon or off\b/);
     assert.match(p.text, /can't .* from chat/);
-    assert.match(p.text, /dashboard/);
+    assert.match(p.text, /skip a post before it goes out/);
     assert.match(p.text, /\bapp\b/);
   });
 
@@ -73,7 +86,7 @@ describe("proposeSettingChange — a question, never a change", () => {
     // post" is the switch a group's coin nominations come through — so none of
     // the three is changed by text (docs/tg-groups.md "Settings").
     const text =
-      "Telegram groups are switched in Settings → Telegram on the dashboard (or Settings in the app): whether I hang out in groups, whether I look at coins people post there, and how chatty I am. Anyone in a group can talk to me, so none of that changes by text.";
+      `Telegram groups are switched only in the app, in Settings → ${PAGE.birdsShort}: whether I hang out in groups, whether I look at coins people post there, and how chatty I am. Anyone in a group can talk to me, so none of that changes by text.`;
     for (const [setting, value] of [
       ["telegramGroups", "off"],
       ["group chats", "off"],
@@ -193,16 +206,19 @@ describe("launchpad buying — where it is, by every name it goes by", () => {
 
   it("names the place on the page, the switch's own label, and what else must be set", () => {
     const p = proposeSettingChange("launchpad buying", "on", ctx) as { text: string };
-    assert.match(p.text, /Settings → Custom tokens &amp; discovery/, "escaped for Telegram HTML");
-    assert.doesNotMatch(p.text, /& /, "no bare ampersand, which Telegram refuses");
-    assert.match(p.text, /"launchpad buying \(class route\)"/);
+    assert.ok(p.text.includes(`Settings → ${PAGE.coins} → “${PAGE.launches_n}”`), p.text);
     assert.match(p.text, /button below opens it/);
-    assert.match(p.text, /scout mode on/);
-    assert.match(p.text, /max per token/);
-    assert.match(p.text, /live trading on/);
-    assert.match(p.text, /Class vault factory contract/);
-    assert.match(p.text, /Advanced settings → Connections/);
+    assert.ok(p.text.includes(`“${PAGE.scout_n}” on (just above it), with its budget and its most for one coin`), p.text);
+    assert.ok(p.text.includes(`“${PAGE.real_on}” on`), p.text);
+    assert.ok(p.text.includes(`“${PAGE.vault_n}” in Settings → ${PAGE.box}`), p.text);
     assert.match(p.text, /re-signed/);
+  });
+
+  it("no reply carries a sign that Telegram refuses a message for", () => {
+    for (const key of Object.keys(DASHBOARD_ONLY)) {
+      const p = proposeSettingChange(key, "on", ctx) as { text: string };
+      assert.doesNotMatch(p.text, /&(?!(?:amp|lt|gt);)|[<>]/, key);
+    }
   });
 
   it("each dashboard-only reply whose control has an id on the page links straight to it", () => {
@@ -215,13 +231,16 @@ describe("launchpad buying — where it is, by every name it goes by", () => {
     assert.equal("anchor" in proposeSettingChange("aiProvider", "x", ctx), false);
   });
 
-  it("the page has every id an anchor names", () => {
-    const page = readFileSync(new URL("../../../web/src/terminal/screens/Settings.tsx", import.meta.url), "utf8");
-    for (const k of ["launchSniping", "memecoinLive", "telegram", "telegramGroups", "xPosting"]) {
+  it("the page opens the right line for every anchor the button carries", () => {
+    // Asked of the page's own list of addresses, where the ones that older
+    // messages carry live on.
+    for (const [k, line] of Object.entries({ launchSniping: "launches", memecoinLive: "hunt", telegram: "telegram", telegramGroups: "groups", xPosting: "xposting" })) {
       const id = (proposeSettingChange(k, "on", ctx) as { anchor?: string }).anchor;
       assert.ok(id, k);
-      assert.match(page, new RegExp(`id="${id}"`), `${k} → #${id}`);
+      assert.equal(openOf(`#${id}`).line, line, `${k} → #${id}`);
     }
+    // And an address the page doesn't know opens it at the top: the test can fail.
+    assert.equal(openOf("#no-such-place").line, null);
   });
 });
 

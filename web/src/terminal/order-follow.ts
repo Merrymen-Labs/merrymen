@@ -156,6 +156,17 @@ export async function routeAnswer<T>(
 export const SNIPE_LOOKUP_MS = 15_000;
 
 /**
+ * HOW LONG THE PLACING OF AN ORDER, or the saving of a setting, IS WAITED FOR.
+ *
+ * The routes answer in a few seconds. After half a minute without a word the
+ * wait is over and the request with it: what has not left by then does not
+ * leave later, at another price, behind the back of somebody who was told that
+ * nobody knows. From there on it is an answer that never came back: the order
+ * is looked for, once, and what is not known is said to be not known.
+ */
+export const ACT_ANSWER_MS = 30_000;
+
+/**
  * THE ORDER OPEN ON THIS OWNER'S KEY RIGHT NOW, by id — or null when there is
  * none, or it could not be read.
  *

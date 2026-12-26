@@ -305,19 +305,19 @@ export function publicFactLine(fact: TgPublicFact): string | null {
       }
       const answers = {
         overview: "Merrymen runs your trading agent. the web shows its trades, decisions and controls; Telegram is another view of the same agent.",
-        onboarding: "open Merrymen on the web, sign in, then choose Create agent. pick a strategy and trading mode, review the limits and sign the permission. finish the wallet's backup or login steps, then check your agent's status. you can start with paper trading.",
-        funding: "open Add funds on the web and copy the agent account shown there. send only the supported funds on that account's displayed network. check the recorded balance and agent status afterward; a deposit alone doesn't enable live trading or renew permission.",
-        withdrawals: "open Withdraw from Profile on the web and use the owner recovery/signing flow shown for your wallet. stopping an agent doesn't withdraw funds or confirm revocation. never paste a recovery key into chat; account recovery requires your owner access.",
-        modes: "paper trading uses simulated money that can't be withdrawn. Settings → Trading mode controls real orders; funding alone isn't proof of live execution. live trading needs signed permission and readiness checks. switching to paper doesn't sell real positions.",
-        v4: "for Uniswap v4, save a deployed V4SelfSwap adapter for the correct network in Settings, then review and renew permission in Wallet. the adapter must pass deployment checks. saving its address alone doesn't grant access; check Trading permissions afterward.",
-        readiness: "open your agent's status on the web or ask /status in your linked DM. idle or blocked can mean missing cash, gas, live consent, permission or another check. use the reported reason; a group chart read doesn't establish that your account can trade.",
+        onboarding: "open Merrymen on the web and press Connect. pick who rides for you, sign in, set the most it may spend and sign the permission. finish the wallet's backup or login steps and add money; Home then shows what's still missing before a first trade.",
+        funding: "open Money → Add money on the web and copy the agent account shown there. send only the supported funds on that account's displayed network. check the recorded balance and agent status afterward; a deposit alone doesn't enable live trading or renew permission.",
+        withdrawals: "open Money → Take money out on the web and sign it yourself, the way shown for your wallet. stopping an agent doesn't withdraw funds or confirm revocation. never paste a recovery key into chat; account recovery requires your owner access.",
+        modes: "paper trading uses simulated money that can't be withdrawn. Settings → Real money controls real orders; funding alone isn't proof of live execution. live trading needs signed permission and readiness checks. switching to paper doesn't sell real positions.",
+        v4: "for Uniswap v4, save a deployed V4SelfSwap adapter for the correct network in Settings → For experts, then renew the permission on the permission page. the adapter must pass deployment checks. saving its address alone doesn't grant access; that page lists it afterward.",
+        readiness: "look at Home on the web or ask /status in your linked DM. idle or blocked can mean missing cash, gas, live consent, permission or another check. use the reported reason; a group chart read doesn't establish that your account can trade.",
         drawdown: "the drawdown breaker pauses new buys at the signed limit; this rule still permits sell attempts. renewing the same limit doesn't clear it. check your recorded peak and equity in private; if they look wrong, ask for an accounting check rather than bypassing it.",
         privacy: "group replies use public market evidence and public trade summaries. balances, trade sizes, wallet controls and detailed account reasons belong in your linked DM or signed-in web account. a group message can't authorize a wallet change or trade.",
-        pnl: "on the web: Trades → P&L image → Download PNG or Print. cards are available for verified completed live sells with recorded cost basis.",
-        trades: "open your agent's Trades on the web for confirmed fills and decision reasons. pending or refused attempts aren't completed trades.",
-        attempts: "for why a trade didn't happen, ask me in DM or check Decisions on the web. a pending, refused or failed attempt isn't a completed trade.",
-        wallet: "open Wallet & permissions on the web and follow the current review/renew step. revocation needs network fees; an interrupted renewal must be resumed before trading. after signing, check agent status. never share a recovery key or bot token.",
-        groups: "check Settings → Telegram and test the bot; /status in your linked DM checks the connection. groups also need owner approval. privacy mode can hide posts: disable it in BotFather and re-add the bot, or make it admin. mentions and direct replies can help.",
+        pnl: "on the web: Home → all trades → the sale → Make a picture. pictures are available for verified completed live sells with recorded cost basis.",
+        trades: "open Home → all trades on the web for confirmed fills and decision reasons. pending or refused attempts aren't completed trades.",
+        attempts: "for why a trade didn't happen, ask me in DM, or press Ask why on Home on the web. a pending, refused or failed attempt isn't a completed trade.",
+        wallet: "open the permission page on the web (the lantern at the top left) and press Renew it. revocation needs network fees; an interrupted renewal must be resumed before trading. after signing, check agent status. never share a recovery key or bot token.",
+        groups: "check Settings → Telegram on the web; /status in your linked DM checks the connection. groups also need owner approval. privacy mode can hide posts: disable it in BotFather and re-add the bot, or make it admin. mentions and direct replies can help.",
         limits: "buys still need a Brain decision and must fit the owner's signed permissions and trading limits. group messages can't raise those limits or authorize a wallet change.",
       } as const;
       line = answers[fact.topic as Exclude<typeof fact.topic, "capabilities" | "dm-policy">] ?? null;
@@ -325,7 +325,7 @@ export function publicFactLine(fact: TgPublicFact): string | null {
     }
     case "unavailable":
       line = fact.topic === "coin" ? "i can't verify that coin's market data right now. drop its Robinhood Chain CA or reply to its coin post and i'll check it."
-        : fact.topic === "trades" ? "i can't read my trade records right now, so i won't guess. try again in a bit or check Trades on the web."
+        : fact.topic === "trades" ? "i can't read my trade records right now, so i won't guess. try again in a bit or look at Home → all trades on the web."
         : "i can't calculate that as written. send a clear expression with two numbers; division by zero has no result.";
       break;
     default:

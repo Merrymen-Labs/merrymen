@@ -470,7 +470,7 @@ describe("WHERE THE WORKER ASKS", () => {
     const skip = loop.search(/if \(entry && !intent\.decisionId && liveHold\(intent\)\) \{\s*refusedToday\.note\(intent, null, Math\.floor\(Date\.now\(\) \/ 1000\)\);\s*continue;\s*\}/);
     assert.ok(entry > 0 && skip > entry, "asked of the entry test's answer, never of an exit");
     assert.ok(skip < loop.indexOf("tgClaimGroupEntry(intent)"), "before the group claim");
-    assert.ok(skip < loop.indexOf("await claimEntry()"), "before the energy claim");
+    assert.ok(skip < loop.indexOf("await claimBuy()"), "before the energy claim");
     assert.ok(skip < loop.indexOf("await ensureDecision("), "before any decision row");
   });
 
@@ -479,7 +479,7 @@ describe("WHERE THE WORKER ASKS", () => {
     const loop = CODE.slice(at, CODE.indexOf("\n    }\n", at));
     const skip = loop.indexOf(SKIP);
     assert.ok(skip > loop.indexOf("const entry = countsAsEntry("));
-    assert.ok(skip < loop.indexOf("await claimEntry()") && skip < loop.indexOf("await ensureDecision("));
+    assert.ok(skip < loop.indexOf("await claimBuy()") && skip < loop.indexOf("await ensureDecision("));
     const exits = CODE.slice(CODE.indexOf("const exits = await proposeClassExits();"), at);
     assert.doesNotMatch(exits, /execBackoff/);
   });
@@ -500,7 +500,7 @@ describe("WHERE THE WORKER ASKS", () => {
     const gas = fn.slice(fn.indexOf("if (e instanceof GasRefused) {"), fn.indexOf("if (e instanceof SponsorRefused) {"));
     const noted = gas.indexOf("execBackoff.note(intent, limits, e.rule, Date.now());");
     assert.ok(noted > gas.indexOf("await recordTrade("), "after the refusal's own row");
-    assert.ok(noted < gas.indexOf("await installKeyAlone(agentId, executor)"), "before the install");
+    assert.ok(noted < gas.indexOf("await installKeyAlone(agentId, executor, home)"), "before the install");
     const sponsor = fn.slice(fn.indexOf("if (e instanceof SponsorRefused) {"), fn.indexOf("if (e instanceof UserOpUnresolved) {"));
     assert.match(sponsor, /execBackoff\.note\(intent, limits, e\.rule, Date\.now\(\)\);\s*return;/);
   });
@@ -545,7 +545,7 @@ describe("WHERE THE WORKER ASKS", () => {
 
   it("BOTH ORDER PATHS say when to ask again after their OWN refusal started a hold", () => {
     const swap = body("submitChatTrade");
-    assert.match(swap, /\.\.\.sayTradeOutcome\(outcome, side, named, usdgAmount, sold \?\? usdgAmount\), \.\.\.orderHeldReply\(intent, outcome\),/);
+    assert.match(swap, /\.\.\.sayTradeOutcome\(outcome, side, named, usdgAmount, sold \?\? usdgAmount, rest\), \.\.\.orderHeldReply\(intent, outcome\),/);
     const curveOrder = body("submitChatCurveTrade");
     assert.match(curveOrder, /\.\.\.sayTradeOutcome\(outcome, side, symbol, usdgAmount, actual\), \.\.\.orderHeldReply\(intent, outcome\),/);
     const reply = body("orderHeldReply");

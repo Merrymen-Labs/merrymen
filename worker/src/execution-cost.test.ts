@@ -26,11 +26,11 @@ const ETH_PRICE8 = (764_720 * 1e20) / 305_053_139_433_360;
 
 describe("the estimate is of the NEXT trade", () => {
   it("reproduces a real steady-state operation from live inputs", () => {
-    // Same units and roughly the same gas price as op #4, so the answer should
-    // land on what that operation actually cost. If this drifts, the estimate
-    // has stopped describing the thing it claims to.
+    // The units of op #4 and roughly its gas price, so the answer should land on
+    // what that operation actually cost. If this drifts, the arithmetic has
+    // stopped describing the thing it claims to.
     const micro = expectedTradeGasUsdg({
-      gasUnits: STEADY_SWAP_GAS_UNITS,
+      gasUnits: 510_760n,
       gasPriceWei: 597_000_000n,
       ethPrice8: BigInt(Math.round(ETH_PRICE8)),
     });
@@ -39,15 +39,14 @@ describe("the estimate is of the NEXT trade", () => {
     assert.ok(Math.abs(usdg - 0.7647) < 0.01, `expected ~0.7647 USDG, got ${usdg.toFixed(6)}`);
   });
 
-  it("is a fraction of what the naive average would have said", () => {
-    // The average of all four ops is 1.742 USDG. The honest marginal figure is
-    // less than half of it, and the gap is the deployment nobody will pay again.
-    const micro = expectedTradeGasUsdg({
-      gasUnits: STEADY_SWAP_GAS_UNITS,
-      gasPriceWei: 597_000_000n,
-      ethPrice8: BigInt(Math.round(ETH_PRICE8)),
-    });
-    assert.ok(Number(micro) / 1e6 < 1.742 / 2, "the marginal cost must not inherit the setup cost");
+  it("counts what the EntryPoint charged for a purchase and a sale through a vault, not what the transactions used", () => {
+    const charged = (806_902 + 584_557) / 2, used = (629_711 + 421_212) / 2;
+    assert.ok(Math.abs(Number(STEADY_SWAP_GAS_UNITS) / charged - 1) < 0.01, `${STEADY_SWAP_GAS_UNITS} for ${charged}`);
+    assert.ok(Number(STEADY_SWAP_GAS_UNITS) > used * 1.25, "a quarter more than used, at the least");
+  });
+
+  it("is a fraction of an account's first operation, which nobody pays again", () => {
+    assert.ok(Number(STEADY_SWAP_GAS_UNITS) * 8 < 6_019_786, "the marginal cost must not inherit the setup cost");
   });
 
   it("REFUSES rather than returning zero when the ETH price is unavailable", () => {

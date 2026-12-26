@@ -35,7 +35,7 @@ test("authenticated recovery overrides a stale live flag, expired blocker and en
   assert.doesNotMatch(prompt, /ENERGY \(/, "a source-held energy row cannot be a current worker report");
   assert.match(system, /AUTHENTICATED RECOVERY OVERRIDES/);
   assert.match(system, /expired permission, low\/spent energy/);
-  assert.match(system, /Never say that funding, buying energy, re-signing or enabling Live trading clears recovery/);
+  assert.match(system, /Never say that funding, buying energy, re-signing or turning on "Trade with real money" clears recovery/);
   assert.match(system, /Never claim trades, reviews, stop-losses or take-profits continue during recovery/);
 });
 

@@ -17,6 +17,7 @@ import { makeDipHunter, type DipHunterConfig } from "./dip-hunter";
 import { makeTrencher, TRENCHER_DEFAULTS, TRENCHER_FAST, type Candidate, type OpenPosition } from "./trencher";
 import type { Strategy } from "./types";
 import type { TrenchBrainOrder } from "../trencher-brain";
+import type { ThriftDesk } from "../thrift";
 import type { PerpBoundarySettings } from "../strategist/proposals";
 import type { PerpRouteIntent } from "../perps/route";
 
@@ -129,11 +130,14 @@ export interface StrategyBuildOpts {
    */
   trench?: {
     brainOrder?: (symbol: string, token: string, price8: bigint, held: boolean) => TrenchBrainOrder | null;
+    brainUnused?: (symbol: string, token: string, decisionId: string, reason: string) => void;
     usdgToken: `0x${string}`;
     candidates: () => readonly Candidate[] | Promise<readonly Candidate[]>;
     open: () => readonly OpenPosition[] | Promise<readonly OpenPosition[]>;
     liquidityOf: (token: `0x${string}`) => number | null;
     unpriceable?: () => ReadonlySet<string>;
+    /** The savings (thrift.ts). Absent: switched off. */
+    thrift?: ThriftDesk;
   };
 }
 
@@ -309,7 +313,7 @@ export function buildStrategy(name: string, opts: StrategyBuildOpts): Strategy {
     // driver proposes nothing — the worker still runs, honestly idle.
     const driver = opts.llm.creds ? createDriver(opts.llm.creds) : nullDriver;
     if (driver === nullDriver) {
-      console.log("[strategist] no AI provider key set — llm-strategist runs with the null driver (no trades). Pick a provider in Settings.");
+      console.log("[strategist] no AI provider key set — llm-strategist runs with the null driver (no trades). Pick a provider in Settings → My AI.");
     }
     return makeLlmStrategist({
       driver,
@@ -358,12 +362,14 @@ export function buildStrategy(name: string, opts: StrategyBuildOpts): Strategy {
       cfg: opts.trencherFastEnabled ? TRENCHER_FAST : TRENCHER_DEFAULTS,
       brainRequired: opts.trencherFastEnabled === true,
       brainOrder: t?.brainOrder,
+      brainUnused: t?.brainUnused,
       swapRouter: opts.swapRouter,
       usdgToken: t?.usdgToken ?? (CASH.USDG as `0x${string}`),
       candidates: t?.candidates ?? (() => []),
       open: t?.open ?? (() => []),
       liquidityOf: t?.liquidityOf ?? (() => null),
       unpriceable: t?.unpriceable ?? (() => new Set<string>()),
+      ...(t?.thrift ? { thrift: t.thrift } : {}),
       onNote: opts.onNote,
     });
   }

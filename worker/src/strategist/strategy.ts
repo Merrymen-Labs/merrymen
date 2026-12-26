@@ -32,6 +32,21 @@ import {
 import { nullDriver, perpKeysOf, type PerpSignals, type ProposalDriver, type Signals } from "./driver";
 import { runDesk, type DeskLink, type DeskPeer, type DeskWorld } from "./desk";
 import type { LlmCreds } from "../llm";
+import { Aside } from "../model-wait";
+
+/** What the model answered in one window, and what it was shown. Kept whole, because it may come a tick later (model-wait.ts Aside). */
+interface Thought {
+  at: number;
+  signals: Signals;
+  perpsOffered: boolean;
+  /** Empty on the one-shot path, and whenever the desk failed to finish: an unfinished session is not a decision and must not be published as one. */
+  thesis: string;
+  actions: ProposedAction[];
+  perpActions: PerpProposal[];
+}
+
+/** A late answer older than this is about another market. The window is over, and the next one asks anew. */
+const THOUGHT_KEEPS_MS = 5 * 60_000;
 
 /** A decision the strategist made this window — survivor (linked to an intent via
  * its id) or drop (dropped_rule set). Deliberately store-agnostic: index.ts adds
@@ -111,6 +126,8 @@ export interface LlmStrategistConfig {
   claimWindow?: () => Promise<boolean>;
   /** Injectable clock for tests. */
   now?: () => number;
+  /** How long a tick waits for the model before it goes on without it. Default: model-wait.ts TICK_WAITS_MS. */
+  tickWaitsMs?: number;
   /** Where dropped proposals and reasons get reported (worker event log). */
   onNote?: (level: "ok" | "warn", message: string) => void;
   /** Persist each decision (survivor + drop). When set, survivors get a stamped
@@ -463,20 +480,44 @@ export interface PerpEntryInput {
   caps: PerpBoundaryCaps;
 }
 
+/**
+ * A SALE THAT IS OUT, or that nobody has told us the end of, is left alone for
+ * this long: longer than the loop takes to ask the chain about an operation it
+ * lost sight of (index.ts STRANDED_INTERVAL_SEC). If the holding is still there
+ * after that, it is proposed again. That can never sell the same coins twice:
+ * an operation still waiting carries the same nonce as the new one, so the
+ * chain takes one of the two, and after one that landed there is nothing left
+ * to sell.
+ */
+const SALE_OUT_MS = 6 * 60_000;
+/** A sale that was refused or turned back is proposed again after these, the last one for good. */
+const SALE_AGAIN_MS = [45_000, 2 * 60_000, 5 * 60_000, 10 * 60_000, 20 * 60_000, 30 * 60_000] as const;
+/** The words of a row whose sale has happened, or may have. */
+const SALE_OUT: ReadonlySet<string | null> = new Set(["landed", "submitted", "paper"]);
+
 export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
   const now = cfg.now ?? Date.now;
   const note = cfg.onNote ?? (() => {});
   const name = `llm-strategist(${cfg.driver.name})`;
   let lastDecisionAt: number | null = null;
   /**
-   * Symbols whose floor sell is already on its way.
+   * THE FLOOR'S AND THE CEILING'S SALES, from when they are proposed until the
+   * holding has left the book, which is what "it filled" looks like from here.
    *
-   * Without this the same position is re-proposed on every tick for the one or
-   * two ticks a fill takes to land, and the agent sells the same holding twice.
-   * Cleared when the holding leaves the book, which is what "it filled" looks
-   * like from here.
+   * A sale on its way is not proposed again: without that the same position
+   * would be sold a second time in the one or two ticks a fill takes to land.
+   * But a sale that did not happen has sold nothing, and the position goes on
+   * falling: refused, or turned back by the chain, it is proposed again, a
+   * little later each time (SALE_AGAIN_MS). And one that nobody heard the end
+   * of is proposed again once the chain has been asked about it (SALE_OUT_MS).
    */
-  const floorFired = new Set<string>();
+  const leaving = new Map<string, { sale: TradeIntent; tries: number; again: number }>();
+  /** Proposed, and until somebody says more, on its way. */
+  const sell = (symbol: string, sale: TradeIntent, t: number): TradeIntent => {
+    leaving.set(symbol, { sale, tries: (leaving.get(symbol)?.tries ?? 0) + 1, again: t + SALE_OUT_MS });
+    return sale;
+  };
+  const onItsWay = (symbol: string, t: number): boolean => t < (leaving.get(symbol)?.again ?? 0);
   /**
    * The locked symbols the owner has already been warned about, for the gate
    * set they were warned under (`cannotBuy`, sorted and joined) — so a withheld
@@ -494,6 +535,8 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
    */
   let lockedGates = "";
   const lockedWarned = new Set<string>();
+  /** THE MODEL THINKS BESIDE THE LOOP. A tick waits a moment for it and then goes on, so the floor and the ceiling below are looked at again in the next tick whether it has answered or not. */
+  const thinking = new Aside<Thought | null>(cfg.tickWaitsMs);
 
   return {
     name,
@@ -532,7 +575,7 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
       // why the guard below reads the owner's number and not the holding's.
       for (const [symbol, h] of snap.holdings) {
         if (!cfg.stopLossBps || cfg.stopLossBps <= 0) break;
-        if (floorFired.has(symbol)) continue;
+        if (onItsWay(symbol, t)) continue;
         // A stale price is last session's number, not a loss. An absent cost is
         // not a gain and not a loss — the same rule steady-basket already uses,
         // because reading null as zero would make every holding look like a
@@ -546,17 +589,16 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
         const level = h.stopFloorBps && h.stopFloorBps > 0 ? h.stopFloorBps : cfg.stopLossBps;
         const lossBps = Number(((cost - h.valueUsdg) * 10_000n) / cost);
         if (lossBps < level) continue;
-        floorFired.add(symbol);
         return {
           intents: [
-            {
+            sell(symbol, {
               kind: "swap",
               target: cfg.universe.swapRouter,
               sellToken: h.token,
               buyToken: cfg.universe.usdg,
               sellAmountRaw: h.rawBalance,
               notionalUsdg: h.valueUsdg,
-            },
+            }, t),
           ],
           why: [
             {
@@ -591,7 +633,7 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
       // room a position needs to be wrong in, and a profit is not being wrong.
       for (const [symbol, h] of snap.holdings) {
         if (!cfg.takeProfitBps || cfg.takeProfitBps <= 0) break;
-        if (floorFired.has(symbol)) continue;
+        if (onItsWay(symbol, t)) continue;
         if (h.priceStale) continue;
         const cost = h.costUsdg ?? null;
         if (cost === null || cost <= 0n) continue;
@@ -599,17 +641,16 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
         if (h.valueUsdg <= cost) continue;
         const gainBps = Number(((h.valueUsdg - cost) * 10_000n) / cost);
         if (gainBps < cfg.takeProfitBps) continue;
-        floorFired.add(symbol);
         return {
           intents: [
-            {
+            sell(symbol, {
               kind: "swap",
               target: cfg.universe.swapRouter,
               sellToken: h.token,
               buyToken: cfg.universe.usdg,
               sellAmountRaw: h.rawBalance,
               notionalUsdg: h.valueUsdg,
-            },
+            }, t),
           ],
           why: [{ code: "take-profit", symbol, gainBps, usdgRaw: h.valueUsdg, costRaw: cost }],
         };
@@ -619,7 +660,7 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
       // AN UNREAD ONE HAS NOT LEFT IT: it is absent only because its balance did
       // not come back (Snapshot.unreadHeld). Released on that, the floor would
       // fire a second full sell the tick it reads again.
-      for (const s of [...floorFired]) if (!snap.holdings.has(s) && !snap.unreadHeld?.has(s)) floorFired.delete(s);
+      for (const s of [...leaving.keys()]) if (!snap.holdings.has(s) && !snap.unreadHeld?.has(s)) leaving.delete(s);
 
       // ── NO BUYS WHILE THE DRAWDOWN BREAKER IS TRIPPED ─────────────────
       //
@@ -658,9 +699,13 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
       const perpView =
         perpSettings !== null && perpSettings.perpsEnabled && perpSettings.perpsDriver === "strategist" && snap.perps ? snap.perps : null;
       const flat = snap.holdings.size === 0 && !(perpView !== null && perpView.positions.size > 0);
-      if (braked && flat) return braked;
+      // AN ANSWER THAT CAME AFTER ITS TICK HAD GONE ON is taken here, and goes
+      // through everything below against the book and the prices of THIS tick.
+      const late = thinking.late();
+      if (!late && thinking.open) return braked ?? [];
+      if (!late && braked && flat) return braked;
 
-      if (lastDecisionAt !== null && t - lastDecisionAt < cfg.decisionIntervalMs) return braked ?? [];
+      if (!late && lastDecisionAt !== null && t - lastDecisionAt < cfg.decisionIntervalMs) return braked ?? [];
 
       // ── TODAY'S ENERGY ────────────────────────────────────────────────
       //
@@ -674,9 +719,11 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
       // nothing is stamped and the next tick asks again; the claim is a counter
       // read, so asking is free. Below the floor and the ceiling on purpose:
       // those are exits and never wait on an allowance.
-      if (energyEntriesSpent(snap) && flat) return braked ?? [];
-      if (cfg.claimWindow && !(await cfg.claimWindow())) return braked ?? [];
-      lastDecisionAt = t;
+      if (!late) {
+        if (energyEntriesSpent(snap) && flat) return braked ?? [];
+        if (cfg.claimWindow && !(await cfg.claimWindow())) return braked ?? [];
+        lastDecisionAt = t;
+      }
 
       // ── THE UNIVERSE THIS WINDOW ACTUALLY HAS ───────────────────────
       //
@@ -729,107 +776,124 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
         const ps = buildPerpSignals(perpView, perpSettings, ceil, Math.floor(t / 1000));
         if (perpKeysOf(ps).length > 0) perpSignals = ps;
       }
-      const perpsOffered = perpSignals !== undefined;
+      const offeredNow = perpSignals !== undefined;
 
       const signals = buildSignals(snap, universeNow, new Date(t), cfg.stopLossBps ?? 0, perpSignals);
 
-      // THE VIEW, when the desk ran. Empty on the one-shot path, and empty
-      // whenever the desk failed to finish — an unfinished session is not a
-      // decision and must not be published as one.
-      let thesis = "";
-      let actions: import("./proposals").ProposedAction[];
-      let perpActions: PerpProposal[] = [];
-      let malformed = 0;
+      const think = async (): Promise<Thought | null> => {
+        const perpsOffered = offeredNow;
+        let thesis = "";
+        let actions: ProposedAction[];
+        let perpActions: PerpProposal[] = [];
+        let malformed = 0;
 
-      if (cfg.desk) {
-        const desk = cfg.desk;
-        // Composed HERE, per window, because look_up answers about THIS tick:
-        // the price, its provenance, the depth and the holding all come from the
-        // signals just built. A world fixed at construction would answer every
-        // future window with the book as it looked when the worker booted.
-        const world: DeskWorld = {
-          async lookUp(symbol: string) {
-            // A PERP KEY IS ANSWERED FROM THE PERP BOOK, never as a spot symbol
-            // ("you hold none of it" about a leveraged position is false).
-            if (/-PERP$/i.test(symbol)) {
-              const ps = signals.perps;
-              if (!ps) return `${symbol}: a perpetual market, not a spot symbol — perps are not yours to act on this window`;
-              const m = ps.markets.find((x) => x.key === symbol);
-              const pos = ps.positions.find((x) => x.key === symbol);
-              const lines = [`${symbol} (perpetual on Lighter):`];
+        if (cfg.desk) {
+          const desk = cfg.desk;
+          // Composed HERE, per window, because look_up answers about THIS tick:
+          // the price, its provenance, the depth and the holding all come from the
+          // signals just built. A world fixed at construction would answer every
+          // future window with the book as it looked when the worker booted.
+          const world: DeskWorld = {
+            async lookUp(symbol: string) {
+              // A PERP KEY IS ANSWERED FROM THE PERP BOOK, never as a spot symbol
+              // ("you hold none of it" about a leveraged position is false).
+              if (/-PERP$/i.test(symbol)) {
+                const ps = signals.perps;
+                if (!ps) return `${symbol}: a perpetual market, not a spot symbol — perps are not yours to act on this window`;
+                const m = ps.markets.find((x) => x.key === symbol);
+                const pos = ps.positions.find((x) => x.key === symbol);
+                const lines = [`${symbol} (perpetual on Lighter):`];
+                lines.push(
+                  m
+                    ? `  mark ${m.mark}, ${m.status}, leverage ${m.leverage}x (the owner's setting), smallest order ${m.minOrderUsdg} USDG, ` +
+                        (m.fundingPctPerHour === null ? `funding not read` : `funding ${m.fundingPctPerHour}%/h (positive: longs pay)`)
+                    : `  not one of the markets offered this window`,
+                );
+                lines.push(
+                  pos
+                    ? `  you hold a ${pos.side} of ${pos.notionalUsdg} USDG from ${pos.entry}, P&L ${pos.unrealizedPnlUsdg} USDG, ` +
+                        `liquidation ${pos.liqPrice ?? "none"}${pos.liqDistancePct === null ? "" : ` (${pos.liqDistancePct}% away)`}, ` +
+                        `stop ${pos.stopPrice ?? "NOT seen resting"}, funding ${pos.fundingUsdg} USDG, held ${pos.heldHours}h`
+                    : `  you hold no position there`,
+                );
+                return lines.join("\n");
+              }
+              const p = signals.prices.find((x) => x.symbol === symbol);
+              const h = signals.holdings.find((x) => x.symbol === symbol);
+              const d = signals.depth?.find((x) => x.symbol === symbol);
+              const lines = [`${symbol}:`];
               lines.push(
-                m
-                  ? `  mark ${m.mark}, ${m.status}, leverage ${m.leverage}x (the owner's setting), smallest order ${m.minOrderUsdg} USDG, ` +
-                      (m.fundingPctPerHour === null ? `funding not read` : `funding ${m.fundingPctPerHour}%/h (positive: longs pay)`)
-                  : `  not one of the markets offered this window`,
+                p
+                  ? `  price ${p.usd} USD${p.stale ? " (STALE — the market is shut)" : ""}`
+                  : `  no price — this symbol is not priced right now, which is not the same as worthless`,
               );
+              lines.push(h ? `  you hold ${h.valueUsdg} USDG of it` : `  you hold none of it`);
+              const basis = await desk.basisFor?.(symbol).catch(() => null);
+              if (basis) lines.push(`  ${basis}`);
               lines.push(
-                pos
-                  ? `  you hold a ${pos.side} of ${pos.notionalUsdg} USDG from ${pos.entry}, P&L ${pos.unrealizedPnlUsdg} USDG, ` +
-                      `liquidation ${pos.liqPrice ?? "none"}${pos.liqDistancePct === null ? "" : ` (${pos.liqDistancePct}% away)`}, ` +
-                      `stop ${pos.stopPrice ?? "NOT seen resting"}, funding ${pos.fundingUsdg} USDG, held ${pos.heldHours}h`
-                  : `  you hold no position there`,
+                d
+                  ? `  depth: ${d.buyUsdg} USDG buyable / ${d.sellUsdg} USDG sellable before moving it 0.5%` +
+                    `${d.supportUsd === null ? "" : `, support near ${d.supportUsd}`}` +
+                    `${d.resistanceUsd === null ? "" : `, resistance near ${d.resistanceUsd}`}`
+                  : `  depth: not read — unknown, not zero`,
               );
               return lines.join("\n");
-            }
-            const p = signals.prices.find((x) => x.symbol === symbol);
-            const h = signals.holdings.find((x) => x.symbol === symbol);
-            const d = signals.depth?.find((x) => x.symbol === symbol);
-            const lines = [`${symbol}:`];
-            lines.push(
-              p
-                ? `  price ${p.usd} USD${p.stale ? " (STALE — the market is shut)" : ""}`
-                : `  no price — this symbol is not priced right now, which is not the same as worthless`,
-            );
-            lines.push(h ? `  you hold ${h.valueUsdg} USDG of it` : `  you hold none of it`);
-            const basis = await desk.basisFor?.(symbol).catch(() => null);
-            if (basis) lines.push(`  ${basis}`);
-            lines.push(
-              d
-                ? `  depth: ${d.buyUsdg} USDG buyable / ${d.sellUsdg} USDG sellable before moving it 0.5%` +
-                  `${d.supportUsd === null ? "" : `, support near ${d.supportUsd}`}` +
-                  `${d.resistanceUsd === null ? "" : `, resistance near ${d.resistanceUsd}`}`
-                : `  depth: not read — unknown, not zero`,
-            );
-            return lines.join("\n");
-          },
-          recall: desk.recall,
-          ...(desk.readLink ? { readLink: desk.readLink } : {}),
-          ...(desk.readPeer ? { readPeer: desk.readPeer } : {}),
-        };
-        const r = await runDesk({
-          creds: desk.creds,
-          signals,
-          world,
-          links: desk.links?.(),
-          peers: desk.peers?.(),
-          maxSteps: desk.maxSteps,
-          note,
-        });
-        actions = r.actions;
-        perpActions = perpsOffered ? r.perpActions : [];
-        thesis = r.thesis;
-        note("ok", `desk: ${r.steps} model call(s), ${actions.length} action(s) proposed`);
-      } else {
-        let raw: unknown;
-        try {
-          raw = await cfg.driver.propose(signals);
-        } catch (e) {
-          note("warn", `strategist driver failed: ${e instanceof Error ? e.message : String(e)}`);
-          return [];
+            },
+            recall: desk.recall,
+            ...(desk.readLink ? { readLink: desk.readLink } : {}),
+            ...(desk.readPeer ? { readPeer: desk.readPeer } : {}),
+          };
+          const r = await runDesk({
+            creds: desk.creds,
+            signals,
+            world,
+            links: desk.links?.(),
+            peers: desk.peers?.(),
+            maxSteps: desk.maxSteps,
+            note,
+          });
+          actions = r.actions;
+          perpActions = perpsOffered ? r.perpActions : [];
+          thesis = r.thesis;
+          note("ok", `desk: ${r.steps} model call(s), ${actions.length} action(s) proposed`);
+        } else {
+          let raw: unknown;
+          try {
+            raw = await cfg.driver.propose(signals);
+          } catch (e) {
+            note("warn", `strategist driver failed: ${e instanceof Error ? e.message : String(e)}`);
+            return null;
+          }
+          const parsed = parseProposals(raw);
+          actions = parsed.actions;
+          malformed = parsed.malformed;
+          if (malformed > 0) note("warn", `strategist emitted ${malformed} malformed action(s) — dropped`);
+          // Read only when OFFERED: perpActions invented in a window without
+          // them are something nobody asked for.
+          if (perpsOffered) {
+            const pp = parsePerpProposals(raw);
+            perpActions = pp.actions;
+            if (pp.malformed > 0) note("warn", `strategist emitted ${pp.malformed} malformed perp action(s) — dropped`);
+          }
         }
-        const parsed = parseProposals(raw);
-        actions = parsed.actions;
-        malformed = parsed.malformed;
-        if (malformed > 0) note("warn", `strategist emitted ${malformed} malformed action(s) — dropped`);
-        // Read only when OFFERED: perpActions invented in a window without
-        // them are something nobody asked for.
-        if (perpsOffered) {
-          const pp = parsePerpProposals(raw);
-          perpActions = pp.actions;
-          if (pp.malformed > 0) note("warn", `strategist emitted ${pp.malformed} malformed perp action(s) — dropped`);
-        }
+        return { at: t, signals, perpsOffered, thesis, actions, perpActions };
+      };
+
+      const answered = late ?? (await thinking.ask(think));
+      if (!answered) {
+        note("ok", "strategist: the model is still thinking; stops and profit-taking go on without it");
+        return braked ?? [];
       }
+      const thought = answered.value;
+      if (!thought) return braked ?? [];
+      if (t - thought.at > THOUGHT_KEEPS_MS) {
+        note("warn", "strategist: the model's answer came too late to act on; it is asked again at the next window");
+        return braked ?? [];
+      }
+      const { thesis, actions } = thought;
+      // Offered then AND now: an answer about a perp book is only as good as this tick's reading of it.
+      const perpsOffered = thought.perpsOffered && offeredNow;
+      const perpActions = perpsOffered ? thought.perpActions : [];
 
       // HOLDING UNDER THE BREAKER, the model was asked because it may want to
       // sell — and any buy it answered with is withheld HERE, before it can
@@ -881,7 +945,7 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
       // links back), every drop is recorded with its reason. This is the join key
       // that makes "did that reasoning make money" answerable later.
       if (cfg.onDecision) {
-        const signalsJson = JSON.stringify(signals);
+        const signalsJson = JSON.stringify(thought.signals);
         const base = { source: "strategist" as const, strategy: name, provider: cfg.provider, model: cfg.model, signals_json: signalsJson };
         for (let i = 0; i < intents.length; i++) {
           const intent = intents[i];
@@ -944,15 +1008,18 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
           brake?.code === "holding-unread" ? "a held coin's balance could not be read"
           : brake?.code === "funding-unproved" ? "the first deposit is still being checked"
           : "the drawdown breaker is tripped";
+        // And without a brake: a reason of ours, an agent that rests because it is not paid for (plan/gate.ts), or the day's energy.
+        const closed = snap.energy?.waits ??
+          ((snap.energy?.entriesLeft ?? 0) < 0 ? "it is not paid for, so it opens nothing new" : "today's energy for new trades is used up");
         note(
           "ok",
           perpWithheld === 0
             ? brake
               ? `strategist: ${withheld} buy proposal(s) withheld — ${braking}; sells still run`
-              : `strategist: ${withheld} buy proposal(s) withheld — today's energy for new trades is used up; sells still run`
+              : `strategist: ${withheld} buy proposal(s) withheld — ${closed}; sells still run`
             : brake
               ? `strategist: ${withheld} new position(s) withheld — ${braking}; sells and perp closes still run`
-              : `strategist: ${withheld} new position(s) withheld — today's energy for new trades is used up; sells and perp closes still run`,
+              : `strategist: ${withheld} new position(s) withheld — ${closed}; sells and perp closes still run`,
         );
       }
       // The symbols are the universe's own — `cannotBuy` is drawn from it —
@@ -1028,6 +1095,12 @@ export function makeLlmStrategist(cfg: LlmStrategistConfig): Strategy {
             ? { code: "model-held", held, considered: actions.length, dropped: rejected.length + locked.length }
             : undefined;
       return idle ? { intents, why: intents.map(() => null), idle } : intents;
+    },
+    carriedOut(sale, status) {
+      if (SALE_OUT.has(status)) return;
+      for (const l of leaving.values()) {
+        if (l.sale === sale) l.again = now() + SALE_AGAIN_MS[Math.min(l.tries, SALE_AGAIN_MS.length) - 1]!;
+      }
     },
   };
 }

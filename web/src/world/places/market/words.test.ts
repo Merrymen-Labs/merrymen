@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { MARKET } from "./words";
+import { COIN } from "./words-coin";
+import { FIND } from "./words-find";
+import { SCOUT } from "./words-scout";
+
+const ALL: [string, string, string][] = Object.entries({ MARKET, COIN, FIND, SCOUT }).flatMap(([of, words]) => Object.entries(words).map(([key, said]): [string, string, string] => [of, key, said]));
+/** SPEC part 8: words that promise too much, that are not true, or that nobody says. */
+const NEVER = [/24\/7/, /never sleeps/i, /while you sleep/i, /guarantee/i, /\bsafe\b/i, /risk-?free/i, /\bsmart\b/i, /beats? the market/i, /you will make/i, /hard on-chain/i, /never have to trust/i, /e-?mail you/i, /market cap/i, /\bheld by\b/i, /\bfailed\b/i, /\bdone\b/i, /last four/i, /replying to/i, /overt[oa]ok/i, /\bfollow/i, /\bcopy(ing)? (their|this|the) trade/i, /group chat/i, /\bepoch\b/i, /\bslot\b/i, /\blegs?\b/i, /\bthee\b|\bye\b|\bsire\b/i, /—/];
+test("no word of the market is one we promised not to say", () => { for (const [of, key, said] of ALL) for (const no of NEVER) assert.ok(!no.test(said), `${of}.${key}: "${said}" has ${no}`); });
+test("a button that asks an agent never says that it buys", () => { for (const [of, key, said] of ALL) assert.ok(!/^buy\b/i.test(said), `${of}.${key}: "${said}"`); });
+test("whoever reads for coins is shut out with a reason, and holding is never sold as a gain", () => { for (const [key, said] of Object.entries(SCOUT)) assert.ok(!/\b(price|earn|gain|profit|return|worth|buyback|burn)s?\b/i.test(said) || key === "noIndex", `SCOUT.${key}: "${said}"`); });

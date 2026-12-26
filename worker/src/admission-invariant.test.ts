@@ -352,7 +352,8 @@ describe("THE GATE IS THE FIRST THING THE FUNNEL ASKS", () => {
     assert.ok(gate > 0, "processIntentLocked must call admissionRefusal");
     assert.match(
       BODY,
-      /const admissionRule = admissionRefusal\(\{ level: admission\.level, draining \}, intent, limits, lastHeldLegs\);/,
+      // levelNow is `admission` or less: it only sells while buys wait for a reason of ours (disk-watch.ts, fee-cap.ts).
+      /const admissionRule = admissionRefusal\(\{ level: levelNow\(perpIntent\), draining \}, intent, limits, lastHeldLegs\);/,
     );
     assert.equal((BODY.match(/admissionRefusal\(/g) ?? []).length, 1, "asked once");
   });
@@ -559,7 +560,10 @@ describe("AND DRAINING IS ASKED AGAIN AT EACH BROADCAST — a signal can land mi
     assert.match(fn.slice(first), /^\s*if \(draining\) return;\s*if \(!realMoneyAdmitted\(admission\.level\)\) return;/, "installKeyAlone's first two statements");
     assert.match(fn, /beforeBroadcast: \(\) => \{\s*if \(draining\) throw new DrainingRefused\(\);\s*\}/);
     const booking = codeOf(readFileSync(path.join(HERE, "key-install-accounting.ts"), "utf8"));
-    const hook = booking.indexOf("executor.installKey({ onSubmitted: async (hash, op) => {");
+    // (Told who may pay for it first; the broadcast's own hook stands beside that.)
+    const call = booking.indexOf("executor.installKey({");
+    const hook = booking.indexOf("onSubmitted: async (hash, op) => {", call);
+    assert.ok(call > 0 && hook < booking.indexOf("deps.addTrade(", call), "the hook belongs to this very call");
     assert.ok(hook > 0);
     const asked = booking.indexOf("deps.beforeBroadcast?.();", hook);
     assert.ok(asked > hook && asked < booking.indexOf("recorded = await deps.addTrade(", hook), "asked before the install's pre-broadcast row");
