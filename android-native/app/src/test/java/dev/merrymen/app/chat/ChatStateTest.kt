@@ -133,6 +133,10 @@ class ChatStateTest {
     )
     assertEquals("BLOCKED", autonomyLabel(g("""{"exists":true,"mode":"live","grant":{"expiresAt":1}}"""), now))
     assertEquals("IDLE", autonomyLabel(g("""{"exists":true,"liveBlocker":"no-gas"}"""), now))
+    // Held back by Merrymen it neither trades nor practises; selling only, it does trade.
+    assertEquals("IDLE", autonomyLabel(g("""{"exists":true,"mode":"live","liveBlocker":"rollout-hold"}"""), now))
+    assertEquals("IDLE", autonomyLabel(g("""{"exists":true,"mode":"paper","liveBlocker":"rollout-hold"}"""), now))
+    assertEquals("LIVE", autonomyLabel(g("""{"exists":true,"mode":"live","liveBlocker":"sells-only"}"""), now))
     assertEquals(null, autonomyLabel(g("""{"exists":false}"""), now))
     assertTrue(state().toString().contains("\"workerStatus\":\"PAPER\""))
   }

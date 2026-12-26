@@ -31,7 +31,7 @@ const LOGO = [
  * Animated intro: an arrow flies across, then the wordmark drops in green.
  * Falls back to a one-line static banner when not a TTY.
  */
-export async function banner(subtitle = "your band works Sherwood 24/7") {
+export async function banner(subtitle = "your band in Sherwood") {
   if (!TTY) {
     console.log(`${c.arrow} merrymen — ${subtitle}`);
     return;

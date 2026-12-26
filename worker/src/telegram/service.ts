@@ -102,6 +102,7 @@ import {
   type StatusContext,
 } from "./reads";
 import { bindToken, botIdOf, ensureLinkCode, recordPoll, retireLegacyCode, rotateLinkCode, type StateRef } from "./state";
+import { withoutConfirmation } from "./kill-confirm";
 import { linkReply, tallyFailedLink, tryLink, type LinkFails } from "./link";
 import {
   BACKOFF_MAX_SEC,
@@ -1532,7 +1533,7 @@ export function startTelegram(deps: TelegramServiceDeps): { stop: () => void } {
         if (r.ok) deps.note("warn", `Telegram: KILL by chat ${msg.chatId}`);
         // Refused on purpose, and still worth a record of who asked.
         else if (r.archiveFailed) deps.note("warn", `Telegram: KILL by chat ${msg.chatId} kept the grant (${r.archiveFailed.why}) and paused instead`);
-        return r;
+        return withoutConfirmation(r, cfg.telegramAllowlist, stateRef.get());
       },
       link: linkDep,
       trade: deps.submitTrade,

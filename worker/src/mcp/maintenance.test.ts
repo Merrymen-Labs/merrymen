@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { wrapSqlite } from "../db";
+import { wrapSqlite, type Db } from "../db";
 import { ensureMcpSchema } from "./schema";
 import { MCP_RETENTION, resetMaintenanceForTest, retentionStatements, runMcpMaintenancePass } from "./maintenance";
 
@@ -87,6 +87,48 @@ test("every retention statement searches its table through an index on the time 
     assert.equal(own.length, 1, `${sql}: ${plan.join(" | ")}`);
     assert.match(own[0]!, new RegExp(`^SEARCH ${table} USING (COVERING )?INDEX \\w+ \\(.*\\b${column}[<=>]`), `${sql}: ${plan.join(" | ")}`);
   }
+});
+
+test("weeks of rate windows are cleared a day at a time, each day kept, and nothing inside the window is touched", async () => {
+  const raw = new DatabaseSync(":memory:");
+  const db = wrapSqlite(raw);
+  await ensureMcpSchema(db, "sqlite");
+  const now = 2_000_000_000;
+  const DAY = 86_400;
+  const put = raw.prepare("INSERT INTO mcp_rate (bucket, window_start, hits) VALUES (?, ?, 1)");
+  for (let at = now - 80 * DAY; at <= now; at += DAY / 24) for (const b of ["a", "b"]) put.run(b, at);
+  const kept = (raw.prepare("SELECT COUNT(*) AS n FROM mcp_rate WHERE window_start >= ?").get(now - MCP_RETENTION.rateSec) as { n: number }).n;
+  // A database that cuts off any DELETE with more than two days of rows to do.
+  const deletes: number[] = [];
+  const cutOff = (inner: Db): Db => ({
+    prepare: (sql) => {
+      const stmt = inner.prepare(sql);
+      return {
+        get: (...params) => stmt.get(...params),
+        all: (...params) => stmt.all(...params),
+        run: async (...params) => {
+          if (sql.startsWith("DELETE FROM mcp_rate")) {
+            const n = (raw.prepare("SELECT COUNT(*) AS n FROM mcp_rate WHERE window_start < ?").get(params[0] as number) as { n: number }).n;
+            deletes.push(n);
+            if (n > 2 * 48) throw new Error("canceling statement due to statement timeout");
+          }
+          return stmt.run(...params);
+        },
+      };
+    },
+    exec: (sql) => inner.exec(sql),
+    tx: (fn) => inner.tx((t) => fn(cutOff(t))),
+  });
+  const slow = cutOff(db);
+  resetMaintenanceForTest();
+  assert.deepEqual(await runMcpMaintenancePass(slow, now), { ran: true, errors: 0 });
+  assert.ok(deletes.length > 70, `${deletes.length} short deletes, not one long one`);
+  assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM mcp_rate").get() as { n: number }).n, kept);
+  // Nothing behind: one look, and the ordinary statement alone.
+  deletes.length = 0;
+  resetMaintenanceForTest();
+  assert.deepEqual(await runMcpMaintenancePass(slow, now + 60), { ran: true, errors: 0 });
+  assert.equal(deletes.length, 1);
 });
 
 test("the request path never prunes the rate table: retention does", () => {

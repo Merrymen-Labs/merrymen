@@ -49,7 +49,8 @@
  */
 
 import { NextResponse } from "next/server";
-import { pimlicoBundlerUrl, robinhoodChain, robinhoodTestnet, ENTRYPOINT } from "@merrymen/core";
+import { isHostedMode, pimlicoBundlerUrl, robinhoodChain, robinhoodTestnet, ENTRYPOINT } from "@merrymen/core";
+import { installBundlerUrl, readInstallSettings } from "@/lib/install-bundler";
 import { readTicket } from "@/lib/recovery-ticket";
 import { isRecoveryShape, isPermissionRevocationShape } from "@/lib/recovery-shape";
 import { isGloamWithdrawalShape } from "@/lib/gloam-withdrawal-shape";
@@ -117,8 +118,29 @@ function paymasterOn(op: Record<string, unknown>): string | null {
   return null;
 }
 
-function scrub(s: string): string {
-  return s.replace(/apikey=[^&\s"']+/gi, "apikey=<redacted>").replace(/api\.pimlico\.io\S*/gi, "<bundler>");
+/**
+ * WHOSE BUNDLER CARRIES IT. Hosted, the house's, from the environment and from
+ * nowhere else. On an owner's own install, theirs: the one they saved in
+ * Settings, exactly as /api/recover reads it, so that withdrawing and cancelling
+ * a permission cannot disagree about whether there is one.
+ */
+async function bundlerUrl(chainId: number): Promise<string | undefined> {
+  if (!isHostedMode()) return installBundlerUrl(await readInstallSettings(), chainId);
+  const key = process.env.MERRYMEN_BUNDLER_API_KEY;
+  return key ? pimlicoBundlerUrl(chainId, key) : undefined;
+}
+
+const NO_BUNDLER = () => isHostedMode()
+  ? "this deployment has no bundler configured"
+  : "this install has no bundler: add your Pimlico key in Settings, then try again";
+
+/**
+ * Also the exact address used, whatever it is: on an owner's own install it may
+ * be another provider's, with the key in its path instead of after `apikey=`.
+ */
+function scrub(s: string, bundler: string): string {
+  return s.split(bundler).join("<bundler>")
+    .replace(/apikey=[^&\s"']+/gi, "apikey=<redacted>").replace(/api\.pimlico\.io\S*/gi, "<bundler>");
 }
 
 /**
@@ -226,12 +248,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ chainId: strin
     }
   }
 
-  const key = process.env.MERRYMEN_BUNDLER_API_KEY;
-  if (!key) return bad(503, "this deployment has no bundler configured");
+  const bundler = await bundlerUrl(chainId);
+  if (!bundler) return bad(503, NO_BUNDLER());
 
   let upstream: Response;
   try {
-    upstream = await fetch(pimlicoBundlerUrl(chainId, key), {
+    upstream = await fetch(bundler, {
       method: "POST",
       headers: { "content-type": "application/json" },
       // Rebuilt from validated fields — never the caller's raw bytes, so
@@ -240,18 +262,18 @@ export async function POST(req: Request, ctx: { params: Promise<{ chainId: strin
       signal: AbortSignal.timeout(30_000),
     });
   } catch (e) {
-    return bad(502, scrub(`the bundler did not answer: ${e instanceof Error ? e.message : String(e)}`));
+    return bad(502, scrub(`the bundler did not answer: ${e instanceof Error ? e.message : String(e)}`, bundler));
   }
 
   const text = await upstream.text();
   if (!upstream.ok || text.includes('"error"')) {
-    console.warn(`[relay] ${method} -> ${upstream.status} ${scrub(text).slice(0, 300)}`);
+    console.warn(`[relay] ${method} -> ${upstream.status} ${scrub(text, bundler).slice(0, 300)}`);
   } else {
     console.log(`[relay] ${method} -> ok`);
   }
   // Pass the JSON-RPC envelope through so viem can read a result or an error
   // normally — but scrubbed, because an upstream error can quote the URL.
-  return new NextResponse(scrub(text), {
+  return new NextResponse(scrub(text, bundler), {
     status: upstream.status,
     headers: { "content-type": "application/json" },
   });

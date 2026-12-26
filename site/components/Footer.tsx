@@ -25,14 +25,14 @@ export function Footer() {
               <Logo size={20} />
               <span>merrymen</span>
             </Link>
-            <p>Trading agents you never have to trust. Non-custodial on-chain trading: your owner key, your caps, your call.</p>
+            <p>Trading agents with limits you set. Non-custodial on-chain trading: your owner key, your caps, your call.</p>
           </div>
 
           <div className="foot-col">
             <h5>Product</h5>
             <Link href="/#features">Features</Link>
             <Link href="/memescope">Memescope</Link>
-            <Link href="/dashboard">Your merryman, live</Link>
+            <Link href="/dashboard">See an agent&apos;s holdings</Link>
             <Link href="/watch">Watch it trade</Link>
             <Link href="/#telegram">Telegram</Link>
             <Link href="/#install">Install</Link>

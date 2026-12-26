@@ -138,10 +138,13 @@ describe("every refusal fails in the safe direction", () => {
   });
 
   it("tells the owner when only their own key can help", () => {
-    // The two cases the agent genuinely cannot fix — no curve on record, and a
-    // dead curve — must name `merrymen recover`, because an owner cannot guess
-    // that the way out is their own key.
-    assert.match(EXIT, /merrymen recover/, "an unexitable position must name the owner's remedy");
+    // The cases the agent genuinely cannot fix — no curve on record, a curve it
+    // cannot read, and one that will not quote — must each name the owner's own
+    // way out, because an owner cannot guess it. Which way that is depends on
+    // where the agent runs, so all three ask `ownWayOut` (its own test holds the
+    // two answers) and none of them spells one out.
+    assert.equal(EXIT.match(/\$\{ownWayOut\(\)\}/g)?.length, 3, "an unexitable position must name the owner's remedy");
+    assert.ok(!/merrymen recover/.test(EXIT), "a hosted owner holds no key for that command");
   });
 
   it("has NO impact ceiling, unlike the entry", () => {

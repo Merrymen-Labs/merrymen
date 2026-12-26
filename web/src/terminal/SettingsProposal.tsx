@@ -23,6 +23,7 @@
  * to this owner, so every bound the route enforces still applies.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { LiveHold } from "@/lib/live-trading-words";
 import {
   PROPOSAL_PARAM,
   buildProposal,
@@ -44,6 +45,8 @@ export interface SettingsProposalProps {
   /** Tickers a basket may name. */
   symbols: readonly string[];
   hosted: boolean;
+  /** What Merrymen itself holds back for this agent (live-trading-words.ts): the first line may then not say plainly that real money is on. */
+  liveHold?: LiveHold;
   /**
    * Whether this deployment runs Fomo research (/api/auth/session `fomo`).
    * False: the Fomo switches are left out of any proposal, as the save would
@@ -74,8 +77,18 @@ const shown = (key: string, v: unknown) => {
  * sell — and had to read a long form to find them. Every value is rendered by
  * the catalog's own formatter, the same words the chat uses.
  */
-export function glanceLines(v: Readonly<Record<string, unknown>>): string[] {
-  const money = v.liveTradingEnabled ? "Real money: on" : v.paperTradingEnabled ? "Real money: off — practising with simulated cash" : "Real money: off";
+export function glanceLines(v: Readonly<Record<string, unknown>>, hold: LiveHold = null): string[] {
+  // Held back, it does not practise either.
+  const meanwhile = hold === "orders-held" ? " — Merrymen is holding its orders back for now" : v.paperTradingEnabled ? " — practising with simulated cash" : "";
+  const money = !v.liveTradingEnabled
+    ? `Real money: off${meanwhile}`
+    : hold === "not-open"
+      ? `Real money: not open for this agent yet${meanwhile}`
+      : hold === "orders-held"
+        ? `Real money: on hold${meanwhile}`
+        : hold === "sells-only"
+          ? "Real money: on, selling only for now"
+          : "Real money: on";
   const buys = v.assetMode === "stocks" ? "stocks only" : v.assetMode === "crypto" ? "crypto only" : "stocks and crypto";
   return [
     money,
@@ -185,7 +198,7 @@ export function SettingsProposal(props: SettingsProposalProps) {
         your agent.
       </p>
       <ul className="mm-hint" aria-label="At a glance" style={{ margin: "0 0 10px", paddingLeft: 18 }}>
-        {glanceLines(current).map((line) => (
+        {glanceLines(current, props.liveHold).map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>

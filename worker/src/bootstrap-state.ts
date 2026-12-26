@@ -87,6 +87,11 @@
  *                                null → planFirstObservation → the downtime
  *                                drift baseline; null means no reading, which
  *                                prevents a clean resume claim until verified
+ *   realMoney                    realMoneyOnRecord, every durable table real
+ *                                money marks → boolean → anchoredRealPast →
+ *                                admissionFor: an account with any is never
+ *                                started on a practice book, and neither is
+ *                                one whose anchor does not say
  *   accountingEpoch              durable agents row → integer → setAgentEpoch,
  *                                MAX() → the child files its rows in the epoch
  *                                the rest of the system is reading
@@ -186,8 +191,10 @@ export type BootstrapAccounting =
       anchoredContributionsUsdg?: MicroUsdgString;
       /** How many flows this epoch are not evidenced. Zero is the only value that proves anything. */
       unanchoredFlowCount?: number;
-      /** Untouched epoch-one live book; explicit paper history stays separate. Permits receipts, never inference. */
+      /** Untouched live book, whatever was practised beside it. Permits receipts, never inference. */
       initialCapitalEligible?: boolean;
+      /** Real money has been on its books, in any period. Absent: the parent could not tell. */
+      realMoney?: boolean;
       /**
        * Why an epoch-opening carry was NOT accepted as evidence, when one was
        * present and failed to reconcile against the prior epoch's closing mark.
@@ -308,7 +315,8 @@ function validAccounting(a: unknown): BootstrapAccounting | null {
   if (o.unanchoredFlowCount !== undefined && !Number.isInteger(o.unanchoredFlowCount)) return null;
   if (o.carryNote !== undefined && typeof o.carryNote !== "string") return null;
   if (o.initialCapitalEligible !== undefined && typeof o.initialCapitalEligible !== "boolean") return null;
-  if (o.initialCapitalEligible === true && (o.accountingEpoch !== 1 || BigInt(o.highWaterMarkUsdg) !== 0n
+  if (o.realMoney !== undefined && typeof o.realMoney !== "boolean") return null;
+  if (o.initialCapitalEligible === true && (o.accountingEpoch < 1 || BigInt(o.highWaterMarkUsdg) !== 0n
     || o.highWaterWithdrawnUsdg !== "0" || BigInt(o.netContributionsUsdg) !== 0n
     || o.anchoredContributionsUsdg !== "0" || o.unanchoredFlowCount !== 0
     || (o.lastObservedCashUsdg !== "0" && o.lastObservedCashUsdg !== null))) return null;
@@ -325,6 +333,7 @@ function validAccounting(a: unknown): BootstrapAccounting | null {
       : { anchoredContributionsUsdg: o.anchoredContributionsUsdg as MicroUsdgString }),
     ...(o.unanchoredFlowCount === undefined ? {} : { unanchoredFlowCount: o.unanchoredFlowCount as number }),
     ...(o.initialCapitalEligible === undefined ? {} : { initialCapitalEligible: o.initialCapitalEligible as boolean }),
+    ...(o.realMoney === undefined ? {} : { realMoney: o.realMoney as boolean }),
     ...(o.carryNote === undefined ? {} : { carryNote: o.carryNote as string }),
     lastObservedCashUsdg: (o.lastObservedCashUsdg as MicroUsdgString | null) ?? null,
     accountingEpoch: o.accountingEpoch,
@@ -411,6 +420,20 @@ export function classifyAnchor(
     },
     accounting,
   };
+}
+
+/**
+ * What the shared record says of an account's real money, for the one question
+ * a hosted child cannot answer from a ledger that may have been lost and
+ * started again: may it practise (worker-admission.ts admissionFor)?
+ *
+ * `none` takes a parent that read the record and said so. Every other answer,
+ * a missing or refused anchor included, is `unread`.
+ */
+export function anchoredRealPast(v: AnchorVerdict): "none" | "funded" | "unread" {
+  if (v.kind !== "valid" || v.accounting.kind === "unknown") return "unread";
+  if (v.accounting.kind === "no-prior-accounting") return "none";
+  return v.accounting.realMoney === undefined ? "unread" : v.accounting.realMoney ? "funded" : "none";
 }
 
 /**

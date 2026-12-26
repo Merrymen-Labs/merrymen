@@ -195,6 +195,40 @@ describe("the owner is told on the screen they actually open", () => {
     assert.match(agent, /onClick=\{onSettings\}/, "and points at where the switch lives");
   });
 
+  it("AND ONE THAT IS MERRYMEN'S TO CLEAR OFFERS NOTHING AT ALL, and says so", () => {
+    // The operator runs this agent on pretend money (the worker's `paper`
+    // admission level). The three things its owner would try next are the Live
+    // switch, a signature and a deposit — and none of them changes it.
+    const a = blockerAdvice("real-trading-not-open");
+    assert.ok(a);
+    assert.equal(a.fault, false, "nothing is broken: no red panel, no attention item");
+    assert.equal(a.funding, false);
+    assert.equal(a.resign, false);
+    assert.match(a.say, /Merrymen has not opened real trading/);
+    assert.match(a.say, /nothing for you to sign or send/);
+    assert.doesNotMatch(a.say, /Settings|Turn on|soon|shortly/i, "no switch to try, and no promise about when");
+    assert.doesNotMatch(a.say, /practis|simulat/i, "the rule alone cannot know that");
+    assert.match(a.say, /no real orders/i);
+  });
+
+  it("A HOLD ON EVERY ORDER says the pretend ones too, and offers nothing either", () => {
+    const a = blockerAdvice("rollout-hold");
+    assert.ok(a);
+    assert.deepEqual([a.fault, a.funding, a.resign], [false, false, false]);
+    assert.match(a.say, /Merrymen is holding this agent's orders back for now, the pretend ones included, so it buys and sells nothing/);
+    assert.match(a.say, /nothing for you to sign or send/);
+    assert.doesNotMatch(a.say, /Settings|Turn on|soon|shortly/i, "no switch to try, and no promise about when");
+  });
+
+  it("SELLING ONLY says its sales are real, and offers nothing either", () => {
+    const a = blockerAdvice("sells-only");
+    assert.ok(a);
+    assert.deepEqual([a.fault, a.funding, a.resign], [false, false, false]);
+    assert.match(a.say, /may only sell what it holds\. Its sales are real orders; it buys nothing until Merrymen opens buying for it/);
+    assert.match(a.say, /nothing for you to sign or send/);
+    assert.doesNotMatch(a.say, /Settings|Turn on|soon|shortly/i);
+  });
+
   it("no-executor stops asking the owner for a signature it never needed", () => {
     const a = blockerAdvice("no-executor");
     assert.ok(a);
@@ -314,6 +348,29 @@ describe("the chat is not instructed to deny the switch it now has", () => {
     // Backticks are escaped inside the template literal, so match the words.
     assert.match(PROMPT, /liveTradingEnabled\\?` IS THE MODE/);
     assert.match(PROMPT, /paperTradingEnabled\\?` IS NOT/);
+  });
+
+  it("with one exception, which it names: real trading Merrymen has not opened", () => {
+    // "True means you place real orders" is false while the service holds real
+    // trading back, and an agent that says it is trading real money when it is
+    // not sends its owner looking for trades that never happened.
+    const mode = PROMPT.split("\n").find((l) => /IS THE MODE/.test(l))!;
+    assert.match(mode, /ONE exception: while \\?`liveBlocker\\?` is \\?`real-trading-not-open\\?` or \\?`rollout-hold\\?` you place no real orders, whichever way it is set/);
+    const bullets = PROMPT.split("\n").filter((l) => /OURS, NOT THEIRS/.test(l));
+    assert.equal(bullets.length, 3, "one for each hold that is Merrymen's own");
+    const state = chatStateOf({ mine: CHAT_MINE, settings: null, liveBlocker: "real-trading-not-open", perTrade: null, perDay: null, stopped: false });
+    for (const bullet of bullets) {
+      assert.match(bullet, /do NOT propose resign, funding or go-live/i);
+      assert.match(bullet, /never say when it will (open|be lifted)/i);
+      assert.doesNotMatch(bullet, /has turned Live trading on/, "it reaches owners who never did");
+      // And it may only point at a field the chat is actually sent.
+      for (const m of bullet.matchAll(/\\?`([a-zA-Z]+)\\?`/g)) assert.ok(m[1]! in state, `${m[1]} is not in the state`);
+    }
+    // A trade it cannot place is refused in words, not proposed: a card for one is a button that does nothing.
+    for (const rule of ["rollout-hold", "sells-only"]) {
+      const bullet = bullets.find((l) => l.includes(rule))!;
+      assert.match(bullet, /is refused, so say so instead of proposing it/, rule);
+    }
   });
 
   it("and the STATE actually carries it", () => {

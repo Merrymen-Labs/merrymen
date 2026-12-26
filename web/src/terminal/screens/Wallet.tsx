@@ -4,6 +4,7 @@ import Link from "../Link";
 import { TRENCHER_FACTORY } from "@/lib/trencher-permission";
 import { verifiedAdapter } from "@/lib/verified-adapter";
 import { assertRevocationFunded, revokeFromBrowser } from "@/lib/revoke-client";
+import { assertInstallHasBundler } from "@/lib/bundler-ready";
 import { stopAgentForReplacement } from "@/lib/stop-agent";
 import { renewalPerpsRefusal, restorePerpsRefusal } from "@/lib/restore-perps-owner";
 import { markPermissionForReplacement, needsPermissionReplacement } from "@/lib/permission-replacement";
@@ -823,8 +824,8 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
    * TOKENS THE OWNER ADDED AND NEVER PUT IN THE BASKET.
    *
    * A different problem from `uncoveredNames`, with a different remedy, and the
-   * panel below promised the wrong one for it: "Re-signing fixes it: same
-   * wallet, same funds, same caps, free and instant." For a token that is not in
+   * panel below promised the wrong one for it: that re-signing fixes it, with the
+   * same wallet, the same funds and the same caps. For a token that is not in
    * the basket, re-signing fixes NOTHING — the grant will cover it and no
    * strategy will ever propose it, because `legsForUniverse` intersects the
    * watch set with `basketSymbols`. An owner who followed that sentence signed,
@@ -955,6 +956,7 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
       if (perpsRefusal) throw new Error(perpsRefusal);
       // Every network revoked below must be able to pay its own fee before the
       // service is stopped; an empty account would be stopped for nothing.
+      if (!session?.hosted) await assertInstallHasBundler();
       for (const network of new Set([previousGrant?.chainId ?? selectedChain, selectedChain])) {
         await assertRevocationFunded({ smartAccount: expectedAccount, chainId: network });
       }
@@ -1171,6 +1173,7 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
       if (autonomousTrencher && !TRENCHER_FACTORY) throw new Error("The verified Trencher deployment is unavailable; your existing permission has not been replaced.");
       // Revocation is self-funded on every network it runs on. An account with
       // no ETH is refused here, before the stop below leaves its agent idle.
+      if (!session?.hosted) await assertInstallHasBundler(wallet);
       for (const network of new Set([grant.chainId, chainId])) {
         await assertRevocationFunded({ smartAccount: grant.smartAccount as `0x${string}`, chainId: network });
       }
@@ -1903,7 +1906,7 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
                   <span className="preset-blurb">{p.blurb}</span>
                   <span className="preset-caps mono">
                     {p.caps.perTradeUsdg}/trade · {p.caps.dailyUsdg}/day · {p.caps.maxDrawdownPct}% breaker ·{" "}
-                    renews every {p.caps.expiryDays} days
+                    lasts {p.caps.expiryDays} days
                   </span>
                 </button>
               ))}
@@ -1944,8 +1947,8 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
               </label>
               <label className="field">
                 <span className="field-label">
-                  stop if it&apos;s down by{" "}
-                  <Info>A circuit breaker. If the account drops this far from its best value, the agent stops trading automatically to stem the bleeding.</Info>
+                  stop buying if it&apos;s down by{" "}
+                  <Info>A loss stop. If the account drops this far below its best value, the agent opens nothing new until it recovers. It can still sell. Merrymen&apos;s software does this, not the blockchain.</Info>
                 </span>
                 <span className="field-input">
                   <input type="text" inputMode="numeric" value={capShown("maxDrawdownPct")} onChange={set("maxDrawdownPct")} />
@@ -1962,16 +1965,16 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
             <div className="grant-summary">
               On {isMainnet ? "Robinhood Chain" : "the testnet"}, this agent can trade
               at most <b>{caps.perTradeUsdg} USDG</b> per trade, <b>{caps.dailyUsdg} USDG</b> per day,
-              and <b>{caps.maxOpsPerDay}</b> trades per day. It stops itself if it&apos;s down{" "}
-              <b>{caps.maxDrawdownPct}%</b>, and this permission runs <b>{caps.expiryDays} days</b>, then you renew it.
+              and <b>{caps.maxOpsPerDay}</b> trades per day. It stops buying if it&apos;s down{" "}
+              <b>{caps.maxDrawdownPct}%</b> from its best value, and this permission runs <b>{caps.expiryDays} days</b>, then you renew it.
               <br />
               <br />
               {/*
                 This used to read "these limits are enforced by the blockchain — the agent
-                literally cannot exceed them", which was true of three of the five. The signed
-                key carries an expiry, a per-operation rate limit and a call policy; there is no
-                on-chain accumulator for a daily USDG total, and the drawdown breaker is a
-                separate contract this signature does not install. Both of those are counters in
+                literally cannot exceed them", which was true of two of the five. The signed
+                key carries an expiry and a call policy; there is no on-chain accumulator for a
+                daily USDG total, no on-chain count of the trades, and the drawdown breaker is a
+                separate contract this signature does not install. All three are counters in
                 the worker — the process a compromise owns. Saying so costs a sentence and is the
                 difference between a promise and a claim.
               */}
@@ -2225,8 +2228,9 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
                   {gasSponsored ? (
                     <>
                       Send <b>USDG (trading capital)</b> on Robinhood Chain (4663) to the account
-                      address below — the network fee on every trade is covered, so USDG is all it
-                      needs to start. <b>Real funds</b> — double-check the address and start with a
+                      address below — the network fee on every trade is covered, so USDG is all you
+                      need to send for now. Renewing the permission and withdrawing still need a
+                      little ETH. <b>Real funds</b> — double-check the address and start with a
                       small test amount first.
                     </>
                   ) : (
@@ -2264,8 +2268,8 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
                       ? "testnet network fees"
                       : gasSponsored
                         // Not 'needed to deploy + trade': it is needed for neither.
-                        // The one thing it IS still needed for is the way out.
-                        ? "covered — only needed to withdraw later"
+                        // What it IS still needed for: a renewal, and the way out.
+                        ? "covered — still needed to renew or withdraw"
                         : "needed to deploy + trade"}
                 </span>
               </div>
@@ -2349,7 +2353,7 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
                   className="grant-btn"
                   style={{ marginTop: 12, width: "100%", textAlign: "center", textDecoration: "none", display: "block" }}
                 >
-                  watch it trade →
+                  open your agent →
                 </Link>
               </div>
             ) : (
@@ -2389,7 +2393,7 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
               the same entries the chat answers from, so the hover and the agent
               cannot drift apart into two different explanations of one number.
 
-              The tooltips are not decoration. Two of these four caps are
+              The tooltips are not decoration. Three of these four caps are
               enforced by merrymen's own software rather than by the chain, and
               the entries say so — which is the single most important thing an
               owner can know about a row that otherwise reads as four equally
@@ -2431,7 +2435,7 @@ export default function GrantPage({ onAccountChanged }: { onAccountChanged?: () 
                     : "the legacy three (QQQ, NVDA, TSLA) only. Re-sign below to widen it."}
                 </li>
                 <li>
-                  <b>Withdrawals</b> — use your recovery key in Profile. Renewing removes any older agent transfer permission.
+                  <b>Withdrawals</b> — use Withdraw on the Me page. Renewing removes any older agent transfer permission.
                 </li>
                 <V4PermissionLine grant={grant} configuredAdapter={v4Adapter} />
                 {/*

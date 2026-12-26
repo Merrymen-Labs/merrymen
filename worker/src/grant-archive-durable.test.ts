@@ -218,8 +218,8 @@ describe("grant.json changes only after the archive — and a kill without one d
     // Start over answers the archive refusal the same way, and says what its Perps half did.
     assert.match(DISCARD, /if \(e instanceof GrantArchiveError\) \{\s*return NextResponse\.json\(\{ error: e\.message, paused: e\.paused, \.\.\.\(perps\.state === "none" \? \{\} : \{ perps: perps\.state \}\) \}, \{ status: 409 \}\);/);
     // The kill switch says whether it stopped the local Solana strategy and the local Perps
-    // wallet too, which it does first.
-    assert.match(ROUTE, /if \(e instanceof GrantArchiveError\) \{\s*return NextResponse\.json\(\{ error: `\$\{e\.message\}[^`]*`,\s*paused: e\.paused, solana: solana \? "stopped" : "not-stopped", \.\.\.\(perps\.state === "none" \? \{\} : \{ perps: perps\.state \}\) \}, \{ status: 409 \}\);/);
+    // wallet too, which it does first. A renewal stops neither, so it says nothing of Solana.
+    assert.match(ROUTE, /if \(e instanceof GrantArchiveError\) \{\s*return NextResponse\.json\(\{ error: `\$\{e\.message\}\$\{renewal \? "" : [^`]*`,\s*paused: e\.paused, \.\.\.\(renewal \? \{\} : \{ solana: solana \? "stopped" : "not-stopped" \}\), \.\.\.\(perps\.state === "none" \? \{\} : \{ perps: perps\.state \}\) \}, \{ status: 409 \}\);/);
   });
 
   it("the worker's Telegram /kill: archive, then remove the SAME file; a failed archive pauses and returns first", () => {

@@ -407,6 +407,13 @@ to `:trade` and deploy. One at a time, or a few, never the whole list blind.
 
 ### Step 8: the whole fleet
 
+The connector does not wait for this step. Under a list its backtests and the
+retention of its tables run for everyone, and its Telegram alerts for the
+tenants the list admits; only the history repair and the holder-claims backfill
+wait for `all` ([mcp/operations.md](mcp/operations.md#where-it-runs)). Admitting
+a tenant therefore also resumes the alerts its owner set up through a connected
+app. They are not told about anything older than a day.
+
 `MERRYMEN_FLEET_ROLLOUT=all` admits **every** tenant at `trade` — including a
 live tenant whose admission had not finished (for example a chain read still
 retrying), which would then skip `exits-only`, and up to 48 processes in roster
@@ -940,7 +947,7 @@ cleanly again, is never approved twice.
 
 ## Genuinely new tenants under an explicit list
 
-`MERRYMEN_ROLLOUT_NEW_TENANTS=observe|exits-only|trade`.
+`MERRYMEN_ROLLOUT_NEW_TENANTS=observe|paper|exits-only|trade`.
 `worker/src/new-tenant-admission.ts` (the proof and the record),
 `worker/src/fleet-rollout.ts` (the level), `worker/src/orchestrator.ts`
 (`refreshNewTenantAdmissions`, `newTenantFreeCheck`, `newTenantLooksNew`,
@@ -1009,6 +1016,55 @@ the next restart. It runs at the variable's level **as it reads now**:
 lowering the variable lowers every new tenant, and removing it holds them all.
 A tenant the list names runs at the list's level, recorded or not.
 
+### `paper`: new agents practise, and nothing real moves
+
+At `observe` a new agent refuses its own pretend trades too, so its owner
+watches an agent that never does anything. At `paper` it trades its practice
+book at live prices, and no real operation is signed, whatever the owner has
+switched on: `worker/src/exec-mode.ts` (`realMoneyHeld`) takes the live rail
+away, and `worker/src/index.ts` asks the level again before the executor, the
+key install and the agent's own energy buy.
+
+- **Not for an account that has ever had real money on its books**, traded or
+  only deposited. Its tick would value the practice book and its stops would
+  watch practice holdings, so nothing on screen would be what it holds, and
+  money its owner moved meanwhile would not be booked. The worker asks its own
+  ledger (a signed operation, the cost of a real position, a deposit, a peak, a
+  real reading that saw money) and the shared one, which the orchestrator reads
+  into `bootstrap.json` (`realMoney`): a home that was lost starts again with
+  an empty ledger. When either says yes, or cannot be read, it runs that
+  account at `observe` and says so once
+  (`[admission] level observe for this account — …`). The orchestrator's counts
+  still file the tenant under `paper`. Do not name a tenant with a real history
+  at `:paper`; use `:exits-only`.
+- **Funding an account while it practises is fine.** Nothing real is booked
+  until its level is raised: its first real reading then books the deposits
+  from their receipts, also after its owner restarted the practice book. Money
+  taken out again before that leaves what was put in unknown until an operator
+  repairs it.
+- **The owner's practice setting still counts.** One who switched "Paper
+  trading" off gets no pretend trades, and at this level no real ones.
+- **What the owner reads**, whichever way their Live trading switch is: that
+  Merrymen has not opened real trading for the agent yet, that this is ours to
+  do, and that there is nothing to sign or send. At `observe` and `exits-only`
+  they read as plainly that Merrymen is holding every order back, or every buy
+  (`docs/live-trading-consent.md`). No screen offers them the switch as a next
+  step. The create wizard still offers "Go live with real
+  money", because the web does not know the level: say so in
+  `MERRYMEN_SERVICE_NOTICE` on the web service while new agents are at `paper`.
+- **An owner who turned Live trading on has consented.** The day their level is
+  raised to `trade`, their agent trades real money with no second question. An
+  order they placed while it practised is refused then, never filled with real
+  money (`asked-in-practice`).
+- **To turn it on**: deploy the build that knows the word first, and only then
+  set the variable and deploy again. An older build refuses to start on a
+  word it does not know. **Before a rollback**, set it back to `observe`.
+- `fleet_new_tenant_admissions` was first made with a check that takes three
+  levels. The first record at `paper` widens it, in the same pass. Where the
+  database refuses that (the role does not own the table, or the lock stays
+  taken for two seconds), the tenant is held with an `[alert]` and tried again
+  next pass; the other levels are recorded as before.
+
 ### Restarts and two orchestrators
 
 - **Crash after the record, before the spawn:** the next process reads the
@@ -1035,7 +1091,8 @@ A tenant the list names runs at the list's level, recorded or not.
 - Each pass, when it changes (or every five minutes):
   `new tenants (MERRYMEN_ROLLOUT_NEW_TENANTS=<level>): N admitted this pass · W waiting for a process slot · H not new and held (V with a home or archive on the volume, P with history in Postgres) · U not answered this pass`.
 - The heartbeat's rollout line:
-  `fleet| rollout 49 named (new at <level>) — admitted: trade … · exits-only … · observe … · new N of those; not run: held … · expired …`.
+  `fleet| rollout 49 named (new at <level>) — admitted: trade … · exits-only … · paper … · observe … · new N of those; not run: held … · expired …`
+  (`paper` is there only when somebody is at it, and is never part of `trade`).
   `new N` counts the admitted tenants that came in this way, and they are
   already counted in their level. The heartbeat row carries `new` beside the
   levels.

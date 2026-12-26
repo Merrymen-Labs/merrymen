@@ -231,6 +231,15 @@ class AccountStatusTest {
     // A choice, not a fault — and the one control that changes it is Settings.
     assertFalse(blockerAdviceOf("live-not-enabled")!!.fault)
     assertEquals(BlockerFix.StartLive, blockerFixOf("live-not-enabled"))
+    // Merrymen's to open: not a fault, and nothing to press that would open it.
+    assertFalse(blockerAdviceOf("real-trading-not-open")!!.fault)
+    assertTrue(blockerAdviceOf("real-trading-not-open")!!.say.contains("nothing for you to sign or send"))
+    assertNull(blockerFixOf("real-trading-not-open"))
+    for (rule in listOf("rollout-hold", "sells-only")) {
+      assertFalse(rule, blockerAdviceOf(rule)!!.fault)
+      assertTrue(rule, blockerAdviceOf(rule)!!.say.contains("nothing for you to sign or send"))
+      assertNull(rule, blockerFixOf(rule))
+    }
   }
 
   @Test fun noBlockerAndAnUnknownBlockerSayNothing() {

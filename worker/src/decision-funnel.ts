@@ -147,7 +147,13 @@ const RULE_STAGE: Readonly<Record<string, FunnelStage>> = {
   "dead-policy": "PERMISSION_BLOCKED",
   "grant-too-wide": "PERMISSION_BLOCKED",
   "live-not-enabled": "PERMISSION_BLOCKED",
+  "real-trading-not-open": "PERMISSION_BLOCKED",
+  // The service's own hold (worker-admission.ts), and its name on the row of an
+  // agent that may only sell.
+  "rollout-hold": "PERMISSION_BLOCKED",
+  "sells-only": "PERMISSION_BLOCKED",
   "group-nomination-resolved": "PERMISSION_BLOCKED",
+  "asked-in-practice": "PERMISSION_BLOCKED",
   // Money and counts: a limit that was reached, not a rule that forbids.
   "per-trade-cap": "BUDGET_EXHAUSTED",
   "deposit-cap": "BUDGET_EXHAUSTED",
@@ -195,6 +201,8 @@ const RULE_STAGE: Readonly<Record<string, FunnelStage>> = {
   // UNREAD IS NOT SPENT, like autonomous-budget-unread: a held coin's balance
   // did not read, so nothing new is opened until it does (policy.ts).
   "holding-unread": "RESEARCH_INCOMPLETE",
+  // The same of a first deposit whose receipts are not read yet.
+  "funding-unproved": "RESEARCH_INCOMPLETE",
   // PERPETUALS (policy.ts's perp branch, exec-mode.ts perpsModeOf, perps/
   // lane.ts). A perp refusal never writes a `trades` row, so the tick's funnel
   // does not hear one today; mapped so the table stays the whole vocabulary.

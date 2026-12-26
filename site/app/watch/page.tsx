@@ -27,16 +27,18 @@ export default function Watch() {
         <div className="watch-notes">
           <h3>Where do I find my merryman&apos;s address?</h3>
           <p>
-            Your dashboard shows it at the top — it&apos;s the <strong>smart account</strong>, not the
-            owner key you signed with. <Link className="link" href="/docs#wallet">The wallet docs</Link>{" "}
+            On your wallet page (<strong>Me → Wallet &amp; permissions</strong>, or{" "}
+            <strong>localhost:3100/grant</strong> on your own machine). It&apos;s the{" "}
+            <strong>smart account</strong>, not the wallet you sign in with or your owner key&apos;s
+            address. <Link className="link" href="/docs#wallet">The wallet docs</Link>{" "}
             walk through the difference.
           </p>
           <h3>Is it safe to share?</h3>
           <p>
             Yes. An address is public by design — it&apos;s what a block explorer shows, and it only
-            ever lets someone <em>read</em>. It can&apos;t be used to move anything: spending needs a
-            signature from a key that never leaves your machine, inside caps the account contract
-            enforces on-chain. Sharing this link lets people watch, and nothing more.
+            ever lets someone <em>read</em>. It can&apos;t be used to move anything: that takes a
+            signature from your key or your agent&apos;s, and the account contract limits the size of
+            each buy your agent makes. Sharing this link lets people watch, and nothing more.
           </p>
           <h3>Why is the tape empty?</h3>
           <p>

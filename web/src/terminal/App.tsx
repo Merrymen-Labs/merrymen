@@ -506,7 +506,8 @@ export function App({ solana = false, perps = false }: { solana?: boolean; perps
    *
    * It never mentioned the BLOCKER, so nine owners whose keys predate a wall fix
    * sat under the word "Paper trading" while the one thing that would end it —
-   * a free re-signature — was named only in a worker log they never see.
+   * a new signature and a small network fee — was named only in a worker log
+   * they never see.
    *
    * And it left the BALANCE alone. An account holding 0.000000 USDG rendered
    * "Available cash $964", because with no real money the agent drops to paper
@@ -709,7 +710,7 @@ export function App({ solana = false, perps = false }: { solana?: boolean; perps
         {!isolatedWallet && screen.kind === "grant" && <p><a href="/withdraw?wallet=perps">Perps withdrawal &amp; recovery</a></p>}
         {screen.kind === "solana" && <SolanaScreen key={epoch} onSignedIn={invalidateOwnerView}/>}
         {!isolatedWallet && screen.kind === "create" && <CreateAgent account={account} accountFailed={accountFailed} retrying={accountBusy} onRefresh={refreshAccount} onSignedIn={invalidateOwnerView} onBack={()=>goTab("home")} onDone={()=>{refreshAccount();goTab("agent");}} onFund={grant=>{setAccount(current=>current?{...current,status:{...current.status,exists:true,grant}}:current);openScreen({kind:"deposit"});}}/>}
-        {!isolatedWallet && screen.kind === "settings" && <Settings onFund={()=>openScreen({kind:"deposit"})} slug={mine?.slug ?? null} onSaved={chat.refreshSettings} agentDown={agentDown}/>}
+        {!isolatedWallet && screen.kind === "settings" && <Settings onFund={()=>openScreen({kind:"deposit"})} slug={mine?.slug ?? null} onSaved={chat.refreshSettings} agentDown={agentDown} liveBlocker={account?.status.liveBlocker ?? null}/>}
         {!isolatedWallet && screen.kind === "grant" && <Wallet key={epoch} onAccountChanged={refreshAccount}/>}
         {screen.kind === "tab" && screen.tab === "home" && (
           <Home

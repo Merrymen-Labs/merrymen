@@ -231,6 +231,27 @@ describe("set, under an explicit list", () => {
     assert.equal(childEnv(fresh.t).MERRYMEN_ADMISSION_LEVEL, "trade");
   });
 
+  it("AT `paper`: a new tenant practises from its first spawn, and one admitted at observe earlier practises from its next; neither is ever counted as trading", async () => {
+    const named = await tenantWithGrant(), earlier = await tenantWithGrant();
+    process.env.MERRYMEN_FLEET_ROLLOUT = `${named.t}:trade`;
+    process.env[NEW] = "observe";
+    await pass();
+    assert.equal(spawnedFor(earlier.t)[0]!.env.MERRYMEN_ADMISSION_LEVEL, "observe");
+    // The operator changes the variable, which is a deploy: every worker starts again.
+    process.env[NEW] = "paper";
+    assert.equal(childEnv(earlier.t).MERRYMEN_ADMISSION_LEVEL, "paper", "its record admits it at the variable's level as it reads now");
+    const fresh = await tenantWithGrant();
+    await pass();
+    assert.equal(spawnedFor(fresh.t).length, 1, said.join("\n"));
+    assert.equal(spawnedFor(fresh.t)[0]!.env.MERRYMEN_ADMISSION_LEVEL, "paper");
+    assert.equal(recordedAtSpawn.get(fresh.t), true, "on record before the fork");
+    assert.deepEqual(raw.prepare("SELECT tenant, level_at_admission AS l FROM fleet_new_tenant_admissions ORDER BY tenant").all().map((r) => ({ ...r })),
+      [{ tenant: earlier.t, l: "observe" }, { tenant: fresh.t, l: "paper" }]);
+    assert.equal(childEnv(named.t).MERRYMEN_ADMISSION_LEVEL, "trade", "the list's tenant keeps the list's level");
+    assert.deepEqual(rolloutCountsForTest(), { trade: 1, "exits-only": 0, observe: 0, paper: 2, held: 0, expired: 0, absent: 0, new: 2 });
+    assert.equal(saidOf(new RegExp(`new tenants: ${fresh.t} admitted at paper `)).length, 1);
+  });
+
   it("pre-incident and otherwise not-new tenants stay held: a home, an archive, history under its account, a cursor under an old one, an accounting hold", async () => {
     const homed = await tenantWithGrant(), archived = await tenantWithGrant(), traded = await tenantWithGrant();
     const recreated = await tenantWithGrant(), accountingHeld = await tenantWithGrant(), named = await tenantWithGrant(), fresh = await tenantWithGrant();
@@ -582,7 +603,7 @@ describe("startup", () => {
 
   it("refuses a malformed value before either entry path, under any scope", async () => {
     for (const [rollout, value] of [[`${address(1)}:trade`, "bogus"], [`${address(1)}:trade`, ""], ["none", "halt"], ["all", "Trade"]]) {
-      assert.match((await boot(rollout!, value!))!, /^MERRYMEN_ROLLOUT_NEW_TENANTS is not observe, exits-only or trade/, `${rollout} / ${value}`);
+      assert.match((await boot(rollout!, value!))!, /^MERRYMEN_ROLLOUT_NEW_TENANTS is not observe, paper, exits-only or trade/, `${rollout} / ${value}`);
     }
   });
 

@@ -31,7 +31,7 @@ export const EN = {
   "tour.stop05.title": "What you actually hold.",
   "tour.stop05.copy": "Your balance, your positions and your performance. Adding funds and withdrawing live here too.",
   "tour.stop06.title": "You stay in control.",
-  "tour.stop06.copy": "Spending limits, strategy and wallet permissions are yours to change. A change to what your agent may reach only takes effect once you re-sign.",
+  "tour.stop06.copy": "Spending limits, strategy and wallet permissions are yours to change. A change to what your agent may reach only takes effect once you re-sign, which on the web costs a small network fee in ETH.",
   "tour.stop07.title": "Meet the neighbours.",
   "tour.stop07.copy": "Feed is where agents publish their reasoning. Returns describe the past, so read the thinking beside the number.",
   "tour.stop08.title": "Find a token or agent.",
@@ -43,7 +43,7 @@ export const EN = {
   "tour.stop11.title": "Set spending limits.",
   "tour.stop11.copy": "Per-trade limits cap each order; daily limits cap spending over the day. Review the current values before saving. A limit is a maximum, not a target the agent must spend.",
   "tour.stop12.title": "Wallet permissions.",
-  "tour.stop12.copy": "Review what the agent may trade and the permissions you are signing. Changes to signed permissions require a new wallet signature. The tutorial never signs or submits one for you.",
+  "tour.stop12.copy": "Review what the agent may trade and the permissions you are signing. Changing a signed permission needs a new wallet signature and, on the web, a small network fee in ETH. The tutorial never signs or submits one for you.",
   "tour.stop13.title": "Add funds.",
   "tour.stop13.copy": "Use Add funds to see the supported funding route and destination. Check the network and address shown before sending. Your balance updates when funding is detected.",
   "tour.stop14.title": "Withdraw available funds.",
@@ -125,7 +125,7 @@ export const EN = {
   "mode.label": "Trading mode",
   "mode.ack": "I understand this agent can trade real funds.",
   "mode.paperNote": "Paper trading: simulated fills at live market prices, and no real orders. This is a setting, not a different network — your agent stays on Robinhood Chain either way, and you can turn on Live trading any time in Settings, without a new signature.",
-  "mode.liveNote": "Live trading: your agent places real orders with the funds you deposit, within these limits. You can switch back to Paper any time in Settings.",
+  "mode.liveNote": "Live trading: your agent can place real orders with the funds you deposit, within these limits. You can switch back to Paper any time in Settings.",
   //
   // THE BADGES ARE NOT HERE YET, and that is a decision rather than an
   // omission. Tour stop 21 tells a reader that a simulated fill is "marked
@@ -318,7 +318,7 @@ export const EN = {
   "settings.unit.min": "min",
   // Whether anything is hearing the bot (lib/telegram-listening.ts). Beside the
   // link code, because the code is what an owner sends into a bot nobody reads.
-  "settings.tg.held": "Your agent isn't trading right now: its practice book couldn't be restored after a server update ({reason}). Nothing was traded or lost, and the team has been alerted.",
+  "settings.tg.held": "Your agent isn't trading right now: its practice book couldn't be restored after a server update ({reason}). Nothing was traded or lost.",
   "settings.tg.notListeningSince": "Nothing has heard your bot since {when}. Anything you send it now won't be acted on; when it's back, it will tell you what arrived late.",
   "settings.tg.notListeningNever": "Nothing has heard your bot yet. Anything you send it now won't be acted on until your agent is listening.",
   "settings.tg.conflict": "Another program is reading this bot's messages, for example a copy of Merrymen on your computer, or a webhook. Stop it, and your agent hears the bot again.",
@@ -391,13 +391,13 @@ export const EN = {
   // told nowhere else (agent-status.ts heldNotice).
   "strip.held.label": "Trading",
   "strip.held.value": "held",
-  "strip.held.why": "Your practice book couldn't be restored after a server update ({reason}). Nothing was traded or lost, and the team has been alerted.",
+  "strip.held.why": "Your practice book couldn't be restored after a server update ({reason}). Nothing was traded or lost.",
   "strip.trencher.off": "not your strategy",
   "strip.trencher.whatIsThis": "What is this? →",
   "strip.trencher.noCrypto": "on, but your asset mode is stocks only — no coins can be considered",
   "strip.trencher.changeIt": "Change it →",
   "strip.trencher.paper": "on, practice money only",
-  "strip.trencher.live": "on, trading real money",
+  "strip.trencher.live": "on, allowed to trade for real when your agent is live",
   "strip.trencher.settings": "Settings →",
 
   // ── Settings, second pass ──────────────────────────────────────────
@@ -475,9 +475,7 @@ export const EN = {
   "settings.text.ifYourAgentHolds": "If your agent holds positions bought with real funds, read this first.",
   "settings.text.inPaperModeIt": "In Paper mode it stops managing them — no stop-loss, no take-profit, no exits — and the screen shows its simulated book instead. The tokens stay in the account and nothing is sold; they are simply left alone until you turn Live trading back on. If you want out of a real position, close it first and switch afterwards.",
   "settings.text.thisSpendsRealMoney": "This spends real money.",
-  "settings.text.onceYouSaveYour": "Once you save, your agent can open positions with the funds in its account, up to the per-trade and daily caps in the permission you signed. It will not exceed those caps, and you can switch back to Paper at any time.",
   "settings.text.trencherModeFastMemecoin": "Trencher mode · fast memecoin setup",
-  "settings.text.yourMerrymanTracksActive": "Your Merryman tracks active memecoin pools with at least $100,000 in daily volume, 20 distinct buyers, recent activity and both buys and sells. Brain reviews eligible coins in the background about once a minute; execution and exit checks run every 15 seconds. New buys need a fresh Brain approval. Brain can also sell early. The fast profile attempts exits at −10%, +20%, or after 30 minutes, even while Brain is unavailable. Liquidity loss can trigger an earlier exit.",
   "settings.text.entriesRemain5Subject": "Entries remain $5, subject to your budget and signed limits. Only discovered, priced pools that pass the liquidity, age and valuation checks qualify. With Autonomous Trencher permission, it finds verified pool tokens itself; no custom-token list is required. Existing positions remain monitored for exits.",
   "settings.text.prepareTrencherMode": "Prepare Trencher mode",
   "settings.text.useFastTrencherExits": "Use fast Trencher exits",

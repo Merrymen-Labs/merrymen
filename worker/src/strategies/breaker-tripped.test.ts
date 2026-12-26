@@ -334,7 +334,8 @@ describe("what the owner is told, and what the public is not", () => {
     const s = renderWhy(w);
     assert.match(s, /^nothing bought/);
     assert.match(s, /at least 10% below its peak/);
-    assert.match(s, /\/grant/, "the owner is the one person who can widen it");
+    assert.match(s, /your loss limit/, "the limit is the owner's own, never the signature's");
+    assert.match(s, /A new limit takes a new signature and a network fee at \/grant/, "the owner is the one person who can change it");
     assert.match(s, /Selling is never blocked/);
     assert.ok(s.length < 220, `over the /why truncation point: ${s.length}`);
   });
@@ -356,7 +357,7 @@ describe("what the owner is told, and what the public is not", () => {
     // The refusal it replaces is dropped from the public feed as account-wide;
     // the idle view saying the same thing must not walk it back in.
     assert.equal(publishesIdle(w), false);
-    assert.doesNotMatch(renderWhy(w, "public"), /\/grant|re-sign/);
+    assert.doesNotMatch(renderWhy(w, "public"), /\/grant|re-sign|new signature/);
     for (const other of [{ code: "ops-spent" }, { code: "budget-spent", capRaw: 25_000_000n }] as Why[]) {
       assert.equal(publishesIdle(other), true, `${other.code} still publishes, as it did`);
     }

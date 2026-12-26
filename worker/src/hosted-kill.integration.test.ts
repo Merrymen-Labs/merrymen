@@ -32,7 +32,7 @@ process.env.MERRYMEN_HOSTED = "1";
 delete process.env.DATABASE_URL;
 process.env.MERRYMEN_STORE_DEK = Buffer.alloc(32, 5).toString("base64");
 
-const { reconcile, childHome, adoptChildForTest, honourPendingKills, setKillConfirmForTest, setSolanaKillForTest } = await import("./orchestrator");
+const { answerKill, reconcile, childHome, adoptChildForTest, honourPendingKills, setKillConfirmForTest, setSolanaKillForTest } = await import("./orchestrator");
 const { getGrantStore } = await import("./grant-store");
 const { KILL_CLOCK_SLACK_SEC, KILL_REQUEST_PREFIX, killHosted, killRequested, honourKillRequest, writeKillRequest } = await import("./kill-request");
 const { loadArmableGrant, loadGrantFile } = await import("./grant");
@@ -550,5 +550,30 @@ describe("the Telegram reply stays truthful", () => {
     assert.match(done, /may hand the key back/);
     assert.match(done, /discard &amp; start over/, "and it names the web control that does stick");
     assert.equal(killRequested(home()), false, "no request was left");
+  });
+});
+
+describe("the ✅ after a Telegram kill", () => {
+  const chat = { botToken: "111:AAA", chatId: 4242 };
+
+  it("goes to the owner's linked chat even with alerts switched off, and to nobody when no chat is linked or its owner removed it", async () => {
+    const sent: Array<[string, number, string]> = [];
+    const send = async (...a: [string, number, string]) => { sent.push(a); return { ok: true as const }; };
+    for (const to of [null, { ...chat, enabled: true, chatRemoved: true }]) {
+      assert.match((await answerKill(to, { perps: false }, send as never))!, /no linked owner chat/);
+    }
+    assert.equal(sent.length, 0);
+
+    assert.equal(await answerKill({ ...chat, enabled: false }, { perps: false }, send as never), null);
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0]!.slice(0, 2), ["111:AAA", 4242]);
+    assert.doesNotMatch(sent[0]![2], /Perps/, "an owner with no Perps wallet is told nothing about one");
+
+    await answerKill({ ...chat, enabled: true }, { perps: true }, send as never);
+    assert.match(sent[1]![2], /stored trading grant is deleted, so this agent[\s\S]*Perps wallet's stored trading grant is deleted too/);
+  });
+
+  it("says why when it did not send", async () => {
+    assert.match((await answerKill({ ...chat, enabled: true }, { perps: false }, (async () => ({ ok: false, reason: "bot_blocked" })) as never))!, /did not send — bot_blocked/);
   });
 });

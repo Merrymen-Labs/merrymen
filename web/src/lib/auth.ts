@@ -25,6 +25,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { recoverMessageAddress } from "viem";
 import { getNonceStore } from "../../../worker/src/auth-nonce-store";
+import { relaySecret } from "./relay-secret";
 import {
   DEFAULT_BINDING_VERSION,
   bindingMessage,
@@ -106,7 +107,7 @@ export function issueChallengeNonce(origin: string, now = Date.now()): string {
   // otherwise split into extra fields and read as malformed.
   const org = Buffer.from(origin).toString("base64url");
   const body = `${rand}.${exp}.${org}`;
-  return `${body}.${hmac(body, secretOrThrow())}`;
+  return `${body}.${hmac(body, relaySecret())}`;
 }
 
 /**
@@ -132,7 +133,7 @@ function checkNonce(nonce: string, origin: string, now: number): { ok: true } | 
   if (parts.length !== 4) return { ok: false, why: "malformed nonce" };
   const [rand, expStr, org, mac] = parts;
   const body = `${rand}.${expStr}.${org}`;
-  if (!macEqual(mac, hmac(body, secretOrThrow()))) return { ok: false, why: "bad nonce signature" };
+  if (!macEqual(mac, hmac(body, relaySecret()))) return { ok: false, why: "bad nonce signature" };
   let decodedOrigin: string;
   try {
     decodedOrigin = Buffer.from(org, "base64url").toString();

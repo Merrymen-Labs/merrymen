@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { TAIL_USAGE, coerceLlmCommand, interpretWithLlm, narrateChat, parseSlash, type Command } from "./interpreter";
 import { TAIL_CONFIRM_TTL_SEC, TAIL_OWNER_ONLY_TEXT, executeCommand, type CommandDeps } from "./executor";
+import { killDoneText, withoutConfirmation } from "./kill-confirm";
 import { parseConfirmData, tailConfirmKeyboard } from "./buttons";
 import type { LlmCreds } from "../llm";
 
@@ -454,6 +455,21 @@ describe("executeCommand — code disposes", () => {
     assert.doesNotMatch(done, /destroyed|archived|revoked/);
     assert.match(done, /deleting your stored grant now; you'll get a ✅/);
     assert.match(done, /No ✅ within a few minutes\? Revoke it in the dashboard/);
+  });
+
+  it("a hosted kill whose ✅ has no chat to go to promises none, and says how to check instead", () => {
+    const queued = { ok: true, archived: null, revocation: "queued" as const };
+    const now = Date.UTC(2026, 11, 24) / 1000;
+    const done = killDoneText(withoutConfirmation(queued, [777], { ownerId: 555, linkedAt: now }));
+    assert.match(done, /deleting your stored grant now\. No ✅ will follow: it goes to the chat that first linked this bot, which is no longer on your list\./);
+    assert.match(done, /If a permission is still there, revoke it: Me → Wallet &amp; permissions → discard &amp; start over/);
+    assert.doesNotMatch(done, /you'll get a ✅/);
+    // Nobody first linked it, as far as this bot knows: no chat either.
+    assert.equal(withoutConfirmation(queued, [777], { ownerId: null, linkedAt: null }).confirmed, false);
+    // The chat is still on the list: the ✅ is promised, whoever pressed.
+    assert.match(killDoneText(withoutConfirmation(queued, [777, 555], { ownerId: 555, linkedAt: now })), /you'll get a ✅/);
+    // And a kill that was not recorded, or a self-hosted one, says what it always said.
+    for (const r of [{ ok: true, archived: null, revocation: "failed" as const }, { ok: true, archived: "x" }]) assert.equal(killDoneText(withoutConfirmation(r, [777], { ownerId: 555, linkedAt: now })), killDoneText(r));
   });
 
   it("a hosted kill that could not be recorded says the key may come back, and where to stop it for good", async () => {

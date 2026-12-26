@@ -88,7 +88,7 @@ export const SETTING_SPECS: readonly SettingSpec[] = Object.freeze([
   { key: "llmMaxActionUsdg", label: "max per AI trade", kind: "usd", min: 1, max: 100_000, help: "the most one AI-chosen trade can use" },
   { key: "telegramMaxActionUsdg", label: "max per chat trade", kind: "usd", min: 1, max: 100_000, help: "the most one /buy or /sell from this chat can use" },
   { key: "classPerEntryUsdg", label: "amount per launch coin", kind: "usd", min: 0, max: 1_000_000, help: "how much I put into each new launchpad coin", zero: "$0.00 (launchpad buying buys nothing)" },
-  { key: "idleFloorUsdg", label: "cash kept aside", kind: "usd", min: 0, max: 1_000_000, help: "cash I never trade with" },
+  { key: "idleFloorUsdg", label: "cash kept aside", kind: "usd", min: 0, max: 1_000_000, help: "cash I leave out of the savings vault; I still buy with it" },
   { key: "gapEnterBudgetUsdg", label: "weekend-gap budget", kind: "usd", min: 1, max: 1_000_000, help: "what the weekend-gap strategy may use" },
   { key: "takeProfitBps", label: "take profit at", kind: "pct", min: 0, max: 1_000_000, help: "sell a holding once it is up this much (0 = off)" },
   { key: "strategistStopLossBps", label: "stop loss at", kind: "pct", min: 0, max: 10_000, help: "sell a holding once it is down this much (0 = off)" },

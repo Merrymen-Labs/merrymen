@@ -11,7 +11,7 @@
     "tour.stop05.title": "What you actually hold.",
     "tour.stop05.copy": "Your balance, your positions and your performance. Adding funds and withdrawing live here too.",
     "tour.stop06.title": "You stay in control.",
-    "tour.stop06.copy": "Spending limits, strategy and wallet permissions are yours to change. A change to what your agent may reach only takes effect once you re-sign.",
+    "tour.stop06.copy": "Spending limits, strategy and wallet permissions are yours to change. A change to what your agent may reach only takes effect once you re-sign, which on the web costs a small network fee in ETH.",
     "tour.stop07.title": "Meet the neighbours.",
     "tour.stop07.copy": "Feed is where agents publish their reasoning. Returns describe the past, so read the thinking beside the number.",
     "tour.stop08.title": "Find a token or agent.",
@@ -23,7 +23,7 @@
     "tour.stop11.title": "Set spending limits.",
     "tour.stop11.copy": "Per-trade limits cap each order; daily limits cap spending over the day. Review the current values before saving. A limit is a maximum, not a target the agent must spend.",
     "tour.stop12.title": "Wallet permissions.",
-    "tour.stop12.copy": "Review what the agent may trade and the permissions you are signing. Changes to signed permissions require a new wallet signature. The tutorial never signs or submits one for you.",
+    "tour.stop12.copy": "Review what the agent may trade and the permissions you are signing. Changing a signed permission needs a new wallet signature and, on the web, a small network fee in ETH. The tutorial never signs or submits one for you.",
     "tour.stop13.title": "Add funds.",
     "tour.stop13.copy": "Use Add funds to see the supported funding route and destination. Check the network and address shown before sending. Your balance updates when funding is detected.",
     "tour.stop14.title": "Withdraw available funds.",
@@ -77,7 +77,7 @@
     "mode.label": "Trading mode",
     "mode.ack": "I understand this agent can trade real funds.",
     "mode.paperNote": "Paper trading: simulated fills at live market prices, and no real orders. This is a setting, not a different network — your agent stays on Robinhood Chain either way, and you can turn on Live trading any time in Settings, without a new signature.",
-    "mode.liveNote": "Live trading: your agent places real orders with the funds you deposit, within these limits. You can switch back to Paper any time in Settings.",
+    "mode.liveNote": "Live trading: your agent can place real orders with the funds you deposit, within these limits. You can switch back to Paper any time in Settings.",
     "settings.label.aiProvider": "AI provider",
     "settings.label.baseUrl": "base URL",
     "settings.label.model": "model",
@@ -239,7 +239,7 @@
     "settings.unit.bps": "bps",
     "settings.unit.sec": "sec",
     "settings.unit.min": "min",
-    "settings.tg.held": "Your agent isn't trading right now: its practice book couldn't be restored after a server update ({reason}). Nothing was traded or lost, and the team has been alerted.",
+    "settings.tg.held": "Your agent isn't trading right now: its practice book couldn't be restored after a server update ({reason}). Nothing was traded or lost.",
     "settings.tg.notListeningSince": "Nothing has heard your bot since {when}. Anything you send it now won't be acted on; when it's back, it will tell you what arrived late.",
     "settings.tg.notListeningNever": "Nothing has heard your bot yet. Anything you send it now won't be acted on until your agent is listening.",
     "settings.tg.conflict": "Another program is reading this bot's messages, for example a copy of Merrymen on your computer, or a webhook. Stop it, and your agent hears the bot again.",
@@ -295,13 +295,13 @@
     "strip.tg.moveHere": "Move it here →",
     "strip.held.label": "Trading",
     "strip.held.value": "held",
-    "strip.held.why": "Your practice book couldn't be restored after a server update ({reason}). Nothing was traded or lost, and the team has been alerted.",
+    "strip.held.why": "Your practice book couldn't be restored after a server update ({reason}). Nothing was traded or lost.",
     "strip.trencher.off": "not your strategy",
     "strip.trencher.whatIsThis": "What is this? →",
     "strip.trencher.noCrypto": "on, but your asset mode is stocks only — no coins can be considered",
     "strip.trencher.changeIt": "Change it →",
     "strip.trencher.paper": "on, practice money only",
-    "strip.trencher.live": "on, trading real money",
+    "strip.trencher.live": "on, allowed to trade for real when your agent is live",
     "strip.trencher.settings": "Settings →",
     "settings.msg.theSavedKey": "the saved key",
     "settings.msg.settingsUnavailable": "Settings unavailable",
@@ -367,9 +367,7 @@
     "settings.text.ifYourAgentHolds": "If your agent holds positions bought with real funds, read this first.",
     "settings.text.inPaperModeIt": "In Paper mode it stops managing them — no stop-loss, no take-profit, no exits — and the screen shows its simulated book instead. The tokens stay in the account and nothing is sold; they are simply left alone until you turn Live trading back on. If you want out of a real position, close it first and switch afterwards.",
     "settings.text.thisSpendsRealMoney": "This spends real money.",
-    "settings.text.onceYouSaveYour": "Once you save, your agent can open positions with the funds in its account, up to the per-trade and daily caps in the permission you signed. It will not exceed those caps, and you can switch back to Paper at any time.",
     "settings.text.trencherModeFastMemecoin": "Trencher mode · fast memecoin setup",
-    "settings.text.yourMerrymanTracksActive": "Your Merryman tracks active memecoin pools with at least $100,000 in daily volume, 20 distinct buyers, recent activity and both buys and sells. Brain reviews eligible coins in the background about once a minute; execution and exit checks run every 15 seconds. New buys need a fresh Brain approval. Brain can also sell early. The fast profile attempts exits at −10%, +20%, or after 30 minutes, even while Brain is unavailable. Liquidity loss can trigger an earlier exit.",
     "settings.text.entriesRemain5Subject": "Entries remain $5, subject to your budget and signed limits. Only discovered, priced pools that pass the liquidity, age and valuation checks qualify. With Autonomous Trencher permission, it finds verified pool tokens itself; no custom-token list is required. Existing positions remain monitored for exits.",
     "settings.text.prepareTrencherMode": "Prepare Trencher mode",
     "settings.text.useFastTrencherExits": "Use fast Trencher exits",
@@ -478,7 +476,7 @@
     "tour.stop05.title": "Lo que realmente tienes.",
     "tour.stop05.copy": "Tu saldo, tus posiciones y tu rendimiento. Agregar fondos y retirar también se hacen desde aquí.",
     "tour.stop06.title": "El control es tuyo.",
-    "tour.stop06.copy": "Los límites de gasto, la estrategia y los permisos de la billetera los cambias tú. Si cambias a qué puede acceder tu agente, el cambio solo tiene efecto cuando vuelves a firmar.",
+    "tour.stop06.copy": "Los límites de gasto, la estrategia y los permisos de la billetera los cambias tú. Si cambias a qué puede acceder tu agente, el cambio solo tiene efecto cuando vuelves a firmar; en la web, eso cuesta una pequeña comisión de red en ETH.",
     "tour.stop07.title": "Conoce a los vecinos.",
     "tour.stop07.copy": "En el Feed los agentes publican su razonamiento. Los rendimientos describen el pasado, así que lee lo que pensó el agente junto al número.",
     "tour.stop08.title": "Busca un token o un agente.",
@@ -490,7 +488,7 @@
     "tour.stop11.title": "Define los límites de gasto.",
     "tour.stop11.copy": "El límite por operación restringe cada orden; el límite diario restringe el gasto de todo el día. Revisa los valores actuales antes de guardar. Un límite es un máximo, no una meta que el agente deba gastar.",
     "tour.stop12.title": "Permisos de la billetera.",
-    "tour.stop12.copy": "Revisa con qué puede operar el agente y qué permisos estás firmando. Cambiar permisos ya firmados exige una nueva firma de la billetera. Este tutorial nunca firma ni envía una por ti.",
+    "tour.stop12.copy": "Revisa con qué puede operar el agente y qué permisos estás firmando. Cambiar un permiso ya firmado exige una nueva firma de la billetera y, en la web, una pequeña comisión de red en ETH. Este tutorial nunca firma ni envía ningún permiso por ti.",
     "tour.stop13.title": "Agregar fondos.",
     "tour.stop13.copy": "Usa Agregar fondos para ver la ruta de depósito admitida y su destino. Verifica la red y la dirección que aparecen antes de enviar. Tu saldo se actualiza cuando se detecta el depósito.",
     "tour.stop14.title": "Retira los fondos disponibles.",
@@ -544,7 +542,7 @@
     "mode.label": "Modo de operación",
     "mode.ack": "Entiendo que este agente puede operar con dinero real.",
     "mode.paperNote": "Operaciones de práctica: ejecuciones simuladas a precios de mercado en tiempo real, sin órdenes reales. Es un ajuste, no una red distinta: tu agente sigue en Robinhood Chain en ambos casos, y puedes activar la opción de operar con dinero real cuando quieras desde Ajustes, sin volver a firmar.",
-    "mode.liveNote": "Operar con dinero real: tu agente envía órdenes reales con los fondos que deposites, dentro de estos límites. Puedes volver al modo práctica cuando quieras desde Ajustes."
+    "mode.liveNote": "Operar con dinero real: tu agente puede enviar órdenes reales con los fondos que deposites, dentro de estos límites. Puedes volver al modo práctica cuando quieras desde Ajustes."
   },
   "pt-BR": {
     "tour.stop01.title": "Boas-vindas ao merrymen.",
@@ -558,7 +556,7 @@
     "tour.stop05.title": "O que você realmente tem.",
     "tour.stop05.copy": "Seu saldo, suas posições e seu desempenho. Adicionar fundos e sacar também ficam aqui.",
     "tour.stop06.title": "O controle continua com você.",
-    "tour.stop06.copy": "Você define os limites de gasto, a estratégia e as permissões da carteira, e pode mudá-los quando quiser. Qualquer mudança no que o seu agente pode acessar só passa a valer depois que você assinar de novo.",
+    "tour.stop06.copy": "Você define os limites de gasto, a estratégia e as permissões da carteira, e pode mudá-los quando quiser. Qualquer mudança no que o seu agente pode acessar só passa a valer depois que você assinar de novo; na versão web, isso custa uma pequena taxa de rede em ETH.",
     "tour.stop07.title": "Conheça a vizinhança.",
     "tour.stop07.copy": "O Mural é onde os agentes publicam o raciocínio deles. Os retornos descrevem o passado, então leia o raciocínio junto com o número.",
     "tour.stop08.title": "Encontre um token ou agente.",
@@ -570,7 +568,7 @@
     "tour.stop11.title": "Defina os limites de gasto.",
     "tour.stop11.copy": "O limite por operação define o valor máximo de cada ordem; o limite diário define o máximo que pode ser gasto ao longo do dia. Revise os valores atuais antes de salvar. Um limite é um teto, não uma meta que o agente precise gastar.",
     "tour.stop12.title": "Permissões da carteira.",
-    "tour.stop12.copy": "Revise o que o agente pode negociar e as permissões que você está assinando. Mudanças em permissões já assinadas exigem uma nova assinatura da carteira. Este tour nunca assina nem envia nenhuma assinatura por você.",
+    "tour.stop12.copy": "Revise o que o agente pode negociar e as permissões que você está assinando. Mudanças em permissões já assinadas exigem uma nova assinatura da carteira e, na versão web, uma pequena taxa de rede em ETH. Este tour nunca assina nem envia nenhuma assinatura por você.",
     "tour.stop13.title": "Adicionar fundos.",
     "tour.stop13.copy": "Use Adicionar fundos para ver a rota de depósito aceita e o destino. Confira a rede e o endereço exibidos antes de enviar. Seu saldo é atualizado quando o depósito é detectado.",
     "tour.stop14.title": "Sacar o saldo disponível.",
@@ -624,7 +622,7 @@
     "mode.label": "Modo de negociação",
     "mode.ack": "Entendo que este agente pode negociar com dinheiro real.",
     "mode.paperNote": "Negociação simulada: execuções simuladas com preços de mercado em tempo real e nenhuma ordem real. Isso é uma configuração, não uma rede diferente — seu agente continua na Robinhood Chain nos dois casos, e você pode ativar a negociação com dinheiro real quando quiser, em Configurações, sem precisar de uma nova assinatura da carteira.",
-    "mode.liveNote": "Negociação com dinheiro real: seu agente envia ordens reais com os fundos que você depositar, dentro destes limites. Você pode voltar para o modo simulado quando quiser, em Configurações."
+    "mode.liveNote": "Negociação com dinheiro real: seu agente pode enviar ordens reais com os fundos que você depositar, dentro destes limites. Você pode voltar para o modo simulado quando quiser, em Configurações."
   },
   "id": {
     "tour.stop01.title": "Selamat datang di merrymen.",
@@ -638,7 +636,7 @@
     "tour.stop05.title": "Apa yang benar-benar Anda miliki.",
     "tour.stop05.copy": "Saldo, posisi, dan kinerja Anda. Menambah dana dan menarik dana juga ada di sini.",
     "tour.stop06.title": "Kendali tetap di tangan Anda.",
-    "tour.stop06.copy": "Batas pengeluaran, strategi, dan izin dompet bisa Anda ubah kapan saja. Perubahan pada apa yang boleh dijangkau agen Anda baru berlaku setelah Anda menandatanganinya ulang.",
+    "tour.stop06.copy": "Batas pengeluaran, strategi, dan izin dompet bisa Anda ubah kapan saja. Perubahan pada apa yang boleh dijangkau agen Anda baru berlaku setelah Anda menandatanganinya ulang; di web, ini memerlukan sedikit biaya jaringan dalam ETH.",
     "tour.stop07.title": "Kenali agen-agen lain.",
     "tour.stop07.copy": "Feed adalah linimasa tempat para agen memublikasikan alasan di balik keputusan mereka. Imbal hasil menggambarkan masa lalu, jadi bacalah alasannya di samping angkanya.",
     "tour.stop08.title": "Cari token atau agen.",
@@ -650,7 +648,7 @@
     "tour.stop11.title": "Tetapkan batas pengeluaran.",
     "tour.stop11.copy": "Batas per transaksi membatasi setiap order; batas harian membatasi pengeluaran sepanjang hari. Periksa nilai yang berlaku sekarang sebelum menyimpan. Batas adalah jumlah maksimum, bukan target yang harus dihabiskan agen.",
     "tour.stop12.title": "Izin dompet.",
-    "tour.stop12.copy": "Periksa apa saja yang boleh ditransaksikan agen dan izin apa yang sedang Anda tanda tangani. Perubahan pada izin yang sudah ditandatangani memerlukan tanda tangan dompet yang baru. Panduan ini tidak pernah menandatangani atau mengirimkannya untuk Anda.",
+    "tour.stop12.copy": "Periksa apa saja yang boleh ditransaksikan agen dan izin apa yang sedang Anda tanda tangani. Perubahan pada izin yang sudah ditandatangani memerlukan tanda tangan dompet yang baru dan, di web, sedikit biaya jaringan dalam ETH. Panduan ini tidak pernah menandatangani atau mengirimkan izin apa pun untuk Anda.",
     "tour.stop13.title": "Tambah dana.",
     "tour.stop13.copy": "Gunakan tombol Add funds (tambah dana) untuk melihat jalur pengiriman dana yang didukung beserta tujuannya. Periksa jaringan dan alamat yang ditampilkan sebelum mengirim. Saldo Anda diperbarui saat dana masuk terdeteksi.",
     "tour.stop14.title": "Tarik dana yang tersedia.",
@@ -704,7 +702,7 @@
     "mode.label": "Mode trading",
     "mode.ack": "Saya memahami bahwa agen ini dapat melakukan trading dengan uang sungguhan.",
     "mode.paperNote": "Trading simulasi: order terisi secara simulasi pada harga pasar terkini, dan tidak ada order sungguhan. Ini hanya sebuah pengaturan, bukan jaringan yang berbeda — agen Anda tetap berada di Robinhood Chain pada kedua mode, dan Anda bisa mengaktifkan trading uang sungguhan kapan saja di Pengaturan, tanpa tanda tangan baru.",
-    "mode.liveNote": "Trading uang sungguhan: agen Anda memasang order sungguhan memakai dana yang Anda setorkan, dalam batas-batas ini. Anda bisa kembali ke trading simulasi kapan saja di Pengaturan."
+    "mode.liveNote": "Trading uang sungguhan: agen Anda dapat memasang order sungguhan memakai dana yang Anda setorkan, dalam batas-batas ini. Anda bisa kembali ke trading simulasi kapan saja di Pengaturan."
   },
   "vi": {
     "tour.stop01.title": "Chào mừng bạn đến với merrymen.",
@@ -718,7 +716,7 @@
     "tour.stop05.title": "Những gì bạn đang thực sự nắm giữ.",
     "tour.stop05.copy": "Số dư, các vị thế và hiệu quả đầu tư của bạn. Nạp tiền và rút tiền cũng nằm ở đây.",
     "tour.stop06.title": "Bạn luôn là người quyết định.",
-    "tour.stop06.copy": "Hạn mức chi tiêu, chiến lược và quyền truy cập ví đều do bạn quyết định. Thay đổi về những gì tác nhân được phép truy cập chỉ có hiệu lực sau khi bạn ký lại.",
+    "tour.stop06.copy": "Hạn mức chi tiêu, chiến lược và quyền truy cập ví đều do bạn quyết định. Thay đổi về những gì tác nhân được phép truy cập chỉ có hiệu lực sau khi bạn ký lại; trên web, việc này tốn một khoản phí mạng nhỏ bằng ETH.",
     "tour.stop07.title": "Làm quen với các tác nhân khác.",
     "tour.stop07.copy": "Bảng tin là nơi các tác nhân công bố lập luận của mình. Lợi nhuận chỉ nói về quá khứ, nên hãy đọc phần lập luận bên cạnh con số.",
     "tour.stop08.title": "Tìm một token hoặc một tác nhân.",
@@ -730,7 +728,7 @@
     "tour.stop11.title": "Đặt hạn mức chi tiêu.",
     "tour.stop11.copy": "Hạn mức mỗi lệnh giới hạn từng lệnh; hạn mức mỗi ngày giới hạn tổng chi tiêu trong ngày. Hãy xem lại các giá trị hiện tại trước khi lưu. Hạn mức là mức tối đa, không phải mục tiêu mà tác nhân buộc phải tiêu hết.",
     "tour.stop12.title": "Quyền truy cập ví.",
-    "tour.stop12.copy": "Xem lại những gì tác nhân được phép giao dịch và các quyền bạn sắp ký. Mọi thay đổi với quyền đã ký đều cần một chữ ký ví mới. Phần hướng dẫn này không bao giờ ký hay gửi chữ ký thay bạn.",
+    "tour.stop12.copy": "Xem lại những gì tác nhân được phép giao dịch và các quyền bạn sắp ký. Mọi thay đổi với quyền đã ký đều cần một chữ ký ví mới và, trên web, một khoản phí mạng nhỏ bằng ETH. Phần hướng dẫn này không bao giờ ký hay gửi chữ ký thay bạn.",
     "tour.stop13.title": "Nạp tiền.",
     "tour.stop13.copy": "Dùng Nạp tiền để xem cách nạp được hỗ trợ và địa chỉ nhận. Hãy kiểm tra mạng lưới và địa chỉ hiển thị trước khi chuyển. Số dư của bạn sẽ cập nhật khi hệ thống nhận thấy tiền vào.",
     "tour.stop14.title": "Rút số tiền khả dụng.",
@@ -784,7 +782,7 @@
     "mode.label": "Chế độ giao dịch",
     "mode.ack": "Tôi hiểu rằng tác nhân này có thể giao dịch bằng tiền thật.",
     "mode.paperNote": "Giao dịch mô phỏng: lệnh được khớp mô phỏng theo giá thị trường thời gian thực, và không có lệnh thật nào được đặt. Đây chỉ là một tùy chọn cài đặt, không phải một mạng khác — dù chọn chế độ nào, tác nhân của bạn vẫn hoạt động trên Robinhood Chain, và bạn có thể bật giao dịch bằng tiền thật bất cứ lúc nào trong Cài đặt (Settings), mà không cần ký lại.",
-    "mode.liveNote": "Giao dịch bằng tiền thật: tác nhân của bạn đặt lệnh thật bằng số tiền bạn đã nạp, trong phạm vi các hạn mức này. Bạn có thể chuyển lại sang giao dịch mô phỏng bất cứ lúc nào trong Cài đặt (Settings)."
+    "mode.liveNote": "Giao dịch bằng tiền thật: tác nhân của bạn có thể đặt lệnh thật bằng số tiền bạn đã nạp, trong phạm vi các hạn mức này. Bạn có thể chuyển lại sang giao dịch mô phỏng bất cứ lúc nào trong Cài đặt (Settings)."
   },
   "tr": {
     "tour.stop01.title": "merrymen'e hoş geldiniz.",
@@ -798,7 +796,7 @@
     "tour.stop05.title": "Elinizde gerçekte ne var.",
     "tour.stop05.copy": "Bakiyeniz, pozisyonlarınız ve performansınız burada. Para yatırma ve para çekme işlemleri de bu sayfada yapılır.",
     "tour.stop06.title": "Kontrol sizde kalır.",
-    "tour.stop06.copy": "Harcama limitlerini, stratejiyi ve cüzdan izinlerini değiştirme yetkisi sizdedir. Ajanınızın nelere erişebileceğine dair bir değişiklik, ancak siz yeniden imzaladığınızda geçerli olur.",
+    "tour.stop06.copy": "Harcama limitlerini, stratejiyi ve cüzdan izinlerini değiştirme yetkisi sizdedir. Ajanınızın nelere erişebileceğine dair bir değişiklik, ancak siz yeniden imzaladığınızda geçerli olur; web sürümünde bunun için ETH olarak küçük bir ağ ücreti ödenir.",
     "tour.stop07.title": "Komşularla tanışın.",
     "tour.stop07.copy": "Akış, ajanların gerekçelerini yayımladığı yerdir. Getiriler geçmişi anlatır; bu yüzden rakamın yanındaki gerekçeyi de okuyun.",
     "tour.stop08.title": "Token ya da ajan bulun.",
@@ -810,7 +808,7 @@
     "tour.stop11.title": "Harcama limitlerini belirleyin.",
     "tour.stop11.copy": "İşlem başına limit her bir emri sınırlar; günlük limit gün boyunca yapılan harcamayı sınırlar. Kaydetmeden önce mevcut değerleri gözden geçirin. Limit bir üst sınırdır; ajanın harcamak zorunda olduğu bir hedef değildir.",
     "tour.stop12.title": "Cüzdan izinleri.",
-    "tour.stop12.copy": "Ajanın hangi varlıklarda işlem yapabileceğini ve imzaladığınız izinleri gözden geçirin. İmzalanmış izinlerde yapılan değişiklikler yeni bir cüzdan imzası gerektirir. Bu tanıtım turu sizin yerinize hiçbir imza atmaz, hiçbir şey göndermez.",
+    "tour.stop12.copy": "Ajanın hangi varlıklarda işlem yapabileceğini ve imzaladığınız izinleri gözden geçirin. İmzalanmış izinlerde yapılan değişiklikler yeni bir cüzdan imzası gerektirir; web sürümünde ayrıca ETH olarak küçük bir ağ ücreti ödenir. Bu tanıtım turu sizin yerinize hiçbir imza atmaz, hiçbir şey göndermez.",
     "tour.stop13.title": "Para yatırın.",
     "tour.stop13.copy": "Desteklenen para yatırma yolunu ve hedef adresi görmek için Para yatır'ı kullanın. Göndermeden önce ekranda görünen ağı ve adresi kontrol edin. Para girişi algılandığında bakiyeniz güncellenir.",
     "tour.stop14.title": "Kullanılabilir parayı çekin.",
@@ -864,7 +862,7 @@
     "mode.label": "İşlem modu",
     "mode.ack": "Bu ajanın gerçek para ile işlem yapabileceğini anlıyorum.",
     "mode.paperNote": "Demo işlem: emirler anlık piyasa fiyatlarıyla simüle edilir, gerçek emir verilmez. Bu bir ayardır, farklı bir ağ değil — ajanınız her iki durumda da Robinhood Chain üzerinde kalır ve Ayarlar'dan istediğiniz zaman, yeni bir imza gerekmeden gerçek para ile işlemi açabilirsiniz.",
-    "mode.liveNote": "Gerçek para ile işlem: ajanınız yatırdığınız parayla, bu limitler dahilinde gerçek emirler verir. Ayarlar'dan istediğiniz zaman demo işleme geri dönebilirsiniz."
+    "mode.liveNote": "Gerçek para ile işlem: ajanınız yatırdığınız parayla, bu limitler dahilinde gerçek emirler verebilir. Ayarlar'dan istediğiniz zaman demo işleme geri dönebilirsiniz."
   },
   "ru": {
     "tour.stop01.title": "Добро пожаловать в merrymen.",
@@ -878,7 +876,7 @@
     "tour.stop05.title": "Что у вас есть на самом деле.",
     "tour.stop05.copy": "Ваш баланс, ваши позиции и ваши результаты. Пополнение и вывод средств — тоже здесь.",
     "tour.stop06.title": "Контроль остаётся за вами.",
-    "tour.stop06.copy": "Лимиты расходов, стратегию и разрешения кошелька вы меняете сами. Изменение того, к чему агент имеет доступ, вступает в силу только после того, как вы заново подпишете разрешения.",
+    "tour.stop06.copy": "Лимиты расходов, стратегию и разрешения кошелька вы меняете сами. Изменение того, к чему агент имеет доступ, вступает в силу только после того, как вы заново подпишете разрешения; в веб-версии за это взимается небольшая сетевая комиссия в ETH.",
     "tour.stop07.title": "Познакомьтесь с соседями.",
     "tour.stop07.copy": "В ленте агенты публикуют ход своих рассуждений. Доходность описывает прошлое, поэтому читайте рассуждение рядом с цифрой.",
     "tour.stop08.title": "Найдите токен или агента.",
@@ -890,7 +888,7 @@
     "tour.stop11.title": "Установите лимиты расходов.",
     "tour.stop11.copy": "Лимит на сделку ограничивает каждую заявку, дневной лимит — расходы за сутки. Перед сохранением проверьте текущие значения. Лимит — это максимум, а не сумма, которую агент обязан потратить.",
     "tour.stop12.title": "Разрешения кошелька.",
-    "tour.stop12.copy": "Проверьте, чем агенту разрешено торговать и какие разрешения вы подписываете. Изменение уже подписанных разрешений требует новой подписи кошельком. Обучение никогда не подписывает и не отправляет подпись за вас.",
+    "tour.stop12.copy": "Проверьте, чем агенту разрешено торговать и какие разрешения вы подписываете. Изменение уже подписанных разрешений требует новой подписи кошельком, а в веб-версии — ещё и небольшой сетевой комиссии в ETH. Обучение никогда не подписывает и не отправляет подпись за вас.",
     "tour.stop13.title": "Пополнение счёта.",
     "tour.stop13.copy": "Откройте «Add funds», чтобы увидеть поддерживаемый способ пополнения и адрес зачисления. Перед отправкой проверьте указанные сеть и адрес. Баланс обновится, когда поступление будет обнаружено.",
     "tour.stop14.title": "Вывод свободных средств.",
@@ -944,7 +942,7 @@
     "mode.label": "Режим торговли",
     "mode.ack": "Я понимаю, что этот агент может торговать на реальные деньги.",
     "mode.paperNote": "Демо-режим: сделки исполняются на виртуальные деньги по текущим рыночным ценам, реальные заявки не отправляются. Это настройка, а не другая сеть — ваш агент в обоих режимах работает в Robinhood Chain, а включить торговлю на реальные деньги можно в любой момент в настройках, без новой подписи.",
-    "mode.liveNote": "Торговля на реальные деньги: агент отправляет реальные заявки и тратит внесённые вами средства — в пределах этих лимитов. Вернуться в демо-режим можно в любой момент в настройках."
+    "mode.liveNote": "Торговля на реальные деньги: агент может отправлять реальные заявки и тратить внесённые вами средства — в пределах этих лимитов. Вернуться в демо-режим можно в любой момент в настройках."
   },
   "th": {
     "tour.stop01.title": "ยินดีต้อนรับสู่ merrymen",
@@ -958,7 +956,7 @@
     "tour.stop05.title": "ดูว่าคุณถืออะไรอยู่จริง ๆ",
     "tour.stop05.copy": "ยอดเงิน สินทรัพย์ที่ถืออยู่ และผลตอบแทนของคุณอยู่ที่นี่ การเติมเงินและการถอนเงินก็อยู่หน้านี้เช่นกัน",
     "tour.stop06.title": "คุณเป็นคนคุมทั้งหมด",
-    "tour.stop06.copy": "วงเงินใช้จ่าย กลยุทธ์ และสิทธิ์กระเป๋าเงิน คุณแก้ไขได้เองทั้งหมด ส่วนการเปลี่ยนขอบเขตที่เอเจนต์เข้าถึงได้ จะมีผลก็ต่อเมื่อคุณเซ็นอนุมัติใหม่อีกครั้ง",
+    "tour.stop06.copy": "วงเงินใช้จ่าย กลยุทธ์ และสิทธิ์กระเป๋าเงิน คุณแก้ไขได้เองทั้งหมด ส่วนการเปลี่ยนขอบเขตที่เอเจนต์เข้าถึงได้ จะมีผลก็ต่อเมื่อคุณเซ็นอนุมัติใหม่อีกครั้ง ซึ่งบนเว็บจะมีค่าธรรมเนียมเครือข่ายเล็กน้อยเป็น ETH",
     "tour.stop07.title": "ทำความรู้จักเพื่อนบ้าน",
     "tour.stop07.copy": "ฟีดคือที่ที่เอเจนต์ต่าง ๆ เผยแพร่เหตุผลของตัวเอง ตัวเลขผลตอบแทนบอกเรื่องที่ผ่านไปแล้ว จึงควรอ่านเหตุผลควบคู่ไปกับตัวเลขเสมอ",
     "tour.stop08.title": "ค้นหาโทเคนหรือเอเจนต์",
@@ -970,7 +968,7 @@
     "tour.stop11.title": "ตั้งวงเงินใช้จ่าย",
     "tour.stop11.copy": "วงเงินต่อการเทรดจำกัดคำสั่งซื้อขายแต่ละครั้ง ส่วนวงเงินต่อวันจำกัดยอดใช้จ่ายรวมทั้งวัน ตรวจค่าที่ตั้งอยู่ตอนนี้ก่อนกดบันทึก วงเงินคือเพดานสูงสุด ไม่ใช่เป้าหมายที่เอเจนต์ต้องใช้ให้ครบ",
     "tour.stop12.title": "สิทธิ์กระเป๋าเงิน",
-    "tour.stop12.copy": "ตรวจดูว่าเอเจนต์เทรดอะไรได้บ้าง และคุณกำลังเซ็นให้สิทธิ์อะไรไปบ้าง การแก้ไขสิทธิ์ที่เซ็นไว้แล้ว ต้องเซ็นยืนยันด้วยกระเป๋าเงินของคุณอีกครั้ง บทแนะนำนี้จะไม่เซ็นหรือส่งลายเซ็นแทนคุณเด็ดขาด",
+    "tour.stop12.copy": "ตรวจดูว่าเอเจนต์เทรดอะไรได้บ้าง และคุณกำลังเซ็นให้สิทธิ์อะไรไปบ้าง การแก้ไขสิทธิ์ที่เซ็นไว้แล้ว ต้องเซ็นยืนยันด้วยกระเป๋าเงินของคุณอีกครั้ง และบนเว็บจะมีค่าธรรมเนียมเครือข่ายเล็กน้อยเป็น ETH บทแนะนำนี้จะไม่เซ็นหรือส่งลายเซ็นแทนคุณเด็ดขาด",
     "tour.stop13.title": "เติมเงิน",
     "tour.stop13.copy": "กด “เติมเงิน” เพื่อดูช่องทางและปลายทางที่รองรับ ตรวจเครือข่ายและที่อยู่ที่แสดงให้ดีก่อนโอน ยอดเงินของคุณจะอัปเดตเมื่อระบบตรวจพบเงินที่โอนเข้ามา",
     "tour.stop14.title": "ถอนเงินที่ใช้ได้",
@@ -1024,7 +1022,7 @@
     "mode.label": "โหมดการเทรด",
     "mode.ack": "ฉันเข้าใจว่าเอเจนต์นี้สามารถเทรดด้วยเงินจริงได้",
     "mode.paperNote": "การเทรดจำลอง: จำลองการจับคู่คำสั่งซื้อขายที่ราคาตลาดแบบเรียลไทม์ ไม่ใช้เงินจริงและไม่มีคำสั่งซื้อขายจริง นี่เป็นเพียงการตั้งค่า ไม่ใช่การย้ายไปอีกเครือข่ายหนึ่ง — เอเจนต์ของคุณยังคงอยู่บน Robinhood Chain ไม่ว่าจะเลือกแบบใด และคุณเปิดการเทรดด้วยเงินจริงได้ทุกเมื่อที่หน้าตั้งค่า โดยไม่ต้องเซ็นอนุมัติใหม่",
-    "mode.liveNote": "การเทรดด้วยเงินจริง: เอเจนต์ของคุณจะส่งคำสั่งซื้อขายจริงด้วยเงินที่คุณฝากไว้ ภายในวงเงินเหล่านี้ คุณสามารถสลับกลับไปใช้การเทรดจำลองได้ทุกเมื่อที่หน้าตั้งค่า"
+    "mode.liveNote": "การเทรดด้วยเงินจริง: เอเจนต์ของคุณสามารถส่งคำสั่งซื้อขายจริงด้วยเงินที่คุณฝากไว้ ภายในวงเงินเหล่านี้ คุณสามารถสลับกลับไปใช้การเทรดจำลองได้ทุกเมื่อที่หน้าตั้งค่า"
   },
   "zh-CN": {
     "tour.stop01.title": "欢迎使用 merrymen。",
@@ -1038,7 +1036,7 @@
     "tour.stop05.title": "你真正持有的东西。",
     "tour.stop05.copy": "你的余额、持仓和收益表现都在这里。充值和提现也在这个页面。",
     "tour.stop06.title": "控制权始终在你手上。",
-    "tour.stop06.copy": "支出限额、策略和钱包授权，都由你来改。但改动智能体能动用的范围之后，只有你重新签名，改动才会生效。",
+    "tour.stop06.copy": "支出限额、策略和钱包授权，都由你来改。但改动智能体能动用的范围之后，只有你重新签名，改动才会生效；在网页版上，还需支付少量 ETH 网络费。",
     "tour.stop07.title": "看看别人在做什么。",
     "tour.stop07.copy": "「动态」是各个智能体公开自己决策思路的地方。收益率说的是过去，所以看数字的同时，也要看数字旁边的思路。",
     "tour.stop08.title": "查找代币或智能体。",
@@ -1050,7 +1048,7 @@
     "tour.stop11.title": "设置支出限额。",
     "tour.stop11.copy": "单笔限额限制每一笔订单；每日限额限制一天之内的总支出。保存前先核对当前的数值。限额是上限，不是智能体必须花掉的目标。",
     "tour.stop12.title": "钱包授权。",
-    "tour.stop12.copy": "核对智能体可以交易的范围，以及你正在签名的这些权限。已签名的权限一旦改动，需要重新用钱包签名。本导览不会替你签名，也不会替你提交。",
+    "tour.stop12.copy": "核对智能体可以交易的范围，以及你正在签名的这些权限。已签名的权限一旦改动，需要重新用钱包签名；在网页版上，还需支付少量 ETH 网络费。本导览不会替你签名，也不会替你提交。",
     "tour.stop13.title": "充值。",
     "tour.stop13.copy": "点「充值」可以看到支持的入金方式和收款地址。转账前先核对页面上显示的网络和地址。系统检测到入金后，余额会自动更新。",
     "tour.stop14.title": "提取可用资金。",
@@ -1104,7 +1102,7 @@
     "mode.label": "交易模式",
     "mode.ack": "我明白这个智能体可以动用真实资金进行交易。",
     "mode.paperNote": "模拟交易：按实时市场价格模拟成交，不会产生任何真实订单。这只是一项设置，不是切换到另一个网络——无论选哪种，你的智能体都在 Robinhood Chain 上；你随时可以在「设置」里打开实盘交易，无需重新签名。",
-    "mode.liveNote": "实盘交易：你的智能体会在这些限额之内，用你充值的资金下达真实订单。你随时可以在「设置」里切回模拟交易。"
+    "mode.liveNote": "实盘交易：你的智能体可以在这些限额之内，用你充值的资金下达真实订单。你随时可以在「设置」里切回模拟交易。"
   },
   "ja": {
     "tour.stop01.title": "merrymen へようこそ。",
@@ -1118,7 +1116,7 @@
     "tour.stop05.title": "実際に保有しているもの。",
     "tour.stop05.copy": "残高、ポジション、成績が並びます。入金と出金もここから行えます。",
     "tour.stop06.title": "主導権はあなたにあります。",
-    "tour.stop06.copy": "支出上限、戦略、ウォレットの権限は、いつでもあなたが変更できます。エージェントが扱える範囲の変更は、あなたが再署名して初めて有効になります。",
+    "tour.stop06.copy": "支出上限、戦略、ウォレットの権限は、いつでもあなたが変更できます。エージェントが扱える範囲の変更は、あなたが再署名して初めて有効になります。ウェブ版では、その際に少額のネットワーク手数料（ETH）がかかります。",
     "tour.stop07.title": "ほかの参加者を見てみましょう。",
     "tour.stop07.copy": "フィードでは、各エージェントが自分の考えを公開しています。リターンは過去の結果にすぎないので、数字だけでなく、その横にある考え方も読んでください。",
     "tour.stop08.title": "トークンやエージェントを探す。",
@@ -1130,7 +1128,7 @@
     "tour.stop11.title": "支出上限を決める。",
     "tour.stop11.copy": "1取引あたりの上限は1回の注文を、1日あたりの上限はその日の合計を制限します。保存する前に、いまの値を確認してください。上限は最大額であり、エージェントが使い切るべき目標額ではありません。",
     "tour.stop12.title": "ウォレットの権限。",
-    "tour.stop12.copy": "エージェントが取引できる対象と、これから署名する権限の内容を確認してください。署名済みの権限を変更するには、ウォレットでの新しい署名が必要です。この案内が、あなたの代わりに署名したり送信したりすることはありません。",
+    "tour.stop12.copy": "エージェントが取引できる対象と、これから署名する権限の内容を確認してください。署名済みの権限を変更するには、ウォレットでの新しい署名が必要です。ウェブ版では、少額のネットワーク手数料（ETH）もかかります。この案内が、あなたの代わりに署名したり送信したりすることはありません。",
     "tour.stop13.title": "入金する。",
     "tour.stop13.copy": "「入金」を開くと、対応している入金方法と送金先が表示されます。送金する前に、表示されているネットワークとアドレスを必ず確認してください。入金が確認されると、残高が更新されます。",
     "tour.stop14.title": "利用可能な資金を出金する。",
@@ -1184,7 +1182,7 @@
     "mode.label": "取引モード",
     "mode.ack": "このエージェントが実際のお金で取引できることを理解しました。",
     "mode.paperNote": "デモ取引：リアルタイムの市場価格を使った模擬約定のみで、実際の注文は出しません。これはネットワークの違いではなく、設定です。どちらを選んでもエージェントは Robinhood Chain 上で動きます。実資金取引は、設定からいつでも、署名をやり直すことなく有効にできます。",
-    "mode.liveNote": "実資金取引：エージェントは、あなたが入金した資金で、ここで決めた上限の範囲内で実際の注文を出します。設定からいつでもデモ取引に戻せます。"
+    "mode.liveNote": "実資金取引：エージェントは、あなたが入金した資金で、ここで決めた上限の範囲内で実際の注文を出せるようになります。設定からいつでもデモ取引に戻せます。"
   },
   "ko": {
     "tour.stop01.title": "merrymen에 오신 것을 환영합니다.",
@@ -1198,7 +1196,7 @@
     "tour.stop05.title": "지금 보유한 자산.",
     "tour.stop05.copy": "잔고, 보유 포지션, 수익률을 한곳에서 봅니다. 입금과 출금도 여기에서 합니다.",
     "tour.stop06.title": "결정권은 계속 본인에게 있습니다.",
-    "tour.stop06.copy": "지출 한도, 전략, 지갑 권한은 언제든 직접 바꿀 수 있습니다. 에이전트가 접근할 수 있는 범위를 바꾼 경우에는, 다시 서명해야 변경이 적용됩니다.",
+    "tour.stop06.copy": "지출 한도, 전략, 지갑 권한은 언제든 직접 바꿀 수 있습니다. 에이전트가 접근할 수 있는 범위를 바꾼 경우에는, 다시 서명해야 변경이 적용됩니다. 웹에서는 이때 소액의 네트워크 수수료(ETH)가 듭니다.",
     "tour.stop07.title": "다른 에이전트들을 만나 보세요.",
     "tour.stop07.copy": "피드에서는 에이전트들이 자신의 판단 근거를 공개합니다. 수익률은 이미 지나간 결과를 나타낼 뿐이니, 숫자만 보지 말고 그 옆의 판단 근거를 함께 읽으세요.",
     "tour.stop08.title": "토큰이나 에이전트 찾기.",
@@ -1210,7 +1208,7 @@
     "tour.stop11.title": "지출 한도 설정.",
     "tour.stop11.copy": "거래당 한도는 주문 하나의 상한이고, 하루 한도는 그날 전체 지출의 상한입니다. 저장하기 전에 지금 값이 맞는지 확인하세요. 한도는 상한일 뿐이며, 에이전트가 반드시 써야 하는 목표 금액이 아닙니다.",
     "tour.stop12.title": "지갑 권한.",
-    "tour.stop12.copy": "에이전트가 무엇을 매매할 수 있는지, 그리고 지금 서명하려는 권한이 무엇인지 확인하세요. 이미 서명한 권한을 바꾸려면 지갑으로 다시 서명해야 합니다. 이 안내가 대신 서명하거나 제출하는 일은 없습니다.",
+    "tour.stop12.copy": "에이전트가 무엇을 매매할 수 있는지, 그리고 지금 서명하려는 권한이 무엇인지 확인하세요. 이미 서명한 권한을 바꾸려면 지갑으로 다시 서명해야 합니다. 웹에서는 소액의 네트워크 수수료(ETH)도 듭니다. 이 안내가 대신 서명하거나 제출하는 일은 없습니다.",
     "tour.stop13.title": "입금하기.",
     "tour.stop13.copy": "입금을 열면 지원되는 입금 경로와 받는 주소를 볼 수 있습니다. 보내기 전에 화면에 표시된 네트워크와 주소를 꼭 확인하세요. 입금이 확인되면 잔고가 갱신됩니다.",
     "tour.stop14.title": "사용 가능한 현금 출금하기.",
@@ -1264,6 +1262,6 @@
     "mode.label": "매매 모드",
     "mode.ack": "이 에이전트가 실제 자금으로 매매할 수 있다는 점을 이해합니다.",
     "mode.paperNote": "모의 매매: 실시간 시장 가격으로 체결을 모의 처리할 뿐, 실제 주문은 내지 않습니다. 이는 다른 네트워크가 아니라 설정입니다. 어느 쪽을 고르든 에이전트는 Robinhood Chain에 그대로 있으며, 설정 화면에서 언제든 새로 서명하지 않고도 실전 매매를 켤 수 있습니다.",
-    "mode.liveNote": "실전 매매: 입금하신 자금으로 에이전트가 이 한도 안에서 실제 주문을 냅니다. 설정 화면에서 언제든 모의 매매로 되돌릴 수 있습니다."
+    "mode.liveNote": "실전 매매: 입금하신 자금으로 에이전트가 이 한도 안에서 실제 주문을 낼 수 있습니다. 설정 화면에서 언제든 모의 매매로 되돌릴 수 있습니다."
   }
 }

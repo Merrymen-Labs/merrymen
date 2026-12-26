@@ -8,6 +8,8 @@
  * this code and the on-chain policy ever disagree, the on-chain policy wins
  * and that divergence is a bug to alert on. A mirror must never be stricter
  * than the chain — a stricter mirror rejects trades the wall would allow.
+ * Three checks have no twin on chain: the daily total, the number of trades and
+ * the drawdown breaker are counted here alone.
  *
  * ON THE BROKER RAIL (equity-order) there is NO on-chain policy to mirror.
  * Robinhood's Agentic account is custodial, its OAuth scope cannot be
@@ -229,7 +231,7 @@ export interface AgentLimits {
   maxDrawdownBps: number;
   /** Unix seconds after which the session key is dead regardless of anything. */
   expiresAt: number;
-  /** Ops ceiling per rolling 24h — mirrors the on-chain rate-limit policy. */
+  /** Ops ceiling per rolling 24h — counted by the worker alone; wall.ts installs no rate-limit policy. */
   maxOpsPerDay: number;
 }
 
@@ -242,6 +244,13 @@ export type TradeIntent = {
    * so the policy-purity rule above is preserved.
    */
   decisionId?: string;
+  /**
+   * The owner placed this order while their agent practised (order-gate.ts
+   * placedInPractice). Never set on anything the agent decides for itself.
+   * checkPolicy MUST ignore it, like the link above: it is about which money
+   * may pay for the order, and index.ts asks it where the two rails part.
+   */
+  askedInPractice?: true;
 } & ({
   kind: "swap";
   custody?: "trencher";
@@ -492,7 +501,7 @@ export type Verdict =
 
 export interface AgentState {
   spentTodayUsdg: bigint;
-  /** Executed operations in the trailing 24h — mirrors the on-chain rate limit. */
+  /** Executed operations in the trailing 24h — counted by the worker alone. */
   opsToday: number;
   highWaterMarkUsdg: bigint;
   equityUsdg: bigint;
@@ -547,6 +556,14 @@ export interface AgentState {
    * Absent or empty refuses nothing.
    */
   heldUnread?: { symbols: readonly string[]; tokens: ReadonlyMap<string, string> };
+  /**
+   * THE FIRST MONEY IN THIS ACCOUNT IS NOT PROVED YET (first-funding.ts): its
+   * receipts are still being read, and any buy before they are ends the one
+   * chance to book them. Every NON-EXIT is refused (`funding-unproved`) for as
+   * long as the wait lasts, which is half an hour at most. Absent or false
+   * refuses nothing.
+   */
+  fundingUnproved?: boolean;
   /**
    * EVERYTHING THE PERP BRANCH JUDGES AN OPEN BY, supplied by the caller —
    * never by the intent, for the reason ScoutContext gives: a flag on the
@@ -888,7 +905,7 @@ function perpRailRefusal(p: PerpPolicyState, limits: AgentLimits): Verdict | nul
         rule: "perp-not-granted",
         detail:
           "the signed permission does not include perpetuals, so nothing can be opened on Lighter for real. " +
-          "Re-sign at /grant with perpetuals included.",
+          "There is nothing to sign for this today: the wallet page has no perpetuals option.",
       };
     }
     return null;
@@ -909,7 +926,7 @@ function perpRailRefusal(p: PerpPolicyState, limits: AgentLimits): Verdict | nul
           rule: "perp-not-granted",
           detail:
             "the signed permission does not include perpetuals, so nothing can be opened on Lighter for real. " +
-            "Re-sign at /grant with perpetuals included.",
+            "There is nothing to sign for this today: the wallet page has no perpetuals option.",
         };
       case "perp-venue-unready":
         return {
@@ -1085,7 +1102,7 @@ function checkPerpDeposit(intent: PerpMarginIntent, limits: AgentLimits, state: 
     return {
       ok: false,
       rule: "perp-not-granted",
-      detail: "the signed permission has no deposit to Lighter. Re-sign at /grant with perpetuals included.",
+      detail: "the signed permission has no deposit to Lighter. There is nothing to sign for this today: the wallet page has no perpetuals option.",
     };
   }
   const target = (intent as { target?: unknown }).target;
@@ -1196,7 +1213,7 @@ function checkPerpOpen(intent: PerpOrderIntent, limits: AgentLimits, state: Agen
       rule: "perp-venue-incident",
       detail:
         "Lighter shows activity on the agent's account that the agent did not do. Nothing new is opened, and open " +
-        "positions are being closed, until the key is replaced and the alert is cleared on the dashboard.",
+        "positions are being closed, until the key is replaced.",
     };
   }
   if (p.entriesHalted) {
@@ -1870,7 +1887,7 @@ export function checkPolicy(
           rule: "transfer-not-permitted",
           detail:
             "this wall carries no transfer permission — no withdrawal addresses were registered when it was signed. " +
-            "Re-sign the grant with a destination, or move funds with your owner key (`merrymen recover`).",
+            "Money leaves by the owner's own signature: Withdraw on the Me page, or `merrymen recover` on your own machine.",
         };
       }
       const to = intent.recipient.toLowerCase();
@@ -2069,6 +2086,20 @@ export function checkPolicy(
           `reads. Exits still go out.`,
       };
     }
+  }
+
+  // THE FIRST DEPOSIT, UNTIL ITS RECEIPTS ARE READ (AgentState.fundingUnproved;
+  // first-funding.ts). The same place and the same `isExit` as its siblings
+  // above, and before the breaker, whose peak is no booked figure yet.
+  if (!isExit && state.fundingUnproved === true) {
+    return {
+      ok: false,
+      rule: "funding-unproved",
+      detail:
+        "the first deposit is still being checked against the chain's own receipts, and a buy before that would leave " +
+        "no record of what was put in — nothing new is opened until it is done, or for half an hour at most. Exits " +
+        "still go out.",
+    };
   }
 
   if (!isExit && state.highWaterMarkUsdg > 0n && state.equityKnown !== false) {

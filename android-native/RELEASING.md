@@ -8,7 +8,7 @@ project in `mobile/`, which uses the same package name but a different client.
 
 - JDK 17, Android SDK platform 36, and build-tools 35.0.0.
 - The committed Gradle 9.3.1 wrapper, AGP 8.13.1 and Kotlin 2.2.20.
-- Release candidate version 0.4.2, code 6. Before an upload, check Play Console for the highest
+- Release candidate version 0.5.0, code 7. Before an upload, check Play Console for the highest
   version code already used; every new upload must use a higher code.
 
 [AGP 8.13 supports API 36.1 and requires at least Gradle 8.13/JDK 17](https://developer.android.com/build/releases/agp-8-13-0-release-notes).
@@ -138,3 +138,8 @@ query values, cookies, tokens, signing secrets or private keys.
 Keep 0.4.0 assets intact. 0.4.1 uses the same GitHub signing certificate and can
 upgrade 0.4.0 in place. Google Play signs its delivered APKs with its own key, so
 GitHub and Play installations are separate distribution paths.
+
+After a signed release is on GitHub, change `ANDROID` in
+[`site/lib/downloads.ts`](../site/lib/downloads.ts): version and file size together.
+merrymen.dev offers no Android build until then, because 0.4.1's Stop button is
+refused by the server and the agent keeps trading. 0.5.0 is the first that stops.

@@ -26,7 +26,7 @@ describe("the energy daily-cap announcement", () => {
   });
 
   it("says it is from the team, not the agent", () => {
-    assert.match(body, /^📣 <b>A note from the merrymen team<\/b> — not from your agent\./);
+    assert.match(body, /^<b>This message is out of date\. Corrected 24 December 2026:<\/b> signing again at \/grant is not free\. It takes a new signature and a small network fee in ETH from your agent's own account, and your agent stops trading until it is done\.\n\n📣 <b>A note from the merrymen team<\/b> — not from your agent\./);
   });
 
   it("STATES THE RULE, WHAT NEVER CHANGES, AND BOTH WAYS TO FULL STRENGTH", () => {

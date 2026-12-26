@@ -465,7 +465,9 @@ describe("WHERE THE WORKER ASKS", () => {
     const at = CODE.indexOf("for (const [proposedAt, intent] of proposed.entries()) {");
     const loop = CODE.slice(at, CODE.indexOf("\n    }\n", at));
     const entry = loop.indexOf("const entry = countsAsEntry(");
-    const skip = loop.indexOf(SKIP);
+    // Here the skip also notes the refusal, so a basket goes on to its next leg
+    // (refused-buys.ts): in memory, and nothing else before it moves on.
+    const skip = loop.search(/if \(entry && !intent\.decisionId && liveHold\(intent\)\) \{\s*refusedToday\.note\(intent, null, Math\.floor\(Date\.now\(\) \/ 1000\)\);\s*continue;\s*\}/);
     assert.ok(entry > 0 && skip > entry, "asked of the entry test's answer, never of an exit");
     assert.ok(skip < loop.indexOf("tgClaimGroupEntry(intent)"), "before the group claim");
     assert.ok(skip < loop.indexOf("await claimEntry()"), "before the energy claim");

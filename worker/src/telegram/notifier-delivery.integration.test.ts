@@ -51,7 +51,7 @@ async function run(tally?: ReturnType<typeof makeChatTally>) {
     reminders: [{ id: 1, text: "call the broker", fireAt: NOW - 60 }],
   };
   const cfg = {
-    telegramEnabled: true, telegramBotToken: "123:TEST", telegramNotifyEnabled: true, telegramNotifyEveryMin: 0,
+    telegramEnabled: true, telegramBotToken: "123:TEST", telegramNotifyEnabled: true, telegramAllowlist: [OWNER], telegramNotifyEveryMin: 0,
     telegramDigestHour: 99, tickSeconds: 60, customTokens: [], telegramPcControlEnabled: false, telegramCapabilities: [],
   };
   const settle = async () => {

@@ -146,7 +146,9 @@ describe("the call site derives it and does not work it out again", () => {
   it("the blocker still travels with it, from the same verdict", () => {
     // The mode says "not trading"; live_blocker says which leg. Two fields, one
     // verdict — if these ever came from different reads they could disagree.
-    assert.match(CODE, /const blocking = verdict\.mode === "live" \? null : verdict\.rule/);
+    // The admission level is asked beside it: it refuses orders the rail cannot
+    // see, and the one gate that refuses them reads the same variable.
+    assert.match(CODE, /const verdict = execMode\(\);\s*const blocking = publishedBlocker\(verdict, admission\.level\);/);
     assert.match(CODE, /setAgentMode\(active\.agentId, mode, at, sponsorGas, blocking\)/);
   });
 });

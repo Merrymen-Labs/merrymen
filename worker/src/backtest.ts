@@ -157,6 +157,8 @@ export async function runBacktest(cfg: BacktestConfig, bars: readonly Bar[]): Pr
       sequencerUp: true,
       spendHeadroomUsdg:
         cfg.limits.dailyUsdg > spentToday ? cfg.limits.dailyUsdg - spentToday : 0n,
+      dailyCapUsdg: cfg.limits.dailyUsdg,
+      nowSec: bar.tSec,
       perTradeCapUsdg: cfg.limits.perTradeUsdg,
     };
 
@@ -190,7 +192,7 @@ export async function runBacktest(cfg: BacktestConfig, bars: readonly Bar[]): Pr
         // coming home as spend is how a replay would refuse the next exit.
         if (intent.kind === "perp-order" && intent.effect === "open") spentToday += intent.notionalUsdg;
         else if (intent.kind === "perp-margin" && intent.direction === "deposit") spentToday += intent.amountUsdg;
-      } else if (intent.kind !== "vault-withdraw") {
+      } else if (intent.kind !== "vault-withdraw" && !endsInCash(intent)) {
         spentToday +=
           intent.kind === "swap" ||
           intent.kind === "equity-order" ||
@@ -199,6 +201,16 @@ export async function runBacktest(cfg: BacktestConfig, bars: readonly Bar[]): Pr
             ? intent.notionalUsdg
             : intent.amountUsdg;
       }
+    }
+
+    /**
+     * A SELL INTO CASH SPENDS NOTHING, as in the ledger this count stands for
+     * (store.ts getSpentTodayUsdg). Counted, it used up the day the money had
+     * just come home on, and the replay refused buys the agent would have made.
+     */
+    function endsInCash(intent: TradeIntent): boolean {
+      const into = intent.kind === "swap" ? intent.buyToken : intent.kind === "curve-trade" ? intent.assetOut : undefined;
+      return into !== undefined && into.toLowerCase() === cfg.limits.cashToken?.toLowerCase();
     }
 
     function applyFill(intent: TradeIntent) {

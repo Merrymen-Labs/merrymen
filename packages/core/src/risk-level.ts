@@ -15,11 +15,12 @@
  * WHAT A LEVEL CAN AND CANNOT DO, because this is the part a risk selector
  * usually gets wrong. Six of those dials are SETTINGS: the worker re-reads them
  * every tick and changing one costs nothing. Two of them — the per-trade and
- * per-day caps — are SEALED INTO THE SIGNATURE, enforced on-chain by a key that
- * was signed once, and no setting can move them. A selector that silently left
- * those behind would tell a careful owner they were careful while the wall
- * still permitted the old size; a selector that pretended to change them would
- * be lying about the only limits that are actually enforced.
+ * per-day caps — are PART OF THE PERMISSION THE OWNER SIGNED: the account
+ * contract checks the size of each buy, the worker counts the day, and no
+ * setting can move them. A selector that silently left those behind would tell
+ * a careful owner they were careful while the old caps still stood; a selector
+ * that pretended to change them would be lying about limits only a new
+ * signature moves.
  *
  * So a level returns the settings it moves AND names the caps it cannot, and
  * the caller is expected to say so. `capsNeedResign` is not advisory.
@@ -118,7 +119,8 @@ export const RISK_LEVELS: readonly RiskLevel[] = Object.freeze(["careful", "bala
 /**
  * WHAT THIS LEVEL CANNOT REACH, so the caller can say it.
  *
- * The per-trade and per-day caps live in the signature, are enforced on-chain,
+ * The per-trade and per-day caps are part of the permission the owner signed:
+ * the account contract checks the size of each buy, the worker counts the day,
  * and a settings write cannot touch them. Returned as a fact rather than a
  * warning string so the UI can render it however it likes — but returned
  * always, because a risk selector that quietly stops at the settings boundary

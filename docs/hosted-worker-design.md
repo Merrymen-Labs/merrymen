@@ -2,6 +2,8 @@
 
 **Status:** proposed · **Author:** design pass over `merrymen@main`, revised after adversarial review · **Audience:** maintainer
 
+**Corrected 24 December 2026:** the wall has no on-chain daily limit. This note was written while it carried a rate-limit policy; that policy was removed on 30 August 2026 because its contract did not exist on Robinhood Chain (`packages/core/src/wall.ts`). The account contract checks the size of each buy, what it may trade and the end date. Merrymen's software counts the day, the number of trades and the loss stop, so a compromised server can ignore those three. (The coin vaults built since have a daily cap of their own, for buys through them only.) The per-day figures in the tables below still assume the old policy.
+
 ---
 
 ## 1. TL;DR
@@ -281,17 +283,17 @@ Assume root on the container, the database, the volume and every env var.
 | Owner key / the wallet itself | **not ours to lose** on the phone path (`signGrant.ts:44`) | same |
 | **Net** | **~100% of every portfolio** | see the arithmetic below |
 
-**The post-fix bound, computed rather than asserted.** After §5.2 nothing can *leave* the account, so the residual is value destruction through permitted swaps. Its rate is the product of three numbers the wall itself sets:
+**The post-fix bound, computed rather than asserted.** After §5.2 nothing can *leave* the account, so the residual is value destruction through permitted swaps. Its rate is the product of three numbers, and the wall sets only the first:
 
 ```
 worst-case loss/day  =  perOpNotionalCap × maxOpsPerDay × maxLossPerOp
 ```
 
 - `perOpNotionalCap` — for the USDG→stock direction this is `perTradeUsdg` (already on-chain, `wall.ts:89-92`). For the stock→USDG direction there is **no on-chain notional bound today**, which is why §5.2 item 3 adds `amountIn ≤ perTradeShareCap`; without it this term is *the entire position* and the formula degenerates.
-- `maxOpsPerDay` — on-chain rate limit (`wall.ts:203`): 48 default, 96 at warlord.
+- `maxOpsPerDay` — counted by the worker, not on-chain: 48 default, 96 at warlord. A compromised worker can ignore it, and then the only ceiling is how many ops fit before expiry.
 - `maxLossPerOp` — with `tokenOut` and `fee` pinned to the known set and standard tiers, the trade must go through a real pool, so this is realistic slippage plus fee on that pool's depth, not 100%. **This is the term that must be measured, not assumed**, and the measurement (round-trip cost at `perTradeUsdg` size on the thinnest permitted pair) is a Phase 1 deliverable. Until it exists, do not publish a "few percent a day" figure.
 
-The shape of the claim is: **bounded per op by contract, bounded per day by contract, bounded in total by expiry or by owner revocation, visible on-chain the whole time.** That is defensible. A specific percentage is not, until the depth measurement lands.
+The shape of the claim is: **bounded per op by contract, bounded in total by expiry or by owner revocation, visible on-chain the whole time.** That is defensible. "Bounded per day by contract" is not, because only the worker counts the day. A specific percentage is not either, until the depth measurement lands.
 
 Encryption at rest (per-tenant AES-256-GCM DEK, KEK in a Railway service variable, store `{kekId, wrappedDek, iv, ciphertext, tag}`) is worth doing — it defends against the *most common* breach class by a wide margin: a leaked DB dump, a volume snapshot, a restored backup, a misconfigured log sink. It does **nothing** against the scenario above, because the KEK is in the same process's environment. Do not let it be written down as "session keys are encrypted at rest" without that qualifier. Note also that today's entire at-rest story is `chmod 0600`, wrapped in try/catch because Windows has no equivalent (`web/src/app/api/grants/route.ts:72-74`, `worker/src/settings.ts:314-317`) — on a container where every tenant is the same OS user, that protects against nobody.
 
@@ -427,13 +429,13 @@ Live mode, default 25-symbol basket, no memecoins, no trade fired = **9–10 JSO
 
 ### Gas
 
-Keep `worker/src/gas.ts:18` as it stands: the account self-pays, no paymaster. A paymaster would make us the funder of every tenant's trades with no cap at the point of spend — the wall bounds trade *size* and ops/day, not gas cost — and turns "you fund it, you own it" into "we pay for your transactions".
+Keep `worker/src/gas.ts:18` as it stands: the account self-pays, no paymaster. A paymaster would make us the funder of every tenant's trades with no cap at the point of spend — the wall bounds trade *size*, not ops/day or gas cost — and turns "you fund it, you own it" into "we pay for your transactions".
 
 Three things are missing and must be added:
 
 1. **A gas preflight in `worker/src/policy.ts`, which has never seen `ethWei`** (the word "gas" appears there once, in a comment at `:7`). `ethWei` is read at `worker/src/index.ts:1338`, logged at `:1569`, written to the equity row at `:1579`, handed to the notifier at `:1648` — and that is all. So a dry account today: strategy proposes → policy passes → ~21 RPC of quote simulation burns → bundler rejects for prefund → the throw is caught and counters roll back (`worker/src/index.ts:1261-1262`) — **every tick, forever**. The only signal is a 0.0005 ETH nudge on a 6-hour cooldown (`worker/src/telegram/notifier.ts:57`).
 2. **A per-tenant DRY state** that stops scheduling ticks after N consecutive prefund failures and surfaces as a first-class status on the phone.
-3. **A bundler decision** at the single line `worker/src/index.ts:624-625`: one platform Pimlico key with per-tenant UserOp accounting so an abusive agent can be cut off. Ceiling is free — the on-chain ops/day policy (`packages/core/src/wall.ts:203`) caps it at 48/day → 1,440 UserOps/mo per tenant by default.
+3. **A bundler decision** at the single line `worker/src/index.ts:624-625`: one platform Pimlico key with per-tenant UserOp accounting so an abusive agent can be cut off. The worker's own ops/day count holds a normal agent to 48/day → 1,440 UserOps/mo per tenant by default; nothing on-chain does, so the cut-off is what stops an abusive one.
 
 Say it plainly in the product: **an empty gas tank means your stop-loss does not fire.**
 
@@ -526,4 +528,4 @@ Each phase is independently shippable and independently valuable. Phases 0–2 i
 7. **Fork a new `/v1` API.** `/api/recover` is simply not deployed — that is the strongest possible form of "it cannot be reached by an auth bug".
 8. **No performance fee on hosted in v1.** Flat subscription against measured infra; keep the HWM ledger accruing in shadow.
 
-The thing to hold onto: after step 1, a total breach of our infrastructure costs tenants **value destroyed through permitted swaps — bounded per op by an on-chain notional cap, bounded per day by the on-chain rate limit, bounded in total by expiry or owner revocation, and visible on-chain the whole time** — not their portfolio. Once §10 Q9 measures the per-op loss on real depth, that becomes a number we can publish. Today the honest statement is that the bound does not exist yet.
+The thing to hold onto: after step 1, a total breach of our infrastructure costs tenants **value destroyed through permitted swaps — bounded per op by an on-chain notional cap, bounded in total by expiry or owner revocation, and visible on-chain the whole time**. Once §10 Q9 measures the per-op loss on real depth, that becomes a number we can publish. Today the honest statement is that the bound does not exist yet. No contract limits the swaps in a day, so a long breach could still wear a portfolio down.

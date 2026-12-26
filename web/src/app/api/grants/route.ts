@@ -985,14 +985,15 @@ export async function DELETE(req: Request) {
   // the Robinhood grant: an archive it cannot write keeps grant.json (and pauses trading
   // instead), and must never leave autonomous Solana trading or a Perps grant behind a
   // "paused" answer.
-  const solana = await solanaStopped(() => stopLocalSolanaForKill());
+  // A renewal is this wallet's alone, so the Solana strategy keeps running through it, as it does hosted.
+  const solana = renewal || await solanaStopped(() => stopLocalSolanaForKill());
   const perps: PerpsHalf = renewal ? { state: "none" } : await perpsHalf(() => stopLocalPerpsForKill());
   try {
     await removeSelfHostedGrant("spot");
   } catch (e) {
     if (e instanceof GrantArchiveError) {
-      return NextResponse.json({ error: `${e.message}${solana ? " Your Solana strategy was stopped." : " Your Solana strategy could not be stopped either: try the kill again."}${perpsAfterKeptGrant(perps)}`,
-        paused: e.paused, solana: solana ? "stopped" : "not-stopped", ...(perps.state === "none" ? {} : { perps: perps.state }) }, { status: 409 });
+      return NextResponse.json({ error: `${e.message}${renewal ? "" : solana ? " Your Solana strategy was stopped." : " Your Solana strategy could not be stopped either: try the kill again."}${perpsAfterKeptGrant(perps)}`,
+        paused: e.paused, ...(renewal ? {} : { solana: solana ? "stopped" : "not-stopped" }), ...(perps.state === "none" ? {} : { perps: perps.state }) }, { status: 409 });
     }
     throw e;
   }

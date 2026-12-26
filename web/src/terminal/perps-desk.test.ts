@@ -232,7 +232,7 @@ test("renewal checks gate before stop, preserves recovery, and skips only an emp
  * that edits the lifetime field and waits for the same checkbox and button.
  */
 const lifetimeInput = () => [...ui.container.querySelectorAll("label")]
-  .find(label => label.textContent === "Renew every (days)")?.querySelector("input");
+  .find(label => label.textContent === "Permission lasts (days)")?.querySelector("input");
 const monthly = () => [...ui.container.querySelectorAll("button")].find(item => item.textContent === "Renew monthly (30 days)");
 
 test("a new Perps wallet opens on, and signs, the 30-day default", async () => {

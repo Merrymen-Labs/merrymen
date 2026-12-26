@@ -976,6 +976,37 @@ describe("across a restart, the lines on the desk are still the channel's own", 
     assert.equal(d.shows(), breakerResetLine(null));
   });
 
+  it("THE LINES AN OLDER BUILD WROTE are still the channel's own, in the words it used — the owner is not told the breaker twice", async () => {
+    // Spelled out, never derived: these are rows on desks, and nothing writes them any more.
+    const oldTrip = (pct: string) =>
+      `nothing bought — the book is at least ${pct}% below its peak, the drawdown limit in the signed key, ` +
+      `so the breaker refuses buys until it recovers. A wider limit needs a re-sign at /grant. Selling is never blocked by this`;
+    const oldReset = "the drawdown breaker has reset — the book is back inside the drawdown limit in the signed key, ";
+    // [the line on the desk, what the new trip's line carries of it]
+    const onTheDesk: [string, string | null][] = [
+      [oldTrip("10"), null],
+      [oldTrip("12.5"), null],
+      [withEarlier(oldTrip("10"), blocker), blocker],
+      [`${oldReset}and buying resumes`, null],
+      [`${oldReset}so it no longer stops buying`, null],
+      // What a reset carries ended with its trip, whatever words said so.
+      [withEarlier(`${oldReset}and buying resumes`, blocker), null],
+      // Its words with more after them, or around no figure: somebody else's, so carried whole.
+      [`${oldTrip("10")} — and more`, `${oldTrip("10")} — and more`],
+      [oldTrip("most of it"), oldTrip("most of it")],
+      [`${oldReset}and buying resumes tomorrow`, `${oldReset}and buying resumes tomorrow`],
+    ];
+    for (const [old, carried] of onTheDesk) {
+      const d = desk();
+      d.write("warn", old);
+      const ch = new IdleChannel(d.sinks);
+      await ch.tell({ agentId: AGENT, strategyName: "steady-basket", idle: breaker, modeEmptied: null, drawdown: TRIPPED });
+      assert.equal(d.shows(), withEarlier(sentence, carried), old);
+      await ch.tell({ agentId: AGENT, strategyName: "steady-basket", idle: null, modeEmptied: null, drawdown: CLEAR });
+      assert.equal(d.shows(), withEarlier(breakerResetLine(null), carried), old);
+    }
+  });
+
   it("A RESTART WITH NO BREAKER STANDING says nothing, and reads nothing", async () => {
     const d = desk();
     let reads = 0;

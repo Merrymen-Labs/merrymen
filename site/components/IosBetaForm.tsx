@@ -9,9 +9,9 @@ import { iosBetaCount, joinIosBeta } from "@/lib/gateway";
  *
  * WHAT THIS IS NOT: a build you can install. There is no iOS build yet, and
  * shipping one needs a paid Apple Developer membership and TestFlight review, so
- * the copy promises a message when there is something to install and nothing
- * more. A waiting list that implies an imminent invite is a small lie that gets
- * discovered on day one.
+ * the copy promises a place on a list and nothing more. Nothing in this repo
+ * sends mail, so it must not say that a message will come. A waiting list that
+ * implies an imminent invite is a small lie that gets discovered on day one.
  *
  * The `company` input is a honeypot — hidden from people, tempting to bots. It
  * is hidden with off-screen positioning rather than `display:none`, because some
@@ -48,7 +48,7 @@ export function IosBetaForm() {
     setCount(r.count);
     // "Already on it" is not an error and must not read like one — signing up
     // twice is a thing people do when they cannot remember whether they did.
-    setMessage(r.already ? "You're already on the list — we'll email you." : "You're on the list. We'll email you when there's a build.");
+    setMessage(r.already ? "You're already on the waiting list. There is no iOS build yet." : "You're on the waiting list. There is no iOS build yet.");
   }
 
   return (
@@ -81,7 +81,7 @@ export function IosBetaForm() {
               aria-invalid={state === "error"}
             />
             <button className="btn btn-primary has-box" type="submit" disabled={state === "sending"}>
-              {state === "sending" ? "Adding…" : "Notify me"}
+              {state === "sending" ? "Adding…" : "Join the waiting list"}
               <span className="box">
                 <Icon name="arrow" size={16} />
               </span>
@@ -105,8 +105,8 @@ export function IosBetaForm() {
               <span className="beta-error">{message}</span>
             ) : (
               <>
-                Your email, and nothing else — no IP, no tracking, no newsletter. Used once, to tell
-                you there&apos;s a build. Ask any time and it&apos;s deleted.{" "}
+                Your email, and nothing else — no IP, no tracking, no newsletter. Kept only for the
+                iOS waiting list. Ask any time and it&apos;s deleted.{" "}
                 <a className="link" href="/privacy">
                   How we handle it
                 </a>

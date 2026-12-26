@@ -42,7 +42,7 @@ async function setup(o: { settingsA?: Record<string, unknown>; linkB?: boolean; 
   restore = installFixtures(d, {
     directory: o.directory,
     settings: {
-      [OWNER_A]: { telegramEnabled: true, telegramBotToken: BOT_TOKEN, ...o.settingsA },
+      [OWNER_A]: { telegramEnabled: true, telegramBotToken: BOT_TOKEN, telegramAllowlist: [CHAT_A], ...o.settingsA },
       [OWNER_B]: { telegramEnabled: true, telegramBotToken: "111:B-TOKEN" },
     },
   });
@@ -96,6 +96,21 @@ test("list_notification_channels: an owner who switched alerts off is reported a
   const tg = data(await run("list_notification_channels", {})).channels[0];
   assert.deepEqual([tg.linked, tg.telegram_enabled, tg.alerts_enabled, tg.ready], [true, true, false, false]);
   assert.match(tg.how_to_fix, /Only you can switch them on/);
+});
+
+test("list_notification_channels: an owner whose first linked chat was removed is told so, and what to do, without the chat being named", async () => {
+  const { run } = await setup({ settingsA: { telegramAllowlist: [CHAT_A + 1] } });
+  const r = await run("list_notification_channels", {});
+  const tg = data(r).channels[0];
+  assert.deepEqual([tg.linked, tg.telegram_enabled, tg.alerts_enabled, tg.ready], [true, true, true, false]);
+  assert.match(tg.how_to_fix, /that chat has been removed in Merrymen Settings/);
+  assert.match(tg.how_to_fix, /from that same chat/);
+  assert.ok(!JSON.stringify(r).includes(String(CHAT_A)) && !JSON.stringify(r).includes(String(CHAT_A + 1)));
+
+  // Linked from inside a group, as a bot could be once: only the group was ever listed.
+  restore?.();
+  const grouped = await setup({ settingsA: { telegramAllowlist: [-1001234] } });
+  assert.equal(data(await grouped.run("list_notification_channels", {})).channels[0].ready, true);
 });
 
 test("without notifications:manage the tools refuse", async () => {
@@ -215,6 +230,78 @@ test("subscribe warns, and changes nothing, when the owner has alerts switched o
   assert.equal(r.created, true);
   assert.equal(r.channel.ready, false);
   assert.ok(r.warnings.some((w: string) => /switched off/.test(w)));
+});
+
+// ── alerts nobody is looking at ────────────────────────────────────────────
+
+test("an alert nobody has looked at for over 15 minutes says so, and that it is Merrymen's to put right", async () => {
+  const { d, run, tick } = await setup();
+  const made = data(await run("subscribe", { kind: "risk_halt" }));
+  assert.equal(made.subscription.being_checked, true, "one just made has not been waited for yet");
+  assert.deepEqual(made.warnings, []);
+
+  tick(900);
+  let l = data(await run("list_subscriptions", {}));
+  assert.equal(l.subscriptions[0].being_checked, true, "15 minutes is still within what a pass may take");
+  assert.deepEqual(l.warnings, []);
+
+  tick(1);
+  const r = await run("list_subscriptions", {});
+  l = data(r);
+  assert.equal(l.subscriptions[0].being_checked, false);
+  assert.equal(l.subscriptions[0].last_evaluated_at, null);
+  assert.equal(l.warnings.length, 1);
+  assert.match(l.warnings[0], /not checking your alerts at the moment, so none of them will be sent/);
+  assert.match(l.warnings[0], /on Merrymen's side/);
+  assert.match(l.warnings[0], /nothing for you to change/);
+  assert.ok(r.content.some((c) => /1 active alert subscription\(s\)\. Merrymen is not checking your alerts/.test(c.text ?? "")), "the one-line answer says it too");
+
+  // Adding another does not get round it, and does not say it will.
+  const second = data(await run("subscribe", { agent: SLUG_A, kind: "inactivity", params: { hours: 6 } }));
+  assert.equal(second.created, true);
+  assert.equal(second.subscription.being_checked, true, "it has only just been made");
+  assert.ok(second.warnings.some((w: string) => /not checking your alerts/.test(w)), "but the others are not being looked at");
+
+  // The pass comes back: both are looked at, and nothing is said.
+  d.raw.prepare("UPDATE notify_subscriptions SET last_evaluated_at = ?").run(NOW + 901);
+  l = data(await run("list_subscriptions", {}));
+  assert.deepEqual(l.subscriptions.map((s: { being_checked: boolean }) => s.being_checked), [true, true]);
+  assert.deepEqual(l.warnings, []);
+});
+
+test("a price alert whose price cannot be read says so after the same 15 minutes, and says nothing about the others", async () => {
+  const { d, run, tick } = await setup();
+  const price = "nsub_" + "7".repeat(32), other = "nsub_" + "8".repeat(32);
+  insertSub(d, price, { slug: null, kind: "watchlist_price", params: { token: "0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec", above: 250 } });
+  insertSub(d, other);
+  // Both are looked at every minute; the price has been missing since NOW.
+  d.raw.prepare("UPDATE notify_subscriptions SET cursor_json = ? WHERE id = ?").run(JSON.stringify({ za: "out", u: NOW }), price);
+  const at = async (sec: number) => {
+    tick(sec);
+    d.raw.prepare("UPDATE notify_subscriptions SET last_evaluated_at = ?").run(NOW + (sec === 900 ? 900 : 901));
+    const r = await run("list_subscriptions", {});
+    const l = data(r);
+    return { l, said: r.content[0]!.text, by: Object.fromEntries(l.subscriptions.map((s: { subscription_id: string; being_checked: boolean }) => [s.subscription_id, s.being_checked])) };
+  };
+  const before = await at(900);
+  assert.deepEqual([before.by[price], before.by[other], before.l.warnings], [true, true, []]);
+  const after = await at(1);
+  assert.deepEqual([after.by[price], after.by[other]], [false, true]);
+  assert.equal(after.l.warnings.length, 1);
+  assert.match(after.l.warnings[0], /price behind at least one of your price alerts cannot be read/);
+  assert.match(after.l.warnings[0], /on Merrymen's side/);
+  assert.ok(after.said.startsWith(`2 active alert subscription(s). ${after.l.warnings[0]}`), `one unread price is not "no alert is being checked": ${after.said}`);
+  assert.ok(!JSON.stringify(after.l).includes("cursor"), "the pass's own bookkeeping is never shown");
+});
+
+test("time with no connected app to manage alerts is rest, not neglect: the clock starts when one connects", async () => {
+  const { d, run } = await setup();
+  // Made, and last looked at, a month before this app was connected.
+  insertSub(d, "nsub_" + "4".repeat(32));
+  d.raw.prepare("UPDATE notify_subscriptions SET created_at = ?, last_evaluated_at = ?").run(NOW - 40 * 86_400, NOW - 30 * 86_400);
+  const l = data(await run("list_subscriptions", {}));
+  assert.equal(l.subscriptions[0].being_checked, true);
+  assert.deepEqual(l.warnings, []);
 });
 
 // ── isolation ──────────────────────────────────────────────────────────────

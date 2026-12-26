@@ -114,6 +114,33 @@ const ADVICE: Readonly<Record<string, BlockerAdvice>> = Object.freeze({
     resign: false,
     fault: false,
   },
+  // OURS, AND NOT A FAULT. Merrymen runs this agent on pretend money for now,
+  // whichever way its owner has the Live trading switch, so this says nothing
+  // about the switch. The two things they would try next, a deposit and a
+  // signature, change nothing while that stands, so it rules both out by name.
+  // Neutral about simulation for the reason above: with practice off, the same
+  // rule reaches an agent that does nothing at all.
+  "real-trading-not-open": {
+    say: "Merrymen has not opened real trading for this agent yet, so it places no real orders. That is ours to do: there is nothing for you to sign or send.",
+    funding: false,
+    resign: false,
+    fault: false,
+  },
+  // OURS TOO. Every order is held back, the pretend ones by name: an owner who
+  // only ever asked to practise would otherwise read this as somebody else's.
+  "rollout-hold": {
+    say: "Merrymen is holding this agent's orders back for now, the pretend ones included, so it buys and sells nothing. That is ours to lift: there is nothing for you to sign or send.",
+    funding: false,
+    resign: false,
+    fault: false,
+  },
+  // THE ONE ENTRY BESIDE A LIVE AGENT: it sells for real and buys nothing yet.
+  "sells-only": {
+    say: "For now this agent may only sell what it holds. Its sales are real orders; it buys nothing until Merrymen opens buying for it. That is ours to do: there is nothing for you to sign or send.",
+    funding: false,
+    resign: false,
+    fault: false,
+  },
   "no-executor": {
     say: "No bundler is configured on this deployment, so nothing can be submitted to the chain. That is ours to fix, not yours.",
     funding: false,

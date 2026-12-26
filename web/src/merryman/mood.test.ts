@@ -100,6 +100,23 @@ describe("moods", () => {
     assert.doesNotMatch(moodOf({ phase: "agent", autonomy: autonomyOf({ mode: null, liveBlocker: null }) }).bubble!, /Start me/);
   });
 
+  it("held back by Merrymen he rests, whichever book he keeps, and asks for nothing", () => {
+    for (const mode of ["live", "paper"] as const) {
+      const m = moodOf({ phase: "agent", autonomy: autonomyOf({ mode, liveBlocker: "rollout-hold", realCashUsd: 0 }) });
+      assert.deepEqual([m.clip, m.word, m.tone], ["sit", "Resting", "calm"], mode);
+      assert.match(m.bubble!, /Merrymen is holding my orders back for now\. There's nothing for you to do\./);
+    }
+    // Gone quiet while held: the silence is the news.
+    const silent = autonomyOf({ mode: "paper", liveBlocker: "rollout-hold", workerSilentSince: 1_791_000_000 });
+    assert.equal(moodOf({ phase: "agent", autonomy: silent }).clip, "sleep");
+  });
+
+  it("allowed only to sell, he is not out looking for a good shot", () => {
+    const m = moodOf({ phase: "agent", autonomy: autonomyOf({ mode: "live", liveBlocker: "sells-only", realCashUsd: 100 }) });
+    assert.equal(m.word, "Trading");
+    assert.match(m.bubble!, /may only sell what I hold/);
+  });
+
   it("a recovery hold outranks the trading state", () => {
     assert.equal(moodOf({ phase: "agent", autonomy: live, recovery: true }).clip, "counting");
     assert.equal(moodOf({ phase: "agent", autonomy: live, recovery: true }).word, "Paused");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { TrenchBrainReview, TrenchTapeReader, brainNoDecisionNote, fetchTrenchTape, type TrenchBrainOrder, highVolumePools, trenchBrainPersona, trenchScreenReason, trenchBrainSignals, trenchHeat, TRENCH_H1_VOLUME_MIN, HELD_REVIEW_MAX_GAP_MS, NOMINATED_PAGES_MAX, PRIORITY_RETRY_MS, TRENCH_REVIEW_INTERVAL_MS, HoldBackoff, HOLD_BACKOFF, holdReason, isModelHold, materialChange, trenchMaterial, type TrenchMaterial, entryEvidenceBlind, entryMayGoBlind, TRENCH_EVIDENCE_STALE_MS, TRENCH_TAPE_MAX_AGE_MS, TrenchNoticeGate, TRENCH_NOTICE_REPEAT_MS, TRENCH_FEED_OUTAGE_NOTICE, TRENCH_NOTHING_PASSES_NOTICE, trenchDeskNotice, type EarlyLane } from "./trencher-brain";
+import { TrenchBrainReview, TrenchTapeReader, brainNoDecisionNote, fetchTrenchTape, type TrenchBrainOrder, highVolumePools, trenchBrainPersona, trenchScreenReason, trenchBrainSignals, trenchHeat, TRENCH_H1_VOLUME_MIN, HELD_REVIEW_MAX_GAP_MS, NOMINATED_PAGES_MAX, PRIORITY_RETRY_MS, TRENCH_REVIEW_INTERVAL_MS, HoldBackoff, HOLD_BACKOFF, holdReason, isModelHold, materialChange, trenchMaterial, type TrenchMaterial, entryEvidenceBlind, entryMayGoBlind, TRENCH_EVIDENCE_STALE_MS, TRENCH_TAPE_MAX_AGE_MS, TrenchNoticeGate, TRENCH_NOTICE_REPEAT_MS, TRENCH_FEED_DOWN_NOTICE, TRENCH_FEED_OUTAGE_NOTICE, TRENCH_NOTHING_PASSES_NOTICE, trenchDeskNotice, type EarlyLane } from "./trencher-brain";
 import { classifyReview } from "./decision-funnel";
 import { chooseFocus } from "./brain-focus";
 import { emptyGeckoBuckets, type GeckoPool } from "./venues/geckoterminal";
@@ -961,13 +961,35 @@ test("the notice gate: said on change, never per flicker, and again only after t
 
 test("the desk notice names a feed outage whatever the slot picked, and blames no feed for a hold or a missing tape row", () => {
   const none = { holds: 0, blind: 0, noTape: 0 };
-  assert.equal(trenchDeskNotice({ picked: true, braked: false, backoff: { ...none, blind: 2 } }), TRENCH_FEED_OUTAGE_NOTICE, "an early or unaffected coin's review does not clear it");
-  assert.equal(trenchDeskNotice({ picked: false, braked: false, backoff: { ...none, blind: 1, holds: 3 } }), TRENCH_FEED_OUTAGE_NOTICE);
-  assert.equal(trenchDeskNotice({ picked: false, braked: false, backoff: { ...none, noTape: 2 } }), "", "no read was made: not an outage");
-  assert.equal(trenchDeskNotice({ picked: false, braked: false, backoff: { ...none, holds: 2 } }), "", "the rotation working");
-  assert.equal(trenchDeskNotice({ picked: false, braked: false, backoff: none }), TRENCH_NOTHING_PASSES_NOTICE);
-  assert.equal(trenchDeskNotice({ picked: false, braked: true, backoff: none }), "", "braked: the strategy says why");
-  assert.equal(trenchDeskNotice({ picked: true, braked: false, backoff: none }), "");
+  const notice = (picked: boolean, braked: boolean, backoff = none, feedDown = false) => trenchDeskNotice({ picked, braked, backoff, feedDown });
+  assert.equal(notice(true, false, { ...none, blind: 2 }), TRENCH_FEED_OUTAGE_NOTICE, "an early or unaffected coin's review does not clear it");
+  assert.equal(notice(false, false, { ...none, blind: 1, holds: 3 }), TRENCH_FEED_OUTAGE_NOTICE);
+  assert.equal(notice(false, false, { ...none, noTape: 2 }), "", "no read was made: not an outage");
+  assert.equal(notice(false, false, { ...none, holds: 2 }), "", "the rotation working");
+  assert.equal(notice(false, false), TRENCH_NOTHING_PASSES_NOTICE);
+  assert.equal(notice(false, true), "", "braked: the strategy says why");
+  assert.equal(notice(true, false), "");
+  // Not one page of the market list could be read: nothing was checked, so nothing "passes no entry check".
+  assert.equal(notice(false, false, none, true), TRENCH_FEED_DOWN_NOTICE);
+  assert.doesNotMatch(TRENCH_FEED_DOWN_NOTICE, /passes|entry check/);
+  assert.equal(notice(false, true, none, true), "", "braked still speaks for itself");
+  assert.equal(notice(true, false, none, true), "", "an early coin from the launch feed is under review");
+  assert.equal(notice(false, false, { ...none, holds: 1 }, true), "", "coins listed before the outage are being rotated");
+});
+
+test("a coin feed that stays down is said again every 20 minutes while it does; one that flickers is said once", () => {
+  let t = 0;
+  const gate = new TrenchNoticeGate(TRENCH_NOTICE_REPEAT_MS, () => t);
+  let said: number[] = [];
+  const run = (minutes: number, words: (minute: number) => string) => {
+    said = [];
+    for (let m = 0; m < minutes; m += 1, t += 60_000) if (gate.say(words(m))) said.push(m);
+    return said;
+  };
+  assert.deepEqual(run(65, () => TRENCH_FEED_DOWN_NOTICE), [0, 20, 40, 60], "a reader of the last half hour always sees that it still stands");
+  assert.deepEqual(run(19, (m) => (m % 2 ? TRENCH_FEED_DOWN_NOTICE : "")), [15], "answered and gone again every other minute: still once in 20");
+  // Every other notice is a state, said once however long it lasts.
+  assert.deepEqual(run(300, () => TRENCH_NOTHING_PASSES_NOTICE), [0]);
 });
 
 /**
@@ -984,7 +1006,7 @@ async function simulateOutage(hours: number, lane?: () => EarlyLane | null) {
   let events = 0, earlyPicks = 0;
   for (let tick = 0; tick < hours * 360; tick++) {
     const cand = review.candidate(eligible);
-    if (gate.say(trenchDeskNotice({ picked: !!cand, braked: false, backoff: review.backedOffBreakdown() }))) events++;
+    if (gate.say(trenchDeskNotice({ picked: !!cand, braked: false, backoff: review.backedOffBreakdown(), feedDown: false }))) events++;
     if (cand) {
       const token = cand.token;
       review.launch("live", input, token, async () => {

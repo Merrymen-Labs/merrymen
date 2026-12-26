@@ -66,7 +66,7 @@ async function run(minutes: number, rowsAt: (minute: number) => { status: string
     signWatch: null, lastDigestDate: "", lastJournalDate: "2026-10-02", priceAlerts: [], watchers: [], reminders: [], nextId: 1, poll: null,
   };
   const cfg = {
-    telegramEnabled: true, telegramBotToken: "123:TEST", telegramNotifyEnabled: true, telegramNotifyEveryMin: 0,
+    telegramEnabled: true, telegramBotToken: "123:TEST", telegramNotifyEnabled: true, telegramAllowlist: [OWNER], telegramNotifyEveryMin: 0,
     telegramDigestHour: 99, tickSeconds: 60, customTokens: [], telegramPcControlEnabled: false, telegramCapabilities: [],
   };
   const settle = async () => {

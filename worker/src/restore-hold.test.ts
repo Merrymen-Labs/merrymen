@@ -197,6 +197,9 @@ describe("held tenants reach only the loops they belong in", () => {
       "isHeldForTest",
       "localChildProcessCount",
       "localMemoryWriterPresent",
+      // Which owners the Claude alerts must leave out: read as names only. None
+      // is visited, started or serviced, and none of its books is opened.
+      "mcpAlertsHeld",
       "mirrorLedgers",
       "reconcile",
       // A control-only bot seat uses the holder lifecycle and owner lease,

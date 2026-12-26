@@ -28,6 +28,30 @@ export function accountingTenantHeld(tenant: string, env: Record<string, string 
   return accountingHoldTenants(env).has(tenant.toLowerCase());
 }
 
+/**
+ * WHOSE ALERTS ARE NOT LOOKED AT, WHATEVER THE ROLLOUT SAYS: the owners whose
+ * agent we ourselves keep from running, by the hold above (which a rollout to
+ * everybody cannot express) or by a recovery hold (`holders`, which no rollout
+ * knows of). Their heartbeat stands still by our doing, and their book is the
+ * one being mended.
+ *
+ * A PERPS SEAT IS NOT A HOLD. An owner whose trading agent is stopped and whose
+ * Perps bot still answers has a holder too, only to keep that bot. Nobody holds
+ * them back, and what stopped their agent is exactly what an alert is for.
+ */
+export function alertsHeld(
+  env: Record<string, string | undefined>,
+  holders: Iterable<readonly [string, { perpsSeat?: true }]>,
+  running: (tenant: string) => boolean,
+): ReadonlySet<string> {
+  const held = new Set(accountingHoldTenants(env));
+  for (const [key, holder] of holders) {
+    const tenant = key.toLowerCase();
+    if (!holder.perpsSeat && !running(tenant)) held.add(tenant);
+  }
+  return held;
+}
+
 /** A validated target hold lets the other tenants start while the chain scan runs. */
 export async function runAccountingReconstructionAtStartup(args: {
   heldTenants: ReadonlySet<string>;

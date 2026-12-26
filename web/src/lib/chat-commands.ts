@@ -253,7 +253,7 @@ const REGISTRY: ChatCommand[] = [
     writes: ["liveTradingEnabled"],
     fixed: { liveTradingEnabled: true },
     weighty: true,
-    say: () => `Trade for real from now on, within the caps you signed — real money, real orders on Robinhood Chain. Say "go paper" to put me back to practising.`,
+    say: () => `Live trading from now on: I can place real orders on Robinhood Chain with real money, within the caps you set. If Merrymen has not opened real trading for me yet, nothing real happens until it does. Say "go paper" to put me back to practising.`,
   },
   {
     id: "set-slippage",
@@ -323,7 +323,7 @@ const REGISTRY: ChatCommand[] = [
         `Set me to ${p.name.toLowerCase()}: ${p.blurb.toLowerCase()} ` +
         `That is my sizing and my two exit rules — sell at ${p.settings.strategistStopLossBps / 100}% down ` +
         `or ${p.settings.takeProfitBps / 100}% up. It does NOT touch the per-trade and per-day caps ` +
-        `sealed into my key; only a new signature can move those.`
+        `you set; only a new signature can move those, and on the web that costs a small network fee in ETH.`
       );
     },
   },
@@ -490,7 +490,7 @@ const REGISTRY: ChatCommand[] = [
     id: "open-limits",
     via: "navigate",
     to: "/limits",
-    say: () => `Show you the spending limits sealed into my key.`,
+    say: () => `Show you my spending limits.`,
   },
   {
     id: "show-address",

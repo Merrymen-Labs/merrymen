@@ -105,8 +105,8 @@ describe("new Trencher setup through the actual CreateAgent screen", () => {
     assert.match(text(), /real-money trades/);
     assert.match(text(), /\$2.50/);
     assert.match(text(), /\$5 per buy · \$25 per 24 hours/);
-    assert.match(text(), /\$10 per trade · \$50 per day/);
-    assert.match(text(), /Renews every 30 days · 5% drawdown · 24 operations\/day/);
+    assert.match(text(), /\$10 per trade · \$50 per day · 5% drawdown · 24 operations\/day/);
+    assert.match(text(), /Lasts 30 days, then you renew it/);
     assert.doesNotMatch(text(), /7 days/, "the review is rendered from the caps it signs, never a stale literal");
     assert.equal(ui.container.querySelector<HTMLInputElement>("#agent-name")?.value, "My Merryman");
     assert.equal(writes.length, 0); assert.equal(mints.length, 0);

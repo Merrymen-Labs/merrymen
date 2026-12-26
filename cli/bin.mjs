@@ -338,7 +338,7 @@ async function welcome() {
     `  ${bold("the band is mustered.")} raise your first agent:\n\n` +
       `     ${bold(c.lime("merrymen onboard"))}   ${dim("gather the band — bundler, keys, strategy, basket")}\n` +
       `     ${bold(c.lime("merrymen start"))}     ${dim("open the tavern (localhost:3100) + loose the worker")}\n\n` +
-      `  ${c.gold(c.arrow)} ${dim("your keys, your caps · bounded worst case · every trade simulated first")}\n` +
+      `  ${c.gold(c.arrow)} ${dim("your keys, your limits · every trade simulated first")}\n` +
       `  ${c.gold(c.arrow)} ${dim("learn more:")} ${bold("https://merrymen.dev")}\n`,
   );
 }
@@ -371,10 +371,10 @@ async function maybeFirstRun(cmd) {
 async function onboard() {
   await banner("gather your band · rob the spread · give yourself the yield");
   console.log(
-    `  ${dim("your keys, your caps · bounded worst case · every trade simulated first")}\n` +
+    `  ${dim("your keys, your limits · every trade simulated first")}\n` +
       `  ${bold("Every step here is optional.")} Press Enter through them all and your band\n` +
-      `  rides in ${green("paper mode")} — real live prices, simulated fills, zero funds. Add a\n` +
-      `  Pimlico key later (here or in the dashboard) whenever you want to trade for real.\n\n` +
+      `  rides in ${green("paper mode")} — real live prices, simulated fills, zero funds. Real\n` +
+      `  trades need a Pimlico key and the Live switch in Settings; both can wait.\n\n` +
       `  Everything you tell me is stashed in ${dim(HOME)} — yours, outside the install.\n` +
       `  Blank answers keep what's saved. Ctrl+C to slip back into the forest anytime.\n`,
   );
@@ -393,9 +393,9 @@ async function onboard() {
   const p = makePrompter();
   const keep = (has) => dim(has ? ` [saved — blank keeps it]` : ` [blank skips]`);
 
-  console.log(bold(`\n  ${c.arrow} 1/4 · go live`) + dim("  (optional — skip to stay in practice mode)"));
-  console.log(dim("  To place real trades, merrymen needs one key: a free ") + "Pimlico" + dim(" key that relays"));
-  console.log(dim("  your agent's transactions on-chain. Grab it at ") + bold("dashboard.pimlico.io") + dim(" → API Keys."));
+  console.log(bold(`\n  ${c.arrow} 1/4 · a key for real trades`) + dim("  (optional — skip to stay in practice mode)"));
+  console.log(dim("  Real trades need the Live switch in Settings and a free ") + "Pimlico" + dim(" key, which"));
+  console.log(dim("  relays your agent's transactions. Grab it at ") + bold("dashboard.pimlico.io") + dim(" → API Keys."));
   console.log(dim("  Paste just the key — we build the right URL for your chain automatically."));
   const bundlerKey = (await p.askSecret(`  Pimlico API key${keep(current.bundlerApiKey || current.bundlerUrl)}: `)).trim();
   if (bundlerKey) current.bundlerApiKey = bundlerKey;
@@ -724,7 +724,7 @@ async function doctor() {
   const paperOn = s.paperTradingEnabled !== false;
   const hasSigner = !!(s.bundlerApiKey || s.bundlerUrl || process.env.MERRYMEN_BUNDLER_API_KEY || process.env.MERRYMEN_BUNDLER_URL);
   hasSigner
-    ? ok("bundler key configured — can sign live trades")
+    ? ok("bundler key configured — real trades also need Live trading on")
     : paperOn
       ? // NOT an ok(). Paper mode works, but "this agent can never trade live" is
         // not a healthy state to report in green — that reassurance is how an
@@ -1648,6 +1648,20 @@ function warnIfOldNode() {
  */
 async function update() {
   await banner("fresh arrows from the fletcher");
+  // Before anything is stopped: `latest` on npm can be older than this install
+  // (github:millw14/merrymen, or a checkout), and installing it is a step back.
+  const here = readJson(path.join(ROOT, "package.json"))?.version;
+  const onNpm = sh("npm", ["view", "merrymen", "version"]);
+  const [have, offered] = [here, onNpm].map((v) => /^(\d+)\.(\d+)\.(\d+)$/.exec(v ?? "")?.slice(1).map(Number));
+  if (!have || !offered) {
+    bad("couldn't compare this install with npm, so nothing was stopped or changed. Check your connection and try again.");
+    return;
+  }
+  const newer = (offered[0] - have[0] || offered[1] - have[1] || offered[2] - have[2]) > 0;
+  if (!newer) {
+    ok(`npm has ${onNpm}; you already run ${here}. Nothing was stopped or changed.`);
+    return;
+  }
   if (process.platform === "win32") {
     // -Command text is unaffected by the .ps1 execution policy.
     const ps =
@@ -1876,6 +1890,6 @@ switch (cmd) {
   ${bold("merrymen version")}        which build is this (-v)
   ${bold("merrymen welcome")}        replay the intro 🏹
 
-  ${c.gold(c.arrow)} ${dim("your keys, your caps · bounded worst case · every trade simulated first")}
+  ${c.gold(c.arrow)} ${dim("your keys, your limits · every trade simulated first")}
 `);
 }

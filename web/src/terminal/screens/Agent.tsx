@@ -7,6 +7,7 @@ import type { Autonomy } from "@merrymen/core";
 import { Proposals } from "../Proposals";
 import { TrencherAnnouncement } from "../TrencherAnnouncement";
 import { blockerAdvice } from "@/lib/live-blocker";
+import { realTradingHeld } from "@/lib/live-trading-words";
 import { badgeOf } from "@/lib/thesis-badge";
 import { commandFor, commandPayload, type CommandArg } from "@/lib/chat-commands";
 import { fetchOpenOrder, followWindowMs, routeAnswer, serverPlacedAt, SNIPE_LOOKUP_MS } from "../order-follow";
@@ -995,6 +996,7 @@ export function Agent({
             remedies={remedies}
             account={account ?? null}
             estimateUsdg={energy?.estimateUsdg ?? null}
+            liveHeld={realTradingHeld(liveBlocker)}
             onDeposit={onDeposit}
             onAsk={() => setAsk("Get your $MERRYMEN")}
             onResign={onResign}

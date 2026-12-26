@@ -325,7 +325,7 @@ const agentStatus: ChatTool = {
   spec: {
     name: "agent_status",
     description:
-      "My current state: strategy, practice vs real money, whether I'm paused, everything that is stopping or limiting trades right now (with who can fix it), the limits signed on chain, and my account value. Use for 'are you trading', 'why aren't you trading', 'why was trading paused', 'what's wrong'.",
+      "My current state: strategy, practice vs real money, whether I'm paused, everything that is stopping or limiting trades right now (with who can fix it), the limits my owner set, and my account value. Use for 'are you trading', 'why aren't you trading', 'why was trading paused', 'what's wrong'.",
     schema: { type: "object", properties: {}, required: [] },
   },
   async run(_input, ctx) {
@@ -335,7 +335,7 @@ const agentStatus: ChatTool = {
         const s = ctx.status;
         const lines: string[] = [];
         lines.push(`Name: ${s.name}. Strategy: ${s.strategy}.`);
-        const admission = admissionStatusLine(s.admission);
+        const admission = admissionStatusLine(s);
         if (admission) lines.push(admission);
         lines.push(
           s.paper
@@ -363,7 +363,11 @@ const agentStatus: ChatTool = {
         }
         // A just-signed grant's blocker still describes the OLD grant — don't hand it to the model.
         const justSigned = settledNeed(blocker, ctx) === "just-signed";
-        if (blocker && !justSigned) lines.push(`Not trading for real because: ${liveBlockerText(blocker as never) || blocker}.`);
+        // MERRYMEN'S OWN HOLDS ARE THE SERVICE LINE ABOVE, from this process
+        // itself. The row says them too, for the screens that have no such line,
+        // and said here it would be the hold twice.
+        const held = blocker === "rollout-hold" || blocker === "sells-only";
+        if (blocker && !justSigned && !held) lines.push(`Not trading for real because: ${liveBlockerText(blocker as never) || blocker}.`);
 
         // "Trading is paused." at the end of a launch-scan line means LAUNCH
         // BUYING IS OFF — not the pause button. Said here so it is never
@@ -378,7 +382,7 @@ const agentStatus: ChatTool = {
 
         if (s.grant) {
           lines.push(
-            `Signed limits: up to $${s.grant.perTradeUsdg} per trade, $${s.grant.dailyUsdg} per day, loss breaker at ${s.grant.maxDrawdownPct}%, permission runs out in ${s.grant.expiresInDays} days.`,
+            `Limits: up to $${s.grant.perTradeUsdg} per trade, $${s.grant.dailyUsdg} per day, loss breaker at ${s.grant.maxDrawdownPct}%, permission runs out in ${s.grant.expiresInDays} days.`,
           );
         } else {
           lines.push("No trading permission is signed.");
@@ -1188,7 +1192,7 @@ const settingsTool: ChatTool = {
     // long, and these lines are the ones the owner was told to go and find.
     const live = { now: ctx.now, paused: ctx.paused };
     let missing = launchpadStillNeeded(c, ctx.grant, live);
-    const admission = admissionStatusLine(ctx.status.admission);
+    const admission = admissionStatusLine(ctx.status);
     if (admission) missing.unshift(admission);
     // THE LEDGER ONLY TO BACK "NOTHING IS STOPPING IT". The worker's refusal
     // (live_blocker) is on the agent row, and reading it opens the ledger,
@@ -1269,7 +1273,7 @@ const permissionStatus: ChatTool = {
       `Signed ${when(g.grantedAt)}; runs out ${when(g.expiresAt)}${g.expiresAt <= ctx.now ? " — ALREADY RAN OUT" : ""}.`,
     ];
     if (ctx.status.grant) {
-      lines.push(`Limits: $${ctx.status.grant.perTradeUsdg} per trade, $${ctx.status.grant.dailyUsdg} per day, loss breaker at ${ctx.status.grant.maxDrawdownPct}%. Only a new signature changes these.`);
+      lines.push(`Limits: $${ctx.status.grant.perTradeUsdg} per trade, $${ctx.status.grant.dailyUsdg} per day, loss breaker at ${ctx.status.grant.maxDrawdownPct}%. Changing these takes a new signature and a small network fee in ETH.`);
     }
     const need = settledNeed(blocker, ctx);
     lines.push(

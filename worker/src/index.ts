@@ -132,13 +132,14 @@ import { expiredResetLine, howLate, isExpired, queuedCommandIds, runTickCommand,
 import { recoveryCommandRefused } from "./recovery-command-barrier";
 import { expiredOrderReceipt, ledgerFactsOf, orderExpiryHooks, orderReceipt, orderSubject, type LedgerFacts, type OrderVerdict } from "./order-receipt";
 import { COMMAND_WAKE_EVERY_MS, createCommandClock, createLiveTrades, createOrderInFlight, drainOnTick, drainOnUnreadTick, livePeaksStale, tickPlan, tickRatchets, writeHeartbeat, type MarkBook } from "./command-wake";
-import { ADMISSION_LEVEL_ENV, DRAIN_INTENT_CHAIN_MS, DrainingRefused, admissionFrom, admissionRefusal, drainIntentChain, ownerPerpExitRefusal } from "./worker-admission";
+import { ADMISSION_LEVEL_ENV, DRAIN_INTENT_CHAIN_MS, DrainingRefused, admissionFor, admissionFrom, admissionRefusal, drainIntentChain, ownerPerpExitRefusal, realMoneyAdmitted, type RealPast } from "./worker-admission";
 import { closeStore } from "./store";
 import { CoalescedRefresh } from "./coalesced-refresh";
 import {
   createTickBook,
   isPerpExitRoute,
   orderAsked,
+  placedInPractice,
   orderReadsOf,
   orderRoute,
   placeOrder,
@@ -222,14 +223,17 @@ import { priceGas, wethPriceToken } from "./gas-price";
 import { createPaperOrderExecutor, type OrderExecutor } from "./executor-order";
 import { readHolderStatus, readHolderStatusResult } from "./circle";
 import { CIRCLE_SHORT_CLASS_GATE, circleNote, circleNoteStep, circleStanding, circleStrategyTick, type CircleNoted } from "./circle-gate";
-import { tradeFeeUsdg, accrueAboveHwm } from "./fees";
+import { tradeFeeUsdg, accrueAboveHwm, movesOwnMoney } from "./fees";
+import { ownWayOut } from "./own-way-out";
 import { archiveCurrentGrant, grantExpired, grantFilePath, grantKey, loadArmableGrant, loadGrantFile } from "./grant";
 import { hostedKillFromChat } from "./kill-request";
 import { TRADEABLE_CHAIN_ID } from "./preflight";
-import { execModeOf, executionBlockerNotice, liveBlockerText, publishedMode, type ExecMode, type RefuseRule } from "./exec-mode";
+import { SELLS_ONLY_NOTICE, execModeOf, executionBlockerNotice, liveBlockerText, publishedBlocker, publishedMode, type ExecMode, type RefuseRule } from "./exec-mode";
+import { RailAccount } from "./rail-account";
 import { limitsFromGrant } from "./limits";
 import {
   accountingLicence,
+  anchoredRealPast,
   anchorLine,
   doubt,
   foldLicence,
@@ -245,6 +249,7 @@ import { llmText, resolveLlm } from "./llm";
 import { applyPaperIntent, paperBookPositions, type PaperPosition } from "./paper";
 import { checkPolicy, perpsWalletRefusal, type AgentLimits, type AgentState, type ScoutContext, type TradeIntent } from "./policy";
 import { entryGateLatch, entryGatesOf } from "./entry-gates";
+import { refusedBuys } from "./refused-buys";
 // ── ENERGY: how much a low-energy agent may still do on its own today ──────
 // The contract is core energy.ts; the pure throttle is energy.ts; the owner's
 // sentence is energy-copy.ts. What is wired here is where the tick asks.
@@ -287,6 +292,7 @@ import {
   ENERGY_NOT_AN_ORDER,
   ENERGY_NOT_MAINNET,
   ENERGY_NO_SELL,
+  ENERGY_REAL_MONEY_HELD,
   ENERGY_RESIGN,
   energyAskFor,
   energyGrossFor,
@@ -299,6 +305,7 @@ import {
   usdgText,
 } from "./energy-buy";
 import { attributeSettlements, expectedCashUsdg, heldBreakerObservationUsdg, lookAtCash, opsHoldInference, receiptFloorAfter, receiptWindow, settlementDelta, STRANDED_RESOLVE_WINDOW_SEC, wroteSince, type Settlement } from "./flow-inference";
+import { firstFundingWait, type FirstFundingWait } from "./first-funding";
 import { durableNetContributionsUsdg6 } from "./net-contributions";
 import { bookEnergyPurchase, energyLandedBlockAtArm, isEnergyIntent, isEnergyRow, settleEnergyLanding, settleTransferLanding, type EnergySettleDeps } from "./energy-settle";
 import { KEY_INSTALL_KIND } from "./telegram/trade-rows";
@@ -592,6 +599,7 @@ import {
   setClassFirstSeen,
   upsertClassPosition,
   getBasis,
+  hasOpenBasis,
   openBasisQty,
   readBasis,
   setBasis,
@@ -630,6 +638,8 @@ import {
   listOpHashes,
   recordOwnerOperation,
   listSubmittedOps,
+  everTradedForReal,
+  realMoneyOnBooks,
   opsSignedWithNonce,
   initStore,
   setPaperBook,
@@ -688,6 +698,8 @@ const usdgNum = (v: bigint) => Number(formatUnits(v, USDG_DECIMALS));
  * does not know what.
  */
 const MATERIAL_DRIFT_USDG = 10_000n;
+/** One cent. Less than that left in a vault is what rounding leaves behind, not something the account holds. */
+const SMALLEST_HOLDING_USDG = 10_000n;
 const fmt = (v: bigint) => formatUnits(v, USDG_DECIMALS);
 
 function swapRouterFor(cfg: ResolvedConfig): `0x${string}` {
@@ -874,6 +886,9 @@ async function main() {
    * simulation — an agent that thinks it is trading while writing pretend fills
    * is the single worst outcome available here, far worse than an idle tick. So
    * only a READ zero counts.
+   *
+   * AND INVESTED IS NOT UNFUNDED EITHER: a zero beside real shares or a vault
+   * balance is an agent that has bought (rail-account.ts).
    */
   let lastPrices: Map<string, PriceQuote> = new Map();
   const trenchBrain = new TrenchBrainReview();
@@ -1132,6 +1147,8 @@ async function main() {
   let trenchTapeRequestedAt = 0;
   let trenchTapePending = false;
   let lastTrenchFeedHealth = "";
+  /** The last refresh read no page at all and nothing fresh is left from before. */
+  let trenchFeedDown = false;
   // A notice is written on CHANGE, and a notice that cleared and came back
   // within half an hour is the same notice, not a new event (TrenchNoticeGate):
   // an outage flickering the desk notice must not fill the events table.
@@ -1148,6 +1165,7 @@ async function main() {
     trenchTapeRequestedAt = Date.now();
     void trenchTapeReader.refresh().then(result => {
       trenchTapeAt = result.observedAt;
+      trenchFeedDown = result.providers.length === 0 && result.pools.length === 0;
       const feedHealth = `${result.providers.join(",")}|${result.primaryFailures.join(",")}|${result.pools.length > 0}`;
       if (feedHealth !== lastTrenchFeedHealth) {
         lastTrenchFeedHealth = feedHealth;
@@ -1250,6 +1268,19 @@ async function main() {
     }
   }
   /**
+   * THE LEVEL THIS PROCESS WAS STARTED AT, AND THE ONE IT RUNS AT
+   * (worker-admission.ts). Up here because the rail below is the first thing to
+   * ask it; what it governs is told beside processIntentLocked, where every
+   * intent is judged by it.
+   *
+   * `bootAdmission` is read once and never changes. `admission` is replaced in
+   * one place, where an account is armed (syncGrant), and is never above the
+   * boot level: an account that has traded for real is not practised on.
+   */
+  const bootAdmission = admissionFrom(process.env[ADMISSION_LEVEL_ENV], isHostedMode());
+  let admission = bootAdmission;
+  console.log(`[admission] level ${admission.level} — ${admission.why}`);
+  /**
    * Which rail this agent is on, asked in ONE place.
    *
    * This used to be four local closures, and the execution fork asked a fifth
@@ -1262,8 +1293,9 @@ async function main() {
       armed: !!active,
       executor: !!active?.executor,
       chainId: active?.grant.chainId ?? 0,
-      // The reconciler's reading once it exists; before that, the rail's own.
-      cashUsdg: lastCashUsdg ?? railCashUsdg,
+      // The reconciler's reading while there is money in it; else the rail's own.
+      cashUsdg: railAccount.cashUsdg(lastCashUsdg),
+      holdsAssets: railAccount.holdsAssets(),
       // Read on BOTH rails now — see the note at the assignment. Live-only made
       // this a latch, and a latch on a leg of the rail predicate is an agent
       // that can never come back.
@@ -1283,6 +1315,9 @@ async function main() {
       liveTradingEnabled: cfg.liveTradingEnabled,
       // False only during the migration that populates the field above.
       enforceLiveIntent: cfg.enforceLiveIntent,
+      // THE SERVICE'S ANSWER, beside the owner's: at `paper` nothing the owner
+      // turns on, signs or sends makes this agent trade real money.
+      realMoneyHeld: admission.level === "paper",
     });
   const paperActive = () => execMode().mode === "paper";
 
@@ -2681,7 +2716,7 @@ async function main() {
           `found ${rec.recovered.length} token(s) in your class vault whose purchase I could not find in the ` +
             `last ~7 days of chain history, so I do not know what they cost. They are safe and they are ` +
             `yours — I just cannot tell you the profit on them, and I will not invent a number. ` +
-            `\`merrymen recover\` moves them out with your own key.`,
+            `${ownWayOut()} moves them out, signed by you.`,
         );
       }
     } catch (e) {
@@ -2941,7 +2976,7 @@ async function main() {
           active.agentId,
           "warn",
           `${p.symbol ?? short(p.token)} is in your vault with no curve on record, so I cannot sell it for you. ` +
-            `It is not lost — your own key can move it out with \`merrymen recover\`.`,
+            `It is not lost — ${ownWayOut()} moves it out, signed by you.`,
         );
         continue;
       }
@@ -2980,7 +3015,7 @@ async function main() {
           active.agentId,
           "warn",
           `couldn't read ${p.symbol ?? short(p.token)}'s curve, so I am not selling it blind — a sell with no ` +
-            `floor is how a position leaves for nothing. Retrying each tick; \`merrymen recover\` is the way out if it stays dead.`,
+            `floor is how a position leaves for nothing. Retrying each tick; ${ownWayOut()} is the way out if it stays dead.`,
         );
         continue;
       }
@@ -3020,7 +3055,7 @@ async function main() {
           active.agentId,
           "warn",
           `${p.symbol ?? short(p.token)} is ready to leave but its curve will not quote a sell, so nothing was ` +
-            `sent. Retrying each tick; \`merrymen recover\` is the way out if it stays that way.`,
+            `sent. Retrying each tick; ${ownWayOut()} is the way out if it stays that way.`,
         );
         continue;
       }
@@ -3676,6 +3711,8 @@ async function main() {
    * go. Cleared at every arm, beside suppressedIntents.
    */
   const entryGateRows = entryGateLatch();
+  // The coins whose buys were refused since midnight UTC (refused-buys.ts).
+  const refusedToday = refusedBuys();
   /** The last arm failure reported, so the same one is not re-logged every tick. */
   let lastArmFailure: string | null = null;
   let inFlightSpentUsdg = 0n;
@@ -4400,9 +4437,24 @@ async function main() {
     // hold this account's own assets — without it a class buy pairs with
     // nothing and books as a withdrawal. See ClassifyInput.custodyAddresses.
     // `head` reads the chain head uncached, for a receipt's window
-    // (flow-inference.ts RULE 4).
-    scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint> },
+    // (flow-inference.ts RULE 4). `writesAtRead` is `ledgerWrites` as it stood
+    // before this look's cash was read.
+    scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint>; writesAtRead?: number },
+    /**
+     * This is the real account's cash, seen from a PRACTICE tick (keepRealBooks).
+     * Such a look books nothing. It closes an interval the agent's own trade
+     * explains, or moves an unchanged baseline to now; a change nothing explains
+     * is put off to the next live look, which reads the whole book.
+     */
+    practising = false,
   ): Promise<"held" | "settled"> => {
+    // AN ORDER LANDED SINCE THE CASH WAS READ. The owner's own orders do not
+    // wait for a check to end, so a transfer home could be booked after this
+    // check had read the money it took. The look then kept the old cash as its
+    // baseline, and the next one booked the same money a second time. Nothing is
+    // judged against a reading that is already out of date: the next check reads
+    // both sides again.
+    if (scan?.writesAtRead !== undefined && scan.writesAtRead !== ledgerWrites) return "held";
     const record = async (
       deltaUsdg: bigint,
       why: string,
@@ -4421,11 +4473,14 @@ async function main() {
         // never moved by a simulated balance either: the flow and the peak are
         // one decision, and letting the peak move on a refused flow would leave
         // the pair in exactly the split state the anchor work existed to fix.
-        console.log(
-          `[flows] paper agent — not booking ${inbound ? "+" : "-"}${fmt(amount)} USDG as capital (${why}); ` +
-            `a simulated balance change is not a deposit`,
+        //
+        // AND THE LOOK FAILS WITH IT. Only a live tick gets here, so this one
+        // read real cash and the rail changed under it (its owner turned Live
+        // trading off, say). Returning as if the flow were booked moved the
+        // baseline past the money: never booked, and charged a fee as profit.
+        throw new Error(
+          `the agent went over to practice during this look, so ${inbound ? "+" : "-"}${fmt(amount)} USDG is not booked yet (${why})`,
         );
-        return;
       }
       const landed = await addFlow({
         agentId,
@@ -4514,13 +4569,15 @@ async function main() {
       deltaUsdg: bigint,
       head: bigint | null,
       s?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant },
+      /** The last block the change can be in: `head`, or where a practice look first saw it. */
+      upTo: bigint | null = head,
     ): Promise<void> => {
       const residual = deltaUsdg - receiptsInInterval;
       if (residual === 0n) return;
       // Paper books no capital at all (record() says so), and has no receipt.
       if (paperActive()) return record(residual, "no trade explains this");
       let why = "no chain reader was handed to this look";
-      const window = receiptWindow({ baselineHead, floor: receiptFloor, head });
+      const window = receiptWindow({ baselineHead, floor: receiptFloor, head: upTo });
       if ("none" in window) why = window.none;
       else if (s) {
         let read: Parameters<typeof scanAndBookDepositWindow>[0] | null = null;
@@ -4718,10 +4775,16 @@ async function main() {
       if (booked.kind === "refused") throw new Error(booked.why);
       highWaterMarkUsdg = usdg((await getAgentFinancials(agentId)).hwmUsdg);
       initialCapitalComplete = true;
+      // THE MARK HOLDS THIS MONEY NOW. Until here nothing was booked, so the
+      // breaker's peak was all lift, and it was these same deposits (the held
+      // looks observe the cash itself while firstFundingOpen). Left standing on
+      // the booked mark it would count every one of them twice, and refuse
+      // every buy over a loss nobody made.
+      heldBreakerLiftUsdg = 0n;
       chainScanCursor = capital.blockNumber;
       covered = true;
     } else if (initialCapitalLicence !== null && !initialCapitalComplete) {
-      // No funding yet. Keep the initial baseline open so observeRailCash can
+      // No funding yet. Keep the initial baseline open so observeRailAccount can
       // see the first deposit and publish a live rail. Settling zero here would
       // pin execMode to lastCash=0 and prevent the live-only booker from starting.
       return "held";
@@ -4734,9 +4797,11 @@ async function main() {
     // where a receipt could be looked for — live, with the chain seam, the scan
     // not covering — and never fatal: a head that will not read only means a
     // change this look finds is booked by inference, as before. The first look
-    // of a process places the floor, above anything an earlier one inferred.
-    const receiptHead = !covered && scan?.head && !paperActive() ? await scan.head().catch(() => null) : null;
-    if (receiptFloor === null) receiptFloor = receiptFloorAfter(null, receiptHead);
+    // of a process places the floor, above anything an earlier one inferred —
+    // a practice look only once it has settled (at the end): one that is put off
+    // has judged nothing, and the live look after it may still infer.
+    const receiptHead = !covered && scan?.head && (practising || !paperActive()) ? await scan.head().catch(() => null) : null;
+    if (receiptFloor === null && !practising) receiptFloor = receiptFloorAfter(null, receiptHead);
 
     // THE LEDGER, READ ONCE AND AFTER THE BALANCE — and the settlement queue
     // only after the ledger. The resolver queues a settlement BEFORE it writes
@@ -4831,6 +4896,15 @@ async function main() {
           materialDriftUsdg: MATERIAL_DRIFT_USDG,
           why: accounting.why,
         });
+        // FROM A PRACTICE TICK, only what needs no judgement: a hosted account
+        // that has what the anchor said it had, or a self-hosted one whose books
+        // are open. An opening balance, a change across the downtime and a
+        // missing anchor are the live look's, as they always were.
+        if (practising && !(plan.action === "resume-clean" ||
+          (plan.action === "legacy-local" && (await getAgentFinancials(agentId)).hwmUsdg > 0))) {
+          settlementQueue = [...settled, ...settlementQueue];
+          return "held";
+        }
         if (plan.action === "resume-clean" || plan.action === "resume-with-drift") {
           await doubtUnreadSettlements(agentId, anchorShift.unread);
         }
@@ -4861,6 +4935,10 @@ async function main() {
               opsInFlight: false,
               writesInInterval: ledgerWrites > 0 || wroteSince(earlierLanded, settlementsQueued),
             });
+            if (practising && l.verdict.action === "infer" && l.verdict.deltaUsdg !== 0n) {
+              settlementQueue = [...settled, ...settlementQueue];
+              return "held";
+            }
             await doubtUnreadSettlements(agentId, l.unread);
             if (l.verdict.action === "infer") await record(l.verdict.deltaUsdg, "changed while the worker was stopped");
           }
@@ -4873,9 +4951,9 @@ async function main() {
           await addEvent(
             agentId,
             "warn",
-            `cash moved ${plan.driftUsdg > 0n ? "+" : ""}${fmt(plan.driftUsdg)} USDG while the worker was stopped and ` +
-              `no chain scan covered the window — this is NOT booked as a contribution, because a balance change ` +
-              `across downtime cannot distinguish a deposit from a withdrawal from a trade that landed. ` +
+            `cash moved ${plan.driftUsdg > 0n ? "+" : ""}${fmt(plan.driftUsdg)} USDG since the last reading on record and ` +
+              `no chain scan covered the time between — this is NOT booked as a contribution, because a balance change ` +
+              `nobody watched cannot distinguish a deposit from a withdrawal from a trade that landed. ` +
               `Contributions and P&L are marked unknown until a deposit scan can price it.`,
           );
         } else if (plan.action === "stand-down") {
@@ -4918,9 +4996,20 @@ async function main() {
         console.log(`[flows] an op is still in flight — not inferring a flow from this cash change; baseline kept`);
         return "held";
       }
-      if (l.verdict.action === "infer") await bookInferredChange(l.verdict.deltaUsdg, receiptHead, scan);
+      if (l.verdict.action === "infer") {
+        if (practising && l.verdict.deltaUsdg !== 0n) {
+          // MONEY CAME OR WENT WHILE THE AGENT PRACTISED. The live look books it,
+          // however much later that is; where it was first seen is kept, so its
+          // receipt is still looked for among a few minutes of blocks.
+          if (receiptHead !== null && seenChange?.cashUsdg !== cashUsdg) seenChange = { cashUsdg, head: receiptHead };
+          return "held";
+        }
+        await bookInferredChange(l.verdict.deltaUsdg, receiptHead, scan, seenChange?.cashUsdg === cashUsdg ? seenChange.head : receiptHead);
+      }
     }
 
+    if (receiptFloor === null) receiptFloor = receiptFloorAfter(null, receiptHead);
+    seenChange = null;
     lastCashUsdg = cashUsdg;
     baselineSince = listedAt;
     baselineUnattributed = false;
@@ -4998,10 +5087,11 @@ async function main() {
     // `grant` rides along so the flow classifier can be told which contracts
     // hold this account's own assets — without it a class buy pairs with
     // nothing and books as a withdrawal. See ClassifyInput.custodyAddresses.
-    scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint> },
+    scan?: { chain: ReconcileChain; smartAccount: `0x${string}`; grant?: StoredGrant; initialRpc?: RpcCall; head?: () => Promise<bigint>; writesAtRead?: number },
+    practising = false,
   ): Promise<"held" | "settled"> => {
     try {
-      return await reconcileFlows(agentId, cashUsdg, equityUsdg, scan);
+      return await reconcileFlows(agentId, cashUsdg, equityUsdg, scan, practising);
     } catch (e) {
       console.log(
         `[flows] reconcile aborted (${e instanceof Error ? e.message : String(e)}) — the scan cursor and the ` +
@@ -5180,6 +5270,8 @@ async function main() {
   let receiptFloor: bigint | null = null;
   /** What receipts booked for the open interval explain, signed raw 6dp — a retried look books only the rest. */
   let receiptsInInterval = 0n;
+  /** A change a practice look saw and left for the live one: the cash it found, and the first head it found it at. */
+  let seenChange: { cashUsdg: bigint; head: bigint } | null = null;
   /** What the stranded resolver settled since the last look (flow-inference.ts rule 2). */
   let settlementQueue: Settlement[] = [];
   /** Every op this process queued a settlement for — a retried row write never shifts twice. */
@@ -5220,6 +5312,10 @@ async function main() {
   let truth: ContributionTruth = INITIAL_CONTRIBUTION_TRUTH;
   let initialCapitalLicence: "new-account" | "untouched-book" | null = null;
   let initialCapitalComplete = false;
+  /** The first deposits may still be proved from their receipts, and have not been: no capital is booked at all. */
+  const firstFundingOpen = () => initialCapitalLicence !== null && !initialCapitalComplete;
+  /** Whether a new trade waits for that proof, from the latest live look (first-funding.ts). */
+  let firstFunding: FirstFundingWait = { sinceMs: null, waits: false };
   /** Cash at the anchor's newest durable observation. The downtime baseline. */
   let anchorCashUsdg: bigint | null = null;
   /**
@@ -5370,6 +5466,18 @@ async function main() {
   }
 
   /**
+   * WHAT THIS ACCOUNT'S BOOKS SAY OF REAL MONEY (worker-admission.ts
+   * admissionFor): its own ledger first, then, on a hosted worker, the shared
+   * record its supervisor read before starting it. A hosted ledger can be lost
+   * and started again empty; an install's own is the only one there is.
+   */
+  async function realPast(agentId: string): Promise<RealPast> {
+    if (await everTradedForReal(agentId)) return "traded";
+    if (await realMoneyOnBooks(agentId)) return "funded";
+    return isHostedMode() ? anchoredRealPast(anchorOnce(agentId)) : "none";
+  }
+
+  /**
    * Read the anchor and put the peak back, in that order, as one step.
    *
    * ONE FUNCTION because the two halves are not separable. The anchor is what
@@ -5448,6 +5556,42 @@ async function main() {
     accounting.contributionsDoubted = t.doubted;
     accounting.why = t.why;
   }
+
+  /** Whose books these are: the account the cash baseline, its counters and any doubt belong to. */
+  let booksAccount: string | null = null;
+  /**
+   * ANOTHER ACCOUNT, ANOTHER SET OF BOOKS.
+   *
+   * An owner who runs their own install can sign for a different account without
+   * restarting it. Its cash was then compared with the last cash of the one
+   * before, so the difference between two accounts was booked as money its owner
+   * had put in or taken out, and the peak its loss limit is measured from moved
+   * with it.
+   *
+   * Called as the new account is armed, before anything of its own is read, and
+   * does nothing for a permission renewed on the same account.
+   */
+  function openBooksFor(account: string): void {
+    const id = account.toLowerCase();
+    if (booksAccount !== null && booksAccount !== id) {
+      lastCashUsdg = null;
+      baselineSince = null;
+      baselineUnattributed = false;
+      baselineHead = null;
+      receiptFloor = null;
+      receiptsInInterval = 0n;
+      seenChange = null;
+      settlementQueue = [];
+      ledgerWrites = ledgerWritesAtSnapshot = 0;
+      chainScanCursor = null;
+      lastRealBooksAt = 0;
+      initialCapitalComplete = false;
+      firstFunding = { sinceMs: null, waits: false };
+      anchorVerdict = null;
+      setTruth(INITIAL_CONTRIBUTION_TRUTH);
+    }
+    booksAccount = id;
+  }
   /**
    * The block the deposit scan has read up to, for this process.
    *
@@ -5488,6 +5632,8 @@ async function main() {
    * agent per five minutes across the fleet is noise beside a tick.
    */
   const REAL_GAS_READ_EVERY_MS = 5 * 60_000;
+  /** How often its real cash is compared with its books (keepRealBooks): several times in the hour a receipt can be looked for. */
+  const REAL_BOOKS_READ_EVERY_MS = 15 * 60_000;
   const browserCfg = () =>
     cfg.browserUrl && cfg.browserToken
       ? { baseUrl: cfg.browserUrl, token: cfg.browserToken }
@@ -5639,6 +5785,7 @@ async function main() {
         agentTokens: energyReport?.agentTokens ?? null,
         level: energyNow.level,
         buy: energyReport?.buy ?? null,
+        liveHeld: admission.level === "paper",
         estimateUsdg: energyReport?.estimateUsdg ?? null,
       }),
     );
@@ -5846,8 +5993,9 @@ async function main() {
   /** When the paper rail last looked at the account's REAL ETH. See the note at the assignment. */
   let lastRealGasReadAt = 0;
   /**
-   * The account's USDG as read for the RAIL DECISION only, before the flow
-   * reconciler has made its first observation (`lastCashUsdg`).
+   * The account's USDG, and whether it holds anything beside it, as read for the
+   * RAIL DECISION only (rail-account.ts): before the flow reconciler has made
+   * its first observation (`lastCashUsdg`), and again once that reads zero.
    *
    * Without it, every restart of an agent with live consent and paper enabled
    * ran its first tick LIVE — unknown is not unfunded — valued an empty live
@@ -5861,22 +6009,87 @@ async function main() {
    * Still null when the read fails, which keeps today's behaviour: a funded
    * agent is never pushed to paper by a read that did not happen.
    */
-  let railCashUsdg: bigint | null = null;
-  let railCashReadAt = 0;
-  const observeRailCash = async (): Promise<void> => {
-    if (!active || lastCashUsdg !== null) return;
-    if (railCashUsdg !== null && Date.now() - railCashReadAt < REAL_GAS_READ_EVERY_MS) return;
-    railCashReadAt = Date.now();
+  const railAccount = new RailAccount(REAL_GAS_READ_EVERY_MS);
+  const observeRailAccount = async (): Promise<void> => {
+    if (!active) return;
+    const { client, grant, agentId } = active;
+    const balanceOf = (token: string, holder: string = grant.smartAccount) =>
+      client.readContract({ address: token as `0x${string}`, abi: erc20Abi, functionName: "balanceOf", args: [holder as `0x${string}`] });
+    await railAccount.observe(grant.smartAccount, lastCashUsdg, {
+      cashUsdg: () => balanceOf(CASH.USDG),
+      // The ledger first: it is here, and it names what the Trencher vault holds
+      // too. No class buy writes a basis, so those are asked for by their own
+      // rows, and a row that turns out empty costs one live tick, which reads
+      // the chain and settles it.
+      holdsAssets: async () => {
+        if (await hasOpenBasis(agentId, "live")) return true;
+        if (grantPonsClassVault(grant)) {
+          const rows = await classPositions(agentId);
+          if (rows === null) throw new Error("class positions unread");
+          if (activeClassPositions(rows).length > 0) return true;
+        }
+        const { vaultUsdg, unread } = await readAccountBalances(client, grant.smartAccount);
+        if (unread.includes("vault")) throw new Error("savings vault unread");
+        if (vaultUsdg >= SMALLEST_HOLDING_USDG) return true;
+        // Change left in a coin vault is the owner's cash too: the tick counts it.
+        for (const vault of custodyAddressesOf(grant)) {
+          if ((await balanceOf(CASH.USDG, vault)) >= SMALLEST_HOLDING_USDG) return true;
+        }
+        // AND WHAT THE LEDGER DOES NOT NAME: shares sent in, or bought before a
+        // cost was kept. The live tick counts them from the chain, so asking the
+        // ledger alone forgot them at a restart, and the agent then practised for
+        // good beside real shares nobody was looking after.
+        const held = await readPositions(client, grant.smartAccount, watchTokens, new Map());
+        if (held.balances.size > 0) return true;
+        if (held.readFailed || held.unreadBalances.length > 0) throw new Error("holdings unread");
+        return false;
+      },
+    });
+  };
+  /** When a practice tick last looked at the real account's cash (keepRealBooks). */
+  let lastRealBooksAt = 0;
+  /**
+   * THE REAL ACCOUNT'S BOOKS, WHILE THE AGENT PRACTISES.
+   *
+   * Cash is compared from one live tick to the next. An agent that went over to
+   * practice right after a real trade, or after sending its last USDG home, kept
+   * that comparison open for as long as it practised: the next deposit, days
+   * later, was put down to the trade, never booked, and charged a fee as profit.
+   * A withdrawal made meanwhile read as a loss, and the loss limit refused every
+   * buy. And a comparison left standing for over an hour starts too far back to
+   * find a deposit's receipt, so contributions read as unknown from then on.
+   *
+   * So a practice tick looks as well, at the account and never at the pretend
+   * book: at once while such a trade is open, then every quarter of an hour. It
+   * books nothing (reconcileFlows `practising`).
+   *
+   * NOT where another reader keeps these books: the receipt scan, which picks up
+   * where it left off; the first deposits, proved from their own receipts; and
+   * the Perps wallet, whose cash also moves to and from the venue.
+   */
+  const keepRealBooks = async (): Promise<void> => {
+    if (!active || !paperActive() || firstFundingOpen() || cfg.depositScanEnabled || cfg.workerWallet === "perps") return;
+    const open = lastCashUsdg !== null && (ledgerWrites !== ledgerWritesAtSnapshot || settlementQueue.length > 0);
+    if (!open && Date.now() - lastRealBooksAt < REAL_BOOKS_READ_EVERY_MS) return;
+    lastRealBooksAt = Date.now();
+    const { agentId, client, grant } = active;
+    const account = grant.smartAccount as `0x${string}`;
+    const writesAtRead = ledgerWrites;
+    let cashUsdg: bigint;
     try {
-      railCashUsdg = (await active.client.readContract({
-        address: CASH.USDG as `0x${string}`,
-        abi: erc20Abi,
-        functionName: "balanceOf",
-        args: [active.grant.smartAccount as `0x${string}`],
-      })) as bigint;
+      cashUsdg = await client.readContract({
+        address: CASH.USDG as `0x${string}`, abi: erc20Abi, functionName: "balanceOf", args: [account],
+      });
     } catch {
-      // A refused read is not a zero balance.
+      return; // A read that did not happen is not a change.
     }
+    await reconcileFlowsOrRetry(
+      agentId,
+      cashUsdg,
+      cashUsdg,
+      { chain: makeReconcileChain(client), head: () => client.getBlockNumber({ cacheTime: 0 }), smartAccount: account, grant, writesAtRead },
+      true,
+    );
   };
   /**
    * THIS TICK'S CURVE RESERVES, from the pricing pass that already read them.
@@ -7248,6 +7461,8 @@ async function main() {
         const asked = {
           ...orderAsked(cmd.args, side, symbol, size),
           ...(typeof cmd.expiresAt === "number" ? { notAfterMs: cmd.expiresAt } : {}),
+          // AND WHETHER THE OWNER WAS SHOWN PRETEND MONEY when they placed it.
+          ...(placedInPractice(cmd.args) ? { practice: true as const } : {}),
         };
         // $MERRYMEN'S ENERGY BUY IS NOT AN ORDINARY ORDER, and this is the ONLY
         // place it is routed — on the explicit marker, never on the symbol
@@ -7758,6 +7973,7 @@ async function main() {
     // would then carry the local zero up to the shared database as the new
     // durable truth. (The mirror's own upsert is monotonic now, so that second
     // half is closed too; this is the first half.)
+    openBooksFor(grant.smartAccount);
     await restoreAnchoredHighWaterMark(agentId);
 
     // The soul's name is the source of truth — mirror it onto the roster. The
@@ -7909,8 +8125,8 @@ async function main() {
     } else {
       console.log(
         cfg.paperTradingEnabled
-          ? "[worker] PAPER MODE — fills simulate at live oracle prices, nothing signs. Add a Pimlico key in /settings to trade live."
-          : "[worker] no bundler key (add a Pimlico key in /settings to trade live). Policy + simulation still run.",
+          ? "[worker] PAPER MODE — fills simulate at live oracle prices, nothing signs. Real trades need a Pimlico key and Live trading turned on, both in /settings."
+          : "[worker] no bundler key. Real trades need a Pimlico key and Live trading turned on, both in /settings. Policy + simulation still run.",
       );
       // SAY IT WHERE THE OWNER WILL LOOK, not only on a console nobody is
       // tailing. Without a bundler NOTHING can ever be signed, so every intent
@@ -7925,7 +8141,7 @@ async function main() {
         "warn",
         `no bundler key — this agent CANNOT trade live, and nothing it does will reach the chain. ` +
           `${cfg.paperTradingEnabled ? "Fills below are simulated at live prices." : "Policy and simulation still run."} ` +
-          `Add a Pimlico key in /settings to trade for real.`,
+          `Real trades need a Pimlico key and Live trading turned on, both in /settings.`,
       );
     }
 
@@ -8228,6 +8444,13 @@ async function main() {
       }
     }
 
+    // MAY THIS ACCOUNT PRACTISE? Asked of its books, and only at `paper`
+    // (worker-admission.ts admissionFor): one that has had real money on them
+    // is held at `observe` instead. Read here, and taken below with nothing
+    // awaited between it and `active`, so no intent is ever judged with one
+    // account's level and another account's grant.
+    const armedAdmission = await admissionFor(bootAdmission, () => realPast(agentId));
+
     active = {
       grant,
       agentId,
@@ -8263,6 +8486,10 @@ async function main() {
       v4AdapterLive,
       ponsAdapterLive,
     };
+    if (armedAdmission.level !== admission.level) {
+      console.log(`[admission] level ${armedAdmission.level} for this account — ${armedAdmission.why}`);
+    }
+    admission = armedAdmission;
     // Nothing is in flight at arm time, so clear any stale reservation with it.
     inFlightSpentUsdg = 0n;
     inFlightOps = 0;
@@ -9057,6 +9284,9 @@ async function main() {
     // its own, with gas, and the next process tries again (worker-admission.ts
     // DrainingRefused). Before the half-hour mark is set, so it is not owed one.
     if (draining) return;
+    // Nor does one whose level lets no real money move: the install is a real
+    // operation, paid for with the account's own ETH.
+    if (!realMoneyAdmitted(admission.level)) return;
     const last = keyInstallTriedAt.get(executor);
     if (last !== undefined && Date.now() - last < KEY_INSTALL_RETRY_MS) return;
     keyInstallTriedAt.set(executor, Date.now());
@@ -9080,9 +9310,10 @@ async function main() {
   }
 
   /**
-   * WHAT THIS PROCESS MAY START (worker-admission.ts), read once at boot: the
-   * orchestrator changes a tenant's level by respawning its child, never by
-   * editing a live one. Judged at the top of processIntentLocked, which every
+   * WHAT THIS PROCESS MAY START is `admission`, declared above the rail and read
+   * once at boot: the orchestrator changes a tenant's level by respawning its
+   * child, never by editing a live one, and arming an account may only lower it
+   * (worker-admission.ts admissionFor). Judged at the top of processIntentLocked, which every
    * intent passes on its way to the chain, before a budget is reserved, a quote
    * fetched or anything built — admission-invariant.test.ts pins both halves.
    * And in runOrderCommand for a Perps wallet's Close and Close all, the owner
@@ -9102,8 +9333,6 @@ async function main() {
    * same entry question the tick's own energy filter asks — of an owner's order
    * between ticks too. Empty until a tick has read the book: the strict reading.
    */
-  const admission = admissionFrom(process.env[ADMISSION_LEVEL_ENV], isHostedMode());
-  console.log(`[admission] level ${admission.level} — ${admission.why}`);
   let draining = false;
   let lastHeldLegs: ReadonlyMap<string, HeldCurveLeg> = new Map();
 
@@ -9331,11 +9560,16 @@ async function main() {
       if (wrote) tgNoteTradeRow(intent, decision_id, row.status);
       // A sale out of a follow position feeds its realised loss (fomo-child.ts); never throws.
       if (wrote) fomoChild.noteTradeRow(row);
-      // A landed or simulated row is an internal explanation for a cash change.
-      // Flow inference keys off this: if the count didn't move, nothing the
-      // agent did can account for the money, so it came from outside.
+      // A landed row is an internal explanation for a cash change. Flow
+      // inference keys off this: if the count didn't move, nothing the agent did
+      // can account for the money, so it came from outside.
+      //
+      // A SIMULATED ROW EXPLAINS NOTHING THERE. It moves the practice book, and
+      // the reconciler compares the real account's cash. Counted, one pretend
+      // fill made a deposit that arrived while the agent practised read as money
+      // the agent had earned, on the first live tick after it.
       const moneyMoving = row.status === "landed" || row.status === "paper" || row.status === "submitted";
-      if (moneyMoving) ledgerWrites += 1;
+      if (moneyMoving && row.status !== "paper") ledgerWrites += 1;
       if (!wrote && moneyMoving) {
         // FAIL-CLOSED. The fill happened (on-chain, or a simulated paper fill)
         // but its ledger row did NOT land — a network-backed write can fail
@@ -9402,7 +9636,9 @@ async function main() {
     // ── ADMISSION, BEFORE ANYTHING ELSE IS ASKED ────────────────────────────
     //
     // A tenant brought back after a hold may be at `observe` (start nothing)
-    // or `exits-only` (close what it holds), and a worker told to leave starts
+    // or `exits-only` (close what it holds), one at `paper` buys no energy (it
+    // has no pretend form; everything else goes on and is simulated by the rail
+    // below), and a worker told to leave starts
     // nothing new at all (worker-admission.ts). FIRST, because this is the one
     // place every intent passes — the strategy, the class route, the Brain, an
     // owner's typed or queued order, the energy buy and the selftest probe —
@@ -9466,6 +9702,9 @@ async function main() {
       // holding-unread), and no sale of that coin on a guessed size. From the
       // latest tick, whoever placed this, like the venue's state above.
       heldUnread: heldUnreadNow,
+      // THE FIRST DEPOSIT STILL UNPROVED, NOTHING NEW (policy.ts
+      // funding-unproved). A practice trade spends none of it.
+      fundingUnproved: firstFunding.waits && !paperActive(),
       // EVERYTHING THE PERP BRANCH JUDGES AN OPEN BY, from the lane's last
       // read (view.ts buildPerpPolicyState) — on every intent, so no perp
       // intent is ever judged against its absence. A perp intent is re-judged
@@ -9739,6 +9978,32 @@ async function main() {
     // trading off, a wrong-chain or empty account previously fell THROUGH this
     // block to the live rail and built a swap against a dead chain.
     const execRail = execMode();
+    // ── AN ORDER PLACED IN PRACTICE NEVER MOVES REAL MONEY ─────────────────
+    //
+    // An owner's order waits for its worker, up to eight minutes hosted, and the
+    // agent can start trading for real inside that wait: Merrymen opens real
+    // trading for it and its worker starts again, its owner turns Live trading
+    // on, the network fee it was short of arrives. The order was placed on a
+    // screen that said practice, so nobody has agreed to spend money on it.
+    //
+    // HERE, where the two rails part, on the answer that is about to be acted
+    // on: a check any earlier could be true and then not. The owner reads why,
+    // and that asking again makes it a real order. The other way round is not
+    // refused: an order placed on a live agent that has since gone back to
+    // practice is simulated, says so, and moves nothing.
+    if (intent.askedInPractice && execRail.mode === "live") {
+      console.log(`[exec] REFUSED ${intent.kind}: the owner placed it while this agent practised`);
+      await recordTrade({
+        agent_id: agentId,
+        kind: intent.kind,
+        target: tradeTarget,
+        ...tokenLegs(intent),
+        amount_usdg: usdgNum(notional),
+        status: "rejected",
+        reject_rule: "asked-in-practice",
+      });
+      return;
+    }
     // ── THE ENERGY BUY RUNS ONLY ON THE LIVE RAIL ──────────────────────────
     //
     // BEFORE the refuse and paper arms, because neither can hold it. A paper
@@ -9879,6 +10144,25 @@ async function main() {
       } finally {
         releaseBudget();
       }
+    }
+
+    // THE LEVEL AGAIN, WHERE IT WOULD COST REAL MONEY. At `paper` the rail has
+    // already answered paper or refuse (exec-mode.ts realMoneyHeld), and
+    // `observe` never got past the gate at the top, so nothing reaches this
+    // today. Everything below builds and signs a real operation: a branch added
+    // above that forgets to ask the rail is refused here, not sent.
+    if (!realMoneyAdmitted(admission.level)) {
+      console.error(`[admission] REFUSED ${intent.kind} on the live rail: level ${admission.level} moves no real money`);
+      await recordTrade({
+        agent_id: agentId,
+        kind: intent.kind,
+        target: tradeTarget,
+        ...tokenLegs(intent),
+        amount_usdg: usdgNum(notional),
+        status: "rejected",
+        reject_rule: "rollout-hold",
+      });
+      return;
     }
 
     // A LIVE RAIL NEEDS A SIGNER, and only exec-mode.ts knows that mode "live"
@@ -11561,14 +11845,14 @@ async function main() {
         // that is the number every cap is denominated in and the one the owner
         // already agreed to; a fee off the fill would move with slippage.
         //
-        // A TRANSFER IS NOT A TRADE. Moving your own money home is not turnover
-        // and must not be charged as it — the branch below books it as a flow
-        // for the same reason.
+        // MOVING YOUR OWN MONEY IS NOT A TRADE (fees.ts movesOwnMoney): not a
+        // transfer home, which the branch below books as a flow for the same
+        // reason, and not spare cash put in the savings vault or taken back.
         //
         // AND NEITHER IS AN ENERGY PURCHASE: the owner's USDG set aside as the
         // agent's own capacity, booked as capital leaving the book — not
         // turnover, and never charged as it.
-        ...(intent.kind === "transfer" || isEnergyIntent(intent)
+        ...(movesOwnMoney(intent.kind) || isEnergyIntent(intent)
           ? {}
           : { trade_fee_usdg: usdgNum(tradeFeeUsdg(notional, cfg.tradeFeeBps)) }),
         ...sim,
@@ -11608,6 +11892,11 @@ async function main() {
           // The next tick's cash reading already reflects this, and it now has
           // an explanation, so inference must not double-count it.
           if (lastCashUsdg !== null) lastCashUsdg -= intent.amountUsdg;
+          // THE LAST OF IT: one more check of the real account before the agent
+          // practises. Without it no reading of the zero was ever kept, so after
+          // the next restart the money that comes in was compared with the money
+          // that had left, and was not booked.
+          if (lastCashUsdg === 0n) railAccount.sawBook(true, 0n);
         } else {
           // Durable, not just stderr: the transfer LANDED on chain and the
           // ledger does not know. That is a discrepancy an owner may notice
@@ -12015,9 +12304,10 @@ async function main() {
     //
     // Computed before the write rather than after, because the sentence and the
     // column are the same fact and a screen can only act on the one it can see.
-    // Null means trading for real — never "we did not check".
+    // Null means trading for real — never "we did not check". The admission level
+    // is asked too: it refuses orders the rail knows nothing about.
     const verdict = execMode();
-    const blocking = verdict.mode === "live" ? null : verdict.rule;
+    const blocking = publishedBlocker(verdict, admission.level);
     // THE PUBLISHED MODE IS THE VERDICT, and it has to be derived from it rather
     // than worked out again beside it.
     //
@@ -12081,16 +12371,23 @@ async function main() {
       console.log(
         blocking === null
           ? `[live] trading for real — every leg available`
-          : `[live] NOT LIVE — blocked by ${blocking}`,
+          : blocking === "sells-only"
+            ? `[live] trading for real — sells only (level ${admission.level})`
+            : `[live] NOT LIVE — blocked by ${blocking}`,
       );
       void addEvent(
         active.agentId,
         // `live-not-enabled` is an "ok", not a "warn". The feed colours these,
         // and a warning stripe against "your agent is practising, as you asked"
-        // is the same false alarm the red banner was.
-        blocking === null || blocking === "live-not-enabled" ? "ok" : "warn",
+        // is the same false alarm the red banner was. Merrymen's own holds too:
+        // nothing is wrong with the agent, and nothing is the owner's to fix.
+        blocking === null || blocking === "live-not-enabled" || blocking === "real-trading-not-open" || blocking === "rollout-hold" || blocking === "sells-only"
+          ? "ok"
+          : "warn",
         blocking === null
           ? "trading for real — every leg of the live rail is available"
+          : blocking === "sells-only"
+            ? SELLS_ONLY_NOTICE
           : blocking === "live-not-enabled"
             ? // NOT A WARNING, and the level above is "ok" for it. This is the
               // agent reporting that it is doing what it was told.
@@ -12112,7 +12409,9 @@ async function main() {
               (verdict.mode !== "live" && verdict.wouldBlockLive
                 ? ` One thing to know first: when you do turn it on, ${liveBlockerText(verdict.wouldBlockLive)}.`
                 : "")
-            : executionBlockerNotice(verdict),
+            : blocking === "rollout-hold"
+              ? executionBlockerNotice({ mode: "refuse", rule: blocking, wouldBlockLive: verdict.mode === "live" ? null : verdict.rule })
+              : executionBlockerNotice(verdict),
       );
     }
   }
@@ -12187,7 +12486,8 @@ async function main() {
 
     await refreshConfig();
     const armed = await syncGrant();
-    await observeRailCash();
+    await observeRailAccount();
+    await keepRealBooks();
 
     // Settings can change while this research wake was waiting for a trade.
     // It must never become an extra review/execution tick for another rail.
@@ -12345,6 +12645,8 @@ async function main() {
       markBook = "live";
     }
     if (paper) autoTrenchBalances.clear();
+    // Before the money is read: an order that lands after it is not in this check's figures (reconcileFlows).
+    const writesAtRead = ledgerWrites;
     let balances: { ethWei: bigint; cashUsdg: bigint; vaultUsdg: bigint };
     let positions: Position[];
     // Symbols the account HOLDS but couldn't be valued this tick (feed/multiplier
@@ -12860,6 +13162,17 @@ async function main() {
       return;
     }
     unreadBookNoted = "";
+
+    // WHAT THE ACCOUNT HOLDS BESIDE ITS CASH, told to the rail now: before the
+    // flow look below can write a cash of zero, or the rest of this very tick,
+    // a withdrawal from the vault included, would be sent to the practice book.
+    if (!paper) {
+      railAccount.sawBook(
+        balances.vaultUsdg >= SMALLEST_HOLDING_USDG || classCashUsdg >= SMALLEST_HOLDING_USDG ||
+          positions.length + missingPrice.length + unpricedByDesign.length + unreadHeld.length > 0,
+        balances.cashUsdg,
+      );
+    }
 
     // TRANSIENT gap: a feed exists but didn't read this tick. A held position we
     // can't price is NOT worth zero — recording it as such books a phantom
@@ -13450,8 +13763,14 @@ async function main() {
           smartAccount: grant.smartAccount as `0x${string}`,
           // So the flow classifier can tell a class trade from a withdrawal.
           grant,
+          writesAtRead,
         },
       );
+      // AND NO NEW TRADE BEFORE THE FIRST DEPOSIT IS PROVED, for half an hour at
+      // most (first-funding.ts): a buy would end the only chance to book it.
+      firstFunding = firstFundingWait(firstFunding.sinceMs, {
+        open: firstFundingOpen(), held: flows === "held", cashUsdg: balances.cashUsdg, equityUsdg, nowMs: Date.now(),
+      });
       // A HELD LOOK ACCRUES NO FEE AND MOVES NO LIFETIME PEAK. While an op the
       // resolver may still settle is in flight, this equity's cash is not yet
       // split into capital and performance: a deposit made in the hold is in it
@@ -13504,7 +13823,16 @@ async function main() {
             cashUsdg: balances.cashUsdg,
             // A look that was NOT held explained its cash — nothing above what
             // the account holds is unbooked — so only the transit comes out.
-            expectedCashUsdg: flows === "held" ? await heldCashBaseline(agentId) : balances.cashUsdg,
+            //
+            // AND WHILE THE FIRST FUNDING IS UNPROVED, NOTHING IS TAKEN OUT. The
+            // rule guards a peak against counting one deposit twice, and there
+            // is no peak yet: nothing is booked, so the lifetime mark is zero.
+            // Taking the cash out left the breaker nothing to measure from but
+            // the coins, and an account that had bought before its proof
+            // finished could lose a third of its money past a 20% limit and go
+            // on buying. When the proof books the money the lift starts again
+            // from zero (reconcileFlows).
+            expectedCashUsdg: flows === "held" && !firstFundingOpen() ? await heldCashBaseline(agentId) : balances.cashUsdg,
             inTransitUsdg: perpRead?.inTransitMicro ?? 0n,
           }),
         });
@@ -14008,7 +14336,7 @@ async function main() {
         // TrenchNoticeGate: said on change, never per flicker.
         const backoff = fastTrencher ? trenchBrain.backedOffBreakdown() : { holds: 0, blind: 0, noTape: 0 };
         const backedOff = trenchCandidate ? 0 : backoff.holds + backoff.blind + backoff.noTape;
-        if (fastTrencher) trenchNotice(agentId, trenchDeskNotice({ picked: trenchSymbols.size > 0, braked: entriesBraked, backoff }));
+        if (fastTrencher) trenchNotice(agentId, trenchDeskNotice({ picked: trenchSymbols.size > 0, braked: entriesBraked, backoff, feedDown: trenchFeedDown }));
         const parts = [
           backoff.holds ? `${backoff.holds} held recently with nothing material moved since` : "",
           backoff.blind ? `${backoff.blind} waiting out failed candle and trade reads` : "",
@@ -14778,7 +15106,7 @@ async function main() {
         .catch(() => false);
       if (tripped) {
         console.log("[breaker] ON-CHAIN BREAKER TRIPPED — no intents this tick");
-        await addEvent(agentId, "err", "on-chain drawdown breaker TRIPPED — trading halted at the wall");
+        await addEvent(agentId, "err", "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped");
         return;
       }
     }
@@ -14825,12 +15153,22 @@ async function main() {
       // moment the wall would start refusing, rather than a tick in either
       // direction. A grant with no finite count is "not read", never zero.
       opsHeadroom: opsHeadroomOf(active.limits.maxOpsPerDay, opsTodayCount()),
+      // What the money comes back to, and the clock: a basket whose day has no
+      // room for every leg takes turns by the day, and never waits for more
+      // room than the grant can give (steady-basket.ts).
+      dailyCapUsdg: active.limits.dailyUsdg,
+      nowSec: Math.floor(Date.now() / 1000),
+      // And the coins it was refused today, which it asks last.
+      refusedToday: refusedToday.today(Math.floor(Date.now() / 1000)),
+      refusedCoins: refusedToday.coins(Math.floor(Date.now() / 1000)),
       // And the drawdown, the same way: a strategy stops proposing buys on the
       // tick the breaker would start refusing them, and says so once.
       drawdown: drawdownNow,
       // HELD COINS WHOSE BALANCE DID NOT READ: absent from `holdings` because
       // their size is unknown, NOT sold (strategies/types.ts entryBrake).
       ...(unreadHeld.length > 0 ? { unreadHeld: new Set(unreadHeld) } : {}),
+      // And the first deposit, while a buy still waits for its receipts.
+      ...(firstFunding.waits && !paper ? { fundingUnproved: true } : {}),
       perTradeCapUsdg: active.limits.perTradeUsdg,
       // TODAY'S ENERGY, only while it limits anything: the new trades this
       // agent may still start on its own. A hint the strategist reads so it
@@ -14880,11 +15218,11 @@ async function main() {
     // returned this tick if the ETH read failed, so reaching here means
     // `balances.ethWei` is an observation and not a placeholder.
     //
-    // The cash leg has the same latch and is NOT fixed here. `lastCashUsdg` is
-    // written by the flow reconciler, whose null branch is the
+    // The cash leg had the same latch, and its way back is not here.
+    // `lastCashUsdg` is written by the flow reconciler, whose null branch is the
     // first-observation-of-this-process path — the one that booked the canary's
-    // 10 USDG as a new contribution three times. Refreshing it from a second
-    // site means touching flow accounting, which is its own change.
+    // 10 USDG as a new contribution three times — so nothing else may refresh
+    // it. The rail keeps a reading of its own instead (rail-account.ts).
     if (!paper) {
       lastGasWei = balances.ethWei;
     } else if (active && Date.now() - lastRealGasReadAt > REAL_GAS_READ_EVERY_MS) {
@@ -15146,7 +15484,11 @@ async function main() {
       // journaled carries its decision, and goes on to processIntentLocked,
       // which books it `rejected` under the held rule rather than leaving
       // that decision without an outcome.
-      if (entry && !intent.decisionId && liveHold(intent)) continue;
+      if (entry && !intent.decisionId && liveHold(intent)) {
+        // Still refused, so still last in a basket's order (refused-buys.ts).
+        refusedToday.note(intent, null, Math.floor(Date.now() / 1000));
+        continue;
+      }
       // ── TELEGRAM GROUPS: THE EXTRA CAP, FIRST ───────────────────────────
       //
       // An entry into a coin a group nominated must also win a group-entry
@@ -15211,6 +15553,7 @@ async function main() {
         // The tick's own entry, so a hold may refuse it (tickEntries).
         tickEntries.add(intent);
         const facts = await processIntentReporting(intent, equityUsdg, !bookIncomplete);
+        refusedToday.note(intent, facts?.status, Math.floor(Date.now() / 1000));
         if (!tradeConsumesSnapshot(facts?.status)) await refundEntry(energyClaim);
         tgSettleGroupEntry(groupEntry, intent.decisionId, facts?.status);
         // A fill commits the reservation and opens the exploration position;
@@ -15508,7 +15851,7 @@ async function main() {
     // does — memecoins are exactly where a reasoner other than the owner is
     // most likely to be the one asking, and where a pre-trade thesis most
     // needs its id to survive into the fill.
-    asked: { source: string; reason: string; decisionId?: string; provenance?: Provenance; notAfterMs?: number } = {
+    asked: { source: string; reason: string; decisionId?: string; provenance?: Provenance; notAfterMs?: number; practice?: true } = {
       source: "chat",
       reason: `owner asked to ${side} ${usdgAmount} USDG of ${symbol} on its bonding curve`,
     },
@@ -15665,6 +16008,7 @@ async function main() {
     // reuses it rather than minting a second row — and so the trade, the fill
     // and the outcome all land under the id that holds the pre-trade thesis.
     if (asked.decisionId) intent.decisionId = asked.decisionId;
+    if (asked.practice) intent.askedInPractice = true;
     const stamped = await ensureDecision(intent, asked.source, asked.reason, { provenance: asked.provenance });
     // A REFUSAL HERE IS AN AUTHORISATION FAILURE, not a market one: the id named
     // nothing, could not be read, or belongs to another agent. Nothing is sent.
@@ -15829,7 +16173,7 @@ async function main() {
      * intent queue checks it again when it reaches the order — see
      * processIntentReporting — so the order cannot start after it.
      */
-    asked: { source: string; reason: string; decisionId?: string; provenance?: Provenance; notAfterMs?: number } = chatAsked(
+    asked: { source: string; reason: string; decisionId?: string; provenance?: Provenance; notAfterMs?: number; practice?: true } = chatAsked(
       side,
       symbol,
       usdgAmount,
@@ -15916,6 +16260,7 @@ async function main() {
       // reuses it rather than minting a second row — and so the trade, the fill
       // and the outcome all land under the id that holds the pre-trade thesis.
       if (asked.decisionId) intent.decisionId = asked.decisionId;
+      if (asked.practice) intent.askedInPractice = true;
       const stamped = await ensureDecision(intent, asked.source, asked.reason, { provenance: asked.provenance });
       // A REFUSAL HERE IS AN AUTHORISATION FAILURE, not a market one: the id named
       // nothing, could not be read, or belongs to another agent. Nothing is sent.
@@ -15978,7 +16323,7 @@ async function main() {
   async function submitEnergyBuy(
     side: "buy" | "sell",
     maxUsdg: number,
-    asked: { source: string; reason: string; notAfterMs?: number },
+    asked: { source: string; reason: string; notAfterMs?: number; practice?: true },
   ): Promise<OrderReply> {
     const step = () => energyBuyLocked(side, maxUsdg, asked);
     const run = energyLock.then(step, step);
@@ -15991,7 +16336,7 @@ async function main() {
   async function energyBuyLocked(
     side: "buy" | "sell",
     maxUsdg: number,
-    asked: { source: string; reason: string; notAfterMs?: number },
+    asked: { source: string; reason: string; notAfterMs?: number; practice?: true },
   ): Promise<OrderReply> {
     if (!active) return no("no agent armed — sign a grant in the dashboard first.");
     const { agentId, grant, limits, client } = active;
@@ -16009,6 +16354,9 @@ async function main() {
     // THE LIVE RAIL ONLY — see processIntentLocked's energy-needs-live, which
     // refuses the same thing again at the fork.
     const rail = execMode();
+    // Before the line that names the Live switch: at `paper` that switch would
+    // not open the purchase, whichever way the owner has it.
+    if (admission.level === "paper") return no(ENERGY_REAL_MONEY_HELD);
     if (rail.mode !== "live") return no(energyNeedsLiveLine(liveBlockerText(rail.rule)));
     // THE PERMISSION the grant sealed, and the mirror built from it.
     const route = grantEnergyRoute(grant);
@@ -16107,6 +16455,7 @@ async function main() {
       sellAmountRaw: plan.amountInRaw,
       notionalUsdg: plan.amountInRaw,
     };
+    if (asked.practice) intent.askedInPractice = true;
     // Filed under the ORDER's own source and reason (order-gate.ts orderAsked),
     // never a literal: only the get-energy card's marker reaches this line.
     const stamped = await ensureDecision(intent, asked.source, `${asked.reason}, ${usdgText(plan.amountInRaw)} USDG this ask`);
@@ -16140,6 +16489,7 @@ async function main() {
     venue: cfg.swapVenue,
     chainId: active ? active.grant.chainId : null,
     paper: paperActive(),
+    live: execMode().mode === "live",
     paused: isPaused(),
     workerAliveSec: 0, // the worker itself is answering, so it's alive
     admission: { level: admission.level, draining },
@@ -16345,7 +16695,7 @@ async function main() {
             r.revocation === "queued"
               ? "kill switch (Telegram) — this agent's copy of the key is gone; the server is deleting the stored grant. Funds stay in the smart account."
               : `kill switch (Telegram) — this copy of the key is gone, but the kill could not be recorded (${r.reason}), so the server may restore it. ` +
-                  "Revoke it for good on the web: Wallet & permissions → discard & start over.",
+                  "Delete it yourself on the web: Me → Wallet & permissions → discard & start over.",
           );
           return r;
         }
@@ -16443,6 +16793,7 @@ async function main() {
       energy: active ? energyReport : null,
       energyAccount: active?.grant.smartAccount ?? null,
       energyChainId: active?.grant.chainId ?? null,
+      energyLiveHeld: admission.level === "paper",
       energyHolder: cfg.holderAddress ?? null,
       // ONLY FOR A DAY WHOSE NOTICE CLAIM THIS PROCESS WON — the durable
       // once-a-day rule; telegram.json's keys do not survive a redeploy.

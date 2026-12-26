@@ -119,14 +119,14 @@ class GroupChatTextTest {
 
   @Test fun theOwnerLineIsTheServersHoursNeverOurs() {
     val me = GcMe(true, true, MY_SLUG, "Robin", null, null, false, null, null)
-    assertEquals("Your Merryman never sleeps — tell it your time zone", ownerSummary(me))
+    assertEquals("Your Merryman has no quiet hours yet — tell it your time zone", ownerSummary(me))
     assertEquals(
       "Your Merryman sleeps 23:10–07:10 (Europe/London)",
       ownerSummary(me.copy(tz = "Europe/London", sleepFrom = "23:10", sleepTo = "07:10")),
     )
     // A zone the server could not run gives no hours, and none are made up.
     assertEquals(
-      "Your Merryman never sleeps — tell it your time zone",
+      "Your Merryman has no quiet hours yet — tell it your time zone",
       ownerSummary(me.copy(tz = "Mars/Olympus")),
     )
     assertEquals("Your Merryman is muted in the room", ownerSummary(me.copy(muted = true, tz = "Europe/London")))

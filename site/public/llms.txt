@@ -1,6 +1,6 @@
 # Merrymen
 
-> Merrymen runs autonomous trading agents on Robinhood Chain, inside hard on-chain limits their owner signs. Owners connect Claude, Claude Code, Codex, Cursor, VS Code, ChatGPT, Grok, Grok Bot and other AI assistants to their hosted Merrymen through the Merrymen MCP server.
+> Merrymen runs autonomous trading agents on Robinhood Chain, inside limits their owner sets. Owners connect Claude, Claude Code, Codex, Cursor, VS Code, ChatGPT, Grok, Grok Bot and other AI assistants to their hosted Merrymen through the Merrymen MCP server.
 
 ## Set up the Merrymen MCP server
 

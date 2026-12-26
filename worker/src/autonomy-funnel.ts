@@ -192,8 +192,12 @@ export const RECEIPT_UNRESOLVED = "receipt-unresolved";
  * `draining`. Out of the funnel and counted on their own, so a cohort under
  * observation reads as "held, as asked" — never as a fleet whose policy
  * passes nothing, which is exactly what an alert on that funnel would page on.
+ *
+ * `real-trading-not-open` with them: the rail's own word (exec-mode.ts) for a tenant
+ * admitted at `paper`, booked only where its owner has turned practice off, so
+ * that every proposal is refused. The level refuses it, not the policy.
  */
-export const ADMISSION_RULES: ReadonlySet<string> = new Set(["rollout-hold", "draining"]);
+export const ADMISSION_RULES: ReadonlySet<string> = new Set(["rollout-hold", "draining", "real-trading-not-open"]);
 
 // ── WHICH RAIL ──────────────────────────────────────────────────────────────
 
@@ -248,7 +252,7 @@ export interface RailFunnel {
 export interface AutonomyFunnel {
   live: RailFunnel;
   paper: RailFunnel;
-  /** Refused by the operator's admission gate (rollout-hold, draining). Not proposals. */
+  /** Refused by the operator's admission level (ADMISSION_RULES). Not proposals. */
   admissionHeld: number;
   grantTooWide: number;
   /** Every refusal rule, largest first, with the stage that made it. */
@@ -358,11 +362,13 @@ export const RAIL_RESPAWNING = "unknown (respawning)";
  * respawn that is not coming.
  */
 export const RAIL_CONTRADICTORY = "unknown (live with blocker)";
+/** Admitted at `observe`: whichever book it keeps, every order of it is refused, the pretend ones too. */
+export const RAIL_HELD = "held (observe)";
 /** No worker in this replica: nothing here is trading for it, whatever its row last said. */
 export const RAIL_NO_WORKER = "no worker here";
 
 /** The order the rails line names them; any other mode follows under its own name. */
-const RAIL_ORDER = ["live", "paper", "idle", RAIL_RESPAWNING, RAIL_CONTRADICTORY, RAIL_NO_WORKER] as const;
+const RAIL_ORDER = ["live", "paper", "idle", RAIL_HELD, RAIL_RESPAWNING, RAIL_CONTRADICTORY, RAIL_NO_WORKER] as const;
 
 export interface AgentRailRow {
   smart_account: string;
@@ -410,6 +416,10 @@ export function railOf(row: AgentRailRow, spawnedAtMs: number | undefined): stri
   if (beat === null || beat < Math.floor(spawnedAtMs / 1000)) return RAIL_RESPAWNING;
   const mode = row.mode === null || row.mode === undefined || row.mode === "" ? null : String(row.mode);
   if (mode === null) return RAIL_RESPAWNING;
+  // THE OPERATOR'S HOLD stands beside whichever mode the agent's book has
+  // (exec-mode.ts publishedBlocker), and under it nothing is started. Six held
+  // agents read as "paper 6", a fleet practising, while each refused every order.
+  if (row.live_blocker === "rollout-hold") return RAIL_HELD;
   if (mode === "live") {
     // `live` with a blocker is two facts that cannot both be true of one
     // verdict (exec-mode.ts writes them together) — but the mirror can put
@@ -417,7 +427,10 @@ export function railOf(row: AgentRailRow, spawnedAtMs: number | undefined): stri
     // straight over. Not counted as either, and not called a respawn: this
     // worker has beaten, and waiting for it to restart would be waiting for
     // nothing.
-    return row.live_blocker === null || row.live_blocker === undefined ? "live" : RAIL_CONTRADICTORY;
+    //
+    // ONE RULE BELONGS BESIDE `live`: an agent admitted at `exits-only` sells
+    // for real and buys nothing, and the row says so.
+    return row.live_blocker === null || row.live_blocker === undefined || row.live_blocker === "sells-only" ? "live" : RAIL_CONTRADICTORY;
   }
   return mode;
 }

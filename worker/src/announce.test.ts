@@ -474,6 +474,19 @@ describe("the personalised line", () => {
     assert.match(line, /app\.merrymen\.dev/);
   });
 
+  it("sends nobody to look for a button that is not there", () => {
+    // Reasons nothing of the owner's clears: the key arms itself, and the
+    // others are Merrymen's. Their screens name no button.
+    for (const rule of ["not-armed", "no-executor", "real-trading-not-open", "rollout-hold", "sells-only"]) {
+      const line = personalLine(rule);
+      assert.match(line, /<b>Your agent, right now:<\/b> \S/, rule);
+      assert.doesNotMatch(line, /button|app\.merrymen\.dev/, rule);
+    }
+    for (const rule of ["dead-policy", "wrong-chain", "grant-too-wide", "live-not-enabled", "no-gas", "no-cash"]) {
+      assert.match(personalLine(rule), /the banner on your agent names the button\.$/, rule);
+    }
+  });
+
   it("omits a cached blocker from the general recovery update", async () => {
     const st = store({ "0xaa": { telegramBotToken: "t1" } });
     const client = makeClient({ chats: [["0xaa", 111]], blockers: [["0xaa", "no-cash"]] });

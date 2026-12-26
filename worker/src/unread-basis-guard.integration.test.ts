@@ -24,7 +24,7 @@ const HOME = mkdtempSync(path.join(os.tmpdir(), "merrymen-unread-basis-"));
 process.env.MERRYMEN_HOME = HOME;
 
 const { DatabaseSync } = await import("node:sqlite");
-const { closeStoreForTest, getBasis, initStore, openBasisQty, setBasis } = await import("./store");
+const { basisSymbols, closeStoreForTest, getBasis, hasOpenBasis, initStore, openBasisQty, setBasis } = await import("./store");
 const { unreadHeldOnRecord } = await import("./custody");
 
 const ACCOUNT = "0x8e93ba0000000000000000000000000000000001";
@@ -43,6 +43,19 @@ describe("the unread-balance guard over a real ledger", () => {
     assert.deepEqual(await unreadHeldOnRecord(["GATO", "NEVERHELD"], tickLookup), ["GATO"]);
   });
 
+  it("WHAT AN ACCOUNT WITH NO CASH HOLDS is asked per book: practice shares are not real ones, and a sale takes it back", async () => {
+    // The rail's question (rail-account.ts): with nothing in the wallet, may the
+    // agent still look after what it bought?
+    assert.equal(await hasOpenBasis(ACCOUNT, "live"), true);
+    assert.equal(await hasOpenBasis(ACCOUNT, "paper"), false);
+    const other = "0x8e93ba0000000000000000000000000000000002";
+    assert.equal(await hasOpenBasis(other, "live"), false);
+    await setBasis(other, "live", "NVDA", { qtyRaw: 1n, costUsdg: 1n });
+    assert.equal(await hasOpenBasis(other, "live"), true);
+    await setBasis(other, "live", "NVDA", { qtyRaw: 0n, costUsdg: 0n });
+    assert.equal(await hasOpenBasis(other, "live"), false);
+  });
+
   it("a FAILED QUERY counts as held, where getBasis would have answered zero", async () => {
     // A real failure, not a stub: the table is dropped under the store's open
     // file, so the store's own prepare throws "no such table".
@@ -55,6 +68,9 @@ describe("the unread-balance guard over a real ledger", () => {
     // The reason the callback had to change: getBasis swallows it.
     assert.deepEqual(await getBasis(ACCOUNT, "live", "GATO"), { qtyRaw: 0n, costUsdg: 0n });
     await assert.rejects(openBasisQty(ACCOUNT, "live", "GATO"));
+    // And the same for the whole book: a failed query is not "nothing held".
+    assert.deepEqual(await basisSymbols(ACCOUNT, "live"), []);
+    await assert.rejects(hasOpenBasis(ACCOUNT, "live"));
     // And the guard, given the throwing lookup, fails closed on every symbol.
     assert.deepEqual(await unreadHeldOnRecord(["GATO", "NEVERHELD"], tickLookup), ["GATO", "NEVERHELD"]);
   });

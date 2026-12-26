@@ -23,6 +23,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
+import { rejectRuleLabel, rejectRuleRemedy } from "./thesis-policy";
+
 const SRC = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
 
 const codeOf = (src: string) =>
@@ -64,6 +66,43 @@ describe("pause is the owner's stop button and an order honours it", () => {
     // decisions.
     const probe = CODE.slice(CODE.indexOf("async function runSelftestProbe"), CODE.indexOf("async function runSelftestProbe") + 2000);
     assert.ok(!/isPaused\(\)/.test(probe));
+  });
+});
+
+describe("AN ORDER PLACED IN PRACTICE NEVER MOVES REAL MONEY", () => {
+  const LOCKED = CODE.slice(CODE.indexOf("async function processIntentLocked"));
+
+  it("the command's mark reaches the intent on every road an owner's order takes", () => {
+    const order = CODE.slice(CODE.indexOf("async function runOrderCommand"), CODE.indexOf("async function runSelftestProbe"));
+    assert.match(order, /const asked = \{[\s\S]*\.\.\.\(placedInPractice\(cmd\.args\) \? \{ practice: true as const \} : \{\}\),\s*\};/);
+    assert.match(order, /return submitEnergyBuy\(side, size, asked\);/);
+    assert.match(order, /return submitChatTrade\(side, symbol, size, asked\);/);
+    // A pool trade, a curve trade and the energy buy each build their own
+    // intent, and each hands it to the queue once. All three stamp it first.
+    const queued = [...CODE.matchAll(/await processIntentReporting\(intent, [^)]*asked\.notAfterMs\)/g)].map((m) => m.index!);
+    const stamped = [...CODE.matchAll(/if \(asked\.practice\) intent\.askedInPractice = true;/g)].map((m) => m.index!);
+    assert.equal(queued.length, 3, "an owner's order has three roads into the queue");
+    assert.equal(stamped.length, 3, "and each one stamps the order it hands over");
+    queued.forEach((at, i) => {
+      assert.ok(stamped[i]! < at && (i === 0 || stamped[i]! > queued[i - 1]!), `road ${i + 1} stamps before it queues`);
+    });
+  });
+
+  it("it is refused by name on the live rail, on the very answer the rail acts on, before anything else is asked", () => {
+    const fork = LOCKED.indexOf("const execRail = execMode();");
+    const refused = LOCKED.indexOf('if (intent.askedInPractice && execRail.mode === "live") {');
+    assert.ok(fork > 0 && refused > fork);
+    assert.equal(LOCKED.slice(fork + "const execRail = execMode();".length, refused).trim(), "", "nothing runs between the rail's answer and the refusal");
+    const arm = LOCKED.slice(refused, LOCKED.indexOf("\n    }\n", refused));
+    assert.match(arm, /await recordTrade\(\{[\s\S]*status: "rejected",[\s\S]*reject_rule: "asked-in-practice",\s*\}\);\s*return;$/);
+    for (const later of ['if (execRail.mode === "paper") {', "if (!executor) {", "executor.execute(", "installKeyAlone("]) {
+      assert.ok(LOCKED.indexOf(later) > refused, `${later} comes after it`);
+    }
+  });
+
+  it("the owner is told why, and what makes it a real order", () => {
+    assert.equal(rejectRuleLabel("asked-in-practice"), "it was placed while the agent was practising with pretend money, and the agent trades real money now");
+    assert.equal(rejectRuleRemedy("asked-in-practice"), "Place it again if you want it done with real money.");
   });
 });
 

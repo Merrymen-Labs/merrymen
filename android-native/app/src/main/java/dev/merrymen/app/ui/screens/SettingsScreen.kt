@@ -64,6 +64,7 @@ import dev.merrymen.app.net.ServerBound
 import dev.merrymen.app.net.SettingsRead
 import dev.merrymen.app.net.said
 import dev.merrymen.app.net.settingsRead
+import dev.merrymen.app.ui.LiveHold
 import dev.merrymen.app.ui.LoadedBlock
 import dev.merrymen.app.ui.LocalBottomInset
 import dev.merrymen.app.ui.MerryColors
@@ -74,6 +75,7 @@ import dev.merrymen.app.ui.SaveLookup
 import dev.merrymen.app.ui.SettingsDraft
 import dev.merrymen.app.ui.SettingsSaveOutcome
 import dev.merrymen.app.ui.currentFormOwner
+import dev.merrymen.app.ui.liveHoldFor
 import dev.merrymen.app.ui.settingLabel
 import dev.merrymen.app.ui.saveSettingsDraft
 import dev.merrymen.app.ui.settleUnknownSave
@@ -419,6 +421,7 @@ fun SettingsScreen(nav: NavHostController) {
   // consent and notes never survive a change.
   var state by remember(form) { mutableStateOf<Loaded<SettingsRead>>(Loaded.Loading) }
   var draft by remember(form) { mutableStateOf(SettingsDraft()) }
+  var liveHold by remember(form) { mutableStateOf<LiveHold?>(null) }
   var origin by remember { mutableStateOf("") }
   var note by remember(form) { mutableStateOf<String?>(null) }
   // WHETHER THE LAST THING THAT HAPPENED WENT WRONG. forms.css keeps "Saved"
@@ -451,6 +454,11 @@ fun SettingsScreen(nav: NavHostController) {
     origin = c.repo.originNow()
     load()
   }
+
+  // WHAT MERRYMEN ITSELF HOLDS BACK, from the row Home reads, asked again
+  // whenever the form is. Its own read, so neither the form nor a save waits
+  // for it.
+  LaunchedEffect(state) { liveHold = liveHoldFor(state) { c.api.grants() } }
 
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
     // `.terminal-form-heading` — forms.css:9-10, at the ≤650px size. See
@@ -529,6 +537,7 @@ fun SettingsScreen(nav: NavHostController) {
           env = env,
           keys = read.keys,
           hosted = hosted,
+          liveHold = liveHold,
           draft = draft,
           onDraft = { draft = it; ownerChanged = false },
           // Which strategies need the token, so the lock is stated where the

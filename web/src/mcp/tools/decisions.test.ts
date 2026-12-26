@@ -21,6 +21,9 @@ import { errorOf,
 import { makeContext, runTool, type ToolDef } from "../tool";
 import { translateQuery, type Db } from "../../../../worker/src/db";
 import { FLEET_RECOVERY_SCHEMA } from "../../../../worker/src/fleet-recovery";
+import { breakerResetLine } from "../../../../worker/src/idle-notice";
+import { renderWhy } from "../../../../worker/src/strategies/reasons";
+import { TRENCH_FEED_DOWN_NOTICE } from "../../../../worker/src/trencher-brain";
 import { encodeCursor } from "./shared";
 import { DECISIONS_RESOURCES, DECISIONS_TOOLS } from "./decisions";
 import { PORTFOLIO_TOOLS } from "./portfolio";
@@ -421,7 +424,7 @@ test("get_refusals: histogram with labels, remedies, examples; free text classif
   assert.equal(by["daily-cap"].count, 3);
   assert.equal(by["daily-cap"].examples.length, 3);
   assert.equal(by["daily-cap"].examples[0].decision_id, "d-r");
-  assert.match(by["daily-cap"].remedy, /re-sign/i);
+  assert.match(by["daily-cap"].remedy, /only with a new signature at \/grant and a small network fee in ETH/i);
   assert.equal(by["no-route"].family, "quote");
   assert.equal(by["preflight"].family, "preflight");
   assert.match(by["preflight"].latest_detail_untrusted, /under the 5 USDG minimum/);
@@ -488,6 +491,139 @@ test("inactivity: live trading off and paper trading off means it does nothing",
   assert.equal(r.checks.settings_consent.status, "blocking");
   assert.equal(r.checks.settings_consent.observed.paper_trading_enabled, false);
   assert.ok(r.sc.what_owner_can_do.some((x: string) => /Settings/.test(x)));
+});
+
+test("inactivity: real trading Merrymen has not opened is beside the cause while the agent practises, and the cause when it cannot", async () => {
+  const NOTICE = "NOT trading for real yet: Merrymen still has to open real trading for this agent — that is ours to do, so there is nothing for you to sign or send. Fills below are simulated at live prices.";
+  // Practising, and quiet: the hold explains why nothing is REAL, not why
+  // nothing happens, so it must not hide the actual answer.
+  const quiet = await setup({ settingsA: { liveTradingEnabled: true, paperTradingEnabled: true } });
+  agentRow(quiet.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "real-trading-not-open" });
+  mark(quiet.d, ACCOUNT_A, { mode: "paper", at: NOW - 60 });
+  event(quiet.d, ACCOUNT_A, "ok", NOTICE, NOW - 3000);
+  const q = await explain(quiet);
+  assert.equal(q.checks.live_rail.status, "warning");
+  assert.match(q.checks.live_rail.summary, /Merrymen still has to open real trading/);
+  assert.notEqual(q.primary.category, "live_rail");
+  assert.ok(q.sc.other_factors.some((f: any) => f.category === "live_rail"), "said beside it all the same");
+  assert.ok(!q.sc.what_owner_can_do.some((x: string) => /sign|deposit|fund|ETH/i.test(x)), "no chore for something that is Merrymen's to do");
+  restore?.();
+
+  // Practising, and filling: the answer to "why is none of it real".
+  const filling = await setup({ settingsA: { liveTradingEnabled: true, paperTradingEnabled: true } });
+  agentRow(filling.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "real-trading-not-open" });
+  mark(filling.d, ACCOUNT_A, { mode: "paper", at: NOW - 60 });
+  trade(filling.d, ACCOUNT_A, { status: "paper", at: NOW - 100 });
+  const f = await explain(filling);
+  assert.equal(f.primary.category, "live_rail");
+  assert.match(f.primary.summary, /on paper although live trading is on/);
+  assert.ok(f.primary.evidence.some((x: string) => /Merrymen still has to open real trading/.test(x)));
+  restore?.();
+
+  // Practice switched off as well: now it does nothing at all, and this is why.
+  const idle = await setup({ settingsA: { liveTradingEnabled: true, paperTradingEnabled: false } });
+  agentRow(idle.d, ACCOUNT_A, OWNER_A, { mode: "idle", blocker: "real-trading-not-open" });
+  mark(idle.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
+  const i = await explain(idle);
+  assert.equal(i.primary.category, "live_rail");
+  assert.equal(i.primary.kind, "live_rail_blocked");
+  assert.equal(i.checks.live_rail.status, "blocking");
+  restore?.();
+
+  // LIVE TRADING OFF, which is every new owner. Practising as configured, and
+  // the switch that would open nothing is not offered as something to do.
+  const off = await setup({ settingsA: { liveTradingEnabled: false, paperTradingEnabled: true } });
+  agentRow(off.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "real-trading-not-open" });
+  mark(off.d, ACCOUNT_A, { mode: "paper", at: NOW - 60 });
+  trade(off.d, ACCOUNT_A, { status: "paper", at: NOW - 100 });
+  const o = await explain(off);
+  assert.equal(o.primary.kind, "paper_by_choice");
+  assert.match(o.primary.summary, /trading on paper, as configured/);
+  assert.match(o.checks.live_rail.summary, /Merrymen still has to open real trading/);
+  assert.ok(!o.sc.what_owner_can_do.some((x: string) => /Live trading/.test(x)), JSON.stringify(o.sc.what_owner_can_do));
+  restore?.();
+
+  // Both switched off: practice is the one that does something today.
+  const both = await setup({ settingsA: { liveTradingEnabled: false, paperTradingEnabled: false } });
+  agentRow(both.d, ACCOUNT_A, OWNER_A, { mode: "idle", blocker: "real-trading-not-open" });
+  mark(both.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
+  const b = await explain(both);
+  assert.equal(b.primary.kind, "consent_off");
+  assert.deepEqual(b.sc.what_owner_can_do, ['Say "go paper" to your agent in the Merrymen app\'s chat to practise.']);
+});
+
+test("inactivity: orders Merrymen holds back are the cause whichever book the agent keeps and whatever its owner chose", async () => {
+  const NOTICE = `NOT trading for real yet: ${liveBlockerText("rollout-hold")}.`;
+  for (const [mode, liveTradingEnabled, paperTradingEnabled] of [["live", true, true], ["paper", true, true], ["paper", false, true], ["idle", false, false]] as const) {
+    const what = `${mode}, live ${liveTradingEnabled}, practice ${paperTradingEnabled}`;
+    const s = await setup({ settingsA: { liveTradingEnabled, paperTradingEnabled } });
+    agentRow(s.d, ACCOUNT_A, OWNER_A, { mode, blocker: "rollout-hold" });
+    mark(s.d, ACCOUNT_A, { mode: mode === "paper" ? "paper" : "live", at: NOW - 60, cash: 0 });
+    event(s.d, ACCOUNT_A, "ok", NOTICE, NOW - 3000);
+    // Refused on it, and an earlier practice fill: neither changes the cause.
+    trade(s.d, ACCOUNT_A, { status: "rejected", rule: "rollout-hold", at: NOW - 200 });
+    trade(s.d, ACCOUNT_A, { status: "paper", at: NOW - 40_000 });
+    const r = await explain(s);
+    assert.equal(r.primary.category, "live_rail", what);
+    assert.equal(r.primary.kind, "live_rail_blocked", what);
+    assert.match(r.primary.summary, /^No orders are placed at all: Merrymen is holding this agent's orders back for now, the pretend ones included/, what);
+    // No switch, deposit or signature lifts it, so none is asked for.
+    assert.deepEqual(r.sc.what_owner_can_do, [], what);
+    for (const c of Object.values(r.checks) as { summary: string }[]) {
+      assert.doesNotMatch(c.summary, /it practises on paper\.|trading on paper, as configured/, "it does not practise while held");
+    }
+    restore?.();
+  }
+});
+
+test("inactivity: a permission that has run out, and a worker gone quiet, still come before a hold on orders", async () => {
+  // The row keeps its last word when a worker stops, so the hold on it is history then.
+  const quiet = await setup();
+  agentRow(quiet.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "rollout-hold", beat: NOW - 7200 });
+  assert.equal((await explain(quiet)).primary.category, "worker_liveness");
+  restore?.();
+  const gone = await setup();
+  agentRow(gone.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "rollout-hold", status: "expired" });
+  assert.equal((await explain(gone)).primary.category, "permission");
+});
+
+test("inactivity: an agent that may only sell is trading for real, and the hold explains the buys it did not make", async () => {
+  const quiet = await setup();
+  agentRow(quiet.d, ACCOUNT_A, OWNER_A, { mode: "live", blocker: "sells-only" });
+  mark(quiet.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
+  event(quiet.d, ACCOUNT_A, "ok", "trading for real, sells only: Merrymen has not opened buying for this agent yet — that is ours to do, so there is nothing for you to sign or send", NOW - 3000);
+  const q = await explain(quiet);
+  assert.equal(q.primary.category, "live_rail");
+  assert.match(q.primary.summary, /^Trading for real, but for now this agent may only sell what it holds/);
+  assert.deepEqual(q.sc.what_owner_can_do, []);
+  restore?.();
+  // It sold: that is the answer, with the hold beside it.
+  const sold = await setup();
+  agentRow(sold.d, ACCOUNT_A, OWNER_A, { mode: "live", blocker: "sells-only" });
+  mark(sold.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
+  trade(sold.d, ACCOUNT_A, { status: "landed", tx: "0xabc", side: "sell", at: NOW - 100 });
+  const s = await explain(sold);
+  assert.equal(s.primary.kind, "trading");
+  assert.equal(s.checks.live_rail.status, "warning");
+  assert.ok(s.sc.other_factors.some((f: any) => f.category === "live_rail"));
+});
+
+test("inactivity: a practising Trencher is not said to be stopped by a switch that only matters to a live one", async () => {
+  // The worker empties the Trencher's feed for live trenching being off only
+  // when the agent is NOT practising (index.ts trenchCandidates). Under
+  // Merrymen's hold it practises with Live trading on, so that switch stops
+  // nothing, and naming it would send the owner to turn on real trenching.
+  for (const trencherLiveEnabled of [false, true]) {
+    const s = await setup({ settingsA: { strategy: "trencher", liveTradingEnabled: true, paperTradingEnabled: true, trencherLiveEnabled } });
+    agentRow(s.d, ACCOUNT_A, OWNER_A, { mode: "paper", blocker: "real-trading-not-open" });
+    mark(s.d, ACCOUNT_A, { mode: "paper", at: NOW - 60 });
+    event(s.d, ACCOUNT_A, "warn", "trencher is running but live trenching is off, so it sees no candidates and will never open a position. Turn on 'let trencher trade for real' in settings.", NOW - 3000);
+    const r = await explain(s);
+    assert.equal(r.checks.settings_consent.status, "ok", String(trencherLiveEnabled));
+    assert.notEqual(r.primary.kind, "consent_off");
+    assert.ok(!r.sc.what_owner_can_do.some((x: string) => /trench/i.test(x)));
+    restore?.();
+  }
 });
 
 test("inactivity: a Trencher agent meant to trade live with live trenching off is blocked by that setting, never 'nothing blocks it'", async () => {
@@ -647,6 +783,77 @@ test("inactivity: a Telegram /pause with nothing after it; chat ids never leave"
   const later = await explain(s);
   assert.notEqual(later.primary.category, "paused");
   assert.equal(later.checks.paused.status, "warning");
+});
+
+test("inactivity: a loss stop that stands is the cause, though the strategy proposes nothing and so nothing was refused", async () => {
+  const LOSS_STOP = renderWhy({ code: "breaker-tripped", limitBps: 1_000 });
+  const CONTRACT = "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped";
+  const running = async (o: { settingsA?: Record<string, unknown> } = {}) => {
+    const s = await setup(o);
+    agentRow(s.d, ACCOUNT_A, OWNER_A);
+    mark(s.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
+    return s;
+  };
+  // Said once, two days ago: it stands until the line that ends it.
+  const s = await running();
+  const at = NOW - 2 * 86_400;
+  event(s.d, ACCOUNT_A, "warn", LOSS_STOP, at);
+  const r = await explain(s);
+  assert.equal(r.primary.category, "policy_refusals");
+  assert.equal(r.checks.policy_refusals.status, "blocking");
+  assert.ok(r.primary.summary.startsWith(`The agent reported at ${new Date(at * 1000).toISOString()} that it had reached its loss limit, so Merrymen's software refuses new buys until the account is back inside it. Selling is not blocked.`), r.primary.summary);
+  assert.ok(r.sc.what_owner_can_do.some((x: string) => /Renewing it unchanged does not clear the drawdown/.test(x)), JSON.stringify(r.sc.what_owner_can_do));
+  assert.ok(!r.sc.what_owner_can_do.some((x: string) => /raise|widen|higher/i.test(x)), "a looser limit is never offered as the fix");
+
+  // It reset: something else is the answer now.
+  event(s.d, ACCOUNT_A, "warn", breakerResetLine(null), NOW - 3_600);
+  const over = await explain(s);
+  assert.equal(over.checks.policy_refusals.status, "ok");
+  assert.notEqual(over.primary.category, "policy_refusals");
+  restore?.();
+
+  // The owner's own breaker contract, said on every tick while it lasts, stops the sells too.
+  const c = await running();
+  event(c.d, ACCOUNT_A, "err", CONTRACT, NOW - 120);
+  const byContract = await explain(c);
+  assert.match(byContract.primary.summary, /that the breaker contract set in Settings had stopped its strategy, so it places no trades, its automatic sells included, until that contract is reset\.$/);
+  assert.equal(byContract.sc.what_owner_can_do[0], "Reset the breaker contract set in Settings; the agent looks at it on every pass.");
+  restore?.();
+  // Nothing says that it was reset, so its silence does.
+  const quiet = await running();
+  event(quiet.d, ACCOUNT_A, "err", CONTRACT, NOW - 2 * 3_600);
+  assert.equal((await explain(quiet)).checks.policy_refusals.status, "ok");
+});
+
+test("inactivity: a coin feed nobody can read is why a Trencher buys nothing, and says nothing about another strategy", async () => {
+  const line = `Trencher: ${TRENCH_FEED_DOWN_NOTICE}`;
+  const s = await setup({ settingsA: { strategy: "trencher", trencherLiveEnabled: true, assetMode: "both" } });
+  agentRow(s.d, ACCOUNT_A, OWNER_A);
+  mark(s.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
+  event(s.d, ACCOUNT_A, "warn", line, NOW - 25 * 60);
+  event(s.d, ACCOUNT_A, "warn", line, NOW - 5 * 60);
+  const r = await explain(s);
+  assert.equal(r.primary.category, "market_data");
+  assert.equal(r.primary.kind, "missing_data");
+  assert.match(r.primary.summary, /^Market data for coins could not be read \(last at .*\), so the agent does not look for new coins to buy\..*automatic sells still run\.$/);
+  assert.equal(r.sc.events_in_window.coins_unreadable, 2);
+  assert.equal(r.checks.market_data.observed.coins_last_unreadable_at, new Date((NOW - 300) * 1000).toISOString());
+  restore?.();
+
+  // Said every 20 minutes while it lasts, so 40 minutes of quiet is its end.
+  const back = await setup({ settingsA: { strategy: "trencher", trencherLiveEnabled: true, assetMode: "both" } });
+  agentRow(back.d, ACCOUNT_A, OWNER_A);
+  mark(back.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
+  event(back.d, ACCOUNT_A, "warn", line, NOW - 40 * 60);
+  assert.equal((await explain(back)).checks.market_data.status, "ok");
+  restore?.();
+
+  // The strategy was changed since: coins are not what this one waits for.
+  const other = await setup();
+  agentRow(other.d, ACCOUNT_A, OWNER_A);
+  mark(other.d, ACCOUNT_A, { mode: "live", at: NOW - 60 });
+  event(other.d, ACCOUNT_A, "warn", line, NOW - 5 * 60);
+  assert.equal((await explain(other)).checks.market_data.status, "ok");
 });
 
 test("inactivity: provider failures are counted by kind, their raw text withheld", async () => {
@@ -1098,6 +1305,8 @@ test("every ledger statement the family runs is read-only and translates to Post
 test("describeRule, classifyEvent and parseRailNotice keep their vocabularies", () => {
   assert.equal(describeRule("no-gas", "rejected")!.family, "funding");
   assert.equal(describeRule("live-not-enabled", "rejected")!.family, "consent");
+  assert.equal(describeRule("real-trading-not-open", "rejected")!.family, "live_rail", "the owner has consented; this one is Merrymen's");
+  assert.equal(describeRule("rollout-hold", "rejected")!.family, "live_rail", "Merrymen's too, so it is never counted as the owner's own limit");
   assert.equal(describeRule("dead-policy", "rejected")!.family, "live_rail");
   assert.equal(describeRule("impact-cap", "rejected")!.family, "quote");
   assert.equal(describeRule("fence-recipient", "rejected")!.family, "execution");
@@ -1109,7 +1318,7 @@ test("describeRule, classifyEvent and parseRailNotice keep their vocabularies", 
   assert.equal(weird.detail_withheld, true);
   assert.equal(describeRule(null, "landed"), null);
   const drawdown = describeRule("drawdown-breaker", "rejected")!.remedy!;
-  assert.match(drawdown, /drawdown is at or above the signed limit/);
+  assert.match(drawdown, /drawdown is at or above the limit you set/);
   assert.match(drawdown, /Drawdown must fall below that limit/);
   assert.match(drawdown, /\/grant#resign/);
   assert.match(drawdown, /Renewing it unchanged does not clear/);
@@ -1133,6 +1342,9 @@ test("describeRule, classifyEvent and parseRailNotice keep their vocabularies", 
   const oldWide = "this key's permission set is too wide to install on-chain — its first operation would cost more gas than we will sign for, so it can never reach the chain. Re-signing with fewer tokens or fewer venues fixes it, and costs nothing";
   assert.deepEqual(parseRailNotice(`NOT trading for real yet: ${oldWide}. Fills below…`, 3), { at: 3, state: "blocked", wouldBlock: "grant-too-wide" });
   assert.deepEqual(parseRailNotice(`NOT trading for real yet: ${liveBlockerText("grant-too-wide")}. Fills below…`, 4), { at: 4, state: "blocked", wouldBlock: "grant-too-wide" });
+  // The worker's two lines for Merrymen's own holds: one blocks, one trades for real.
+  assert.deepEqual(parseRailNotice(`NOT trading for real yet: ${liveBlockerText("rollout-hold")}.`, 5), { at: 5, state: "blocked", wouldBlock: "rollout-hold" });
+  assert.deepEqual(parseRailNotice("trading for real, sells only: Merrymen has not opened buying for this agent yet — that is ours to do, so there is nothing for you to sign or send", 6), { at: 6, state: "live", wouldBlock: null });
   assert.equal(signalsSubsetOf("{not json").state, "unreadable");
   assert.equal(signalsSubsetOf("x".repeat(200_000)).state, "too_large");
 });

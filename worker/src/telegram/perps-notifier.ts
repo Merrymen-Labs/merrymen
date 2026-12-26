@@ -4,12 +4,13 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { writeFileAtomicSync } from "../atomic-write";
 import { ensureHome, merrymenHome } from "../home";
+import { ownerChatAllowed } from "../owner-chat";
 import { esc, sendMessage } from "./api";
 import { botIdOf, type StateRef } from "./state";
 import { perpsAttention, type TelegramPerpsPort, type TelegramPerpsSnapshot } from "./perps";
 
 
-type Config = {telegramEnabled: boolean; telegramBotToken: string | null | undefined; telegramNotifyEnabled?: boolean};
+type Config = {telegramEnabled: boolean; telegramBotToken: string | null | undefined; telegramNotifyEnabled?: boolean; telegramAllowlist?: readonly number[]};
 export function startPerpsNotifier(deps: {perps: TelegramPerpsPort; getCfg(): Config; stateRef: StateRef; now?: () => number; home?: string}): {stop(): void} {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -19,7 +20,7 @@ export function startPerpsNotifier(deps: {perps: TelegramPerpsPort; getCfg(): Co
   const pass = async () => {
     const cfg = deps.getCfg(), owner = deps.stateRef.get().ownerId;
     const bot = cfg.telegramBotToken && botIdOf(cfg.telegramBotToken);
-    if (!cfg.telegramEnabled || !cfg.telegramNotifyEnabled || !cfg.telegramBotToken || !bot || owner === null || owner <= 0) return;
+    if (!cfg.telegramEnabled || !cfg.telegramNotifyEnabled || !cfg.telegramBotToken || !bot || owner === null || owner <= 0 || !ownerChatAllowed(cfg.telegramAllowlist, owner, deps.stateRef.get().linkedAt)) return;
     let snapshot: TelegramPerpsSnapshot;
     try { snapshot = await deps.perps.read(); } catch { snapshot = {state: "unread"}; }
     const lines = perpsAttention(snapshot, now());
@@ -31,7 +32,7 @@ export function startPerpsNotifier(deps: {perps: TelegramPerpsPort; getCfg(): Co
     if (last && typeof last === "object" && (last as {key?: unknown}).key === key) return;
     // The read awaited external state: don't deliver to an old link or token.
     const current = deps.getCfg();
-    if (stopped || deps.stateRef.get().ownerId !== owner || !current.telegramEnabled || !current.telegramNotifyEnabled || current.telegramBotToken !== cfg.telegramBotToken) return;
+    if (stopped || deps.stateRef.get().ownerId !== owner || !current.telegramEnabled || !current.telegramNotifyEnabled || current.telegramBotToken !== cfg.telegramBotToken || !ownerChatAllowed(current.telegramAllowlist, owner, deps.stateRef.get().linkedAt)) return;
     if (!deps.home) ensureHome();
     // A crash after this claim may lose a notice; it cannot replay it. Failure
     // to save is a refusal to send, never a best-effort dedupe update.

@@ -88,11 +88,48 @@ class MerrymanTest {
     val zero = autonomyOf(grant(mode = "idle", cash = "0"), now)
     assertEquals("Resting", moodOf(zero).word)
     assertTrue(zero.addFunds)
-    assertEquals("I've got nothing to trade with yet. Add money and I'll get going.", moodOf(zero).bubble)
+    assertEquals("I've got nothing to trade with yet. Add money when you're ready.", moodOf(zero).bubble)
     // An unread balance is never "add money".
     val unread = autonomyOf(grant(mode = "idle", cash = null), now)
     assertFalse(unread.addFunds)
     assertEquals("Nothing to trade right now.", moodOf(unread).bubble)
+  }
+
+  @Test fun addMoneyIsNeverOfferedWhileMerrymenHoldsRealTradingBack() {
+    // Its real account is empty, and money would change nothing: the hold is ours.
+    val practising = autonomyOf(grant(mode = "paper", blocker = "real-trading-not-open", cash = "0"), now)
+    assertEquals(AutonomyState.Paper, practising.state)
+    assertEquals("real-trading-not-open", practising.rule)
+    assertFalse(practising.addFunds)
+    assertEquals("Practising", moodOf(practising).word)
+    val idle = autonomyOf(grant(mode = "idle", blocker = "real-trading-not-open", cash = "0"), now)
+    assertEquals(AutonomyState.Idle, idle.state)
+    assertFalse(idle.addFunds)
+    // Short of money for real, it still is.
+    assertTrue(autonomyOf(grant(mode = "paper", blocker = "no-cash", cash = "0"), now).addFunds)
+  }
+
+  @Test fun heldBackByMerrymenHeRestsWhicheverBookHeKeeps() {
+    for (mode in listOf("live", "paper", "idle")) {
+      val a = autonomyOf(grant(mode = mode, blocker = "rollout-hold", cash = "0"), now)
+      assertEquals(mode, AutonomyState.Idle, a.state)
+      assertEquals("rollout-hold", a.rule)
+      assertFalse("no money lifts it", a.addFunds)
+      assertEquals("Resting", moodOf(a).word)
+      assertEquals("Merrymen is holding my orders back for now. There's nothing for you to do.", moodOf(a).bubble)
+    }
+    // An expired pass and a worker gone quiet are still said first.
+    assertEquals("Needs you", word(grant(blocker = "rollout-hold", expiresAt = nowSec - 10)))
+    assertEquals("Asleep", word(grant(blocker = "rollout-hold", stale = true, aliveAt = nowSec - 3_600)))
+  }
+
+  @Test fun allowedOnlyToSellHeIsTradingAndSaysWhatHeMayNotDo() {
+    val a = autonomyOf(grant(mode = "live", blocker = "sells-only"), now)
+    assertEquals(AutonomyState.Live, a.state)
+    assertEquals("sells-only", a.rule)
+    assertEquals("For now I may only sell what I hold. There's nothing for you to do.", moodOf(a).bubble)
+    // Any other rule beside live is an older verdict's.
+    assertNull(autonomyOf(grant(mode = "live", blocker = "no-cash"), now).rule)
   }
 
   @Test fun theLastThreeDaysAskForARenewal() {

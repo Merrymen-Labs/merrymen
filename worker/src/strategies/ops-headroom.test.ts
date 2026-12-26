@@ -91,8 +91,8 @@ describe("steady-basket reads the trade count, not just the money", () => {
     assert.equal(t.idle?.code, "ops-spent");
     const owner = renderWhy(t.idle!);
     assert.match(owner, /nothing bought/);
-    assert.match(owner, /re-sign/, "the owner is the one person who can raise it");
-    assert.doesNotMatch(renderWhy(t.idle!, "public"), /re-sign|\/grant/, "a stranger cannot act on it");
+    assert.match(owner, /A new limit at \/grant takes a new signature and a network fee in ETH/, "the owner is the one person who can change it");
+    assert.doesNotMatch(renderWhy(t.idle!, "public"), /re-sign|new signature|\/grant/, "a stranger cannot act on it");
   });
 
   it("a spent MONEY budget keeps its own sentence when both are spent", () => {
@@ -106,7 +106,7 @@ describe("steady-basket reads the trade count, not just the money", () => {
     const before = steadyBasketTick(basket(), snap());
     assert.equal(buys(before).length, 3, "the fixture buys all three legs with nothing gating it");
     assert.deepEqual(steadyBasketTick(basket(), snap({ opsHeadroom: null })), before);
-    assert.deepEqual(steadyBasketTick(basket(), snap({ opsHeadroom: 5 })), before);
+    assert.deepEqual(steadyBasketTick(basket(), snap({ opsHeadroom: 24 })), before);
   });
 
   it("A TAKE-PROFIT STILL GOES OUT, because the wall exempts an exit from the count", () => {
@@ -279,6 +279,19 @@ describe("the gate agrees with the rule it anticipates", () => {
       const v = checkPolicy(buy, limits, { ...atCeiling, opsToday: n });
       const wallRefuses = !v.ok && v.rule === "ops-cap";
       assert.equal(opsHeadroomOf(MAX_OPS, n) === 0, wallRefuses, `at ${n} of ${MAX_OPS}`);
+    }
+  });
+
+  it("AND WITH ANY NUMBER OF TRADES LEFT, steady-basket never asks for one more", () => {
+    // Three legs against two trades was one refusal a tick, and a park that
+    // took the last trade was three: so every count, not only the zero.
+    for (let n = 0; n <= MAX_OPS; n += 1) {
+      let opsToday = n;
+      for (const i of steadyBasketTick(basket(), snap({ opsHeadroom: opsHeadroomOf(MAX_OPS, n) })).intents) {
+        const v = checkPolicy(i, limits, { ...atCeiling, opsToday });
+        assert.ok(v.ok, `${i.kind} at ${opsToday} of ${MAX_OPS}: ${v.ok ? "" : v.rule}`);
+        opsToday += 1;
+      }
     }
   });
 

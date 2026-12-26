@@ -20,7 +20,7 @@ import { rejectRuleLabel, rejectRuleRemedy } from "../thesis-policy";
 // RELATIVE import only — the "@merrymen/core" alias exists solely in dev (see
 // the note in service.ts). isHostedMode decides whether a missing agent id may
 // fall back to the single-tenant guess, or must refuse.
-import { liveBlockerText, priceSourceNote, priceSourceTag, isHostedMode, ENERGY, idFamily, redactSolanaIds } from "../../../packages/core/src/index";
+import { liveBlockerText, ownerHasRemedy, priceSourceNote, priceSourceTag, isHostedMode, ENERGY, idFamily, redactSolanaIds } from "../../../packages/core/src/index";
 import type { EnergyStatus } from "../../../packages/core/src/index";
 import { count as countTokens, STILL_RUNS } from "../energy-copy";
 import type { AdmissionLevel } from "../worker-admission";
@@ -201,6 +201,8 @@ export interface StatusContext {
   chainId: number | null;
   /** Paper mode: fills simulate at the live oracle price, nothing signs. */
   paper?: boolean;
+  /** Real orders go out. False beside `paper: false` is the third state: nothing is placed at all. */
+  live?: boolean;
   telegramMaxActionUsdg: number;
   /** Simulated starting cash for the paper book — quoted in the testnet explainer. */
   paperStartUsdg?: number;
@@ -216,10 +218,17 @@ export interface StatusContext {
 }
 
 /** Current service restrictions, even before any trade has been attempted. */
-export function admissionStatusLine(admission: StatusContext["admission"]): string | null {
+export function admissionStatusLine({ admission, paper, grant }: Pick<StatusContext, "admission" | "paper" | "grant">): string | null {
   if (!admission) return null;
   if (admission.draining) return "Service restart: this agent is restarting and sends no new orders.";
-  if (admission.level === "observe") return "Service observation hold: this agent can read and review, but buys and sells are blocked. The service operator controls this hold.";
+  if (admission.level === "observe") return "Service observation hold: this agent can read and review, but buys and sells are blocked, the pretend ones included. The service operator controls this hold.";
+  if (admission.level === "paper") {
+    // The level says what may not happen; whether it practises is the owner's
+    // switch, and with no permission signed it does neither.
+    return paper !== false
+      ? "Practice level: this agent trades pretend money at live prices, and Merrymen has not opened real trading for it yet. The service operator controls this level."
+      : `Practice level: Merrymen has not opened real trading for this agent yet${grant ? ", and practice is switched off, so it places no trades at all" : ""}. The service operator controls this level.`;
+  }
   if (admission.level === "exits-only") return "Service exit-only hold: new buys are blocked; existing positions may be closed through the usual risk checks. The service operator controls this hold.";
   return null;
 }
@@ -285,7 +294,7 @@ export function readStatus(ctx: StatusContext): string {
   const alive = ctx.workerAliveSec !== null && ctx.workerAliveSec < 90;
   lines.push(`• worker: ${alive ? "alive" : "not running"}${ctx.paused ? " · ⏸ paused" : ""}`);
   lines.push(`• strategy: ${esc(ctx.strategy)} · venue: ${esc(ctx.venue)}`);
-  const admission = admissionStatusLine(ctx.admission);
+  const admission = admissionStatusLine(ctx);
   if (admission) lines.push(`• ${admission}`);
   if (ctx.paper) {
     lines.push(`• mode: 📜 <b>paper</b> — fills simulate at live prices, nothing signs`);
@@ -299,11 +308,11 @@ export function readStatus(ctx: StatusContext): string {
       lines.push(
         `• ℹ️ testnet funds you send are <b>not used and not shown</b> — merrymen only knows mainnet ` +
           `token addresses, so a funded balance reads 0 here. It paper-trades a simulated ` +
-          `${ctx.paperStartUsdg ?? 1000} USDG book at live prices. Real trades → switch to mainnet, ` +
-          `add a bundler key, fund the smart account.`,
+          `${ctx.paperStartUsdg ?? 1000} USDG book at live prices. For real trades, switch to mainnet; ` +
+          `they also need a bundler key, money in the account and Live trading turned on in Settings.`,
       );
     } else {
-      lines.push(`• chain: <b>mainnet ${ctx.chainId} · REAL FUNDS</b>`);
+      lines.push(`• chain: <b>mainnet ${ctx.chainId}${ctx.paper || ctx.live === false ? "" : " · REAL FUNDS"}</b>`);
     }
   }
   if (ctx.grant) {
@@ -806,7 +815,7 @@ export function readBrag(ctx: StatusContext): string {
  * un-migrated column, or a blocker string we do not recognise. Null means "I
  * have nothing to add", never "nothing is wrong".
  */
-export function readLiveBlocker(agentId?: string | null): string | null {
+export function readLiveBlocker(agentId?: string | null): { rule: string; said: string } | null {
   const db = openRO();
   if (!db) return null;
   try {
@@ -821,7 +830,7 @@ export function readLiveBlocker(agentId?: string | null): string | null {
     // liveBlockerText falls through to a generic string for anything it does
     // not know; an unrecognised rule is better reported as its own name than
     // dressed up in a sentence that does not fit it.
-    return said && said.length > 0 ? said : rule;
+    return { rule, said: said && said.length > 0 ? said : rule };
   } catch {
     // Pre-migration ledger has no live_blocker column. Unknown, not clear.
     return null;
@@ -849,9 +858,9 @@ export function readWhyEvidence(agentId?: string | null): { text: string; hasTra
       text: [
         "🧾 I haven't made a trade yet — but I know why.",
         "",
-        `• ${esc(why)}`,
-        "",
-        `Fix it at <b>${esc(dashboardBase())}</b> — the banner on your agent says which button.`,
+        `• ${esc(why.said)}`,
+        // Where to fix it, only when there is something of theirs to fix.
+        ...(ownerHasRemedy(why.rule) ? ["", `Fix it at <b>${esc(dashboardBase())}</b> — the banner on your agent says which button.`] : []),
       ].join("\n"),
       hasTrade: false,
     };
@@ -1054,7 +1063,7 @@ const WALLET_TEXT_LINES = [
   "",
   "Open <b>http://localhost:3100/grant</b> on the machine running merrymen:",
   "• <b>new wallet</b> — create an agent wallet, then fund it. on <b>mainnet</b>: ETH (gas) + USDG (trading capital). on <b>testnet</b>: gas only — USDG sent to a testnet account is never shown and never traded",
-  "• <b>restore a funded wallet</b> — paste your owner key to bring an already-funded wallet back: same address, same funds, no gas (on testnet the USDG figure still reads 0 — merrymen only knows mainnet token addresses; the ETH figure is real)",
+  "• <b>restore a funded wallet</b> — paste your owner key to bring an already-funded wallet back: same address, same funds; cancelling the old permission first needs a little ETH in the account for the network fee (on testnet the USDG figure still reads 0 — merrymen only knows mainnet token addresses; the ETH figure is real)",
   "• if it says <i>“this wallet isn’t active”</i> → hit <b>re-arm this wallet</b> (one click, no key needed)",
   "",
   "To move funds <b>out</b>: the dashboard’s <b>recover funds</b> panel, or run <code>merrymen recover</code> in your terminal.",
@@ -1066,6 +1075,19 @@ const WALLET_TEXT_LINES = [
 
 /** The signpost alone, for callers with no ledger to read. */
 export const WALLET_TEXT = WALLET_TEXT_LINES.join("\n");
+
+/** The same for the hosted app: no machine to open, and most owners there have no key to paste. */
+const hostedWalletLines = (base: string): string[] => [
+  "🏹 <b>your wallet lives in the app</b> — not in chat.",
+  "",
+  `Open <b>${base}/grant</b>, or in the app: Me → Wallet &amp; permissions.`,
+  "• to add money: <b>Add money</b> on the Me page shows the address to send it to",
+  "• if it says <i>“this wallet isn’t active”</i> → <b>review and renew permission</b>. That takes a new signature and a small network fee in ETH from the account",
+  "",
+  "To move funds <b>out</b>: <b>Withdraw</b> on the Me page. You sign it yourself, and it needs a little ETH in the account.",
+  "",
+  "Why not here? What signs for your money never touches chat.",
+];
 
 /**
  * `/wallet`, leading with the ONE fact that resolves the confusion: the address.
@@ -1106,7 +1128,7 @@ export function dashboardBase(): string {
 
 export function readWallet(agentId?: string | null, dashboardUrl?: string): string {
   const base = dashboardUrl ?? dashboardBase();
-  const signpost = WALLET_TEXT_LINES.map((l) =>
+  const signpost = isHostedMode() ? hostedWalletLines(base) : WALLET_TEXT_LINES.map((l) =>
     l.split("http://localhost:3100").join(base),
   );
   const db = openRO();
@@ -1147,7 +1169,7 @@ export const HELP_TEXT = [
   "/pause · /resume — stop or start new trades",
   "/strategy &lt;name&gt; · /cap &lt;usdg&gt; — strategy, and the most one chat trade can use",
   "/alert &lt;SYM&gt; &gt; &lt;price&gt; — ping me at a price · /alerts · /unalert &lt;n&gt;",
-  "/transfer &lt;0x…&gt; &lt;usdg&gt; — send USDG out (asks you to confirm; switch on in the dashboard)",
+  "/transfer &lt;0x…&gt; &lt;usdg&gt; — send USDG out: only for older wallets whose permission names where to (asks you to confirm). Everyone else: /wallet",
   "/wallet — where your money is, and how to add or take it out",
   "/name &lt;name&gt; · /soul · /remember &lt;fact&gt; · /forget — who I am and what I know of you",
   "/kill — switch off my trading permission for good (asks you to confirm)",

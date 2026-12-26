@@ -124,7 +124,7 @@ const text = (html: string) =>
 
 async function note(
   e: EnergyStatus | null,
-  opts: { chainId?: number | null; account?: string | null; view?: EnergyView; remedies?: EnergyRemedies } = {},
+  opts: { chainId?: number | null; account?: string | null; view?: EnergyView; remedies?: EnergyRemedies; liveHeld?: boolean } = {},
 ): Promise<string> {
   const { EnergyNote } = await import("./EnergyNote");
   const chainId = opts.chainId === undefined ? 4663 : opts.chainId;
@@ -134,6 +134,7 @@ async function note(
       remedies: opts.remedies ?? energyRemedies(e, chainId),
       account: opts.account === undefined ? ACCOUNT : opts.account,
       estimateUsdg: e?.estimateUsdg ?? null,
+      liveHeld: opts.liveHeld ?? false,
       onDeposit: noop,
       onAsk: noop,
       onResign: noop,
@@ -328,9 +329,14 @@ describe("what the panel says", () => {
 
   it("PAPER: no USDG route — practice never spends real money on this", async () => {
     const t = text(await note(report({ spent: true, buy: "paper" })));
-    assert.match(t, /I'm in Paper mode, so I won't spend real USDG on it/);
+    assert.match(t, /I'm in Paper mode, so I won't spend real USDG on it — send \$MERRYMEN, or turn on Live trading first\./);
     assert.ok(!/send USDG/i.test(t));
     assert.ok(!/Ask me to get it/.test(t));
+    // While Merrymen holds real trading back that switch would not open it.
+    const held = text(await note(report({ spent: true, buy: "paper" }), { liveHeld: true }));
+    assert.match(held, /I'm in Paper mode, so I won't spend real USDG on it — send \$MERRYMEN instead\./);
+    assert.doesNotMatch(held, /Live trading/);
+    assert.match(AGENT_CODE, /liveHeld=\{realTradingHeld\(liveBlocker\)\}/);
   });
 
   it("RESIGN: the key cannot buy it yet, and the re-sign is offered", async () => {
@@ -385,7 +391,7 @@ describe("what the panel says", () => {
  * and a copyable address reach every client at once.
  */
 describe("the funding screen", () => {
-  async function funding(e: EnergyStatus | null, chainId = 4663, recovery?: FleetRecoveryView): Promise<string> {
+  async function funding(e: EnergyStatus | null, chainId = 4663, recovery?: FleetRecoveryView, liveBlocker?: string): Promise<string> {
     const { FundingPanel } = await import("./HostedControls");
     // The panel judges the report against the real clock, so its day must
     // still be running now.
@@ -401,6 +407,7 @@ describe("the funding screen", () => {
               exists: true,
               energy: e,
               recovery,
+              liveBlocker,
               grant: { smartAccount: ACCOUNT, chainId, caps: { perTradeUsdg: 10, dailyUsdg: 50 } },
             },
           },
@@ -460,6 +467,10 @@ describe("the funding screen", () => {
     const t = await funding(report({ buy: "paper" }));
     assert.match(t, /won't spend real USDG on it — turn on Live trading first/);
     assert.ok(!/send USDG here/.test(t));
+    const held = await funding(report({ buy: "paper" }), 4663, undefined, "real-trading-not-open");
+    assert.match(held, /Your agent is in Paper mode, so it won't spend real USDG on it\./);
+    assert.doesNotMatch(held, /Live trading/, "a switch that would not open the purchase");
+    assert.doesNotMatch(await funding(report({ buy: "paper" }), 4663, undefined, "rollout-hold"), /Live trading/, "nor while every order is held back");
   });
 
   it("RESIGN says the key cannot buy it yet", async () => {

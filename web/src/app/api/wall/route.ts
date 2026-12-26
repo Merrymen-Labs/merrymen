@@ -5,7 +5,8 @@
  * policy code the worker runs on every tick (worker/src/policy.ts — pure, typed,
  * model-free) and return each verdict. Nothing is signed, nothing touches the
  * chain, no state is written: the point is to let the owner WATCH bad intents
- * bounce off the mirror of the caps their account contract enforces on-chain.
+ * bounce off the worker's own checks. Of those, the account contract holds only
+ * the size of a single buy, the allowed calls and tokens, and the end date.
  */
 
 import { NextResponse } from "next/server";

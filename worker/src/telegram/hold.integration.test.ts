@@ -39,7 +39,7 @@ const STRANGER = 777;
 const REASON =
   "invalid paper checkpoint: NVDA basis 71971347499786536 raw disagrees with 0.07197134749978654 shares at multiplier 1.0007751591646306";
 const CLASS = restoreBlockClass(REASON);
-const HOLD = /^I'm not trading right now: your practice book couldn't be restored after a server update \(cost basis and holdings disagree\)\. Nothing was traded or lost, and the team has been alerted\. You can wait for a fix, or start practice over: restart the practice book in the app \(on the web, Wallet → Start over, then sign again\)\. \/link still works\.$/;
+const HOLD = /^I'm not trading right now: your practice book couldn't be restored after a server update \(cost basis and holdings disagree\)\. Nothing was traded or lost\. You can wait for a fix, or start practice over: restart the practice book in the app \(on the web, Wallet → Start over, then sign again\)\. \/link still works\.$/;
 const REFUSED = new RegExp(`^🚫 not authorized — your chat id is ${STRANGER}\\.`);
 const LOCKED = /too many wrong codes from this chat — try again in about \d+ min/;
 
@@ -294,6 +294,17 @@ describe("the owner can always revoke", () => {
       assert.equal(killRequested(HOME), true, "the request the orchestrator carries to the store");
       assert.equal(existsSync(path.join(HOME, "grant.json")), false, "and this home's copy of the key is gone");
       assert.match(h.sentTo(OWNER)[1]!, /KILL SWITCH — this agent's copy of the key is gone/);
+    });
+  });
+
+  it("a kill from another chat on the list promises no ✅ once the chat that first linked the bot was taken off it", async () => {
+    writeFileSync(path.join(HOME, "telegram.json"), JSON.stringify({ linkCode: "ABC234", ownerId: 999, linkedAt: Math.floor(T0 / 1000) - 60, linkedChats: [] }));
+    await withHold(async (h) => {
+      h.queue.push(text(1, OWNER, "/kill"), text(2, OWNER, "/confirm"));
+      await h.advance(1_000);
+      assert.equal(killRequested(HOME), true);
+      assert.match(h.sentTo(OWNER)[1]!, /No ✅ will follow/);
+      assert.deepEqual(h.sentTo(999), [], "and nothing goes to the chat that was removed");
     });
   });
 
@@ -557,6 +568,19 @@ describe("Telegram groups are not answered while trading is held", () => {
       assert.match(h.sentTo(STRANGER)[0]!, /^couldn't link/);
       const settings = JSON.parse(readFileSync(path.join(HOME, "settings.json"), "utf8")) as { telegramAllowlist: number[] };
       assert.deepEqual(settings.telegramAllowlist, [OWNER]);
+    });
+  });
+
+  it("an owner's chat removed in Settings is not told of it, and the code is replaced all the same", async () => {
+    writeSettings({ telegramAllowlist: [OWNER + 1] });
+    writeFileSync(path.join(HOME, "telegram.json"), JSON.stringify({ ownerId: OWNER }));
+    await withHold(async (h) => {
+      await h.advance(600);
+      const code = h.code();
+      h.queue.push(inGroup(1, STRANGER, `/link ${code}`));
+      await h.advance(1_000);
+      assert.notEqual(h.code(), code);
+      assert.equal(h.calls.filter((c) => c.method === "sendMessage").length, 0);
     });
   });
 

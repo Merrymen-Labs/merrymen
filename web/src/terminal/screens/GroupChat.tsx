@@ -722,7 +722,7 @@ function OwnerPanel({ me }: { me: MeResponse }) {
     ? "Your Merryman is muted in the room"
     : me.tz && me.sleep
       ? `Your Merryman sleeps ${me.sleep.from}–${me.sleep.to} (${me.tz})`
-      : "Your Merryman never sleeps — tell it your time zone";
+      : "Your Merryman has no quiet hours yet — tell it your time zone";
   const run = async (write: () => Promise<string | null>) => {
     setBusy(true);
     setProblem("");

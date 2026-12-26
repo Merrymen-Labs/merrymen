@@ -32,6 +32,7 @@
  * read under the recovery view the grants and chat routes serve), for this
  * tenant's own row only.
  */
+import { breakerLine } from "../../../../worker/src/mcp/notify";
 import { liveBlockerText, RENEW_SOON_DAYS, type RefuseRule } from "@merrymen/core";
 import type { Db } from "../../../../worker/src/db";
 import { readFleetRecoveryHold } from "../../../../worker/src/fleet-recovery";
@@ -41,6 +42,7 @@ import { distinctTrades, OP_COPY_REACH_SEC } from "../distinct-trades";
 import { blockerAdvice } from "../live-blocker";
 import { blockerView, freshWithin, readAgentRow, type AgentLedgerRow } from "./agent-status";
 import {
+  describeRule,
   FILL_KINDS, REVIEW_SOURCES, SHADOW_DECISION_SOURCES, countFills, normAccounts, readWindowTrades, tallyRefusals, txHashOrNull,
   type RefusalBucket, type RuleFamily, type Scalar, type WindowTrade,
 } from "./decisions";
@@ -91,7 +93,7 @@ export const EMPTY_TALLY: DecisionTally = {
  * row is the one that says whether it was a live or a shadow run — so Brain
  * failures are counted from decisions, and the event is only reported.
  */
-export type EventKind = "market_unreadable" | "provider_failure" | "brain_failure" | "brain_refused" | "execution_failure" | "policy_notice" | "arm_failure" | "funding_notice" | "consent_notice" | "other";
+export type EventKind = "market_unreadable" | "coins_unreadable" | "provider_failure" | "brain_failure" | "brain_refused" | "execution_failure" | "policy_notice" | "arm_failure" | "funding_notice" | "consent_notice" | "other";
 
 /**
  * What a warn/err event is about, from the fixed openings the worker writes
@@ -101,6 +103,8 @@ export type EventKind = "market_unreadable" | "provider_failure" | "brain_failur
 export function classifyEvent(message: string): EventKind {
   const m = message.slice(0, 120);
   if (/^the market could not be read this tick/i.test(m)) return "market_unreadable";
+  // trencher-brain.ts TRENCH_FEED_DOWN_NOTICE, said again every 20 minutes while it stands.
+  if (/^Trencher: Market data for coins cannot be read\b/.test(m)) return "coins_unreadable";
   if (/^brain (unreachable|malformed):/i.test(m)) return "brain_failure";
   if (/^(strategist driver failed|desk: the model could not be reached|desk: the model stopped without|desk: ran out of steps|strategist emitted \d+ malformed)/i.test(m)) return "provider_failure";
   if (/^brain refused:/i.test(m)) return "brain_refused";
@@ -119,7 +123,7 @@ export type EventTally = Record<EventKind, EventCount> & { scanned: number; trun
 const emptyCount = (): EventCount => ({ count: 0, first_at: null, last_at: null });
 export function emptyEvents(): EventTally {
   return {
-    market_unreadable: emptyCount(), provider_failure: emptyCount(), brain_failure: emptyCount(), brain_refused: emptyCount(), execution_failure: emptyCount(),
+    market_unreadable: emptyCount(), coins_unreadable: emptyCount(), provider_failure: emptyCount(), brain_failure: emptyCount(), brain_refused: emptyCount(), execution_failure: emptyCount(),
     policy_notice: emptyCount(), arm_failure: emptyCount(), funding_notice: emptyCount(), consent_notice: emptyCount(), other: emptyCount(), scanned: 0, truncated: false,
   };
 }
@@ -145,7 +149,7 @@ export interface RailNotice {
   wouldBlock: RefuseRule | null;
 }
 
-const RULES: readonly RefuseRule[] = ["not-armed", "dead-policy", "grant-too-wide", "no-executor", "live-not-enabled", "wrong-chain", "no-gas", "no-cash"];
+const RULES: readonly RefuseRule[] = ["not-armed", "dead-policy", "grant-too-wide", "no-executor", "live-not-enabled", "real-trading-not-open", "rollout-hold", "sells-only", "wrong-chain", "no-gas", "no-cash"];
 
 export function parseRailNotice(message: string, at: number): RailNotice | null {
   // These notices are persisted across releases. Classify the stable cause,
@@ -156,7 +160,7 @@ export function parseRailNotice(message: string, at: number): RailNotice | null 
   };
   const ruleIn = (text: string): RefuseRule | null => RULES.find((r) =>
     text.includes(persistedCauses[r] ?? liveBlockerText(r))) ?? null;
-  if (/^trading for real — every leg/.test(message)) return { at, state: "live", wouldBlock: null };
+  if (/^trading for real(?: — every leg|, sells only)/.test(message)) return { at, state: "live", wouldBlock: null };
   if (/^NOT trading for real yet: /.test(message)) return { at, state: "blocked", wouldBlock: ruleIn(message) };
   const later = /One thing to know first: when you do turn it on, (.*)$/s.exec(message);
   if (/^Paper mode: /.test(message)) return { at, state: "paper", wouldBlock: later ? ruleIn(later[1]) : null };
@@ -191,6 +195,8 @@ export interface InactivityInputs {
   actedAfterPause: number | null;
   events: EventTally;
   railNotice: RailNotice | null;
+  /** A tripped breaker, when that is the newest thing the worker said about one: its own loss stop, or the contract the owner set. */
+  breaker?: { at: number; by: "software" | "contract" } | null;
   pause: { state: "paused" | "resumed"; at: number } | null;
   killAt: number | null;
   expiryNoticeAt: number | null;
@@ -373,6 +379,18 @@ export async function readInactivityInputs(db: Db, a: {
         ORDER BY created_at DESC, id DESC LIMIT 1`).get(current)) as { message: string; created_at: number } | undefined)
     : undefined;
 
+  // A TRIPPED BREAKER IS SAID IN AN EVENT AND NOWHERE ELSE: the strategy stops
+  // proposing, so nothing is refused, and its reason is withheld from decisions
+  // (reasons.ts publishesIdle). The newest 40, as the owner's notice reads them.
+  const said = current
+    ? ((await db.prepare("SELECT message, created_at FROM events WHERE lower(agent_id) = ? AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 40")
+        .all(current, a.grantedAt ?? 0)) as Array<{ message: string | null; created_at: number }>)
+    : [];
+  const newest = said.map((r) => ({ at: Number(r.created_at), by: breakerLine(String(r.message ?? "")) })).find((l) => l.by !== null);
+  // The contract's line comes on every tick while it lasts and has no "reset" after it: an old one is over.
+  const over = newest?.by === "contract" && a.now - newest.at > Math.max(1_800, 2 * freshWithin(a.settings?.tickSeconds));
+  const breaker = newest && !over && newest.by !== "reset" && newest.by !== null ? { at: newest.at, by: newest.by } : null;
+
   // The pause flag lives in the worker's home, which belongs to the OWNER, not
   // to one smart account — so a /pause recorded under an earlier account still counts.
   const control = (await db.prepare(`SELECT message, created_at FROM events WHERE ${inList}
@@ -450,6 +468,7 @@ export async function readInactivityInputs(db: Db, a: {
     actedAfterPause,
     events,
     railNotice: railRow ? parseRailNotice(String(railRow.message), Number(railRow.created_at)) : null,
+    breaker,
     pause,
     killAt,
     expiryNoticeAt,
@@ -526,7 +545,7 @@ export const UNKNOWN_FROM_SHARED = [
 /** Added only when this agent's recovery report could not be read (InactivityInputs.hold is "unavailable"). */
 const HOLD_UNREAD = "Whether the agent is held for recovery right now: its recovery report could not be read, so this diagnosis is made as if it were not held.";
 
-const RAIL_BLOCKERS: ReadonlySet<string> = new Set(["not-armed", "dead-policy", "grant-too-wide", "no-executor", "wrong-chain"]);
+const RAIL_BLOCKERS: ReadonlySet<string> = new Set(["not-armed", "dead-policy", "grant-too-wide", "no-executor", "real-trading-not-open", "rollout-hold", "wrong-chain"]);
 
 function railRemedy(rule: string): string[] {
   const r = rejectRuleRemedy(rule);
@@ -554,6 +573,14 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
   const pendingGrant = i.permission.grantedAt !== null && beat !== null && i.permission.grantedAt > beat && !expired;
   const liveIntended = s ? s.liveTradingEnabled : row?.mode === "live";
   const blocker = row?.live_blocker ?? null;
+  // EVERY ORDER HELD BACK BY MERRYMEN, the pretend ones too (the worker's
+  // `observe` level). Not once the permission itself is gone: the row keeps its
+  // last blocker then, and what is on it is history.
+  const ordersHeld = blocker === "rollout-hold" && !notArmed;
+  // MERRYMEN'S OWN HOLD ON REAL TRADING. While it stands the owner's Live
+  // trading switch opens nothing, so no check below offers it as a remedy, and
+  // none judges the agent by what would stop it if it were trading live.
+  const realTradingHeld = blocker === "real-trading-not-open" || blocker === "rollout-hold";
   // An unreadable recovery report judges as no hold; it is said, not hidden (below).
   const hold = i.hold === "unavailable" ? null : i.hold;
   const holdUnread = i.hold === "unavailable";
@@ -636,6 +663,10 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
       add({ category: "live_rail", status: "unknown", kind: null, summary: "The worker has not reported its live rail.", observed });
     } else if (row.mode === "live" && !blocker) {
       add({ category: "live_rail", status: "ok", kind: null, summary: "Trading for real: every leg of the live rail is available.", observed, recorded_at: beat });
+    } else if (blocker === "sells-only") {
+      // It sells for real, so this explains every buy that did not happen and no
+      // sale that did not.
+      add({ category: "live_rail", status: fills.live_landed > 0 ? "warning" : "blocking", kind: "live_rail_blocked", summary: `Trading for real, but ${view!.text}.`, observed, recorded_at: beat });
     } else if (blocker === "live-not-enabled") {
       if (liveIntended) {
         add({ category: "live_rail", status: "unknown", kind: null, summary: "Your settings say live trading is on, but the worker last reported it off. It picks the change up on its next tick, unless a setting on the agent's own machine overrides it.", observed, recorded_at: beat });
@@ -652,7 +683,15 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
     } else if (blocker === "no-gas" || blocker === "no-cash") {
       add({ category: "live_rail", status: "ok", kind: null, summary: "Every leg of the live rail except funding is available (see funding).", observed, recorded_at: beat });
     } else if (blocker && RAIL_BLOCKERS.has(blocker)) {
-      add({ category: "live_rail", status: liveIntended ? "blocking" : "warning", kind: "live_rail_blocked", summary: `${liveIntended ? "Not trading for real" : "Live trading is off; when turned on it would not trade for real"}: ${view?.text ?? blocker}.`, observed, recorded_at: beat, remedy: railRemedy(blocker), evidence: view?.is_fault && !view.owner_can_fix ? ["This is on Merrymen's side to fix, not yours."] : [] });
+      // MERRYMEN'S HOLD IS NOT WHY A PRACTISING AGENT IS QUIET. It stops real
+      // orders and changes nothing about pretend ones, so while the agent
+      // practises it stands beside the cause; named as the cause, it would hide
+      // a strategy that has nothing to trade. With practice off it is the cause.
+      // `rollout-hold` is the other kind: it refuses the pretend orders too, so it
+      // is the cause whichever book the agent keeps and whatever the owner chose.
+      const heldBack = blocker === "rollout-hold";
+      const practisesUnderHold = realTradingHeld && !heldBack && row.mode === "paper";
+      add({ category: "live_rail", status: heldBack || (liveIntended && !practisesUnderHold) ? "blocking" : "warning", kind: "live_rail_blocked", summary: `${heldBack ? "No orders are placed at all" : liveIntended ? "Not trading for real" : "Live trading is off; when turned on it would not trade for real"}: ${view?.text ?? blocker}.`, observed, recorded_at: beat, remedy: railRemedy(blocker), evidence: view?.is_fault && !view.owner_can_fix ? ["This is on Merrymen's side to fix, not yours."] : [] });
     } else if (blocker) {
       add({ category: "live_rail", status: liveIntended ? "blocking" : "warning", kind: "live_rail_blocked", summary: `The worker reports a live-rail blocker this server does not recognise (${blocker.slice(0, 40)}).`, observed, recorded_at: beat });
     } else {
@@ -714,22 +753,22 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
       else if (s.scoutEnabled && s.scoutBudgetUsdg === null) evidence.push("No scout budget is set; the default is 0, so coins it discovers are not bought unless the agent's own machine sets one.");
       if (s.assetMode) evidence.push(`Asset mode: ${s.assetMode}.`);
       if (trencherNotice.count) evidence.push(`The worker reported at ${iso(trencherNotice.last_at)} that the Trencher's candidate feed is empty because of a setting.`);
-      const turnOn = "Turn on Live trading in Settings when you want it to trade your real funds.";
+      const turnOn = realTradingHeld ? [] : ["Turn on Live trading in Settings when you want it to trade your real funds."];
       const trencherLiveRemedy = "Turn on “let trencher trade for real” in Settings so it can open real positions.";
       const liveTrenchingState = s.trencherLiveEnabled === false ? "is off" : "is not set, and it is off by default";
       if (!s.liveTradingEnabled && !s.paperTradingEnabled) {
-        add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: "Live trading and paper trading are both off, so the agent does nothing at all: no real orders and no simulated ones.", observed, evidence, remedy: ["Turn on Live trading in Settings to trade real funds, or Paper trading to practise."] });
+        add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: "Live trading and paper trading are both off, so the agent does nothing at all: no real orders and no simulated ones.", observed, evidence, remedy: [realTradingHeld ? 'Say "go paper" to your agent in the Merrymen app\'s chat to practise.' : 'Turn on Live trading in Settings to trade real funds, or say "go paper" to your agent in the Merrymen app\'s chat to practise.'] });
       } else if (trencherStocks) {
         add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: "The strategy is Trencher, but the asset mode is Stocks only. Every Trencher candidate is a coin, so its candidate feed is empty and it never opens a position, on paper or live.", observed, evidence, remedy: ["Switch Asset mode to All assets or Crypto only in Settings, or pick a strategy that trades stock tokens."] });
-      } else if (s.liveTradingEnabled && trencherLiveOff) {
+      } else if (s.liveTradingEnabled && !realTradingHeld && trencherLiveOff) {
         add({ category: "settings_consent", status: "blocking", kind: "consent_off", summary: `Live trading is on and the strategy is Trencher, but live trenching (“let trencher trade for real”) ${liveTrenchingState}. While it trades live the worker gives the Trencher no candidates, so it never opens a position.`, observed, evidence, recorded_at: trencherNotice.last_at, since: trencherNotice.first_at, remedy: [trencherLiveRemedy] });
-      } else if (s.liveTradingEnabled && trencher && trencherNotice.count) {
+      } else if (s.liveTradingEnabled && !realTradingHeld && trencher && trencherNotice.count) {
         // Settings say on, yet the worker said off inside the window: the change
         // may postdate that notice, or the agent's own machine may override it.
         add({ category: "settings_consent", status: "warning", kind: "consent_off", summary: `Your settings have live trenching on, but at ${iso(trencherNotice.last_at)} the worker reported the Trencher's candidate feed empty because of a setting (live trenching off, or a Stocks-only asset mode). It picks up a change on its next settings reload, unless a setting on the agent's own machine overrides it.`, observed, evidence, recorded_at: trencherNotice.last_at, remedy: [trencherLiveRemedy] });
       } else if (!s.liveTradingEnabled) {
         if (trencherLiveOff) evidence.push(`Live trenching ${liveTrenchingState}: once Live trading is on, the Trencher opens no real position until “let trencher trade for real” is on too.`);
-        add({ category: "settings_consent", status: "warning", kind: "paper_by_choice", summary: "Live trading is off, so it places no real orders; it practises on paper.", observed, evidence, remedy: [turnOn] });
+        add({ category: "settings_consent", status: "warning", kind: "paper_by_choice", summary: ordersHeld ? "Live trading is off, so once its orders are no longer held back it practises on paper and places no real ones." : "Live trading is off, so it places no real orders; it practises on paper.", observed, evidence, remedy: turnOn });
       } else {
         add({ category: "settings_consent", status: "ok", kind: null, summary: "Live trading is on.", observed, evidence });
       }
@@ -755,7 +794,10 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
     const e = i.events.market_unreadable;
     const v = i.valuation;
     const vAge = v ? Math.max(0, i.now - v.at) : null;
-    const observed = { unreadable_ticks_in_window: e.count, last_unreadable_at: e.last_at === null ? null : iso(e.last_at), last_valuation_at: v ? iso(v.at) : null, last_valuation_age_s: vAge, stale_mark_holds: i.decisions.stale_mark_holds };
+    const coins = i.events.coins_unreadable;
+    // Said by the Trencher alone, which buys nothing else, and again every 20 minutes while it lasts.
+    const noCoins = coins.last_at !== null && i.now - coins.last_at <= Math.max(1_800, 2 * within) && (!s || s.strategy === "trencher");
+    const observed = { unreadable_ticks_in_window: e.count, last_unreadable_at: e.last_at === null ? null : iso(e.last_at), coins_last_unreadable_at: coins.last_at === null ? null : iso(coins.last_at), last_valuation_at: v ? iso(v.at) : null, last_valuation_age_s: vAge, stale_mark_holds: i.decisions.stale_mark_holds };
     const threshold = { last_valuation_within_s: within };
     if (!v) {
       add({ category: "market_data", status: e.count ? "warning" : "unknown", kind: e.count ? "missing_data" : null, summary: `No complete valuation is on record${e.count ? `, and ${e.count} tick(s) in the window could not read the market` : ""}.`, observed, threshold, recorded_at: e.last_at });
@@ -768,6 +810,8 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
       add({ category: "market_data", status: "blocking", kind: "missing_data", summary: `The worker is running, but the last complete valuation was at ${iso(v.at)}: its ticks are ending early because the market could not be read or a price was missing, and nothing trades on such a tick.`, observed, threshold, recorded_at: v.at, since: v.at, evidence: e.count ? [`${e.count} tick(s) in the window reported an unreadable market (last at ${iso(e.last_at)}).`] : [] });
     } else if (heartbeatFresh === false) {
       add({ category: "market_data", status: "unknown", kind: null, summary: `Last complete valuation at ${iso(v.at)}. With no fresh heartbeat this says nothing about the market data itself.`, observed, threshold, recorded_at: v.at });
+    } else if (noCoins) {
+      add({ category: "market_data", status: "blocking", kind: "missing_data", summary: `Market data for coins could not be read (last at ${iso(coins.last_at)}), so the agent does not look for new coins to buy. This is about Merrymen's data sources, not about prices or the owner's settings; automatic sells still run.`, observed, threshold, recorded_at: coins.last_at, since: coins.first_at });
     } else if (e.count) {
       add({ category: "market_data", status: "warning", kind: "missing_data", summary: `${e.count} tick(s) in the window could not read the market (last at ${iso(e.last_at)}); nothing trades on those ticks. It says nothing about prices.`, observed, threshold, recorded_at: e.last_at, since: e.first_at });
     } else if (i.decisions.stale_mark_holds) {
@@ -855,6 +899,19 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
     });
   };
   failureCheck("policy_refusals", ["policy", "preflight"], "policy_refusal", "policy refusal(s)");
+  if (i.breaker) {
+    const c = checks.find((x) => x.category === "policy_refusals")!;
+    const refused = c.status === "ok" ? "" : ` ${c.summary}`;
+    c.status = anyFill ? "warning" : "blocking";
+    c.kind = "policy_refusal";
+    const byContract = i.breaker.by === "contract";
+    c.summary = (byContract
+      ? `The agent reported at ${iso(i.breaker.at)} that the breaker contract set in Settings had stopped its strategy, so it places no trades, its automatic sells included, until that contract is reset.`
+      : `The agent reported at ${iso(i.breaker.at)} that it had reached its loss limit, so Merrymen's software refuses new buys until the account is back inside it. Selling is not blocked.`) + refused;
+    c.recorded_at = i.breaker.at;
+    const remedy = byContract ? "Reset the breaker contract set in Settings; the agent looks at it on every pass." : describeRule("drawdown-breaker", "rejected")?.remedy;
+    if (remedy) c.remedy = [...new Set([remedy, ...c.remedy])].slice(0, 3);
+  }
   failureCheck("quote_failures", ["quote"], "quote_failure", "quote or route failure(s)");
   failureCheck("execution_failures", ["execution"], "execution_failure", "execution failure(s)");
   if (fills.submitted_unresolved) {
@@ -903,6 +960,10 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
     for (const c of checks) if (c.kind !== "recovery_hold") c.remedy = [];
     const perm = checks.find((c) => c.category === "permission")!;
     if (perm.status === "blocking") perm.evidence.push("It is also held for recovery (see worker_liveness): a held agent does not trade, and lifting the hold is on Merrymen's side, so no remedy is offered while it is held.");
+  } else if (ordersHeld) {
+    // The same reasoning for an agent whose orders are held back: nothing its
+    // owner signs, sends or switches makes it place one before that is lifted.
+    for (const c of checks) c.remedy = [];
   }
 
   const by = new Map(checks.map((c) => [c.category, c]));
@@ -929,7 +990,11 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
   const held = by.get("worker_liveness")!.kind === "recovery_hold";
   const stops = held
     ? (["permission", "worker_liveness", "settings_consent", "paused", "live_rail", "funding", "market_data"] as const)
-    : (["permission", "settings_consent", "paused", "worker_liveness", "live_rail", "funding", "market_data"] as const);
+    // Orders held back: ahead of the owner's switches as well, for the reason
+    // above, and after the heartbeat, which says whether that is still current.
+    : ordersHeld
+      ? (["permission", "worker_liveness", "live_rail", "settings_consent", "paused", "funding", "market_data"] as const)
+      : (["permission", "settings_consent", "paused", "worker_liveness", "live_rail", "funding", "market_data"] as const);
   for (const cat of stops) {
     const c = by.get(cat)!;
     if (c.status === "blocking") { primary = fromCheck(c); break; }
@@ -980,6 +1045,8 @@ export function diagnoseInactivity(i: InactivityInputs): Diagnosis {
           summary: cat === "unknown" ? `Its attempts in the window were refused by a rule this server does not recognise (${count}×), and none filled live.` : `Its attempts in the window were turned back (${count}×), and none filled live.` };
     }
   }
+  // A tripped breaker: the strategy proposes no buy while it stands, so there is no refusal to count.
+  if (!primary && i.breaker) primary = fromCheck(by.get("policy_refusals")!);
   // 4. Nothing reached the wall: the model's service failed, or it chose not to act.
   if (!primary && by.get("provider")!.status === "blocking") primary = fromCheck(by.get("provider")!);
   if (!primary && d.total > 0) {

@@ -50,6 +50,8 @@ export interface EnergyAlertInputs {
   energyAccount?: string | null;
   /** The armed grant's chain. Only Robinhood Chain counts the account. */
   energyChainId?: number | null;
+  /** Merrymen has not opened real trading for this agent: the Live switch is not offered as a way round. */
+  energyLiveHeld?: boolean;
   /** The owner's counted wallet (cfg.holderAddress), in full, or null. */
   energyHolder?: string | null;
   /**
@@ -117,6 +119,7 @@ export function energyAlert(i: EnergyAlertInputs, base: string, nowSec: number):
       agentTokens: e.agentTokens,
       level: e.level,
       buy: e.buy,
+      liveHeld: i.energyLiveHeld === true,
       estimateUsdg: e.estimateUsdg,
     },
     {

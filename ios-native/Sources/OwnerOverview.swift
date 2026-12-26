@@ -53,9 +53,9 @@ struct DailyUsage: View {
                     Metric(label: "Recorded trading today", value: usd(spent))
                     if let cap = grant["caps"]["dailyUsdg"].number, cap > 0 {
                         ProgressView(value: min(spent, cap), total: cap).accessibilityLabel("Recorded daily trading usage")
-                        Text("Daily signed limit: \(usd(cap))").font(.caption)
+                        Text("Daily limit: \(usd(cap))").font(.caption)
                     }
-                    Text("Completed buys and sells in today's loaded ledger. Pending and paper orders are excluded; the trading permission enforces its own limits.").font(.caption).foregroundStyle(.secondary)
+                    Text("Completed buys and sells in today's loaded ledger. Pending and paper orders are excluded; Merrymen's software keeps its own count for the daily limit.").font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -83,8 +83,8 @@ struct ResignNotice: View {
             Card {
                 Label("Trading permission is out of date", systemImage: "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange)
                 Text("Signed before the last update. Your agent may refuse trades it looks able to make.")
-                Text("Re-signing is free, takes one signature and moves nothing on-chain. You will see what changes before you sign.").font(.caption).foregroundStyle(.secondary)
-                Button("Re-sign — free, one signature") { store.path.append(.limits) }.buttonStyle(PrimaryButtonStyle(fill: true))
+                Text("Re-signing takes one signature. It does not cancel the old permission, which stays valid until its end date. You will see what changes before you sign.").font(.caption).foregroundStyle(.secondary)
+                Button("Re-sign — one signature") { store.path.append(.limits) }.buttonStyle(PrimaryButtonStyle(fill: true))
             }.overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.orange.opacity(0.5)))
         }
     }

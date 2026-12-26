@@ -54,6 +54,29 @@ spending my money"*.
 | mainnet + PAPER + unfunded | false | `paper/live-not-enabled` | PAPER · *Start live trading* |
 | testnet + LIVE + funded | false | `paper/wrong-chain` | BLOCKED · *Re-sign on Robinhood Chain* |
 | testnet + PAPER | false | `paper/live-not-enabled` | PAPER · *Start live trading* |
+| admitted at `paper` + LIVE + funded | false | `paper/real-trading-not-open` | PAPER · no button: *Merrymen has not opened real trading for this agent yet* |
+| admitted at `paper` + PAPER | false | `paper/real-trading-not-open` | PAPER · no button, the same sentence |
+| admitted at `observe`, either | as above | the mode of its row above | IDLE · no button: *Merrymen is holding this agent's orders back for now* (`rollout-hold`) |
+| admitted at `exits-only` + LIVE + funded | true | `live` | LIVE · *for now this agent may only sell what it holds* (`sells-only`) |
+
+The last four are the service's own holds (`MERRYMEN_ADMISSION_LEVEL`, from
+`docs/fleet-resume.md`), and they run one way only: they take trading away from
+an owner who asked for it, and never stand in for an owner who has not. Lifting
+one turns nobody's Live trading on.
+
+At `observe` and `exits-only` the rail is untouched: which book the agent keeps
+is still its owner's and the chain's to decide, and it is the intent that is
+refused. What the row says is not: `publishedBlocker` (`worker/src/exec-mode.ts`)
+puts the hold's own name there, because LIVE or PAPER over an agent whose every
+order is refused, the pretend ones included, sent owners looking for a switch
+that was not the reason. Only what the owner alone can clear (a signature) is
+said ahead of it.
+
+Each is named ahead of `live-not-enabled`, because every screen hangs a *Start live
+trading* button on that rule, and under a hold the button leads through a
+real-money warning to nothing. The mode is the same either way. In Settings the
+switch keeps working and says what it is while the hold stands: consent, kept,
+and acted on the day real trading opens (`web/src/lib/live-trading-words.ts`).
 
 `live-not-enabled` is a `RefuseRule` but is deliberately **absent from
 `OWNER_ACTION`**, so practising renders PAPER rather than a red BLOCKED pill

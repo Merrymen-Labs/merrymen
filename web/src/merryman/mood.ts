@@ -65,7 +65,7 @@ export function moodOf(input: MoodInput): Mood {
     case "signed-out":
       return { clip: "happy", bubble: "Hi! I'm a merryman. Sign in and I'll trade for you.", tone: "calm", word: "Hello" };
     case "no-agent":
-      return { clip: "happy", bubble: "Dress me up, then I'll start trading for you.", tone: "calm", word: "New" };
+      return { clip: "happy", bubble: "Dress me up, then choose how I start.", tone: "calm", word: "New" };
     case "stopped":
       // The next step, not a fourth "stopped": the chip and the card beside
       // him already say it. No word on his money or his positions, which this
@@ -84,6 +84,11 @@ export function moodOf(input: MoodInput): Mood {
 
   if (!a) return { clip: "idle", bubble: null, tone: "calm", word: "Ready" };
   const word = wordOf(a.state, { expired: a.rule === "expired", needsOwner: a.needsOwnerAction });
+  // MERRYMEN HOLDS HIM BACK, and only while he is well enough to be held: a
+  // worker gone quiet keeps its last rule and is told as quiet, below.
+  if (a.state === "idle" && a.rule === "rollout-hold") {
+    return { clip: "sit", bubble: "Merrymen is holding my orders back for now. There's nothing for you to do.", tone: "calm", word };
+  }
   if (a.rule === "expired") {
     return { clip: "sad", bubble: "My trading pass ran out. Renew it and I'm back on the hunt.", tone: "warn", word };
   }
@@ -103,7 +108,7 @@ export function moodOf(input: MoodInput): Mood {
     case "idle":
       // The verdict's own remedy when it has one (no cash → Add funds); idle
       // otherwise covers an agent that has not run yet, which starts by itself.
-      return { clip: "sit", bubble: a.action?.kind === "add-funds" ? "I've got nothing to trade with yet. Add money and I'll get going." : "Nothing to trade right now.", tone: "calm", word };
+      return { clip: "sit", bubble: a.action?.kind === "add-funds" ? "I've got nothing to trade with yet. Add money when you're ready." : "Nothing to trade right now.", tone: "calm", word };
     case "paper":
     case "live": {
       const soon = a.expiresSoon;
@@ -111,7 +116,9 @@ export function moodOf(input: MoodInput): Mood {
         ? `My trading pass runs out in ${soon.days} day${soon.days === 1 ? "" : "s"}. Renew it so I keep going.`
         : a.state === "paper"
           ? "Practising with pretend money."
-          : "Watching the market for a good shot.";
+          : a.rule === "sells-only"
+            ? "For now I may only sell what I hold. There's nothing for you to do."
+            : "Watching the market for a good shot.";
       return { clip: a.state === "paper" ? "aim" : "scout", bubble, tone: soon ? "warn" : a.state === "live" ? "good" : "calm", word };
     }
   }

@@ -634,8 +634,8 @@ fun ProposalsScreen(nav: NavHostController) {
         SectionCard("Before you approve", gap = 12.dp) {
           Note(
             "Approving adds a coin to what your agent watches and may trade. It still cannot " +
-              "buy until you re-sign — and re-signing re-authorises all ${v.covered} tokens your " +
-              "key already covers, not just this one.",
+              "buy until you re-sign, which costs a small network fee in ETH — and re-signing " +
+              "re-authorises all ${v.covered} tokens your key already covers, not just this one.",
           )
           // The batch control: full width and ABOVE everything it acts on, per
           // the sheet's own note that a pill beside one coin reads as that
@@ -1042,7 +1042,7 @@ fun TradeScreen(nav: NavHostController) {
         }
       }
       Note(
-        "Nothing is placed until you confirm. Your key's per-trade and per-day caps still decide whether it goes " +
+        "Nothing is placed until you confirm. Your per-trade and per-day limits still decide whether a buy goes " +
           "through. A sell clamps down to the position; a bonding-curve coin must be sold whole.",
       )
     }
@@ -1115,9 +1115,10 @@ private fun TradeConfirm(card: TradeCard, busy: Boolean, onDismiss: () -> Unit, 
 /**
  * One tap for sizing and both exit rules — opening on the rung the owner is on.
  *
- * AND WHAT IT CANNOT REACH, said on the screen: the per-trade and per-day caps
- * live in the signature and are enforced on-chain. No settings write moves
- * them — only a new signature does.
+ * AND WHAT IT CANNOT REACH, said on the screen: the per-trade and per-day limits
+ * belong to the permission the owner signs. The account contract checks the first
+ * on every buy and the worker counts the second. No settings write moves either —
+ * only a new signature does.
  *
  * THE CURRENT RUNG IS READ, NOT REMEMBERED. The screen opened blank, so an
  * owner on Careful saw three unselected options and could not tell which one
@@ -1221,8 +1222,9 @@ fun RiskScreen(nav: NavHostController) {
 
     SectionCard("What this does not touch", gap = 12.dp) {
       Note(
-        "This sets how I size and when I sell. Your per-trade and per-day caps are sealed into your key and " +
-          "enforced on-chain — nothing on this screen can move them, only a new signature can.",
+        "This sets how I size and when I sell. It does not change your per-trade and per-day limits. Your account " +
+          "contract checks the size of each buy; Merrymen's software counts the day. Changing these limits takes a " +
+          "new signature and a small network fee in ETH, and trading stops until it is done.",
       )
       // `LimitsPanel` makes "Edit signed limits" its `.flow-primary` — the
       // signature-requiring action is the PRIMARY here and is not dressed as a

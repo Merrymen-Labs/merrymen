@@ -47,6 +47,16 @@ export function tradeFeeUsdg(notionalUsdg: bigint, feeBps: number): bigint {
   return (notionalUsdg * BigInt(feeBps)) / 10_000n;
 }
 
+/**
+ * MOVING YOUR OWN MONEY IS NOT TURNOVER, and the Terms say so in as many words:
+ * "Moving your own money is not a trade and accrues nothing." USDG sent home,
+ * and spare cash put in the savings vault or taken back out of it, buy and sell
+ * nothing. The vault moves were charged until 24 Dec 2026: a basket that parks
+ * its cash each evening ran up a fee for standing still.
+ */
+const OWN_MONEY: ReadonlySet<string> = new Set(["transfer", "vault-deposit", "vault-withdraw"]);
+export const movesOwnMoney = (kind: string): boolean => OWN_MONEY.has(kind);
+
 export interface FeeAccrual {
   /** New high-water mark after this observation (== equity when profit was made). */
   newHwmUsdg: bigint;

@@ -113,7 +113,15 @@ describe("the arms", () => {
     const t = render(VARIANTS.paper!);
     assert.doesNotMatch(t, /send USDG/);
     assert.match(t, /Paper mode/);
-    assert.match(t, /turn on Live trading first/);
+    assert.match(t, /send \$MERRYMEN instead, or turn on Live trading first\./);
+  });
+
+  it("paper, and Merrymen has not opened real trading: the switch is not offered as a way round", () => {
+    const t = render({ ...VARIANTS.paper!, liveHeld: true });
+    assert.match(t, /I'm in Paper mode, so I won't spend real USDG on it — send \$MERRYMEN instead\. Or change nothing/);
+    assert.doesNotMatch(t, /Live trading/);
+    // Only the paper arm mentions the switch, so only the paper arm changes.
+    for (const [name, v] of Object.entries(VARIANTS)) if (v.buy !== "paper") assert.equal(render({ ...v, liveHeld: true }), render(v), name);
   });
 
   it("resign: the re-sign comes before the ask", () => {

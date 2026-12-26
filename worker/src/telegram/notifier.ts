@@ -21,6 +21,7 @@ import { DatabaseSync } from "node:sqlite";
 import { explorerFor, type PriceQuote } from "../../../packages/core/src/index";
 import { isGasRefusal, isMarketRefusal, rejectRuleLabel, rejectRuleRemedy } from "../thesis-policy";
 import { homePaths, merrymenHome } from "../home";
+import { ownerChatAllowed } from "../owner-chat";
 import type { ResolvedConfig } from "../settings";
 import { appendJournal, getName, relationship } from "../soul";
 import { cpuPercent, procRunning } from "../pc/platform";
@@ -87,8 +88,10 @@ export interface AlertInputs extends EnergyAlertInputs {
    * Is a sponsor paying this agent's TRADING gas?
    *
    * Changes what a zero balance MEANS. Unsponsored it stops everything;
-   * sponsored it stops only the way out, because the recovery path pays its own
-   * fee from the balance it is sweeping and is never sponsored.
+   * sponsored it stops only what the account still pays for itself, which is
+   * never sponsored: the way out, because the recovery path pays its own fee
+   * from the balance it is sweeping, and renewing or changing the permission,
+   * because the old one is cancelled on chain first.
    */
   gasSponsored?: boolean;
   /**
@@ -174,7 +177,7 @@ function decisionFor(db: DatabaseSync, decisionId: string | null | undefined, ag
 
 /**
  * The worker's own verdict on why this agent is not trading for real — the
- * RULE, not the sentence (reads.ts `readLiveBlocker` returns the sentence).
+ * RULE, not the sentence (reads.ts `readLiveBlocker` returns both).
  * Null on any read failure: unknown, never "clear".
  */
 function liveBlockerRule(agentId: string): string | null {
@@ -677,13 +680,19 @@ export function startNotifier(deps: NotifierDeps): NotifierHandle {
   let energyRetry: { key: string; at: number } | null = null;
   const conditionRetry = new Map<string, number>();
 
+  /** The one chat a pass writes to, or null: nobody has /link-ed yet, or the owner has since removed that chat (owner-chat.ts). */
+  const recipientOf = (cfg: ReturnType<NotifierDeps["getCfg"]>): number | null => {
+    const { ownerId, linkedAt } = deps.stateRef.get();
+    return ownerId !== null && ownerChatAllowed(cfg.telegramAllowlist, ownerId, linkedAt) ? ownerId : null;
+  };
+
   const pass = async (): Promise<void> => {
     const cfg = deps.getCfg();
     const state = deps.stateRef.get();
     if (!cfg.telegramEnabled || !cfg.telegramBotToken || !cfg.telegramNotifyEnabled) return;
-    if (state.ownerId === null) return; // nobody has /link-ed yet — no recipient
+    const chatId = recipientOf(cfg);
+    if (chatId === null) return;
     const token = cfg.telegramBotToken;
-    const chatId = state.ownerId;
 
     // ── trade pings ─────────────────────────────────────────────────────────
     const chainId = deps.getChainId();
@@ -849,7 +858,7 @@ export function startNotifier(deps: NotifierDeps): NotifierHandle {
     const inputs = deps.getAlertInputs();
     const conditionRecipientCurrent = () => {
       const currentCfg = deps.getCfg();
-      return !stopped && deps.stateRef.get().ownerId === chatId
+      return !stopped && recipientOf(currentCfg) === chatId
         && currentCfg.telegramEnabled && currentCfg.telegramNotifyEnabled
         && currentCfg.telegramBotToken === token;
     };
@@ -944,7 +953,7 @@ export function startNotifier(deps: NotifierDeps): NotifierHandle {
         `action-ceiling:${inputs.maxActionUsdg}`,
         `🪙 your per-trade limit is <b>$${inputs.maxActionUsdg.toFixed(2)}</b> against $${inputs.cashUsdg.toFixed(2)} of cash, ` +
           `so I keep deciding there is nothing worth buying at that size — a trade that small cannot move your book. ` +
-          `Nothing is broken: I am funded and live and the limit is doing exactly what it says. ` +
+          `Nothing is broken: I have funds, and the limit is doing exactly what it says. ` +
           `Review it at the dashboard <b>/grant</b> (renewal revokes old permissions and requires network fees), ` +
           `and check <b>LLM max per action</b> in /settings — whichever is lower is the one that binds.`,
       );
@@ -998,7 +1007,8 @@ export function startNotifier(deps: NotifierDeps): NotifierHandle {
     const lowGas = inputs.gasWei !== null && inputs.gasWei > 0n && inputs.gasWei < LOW_GAS_WEI;
     if (sponsored) {
       // SPONSORED: zero and low mean the same thing, so they share one alert.
-      // Trading is unaffected either way; what thins out is the way OUT.
+      // Trading is unaffected either way; what thins out is the way OUT, and
+      // the next renewal or change of the permission.
       //
       // Skipped on paper entirely: the paper tick fabricates `ethWei: 0n`, so
       // firing here would tell an owner they cannot withdraw from an account
@@ -1008,8 +1018,8 @@ export function startNotifier(deps: NotifierDeps): NotifierHandle {
         await fire(
           "withdrawal-gas",
           `⛽ the account is low on <b>ETH</b>. The network fee on every trade is sponsored, so this does ` +
-            `not stop it trading. Moving money back <b>out</b> to your own wallet is the one thing that ` +
-            `still pays its own way, and it needs a little ETH sitting in the account — a dollar or two ` +
+            `not stop it trading. Renewing or changing its permission, and moving money back <b>out</b> to ` +
+            `your own wallet, still pay their own way and need a little ETH in the account — a dollar or two ` +
             `is plenty.`,
         );
       }
@@ -1177,7 +1187,7 @@ export function startNotifier(deps: NotifierDeps): NotifierHandle {
         const due = await deps.tailNotices();
         for (const n of due) {
           const cur = deps.getCfg();
-          const recipient = !stopped && deps.stateRef.get().ownerId === chatId && cur.telegramEnabled && cur.telegramNotifyEnabled && cur.telegramBotToken === token;
+          const recipient = !stopped && recipientOf(cur) === chatId && cur.telegramEnabled && cur.telegramNotifyEnabled && cur.telegramBotToken === token;
           if (!recipient) break;
           if (!(await n.claim())) break;
           const sent = await sendMessage({ token }, chatId, n.html, { disablePreview: true, ...(n.keyboard && n.keyboard.length > 0 ? { keyboard: n.keyboard } : {}) });

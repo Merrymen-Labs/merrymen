@@ -86,6 +86,14 @@ export interface PreflightInput {
    * opted in.
    */
   sponsored?: boolean;
+  /**
+   * Is Live trading on, as the worker itself resolves it?
+   *
+   * Required, not optional: everything else on this list can be right and the
+   * agent still places no real order while this is off (exec-mode.ts), and this
+   * command answered READY to exactly that install.
+   */
+  liveOn: boolean;
   grant: StoredGrant | null;
   nowSec: number;
   /** Read from the grant's chain. null = could not be read, which is not zero. */
@@ -156,6 +164,18 @@ export function preflight(input: PreflightInput): Check[] {
   } else {
     out.push(ok("bundler", input.bundlerReachable ? "bundler reachable" : "bundler key configured"));
   }
+
+  // ── the owner's own switch ────────────────────────────────────────────
+  out.push(
+    input.liveOn
+      ? ok("live-switch", "Live trading is on")
+      : {
+          id: "live-switch",
+          level: "blocker",
+          title: "Live trading is off — no real orders are placed",
+          detail: "Turn on Live trading in Settings when you want the agent to trade with real money.",
+        },
+  );
 
   // ── the grant ─────────────────────────────────────────────────────────
   if (!g) {
@@ -262,7 +282,8 @@ export function preflight(input: PreflightInput): Check[] {
       id: "expiry",
       level: "blocker",
       title: "grant EXPIRED",
-      detail: "Re-sign at /grant. Same wallet, same funds — a session key is meant to run out.",
+      detail:
+        "Re-sign at /grant, which costs a small network fee in ETH. Same wallet, same funds — a session key is meant to run out.",
     });
   } else if (secsLeft < RENEW_SOON_DAYS * 86_400) {
     // The shared renew-soon window (three days), the same one the wallet and
@@ -317,7 +338,8 @@ export function preflight(input: PreflightInput): Check[] {
       title: `this key cannot sell ${uncovered.join(", ")}`,
       detail:
         "Buys of those are refused outright (the `no-exit` rule) — entering a position the key " +
-        "cannot exit is the one outcome no cap protects you from. Re-sign at /grant to cover them.",
+        "cannot exit is the one outcome no cap protects you from. Re-sign at /grant to cover them, " +
+        "which costs a small network fee in ETH.",
     });
   } else if (basket.length) {
     out.push(ok("sellable", `all ${basket.length} basket symbol(s) are sellable by this key`));
@@ -332,7 +354,9 @@ export function preflight(input: PreflightInput): Check[] {
       id: "grant-features",
       level: "warn",
       title: `legacy grant — limited to ${LEGACY_TRADEABLE_SYMBOLS.join("/")}`,
-      detail: `Re-signing widens it to ${TRADEABLE_SYMBOLS.length} names, adding ${gained.join(", ")}. Free, same wallet.`,
+      detail:
+        `Re-signing widens it to ${TRADEABLE_SYMBOLS.length} names, adding ${gained.join(", ")}. ` +
+        "It takes a new signature and a small network fee in ETH; same wallet.",
     });
   }
 
@@ -410,7 +434,9 @@ export function preflight(input: PreflightInput): Check[] {
       id: "cash",
       level: "warn",
       title: `${input.usdg.toFixed(2)} USDG is below one tick's buy (${perTick})`,
-      detail: "The strategy will hold rather than trade until there is enough for a full round.",
+      detail:
+        "Steady Basket will still buy with it, in smaller parts, down to 1 USDG in all. " +
+        "Other strategies may wait until there is enough for a full buy.",
     });
   } else {
     out.push(ok("cash", `${input.usdg.toFixed(2)} USDG`));
@@ -433,19 +459,34 @@ export function preflight(input: PreflightInput): Check[] {
     out.push(ok("leg-size", `${legSize.toFixed(2)} USDG per leg`));
   }
 
-  // The vault sweep is a real day-one surprise: it fires on the first tick and
-  // a vault deposit counts against the DAILY spend cap, so it can consume most
-  // of the day's allowance before the agent has traded anything.
-  const idleFloor = s.idleFloorUsdg ?? 50;
-  if (input.usdg !== null && input.usdg > idleFloor + perTick) {
+  // Optional all the way down, and not merely for tidiness: preflight is one
+  // function returning many checks, so a throw here takes every OTHER check
+  // with it — an owner debugging a missing bundler key would get a stack trace
+  // instead of the answer. `caps` is required on the type and absent on real
+  // partial grants that reach this shape.
+  const dailyCap = input.grant?.caps?.dailyUsdg ?? null;
+
+  // The vault sweep is a real day-one surprise: it goes out on the first tick,
+  // right after the first buys, and it counts against the DAILY spend cap. So
+  // the figure is what steady-basket would send: the cash over the cushion (or
+  // over one round of buys, if that is more), and never more than the day has
+  // left after this round and the one it keeps back. It used to name the whole
+  // deposit, against a cap of 50. A deposit is one of the day's trades too, and
+  // goes out only while more than another round's worth of them is left.
+  const round = Math.min(perTick, legs * (g.caps?.perTradeUsdg ?? Infinity));
+  const idleFloor = Math.max(s.idleFloorUsdg ?? 50, round);
+  const overFloor = input.usdg === null ? 0 : input.usdg - idleFloor - round;
+  const sweep = Math.min(overFloor, dailyCap === null ? Infinity : dailyCap - 2 * round);
+  const tradesLeft = (g.caps?.maxOpsPerDay ?? Infinity) - legs;
+  if (sweep >= 0.01 && tradesLeft > legs) {
     out.push({
       id: "idle-sweep",
       level: "warn",
-      title: `idle cash above ${idleFloor} USDG is swept to the vault on the first tick`,
+      title: `idle cash above ${idleFloor} USDG goes to the vault`,
       detail:
-        `About ${(input.usdg - idleFloor - perTick).toFixed(2)} USDG would move to Morpho immediately, ` +
-        "and that deposit counts against the daily spend cap — so it can eat most of the day's " +
-        "allowance before any trading happens. Raise idleFloorUsdg above your deposit to stop it.",
+        `Up to about ${sweep.toFixed(2)} USDG would move to Morpho on the first tick, right after the first buys. ` +
+        "The deposit counts against the daily spend cap, and one more round of buys is kept back for the day. " +
+        "Set idleFloorUsdg above your deposit if you want the cash to stay in the account.",
     });
   }
 
@@ -464,25 +505,20 @@ export function preflight(input: PreflightInput): Check[] {
   // The neighbouring `idle-sweep` check has exactly this shape — it warns that
   // the vault deposit eats the same allowance — and this is its sibling.
   const tickSeconds = s.tickSeconds ?? 60;
-  // Optional all the way down, and not merely for tidiness: preflight is one
-  // function returning many checks, so a throw here takes every OTHER check
-  // with it — an owner debugging a missing bundler key would get a stack trace
-  // instead of the answer. `caps` is required on the type and absent on real
-  // partial grants that reach this shape.
-  const dailyCap = input.grant?.caps?.dailyUsdg ?? null;
   if (dailyCap !== null && dailyCap > 0 && perTick > 0 && tickSeconds > 0) {
-    const minutesOfBudget = (dailyCap / perTick) * (tickSeconds / 60);
+    // By what a round really spends: each leg is its own trade under the per-trade limit.
+    const minutesOfBudget = (dailyCap / round) * (tickSeconds / 60);
     if (minutesOfBudget < 60) {
       out.push({
         id: "daily-budget-rate",
         level: "warn",
         title: `today's budget lasts about ${Math.max(1, Math.round(minutesOfBudget))} minute(s) at this tick rate`,
         detail:
-          `${perTick} USDG every ${tickSeconds}s against a ${dailyCap} USDG daily cap spends the ` +
-          `whole allowance in roughly ${Math.max(1, Math.round(minutesOfBudget))} minute(s), after which every buy is ` +
-          `refused at daily-cap until the 24h window rolls. Selling is never blocked by it. ` +
-          `Two remedies and they cost differently: lower buyPerTickUsdg (a setting, takes effect ` +
-          `next tick) or raise the daily cap (sealed in the signature, needs a re-sign at /grant).`,
+          `${round} USDG of buys every ${tickSeconds}s against a ${dailyCap} USDG daily cap spends the ` +
+          `whole allowance in roughly ${Math.max(1, Math.round(minutesOfBudget))} minute(s), after which nothing more is ` +
+          `bought until the 24h window rolls. Selling is never blocked by it. ` +
+          `Lower buyPerTickUsdg to spread it across the day (a setting, takes effect next tick). ` +
+          `The daily cap is part of the permission, so changing it needs a re-sign at /grant and a small network fee in ETH.`,
       });
     }
   }

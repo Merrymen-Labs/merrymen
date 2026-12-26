@@ -91,6 +91,83 @@ test("a disabled tick does nothing at all", async () => {
   assert.equal(calls, 0);
 });
 
+test("whose alerts may be checked is asked on every tick; nobody is no alert pass, and backtests and retention run regardless", async () => {
+  let admitted: ReadonlySet<string> | null = new Set();
+  let asked = 0;
+  const { db, seen } = recordingDb((sql) => (/to_regclass/.test(sql) ? { n: 0 } : undefined));
+  let handles = 0;
+  const lines: string[] = [];
+  const tick = makeMcpBackground({
+    shared: async () => { handles += 1; return db; },
+    log: (l) => lines.push(l),
+    env: { DATABASE_URL: "postgres://x" },
+    alertTenants: () => { asked += 1; return admitted; },
+  });
+  const run = async () => { seen.length = 0; handles = 0; tick(); await settle(30); return seen.filter((s) => /notify_subscriptions s/.test(s)); };
+
+  resetMaintenanceForTest();
+  assert.deepEqual(await run(), [], "nobody: not one alert is read");
+  assert.equal(handles, 2, "but backtests and retention ran");
+  assert.ok(seen.some((s) => /mcp_jobs/.test(s)) && seen.some((s) => /^DELETE FROM mcp_audit/.test(s)), seen.join("\n"));
+
+  admitted = new Set(["0xaa", "0xbb"]); // admitted since the last tick
+  const listed = await run();
+  assert.equal(handles, 3);
+  assert.ok(listed.some((s) => /s\.tenant IN \(\?, \?\)/.test(s)), `the pass asks for those two alone: ${listed.join("\n")}`);
+
+  admitted = null;
+  const everybody = await run();
+  assert.ok(everybody.length > 0 && everybody.every((s) => !/s\.tenant IN/.test(s)), "null is everybody");
+  assert.equal(asked, 3);
+  assert.deepEqual(lines, []);
+});
+
+test("not being able to tell whose alerts to check is logged and checks nobody's; it never reaches the caller's loop", async () => {
+  const lines: string[] = [];
+  let calls = 0;
+  const tick = makeMcpBackground({
+    shared: async () => { calls += 1; throw new Error("x"); },
+    log: (l) => lines.push(l),
+    env: { DATABASE_URL: "postgres://x" },
+    alertTenants: () => { throw new Error("the hold list cannot be read"); },
+  });
+  assert.doesNotThrow(tick);
+  await settle(20);
+  assert.equal(calls, 2, "jobs and retention, not the alerts");
+  assert.ok(lines.includes("mcp: could not tell whose alerts to check (the hold list cannot be read); none this pass"), lines.join("\n"));
+});
+
+test("owners we hold ourselves are left out of every pass, a pass for everybody included; an unreadable hold checks nobody's alerts", async () => {
+  let admitted: ReadonlySet<string> | null = null;
+  let held: () => ReadonlySet<string> = () => new Set(["0xcc"]);
+  const { db, seen } = recordingDb((sql) => (/to_regclass/.test(sql) ? { n: 0 } : undefined));
+  const lines: string[] = [];
+  const tick = makeMcpBackground({
+    shared: async () => db,
+    log: (l) => lines.push(l),
+    env: { DATABASE_URL: "postgres://x" },
+    alertTenants: () => admitted,
+    alertsHeld: () => held(),
+  });
+  const run = async () => { seen.length = 0; tick(); await settle(30); return seen.filter((s) => /notify_subscriptions s/.test(s)); };
+  resetMaintenanceForTest();
+
+  let looks = await run();
+  // Both halves of a pass: the looking (s) and the sending (d).
+  assert.ok(looks.length >= 2 && looks.every((s) => /[sd]\.tenant NOT IN \(\?\)/.test(s) && !/\.tenant IN \(/.test(s)), looks.join("\n"));
+  admitted = new Set(["0xaa", "0xbb"]);
+  looks = await run();
+  assert.ok(looks.length >= 2 && looks.every((s) => /[sd]\.tenant IN \(\?, \?\) AND [sd]\.tenant NOT IN \(\?\)/.test(s)), looks.join("\n"));
+  held = () => new Set();
+  looks = await run();
+  assert.ok(looks.length >= 2 && looks.every((s) => !/NOT IN/.test(s)));
+  assert.equal(lines.length, 0, lines.join("\n"));
+
+  held = () => { throw new Error("the hold list cannot be read"); };
+  assert.deepEqual(await run(), []);
+  assert.ok(lines.includes("mcp: could not tell whose alerts to check (the hold list cannot be read); none this pass"), lines.join("\n"));
+});
+
 test("a hung pass holds its slot only for its lease; then the next tick starts another, and the late one cannot free the newer slot", async () => {
   const lines: string[] = [];
   let clock = 0;

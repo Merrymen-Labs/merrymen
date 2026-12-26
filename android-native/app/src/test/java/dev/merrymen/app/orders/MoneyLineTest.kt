@@ -66,6 +66,24 @@ class MoneyLineTest {
   }
 
   /**
+   * MERRYMEN HAS NOT OPENED REAL TRADING FOR IT. That reason stands ahead of the
+   * owner's own switch, so an agent whose owner never turned Live on carries it
+   * too — and is as surely practising. With the switch on it is said as real:
+   * the day Merrymen opens real trading, nothing more is asked of the owner.
+   */
+  @Test fun paperIsSaidWhileMerrymenHoldsRealTradingBackAndTheOwnersSwitchIsOff() {
+    val held = grants("paper", "real-trading-not-open")
+    assertEquals(MONEY_PAPER, moneyLine(held, settings()))
+    assertEquals(MONEY_LIVE_ON, moneyLine(held, settings(saved = JsonPrimitive(true))))
+    assertEquals("settings unread", MONEY_UNKNOWN, moneyLine(held, null))
+    // Every order held back: the same, and a live book is still said as real money.
+    val all = grants("paper", "rollout-hold")
+    assertEquals(MONEY_PAPER, moneyLine(all, settings()))
+    assertEquals(MONEY_LIVE_ON, moneyLine(all, settings(saved = JsonPrimitive(true))))
+    assertEquals(MONEY_LIVE, moneyLine(grants("live", "rollout-hold"), settings()))
+  }
+
+  /**
    * SELF-HOSTED NEVER SAYS PAPER. Its /api/grants reads the worker's heartbeat
    * FILE, which carries the mode and never the blocker (web/src/app/api/grants/
    * route.ts sets liveBlocker only from the ledger row, read when there is no

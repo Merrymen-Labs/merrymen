@@ -139,6 +139,34 @@ export interface Snapshot {
    */
   opsHeadroom?: number | null;
   /**
+   * THE WHOLE DAY'S SPENDING CAP, 6dp: what `spendHeadroomUsdg` comes back to
+   * once nothing has been spent for 24 hours.
+   *
+   * For a strategy that would rather wait for room than send a sliver. It may
+   * wait only for what the day can give, or it is an agent that never buys for
+   * the life of its grant. Absent means not known, and then it must not wait.
+   */
+  dailyCapUsdg?: bigint;
+  /**
+   * WHEN THIS SNAPSHOT WAS TAKEN, unix seconds: the tick's clock, or the bar's
+   * in a replay. Here and not `Date.now()` in the strategy, so the same
+   * snapshot always gives the same tick. Absent means no clock.
+   */
+  nowSec?: number;
+  /**
+   * COINS WHOSE BUY WAS REFUSED TODAY, by lowercased token address, since
+   * 00:00 UTC (refused-buys.ts). For ORDER only: a basket asks them last, with
+   * what the others leave. Never a reason not to ask, because what refused a buy
+   * at nine may take it at ten. Absent: none known.
+   */
+  refusedToday?: ReadonlySet<string>;
+  /**
+   * CURVE COINS WHOSE BUY WAS REFUSED WITHIN THE LAST HOUR, by lowercased token
+   * address (refused-buys.ts). The basket's weekend buy leaves these out until
+   * the hour is up. Absent: none known.
+   */
+  refusedCoins?: ReadonlySet<string>;
+  /**
    * THE ACCOUNT'S DRAWDOWN, as the wall measures it: how far equity sits below
    * the peak the breaker judges against, in bps, beside the limit sealed into
    * the grant. Built by `drawdownOf` from the same peak, equity and limit
@@ -173,6 +201,13 @@ export interface Snapshot {
    * Absent or empty: every balance answered — fixtures and backtests included.
    */
   unreadHeld?: ReadonlySet<string>;
+  /**
+   * THE FIRST DEPOSIT IS STILL BEING CHECKED against its receipts
+   * (first-funding.ts), and while it is the wall refuses every non-exit
+   * (policy.ts funding-unproved), so `entryBrake` withholds entries. Half an
+   * hour at most. Absent: nothing waits — fixtures and backtests included.
+   */
+  fundingUnproved?: boolean;
   /**
    * TODAY'S ENERGY, when it is limiting anything: how many NEW trades this
    * agent may still start on its own before 00:00 UTC (core energy.ts).
@@ -489,7 +524,8 @@ export function breakerIdle(snap: Pick<Snapshot, "drawdown">): Why | undefined {
 
 /**
  * WHAT WITHHOLDS AN ENTRY: the tripped breaker first, else a held coin whose
- * balance did not read — the breaker's stand-in (policy.ts holding-unread).
+ * balance did not read — the breaker's stand-in (policy.ts holding-unread) —
+ * else a first deposit whose receipts are not read yet (funding-unproved).
  *
  * Beside breakerIdle and in its shape, because every entry producer asks the
  * same question for the same reason: the wall will refuse the buy, so a buy
@@ -498,9 +534,12 @@ export function breakerIdle(snap: Pick<Snapshot, "drawdown">): Why | undefined {
  * for the readers that mean the breaker itself (idle-notice.ts, the perps
  * route).
  */
-export function entryBrake(snap: Pick<Snapshot, "drawdown" | "unreadHeld">): Why | undefined {
+export function entryBrake(snap: Pick<Snapshot, "drawdown" | "unreadHeld" | "fundingUnproved">): Why | undefined {
   const held = snap.unreadHeld?.size ?? 0;
-  return breakerIdle(snap) ?? (held > 0 ? { code: "holding-unread", holdings: held } : undefined);
+  return (
+    breakerIdle(snap) ??
+    (held > 0 ? { code: "holding-unread", holdings: held } : snap.fundingUnproved === true ? { code: "funding-unproved" } : undefined)
+  );
 }
 
 /** Normalise either return shape. The one place that knows about both. */

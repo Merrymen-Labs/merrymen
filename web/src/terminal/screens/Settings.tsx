@@ -19,6 +19,7 @@ import { telegramLabel, telegramRow, type AgentDown, type TelegramRow } from "..
 import SetupChecklist from "../SetupChecklist";
 import { SettingsProposal } from "../SettingsProposal";
 import { count, shortDateTime } from "@/lib/format";
+import { liveHoldOf, liveTradingWords } from "@/lib/live-trading-words";
 import { unreadableSetting } from "@/lib/parse-amount";
 import { providerChange, providerModelChange, providerModelValue } from "@/lib/settings-llm-model";
 import { useT } from "@/lib/i18n";
@@ -98,9 +99,11 @@ function TelegramListeningNote({ row }: { row: TelegramRow }) {
 }
 
 /** `onSaved`: after a save the server accepted — App hands it the chat's re-read, so the chips already on screen offer the ceiling just set. */
-export default function SettingsPage({onFund, slug, onSaved, agentDown = null}:{onFund:()=>void; slug: string | null; onSaved?: () => void;
+export default function SettingsPage({onFund, slug, onSaved, agentDown = null, liveBlocker = null}:{onFund:()=>void; slug: string | null; onSaved?: () => void;
   /** Why nothing will mint a Telegram link code now, from /api/grants (App.tsx, agent-status.ts agentDownOf). */
-  agentDown?: AgentDown | null}) {
+  agentDown?: AgentDown | null;
+  /** The worker's reason for not trading for real, from the same answer: the Live trading switch says what it can and cannot do now. */
+  liveBlocker?: string | null}) {
   const t = useT();
   const [view, setView] = useState<SettingsView | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -784,6 +787,8 @@ export default function SettingsPage({onFund, slug, onSaved, agentDown = null}:{
   const scoutEnabledVal = scoutEnabled ?? view.values.scoutEnabled ?? d.scoutEnabled;
   const classSnipeVal = classSnipe ?? view.values.classSnipeEnabled ?? d.classSnipeEnabled;
   const liveTradingVal = liveTrading ?? view.values.liveTradingEnabled ?? d.liveTradingEnabled;
+  const liveHold = liveHoldOf(liveBlocker);
+  const liveWords = liveTradingWords(liveTradingVal, liveHold, view.values.paperTradingEnabled ?? d.paperTradingEnabled);
   const assetModeVal = assetMode ?? view.values.assetMode ?? d.assetMode;
   const discoveryEnabledVal = discoveryEnabled ?? view.values.discoveryEnabled ?? d.discoveryEnabled;
   // `?? true` for the same reason as officialCoinsEnabled: reading defaults ON,
@@ -868,6 +873,7 @@ export default function SettingsPage({onFund, slug, onSaved, agentDown = null}:{
           owner={view.owner}
           symbols={[...view.knownSymbols, ...(view.values.customTokens ?? []).map((tk) => tk.symbol.toUpperCase())]}
           hosted={view.owner !== null}
+          liveHold={liveHold}
           fomo={fomoOn}
           onApplied={() => setLoadAttempt((x) => x + 1)}
         />
@@ -908,17 +914,9 @@ export default function SettingsPage({onFund, slug, onSaved, agentDown = null}:{
                   onChange={(e) => setLiveTrading(e.target.checked)}
                   style={{ width: "auto" }}
                 />
-                <span className="mm-unit">
-                  {liveTradingVal
-                    ? "ON — real orders, real money, within your signed caps"
-                    : "OFF — Paper mode: practising with simulated money at live prices"}
-                </span>
+                <span className="mm-unit">{liveWords.state}</span>
               </span>
-              <span className="mm-hint">
-                {liveTradingVal
-                  ? "Your agent places real orders on Robinhood Chain with the funds in its account. Turn this off and it goes back to practising immediately — no signature needed either way."
-                  : "Nothing your agent does costs real money while this is off. Funding the account does NOT turn it on, and neither does re-signing your permission: this switch is the only thing that does."}
-              </span>
+              <span className="mm-hint">{liveWords.hint}</span>
             </label>
           </div>
           {!liveTradingVal && (view.values.liveTradingEnabled ?? d.liveTradingEnabled) && (
@@ -943,9 +941,7 @@ export default function SettingsPage({onFund, slug, onSaved, agentDown = null}:{
                but not yet pressed save, which is the last moment this sentence
                can still be useful to them. */
             <p className="mm-hint" style={{ marginTop: 8 }}>
-              <b>This spends real money.</b> Once you save, your agent can open positions with the
-              funds in its account, up to the per-trade and daily caps in the permission you signed.
-              It will not exceed those caps, and you can switch back to Paper at any time.
+              <b>{liveWords.beforeSave.lead}</b> {liveWords.beforeSave.rest}
             </p>
           )}
 
@@ -969,7 +965,7 @@ export default function SettingsPage({onFund, slug, onSaved, agentDown = null}:{
           <div className="mm-section">{t("settings.section.whatItTrades")}</div>
           <div id="trencher-setup" className="mm-hint" aria-labelledby="trencher-mode">
             <b id="trencher-mode">Trencher mode · fast memecoin setup</b>
-            <p>Find coins automatically and trade with your existing wallet. Entries are $2.50, within your signed limits. This enables real-money trading, coin discovery and fast exits together.</p>
+            <p>Find coins automatically and trade with your existing wallet. Entries are $2.50, within your signed limits. This turns on Live trading, coin discovery and fast exits together. Real orders also need money in the account and, on the hosted app, Merrymen to have opened real trading for your agent.</p>
             <button type="button" className="mm-btn primary" disabled={status === "saving…" || telegramCreating}
               onClick={() => void save({ startTrencher: true })}>Enable live Trencher</button>
             <p>No new key is created. Saves your changes on this page. If your wallet already has current, unexpired Autonomous Trencher permission, you do not need to sign again.</p>
@@ -982,10 +978,10 @@ export default function SettingsPage({onFund, slug, onSaved, agentDown = null}:{
             {botClaimed && <p className="mm-danger" role="alert">{botClaimed} Nothing has been saved. Resolve the bot choice at the bottom of this page, then save again.</p>}
             {telegramCreating ? <p className="mm-hint" role="status">Finish or cancel Telegram setup before saving other settings.</p> : null}
             <details><summary>Customise Trencher settings</summary>
-            <p>Your Merryman tracks active memecoin pools with at least $100,000 in daily volume, 20 distinct buyers, recent activity and both buys and sells.
-              Brain reviews eligible coins in the background about once a minute; execution and exit checks run every 15 seconds.
+            <p>While your Merryman is running, it tracks active memecoin pools with at least $100,000 traded in a day or $25,000 in the last hour, 20 distinct buyers, recent activity and both buys and sells. Coins your Fomo follow brings in can be smaller.
+              Brain reviews one eligible coin at a time in the background; execution and exit checks run every 15 seconds.
               New buys need a fresh Brain approval. Brain can also sell early. The fast profile attempts exits at −10%, +20%, or after 30 minutes, even while Brain is unavailable. Liquidity loss can trigger an earlier exit.</p>
-            <p>Entries are $2.50, subject to your budget and signed limits. Only discovered, priced pools that pass the liquidity, age and valuation checks qualify.
+            <p>Entries are $2.50 with fast exits on and $5 with them off, subject to your budget and signed limits. Only discovered, priced pools that pass the liquidity, age and valuation checks qualify.
               With Autonomous Trencher permission, it finds verified pool tokens itself; no custom-token list is required. Existing positions remain monitored for exits.</p>
             <button type="button" className="mm-btn" disabled={status === "saving…"} onClick={() => {
               setAssetMode("crypto");

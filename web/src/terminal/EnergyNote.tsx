@@ -41,6 +41,7 @@ export function EnergyNote({
   remedies,
   account,
   estimateUsdg,
+  liveHeld,
   onDeposit,
   onAsk,
   onResign,
@@ -51,6 +52,8 @@ export function EnergyNote({
   account: string | null;
   /** The worker's estimate of the USDG that would buy today's shortfall; null = unknown. */
   estimateUsdg: number | null;
+  /** Merrymen has not opened real trading for this agent: the Live switch would not open the purchase. */
+  liveHeld: boolean;
   onDeposit: () => void;
   /** Fill the composer with a request. Must never send or propose anything itself. */
   onAsk: () => void;
@@ -146,8 +149,8 @@ export function EnergyNote({
           )}
           {remedies.usdg === "paper" && (
             <p>
-              I&apos;m in Paper mode, so I won&apos;t spend real USDG on it — send $MERRYMEN, or turn
-              on Live trading first.
+              I&apos;m in Paper mode, so I won&apos;t spend real USDG on it — send $MERRYMEN
+              {liveHeld ? " instead" : ", or turn on Live trading first"}.
             </p>
           )}
           {remedies.usdg === "resign" && (

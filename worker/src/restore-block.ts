@@ -170,7 +170,7 @@ export function holdText(cls: string, resettable: boolean): string {
   if (!isNamedBlock(cls)) return RETRYING;
   return (
     `I'm not trading right now: your practice book couldn't be restored after a server update (${cls}). ` +
-    `Nothing was traded or lost, and the team has been alerted. ${resettable ? START_OVER : NOTHING_TO_DO} /link still works.`
+    `Nothing was traded or lost. ${resettable ? START_OVER : NOTHING_TO_DO} /link still works.`
   );
 }
 
@@ -186,7 +186,7 @@ export function holdNoticeText(cls: string, resettable: boolean): string {
   if (!isNamedBlock(cls)) return RETRYING;
   return (
     `⏸️ Your agent has stopped trading: your practice book couldn't be restored after a server update (${cls}). ` +
-    `Nothing was traded or lost, and the team has been alerted. ${resettable ? START_OVER : NOTHING_TO_DO} ` +
+    `Nothing was traded or lost. ${resettable ? START_OVER : NOTHING_TO_DO} ` +
     "I'll keep answering here in the meantime."
   );
 }

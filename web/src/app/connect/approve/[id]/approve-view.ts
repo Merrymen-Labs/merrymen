@@ -105,7 +105,7 @@ export function bookBox(v: Pick<View, "status" | "binding" | "result" | "current
     const base = now === "live"
       ? "Real money. Your agent trades live right now: approving queues a real order from your agent’s account."
       : now === "paper"
-        ? "Your agent is in practice mode right now. If it still is when it executes, the trade is simulated and no money moves."
+        ? "Your agent is in practice mode right now, so the trade is simulated and no money moves. If it trades real money by the time it picks this up, it refuses the order."
         : "Your agent has not reported whether it is in practice or live mode. It trades in whatever mode it is in when it picks the order up, which may be live: real money.";
     const moved = now !== proposed ? ` When this was proposed it was ${wasIn(proposed)}, so approving is refused; ask your assistant for a fresh proposal.` : "";
     return { warn: now !== "paper" || moved !== "", text: base + moved };
@@ -125,7 +125,7 @@ export function bookBox(v: Pick<View, "status" | "binding" | "result" | "current
   const base = now === "live"
     ? "Real money. Your agent trades live right now; it executes this order in whatever mode it is in when it picks it up."
     : now === "paper"
-      ? "Your agent is in practice mode right now. If it still is when it executes, the trade is simulated and no money moves."
+      ? "Your agent is in practice mode right now, so the trade is simulated and no money moves. If it trades real money by the time it picks this up, it refuses the order."
       : "Your agent has not reported its mode. It executes this order in whatever mode it is in when it picks it up, which may be live: real money.";
   return { warn: now !== "paper", text: `${base}${now !== proposed ? ` It was proposed while your agent was ${wasIn(proposed)}.` : ""}` };
 }

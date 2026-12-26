@@ -28,15 +28,44 @@ import type { Why } from "./reasons";
  * the public feed with a refusal badge on it. Nothing about WHEN cash above the
  * idle floor is parked changes; only that a park must be an amount somebody
  * could see.
+ *
+ * AND THE SMALLEST AMOUNT WORTH FETCHING BACK. Interest that comes in while the
+ * last of it is on its way out leaves a millionth of a dollar behind, and a real
+ * withdrawal went out for that, for a real network fee.
  */
 export const MIN_PARK_RAW = 10_000n;
+
+/**
+ * The smallest round worth starting: one dollar, raw USDG (6dp) — the smallest
+ * amount per buy the settings take. An owner's own smaller size still goes out.
+ *
+ * With the cash all but gone, this went on proposing each leg's part of what
+ * was left, however little that was. A live buy of a cent or less has no
+ * measurable price impact, so it is refused, with a warning and a rejected row
+ * every time — and it came back on the next check. Below this the tick is
+ * `under-one-buy`, said once.
+ */
+export const MIN_ROUND_RAW = 1_000_000n;
+
+/**
+ * The smallest order a leg's part may be CUT to: five dollars, raw USDG.
+ *
+ * A swap on this chain costs 0.38 to 0.78 USDG in gas whatever its size
+ * (measured; BRAIN_MIN_TRADE_USDG in brain-live.ts is the same line, drawn for
+ * the same reason), so a cut order moves less money and costs just as much.
+ */
+export const MIN_CUT_ORDER_RAW = 5_000_000n;
 
 export type { Snapshot };
 
 export interface BasketLeg {
   symbol: string;
   token: `0x${string}`;
-  weightBps: number; // sums to 10_000 across legs
+  /**
+   * This leg's part of a round. Equal parts rounded DOWN (registry.ts), so
+   * three legs come to 9_999 and nothing may assume they add up to 10_000.
+   */
+  weightBps: number;
 }
 
 export interface SteadyBasketConfig {
@@ -101,6 +130,66 @@ export interface SteadyBasketConfig {
   takeProfitBps?: number;
 }
 
+/** The whole part of a round of `buyUsdg` that has this weight: the most the wall could take for it in one trade. */
+function wholePart(weightBps: number, buyUsdg: bigint, snap: Snapshot): bigint {
+  const wanted = (buyUsdg * BigInt(weightBps)) / 10_000n;
+  const perTrade = wanted < snap.perTradeCapUsdg ? wanted : snap.perTradeCapUsdg;
+  // A day's cap under one part is what the owner signed, not a shortage to wait
+  // out: the part is then the whole day.
+  return snap.dailyCapUsdg !== undefined && snap.dailyCapUsdg < perTrade ? snap.dailyCapUsdg : perTrade;
+}
+
+/**
+ * How far a part may be cut to fit what is left of the day: to half, and not
+ * under MIN_CUT_ORDER_RAW. A part smaller than that is bought whole or not yet.
+ *
+ * OR TO WHAT THE DAY LEAVES BESIDE ITS WHOLE PARTS, when that alone is worth an
+ * order. A day of 95 holds one part of 66 and 28 more, and no waiting ever makes
+ * those 28 into half of 66: they were left over every day, for as long as the
+ * limits stood.
+ */
+function leastPart(part: bigint, day: bigint | undefined): bigint {
+  const half = part / 2n;
+  let least = half > MIN_CUT_ORDER_RAW ? half : MIN_CUT_ORDER_RAW;
+  const beside = day === undefined ? 0n : day % part;
+  if (beside >= MIN_CUT_ORDER_RAW && beside < least) least = beside;
+  return least < part ? least : part;
+}
+
+/**
+ * WHO GOES FIRST, by the day.
+ *
+ * When the day has no room for every leg, somebody is last, and it was always
+ * the same somebody. The legs come in the token registry's order, and live the
+ * day is a trailing 24 hours that comes back in pieces, so the first leg took
+ * nearly every piece: replayed over July to December 2026 on a first
+ * permission's limits, an "equal" basket put 77% into NVDA and 5% into QQQ.
+ *
+ * BY THE CLOCK, NEVER BY WHAT IS HELD. "Whichever I hold least of" would send
+ * every buy into a coin on its way to zero, and buy back whatever a take-profit
+ * had just sold.
+ *
+ * One leg further each day. A basket of seven moves one more each week, or the
+ * same leg would have every Saturday; with two legs that extra step gave one of
+ * them two days running. No clock, no turns: the basket's own order.
+ *
+ * AND A LEG REFUSED TODAY GOES TO THE BACK (`Snapshot.refusedToday`), or the one
+ * whose turn it is could hold up all the others until midnight with a buy that
+ * is refused on every check.
+ */
+function inTurn<T extends { leg: BasketLeg }>(open: readonly T[], snap: Snapshot): readonly T[] {
+  let order = open;
+  if (open.length > 1 && snap.nowSec !== undefined) {
+    const day = Math.floor(snap.nowSec / 86_400);
+    const first = (day + (open.length % 7 === 0 ? Math.floor(day / open.length) : 0)) % open.length;
+    order = [...open.slice(first), ...open.slice(0, first)];
+  }
+  const refused = snap.refusedToday;
+  if (!refused?.size) return order;
+  const last = ({ leg }: T) => refused.has(leg.token.toLowerCase());
+  return [...order.filter((o) => !last(o)), ...order.filter(last)];
+}
+
 export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick {
   if (!snap.sequencerUp) return { intents: [], why: [] };
 
@@ -120,11 +209,28 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
   // policy.ts holding-unread).
   const braked = entryBrake(snap) !== undefined;
 
-  // Cash can't cover a buy but the vault can: pull enough back to fund the next
-  // tick's buy plus the liquidity floor. Withdraw-only tick — buys resume next
+  // A leg the key cannot sell back is never bought: nothing waits for it, and
+  // nothing is kept for it.
+  const buyable = cfg.legs.filter((leg) => !entryGateFor(snap.entryGates, leg.token));
+  // ONE ROUND, AS THE WALL WOULD TAKE IT, not as configured: each leg is its own
+  // trade under the per-trade cap. Never less than one such trade, because the
+  // 24/7 fallback below spends the whole size in one go, and the legs' parts
+  // round down to a little under it.
+  //
+  // THE SAME FIGURE pulls cash out of the vault, keeps it from going in, and
+  // keeps the day's room for the next buys. With two figures the same dollars
+  // went in on one check and out on the next, for a network fee each way: a
+  // cushion smaller than the buy size did it all weekend, and a buy size over
+  // the per-trade cap did it for good.
+  const oneBuy = cfg.buyPerTickUsdg < snap.perTradeCapUsdg ? cfg.buyPerTickUsdg : snap.perTradeCapUsdg;
+  const allLegs = buyable.reduce((sum, leg) => sum + wholePart(leg.weightBps, cfg.buyPerTickUsdg, snap), 0n);
+  const oneRound = allLegs > oneBuy ? allLegs : oneBuy;
+
+  // Cash can't cover a round but the vault can: pull enough back to fund the
+  // next one plus the liquidity floor. Withdraw-only tick — buys resume next
   // tick once the cash has actually landed.
-  if (!countSpent && snap.cashUsdg < cfg.buyPerTickUsdg && snap.vaultUsdg > 0n) {
-    const need = cfg.buyPerTickUsdg + cfg.idleFloorUsdg - snap.cashUsdg;
+  if (!countSpent && snap.cashUsdg < oneRound && snap.vaultUsdg >= MIN_PARK_RAW) {
+    const need = oneRound + cfg.idleFloorUsdg - snap.cashUsdg;
     const amountUsdg = need > snap.vaultUsdg ? snap.vaultUsdg : need;
     return {
       intents: [{ kind: "vault-withdraw", target: cfg.vault, amountUsdg }],
@@ -204,8 +310,22 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
   const budgetToday = snap.spendHeadroomUsdg;
   const budgetSpent = budgetToday <= 0n;
   const buyBudget = cfg.buyPerTickUsdg < snap.cashUsdg ? cfg.buyPerTickUsdg : snap.cashUsdg;
+  const worthARound = buyBudget > 0n && (buyBudget >= MIN_ROUND_RAW || buyBudget >= cfg.buyPerTickUsdg);
+  // LESS LEFT THAN THE SMALLEST ORDER ANY LEG WOULD SEND: the day is over for
+  // the buys whatever the feeds do, so they are not asked. Asked, the last half
+  // cent of the day turned the reason from "too little is left" to "the feeds
+  // are stale" and back each time a price aged past its limit, and every turn
+  // is a new post.
+  const smallest = buyable
+    .map((leg) => wholePart(leg.weightBps, buyBudget, snap))
+    .filter((part) => part > 0n)
+    .map((part) => leastPart(part, snap.dailyCapUsdg));
+  const tooLittle =
+    snap.dailyCapUsdg !== undefined && worthARound && !budgetSpent && smallest.length > 0 && smallest.every((least) => budgetToday < least);
 
-  if (!budgetSpent && !countSpent && !braked && buyBudget > 0n) {
+  // Every leg that could be bought on this tick, and its whole part.
+  const open: { leg: BasketLeg; part: bigint }[] = [];
+  if (!budgetSpent && !tooLittle && !countSpent && !braked && worthARound) {
     for (const leg of cfg.legs) {
       if (snap.pausedTokens.has(leg.token.toLowerCase())) {
         skippedPaused += 1;
@@ -224,98 +344,49 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
         skippedLocked += 1;
         continue;
       }
-      const wanted = (buyBudget * BigInt(leg.weightBps)) / 10_000n;
-      // CLAMP TO WHAT IS LEFT, per leg, as the legs consume it. Gating the loop
-      // on `budgetToday > 0` alone would still propose a full 25 against a
-      // headroom of 3 and be refused — the same dead loop, one tick later.
-      const alreadyProposed = intents.reduce(
-        (sum, i) => sum + (i.kind === "swap" ? i.notionalUsdg : 0n),
-        0n,
-      );
-      const room = budgetToday - alreadyProposed;
-      const available = wanted < room ? wanted : room;
-      const legAmount = available < snap.perTradeCapUsdg ? available : snap.perTradeCapUsdg;
-      // A leg that rounds to nothing is not a trade. This also ends the loop
-      // cleanly once the budget is exhausted mid-basket, rather than pushing
-      // zero-sized intents that `non-positive` would refuse.
-      if (legAmount <= 0n) continue;
-      intents.push({
-        kind: "swap",
-        target: cfg.swapRouter,
-        sellToken: cfg.usdg,
-        buyToken: leg.token,
-        sellAmountRaw: legAmount,
-        notionalUsdg: legAmount,
-      });
-      why.push({
-        code: "dca-leg",
-        symbol: leg.symbol,
-        usdgRaw: legAmount,
-        weightBps: leg.weightBps,
-        legs: cfg.legs.length,
-      });
+      // A leg that rounds to nothing is not a trade; `non-positive` would
+      // refuse it.
+      const part = wholePart(leg.weightBps, buyBudget, snap);
+      if (part > 0n) open.push({ leg, part });
     }
   }
 
-  // A sell consumes turnover headroom but does not spend existing cash. Do not
-  // count its proceeds until they settle, or reserve a full ticket for skipped legs.
-  const cashSpent = intents.reduce((sum, i) => sum +
-    (i.kind === "swap" && i.sellToken === cfg.usdg ? i.sellAmountRaw : 0n), 0n);
-  const idleAfterBuys = snap.cashUsdg - cashSpent;
-  // A deposit is an operation too, and the wall counts it like a buy.
-  if (!countSpent && !braked && idleAfterBuys > cfg.idleFloorUsdg) {
-    const excess = idleAfterBuys - cfg.idleFloorUsdg;
-    // Size the sweep to what the wall will actually take. A deposit is capped at
-    // the DAILY limit (policy.ts), and this tick's buys have already eaten into
-    // today's budget — so proposing the whole excess on a small grant meant the
-    // deposit was rejected every single tick, forever, while the cash never moved.
-    // Sweep what fits now; the rest goes next tick. Nothing here loosens a cap:
-    // the proposal only ever shrinks.
-    const spentOnBuys = intents.reduce(
-      (sum, i) => sum + (i.kind === "swap" ? i.notionalUsdg : 0n),
-      0n,
-    );
-    // ── BUYS KEEP FIRST CLAIM ON THE DAY'S BUDGET ─────────────────────────
-    //
-    // A vault deposit counts toward the daily spend (only withdrawals are
-    // excluded), and this sweep took everything that was left — so on nine
-    // agents the parked cash exactly consumed the cap, and every buy after it
-    // was refused with `daily-cap` until the day rolled. The fit was exact:
-    // vault 483.335 + positions 16.498 against a 500 cap. And because the sweep
-    // repeats daily, those agents were capped permanently.
-    //
-    // Reserving one tick's buy is enough to keep the sleeve alive, and it
-    // LOOSENS NOTHING — the sweep already shrinks itself to what the wall will
-    // take, and this shrinks it slightly further. The cap itself is untouched.
-    const roomToday = snap.spendHeadroomUsdg - spentOnBuys;
-    // THE BUY THE WALL WOULD ACTUALLY TAKE, not the one configured. A tick size
-    // above the per-trade cap is refused whatever the budget says, so reserving
-    // the configured number would hold back cash for a trade that cannot happen.
-    const oneBuy = cfg.buyPerTickUsdg < snap.perTradeCapUsdg ? cfg.buyPerTickUsdg : snap.perTradeCapUsdg;
-    // And if even that does not fit in what is left today, the buy is impossible
-    // today too — reserving for it would strand the cash without enabling
-    // anything, which is the opposite of the point.
-    const reserve = oneBuy <= roomToday ? oneBuy : 0n;
-    const headroom = roomToday > reserve ? roomToday - reserve : 0n;
-    const amountUsdg = excess < headroom ? excess : headroom;
-    // NOT DUST. This was `> 0n`, and a sub-cent excess produced a real intent
-    // for an amount the sentence beside it renders as "0.00 USDG" — the wall
-    // refused it, and the refusal went out as a public post reading
-    // "vault-deposit 0.00 USDG". The floor is the smallest amount usdg() can
-    // print as non-zero; it is a rendering floor, not a risk setting, and it
-    // changes nothing about when cash above the idle floor gets parked.
-    if (amountUsdg >= MIN_PARK_RAW) {
-      intents.push({ kind: "vault-deposit", target: cfg.vault, amountUsdg });
-      // `clamped` when the daily budget cut the sweep short. Saying 'parked the
-      // idle cash' while parking part of it would leave the sentence and the
-      // balance disagreeing in front of the owner.
-      why.push({
-        code: "park",
-        usdgRaw: amountUsdg,
-        floorRaw: cfg.idleFloorUsdg,
-        clamped: amountUsdg < excess,
-      });
-    }
+  // What this tick has asked for so far, and the trades the day has left after
+  // it. A count nobody read is not a small one.
+  const asked = () => intents.reduce((sum, i) => sum + (i.kind === "swap" ? i.notionalUsdg : 0n), 0n);
+  const count = snap.opsHeadroom;
+  const tradesLeft = () => (typeof count === "number" && Number.isFinite(count) ? count - intents.length : Infinity);
+
+  const sold = asked();
+  for (const { leg, part } of inTurn(open, snap)) {
+    // CLAMP TO WHAT IS LEFT, per leg, as the legs consume it. Gating the loop
+    // on `budgetToday > 0` alone would still propose a full 25 against a
+    // headroom of 3 and be refused — the same dead loop, one tick later. The
+    // same for the count: three buys against two trades is one refusal a tick.
+    const room = budgetToday - asked();
+    const legAmount = part < room ? part : room;
+    if (legAmount <= 0n || tradesLeft() <= 0) break;
+    // BUT NOT TO A SLIVER. What comes back of the day comes in pieces, and
+    // buying each one as it came cut the orders finer every day while every
+    // order paid the same gas. The leg whose turn it is waits for a piece worth
+    // sending — and nobody jumps the queue, or a small leg would take them all.
+    // Where the day's cap is not known, nor is whether waiting would ever end.
+    if (snap.dailyCapUsdg !== undefined && legAmount < leastPart(part, snap.dailyCapUsdg)) break;
+    intents.push({
+      kind: "swap",
+      target: cfg.swapRouter,
+      sellToken: cfg.usdg,
+      buyToken: leg.token,
+      sellAmountRaw: legAmount,
+      notionalUsdg: legAmount,
+    });
+    why.push({
+      code: "dca-leg",
+      symbol: leg.symbol,
+      usdgRaw: legAmount,
+      weightBps: leg.weightBps,
+      legs: cfg.legs.length,
+    });
   }
 
   // NOTHING BOUGHT, AND THE FEEDS ARE WHY.
@@ -344,12 +415,92 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
   // basket ("trade it") and the address is in their signature ("you may").
   // registry.ts calls that pairing deliberately not automatic, and it stays
   // that way: a coin the owner merely WATCHES is not reachable from here.
-  if (shut && cfg.curve && snap.cashUsdg >= cfg.buyPerTickUsdg) {
-    const pick = pickCurveBuy(cfg, snap);
-    if (pick) {
-      intents.push(pick.intent);
-      why.push(pick.why);
+  //
+  // SIZED LIKE A LEG: what the wall takes in one trade, and what is left of the
+  // day. It asked for the whole buy size whatever the limits were, so on a first
+  // permission's 10 USDG a trade it was refused on every check of a weekend. The
+  // cash has to cover all of it, because being short of money is no reason to
+  // buy a coin.
+  //
+  // CHOSEN BEFORE ANYTHING IS PARKED, and sent after. Chosen after, the parking
+  // had left one round in the account, the coin took it, and the next check
+  // fetched the same dollars back out of the vault, for a network fee each way,
+  // all weekend.
+  const whole = wholePart(10_000, cfg.buyPerTickUsdg, snap);
+  const coinRoom = budgetToday - asked();
+  const coinSize = whole < coinRoom ? whole : coinRoom;
+  const coin = shut && snap.cashUsdg >= whole && tradesLeft() > 0 && coinSize >= leastPart(whole, snap.dailyCapUsdg)
+    ? pickCurveBuy(cfg, snap, coinSize)
+    : null;
+
+  // A sell consumes turnover headroom but does not spend existing cash. Do not
+  // count its proceeds until they settle, or reserve a full ticket for skipped legs.
+  const cashSpent = intents.reduce((sum, i) => sum +
+    (i.kind === "swap" && i.sellToken === cfg.usdg ? i.sellAmountRaw : 0n), 0n);
+  const idleAfterBuys = snap.cashUsdg - cashSpent - (coin ? oneRound : 0n);
+  // NEVER PARKED BELOW WHAT PULLS IT BACK OUT, at the top of this tick.
+  const keep = cfg.idleFloorUsdg > oneRound ? cfg.idleFloorUsdg : oneRound;
+  // NOR WHAT A ROUND LEAVES OVER. The legs' parts round down, so money taken out
+  // of the vault for a round went back a cent or two at a time, each trip for a
+  // network fee larger than what it carried.
+  const leftOver = oneRound - allLegs;
+  // A DEPOSIT IS AN OPERATION TOO, and the wall counts it like a buy. So one
+  // goes out only while the day has a round's worth of trades left after the
+  // buys: they keep first claim on the count, as they do on the money below. It
+  // used to take the last ones, and the next buys were refused `ops-cap`.
+  if (tradesLeft() - (coin ? 1 : 0) > Math.max(1, buyable.length) && !braked && idleAfterBuys > keep + leftOver) {
+    const excess = idleAfterBuys - keep;
+    // Size the sweep to what the wall will actually take. A deposit is capped at
+    // the DAILY limit (policy.ts), and this tick's buys have already eaten into
+    // today's budget — so proposing the whole excess on a small grant meant the
+    // deposit was rejected every single tick, forever, while the cash never moved.
+    // Sweep what fits now; the rest goes next tick. Nothing here loosens a cap:
+    // the proposal only ever shrinks.
+    //
+    // ── BUYS KEEP FIRST CLAIM ON THE DAY'S BUDGET ─────────────────────────
+    //
+    // A vault deposit counts toward the daily spend (only withdrawals are
+    // excluded), and this sweep took everything that was left — so on nine
+    // agents the parked cash exactly consumed the cap, and every buy after it
+    // was refused with `daily-cap` until the day rolled. The fit was exact:
+    // vault 483.335 + positions 16.498 against a 500 cap. And because the sweep
+    // repeats daily, those agents were capped permanently.
+    //
+    // Keeping one round back is enough to keep the sleeve alive, and it
+    // LOOSENS NOTHING — the sweep already shrinks itself to what the wall will
+    // take, and this shrinks it slightly further. The cap itself is untouched.
+    const roomToday = budgetToday - asked();
+    // A whole ROUND of it (`oneRound` above). This used to be the per-trade cap
+    // once, 10 of a 25 round, so the parking left the buys less than half of one.
+    // AND KEPT WHEN LESS THAN A ROUND IS LEFT, which is when it matters. It was
+    // dropped to nothing there, on the reasoning that the buy was impossible
+    // that day too; but the day comes back in pieces, and each piece was parked
+    // before the next could join it.
+    const headroom = roomToday > oneRound ? roomToday - oneRound : 0n;
+    const amountUsdg = excess < headroom ? excess : headroom;
+    // NOT DUST. This was `> 0n`, and a sub-cent excess produced a real intent
+    // for an amount the sentence beside it renders as "0.00 USDG" — the wall
+    // refused it, and the refusal went out as a public post reading
+    // "vault-deposit 0.00 USDG". The floor is the smallest amount usdg() can
+    // print as non-zero; it is a rendering floor, not a risk setting, and it
+    // changes nothing about when cash above the idle floor gets parked.
+    if (amountUsdg >= MIN_PARK_RAW) {
+      intents.push({ kind: "vault-deposit", target: cfg.vault, amountUsdg });
+      // `clamped` when the daily budget cut the sweep short. Saying 'parked the
+      // idle cash' while parking part of it would leave the sentence and the
+      // balance disagreeing in front of the owner.
+      why.push({
+        code: "park",
+        usdgRaw: amountUsdg,
+        floorRaw: keep,
+        clamped: amountUsdg < excess,
+      });
     }
+  }
+
+  if (coin) {
+    intents.push(coin.intent);
+    why.push(coin.why);
   }
 
   const boughtCurve = intents.some((i) => i.kind === "curve-trade");
@@ -375,7 +526,12 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
   // "you have 900 USDG and one buy costs 25" is a baffling thing to read at that
   // moment. Behind `shut`, because a closed market is the more fundamental fact
   // — there would be nothing to buy either way.
-  const spent = !bought && cfg.legs.length > 0 && budgetSpent;
+  //
+  // A LITTLE LEFT, BUT TOO LITTLE TO SEND, is the same silence: legs were open
+  // and none was bought. Unless this tick sold: the room a sale takes is counted
+  // cautiously here, and is there to be read again on the next one.
+  const waits = sold === 0n && (tooLittle || open.length > 0);
+  const spent = !bought && cfg.legs.length > 0 && (budgetSpent || waits);
   // The count's version of the same silence, ranked just behind it: when both
   // are spent both sentences are true, and the money one is the sentence owners
   // already know. Ahead of `short` for the reason `spent` is — cash is not what
@@ -404,7 +560,7 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
       : locked
         ? { code: "legs-locked", legs: cfg.legs.length, locked: lockedLegs(snap.entryGates, cfg.legs) }
       : spent
-        ? { code: "budget-spent", capRaw: cfg.buyPerTickUsdg }
+        ? { code: "budget-spent", capRaw: cfg.buyPerTickUsdg, ...(waits ? { waits } : {}) }
         : counted
         ? { code: "ops-spent" }
         : short
@@ -414,7 +570,8 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
             needRaw: cfg.buyPerTickUsdg,
             // Named because it changes the remedy: with cash in the vault this
             // clears itself on the unpark, and without it the owner has to act.
-            vaultRaw: snap.vaultUsdg,
+            // What is fetched, that is: a speck in it is not (the top of this tick).
+            vaultRaw: snap.vaultUsdg >= MIN_PARK_RAW ? snap.vaultUsdg : 0n,
           }
         : undefined);
 
@@ -424,9 +581,9 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
 /**
  * ONE curve buy, or nothing.
  *
- * ONE, deliberately. A tick's budget is `buyPerTickUsdg` and the equity path
- * splits it across weighted legs; splitting it across memecoins would be an
- * allocation policy nobody chose. The highest-conviction thing available is the
+ * ONE, deliberately, for `amountInRaw`. The equity path splits a tick's budget
+ * across weighted legs; splitting it across memecoins would be an allocation
+ * policy nobody chose. The highest-conviction thing available is the
  * owner's own basket order, so this takes the first leg that clears every
  * check rather than inventing a ranking.
  *
@@ -438,6 +595,7 @@ export function steadyBasketTick(cfg: SteadyBasketConfig, snap: Snapshot): Tick 
 function pickCurveBuy(
   cfg: SteadyBasketConfig,
   snap: Snapshot,
+  amountInRaw: bigint,
 ): { intent: TradeIntent; why: Why } | null {
   const curve = cfg.curve;
   if (!curve) return null;
@@ -446,6 +604,8 @@ function pickCurveBuy(
     const token = curve.tokens.get(symbol);
     if (!token) continue;
     if (snap.pausedTokens.has(token.toLowerCase())) continue;
+    // Refused within the last hour, whatever refused it: the next coin instead.
+    if (snap.refusedCoins?.has(token.toLowerCase())) continue;
     // THE CURVE VENUE'S GATE: a non-class curve trade needs both legs in the
     // signed grant, and the wall calls a miss `asset-allowlist`. `curveLegsNow`
     // already filters on the same list, so this is the same answer asked at
@@ -461,7 +621,6 @@ function pickCurveBuy(
     // A graduated curve has a pool now; buying it belongs on the swap path.
     if (curveGraduated(leg.reserves)) continue;
 
-    const amountInRaw = cfg.buyPerTickUsdg;
     // THE IMPACT CEILING, on the producer, because this is where the reserves
     // are. The executor holds only an intent, and reading them again would be a
     // second read of a market that has already moved.

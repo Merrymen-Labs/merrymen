@@ -110,8 +110,15 @@ function Verdict({ l }: { l: Lookup }) {
           It controls the account <code>{derived}</code>, and that account holds what is listed below.
         </p>
         <p>
-          To move it you need the private key for <code>{l.input}</code> — the recovery key you saved
-          when the agent was created. Run <code>npx merrymen recover</code> and paste it there.
+          If you were shown a recovery key when you made this agent, that is the private key
+          for <code>{l.input}</code>. Run <code>npx merrymen recover</code> and paste it there.
+          Keep the key until the block explorer shows the account empty: versions before 0.21.0 leave
+          ETH and some coins behind, and this page lists only the tokens it knows.
+        </p>
+        <p>
+          If you were not shown one, there is no key to look for: the wallet you sign in with is the
+          owner. Sign in at <a href="https://app.merrymen.dev">app.merrymen.dev</a> and
+          use <strong>Withdraw</strong> on the Me page.
         </p>
       </div>
     );
@@ -123,8 +130,10 @@ function Verdict({ l }: { l: Lookup }) {
         <h2>This looks like an agent account.</h2>
         <p>The smart account itself, holding what is listed below.</p>
         <p>
-          A smart account cannot sign for itself — moving these funds needs its OWNER key, which is a
-          different address. That is the recovery key you were shown once when the agent was created.
+          A smart account cannot sign for itself — moving these funds needs its owner, which is a
+          different address. If you were shown a recovery key when you made the agent, that key is the
+          owner. If you were not, the wallet you sign in with is: use <strong>Withdraw</strong> on the
+          Me page.
         </p>
       </div>
     );
@@ -158,15 +167,16 @@ function Verdict({ l }: { l: Lookup }) {
   // for a support backdoor that does not exist.
   return (
     <div className="mm-lookup-verdict is-quiet">
-      <h2>Nothing was ever created from this address.</h2>
+      <h2>Nothing is on the chain for this address.</h2>
       <p>
         Read as an owner it derives <code>{derived}</code>, which has no contract and no balance; read
         as an account it holds nothing either.
       </p>
       <p>
-        This is usually a <strong>sign-in wallet</strong> — the wallet you logged in with identifies
-        you, but it was never your agent&rsquo;s owner. A legacy agent&rsquo;s owner key was generated
-        in your browser and shown once as the <strong>recovery key</strong>. Look for that, or open the
+        An agent that has only practised, or was never funded, reads this way too: its account is
+        created on the chain with its first real operation. If you were shown
+        a <strong>recovery key</strong> when you made the agent, that key is its owner and the wallet
+        you sign in with is not. Look for that key, or open the
         wallet screen in the same browser profile you created the agent in, where it can still be
         revealed.
       </p>
@@ -246,7 +256,7 @@ export function LookupClient() {
   }
 
   return (
-    <div className="mm mm-lookup">
+    <div className="terminal-host mm-lookup">
       <div className="mm-lookup-inner">
         <p className="mm-lookup-brand">merrymen</p>
         <h1>What is in this account?</h1>
@@ -332,13 +342,13 @@ export function LookupClient() {
           <dl>
             <dt>The wallet you sign in with</dt>
             <dd>
-              Identity only. It says which agent is yours; it has never controlled the funds, and
-              reconnecting it does not give you custody.
+              If you were never shown a recovery key, this wallet is also the owner: it can always
+              move the money. If you were shown one, it only says which agent is yours.
             </dd>
             <dt>The owner key</dt>
             <dd>
-              What actually controls the account. For a legacy agent this was generated in your browser
-              and shown once as the <strong>recovery key</strong> — it is not your sign-in wallet.
+              What controls the account. If you were shown a <strong>recovery key</strong> when you
+              made the agent, that is it, and it is not your sign-in wallet.
             </dd>
             <dt>The agent account</dt>
             <dd>
@@ -349,7 +359,8 @@ export function LookupClient() {
           </dl>
           <p>
             With the recovery key, <code>npx merrymen recover</code> sweeps the account to any wallet
-            you name. It runs on your machine and the key never leaves it. The key is never sent to our
+            you name. It runs on your machine and the key never leaves it. Keep the key until the
+            block explorer shows the account empty. The key is never sent to our
             servers, so if it is lost and the browser profile that created it is gone, nobody can
             recover the account — including us.
           </p>

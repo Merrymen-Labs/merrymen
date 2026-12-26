@@ -135,7 +135,7 @@ import { planReconstruction, reconstructionLines } from "./accounting-reconstruc
 import type { AccountPlan } from "./accounting-reconstruction";
 import { accountPreviewLines, previewRequested, rosterLines, runPreview } from "./accounting-preview";
 import { parseRepairOptions, repairLines, runRepair } from "./accounting-repair";
-import { accountingCommitRefusal, accountingHoldTenants, accountingTenantHeld, runAccountingReconstructionAtStartup } from "./accounting-maintenance";
+import { accountingCommitRefusal, accountingHoldTenants, accountingTenantHeld, alertsHeld, runAccountingReconstructionAtStartup } from "./accounting-maintenance";
 import type { ReceiptAttestationOptions, ReceiptAttestationReport } from "./receipt-attestation";
 import { attestReceipt, type TradedReceiptAttestationReport } from "./receipt-attestation-traded";
 import { assertNoPendingReceiptAttestation, ensureReceiptAttestationSchema } from "./receipt-attestation-state";
@@ -150,6 +150,8 @@ import {
   newTenantRouteOpen,
   newTenantsStartupLine,
   rolloutAdmitsWholeFleet,
+  rolloutAdmitted,
+  rolloutRunsAnyone,
   rolloutCounts,
   rolloutHeld,
   rolloutLine,
@@ -1218,8 +1220,9 @@ export function childEnv(tenant: string, opts: { tgGroupsOff?: boolean; flowBrok
    * THE ROLLOUT, REDUCED TO THIS TENANT'S OWN LEVEL (fleet-rollout.ts).
    *
    * The level is for the worker's admission gate (worker-admission.ts), which
-   * reads it once at boot: `observe` refuses every intent, `exits-only` every
-   * entry, `trade` nothing, and a hosted child without it reads as `observe`.
+   * reads it once at boot: `observe` refuses every intent, `paper` keeps every
+   * trade on the practice book, `exits-only` refuses every entry, `trade`
+   * nothing, and a hosted child without it reads as `observe`.
    * The rollout accepts exactly the levels that gate obeys
    * (WORKER_ENFORCED_LEVELS). Always set, and always set here,
    * overwriting anything the orchestrator's own env carried under that name:
@@ -6582,21 +6585,30 @@ let confirmKillDone = async (tenant: `0x${string}`, done: { perps: boolean; perp
   const url = process.env.DATABASE_URL;
   if (!url) return;
   try {
-    const to = await hostedRecipient(await makePgDb(url))(tenant);
-    if (!to) {
-      log(`${tenant}: Telegram kill done, but there is no linked owner chat to confirm it to`);
-      return;
-    }
-    // The Perps line only when this kill revoked a Perps grant: an owner with
-    // no Perps wallet is told nothing about one.
-    // A Perps-only kill names only that wallet; the owner bot remains the recipient.
-    const text = done.perpsHome ? KILL_DONE_PERPS_HOME_TEXT : done.perps ? `${KILL_DONE_TEXT}\n${KILL_DONE_PERPS_TEXT}` : KILL_DONE_TEXT;
-    const sent = await telegramSend()(to.botToken, to.chatId, text);
-    if (!sent.ok) log(`${tenant}: Telegram kill done, but the confirmation did not send — ${sent.reason ?? "unknown"}`);
+    const why = await answerKill(await hostedRecipient(await makePgDb(url))(tenant), done, telegramSend());
+    if (why) log(`${tenant}: Telegram kill done, but ${why}`);
   } catch (e) {
     log(`${tenant}: Telegram kill done, but the confirmation did not send — ${e instanceof Error ? e.message : String(e)}`);
   }
 };
+
+/**
+ * That answer, given who it goes to. Nobody, when no chat is linked or its owner
+ * has since removed it (owner-chat.ts). Resolves to why it was not sent, or null.
+ */
+export async function answerKill(
+  to: Awaited<ReturnType<ReturnType<typeof hostedRecipient>>>,
+  done: { perps: boolean; perpsHome?: boolean },
+  send: ReturnType<typeof telegramSend>,
+): Promise<string | null> {
+  if (!to || to.chatRemoved) return "there is no linked owner chat to confirm it to";
+  // The Perps line only when this kill revoked a Perps grant: an owner with
+  // no Perps wallet is told nothing about one.
+  // A Perps-only kill names only that wallet; the owner bot remains the recipient.
+  const text = done.perpsHome ? KILL_DONE_PERPS_HOME_TEXT : done.perps ? `${KILL_DONE_TEXT}\n${KILL_DONE_PERPS_TEXT}` : KILL_DONE_TEXT;
+  const sent = await send(to.botToken, to.chatId, text);
+  return sent.ok ? null : `the confirmation did not send — ${sent.reason ?? "unknown"}`;
+}
 
 /** Test seam: capture the confirmation instead of sending it. */
 export function setKillConfirmForTest(fn: (tenant: `0x${string}`, done?: { perps: boolean; perpsHome?: boolean }) => Promise<void>): void {
@@ -12740,6 +12752,24 @@ let groupChatKnobs: GroupChatEnv | null = null;
 /** The MCP background tick, built on the first reconcile pass (worker/src/mcp/background.ts). */
 let mcpBackground: (() => void) | null = null;
 
+/**
+ * WHOSE ALERTS THE CONNECTOR'S BACKGROUND PASS MAY CHECK, or null for everybody
+ * (the rollout says `all`, as always). Under a list, the tenants it admits less
+ * any the operator holds for another reason: the accounting hold keeps no
+ * worker either, and "no heartbeat for days" would be news of our own doing.
+ *
+ * Asked on every tick, so a tenant admitted this pass is in this pass's answer.
+ */
+function mcpAlertTenants(): ReadonlySet<string> | null {
+  const admitted = rolloutAdmitted(process.env, newTenantAdmissions);
+  return admitted === null ? null : new Set([...admitted].filter((tenant) => operatorHold(tenant) === null));
+}
+
+/** And whose it may not, whatever the rollout says (accounting-maintenance.ts alertsHeld), as it stands now. */
+function mcpAlertsHeld(): ReadonlySet<string> {
+  return alertsHeld(process.env, holders, (tenant) => children.has(tenant));
+}
+
 function startGroupChatPass(): void {
   if (groupChatInFlight || stopping) return;
   if (!groupChatKnobs) {
@@ -14015,9 +14045,10 @@ export async function runOrchestrator(): Promise<void> {
   // Railway, refuses here, before the halt, the volume or a lease is touched.
   const rollout = fleetRollout(process.env);
   // AND THE NEW-TENANT ROUTE'S LEVEL (fleet-rollout.ts rolloutNewTenants), on
-  // the same rule: unset or one of observe, exits-only, trade, and anything
-  // else refuses here. Accepted beside `none` and `all`, where it does
-  // nothing, so the emergency stop never needs it removed to boot.
+  // the same rule: unset or one of the levels the worker's gate obeys
+  // (ADMISSION_LEVELS), and anything else refuses here. Accepted beside `none`
+  // and `all`, where it does nothing, so the emergency stop never needs it
+  // removed to boot.
   rolloutNewTenants(process.env);
   // AND THE RESUME ADMISSION VARIABLES (ledger-resume.ts), on the same rule:
   // malformed refuses boot, never a guess at which tenants were meant.
@@ -14213,11 +14244,12 @@ export async function runOrchestrator(): Promise<void> {
       startFomoPass();
       // THE MCP SERVER'S BACKGROUND WORK (backtest jobs, alerts, retention).
       // Started, never awaited, like the room: nothing here is on the trading
-      // path, and each pass has its own budget and in-flight guard. Its jobs,
-      // alerts and retention run for every owner at once, held ones included,
-      // and send through their bots: only once the rollout admits the whole
-      // fleet (fleet-rollout.ts).
-      if (rolloutAdmitsWholeFleet()) (mcpBackground ??= makeMcpBackground({ shared: () => makePgDb(process.env.DATABASE_URL!), log, rpcUrl: process.env.MERRYMEN_RPC_MAINNET }))();
+      // path, and each pass has its own budget and in-flight guard. Backtests
+      // and retention are nobody's book and run for everyone; alerts read an
+      // agent's records and speak through its owner's bot, and are checked only
+      // for the tenants the rollout admits. With nobody admitted at all (`none`,
+      // or a value that cannot be read) nothing here runs either.
+      if (rolloutRunsAnyone()) (mcpBackground ??= makeMcpBackground({ shared: () => makePgDb(process.env.DATABASE_URL!), log, rpcUrl: process.env.MERRYMEN_RPC_MAINNET, alertsHeld: mcpAlertsHeld, alertTenants: mcpAlertTenants }))();
       // AFTER THE MIRROR HAS SETTLED, NOT AT STARTUP, and once.
       //
       // The mirror REPLACES positions per agent, so between a child restarting

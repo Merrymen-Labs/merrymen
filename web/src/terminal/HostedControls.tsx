@@ -10,6 +10,7 @@ import { PrivySignIn } from "@/terminal/PrivySignIn";
 import { announceSignedIn } from "@/lib/resign-anchor";
 import { privyEnabled } from "@/lib/privy-client";
 import { blockerAdvice } from "@/lib/live-blocker";
+import { realTradingHeld } from "@/lib/live-trading-words";
 import { ENERGY, RISK_LEVELS, RISK_PROFILES, levelOf, type EnergyStatus, type RiskLevel } from "@merrymen/core";
 import { count, usd } from "@/lib/format";
 import { energyRemedies, energyView } from "./energy-view";
@@ -162,14 +163,14 @@ export function FundingPanel({mode,account,onClose}:{mode:"deposit"|"withdraw";a
       const after = !held && advice?.funding ? <p className="fund-blocker" role="status">{advice.say}</p> : null;
       return <>
         {first}
-        <p className="fund-lead">Add dollars (USDG) to your merryman&apos;s account: send USDG, or convert ETH or SOL on the way in. You can withdraw any time.</p>
+        <p className="fund-lead">Add dollars (USDG) to your merryman&apos;s account: send USDG, or convert ETH or SOL on the way in. You can withdraw any time; that needs a little ETH in the account for the network fee.</p>
         {/* The address, its QR code and copy button, and the network warning
             are the Send USDG way, which is what shows first. ETH and SOL
             price through Relay and are signed on relay.link (DepositWays). */}
         <DepositWays agent={grant.smartAccount} chainId={grant.chainId} balances={account.status.balances}
           gasSponsored={account.status.gasSponsored} ownerAddress={account.session.address}/>
         {after}
-        {!held && <EnergyFunding energy={account.status.energy} chainId={grant.chainId}/>}
+        {!held && <EnergyFunding energy={account.status.energy} chainId={grant.chainId} liveHeld={realTradingHeld(account.status.liveBlocker)}/>}
       </>;
     })()}
     <details className="fund-more"><summary>More ways to add money</summary>{!pausedRecovery(account.status.recovery) && <GloamFunding address={grant.smartAccount} chainId={grant.chainId}/>}<a className="flow-secondary" href="/grant">Wallet setup and funding details</a></details>
@@ -194,7 +195,7 @@ export function FundingPanel({mode,account,onClose}:{mode:"deposit"|"withdraw";a
  * the reported UTC day (energyView): nothing is said about a limit that limits
  * nothing, and an unread balance is said to be unread — never 0.
  */
-function EnergyFunding({energy,chainId}:{energy:EnergyStatus|null|undefined;chainId:number}) {
+function EnergyFunding({energy,chainId,liveHeld}:{energy:EnergyStatus|null|undefined;chainId:number;/** Merrymen holds real trading back for this agent: the Live switch would not open the purchase. */liveHeld:boolean}) {
   const view=energyView(energy,Date.now()/1000);
   if(view.kind==="none") return null;
   const remedies=energyRemedies(energy,chainId);
@@ -216,7 +217,7 @@ function EnergyFunding({energy,chainId}:{energy:EnergyStatus|null|undefined;chai
     : remedies.usdg==="ready"
       ? "Send $MERRYMEN on Robinhood Chain to this same address, or send USDG here and ask your agent in chat to get its $MERRYMEN — you confirm the amount first."
       : remedies.usdg==="paper"
-        ? "Send $MERRYMEN on Robinhood Chain to this same address. Your agent is in Paper mode, so it won't spend real USDG on it — turn on Live trading first if you'd rather it got them itself."
+        ? `Send $MERRYMEN on Robinhood Chain to this same address. Your agent is in Paper mode, so it won't spend real USDG on it${liveHeld ? "" : " — turn on Live trading first if you'd rather it got them itself"}.`
         : remedies.usdg==="resign"
           ? "Send $MERRYMEN on Robinhood Chain to this same address, or send USDG here, renew your agent's permission (revocation requires network fees — its current key can't buy it), then ask it in chat to get its $MERRYMEN."
           : "Send $MERRYMEN on Robinhood Chain to this same address.";
@@ -233,9 +234,10 @@ function EnergyFunding({energy,chainId}:{energy:EnergyStatus|null|undefined;chai
  * settings dials that follow from it.
  *
  * THE TWO CAPS BELOW ARE NOT AMONG THEM, and the panel says so rather than
- * quietly stopping at the boundary. `perTradeUsdg` and `dailyUsdg` live in the
- * signature and are enforced on-chain; no settings write can move them, which
- * is exactly why they are the limits worth having.
+ * quietly stopping at the boundary. `perTradeUsdg` and `dailyUsdg` belong to the
+ * permission the owner signs: the account contract checks the first on every buy
+ * and the worker counts the second. No settings write can move either, which is
+ * exactly why they are the limits worth having.
  */
 function RiskBar({ onDone }: { onDone: () => void }) {
   const [current, setCurrent] = useState<RiskLevel | null>(null);
@@ -302,8 +304,8 @@ function RiskBar({ onDone }: { onDone: () => void }) {
       {error && <p className="risk-note" role="alert">{error}</p>}
       {/* NAMED, NOT WRITTEN. See risk-level.ts. */}
       <p className="risk-note">
-        This sets how I size and when I sell. The two caps below are sealed into my key and only a
-        new signature can change them.
+        This sets how I size and when I sell. It does not change the two limits below. Your account
+        contract checks the size of each buy; Merrymen&apos;s software counts the day.
       </p>
     </div>
   );
@@ -311,7 +313,7 @@ function RiskBar({ onDone }: { onDone: () => void }) {
 
 export function LimitsPanel({account,onClose}:{account:AccountState|null;onClose:()=>void}) {
   const caps=account?.status.grant?.caps;
-  return <section className="hosted-entry money-flow"><header className="flow-top"><h2>Trading limits</h2><button aria-label="Close limits" onClick={onClose}><X size={18}/></button></header><RiskBar onDone={()=>{}}/><dl className="fund-breakdown"><div><dt>Per trade</dt><dd>{caps ? usd(caps.perTradeUsdg) : "—"}</dd></div><div><dt>Per day</dt><dd>{caps ? usd(caps.dailyUsdg) : "—"}</dd></div></dl><p>Changing these limits requires a new signature for your agent’s trading permission.</p><a className="flow-primary" href="/grant">Edit signed limits</a><a className="flow-secondary" href="/settings">Strategy and account settings</a></section>;
+  return <section className="hosted-entry money-flow"><header className="flow-top"><h2>Trading limits</h2><button aria-label="Close limits" onClick={onClose}><X size={18}/></button></header><RiskBar onDone={()=>{}}/><dl className="fund-breakdown"><div><dt>Per trade</dt><dd>{caps ? usd(caps.perTradeUsdg) : "—"}</dd></div><div><dt>Per day</dt><dd>{caps ? usd(caps.dailyUsdg) : "—"}</dd></div></dl><p>Changing these limits takes a new signature and a small network fee in ETH, and trading stops until it is done.</p><a className="flow-primary" href="/grant">Edit signed limits</a><a className="flow-secondary" href="/settings">Strategy and account settings</a></section>;
 }
 
 /** Try again — and, while that retry is running, a button that says so and cannot be pressed twice. */

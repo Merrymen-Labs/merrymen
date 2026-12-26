@@ -598,23 +598,23 @@ describe("startup", () => {
   };
 
   it("refuses a malformed value before either entry path", async () => {
-    for (const value of ["halt", "", "NONE", `${address(1)}:paper`, `${address(1)}:trade,`]) {
+    for (const value of ["halt", "", "NONE", `${address(1)}:practice`, `${address(1)}:trade,`]) {
       assert.match((await boot(value))!, /MERRYMEN_FLEET_ROLLOUT .*refusing to start rather than guess/, value);
     }
   });
 
-  it("accepts observe and exits-only, now that the worker's admission gate obeys them", async () => {
+  it("accepts observe, paper and exits-only, now that the worker's admission gate obeys them", async () => {
     // Past the rollout, to the next refusal in line: the failure-only reporter
     // starts no tenant, so a value that names some is refused there — which
     // is only reached once the value itself has been read and accepted.
-    for (const level of ["observe", "exits-only"]) {
+    for (const level of ["observe", "paper", "exits-only"]) {
       assert.match((await boot(`${address(1)}:${level}`))!, /names tenants to start, and MERRYMEN_FLEET_RECOVERY_REPORT_ONLY=1 starts none/, level);
     }
   });
 
   it("still refuses a level outside the grammar, whatever its spelling", async () => {
-    for (const level of ["held", "Observe", "exits_only", "paper"]) {
-      assert.match((await boot(`${address(1)}:${level}`))!, /MERRYMEN_FLEET_ROLLOUT entry 1 is not none, all or 0x<40 hex>:observe\|exits-only\|trade/, level);
+    for (const level of ["held", "Observe", "exits_only", "Paper", "practice"]) {
+      assert.match((await boot(`${address(1)}:${level}`))!, /MERRYMEN_FLEET_ROLLOUT entry 1 is not none, all or 0x<40 hex>:observe\|paper\|exits-only\|trade/, level);
     }
   });
 
@@ -647,6 +647,18 @@ describe("the fleet-wide writers", () => {
     const backfill = body("async function runHolderClaimsBackfill(");
     const gate = backfill.indexOf("if (!rolloutAdmitsWholeFleet()) return;");
     assert.ok(gate > 0 && gate < backfill.indexOf("acquireTenantLease(HOLDER_BACKFILL_LEASE)"), "before it takes its lease");
-    assert.match(body("export async function runOrchestrator("), /if \(rolloutAdmitsWholeFleet\(\)\) \(mcpBackground \?\?= makeMcpBackground\(/);
+  });
+
+  it("the connector's background work writes nobody's book: it runs under a list too, and its alerts ask who is admitted and who is held", () => {
+    const src = readFileSync(new URL("./orchestrator.ts", import.meta.url), "utf8");
+    const body = (sig: string) => src.slice(src.indexOf(sig), src.indexOf("\n}\n", src.indexOf(sig)));
+    const at = src.indexOf("(mcpBackground ??= makeMcpBackground(");
+    const line = src.slice(src.lastIndexOf("\n", at) + 1, src.indexOf("\n", at));
+    assert.match(line, /^ *if \(rolloutRunsAnyone\(\)\) \(mcpBackground \?\?= makeMcpBackground\(\{.*alertsHeld: mcpAlertsHeld, alertTenants: mcpAlertTenants \}\)\)\(\);$/);
+    const who = body("function mcpAlertTenants(");
+    assert.match(who, /rolloutAdmitted\(process\.env, newTenantAdmissions\)/, "read as it stands now, not once");
+    assert.match(who, /operatorHold\(tenant\) === null/);
+    // `all` is said as null, which cannot leave anyone out: the holds are asked beside it, each time (accounting-maintenance.test.ts).
+    assert.match(body("function mcpAlertsHeld("), /return alertsHeld\(process\.env, holders, \(tenant\) => children\.has\(tenant\)\);/);
   });
 });

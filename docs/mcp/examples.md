@@ -27,7 +27,10 @@ checklist, each with the observed value, the threshold and when it was
 recorded:
 
 - permission (signed? expired?), worker liveness (heartbeat age vs
-  max(180 s, 2 × tick + 90 s)), live rail (e.g. `no-gas`, `live-not-enabled`),
+  max(180 s, 2 × tick + 90 s)), live rail (e.g. `no-gas`, `live-not-enabled`,
+  and Merrymen's own holds, which nothing on the owner's side lifts:
+  `real-trading-not-open`, `rollout-hold` for an agent whose every order is held
+  back, `sells-only` for one that may sell but not buy),
   funding, settings consent (live trading off, paper off, launch buying off),
   pause, market data, provider failures, model holds (a deliberate HOLD is not
   a fault), policy refusals by rule (e.g. `daily-cap`), quote failures (e.g.

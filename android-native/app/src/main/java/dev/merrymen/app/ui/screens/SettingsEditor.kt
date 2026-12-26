@@ -74,6 +74,7 @@ import dev.merrymen.app.net.secretStatus
 import dev.merrymen.app.ui.HOUSE_AGENT_NAME
 import dev.merrymen.app.ui.LIVE_OFF_UNIT
 import dev.merrymen.app.ui.LIVE_ON_UNIT
+import dev.merrymen.app.ui.LiveHold
 import dev.merrymen.app.ui.PUBLIC_BOOK_OFF
 import dev.merrymen.app.ui.PUBLIC_BOOK_ON
 import dev.merrymen.app.ui.SETTINGS_INTEGERS
@@ -324,8 +325,9 @@ private fun assetModeHint(mode: String): String = when (mode) {
  * Every control reads [SettingsShown] (the edit, else the stored value, else
  * the default) and writes through [onDraft], so the only thing a save can send
  * is what a control put there. [keys] is the masked-key status from the same
- * read, and [hosted] the session route's
- * word on whether this is the hosted service.
+ * read, [hosted] the session route's word on whether this is the hosted
+ * service, and [liveHold] what Merrymen itself holds back for
+ * this agent, which changes what the Live box may say.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -333,6 +335,7 @@ fun SettingsForm(
   env: SettingsEnvelope,
   keys: SettingsKeys?,
   hosted: Boolean?,
+  liveHold: LiveHold?,
   draft: SettingsDraft,
   onDraft: (SettingsDraft) -> kotlin.Unit,
   circleLocked: Set<String>,
@@ -349,7 +352,7 @@ fun SettingsForm(
     // below it.
     SectionHeading("Trading mode")
     FieldGrid {
-      LiveTradingField(shown) { onDraft(draft.setBool(LIVE.key, it)) }
+      LiveTradingField(shown, liveHold) { onDraft(draft.setBool(LIVE.key, it)) }
       CheckField(PAPER, shown.bool(PAPER.key), setBool(PAPER.key))
     }
 
@@ -582,20 +585,20 @@ private fun customTokenSymbols(env: SettingsEnvelope, draft: SettingsDraft): Lis
 /**
  * THE LIVE TRADING SWITCH AND EVERY SENTENCE THAT COMES WITH IT.
  *
- * The state read-out and the hint are the web's (Settings.tsx:585-608), and
- * the two warnings are drawn from [liveTradingNote] the moment the box stops
- * matching what is saved — so there is no way to tick it on without "This
- * spends real money." on screen beneath it, and no way to tick it off without
- * the one about real positions left unmanaged. Both are said BEFORE the save,
- * the last moment either can still help.
+ * The state read-out and the hint are the web's (live-trading-words.ts), and
+ * the warnings are drawn from [liveTradingNote] the moment the box stops
+ * matching what is saved — so there is no way to tick it on without being told
+ * beneath it that this is real money, now or from the day Merrymen lifts its own
+ * hold, and no way to tick it off without the one about real positions left
+ * unmanaged. Each is said BEFORE the save, the last moment it can still help.
  */
 @Composable
-private fun LiveTradingField(shown: SettingsShown, onChange: (Boolean) -> kotlin.Unit) {
+private fun LiveTradingField(shown: SettingsShown, hold: LiveHold?, onChange: (Boolean) -> kotlin.Unit) {
   val on = shown.bool(LIVE.key)
-  val readout = liveTradingReadout(on)
+  val readout = liveTradingReadout(on, hold, practises = shown.bool(PAPER.key))
   Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
     CheckField(LIVE.copy(on = readout.unit, off = readout.unit, help = readout.hint), on, onChange)
-    liveTradingNote(shown)?.let { note ->
+    liveTradingNote(shown, hold)?.let { note ->
       Text(
         text = buildAnnotatedString {
           withStyle(SpanStyle(fontFamily = sans(12.sp, FontWeight.W600), fontWeight = FontWeight.W600, color = MerryColors.tx)) {
@@ -671,15 +674,15 @@ private fun TrencherCard(
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Text("Trencher mode · fast memecoin setup", style = LabelStyle, color = MerryColors.tx)
     Hint(
-      "Your Merryman tracks active memecoin pools with at least \$100,000 in daily volume, 20 distinct buyers, " +
-        "recent activity and both buys and sells. Brain reviews eligible coins in the background about once a " +
-        "minute; execution and exit checks run every 15 seconds. New buys need a fresh Brain approval. Brain can " +
-        "also sell early. The fast profile attempts exits at −10%, +20%, or after 30 minutes, even while Brain is " +
-        "unavailable. Liquidity loss can trigger an earlier exit.",
+      "While your Merryman is running, it tracks active memecoin pools with at least \$100,000 traded in a day or " +
+        "\$25,000 in the last hour, 20 distinct buyers, recent activity and both buys and sells. Coins your Fomo " +
+        "follow brings in can be smaller. Brain reviews one eligible coin at a time in the background; execution and exit checks run every 15 seconds. New buys need a fresh " +
+        "Brain approval. Brain can also sell early. The fast profile attempts exits at −10%, +20%, or after 30 " +
+        "minutes, even while Brain is unavailable. Liquidity loss can trigger an earlier exit.",
     )
     Hint(
-      "Entries remain \$5, subject to your budget and signed limits. Only discovered, priced pools that pass the " +
-        "liquidity, age and valuation checks qualify. With Autonomous Trencher permission, it finds verified pool " +
+      "Entries are \$2.50 with fast exits on and \$5 with them off, subject to your budget and signed limits. " +
+        "Only discovered, priced pools that pass the liquidity, age and valuation checks qualify. With Autonomous Trencher permission, it finds verified pool " +
         "tokens itself; no custom-token list is required. Existing positions remain monitored for exits.",
     )
     SmallButton("Prepare Trencher mode") {
@@ -737,8 +740,8 @@ private fun OfficialCoinsField(env: SettingsEnvelope, shown: SettingsShown, onCh
       on = unit,
       off = unit,
       help = "$lead around the clock, so your agent keeps working when the stock market is shut. Your caps, " +
-        "budgets and trading permissions still apply — and a coin listed after you signed needs a free re-sign " +
-        "at /grant before your key can touch it.",
+        "budgets and trading permissions still apply — and a coin listed after you signed needs renewal at /grant " +
+        "before your key can touch it. Revocation requires network fees.",
     ),
     on,
     onChange,

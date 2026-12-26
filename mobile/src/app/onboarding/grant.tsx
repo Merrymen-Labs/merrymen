@@ -19,11 +19,12 @@ import { C } from "@/ui/tokens";
 /**
  * The permission wall — what the agent will be allowed to do, before it can.
  *
- * This screen's job is comprehension, not decoration. The caps below are not
- * settings the app enforces politely; once signed they are conditions inside the
- * account contract, and a fully compromised agent still cannot exceed them. That
- * is the entire product, so the screen says it in plain words rather than showing
- * five sliders and hoping.
+ * This screen's job is comprehension, not decoration. Once signed, the size of
+ * each buy, what may be traded and the end date are conditions inside the account
+ * contract, and a fully compromised agent still cannot exceed them. The daily
+ * total, the trades per day and the loss stop are counted by the worker, and a
+ * compromised one could ignore them. So the screen says which is which in plain
+ * words rather than showing five sliders and hoping.
  *
  * Presets and values are the same three the dashboard offers, so a person who set
  * up on desktop sees the same choices here. (The web form opens on the scout and
@@ -154,10 +155,11 @@ export default function Grant() {
     <ScrollView style={styles.root} contentContainerStyle={[styles.content, { paddingTop: topPad, paddingBottom: bottomPad }]}>
       <Text style={styles.h1}>The permission wall</Text>
       <Text style={styles.lede}>
-        You&apos;re about to give your agent a key that can trade — and only trade, inside these limits. They
-        live in the account contract on-chain, not in this app: a compromised agent can trade inside the
-        wall, but it can&apos;t sign anything in your name, can&apos;t send your funds to an address you
-        didn&apos;t register, and can&apos;t touch your ETH.
+        You&apos;re about to give your agent a key that can trade, and only trade. Your account contract
+        checks the size of each buy, what it may trade and the end date. Merrymen&apos;s software counts the
+        day, the number of trades and the loss stop. A compromised agent could ignore those counts, but it
+        can&apos;t sign anything in your name, can&apos;t send your funds to an address you didn&apos;t
+        register, and can&apos;t send your ETH away, only spend it on network fees.
       </Text>
 
       <Text style={styles.section}>temperament</Text>
@@ -179,8 +181,8 @@ export default function Grant() {
         <Cap label="most per trade" value={`${caps.perTradeUsdg} USDG`} />
         <Cap label="most per day" value={`${caps.dailyUsdg} USDG`} />
         <Cap label="trades per day" value={`${caps.maxOpsPerDay}`} />
-        <Cap label="renews every" value={`${caps.expiryDays} days`} />
-        <Cap label="stops out at" value={`−${caps.maxDrawdownPct}% drawdown`} last />
+        <Cap label="lasts" value={`${caps.expiryDays} days`} />
+        <Cap label="stops buying at" value={`−${caps.maxDrawdownPct}% drawdown`} last />
       </View>
 
       <Text style={styles.section}>what it may trade</Text>
@@ -222,8 +224,8 @@ export default function Grant() {
             {signed}
           </Text>
           <Text style={styles.doneText}>
-            Send USDG and a little ETH for gas here, and your agent can start inside the limits above. Your
-            recovery phrase never left this phone.
+            This permission is saved on this phone only, and the app cannot hand it to an agent yet, so money
+            sent here will not be traded. Your recovery phrase never left this phone.
           </Text>
 
           <Pressable style={styles.fundBtn} onPress={fundNow}>

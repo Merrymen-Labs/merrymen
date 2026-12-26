@@ -44,7 +44,8 @@ import { TRADEABLE_CHAIN_ID } from "./preflight";
  */
 export type { RefuseRule } from "../../packages/core/src/autonomy";
 export { liveBlockerText } from "../../packages/core/src/autonomy";
-import { liveBlockerText, type RefuseRule } from "../../packages/core/src/autonomy";
+import { isOwnerActionRule, liveBlockerText, type RefuseRule } from "../../packages/core/src/autonomy";
+import type { AdmissionLevel } from "./worker-admission";
 import type { PerpExposure } from "../../packages/core/src/perps";
 
 export type ExecMode =
@@ -95,13 +96,47 @@ export function publishedMode(v: ExecMode): PublishedMode {
   }
 }
 
+/**
+ * What the row says is in the way, once the tenant's admission level is known.
+ * Null means trading for real, buys and sells — never "we did not check".
+ *
+ * THE RAIL CANNOT SEE THE LEVEL. At `observe` every leg may be ready, or the
+ * owner may only be practising, and still nothing starts: each order is refused
+ * at the gate (worker-admission.ts). The row then said "live", or "practising by
+ * choice" with a button to start live trading, for an agent whose every order,
+ * pretend ones too, was being turned back.
+ *
+ * WHAT ONLY A SIGNATURE CLEARS STAYS AHEAD of the hold: it is still true and
+ * still needed the day the hold is lifted. Money and the Live trading switch do
+ * not. Nothing here can use either while the hold stands, so an owner sent to
+ * add funds or to turn Live trading on would have been misled.
+ */
+export function publishedBlocker(v: ExecMode, level: AdmissionLevel): RefuseRule | null {
+  const rule = v.mode === "live" ? null : v.rule;
+  if (level === "observe" && !isOwnerActionRule(rule)) return "rollout-hold";
+  if (level === "exits-only" && v.mode === "live") return "sells-only";
+  return rule;
+}
+
+/** The feed's line for an agent that trades for real and may only sell (the `exits-only` level). */
+export const SELLS_ONLY_NOTICE =
+  "trading for real, sells only: Merrymen has not opened buying for this agent yet — that is ours to do, so there is nothing for you to sign or send";
+
 /** The refusal's fill claim must come from the same verdict as execution. */
 export function executionBlockerNotice(v: ExecMode): string {
   if (v.mode === "live") return "trading for real — every leg of the live rail is available";
+  const held = v.rule === "real-trading-not-open" || v.rule === "rollout-hold";
   return `NOT trading for real yet: ${liveBlockerText(v.rule)}. ` +
     (v.mode === "paper"
-      ? "Fills below are simulated at live prices until that is fixed."
-      : "No real orders or simulated fills are being placed while this is blocked.");
+      // "Fixed" is the word for a fault, and the operator's hold is not one. No
+      // "until then" either: opening real trading ends the practising only for
+      // an owner who has turned Live trading on.
+      ? `Fills below are simulated at live prices${held ? "" : " until that is fixed"}.`
+      : "No real orders or simulated fills are being placed while this is blocked.") +
+    // WHAT OPENING IT WILL NOT DO, to an owner whose Live trading is off. Told
+    // only that Merrymen is about to open real trading, they could take it that
+    // their money starts moving that day.
+    (held && v.wouldBlockLive === "live-not-enabled" ? " Live trading itself stays off until you turn it on." : "");
 }
 
 export interface ExecInputs {
@@ -119,6 +154,19 @@ export interface ExecInputs {
    * only a read zero counts.
    */
   cashUsdg: bigint | null;
+  /**
+   * Does the account hold anything beside that cash: shares, coins, or money in
+   * the savings vault?
+   *
+   * INVESTED IS NOT UNFUNDED. An agent that has just put its last USDG to work
+   * reads zero and is exactly as it should be. Without this it was moved to
+   * practice at that moment, and the take-profit, the stop and the way back out
+   * of the vault went with it, while pretend fills covered for them.
+   *
+   * It lifts the empty wallet and nothing else: no signer, no gas, a dead chain
+   * and a missing consent stop real trading as before. Absent means nothing held.
+   */
+  holdsAssets?: boolean;
   /**
    * Does the signature seal a policy contract with no bytecode on this chain?
    *
@@ -237,6 +285,20 @@ export interface ExecInputs {
    * everybody for it to expose.
    */
   enforceLiveIntent?: boolean;
+  /**
+   * HAS THE OPERATOR KEPT THIS AGENT ON PRETEND MONEY? True at the worker's
+   * `paper` admission level and nowhere else (worker-admission.ts, index.ts).
+   *
+   * ONLY EVER RESTRICTS, like every operator switch in this file: true takes
+   * the live rail away, false or absent changes nothing. It is not consent and
+   * cannot stand in for it, so it can move no agent TOWARDS real money.
+   *
+   * A TERM OF THE RAIL, NOT A CHECK BESIDE IT. The tick values its book, reports
+   * its mode and picks its fill from this one answer. A hold asked for only at
+   * the order gate would leave the tick valuing a real account whose every
+   * order is simulated, which is the disagreement this file was written to end.
+   */
+  realMoneyHeld?: boolean;
 }
 
 /**
@@ -251,7 +313,7 @@ const consented = (a: ExecInputs): boolean =>
 
 /** Could this agent put a real order on-chain right now? */
 export function canTradeForReal(a: ExecInputs): boolean {
-  const readAsBroke = a.cashUsdg !== null && a.cashUsdg === 0n;
+  const readAsBroke = a.cashUsdg !== null && a.cashUsdg === 0n && !a.holdsAssets;
   // GAS IS A LEG, and it was the one missing.
   //
   // An operation that cannot pay its fee never reaches the chain, so an account
@@ -271,10 +333,12 @@ export function canTradeForReal(a: ExecInputs): boolean {
   // observed", and unknown is not unfunded.
   const readAsGasless = !a.gasSponsored && a.gasWei !== null && a.gasWei === 0n;
   return (
-    // CONSENT FIRST, and first for a reason: it is the only term whose absence
-    // is not a defect. Everything below is something we could fix or the owner
-    // could fund; this one we must be given.
+    // CONSENT AND THE OPERATOR'S HOLD, ahead of the rest because neither is a
+    // defect. Everything below is something we could fix or the owner could
+    // fund; consent we must be given, and no deposit, signature or bundler key
+    // opens real trading for an agent the service runs on pretend money.
     consented(a) &&
+    !a.realMoneyHeld &&
     a.armed &&
     a.executor &&
     a.chainId === TRADEABLE_CHAIN_ID &&
@@ -299,6 +363,30 @@ export function execModeOf(a: ExecInputs): ExecMode {
   if (!a.armed) return { mode: "refuse", rule: "not-armed" };
 
   if (canTradeForReal(a)) return { mode: "live" };
+
+  /**
+   * HELD ON PRETEND MONEY, AND SAID BEFORE THE OWNER'S OWN CHOICE.
+   *
+   * Every surface hangs a remedy on the rule, and the remedy for
+   * `live-not-enabled` is a "Start live trading" button. While the service holds
+   * real trading back that button leads nowhere: an owner who presses it, reads
+   * the real-money warning and saves is then told that Merrymen has not opened
+   * real trading. So the hold is what they are told from the start, whichever
+   * way their switch is.
+   *
+   * It changes the reason and never the mode: a held agent practises when its
+   * owner allows practice and does nothing when they do not, consent or no
+   * consent. What would still be in the way is measured with the hold lifted,
+   * so an owner who never turned Live trading on reads as exactly that.
+   *
+   * It is NOT today's problem, a too-wide wall included: no real operation will
+   * be signed while the hold stands, so these fills imply nothing about one.
+   */
+  if (a.realMoneyHeld) {
+    const probe = { ...a, realMoneyHeld: false };
+    const wouldBlockLive = canTradeForReal(probe) ? null : liveBlocker(probe);
+    return { mode: a.paperTradingEnabled ? "paper" : "refuse", rule: "real-trading-not-open", wouldBlockLive };
+  }
 
   /**
    * PAPER BY CHOICE IS NOT PAPER BY FAILURE, and until now the product could
@@ -362,7 +450,11 @@ export function execModeOf(a: ExecInputs): ExecMode {
  */
 export function liveBlocker(a: ExecInputs): RefuseRule {
   if (!a.armed) return "not-armed";
-  // NOT A FAULT, AND THAT IS WHY IT IS SECOND. Every other answer here names
+  // THE SERVICE'S OWN HOLD, AHEAD OF CONSENT AND OF EVERY FAULT. While it
+  // stands, turning Live trading on, signing, funding and switching chain all
+  // change nothing, so an owner sent to do any of them has been misled.
+  if (a.realMoneyHeld) return "real-trading-not-open";
+  // NOT A FAULT, AND THAT IS WHY IT COMES NEXT. Every answer below names
   // something broken; this one names something never asked for. Reporting a
   // fault ahead of it would send an owner to repair machinery they had no
   // intention of using — which is precisely the loop that made a practising

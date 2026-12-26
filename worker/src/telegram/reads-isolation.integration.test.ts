@@ -136,6 +136,37 @@ describe("telegram reads — one tenant never sees another's ledger", () => {
   });
 });
 
+describe("/why for an agent that has not traded", () => {
+  const CAROL = "0x00000000000000000000000000000000000ca401";
+  const why = (rule: string | null) => {
+    const db = new DatabaseSync(homePaths.db());
+    db.prepare("INSERT OR IGNORE INTO agents(smart_account,owner_address,session_key_address,chain_id,caps,granted_at,expires_at,epoch) VALUES (?,'o','s',4663,'{}',0,9999999999,1)").run(CAROL);
+    db.prepare("UPDATE agents SET live_blocker = ? WHERE smart_account = ?").run(rule, CAROL);
+    db.close();
+    return readWhyEvidence(CAROL);
+  };
+
+  it("says why, and where to fix it when there is something of the owner's to fix", () => {
+    const { text, hasTrade } = why("no-gas");
+    assert.equal(hasTrade, false);
+    assert.match(text, /I haven't made a trade yet — but I know why\./);
+    assert.match(text, /no ETH/);
+    assert.match(text, /Fix it at <b>.+<\/b> — the banner on your agent says which button\.$/);
+  });
+
+  it("sends nobody to look for a button when it is Merrymen's own hold", () => {
+    for (const rule of ["rollout-hold", "sells-only", "real-trading-not-open", "no-executor"]) {
+      const { text } = why(rule);
+      assert.match(text, /but I know why\.\n\n• \S/, rule);
+      assert.doesNotMatch(text, /Fix it|button/, rule);
+    }
+  });
+
+  it("and says nothing it does not know", () => {
+    assert.equal(why(null).text, "🧾 I haven't made a trade yet — nothing to explain.");
+  });
+});
+
 /**
  * THE DAILY REPORT IS ALSO POSTED IN PUBLIC.
  *

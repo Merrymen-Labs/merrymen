@@ -46,7 +46,7 @@ async function withNotifier(
     bodies: Array<Record<string, unknown>>;
     prompts: string[];
   }) => Promise<void>,
-  options: { agentId?: string | null; immediate?: boolean; narrate?: boolean; tailNotices?: NotifierDeps["tailNotices"]; notify?: boolean; ownerId?: number | null } = {},
+  options: { agentId?: string | null; immediate?: boolean; narrate?: boolean; tailNotices?: NotifierDeps["tailNotices"]; notify?: boolean; ownerId?: number | null; allowlist?: number[] } = {},
 ): Promise<void> {
   const home = mkdtempSync(path.join(tmpdir(), "merrymen-notifier-digest-"));
   const priorHome = process.env.MERRYMEN_HOME;
@@ -80,6 +80,7 @@ async function withNotifier(
   }) as typeof fetch;
   const cfg = {
     telegramEnabled: true, telegramBotToken: "123:TEST", telegramNotifyEnabled: options.notify ?? true,
+    telegramAllowlist: options.allowlist ?? [NOTIFY_OWNER],
     telegramNotifyEveryMin: options.immediate ? 0 : NOTIFY_PERIOD_MIN, telegramDigestHour: 99, tickSeconds: 60,
     customTokens: [], telegramPcControlEnabled: false, telegramCapabilities: [],
     ...(options.narrate ? { llmProvider: "custom", llmApiKey: "TEST-KEY", llmBaseUrl: "https://model.test/v1", llmProviderModel: "test" } : {}),
@@ -536,6 +537,17 @@ test("the message names BOTH places the cap can live, and says nothing is broken
   assert.match(body, /[Nn]othing is broken/, "an agent behaving correctly must not read as a fault");
   assert.match(body, /renewal revokes old permissions and requires network fees/, "the owner must know renewal includes a paid on-chain revocation");
   assert.doesNotMatch(body, /\bfree\b|nothing moves/i);
+  assert.doesNotMatch(body, /\blive\b/, "not on paper does not prove it is live");
+});
+
+test("a sponsored account low on ETH is told both things it still pays for: a renewal and the way out", () => {
+  const msg = NOTIFIER.slice(NOTIFIER.indexOf('"withdrawal-gas"'));
+  const body = msg.slice(0, msg.indexOf("`,\n        );")).replace(/` \+\s+`/g, "");
+  assert.match(body, /The network fee on every trade is sponsored, so this does not stop it trading\./);
+  assert.match(
+    body,
+    /Renewing or changing its permission, and moving money back <b>out<\/b> to your own wallet, still pay their own way and need a little ETH in the account/,
+  );
 });
 
 test("the ceiling reported is the one that BINDS, not whichever is handier", () => {
@@ -781,8 +793,8 @@ test("a tail notice whose claim fails is not sent, and stops the rest", async ()
   assert.equal(asked, 1);
 });
 
-test("with notifications off, or no linked owner, tail notices are never even asked for", async () => {
-  for (const options of [{ notify: false }, { ownerId: null }]) {
+test("with notifications off, no linked owner, or the owner's chat removed in Settings, nothing is sent and tail notices are never even asked for", async () => {
+  for (const options of [{ notify: false }, { ownerId: null }, { allowlist: [NOTIFY_OWNER + 1] }, { allowlist: [] }]) {
     let asked = 0;
     await withNotifier(async (h) => {
       await h.start();

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { GAS_FLOOR_USDG, preflight, rank, verdict, type PreflightInput } from "./preflight";
 import { STOCK_TOKENS } from "../../packages/core/src/index";
+import { steadyBasketTick } from "./strategies/steady-basket";
 
 const NOW = 1_800_000_000;
 const ACCOUNT = "0x00000000000000000000000000000000000000a1";
@@ -16,6 +17,7 @@ function ready(over: Partial<PreflightInput> = {}): PreflightInput {
       expiresAt: NOW + 10 * 86_400,
       grantFeatures: ["transfer", "tradeable-v2", "multihop"],
     } as never,
+    liveOn: true,
     nowSec: NOW,
     usdg: 500,
     ethWei: 10n ** 16n, // 0.01 ETH
@@ -46,6 +48,14 @@ describe("preflight — the things that stop a trade", () => {
     // answer to a different question.
     const input = ready({ settings: { basketSymbols: ["QQQ"], buyPerTickUsdg: 50 }, bundlerReachable: null });
     assert.ok(idsAt(input, "blocker").includes("bundler"));
+  });
+
+  it("Live trading off is a BLOCKER: everything else can be right and no real order goes out", () => {
+    const off = preflight(ready({ liveOn: false }));
+    assert.equal(verdict(off).ready, false);
+    assert.deepEqual(off.filter((c) => c.level === "blocker").map((c) => c.id), ["live-switch"]);
+    // It is said before a missing permission is, because that check returns early.
+    assert.ok(idsAt(ready({ liveOn: false, grant: null }), "blocker").includes("live-switch"));
   });
 
   it("a bundler that doesn't answer is a blocker even though the key is present", () => {
@@ -148,8 +158,65 @@ describe("preflight — the things that make a trade pointless", () => {
     assert.match(sweep.detail!, /daily spend cap/);
   });
 
+  it("DOES NOT SAY A SMALL BALANCE WILL WAIT: the strategy a new install runs spends it on the first tick", () => {
+    const U = (n: number) => BigInt(Math.round(n * 1e6));
+    const legs = ["NVDA", "TSLA", "QQQ"].map((symbol, i) => ({ symbol, token: `0x${String(i + 1).padStart(40, "0")}` as const, weightBps: 3_333 }));
+    const spends = (usdg: number) =>
+      steadyBasketTick(
+        { legs, buyPerTickUsdg: U(25), idleFloorUsdg: U(50), swapRouter: ACCOUNT, vault: ACCOUNT, usdg: "0x00000000000000000000000000000000000000ff" },
+        { cashUsdg: U(usdg), vaultUsdg: 0n, holdings: new Map(), prices: new Map(), pausedTokens: new Set(), staleFeeds: new Set(), sequencerUp: true,
+          spendHeadroomUsdg: U(50), dailyCapUsdg: U(50), perTradeCapUsdg: U(10), opsHeadroom: 24, nowSec: NOW },
+      ).intents.length;
+    assert.equal(spends(20), 3);
+    assert.equal(spends(1), 3, "down to one dollar in all");
+    assert.equal(spends(0.99), 0);
+    const cash = preflight(ready({ usdg: 20, settings: { bundlerApiKey: "k", basketSymbols: ["QQQ"], buyPerTickUsdg: 25, idleFloorUsdg: 50 } })).find((c) => c.id === "cash")!;
+    assert.equal(cash.level, "warn");
+    assert.match(cash.detail!, /^Steady Basket will still buy with it, in smaller parts, down to 1 USDG in all\./);
+  });
+
   it("says nothing about the sweep when the floor is above the deposit", () => {
     assert.equal(preflight(ready()).find((c) => c.id === "idle-sweep"), undefined);
+  });
+
+  it("NAMES WHAT THE FIRST TICK REALLY SENDS, by asking the strategy itself", () => {
+    // A thousand dollars on a cap of 50 a day read "about 925 would move
+    // immediately". The day has no room for any of it once the buys are counted.
+    const U = (n: number) => BigInt(Math.round(n * 1e6));
+    const legs = ["NVDA", "TSLA", "QQQ"];
+    for (const [usdg, perTick, floor, perTrade, daily, ops] of [
+      [1_000, 25, 50, 10, 50, 48],
+      [1_000, 25, 50, 50, 500, 48],
+      [1_000, 100, 50, 50, 500, 48],
+      [1_000, 100, 50, 10, 500, 48],
+      [120, 25, 50, 50, 500, 48],
+      [70, 25, 50, 50, 500, 48],
+      [300, 100, 0, 200, 2_000, 48],
+      // A deposit is one of the day's trades: three legs need more than six for it.
+      [1_000, 25, 50, 50, 500, 6],
+      [1_000, 25, 50, 50, 500, 7],
+    ] as const) {
+      const said = preflight(
+        ready({
+          usdg,
+          settings: { bundlerApiKey: "k", basketSymbols: legs, buyPerTickUsdg: perTick, idleFloorUsdg: floor },
+          grant: { ...ready().grant!, caps: { perTradeUsdg: perTrade, dailyUsdg: daily, expiryDays: 7, maxDrawdownPct: 5, maxOpsPerDay: ops } } as never,
+        }),
+      ).find((c) => c.id === "idle-sweep");
+      const tick = steadyBasketTick(
+        {
+          legs: legs.map((symbol, i) => ({ symbol, token: `0x${String(i + 1).padStart(40, "0")}` as const, weightBps: 3_333 })),
+          buyPerTickUsdg: U(perTick), idleFloorUsdg: U(floor), swapRouter: ACCOUNT, vault: ACCOUNT, usdg: "0x00000000000000000000000000000000000000ff",
+        },
+        {
+          cashUsdg: U(usdg), vaultUsdg: 0n, holdings: new Map(), prices: new Map(), pausedTokens: new Set(), staleFeeds: new Set(), sequencerUp: true,
+          spendHeadroomUsdg: U(daily), dailyCapUsdg: U(daily), perTradeCapUsdg: U(perTrade), opsHeadroom: ops, nowSec: NOW,
+        },
+      );
+      const sent = tick.intents.reduce((sum, i) => sum + (i.kind === "vault-deposit" ? Number(i.amountUsdg) / 1e6 : 0), 0);
+      const named = said ? Number(/about ([\d.]+) USDG/.exec(said.detail!)![1]) : 0;
+      assert.ok(Math.abs(named - sent) < 0.05, `${usdg} on ${perTrade}/${daily}/${ops}, ${perTick} a tick: says ${named}, sends ${sent}`);
+    }
   });
 
   it("warns that a legacy grant is narrow, and names what re-signing adds", () => {
@@ -158,6 +225,7 @@ describe("preflight — the things that make a trade pointless", () => {
     assert.equal(f.level, "warn");
     // AAPL is in the current set and not the legacy three.
     assert.match(f.detail!, /AAPL/);
+    assert.match(f.detail!, /It takes a new signature and a small network fee in ETH; same wallet\./);
   });
 
   it("warns that single-hop-only puts most memecoins out of reach", () => {
@@ -266,13 +334,24 @@ describe("the tick rate is checked against the daily cap", () => {
     assert.equal(c!.level, "warn");
   });
 
+  it("counts what a round really spends: every leg is one trade under the per-trade limit", () => {
+    // Three shares at 10 a trade spend 30 a check, not the 100 of the setting,
+    // so 500 a day lasts 17 minutes. It said 5.
+    const c = run({ buyPerTickUsdg: 100, tickSeconds: 60, basketSymbols: ["NVDA", "TSLA", "QQQ"] }, 500)!;
+    assert.match(c.title, /lasts about 17 minute\(s\)/);
+    assert.match(c.detail ?? "", /^30 USDG of buys every 60s against a 500 USDG daily cap/);
+    // Nothing is refused afterwards by the default strategy: it holds back. True of every strategy: nothing more is bought.
+    assert.match(c.detail ?? "", /after which nothing more is bought until the 24h window rolls/);
+    assert.doesNotMatch(c.detail ?? "", /refused/);
+  });
+
   it("names both remedies, and that they cost differently", () => {
     // One is a setting that takes effect next tick; the other is sealed in the
     // signature and needs a re-sign. Telling an owner to "raise the cap" without
     // that is telling them to do the expensive one.
     const c = run({ buyPerTickUsdg: 25, tickSeconds: 60 }, 50)!;
     assert.match(c.detail ?? "", /buyPerTickUsdg/);
-    assert.match(c.detail ?? "", /re-sign/);
+    assert.match(c.detail ?? "", /re-sign at \/grant and a small network fee in ETH/);
   });
 
   it("says exits are never blocked, because that is the question it prompts", () => {

@@ -51,6 +51,40 @@ export type RefuseRule =
    * blocked nor in need of a signature.
    */
   | "live-not-enabled"
+  /**
+   * OURS TO OPEN, AND THE OWNER CAN DO NOTHING ABOUT IT. The operator runs this
+   * agent on pretend money only (the worker's `paper` admission level,
+   * worker-admission.ts), whichever way its owner has the Live trading switch —
+   * so no sentence for it may claim that they have asked for real trading, or
+   * that they have not.
+   *
+   * Said ahead of `live-not-enabled` and of every fault below, because while it
+   * stands no switch, signature, deposit or network change opens anything, and
+   * an owner sent to buy ETH for an account nothing will spend from has been
+   * misled. ABSENT from `OWNER_ACTION` for the same reason.
+   *
+   * THE SLUG IS READ BY PEOPLE. The iOS app prints an unknown rule with its
+   * hyphens taken out, so it has to be true, and calm, as bare words.
+   */
+  | "real-trading-not-open"
+  /**
+   * OURS TOO, AND NARROWER: the operator holds back every order of this agent,
+   * the pretend ones included (the worker's `observe` level). An agent coming
+   * back from an outage runs, reads and decides at it, and starts nothing.
+   *
+   * Its refused orders have carried this name all along, while its own row said
+   * it was trading for real, or practising with simulated money. It was doing
+   * neither. The worker publishes it beside whichever book the agent keeps
+   * (exec-mode.ts `publishedBlocker`), so `mode` may still say live or paper:
+   * the verdict below is IDLE either way. ABSENT from `OWNER_ACTION` too.
+   */
+  | "rollout-hold"
+  /**
+   * THE HOLD HALF LIFTED: what the agent holds may be sold for real, and buys
+   * are refused (the worker's `exits-only` level). The one rule in this union
+   * that stands beside a LIVE verdict instead of in its place.
+   */
+  | "sells-only"
   | "wrong-chain"
   | "no-gas"
   | "no-cash";
@@ -92,6 +126,18 @@ export function liveBlockerText(rule: RefuseRule): string {
       // So this says only what is true either way. Whether anything is being
       // simulated is carried by `mode`, which every caller already has.
       return "live trading is off, so no real orders are placed — turn it on in Settings when you want it to trade for real";
+    case "real-trading-not-open":
+      // NAMES WHOSE MOVE IT IS, and rules out the two an owner would otherwise
+      // try. Like the case above it reaches an agent that simulates and one that
+      // does nothing, so it claims neither; and it reaches an owner whose Live
+      // trading is on and one whose is off, so it names no switch.
+      return "Merrymen still has to open real trading for this agent — that is ours to do, so there is nothing for you to sign or send";
+    case "rollout-hold":
+      // THE PRETEND ORDERS BY NAME, or an owner who asked only to practise reads
+      // this as somebody else's problem and waits for fills that cannot come.
+      return "Merrymen is holding this agent's orders back for now, the pretend ones included — that is ours to lift, so there is nothing for you to sign or send";
+    case "sells-only":
+      return "for now this agent may only sell what it holds — opening buying for it is Merrymen's to do, so there is nothing for you to sign or send";
     case "wrong-chain":
       return "this key is for a different network than the one trading happens on";
     case "no-gas":
@@ -116,7 +162,7 @@ export function liveBlockerText(rule: RefuseRule): string {
  * `blocked` OUTRANKS `paper` on purpose. Both render as "not trading for real",
  * but only one of them has an action attached, and burying a re-sign behind the
  * word "paper" is how nine owners sat in practice mode without being told that a
- * free signature would end it.
+ * new signature would end it.
  *
  * `not-running` IS ITS OWN STATE, NOT A KIND OF `checking`, and the difference
  * is load-bearing rather than cosmetic. `checking` once doubled as "the blocker
@@ -153,6 +199,24 @@ const OWNER_ACTION: ReadonlySet<RefuseRule> = new Set<RefuseRule>([
 export function isOwnerActionRule(rule: RefuseRule | string | null | undefined): boolean {
   const known = normaliseRule(rule);
   return known !== null && OWNER_ACTION.has(known);
+}
+
+/**
+ * IS THERE ANYTHING AN OWNER CAN PRESS, SIGN OR SEND FOR THIS ONE?
+ *
+ * Not for a key that arms itself on the next pass, and not for what is
+ * Merrymen's own to fix or to lift. A message that ends "the banner on your
+ * agent names the button" sends that owner looking for one that is not there.
+ */
+const NOT_THE_OWNERS: ReadonlySet<string> = new Set<RefuseRule>([
+  "not-armed",
+  "no-executor",
+  "real-trading-not-open",
+  "rollout-hold",
+  "sells-only",
+]);
+export function ownerHasRemedy(rule: string): boolean {
+  return !NOT_THE_OWNERS.has(rule);
 }
 
 /**
@@ -343,7 +407,7 @@ export interface Autonomy {
    * The headline sentence for the blocked banner.
    *
    * HERE RATHER THAN IN THE SURFACE, because the surface printed ONE sentence —
-   * "Your Merryman needs a free permission renewal to trade autonomously" — for
+   * "Your Merryman needs permission renewal to trade autonomously" — for
    * every rule in OWNER_ACTION, and it is false for two of them.
    *
    * A tester hit exactly that: his key was signed for another network, the
@@ -510,6 +574,27 @@ function verdictOf(input: AutonomyInput): Verdict {
    */
   if (silentSince !== null) return notRunning(input, rule, silentSince);
 
+  /**
+   * HELD BACK BY MERRYMEN IS NEITHER LIVE NOR PAPER, whichever book it keeps.
+   *
+   * Every order is refused while this stands, the pretend ones too, so LIVE's
+   * "trading for real" and PAPER's "practising" would both be false. What the
+   * money IS does not change with it: a practice book is still simulated.
+   */
+  if (rule === "rollout-hold") {
+    return {
+      state: "idle",
+      label: "IDLE",
+      reason: liveBlockerText(rule),
+      rule,
+      needsOwnerAction: false,
+      headline: null,
+      action: null,
+      simulated: input.mode === "paper",
+      moneyLabel: input.mode === "paper" ? SIMULATED_LABEL : REAL_LABEL,
+    };
+  }
+
   if (input.mode === "paper") {
     // NO REAL MONEY AND NO OWNER ACTION: the honest reading is "you have not
     // funded this yet", and the remedy is money, not a signature.
@@ -524,6 +609,10 @@ function verdictOf(input: AutonomyInput): Verdict {
      * that changes the choice.
      */
     const byChoice = rule === "live-not-enabled";
+    // NO BUTTON AT ALL WHILE THE SERVICE HOLDS REAL TRADING BACK: a deposit
+    // would sit in an account nothing may spend from, and the Live switch would
+    // open nothing.
+    const held = rule === "real-trading-not-open";
     return {
       state: "paper",
       label: "PAPER",
@@ -533,7 +622,7 @@ function verdictOf(input: AutonomyInput): Verdict {
       headline: null,
       action: byChoice
         ? { label: "Start live trading", kind: "start-live" }
-        : unfunded
+        : unfunded && !held
           ? { label: "Add funds", kind: "add-funds" }
           : null,
       simulated: true,
@@ -542,11 +631,13 @@ function verdictOf(input: AutonomyInput): Verdict {
   }
 
   if (input.mode === "live") {
+    // Any other rule beside `live` is an older verdict's, and is dropped.
+    const limit = rule === "sells-only" ? rule : null;
     return {
       state: "live",
       label: "LIVE",
-      reason: null,
-      rule: null,
+      reason: limit ? liveBlockerText(limit) : null,
+      rule: limit,
       needsOwnerAction: false,
       headline: null,
       action: null,
@@ -565,7 +656,8 @@ function verdictOf(input: AutonomyInput): Verdict {
     rule,
     needsOwnerAction: false,
     headline: null,
-    action: input.realCashUsd === 0 ? { label: "Add funds", kind: "add-funds" } : null,
+    // Not while the service holds real trading back — see the paper arm.
+    action: input.realCashUsd === 0 && rule !== "real-trading-not-open" ? { label: "Add funds", kind: "add-funds" } : null,
     simulated: false,
     moneyLabel: REAL_LABEL,
   };
@@ -665,6 +757,9 @@ function normaliseRule(v: RefuseRule | string | null | undefined): RefuseRule | 
     // whole purpose is to explain that practising is deliberate would arrive as
     // no explanation at all.
     case "live-not-enabled":
+    case "real-trading-not-open":
+    case "rollout-hold":
+    case "sells-only":
     case "wrong-chain":
     case "no-gas":
     case "no-cash":

@@ -17,6 +17,7 @@ import { pkceS256 } from "./oauth/crypto";
 import { decideRequest, exchangeCode, startAuthorization, type OAuthDeps, type Principal, type TokenResponse, verifyAccessToken } from "./oauth/server";
 import { setLedgerForTest } from "./tool";
 import { projectSettings, projectSpecValues, setSettingsReaderForTest } from "@/lib/services/settings-view";
+import { ownerChatAllowed } from "../../../worker/src/owner-chat";
 
 export const OWNER_A = "0x00000000000000000000000000000000000000aa" as const;
 export const OWNER_B = "0x00000000000000000000000000000000000000bb" as const;
@@ -137,6 +138,7 @@ export function installFixtures(d: McpDb, o: { directory?: AgentDirectory; setti
   setSettingsReaderForTest({
     async settingsFor(tenant) { return projectSettings(settings[tenant.toLowerCase()] ?? {}); },
     async specValuesFor(tenant) { return projectSpecValues(settings[tenant.toLowerCase()] ?? {}); },
+    async ownerChatAllowed(tenant, chatId, linkedAt) { return ownerChatAllowed(settings[tenant.toLowerCase()]?.telegramAllowlist, chatId, linkedAt); },
   });
   return () => {
     setMcpDbForTest(null);

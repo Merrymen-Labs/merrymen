@@ -19,7 +19,7 @@ import {
 } from "./energy-days";
 import type { EnergyCounters, LastGood } from "./energy";
 import { energyDayUnrestored } from "./energy-seed";
-import { initialCapitalHistoryEmpty } from "./initial-capital-history";
+import { initialCapitalHistoryEmpty, realMoneyOnRecord } from "./initial-capital-history";
 import { BUDGET_SEED_SCHEMA, budgetUnrestored } from "./budget-seed";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomUUID } from "node:crypto";
@@ -2735,7 +2735,7 @@ export async function bookInitialCapital(
   agentId: string,
   capital: import("./initial-capital").InitialCapital,
 ): Promise<CapitalBooking> {
-  const refuse = (): CapitalBooking => ({ kind: "refused", why: "initial capital requires an untouched epoch-one live book and complete matching receipts" });
+  const refuse = (): CapitalBooking => ({ kind: "refused", why: "initial capital requires an untouched live book and complete matching receipts" });
   if (capital.account !== agentId.toLowerCase() || !Number.isSafeInteger(capital.chainId) || capital.chainId <= 0
     || capital.cashUsdg6 <= 0n || capital.cashUsdg6 > BigInt(Number.MAX_SAFE_INTEGER)
     || !capital.deposits.length || capital.deposits.length > 64 || !/^0x[0-9a-f]{64}$/i.test(capital.blockHash)) return refuse();
@@ -2754,7 +2754,7 @@ export async function bookInitialCapital(
     const account = await db.prepare(`UPDATE agents SET epoch = epoch WHERE smart_account = ?
       RETURNING epoch, chain_id, mode, hwm_usdg, hwm_withdrawn_usdg, accrued_fee_usdg`).get(agentId) as
       (FlowAccount & { hwm_usdg: number; hwm_withdrawn_usdg: number; accrued_fee_usdg: number }) | undefined;
-    if (!account || account.epoch !== 1 || account.chain_id !== capital.chainId || account.mode !== "live"
+    if (!account || !(account.epoch >= 1) || account.chain_id !== capital.chainId || account.mode !== "live"
       || Number(account.hwm_withdrawn_usdg) !== 0 || Number(account.accrued_fee_usdg) !== 0) return refuse();
     const prior = await db.prepare(`SELECT direction, amount_usdg, tx_hash, block_number, log_index, source, epoch, chain_id
       FROM flows WHERE LOWER(agent_id) = LOWER(?)`).all(agentId) as Array<{
@@ -2767,7 +2767,7 @@ export async function bookInitialCapital(
       if (prior.length !== capital.deposits.length || Number(account.hwm_usdg) !== Number(capital.cashUsdg6) / 1e6
         || prior.some(p => !capital.deposits.some(d => p.tx_hash?.toLowerCase() === d.txHash.toLowerCase()
           && p.log_index === d.logIndex && p.block_number === d.blockNumber && p.amount_usdg === Number(d.amountUsdg6) / 1e6
-          && p.direction === "in" && p.source === "chain-log" && p.epoch === 1 && p.chain_id === capital.chainId))) return refuse();
+          && p.direction === "in" && p.source === "chain-log" && p.epoch === account.epoch && p.chain_id === capital.chainId))) return refuse();
       if (!await initialCapitalHistoryEmpty(db, agentId, { ignoreFlows: true, bookedCashUsdg: Number(capital.cashUsdg6) / 1e6 })) return refuse();
       return { kind: "already" };
     }
@@ -2777,17 +2777,17 @@ export async function bookInitialCapital(
     for (const d of capital.deposits) {
       const inserted = await insertFlowWithJournal(db, { agentId, direction: "in", amountUsdg: Number(d.amountUsdg6) / 1e6,
         source: "chain-log", txHash: d.txHash, blockNumber: d.blockNumber, logIndex: d.logIndex,
-        mode: "live", chainId: capital.chainId }, 1, capital.chainId);
+        mode: "live", chainId: capital.chainId }, account.epoch, capital.chainId);
       if (!inserted) throw new Error("Initial capital receipt identity changed during booking");
     }
     await applyHwmDelta(db, agentId, Number(capital.cashUsdg6) / 1e6);
-    await appendJournalRow(db, agentId, 1, "mark", { initialCapital: {
+    await appendJournalRow(db, agentId, account.epoch, "mark", { initialCapital: {
       chainId: capital.chainId, blockNumber: capital.blockNumber.toString(), blockHash: capital.blockHash,
       cashUsdg6: capital.cashUsdg6.toString(), receipts: capital.deposits.map(d => ({
         txHash: d.txHash.toLowerCase(), logIndex: d.logIndex, blockNumber: d.blockNumber, at: d.at, amountUsdg6: d.amountUsdg6.toString(),
       })),
     } });
-    return { kind: "booked", epoch: 1 };
+    return { kind: "booked", epoch: account.epoch };
   });
 }
 
@@ -4753,6 +4753,47 @@ function parseNonce(v: unknown): bigint | null {
 }
 
 /**
+ * HAS THIS ACCOUNT EVER TRADED FOR REAL, as far as this ledger knows?
+ *
+ * BY WHAT IT SIGNED. Every status only the live rail writes: `submitted` goes
+ * down before the broadcast, and the other three are what becomes of one. A
+ * practice fill is `paper`, and a refusal on either rail is `rejected` with
+ * nothing sent, so an agent that has only ever practised answers no. A row that
+ * carries an operation or a transaction hash is counted whatever its status
+ * says: a hash is only ever written for something that was signed.
+ *
+ * AND BY WHAT IT HOLDS. A tenant admitted again after its book was lost starts
+ * with no trades at all, whatever it did before (ledger-import.ts
+ * registerAttestedGapSource), but the orchestrator puts the cost of what it
+ * still holds back before the first worker starts (seedBasisForChild). A live
+ * cost, a floor under a live position, a live launch position, or anything in
+ * the class vault was bought with real money.
+ *
+ * Every epoch, not the current one: a position bought before the accounting was
+ * restarted is still held. Throws when the ledger cannot be read; the caller
+ * decides what an unread ledger means (worker-admission.ts admissionFor).
+ */
+export async function everTradedForReal(agentId: string): Promise<boolean> {
+  const db = getDb();
+  for (const sql of [
+    `SELECT 1 AS x FROM trades
+     WHERE agent_id = ? AND (status IN ('submitted', 'landed', 'reverted', 'dropped')
+           OR user_op_hash IS NOT NULL OR tx_hash IS NOT NULL)
+     LIMIT 1`,
+    "SELECT 1 AS x FROM cost_basis WHERE agent_id = ? AND mode = 'live' LIMIT 1",
+    "SELECT 1 AS x FROM position_floors WHERE agent_id = ? AND mode = 'live' LIMIT 1",
+    "SELECT 1 AS x FROM trench_positions WHERE agent_id = ? AND mode = 'live' LIMIT 1",
+    "SELECT 1 AS x FROM class_positions WHERE agent_id = ? LIMIT 1",
+  ]) {
+    if (await db.prepare(sql).get(agentId)) return true;
+  }
+  return false;
+}
+
+/** Whether this ledger has ever had real money on it (initial-capital-history.ts). Throws when it cannot be read. */
+export const realMoneyOnBooks = (agentId: string): Promise<boolean> => realMoneyOnRecord(getDb(), agentId);
+
+/**
  * Rows written before broadcast whose outcome never arrived.
  *
  * Two ways to get one: the process died between sendUserOperation and the
@@ -5034,6 +5075,16 @@ export async function readBasis(agentId: string, mode: BasisMode, symbol: string
  */
 export async function openBasisQty(agentId: string, mode: BasisMode, symbol: string): Promise<bigint> {
   return (await readBasis(agentId, mode, symbol)).qtyRaw;
+}
+
+/**
+ * Does the ledger name anything this agent still holds in that book? Asked for
+ * an account with no cash left (rail-account.ts). Throws on a failed query, as
+ * above: `basisSymbols` answers that with an empty list, and "nothing held" is
+ * what would end real trading for an agent that holds real shares.
+ */
+export async function hasOpenBasis(agentId: string, mode: BasisMode): Promise<boolean> {
+  return (await getDb().prepare("SELECT 1 AS held FROM cost_basis WHERE agent_id = ? AND mode = ? LIMIT 1").get(agentId, mode)) !== undefined;
 }
 
 /** Persist a symbol's basis; a fully-closed position drops the row entirely. */

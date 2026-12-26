@@ -41,6 +41,9 @@ const knownServerModules = new Set([
   // Private pilot routes; imports the Node-backed pilot/settings stores and
   // session authentication. Browser views use its HTTP responses instead.
   path.join(SRC, "lib", "perps-pilot-api.ts"),
+  // What signs a one-time challenge and a recovery ticket: node:crypto, read by
+  // lib/auth and lib/recovery-ticket for the routes under app/api.
+  path.join(SRC, "lib", "relay-secret.ts"),
   // Async server-page wrapper: next/headers cookies and the hosted gate are
   // evaluated on the server before rendering the separate client children.
   path.join(SRC, "pilot", "PilotPage.tsx"),

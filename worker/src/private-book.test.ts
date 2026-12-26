@@ -140,6 +140,12 @@ describe("a private book's strategy reason carries no figure — the rows alread
     ["taking 4.40 USDG of T3139F043B88 — early on the curve", { code: "class-enter", symbol: "T3139F043B88", usdgRaw: 4_400_000n, trades: null, traders: null, depthRaw: 1n, impactBps: 40, costBps: null, graduationBps: 4_130, field: 1 }],
     ["out of T3139F043B88 with 61.23 USDG — it is close enough to graduating that the vault would soon not be able to sell it at all", { code: "class-exit", symbol: "T3139F043B88", cause: "cliff", heldSec: 7_200, graduationBps: 9_100, proceedsRaw: 61_230_000n }],
     ["out of T3139F043B88 with 61.23 USDG — 6h is as long as I hold one of these", { code: "class-exit", symbol: "T3139F043B88", cause: "clock", heldSec: 21_600, graduationBps: null, proceedsRaw: 61_230_000n }],
+    // No figure in these: the words were wrong. The day, the trade count and
+    // the loss stop are the worker's own count, never the signature's.
+    ["nothing bought — today's buying budget is spent. That is the daily cap in your signature doing its job, not a fault. Selling is never blocked by this", { code: "budget-spent", capRaw: 5_170_000n }],
+    ["nothing bought — the number of trades the signed key allows in 24 hours is used up, and it frees up as the oldest ones age out. Selling is never blocked by this", { code: "ops-spent" }],
+    ["nothing bought — the book is at least 10% below its peak, the drawdown limit in the signed key, so the breaker refuses buys until it recovers. Selling is never blocked by this", { code: "breaker-tripped", limitBps: 1_000 }],
+    ["nothing bought — the book is at least 12.5% below its peak, the drawdown limit in the signed key, so the breaker refuses buys until it recovers. Selling is never blocked by this", { code: "breaker-tripped", limitBps: 1_250 }],
   ];
 
   it("EVERY OLD SENTENCE READS BACK AS THE NEW ONE — exactly what the public register now writes", () => {

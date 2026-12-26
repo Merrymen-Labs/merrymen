@@ -34,6 +34,7 @@ import {
 } from "./new-tenant-admission";
 import { PAPER_CHECKPOINT_SCHEMA } from "./paper-checkpoint";
 import { applyLedgerSchema } from "./store";
+import { ADMISSION_LEVELS } from "./worker-admission";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "merrymen-new-tenant-"));
 const handles: DatabaseSync[] = [];
@@ -459,10 +460,96 @@ describe("the record", () => {
     assert.deepEqual(await readNewTenantAdmissions(db), new Set());
   });
 
-  it("only accepts the three levels a worker enforces", async () => {
+  it("accepts exactly the levels a worker enforces, and no other word", async () => {
     const { raw, db } = await store();
     await ensureNewTenantAdmissions(db);
-    assert.throws(() => raw.prepare("INSERT INTO fleet_new_tenant_admissions VALUES (?, ?, 1, 'held', 1, 'd')").run(address(9), address(1)), /CHECK/);
+    const add = (n: number, level: string) =>
+      raw.prepare(`INSERT INTO fleet_new_tenant_admissions VALUES (?, ?, 1, '${level}', 1, 'd')`).run(address(n), address(1));
+    for (const [i, level] of ADMISSION_LEVELS.entries()) add(100 + i, level);
+    assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM fleet_new_tenant_admissions").get() as { n: number }).n, ADMISSION_LEVELS.length);
+    for (const other of ["held", "Paper", "practice", ""]) assert.throws(() => add(9, other), /CHECK/, JSON.stringify(other));
+  });
+
+  it("a tenant admitted to practise is recorded so", async () => {
+    const { raw, db } = await store();
+    const r = await admitNewTenant(db, { ...scopeFor(), level: "paper", nowMs: 1, mayWrite: yes });
+    assert.equal(r.admitted, true);
+    assert.equal((raw.prepare("SELECT level_at_admission AS l FROM fleet_new_tenant_admissions").get() as { l: string }).l, "paper");
+  });
+
+  /**
+   * A TABLE OLDER THAN THE LEVEL, on Postgres (new-tenant-admission.postgres.test.ts
+   * has the real one): the check refuses the record with 23514, and only then is
+   * anything looked up or altered. Here, what admitNewTenant does about each answer.
+   */
+  const olderTable = async (o: { code?: string; alter?: () => void } = {}) => {
+    const { raw, db } = await store();
+    const seen: string[] = [];
+    let widened = false;
+    const standIn: Db = {
+      prepare: (sql) => {
+        if (/pg_constraint/.test(sql)) {
+          seen.push("look");
+          return { all: async () => [{ name: "an_older_name", def: "CHECK ((level_at_admission = ANY (ARRAY['observe'::text, 'exits-only'::text, 'trade'::text])))" }] } as never;
+        }
+        return db.prepare(sql);
+      },
+      exec: (sql) => db.exec(sql),
+      tx: (fn) => db.tx((tx) => fn({
+        prepare: (sql) => {
+          if (/^\s*INSERT INTO fleet_new_tenant_admissions/.test(sql) && !widened) {
+            seen.push("refused");
+            throw Object.assign(new Error("new row violates check constraint"), { code: o.code ?? "23514" });
+          }
+          return tx.prepare(sql);
+        },
+        exec: async (sql) => {
+          o.alter?.();
+          seen.push(sql.replace(/\s+/g, " "));
+          if (/ADD CONSTRAINT/.test(sql)) widened = true;
+        },
+        tx: (inner) => tx.tx(inner),
+      })),
+    };
+    return { raw, db, standIn, seen };
+  };
+
+  it("a table older than the level: its check is replaced under a short lock, by what it says and not by its name, and the tenant recorded in the same pass", async () => {
+    const { raw, standIn, seen } = await olderTable();
+    const s = scopeFor();
+    const r = await admitNewTenant(standIn, { ...s, level: "paper", nowMs: 1, mayWrite: yes });
+    assert.deepEqual(r, { admitted: true, digest: newTenantEvidenceDigest(s, "paper"), fresh: true });
+    assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM fleet_new_tenant_admissions").get() as { n: number }).n, 1);
+    assert.deepEqual(seen, [
+      "refused",
+      "look",
+      "SET LOCAL lock_timeout = '2000ms'",
+      'ALTER TABLE fleet_new_tenant_admissions DROP CONSTRAINT IF EXISTS "an_older_name"',
+      'ALTER TABLE fleet_new_tenant_admissions DROP CONSTRAINT IF EXISTS "fleet_new_tenant_admissions_level_at_admission_check"',
+      "ALTER TABLE fleet_new_tenant_admissions ADD CONSTRAINT fleet_new_tenant_admissions_level_at_admission_check CHECK (level_at_admission IN ('observe', 'paper', 'exits-only', 'trade'))",
+    ]);
+  });
+
+  it("a table that cannot be altered holds the tenant for another pass, and says what stopped it", async () => {
+    // Its role does not own the table; or a reader never let go of it.
+    for (const code of ["42501", "55P03"]) {
+      const { db, standIn } = await olderTable({ alter: () => { throw Object.assign(new Error("no"), { code }); } });
+      assert.deepEqual(await admitNewTenant(standIn, { ...scopeFor(), level: "paper", nowMs: 1, mayWrite: yes }),
+        { admitted: false, why: `the admission could not be recorded (Error ${code})`, fact: false });
+      assert.deepEqual(await readNewTenantAdmissions(db), new Set());
+    }
+  });
+
+  it("nothing is altered for a refusal that is not the check's, nor once the right to record has gone", async () => {
+    const other = await olderTable({ code: "57014" });
+    assert.equal((await admitNewTenant(other.standIn, { ...scopeFor(), level: "paper", nowMs: 1, mayWrite: yes })).admitted, false);
+    assert.deepEqual(other.seen, ["refused"]);
+    // Asks 1 and 2 are before the insert; the refused insert never reaches its own.
+    const lost = await olderTable();
+    let asked = 0;
+    const r = await admitNewTenant(lost.standIn, { ...scopeFor(), level: "paper", nowMs: 1, mayWrite: () => ++asked < 3 });
+    assert.equal(r.admitted === false && r.why, "the right to record it went first (its lease, FLEET_HALT, a hold, a kill, or the route itself)");
+    assert.deepEqual(lost.seen, ["refused"]);
   });
 
   it("binds the tenant, its account, chain, owner and level, and nothing about where it was looked for", () => {

@@ -18,7 +18,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { encodeErrorResult, encodeFunctionResult, formatUnits, parseAbi } from "viem";
-import { planFromBrowser, sweepFromBrowser, type BrowserWallet } from "./recover-client";
+import { planFromBrowser, redact, sweepFromBrowser, type BrowserWallet } from "./recover-client";
 
 /** A throwaway owner key. The derived account comes from the stub below. */
 const OWNER_KEY = ("0x" + "31".repeat(32)) as `0x${string}`;
@@ -184,5 +184,21 @@ describe("grantTokens reach the browser recovery", () => {
       "and the result must report both as moved",
     );
     assert.ok(result.txHash);
+  });
+});
+
+describe("what an owner reads when an operation is refused", () => {
+  const long = (details: string) => new Error(
+    `RPC Request failed.\n\nURL: https://api.example/rpc?apikey=SECRET\nRequest body: {"params":["0x${"ab".repeat(900)}"]}\n\nDetails: ${details}\nVersion: viem@2.0.0`);
+  it("the reason, which viem writes last, and not two screens of calldata", () => {
+    assert.equal(redact(long("AA21 didn't pay prefund")), "RPC Request failed. AA21 didn't pay prefund");
+    assert.equal(redact(new Error("short and clear")), "short and clear");
+    // Nothing of its shape: the cut it always was.
+    assert.equal(redact(new Error("x".repeat(900))).length, 600);
+  });
+  it("never a key, wherever it stands", () => {
+    const said = redact(long(`refused ${OWNER_KEY} at https://api.example/?apikey=SECRET&x=1`), OWNER_KEY);
+    assert.match(said, /refused <owner key> at https:\/\/api\.example\/\?apikey=<redacted>&x=1$/);
+    assert.ok(redact(long("y".repeat(5_000))).length <= 600);
   });
 });

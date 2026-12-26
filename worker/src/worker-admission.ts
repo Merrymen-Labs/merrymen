@@ -4,7 +4,8 @@
  * A fleet coming back from a hold is brought back one tenant at a time, and a
  * tenant is not brought back all at once either: first it runs and is watched
  * (`observe`), then it may close what it holds (`exits-only`), and only then
- * may it trade (`trade`). The orchestrator decides which, per tenant, and
+ * may it trade (`trade`). A tenant with nothing real behind it has one more:
+ * it may practise (`paper`). The orchestrator decides which, per tenant, and
  * hands the answer to the child it spawns as MERRYMEN_ADMISSION_LEVEL
  * (orchestrator.ts childEnv, from MERRYMEN_FLEET_ROLLOUT — fleet-rollout.ts,
  * the rollout scope's half, which accepts a level only once this file obeys
@@ -36,7 +37,8 @@
  *
  * AND THE LEVEL IS READ ONCE, at boot. The orchestrator changes it by
  * respawning the child, never by editing a live process's environment, so a
- * level that changed under a running process is not a thing that happens.
+ * level that changed under a running process is not a thing that happens. Arming
+ * an account may only lower it (admissionFor), and only from `paper`.
  */
 
 import { countsAsEntry, sellsHeldLeg, type HeldCurveLeg } from "./energy";
@@ -50,14 +52,27 @@ import { isExitIntent, type AgentLimits, type TradeIntent } from "./policy";
 export const ADMISSION_LEVEL_ENV = "MERRYMEN_ADMISSION_LEVEL";
 
 /**
- * The three levels, least to most — the ones this file obeys, and so the only
- * ones the rollout accepts (fleet-rollout.ts WORKER_ENFORCED_LEVELS is built
- * from this list).
+ * The four levels, by how much real money each lets move — the ones this file
+ * obeys, and so the only ones the rollout accepts (fleet-rollout.ts
+ * WORKER_ENFORCED_LEVELS is built from this list).
  *
  *   observe     — run, read, decide and record; start nothing. Every intent is
  *                 refused, exits included: a tenant at this level has not been
  *                 looked at yet, and "it only sold" is still a trade nobody
  *                 has checked the book behind.
+ *   paper       — trade on pretend money, and on nothing else. Its orders go on
+ *                 to the usual gates and end in the simulator, never at the
+ *                 chain: the rail itself answers paper whatever the owner has
+ *                 turned on (exec-mode.ts `realMoneyHeld`), and index.ts asks
+ *                 realMoneyAdmitted again where it would sign.
+ *                 WHY IT EXISTS: every new hosted agent is admitted at the
+ *                 rollout's new-tenant level, and while that was `observe` an
+ *                 owner who had asked only to practise watched an agent refuse
+ *                 every pretend order. There is no accounting to check behind
+ *                 a pretend book, so there was nothing for the hold to protect.
+ *                 NEVER FOR AN ACCOUNT THAT HAS TRADED FOR REAL: its rail would
+ *                 leave the real position it holds unvalued and unsellable, so
+ *                 such an account is held at `observe` instead (admissionFor).
  *   exits-only  — close what it holds. An intent that would count as a NEW
  *                 trade (energy.ts countsAsEntry: anything the drawdown
  *                 breaker's own exit test does not call money coming home,
@@ -65,10 +80,26 @@ export const ADMISSION_LEVEL_ENV = "MERRYMEN_ADMISSION_LEVEL";
  *                 is refused; everything else goes on to the usual gates.
  *   trade       — no admission refusal at all. What a worker always was.
  */
-export const ADMISSION_LEVELS = ["observe", "exits-only", "trade"] as const;
+export const ADMISSION_LEVELS = ["observe", "paper", "exits-only", "trade"] as const;
 export type AdmissionLevel = (typeof ADMISSION_LEVELS)[number];
 
 const LEVELS: ReadonlySet<string> = new Set<AdmissionLevel>(ADMISSION_LEVELS);
+
+/** The words as a sentence lists them: "observe, paper, exits-only or trade". For every refusal that has to say what was expected. */
+export const ADMISSION_LEVEL_WORDS = `${ADMISSION_LEVELS.slice(0, -1).join(", ")} or ${ADMISSION_LEVELS[ADMISSION_LEVELS.length - 1]}`;
+
+/**
+ * MAY ANYTHING THIS AGENT STARTS REACH THE CHAIN? Not at `observe`, which starts
+ * nothing, and not at `paper`, which only simulates.
+ *
+ * The second lock behind the rail, asked by index.ts where a live order is about
+ * to be built and before a permission is installed. The rail has already answered
+ * paper by then, so this refuses nothing today; it is there for the day some
+ * branch past the paper arm forgets to ask the rail.
+ */
+export function realMoneyAdmitted(level: AdmissionLevel): boolean {
+  return level === "exits-only" || level === "trade";
+}
 
 /** The level this process runs at, and the sentence its boot line says about why. */
 export interface Admission {
@@ -79,7 +110,7 @@ export interface Admission {
 /**
  * The level from the environment, FAILING CLOSED.
  *
- *   one of the three words  → that level, hosted or not.
+ *   one of the four words   → that level, hosted or not.
  *   unset or blank, hosted  → observe. A hosted child is only ever spawned by
  *                             the orchestrator, which always sets it; a child
  *                             without it was spawned by something that did
@@ -105,7 +136,54 @@ export function admissionFrom(raw: string | undefined, hosted: boolean): Admissi
     level: "observe",
     // The value itself is left out on purpose: it is operator input, and a
     // boot line is not the place to echo whatever it happened to contain.
-    why: `${ADMISSION_LEVEL_ENV} is set to something that is not observe, exits-only or trade — read as observe`,
+    why: `${ADMISSION_LEVEL_ENV} is set to something that is not ${ADMISSION_LEVEL_WORDS} — read as observe`,
+  };
+}
+
+/**
+ * What an account's books say of real money, told apart only for the boot line:
+ * it has traded some (store.ts everTradedForReal), it has held some
+ * (initial-capital-history.ts realMoneyOnRecord), or nobody could tell.
+ */
+export type RealPast = "none" | "traded" | "funded" | "unread";
+
+/**
+ * THE LEVEL FOR THE ACCOUNT BEING ARMED, once its books have said whether real
+ * money was ever on them (`realPast`: index.ts, its own ledger and the shared
+ * record).
+ *
+ * ONLY `paper` IS ASKED, AND ONLY EVER LOWERED. At every other level the book is
+ * the account's real one, so its history changes nothing here and is not read.
+ *
+ * WHY A PRACTISING AGENT CAN HAVE A REAL PAST. The rollout's new-tenant level is
+ * read afresh on every spawn, so an operator who raises it to `trade` and later
+ * lowers it to `paper` sends agents that have bought for real back to it. On
+ * paper their tick values the pretend book, their stop-losses watch pretend
+ * holdings, and an owner's Sell would sell pretend tokens and say it had sold.
+ * At `observe` the real account is still read and still shown, and the order is
+ * refused in words. A ledger that cannot be read is held the same way: "could
+ * not tell" is not "never traded".
+ *
+ * NOR DOES ONE THAT WAS ONLY EVER FUNDED. Its deposit is on the books, and money
+ * moved while it practises is not: after the next restart what its owner put in
+ * would read as unknown, and stay so. An account that is funded for the first
+ * time while it practises has no real book yet, and opens one from the chain's
+ * own receipts when real trading does (first-funding.ts).
+ */
+export async function admissionFor(a: Admission, realPast: () => Promise<RealPast>): Promise<Admission> {
+  if (a.level !== "paper") return a;
+  let past: RealPast;
+  try {
+    past = await realPast();
+  } catch {
+    past = "unread";
+  }
+  if (past === "none") return a;
+  return {
+    level: "observe",
+    why: past === "unread"
+      ? `${a.why}, but this account's books could not be read to see whether real money was ever on them — held at observe`
+      : `${a.why}, but this account has ${past === "traded" ? "traded for real" : "real money on its books"} — held at observe, because a practice book would hide what it holds`,
   };
 }
 
@@ -135,6 +213,10 @@ export type AdmissionRule = "rollout-hold" | "draining";
  * for want of a balance, the same as it would at any level. An empty map (no
  * tick yet) is the strict reading: such a sale is then judged by the breaker's
  * test alone.
+ *
+ * AT `paper` THE ENERGY BUY IS THE ONE INTENT WITH NO PRETEND FORM: it spends
+ * real USDG on the agent's own $MERRYMEN or it is nothing (energy-buy.ts). Every
+ * other kind has a simulated outcome behind the usual gates.
  */
 export function admissionRefusal(
   gate: { level: AdmissionLevel; draining: boolean },
@@ -144,6 +226,7 @@ export function admissionRefusal(
 ): AdmissionRule | null {
   if (gate.draining) return "draining";
   if (gate.level === "observe") return "rollout-hold";
+  if (gate.level === "paper" && intent.kind === "energy-buy") return "rollout-hold";
   if (gate.level === "exits-only" && countsAsEntry(intent.kind, isExitIntent(intent, limits), sellsHeldLeg(intent, held))) {
     return "rollout-hold";
   }
@@ -166,7 +249,10 @@ export function admissionRefusal(
  * THE SAME ANSWER admissionRefusal GIVES THAT INTENT, without the intent:
  * whatever the lane builds is reduce-only and sized to what is held
  * (buildExitDraft), which isExitIntent calls an exit, so `exits-only` admits
- * it and `observe` refuses it like everything else; draining wins.
+ * it and `observe` refuses it like everything else; draining wins. `paper`
+ * admits it too: the only perp book this build trades is the practice one. A
+ * live perp lane, the day there is one, must ask realMoneyAdmitted before it
+ * sends anything, as the spot path does.
  * worker-admission.test.ts asks both functions about real exit drafts at
  * every level, so the two cannot drift apart.
  *

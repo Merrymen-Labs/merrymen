@@ -1103,6 +1103,7 @@ export function buildPerpsReport(
       minLiqDistanceBps: null,
       stopsMissing: held,
       incident: input.ledger.incident,
+      entriesHalted: input.ledger.entriesHalted,
     };
   }
 
@@ -1162,5 +1163,6 @@ export function buildPerpsReport(
     minLiqDistanceBps: minLiq,
     stopsMissing,
     incident: f.incident,
+    entriesHalted: input.ledger.entriesHalted,
   };
 }

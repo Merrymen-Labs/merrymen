@@ -30,7 +30,7 @@ import { createHash } from "node:crypto";
 import { getSettingsStore } from "./settings-store";
 import { esc, sendMessage } from "./telegram/api";
 import { botIdOf } from "./telegram/state";
-import { liveBlockerText } from "../../packages/core/src/index";
+import { liveBlockerText, ownerHasRemedy } from "../../packages/core/src/index";
 
 /**
  * The same structural type settings-store.ts uses. `pg` ships no types here and
@@ -357,8 +357,8 @@ export function personalLine(blocker: string | null): string {
   if (!blocker) return "";
   const said = liveBlockerText(blocker as never) || blocker;
   return (
-    `\n\n<b>Your agent, right now:</b> ${esc(said)}\n` +
-    `Open <b>app.merrymen.dev</b> — the banner on your agent names the button.`
+    `\n\n<b>Your agent, right now:</b> ${esc(said)}` +
+    (!ownerHasRemedy(blocker) ? "" : `\nOpen <b>app.merrymen.dev</b> — the banner on your agent names the button.`)
   );
 }
 

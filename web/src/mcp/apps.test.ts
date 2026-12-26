@@ -136,7 +136,7 @@ const INACTIVITY = () => sample("explain_agent_inactivity", {
   },
   refusals_in_window: [{ rule: "min-cash", family: "funding", status: "rejected", label: "Not enough cash", remedy: "Deposit USDG.", count: 3, last_at: T0 }],
   events_in_window: {
-    market_unreadable: 0, provider_failure: 2, brain_failure: 0, brain_refused: 0, execution_failure: 0, policy_notice: 0, arm_failure: 0, funding_notice: 1,
+    market_unreadable: 0, coins_unreadable: 0, provider_failure: 2, brain_failure: 0, brain_refused: 0, execution_failure: 0, policy_notice: 0, arm_failure: 0, funding_notice: 1,
     consent_notice: 0, other_not_relayed: 0, note: "Counted by kind.",
   },
   fills_in_window: { live_landed: 0, live_confirmed: 0, paper: 0, submitted_unresolved: 0 },
@@ -1151,7 +1151,7 @@ test("home: stale live reports are labelled as last reported mode; settings need
   clickText(m, "Settings"); assert.match(m.text(), /Approval can change your running agent immediately/);
   assert.ok(!m.doc.querySelector('button[data-tool="approve"]'));
   clickText(m, "Alerts"); const list = lastToolCall(m, "list_subscriptions");
-  await answer(m, list, sample("list_subscriptions", { subscriptions: [], active_subscriptions: 0, not_shown: 0, max_active_subscriptions: 20, observed_at: T0 }));
+  await answer(m, list, sample("list_subscriptions", { subscriptions: [], active_subscriptions: 0, not_shown: 0, max_active_subscriptions: 20, warnings: [], observed_at: T0 }));
   clickText(m, "Check alert channel"); const channels = lastToolCall(m, "list_notification_channels");
   await answer(m, channels, sample("list_notification_channels", { channels: [{ channel: "telegram", linked: true, linked_at: T0, telegram_enabled: null, alerts_enabled: null, ready: null, how_to_fix: null }], unavailable_channels: [], note: "", warnings: ["Settings could not be read."], observed_at: T0 }));
   assert.match(m.text(), /Alert readiness is unknown/); assert.match(m.text(), /Settings could not be read/); assert.doesNotMatch(m.text(), /Telegram is linked and alerts are enabled/);

@@ -60,3 +60,29 @@ it("an archive refusal (409) still stops the local Solana strategy, and says so"
   assert.equal(after.strategy?.enabled, false, "autonomous Solana trading is off");
   assert.ok(after.revision > before.revision, "with a revision bump that fences an admission in flight");
 });
+
+it("A RENEWAL OF THE ROBINHOOD WALLET LEAVES THE SOLANA STRATEGY RUNNING; the kill still stops it", async () => {
+  // It was stopped for good by every renewal, and nothing said so.
+  const off = (await store.get(T))!;
+  const on = await store.strategy(T, OWNER, off.revision, strategy);
+  assert.equal(on.strategy?.enabled, true);
+  const ACCOUNT = `0x${"52".repeat(20)}`;
+  const grant = JSON.stringify({ smartAccount: ACCOUNT, serialized: "0xserialized", demoOwnerPrivateKey: `0x${"77".repeat(32)}`, chainId: 4663 });
+  const del = (body?: object) => DELETE(new Request("http://localhost/api/grants", { method: "DELETE", ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) }));
+  writeFileSync(path.join(home, "grant.json"), grant);
+  const renewed = await del({ purpose: "permission-replacement", expectedAccount: ACCOUNT });
+  assert.deepEqual([renewed.status, await renewed.json()], [200, { ok: true }]);
+  assert.equal(existsSync(path.join(home, "grant.json")), false);
+  assert.deepEqual((await store.get(T))!, on, "neither off nor fenced");
+  // One that has to keep the grant says nothing about Solana, which it did not touch.
+  writeFileSync(path.join(home, "grant.json"), JSON.stringify({ smartAccount: "not-an-address", serialized: "0xserialized", chainId: 4663 }));
+  const kept = await del({ purpose: "permission-replacement", expectedAccount: ACCOUNT });
+  const said = await kept.json() as { error: string; solana?: string };
+  assert.equal(kept.status, 409);
+  assert.doesNotMatch(said.error, /Solana/);
+  assert.equal(said.solana, undefined);
+  assert.deepEqual((await store.get(T))!, on);
+  writeFileSync(path.join(home, "grant.json"), grant);
+  assert.equal((await del()).status, 200);
+  assert.equal((await store.get(T))!.strategy?.enabled, false);
+});

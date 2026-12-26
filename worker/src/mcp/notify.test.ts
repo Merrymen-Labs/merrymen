@@ -14,13 +14,16 @@ import { DatabaseSync } from "node:sqlite";
 import { getAddress, type PublicClient } from "viem";
 import { wrapSqlite, type Db } from "../db";
 import { applyLedgerSchema } from "../store";
+import { breakerResetLine } from "../idle-notice";
+import { renderWhy } from "../strategies/reasons";
+import { TRENCH_FEED_DOWN_NOTICE, TRENCH_NOTHING_PASSES_NOTICE } from "../trencher-brain";
 import { TELEGRAM_STATE_DDL } from "../telegram-store";
 import { STOCK_TOKENS } from "../../../packages/core/src/tokens";
 import { ensureMcpSchema } from "./schema";
 import { TG_CALL_TIMEOUT_MS, type FetchLike } from "../telegram/api";
 import {
-  ALERT_WINDOW_SEC, MAX_ATTEMPTS, PNL_NOT_STATED, QUEUE_MAX_AGE_SEC, RETRY_BACKOFF_SEC, canonicalParams, chainlinkPriceReader, estimatedCostSells, hostedRecipient,
-  normalizeNotifyParams, plain, runNotifyPass, sendErrorCode, staleAfterSec, summaryPeriod, telegramSend, vouchedSells, type FeedClient, type NotifyDeps, type NotifyParams,
+  ALERT_WINDOW_SEC, DELIVERY_ERROR_TEXT, MAX_ATTEMPTS, PNL_NOT_STATED, PROVIDER_TEXT, QUEUE_MAX_AGE_SEC, RETRY_BACKOFF_SEC, UNCHECKED_AFTER_SEC, alertUnchecked, alertsManagedSince, canonicalParams, chainlinkPriceReader, classifyAlertEvent, estimatedCostSells, hostedRecipient,
+  normalizeNotifyParams, plain, priceUnread, runNotifyPass, sendErrorCode, staleAfterSec, summaryPeriod, telegramSend, vouchedSells, type FeedClient, type NotifyDeps, type NotifyParams,
   type NotifyRecipient, type PriceReading, type SendResult,
 } from "./notify";
 
@@ -63,7 +66,7 @@ interface Fixture {
   deps: NotifyDeps;
   sub(kind: string, params?: NotifyParams, o?: { tenant?: string; slug?: string | null; createdAt?: number; status?: string }): string;
   deliveries(): Array<{ id: string; subscription_id: string; status: string; attempts: number; next_attempt_at: number; last_error_code: string | null; payload_json: string; dedupe_key: string; sent_at: number | null }>;
-  pass(over?: Partial<NotifyDeps>): ReturnType<typeof runNotifyPass>;
+  pass(over?: Partial<NotifyDeps>, o?: Parameters<typeof runNotifyPass>[2]): ReturnType<typeof runNotifyPass>;
   advance(sec: number): void;
 }
 
@@ -132,8 +135,8 @@ async function setup(o: {
     deliveries() {
       return raw.prepare("SELECT * FROM notify_deliveries ORDER BY created_at, id").all() as ReturnType<Fixture["deliveries"]>;
     },
-    pass(over = {}) {
-      return runNotifyPass(db, { ...deps, ...over });
+    pass(over = {}, scope = undefined) {
+      return runNotifyPass(db, { ...deps, ...over }, scope);
     },
     advance(sec) {
       clock.t += sec;
@@ -328,6 +331,47 @@ test("hosted recipient: unlinked or switched-off owners are skipped and the pass
   for (const d of f.deliveries()) assert.equal(d.status, "skipped");
 });
 
+test("hosted recipient: a chat its owner has removed in Settings is sent nothing more, and the log says why; only an old link from inside a group still counts", async () => {
+  const OLD = Date.UTC(2026, 8, 29) / 1000, SINCE = Date.UTC(2026, 9, 1) / 1000;
+  for (const [name, list, on, linkedAt, want] of [
+    ["still allowed", [CHAT], true, SINCE, "sent"],
+    ["still allowed, beside others", [CHAT + 9, CHAT], true, SINCE, "sent"],
+    ["still allowed, beside a group", [-1001234, CHAT], true, SINCE, "sent"],
+    ["removed, and another chat linked since", [CHAT + 9], true, OLD, "chat_removed"],
+    ["removed, and no other", [], true, OLD, "chat_removed"],
+    ["the list cannot be read", undefined, true, OLD, "chat_removed"],
+    ["linked from inside a group while that was possible, which is what was listed", [-1001234], true, OLD, "sent"],
+    // A group added beside the owner's own chat does not speak for that chat once it is gone.
+    ["linked in private, then removed with a group left on the list", [-1001234], true, SINCE, "chat_removed"],
+    ["the same, when nobody knows when it was linked", [-1001234], true, null, "chat_removed"],
+    ["an old link, removed, with a private chat and a group left", [CHAT + 9, -1001234], true, OLD, "chat_removed"],
+    ["removed, with alerts off as well", [CHAT + 9], false, OLD, "owner_disabled"],
+  ] as const) {
+    const f = await setup();
+    f.raw.prepare("INSERT INTO tenant_telegram (tenant, link_code, owner_id, linked_at, updated_at) VALUES (?, 'code', ?, ?, 1)").run(OWNER_A, CHAT, linkedAt);
+    f.sub("trade_confirmed");
+    trade(f, { tx: tx(70) });
+    const settings = { telegramEnabled: true, telegramNotifyEnabled: on, telegramBotToken: TOKEN, ...(list ? { telegramAllowlist: list } : {}) };
+    await f.pass({ recipient: hostedRecipient(f.db, { async get() { return settings; } }) });
+    const d = f.deliveries()[0]!;
+    assert.equal(want === "sent" ? d.status : d.last_error_code, want, name);
+    assert.equal(f.calls.length, want === "sent" ? 1 : 0, name);
+  }
+  assert.match(DELIVERY_ERROR_TEXT.chat_removed!, /from that same chat/);
+});
+
+test("one owner's slow price reads use up their own time, never the time other owners' messages are sent in", async () => {
+  const f = await setup({ price: () => new Promise((resolve) => setTimeout(() => resolve(null), 60)) });
+  // B asked first, so B's reads come first.
+  for (const above of [1, 2, 3]) f.sub("watchlist_price", { token: NVDA.address.toLowerCase(), above }, { tenant: OWNER_B, slug: null, createdAt: NOW - 90_000 });
+  const mine = f.sub("trade_confirmed");
+  f.raw.prepare(`INSERT INTO notify_deliveries (id, subscription_id, tenant, dedupe_key, kind, channel, status, attempts, next_attempt_at, payload_json, created_at)
+    VALUES ('ndl_a', ?, ?, 'k:a', 'trade_confirmed', 'telegram', 'pending', 0, ?, '{"text":"A waits"}', ?)`).run(mine, OWNER_A, NOW - 10, NOW - 60);
+  const out = await f.pass({ maxMs: 40 });
+  assert.ok(out.warnings.includes("time_budget_reached:evaluate"), "the looking ran out of time");
+  assert.deepEqual(f.calls.map((c) => c.text), ["A waits"], "and the sending did not");
+});
+
 test("a recipient lookup that fails is an outage: the message waits, it is not skipped or sent", async () => {
   const f = await setup();
   f.sub("trade_confirmed");
@@ -394,43 +438,293 @@ test("no token or chat id reaches a log line, a stored row or an error code", as
 
 // ── kinds ──────────────────────────────────────────────────────────────────
 
-test("risk_halt and provider_failure: a kill per event, a breaker or provider failure at most once per 6 h, event text never forwarded", async () => {
+test("risk_halt and provider_failure: a breaker or provider failure at most once per 6 h, event text never forwarded", async () => {
   const f = await setup();
   const windowStart = Math.floor(NOW / ALERT_WINDOW_SEC) * ALERT_WINDOW_SEC;
+  f.clock.t = windowStart + 600;
   f.sub("risk_halt", {}, { createdAt: windowStart - 100 });
   f.sub("provider_failure", {}, { createdAt: windowStart - 100 });
-  event(f, "warn", "KILL SWITCH — grant discarded, session key destroyed; trading halted", windowStart + 10);
-  for (const dt of [20, 260, 500]) event(f, "err", "on-chain drawdown breaker TRIPPED — trading halted at the wall", windowStart + dt);
+  for (const dt of [20, 260, 500]) event(f, "err", "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped", windowStart + dt);
   event(f, "warn", "the market could not be read this tick (3 read(s) failed) — nothing was traded.", windowStart + 30);
   event(f, "err", "brain unreachable: fetch https://brain.internal/?key=hunter2 failed", windowStart + 40);
-  event(f, "err", "on-chain drawdown breaker TRIPPED — trading halted at the wall", windowStart + 50, ACCOUNT_B);
+  event(f, "err", "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped", windowStart + 50, ACCOUNT_B);
   event(f, "warn", "a warn that is neither", windowStart + 60);
   await f.pass();
   const t = texts(f);
-  assert.equal(t.filter((x) => /Kill switch/.test(x)).length, 1);
+  const PROVIDER = /could not be read|decision service/;
   assert.equal(t.filter((x) => /Drawdown breaker tripped/.test(x)).length, 1);
-  assert.equal(t.filter((x) => /could not be read|decision service/.test(x)).length, 1);
-  assert.equal(t.length, 3);
+  assert.equal(t.filter((x) => PROVIDER.test(x)).length, 1);
+  assert.equal(t.length, 2);
   assert.ok(t.every((x) => /LIVE/.test(x)), "the book is labelled");
   assert.ok(!t.join("\n").includes("hunter2"), "raw event text is never forwarded");
 
   // Still tripped just past the clock window's edge, but under 6 h since the
   // last alert: quiet. A fixed window alone would have alerted again here.
   f.clock.t = windowStart + ALERT_WINDOW_SEC + 15;
-  event(f, "err", "on-chain drawdown breaker TRIPPED — trading halted at the wall", windowStart + ALERT_WINDOW_SEC + 5);
+  event(f, "err", "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped", windowStart + ALERT_WINDOW_SEC + 5);
   event(f, "warn", "the market could not be read this tick (1 read(s) failed) — nothing was traded.", windowStart + ALERT_WINDOW_SEC + 6);
   await f.pass();
   assert.equal(texts(f).filter((x) => /Drawdown breaker tripped/.test(x)).length, 1, "at most one breaker alert in 6 h");
-  assert.equal(texts(f).filter((x) => /could not be read/.test(x)).length, 1, "at most one provider alert in 6 h");
+  assert.equal(texts(f).filter((x) => PROVIDER.test(x)).length, 1, "at most one provider alert in 6 h");
+
+  // Counted from the message, not from the line it was about: still quiet.
+  f.clock.t = windowStart + 500 + ALERT_WINDOW_SEC;
+  event(f, "err", "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped", f.clock.t - 1);
+  await f.pass();
+  assert.equal(texts(f).filter((x) => /Drawdown breaker tripped/.test(x)).length, 1);
 
   // Six hours after the last one: one more message, not one per tick.
-  f.clock.t = windowStart + ALERT_WINDOW_SEC + 90;
-  event(f, "err", "on-chain drawdown breaker TRIPPED — trading halted at the wall", windowStart + ALERT_WINDOW_SEC + 30);
-  event(f, "err", "on-chain drawdown breaker TRIPPED — trading halted at the wall", windowStart + ALERT_WINDOW_SEC + 40);
-  event(f, "warn", "the market could not be read this tick (1 read(s) failed) — nothing was traded.", windowStart + ALERT_WINDOW_SEC + 50);
+  f.clock.t = windowStart + 600 + ALERT_WINDOW_SEC;
+  event(f, "err", "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped", f.clock.t - 60);
+  event(f, "err", "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped", f.clock.t - 50);
+  event(f, "warn", "the market could not be read this tick (1 read(s) failed) — nothing was traded.", f.clock.t - 40);
   await f.pass();
   assert.equal(texts(f).filter((x) => /Drawdown breaker tripped/.test(x)).length, 2);
-  assert.equal(texts(f).filter((x) => /could not be read/.test(x)).length, 2);
+  assert.equal(texts(f).filter((x) => PROVIDER.test(x)).length, 2);
+});
+
+test("risk_halt: a tripped breaker raises its alert in every wording it has been stored in; its reset raises none", async () => {
+  const lines = [
+    "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped",
+    renderWhy({ code: "breaker-tripped", limitBps: 1_000 }),
+    // As older builds wrote them: rows still in the table when a newer build reads it.
+    "on-chain drawdown breaker TRIPPED — trading halted at the wall",
+    "nothing bought — the book is at least 10% below its peak, the drawdown limit in the signed key, so the breaker refuses buys until it recovers. A wider limit needs a re-sign at /grant. Selling is never blocked by this",
+  ];
+  for (const line of lines) {
+    assert.equal(classifyAlertEvent(line), "breaker", line);
+    const f = await setup();
+    f.sub("risk_halt");
+    event(f, "warn", line, NOW - 5);
+    await f.pass();
+    assert.equal(texts(f).length, 1, line);
+    if (/on-chain/.test(line)) {
+      // The tick ends before the strategy and its exits: a sentence that promised sells would be false.
+      assert.match(texts(f)[0]!, /Drawdown breaker tripped: the breaker contract you set has stopped your agent's strategy, so it places no trades, its stop-losses and other automatic sells included, until you reset it on the contract\./);
+      assert.doesNotMatch(texts(f)[0]!, /never blocked|recovers/);
+    } else assert.match(texts(f)[0]!, /Drawdown breaker tripped: the account is down from its best value by at least the loss limit you set, so Merrymen's software refuses buys until it recovers\. Selling is never blocked\./);
+    assert.doesNotMatch(texts(f)[0]!, /signed|permission/, "the loss stop is the worker's own count, never the signature's");
+  }
+  for (const reset of [breakerResetLine(null), breakerResetLine("another reason")]) assert.equal(classifyAlertEvent(reset), null, reset);
+});
+
+test("provider_failure: every way the worker writes that a provider failed is heard, and a decision not to act is not one", async () => {
+  const says = async (line: string) => {
+    const f = await setup();
+    f.sub("provider_failure");
+    event(f, "warn", line, NOW - 5);
+    await f.pass();
+    return texts(f);
+  };
+  for (const [line, kind] of [
+    ["the market could not be read this tick (3 read(s) failed) — nothing was traded.", "market"],
+    [`Trencher: ${TRENCH_FEED_DOWN_NOTICE}`, "coins"],
+    ["brain unreachable: brain returned HTTP 502", "brain"],
+    ["brain malformed: response carried no usable decision", "brain"],
+    // The service answers, and says that the AI provider behind it did not (services/brain graph.py).
+    ["brain refused: provider-unavailable: groq answered HTTP 403: organization restricted", "brain"],
+    ["brain refused: output-invalid: missing action", "brain"],
+    ["strategist driver failed: 429 Too Many Requests", "model"],
+    ["desk: the model could not be reached — fetch failed", "model"],
+  ] as const) {
+    assert.equal(classifyAlertEvent(line), kind, line);
+    const told = await says(line);
+    assert.equal(told.length, 1, line);
+    assert.ok(told[0]!.includes(PROVIDER_TEXT[kind]), line);
+    assert.doesNotMatch(told[0]!, /HTTP|organization|429|fetch failed/, "the raw reason is never forwarded");
+  }
+  for (const line of ["brain refused: budget: today's reviews are used up", "brain refused: hold: nothing changed", "desk: the model stopped without submitting a view", `Trencher: ${TRENCH_NOTHING_PASSES_NOTICE}`]) {
+    assert.equal(classifyAlertEvent(line), null, line);
+    assert.deepEqual(await says(line), [], line);
+  }
+  assert.match(PROVIDER_TEXT.coins, /automatic sells still run/);
+});
+
+// ── the kill switch ────────────────────────────────────────────────────────
+
+/** What every kill does to the shared store (the website's, Start over's and Telegram's): the row goes. */
+const discard = (f: Fixture, tenant = OWNER_A) => f.raw.prepare("DELETE FROM grants WHERE tenant = ?").run(tenant);
+const sign = (f: Fixture, at: number, extra: Record<string, unknown> = {}, tenant = OWNER_A, account = ACCOUNT_A) =>
+  f.raw.prepare("INSERT INTO grants (tenant, chain_id, grant_json, sealed_session_key, updated_at) VALUES (?, 4663, ?, 'sealed', ?) ON CONFLICT (tenant) DO UPDATE SET grant_json = excluded.grant_json, updated_at = excluded.updated_at")
+    .run(tenant, JSON.stringify({ smartAccount: getAddress(account), ...extra }), at);
+const kills = (f: Fixture) => texts(f).filter((x) => /Kill switch/.test(x));
+
+test("risk_halt: a kill is told once, wherever it was used and with no word from the agent, and names the agent it stopped", async () => {
+  const f = await setup();
+  f.sub("risk_halt");
+  await f.pass();
+  assert.equal(f.deliveries().length, 0, "the permission is there");
+
+  // The website's kill: the permission goes, the worker is stopped, nothing is written.
+  discard(f);
+  f.advance(61);
+  await f.pass();
+  assert.deepEqual(kills(f), ["Shogun · LIVE\nKill switch: this agent's trading permission was discarded, so it has stopped trading. It trades again only after a new permission is signed in Merrymen."]);
+  // The worker's own line and Telegram's can come later, and are the same kill.
+  event(f, "warn", "Telegram: KILL by chat 4242", f.clock.t);
+  event(f, "warn", "KILL SWITCH — grant discarded, session key destroyed; trading halted", f.clock.t);
+  for (let i = 0; i < 3; i += 1) { f.advance(61); await f.pass(); }
+  assert.equal(f.deliveries().length, 1);
+
+  // Signed again, and killed again: a second kill is a second message.
+  sign(f, f.clock.t);
+  f.advance(61);
+  await f.pass();
+  assert.equal(f.deliveries().length, 1, "signing is not a kill");
+  discard(f);
+  f.advance(61);
+  await f.pass();
+  assert.equal(kills(f).length, 2);
+});
+
+test("risk_halt: asked for while no permission is stored, it says nothing until one was seen and has gone", async () => {
+  const f = await setup();
+  discard(f);
+  f.sub("risk_halt");
+  for (let i = 0; i < 3; i += 1) { await f.pass(); f.advance(61); }
+  assert.equal(f.deliveries().length, 0, "that kill was before the alert");
+  sign(f, f.clock.t);
+  await f.pass();
+  discard(f);
+  f.advance(61);
+  await f.pass();
+  assert.equal(kills(f).length, 1);
+});
+
+test("risk_halt: a renewal, an expiry and a kill that kept the permission are not kills", async () => {
+  const f = await setup();
+  f.sub("risk_halt");
+  await f.pass();
+  // Stopped for its replacement, then signed: the row is rewritten, never deleted.
+  sign(f, 1, { expiresAt: 0, replacementStop: { sessionKeyHash: "x", stoppedAt: f.clock.t } });
+  f.advance(61);
+  await f.pass();
+  sign(f, f.clock.t);
+  f.advance(61);
+  await f.pass();
+  f.raw.prepare("UPDATE agents SET expires_at = ? WHERE smart_account = ?").run(f.clock.t - 1, ACCOUNT_A);
+  // Asked for from the chat, and refused: the permission is still there.
+  event(f, "warn", "Telegram: KILL by chat 4242 kept the grant (disk full) and paused instead", f.clock.t);
+  f.advance(61);
+  await f.pass();
+  assert.equal(f.deliveries().length, 0);
+});
+
+test("risk_halt: two looks at once, and a cursor that was lost, tell a kill once", async () => {
+  const f = await setup();
+  const id = f.sub("risk_halt");
+  await f.pass();
+  const before = (f.raw.prepare("SELECT cursor_json AS c FROM notify_subscriptions WHERE id = ?").get(id) as { c: string }).c;
+  discard(f);
+  f.advance(61);
+  await Promise.all([f.pass(), f.pass()]);
+  assert.equal(kills(f).length, 1);
+  f.raw.prepare("UPDATE notify_subscriptions SET cursor_json = ? WHERE id = ?").run(before, id);
+  f.advance(61);
+  await f.pass();
+  assert.equal(kills(f).length, 1, "found again, it has the same key");
+});
+
+// ── a breaker that is over, or trips again ─────────────────────────────────
+
+const ON_CHAIN = "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped";
+const HELD_BY_BREAKER = renderWhy({ code: "breaker-tripped", limitBps: 1_000 });
+const breakers = (f: Fixture) => texts(f).filter((x) => /Drawdown breaker tripped/.test(x));
+
+test("risk_halt: a trip that was reset before anyone looked is not told, and one that may still stand says when it was reported", async () => {
+  for (const [name, lines, want] of [
+    ["reset an hour later", [[HELD_BY_BREAKER, 21 * 3600], [breakerResetLine(null), 20 * 3600]], null],
+    ["reset for another reason", [[ON_CHAIN, 21 * 3600], [HELD_BY_BREAKER, 21 * 3600 - 5], [breakerResetLine("the market is closed"), 20 * 3600]], null],
+    ["written on every tick, and not for hours", [[ON_CHAIN, 21 * 3600], [ON_CHAIN, 20 * 3600]], null],
+    ["reset, and tripped again since", [[HELD_BY_BREAKER, 21 * 3600], [breakerResetLine(null), 20 * 3600], [HELD_BY_BREAKER, 3 * 3600]], 3 * 3600],
+    ["said once a trip, and no reset since", [[HELD_BY_BREAKER, 21 * 3600]], 21 * 3600],
+    ["on every tick, and reset minutes ago", [[ON_CHAIN, 700], [breakerResetLine(null), 300]], null],
+    ["on every tick, the last a moment ago", [[ON_CHAIN, 21 * 3600], [ON_CHAIN, 30]], 0],
+    ["just now", [[HELD_BY_BREAKER, 120]], 0],
+  ] as const) {
+    const f = await setup();
+    const id = f.sub("risk_halt");
+    pausedFor(f, id, 2 * 86_400);
+    for (const [line, ago] of lines) event(f, "warn", line, NOW - ago);
+    await f.pass();
+    const told = breakers(f);
+    assert.equal(told.length, want === null ? 0 : 1, name);
+    if (want === null) continue;
+    if (want === 0) assert.match(told[0]!, lines.at(-1)![0] === ON_CHAIN
+      ? /tripped: the breaker contract you set has stopped your agent's strategy.*until you reset it on the contract\./
+      : /tripped: the account is down from its best value.*refuses buys until it recovers\. Selling is never blocked\./, name);
+    else {
+      assert.ok(told[0]!.includes(`tripped, last reported ${utcOf(NOW - want)}: the account was down`), name);
+      assert.match(told[0]!, /It may have recovered since\. Selling is never blocked\./, name);
+    }
+    for (let i = 0; i < 5; i += 1) { f.advance(61); await f.pass(); }
+    assert.equal(breakers(f).length, 1, `${name}: and once`);
+  }
+});
+
+test("risk_halt: a second trip inside the six hours is told when they are over if it still stands, and never if it was reset", async () => {
+  for (const resetAgain of [false, true]) {
+    const f = await setup();
+    f.sub("risk_halt");
+    const at = async (h: number, line: string | null) => {
+      f.clock.t = NOW + h * 3600;
+      if (line) event(f, "warn", line, f.clock.t - 5);
+      await f.pass();
+    };
+    await at(0, HELD_BY_BREAKER);
+    assert.equal(breakers(f).length, 1);
+    await at(2, breakerResetLine(null));
+    // The worker says a trip once. Read here and passed over, it would never
+    // come again. (Three hours on is still the clock window of the first.)
+    await at(3, HELD_BY_BREAKER);
+    assert.equal(breakers(f).length, 1, "at most one in six hours");
+    if (resetAgain) await at(3.5, breakerResetLine(null));
+    await at(5.9, null);
+    assert.equal(breakers(f).length, 1);
+    await at(6.01, null);
+    assert.equal(breakers(f).length, resetAgain ? 1 : 2);
+    if (!resetAgain) assert.ok(breakers(f)[1]!.includes(`last reported ${utcOf(NOW + 3 * 3600 - 5)}`));
+    for (const h of [6.1, 8, 13, 30]) await at(h, null);
+    assert.equal(breakers(f).length, resetAgain ? 1 : 2, "said once, told once");
+  }
+});
+
+test("risk_halt: a trip kept for later is let go after a day in which nothing looked", async () => {
+  const f = await setup();
+  f.sub("risk_halt");
+  const at = async (h: number, line: string | null) => {
+    f.clock.t = NOW + h * 3600;
+    if (line) event(f, "warn", line, f.clock.t - 5);
+    await f.pass();
+  };
+  await at(0, HELD_BY_BREAKER);
+  await at(2, breakerResetLine(null));
+  await at(3, HELD_BY_BREAKER);
+  await at(3 + 72, null);
+  assert.equal(breakers(f).length, 1, "three days old, it is no longer news");
+});
+
+test("a line written on every tick is judged by that agent's own tick: an hourly one ninety minutes ago may still stand", async () => {
+  for (const [tick, want] of [[3_600, 1], [60, 0]] as const) {
+    const f = await setup();
+    const id = f.sub("risk_halt");
+    pausedFor(f, id, 7 * 3600);
+    event(f, "err", ON_CHAIN, NOW - 5_400);
+    await f.pass({ tickSeconds: async () => tick });
+    assert.equal(breakers(f).length, want, `a tick every ${tick} s`);
+  }
+});
+
+test("provider_failure: one that ended hours ago is not told as now, and one from the last hour says when it was seen", async () => {
+  for (const [ago, want] of [[5 * 3600, 0], [2400, 1], [60, 1]] as const) {
+    const f = await setup();
+    const id = f.sub("provider_failure");
+    pausedFor(f, id, 2 * 86_400);
+    event(f, "warn", "the market could not be read this tick (1 read(s) failed) — nothing was traded.", NOW - ago);
+    await f.pass();
+    assert.equal(f.deliveries().length, want, `${ago} s ago`);
+    if (want) assert.equal(/Last seen .* UTC; it may be over by now\./.test(texts(f)[0]!), ago > 900, `${ago} s ago`);
+  }
 });
 
 test("stale_data: a running agent with an old heartbeat alerts once per 6 h; killed or expired agents never do", async () => {
@@ -578,6 +872,58 @@ test("watchlist_price: a crossing alerts once, a price sitting on the line does 
   assert.equal(f.deliveries().length, 2);
 });
 
+test("watchlist_price: a crossing inside the hour after a message is told once the hour is over, if the price is still past the line", async () => {
+  /** Prices a minute apart from `at`, and what was sent: [minute, text]. */
+  const walk = async (params: NotifyParams, path: ReadonlyArray<readonly [number, number]>, minutes: number) => {
+    let price = 95;
+    const f = await setup({ price: async () => ({ priceUsd: price, updatedAt: f.clock.t }) });
+    f.sub("watchlist_price", { token: NVDA.address.toLowerCase(), ...params }, { slug: null });
+    const told: Array<[number, string]> = [];
+    for (let m = 0; m <= minutes; m += 1) {
+      price = path.filter(([at]) => at <= m).at(-1)?.[1] ?? 95;
+      const before = f.calls.length;
+      await f.pass();
+      for (const c of f.calls.slice(before)) told.push([m, /at or above/.test(c.text) ? "above" : "below"]);
+      f.advance(60);
+    }
+    return told;
+  };
+  // Up, down, and up again while the hour from the first message runs; then it stays up.
+  assert.deepEqual(await walk({ above: 100, below: 90 }, [[1, 101], [2, 89], [3, 102]], 300), [[1, "above"], [2, "below"], [61, "above"]], "the owner's last word is not 'below 90'");
+  assert.deepEqual(await walk({ above: 100 }, [[1, 101], [20, 80], [41, 101], [90, 150]], 600), [[1, "above"], [61, "above"]]);
+  // Back over the line when the hour ends: there is nothing left to tell.
+  assert.deepEqual(await walk({ above: 100 }, [[1, 101], [20, 80], [41, 101], [50, 80]], 300), [[1, "above"]]);
+  // And a price that simply stays past the line is told once, however long.
+  assert.deepEqual(await walk({ above: 100 }, [[1, 101]], 600), [[1, "above"]]);
+});
+
+test("watchlist_price: a price nobody can read is kept account of, so its alert is not called watched", async () => {
+  let reading: PriceReading | null = { priceUsd: 90, updatedAt: NOW };
+  const f = await setup({ price: async () => reading });
+  const id = f.sub("watchlist_price", { token: NVDA.address.toLowerCase(), above: 100 }, { slug: null });
+  const row = () => f.raw.prepare("SELECT kind, cursor_json, last_evaluated_at FROM notify_subscriptions WHERE id = ?").get(id) as { kind: string; cursor_json: string | null; last_evaluated_at: number };
+  const look = async (r: PriceReading | null, sec = 61) => { reading = r; f.advance(sec); return f.pass(); };
+  await f.pass();
+  assert.equal(priceUnread(row(), f.clock.t), false);
+
+  // Refused; then a feed that has not moved for over a week. Neither says anything.
+  const since = f.clock.t + 61;
+  const out = await look(null);
+  assert.ok(out.warnings.includes("watchlist_price_unread:NVDA"), "and the operator is told which");
+  for (let i = 0; i < 14; i += 1) await look(i % 2 ? null : { priceUsd: 150, updatedAt: NOW - 8 * 86_400 });
+  assert.equal(row().last_evaluated_at, f.clock.t, "looked at every minute all the same");
+  assert.equal(f.clock.t - since, 14 * 61);
+  assert.equal(priceUnread(row(), since + UNCHECKED_AFTER_SEC), false);
+  assert.equal(priceUnread(row(), since + UNCHECKED_AFTER_SEC + 1), true);
+  assert.equal(priceUnread({ ...row(), kind: "risk_halt" }, since + 86_400), false, "a price alert's own rule");
+  assert.equal(f.deliveries().length, 0);
+
+  // Back: judged against the zone it was last in, and watched again.
+  await look({ priceUsd: 101, updatedAt: f.clock.t });
+  assert.equal(f.deliveries().length, 1);
+  assert.equal(priceUnread(row(), f.clock.t + 86_400), false);
+});
+
 test("watchlist_price: one Chainlink read per token per pass, and a read that hangs is cut off rather than waited on", async () => {
   let reads = 0;
   const f = await setup({ price: async () => { reads += 1; return { priceUsd: 50, updatedAt: NOW }; } });
@@ -677,6 +1023,30 @@ test("an evaluation overtaken by an unsubscribe, or by another pass that re-clai
   assert.equal(row.cursor_json, null, "the overtaken pass did not write its cursor");
 });
 
+test("a message sent long after it was written says when that was; one sent at once does not", async () => {
+  const f = await setup({ send: (n) => (n === 1 ? { ok: false, reason: "HTTP 502" } : { ok: true }) });
+  f.sub("provider_failure");
+  event(f, "warn", "the market could not be read this tick (3 read(s) failed) — nothing was traded.", NOW - 5);
+  await f.pass();
+  assert.equal(f.calls.length, 1);
+  assert.doesNotMatch(f.calls[0]!.text, /delivered late/);
+  // Telegram was down for two hours: the words were fixed when the alert was raised, and read as now.
+  f.advance(2 * 3600);
+  await f.pass();
+  assert.equal(f.calls.length, 2);
+  assert.ok(f.calls[1]!.text.startsWith(f.calls[0]!.text), "the alert itself is unchanged");
+  assert.ok(f.calls[1]!.text.endsWith(`\nWritten ${utcOf(NOW)} and delivered late: this may have changed since.`), f.calls[1]!.text);
+
+  // A trade is done: it says when, and does not cast doubt on itself.
+  const t = await setup({ send: (n) => (n === 1 ? { ok: false, reason: "HTTP 502" } : { ok: true }) });
+  t.sub("trade_confirmed");
+  trade(t, { tx: tx(71) });
+  await t.pass();
+  t.advance(2 * 3600);
+  await t.pass();
+  assert.ok(t.calls[1]!.text.endsWith(`\nWritten ${utcOf(NOW)} and delivered late.`), t.calls[1]!.text);
+});
+
 test("a message that could not be sent within a day is dropped as expired, never delivered late", async () => {
   const f = await setup();
   const id = f.sub("trade_confirmed");
@@ -691,14 +1061,300 @@ test("a message that could not be sent within a day is dropped as expired, never
   assert.deepEqual([old.status, old.last_error_code], ["dead", "expired"]);
 });
 
-test("trade_confirmed: a landed trade first seen more than a week late is history, not news", async () => {
+test("trade_confirmed: a landed trade first seen more than a day late is history, not news", async () => {
   const f = await setup();
   f.sub("trade_confirmed", {}, { createdAt: NOW - 30 * 86_400 });
   trade(f, { tx: tx(20), at: NOW - 8 * 86_400 });
+  trade(f, { tx: tx(22), at: NOW - 86_400 - 1 });
   trade(f, { tx: tx(21), at: NOW - 60 });
   await f.pass();
   assert.equal(f.calls.length, 1);
   assert.ok(f.calls[0]!.text.includes(tx(21)));
+});
+
+// ── after a pause ──────────────────────────────────────────────────────────
+//
+// The pass was switched off for ten weeks while the agents went on (2026-10-05
+// to 2026-12). These are what the first minutes back must and must not say.
+
+/** A subscription last looked at `ago` seconds before now, as a pause leaves it. */
+function pausedFor(f: Fixture, id: string, ago: number, cursor: Record<string, unknown> | null = null): void {
+  f.raw.prepare("UPDATE notify_subscriptions SET created_at = ?, last_evaluated_at = ?, cursor_json = ? WHERE id = ?")
+    .run(NOW - ago - 86_400, NOW - ago, cursor ? JSON.stringify(cursor) : null, id);
+}
+
+test("trade_confirmed after a pause: the last day's trades are announced on the first look, past any number of refused orders", async () => {
+  const f = await setup();
+  const id = f.sub("trade_confirmed");
+  const first = trade(f, { tx: tx(40), at: NOW - 30 * 86_400 });
+  pausedFor(f, id, 30 * 86_400, { t: first });
+  // More real trades than one look reads, all of them old news by now.
+  for (let i = 0; i < 150; i += 1) trade(f, { tx: tx(1000 + i), at: NOW - 20 * 86_400 + i * 3600 });
+  // Refused orders, one a minute, on both sides of a real trade.
+  for (let i = 0; i < 300; i += 1) trade(f, { status: "rejected", at: NOW - 40_000 + i * 60 });
+  trade(f, { tx: tx(41), at: NOW - 3 * 86_400 });
+  trade(f, { tx: tx(42), at: NOW - 20_000 });
+  for (let i = 0; i < 300; i += 1) trade(f, { status: "rejected", at: NOW - 19_000 + i * 60 });
+  await f.pass();
+  assert.equal(f.calls.length, 1, "one look, one message: nothing older than a day, and no waiting behind the refusals");
+  assert.ok(f.calls[0]!.text.includes(tx(42)));
+  f.advance(61);
+  trade(f, { tx: tx(43), at: f.clock.t - 5 });
+  await f.pass();
+  assert.equal(f.calls.length, 2, "and the next trade is told the minute it lands");
+  assert.ok(f.calls[1]!.text.includes(tx(43)));
+});
+
+test("a breaker that stayed tripped through a pause is one message, not one per six hours missed, nor one per page read", async () => {
+  const f = await setup();
+  const id = f.sub("risk_halt");
+  const provider = f.sub("provider_failure");
+  for (const s of [id, provider]) pausedFor(f, s, 20 * 86_400);
+  // Every minute for two days: more rows than one page holds, over eight windows.
+  for (let at = NOW - 2 * 86_400; at < NOW; at += 60) {
+    event(f, "err", "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped", at);
+    event(f, "warn", "the market could not be read this tick (1 read(s) failed) — nothing was traded.", at);
+  }
+  await f.pass();
+  assert.equal(texts(f).filter((x) => /Drawdown breaker tripped/.test(x)).length, 1);
+  assert.equal(texts(f).filter((x) => /could not be read/.test(x)).length, 1);
+  for (let i = 0; i < 5; i += 1) {
+    f.advance(61);
+    await f.pass();
+  }
+  assert.equal(f.deliveries().length, 2, "the minutes after say nothing more");
+  // It is still tripped, and still unread: the lines go on, one a minute.
+  for (let i = 0; i < 90; i += 1) {
+    f.advance(61);
+    event(f, "err", "on-chain drawdown breaker TRIPPED — the strategy places no trades while it stays tripped", f.clock.t - 5);
+    event(f, "warn", "the market could not be read this tick (1 read(s) failed) — nothing was traded.", f.clock.t - 5);
+    await f.pass();
+  }
+  assert.equal(f.deliveries().length, 2, "and nor do the next ninety, however old the lines behind the first message were");
+});
+
+test("a kill made while nothing was looking is told after a pause of up to a day; after a longer one nobody can say when it was", async () => {
+  for (const [away, want] of [[6 * 3600, 1], [20 * 86_400, 0]] as const) {
+    const f = await setup();
+    const id = f.sub("risk_halt");
+    pausedFor(f, id, away, { c: 1 });
+    discard(f);
+    await f.pass();
+    assert.equal(kills(f).length, want, `${away} s away`);
+    f.advance(61);
+    await f.pass();
+    assert.equal(kills(f).length, want);
+  }
+});
+
+test("stale_data after a pause: an agent that starts again with the pass is never called stopped; one that stays silent is, one threshold later", async () => {
+  const f = await setup();
+  const a = f.sub("stale_data");
+  const b = f.sub("stale_data", {}, { tenant: OWNER_B, slug: SLUG_B });
+  // Both were last heard from, and last looked at, 26 days ago.
+  for (const s of [a, b]) pausedFor(f, s, 26 * 86_400);
+  f.raw.prepare("UPDATE agents SET beat_at = ?").run(NOW - 26 * 86_400);
+  await f.pass();
+  assert.equal(f.deliveries().length, 0, "the first look back says nothing");
+  f.raw.prepare("UPDATE agents SET beat_at = ? WHERE smart_account = ?").run(NOW + 40, ACCOUNT_A);
+  f.advance(61);
+  await f.pass();
+  assert.equal(f.deliveries().length, 0, "nor the second: B may still be starting");
+  f.raw.prepare("UPDATE agents SET beat_at = ? WHERE smart_account = ?").run(NOW + staleAfterSec(60), ACCOUNT_A);
+  f.clock.t = NOW + staleAfterSec(60) + 1;
+  await f.pass();
+  assert.deepEqual(f.deliveries().map((d) => d.subscription_id), [b], "B alone, which really is down");
+  assert.match(texts(f)[0]!, /No heartbeat for 26 days \(one is expected every 60 s\)/, "in days, not in tens of thousands of minutes");
+});
+
+test("stale_data after a pause: an agent already known to be down before it gets the same minutes to come back", async () => {
+  const f = await setup();
+  const id = f.sub("stale_data");
+  // It went quiet, and was reported, five days before the pass itself was switched off.
+  pausedFor(f, id, 26 * 86_400, { g: NOW - 31 * 86_400 });
+  f.raw.prepare("UPDATE agents SET beat_at = ? WHERE smart_account = ?").run(NOW - 31 * 86_400, ACCOUNT_A);
+  await f.pass();
+  assert.equal(f.deliveries().length, 0, "whatever switched the pass on may be starting the agent this minute");
+  f.raw.prepare("UPDATE agents SET beat_at = ? WHERE smart_account = ?").run(NOW + 45, ACCOUNT_A);
+  f.advance(61);
+  await f.pass();
+  assert.equal(f.deliveries().length, 0);
+});
+
+test("stale_data over a restart of the orchestrator: agent and pass stop together, and that is not told as the agent's fault", async () => {
+  const f = await setup();
+  const id = f.sub("stale_data");
+  await f.pass(); // looked at, and healthy: the last beat was 30 s ago
+  assert.equal((f.raw.prepare("SELECT last_evaluated_at AS at FROM notify_subscriptions WHERE id = ?").get(id) as { at: number }).at, NOW);
+  // Ten minutes down. The pass is back before the agent's first beat.
+  f.advance(600);
+  await f.pass();
+  assert.equal(f.deliveries().length, 0);
+  f.raw.prepare("UPDATE agents SET beat_at = ? WHERE smart_account = ?").run(f.clock.t + 50, ACCOUNT_A);
+  f.advance(61);
+  await f.pass();
+  assert.equal(f.deliveries().length, 0);
+
+  // And a silence that starts while the pass IS watching is told on time.
+  const beat = f.clock.t;
+  f.raw.prepare("UPDATE agents SET beat_at = ? WHERE smart_account = ?").run(beat, ACCOUNT_A);
+  while (f.clock.t - beat <= staleAfterSec(60)) {
+    f.advance(61);
+    await f.pass();
+  }
+  assert.equal(f.deliveries().length, 1);
+  assert.match(texts(f)[0]!, /No heartbeat for \d+ minutes/);
+});
+
+test("stale_data over a restart shorter than the heartbeat limit: silence is counted from the new process's start, and a real stop is still told", async () => {
+  for (const comesBack of [true, false]) {
+    const f = await setup();
+    f.sub("stale_data");
+    f.raw.prepare("UPDATE agents SET beat_at = ?").run(NOW - 55);
+    await f.pass();
+    // Down for two minutes: shorter than the limit, so the pass was never "away".
+    const back = NOW + 120;
+    const agentStarts = back + 170; // its first beat, inside what a start may take
+    for (f.clock.t = back; f.clock.t <= back + staleAfterSec(60); f.advance(17)) {
+      if (comesBack && f.clock.t >= agentStarts) f.raw.prepare("UPDATE agents SET beat_at = ?").run(f.clock.t);
+      await f.pass({ startedAt: back });
+      assert.equal(f.deliveries().length, 0, `${f.clock.t - back} s after the restart`);
+    }
+    f.advance(61);
+    if (comesBack) f.raw.prepare("UPDATE agents SET beat_at = ?").run(f.clock.t);
+    await f.pass({ startedAt: back });
+    assert.equal(f.deliveries().length, comesBack ? 0 : 1);
+    if (!comesBack) assert.match(texts(f)[0]!, /No heartbeat for \d+ minutes/, "with its whole length");
+  }
+});
+
+test("stale_data: an agent signed again after a kill is not called stopped while it starts; one that never starts is, one limit after the signing", async () => {
+  const f = await setup();
+  f.sub("stale_data");
+  await f.pass();
+  discard(f);
+  // Two days with no permission, the pass looking all the while. The website's
+  // kill leaves the agent's row as it was: armed, with its last beat.
+  for (let h = 1; h <= 48; h += 1) { f.clock.t = NOW + h * 3600; await f.pass(); }
+  const signed = f.clock.t + 10;
+  sign(f, signed);
+  for (f.clock.t = signed + 5; f.clock.t <= signed + staleAfterSec(60); f.advance(61)) {
+    await f.pass();
+    assert.equal(f.deliveries().length, 0, `${f.clock.t - signed} s after signing`);
+  }
+  f.advance(61);
+  await f.pass();
+  assert.equal(f.deliveries().length, 1);
+  assert.match(texts(f)[0]!, /No heartbeat for 2 days/);
+});
+
+test("stale_data: a permission stopped for its renewal gets half an hour to be signed, and then the message says what is missing", async () => {
+  const f = await setup();
+  f.sub("stale_data");
+  await f.pass();
+  const stopped = NOW + 60;
+  sign(f, 1, { replacementStop: { sessionKeyHash: "x", sessionKeyAddress: "0x1", stoppedAt: stopped } });
+  for (f.clock.t = stopped + 61; f.clock.t <= stopped + 1_800; f.advance(61)) {
+    await f.pass();
+    assert.equal(f.deliveries().length, 0, `${f.clock.t - stopped} s into the renewal`);
+  }
+  f.advance(61);
+  await f.pass();
+  assert.equal(f.deliveries().length, 1);
+  assert.ok(texts(f)[0]!.includes(`Its old trading permission was stopped ${utcOf(stopped)} so that a new one could replace it, and the new one has not been signed.`));
+  assert.doesNotMatch(texts(f)[0]!, /stopped or stuck|No heartbeat/);
+});
+
+// ── whose alerts ───────────────────────────────────────────────────────────
+
+test("an owner we hold ourselves is left out of a pass for everybody: no look, no message, and nothing of theirs tidied up", async () => {
+  const f = await setup();
+  const held = f.sub("stale_data", {}, { tenant: OWNER_B, slug: SLUG_B });
+  f.sub("trade_confirmed");
+  trade(f, { tx: tx(60) });
+  f.raw.prepare("UPDATE agents SET beat_at = ? WHERE smart_account = ?").run(NOW - 5 * 86_400, ACCOUNT_B);
+  f.raw.prepare(`INSERT INTO notify_deliveries (id, subscription_id, tenant, dedupe_key, kind, channel, status, attempts, next_attempt_at, payload_json, created_at)
+    VALUES ('ndl_b', ?, ?, 'k:b', 'stale_data', 'telegram', 'pending', 0, ?, '{"text":"B waits"}', ?)`).run(held, OWNER_B, NOW - 10, NOW - 60);
+  for (const tenants of [null, new Set([OWNER_A, OWNER_B])]) {
+    const out = await f.pass({}, { tenants, except: new Set([OWNER_B]) });
+    assert.equal(out.evaluated, 1);
+    assert.ok(f.calls.every((c) => c.chatId === CHAT), "only A's bot spoke");
+    f.advance(61);
+  }
+  assert.equal(f.calls.length, 1);
+  // Let go again: both are looked at, and what waited is sent.
+  await f.pass({}, { tenants: null, except: new Set() });
+  assert.ok(f.calls.some((c) => c.chatId === CHAT + 1 && c.text === "B waits"));
+});
+
+test("a pass given the owners it may work for reads, sends and tidies up theirs alone, and the others wait untouched", async () => {
+  const f = await setup();
+  const mine = f.sub("trade_confirmed");
+  const theirs = f.sub("trade_confirmed", {}, { tenant: OWNER_B, slug: SLUG_B });
+  trade(f, { tx: tx(50) });
+  trade(f, { tx: tx(51), account: ACCOUNT_B });
+  const row = f.raw.prepare(`INSERT INTO notify_deliveries (id, subscription_id, tenant, dedupe_key, kind, channel, status, attempts, next_attempt_at, payload_json, created_at)
+    VALUES (?, ?, ?, ?, 'trade_confirmed', 'telegram', ?, 0, ?, '{"text":"B waits"}', ?)`);
+  row.run("ndl_due", theirs, OWNER_B, "k:due", "pending", NOW - 10, NOW - 60);
+  row.run("ndl_stuck", theirs, OWNER_B, "k:stuck", "sending", NOW - 10, NOW - 60);
+  row.run("ndl_old", theirs, OWNER_B, "k:old", "retry", NOW - 10, NOW - QUEUE_MAX_AGE_SEC - 5);
+  const before = f.raw.prepare("SELECT * FROM notify_subscriptions WHERE id = ?").get(theirs);
+  const waiting = () => f.raw.prepare("SELECT * FROM notify_deliveries WHERE tenant = ? ORDER BY id").all(OWNER_B);
+  const queue = waiting();
+
+  const out = await f.pass({}, { tenants: new Set([OWNER_A]) });
+  assert.deepEqual([out.evaluated, out.sent, out.interrupted, out.expired], [1, 1, 0, 0]);
+  assert.deepEqual(f.calls.map((c) => c.chatId), [CHAT], "only A's bot spoke");
+  assert.deepEqual(f.raw.prepare("SELECT * FROM notify_subscriptions WHERE id = ?").get(theirs), before, "B's alert keeps the time it was last looked at");
+  assert.deepEqual(waiting(), queue, "and B's queue is as it was");
+  assert.ok(f.deliveries().some((d) => d.subscription_id === mine));
+
+  // B is admitted: the next pass takes them up, and drops what waited too long.
+  f.advance(61);
+  const next = await f.pass({}, { tenants: new Set([OWNER_A, OWNER_B]) });
+  assert.deepEqual([next.interrupted, next.expired], [1, 1]);
+  const toB = f.calls.filter((c) => c.chatId === CHAT + 1).map((c) => c.text);
+  assert.equal(toB.length, 2);
+  assert.ok(toB.includes("B waits") && toB.some((t) => t.includes(tx(51))));
+});
+
+test("owners a pass may not work for cannot crowd out the ones it may, however many wait and however long", async () => {
+  const f = await setup();
+  // Far more than one pass takes, every one of them older than the alert that matters.
+  for (let i = 0; i < 120; i += 1) f.sub("provider_failure", {}, { tenant: OWNER_B, slug: SLUG_B, createdAt: NOW - 90_000 });
+  f.sub("trade_confirmed");
+  trade(f, { tx: tx(52) });
+  const out = await f.pass({}, { tenants: new Set([OWNER_A]) });
+  assert.equal(out.evaluated, 1);
+  assert.equal(f.calls.length, 1);
+});
+
+test("no owners is nobody, and everybody is said as null or not at all", async () => {
+  const f = await setup();
+  f.sub("trade_confirmed");
+  f.sub("trade_confirmed", {}, { tenant: OWNER_B, slug: SLUG_B });
+  const none = await runNotifyPass({ ...f.db, prepare: () => { throw new Error("a pass for nobody asked the database something"); } }, f.deps, { tenants: new Set() });
+  assert.deepEqual([none.evaluated, none.error, none.warnings], [0, null, []]);
+  assert.equal((await f.pass({}, { tenants: null })).evaluated, 2);
+  f.advance(61);
+  assert.equal((await f.pass()).evaluated, 2);
+});
+
+test("an alert counts as unwatched only after 15 minutes its owner could have been served in", async () => {
+  const f = await setup();
+  f.raw.prepare("UPDATE mcp_connections SET updated_at = ? WHERE tenant = ?").run(NOW - 5000, OWNER_A);
+  connect(f.raw, OWNER_A, { scopes: "agents:read" });
+  assert.equal(await alertsManagedSince(f.db, OWNER_A.toUpperCase().replace("0X", "0x")), NOW - 5000, "whatever case it is asked in; a connection without the scope does not count");
+  const since = NOW - 5000;
+  const old = { created_at: NOW - 90_000, last_evaluated_at: null };
+  assert.equal(alertUnchecked(old, since, NOW), true, "never looked at");
+  assert.equal(alertUnchecked({ ...old, last_evaluated_at: NOW - UNCHECKED_AFTER_SEC }, since, NOW), false);
+  assert.equal(alertUnchecked({ ...old, last_evaluated_at: NOW - UNCHECKED_AFTER_SEC - 1 }, since, NOW), true);
+  assert.equal(alertUnchecked({ created_at: NOW - 60, last_evaluated_at: null }, since, NOW), false, "just made");
+  assert.equal(alertUnchecked(old, NOW - 60, NOW), false, "an app that may manage alerts was connected a minute ago");
+  assert.equal(alertUnchecked(old, null, NOW), false, "none is: the alerts rest, as the owner was told they would");
+  f.raw.prepare("UPDATE mcp_connections SET status = 'revoked' WHERE tenant = ?").run(OWNER_A);
+  assert.equal(await alertsManagedSince(f.db, OWNER_A), null);
 });
 
 test("summary: only money moved between the two readings is said to be inside the change, and an epoch carry never is", async () => {

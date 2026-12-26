@@ -21,6 +21,7 @@ import {
   isPerpExitRoute,
   orderAsked,
   orderReadsOf,
+  placedInPractice,
   orderRoute,
   placeOrder,
   tickReads,
@@ -289,6 +290,25 @@ describe("what an owner order is filed under", () => {
     assert.match(orderAsked({ purpose: "energy" }, "buy", "MERRYMEN", 30).reason, /top up \$MERRYMEN energy on the app's get-energy card — at most 30 USDG/);
     assert.doesNotMatch(orderAsked({}, "buy", "MERRYMEN", 30).reason, /energy/);
     assert.equal(orderAsked({}, "sell", "TSLA", 5).reason, "owner asked to sell 5 USDG TSLA in chat");
+  });
+});
+
+describe("placedInPractice — the mark an order placed on a practising agent carries", () => {
+  it("is exactly true, or the order carries none", () => {
+    assert.equal(placedInPractice({ side: "buy", symbol: "TSLA", usdgAmount: 5, practice: true }), true);
+    for (const args of [undefined, {}, { practice: false }, { practice: "true" }, { practice: 1 }, { book: "paper" }]) {
+      assert.equal(placedInPractice(args), false, JSON.stringify(args));
+    }
+  });
+
+  it("changes nothing in the gate: where the order goes and whether it is placed are the rail's to decide later", async () => {
+    const reads = orderReadsOf(tickReads.composed(true), { paused: false, ceilingUsdg: 0 });
+    const plain = { side: "buy", symbol: "TSLA", usdgAmount: 5 };
+    for (const args of [plain, { ...plain, practice: true }]) {
+      const got = await placeOrder(args, reads, async (...a) => a);
+      assert.deepEqual(got, ["buy", "TSLA", 5, "trade"]);
+      assert.equal(orderAsked(args, "buy", "TSLA", 5).source, "chat");
+    }
   });
 });
 

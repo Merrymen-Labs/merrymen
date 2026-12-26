@@ -293,6 +293,16 @@ test("approval: hash-bound, single-use, and it queues exactly one order with a d
   assert.equal(orders.length, 1);
   assert.equal(orders[0].agent_id, ACCOUNT_A);
   assert.deepEqual({ ...JSON.parse(orders[0].args), expiresAt: 0 }, { side: "buy", symbol: "NVDA", usdgAmount: 10, source: "mcp-proposal", proposal: id, expiresAt: 0 });
+  // An order approved on a page that said practice says so, and one on a live agent, or
+  // on one that had reported no mode, does not: only the first is never real money.
+  const asked = JSON.parse((await proposalRow(d.db, OWNER_A, id))!.binding_json) as TradeBinding;
+  for (const [book, practice] of [["paper", true], ["live", undefined], ["unknown", undefined]] as const) {
+    d.raw.exec("DELETE FROM agent_commands");
+    await queueApprovedTrade(d.db, { ...asked, book }, id, 60, NOW * 1000);
+    const only = d.raw.prepare("SELECT args FROM agent_commands").all() as Array<{ args: string }>;
+    assert.equal(only.length, 1);
+    assert.equal(JSON.parse(only[0].args).practice, practice, book);
+  }
   // Replays go nowhere: already submitted, and a re-placement collides on the order id.
   await assert.rejects(approveProposal(d.db, OWNER_A, id, String(p.binding_hash), NOW, ok), /already submitted/);
   const replay = await queueApprovedTrade(d.db, JSON.parse((await proposalRow(d.db, OWNER_A, id))!.binding_json), id, 60, NOW * 1000 + 1);

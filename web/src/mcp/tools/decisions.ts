@@ -461,7 +461,7 @@ const explainInactivity = defineTool({
       remedy: z.string().nullable(), count: COUNT, last_at: z.string().nullable(),
     })),
     events_in_window: z.object({
-      market_unreadable: COUNT, provider_failure: COUNT, brain_failure: COUNT, brain_refused: COUNT, execution_failure: COUNT, policy_notice: COUNT,
+      market_unreadable: COUNT, coins_unreadable: COUNT, provider_failure: COUNT, brain_failure: COUNT, brain_refused: COUNT, execution_failure: COUNT, policy_notice: COUNT,
       arm_failure: COUNT, funding_notice: COUNT,
       consent_notice: COUNT.describe("The worker's notices that a setting leaves the strategy nothing to trade (the Trencher with live trenching off)"),
       other_not_relayed: COUNT, note: z.string(),
@@ -518,7 +518,7 @@ const explainInactivity = defineTool({
         rule: b.key, family: b.family, status: b.status, label: b.label, remedy: b.remedy, count: b.count, last_at: isoOrNull(b.last_at),
       })),
       events_in_window: {
-        market_unreadable: e.market_unreadable.count, provider_failure: e.provider_failure.count, brain_failure: e.brain_failure.count, brain_refused: e.brain_refused.count,
+        market_unreadable: e.market_unreadable.count, coins_unreadable: e.coins_unreadable.count, provider_failure: e.provider_failure.count, brain_failure: e.brain_failure.count, brain_refused: e.brain_refused.count,
         execution_failure: e.execution_failure.count, policy_notice: e.policy_notice.count, arm_failure: e.arm_failure.count,
         funding_notice: e.funding_notice.count, consent_notice: e.consent_notice.count, other_not_relayed: e.other.count,
         note: "Warnings and errors from the agent's event log, counted by kind. Their text is not relayed here because it can carry raw provider errors, chat ids and addresses; Merrymen's activity log shows it. brain_failure events are the same failed Brain runs (live and shadow) as the brain_unreachable, brain_malformed and brain_shadow_failures decision counts, not further failures.",

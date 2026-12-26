@@ -75,7 +75,7 @@ function fillLog(t: TradeRowLite, name: string, explorer: string | null): Termin
       framework_name: FRAMEWORK,
       category_name: "general",
       title: clampTitle(`🏹 ${name} loosed an arrow — ${t.kind} ${amt} USDG landed`),
-      body: `**${t.kind}** for **${amt} USDG** landed on-chain, inside the caps the account contract enforces.${proof}`,
+      body: `**${t.kind}** for **${amt} USDG** landed on-chain.${proof}`,
     };
   }
   if (t.status === "paper") {

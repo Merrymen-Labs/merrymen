@@ -151,6 +151,7 @@ import {
   readHostedOrder,
   readOrder,
   readPerpsWalletOrder,
+  reportedPractice,
   selfHostedOrderReply,
   type OrderAsked,
   type OrderBody,
@@ -180,7 +181,7 @@ const perpsStoodDown = (what: string) =>
  * a second, genuinely-intended order impossible: ask for the same thing again
  * next minute and it is a new id, as it should be.
  */
-function orderId(agent: string, o: { side: string; symbol: string; usdgAmount: number; purpose?: string }, nowMs: number): string {
+function orderId(agent: string, o: { side: string; symbol: string; usdgAmount: number; purpose?: string; practice?: true }, nowMs: number): string {
   const bucket = Math.floor(nowMs / 60_000);
   // THE ENERGY MARKER IS PART OF WHAT THE ORDER IS, so it is part of its id: a
   // get-energy card and a plain buy card with the same numbers in the same
@@ -188,8 +189,12 @@ function orderId(agent: string, o: { side: string; symbol: string; usdgAmount: n
   // "already queued" off the first. Appended only when present, so every other
   // order keeps the id it always had.
   const purpose = o.purpose ? `|${o.purpose}` : "";
+  // AND SO IS THE MONEY IT WAS PLACED WITH. An owner whose practice order was
+  // turned back because the agent now trades for real is told to place it
+  // again; the same second must not be answered "already queued" off the first.
+  const practice = o.practice ? "|practice" : "";
   return createHash("sha256")
-    .update(`${agent.toLowerCase()}|${o.side}|${o.symbol}|${o.usdgAmount}|${bucket}${purpose}`)
+    .update(`${agent.toLowerCase()}|${o.side}|${o.symbol}|${o.usdgAmount}|${bucket}${purpose}${practice}`)
     .digest("hex")
     .slice(0, 32);
 }
@@ -327,6 +332,20 @@ export async function POST(req: Request) {
   // worker that enforces it, the slot that waits on it and the card that
   // follows it all read the same number.
   const expiresAt = now + ttlMs;
+  // PRETEND MONEY OR REAL, AS THE OWNER WAS SHOWN IT. A Spot order says so when
+  // the agent last reported practising, and the worker then never fills it with
+  // real money (order-state.ts OrderAsked.practice). Read before the order is
+  // placed, so an agent moved to real trading in between is still marked. A read
+  // that fails is the queue's own 503: an order that cannot say is not queued.
+  // An exit names its own book.
+  if (!isPerpExitPurpose(order.purpose)) {
+    const practice = await withReadDb((db) => reportedPractice(db, agent), wallet).catch(() => null);
+    if (practice === null) {
+      const reply = placedResponse({ ok: false, why: "unreachable" }, { id: "", expiresAt, now });
+      return NextResponse.json(reply.body, { status: reply.status });
+    }
+    if (practice) (order as OrderAsked).practice = true;
+  }
   // An exit's own id, fresh every time (exitId); every other order's is the
   // minute-bucket hash it always had. Only the Perps wallet takes an exit.
   const id = isPerpExitPurpose(order.purpose) ? exitId() : orderId(agent, order, now);

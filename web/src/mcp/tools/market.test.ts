@@ -525,7 +525,25 @@ test("eligibility: a basket stock token the permission can sell is executable, o
   assert.equal(check(r, "trading_not_paused").result, "pass");
   assert.equal(r.book, "paper");
   assert.ok(r.notes.some((n: string) => /simulated fill/.test(n)));
+  // Live is off: said, and not as the one thing in the way. It may not be.
+  assert.ok(r.notes.includes("Live trading is off in the owner's settings, so no real order is placed while it stays off."), JSON.stringify(r.notes));
   assert.ok(!JSON.stringify(r).includes("SECRET"), "settings secrets never appear");
+});
+
+test("eligibility: while Merrymen holds orders back, no buy is promised, simulated or real", async () => {
+  for (const [rule, mode, said] of [
+    ["rollout-hold", "paper", /holding this agent's orders back for now, simulated ones included, so any buy is refused/],
+    ["rollout-hold", "live", /holding this agent's orders back for now/],
+    ["sells-only", "live", /may only sell what it holds: a buy is refused until Merrymen opens buying for it/],
+  ] as const) {
+    const { d, a } = await setup();
+    install(d, { directory: dirWith({ features: ["tradeable-v2"] }) });
+    d.raw.prepare("UPDATE agents SET mode = ?, live_blocker = ? WHERE lower(smart_account) = lower(?)").run(mode, rule, ACCOUNT_A);
+    const r = await ok(a, "check_token_eligibility", { address: NVDA });
+    assert.equal(r.book, mode);
+    assert.ok(r.notes.some((n: string) => said.test(n)), `${rule} on ${mode}: ${JSON.stringify(r.notes)}`);
+    assert.ok(!r.notes.some((n: string) => /simulated fill/.test(n)), "no fill is coming");
+  }
 });
 
 test("eligibility: a watched coin the permission cannot sell is refused with the no-exit reason", async () => {

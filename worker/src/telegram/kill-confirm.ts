@@ -5,8 +5,9 @@
  * and, while trading is held, the hold process (hold.ts). Both must ask the
  * same question before a kill and say exactly what a kill did, and the hold
  * process may not import the executor, which pulls in the model and the
- * ledger. So the words live here, and import nothing.
+ * ledger. So the words live here, and import only who may still be written to.
  */
+import { ownerChatAllowed } from "../owner-chat";
 
 /** How long a parked action waits for /confirm (executor.ts re-exports it). */
 export const CONFIRM_TTL_SEC = 90;
@@ -25,6 +26,8 @@ export interface KillResult {
   reason?: string;
   archived?: string | null;
   revocation?: "queued" | "failed";
+  /** HOSTED only: false when no ✅ can follow (withoutConfirmation). */
+  confirmed?: false;
   /** The owner key could not be archived: keep the grant and pause instead. */
   archiveFailed?: { why: string; paused: boolean };
   /**
@@ -58,6 +61,16 @@ function perpsLine(r: KillResult): string {
   if (r.perps === "stopped") return `
 Your Perps wallet's grant is revoked too: it can no longer sign anything.`;
   return "";
+}
+
+/**
+ * The server's ✅ goes to the chat that first linked the bot. Once the owner has
+ * taken that chat off their list nothing is sent there (owner-chat.ts), so a
+ * kill made from another chat must not promise one.
+ */
+export function withoutConfirmation(r: KillResult, allowlist: unknown, linked: { ownerId: number | null; linkedAt: number | null }): KillResult {
+  if (r.revocation !== "queued" || (linked.ownerId !== null && ownerChatAllowed(allowlist, linked.ownerId, linked.linkedAt))) return r;
+  return { ...r, confirmed: false };
 }
 
 /** The question /kill asks before anything happens. */
@@ -103,11 +116,19 @@ function robinhoodKillText(r: KillResult): string {
   // server confirms that itself, because only it knows (KILL_DONE_TEXT,
   // kill-request.ts). The request waits in a home a redeploy would
   // discard, so a missing ✅ has to mean something the owner can act on.
+  if (r.revocation === "queued" && r.confirmed === false) {
+    return (
+      `🛑 KILL SWITCH — this agent's copy of the key is gone, and the band stands down on the next tick. ` +
+      `The server is deleting your stored grant now. No ✅ will follow: it goes to the chat that first linked this bot, which is no longer on your list.\n` +
+      `To check, open the dashboard in a few minutes. If a permission is still there, revoke it: Me → Wallet &amp; permissions → discard &amp; start over. ` +
+      `Your funds stay in your smart account.`
+    );
+  }
   if (r.revocation === "queued") {
     return (
       `🛑 KILL SWITCH — this agent's copy of the key is gone, and the band stands down on the next tick. ` +
       `The server is deleting your stored grant now; you'll get a ✅ in the owner chat when it's done.\n` +
-      `No ✅ within a few minutes? Revoke it in the dashboard: You → Wallet &amp; permissions → discard &amp; start over. ` +
+      `No ✅ within a few minutes? Revoke it in the dashboard: Me → Wallet &amp; permissions → discard &amp; start over. ` +
       `Your funds stay in your smart account.`
     );
   }
@@ -115,7 +136,7 @@ function robinhoodKillText(r: KillResult): string {
     return (
       `⚠️ KILL SWITCH — only half done. This agent's copy of the key is gone, but I could not record the kill, ` +
       `so the server may hand the key back on its next pass.\n` +
-      `Revoke it for good in the dashboard: You → Wallet &amp; permissions → discard &amp; start over.`
+      `Delete it yourself in the dashboard: Me → Wallet &amp; permissions → discard &amp; start over.`
     );
   }
   return (
