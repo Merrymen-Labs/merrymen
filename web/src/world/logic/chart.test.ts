@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chartWishOf, marketIn } from "./chart-wish";
 import { leanAt, readChart, type Candle } from "./chart-reading";
+import { chartHref, hereOf } from "./place";
 
 test("a chart is asked for in many ways, spoken and written", () => {
   for (const [say, market, asks] of [
@@ -33,3 +34,8 @@ test("what it was right about is counted with what was known on that day", () =>
   assert.equal(is.of, was.of); assert.ok(was.right - is.right <= 1);
 });
 test("too little to read says nothing", () => { assert.equal(readChart([]), null); assert.equal(readChart(bars((i) => 1000 + i, 30)), null); assert.equal(readChart(bars(() => NaN)), null); });
+
+test("every chart has an address, and no address asks for more than to be shown", () => {
+  assert.deepEqual(hereOf("/home", "#chart-btc"), { place: "home", page: "chart", id: "BTC", open: null }); assert.deepEqual(hereOf("/home", chartHref("eth", true).slice(5)), { place: "home", page: "chart", id: "ETH", open: "sides" });
+  assert.equal(hereOf("/home", "#chart-").page, ""); assert.equal(hereOf("/home", "#chart-a/b").page, ""); assert.equal(hereOf("/markets", "#chart-btc").page, "");
+});

@@ -1,0 +1,15 @@
+/* The chart on its paper. It is drawn in one go from left to right, then the agent's own lines, then their words. */
+.ch { position: relative; }
+.ch-paper { position: relative; height: 250px; margin: 16px 0 6px; --up: #2f8a35; --down: #c8325a; color: var(--ink); } .ch-paper[data-wide] { height: 330px; }
+.ch-paper > .mw-art, .ch-draw { position: absolute; inset: 0; } .ch-draw { overflow: hidden; }
+.ch-wick { fill: none; stroke-width: 1.4; opacity: .75; } .ch-up { --c: var(--up); } .ch-down { --c: var(--down); } .ch-wick { stroke: var(--c); } .ch-body { fill: var(--c); }
+.ch-candles { animation: ch-in .9s cubic-bezier(.3, .6, .3, 1) both; } @keyframes ch-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.ch-now { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 2 5; opacity: .55; animation: ch-seen .3s .8s both; } @keyframes ch-seen { from { opacity: 0; } }
+.ch-long { --c: var(--up); --t: .95s; } .ch-short { --c: var(--down); --t: 1.45s; }
+.ch-zone rect { fill: var(--c); opacity: .2; transform-origin: 10px 0; animation: ch-grow .55s var(--t) cubic-bezier(.2, .8, .3, 1) both; } @keyframes ch-grow { from { transform: scaleX(0); } }
+.ch-edge { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 1; animation: ch-line .55s var(--t) cubic-bezier(.2, .8, .3, 1) both; } @keyframes ch-line { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.ch-wrong { fill: none; stroke: var(--c); stroke-width: 1.8; stroke-dasharray: 7 6; animation: ch-seen .3s calc(var(--t) + .45s) both; }
+.ch-tag { position: absolute; right: 9px; width: 66px; transform: translateY(-50%); font-size: 12.5px; line-height: 1.15; font-variant-numeric: tabular-nums; animation: ch-seen .3s .85s both; } .ch-tag b { display: block; font-weight: 700; } .ch-tag-long { --t: .95s; color: #1f6425; } .ch-tag-short { --t: 1.45s; color: #97183d; } .ch-tag-long, .ch-tag-short { animation: ch-pop .4s calc(var(--t) + .3s) cubic-bezier(.3, 1.6, .5, 1) both; } @keyframes ch-pop { from { opacity: 0; scale: .6; } }
+.ch-read p { margin: 0 0 8px; } .ch-read .ch-record { margin-top: 14px; } .ch-do { margin-top: 12px; }
+@media (prefers-reduced-motion: reduce) { .ch-candles, .ch-now, .ch-zone rect, .ch-edge, .ch-wrong, .ch-tag { animation: none !important; } }
+[data-calm] .ch-candles, [data-calm] .ch-now, [data-calm] .ch-zone rect, [data-calm] .ch-edge, [data-calm] .ch-wrong, [data-calm] .ch-tag { animation: none; }

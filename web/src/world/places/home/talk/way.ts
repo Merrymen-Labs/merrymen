@@ -2,7 +2,7 @@
 /**
  * ONE WAY FOR WORDS, written or spoken: here it is decided whether they go to the agent at all.
  *
- * "Stop" opens the stop and is sent nowhere. A yes in words never draws the bow. A wish that has to wait for a price or
+ * "Stop" opens the stop and is sent nowhere. "Show me the chart of Bitcoin" opens the chart. A yes in words never draws the bow. A wish that has to wait for a price or
  * a day is answered here, because sent on it could come back as an order for now. Everything else goes to the agent
  * through the one `send`, the same for a voice as for a quill.
  */
@@ -11,6 +11,9 @@ import type { ChatController } from "@/terminal/chat-controller";
 import type { ChatMessage } from "@/terminal/account";
 import { useFrame, useOwner } from "../../../frame/frame";
 import { useWords } from "../../../words";
+import { chartWishOf } from "../../../logic/chart-wish";
+import { chartHref } from "../../../logic/place";
+import { CHART, nameOf } from "../words-chart";
 import { LISTS, waitsFor, wishOf, type Lists, type Wish } from "./wish";
 import { HOMETALK } from "./words";
 
@@ -29,6 +32,8 @@ export function useLists(): readonly Lists[] {
 // ── the second net ───────────────────────────────────────────────────────────
 /** A question is sent as a question, even when it speaks of a price to come. An order that comes back for it is not one. */
 let waiting: "price" | "day" | null = null;
+/** The chart that was asked for last, for "and where would you go short?". */
+let lastChart: string | null = null;
 const useIt = typeof window === "undefined" ? useEffect : useLayoutEffect;
 /** For the one place that is always on the page: the answer may arrive when the talk has long been closed. Before anything is painted, so that no card is seen for it. */
 export function useNet(chat: ChatController): void {
@@ -46,20 +51,22 @@ export const wasSpoken = (m: ChatMessage | null): boolean => !!m && !!aloud && m
 
 /** `send` is the talk's own (logic/useTalk.ts). What comes back says what became of the words. */
 export function useWay({ send, name }: { send: (question: string) => Promise<void>; name: string | null }): (text: string, spoken: boolean) => Went {
-  const { chat } = useOwner(), { go } = useFrame(), say = useWords("talk", HOMETALK), lists = useLists(), now = useRef({ chat, go, name, say, send, lists }); now.current = { chat, go, name, say, send, lists };
+  const { chat } = useOwner(), { go } = useFrame(), say = useWords("talk", HOMETALK), chartSay = useWords("chart", CHART), lists = useLists(), now = useRef({ chat, go, name, say, chartSay, send, lists }); now.current = { chat, go, name, say, chartSay, send, lists };
   return useCallback((text, spoken) => {
-    const { chat, go, name, say, send, lists } = now.current, q = text.trim(); if (!q) return "waits";
+    const { chat, go, name, say, chartSay, send, lists } = now.current, q = text.trim(); if (!q) return "waits";
     const wish = wishOf(q, lists, { asked: !!chat.proposal, name }), off = () => chat.setDraft((d) => (d.trim() === q ? "" : d));
     // Before everything else, also while an answer is on its way.
     if (wish === "stop") { off(); go("/home#stop"); return "stop"; }
     if (chat.sending || chat.confirming) return "waits";
-    const answer = (key: Answer): Went => { off(); aloud = spoken ? { text: q, atMs: Date.now() } : null; chat.say({ role: "owner", text: q }); chat.say({ role: "agent", text: say(key) }); return "answered"; };
+    const told = (text: string): Went => { off(); aloud = spoken ? { text: q, atMs: Date.now() } : null; chat.say({ role: "owner", text: q }); chat.say({ role: "agent", text }); return "answered"; }, answer = (key: Answer): Went => told(say(key));
     // The question stays open: only the bow answers it.
     if (wish === "yes") return answer(spoken ? "spokenYes" : "writtenYes");
     if (wish === "no") { chat.setProposal(null); return answer("leftIt"); }
     const later = LATER[wish]; if (later) { chat.setProposal(null); return answer(later); }
+    // Only shown and read. An order that speaks of a chart is still an order and goes to the agent.
+    const chart = waitsFor(q, lists) ? null : chartWishOf(q, lastChart); if (chart) { lastChart = chart.market; const went = told(chartSay("here", { name: nameOf(chart.market) })); go(chartHref(chart.market, chart.asks === "sides")); return went; }
     waiting = waitsFor(q, lists); aloud = spoken ? { text: q, atMs: Date.now() } : null;
     void send(q); return "sent";
   }, []);
 }
-export function resetWayForTest() { waiting = null; aloud = null; }
+export function resetWayForTest() { waiting = null; aloud = null; lastChart = null; }

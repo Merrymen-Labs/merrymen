@@ -26,7 +26,7 @@ const PATHS: Record<string, Omit<Here, "open">> = {
 };
 /** What a # opens where it does more than scroll: a hill of its own. */
 const OPENS: Record<string, string> = { "ranking#yard": "yard", "home#holdings": "holdings", "home#trades": "trades", "home#wants": "wants", "home#play": "play", "home#stop": "stop", "home#start": "start", "talk#trades": "trades", "permission#permission-security": "end" };
-const LATE = /^#(trade|wish)-(.{1,200})$/;
+const LATE = /^#(trade|wish)-(.{1,200})$/, CHART = /^#(chart|sides)-([A-Za-z0-9]{1,12})$/;
 
 const plain = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
 /** `?wallet=` and `?for=` choose one of an owner's accounts: the word, null when there is none, "?" when it cannot be meant. */
@@ -48,6 +48,7 @@ export function hereOf(path: string, hash = "", search = "", offered: { solana?:
   const found = PATHS[clean] ?? PATHS["/"]!, late = LATE.exec(hash);
   if (found.place === "home" && open === "look") return { ...at("settings", "face"), open: null };
   if (late && found.place === "home") return { place: "home", page: late[1] === "wish" ? "wants" : "trade", id: plain(late[2]!), open: null };
+  const chart = found.place === "home" && CHART.exec(hash); if (chart) return { place: "home", page: "chart", id: chart[2]!.toUpperCase(), open: chart[1] === "sides" ? "sides" : null };
   const more = open && OPENS[`${found.page || found.place}#${open}`]; return more ? { ...found, page: more, open: null } : { ...found, open };
 }
 
@@ -56,6 +57,8 @@ export const HREF: Record<PlaceId, string> = { home: "/home", market: "/markets"
 export const coinHref = (id: string) => `/t/${encodeURIComponent(id)}`;
 export const agentHref = (slug: string) => `/a/${encodeURIComponent(slug)}`;
 export const tradeHref = (id: string) => `/home#trade-${encodeURIComponent(id)}`;
+/** The chart of one market; with `sides`, also where the agent would go long and where short. */
+export const chartHref = (market: string, sides = false) => `/home#${sides ? "sides" : "chart"}-${market.toUpperCase()}`;
 /** The same page: only a # that scrolls has changed. */
 export const samePage = (a: Here, b: Here) => a.place === b.place && a.page === b.page && a.id === b.id;
 /** What Back means where there is no page behind this one: the front of the place, and from there Home. */
