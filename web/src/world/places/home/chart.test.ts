@@ -10,7 +10,7 @@ const server = (status = 200) => (url: string) => url.startsWith("/api/chart") ?
 it("the chart is shown first, and where it would go long or short only when that is asked", async () => {
   const p = await open("/home#chart-btc", { answer: server() });
   try {
-    assert.match(p.text(), /Bitcoin is at \$/); assert.doesNotMatch(p.text(), /I'd lean|I'd wait|Below|Above/); assert.match(p.container.querySelector("[role=img][aria-label*='Bitcoin']")!.getAttribute("aria-label")!, /^Bitcoin, the last 30 days\. Lowest \$47,9\d\d(\.\d\d)?, highest \$52,0\d\d(\.\d\d)?\.$/);
+    assert.match(p.text(), /Bitcoin is at \$/); assert.doesNotMatch(p.text(), /I'd lean|I'd wait|Below|Above/); assert.match(p.container.querySelector("[role=img][aria-label*='Bitcoin']")!.getAttribute("aria-label")!, /^Bitcoin, the last 30 days\. Lowest \$47,9\d\d, highest \$52,0\d\d\.$/);
     await p.go("/home#sides-btc"); assert.match(p.text(), /I'd (lean long on|lean short on|wait with) Bitcoin\./); assert.match(p.text(), /Long from \$[\d,.]+ to \$[\d,.]+\. Below \$[\d,.]+ I was wrong\./); assert.match(p.text(), /Short from \$[\d,.]+ to \$[\d,.]+\. Above \$[\d,.]+ I was wrong\./);
     assert.match(p.text(), /was right on \d+ of \d+ days\./, "never without its record"); assert.match(p.text(), /Nothing is bought or sold here\./);
     assert.ok(p.sent.every((s) => s.method === "GET"), "looking at a chart sends nothing");
