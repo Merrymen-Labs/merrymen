@@ -7,6 +7,7 @@
  */
 import { decodeAbiParameters, decodeFunctionResult, encodeFunctionData, multicall3Abi } from "viem";
 import { CASH, instrumentClassOf, MERRYMEN_TOKEN, UNISWAP } from "../../../packages/core/src/index";
+import { STEADY_SWAP_GAS_UNITS } from "../execution-cost";
 import { namedLikeACoin } from "../thrift";
 import { depthOf, type Coin, type Look, type Seen } from "./market";
 import { timeOf } from "./rules";
@@ -105,8 +106,8 @@ const ABOUT: readonly Call[] = [
   [ETHER_POOL, SLOT0],
 ];
 const WETH = CASH.WETH.toLowerCase(), USDG = CASH.USDG.toLowerCase();
-/** What one trade of ours takes of the network's work, measured (execution-cost.ts), and a tenth on top for whoever carries it there. */
-const WORK = 510_760, CARRIED = 1.1;
+/** What one trade of ours is charged for of the network's work, measured, and a tenth on top for whoever carries it there. */
+const WORK = Number(STEADY_SWAP_GAS_UNITS), CARRIED = 1.1;
 
 const digits = (x: number) => Number(x.toPrecision(12));
 const seenIn = (slot0: string | null, liquidity: string | null, earned0: string | null, earned1: string | null): Seen | null => {

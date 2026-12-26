@@ -260,7 +260,8 @@ export async function geckoRefusal(res: Pick<Response, "status"> & Partial<Pick<
     const parsed = retry === null ? 0 : /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
     retryAfterMs = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
   } catch { /* an unreadable header is no Retry-After */ }
-  let failure = `http-${res.status}`;
+  // 402 is the plan too, in the protocol's own words: it has not been paid.
+  let failure = res.status === 402 ? "plan-restricted" : `http-${res.status}`;
   if (res.status >= 400 && res.status < 500 && res.status !== 429 && typeof res.text === "function" && res.headers) {
     try {
       const peek = await readBounded(res as Response, 4096);

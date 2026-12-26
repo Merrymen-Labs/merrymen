@@ -843,6 +843,7 @@ describe("geckoRefusal", () => {
     assert.deepEqual(await geckoRefusal(new Response(body, { status: 401 })), { failure: "plan-restricted", retryAfterMs: 0 });
     assert.deepEqual(await geckoRefusal(new Response(body, { status: 403 })), { failure: "plan-restricted", retryAfterMs: 0 });
     assert.deepEqual(await geckoRefusal(new Response("refused", { status: 401 })), { failure: "http-401", retryAfterMs: 0 });
+    assert.deepEqual(await geckoRefusal(new Response("not paid", { status: 402 })), { failure: "plan-restricted", retryAfterMs: 0 }, "an unpaid plan is a refused plan: the public index is asked, and the heartbeat says why");
     assert.deepEqual(await geckoRefusal(new Response(body, { status: 429, headers: { "retry-after": "30" } })), { failure: "http-429", retryAfterMs: 30_000 });
     assert.deepEqual(await geckoRefusal(new Response(body, { status: 500 })), { failure: "http-500", retryAfterMs: 0 });
     // A huge body is not read past the bound and is not a plan refusal.
