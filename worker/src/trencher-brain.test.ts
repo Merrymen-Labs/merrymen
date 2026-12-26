@@ -408,6 +408,32 @@ test("the hint picks the ENTRY candidate only: an overdue held position still wi
   assert.equal(focus?.symbol, "HELD", "never reviewed counts as overdue, and overdue wins");
 });
 
+test("a review that ends in a buy says so at once, while its minute runs; a hold does not", async () => {
+  let now = 1000, told = 0;
+  const review = new TrenchBrainReview(() => now);
+  review.onDecided = () => { told += 1; assert.equal(review.waiting(), true); };
+  assert.equal(review.waiting(), false);
+  review.launch("live", input, TOKEN, async () => { now += 6_000; return answer(); }, () => {});
+  await setImmediate();
+  assert.deepEqual([told, review.waiting()], [1, true]);
+  now += 54_001;
+  assert.equal(review.waiting(), false, "a minute after the question it counts no longer, and nothing is woken for it");
+  review.launch("live", input, ROUTER, async () => { const no = answer(); (no as { result: { decision: { action: string } } }).result.decision.action = "hold"; return no; }, () => {});
+  await setImmediate();
+  assert.deepEqual([told, review.waiting()], [1, false]);
+  now += 30_000;
+  review.onDecided = () => { told += 1; throw new Error("nobody listens"); };
+  review.launch("live", input, TOKEN, async () => answer(), () => {});
+  await setImmediate();
+  assert.equal(told, 2);
+  now += 30_000;
+  review.launch("live", input, TOKEN, async () => answer(), () => {});
+  await setImmediate();
+  assert.equal(told, 3, "and whoever fails to listen stops no later review");
+  assert.ok(review.take("MEME", TOKEN, 1_000_000n, 5));
+  assert.equal(review.waiting(), false, "used once");
+});
+
 test("reset says whether the context changed; a dropped order names its decision", async () => {
   let now = 1000;
   const review = new TrenchBrainReview(() => now);

@@ -51,6 +51,8 @@ const pageFailure = (failure: string | undefined) =>
  */
 export const HELD_REVIEW_MAX_GAP_MS = 5 * 60_000;
 
+/** How long a decision may be used, from when its question was asked: a limit on acting on old numbers, not on slow ticks. */
+export const REVIEW_COUNTS_MS = 60_000;
 export const TRENCH_REVIEW_INTERVAL_MS = 30_000;
 /**
  * A priority (nominated) coin is preferred only this long after the last
@@ -1267,6 +1269,8 @@ export class TrenchBrainReview {
     } catch { seen = null; }
     // Set by the run when the review went ahead with no candles and no trades.
     let blind = false;
+    // A buy or a sell came out of it, and the strategy has yet to use it.
+    let decided = false;
     void run({ withoutEvidence: () => { blind = true; } }).then(outcome => {
       if (this.context !== context || this.generation !== generation) return;
       const held = Boolean(input.positions?.some(p => p.symbol === input.market.symbol && Number(p.qtyRaw) > 0));
@@ -1322,11 +1326,29 @@ export class TrenchBrainReview {
           return;
         }
         this.ready = { decision: outcome.result.decision, input, token, context, started };
+        decided = this.waiting();
         note(`Brain reviewed ${input.market.symbol}: ${outcome.result.decision.action}`);
         // An outcome with no `why` was already said by the run that made it
         // (index.ts: an evidence skip, said once per coin per backoff window).
       } else if (outcome.ran || outcome.why) note(outcome.ran ? brainNoDecisionNote(input.market.symbol, outcome.result) : outcome.why);
-    }).catch(() => note("Brain review failed; no new entry approved")).finally(() => { this.pending = false; });
+    }).catch(() => note("Brain review failed; no new entry approved")).finally(() => {
+      this.pending = false;
+      if (decided) try { this.onDecided?.(); } catch { /* The next tick comes at its own time. */ }
+    });
+  }
+
+  /**
+   * Told when a review ended in a buy or a sell that may be used: its minute
+   * runs since the question was asked, so whoever runs the ticks brings the next
+   * one forward (command-wake.ts wakeDecision). It changes nothing about the
+   * decision: `take` judges its age and its price exactly as before.
+   */
+  onDecided?: () => void;
+
+  /** Is there a buy or a sell that nobody has used yet and that is young enough to count? */
+  waiting(): boolean {
+    const r = this.ready;
+    return r !== null && String(r.decision.action ?? "").toLowerCase() !== "hold" && this.now() - r.started <= REVIEW_COUNTS_MS;
   }
 
   /**
@@ -1382,7 +1404,7 @@ export class TrenchBrainReview {
     if (Boolean(r.input.positions?.some(p => p.symbol === symbol && Number(p.qtyRaw) > 0)) !== held) return drop("whether it is held changed since the review");
     if (r.context !== this.context) return drop("the agent's context changed since the review");
     const age = this.now() - r.started;
-    if (age > 60_000) return drop(`${Math.round(age / 1000)}s old, past the 60s a review stays valid`);
+    if (age > REVIEW_COUNTS_MS) return drop(`${Math.round(age / 1000)}s old, past the ${REVIEW_COUNTS_MS / 1000}s a review stays valid`);
     if (price8 <= 0n) return drop("no usable mark to price it at");
     if (r.token.toLowerCase() !== token.toLowerCase() ||
         r.decision.instrument_id !== r.input.market.instrumentId || r.decision.symbol !== symbol ||

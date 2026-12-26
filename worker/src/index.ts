@@ -951,6 +951,8 @@ async function main() {
    */
   let lastPrices: Map<string, PriceQuote> = new Map();
   const trenchBrain = new TrenchBrainReview();
+  // Wired once the clock exists, like wakeNominatedTick below: a review that ends in a buy or a sell brings the next tick forward.
+  let wakeDecidedTick: (() => boolean) | null = null;
   const projectPurpose = new ProjectPurposeReader();
   /**
    * WHERE EACH COIN STOPPED (decision-funnel.ts). One recorder per process,
@@ -1129,6 +1131,7 @@ async function main() {
   // (trencher-brain.ts candidate). One slot in four at most, unless nothing
   // else is eligible; the lane only chooses among coins already eligible.
   trenchBrain.earlyLane = (recent) => ({ held: earlyBook.addresses(), waiting: earlyBook.priority(), reserved: earlyBook.reservedSlot(recent) });
+  trenchBrain.onDecided = () => { wakeDecidedTick?.(); };
   trenchBrain.onReviewed = ({ token, symbol, held, priceStale, outcome }) => {
     // Entry reviews only: a held coin's review is about its exit, which is
     // mechanical and not a place a candidate stops.
@@ -17497,12 +17500,14 @@ async function main() {
     regular: runLoop,
     command: runCommandTick,
     nomination: runNominationTick,
+    decided: () => trenchBrain.waiting(),
     // The file the watchdog reads, which the clock now writes itself — a test
     // reads its `at` through a held order. Required, so a clock with no
     // heartbeat does not compile.
     heartbeat: { file: homePaths.heartbeat(), mode: () => publishedMode(execMode()), sponsorGas: gasSponsored },
   });
   wakeNominatedTick = () => tickClock.wakeNomination();
+  wakeDecidedTick = () => tickClock.wakeDecision();
   // A directory listing every couple of seconds. Unref'd, so it never holds a
   // process open that would otherwise exit.
   setInterval(() => {

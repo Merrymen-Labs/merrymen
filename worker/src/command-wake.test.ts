@@ -297,7 +297,7 @@ describe("the tick clock", () => {
     };
   }
   /** A clock whose ticks the test finishes by hand. */
-  function clock(over: { regularDelay?: number } = {}) {
+  function clock(over: { regularDelay?: number; decided?: () => boolean } = {}) {
     const f = fake();
     const log: string[] = [];
     const orders = createOrderInFlight(f.now);
@@ -313,6 +313,7 @@ describe("the tick clock", () => {
       fallbackMs: 240_000,
       inFlight: () => orders.settled(),
       onHold: () => void log.push("hold"),
+      decided: over.decided,
       regular: () =>
         new Promise<number>((resolve, reject) => {
           log.push("regular");
@@ -406,6 +407,77 @@ describe("the tick clock", () => {
     const k = clock();
     assert.equal(k.c.wakeCommand(), false);
     assert.deepEqual(k.log, []);
+  });
+
+  it("A YES IS USED WHEN IT COMES: the next regular tick is brought forward, and it is that one and not one more", async () => {
+    let unused = false;
+    const k = clock({ decided: () => unused, regularDelay: 60_000 });
+    k.c.start(30_000);
+    unused = true;
+    assert.equal(k.c.wakeDecision(), false, "the first tick keeps its place in the fleet's stagger");
+    assert.deepEqual(k.f.pending(), [1_030_000]);
+    k.f.fire();
+    unused = false;
+    await k.finishRegular();
+    k.f.advance(6_000); // the answer comes six seconds after the question
+    unused = true;
+    assert.equal(k.c.wakeDecision(), true);
+    assert.deepEqual([k.log, k.f.pending()], [["regular", "regular"], []], "it runs now, and the one planned for the end of the minute is off the clock");
+    await k.finishRegular();
+    assert.deepEqual([k.log.length, k.f.pending()], [2, [k.f.now() + 60_000]], "a yes the strategy refused is still there, and does not spin the clock");
+  });
+
+  it("nothing left to use, or a clock that has stopped: no tick is moved", async () => {
+    const k = clock({ decided: () => false });
+    k.c.start(0);
+    k.f.fire();
+    await k.finishRegular();
+    const due = k.f.pending();
+    assert.equal(k.c.wakeDecision(), false);
+    assert.deepEqual([k.log, k.f.pending()], [["regular"], due]);
+    const none = clock();
+    none.c.start(0);
+    none.f.fire();
+    await none.finishRegular();
+    assert.equal(none.c.wakeDecision(), false, "a clock that was not told how to look moves nothing");
+    k.c.stop();
+    assert.equal(k.c.wakeDecision(), false);
+  });
+
+  it("a yes that comes while a tick runs is owed to its end, and only if that tick did not use it", async () => {
+    let unused = true;
+    const k = clock({ decided: () => unused });
+    k.c.start(0);
+    k.f.fire();
+    await k.finishRegular();
+    k.f.fire();
+    assert.equal(k.c.wakeDecision(), true);
+    assert.deepEqual(k.log, ["regular", "regular"], "never two at once");
+    await k.finishRegular();
+    assert.deepEqual(k.log, ["regular", "regular", "regular"], "still unused: the next one starts at once");
+    k.c.wakeDecision();
+    unused = false; // this tick's strategy took it
+    await k.finishRegular();
+    assert.deepEqual([k.log.length, k.f.pending()], [3, [k.f.now() + 240_000]]);
+    unused = true;
+    k.c.wakeCommand();
+    k.c.wakeDecision();
+    await k.finishCommand();
+    assert.deepEqual(k.log.slice(3), ["command", "regular"], "after an owner's order the same");
+    await k.finishRegular();
+  });
+
+  it("a yes and a coin named by a group in one tick: the regular one reads both", async () => {
+    const k = clock({ decided: () => true });
+    k.c.start(0);
+    k.f.fire();
+    await k.finishRegular();
+    k.f.fire();
+    k.c.wakeNomination();
+    k.c.wakeDecision();
+    await k.finishRegular();
+    await k.finishRegular();
+    assert.deepEqual([k.log, k.f.pending()], [["regular", "regular", "regular"], [k.f.now() + 240_000]]);
   });
 
   it("verified nominated evidence gets a research tick while the regular cadence stays at its original moment", async () => {

@@ -643,6 +643,20 @@ export interface TickClock {
   wakeCommand(): boolean;
   /** Run one research-only nomination tick, preserving the regular cadence and trade serialization. */
   wakeNomination(): boolean;
+  /**
+   * A review ended in a buy or a sell: bring the next regular tick forward to now.
+   *
+   * Its yes counts for a minute from when the question was ASKED (trencher-brain.ts
+   * take), and the next tick is planned for that same minute. Nobody woke the agent
+   * when the answer came, so a paid yes was used in its last second or thrown away.
+   *
+   * NOT AN EXTRA TICK BUT THAT ONE, EARLIER: only a regular tick runs the strategy,
+   * and moving it leaves the account sampled as often as before, but for the moment
+   * itself. During a tick it is owed to the end of that one, and dropped there if the
+   * strategy has used the answer meanwhile (`decided`). One wake for each answer, so
+   * a yes that the strategy refuses does not spin the clock.
+   */
+  wakeDecision(): boolean;
   /** Start nothing ever again: the armed tick comes off the clock, and a running one arms nothing when it ends. */
   stop(): void;
   /** The tick running now — regular, command or nomination — settling when it has ended, never rejecting; null when none is. */
@@ -665,12 +679,15 @@ export function createTickClock(deps: {
   command: () => Promise<void>;
   /** Fresh book/policy reads and Brain review only: no financial ratchets or execution producers. */
   nomination?: () => Promise<void>;
+  /** Is a buy or a sell the Brain decided still unused, and still young enough to count? */
+  decided?: () => boolean;
 }): TickClock {
   let running = false;
   let ticked = false;
   let timer: unknown = null;
   let dueAt = 0;
   let nominationWanted = false;
+  let decisionWanted = false;
   // One way: set by stop(), never cleared. Every path that would START a tick
   // or put one on the clock reads it first.
   let stopped = false;
@@ -722,6 +739,8 @@ export function createTickClock(deps: {
       // Evidence received while this tick waited for a trade is read by this
       // very tick; it does not also owe a second one after that read.
       nominationWanted = false;
+      // The same for a decision: this tick's strategy is about to use it.
+      decisionWanted = false;
       return deps.regular();
     } catch {
       return Promise.resolve(deps.fallbackMs);
@@ -738,9 +757,29 @@ export function createTickClock(deps: {
           running = false;
           ticked = true;
           arm(next);
-          if (nominationWanted) wakeNomination();
+          owed();
         }),
     );
+  };
+
+  const unused = (): boolean => {
+    try { return deps.decided?.() ?? false; } catch { return false; }
+  };
+  const wakeDecision = (): boolean => {
+    // The first regular tick owns boot staggering and the first coherent book, as below.
+    if (!ticked || stopped) return false;
+    if (running) { decisionWanted = true; return true; }
+    decisionWanted = false;
+    if (timer === null || !unused()) return false;
+    if (dueAt <= deps.now()) return true;
+    deps.clearTimer(timer);
+    runRegular();
+    return true;
+  };
+  /** What came in while a tick ran. The decision first: the regular tick it starts reads a nominated coin's evidence too. */
+  const owed = () => {
+    if (decisionWanted) wakeDecision();
+    if (nominationWanted) wakeNomination();
   };
 
   const startNomination = (): Promise<void> => {
@@ -771,7 +810,7 @@ export function createTickClock(deps: {
     track(startNomination().catch(() => {}).then(() => {
       running = false;
       arm(due - deps.now());
-      if (nominationWanted) wakeNomination();
+      owed();
     }));
     return true;
   };
@@ -785,6 +824,7 @@ export function createTickClock(deps: {
       return { ticked, tickRunning: running, regularDueInMs: timer === null ? null : dueAt - deps.now() };
     },
     wakeNomination,
+    wakeDecision,
     wakeCommand() {
       if (stopped || timer === null || running) return false;
       deps.clearTimer(timer);
@@ -803,7 +843,7 @@ export function createTickClock(deps: {
           .then(() => {
             running = false;
             arm(due - deps.now());
-            if (nominationWanted) wakeNomination();
+            owed();
           }),
       );
       return true;
@@ -811,6 +851,7 @@ export function createTickClock(deps: {
     stop() {
       stopped = true;
       nominationWanted = false;
+      decisionWanted = false;
       if (timer !== null) deps.clearTimer(timer);
       timer = null;
     },
@@ -871,6 +912,8 @@ export interface CommandClock {
   poll(): boolean;
   /** New verified group evidence may request a serialized research-only tick. */
   wakeNomination(): boolean;
+  /** A review ended in a buy or a sell: the next regular tick is brought forward to now. See TickClock.wakeDecision. */
+  wakeDecision(): boolean;
   /** The clock's own state, for logs and tests. */
   state(): { ticked: boolean; tickRunning: boolean; regularDueInMs: number | null };
   /** Stop the clock for good, and the poll with it: no tick, no wake, no beat. See TickClock.stop. */
@@ -893,6 +936,8 @@ export function createCommandClock(deps: {
   regular: () => Promise<number>;
   command: () => Promise<void>;
   nomination?: () => Promise<void>;
+  /** Is a buy or a sell the Brain decided still unused, and still young enough to count? */
+  decided?: () => boolean;
   /**
    * The heartbeat file the orchestrator's watchdog reads, and what a beat from
    * the clock says in it: the mode heartbeat() would publish and who pays gas.
@@ -922,6 +967,7 @@ export function createCommandClock(deps: {
     regular: deps.regular,
     command: deps.command,
     nomination: deps.nomination,
+    decided: deps.decided,
   });
   const watcher = createCommandWake({
     pending: deps.pending,
@@ -946,6 +992,7 @@ export function createCommandClock(deps: {
     },
     state: () => clock.state(),
     wakeNomination: () => clock.wakeNomination(),
+    wakeDecision: () => clock.wakeDecision(),
     stop: () => {
       stopped = true;
       clock.stop();
