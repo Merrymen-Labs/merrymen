@@ -1,6 +1,6 @@
 /** The chart, in the agent's own voice. It says how it reads the prices and how often the same reading was right. It never promises and never advises. */
 export const CHART = {
-  label: "Chart", here: "Here is {name}.",
+  label: "Chart", here: "Here is {name}.", there: "Here you go.",
   shown: "{name} is at {price}.", month: "{pct} in {days} days.", monthEven: "The same as {days} days ago.",
   ask: "Where would you go long or short?", again: "Ask me about another one",
   long: "I'd lean long on {name}.", short: "I'd lean short on {name}.", wait: "I'd wait with {name}.", waitWhy: "The last weeks don't agree with each other.",

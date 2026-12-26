@@ -2,7 +2,7 @@
 /**
  * ONE WAY FOR WORDS, written or spoken: here it is decided whether they go to the agent at all.
  *
- * "Stop" opens the stop and is sent nowhere. "Show me the chart of Bitcoin" opens the chart. A yes in words never draws the bow. A wish that has to wait for a price or
+ * "Stop" opens the stop and is sent nowhere. "Show me the chart of Bitcoin" opens the chart, "show me my trades" the trades. A yes in words never draws the bow. A wish that has to wait for a price or
  * a day is answered here, because sent on it could come back as an order for now. Everything else goes to the agent
  * through the one `send`, the same for a voice as for a quill.
  */
@@ -12,6 +12,7 @@ import type { ChatMessage } from "@/terminal/account";
 import { useFrame, useOwner } from "../../../frame/frame";
 import { useWords } from "../../../words";
 import { chartWishOf } from "../../../logic/chart-wish";
+import { goWishOf } from "../../../logic/go-wish";
 import { chartHref } from "../../../logic/place";
 import { CHART, nameOf } from "../words-chart";
 import { LISTS, waitsFor, wishOf, type Lists, type Wish } from "./wish";
@@ -65,6 +66,7 @@ export function useWay({ send, name }: { send: (question: string) => Promise<voi
     const later = LATER[wish]; if (later) { chat.setProposal(null); return answer(later); }
     // Only shown and read. An order that speaks of a chart is still an order and goes to the agent.
     const chart = waitsFor(q, lists) ? null : chartWishOf(q, lastChart); if (chart) { lastChart = chart.market; const went = told(chartSay("here", { name: nameOf(chart.market) })); go(chartHref(chart.market, chart.asks === "sides")); return went; }
+    const to = goWishOf(q); if (to) { const went = told(chartSay("there")); go(to); return went; }
     waiting = waitsFor(q, lists); aloud = spoken ? { text: q, atMs: Date.now() } : null;
     void send(q); return "sent";
   }, []);
