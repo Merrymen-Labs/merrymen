@@ -49,7 +49,7 @@ test("the proving ground on Postgres", { skip: url ? false : "no MERRYMEN_TEST_P
     const { stops, clock } = await live(db, 130, (begun) => begun && flip(77, k++) < 1 / 30);
     assert.ok(stops > 20);
     await live(lite, 130);
-    const sql = "SELECT way, no, look, out_look, why, gone FROM proving_trades ORDER BY way, no", plain = async (x: Db) => ((await x.prepare(sql).all()) as Record<string, unknown>[]).map((r) => Object.values(r).map(String).join(" "));
+    const sql = "SELECT way, no, look, out_look, why, gone FROM proving_trades ORDER BY way, no", plain = async (x: Db) => ((await x.prepare(sql).all()) as Record<string, unknown>[]).map((r) => Object.values(r).map(String).join(" ")).sort(); // sorted here: which of two names comes first is a matter of the database's own language
     assert.deepEqual(await plain(db), await plain(lite));
     const days = (await readDays(db))!, answer = provingAnswer(days, clock.ms / 1_000);
     assert.ok(answer.on && answer.ways.length === 6 && answer.at > START);

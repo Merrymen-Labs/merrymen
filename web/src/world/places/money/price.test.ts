@@ -13,6 +13,7 @@ import type { Paid } from "@/lib/plan-pay";
 import type { BrowserWallet } from "@/lib/recover-client";
 import { BOX, DAY, GRANT, LIVE, ME, NOW, open, sec, type Server } from "../../stand-in";
 import { day } from "../../logic/at";
+import type { usePlanPay } from "../../logic/usePlanPay";
 import { sayOf } from "../../words";
 import { HOME } from "../home/words";
 import { wasSent } from "./sent";
@@ -31,10 +32,13 @@ async function at(where: string, s: Server, look: (text: string, p: Page) => voi
   const p = await open(where, byKey ? { ...s, status: { ...s.status, grant: KEYED } } : s, { before: (w) => { if (hand === "key") w.localStorage.setItem("merrymen.grant.v1", JSON.stringify({ ...KEYED, demoOwnerPrivateKey: `0x${"11".repeat(32)}` })); before?.(w); } });
   try { assert.doesNotMatch(p.hill(), /\{\w+\}|undefined|NaN/, where); await look(p.hill(), p); } finally { await p.done(); privy.reset(); }
 }
-/** The engine stands in for itself: what it was asked, and how it ends. */
+/** The engine stands in for itself: what it was asked, and how it ends. It is handed to the hook, which would fetch the real one late, and a late import passes this loader by on some versions of Node. */
 const paying = { asked: [] as { wallet: BrowserWallet; pay: { to: string; usd6: bigint; nth: number; fresh: boolean } }[], end: { kind: "unsure" } as Paid };
 const loader = Module as unknown as { _load: (id: string, ...rest: unknown[]) => unknown }, load = loader._load;
-loader._load = function (this: unknown, id: string, ...rest: unknown[]) { return /(^@|\/src)\/lib\/plan-pay(\.ts)?$/.test(id) ? { payFromBrowser: async (wallet: BrowserWallet, pay: (typeof paying.asked)[number]["pay"]) => { paying.asked.push({ wallet, pay }); return paying.end; } } : load.call(this, id, ...rest); };
+loader._load = function (this: unknown, id: string, ...rest: unknown[]) { 
+  const real = load.call(this, id, ...rest) as { usePlanPay: typeof usePlanPay }; if (!/\/logic\/usePlanPay(\.ts)?$/.test(id)) return real;
+  return { ...real, usePlanPay: (o: Parameters<typeof usePlanPay>[0]) => real.usePlanPay({ ...o, pay: async (wallet, pay) => { paying.asked.push({ wallet, pay }); return paying.end; } }) };
+};
 const until = (ms: number) => day(ms, NOW), bow = (p: Page) => p.find(say("plPay", COST)), DOLLARS = { balances: { ...LIVE.balances, cashUsdg: "100000000" } };
 /** Any word about a price. */
 const PRICED = /cost nothing|costs nothing|I cost|(is|was) paid until|paid for yet|What I cost|Pay \$|promise to earn/;

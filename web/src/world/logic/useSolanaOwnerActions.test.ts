@@ -36,7 +36,13 @@ function Bare(props: Partial<SolanaOwnerActionsProps>) {
     sign: () => { opened++; return wallet(); }, ...props });
   return null;
 }
-const settle = () => act(async () => { for (let i = 0; i < 12; i++) await new Promise((resolve) => setImmediate(resolve)); });
+/** Addresses and signatures are worked out beside the loop, and a slow machine takes longer over it than twelve turns: nothing has settled while one is under way. */
+let working = 0;
+for (const name of ["digest", "importKey", "verify"] as const) {
+  const real = crypto.subtle[name].bind(crypto.subtle) as (...args: unknown[]) => Promise<unknown>;
+  Object.defineProperty(crypto.subtle, name, { configurable: true, value: (...args: unknown[]) => { working++; return real(...args).finally(() => { working--; }); } });
+}
+const settle = () => act(async () => { do { for (let i = 0; i < 12; i++) await new Promise((resolve) => setImmediate(resolve)); } while (working > 0); });
 const press = async (work: () => void) => { await act(async () => { work(); }); await settle(); };
 const draw = (props: Partial<SolanaOwnerActionsProps> = {}) => ui.render(React.createElement(Bare, props));
 const record = (kind: string): OwnerRecord => ({ signature: "another-device-signed-this", status: "pending", kind });

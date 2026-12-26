@@ -216,6 +216,8 @@ test("a chain that refuses costs an answer nothing but the names, and the next o
 
 /** Lets everything run that waits for no clock. */
 const settle = async () => { for (let n = 0; n < 50; n += 1) await new Promise((r) => setImmediate(r)); };
+/** For as long as a slow machine needs, and no longer than ten seconds of the real clock. */
+const until = async (so: () => boolean) => { const began = performance.now(); while (!so() && performance.now() - began < 10_000) await new Promise((r) => setImmediate(r)); };
 
 test("a chain that does not answer is waited for two seconds, and its name comes to the next one who asks", async (t) => {
   const owner = await somebody();
@@ -223,16 +225,18 @@ test("a chain that does not answer is waited for two seconds, and its name comes
   let answerNow = () => {};
   const held = new Promise<void>((r) => { answerNow = r; });
   const answers = globalThis.fetch;
-  t.mock.method(globalThis, "fetch", async (...args: Parameters<typeof fetch>) => { await held; return answers(...args); });
+  let begun = false;
+  t.mock.method(globalThis, "fetch", async (...args: Parameters<typeof fetch>) => { begun = true; await held; return answers(...args); });
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let done = false;
   const asked = ask(owner, [slow, NVDA]).finally(() => { done = true; });
+  await until(() => begun);
   await settle();
   t.mock.timers.tick(1_999);
   await settle();
   assert.equal(done, false);
   t.mock.timers.tick(1);
-  await settle();
+  await until(() => done);
   assert.equal(done, true);
   const { status, body } = await asked;
   assert.deepEqual([status, body.coins[slow]!.code, body.coins[slow]!.token, body.coins[NVDA]!.code], [200, "not-allowed", null, "ready"]);
